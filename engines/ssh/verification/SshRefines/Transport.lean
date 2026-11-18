@@ -36,7 +36,7 @@ theorem Keeps.trans {s t u : engine.Ssh B W A N M} (a : Keeps s t) (b : Keeps t 
 
 theorem material_copy_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
-    (s : engine.Ssh B W A N M) (laws : Laws bi wi m c s.world) (x : Option M) :
+    (s : engine.Ssh B W A N M) (laws : Laws bi wi ai m c s.world) (x : Option M) :
     ∃ y, engine.Ssh.material_copy bi wi ai s x = ok y ∧ y.map m.material = x.map m.material := by
   unfold engine.Ssh.material_copy
   cases x with
@@ -46,7 +46,7 @@ theorem material_copy_spec (bi : world.Bytes B) (wi : world.World W B N M)
 
 theorem emit_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
-    (s : engine.Ssh B W A N M) (hwf : Wf s) (laws : Laws bi wi m c s.world)
+    (s : engine.Ssh B W A N M) (hwf : Wf s) (laws : Laws bi wi ai m c s.world)
     (fits : (ringList s.output).length < s.output.slots.val.length) (message : types.Msg B N) :
     ∃ s', engine.Ssh.emit bi wi ai s message = ok s' ∧ Wf s' ∧ Keeps s s' ∧
       view m c s' = SshSpec.emit (view m c s) (msg m message) ∧
@@ -91,7 +91,7 @@ theorem stop_spec (bi : world.Bytes B) (wi : world.World W B N M)
 one notice. -/
 theorem disconnect_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
-    (s : engine.Ssh B W A N M) (hwf : Wf s) (laws : Laws bi wi m c s.world)
+    (s : engine.Ssh B W A N M) (hwf : Wf s) (laws : Laws bi wi ai m c s.world)
     (fitsOutput : (ringList s.output).length + 1 < s.output.slots.val.length)
     (fitsNotices : (ringList s.notices).length < s.notices.slots.val.length) (reason : Std.U32) :
     ∃ s', engine.Ssh.disconnect bi wi ai s reason = ok s' ∧ Wf s' ∧ Keeps s s' ∧
@@ -117,7 +117,7 @@ theorem disconnect_spec (bi : world.Bytes B) (wi : world.World W B N M)
 room (`Rel.room`). -/
 theorem disconnect_live {m : Model B N M A} {c : SshSpec.Config} {s : engine.Ssh B W A N M}
     {a : SshSpec.State} (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accounts A B)
-    (r : Rel m c s a) (live : s.closed = false) (laws : Laws bi wi m c s.world) (reason : Std.U32) :
+    (r : Rel m c s a) (live : s.closed = false) (laws : Laws bi wi ai m c s.world) (reason : Std.U32) :
     ∃ s', engine.Ssh.disconnect bi wi ai s reason = ok s' ∧ Wf s' ∧ Keeps s s' ∧
       view m c s' = SshSpec.disconnect (view m c s) (u32 reason) :=
   have room := r.room live

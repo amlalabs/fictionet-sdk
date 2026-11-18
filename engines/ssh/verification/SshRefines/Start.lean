@@ -143,7 +143,7 @@ theorem ordWf_of_holds {T : Type} {o : ring.Ordered T} {xs : List T} (h : OrdHol
 settings are valid, and a built engine stands for `SshSpec.initial c`. -/
 theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accounts A B)
     (m : Model B N M A) (c : SshSpec.Config) (st : engine.Settings) (w : W) (store : A)
-    (laws : Laws bi wi m c w) (ag : Agrees st c)
+    (laws : Laws bi wi ai m c w) (ag : Agrees st c)
     (accounts : m.accounts store = c.accounts) :
     ∃ r, engine.Ssh.new bi wi ai st w store = ok r ∧
       match r with
@@ -252,7 +252,7 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
 /-- Under a valid configuration the constructor always builds. -/
 theorem new_builds (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accounts A B)
     (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid) (st : engine.Settings) (w : W)
-    (store : A) (laws : Laws bi wi m c w) (ag : Agrees st c)
+    (store : A) (laws : Laws bi wi ai m c w) (ag : Agrees st c)
     (accounts : m.accounts store = c.accounts) :
     ∃ s, engine.Ssh.new bi wi ai st w store = ok (some s) ∧
       Rel m c s (SshSpec.initial c) ∧ s.world = w := by

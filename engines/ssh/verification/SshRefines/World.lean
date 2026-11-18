@@ -10,12 +10,14 @@ that function). `accountsOf` is the account store as the spec keeps it
 `Octets`, byte lists that fit in memory, so a buffer reads as its own list
 (`modelOf`).
 
-Machine limits (owner decision 1, 2026-11-18): the configuration's byte
-strings must fit in memory. `Supported c` names the ones the proved laws use;
-`laws_worldOf` holds for every valid supported configuration, and the
-example configuration is supported (`SshSatisfiable` runs, `Run.lean`). A
-byte string that does not fit becomes the empty one, which never happens
-for a supported configuration. -/
+Machine limits (owner decision 1, 2026-11-18): byte strings must fit in
+memory. `Supported c` names the configuration constants every run reads
+(the identification, the offers, the payload limit); a byte string the
+configuration computes from a method's arguments is returned whenever it
+fits (`Fits`, the premise of those fields of `Laws`). A string that does not
+fit becomes the empty one, which no law speaks about. `laws_worldOf` gives
+every field of `Laws` for every valid supported configuration, and the
+example configuration is supported (`Run.config_supported`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ssh
@@ -82,25 +84,6 @@ def negotiatedOf (n : Ssh.Negotiated) : types.Negotiated Octets :=
     enc_s2c := .of n.encS2C, mac_c2s := .of n.macC2S, mac_s2c := .of n.macS2C,
     comp_c2s := .of n.compC2S, comp_s2c := .of n.compS2C }
 
-/-- RFC 4253 section 8.1-8.2: the prime of a fixed group (group one is Oakley
-group two). -/
-def primeOf : world.Group → Nat
-  | .One => Ssh.oakleyGroup2Prime
-  | .Fourteen => Ssh.oakleyGroup14Prime
-
-/-- RFC 4253 section 8: the private exponent of draw `draw` of this
-connection, below the group order q = (p - 1) / 2. -/
-def exponentOf (c : SshSpec.Config) (g : world.Group) (draw : Std.U64) : Nat :=
-  c.crypto.exponent c.connection draw.val ((primeOf g - 1) / 2)
-
-/-- A hashed or signed field as the spec's; a method name is a string. -/
-def fieldOf : world.Field Octets Int → SshSpec.Field
-  | .Str b => .string b.val
-  | .Mpint n => .mpint n
-  | .Byte x => .byte (u8 x)
-  | .Raw b => .raw b.val
-  | .Name x => .string (method x)
-
 /-- RFC 4252 sections 7-9: a plan method by its name. -/
 def methodOf? (label : Ssh.Bytes) : Option types.Method :=
   if label = SshSpec.«name» "publickey" then some .Publickey
@@ -112,6 +95,47 @@ def methodOf? (label : Ssh.Bytes) : Option types.Method :=
 def plansOf (plans : List (List Ssh.Bytes)) : Slice (alloc.vec.Vec types.Method) :=
   let vs := plans.map (fun p => vecOf (p.filterMap methodOf?))
   if h : vs.length ≤ Usize.max then Slice.from vs h else Slice.from [] (by simp)
+
+/-- RFC 4252 sections 7-9: a valid configuration's plans name only the three
+methods the engine implements (`Config.Valid`), so reading each name as a
+method and back gives the plan. -/
+theorem method_methodOf {x : Ssh.Bytes}
+    (h : x = SshSpec.«name» "publickey" ∨ x = SshSpec.«name» "password" ∨
+      x = SshSpec.«name» "hostbased") : (methodOf? x).map method = some x := by
+  rcases h with rfl | rfl | rfl <;> decide
+
+theorem filterMap_methodOf {p : List Ssh.Bytes}
+    (h : ∀ x ∈ p, x = SshSpec.«name» "publickey" ∨ x = SshSpec.«name» "password" ∨
+      x = SshSpec.«name» "hostbased") : (p.filterMap methodOf?).map method = p := by
+  induction p with
+  | nil => rfl
+  | cons x xs ih =>
+    have hx := method_methodOf (h x (by simp))
+    rcases hm : methodOf? x with _ | y
+    · rw [hm] at hx; cases hx
+    · rw [hm] at hx
+      simp only [List.filterMap_cons, hm, List.map_cons, ih (fun z hz => h z (by simp [hz]))]
+      simpa using hx
+
+theorem plansOf_spec {c : SshSpec.Config} (valid : c.Valid) {u s : Ssh.Bytes}
+    (outer : (c.plans u s).length ≤ Usize.max) (inner : ∀ p ∈ c.plans u s, p.length ≤ Usize.max) :
+    (plansOf (c.plans u s)).val.map (fun p => p.val.map method) = c.plans u s := by
+  have names : ∀ p ∈ c.plans u s, ∀ x ∈ p, x = SshSpec.«name» "publickey" ∨
+      x = SshSpec.«name» "password" ∨ x = SshSpec.«name» "hostbased" := by
+    intro p hp x hx
+    rcases (valid.2.2.2.2.2.2.2.2.2.2.2.2.2.1 u s p hp).2 x hx with h | h | ⟨h, _⟩
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr h)
+  have short : ((c.plans u s).map fun p => vecOf (p.filterMap methodOf?)).length ≤ Usize.max := by
+    simpa using outer
+  simp only [plansOf, short, ↓reduceDIte, Slice.from_val, List.map_map]
+  conv => rhs; rw [← List.map_id (c.plans u s)]
+  apply List.map_congr_left
+  intro p hp
+  simp only [Function.comp_apply, id]
+  rw [vecOf_val (le_trans (List.length_filterMap_le _ _) (inner p hp))]
+  exact filterMap_methodOf (names p hp)
 
 /-- A size as a u64, saturated at the largest one. -/
 def saturate (n : Nat) : Std.U64 := { bv := BitVec.ofNat 64 (min n (2 ^ 64 - 1)) }
@@ -133,10 +157,10 @@ noncomputable def worldOf (c : SshSpec.Config) : world.World Unit Octets Int Ssh
   cookie := fun _ i => ok (.of (c.crypto.cookie c.connection i.val))
   kex_payload := fun _ k => ok (.of (c.codec.kexPayload (kex (modelOf c) k)))
   host_key := fun _ e alg => ok (.of (c.hostKey e.val alg.val))
-  dh_public := fun _ g draw => ok (c.crypto.modPow 2 (exponentOf c g draw) (primeOf g))
-  dh_shared := fun _ g draw e => ok (c.crypto.modPow e.toNat (exponentOf c g draw) (primeOf g))
-  dh_in_range := fun _ g x => ok (decide (1 < x ∧ x < (primeOf g : Int) - 1))
-  hash := fun _ fs => ok (.of (c.crypto.sha1 (fs.val.map fieldOf)))
+  dh_public := fun _ g draw => ok (c.crypto.modPow 2 (exponent c g draw) (groupPrime g))
+  dh_shared := fun _ g draw e => ok (c.crypto.modPow e.toNat (exponent c g draw) (groupPrime g))
+  dh_in_range := fun _ g x => ok (decide (1 < x ∧ x < (groupPrime g : Int) - 1))
+  hash := fun _ fs => ok (.of (c.crypto.sha1 (fs.val.map (field (modelOf c)))))
   sign := fun _ alg key h => ok (.of (c.crypto.sign alg.val key.val h.val))
   material := fun _ n k h sid =>
     ok (SshSpec.deriveMaterial c.crypto (negotiated (modelOf c) n) k h.val sid.val)
@@ -144,7 +168,7 @@ noncomputable def worldOf (c : SshSpec.Config) : world.World Unit Octets Int Ssh
   clone_material := fun _ x => ok x
   negotiated := fun _ x => ok (negotiatedOf x.negotiated)
   verify := fun _ alg key fs sig =>
-    ok (c.crypto.verify alg.val key.val (fs.val.map fieldOf) sig.val)
+    ok (c.crypto.verify alg.val key.val (fs.val.map (field (modelOf c))) sig.val)
   service_available := fun _ s => ok (c.serviceAvailable s.val)
   plans := fun _ user service => ok (plansOf (c.plans user.val service.val))
   normalize_user := fun _ u => ok (.of (c.normalizeUser u.val))
@@ -226,7 +250,7 @@ theorem kex_kexOf {c : SshSpec.Config} (supported : Supported c) (e : Nat) :
 /-- The configuration's world meets the laws of the proved steps, for every
 valid configuration inside the machine limits. -/
 theorem laws_worldOf (c : SshSpec.Config) (valid : c.Valid) (supported : Supported c) :
-    Laws octetsBytes (worldOf c) (modelOf c) c () where
+    Laws octetsBytes (worldOf c) accountsOf (modelOf c) c () where
   empty := ⟨_, rfl, rfl⟩
   identification := ⟨_, rfl, by
     obtain ⟨proto, software, comments⟩ := supported.identification
@@ -237,12 +261,67 @@ theorem laws_worldOf (c : SshSpec.Config) (valid : c.Valid) (supported : Support
         Octets.of_val (comments x (by simp [hc]))]
       rw [← hc]⟩
   identValid := fun _ => rfl
+  identBody := fun _ fits => ⟨_, rfl, Octets.of_val fits⟩
   offer := fun e => ⟨_, rfl, kex_kexOf supported e.val⟩
   cookie := fun i => ⟨_, rfl, Octets.of_val (by
     have : (16 : Nat) ≤ Usize.max := by scalar_tac
     rw [valid.2.2.2.2.1 i.val]
     exact this)⟩
-
+  kexPayload := fun _ fits => ⟨_, rfl, Octets.of_val fits⟩
+  hostKey := fun _ _ fits => ⟨_, rfl, Octets.of_val fits⟩
+  dhPublic := fun _ _ => ⟨_, rfl, rfl⟩
+  dhShared := fun _ _ _ => ⟨_, rfl, rfl⟩
+  dhInRange := fun _ _ => rfl
+  hash := fun _ => ⟨_, rfl, Octets.of_val (by
+    have : (20 : Nat) ≤ Usize.max := by scalar_tac
+    rw [valid.2.2.2.2.2.2.1]
+    exact this)⟩
+  sign := fun _ _ _ fits => ⟨_, rfl, Octets.of_val fits⟩
+  material := fun _ _ _ _ => ⟨_, rfl, rfl⟩
+  cloneNum := fun _ => rfl
+  negotiated := fun x fits => ⟨_, rfl, by
+    obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8⟩ := fits
+    simp only [modelOf, id] at f1 f2 f3 f4 f5 f6 f7 f8 ⊢
+    simp only [negotiated, negotiatedOf, Octets.of_val f1, Octets.of_val f2, Octets.of_val f3,
+      Octets.of_val f4, Octets.of_val f5, Octets.of_val f6, Octets.of_val f7,
+      Octets.of_val f8]⟩
+  verify := fun _ _ _ _ => rfl
+  serviceAvailable := fun _ => rfl
+  plans := fun _ _ outer inner => ⟨_, rfl, plansOf_spec valid outer inner⟩
+  normalizeUser := fun _ fits => ⟨_, rfl, Octets.of_val fits⟩
+  normalizePassword := fun _ fits => ⟨_, rfl, Octets.of_val fits⟩
+  passwordAcceptable := fun _ => rfl
+  passwordChangeSupported := rfl
+  hostbasedSupported := rfl
+  hostKeyBelongs := fun _ _ _ => rfl
+  hostLoginAllowed := fun _ _ _ => rfl
+  hostAddressMatches := fun _ => rfl
+  hostAddressCheckPossible := rfl
+  authAlgorithm := fun _ => rfl
+  changePrompt := fun fits => ⟨_, rfl, Octets.of_val fits⟩
+  fakeX11Cookie := fun _ fits => ⟨_, rfl, Octets.of_val fits⟩
+  transportServicePermitted := fun _ => rfl
+  supportedChannel := fun _ => rfl
+  authorizeOpen := fun _ _ => rfl
+  authorizeRequest := fun _ _ => rfl
+  environmentAllowed := fun _ => rfl
+  privilegesDropped := rfl
+  signalsSupported := rfl
+  authorizeForward := fun _ _ _ => rfl
+  listenerMatches := fun _ _ => rfl
+  portAvailable := fun _ _ _ => rfl
+  boundPortData := fun _ fits => ⟨_, rfl, Octets.of_val fits⟩
+  parseBoundPort := fun _ => ⟨_, rfl, by
+    have same : u32 ∘ u32Of = id := funext u32_u32Of
+    rw [Option.map_map, same, Option.map_id]
+    rfl⟩
+  part := fun _ _ _ => ⟨_, rfl, rfl⟩
+  known := fun _ _ => rfl
+  expired := fun _ _ => rfl
+  privileged := fun _ _ => rfl
+  passwordIs := fun _ _ _ => rfl
+  keyAuthorized := fun _ _ _ _ => rfl
+  setPassword := fun _ _ _ => ⟨_, rfl, rfl⟩
   cloneMaterial := fun _ => rfl
   cloneBytes := fun _ => rfl
   asRef := fun b => ⟨_, rfl, by rw [Slice.from_val, List.map_map]; exact List.map_id _⟩
@@ -259,3 +338,5 @@ theorem laws_worldOf (c : SshSpec.Config) (valid : c.Valid) (supported : Support
     omega⟩
 
 end SshRefines.World
+
+#print axioms SshRefines.World.laws_worldOf

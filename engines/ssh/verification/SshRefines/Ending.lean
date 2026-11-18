@@ -51,7 +51,7 @@ theorem reason_valid {m : Model B N M A} {c : SshSpec.Config} {s : engine.Ssh B 
 theorem invalidIdentification_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) :
+    (laws : Laws bi wi ai m c s.world) :
     StepRefines bi wi ai m c .InvalidIdentification .invalidIdentification s a := by
   have hv := r.view
   subst hv
@@ -72,7 +72,7 @@ theorem invalidIdentification_refines (bi : world.Bytes B) (wi : world.World W B
 theorem transportError_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (reason : Std.U32) :
+    (laws : Laws bi wi ai m c s.world) (reason : Std.U32) :
     StepRefines bi wi ai m c (.TransportError reason) (.transportError (u32 reason)) s a := by
   have hv := r.view
   subst hv
@@ -106,7 +106,7 @@ theorem transportError_refines (bi : world.Bytes B) (wi : world.World W B N M)
 theorem disconnect_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (reason : Std.U32) :
+    (laws : Laws bi wi ai m c s.world) (reason : Std.U32) :
     StepRefines bi wi ai m c (.Disconnect reason) (.disconnect (u32 reason)) s a := by
   have hv := r.view
   subst hv

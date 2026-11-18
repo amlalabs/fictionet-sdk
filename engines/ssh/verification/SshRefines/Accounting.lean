@@ -57,7 +57,7 @@ def ReportFits (a : SshSpec.State) (bytes : Nat) : Prop := a.transmitted + bytes
 theorem transmitted_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (draw : DrawFits a) (epoch bytes : Std.U64)
+    (laws : Laws bi wi ai m c s.world) (draw : DrawFits a) (epoch bytes : Std.U64)
     (report : ReportFits a bytes.val) :
     StepRefines bi wi ai m c (.Transmitted epoch bytes) (.transmitted epoch.val bytes.val) s a := by
   have hv := r.view
