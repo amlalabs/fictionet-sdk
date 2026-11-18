@@ -318,7 +318,7 @@ octets the index points at, or the value gathered to the front of `out`. -/
 theorem locate_spec (sl : Slice U8) (ov : dhcp.Overload) (idx : dhcp.Index) (code : U8)
     (out : Slice U8) (hl : 240 ≤ sl.val.length) (hroom : sl.val.length ≤ out.val.length)
     (h : Indexes idx sl.val (instsR (wire sl) (ovOf ov))) :
-    ∃ r out', dhcp.locate sl ov idx code out = ok (r, out') ∧
+    ∃ r out', dhcp.locate sl ov idx code out = ok (r, out') ∧ out'.val.length = out.val.length ∧
       match r with
       | .Absent => Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) = none
       | .At pos n => pos.val + n.val ≤ sl.val.length ∧
@@ -338,7 +338,7 @@ theorem locate_spec (sl : Slice U8) (ov : dhcp.Overload) (idx : dhcp.Index) (cod
   by_cases z : idx.count.val[code.val]! = 0#u8
   · simp only [z, ↓reduceIte]
     rw [z] at hcount
-    refine ⟨_, _, rfl, collect_none _ _ ?_⟩
+    refine ⟨_, _, rfl, rfl, collect_none _ _ ?_⟩
     cases hoc : ofCode (instsR (wire sl) (ovOf ov)) code with
     | nil => rfl
     | cons x r => rw [hoc] at hcount; simp at hcount
@@ -357,16 +357,16 @@ theorem locate_spec (sl : Slice U8) (ov : dhcp.Overload) (idx : dhcp.Index) (cod
     rw [index_get idx.at _ (by rw [hi, len256]; exact hc),
       index_get idx.len _ (by rw [hi, len256]; exact hc)]
     simp only [bind_ok, hi]
-    refine ⟨_, _, rfl, ?_⟩
+    refine ⟨_, _, rfl, rfl, ?_⟩
     simp only [U16.cast_Usize_val_eq, cast_val]
     exact ⟨hfit, by rw [collect_one _ _ x hx, hval]⟩
   simp only [o, ↓reduceIte]
-  obtain ⟨v, out', hopt, hv⟩ := option_spec sl ov code out hl hroom
+  obtain ⟨v, out', hopt, hlo, hv⟩ := option_spec sl ov code out hl hroom
   rw [hopt]
   simp only [bind_ok]
   cases v with
-  | Absent => exact ⟨_, _, rfl, hv⟩
-  | Held n => exact ⟨_, _, rfl, hv⟩
+  | Absent => exact ⟨_, _, rfl, hlo, hv⟩
+  | Held n => exact ⟨_, _, rfl, hlo, hv⟩
   | NoRoom => exact absurd hv id
 
 #print axioms locate_spec

@@ -841,7 +841,7 @@ is the spec's joined value of the code (`collect`, RFC 3396 §7) over every
 option area in the order of interpretation (RFC 2131 §4.1). -/
 theorem option_spec (sl : Slice U8) (ov : dhcp.Overload) (code : U8) (out : Slice U8)
     (hl : 240 ≤ sl.val.length) (hroom : sl.val.length ≤ out.val.length) :
-    ∃ r out', dhcp.option sl ov code out = ok (r, out') ∧
+    ∃ r out', dhcp.option sl ov code out = ok (r, out') ∧ out'.val.length = out.val.length ∧
       match r with
       | .Absent => Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) = none
       | .Held n => Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) =
@@ -874,7 +874,8 @@ theorem option_spec (sl : Slice U8) (ov : dhcp.Overload) (code : U8) (out : Slic
     (by rw [file_val]; omega) hh2
     (by rw [sname_val, file_val, hl2, hl1, joinO_getD, List.length_append]; omega)
   rw [sname_val, file_val, ← collect_append, ← collect_append, ← instsR_areas] at hh3
-  refine ⟨if f3.seen then (if f3.fits then .Held f3.len else .NoRoom) else .Absent, o3, ?_, ?_⟩
+  refine ⟨if f3.seen then (if f3.fits then .Held f3.len else .NoRoom) else .Absent, o3, ?_,
+    by rw [hl3, hl2, hl1], ?_⟩
   · cases hs : f3.seen <;> cases hf : f3.fits <;>
       simp [hg1, file_spec, hg2, sname_spec, hg3, hs, hf]
   · rw [hh3.fits, hh3.seen]
@@ -1002,7 +1003,7 @@ theorem readingOf_eq (sl : Slice U8) (hl : 240 ≤ sl.val.length) (m : dhcp.Mess
   have h4 : (fun c => valueOf (dhcp.option sl m.overload (toW c) (roomFor sl))) =
       Dhcp.collect (instsR (wire sl) (ovOf m.overload)) := by
     funext c
-    obtain ⟨r, out', hr, hv⟩ := option_spec sl m.overload (toW c) (roomFor sl) hl
+    obtain ⟨r, out', hr, -, hv⟩ := option_spec sl m.overload (toW c) (roomFor sl) hl
       (by rw [roomFor_length])
     rw [ofW_toW] at hv
     cases r with

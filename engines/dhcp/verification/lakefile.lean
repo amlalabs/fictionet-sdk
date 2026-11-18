@@ -78,6 +78,12 @@ package dhcpEngineSpec where
 /-- The retry timer. -/
 @[default_target] lean_lib DhcpClientRetry
 
+/-- Reading a received message: its spec message, and options through the index. -/
+@[default_target] lean_lib DhcpClientRead
+
+/-- Which option values are configuration parameters (`values::valid`). -/
+@[default_target] lean_lib DhcpClientValid
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
 
