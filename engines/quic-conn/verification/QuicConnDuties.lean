@@ -918,13 +918,13 @@ theorem coalescable_step (co : Coalescable s) :
     ∃ space number bytes header frames out t,
       Step s (.send space number bytes header frames) out t ∧ FlushOk t ∧
         t = recordSend s space number bytes header frames := by
-  obtain ⟨space, number, after, bytes, header, frames, sending, keys, reserve, applicationReady,
+  obtain ⟨space, number, after, bytes, header, frames, sending, keys, reserve, skip, applicationReady,
     fresh, usable, nonempty, version, negotiated, framesValid, encoded, oldLevel, headerOk, path,
     preferredId, closingRate, noAckLoop, ackOnly, ackPiggyback, closeContents, closeLevel,
     pathUsable, oneChallenge, challengeRate, challengeRoom, room, responseCount, doneFirst,
     firstCrypto, lastShort, onePerLevel, sameId, packetSize, permit, done⟩ := co
   exact ⟨space, number, bytes, header, frames, _, _,
-    .send sending keys reserve applicationReady fresh usable nonempty version negotiated
+    .send sending keys reserve skip applicationReady fresh usable nonempty version negotiated
       framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly
       ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
       room responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit
@@ -1011,7 +1011,7 @@ theorem unencodable_no_transmit (acked : s.peerAcked space largest = true)
     Effect.transmit space number bytes header frames ∉ out := by
   intro tx
   cases h with
-  | send _ _ reserve _ _ _ _ _ _ _ _ _ headerOk =>
+  | send _ _ reserve _ _ _ _ _ _ _ _ _ _ headerOk =>
       obtain ⟨bits, _, _, far⟩ := headerOk.2.2.2.2
       have wide := far largest acked top
       cases reserve with
@@ -1031,7 +1031,7 @@ theorem unacked_unencodable_no_transmit (none_ : ∀ k, s.peerAcked space k = fa
     Effect.transmit space number bytes header frames ∉ out := by
   intro tx
   cases h with
-  | send _ _ reserve _ _ _ _ _ _ _ _ _ headerOk =>
+  | send _ _ reserve _ _ _ _ _ _ _ _ _ _ headerOk =>
       obtain ⟨bits, _, below, _⟩ := headerOk.2.2.2.2
       have small := below none_
       cases reserve with
@@ -1051,7 +1051,7 @@ theorem version_unknown_no_transmit (unknown : s.versionKnown = false) (higher :
     Effect.transmit space number bytes header frames ∉ out := by
   intro tx
   cases h with
-  | send _ _ _ _ _ _ _ _ negotiated =>
+  | send _ _ _ _ _ _ _ _ _ negotiated =>
       have := negotiated.1 higher
       simp [unknown] at this
   | exhaust => simp at tx
@@ -1067,7 +1067,7 @@ theorem too_small_no_transmit (live : Live s.phase) (small : s.pathTooSmall head
     Effect.transmit space number bytes header frames ∉ out := by
   intro tx
   cases h with
-  | send _ _ _ _ _ _ _ _ _ framesValid _ _ _ _ _ _ _ _ _ _ _ pathUsable =>
+  | send _ _ _ _ _ _ _ _ _ _ framesValid _ _ _ _ _ _ _ _ _ _ _ pathUsable =>
       obtain ⟨f, mem, close⟩ := pathUsable small
       have ok := framesValid f mem
       have retiring : Retiring s.phase := by

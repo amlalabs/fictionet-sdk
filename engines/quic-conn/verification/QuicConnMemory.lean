@@ -371,6 +371,169 @@ theorem ecn_counts_fit {s : Machine} (r : Reachable s) : EcnFit s := by
         · rw [setAt_other _ _ _ _ same]
           exact ih space
 
+
+/-! ## A server's keys above Initial wait for the version (RFC 9369 section 4.1) -/
+
+/-- RFC 9369 section 4.1: a server that holds Handshake or 1-RTT write keys, or
+has given TLS its transport parameters, knows the negotiated version. -/
+def ServerNegotiated (s : Machine) : Prop :=
+  s.role = .server →
+    (s.localParameters.isSome = true ∨ ∃ space, space ≠ .initial ∧ s.writeKeys space = true) →
+    s.versionKnown = true
+
+/-- A step that never takes the version back, adds no write keys and sets no
+local parameters. -/
+private def NoNewer (s t : Machine) : Prop :=
+  t.role = s.role ∧ (s.versionKnown = true → t.versionKnown = true) ∧
+  (∀ space, space ≠ .initial → t.writeKeys space = true → s.writeKeys space = true) ∧
+  (t.localParameters.isSome = true → s.localParameters.isSome = true)
+
+private theorem NoNewer.trans {a b c : Machine} (h : NoNewer b c) (g : NoNewer a b) : NoNewer a c :=
+  ⟨h.1.trans g.1, fun k => h.2.1 (g.2.1 k), fun sp n w => g.2.2.1 sp n (h.2.2.1 sp n w),
+    fun p => g.2.2.2 (h.2.2.2 p)⟩
+
+private theorem NoNewer.refl (s : Machine) : NoNewer s s := ⟨rfl, id, fun _ _ w => w, id⟩
+
+private theorem NoNewer.of_kept {s t : Machine} (role : t.role = s.role)
+    (version : t.versionKnown = s.versionKnown) (keys : t.writeKeys = s.writeKeys)
+    (params : t.localParameters = s.localParameters) : NoNewer s t :=
+  ⟨role, fun k => version ▸ k, fun _ _ w => keys ▸ w, fun p => params ▸ p⟩
+
+private theorem discard_no_newer (s : Machine) (space : Space) : NoNewer s (discard s space) := by
+  refine ⟨rfl, id, fun sp _ w => ?_, id⟩
+  by_cases same : sp = space
+  · subst same; simp [discard] at w
+  · simpa [discard, setAt_other _ _ _ _ same] using w
+
+private theorem frame_no_newer {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) : NoNewer s t := by
+  cases step
+  all_goals first
+    | exact NoNewer.refl _
+    | exact discard_no_newer _ _
+    | exact ⟨rfl, id, fun sp _ w => by simp_all [discard, setAt], id⟩
+
+private theorem frames_no_newer {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (steps : Frames s p frames (.ok out t)) : NoNewer s t := by
+  generalize result : Outcome.ok out t = outcome at steps
+  induction steps generalizing out t with
+  | nil => cases result; exact NoNewer.refl _
+  | stop => cases result; exact NoNewer.refl _
+  | cons _ step _ ih =>
+    cases result
+    exact (ih rfl).trans (frame_no_newer step)
+  | later => cases result
+  | fail => cases result
+
+private theorem acknowledge_no_newer (s : Machine) (space : Space) (frames : List Frame) :
+    NoNewer s (acknowledge s space frames) := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => exact NoNewer.refl _
+  | cons f frames ih =>
+    refine (ih (acknowledgeFrame s space f)).trans ?_
+    cases f <;> exact NoNewer.refl _
+
+private theorem lose_no_newer (s : Machine) (record : Sent) : NoNewer s (lose s record) := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => exact NoNewer.refl _
+  | cons f frames ih =>
+    refine (ih (loseFrame s f)).trans ?_
+    cases f <;> exact NoNewer.refl _
+
+private theorem record_send_no_newer (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) :
+    NoNewer s (recordSend s space number bytes header frames) := by
+  have base : ∀ (address : Address) (s : Machine),
+      NoNewer s (frames.foldl (sendFrameState address) s) := by
+    intro address
+    induction frames with
+    | nil => intro s; exact NoNewer.refl _
+    | cons f frames ih =>
+      intro s
+      refine (ih (sendFrameState address s f)).trans ?_
+      cases f <;> exact NoNewer.refl _
+  simp only [recordSend]
+  split
+  · exact (discard_no_newer _ _).trans
+      (show NoNewer s _ from ⟨(base _ _).1, (base _ _).2.1, (base _ _).2.2.1, (base _ _).2.2.2⟩)
+  · exact base _ _
+
+private theorem apply_generation_no_newer (s : Machine) (p : Packet) :
+    NoNewer s (applyGeneration s p) := by
+  unfold applyGeneration
+  split
+  · exact NoNewer.refl _
+  · split <;> exact NoNewer.refl _
+
+set_option linter.unusedSimpArgs false in
+/-- Every step keeps `ServerNegotiated`. -/
+theorem step_server_negotiated {s t : Machine} {ev : Event} {out : List Effect}
+    (h : Step s ev out t) (inv : ServerNegotiated s) : ServerNegotiated t := by
+  have of : NoNewer s t → ServerNegotiated t := fun k server held => by
+    refine k.2.1 (inv (k.1 ▸ server) ?_)
+    rcases held with p | ⟨sp, higher, w⟩
+    · exact .inl (k.2.2.2 p)
+    · exact .inr ⟨sp, higher, k.2.2.1 sp higher w⟩
+  cases h
+  case receive =>
+    have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
+    have k := (frames_no_newer frames).trans (apply_generation_no_newer s _)
+    apply of
+    refine NoNewer.trans ?_ k
+    simp only [creditNew, observePath]
+    split
+    · exact ⟨rfl, fun known => by simp [recordReceive, discard, known],
+        fun sp higher w => by simpa [recordReceive, discard, setAt_other _ _ _ _ higher] using w, id⟩
+    · exact ⟨rfl, fun known => by simp [recordReceive, known], fun _ _ w => w, id⟩
+  case send => exact of (record_send_no_newer _ _ _ _ _ _)
+  case acked => exact of ((acknowledge_no_newer _ _ _).trans (NoNewer.refl _))
+  case lost => exact of ((lose_no_newer _ _).trans (NoNewer.refl _))
+  case writeSecret =>
+    intro server _
+    exact ‹s.role = .server → s.versionKnown = true› server
+  case convert => intro _ _; rfl
+  case configure =>
+    intro server _
+    exact ‹s.role = .server → s.versionKnown = true› server
+  case retry =>
+    apply of
+    refine ⟨rfl, id, fun sp higher w => ?_, id⟩
+    simpa [setAt_other _ _ _ _ higher] using w
+  all_goals first
+    | exact of (NoNewer.refl _)
+    | exact of (discard_no_newer _ _)
+    | exact of ⟨rfl, id, fun sp _ w => by simp_all [discard, silence, closing, draining, setAt], id⟩
+    | exact of ((discard_no_newer _ _).trans (NoNewer.refl _))
+
+/-- RFC 9369 section 4.1: in every reachable state, a server with Handshake or
+1-RTT write keys, or with local transport parameters, knows the version. -/
+theorem reachable_server_negotiated {s : Machine} (r : Reachable s) : ServerNegotiated s := by
+  induction r with
+  | start =>
+      intro server held
+      rcases held with p | ⟨sp, higher, w⟩
+      · simp [initial] at p
+      · cases sp <;> simp_all [initial]
+  | step _ h ih => exact step_server_negotiated h ih
+
+/-- RFC 9369 section 4.1: "Both endpoints MUST send Handshake and 1-RTT packets
+using the negotiated version": a server holds keys above Initial only in the
+negotiated version. -/
+theorem server_keys_negotiated {s : Machine} (r : Reachable s) (server : s.role = .server)
+    (keys : s.writeKeys space = true) (higher : space ≠ .initial) : s.versionKnown = true :=
+  reachable_server_negotiated r server (.inr ⟨space, higher, keys⟩)
+
+/-- RFC 9369 section 4.1: a server that has given TLS its transport parameters
+knows the version. -/
+theorem server_configured_negotiated {s : Machine} (r : Reachable s) (server : s.role = .server)
+    (configured : s.localParameters.isSome = true) : s.versionKnown = true :=
+  reachable_server_negotiated r server (.inl configured)
+
+#print axioms server_keys_negotiated
+#print axioms server_configured_negotiated
 #print axioms token_fits
 #print axioms ecn_counts_fit
 #print axioms acknowledge_control_nodup

@@ -158,7 +158,7 @@ theorem atMost_empty {s : Machine} (n : Nat) (empty : ∀ sp k, s.sent sp k = no
 
 theorem send0 : Step c1 (.send .initial 0 1200 (hdr 0) chFrames)
     (sendOut c1 .initial 0 1200 (hdr 0) chFrames) c2 := by
-  refine .send (after := 1) ?_ ?_ (.next (by wsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_
+  refine .send (after := 1) ?_ ?_ (.next (by wsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by wsimp))
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> wsimp))
   all_goals wsimp
@@ -287,7 +287,7 @@ theorem c5_no_tracked_send (frames : List Frame) (inFlight : InFlight frames) :
     ¬ ∃ out t, Step c5 (.send space number bytes header frames) out t := by
   rintro ⟨out, t, h⟩
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ room =>
+  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ room =>
     exact c5_full (AtMost.le (by split <;> omega) (room (by wsimp) inFlight))
   | exhaust _ exhausted => cases space <;> wsimp at exhausted
   | keysExhausted _ spent =>
