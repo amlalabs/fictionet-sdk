@@ -167,12 +167,18 @@ DHCPRELEASE. -/
 counters grow with the number of actions. -/
 @[default_target] lean_lib DhcpClientCounters
 
+/-- Every sound configuration that fits a machine is a Rust configuration. -/
+@[default_target] lean_lib DhcpClientFits
+
 /-- The receive obligations over `Received::new`. -/
 @[default_target] lean_lib DhcpClientAdapter
 
 /-- The top theorem: `Interface.ClientObligations` for the translated
 client, under the supported domain of decision 1. -/
 @[default_target] lean_lib DhcpClientObligations
+
+/-- The spec's adapter theorems for the translated client. -/
+@[default_target] lean_lib DhcpClientAdapterPreservation
 
 /-- A reply type under a request 'op': `Received::new` returns none. -/
 @[default_target] lean_lib DhcpClientMismatch

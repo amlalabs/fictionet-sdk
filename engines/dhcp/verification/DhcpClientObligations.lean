@@ -3,6 +3,7 @@ import DhcpClientCounters
 import DhcpClientAdapter
 import DhcpClientConfiguration
 import DhcpClientIdentified
+import DhcpClientFits
 import DhcpEngineSpec.Satisfiable
 
 /-! # The top theorem: `Interface.ClientObligations` for the translated client
@@ -17,23 +18,31 @@ slice (`B := Slice U8`):
   `related_unique`, so named by choice);
 * `step` runs the translated `Client.step` on a Rust action that stands for
   the spec action (`act`), with the entropy source made from the spec's
-  (`specEntropy`), and maps the observation back (`obs`);
+  (`specEntropy`), and maps the observation back (`obs`). `rustStep` is the
+  same step with the refusal kept (`none`); `stepOf` reports a refusal as
+  `consumed` only because the Interface's observation type has no refusal.
+  `step_taken`, `step_refused` and `refused_iff` say exactly when a step is
+  taken and when it is refused;
 * `receive` is the adapter over the translated `Received::new`;
 * `send` is the spec adapter's `clientSend` over the encoder `enc`;
 * `supports` (owner decision 1): `OUT` leaves room for six more outputs in a
   `usize`, and a Rust configuration is `c` with `c` `Supported`;
 * `admits` (owner decision 1): the machine domain `SpecWithin` (the clock
   after the action, the entropy index and the try count within `LIMIT`)
-  and the action's data fits (`ClientAction.Fits`).
+  and the action's data fits (`ClientAction.Fits`). The adapter hands the
+  engine only actions whose data fits; the engine itself refuses outside
+  `SpecWithin` (`step_outside`).
 
-`client_obligations`: every field of `Interface.ClientObligations c`, for
-every `c`, with the send fields resting on an encoder that meets
-`Dhcp.Interface.CodecObligations` (decision 9: the Rust encoder is the
+`engine enc c` is `rustClient` with the capacities of `c` (`Client<B,
+OFFERS, OUT>` instantiated with `c.offerCapacity` and `c.outputCapacity`).
+`client_obligations`: every field of `Interface.ClientObligations c (engine
+enc c)`, for every `c`, with the send fields resting on an encoder that
+meets `Dhcp.Interface.CodecObligations` (decision 9: the Rust encoder is the
 encoder lane's; until it exists the encoder is a parameter).
-
-Non-vacuity: `example_supported` (the spec's example configuration,
-`Satisfiable.exampleClient`, is supported, with its default capacities)
-and `admitsRealistic` (every action of a realistic run is admitted). -/
+`supportsRealistic` holds through `configures_of_fits`: every sound
+configuration that fits a machine is a Rust configuration.
+`new_supports`: every configuration `Client::new` accepts is one
+`rustClient` supports. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -56,27 +65,6 @@ theorem valueOf_ok {α : Type} {x : Result α} {v : α} (h : x = ok v) : valueOf
   have hc : (ok he.choose : Result α) = ok v := he.choose_spec.symm.trans h
   simp only [ok.injEq] at hc
   rw [hc]
-
-/-- A spec IPv4 address as a translated `u32`. -/
-def u32Of (x : UInt32) : U32 := UScalar.ofNat x.toNat (by
-  have := x.toNat_lt; simp only [UScalar.cMax, UScalar.rMax, U32.rMax]; omega)
-
-theorem w32_u32Of (x : UInt32) : w32 (u32Of x) = x := by
-  simp [w32, u32Of, UScalar.ofNat]
-
-/-- A natural number as a translated `u64`, modulo 2^64. -/
-def u64Of (n : Nat) : U64 := UScalar.ofNat (n % 2 ^ 64) (by
-  have : n % 2 ^ 64 < 2 ^ 64 := Nat.mod_lt _ (by decide)
-  simp only [UScalar.cMax, UScalar.rMax, U64.rMax]; omega)
-
-theorem u64Of_val {n : Nat} (h : n < 2 ^ 64) : (u64Of n).val = n := by
-  simp [u64Of, UScalar.ofNat]
-  simpa using h
-
-theorem map_u64Of {o : Option Nat} (h : ∀ t ∈ o, t < 2 ^ 64) : (o.map u64Of).map (·.val) = o := by
-  cases o with
-  | none => rfl
-  | some t => simp [u64Of_val (h t rfl)]
 
 /-- The translated probe result for a spec one. -/
 def rustProbe : DhcpEngineSpec.ProbeResult → ProbeResult
@@ -214,31 +202,43 @@ noncomputable def viewOf (c : DhcpEngineSpec.ClientConfig) : Option (Client (Sli
   | none => {}
 
 open Classical in
-/-- A Rust action of `s` that stands for the spec action `x`, by choice. -/
-noncomputable def rustAction (s : Client (Slice U8) OFFERS OUT) (x : ClientAction) :
-    Option (Action (Slice U8)) :=
-  if h : ∃ y, act readSlice s y = x ∧ (∀ m, y = .Receive m → Decoded id m) then some h.choose
+/-- A Rust action of `s` that stands for the spec action `x`, by choice,
+for an action whose data fits (`ClientAction.Fits c`); `none` otherwise
+(the adapter hands the engine only actions whose data fits). -/
+noncomputable def rustAction (c : DhcpEngineSpec.ClientConfig) (s : Client (Slice U8) OFFERS OUT)
+    (x : ClientAction) : Option (Action (Slice U8)) :=
+  if h : x.Fits c ∧ ∃ y, act readSlice s y = x ∧ (∀ m, y = .Receive m → Decoded id m) then
+    some h.2.choose
   else none
 
 /-- One step: the translated `step` on the Rust action for `x`, with the
-entropy source made from the spec's. -/
-noncomputable def stepOf (r : DhcpEngineSpec.Entropy) :
+entropy source made from the spec's. The observation is `none` exactly
+when the step is refused: the adapter has no Rust action for `x`, or the
+engine answers `Refused`. -/
+noncomputable def rustStep (c : DhcpEngineSpec.ClientConfig) (r : DhcpEngineSpec.Entropy) :
     Option (Client (Slice U8) OFFERS OUT) → ClientAction →
-      ClientObservation × Option (Client (Slice U8) OFFERS OUT)
-  | none, _ => (.consumed, none)
+      Option ClientObservation × Option (Client (Slice U8) OFFERS OUT)
+  | none, _ => (none, none)
   | some s, x =>
-    match rustAction OFFERS OUT s x with
-    | none => (.consumed, some s)
+    match rustAction OFFERS OUT c s x with
+    | none => (none, some s)
     | some y =>
       match valueOf (Client.step sliceRef sliceClone (specEntropy r) s () y) with
-      | some (o, s') => ((obs readSlice s o).getD .consumed, some s')
-      | none => (.consumed, some s)
+      | some (o, s') => (obs readSlice s o, some s')
+      | none => (none, some s)
+
+/-- `rustStep` with the Interface's observation type, which has no
+refusal: a refusal is reported as `consumed`. -/
+noncomputable def stepOf (c : DhcpEngineSpec.ClientConfig) (r : DhcpEngineSpec.Entropy)
+    (st : Option (Client (Slice U8) OFFERS OUT)) (x : ClientAction) :
+    ClientObservation × Option (Client (Slice U8) OFFERS OUT) :=
+  ((rustStep OFFERS OUT c r st x).1.getD .consumed, (rustStep OFFERS OUT c r st x).2)
 
 /-- The translated client as an `Interface.Client` for `c`. -/
 noncomputable def rustClient (enc : Dhcp.Interface.Encoder) (c : DhcpEngineSpec.ClientConfig) :
     DhcpEngineSpec.Interface.Client (Option (Client (Slice U8) OFFERS OUT)) where
   start := startOf OFFERS OUT c
-  step := stepOf OFFERS OUT
+  step := stepOf OFFERS OUT c
   view := viewOf OFFERS OUT c
   receive := receive
   send := DhcpEngineSpec.Satisfiable.clientSend enc
@@ -246,6 +246,13 @@ noncomputable def rustClient (enc : Dhcp.Interface.Encoder) (c : DhcpEngineSpec.
   admits := fun a x => SpecWithin a x ∧ x.Fits c
 
 end Impl
+
+/-- The translated client with the capacities of `c`: `Client<B, OFFERS,
+OUT>` with `OFFERS = c.offerCapacity` and `OUT = c.outputCapacity`. -/
+noncomputable def engine (enc : Dhcp.Interface.Encoder) (c : DhcpEngineSpec.ClientConfig) :
+    DhcpEngineSpec.Interface.Client
+      (Option (Client (Slice U8) (usizeOf c.offerCapacity) (usizeOf c.outputCapacity))) :=
+  rustClient (usizeOf c.offerCapacity) (usizeOf c.outputCapacity) enc c
 
 /-! ## The proof -/
 
@@ -260,6 +267,26 @@ theorem viewOf_related {s : Client (Slice U8) OFFERS OUT} {a : ClientState}
   rw [dite_eq_left_of_eq_true (eq_true he)]
   exact related_unique he.choose_spec h
 
+/-- The machine domain of a Rust action is exactly that of the spec action
+it stands for. -/
+theorem within_act_iff {s : Client (Slice U8) OFFERS OUT} {a : ClientState}
+    {y : Action (Slice U8)} : ClientWithin a y ↔ SpecWithin a (act readSlice s y) := by
+  cases y <;> simp only [ClientWithin, SpecWithin, act, DhcpEngineSpec.Interface.tickOf,
+    Nat.add_zero]
+
+/-- What `rustAction` gives: an action whose data fits and a Rust action
+standing for it, with a received message decoded from its payload. -/
+theorem rustAction_some {s : Client (Slice U8) OFFERS OUT} {x : ClientAction}
+    {y : Action (Slice U8)} (h : rustAction OFFERS OUT c s x = some y) :
+    x.Fits c ∧ act readSlice s y = x ∧ (∀ m, y = .Receive m → Decoded id m) := by
+  unfold rustAction at h
+  split at h
+  · next he =>
+    simp only [Option.some.injEq] at h
+    subst h
+    exact ⟨he.1, he.2.choose_spec⟩
+  · cases h
+
 /-- From a reached client, an enabled action in the domain is taken: the
 step is a spec transition to the view of the new client, which is
 reached again. -/
@@ -267,25 +294,95 @@ theorem step_taken (hOUT : OUT.val + 6 ≤ Usize.max) {r : DhcpEngineSpec.Entrop
     {s : Client (Slice U8) OFFERS OUT} {a : ClientState} {acts : List ClientAction}
     {os : List ClientObservation} (hr : Reached readSlice c r s a acts os) {x : ClientAction}
     (hw : SpecWithin a x) (hf : x.Fits c) (hen : ∃ o t, ClientTransition c r a x o t) :
-    ∃ ob s', stepOf OFFERS OUT r (some s) x = (ob, some s') ∧
+    ∃ ob s', rustStep OFFERS OUT c r (some s) x = (some ob, some s') ∧
       ClientTransition c r a x ob (viewOf OFFERS OUT c (some s')) ∧
       Reached readSlice c r s' (viewOf OFFERS OUT c (some s')) (acts ++ [x]) (os ++ [ob]) := by
-  have hex := convert hr.related x hw hf
-  have hra : rustAction OFFERS OUT s x = some hex.choose := by
+  have hex : x.Fits c ∧ ∃ y, act readSlice s y = x ∧ (∀ m, y = .Receive m → Decoded id m) :=
+    ⟨hf, convert hr.related x hw hf⟩
+  have hra : rustAction OFFERS OUT c s x = some hex.2.choose := by
     simp only [rustAction]
     rw [dite_eq_left_of_eq_true (eq_true hex)]
-  obtain ⟨hy, hyd⟩ := hex.choose_spec
+  obtain ⟨hy, hyd⟩ := hex.2.choose_spec
   have hyw := within_of_act hy hw
   obtain ⟨o, s', hs, -, -, hres⟩ := step_spec (inst := sliceRef) (cl := sliceClone)
-    slice_bytes slice_faithful (specEntropy_rel r) hOUT hr.related hr.inv hr.settled hex.choose hyd
+    slice_bytes slice_faithful (specEntropy_rel r) hOUT hr.related hr.inv hr.settled hex.2.choose
+    hyd
   rw [hy] at hres
   rcases hres with ⟨ob, a', hob, ht, h', hi', hs'⟩ | ⟨-, -, hn | hn⟩
   · have hv := viewOf_related (OFFERS := OFFERS) h'
     refine ⟨ob, s', ?_, hv ▸ ht, hv ▸ ⟨.append hr.run ht, h', hi', hs'⟩⟩
-    simp only [stepOf, hra, valueOf_ok hs, hob, Option.getD_some]
+    simp only [rustStep, hra, valueOf_ok hs, hob]
   · exact absurd hyw hn
   · obtain ⟨o', t, ht⟩ := hen
     exact absurd ht (hn o' t)
+
+/-- A step outside the domain, or with no spec transition, is refused:
+no observation, and the client is unchanged. -/
+theorem step_refused (hOUT : OUT.val + 6 ≤ Usize.max) {r : DhcpEngineSpec.Entropy}
+    {s : Client (Slice U8) OFFERS OUT} {a : ClientState} {acts : List ClientAction}
+    {os : List ClientObservation} (hr : Reached readSlice c r s a acts os) {x : ClientAction}
+    (hn : ¬ SpecWithin a x ∨ ¬ x.Fits c ∨ ∀ o t, ¬ ClientTransition c r a x o t) :
+    rustStep OFFERS OUT c r (some s) x = (none, some s) := by
+  cases hra : rustAction OFFERS OUT c s x with
+  | none => simp only [rustStep, hra]
+  | some y =>
+    obtain ⟨hf, hy, hyd⟩ := rustAction_some hra
+    by_cases hw : ClientWithin a y
+    · obtain ⟨o, s', hs, -, -, hres⟩ := step_spec (inst := sliceRef) (cl := sliceClone)
+        slice_bytes slice_faithful (specEntropy_rel r) hOUT hr.related hr.inv hr.settled y hyd
+      rw [hy] at hres
+      rcases hres with ⟨ob, a', -, ht, -⟩ | ⟨rfl, rfl, -⟩
+      · exfalso
+        rcases hn with hn | hn | hn
+        · exact hn (hy ▸ within_act_iff.mp hw)
+        · exact hn hf
+        · exact hn _ _ ht
+      · simp only [rustStep, hra, valueOf_ok hs, obs]
+    · have hs := step_outside (inst := sliceRef) (cl := sliceClone) (einst := specEntropy r)
+        (e := ()) hr.related y hw
+      simp only [rustStep, hra, valueOf_ok hs, obs]
+
+/-- Two-sided: from a reached client, a step is refused (no observation)
+exactly when the action is outside the domain or has no spec transition;
+a refused step leaves the client unchanged. -/
+theorem refused_iff (hOUT : OUT.val + 6 ≤ Usize.max) {r : DhcpEngineSpec.Entropy}
+    {s : Client (Slice U8) OFFERS OUT} {a : ClientState} {acts : List ClientAction}
+    {os : List ClientObservation} (hr : Reached readSlice c r s a acts os) (x : ClientAction) :
+    ((rustStep OFFERS OUT c r (some s) x).1 = none ↔
+      ¬ (SpecWithin a x ∧ x.Fits c ∧ ∃ o t, ClientTransition c r a x o t)) ∧
+    ((rustStep OFFERS OUT c r (some s) x).1 = none →
+      (rustStep OFFERS OUT c r (some s) x).2 = some s) := by
+  by_cases hd : SpecWithin a x ∧ x.Fits c ∧ ∃ o t, ClientTransition c r a x o t
+  · obtain ⟨ob, s', he, -⟩ := step_taken hOUT hr hd.1 hd.2.1 hd.2.2
+    simp only [he, reduceCtorEq, false_iff, not_not, IsEmpty.forall_iff, and_true]
+    exact hd
+  · have hn : ¬ SpecWithin a x ∨ ¬ x.Fits c ∨ ∀ o t, ¬ ClientTransition c r a x o t := by
+      by_contra hc
+      simp only [not_or, not_not, not_forall] at hc
+      obtain ⟨h1, h2, o, t, ht⟩ := hc
+      exact hd ⟨h1, h2, o, t, ht⟩
+    simp only [step_refused hOUT hr hn, true_iff, imp_self, and_true]
+    exact hd
+
+/-- The converse at the Rust call: when the adapter's Rust action is
+`Refused`, the client is unchanged and the action is outside the machine
+domain or has no spec transition. -/
+theorem rust_refused (hOUT : OUT.val + 6 ≤ Usize.max) {r : DhcpEngineSpec.Entropy}
+    {s s' : Client (Slice U8) OFFERS OUT} {a : ClientState} {acts : List ClientAction}
+    {os : List ClientObservation} (hr : Reached readSlice c r s a acts os) {x : ClientAction}
+    {y : Action (Slice U8)} (hra : rustAction OFFERS OUT c s x = some y)
+    (hs : Client.step sliceRef sliceClone (specEntropy r) s () y = ok (.Refused, s')) :
+    s' = s ∧ (¬ ClientWithin a y ∨ ∀ o t, ¬ ClientTransition c r a x o t) := by
+  obtain ⟨-, hy, hyd⟩ := rustAction_some hra
+  obtain ⟨o, s'', hs', -, -, hres⟩ := step_spec (inst := sliceRef) (cl := sliceClone)
+    slice_bytes slice_faithful (specEntropy_rel r) hOUT hr.related hr.inv hr.settled y hyd
+  rw [hs] at hs'
+  simp only [ok.injEq, Prod.mk.injEq] at hs'
+  obtain ⟨rfl, rfl⟩ := hs'
+  rw [hy] at hres
+  rcases hres with ⟨ob, -, hob, -⟩ | ⟨-, hss, hn⟩
+  · simp only [obs, reduceCtorEq] at hob
+  · exact ⟨hss, hn⟩
 
 /-- Every reachable state of `rustClient` is a reached client whose view
 is the spec state it stands for. -/
@@ -320,37 +417,59 @@ theorem reachable_reached (enc : Dhcp.Interface.Encoder) (hs : Supports OFFERS O
     obtain ⟨s, acts, os, rfl, hr⟩ := ih
     obtain ⟨ob, s', he, -, hr'⟩ := step_taken hs.1 hr hadm.1 hadm.2 hen
     refine ⟨s', _, _, ?_, hr'⟩
-    change (stepOf OFFERS OUT _ (some s) _).2 = _
-    rw [he]
+    change (stepOf OFFERS OUT c _ (some s) _).2 = _
+    simp only [stepOf, he]
 
-/-- The top theorem: the translated client meets every obligation of
-`Interface.ClientObligations c`, for every spec configuration `c`, with
-an encoder that meets `Dhcp.Interface.CodecObligations` for the send
-fields. -/
+theorem rust_start (enc : Dhcp.Interface.Encoder) :
+    (rustClient OFFERS OUT enc c).view (rustClient OFFERS OUT enc c).start = {} := by
+  show viewOf OFFERS OUT c (startOf OFFERS OUT c) = {}
+  unfold startOf
+  split
+  · next he =>
+    obtain ⟨hc', hn'⟩ := he.choose_spec.choose_spec
+    obtain ⟨ret', hn'', hm'⟩ := new_inv_configured (msg := readSlice) OFFERS OUT sliceRef
+      sliceClone he.choose hc'
+    rw [hn'] at hn''
+    simp only [ok.injEq] at hn''
+    subst hn''
+    exact viewOf_related hm'.1
+  · rfl
+
+theorem rust_step (enc : Dhcp.Interface.Encoder) (hs : Supports OFFERS OUT c)
+    (r : DhcpEngineSpec.Entropy) (st : Option (Client (Slice U8) OFFERS OUT)) (x : ClientAction)
+    (hreach : (rustClient OFFERS OUT enc c).Reachable c r st)
+    (hadm : (rustClient OFFERS OUT enc c).admits ((rustClient OFFERS OUT enc c).view st) x)
+    (hen : ∃ o t, ClientTransition c r ((rustClient OFFERS OUT enc c).view st) x o t) :
+    ClientTransition c r ((rustClient OFFERS OUT enc c).view st) x
+      ((rustClient OFFERS OUT enc c).step r st x).1
+      ((rustClient OFFERS OUT enc c).view ((rustClient OFFERS OUT enc c).step r st x).2) := by
+  obtain ⟨s, acts, os, rfl, hr⟩ := reachable_reached enc hs hreach
+  obtain ⟨ob, s', he, ht, -⟩ := step_taken hs.1 hr hadm.1 hadm.2 hen
+  change ClientTransition c r (viewOf OFFERS OUT c (some s)) x
+    (stepOf OFFERS OUT c r (some s) x).1 (viewOf OFFERS OUT c (stepOf OFFERS OUT c r (some s) x).2)
+  simp only [stepOf, he, Option.getD_some]
+  exact ht
+
+/-- Every sound configuration that fits a machine is supported by the
+client with its capacities. -/
+theorem engine_supports {c : DhcpEngineSpec.ClientConfig} (hs : c.Sound) (hf : c.Fits) :
+    Supports (usizeOf c.offerCapacity) (usizeOf c.outputCapacity) c :=
+  ⟨by rw [usizeOf_val (by have := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2; omega)]
+      have := usize_max_ge; have := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2; omega,
+    configOf c, configures_of_fits hs hf, supported_of_fits hs hf⟩
+
+end Proof
+
+/-- The top theorem: the translated client, with the capacities of `c`,
+meets every obligation of `Interface.ClientObligations c`, for every spec
+configuration `c`, with an encoder that meets
+`Dhcp.Interface.CodecObligations` for the send fields. -/
 theorem client_obligations {dec : Dhcp.Interface.Decoder} {enc : Dhcp.Interface.Encoder}
     (hcodec : Dhcp.Interface.CodecObligations dec enc) (c : DhcpEngineSpec.ClientConfig) :
-    DhcpEngineSpec.Interface.ClientObligations c (rustClient OFFERS OUT enc c) where
-  start := by
-    show viewOf OFFERS OUT c (startOf OFFERS OUT c) = {}
-    unfold startOf
-    split
-    · next he =>
-      obtain ⟨hc', hn'⟩ := he.choose_spec.choose_spec
-      obtain ⟨ret', hn'', hm'⟩ := new_inv_configured (msg := readSlice) OFFERS OUT sliceRef
-        sliceClone he.choose hc'
-      rw [hn'] at hn''
-      simp only [ok.injEq] at hn''
-      subst hn''
-      exact viewOf_related hm'.1
-    · rfl
-  step := by
-    intro _ hs r st x hreach hadm hen
-    obtain ⟨s, acts, os, rfl, hr⟩ := reachable_reached enc hs hreach
-    obtain ⟨ob, s', he, ht, -⟩ := step_taken hs.1 hr hadm.1 hadm.2 hen
-    change ClientTransition c r (viewOf OFFERS OUT c (some s)) x
-      (stepOf OFFERS OUT r (some s) x).1 (viewOf OFFERS OUT c (stepOf OFFERS OUT r (some s) x).2)
-    rw [he]
-    exact ht
+    DhcpEngineSpec.Interface.ClientObligations c (engine enc c) where
+  start := rust_start enc
+  step := fun _ hs r st x hreach hadm hen => rust_step enc hs r st x hreach hadm hen
+  supportsRealistic := engine_supports
   admitsRealistic := fun _ _ _ _ x hrun hreal hfit => ⟨realistic_within hrun x hreal, hfit⟩
   receiveSound := receive_sound
   receiveConforming := by
@@ -360,7 +479,19 @@ theorem client_obligations {dec : Dhcp.Interface.Decoder} {enc : Dhcp.Interface.
   sendSound := fun _ _ h => DhcpEngineSpec.Satisfiable.clientSend_sound hcodec h
   sendComplete := fun _ h => DhcpEngineSpec.Satisfiable.clientSend_complete hcodec h
 
-end Proof
+/-- Every configuration `Client::new` accepts, with room for the reserved
+outputs, is a spec configuration that `rustClient` supports. -/
+theorem new_supports (OFFERS OUT : Usize) (enc : Dhcp.Interface.Encoder) (cfg : ClientConfig)
+    {s : Client (Slice U8) OFFERS OUT}
+    (hn : Client.new OFFERS OUT sliceRef sliceClone cfg = ok (some s))
+    (hOUT : OUT.val + 6 ≤ Usize.max) :
+    ∃ c, Configures OFFERS OUT cfg c ∧ (rustClient OFFERS OUT enc c).supports c := by
+  obtain ⟨ret, hr, hm⟩ := client_start OFFERS OUT sliceRef sliceClone readSlice cfg
+  rw [hn] at hr
+  simp only [ok.injEq] at hr
+  subst hr
+  obtain ⟨c, hc, hsup, -⟩ := hm
+  exact ⟨c, hc, hOUT, cfg, hc, hsup⟩
 
 /-! ## Non-vacuity: the spec's example configuration is supported -/
 
@@ -420,18 +551,32 @@ theorem example_configures :
   offerCapacity := rfl
   outputCapacity := rfl
 
+/-- The spec's example configuration fits a machine. -/
+theorem example_fits : DhcpEngineSpec.Satisfiable.exampleClient.Fits := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl, ?_, ?_⟩ <;>
+    simp [DhcpEngineSpec.Satisfiable.exampleClient, DhcpEngineSpec.Interface.ListFits,
+      DhcpEngineSpec.Interface.DurationFits]
+
 /-- The spec's example configuration, with its default capacities of 64
-offers and 64 outputs, is one the translated client supports. -/
+offers and 64 outputs, is one the translated client supports, both
+directly and through `supportsRealistic`. -/
 theorem example_supported (enc : Dhcp.Interface.Encoder) :
     (rustClient 64#usize 64#usize enc DhcpEngineSpec.Satisfiable.exampleClient).supports
+      DhcpEngineSpec.Satisfiable.exampleClient ∧
+    (engine enc DhcpEngineSpec.Satisfiable.exampleClient).supports
       DhcpEngineSpec.Satisfiable.exampleClient :=
-  ⟨by scalar_tac, exampleConfig, example_configures,
+  ⟨⟨by scalar_tac, exampleConfig, example_configures,
     ⟨DhcpEngineSpec.Satisfiable.exampleClient_sound, by decide,
-      by simp [DhcpEngineSpec.Satisfiable.exampleClient]; scalar_tac⟩⟩
+      by simp [DhcpEngineSpec.Satisfiable.exampleClient]; scalar_tac⟩⟩,
+    engine_supports DhcpEngineSpec.Satisfiable.exampleClient_sound example_fits⟩
 
 end Examples
 
 end DhcpClient
 
 #print axioms DhcpClient.client_obligations
+#print axioms DhcpClient.step_refused
+#print axioms DhcpClient.refused_iff
+#print axioms DhcpClient.rust_refused
+#print axioms DhcpClient.new_supports
 #print axioms DhcpClient.Examples.example_supported

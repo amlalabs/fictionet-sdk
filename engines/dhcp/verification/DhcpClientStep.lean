@@ -215,9 +215,70 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
     · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
         Or.inr ⟨rfl, rfl, Or.inl (not_within_of hl)⟩⟩
 
+/-- Outside the machine domain every call is `Refused` and leaves the
+state unchanged (fail closed, owner decision 1): each entry tests the
+counters first, and a tick also tests the clock after it. -/
+theorem step_outside {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    (h : Related msg c s a) (x : Action B) (hw : ¬ ClientWithin a x) :
+    Client.step inst cl einst s e x = ok (.Refused, s) := by
+  obtain ⟨xs, -, rfl⟩ := h.queue
+  have hoff : ¬ (s.now.val ≤ limit ∧ s.entropy_index.val ≤ limit ∧ s.tries.val ≤ limit) →
+      (decide (s.now.val ≤ limit) && decide (s.entropy_index.val ≤ limit) &&
+        decide (s.tries.val ≤ limit)) = false := by
+    intro hl
+    simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+    omega
+  have hcnt : ¬ ClientWithin (view msg s xs) (Action.Drain : Action B) →
+      ¬ (s.now.val ≤ limit ∧ s.entropy_index.val ≤ limit ∧ s.tries.val ≤ limit) := by
+    intro hn hl
+    exact hn (by simpa only [ClientWithin, view] using hl)
+  cases x with
+  | Tick ms =>
+    simp only [ClientWithin, view] at hw
+    unfold Client.step Client.tick
+    rw [within_spec]
+    simp only [bind_ok]
+    by_cases hw' : s.now.val ≤ limit ∧ s.entropy_index.val ≤ limit ∧ s.tries.val ≤ limit
+    · obtain ⟨hn, hix, ht⟩ := hw'
+      simp only [hn, hix, ht, decide_true, Bool.and_self, ↓reduceIte, limit_eq, bind_ok]
+      obtain ⟨d, hd, hdv⟩ := TableProofs.ok_of_spec (U64.sub_spec (x := 4611686018427387904#u64) (y := s.now)
+        (by simp; unfold limit at hn; omega))
+      have hms : ms > d := by
+        apply (UScalar.lt_equiv _ _).mpr
+        simp at hdv
+        unfold limit at *
+        omega
+      simp only [hd, bind_ok, hms, ↓reduceIte]
+      rfl
+    · simp only [hoff hw', Bool.false_eq_true, ↓reduceIte, bind_ok]
+      rfl
+  | Receive m =>
+    unfold Client.step Client.receive_step
+    rw [within_spec]
+    simp only [hoff (hcnt (by simpa only [ClientWithin] using hw)), Bool.false_eq_true,
+      ↓reduceIte, bind_ok]
+  | Probe ad res =>
+    unfold Client.step Client.probe
+    rw [within_spec]
+    simp only [hoff (hcnt (by simpa only [ClientWithin] using hw)), Bool.false_eq_true,
+      ↓reduceIte, bind_ok]
+    rfl
+  | Command k =>
+    unfold Client.step Client.command
+    rw [within_spec]
+    simp only [hoff (hcnt (by simpa only [ClientWithin] using hw)), Bool.false_eq_true,
+      ↓reduceIte, bind_ok]
+    rfl
+  | Drain =>
+    unfold Client.step Client.drain_step
+    rw [within_spec]
+    simp only [hoff (hcnt (by simpa only [ClientWithin] using hw)), Bool.false_eq_true,
+      ↓reduceIte, bind_ok]
+
 end Client
 
 end DhcpClient
 
 #print axioms DhcpClient.receive_step_spec
 #print axioms DhcpClient.step_spec
+#print axioms DhcpClient.step_outside
