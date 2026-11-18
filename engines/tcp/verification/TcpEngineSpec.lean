@@ -101,7 +101,7 @@ The IP discovery services still require separate implementations.
 | 5681 §3.1 | Timeout threshold is bounded by half flight, with a two-MSS floor | `lossThreshold`, `chosenThreshold`, `congestionTimeout` |
 | 5681 §3.1 | Timeout window is at most one MSS | `congestionTimeout` |
 | 5681 §3.2 | Limited transmit leaves congestion window unchanged | `limitedTransmit`, `dispatch`, `duplicateAck` |
-| 5681 §3.2 | With SACK, limited transmit requires new information | `receiveAck`, `Tcb.sackHistory` |
+| 5681 §3.2 | With SACK, limited transmit requires new information | `receiveAck`, `ackAdvance`, `newSackInfo`, `Tcb.peerSacks` |
 | 5681 §3.2 | Third duplicate ACK reduces threshold excluding limited transmissions | `duplicateAck`, `Congestion.limitedSent` |
 | 5681 §3.2 | Retransmit the missing head and inflate by three MSS | `duplicateAck`, `receiveAck`, `retransmitHead` |
 | 5681 §3.2 | Further duplicate ACKs inflate by one MSS | `duplicateAck` |
@@ -443,11 +443,168 @@ def sampleRtt (r : Rtt) (sample : Tick) : Rtt :=
   let estimate := RttSpec.Precision.update r.estimate sample
   { r with estimate := some estimate, rto := RttSpec.Precision.timeout r.settings estimate }
 
+/-- `omega` over `Tick` terms: unfold the abbreviation first. -/
+local macro "tomega" : tactic => `(tactic| ((try simp only [Tick] at *) <;> omega))
+
+/-- The earlier definition of `retryDuration`: one call per retry, each
+adding the RTO and doubling it within `boundRto`. `retryDuration_eq_old`
+proves `retryDuration` equal to it for every input. -/
+private def retryDurationRecursive (r : Rtt) : Nat → Tick
+  | 0 => 0
+  | n + 1 => r.rto + retryDurationRecursive { r with rto := boundRto r (2 * r.rto) } n
+
 /-- RFC 9293 section 3.8.3 and RFC 6298 section 5.5: elapsed milliseconds
-for a retry count under the successive timeout backoffs. -/
+for a retry count under the successive timeout backoffs. The value is the
+sum of one RTO per retry, each double the last within `boundRto`, as in
+`retryDurationRecursive` (equal by `retryDuration_eq_old`). The recursion
+stops once the backoff no longer changes the RTO (the ceiling is reached),
+or, with no ceiling, once every later RTO is exactly double the last, where
+the sum is geometric. Then the work does not grow with the retry count
+(`retryDurationWork_le`). This is a change to the engine spec for the work
+bound, not to the protocol: the R1 and R2 thresholds of RFC 1122 section
+4.2.3.5 (RFC 9293 section 3.8.3) mean what they meant before. -/
 def retryDuration (r : Rtt) : Nat → Tick
   | 0 => 0
-  | n + 1 => r.rto + retryDuration { r with rto := boundRto r (2 * r.rto) } n
+  | n + 1 =>
+    if boundRto r (2 * r.rto) = r.rto then (n + 1) * r.rto
+    else if r.ceiling = none ∧ 500 ≤ r.rto then r.rto * (2 ^ (n + 1) - 1)
+    else r.rto + retryDuration { r with rto := boundRto r (2 * r.rto) } n
+
+/-- The calls `retryDuration` makes, one unit each. Arithmetic on `Nat`
+counts as one unit, as everywhere in the work model. -/
+def retryDurationWork (r : Rtt) : Nat → Nat
+  | 0 => 1
+  | n + 1 =>
+    if boundRto r (2 * r.rto) = r.rto then 1
+    else if r.ceiling = none ∧ 500 ≤ r.rto then 1
+    else 1 + retryDurationWork { r with rto := boundRto r (2 * r.rto) } n
+
+theorem boundRto_rto (r : Rtt) (y x : Tick) : boundRto { r with rto := y } x = boundRto r x := rfl
+
+theorem boundRto_none {r : Rtt} (h : r.ceiling = none) (x : Tick) : boundRto r x = max 1000 x := by
+  simp [boundRto, h]
+
+theorem boundRto_some {r : Rtt} {cap : Tick} (h : r.ceiling = some cap) (x : Tick) :
+    boundRto r x = min (max 60000 cap) (max 1000 x) := by
+  simp [boundRto, h]
+
+theorem retryDurationRecursive_fixed (r : Rtt) (fixed : boundRto r (2 * r.rto) = r.rto) (n : Nat) :
+    retryDurationRecursive r n = n * r.rto := by
+  induction n with
+  | zero => simp [retryDurationRecursive]
+  | succ n ih =>
+    have e : ({ r with rto := boundRto r (2 * r.rto) } : Rtt) = r := by rw [fixed]
+    show r.rto + retryDurationRecursive { r with rto := boundRto r (2 * r.rto) } n = (n + 1) * r.rto
+    rw [e, ih, Nat.succ_mul, Nat.add_comm]
+
+theorem retryDurationRecursive_doubling (n : Nat) : ∀ (r : Rtt), r.ceiling = none → 500 ≤ r.rto →
+    retryDurationRecursive r n = r.rto * (2 ^ n - 1) := by
+  induction n with
+  | zero => intro r _ _; simp [retryDurationRecursive]
+  | succ n ih =>
+    intro r none half
+    have b : boundRto r (2 * r.rto) = 2 * r.rto := by
+      rw [boundRto_none none]; tomega
+    show r.rto + retryDurationRecursive { r with rto := boundRto r (2 * r.rto) } n = r.rto * (2 ^ (n + 1) - 1)
+    rw [b, ih { r with rto := 2 * r.rto } none (by show 500 ≤ 2 * r.rto; tomega)]
+    show r.rto + 2 * r.rto * (2 ^ n - 1) = r.rto * (2 ^ (n + 1) - 1)
+    obtain ⟨q, hq⟩ : ∃ q, 2 ^ n = q + 1 := ⟨2 ^ n - 1, by have := Nat.one_le_two_pow (n := n); tomega⟩
+    have h2 : 2 ^ (n + 1) - 1 = 2 * q + 1 := by rw [Nat.pow_succ, hq]; tomega
+    rw [h2, hq, Nat.add_sub_cancel, Nat.mul_add, Nat.mul_one, Nat.mul_assoc, Nat.mul_left_comm]
+    tomega
+
+theorem retryDuration_eq_old (n : Nat) : ∀ (r : Rtt), retryDuration r n = retryDurationRecursive r n := by
+  induction n with
+  | zero => intro r; rfl
+  | succ n ih =>
+    intro r
+    unfold retryDuration
+    split
+    · rename_i fixed; rw [retryDurationRecursive_fixed r fixed]
+    · split
+      · rename_i h; rw [retryDurationRecursive_doubling _ r h.1 h.2]
+      · rw [ih]; rfl
+
+/-- With a ceiling: from an RTO of at least 1000 and a ceiling within
+    `2 ^ j` times it, at most `j + 2` calls. -/
+theorem retryDurationWork_capped (cap : Tick) (n : Nat) : ∀ (r : Rtt) (j : Nat), r.ceiling = some cap →
+    1000 ≤ r.rto → max 60000 cap ≤ 2 ^ j * r.rto → retryDurationWork r n ≤ j + 2 := by
+  induction n with
+  | zero => intro r j _ _ _; simp [retryDurationWork]
+  | succ n ih =>
+    intro r j hc low within
+    unfold retryDurationWork
+    split
+    · tomega
+    · rename_i moving
+      split
+      · tomega
+      · rw [boundRto_some hc] at moving ⊢
+        by_cases over : max 60000 cap ≤ 2 * r.rto
+        · -- the next RTO is the ceiling, which is fixed
+          have e : min (max 60000 cap) (max 1000 (2 * r.rto)) = max 60000 cap := by tomega
+          rw [e]
+          cases n with
+          | zero => simp [retryDurationWork]
+          | succ m =>
+            have fix : boundRto { r with rto := max 60000 cap } (2 * max 60000 cap) =
+                max 60000 cap := by
+              rw [boundRto_rto, boundRto_some hc]; tomega
+            unfold retryDurationWork
+            simp only [fix, ↓reduceIte]
+            tomega
+        · have e : min (max 60000 cap) (max 1000 (2 * r.rto)) = 2 * r.rto := by tomega
+          rw [e]
+          cases j with
+          | zero => rw [Nat.pow_zero, Nat.one_mul] at within; tomega
+          | succ j =>
+            have := ih { r with rto := 2 * r.rto } j hc (by show 1000 ≤ 2 * r.rto; tomega)
+              (by show max 60000 cap ≤ 2 ^ j * (2 * r.rto)
+                  rw [Nat.pow_succ, Nat.mul_assoc] at within
+                  exact within)
+            tomega
+
+/-- The work bound. With a ceiling `cap`, at most
+    `log2 (max 60000 cap / 1000) + 4` calls: 1000 is the least RTO and
+    `max 60000 cap` the largest (`boundRto`), so the RTO reaches the ceiling
+    after at most `log2 (max 60000 cap / 1000) + 1` doublings, plus a first
+    call that may raise it to 1000, one that may lower it to the ceiling, and
+    the call that stops. Without a ceiling, at most 2. -/
+theorem retryDurationWork_le (r : Rtt) (n : Nat) :
+    retryDurationWork r n ≤ (match r.ceiling with
+      | none => 2
+      | some cap => Nat.log2 (max 60000 cap / 1000) + 4) := by
+  cases n with
+  | zero => cases r.ceiling <;> simp [retryDurationWork]
+  | succ n =>
+    unfold retryDurationWork
+    split
+    · split <;> tomega
+    · split
+      · split <;> tomega
+      · rename_i _ notDoubling
+        cases hc : r.ceiling with
+        | none =>
+          have b : boundRto r (2 * r.rto) = 1000 := by
+            rw [boundRto_none hc]; rw [hc] at notDoubling; simp at notDoubling; tomega
+          rw [b]
+          cases n with
+          | zero => simp [retryDurationWork]
+          | succ m =>
+            simp [retryDurationWork, boundRto]
+        | some cap =>
+          simp only
+          have low : 1000 ≤ boundRto r (2 * r.rto) := by rw [boundRto_some hc]; tomega
+          have lt := Nat.lt_pow_succ_log_self (b := 2) (by decide) (max 60000 cap / 1000)
+          rw [← Nat.log2_eq_log_two] at lt
+          have within : max 60000 cap ≤ 2 ^ (Nat.log2 (max 60000 cap / 1000) + 1) *
+              boundRto r (2 * r.rto) := by
+            have m2 := Nat.mul_le_mul_left (2 ^ (Nat.log2 (max 60000 cap / 1000) + 1)) low
+            rw [Nat.pow_succ] at lt m2 ⊢
+            tomega
+          have := retryDurationWork_capped cap n { r with rto := boundRto r (2 * r.rto) } _ hc low within
+          rw [hc] at this
+          tomega
 
 /-- RFC 7323 section 2.3: the largest window a peer can advertise, 65535 shifted by 14. -/
 def largestWindow : Nat := 65535 * 2 ^ 14
@@ -727,7 +884,7 @@ structure Tcb where
   sackPeer : Bool := false
   sackHistory : List (Int × Int) := []
   sackTrigger : Option Int := none
-  peerSacks : List SackBlock := []
+  peerSacks : List (Int × Int) := []
   diffserv : UInt8 := 0
   ttl : UInt8 := 64
   sourceRoute : Option (List Nat) := none
@@ -1401,22 +1558,56 @@ def retransmitHead (t : Tcb) : Tcb × List Effect :=
 def ackedText (t : Tcb) (ack : Int) : Nat :=
   (min ack (t.finSeq.getD ack) - max t.sndUna (t.iss + 1)).toNat
 
+/-- RFC 2018 section 5 and RFC 6675 section 3 (the scoreboard): record one
+    reported block `[left, right)` in the ranges of octets the peer has
+    selectively acknowledged. The ranges are maximal, in increasing order,
+    with at least one octet not selectively acknowledged between
+    neighbours. A block that touches or overlaps ranges joins them; any
+    other is inserted in order. One pass over the ranges. -/
+def addBlock (b : Int × Int) : List (Int × Int) → List (Int × Int)
+  | [] => [b]
+  | r :: rest =>
+    if b.2 < r.1 then b :: r :: rest
+    else if r.2 < b.1 then r :: addBlock b rest
+    else addBlock (min b.1 r.1, max b.2 r.2) rest
+
+/-- RFC 2018 sections 3 and 4: the blocks of an arrival's SACK options, in
+    lifted sequence space, that report data in flight. A block outside
+    SND.UNA to SND.NXT, or an empty one, says nothing about data in flight. -/
+def peerSackBlocks (t : Tcb) (p : Segment) : List (Int × Int) :=
+  if t.sackEnabled then p.options.flatMap (fun
+    | .sack bs => (bs.map (fun b => (liftSeq t.sndUna b.left, liftSeq t.sndUna b.right))).filter
+        (fun b => decide (t.sndUna ≤ b.1 ∧ b.1 < b.2 ∧ b.2 ≤ t.sndNext))
+    | _ => []) else []
+
+/-- RFC 6675 section 3: the scoreboard ranges about data still in flight. -/
+def currentBoard (t : Tcb) : List (Int × Int) :=
+  t.peerSacks.filter (fun b => decide (t.sndUna < b.2 ∧ b.2 ≤ t.sndNext))
+
+/-- RFC 5681 section 3.2 (RFC 3042 section 2): an arrival reports new SACK
+    information when no scoreboard range covers one of its blocks. The
+    ranges are maximal, so this is: some octet of a block was not yet
+    selectively acknowledged. -/
+def newSackInfo (board sacks : List (Int × Int)) : Bool :=
+  sacks.any (fun b => !board.any (fun old => decide (old.1 ≤ b.1 ∧ b.2 ≤ old.2)))
+
+/-- RFC 6675 section 3: record each reported block in the scoreboard. -/
+def recordSacks (board sacks : List (Int × Int)) : List (Int × Int) :=
+  sacks.foldl (fun acc b => addBlock b acc) board
+
 /-- RFC 9293 section 3.10.7.4, fifth step, and RFC 5681 section 3: if SND.UNA <
     SEG.ACK =< SND.NXT, set SND.UNA to SEG.ACK and remove entries entirely
-    acknowledged; new ACKs grow cwnd and duplicate ACKs are counted. -/
+    acknowledged; new ACKs grow cwnd and duplicate ACKs are counted. The
+    reported SACK blocks are recorded in the scoreboard (RFC 6675 section 3),
+    which then holds at most one range per octet in flight; ranges at or
+    below the new SND.UNA are acknowledged and leave it. -/
 def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
   let advanced := t.sndUna < ack ∧ ack ≤ t.sndNext
-  let sacks := if t.sackEnabled then p.options.flatMap (fun
-    | .sack bs => bs.filter (fun b => decide
-        (t.sndUna ≤ liftSeq t.sndUna b.left ∧
-         liftSeq t.sndUna b.left < liftSeq t.sndUna b.right ∧
-         liftSeq t.sndUna b.right ≤ t.sndNext))
-    | _ => []) else []
-  let covered := mergeBlocks (t.peerSacks.map (fun b =>
-    (liftSeq t.sndUna b.left, liftSeq t.sndUna b.right)))
-  let freshSack := sacks.any (fun b => !covered.any (fun old => decide
-    (old.1 ≤ liftSeq t.sndUna b.left ∧ liftSeq t.sndUna b.right ≤ old.2)))
-  let usingSack := !t.peerSacks.isEmpty || !sacks.isEmpty
+  let sacks := peerSackBlocks t p
+  let board := currentBoard t
+  let freshSack := newSackInfo board sacks
+  let usingSack := !board.isEmpty || !sacks.isEmpty
+  let recorded := recordSacks board sacks
   let c := if advanced then newAck t.congestion choice t.byteCounting (ackedText t ack)
     else if isDuplicateAck t p ack then
       duplicateAck t.congestion choice (t.sndNext - t.sndUna).toNat (!usingSack || freshSack)
@@ -1425,12 +1616,12 @@ def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
     let sampled := takeTimestampSample t p ack
     { sampled with
       sndUna := ack, congestion := c,
-      peerSacks := (sacks ++ t.peerSacks).filter (fun b => decide (ack < liftSeq t.sndUna b.right)),
+      peerSacks := recorded.filter (fun b => decide (ack < b.2)),
       outstanding := (t.outstanding.filter (fun s => decide (ack < s.start + s.length))).map
         (fun s => s.after ack),
       sndUp := t.sndUp.filter (fun up => decide (ack < up)),
       tsHistory := t.tsHistory.filter (fun h => decide (ack < h.2.2)) }
-  else { t with congestion := c, peerSacks := (sacks ++ t.peerSacks).eraseDups }
+  else { t with congestion := c, peerSacks := recorded }
 
 /-- RFC 9293 section 3.10.7.4, fifth step: if SND.UNA =< SEG.ACK =< SND.NXT and
     the segment is not stale, update the send window. The persist timer of

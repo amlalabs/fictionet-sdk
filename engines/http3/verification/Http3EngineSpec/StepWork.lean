@@ -17,6 +17,9 @@ The unit model, stated once:
   of an identity in the live index (`streamIds`, `pushIds`) is decided by the
   same lookup: the catalog invariant (`EncodingState`) makes index membership
   and row presence equivalent (`index_decided`).
+* A temporary set built within one step (the seen identifiers of a
+  duplicate check) is a list, not a row map: a membership test walks it,
+  one comparison per element visited plus one for the end (`memW`).
 * Appending new items to an output queue costs one per item appended.
 * Byte strings carry their length.
 * Structural lists the engine walks (rows, pushes, pending entries, settings,
@@ -54,6 +57,64 @@ theorem push_index_decided {s : Connection} (valid : EncodingState s) (push : Na
     simp [found]
   · intro present
     exact Option.ne_none_iff_exists'.mp present
+
+/-- Membership in a list, walked from the front: one comparison per element
+visited, and one for reaching the end without a match. -/
+def memW {α : Type} [DecidableEq α] (x : α) : List α → Bool × Nat
+  | [] => (false, 1)
+  | y :: ys => if y = x then (true, 1) else let r := memW x ys; (r.1, r.2 + 1)
+
+theorem memW_value {α : Type} [DecidableEq α] (x : α) (l : List α) : (memW x l).1 = decide (x ∈ l) := by
+  induction l with
+  | nil => simp [memW]
+  | cons y ys ih =>
+    simp only [memW]
+    split
+    · rename_i same
+      simp [same]
+    · rename_i other
+      simp only [ih, List.mem_cons]
+      apply decide_eq_decide.mpr
+      exact ⟨Or.inr, fun h => h.resolve_left (fun e => other e.symm)⟩
+
+theorem memW_work {α : Type} [DecidableEq α] (x : α) (l : List α) : (memW x l).2 ≤ l.length + 1 := by
+  induction l with
+  | nil => simp [memW]
+  | cons y ys ih =>
+    simp only [memW, List.length_cons]
+    split
+    · omega
+    · simp only; omega
+
+/-- A test that finds nothing visits every element: its cost is exact. -/
+theorem memW_absent {α : Type} [DecidableEq α] (x : α) (l : List α) (absent : x ∉ l) :
+    (memW x l).2 = l.length + 1 := by
+  induction l with
+  | nil => simp [memW]
+  | cons y ys ih =>
+    simp only [List.mem_cons, not_or] at absent
+    simp only [memW, List.length_cons]
+    split
+    · rename_i same
+      exact absurd same.symm absent.1
+    · simp only [ih absent.2]
+
+/-- The comparisons `List.elem` performs: up to and including the first
+match, or every element when there is none. -/
+def elemComparisons {α : Type} [DecidableEq α] (x : α) : List α → Nat
+  | [] => 0
+  | y :: ys => if y = x then 1 else elemComparisons x ys + 1
+
+/-- The counted membership charges at least every comparison it makes. -/
+theorem elemComparisons_le_memW {α : Type} [DecidableEq α] (x : α) (l : List α) :
+    elemComparisons x l ≤ (memW x l).2 := by
+  induction l with
+  | nil => simp [elemComparisons]
+  | cons y ys ih =>
+    simp only [elemComparisons, memW]
+    split
+    · simp
+    · simp only; omega
 
 def putStreamW (s : Connection) (id : Nat) (v : Stream) : Connection × Nat := (putStream s id v, 2)
 def putPushW (s : Connection) (id : Nat) (v : Push) : Connection × Nat := (putPush s id v, 2)
@@ -239,3 +300,7 @@ end
 #print axioms Http3Engine.Work.cancelStreamW_value
 #print axioms Http3Engine.Work.cancelStreamW_work
 #print axioms Http3Engine.Work.oversizedHeadersW_work
+#print axioms Http3Engine.Work.memW_value
+#print axioms Http3Engine.Work.memW_work
+#print axioms Http3Engine.Work.memW_absent
+#print axioms Http3Engine.Work.elemComparisons_le_memW
