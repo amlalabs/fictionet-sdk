@@ -53,3 +53,9 @@ package dhcpEngineSpec where
 
 /-- The constructor starts in the spec start state. -/
 @[default_target] lean_lib DhcpClientStart
+
+/-- The client functions against the spec functions. -/
+@[default_target] lean_lib DhcpClientSteps
+
+/-- Room, held outputs and the due timer. -/
+@[default_target] lean_lib DhcpClientTimer
