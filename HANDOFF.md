@@ -342,8 +342,8 @@ and `Quot.sound`. The build and audit logs are in `../simd-layer-scratch/`.
 
 Merged JSON lane tip `cf729801b7` at `37647db2e1`. The container
 agreement proofs merged cleanly against the optimized parser and scanner.
-The merge adds no Rust or generated translation changes. The pinned
-Lean 4.36.0-rc2 package build passed all 4,096 jobs. The following
+This was a Lean and documentation merge. The pinned Lean 4.36.0-rc2
+package build passed all 4,096 jobs. The following
 theorems use `propext`, `Classical.choice` and `Quot.sound` only.
 
 | Lean theorem in `JsonProtoSpec.Runtime` | Statement |
@@ -356,9 +356,9 @@ theorems use `propext`, `Classical.choice` and `Quot.sound` only.
 The translated `[]` example establishes canonical bounded acceptance and
 the empty-array meaning of the returned index. The matching encoder
 emits the original two bytes. The unmatched `[` example is rejected.
-The independent grammar and its RFC interpretations are unchanged.
-This is decoder soundness. General completeness and a nested canonical
-round trip remain open in the JSON lane.
+The merge proves decoder soundness against the existing independent
+grammar. General completeness and a nested canonical round trip
+remain open in the JSON lane.
 
 Formatting, strict SIMD and JSON Clippy, the baseline tests for all three
 crates, the SIMD and JSON release and model tests, the forced translation
@@ -387,6 +387,7 @@ passed 3,665 and 4,332 jobs. See the `container-*` logs and
 | `3828857455` | Paired decoder measurements and the updated MacBook bundle |
 | `dbebfe73ce` | JSON wire and bounds proof integration |
 | `37647db2e1` | JSON container wire agreement and bounded acceptance |
+| `9f5f883039` | Exact stop condition for the translated SIMD scan |
 
 ## Plain checksum measurements
 
@@ -545,13 +546,13 @@ proto-json` and all three private-library `lake build --wfail` runs.
 
 ## Open, in order
 
-1. The latest Mac gate was queued for `37647db2e1` for `codec`,
+1. The Mac gate for the proof tip `9f5f883039` is queued for `codec`,
    `codec/verification/meaning`, `simd`, `simd/verification/spec`,
    `proto-json` and `protocols/json/verification/spec`. The local log is
-   `../force-all/mac-gate-logs/37647db2e10da164b87cefb2ad861fbd22510e48.log`.
-   Earlier SIMD gate logs at `dbebfe73ce` and `331c66c274` have no
-   completed result. The 8q and 8r candidates lack the SIMD verification
-   targets.
+   `../force-all/mac-gate-logs/9f5f883039c22544f1a8b29f4133351956af3926.log`.
+   The user service `fictionet-simd-gate-9f5f883039` keeps the gate queued
+   independently of this session. It replaces our pending gate for
+   `37647db2e1`. The 8q and 8r candidates lack the SIMD verification targets.
 2. The Rust 1.95.0 bundle for base64url and JSON is ready for the
    coordinator. The Arm checksum and instruction runs above used Rust
    1.99.0. The new Apple measurements are pending.
