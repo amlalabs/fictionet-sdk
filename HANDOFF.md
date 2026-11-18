@@ -21,7 +21,7 @@ protocols/tls/verification/spec) is green at the tip. Nothing outside
 engines/tls changed this round. Main is not merged.
 
 Gate: 9dee088280 (rounds 18 to 22 up to the TLS-H1 fix, base fc2fde7bed)
-was sent to the Mac in one run; its log is
+passed the Mac gate (exit 0, 2946 s); its log is
 `force-all/mac-gate-logs/9dee08828060f36ee2f18427a6baa976010fdb14.log`
 and `tls-r22-scratch/gate1.log`. c869075fbb (ReceivePoint) came after it
 and is not gated.
@@ -95,7 +95,7 @@ and is not gated.
   gives per record but not yet as a run.
 
 ## Next, in order
-1. Read the gate result for 9dee088280; gate c869075fbb onward next time.
+1. Gate c869075fbb onward (9dee088280 passed).
 2. Server witnesses Fable asked for: a server run that receives a main
    client Finished (extend `ticketRun` with the client Finished record) and
    one that receives a post-handshake client Finished (`cvRun`'s peer).
