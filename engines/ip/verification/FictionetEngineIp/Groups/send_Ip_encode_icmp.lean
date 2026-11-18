@@ -20,6 +20,8 @@ public import FictionetEngineIp.Groups.wire_put16
 public import FictionetEngineIp.Groups.send_Head
 public import FictionetEngineIp.Groups.send_Ip_fresh_id
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
+public import FictionetEngineIp.Groups.engine_Ip_emtu_s4
+public import FictionetEngineIp.Groups.send_options_of_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,9 +62,15 @@ def send.Ip.encode_icmp
       if (i1 = 0#u32) || b
       then ok none
       else
-        let i2 ← 20#u64 + size
-        let i3 ← engine.Ip.emtu_s4 bufferBufferInst self s d o.tos
-        if i2 > i3
+        let i2 ←
+          types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+            o.options
+        let words ← core.num.U64.div_ceil i2 4#u64
+        let i3 ← 4#u64 * words
+        let i4 ← 20#u64 + i3
+        let i5 ← i4 + size
+        let i6 ← engine.Ip.emtu_s4 bufferBufferInst self s d o.tos
+        if i5 > i6
         then ok none
         else
           let o1 ← send.Ip.fresh_id bufferBufferInst self
@@ -72,17 +80,17 @@ def send.Ip.encode_icmp
             let header := Array.repeat 8#usize 0#u8
             let header1 ← Array.update header 0#usize o.message.kind
             let header2 ← Array.update header1 1#usize o.message.code
-            let i4 ← o.message.rest >>> 24#i32
-            let i5 ← lift (UScalar.cast .U8 i4)
-            let header3 ← Array.update header2 4#usize i5
-            let i6 ← o.message.rest >>> 16#i32
-            let i7 ← lift (UScalar.cast .U8 i6)
-            let header4 ← Array.update header3 5#usize i7
-            let i8 ← o.message.rest >>> 8#i32
-            let i9 ← lift (UScalar.cast .U8 i8)
-            let header5 ← Array.update header4 6#usize i9
-            let i10 ← lift (UScalar.cast .U8 o.message.rest)
-            let header6 ← Array.update header5 7#usize i10
+            let i7 ← o.message.rest >>> 24#i32
+            let i8 ← lift (UScalar.cast .U8 i7)
+            let header3 ← Array.update header2 4#usize i8
+            let i9 ← o.message.rest >>> 16#i32
+            let i10 ← lift (UScalar.cast .U8 i9)
+            let header4 ← Array.update header3 5#usize i10
+            let i11 ← o.message.rest >>> 8#i32
+            let i12 ← lift (UScalar.cast .U8 i11)
+            let header5 ← Array.update header4 6#usize i12
+            let i13 ← lift (UScalar.cast .U8 o.message.rest)
+            let header6 ← Array.update header5 7#usize i13
             let sum ← fictionet_codec.checksum.Internet.new
             let sum1 ←
               match o.source with
@@ -95,8 +103,8 @@ def send.Ip.encode_icmp
                   let pseudo := Array.repeat 72#usize 0#u8
                   let pseudo1 ← wire.put128 pseudo 0#usize s1
                   let pseudo2 ← wire.put128 pseudo1 16#usize d1
-                  let i11 ← lift (UScalar.cast .U32 size)
-                  let pseudo3 ← wire.put32 pseudo2 32#usize i11
+                  let i14 ← lift (UScalar.cast .U32 size)
+                  let pseudo3 ← wire.put32 pseudo2 32#usize i14
                   let pseudo4 ← Array.update pseudo3 39#usize 58#u8
                   let s2 ←
                     core.array.Array.index (core.ops.index.IndexSlice
@@ -117,31 +125,38 @@ def send.Ip.encode_icmp
               fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
                 sum2 s2
             let value ← fictionet_codec.checksum.Internet.value sum3
-            let i11 ← value >>> 8#i32
-            let i12 ← lift (UScalar.cast .U8 i11)
-            let header7 ← Array.update header6 2#usize i12
-            let i13 ← lift (UScalar.cast .U8 value)
-            let header8 ← Array.update header7 3#usize i13
-            let i14 ← if ipv6
+            let i14 ← value >>> 8#i32
+            let i15 ← lift (UScalar.cast .U8 i14)
+            let header7 ← Array.update header6 2#usize i15
+            let i16 ← lift (UScalar.cast .U8 value)
+            let header8 ← Array.update header7 3#usize i16
+            let s3 ←
+              types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+                o.options
+            let wanted ← send.options_of s3
+            let i17 ← if ipv6
                         then ok 58#u8
                         else ok 1#u8
+            let (a, i18) := wanted
             let h ←
               types.Held.Insts.CoreCloneClone.clone
                 bufferBufferInst.corecloneCloneInst o.message.data
-            let i15 ←
+            let i19 ←
               engine.outgoing_storage
                 bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o
-            let i16 ← 1#u64 + i15
+            let i20 ← 1#u64 + i19
             ok (some
               ({
                  source := o.source,
                  destination := o.destination,
-                 protocol := i14,
+                 protocol := i17,
                  tos := o.tos,
                  hop_limit := o.hop_limit,
                  dont_fragment := ipv6,
-                 id
-               }, h, header8, i16, (ipv6 && (o.message.kind >= 1#u8)) &&
+                 id,
+                 options := a,
+                 options_len := i18
+               }, h, header8, i20, (ipv6 && (o.message.kind >= 1#u8)) &&
               (o.message.kind <= 4#u8)))
     | types.Address.V6 _ => ok none
   | types.Address.V6 s =>
@@ -210,16 +225,21 @@ def send.Ip.encode_icmp
           let header7 ← Array.update header6 2#usize i11
           let i12 ← lift (UScalar.cast .U8 value)
           let header8 ← Array.update header7 3#usize i12
+          let s3 ←
+            types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+              o.options
+          let wanted ← send.options_of s3
           let i13 ← if ipv6
                       then ok 58#u8
                       else ok 1#u8
+          let (a, i14) := wanted
           let h ←
             types.Held.Insts.CoreCloneClone.clone
               bufferBufferInst.corecloneCloneInst o.message.data
-          let i14 ←
+          let i15 ←
             engine.outgoing_storage
               bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o
-          let i15 ← 1#u64 + i14
+          let i16 ← 1#u64 + i15
           ok (some
             ({
                source := o.source,
@@ -228,8 +248,10 @@ def send.Ip.encode_icmp
                tos := o.tos,
                hop_limit := o.hop_limit,
                dont_fragment := ipv6,
-               id := 0#u16
-             }, h, header8, i15, (ipv6 && (o.message.kind >= 1#u8)) &&
+               id := 0#u16,
+               options := a,
+               options_len := i14
+             }, h, header8, i16, (ipv6 && (o.message.kind >= 1#u8)) &&
             (o.message.kind <= 4#u8)))
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::encode_first]:

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_IcmpOut
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,6 +40,8 @@ def engine.IcmpOutgoing.Insts.CoreCloneClone.clone
   let a1 ← types.Address.Insts.CoreCloneClone.clone self.destination
   let i ← lift (core.clone.impls.CloneU8.clone self.tos)
   let i1 ← lift (core.clone.impls.CloneU8.clone self.hop_limit)
+  let h ←
+    types.Held.Insts.CoreCloneClone.clone corecloneCloneInst self.options
   let io ←
     engine.IcmpOut.Insts.CoreCloneClone.clone corecloneCloneInst self.message
   let b ← lift (core.clone.impls.CloneBool.clone self.fragment)
@@ -48,6 +51,7 @@ def engine.IcmpOutgoing.Insts.CoreCloneClone.clone
       destination := a1,
       tos := i,
       hop_limit := i1,
+      options := h,
       message := io,
       fragment := b
     }

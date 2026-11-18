@@ -5,12 +5,16 @@ public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_loopback4
+public import FictionetEngineIp.Groups.engine_Config_same_net4
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.types_Fifo_pop
 public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.engine_Ip_route_loop
 public import FictionetEngineIp.Groups.send_Ip_transmit_loop
+public import FictionetEngineIp.Groups.options_strict_route4_loop
+public import FictionetEngineIp.Groups.send_options_of_loop
 public import FictionetEngineIp.Groups.send_Ip_encode_icmp
 public import FictionetEngineIp.Groups.send_request_of
 @[expose] public section
@@ -30,6 +34,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::icmp_routable]: loop 0:
+    Source: 'engines/ip/src/send.rs' -/
+@[rust_loop]
+def send.Ip.icmp_routable_loop
+  (wanted : Array Std.U8 40#usize) (len : Std.Usize)
+  (area : Array Std.U8 72#usize) (k : Std.Usize) :
+  Result (Array Std.U8 72#usize)
+  := do
+  if k < len
+  then
+    let i ← Array.index_usize wanted k
+    let i1 ← 20#usize + k
+    let a ← Array.update area i1 i
+    let k1 ← k + 1#usize
+    send.Ip.icmp_routable_loop wanted len a k1
+  else ok area
+partial_fixpoint
+
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::icmp_routable]:
     Source: 'engines/ip/src/send.rs' -/
 def send.Ip.icmp_routable
@@ -38,13 +60,34 @@ def send.Ip.icmp_routable
   (self : engine.Ip B Q S F H) (o : engine.IcmpOutgoing B) :
   Result Bool
   := do
-  match o.destination with
-  | types.Address.V4 d =>
-    let i ← d >>> 24#i32
-    let b ← engine.loopback4 d
-    if (i = 0#u32) || b
-    then ok false
-    else
+  match o.source with
+  | types.Address.V4 s =>
+    match o.destination with
+    | types.Address.V4 d =>
+      let i ← d >>> 24#i32
+      let b ← engine.loopback4 d
+      if (i = 0#u32) || b
+      then ok false
+      else
+        let s1 ←
+          types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+            o.options
+        let (wanted, len) ← send.options_of s1
+        let area := Array.repeat 72#usize 0#u8
+        let area1 ← send.Ip.icmp_routable_loop wanted len area 0#usize
+        let s2 ←
+          core.array.Array.index (core.ops.index.IndexSlice
+            (core.slice.index.SliceIndexRangeFullSlice Std.U8)) area1 ()
+        let i1 ← 20#usize + len
+        let b1 ← options.strict_route4 s2 i1
+        let b2 ← engine.Config.connected4 self.config s d
+        if b1 && (¬ b2)
+        then ok false
+        else
+          let o1 ←
+            send.Ip.next_hop bufferBufferInst self o.source o.destination o.tos
+          ok (core.option.Option.is_some o1)
+    | types.Address.V6 _ =>
       let o1 ←
         send.Ip.next_hop bufferBufferInst self o.source o.destination o.tos
       ok (core.option.Option.is_some o1)

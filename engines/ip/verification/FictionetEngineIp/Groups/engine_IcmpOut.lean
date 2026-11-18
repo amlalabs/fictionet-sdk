@@ -60,6 +60,7 @@ structure engine.IcmpOutgoing (B : Type _) where
   destination : types.Address
   tos : Std.U8
   hop_limit : Std.U8
+  options : types.Held B
   message : engine.IcmpOut B
   fragment : Bool
 

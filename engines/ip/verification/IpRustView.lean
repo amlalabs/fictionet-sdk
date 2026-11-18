@@ -147,7 +147,7 @@ def message (ipv6 : Bool) (b : List UInt8) : IpSpec.IcmpMessage :=
 def send (r : engine.Send B) : IpSpec.Send :=
   { ipv6 := isV6 r.destination, source := addr r.source, destination := addr r.destination
     protocol := r.protocol.val, tos := r.tos.val, hopLimit := r.hop_limit.map (fun v => v.val)
-    dontFragment := r.dont_fragment, options := [], payload := held bytes r.payload
+    dontFragment := r.dont_fragment, options := held bytes r.options, payload := held bytes r.payload
     receiverLimit := r.receiver_limit.map (fun v => v.val), initializing := r.initializing }
 
 def output : engine.Output B → IpSpec.Output
@@ -179,7 +179,7 @@ def frame (f : engine.Frame B) : IpSpec.Frame := ⟨addr f.next_hop, frameBytes 
 them (type, code, a zero checksum, the four octets after it, the data). -/
 def outgoing (o : engine.IcmpOutgoing B) : IpSpec.IcmpOutgoing :=
   { source := addr o.source, destination := addr o.destination, tos := o.tos.val
-    hopLimit := o.hop_limit.val, options := []
+    hopLimit := o.hop_limit.val, options := held bytes o.options
     message := message (isV6 o.destination)
       ([octet o.message.kind, octet o.message.code, 0, 0] ++
         FictionetSpec.Ip.natBytes 4 o.message.rest.val ++ held bytes o.message.data)

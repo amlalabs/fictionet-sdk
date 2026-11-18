@@ -790,6 +790,177 @@ fn options_are_checked_stamped_and_reported() {
     }
 }
 
+/// `packet` with the options area `options` (a multiple of four octets)
+/// put after its IPv4 header, the header's lengths and checksum set.
+fn insert_options(packet: &[u8], options: &[u8]) -> Vec<u8> {
+    let ip = Ipv4Slice::from_slice(packet).unwrap();
+    let mut header = ip.header().to_header();
+    let data = ip.payload().payload.to_vec();
+    header.options = options.try_into().unwrap();
+    header.set_payload_len(data.len()).unwrap();
+    header.header_checksum = header.calc_header_checksum();
+    let mut out = Vec::new();
+    header.write(&mut out).unwrap();
+    out.extend_from_slice(&data);
+    out
+}
+
+/// An Echo Request with a completed Loose Source Route, a Record Route and
+/// a Timestamp is answered with them reflected (RFC 1122 3.2.2.6,
+/// 3.2.1.8(c); `IpSpec.echoReply4`, `echoOptions4`): to the last gateway of
+/// the route, the route reversed with the sender last, this host recorded
+/// in the Record Route, the Timestamp as stamped on arrival.
+#[test]
+fn an_echo_request_with_options_is_answered_with_them_reflected() {
+    let mut rng = Rng(0xec40_0000_0000_0041);
+    let mut e = engine();
+    let mut now = 0;
+    for _ in 0..100 {
+        now += 1 + rng.below(1 << 30);
+        assert!(e.step(Message::Tick(now)));
+        let id = rng.next() as u16;
+        let data = rng.sized(0, 400);
+        let sender = [192, 0, 2, 2 + rng.below(100) as u8];
+        let g1 = [192, 0, 2, 110 + rng.below(50) as u8];
+        let g2 = [192, 0, 2, 170 + rng.below(50) as u8];
+        let mut options = std::vec![131, 11, 12];
+        options.extend_from_slice(&g1);
+        options.extend_from_slice(&g2);
+        options.extend_from_slice(&[7, 7, 4, 0, 0, 0, 0]);
+        options.extend_from_slice(&[68, 8, 5, 0, 0, 0, 0, 0]);
+        options.extend_from_slice(&[0, 0]);
+        let mut packet = Vec::new();
+        PacketBuilder::ipv4(sender, HOST4, 64)
+            .icmpv4_echo_request(id, 1)
+            .write(&mut packet, &data)
+            .unwrap();
+        let packet = insert_options(&packet, &options);
+        assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+        assert!(e.emit_icmp());
+        let frame = e.take_transmitted().unwrap();
+        assert!(frame.next_hop.same(&Address::V4(u32::from_be_bytes(g2))));
+        let bytes = frame_bytes(&frame);
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        assert_eq!(ip.header().destination(), g2);
+        assert_eq!(
+            ip.header().header_checksum(),
+            ip.header().to_header().calc_header_checksum()
+        );
+        let mut expected = std::vec![131, 11, 4];
+        expected.extend_from_slice(&g1);
+        expected.extend_from_slice(&sender);
+        expected.extend_from_slice(&[7, 7, 8]);
+        expected.extend_from_slice(&HOST4);
+        let stamp = (0x8000_0000 | (now % 0x8000_0000) as u32).to_be_bytes();
+        expected.extend_from_slice(&[68, 8, 9, 0]);
+        expected.extend_from_slice(&stamp);
+        expected.extend_from_slice(&[0, 0]);
+        assert_eq!(ip.header().options(), &expected[..]);
+        let icmp = Icmpv4Slice::from_slice(ip.payload().payload).unwrap();
+        assert!(sums_to_ones(&[ip.payload().payload]));
+        assert!(matches!(icmp.icmp_type(), Icmpv4Type::EchoReply(echo) if echo.id == id));
+        assert_eq!(icmp.payload(), &data[..]);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// A send with options (RFC 791 3.1; RFC 1122 3.2.1.8; `IpSpec.Sendable4`,
+/// `Emits4`): sound ones go out padded to IHL, a Timestamp with nothing
+/// recorded stamped by the sender; unsound ones are refused.
+#[test]
+fn sends_with_options_go_out_stamped_or_are_refused() {
+    let mut rng = Rng(0x5e4d_0000_0000_0043);
+    let mut e = engine();
+    let mut now = 0;
+    let send = |options: &[u8], destination: [u8; 4]| Send {
+        source: Address::V4(u32::from_be_bytes(HOST4)),
+        destination: Address::V4(u32::from_be_bytes(destination)),
+        protocol: 17,
+        tos: 0,
+        hop_limit: None,
+        dont_fragment: true,
+        options: Held {
+            buf: buf(options.to_vec()),
+            span: fictionet_codec::parse::Span {
+                start: 0,
+                end: options.len(),
+            },
+        },
+        payload: Held {
+            buf: buf(std::vec![9u8; 100]),
+            span: fictionet_codec::parse::Span { start: 0, end: 100 },
+        },
+        receiver_limit: None,
+        initializing: false,
+    };
+    let refused = [
+        // Two Record Routes.
+        std::vec![7, 7, 4, 0, 0, 0, 0, 7, 7, 4, 0, 0, 0, 0],
+        // A Stream Identifier.
+        std::vec![136, 4, 0, 1],
+        // A Security option with an unassigned level, and one of length 4.
+        std::vec![130, 11, 0x12, 0x34, 0, 0, 0, 0, 0, 0, 0],
+        std::vec![130, 4, 0, 0],
+        // Loose and Strict Source Routes together.
+        std::vec![131, 7, 4, 192, 0, 2, 7, 137, 7, 4, 192, 0, 2, 8],
+        // A nonzero octet after End of Option List.
+        std::vec![0, 0, 1, 0],
+        // A Timestamp of flag 2, and a misaligned pointer.
+        std::vec![68, 8, 5, 2, 0, 0, 0, 0],
+        std::vec![68, 12, 7, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+        // More than 40 octets.
+        std::vec![1; 44],
+    ];
+    for options in refused.iter() {
+        assert!(e.step(Message::Send(send(options, [192, 0, 2, 9]))));
+        assert!(matches!(e.take_received(), Some(Output::Refused(_))));
+        assert!(e.take_transmitted().is_none());
+    }
+    // A Strict Source Route only to a connected destination.
+    let strict = [137, 7, 4, 192, 0, 2, 7];
+    assert!(e.step(Message::Send(send(&strict, [198, 51, 100, 7]))));
+    assert!(matches!(e.take_received(), Some(Output::Refused(_))));
+    assert!(e.step(Message::Send(send(&strict, [192, 0, 2, 9]))));
+    assert!(e.take_transmitted().is_some());
+    for _ in 0..50 {
+        now += 1 + rng.below(1 << 30);
+        assert!(e.step(Message::Tick(now)));
+        let flag = [0u8, 1, 3][rng.below(3) as usize];
+        let mut options = std::vec![7, 7, 4, 0, 0, 0, 0];
+        if flag == 0 {
+            options.extend_from_slice(&[68, 8, 5, 0, 0, 0, 0, 0]);
+        } else {
+            options.extend_from_slice(&[68, 12, 5, flag]);
+            let named = if flag == 3 { HOST4 } else { [0; 4] };
+            options.extend_from_slice(&named);
+            options.extend_from_slice(&[0; 4]);
+        }
+        assert!(e.step(Message::Send(send(&options, [192, 0, 2, 9]))));
+        let frame = e.take_transmitted().unwrap();
+        let bytes = frame_bytes(&frame);
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        assert_eq!(
+            ip.header().header_checksum(),
+            ip.header().to_header().calc_header_checksum()
+        );
+        assert_eq!(usize::from(ip.header().total_len()), bytes.len());
+        let stamp = (0x8000_0000 | (now % 0x8000_0000) as u32).to_be_bytes();
+        let mut expected = options.clone();
+        if flag == 0 {
+            expected[9] = 9;
+            expected[11..15].copy_from_slice(&stamp);
+        } else {
+            expected[9] = 13;
+            expected[11..15].copy_from_slice(&HOST4);
+            expected[15..19].copy_from_slice(&stamp);
+        }
+        expected.resize(expected.len().div_ceil(4) * 4, 0);
+        assert_eq!(ip.header().options(), &expected[..]);
+        assert_eq!(ip.payload().payload, &[9u8; 100][..]);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
 /// An Echo Request from an on-link host, `data` its data.
 fn echo_request4(id: u16, data: &[u8]) -> Vec<u8> {
     let mut packet = Vec::new();
