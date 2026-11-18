@@ -1,0 +1,548 @@
+#![no_std]
+//! The DNS endpoint engine (RFC 1034, RFC 1035, RFC 2181, RFC 6891,
+//! RFC 7766), written from `engines/dns/verification/DnsEngineSpec.lean`.
+//! No I/O: one call takes one input and returns at most one output, as the
+//! spec's `Interface.Engine` says.
+//!
+//! State is fixed by the types: at most `L` outstanding lookups with `S`
+//! servers and `A` in-flight transmissions each, `C` connections and as
+//! many pending opens, and `Q` queued outputs. Nothing is allocated after
+//! `Dns::new`. Each function below is named after the spec definition it
+//! implements.
+
+// The shapes Aeneas translates without axioms: `&` and `|` in place of the
+// short-circuit forms, `match` in place of `?` and the `Option` helpers,
+// and `while` over an index in place of iterators.
+#![allow(
+    clippy::collapsible_if,
+    clippy::manual_map,
+    clippy::question_mark,
+    clippy::needless_range_loop,
+    clippy::manual_range_contains,
+    clippy::len_without_is_empty,
+    clippy::too_many_arguments,
+    clippy::new_without_default,
+    clippy::nonminimal_bool,
+    clippy::bool_comparison,
+    clippy::large_enum_variant,
+    clippy::collapsible_match,
+    clippy::single_match
+)]
+
+#[cfg(test)]
+extern crate std;
+
+#[cfg(test)]
+mod tests;
+
+mod lookup;
+mod names;
+mod table;
+
+pub use names::Name;
+
+use fictionet_core::Queue;
+
+/// An IP endpoint: four address octets (`wide` false) or sixteen (`wide`
+/// true), and a port. The IP layer supplies only those two lengths
+/// (`Endpoint.Valid`); a port of zero is not valid.
+#[derive(Clone, Copy)]
+pub struct Endpoint {
+    pub addr: [u8; 16],
+    pub wide: bool,
+    pub port: u16,
+}
+
+impl Endpoint {
+    pub const ZERO: Endpoint = Endpoint {
+        addr: [0; 16],
+        wide: false,
+        port: 0,
+    };
+
+    /// The address octets the endpoint has.
+    pub fn octets(&self) -> usize {
+        if self.wide { 16 } else { 4 }
+    }
+
+    /// The same address: the same length and the same octets.
+    pub fn same_addr(&self, other: &Endpoint) -> bool {
+        if self.wide != other.wide {
+            return false;
+        }
+        let count = self.octets();
+        let mut at = 0;
+        while at < count {
+            if self.addr[at] != other.addr[at] {
+                return false;
+            }
+            at += 1;
+        }
+        true
+    }
+
+    /// The same endpoint: the same address and port.
+    pub fn same(&self, other: &Endpoint) -> bool {
+        if self.port != other.port {
+            return false;
+        }
+        self.same_addr(other)
+    }
+
+    /// `Endpoint.Valid`: a nonzero port (the length is four or sixteen by
+    /// construction).
+    pub fn valid(&self) -> bool {
+        self.port > 0
+    }
+}
+
+/// RFC 2181 section 4: exact endpoints for UDP, connection identity for TCP.
+#[derive(Clone, Copy)]
+pub enum Route {
+    Udp { local: Endpoint, remote: Endpoint },
+    Tcp { key: u64 },
+}
+
+impl Route {
+    /// Whether this is TCP connection `key`.
+    pub fn is_tcp(&self, key: u64) -> bool {
+        match self {
+            Route::Tcp { key: own } => *own == key,
+            Route::Udp { .. } => false,
+        }
+    }
+}
+
+/// RFC 7766 section 6: a connection, its endpoints, who opened it and the
+/// clock of its last complete DNS message. No idle timeout is negotiated
+/// (`Establishment` admits none).
+#[derive(Clone, Copy)]
+pub struct Connection {
+    pub key: u64,
+    pub local: Endpoint,
+    pub remote: Endpoint,
+    pub client: bool,
+    pub activity: u64,
+}
+
+impl Connection {
+    pub const ZERO: Connection = Connection {
+        key: 0,
+        local: Endpoint::ZERO,
+        remote: Endpoint::ZERO,
+        client: false,
+        activity: 0,
+    };
+}
+
+/// A pending TCP open, shared by every lookup that needs that server.
+#[derive(Clone, Copy)]
+pub struct Open {
+    pub local: Endpoint,
+    pub remote: Endpoint,
+    pub deadline: u64,
+}
+
+impl Open {
+    pub const ZERO: Open = Open {
+        local: Endpoint::ZERO,
+        remote: Endpoint::ZERO,
+        deadline: 0,
+    };
+}
+
+/// RFC 6891 section 6.2.2: whether a lookup offers EDNS, and whether it
+/// may fall back without it.
+#[derive(Clone, Copy)]
+pub enum EdnsMode {
+    Off,
+    Optional,
+    Required,
+}
+
+/// A question: name, QTYPE and QCLASS.
+#[derive(Clone, Copy)]
+pub struct Question {
+    pub name: Name,
+    pub qtype: u16,
+    pub qclass: u16,
+}
+
+/// RFC 1034 section 5.2.1: a caller's request and its service budget.
+#[derive(Clone, Copy)]
+pub struct Lookup<const S: usize> {
+    pub handle: u64,
+    pub question: Question,
+    pub servers: [Endpoint; S],
+    /// How many of `servers` are given, in order.
+    pub server_count: usize,
+    pub deadline: u64,
+    pub tcp_first: bool,
+    pub edns: EdnsMode,
+}
+
+/// RFC 1034 section 5.2.1: why a lookup ended without data.
+#[derive(Clone, Copy)]
+pub enum Failure {
+    BadRequest,
+    Timeout,
+    Exhausted,
+    NoServers,
+    AliasLoop,
+    Truncated,
+    EdnsUnavailable,
+    NoData,
+    NameError,
+    Busy,
+}
+
+/// The engine's configuration: the spec's `Config` fields the engine reads.
+#[derive(Clone, Copy)]
+pub struct Config {
+    /// Units of resolver work per lookup (`workLimit`, positive).
+    pub work_limit: u32,
+    /// Retained runtime credit (`maxRetained`, positive).
+    pub max_retained: u64,
+    /// The UDP payload size this endpoint offers (`udpReceive`, at least 512).
+    pub udp_receive: u16,
+}
+
+/// One input (`Input`), as the layers below and the caller hand it over.
+#[derive(Clone, Copy)]
+pub enum Input<const S: usize> {
+    Lookup(Lookup<S>),
+    PartialRead { key: u64 },
+    Established(Connection),
+    Closed { key: u64 },
+    ConnectFailed { local: Endpoint, remote: Endpoint },
+    AbortConnection { key: u64 },
+    ServerIdlePolicy { milliseconds: u64 },
+    Entropy { id: u16, port: u16 },
+    Drain,
+}
+
+/// One output (`Output`).
+#[derive(Clone, Copy)]
+pub enum Output {
+    Connect { local: Endpoint, remote: Endpoint },
+    Close { key: u64 },
+    Failed { handle: u64, why: Failure },
+}
+
+impl Output {
+    /// RFC 7766 section 6.2.4: a write on connection `key` (`Output.uses`).
+    pub fn uses(&self, key: u64) -> bool {
+        let _ = key;
+        match self {
+            Output::Connect { .. } => false,
+            Output::Close { .. } => false,
+            Output::Failed { .. } => false,
+        }
+    }
+}
+
+/// One in-flight transmission (`Attempt`). Its question is the lookup's
+/// current question: a new question clears the attempts.
+#[derive(Clone, Copy)]
+pub struct Attempt {
+    pub route: Route,
+    pub id: u16,
+    /// The UDP payload size offered in OPT, when OPT was sent.
+    pub opt: Option<u16>,
+    pub sent: u64,
+}
+
+impl Attempt {
+    pub const ZERO: Attempt = Attempt {
+        route: Route::Tcp { key: 0 },
+        id: 0,
+        opt: None,
+        sent: 0,
+    };
+}
+
+/// All memory for one outstanding lookup (`Pending`).
+#[derive(Clone, Copy)]
+pub struct Pending<const S: usize, const A: usize> {
+    pub request: Lookup<S>,
+    pub current: Name,
+    pub attempts: [Attempt; A],
+    pub attempt_count: usize,
+    /// Servers removed after a failure, as a mask over `request.servers`.
+    pub removed: u64,
+    /// The servers tried in this round, latest first, as server indexes.
+    pub round: [u8; S],
+    pub round_count: usize,
+    pub next: u64,
+    pub remaining: u32,
+    pub tcp: bool,
+    pub edns: bool,
+    pub udp_size: u16,
+    pub middle_size_tried: bool,
+    /// The server that sent TC, as a server index.
+    pub preferred: Option<u8>,
+}
+
+/// The engine. Hot fields first: the clock, the counts and the queues.
+pub struct Dns<const L: usize, const S: usize, const A: usize, const C: usize, const Q: usize> {
+    now: u64,
+    lookup_count: usize,
+    connection_count: usize,
+    opening_count: usize,
+    /// `clientCredits`: the sum of `2 * remaining + 1` over the lookups.
+    client_credits: u64,
+    /// The one entropy draw not yet used (`draws`).
+    draw: Option<(u16, u16)>,
+    server_idle: Option<u64>,
+    output: Queue<Output, Q>,
+    config: Config,
+    lookups: [Pending<S, A>; L],
+    connections: [Connection; C],
+    opening: [Open; C],
+}
+
+impl<const L: usize, const S: usize, const A: usize, const C: usize, const Q: usize>
+    Dns<L, S, A, C, Q>
+{
+    /// The engine in the spec's `Initial` state. None when the
+    /// configuration is out of range or retained credit could exceed a
+    /// table: every queue and table holds `max_retained` entries.
+    pub fn new(config: Config) -> Option<Self> {
+        if (config.work_limit == 0) | (config.max_retained == 0) | (config.udp_receive < 512) {
+            return None;
+        }
+        if (config.max_retained > C as u64) | (config.max_retained > Q as u64) {
+            return None;
+        }
+        if (config.max_retained > L as u64) | (S > 64) {
+            return None;
+        }
+        Some(Dns {
+            now: 0,
+            lookup_count: 0,
+            connection_count: 0,
+            opening_count: 0,
+            client_credits: 0,
+            draw: None,
+            server_idle: None,
+            output: Queue::new(),
+            config,
+            lookups: core::array::from_fn(|_| lookup::empty()),
+            connections: [Connection::ZERO; C],
+            opening: [Open::ZERO; C],
+        })
+    }
+
+    /// One input, at most one output (`Interface.Engine.step`).
+    pub fn step(&mut self, input: Input<S>) -> Option<Output> {
+        match input {
+            Input::Lookup(request) => self.lookup(request),
+            Input::PartialRead { .. } => None,
+            Input::Established(connection) => {
+                self.established(connection);
+                None
+            }
+            Input::Closed { key } => {
+                self.lose_connection(key);
+                None
+            }
+            Input::ConnectFailed { local, remote } => {
+                self.remove_opening(&local, &remote);
+                None
+            }
+            Input::AbortConnection { key } => {
+                self.abort_connection(key);
+                None
+            }
+            Input::ServerIdlePolicy { milliseconds } => {
+                self.server_idle = Some(milliseconds);
+                None
+            }
+            Input::Entropy { id, port } => {
+                self.entropy(id, port);
+                None
+            }
+            Input::Drain => self.output.pop(),
+        }
+    }
+
+    /// The clock.
+    pub fn now(&self) -> u64 {
+        self.now
+    }
+
+    /// Queued outputs.
+    pub fn queued(&self) -> usize {
+        self.output.len()
+    }
+
+    /// Outstanding lookups.
+    pub fn lookups(&self) -> usize {
+        self.lookup_count
+    }
+
+    /// Live connections.
+    pub fn connections(&self) -> usize {
+        self.connection_count
+    }
+
+    /// Pending TCP opens.
+    pub fn opening(&self) -> usize {
+        self.opening_count
+    }
+
+    /// `retainedCredits`: queued outputs, connections, opens and the
+    /// credits reserved by live lookups.
+    pub fn retained(&self) -> u64 {
+        let fixed =
+            self.output.len() as u64 + self.connection_count as u64 + self.opening_count as u64;
+        fixed + self.client_credits
+    }
+
+    /// `CreditRoom`.
+    pub fn credit_room(&self) -> bool {
+        self.retained() < self.config.max_retained
+    }
+
+    /// `LookupRoom`: the credits a new lookup reserves are free.
+    pub fn lookup_room(&self) -> bool {
+        let reserve = 2 * self.config.work_limit as u64 + 1;
+        if reserve > self.config.max_retained {
+            return false;
+        }
+        self.retained() <= self.config.max_retained - reserve
+    }
+
+    /// `Transition.entropy`, for the one draw slot the driver fills only
+    /// when it is empty (`InputBelow`).
+    fn entropy(&mut self, id: u16, port: u16) {
+        match self.draw {
+            Some(_) => {}
+            None => self.draw = Some((id, port)),
+        }
+    }
+
+    /// `enqueue`: a full queue cannot happen while credit is reserved, and
+    /// then the output is dropped.
+    fn enqueue(&mut self, output: Output) {
+        let _ = self.output.push(output);
+    }
+
+    /// `DnsEngine.established`: keep the connection and satisfy its open.
+    fn established(&mut self, connection: Connection) {
+        if self.connection_count < C {
+            self.connections[self.connection_count] = connection;
+            self.connection_count += 1;
+        }
+        self.remove_opening(&connection.local, &connection.remote);
+    }
+
+    /// Whether connection `key` is live.
+    pub fn has_connection(&self, key: u64) -> bool {
+        table::any(&self.connections, self.connection_count, &table::KeyIs(key))
+    }
+
+    /// `Transition.abortConnection`: close a live connection.
+    fn abort_connection(&mut self, key: u64) {
+        if self.has_connection(key) {
+            self.lose_connection(key);
+            self.enqueue(Output::Close { key });
+        }
+    }
+
+    /// `loseConnection`: drop the connection, its unsent writes, and
+    /// reschedule the lookups that had a transmission on it.
+    fn lose_connection(&mut self, key: u64) {
+        self.connection_count = table::remove(
+            &mut self.connections,
+            self.connection_count,
+            &table::KeyIs(key),
+        );
+        self.drop_writes(key);
+        let mut at = 0;
+        while at < self.lookup_count {
+            if at < L {
+                lookup::lose(&mut self.lookups[at], key, self.now);
+            }
+            at += 1;
+        }
+    }
+
+    /// The outputs that do not write on connection `key`, in order.
+    fn drop_writes(&mut self, key: u64) {
+        let mut left = self.output.len();
+        while left > 0 {
+            match self.output.pop() {
+                Some(output) => {
+                    if !output.uses(key) {
+                        let _ = self.output.push(output);
+                    }
+                }
+                None => {}
+            }
+            left -= 1;
+        }
+    }
+
+    /// Drop the pending opens from `local` to `remote`.
+    fn remove_opening(&mut self, local: &Endpoint, remote: &Endpoint) {
+        let between = table::Between {
+            local: *local,
+            remote: *remote,
+        };
+        self.opening_count = table::remove(&mut self.opening, self.opening_count, &between);
+    }
+
+    /// `Transition.lookup` and its alternatives: a duplicate handle is
+    /// ignored, no room answers busy at once, an invalid request fails,
+    /// an expired one times out, and a valid one begins.
+    fn lookup(&mut self, request: Lookup<S>) -> Option<Output> {
+        if self.handle_in_use(request.handle) {
+            return None;
+        }
+        if !self.lookup_room() {
+            return Some(Output::Failed {
+                handle: request.handle,
+                why: Failure::Busy,
+            });
+        }
+        self.admit(request);
+        None
+    }
+
+    /// A lookup with a free handle and room for its credits.
+    fn admit(&mut self, request: Lookup<S>) {
+        if !lookup::valid(&request) {
+            self.enqueue(Output::Failed {
+                handle: request.handle,
+                why: Failure::BadRequest,
+            });
+        } else if request.deadline <= self.now {
+            self.enqueue(Output::Failed {
+                handle: request.handle,
+                why: Failure::Timeout,
+            });
+        } else {
+            self.begin(request);
+        }
+    }
+
+    /// `beginLookup`.
+    fn begin(&mut self, request: Lookup<S>) {
+        if self.lookup_count < L {
+            self.lookups[self.lookup_count] = lookup::begin(
+                request,
+                self.now,
+                self.config.work_limit,
+                self.config.udp_receive,
+            );
+            self.lookup_count += 1;
+            self.client_credits += 2 * self.config.work_limit as u64 + 1;
+        }
+    }
+
+    /// Whether an outstanding lookup has handle `handle`.
+    fn handle_in_use(&self, handle: u64) -> bool {
+        table::any(&self.lookups, self.lookup_count, &table::HandleIs(handle))
+    }
+}
