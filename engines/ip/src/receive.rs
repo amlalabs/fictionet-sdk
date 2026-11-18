@@ -9,6 +9,7 @@ use crate::engine::{
     Control, Delivery, IcmpOut, IcmpOutgoing, Ip, Key, Output, Report, TransportError,
     delivery_storage, multicast4, multicast6, outgoing_storage,
 };
+use crate::options::{options_fault4, route_open4, stamp4, stamps4};
 use crate::types::{Address, END, Held, LinkCast};
 use crate::wire::{be16, be32, be128, byte_at};
 
@@ -260,11 +261,27 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if !self.addressed4(source, destination, link) {
             return true;
         }
-        // Options are not taken yet.
-        if ihl != 20 {
-            return false;
-        }
         let flags = be16(p, 6);
+        if ihl != 20 {
+            // `Receive4.badOption`: Parameter Problem at the faulty option
+            // (RFC 1122 3.2.2.5), the datagram not passed on.
+            if let Some(pointer) = options_fault4(p, ihl) {
+                return self.refuse4(packet, total, ihl, link, 12, 0, pointer);
+            }
+            // `Receive4.sourceRouteFailed`: Source Route Failed (RFC 1122
+            // 3.3.5); the datagram is not at its final destination.
+            if route_open4(p, ihl) {
+                return self.refuse4(packet, total, ihl, link, 3, 5, 0);
+            }
+            // Not taken yet: fragments with options (`zero4of` keeps the
+            // whole first header) and an Echo with options (`echoOptions4`).
+            if flags & 0x3fff != 0 {
+                return false;
+            }
+            if (p[9] == 1) & (total > ihl) & (byte_at(p, ihl) == 8) {
+                return false;
+            }
+        }
         if flags & 0x3fff != 0 {
             return self.fragment4(packet, total, link);
         }
@@ -291,6 +308,66 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
         }
         true
+    }
+
+    /// A datagram whose options the host does not pass on
+    /// (`Receive4.badOption`, `Receive4.sourceRouteFailed`): the error
+    /// `kind`/`code` with `pointer` about it, when `mayReport4` allows one
+    /// and it fits. Taken either way; when the error does not fit, nothing
+    /// changed (`Admitted.congested`).
+    #[allow(clippy::too_many_arguments)]
+    fn refuse4(
+        &mut self,
+        packet: B,
+        total: usize,
+        ihl: usize,
+        link: LinkCast,
+        kind: u8,
+        code: u8,
+        pointer: usize,
+    ) -> bool {
+        let reportable = self.may_report4(&packet.as_ref()[..total], ihl, link);
+        if reportable {
+            let r = Report {
+                ipv6: false,
+                kind,
+                code,
+                pointer: pointer as u32,
+                invoking: Held {
+                    buf: packet,
+                    span: Span {
+                        start: 0,
+                        end: total,
+                    },
+                },
+            };
+            let _ = self.report(r, END);
+        }
+        true
+    }
+
+    /// The header a whole or reassembled IPv4 datagram is handed on with
+    /// (`IpSpec.stampHeader4`): every Timestamp option this host stamps,
+    /// stamped now with the specific destination `spec` as its address
+    /// (RFC 1122 3.2.1.8(e)). A header with nothing to stamp is the one that
+    /// arrived; otherwise the engine writes a copy of its own.
+    fn stamped4(&self, header: Held<B>, spec: Option<Address>) -> Held<B> {
+        let me = match spec {
+            Some(Address::V4(a)) => Some(a),
+            _ => None,
+        };
+        let ihl = header.len() as usize;
+        let needed = stamps4(header.bytes(), ihl, me.is_some());
+        if !needed {
+            return header;
+        }
+        let mut draft = B::draft(ihl);
+        B::write(&mut draft, 0, header.bytes());
+        stamp4::<B>(&mut draft, header.bytes(), ihl, self.now, me);
+        Held {
+            buf: B::seal(draft),
+            span: Span { start: 0, end: ihl },
+        }
     }
 
     /// Whether `icmp` is a Too Big report the engine does not take yet.
@@ -362,6 +439,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         release: usize,
     ) -> bool {
         let spec = self.spec_dest4(destination);
+        let header = self.stamped4(header, spec);
         if (protocol == 50) | (protocol == 51) {
             let d = Delivery {
                 source: Address::V4(source),

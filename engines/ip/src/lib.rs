@@ -38,6 +38,7 @@ extern crate std;
 mod buffer;
 mod config;
 mod engine;
+mod options;
 mod reassembly;
 mod receive;
 mod send;

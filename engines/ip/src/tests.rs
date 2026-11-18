@@ -595,6 +595,121 @@ fn an_echo_request_is_answered_with_its_data() {
     }
 }
 
+/// A UDP datagram from `source` with the options area `options` (a multiple
+/// of four octets, at most 40).
+fn with_options(rng: &mut Rng, source: [u8; 4], options: &[u8], payload: &[u8]) -> Vec<u8> {
+    let mut header =
+        Ipv4Header::new(payload.len() as u16, 64, IpNumber::UDP, source, HOST4).unwrap();
+    header.identification = rng.next() as u16;
+    header.options = options.try_into().unwrap();
+    // Total Length is still the one `new` set, without the options.
+    header.set_payload_len(payload.len()).unwrap();
+    let mut out = Vec::new();
+    header.write(&mut out).unwrap();
+    out.extend_from_slice(payload);
+    out
+}
+
+/// The ICMP message of the one frame the engine sends next: type, code and
+/// the octet at offset 4 (a Parameter Problem's pointer), and its quote.
+fn sent_error(e: &mut Engine) -> (u8, u8, u8, Vec<u8>) {
+    assert!(e.emit_icmp());
+    let frame = e.take_transmitted().unwrap();
+    let bytes = frame_bytes(&frame);
+    let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+    let icmp = ip.payload().payload;
+    assert!(sums_to_ones(&[icmp]));
+    (icmp[0], icmp[1], icmp[4], icmp[8..].to_vec())
+}
+
+/// The options of a received datagram (RFC 791 3.1; RFC 1122 3.2.1.8,
+/// 3.2.2.5, 3.3.5): a faulty one gets a Parameter Problem pointing at it
+/// and an incomplete source route a Source Route Failed, neither delivered;
+/// clean ones are delivered with every Timestamp stamped
+/// (`IpSpec.stampHeader4`).
+#[test]
+fn options_are_checked_stamped_and_reported() {
+    let mut rng = Rng(0x0971_0000_0000_0029);
+    let mut e = engine();
+    let mut now = 0;
+    for _ in 0..100 {
+        now += 1 + rng.below(1 << 40);
+        assert!(e.step(Message::Tick(now)));
+        let source = remote4(&mut rng);
+        let payload = rng.sized(1, 300);
+        // A Record Route whose pointer is below its least legal value 4.
+        let low = rng.below(4) as u8;
+        let packet = with_options(&mut rng, source, &[7, 7, low, 0, 0, 0, 0, 1], &payload);
+        assert!(e.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
+        assert!(e.take_received().is_none());
+        let (kind, code, pointer, quote) = sent_error(&mut e);
+        assert_eq!((kind, code, pointer), (12, 0, 22));
+        assert_eq!(&quote[..], &packet[..quote.len()]);
+        // A Loose Source Route with an address still to visit.
+        let hop = remote4(&mut rng);
+        let route = [131, 7, 4, hop[0], hop[1], hop[2], hop[3], 1];
+        let packet = with_options(&mut rng, source, &route, &payload);
+        assert!(e.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
+        assert!(e.take_received().is_none());
+        let (kind, code, _, quote) = sent_error(&mut e);
+        assert_eq!((kind, code), (3, 5));
+        assert_eq!(&quote[..], &packet[..quote.len()]);
+        // A Timestamp of flag 0 or 1 with room for its next entry.
+        let flag = rng.below(2) as u8;
+        let entry = 4 + 4 * flag as usize;
+        let slots = 1 + rng.below(2) as usize;
+        let used = rng.below(slots as u64) as usize;
+        let len = 4 + entry * slots;
+        let mut area = std::vec![0u8; len.div_ceil(4) * 4];
+        area[0] = 68;
+        area[1] = len as u8;
+        area[2] = (5 + entry * used) as u8;
+        area[3] = (rng.below(15) as u8) << 4 | flag;
+        let packet = with_options(&mut rng, source, &area, &payload);
+        assert!(e.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
+        let header = match e.take_received() {
+            Some(Output::Deliver(d, handle)) => {
+                assert_eq!(d.payload.bytes(), &payload[..]);
+                let header = d.header.bytes().to_vec();
+                assert!(e.step(Message::ReleaseDelivery(handle)));
+                header
+            }
+            _ => panic!("no delivery"),
+        };
+        let at = 20 + 5 + entry * used - 1;
+        let mut expected = packet[..header.len()].to_vec();
+        expected[22] += entry as u8;
+        if flag == 1 {
+            expected[at..at + 4].copy_from_slice(&HOST4);
+        }
+        let stamp = (0x8000_0000 | (now % 0x8000_0000) as u32).to_be_bytes();
+        let value = at + entry - 4;
+        expected[value..value + 4].copy_from_slice(&stamp);
+        assert_eq!(header, expected);
+        // A full Timestamp counts one more overflow; at 15 it is a fault.
+        let overflow = rng.below(16) as u8;
+        let full = [68, 8, 9, overflow << 4, 0, 0, 0, 0];
+        let packet = with_options(&mut rng, source, &full, &payload);
+        assert!(e.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
+        if overflow == 15 {
+            assert!(e.take_received().is_none());
+            let (kind, _, pointer, _) = sent_error(&mut e);
+            assert_eq!((kind, pointer), (12, 23));
+        } else {
+            match e.take_received() {
+                Some(Output::Deliver(d, handle)) => {
+                    let mut expected = packet[..28].to_vec();
+                    expected[23] = (overflow + 1) << 4;
+                    assert_eq!(d.header.bytes(), &expected[..]);
+                    assert!(e.step(Message::ReleaseDelivery(handle)));
+                }
+                _ => panic!("no delivery"),
+            }
+        }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
 /// An Echo Request from an on-link host, `data` its data.
 fn echo_request4(id: u16, data: &[u8]) -> Vec<u8> {
     let mut packet = Vec::new();
