@@ -1,5 +1,13 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 20 in one paragraph: both Fable round-19 findings fixed, statements
+stronger. `reached_boot_outside` is stated over `Related` (any client
+struct with a counter past `LIMIT`), witnessed by `outside_boot` (run
+11's start client with `entropy_index := LIMIT + 1`, boot refused and the
+client unchanged). `held_view` is a conjunction of the four same-slot
+implications; `held_view_any` is the old disjunctive form. No Astra
+finding is new. The client side stays closed; "Remaining" is unchanged.
+
 Round 19 in one paragraph: both Fable round-18 findings fixed, statements
 stronger. `reached_boot_rust` is two-sided: no `hen`, it concludes that
 the host's `Client.step` on `Boot (Some L)` is taken (the
@@ -151,6 +159,31 @@ the state unchanged when nothing is enabled, and the theorem also proves
 and their translated-codec versions have no enabled premise;
 `client_receive_refused` is replaced by `client_command_refused`.
 `Satisfiable.client_reachable_run` has the `refused` case.
+
+## Round 20 verdicts (Fable check of round 19, Astra findings)
+
+Fable check of round 19 (`1735cc92fa..14cc400e55`), two minor findings,
+both re-confirmed and fixed by strengthening:
+1. `reached_boot_outside` assumed `Reached` and `¬ ClientWithin`.
+   Re-confirmed: `Reached` carries `Inv.within`, so the clock case can
+   never hold, and `realistic_within` keeps every realistic run inside
+   the domain; no witness reached the outside. Fixed: the hypothesis is
+   now `Related readSlice c s2 a2` (strictly weaker premise, the proof
+   used only `hr2.related`); the docstring says "entropy index or retry
+   count" and drops the clock. New witness `Witness.outside_boot`
+   (`DhcpClientWitnessSaved.lean`): run 11's start client with
+   `entropy_index := LIMIT + 1` is `Related` to its view, the view's
+   entropy index is past `limit`, and `Client.step` on `Boot (Some L)` is
+   `ok (.Refused, s)` with the client unchanged, for every Rust lease `L`.
+2. `held_view` was a disjunction implying a disjunction, so slot
+   correspondence was lost. Re-confirmed. Fixed: `held_view h L` is now
+   the conjunction of the four slot implications (`s.lease = some L →
+   a.lease = some (leaseOf s L)`, and so for `remembered`, `candidate`
+   through `.map (·.lease)`, `releasing`). The disjunctive form is the
+   corollary `held_view_any`, which `reached_boot_admitted` uses.
+
+Astra file re-read: no section after the hourly 20261118-1441 one, which
+round 16 verdicted. Nothing new.
 
 ## Round 19 verdicts (Fable check of round 18, Astra findings)
 

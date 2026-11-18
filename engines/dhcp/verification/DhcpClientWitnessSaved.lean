@@ -22,7 +22,10 @@ hand (run 6 does, `saved_fits`); the admission comes from run 1 itself:
   needs a stopped client (`reboot_none`);
 * as an `Interface.Client`, the same boot, admitted and taken through
   `reached_boot_admitted` on run 1, is consumed to a `Reachable` client
-  with the same view. -/
+  with the same view;
+* outside the domain (`outside_boot`): the new client with its entropy
+  index one past the machine limit is related to its view, and the boot
+  is refused with the client unchanged (`reached_boot_outside`). -/
 
 set_option maxRecDepth 8192
 
@@ -216,6 +219,38 @@ theorem saved_reboot (enc : Dhcp.Interface.Encoder) :
   refine ⟨s10, os10, L, s0, s1, s1r, hr10, hL, hLx, hst0, hcall, hr1, sv1_phase, sv1_request,
     hcall2, reboot_none, hfit, hLx ▸ hstep, hreach, hv1r, hr1r⟩
 
+/-- Witness of `reached_boot_outside`: run 11's new client with its
+entropy index set one past the machine limit (`LIMIT + 1`) is a client
+struct related to its view, that view is outside the domain (its entropy
+index is past the limit), and the host's boot with any saved Rust lease
+is refused with the client unchanged. -/
+theorem outside_boot (enc : Dhcp.Interface.Encoder) :
+    ∃ (s0 : Client (Slice U8) (usizeOf exampleClient.offerCapacity)
+        (usizeOf exampleClient.outputCapacity)),
+      (impl enc).start = some s0 ∧
+      ∃ a, Related Examples.readSlice exampleClient
+          { s0 with entropy_index := 4611686018427387905#u64 } a ∧
+        limit < a.entropyIndex ∧
+        ∀ L : Lease (Slice U8),
+          fictionet_engine_dhcp.Client.step Examples.sliceRef Examples.sliceClone
+              (specEntropy exampleEntropy) { s0 with entropy_index := 4611686018427387905#u64 } ()
+              (.Command (.Boot (some L))) =
+            ok (.Refused, { s0 with entropy_index := 4611686018427387905#u64 }) := by
+  have hs := (Examples.example_supported enc).2
+  obtain ⟨s0, hst0, hr0⟩ := start_reached enc hs
+  replace hr0 := hr0 exampleEntropy
+  obtain ⟨xs, hq, -⟩ := hr0.related.queue
+  have hrel : Related Examples.readSlice exampleClient
+      { s0 with entropy_index := 4611686018427387905#u64 }
+      (view Examples.readSlice { s0 with entropy_index := 4611686018427387905#u64 } xs) :=
+    ⟨hr0.related.fixed, hr0.related.rows, xs, hq, rfl⟩
+  have hlim : limit < (view Examples.readSlice
+      { s0 with entropy_index := 4611686018427387905#u64 } xs).entropyIndex := by
+    simp only [view, limit]
+    decide
+  refine ⟨s0, hst0, _, hrel, hlim, fun L => reached_boot_outside hrel L (not_within_of ?_)⟩
+  exact Or.inr (Or.inl hlim)
+
 end Witness
 
 end DhcpClient
@@ -224,3 +259,4 @@ end DhcpClient
 #print axioms DhcpClient.Witness.bound_realistic
 #print axioms DhcpClient.Witness.reboot_none
 #print axioms DhcpClient.Witness.saved_reboot
+#print axioms DhcpClient.Witness.outside_boot
