@@ -44,3 +44,5 @@ package sshProofs where
 @[default_target] lean_lib SshOutputCapacity
 
 @[default_target] lean_lib SshReadyCapacity
+
+@[default_target] lean_lib SshNoticeCapacity
