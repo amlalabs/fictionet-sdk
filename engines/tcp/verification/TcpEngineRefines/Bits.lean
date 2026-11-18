@@ -11,115 +11,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Result
 open fictionet_engine_tcp
 
 namespace TcpEngineRefines
-
-/-- The low `k` bits of a word, for the masks the search uses. -/
-theorem and_low (x : U64) (k : Nat) (c : U64) (hc : c.val = 2 ^ k - 1) :
-    (x &&& c).val = x.val % 2 ^ k := by
-  rw [UScalar.val_and, hc, Nat.and_two_pow_sub_one_eq_mod]
-
-theorem and_32 (x : U64) : (x &&& 4294967295#u64).val = x.val % 4294967296 :=
-  and_low x 32 _ (by simp)
-theorem and_16 (x : U64) : (x &&& 65535#u64).val = x.val % 65536 := and_low x 16 _ (by simp)
-theorem and_8 (x : U64) : (x &&& 255#u64).val = x.val % 256 := and_low x 8 _ (by simp)
-theorem and_4 (x : U64) : (x &&& 15#u64).val = x.val % 16 := and_low x 4 _ (by simp)
-theorem and_2 (x : U64) : (x &&& 3#u64).val = x.val % 4 := and_low x 2 _ (by simp)
-theorem and_1 (x : U64) : (x &&& 1#u64).val = x.val % 2 := and_low x 1 _ (by simp)
-
-/-- The low `2b` bits split into the low `b` and the `b` above them. -/
-private theorem mod_double (y b : Nat) :
-    y % 2 ^ (2 * b) = y % 2 ^ b + 2 ^ b * (y / 2 ^ b % 2 ^ b) := by
-  rw [show 2 * b = b + b by omega, Nat.pow_add, Nat.mod_mul]
-
-/-- One halving stage of `trailing_zeros`' search: if the low `k` bits of
-`y` are clear, the count moves up by `k` and `y` down by `k` bits. -/
-@[step]
-theorem tz_stage (y n k c : U64) (s : I32) (hs : s.val = k.val) (hk : k.val ≤ 32)
-    (hc : c.val = 2 ^ k.val - 1) (hn : n.val + k.val ≤ 64) :
-    (if y &&& c = 0#u64 then do
-        let m ← n + k
-        let z ← y >>> s
-        ok (m, z)
-      else ok (n, y)) ⦃ p => (y.val % 2 ^ k.val ≠ 0 ∧ p.1.val = n.val ∧ p.2.val = y.val) ∨
-        (y.val % 2 ^ k.val = 0 ∧ p.1.val = n.val + k.val ∧ p.2.val = y.val / 2 ^ k.val) ⦄ := by
-  have low : (y &&& c).val = y.val % 2 ^ k.val := and_low y k.val c hc
-  by_cases h : y &&& c = 0#u64
-  · have hz : y.val % 2 ^ k.val = 0 := by rw [← low, h]; rfl
-    simp only [h, ↓reduceIte]
-    step*
-    right
-    refine ⟨hz, m_post, ?_⟩
-    rw [z_post, Nat.shiftRight_eq_div_pow]
-    congr 2
-    scalar_tac
-  · have hnz : y.val % 2 ^ k.val ≠ 0 := by
-      intro e; apply h; apply UScalar.eq_of_val_eq; rw [low, e]; rfl
-    simp only [h, ↓reduceIte, spec_ok]
-    simp [hnz]
-
-/-- A stage keeps the search's invariant: `y` is `x` moved down by `n`
-bits, all clear, and the low bits of `y` still to search are not all
-clear. -/
-private theorem tz_inv (x y n y' n' b : Nat) (hy : y = x / 2 ^ n) (hx : x % 2 ^ n = 0)
-    (hnz : y % 2 ^ (2 * b) ≠ 0)
-    (st : (y % 2 ^ b ≠ 0 ∧ n' = n ∧ y' = y) ∨ (y % 2 ^ b = 0 ∧ n' = n + b ∧ y' = y / 2 ^ b)) :
-    y' = x / 2 ^ n' ∧ x % 2 ^ n' = 0 ∧ y' % 2 ^ b ≠ 0 ∧ n' ≤ n + b := by
-  rcases st with ⟨h, e1, e2⟩ | ⟨hz, e1, e2⟩
-  · subst e1 e2; exact ⟨hy, hx, h, by omega⟩
-  · subst e1 e2
-    refine ⟨?_, ?_, ?_, le_refl _⟩
-    · rw [hy, Nat.div_div_eq_div_mul, ← Nat.pow_add]
-    · rw [Nat.pow_add, Nat.mod_mul, hx, ← hy, hz]; simp
-    · intro e
-      apply hnz
-      rw [mod_double, hz, e]; simp
-
-/-- The search's end, low bit set: the count is the lowest set bit. -/
-private theorem tz_last_set (x y n : Nat) (hy : y = x / 2 ^ n) (hx : x % 2 ^ n = 0) (hn : n ≤ 62)
-    (odd : ¬ y % 2 = 0) : n ≤ 64 ∧ x % 2 ^ n = 0 ∧ (n < 64 → x / 2 ^ n % 2 = 1) :=
-  ⟨by omega, hx, fun _ => by rw [← hy]; omega⟩
-
-/-- The search's end, low bit clear: the next bit is set, so it is the
-lowest. -/
-private theorem tz_last_clear (x y n r : Nat) (hy : y = x / 2 ^ n) (hx : x % 2 ^ n = 0)
-    (hn : n ≤ 62) (two : y % 2 ^ 2 ≠ 0) (even : y % 2 = 0) (hr : r = n + 1) :
-    r ≤ 64 ∧ x % 2 ^ r = 0 ∧ (r < 64 → x / 2 ^ r % 2 = 1) := by
-  subst hr
-  refine ⟨by omega, ?_, fun _ => ?_⟩
-  · rw [Nat.pow_succ, Nat.mod_mul, hx, ← hy, even]; simp
-  · rw [Nat.pow_succ, ← Nat.div_div_eq_div_mul, ← hy]
-    norm_num at two
-    omega
-
-/-- `trailing_zeros`: the index of the lowest set bit, or 64 for zero. -/
-theorem trailing_zeros_spec (x : U64) :
-    receive.trailing_zeros x ⦃ r => r.val ≤ 64 ∧ x.val % 2 ^ r.val = 0 ∧
-      (r.val < 64 → x.val / 2 ^ r.val % 2 = 1) ⦄ := by
-  unfold receive.trailing_zeros
-  by_cases z : x = 0#u64
-  · simp only [z, ↓reduceIte, spec_ok]
-    simp
-  · simp only [z, ↓reduceIte]
-    have xpos : x.val ≠ 0 := by intro h; apply z; scalar_tac
-    have x64 : x.val < 2 ^ 64 := by scalar_tac
-    simp only [lift, bind_ok]
-    step* by first | scalar_tac | omega
-    all_goals
-      obtain ⟨a1, b1, c1, d1⟩ := tz_inv x.val x.val 0 _ _ 32 (by simp) (Nat.mod_one _)
-        (by rw [Nat.mod_eq_of_lt (by simpa using x64)]; exact xpos) (by simpa using n_post)
-      obtain ⟨a2, b2, c2, d2⟩ := tz_inv x.val _ _ _ _ 16 a1 b1 (by simpa using c1) n1_post
-      obtain ⟨a3, b3, c3, d3⟩ := tz_inv x.val _ _ _ _ 8 a2 b2 (by simpa using c2) n2_post
-      obtain ⟨a4, b4, c4, d4⟩ := tz_inv x.val _ _ _ _ 4 a3 b3 (by simpa using c3) n3_post
-      obtain ⟨a5, b5, c5, d5⟩ := tz_inv x.val _ _ _ _ 2 a4 b4 (by simpa using c4) n4_post
-      have hv : (0#u64 : U64).val = 0 := rfl
-      simp only [UScalar.eq_equiv, and_1, hv] at *
-      by_cases ev : y4.val % 2 = 0
-      · first
-        | exact tz_last_clear x.val _ _ _ a5 b5 (by omega) c5 ev (by assumption)
-        | omega
-      · first
-        | exact tz_last_set x.val _ _ a5 b5 (by omega) ev
-        | omega
-
 /-- A word's complement. -/
 theorem not_val (x : U64) : (~~~x).val = 2 ^ 64 - (x.val + 1) := by
   have h : (~~~x).bv.toNat = 2 ^ 64 - 1 - x.bv.toNat := by
@@ -129,6 +20,140 @@ theorem not_val (x : U64) : (~~~x).val = 2 ^ 64 - (x.val + 1) := by
   rw [h]
   change 2 ^ 64 - 1 - x.val = _
   omega
+
+/-- The bits of `x - 1` and of `x` around the lowest set bit `k`: `x` is
+`2^(k+1) q + 2^k`, so `x - 1` is `2^(k+1) q + (2^k - 1)`. -/
+private theorem around_lowest (x k : Nat) (low : x % 2 ^ k = 0) (bit : x.testBit k = true) :
+    x = 2 ^ (k + 1) * (x / 2 ^ (k + 1)) + 2 ^ k := by
+  have div : x / 2 ^ k % 2 = 1 := by
+    rw [Nat.testBit_eq_decide_div_mod_eq] at bit
+    simpa using bit
+  have mod : x % 2 ^ (k + 1) = 2 ^ k := by
+    rw [Nat.pow_succ, Nat.mod_mul, low, div]
+    simp
+  have := Nat.div_add_mod x (2 ^ (k + 1))
+  omega
+
+/-- `!x & (x - 1)` (wrapping) is the run of ones below the lowest set bit
+of `x`, all 64 bits for zero. -/
+theorem below_lowest (x k : Nat) (x64 : x < 2 ^ 64) (k64 : k ≤ 64) (low : x % 2 ^ k = 0)
+    (bit : k < 64 → x.testBit k = true) :
+    (2 ^ 64 - (x + 1)) &&& ((x + (2 ^ 64 - 1)) % 2 ^ 64) = 2 ^ k - 1 := by
+  by_cases z : x = 0
+  · subst z
+    have : k = 64 := by
+      by_contra ne
+      have := bit (by omega)
+      simp at this
+    subst this
+    simp
+  · have k_lt : k < 64 := by
+      by_contra ge
+      have : k = 64 := by omega
+      subst this
+      rw [Nat.mod_eq_of_lt x64] at low
+      exact z low
+    have split := around_lowest x k low (bit k_lt)
+    generalize x / 2 ^ (k + 1) = q at split
+    have sub : (x + (2 ^ 64 - 1)) % 2 ^ 64 = 2 ^ (k + 1) * q + (2 ^ k - 1) := by
+      have : x + (2 ^ 64 - 1) = (x - 1) + 2 ^ 64 := by omega
+      rw [this, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+      have : 0 < 2 ^ k := Nat.two_pow_pos k
+      omega
+    rw [sub]
+    apply Nat.eq_of_testBit_eq
+    intro i
+    have kpos : 2 ^ k - 1 < 2 ^ (k + 1) := by
+      have := Nat.two_pow_pos k
+      rw [Nat.pow_succ]; omega
+    have kone : 2 ^ k < 2 ^ (k + 1) := Nat.pow_lt_pow_right (by omega) (by omega)
+    have xbit : x.testBit i = if i < k + 1 then decide (i = k) else q.testBit (i - (k + 1)) := by
+      rw [split, Nat.testBit_two_pow_mul_add q kone, Nat.testBit_two_pow]
+      split <;> simp [eq_comm]
+    rw [Nat.testBit_and, Nat.testBit_two_pow_sub_succ x64, Nat.testBit_two_pow_mul_add q kpos,
+      Nat.testBit_two_pow_sub_one, xbit]
+    by_cases hi : i < k
+    · simp [hi, show i < k + 1 by omega, show i ≠ k by omega, show i < 64 by omega]
+    · by_cases hk : i = k
+      · subst hk; simp
+      · simp [show ¬ i < k + 1 by omega, hi]
+
+/-- A word of `k` low ones has `64 - k` leading zeros. -/
+theorem leading_zeros_low_ones (y : U64) (k : Nat) (k64 : k ≤ 64) (hy : y.val = 2 ^ k - 1) :
+    (core.num.U64.leading_zeros y).val = 64 - k := by
+  have lz : (core.num.U64.leading_zeros y).val = BitVec.leadingZeros y.bv % 2 ^ 32 := by
+    unfold core.num.U64.leading_zeros
+    simp only [UScalar.val]
+    rfl
+  have v : y.bv.toNat = 2 ^ k - 1 := hy
+  rw [lz]
+  unfold BitVec.leadingZeros
+  by_cases k0 : k = 0
+  · subst k0
+    have : y.bv = 0 := by apply BitVec.eq_of_toNat_eq; simpa using v
+    simp [this]
+  · have ne : y.bv ≠ 0 := by
+      intro e
+      rw [e] at v
+      have := Nat.one_lt_two_pow k0
+      simp at v
+      omega
+    have log : Nat.log 2 y.bv.toNat = k - 1 := by
+      rw [v]
+      apply Nat.log_eq_of_pow_le_of_lt_pow
+      · have : 2 ^ (k - 1) * 2 = 2 ^ k := by rw [← Nat.pow_succ]; congr 1; omega
+        have := Nat.two_pow_pos (k - 1)
+        omega
+      · rw [show k - 1 + 1 = k by omega]
+        have := Nat.two_pow_pos k
+        omega
+    simp only [ne, ↓reduceIte, log]
+    omega
+
+/-- `trailing_zeros`: the index of the lowest set bit, or 64 for zero. -/
+theorem trailing_zeros_spec (x : U64) :
+    receive.trailing_zeros x ⦃ r => r.val ≤ 64 ∧ x.val % 2 ^ r.val = 0 ∧
+      (r.val < 64 → x.val / 2 ^ r.val % 2 = 1) ⦄ := by
+  have x64 : x.val < 2 ^ 64 := by scalar_tac
+  -- The lowest set bit of `x`, or 64.
+  obtain ⟨k, k64, low, bit⟩ : ∃ k, k ≤ 64 ∧ x.val % 2 ^ k = 0 ∧
+      (k < 64 → x.val.testBit k = true) := by
+    by_cases z : x.val = 0
+    · exact ⟨64, le_refl _, by simp [z], fun h => absurd h (lt_irrefl _)⟩
+    · have ex : ∃ i, x.val.testBit i = true := Nat.exists_testBit_of_ne_zero z
+      let k := Nat.find ex
+      have kbit : x.val.testBit k = true := Nat.find_spec ex
+      have below : ∀ i < k, x.val.testBit i = false := fun i hi => by
+        simpa using Nat.find_min ex hi
+      have k_lt : k < 64 := by
+        by_contra ge
+        have := Nat.testBit_lt_two_pow (show x.val < 2 ^ k from
+          lt_of_lt_of_le x64 (Nat.pow_le_pow_right (by omega) (by omega)))
+        rw [kbit] at this
+        simp at this
+      refine ⟨k, by omega, ?_, fun _ => kbit⟩
+      apply Nat.eq_of_testBit_eq
+      intro i
+      rw [Nat.testBit_mod_two_pow, Nat.zero_testBit]
+      by_cases hi : i < k
+      · simp [hi, below i hi]
+      · simp [hi]
+  have below : (~~~x &&& core.num.U64.wrapping_sub x 1#u64).val = 2 ^ k - 1 := by
+    rw [UScalar.val_and, not_val, core.num.U64.wrapping_sub_val_eq]
+    have : UScalar.size UScalarTy.U64 = 2 ^ 64 := by scalar_tac
+    rw [this]
+    simp only [show (1#u64 : U64).val = 1 from rfl]
+    exact below_lowest x.val k x64 k64 low bit
+  have lz := leading_zeros_low_ones _ k k64 below
+  unfold receive.trailing_zeros
+  simp only [lift, bind_ok]
+  step*
+  have hr : r.val = k := by scalar_tac
+  rw [hr]
+  refine ⟨k64, low, fun hk => ?_⟩
+  have := bit hk
+  rw [Nat.testBit_eq_decide_div_mod_eq] at this
+  simpa using this
 
 /-- `trailing_ones`: the bits below the result are set, and the bit at it
 is clear unless the result is 64. -/
@@ -190,7 +215,6 @@ theorem mask_spec (a n : U64) (low : a.val < 64) (fits : a.val + n.val ≤ 64) :
     rw [r_post, hmax, size, n64, a0]
     exact run_bits 0 64 i (by omega)
 
-#print axioms tz_stage
 #print axioms trailing_zeros_spec
 #print axioms trailing_ones_spec
 #print axioms mask_spec

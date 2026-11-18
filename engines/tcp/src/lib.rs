@@ -40,6 +40,8 @@
 //! Written octets stay in the application's own ranges until acknowledged,
 //! and segments share them.
 
+extern crate alloc;
+
 pub mod control;
 pub mod receive;
 pub mod rules;

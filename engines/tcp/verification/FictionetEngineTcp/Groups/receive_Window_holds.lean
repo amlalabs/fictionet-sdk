@@ -52,7 +52,9 @@ def receive.Window.holds
   let slot ← «at» % i
   let i1 ← slot / 64#u64
   let i2 ← lift (UScalar.cast .Usize i1)
-  let i3 ← Array.index_usize self.held i2
+  let i3 ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
+      self.held i2
   let i4 ← slot % 64#u64
   let i5 ← i3 >>> i4
   let i6 ← lift (i5 &&& 1#u64)

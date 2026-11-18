@@ -26,9 +26,9 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/send.rs' -/
 @[rust_loop]
 def send.Scoreboard.walk_loop
-  {W : Std.Usize} (a : Array Std.U64 W) (i : Std.U64) (right : Std.U64)
-  (op : Std.U8) (bits : Std.U64) (all : Bool) («at» : Std.U64) :
-  Result (Bool × (Array Std.U64 W) × Std.U64)
+  (v : alloc.vec.Vec Std.U64) (i : Std.U64) (right : Std.U64) (op : Std.U8)
+  (bits : Std.U64) (all : Bool) («at» : Std.U64) :
+  Result (Bool × (alloc.vec.Vec Std.U64) × Std.U64)
   := do
   if «at» < right
   then
@@ -40,14 +40,16 @@ def send.Scoreboard.walk_loop
     let i2 ← right - «at»
     let n ← control.min64 room i2
     let m ← send.mask offset n
-    let old ← Array.index_usize a word
+    let old ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64) v
+        word
     let i3 ← lift (old &&& m)
     if i3 != m
     then
       if op = 0#u8
-      then ok (false, a, i)
+      then ok (false, v, i)
       else
-        let (a1, i4) ←
+        let (v1, i4) ←
           if op = 1#u8
           then
             do
@@ -55,9 +57,12 @@ def send.Scoreboard.walk_loop
             let i6 ← send.ones i5
             let i7 ← n - i6
             let i8 ← i + i7
+            let (_, index_mut_back) ←
+              alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+                Std.U64) v word
             let i9 ← lift (old ||| m)
-            let a2 ← Array.update a word i9
-            ok (a2, i8)
+            let v2 := index_mut_back i9
+            ok (v2, i8)
           else
             if op = 2#u8
             then
@@ -66,14 +71,17 @@ def send.Scoreboard.walk_loop
               let i6 ← send.ones i5
               let i7 ← i - i6
               let i8 ← lift (~~~ m)
+              let (_, index_mut_back) ←
+                alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+                  Std.U64) v word
               let i9 ← lift (old &&& i8)
-              let a2 ← Array.update a word i9
-              ok (a2, i7)
-            else ok (a, i)
+              let v2 := index_mut_back i9
+              ok (v2, i7)
+            else ok (v, i)
         let at1 ← «at» + n
-        send.Scoreboard.walk_loop a1 i4 right op bits false at1
+        send.Scoreboard.walk_loop v1 i4 right op bits false at1
     else
-      let (a1, i4) ←
+      let (v1, i4) ←
         if op = 1#u8
         then
           do
@@ -81,9 +89,12 @@ def send.Scoreboard.walk_loop
           let i6 ← send.ones i5
           let i7 ← n - i6
           let i8 ← i + i7
+          let (_, index_mut_back) ←
+            alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+              Std.U64) v word
           let i9 ← lift (old ||| m)
-          let a2 ← Array.update a word i9
-          ok (a2, i8)
+          let v2 := index_mut_back i9
+          ok (v2, i8)
         else
           if op = 2#u8
           then
@@ -92,13 +103,16 @@ def send.Scoreboard.walk_loop
             let i6 ← send.ones i5
             let i7 ← i - i6
             let i8 ← lift (~~~ m)
+            let (_, index_mut_back) ←
+              alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+                Std.U64) v word
             let i9 ← lift (old &&& i8)
-            let a2 ← Array.update a word i9
-            ok (a2, i7)
-          else ok (a, i)
+            let v2 := index_mut_back i9
+            ok (v2, i7)
+          else ok (v, i)
       let at1 ← «at» + n
-      send.Scoreboard.walk_loop a1 i4 right op bits all at1
-  else ok (all, a, i)
+      send.Scoreboard.walk_loop v1 i4 right op bits all at1
+  else ok (all, v, i)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::walk]:
@@ -113,9 +127,9 @@ def send.Scoreboard.walk
   else
     let i ← lift (UScalar.cast .U64 W)
     let bits ← 64#u64 * i
-    let (b, a, i1) ←
+    let (b, v, i1) ←
       send.Scoreboard.walk_loop self.words self.count right op bits true left
-    ok (b, { words := a, count := i1 })
+    ok (b, { words := v, count := i1 })
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::remove]:
     Source: 'engines/tcp/src/send.rs'

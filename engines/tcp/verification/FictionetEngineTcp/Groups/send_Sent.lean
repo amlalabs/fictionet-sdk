@@ -42,5 +42,6 @@ structure send.SentRing (SENT : Std.Usize) where
   entries : Array send.Sent SENT
   head : Std.Usize
   len : Std.Usize
+  text : Std.Usize
 
 end fictionet_engine_tcp

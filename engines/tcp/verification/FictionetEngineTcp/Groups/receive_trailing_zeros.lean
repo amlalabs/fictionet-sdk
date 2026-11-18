@@ -25,53 +25,12 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
 def receive.trailing_zeros (x : Std.U64) : Result Std.U64 := do
-  if x = 0#u64
-  then ok 64#u64
-  else
-    let i ← lift (x &&& 4294967295#u64)
-    let (n, y) ←
-      if i = 0#u64
-      then do
-           let n1 ← 0#u64 + 32#u64
-           let y1 ← x >>> 32#i32
-           ok (n1, y1)
-      else ok (0#u64, x)
-    let i1 ← lift (y &&& 65535#u64)
-    let (n1, y1) ←
-      if i1 = 0#u64
-      then do
-           let n2 ← n + 16#u64
-           let y2 ← y >>> 16#i32
-           ok (n2, y2)
-      else ok (n, y)
-    let i2 ← lift (y1 &&& 255#u64)
-    let (n2, y2) ←
-      if i2 = 0#u64
-      then do
-           let n3 ← n1 + 8#u64
-           let y3 ← y1 >>> 8#i32
-           ok (n3, y3)
-      else ok (n1, y1)
-    let i3 ← lift (y2 &&& 15#u64)
-    let (n3, y3) ←
-      if i3 = 0#u64
-      then do
-           let n4 ← n2 + 4#u64
-           let y4 ← y2 >>> 4#i32
-           ok (n4, y4)
-      else ok (n2, y2)
-    let i4 ← lift (y3 &&& 3#u64)
-    let (n4, y4) ←
-      if i4 = 0#u64
-      then do
-           let n5 ← n3 + 2#u64
-           let y5 ← y3 >>> 2#i32
-           ok (n5, y5)
-      else ok (n3, y3)
-    let i5 ← lift (y4 &&& 1#u64)
-    if i5 = 0#u64
-    then n4 + 1#u64
-    else ok n4
+  let i ← lift (~~~ x)
+  let i1 ← lift (core.num.U64.wrapping_sub x 1#u64)
+  let below ← lift (i &&& i1)
+  let i2 ← lift (core.num.U64.leading_zeros below)
+  let i3 ← lift (UScalar.cast .U64 i2)
+  64#u64 - i3
 
 /-- [fictionet_engine_tcp::receive::trailing_ones]:
     Source: 'engines/tcp/src/receive.rs'
@@ -98,7 +57,9 @@ def receive.Window.run_end_loop
     let i2 ← 64#u64 - offset
     let i3 ← limit - «at»
     let n ← control.min64 i2 i3
-    let i4 ← Array.index_usize self.held word
+    let i4 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
+        self.held word
     let i5 ← i4 >>> offset
     let i6 ← receive.trailing_ones i5
     let run ← control.min64 i6 n
@@ -138,7 +99,9 @@ def receive.Window.run_from_loop
     let i2 ← 64#u64 - offset
     let i3 ← limit - «at»
     let n ← control.min64 i2 i3
-    let i4 ← Array.index_usize self.held word
+    let i4 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
+        self.held word
     let i5 ← i4 >>> offset
     let i6 ← send.mask 0#u64 n
     let bits ← lift (i5 &&& i6)

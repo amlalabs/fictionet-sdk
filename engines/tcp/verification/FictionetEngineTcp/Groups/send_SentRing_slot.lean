@@ -47,31 +47,49 @@ def send.SentRing.slot
     Visibility: public -/
 @[rust_loop]
 def send.SentRing.find_start_loop
-  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32)
+  {SENT : Std.Usize} (a : Array send.Sent SENT) (i : Std.Usize)
+  (i1 : Std.Usize) (i2 : Std.Usize) (seq : Std.U32) (last : Std.Usize)
   (j : Std.Usize) :
   Result (Option Std.Usize)
   := do
-  if j < self.len
+  if j < last
   then
-    let i ← send.SentRing.slot self j
-    let entry ← Array.index_usize self.entries i
-    let i1 ← control.wire entry.start
-    if i1 = seq
+    let i3 ←
+      send.SentRing.slot { entries := a, head := i, len := i1, text := i2 } j
+    let entry ← Array.index_usize a i3
+    let i4 ← control.wire entry.start
+    if i4 = seq
     then ok (some j)
-    else let j1 ← j + 1#usize
-         send.SentRing.find_start_loop self seq j1
+    else
+      let j1 ← j + 1#usize
+      send.SentRing.find_start_loop a i i1 i2 seq last j1
   else ok none
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_start]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
-@[reducible]
 def send.SentRing.find_start
   {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
   Result (Option Std.Usize)
   := do
-  send.SentRing.find_start_loop self seq 0#usize
+  if self.len = 0#usize
+  then ok none
+  else
+    let s ← Array.index_usize self.entries self.head
+    let i ← control.wire s.start
+    if i = seq
+    then ok (some 0#usize)
+    else
+      let last ← self.len - 1#usize
+      let i1 ← send.SentRing.slot self last
+      let s1 ← Array.index_usize self.entries i1
+      let i2 ← control.wire s1.start
+      if i2 = seq
+      then ok (some last)
+      else
+        send.SentRing.find_start_loop self.entries self.head self.len 
+          self.text seq last 1#usize
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::get]:
     Source: 'engines/tcp/src/send.rs'
@@ -85,36 +103,18 @@ def send.SentRing.get
        Array.index_usize self.entries i
   else ok send.Sent.EMPTY
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::probe_at]: loop 0:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-@[rust_loop]
-def send.SentRing.probe_at_loop
-  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32)
-  (j : Std.Usize) :
-  Result Bool
-  := do
-  if j < self.len
-  then
-    let i ← send.SentRing.slot self j
-    let entry ← Array.index_usize self.entries i
-    let i1 ← control.wire entry.start
-    if entry.probe && (i1 = seq)
-    then ok true
-    else let j1 ← j + 1#usize
-         send.SentRing.probe_at_loop self seq j1
-  else ok false
-partial_fixpoint
-
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::probe_at]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
-@[reducible]
 def send.SentRing.probe_at
   {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
   Result Bool
   := do
-  send.SentRing.probe_at_loop self seq 0#usize
+  let o ← send.SentRing.find_start self seq
+  match o with
+  | none => ok false
+  | some j => let s ← send.SentRing.get self j
+              ok s.probe
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new_data]:
     Source: 'engines/tcp/src/rules.rs' -/

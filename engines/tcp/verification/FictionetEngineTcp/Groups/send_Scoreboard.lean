@@ -22,7 +22,7 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 structure send.Scoreboard (W : Std.Usize) where
-  words : Array Std.U64 W
+  words : alloc.vec.Vec Std.U64
   count : Std.U64
 
 end fictionet_engine_tcp

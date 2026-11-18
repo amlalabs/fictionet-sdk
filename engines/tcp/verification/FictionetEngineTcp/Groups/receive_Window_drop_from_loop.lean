@@ -41,9 +41,9 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 @[rust_loop]
 def receive.Window.drop_from_loop
-  (N : Std.Usize) {WORDS : Std.Usize} (a : Array Std.U64 WORDS) (i : Std.U64)
-  («at» : Std.U64) («end» : Std.U64) :
-  Result ((Array Std.U64 WORDS) × Std.U64)
+  (N : Std.Usize) (v : alloc.vec.Vec Std.U64) (i : Std.U64) («at» : Std.U64)
+  («end» : Std.U64) :
+  Result ((alloc.vec.Vec Std.U64) × Std.U64)
   := do
   if «at» < «end»
   then
@@ -56,16 +56,21 @@ def receive.Window.drop_from_loop
     let i4 ← «end» - «at»
     let n ← control.min64 i3 i4
     let m ← send.mask offset n
-    let i5 ← Array.index_usize a word
+    let i5 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64) v
+        word
     let i6 ← lift (i5 &&& m)
     let i7 ← send.ones i6
     let i8 ← i - i7
     let i9 ← lift (~~~ m)
-    let i10 ← lift (i5 &&& i9)
-    let a1 ← Array.update a word i10
+    let (i10, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64) v
+        word
+    let i11 ← lift (i10 &&& i9)
     let at1 ← «at» + n
-    receive.Window.drop_from_loop N a1 i8 at1 «end»
-  else ok (a, i)
+    let v1 := index_mut_back i11
+    receive.Window.drop_from_loop N v1 i8 at1 «end»
+  else ok (v, i)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::drop_from]:
@@ -85,9 +90,9 @@ def receive.Window.drop_from
                    else ok «from»
     let i1 ← lift (UScalar.cast .U64 N)
     let «end» ← self.start + i1
-    let (a, i2) ←
+    let (v, i2) ←
       receive.Window.drop_from_loop N self.held self.held_count «at» «end»
-    ok { self with held := a, held_count := i2 }
+    ok { self with held := v, held_count := i2 }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_data]:
     Source: 'engines/tcp/src/rules.rs' -/

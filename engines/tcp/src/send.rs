@@ -7,6 +7,8 @@
 //! positions, and a segment's payload is cut from the ranges without
 //! copying.
 
+use alloc::vec;
+use alloc::vec::Vec;
 use fictionet_core::byte_stream::octets::Octets;
 
 use crate::control::{min64, sub0};
@@ -338,6 +340,13 @@ pub struct SentRing<const SENT: usize> {
     entries: [Sent; SENT],
     head: usize,
     len: usize,
+    /// How many entries carry text.
+    text: usize,
+}
+
+/// 1 when `entry` carries text.
+fn texts(entry: &Sent) -> usize {
+    if entry.len > 0 { 1 } else { 0 }
 }
 
 impl<const SENT: usize> SentRing<SENT> {
@@ -346,6 +355,7 @@ impl<const SENT: usize> SentRing<SENT> {
             entries: [Sent::EMPTY; SENT],
             head: 0,
             len: 0,
+            text: 0,
         }
     }
 
@@ -370,6 +380,7 @@ impl<const SENT: usize> SentRing<SENT> {
     pub fn clear(&mut self) {
         self.head = 0;
         self.len = 0;
+        self.text = 0;
     }
 
     /// The entry `j` places after the oldest.
@@ -384,6 +395,7 @@ impl<const SENT: usize> SentRing<SENT> {
     pub fn set(&mut self, j: usize, entry: Sent) {
         if j < self.len {
             let at = self.slot(j);
+            self.text = self.text - texts(&self.entries[at]) + texts(&entry);
             self.entries[at] = entry;
         }
     }
@@ -401,6 +413,7 @@ impl<const SENT: usize> SentRing<SENT> {
             return false;
         }
         let at = self.slot(self.len);
+        self.text += texts(&entry);
         self.entries[at] = entry;
         self.len += 1;
         true
@@ -415,6 +428,7 @@ impl<const SENT: usize> SentRing<SENT> {
         } else {
             self.head - 1
         };
+        self.text += texts(&entry);
         self.entries[self.head] = entry;
         self.len += 1;
         true
@@ -425,6 +439,7 @@ impl<const SENT: usize> SentRing<SENT> {
             return None;
         }
         let entry = self.entries[self.head];
+        self.text -= texts(&entry);
         self.head = if self.head + 1 < SENT {
             self.head + 1
         } else {
@@ -439,9 +454,12 @@ impl<const SENT: usize> SentRing<SENT> {
     pub fn acknowledge(&mut self, ack: u64) {
         while self.len > 0 {
             let first = self.entries[self.head];
+            self.text -= texts(&first);
             if ack < first.end() {
                 let at = self.head;
-                self.entries[at] = first.after(ack);
+                let rest = first.after(ack);
+                self.text += texts(&rest);
+                self.entries[at] = rest;
                 return;
             }
             self.head = if self.head + 1 < SENT {
@@ -453,10 +471,24 @@ impl<const SENT: usize> SentRing<SENT> {
         }
     }
 
-    /// The place of the entry that starts at wire position `seq`.
+    /// The place of the entry that starts at wire position `seq`. Entries
+    /// are contiguous and nonempty with fewer than 2^31 positions in
+    /// flight, so at most one starts there: the oldest and the newest are
+    /// tried first, since a segment being queued is almost always one of
+    /// them, then the rest.
     pub fn find_start(&self, seq: u32) -> Option<usize> {
-        let mut j = 0;
-        while j < self.len {
+        if self.len == 0 {
+            return None;
+        }
+        if crate::control::wire(self.entries[self.head].start) == seq {
+            return Some(0);
+        }
+        let last = self.len - 1;
+        if crate::control::wire(self.entries[self.slot(last)].start) == seq {
+            return Some(last);
+        }
+        let mut j = 1;
+        while j < last {
             let entry = self.entries[self.slot(j)];
             if crate::control::wire(entry.start) == seq {
                 return Some(j);
@@ -481,28 +513,16 @@ impl<const SENT: usize> SentRing<SENT> {
 
     /// Whether some entry carries text (`TcpSpec.isDuplicateAck`).
     pub fn any_text(&self) -> bool {
-        let mut j = 0;
-        while j < self.len {
-            if self.entries[self.slot(j)].len > 0 {
-                return true;
-            }
-            j += 1;
-        }
-        false
+        self.text > 0
     }
 
     /// Whether some entry is a window probe starting at wire position `seq`
-    /// (`TcpSpec.newData`).
+    /// (`TcpSpec.newData`): the one entry starting there, if any.
     pub fn probe_at(&self, seq: u32) -> bool {
-        let mut j = 0;
-        while j < self.len {
-            let entry = self.entries[self.slot(j)];
-            if entry.probe & (crate::control::wire(entry.start) == seq) {
-                return true;
-            }
-            j += 1;
+        match self.find_start(seq) {
+            Some(j) => self.get(j).probe,
+            None => false,
         }
-        false
     }
 
     /// Whether some entry's timestamp is `echo`, recorded before `now`
@@ -564,14 +584,14 @@ pub fn mask(at: u64, n: u64) -> u64 {
 /// them only through their union and whether any reaches past SND.UNA, so
 /// a bitmap of the union is all of it. Position `p` is bit `p mod 64 W`.
 pub struct Scoreboard<const W: usize> {
-    words: [u64; W],
+    words: Vec<u64>,
     count: u64,
 }
 
 impl<const W: usize> Scoreboard<W> {
     pub fn new() -> Self {
         Self {
-            words: [0; W],
+            words: vec![0; W],
             count: 0,
         }
     }

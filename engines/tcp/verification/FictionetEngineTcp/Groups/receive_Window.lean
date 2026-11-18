@@ -31,8 +31,8 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
 structure receive.Window (N : Std.Usize) (WORDS : Std.Usize) where
-  bytes : Array Std.U8 N
-  held : Array Std.U64 WORDS
+  bytes : alloc.vec.Vec Std.U8
+  held : alloc.vec.Vec Std.U64
   held_count : Std.U64
   start : Std.U64
   ready : Std.U64

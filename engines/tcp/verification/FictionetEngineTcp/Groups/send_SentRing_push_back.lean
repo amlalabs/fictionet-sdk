@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.send_SentRing_slot
+public import FictionetEngineTcp.Groups.send_texts
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,8 +32,10 @@ def send.SentRing.push_back
   then ok (false, self)
   else
     let «at» ← send.SentRing.slot self self.len
+    let i ← send.texts entry
+    let i1 ← self.text + i
     let a ← Array.update self.entries «at» entry
-    let i ← self.len + 1#usize
-    ok (true, { self with entries := a, len := i })
+    let i2 ← self.len + 1#usize
+    ok (true, { self with entries := a, len := i2, text := i1 })
 
 end fictionet_engine_tcp

@@ -24,12 +24,12 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 def receive.Window.new
   (N : Std.Usize) (WORDS : Std.Usize) : Result (receive.Window N WORDS) := do
-  let a := Array.repeat N 0#u8
-  let a1 := Array.repeat WORDS 0#u64
+  let v ← alloc.vec.from_elem core.clone.CloneU8 0#u8 N
+  let v1 ← alloc.vec.from_elem core.clone.CloneU64 0#u64 WORDS
   ok
     {
-      bytes := a,
-      held := a1,
+      bytes := v,
+      held := v1,
       held_count := 0#u64,
       start := 0#u64,
       ready := 0#u64

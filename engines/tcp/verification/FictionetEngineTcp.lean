@@ -88,7 +88,7 @@ public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 public import FictionetEngineTcp.Groups.send_Sent_length
-public import FictionetEngineTcp.Groups.send_SentRing_set
+public import FictionetEngineTcp.Groups.send_texts
 public import FictionetEngineTcp.Groups.rules_add_block_loop
 public import FictionetEngineTcp.Groups.receive_Window_holds
 public import FictionetEngineTcp.Groups.rules_Tcp_decorate_loop
@@ -159,7 +159,7 @@ public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
 public import FictionetEngineTcp.Groups.send_Scoreboard_impl_count
 public import FictionetEngineTcp.Groups.send_Ranges_release_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_acked_text
-public import FictionetEngineTcp.Groups.send_SentRing_any_text_loop
+public import FictionetEngineTcp.Groups.send_SentRing_any_text
 public import FictionetEngineTcp.Groups.rules_Tcp_ack_advance_loop0
 public import FictionetEngineTcp.Groups.rules_Tcp_acknowledge
 public import FictionetEngineTcp.Groups.rules_Tcp_update_recent

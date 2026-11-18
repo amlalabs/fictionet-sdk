@@ -9,7 +9,6 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.send_SentRing_slot
 public import FictionetEngineTcp.Groups.rules_Tcp_offered_window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,32 +27,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::any_text]: loop 0:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-@[rust_loop]
-def send.SentRing.any_text_loop
-  {SENT : Std.Usize} (self : send.SentRing SENT) (j : Std.Usize) :
-  Result Bool
-  := do
-  if j < self.len
-  then
-    let i ← send.SentRing.slot self j
-    let s ← Array.index_usize self.entries i
-    if s.len > 0#u64
-    then ok true
-    else let j1 ← j + 1#usize
-         send.SentRing.any_text_loop self j1
-  else ok false
-partial_fixpoint
-
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::any_text]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
-@[reducible]
 def send.SentRing.any_text
   {SENT : Std.Usize} (self : send.SentRing SENT) : Result Bool := do
-  send.SentRing.any_text_loop self 0#usize
+  ok (self.text > 0#usize)
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::is_duplicate_ack]:
     Source: 'engines/tcp/src/rules.rs' -/

@@ -24,15 +24,18 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 @[rust_loop]
 def send.Scoreboard.clear_loop
-  {W : Std.Usize} (a : Array Std.U64 W) (i : Std.Usize) :
-  Result (Array Std.U64 W)
+  (W : Std.Usize) (v : alloc.vec.Vec Std.U64) (i : Std.Usize) :
+  Result (alloc.vec.Vec Std.U64)
   := do
   if i < W
   then
-    let a1 ← Array.update a i 0#u64
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64) v
+        i
     let i1 ← i + 1#usize
-    send.Scoreboard.clear_loop a1 i1
-  else ok a
+    let v1 := index_mut_back 0#u64
+    send.Scoreboard.clear_loop W v1 i1
+  else ok v
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::clear]:
@@ -42,8 +45,8 @@ def send.Scoreboard.clear
   {W : Std.Usize} (self : send.Scoreboard W) : Result (send.Scoreboard W) := do
   if self.count > 0#u64
   then
-    let a ← send.Scoreboard.clear_loop self.words 0#usize
-    ok { words := a, count := 0#u64 }
+    let v ← send.Scoreboard.clear_loop W self.words 0#usize
+    ok { words := v, count := 0#u64 }
   else ok self
 
 end fictionet_engine_tcp
