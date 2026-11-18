@@ -1,5 +1,5 @@
 import SshPacketOpening
-import SshReceiveKeys
+import SshLocalKeys
 
 /-!
 The receive adapter owns its cipher cursor and unread range. Input events
@@ -423,20 +423,25 @@ def localInput : Input → Bool
 inductive Local (c : SshSpec.Config) : Receiver → Input → Observation → Receiver → Prop
   | step {s : Receiver} {next : State} {i : Input} {o : Observation} :
       localInput i = true → Transition c s.engine i o next →
-      next.receiveMaterial = s.engine.receiveMaterial → next.receiveEpoch = s.engine.receiveEpoch →
       Local c s i o (s.withEngine next)
 
 theorem local_refines {c : SshSpec.Config} {s next : Receiver} {i : Input} {o : Observation}
     (step : Local c s i o next) : Transition c s.engine i o next.engine := by
   cases step with
-  | step _ actual _ _ => exact actual
+  | step _ actual => exact actual
 
 theorem local_valid {P : Prims} {limits : PacketOpening.Limits}
     {stream : _root_.ByteStream.Ownership.Limits} {c : SshSpec.Config}
     {s next : Receiver} {i : Input} {o : Observation} (valid : s.Valid P limits stream)
     (step : Local c s i o next) : next.Valid P limits stream := by
   cases step with
-  | @step next i o allowed actual material epoch =>
+  | @step next i o allowed actual =>
+    have same := ReceiveKeys.local_transition actual (by
+      intro packet eq
+      subst i
+      simp [localInput] at allowed)
+    have material := congrArg Prod.snd same
+    change next.receiveMaterial = s.engine.receiveMaterial at material
     dsimp only [Receiver.withEngine, Receiver.Valid]
     split
     · assumption
@@ -459,8 +464,6 @@ theorem drain_notice (c : SshSpec.Config) (valid : c.Valid) (s : Receiver)
   apply Local.step rfl
   · simpa only [observe, queued, List.head?_cons] using
       Transition.step _ _ _ valid (EngineStep.drainNotice s.engine notice tail queued)
-  · rfl
-  · rfl
 
 theorem drain_transport (c : SshSpec.Config) (valid : c.Valid) (s : Receiver)
     {output : TransportOutput} {tail : List TransportOutput} (queued : s.engine.output = output :: tail) :
@@ -469,8 +472,6 @@ theorem drain_transport (c : SshSpec.Config) (valid : c.Valid) (s : Receiver)
   apply Local.step rfl
   · simpa only [observe, queued, List.head?_cons] using
       Transition.step _ _ _ valid (EngineStep.drainTransport s.engine output tail queued)
-  · rfl
-  · rfl
 
 def Receiver.lose (s : Receiver) : Receiver :=
   ⟨if s.engine.closed then { s.engine with output := [.close], unaccounted := none }
