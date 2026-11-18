@@ -48,7 +48,63 @@ round 11 (d4e170b67f: `Rel.issued`; step shapes conclude `HandlesStep`), and
 the `Ip` fields in a636f96342 (`ids` replaces `next_id4`), and `Rel` and
 `HandlesStep` again in round 12 (`Rel.ids`, `ChainStep`), and `Rel` again in
 round 14 (`Rel.pathFamily`), and round 15 (`Rel.pathTimes`); fork from
-the round-15 tip or later.
+the round-15 tip or later. Round 16 changed `Config.Valid` (`budget`) and
+`Checks`, not `Rel`.
+
+## Round 16: what changed
+
+- **9ed96ed554, Fable round-15 findings 1 and 3.** `IpRustRun.run_probe_refused`:
+  `run` plus one `.step (.ProbeSucceeded 192.0.2.1 198.51.100.7 0 1400)`
+  call, taken through `CallStep.of_probe_succeeded` as the spec's
+  `probeSucceededRefused` (no Path MTU entry, so no pending probe), with
+  `received` grown by `RefusedSetting 1400` and the whole a `CallRun` from
+  `new` (helpers `CallRun.config`, `no_paths_not_succeeded`,
+  `admitted_probe_refused`). Spec-only `IpSatisfiable.ProbeRuns`: a path at
+  1400 after a Too Big at 0, a probe for 1500 sent at 300000;
+  `probed_succeeds`, `probed_admitted` and `probed_raised` (mtu 1500,
+  lastIncrease 300000, probeMtu none, one `PathMtuChanged`) at 300000;
+  `early_not_succeeds` and `early_refused` (the refusal is the only admitted
+  step) at 299999, inside the five-minute window on a non-empty table.
+- **f951b49ec5, Fable 5 floor (budget half) and Astra IP-H1 (1441).** Spec:
+  `datagramBudget` = 2 * (1 + 4 + 4 + 4 + 576 + 576) = 2330,
+  `Config.Valid.budget : datagramBudget ≤ stateBudget` (RFC 791 3.2, RFC
+  1122 3.3.2), `storage_deliver` (a delivery costs `2 * (1 + storage)`:
+  upper queue and outstanding deliveries), `deliver_576_storage` (a
+  delivery of at most 576 octets with an invoking datagram of at most 576
+  fits from an empty engine), `slot_576_storage` (a reassembly in progress:
+  at most 70 rows, 556 data octets, a 60-octet first header and a 576-octet
+  invoking first fragment, costs less). Rust: `config::MIN_STATE_BUDGET`,
+  checked in `config::valid`; `Checks`, `valid_checks`, `checks_valid`,
+  `host_checks` re-proved; translation regenerated. Test
+  `the_least_budget_holds_a_576_octet_datagram` (2329 refused; at 2330 a
+  whole 576-octet UDP datagram and its 8+548 and 552+4 fragmentations are
+  each delivered within the budget).
+- **d38d8bd861, 377cc2858c, `maxSizes` two-sided** (new `IpRustSizes.lean`).
+  IPv4: `local4_spec`, `mask4_spec`, `same_net4_spec`, `broadcast_to4_spec`,
+  `connected4_spec`, `limit4_spec`, `known_mtu_spec` (`Machine.knownMtu`;
+  reusable by every send), `emtu_s4_spec`, `sizes4_spec`. IPv6:
+  `beNat_natBytes_prefix`, `be128_a16`, `inPrefix_shift`,
+  `on_link6_loop_spec`, `on_link_to6_spec`, `emtu_s6_spec`,
+  `max_message6_spec`, `sizes6_spec`. Steps: `maxSizes_none`,
+  `sizes_refines`, `max_sizes4_refines`, `max_sizes6_refines`
+  (`UpperStep`), `step_max_sizes4/6`, `CallStep.of_max_sizes4/6`.
+  `emtu_s4_spec`, `emtu_s6_spec` and `known_mtu_spec` are the EMTU_S leaves
+  `send_refines` needs. No witness run takes `MaxSizes` yet (open below).
+
+## Fable check of round 15: verdicts
+
+| # | Finding | Verdict |
+|---|---|---|
+| 1 | `probe_succeeded_refines` taken branch met by no reachable state | Confirmed (no Rust sets `probe_mtu`; `send::probe` is a stub). Part fixed (9ed96ed554): the spec-level witness Fable named, `IpSatisfiable.ProbeRuns` (`ProbeSucceeded` holds for a concrete state, `Admitted` reaches the raised row). Open: the engine-side taken run (a `CallRun` from `new` with `probe` taken, the clock past the interval, then `probeSucceeded` through `CallStep.of_probe_succeeded`, ending with the raised `mtu`, `lastIncrease = some now`, `probeMtu = none`) needs the Rust `probe4`/`probe6` (next step 3, fork A) and `probe_refines` (next step 7). |
+| 2 | `Rel.pathTimes`/`pathFamily` witnessed only on the empty table | Confirmed. Spec side of the non-empty table now witnessed (`ProbeRuns.early_refused`: a non-empty table where `ProbeAllowed` fails inside the five-minute window and the refusal is the only step). Open, engine side: the Packet Too Big step (`receivedPmtu`/`putPath` in `packet4_refines`, next step 5) must conclude `Rel` with `pathFamily` and `pathTimes` for the inserted row; then a `CallRun` from `new` with a Too Big and a `probeSucceeded` refused inside the window. |
+| 3 | No run contains a `probeSucceeded` call | Confirmed, fixed (9ed96ed554): `run_probe_refused`. |
+
+## Astra hourly review 20261118-1441: verdicts
+
+| Finding | Verdict |
+|---|---|
+| IP-H1 budget floor from 70 short fragments understates the peak | Confirmed. The invoking packet dominates: a whole 576-octet datagram's delivery keeps the 576-octet invoking datagram twice, 2330 in all; a reassembly in progress keeps at most 1271. Fixed (f951b49ec5) with `datagramBudget = 2330`, the two bound theorems and the Rust test of a whole datagram, an 8+548 and a 552+4 fragmentation at exactly the floor. Open: "check both fragmentations through admission" in the spec (a `Receive4` run of each from `start`); it goes with witness run 3 and `packet4_least` (next step 5). |
+| CROSS-H1 (HTTP/3 room shape for MPTCP) | Not for this lane. |
 
 ## Round 15: what changed
 
@@ -88,7 +144,8 @@ the round-15 tip or later.
 
 Re-read `reviews-62b/findings/rebuild-engine-ip.md` (last changed 13:56):
 no section is newer than the hourly review 20261118-1318, whose findings
-all have verdicts below. No new verdicts.
+all have verdicts below. No new verdicts. (Round 16 found the 1441 section;
+its verdicts are above.)
 
 ## Round 14: what changed
 
@@ -462,18 +519,21 @@ Re-read in round 13: the new section is the hourly review 20261118-1318 (verdict
 
 ## Spec inputs (19 `Message` constructors)
 
-- Rust and a two-sided step theorem (7): `setTtl`, `setHopLimit`,
+- Rust and a two-sided step theorem (8): `setTtl`, `setHopLimit`,
   `takeReceived`, `takeTransmitted`, `releaseDelivery`, `sourceFor`,
-  `probeSucceeded` (round 15).
-- Rust only (12): `packet4`, `packet6` (IPv6 extension headers, fragments,
+  `probeSucceeded` (round 15), `maxSizes` (round 16; the Rust messages
+  `MaxSizes4` and `MaxSizes6`, so a spec `maxSizes` whose two addresses are
+  of different families has no Rust message: a supported-domain item for
+  step 8).
+- Rust only (11): `packet4`, `packet6` (IPv6 extension headers, fragments,
   Jumbo and Too Big with discovery refused), `linkFailure`, `tick`, `send`
   (IPv6 Jumbo and `sendFragments6` missing), `emitIcmp`
   (`emitIcmp6Fragments` missing), `probe` (stub: returns false),
-  `portUnreachable4`, `portUnreachable6`, `maxSizes`, `redirect`, `advise`.
+  `portUnreachable4`, `portUnreachable6`, `redirect`, `advise`.
 - Neither: none.
 
 Rounds 10 to 14 added none to the first list. Round 15 added
-`probeSucceeded`. Round 14 went, in the order
+`probeSucceeded`, round 16 `maxSizes`. Round 14 went, in the order
 the round rules set, to the two Fable round-13 statement findings (the
 `fresh_id` refinement for finding 2 and the header for finding 1), then to
 the start of `probeSucceeded` (`Rel.pathFamily`, `path_on_spec`,
@@ -506,18 +566,15 @@ domain (step 8).
 
 ## Next, in order
 
-1. Fable 5 floor, budget half: the state budget admits the reassembly of a
-   576-octet datagram and its delivery. Define the peak charge from the spec
-   storage functions (`Reassembly.storage` with 70 eight-octet fragments
-   plus the zero record, then the delivery and its `deliver` output), add it
-   to `Config.Valid`, `Checks`, `config::valid`, the host. Pairs with
-   `packet4_least`.
+1. Done in round 16: the budget floor (`Config.Valid.budget`) and
+   `maxSizes`. Left from them: a witness run that takes `MaxSizes4` (from
+   `run`'s end state, 8.8.8.8 on the host gives `Sizes 1480 1480`: discovery
+   on, so EMTU_S is the 1500-octet MTU) through `CallStep.of_max_sizes4`,
+   then `take_received`; and the spec `Receive4` runs of a whole 576-octet
+   datagram and of its 552+4 fragmentation from `start` at
+   `stateBudget = 2330` (Astra IP-H1, with witness run 3 at step 5).
 2. Rest of step 1, each as `UpperStep` (concluding `HandlesStep`, now with
-   `ChainStep`): `maxSizes` (needs `known_mtu`, `emtu_s4`, `emtu_s6`,
-   `connected4` with `same_net4`/`broadcast_to4`, `on_link_to6`,
-   `max_message6`, `limit4` against the spec; use `emit_spec` as
-   `source_choice_refines` does, one theorem per Rust message `MaxSizes4`
-   and `MaxSizes6`), `advise` and `redirect`. For `advise`
+   `ChainStep`): `advise` and `redirect`. For `advise`
    the lookup is done (`route_spec`, `IpRustRoutes.lean`): its no-route arm
    is `adviseDirect` with the state unchanged; still needed are `unfail`
    (a `Rows` filter against `failed.filter (· != (v, g))`) and
@@ -601,6 +658,15 @@ domain (step 8).
 
 ## Open
 
+- Gate, round 16: see the end of `engine-ip-scratch/gate-r16.log` (added
+  below once it finished). cargo test (32 passed), clippy `-D warnings`,
+  fmt, `cargo xtask aeneas --check` and `lake build --wfail` of the whole
+  package clean at 377cc2858c.
+- Rule slips, round 16: two commands used heredocs, both no-ops: one
+  `python3 - <<'X'` with an empty body and output to `/dev/null` (it read
+  the empty heredoc and exited), and one `cat > file <<'EOF'` with an empty
+  body in the scratch folder, removed in the same command. No repository
+  change from either.
 - Gate, round 15 (`engine-ip-scratch/gate-r15.log`, record
   `engine-ip-target/verify-runs/1795043690183644420.json`, this worktree at
   315a139e88): translation unchanged; `engines/ip/verification`,
