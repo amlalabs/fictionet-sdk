@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Direction
-public import FictionetEngineHttp3.Groups.Http3
+public import FictionetEngineHttp3.Groups.rows_Rows
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

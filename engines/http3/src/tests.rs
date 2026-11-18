@@ -6,12 +6,31 @@ use std::format;
 use std::string::String;
 use std::vec::Vec;
 
-type Engine = Http3<64, 16, 16>;
+type Engine = Http3<160, 64, 128>;
+
+/// `handle`, as whether the event was taken.
+trait Take {
+    fn take(&mut self, event: Event) -> bool;
+}
+
+impl Take for Engine {
+    fn take(&mut self, event: Event) -> bool {
+        self.handle(event).is_ok()
+    }
+}
 
 fn config(role: Role) -> Config {
     Config {
         role,
         decoder_required: true,
+        settings_count: 3,
+        field_max: 100,
+        capacity: Capacity {
+            lower: 40,
+            upper: 128,
+            outstanding: 0,
+            mandatory: 24,
+        },
         max_bidirectional: 100,
         bidirectional_credit: 100,
         max_unidirectional: 3,
@@ -61,9 +80,9 @@ fn request_in(commands: &[Lower]) -> OpenRequest {
 /// An engine whose control stream is open on `stream`.
 fn started(role: Role, stream: u64) -> Engine {
     let mut engine = Engine::new(config(role), ESTABLISHED).expect("valid configuration");
-    assert!(engine.handle(Event::SendOpportunity));
+    assert!(engine.take(Event::SendOpportunity));
     let request = request_in(&lower_all(&mut engine));
-    assert!(engine.handle(Event::Opened { request, stream }));
+    assert!(engine.take(Event::Opened { request, stream }));
     engine
 }
 
@@ -90,7 +109,7 @@ fn invalid_configuration_is_refused() {
 fn control_stream_starts_with_type_then_settings() {
     for (role, stream) in [(Role::Client, 2), (Role::Server, 3)] {
         let mut engine = Engine::new(config(role), ESTABLISHED).unwrap();
-        assert!(engine.handle(Event::SendOpportunity));
+        assert!(engine.take(Event::SendOpportunity));
         let request = request_in(&lower_all(&mut engine));
         assert_eq!(request.ticket, Critical::Control.ticket());
         // A peer stream of unknown type, stopped, before control exists.
@@ -98,15 +117,15 @@ fn control_stream_starts_with_type_then_settings() {
             Role::Client => 3,
             Role::Server => 2,
         };
-        assert!(engine.handle(Event::PeerOpen(peer_uni)));
-        assert!(engine.handle(Event::Prefix {
+        assert!(engine.take(Event::PeerOpen(peer_uni)));
+        assert!(engine.take(Event::Prefix {
             stream: peer_uni,
             kind: 0x21,
             stop_unknown: true,
         }));
         // The stop waits: only stream requests and closure leave first.
         assert!(engine.pop_lower().is_none());
-        assert!(engine.handle(Event::Opened { request, stream }));
+        assert!(engine.take(Event::Opened { request, stream }));
         let commands = lower_all(&mut engine);
         let on_control: Vec<&Lower> = commands
             .iter()
@@ -141,8 +160,8 @@ fn control_stream_starts_with_type_then_settings() {
 fn second_peer_control_stream_closes() {
     let mut engine = started(Role::Server, 3);
     for stream in [2, 6] {
-        assert!(engine.handle(Event::PeerOpen(stream)));
-        assert!(engine.handle(Event::Prefix {
+        assert!(engine.take(Event::PeerOpen(stream)));
+        assert!(engine.take(Event::Prefix {
             stream,
             kind: 0,
             stop_unknown: false,
@@ -157,8 +176,8 @@ fn second_peer_control_stream_closes() {
 #[test]
 fn push_stream_to_server_closes() {
     let mut engine = started(Role::Server, 3);
-    assert!(engine.handle(Event::PeerOpen(2)));
-    assert!(engine.handle(Event::Prefix {
+    assert!(engine.take(Event::PeerOpen(2)));
+    assert!(engine.take(Event::Prefix {
         stream: 2,
         kind: 1,
         stop_unknown: false,
@@ -173,16 +192,16 @@ fn push_stream_to_server_closes() {
 fn critical_stream_end_closes_and_unknown_end_does_not() {
     let mut engine = started(Role::Client, 2);
     for (stream, kind) in [(3, 0x21), (7, 0)] {
-        assert!(engine.handle(Event::PeerOpen(stream)));
-        assert!(engine.handle(Event::Prefix {
+        assert!(engine.take(Event::PeerOpen(stream)));
+        assert!(engine.take(Event::Prefix {
             stream,
             kind,
             stop_unknown: false,
         }));
     }
-    assert!(engine.handle(Event::Finish(3)));
+    assert!(engine.take(Event::Finish(3)));
     assert!(!engine.is_closed());
-    assert!(engine.handle(Event::Finish(7)));
+    assert!(engine.take(Event::Finish(7)));
     assert!(closed_with(&mut engine, Error::ClosedCritical));
 }
 
@@ -193,14 +212,14 @@ fn peer_streams_stay_within_credit() {
     let mut engine = started(Role::Server, 3);
     let limit = config(Role::Server).max_unidirectional;
     for k in 0..limit {
-        assert!(engine.handle(Event::PeerOpen(2 + 4 * k)));
+        assert!(engine.take(Event::PeerOpen(2 + 4 * k)));
     }
     let next = 2 + 4 * limit;
-    assert!(!engine.handle(Event::PeerOpen(next)));
-    assert!(!engine.handle(Event::RetireStream(2)));
-    assert!(engine.handle(Event::Finish(2)));
-    assert!(engine.handle(Event::RetireStream(2)));
-    assert!(engine.handle(Event::PeerOpen(next)));
+    assert!(!engine.take(Event::PeerOpen(next)));
+    assert!(!engine.take(Event::RetireStream(2)));
+    assert!(engine.take(Event::Finish(2)));
+    assert!(engine.take(Event::RetireStream(2)));
+    assert!(engine.take(Event::PeerOpen(next)));
 }
 
 /// RFC 9114 section 10.5: unknown-stream octets beyond the allowance close
@@ -208,19 +227,19 @@ fn peer_streams_stay_within_credit() {
 #[test]
 fn unknown_octets_are_bounded() {
     let mut engine = started(Role::Server, 3);
-    assert!(engine.handle(Event::PeerOpen(2)));
-    assert!(engine.handle(Event::Prefix {
+    assert!(engine.take(Event::PeerOpen(2)));
+    assert!(engine.take(Event::Prefix {
         stream: 2,
         kind: 0x21,
         stop_unknown: false,
     }));
     let allowance = config(Role::Server).maximum_unknown_bytes;
-    assert!(engine.handle(Event::UnknownData {
+    assert!(engine.take(Event::UnknownData {
         stream: 2,
         length: allowance,
     }));
     assert!(!engine.is_closed());
-    assert!(engine.handle(Event::UnknownData {
+    assert!(engine.take(Event::UnknownData {
         stream: 2,
         length: 1,
     }));
@@ -237,26 +256,26 @@ fn rejected_early_data_restarts_in_the_next_epoch() {
         early_accepted: false,
     };
     let mut engine = Engine::new(config(Role::Client), setup).unwrap();
-    assert!(engine.handle(Event::SendOpportunity));
+    assert!(engine.take(Event::SendOpportunity));
     // Peer stream events wait for the early-data verdict.
-    assert!(!engine.handle(Event::PeerOpen(3)));
-    assert!(engine.handle(Event::EarlyOutcome {
+    assert!(!engine.take(Event::PeerOpen(3)));
+    assert!(engine.take(Event::EarlyOutcome {
         epoch: 0,
         accepted: false,
     }));
-    assert!(!engine.handle(Event::SendOpportunity));
-    assert!(!engine.handle(Event::EarlyRestarted { old: 0, new: 1 }));
+    assert!(!engine.take(Event::SendOpportunity));
+    assert!(!engine.take(Event::EarlyRestarted { old: 0, new: 1 }));
     let commands = lower_all(&mut engine);
     assert_eq!(commands.len(), 1);
     assert!(matches!(
         commands[0],
         Lower::DiscardEarly { old: 0, new: 1 }
     ));
-    assert!(engine.handle(Event::EarlyRestarted { old: 0, new: 1 }));
-    assert!(engine.handle(Event::SendOpportunity));
+    assert!(engine.take(Event::EarlyRestarted { old: 0, new: 1 }));
+    assert!(engine.take(Event::SendOpportunity));
     let request = request_in(&lower_all(&mut engine));
     assert_eq!(request.epoch, 1);
-    assert!(engine.handle(Event::PeerOpen(3)));
+    assert!(engine.take(Event::PeerOpen(3)));
 }
 
 /// A small deterministic generator of events around one connection.
@@ -376,9 +395,9 @@ fn refusal_changes_nothing_and_closure_is_final() {
             for step in 0..200 {
                 let event = events.event(&seen);
                 let was_closed = engine.is_closed();
-                if engine.handle(event) {
+                if engine.take(event) {
                     assert!(!was_closed);
-                    assert!(twin.handle(event));
+                    assert!(twin.take(event));
                 } else {
                     assert_eq!(engine.is_closed(), was_closed);
                 }
@@ -403,4 +422,106 @@ fn refusal_changes_nothing_and_closure_is_final() {
             assert_eq!(show(&mut engine), show(&mut twin));
         }
     }
+}
+
+/// The scheduler starts the control stream, then retires finished rows by
+/// itself, oldest first; the driver never names one.
+#[test]
+fn service_starts_control_then_retires_finished_rows() {
+    let mut engine = Engine::new(config(Role::Server), ESTABLISHED).unwrap();
+    let start = engine.drive(Opportunity::Service);
+    assert!(matches!(start, Some(Event::SendOpportunity)));
+    assert!(engine.take(start.unwrap()));
+    let request = request_in(&lower_all(&mut engine));
+    assert!(engine.take(Event::Opened { request, stream: 3 }));
+    assert!(engine.drive(Opportunity::Service).is_none());
+    for stream in [2, 6, 10] {
+        assert!(engine.take(Event::PeerOpen(stream)));
+    }
+    assert!(engine.take(Event::Finish(10)));
+    assert!(engine.take(Event::Finish(6)));
+    for expected in [6, 10] {
+        let chosen = engine.drive(Opportunity::Service);
+        assert!(matches!(chosen, Some(Event::RetireStream(s)) if s == expected));
+        assert!(engine.take(chosen.unwrap()));
+    }
+    assert!(engine.drive(Opportunity::Service).is_none());
+}
+
+/// Before the control stream exists, a lower opportunity offers only the
+/// leading stream requests; afterwards everything queued.
+#[test]
+fn lower_opportunity_waits_for_control() {
+    let mut engine = Engine::new(config(Role::Client), ESTABLISHED).unwrap();
+    assert!(engine.take(Event::SendOpportunity));
+    assert!(engine.take(Event::PeerOpen(3)));
+    assert!(engine.take(Event::Prefix {
+        stream: 3,
+        kind: 0x21,
+        stop_unknown: true,
+    }));
+    let offered = engine.drive(Opportunity::Lower(10));
+    assert!(matches!(offered, Some(Event::Drain { lower: 1, upper: 0 })));
+    let request = match engine.pop_lower() {
+        Some(Lower::RequestOpen(request)) => request,
+        other => panic!("{other:?}"),
+    };
+    assert!(engine.drive(Opportunity::Lower(10)).is_none());
+    assert!(engine.take(Event::Opened { request, stream: 2 }));
+    // Prefix, SETTINGS and the stop.
+    let offered = engine.drive(Opportunity::Lower(10));
+    assert!(matches!(offered, Some(Event::Drain { lower: 3, upper: 0 })));
+}
+
+/// An application call with a transition but no room is busy, one with
+/// no transition is invalid, and a provider event without room waits;
+/// none changes anything.
+#[test]
+fn refusals_say_why() {
+    let mut small = config(Role::Client);
+    small.capacity.lower = 1;
+    let mut engine = Engine::new(small, ESTABLISHED).unwrap();
+    assert_eq!(
+        engine.handle(Event::OpenQpack(Critical::Encoder)),
+        Err(Refusal::Invalid)
+    );
+    assert!(engine.take(Event::SendOpportunity));
+    let request = request_in(&lower_all(&mut engine));
+    assert!(engine.take(Event::Opened { request, stream: 2 }));
+    assert!(engine.take(Event::OpenQpack(Critical::Decoder)));
+    let request = request_in(&lower_all(&mut engine));
+    assert!(engine.take(Event::Opened { request, stream: 6 }));
+    assert!(engine.take(Event::Allocate(Direction::Bidi)));
+    assert_eq!(
+        engine.handle(Event::Allocate(Direction::Uni)),
+        Err(Refusal::Busy)
+    );
+    let mut full = config(Role::Client);
+    full.capacity.upper = full.field_max + 2;
+    let mut engine = Engine::new(full, ESTABLISHED).unwrap();
+    for _ in 0..full.capacity.upper {
+        assert!(engine.take(Event::ServiceUnavailable));
+    }
+    let before = format!("{:?}", engine.upper_at(0));
+    assert_eq!(
+        engine.handle(Event::TransportClosed(CloseCause::IdleTimeout)),
+        Err(Refusal::Pending)
+    );
+    assert!(!engine.is_closed());
+    assert_eq!(before, format!("{:?}", engine.upper_at(0)));
+}
+
+/// `new` refuses a configuration the types cannot hold or whose capacity
+/// is below the spec's floor.
+#[test]
+fn capacity_must_fit_and_meet_the_floor() {
+    let mut low = config(Role::Server);
+    low.capacity.mandatory = low.settings_count + 8;
+    assert!(Engine::new(low, ESTABLISHED).is_none());
+    let mut big = config(Role::Server);
+    big.capacity.lower = 64;
+    assert!(Engine::new(big, ESTABLISHED).is_none());
+    let mut rows = config(Role::Server);
+    rows.max_bidirectional = 200;
+    assert!(Engine::new(rows, ESTABLISHED).is_none());
 }

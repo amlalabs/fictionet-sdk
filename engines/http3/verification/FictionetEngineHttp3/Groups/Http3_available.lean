@@ -3,16 +3,17 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.VARINT_MAX
 public import FictionetEngineHttp3.Groups.Direction
-public import FictionetEngineHttp3.Groups.Upper
+public import FictionetEngineHttp3.Groups.Charge
+public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.uni_offset
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.same_request
-public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.holds_some
+public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3_plus_upper
 public import FictionetEngineHttp3.Groups.Http3_absent
 public import FictionetEngineHttp3.Groups.Http3_pending
 public import FictionetEngineHttp3.Groups.Http3_dispatched
-public import FictionetEngineHttp3.Groups.Http3_complete_allocation
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,12 +42,12 @@ def Http3.available
   | Direction.Bidi => ok self.available_bidi
   | Direction.Uni => ok self.available_uni
 
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::application_opened]:
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_application_opened]:
     Source: 'engines/http3/src/lib.rs' -/
-def Http3.application_opened
+def Http3.prepare_application_opened
   {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
   (self : Http3 ROWS LOWER UPPER) (request : OpenRequest) (stream : Std.U64) :
-  Result (Bool × (Http3 ROWS LOWER UPPER))
+  Result (Option (Transition × Charge))
   := do
   let b ← client self.config.role
   let base ← if b
@@ -58,19 +59,17 @@ def Http3.application_opened
   let b1 ← holds_request o request
   let o1 ← Http3.available self request.direction
   let b2 ← holds_some o1
-  let i ← VARINT_MAX
-  let i1 ← stream % 4#u64
-  let i2 ← base + offset
+  let i ← stream % 4#u64
+  let i1 ← base + offset
   if (((((b1 && (request.epoch = self.epoch)) && (request.ticket >= 3#u64)) &&
-    (¬ b2)) && (stream <= i)) && absent) && (i1 = i2)
+    (¬ b2)) && (stream <= VARINT_MAX)) && absent) && (i = i1)
   then
     let b3 ← Http3.dispatched self request
     if b3
     then
-      let self1 ← Http3.complete_allocation self request.direction stream
-      let self2 ← Http3.notify self1 (Upper.Allocated request stream)
-      ok (true, self2)
-    else ok (false, self)
-  else ok (false, self)
+      let c ← Http3.plus_upper self 1#u64
+      ok (some (Transition.Allocated request stream, c))
+    else ok none
+  else ok none
 
 end fictionet_engine_http3

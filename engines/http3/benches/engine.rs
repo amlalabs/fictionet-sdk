@@ -14,21 +14,42 @@
 //!   the request, the provider's answer and the abandonment (three
 //!   events), with the request, the notification and the reset taken.
 //!
-//! The rows table holds `ROWS` rows; a lookup scans it, so the `stream`
-//! and `data` costs are measured with a realistic number of live rows.
+//! A lookup scans the live rows once per event, so the `stream` and `data`
+//! costs are measured with the critical rows and eight peer rows live.
 
 use std::hint::black_box;
 use std::time::Instant;
 
-use fictionet_engine_http3::{Config, Critical, Direction, Event, Http3, Lower, Role, Setup};
+use fictionet_engine_http3::{
+    Capacity, Config, Critical, Direction, Event, Http3, Lower, Role, Setup,
+};
 
 const ROWS: usize = 128;
-type Engine = Http3<ROWS, 32, 32>;
+type Engine = Http3<ROWS, 64, 128>;
+
+/// `handle`, as whether the event was taken.
+trait Take {
+    fn take(&mut self, event: Event) -> bool;
+}
+
+impl Take for Engine {
+    fn take(&mut self, event: Event) -> bool {
+        self.handle(event).is_ok()
+    }
+}
 
 fn config() -> Config {
     Config {
         role: Role::Server,
         decoder_required: true,
+        settings_count: 3,
+        field_max: 100,
+        capacity: Capacity {
+            lower: 40,
+            upper: 128,
+            outstanding: 0,
+            mandatory: 24,
+        },
         max_bidirectional: 100,
         bidirectional_credit: 100,
         max_unidirectional: 16,
@@ -70,23 +91,23 @@ fn open_critical(engine: &mut Engine, kind: Critical, stream: u64) {
         }
     };
     assert_eq!(request.ticket, kind.ticket());
-    assert!(engine.handle(Event::Opened { request, stream }));
+    assert!(engine.take(Event::Opened { request, stream }));
 }
 
 /// A server with its three critical streams open and `peers` peer
 /// unidirectional streams of unknown type alive.
 fn running(peers: u64) -> Engine {
     let mut engine = Engine::new(config(), SETUP).expect("valid configuration");
-    assert!(engine.handle(Event::SendOpportunity));
+    assert!(engine.take(Event::SendOpportunity));
     open_critical(&mut engine, Critical::Control, 3);
-    assert!(engine.handle(Event::OpenQpack(Critical::Encoder)));
+    assert!(engine.take(Event::OpenQpack(Critical::Encoder)));
     open_critical(&mut engine, Critical::Encoder, 7);
-    assert!(engine.handle(Event::OpenQpack(Critical::Decoder)));
+    assert!(engine.take(Event::OpenQpack(Critical::Decoder)));
     open_critical(&mut engine, Critical::Decoder, 11);
     for k in 0..peers {
         let stream = 2 + 4 * k;
-        assert!(engine.handle(Event::PeerOpen(stream)));
-        assert!(engine.handle(Event::Prefix {
+        assert!(engine.take(Event::PeerOpen(stream)));
+        assert!(engine.take(Event::Prefix {
             stream,
             kind: 0x21,
             stop_unknown: false,
@@ -101,7 +122,7 @@ fn data(iterations: u64) -> u64 {
     let mut accepted = 0;
     for k in 0..iterations {
         let stream = 2 + 4 * (k % 8);
-        accepted += engine.handle(black_box(Event::UnknownData {
+        accepted += engine.take(black_box(Event::UnknownData {
             stream,
             length: 1200,
         })) as u64;
@@ -134,7 +155,7 @@ fn stream(iterations: u64) -> u64 {
             Event::Finish(stream),
             Event::RetireStream(stream),
         ] {
-            accepted += engine.handle(black_box(event)) as u64;
+            accepted += engine.take(black_box(event)) as u64;
         }
     }
     accepted
@@ -156,14 +177,14 @@ fn allocate(iterations: u64) -> u64 {
     for _ in 0..iterations {
         let stream = next;
         next += 4;
-        accepted += engine.handle(black_box(Event::Allocate(Direction::Uni))) as u64;
+        accepted += engine.take(black_box(Event::Allocate(Direction::Uni))) as u64;
         let request = match engine.pop_lower() {
             Some(Lower::RequestOpen(request)) => request,
             _ => panic!("no stream request"),
         };
-        accepted += engine.handle(black_box(Event::Opened { request, stream })) as u64;
+        accepted += engine.take(black_box(Event::Opened { request, stream })) as u64;
         black_box(engine.pop_upper());
-        accepted += engine.handle(black_box(Event::AbandonAllocation {
+        accepted += engine.take(black_box(Event::AbandonAllocation {
             direction: Direction::Uni,
             stream,
         })) as u64;

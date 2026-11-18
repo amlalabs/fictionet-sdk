@@ -2,12 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Direction
-public import FictionetEngineHttp3.Groups.Error
-public import FictionetEngineHttp3.Groups.Lower
-public import FictionetEngineHttp3.Groups.holds_stream
-public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.Http3_absent
-public import FictionetEngineHttp3.Groups.Http3_available
+public import FictionetEngineHttp3.Groups.rows_Rows
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,22 +30,5 @@ def Http3.clear_available
   match direction with
   | Direction.Bidi => ok { self with available_bidi := none }
   | Direction.Uni => ok { self with available_uni := none }
-
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::abandon_allocation]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.abandon_allocation
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) (direction : Direction) (stream : Std.U64) :
-  Result (Bool × (Http3 ROWS LOWER UPPER))
-  := do
-  let absent ← Http3.absent self stream
-  let o ← Http3.available self direction
-  let b ← holds_stream o stream
-  if b && absent
-  then
-    let self1 ← Http3.clear_available self direction
-    let self2 ← Http3.command self1 (Lower.Reset stream Error.NoError)
-    ok (true, self2)
-  else ok (false, self)
 
 end fictionet_engine_http3

@@ -53,6 +53,7 @@ inductive Event where
 | TransportClosed : CloseCause → Event
 | OriginInvalid : Event
 | ServiceUnavailable : Event
+| Drain : Std.U64 → Std.U64 → Event
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Event}::clone]:
     Source: 'engines/http3/src/lib.rs'

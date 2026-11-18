@@ -3,14 +3,14 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.OpenFailure
-public import FictionetEngineHttp3.Groups.CloseCause
-public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Lower
-public import FictionetEngineHttp3.Groups.Upper
+public import FictionetEngineHttp3.Groups.Charge
+public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.same_request
 public import FictionetEngineHttp3.Groups.queued
-public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.Http3_clear_pending
+public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3_plus_upper
+public import FictionetEngineHttp3.Groups.Http3_plus_error
 public import FictionetEngineHttp3.Groups.Http3_pending
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,13 +38,13 @@ def Http3.dispatched
   := do
   unqueued self.lower (Lower.RequestOpen request)
 
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::open_failed]:
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_open_failed]:
     Source: 'engines/http3/src/lib.rs' -/
-def Http3.open_failed
+def Http3.prepare_open_failed
   {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
   (self : Http3 ROWS LOWER UPPER) (request : OpenRequest)
   (reason : OpenFailure) :
-  Result (Bool × (Http3 ROWS LOWER UPPER))
+  Result (Option (Transition × Charge))
   := do
   let b ← holds_request self.opening request
   if b && (request.epoch = self.epoch)
@@ -54,15 +54,12 @@ def Http3.open_failed
     then
       match reason with
       | OpenFailure.Closed =>
-        let self1 ←
-          Http3.notify { self with closed := true, opening := none }
-            (Upper.Closed CloseCause.ProviderClosed)
-        ok (true, self1)
+        let charge ← Http3.plus_upper self 1#u64
+        ok (some (Transition.StartupFailed OpenFailure.Closed, charge))
       | OpenFailure.Exhausted =>
-        let self1 ←
-          Http3.connection_error { self with opening := none } Error.NoError
-        ok (true, self1)
-    else ok (false, self)
+        let charge ← Http3.plus_error self
+        ok (some (Transition.StartupFailed OpenFailure.Exhausted, charge))
+    else ok none
   else
     let o ← Http3.pending self request.direction
     let b1 ← holds_request o request
@@ -71,11 +68,9 @@ def Http3.open_failed
       let b2 ← Http3.dispatched self request
       if b2
       then
-        let self1 ← Http3.clear_pending self request.direction
-        let self2 ←
-          Http3.notify self1 (Upper.AllocationFailed request reason)
-        ok (true, self2)
-      else ok (false, self)
-    else ok (false, self)
+        let c ← Http3.plus_upper self 1#u64
+        ok (some (Transition.AllocationFailed request reason, c))
+      else ok none
+    else ok none
 
 end fictionet_engine_http3

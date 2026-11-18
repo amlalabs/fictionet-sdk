@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineHttp3.Groups.VARINT_MAX
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.holds_stream
-public import FictionetEngineHttp3.Groups.Http3
+public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3_absent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,9 +35,8 @@ def Http3.fresh_uni
                  then ok 2#u64
                  else ok 3#u64
   let absent ← Http3.absent self stream
-  let i ← VARINT_MAX
   let b1 ← holds_stream self.available_uni stream
-  let i1 ← stream % 4#u64
-  ok ((((stream <= i) && absent) && (¬ b1)) && (i1 = parity))
+  let i ← stream % 4#u64
+  ok ((((stream <= VARINT_MAX) && absent) && (¬ b1)) && (i = parity))
 
 end fictionet_engine_http3
