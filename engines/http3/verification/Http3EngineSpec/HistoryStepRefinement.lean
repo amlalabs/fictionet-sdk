@@ -1,6 +1,7 @@
 import Http3EngineSpec.HistoryProtocolAlternatives
 import Http3EngineSpec.StepRefinement
 import Http3EngineSpec.ArchiveHistoryUpdates
+import Http3EngineSpec.DiscardProvenance
 
 namespace Http3Engine.Refinement
 
@@ -59,7 +60,16 @@ inductive ProtocolHistoryExecution (c : Config) (origin : Connection) :
       (retained : c.role = .client → before.epoch = after.epoch →
         activeCompleted after ledger = (activeCompleted before ledger).filter
           (fun reception => decide (¬ DiscardedPush after reception.id)))
-      (restarted : c.role = .client → before.epoch < after.epoch → activeCompleted after ledger = []) :
+      (restarted : c.role = .client → before.epoch < after.epoch → activeCompleted after ledger = [])
+      (discarded : c.role = .client → before.epoch = after.epoch → ∀ push,
+        ¬ DiscardedPush before push → DiscardedPush after push →
+        event = .retirePush push ∧ Http3Spec.CanDiscardPush
+          { promiseSnapshot c before with receivedPushes := ledgerReceptions before ledger } push)
+      (retired : c.role = .client → ∀ push, event = .retirePush push →
+        Http3Spec.CanDiscardPush
+          { promiseSnapshot c before with receivedPushes := ledgerReceptions before ledger } push ∧
+        ledgerReceptions after next = (Http3Spec.discardPush
+          { promiseSnapshot c before with receivedPushes := ledgerReceptions before ledger } push).receivedPushes) :
       ProtocolHistoryExecution c origin (events ++ [event]) after next
 
 theorem CompletionLedgerTrace.protocol_execution {c : Config} (configuration : ConfigValid c)
@@ -70,9 +80,14 @@ theorem CompletionLedgerTrace.protocol_execution {c : Config} (configuration : C
   induction trace with
   | nil => exact .nil
   | append earlier transition recorded ih =>
-      exact .append ih (earlier.protocol_step configuration negotiation transition) recorded
+      refine .append ih (earlier.protocol_step configuration negotiation transition) recorded
         (fun client epoch => earlier.archive_existing_step client transition recorded epoch)
-        (fun client epoch => earlier.archive_old_epoch client epoch)
+        (fun client epoch => earlier.archive_old_epoch client epoch) ?_ ?_
+      · intro client epoch push fresh discarded
+        exact earlier.new_discard_protocol client transition epoch fresh discarded
+      · intro client push source
+        subst source
+        exact earlier.retire_step_history client transition recorded
 
 theorem run_protocol_history_execution {c : Config} (configuration : ConfigValid c)
     {negotiated : Negotiated} (negotiation : NegotiatedValid c negotiated)
