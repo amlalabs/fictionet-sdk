@@ -325,6 +325,149 @@ theorem stale_probe (enc : Dhcp.Interface.Encoder) :
   obtain ⟨rfl, hv1⟩ := stale_only ht1
   exact ⟨s7, s1, hreach7, viewOf_related hr7.related, he1, hreach1, hv1⟩
 
+/-! ## Run 5: DHCPINFORM -/
+
+/-- After `command (inform 192.0.2.10)`: INFORMING, the DHCPINFORM queued. -/
+def wi1 : ClientState := DhcpEngineSpec.startInform exampleClient exampleEntropy w13 offered
+
+/-- After the DHCPINFORM is drained. -/
+def wi2 : ClientState := { wi1 with outputs := [] }
+
+/-- After the server's DHCPACK: INFORMED, the configuration notice queued. -/
+def wi3 : ClientState :=
+  DhcpEngineSpec.informAck exampleClient wi2 DhcpEngineSpec.Satisfiable.ackMessage
+
+/-- After the notice is drained. -/
+def wi4 : ClientState := { wi3 with outputs := [] }
+
+theorem wi1_quiet : DhcpEngineSpec.timerKind exampleClient wi1 = none := by decide
+theorem wi1_drain : ∃ d, wi1.outputs = [.send d] ∧ d.message.msgType = .inform ∧
+    d.message.ciaddr = offered ∧ DhcpEngineSpec.timerKind exampleClient wi2 = none :=
+  ⟨_, rfl, by decide, by decide, by decide⟩
+theorem wi1_phase : wi1.phase = .informing := by decide
+theorem wi2_phase : wi2.phase = .informing := by decide
+theorem wi2_quiet : DhcpEngineSpec.timerKind exampleClient wi2 = none := by decide
+theorem wi2_room : DhcpEngineSpec.ClientRoom exampleClient wi2 := by decide
+theorem wi3_quiet : DhcpEngineSpec.timerKind exampleClient wi3 = none := by decide
+theorem wi3_drain : ∃ n, wi3.outputs = [.notice n] ∧
+    DhcpEngineSpec.timerKind exampleClient wi4 = none :=
+  ⟨_, rfl, by decide⟩
+theorem wi3_phase : wi3.phase = .informed := by decide
+theorem inform_actionable :
+    DhcpEngineSpec.actionable exampleClient wi2 DhcpEngineSpec.Satisfiable.ackMessage = true := by
+  decide
+
+theorem inform_enabled : ClientTransition exampleClient exampleEntropy w13
+    (.command (.inform offered)) .consumed wi1 :=
+  .step (.inform (.done _ w13_quiet) w13_stopped (by decide) w13_room) (.done _ wi1_quiet)
+
+theorem inform_only {o : ClientObservation} {t : ClientState}
+    (h : ClientTransition exampleClient exampleEntropy w13 (.command (.inform offered)) o t) :
+    o = .consumed ∧ t = wi1 := by
+  obtain ⟨op, hp⟩ := h
+  cases op with
+  | inform hp0 _ _ _ =>
+    obtain rfl := pump_quiet w13_quiet hp0
+    exact ⟨rfl, pump_quiet wi1_quiet hp⟩
+  | busy hp0 hnr =>
+    obtain rfl := pump_quiet w13_quiet hp0
+    exact absurd w13_room hnr
+
+theorem inform_ack_enabled : ClientTransition exampleClient exampleEntropy wi2
+    (.receive DhcpEngineSpec.Satisfiable.ackMessage) .consumed wi3 :=
+  .step (.receive (.done _ wi2_quiet) wi2_room (.inform _ _ inform_actionable wi2_phase))
+    (.done _ wi3_quiet)
+
+theorem inform_ack_only {o : ClientObservation} {t : ClientState}
+    (h : ClientTransition exampleClient exampleEntropy wi2
+      (.receive DhcpEngineSpec.Satisfiable.ackMessage) o t) :
+    o = .consumed ∧ t = wi3 := by
+  obtain ⟨op, hp⟩ := h
+  cases op with
+  | receive hp0 _ hin =>
+    rw [pump_quiet wi2_quiet hp0] at hin
+    cases hin with
+    | discard ha => rw [inform_actionable] at ha; cases ha
+    | offer _ hph => rw [wi2_phase] at hph; cases hph
+    | inform => exact ⟨rfl, pump_quiet wi3_quiet hp⟩
+    | nak _ _ hni _ => exact absurd wi2_phase hni
+    | ack _ _ _ hni _ _ => exact absurd wi2_phase hni
+  | fullReceive hp0 hnr =>
+    rw [pump_quiet wi2_quiet hp0] at hnr
+    exact absurd wi2_room hnr
+
+/-- The reached client at `w13` (run 7, released and drained). -/
+theorem at_w13 (enc : Dhcp.Interface.Encoder) :
+    ∃ s acts os, (impl enc).Reachable exampleClient exampleEntropy (some s) ∧
+      Reached Examples.readSlice exampleClient exampleEntropy s w13 acts os := by
+  obtain ⟨-, -, -, st13, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hreach13,
+    hv13, -⟩ := release_after_bound enc
+  obtain ⟨s, acts, os, rfl, hr⟩ := reached_of enc hreach13 hv13
+  exact ⟨s, acts, os, hreach13, hr⟩
+
+/-- Witness run 5: from the released, STOPPED client, `command (inform
+192.0.2.10)` is consumed (INFORMING); the drain returns the DHCPINFORM
+with 'ciaddr' 192.0.2.10 (RFC 2131 section 3.4); the server's DHCPACK,
+decoded from its payload, is consumed (INFORMED); the drain returns the
+configuration notice. -/
+theorem inform_run (enc : Dhcp.Interface.Encoder) :
+    ∃ s13 s1 s2 s3 s4 d n,
+      (impl enc).Reachable exampleClient exampleEntropy (some s13) ∧
+      (impl enc).view (some s13) = w13 ∧
+      (impl enc).step exampleEntropy (some s13) (.command (.inform offered)) =
+        (some .consumed, some s1) ∧
+      (impl enc).Reachable exampleClient exampleEntropy (some s1) ∧
+      (impl enc).view (some s1) = wi1 ∧ wi1.phase = .informing ∧
+      (impl enc).step exampleEntropy (some s1) .drain =
+        (some (.output (some (.send d))), some s2) ∧
+      d.message.msgType = .inform ∧ d.message.ciaddr = offered ∧
+      (impl enc).Reachable exampleClient exampleEntropy (some s2) ∧
+      (impl enc).view (some s2) = wi2 ∧
+      (impl enc).receive DhcpEngineSpec.Satisfiable.ackPayload =
+        some DhcpEngineSpec.Satisfiable.ackMessage ∧
+      (impl enc).step exampleEntropy (some s2) (.receive DhcpEngineSpec.Satisfiable.ackMessage) =
+        (some .consumed, some s3) ∧
+      (impl enc).Reachable exampleClient exampleEntropy (some s3) ∧
+      (impl enc).view (some s3) = wi3 ∧ wi3.phase = .informed ∧
+      (impl enc).step exampleEntropy (some s3) .drain =
+        (some (.output (some (.notice n))), some s4) ∧
+      (impl enc).Reachable exampleClient exampleEntropy (some s4) ∧
+      (impl enc).view (some s4) = wi4 := by
+  have hs := (Examples.example_supported enc).2
+  obtain ⟨s13, acts, os, hreach13, hr13⟩ := at_w13 enc
+  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hs hr13 hreach13
+    (x := .command (.inform offered)) (within_of (by decide)) trivial ⟨_, _, inform_enabled⟩
+  obtain ⟨rfl, hv1⟩ := inform_only ht1
+  rw [hv1] at hr1
+  obtain ⟨d, hd, hdk, hdc, hq2⟩ := wi1_drain
+  have hd2 := drain_gen (r := exampleEntropy) hd hq2
+  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hs hr1 hreach1 (x := .drain)
+    (within_of (by decide)) trivial ⟨_, _, hd2.1⟩
+  obtain ⟨rfl, hv2⟩ := hd2.2 _ _ ht2
+  rw [hv2] at hr2
+  obtain ⟨hconf, hwire⟩ := ack_conforms
+  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hs hr2 hreach2
+    (x := .receive DhcpEngineSpec.Satisfiable.ackMessage)
+    (within_of (show wi2.now + 0 ≤ limit ∧ wi2.entropyIndex ≤ limit ∧ wi2.tries ≤ limit
+      by decide))
+    ⟨_, ackWire, DhcpEngineSpec.Interface.Deliverable.of_conforms hconf, hwire⟩
+    ⟨_, _, inform_ack_enabled⟩
+  obtain ⟨rfl, hv3⟩ := inform_ack_only ht3
+  rw [hv3] at hr3
+  have hrecv : (impl enc).receive DhcpEngineSpec.Satisfiable.ackPayload =
+      some DhcpEngineSpec.Satisfiable.ackMessage := by
+    obtain ⟨rd, hrd, -, -⟩ := id hconf
+    exact receive_conforming _ _ _ (fits_usize (decode_length hrd).2) hconf hwire
+  obtain ⟨n, hn, hq4⟩ := wi3_drain
+  have hd4 := drain_gen (r := exampleEntropy) hn hq4
+  obtain ⟨o4, s4, he4, ht4, -, hreach4⟩ := advance hs hr3 hreach3 (x := .drain)
+    (within_of (show wi3.now + 0 ≤ limit ∧ wi3.entropyIndex ≤ limit ∧ wi3.tries ≤ limit
+      by decide)) trivial ⟨_, _, hd4.1⟩
+  obtain ⟨rfl, hv4⟩ := hd4.2 _ _ ht4
+  exact ⟨s13, s1, s2, s3, s4, d, n, hreach13, viewOf_related hr13.related, he1, hreach1, hv1,
+    wi1_phase, he2, hdk, hdc, hreach2, hv2, hrecv, he3, hreach3, hv3, wi3_phase, he4, hreach4,
+    hv4⟩
+
 end Witness
 
 end DhcpClient
@@ -333,3 +476,4 @@ end DhcpClient
 #print axioms DhcpClient.Witness.nak_restart
 #print axioms DhcpClient.Witness.decline_restart
 #print axioms DhcpClient.Witness.stale_probe
+#print axioms DhcpClient.Witness.inform_run
