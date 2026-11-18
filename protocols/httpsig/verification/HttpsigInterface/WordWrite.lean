@@ -130,7 +130,7 @@ theorem token_writer_refines (writer : sf.payload.Writer) (out token : Slice U8)
     cases valid : StructuredFields.tokenStart c && rest.all StructuredFields.tokenChar <;>
       simp [StructuredFields.serializeBare, valid]
 
-private theorem token_canonical (value wire : List Char)
+theorem token_canonical (value wire : List Char)
     (encoded : StructuredFields.serializeBare (.token value) = some wire) : value = wire := by
   cases value with
   | nil => simp [StructuredFields.serializeBare] at encoded
