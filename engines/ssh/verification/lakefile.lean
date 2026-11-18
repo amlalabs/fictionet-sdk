@@ -22,3 +22,27 @@ package sshProofs where
 @[default_target] lean_lib SshByteStream
 
 @[default_target] lean_lib SshIdentification
+
+@[default_target] lean_lib SshPacketFraming
+
+@[default_target] lean_lib SshPacketCipher
+
+@[default_target] lean_lib SshPacketOpening
+
+@[default_target] lean_lib SshPacketReceiver
+
+@[default_target] lean_lib SshReceiveKeys
+
+@[default_target] lean_lib SshPacketContinuity
+
+@[default_target] lean_lib SshPacketStart
+
+@[default_target] lean_lib SshTransportCapacity
+
+@[default_target] lean_lib SshLocalKeys
+
+@[default_target] lean_lib SshOutputCapacity
+
+@[default_target] lean_lib SshReadyCapacity
+
+@[default_target] lean_lib SshNoticeCapacity
