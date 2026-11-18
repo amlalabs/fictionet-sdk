@@ -53,6 +53,9 @@ package tlsSpec where
 
 @[default_target] lean_lib TlsAlertCodes
 
+-- The protocol client policy an engine client stands for.
+@[default_target] lean_lib TlsSenderPolicy
+
 -- Spec done check 2: every engine run satisfies Tls.RuntimeTraceOk.
 @[default_target] lean_lib TlsRuntimeRun
 
@@ -82,3 +85,18 @@ package tlsSpec where
 
 -- Spec done check 2: the engine's first ClientHello meets Tls.ClientHelloOk.
 @[default_target] lean_lib TlsClientHello
+
+-- Spec done check 2: every ClientHello a run sends meets the protocol sender rules.
+@[default_target] lean_lib TlsSentHellos
+
+-- Spec done check 2: the engine's second ClientHello meets Tls.SecondClientHelloOk.
+@[default_target] lean_lib TlsSecondHello
+
+-- Spec done check 2: a run's second ClientHello meets Tls.SecondClientHelloOk.
+@[default_target] lean_lib TlsHelloRun
+
+-- Spec done check 2: the engine's HelloRetryRequest meets Tls.HelloRetryRequestOk.
+@[default_target] lean_lib TlsServerRetry
+
+-- A retried handshake meets the hypotheses of the second-hello bridge.
+@[default_target] lean_lib TlsRetryExample

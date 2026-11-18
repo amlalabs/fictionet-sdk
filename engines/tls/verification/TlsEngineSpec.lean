@@ -1141,7 +1141,10 @@ extension order. Only incompatible PSKs may be removed; ages and binders are
 recomputed by SentHello on the sending side and by selected-binder validation
 on the receiving side. Unknown PSK hashes cannot justify removal at a server,
 which therefore allows removal there as the section 4.1.2 SHOULD comparison
-requires only checking what the server can know.
+requires only checking what the server can know. Removal is by position
+(`keep`): each removed identity, not only each identity name that no longer
+appears, must be incompatible, so a compatible PSK listed twice cannot lose
+one of its entries.
 RFC 8446 sections 4.1.2. -/
 def RetryHello (w : Codec) (k : Crypto) (cfg : Config)
     (first : ClientHello) (retry : ServerHello) (ch : ClientHello) : Prop :=
@@ -1157,13 +1160,14 @@ def RetryHello (w : Codec) (k : Crypto) (cfg : Config)
     ∃ share, ExtIs w ch.exts 51 (.shares [share]) ∧ share.group = g) ∧
   (¬ Has retry.exts 51 → findExt ch.exts 51 = findExt first.exts 51) ∧
   (∀ old, ExtIs w first.exts 41 (.offeredPsks old) →
-    ∃ kept : List PskIdentity,
-      (kept.map Tls.PskIdentity.identity).Sublist (old.identities.map Tls.PskIdentity.identity) ∧
-      (∀ identity ∈ old.identities, identity.identity ∉ kept.map Tls.PskIdentity.identity →
-        ∀ p, pskByIdentity cfg identity.identity = some p →
+    ∃ keep : List Bool, keep.length = old.identities.length ∧
+      (∀ (i : Nat) (identity : PskIdentity), old.identities[i]? = some identity →
+        keep[i]? = some false → ∀ p, pskByIdentity cfg identity.identity = some p →
           (k.suite retry.cipherSuite).map SuiteInfo.hash ≠ some p.hash) ∧
-      (if kept = [] then ¬ Has ch.exts 41 else
-        ∃ fresh, ExtIs w ch.exts 41 (.offeredPsks fresh) ∧ fresh.identities = kept)) ∧
+      (if ((old.identities.zip keep).filter (·.2)) = [] then ¬ Has ch.exts 41 else
+        ∃ fresh, ExtIs w ch.exts 41 (.offeredPsks fresh) ∧
+          fresh.identities.map Tls.PskIdentity.identity =
+            ((old.identities.zip keep).filter (·.2)).map (·.1.identity))) ∧
   (¬ Has first.exts 41 → ¬ Has ch.exts 41) ∧
   (∀ e ∈ ch.exts, e.etype = 21 → ∀ b ∈ e.data, b = 0)
 
@@ -1253,7 +1257,16 @@ def commonHelloChecks (w : Codec) (k : Crypto) (c : State) (sh : ServerHello) : 
    (Has sh.exts 43, 70), (ExtIs w sh.exts 43 (.version 0x0304), 47),
    ((k.suite sh.cipherSuite).isSome, 47)]
 
-/-- RFC 8446 sections 4.1.3 and 4.1.4. -/
+/-- The sender's rules for a ServerHello or HelloRetryRequest. A
+HelloRetryRequest carries only supported_versions, cookie and key_share,
+and a ServerHello only supported_versions, key_share and pre_shared_key,
+each with a valid body for its message (section 4.1.3: "The ServerHello
+MUST only include extensions which are required to establish the
+cryptographic context and negotiate the protocol version"; section 4.1.4;
+the HRR and SH columns of the section 4.2 table). The receive checks let an
+unknown extension type the client sent pass (`placements` has no row for
+it), so without this clause the engine could echo one.
+RFC 8446 sections 4.1.3, 4.1.4 and 4.2. -/
 def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sh : ServerHello) : Prop :=
   sh.legacyVersion = 0x0303 ∧ sh.cipherSuite ∈ cfg.suites ∧
@@ -1262,7 +1275,10 @@ def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
    else sh.random = k.fresh c.randomCounter 32 ∧
     ∀ entry, selectedShare w sh = some entry → entry.group ∈ cfg.groups ∧
       ∃ secret, (entry.group, secret) ∈ c.localShares ∧
-        k.publicKey entry.group secret = entry.keyExchange)
+        k.publicKey entry.group secret = entry.keyExchange) ∧
+  (∀ e ∈ sh.exts, if sh.random = w.retryRandom then
+    (e.etype = 43 ∨ e.etype = 44 ∨ e.etype = 51) ∧ Tls.ExtBodyValid .hrr e.etype e.data
+   else (e.etype = 43 ∨ e.etype = 51 ∨ e.etype = 41) ∧ Tls.ExtBodyValid .sh e.etype e.data)
 
 /-- RFC 8446 sections 4.2.10. -/
 def earlyPsk (w : Codec) (cfg : Config) (ch : ClientHello) : Option Psk :=
