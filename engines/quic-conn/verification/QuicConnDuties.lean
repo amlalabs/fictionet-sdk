@@ -2503,6 +2503,196 @@ theorem elicit_enabled (r : Reachable s) (due : Due s (.elicit space)) (empty : 
       (fun higher rank keys => by rw [noHigher higher rank] at keys; cases keys)
   exact ⟨_, _, _, step, number, bytes, header, frames, rfl, tx, el⟩
 
+/-! ## Largest Acknowledged never goes down (RFC 9000 section 13.2.3) -/
+
+/-- A transition after which every processed packet is still processed. -/
+private def ProcKept (s t : Machine) : Prop := ∀ sp n, Processed s sp n → Processed t sp n
+
+private theorem ProcKept.trans {a b c : Machine} (h : ProcKept b c) (g : ProcKept a b) : ProcKept a c :=
+  fun sp n p => h sp n (g sp n p)
+
+private theorem acknowledge_proc_kept (s : Machine) (space : Space) (frames : List Frame) :
+    ProcKept s (acknowledge s space frames) := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => exact fun _ _ h => h
+  | cons f frames ih =>
+    refine (ih (acknowledgeFrame s space f)).trans ?_
+    cases f <;> exact fun _ _ h => h
+
+private theorem lose_proc_kept (s : Machine) (record : Sent) : ProcKept s (lose s record) := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => exact fun _ _ h => h
+  | cons f frames ih =>
+    refine (ih (loseFrame s f)).trans ?_
+    cases f <;> exact fun _ _ h => h
+
+private theorem record_send_proc_kept (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) :
+    ProcKept s (recordSend s space number bytes header frames) := by
+  have base : ∀ (address : Address) (s : Machine),
+      ProcKept s (frames.foldl (sendFrameState address) s) := by
+    intro address
+    induction frames with
+    | nil => intro s; exact fun _ _ h => h
+    | cons f frames ih =>
+      intro s
+      refine (ih (sendFrameState address s f)).trans ?_
+      cases f <;> exact fun _ _ h => h
+  simp only [recordSend]
+  split
+  · exact base _ _
+  · exact base _ _
+
+private theorem frame_proc_kept {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) : ProcKept s t ∧ t.received = s.received := by
+  cases step <;> exact ⟨fun _ _ h => h, rfl⟩
+
+private theorem apply_generation_proc_kept (s : Machine) (q : Packet) :
+    ProcKept s (applyGeneration s q) ∧ (applyGeneration s q).received = s.received := by
+  unfold applyGeneration
+  split
+  · exact ⟨fun _ _ h => h, rfl⟩
+  · split <;> exact ⟨fun _ _ h => h, rfl⟩
+
+private theorem frames_proc_kept {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (steps : Frames s p frames (.ok out t)) :
+    ProcKept s t ∧ t.received = s.received := by
+  generalize result : Outcome.ok out t = outcome at steps
+  induction steps generalizing out t with
+  | nil => cases result; exact ⟨fun _ _ h => h, rfl⟩
+  | stop => cases result; exact ⟨fun _ _ h => h, rfl⟩
+  | cons _ step _ ih =>
+    cases result
+    have first := frame_proc_kept step
+    exact ⟨(ih rfl).1.trans first.1, (ih rfl).2.trans first.2⟩
+  | later => cases result
+  | fail => cases result
+
+/-- RFC 9000 section 13.1: receiving a packet never makes an earlier processed
+packet wait again: only the new number can join the stream engine's queue. -/
+private theorem record_receive_proc_kept (x : Machine) (p : Packet) (v : Bool)
+    (fresh : x.received p.space p.number = false) : ProcKept x (recordReceive x p v) := by
+  intro sp n ⟨received, notPending⟩
+  refine ⟨record_receive_received x p v sp n received, fun mem => ?_⟩
+  simp only [recordReceive] at mem
+  split at mem
+  · rcases List.mem_cons.mp mem with e | mem
+    · simp only [Prod.mk.injEq] at e
+      obtain ⟨rfl, rfl⟩ := e
+      rw [fresh] at received
+      cases received
+    · exact notPending mem
+  · exact notPending mem
+
+private theorem receive_proc_kept (s target : Machine) (p : Packet) (v m : Bool) (c : Prop)
+    [Decidable c] (fresh : target.received p.space p.number = false) :
+    ProcKept target (creditNew s p (observePath
+      (if c then discard (recordReceive target p v) .initial else recordReceive target p v) p m)) := by
+  have rr := record_receive_proc_kept target p v fresh
+  split
+  · exact fun sp n h => rr sp n h
+  · exact fun sp n h => rr sp n h
+
+/-- RFC 9000 sections 13.1 and 13.2.3: a processed packet stays processed. The
+received numbers only grow (`forget` raises a floor and keeps them, as section
+13.2.3 asks: receivers "MUST retain the largest packet number that has been
+successfully processed"), and only a fresh number joins the stream engine's
+queue. -/
+theorem step_processed (h : Step s e out t) (p : Processed s sp n) : Processed t sp n := by
+  cases h
+  case receive =>
+    have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
+    have fresh := ‹Fresh s _›
+    have kept := frames_proc_kept frames
+    refine receive_proc_kept _ _ _ _ _ _ ?_ sp n (kept.1 sp n ((apply_generation_proc_kept s _).1 sp n p))
+    rw [kept.2]
+    unfold applyGeneration
+    split
+    · exact fresh.2
+    · split <;> exact fresh.2
+  case send => exact record_send_proc_kept _ _ _ _ _ _ sp n p
+  case acked => exact acknowledge_proc_kept _ _ _ sp n p
+  case lost => exact lose_proc_kept _ _ sp n p
+  case streamProcessed =>
+    exact ⟨p.1, fun mem => p.2 (List.mem_of_mem_erase mem)⟩
+  all_goals exact p
+
+/-- Every frame of a transmitted packet meets `SendFrame` in the state it was
+sent from. -/
+theorem sent_frame_valid (h : Step s (.send space number bytes header frames) out t)
+    (tx : Effect.transmit space number bytes header frames ∈ out) (m : f ∈ frames) :
+    SendFrame s space header.address f := by
+  cases h with
+  | send _ _ _ _ _ _ _ _ _ _ framesValid => exact framesValid f m
+  | exhaust => simp at tx
+  | keysExhausted => simp at tx
+
+/-- The ranges of a well-formed ACK frame lie at or below its first range's top. -/
+theorem covers_le_top {lo hi : Nat} {rest : List (Nat × Nat)} (ok : AckRanges ((lo, hi) :: rest))
+    (cov : Covers ((lo, hi) :: rest) n) : n ≤ hi := by
+  induction rest generalizing lo hi with
+  | nil =>
+      obtain ⟨a, b, mem, _, le⟩ := cov
+      simp only [List.mem_singleton, Prod.mk.injEq] at mem
+      obtain ⟨rfl, rfl⟩ := mem
+      exact le
+  | cons r rest ih =>
+      obtain ⟨nextLo, nextHi⟩ := r
+      obtain ⟨loHi, -, gap, okRest⟩ := ok
+      obtain ⟨a, b, mem, l, le⟩ := cov
+      rcases List.mem_cons.mp mem with e | mem
+      · simp only [Prod.mk.injEq] at e
+        obtain ⟨rfl, rfl⟩ := e
+        exact le
+      · have := ih okRest ⟨a, b, mem, l, le⟩
+        omega
+
+/-- RFC 9000 section 13.2.3: "including a lower value than what was included in
+a previous ACK frame could cause ECN to be unnecessarily disabled". Under
+`AckCurrent`, the Largest Acknowledged of the connection's ACK frames in a
+space never goes down from one sent packet to a later one. -/
+theorem ack_largest_monotone (tr : Trace) {i j : Nat} (order : i ≤ j) (j_lt : j < tr.steps)
+    {space : Space} {ni nj bi bj : Nat} {hi hj : Header} {fi fj : List Frame}
+    (ei : tr.event i = .send space ni bi hi fi) (txi : Effect.transmit space ni bi hi fi ∈ tr.output i)
+    (ej : tr.event j = .send space nj bj hj fj) (txj : Effect.transmit space nj bj hj fj ∈ tr.output j)
+    {L1 d1 f1 L2 d2 f2 : Nat} {r1 r2 : List AckRange} {e1 e2 : Option EcnCounts}
+    (ack1 : Frame.ack L1 d1 f1 r1 e1 ∈ fi) (ack2 : Frame.ack L2 d2 f2 r2 e2 ∈ fj) :
+    L1 ≤ L2 := by
+  classical
+  have stepI := tr.step (Nat.lt_of_le_of_lt order j_lt)
+  have stepJ := tr.step j_lt
+  rw [ei] at stepI
+  rw [ej] at stepJ
+  have okI := sent_frame_valid stepI txi ack1
+  have okJ := sent_frame_valid stepJ txj ack2
+  obtain ⟨-, -, ⟨-, truthI⟩, -, -, -⟩ := okI
+  obtain ⟨-, -, ⟨rangesJ, -⟩, currentJ, -, -⟩ := okJ
+  have procI : Processed (tr.state i) space L1 :=
+    truthI L1 ⟨L1 - f1, L1, by simp [AckIntervals], Nat.sub_le _ _, Nat.le_refl _⟩
+  have persist : ∀ m, i + m ≤ tr.steps → Processed (tr.state (i + m)) space L1 := by
+    intro m
+    induction m with
+    | zero => intro _; exact procI
+    | succ m ih =>
+        intro le
+        exact step_processed (tr.step (show i + m < tr.steps by omega)) (ih (by omega))
+  have procJ : Processed (tr.state j) space L1 := by
+    have := persist (j - i) (by omega)
+    rwa [Nat.add_sub_cancel' order] at this
+  have facts := reachable_ack_facts (tr.reachable (Nat.le_of_lt j_lt))
+  have small : ∀ n, Processed (tr.state j) space n → n < 2^62 :=
+    fun n p => facts.received space n p.1
+  obtain ⟨top, topProc, topMax⟩ := exists_top (Processed (tr.state j) space) (2^62)
+    ⟨L1, small L1 procJ, procJ⟩ small
+  have covers := currentJ top topProc topMax
+  simp only [AckIntervals] at rangesJ covers
+  have := covers_le_top rangesJ covers
+  have := topMax L1 procJ
+  omega
+
 /-! ## Conformance entry points -/
 
 /-- RFC 9368 sections 2 to 4, 6 and 8; RFC 9369 section 4: complete
@@ -2590,3 +2780,7 @@ end QuicConnSpec
 #print axioms QuicConnSpec.no_hello_no_initial
 #print axioms QuicConnSpec.ping_send
 #print axioms QuicConnSpec.elicit_enabled
+#print axioms QuicConnSpec.step_processed
+#print axioms QuicConnSpec.covers_le_top
+#print axioms QuicConnSpec.sent_frame_valid
+#print axioms QuicConnSpec.ack_largest_monotone
