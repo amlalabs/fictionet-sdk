@@ -55,7 +55,7 @@ attribute [local simp]
   certCredential
 attribute [local simp] findExt Has ExtIs extension sigs certSigs encode_eq
 attribute [local simp] Tls.HashAlg.length Tls.suiteHash
-attribute [local simp] goodNil goodCons handshakeChecks messageChecks certificateChecks cvChecks
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt certificateChecks cvChecks
 attribute [local simp] extChecks extTypes placements interpreted
 attribute [local simp]
   nextPhase SenderChecks SentCertificate SentVerify ChainFits legacySignature
@@ -206,7 +206,7 @@ theorem cvAnswerStep :
           encode (.finished finishedBytes)) []
         cvAnswerWire [] (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.sendFlight pRequested _ bumped _ [.wire cvAnswerWire] [] (by rfl) (by rfl)
-    (by rfl) flight chunk
+    (by rfl) flight chunk (by rfl) _ _ (Emit.all _ _)
   convert step using 1
   · rfl
   · rw [pVerifiedIs]
@@ -290,7 +290,7 @@ theorem cvRun_clientVerifyEventOk :
   have states9 : r.states 9 = pRequested := congrArg (fun x => x.states 9) hr
   have step := r.labeled 9
   rw [input] at step
-  have events := step.flight_events
+  have events := step.flight_events (fun _ h => by simp at h)
   have succ : hist (r.trace 10) = hist (r.trace 9) ++ obsEvents (r.labels 9) := by
     rw [r.trace_succ, hist_pushAll]
   have at_ : (hist (r.trace 10))[(hist (r.trace 9)).length + 1]? =

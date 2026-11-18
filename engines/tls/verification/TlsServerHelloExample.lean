@@ -24,7 +24,7 @@ attribute [local simp] crypto info clientHello Tls.ClientHello.exts Tls.ServerHe
 attribute [local simp] retryCodec retryExtension extension findExt Has ExtIs sigs certSigs
   offered grouped modes
 attribute [local simp] Tls.HashAlg.length Tls.suiteHash
-attribute [local simp] goodNil goodCons handshakeChecks messageChecks commonHelloChecks
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt commonHelloChecks
   ServerChecks extChecks extTypes placements interpreted Responses nextPhase SenderChecks
   selectedIndex selectedShare selectedPsk SelectedBinder recordChecks contentChecks
   boundaryMessage
@@ -170,7 +170,7 @@ theorem replyStep :
         (SendChunks.done serverShared)
   exact Step.send serverShared serverShared (.serverHello serverReply) .encryptedExtensions _
     shared.1 shared.2.1 shared.2.2 (by simp +decide)
-    replyChecks.1 replyChecks.2 serverReply_encodable chunk
+    replyChecks.1 replyChecks.2 serverReply_encodable chunk (by simp only [serverShared, serverHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 /-- What the EncryptedExtensions is checked against: the state after
 the ServerHello waits for it under the handshake key of suite 0x1301. -/
@@ -211,7 +211,7 @@ theorem extensionsStep :
         rfl)
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.encryptedExtensionsG, Tls.extsG,
       Tls.listVec, Tls.extensionG, Tls.Bound.Holds, Tls.vec, serverExtensions, Tls.u16, Tls.be])
-    chunk
+    chunk (by simp only [serverAnswered, serverShared, serverHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 /-- RFC 8446 section 2, Figure 1, the server's side up to its
 EncryptedExtensions: the server accepts a ClientHello, generates an X25519
@@ -251,9 +251,12 @@ theorem helloRun_helloReplyOk :
   have input : r.inputs 2 = .send (.serverHello serverReply) := congrArg (fun x => x.inputs 2) hr
   have noIndex : selectedIndex retryCodec serverReply = none := by
     simp +decide
-  exact ⟨r, hr, input, r.helloReplyOk limits (Or.inl input)
-    (by simp +decide)
-    (fun i h => by rw [noIndex] at h; cases h)⟩
+  have reply := r.helloReplyOk limits (Or.inl input) (by simp +decide)
+    (fun i h => by rw [noIndex] at h; cases h)
+  have stream : minimalEncryptedExtensions serverConfig = [] := by
+    simp [minimalEncryptedExtensions, serverConfig, config]
+  rw [stream] at reply
+  exact ⟨r, hr, input, reply⟩
 
 #print axioms helloRun_helloReplyOk
 

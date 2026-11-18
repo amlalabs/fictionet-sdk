@@ -241,6 +241,8 @@ theorem StepL.serverHelloSent {w : Codec} {k : Crypto} {cfg : Config} {c d : Sta
         exact ⟨Or.inr rfl, by rw [committed_events, server, messageEvent_server], running,
           ⟨_, order⟩, checked, sent, encodable⟩
       | more _ _ _ _ _ _ _ _ _ _ _ _ rest => cases rest
+    | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort =>
+      exact absurd mem (notPeer _ abort.fromPeer)
 
 #print axioms StepL.serverHelloSent
 
@@ -267,6 +269,7 @@ theorem Step.encryptedExtensionsChecked {w : Codec} {k : Crypto} {cfg : Config} 
       | last _ _ _ order checked sent encodable => exact ⟨running, ⟨_, order⟩, checked, sent, encodable⟩
       | more _ _ _ _ _ _ _ order checked sent encodable _ =>
         exact ⟨running, ⟨_, order⟩, checked, sent, encodable⟩
+    | invalidSelectedBinderFlight => simp at mem
 
 /-! ## The EncryptedExtensions the engine sends -/
 
@@ -360,7 +363,7 @@ theorem SentEncryptedExtensions.ok {w : Codec} {k : Crypto} {cfg : Config}
       ns = [n] ∧ ExtIs w (helloOf c').exts 16 (.protocols offeredNames) ∧ n ∈ offeredNames)
     (a := 47) (by simp [eeChecks])
   rw [hello] at resp certP alpnP
-  obtain ⟨bodies, alpnCfg, _, _⟩ := sent
+  obtain ⟨bodies, quicSent, alpnCfg, _, _⟩ := sent
   -- the protocol the EncryptedExtensions selects
   have alpnOf : ∀ n, ExtIs w ee 16 (.protocols [n]) → eeAlpn w ee = some n := by
     intro n ev
@@ -369,7 +372,7 @@ theorem SentEncryptedExtensions.ok {w : Codec} {k : Crypto} {cfg : Config}
     intro no
     have : findExt ee 16 = none := by simpa [Has] using no
     simp [eeAlpn, this]
-  refine ⟨by simpa [Tls.Body.syn] using encodable.1, nodup, ?_, ?_, ?_, ?_,
+  refine ⟨by simpa [Tls.Body.syn] using encodable.1, nodup, ?_, ?_, ?_, ?_, ?_,
     has_iff ee 42, ?_⟩
   · -- certificate types: offered, X.509 or raw public key
     intro t a ht hIs
@@ -404,11 +407,13 @@ theorem SentEncryptedExtensions.ok {w : Codec} {k : Crypto} {cfg : Config}
     simp [answerPolicy] at h
   · -- responses with valid bodies
     intro e he
-    obtain ⟨scope, allowed⟩ := extBodyValid_ee (bodies e he)
-    refine ⟨scope, ?_, allowed, bodies e he⟩
+    refine ⟨?_, (bodies e he).imp id
+      (fun b => ⟨(extBodyValid_ee b).1, (extBodyValid_ee b).2, b⟩)⟩
     rcases resp e he with h | ⟨h, _⟩
     · exact h
     · cases h
+  · -- RFC 9001 section 8.2: quic_transport_parameters exactly over QUIC
+    exact quicSent.trans (has_iff _ _)
   · -- the selected application protocol
     cases hn : eeAlpn w ee with
     | some n =>
@@ -514,7 +519,9 @@ def engineEnvironment (w : Codec) (k : Crypto) (cfg : Config) (services : Record
       fun _ _ _ _ _ => services.expandLength _ _ _ _⟩
     knownPskHash := fun identity => (pskByIdentity cfg identity).map Psk.hash
     knownPskTicket := ticketStore cfg
-    binderKey := fun identity => ((pskByIdentity cfg identity).map (binderKeyOf w k)).getD [] }
+    binderKey := fun identity => ((pskByIdentity cfg identity).map (binderKeyOf w k)).getD [] 
+    transport := cfg.transport
+    quicCapable := cfg.quicCapable }
 
 theorem engineEnvironment_agrees (w : Codec) (k : Crypto) (cfg : Config)
     (services : RecordServicesOk w k) (base : Tls.HandshakeEnvironment) :
@@ -577,6 +584,7 @@ theorem Step.answering {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {i 
       cases flight with
       | last _ _ _ order => exact ⟨running, (nextPhase_serverHello order).2.1⟩
       | more _ _ _ _ _ _ _ _ _ _ _ rest => cases rest
+    | invalidSelectedBinderFlight _ _ _ running _ _ phase => exact ⟨running, phase⟩
 
 /-- Spec done check 2, the binding clause of the ServerHello case of
 `Tls.SentHandshakeEventOk` (RFC 8446 sections 4.1.2, 4.2.10, 4.2.11.1,

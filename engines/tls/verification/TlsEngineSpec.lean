@@ -86,6 +86,7 @@ required by this existing endpoint profile remain so.
 | 9.2 | Implement mandatory extensions; signatures/groups accompany non-PSK hellos; groups and shares occur together; server rejects missing requirements. | `Tls.MandatoryExt`, `Tls.Recognition`, `helloChecks`, `extChecks` |
 | 9.3 | Support advertised parameters and ignore unknown offers and ticket extensions. | `Supported`, `SentHello`, `ServerChecks`, `extChecks`, `interpreted` |
 | Appendix D.3, D.5 | Reject older versions, SSL3 and downgrade sentinels; never send obsolete hellos, algorithms or record formats. | `commonHelloChecks`, `SentHello`, `SentServerHello`, `Supported`, `SendRecord` |
+| RFC 9001 section 8.2 | Send quic_transport_parameters in ClientHello and EncryptedExtensions exactly over QUIC; require it on receive over QUIC (109); refuse it over a stream when supported (110). | `Config.transport`, `Config.quicCapable`, `SentHello`, `SenderChecks`, `quicChecks` |
 | Appendix D.4 | Server emits compatibility CCS for a nonempty client session ID. | `compatibilityEffects` |
 | RFC 6066 sections 3, 8 | SNI names and acknowledgements and OCSP request/status bodies use the protocol grammar; verify OCSP responses. | `SentHello`, `Tls.DnsHostName`, `Tls.serverNameEE`, `Tls.OcspRequestExtensions`, `Tls.certificateStatusG`, `certificateChecks` |
 | RFC 7301 section 3 | ALPN selects exactly one offered supported protocol or aborts for no common protocol. | `eeChecks`, `SenderChecks`, `LocalAbortAllowed`, `Tls.protocolNameListG` |
@@ -636,6 +637,14 @@ structure Config where
   /-- RFC 6125: the binary IP address a client checks the server certificate
   against, when it connects by address. Otherwise it checks `serverName`. -/
   serverAddress : Option Bytes := none
+  /-- RFC 9001 section 8.2: what carries the handshake. Over QUIC the
+  ClientHello and EncryptedExtensions carry quic_transport_parameters (57);
+  over a byte stream they do not. -/
+  transport : Tls.Transport := .stream
+  /-- RFC 9001 section 8.2: this endpoint implements
+  quic_transport_parameters, so over a byte stream it refuses the extension
+  with unsupported_extension. -/
+  quicCapable : Bool := false
 
 /-- RFC 8446 sections 7.4.1 and 7.4.2: shared secrets preserve their
 group's full width, including leading zeros; X25519 and X448 all-zero
@@ -896,6 +905,22 @@ structure AuthResponse where
   awaitingFinished : Bool := false
   deriving DecidableEq, Repr
 
+/-- What one step hands the caller, in order (sections 4 through 7). -/
+inductive Effect where
+  | wire (bytes : Bytes)
+  | application (bytes : Bytes) (early : Bool)
+  | parameters (suite : UInt16) (alpn : Option Bytes) (serverName : Bytes)
+  | groups (preferences : List UInt16)
+  | ticket (psk : Psk)
+  | peerAlert (description : UInt8)
+  | cleanEnd
+  | truncatedEnd
+  | closeWrite
+  | failed (description : UInt8)
+  | log (description : UInt8)
+  | exported (bytes : Bytes) (early : Bool)
+  deriving DecidableEq, Repr
+
 /-- RFC 8446 sections 4, 5, 6 and 7. -/
 structure State where
   nowMs : Nat := 0
@@ -924,7 +949,9 @@ structure State where
   read : Traffic := {}
   write : Traffic := {}
   incomingFragment : Bytes := []
-  outgoingFragment : Bytes := []
+  /-- Section 5.1: the effects of a committed send that have not left yet,
+  in order. Their records were sealed at send time; `.flush` emits them. -/
+  outgoing : List Effect := []
   incomingEpoch : Epoch := .plaintext
   outgoingEpoch : Epoch := .plaintext
   earlyOffered : Bool := false
@@ -1112,7 +1139,8 @@ def SentHello (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       kind ∈ cfg.certificateTypes ∧ (kind = 0 ∨ kind = 2)) ∧
   (∀ ns, ExtIs w ch.exts 0 (.names ns) → (ns.map Tls.ServerName.nameType).Nodup ∧
     ∀ n ∈ ns, n.nameType = 0 → Tls.DnsHostName n.name) ∧
-  (∀ e ∈ ch.exts, Tls.ExtBodyValid .ch e.etype e.data) ∧
+  (∀ e ∈ ch.exts, Tls.QuicExt cfg.transport .ch e.etype ∨ Tls.ExtBodyValid .ch e.etype e.data) ∧
+  (cfg.transport = .quic ↔ Has ch.exts 57) ∧
   (Has ch.exts 42 → ∃ o p, ExtIs w ch.exts 41 (.offeredPsks o) ∧
     o.identities.head?.map Tls.PskIdentity.identity = some p.identity ∧
     pskByIdentity cfg p.identity = some p ∧
@@ -1215,17 +1243,37 @@ def SelectedBinder (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       (p.external = true ∨ (p.issuedAt ≤ now ∧ now - p.issuedAt ≤ p.lifetime * 1000)) ∧
       o.binders[i]? = some (binder w k c ch p)
 
-/-- RFC 8446 sections 4.1.4 and 4.2.8. The HelloRetryRequest changes the
-ClientHello (section 4.1.4: "Clients MUST abort the handshake with an
-"illegal_parameter" alert if the HelloRetryRequest would not result in any
-change in the ClientHello"): it requests a group, or carries a cookie the
-ClientHello did not already carry. A server can receive a first ClientHello
-with a cookie (section 4.2.2, stateless retry); echoing that same cookie
-alone would let the second ClientHello equal the first. -/
+/-- RFC 8446 sections 4.1.2, 4.1.4 and 4.2.2. The HelloRetryRequest `hrr`
+itself asks for a change to the ClientHello `ch`: it requests a group, or
+carries a cookie `ch` did not already carry. A server can receive a first
+ClientHello with a cookie (section 4.2.2, stateless retry); echoing that
+same cookie alone would ask for nothing. -/
+abbrev RetryAsks (hrr : ServerHello) (ch : ClientHello) : Prop :=
+  Has hrr.exts 51 ∨ ∃ e ∈ hrr.exts, e.etype = 44 ∧ e ∉ ch.exts
+
+/-- RFC 8446 sections 4.1.2 and 4.1.4: the HelloRetryRequest `hrr` results
+in a change to the ClientHello `ch` (section 4.1.4: "Clients MUST abort the
+handshake with an "illegal_parameter" alert if the HelloRetryRequest would
+not result in any change in the ClientHello"). Besides what `hrr` asks for
+(`RetryAsks`), section 4.1.2 makes the client remove "early_data" ("Early
+data is not permitted after a HelloRetryRequest") and update
+"pre_shared_key" ("recomputing the "obfuscated_ticket_age" and binder
+values"), so a ClientHello carrying either changes in reply to any
+HelloRetryRequest. This is the protocol's criterion
+(`Tls.RetryFault.noChange`, `Tls.HelloRetryRequestOk`). -/
+abbrev RetryChanges (hrr : ServerHello) (ch : ClientHello) : Prop :=
+  RetryAsks hrr ch ∨ Has ch.exts 42 ∨ Has ch.exts 41
+
+/-- RFC 8446 sections 4.1.4 and 4.2.8: the checks on a HelloRetryRequest,
+for the ClientHello it answers. These hold on both sides: a client
+receiving one aborts with illegal_parameter only when it results in no
+change (`RetryChanges`). The server's own, stricter rule for the
+HelloRetryRequests it sends (`RetryAsks`) is a sender rule, in
+`SentServerHello`. -/
 def RetryChecks (w : Codec) (k : Crypto) (c : State) (sh : ServerHello) : Checks :=
   extChecks w .hrr sh.exts (some (helloOf c).exts) true ++
   [(c.retry = none, 10),
-   ((Has sh.exts 51 ∨ ∃ e ∈ sh.exts, e.etype = 44 ∧ e ∉ (helloOf c).exts), 47),
+   (RetryChanges sh (helloOf c), 47),
    ((∀ g, ExtIs w sh.exts 51 (.selectedGroup g) →
       grouped w (helloOf c) g ∧ ¬ offered w (helloOf c) g), 47),
    ((k.suite sh.cipherSuite).isSome, 47)]
@@ -1309,7 +1357,12 @@ cryptographic context and negotiate the protocol version"; section 4.1.4;
 the HRR and SH columns of the section 4.2 table). The receive checks let an
 unknown extension type the client sent pass (`placements` has no row for
 it), so without this clause the engine could echo one. A HelloRetryRequest
-is sent only when the handshake stays open after it (`RetryOpen`). A
+is sent only when the handshake stays open after it (`RetryOpen`), and it
+asks for a change itself (`RetryAsks`: a group or a new cookie), so the
+second ClientHello always differs from the first. That is the server's
+policy, stricter than the receive check `RetryChanges`: section 4.1.4 has
+the client accept any HelloRetryRequest that results in a change, which
+includes removing early_data. A
 ServerHello's group has every client share for it valid: sections 4.2.8.1
 and 4.2.8.2 ("Peers MUST validate each other's public key"), and section
 4.2.8 lets a server proceed without checking that the client sent one share
@@ -1333,7 +1386,8 @@ def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sh : ServerHello) : Prop :=
   sh.legacyVersion = 0x0303 ∧ sh.cipherSuite ∈ cfg.suites ∧
   (if sh.random = w.retryRandom then
-    (∀ g, ExtIs w sh.exts 51 (.selectedGroup g) → g ∈ cfg.groups) ∧ RetryOpen w k cfg c
+    (∀ g, ExtIs w sh.exts 51 (.selectedGroup g) → g ∈ cfg.groups) ∧ RetryOpen w k cfg c ∧
+      RetryAsks sh (helloOf c)
    else sh.random = k.fresh c.randomCounter 32 ∧
     (∀ entry, selectedShare w sh = some entry → entry.group ∈ cfg.groups ∧
       (∃ secret, (entry.group, secret) ∈ c.localShares ∧
@@ -1365,6 +1419,17 @@ def EarlyParameters (w : Codec) (cfg : Config) (now : Nat)
         actual ≤ apparent + cfg.ticketAgeTolerance ∧
         apparent ≤ actual + cfg.ticketAgeTolerance)
 
+/-- RFC 9001 section 8.2 on a received ClientHello or EncryptedExtensions
+block `es`: over QUIC, quic_transport_parameters is required ("MUST close
+the connection with an error of type 0x016d (equivalent to a fatal TLS
+missing_extension alert"); over a byte stream, an endpoint that implements
+it refuses it ("A fatal unsupported_extension alert MUST be sent by an
+implementation that supports this extension if the extension is received
+when the transport is not QUIC"). -/
+def quicChecks (cfg : Config) (es : List Extension) : Checks :=
+  [((cfg.transport = .quic → Has es 57), 109),
+   ((cfg.transport = .stream → cfg.quicCapable = true → ¬ Has es 57), 110)]
+
 /-- RFC 8446 sections 4.3.1 and 4.2.10. -/
 def eeChecks (w : Codec) (cfg : Config) (now : Nat) (c : State)
     (es : List Extension) : Checks :=
@@ -1374,7 +1439,8 @@ def eeChecks (w : Codec) (cfg : Config) (now : Nat) (c : State)
       (kind = 0 ∨ kind = 2) ∧ ∃ kinds,
         ExtIs w (helloOf c).exts t (.certificateTypes kinds) ∧ kind ∈ kinds), 47),
    ((∀ ns, ExtIs w es 16 (.protocols ns) → ∃ n offeredNames,
-      ns = [n] ∧ ExtIs w (helloOf c).exts 16 (.protocols offeredNames) ∧ n ∈ offeredNames), 47)]
+      ns = [n] ∧ ExtIs w (helloOf c).exts 16 (.protocols offeredNames) ∧ n ∈ offeredNames), 47)] ++
+  quicChecks cfg es
 
 /-- RFC 8446 sections 4.3.2 and 4.6.2. -/
 def requestChecks (w : Codec) (cfg : Config) (c : State) (cr : CertificateRequest) : Checks :=
@@ -1606,7 +1672,8 @@ def messageChecks (w : Codec) (k : Crypto) (cfg : Config)
   | .clientHello ch => helloChecks w ch ++
       (match c.firstHello, c.retry with
        | some first, some retry => [(RetryHello w k cfg first retry ch ∧ RetryOrder first ch, 47)]
-       | _, _ => [])
+       | _, _ => []) ++
+      quicChecks cfg ch.exts
   | .serverHello sh => commonHelloChecks w k c sh ++
       (if sh.random = w.retryRandom then RetryChecks w k c sh else ServerChecks w k cfg c sh) ++
       (if cfg.side = .server ∧ sh.random ≠ w.retryRandom then
@@ -1679,7 +1746,8 @@ def SenderChecks (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
   EncryptedExtensions body (the EE column of the section 4.2 table). The
   receive checks let an unknown type the client sent pass. -/
   | .encryptedExtensions es =>
-      (∀ e ∈ es, Tls.ExtBodyValid .ee e.etype e.data) ∧
+      (∀ e ∈ es, Tls.QuicExt cfg.transport .ee e.etype ∨ Tls.ExtBodyValid .ee e.etype e.data) ∧
+      (cfg.transport = .quic ↔ Has es 57) ∧
       (∀ ns, ExtIs w es 16 (.protocols ns) → ∀ n ∈ ns, n ∈ cfg.alpn) ∧
       (Has (helloOf c).exts 10 → ∀ group, cfg.groups.head? = some group →
         ¬ offered w (helloOf c) group → ExtIs w es 10 (.groups cfg.groups)) ∧
@@ -1862,20 +1930,6 @@ def handshakeChecks (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sender : Side) (m : Body) : Checks :=
   [(((nextPhase w c sender m).isSome : Prop), (10 : UInt8))] ++ messageChecks w k cfg c.nowMs c sender m
 
-inductive Effect where
-  | wire (bytes : Bytes)
-  | application (bytes : Bytes) (early : Bool)
-  | parameters (suite : UInt16) (alpn : Option Bytes) (serverName : Bytes)
-  | groups (preferences : List UInt16)
-  | ticket (psk : Psk)
-  | peerAlert (description : UInt8)
-  | cleanEnd
-  | truncatedEnd
-  | closeWrite
-  | failed (description : UInt8)
-  | log (description : UInt8)
-  | exported (bytes : Bytes) (early : Bool)
-  deriving DecidableEq, Repr
 
 /-- RFC 8446 sections 4.4.4 and 4.6.1. -/
 def messageEffects (w : Codec) (k : Crypto) (cfg : Config) (c : State)
@@ -2010,6 +2064,16 @@ inductive SendChunks (w : Codec) (k : Crypto) (cfg : Config) :
       SendChunks w k cfg d rest e effects →
       SendChunks w k cfg c (chunk ++ rest) e (.wire wire :: effects)
 
+/-- RFC 8446 section 5.1: a send's effects need not all leave in its own
+step. The records are sealed at send time, with the keys and sequence
+numbers then current, so a message that ends a key epoch cannot put its tail
+under the next one. The step emits a prefix of its effects (`all` emits
+every one); the rest waits, in order, in `State.outgoing` for `.flush`. -/
+inductive Emit : State → List Effect → State → List Effect → Prop where
+  | all (d : State) (effects : List Effect) : Emit d effects d effects
+  | held (d : State) (now later : List Effect) : later ≠ [] →
+      Emit d (now ++ later) { d with outgoing := later } now
+
 /-- Fatal termination erases connection secrets, PSKs, cached tickets,
 fragments and pending authentication work. Config is external immutable
 credential storage; its lifecycle belongs to the caller. -/
@@ -2022,7 +2086,7 @@ inductive Abort (w : Codec) (k : Crypto) (cfg : Config) :
     State → UInt8 → State → List Effect → Prop where
   | alert (c d : State) (a : UInt8) (wire : Bytes) :
       c.writeClosed = false →
-      SendRecord w k cfg { c with outgoingFragment := [] } 21
+      SendRecord w k cfg { c with outgoing := [] } 21
         (Tls.alertG.enc ⟨2, a⟩) d wire →
       Abort w k cfg c a (erase c) [.wire wire, .log a, .failed a, .closeWrite]
   | closed (c : State) (a : UInt8) :
@@ -2360,6 +2424,7 @@ inductive Input where
   | transportFailure
   | internalFailure
   | tick (elapsedMs : Nat)
+  | flush
   | exporter (label : Bytes) (context : Option Bytes) (length : Nat)
   | earlyExporter (label : Bytes) (context : Option Bytes) (length : Nat)
   deriving DecidableEq, Repr
@@ -2395,16 +2460,21 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       Good (handshakeChecks w k cfg c cfg.side m) →
       SenderChecks w k cfg c.nowMs c cfg.side m →
       w.encodable m →
-      SendChunks w k cfg c (w.encode m) sent effects →
-      Step w k cfg c (.send m) (commitMessage w k cfg sent cfg.side m phase)
+      SendChunks w k cfg c (w.encode m) sent effects → c.outgoing = [] →
+      ∀ (d : State) (emitted : List Effect),
+      Emit (commitMessage w k cfg sent cfg.side m phase)
         (effects ++ compatibilityEffects w cfg c [m] ++ messageEffects w k cfg c cfg.side m)
+        d emitted →
+      Step w k cfg c (.send m) d emitted
   | sendFlight (c planned sent : State) (messages : List Body)
       (wireEffects semanticEffects : List Effect) :
       c.failed = false → c.writeClosed = false → c.writeCanceled = false →
       LocalFlight w k cfg c messages planned semanticEffects →
-      SendChunks w k cfg c (messages.flatMap w.encode) sent wireEffects →
-      Step w k cfg c (.sendFlight messages) (sentFlight c planned sent)
-        (wireEffects ++ compatibilityEffects w cfg c messages ++ semanticEffects)
+      SendChunks w k cfg c (messages.flatMap w.encode) sent wireEffects → c.outgoing = [] →
+      ∀ (d : State) (emitted : List Effect),
+      Emit (sentFlight c planned sent)
+        (wireEffects ++ compatibilityEffects w cfg c messages ++ semanticEffects) d emitted →
+      Step w k cfg c (.sendFlight messages) d emitted
   | abortNegotiation (c d : State) (a : UInt8) (effects : List Effect) :
       c.failed = false → LocalAbortAllowed w k cfg c a → Abort w k cfg c a d effects →
       Step w k cfg c (.abortNegotiation a) d effects
@@ -2417,6 +2487,18 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       ¬ SelectedBinder w k cfg c.nowMs c (helloOf c) sh →
       Abort w k cfg c 51 d effects →
       Step w k cfg c (.send (.serverHello sh)) d effects
+  /-- The same request as a flight of one (a server's ServerHello is
+  always alone in its flight): the same fatal outcome. RFC 8446 section
+  4.2.11. -/
+  | invalidSelectedBinderFlight (c d : State) (sh : ServerHello) (effects : List Effect) :
+      c.failed = false → c.writeClosed = false → cfg.side = .server →
+      c.phase = .answerHello → sh.random ≠ w.retryRandom →
+      (selectedIndex w sh).isSome →
+      Good (commonHelloChecks w k c sh ++ ServerChecks w k cfg c sh) →
+      SenderChecks w k cfg c.nowMs c .server (.serverHello sh) →
+      ¬ SelectedBinder w k cfg c.nowMs c (helloOf c) sh →
+      Abort w k cfg c 51 d effects →
+      Step w k cfg c (.sendFlight [.serverHello sh]) d effects
   | share (c : State) (group : UInt16) :
       c.failed = false → c.phase = .start ∨ c.phase = .retryHello ∨ c.phase = .answerHello →
       group ∈ cfg.groups →
@@ -2424,25 +2506,26 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
         { c with localShares := c.localShares.filter (fun p => p.1 != group) ++ [(group, k.privateKey group (k.fresh c.randomCounter 64))], randomCounter := c.randomCounter + 1 } []
   | application (c d : State) (bytes wire : Bytes) :
       c.failed = false → c.writeClosed = false → c.writeCanceled = false →
-      appAllowed cfg c true → SendRecord w k cfg c 23 bytes d wire →
+      appAllowed cfg c true → SendRecord w k cfg c 23 bytes d wire → c.outgoing = [] →
       Step w k cfg c (.application bytes) d [.wire wire]
   | earlyApplication (c d : State) (bytes wire : Bytes) :
       c.failed = false → c.writeClosed = false → c.writeCanceled = false →
       earlyAllowed cfg c true → c.earlySent + bytes.length ≤ earlyLimit w cfg c →
-      SendRecord w k cfg c 23 bytes d wire →
+      SendRecord w k cfg c 23 bytes d wire → c.outgoing = [] →
       Step w k cfg c (.earlyApplication bytes)
         { d with earlySent := c.earlySent + bytes.length } [.wire wire]
   | ccs (c : State) :
       c.failed = false → c.writeClosed = false → c.firstHello.isSome ∧ localFinished cfg c = false →
+      c.outgoing = [] →
       Step w k cfg c .changeCipherSpec c [.wire (w.recordBytes ⟨20, 0x0303, [1]⟩)]
   | close (c d : State) (wire : Bytes) :
       c.failed = false → c.writeClosed = false →
-      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire →
-      Step w k cfg c .close { d with writeClosed := true, outgoingFragment := [] }
+      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire → c.outgoing = [] →
+      Step w k cfg c .close { d with writeClosed := true }
         [.wire wire, .closeWrite]
   | cancel (c d : State) (wire : Bytes) :
       c.failed = false → c.writeClosed = false →
-      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire →
+      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire → c.outgoing = [] →
       Step w k cfg c .cancel { d with writeCanceled := true } [.wire wire]
   | cleanEnd (c : State) :
       c.readClosed = true → Step w k cfg c .transportEnd c []
@@ -2476,6 +2559,11 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       length ≤ 255 * c.earlyHash.length →
       Step w k cfg c (.earlyExporter label context length) c
         [.exported (exporter w k c true label context length) true]
+  /-- Section 5.1: the held effects of a send leave in order, at least
+  one at a time, with no new sealing and no state change but the queue. -/
+  | flush (c : State) (now later : List Effect) :
+      c.failed = false → now ≠ [] → c.outgoing = now ++ later →
+      Step w k cfg c .flush { c with outgoing := later } now
 
 /-- Sections 4, 5 and 6: effects are FIFO queues, including the write-close
 marker after all pending record bytes. An abort discards undelivered data. -/
@@ -2708,14 +2796,29 @@ def x509Config : X509Spec.Path.Config where
 def trustStore : X509Spec.Path.TlsCertificate.TrustStore := ⟨[], []⟩
 
 open Classical in
-/-- A path validation service that returns a validated path's result
-whenever one exists. It meets `ServiceOk` for any policy and trust store. -/
+/-- A path validation service that reports the path algorithm's own failure.
+It returns a validated path's result when one authenticates the peer. When
+none does, it reports `revoked` if some selectable path fails with it (RFC
+8446 section 6.2 names certificate_revoked for that case), else the failure
+of some selectable path, else `identity` (a selectable path validates but
+its target fails the peer's identity or usage), and `pathInput` only when
+no path can be selected. It meets `ServiceOk` for any policy and trust
+store. -/
 noncomputable def x509Service (policy : X509Spec.Path.Config)
     (store : X509Spec.Path.TlsCertificate.TrustStore) (time : X509Spec.DateTime)
     (peer : X509Spec.Path.TlsCertificate.Peer) (entries : List Bytes) :
     Except X509Spec.Path.Failure X509Spec.Path.Result :=
   if found : ∃ result, X509Spec.Path.TlsCertificate.Authenticated policy store time peer entries result
-  then .ok found.choose else .error .pathInput
+  then .ok found.choose
+  else if ∃ anchor path, X509Spec.Path.TlsCertificate.SelectedPath store entries anchor path ∧
+      X509Spec.Path.validate policy anchor time path = .error .revoked
+  then .error .revoked
+  else if failed : ∃ failure anchor path, X509Spec.Path.TlsCertificate.SelectedPath store entries
+      anchor path ∧ X509Spec.Path.validate policy anchor time path = .error failure
+  then .error failed.choose
+  else if ∃ anchor path, X509Spec.Path.TlsCertificate.SelectedPath store entries anchor path
+  then .error .identity
+  else .error .pathInput
 
 theorem x509Service_ok (policy : X509Spec.Path.Config)
     (store : X509Spec.Path.TlsCertificate.TrustStore) :
@@ -2726,18 +2829,43 @@ theorem x509Service_ok (policy : X509Spec.Path.Config)
     · rename_i found
       cases checked
       exact found.choose_spec
-    · cases checked
+    · split at checked
+      · cases checked
+      · split at checked
+        · cases checked
+        · split at checked <;> cases checked
   complete time peer entries found := by
     unfold x509Service
-    split
-    · exact ⟨_, rfl⟩
-    · contradiction
+    rw [dite_eq_left found]
+    exact ⟨_, rfl⟩
   failure time peer entries f checked := by
     unfold x509Service at checked
     split at checked
     · cases checked
-    · cases checked
-      exact Or.inl rfl
+    · rename_i notFound
+      split at checked
+      · rename_i revoked
+        cases checked
+        exact Or.inr (Or.inl revoked)
+      · split at checked
+        · rename_i failed
+          cases checked
+          exact Or.inr (Or.inl failed.choose_spec)
+        · rename_i noFailure
+          split at checked
+          · rename_i selectable
+            cases checked
+            obtain ⟨anchor, path, selected⟩ := selectable
+            cases valid : X509Spec.Path.validate policy anchor time path with
+            | error e => exact absurd ⟨e, anchor, path, selected, valid⟩ noFailure
+            | ok result =>
+              refine Or.inr (Or.inr ⟨rfl, anchor, path, result, selected,
+                X509Spec.Path.validate_ok_iff.mp valid, fun ⟨ident, allowed⟩ => ?_⟩)
+              exact notFound ⟨result, anchor, path, selected,
+                X509Spec.Path.validate_ok_iff.mp valid, ident, allowed⟩
+          · rename_i none_
+            cases checked
+            exact Or.inl ⟨rfl, none_⟩
 
 open scoped Classical in
 noncomputable def crypto : Crypto where
@@ -3064,7 +3192,7 @@ attribute [local simp] placeVersions placeGroups placeSchemes placeShares
   placeCertificateTypes placeVersion placeShare placeCertificateType
 attribute [local simp] goodNil goodCons
 attribute [local simp] handshakeChecks
-attribute [local simp] messageChecks
+attribute [local simp] messageChecks quicChecks Tls.QuicExt
 attribute [local simp] helloChecks
 attribute [local simp] commonHelloChecks
 attribute [local simp] ServerChecks
@@ -3158,7 +3286,7 @@ theorem helloStep : Step codec crypto config shared (inputs 1) afterHello (effec
     (by
       dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
         Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
-      simp +decide) chunk
+      simp +decide) chunk rfl _ _ (Emit.all _ _)
   simpa [commitMessage, applyMessage, append, installEarly] using step
 
 theorem finishedStep :
@@ -3176,7 +3304,7 @@ theorem finishedStep :
         (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.send afterFinished bumped (.finished finishedBytes) .connected [.wire wire]
     (by rfl) (by rfl) (by rfl) (by simp) sendChecks.2.2 (by trivial)
-    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk
+    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk rfl _ _ (Emit.all _ _)
   convert step using 1 <;>
     simp [bumped, wire, commitMessage, applyMessage, append, setTraffic, bumpWrite, bump, List.append_assoc]
 

@@ -41,6 +41,9 @@ package tlsSpec where
 
 @[default_target] lean_lib TlsApplication
 
+-- RFC 8446 section 5.1: the send cursor (review finding S10).
+@[default_target] lean_lib TlsSendCursor
+
 @[default_target] lean_lib TlsEgress
 
 @[default_target] lean_lib TlsHandshakeFraming
@@ -163,3 +166,9 @@ package tlsSpec where
 
 -- A client answers a post-handshake CertificateRequest with a certificate: LabeledRun.clientVerifyEventOk is met.
 @[default_target] lean_lib TlsClientVerifyExample
+
+-- RFC 9001 section 8.2: one ClientHello and one EncryptedExtensions with quic_transport_parameters meet the engine and protocol rules over QUIC and fail them over a stream.
+@[default_target] lean_lib TlsQuicHelloExample
+
+-- RFC 9001 sections 4.1.3 to 4.1.5, 4.6.1 and 8.2: QUIC services that are walks of the engine.
+@[default_target] lean_lib TlsQuicServiceExample
