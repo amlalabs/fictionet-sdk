@@ -148,3 +148,6 @@ package tlsSpec where
 
 -- RFC 8446 sections 4.4.1 and 4.6.2: post-handshake responses follow the log.
 @[default_target] lean_lib TlsPostHistory
+
+-- A client answers a post-handshake CertificateRequest: LabeledRun.postFinishedEventOk is met.
+@[default_target] lean_lib TlsPostAuthExample
