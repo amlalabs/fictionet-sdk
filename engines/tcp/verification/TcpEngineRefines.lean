@@ -9,4 +9,5 @@ import TcpEngineRefines.Popcount
 import TcpEngineRefines.Runs
 import TcpEngineRefines.Drain
 import TcpEngineRefines.WindowOps
+import TcpEngineRefines.Retain
 import TcpEngineRefines.Examples
