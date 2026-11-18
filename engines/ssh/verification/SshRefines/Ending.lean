@@ -58,7 +58,7 @@ theorem invalidIdentification_refines (bi : world.Bytes B) (wi : world.World W B
     (by have := fits.output; simp [view] at this; omega)
     (by have := fits.notices; simp [view] at this; omega) engine.VERSION_NOT_SUPPORTED
   refine ⟨some .None, s', by simp [step.Ssh.step, step.Ssh.on_invalid_identification, hc, hd], ?_⟩
-  refine ⟨_, ?_, rel_after ag wf' k⟩
+  refine ⟨_, ?_, rel_after ag wf' k, k.world⟩
   rw [v, show u32 engine.VERSION_NOT_SUPPORTED = 8 by simp only [engine.VERSION_NOT_SUPPORTED]; rfl]
   simpa [observation, SshSpec.observe] using SshSpec.Transition.step _ .invalidIdentification _
     valid (SshSpec.EngineStep.invalidIdentification _ (live_of hc))
@@ -90,7 +90,7 @@ theorem transportError_refines (bi : world.Bytes B) (wi : world.World W B N M)
     · have hs := valid' (by simpa [view] using hi)
       simp [step.Ssh.step, step.Ssh.on_transport_error, hc, hi, sendable, hs, hd]
     · simp [step.Ssh.step, step.Ssh.on_transport_error, hc, hi, hd]
-  refine ⟨_, ?_, rel_after ag wf' k⟩
+  refine ⟨_, ?_, rel_after ag wf' k, k.world⟩
   rw [v]
   simpa [observation, SshSpec.observe] using SshSpec.Transition.step _ (.transportError _) _
     valid (SshSpec.EngineStep.transportError _ _ (live_of hc) valid')
@@ -117,11 +117,11 @@ theorem disconnect_refines (bi : world.Bytes B) (wi : world.World W B N M)
         exact Bool.false_ne_true this
   by_cases hc : s.closed
   · refine ⟨some .Refused, s, by simp [step.Ssh.step, step.Ssh.on_disconnect, hc], ?_⟩
-    exact ⟨_, SshSpec.Transition.refused _ _ valid rfl (none_step (Or.inl hc)), ⟨wf, ag, rfl⟩⟩
+    exact ⟨_, SshSpec.Transition.refused _ _ valid rfl (none_step (Or.inl hc)), ⟨wf, ag, rfl⟩, rfl⟩
   by_cases bad : s.identification_sent = true ∧ Ssh.disconnectReasonSendable (u32 reason) = false
   · refine ⟨some .Refused, s, by simp [step.Ssh.step, step.Ssh.on_disconnect, hc, bad.1,
       sendable, bad.2], ?_⟩
-    exact ⟨_, SshSpec.Transition.refused _ _ valid rfl (none_step (Or.inr bad)), ⟨wf, ag, rfl⟩⟩
+    exact ⟨_, SshSpec.Transition.refused _ _ valid rfl (none_step (Or.inr bad)), ⟨wf, ag, rfl⟩, rfl⟩
   obtain ⟨s', hd, wf', k, v⟩ := disconnect_spec bi wi ai m c s wf laws
     (by have := fits.output; simp [view] at this; omega)
     (by have := fits.notices; simp [view] at this; omega) reason
@@ -137,7 +137,7 @@ theorem disconnect_refines (bi : world.Bytes B) (wi : world.World W B N M)
     · have hs := valid' (by simpa [view] using hi)
       simp [step.Ssh.step, step.Ssh.on_disconnect, hc, hi, sendable, hs, hd]
     · simp [step.Ssh.step, step.Ssh.on_disconnect, hc, hi, hd]
-  refine ⟨_, ?_, rel_after ag wf' k⟩
+  refine ⟨_, ?_, rel_after ag wf' k, k.world⟩
   rw [v]
   simpa [observation, SshSpec.observe] using SshSpec.Transition.step _ (.disconnect _) _
     valid (SshSpec.EngineStep.disconnect _ _ (live_of hc) valid')
@@ -156,7 +156,7 @@ theorem transportLost_refines (bi : world.Bytes B) (wi : world.World W B N M)
       (by simp; scalar_tac)
     refine ⟨some .None, { s with unaccounted := none, output := r1 },
       by simp [step.Ssh.step, step.Ssh.on_transport_lost, hclear, hc, hpush], ?_⟩
-    refine ⟨_, ?_, ⟨{ wf with output := ringWf_of_holds held1 }, ag, rfl⟩⟩
+    refine ⟨_, ?_, ⟨{ wf with output := ringWf_of_holds held1 }, ag, rfl⟩, rfl⟩
     have after : view m c { s with unaccounted := none, output := r1 } =
         { view m c s with output := [.close], unaccounted := none } := by
       simp [view, ringList_of_holds held1, output]
@@ -169,7 +169,7 @@ theorem transportLost_refines (bi : world.Bytes B) (wi : world.World W B N M)
       (by simp [s1, ringList_of_holds held0]; scalar_tac)
       (by have := fits.notices; simp [view] at this; simp [s1]; omega) engine.CONNECTION_LOST
     refine ⟨some .None, s', by simp [step.Ssh.step, step.Ssh.on_transport_lost, hclear, hc, s1] at hstop ⊢; simp [hstop], ?_⟩
-    refine ⟨_, ?_, rel_after ag wf' ⟨k.settings, k.world⟩⟩
+    refine ⟨_, ?_, rel_after ag wf' ⟨k.settings, k.world⟩, k.world⟩
     have before : view m c s1 = { view m c s with output := [], unaccounted := none } := by
       simp [s1, view, ringList_of_holds held0]
     rw [v, before, show u32 engine.CONNECTION_LOST = Ssh.SSH_DISCONNECT_CONNECTION_LOST by simp only [engine.CONNECTION_LOST]; rfl]

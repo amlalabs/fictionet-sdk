@@ -45,7 +45,8 @@ def StepRefines (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Acco
     (s : engine.Ssh B W A N M) (a : SshSpec.State) : Prop :=
   ∃ o s', step.Ssh.step bi wi ai s i = ok (o, s') ∧
     match o with
-    | some obs => ∃ a', SshSpec.Transition c a si (observation m c obs) a' ∧ Rel m c s' a'
+    | some obs => ∃ a', SshSpec.Transition c a si (observation m c obs) a' ∧ Rel m c s' a' ∧
+        s'.world = s.world
     | none => s' = s
 
 
@@ -59,7 +60,7 @@ theorem drainTransport_refines (bi : world.Bytes B) (wi : world.World W B N M)
   obtain ⟨r', hpop, hheld, _⟩ := pop_spec s.output (ringList s.output) wf.output
   refine ⟨some (.Transport (ringList s.output).head?), { s with output := r' },
     by simp [step.Ssh.step, hpop], ?_⟩
-  refine ⟨_, ?_, ⟨{ wf with output := ringWf_of_holds hheld }, ag, rfl⟩⟩
+  refine ⟨_, ?_, ⟨{ wf with output := ringWf_of_holds hheld }, ag, rfl⟩, rfl⟩
   have tail : view m c { s with output := r' } =
       { view m c s with output := (view m c s).output.tail } := by
     simp [view, ringList_of_holds hheld, List.map_tail]
@@ -86,7 +87,7 @@ theorem drainNotice_refines (bi : world.Bytes B) (wi : world.World W B N M)
   obtain ⟨r', hpop, hheld, _⟩ := pop_spec s.notices (ringList s.notices) wf.notices
   refine ⟨some (.Notice (ringList s.notices).head?), { s with notices := r' },
     by simp [step.Ssh.step, hpop], ?_⟩
-  refine ⟨_, ?_, ⟨{ wf with notices := ringWf_of_holds hheld }, ag, rfl⟩⟩
+  refine ⟨_, ?_, ⟨{ wf with notices := ringWf_of_holds hheld }, ag, rfl⟩, rfl⟩
   have tail : view m c { s with notices := r' } =
       { view m c s with notices := (view m c s).notices.tail } := by
     simp [view, ringList_of_holds hheld, List.map_tail]
@@ -143,7 +144,7 @@ theorem identify_refines (bi : world.Bytes B) (wi : world.World W B N M)
       (types.TransportOutput.Identification v) fits
     refine ⟨some .None, { s with identification_sent := true, output := r' },
       by simp [step.Ssh.step, step.Ssh.on_identify, hc, hi, room_eq, room, hv, hpush], ?_⟩
-    refine ⟨_, ?_, ⟨{ wf with output := ringWf_of_holds hheld }, ag, rfl⟩⟩
+    refine ⟨_, ?_, ⟨{ wf with output := ringWf_of_holds hheld }, ag, rfl⟩, rfl⟩
     have live : (view m c s).closed = false := by simpa [view] using hc
     have once : (view m c s).identificationSent = false := by simpa [view] using hi
     have room' : SshSpec.outputRoom c (view m c s) := by
