@@ -1,5 +1,4 @@
-import DhcpClientExpiry
-import DhcpDecode
+import DhcpClientRead
 
 /-! # A concrete run meets the hypotheses
 
@@ -17,15 +16,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 
 namespace DhcpClient
-
-/-- The spec's reading of a received message, read through the caller's
-`AsRef<[u8]>` (`bytes`). Every message the client takes decoded, so its
-type is valid and `ofWire` has a value; the fallback is never reached. -/
-def msgOf {B : Type} (bytes : B → Slice U8) (r : Received B) : DhcpEngineSpec.Message :=
-  match DhcpEngineSpec.Interface.ofWire
-      (DhcpDecode.messageOf (DhcpDecode.wire (bytes r.payload)) r.reading) with
-  | some m => m
-  | none => { msgType := .discover, htype := 0, hwAddr := [], xid := 0 }
 
 namespace Examples
 
