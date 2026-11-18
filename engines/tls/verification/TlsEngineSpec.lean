@@ -48,7 +48,7 @@ required by this existing endpoint profile remain so.
 | 4.2.10 | Accepted early records use normal errors; ordinary application input cannot silently resend rejected early data. | `ReceiveRecord`, `contentChecks`, `Input`, `Step.application` |
 | 4.2.11 | pre_shared_key is last; binder count equals identity count; validate selected binder before accepting the PSK. | `helloChecks`, `SentHello`, `binderTranscript`, `binder`, `SelectedBinder`, `Step.invalidSelectedBinder` |
 | 4.2.11 | Client checks selected index, compatible PSK hash, required shares and early-data index zero; ignore external ticket ages. | `ServerChecks`, `selectedPsk`, `SelectedBinder`, `eeChecks` |
-| 4.2.11.1 | Tickets are not used past lifetime; obfuscated age uses milliseconds modulo 2^32. | `SentHello`, `SelectedBinder`, `Psk`, `State.nowMs` |
+| 4.2.11.1 | Tickets are not used past lifetime; obfuscated age uses milliseconds modulo 2^32. | `SentHello`, `SelectedBinder`, `SentServerHello`, `Psk`, `State.nowMs` |
 | 4.2.11.2 | Binder input omits only the binder list with full length fields and reinjects ClientHello1 as message_hash after HRR. | `binderTranscript`, `binder`, `commitMessage`, `Tls.truncateClientHello`, `Tls.transcriptBytes` |
 | 4.2.11.3 | Send the server flight before waiting for EndOfEarlyData. | `nextPhase`, `LocalTurn`, `Obligation` |
 | 4.3.1 | EncryptedExtensions immediately follows ServerHello under handshake keys; forbidden/unsolicited extensions fail. | `nextPhase`, `installHandshake`, `eeChecks`, `extChecks` |
@@ -1306,18 +1306,32 @@ and 4.2.8.2 ("Peers MUST validate each other's public key"), and section
 per group, so the share the client agrees with is not fixed by the
 ServerHello; the agreement check in `ServerChecks` reads only the first.
 RFC 8446 sections 4.1.1, 4.1.3, 4.1.4, 4.2, 4.2.3, 4.2.8, 4.2.8.1 and
-4.2.8.2. -/
+4.2.8.2.
+
+A ServerHello selects only an unexpired PSK. Section 4.2.11 lets a server
+abort over a selected PSK only when its binder "is not present or does not
+validate"; an expired ticket is not an acceptable PSK (section 4.6.1: the
+server "MAY treat a ticket as valid for a shorter period of time than what
+is stated in the ticket_lifetime"; section 4.2.11: "If no acceptable PSKs
+are found, the server SHOULD perform a non-PSK handshake if possible"), so
+the server does not select it. Without this clause the engine could select
+an expired ticket whose binder validates and then abort with decrypt_error
+(`Step.invalidSelectedBinder`, whose `SelectedBinder` includes freshness),
+an abort `Tls.ServerAbort` does not allow. RFC 8446 sections 4.2.11 and
+4.6.1. -/
 def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sh : ServerHello) : Prop :=
   sh.legacyVersion = 0x0303 ∧ sh.cipherSuite ∈ cfg.suites ∧
   (if sh.random = w.retryRandom then
     (∀ g, ExtIs w sh.exts 51 (.selectedGroup g) → g ∈ cfg.groups) ∧ RetryOpen w k cfg c
    else sh.random = k.fresh c.randomCounter 32 ∧
-    ∀ entry, selectedShare w sh = some entry → entry.group ∈ cfg.groups ∧
+    (∀ entry, selectedShare w sh = some entry → entry.group ∈ cfg.groups ∧
       (∃ secret, (entry.group, secret) ∈ c.localShares ∧
         k.publicKey entry.group secret = entry.keyExchange) ∧
       ∀ ks, ExtIs w (helloOf c).exts 51 (.shares ks) → ∀ e ∈ ks, e.group = entry.group →
         k.validPublic e.group e.keyExchange = true) ∧
+    ∀ p, selectedPsk w cfg (helloOf c) sh = some p →
+      p.external = true ∨ (p.issuedAt ≤ c.nowMs ∧ c.nowMs - p.issuedAt ≤ p.lifetime * 1000)) ∧
   (∀ e ∈ sh.exts, if sh.random = w.retryRandom then
     (e.etype = 43 ∨ e.etype = 44 ∨ e.etype = 51) ∧ Tls.ExtBodyValid .hrr e.etype e.data
    else (e.etype = 43 ∨ e.etype = 51 ∨ e.etype = 41) ∧ Tls.ExtBodyValid .sh e.etype e.data)
