@@ -31,7 +31,7 @@ The IP discovery services still require separate implementations.
 | 9293 §3.7.1 | Advertise only the actual receive capability | `ValidConfig`, `render`, `Host.configured` |
 | 9293 §3.7.4 | Allow applications to disable Nagle per connection | `Tcb.nagle`, `stepCore`, `mayDispatch` |
 | 9293 §3.8.1 | Compute retransmission timeouts and use Karn sampling | `sampleRtt`, `takeSample`, `takeTimestampSample` |
-| 9293 §§3.8.1, 3.10.7.4 | Keep sent segments in a bounded retransmission queue; acknowledgments are always taken | `Tcb.sentCapacity`, `mayDispatch`, `finReady`, `zeroWindowProbe`, `retransmitHead` |
+| 9293 §§3.8.1, 3.10.7.4 | Keep sent segments in a bounded retransmission queue; acknowledgments are always taken | `Tcb.sentCapacity`, `mayDispatch`, `finReady`, `retransmitHead`, `run_wf`, `full_queue_takes_ack` |
 | 9293 §3.8.2 | Implement congestion control | `Congestion`, `newAck`, `duplicateAck`, `congestionTimeout`, `dispatch` |
 | 9293 §3.8.3 | Advise IP after repeated losses and close at the later threshold | `poll`, `failureReady`, `finalize` |
 | 9293 §3.8.3 | Allow the application to set the failure threshold | `stepCore`, `Tcb.r2` |
@@ -625,10 +625,14 @@ structure Timed where
     3.1), `timerSlack` is how late after its deadline the engine services
     a timer (`TimersOnTime`), and `sentCapacity` is how many entries the
     retransmission queue holds (section 3.8.1 retransmits from it, and
-    section 3.10.7.4 keeps each segment there until it is acknowledged). A send that needs a new entry waits while the queue is
-    full (`mayDispatch`, `finReady`, `zeroWindowProbe`), and a retransmission
-    that cannot split its entry resends part of it and keeps the entry
-    whole (`retransmitHead`), so an acknowledgment is always taken. -/
+    section 3.10.7.4 keeps each segment there until it is acknowledged). A
+    send that needs a new entry waits while the queue is full (`mayDispatch`,
+    `finReady`); a zero-window probe always has a place, since the persist
+    timer runs only with nothing outstanding (`persisting_empty`); and a
+    retransmission that cannot split its entry resends part of it and keeps
+    the entry whole (`retransmitHead`). So the queue never holds more than
+    `sentCapacity` entries (`run_wf`), and a full queue still takes an
+    acknowledgment (`full_queue_takes_ack`). -/
 structure Tcb where
   state : State := .closed
   passive : Bool := false
@@ -1834,11 +1838,12 @@ def deliver (t : Tcb) : Tcb × List Effect :=
     (u, [.data ⟨bytes, bytes.length⟩] ++ urgent ++ if window > t.rcvWindow then [acknowledgment u] else [])
 
 /-- RFC 9293 section 3.8.6.1: a probe carries one new octet even when the
-    window is zero (MUST-36), when the retransmission queue has a place for
-    it (`sentCapacity`). It is then outstanding, so RFC 6298 backoff
+    window is zero (MUST-36). The persist timer runs only while nothing is
+    outstanding (`persisting`), so the queue has a place for it (`sentCapacity`,
+    `persisting_empty`). It is then outstanding, so RFC 6298 backoff
     retransmits it at doubling intervals (SHLD-30). -/
 def zeroWindowProbe (t : Tcb) : Tcb × List Effect :=
-  if t.unsent.isEmpty || payloadLimit t = 0 || t.sentCapacity ≤ t.outstanding.length then
+  if t.unsent.isEmpty || payloadLimit t = 0 then
     ({ t with
         probeAt := some (t.now + 2 * t.probeInterval),
         probeInterval := 2 * t.probeInterval },
