@@ -62,24 +62,107 @@ theorem backoff_refines (r : Rtt) (exact : RttSpec.Tcp.State) (syn : Bool)
   rw [cast, ← boundRto_shared]
   exact boundRto_monotone r (Nat.mul_le_mul_left 2 before.2)
 
+/-- The connection's clock state against the exact RFC 6298 state: the RTT
+estimate and timeout refine it, and whenever the exact state has recorded a
+SYN expiry below three seconds (rule 5.7), the connection has recorded a SYN
+retransmission (`Tcb.synRetransmitted`), which is what `finishHandshake`
+reads. -/
+def Tcb.ClockRefines (t : Tcb) (exact : RttSpec.Tcp.State) : Prop :=
+  t.rtt.Refines exact ∧ (exact.shortSynTimeout = true → t.synRetransmitted = true)
+
 /-- RFC 6298 section 5.7: `finishHandshake` raises the RTO to three seconds
 whenever a SYN was retransmitted. The shared `RttSpec.Tcp.beginData` raises
 it only after a SYN expiry while the RTO was below three seconds. The
-engine's rule is never earlier: whenever the shared rule raises, so does the
-engine (`covers`), and raising more often only lengthens the timer. -/
-theorem beginData_refines (r : Rtt) (exact : RttSpec.Tcp.State) (raise : Bool)
-    (before : r.Refines exact) (covers : exact.shortSynTimeout = true → raise = true) :
-    ({ r with rto := if raise then max 3000 r.rto else r.rto } : Rtt).Refines
-      (RttSpec.Tcp.beginData exact) := by
-  refine ⟨before.1, ?_⟩
-  have below := before.2
-  change (if exact.shortSynTimeout then max 3000 exact.rto else exact.rto) ≤
-    (if raise then max 3000 r.rto else r.rto)
-  cases short : exact.shortSynTimeout
-  · cases raise <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
-  · rw [covers short]
-    simp only [↓reduceIte]
-    omega
+engine's rule is never earlier: the pairing in `Tcb.ClockRefines` says the
+shared rule raising implies the engine raising, and raising more often only
+lengthens the timer. Afterwards the exact state has no pending SYN expiry,
+so the pairing holds again. -/
+theorem finishHandshake_refines (t : Tcb) (c : Choice) (exact : RttSpec.Tcp.State)
+    (paired : t.ClockRefines exact) :
+    (finishHandshake t c).ClockRefines (RttSpec.Tcp.beginData exact) := by
+  have below := paired.1.2
+  refine ⟨⟨?_, ?_⟩, fun short => absurd short (by simp [RttSpec.Tcp.beginData])⟩
+  · unfold finishHandshake
+    split
+    · exact paired.1.1
+    · exact paired.1.1
+  · change (if exact.shortSynTimeout then max 3000 exact.rto else exact.rto) ≤
+      (finishHandshake t c).rtt.rto
+    unfold finishHandshake
+    cases raised : t.synRetransmitted
+    · have short : exact.shortSynTimeout = false := by
+        cases h : exact.shortSynTimeout
+        · rfl
+        · exact absurd (paired.2 h) (by simp [raised])
+      simp only [short, Bool.false_eq_true, ↓reduceIte]
+      exact below
+    · simp only [↓reduceIte]
+      change _ ≤ max 3000 t.rtt.rto
+      split
+      · exact max_le_max_left 3000 below
+      · exact le_trans below (le_max_right _ _)
+
+/-- RFC 6298 section 2.1: a new SYN starts from the configured initial RTO
+with no estimate and no SYN expiry, on both sides of the pairing. -/
+theorem startSyn_clock (t : Tcb) (iss : Int) (passive : Bool) :
+    (startSyn t iss passive).1.ClockRefines { rto := t.initialRto } :=
+  ⟨⟨trivial, le_refl _⟩, fun short => by simp at short⟩
+
+/-- A measurement keeps the pairing: RFC 6298 section 3 updates the
+estimate and leaves the SYN-expiry record alone. -/
+theorem sampleRtt_clock (t : Tcb) (exact : RttSpec.Tcp.State) (sample : Tick)
+    (paired : t.ClockRefines exact) :
+    ({ t with rtt := sampleRtt t.rtt sample } : Tcb).ClockRefines
+      (RttSpec.Tcp.measure t.rtt.settings exact sample) :=
+  ⟨sampleRtt_refines t.rtt exact sample paired.1, paired.2⟩
+
+theorem retransmitHead_clock (t : Tcb) :
+    (retransmitHead t).1.rtt = t.rtt ∧
+      (retransmitHead t).1.synRetransmitted = t.synRetransmitted := by
+  unfold retransmitHead
+  split
+  · exact ⟨rfl, rfl⟩
+  · dsimp only
+    repeat' first | exact ⟨rfl, rfl⟩ | split
+
+/-- RFC 6298 rules 5.5 and 5.7, through the actual timer service: when
+`poll` takes its retransmission-timeout branch (the earlier deadlines are
+not due and the timer is), the pairing holds against the exact `expire` of
+the shared state, with the SYN flag `poll` itself reads from the head of
+the retransmission queue. When the engine takes the MAY of RFC 6298
+section 5 and clears SRTT and RTTVAR (`Choice.clearRtt`), the exact state
+forgets its estimate too. -/
+theorem poll_expire_clock (t : Tcb) (c : Choice) (exact : RttSpec.Tcp.State)
+    (paired : t.ClockRefines exact)
+    (notPending : ¬(t.state = .pending ∧ due t.now t.pendingUntil = true))
+    (notApplication : due t.now t.applicationDeadline = false)
+    (notUser : ¬(failureReady t = true ∧ due t.now t.userDeadline = true))
+    (notTimeWait : ¬(t.state = .timeWait ∧ due t.now t.timeWaitUntil = true))
+    (expiry : due t.now t.retransmitAt = true ∧ t.sndUna < t.sndNext) :
+    let expired := RttSpec.Tcp.expire t.rtt.settings exact
+      (t.outstanding.head?.any (fun s => s.syn))
+    (poll t c).1.ClockRefines
+      (if c.clearRtt = true ∧ t.outstanding.head?.any (fun s => s.timeoutSent) = true
+        then { expired with estimate := none } else expired) := by
+  intro expired
+  have backed := backoff_refines t.rtt exact (t.outstanding.head?.any (fun s => s.syn)) paired.1
+  unfold poll
+  simp only [notPending, notApplication, notUser, notTimeWait, expiry, Bool.false_eq_true,
+    and_self, ↓reduceIte]
+  unfold Tcb.ClockRefines
+  dsimp only
+  rw [(retransmitHead_clock _).1, (retransmitHead_clock _).2]
+  dsimp only
+  have flag : expired.shortSynTimeout = true →
+      (t.synRetransmitted || t.outstanding.head?.any (fun s => s.syn)) = true := by
+    intro short
+    simp only [expired, RttSpec.Tcp.expire, Bool.or_eq_true, Bool.and_eq_true] at short
+    rcases short with old | ⟨syn, _⟩
+    · simp [paired.2 old]
+    · simp [syn]
+  split
+  · exact ⟨⟨trivial, backed.2⟩, flag⟩
+  · exact ⟨backed, flag⟩
 
 theorem sampleRtt_bounded (r : Rtt) (sample : Tick)
     (bounded : ∀ e, r.estimate = some e → e.Bounded)
@@ -120,7 +203,9 @@ example : (step { state := .established, keepAlive := true, keepAt := some 72000
 
 #print axioms sampleRtt_refines
 #print axioms backoff_refines
-#print axioms beginData_refines
+#print axioms finishHandshake_refines
+#print axioms poll_expire_clock
+#print axioms startSyn_clock
 #print axioms sampleRtt_bounded
 #print axioms sampleRtt_tight
 #print axioms rto_floor
