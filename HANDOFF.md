@@ -1,5 +1,14 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 18 in one paragraph: the Fable round-17 finding fixed.
+`reached_boot_rust` now names the host's own call, the translated
+`Client.step` on `Boot (Some L)`, in place of `rustStep`'s chosen Rust
+action, and drops the hypotheses it did not need (`hf`, `hreal`, and the
+slot of `L`). Witness run 11 (`saved_reboot`) states that call:
+`Client.step … s0 () (.Command (.Boot (some L))) = ok (.Consumed, s1)`.
+No Astra finding is new. The client side stays closed; what remains is
+under "Remaining".
+
 Round 17 in one paragraph: the Fable round-16 finding fixed.
 `reached_lease_rust` (its conclusion was what the view already gave) is
 replaced by `reached_boot_rust`, which states the boot itself: a Rust
@@ -128,6 +137,45 @@ the state unchanged when nothing is enabled, and the theorem also proves
 and their translated-codec versions have no enabled premise;
 `client_receive_refused` is replaced by `client_command_refused`.
 `Satisfiable.client_reachable_run` has the `refused` case.
+
+## Round 18 verdicts (Fable check of round 17, Astra findings)
+
+Fable check of round 17, one finding: `reached_boot_rust` carried two
+unneeded hypotheses (`hf`, `hreal`, used only for `Fits`, which
+`step_taken_fits` needs only to find some Rust action for the boot), and
+its conclusion was over `rustStep`, whose Rust action is chosen by
+`Classical.choose` (`rustAction`), not the call a host makes with the
+lease it saved. Re-confirmed: `command` maps `Boot (some L)` to `boot
+(some (leaseOf s2 L))`, `leaseOf` reads only the client's fallback, and
+`Related.fixed.fallback` pins that to `c.fallback` for both clients.
+Fixed as Fable said, statement stronger:
+- `reached_boot_rust` (`DhcpClientLeaseFits`): hypotheses `hr` (the
+  client `L` came from is reached under `c`), `hr2`, `hw : ClientWithin
+  a2 (.Command (.Boot (some L)))` and `hen`. Conclusion: `∃ o s',
+  Client.step sliceRef sliceClone (specEntropy r2) s2 () (.Command (.Boot
+  (some L))) = ok (o, s')`, `obs s2 o = some ob`, the
+  `ClientTransitionFirst` for `boot (some (leaseOf s L))` to the view of
+  `s'`, and `Reached` with the boot appended. Proof: `client_step` on the
+  call, `leaseOf s2 L = leaseOf s L` from the two `fixed.fallback` facts,
+  the `Refused` branch ruled out by `hen`. One departure from Fable's
+  text: `hL` (which slot of `s` holds `L`) is dropped too. Without `hf`
+  and `hreal` nothing uses it, so the theorem holds for any Rust lease
+  and is strictly stronger. `L` is now an explicit argument.
+  `saved_reboot` still states the slot (`s10.lease = some L`).
+- `saved_reboot` (`DhcpClientWitnessSaved`): adds `Client.step
+  Examples.sliceRef Examples.sliceClone (specEntropy exampleEntropy) s0
+  () (.Command (.Boot (some L))) = ok (.Consumed, s1)` with `Reached s1
+  sv1 [boot x7.lease] [consumed]`. `run_boot_fits` stays where it is
+  needed, the `admits` premise of `Reachable.step`. The Interface step
+  (`(impl enc).step … = (some .consumed, some s1r)`, `Reachable (some
+  s1r)`, view `sv1`, `Reached s1r`) is stated for its own successor
+  `s1r`, from `step_taken_fits`: `rustStep` takes the Rust action chosen
+  by `rustAction`, which may be a different Rust lease standing for the
+  same spec lease (payload bytes the reader maps to the same message), so
+  `s1r = s1` is not provable and is not claimed.
+
+Astra file re-read: no section after the hourly 20261118-1441 one, which
+round 16 verdicted. Nothing new.
 
 ## Round 17 verdicts (Fable check of round 16, Astra findings)
 
