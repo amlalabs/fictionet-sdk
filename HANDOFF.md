@@ -109,6 +109,20 @@ shared library's `.lake/build`; three (`Aeneas.Do.Elab`,
 missing oleans. Not repaired here (the rule says report it). Every later
 build used the private copy.
 
+## Gate
+
+`cargo xtask verify engines/http2/verification` at `32562c42cb` failed
+before building anything: "Lake did not complete its protocol"
+(`verify-runs/1795030807240492793.json`, workspace log
+`lake-workspaces/86ba850932085fac/startup.log`, which ends at "mathlib:
+running post-update hooks"). The gate's fresh workspace runs a lake
+update whose packages are the shared `.lake/packages`, read-only since
+09:23 (`dr-xr-xr-x`); the SSH lane's gate record from the same hour fails
+too. Infrastructure, not this lane's proofs: `lake build --wfail` of the
+package and of the `specs/endtoend` H2 libraries both pass at this tip.
+Rerun the gate once the coordinator says how it should run with the
+read-only packages.
+
 ## What remains, in the brief's order
 
 Corrections:
