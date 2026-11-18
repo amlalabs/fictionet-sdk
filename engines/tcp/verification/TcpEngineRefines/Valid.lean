@@ -2,8 +2,10 @@ import TcpEngineRefines.RetryBelow
 
 /-! # The engine's configuration check, both ways
 
-`Tcp::new` (lib.rs) refuses a configuration exactly when `valid` answers
-false. This file states what each of `valid`'s four parts accepts, as a
+`Tcp::new` (lib.rs) checks a configuration with `valid`, then with core's
+`TcpConfig::new`; `Starts.lean` proves the second never refuses what the
+first accepts (`rtt_config_some`) and states `new` both ways (`starts`).
+This file states what each of `valid`'s four parts accepts, as a
 predicate over the configuration's numbers, and proves the translated part
 answers `true` exactly when the predicate holds (`*_spec`): both sides, so
 `starts` can say a refusal means the configuration is not one the spec and
