@@ -224,7 +224,8 @@ theorem request_of_spec {Draft : Type} {inst : buffer.Buffer B Draft} {draft : D
     ∃ r, send.request_of inst.corecloneCloneInst o = ok r ∧
       send bytes r = (outgoing bytes o).request (outgoing bytes o).message.body ∧
       SendIn bytes r := by
-  obtain ⟨hopt, hdata, body⟩ := inside
+  have body := (OutgoingIn.body bytes inside).symm
+  obtain ⟨hopt, hdata, -⟩ := inside
   obtain ⟨a, ha, hav, hai⟩ := held_clone bytes laws o.options
   obtain ⟨b, hb, hbv, hbi⟩ := held_clone bytes laws o.message.data
   have v6 : types.Address.is_v6 o.destination = ok (isV6 o.destination) := by
