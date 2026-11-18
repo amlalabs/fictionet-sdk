@@ -313,7 +313,7 @@ private theorem step_kept {s t : Machine} {ev : Event} {out : List Effect}
     (h : Step s ev out t) :
     Kept s t ∨
     (t.localId = s.localId ∧ t.role = s.role ∧ t.ecnCounts = s.ecnCounts ∧
-      InitialTokenFits s.localId t.token) ∨
+      InitialTokenFits s.localId t.token ∧ s.role = .client) ∨
     (t.localId = s.localId ∧ t.role = s.role ∧ t.token = s.token ∧
       ∃ p, ¬ EcnFull s p ∧
         t.ecnCounts = setAt s.ecnCounts p.space (countEcn (s.ecnCounts p.space) p.ecn)) := by
@@ -328,7 +328,7 @@ private theorem step_kept {s t : Machine} {ev : Event} {out : List Effect}
   case send => exact .inl (record_send_kept _ _ _ _ _ _)
   case acked => exact .inl (acknowledge_kept _ _ _ |>.trans ⟨rfl, rfl, rfl, rfl⟩)
   case lost => exact .inl (lose_kept _ _ |>.trans ⟨rfl, rfl, rfl, rfl⟩)
-  case retry => exact .inr (.inl ⟨rfl, rfl, rfl, ‹InitialTokenFits _ _›⟩)
+  case retry => exact .inr (.inl ⟨rfl, rfl, rfl, ‹InitialTokenFits _ _›, ‹s.role = .client›⟩)
   all_goals exact .inl ⟨rfl, rfl, rfl, rfl⟩
 
 /-- RFC 9000 sections 8.1.2 and 14.1, engine choice `InitialTokenFits`: a client
@@ -340,7 +340,7 @@ theorem token_fits {s : Machine} (r : Reachable s) (client : s.role = .client) :
       simp only [initial] at client ⊢
       simpa [client] using fits client
   | step _ h ih =>
-      rcases step_kept h with k | ⟨id, role, -, fits⟩ | ⟨id, role, token, -⟩
+      rcases step_kept h with k | ⟨id, role, -, fits, -⟩ | ⟨id, role, token, -⟩
       · rw [k.1, k.2.2.2]; exact ih (k.2.1 ▸ client)
       · rw [id]; exact fits
       · rw [id, token]; exact ih (role ▸ client)
@@ -356,7 +356,7 @@ theorem ecn_counts_fit {s : Machine} (r : Reachable s) : EcnFit s := by
   induction r with
   | start => intro space; simp [initial]
   | step _ h ih =>
-      rcases step_kept h with k | ⟨-, -, counts, -⟩ | ⟨-, -, -, p, room, counts⟩
+      rcases step_kept h with k | ⟨-, -, counts, -, -⟩ | ⟨-, -, -, p, room, counts⟩
       · rw [EcnFit, k.2.2.1]; exact ih
       · rw [EcnFit, counts]; exact ih
       · intro space
@@ -532,6 +532,237 @@ theorem server_configured_negotiated {s : Machine} (r : Reachable s) (server : s
     (configured : s.localParameters.isSome = true) : s.versionKnown = true :=
   reachable_server_negotiated r server (.inl configured)
 
+
+/-! ## Facts an owed acknowledgment needs (RFC 9000 sections 12.3, 13.2.1, 14 and 18.2) -/
+
+/-- Facts of every reachable state that an ACK-only packet reads: received
+numbers are packet numbers (RFC 9000 section 12.3, below 2^62); a 1-RTT
+packet is owed an acknowledgment only once the handshake is over for the
+receiver (`Routable` refuses 1-RTT packets before); every path carries 1200
+bytes (RFC 9000 section 14); the peer's maximum UDP payload is at least 1200
+(RFC 9000 section 18.2); a server holds no token. -/
+structure AckFacts (s : Machine) : Prop where
+  received : ∀ sp n, s.received sp n = true → n < 2^62
+  appOwed : ∀ n d, s.ackOwed .application n = some d → s.phase ≠ .handshaking
+  mtu : ∀ a, 1200 ≤ s.pathMtu a
+  peerMax : ∀ p, s.parameters = some p → 1200 ≤ p.maxUdpPayload
+
+/-- A transition that adds no received number, no owed 1-RTT acknowledgment,
+never returns to the handshake, and keeps the path and parameter fields. -/
+private def AckMono (s t : Machine) : Prop :=
+  (∀ sp n, t.received sp n = true → s.received sp n = true) ∧
+  (∀ n d, t.ackOwed .application n = some d → ∃ d', s.ackOwed .application n = some d') ∧
+  (s.phase ≠ .handshaking → t.phase ≠ .handshaking) ∧
+  t.pathMtu = s.pathMtu ∧ t.parameters = s.parameters
+
+private theorem AckMono.refl (s : Machine) : AckMono s s :=
+  ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, id, rfl, rfl⟩
+
+private theorem AckMono.trans {a b c : Machine} (h : AckMono b c) (g : AckMono a b) : AckMono a c :=
+  ⟨fun sp n r => g.1 sp n (h.1 sp n r),
+    fun n d o => by obtain ⟨d', o'⟩ := h.2.1 n d o; exact g.2.1 n d' o',
+    fun p => h.2.2.1 (g.2.2.1 p), h.2.2.2.1.trans g.2.2.2.1, h.2.2.2.2.trans g.2.2.2.2⟩
+
+private theorem AckMono.facts {s t : Machine} (k : AckMono s t) (f : AckFacts s) : AckFacts t :=
+  ⟨fun sp n r => f.received sp n (k.1 sp n r),
+    fun n d o => by obtain ⟨d', o'⟩ := k.2.1 n d o; exact k.2.2.1 (f.appOwed n d' o'),
+    fun a => k.2.2.2.1 ▸ f.mtu a, fun p e => f.peerMax p (k.2.2.2.2 ▸ e)⟩
+
+private theorem discard_ack_mono (s : Machine) (space : Space) : AckMono s (discard s space) := by
+  refine ⟨fun _ _ h => h, fun n d o => ?_, id, rfl, rfl⟩
+  by_cases same : space = .application
+  · subst same; simp [discard] at o
+  · simp only [discard] at o
+    rw [setAt_other _ _ _ _ (Ne.symm same)] at o
+    exact ⟨d, o⟩
+
+private theorem frame_ack_mono {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) : AckMono s t := by
+  obtain ⟨-, phase, -⟩ := frame_step_core step
+  refine ⟨?_, ?_, fun hs => ?_, ?_, ?_⟩
+  · cases step <;> exact fun _ _ h => h
+  · cases step <;> exact fun _ d h => ⟨d, h⟩
+  · rcases phase with same | c | d
+    · rw [same]; exact hs
+    · rw [c]; simp
+    · rw [d]; simp
+  · cases step <;> rfl
+  · cases step <;> rfl
+
+private theorem frames_ack_mono {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (steps : Frames s p frames (.ok out t)) : AckMono s t := by
+  generalize result : Outcome.ok out t = outcome at steps
+  induction steps generalizing out t with
+  | nil => cases result; exact AckMono.refl _
+  | stop => cases result; exact AckMono.refl _
+  | cons _ step _ ih =>
+    cases result
+    exact (ih rfl).trans (frame_ack_mono step)
+  | later => cases result
+  | fail => cases result
+
+private theorem acknowledge_ack_mono (s : Machine) (space : Space) (frames : List Frame) :
+    AckMono s (acknowledge s space frames) := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => exact AckMono.refl _
+  | cons f frames ih =>
+    refine (ih (acknowledgeFrame s space f)).trans ?_
+    cases f <;> exact ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, id, rfl, rfl⟩
+
+private theorem lose_ack_mono (s : Machine) (record : Sent) : AckMono s (lose s record) := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => exact AckMono.refl _
+  | cons f frames ih =>
+    refine (ih (loseFrame s f)).trans ?_
+    cases f <;> exact ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, id, rfl, rfl⟩
+
+private theorem record_send_ack_mono (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) :
+    AckMono s (recordSend s space number bytes header frames) := by
+  have base : ∀ (address : Address) (s : Machine),
+      AckMono s (frames.foldl (sendFrameState address) s) := by
+    intro address
+    induction frames with
+    | nil => intro s; exact AckMono.refl _
+    | cons f frames ih =>
+      intro s
+      refine (ih (sendFrameState address s f)).trans ?_
+      cases f <;> exact ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, id, rfl, rfl⟩
+  have owed : ∀ (u : Machine) (n d : Nat),
+      setAt s.ackOwed space (fun n => if frames.any (fun f => f.ackCovers n) then none
+        else s.ackOwed space n) .application n = some d →
+      ∃ d', s.ackOwed .application n = some d' := by
+    intro _ n d o
+    by_cases same : space = .application
+    · subst same
+      simp only [setAt_same] at o
+      split at o
+      · cases o
+      · exact ⟨d, o⟩
+    · rw [setAt_other _ _ _ _ (Ne.symm same)] at o
+      exact ⟨d, o⟩
+  have core := record_send_core (s := s) (space := space) (number := number) (bytes := bytes)
+    (header := header) (frames := frames)
+  simp only [recordSend] at core ⊢
+  split
+  · refine (discard_ack_mono _ _).trans ?_
+    refine ⟨fun sp n r => (base _ _).1 sp n r, fun n d o => owed s n d o, fun p => ?_,
+      (base _ _).2.2.2.1, (base _ _).2.2.2.2⟩
+    have := (base header.address s).2.2.1 p
+    exact this
+  · exact ⟨fun sp n r => (base _ _).1 sp n r, fun n d o => owed s n d o,
+      fun p => (base header.address s).2.2.1 p, (base _ _).2.2.2.1, (base _ _).2.2.2.2⟩
+
+private theorem apply_generation_ack_mono (s : Machine) (p : Packet) :
+    AckMono s (applyGeneration s p) := by
+  unfold applyGeneration
+  split
+  · exact ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, id, rfl, rfl⟩
+  · split <;> exact ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, id, rfl, rfl⟩
+
+set_option linter.unusedSimpArgs false in
+/-- Every step keeps `AckFacts`. -/
+theorem step_ack_facts {s t : Machine} {ev : Event} {out : List Effect}
+    (h : Step s ev out t) (f : AckFacts s) : AckFacts t := by
+  cases h
+  case receive =>
+    have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
+    have routable := ‹Routable s _›
+    have k := (frames_ack_mono frames).trans (apply_generation_ack_mono s _)
+    have ft := k.facts f
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, num, -, -, -, appPhase, -⟩ := routable
+    have recv : ∀ (u : Machine) (p : Packet) (v : Bool), AckFacts u → p.number < 2^62 →
+        (p.space = .application → u.phase ≠ .handshaking) → AckFacts (recordReceive u p v) := by
+      intro u p v fu small ready
+      refine ⟨fun sp n r => ?_, fun n d o => ?_, fu.mtu, fu.peerMax⟩
+      · by_cases same : sp = p.space
+        · subst same
+          simp only [recordReceive, setAt_same] at r
+          by_cases at_ : n = p.number
+          · rw [at_]; exact small
+          · rw [setAt_other _ _ _ _ at_] at r; exact fu.received _ n r
+        · simp only [recordReceive] at r
+          rw [setAt_other _ _ _ _ same] at r
+          exact fu.received sp n r
+      · simp only [recordReceive] at o ⊢
+        by_cases same : Space.application = p.space
+        · exact ready same.symm
+        · rw [setAt_other _ _ _ _ same] at o
+          exact fu.appOwed n d o
+    have later : ∀ (u : Machine) (q : Packet) (m : Bool), AckFacts u →
+        AckFacts (creditNew s q (observePath u q m)) := by
+      intro u q m fu
+      exact ⟨fu.received, fu.appOwed, fu.mtu, fu.peerMax⟩
+    refine later _ _ _ ?_
+    split
+    · exact (discard_ack_mono _ _).facts
+        (recv _ _ _ ft num fun app => k.2.2.1 (appPhase app))
+    · exact recv _ _ _ ft num fun app => k.2.2.1 (appPhase app)
+  case parameters =>
+    refine ⟨f.received, f.appOwed, f.mtu, fun q e => ?_⟩
+    simp only [takeParameters, Option.some.injEq] at e
+    subst e
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+      udp, -⟩ := ‹ParameterValues _ _›
+    exact udp
+  case routeMtu =>
+    refine ⟨f.received, f.appOwed, fun a => ?_, f.peerMax⟩
+    simp only [setAt]
+    split
+    · exact ‹1200 ≤ _ ∧ _ ≤ 65527›.1
+    · exact f.mtu a
+  case mtu =>
+    refine ⟨f.received, f.appOwed, fun a => ?_, f.peerMax⟩
+    simp only [setAt]
+    split
+    · exact ‹1200 ≤ _›
+    · exact f.mtu a
+  case forgetAddress =>
+    refine ⟨f.received, f.appOwed, fun a => ?_, f.peerMax⟩
+    simp only [forgetAddress, setAt]
+    split
+    · exact Nat.le_refl _
+    · exact f.mtu a
+  all_goals refine AckMono.facts ?_ f
+  case send => exact record_send_ack_mono _ _ _ _ _ _
+  case acked => exact (acknowledge_ack_mono _ _ _).trans ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, id, rfl, rfl⟩
+  case lost => exact (lose_ack_mono _ _).trans ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, id, rfl, rfl⟩
+  all_goals first
+    | exact ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, id, rfl, rfl⟩
+    | exact ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, fun _ => by simp [closing, draining, silence], rfl, rfl⟩
+    | exact (discard_ack_mono _ _).trans ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, id, rfl, rfl⟩
+    | exact (discard_ack_mono _ _).trans
+        ⟨fun _ _ h => h, fun _ d h => ⟨d, h⟩, fun _ => by simp [closing, draining, silence], rfl, rfl⟩
+
+
+/-- `AckFacts` holds in every reachable state. -/
+theorem reachable_ack_facts {s : Machine} (r : Reachable s) : AckFacts s := by
+  induction r with
+  | start => exact ⟨fun _ _ h => by simp [initial] at h, fun _ _ h => by simp [initial] at h,
+      fun _ => by simp [initial], fun _ h => by simp [initial] at h⟩
+  | step _ h ih => exact step_ack_facts h ih
+
+/-- RFC 9000 sections 5.1 and 17.2: the local connection ID stays the one chosen
+at the start, at most 20 bytes; a server holds no token (only a client takes
+one, at the start or from a Retry). -/
+theorem reachable_local_id {s : Machine} (r : Reachable s) :
+    s.localId.length ≤ 20 ∧ (s.role = .server → s.token = []) := by
+  induction r with
+  | start _ choice _ =>
+      refine ⟨choice.1, fun server => ?_⟩
+      simp only [initial] at server ⊢
+      simp [server]
+  | step _ h ih =>
+      rcases step_kept h with k | ⟨id, role, -, -, client⟩ | ⟨id, role, token, -⟩
+      · exact ⟨k.1 ▸ ih.1, fun server => k.2.2.2 ▸ ih.2 (k.2.1 ▸ server)⟩
+      · exact ⟨id ▸ ih.1, fun server => absurd (role ▸ server) (by rw [client]; simp)⟩
+      · exact ⟨id ▸ ih.1, fun server => token ▸ ih.2 (role ▸ server)⟩
+
+#print axioms reachable_ack_facts
+#print axioms reachable_local_id
 #print axioms server_keys_negotiated
 #print axioms server_configured_negotiated
 #print axioms token_fits
