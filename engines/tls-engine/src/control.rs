@@ -1,7 +1,9 @@
 //! Connection state used by the local TLS control paths.
 
+use alloc::vec::Vec;
 use fictionet_core::{Piece, byte_stream::octets::Octets};
 
+use crate::exporter::Exporters;
 use crate::transport::{ReadState, Session, Transport};
 
 #[derive(Clone, Copy)]
@@ -54,12 +56,17 @@ impl<B> Progress<B> {
 /// the fields outside the local control paths.
 pub struct Connection<B, S> {
     pub progress: Progress<B>,
+    pub exporters: Exporters,
     pub state: S,
 }
 
 pub enum Output<E> {
     /// The fixed plaintext compatibility record from RFC 8446 Appendix D.4.
     ChangeCipherSpec,
+    Exported {
+        bytes: Vec<u8>,
+        early: bool,
+    },
     Protocol(E),
 }
 

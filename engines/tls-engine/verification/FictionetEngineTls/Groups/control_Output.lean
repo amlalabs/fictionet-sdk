@@ -24,6 +24,7 @@ namespace fictionet_engine_tls
 @[discriminant isize]
 inductive control.Output (E : Type _) where
 | ChangeCipherSpec : control.Output E
+| Exported : alloc.vec.Vec Std.U8 → Bool → control.Output E
 | Protocol : E → control.Output E
 
 end fictionet_engine_tls

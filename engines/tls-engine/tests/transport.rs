@@ -46,6 +46,7 @@ fn compatibility_ccs_waits_for_queue_room_and_the_local_handshake_window() {
         Session {
             state: Connection {
                 progress: Progress::<&[u8]>::new(Side::Server),
+                exporters: Default::default(),
                 state: (),
             },
             tickets: Tickets::<(), 4>::new(),
@@ -61,6 +62,7 @@ fn compatibility_ccs_waits_for_queue_room_and_the_local_handshake_window() {
         Session {
             state: Connection {
                 progress,
+                exporters: Default::default(),
                 state: (),
             },
             tickets: Tickets::<(), 4>::new(),
@@ -98,6 +100,7 @@ fn records_wait_for_client_finished_without_losing_the_owner() {
         Session {
             state: Connection {
                 progress,
+                exporters: Default::default(),
                 state: (),
             },
             tickets: Tickets::<(), 4>::new(),
