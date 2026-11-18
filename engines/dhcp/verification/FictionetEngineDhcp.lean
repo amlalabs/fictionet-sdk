@@ -55,7 +55,8 @@ public import FictionetEngineDhcp.Groups.Client_schedule_renewal
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 public import FictionetEngineDhcp.Groups.Client_transaction_sequence
 public import FictionetEngineDhcp.Groups.Client_expire
-public import FictionetEngineDhcp.Groups.Client_start
+public import FictionetEngineDhcp.Groups.Client_known_or_broadcast
+public import FictionetEngineDhcp.Groups.Client_reboot_address
 public import FictionetEngineDhcp.Groups.Client_choose
 public import FictionetEngineDhcp.Groups.Client_first_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_begin_renewal

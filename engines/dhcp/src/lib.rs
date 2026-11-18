@@ -1039,14 +1039,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         self.clear_offers();
         self.choose_at = None;
         self.new_transaction(entropy);
-        let reboot = match self.phase {
-            Phase::InitReboot => match &self.remembered {
-                Some(l) => Some(l.configuration.address),
-                None => None,
-            },
-            _ => None,
-        };
-        match reboot {
+        match self.reboot_address() {
             Some(address) => {
                 self.phase = Phase::Rebooting;
                 self.emit(Kind::Reboot(address));
@@ -1055,14 +1048,31 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
                 self.phase = Phase::Selecting;
                 self.remembered = None;
                 self.discover_secs = 0;
-                self.discover_destination = match self.config.known_server {
-                    Some(s) => s,
-                    None => BROADCAST,
-                };
+                self.discover_destination = self.known_or_broadcast();
                 self.emit(Kind::Discover);
             }
         }
         self.schedule_retry(entropy);
+    }
+
+    /// The address a start from INIT-REBOOT asks for again: the remembered
+    /// lease's, if there is one.
+    fn reboot_address(&self) -> Option<u32> {
+        match self.phase {
+            Phase::InitReboot => match &self.remembered {
+                Some(l) => Some(l.configuration.address),
+                None => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The known server, else the limited broadcast address.
+    fn known_or_broadcast(&self) -> u32 {
+        match self.config.known_server {
+            Some(s) => s,
+            None => BROADCAST,
+        }
     }
 
     /// `chooseOffer` with the offer in row `row`.
