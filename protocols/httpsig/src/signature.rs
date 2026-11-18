@@ -414,8 +414,15 @@ fn check_previous(
 }
 
 fn same_component(input: &[u8], left: Component, right: Component) -> bool {
-    if left.flags != right.flags {
-        return false;
+    let flag_difference = left.flags ^ right.flags;
+    if flag_difference != 0 {
+        // Strict serialization cannot distinguish two selections of one key.
+        if flag_difference != SF {
+            return false;
+        }
+        if left.flags & KEY == 0 {
+            return false;
+        }
     }
     if !equal(span(input, left.name), span(input, right.name)) {
         return false;
