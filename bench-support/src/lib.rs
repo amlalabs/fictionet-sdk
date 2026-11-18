@@ -1,0 +1,437 @@
+//! What every Fictionet benchmark shares.
+//!
+//! A benchmark is a [divan] benchmark. This crate adds three things to it:
+//!
+//! - divan's [`AllocProfiler`](divan::AllocProfiler) as the global
+//!   allocator, so divan reports allocations per call next to the time;
+//! - the user-space instructions per call, counted in process around a loop
+//!   of calls with Linux's `perf_event_open` and printed in a table after
+//!   divan's. Instruction counts change little from run to run and from
+//!   machine load, so they are the number to compare between two versions.
+//!   Elsewhere, or where the kernel refuses the counter, the table says so
+//!   and the benchmarks still run;
+//! - throughput: [`Bench::bytes`] and [`Bench::items`] give divan a counter,
+//!   so it shows bytes or items per second.
+//!
+//! # Adding a benchmark
+//!
+//! In the crate's `Cargo.toml`:
+//!
+//! ```toml
+//! [dev-dependencies]
+//! divan = "0.1"
+//! fictionet-bench-support = { path = "../../bench-support" }
+//!
+//! [[bench]]
+//! name = "parse"
+//! harness = false
+//! ```
+//!
+//! (divan's macros name the `divan` crate, so the benchmark's crate lists it
+//! too.) In `benches/parse.rs`, one function per workload, its sizes or
+//! cases as divan `args` (or `consts`, for sizes that are types):
+//!
+//! ```no_run
+//! use divan::Bencher;
+//! use fictionet_bench_support::Bench;
+//!
+//! fn main() {
+//!     fictionet_bench_support::main();
+//! }
+//!
+//! #[divan::bench(args = [64, 1460, 16384])]
+//! fn sum(bencher: Bencher, size: usize) {
+//!     let bytes = vec![1u8; size];
+//!     // Check the work once before timing it.
+//!     assert_eq!(bytes.iter().map(|&b| u64::from(b)).sum::<u64>(), size as u64);
+//!     Bench::new(bencher)
+//!         .case(size)
+//!         .bytes(size)
+//!         .run(|| divan::black_box(&bytes).iter().map(|&b| u64::from(b)).sum::<u64>());
+//! }
+//! ```
+//!
+//! The closure is one call: it should do a whole operation and give back a
+//! value that depends on the work (a count, a sum, the bytes delivered), so
+//! that the optimizer cannot drop it. Check that value, before timing or
+//! after with the number of calls [`Bench::run`] returns, so that the
+//! benchmark cannot time an empty loop. State that lasts across calls (a
+//! buffer, an engine) lives outside the closure; an input each call must
+//! have fresh comes from [`Bench::run_with`].
+//!
+//! Run them with `cargo bench -p <crate> --bench parse`; divan's arguments
+//! follow `--`, such as a name filter. `cargo test --benches` runs each
+//! once, as a test, without counting instructions.
+
+use std::fmt::Display;
+use std::hint::black_box;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use divan::Bencher;
+use divan::counter::{BytesCount, ItemsCount};
+
+#[global_allocator]
+static ALLOCATOR: divan::AllocProfiler = divan::AllocProfiler::system();
+
+/// Runs the benchmarks of this executable, then prints the instruction
+/// table.
+pub fn main() {
+    divan::main();
+    let rows = ROWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if rows.is_empty() {
+        return;
+    }
+    println!();
+    match instructions::Counter::open() {
+        None => println!("Instructions per call: no counter here (Linux perf_event_open only)."),
+        Some(_) => println!("Instructions per call (user space, counted in process):"),
+    }
+    let width = rows.iter().map(|row| row.name.len()).max().unwrap_or(0);
+    for row in rows.iter() {
+        let Some(per_call) = row.per_call else {
+            println!("  {:width$}  not counted", row.name);
+            continue;
+        };
+        print!("  {:width$}  {per_call:>14.1}", row.name);
+        match row.unit {
+            Some((unit, count)) if count > 0 => {
+                println!("  {:>10.3} per {unit}", per_call / count as f64)
+            }
+            _ => println!(),
+        }
+    }
+}
+
+/// One benchmark's line in the instruction table.
+struct Row {
+    name: String,
+    per_call: Option<f64>,
+    unit: Option<(&'static str, u64)>,
+}
+
+static ROWS: Mutex<Vec<Row>> = Mutex::new(Vec::new());
+
+/// One benchmark: divan times it, and it counts its instructions.
+pub struct Bench<'a, 'b> {
+    bencher: Bencher<'a, 'b>,
+    case: String,
+    unit: Option<(&'static str, u64)>,
+}
+
+impl<'a, 'b> Bench<'a, 'b> {
+    pub fn new(bencher: Bencher<'a, 'b>) -> Self {
+        Bench {
+            bencher,
+            case: String::new(),
+            unit: None,
+        }
+    }
+
+    /// Names the case in the instruction table: the divan argument, or
+    /// whatever tells this call of the function from the others.
+    pub fn case(mut self, case: impl Display) -> Self {
+        self.case = case.to_string();
+        self
+    }
+
+    /// Each call handles `count` bytes.
+    pub fn bytes(mut self, count: usize) -> Self {
+        self.bencher = self.bencher.counter(BytesCount::new(count));
+        self.unit = Some(("byte", count as u64));
+        self
+    }
+
+    /// Each call handles `count` items (messages, lookups, packets).
+    pub fn items(mut self, count: usize) -> Self {
+        self.bencher = self.bencher.counter(ItemsCount::new(count));
+        self.unit = Some(("item", count as u64));
+        self
+    }
+
+    /// Times `call` and counts its instructions. Gives the number of times
+    /// `call` ran, for checks on the state it changed.
+    pub fn run<O, F: FnMut() -> O>(self, mut call: F) -> u64 {
+        let mut calls = 0u64;
+        let mut counted = |n: u64| {
+            for _ in 0..n {
+                black_box(call());
+            }
+            calls += n;
+        };
+        let per_call = if testing() {
+            None
+        } else {
+            instructions::per_call(|counter, n| {
+                counter.enable();
+                counted(n);
+                counter.disable();
+            })
+        };
+        self.record::<F>(per_call);
+        self.bencher.bench_local(|| {
+            calls += 1;
+            call()
+        });
+        calls
+    }
+
+    /// Times `call` on a fresh input from `input` each time; making the
+    /// input is neither timed nor counted. Gives the number of calls.
+    pub fn run_with<I, O, F: FnMut(I) -> O>(
+        self,
+        mut input: impl FnMut() -> I,
+        mut call: F,
+    ) -> u64 {
+        const BATCH: u64 = 256;
+        let mut calls = 0u64;
+        let per_call = if testing() {
+            None
+        } else {
+            instructions::per_call(|counter, n| {
+                let mut left = n;
+                let mut inputs = Vec::new();
+                while left > 0 {
+                    let take = left.min(BATCH);
+                    inputs.extend((0..take).map(|_| input()));
+                    counter.enable();
+                    for one in inputs.drain(..) {
+                        black_box(call(one));
+                    }
+                    counter.disable();
+                    left -= take;
+                }
+                calls += n;
+            })
+        };
+        self.record::<F>(per_call);
+        self.bencher
+            .with_inputs(&mut input)
+            .bench_local_values(|one| {
+                calls += 1;
+                call(one)
+            });
+        calls
+    }
+
+    fn record<F>(&self, per_call: Option<f64>) {
+        let mut name = benchmark_name::<F>();
+        if !self.case.is_empty() {
+            name.push(' ');
+            name.push_str(&self.case);
+        }
+        let row = Row {
+            name,
+            per_call,
+            unit: self.unit,
+        };
+        ROWS.lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(row);
+    }
+}
+
+/// The benchmark function's name, with its type and const arguments, from
+/// the type name of the closure it passed (divan does not tell us the
+/// name): `routes::lookups<64>::{{closure}}` gives `lookups<64>`.
+fn benchmark_name<F>() -> String {
+    let full = std::any::type_name::<F>();
+    let mut name = full;
+    while let Some(outer) = name.strip_suffix("::{{closure}}") {
+        name = outer;
+    }
+    // Drop the executable's own crate name, before any generic argument.
+    let path_end = name.find('<').unwrap_or(name.len());
+    match name[..path_end].find("::") {
+        Some(at) => name[at + 2..].to_owned(),
+        None => name.to_owned(),
+    }
+}
+
+/// Divan runs each benchmark once, as a test, when `cargo test` starts it or
+/// it is given `--test`; `cargo bench` gives `--bench`.
+fn testing() -> bool {
+    let mut bench = false;
+    for argument in std::env::args().skip(1) {
+        match argument.as_str() {
+            "--test" => return true,
+            "--bench" => bench = true,
+            _ => {}
+        }
+    }
+    !bench
+}
+
+mod instructions {
+    use super::{Duration, Instant};
+
+    /// How long one counted loop runs: long enough that the counter's own
+    /// start and stop are lost in it.
+    const LOOP: Duration = Duration::from_millis(20);
+
+    /// Instructions per call of `run(counter, n)`, which makes `n` calls and
+    /// has the counter running only while they run: the least of three
+    /// loops, each long enough to take [`LOOP`].
+    pub(super) fn per_call(mut run: impl FnMut(&Counter, u64)) -> Option<f64> {
+        let counter = Counter::open()?;
+        run(&counter, 1);
+        let mut calls = 1u64;
+        loop {
+            let start = Instant::now();
+            run(&counter, calls);
+            if start.elapsed() >= LOOP || calls >= 1 << 32 {
+                break;
+            }
+            calls *= 2;
+        }
+        let mut least = u64::MAX;
+        for _ in 0..3 {
+            counter.reset();
+            run(&counter, calls);
+            least = least.min(counter.read());
+        }
+        Some(least as f64 / calls as f64)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) use linux::Counter;
+
+    #[cfg(not(target_os = "linux"))]
+    pub(super) use elsewhere::Counter;
+
+    #[cfg(target_os = "linux")]
+    #[allow(unsafe_code)]
+    mod linux {
+        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+
+        /// The first 64 bytes of `struct perf_event_attr`
+        /// (`PERF_ATTR_SIZE_VER0`); the kernel takes the rest as zero.
+        #[repr(C)]
+        struct Attributes {
+            kind: u32,
+            size: u32,
+            config: u64,
+            sample_period: u64,
+            sample_type: u64,
+            read_format: u64,
+            flags: u64,
+            wakeup_events: u32,
+            bp_type: u32,
+            config1: u64,
+        }
+
+        const PERF_TYPE_HARDWARE: u32 = 0;
+        const PERF_COUNT_HW_INSTRUCTIONS: u64 = 1;
+        const DISABLED: u64 = 1 << 0;
+        const EXCLUDE_KERNEL: u64 = 1 << 5;
+        const EXCLUDE_HV: u64 = 1 << 6;
+        const PERF_FLAG_FD_CLOEXEC: libc::c_ulong = 1 << 3;
+        const ENABLE: libc::c_ulong = 0x2400;
+        const DISABLE: libc::c_ulong = 0x2401;
+        const RESET: libc::c_ulong = 0x2403;
+
+        /// A counter of this thread's user-space instructions, stopped
+        /// until [`Counter::enable`].
+        pub(crate) struct Counter {
+            fd: OwnedFd,
+        }
+
+        impl Counter {
+            pub(crate) fn open() -> Option<Counter> {
+                let attributes = Attributes {
+                    kind: PERF_TYPE_HARDWARE,
+                    size: size_of::<Attributes>() as u32,
+                    config: PERF_COUNT_HW_INSTRUCTIONS,
+                    sample_period: 0,
+                    sample_type: 0,
+                    read_format: 0,
+                    flags: DISABLED | EXCLUDE_KERNEL | EXCLUDE_HV,
+                    wakeup_events: 0,
+                    bp_type: 0,
+                    config1: 0,
+                };
+                // SAFETY: the attributes live across the call and their
+                // size field gives their length; pid 0 and cpu -1 count
+                // this thread on any CPU.
+                let fd = unsafe {
+                    libc::syscall(
+                        libc::SYS_perf_event_open,
+                        &attributes as *const Attributes,
+                        0 as libc::pid_t,
+                        -1 as libc::c_int,
+                        -1 as libc::c_int,
+                        PERF_FLAG_FD_CLOEXEC,
+                    )
+                };
+                if fd < 0 {
+                    return None;
+                }
+                // SAFETY: the kernel gave this descriptor to us alone.
+                Some(Counter {
+                    fd: unsafe { OwnedFd::from_raw_fd(fd as libc::c_int) },
+                })
+            }
+
+            fn control(&self, request: libc::c_ulong) {
+                // SAFETY: a perf event descriptor takes these requests with
+                // no argument.
+                let done = unsafe { libc::ioctl(self.fd.as_raw_fd(), request, 0) };
+                assert_eq!(done, 0, "perf event ioctl {request:#x}");
+            }
+
+            pub(crate) fn enable(&self) {
+                self.control(ENABLE);
+            }
+
+            pub(crate) fn disable(&self) {
+                self.control(DISABLE);
+            }
+
+            pub(crate) fn reset(&self) {
+                self.control(RESET);
+            }
+
+            pub(crate) fn read(&self) -> u64 {
+                let mut count = 0u64;
+                // SAFETY: with no read format bits the kernel writes one u64.
+                let read = unsafe {
+                    libc::read(
+                        self.fd.as_raw_fd(),
+                        (&mut count as *mut u64).cast(),
+                        size_of::<u64>(),
+                    )
+                };
+                assert_eq!(read, size_of::<u64>() as isize, "perf event read");
+                count
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    mod elsewhere {
+        /// No instruction counter off Linux.
+        pub(crate) enum Counter {}
+
+        impl Counter {
+            pub(crate) fn open() -> Option<Counter> {
+                None
+            }
+
+            pub(crate) fn enable(&self) {
+                match *self {}
+            }
+
+            pub(crate) fn disable(&self) {
+                match *self {}
+            }
+
+            pub(crate) fn reset(&self) {
+                match *self {}
+            }
+
+            pub(crate) fn read(&self) -> u64 {
+                match *self {}
+            }
+        }
+    }
+}
