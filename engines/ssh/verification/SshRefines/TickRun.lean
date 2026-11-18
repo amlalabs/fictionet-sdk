@@ -33,21 +33,16 @@ theorem tick_example :
       SshSpec.Transition config (view model config s₀) (.tick 1000)
         (SshRefines.observation model config o) (view model config s₁) := by
   obtain ⟨s₀, hnew, r₀, _⟩ := new_builds bytesInst worldInst accountsInst model config config_valid
-    settings () () laws agrees rfl
+    settings () () laws agrees limits rfl
   have init := r₀.view
   have live : s₀.closed = false := by
     have := congrArg SshSpec.State.closed init; simpa [view, SshSpec.initial] using this
-  have fits : Fits (SshSpec.initial config) := ⟨fits_empty, fits_empty⟩
-  have kf : KexFits (SshSpec.initial config) :=
-    ⟨by simp only [SshSpec.initial, List.length_nil]; scalar_tac, by decide⟩
-  have names : NamesFit (SshSpec.initial config) :=
-    ⟨fun x hx => by simp [SshSpec.initial] at hx, by
-      simp only [SshSpec.initial, List.length_nil]; scalar_tac⟩
+  have draw : DrawFits (SshSpec.initial config) := by unfold DrawFits; decide
   have time : TickFits (SshSpec.initial config) (1000#u64).val := by
     unfold TickFits; decide
   obtain ⟨o, s₁, h, tr, _⟩ := advance
-    (tick_refines bytesInst worldInst accountsInst model config config_valid s₀ _ r₀ laws fits kf
-      names 1000#u64 time)
+    (tick_refines bytesInst worldInst accountsInst model config config_valid s₀ _ r₀ laws draw
+      1000#u64 time)
     (fun o s' h => tick_returns s₀ _ o s' h live)
   exact ⟨s₀, s₁, o, hnew, h, init, by rw [init]; exact tr⟩
 

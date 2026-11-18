@@ -5,7 +5,8 @@ import SshRefines.Steps
 `new_starts`: `engine.Ssh.new` returns normally for every setting. A built
 engine stands for `SshSpec.initial c`; it refuses only settings the spec's
 `Config.Valid` rules out (`SettingsValid`), so under a valid configuration
-it always builds (`new_builds`). -/
+it always builds (`new_builds`). The settings are trusted; `Limits` is their
+named machine bound (queue limits small enough to index). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ssh
@@ -52,7 +53,8 @@ theorem ordWf_of_holds {T : Type} {o : ring.Ordered T} {xs : List T} (h : OrdHol
 `new` refuses exactly the settings that are not valid. -/
 theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accounts A B)
     (m : Model B N M A) (c : SshSpec.Config) (st : engine.Settings) (w : W) (store : A)
-    (laws : Laws bi wi m c w) (ag : Agrees st c) (accounts : m.accounts store = c.accounts) :
+    (laws : Laws bi wi m c w) (ag : Agrees st c) (limits : Limits st)
+    (accounts : m.accounts store = c.accounts) :
     ∃ r, engine.Ssh.new bi wi ai st w store = ok r ∧
       match r with
       | some s => Rel m c s (SshSpec.initial c) ∧ s.world = w
@@ -111,7 +113,7 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
       remoteForwards := ordWf_of_holds o2held,
       channelRings := fun ch hch => by
         simp [s, orderedList_of_holds oheld] at hch }
-  refine ⟨wf, ag, ?_⟩
+  refine ⟨wf, ag, limits, Relation.ReflTransGen.refl, ?_⟩
   have rin : requestsIn m (orderedList s.channels) = fun _ => [] := by
     funext id; simp [requestsIn, s, orderedList_of_holds oheld]
   have rout : requestsOut m (orderedList s.channels) = fun _ => [] := by
@@ -125,11 +127,11 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
 /-- Under a valid configuration the constructor always builds. -/
 theorem new_builds (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accounts A B)
     (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid) (st : engine.Settings) (w : W)
-    (store : A) (laws : Laws bi wi m c w) (ag : Agrees st c)
+    (store : A) (laws : Laws bi wi m c w) (ag : Agrees st c) (limits : Limits st)
     (accounts : m.accounts store = c.accounts) :
     ∃ s, engine.Ssh.new bi wi ai st w store = ok (some s) ∧
       Rel m c s (SshSpec.initial c) ∧ s.world = w := by
-  obtain ⟨r, hr, hm⟩ := new_starts bi wi ai m c st w store laws ag accounts
+  obtain ⟨r, hr, hm⟩ := new_starts bi wi ai m c st w store laws ag limits accounts
   cases r with
   | none => exact absurd (settingsValid_of_valid ag valid) hm
   | some s => exact ⟨s, hr, hm⟩
