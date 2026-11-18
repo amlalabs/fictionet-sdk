@@ -52,3 +52,6 @@ package tlsSpec where
 @[default_target] lean_lib TlsRuntime
 
 @[default_target] lean_lib TlsAlertCodes
+
+-- Spec done check 2: every engine run satisfies Tls.RuntimeTraceOk.
+@[default_target] lean_lib TlsRuntimeRun
