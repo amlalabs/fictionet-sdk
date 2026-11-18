@@ -10,6 +10,7 @@ use etherparse::{
     Ipv4Slice, Ipv6Header, PacketBuilder,
 };
 
+use crate::config::MIN_STATE_BUDGET;
 use crate::engine::{
     delivered_storage, frame_storage, outgoing_storage, output_storage, slot_storage,
 };
@@ -356,6 +357,12 @@ fn fragments(rng: &mut Rng, id: u16, source: [u8; 4], payload: &[u8]) -> Vec<Vec
         at = (at + step).min(payload.len());
         cuts.push(at);
     }
+    fragments_at(id, source, payload, &cuts)
+}
+
+/// The fragments of `payload` between the offsets `cuts` (from 0 to its
+/// length).
+fn fragments_at(id: u16, source: [u8; 4], payload: &[u8], cuts: &[usize]) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     for w in cuts.windows(2) {
         let part = &payload[w[0]..w[1]];
@@ -1301,24 +1308,31 @@ fn echo_request4(id: u16, data: &[u8]) -> Vec<u8> {
 /// Room for an encoded ICMP message is room for the state after it: the
 /// message's own storage goes in the same step (`Transition.emitIcmp4` and
 /// `Admitted`). With the budget at the successor's storage it goes; one
-/// below, it stays, with the engine unchanged.
+/// below, it stays, with the engine unchanged. A delivery held first lifts
+/// both budgets above the least valid one (`MIN_STATE_BUDGET`).
 #[test]
 fn an_encoded_icmp_message_needs_room_only_for_its_successor() {
     let mut rng = Rng(0x1c40_0000_0000_0023);
     for round in 0..50 {
         let data = rng.sized(0, 200);
         let packet = echo_request4(round, &data);
+        let source = remote4(&mut rng);
+        let filler = rng.bytes(1000);
+        let pad = ipv4_datagram(&mut rng, source, IpNumber::UDP, &filler);
         // The storage after the reply is encoded, with room to spare.
         let mut wide = engine();
+        assert!(wide.step(Message::Packet4(buf(pad.clone()), LinkCast::Unicast)));
         assert!(wide.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
         let waiting = wide.storage();
         assert!(wide.emit_icmp());
         let after = wide.storage();
         assert!(waiting < after);
+        assert!(MIN_STATE_BUDGET < after - 1);
         for (budget, goes) in [(after, true), (after - 1, false)] {
             let mut cfg = config();
             cfg.state_budget = budget;
             let mut e = Engine::new(cfg, 0).unwrap();
+            assert!(e.step(Message::Packet4(buf(pad.clone()), LinkCast::Unicast)));
             assert!(e.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
             assert_eq!(e.storage(), waiting);
             assert_eq!(e.emit_icmp(), goes);
@@ -1715,6 +1729,42 @@ fn every_table_has_a_row() {
         assert!(Ip::<Buf, 0, 8, 128, 4>::new(cfg, 0).is_none());
         assert!(Ip::<Buf, 64, 8, 0, 4>::new(cfg, 0).is_none());
         assert!(Ip::<Buf, 64, 8, 128, 0>::new(cfg, 0).is_none());
+    }
+}
+
+/// The least state budget (`IpSpec.datagramBudget`, RFC 791 3.2 and RFC
+/// 1122 3.3.2) holds a 576-octet datagram whole, and in fragments whether
+/// the first piece is short (8 octets) or long (552, the largest invoking
+/// datagram); one octet less is not a valid configuration.
+#[test]
+fn the_least_budget_holds_a_576_octet_datagram() {
+    let mut low = config();
+    low.state_budget = MIN_STATE_BUDGET - 1;
+    assert!(Engine::new(low, 0).is_none());
+    let mut cfg = config();
+    cfg.state_budget = MIN_STATE_BUDGET;
+    let mut rng = Rng(0x0576_0000_0000_0031);
+    let payload = rng.bytes(556);
+    let source = remote4(&mut rng);
+    let whole = ipv4_datagram(&mut rng, source, IpNumber::UDP, &payload);
+    assert_eq!(whole.len(), 576);
+    let shapes = [
+        std::vec![whole],
+        fragments_at(7, source, &payload, &[0, 8, 556]),
+        fragments_at(8, source, &payload, &[0, 552, 556]),
+    ];
+    for parts in shapes {
+        let mut e = Engine::new(cfg, 0).unwrap();
+        for part in parts {
+            assert!(e.step(Message::Packet4(buf(part), LinkCast::Unicast)));
+            assert!(e.storage() <= MIN_STATE_BUDGET);
+        }
+        assert_eq!(e.delivered.len(), 1);
+        match e.take_received() {
+            Some(Output::Deliver(d, _)) => assert_eq!(d.payload.bytes(), &payload[..]),
+            _ => panic!("no delivery"),
+        }
+        assert_eq!(recount(&mut e), e.storage());
     }
 }
 
