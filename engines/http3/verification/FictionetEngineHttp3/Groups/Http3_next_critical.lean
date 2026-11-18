@@ -25,6 +25,7 @@ public import FictionetEngineHttp3.Groups.Http3_prepare_abort
 public import FictionetEngineHttp3.Groups.Http3_prepare_cancel
 public import FictionetEngineHttp3.Groups.Http3_first_settings
 public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
+public import FictionetEngineHttp3.Groups.Http3_prepare_feedback
 public import FictionetEngineHttp3.Groups.Http3_prepare_decoder
 public import FictionetEngineHttp3.Groups.Http3_prepare_unknown
 public import FictionetEngineHttp3.Groups.Http3_typed
@@ -122,6 +123,7 @@ def Http3.prepare_live
     Http3.prepare_cancel_request self stream error
   | Event.SendGoaway bound => Http3.prepare_send_goaway self bound
   | Event.GracefulClose => Http3.prepare_graceful self
+  | Event.Feedback instruction => Http3.prepare_feedback self instruction
   | Event.Tick now =>
     if now < self.now
     then ok none

@@ -209,6 +209,7 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .CancelRequest stream err, e => e = .cancelRequest stream.val (error err)
   | .SendGoaway bound, e => e = .sendGoaway bound.val
   | .GracefulClose, e => e = .gracefulClose
+  | .Feedback i, e => e = .feedback (decoderInstr i)
   | .Tick now, e => e = .tick now.val
   | .TransportActivity, e => e = .transportActivity
   | .EarlyOutcome epoch accepted, e => e = .earlyOutcome epoch.val accepted

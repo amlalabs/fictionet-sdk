@@ -1176,3 +1176,55 @@ fn decoder_instructions() {
         assert!(closed_with(&mut engine, Error::DecoderStream));
     }
 }
+
+/// The application sends owed Stream Cancellations one at a time, in any
+/// order; nothing that is not owed goes out (RFC 9204 section 4.4).
+#[test]
+fn owed_feedback_goes_one_at_a_time() {
+    let cancel = |stream| Event::Feedback(DecoderInstruction::StreamCancel(stream));
+    let mut engine = started(Role::Server, 3);
+    let _ = lower_all(&mut engine);
+    assert!(engine.take(Event::PeerOpen(0)));
+    assert!(engine.take(Event::Finish(0)));
+    // No decoder stream yet: nothing can be sent.
+    assert_eq!(engine.handle(cancel(0)), Err(Refusal::Invalid));
+    assert!(engine.take(Event::SendOpportunity));
+    let request = request_in(&lower_all(&mut engine));
+    assert!(engine.take(Event::Opened { request, stream: 7 }));
+    let _ = lower_all(&mut engine);
+    for stream in [4, 8] {
+        assert!(engine.take(Event::PeerOpen(stream)));
+        assert!(engine.take(Event::Finish(stream)));
+    }
+    let _ = lower_all(&mut engine);
+    let _ = upper_all(&mut engine);
+    for refused in [
+        cancel(12),
+        cancel(0),
+        Event::Feedback(DecoderInstruction::SectionAck(4)),
+        Event::Feedback(DecoderInstruction::InsertCountIncrement(1)),
+    ] {
+        let before = show(&mut engine);
+        assert_eq!(engine.handle(refused), Err(Refusal::Invalid));
+        assert_eq!(before, show(&mut engine));
+    }
+    assert!(engine.take(cancel(8)));
+    let sent = lower_all(&mut engine);
+    assert!(matches!(
+        sent.as_slice(),
+        [Lower::StreamCancel {
+            decoder: 7,
+            stream: 8
+        }]
+    ));
+    assert_eq!(engine.handle(cancel(8)), Err(Refusal::Invalid));
+    assert!(engine.take(Event::SendOpportunity));
+    let flushed = lower_all(&mut engine);
+    assert!(matches!(
+        flushed.as_slice(),
+        [Lower::StreamCancel {
+            decoder: 7,
+            stream: 4
+        }]
+    ));
+}

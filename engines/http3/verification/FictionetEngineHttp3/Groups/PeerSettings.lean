@@ -139,6 +139,7 @@ inductive Event where
 | CancelRequest : Std.U64 → Error → Event
 | SendGoaway : Std.U64 → Event
 | GracefulClose : Event
+| Feedback : DecoderInstruction → Event
 | Tick : Std.U64 → Event
 | TransportActivity : Event
 | EarlyOutcome : Std.U64 → Bool → Event

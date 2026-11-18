@@ -64,6 +64,8 @@ public import FictionetEngineHttp3.Groups.rejection_plan
 public import FictionetEngineHttp3.Groups.rows_Rows_id
 public import FictionetEngineHttp3.Groups.plan_mandatory
 public import FictionetEngineHttp3.Groups.move_feedback_loop
+public import FictionetEngineHttp3.Groups.owed_position_loop
+public import FictionetEngineHttp3.Groups.erase_owed_loop
 public import FictionetEngineHttp3.Groups.least
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_new_loop
@@ -114,6 +116,7 @@ public import FictionetEngineHttp3.Groups.Http3_max_push_id
 public import FictionetEngineHttp3.Groups.Http3_goaway
 public import FictionetEngineHttp3.Groups.Http3_first_settings
 public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
+public import FictionetEngineHttp3.Groups.Http3_prepare_feedback
 public import FictionetEngineHttp3.Groups.Http3_prepare_decoder
 public import FictionetEngineHttp3.Groups.Http3_prepare_unknown
 public import FictionetEngineHttp3.Groups.Http3_typed
