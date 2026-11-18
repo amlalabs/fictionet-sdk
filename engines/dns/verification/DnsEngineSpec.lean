@@ -1,6 +1,7 @@
 import Std
 import DnsProtoSpec
 import Admission
+import TimersSpec.Dns
 
 /-!
 # DNS endpoint engines
@@ -29,7 +30,7 @@ an interface contract is not a proof about an implementation.
 | 1035 4.2.2; 7766 8 | TCP two-octet framing, body and prefix together | `Output.query`, `Output.respond` transport boundary; `Dns.TcpEncodes`, `Dns.deframe`, `Interface.Obligations.read` |
 | 1035 7.1 | Multiplex requests and bound work, including CNAME cycles | `Pending`, `State`, `Config.workLimit`, `ServiceOne`, `canonicalState`, `advance` |
 | 1035 7.1 | QCLASS ANY cannot produce an authoritative answer | `authorityPlan` |
-| 1035 7.2 | Handle addresses without RTT history; identify the sampled transmission | `Config.noHistory`, `RetryDelay`, `Attempt`, `recordRtt` |
+| 1035 7.2 | Handle addresses without RTT history; identify the sampled transmission | `Config.noHistory`, `RetryDelay` (`TimersSpec.Dns.TimeoutOk`), `Attempt`, `recordRtt` |
 | 1035 7.3 | Delayed responses from previous transmissions can satisfy outstanding work | `Pending.attempts`, `ReplyMatches`, `Receive` |
 | 1035 3.3, 3.4, 4.1.3; 3596 2 | Provisioned records agree with their TYPE/CLASS and the concrete name and RDATA grammar | `Dns.RR.WireValid`, `Provisioned`, `Host.provision`, `Obligations.provision` |
 | 2181 4.1, 4.2 | Reverse UDP endpoint/port pair, except legal unicast source for group destinations | `ServerRoute`, `Matches`, `Config.unicastAddresses`; host boundary `Sends`, `Obligations.reply_route` |
@@ -825,13 +826,15 @@ def PortExclusionsUnavailable (cfg : Config) (unavailable : Fin (2^16) → Prop)
   ∀ port ∈ cfg.excludedPorts, unavailable port
 
 /-- RFC 1035 section 7.2: timeout 50-100% above predicted RTT, no less than
-the recommended minimum. Integer milliseconds round the lower bound up. -/
+the recommended minimum. Integer milliseconds round the lower bound up.
+The inequality is the shared `TimersSpec.Dns.TimeoutOk`; the prediction is
+this engine's own: the endpoint pair's remembered value (`recordRtt`), or
+`Config.noHistory` for a pair without history. -/
 def RetryDelay (cfg : Config) (history : List (Endpoint × Endpoint × Nat))
     (localEndpoint remote : Endpoint) (delay : Nat) : Prop :=
   let prediction := (history.findSome? fun (l, r, value) =>
     if l.addr = localEndpoint.addr ∧ r = remote then some value else none).getD cfg.noHistory
-  max cfg.udpMinimum ((3 * prediction + 1) / 2) ≤ delay ∧
-    delay ≤ max cfg.udpMinimum (2 * prediction)
+  TimersSpec.Dns.TimeoutOk cfg.udpMinimum prediction delay
 
 /-- Malformed wire input is owned by the codec. If a header survived, it
 provides a safe partial message for FORMERR. optPresent is the codec's
@@ -1090,10 +1093,16 @@ def ReplyMatches (s : State) (route : Route) (m : Message) (p : Pending) (size :
   ∃ a ∈ p.attempts, Matches a route m ∧
     (match route with | .udp _ _ => size ≤ (a.opt.map Dns.Opt.payloadSize).getD 512 | .tcp _ => size ≤ 65535)
 
+/-- The key of a row of the RTT prediction cache: the local address and the
+remote endpoint (RFC 1035 section 7.2). -/
+def rttKey (row : Endpoint × Endpoint × Nat) : Bytes × Endpoint := (row.1.addr, row.2.1)
+
 /-- RFC 1035 sections 7.2 and 7.3: no RTT sample is guessed when a response
 could refer to a retransmission. The average weights the previous estimate
 and new sample equally; the RFC prescribes no particular smoothing formula.
-This optional prediction cache keeps the most recent 1024 endpoint pairs. -/
+This optional prediction cache keeps the most recent 1024 endpoint pairs:
+the pair's old row is erased by key with core's `Admission.eraseKey`, the new
+row goes first, and at most 1023 older rows stay. -/
 def recordRtt (s : State) (p : Pending) (route : Route) : State :=
   match route with
   | .tcp _ => s
@@ -1104,8 +1113,7 @@ def recordRtt (s : State) (p : Pending) (route : Route) : State :=
       let old := s.rtts.findSome? fun (a, b, v) =>
         if a.addr = l.addr ∧ b = r then some v else none
       let mean := match old with | none => sample | some value => (value + sample) / 2
-      { s with rtts := (l, r, mean) ::
-          (s.rtts.filter (fun (a, b, _) => a.addr != l.addr || b != r)).take 1023 }
+      { s with rtts := (l, r, mean) :: (Admission.eraseKey rttKey (l.addr, r) s.rtts).take 1023 }
     | _ => s
 
 /-- RFC 1034 section 3.6.2: complete data, a continuation, loop or work limit. -/
