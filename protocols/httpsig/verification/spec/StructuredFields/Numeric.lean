@@ -82,7 +82,8 @@ private theorem numberValue_snoc (ds : List Char) (c : Char) :
     numberValue (ds ++ [c]) = numberValue ds * 10 + (c.toNat - 48) := by
   simp [numberValue, List.foldl_append]
 
-private theorem decimalDigits_append (fuel n : Nat) (tail : List Char) :
+/-- Decimal digit generation prepends the digits to its accumulator. -/
+theorem decimalDigits_append (fuel n : Nat) (tail : List Char) :
     decimalDigits fuel n tail = decimalDigits fuel n [] ++ tail := by
   induction fuel generalizing n tail with
   | zero => rfl
