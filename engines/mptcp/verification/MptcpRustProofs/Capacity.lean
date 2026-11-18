@@ -98,6 +98,42 @@ theorem no_host_effect_bound {σ τ ε η Seed : Type}
   rw [(peerRun_fields laws _).2.2]
   omega
 
+/-- Starting an incarnation always appends a slot. One seed belonging to the
+entropy service suffices, and draining leaves the number of slots unchanged. -/
+theorem no_incarnation_slot_bound {σ τ ε η Seed : Type}
+    {impl : Impl σ τ ε η Seed} {c : Config} {draws : Nat}
+    (laws : Obligations c draws impl) (seed : Seed) (member : seed ∈ impl.seeds) (n : Nat) :
+    ∃ h, impl.HostReachable c h ∧ (impl.hostView h).conns.length = n ∧
+      (impl.hostView h).toTcp = [] ∧ (impl.hostView h).tcpEffects = [] ∧
+      (impl.hostView h).toApp = [] := by
+  induction n with
+  | zero => exact ⟨impl.empty, .empty, by simp [laws.empty]⟩
+  | succ n ih =>
+    obtain ⟨h, reachable, count, _, _, _⟩ := ih
+    let added := impl.host h 0 (.start c seed)
+    refine ⟨impl.host added 0 .drain,
+      .step (.start reachable member) (by intro _ _ h; cases h), ?_⟩
+    have appended := (laws.host_start h 0 seed).1
+    rw [laws.host]
+    simp [Parts.hostOf, added, appended, count]
+
+/-- No finite enumeration contains all reachable hosts under the current
+obligations, even if the implementation encodes its slots indirectly. -/
+theorem no_finite_host_state_set {σ τ ε η Seed : Type}
+    {impl : Impl σ τ ε η Seed} {c : Config} {draws : Nat}
+    (laws : Obligations c draws impl) (seed : Seed) (member : seed ∈ impl.seeds) (states : List η) :
+    ∃ h, impl.HostReachable c h ∧ h ∉ states := by
+  let counts := states.map fun h => (impl.hostView h).conns.length
+  obtain ⟨h, reachable, count, _⟩ :=
+    no_incarnation_slot_bound laws seed member (counts.max?.getD 0 + 1)
+  refine ⟨h, reachable, fun inStates => ?_⟩
+  have inCounts : (impl.hostView h).conns.length ∈ counts := List.mem_map_of_mem inStates
+  have bound : (impl.hostView h).conns.length ≤ counts.max?.getD 0 :=
+    List.le_max?_getD_of_mem inCounts
+  omega
+
 #print axioms no_host_effect_bound
+#print axioms no_incarnation_slot_bound
+#print axioms no_finite_host_state_set
 
 end MptcpRustProofs.Capacity
