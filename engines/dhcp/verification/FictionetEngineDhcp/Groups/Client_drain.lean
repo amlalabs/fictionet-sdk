@@ -12,8 +12,8 @@ public import FictionetEngineDhcp.Groups.Client_within
 public import FictionetEngineDhcp.Groups.Client_fire_ordinary
 public import FictionetEngineDhcp.Groups.Client_renewable
 public import FictionetEngineDhcp.Groups.Client_probe
-public import FictionetEngineDhcp.Groups.Client_receive
 public import FictionetEngineDhcp.Groups.Client_tick
+public import FictionetEngineDhcp.Groups.Client_receive
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -95,12 +95,8 @@ def Client.step
     then ok (Observation.Consumed, self1)
     else ok (Observation.Refused, self1)
   | Action.Receive message =>
-    let (o, self1) ←
-      Client.receive coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        EntropyInst self entropy message
-    match o with
-    | none => ok (Observation.Consumed, self1)
-    | some _ => ok (Observation.Blocked o, self1)
+    Client.receive_step coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      EntropyInst self entropy message
   | Action.Probe address result =>
     let (a, self1) ←
       Client.probe coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst

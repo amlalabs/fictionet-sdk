@@ -157,6 +157,9 @@ DHCPRELEASE. -/
 /-- The address check: `clear`, `conflict`, `fullProbe`, `staleProbe`. -/
 @[default_target] lean_lib DhcpClientProbe
 
+/-- The whole step: `step_spec`, every action. -/
+@[default_target] lean_lib DhcpClientStep
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 

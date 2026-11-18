@@ -2299,10 +2299,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
                     Observation::Refused
                 }
             }
-            Action::Receive(message) => match self.receive(entropy, message) {
-                None => Observation::Consumed,
-                Some(back) => Observation::Blocked(Some(back)),
-            },
+            Action::Receive(message) => self.receive_step(entropy, message),
             Action::Probe(address, result) => match self.probe(entropy, address, result) {
                 Answer::Consumed => Observation::Consumed,
                 Answer::Busy => Observation::Blocked(None),
@@ -2325,6 +2322,19 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
             return Observation::Refused;
         }
         Observation::Output(self.drain(entropy))
+    }
+
+    /// [`Action::Receive`]: past [`LIMIT`] the receive is `Refused` (the
+    /// message is dropped), not `Blocked`, so a blocked observation means
+    /// no room for the message.
+    fn receive_step<E: Entropy>(&mut self, entropy: &E, message: Received<B>) -> Observation<B> {
+        if !self.within() {
+            return Observation::Refused;
+        }
+        match self.receive(entropy, message) {
+            None => Observation::Consumed,
+            Some(back) => Observation::Blocked(Some(back)),
+        }
     }
 
     // Every call ends by running the timers that are due until none is or
