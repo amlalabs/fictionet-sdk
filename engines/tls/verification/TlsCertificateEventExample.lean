@@ -34,6 +34,8 @@ theorem certEnvironment_certificates : CertificateEnvironment crypto certConfig 
   signerKeyParameters _ := by simp [certEnvironment, engineEnvironment, certFacts, exampleFacts, crypto]
   usesSha1 _ := by simp [certEnvironment, engineEnvironment, certFacts, exampleFacts, crypto]
   signingAllowed _ _ _ := by simp [certEnvironment, engineEnvironment, certFacts, exampleFacts]
+  oidRecognized _ h := by simp [certEnvironment, engineEnvironment, certFacts, exampleFacts] at h
+  matchesFilter _ _ h := by simp [crypto] at h
 
 theorem _root_.TlsEngine.StepL.certificate_events {w : Codec} {k : Crypto} {cfg : Config}
     {c d : State} {cert : Certificate} {effects : List Effect} {obs : List Obs}

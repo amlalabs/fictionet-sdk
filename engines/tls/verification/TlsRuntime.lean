@@ -3633,7 +3633,7 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
     {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (supported : Supported w k cfg)
     (pskLimits : PskLimits cfg) :
     Agree w k cfg d (pushAll (secretsOf d) tr obs) := by
-  have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   cases step with
   | receive d wire r effects obs running reading reads _ received =>
     exact received.agree agree running reading reads ext (received.failedSecrets running)

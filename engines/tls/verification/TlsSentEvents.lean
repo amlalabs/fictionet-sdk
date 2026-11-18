@@ -166,7 +166,7 @@ theorem LabeledRun.newSessionTicketEventOk {w : Codec} {k : Crypto} {cfg : Confi
   have nodup : (extTypes t.extensions).Nodup := checked_of checked (a := 47)
     (by simp [messageChecks, extChecks])
   refine ⟨by simpa [Tls.Body.syn] using encodable.1, nodup, lifetime, by rw [takeEq]; exact fresh,
-    fun e he => ⟨(extBodyValid_nst (bodies e he)).2, fun _ => bodies e he⟩⟩
+    fun e he => Or.inl ⟨(extBodyValid_nst (bodies e he)).2, fun _ => bodies e he⟩⟩
 
 #print axioms LabeledRun.newSessionTicketEventOk
 

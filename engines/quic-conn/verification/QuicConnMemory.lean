@@ -761,8 +761,179 @@ theorem reachable_local_id {s : Machine} (r : Reachable s) :
       · exact ⟨id ▸ ih.1, fun server => absurd (role ▸ server) (by rw [client]; simp)⟩
       · exact ⟨id ▸ ih.1, fun server => token ▸ ih.2 (role ▸ server)⟩
 
+/-! ## Peer connection IDs are at most 20 bytes (RFC 9000 sections 17.2, 18.2 and 19.15) -/
+
+/-- Every peer connection ID the connection holds is at most 20 bytes. -/
+def PeerShort (s : Machine) : Prop :=
+  s.peerId.length ≤ 20 ∧ ∀ n cid token, s.peerIds n = some (cid, token) → cid.length ≤ 20
+
+private def PeerKept (s t : Machine) : Prop := t.peerId = s.peerId ∧ t.peerIds = s.peerIds
+
+private theorem PeerKept.trans {a b c : Machine} (h : PeerKept b c) (g : PeerKept a b) : PeerKept a c :=
+  ⟨h.1.trans g.1, h.2.trans g.2⟩
+
+private theorem PeerKept.short {s t : Machine} (k : PeerKept s t) (h : PeerShort s) : PeerShort t := by
+  refine ⟨by rw [k.1]; exact h.1, fun n c tk e => h.2 n c tk ?_⟩
+  rw [← k.2]; exact e
+
+private theorem add_peer_short {s : Machine} {seq retire : Nat} {cid token : List UInt8}
+    (h : PeerShort s) (len : cid.length ≤ 20) : PeerShort (addPeerId s seq retire cid token) := by
+  refine ⟨h.1, fun n c tk e => ?_⟩
+  simp only [addPeerId] at e
+  split at e
+  · cases e
+  · split at e
+    · simp only [Option.some.injEq, Prod.mk.injEq] at e
+      rw [← e.1]; exact len
+    · exact h.2 n c tk e
+
+private theorem frame_peer_short {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) (wf : WellFormedFrame f) (h : PeerShort s) : PeerShort t := by
+  cases step
+  case newConnectionId => exact add_peer_short h wf.2.2.2.1
+  all_goals exact h
+
+private theorem frames_peer_short {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (steps : Frames s p frames (.ok out t))
+    (wf : ∀ f ∈ frames, WellFormedFrame f) (h : PeerShort s) : PeerShort t := by
+  generalize result : Outcome.ok out t = outcome at steps
+  induction steps generalizing out t with
+  | nil => cases result; exact h
+  | stop => cases result; exact h
+  | cons _ step _ ih =>
+    cases result
+    exact ih (fun g m => wf g (List.mem_cons_of_mem _ m))
+      (frame_peer_short step (wf _ (by simp)) h) rfl
+  | later => cases result
+  | fail => cases result
+
+private theorem acknowledge_peer_kept (s : Machine) (space : Space) (frames : List Frame) :
+    PeerKept s (acknowledge s space frames) := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons f frames ih =>
+    refine (ih (acknowledgeFrame s space f)).trans ?_
+    cases f <;> exact ⟨rfl, rfl⟩
+
+private theorem lose_peer_kept (s : Machine) (record : Sent) : PeerKept s (lose s record) := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons f frames ih =>
+    refine (ih (loseFrame s f)).trans ?_
+    cases f <;> exact ⟨rfl, rfl⟩
+
+private theorem record_send_peer_kept (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) :
+    PeerKept s (recordSend s space number bytes header frames) := by
+  have base : ∀ (address : Address) (s : Machine),
+      PeerKept s (frames.foldl (sendFrameState address) s) := by
+    intro address
+    induction frames with
+    | nil => intro s; exact ⟨rfl, rfl⟩
+    | cons f frames ih =>
+      intro s
+      refine (ih (sendFrameState address s f)).trans ?_
+      cases f <;> exact ⟨rfl, rfl⟩
+  simp only [recordSend]
+  split
+  · exact base _ _
+  · exact base _ _
+
+private theorem record_receive_peer_short {x : Machine} {p : Packet} {v : Bool} (h : PeerShort x)
+    (source : ∀ cid, p.sourceId = some cid → cid.length ≤ 20) : PeerShort (recordReceive x p v) := by
+  refine ⟨?_, h.2⟩
+  simp only [recordReceive]
+  split
+  · cases e : p.sourceId with
+    | none => simpa using h.1
+    | some cid => simpa using source cid e
+  · exact h.1
+
+private theorem receive_peer_short (s target : Machine) (p : Packet) (v m : Bool) (c : Prop)
+    [Decidable c] (h : PeerShort target) (source : ∀ cid, p.sourceId = some cid → cid.length ≤ 20) :
+    PeerShort (creditNew s p (observePath
+      (if c then discard (recordReceive target p v) .initial else recordReceive target p v) p m)) := by
+  have rr := record_receive_peer_short (v := v) h source
+  split
+  · exact rr
+  · exact rr
+
+private theorem apply_generation_peer_kept (s : Machine) (p : Packet) :
+    PeerKept s (applyGeneration s p) := by
+  unfold applyGeneration
+  split
+  · exact ⟨rfl, rfl⟩
+  · split <;> exact ⟨rfl, rfl⟩
+
+private theorem preferred_cid_short {role : Role} {p : Parameters} (values : ParameterValues role p) :
+    ∀ cid token, p.preferredAddress = some (cid, token) → cid.length ≤ 20 := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, pref, -⟩ := values
+  exact fun cid token e => (pref cid token e).2.1
+
+/-- Every step keeps `PeerShort`: each store of a peer connection ID is behind
+the RFC's own length check (RFC 9000 sections 17.2, 18.2 and 19.15). -/
+theorem step_peer_short {s t : Machine} {ev : Event} {out : List Effect}
+    (h : Step s ev out t) (inv : PeerShort s) : PeerShort t := by
+  cases h
+  case receive =>
+    have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
+    have routable := ‹Routable s _›
+    have encoded := ‹∀ f ∈ _, WellFormedFrame f›
+    obtain ⟨-, -, -, -, -, -, -, -, -, source, -⟩ := routable
+    exact receive_peer_short _ _ _ _ _ _
+      (frames_peer_short frames encoded ((apply_generation_peer_kept s _).short inv)) source
+  case send => exact (record_send_peer_kept _ _ _ _ _ _).short inv
+  case acked => exact (acknowledge_peer_kept _ _ _).short inv
+  case lost => exact (lose_peer_kept _ _).short inv
+  case parameters =>
+    have values := preferred_cid_short ‹ParameterValues _ _›
+    refine ⟨inv.1, fun n c tk e => ?_⟩
+    simp only [takeParameters, preferredPeer] at e
+    split at e
+    · exact (add_peer_short inv (values _ _ ‹_›)).2 n c tk e
+    · exact inv.2 n c tk e
+  case retire =>
+    refine ⟨inv.1, fun n c tk e => ?_⟩
+    simp only [retirePeer] at e
+    split at e
+    · cases e
+    · exact inv.2 n c tk e
+  case retry => exact ⟨‹_ ≤ 20›, inv.2⟩
+  all_goals exact inv
+
+/-- RFC 9000 sections 17.2, 18.2 and 19.15: every peer connection ID the
+connection holds is at most 20 bytes. -/
+theorem reachable_peer_ids_short {s : Machine} (r : Reachable s) :
+    ∀ seq cid, PeerCid s seq = some cid → cid.length ≤ 20 := by
+  have short : PeerShort s := by
+    induction r with
+    | start _ choice _ => exact ⟨choice.2.2.1, fun _ _ _ e => by simp [initial] at e⟩
+    | step _ h ih => exact step_peer_short h ih
+  intro seq cid e
+  simp only [PeerCid] at e
+  split at e
+  · simp only [Option.some.injEq] at e; rw [← e]; exact short.1
+  · cases f : s.peerIds seq with
+    | none => rw [f] at e; cases e
+    | some entry =>
+        rw [f] at e
+        simp only [Option.map_some, Option.some.injEq] at e
+        subst e
+        exact short.2 seq entry.1 entry.2 f
+
+/-- A usable destination connection ID is at most 20 bytes. -/
+theorem usable_short {s : Machine} (r : Reachable s) (usable : UsableDestination s c) :
+    c.length ≤ 20 := by
+  obtain ⟨seq, -, at_⟩ := usable
+  exact reachable_peer_ids_short r seq c at_
+
 #print axioms reachable_ack_facts
 #print axioms reachable_local_id
+#print axioms reachable_peer_ids_short
+#print axioms usable_short
 #print axioms server_keys_negotiated
 #print axioms server_configured_negotiated
 #print axioms token_fits
