@@ -99,6 +99,86 @@ fn protected_frames(sender: &mut Conn, number: u8, frames: &[u8]) -> Vec<u8> {
     packet
 }
 
+#[test]
+fn recording_refuses_full_exhausted_and_overflowing_sends() {
+    let mut space = PacketSpace::new();
+    for number in 0..SENT_SLOTS as u64 {
+        assert_eq!(
+            space.record_sent(number, number + 1, NO_STREAM, number),
+            Some(number)
+        );
+    }
+    let flight = space.in_flight;
+    assert_eq!(space.record_sent(999, 15, 0, 0), None);
+    assert_eq!(space.in_flight, flight);
+    assert_eq!(
+        (space.base, space.head, space.len, space.next),
+        (0, 0, SENT_SLOTS, SENT_SLOTS as u64)
+    );
+    for (row, _) in space.sent_time.iter().enumerate() {
+        assert_eq!(space.sent_time[row], row as u64);
+        assert_eq!(space.sent_bytes[row], row as u64 + 1);
+        assert_eq!(space.sent_stream[row], NO_STREAM);
+        assert_eq!(space.sent_offset[row], row as u64);
+        assert!(space.sent_outstanding[row]);
+        assert!(!space.sent_acknowledged[row]);
+    }
+
+    let mut space = PacketSpace::new();
+    space.next = PN_LIMIT - 2;
+    space.base = space.next;
+    assert_eq!(space.record_sent(10, 1, NO_STREAM, 0), Some(PN_LIMIT - 2));
+    assert_eq!(space.record_sent(11, 1, NO_STREAM, 0), None);
+    assert_eq!(
+        (space.next, space.len, space.in_flight),
+        (PN_LIMIT - 1, 1, 1)
+    );
+    assert_eq!(space.sent_time[space.head], 10);
+
+    let mut space = PacketSpace::new();
+    assert_eq!(space.record_sent(10, u64::MAX - 1, NO_STREAM, 0), Some(0));
+    assert_eq!(space.record_sent(11, 2, NO_STREAM, 0), None);
+    assert_eq!(
+        (space.next, space.len, space.in_flight),
+        (1, 1, u64::MAX - 1)
+    );
+    assert_eq!(space.record_sent(12, 1, NO_STREAM, 0), Some(1));
+    assert_eq!(space.in_flight, u64::MAX);
+}
+
+#[test]
+fn protected_send_checks_actual_flight_charge_before_writing() {
+    let (mut client, _) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut packet = [0xabu8; 1452];
+    let packet_bytes = 1 + 8 + 1 + 4 + 1 + TAG;
+    let flight = u64::MAX - packet_bytes as u64 + 1;
+    assert_eq!(
+        client.application.record_sent(1, flight, NO_STREAM, 0),
+        Some(0)
+    );
+    assert!(matches!(
+        client.send_stream(&mut packet, row, &[9], false, Time(2)),
+        Err(SendRefusal::Tracking)
+    ));
+    assert_eq!(packet, [0xab; 1452]);
+    assert_eq!(client.application.in_flight, flight);
+    assert_eq!(client.application.next, 1);
+    assert_eq!(client.application.len, 1);
+    assert_eq!(client.streams.send_next[row], 0);
+    assert_eq!(client.application_write.as_ref().unwrap().packets, 0);
+
+    client.application.sent_bytes[0] -= 1;
+    client.application.in_flight -= 1;
+    assert_eq!(
+        client
+            .send_stream(&mut packet, row, &[9], false, Time(2))
+            .ok(),
+        Some(packet_bytes)
+    );
+    assert_eq!(client.application.in_flight, u64::MAX);
+}
+
 struct OwnedRecovery<'a> {
     sends: SendBuffer<&'a [u8]>,
     row: usize,
@@ -248,7 +328,10 @@ fn protected_repair_resumes_after_the_packet_budget_and_keeps_the_final_offset()
             .send_stream(&mut packet, row, bytes, true, Time(1))
             .is_ok()
     );
-    client.application.record_sent(10, 30, NO_STREAM, 0);
+    assert_eq!(
+        client.application.record_sent(10, 30, NO_STREAM, 0),
+        Some(1)
+    );
     client.streams.max_data_peer = client.streams.data_sent;
 
     let mut ack = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));

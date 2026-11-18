@@ -141,8 +141,8 @@ def PacketSpace.slot
 def PacketSpace.can_send (self : PacketSpace) : Result Bool := do
   if self.len >= SENT_SLOTS
   then ok false
-  else let i ← self.next + 1#u64
-       ok (i < PN_LIMIT)
+  else let i ← PN_LIMIT - 1#u64
+       ok (self.next < i)
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::can_track]:
     Source: 'engines/quic-shape/src/lib.rs' -/
@@ -153,8 +153,15 @@ def PacketSpace.can_track (self : PacketSpace) : Result Bool := do
     let b ← Array.index_usize self.sent_outstanding self.head
     if b
     then ok false
-    else let i ← self.next + 1#u64
-         ok (i < PN_LIMIT)
+    else let i ← PN_LIMIT - 1#u64
+         ok (self.next < i)
+
+/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::fits_flight]:
+    Source: 'engines/quic-shape/src/lib.rs' -/
+def PacketSpace.fits_flight
+  (self : PacketSpace) (bytes : Std.U64) : Result Bool := do
+  let i ← core.num.U64.MAX - self.in_flight
+  ok (bytes <= i)
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::record_packet]:
     Source: 'engines/quic-shape/src/lib.rs' -/
@@ -206,10 +213,20 @@ def PacketSpace.record_packet
 def PacketSpace.record_sent
   (self : PacketSpace) (time : Std.U64) (bytes : Std.U64) (stream : Std.U64)
   (offset : Std.U64) :
-  Result (Std.U64 × PacketSpace)
+  Result ((Option Std.U64) × PacketSpace)
   := do
-  PacketSpace.record_packet self time bytes
-    { row := stream, offset, length_bytes := 0#u64, fin := false }
+  let b ← PacketSpace.can_send self
+  if b
+  then
+    let b1 ← PacketSpace.fits_flight self bytes
+    if b1
+    then
+      let (number, self1) ←
+        PacketSpace.record_packet self time bytes
+          { row := stream, offset, length_bytes := 0#u64, fin := false }
+      ok (some number, self1)
+    else ok (none, self)
+  else ok (none, self)
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::release]:
     Source: 'engines/quic-shape/src/lib.rs' -/

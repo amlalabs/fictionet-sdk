@@ -441,7 +441,7 @@ impl PacketSpace {
         if self.len >= SENT_SLOTS {
             return false;
         }
-        self.next + 1 < PN_LIMIT
+        self.next < PN_LIMIT - 1
     }
 
     /// Whether a protected send can record its packet, reclaiming the
@@ -453,14 +453,24 @@ impl PacketSpace {
         if self.sent_outstanding[self.head] {
             return false;
         }
-        self.next + 1 < PN_LIMIT
+        self.next < PN_LIMIT - 1
+    }
+
+    fn fits_flight(&self, bytes: u64) -> bool {
+        bytes <= u64::MAX - self.in_flight
     }
 
     /// RFC 9000 section 12.3: takes the next packet number and tracks the
-    /// packet. The caller has checked `can_send`. The raw record has no
-    /// STREAM payload or FIN. `send_stream` records both when present.
-    pub fn record_sent(&mut self, time: u64, bytes: u64, stream: u64, offset: u64) -> u64 {
-        self.record_packet(
+    /// packet when its number, slot and flight charge fit. Refusal leaves
+    /// all records unchanged. The raw record has no STREAM payload or FIN.
+    pub fn record_sent(&mut self, time: u64, bytes: u64, stream: u64, offset: u64) -> Option<u64> {
+        if !self.can_send() {
+            return None;
+        }
+        if !self.fits_flight(bytes) {
+            return None;
+        }
+        let number = self.record_packet(
             time,
             bytes,
             &SentStream {
@@ -469,7 +479,8 @@ impl PacketSpace {
                 length_bytes: 0,
                 fin: false,
             },
-        )
+        );
+        Some(number)
     }
 
     fn record_packet(&mut self, time: u64, packet_bytes: u64, stream: &SentStream) -> u64 {
@@ -2270,6 +2281,9 @@ impl<A: Aead> Connection<A> {
         data: &[u8],
         now: Time,
     ) -> Result<usize, SendRefusal> {
+        if !self.stream_fits_flight(layout, stream, packet.len()) {
+            return Err(SendRefusal::Tracking);
+        }
         let at = self.write_header(packet, layout.pn_bytes, layout.number);
         let end = self.write_stream_frame(packet, at, stream, data);
         let payload = padded_payload(packet, layout.header_bytes, end, layout.pn_bytes);
@@ -2294,6 +2308,26 @@ impl<A: Aead> Connection<A> {
             Ok(()) => Ok(self.after_send(stream, layout.header_bytes + payload + TAG, now)),
             Err(r) => Err(r),
         }
+    }
+
+    fn stream_fits_flight(
+        &self,
+        layout: &ShortPacket,
+        stream: &SentStream,
+        capacity_bytes: usize,
+    ) -> bool {
+        if self.application.fits_flight(capacity_bytes as u64) {
+            return true;
+        }
+        let id_bytes = varint_len(self.streams.id[stream.row as usize]);
+        let payload_bytes = 1
+            + id_bytes
+            + varint_len(stream.offset)
+            + varint_len(stream.length_bytes)
+            + stream.length_bytes as usize;
+        let payload_bytes = payload_bytes.max(4 - layout.pn_bytes);
+        self.application
+            .fits_flight((layout.header_bytes + payload_bytes + TAG) as u64)
     }
 
     fn after_send(&mut self, stream: &SentStream, total: usize, now: Time) -> usize {
