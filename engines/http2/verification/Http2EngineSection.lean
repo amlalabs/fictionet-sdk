@@ -513,6 +513,316 @@ theorem pseudo_unique_spec (o : Slice U8) (l : Slice fictionet_engine_http2.Fiel
     · simp only [Bool.not_eq_true] at hp
       simp only [hp, Bool.false_eq_true, ↓reduceIte, hi1, bind_ok, Bool.not_false, Bool.true_or]
 
+/-! ## Trimmed values (RFC 9110 section 5.5) -/
+
+theorem wsp_sem (x : U8) : fictionet_engine_http2.fields.wsp x = ok (HttpSemantics.wsp x) := by
+  simp only [fictionet_engine_http2.fields.wsp, HttpSemantics.wsp, ok.injEq]
+  rw [Bool.eq_iff_iff]
+  simp [UScalar.eq_equiv]
+
+theorem seg_snoc (o : Slice U8) (a b : Nat) (h : a < b) (hb : b ≤ o.val.length) :
+    seg o a b = seg o a (b - 1) ++ [o.val[b - 1]'(by omega)] := by
+  simp only [seg]
+  rw [show b - a = (b - 1 - a) + 1 by omega, List.take_add_one, List.getElem?_drop,
+    show a + (b - 1 - a) = b - 1 by omega, List.getElem?_eq_getElem (by omega)]
+  rfl
+
+theorem trim_front_loop_spec (o : Slice U8) (b : Usize) (hb : b.val ≤ o.val.length) :
+    ∀ (n : Nat) (at0 : Usize), b.val - at0.val ≤ n → at0.val ≤ b.val →
+      ∃ s : Usize, fictionet_engine_http2.fields.trim_front_loop o b at0 = ok s ∧
+        at0.val ≤ s.val ∧ s.val ≤ b.val ∧
+        seg o s.val b.val = (seg o at0.val b.val).dropWhile HttpSemantics.wsp := by
+  intro n
+  induction n with
+  | zero =>
+    intro at0 hn hab
+    rw [fictionet_engine_http2.fields.trim_front_loop]
+    have hlt : ¬ at0 < b := by intro h; have := (UScalar.lt_equiv _ _).mp h; omega
+    simp only [hlt, ↓reduceIte]
+    refine ⟨b, rfl, hab, le_rfl, ?_⟩
+    rw [seg_nil o _ _ le_rfl, seg_nil o _ _ (by omega)]; rfl
+  | succ n ih =>
+    intro at0 hn hab
+    rw [fictionet_engine_http2.fields.trim_front_loop]
+    by_cases hlt : at0 < b
+    · have hltv : at0.val < b.val := (UScalar.lt_equiv _ _).mp hlt
+      simp only [hlt, ↓reduceIte, sindex_ok o at0 (by omega), bind_ok, wsp_sem]
+      rw [seg_cons o _ _ hltv hb, List.dropWhile_cons]
+      by_cases hw : HttpSemantics.wsp (o.val[at0.val]'(by omega)) = true
+      · obtain ⟨a1, ha1, ha1v⟩ := usize_add at0 1#usize (by have := b.hBounds; scalar_tac)
+        have ha1v' : a1.val = at0.val + 1 := by rw [ha1v]; simp
+        simp only [hw, ↓reduceIte, ha1, bind_ok]
+        obtain ⟨s, hs, h1, h2, h3⟩ := ih a1 (by omega) (by omega)
+        rw [ha1v'] at h1 h3
+        exact ⟨s, hs, by omega, h2, h3⟩
+      · simp only [Bool.not_eq_true] at hw
+        simp only [hw, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨at0, rfl, le_rfl, by omega, ?_⟩
+        rw [seg_cons o _ _ hltv hb]
+    · have hge : at0.val = b.val := by have := (UScalar.lt_equiv at0 b).not.mp hlt; omega
+      simp only [hlt, ↓reduceIte]
+      refine ⟨b, rfl, by omega, le_rfl, ?_⟩
+      rw [seg_nil o _ _ le_rfl, seg_nil o _ _ (by omega)]; rfl
+
+theorem trim_back_loop_spec (o : Slice U8) (a : Usize) :
+    ∀ (n : Nat) (t0 : Usize), t0.val - a.val ≤ n → a.val ≤ t0.val → t0.val ≤ o.val.length →
+      ∃ t : Usize, fictionet_engine_http2.fields.trim_back_loop o a t0 = ok t ∧
+        a.val ≤ t.val ∧ t.val ≤ t0.val ∧
+        seg o a.val t.val = ((seg o a.val t0.val).reverse.dropWhile HttpSemantics.wsp).reverse := by
+  intro n
+  induction n with
+  | zero =>
+    intro t0 hn hab ht
+    rw [fictionet_engine_http2.fields.trim_back_loop]
+    have hlt : ¬ a < t0 := by intro h; have := (UScalar.lt_equiv _ _).mp h; omega
+    simp only [hlt, ↓reduceIte]
+    refine ⟨a, rfl, le_rfl, hab, ?_⟩
+    rw [seg_nil o _ _ le_rfl, seg_nil o _ _ (by omega)]; rfl
+  | succ n ih =>
+    intro t0 hn hab ht
+    rw [fictionet_engine_http2.fields.trim_back_loop]
+    by_cases hlt : a < t0
+    · have hltv : a.val < t0.val := (UScalar.lt_equiv _ _).mp hlt
+      obtain ⟨p, hp, hpv⟩ := usize_sub t0 1#usize (by simp; omega)
+      have hpv' : p.val = t0.val - 1 := by rw [hpv]; simp
+      have hx : o.val[p.val]'(by omega) = o.val[t0.val - 1]'(by omega) := by simp only [hpv']
+      simp only [hlt, ↓reduceIte, hp, bind_ok, sindex_ok o p (by omega), wsp_sem, hx]
+      rw [seg_snoc o _ _ hltv ht, List.reverse_append, List.reverse_singleton, List.singleton_append,
+        List.dropWhile_cons]
+      by_cases hw : HttpSemantics.wsp (o.val[t0.val - 1]'(by omega)) = true
+      · simp only [hw, ↓reduceIte]
+        obtain ⟨t, htl, h1, h2, h3⟩ := ih p (by omega) (by omega) (by omega)
+        rw [hpv'] at h2 h3
+        exact ⟨t, htl, h1, by omega, h3⟩
+      · simp only [Bool.not_eq_true] at hw
+        simp only [hw, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨t0, rfl, by omega, le_rfl, ?_⟩
+        rw [List.reverse_cons, List.reverse_reverse, ← seg_snoc o _ _ hltv ht]
+    · have hge : a.val = t0.val := by have := (UScalar.lt_equiv a t0).not.mp hlt; omega
+      simp only [hlt, ↓reduceIte]
+      refine ⟨a, rfl, le_rfl, by omega, ?_⟩
+      rw [seg_nil o _ _ le_rfl, seg_nil o _ _ (by omega)]; rfl
+
+/-- `trim` cuts the shared `trim` of a range. -/
+theorem trim_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb : b.val ≤ o.val.length) :
+    ∃ s t : Usize, fictionet_engine_http2.fields.trim o a b = ok (s, t) ∧
+      a.val ≤ s.val ∧ s.val ≤ t.val ∧ t.val ≤ b.val ∧
+      seg o s.val t.val = HttpSemantics.trim (seg o a.val b.val) := by
+  unfold fictionet_engine_http2.fields.trim fictionet_engine_http2.fields.trim_front
+    fictionet_engine_http2.fields.trim_back
+  obtain ⟨s, hs, h1, h2, h3⟩ := trim_front_loop_spec o b hb _ a le_rfl hab
+  obtain ⟨t, ht, k1, k2, k3⟩ := trim_back_loop_spec o s _ b le_rfl h2 hb
+  simp only [hs, ht, bind_ok]
+  refine ⟨s, t, rfl, h1, k1, k2, ?_⟩
+  rw [k3, h3]; rfl
+
+/-- `evaluated` cuts the shared `evaluated` value of a field. -/
+theorem evaluated_spec (o : Slice U8) (f : fictionet_engine_http2.fields.Bounds)
+    (h1 : f.start.val ≤ f.name_end.val) (h2 : f.name_end.val ≤ f.value_end.val)
+    (h3 : f.value_end.val ≤ o.val.length) :
+    ∃ s t : Usize, fictionet_engine_http2.fields.evaluated o f = ok (s, t) ∧
+      s.val ≤ t.val ∧ t.val ≤ o.val.length ∧
+      seg o s.val t.val = HttpSemantics.evaluated
+        ⟨seg o f.start.val f.name_end.val, seg o f.name_end.val f.value_end.val⟩ := by
+  unfold fictionet_engine_http2.fields.evaluated HttpSemantics.evaluated
+  rw [pseudo_sem o f h1 (by omega), bind_ok]
+  by_cases hp : HttpSemantics.pseudo (seg o f.start.val f.name_end.val) = true
+  · simp only [hp, ↓reduceIte]
+    exact ⟨_, _, rfl, h2, h3, rfl⟩
+  · simp only [Bool.not_eq_true] at hp
+    simp only [hp, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨s, t, hst, k1, k2, k3, k4⟩ := trim_spec o f.name_end f.value_end h2 h3
+    exact ⟨s, t, hst, k2, by omega, k4⟩
+
+/-! ## `evaluated_one` and the response's `:status` -/
+
+/-- What a `Found` says about a list of shared-semantics values. -/
+def FoundSem (o : Slice U8) : fictionet_engine_http2.fields.Found → List HttpSemantics.Bytes → Prop
+  | .Absent, vs => vs = []
+  | .One a b, vs => a.val ≤ b.val ∧ b.val ≤ o.val.length ∧ vs = [seg o a.val b.val]
+  | .Many, vs => 2 ≤ vs.length
+
+theorem evaluated_one_loop_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (w : fictionet_engine_http2.fields.Word) :
+    ∀ (n : Nat) (found : fictionet_engine_http2.fields.Found) (start i : Usize)
+      (vs : List HttpSemantics.Bytes),
+      l.val.length - i.val ≤ n → start.val ≤ o.val.length → FoundSem o found vs →
+      ∃ r, fictionet_engine_http2.fields.evaluated_one_loop o l w found start i = ok r ∧
+        FoundSem o r (vs ++ HttpSemantics.evaluatedValues (semFrom o l start.val i.val)
+          (HttpSemantics.ascii (wordText w))) := by
+  intro n
+  induction n with
+  | zero =>
+    intro found start i vs hn hs hf
+    rw [fictionet_engine_http2.fields.evaluated_one_loop]
+    have hlt : ¬ i < Slice.len l := by
+      intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
+    simp only [hlt, ↓reduceIte, semFrom_end o l _ _ (by omega : l.val.length ≤ i.val)]
+    exact ⟨found, rfl, by simpa [HttpSemantics.evaluatedValues] using hf⟩
+  | succ n ih =>
+    intro found start i vs hn hs hf
+    rw [fictionet_engine_http2.fields.evaluated_one_loop]
+    by_cases hi : i.val < l.val.length
+    · have hlt : i < Slice.len l := (UScalar.lt_equiv _ _).mpr (by simpa using hi)
+      obtain ⟨f, hf', hfs, hfn, hfv⟩ := bounds_spec o l start i hs hi
+      have h1 : f.start.val ≤ f.name_end.val := by rw [hfn, hfs]; omega
+      have h2 : f.name_end.val ≤ f.value_end.val := by rw [hfv]; omega
+      have h3 : f.value_end.val ≤ o.val.length := by rw [hfv]; omega
+      obtain ⟨i1, hi1, hi1v⟩ := usize_add i 1#usize (by have := l.property; scalar_tac)
+      have hi1v' : i1.val = i.val + 1 := by rw [hi1v]; simp
+      rw [semFrom_cons o l start.val i.val f.name_end.val f.value_end.val hi hfn hfv]
+      simp only [hlt, ↓reduceIte, hf', bind_ok, same_spec o f.start f.name_end w h1 (by omega)]
+      have cont : ∀ (found1 : fictionet_engine_http2.fields.Found) (vs' : List HttpSemantics.Bytes),
+          FoundSem o found1 vs' →
+          ∃ r, fictionet_engine_http2.fields.evaluated_one_loop o l w found1 f.value_end i1 = ok r ∧
+            FoundSem o r (vs' ++ HttpSemantics.evaluatedValues
+              (semFrom o l f.value_end.val (i.val + 1)) (HttpSemantics.ascii (wordText w))) := by
+        intro found1 vs' hfi
+        have := ih found1 f.value_end i1 vs' (by omega) h3 hfi
+        rwa [hi1v'] at this
+      simp only [HttpSemantics.evaluatedValues, List.filter_cons]
+      rw [← hfs]
+      by_cases hb : HttpSemantics.sameName (seg o f.start.val f.name_end.val)
+          (HttpSemantics.ascii (wordText w)) = true
+      · obtain ⟨s, t, hst, k1, k2, k3⟩ := evaluated_spec o f h1 h2 h3
+        simp only [hb, ↓reduceIte, hst, bind_ok, List.map_cons]
+        rw [← k3]
+        cases found with
+        | Absent =>
+          simp only [bind_ok, hi1]
+          obtain ⟨r, hr, hri⟩ := cont _ _ (show FoundSem o (.One s t) [seg o s.val t.val] from
+            ⟨k1, k2, rfl⟩)
+          refine ⟨r, by simpa using hr, ?_⟩
+          simp only [FoundSem] at hf
+          subst hf
+          simpa [HttpSemantics.evaluatedValues] using hri
+        | One a b =>
+          simp only [bind_ok, hi1]
+          obtain ⟨_, _, hvs⟩ := hf
+          obtain ⟨r, hr, hri⟩ := cont .Many (vs ++ [seg o s.val t.val])
+            (by simp [FoundSem, hvs])
+          refine ⟨r, by simpa using hr, ?_⟩
+          simpa [HttpSemantics.evaluatedValues] using hri
+        | Many =>
+          simp only [bind_ok, hi1]
+          obtain ⟨r, hr, hri⟩ := cont .Many (vs ++ [seg o s.val t.val])
+            (by simp only [FoundSem] at hf ⊢; simp; omega)
+          refine ⟨r, by simpa using hr, ?_⟩
+          simpa [HttpSemantics.evaluatedValues] using hri
+      · simp only [Bool.not_eq_true] at hb
+        simp only [hb, Bool.false_eq_true, ↓reduceIte, bind_ok, hi1]
+        obtain ⟨r, hr, hri⟩ := cont found vs hf
+        exact ⟨r, hr, by simpa [HttpSemantics.evaluatedValues] using hri⟩
+    · have hlt : ¬ i < Slice.len l := by
+        intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
+      simp only [hlt, ↓reduceIte, semFrom_end o l _ _ (by omega : l.val.length ≤ i.val)]
+      exact ⟨found, rfl, by simpa [HttpSemantics.evaluatedValues] using hf⟩
+
+/-- `evaluated_one` tells the shared `evaluatedValues` of a word's name
+apart: none, exactly one (where its octets are), or more. -/
+theorem evaluated_one_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (w : fictionet_engine_http2.fields.Word) :
+    ∃ r, fictionet_engine_http2.fields.evaluated_one o l w = ok r ∧
+      FoundSem o r (HttpSemantics.evaluatedValues (sems o l) (HttpSemantics.ascii (wordText w))) := by
+  unfold fictionet_engine_http2.fields.evaluated_one
+  obtain ⟨r, hr, hri⟩ := evaluated_one_loop_spec o l w _ .Absent 0#usize 0#usize [] le_rfl
+    (by simp) rfl
+  exact ⟨r, hr, by rw [sems_eq]; simpa using hri⟩
+
+/-- The shared `decimal` fold is `num` on digit strings. -/
+theorem sem_fold (l : List U8) (hl : l.all isDigit = true) :
+    ∀ acc, l.foldl (fun n b => 10 * n + (b.val - 48)) acc = num acc l := by
+  induction l with
+  | nil => intro acc; rfl
+  | cons x l ih =>
+    intro acc
+    simp only [List.all_cons, Bool.and_eq_true] at hl
+    have hx := digit_of x hl.1
+    rw [List.foldl_cons, num_cons, ih hl.2]
+    congr 1; omega
+
+theorem digit_isDigit (x : U8) : HttpSemantics.digit x = isDigit x := by
+  simp [HttpSemantics.digit, isDigit]
+
+/-- The shared `decimal` and the H2 spec's `decimal` read the same number
+from engine octets. -/
+theorem sem_decimal (l : List U8) :
+    HttpSemantics.decimal l = Http2Spec.Interface.decimal (l.map octet) := by
+  rw [decimal_octets]
+  unfold HttpSemantics.decimal
+  have hd : l.all HttpSemantics.digit = l.all isDigit := by
+    congr 1
+  rw [hd]
+  by_cases h : (!l.isEmpty && l.all isDigit) = true
+  · simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+    simp only [h.1, h.2, Bool.not_false, Bool.and_self, ↓reduceIte, Bool.false_or,
+      Bool.not_true, Bool.false_eq_true, sem_fold l h.2]
+  · have h' : (l.isEmpty || !l.all isDigit) = true := by
+      cases he : l.isEmpty <;> cases ha : l.all isDigit <;> simp_all
+    simp only [Bool.not_eq_true] at h
+    simp only [h, Bool.false_eq_true, ↓reduceIte, h']
+
+/-- RFC 9110 section 15 and RFC 9113 section 8.3.2: a status `statusOf`
+accepts is exactly one the shared `parseStatus` reads, other than 101. -/
+theorem statusOf_parse (s : List U8) :
+    (statusOf (s.map octet) != 0) = (HttpSemantics.parseStatus s).any (fun n => n != 101) := by
+  unfold statusOf HttpSemantics.parseStatus
+  rw [← sem_decimal, List.length_map]
+  rcases Option.eq_none_or_eq_some (HttpSemantics.decimal s) with hd | ⟨n, hd⟩
+  · simp [hd]
+  · simp only [hd]
+    by_cases h3 : s.length = 3
+    · simp only [h3, bne_self_eq_false, Bool.false_or, beq_self_eq_true, ↓reduceIte,
+        Option.filter, HttpSemantics.statusValid]
+      by_cases hr : 100 ≤ n ∧ n ≤ 599
+      · have : (decide (100 ≤ n) && decide (n ≤ 599)) = true := by simp [hr]
+        simp only [this, ↓reduceIte, Option.any_some]
+        by_cases h1 : n = 101
+        · simp [h1]
+        · have : (decide (n < 100) || decide (599 < n) || n == 101) = false := by
+            simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, beq_eq_false_iff_ne]; omega
+          simp only [this, Bool.false_eq_true, ↓reduceIte]
+          have hn0 : n ≠ 0 := by omega
+          rw [Bool.eq_iff_iff]; simp only [bne_iff_ne, ne_eq]; exact ⟨fun _ => h1, fun _ => hn0⟩
+      · have : (decide (100 ≤ n) && decide (n ≤ 599)) = false := by
+          simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]; omega
+        have h2 : (decide (n < 100) || decide (599 < n) || n == 101) = true := by
+          simp only [Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq]; omega
+        simp [this, h2]
+    · have : (s.length == 3) = false := by simpa using h3
+      simp [h3, this]
+
+/-- RFC 9113 section 8.3.2: `response_pseudo` is the shared
+`responsePseudo`. -/
+theorem response_pseudo_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths) :
+    fictionet_engine_http2.fields.response_pseudo o l =
+      ok (HttpSemantics.responsePseudo (sems o l)) := by
+  unfold fictionet_engine_http2.fields.response_pseudo HttpSemantics.responsePseudo
+  obtain ⟨r, hr, hri⟩ := evaluated_one_spec o l .Status
+  simp only [wordText] at hri
+  rw [hr, bind_ok]
+  cases r with
+  | Absent => simp only [FoundSem] at hri; rw [hri]
+  | Many =>
+    simp only [FoundSem] at hri
+    generalize HttpSemantics.evaluatedValues (sems o l) (HttpSemantics.ascii ":status") = vs at hri ⊢
+    rcases vs with _ | ⟨a, _ | ⟨b, rest⟩⟩
+    · simp at hri
+    · simp at hri
+    · rfl
+  | One a b =>
+    obtain ⟨hab, hb, hvs⟩ := hri
+    rw [hvs]
+    obtain ⟨v, hv, hvv⟩ := status_spec o a b hab hb
+    simp only [hv, bind_ok, ok.injEq]
+    rw [← statusOf_parse, ← hvv]
+    rw [Bool.eq_iff_iff]
+    simp only [bne_iff_ne, ne_eq]
+    constructor
+    · intro h hh; apply h; exact UScalar.eq_of_val_eq (by rw [hh]; rfl)
+    · intro h hh; apply h; rw [hh]; rfl
+
+#print axioms response_pseudo_spec
 #print axioms pseudo_unique_spec
 #print axioms lower_spec
 #print axioms same_spec
