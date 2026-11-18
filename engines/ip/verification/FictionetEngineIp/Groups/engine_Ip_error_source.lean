@@ -15,6 +15,7 @@ public import FictionetEngineIp.Groups.engine_Config_own6
 public import FictionetEngineIp.Groups.engine_Config_anycast6
 public import FictionetEngineIp.Groups.types_Fifo_slot
 public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.wire_be128
 public import FictionetEngineIp.Groups.engine_quote_length
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -118,6 +119,7 @@ def engine.Ip.error_action
           let i2 ← if r.ipv6
                      then ok self.hop_limit
                      else ok self.ttl
+          let t ← bufferBufferInst.corecloneCloneInst.clone r.invoking.buf
           let i3 ←
             engine.outgoing_storage
               bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
@@ -126,6 +128,9 @@ def engine.Ip.error_action
                 destination,
                 tos := 0#u8,
                 hop_limit := i2,
+                options :=
+                  { buf := t, span := { start := 0#usize, «end» := 0#usize }
+                  },
                 message :=
                   {
                     kind := r.kind,
@@ -148,6 +153,9 @@ def engine.Ip.error_action
                  destination,
                  tos := 0#u8,
                  hop_limit := i2,
+                 options :=
+                   { buf := t, span := { start := 0#usize, «end» := 0#usize }
+                   },
                  message :=
                    {
                      kind := r.kind,
@@ -207,6 +215,7 @@ def engine.Ip.error_action
       let i2 ← if r.ipv6
                  then ok self.hop_limit
                  else ok self.ttl
+      let t ← bufferBufferInst.corecloneCloneInst.clone r.invoking.buf
       let i3 ←
         engine.outgoing_storage
           bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
@@ -215,6 +224,8 @@ def engine.Ip.error_action
             destination,
             tos := 0#u8,
             hop_limit := i2,
+            options :=
+              { buf := t, span := { start := 0#usize, «end» := 0#usize } },
             message :=
               {
                 kind := r.kind,
@@ -237,6 +248,8 @@ def engine.Ip.error_action
              destination,
              tos := 0#u8,
              hop_limit := i2,
+             options :=
+               { buf := t, span := { start := 0#usize, «end» := 0#usize } },
              message :=
                {
                  kind := r.kind,

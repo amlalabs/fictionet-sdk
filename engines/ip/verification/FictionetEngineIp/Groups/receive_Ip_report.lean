@@ -10,9 +10,9 @@ public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.types_Fifo_impl_len
-public import FictionetEngineIp.Groups.wire_be32
-public import FictionetEngineIp.Groups.engine_Ip_error_source
 public import FictionetEngineIp.Groups.wire_be16
+public import FictionetEngineIp.Groups.wire_be128
+public import FictionetEngineIp.Groups.engine_Ip_error_source
 public import FictionetEngineIp.Groups.receive_Ip_addressed6
 public import FictionetEngineIp.Groups.receive_payload_length6
 public import FictionetEngineIp.Groups.receive_Ip_may_report6

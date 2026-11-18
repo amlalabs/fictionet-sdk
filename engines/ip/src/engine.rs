@@ -153,6 +153,8 @@ pub struct IcmpOutgoing<B> {
     pub destination: Address,
     pub tos: u8,
     pub hop_limit: u8,
+    /// The IPv4 options it goes with (an Echo Reply's reflected ones).
+    pub options: Held<B>,
     pub message: IcmpOut<B>,
     pub fragment: bool,
 }
@@ -486,7 +488,7 @@ pub(crate) fn frame_storage<B: AsRef<[u8]>>(f: &Frame<B>) -> u64 {
 
 pub(crate) fn outgoing_storage<B: AsRef<[u8]>>(o: &IcmpOutgoing<B>) -> u64 {
     // Every message the engine originates carries its data after eight octets.
-    o.source.octets() + o.destination.octets() + o.message.data.len()
+    o.source.octets() + o.destination.octets() + o.options.len() + o.message.data.len()
 }
 
 pub(crate) fn reassembly_storage<B: AsRef<[u8]>>(r: &Reassembly<B>) -> u64 {
@@ -1951,6 +1953,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             destination,
             tos: 0,
             hop_limit: if r.ipv6 { self.hop_limit } else { self.ttl },
+            options: Held {
+                buf: data.buf.clone(),
+                span: fictionet_codec::parse::Span { start: 0, end: 0 },
+            },
             message: IcmpOut {
                 kind: r.kind,
                 code: r.code,

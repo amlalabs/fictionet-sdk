@@ -9,7 +9,7 @@ use crate::engine::{
     Control, Delivery, IcmpOut, IcmpOutgoing, Ip, Key, Output, Report, TransportError,
     delivery_storage, multicast4, multicast6, outgoing_storage,
 };
-use crate::options::{options_fault4, route_open4, stamp4, stamps4};
+use crate::options::{echo_options4, options_fault4, route_open4, stamp4, stamps4};
 use crate::types::{Address, END, Held, LinkCast};
 use crate::wire::{be16, be32, be128, byte_at};
 
@@ -272,10 +272,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             // 3.3.5); the datagram is not at its final destination.
             if route_open4(p, ihl) {
                 return self.refuse4(packet, total, ihl, link, 3, 5, 0);
-            }
-            // Not taken yet: an Echo with options (`echoOptions4`).
-            if (flags & 0x3fff == 0) & (p[9] == 1) & (total > ihl) & (byte_at(p, ihl) == 8) {
-                return false;
             }
         }
         if flags & 0x3fff != 0 {
@@ -580,7 +576,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// RFC 1122 3.2.2.6: Echo Reply to the sender (`IpSpec.echoReply4`).
+    /// RFC 1122 3.2.2.6: Echo Reply to the sender (`IpSpec.echoReply4`),
+    /// with the request's options reflected (`echoOptions4`): to the first
+    /// gateway of the reversed source route, if any, and with its data cut
+    /// to what fits beside the options.
     fn echo4(&mut self, c: Control<B>, release: usize) -> bool {
         let source = match c.spec_dest {
             Some(Address::V4(a)) => a,
@@ -600,9 +599,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             self.free_slot(release);
             return true;
         }
-        let fits = self.emtu_s4(source, sender, 0);
+        let reflected = echo_options4(c.header.bytes(), sender, source);
+        let area = reflected.0;
+        let destination = reflected.1;
+        let fits = self.emtu_s4(source, destination, 0);
         let mtu = if fits < 65535 { fits } else { 65535 };
-        let room = if mtu > 28 { mtu - 28 } else { 0 };
+        let used = 28 + 4 * (area.len as u64).div_ceil(4);
+        let room = if mtu > used { mtu - used } else { 0 };
         let bytes = c.bytes.bytes();
         let id_sequence = be32(bytes, 4);
         let length = c.bytes.len();
@@ -616,11 +619,28 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 end: start + taken as usize,
             },
         };
+        let kept = if area.len == 0 {
+            Held {
+                buf: c.bytes.buf.clone(),
+                span: Span { start: 0, end: 0 },
+            }
+        } else {
+            let mut draft = B::draft(area.len);
+            B::write(&mut draft, 0, &area.bytes[..area.len]);
+            Held {
+                buf: B::seal(draft),
+                span: Span {
+                    start: 0,
+                    end: area.len,
+                },
+            }
+        };
         let o = IcmpOutgoing {
             source: Address::V4(source),
-            destination: Address::V4(sender),
+            destination: Address::V4(destination),
             tos: 0,
             hop_limit: self.ttl,
+            options: kept,
             message: IcmpOut {
                 kind: 0,
                 code: 0,
@@ -942,6 +962,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             destination: Address::V6(sender),
             tos: 0,
             hop_limit: self.hop_limit,
+            options: Held {
+                buf: data.buf.clone(),
+                span: Span { start: 0, end: 0 },
+            },
             message: IcmpOut {
                 kind: 129,
                 code: 0,

@@ -10,11 +10,15 @@ public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_Config_valid_source4
 public import FictionetEngineIp.Groups.engine_slot_storage
-public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.options_octets
+public import FictionetEngineIp.Groups.engine_Ip_emtu_s4
 public import FictionetEngineIp.Groups.receive_Ip_outgoing
 public import FictionetEngineIp.Groups.receive_quoted_upper_loop
 public import FictionetEngineIp.Groups.receive_Ip_redirect4
+public import FictionetEngineIp.Groups.options_Reflected
+public import FictionetEngineIp.Groups.options_find_option4_loop
+public import FictionetEngineIp.Groups.options_Reflected_copy_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,6 +36,98 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
+/-- [fictionet_engine_ip::options::echo_options4]: loop 0:
+    Source: 'engines/ip/src/options.rs' -/
+@[rust_loop]
+def options.echo_options4_loop
+  (out : options.Reflected) (start : Std.Usize) (pointer : Std.Usize)
+  (o : Array Std.U8 4#usize) (k : Std.Usize) :
+  Result options.Reflected
+  := do
+  if k < 4#usize
+  then
+    let i ← start + pointer
+    let i1 ← i - 1#usize
+    let i2 ← i1 + k
+    let out1 ←
+      if i2 < 40#usize
+      then
+        do
+        let i3 ← Array.index_usize o k
+        let a ← Array.update out.bytes i2 i3
+        ok { out with bytes := a }
+      else ok out
+    let k1 ← k + 1#usize
+    options.echo_options4_loop out1 start pointer o k1
+  else ok out
+partial_fixpoint
+
+/-- [fictionet_engine_ip::options::echo_options4]:
+    Source: 'engines/ip/src/options.rs' -/
+def options.echo_options4
+  (h : Slice Std.U8) (sender : Std.U32) (me : Std.U32) :
+  Result (options.Reflected × Std.U32)
+  := do
+  let «end» := Slice.len h
+  let a := Array.repeat 40#usize 0#u8
+  let o ← options.first_route4 h «end»
+  let (out, destination) ←
+    match o with
+    | none => ok (({ bytes := a, len := 0#usize } : options.Reflected), sender)
+    | some p =>
+      do
+      let («at», len) := p
+      let (destination1, out1) ←
+        options.return_route4 h «at» len sender
+          { bytes := a, len := 0#usize }
+      ok (out1, destination1)
+  let o1 ← options.find_option4 h «end» 7#u8
+  match o1 with
+  | none =>
+    let o2 ← options.find_option4 h «end» 68#u8
+    match o2 with
+    | none => ok (out, destination)
+    | some p =>
+      let («at», len) := p
+      let out1 ← options.Reflected.copy out h «at» len
+      ok (out1, destination)
+  | some p =>
+    let («at», len) := p
+    let out1 ← options.Reflected.copy out h «at» len
+    let i ← «at» + 2#usize
+    let i1 ← wire.byte_at h i
+    let pointer ← lift (UScalar.cast .Usize i1)
+    let i2 ← pointer + 3#usize
+    if i2 <= len
+    then
+      let o2 ← options.octets me
+      let out2 ← options.echo_options4_loop out1 out.len pointer o2 0#usize
+      let i3 ← out.len + 2#usize
+      let out3 ←
+        if i3 < 40#usize
+        then
+          do
+          let i4 ← pointer + 4#usize
+          let i5 ← lift (UScalar.cast .U8 i4)
+          let a1 ← Array.update out2.bytes i3 i5
+          ok { out2 with bytes := a1 }
+        else ok out2
+      let o3 ← options.find_option4 h «end» 68#u8
+      match o3 with
+      | none => ok (out3, destination)
+      | some p1 =>
+        let (at1, len1) := p1
+        let out4 ← options.Reflected.copy out3 h at1 len1
+        ok (out4, destination)
+    else
+      let o2 ← options.find_option4 h «end» 68#u8
+      match o2 with
+      | none => ok (out1, destination)
+      | some p1 =>
+        let (at1, len1) := p1
+        let out2 ← options.Reflected.copy out1 h at1 len1
+        ok (out2, destination)
+
 /-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::echo4]:
     Source: 'engines/ip/src/receive.rs' -/
 def receive.Ip.echo4
@@ -52,12 +148,21 @@ def receive.Ip.echo4
         let b ← engine.Config.single_host4 self.config a2
         if b
         then
-          let fits ← engine.Ip.emtu_s4 bufferBufferInst self a1 a2 0#u8
+          let s ←
+            types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+              c.header
+          let (area, destination) ← options.echo_options4 s a2 a1
+          let fits ←
+            engine.Ip.emtu_s4 bufferBufferInst self a1 destination 0#u8
           let mtu ← if fits < 65535#u64
                       then ok fits
                       else ok 65535#u64
-          let room ← if mtu > 28#u64
-                       then mtu - 28#u64
+          let i ← lift (UScalar.cast .U64 area.len)
+          let i1 ← core.num.U64.div_ceil i 4#u64
+          let i2 ← 4#u64 * i1
+          let used ← 28#u64 + i2
+          let room ← if mtu > used
+                       then mtu - used
                        else ok 0#u64
           let bytes ←
             types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
@@ -74,20 +179,35 @@ def receive.Ip.echo4
                         else ok room
           let start ← c.bytes.span.start + 8#usize
           let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
-          let i ← lift (UScalar.cast .Usize taken)
-          let i1 ← start + i
+          let i3 ← lift (UScalar.cast .Usize taken)
+          let i4 ← start + i3
+          let (t1, i5) ←
+            if area.len = 0#usize
+            then ok (t, 0#usize)
+            else
+              do
+              let draft ← bufferBufferInst.draft area.len
+              let s1 ←
+                core.array.Array.index (core.ops.index.IndexSlice
+                  (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
+                  area.bytes { «end» := area.len }
+              let draft1 ← bufferBufferInst.write draft 0#usize s1
+              let t2 ← bufferBufferInst.«seal» draft1
+              ok (t2, area.len)
           receive.Ip.outgoing bufferBufferInst self
             {
               source := a,
-              destination := c.source,
+              destination := (types.Address.V4 destination),
               tos := 0#u8,
               hop_limit := self.ttl,
+              options :=
+                { buf := t1, span := { start := 0#usize, «end» := i5 } },
               message :=
                 {
                   kind := 0#u8,
                   code := 0#u8,
                   rest := id_sequence,
-                  data := { buf := t, span := { start, «end» := i1 } }
+                  data := { buf := t, span := { start, «end» := i4 } }
                 },
               fragment := false
             } release

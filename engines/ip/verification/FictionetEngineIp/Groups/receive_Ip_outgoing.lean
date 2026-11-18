@@ -94,12 +94,16 @@ def receive.Ip.echo6
             let id_sequence ← wire.be32 bytes 4#usize
             let start ← c.bytes.span.start + 8#usize
             let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
+            let t1 ← bufferBufferInst.corecloneCloneInst.clone t
             receive.Ip.outgoing bufferBufferInst self
               {
                 source := (types.Address.V6 a2),
                 destination := c.source,
                 tos := 0#u8,
                 hop_limit := self.hop_limit,
+                options :=
+                  { buf := t1, span := { start := 0#usize, «end» := 0#usize }
+                  },
                 message :=
                   {
                     kind := 129#u8,
@@ -116,12 +120,15 @@ def receive.Ip.echo6
           let id_sequence ← wire.be32 bytes 4#usize
           let start ← c.bytes.span.start + 8#usize
           let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
+          let t1 ← bufferBufferInst.corecloneCloneInst.clone t
           receive.Ip.outgoing bufferBufferInst self
             {
               source := c.destination,
               destination := c.source,
               tos := 0#u8,
               hop_limit := self.hop_limit,
+              options :=
+                { buf := t1, span := { start := 0#usize, «end» := 0#usize } },
               message :=
                 {
                   kind := 129#u8,

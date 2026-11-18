@@ -11,6 +11,7 @@ use crate::engine::{
     Frame, IcmpOutgoing, Ip, Key, Output, Recent, Route, Send, Sent, frame_storage, loopback4,
     multicast4, multicast6, outgoing_storage, output_storage, route_on, route_tos,
 };
+use crate::options::{put_options4, sendable_options4, strict_route4};
 use crate::types::{Address, END, Held};
 use crate::wire::{byte_at, put16, put32, put128};
 
@@ -29,6 +30,22 @@ struct Head {
     hop_limit: u8,
     dont_fragment: bool,
     id: u16,
+    /// The IPv4 options as asked (at most 40 octets), before padding and
+    /// the originating host's stamps.
+    options: [u8; 40],
+    options_len: usize,
+}
+
+/// The first 40 octets of `bytes` and how many there are (at most 40).
+fn options_of(bytes: &[u8]) -> ([u8; 40], usize) {
+    let mut out = [0u8; 40];
+    let len = if bytes.len() < 40 { bytes.len() } else { 40 };
+    let mut k = 0;
+    while k < len {
+        out[k] = bytes[k];
+        k += 1;
+    }
+    (out, len)
 }
 
 /// An ICMP message ready to go: its IP header fields, its data, its ICMP
@@ -36,14 +53,17 @@ struct Head {
 /// IPv6 error send credit.
 type Encoded<B> = (Head, Held<B>, [u8; 8], u64, bool);
 
-/// Writes the IPv4 header with its checksum (`IpSpec.Emits4`) or the IPv6
-/// header (`IpSpec.Emits6`) for `body` octets after it, and returns its length.
-fn write_head(out: &mut [u8; 72], h: &Head, body: usize) -> usize {
+/// Writes the IPv4 header with its options and checksum (`IpSpec.Emits4`:
+/// the options padded to IHL and stamped at `now`, `wireOptions4`) or the
+/// IPv6 header (`IpSpec.Emits6`) for `body` octets after it, and returns its
+/// length.
+fn write_head(out: &mut [u8; 72], h: &Head, body: usize, now: u64) -> usize {
     match (h.source, h.destination) {
         (Address::V4(source), Address::V4(destination)) => {
-            out[0] = 0x45;
+            let end = put_options4(out, &h.options[..h.options_len], now, source);
+            out[0] = 0x40 | (end / 4) as u8;
             out[1] = h.tos;
-            put16(out, 2, (20 + body) as u16);
+            put16(out, 2, (end + body) as u16);
             put16(out, 4, h.id);
             out[6] = if h.dont_fragment { 0x40 } else { 0 };
             out[7] = 0;
@@ -53,9 +73,9 @@ fn write_head(out: &mut [u8; 72], h: &Head, body: usize) -> usize {
             out[11] = 0;
             put32(out, 12, source);
             put32(out, 16, destination);
-            let sum = checksum::internet(&out[..20]);
+            let sum = checksum::internet(&out[..end]);
             put16(out, 10, sum);
-            20
+            end
         }
         (Address::V6(source), Address::V6(destination)) => {
             out[0] = 0x60 | (h.tos >> 4);
@@ -142,7 +162,26 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// Whether an IPv4 send may go out whole (`IpSpec.Sendable4`, no options).
+    /// Where the header of an IPv4 send with options `asked` ends, when they may
+    /// be sent (`IpSpec.Sendable4`, RFC 791 3.1): at most 40 octets, valid
+    /// as they go on the wire (`wireOptions4`, `SendOptions4`), and a strict
+    /// route only to a connected destination (RFC 1122 3.2.1.8(c)).
+    fn header_end4(&self, asked: &[u8], source: u32, destination: u32) -> Option<usize> {
+        if asked.len() > 40 {
+            return None;
+        }
+        let mut wire = [0u8; 72];
+        let end = put_options4(&mut wire, asked, self.now, source);
+        if !sendable_options4(&wire[..], end) {
+            return None;
+        }
+        if strict_route4(&wire[..], end) & !self.config.connected4(source, destination) {
+            return None;
+        }
+        Some(end)
+    }
+
+    /// Whether an IPv4 send may go out whole (`IpSpec.Sendable4`).
     fn sendable4(&self, r: &Send<B>, source: u32, destination: u32) -> bool {
         let local = self.config.local4(source) | (r.initializing & (source >> 24 == 0));
         if !local {
@@ -166,7 +205,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if let Some(0) = r.hop_limit {
             return false;
         }
-        let length = 20 + r.payload.len();
+        let end = match self.header_end4(r.options.bytes(), source, destination) {
+            Some(end) => end,
+            None => return false,
+        };
+        let length = end as u64 + r.payload.len();
         let emtu = self.emtu_s4(source, destination, r.tos);
         let cap = if emtu < 65535 { emtu } else { 65535 };
         if length > cap {
@@ -242,12 +285,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// A send from the transport (`Message.send`): out whole when it may,
-    /// refused when it may not. Not taken yet: a send with options, and one
-    /// that needs fragmenting.
+    /// refused when it may not. Not taken yet: one that needs fragmenting.
     pub(crate) fn send(&mut self, r: Send<B>) -> bool {
-        if !r.options.is_empty() {
-            return false;
-        }
+        let wanted = options_of(r.options.bytes());
         match (r.source, r.destination) {
             (Address::V4(s), Address::V4(d)) => {
                 if self.sendable4(&r, s, d) {
@@ -270,6 +310,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                         },
                         dont_fragment: r.dont_fragment,
                         id,
+                        options: wanted.0,
+                        options_len: wanted.1,
                     };
                     return self.transmit(head, r.payload, None, 0);
                 }
@@ -279,7 +321,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 if r.payload.len() > 65535 {
                     return false;
                 }
-                if self.sendable6(&r, s, d) {
+                // `Sendable6`: IPv6 sends carry no IPv4 options.
+                if r.options.is_empty() & self.sendable6(&r, s, d) {
                     let head = Head {
                         source: r.source,
                         destination: r.destination,
@@ -291,6 +334,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                         },
                         dont_fragment: true,
                         id: 0,
+                        options: [0u8; 40],
+                        options_len: 0,
                     };
                     return self.transmit(head, r.payload, None, 0);
                 }
@@ -323,7 +368,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             head_len: 0,
             body,
         };
-        let length = write_head(&mut frame.head, &head, extra + frame.body.len() as usize);
+        let length = write_head(
+            &mut frame.head,
+            &head,
+            extra + frame.body.len() as usize,
+            self.now,
+        );
         if let Some(header) = icmp {
             let mut k = 0;
             while k < 8 {
@@ -450,8 +500,20 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     fn icmp_routable(&self, o: &IcmpOutgoing<B>) -> bool {
-        if let Address::V4(d) = o.destination {
+        if let (Address::V4(s), Address::V4(d)) = (o.source, o.destination) {
             if (d >> 24 == 0) | loopback4(d) {
+                return false;
+            }
+            // RFC 791 3.1: the first hop of a Strict Source Route is
+            // directly reachable.
+            let (wanted, len) = options_of(o.options.bytes());
+            let mut area = [0u8; 72];
+            let mut k = 0;
+            while k < len {
+                area[20 + k] = wanted[k];
+                k += 1;
+            }
+            if strict_route4(&area[..], 20 + len) & !self.config.connected4(s, d) {
                 return false;
             }
         }
@@ -519,7 +581,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 if (d >> 24 == 0) | loopback4(d) {
                     return None;
                 }
-                if 20 + size > self.emtu_s4(s, d, o.tos) {
+                let words = o.options.len().div_ceil(4);
+                if 20 + 4 * words + size > self.emtu_s4(s, d, o.tos) {
                     return None;
                 }
                 match self.fresh_id() {
@@ -559,6 +622,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let value = sum.value();
         header[2] = (value >> 8) as u8;
         header[3] = value as u8;
+        let wanted = options_of(o.options.bytes());
         let head = Head {
             source: o.source,
             destination: o.destination,
@@ -567,6 +631,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             hop_limit: o.hop_limit,
             dont_fragment: ipv6,
             id,
+            options: wanted.0,
+            options_len: wanted.1,
         };
         Some((
             head,
@@ -680,10 +746,7 @@ fn request_of<B: Clone>(o: &IcmpOutgoing<B>) -> Send<B> {
         tos: o.tos,
         hop_limit: Some(o.hop_limit),
         dont_fragment: false,
-        options: Held {
-            buf: o.message.data.buf.clone(),
-            span: Span { start: 0, end: 0 },
-        },
+        options: o.options.clone(),
         payload: o.message.data.clone(),
         receiver_limit: Some(65535),
         initializing: false,

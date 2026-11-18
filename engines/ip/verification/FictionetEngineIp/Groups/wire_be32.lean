@@ -40,27 +40,4 @@ def wire.be32 (p : Slice Std.U8) (i : Std.Usize) : Result Std.U32 := do
   let i12 ← lift (i10 ||| i11)
   ok (i12 ||| d)
 
-/-- [fictionet_engine_ip::wire::be128]:
-    Source: 'engines/ip/src/wire.rs' -/
-def wire.be128 (p : Slice Std.U8) (i : Std.Usize) : Result Std.U128 := do
-  let i1 ← wire.be32 p i
-  let i2 ← lift (UScalar.cast .U64 i1)
-  let i3 ← i2 <<< 32#i32
-  let i4 ← i + 4#usize
-  let i5 ← wire.be32 p i4
-  let i6 ← lift (UScalar.cast .U64 i5)
-  let high ← lift (i3 ||| i6)
-  let i7 ← i + 8#usize
-  let i8 ← wire.be32 p i7
-  let i9 ← lift (UScalar.cast .U64 i8)
-  let i10 ← i9 <<< 32#i32
-  let i11 ← i + 12#usize
-  let i12 ← wire.be32 p i11
-  let i13 ← lift (UScalar.cast .U64 i12)
-  let low ← lift (i10 ||| i13)
-  let i14 ← lift (UScalar.cast .U128 high)
-  let i15 ← i14 <<< 64#i32
-  let i16 ← lift (UScalar.cast .U128 low)
-  ok (i15 ||| i16)
-
 end fictionet_engine_ip

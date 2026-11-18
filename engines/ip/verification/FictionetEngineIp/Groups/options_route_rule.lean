@@ -2,23 +2,15 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.engine_Key
-public import FictionetEngineIp.Groups.types_LinkCast
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.types_END
-public import FictionetEngineIp.Groups.wire_be32
-public import FictionetEngineIp.Groups.wire_be16
-public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast_eq
-public import FictionetEngineIp.Groups.receive_well_formed4
+public import FictionetEngineIp.Groups.engine_Config_same_net4
 public import FictionetEngineIp.Groups.options_option_end
-public import FictionetEngineIp.Groups.receive_Ip_may_report4
-public import FictionetEngineIp.Groups.receive_Ip_too_big_missing4
-public import FictionetEngineIp.Groups.receive_Ip_refuse4
-public import FictionetEngineIp.Groups.reassembly_Ip_slot_is
-public import FictionetEngineIp.Groups.reassembly_Piece
-public import FictionetEngineIp.Groups.options_open_route
-public import FictionetEngineIp.Groups.options_earlier
+public import FictionetEngineIp.Groups.options_put_options4_loop0
+public import FictionetEngineIp.Groups.options_strict_route4_loop
+public import FictionetEngineIp.Groups.options_nonzero_loop
+public import FictionetEngineIp.Groups.options_security_level
+public import FictionetEngineIp.Groups.options_once_bit
 public import FictionetEngineIp.Groups.options_framing_fault
 public import FictionetEngineIp.Groups.options_timestamp_rule
 @[expose] public section
@@ -73,7 +65,9 @@ def options.route_rule
 /-- [fictionet_engine_ip::options::option_rule]:
     Source: 'engines/ip/src/options.rs' -/
 def options.option_rule
-  (h : Slice Std.U8) («at» : Std.Usize) : Result Std.Usize := do
+  (h : Slice Std.U8) («at» : Std.Usize) (sending : Bool) :
+  Result Std.Usize
+  := do
   let kind ← wire.byte_at h «at»
   let i ← «at» + 1#usize
   let i1 ← wire.byte_at h i
@@ -82,7 +76,7 @@ def options.option_rule
   then ok 0#usize
   else
     if kind = 68#u8
-    then options.timestamp_rule h «at» len
+    then options.timestamp_rule h «at» len sending
     else
       if ((kind = 131#u8) || (kind = 137#u8)) || (kind = 7#u8)
       then options.route_rule h «at» len
@@ -90,201 +84,73 @@ def options.option_rule
            then ok i
            else ok 0#usize
 
-/-- [fictionet_engine_ip::options::options_fault4]: loop 0:
+/-- [fictionet_engine_ip::options::sendable_options4]: loop 0:
     Source: 'engines/ip/src/options.rs' -/
 @[rust_loop]
-def options.options_fault4_loop
-  (h : Slice Std.U8) (ihl : Std.Usize) («at» : Std.Usize) (first : Std.Usize)
-  :
-  Result (Option Std.Usize)
+def options.sendable_options4_loop
+  (h : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize) (seen : Std.U8)
+  (bad : Bool) :
+  Result (Std.U8 × Bool)
   := do
-  if «at» < ihl
+  if «at» < «end»
   then
-    let fault ← options.framing_fault h ihl «at»
-    if fault != 0#usize
-    then ok (some fault)
+    let i ← options.framing_fault h «end» «at»
+    if i != 0#usize
+    then options.sendable_options4_loop h «end» «end» seen true
     else
-      let i ← options.option_rule h «at»
-      let first1 ← options.earlier first i
-      let at1 ← options.option_end h ihl «at»
-      options.options_fault4_loop h ihl at1 first1
-  else if first = 0#usize
-       then ok none
-       else ok (some first)
+      let i1 ← wire.byte_at h «at»
+      if i1 = 0#u8
+      then
+        let i2 ← «at» + 1#usize
+        let b ← options.nonzero h i2 «end»
+        options.sendable_options4_loop h «end» «end» seen (bad || b)
+      else
+        let i2 ← options.option_rule h «at» true
+        let b ← options.unsendable h «at»
+        let bit ← options.once_bit h «at»
+        let i3 ← lift (seen &&& bit)
+        let seen1 ← lift (seen ||| bit)
+        let at1 ← options.option_end h «end» «at»
+        options.sendable_options4_loop h «end» at1 seen1 (((bad || (i2 !=
+          0#usize)) || b) || (i3 != 0#u8))
+  else ok (seen, bad)
 partial_fixpoint
 
-/-- [fictionet_engine_ip::options::options_fault4]:
+/-- [fictionet_engine_ip::options::sendable_options4]:
     Source: 'engines/ip/src/options.rs' -/
-@[reducible]
-def options.options_fault4
-  (h : Slice Std.U8) (ihl : Std.Usize) : Result (Option Std.Usize) := do
-  options.options_fault4_loop h ihl 20#usize 0#usize
+def options.sendable_options4
+  (h : Slice Std.U8) («end» : Std.Usize) : Result Bool := do
+  let (seen, bad) ←
+    options.sendable_options4_loop h «end» 20#usize 0#u8 false
+  let i ← lift (seen &&& 6#u8)
+  ok ((¬ bad) && (i != 6#u8))
 
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::packet4]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.packet4
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::header_end4]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.header_end4
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (packet : B) (link : types.LinkCast) :
-  Result (Bool × (engine.Ip B Q S F H))
+  (self : engine.Ip B Q S F H) (asked : Slice Std.U8) (source : Std.U32)
+  (destination : Std.U32) :
+  Result (Option Std.Usize)
   := do
-  let s ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
-  let o ← receive.well_formed4 s
-  match o with
-  | none => ok (true, self)
-  | some lengths =>
-    let (ihl, total) := lengths
-    let source ← wire.be32 s 12#usize
-    let destination ← wire.be32 s 16#usize
-    let b ←
-      receive.Ip.addressed4 bufferBufferInst self source destination link
+  let i := Slice.len asked
+  if i > 40#usize
+  then ok none
+  else
+    let wire := Array.repeat 72#usize 0#u8
+    let («end», wire1) ← options.put_options4 wire asked self.now source
+    let s ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeFullSlice Std.U8)) wire1 ()
+    let b ← options.sendable_options4 s «end»
     if b
     then
-      let flags ← wire.be16 s 6#usize
-      if ihl != 20#usize
-      then
-        let o1 ← options.options_fault4 s ihl
-        match o1 with
-        | none =>
-          let b1 ← options.route_open4 s ihl
-          if b1
-          then
-            receive.Ip.refuse4 bufferBufferInst self packet total ihl link 3#u8
-              5#u8 0#usize
-          else
-            let i ← lift (flags &&& 16383#u16)
-            let i1 ← Slice.index_usize s 9#usize
-            let i2 ← wire.byte_at s ihl
-            if (((i = 0#u16) && (i1 = 1#u8)) && (total > ihl)) && (i2 = 8#u8)
-            then ok (false, self)
-            else
-              let i3 ← lift (flags &&& 16383#u16)
-              if i3 != 0#u16
-              then
-                reassembly.Ip.fragment4 bufferBufferInst self packet ihl total
-                  link
-              else
-                if i1 = 1#u8
-                then
-                  let s1 ←
-                    core.slice.index.Slice.index
-                      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
-                      { start := ihl, «end» := total }
-                  let b2 ←
-                    receive.Ip.too_big_missing4 bufferBufferInst self s1
-                  if b2
-                  then ok (false, self)
-                  else
-                    let t ← bufferBufferInst.corecloneCloneInst.clone packet
-                    let (b3, self1) ←
-                      receive.Ip.whole4 bufferBufferInst self t ihl total link
-                        types.END
-                    if b3
-                    then ok (true, self1)
-                    else
-                      let i4 ← lift (flags &&& 16384#u16)
-                      if i4 = 0#u16
-                      then
-                        let i5 ← wire.be16 s 4#usize
-                        let found ←
-                          reassembly.Ip.slot_of bufferBufferInst self1
-                            (engine.Key.V4 source destination i1 i5)
-                        if found < S
-                        then
-                          let (_, self2) ←
-                            receive.Ip.whole4 bufferBufferInst self1 packet ihl
-                              total link found
-                          ok (true, self2)
-                        else ok (true, self1)
-                      else ok (true, self1)
-                else
-                  let t ← bufferBufferInst.corecloneCloneInst.clone packet
-                  let (b2, self1) ←
-                    receive.Ip.whole4 bufferBufferInst self t ihl total link
-                      types.END
-                  if b2
-                  then ok (true, self1)
-                  else
-                    let i4 ← lift (flags &&& 16384#u16)
-                    if i4 = 0#u16
-                    then
-                      let i5 ← wire.be16 s 4#usize
-                      let found ←
-                        reassembly.Ip.slot_of bufferBufferInst self1
-                          (engine.Key.V4 source destination i1 i5)
-                      if found < S
-                      then
-                        let (_, self2) ←
-                          receive.Ip.whole4 bufferBufferInst self1 packet ihl
-                            total link found
-                        ok (true, self2)
-                      else ok (true, self1)
-                    else ok (true, self1)
-        | some pointer =>
-          receive.Ip.refuse4 bufferBufferInst self packet total ihl link 12#u8
-            0#u8 pointer
-      else
-        let i ← lift (flags &&& 16383#u16)
-        if i != 0#u16
-        then
-          reassembly.Ip.fragment4 bufferBufferInst self packet ihl total link
-        else
-          let i1 ← Slice.index_usize s 9#usize
-          if i1 = 1#u8
-          then
-            let s1 ←
-              core.slice.index.Slice.index
-                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
-                { start := ihl, «end» := total }
-            let b1 ← receive.Ip.too_big_missing4 bufferBufferInst self s1
-            if b1
-            then ok (false, self)
-            else
-              let t ← bufferBufferInst.corecloneCloneInst.clone packet
-              let (b2, self1) ←
-                receive.Ip.whole4 bufferBufferInst self t ihl total link
-                  types.END
-              if b2
-              then ok (true, self1)
-              else
-                let i2 ← lift (flags &&& 16384#u16)
-                if i2 = 0#u16
-                then
-                  let i3 ← wire.be16 s 4#usize
-                  let found ←
-                    reassembly.Ip.slot_of bufferBufferInst self1 (engine.Key.V4
-                      source destination i1 i3)
-                  if found < S
-                  then
-                    let (_, self2) ←
-                      receive.Ip.whole4 bufferBufferInst self1 packet ihl total
-                        link found
-                    ok (true, self2)
-                  else ok (true, self1)
-                else ok (true, self1)
-          else
-            let t ← bufferBufferInst.corecloneCloneInst.clone packet
-            let (b1, self1) ←
-              receive.Ip.whole4 bufferBufferInst self t ihl total link
-                types.END
-            if b1
-            then ok (true, self1)
-            else
-              let i2 ← lift (flags &&& 16384#u16)
-              if i2 = 0#u16
-              then
-                let i3 ← wire.be16 s 4#usize
-                let found ←
-                  reassembly.Ip.slot_of bufferBufferInst self1 (engine.Key.V4
-                    source destination i1 i3)
-                if found < S
-                then
-                  let (_, self2) ←
-                    receive.Ip.whole4 bufferBufferInst self1 packet ihl total
-                      link found
-                  ok (true, self2)
-                else ok (true, self1)
-              else ok (true, self1)
-    else ok (true, self)
+      let b1 ← options.strict_route4 s «end»
+      let b2 ← engine.Config.connected4 self.config source destination
+      if b1 && (¬ b2)
+      then ok none
+      else ok (some «end»)
+    else ok none
 
 end fictionet_engine_ip

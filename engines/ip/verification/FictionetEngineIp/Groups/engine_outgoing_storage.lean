@@ -31,7 +31,9 @@ def engine.outgoing_storage
   let i ← types.Address.octets o.source
   let i1 ← types.Address.octets o.destination
   let i2 ← i + i1
-  let i3 ← types.Held.len coreconvertAsRefBSliceU8Inst o.message.data
-  i2 + i3
+  let i3 ← types.Held.len coreconvertAsRefBSliceU8Inst o.options
+  let i4 ← i2 + i3
+  let i5 ← types.Held.len coreconvertAsRefBSliceU8Inst o.message.data
+  i4 + i5
 
 end fictionet_engine_ip

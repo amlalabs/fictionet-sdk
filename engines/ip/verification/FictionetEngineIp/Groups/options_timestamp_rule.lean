@@ -22,7 +22,7 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::options::timestamp_rule]:
     Source: 'engines/ip/src/options.rs' -/
 def options.timestamp_rule
-  (h : Slice Std.U8) («at» : Std.Usize) (len : Std.Usize) :
+  (h : Slice Std.U8) («at» : Std.Usize) (len : Std.Usize) (sending : Bool) :
   Result Std.Usize
   := do
   if len < 4#usize
@@ -52,12 +52,13 @@ def options.timestamp_rule
           else
             let i5 ← pointer + entry
             let i6 ← i5 - 1#usize
-            if i6 > len
+            if (¬ sending) && (i6 > len)
             then ok i
             else ok 0#usize
-        else let i3 ← flags / 16#u8
-             if i3 = 15#u8
-             then ok i2
-             else ok 0#usize
+        else
+          let i3 ← flags / 16#u8
+          if (¬ sending) && (i3 = 15#u8)
+          then ok i2
+          else ok 0#usize
 
 end fictionet_engine_ip

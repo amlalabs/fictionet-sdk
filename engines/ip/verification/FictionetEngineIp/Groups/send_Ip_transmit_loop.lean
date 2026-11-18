@@ -27,6 +27,7 @@ public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.send_Ip_recent_full
 public import FictionetEngineIp.Groups.engine_Ip_route_loop
 public import FictionetEngineIp.Groups.send_Head
+public import FictionetEngineIp.Groups.options_put_options4_loop0
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -86,7 +87,7 @@ def send.Ip.transmit
       types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst body
     let i1 ← lift (UScalar.cast .Usize i)
     let i2 ← extra + i1
-    let (length, a1) ← send.write_head a head i2
+    let (length, a1) ← send.write_head a head i2 self.now
     match icmp with
     | none =>
       let i3 ← length + extra

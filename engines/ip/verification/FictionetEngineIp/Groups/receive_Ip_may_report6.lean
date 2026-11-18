@@ -6,7 +6,7 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.engine_multicast6
 public import FictionetEngineIp.Groups.engine_Config_anycast6
-public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.wire_be128
 public import FictionetEngineIp.Groups.receive_quoted_upper_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -16,8 +16,8 @@ public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.engine_Ip_handle_of
 public import FictionetEngineIp.Groups.receive_Ip_report
 public import FictionetEngineIp.Groups.receive_valid_icmp4
-public import FictionetEngineIp.Groups.receive_Ip_echo4
-public import FictionetEngineIp.Groups.options_option_end
+public import FictionetEngineIp.Groups.options_echo_options4_loop
+public import FictionetEngineIp.Groups.options_stamped_here
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

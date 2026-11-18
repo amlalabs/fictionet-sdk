@@ -42,8 +42,8 @@ def send.request_of
   let i ← if ipv6
             then ok 58#u8
             else ok 1#u8
-  let t ← corecloneCloneInst.clone o.message.data.buf
-  let h ←
+  let h ← types.Held.Insts.CoreCloneClone.clone corecloneCloneInst o.options
+  let h1 ←
     types.Held.Insts.CoreCloneClone.clone corecloneCloneInst o.message.data
   ok
     {
@@ -53,8 +53,8 @@ def send.request_of
       tos := o.tos,
       hop_limit := (some o.hop_limit),
       dont_fragment := false,
-      options := { buf := t, span := { start := 0#usize, «end» := 0#usize } },
-      payload := h,
+      options := h,
+      payload := h1,
       receiver_limit := (some 65535#u32),
       initializing := false
     }
