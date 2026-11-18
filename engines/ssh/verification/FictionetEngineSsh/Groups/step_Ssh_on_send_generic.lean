@@ -8,6 +8,7 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.step_Observation
+public import FictionetEngineSsh.Groups.step_is_generic
 public import FictionetEngineSsh.Groups.step_Ssh_transport_room
 public import FictionetEngineSsh.Groups.step_Ssh_fits
 @[expose] public section
@@ -48,46 +49,13 @@ def step.Ssh.on_send_generic
           self
       if b
       then
-        let generic ←
-          match m with
-          | types.Msg.Disconnect _ _ _ => ok false
-          | types.Msg.Ignore _ => ok true
-          | types.Msg.Unimplemented _ => ok false
-          | types.Msg.Debug _ _ _ => ok true
-          | types.Msg.ServiceRequest _ => ok false
-          | types.Msg.ServiceAccept _ => ok false
-          | types.Msg.Kexinit _ => ok false
-          | types.Msg.Newkeys => ok false
-          | types.Msg.KexdhInit _ => ok false
-          | types.Msg.KexdhReply _ _ _ => ok false
-          | types.Msg.UserauthRequest _ => ok false
-          | types.Msg.UserauthFailure _ _ => ok false
-          | types.Msg.UserauthFailureMethods _ _ => ok false
-          | types.Msg.UserauthSuccess => ok false
-          | types.Msg.UserauthBanner _ _ => ok false
-          | types.Msg.UserauthPkOk _ _ => ok false
-          | types.Msg.UserauthPasswdChangereq _ _ => ok false
-          | types.Msg.GlobalRequest _ _ => ok false
-          | types.Msg.RequestSuccess _ => ok false
-          | types.Msg.RequestFailure => ok false
-          | types.Msg.ChannelOpen _ _ _ _ => ok false
-          | types.Msg.ChannelOpenConfirmation _ _ _ _ _ => ok false
-          | types.Msg.ChannelOpenFailure _ _ _ _ => ok false
-          | types.Msg.ChannelWindowAdjust _ _ => ok false
-          | types.Msg.ChannelData _ _ => ok false
-          | types.Msg.ChannelExtendedData _ _ _ => ok false
-          | types.Msg.ChannelEof _ => ok false
-          | types.Msg.ChannelClose _ => ok false
-          | types.Msg.ChannelRequest _ _ _ => ok false
-          | types.Msg.ChannelSuccess _ => ok false
-          | types.Msg.ChannelFailure _ => ok false
-          | types.Msg.Unrecognized _ _ => ok false
-        if generic
+        let b1 ← step.is_generic m
+        if b1
         then
-          let b1 ←
+          let b2 ←
             step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
               self m
-          if b1
+          if b2
           then
             let (_, r) ← ring.Ring.push self.transport_ready m
             ok (step.Observation.None, { self with transport_ready := r })
