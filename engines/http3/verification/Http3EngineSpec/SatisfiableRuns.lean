@@ -48,6 +48,14 @@ theorem delivered_fields_valid : RequestFields deliveredFields serverConfig.http
   refine ⟨⟨by decide +kernel, by decide +kernel, fun _ => Or.inl (by decide +kernel)⟩, ?_⟩
   decide +kernel
 
+/-- The receiver's grammar admits the delivered request: the common field
+grammar, the request pseudo-header rules, and no Content-Length to reject. -/
+theorem delivered_fields_receivable :
+    ReceivingRequestFields deliveredFields serverConfig.http.mandatoryAuthority := by
+  refine ⟨⟨delivered_fields_valid.1.1, delivered_fields_valid.1.2.1⟩, delivered_fields_valid.2, ?_⟩
+  unfold ReceivedFieldLength
+  decide +kernel
+
 theorem first_section_ready : SectionReady t1 0 := by
   intro row found
   have same : t1.streams 0 = some requestStream := by decide
@@ -65,7 +73,7 @@ theorem delivered_headers :
   have decoded : decodeSection serverConfig.staticTable t1.qpack.decoding deliveredSection =
       some (grammarGet, []) := by decide +kernel
   have push : PushReady t1 requestStream := by intro id h; cases h
-  have fields := delivered_fields_valid
+  have fields := delivered_fields_receivable
   have limit : ¬ ∃ maximum, (settingsValues serverConfig.localSettings).fields = some maximum ∧
       maximum < fieldSize grammarGet := by
     simp [settingsValues, serverConfig]
@@ -169,6 +177,58 @@ theorem delivered_retire_selected :
   have current : deliveredStartup.restartPending = none := by decide +kernel
   simp [dispatch, pending, decoder, live, current, chosen]
 
+/-- A complete peer frame is the protocol parse of its octets: the step's
+event carries the frame the parsers decoded from `raw`. -/
+theorem frame_step {c : Config} {s : Connection} {id : Nat} {raw : Http3Spec.RawFrame}
+    {limits : Qpack.Limits} {row : Stream} {frame : Frame} (duplicates excess repair : Bool)
+    (found : s.streams id = some row) (source : FramedSource row)
+    (typeBound : VarInt raw.type) (lengthBound : VarInt raw.payload.length)
+    (decoded : decodePeerFrame limits c s row raw = .ok frame) (ready : FrameReady s id frame) :
+    CoreStep c s (.frame id frame duplicates excess repair)
+      (receiveFrame c s id frame duplicates excess repair) := by
+  have same : decodedPeerFrame limits c s row raw = frame := by
+    simp only [decodedPeerFrame, decoded, Except.toOption, Option.getD_some]
+  have core := CoreStep.frame (c := c) s id raw limits row duplicates excess repair found source
+    typeBound lengthBound (by rw [decoded]; rfl) (by rw [same]; exact ready)
+  rwa [same] at core
+
+/-- The delivered request's actual HEADERS payload: the prefix (Required
+Insert Count 0, Base 0), then each field as a literal with a literal name,
+without Huffman coding (RFC 9204 sections 4.5.1 and 4.5.6). -/
+def deliveredPayload : Bytes :=
+  [0, 0] ++ [0x27, 0] ++ ascii ":method" ++ [3] ++ ascii "GET" ++
+    [0x27, 0] ++ ascii ":scheme" ++ [5] ++ ascii "https" ++
+    [0x27, 3] ++ ascii ":authority" ++ [9] ++ ascii "[::1]:443" ++
+    [0x25] ++ ascii ":path" ++ [8] ++ ascii "/p?q=%20"
+
+def deliveredFrameWire : Http3Spec.RawFrame := ⟨1, deliveredPayload⟩
+
+theorem deliveredFrame_decoded :
+    decodePeerFrame Qpack.floorLimits serverConfig t1 requestStream deliveredFrameWire =
+      .ok (.headers deliveredSection) := by
+  have parsed : Qpack.Interface.readSection Qpack.floorLimits deliveredPayload =
+      .ok (⟨0, false, 0⟩, deliveredSection.lines) := by decide +kernel
+  change decodePeerFields Qpack.floorLimits serverConfig t1 requestStream
+    (.headers ⟨0, 0, 0, false, 0, []⟩) deliveredPayload = _
+  simp only [decodePeerFields, requestStream, placementError, Bool.true_and,
+    Bool.false_or, Bool.and_self, parsed, Frame.withSection]
+  rfl
+
+theorem peerOpen_t0_step : CoreStep serverConfig t0 (.peerOpen 0) t1 := by
+  have core := CoreStep.peerOpen (c := serverConfig) t0 0
+    ⟨by unfold ProviderStreamId VarInt; decide, by decide⟩
+    ⟨rfl, by intro push previous found; change (none : Option Push) = some previous at found; cases found⟩
+    (by decide)
+  rwa [peerOpen_t0] at core
+
+theorem headers_t1_step :
+    CoreStep serverConfig t1 (.frame 0 (.headers deliveredSection) false false false) deliveredHeaders := by
+  have core := frame_step (c := serverConfig) false false false
+    (show t1.streams 0 = some requestStream by decide) ⟨rfl, Or.inr (Or.inl rfl)⟩
+    (by unfold VarInt deliveredFrameWire; decide) (by unfold VarInt; decide +kernel)
+    deliveredFrame_decoded first_section_ready
+  rwa [delivered_headers] at core
+
 /-- One concrete core edge, including reservation and the actual commit. -/
 theorem model_core_edge {c : Config} {before after : Connection} {event : Event}
     (live : before.closed = false) (restart : before.restartPending = none)
@@ -201,36 +261,39 @@ theorem delivery_model_run :
       unfold Output.Bounded <;> decide +kernel
   obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := fits
   have e1 := model_core_edge (by decide) (by decide) (by decide)
-    (CoreStep.peerOpen (c := serverConfig) t0 0) rfl (by rw [peerOpen_t0]; decide)
-    (by rwa [peerOpen_t0])
-  rw [peerOpen_t0] at e1
+    peerOpen_t0_step peerOpen_t0 (by decide) b1
   have e2 := model_core_edge (by decide) (by decide) (by decide)
-    (CoreStep.frame (c := serverConfig) t1 0 (.headers deliveredSection) false false false first_section_ready)
-    rfl (by rw [delivered_headers]; decide +kernel) (by rwa [delivered_headers])
-  rw [delivered_headers] at e2
+    headers_t1_step delivered_headers (by decide +kernel) b2
+  have found : deliveredHeaders.streams 0 = some deliveredRow := by decide +kernel
   have ready : DataReady deliveredHeaders 0 := by
     intro r h
-    have found : deliveredHeaders.streams 0 = some deliveredRow := by decide +kernel
     rw [found] at h
     cases h
     exact ⟨rfl, fun _ h => nomatch h⟩
   have e3 := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (CoreStep.dataChunk (c := serverConfig) deliveredHeaders 0 [65, 66] ready)
+    (CoreStep.dataChunk (c := serverConfig) deliveredHeaders 0 [65, 66] (by unfold VarInt; decide)
+      ⟨deliveredRow, found, rfl, Or.inr (Or.inl rfl)⟩ ready)
     rfl (by rw [delivered_data]; decide +kernel) (by rwa [delivered_data])
   rw [delivered_data] at e3
   have finishComputed : receiveFinish serverConfig deliveredData 0 = deliveredFinish := by
     simp [receiveFinish, processFinish, deliveredData, deliveredHeaders, putStream, emit,
       deliveredRow, requestStream, LengthComplete, deliveredFinish, finishedRow]
   have stopComputed : receiveStop serverConfig deliveredFinish 0 .noError = deliveredStop := by
-    simp [receiveStop, deliveredFinish, putStream, emit, finishedRow, deliveredRow, requestStream,
-      peerCode, serverConfig, deliveredStop, stoppedRow,
+    have row : deliveredFinish.streams 0 = some finishedRow := by decide +kernel
+    have code : peerCode serverConfig finishedRow .noError = .noError := by decide +kernel
+    unfold receiveStop
+    simp only [row, code]
+    simp [deliveredFinish, putStream, emit, finishedRow, deliveredRow, requestStream,
+      serverConfig, deliveredStop, stoppedRow,
       show (Error.noError == Error.requestRejected) = false by decide]
   have e4 := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (CoreStep.finish (c := serverConfig) deliveredData 0) rfl
+    (CoreStep.finish (c := serverConfig) deliveredData 0 (by unfold ProviderStreamId VarInt; decide)
+      (Or.inl (by decide))) rfl
     (by rw [finishComputed]; exact delivery_effects.2.2) (by rwa [finishComputed])
   rw [finishComputed] at e4
   have e5 := model_core_edge delivery_effects.2.2 (by decide +kernel) (by decide +kernel)
-    (CoreStep.stop (c := serverConfig) deliveredFinish 0 .noError) rfl
+    (CoreStep.stop (c := serverConfig) deliveredFinish 0 .noError (by unfold ProviderStreamId VarInt; decide)
+      (by unfold ProviderApplicationError VarInt; decide) (Or.inl (by decide))) rfl
     (by rw [stopComputed]; decide +kernel) (by rwa [stopComputed])
   rw [stopComputed] at e5
   have e6 := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
@@ -306,8 +369,7 @@ theorem can_promise : CanPromise serverConfig promisePermission 0 0 deliveredFie
       Qpack.Satisfiable.codec_meets.writeSection 0 0 0 deliveredSection.lines, ?_⟩
     unfold VarInt
     decide +kernel
-  · intro _
-    rfl
+  · exact ⟨fun _ => rfl, by decide +kernel⟩
 
 theorem sendPromise_promised :
     sendPromise serverConfig promisePermission 0 0 deliveredFields deliveredSection = promised := by
@@ -334,8 +396,9 @@ theorem promise_peer_settings :
     receiveFrame serverConfig promisePeerControl 2 (.settings []) false false false = promiseSettings := by
   have found : promisePeerControl.streams 2 = some { encoderPrefix with kind := .control } := by
     decide +kernel
+  have table : promisePeerControl.peerSettings.table = 0 := by decide +kernel
   simp [receiveFrame, found, encoderPrefix, placementError, Frame.sec, processFrame, controlFrame,
-    SettingsWellFormed, serverConfig, promiseSettings, Frame.unknownType]
+    SettingsWellFormed, serverConfig, promiseSettings, Frame.unknownType, table]
 
 theorem promise_peer_permission :
     receiveFrame serverConfig promiseSettings 2 (.maxPushId 0) false false false = promisePermission := by
@@ -443,14 +506,12 @@ theorem promise_model_run :
       (early : before.earlyPending = false) (stays : after.closed = false)
       (fits : Output.Bounded capacity after) :=
     model_core_edge live restart early core computed stays (Output.Capacity.withFloor_bounded fits serverConfig)
-  have e1 := go (CoreStep.peerOpen (c := serverConfig) t0 0) rfl
-    (by decide) (by decide) (by decide) (by rw [peerOpen_t0]; decide)
-    (by rw [peerOpen_t0]; unfold Output.Bounded; decide +kernel)
-  rw [peerOpen_t0] at e1
-  have e2 := go (CoreStep.frame (c := serverConfig) t1 0 (.headers deliveredSection) false false false first_section_ready)
-    rfl (by decide) (by decide) (by decide) (by rw [delivered_headers]; decide +kernel)
-    (by rw [delivered_headers]; unfold Output.Bounded; decide +kernel)
-  rw [delivered_headers] at e2
+  have e1 := go peerOpen_t0_step peerOpen_t0
+    (by decide) (by decide) (by decide) (by decide)
+    (by unfold Output.Bounded; decide +kernel)
+  have e2 := go headers_t1_step delivered_headers
+    (by decide) (by decide) (by decide) (by decide +kernel)
+    (by unfold Output.Bounded; decide +kernel)
   have e3 := go (CoreStep.startup (c := serverConfig) deliveredHeaders) rfl
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by unfold Output.Bounded; decide +kernel)
@@ -488,22 +549,43 @@ theorem promise_model_run :
         cases absent)) (by rw [candidate_drain]; exact Output.Capacity.withFloor_bounded (by unfold Output.Bounded; decide +kernel) serverConfig)
   change (model capacity).step (serverConfig, promiseControl) (.drain 2 0) =
     some (serverConfig, promiseDrained) at e6
-  have e7 := go (CoreStep.peerOpen (c := serverConfig) promiseDrained 2) rfl
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by rw [promise_peer_open]; decide +kernel)
-    (by rw [promise_peer_open]; unfold Output.Bounded; decide +kernel)
-  rw [promise_peer_open] at e7
-  have e8 := go (CoreStep.prefix (c := serverConfig) promisePeer 2 0 false) rfl
+  have open2 : CoreStep serverConfig promiseDrained (.peerOpen 2) promisePeer := by
+    have unused : promiseDrained.streams 2 = none := by decide +kernel
+    have core := CoreStep.peerOpen (c := serverConfig) promiseDrained 2
+      ⟨by unfold ProviderStreamId VarInt; decide, by decide⟩
+      ⟨unused, by
+        intro push previous found
+        change (none : Option Push) = some previous at found
+        cases found⟩
+      (by decide +kernel)
+    rwa [promise_peer_open] at core
+  have e7 := go open2 promise_peer_open
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by unfold Output.Bounded; decide +kernel)
+  have prefixRow : promisePeer.streams 2 = some encoderPrefix := by decide +kernel
+  have e8 := go (CoreStep.prefix (c := serverConfig) promisePeer 2 0 false (by unfold VarInt; decide)
+      ⟨encoderPrefix, prefixRow, rfl, rfl⟩) rfl
     (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by rw [promise_peer_prefix]; decide +kernel)
     (by rw [promise_peer_prefix]; unfold Output.Bounded; decide +kernel)
   rw [promise_peer_prefix] at e8
-  have e9 := go (CoreStep.frame (c := serverConfig) promisePeerControl 2 (.settings []) false false false trivial) rfl
+  have controlRow : promisePeerControl.streams 2 = some { encoderPrefix with kind := .control } := by
+    decide +kernel
+  have settingsFrame := frame_step (c := serverConfig) (raw := ⟨4, []⟩) (limits := Qpack.floorLimits)
+    (frame := .settings []) false false false controlRow ⟨rfl, Or.inl rfl⟩
+    (by unfold VarInt; decide) (by unfold VarInt; decide) rfl trivial
+  have e9 := go settingsFrame rfl
     (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by rw [promise_peer_settings]; decide +kernel)
     (by rw [promise_peer_settings]; unfold Output.Bounded; decide +kernel)
   rw [promise_peer_settings] at e9
-  have e10 := go (CoreStep.frame (c := serverConfig) promiseSettings 2 (.maxPushId 0) false false false trivial) rfl
+  have settledRow : promiseSettings.streams 2 =
+      some { encoderPrefix with kind := .control, settingsSeen := true } := by
+    decide +kernel
+  have permissionFrame := frame_step (c := serverConfig) (raw := ⟨0xd, [0]⟩) (limits := Qpack.floorLimits)
+    (frame := .maxPushId 0) false false false settledRow ⟨rfl, Or.inl rfl⟩
+    (by unfold VarInt; decide) (by unfold VarInt; decide) rfl trivial
+  have e10 := go permissionFrame rfl
     (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by rw [promise_peer_permission]; decide +kernel)
     (by rw [promise_peer_permission]; unfold Output.Bounded; decide +kernel)
