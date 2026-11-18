@@ -189,7 +189,8 @@ theorem LabeledRun.serverVerifyEventOk {w : Codec} {k : Crypto} {cfg : Config}
       cert, leaf.certData, lastCert, by simp [list], rfl, rfl⟩, source, ?_⟩
   obtain ⟨notPkcs1, notSha1⟩ := legacy_sound legacy.1
   refine ⟨fun _ => decide_eq_true_iff, cp.replays.mainOrdered nonempty fits, cp.encodable.1, ?_,
-    notPkcs1, notSha1, unallocated_sound legacy.2, signing.keyCompatible _ _ kc, ?_⟩
+    notPkcs1, notSha1, unallocated_sound legacy.2,
+    r.supported.greaseFree.2.1 cred credMem _ algMem, signing.keyCompatible _ _ kc, ?_⟩
   · -- an offered scheme, or no chain signed with advertised schemes
     rcases serverClause server with ⟨ss, hss, mem⟩ | noChain
     · rw [helloIs] at hss
@@ -378,6 +379,7 @@ theorem LabeledRun.clientVerifyEventOk {w : Codec} {k : Crypto} {cfg : Config}
         cert0, leaf.certData, lastCert, by simp [list], rfl, rfl⟩, source, ?_⟩
     refine ⟨fun h => absurd h (by simp), postOrdered cp.replays main fits out types,
       cp.encodable.1, Or.inl algMem, notPkcs1, notSha1, unallocated_sound legacy.2,
+      r.supported.greaseFree.2.1 cred credMem _ algCred,
       signing.keyCompatible _ _ kc, ?_⟩
     have auth : authenticationTranscript c' = r0.transcript := by
       simp [authenticationTranscript, h0]
@@ -420,6 +422,7 @@ theorem LabeledRun.clientVerifyEventOk {w : Codec} {k : Crypto} {cfg : Config}
         cert, leaf.certData, lastCert, by simp [list], rfl, rfl⟩, source, ?_⟩
     refine ⟨fun h => absurd h (by simp), cp.replays.mainOrdered nonempty fits, cp.encodable.1,
       Or.inl algMem, notPkcs1, notSha1, unallocated_sound legacy.2,
+      r.supported.greaseFree.2.1 cred credMem _ algCred,
       signing.keyCompatible _ _ kc, ?_⟩
     have auth : authenticationTranscript c' = c'.transcript := by
       simp [authenticationTranscript, response]

@@ -273,7 +273,7 @@ theorem ClientEarlyDataOk_of_offer {w : Codec} {k : Crypto} {cfg : Config} {ch :
     (has : Tls.HasExt ch.exts 42) :
     ∃ identity suite alpn, Tls.ClientEarlyDataOk (clientPolicy w cfg (some ch)) ch identity suite
       alpn ((earlyPsk w cfg ch).bind limitOf) := by
-  have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have services : RecordServicesOk w k := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨o, p, extIs, first, byId, positive, member, hash⟩ := offer.2.1 ((has_iff _ _).mpr has)
   have pskIs := earlyPsk_of_offer extIs first byId
@@ -336,7 +336,7 @@ theorem EarlyOffer.earlyData {w : Codec} {k : Crypto} {cfg : Config} {ch : Clien
     ∃ identity suite alpn, Tls.ClientEarlyDataOk
       (senderPolicy w k cfg supported.records now (some ch)) ch identity suite alpn
       ((earlyPsk w cfg ch).bind limitOf) := by
-  have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have services := supported.records
   obtain ⟨o, p, eo, firstId, byId, positive, _, hashS⟩ := offer.2.1 ((has_iff _ _).mpr has)
   obtain ⟨_, pat⟩ := offeredPsks_of now services eo (offer.2.2 o eo)

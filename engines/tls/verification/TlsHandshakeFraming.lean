@@ -13,7 +13,7 @@ noncomputable section
 
 theorem Supported.extensions {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) : CodecExtensions w :=
-  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 def Place.protocol : Place → Tls.MsgKind
   | .ch => .ch

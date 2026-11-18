@@ -84,9 +84,14 @@ theorem largeSupported : Supported retryCodec crypto largeConfig := by
   have s := retrySupported
   unfold Supported at s ⊢
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
-    _, h21, h22⟩ := s
-  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
-    by decide, h21, h22⟩
+    _, h21, h22, h23⟩ := s
+  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
+    by decide, h21, h22, h23.withCredentials rfl rfl fun cred hc s hs => ?_⟩
+  simp only [largeConfig, List.mem_singleton] at hc
+  subst hc
+  simp only [largeCredential, List.mem_singleton] at hs
+  subst hs
+  decide
 
 /-- The Certificate entries: each copy of the leaf, with no extensions. -/
 def largeEntries : List CertificateEntry := largeChain.map fun d => ⟨d, []⟩

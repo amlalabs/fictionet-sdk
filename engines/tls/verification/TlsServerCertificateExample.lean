@@ -53,7 +53,16 @@ def certCredential : Credential where
 /-- The example server configuration with that credential. -/
 def certConfig : Config := { serverConfig with credentials := [certCredential] }
 
-theorem certSupported : Supported retryCodec crypto certConfig := retrySupported
+theorem certSupported : Supported retryCodec crypto certConfig := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
+    a20, a21, a22, groups, _, alpn⟩ := retrySupported
+  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
+    a20, a21, a22, groups, fun cred hc s hs => ?_, alpn⟩
+  simp only [certConfig, List.mem_singleton] at hc
+  subst hc
+  simp only [certCredential, List.mem_singleton] at hs
+  subst hs
+  decide
 
 /-- The server's Certificate: its credential's chain, with no extensions. -/
 def certCertificate : Certificate := ⟨[], [⟨certLeaf, []⟩]⟩

@@ -376,12 +376,12 @@ theorem SentHello.clientHelloOk {w : Codec} {k : Crypto} {cfg : Config} {c : Sta
     sharesOk, _, _, namesOk, bodies, quicSent, early⟩ := sent'
   have psk := fun o (ho : Tls.OfferedPsksOf ch o) => SentHello.pskOffer supported first checked sent ho
   refine ⟨by rw [version]; rfl, by simpa [Tls.Body.syn] using encodable.1, session, compression,
-    suites, ?_, nodup, fun h => pskLast ((has_iff _ _).mpr h), fun e he =>
-    (bodies e he).imp id (fun b => ⟨(bodyValid_ch b).1, (bodyValid_ch b).2, b⟩),
+    fun s hs => Or.inl (suites s hs), ?_, nodup, fun h => pskLast ((has_iff _ _).mpr h), fun e he =>
+    Or.inl ((bodies e he).imp id (fun b => ⟨(bodyValid_ch b).1, (bodyValid_ch b).2, b⟩)),
     quicSent.trans (has_iff _ _), ?_,
     fun h => ?_, by rw [← has_iff, ← has_iff]; exact groupsShares, fun hw => ?_,
     fun h => (has_iff _ _).mp (pskModes ((has_iff _ _).mpr h)), fun h => ?_,
-    fun h => noCookie noRetry ((has_iff _ _).mpr h), fun gs hgs => groupsIn gs (groups_of_proto ext dec hgs),
+    fun h => noCookie noRetry ((has_iff _ _).mpr h), fun gs hgs g hg => Or.inl (groupsIn gs (groups_of_proto ext dec hgs) g hg),
     fun ks hks => ?_, fun ss hss => ?_, fun ss hss => ?_, fun o ho => (psk o ho).1,
     fun h => SentHello.earlyData supported sent h, fun o ho => (psk o ho).2,
     fun ns hns => namesOk ns (names_of_proto ext dec hns), padding⟩
@@ -410,10 +410,10 @@ theorem SentHello.clientHelloOk {w : Codec} {k : Crypto} {cfg : Config} {c : Sta
     rw [← pub, hs]
     exact (groupServices e.group gIn).2.1 seed
   · obtain ⟨each, order⟩ := sigsOk ss (schemes_of_proto ext dec (Or.inl rfl) hss)
-    refine ⟨fun s hs => ⟨List.mem_append.mpr (each s hs).1, unallocated_sound (each s hs).2⟩,
+    refine ⟨fun s hs => ⟨Or.inl (List.mem_append.mpr (each s hs).1), unallocated_sound (each s hs).2⟩,
       fun i j lt s t hs ht ls => legacy_of_sha1 (order i j s t lt hs ht (sha1_of_legacy ls))⟩
   · obtain ⟨each, order⟩ := certSigsOk ss (schemes_of_proto ext dec (Or.inr rfl) hss)
-    refine ⟨fun s hs => ⟨List.mem_cons_of_mem _ (List.mem_cons_of_mem _
+    refine ⟨fun s hs => ⟨Or.inl <| List.mem_cons_of_mem _ (List.mem_cons_of_mem _
         (List.mem_cons_of_mem _ (each s hs).1)), unallocated_sound (each s hs).2⟩,
       fun i j lt s t hs ht ls => legacy_of_sha1 (order i j s t lt hs ht (sha1_of_legacy ls))⟩
 
