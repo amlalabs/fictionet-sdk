@@ -323,9 +323,9 @@ theorem badAbortStep :
     Step badCodec crypto pskConfig badHeard (badInputs 1) (erase badHeard) (badEffects 1) := by
   obtain ⟨failed, closed, _, phase, _, _, _, _, epoch⟩ := badHeard_fields
   have abort : Abort badCodec crypto pskConfig badHeard 51 (erase badHeard) (badEffects 1) :=
-    Abort.alert badHeard { badHeard with outgoingFragment := [] } 51 alertWire closed
+    Abort.alert badHeard { badHeard with outgoing := [] } 51 alertWire closed
       (SendRecord.plain (w := badCodec) (k := crypto) (cfg := pskConfig)
-        { badHeard with outgoingFragment := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
+        { badHeard with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
         (by simp [recordTraffic, epoch]) (by decide) (by decide) (Or.inl rfl)
         (by simp +decide [SendContentOk]))
   exact Step.invalidSelectedBinder badHeard (erase badHeard) pskReply (badEffects 1)
@@ -343,9 +343,9 @@ theorem badFlightAbortStep :
         d effects → Abort badCodec crypto pskConfig badHeard 51 d effects := by
   obtain ⟨failed, closed, _, phase, _, _, _, _, epoch⟩ := badHeard_fields
   have abort : Abort badCodec crypto pskConfig badHeard 51 (erase badHeard) (badEffects 1) :=
-    Abort.alert badHeard { badHeard with outgoingFragment := [] } 51 alertWire closed
+    Abort.alert badHeard { badHeard with outgoing := [] } 51 alertWire closed
       (SendRecord.plain (w := badCodec) (k := crypto) (cfg := pskConfig)
-        { badHeard with outgoingFragment := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
+        { badHeard with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
         (by simp [recordTraffic, epoch]) (by decide) (by decide) (Or.inl rfl)
         (by simp +decide [SendContentOk]))
   refine ⟨Step.invalidSelectedBinderFlight badHeard (erase badHeard) pskReply (badEffects 1)

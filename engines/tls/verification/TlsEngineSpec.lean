@@ -905,6 +905,22 @@ structure AuthResponse where
   awaitingFinished : Bool := false
   deriving DecidableEq, Repr
 
+/-- What one step hands the caller, in order (sections 4 through 7). -/
+inductive Effect where
+  | wire (bytes : Bytes)
+  | application (bytes : Bytes) (early : Bool)
+  | parameters (suite : UInt16) (alpn : Option Bytes) (serverName : Bytes)
+  | groups (preferences : List UInt16)
+  | ticket (psk : Psk)
+  | peerAlert (description : UInt8)
+  | cleanEnd
+  | truncatedEnd
+  | closeWrite
+  | failed (description : UInt8)
+  | log (description : UInt8)
+  | exported (bytes : Bytes) (early : Bool)
+  deriving DecidableEq, Repr
+
 /-- RFC 8446 sections 4, 5, 6 and 7. -/
 structure State where
   nowMs : Nat := 0
@@ -933,7 +949,9 @@ structure State where
   read : Traffic := {}
   write : Traffic := {}
   incomingFragment : Bytes := []
-  outgoingFragment : Bytes := []
+  /-- Section 5.1: the effects of a committed send that have not left yet,
+  in order. Their records were sealed at send time; `.flush` emits them. -/
+  outgoing : List Effect := []
   incomingEpoch : Epoch := .plaintext
   outgoingEpoch : Epoch := .plaintext
   earlyOffered : Bool := false
@@ -1912,20 +1930,6 @@ def handshakeChecks (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sender : Side) (m : Body) : Checks :=
   [(((nextPhase w c sender m).isSome : Prop), (10 : UInt8))] ++ messageChecks w k cfg c.nowMs c sender m
 
-inductive Effect where
-  | wire (bytes : Bytes)
-  | application (bytes : Bytes) (early : Bool)
-  | parameters (suite : UInt16) (alpn : Option Bytes) (serverName : Bytes)
-  | groups (preferences : List UInt16)
-  | ticket (psk : Psk)
-  | peerAlert (description : UInt8)
-  | cleanEnd
-  | truncatedEnd
-  | closeWrite
-  | failed (description : UInt8)
-  | log (description : UInt8)
-  | exported (bytes : Bytes) (early : Bool)
-  deriving DecidableEq, Repr
 
 /-- RFC 8446 sections 4.4.4 and 4.6.1. -/
 def messageEffects (w : Codec) (k : Crypto) (cfg : Config) (c : State)
@@ -2060,6 +2064,16 @@ inductive SendChunks (w : Codec) (k : Crypto) (cfg : Config) :
       SendChunks w k cfg d rest e effects →
       SendChunks w k cfg c (chunk ++ rest) e (.wire wire :: effects)
 
+/-- RFC 8446 section 5.1: a send's effects need not all leave in its own
+step. The records are sealed at send time, with the keys and sequence
+numbers then current, so a message that ends a key epoch cannot put its tail
+under the next one. The step emits a prefix of its effects (`all` emits
+every one); the rest waits, in order, in `State.outgoing` for `.flush`. -/
+inductive Emit : State → List Effect → State → List Effect → Prop where
+  | all (d : State) (effects : List Effect) : Emit d effects d effects
+  | held (d : State) (now later : List Effect) : later ≠ [] →
+      Emit d (now ++ later) { d with outgoing := later } now
+
 /-- Fatal termination erases connection secrets, PSKs, cached tickets,
 fragments and pending authentication work. Config is external immutable
 credential storage; its lifecycle belongs to the caller. -/
@@ -2072,7 +2086,7 @@ inductive Abort (w : Codec) (k : Crypto) (cfg : Config) :
     State → UInt8 → State → List Effect → Prop where
   | alert (c d : State) (a : UInt8) (wire : Bytes) :
       c.writeClosed = false →
-      SendRecord w k cfg { c with outgoingFragment := [] } 21
+      SendRecord w k cfg { c with outgoing := [] } 21
         (Tls.alertG.enc ⟨2, a⟩) d wire →
       Abort w k cfg c a (erase c) [.wire wire, .log a, .failed a, .closeWrite]
   | closed (c : State) (a : UInt8) :
@@ -2410,6 +2424,7 @@ inductive Input where
   | transportFailure
   | internalFailure
   | tick (elapsedMs : Nat)
+  | flush
   | exporter (label : Bytes) (context : Option Bytes) (length : Nat)
   | earlyExporter (label : Bytes) (context : Option Bytes) (length : Nat)
   deriving DecidableEq, Repr
@@ -2445,16 +2460,21 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       Good (handshakeChecks w k cfg c cfg.side m) →
       SenderChecks w k cfg c.nowMs c cfg.side m →
       w.encodable m →
-      SendChunks w k cfg c (w.encode m) sent effects →
-      Step w k cfg c (.send m) (commitMessage w k cfg sent cfg.side m phase)
+      SendChunks w k cfg c (w.encode m) sent effects → c.outgoing = [] →
+      ∀ (d : State) (emitted : List Effect),
+      Emit (commitMessage w k cfg sent cfg.side m phase)
         (effects ++ compatibilityEffects w cfg c [m] ++ messageEffects w k cfg c cfg.side m)
+        d emitted →
+      Step w k cfg c (.send m) d emitted
   | sendFlight (c planned sent : State) (messages : List Body)
       (wireEffects semanticEffects : List Effect) :
       c.failed = false → c.writeClosed = false → c.writeCanceled = false →
       LocalFlight w k cfg c messages planned semanticEffects →
-      SendChunks w k cfg c (messages.flatMap w.encode) sent wireEffects →
-      Step w k cfg c (.sendFlight messages) (sentFlight c planned sent)
-        (wireEffects ++ compatibilityEffects w cfg c messages ++ semanticEffects)
+      SendChunks w k cfg c (messages.flatMap w.encode) sent wireEffects → c.outgoing = [] →
+      ∀ (d : State) (emitted : List Effect),
+      Emit (sentFlight c planned sent)
+        (wireEffects ++ compatibilityEffects w cfg c messages ++ semanticEffects) d emitted →
+      Step w k cfg c (.sendFlight messages) d emitted
   | abortNegotiation (c d : State) (a : UInt8) (effects : List Effect) :
       c.failed = false → LocalAbortAllowed w k cfg c a → Abort w k cfg c a d effects →
       Step w k cfg c (.abortNegotiation a) d effects
@@ -2486,25 +2506,26 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
         { c with localShares := c.localShares.filter (fun p => p.1 != group) ++ [(group, k.privateKey group (k.fresh c.randomCounter 64))], randomCounter := c.randomCounter + 1 } []
   | application (c d : State) (bytes wire : Bytes) :
       c.failed = false → c.writeClosed = false → c.writeCanceled = false →
-      appAllowed cfg c true → SendRecord w k cfg c 23 bytes d wire →
+      appAllowed cfg c true → SendRecord w k cfg c 23 bytes d wire → c.outgoing = [] →
       Step w k cfg c (.application bytes) d [.wire wire]
   | earlyApplication (c d : State) (bytes wire : Bytes) :
       c.failed = false → c.writeClosed = false → c.writeCanceled = false →
       earlyAllowed cfg c true → c.earlySent + bytes.length ≤ earlyLimit w cfg c →
-      SendRecord w k cfg c 23 bytes d wire →
+      SendRecord w k cfg c 23 bytes d wire → c.outgoing = [] →
       Step w k cfg c (.earlyApplication bytes)
         { d with earlySent := c.earlySent + bytes.length } [.wire wire]
   | ccs (c : State) :
       c.failed = false → c.writeClosed = false → c.firstHello.isSome ∧ localFinished cfg c = false →
+      c.outgoing = [] →
       Step w k cfg c .changeCipherSpec c [.wire (w.recordBytes ⟨20, 0x0303, [1]⟩)]
   | close (c d : State) (wire : Bytes) :
       c.failed = false → c.writeClosed = false →
-      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire →
-      Step w k cfg c .close { d with writeClosed := true, outgoingFragment := [] }
+      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire → c.outgoing = [] →
+      Step w k cfg c .close { d with writeClosed := true }
         [.wire wire, .closeWrite]
   | cancel (c d : State) (wire : Bytes) :
       c.failed = false → c.writeClosed = false →
-      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire →
+      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire → c.outgoing = [] →
       Step w k cfg c .cancel { d with writeCanceled := true } [.wire wire]
   | cleanEnd (c : State) :
       c.readClosed = true → Step w k cfg c .transportEnd c []
@@ -2538,6 +2559,11 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       length ≤ 255 * c.earlyHash.length →
       Step w k cfg c (.earlyExporter label context length) c
         [.exported (exporter w k c true label context length) true]
+  /-- Section 5.1: the held effects of a send leave in order, at least
+  one at a time, with no new sealing and no state change but the queue. -/
+  | flush (c : State) (now later : List Effect) :
+      c.failed = false → now ≠ [] → c.outgoing = now ++ later →
+      Step w k cfg c .flush { c with outgoing := later } now
 
 /-- Sections 4, 5 and 6: effects are FIFO queues, including the write-close
 marker after all pending record bytes. An abort discards undelivered data. -/
@@ -3260,7 +3286,7 @@ theorem helloStep : Step codec crypto config shared (inputs 1) afterHello (effec
     (by
       dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
         Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
-      simp +decide) chunk
+      simp +decide) chunk rfl _ _ (Emit.all _ _)
   simpa [commitMessage, applyMessage, append, installEarly] using step
 
 theorem finishedStep :
@@ -3278,7 +3304,7 @@ theorem finishedStep :
         (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.send afterFinished bumped (.finished finishedBytes) .connected [.wire wire]
     (by rfl) (by rfl) (by rfl) (by simp) sendChecks.2.2 (by trivial)
-    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk
+    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk rfl _ _ (Emit.all _ _)
   convert step using 1 <;>
     simp [bumped, wire, commitMessage, applyMessage, append, setTraffic, bumpWrite, bump, List.append_assoc]
 

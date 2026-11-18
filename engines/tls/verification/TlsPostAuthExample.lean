@@ -324,7 +324,7 @@ theorem postHelloStep :
     (by
       dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
         Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
-      simp +decide) chunk
+      simp +decide) chunk (by rfl) _ _ (Emit.all _ _)
   simpa [commitMessage, applyMessage, append, installEarly] using step
 
 theorem postFinishedStep :
@@ -342,7 +342,7 @@ theorem postFinishedStep :
         (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.send pAfterFinished bumped (.finished finishedBytes) .connected [.wire wire]
     (by rfl) (by rfl) (by rfl) (by simp) postSendChecks.2.2 (by trivial)
-    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk
+    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk (by rfl) _ _ (Emit.all _ _)
   convert step using 1 <;>
     simp [bumped, wire, commitMessage, applyMessage, append, setTraffic, bumpWrite, bump,
       List.append_assoc]
@@ -515,7 +515,7 @@ theorem answerStep :
         (encode (.certificate emptyCertificate) ++ encode (.finished finishedBytes)) []
         answerWire [] (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.sendFlight pRequested _ bumped _ [.wire answerWire] [] (by rfl) (by rfl)
-    (by rfl) flight chunk
+    (by rfl) flight chunk (by rfl) _ _ (Emit.all _ _)
   convert step using 1
   · rfl
   · rw [pRespondingIs]
