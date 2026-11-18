@@ -147,7 +147,7 @@ theorem step_transport_bound {c : Config} {s t : State} {i : Input}
   unfold TransportBounded at bounded ⊢
   cases step
   case receive => exact (receive_nonKex c s _).trans bounded
-  case process room =>
+  case process room _ =>
     have grow := (grow_process c s requests).transport
     have count := List.countP_le_length (p := nonKex) (l := s.transportReady)
     unfold transportRoom at room
@@ -248,16 +248,17 @@ structure FloodFields (c : Config) (s : State) (n : Nat) : Prop where
   busy : s.auth.busy = false
   inbox : s.inbox = []
   notices : s.notices = []
+  ready : s.ready = []
   length : s.transportReady.length = n
 
 theorem flood_fields (c : Config) (n : Nat) : FloodFields c (replyFlood c n) n := by
   induction n with
-  | zero => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | zero => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | succ n ih =>
-    obtain ⟨live, peer, ours, idle, auth, busy, inbox, notices, length⟩ := ih
+    obtain ⟨live, peer, ours, idle, auth, busy, inbox, notices, ready, length⟩ := ih
     constructor <;> simp [replyFlood, SshSpec.receive, process, unknown, idle,
       auth, inbox, Message.number, Ssh.msgNum, Ssh.encodeMsg, live, peer, ours,
-      busy, notices, length]
+      busy, notices, ready, length]
 
 /-- The old processing rule, paired with the current bounded receive rule.
 Thus bounding only the inbox does not fix this execution. -/
@@ -310,8 +311,11 @@ theorem admitted_prefix (c : Config) (valid : c.Valid) (n : Nat)
   | succ n ih =>
     have before := ih (by omega)
     have received := before.tail ⟨_, _, Transition.step _ _ _ valid (receive_enabled c valid n)⟩
+    have h := flood_fields c n
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, batch⟩ := id valid
     exact received.tail ⟨_, _, Transition.step _ _ _ valid (.process _ (pending_live c n)
-      (pending_enabled c n) (by unfold transportRoom; rw [pending_length]; omega))⟩
+      (pending_enabled c n) (by unfold transportRoom; rw [pending_length]; omega)
+      (by simpa [readyBatchRoom, SshSpec.receive, unknown, h.idle, h.ready] using batch))⟩
 
 theorem pending_message (c : Config) (n : Nat) :
     (SshSpec.receive c (replyFlood c n) unknown).inbox =
@@ -327,7 +331,7 @@ theorem full_not_enabled (c : Config) :
       (SshSpec.receive c (replyFlood c c.transportLimit) unknown) .process t := by
     rintro ⟨t, step⟩
     cases step with
-    | process _ _ room =>
+    | process _ _ room _ =>
       unfold transportRoom at room
       rw [pending_length] at room
       omega

@@ -402,6 +402,9 @@ structure Config where
   /-- Committed wire outputs waiting for the byte-stream writer. Terminal
   failure may additionally retain one farewell packet and one close. -/
   outputLimit : Nat := 32
+  /-- Service messages awaiting transport. Processing or closing a channel
+  reserves a reply for every pending request and its final CLOSE. -/
+  readyLimit : Nat := 64
   /-- RFC 4254 section 4 and engine policy: pending global decisions and
   our own global calls. Our API is busy at its bound.
   At capacity the oldest
@@ -450,7 +453,8 @@ def Config.Valid (c : Config) : Prop :=
   (∀ u s plan, plan ∈ c.plans u s → «name» "none" ∉ plan ∧
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
-  0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit ∧ 0 < c.outputLimit
+  0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit ∧ 0 < c.outputLimit ∧
+  c.requestLimit + 1 ≤ c.readyLimit
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -1566,8 +1570,15 @@ transport loss use their fixed terminal reserve instead. -/
 def outputRoom (c : Config) (s : State) : Prop := s.output.length < c.outputLimit
 
 theorem initial_output_room (c : Config) (valid : c.Valid) : outputRoom c (initial c) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, positive⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, positive, _⟩ := valid
   exact positive
+
+def readyRoom (c : Config) (s : State) : Prop := s.ready.length < c.readyLimit
+
+/-- A peer CLOSE can discharge every pending reply for its channel in
+one operation. Reserve that whole batch before processing any packet. -/
+def readyBatchRoom (c : Config) (s : State) : Prop :=
+  s.ready.length + (c.requestLimit + 1) ≤ c.readyLimit
 
 /-- Global calls queued for transmission, including no-reply calls. -/
 def globalRequests (messages : List Message) : List GlobalReq :=
@@ -1616,7 +1627,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | transportLostClosed (s) (closed : s.closed = true) :
       EngineStep c s .transportLost { s with output := [.close], unaccounted := none }
   | process (s) (live : s.closed = false) (enabled : processEnabled s = true)
-      (room : transportRoom c s) :
+      (room : transportRoom c s) (serviceRoom : readyBatchRoom c s) :
       EngineStep c s .process (process c s)
   | rekey (s) (live : s.closed = false) (ours : s.identificationSent = true)
       (idle : s.exchange = none) :
@@ -1640,7 +1651,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s (.transmitted epoch bytes) (transmitted c s epoch bytes)
   | tick (s elapsed) (live : s.closed = false) :
       EngineStep c s (.tick elapsed) (tick c s elapsed)
-  | banner (s text language) (live : s.closed = false)
+  | banner (s text language) (live : s.closed = false) (serviceRoom : readyRoom c s)
       (started : s.service = some («name» "ssh-userauth")) (before : s.auth.accepted = false)
       (noSuccess : Ssh.Msg.userauthSuccess ∉ s.ready)
       (valid : c.codec.messageSendValid (.userauthBanner text language) = true)
@@ -1652,29 +1663,29 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (kind : genericSend m = true) (valid : c.codec.messageSendValid m = true)
       (fits : c.codec.sendFits s.sendMaterial m = true) :
       EngineStep c s (.sendGeneric m) { s with transportReady := s.transportReady ++ [m] }
-  | answerOpen (s o accepted reason) (live : s.closed = false)
+  | answerOpen (s o accepted reason) (live : s.closed = false) (serviceRoom : readyRoom c s)
       (pending : o ∈ s.openings) (remote : o.peer.isSome = true)
       (reasonValid : 1 ≤ reason.toNat ∧ reason.toNat ≤ 4 ∨ 0xFE000000 ≤ reason.toNat) :
       EngineStep c s (.answerOpen o.localId accepted reason) (answerOpen c s o accepted reason)
-  | answerGlobal (s accepted allocated) (live : s.closed = false) (pending : s.globalIn ≠ []) :
+  | answerGlobal (s accepted allocated) (live : s.closed = false) (serviceRoom : readyRoom c s) (pending : s.globalIn ≠ []) :
       EngineStep c s (.answerGlobal accepted allocated) (answerGlobal c s accepted allocated)
-  | answerRequest (s ch accepted) (live : s.closed = false) (known : channel s ch.localId = some ch)
+  | answerRequest (s ch accepted) (live : s.closed = false) (serviceRoom : readyRoom c s) (known : channel s ch.localId = some ch)
       (notClosing : ch.closing = false) (pending : s.requestsIn ch.localId ≠ []) :
       EngineStep c s (.answerRequest ch.localId accepted) (answerRequest c s ch accepted)
-  | openLocal (s kind id) (live : s.closed = false) (service : connectionActive s = true)
+  | openLocal (s kind id) (live : s.closed = false) (serviceRoom : readyRoom c s) (service : connectionActive s = true)
       (number : allocate s = some id)
       (permitted : outgoingOpenAllowed c s kind = true)
       (authorized : c.authorizeOpen s.auth.user kind = true)
       (valid : c.codec.messageSendValid (.channelOpen id c.receiveWindow c.receiveMaxPacket kind) = true)
       (fits : c.codec.sendFits s.sendMaterial (.channelOpen id c.receiveWindow c.receiveMaxPacket kind) = true) :
       EngineStep c s (.openLocal kind) (openLocal c s id kind)
-  | globalRequest (s reply request) (live : s.closed = false) (service : connectionActive s = true)
+  | globalRequest (s reply request) (live : s.closed = false) (serviceRoom : readyRoom c s) (service : connectionActive s = true)
       (replyRoom : pendingGlobalReplies s < c.globalLimit)
       (valid : c.codec.messageSendValid (.globalRequest reply request) = true)
       (fits : c.codec.sendFits s.sendMaterial (.globalRequest reply request) = true) :
       EngineStep c s (.globalRequest reply request)
         { s with ready := s.ready ++ [.globalRequest reply request] }
-  | channelRequest (s ch reply request) (live : s.closed = false)
+  | channelRequest (s ch reply request) (live : s.closed = false) (serviceRoom : readyRoom c s)
       (known : channel s ch.localId = some ch) (allowed : outgoingRequestAllowed ch request = true)
       (confirmed : ch.confirmed = true)
       (noReply : isNotice request = true → reply = false)
@@ -1683,7 +1694,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (fits : c.codec.sendFits s.sendMaterial (.channelRequest ch.peer reply (localRequestValue c s request)) = true) :
       EngineStep c s (.channelRequest ch.localId reply request)
         (localRequest c s ch reply request)
-  | sendData (s ch kind bytes) (live : s.closed = false) (known : channel s ch.localId = some ch)
+  | sendData (s ch kind bytes) (live : s.closed = false) (serviceRoom : readyRoom c s) (known : channel s ch.localId = some ch)
       (confirmed : ch.confirmed = true)
       (notClosing : ch.closing = false ∧ ch.receivedClose = false ∧ ch.sentEof = false)
       (window : bytes.length ≤ ch.sendWindow) (packet : bytes.length ≤ ch.peerMax.toNat)
@@ -1692,14 +1703,14 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (fits : c.codec.sendFits s.sendMaterial (match kind with
         | none => .channelData ch.peer bytes | some k => .channelExtendedData ch.peer k bytes) = true) :
       EngineStep c s (.sendData ch.localId kind bytes) (sendData s ch kind bytes)
-  | endOutput (s ch) (live : s.closed = false) (known : channel s ch.localId = some ch)
+  | endOutput (s ch) (live : s.closed = false) (serviceRoom : readyRoom c s) (known : channel s ch.localId = some ch)
       (notClosing : ch.closing = false ∧ ch.receivedClose = false ∧ ch.sentEof = false) :
       EngineStep c s (.endOutput ch.localId)
         { putChannel s { ch with sentEof := true } with ready := s.ready ++ [.channelEof ch.peer] }
-  | closeChannel (s ch) (live : s.closed = false) (known : channel s ch.localId = some ch)
+  | closeChannel (s ch) (live : s.closed = false) (serviceRoom : readyBatchRoom c s) (known : channel s ch.localId = some ch)
       (notClosing : ch.closing = false) :
       EngineStep c s (.closeChannel ch.localId) (closeChannel s ch)
-  | grantWindow (s ch bytes) (live : s.closed = false) (known : channel s ch.localId = some ch)
+  | grantWindow (s ch bytes) (live : s.closed = false) (serviceRoom : readyRoom c s) (known : channel s ch.localId = some ch)
       (notClosing : ch.closing = false ∧ ch.receivedClose = false)
       (bounded : ch.receiveWindow + bytes.toNat ≤ windowLimit) :
       EngineStep c s (.grantWindow ch.localId bytes)
@@ -1712,14 +1723,14 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (eof : ch.receivedEof = true) (once : ch.eofDelivered = false) (empty : ch.buffered = []) :
       EngineStep c s (.deliverEof ch.localId)
         { putChannel s { ch with eofDelivered := true } with notices := s.notices ++ [.eof ch.localId] }
-  | programExit (s ch r) (live : s.closed = false) (known : channel s ch.localId = some ch)
+  | programExit (s ch r) (live : s.closed = false) (serviceRoom : readyRoom c s) (known : channel s ch.localId = some ch)
       (execution : ch.kind = .session ∧ ch.localSession = false)
       (notClosing : ch.closing = false) (once : ch.exitReported = false)
       (kind : (∃ n, r = .exitStatus n) ∨ (∃ n d m l, r = .exitSignal n d m l))
       (valid : c.codec.messageSendValid (.channelRequest ch.peer false r) = true)
       (fits : c.codec.sendFits s.sendMaterial (.channelRequest ch.peer false r) = true) :
       EngineStep c s (.programExit ch.localId r) (reportExit s ch r)
-  | closeAfterExit (s ch) (live : s.closed = false) (known : channel s ch.localId = some ch)
+  | closeAfterExit (s ch) (live : s.closed = false) (serviceRoom : readyBatchRoom c s) (known : channel s ch.localId = some ch)
       (owed : ch.exitReported = true) (notClosing : ch.closing = false) :
       EngineStep c s (.closeAfterExit ch.localId) (closeChannel s ch)
   | retire (s ch) (known : channel s ch.localId = some ch)
@@ -1753,7 +1764,7 @@ error. This cannot be used for valid within-window data. -/
 cannot carry that whole data packet. Window reservations and   byte order are preserved;
 this is not a second reservation. -/
   | splitData (s peer) (bytes : Bytes) (n : Nat) (tail : List Message) (kind : Option UInt32)
-      (live : s.closed = false) (positive : 0 < n ∧ n < bytes.length)
+      (live : s.closed = false) (serviceRoom : readyRoom c s) (positive : 0 < n ∧ n < bytes.length)
       (head : s.ready = (match kind with
         | none => .channelData peer bytes | some code => .channelExtendedData peer code bytes) :: tail)
       (fits : c.codec.sendFits s.sendMaterial (match kind with
