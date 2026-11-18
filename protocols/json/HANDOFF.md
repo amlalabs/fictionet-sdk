@@ -44,6 +44,15 @@
   `proto-json-target/verify-runs/1795025251124427395.json`. It names this
   worktree, verified code commit `2b4d453be0`, and the private Aeneas Lean
   library. It reports zero translation axioms and zero theorem axioms.
+- This continuation passed all nine Rust tests, all benchmark smoke cases,
+  strict Clippy, rustfmt, Cargo doc, pinned Aeneas generation and the forced
+  translation check. The specification and translated crate both passed
+  `lake build --wfail` with the private Aeneas library. The translated
+  crate reported a package-directory manifest warning and completed.
+- The latest gate record,
+  `proto-json-target/verify-runs/1795028092997000509.json`, names this worktree,
+  proof commit `0b027dfc3e` and the private Aeneas library. It reports zero
+  translation axioms and zero theorem axioms.
 
 ## Theorems
 
@@ -81,6 +90,7 @@
 | `Runtime.literal_spec` | The translated literal reader at an in-bounds start terminates. Success is exactly an in-bounds byte-for-byte match and returns the next position. Failure is a syntax refusal. |
 | `scan_digits_spec`, `scan_mantissa_spec`, `MantissaScanResult.progress` | The translated mantissa consumes the RFC integer and optional fraction runs, records the exact first and last nonzero offsets, and refuses a missing run. A successful mantissa advances and stays inside the source. |
 | `exponent_digits_spec`, `scan_exponent_spec`, `ExponentResult.end_bound` | The translated exponent reads the optional marker and sign and the required digit run, records the capped signed value, and distinguishes canonical spelling. An absent exponent contributes zero without consuming input. |
+| `SignificandDigits.of_span`, `MantissaScanResult.significant_digits`, `compare_significands_refines`, `check_range_refines` | A successful nonzero mantissa supplies a finite significant-octet run that skips the point. The translated range check compares that run lexicographically with the relevant binary64 endpoint array and refuses exponents outside the envelope. |
 | `scan_number_progress`, `Runtime.string_progress`, `Runtime.value_progress` | Successful translated reads consume a nonempty span within the source. The string proof includes the quoted-body derivation and spelling. The value proof characterizes the fields of the fresh node. |
 | `Runtime.MemberChain.lookup`, `Runtime.child_predecessor_rejects_duplicate` | In an ordered linked member chain with a recorded last member, any candidate equal after unescaping to a stored name is refused. General mode returns `DuplicateName`. Canonical mode returns `DuplicateName` for a repeat of the last name and `NonCanonical` for a repeat of an earlier name. |
 | `Runtime.child_stages`, `Runtime.decode_initial_stages`, `Runtime.document_parse_result` | A successful child step exposes its prefix and value reads, reservation, predecessor search, link and cursor transition. The decoder exposes the root installation before starting the loop and returns the original source, configuration and parsed index. |
@@ -107,7 +117,9 @@ canonical short escape within a one-byte decoded budget.
 the five expected bytes for `A-z_4ME` and preserves the extra output byte.
 `NumberTranslatedExamples.lean` checks the mantissa bounds and significant
 digit offsets of `10.020e-03`, its alternate-spelling exponent of minus three,
-and rejection of `1.` by the translated mantissa reader.
+and rejection of `1.` by the translated mantissa reader. The translated range
+check accepts the significant digits and adjusted exponent of `1e308` and
+refuses those of `2e308`.
 
 ## Profile decisions
 
@@ -174,6 +186,25 @@ Both artifacts were generated on Linux. Logs and assembly are under
 The x86-64 artifact used the pinned Rust 1.99.0. The installed aarch64 Linux
 target used Rust 1.99.1.
 
+The rerun used the same release executable, CPU and Divan settings.
+Median results are below. Divan again reported zero allocations for the
+Fictionet workloads. The 1,024-byte Base64url decoder again took 17,851
+instructions. Canonical JSON encode of the 70-byte document took 104.9 ns.
+The raw log is `proto-json-target/bench-comparison-continuation.log`.
+
+| JSON input | Fictionet general | Fictionet canonical | serde_json | simd-json |
+| ---: | ---: | ---: | ---: | ---: |
+| 70 B | 310.4 ns | 305.4 ns | 283.6 ns | 210.7 ns |
+| 82 B | 330.4 ns | — | 292.5 ns | 224.3 ns |
+| 1,024 B | 3.917 µs | 3.786 µs | 4.424 µs | 2.340 µs |
+
+| Raw bytes | Fictionet encode | Base64 encode | Fictionet decode | Base64 decode |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 B | 27.43 ns | 20.71 ns | 31.35 ns | 28.21 ns |
+| 70 B | 48.57 ns | 34.79 ns | 59.19 ns | 47.63 ns |
+| 82 B | 52.94 ns | 35.74 ns | 64.85 ns | 45.13 ns |
+| 1,024 B | 591.2 ns | 330.4 ns | 725.7 ns | 407.9 ns |
+
 ## Continuation commits
 
 | Commit | Change |
@@ -186,11 +217,14 @@ target used Rust 1.99.1.
 | `7952a28288` | Prove translated whitespace, exponent and member search behavior. |
 | `2b4d453be0` | Put the RFC requirements in the Lean modules and check the RFC member-name recommendation. |
 | `4c7dd4917c` | Prove mantissa and exponent scanning, outer parser progress, and concrete translated number examples. |
+| `2af05d4de3` | Verify member splicing, duplicate refusal under the occupied-chain invariant, and local fallback search bounds. |
+| `0b027dfc3e` | Verify the binary64 endpoint comparison against the translated digit arrays and check upper-edge examples. |
 
 ## Open
 
-1. Connect number normalization and endpoint acceptance to the interface's
-   exact decimal value. Prove the translated token reader and index traversal
+1. Connect the normalized signed exponent, coefficient and octet comparison
+   to the interface's exact decimal value and rational magnitude test.
+   Prove the translated token reader and index traversal
    refine the bounded interface in both directions. Establish the ordered,
    occupied member-chain invariant at every reachable container and lift
    `canonical_unique` to Rust document results.

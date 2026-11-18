@@ -121,6 +121,10 @@ translated writer's bounded span copy.
 `scan_mantissa_spec` gives the exact integer and fraction boundaries and
 the first and last nonzero digit offsets. `scan_exponent_spec` reads the
 optional exponent and gives its capped signed magnitude and spelling.
+`MantissaScanResult.significant_digits` derives a finite significant-digit
+run from a successful nonzero mantissa. `check_range_refines` connects
+the translated binary64 range check to octet comparison against the
+boundary significands.
 `Runtime.document_step_bound` bounds the translated outer parser's successful
 continuations by the source length. Its rank is unread source bytes.
 
