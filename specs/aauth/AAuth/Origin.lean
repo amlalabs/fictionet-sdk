@@ -197,7 +197,8 @@ theorem signed_fetch_serves_stored_proposal (p : Profile) (api : Interface f)
     cases outcome : resourceAction p api live s req with
     | error reason => simp [outcome] at served
     | ok reply => exact congrArg Except.ok (by simpa only [outcome] using served)
-  simp only [resourceAction, fetch] at action
+  simp only [resourceAction, resourceActionScanning, unmetered_visit_then, unmetered_except,
+    fetch] at action
   split at action
   · contradiction
   · split at action

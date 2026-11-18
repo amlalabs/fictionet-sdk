@@ -61,15 +61,16 @@ theorem spent_grant_cannot_execute (p : Profile) (api : Interface f) (r : Resour
     (waiting : job.status = .waiting) (used : usedGrant r.jobs a.common.ref = true)
     (live : isLive s.now job.deadline = true) :
     consume p api r s a job retry = .error .gone := by
-  simp [consume, waiting, used, live]
+  simp [consume, consumeScanning, waiting, used, live, bind, Except.bind,
+    throw, throwThe, MonadExceptOf.throw]
 
 theorem completed_job_cannot_execute (p : Profile) (api : Interface f) (r : Resource f p)
     (s : Stamp) (a : AuthClaims f) (job : Job f) (retry : Option (Call f))
     (key : TokenRef) (exp retention : Time) (cached value : Name)
     (completed : job.status = .completed key exp retention cached) (next : Resource f p) :
     consume p api r s a job retry ≠ .ok (next, .result (.executed value)) := by
-  simp only [consume, completed]
-  split <;> simp
+  simp only [consume, consumeScanning, completed]
+  split <;> simp [pure, Except.pure]
 
 theorem execution_is_atomic (p : Profile) (api : Interface f) (r : Resource f p)
     (s : Stamp) (a : AuthClaims f) (job : Job f) (retry : Option (Call f))
@@ -82,21 +83,15 @@ theorem execution_is_atomic (p : Profile) (api : Interface f) (r : Resource f p)
         (fun row => row.document.reference == job.document.reference)
         {job with status := .completed a.common.ref a.common.exp retention value} := by
   cases status : job.status with
-  | expired => simp [consume, status] at h
+  | expired => simp [consume, consumeScanning, status] at h
   | completed key exp retention cached =>
     exact False.elim (completed_job_cannot_execute p api r s a job retry
       key exp retention cached value status next h)
   | waiting =>
-    simp only [consume, status] at h
-    split at h
-    · simp at h
-    · rename_i live
-      split at h
-      · contradiction
-      · rename_i unused
-        simp at h
-        obtain ⟨rfl, rfl⟩ := h
-        exact ⟨rfl, by simpa using live, by simpa using unused, rfl, ⟨_, rfl⟩⟩
+    cases live : isLive s.now job.deadline <;> cases used : usedGrant r.jobs a.common.ref <;>
+      simp [consume, consumeScanning, status, live, used, bind, Except.bind, pure, Except.pure] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl, rfl, ⟨_, rfl⟩⟩
 
 theorem execution_marks_grant_spent (p : Profile) (api : Interface f) (r : Resource f p)
     (s : Stamp) (a : AuthClaims f) (job : Job f) (retry : Option (Call f))
@@ -167,14 +162,15 @@ theorem complete_refines_approved_execution (p : Profile) (api : Interface f)
       job.status = .waiting ∧ isLive s.now job.deadline = true ∧
       usedGrant r.jobs a.common.ref = false := by
   cases check : checkCompletion api a g job retry with
-  | error error => simp [complete, check, bind, Except.bind] at h
+  | error error => simp [complete, completeScanning, check, bind, Except.bind] at h
   | ok accepted =>
     cases accepted
     cases revoked : isRevoked r.revoked s.now job.base with
-    | true => simp [complete, check, checkRevoked, revoked, bind, Except.bind] at h
+    | true => simp [complete, completeScanning, check, checkRevoked, revoked, bind, Except.bind] at h
     | false =>
       have executed := execution_is_atomic p api r s a job retry next value (by
-        simpa [complete, check, checkRevoked, revoked, bind, Except.bind] using h)
+        simpa [complete, completeScanning, consume_unmetered, check, checkRevoked, revoked,
+          bind, Except.bind] using h)
       exact ⟨completion_check_sound api a g job retry check, rfl,
         executed.1, executed.2.1, executed.2.2.1⟩
 
@@ -188,10 +184,11 @@ theorem complete_execution_records (p : Profile) (api : Interface f)
   obtain ⟨_, activeParent, _⟩ := complete_refines_approved_execution p api r s a g job retry next value h
   have consumed : consume p api r s a job retry = .ok (next, .result (.executed value)) := by
     cases check : checkCompletion api a g job retry with
-    | error error => simp [complete, check, bind, Except.bind] at h
+    | error error => simp [complete, completeScanning, check, bind, Except.bind] at h
     | ok accepted =>
       cases accepted
-      simpa [complete, check, checkRevoked, activeParent, bind, Except.bind] using h
+      simpa [complete, completeScanning, consume_unmetered, check, checkRevoked, activeParent,
+        bind, Except.bind] using h
   exact ⟨(execution_is_atomic p api r s a job retry next value consumed).2.2.2.1,
     execution_marks_grant_spent p api r s a job retry next value present consumed⟩
 
@@ -225,7 +222,8 @@ theorem held_poll_execution_refines (p : Profile) (api : Interface f)
   let live := r.tick s.now
   have action := executed_resource_reply p api r after s req value executed
   change resourceAction p api live s req = _ at action
-  simp only [resourceAction, poll] at action
+  simp only [resourceAction, resourceActionScanning, unmetered_visit_then, unmetered_except,
+    credential_unmetered, subject_unmetered, poll] at action
   split at action
   · contradiction
   · split at action
@@ -256,7 +254,8 @@ theorem held_poll_execution_refines (p : Profile) (api : Interface f)
                       .ok (after, .result (.executed value)) := by
                     split at action
                     · contradiction
-                    · simpa [lookup] using action
+                    · rw [lookup] at action
+                      exact action
                   have present := List.mem_of_find?_eq_some lookup
                   have selected := List.find?_some lookup
                   obtain ⟨hold, location⟩ : job.delivery = .hold202 ∧ job.pending = pending := by
@@ -284,7 +283,8 @@ theorem retried_call_execution_refines (p : Profile) (api : Interface f)
       job.status = .waiting ∧ isLive s.now job.deadline = true ∧
       value = api.execute call ∧ usedGrant after.jobs a.common.ref = true := by
   have action := executed_resource_reply p api r after s req value executed
-  simp only [resourceAction, invoke] at action
+  simp only [resourceAction, resourceActionScanning, unmetered_visit_then, unmetered_except,
+    credential_unmetered, subject_unmetered, invoke] at action
   split at action
   · contradiction
   · simp only [presented, verified, bind, Except.bind] at action

@@ -58,9 +58,11 @@ theorem poll_approval_refines_issuance (p : Profile) (api : Interface f)
     (token : Jwt f) (expiresIn : Nat) (audit : Option Audit)
     (issued : pollApproval p api ps s req pending = .ok (after, .issued token expiresIn audit)) :
     ApprovedPoll p api ps s req pending after token expiresIn audit := by
+  simp only [pollApproval, pollApprovalScanning, agent_credential_unmetered,
+    unmetered_visit_then, unmetered_except] at issued
   by_cases invalid : req.method ≠ .get ∨ req.rawBody.isSome ∨ req.target.path ≠ pending
-  · simp [pollApproval, invalid, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at issued
-  · simp [pollApproval, invalid, bind, Except.bind] at issued
+  · simp [invalid, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at issued
+  · simp [invalid, bind, Except.bind] at issued
     cases authenticated : validatePersonServerAgent p api ps s.now req .optional with
     | error error => simp [authenticated] at issued
     | ok agent =>
@@ -118,7 +120,7 @@ theorem person_poll_issuance_refines (p : Profile) (api : Interface f)
     cases h : personAction p api live s req with
     | error error => simp [h] at issued
     | ok reply => exact congrArg Except.ok (by simpa only [h] using issued)
-  simp only [personAction, poll] at success
+  simp only [personAction, personActionScanning, poll_unmetered, poll] at success
   split at success
   · contradiction
   · exact poll_approval_refines_issuance p api live after s req pending token expiresIn audit success
@@ -129,7 +131,8 @@ theorem authorized_claims_are_presented (p : Profile) (api : Interface f) (r : R
     (claims : token.claims = .auth issued)
     (verified : validateResourceCredential p api r now req token = .ok (.auth received)) :
     received = issued := by
-  simp only [validateResourceCredential, claims, bind, Except.bind, pure, Except.pure] at verified
+  simp only [validateResourceCredential, validateResourceCredentialScanning,
+    unmetered_visits, unmetered_except, claims, bind, Except.bind, pure, Except.pure] at verified
   cases accepted : validatePresented api now p.resource issued.bound.key token with
   | error error => simp [accepted] at verified
   | ok presented =>
