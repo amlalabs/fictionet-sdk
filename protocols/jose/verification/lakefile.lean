@@ -35,3 +35,5 @@ package joseProto where
 @[default_target] lean_lib JoseIndexedWork
 @[default_target] lean_lib JoseSnapshotWork
 @[default_target] lean_lib JoseIndexedHeader
+@[default_target] lean_lib JoseIndexedClaims
+@[default_target] lean_lib JoseJsonNames

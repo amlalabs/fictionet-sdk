@@ -10,21 +10,27 @@ open Aeneas Aeneas.Std Result Wire fictionet_proto_jose JoseProtoSpec
 
 namespace JoseCodec
 
-/-- Further agreement for a document that hands JOSE a source range
-for each projected claim. A mixed array projects to `.other`. The
-array traversal is used only on an array handle. -/
-structure ClaimAgreement {J : Type} (impl : json.JsonObject J) (doc : J)
-    (source : Slice U8) (members : Object) (value : Usize → Value)
-    (range : Usize → json.Span) : Prop extends JsonAgreement impl doc source members value where
-  kind : ∀ i, ∃ k : json.Kind, impl.kind doc i = ok k ∧
-    match value i with
-    | .text _ => k = .String
-    | .number _ => k = .Number
-    | .texts _ => k = .Array
-    | .other => k ≠ .String ∧ k ≠ .Number
+def ClaimKind (value : Value) (kind : json.Kind) : Prop :=
+  match value with
+  | .text _ => kind = .String
+  | .number _ => kind = .Number
+  | .texts _ => kind = .Array
+  | .other => kind ≠ .String ∧ kind ≠ .Number
+
+/-- The claim reader classifies each selected handle and returns its source
+span. A mixed array projects to `.other`. -/
+structure ClaimShapeAgreement {J : Type} (impl : json.JsonObject J) (doc : J)
+    (value : Usize → Value) (range : Usize → json.Span) : Prop where
+  kind : ∀ i, ∃ k : json.Kind, impl.kind doc i = ok k ∧ ClaimKind (value i) k
   strings : ∀ i, impl.kind doc i = ok .Array →
     impl.strings doc i = ok (match value i with | .texts _ => true | _ => false)
   span : ∀ i, impl.span doc i = ok (range i)
+
+/-- The original agreement includes full member and string comparison. -/
+structure ClaimAgreement {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source : Slice U8) (members : Object) (value : Usize → Value)
+    (range : Usize → json.Span) : Prop extends JsonAgreement impl doc source members value,
+      ClaimShapeAgreement impl doc value range
 
 abbrev SpanResult := core.result.Result (Option json.Span) fictionet_proto_jose.Error
 
@@ -37,9 +43,9 @@ def projectSpan {α : Type} (get : Value → Option α) (value : Usize → Value
     | none => .Err .Json
     | some _ => .Ok (some (range i))
 
-theorem translated_text_claim {J : Type} (impl : json.JsonObject J) (doc : J)
-    (source fieldName : Slice U8) (members : Object) (value : Usize → Value)
-    (range : Usize → json.Span) (agrees : ClaimAgreement impl doc source members value range)
+theorem translated_text_claim_of_shape {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source fieldName : Slice U8) (value : Usize → Value)
+    (range : Usize → json.Span) (agrees : ClaimShapeAgreement impl doc value range)
     (found : Option Usize) (memberRun : impl.member doc source fieldName = ok found) :
     jwt.optional_string impl doc source fieldName = ok (projectSpan TextValue value range found) := by
   cases found with
@@ -47,12 +53,12 @@ theorem translated_text_claim {J : Type} (impl : json.JsonObject J) (doc : J)
   | some i =>
     obtain ⟨k, kindRun, kindShape⟩ := agrees.kind i
     cases meaning : value i
-    all_goals simp only [meaning] at kindShape
+    all_goals simp only [meaning, ClaimKind] at kindShape
     all_goals cases k <;> simp_all [jwt.optional_string, projectSpan, TextValue, agrees.span]
 
-theorem translated_numeric_date {J : Type} (impl : json.JsonObject J) (doc : J)
-    (source fieldName : Slice U8) (members : Object) (value : Usize → Value)
-    (range : Usize → json.Span) (agrees : ClaimAgreement impl doc source members value range)
+theorem translated_numeric_date_of_shape {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source fieldName : Slice U8) (value : Usize → Value)
+    (range : Usize → json.Span) (agrees : ClaimShapeAgreement impl doc value range)
     (found : Option Usize) (memberRun : impl.member doc source fieldName = ok found) :
     jwt.optional_date impl doc source fieldName = ok (projectSpan NumberValue value range found) := by
   cases found with
@@ -60,14 +66,14 @@ theorem translated_numeric_date {J : Type} (impl : json.JsonObject J) (doc : J)
   | some i =>
     obtain ⟨k, kindRun, kindShape⟩ := agrees.kind i
     cases meaning : value i
-    all_goals simp only [meaning] at kindShape
+    all_goals simp only [meaning, ClaimKind] at kindShape
     all_goals cases k <;> simp_all [jwt.optional_date, projectSpan, NumberValue, agrees.span]
 
 def audienceName : Slice U8 := Array.to_slice (Array.make 3#usize [97#u8, 117#u8, 100#u8])
 
-theorem translated_audience {J : Type} (impl : json.JsonObject J) (doc : J)
-    (source : Slice U8) (members : Object) (value : Usize → Value)
-    (range : Usize → json.Span) (agrees : ClaimAgreement impl doc source members value range)
+theorem translated_audience_of_shape {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source : Slice U8) (value : Usize → Value)
+    (range : Usize → json.Span) (agrees : ClaimShapeAgreement impl doc value range)
     (found : Option Usize) (memberRun : impl.member doc source audienceName = ok found) :
     jwt.audience impl doc source = ok (projectSpan AudienceValue value range found) := by
   unfold audienceName at memberRun
@@ -77,9 +83,30 @@ theorem translated_audience {J : Type} (impl : json.JsonObject J) (doc : J)
     obtain ⟨k, kindRun, kindShape⟩ := agrees.kind i
     have strings := agrees.strings i
     cases meaning : value i
-    all_goals simp only [meaning] at kindShape strings
+    all_goals simp only [meaning, ClaimKind] at kindShape strings
     all_goals cases k <;>
       simp_all [jwt.audience, lift, projectSpan, AudienceValue, agrees.span]
+
+theorem translated_text_claim {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source fieldName : Slice U8) (members : Object) (value : Usize → Value)
+    (range : Usize → json.Span) (agrees : ClaimAgreement impl doc source members value range)
+    (found : Option Usize) (memberRun : impl.member doc source fieldName = ok found) :
+    jwt.optional_string impl doc source fieldName = ok (projectSpan TextValue value range found) :=
+  translated_text_claim_of_shape impl doc source fieldName value range agrees.toClaimShapeAgreement found memberRun
+
+theorem translated_numeric_date {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source fieldName : Slice U8) (members : Object) (value : Usize → Value)
+    (range : Usize → json.Span) (agrees : ClaimAgreement impl doc source members value range)
+    (found : Option Usize) (memberRun : impl.member doc source fieldName = ok found) :
+    jwt.optional_date impl doc source fieldName = ok (projectSpan NumberValue value range found) :=
+  translated_numeric_date_of_shape impl doc source fieldName value range agrees.toClaimShapeAgreement found memberRun
+
+theorem translated_audience {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source : Slice U8) (members : Object) (value : Usize → Value)
+    (range : Usize → json.Span) (agrees : ClaimAgreement impl doc source members value range)
+    (found : Option Usize) (memberRun : impl.member doc source audienceName = ok found) :
+    jwt.audience impl doc source = ok (projectSpan AudienceValue value range found) :=
+  translated_audience_of_shape impl doc source value range agrees.toClaimShapeAgreement found memberRun
 
 theorem projection_acceptance {α : Type} (get : Value → Option α) (value : Usize → Value)
     (range : Usize → json.Span) (found : Option Usize) :

@@ -4,6 +4,7 @@ public import FictionetProtoJose.Groups.indexed_snapshot_loop
 public import FictionetProtoJose.Groups.indexed_object
 public import JoseIndexedAgreement
 public import JoseBuffers
+public import JsonProtoSpec.MemberSearch
 import JsonProtoSpec.ParserBounds
 
 @[expose] public section
@@ -187,5 +188,35 @@ theorem translated_object_snapshot {capacity : Usize} {source : Slice U8} {limit
   obtain ⟨result, runs, count, length, copied⟩ :=
     translated_object_of_json source limits doc root read fits rootNode rootKind
   exact ⟨result, runs, count, count ▸ occupied, count ▸ fits, length, copied⟩
+
+/-- A shared JSON member chain transfers to the JOSE snapshot with the
+same cursor order and decoded names, provided its indices are occupied. -/
+theorem snapshot_member_chain {capacity : Usize} {source : Slice U8} {index : parse.Index capacity}
+    (result : indexed.IndexedObject capacity) (fits : index.len.val ≤ capacity.val)
+    (copied : ∀ i : Usize, i.val < index.len.val →
+      JoseIndexedAgreement.nodeAt result i = index.nodes.val[i.val]?)
+    {cursor members} (chain : JsonProtoSpec.Runtime.MemberChain source index cursor members)
+    (occupied : ∀ entry ∈ members, entry.1.val < index.len.val) :
+    ∃ children, JoseIndexedAgreement.SiblingChain result
+      (if cursor = NO_NODE then none else some cursor) children ∧
+      List.Forall₂ (fun (child : Usize × Node) (member : Usize × List Char) =>
+        child.1 = member.1 ∧ ∃ start, child.2.name.start + 1#usize = ok start ∧
+          JsonProtoSpec.NameScalars source start member.2) children members := by
+  induction chain with
+  | empty => exact ⟨[], by simp [JoseIndexedAgreement.SiblingChain.nil], .nil⟩
+  | @child current node start key tailNames present read advance decoded _ ih =>
+    have occupiedHead : current.val < index.len.val := occupied (current, key) (by simp)
+    have slot : current.val < index.nodes.length := by
+      simpa using (show current.val < capacity.val by omega)
+    obtain ⟨entry, readSlot, entryValue⟩ := ok_of_spec (Array.index_usize_spec index.nodes current slot)
+    have same : entry = node := ok_injective (readSlot.symm.trans read)
+    have head : JoseIndexedAgreement.nodeAt result current = some node := by
+      rw [copied current occupiedHead, List.getElem?_eq_getElem slot, ← entryValue, same]
+    obtain ⟨tail, follows, aligns⟩ := ih (fun entry member => occupied entry (List.mem_cons_of_mem _ member))
+    have link : Node.next_sibling node = ok (if node.next = NO_NODE then none else some node.next) := by
+      by_cases absent : node.next = NO_NODE <;> simp [Node.next_sibling, absent]
+    refine ⟨(current, node) :: tail, ?_, .cons ⟨rfl, start, advance, decoded⟩ aligns⟩
+    rw [ite_eq_right present]
+    exact .cons head link follows
 
 end JoseCodec

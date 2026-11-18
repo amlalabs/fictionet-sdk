@@ -7,6 +7,11 @@ Commit `dd73fcf28a` added the JOSE crate. Merge `cd8725f6fa`
 brings the JSON branch through `faa0845253` into this worktree.
 Merge `a68dfdc60f` brings in JSON's parser node bounds and the bounded
 profile's RFC grammar refinement from `bf2bf6e313`.
+Merge `ef9b7e839e` adds JSON's translated string scanner and name
+witnesses. Merge `aa24e40b86` brings in its reverse-table base64url
+decoder and regenerates the JOSE adapter. Merge `faec491bbb` brings
+the JSON branch through `e0e16fa074`, including translated base64url
+round-trip proofs and local parser work lemmas.
 
 ## Done
 
@@ -63,6 +68,19 @@ profile's RFC grammar refinement from `bf2bf6e313`.
   adapter. It covers exactly the ASCII queries used by the checker, with
   premises for the root's sibling chain and its decoded names and string
   values. The existing generic header theorem retains its statement.
+- The concrete claim parser uses only ASCII field queries. It derives the
+  registered claim spans and the audience's string-array shape from the
+  index. The JWS and JWT entry point proofs accept those narrower results
+  as premises. The JWK decoder uses the same ASCII index agreement and
+  the concrete key-string copy proof.
+- The reverse-table base64url decoder uses the shared proof for the four
+  alphabet lookups and their writes. JOSE retains the prior group, tail,
+  compact acceptance, round-trip and work theorem statements.
+- The shared JSON general string reader now establishes JOSE's decoded UTF-8
+  witness for every successful scalar form. This includes literal UTF-8,
+  short escapes, ASCII and non-ASCII `\u` escapes, and surrogate pairs.
+  An occupied shared member chain transfers to the JOSE snapshot with the
+  same indices, links and decoded names.
 
 ## Theorems
 
@@ -100,6 +118,11 @@ profile's RFC grammar refinement from `bf2bf6e313`.
 | `JoseCodec.translated_json_root`, `translated_json_source`, `translated_object_acceptance`, `translated_object_snapshot` | Successful shared decode gives an occupied root, the configured node bound, and the original source and limits. JOSE succeeds exactly on a decoded object root and retains the node count and occupied slots. |
 | `JoseCodec.SnapshotChecks.realizes`, `translated_snapshot_loop_checks`, `translated_snapshot_work`, `translated_object_work` | The copy loop checks the remaining count once per occupied slot from the current cursor, then stops. From cursor one, a nonempty index performs exactly its occupied count in checks. Charging also one unit per initialized array slot gives a bound of twice the configured capacity after JSON decode. |
 | `JoseCodec.translated_check_header_of_queries`, `translated_indexed_string_eq`, `translated_indexed_header` | Agreement on the four queried names and two comparison strings suffices for the existing header grammar. Given decoded string spans, root links and unique decoded names, the concrete indexed checker accepts exactly that grammar for an ASCII expected type. |
+| `JoseCodec.indexed_ascii_agreement`, `translated_indexed_jwk_copies`, `translated_decode_jwk_of_ascii_agreement` | The concrete index lookup and comparison agree on ASCII queries given name and string witnesses. A known canonical base64url key string copies its exact unescaped bytes, and a JWK in the interface grammar returns its public bytes and optional seed. |
+| `JoseCodec.translated_parse_claims_of_ascii_names`, `indexed_claim_shapes`, `translated_indexed_claims` | The translated registered-claim parser compares only ASCII names. Given the indexed value interpretation and complete array links, it returns the original spans exactly for the registered claim shapes. |
+| `JoseCodec.translated_verify_jws_of_checked_header`, `translated_verify_jwt_claims_of_projection` | A successful protected-header check routes the original signing bytes to the core verdict. Given successful JWS verification and the payload projection theorem, the translated JWT entry point succeeds exactly for the registered claim shapes. |
+| `JoseJsonNames.scalar_spelling_at`, `scanned_name_spelling`, `parsed_name_spelling`, `parsed_name_matches_index` | The translated shared scalar reader agrees with the JOSE byte spelling for every supported scalar form. A successful general string read yields a decoded UTF-8 witness. A name span read this way agrees with the shared index's decoded name. |
+| `JoseCodec.snapshot_member_chain` | The translated snapshot preserves the occupied chain supplied by the shared index, including its positions and decoded names. |
 
 ## Examples
 
@@ -143,14 +166,13 @@ resolution of a duplicate. The AAuth examples exercise its stricter rules.
    name distinctness before JOSE can reuse those facts. JOSE's translated
    object copy preserves the original input and node identities and uses
    the capacity and root occupancy derived from a successful shared decode.
-   The shared string scanner still needs to produce scalar and span witnesses
-   for all of its branches, and the number scanner needs exact decimal
-   agreement. The general-mode index needs complete, bounded sibling chains,
-   disjoint member name spans, and decoded-name distinctness. Concrete
-   comparisons take ASCII queries. The protected-header proof now uses
-   only those queries. The generic JWT claim and JWK proofs still use
-   agreements quantified over every byte query. The array-string agreement
-   applies to array handles, and JWK copying applies to base64url key text.
+   The shared string scanner now provides complete scalar sequences for
+   accepted strings. The general-mode index needs a proof that source spans
+   come from those scans, with complete bounded sibling chains, disjoint
+   member name spans and distinct decoded names. The number scanner needs
+   exact decimal agreement. The concrete header, claims and JWK proofs use
+   the ASCII names actually queried, array traversal on array handles, and
+   copying on canonical base64url key text.
 2. Prove the whole-pipeline work bound. Existing proofs cover delimiter
    scans, both base64url directions, ASCII comparison, member lookup,
    capacity, and the string-array traversal. The snapshot work proof counts
@@ -163,15 +185,17 @@ resolution of a duplicate. The AAuth examples exercise its stricter rules.
 
 ## Benchmark
 
-Divan with the SDK release profile, 50 samples per case and a 221-byte
-compact token in the continuation worktree.
+Divan with the SDK release profile and 50 samples per case on a 221-byte
+compact token after the shared reverse-table base64url merge.
 
 | Operation | Median | Throughput | Instructions per call |
 | --- | ---: | ---: | ---: |
-| Decode | 239.7 ns | 921.8 MB/s | 4,854 |
-| Encode | 108.0 ns | 2.045 GB/s | 2,748 |
+| Decode | 239.7 ns | 921.8 MB/s | 4,418 |
+| Encode | 143.7 ns | 1.537 GB/s | 2,748 |
 
-Divan recorded zero allocations in both cases.
+Divan recorded zero allocations in both cases. The prior decoder used
+4,854 instructions on the same fixture. The SDK branch still lacks the
+steady-state allocation assertion API.
 
 ## Build incident
 
