@@ -30,6 +30,12 @@ package quicStreamProofs where
 
 @[default_target] lean_lib QuicStreamsReceive
 
+-- Spec done check 5: work per step and per run.
+@[default_target] lean_lib QuicStreamsWork
+
+-- What HTTP/3 needs from the stream provider (RFC 9114 over RFC 9000).
+@[default_target] lean_lib QuicStreamsHttp3Fit
+
 -- The earlier local storage definitions, proved equal to the shared sparse
 -- store they now use. Nothing imports it.
 @[default_target] lean_lib QuicStreamsHeldEquivalence
