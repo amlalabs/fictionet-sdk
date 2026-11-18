@@ -1,4 +1,4 @@
-import TlsSecondHello
+import TlsHelloRun
 
 /-! # A retried handshake meets the hypotheses of the second-hello bridge
 
@@ -339,10 +339,6 @@ theorem retryFacts : RetryFacts retryCodec crypto clientHello retryRequest := by
 theorem retryEarlyOffer : EarlyOffer retryCodec crypto config clientHello := by
   simp [EarlyOffer]
 
-theorem firstDecodes : ∀ e ∈ clientHello.exts, interpreted e.etype = true →
-    (retryCodec.extension .ch e.etype e.data).isSome := by
-  simp +decide
-
 /-- Every hypothesis of `SentHello.secondClientHelloOk` is met by the
 retried run: the state is the one the run reaches after the
 HelloRetryRequest (step 3), the hello is the one that step sends, and the
@@ -355,10 +351,37 @@ theorem secondClientHelloOk :
       (retryAges retryCodec config (retryRun.states 1).nowMs (retryRun.states 3).nowMs clientHello)
       clientHello retryRequest secondHello :=
   ⟨rfl, SentHello.secondClientHelloOk (c := retryRun.states 3) retrySupported
-    (retryRun.sharesGenerated 3) rfl rfl retryFacts retryEarlyOffer firstDecodes
+    (retryRun.sharesGenerated 3) rfl rfl retryFacts retryEarlyOffer
     retryFirstHelloOk (Nat.le_refl _) secondSendChecks.1 secondSendChecks.2 secondEncodable⟩
 
 #print axioms secondClientHelloOk
+
+/-- The hypotheses of `LabeledRun.secondClientHelloOk` are met: in a
+labeling of the retried run, step 3 sends the second ClientHello, and the
+history before it holds the HelloRetryRequest. -/
+theorem retryRun_secondClientHelloOk :
+    ∃ r : LabeledRun retryCodec crypto config,
+      r.toRun = retryRun ∧
+      SendsHello (r.inputs 3) secondHello ∧
+      Tls.historyRetry (hist (r.trace 3)) = some retryRequest ∧
+      ∃ m ch1, m < 3 ∧ SendsHello (r.inputs m) ch1 ∧
+        (Tls.historyClientHellos (hist (r.trace 3))).head? = some ch1 ∧
+        Tls.SecondClientHelloOk
+          (senderPolicy retryCodec crypto config r.supported.records (r.states m).nowMs (some ch1))
+          (retryAges retryCodec config (r.states m).nowMs (r.states 3).nowMs ch1)
+          ch1 retryRequest secondHello := by
+  obtain ⟨r, hr⟩ := retryRun.labeled
+  have limits : PskLimits config := fun p m => by simp [config] at m
+  have input : SendsHello (r.inputs 3) secondHello :=
+    Or.inl (congrArg (fun x => x.inputs 3) hr)
+  have state : r.states 3 = afterRetry := congrArg (fun x => x.states 3) hr
+  have run := (r.agree limits 3).running (by rw [state]; rfl)
+  have retried : Tls.historyRetry (hist (r.trace 3)) = some retryRequest := by
+    rw [← run.retry_eq r.supported.retryRandom, state]
+    rfl
+  exact ⟨r, hr, input, retried, r.secondClientHelloOk limits input retried⟩
+
+#print axioms retryRun_secondClientHelloOk
 
 end
 

@@ -87,38 +87,104 @@ theorem Run.sharesGenerated {w : Codec} {k : Crypto} {cfg : Config} (r : Run w k
   obtain ⟨_, _, _, _, _, _, _, groups, _⟩ := bounded
   exact fun p hp => ⟨groups p hp, g p hp⟩
 
+/-! ## The inputs that send a ClientHello -/
+
+/-- An input that sends the ClientHello `ch`: on its own, or as a flight of
+one message. `LocalFlight.helloOnly` shows no other flight carries one. -/
+def SendsHello (i : Input) (ch : ClientHello) : Prop :=
+  i = .send (.clientHello ch) ∨ i = .sendFlight [.clientHello ch]
+
+/-- RFC 8446 section 4: a client's messages that do not end a key epoch
+(Certificate and CertificateVerify) never lead back to a phase where a
+ClientHello may be sent. -/
+theorem nextPhase_nonBoundary_client {w : Codec} {c : State} {m : Body} {p : Phase}
+    (nb : boundaryMessage m = false) (order : nextPhase w c .client m = some p) :
+    p ≠ .start ∧ p ≠ .retryHello := by
+  cases m <;> simp [boundaryMessage] at nb <;>
+    (cases hp : c.phase <;> simp only [nextPhase, hp] at order <;> (try split_ifs at order) <;>
+      (try simp only [Option.some.injEq, reduceCtorEq] at order) <;> (try subst order) <;>
+      simp_all)
+
+theorem LocalFlight.noHello {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {messages : List Body} {effects : List Effect}
+    (flight : LocalFlight w k cfg c messages d effects) (client : cfg.side = .client)
+    (phase : c.phase ≠ .start ∧ c.phase ≠ .retryHello) (ch : ClientHello) :
+    .clientHello ch ∉ messages := by
+  induction flight with
+  | last c m p order =>
+    intro mem
+    simp only [List.mem_singleton] at mem
+    subst mem
+    rcases (nextPhase_clientHello order).2.1 with h | h
+    · exact phase.1 h
+    · exact phase.2 h
+  | more c d m rest p effects nb order _ _ _ _ ih =>
+    intro mem
+    rcases List.mem_cons.mp mem with h | h
+    · subst h; simp [boundaryMessage] at nb
+    · rw [client] at order
+      exact ih (by rw [commitMessage_phase]; exact nextPhase_nonBoundary_client nb order) h
+
+/-- RFC 8446 sections 4.1.2 and 5.1: a ClientHello ends its key epoch, so in
+a local flight it can only be the last message, and nothing a client sends
+before it in one flight leaves a phase where it may be sent. A flight that
+carries a ClientHello is that hello alone. -/
+theorem LocalFlight.helloOnly {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {messages : List Body} {effects : List Effect}
+    (flight : LocalFlight w k cfg c messages d effects) (client : cfg.side = .client)
+    {ch : ClientHello} (mem : .clientHello ch ∈ messages) : messages = [.clientHello ch] := by
+  cases flight with
+  | last _ m _ _ =>
+    simp only [List.mem_singleton] at mem
+    rw [mem]
+  | more _ _ m rest p _ nb order _ _ _ rest' =>
+    rcases List.mem_cons.mp mem with h | h
+    · subst h; simp [boundaryMessage] at nb
+    · rw [client] at order
+      exact absurd h (rest'.noHello client
+        (by rw [commitMessage_phase]; exact nextPhase_nonBoundary_client nb order) ch)
+
+/-- What a step that sends a ClientHello checked, in the state before it. -/
+theorem Step.helloChecked {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {i : Input}
+    {effects : List Effect} {ch : ClientHello} (step : Step w k cfg c i d effects)
+    (sends : SendsHello i ch) :
+    c.failed = false ∧ (∃ phase, nextPhase w c cfg.side (.clientHello ch) = some phase) ∧
+    Good (handshakeChecks w k cfg c cfg.side (.clientHello ch)) ∧
+    SentHello w k cfg c.nowMs c ch ∧ w.encodable (.clientHello ch) := by
+  rcases sends with rfl | rfl
+  · cases step with
+    | send _ _ _ _ running _ _ order checked sent encodable _ =>
+      exact ⟨running, ⟨_, order⟩, checked, sent, encodable⟩
+  · cases step with
+    | sendFlight _ _ _ _ _ running _ _ flight _ =>
+      cases flight with
+      | last _ _ _ order checked sent encodable => exact ⟨running, ⟨_, order⟩, checked, sent, encodable⟩
+      | more _ _ _ _ _ _ _ _ _ _ _ rest => cases rest
+
 /-! ## The first ClientHello -/
 
 /-- Spec done check 2, the first-ClientHello case of
 `Tls.SentHandshakeEventOk` (RFC 8446 sections 4.1.2 and 4.2): when step `n`
-of a run sends a ClientHello and the history before it holds no
-HelloRetryRequest, that hello meets `Tls.ClientHelloOk` for the policy of
-the configuration at the time it is sent. Nothing about the state is
-assumed: that it is the first hello and that no retry is saved both follow
-from the history. -/
+of a run sends a ClientHello (alone or as a flight) and the history before
+it holds no HelloRetryRequest, that hello meets `Tls.ClientHelloOk` for the
+policy of the configuration at the time it is sent. Nothing about the state
+is assumed: that it is the first hello and that no retry is saved both
+follow from the history. -/
 theorem LabeledRun.firstClientHelloOk {w : Codec} {k : Crypto} {cfg : Config}
     (r : LabeledRun w k cfg) (pskLimits : PskLimits cfg) {n : Nat} {ch : ClientHello}
-    (input : r.inputs n = .send (.clientHello ch))
+    (input : SendsHello (r.inputs n) ch)
     (noRetry : Tls.historyRetry (hist (r.trace n)) = none) :
     Tls.ClientHelloOk (senderPolicy w k cfg r.supported.records (r.states n).nowMs (some ch)) ch := by
-  have step : Step w k cfg (r.states n) (.send (.clientHello ch)) (r.states (n + 1)) (r.effects n) :=
-    input ▸ r.step n
-  have agree := r.agree pskLimits n
-  have rep := r.replays n
-  have shares := r.sharesGenerated n
-  generalize r.states (n + 1) = d at step
-  generalize r.effects n = effects at step
-  cases step with
-  | send _ _ _ _ running _ _ order checked sent encodable _ =>
-    have run := agree.running running
-    have none_ := rep.noRetry running noRetry
-    have first : (r.states n).firstHello = none := by
-      rcases (nextPhase_clientHello order).2.1 with start | retry
-      · exact run.startPhase start
-      · have := run.retryPhase retry
-        rw [none_] at this
-        cases this
-    exact SentHello.clientHelloOk r.supported shares first none_ checked sent encodable
+  obtain ⟨running, ⟨_, order⟩, checked, sent, encodable⟩ := (r.step n).helloChecked input
+  have run := (r.agree pskLimits n).running running
+  have none_ := (r.replays n).noRetry running noRetry
+  have first : (r.states n).firstHello = none := by
+    rcases (nextPhase_clientHello order).2.1 with start | retry
+    · exact run.startPhase start
+    · have := run.retryPhase retry
+      rw [none_] at this
+      cases this
+  exact SentHello.clientHelloOk r.supported (r.sharesGenerated n) first none_ checked sent encodable
 
 #print axioms LabeledRun.firstClientHelloOk
 
@@ -144,7 +210,7 @@ theorem HandshakeExample.firstClientHelloOk :
   have none_ : Tls.historyRetry (hist (r.trace 1)) = none := by
     simp only [LabeledRun.trace, hist_pushAll, step0.prepareShare_obs]
     simp [hist, Tls.runtimeHistory, obsEvents, Tls.historyRetry, Tls.historyServerHellos]
-  exact ⟨r, hr, in1, none_, r.firstClientHelloOk limits in1 none_⟩
+  exact ⟨r, hr, in1, none_, r.firstClientHelloOk limits (Or.inl in1) none_⟩
 
 #print axioms HandshakeExample.firstClientHelloOk
 

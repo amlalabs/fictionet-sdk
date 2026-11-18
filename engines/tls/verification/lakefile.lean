@@ -92,5 +92,8 @@ package tlsSpec where
 -- Spec done check 2: the engine's second ClientHello meets Tls.SecondClientHelloOk.
 @[default_target] lean_lib TlsSecondHello
 
+-- Spec done check 2: a run's second ClientHello meets Tls.SecondClientHelloOk.
+@[default_target] lean_lib TlsHelloRun
+
 -- A retried handshake meets the hypotheses of the second-hello bridge.
 @[default_target] lean_lib TlsRetryExample

@@ -712,12 +712,14 @@ HelloRetryRequest `hrr` established when it answered the first ClientHello
 `ch1` (`RetryChecks` and `commonHelloChecks`): its fixed random, its
 extensions decode and answer `ch1`, it asks for a change (a cookie or a
 group), a requested group is one `ch1` listed and gave no share for, and
-its suite is one `ch1` offered. -/
+its suite is one `ch1` offered. The last clause is what `ch1`'s own checks
+established when it was sent: its interpreted extensions decode. -/
 def RetryFacts (w : Codec) (k : Crypto) (ch1 : ClientHello) (hrr : ServerHello) : Prop :=
   hrr.random = w.retryRandom ∧ Good (extChecks w .hrr hrr.exts (some ch1.exts) true) ∧
   (Has hrr.exts 44 ∨ Has hrr.exts 51) ∧
   (∀ g, ExtIs w hrr.exts 51 (.selectedGroup g) → grouped w ch1 g ∧ ¬ offered w ch1 g) ∧
-  hrr.cipherSuite ∈ ch1.cipherSuites ∧ (k.suite hrr.cipherSuite).isSome
+  hrr.cipherSuite ∈ ch1.cipherSuites ∧ (k.suite hrr.cipherSuite).isSome ∧
+  (∀ e ∈ ch1.exts, interpreted e.etype = true → (w.extension .ch e.etype e.data).isSome)
 
 /-- The phases after the server's Finished and before the client's. -/
 def AfterServer (p : Phase) : Prop :=
@@ -2133,7 +2135,7 @@ theorem Running.commit (run : Running w k cfg c tr)
             cases fs <;> cases body <;> simp at ex
             subst ex; exact he
           simpa using run.noRetry retryNone x inHist
-        refine ⟨?_, ch1, first, hr, fun x mem => ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ch1, first, hr, fun x mem => ?_, ?_, ?_, ?_, ?_, run.helloDecodes ch1 hello⟩
         · rw [(nextPhase_serverHello order).1]
           simp [none_, hr]
         · rw [← helloIs] at mem
