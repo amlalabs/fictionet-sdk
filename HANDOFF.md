@@ -1,4 +1,4 @@
-# TLS spec completion: handoff (round 22, 2026-11-18)
+# TLS spec completion: handoff (round 23, 2026-11-18)
 
 Branch rebuild/tls-complete-history. The full history is in the CRM note
 crm/ideas/tls-complete-opus-20261117.md. The brief is Fable's
@@ -6,7 +6,7 @@ crm/ideas/lane-briefs-fable-20261118/tls.md, corrected for steps 4 and 5 by
 crm/ideas/tls-connectionrun-decision-fable-20261118.md, with the owner's
 decisions in crm/ideas/lane-decisions-20261118.md (decision 8 for TLS;
 decision 1 for every top theorem). Scripts, logs and commit messages are in
-`.fictionet-comp-work/tls-r22-scratch/`:
+`.fictionet-comp-work/tls-r23-scratch/`:
 - `build.sh [module ...]` runs `lake build --wfail` for engines/tls in the
   Lean slice (20 GB cap), after sourcing cand6j-env.sh from the worktree
   (no overrides);
@@ -16,92 +16,121 @@ decision 1 for every top theorem). Scripts, logs and commit messages are in
   engines/quic-conn/verification engines/quic-streams/verification
   specs/agreement`. No local xtask gate.
 
-Local `lake build --wfail` of all of engines/tls (which builds
-protocols/tls/verification/spec) is green at the tip. Nothing outside
-engines/tls changed this round. Main is not merged.
+Local `lake build --wfail` of every module touched this round
+(TlsReceivePoint, TlsServerFinishedExample, TlsServerPostAuthExample, and
+the modules they import) is green. Nothing outside engines/tls changed.
+Main is not merged.
 
-Gate: 9dee088280 (rounds 18 to 22 up to the TLS-H1 fix, base fc2fde7bed)
-passed the Mac gate (exit 0, 2946 s); its log is
-`force-all/mac-gate-logs/9dee08828060f36ee2f18427a6baa976010fdb14.log`
-and `tls-r22-scratch/gate1.log`. c869075fbb (ReceivePoint) came after it
-and is not gated.
+Gate: 9dee088280 passed (round 22). This round gated aa088947bc (round
+22's tip, which includes c869075fbb, ReceivePoint) once; the result is in
+`tls-r23-scratch/gate1.log` and
+`force-all/mac-gate-logs/aa088947bce4879ceabce8caa76059ee61376616.log`.
+The two commits of this round (f977c5b12f, 9f4cbe3ed3) are not gated.
 
 ## Done this round
-- **5d64d75102, `KeysAgree.peerHandshake` and `peerApplication`** (Fable's
-  verdict: keep the round-21 `application` form; add two receive fields).
-  Doc: "at each own and each received Finished". New:
-  `LabeledRun.clientPeerApplication` (vacuous on a client),
-  `Tls.HandshakeHistory.serverFinishedCount` (one server Finished once
-  past it, none before), `finishedStage`, `LabeledRun.serverFinishedStep`,
-  `noServerFinished`, `noClientFinished`; `keysAgree_of_noFinished` takes
-  the no-peer-Finished fact. Instances with real keys: `cvRun` (server
-  Finished received at step 6) and `mainAuthRun` (step 7);
-  `cvKeysEnvironment` and `mainKeysEnvironment` now carry the server
-  handshake secret the client held before that step. `retryRun`,
-  `ticketRun`, `certRun` meet the fields because their logs hold no peer
-  Finished.
-- **9dee088280, TLS-H1 (re-confirmed, fixed).** See verdicts.
-- **c869075fbb, `ReceivePoint`** (TlsReceivePoint.lean), the receive twin of
-  `CommitPoint`: `ConsumeL/DeliverL/ReceiveRecordL/StepL.receiveAt`,
-  `LabeledRun.receiveAt`, `LabeledRun.peerFinishedAt` (the secret a peer
-  Finished was checked against is `r.states m`'s), `LabeledRun.stepOf`,
-  `LabeledRun.serverFinished_mem`. Witnesses (TlsReceivePointExample.lean):
-  `cvRun_peerFinished`, `mainAuthRun_peerFinished`: the check read
-  `env.keys.serverHandshake`. No receive step commits a secret-changing
-  message before a Finished in the same step (boundary messages end their
-  record, `ReceiveHandshake.accept`), so the field is stated at `r.states m`
-  as Fable wrote it.
+- **f977c5b12f, a server run that receives the client's main Finished.**
+  `ticketFinishedRun` (TlsServerFinishedExample.lean) is `ticketRun` plus
+  one record: the PSK server opens the client's Finished under the client
+  handshake key (`clientFinishedStep`, a real `ReceiveRecord.encrypted`
+  step) and is connected. `ticketFinishedRun_keys`: `KeysAgree` at step 6
+  with the own Finished (step 3) and the peer's main Finished (step 5) on
+  real keys. `ticketFinishedRun_peerFinished`: that Finished was checked at
+  a state whose client handshake traffic secret is the environment's.
+  Shared lemmas in TlsReceivePoint.lean: `LabeledRun.clientFinished_connected`,
+  `LabeledRun.clientFinishedStep`, `Tls.Body.finished_of_msgType`,
+  `Tls.MainComplete.first` (a complete history has a first client Finished
+  with none before it).
+- **9f4cbe3ed3, a server run that receives a post-handshake client
+  Finished** (the peer of `cvRun`). `postServerRun`
+  (TlsServerPostAuthExample.lean, codec `spCodec` = `ticketCodec` plus
+  post_handshake_auth in a ClientHello and the client's empty Certificate):
+  receive a PSK ClientHello with post_handshake_auth, send ServerHello,
+  EncryptedExtensions, Finished, receive the client's main Finished, send a
+  post-handshake CertificateRequest with the fresh context `[0]`, receive
+  the empty Certificate and the client's Finished under the client
+  application key. `postServerRun_keys`: all four `KeysAgree` clauses on
+  real keys at step 8. `postServerRun_peerFinished`: the client Finished
+  logged after the main handshake was checked at a state whose client
+  application traffic secret is the environment's. Shared lemmas:
+  `Tls.HandshakeProgress.Next.unique`, `Tls.HandshakeHistory.unique` (a
+  history replays to one progress).
 
 ## Verdicts
-- Fable's receive fields: re-confirmed against TlsSentEventsRun.lean,
-  TlsFinished.lean (`CommitPoint`), TlsEngineSpec.lean:1888 (the server
-  Finished erases `serverHandshakeSecret`, so the field must read the state
-  before the step, as it does) and `ReceiveHandshake.accept`.
-- TLS-H1 holds. The engine's two server SHA-1 rules (`SentCertificate`, the
-  server credential choice) forbade a SHA-1 fallback whenever any
-  configured nonempty SHA-1-free X.509 chain existed; the protocol
-  (`ServerCertificateOk`, RFC 8446 4.2.3) forbids it only when a *valid*
-  one exists. The sender proof discarded the validity witness. Fix:
-  `Crypto.ownChainValid`, the rules require it of the alternative, and
-  `CertificateEnvironment.validChain` equates it with `facts.validChain` on
-  configured X.509 chains. Its effect on `client_flight_enabled` is nil
-  (a client may always answer with an empty Certificate); it matters for
-  the server twin.
-- TLS-H2 (shared indexed-event package): not used yet.
+- **Hourly TLS-H1 (20261118-1441), re-confirmed against the code.** The
+  round-22 claim "every fallback handshake-key alert ends reading" is
+  false. `ReceiveRecord.handshakeAlert` (TlsEngineSpec.lean ~2408) hands
+  any authenticated inner alert to `Deliver` after bumping `c.read`;
+  `Deliver.canceled` takes description 90, sets `readCanceled`, emits
+  `peerAlert 90` and keeps the read side open, so later records (another
+  handshake-key alert, early-key records) are still read. The protocol's
+  `AcceptedReceiveRunOk` has no such record: `ReadRunOk` fixes each read
+  record's key to `runReadKey`, which is `.early` before EndOfEarlyData.
+  RFC 8446 Appendix A.1 is the source of the behavior: "clients may send
+  alerts that derive from post-ServerHello messages in the clear or with
+  the early data keys. If clients need to send such alerts, they SHOULD
+  first rekey to the handshake keys if possible." The engine's client does
+  that (`recordTraffic`, kind 21 uses `c.write`) and its server reads them
+  (`alertFallback`). Not fixed this round: it needs a decision (below).
+  The fixture check the finding asks for needs an accepted-early-data
+  server run; none exists yet.
+- **Fable's frames rule, as planned, is false for such runs.** "Stop at
+  the first record that is neither delivered nor dropped" keeps a
+  handshake-key alert (it is delivered) as a frame, and that frame fails
+  `ReadRunOk`. The strongest true form for the current protocol relation
+  stops the frames at the first record that is not a delivered or dropped
+  read under `runReadKey` (so also at the first fallback alert), and covers
+  the rest by a separate statement.
+- TLS-H2 (shared indexed-event package): not used; the receive half did
+  not get far enough to need it.
+
+## Decision needed (for Fable / the coordinator)
+How the whole-run receive statement covers RFC 8446 Appendix A.1 alerts:
+- (a) Add the A.1 read to the protocol's receive relation: while the
+  server reads early data, an alert record may be read under the client
+  handshake key, advancing the handshake read sequence and leaving the
+  early sequence alone. This is RFC text, so it fits "specs as close to
+  RFCs as possible", but it changes `ReadRunOk`/`ReceiveContextBound`,
+  which the QUIC lane reads (QUIC does not use TLS records, so its fit
+  should not change).
+- (b) Keep the protocol as it is: `connectionRunOk` covers the frames up
+  to the first fallback alert, and a second theorem gives an explicit
+  record and alert trace for the fallback record and every read after it.
+- (c) Drop the engine's fallback (the server answers a handshake-key alert
+  during accepted early data with bad_record_mac). Simplest, but it breaks
+  a client that follows the A.1 SHOULD.
 
 ## Changed engine definitions (for the Codex TLS lane)
-- `Crypto.ownChainValid : List Bytes → Bool` (new field).
-- `SentCertificate` (server clause) and the server credential choice
-  (~TlsEngineSpec.lean:2205): the SHA-1-free alternative must have
-  `k.ownChainValid available.chain = true`.
-- Proof side: `CertificateEnvironment.validChain`, `KeysAgree.peerHandshake`,
-  `KeysAgree.peerApplication`.
-- Nothing in TlsQuicInterface.lean.
+None in TlsEngineSpec.lean or TlsQuicInterface.lean this round. New proof
+side only: the lemmas and example runs above.
 
 ## Statements, before and after
-- `KeysAgree`: two fields added (above). sentEventsOk unchanged.
-- No protocol statement changed.
-
-## Scoping notes for the receive half (checked against the code)
-- `AcceptedReceiveRunOk` has `.reject _ | .close => False`, so `r.frames n`
-  must end at the first record that is not delivered or dropped.
-- `ReceiveRecordL.handshakeAlert` (a server with accepted early data takes
-  an alert under the client's handshake key, `alertFallback`) cannot be a
-  frame: `ReceiveRecord.deliver` deprotects with `runReadKey` (early).
-  Every such alert ends reading (fatal: erase; close_notify: readClosed),
-  so the frames end before it and no statement changes.
-- `ReceiveFrame.sentRecords` are `SendEv`s; the sent half needs
-  `SentRecordsWitnessOk` over every record, which `SendRecord.refines`
-  gives per record but not yet as a run.
+No statement changed this round.
 
 ## Next, in order
-1. Gate c869075fbb onward (9dee088280 passed).
-2. Server witnesses Fable asked for: a server run that receives a main
-   client Finished (extend `ticketRun` with the client Finished record) and
-   one that receives a post-handshake client Finished (`cvRun`'s peer).
-   Neither run exists yet.
-3. The receive half: `r.frames n` from `ReceiveRecordL`, `readCrypto`,
-   run-level `recordSeal`/`recordIv`, then `AcceptedReceiveRunOk`,
-   `EarlyTrafficBound`, `connectionRunOk` with `(!fromServerOf cfg)`.
-4. Byte bounds (check 1), work bounds (check 5), `client_flight_enabled`,
-   `handshake_complete`, decision 1 on every top theorem.
+1. Gate f977c5b12f..9f4cbe3ed3 (the tip) once.
+2. The decision above; then `r.frames n` with the agreed stopping rule
+   (one frame per `ReceiveRecordL` record step: `record` from the step's
+   wire and state, `received` = `obsEvents (r.labels m)`, `pending` = the
+   next state's `incomingFragment`, `sentRecords`/`sentMessages` from the
+   send steps since the previous frame). `Tls.HandshakeHistory.unique` and
+   `Tls.MainComplete.first` are ready for it.
+3. Run-level `readCrypto`, `recordSeal`, `recordIv`: functions of
+   `TrafficKey`. The engine's `Epoch.application` carries a tag, not a
+   generation, so `.application n` must be resolved by counting KeyUpdates
+   (`Tls.historyKeyUpdates`) to the state that held that secret.
+4. `AcceptedReceiveRunOk`, `EarlyTrafficBound`, `connectionRunOk` with
+   `(!fromServerOf cfg)`; witnesses `acceptedRun`, `certRun` extended to
+   connected, `ticketRun` with early data. `postServerRun` and
+   `ticketFinishedRun` are server runs that already reach connected.
+5. Byte bounds (check 1), work bounds (check 5), `client_flight_enabled`,
+   `handshake_complete`.
+6. Decision 1 on every top theorem. Audit result: record sequence numbers
+   already fail closed at 2^64 (`ReceiveRecord.exhausted`,
+   `Abort.exhausted`, `SendRecord.encrypted`'s premise). The clock does
+   not: `Step.tick` adds `elapsed` to `nowMs : Nat` with no limit, and
+   `randomCounter` is an unbounded Nat. Decision 1 needs `Step.tick` to
+   require `c.nowMs + elapsed < 2 ^ 64` plus a refusal step that leaves the
+   state unchanged, and the top theorems to take "the clock and counters
+   stay below 2^64" on the run. That edits `Step` (23 `Step.tick` uses
+   under engines/, 19 `tick` cases in engines/tls), so it is an
+   engine-definition change for the Codex and QUIC lanes; not started.
