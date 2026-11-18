@@ -78,26 +78,26 @@ def hpack.static_entry
           Std.U16 × Std.U16 × Std.U16)) s1 i3
       match o with
       | none => ok none
-      | some row =>
-        let (name_start, name_len, value_start, value_len) := row
+      | some t =>
+        let (name_start, name_len, value_start, value_len) := t
         let name_start1 ←
           lift (core.convert.num.FromUsizeU16.from name_start)
         let i4 ← lift (core.convert.num.FromUsizeU16.from name_len)
         let o1 ← lift (Usize.checked_add name_start1 i4)
         match o1 with
         | none => ok none
-        | some «end» =>
+        | some name_end =>
           let value_start1 ←
             lift (core.convert.num.FromUsizeU16.from value_start)
           let i5 ← lift (core.convert.num.FromUsizeU16.from value_len)
           let o2 ← lift (Usize.checked_add value_start1 i5)
           match o2 with
           | none => ok none
-          | some end1 =>
+          | some value_end =>
             let s2 ← lift (Array.to_slice hpack.STATIC_BYTES)
             let o3 ←
               core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice
-                Std.U8) s2 { start := name_start1, «end» }
+                Std.U8) s2 { start := name_start1, «end» := name_end }
             match o3 with
             | none => ok none
             | some «name» =>
@@ -105,7 +105,7 @@ def hpack.static_entry
               let o4 ←
                 core.slice.Slice.get
                   (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s3
-                  { start := value_start1, «end» := end1 }
+                  { start := value_start1, «end» := value_end }
               match o4 with
               | none => ok none
               | some value => ok (some («name», value))

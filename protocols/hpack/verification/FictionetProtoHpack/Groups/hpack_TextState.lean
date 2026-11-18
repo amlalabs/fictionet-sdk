@@ -539,21 +539,16 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.byte
   then ok self
   else
     let (r, self1) ← hpack.LiteralParser.advance_byte self byte
-    let self2 ←
-      match r with
-      | core.result.Result.Ok _ => ok self1
-      | core.result.Result.Err error =>
-        ok
-          {
-            self1
-              with
-              state := hpack.TextState.Given,
-              out := (some (core.result.Result.Err error))
-          }
-    let b1 := core.option.Option.is_some self2.out
-    if b1
-    then ok self2
-    else ok self2
+    match r with
+    | core.result.Result.Ok _ => ok self1
+    | core.result.Result.Err error =>
+      ok
+        {
+          self1
+            with
+            state := hpack.TextState.Given,
+            out := (some (core.result.Result.Err error))
+        }
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::LiteralParser}::run]:
     Source: 'protocols/hpack/src/hpack.rs'
