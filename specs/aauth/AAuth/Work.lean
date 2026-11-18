@@ -158,4 +158,132 @@ theorem narrowing_work_bound (p : Profile) (granted source : OperationSet)
   · simp only [narrowsWithWork, narrows, same, ite_true, Bool.true_and]
     exact ⟨by simpa only [agree] using value, bound⟩
 
+/-- Count the actual list inspections taken by HTTP validation, preserving
+    the same early exits. The scalar signature checks and the adapter's digest
+    verification are shared with the ordinary validator. -/
+def validateHttpWithWork (p : Profile) (api : Interface f) (now : Time) (r : Request f)
+    (key : Key) (extra : List Component) (body : BodyCoverage) : Except Error Unit × Nat :=
+  match r.signature with
+  | none => (.error .invalidSignature, 0)
+  | some s =>
+    let signatureFit := fitVisits p.limits.components s.covered
+    if !listFits p.limits.components s.covered then (.error .invalidInput, signatureFit)
+    else
+      let fit := signatureFit + fitVisits p.limits.components extra
+      if !listFits p.limits.components extra then (.error .invalidInput, fit)
+      else
+        let (covered, visits) := coverageWithWork s.covered (httpRequiredComponents extra body)
+        let work := fit + visits
+        if !covered then (.error .invalidInput, work)
+        else match validateHttpProof p api now r key s with
+          | .error reason => (.error reason, work)
+          | .ok () =>
+            match body with
+            | .mandatory => (validateHttpBody api r, work)
+            | .optional =>
+              let (hasDigest, visits) := containsWithWork s.covered .contentDigest
+              (if hasDigest then validateHttpBody api r else .ok (), work + visits)
+
+def httpListWorkBound (cap : Nat) : Nat :=
+  2 * (cap + 1) + (cap + 6) * (cap + 1) + cap
+
+/-- The metered validation agrees even on malformed or over-cap inputs. The
+    list work depends on the configured cap alone, including when the input
+    goes far beyond it. -/
+theorem http_validation_work (p : Profile) (api : Interface f) (now : Time) (r : Request f)
+    (key : Key) (extra : List Component) (body : BodyCoverage) :
+    (validateHttpWithWork p api now r key extra body).1 = validateHttp p api now r key extra body ∧
+    (validateHttpWithWork p api now r key extra body).2 ≤ httpListWorkBound p.limits.components := by
+  cases signed : r.signature with
+  | none => simp [validateHttpWithWork, validateHttp, signed, throw, throwThe, MonadExceptOf.throw]
+  | some s =>
+    have signatureVisits := Nat.le_trans (fit_visits_bound p.limits.components s.covered)
+      (Nat.min_le_left ..)
+    have extraVisits := Nat.le_trans (fit_visits_bound p.limits.components extra) (Nat.min_le_left ..)
+    cases actualFits : listFits p.limits.components s.covered
+    · simp [validateHttpWithWork, validateHttp, signed, actualFits, throw, throwThe, MonadExceptOf.throw,
+        bind, Except.bind, httpListWorkBound]
+      omega
+    cases extraFits : listFits p.limits.components extra
+    · simp [validateHttpWithWork, validateHttp, signed, actualFits, extraFits, throw, throwThe,
+        MonadExceptOf.throw, bind, Except.bind, httpListWorkBound]
+      omega
+    obtain ⟨coverage, visits⟩ := coverage_work_bound p s.covered extra body actualFits extraFits
+    change ((coverageWithWork s.covered (httpRequiredComponents extra body)).1 = true ↔
+      covers s.covered (httpRequiredComponents extra body)) at coverage
+    change (coverageWithWork s.covered (httpRequiredComponents extra body)).2 ≤ _ at visits
+    cases passed : (coverageWithWork s.covered (httpRequiredComponents extra body)).1
+    · have denied : ¬ covers s.covered (httpRequiredComponents extra body) := by
+        simpa [passed] using coverage.symm
+      simp [validateHttpWithWork, validateHttp, signed, actualFits, extraFits, passed, denied, throw,
+        throwThe, MonadExceptOf.throw, bind, Except.bind, httpListWorkBound]
+      omega
+    · have covered : covers s.covered (httpRequiredComponents extra body) := coverage.mp passed
+      cases proof : validateHttpProof p api now r key s with
+      | error reason =>
+        simp [validateHttpWithWork, validateHttp, signed, actualFits, extraFits, passed, covered,
+          proof, bind, Except.bind, httpListWorkBound]
+        omega
+      | ok result =>
+        cases result
+        obtain ⟨hasDigest, digestVisits⟩ := contains_work_refines s.covered .contentDigest
+        have digestBound := Nat.le_trans digestVisits ((list_fits_exact _ _).mp actualFits)
+        cases body <;>
+          simp [validateHttpWithWork, validateHttp, signed, actualFits, extraFits, passed, covered,
+            proof, hasDigest, bind, Except.bind, pure, Except.pure, httpListWorkBound] <;> omega
+
+/-- A local decision applies the expiry filters, scans for the pending URL and
+    visits each live approval once if it records the first decision. -/
+def PersonServer.decideWithWork (ps : PersonServer f p) (now : Time) (pending : Name)
+    (decision : Decision) : PersonServer f p × Nat :=
+  let live := ps.tick now
+  let tick := (filterWithWork (fun row => isLive now row.deadline) ps.approvals.rows).2 +
+    (filterWithWork (Revoked.retainedAt now) ps.revoked.rows).2
+  let (found, searched) := findWithWork (fun row => row.pending == pending) live.approvals.rows
+  match found with
+  | none => (live, tick + searched)
+  | some row =>
+    if row.status.isSome then (live, tick + searched)
+    else ({live with approvals :=
+      live.approvals.change (fun row => row.pending == pending) {row with status := some decision}},
+      tick + searched + live.approvals.rows.length)
+
+theorem decision_work_bound (ps : PersonServer f p) (now : Time) (pending : Name)
+    (decision : Decision) :
+    (ps.decideWithWork now pending decision).1 = ps.decide now pending decision ∧
+    (ps.decideWithWork now pending decision).2 ≤ 4 * p.limits.entries := by
+  have initialApprovals := ps.approvals.bounded
+  have initialRevoked := ps.revoked.bounded
+  have liveApprovals := (ps.tick now).approvals.bounded
+  obtain ⟨same, probes⟩ :=
+    find_work_refines_table (ps.tick now).approvals (fun row => row.pending == pending)
+  cases found : (ps.tick now).approvals.find (fun row => row.pending == pending) with
+  | none =>
+    simpa only [PersonServer.decideWithWork, PersonServer.decide, filter_work_refines,
+      same, found, true_and] using
+      (show ps.approvals.rows.length + ps.revoked.rows.length +
+          (findWithWork (fun row => row.pending == pending) (ps.tick now).approvals.rows).2 ≤
+            4 * p.limits.entries by omega)
+  | some row =>
+    cases recorded : row.status.isSome <;>
+      simp [PersonServer.decideWithWork, PersonServer.decide, filter_work_refines, same,
+        found, recorded] <;> omega
+
+theorem scheduled_decision_work_bound (servers : Servers f p) (api : Interface f)
+    (s : Stamp) (pending : Name) (decision : Decision) (clock : servers.now.toNat ≤ s.now.toNat) :
+    let (person, visits) := servers.person.decideWithWork s.now pending decision
+    servers.step p api s (.decide pending decision) =
+      .ok ({ servers.tick s.now with person }, none) ∧
+      servers.tickVisits s.now + visits ≤ 8 * p.limits.entries := by
+  obtain ⟨agrees, decisionBound⟩ := decision_work_bound servers.person s.now pending decision
+  have tickBound := (tick_visits_bounded p api servers s clock).2.2.2.2.2
+  change servers.step p api s (.decide pending decision) =
+    .ok ({ servers.tick s.now with person := (servers.person.decideWithWork s.now pending decision).1 },
+      none) ∧
+    servers.tickVisits s.now + (servers.person.decideWithWork s.now pending decision).2 ≤
+      8 * p.limits.entries
+  constructor
+  · simp only [Servers.step, Nat.not_lt_of_ge clock, ite_false, agrees]
+  · omega
+
 end AAuth
