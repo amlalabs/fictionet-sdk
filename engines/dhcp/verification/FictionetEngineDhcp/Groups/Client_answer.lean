@@ -13,7 +13,7 @@ public import FictionetEngineDhcp.Groups.Client_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_facts
 public import FictionetEngineDhcp.Groups.Client_times
 public import FictionetEngineDhcp.Groups.is
-public import FictionetEngineDhcp.Groups.Client_hold_candidate
+public import FictionetEngineDhcp.Groups.Client_awaits_check
 public import FictionetEngineDhcp.Groups.Client_inform_ack
 public import FictionetEngineDhcp.Groups.Client_rebooting
 public import FictionetEngineDhcp.Groups.Client_collect

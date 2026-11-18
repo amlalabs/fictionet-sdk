@@ -102,6 +102,8 @@ public import FictionetEngineDhcp.Groups.Client_mask
 public import FictionetEngineDhcp.Groups.Client_vendor_notices
 public import FictionetEngineDhcp.Groups.Client_fuzz
 public import FictionetEngineDhcp.Groups.Client_hold_candidate
+public import FictionetEngineDhcp.Groups.Client_bind_ack
+public import FictionetEngineDhcp.Groups.Client_awaits_check
 public import FictionetEngineDhcp.Groups.Client_inform_ack
 public import FictionetEngineDhcp.Groups.Client_rebooting
 public import FictionetEngineDhcp.Groups.Client_collect
