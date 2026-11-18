@@ -415,6 +415,46 @@ fn application_delivery_retries_on_full_queue_and_commits_once() {
 }
 
 #[test]
+fn early_application_commits_only_the_early_nonce_and_enforces_its_byte_limit() {
+    let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
+    let wire = Piece::new(KeyTag(42).record(&[5, 6, 7], 23, 1));
+    let ContentStep::Taken(scratch) = tls.receive_content(wire, RecordScratch::new()) else {
+        panic!("the payload fits the entire configured early-data budget");
+    };
+    assert_eq!(read_sequences(&tls), (Some(0), Some(1)));
+    let ReadState::Open(session) = tls.read_state() else {
+        panic!("the connection is still reading");
+    };
+    assert_eq!(session.state.state.state.state.early_received_bytes, 3);
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Protocol(Received::EarlyApplication(payload))))
+            if payload.as_ref() == [5, 6, 7]
+    ));
+
+    fill_content_queue(&mut tls);
+    let overflow = Piece::new(KeyTag(42).record(&[8], 23, 1));
+    assert!(matches!(
+        tls.receive_content(overflow, scratch),
+        ContentStep::Taken(_)
+    ));
+    assert!(matches!(tls.read_state(), ReadState::Failed));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
+            21, 3, 3, 0, 2, 2, 10
+        ]))))
+    ));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Log(10)))
+    ));
+    assert!(matches!(tls.next(), Some(Effect::Failed(10))));
+    assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
+    assert!(tls.next().is_none());
+}
+
+#[test]
 fn fallback_close_waits_for_both_slots_and_commits_the_handshake_key() {
     let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
     fill_content_queue(&mut tls);
