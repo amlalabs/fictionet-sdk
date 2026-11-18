@@ -112,65 +112,80 @@ theorem headHello_pushAll {s : List Bytes} :
       subst here
       cases body <;> rfl
 
-theorem committedObs_serverSide {w : Codec} {cfg : Config} {c : State} {m : Body}
-    (client : cfg.side = .client) : ∀ o ∈ committedObs w cfg c cfg.side.peer m, o.ServerSide := by
+/-- A handshake event the local endpoint did not send: the peer's messages. -/
+def Obs.FromPeer (cfg : Config) : Obs → Prop
+  | .handshake e => e.fromServer = !fromServerOf cfg
+  | _ => True
+
+theorem Obs.FromPeer.serverSide {cfg : Config} {o : Obs} (h : o.FromPeer cfg)
+    (client : cfg.side = .client) : o.ServerSide := by
+  cases o <;> simp_all [Obs.FromPeer, Obs.ServerSide, fromServerOf]
+
+theorem committedObs_fromPeer {w : Codec} {cfg : Config} {c : State} {m : Body} :
+    ∀ o ∈ committedObs w cfg c cfg.side.peer m, o.FromPeer cfg := by
   intro o mem
   unfold committedObs at mem
   rcases List.mem_cons.mp mem with rfl | mem
-  · simp [Obs.ServerSide, messageEvent, client, Side.peer]
+  · cases h : cfg.side <;> simp [Obs.FromPeer, messageEvent, fromServerOf, h, Side.peer]
   · unfold messageObs at mem
-    cases m <;> simp [client, Side.peer] at mem
-    all_goals
-      obtain ⟨_, _, rfl⟩ := mem
-      trivial
+    cases m <;> (repeat' split at mem) <;> simp at mem <;>
+      (try rcases mem with rfl | rfl) <;> trivial
 
-theorem AbortL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+theorem AbortL.fromPeer {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
     {effects : List Effect} {obs : List Obs} (h : AbortL w k cfg c a d effects obs) :
-    ∀ o ∈ obs, o.ServerSide := by
-  cases h <;> simp [Obs.ServerSide]
+    ∀ o ∈ obs, o.FromPeer cfg := by
+  cases h <;> simp [Obs.FromPeer]
 
-theorem ConsumeL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+theorem ConsumeL.fromPeer {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {bytes : Bytes} {effects : List Effect} {obs : List Obs}
-    (h : ConsumeL w k cfg c bytes d effects obs work) (client : cfg.side = .client) :
-    ∀ o ∈ obs, o.ServerSide := by
+    (h : ConsumeL w k cfg c bytes d effects obs work) : ∀ o ∈ obs, o.FromPeer cfg := by
   induction h with
   | empty => simp
   | «prefix» => simp
   | message _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
     intro o mem
     rcases List.mem_append.mp mem with mem | mem
-    · exact committedObs_serverSide client o mem
+    · exact committedObs_fromPeer o mem
     · exact ih o mem
-  | malformed _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | unknown _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | rejected _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | boundary _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | optional _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
+  | malformed _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | unknown _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | rejected _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | boundary _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | optional _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
 
-theorem DeliverL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+theorem DeliverL.fromPeer {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {kind : UInt8} {bytes : Bytes} {effects : List Effect} {obs : List Obs}
-    (h : DeliverL w k cfg c kind bytes d effects obs) (client : cfg.side = .client) :
-    ∀ o ∈ obs, o.ServerSide := by
+    (h : DeliverL w k cfg c kind bytes d effects obs) : ∀ o ∈ obs, o.FromPeer cfg := by
   cases h with
-  | handshake _ _ _ _ _ _ _ consumed => exact consumed.serverSide client
-  | rejected _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | _ => simp [Obs.ServerSide]
+  | handshake _ _ _ _ _ _ _ consumed => exact consumed.fromPeer
+  | rejected _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | _ => simp [Obs.FromPeer]
+
+theorem ReceiveRecordL.fromPeer {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {r : TLSPlaintext} {effects : List Effect} {obs : List Obs}
+    (h : ReceiveRecordL w k cfg c r d effects obs) : ∀ o ∈ obs, o.FromPeer cfg := by
+  cases h with
+  | plain _ _ _ _ _ _ _ delivered => exact delivered.fromPeer
+  | encrypted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.fromPeer
+  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.fromPeer
+  | badHeader _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | exhausted _ _ _ _ _ abort => exact abort.fromPeer
+  | _ => simp [Obs.FromPeer]
+
+theorem AbortL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+    {effects : List Effect} {obs : List Obs} (h : AbortL w k cfg c a d effects obs) :
+    ∀ o ∈ obs, o.ServerSide := by
+  cases h <;> simp [Obs.ServerSide]
 
 theorem ReceiveRecordL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {r : TLSPlaintext} {effects : List Effect} {obs : List Obs}
     (h : ReceiveRecordL w k cfg c r d effects obs) (client : cfg.side = .client) :
-    ∀ o ∈ obs, o.ServerSide := by
-  cases h with
-  | plain _ _ _ _ _ _ _ delivered => exact delivered.serverSide client
-  | encrypted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.serverSide client
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.serverSide client
-  | badHeader _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | exhausted _ _ _ _ _ abort => exact abort.serverSide
-  | _ => simp [Obs.ServerSide]
+    ∀ o ∈ obs, o.ServerSide :=
+  fun o mem => (h.fromPeer o mem).serverSide client
 
 /-- A client step that ends failed, or starts failed, sends no handshake
 message of its own: only local sends carry a client hello, and they never
