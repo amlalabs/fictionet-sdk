@@ -1132,3 +1132,101 @@ fn a_full_rtt_cache_drops_its_oldest_row_for_a_new_pair() {
     assert_eq!(rtt_rows(&engine, &local, &server), [(0, 2500)]);
     assert!(rtt_rows(&engine, &local, &oldest).is_empty());
 }
+
+/// A reply header with flags `flags` (octet 2) and RCODE `low`, with an OPT
+/// row whose TTL carries the extended RCODE `high` when there is one.
+fn header_reply(flags: u8, low: u8, high: Option<u8>) -> message::Message<Received, 1> {
+    let mut octets = std::vec![0u8; 12];
+    octets[2] = flags;
+    octets[3] = low;
+    let (records, additionals) = match high {
+        Some(high) => (
+            [message::Record {
+                kind: 41,
+                ttl: u32::from(high) << 24,
+                ..message::Record::ZERO
+            }],
+            1,
+        ),
+        None => ([message::Record::ZERO], 0),
+    };
+    message::Message {
+        octets: Received(octets),
+        question_at: 12,
+        question_end: 12,
+        records,
+        answers: 0,
+        authorities: 0,
+        additionals,
+    }
+}
+
+#[test]
+fn the_reply_header_decides_truncation_extension_failures_and_server_faults() {
+    use reply::{HeaderAction, classify_header};
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    let udp = engine.lookups.rows[engine.lookups.slot(0)];
+    assert!(udp.edns & !udp.tcp);
+    let decide = |row: &Pending<2, 4>, flags: u8, low: u8, high: Option<u8>| {
+        classify_header(row, &header_reply(flags, low, high))
+    };
+    // RFC 2181 section 9: TC over UDP moves to TCP; over TCP, or at the
+    // largest EDNS size, nothing larger is left.
+    assert!(matches!(decide(&udp, 0x82, 0, Some(0)), HeaderAction::Tcp));
+    let tcp = Pending { tcp: true, ..udp };
+    assert!(matches!(
+        decide(&tcp, 0x82, 0, Some(0)),
+        HeaderAction::Truncated
+    ));
+    let largest = Pending {
+        udp_size: 65535,
+        ..udp
+    };
+    assert!(matches!(
+        decide(&largest, 0x82, 0, Some(0)),
+        HeaderAction::Truncated
+    ));
+    // RFC 6891 sections 6.1.3 and 6.2.2: BADVERS, and FORMERR or NOTIMP
+    // without OPT to an EDNS query.
+    assert!(matches!(
+        decide(&udp, 0x80, 0, Some(1)),
+        HeaderAction::EdnsFailure
+    ));
+    assert!(matches!(
+        decide(&udp, 0x80, 1, None),
+        HeaderAction::EdnsFailure
+    ));
+    assert!(matches!(
+        decide(&udp, 0x80, 4, None),
+        HeaderAction::EdnsFailure
+    ));
+    let classic = Pending { edns: false, ..udp };
+    assert!(matches!(
+        decide(&classic, 0x80, 1, None),
+        HeaderAction::ServerFault
+    ));
+    // A lookup that requires EDNS fails on any reply without OPT.
+    let required = Pending {
+        request: Lookup {
+            edns: EdnsMode::Required,
+            ..udp.request
+        },
+        ..udp
+    };
+    assert!(matches!(
+        decide(&required, 0x80, 0, None),
+        HeaderAction::EdnsFailure
+    ));
+    // Other error RCODEs are server faults; NOERROR and NXDOMAIN go on to
+    // the answer section.
+    assert!(matches!(
+        decide(&udp, 0x80, 2, Some(0)),
+        HeaderAction::ServerFault
+    ));
+    assert!(matches!(
+        decide(&udp, 0x80, 0, Some(0)),
+        HeaderAction::Answer
+    ));
+    assert!(matches!(decide(&udp, 0x80, 3, None), HeaderAction::Answer));
+}

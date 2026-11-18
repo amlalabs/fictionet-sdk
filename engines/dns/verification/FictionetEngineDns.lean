@@ -101,6 +101,8 @@ public import FictionetEngineDns.Groups.names_Name_bytes
 public import FictionetEngineDns.Groups.reply_offered
 public import FictionetEngineDns.Groups.reply_Answers
 public import FictionetEngineDns.Groups.reply_question_fits
+public import FictionetEngineDns.Groups.reply_HeaderAction
+public import FictionetEngineDns.Groups.reply_edns_refused
 public import FictionetEngineDns.Groups.rtt_tally
 public import FictionetEngineDns.Groups.slots_Slots_remove_all_loop
 public import FictionetEngineDns.Groups.slots_shift_down_loop
