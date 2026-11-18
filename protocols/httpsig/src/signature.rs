@@ -120,7 +120,7 @@ pub struct Signatures<'a> {
     nodes: &'a [Node],
 }
 
-/// AAuth request coverage required by the endpoint.
+/// `AAuth` request coverage required by the endpoint.
 pub enum AAuthProfile {
     /// The common required coverage.
     Common,
@@ -171,8 +171,11 @@ mod value;
 ///
 /// # Errors
 ///
-/// Returns an error for invalid syntax, metadata, repeated labels or covered
-/// components, or insufficient node storage.
+/// Returns [`Error::Invalid`] for malformed syntax, an empty dictionary,
+/// repeated labels, or invalid metadata or identifiers. Returns
+/// [`Error::Duplicate`] for repeated covered components or
+/// [`Error::Capacity`] if `nodes` fills. An error can leave the arena
+/// partially populated.
 pub fn parse_signature_input<'a>(
     input: &'a [u8],
     nodes: &'a mut [Node],
@@ -209,8 +212,10 @@ fn validate_inputs(input: &[u8], nodes: &[Node], mut member: usize) -> Result<()
 ///
 /// # Errors
 ///
-/// Returns an error for invalid syntax, repeated labels, or insufficient
-/// node storage.
+/// Returns [`Error::Invalid`] for malformed syntax, an empty dictionary,
+/// repeated labels, or a member other than a Byte Sequence without
+/// parameters. Returns [`Error::Capacity`] if `nodes` fills. An error can
+/// leave the arena partially populated.
 pub fn parse_signature<'a>(
     input: &'a [u8],
     nodes: &'a mut [Node],
@@ -246,7 +251,7 @@ impl<'a> SignatureInputs<'a> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the label is absent.
+    /// Returns [`Error::Missing`] if the label is absent.
     pub fn get(&self, label: &[u8]) -> Result<SignatureInput<'a>, Error> {
         let index = lookup(self.input, self.nodes, label)?;
         Ok(SignatureInput {
@@ -260,7 +265,8 @@ impl<'a> SignatureInputs<'a> {
     ///
     /// # Errors
     ///
-    /// Returns an error if output capacity is insufficient.
+    /// Returns [`Error::Capacity`] if the serialization does not fit.
+    /// The output can contain a partial field value on error.
     pub fn write(&self, out: &mut [u8]) -> Result<usize, Error> {
         Ok(sf::write_node(self.input, self.nodes, 0, out)?)
     }
@@ -269,7 +275,7 @@ impl<'a> SignatureInputs<'a> {
     ///
     /// # Errors
     ///
-    /// Returns an error if either field has an unmatched label.
+    /// Returns [`Error::Missing`] if either field has an unmatched label.
     pub fn validate_labels(&self, signatures: &Signatures<'_>) -> Result<(), Error> {
         require_labels(self.input, self.nodes, signatures.input, signatures.nodes)?;
         require_labels(signatures.input, signatures.nodes, self.input, self.nodes)
@@ -296,7 +302,9 @@ impl Signatures<'_> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the label is absent or output capacity is too small.
+    /// Returns [`Error::Missing`] if the label is absent or [`Error::Capacity`]
+    /// if the decoded signature does not fit. A capacity error can leave
+    /// part of the signature in `out`.
     pub fn get(&self, label: &[u8], out: &mut [u8]) -> Result<usize, Error> {
         let index = lookup(self.input, self.nodes, label)?;
         let value = self.nodes[index].value;
@@ -310,7 +318,8 @@ impl Signatures<'_> {
     ///
     /// # Errors
     ///
-    /// Returns an error if output capacity is insufficient.
+    /// Returns [`Error::Capacity`] if the serialization does not fit.
+    /// The output can contain a partial field value on error.
     pub fn write(&self, out: &mut [u8]) -> Result<usize, Error> {
         Ok(sf::write_node(self.input, self.nodes, 0, out)?)
     }
@@ -320,7 +329,9 @@ impl Signatures<'_> {
 ///
 /// # Errors
 ///
-/// Returns an error for an invalid label or insufficient output capacity.
+/// Returns [`Error::Invalid`] if the label is empty or violates the
+/// Structured Field key grammar. Returns [`Error::Capacity`] if the field
+/// value does not fit. A capacity error can leave a partial field in `out`.
 pub fn write_signature(label: &[u8], bytes: &[u8], out: &mut [u8]) -> Result<usize, Error> {
     if label.is_empty() {
         return Err(Error::Invalid);
@@ -579,23 +590,31 @@ fn valid_field_name(name: &[u8]) -> bool {
 }
 
 impl SignatureInput<'_> {
-    /// Return the signature parameters as a canonical Inner List.
+    /// Write the covered identifiers and signature metadata as a canonical Inner List.
     ///
     /// # Errors
     ///
-    /// Returns an error if output capacity is insufficient.
+    /// Returns [`Error::Capacity`] if the Inner List does not fit.
+    /// The output can contain a partial serialization on error.
     pub fn write_parameters(&self, out: &mut [u8]) -> Result<usize, Error> {
         Ok(sf::write_node(self.input, self.nodes, self.index, out)?)
     }
 
     /// Write the RFC 9421 signature base for this signature and message.
     ///
-    /// Only a successful result identifies usable output bytes.
+    /// Returns the length of the signature base in `out`. Byte scratch holds
+    /// intermediate Structured Field, binary-wrapped field, and query values.
+    /// Node scratch holds parsed Structured Fields. Both scratch slices can
+    /// be reused across calls.
     ///
     /// # Errors
     ///
-    /// Returns an error for missing or invalid message components, or
-    /// insufficient output or scratch capacity.
+    /// Returns [`Error::Missing`] for unavailable components, Dictionary
+    /// members, query parameters, or the originating request.
+    /// [`Error::Invalid`] indicates invalid component data or adapter spans,
+    /// and [`Error::Duplicate`] indicates a repeated selected query parameter.
+    /// [`Error::Capacity`] indicates insufficient output or scratch space.
+    /// An error can leave scratch modified and a partial base in `out`.
     pub fn write_base(
         &self,
         context: Context<'_>,
@@ -617,11 +636,11 @@ impl SignatureInput<'_> {
         )
     }
 
-    /// Require the draft AAuth request profile's covered components.
+    /// Require the draft `AAuth` request profile's covered components.
     ///
     /// # Errors
     ///
-    /// Returns an error if a required unparameterized identifier is missing.
+    /// Returns [`Error::Missing`] if a required unparameterized identifier is absent.
     pub fn validate_aauth(&self, profile: AAuthProfile) -> Result<(), Error> {
         self.require(b"@method")?;
         self.require(b"@authority")?;
@@ -642,7 +661,7 @@ impl SignatureInput<'_> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the required component is absent.
+    /// Returns [`Error::Missing`] if the required component is absent.
     pub fn require(&self, name: &[u8]) -> Result<(), Error> {
         require(
             self.input,

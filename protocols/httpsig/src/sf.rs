@@ -12,6 +12,7 @@ pub use serialize::{round_decimal, write_bare, write_node};
 /// Terminator for every node chain.
 pub const NONE: usize = usize::MAX;
 
+/// Failure while parsing, decoding, or serializing a Structured Field.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     /// Invalid wire syntax or an invalid value to serialize.
@@ -20,28 +21,44 @@ pub enum Error {
     Capacity,
 }
 
+/// Top-level grammar selected by the HTTP field definition.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FieldKind {
+    /// One bare value with optional parameters.
     Item,
+    /// An ordered sequence of Items or Inner Lists.
     List,
+    /// An ordered mapping from keys to Items or Inner Lists.
     Dictionary,
 }
 
+/// Boolean value used by Structured Fields.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Truth {
+    /// False, represented on the wire as `?0`.
     False,
+    /// True, represented on the wire as `?1`.
     True,
 }
 
+/// A half-open range within the associated source slice.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Span {
+    /// Offset of the first element.
     pub start: usize,
+    /// Offset immediately after the final element.
     pub end: usize,
 }
 
 impl Span {
+    /// Empty range at offset zero.
     pub const EMPTY: Self = Self { start: 0, end: 0 };
 
+    /// Borrow the indicated bytes from the original input.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Syntax`] if the offsets are reversed or exceed the input length.
     pub fn of(self, input: &[u8]) -> Result<&[u8], Error> {
         if self.end > input.len() {
             return Err(Error::Syntax);
@@ -53,24 +70,39 @@ impl Span {
     }
 }
 
+/// A Structured Field value without its parameters.
+///
+/// Span-bearing variants refer to the original wire bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Bare {
+    /// Signed integer with at most 15 digits.
     Integer(i64),
     /// Thousandths, including zero for negative zero on the wire.
     Decimal(i64),
+    /// Escaped ASCII String contents between the delimiting quotes.
     String(Span),
+    /// Token spelling, preserving its original case.
     Token(Span),
+    /// Base64 payload between the Byte Sequence's delimiting colons.
     Bytes(Span),
+    /// Boolean value.
     Boolean(Truth),
+    /// Signed seconds relative to the Unix epoch.
     Date(i64),
+    /// Percent-encoded UTF-8 payload inside the Display String's quotes.
     Display(Span),
 }
 
+/// Payload or collection kind stored in an arena node.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Value {
+    /// Top-level List with members linked through its children.
     List,
+    /// Top-level Dictionary with keyed members linked through its children.
     Dictionary,
+    /// Parenthesized sequence of Items, with its own optional parameters.
     InnerList,
+    /// Bare value, with parameters linked from the node when present.
     Item(Bare),
 }
 
@@ -78,14 +110,20 @@ pub enum Value {
 /// parameters carry keys. List members and inner-list items have empty keys.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Node {
+    /// Payload or collection kind.
     pub value: Value,
+    /// Source span of a Dictionary member or parameter key, empty for unkeyed nodes.
     pub key: Span,
+    /// Index of the first collection member or Inner List item, or [`NONE`].
     pub children: usize,
+    /// Index of the first parameter, or [`NONE`].
     pub params: usize,
+    /// Index of the next sibling in the same chain, or [`NONE`].
     pub next: usize,
 }
 
 impl Node {
+    /// Placeholder for initializing spare arena slots.
     pub const EMPTY: Self = Self::new(Value::Item(Bare::Boolean(Truth::True)));
 
     const fn new(value: Value) -> Self {
@@ -177,14 +215,30 @@ struct Reader {
     used: usize,
 }
 
-/// Parse one combined HTTP field value. On success the returned length bounds
-/// all live arena indices. Each wire member, item, or parameter takes one slot,
-/// including occurrences later overwritten. A failed call yields no field.
+/// Parse one combined HTTP field value.
+///
+/// On success the result gives the arena prefix containing all live nodes,
+/// with the field root at index zero. Each member, inner item, or parameter
+/// takes one slot, including occurrences later overwritten. A List or
+/// Dictionary requires an additional slot for its root.
+///
+/// # Errors
+///
+/// Returns [`Error::Syntax`] for malformed input or [`Error::Capacity`] when
+/// the node arena fills. An error can leave partially populated nodes.
 pub fn parse(input: &[u8], kind: FieldKind, nodes: &mut [Node]) -> Result<usize, Error> {
     parse_field(input, kind, nodes, Duplicates::Overwrite)
 }
 
 /// Parse a dictionary whose field definition requires unique member keys.
+///
+/// The arena layout and returned prefix length are the same as for [`parse`].
+///
+/// # Errors
+///
+/// Returns [`Error::Syntax`] for malformed input or a repeated member key,
+/// or [`Error::Capacity`] if the arena fills. An error can leave partially
+/// populated nodes.
 pub fn parse_unique_dictionary(input: &[u8], nodes: &mut [Node]) -> Result<usize, Error> {
     parse_field(input, FieldKind::Dictionary, nodes, Duplicates::Reject)
 }
