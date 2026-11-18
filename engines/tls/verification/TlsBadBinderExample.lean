@@ -131,9 +131,9 @@ theorem badFraming : CodecFraming badCodec := by
 
 theorem badSupported : Supported badCodec crypto pskConfig := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, _, a19,
-    a20, a21, _⟩ := pskSupported
+    a20, a21, _, a23⟩ := pskSupported
   exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-    badFraming, a19, a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩, badCodec_extensions⟩
+    badFraming, a19, a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩, badCodec_extensions, a23⟩
 
 /-! ## The run -/
 

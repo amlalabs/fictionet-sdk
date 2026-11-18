@@ -130,7 +130,8 @@ theorem certificateSent :
     · rw [es] at has
       simp at has
     · rw [es] at has
-      simp at has
+      obtain ⟨d, found, _⟩ := has
+      simp [Tls.findExt, Tls.ExtType.oidFilters] at found
 
 theorem verifyChecked :
     Good (handshakeChecks postCodec crypto postConfig pCertified postConfig.side
@@ -241,11 +242,12 @@ def cvRun : Run postCodec crypto postConfig where
 #print axioms cvRun
 
 /-- The protocol environment of `cvRun`: the example base with `certFacts`
-(the credential's chain as the one available chain), and the engine's hash
-functions and PSK knowledge. -/
+(the credential's chain as the one available chain), the credential's leaf
+as the endpoint's own certificate, and the engine's hash functions and PSK
+knowledge. -/
 def cvEnvironment : Tls.HandshakeEnvironment :=
   engineEnvironment postCodec crypto postConfig postSupported.records
-    { exampleBase with facts := certFacts }
+    { exampleBase with facts := certFacts, ownCertificates := fun _ => [certLeaf] }
 
 theorem cvEnvironment_agrees : EngineEnvironment postCodec crypto postConfig cvEnvironment :=
   engineEnvironment_agrees _ _ _ _ _

@@ -432,7 +432,8 @@ theorem SentEncryptedExtensions.ok {w : Codec} {k : Crypto} {cfg : Config}
       subst same
       exact ⟨ExtIs.proto ext ev rfl (fun _ pv => pv.2.2),
         ⟨offeredNames, ExtIs.proto ext eo rfl (fun _ pv => pv.2.2), mem⟩,
-        alpnCfg [n] ev n (List.mem_singleton_self _)⟩
+        alpnCfg [n] ev n (List.mem_singleton_self _),
+        supported.greaseFree.2.2 n (alpnCfg [n] ev n (List.mem_singleton_self _))⟩
     | none =>
       intro has
       obtain ⟨d, found⟩ := Option.isSome_iff_exists.mp ((has_iff _ _).mpr has)
