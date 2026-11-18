@@ -12,6 +12,9 @@ package sshProofs where
 
 @[default_target] lean_lib SshEngineSpec
 
+-- The Aeneas translation of engines/ssh/src (cargo xtask aeneas engine-ssh).
+@[default_target] lean_lib FictionetEngineSsh
+
 @[default_target] lean_lib SshCapacity
 
 @[default_target] lean_lib SshSatisfiable

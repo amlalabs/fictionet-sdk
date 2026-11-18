@@ -864,6 +864,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-ssh"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
+
+[[package]]
 name = "fictionet-engine-tcp-shape"
 version = "0.1.0"
 dependencies = [
