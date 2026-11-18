@@ -22,6 +22,21 @@ theorem SiblingChain.first_eq {capacity : Usize} {index : parse.Index capacity}
     (chain : SiblingChain index first slots) : first = firstSiblingSlot slots := by
   cases chain <;> rfl
 
+theorem SiblingChain.unique {capacity : Usize} {index : parse.Index capacity}
+    (left : SiblingChain index first slots) (right : SiblingChain index first others) : slots = others := by
+  induction left generalizing others with
+  | empty =>
+    cases right with
+    | empty => rfl
+    | child present _ _ => exact (present rfl).elim
+  | child present read _ ih =>
+    cases right with
+    | empty => exact (present rfl).elim
+    | child _ found tail =>
+      have same := ok_injective (read.symm.trans found)
+      subst_vars
+      rw [ih tail]
+
 theorem SiblingChain.transport {capacity : Usize} {index next : parse.Index capacity}
     (chain : SiblingChain index first slots)
     (frame : ∀ current ∈ slots, ∀ node, readNode index current = ok node →
