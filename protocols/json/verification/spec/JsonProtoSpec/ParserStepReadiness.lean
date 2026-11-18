@@ -69,7 +69,8 @@ theorem step_close_ready {capacity : Usize} {input : Slice U8} {index : parse.In
     (advanced : position + 1#usize = ok next) (positive : 0 < cursor.depth.val) :
     ∃ following closed, parse.Index.step index input cursor limits mode = ok (.Ok following, closed) ∧
       following.position = next ∧ following.parent = parent.parent ∧ following.phase = .After ∧
-      following.depth.val + 1 = cursor.depth.val ∧ closed.len = index.len := by
+      following.depth.val + 1 = cursor.depth.val ∧ closed.len = index.len ∧
+      parse.Index.close index cursor position = ok (.Ok following, closed) := by
   change Aeneas.Std.Array.index_usize index.nodes cursor.parent = ok parent at parentRead
   obtain ⟨depth, decreased, depthVal, _⟩ := ok_value
     (Usize.sub_spec (x := cursor.depth) (y := 1#usize) (by scalar_tac))
@@ -86,7 +87,7 @@ theorem step_close_ready {capacity : Usize} {input : Slice U8} {index : parse.In
       dsimp only [uncurry]
       rw [show Aeneas.Std.Array.index_usize closed.nodes cursor.parent = ok updated from
         lookup_set_same parentRead updated, bind_ok, decreased, bind_ok]
-  refine ⟨following, closed, ?_, rfl, rfl, rfl, ?_, rfl⟩
+  refine ⟨following, closed, ?_, rfl, rfl, rfl, ?_, rfl, closing⟩
   · cases kind <;>
       simp only [ContainerKind.parserKind, ContainerKind.closeByte] at container read <;>
       simp [parse.Index.step, skipped, parentRead, container, read, closing,

@@ -93,6 +93,12 @@
   `cf729801b7`, this worktree and the private Aeneas library. It reports zero
   translation and theorem axioms. Cargo refreshed the root lockfile during the
   gate.
+- The scalar-completeness and parser-readiness checkpoint passed private
+  Lean builds, Cargo tests and benchmark smoke cases, Clippy, rustfmt, Cargo
+  doc and forced Aeneas regeneration and check. Gate record
+  `proto-json-target/verify-runs/1795045025534378309.json` identifies
+  `e54bf25d1e`, this worktree and the private library. The gate reports zero
+  translation and theorem axioms.
 
 ## Theorems
 
@@ -174,6 +180,8 @@
 | `Runtime.lexed_next_ready`, `Runtime.lexed_end_ready`, `Runtime.delimiter_ready`, `Runtime.parse_value_prefix_ready` | Translated skips, delimiters and every valid value opener advance to the same unread UTF-8 suffix. String and container readiness require their local bounds. |
 | `Runtime.child_predecessor_ready`, `Runtime.child_ready`, `Runtime.step_child_ready`, `Runtime.step_comma_ready`, `Runtime.step_close_ready`, `Runtime.decode_trace_ready` | A fresh decoded name with the required order selects a predecessor. With capacity, a valid child step occupies exactly one new slot. Delimiter steps advance to the next phase or enclosing container. A finite complete translated trace returns the corresponding index through the public decoder. |
 | `Runtime.scalar_acceptance_complete` | Every independently accepted bounded scalar decodes in the selected mode to one occupied slot with the exact specified value. This includes permitted surrounding whitespace in general mode. |
+| `Runtime.decode_acceptance_complete`, `Runtime.canonical_decode_complete`, `Runtime.general_decode_complete` | Any independent bounded acceptance yields a finite successful translated run. Its index gives the same value in canonical mode and a recursively equivalent value in general mode. The trace is built by decreasing unread token count while preserving the remaining capacity and member-name constraints. |
+| `canonical_render_document`, `Runtime.indexed_root_renderable_decimals`, `Runtime.rendered_document_accepts`, `Runtime.encode_decode_roundtrip` | The canonical grammar reads the rendering of every indexed value, with exact decimals. If the bytes fit, the translated encoder writes the canonical rendering, preserves the buffer suffix and canonical decoding of the returned prefix recovers that same complete value. |
 
 The independent spec examples cover a nested canonical object, escaped and
 literal Unicode, disallowed scalar values, duplicate names, exponent
@@ -210,6 +218,11 @@ contains exactly the opening and closing bracket tokens. The independent
 bounded profile and the translated index both give the empty array value.
 The same module proves that the general decoder accepts `\tnull\r` and
 stores the null value in exactly one occupied slot.
+`NestedTranslatedExamples.lean` proves that canonical `{"a":[null]}`
+decodes with a two-container depth limit, one-member limit, a one-byte
+decoded string limit and three slots. Re-encoding writes 12 bytes into a
+13-byte buffer, preserves the following byte, and canonical decoding
+recovers the same indexed document.
 `GeneralNumberRootExamples.lean` proves that the public general decoder reads
 `-12.50E+01` as exact −125 and `-0.000E+999` as zero, each in one occupied slot.
 
@@ -419,17 +432,12 @@ is `proto-json-target/bench-comparison-index-acceptance.log`.
 | `e7c303b7ef` | Prove depth, string, member and distinct-node bounds on the returned value. |
 | `8a0dc5036d` | Connect the grammar's scalar value to the returned index and check an exact array token trace. |
 | `cf729801b7` | Prove recursive wire-to-index agreement, bounded acceptance soundness and canonical uniqueness across the interface. |
+| `e54bf25d1e` | Prove scalar completeness and the translated reads and mutations used in a successful trace. |
 
 ## Open
 
-1. Construct a complete translated parser trace for arbitrary independently
-   accepted bounded containers. The scalar case, source lexemes, local
-   value and delimiter reads, available child insertion and trace replay
-   are proved. Then compose completeness with exact recursive encoder
-   emission to prove nested canonical redecoding when the bytes fit. The
-   scalar round trip and concrete empty-array round trip are proved.
-2. Complete end-to-end scanner operation accounting. Outer attempt counts and
+1. Complete end-to-end scanner operation accounting. Outer attempt counts and
    member-name comparison work, including terminal refusals, are proved.
-3. The workspace glob includes the crate without a members edit. Cargo
+2. The workspace glob includes the crate without a members edit. Cargo
    generates a lockfile entry for the new member. The root lockfile is outside
    this lane's permitted change scope.
