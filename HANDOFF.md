@@ -184,6 +184,18 @@ A 12-byte slice copy directly from the 16-byte gather result raised the
 and release configuration. The paired decoder stays at 5,445. The
 comparison logs are in `../simd-layer-scratch/prefix-store-probe/`.
 
+The follow-up store probes used the same Rust 1.95.0 source bundle on
+Ryzen at x86-64-v3. A 16-byte store preserving the last four bytes took
+7,144 instructions at 1,024 bytes. Two exact stores of eight and four
+bytes took 5,446. Advancing fixed-size slice chunks took 5,104 and
+210.1 ns in a single Divan run, compared with 5,445 and 215.1 ns for the
+existing paired path. The chunk probe uses `split_first_chunk` and
+`split_first_chunk_mut`, whose translation was outside the experiment.
+Expressing AND and OR over two `u64` halves took 12,764 instructions.
+A range-based alphabet classifier took 6,039.
+The paired path remains in the SDK and the MacBook bundle. Logs are in
+`../simd-layer-scratch/store-layout/`.
+
 The JSON, SIMD and codec meaning `lake build --wfail` runs passed. The
 word, block and buffer refinements and round trip depend on `propext`,
 `Classical.choice` and `Quot.sound`. The translation check, release
@@ -322,6 +334,32 @@ and the value-end, child totality, decoder totality, refusal work, wire
 and index bounds theorems. Each depends on `propext`, `Classical.choice`
 and `Quot.sound`. The build and audit logs are in `../simd-layer-scratch/`.
 
+Merged JSON lane tip `cf729801b7` at `37647db2e1`. The container
+agreement proofs merged cleanly against the optimized parser and scanner.
+The merge adds no Rust or generated translation changes. The pinned
+Lean 4.36.0-rc2 package build passed all 4,096 jobs. The following
+theorems use `propext`, `Classical.choice` and `Quot.sound` only.
+
+| Lean theorem in `JsonProtoSpec.Runtime` | Statement |
+| --- | --- |
+| `canonical_decode_index_agreement` | A successful canonical decode yields the independent wire grammar value in its returned index. |
+| `general_decode_index_agreement` | A successful general decode yields the independent wire grammar value up to recursive object-member permutations. |
+| `canonical_decode_accepts`, `general_decode_accepts` | A successful decoder run satisfies the independent bounded grammar and its index describes the accepted value. |
+| `canonical_acceptance_unambiguous` | Every independent acceptance of canonical bytes and every valid reading of the returned index agree exactly. |
+
+The translated `[]` example establishes canonical bounded acceptance and
+the empty-array meaning of the returned index. The matching encoder
+emits the original two bytes. The unmatched `[` example is rejected.
+The independent grammar and its RFC interpretations are unchanged.
+This is decoder soundness. General completeness and a nested canonical
+round trip remain open in the JSON lane.
+
+Formatting, strict SIMD and JSON Clippy, the baseline tests for all three
+crates, the SIMD and JSON release and model tests, the forced translation
+check and rustdoc passed again. The SIMD and codec meaning Lean packages
+passed 3,665 and 4,332 jobs. See the `container-*` logs and
+`lean-json-container-pinned.log` in `../simd-layer-scratch/`.
+
 ## Commits
 
 | Commit | Change |
@@ -342,6 +380,7 @@ and `Quot.sound`. The build and audit logs are in `../simd-layer-scratch/`.
 | `331c66c274` | Paired base64url packing and proof of word equality |
 | `3828857455` | Paired decoder measurements and the updated MacBook bundle |
 | `dbebfe73ce` | JSON wire and bounds proof integration |
+| `37647db2e1` | JSON container wire agreement and bounded acceptance |
 
 ## Plain checksum measurements
 
@@ -500,22 +539,18 @@ proto-json` and all three private-library `lake build --wfail` runs.
 
 ## Open, in order
 
-1. The Mac gate was queued for `dbebfe73ce` for `codec`,
+1. The latest Mac gate was queued for `37647db2e1` for `codec`,
    `codec/verification/meaning`, `simd`, `simd/verification/spec`,
    `proto-json` and `protocols/json/verification/spec`. The local log is
-   `../force-all/mac-gate-logs/dbebfe73ce3f0b726dd21b4098e596fe5734c485.log`.
-   The gate is waiting for the slot 1 lock. The previous log for
-   `331c66c274` ends at slot assignment. The 8q and
-   8r candidates lack the SIMD verification targets. The coordinator
-   queued the earlier `3828857455` tip at 14:44.
+   `../force-all/mac-gate-logs/37647db2e10da164b87cefb2ad861fbd22510e48.log`.
+   Earlier SIMD gate logs at `dbebfe73ce` and `331c66c274` have no
+   completed result. The 8q and 8r candidates lack the SIMD verification
+   targets.
 2. The Rust 1.95.0 bundle for base64url and JSON is ready for the
    coordinator. The Arm checksum and instruction runs above used Rust
    1.99.0. The new Apple measurements are pending.
-3. A dry merge with checksum lane tip `59da6cc692` merges the Rust
-   source cleanly. The conflicts are in `Cargo.lock`, the two lane
-   handoffs at the root, `xtask/src/main.rs` and generated codec groups.
-   The JSON proof overlap through `6d2d2136bf` is resolved. A dry merge
-   directly with `main` at `64c137f81d` reports conflicts in `Cargo.lock`
+3. A dry merge with checksum lane tip `3edec2e290` merges the Rust
+   codec source cleanly. The conflicts are in the two lane handoffs
+   at the root, `xtask/src/main.rs` and generated codec groups.
+   A dry merge with `main` at `64c137f81d` reports conflicts in `Cargo.lock`
    and the obsolete per-crate `protocols/json/HANDOFF.md`.
-   The JSON lane's later local work touches three of the reconciled
-   modules in different theorem bodies.
