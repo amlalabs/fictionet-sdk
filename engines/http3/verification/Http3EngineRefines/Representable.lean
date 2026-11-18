@@ -4,11 +4,9 @@ import Http3EngineRefines.Instance
 
 `step_representable`: from a related state, every input the spec can step on
 has a Rust event, for the constructors `Covered` lists. Of the other spec
-constructors, `opened`, `openFailed`, `earlyOutcome`, `earlyRestarted` and
-`transportClosed` have Rust events whose bounds are not proved here yet;
-`tick` carries a natural number the spec does not bound; the rest have no
-Rust event yet (frames, field sections, DATA, QPACK instructions,
-application sends, GOAWAY and push). -/
+constructors, `tick` carries a natural number the spec does not bound; the
+rest have no Rust event yet (frames, field sections, DATA, QPACK
+instructions, application sends, GOAWAY and push). -/
 
 open Aeneas Aeneas.Std Result
 open Http3Engine.Interface
@@ -24,6 +22,7 @@ variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LO
 /-- The spec constructors `step_representable` covers. -/
 def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
+  | .opened _ _ | .openFailed _ _ | .earlyOutcome _ _ | .earlyRestarted _ _ | .transportClosed _
   | .peerOpen _ | .prefix _ _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ | .unknownData _ _
   | .transportActivity
   | .excessive | .keepalive | .idleClose | .abortConnection | .originInvalid
@@ -100,6 +99,52 @@ theorem fault_rust (flt : Http3Engine.Fault)
   · exact ⟨⟨.EncoderStream, sc'⟩, rfl⟩
   · exact ⟨⟨.DecoderStream, sc'⟩, rfl⟩
   · exact ⟨⟨.Decompression, sc'⟩, rfl⟩
+
+/-- Every open failure has a Rust one. -/
+theorem failure_rust (f : Http3Stream.OpenFailure) : ∃ f', failure f' = f := by
+  cases f
+  · exact ⟨.Closed, rfl⟩
+  · exact ⟨.Exhausted, rfl⟩
+
+/-- Every close cause a provider may report has a Rust one. -/
+theorem cause_rust (k : Http3Stream.CloseCause) (h : k.Valid) : ∃ k', cause k' = k := by
+  cases k with
+  | application code =>
+    have hc : code < 2 ^ 64 := by
+      simp only [Http3Stream.CloseCause.Valid, Http3Stream.streamBound] at h; omega
+    exact ⟨.Application (u64Of code hc), by simp [cause, u64Of_val]⟩
+  | transport code =>
+    have hc : code < 2 ^ 64 := by
+      simp only [Http3Stream.CloseCause.Valid, Http3Stream.streamBound] at h; omega
+    exact ⟨.Transport (u64Of code hc), by simp [cause, u64Of_val]⟩
+  | tls alert =>
+    have hc : alert < 2 ^ 8 := by
+      simp only [Http3Stream.CloseCause.Valid] at h; omega
+    exact ⟨.Tls (UScalar.ofNatCore alert hc), by simp [cause, UScalar.ofNatCore_val_eq]⟩
+  | idleTimeout => exact ⟨.IdleTimeout, rfl⟩
+  | handshakeFailure => exact ⟨.HandshakeFailure, rfl⟩
+  | localExhaustion => exact ⟨.LocalExhaustion, rfl⟩
+  | providerClosed => exact ⟨.ProviderClosed, rfl⟩
+
+/-- The open request a related state holds pending is a Rust request. -/
+theorem pending_rust (h : Core c s a) {d : Http3Stream.Direction} {r : Http3Stream.OpenRequest}
+    (hp : Http3Engine.applicationPending a d = some r) : ∃ r', request r' = r := by
+  cases d
+  · simp only [Http3Engine.applicationPending, h.applicationBidi] at hp
+    cases hx : s.application_bidi with
+    | none => rw [hx] at hp; cases hp
+    | some v => rw [hx] at hp; simp only [Option.map_some, Option.some.injEq] at hp; exact ⟨v, hp⟩
+  · simp only [Http3Engine.applicationPending, h.applicationUni] at hp
+    cases hx : s.application_uni with
+    | none => rw [hx] at hp; cases hp
+    | some v => rw [hx] at hp; simp only [Option.map_some, Option.some.injEq] at hp; exact ⟨v, hp⟩
+
+theorem opening_rust (h : Core c s a) {r : Http3Stream.OpenRequest}
+    (hp : a.opening = some r) : ∃ r', request r' = r := by
+  rw [h.opening] at hp
+  cases hx : s.opening with
+  | none => rw [hx] at hp; cases hp
+  | some v => rw [hx] at hp; simp only [Option.map_some, Option.some.injEq] at hp; exact ⟨v, hp⟩
 
 /-- A stream a related state names has a 64-bit identity. -/
 theorem stream_lt (h : Core c s a) {id : Nat} {r : Http3Engine.Stream} (hs : a.streams id = some r) :
@@ -180,6 +225,23 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
       | retireStream _ ready =>
         obtain ⟨r, hs, _⟩ := ready
         exact ⟨.RetireStream (u64Of id (stream_lt h.toCore hs)), by simp [EventRel, u64Of_val]⟩
+    · rename_i r id
+      cases cs with
+      | allocated _ _ pending _ _ _ _ fresh =>
+        obtain ⟨r', hr'⟩ := pending_rust h.toCore pending
+        exact ⟨.Opened r' (u64Of id (varint_lt fresh.1)), by simp [EventRel, u64Of_val, hr']⟩
+      | opened _ _ _ pending _ _ _ fresh =>
+        obtain ⟨r', hr'⟩ := opening_rust h.toCore pending
+        exact ⟨.Opened r' (u64Of id (varint_lt fresh.1)), by simp [EventRel, u64Of_val, hr']⟩
+    · rename_i r reason
+      obtain ⟨f', hf'⟩ := failure_rust reason
+      cases cs with
+      | allocationFailed _ _ pending _ _ _ =>
+        obtain ⟨r', hr'⟩ := pending_rust h.toCore pending
+        exact ⟨.OpenFailed r' f', by simp [EventRel, hr', hf']⟩
+      | openFailed _ _ pending _ _ =>
+        obtain ⟨r', hr'⟩ := opening_rust h.toCore pending
+        exact ⟨.OpenFailed r' f', by simp [EventRel, hr', hf']⟩
     · rename_i id
       cases cs with
       | peerOpen _ provider _ _ =>
@@ -224,10 +286,33 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
         exact ⟨.UnknownData (u64Of id (stream_lt h.toCore hs)) (u64Of bytes.length (varint_lt lb)),
           bytes, by simp [u64Of_val], by simp [u64Of_val]⟩
     · exact ⟨.TransportActivity, rfl⟩
+    · rename_i epoch accepted
+      cases cs with
+      | earlyOutcome _ _ _ current =>
+        have hb : epoch < 2 ^ 64 := by rw [current, h.epoch]; exact s.epoch.hBounds
+        exact ⟨.EarlyOutcome (u64Of epoch hb) accepted, by simp [EventRel, u64Of_val]⟩
+    · rename_i old new
+      cases cs with
+      | earlyRestarted _ _ current pending _ _ =>
+        have ho : old < 2 ^ 64 := by rw [current, h.epoch]; exact s.epoch.hBounds
+        have hn : new < 2 ^ 64 := by
+          rw [h.restart] at pending
+          cases hx : s.restart_pending with
+          | none => rw [hx] at pending; cases pending
+          | some v =>
+            rw [hx] at pending
+            simp only [Option.map_some, Option.some.injEq] at pending
+            rw [← pending]; exact v.hBounds
+        exact ⟨.EarlyRestarted (u64Of old ho) (u64Of new hn), by simp [EventRel, u64Of_val]⟩
     · exact ⟨.Excessive, rfl⟩
     · exact ⟨.Keepalive, rfl⟩
     · exact ⟨.IdleClose, rfl⟩
     · exact ⟨.AbortConnection, rfl⟩
+    · rename_i k
+      cases cs with
+      | transportClosed _ valid =>
+        obtain ⟨k', hk'⟩ := cause_rust k valid
+        exact ⟨.TransportClosed k', by simp [EventRel, hk']⟩
     · exact ⟨.OriginInvalid, rfl⟩
     · exact ⟨.ServiceUnavailable, rfl⟩
     · rename_i l u
