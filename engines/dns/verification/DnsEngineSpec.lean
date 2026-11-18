@@ -1,5 +1,6 @@
 import Std
 import DnsProtoSpec
+import Admission
 
 /-!
 # DNS endpoint engines
@@ -900,7 +901,7 @@ def enqueue (s : State) (o : Output) : State := { s with output := s.output ++ [
 operations per remaining unit of resolver work. -/
 def pendingCredits (p : Pending) : Nat := 2 * p.remaining + 1
 
-def clientCredits (ps : List Pending) : Nat := (ps.map pendingCredits).sum
+def clientCredits (ps : List Pending) : Nat := Admission.charge pendingCredits ps
 
 /-- Retained work queues and connection metadata plus future outputs
 reserved by live lookups. The fixed entropy slot and RTT cache are counted
@@ -2572,11 +2573,8 @@ def Engine.AllBelow {σ : Type} (impl : Engine σ) (cfg : Config) : σ → List 
   | st, i :: is => InputBelow cfg (impl.view st) i ∧ impl.AllBelow cfg (impl.step st i).2 is
 
 /-- A spec run: one `Transition` per input. -/
-inductive Run (cfg : Config) : State → List Input → List (Option Output) → State → Prop
-  | nil (s : State) : Run cfg s [] [] s
-  | cons (s mid final : State) (i : Input) (o : Option Output) (is : List Input)
-      (os : List (Option Output)) :
-      Transition cfg s i o mid → Run cfg mid is os final → Run cfg s (i :: is) (o :: os) final
+abbrev Run (cfg : Config) : State → List Input → List (Option Output) → State → Prop :=
+  Admission.Run (Transition cfg)
 
 /-- The host: the codec; the reader that turns one received message (a UDP
 payload, or the body of one TCP frame) into an input; the TCP stream reader
@@ -3462,10 +3460,9 @@ theorem transition_total {cfg : Config} (hc : Admitted cfg) {s : State} (hs : As
 /-- Every state reached by the spec keeps held questions connected. -/
 theorem Run.askedConnected {cfg : Config} {s t : State} {is : List Input}
     {os : List (Option Output)} (h : Run cfg s is os t) (hs : AskedConnected s) :
-    AskedConnected t := by
-  induction h with
-  | nil => exact hs
-  | cons _ _ _ _ _ _ _ step _ ih => exact ih (transition_askedConnected step hs)
+    AskedConnected t :=
+  Admission.Run.invariant AskedConnected (fun _ _ _ _ hs step => transition_askedConnected step hs)
+    h hs
 
 /-- Totality from every state reachable from the initial state, without
 assuming the held-question invariant of the caller. -/
@@ -3554,12 +3551,12 @@ theorem Obligations.run_refines {σ : Type} {impl : Engine σ} {host : Host}
     (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) :
     ∀ (is : List Input) (st : σ), impl.Reachable cfg st → impl.AllBelow cfg st is →
       Run cfg (impl.view st) is (impl.run st is).1 (impl.view (impl.run st is).2)
-  | [], st, _, _ => Run.nil _
+  | [], st, _, _ => Admission.Run.nil _
   | i :: is, st, hr, ⟨hb, hrest⟩ => by
     have step := h.refines cfg hc st i hr hb
     have rest := Obligations.run_refines h hc is (impl.step st i).2
       (Engine.Reachable.step st i hr hb) hrest
-    exact Run.cons _ _ _ i _ is _ step rest
+    exact Admission.Run.cons step rest
 
 /-- From the start, every run is a spec run from the initial state. -/
 theorem Obligations.start_run {σ : Type} {impl : Engine σ} {host : Host}

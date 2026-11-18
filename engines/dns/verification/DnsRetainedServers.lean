@@ -236,10 +236,8 @@ theorem repeatedError_ignored :
   cases ha
 
 private theorem Run.removedBound {cfg : Config} {s t : State} {is : List Input}
-    {os : List (Option Output)} (h : Run cfg s is os t) (hs : RemovedBound s) : RemovedBound t := by
-  induction h with
-  | nil => exact hs
-  | cons _ _ _ _ _ _ _ ht _ ih => exact ih (transition_removedBound ht hs)
+    {os : List (Option Output)} (h : Run cfg s is os t) (hs : RemovedBound s) : RemovedBound t :=
+  Admission.Run.invariant RemovedBound (fun _ _ _ _ hs ht => transition_removedBound ht hs) h hs
 
 /-- Previously each repeated error prepended the same peer again, even
 with zero work left. That arbitrarily growing retained list is rejected

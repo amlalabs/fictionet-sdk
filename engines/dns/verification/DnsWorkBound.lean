@@ -409,7 +409,7 @@ theorem WorkRun.erase {cfg : Config} {s t : State} {is : List Input}
     {os : List (Option Output)} {n : Nat} (h : WorkRun cfg s is os t n) : Run cfg s is os t := by
   induction h with
   | nil => exact .nil _
-  | cons _ step _ ih => exact .cons _ _ _ _ _ _ _ step.erase ih
+  | cons _ step _ ih => exact .cons step.erase ih
 
 theorem run_work_bound {cfg : Config} {s t : State} {is : List Input}
     {os : List (Option Output)} {n : Nat} (h : WorkRun cfg s is os t n) (hs : Reachable cfg s) :

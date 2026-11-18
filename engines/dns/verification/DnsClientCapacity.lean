@@ -44,23 +44,13 @@ private theorem uniqueHandles_append {ps : List Pending} (h : UniqueHandles ps)
 private theorem clientCredits_map_le (ps : List Pending) (f : Pending → Pending)
     (h : ∀ p ∈ ps, pendingCredits (f p) ≤ pendingCredits p) :
     clientCredits (ps.map f) ≤ clientCredits ps := by
-  induction ps with
-  | nil => exact Nat.le_refl _
-  | cons p ps ih =>
-    exact Nat.add_le_add (h p List.mem_cons_self)
-      (ih fun q hq => h q (List.mem_cons_of_mem _ hq))
+  unfold clientCredits
+  rw [Admission.charge_map]
+  exact Admission.charge_le_charge _ h
 
 private theorem clientCredits_filter_le (ps : List Pending) (f : Pending → Bool) :
-    clientCredits (ps.filter f) ≤ clientCredits ps := by
-  induction ps with
-  | nil => exact Nat.le_refl _
-  | cons p ps ih =>
-    cases hf : f p
-    · simp only [List.filter_cons, hf, Bool.false_eq_true, ↓reduceIte]
-      change clientCredits (ps.filter f) ≤ pendingCredits p + clientCredits ps
-      omega
-    · simp only [List.filter_cons, hf, ↓reduceIte]
-      exact Nat.add_le_add_left ih _
+    clientCredits (ps.filter f) ≤ clientCredits ps :=
+  Admission.charge_filter_le _ f ps
 
 private theorem clientCredits_replace (ps : List Pending) (p p' : Pending) (cost : Nat)
     (hu : UniqueHandles ps) (hp : p ∈ ps)
@@ -81,7 +71,7 @@ private theorem clientCredits_replace (ps : List Pending) (p p' : Pending) (cost
             rw [hyEq]
             omega
           · exact Nat.le_refl _)
-      simp only [clientCredits, List.map_cons, hx, ↓reduceIte, List.sum_cons]
+      simp only [clientCredits, List.map_cons, hx, ↓reduceIte, Admission.charge_cons]
       change pendingCredits p' + clientCredits
         (xs.map fun x => if x.request.handle = p.request.handle then p' else x) + cost ≤ _
       change pendingCredits x + clientCredits xs ≥ _
@@ -94,7 +84,7 @@ private theorem clientCredits_replace (ps : List Pending) (p p' : Pending) (cost
       have hb := ih
         (fun a ha b hb hk => hu a (List.mem_cons_of_mem x ha) b (List.mem_cons_of_mem x hb) hk)
         hpmem
-      simpa only [clientCredits, List.map_cons, hx, ↓reduceIte, List.sum_cons, Nat.add_assoc] using
+      simpa only [clientCredits, List.map_cons, hx, ↓reduceIte, Admission.charge_cons, Nat.add_assoc] using
         Nat.add_le_add_left hb (pendingCredits x)
 
 private theorem uniqueHandles_clear {s : State} (hu : UniqueHandles s.lookups) (p : Pending) :
@@ -238,21 +228,12 @@ theorem Obligations.uniqueHandles {σ : Type} {impl : Engine σ} {host : Host}
     cases hp
   | step st i hr hi ih => exact transition_uniqueHandles (h.refines cfg hc st i hr hi) ih
 
-private theorem clientCredits_ge_length (ps : List Pending) : ps.length ≤ clientCredits ps := by
-  induction ps with
-  | nil => exact Nat.le_refl _
-  | cons p ps ih =>
-    change ps.length + 1 ≤ pendingCredits p + clientCredits ps
-    unfold pendingCredits
-    omega
+private theorem clientCredits_ge_length (ps : List Pending) : ps.length ≤ clientCredits ps :=
+  Admission.length_le_charge _ (fun p _ => by unfold pendingCredits; omega)
 
 private theorem clientCredits_partition (ps : List Pending) (f : Pending → Bool) :
-    clientCredits (ps.filter f) + clientCredits (ps.filter fun p => !f p) = clientCredits ps := by
-  induction ps with
-  | nil => rfl
-  | cons p ps ih =>
-    cases h : f p <;> simp only [List.filter_cons, h, Bool.not_false, Bool.not_true,
-      Bool.false_eq_true, ↓reduceIte, clientCredits, List.map_cons, List.sum_cons] at * <;> omega
+    clientCredits (ps.filter f) + clientCredits (ps.filter fun p => !f p) = clientCredits ps :=
+  Admission.charge_filter_add_filter_not _ f ps
 
 private theorem clientCredits_filter_mono (ps : List Pending) (f g : Pending → Bool)
     (h : ∀ p ∈ ps, f p = true → g p = true) :
@@ -271,7 +252,7 @@ private theorem clientCredits_filter_mono (ps : List Pending) (f g : Pending →
         omega
     | true =>
       have hg := h p List.mem_cons_self hf
-      simpa only [List.filter_cons, hf, hg, ↓reduceIte, clientCredits, List.map_cons, List.sum_cons]
+      simpa only [List.filter_cons, hf, hg, ↓reduceIte, clientCredits, Admission.charge_cons]
         using Nat.add_le_add_left ht (pendingCredits p)
 
 private def finishExpired (s : State) (p : Pending) : State :=
@@ -351,11 +332,9 @@ private theorem retainedCredits_touch (s : State) (r : Route) :
 private theorem clientCredits_map_eq (ps : List Pending) (f : Pending → Pending)
     (h : ∀ p ∈ ps, (f p).remaining = p.remaining) :
     clientCredits (ps.map f) = clientCredits ps := by
-  simp only [clientCredits, List.map_map]
-  congr 1
-  apply List.map_congr_left
-  intro p hp
-  simp only [Function.comp_apply, pendingCredits, h p hp]
+  unfold clientCredits
+  rw [Admission.charge_map]
+  exact Admission.charge_congr _ (fun p hp => by simp only [pendingCredits, h p hp])
 
 private theorem retainedCredits_clear (s : State) (p : Pending) :
     retainedCredits (clearQueries s p) ≤ retainedCredits s := by
@@ -970,8 +949,8 @@ theorem Obligations.traces_bound {σ : Type} {impl : Engine σ} {host : Host}
 
 private theorem retainedCredits_begin (cfg : Config) (s : State) (l : Lookup) :
     retainedCredits (beginLookup cfg s l) = retainedCredits s + (2 * cfg.workLimit + 1) := by
-  simp only [beginLookup, retainedCredits, clientCredits, List.map_append, List.map_cons,
-    List.map_nil, List.sum_append, List.sum_cons, List.sum_nil, pendingCredits]
+  simp only [beginLookup, retainedCredits, clientCredits, Admission.charge_append,
+    Admission.charge_singleton, pendingCredits]
   omega
 
 private theorem retainedCredits_established (s : State) (c : Connection) :

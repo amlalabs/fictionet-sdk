@@ -76,7 +76,7 @@ private def Trace (s : State) (ins : List Input) (obs : List (Option Output)) (t
 
 private theorem cons {s m t i o ins obs} (one : Step s i o m) (rest : Trace m ins obs t) :
     Trace s (i :: ins) (o :: obs) t := by
-  refine ⟨.cons _ _ _ _ _ _ _ one.1 rest.1, ?_⟩
+  refine ⟨.cons one.1 rest.1, ?_⟩
   have execution := rest.2
   change (modelEngine.run (modelConfig, m) ins) = _ at execution
   have chosen : modelEngine.step (modelConfig, s) i = (o, (modelConfig, m)) := by

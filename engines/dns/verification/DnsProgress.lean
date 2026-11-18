@@ -18,25 +18,22 @@ namespace DnsEngine.Interface
 
 theorem run_append {cfg : Config} {s m t : State} {is is' : List Input}
     {os os' : List (Option Output)} (h : Run cfg s is os m) (h' : Run cfg m is' os' t) :
-    Run cfg s (is ++ is') (os ++ os') t := by
-  induction h with
-  | nil => exact h'
-  | cons s mid final i o is os step _ ih => exact Run.cons _ _ _ _ _ _ _ step (ih h')
+    Run cfg s (is ++ is') (os ++ os') t :=
+  Admission.Run.append h h'
 
 /-- Draining gives the queued outputs in order and empties the queue. -/
 theorem drain_all (cfg : Config) : ∀ (out : List Output) (s : State), s.output = out →
-    Run cfg s (List.replicate out.length .drain) (out.map some) { s with output := [] }
-  | [], s, h => by
-    have hs : ({ s with output := [] } : State) = s := by
-      cases s
-      simp only at h
-      subst h
-      rfl
-    rw [hs]
-    exact Run.nil s
-  | o :: rest, s, h =>
-    Run.cons _ _ _ _ _ _ _ (Transition.drain s o rest h)
-      (drain_all cfg rest { s with output := rest } rfl)
+    Run cfg s (List.replicate out.length .drain) (out.map some) { s with output := [] } := by
+  intro out s h
+  have hs : ({ s with output := out } : State) = s := by
+    cases s
+    simp only at h
+    subst h
+    rfl
+  have run := Admission.Run.drain (step := Transition cfg)
+    (fun queue => ({ s with output := queue } : State)) Input.drain some
+    (fun o rest => Transition.drain _ o rest rfl) out
+  rwa [hs] at run
 
 theorem reachable_askedConnected {cfg : Config} {s : State} (h : Reachable cfg s) :
     AskedConnected s := by
@@ -62,7 +59,7 @@ theorem reachable_drain_then_tick {cfg : Config} {s : State} (hs : Reachable cfg
   have hc : AskedConnected ({ s with output := [] } : State) :=
     (sameHeld_of (s := s) rfl rfl rfl).askedConnected (reachable_askedConnected hs)
   obtain ⟨t, ht⟩ := tick_total cfg _ hc elapsed
-  exact ⟨t, run_append hd (Run.cons _ _ _ _ _ _ _ ht (Run.nil t))⟩
+  exact ⟨t, run_append hd (Admission.Run.cons ht (Admission.Run.nil t))⟩
 
 /-! ## Recovery: room always comes back -/
 
@@ -280,8 +277,8 @@ theorem recovers (cfg : Config) (s : State) :
   -- drain
   have r5 := drain_all cfg s4.output s4 rfl
   refine ⟨_, _, { s4 with output := [] },
-    ?_, run_append r1 (Run.cons _ _ _ _ _ _ _ t1 (run_append r3
-      (Run.cons _ _ _ _ _ _ _ t2 r5))), rfl, da, dl, dop, dc⟩
+    ?_, run_append r1 (Admission.Run.cons t1 (run_append r3
+      (Admission.Run.cons t2 r5))), rfl, da, dl, dop, dc⟩
   intro i hi
   simp only [List.mem_append, List.mem_cons, List.mem_replicate] at hi
   rcases hi with ⟨_, rfl⟩ | rfl | ⟨_, rfl⟩ | rfl | ⟨_, rfl⟩

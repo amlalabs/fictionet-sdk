@@ -118,7 +118,7 @@ private theorem dns_path (run : Path (fun x (p : DnsEngine.Input × Option DnsEn
       (events.map Prod.snd) t := by
   induction run with
   | nil => exact .nil _
-  | cons one _ ih => exact .cons _ _ _ _ _ _ _ one ih
+  | cons one _ ih => exact .cons one ih
 
 theorem DriverLayers.conforms {d : Driver S} (layers : DriverLayers d) (exec : d.executes h) :
     Conforms h := by
