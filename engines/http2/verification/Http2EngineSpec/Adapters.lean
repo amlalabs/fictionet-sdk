@@ -111,44 +111,47 @@ theorem read_submission {σ : Type} {e : Engine σ} (h : Obligations e)
   exact ⟨positive, within, taken, ⟨options, accepted.trans taken, advanced⟩,
     ⟨options, advanced⟩⟩
 
-/-- Transport results that concern HTTP/2 select only wire completion or
-    transport loss, and both are accepted inside its RFC engine relation. -/
+/-- Transport results that concern HTTP/2 (service events and completed
+    transmissions) select only wire completion or transport loss, and both
+    are accepted inside its RFC engine relation. -/
 theorem transport_result_submission {σ : Type} {e : Engine σ} (h : Obligations e)
-    (cfg : Config) (s : σ) (reachable : e.Reachable cfg s)
-    (action : HttpSpec.ByteStream.Action) (result : HttpSpec.ByteStream.Result)
-    (input : Input) (selected : resultInput action result = some input) :
+    (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) (input : Input)
+    (selected : (∃ event, eventInput event = some input) ∨ (∃ o, sentInput o = some input)) :
     (input = .drainWire ∨ input = .transportLost) ∧ (e.step s input).1 = true ∧
     Submission (e.view s) input true (e.view (e.step s input).2) ∧
     Step (e.view s) input (e.view (e.step s input).2) := by
   have cases : input = .drainWire ∨ input = .transportLost := by
-    unfold resultInput at selected
-    split at selected <;> simp_all
+    rcases selected with ⟨event, selected⟩ | ⟨o, selected⟩
+    · cases event <;> simp_all [eventInput]
+    · cases o <;> simp_all [sentInput]
   obtain ⟨options, accepted, advanced⟩ := h.step cfg s input reachable
   have taken : (e.step s input).1 = true := by
     rw [← accepted]
-    exact result_admitted options (e.view s) action result input selected
+    exact result_admitted options (e.view s) input selected
   exact ⟨cases, taken, ⟨options, accepted.trans taken, advanced⟩, ⟨options, advanced⟩⟩
 
-/-- The output adapter's exact grant/write/finish actions execute in the real
-    byte-stream contract, preserve the polled octets in order, and complete
-    through an accepted engine drain rather than a state mutation. -/
+/-- The output adapter's exact owned write and close calls execute in the
+    shared byte-stream service, preserve the polled octets in order, and
+    complete through an accepted engine drain rather than a state mutation. -/
 theorem outgoing_preserved {σ : Type} {e : Engine σ} (h : Obligations e)
     (cfg : Config) (s : σ) (reachable : e.Reachable cfg s)
-    (direction : HttpSpec.ByteStream.Direction)
-    (ready : ∀ bytes, e.poll s = .octets bytes →
-      direction.sealed = false ∧ direction.failure = none ∧ direction.grant = none ∧
-      HttpSpec.ByteStream.charged direction + bytes.length ≤ direction.capacity ∧
-      direction.nextLease < HttpSpec.ByteStream.leaseLimit) :
-    ∃ next, HttpSpec.ByteStream.Run direction (sendCalls direction (e.poll s)) next ∧
-      next.accepted = direction.accepted ++ sentOctets (e.poll s) ∧
-      (e.poll s = .close → next.sealed = true) ∧
-      (e.poll s = .idle → next = direction) ∧
+    (service : ByteStream.Service.Config) (stream : ByteStream.Service.State) (backing : Nat)
+    (ready : ∀ bytes, e.poll s = .octets bytes → SendReady service stream backing bytes) :
+    ∃ next, ByteStream.Service.Run service stream
+        (sendCalls service.send.segment backing (e.poll s)) next ∧
+      ByteStream.Transfer.contents next.send.queue =
+        ByteStream.Transfer.contents stream.send.queue ++ sentOctets (e.poll s) ∧
+      (∀ hist, ByteStream.Service.Traced service stream hist → ∃ hist',
+        ByteStream.Service.Traced service next hist' ∧
+        hist'.send.accepted = hist.send.accepted ++ sentOctets (e.poll s)) ∧
+      (e.poll s = .close → Closing next) ∧
+      (e.poll s = .idle → next = stream) ∧
       Submission (e.view s) .drainWire true (e.view (e.step s .drainWire).2) ∧
       Step (e.view s) .drainWire (e.view (e.step s .drainWire).2) := by
-  obtain ⟨next, ran, octets, closed, idle⟩ := outgoing_accepted direction (e.poll s)
-    (fun bytes polled => poll_octets_nonempty h cfg s reachable bytes polled) ready
+  obtain ⟨next, ran, octets, history, closed, idle⟩ :=
+    outgoing_accepted service stream backing (e.poll s) ready
   obtain ⟨options, accepted, advanced⟩ := h.step cfg s .drainWire reachable
-  exact ⟨next, ran, octets, closed, idle,
+  exact ⟨next, ran, octets, history, closed, idle,
     ⟨options, (Progress.drainWire_step options (e.view s)).1, advanced⟩,
     ⟨options, advanced⟩⟩
 
