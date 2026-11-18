@@ -321,6 +321,10 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       distinct := by simp [IpSpec.SlotsDistinct, IpSpec.Interface.start]
       oneRoute := by simp [IpSpec.Interface.start]
       onePath := by simp [IpSpec.Interface.start]
-      clock := by simpa [IpSpec.Interface.start] using early, valid := valid }
+      clock := by simpa [IpSpec.Interface.start] using early, valid := valid
+      issued := fun row mem => by
+        have e := lh.length
+        simp only [rowsOf] at mem e
+        simp [e, chainRows] at mem }
 
 end IpRust
