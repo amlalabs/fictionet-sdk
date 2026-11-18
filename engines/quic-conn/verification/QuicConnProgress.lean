@@ -139,7 +139,7 @@ theorem step_discarding {s t : Machine} {ev : Event} {out : List Effect}
       split
       · exact inv
       · split <;> exact inv)
-    simp only [observePath]
+    simp only [creditNew, observePath]
     split <;> exact target
   case send =>
     intro on
@@ -444,13 +444,17 @@ theorem mtu_total (s : Machine) (address : Address) (payload number : Nat) (spac
   classical
   by_cases live : Live s.phase
   · by_cases bad : payload < 1200 ∨ s.pathMtu address ≤ payload ∨
-        ¬ ∃ record, s.sent space number = some record ∧ record.address = address
+        (¬ ∃ record, s.sent space number = some record ∧ record.address = address) ∨
+        ¬ Known s address
     · exact ⟨_, _, .ignoreMtu live bad⟩
-    · obtain ⟨large, smaller, quoted⟩ := not_or.mp bad |> fun h => (⟨h.1, not_or.mp h.2⟩ :
-        ¬ payload < 1200 ∧ ¬ s.pathMtu address ≤ payload ∧
-          ¬ ¬ ∃ record, s.sent space number = some record ∧ record.address = address)
-      obtain ⟨record, sent, path⟩ := Classical.not_not.mp quoted
-      exact ⟨_, _, .mtu live sent path (Nat.le_of_not_lt large) (Nat.lt_of_not_le smaller)⟩
+    · have large : ¬ payload < 1200 := fun h => bad (.inl h)
+      have smaller : ¬ s.pathMtu address ≤ payload := fun h => bad (.inr (.inl h))
+      have quoted : ∃ record, s.sent space number = some record ∧ record.address = address :=
+        Classical.byContradiction fun h => bad (.inr (.inr (.inl h)))
+      have known : Known s address :=
+        Classical.byContradiction fun h => bad (.inr (.inr (.inr h)))
+      obtain ⟨record, sent, path⟩ := quoted
+      exact ⟨_, _, .mtu live sent path (Nat.le_of_not_lt large) (Nat.lt_of_not_le smaller) known⟩
   · have retiring : Retiring s.phase := by
       cases phase : s.phase <;> simp_all [Live, Retiring]
     exact ⟨_, _, .retiredMtu retiring⟩
@@ -468,7 +472,10 @@ theorem reachable_progress {s : Machine} (r : Reachable s) (retained : s.phase �
     (∀ address payload number space, ∃ out t, Step s (.mtu address payload number space) out t) :=
   ⟨.buffer retained,
     fun now => clock_total s now retained,
-    fun _ _ => ⟨_, _, .datagram retained⟩,
+    fun _ source => by
+      by_cases known : Known s source
+      · exact ⟨_, _, .datagram retained known⟩
+      · exact ⟨_, _, .datagramUnknown retained known⟩,
     fun p => packet_total s p retained (reachable_discarding r),
     fun tail source => reset_total s tail source retained,
     fun versions => version_negotiation_total s versions retained,

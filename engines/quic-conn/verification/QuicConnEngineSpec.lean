@@ -525,8 +525,9 @@ structure Local where
   /-- RFC 9000 sections 8.2.2 and 21.9: queued PATH_RESPONSE data. A packet
   whose PATH_CHALLENGE frames would exceed it is dropped before processing. -/
   responseLimit : Nat := 64
-  /-- RFC 9000 sections 8.2, 9 and 21.9: peer addresses under path validation
-  at once. A packet from a further new address is dropped before processing. -/
+  /-- RFC 9000 sections 8, 9 and 21.9: peer addresses the connection holds state
+  for (`Known`). A packet from a further new address is dropped before
+  processing. -/
   pathLimit : Nat := 8
   /-- RFC 9368 sections 2.1 and 4: actual preference order, retained across
   attempts and used again for the authenticated downgrade check. -/
@@ -1658,8 +1659,11 @@ def WindowBlocked (s : Machine) (p : Packet) : Prop :=
 /-- RFC 9000 sections 7.2, 8.1, 9.5, 10.1, 13.2 and 17.1: record successful
 processing, restart the idle timer, owe an acknowledgment of an ack-eliciting
 packet by its deadline, take the server's Source Connection ID at a client, track the largest number,
-remember which connection ID arrived from which address, and validate the
-source address when the step chooses to (`validates`, see `MayValidate`). -/
+remember which connection ID last arrived from each address (section 9.5 lets
+an endpoint keep using a connection ID on a new address only on that
+evidence; forgetting an older pairing only narrows that permission), and
+validate the source address when the step chooses to (`validates`, see
+`MayValidate`). -/
 def recordReceive (s : Machine) (p : Packet) (validates : Bool) : Machine :=
   let eliciting := p.frames.any Eliciting
   { s with authenticated := true,
@@ -1695,7 +1699,8 @@ def recordReceive (s : Machine) (p : Packet) (validates : Bool) : Machine :=
                (some (if ImmediateAck s p then s.now else ackDue s p.space))
               else s.ackOwed p.space),
            idleStart := s.now, idleArmed := false,
-           receivedPaths := (p.destinationId, p.source) :: s.receivedPaths,
+           receivedPaths := (p.destinationId, p.source) ::
+             s.receivedPaths.filter (fun entry => entry.2 != p.source),
            validated := if validates then setAt s.validated p.source true else s.validated }
 
 /-- RFC 9000 section 5.3: report the first successfully unprotected packet
@@ -2167,6 +2172,36 @@ inductive PacketError : Machine → Packet → Error → Prop where
   | oldKeys (bad : OldKeysAfterNew s p) : PacketError s p .keyUpdate
   | consecutive (bad : ConsecutiveUpdate s p) : PacketError s p .keyUpdate
 
+/-- RFC 9000 sections 8, 9 and 14.2: the connection holds state for peer
+address `a`: it is the current, last validated or handshake address, the
+preferred address being probed or the address of a cached close, it carries a
+datagram under construction, a queued response or a sent challenge, connection
+IDs were used with it, or one of the per-address values differs from its
+initial value (no bytes counted, not validated, no validation, the minimum path
+MTU). Only `Step.receive` (a packet from `a`) and `Step.preferred` (the
+client's single probe of an offered address) add an address. -/
+def Known (s : Machine) (a : Address) : Prop :=
+  a = s.peerAddress ∨ a = s.lastValidated ∨ a = s.handshakePeer ∨ s.preferredTarget = some a ∨
+  (∃ bytes, s.closeDatagram = some (bytes, a)) ∨ (∃ q ∈ s.datagram, q.address = a) ∨
+  (∃ data, (a, data) ∈ s.pathResponses) ∨ (∃ data, (a, data) ∈ s.challenges) ∨
+  (∃ cid, (cid, a) ∈ s.receivedPaths) ∨ (∃ cid, (cid, a) ∈ s.sentPaths) ∨
+  s.receivedBytes a ≠ 0 ∨ s.sentBytes a ≠ 0 ∨ s.validated a = true ∨ s.mtuValidated a = true ∨
+  s.validating a = true ∨ s.challengeAt a ≠ none ∨ s.challengeCount a ≠ 0 ∨
+  s.validationDeadline a ≠ none ∨ s.routeMtuKnown a = true ∨ s.pathMtu a ≠ 1200 ∨
+  s.pathTooSmall a = true
+
+/-- RFC 9000 sections 8.1 and 21.9: count the bytes of a datagram whose first
+packet is the first processed from a new address (its datagram event credited
+nothing), so the amplification limit for that address counts them once. -/
+noncomputable def creditBytes (s : Machine) (p : Packet) (t : Machine) : Address → Nat :=
+  haveI := Classical.propDecidable (Known s p.source)
+  if Known s p.source then t.receivedBytes
+  else setAt t.receivedBytes p.source (t.receivedBytes p.source + p.datagramBytes)
+
+/-- The state after receiving `p`, with that count. -/
+noncomputable def creditNew (s : Machine) (p : Packet) (t : Machine) : Machine :=
+  { t with receivedBytes := creditBytes s p t }
+
 /-- RFC 9000 section 8.2.2: the PATH_CHALLENGE frames of a packet, each owing
 one PATH_RESPONSE. -/
 def ChallengeFrames (frames : List Frame) : Nat :=
@@ -2186,12 +2221,17 @@ processed nor acknowledged (section 13.1). The limits:
 * `pendingLimit` packets already wait for the stream engine's verdict on their
   stream frames, and this packet carries stream frames;
 * the packet's PATH_CHALLENGE frames would queue more than `responseLimit`
-  PATH_RESPONSE frames. -/
+  PATH_RESPONSE frames;
+* the packet comes from an address the connection holds no state for
+  (`Known`), and it already holds state for `pathLimit` addresses (RFC 9000
+  sections 8.2 and 9: each new address needs path validation and its own
+  amplification count). -/
 def ReceiveFull (s : Machine) (p : Packet) : Prop :=
   WindowBlocked s p ∨
   (s.role = .server ∧ s.versionKnown = false ∧ s.config.firstFlightLimit ≤ s.firstFlight.length) ∨
   (CarriesStreamFrame p.frames = true ∧ s.config.pendingLimit ≤ s.pendingStreamPackets.length) ∨
-  s.config.responseLimit < s.pathResponses.length + ChallengeFrames p.frames
+  s.config.responseLimit < s.pathResponses.length + ChallengeFrames p.frames ∨
+  (¬ Known s p.source ∧ ¬ AtMost (Known s) (s.config.pathLimit - 1))
 
 /-- RFC 9000 sections 10.2.3, 12.2, 14.1 and 17.2.2: packets the endpoint may
 discard after authentication: a packet that would exceed a configured limit
@@ -2250,9 +2290,17 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- RFC 9000 sections 8.1 and 9.3.1: count each attributed UDP datagram once,
   -- against the address it came from, before its packet events, including
   -- datagrams that cannot be decrypted.
-  | datagram (retained : s.phase ≠ .closed) :
+  -- A datagram from an address the connection holds no state for (`Known`)
+  -- counts only once one of its packets is processed (`creditNew` in
+  -- `Step.receive`). If none is, the datagram is dropped as a whole, as RFC
+  -- 9000 section 21.9 allows for non-productive packets, so an unauthenticated
+  -- source never makes the connection keep state for its address. Datagrams
+  -- from known addresses count even when nothing in them decrypts.
+  | datagram (retained : s.phase ≠ .closed) (known : Known s source) :
       Step s (.datagram bytes source) []
         { s with receivedBytes := setAt s.receivedBytes source (s.receivedBytes source + bytes) }
+  | datagramUnknown (retained : s.phase ≠ .closed) (unknown : ¬ Known s source) :
+      Step s (.datagram bytes source) [] s
   | clock (retained : s.phase ≠ .closed)
       (notDue : ¬ (Retiring s.phase ∧ ∃ d, s.closeDeadline = some d ∧ d ≤ max s.now now))
       (notIdle : ¬ IdleDue s (max s.now now)) :
@@ -2447,10 +2495,10 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
           (if migrate && target.validated p.source && decide (p.source.host ≠ target.lastValidated.host)
             then [.recoveryReset] else []) ++
           (if s.role = .server ∧ p.space = .handshake then [.recoveryDiscard .initial] else []))
-        (observePath
+        (creditNew s p (observePath
           (if s.role = .server ∧ p.space = .handshake
            then discard (recordReceive target p validates) .initial
-           else recordReceive target p validates) p migrate)
+           else recordReceive target p validates) p migrate))
   | badPacket (live : Live s.phase) (routable : Routable s p) (authentic : p.authenticated = true)
       (fresh : Fresh s p ∨ p.reservedZero = false ∨ OldKeysAfterNew s p)
       (bad : PacketError s p error ∨ Frames (applyGeneration s p) p p.frames (.error error))
@@ -2756,14 +2804,18 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
                    (2 * min payload ((s.parameters.map (·.maxUdpPayload)).getD 65527)) else s.window }
   | mtu (live : Live s.phase) (sent : s.sent space number = some record)
       (path : record.address = address) (minimum : 1200 ≤ payload)
-      (decrease : payload < s.pathMtu address) :
+      (decrease : payload < s.pathMtu address) (known : Known s address) :
       Step s (.mtu address payload number space) []
         { s with pathMtu := setAt s.pathMtu address payload,
                  maxDatagram := if address = s.peerAddress then
                    min payload ((s.parameters.map (·.maxUdpPayload)).getD 65527) else s.maxDatagram }
+  -- RFC 9000 section 14.2.1: "The endpoint SHOULD ignore all ICMP messages that
+  -- fail validation"; a report about an address the connection holds no state
+  -- for is ignored too.
   | ignoreMtu (live : Live s.phase)
       (bad : payload < 1200 ∨ s.pathMtu address ≤ payload ∨
-        ¬ ∃ record, s.sent space number = some record ∧ record.address = address) :
+        (¬ ∃ record, s.sent space number = some record ∧ record.address = address) ∨
+        ¬ Known s address) :
       Step s (.mtu address payload number space) [] s
   -- RFC 9000 sections 10.2 and 14.2.1: an ICMP report can arrive after the
   -- connection started closing. A closing or draining connection sends only
@@ -2772,7 +2824,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       Step s (.mtu address payload number space) [] s
   -- RFC 9000 section 14.2: positive path failure from PMTUD, not an ICMP
   -- claim below 1200, which ignoreMtu always ignores.
-  | minimumMtuFailed (live : Live s.phase) :
+  | minimumMtuFailed (live : Live s.phase) (known : Known s address) :
       Step s (.minimumMtuFailed address) []
         { s with pathTooSmall := setAt s.pathTooSmall address true }
   -- RFC 9000 sections 7.3 and 8.1.2: restore the original and Retry IDs
@@ -3016,7 +3068,7 @@ theorem step_numbers (h : Step s event out t) (space : Space) : s.next space ≤
   case receive frames _ _ =>
     have same := frames_next frames
     rw [(apply_generation_stable _ _).1] at same
-    simp only [observePath]
+    simp only [creditNew, observePath]
     split <;> simp [same]
   case send =>
     have bound := reserve_strict ‹Reserve _ _ _›
@@ -4186,7 +4238,7 @@ theorem step_config (h : Step s event out t) : t.config = s.config := by
   case receive frames _ _ =>
     have same := frames_config frames
     rw [apply_generation_config] at same
-    simp only [observePath]
+    simp only [creditNew, observePath]
     split <;> simp [discard, recordReceive, same]
   case send => exact record_send_config
   case acked => exact acknowledge_config _ _ _
@@ -5000,7 +5052,7 @@ theorem step_pto (h : Step s event out t) :
     left
     have same := frames_pto frames
     rw [apply_generation_pto] at same
-    simp only [observePath]
+    simp only [creditNew, observePath]
     split <;> simp [discard, recordReceive, same]
   case send => left; exact record_send_pto
   case acked => left; exact acknowledge_pto _ _ _
