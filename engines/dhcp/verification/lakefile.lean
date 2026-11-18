@@ -180,6 +180,9 @@ client, under the supported domain of decision 1. -/
 /-- The spec's adapter theorems for the translated client. -/
 @[default_target] lean_lib DhcpClientAdapterPreservation
 
+/-- A witness run of the top theorem's implementation through the Interface. -/
+@[default_target] lean_lib DhcpClientWitness
+
 /-- A reply type under a request 'op': `Received::new` returns none. -/
 @[default_target] lean_lib DhcpClientMismatch
 

@@ -1,0 +1,323 @@
+import DhcpClientObligations
+import DhcpEngineSpec.ClientUniversal
+
+/-! # A witness run of the top theorem's implementation
+
+`engine enc exampleClient` (the translated client with the spec's example
+configuration and its 64/64 capacities), with the spec's example entropy
+(every word 0x12345678, every bounded draw 0), driven through the
+Interface from its start:
+
+1. `command (boot none)`: INIT, the start timer not yet due (`w1`);
+2. `tick 1000`: the start timer fires, SELECTING with the DHCPDISCOVER
+   queued (`w2`);
+3. `drain`: the observation is the DHCPDISCOVER (`.output (some (.send x))`
+   with `x` a DHCPDISCOVER), and the queue is empty (`w3`);
+4. `receive` of the DHCPOFFER the adapter decodes from `offerPayload`
+   (concrete bytes; `offer_conforms`): consumed, and with a collection
+   window of 0 the choose timer runs in the same step, so the client is
+   REQUESTING with the DHCPREQUEST queued (`w4`).
+
+Every state is `Reachable` (each step admitted and enabled), and its view
+is the named spec state. Each step goes through `step_taken`, so the
+Rust call is the spec transition. -/
+
+set_option maxRecDepth 4096
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_dhcp
+
+namespace DhcpClient
+
+namespace Witness
+
+open DhcpEngineSpec (ClientState ClientAction ClientObservation ClientTransition ClientPump
+  ClientTimer ClientOperation)
+open DhcpEngineSpec.Satisfiable (exampleClient exampleEntropy ethernetPayload)
+
+/-! ## The spec states -/
+
+/-- After the boot. -/
+def w1 : ClientState := DhcpEngineSpec.bootClient exampleEntropy {} none
+
+/-- After the start timer at 1000 ms: SELECTING, the DHCPDISCOVER queued. -/
+def w2 : ClientState := DhcpEngineSpec.startClient exampleClient exampleEntropy
+  { w1 with now := w1.now + 1000 }
+
+/-- After the drain. -/
+def w3 : ClientState := { w2 with outputs := [] }
+
+/-- The server's DHCPOFFER on the wire: 'op' BOOTREPLY, xid 0x12345678,
+chaddr 02:00:00:00:00:01, yiaddr 192.0.2.10, message type 2, server
+identifier 192.0.2.1, lease time 3600 s. -/
+def offerPayload : Dhcp.Bytes :=
+  ethernetPayload 2 false [192, 0, 2, 10] [53, 1, 2, 54, 4, 192, 0, 2, 1, 51, 4, 0, 0, 14, 16, 255]
+
+def offerWire : Dhcp.Message :=
+  ((Dhcp.decode offerPayload).toOption.getD ⟨Dhcp.Examples.discoverMessage, [], []⟩).msg
+
+/-- The DHCPOFFER as the engine reads it. -/
+def offerMessage : DhcpEngineSpec.Message where
+  msgType := .offer
+  htype := 1
+  hwAddr := [2, 0, 0, 0, 0, 1]
+  xid := 0x12345678
+  yiaddr := 0xc000020a
+  serverId := some 0xc0000201
+  leaseTime := some (.seconds 3600)
+
+/-- After the OFFER is collected. -/
+def w4' : ClientState := DhcpEngineSpec.collectOffer exampleClient w3 offerMessage
+
+/-- After the choose timer: REQUESTING, the DHCPREQUEST queued. -/
+def w4 : ClientState := DhcpEngineSpec.chooseOffer exampleClient exampleEntropy w4' offerMessage
+
+theorem offer_conforms :
+    Dhcp.Conforms offerPayload offerWire ∧
+    DhcpEngineSpec.Interface.ofWire offerWire = some offerMessage := by
+  refine ⟨⟨(Dhcp.decode offerPayload).toOption.getD ⟨Dhcp.Examples.discoverMessage, [], []⟩,
+    ?_, rfl, ?_⟩, ?_⟩
+  · with_unfolding_all rfl
+  · decide +kernel
+  · decide +kernel
+
+/-! ## Facts about the spec states -/
+
+theorem w1_quiet : DhcpEngineSpec.timerKind exampleClient w1 = none := by decide
+theorem w1_due : DhcpEngineSpec.timerKind exampleClient { w1 with now := w1.now + 1000 } = some .start := by
+  decide
+theorem w2_quiet : DhcpEngineSpec.timerKind exampleClient w2 = none := by decide
+theorem w3_quiet : DhcpEngineSpec.timerKind exampleClient w3 = none := by decide
+theorem w4'_due : DhcpEngineSpec.timerKind exampleClient w4' = some .choose := by decide
+theorem w4_quiet : DhcpEngineSpec.timerKind exampleClient w4 = none := by decide
+theorem w2_outputs : ∃ d, w2.outputs = [.send d] ∧ d.message.msgType = .discover :=
+  ⟨_, rfl, by decide⟩
+theorem w4_phase : w4.phase = .requesting := by decide
+theorem w4_outputs : ∃ d, w4.outputs = [.send d] ∧ d.message.msgType = .request :=
+  ⟨_, rfl, by decide⟩
+
+theorem start_room : DhcpEngineSpec.ClientOutputRoom exampleClient {} := by decide
+theorem w1_room : DhcpEngineSpec.ClientOutputRoom exampleClient
+    { w1 with now := w1.now + 1000 } := by decide
+theorem w3_room : DhcpEngineSpec.ClientRoom exampleClient w3 := by decide
+theorem w4'_room : DhcpEngineSpec.ClientOutputRoom exampleClient w4' := by decide
+
+/-! ## Each step: the transition exists, and it is the only one -/
+
+/-- A pump from a quiet state stays. -/
+theorem pump_quiet {s t : ClientState} (hk : DhcpEngineSpec.timerKind exampleClient s = none)
+    (hp : ClientPump exampleClient exampleEntropy s t) : t = s :=
+  Settled.pump_eq (Or.inl hk) hp
+
+theorem boot_enabled : ClientTransition exampleClient exampleEntropy {}
+    (.command (.boot none)) .consumed w1 :=
+  .step (.boot (.done _ (settled_start exampleClient |>.elim id (fun h => absurd start_room h.1)))
+    rfl start_room) (.done _ w1_quiet)
+
+theorem boot_only {o : ClientObservation} {t : ClientState}
+    (h : ClientTransition exampleClient exampleEntropy {} (.command (.boot none)) o t) :
+    o = .consumed ∧ t = w1 := by
+  obtain ⟨op, hp⟩ := h
+  cases op with
+  | boot hp0 _ _ =>
+    rw [pump_quiet (by decide) hp0] at hp
+    exact ⟨rfl, pump_quiet w1_quiet hp⟩
+  | busy hp0 hnr =>
+    rw [pump_quiet (by decide) hp0] at hnr
+    exact absurd start_room hnr
+
+/-- The start timer is the only timer due at 1000 ms. -/
+theorem start_only {t : ClientState}
+    (h : ClientTimer exampleClient exampleEntropy { w1 with now := w1.now + 1000 } t) :
+    t = w2 := by
+  have hk := w1_due
+  cases h <;> first | rfl | simp_all
+
+theorem tick_enabled : ClientTransition exampleClient exampleEntropy w1 (.tick 1000) .consumed w2 :=
+  .step (.tick (.current (.step (.start _ w1_due w1_room) (.done _ w2_quiet)))) (.done _ w2_quiet)
+
+theorem tick_only {o : ClientObservation} {t : ClientState}
+    (h : ClientTransition exampleClient exampleEntropy w1 (.tick 1000) o t) :
+    o = .consumed ∧ t = w2 := by
+  obtain ⟨op, hp⟩ := h
+  cases op with
+  | tick hadv =>
+    obtain ⟨hp0⟩ := hadv
+    cases hp0 with
+    | done _ hk => rw [w1_due] at hk; cases hk
+    | full _ hnr => exact absurd w1_room hnr
+    | step ht hp' =>
+      rw [start_only ht] at hp'
+      rw [pump_quiet w2_quiet hp'] at hp
+      exact ⟨rfl, pump_quiet w2_quiet hp⟩
+
+theorem drain_enabled : ∃ x, w2.outputs = [.send x] ∧ x.message.msgType = .discover ∧
+    ClientTransition exampleClient exampleEntropy w2 .drain (.output (some (.send x))) w3 := by
+  obtain ⟨d, hd, hk⟩ := w2_outputs
+  exact ⟨d, hd, hk, .step (.drain _ _ [] hd) (.done _ w3_quiet)⟩
+
+theorem drain_only {o : ClientObservation} {t : ClientState}
+    (h : ClientTransition exampleClient exampleEntropy w2 .drain o t) :
+    (∃ x, o = .output (some (.send x)) ∧ x.message.msgType = .discover) ∧ t = w3 := by
+  obtain ⟨d, hd, hk⟩ := w2_outputs
+  obtain ⟨op, hp⟩ := h
+  cases op with
+  | drainEmpty he => rw [hd] at he; cases he
+  | drain x rest he =>
+    rw [hd] at he
+    simp only [List.cons.injEq] at he
+    obtain ⟨rfl, rfl⟩ := he
+    exact ⟨⟨d, rfl, hk⟩, pump_quiet w3_quiet hp⟩
+
+/-- The choose timer, with the one collected offer, is the only timer due. -/
+theorem choose_only {t : ClientState}
+    (h : ClientTimer exampleClient exampleEntropy w4' t) : t = w4 := by
+  have hk := w4'_due
+  have hl : w4'.offers = [offerMessage] := by decide
+  have hacc : DhcpEngineSpec.acceptableOffer exampleClient offerMessage = true := by decide
+  cases h with
+  | choose o _ ho _ _ _ =>
+    rw [hl, List.mem_singleton] at ho
+    rw [ho]
+    rfl
+  | rejectOffers _ hall _ =>
+    have := hall offerMessage (by rw [hl]; exact List.mem_singleton_self _)
+    rw [hacc] at this
+    cases this
+  | _ => simp_all
+
+theorem receive_enabled : ClientTransition exampleClient exampleEntropy w3
+    (.receive offerMessage) .consumed w4 :=
+  .step (.receive (.done _ w3_quiet) w3_room (.offer _ _ (by decide) (by decide)))
+    (.step (.choose _ offerMessage w4'_due (by decide) (by decide) (by decide) w4'_room)
+      (.done _ w4_quiet))
+
+theorem receive_only {o : ClientObservation} {t : ClientState}
+    (h : ClientTransition exampleClient exampleEntropy w3 (.receive offerMessage) o t) :
+    o = .consumed ∧ t = w4 := by
+  obtain ⟨op, hp⟩ := h
+  cases op with
+  | receive hp0 _ hin =>
+    rw [pump_quiet w3_quiet hp0] at hin
+    have hsel : w3.phase = .selecting := by decide
+    have hact : DhcpEngineSpec.actionable exampleClient w3 offerMessage = true := by decide
+    cases hin with
+    | discard ha => rw [hact] at ha; cases ha
+    | offer =>
+      refine ⟨rfl, ?_⟩
+      have hk := w4'_due
+      cases hp with
+      | done _ hk' => rw [show DhcpEngineSpec.collectOffer exampleClient w3 offerMessage = w4' from rfl,
+          hk] at hk'; cases hk'
+      | full _ hnr => exact absurd w4'_room hnr
+      | step ht hp' =>
+        rw [choose_only ht] at hp'
+        exact pump_quiet w4_quiet hp'
+    | inform _ hph => rw [hsel] at hph; cases hph
+    | nak _ hph => exact absurd hsel hph
+    | ack _ _ hph => exact absurd hsel hph
+  | fullReceive hp0 hnr =>
+    rw [pump_quiet w3_quiet hp0] at hnr
+    exact absurd w3_room hnr
+
+/-! ## The run through the Interface -/
+
+section Run
+
+variable {OFFERS OUT : Usize} {enc : Dhcp.Interface.Encoder} {c : DhcpEngineSpec.ClientConfig}
+  {r : DhcpEngineSpec.Entropy}
+
+/-- One admitted, enabled step from a reachable, reached client: the
+Interface step is the Rust step, a spec transition, and the new client is
+reachable and reached. -/
+theorem advance (hs : Supports OFFERS OUT c) {s : Client (Slice U8) OFFERS OUT}
+    {a : ClientState} {acts : List ClientAction} {os : List ClientObservation}
+    (hr : Reached Examples.readSlice c r s a acts os)
+    (hreach : (rustClient OFFERS OUT enc c).Reachable c r (some s)) {x : ClientAction}
+    (hw : SpecWithin a x) (hf : x.Fits c) (hen : ∃ o t, ClientTransition c r a x o t) :
+    ∃ ob s', (rustClient OFFERS OUT enc c).step r (some s) x = (ob, some s') ∧
+      ClientTransition c r a x ob (viewOf OFFERS OUT c (some s')) ∧
+      Reached Examples.readSlice c r s' (viewOf OFFERS OUT c (some s')) (acts ++ [x])
+        (os ++ [ob]) ∧
+      (rustClient OFFERS OUT enc c).Reachable c r (some s') := by
+  obtain ⟨ob, s', he, ht, hr'⟩ := step_taken hs.1 hr hw hf hen
+  have hstep : (rustClient OFFERS OUT enc c).step r (some s) x = (ob, some s') := by
+    show stepOf OFFERS OUT c r (some s) x = _
+    simp only [stepOf, he, Option.getD_some]
+  have hv : (rustClient OFFERS OUT enc c).view (some s) = a := viewOf_related hr.related
+  have hreach' := DhcpEngineSpec.Interface.Client.Reachable.step hreach (a := x)
+    (hv ▸ ⟨hw, hf⟩) (hv ▸ hen)
+  rw [hstep] at hreach'
+  exact ⟨ob, s', hstep, ht, hr', hreach'⟩
+
+end Run
+
+/-- The implementation of the top theorem for the example configuration. -/
+noncomputable abbrev impl (enc : Dhcp.Interface.Encoder) := engine enc exampleClient
+
+theorem within_of {a : ClientState} {x : ClientAction}
+    (h : a.now + DhcpEngineSpec.Interface.tickOf x ≤ limit ∧ a.entropyIndex ≤ limit ∧
+      a.tries ≤ limit) : SpecWithin a x := h
+
+/-- The witness run: boot, tick to the start timer, drain the DISCOVER,
+receive a concrete OFFER payload. Every state is reachable, with the
+named view; the drain returns the DISCOVER and the OFFER is consumed. -/
+theorem discover_offer (enc : Dhcp.Interface.Encoder) :
+    ∃ st1 st2 st3 st4 x,
+      (impl enc).step exampleEntropy (impl enc).start (.command (.boot none)) = (.consumed, st1) ∧
+      (impl enc).Reachable exampleClient exampleEntropy st1 ∧ (impl enc).view st1 = w1 ∧
+      (impl enc).step exampleEntropy st1 (.tick 1000) = (.consumed, st2) ∧
+      (impl enc).Reachable exampleClient exampleEntropy st2 ∧ (impl enc).view st2 = w2 ∧
+      (impl enc).step exampleEntropy st2 .drain = (.output (some (.send x)), st3) ∧
+      x.message.msgType = .discover ∧
+      (impl enc).Reachable exampleClient exampleEntropy st3 ∧ (impl enc).view st3 = w3 ∧
+      (impl enc).receive offerPayload = some offerMessage ∧
+      (impl enc).step exampleEntropy st3 (.receive offerMessage) = (.consumed, st4) ∧
+      (impl enc).Reachable exampleClient exampleEntropy st4 ∧ (impl enc).view st4 = w4 := by
+  have hs := (Examples.example_supported enc).2
+  have h0 := DhcpEngineSpec.Interface.Client.Reachable.start (impl := impl enc)
+    (c := exampleClient) (r := exampleEntropy)
+  obtain ⟨s0, acts0, os0, hst0, hr0⟩ := reachable_reached enc hs h0
+  have hv0 : viewOf _ _ exampleClient (some s0) = ({} : ClientState) := by
+    have := rust_start (OFFERS := usizeOf exampleClient.offerCapacity)
+      (OUT := usizeOf exampleClient.outputCapacity) (c := exampleClient) enc
+    rw [← this]
+    exact congrArg _ hst0.symm
+  rw [hv0] at hr0
+  rw [hst0] at h0
+  -- 1. The boot.
+  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hs hr0 h0 (x := .command (.boot none))
+    (within_of (by decide)) trivial ⟨_, _, boot_enabled⟩
+  obtain ⟨rfl, hv1⟩ := boot_only ht1
+  rw [hv1] at hr1
+  -- 2. The tick.
+  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hs hr1 hreach1 (x := .tick 1000)
+    (within_of (by decide)) trivial ⟨_, _, tick_enabled⟩
+  obtain ⟨rfl, hv2⟩ := tick_only ht2
+  rw [hv2] at hr2
+  -- 3. The drain.
+  obtain ⟨x, -, -, hd⟩ := drain_enabled
+  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hs hr2 hreach2 (x := .drain)
+    (within_of (by decide)) trivial ⟨_, _, hd⟩
+  obtain ⟨⟨x', rfl, hx'⟩, hv3⟩ := drain_only ht3
+  rw [hv3] at hr3
+  -- 4. The OFFER.
+  obtain ⟨hconf, hwire⟩ := offer_conforms
+  obtain ⟨o4, s4, he4, ht4, -, hreach4⟩ := advance hs hr3 hreach3 (x := .receive offerMessage)
+    (within_of (by decide))
+    ⟨offerPayload, offerWire, DhcpEngineSpec.Interface.Deliverable.of_conforms hconf, hwire⟩
+    ⟨_, _, receive_enabled⟩
+  obtain ⟨rfl, hv4⟩ := receive_only ht4
+  have hrecv : (impl enc).receive offerPayload = some offerMessage := by
+    obtain ⟨rd, hrd, -, -⟩ := id hconf
+    exact receive_conforming _ _ _ (fits_usize (decode_length hrd).2) hconf hwire
+  rw [hst0]
+  exact ⟨some s1, some s2, some s3, some s4, x', he1, hreach1, hv1, he2, hreach2, hv2, he3, hx',
+    hreach3, hv3, hrecv, he4, hreach4, hv4⟩
+
+end Witness
+
+end DhcpClient
+
+#print axioms DhcpClient.Witness.offer_conforms
+#print axioms DhcpClient.Witness.discover_offer
