@@ -4310,6 +4310,49 @@ mod tests {
         fs::remove_dir_all(root)
     }
 
+    #[test]
+    fn a_theorem_declared_by_two_modules_never_imported_together_fails() -> io::Result<()> {
+        // Lake builds each default library on its own, so neither build sees
+        // both declarations. The package's claim is all its modules at once.
+        let root = one_package(
+            "duplicate-theorem",
+            "@[default_target] lean_lib First\n@[default_target] lean_lib Second\n",
+            &[
+                ("First", "theorem Shared.same : True := trivial\n"),
+                // Lean accepts the same name twice when both are theorems of
+                // one statement, so this one states something else.
+                ("Second", "theorem Shared.same : 1 = 1 := rfl\n"),
+            ],
+        )?;
+        let packages = packages(&root)?;
+        let chosen: Vec<_> = packages.iter().collect();
+        let output = root.join("target");
+        let log = output.join("proofs.log");
+        let mut session = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &packages,
+            &chosen,
+            ProofInputs::default(),
+        )?;
+        let error = session
+            .build(&root.join("proofs"), &log)
+            .expect_err("two modules declaring one theorem must fail the package");
+        let logged = fs::read_to_string(&log)?;
+        assert!(
+            logged.contains("environment already contains 'Shared.same'"),
+            "{error}\n{logged}"
+        );
+        write(
+            &root.join("proofs/Second.lean"),
+            "theorem Shared.other : True := True.intro\n",
+        )?;
+        session.build(&root.join("proofs"), &log)?;
+        drop(session);
+        fs::remove_dir_all(root)
+    }
+
     /// Every `#[path]` and `include*!` file a translated crate's Rust names,
     /// as a path from the workspace root, or `None` when it climbs out.
     fn named_files(root: &Path, folder: &Path) -> io::Result<Vec<Option<PathBuf>>> {
