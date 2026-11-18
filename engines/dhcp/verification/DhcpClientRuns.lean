@@ -87,13 +87,13 @@ theorem boot_discover :
       booted := .boot ((settled_start spec).pump source) rfl room_start
   rcases hres1 with ⟨rfl, a1, ht1, h1, hi1, -⟩ | ⟨rfl, -, ht⟩ | ⟨rfl, -, hno | hno⟩
   rotate_left
-  · cases ht with
+  · cases ht.spec with
     | step op _ => cases op with
       | busy _ hnr => exact absurd room_start ((settled_start spec).pump_eq ‹_› ▸ hnr)
   · simp [limit] at hno
   · exact absurd hop (hno _ _)
   have ha1 : a1 = booted := by
-    cases ht1 with
+    cases ht1.spec with
     | step op hp =>
       cases op with
       | boot hp0 _ _ =>
@@ -116,21 +116,20 @@ theorem boot_discover :
   swap
   · exfalso; revert hno; decide
   have ha2 : a2 = started := by
-    cases hadv with
-    | current hp =>
-      have hnow : ({ booted with now := booted.now + (1000#u64).val } :
-          DhcpEngineSpec.ClientState) = { booted with now := 0 + 1000 } := rfl
-      rw [hnow] at hp
-      cases hp with
-      | done _ hk => rw [booted_due] at hk; cases hk
-      | full _ hnr => exact absurd (by decide) hnr
-      | step ht hp' =>
-        cases ht <;> first
-          | (exact Settled.pump_eq (Or.inl started_kind) hp')
-          | (rename_i hk; rw [booted_due] at hk; cases hk)
-          | (rename_i hk _; rw [booted_due] at hk; cases hk)
-          | (rename_i hk _ _; rw [booted_due] at hk; cases hk)
-          | (rename_i hk _ _ _ _; rw [booted_due] at hk; cases hk)
+    have hp := hadv.pump
+    have hnow : ({ booted with now := booted.now + (1000#u64).val } :
+        DhcpEngineSpec.ClientState) = { booted with now := 0 + 1000 } := rfl
+    rw [hnow] at hp
+    cases hp with
+    | done _ hk => rw [booted_due] at hk; cases hk
+    | full _ hnr => exact absurd (by decide) hnr
+    | step ht hp' =>
+      cases ht <;> first
+        | (exact Settled.pump_eq (Or.inl started_kind) hp')
+        | (rename_i hk; rw [booted_due] at hk; cases hk)
+        | (rename_i hk _; rw [booted_due] at hk; cases hk)
+        | (rename_i hk _ _; rw [booted_due] at hk; cases hk)
+        | (rename_i hk _ _ _ _; rw [booted_due] at hk; cases hk)
   subst ha2
   -- The drain.
   obtain ⟨o, s3, hc3, hres3⟩ := drain_spec (inst := sliceRef) entropy_rel slice_faithful

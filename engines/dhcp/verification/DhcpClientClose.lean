@@ -15,7 +15,9 @@ domain of owner decision 1 ("assuming the clock does not overflow"):
 * `client_step`: from `Reached s a acts os`, an action in the machine
   domain (`ClientWithin a x`; a received message decoded from its payload)
   is either a spec transition appended to the run, the call's observation
-  its view (`obs`) and `Reached` again, or `Refused` with the state
+  its view (`obs`), the transition the Rust takes (`ClientTransitionFirst`:
+  every choice of offer in it is the first acceptable one) and `Reached`
+  again, or `Refused` with the state
   unchanged exactly when the spec has no transition for the action.
   A `Blocked` observation comes only from a Receive, carrying the message
   itself, or from a Probe, carrying nothing.
@@ -80,6 +82,7 @@ theorem client_step (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       (∀ back, o = .Blocked back →
         (∃ m, x = .Receive m ∧ back = some m) ∨ (∃ ad res, x = .Probe ad res ∧ back = none)) ∧
       ((∃ ob a', obs (msgOf bytes) s o = some ob ∧
+          ClientTransitionFirst c r a (act (msgOf bytes) s x) ob a' ∧
           Reached (msgOf bytes) c r s' a' (acts ++ [act (msgOf bytes) s x]) (os ++ [ob])) ∨
         (o = .Refused ∧ s' = s ∧
           ∀ o' t, ¬ DhcpEngineSpec.ClientTransition c r a (act (msgOf bytes) s x) o' t)) := by
@@ -87,7 +90,7 @@ theorem client_step (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
     hr.related hr.inv hr.settled x hx
   refine ⟨o, s', hs, hback, hblocked, ?_⟩
   rcases hres with ⟨ob, a', hob, ht, h', hi', hs'⟩ | ⟨ho, hss, hn | hn⟩
-  · exact Or.inl ⟨ob, a', hob, ⟨.append hr.run ht, h', hi', hs'⟩⟩
+  · exact Or.inl ⟨ob, a', hob, ht, ⟨.append hr.run ht.spec, h', hi', hs'⟩⟩
   · exact absurd hw hn
   · exact Or.inr ⟨ho, hss, hn⟩
 

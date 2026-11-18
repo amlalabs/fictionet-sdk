@@ -195,6 +195,9 @@ client, under the supported domain of decision 1. -/
 /-- Two acceptable offers: the Rust takes the first, one allowed successor. -/
 @[default_target] lean_lib DhcpClientWitnessTwo
 
+/-- The choice made after a drain: it waited for room at the tick. -/
+@[default_target] lean_lib DhcpClientWitnessDrain
+
 /-- A reply type under a request 'op': `Received::new` returns none. -/
 @[default_target] lean_lib DhcpClientMismatch
 

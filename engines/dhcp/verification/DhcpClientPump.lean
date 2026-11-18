@@ -5,15 +5,16 @@ import DhcpClientChain
 
 `pump_spec`: the translated `pump` (three rounds of `fire`) is the whole
 `ClientPump` from a state with the invariant and room in the counters
-for three timer steps. Each round is `fire_spec`; a round that takes no
+for three timer steps, each choice of offer in it the first acceptable
+one (`ClientPumpFirst`). Each round is `fire_spec`; a round that takes no
 step ends the pump there (`ClientPump.done` or `.full`), and three rounds
 that all take a step cannot happen (`no_three_timers`, since the
 recommended retransmission delays are positive).
 
 `tick_spec`: `tick ms` is `ClientAdvance ms` (RFC 2131 sections 4.1 and
-4.4.5: the clock moves, then due timers run), keeping the invariant; it
-refuses, with the state unchanged, exactly when a counter is past
-`LIMIT` or the clock would pass it. -/
+4.4.5: the clock moves, then due timers run), as a `ClientPumpFirst`,
+keeping the invariant; it refuses, with the state unchanged, exactly when
+a counter is past `LIMIT` or the clock would pass it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -35,17 +36,6 @@ theorem recommended_pos (k : Nat) (w : Fin 2001) : 0 < DhcpEngineSpec.recommende
   have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
   omega
 
-/-- No timer step is enabled: none is due, or the due one waits for room.
-Then `ClientPump c r a a` for every entropy source. Every call that ends
-with the pump leaves a settled state (`settled_of_pump`), and a call that
-does not pump first starts the spec's transition from there. -/
-def Settled (c : DhcpEngineSpec.ClientConfig) (a : DhcpEngineSpec.ClientState) : Prop :=
-  DhcpEngineSpec.timerKind c a = none ∨
-    (¬ DhcpEngineSpec.ClientOutputRoom c a ∧
-      DhcpEngineSpec.timerKind c a ≠ some .expire ∧
-      DhcpEngineSpec.timerKind c a ≠ some .candidateExpire ∧
-      DhcpEngineSpec.timerKind c a ≠ some .renew ∧ DhcpEngineSpec.timerKind c a ≠ some .rebind)
-
 theorem Settled.pump {c : DhcpEngineSpec.ClientConfig} {a : DhcpEngineSpec.ClientState}
     (h : Settled c a) (r : DhcpEngineSpec.Entropy) : DhcpEngineSpec.ClientPump c r a a := by
   rcases h with h | ⟨h1, h2, h3, h4, h5⟩
@@ -63,6 +53,156 @@ theorem settled_of_pump {c : DhcpEngineSpec.ClientConfig} {r : DhcpEngineSpec.En
 theorem settled_start (c : DhcpEngineSpec.ClientConfig) : Settled c {} :=
   Or.inl (by simp [DhcpEngineSpec.timerKind, DhcpEngineSpec.reached])
 
+/-! ## The Rust's transitions
+
+`ClientTimer.choose` allows any acceptable collected offer (RFC 2131
+section 4.4.1 leaves the choice to the client). The Rust takes the first
+acceptable one in the order collected (`FirstChoice`). `ClientPumpFirst`
+is `ClientPump` with every timer step also a `FirstChoice` step, and
+`ClientOperationFirst` and `ClientTransitionFirst` are `ClientOperation`
+and `ClientTransition` with every pump in them a `ClientPumpFirst`. Each
+implies the spec relation it narrows (`.pump`, `.op`, `.spec`). -/
+
+section First
+
+open DhcpEngineSpec (ClientState ClientTimer ClientPump ClientOperation
+  ClientTransition ClientAction ClientObservation ClientRoom ClientInputStep ClientOutputRoom)
+
+/-- `ClientPump` whose every choice of offer is the first acceptable one. -/
+inductive ClientPumpFirst (c : DhcpEngineSpec.ClientConfig) (r : DhcpEngineSpec.Entropy) :
+    ClientState → ClientState → Prop where
+  | done (s : ClientState) : DhcpEngineSpec.timerKind c s = none → ClientPumpFirst c r s s
+  | full (s : ClientState) : ¬ ClientOutputRoom c s →
+      DhcpEngineSpec.timerKind c s ≠ some .expire → DhcpEngineSpec.timerKind c s ≠ some .candidateExpire →
+      DhcpEngineSpec.timerKind c s ≠ some .renew → DhcpEngineSpec.timerKind c s ≠ some .rebind →
+      ClientPumpFirst c r s s
+  | step {s t u : ClientState} : ClientTimer c r s t → FirstChoice c r s t →
+      ClientPumpFirst c r t u → ClientPumpFirst c r s u
+
+theorem ClientPumpFirst.pump {c : DhcpEngineSpec.ClientConfig} {r : DhcpEngineSpec.Entropy} {a b : ClientState}
+    (h : ClientPumpFirst c r a b) : ClientPump c r a b := by
+  induction h with
+  | done _ h => exact .done _ h
+  | full _ h1 h2 h3 h4 h5 => exact .full _ h1 h2 h3 h4 h5
+  | step ht _ _ ih => exact .step ht ih
+
+/-- From a state whose choice timer is due with room, the pump starts with
+the choice of the first acceptable collected offer. -/
+theorem ClientPumpFirst.chooses {c : DhcpEngineSpec.ClientConfig} {r : DhcpEngineSpec.Entropy}
+    {a b : ClientState} (h : ClientPumpFirst c r a b) (hk : DhcpEngineSpec.timerKind c a = some .choose)
+    (hroom : ClientOutputRoom c a) {m : DhcpEngineSpec.Message}
+    (hm : a.offers.find? (DhcpEngineSpec.acceptableOffer c) = some m) :
+    ClientPumpFirst c r (DhcpEngineSpec.chooseOffer c r a m) b := by
+  cases h with
+  | done _ h => rw [hk] at h; cases h
+  | full _ h => exact absurd hroom h
+  | step _ hfc hp => rw [← hfc hk m hm]; exact hp
+
+theorem Settled.pumpFirst {c : DhcpEngineSpec.ClientConfig} {a : ClientState} (h : Settled c a)
+    (r : DhcpEngineSpec.Entropy) : ClientPumpFirst c r a a := by
+  rcases h with h | ⟨h1, h2, h3, h4, h5⟩
+  · exact .done _ h
+  · exact .full _ h1 h2 h3 h4 h5
+
+theorem settled_of_pumpFirst {c : DhcpEngineSpec.ClientConfig} {r : DhcpEngineSpec.Entropy} {a b : ClientState}
+    (h : ClientPumpFirst c r a b) : Settled c b := by
+  induction h with
+  | done _ h => exact Or.inl h
+  | full _ h1 h2 h3 h4 h5 => exact Or.inr ⟨h1, h2, h3, h4, h5⟩
+  | step _ _ _ ih => exact ih
+
+/-- `ClientOperation` with each of its pumps a `ClientPumpFirst`; the tick's
+pump (`ClientAdvance.current`) runs from the state at the new time. -/
+inductive ClientOperationFirst (c : DhcpEngineSpec.ClientConfig) (r : DhcpEngineSpec.Entropy) :
+    ClientState → ClientAction → ClientObservation → ClientState → Prop where
+  | tick {s t : ClientState} {ms : Nat} : ClientPumpFirst c r { s with now := s.now + ms } t →
+      ClientOperationFirst c r s (.tick ms) .consumed t
+  | receive {s t u : ClientState} {m : DhcpEngineSpec.Message} : ClientPumpFirst c r s t →
+      ClientRoom c t → ClientInputStep c r t m u →
+      ClientOperationFirst c r s (.receive m) .consumed u
+  | fullReceive {s t : ClientState} {m : DhcpEngineSpec.Message} : ClientPumpFirst c r s t →
+      ¬ ClientRoom c t → ClientOperationFirst c r s (.receive m) .blocked t
+  | clear {s t : ClientState} {a : Dhcp.IPv4} {x : DhcpEngineSpec.Candidate} : ClientPumpFirst c r s t →
+      t.candidate = some x → x.lease.configuration.address = a → ClientOutputRoom c t →
+      ClientOperationFirst c r s (.probe a .clear) .consumed (DhcpEngineSpec.bindClient c t x.lease)
+  | conflict {s t : ClientState} {a : Dhcp.IPv4} {x : DhcpEngineSpec.Candidate} : ClientPumpFirst c r s t →
+      t.candidate = some x → x.lease.configuration.address = a → ClientOutputRoom c t →
+      ClientOperationFirst c r s (.probe a .inUse) .consumed
+        (DhcpEngineSpec.declineClient c r t x.lease)
+  | fullProbe {s t : ClientState} {a : Dhcp.IPv4} {result : DhcpEngineSpec.ProbeResult}
+      {x : DhcpEngineSpec.Candidate} :
+      ClientPumpFirst c r s t → t.candidate = some x → x.lease.configuration.address = a →
+      ¬ ClientOutputRoom c t → ClientOperationFirst c r s (.probe a result) .blocked t
+  | staleProbe {s t : ClientState} {a : Dhcp.IPv4} {result : DhcpEngineSpec.ProbeResult} :
+      ClientPumpFirst c r s t →
+      (∀ x, t.candidate = some x → x.lease.configuration.address ≠ a) →
+      ClientOperationFirst c r s (.probe a result) .consumed t
+  | boot {s t : ClientState} {saved : Option DhcpEngineSpec.Lease} : ClientPumpFirst c r s t →
+      t.phase = .stopped → ClientOutputRoom c t →
+      ClientOperationFirst c r s (.command (.boot saved)) .consumed
+        (DhcpEngineSpec.bootClient r t saved)
+  | changed {s t : ClientState} : ClientPumpFirst c r s t →
+      ClientOutputRoom c t →
+      ClientOperationFirst c r s (.command .networkChanged) .consumed
+        (DhcpEngineSpec.bootClient r { t with lease := none, outputs := t.outputs ++
+          (t.lease.toList.map fun l => .notice (.stopAddress l.configuration.address)) }
+          t.lease)
+  | inform {s t : ClientState} {a : Dhcp.IPv4} : ClientPumpFirst c r s t →
+      t.phase = .stopped → a ≠ 0 → ClientOutputRoom c t →
+      ClientOperationFirst c r s (.command (.inform a)) .consumed
+        (DhcpEngineSpec.startInform c r t a)
+  | early {s t : ClientState} {l : DhcpEngineSpec.Lease} : ClientPumpFirst c r s t →
+      t.phase = .bound → t.lease = some l → ClientOutputRoom c t →
+      ClientOperationFirst c r s (.command .renewEarly) .consumed
+        (DhcpEngineSpec.beginRenewal c r t l false)
+  | release {s t : ClientState} {l : DhcpEngineSpec.Lease} : ClientPumpFirst c r s t → t.lease = some l →
+      ClientOutputRoom c t →
+      ClientOperationFirst c r s (.command .release) .consumed
+        (DhcpEngineSpec.releaseClient c t l)
+  | busy {s t : ClientState} {command : DhcpEngineSpec.ClientCommand} : ClientPumpFirst c r s t →
+      ¬ ClientOutputRoom c t → ClientOperationFirst c r s (.command command) .busy t
+  | drainEmpty (s : ClientState) : s.outputs = [] →
+      ClientOperationFirst c r s .drain (.output none) s
+  | drain (s : ClientState) (o : DhcpEngineSpec.ClientOutput) (rest : List DhcpEngineSpec.ClientOutput) :
+      s.outputs = o :: rest →
+      ClientOperationFirst c r s .drain (.output (some o)) { s with outputs := rest }
+
+theorem ClientOperationFirst.op {c : DhcpEngineSpec.ClientConfig} {r : DhcpEngineSpec.Entropy} {s t : ClientState}
+    {x : ClientAction} {o : ClientObservation} (h : ClientOperationFirst c r s x o t) :
+    ClientOperation c r s x o t := by
+  cases h with
+  | tick hp => exact .tick (.current hp.pump)
+  | receive hp h1 h2 => exact .receive hp.pump h1 h2
+  | fullReceive hp h1 => exact .fullReceive hp.pump h1
+  | clear hp h1 h2 h3 => exact .clear hp.pump h1 h2 h3
+  | conflict hp h1 h2 h3 => exact .conflict hp.pump h1 h2 h3
+  | fullProbe hp h1 h2 h3 => exact .fullProbe hp.pump h1 h2 h3
+  | staleProbe hp h1 => exact .staleProbe hp.pump h1
+  | boot hp h1 h2 => exact .boot hp.pump h1 h2
+  | changed hp h1 => exact .changed hp.pump h1
+  | inform hp h1 h2 h3 => exact .inform hp.pump h1 h2 h3
+  | early hp h1 h2 h3 => exact .early hp.pump h1 h2 h3
+  | release hp h1 h2 => exact .release hp.pump h1 h2
+  | busy hp h1 => exact .busy hp.pump h1
+  | drainEmpty h1 => exact .drainEmpty _ h1
+  | drain _ _ h1 => exact .drain _ _ _ h1
+
+/-- `ClientTransition` with both of its pumps (inside the operation and
+after it) a `ClientPumpFirst`: the transition the Rust takes. -/
+inductive ClientTransitionFirst (c : DhcpEngineSpec.ClientConfig) (r : DhcpEngineSpec.Entropy) :
+    ClientState → ClientAction → ClientObservation → ClientState → Prop where
+  | step {s t u : ClientState} {action : ClientAction} {observation : ClientObservation} :
+      ClientOperationFirst c r s action observation t → ClientPumpFirst c r t u →
+      ClientTransitionFirst c r s action observation u
+
+theorem ClientTransitionFirst.spec {c : DhcpEngineSpec.ClientConfig} {r : DhcpEngineSpec.Entropy}
+    {s u : ClientState} {x : ClientAction} {o : ClientObservation}
+    (h : ClientTransitionFirst c r s x o u) : ClientTransition c r s x o u := by
+  obtain ⟨hop, hp⟩ := h
+  exact .step hop.op hp.pump
+
+end First
+
 section Client
 
 variable {B : Type} {OFFERS OUT : Usize} {inst : core.convert.AsRef B (Slice U8)}
@@ -75,25 +215,19 @@ theorem pump_loop_zero (s : Client B OFFERS OUT) :
   rw [Client.pump_loop]
   simp
 
-/-- `rounds` rounds of `fire`: the whole pump, or `rounds` timer steps.
-When the choice timer is due with room, the first round is the choice of
-the first acceptable offer (`FirstChoice`), and the rest goes on from it. -/
+/-- `rounds` rounds of `fire`: the whole pump, each choice of offer the
+first acceptable one (`ClientPumpFirst`), or `rounds` timer steps. -/
 theorem pump_loop_spec (he : EntropyRel einst e r) (hf : Faithful cl msg) :
     ∀ (k : Nat) (s : Client B OFFERS OUT) (a : DhcpEngineSpec.ClientState) (rounds : U8),
       rounds.val = k → Related msg c s a → Inv msg c s a → Budget k a →
       ∃ s', Client.pump_loop inst cl einst s e rounds = ok s' ∧
         ∃ a', Related msg c s' a' ∧ Inv msg c s' a' ∧
-          (DhcpEngineSpec.ClientPump c r a a' ∨ TimerSteps c r k a a') ∧
-          (DhcpEngineSpec.timerKind c a = some .choose → DhcpEngineSpec.ClientOutputRoom c a →
-            0 < k → ∀ m, a.offers.find? (DhcpEngineSpec.acceptableOffer c) = some m →
-            DhcpEngineSpec.ClientTimer c r a (DhcpEngineSpec.chooseOffer c r a m) ∧
-            (DhcpEngineSpec.ClientPump c r (DhcpEngineSpec.chooseOffer c r a m) a' ∨
-              TimerSteps c r (k - 1) (DhcpEngineSpec.chooseOffer c r a m) a')) := by
+          (ClientPumpFirst c r a a' ∨ TimerSteps c r k a a') := by
   intro k
   induction k with
   | zero =>
     intro s a rounds hr h hi _
-    refine ⟨s, ?_, a, h, hi, Or.inr (.zero a), fun _ _ h0 => absurd h0 (by omega)⟩
+    refine ⟨s, ?_, a, h, hi, Or.inr (.zero a)⟩
     rw [Client.pump_loop]
     have : ¬ rounds > 0#u8 := by
       intro hg; have := (UScalar.lt_equiv _ _).mp hg; simp at this; omega
@@ -103,36 +237,32 @@ theorem pump_loop_spec (he : EntropyRel einst e r) (hf : Faithful cl msg) :
     have hpos : rounds > 0#u8 := by
       rw [gt_iff_lt, UScalar.lt_equiv]; simp; omega
     obtain ⟨b, s1, hs1, hres⟩ := fire_spec (inst := inst) (cl := cl) he hf h hi hb
-    rcases hres with ⟨rfl, hss, hpump, hnot⟩ | ⟨rfl, a1, hstep, hfc, h1, hi1, hb1⟩
-    · refine ⟨s, ?_, a, h, hi, Or.inl hpump, fun hk hroom _ _ _ => ?_⟩
-      · rw [Client.pump_loop]
-        rw [hss] at hs1
-        simp only [hpos, ↓reduceIte, hs1, bind_ok]
-        exact pump_loop_zero s
-      · rcases hnot with hn | hn
-        · rw [hk] at hn; cases hn
-        · exact absurd hroom hn
+    rcases hres with ⟨rfl, hss, hset, -⟩ | ⟨rfl, a1, hstep, hfc, h1, hi1, hb1⟩
+    · refine ⟨s, ?_, a, h, hi, Or.inl (hset.pumpFirst r)⟩
+      rw [Client.pump_loop]
+      rw [hss] at hs1
+      simp only [hpos, ↓reduceIte, hs1, bind_ok]
+      exact pump_loop_zero s
     · obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (U8.sub_spec (x := rounds) (y := 1#u8)
         (by simp; omega))
-      obtain ⟨s', hs', a', h', hi', hres', -⟩ :=
+      obtain ⟨s', hs', a', h', hi', hres'⟩ :=
         ih s1 a1 r1 (by rw [hr1v.1]; simp; omega) h1 hi1 hb1
-      refine ⟨s', ?_, a', h', hi', ?_, fun hk _ _ m hm => ?_⟩
+      refine ⟨s', ?_, a', h', hi', ?_⟩
       · rw [Client.pump_loop]
         simp only [hpos, ↓reduceIte, hs1, bind_ok, hr1]
         exact hs'
       · rcases hres' with hp | hs
-        · exact Or.inl (.step hstep hp)
+        · exact Or.inl (.step hstep hfc hp)
         · exact Or.inr (.succ hstep hs)
-      · rw [hfc hk m hm] at hstep hres'
-        exact ⟨hstep, hres'⟩
 
-/-- `pump` is the whole `ClientPump`, keeping the invariant. -/
+/-- `pump` is the whole `ClientPump`, each choice of offer the first
+acceptable one (`ClientPumpFirst`), keeping the invariant. -/
 theorem pump_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hb : Budget 3 a) :
     ∃ s', Client.pump inst cl einst s e = ok s' ∧
-      ∃ a', DhcpEngineSpec.ClientPump c r a a' ∧ Related msg c s' a' ∧ Inv msg c s' a' := by
-  obtain ⟨s', hs', a', h', hi', hres, -⟩ :=
+      ∃ a', ClientPumpFirst c r a a' ∧ Related msg c s' a' ∧ Inv msg c s' a' := by
+  obtain ⟨s', hs', a', h', hi', hres⟩ :=
     pump_loop_spec (inst := inst) he hf 3 s a 3#u8 rfl h hi hb
   refine ⟨s', hs', a', ?_, h', hi'⟩
   rcases hres with hp | hs
@@ -145,7 +275,7 @@ theorem pump_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
 
 /-- `pump` from a state whose choice timer is due, with room: the pump is
 the choice of the first acceptable collected offer (the Rust's
-`first_acceptable`), then the whole `ClientPump` from there. -/
+`first_acceptable`), then the whole `ClientPumpFirst` from there. -/
 theorem pump_chooses (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hb : Budget 3 a)
@@ -153,19 +283,10 @@ theorem pump_chooses (he : EntropyRel einst e r) (hf : Faithful cl msg)
     (hroom : DhcpEngineSpec.ClientOutputRoom c a) {m : DhcpEngineSpec.Message}
     (hm : a.offers.find? (DhcpEngineSpec.acceptableOffer c) = some m) :
     ∃ s', Client.pump inst cl einst s e = ok s' ∧
-      ∃ a', DhcpEngineSpec.ClientPump c r (DhcpEngineSpec.chooseOffer c r a m) a' ∧
+      ∃ a', ClientPumpFirst c r (DhcpEngineSpec.chooseOffer c r a m) a' ∧
         Related msg c s' a' ∧ Inv msg c s' a' := by
-  obtain ⟨s', hs', a', h', hi', -, hch⟩ :=
-    pump_loop_spec (inst := inst) he hf 3 s a 3#u8 rfl h hi hb
-  refine ⟨s', hs', a', ?_, h', hi'⟩
-  obtain ⟨h0, hres⟩ := hch hk hroom (by omega) m hm
-  rcases hres with hp | hs
-  · exact hp
-  · exfalso
-    have hpos : ∀ k w, 0 < c.retry k w := by
-      intro k w; rw [h.fixed.config.retry]; exact recommended_pos k w
-    rcases hs with _ | ⟨h1, _ | ⟨h2, -⟩⟩
-    exact no_three_timers hpos h0 h1 h2
+  obtain ⟨s', hs', a', hp, h', hi'⟩ := pump_spec (inst := inst) he hf h hi hb
+  exact ⟨s', hs', a', hp.chooses hk hroom hm, h', hi'⟩
 
 /-- `within`: every counter is within `LIMIT`. -/
 theorem within_spec (s : Client B OFFERS OUT) :
@@ -188,21 +309,19 @@ theorem Inv.advance {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
   ahead := hi.ahead
   candidate := hi.candidate
 
-/-- `tick`: `ClientAdvance` keeping the invariant, and with it the whole
-`ClientTransition` (the pump after a settled advance goes nowhere), ending
-settled; or a refusal past `LIMIT` with the state unchanged. -/
+/-- `tick`: the clock moves and the pump runs from the new time, each
+choice of offer the first acceptable one (`ClientPumpFirst`, so
+`ClientAdvance`), keeping the invariant; with it the whole transition the
+Rust takes (`ClientTransitionFirst`: the pump after a settled advance
+goes nowhere), ending settled. Or a refusal past `LIMIT` with the state
+unchanged. -/
 theorem tick_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (ms : U64) :
     ∃ b s', Client.tick inst cl einst s e ms = ok (b, s') ∧
-      ((b = true ∧ ∃ a', DhcpEngineSpec.ClientAdvance c r ms.val a a' ∧
-          DhcpEngineSpec.ClientTransition c r a (.tick ms.val) .consumed a' ∧
-          Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a' ∧
-          ∀ m, DhcpEngineSpec.timerKind c { a with now := a.now + ms.val } = some .choose →
-            DhcpEngineSpec.ClientOutputRoom c { a with now := a.now + ms.val } →
-            a.offers.find? (DhcpEngineSpec.acceptableOffer c) = some m →
-            DhcpEngineSpec.ClientPump c r
-              (DhcpEngineSpec.chooseOffer c r { a with now := a.now + ms.val } m) a') ∨
+      ((b = true ∧ ∃ a', ClientPumpFirst c r { a with now := a.now + ms.val } a' ∧
+          ClientTransitionFirst c r a (.tick ms.val) .consumed a' ∧
+          Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
         (b = false ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries ∨
           limit < a.now + ms.val))) := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
@@ -237,22 +356,9 @@ theorem tick_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
       have hb1 : Budget 3 { view msg s xs with now := s.now.val + ms.val } :=
         budget_of_limit hle (by simpa [view] using hix) (by simpa [view] using ht)
       obtain ⟨s', hs', a', hp, h', hi'⟩ := pump_spec (inst := inst) he hf h1 hi1 hb1
-      have hset := settled_of_pump hp
-      have hch : ∀ m, DhcpEngineSpec.timerKind c { view msg s xs with now := s.now.val + ms.val } =
-            some .choose →
-          DhcpEngineSpec.ClientOutputRoom c { view msg s xs with now := s.now.val + ms.val } →
-          (view msg s xs).offers.find? (DhcpEngineSpec.acceptableOffer c) = some m →
-          DhcpEngineSpec.ClientPump c r (DhcpEngineSpec.chooseOffer c r
-            { view msg s xs with now := s.now.val + ms.val } m) a' := by
-        intro m hk hroom hm
-        obtain ⟨s2, hs2, a2, hp2, h2, -⟩ := pump_chooses (inst := inst) he hf h1 hi1 hb1 hk hroom hm
-        rw [hs'] at hs2
-        simp only [ok.injEq] at hs2
-        subst hs2
-        rw [related_unique h' h2]
-        exact hp2
-      refine ⟨true, s', by simp [hs'], Or.inl ⟨rfl, a', .current hp,
-        .step (.tick (.current hp)) (hset.pump r), h', hi', hset, hch⟩⟩
+      have hset := settled_of_pumpFirst hp
+      refine ⟨true, s', by simp [hs'], Or.inl ⟨rfl, a', hp,
+        .step (.tick hp) (hset.pumpFirst r), h', hi', hset⟩⟩
   · have hf' : (decide (s.now.val ≤ limit) && decide (s.entropy_index.val ≤ limit) &&
         decide (s.tries.val ≤ limit)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]

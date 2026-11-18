@@ -31,11 +31,11 @@ theorem command_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) (k : Command B) :
     ∃ ans s', Client.command inst cl einst s e k = ok (ans, s') ∧
-      ((ans = .Consumed ∧ ∃ a', DhcpEngineSpec.ClientTransition c r a
+      ((ans = .Consumed ∧ ∃ a', ClientTransitionFirst c r a
           (.command (command msg s k)) .consumed a' ∧
           Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
         (ans = .Busy ∧ s' = s ∧
-          DhcpEngineSpec.ClientTransition c r a (.command (command msg s k)) .busy a) ∨
+          ClientTransitionFirst c r a (.command (command msg s k)) .busy a) ∨
         (ans = .Refused ∧ s' = s ∧
           ((limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries) ∨
             ∀ o t, ¬ DhcpEngineSpec.ClientOperation c r a (.command (command msg s k)) o t))) := by
