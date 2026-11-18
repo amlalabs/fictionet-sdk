@@ -8,9 +8,9 @@ Where the octets read a name `n` from a position (`NameReads.Reads`), the
 walk of `name_is` from there is the comparison of `n` with the engine's
 name without ASCII case (RFC 1035 section 2.3.3): `walk_reads`. The engine's
 name is held as its wire form (`nameWire`) from `mine` on, inside its
-length (`SuffixAt`). With `NameReads.decodeWith_reads`, `name_is` at offset
-12 of a decoded message is `Dns.Name.Equiv` of the first question's name
-and the engine's name (`name_is_question`). -/
+length (`SuffixAt`). At any name field of a decoded message, `name_is` is
+that comparison (`name_is_at`), so at offset 12 it is `Dns.Name.Equiv` of
+the first question's name and the engine's name (`name_is_question`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
@@ -253,6 +253,21 @@ theorem name_is_reads {B : Type} {R : Usize} (inst : message.Octets B)
       ok (decide (Dns.Name.canon n = Dns.Name.canon m)) := by
   rw [name_is_spec inst msg hb hlen at' (by omega) nm, walk_reads hk bytes.length hkl 0 m hs]
 
+/-- `name_is` at the position of a name field (`NameAt`: a record's owner
+name in `RowsAt`, a question's name in `QuestionsAt`, a name in RDATA in
+`RDataReads`) compares that field's name with the engine's. -/
+theorem name_is_at {B : Type} {R : Usize} (inst : message.Octets B)
+    (msg : message.Message B R) {bytes : Slice U8} (hb : inst.octets msg.octets = ok bytes)
+    (hlen : bytes.length < 2 ^ 16) (at' : Usize) {n : Dns.Name} {f : Nat}
+    (hn : NameAt (octetsView bytes) at'.val n f)
+    (nm : names.Name) {m : Dns.Name} (hs : SuffixAt nm.wire.val nm.len.val 0 m) :
+    message.Message.name_is inst msg at' nm =
+      ok (decide (Dns.Name.canon n = Dns.Name.canon m)) := by
+  obtain ⟨⟨k, hk, hkl⟩, hend⟩ := hn
+  have hbd := hend.bounds
+  rw [octetsView_length] at hkl hbd
+  exact name_is_reads inst msg hb hlen at' (by omega) hk hkl nm hs
+
 /-- `name_is` at offset 12 of a decoded message (the first question's
 name, RFC 1035 section 4.1.2) is `Dns.Name.Equiv` of that name and the
 engine's name: equal labels without ASCII case. The message is at most
@@ -265,17 +280,14 @@ theorem name_is_question {B : Type} {R : Usize} (inst : message.Octets B)
     (hs : SuffixAt nm.wire.val nm.len.val 0 m) :
     message.Message.name_is inst msg 12#usize nm =
       ok (decide (Dns.Name.canon q.qname = Dns.Name.canon m)) := by
-  obtain ⟨hreads, -⟩ := decodeWith_reads hd
-  obtain ⟨k, hk, hkl⟩ := hreads q (by simp [hq])
-  have h12 := decodeWith_length hd
-  rw [octetsView_length] at h12 hkl
-  rw [name_is_spec inst msg hb hlen 12#usize (by simp) nm]
+  obtain ⟨f, hat⟩ := decodeWith_question hd hq
   have h12v : (12#usize : Usize).val = 12 := by simp
-  rw [h12v, walk_reads hk bytes.length hkl 0 m hs]
+  exact name_is_at inst msg hb hlen 12#usize (by rw [h12v]; exact hat) nm hs
 
 end DnsEngineRust
 
 #print axioms DnsEngineRust.walk_reads
 #print axioms DnsEngineRust.name_is_reads
+#print axioms DnsEngineRust.name_is_at
 #print axioms DnsEngineRust.name_is_question
 #print axioms DnsEngineRust.suffixAt_encodeName
