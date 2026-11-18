@@ -50,7 +50,59 @@ re-confirmed against the code, spec and RFC:
   query keeps its question across expiry and slot reuse. Cost: `Output`
   is now about 320 bytes (returned by value only; the queue stays small).
 
+Round 6 (merged main 3b1fbe3413). Fable's check of round 5 found three
+gaps; verdicts:
+
+- Finding 2 (lookup limit stated, not proved), fixed. `transition_lookupsBounded`
+  (DnsClientCapacity): `beginLookup` is the only change that adds a lookup
+  and runs under `LookupRoom`; every other transition maps or filters.
+  `MemoryBounded.lookups`, `reachable_lookups`, and `MemoryBounded.fields`
+  states `lookups.length <= maxLookups`. `Rel.lookupCount` carries it
+  (proved in begin, closed, finish, new_starts, the witness).
+- Finding 3 (`reachable_query_sendable` weaker than its doc), fixed.
+  `udpSend_result` concludes on UDP's `sendResult`: never `familyMismatch`
+  from any UDP state, and `.ok a` (the DNS source's address) with UDP's
+  send step when the binding is bound, `a` is UDP's and the datagram fits.
+  `reachable_connect_opens`: a connect's local address and remote are one
+  family, and TCP's `Host.open` makes the record when name, address and
+  pair are free.
+- Finding 1 (no engine theorem for DNS-2's code), in progress. Rust:
+  `source_for` moved onto `Config`, `has_route` and `open_choice` are free
+  functions over the row, config (and opening table) instead of `&self`
+  methods (smaller translations). Proved in `DnsEngineRust/Service.lean`:
+  `source_for_spec` (two-sided against the spec: result < source count iff
+  the spec has a source of the remote's family, and then it names one),
+  `removed_spec`, `in_round_spec`, `sends_spec`, `eligible_spec`,
+  `is_next_spec` (index-level `isNextAt`), `has_route_loop_spec`,
+  `has_route_rows` (has_route = some index is `isNextAt` and has a source
+  of its family). Not yet done: the bridge `isNextAt` <-> `NextServer` and
+  the SendShape side (item 1 below).
+
 ## Open, in the order to do them
+
+0. Finish Fable finding 1, in this order:
+   a. `isNextAt retry p allIn i` <-> `NextServer cfg (pendView p)
+      (servers[i])` for a row with `RowOk`, with `allIn` from
+      `all_in_round` (spec: `(eligibleServers cfg p).all (· ∈ p.round)`).
+      Pieces: removed bit i <-> `servers[i] ∈ removedView` (needs Nodup and
+      S <= 64); `sendCount p i tcp` = the `sentTo` filter count (RowOk
+      `udpSends`/`tcpSends` give `sendsTo`; equate `serverAt servers x = servers[i]`
+      with `x = i` by Nodup and `sentIndex`); `inRoundAt` <-> `servers[i] ∈ round`
+      (`roundIndex`, Nodup). `preferred`: add a RowOk field bounding the
+      preferred index by the server count (Rust sets it `None` in begin and
+      record), or prove `serverAt` out of range is never a server. Then
+      `all_in_round_spec` (its loop takes every field of the row).
+   b. `has_route st slot all_in = ok false` iff `¬ ∃ e a d, SendShape cfg s p e a d`
+      for a due UDP lookup with a next server. The `true` side needs a free
+      usable port and fresh ID: `Rel.ports` + `Rel.lookupCount` + each row's
+      attempts <= workLimit give at most maxLookups * workLimit in-flight
+      ports below the 64512 usable ones minus the excluded ones.
+   c. `open_choice` (translation `tick.open_choice_loop`, also takes every
+      field): `Nothing` iff `¬ ∃ e l, NextServer cfg p e ∧ l ∈ cfg.sources ∧
+      SameFamily l e` with no next server waiting on an open; `Open l e`
+      gives `l ∈ cfg.sources ∧ SameFamily l e ∧ hasOpening s e = false`
+      (use `source_for_spec`'s last conjunct).
+   d. Then `service`, `tick`, `Input::Tick` in `step_refines` (item 1).
 
 1. Tick, rest: `service` loop over `service_one`, one case per
    `ServiceOne` constructor (absent cannot happen; early; send; awaitEntropy;
@@ -61,13 +113,11 @@ re-confirmed against the code, spec and RFC:
    connection in the current state; closing one connection does not change
    another's `outstanding`), then `tick_step` and `Input::Tick` wired in
    `Dns::step` with its case in `step_refines` (take `hclock` from the
-   driver's clock as a named hypothesis on the Tick input). Add
-   `s.lookups.length <= cfg.maxLookups` to `Rel` (from `LookupRoom`) and
-   use it with `Rel.ports` to show a free usable port for UDP sends and a
+   driver's clock as a named hypothesis on the Tick input). Use
+   `Rel.lookupCount` (done in round 6) with `Rel.ports` to show a free usable port for UDP sends and a
    free ID for TCP (no `busyConnection`, no UDP `resourceFailure` with a
-   same-family source). New Rust helpers to prove: `source_for`,
-   `has_route`, `open_choice` (TCP: first next server with an open waits,
-   else with a same-family source opens, else exhausted). `fresh` and
+   same-family source). The helpers `source_for`, `has_route` and
+   `open_choice` are item 0. `fresh` and
    `PortTaken` still scan L*A attempts per send.
 2. Reply side of Message (`recordRtt` into the `Rtt` slots, `classify`,
    finish, CNAME chase, TCP retry, server removal, classic retry, EDNS

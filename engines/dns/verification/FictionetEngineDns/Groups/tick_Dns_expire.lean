@@ -14,7 +14,7 @@ public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.table_Expired
 public import FictionetEngineDns.Groups.table_queued_any_loop
 public import FictionetEngineDns.Groups.tick_Dns_finish
-public import FictionetEngineDns.Groups.tick_Dns_has_route_loop
+public import FictionetEngineDns.Groups.tick_RttFor
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
