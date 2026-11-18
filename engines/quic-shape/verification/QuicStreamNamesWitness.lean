@@ -120,6 +120,9 @@ theorem seventeen_peer_rows :
     ∃ effects,
       QuicStreamSpec.MachineStep wideStart (.receive (.streamDataBlocked 65 0)) effects
         (QuicStreamSpec.openThrough wideStart 65) ∧
+      (∀ emitted next,
+        QuicStreamSpec.MachineStep wideStart (.receive (.streamDataBlocked 65 0)) emitted next →
+          next = QuicStreamSpec.openThrough wideStart 65) ∧
       ∀ n ≤ 16, ((QuicStreamSpec.openThrough wideStart 65).streams (4 * n + 1)).isSome := by
   have localValid : moreThanRows.Valid := by
     constructor <;> decide
@@ -135,16 +138,21 @@ theorem seventeen_peer_rows :
     simp [QuicStreamSpec.prepare, wideStart, QuicStreamSpec.init,
       QuicStreamSpec.Local, QuicStreamSpec.initialNameLimit, QuicStreamSpec.bound, moreThanRows]
   have live : wideStart.closed = false := rfl
-  have ignore : choice.ignoreUnopened = false := rfl
+  have remote : QuicStreamSpec.Local wideStart 65 = false := rfl
   have small : ¬ (0 : Nat) ≥ QuicStreamSpec.bound := by decide
-  have outcome : (QuicStreamSpec.input choice wideStart (.streamDataBlocked 65 0)).1 =
+  have outcome (c : QuicStreamSpec.Choice) :
+      (QuicStreamSpec.input c wideStart (.streamDataBlocked 65 0)).1 =
       QuicStreamSpec.openThrough wideStart 65 := by
-    simp [QuicStreamSpec.input, QuicStreamSpec.receiveFrame, live, small, ignore, prepared]
+    simp [QuicStreamSpec.input, QuicStreamSpec.receiveFrame, live, small, remote, prepared]
   refine ⟨⟨false, _, _, _, _, _, _, localValid, peerValid, by decide, configured, rfl⟩,
-    (QuicStreamSpec.input choice wideStart (.streamDataBlocked 65 0)).2, ?_, ?_⟩
+    (QuicStreamSpec.input choice wideStart (.streamDataBlocked 65 0)).2, ?_, ?_, ?_⟩
   · have taken := QuicStreamSpec.MachineStep.receive (m := wideStart)
       (f := .streamDataBlocked 65 0) goodChoice
-    rwa [outcome] at taken
+    rwa [outcome choice] at taken
+  · intro _ _ transition
+    cases transition with
+    | receive _ => exact outcome _
+    | stream _ _ step _ _ _ => cases step
   · intro n through
     exact QuicStreamSpec.open_covers (show wideStart.nextNames (65 % 4) ≤ n from Nat.zero_le _)
       through

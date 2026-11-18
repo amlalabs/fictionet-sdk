@@ -166,9 +166,11 @@ def stream.send.SendBuffer.end
 def stream.send.SendBuffer.finish
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (self : stream.send.SendBuffer B) :
-  Result (stream.send.SendBuffer B)
+  Result (Bool × (stream.send.SendBuffer B))
   := do
-  ok { self with sealed := true }
+  if self.sealed || self.abandoned
+  then ok (false, self)
+  else ok (true, { self with sealed := true })
 
 /-- [fictionet_engine_quic_shape::stream::send::{fictionet_engine_quic_shape::stream::send::SendBuffer<B>}::acknowledge]: loop 0:
     Source: 'engines/quic-shape/src/stream/send.rs'

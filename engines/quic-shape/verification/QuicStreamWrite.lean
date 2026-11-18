@@ -143,4 +143,68 @@ theorem write_step {B : Type} (inst : core.convert.AsRef B (Slice U8))
 #print axioms row_room
 #print axioms write_step
 
+def finished (s : Stream) : Stream := { s with sendFinal := some s.sendBytes.length }
+
+private theorem finish_refused {m : Machine} {s : Stream}
+    (member : m.streams s.id = some s)
+    (shut : ¬ ((s.send = .ready ∨ s.send = .send) ∧ s.sendFinal = none)) :
+    ¬ QuicStreamControl.Enabled m (.finish s.id) := by
+  rintro ⟨_, _, transition⟩
+  cases transition with
+  | stream _ found step _ _ _ =>
+    generalize eq : Action.finish s.id = a at step
+    cases step with
+    | finish phase unfinished =>
+      rw [← Action.finish.inj eq] at found
+      have same := Option.some.inj (member.symm.trans found)
+      exact shut (by simpa [← same] using And.intro phase unfinished)
+    | _ => cases eq
+
+/-- A first finish seals this row at its write cursor. It keeps every
+retained payload owner available for retransmission. -/
+theorem finish_step {B : Type} (inst : core.convert.AsRef B (Slice U8))
+    {view : B → Slice U8} {r : SendBuffer B} {s : Stream} {m : Machine}
+    (rep : WriteView view r s) (member : m.streams s.id = some s)
+    (connected : m.closed = false) (flow : FlowControl m) :
+    SendBuffer.finish inst r ⦃ (taken, next) =>
+      if taken then
+        MachineStep m (.finish s.id) [] (replace m s.id (finished s)) ∧
+        WriteView view next (finished s) ∧ entries next = entries r
+      else next = r ∧ ¬ QuicStreamControl.Enabled m (.finish s.id) ⦄ := by
+  unfold SendBuffer.finish
+  split
+  · rename_i refused
+    rw [WP.spec_ok]
+    refine ⟨rfl, finish_refused member (fun h => ?_)⟩
+    have flags := rep.writable.mpr h
+    simp [flags.1, flags.2] at refused
+  · rename_i live
+    rw [WP.spec_ok]
+    have flags : r.sealed = false ∧ r.abandoned = false := by simpa using live
+    obtain ⟨phase, unfinished⟩ := rep.writable.mp flags
+    have sent := total_replace_preserved member Stream.emitted
+      (t := finished s) rfl
+    have reserved := total_replace_preserved member charge (t := finished s) (by
+      rcases phase with h | h <;> simp [charge, finished, SendReset, h])
+    have taken : MachineStep m (.finish s.id) [] (replace m s.id (finished s)) :=
+      .stream connected member (.finish phase unfinished) (by intro _ _ _ h; cases h)
+        (by simpa only [emitted, sent] using flow.emittedLimit)
+        (by simpa only [claimed, reserved] using flow.claimedLimit)
+    have ownersSame : sendOwners (finished s) = sendOwners s :=
+      sendOwners_congr rfl rfl rfl
+    have sizeSame : sendFootprints (finished s) = sendFootprints s := by
+      simp [sendFootprints, ownersSame]
+    have layout : Layout { r with sealed := true } :=
+      ⟨rep.layout.orderSize, rep.layout.indices, rep.layout.distinct, rep.layout.charge, rep.layout.cursor⟩
+    refine ⟨taken, ⟨layout, rep.config, rep.cursor, ?_, ?_, ?_, ?_, rep.content, rep.history⟩, rfl⟩
+    · rw [ownersSame]
+      exact rep.owners
+    · rw [sizeSame]
+      exact rep.live
+    · rw [sizeSame]
+      exact rep.charged
+    · simp [finished]
+
+#print axioms finish_step
+
 end QuicStreamWrite

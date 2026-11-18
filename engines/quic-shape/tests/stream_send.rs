@@ -51,11 +51,15 @@ fn write_admission_returns_the_original_range() {
     assert!(send.write(Piece::new(buffer)).is_err());
     assert!(send.write(two).is_ok());
     assert_eq!(send.end(), 10);
-    send.finish();
+    let retained = Arc::strong_count(one.buffer());
+    assert!(send.finish());
+    assert!(!send.finish());
+    assert_eq!(Arc::strong_count(one.buffer()), retained);
     assert!(!send.room());
     assert!(send.write(one.clone()).is_err());
     send.abandon();
     assert!(!send.room());
+    assert!(!send.finish());
     assert!(send.write(one).is_err());
     assert_eq!(send.end(), 10);
 }

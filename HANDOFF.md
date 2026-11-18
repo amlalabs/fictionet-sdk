@@ -1,12 +1,12 @@
 # Rust QUIC wave handoff
 
-Branch `rebuild/engine-quic` in this worktree, started from main `46552cffa1`. The latest incorporated main is `3b1fbe3413` and the latest incorporated `rebuild/quic-complete` tip is `3fa152a862`. Previous merges retained the new connection `QuicTlsFitReceive` target. This implementation extends `engines/quic-shape`. All codec, spec, workspace manifest and lockfile changes on this branch came from the upstream merges.
+Branch `rebuild/engine-quic` in this worktree, started from main `46552cffa1`. The latest incorporated main is `3b1fbe3413` and the latest incorporated `rebuild/quic-complete` tip is `d3a36b559f`. Previous merges retained the new connection `QuicTlsFitReceive` target. This implementation extends `engines/quic-shape`. All codec, spec, workspace manifest and lockfile changes on this branch came from the upstream merges.
 
 ## Owned writes and receive credit
 
 The write-room spec and its fitted invariant have landed. The Rust constructor now rejects invalid send limits and initial receive credit that exceeds the configured stream or connection windows. MAX_DATA authorizes precisely a legal value within released offsets plus the connection window. The control boundary takes the release total from the row owner. When the receive rows are integrated, maintain that total incrementally and prove its equality to the reference sum. The per-stream MAX_STREAM_DATA cap and receive window store still need implementation.
 
-`stream::send::SendBuffer` reserves the configured number of descriptors and their ACK bitmaps in its constructor. Writes move a core `Piece<B>` into a vacant stable slot or return it unchanged. A compact order vector lists write offsets in insertion order and reuses free slots after out-of-order ACKs. ACKs free an owner after its last byte is acknowledged, and reset releases all retained owners. The write and ACK paths allocate no descriptors or bitmaps after construction. The design uses a runtime-configured fixed slot count, which matches the spec configuration. Integrate by reserving storage before admitting a row. The ACK bitmap, finish and abandon paths have Rust tests and a translation. Their protocol-step proofs are open.
+`stream::send::SendBuffer` reserves the configured number of descriptors and their ACK bitmaps in its constructor. Writes move a core `Piece<B>` into a vacant stable slot or return it unchanged. A compact order vector lists write offsets in insertion order and reuses free slots after out-of-order ACKs. ACKs free an owner after its last byte is acknowledged, and reset releases all retained owners. The write and ACK paths allocate no descriptors or bitmaps after construction. The design uses a runtime-configured fixed slot count, which matches the spec configuration. Integrate by reserving storage before admitting a row. The ACK bitmap and abandon paths have Rust tests and a translation. Their protocol-step proofs are open.
 
 | Theorem | Statement |
 | --- | --- |
@@ -16,10 +16,11 @@ The write-room spec and its fitted invariant have landed. The Rust constructor n
 | `QuicStreamSend.write_storage_spec` | A refusal preserves the store and returns the same owner. Success appends precisely the offered owner in slot order, updates the offset and charges, and preserves the slot-layout invariant. |
 | `QuicStreamWrite.row_room` | Room is exactly a writable row with a descriptor and visible-byte reserve for the largest configured segment. |
 | `QuicStreamWrite.write_step` | Given a related materialized row in a reachable live machine, a taken write yields the exact spec replacement and keeps the write-side relation. Refusal preserves the Rust row and the offered Piece and excludes every matching spec step using the upstream `write_enabled_iff`. The view relates contents, ordered offsets and footprints, the history cursor, limits, charges and writable state. Whole-machine lookup, the closed gate, and the ACK bitmap relation still need integration. |
+| `QuicStreamWrite.finish_step` | A first finish seals the related row at the write cursor without releasing owners. Refusal preserves the entire row and excludes every reference Finish transition for that input. |
 | `QuicStreamSpec.write_absent` | An absent row has no reference write transition. |
-| `QuicStreamNamesWitness.seventeen_peer_rows` | A configured client advertising 17 peer bidi streams, with zero data credit, must materialize the 17 peer names implied by STREAM_DATA_BLOCKED for ID 65. This uses the actual spec receive transition. |
+| `QuicStreamNamesWitness.seventeen_peer_rows` | A configured client advertising 17 peer bidi streams, with zero data credit, must materialize the 17 peer names implied by STREAM_DATA_BLOCKED for ID 65. Every allowed choice for that spec receive transition creates the same seventeen rows. |
 
-`QuicStreamControlWitness.connection_window_run` checks the translated cap at 65,536 and a preserved state and absent transition at 65,537. `QuicStreamSendWitness.one_slot_run` runs the translated constructor and both sides of the write operation. `QuicStreamWriteWitness.write_slot_run` uses the two-sided step theorem with a reachable opened reference row, instantiates flow control at zero peer credit, accepts a four-byte owned write and refuses a second when the one descriptor is full. There are eight configured visible bytes, so the refusal is due to the slot. The earlier wire witness still uses the translated varint codec. Translated ACK, retransmission, encrypted packet and receive delivery runs remain open.
+`QuicStreamControlWitness.connection_window_run` checks the translated cap at 65,536 and a preserved state and absent transition at 65,537. `QuicStreamSendWitness.one_slot_run` runs the translated constructor and both sides of the write operation. `QuicStreamWriteWitness.write_slot_run` uses the two-sided step theorem with a reachable opened reference row, instantiates flow control at zero peer credit, accepts a four-byte owned write and refuses a second when the one descriptor is full. There are eight configured visible bytes, so the refusal is due to the slot. `QuicStreamWriteWitness.finish_after_write_run` then seals the outstanding four-byte write at final size four, preserves the owner and refuses repeated Finish in the same state. The earlier wire witness still uses the translated varint codec. Translated ACK, retransmission, encrypted packet and receive delivery runs remain open.
 
 ### Current performance measurements
 
@@ -29,12 +30,12 @@ Each row ran five times per iteration count, pinned to CPU 10. The tables were p
 | --- | ---: | ---: | ---: |
 | Name driver | 7 | 0.45 | 0 |
 | Existing name through Control | 39 | 1.70 | 0 |
-| Open and drain eight peer names | 77 | 3.39 | 0 |
-| Send driver | 15 | 0.78 | 0 |
-| Full ACK and replacement write | 781 | 35.46 | 0 |
-| Two reordered partial ACKs and replacement write | 2,384 | 106.51 | 0 |
+| Open and drain eight peer names | 77 | 3.26 | 0 |
+| Send driver | 15 | 0.90 | 0 |
+| Full ACK and replacement write | 781 | 33.00 | 0 |
+| Two reordered partial ACKs and replacement write | 2,384 | 107.74 | 0 |
 
-`Control` is 328 bytes, `Receive` is 24, `SendBuffer<&[u8]>` is 112 inline and `Piece<&[u8]>` is 32. The send store also reserves heap storage for the order indices, descriptors and bitmaps. The driver is `engines/quic-shape/benches/stream_names.rs`. Raw data is in `../engine-quic-scratch/streams-final-perf.log` and `streams-final-allocations.log`.
+`Control` is 328 bytes, `Receive` is 24, `SendBuffer<&[u8]>` is 112 inline and `Piece<&[u8]>` is 32. The send store also reserves heap storage for the order indices, descriptors and bitmaps. The driver is `engines/quic-shape/benches/stream_names.rs`. Raw data is in `../engine-quic-scratch/finish-perf.log` and `finish-allocations.log`.
 
 ## Stream control
 
@@ -91,7 +92,7 @@ The existing-name workload measures 30 instructions per operation above its driv
 - Cargo test passed all 25 tests, including refusal identity, out-of-order bitmap ACKs and slot reuse. Formatting, engine-only Clippy with warnings denied, and rustdoc passed. Dependency-inclusive Clippy encountered 34 existing lints in core.
 - Aeneas regeneration and freshness checks passed. The engine translation declares zero axioms.
 - `lake build --wfail` passed 7,957 jobs. Printed engine theorem dependencies are limited to `propext`, `Classical.choice` and `Quot.sound`.
-- Main’s `cargo xtask verify engine-quic-shape` passed. The record `../engine-quic-target/verify-runs/1795010548416724416.json` names this worktree and has an empty translation-axiom report.
+- Main’s `cargo xtask verify engine-quic-shape` passed. The record `../engine-quic-target/verify-runs/1795011031064871023.json` names this worktree and has an empty translation-axiom report.
 
 ## Previous checks
 
@@ -108,7 +109,7 @@ The existing-name workload measures 30 instructions per operation above its driv
 
 ## Open in order
 
-1. Materialize stream records and implement the owned service boundary. Missing stream actions are `priority`, `notifyReadable`, `notifyWriteBlocked`, `deliveryMode`, `write`, `finish`, `reset`, `stop`, `deliver`, `deliverAt`, `endRead`, `readReset`, `lost`, and `retire`. Remaining `receive` frames are STREAM, RESET_STREAM, STOP_SENDING and MAX_STREAM_DATA. Remaining `transmit` frames are STREAM, RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, DATA_BLOCKED and STREAM_DATA_BLOCKED. Remaining `acknowledge` frames are STREAM, RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, DATA_BLOCKED, STREAM_DATA_BLOCKED and STREAMS_BLOCKED. `write` has an exact proof for a related row on a live connection. The concrete row directory, whole-machine write dispatch and its absent and closed refusal paths are open. Name admission alone is available for all peer stream-specific frames.
+1. Materialize stream records and implement the owned service boundary. Missing stream actions are `priority`, `notifyReadable`, `notifyWriteBlocked`, `deliveryMode`, `reset`, `stop`, `deliver`, `deliverAt`, `endRead`, `readReset`, `lost`, and `retire`. Remaining `receive` frames are STREAM, RESET_STREAM, STOP_SENDING and MAX_STREAM_DATA. Remaining `transmit` frames are STREAM, RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, DATA_BLOCKED and STREAM_DATA_BLOCKED. Remaining `acknowledge` frames are STREAM, RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, DATA_BLOCKED, STREAM_DATA_BLOCKED and STREAMS_BLOCKED. `write` and `finish` have exact proofs for a related row on a live connection. The concrete row directory, whole-machine dispatch and its absent and closed refusal paths are open. Name admission alone is available for all peer stream-specific frames.
 2. Prove full-state Starts, two-sided steps, Holds, Room, Wake, and `QuicStreamSpec.Correct` over an actual scheduled machine. Add translated witnesses for payload delivery, retransmission and application notifications.
 3. Implement the connection. All `QuicConnSpec.Event` constructors lack end-to-end coverage against the spec, including `clock`, `datagram`, `packet`, `reset`, `versionNegotiation`, `convert`, `incompatible`, `readSecret`, `writeSecret`, `parameters`, `complete`, `read`, `write`, `deliver`, `send`, `flush`, `sealFailure`, `close`, `alert`, `recovery`, `acked`, `lost`, `probe`, `retry`, `forget`, `keyUpdate`, `dropOldKeys`, `issue`, `retire`, `newToken`, `abandon`, `forgetAddress`, `buffer`, `preferred`, `mtu`, `routeMtu`, `minimumMtuFailed`, `discoverMtu`, `serverRetry`, `configure`, `streamReady`, `streamProcessed`, `replayClose` and `socketClosed`. The inherited spike uses core timers and a combined AEAD/header-protection contract for a subset of packet paths.
 4. Implement the endpoint. All `QuicEndpointSpec.Action` constructors are still missing runtime or end-to-end proof coverage: `datagram`, `open`, `accept`, `reject`, `processed`, `peerParameters`, `close`, `applicationClose`, `peerClose`, `send`, `closingPacket`, `issueId`, `retireId`, `peerId`, `retirePeerId`, `retirementAck`, `idleExpired`, `discardClosingKeys`, `path`, `validatePath`, `recentAddresses`, `receiveToken`, `discardToken`, `issueToken`, `retryPull`, `negotiationPull`, `refusalPacket`, `resetPull`, `noticePull`, `bufferedPull`, `discardBuffered`, `networkPull`, `resetOutputPull`, `updatePto`, `advanceSource`, `advertiseReset`, `issuePreferred`, `compatibleVersion`, `rebind`, `tick` and `socketClosed`.
