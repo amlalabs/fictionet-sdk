@@ -29,6 +29,10 @@ Merge `ef96623d6a` brings it through `bb93587720`, with mixed literal and
 short-escape string chunks and recursive canonical JSON emission. Both
 standalone JSON builds passed with warnings treated as errors.
 
+Merges `eb0c14d810` and `79fa1feb43` bring in JSON's Unicode escape
+fragment proofs and exact string source reconstruction through `d72badfdcb`.
+The translated string source module passed its private Lake build.
+
 ## Done
 
 - `fictionet-proto-jose` adds compact Ed25519 JWS encode and decode, exact
@@ -200,6 +204,13 @@ standalone JSON builds passed with warnings treated as errors.
   specification packages passed with empty theorem and translation
   axiom lists. The generated Cargo.lock change was restored after the
   gate.
+- The JOSE string bridge applies the shared string source proof to the
+  actual indexed member names and string values. The consumed slice
+  decodes as UTF-8, tokenizes as a single string in the independent JSON
+  lexer, and yields the same decoded UTF-8 used by JOSE. All six JOSE and
+  nine JSON Rust tests, strict JOSE Clippy, rustfmt, Cargo doc, benchmark
+  smoke tests, Aeneas generation and check, and the full private JOSE
+  Lake build passed.
 
 ## Theorems
 
@@ -265,6 +276,7 @@ standalone JSON builds passed with warnings treated as errors.
 | `JoseCodec.JsonChains.literal_read_rounds`, `quoted_rounds`, `scan_number_work`, `parser_string_rounds`, `prefix_rounds`, `value_rounds`, `step_rounds` | Each reachable translated parse operation has a counted, bounded trace, including lexical, capacity, duplicate, and canonical-spelling refusals. |
 | `JsonProtoSpec.Runtime.predecessor_work_after_push` | The actual predecessor call after a successful prefix and slot reservation has at most `(min(capacity, object_members_max) + 1) * (string_bytes_max + 1)` scalar rounds and at most `min(capacity, object_members_max) + 1` fallback entries, including refusals. |
 | `JoseCodec.JsonChains.json_parse_work`, `decode_with_work`, `snapshot_object_work` | Every input and configuration has a bounded translated parser work trace through the final result. The JSON budget is `capacity + input_bytes + 755 + (input_bytes + 1) * (758 + predecessorBudget)`. The JOSE object adapter adds at most `2 * capacity` snapshot work. |
+| `JoseCodec.translated_general_string_utf8`, `snapshot_string_wire`, `snapshot_name_wire` | The actual quoted byte span decodes as UTF-8 and yields one independent JSON string token. Its decoded characters and the source-span projection in any successful JOSE snapshot agree with the shared name reader. |
 
 ## Examples
 
@@ -327,10 +339,11 @@ core's Ed25519 verdict on its received signing prefix.
 1. Connect arbitrary supported JSON wire bytes to the independent
    shared JSON grammar in both directions. The semantic bridge now
    covers the shared indexed objects used by JOSE. The byte-level
-   proof still needs UTF-8 reconstruction, independent tokenization,
-   and a source-ordered grammar derivation from the translated parser
-   trace, with equivalence to the index's name-ordered object. The
-   emitted public JWK has a separate byte-level round-trip theorem.
+   proof now reconstructs UTF-8 and independent tokenization for each
+   quoted span. Whole-document tokenization and the source-ordered
+   grammar derivation from the translated parser trace remain, as does
+   the converse for arbitrary supported documents. The emitted public
+   JWK has a separate byte-level round-trip theorem.
 2. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
    that API. The tracked workspace lockfile entries for JSON and JOSE
@@ -361,6 +374,10 @@ The continuation's 50-sample run measured 119.4 ns and 1.85 GB/s for
 decode, and 69.93 ns and 3.16 GB/s for encode. The instruction counts
 remained 4,418 and 2,748 respectively. Divan reported no allocation
 rows for either operation.
+
+The latest 50-sample run measured 120.6 ns and 1.831 GB/s for decode,
+and 68.68 ns and 3.217 GB/s for encode. Divan recorded the same
+4,418 and 2,748 instructions per call, with no allocation rows.
 
 ## Build incident
 

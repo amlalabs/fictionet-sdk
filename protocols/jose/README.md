@@ -63,6 +63,10 @@ JSON value. The exact rational from the original decimal digits and
 exponent agrees with the shared parser's normalized decimal on the
 same source span.
 
+The exact byte span of each indexed string and object member name decodes
+as UTF-8 and tokenizes as a single string in the independent JSON lexer.
+It yields the same unescaped UTF-8 used in JOSE field lookup and claims.
+
 Member names occupy disjoint source spans. Translated root lookup uses
 at most one visit or comparator entry per source byte plus its final
 check. The string-array test uses at most the occupied node count plus

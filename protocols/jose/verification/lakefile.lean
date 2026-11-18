@@ -37,6 +37,7 @@ package joseProto where
 @[default_target] lean_lib JoseIndexedHeader
 @[default_target] lean_lib JoseIndexedClaims
 @[default_target] lean_lib JoseJsonNames
+@[default_target] lean_lib JoseJsonStringWire
 @[default_target] lean_lib JoseJsonLexemes
 @[default_target] lean_lib JoseDecodedIndex
 @[default_target] lean_lib JoseNumericDate
