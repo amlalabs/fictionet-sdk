@@ -223,7 +223,8 @@ fn one_entropy_draw_is_held_until_used() {
 fn a_lost_connection_reschedules_only_its_transmissions() {
     let mut engine = Engine::new(config()).expect("valid config");
     engine.step(Input::Lookup(request(1, 100)));
-    let row = &mut engine.lookups[0];
+    let slot = engine.lookups.slot(0);
+    let row = &mut engine.lookups.rows[slot];
     row.attempts[0] = Attempt {
         route: Route::Tcp { key: 5 },
         id: 1,
@@ -239,12 +240,19 @@ fn a_lost_connection_reschedules_only_its_transmissions() {
     row.attempt_count = 2;
     row.next = 50;
     engine.step(Input::Closed { key: 7 });
-    assert_eq!(engine.lookups[0].attempt_count, 2);
-    assert_eq!(engine.lookups[0].next, 50);
+    assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].attempt_count, 2);
+    assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].next, 50);
     engine.step(Input::Closed { key: 5 });
-    assert_eq!(engine.lookups[0].attempt_count, 1);
-    assert!(engine.lookups[0].attempts[0].route.is_tcp(6));
-    assert_eq!(engine.lookups[0].next, engine.now());
+    assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].attempt_count, 1);
+    assert!(
+        engine.lookups.rows[engine.lookups.slot(0)].attempts[0]
+            .route
+            .is_tcp(6)
+    );
+    assert_eq!(
+        engine.lookups.rows[engine.lookups.slot(0)].next,
+        engine.now()
+    );
 }
 
 fn two_sends() -> Engine {
@@ -262,7 +270,7 @@ fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
     engine.step(Input::Lookup(request(1, 100_000)));
     engine.tick(0);
     assert_eq!(engine.queued(), 0);
-    assert_eq!(engine.lookups[0].remaining, 2);
+    assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].remaining, 2);
     engine.step(Input::Entropy {
         id: 77,
         port: 40000,
@@ -286,7 +294,7 @@ fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
         }
         _ => panic!("one query"),
     }
-    let row = &engine.lookups[0];
+    let row = &engine.lookups.rows[engine.lookups.slot(0)];
     assert_eq!(row.remaining, 1);
     assert_eq!(row.attempt_count, 1);
     assert_eq!(row.sent_count, 1);
@@ -320,7 +328,7 @@ fn an_unusable_or_taken_draw_is_used_up_unsent() {
         engine.tick(0);
         assert!(engine.draw.is_none());
         assert_eq!(engine.queued(), 0);
-        assert_eq!(engine.lookups[0].remaining, 2);
+        assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].remaining, 2);
     }
     // A port another lookup has in flight is taken.
     engine.step(Input::Entropy { id: 1, port: 2000 });

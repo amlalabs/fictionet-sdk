@@ -1,9 +1,12 @@
 //! Ordered fixed tables: the first `count` rows hold the entries in order.
 //! Removal keeps the order of the rest (the spec's `List.filter`), and a
 //! search reads rows in order (the spec's `List.any`). Each is written once,
-//! generic over the row test, so it is translated and proved once.
+//! generic over the row test, so it is translated and proved once. The
+//! output queue gets the same two operations (`drop_outputs`,
+//! `queued_any`).
 
 use crate::{Attempt, Connection, Endpoint, Open, Output, Pending, Route};
+use fictionet_core::Queue;
 
 /// A test on rows of type `T`.
 pub trait Test<T> {
@@ -201,26 +204,53 @@ impl<const S: usize, const A: usize> Test<Pending<S, A>> for OnTcp {
     }
 }
 
-/// A queued query a lookup's transmissions sent (`clearQueries`).
-pub struct QueriesOf<const A: usize> {
-    pub attempts: [Attempt; A],
-    pub count: usize,
-}
+/// A queued query of the lookup in slot `slot` (`clearQueries`).
+pub struct QueryFor(pub u16);
 
-impl<const A: usize> Test<Output> for QueriesOf<A> {
+impl Test<Output> for QueryFor {
     fn test(&self, row: &Output) -> bool {
         match row {
-            Output::Query { route, id, .. } => any(
-                &self.attempts,
-                self.count,
-                &Transmission {
-                    route: *route,
-                    id: *id,
-                },
-            ),
+            Output::Query { slot, .. } => *slot == self.0,
             Output::Connect { .. } => false,
             Output::Close { .. } => false,
             Output::Failed { .. } => false,
         }
     }
+}
+
+/// Keep the queued outputs `test` does not pick, in order.
+pub fn drop_outputs<K: Test<Output>, const Q: usize>(output: &mut Queue<Output, Q>, test: &K) {
+    let mut left = output.len();
+    while left > 0 {
+        match output.pop() {
+            Some(item) => {
+                if !test.test(&item) {
+                    let _ = output.push(item);
+                }
+            }
+            None => {}
+        }
+        left -= 1;
+    }
+}
+
+/// Whether a queued output is one `test` picks. The queue goes round once
+/// and keeps its order.
+pub fn queued_any<K: Test<Output>, const Q: usize>(
+    output: &mut Queue<Output, Q>,
+    test: &K,
+) -> bool {
+    let mut found = false;
+    let mut left = output.len();
+    while left > 0 {
+        match output.pop() {
+            Some(item) => {
+                found = found | test.test(&item);
+                let _ = output.push(item);
+            }
+            None => {}
+        }
+        left -= 1;
+    }
+    found
 }

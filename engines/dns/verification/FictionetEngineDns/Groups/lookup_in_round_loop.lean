@@ -65,10 +65,10 @@ def lookup.in_round
 def lookup.all_in_round_loop
   {S : Std.Usize} {A : Std.Usize} (l : Lookup S) (n : names.Name)
   (a : Array Attempt A) (i : Std.Usize) (i1 : Std.U64) (a1 : Array Std.U8 S)
-  (i2 : Std.Usize) (a2 : Array Sent A) (i3 : Std.Usize) (i4 : Std.U64)
-  (i5 : Std.U32) (b : Bool) (b1 : Bool) (i6 : Std.U16) (b2 : Bool)
-  (o : Option Std.U8) (retry_limit : Std.U32) (count : Std.Usize)
-  (server : Std.Usize) :
+  (i2 : Std.Usize) (a2 : Array Sent A) (i3 : Std.Usize) (a3 : Array Std.U32 S)
+  (a4 : Array Std.U32 S) (i4 : Std.U64) (i5 : Std.U32) (b : Bool) (b1 : Bool)
+  (i6 : Std.U16) (b2 : Bool) (o : Option Std.U8) (retry_limit : Std.U32)
+  (count : Std.Usize) (server : Std.Usize) :
   Result Bool
   := do
   if server < count
@@ -85,6 +85,8 @@ def lookup.all_in_round_loop
           round_count := i2,
           sent := a2,
           sent_count := i3,
+          udp_sends := a3,
+          tcp_sends := a4,
           next := i4,
           remaining := i5,
           tcp := b,
@@ -107,6 +109,8 @@ def lookup.all_in_round_loop
             round_count := i2,
             sent := a2,
             sent_count := i3,
+            udp_sends := a3,
+            tcp_sends := a4,
             next := i4,
             remaining := i5,
             tcp := b,
@@ -118,12 +122,12 @@ def lookup.all_in_round_loop
       if b4
       then
         let server1 ← server + 1#usize
-        lookup.all_in_round_loop l n a i i1 a1 i2 a2 i3 i4 i5 b b1 i6 b2 o
-          retry_limit count server1
+        lookup.all_in_round_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2
+          o retry_limit count server1
       else ok false
     else
       let server1 ← server + 1#usize
-      lookup.all_in_round_loop l n a i i1 a1 i2 a2 i3 i4 i5 b b1 i6 b2 o
+      lookup.all_in_round_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o
         retry_limit count server1
   else ok true
 partial_fixpoint
@@ -139,9 +143,9 @@ def lookup.all_in_round
   let count ← lookup.server_count pending.request
   lookup.all_in_round_loop pending.request pending.current pending.attempts
     pending.attempt_count pending.removed pending.round pending.round_count
-    pending.sent pending.sent_count pending.next pending.remaining pending.tcp
-    pending.edns pending.udp_size pending.middle_size_tried pending.preferred
-    retry_limit count 0#usize
+    pending.sent pending.sent_count pending.udp_sends pending.tcp_sends
+    pending.next pending.remaining pending.tcp pending.edns pending.udp_size
+    pending.middle_size_tried pending.preferred retry_limit count 0#usize
 
 /-- [fictionet_engine_dns::lookup::is_next]:
     Source: 'engines/dns/src/lookup.rs'
@@ -172,10 +176,10 @@ def lookup.is_next
 def lookup.first_next_loop
   {S : Std.Usize} {A : Std.Usize} (l : Lookup S) (n : names.Name)
   (a : Array Attempt A) (i : Std.Usize) (i1 : Std.U64) (a1 : Array Std.U8 S)
-  (i2 : Std.Usize) (a2 : Array Sent A) (i3 : Std.Usize) (i4 : Std.U64)
-  (i5 : Std.U32) (b : Bool) (b1 : Bool) (i6 : Std.U16) (b2 : Bool)
-  (o : Option Std.U8) (retry_limit : Std.U32) (all_in : Bool)
-  (count : Std.Usize) (server : Std.Usize) :
+  (i2 : Std.Usize) (a2 : Array Sent A) (i3 : Std.Usize) (a3 : Array Std.U32 S)
+  (a4 : Array Std.U32 S) (i4 : Std.U64) (i5 : Std.U32) (b : Bool) (b1 : Bool)
+  (i6 : Std.U16) (b2 : Bool) (o : Option Std.U8) (retry_limit : Std.U32)
+  (all_in : Bool) (count : Std.Usize) (server : Std.Usize) :
   Result Std.Usize
   := do
   if server < count
@@ -192,6 +196,8 @@ def lookup.first_next_loop
           round_count := i2,
           sent := a2,
           sent_count := i3,
+          udp_sends := a3,
+          tcp_sends := a4,
           next := i4,
           remaining := i5,
           tcp := b,
@@ -204,7 +210,7 @@ def lookup.first_next_loop
     then ok server
     else
       let server1 ← server + 1#usize
-      lookup.first_next_loop l n a i i1 a1 i2 a2 i3 i4 i5 b b1 i6 b2 o
+      lookup.first_next_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o
         retry_limit all_in count server1
   else ok count
 partial_fixpoint
@@ -220,8 +226,9 @@ def lookup.first_next
   let count ← lookup.server_count pending.request
   lookup.first_next_loop pending.request pending.current pending.attempts
     pending.attempt_count pending.removed pending.round pending.round_count
-    pending.sent pending.sent_count pending.next pending.remaining pending.tcp
-    pending.edns pending.udp_size pending.middle_size_tried pending.preferred
-    retry_limit all_in count 0#usize
+    pending.sent pending.sent_count pending.udp_sends pending.tcp_sends
+    pending.next pending.remaining pending.tcp pending.edns pending.udp_size
+    pending.middle_size_tried pending.preferred retry_limit all_in count
+    0#usize
 
 end fictionet_engine_dns

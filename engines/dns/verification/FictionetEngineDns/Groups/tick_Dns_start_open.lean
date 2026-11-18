@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Output
-public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_enqueue
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,7 +27,7 @@ namespace fictionet_engine_dns
 def tick.Dns.start_open
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  («at» : Std.Usize) (remote : Endpoint) :
+  (slot : Std.Usize) (remote : Endpoint) :
   Result (Dns L S A C Q P X)
   := do
   let «local» ← Array.index_usize self.config.sources 0#usize
@@ -42,16 +42,19 @@ def tick.Dns.start_open
       let i2 ← self.opening_count + 1#usize
       ok (i2, a1)
     else ok (self.opening_count, self.opening)
-  let p ← Array.index_usize self.lookups «at»
+  let p ← Array.index_usize self.lookups.rows slot
   let i1 ← p.remaining - 1#u32
-  let (p1, index_mut_back) ← Array.index_mut_usize self.lookups «at»
+  let (p1, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
   let i2 ← self.client_credits - 2#u64
   let a1 := index_mut_back { p1 with remaining := i1 }
   Dns.enqueue
     {
       self
         with
-        opening_count := i, client_credits := i2, lookups := a1, opening := a
+        opening_count := i,
+        client_credits := i2,
+        lookups := { self.lookups with rows := a1 },
+        opening := a
     } (Output.Connect «local» remote)
 
 end fictionet_engine_dns

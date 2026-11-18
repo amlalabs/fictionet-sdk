@@ -7,11 +7,14 @@ public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.Config
 public import FictionetEngineDns.Groups.Output
 public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.Rtt
+public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.table_remove_loop
+public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.table_Expired
-public import FictionetEngineDns.Groups.tick_Dns_close_if_idle
+public import FictionetEngineDns.Groups.table_queued_any_loop
 public import FictionetEngineDns.Groups.tick_Dns_finish
-public import FictionetEngineDns.Groups.tick_Dns_udp_source_loop
+public import FictionetEngineDns.Groups.tick_RttFor
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,10 +40,12 @@ def tick.Dns.expire
   («at» : Std.Usize) :
   Result (Bool × (Dns L S A C Q P X))
   := do
-  if «at» >= L
+  let slot ←
+    slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups «at»
+  if slot >= L
   then ok (false, self)
   else
-    let p ← Array.index_usize self.lookups «at»
+    let p ← Array.index_usize self.lookups.rows slot
     if p.request.deadline <= self.now
     then
       let self1 ← tick.Dns.finish self «at» Failure.Timeout
@@ -59,12 +64,12 @@ def tick.Dns.advance_loop
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («at» : Std.Usize) :
-  Result (Std.U64 × Std.Usize × Std.Usize × Std.Usize × Std.U64 × (Option
-    (Std.U16 × Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue
-    Output Q) × (Config P X) × (Array (Pending S A) L) × (Array Connection
-    C) × (Array Open C))
+  Result (Std.U64 × Std.Usize × Std.Usize × Std.U64 × (Option (Std.U16 ×
+    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue Output Q) ×
+    (Config P X) × (Array (Pending S A) L) × (Array Std.U16 L) × Std.Usize
+    × (slots.Slots Rtt 1024#usize) × (Array Connection C) × (Array Open C))
   := do
-  if «at» < self.lookup_count
+  if «at» < self.lookups.count
   then
     let (b, self1) ← tick.Dns.expire self «at»
     if b
@@ -72,9 +77,10 @@ def tick.Dns.advance_loop
     else let at1 ← «at» + 1#usize
          tick.Dns.advance_loop self1 at1
   else
-    ok (self.now, self.lookup_count, self.connection_count, self.opening_count,
+    ok (self.now, self.connection_count, self.opening_count,
       self.client_credits, self.draw, self.server_idle, self.output,
-      self.config, self.lookups, self.connections, self.opening)
+      self.config, self.lookups.rows, self.lookups.order, self.lookups.count,
+      self.rtts, self.connections, self.opening)
 partial_fixpoint
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::advance]:
@@ -86,25 +92,25 @@ def tick.Dns.advance
   Result (Dns L S A C Q P X)
   := do
   let i ← self.now + elapsed
-  let (i1, i2, i3, i4, i5, o, o1, q, c, a, a1, a2) ←
+  let (i1, i2, i3, i4, o, o1, q, c, a, a1, i5, s, a2, a3) ←
     tick.Dns.advance_loop { self with now := i } 0#usize
-  let (i6, a3) ←
+  let (i6, a4) ←
     table.remove Open.Insts.CoreMarkerCopy
-      table.Expired.Insts.Fictionet_engine_dnsTableTestOpen a2 i4 i1
+      table.Expired.Insts.Fictionet_engine_dnsTableTestOpen a3 i3 i1
   ok
     {
       now := i1,
-      lookup_count := i2,
-      connection_count := i3,
+      connection_count := i2,
       opening_count := i6,
-      client_credits := i5,
+      client_credits := i4,
       draw := o,
       server_idle := o1,
       output := q,
       config := c,
-      lookups := a,
-      connections := a1,
-      opening := a3
+      lookups := { rows := a, order := a1, count := i5 },
+      rtts := s,
+      connections := a2,
+      opening := a4
     }
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::tick]:

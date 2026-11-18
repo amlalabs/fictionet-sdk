@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Output
-public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.table_Transmission
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,32 +20,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::table::QueriesOf]
+/-- [fictionet_engine_dns::table::QueryFor]
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
-structure table.QueriesOf (A : Std.Usize) where
-  attempts : Array Attempt A
-  count : Std.Usize
+@[reducible]
+def table.QueryFor := Std.U16
 
-/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Output> for fictionet_engine_dns::table::QueriesOf<A>}::test]:
+/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Output> for fictionet_engine_dns::table::QueryFor}::test]:
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
-def table.QueriesOf.Insts.Fictionet_engine_dnsTableTestOutput.test
-  {A : Std.Usize} (self : table.QueriesOf A) (row : Output) : Result Bool := do
+def table.QueryFor.Insts.Fictionet_engine_dnsTableTestOutput.test
+  (self : table.QueryFor) (row : Output) : Result Bool := do
   match row with
-  | Output.Query route id _ _ =>
-    table.any table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt
-      self.attempts self.count { route, id }
+  | Output.Query _ _ slot _ => ok (slot = self)
   | Output.Connect _ _ => ok false
   | Output.Close _ => ok false
   | Output.Failed _ _ => ok false
 
-/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Output> for fictionet_engine_dns::table::QueriesOf<A>}]
+/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Output> for fictionet_engine_dns::table::QueryFor}]
     Source: 'engines/dns/src/table.rs' -/
 @[reducible]
-def table.QueriesOf.Insts.Fictionet_engine_dnsTableTestOutput (A : Std.Usize) :
-  table.Test (table.QueriesOf A) Output := {
-  test := table.QueriesOf.Insts.Fictionet_engine_dnsTableTestOutput.test
+def table.QueryFor.Insts.Fictionet_engine_dnsTableTestOutput : table.Test
+  table.QueryFor Output := {
+  test := table.QueryFor.Insts.Fictionet_engine_dnsTableTestOutput.test
 }
 
 end fictionet_engine_dns

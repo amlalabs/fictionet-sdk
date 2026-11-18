@@ -39,10 +39,12 @@ mod tests;
 
 mod lookup;
 mod names;
+mod slots;
 mod table;
 mod tick;
 
 pub use names::Name;
+use slots::Slots;
 
 use fictionet_core::Queue;
 
@@ -260,10 +262,12 @@ impl<const P: usize, const X: usize> Config<P, X> {
         !table::any(&self.excluded, self.excluded_count, &table::PortIs(port))
     }
 
-    /// RFC 1035 section 7.2 (`RetryDelay` with no RTT sample): 50% above
-    /// the assumed RTT, rounded up, and no less than `udp_minimum`.
-    pub fn udp_delay(&self) -> u64 {
-        let wait = (3 * self.no_history as u64 + 1) / 2;
+    /// RFC 1035 section 7.2 (`RetryDelay`): 50% above the predicted RTT,
+    /// rounded up, and no less than `udp_minimum`. `(3p + 1) / 2` is
+    /// computed as `p + (p + 1) / 2`, which does not overflow for a
+    /// prediction below the clock limit.
+    pub fn udp_delay(&self, predicted: u64) -> u64 {
+        let wait = predicted + (predicted + 1) / 2;
         if wait < self.udp_minimum as u64 {
             self.udp_minimum as u64
         } else {
@@ -289,12 +293,15 @@ pub enum Input<const S: usize> {
 /// One output (`Output`).
 #[derive(Clone, Copy)]
 pub enum Output {
-    /// A standard query (`queryMessage`): `id`, the question, and an OPT
-    /// offering `opt` octets when EDNS is on.
+    /// A standard query (`queryMessage`): `id`, the current question of
+    /// the lookup in slot `slot` (`Dns::question`), and an OPT offering
+    /// `opt` octets when EDNS is on. A lookup's queued queries leave the
+    /// queue before it finishes or changes its question, so the slot
+    /// holds that lookup until the query is drained.
     Query {
         route: Route,
         id: u16,
-        question: Question,
+        slot: u16,
         opt: Option<u16>,
     },
     Connect {
@@ -373,6 +380,10 @@ pub struct Pending<const S: usize, const A: usize> {
     /// `work_limit`, which is at most `A`.
     pub sent: [Sent; A],
     pub sent_count: usize,
+    /// The sends to each server over UDP and over TCP: the counts of
+    /// `sent` by server and transport, so that eligibility is one read.
+    pub udp_sends: [u32; S],
+    pub tcp_sends: [u32; S],
     pub next: u64,
     pub remaining: u32,
     pub tcp: bool,
@@ -382,6 +393,35 @@ pub struct Pending<const S: usize, const A: usize> {
     /// The server that sent TC, as a server index.
     pub preferred: Option<u8>,
 }
+
+/// One row of the RTT prediction cache (`rtts`): the local endpoint a
+/// query went from, the server, and the smoothed round trip in
+/// milliseconds.
+#[derive(Clone, Copy)]
+pub struct Rtt {
+    pub local: Endpoint,
+    pub remote: Endpoint,
+    pub value: u64,
+}
+
+impl Rtt {
+    pub const ZERO: Rtt = Rtt {
+        local: Endpoint::ZERO,
+        remote: Endpoint::ZERO,
+        value: 0,
+    };
+
+    /// The row for a query from `local`'s address to `remote` (`rttKey`).
+    pub fn is_for(&self, local: &Endpoint, remote: &Endpoint) -> bool {
+        if !self.local.same_addr(local) {
+            return false;
+        }
+        self.remote.same(remote)
+    }
+}
+
+/// The RTT prediction cache keeps the most recent 1024 endpoint pairs.
+pub const RTT_ROWS: usize = 1024;
 
 /// The engine. Hot fields first: the clock, the counts and the queues.
 pub struct Dns<
@@ -394,7 +434,6 @@ pub struct Dns<
     const X: usize,
 > {
     now: u64,
-    lookup_count: usize,
     connection_count: usize,
     opening_count: usize,
     /// `clientCredits`: the sum of `2 * remaining + 1` over the lookups.
@@ -404,14 +443,18 @@ pub struct Dns<
     server_idle: Option<u64>,
     output: Queue<Output, Q>,
     config: Config<P, X>,
-    lookups: [Pending<S, A>; L],
+    /// The outstanding lookups (`lookups`), in stable slots.
+    lookups: Slots<Pending<S, A>, L>,
+    /// The RTT prediction cache (`rtts`), newest first.
+    rtts: Slots<Rtt, RTT_ROWS>,
     connections: [Connection; C],
     opening: [Open; C],
 }
 
-/// The clock and every wait stay below this, so no sum of two overflows:
-/// 2^63 milliseconds is 292 million years.
-pub const CLOCK_LIMIT: u64 = 9_223_372_036_854_775_808;
+/// The clock and every wait stay below this, so no sum of a clock, a wait
+/// and an RTT-based retry delay overflows: 2^62 milliseconds is 146
+/// million years.
+pub const CLOCK_LIMIT: u64 = 4_611_686_018_427_387_904;
 
 /// Usable query ports from 1024 up (RFC 5452 section 9.2).
 const HIGH_PORTS: u64 = 64512;
@@ -464,7 +507,6 @@ impl<
         }
         Some(Dns {
             now: 0,
-            lookup_count: 0,
             connection_count: 0,
             opening_count: 0,
             client_credits: 0,
@@ -472,10 +514,30 @@ impl<
             server_idle: None,
             output: Queue::new(),
             config,
-            lookups: core::array::from_fn(|_| lookup::empty()),
+            lookups: Slots::new(lookup::empty()),
+            rtts: Slots::new(Rtt::ZERO),
             connections: [Connection::ZERO; C],
             opening: [Open::ZERO; C],
         })
+    }
+
+    /// The current question of the lookup in slot `slot`: what a queued
+    /// `Output::Query` with that slot asks.
+    pub fn question(&self, slot: u16) -> Question {
+        let at = slot as usize;
+        if at >= L {
+            return Question {
+                name: Name::ROOT,
+                qtype: 0,
+                qclass: 0,
+            };
+        }
+        let row = &self.lookups.rows[at];
+        Question {
+            name: row.current,
+            qtype: row.request.question.qtype,
+            qclass: row.request.question.qclass,
+        }
     }
 
     /// One input, at most one output (`Interface.Engine.step`).
@@ -528,7 +590,7 @@ impl<
 
     /// Outstanding lookups.
     pub fn lookups(&self) -> usize {
-        self.lookup_count
+        self.lookups.count
     }
 
     /// Live connections.
@@ -608,48 +670,8 @@ impl<
             self.connection_count,
             &table::KeyIs(key),
         );
-        self.drop_outputs(&table::Uses(key));
-        let mut at = 0;
-        while at < self.lookup_count {
-            if at < L {
-                lookup::lose(&mut self.lookups[at], key, self.now);
-            }
-            at += 1;
-        }
-    }
-
-    /// Keep the queued outputs `test` does not pick, in order.
-    fn drop_outputs<K: table::Test<Output>>(&mut self, test: &K) {
-        let mut left = self.output.len();
-        while left > 0 {
-            match self.output.pop() {
-                Some(output) => {
-                    if !test.test(&output) {
-                        let _ = self.output.push(output);
-                    }
-                }
-                None => {}
-            }
-            left -= 1;
-        }
-    }
-
-    /// Whether a queued output is one `test` picks. The queue goes round
-    /// once and keeps its order.
-    fn queued_any<K: table::Test<Output>>(&mut self, test: &K) -> bool {
-        let mut found = false;
-        let mut left = self.output.len();
-        while left > 0 {
-            match self.output.pop() {
-                Some(output) => {
-                    found = found | test.test(&output);
-                    let _ = self.output.push(output);
-                }
-                None => {}
-            }
-            left -= 1;
-        }
-        found
+        table::drop_outputs(&mut self.output, &table::Uses(key));
+        lookup::lose_all(&mut self.lookups, key, self.now);
     }
 
     /// Drop the pending opens from `local` to `remote`.
@@ -691,26 +713,28 @@ impl<
                 why: Failure::Timeout,
             });
         } else {
-            self.begin(request);
+            self.begin(&request);
         }
     }
 
     /// `beginLookup`.
-    fn begin(&mut self, request: Lookup<S>) {
-        if self.lookup_count < L {
-            self.lookups[self.lookup_count] = lookup::begin(
+    fn begin(&mut self, request: &Lookup<S>) {
+        let slot = self.lookups.free();
+        if slot < L {
+            lookup::begin(
+                &mut self.lookups.rows[slot],
                 request,
                 self.now,
                 self.config.work_limit,
                 self.config.udp_receive,
             );
-            self.lookup_count += 1;
+            self.lookups.take_free();
             self.client_credits += 2 * self.config.work_limit as u64 + 1;
         }
     }
 
     /// Whether an outstanding lookup has handle `handle`.
     fn handle_in_use(&self, handle: u64) -> bool {
-        table::any(&self.lookups, self.lookup_count, &table::HandleIs(handle))
+        self.lookups.any(&table::HandleIs(handle))
     }
 }
