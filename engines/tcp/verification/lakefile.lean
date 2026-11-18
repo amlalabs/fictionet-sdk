@@ -23,7 +23,7 @@ package tcpSpec where
     `TcpEngineSpec.SendReach, `TcpEngineSpec.SendSide, `TcpEngineSpec.SendHandlers,
     `TcpEngineSpec.SendStep, `TcpEngineSpec.SendRun, `TcpEngineSpec.WorkSort,
     `TcpEngineSpec.WorkBlocks, `TcpEngineSpec.WorkSize, `TcpEngineSpec.WorkSend,
-    `TcpEngineSpec.WorkRecv, `TcpEngineSpec.WorkStep,
+    `TcpEngineSpec.WorkRecv, `TcpEngineSpec.WorkStep, `TcpEngineSpec.WorkEngine,
     `TcpEngineSpec.Window, `TcpEngineSpec.Invariant, `TcpEngineSpec.Machine]
 
 -- The earlier local retain, proved equal to the shared first-copy-wins retain

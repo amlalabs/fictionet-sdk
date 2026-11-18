@@ -40,12 +40,13 @@ abbrev Keeps (t u : Tcb) : Prop :=
   u.receiveCapacity = t.receiveCapacity ∧
     (t.ready.length + t.held.length ≤ t.receiveCapacity →
       u.ready.length + u.held.length ≤ u.receiveCapacity) ∧
-    (Sep t.peerSacks → Sep u.peerSacks)
+    (Sep t.peerSacks → Sep u.peerSacks) ∧ u.rtt.ceiling = t.rtt.ceiling
 
-theorem Keeps.refl (t : Tcb) : Keeps t t := ⟨rfl, id, id⟩
+theorem Keeps.refl (t : Tcb) : Keeps t t := ⟨rfl, id, id, rfl⟩
 
 theorem Keeps.trans {t u v : Tcb} (tu : Keeps t u) (uv : Keeps u v) : Keeps t v :=
-  ⟨uv.1.trans tu.1, fun fits => uv.2.1 (tu.2.1 fits), fun s => uv.2.2 (tu.2.2 s)⟩
+  ⟨uv.1.trans tu.1, fun fits => uv.2.1 (tu.2.1 fits), fun s => uv.2.2.1 (tu.2.2.1 s),
+    uv.2.2.2.trans tu.2.2.2⟩
 
 theorem Keeps.fits {t u : Tcb} (k : Keeps t u) (fits : t.ReceiveFits) : u.ReceiveFits :=
   k.2.1 fits
@@ -54,56 +55,100 @@ theorem Keeps.fits {t u : Tcb} (k : Keeps t u) (fits : t.ReceiveFits) : u.Receiv
     them keeps them too. -/
 theorem Keeps.via {t u v : Tcb} (k : Keeps t u) (ready : v.ready = u.ready)
     (held : v.held = u.held) (cap : v.receiveCapacity = u.receiveCapacity)
-    (sacks : v.peerSacks = u.peerSacks) : Keeps t v := by
-  refine ⟨cap.trans k.1, fun fits => ?_, fun sep => ?_⟩
+    (sacks : v.peerSacks = u.peerSacks) (ceil : v.rtt.ceiling = u.rtt.ceiling) : Keeps t v := by
+  refine ⟨cap.trans k.1, fun fits => ?_, fun sep => ?_, ceil.trans k.2.2.2⟩
   · have := k.2.1 fits
     rw [ready, held, cap]
     exact this
   · rw [sacks]
-    exact k.2.2 sep
+    exact k.2.2.1 sep
 
 theorem flush_keeps (t : Tcb) (state : State) : Keeps t (flush t state) :=
-  ⟨rfl, fun _ => Nat.zero_le _, fun _ => sep_nil⟩
+  ⟨rfl, fun _ => Nat.zero_le _, fun _ => sep_nil, rfl⟩
 
 theorem returnToListen_keeps (t : Tcb) : Keeps t (returnToListen t) := by
-  refine ⟨rfl, fun fits => ?_, fun _ => sep_nil⟩
+  refine ⟨rfl, fun fits => ?_, fun _ => sep_nil, rfl⟩
   change t.ready.length + 0 ≤ t.receiveCapacity
   omega
 
+/-! The RTT state, and so the RTO ceiling, through `receiveData` (as `Scoreboard`'s peerSacks lemmas). -/
+
+theorem receiveUrgent_rtt (t : Tcb) (p : Segment) :
+    (receiveUrgent t p).1.rtt = t.rtt := by
+  unfold receiveUrgent
+  cases p.urgent <;> dsimp only
+  all_goals (try split_ifs)
+  all_goals rfl
+
+theorem receiveText_rtt (t : Tcb) (p : Segment) :
+    (receiveText t p).1.rtt = t.rtt := by
+  unfold receiveText
+  repeat' split
+  all_goals rfl
+
+theorem settleFin_rtt (u : Tcb) : (settleFin u).rtt = u.rtt := by
+  unfold settleFin
+  split <;> rfl
+
+theorem takeFin_rtt (t : Tcb) : (takeFin t).rtt = t.rtt := by
+  unfold takeFin
+  rw [settleFin_rtt]
+
+theorem receiveFin_rtt (t : Tcb) (p : Segment) :
+    (receiveFin t p).1.rtt = t.rtt := by
+  unfold receiveFin
+  dsimp only
+  split_ifs <;> first | rfl | exact takeFin_rtt t
+
+theorem primeFin_rtt (t : Tcb) (p : Segment) (u : Tcb) :
+    (primeFin t p u).1.rtt = u.rtt := by
+  unfold primeFin
+  split <;> rfl
+
+theorem receiveData_rtt (t : Tcb) (p : Segment) :
+    (receiveData t p).1.rtt = t.rtt := by
+  rw [← receiveDataW_result]
+  unfold receiveDataW
+  dsimp only
+  rw [receiveFin_rtt, receiveTextW_result, receiveText_rtt, primeFin_rtt,
+    receiveUrgent_rtt]
+
 theorem receiveData_keeps (t : Tcb) (p : Segment) : Keeps t (receiveData t p).1 :=
   ⟨receiveData_capacity t p, receiveData_fits t p,
-    fun sep => by rw [receiveData_peerSacks]; exact sep⟩
+    fun sep => by rw [receiveData_peerSacks]; exact sep, by rw [receiveData_rtt]⟩
 
 theorem deliver_keeps (t : Tcb) : Keeps t (deliver t).1 := by
-  refine ⟨?_, deliver_fits t, fun sep => by rw [deliver_peerSacks]; exact sep⟩
-  unfold deliver
-  dsimp only
-  split
-  · split <;> rfl
-  · rfl
+  refine ⟨?_, deliver_fits t, fun sep => by rw [deliver_peerSacks]; exact sep, ?_⟩
+  all_goals
+    unfold deliver
+    dsimp only
+    split
+    · split <;> rfl
+    · rfl
 
-theorem enterTimeWait_keeps (t : Tcb) : Keeps t (enterTimeWait t) := ⟨rfl, id, id⟩
+theorem enterTimeWait_keeps (t : Tcb) : Keeps t (enterTimeWait t) := ⟨rfl, id, id, rfl⟩
 
 theorem startSyn_keeps (t : Tcb) (iss : Int) (passive : Bool) :
-    Keeps t (startSyn t iss passive).1 := ⟨rfl, id, fun _ => sep_nil⟩
+    Keeps t (startSyn t iss passive).1 := ⟨rfl, id, fun _ => sep_nil, rfl⟩
 
 theorem negotiate_keeps (t : Tcb) (c : Choice) (p : Segment) : Keeps t (negotiate t c p) :=
-  ⟨rfl, id, id⟩
+  ⟨rfl, id, id, rfl⟩
 
-theorem updatePath_keeps (t : Tcb) (mtu : Nat) : Keeps t (updatePath t mtu) := ⟨rfl, id, id⟩
+theorem updatePath_keeps (t : Tcb) (mtu : Nat) : Keeps t (updatePath t mtu) := ⟨rfl, id, id, rfl⟩
 
 /-- Close a receive-storage obligation without unfolding any handler: an
     update of other fields, a termination, a return to LISTEN, or a
     hypothesis. -/
 macro "rsame" : tactic => `(tactic| first
   | with_reducible exact Keeps.refl _
-  | with_reducible exact (⟨rfl, id, id⟩ : Keeps _ _)
-  | with_reducible exact (⟨rfl, id, fun _ => sep_nil⟩ : Keeps _ _)
+  | with_reducible exact (⟨rfl, id, id, rfl⟩ : Keeps _ _)
+  | with_reducible exact (⟨rfl, id, fun _ => sep_nil, rfl⟩ : Keeps _ _)
   | with_reducible exact flush_keeps _ _
   | with_reducible exact returnToListen_keeps _
   | with_reducible exact enterTimeWait_keeps _
   | with_reducible exact updatePath_keeps _ _
-  | with_reducible assumption)
+  | with_reducible assumption
+  | exact (⟨rfl, id, id, rfl⟩ : Keeps _ _))
 
 /-- Every branch of a handler whose branches update other fields. -/
 macro "rleaf" : tactic => `(tactic| ((try dsimp only); repeat' (first | rsame | split)))
@@ -133,7 +178,7 @@ theorem takeTimestampSample_keeps (t : Tcb) (p : Segment) (ack : Int) :
 theorem ackAdvance_keeps (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
     Keeps t (ackAdvance t c p ack) := by
   have sampled := takeTimestampSample_keeps t p ack
-  refine ⟨?_, ?_, ackAdvance_sep t c p ack⟩
+  refine ⟨?_, ?_, ackAdvance_sep t c p ack, ?_⟩
   · unfold ackAdvance
     dsimp only
     split
@@ -144,6 +189,11 @@ theorem ackAdvance_keeps (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
     split
     · exact sampled.2.1
     · exact id
+  · unfold ackAdvance
+    dsimp only
+    split
+    · exact sampled.2.2.2
+    · rfl
 
 theorem ackWindow_keeps (t : Tcb) (p : Segment) (ack : Int) (u : Tcb) :
     Keeps u (ackWindow t p ack u) := by
@@ -227,7 +277,7 @@ theorem completeAck_keeps (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
   have hs : Keeps t started' := by
     simp only [started']
     split
-    · exact (ackStart_keeps t c ack).via rfl rfl rfl rfl
+    · exact (ackStart_keeps t c ack).via rfl rfl rfl rfl rfl
     · exact ackStart_keeps t c ack
   exact ((((hs.trans (receiveAck_keeps started' c p ack)).trans
     (retainedData_keeps t ack u.1)).trans (receiveData_keeps _ p)).trans
@@ -279,14 +329,14 @@ theorem receiveSegment_keeps (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (c
   repeat' (first
     | rsame
     | (with_reducible apply opened; first
-        | exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl rfl
-        | exact Keeps.via (Keeps.trans (flush_keeps t .listen) (negotiate_keeps _ c p)) rfl rfl rfl rfl)
-    | (with_reducible apply crossed; exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl rfl)
+        | exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl rfl rfl
+        | exact Keeps.via (Keeps.trans (flush_keeps t .listen) (negotiate_keeps _ c p)) rfl rfl rfl rfl rfl)
+    | (with_reducible apply crossed; exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl rfl rfl)
     | (with_reducible refine Keeps.trans ?_ (receiveData_keeps _ p)
        refine Keeps.trans ?_ (finishHandshake_keeps _ c)
-       refine Keeps.via (u := takeTimestampSample _ p _) ?_ rfl rfl rfl rfl
+       refine Keeps.via (u := takeTimestampSample _ p _) ?_ rfl rfl rfl rfl rfl
        refine Keeps.trans ?_ (takeTimestampSample_keeps _ p _)
-       exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl rfl)
+       exact Keeps.via (negotiate_keeps t c p) rfl rfl rfl rfl rfl)
     | split)
 
 theorem receiveIcmp_keeps (t : Tcb) (e : IcmpError) : Keeps t (receiveIcmp t e).1 := by
@@ -324,10 +374,10 @@ theorem poll_keeps (t : Tcb) (c : Choice) : Keeps t (poll t c).1 := by
   by_cases h4 : due t.now t.retransmitAt ∧ t.sndUna < t.sndNext
   · rw [ite_eq_left h4]
     dsimp only
-    refine Keeps.via (u := (retransmitHead _).1) ?_ rfl rfl rfl rfl
+    refine Keeps.via (u := (retransmitHead _).1) ?_ rfl rfl rfl rfl rfl
     refine Keeps.trans ?_ (retransmitHead_keeps _)
     -- RFC 2018 section 5.1: the timeout discards the scoreboard.
-    exact ⟨rfl, id, fun _ => sep_nil⟩
+    exact ⟨rfl, id, fun _ => sep_nil, by dsimp only; split <;> rfl⟩
   rw [ite_eq_right h4]
   by_cases h5 : due t.now t.ackDue
   · rw [ite_eq_left h5]
@@ -340,7 +390,7 @@ theorem poll_keeps (t : Tcb) (c : Choice) : Keeps t (poll t c).1 := by
   by_cases h7 : due t.now t.overrideAt
   · rw [ite_eq_left h7]
     dsimp only
-    refine Keeps.via (u := (dispatch _ c _).1) ?_ rfl rfl rfl rfl
+    refine Keeps.via (u := (dispatch _ c _).1) ?_ rfl rfl rfl rfl rfl
     refine Keeps.trans ?_ (dispatch_keeps _ c _)
     rsame
   rw [ite_eq_right h7]
@@ -379,7 +429,7 @@ theorem stepCore_keeps (t : Tcb) (c : Choice) (e : Event) : Keeps t (stepCore t 
     repeat' (first
       | rsame
       | exact reject_keeps t
-      | (apply sent; with_reducible exact (⟨rfl, id, id⟩ : Keeps _ _))
+      | (apply sent; with_reducible exact (⟨rfl, id, id, rfl⟩ : Keeps _ _))
       | split)
   | reset => exact abort_keeps t
   | segment a iss =>
@@ -387,7 +437,7 @@ theorem stepCore_keeps (t : Tcb) (c : Choice) (e : Event) : Keeps t (stepCore t 
     split
     · refine Keeps.trans ?_ (holdAcks_keeps _ _)
       dsimp only
-      refine Keeps.via (u := (receiveSegment _ c a.segment iss a.ce).1) ?_ rfl rfl rfl rfl
+      refine Keeps.via (u := (receiveSegment _ c a.segment iss a.ce).1) ?_ rfl rfl rfl rfl rfl
       refine Keeps.trans ?_ (receiveSegment_keeps _ c a.segment iss a.ce)
       refine Keeps.trans ?_ (updatePath_keeps _ _)
       rleaf
@@ -413,13 +463,13 @@ theorem stepCore_keeps (t : Tcb) (c : Choice) (e : Event) : Keeps t (stepCore t 
     simp only [stepCore]
     repeat' (first
       | rsame
-      | (refine Keeps.via (u := (dispatch (updatePath t mtu) c _).1) ?_ rfl rfl rfl rfl
+      | (refine Keeps.via (u := (dispatch (updatePath t mtu) c _).1) ?_ rfl rfl rfl rfl rfl
          exact Keeps.trans (updatePath_keeps t mtu) (dispatch_keeps _ c _))
       | split)
   | illegalOptions =>
     simp only [stepCore, quiet]
     repeat' (first | rsame | exact abort_keeps t | split)
-  | recover => exact (flush_keeps t .closed).via rfl rfl rfl rfl
+  | recover => exact (flush_keeps t .closed).via rfl rfl rfl rfl rfl
 
 theorem finishEffects_view (before t : Tcb) (effects : List Effect) :
     recvView (finishEffects before t effects).1 = recvView t := by
@@ -430,20 +480,30 @@ theorem finishEffects_view (before t : Tcb) (effects : List Effect) :
     cases effect <;> exact kept
   · rfl
 
+
+theorem finishEffects_rtt (before t : Tcb) (effects : List Effect) :
+    (finishEffects before t effects).1.rtt = t.rtt := by
+  unfold finishEffects
+  dsimp only
+  apply foldl_keeps (fun acc : Tcb × List Effect => acc.1.rtt = t.rtt)
+  · intro acc effect kept
+    cases effect <;> exact kept
+  · rfl
+
 theorem finalize_keeps (before after : Tcb) (c : Choice) (refresh : Bool) (effects : List Effect) :
     Keeps after (finalize before c refresh after effects).1 := by
   unfold finalize
   dsimp only
   have view := fun (b u : Tcb) (es : List Effect) => recvView_eq (finishEffects_view b u es)
   exact Keeps.via (Keeps.refl after) (view _ _ _).2.1 (view _ _ _).1 (view _ _ _).2.2
-    (finishEffects_peerSacks _ _ _)
+    (finishEffects_peerSacks _ _ _) (congrArg Rtt.ceiling (finishEffects_rtt _ _ _))
 
 theorem step_keeps (t : Tcb) (c : Choice) (time : Tick) (e : Event) :
     Keeps t (step t c time e).1 := by
   unfold step
   dsimp only
   refine Keeps.trans ?_ (finalize_keeps _ _ c _ _)
-  refine Keeps.trans (⟨rfl, id, id⟩ : Keeps t (advance t time)) ?_
+  refine Keeps.trans (⟨rfl, id, id, rfl⟩ : Keeps t (advance t time)) ?_
   split
   · exact Keeps.refl _
   · exact stepCore_keeps _ c e
@@ -516,7 +576,7 @@ theorem enqueue_receiveOk {C : Nat} (before : Engine) (result : Tcb × List Effe
 theorem step_receiveOk {C : Nat} (s : Engine) (c : Choice) (time : Tick) (e : Event)
     (ok : ReceiveOk C s) : ReceiveOk C (enqueue s (step s.tcb c time e)) := by
   have k := step_keeps s.tcb c time e
-  exact enqueue_receiveOk s _ ok ⟨k.1.trans ok.1.1, k.fits ok.1.2.1, k.2.2 ok.1.2.2⟩
+  exact enqueue_receiveOk s _ ok ⟨k.1.trans ok.1.1, k.fits ok.1.2.1, k.2.2.1 ok.1.2.2⟩
 
 theorem timerAdvance_receiveOk {C : Nat} {s next : Engine} {target : Tick}
     (run : TimerAdvance s target next) (ok : ReceiveOk C s) : ReceiveOk C next := by
@@ -554,6 +614,66 @@ theorem run_receiveOk {src : IssSource} (r : Run src) (n : Nat) :
   induction n with
   | zero => exact run_start_receiveOk r
   | succ n ih => exact engineStep_receiveOk (r.follows n) ih
+
+/-- The RTO ceiling of an engine: its TCB's and its saved TIME-WAIT TCB's. -/
+def CeilingOk (R : Option Tick) (e : Engine) : Prop :=
+  e.tcb.rtt.ceiling = R ∧ ∀ old, e.previousTimeWait = some old → old.rtt.ceiling = R
+
+theorem enqueue_ceilingOk {R : Option Tick} (before : Engine) (result : Tcb × List Effect)
+    (ok : CeilingOk R before) (kept : result.1.rtt.ceiling = R) :
+    CeilingOk R (enqueue before result) := by
+  have savedOk : ∀ old, savedOf before result = some old → old.rtt.ceiling = R := by
+    intro old h
+    unfold savedOf at h
+    split at h
+    · cases h
+      exact ok.1
+    · exact ok.2 old h
+  have resultOk : (restoredOf before result).1.rtt.ceiling = R := by
+    unfold restoredOf
+    split
+    · cases h : savedOf before result with
+      | none => exact kept
+      | some old => exact (enterTimeWait_keeps _).2.2.2.trans (savedOk old h)
+    · exact kept
+  obtain ⟨tcbEq, prevEq⟩ := enqueue_shape before result
+  refine ⟨?_, ?_⟩
+  · rw [tcbEq]
+    exact resultOk
+  · intro old h
+    rw [prevEq] at h
+    split at h
+    · exact savedOk old h
+    · cases h
+
+theorem step_ceilingOk {R : Option Tick} (s : Engine) (c : Choice) (time : Tick) (e : Event)
+    (ok : CeilingOk R s) : CeilingOk R (enqueue s (step s.tcb c time e)) :=
+  enqueue_ceilingOk s _ ok ((step_keeps s.tcb c time e).2.2.2.trans ok.1)
+
+theorem engineStep_ceilingOk {src : IssSource} {R : Option Tick} {s next : Engine} {input : Input}
+    {observation : Observation} (step : EngineStep src s input observation next)
+    (ok : CeilingOk R s) : CeilingOk R next := by
+  cases step with
+  | event e c _ _ _ _ => exact step_ceilingOk s c s.tcb.now e ok
+  | tick _ _ _ timers =>
+    cases timers with
+    | done _ _ _ => exact ok
+    | blocked _ _ _ _ _ => exact ok
+    | service s next _ c _ _ _ result _ =>
+      rw [result]
+      exact step_ceilingOk s c _ .poll ok
+  | drainIp => exact ok
+  | drainUser => exact ok
+
+/-- In every reachable state the RTO ceiling is the one the run was
+    configured with: no handler changes it. -/
+theorem run_ceiling {src : IssSource} (r : Run src) (n : Nat) :
+    CeilingOk (r.state 0).tcb.rtt.ceiling (r.state n) := by
+  induction n with
+  | zero =>
+    obtain ⟨_, _, _, _, previous⟩ := r.initial
+    exact ⟨rfl, fun old h => by rw [previous] at h; cases h⟩
+  | succ n ih => exact engineStep_ceilingOk (r.follows n) ih
 
 /-- In every reachable state the SACK scoreboard is separated, so an ACK
     reads at most one range per octet in flight

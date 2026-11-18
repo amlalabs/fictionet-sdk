@@ -82,7 +82,7 @@ theorem routedOf_fine {C S Y D : Nat} (t : Tcb) (a : Arrival) (h : Fine C S Y D 
   dsimp only
   split
   · exact h.next (h.1.of_view rfl)
-      (((ReceiveReach.Keeps.refl t).via rfl rfl rfl rfl).trans (ReceiveReach.updatePath_keeps _ _))
+      (((ReceiveReach.Keeps.refl t).via rfl rfl rfl rfl rfl).trans (ReceiveReach.updatePath_keeps _ _))
   · exact h.next (h.1.of_view rfl) (ReceiveReach.updatePath_keeps _ _)
 
 theorem stepCoreWork_le {C S Y D : Nat} (t : Tcb) (c : Choice) (e : Event)
@@ -102,7 +102,7 @@ theorem stepCoreWork_le {C S Y D : Nat} (t : Tcb) (c : Choice) (e : Event)
         have hl : Side S Y D (acceptedOf t) :=
           idleState_side t _ h.1 (by rw [hc]; rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         have := receiveSegmentWork_le (acceptedOf t) c syn false
-          (h.next hl ((ReceiveReach.Keeps.refl t).via rfl rfl rfl rfl)) (h.1.retained syn hs)
+          (h.next hl ((ReceiveReach.Keeps.refl t).via rfl rfl rfl rfl rfl)) (h.1.retained syn hs)
         omega
       · omega
     · omega
@@ -262,7 +262,7 @@ theorem finishFold_fine {C S Y D : Nat} (before : Tcb) (acc : Tcb × List Effect
     exact h.next (hist_side acc.1 _ (histAfter acc.1 (decorate before (wire before acc.1 raw) raw))
       (sacksAfter acc.1 (decorate before (wire before acc.1 raw) raw)) h.1 rfl ha.1 ha.2.1
       ha.2.2 (sacksAfter_ok before acc.1 raw h.1 plain))
-      ((ReceiveReach.Keeps.refl _).via rfl rfl rfl rfl)
+      ((ReceiveReach.Keeps.refl _).via rfl rfl rfl rfl rfl)
   | _ => exact h
 
 theorem reportBlocks_sq {B : Nat} (t : Tcb) (w : Bool) (h : size t ≤ B) :
@@ -418,7 +418,7 @@ theorem finalizeWork_le {C S Y D k : Nat} (before after : Tcb) (effects : List E
     finalizeWork before after effects ≤ (k + 3) * (40 * sq (bnd C S Y D) + k + 4) + 3 * k + 60 +
       22 * sq (bnd C S Y D) := by
   have hm : Fine C S Y D (markedOf before after) :=
-    h.next (h.1.of_view rfl) ((ReceiveReach.Keeps.refl _).via rfl rfl rfl rfl)
+    h.next (h.1.of_view rfl) ((ReceiveReach.Keeps.refl _).via rfl rfl rfl rfl rfl)
   have oa := adviceOf_out before after effects o
   have al := oa.1
   have f := finishEffectsW_le before (markedOf before after) (adviceOf before after effects) hm oa.2
@@ -479,7 +479,7 @@ theorem stepWork_le {C S Y D : Nat} (t : Tcb) (c : Choice) (time : Tick) (e : Ev
     (h : Fine C S Y D t) (fits : EventFits Y e) :
     stepWork t c time e ≤ stepBound C S Y D (eventCells e) t.rtt.ceiling := by
   have h0 : Fine C S Y D (advance t time) :=
-    h.next (advance_side t time h.1) ((ReceiveReach.Keeps.refl t).via rfl rfl rfl rfl)
+    h.next (advance_side t time h.1) ((ReceiveReach.Keeps.refl t).via rfl rfl rfl rfl rfl)
   have core : Fine C S Y (D + 12) (if quietBlocked (advance t time) e then
       (advance t time, [], false) else stepCore (advance t time) c e).1 ∧
       Out (S + 1) (12 + D) (if quietBlocked (advance t time) e then
@@ -489,7 +489,7 @@ theorem stepWork_le {C S Y D : Nat} (t : Tcb) (c : Choice) (time : Tick) (e : Ev
     · have s := stepCore_side _ c e h0.1 fits
       exact ⟨⟨s.1, (ReceiveReach.stepCore_keeps _ c e).1.trans h0.2.1,
         (ReceiveReach.stepCore_keeps _ c e).fits h0.2.2.1,
-        (ReceiveReach.stepCore_keeps _ c e).2.2 h0.2.2.2⟩, s.2⟩
+        (ReceiveReach.stepCore_keeps _ c e).2.2.1 h0.2.2.2⟩, s.2⟩
   have f := finalizeWork_le (advance t time) _ _ core.1 core.2
   have sc := stepCoreWork_le (advance t time) c e h0 fits
   have mono := sq_mono (bnd_mono (C := C) (S := S) (Y := Y) (show D ≤ D + 12 by omega))
