@@ -578,6 +578,44 @@ theorem read_varint_spec (buf : Slice U8) (start : Usize) :
 
 attribute [step] read_varint_spec
 
+/-- A varint with the one-octet tag consumes that octet and returns its value. -/
+theorem read_varint_octet_spec (buf : Slice U8) (pos : Usize) (byte : U8)
+    (inside : pos.val < buf.length) (atByte : Slice.index_usize buf pos = ok byte)
+    (small : byte.val < 64) :
+    read_varint buf pos ⦃ out =>
+      ∃ value cursor, out = some (value, cursor) ∧ value.val = byte.val ∧ cursor.val = pos.val + 1 ⦄ := by
+  unfold read_varint
+  dsimp only
+  have begins : ¬ pos ≥ Slice.len buf := by
+    have := Slice.len_val buf
+    scalar_tac
+  simp only [begins, ↓reduceIte, atByte, bind_ok]
+  step as ⟨bits, hv⟩
+  have zero : bits = 0#u8 := by
+    apply UScalar.eq_of_val_eq
+    simp [hv, Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt small]
+  subst bits
+  step as ⟨size, hs, _⟩
+  have one : size = 1#usize := by
+    apply UScalar.eq_of_val_eq
+    have bounded : 1 < Usize.size := by scalar_tac
+    simp [hs, Nat.mod_eq_of_lt bounded]
+  subst size
+  step as ⟨rest, hr⟩
+  have room : ¬ (1#usize : Usize) > rest := by
+    have := Slice.len_val buf
+    scalar_tac
+  have done (value : U64) : read_varint_loop buf pos 1#usize value 1#usize = ok value := by
+    rw [read_varint_loop.eq_1]
+    simp
+  simp only [room, ↓reduceIte, lift, bind_ok, done]
+  step as ⟨cursor, hc⟩
+  have value : (UScalar.cast .U64 (byte &&& 63#u8)).val = byte.val := by
+    simp only [UScalar.cast_val_eq, UScalarTy.numBits, UScalar.val_and]
+    change (byte.val &&& (2 ^ 6 - 1)) % 2 ^ 64 = byte.val
+    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt small, Nat.mod_eq_of_lt (by omega)]
+  exact ⟨_, cursor, rfl, value, by simpa using hc⟩
+
 /-! ## The ACK frame's ranges: the work bound -/
 
 theorem below_mono (s : PacketSpace) {x y : Nat} (h : x ≤ y) : below s x ≤ below s y := by

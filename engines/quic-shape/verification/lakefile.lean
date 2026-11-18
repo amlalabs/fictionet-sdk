@@ -20,6 +20,8 @@ package quicShapeProofs where
 @[default_target] lean_lib QuicPacketTimers
 @[default_target] lean_lib QuicPacketSize
 @[default_target] lean_lib QuicPacketSizeWitness
+@[default_target] lean_lib QuicAckSyntax
+@[default_target] lean_lib QuicAckSyntaxWitness
 
 @[default_target] lean_lib QuicStreamNamesFacts
 @[default_target] lean_lib QuicStreamAdmission
