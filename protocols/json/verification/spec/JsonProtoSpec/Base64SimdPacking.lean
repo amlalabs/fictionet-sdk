@@ -2,6 +2,7 @@ module
 
 public import JsonProtoSpec.Base64SimdBlocks
 public import JsonProtoSpec.Base64SimdWordArithmetic
+import Mathlib.Tactic.IntervalCases
 
 @[expose] public section
 
@@ -88,12 +89,21 @@ theorem encodeSextets_word (block : Lanes 16) (group : Nat) (room : 4 * group + 
     word_and _ _ _ room, word_or _ _ _ room, word_mapped _ _ _ room, word_repeated _ _ room]
   rfl
 
+private theorem decode_pair_word_eq (word : BitVec 32) :
+    (let lead := (word <<< 6) &&& 0x0fc00fc0#32
+     let trail := (word >>> 8) &&& 0x00ff003f#32
+     let pairs := lead ||| trail
+     (((pairs <<< 12) &&& 0x00fff000#32) ||| (pairs >>> 16))) = decodeWord word := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro bit bound
+  interval_cases bit <;> simp [decodeWord]
+
 /-- The pre-gather decoder circuit applies its packed-word circuit in each group. -/
 theorem decodePacked_word (sextets : Lanes 16) (group : Nat) (room : 4 * group + 3 < 16) :
     Lanes.word (decodePacked sextets) group = decodeWord (Lanes.word sextets group) := by
-  simp only [decodePacked, decodeWord, Lanes.shl32, Lanes.shr32,
+  simp only [decodePacked, Lanes.shl32, Lanes.shr32,
     word_and _ _ _ room, word_or _ _ _ room, word_mapped _ _ _ room, word_repeated _ _ room]
-  rfl
+  exact decode_pair_word_eq _
 
 private theorem highNibble_word (word : BitVec 32) (i : Nat) :
     (word >>> 4).toLEBytes[i]! &&& 15#8 = highNibble word.toLEBytes[i]! := by
