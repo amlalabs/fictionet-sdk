@@ -1,5 +1,6 @@
 //! Record validation and authenticated content staging.
 
+use alloc::{vec, vec::Vec};
 use fictionet_core::{Piece, Source};
 
 use crate::control::{Connection, Output};
@@ -89,15 +90,19 @@ pub struct RecordContent {
 
 /// A ready record kept over its complete original buffer range until delivery.
 pub struct ReadyRecord<B> {
-    /// Content and epoch of the authenticated or unprotected record.
-    pub content: RecordContent,
+    content: RecordContent,
     wire: Piece<B>,
 }
 
 impl<B> ReadyRecord<B> {
-    /// Recover the complete range for restoring the authenticated wire bytes
-    /// when delivery must wait for output room.
-    pub fn into_wire(self) -> Piece<B> {
+    /// The type, length and key of the staged content.
+    pub fn content(&self) -> &RecordContent {
+        &self.content
+    }
+
+    /// Recover the entire range of the opened buffer, including its header.
+    /// Protected content in the returned buffer is already decrypted.
+    pub fn into_opened_buffer(self) -> Piece<B> {
         self.wire
     }
 }
@@ -120,6 +125,76 @@ pub enum RecordDelivery<B> {
     Blocked(Piece<B>),
     /// The record is ready for application, alert or handshake processing.
     Ready(ReadyRecord<B>),
+}
+
+/// Reusable storage for checking a record while its original owner is held.
+pub struct RecordScratch {
+    bytes: Vec<u8>,
+}
+
+impl RecordScratch {
+    /// Allocate storage for the largest TLS 1.3 record envelope.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            bytes: vec![0; HEADER + CIPHERTEXT_LIMIT],
+        }
+    }
+}
+
+impl Default for RecordScratch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A staged record whose original wire image is still available for retry.
+pub struct RecordPreview<B> {
+    original: Piece<B>,
+    scratch: RecordScratch,
+    content: RecordContent,
+}
+
+impl<B> RecordPreview<B> {
+    /// The type, length and key of the staged content.
+    pub fn content(&self) -> &RecordContent {
+        &self.content
+    }
+
+    /// The plaintext content to use when checking delivery room.
+    pub fn payload(&self) -> &[u8] {
+        &self.scratch.bytes[HEADER..HEADER + self.content.content_bytes]
+    }
+
+    /// Return the untouched input and reuse the staging storage on the retry.
+    pub fn defer(self) -> (Piece<B>, RecordScratch) {
+        (self.original, self.scratch)
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>> RecordPreview<B> {
+    /// Transfer the inspected payload to its original backing after the
+    /// caller has reserved output space. The returned range owns the payload.
+    pub fn into_content(mut self) -> (RecordContent, Piece<B>, RecordScratch) {
+        let end = HEADER + self.content.content_bytes;
+        self.original.as_mut()[HEADER..end].copy_from_slice(&self.scratch.bytes[HEADER..end]);
+        let (content, payload) = ReadyRecord {
+            wire: self.original,
+            content: self.content,
+        }
+        .into_content();
+        (content, payload, self.scratch)
+    }
+}
+
+/// Record intake with storage returned for reuse on all completed paths.
+pub enum PreviewResult<B> {
+    /// Intake consumed or discarded the record, or issued a fatal alert.
+    Taken(RecordScratch),
+    /// The untouched record is held by the caller pending local Finished.
+    Blocked(Piece<B>, RecordScratch),
+    /// Checked content and its untouched original wire image.
+    Ready(RecordPreview<B>),
 }
 
 enum BodyCheck {
@@ -356,6 +431,7 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
 
     /// Stage checked plaintext or authenticate and open a protected record in
     /// place. Successful opening leaves the sequence unchanged for delivery.
+    /// Use [`Self::preview_record`] when delivery may wait for output room.
     pub fn receive_record_for_delivery(&mut self, wire: Piece<B>) -> RecordDelivery<B>
     where
         B: AsRef<[u8]> + AsMut<[u8]>,
@@ -364,6 +440,53 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
             RecordIntake::Taken => RecordDelivery::Taken,
             RecordIntake::Blocked(wire) => RecordDelivery::Blocked(wire),
             RecordIntake::Body { header, wire } => self.receive_checked_body(header, wire),
+        }
+    }
+
+    /// Stage a record for a delivery that may run out of output space. The
+    /// input owner is kept intact during authentication, including a trial
+    /// under the handshake key. The sequence number is committed by delivery.
+    pub fn preview_record(&mut self, wire: Piece<B>, scratch: RecordScratch) -> PreviewResult<B>
+    where
+        B: AsRef<[u8]>,
+    {
+        match self.receive_record_before_open(wire) {
+            RecordIntake::Taken => PreviewResult::Taken(scratch),
+            RecordIntake::Blocked(wire) => PreviewResult::Blocked(wire, scratch),
+            RecordIntake::Body { header, wire } => self.preview_checked_body(header, wire, scratch),
+        }
+    }
+
+    fn preview_checked_body(
+        &mut self,
+        header: Header,
+        wire: Piece<B>,
+        mut scratch: RecordScratch,
+    ) -> PreviewResult<B>
+    where
+        B: AsRef<[u8]>,
+    {
+        let original = wire.as_ref();
+        let record = &mut scratch.bytes[0..original.len()];
+        record.copy_from_slice(original);
+        let verdict = match self.read_state() {
+            ReadState::Open(session) => session.state.state.state.inspect_body(header, record),
+            _ => unreachable!("only an open read direction can admit a checked body"),
+        };
+        match verdict {
+            BodyCheck::Ready(content) => PreviewResult::Ready(RecordPreview {
+                original: wire,
+                scratch,
+                content,
+            }),
+            BodyCheck::RejectedEarly => {
+                self.skip_after_server_hello(header.length);
+                PreviewResult::Taken(scratch)
+            }
+            BodyCheck::Fatal(alert) => {
+                self.reject_checked_body(alert);
+                PreviewResult::Taken(scratch)
+            }
         }
     }
 
@@ -381,12 +504,18 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
         };
         match verdict {
             BodyCheck::Ready(content) => RecordDelivery::Ready(ReadyRecord { content, wire }),
-            BodyCheck::RejectedEarly => self.skip_after_server_hello(header.length),
-            BodyCheck::Fatal(alert) => self.reject_checked_body(alert),
+            BodyCheck::RejectedEarly => {
+                self.skip_after_server_hello(header.length);
+                RecordDelivery::Taken
+            }
+            BodyCheck::Fatal(alert) => {
+                self.reject_checked_body(alert);
+                RecordDelivery::Taken
+            }
         }
     }
 
-    fn skip_after_server_hello(&mut self, ciphertext_bytes: usize) -> RecordDelivery<B> {
+    fn skip_after_server_hello(&mut self, ciphertext_bytes: usize) {
         let result = match self.live_mut() {
             Some(session) => session
                 .state
@@ -396,17 +525,16 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
             None => unreachable!("a checked body belongs to a live endpoint"),
         };
         match result {
-            EarlyRecord::Skipped => RecordDelivery::Taken,
+            EarlyRecord::Skipped => (),
             EarlyRecord::LimitExceeded => self.reject_checked_body(10),
             EarlyRecord::ForDelivery => unreachable!("trial decryption rejected the record"),
         }
     }
 
-    fn reject_checked_body(&mut self, alert: u8) -> RecordDelivery<B> {
+    fn reject_checked_body(&mut self, alert: u8) {
         if self.abort(alert) {
-            RecordDelivery::Taken
-        } else {
-            unreachable!("a checked body belongs to a live endpoint")
+            return;
         }
+        unreachable!("a checked body belongs to a live endpoint")
     }
 }

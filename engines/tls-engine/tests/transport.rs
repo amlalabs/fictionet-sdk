@@ -3,8 +3,12 @@ use fictionet_engine_tls::control::{
     Connection, FramedRecord, Output, Progress, RecordAdmission, Side,
 };
 use fictionet_engine_tls::handshake::Epoch;
-use fictionet_engine_tls::read::{EarlyReception, OpenedWith, Read, ReadKey, RecordDelivery};
-use fictionet_engine_tls::record::{Aead, AlertRecord, NONCE, Traffic, UsageLimit, WriteKey};
+use fictionet_engine_tls::read::{
+    EarlyReception, OpenedWith, PreviewResult, Read, ReadKey, RecordDelivery, RecordScratch,
+};
+use fictionet_engine_tls::record::{
+    Aead, AlertRecord, HEADER, NONCE, Traffic, UsageLimit, WriteKey,
+};
 use fictionet_engine_tls::tickets::Tickets;
 use fictionet_engine_tls::transport::{Effect, ReadState, Session, Transport};
 use fictionet_engine_tls::write::{RecordIntake, Write};
@@ -233,11 +237,34 @@ impl Aead for KeyTag {
     }
 
     fn seal(&self, _: &[u8; NONCE], wire: &mut [u8], inner: usize) {
-        wire[5 + inner] = self.0;
+        wire[HEADER + inner] = self.0;
+        self.mask(wire, inner);
     }
 
     fn open(&self, _: &[u8; NONCE], wire: &mut [u8], inner: usize) -> bool {
-        wire[5 + inner] == self.0
+        if wire[HEADER + inner] != self.0 {
+            return false;
+        }
+        self.mask(wire, inner);
+        true
+    }
+}
+
+impl KeyTag {
+    fn mask(&self, wire: &mut [u8], inner: usize) {
+        for byte in &mut wire[HEADER..HEADER + inner] {
+            *byte ^= self.0;
+        }
+    }
+
+    fn record(&self, content: &[u8], kind: u8, padding: usize) -> Vec<u8> {
+        let mut wire = vec![0; HEADER + content.len() + 1 + padding + self.expansion()];
+        wire[HEADER..HEADER + content.len()].copy_from_slice(content);
+        Traffic::new(Self(self.0), [0; NONCE], UsageLimit::SequenceSpace)
+            .unwrap()
+            .seal(kind, &mut wire, content.len(), padding)
+            .unwrap();
+        wire
     }
 }
 
@@ -277,7 +304,10 @@ fn protected_endpoint(early: EarlyReception, early_key: Option<u8>) -> Protected
 #[test]
 fn accepted_early_uses_the_handshake_key_only_for_alerts() {
     let mut tls = protected_endpoint(EarlyReception::Accepted, Some(42));
-    let mut backing = Piece::new(vec![0xfa, 23, 3, 3, 0, 5, 1, 0, 21, 0, 81, 0xfb]);
+    let mut owned = vec![0xfa];
+    owned.extend(KeyTag(81).record(&[1, 0], 21, 1));
+    owned.push(0xfb);
+    let mut backing = Piece::new(owned);
     Source::<u8>::skip(&mut backing, 1);
     backing.truncate(10);
     let owner = backing.buffer().as_ptr();
@@ -303,14 +333,14 @@ fn accepted_early_uses_the_handshake_key_only_for_alerts() {
     assert_eq!(traffic.next_sequence(), Some(0));
     assert_eq!(read.early_key.as_ref().unwrap().next_sequence(), Some(0));
 
-    let application = Piece::new(vec![23, 3, 3, 0, 3, 7, 23, 42]);
+    let application = Piece::new(KeyTag(42).record(&[7], 23, 0));
     let RecordDelivery::Ready(ready) = tls.receive_record_for_delivery(application) else {
         panic!("the early key should open the application data");
     };
-    assert!(matches!(ready.content.opened_with, OpenedWith::Early));
+    assert!(matches!(ready.content().opened_with, OpenedWith::Early));
     assert_eq!(ready.into_content().1.as_ref(), [7]);
 
-    let wrong_kind = Piece::new(vec![23, 3, 3, 0, 3, 7, 23, 81]);
+    let wrong_kind = Piece::new(KeyTag(81).record(&[7], 23, 0));
     assert!(matches!(
         tls.receive_record_for_delivery(wrong_kind),
         RecordDelivery::Taken
@@ -330,16 +360,16 @@ fn rejected_early_trials_spend_only_the_budget_for_failed_authentication() {
     for n in 0..6 {
         assert!(tls.emit(Output::Protocol(n)).is_ok());
     }
-    let rejected = Piece::new(vec![23, 3, 3, 0, 3, 7, 23, 42]);
+    let rejected = Piece::new(KeyTag(42).record(&[7], 23, 0));
     assert!(matches!(
         tls.receive_record_for_delivery(rejected),
         RecordDelivery::Taken
     ));
-    let handshake = Piece::new(vec![23, 3, 3, 0, 3, 7, 22, 81]);
+    let handshake = Piece::new(KeyTag(81).record(&[7], 22, 0));
     let RecordDelivery::Ready(ready) = tls.receive_record_for_delivery(handshake) else {
         panic!("the handshake key should open the flight even with full output");
     };
-    assert!(matches!(ready.content.opened_with, OpenedWith::Regular));
+    assert!(matches!(ready.content().opened_with, OpenedWith::Regular));
     assert_eq!(ready.into_content().1.as_ref(), [7]);
     let ReadState::Open(live) = tls.read_state() else {
         panic!("the failed trial exhausted exactly the skip budget");
@@ -357,6 +387,49 @@ fn rejected_early_trials_spend_only_the_budget_for_failed_authentication() {
             21, 3, 3, 0, 2, 2, 10
         ]))))
     ));
+}
+
+#[test]
+fn preview_defers_with_the_original_ciphertext_and_reuses_the_owner() {
+    let mut tls = protected_endpoint(EarlyReception::Accepted, Some(42));
+    for value in 0..6 {
+        assert!(tls.emit(Output::Protocol(value)).is_ok());
+    }
+    let encrypted = KeyTag(81).record(&[1, 0], 21, 3);
+    let mut bytes = vec![0xfa];
+    bytes.extend_from_slice(&encrypted);
+    bytes.push(0xfb);
+    let mut wire = Piece::new(bytes);
+    wire.skip(1);
+    wire.truncate(encrypted.len());
+    let backing = wire.buffer().as_ptr();
+    let PreviewResult::Ready(preview) = tls.preview_record(wire, RecordScratch::new()) else {
+        panic!("handshake-key fallback must stage the alert");
+    };
+    assert!(!tls.output_room(1));
+    assert!(matches!(
+        preview.content().opened_with,
+        OpenedWith::HandshakeAlert
+    ));
+    assert_eq!(preview.payload(), [1, 0]);
+
+    let (retry, scratch) = preview.defer();
+    assert_eq!(retry.as_ref(), encrypted);
+    assert_eq!(retry.start(), 1);
+    assert_eq!(retry.buffer().as_ptr(), backing);
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Protocol(0)))
+    ));
+    let PreviewResult::Ready(preview) = tls.preview_record(retry, scratch) else {
+        panic!("the original record must authenticate on retry");
+    };
+    let (content, payload, _) = preview.into_content();
+    assert!(matches!(content.opened_with, OpenedWith::HandshakeAlert));
+    assert_eq!(payload.as_ref(), [1, 0]);
+    assert_eq!(payload.buffer().as_ptr(), backing);
+    assert_eq!(payload.buffer()[0], 0xfa);
+    assert_eq!(payload.buffer()[encrypted.len() + 1], 0xfb);
 }
 
 #[test]

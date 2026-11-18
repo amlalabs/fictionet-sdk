@@ -2,6 +2,7 @@ import TlsRustExporter
 import TlsRustAlerts
 import TlsRustOwned
 import TlsRustEarlySkip
+import TlsRustRecordPreview
 import TlsTicketExample
 import Timers
 
@@ -665,6 +666,118 @@ theorem record_for_delivery_unprotected_witness :
   exact ⟨session, start, next, target, built, by simp [
     read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery,
     read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open, intake], step⟩
+
+/-- Scratch is allocated by translated code and survives a fatal decision
+from the translated preview entry point on the supported initial client. -/
+theorem preview_unprotected_witness :
+    ∃ (session : HeaderSession) (start next : HeaderMachine) (target : TlsEngine.Endpoint)
+      (scratch : read.RecordScratch),
+      Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) ∧
+      read.RecordScratch.new = ok scratch ∧ scratch.bytes.length = 16645 ∧
+      read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record noInstalledKey
+        sliceRef start ⟨applicationWire, 0#usize, 6#usize⟩ scratch = ok (.Taken scratch, next) ∧
+      TlsEngine.Transition codec crypto config (TlsEngine.initial config)
+        (.input (.record (bytes applicationWire))) .silent target := by
+  obtain ⟨session, start, next, target, built, intake, step⟩ := unprotected_application_witness
+  obtain ⟨scratch, created, capacity⟩ := TableProofs.ok_of_spec RecordPreview.new_has_room
+  exact ⟨session, start, next, target, scratch, built, created, capacity, by simp [
+    read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record,
+    read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open, intake], step⟩
+
+private abbrev TrialSession := Session (Connection Own (write.Write Bool (read.Read Bool Unit))) Unit 4#usize
+private abbrev TrialMachine := ReadHeader.Endpoint Own Bool Unit Unit Unit 4#usize 16#usize
+
+/-- At the installed read keys the translated fallback opens a padded alert.
+Deferring returns the exact owner for another preview with the same bytes. -/
+theorem preview_fallback_retry_witness :
+    let wire : fictionet_core.piece.Piece Own := ⟨ReadBody.alertWire, 0#usize, 9#usize⟩
+    ∃ (sess : TrialSession) (start : TrialMachine) (scratch : read.RecordScratch)
+      (ready retry : read.RecordPreview Own) (part again : Slice U8),
+      Transport.new (Output Unit) 16#usize sess 0#u64 = ok (some start) ∧
+      read.RecordScratch.new = ok scratch ∧
+      read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record ReadBody.trialAead
+        sliceRef start wire scratch = ok (.Ready ready, start) ∧
+      ready.content.opened_with = .HandshakeAlert ∧ ready.payload = ok part ∧ bytes part = [1, 0] ∧
+      ready.defer = ok (wire, ready.scratch) ∧
+      read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record ReadBody.trialAead
+        sliceRef start wire ready.scratch = ok (.Ready retry, start) ∧
+      retry.content.opened_with = .HandshakeAlert ∧ retry.payload = ok again ∧ bytes again = [1, 0] := by
+  dsimp only
+  let wire : fictionet_core.piece.Piece Own := ⟨ReadBody.alertWire, 0#usize, 9#usize⟩
+  obtain ⟨rx, header, ⟨verdict, edited⟩, accepts, earlyKey, framed, opened, meaning⟩ := ReadBody.handshake_alert_witness
+  obtain ⟨content, result, pick, epoch, kind, size, extent, data⟩ := meaning
+  change verdict = .Ready content at result
+  subst verdict
+  have wireBytes : ReadBody.alertWire.length = 9 := rfl
+  have space : 5 + content.content_bytes.val ≤ edited.length := by
+    change content.content_bytes.val = 2 at size
+    change edited.length = ReadBody.alertWire.length at extent
+    omega
+  have visible : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef wire =
+      ok ReadBody.alertWire := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, wire,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, ReadBody.alertWire]
+  obtain ⟨tickets, _, _⟩ := setupTickets
+  obtain ⟨queue, empty, _⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
+  let session : TrialSession := ⟨⟨⟨.Server, none, false, false, false⟩, initialExporters,
+    ⟨.Plaintext, false, rx⟩⟩, tickets⟩
+  let start : TrialMachine := ⟨.Open session, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
+  have built : Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) := by
+    simp [Transport.new, SendCursor.new, empty, start]
+  obtain ⟨scratch, created, capacity⟩ := TableProofs.ok_of_spec RecordPreview.new_has_room
+  obtain ⟨decoded, ran, agrees, measured⟩ := TableProofs.ok_of_spec (decode_agrees ReadBody.alertWire)
+  have exactHeader : decoded = .Ok header := by simpa using ran.symm.trans framed
+  subst decoded
+  have raw : TlsEngine.decodeRecord (bytes ReadBody.alertWire) = .ok ⟨23, 771, [1, 0, 21, 0]⟩ := by decide +kernel
+  have tag : header.kind = 23#u8 := (ReadHeader.kind_eq _ _).mp
+    (congrArg Tls.TLSPlaintext.ctype (Except.ok.inj (agrees.trans raw)))
+  have width : header.length = 4#usize := by
+    apply UScalar.eq_of_val_eq
+    exact measured header rfl
+  have checked : read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open
+      ReadBody.trialAead sliceRef start wire = ok (.Body header wire, start) := by
+    simp [read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_before_server_hello,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_header,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_content_header,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.content_header_fault,
+      write.TransportSessionConnectionBWritePTOutputN.receive_record_prefix,
+      write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
+      write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
+      control.TransportSessionConnectionPTOutputN.frame_record,
+      control.TransportSessionConnectionPTOutputN.admit_record, Progress.reads_records,
+      Transport.read_state, Transport.live_mut, start, session, visible, framed,
+      read.Read.header_fault, read.Read.protection, read.header_fault, read.Read.skip_before_server_hello,
+      accepts, earlyKey, tag, width, record.CIPHERTEXT_LIMIT]
+  obtain ⟨ready, part, ran, defer, reuse, choose, payload, exactData⟩ := RecordPreview.checked_ready
+    ReadBody.trialAead sliceRef start session rfl header wire ReadBody.alertWire visible scratch
+    (by omega) content edited extent space opened
+  obtain ⟨retry, again, repeated, _, _, choseAgain, reopened, exactAgain⟩ := RecordPreview.checked_ready
+    ReadBody.trialAead sliceRef start session rfl header wire ReadBody.alertWire visible ready.scratch
+    (by omega) content edited extent space opened
+  exact ⟨session, start, scratch, ready, retry, part, again, built, created,
+    by change read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record
+         ReadBody.trialAead sliceRef start wire scratch = _
+       simp [read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record, checked, ran],
+    choose ▸ pick, payload, exactData.trans data, defer,
+    by change read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record
+         ReadBody.trialAead sliceRef start wire ready.scratch = _
+       simp [read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record, checked, repeated],
+    choseAgain ▸ pick, reopened, exactAgain.trans data⟩
+
+/-- The engine checks still permit a reserved CertificateVerify algorithm
+when its symbolic crypto provider accepts it. RFC 8701 section 3.1 forbids
+that selection independently of the verification provider. -/
+theorem grease_certificate_verify_passes_engine_checks :
+    Tls.IsGrease 0x0a0a ∧
+    TlsEngine.Good (TlsEngine.handshakeChecks codec crypto config
+      TlsEngine.HandshakeExample.afterCertificate .server (.certificateVerify ⟨0x0a0a, [1]⟩)) := by
+  refine ⟨by decide +kernel, ?_⟩
+  have legal := TlsEngine.HandshakeExample.receiveChecks.2.2.2.1
+  simpa [TlsEngine.handshakeChecks, TlsEngine.nextPhase, TlsEngine.HandshakeExample.afterCertificate,
+    TlsEngine.messageChecks, TlsEngine.cvChecks,
+    TlsEngine.HandshakeExample.verify, TlsEngine.HandshakeExample.crypto,
+    TlsEngine.legacySignature, TlsEngine.unallocatedSignature] using legal
 
 private def skipConfig : TlsEngine.Config := { config with side := .server, earlySkipLimit := 1 }
 

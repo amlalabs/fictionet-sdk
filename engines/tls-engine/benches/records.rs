@@ -8,8 +8,12 @@ use fictionet_crypto::{Aead as CryptoAead, Aes128Gcm};
 use fictionet_engine_tls::control::{CCS_RECORD, Connection, Output, Progress, Side};
 use fictionet_engine_tls::exporter::{Digest, ExportKey, Exporters, Hash};
 use fictionet_engine_tls::handshake::{Epoch, MessageFragment, Reassembly, Receiver};
-use fictionet_engine_tls::read::{EarlyReception, Read, ReadKey, RecordDelivery};
-use fictionet_engine_tls::record::{Aead, HEADER, NONCE, Traffic, UsageLimit, WriteKey};
+use fictionet_engine_tls::read::{
+    EarlyReception, PreviewResult, Read, ReadKey, RecordDelivery, RecordScratch,
+};
+use fictionet_engine_tls::record::{
+    Aead, CIPHERTEXT_LIMIT, HEADER, NONCE, Traffic, UsageLimit, WriteKey,
+};
 use fictionet_engine_tls::tickets::{Lifetime, Tickets};
 use fictionet_engine_tls::transport::{Effect, Session, Transport};
 use fictionet_engine_tls::write::{RecordIntake, Write};
@@ -329,10 +333,10 @@ fn receive_header(iterations: u64) {
     println!("{} bytes for the receiving endpoint", size_of_val(&tls));
 }
 
-fn receive_body(content_bytes: usize, iterations: u64) {
-    let cipher = || Aes(Aes128Gcm::new(&[7; 16]).unwrap());
-    let nonce = [9; NONCE];
-    let peer = cipher();
+type Receiving<B> =
+    Transport<Session<Connection<B, Write<Aes, Read<Aes, ()>>>, [u8; 64], 4>, Output<()>, 16>;
+
+fn receive_fixture<B>(traffic: Traffic<Aes>) -> Receiving<B> {
     let mut progress = Progress::new(Side::Server);
     progress.client_finished = true;
     progress.server_finished = true;
@@ -347,8 +351,7 @@ fn receive_body(content_bytes: usize, iterations: u64) {
                     state: Read {
                         key: ReadKey::Protected {
                             epoch: Epoch::Application(false),
-                            traffic: Traffic::new(cipher(), nonce, UsageLimit::SequenceSpace)
-                                .unwrap(),
+                            traffic,
                         },
                         early_key: None,
                         early: EarlyReception::Regular,
@@ -366,6 +369,15 @@ fn receive_body(content_bytes: usize, iterations: u64) {
     for _ in 0..16 {
         assert!(tls.emit(Output::Protocol(())).is_ok());
     }
+    tls
+}
+
+fn receive_body<const PREVIEW: bool>(content_bytes: usize, iterations: u64) {
+    let cipher = || Aes(Aes128Gcm::new(&[7; 16]).unwrap());
+    let nonce = [9; NONCE];
+    let peer = cipher();
+    let mut tls =
+        receive_fixture(Traffic::new(cipher(), nonce, UsageLimit::SequenceSpace).unwrap());
     assert!(content_bytes <= 16384);
     let inner_bytes = content_bytes + 1;
     let fragment_bytes = inner_bytes + peer.expansion();
@@ -373,10 +385,28 @@ fn receive_body(content_bytes: usize, iterations: u64) {
     let mut record = vec![121; HEADER + fragment_bytes];
     record[..HEADER].copy_from_slice(&[23, 3, 3, high, low]);
     record[HEADER + content_bytes] = 23;
+    let mut scratch = if PREVIEW {
+        peer.seal(&nonce, &mut record, inner_bytes);
+        Some(RecordScratch::new())
+    } else {
+        None
+    };
     let mut wire = Piece::new(&mut record[..]);
     let started = Instant::now();
     let before = ALLOCATIONS.load(Ordering::Relaxed);
     for _ in 0..iterations {
+        if PREVIEW {
+            let PreviewResult::Ready(preview) =
+                black_box(&mut tls).preview_record(black_box(wire), scratch.take().unwrap())
+            else {
+                panic!("the fixture ciphertext must authenticate");
+            };
+            black_box(preview.payload());
+            let (original, reusable) = preview.defer();
+            wire = original;
+            scratch = Some(reusable);
+            continue;
+        }
         // Restore the identical fixture ciphertext for the next uncommitted trial.
         peer.seal(&nonce, black_box(wire.as_mut()), inner_bytes);
         let RecordDelivery::Ready(ready) =
@@ -384,13 +414,20 @@ fn receive_body(content_bytes: usize, iterations: u64) {
         else {
             panic!("the fixture ciphertext must authenticate");
         };
-        black_box(&ready.content);
-        wire = ready.into_wire();
+        black_box(ready.content());
+        wire = ready.into_opened_buffer();
     }
     assert_eq!(ALLOCATIONS.load(Ordering::Relaxed), before);
     print_measurement(started, before, iterations);
     println!("{} bytes for the receiving endpoint", size_of_val(&tls));
     println!("{} bytes per traffic direction", size_of::<Traffic<Aes>>());
+    if PREVIEW {
+        println!(
+            "{} byte scratch handle, {} byte backing",
+            size_of::<RecordScratch>(),
+            HEADER + CIPHERTEXT_LIMIT
+        );
+    }
 }
 
 fn exporter(iterations: u64) {
@@ -473,7 +510,8 @@ fn main() {
         "ccs" => compatibility_ccs(iterations),
         "receive-ccs" => receive_ccs(iterations),
         "receive-header" => receive_header(iterations),
-        "receive-body" => receive_body(size, iterations),
+        "receive-body" => receive_body::<false>(size, iterations),
+        "receive-preview" => receive_body::<true>(size, iterations),
         "exporter" => exporter(iterations),
         "driver" => {
             let started = Instant::now();

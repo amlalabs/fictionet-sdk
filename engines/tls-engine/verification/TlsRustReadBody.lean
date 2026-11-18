@@ -22,6 +22,15 @@ def Ready (openedWith : OpenedWith) (epoch : Epoch) (kind : UInt8) (content : Tl
     byte info.kind = kind ∧ info.content_bytes.val = content.length ∧
     result.2.length = wire.length ∧ Open.segment result.2 5 (5 + info.content_bytes.val) = content
 
+/-- The successful checked-body result exposes the slice computed by the
+same pure inspection whether the engine opens in place or into scratch. -/
+def Inspected {A S : Type} (inst : Aead A) (rx : Read A S) (header : Header)
+    (wire : Slice U8) (content : RecordContent) (payload : Slice U8) : Prop :=
+  ∃ edited,
+    Read.inspect_body inst rx header wire = ok (.Ready content, edited) ∧
+    edited.length = wire.length ∧ 5 + content.content_bytes.val ≤ edited.length ∧
+    Open.segment edited 5 (5 + content.content_bytes.val) = bytes payload
+
 theorem Ready.narrows {withKey : OpenedWith} {epoch : Epoch} {kind : UInt8} {content : Tls.Bytes}
     {wire edited : Slice U8} {body : RecordContent} (header : 5 ≤ wire.length)
     (ready : Ready withKey epoch kind content wire (.Ready body, edited)) :
@@ -658,6 +667,7 @@ theorem receive_checked_plaintext (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (
       ReadyRecord.into_content reader ready = ok (ready.content, payload) ∧
       payload.bytes = wire.bytes ∧ payload.start.val = wire.start.val + 5 ∧
       Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader payload = ok part ∧
+      Inspected inst session.state.state.state header held.wire ready.content part ∧
       ∀ d effects, TlsEngine.Deliver w k cfg spec.connection (byte ready.content.kind) (bytes part) d effects →
         TlsEngine.ReceiveRecord w k cfg spec.connection (Receive.framedPlaintext header held.wire) d effects := by
   let content : RecordContent := ⟨header.kind, header.length, .Plaintext, .Plaintext⟩
@@ -681,7 +691,8 @@ theorem receive_checked_plaintext (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (
       simp [bytes, Slice.length] at extent ⊢
       omega
     simp [content, Open.segment, Receive.framedPlaintext, size]
-  refine ⟨⟨content, wire⟩, body, part, ?_, rfl, rfl, ?_, ?_, start, visible, ?_⟩
+  refine ⟨⟨content, wire⟩, body, part, ?_, rfl, rfl, ?_, ?_, start, visible,
+    ⟨held.wire, inspection, rfl, by change 5 + header.length.val ≤ _; omega, view.symm⟩, ?_⟩
   · simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body, Transport.read_state,
       openRust, held.borrowed, inspection, held.unchanged]
   · simpa only [held.unchanged] using extract
@@ -727,6 +738,7 @@ theorem receive_checked_regular (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (in
           payload.bytes = ready.wire.bytes ∧ payload.start.val = wire.start.val + 5 ∧
           payload.end.val = payload.start.val + ready.content.content_bytes.val ∧
           Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader payload = ok part ∧
+          Inspected inst session.state.state.state header held.wire ready.content part ∧
           ∀ d effects,
             TlsEngine.Deliver w k cfg (TlsEngine.bumpRead cfg { spec.connection with earlySkipEnded := true })
               (byte ready.content.kind) (bytes part) d effects →
@@ -778,8 +790,9 @@ theorem receive_checked_regular (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (in
       omega
     obtain ⟨body, view, extract, owns, start, stop, readable, bytesRead⟩ :=
       Owned.ready_record_content held edited kept content fits
+    have editedFits : 5 + content.content_bytes.val ≤ edited.length := kept.symm ▸ fits
     refine ⟨.Ready ⟨content, held.commit edited⟩, rust, ?_, rfl, picked, atEpoch, body, view, extract,
-      owns, start, stop, readable, ?_⟩
+      owns, start, stop, readable, ⟨edited, openedBody, kept, editedFits, bytesRead.symm⟩, ?_⟩
     · simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body, Transport.read_state,
         openRust, held.borrowed, openedBody]
     · intro d effects step
@@ -821,6 +834,7 @@ theorem receive_checked_early (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst
           payload.bytes = ready.wire.bytes ∧ payload.start.val = wire.start.val + 5 ∧
           payload.end.val = payload.start.val + ready.content.content_bytes.val ∧
           Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader payload = ok part ∧
+          Inspected inst session.state.state.state header held.wire ready.content part ∧
           match ready.content.opened_with with
           | .Early => ready.content.epoch = .Early ∧ ∀ d effects,
               TlsEngine.Deliver w k cfg (TlsEngine.bumpRead cfg { spec.connection with earlySkipEnded := true })
@@ -863,8 +877,9 @@ theorem receive_checked_early (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst
       obtain ⟨selected, epoch, tag, kept, fits, octets'⟩ := path.1.narrows (by omega)
       obtain ⟨body, part, extract, owns, start, stop, visible, bytesRead⟩ :=
         Owned.ready_record_content held edited kept content fits
+      have editedFits : 5 + content.content_bytes.val ≤ edited.length := kept.symm ▸ fits
       refine ⟨.Ready ⟨content, held.commit edited⟩, rust, staged, rfl, body, part, extract,
-        owns, start, stop, visible, ?_⟩
+        owns, start, stop, visible, ⟨edited, ran, kept, editedFits, bytesRead.symm⟩, ?_⟩
       simp only [selected]
     · refine ⟨epoch, ?_⟩
       intro d effects step
@@ -879,7 +894,7 @@ end OwnedRegular
 
 section Witness
 
-private def trialAead : Aead Bool where
+def trialAead : Aead Bool where
   expansion _ := ok 0#usize
   «seal» _ _ wire _ := ok wire
   «open» enabled _ wire _ := ok (enabled, wire)
@@ -898,7 +913,7 @@ private theorem trial_opens (enabled : Bool) : Open.Opens trialAead enabled 0 (t
     cases enabled <;> simp [trialDecrypt] at equal
     simp [equal]
 
-private def alertWire : Slice U8 :=
+def alertWire : Slice U8 :=
   Slice.from [23#u8, 3#u8, 3#u8, 0#u8, 4#u8, 1#u8, 0#u8, 21#u8, 0#u8] (by scalar_tac)
 
 /-- Pass a real record envelope through the translated decoder and read-key
@@ -906,7 +921,7 @@ dispatch. The fixture early key fails, the handshake key accepts, and the
 decoded content is the two alert octets under the handshake epoch. -/
 theorem handshake_alert_witness :
     ∃ r : Read Bool Unit, ∃ (header : Header) (result : BodyCheck × Slice U8),
-      r.early = .Accepted ∧
+      r.early = .Accepted ∧ r.early_key.isSome = true ∧
       record.decode alertWire = ok (.Ok header) ∧
       Read.inspect_body trialAead r header alertWire = ok result ∧
       Ready .HandshakeAlert .Handshake 21 [1, 0] alertWire result := by
@@ -943,7 +958,7 @@ theorem handshake_alert_witness :
       alertWire header extent)
   have short : ¬ 16385 < (bytes alertWire).length - 5 := by decide +kernel
   have split : TlsEngine.splitInner ((bytes alertWire).drop 5) = some (21, [1, 0]) := by decide +kernel
-  exact ⟨r, header, result, rfl, ranDecode, ran,
+  exact ⟨r, header, result, rfl, rfl, ranDecode, ran,
     by simpa [inspectResult, r, Primary, early, cleartext, trialDecrypt, Fallback, fallbackClear,
       regular, short, split] using agreed⟩
 
