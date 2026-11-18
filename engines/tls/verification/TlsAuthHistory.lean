@@ -441,6 +441,7 @@ theorem StepL.authHeld {c d : State} {input : Input} {effects : List Effect}
     exact held.keep (d := sentFlight c planned sent) (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)
   | abortNegotiation _ _ _ _ _ _ abort => exact abort.authHeld inv snap
   | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
+  | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
   | share => exact inv.quiet rfl (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap
   | application d _ _ _ _ _ _ sent =>
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f, AKeeps.write sent.same⟩) snap
