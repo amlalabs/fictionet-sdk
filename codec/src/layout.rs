@@ -16,16 +16,16 @@ use crate::parse::{
 };
 
 impl From<UintError> for Flaw {
-    fn from(found: UintError) -> Flaw {
+    fn from(found: UintError) -> Self {
         match found {
-            UintError::Large => Flaw::Long,
-            UintError::Cut => Flaw::Cut,
+            UintError::Large => Self::Long,
+            UintError::Cut => Self::Cut,
         }
     }
 }
 
 impl From<Infallible> for Flaw {
-    fn from(never: Infallible) -> Flaw {
+    fn from(never: Infallible) -> Self {
         match never {}
     }
 }
@@ -38,7 +38,7 @@ pub trait Layout<'a> {
     /// Each way bytes can fail to be a value, or a value to be written.
     type Error: From<Flaw>;
     /// The state machine that reads one value.
-    type Parser: Parse<Out = Self::Value, Error: Into<Self::Error>> + crate::parse::Bytewise;
+    type Parser: Parse<Out = Self::Value, Error: Into<Self::Error>> + Bytewise;
     /// The state machine that writes one value. It borrows the bytes that
     /// payload spans are counted in.
     type Emitter: Emit;
@@ -51,12 +51,26 @@ pub trait Layout<'a> {
     /// An emitter with all of `value` left to write. The value's spans are
     /// counted in `bytes`. A value its parser would refuse is refused
     /// here, so the emitter cannot fail.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Self::Error` for a value its parser would refuse. The wire
+    /// types here give [`Flaw::Span`] when a span is outside `bytes`, and
+    /// [`Flaw::Size`] when a value does not fit its field, such as a
+    /// payload too long for its length or a list that does not hold its
+    /// count of items. The rules a layout declares give errors of their
+    /// own.
     fn emitter(value: &Self::Value, bytes: &'a [u8]) -> Result<Self::Emitter, Self::Error>;
 
     /// The count of bytes `value` is written in.
     fn size(value: &Self::Value) -> usize;
 
     /// The value with its spans counted from a point `by` bytes earlier.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Flaw::Long`] when a moved span would end past
+    /// `usize::MAX`.
     fn shifted(value: Self::Value, by: usize) -> Result<Self::Value, Flaw>;
 
     /// Shows `value` to a output, as the field `name`. The value's first
@@ -68,6 +82,7 @@ pub trait Layout<'a> {
 
 /// The span of `size` bytes from position `at`.
 #[doc(hidden)]
+#[must_use]
 pub const fn span_at(at: usize, size: usize) -> Span {
     Span {
         start: at,
@@ -84,29 +99,29 @@ fn payload(span: Span, bytes: &[u8]) -> Value<'_> {
 }
 
 impl<'a> Layout<'a> for u8 {
-    type Value = u8;
+    type Value = Self;
     type Error = Flaw;
-    type Parser = Uint<1, crate::parse::Be, u8>;
+    type Parser = Uint<1, crate::parse::Be, Self>;
     type Emitter = PutUint<1, crate::parse::Be>;
-    const EMPTY: u8 = 0;
+    const EMPTY: Self = 0;
 
     fn parser() -> Self::Parser {
         Uint::new()
     }
 
-    fn emitter(value: &u8, _: &'a [u8]) -> Result<Self::Emitter, Flaw> {
+    fn emitter(value: &Self, _: &'a [u8]) -> Result<Self::Emitter, Flaw> {
         Ok(PutUint::new(u64::from(*value)))
     }
 
-    fn size(_: &u8) -> usize {
+    fn size(_: &Self) -> usize {
         1
     }
 
-    fn shifted(value: u8, _: usize) -> Result<u8, Flaw> {
+    fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
         Ok(value)
     }
 
-    fn show<V: View>(value: &u8, name: Name, at: usize, _: &[u8], output: &mut V) {
+    fn show<V: View>(value: &Self, name: Name, at: usize, _: &[u8], output: &mut V) {
         output.field(name, span_at(at, 1), Value::Number(u128::from(*value)));
     }
 }
@@ -223,28 +238,26 @@ where
         if self.given {
             return;
         }
-        if self.left.is_none() {
-            match self.length.next() {
-                Some(found) => match found {
-                    Ok(fed) => match fed {
-                        Fed::Last(length) => match count_of(length.wide()) {
-                            Some(count) => {
-                                self.count = count;
-                                self.left = Some(count);
-                            }
-                            None => {
-                                self.out = Some(Err(Flaw::Long));
-                                self.given = true;
-                            }
-                        },
-                        Fed::More(_) => {}
-                    },
-                    Err(failure) => {
-                        self.out = Some(Err(failure.into()));
-                        self.given = true;
+        if self.left.is_none()
+            && let Some(found) = self.length.next()
+        {
+            match found {
+                Ok(fed) => match fed {
+                    Fed::Last(length) => {
+                        if let Some(count) = count_of(length.wide()) {
+                            self.count = count;
+                            self.left = Some(count);
+                        } else {
+                            self.out = Some(Err(Flaw::Long));
+                            self.given = true;
+                        }
                     }
+                    Fed::More(_) => {}
                 },
-                None => {}
+                Err(failure) => {
+                    self.out = Some(Err(failure.into()));
+                    self.given = true;
+                }
             }
         }
         if !self.given && matches!(self.left, Some(0)) {
@@ -368,13 +381,11 @@ where
     }
 
     fn emitter(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter, Flaw> {
-        let payload = match value.of(bytes) {
-            Some(payload) => payload,
-            None => return Err(Flaw::Span),
+        let Some(payload) = value.of(bytes) else {
+            return Err(Flaw::Span);
         };
-        let length = match narrow::<P::Value>(payload.len() as u64) {
-            Some(length) => length,
-            None => return Err(Flaw::Size),
+        let Some(length) = narrow::<P::Value>(payload.len() as u64) else {
+            return Err(Flaw::Size);
         };
         match P::emitter(&length, bytes) {
             Ok(head) => Ok(Seq::new(head, PutBytes::new(payload))),
@@ -438,12 +449,11 @@ impl Bytewise for Tail {
         if self.full() {
             return;
         }
-        match self.len.checked_add(1) {
-            Some(len) => self.len = len,
-            None => {
-                self.out = Some(Err(Flaw::Long));
-                self.given = true;
-            }
+        if let Some(len) = self.len.checked_add(1) {
+            self.len = len;
+        } else {
+            self.out = Some(Err(Flaw::Long));
+            self.given = true;
         }
     }
 
@@ -524,7 +534,7 @@ impl<'a> Layout<'a> for ToEnd {
     }
 
     fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], output: &mut V) {
-        ToEnd::show_fields(value, name, at, bytes, output);
+        Self::show_fields(value, name, at, bytes, output);
     }
 }
 
@@ -560,11 +570,12 @@ pub struct List<T> {
 
 impl<T> List<T> {
     /// A list of no values.
-    pub const EMPTY: List<T> = List::new(Span::EMPTY, 0);
+    pub const EMPTY: Self = Self::new(Span::EMPTY, 0);
 
     /// The list of `count` values whose bytes are at `span`.
+    #[must_use]
     pub const fn new(span: Span, count: usize) -> Self {
-        List {
+        Self {
             span,
             count,
             item: PhantomData,
@@ -574,6 +585,7 @@ impl<T> List<T> {
 
 impl<T: Layout<'static>> List<T> {
     /// The values, read from `bytes`, which the list's span is counted in.
+    #[must_use]
     pub fn items<'a>(&self, bytes: &'a [u8]) -> Items<'a, T, T::Parser> {
         Items {
             parser: T::parser(),
@@ -640,18 +652,17 @@ impl<T: Layout<'static>> Iterator for Items<'_, T, T::Parser> {
         self.parser.reset();
         let mut piece = Piece::new(Borrowed(self.rest));
         self.parser.step(Time(0), &mut piece);
-        let out = match self.parser.next() {
-            Some(out) => out,
-            None => {
-                match self.parser.end() {
-                    Ok(()) => {}
-                    Err(_) => return None,
-                }
-                let Some(out) = self.parser.next() else {
-                    return None;
-                };
-                out
+        let out = if let Some(out) = self.parser.next() {
+            out
+        } else {
+            match self.parser.end() {
+                Ok(()) => {}
+                Err(_) => return None,
             }
+            let Some(out) = self.parser.next() else {
+                return None;
+            };
+            out
         };
         let Ok(Fed::Last(value)) = out else {
             return None;
@@ -680,7 +691,10 @@ pub struct Listed<T, P, E> {
     out: Option<Result<Fed<List<T>>, E>>,
 }
 impl<T: Layout<'static>> Listed<T, T::Parser, T::Error> {
-    pub fn set_count(&mut self, count: usize) {
+    /// Sets how many items the list holds, so the parser stops after that
+    /// many. Without a count it reads items until the input ends.
+    /// `layout!` calls it with the value of the field that holds the count.
+    pub const fn set_count(&mut self, count: usize) {
         self.count = Some(count);
     }
     fn finish(&mut self) {
@@ -741,19 +755,16 @@ impl<T: Layout<'static>> Bytewise for Listed<T, T::Parser, T::Error> {
             return;
         }
         self.part.byte(byte);
-        match (self.used.checked_add(1), self.inside.checked_add(1)) {
-            (Some(used), Some(inside)) => {
-                self.used = used;
-                self.inside = inside;
-                if let Err(error) = self.settle() {
-                    self.out = Some(Err(error));
-                    self.given = true;
-                }
-            }
-            _ => {
-                self.out = Some(Err(Flaw::Long.into()));
+        if let (Some(used), Some(inside)) = (self.used.checked_add(1), self.inside.checked_add(1)) {
+            self.used = used;
+            self.inside = inside;
+            if let Err(error) = self.settle() {
+                self.out = Some(Err(error));
                 self.given = true;
             }
+        } else {
+            self.out = Some(Err(Flaw::Long.into()));
+            self.given = true;
         }
     }
 
@@ -788,11 +799,11 @@ impl<T: Layout<'static>> SM<u8> for Listed<T, T::Parser, T::Error> {
 }
 impl<T: Layout<'static>> Source<Result<Fed<List<T>>, T::Error>> for Listed<T, T::Parser, T::Error> {
     fn next(&mut self) -> Option<Result<Fed<List<T>>, T::Error>> {
-        if !self.given {
-            if let Err(error) = self.settle() {
-                self.out = Some(Err(error));
-                self.given = true;
-            }
+        if !self.given
+            && let Err(error) = self.settle()
+        {
+            self.out = Some(Err(error));
+            self.given = true;
         }
         self.out.take()
     }
@@ -913,7 +924,7 @@ impl<'a, T: Layout<'static>> Layout<'a> for ListOf<T> {
 
     /// A group with each value inside it, named by its place.
     fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], output: &mut V) {
-        ListOf::<T>::show_fields(value, name, at, bytes, output);
+        Self::show_fields(value, name, at, bytes, output);
     }
 }
 
@@ -965,15 +976,14 @@ pub fn take<T: Layout<'static>>(
             Err(failure) => return Err(Stop::Part(failure.into())),
         }
     }
-    match part.next() {
-        Some(found) => match found {
+    if let Some(found) = part.next() {
+        match found {
             Ok(fed) => match fed {
                 Fed::Last(found) => return Ok(Some(found)),
                 Fed::More(_) => {}
             },
             Err(failure) => return Err(Stop::Part(failure.into())),
-        },
-        None => {}
+        }
     }
     if !closing | (untouched & !boundary) {
         Ok(None)
@@ -1005,10 +1015,7 @@ pub fn field<T: Layout<'static>, E: From<T::Error> + From<Flaw>>(
             };
         }
     };
-    let found = match found {
-        Some(found) => found,
-        None => return Ok(None),
-    };
+    let Some(found) = found else { return Ok(None) };
     match T::shifted(found, base) {
         Ok(found) => Ok(Some(found)),
         Err(flaw) => Err(E::from(flaw)),
@@ -1090,6 +1097,33 @@ impl<A: Parse + Bytewise, B: Parts> Parts for (A, B) {
     }
 }
 
+/// Where [`Wires::show`] is in a struct layout's fields: the field names,
+/// the place `nth` of the field being shown, and the bits of `opens` and
+/// `covered` from that field on.
+#[doc(hidden)]
+pub struct FieldPlace<'a> {
+    /// The names of the fields, in order.
+    pub names: &'a [&'static str],
+    /// The place of the field being shown.
+    pub nth: usize,
+    /// A bit for each field from this one on: whether it is a length.
+    pub opens: u64,
+    /// A bit for each field from this one on: whether a length covers it.
+    pub covered: u64,
+}
+
+impl FieldPlace<'_> {
+    /// The place of the field after this one.
+    const fn next(&self) -> Self {
+        Self {
+            names: self.names,
+            nth: self.nth.saturating_add(1),
+            opens: self.opens >> 1,
+            covered: self.covered >> 1,
+        }
+    }
+}
+
 /// The wire types of a struct layout's fields, as nested pairs: `(A, (B,
 /// ()))`. A value of each, the lengths among them, is `Values`. `opens`
 /// and `covered` hold a bit for each
@@ -1114,15 +1148,11 @@ pub trait Wires {
     /// Each value with its spans counted from a point `by` bytes earlier.
     fn shifted(values: Self::Values, by: usize) -> Result<Self::Values, Flaw>;
 
-    /// Shows each value, the first at position `at` and named by `names`
-    /// from place `nth`. A length shows the size of what it covers.
-    #[allow(clippy::too_many_arguments)]
+    /// Shows each value, the first at position `at` and named as `fields`
+    /// says. A length shows the size of what it covers.
     fn show<V: View>(
         values: &Self::Values,
-        names: &[&'static str],
-        nth: usize,
-        opens: u64,
-        covered: u64,
+        fields: &FieldPlace<'_>,
         at: usize,
         bytes: &[u8],
         output: &mut V,
@@ -1133,33 +1163,23 @@ impl Wires for () {
     type Values = ();
     const EMPTY: () = ();
 
-    fn size(_: &()) -> usize {
+    fn size((): &()) -> usize {
         0
     }
 
-    fn covered(_: &(), _: u64) -> usize {
+    fn covered((): &(), _: u64) -> usize {
         0
     }
 
-    fn length(_: &(), _: usize, _: u64) -> usize {
+    fn length((): &(), _: usize, _: u64) -> usize {
         0
     }
 
-    fn shifted(_: (), _: usize) -> Result<(), Flaw> {
+    fn shifted((): (), _: usize) -> Result<(), Flaw> {
         Ok(())
     }
 
-    fn show<V: View>(
-        _: &(),
-        _: &[&'static str],
-        _: usize,
-        _: u64,
-        _: u64,
-        _: usize,
-        _: &[u8],
-        _: &mut V,
-    ) {
-    }
+    fn show<V: View>((): &(), _: &FieldPlace<'_>, _: usize, _: &[u8], _: &mut V) {}
 }
 
 impl<W: Layout<'static>, R: Wires> Wires for (W, R) {
@@ -1197,43 +1217,22 @@ impl<W: Layout<'static>, R: Wires> Wires for (W, R) {
 
     fn show<V: View>(
         values: &Self::Values,
-        names: &[&'static str],
-        nth: usize,
-        opens: u64,
-        covered: u64,
+        fields: &FieldPlace<'_>,
         at: usize,
         bytes: &[u8],
         output: &mut V,
     ) {
-        let name = field_name(names, nth);
+        let name = field_name(fields.names, fields.nth);
         let size = <W as Layout<'static>>::size(&values.0);
-        let next = nth.saturating_add(1);
+        let next = fields.next();
         let after = at.saturating_add(size);
-        if opens & 1 != 0 {
-            let length = R::covered(&values.1, covered >> 1);
+        if fields.opens & 1 != 0 {
+            let length = R::covered(&values.1, next.covered);
             output.field(name, span_at(at, size), Value::Number(length as u128));
-            return R::show(
-                &values.1,
-                names,
-                next,
-                opens >> 1,
-                covered >> 1,
-                after,
-                bytes,
-                output,
-            );
+            return R::show(&values.1, &next, after, bytes, output);
         }
         <W as Layout<'static>>::show(&values.0, name, at, bytes, output);
-        R::show(
-            &values.1,
-            names,
-            next,
-            opens >> 1,
-            covered >> 1,
-            after,
-            bytes,
-            output,
-        );
+        R::show(&values.1, &next, after, bytes, output);
     }
 }
 
@@ -1349,8 +1348,8 @@ pub fn record_size<F: Writes>(value: &F) -> usize {
 
 /// A struct layout with its spans counted from a point `by` bytes earlier.
 #[doc(hidden)]
-pub fn record_shifted<F: Writes>(value: F, by: usize) -> Result<F, Flaw> {
-    let values = F::Wires::shifted(F::values(&value), by)?;
+pub fn record_shifted<F: Writes>(value: &F, by: usize) -> Result<F, Flaw> {
+    let values = F::Wires::shifted(F::values(value), by)?;
     Ok(F::from_values(&values))
 }
 
@@ -1366,16 +1365,13 @@ pub fn record_show<F: Writes, V: View>(
 ) {
     let values = F::values(value);
     output.open(name, span_at(at, F::Wires::size(&values)));
-    F::Wires::show(
-        &values,
-        F::NAMES,
-        0,
-        F::OPENS,
-        F::COVERED,
-        at,
-        bytes,
-        output,
-    );
+    let fields = FieldPlace {
+        names: F::NAMES,
+        nth: 0,
+        opens: F::OPENS,
+        covered: F::COVERED,
+    };
+    F::Wires::show(&values, &fields, at, bytes, output);
     output.close();
 }
 
@@ -1396,8 +1392,9 @@ pub struct Record<F: Fields> {
 
 impl<F: Fields> Record<F> {
     /// A parser at the start of a struct.
+    #[must_use]
     pub fn new() -> Self {
-        let mut record = Record {
+        let mut record = Self {
             at: 0,
             used: 0,
             base: 0,
@@ -1409,7 +1406,15 @@ impl<F: Fields> Record<F> {
         record.settle_pending();
         record
     }
+}
 
+impl<F: Fields> Default for Record<F> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<F: Fields> Record<F> {
     fn settle_pending(&mut self) {
         if let Err(error) = self.settle(false) {
             self.at = F::DONE;
@@ -1418,7 +1423,7 @@ impl<F: Fields> Record<F> {
     }
 
     /// Whether a length covers the field being read.
-    fn covered(&self) -> bool {
+    const fn covered(&self) -> bool {
         if self.at < 64 {
             F::COVERED >> self.at & 1 != 0
         } else {
@@ -1454,7 +1459,7 @@ impl<F: Fields> Record<F> {
             return Err(Flaw::Empty.into());
         }
         self.parts.byte_at(self.at, byte);
-        let spent = if self.covered() { 1 } else { 0 };
+        let spent = usize::from(self.covered());
         self.fed(spent)
     }
 
@@ -1564,7 +1569,6 @@ impl<F: Writes> Parse for Record<F> {
 /// two, the tag as it is on the wire, then the choice, under the choice's
 /// name. `layout!` uses it.
 #[doc(hidden)]
-#[allow(clippy::too_many_arguments)]
 pub fn choice_show<T: Layout<'static, Value: Into<u128>>, W: Layout<'static>, V: View>(
     tag: T::Value,
     value: &W::Value,
@@ -1591,6 +1595,7 @@ pub fn choice_show<T: Layout<'static, Value: Into<u128>>, W: Layout<'static>, V:
 /// The bits of `number` that are `width` wide and have `below` bits under
 /// them. `layout!` uses it.
 #[doc(hidden)]
+#[must_use]
 pub const fn bits_of(number: u64, below: u32, width: u32) -> u64 {
     let field = if below < 64 { number >> below } else { 0 };
     field & most_in(width)
@@ -1598,12 +1603,14 @@ pub const fn bits_of(number: u64, below: u32, width: u32) -> u64 {
 
 /// `field` with `below` bits under it. `layout!` uses it.
 #[doc(hidden)]
+#[must_use]
 pub const fn bits_at(field: u64, below: u32) -> u64 {
     if below < 64 { field << below } else { 0 }
 }
 
 /// The largest number `width` bits hold. `layout!` uses it.
 #[doc(hidden)]
+#[must_use]
 pub const fn most_in(width: u32) -> u64 {
     if width < 64 {
         (1u64 << width).wrapping_sub(1)
@@ -1625,9 +1632,10 @@ macro_rules! wire {
     ($wire:ty) => { $wire };
 }
 
-/// Declares a fixed layout. From a struct whose fields carry wire types it
-/// writes the struct, its parser and its emitter. From a struct over a
-/// number it writes the
+/// Declares a fixed layout.
+///
+/// From a struct whose fields carry wire types it writes the struct, its
+/// parser and its emitter. From a struct over a number it writes the
 /// bits of that number the same way, and from an enum over a tag a tagged
 /// choice. The [module](mod@crate::layout) lists the wire types and shows each
 /// form. A layout has at least one field or choice, and each ends with a
@@ -1839,6 +1847,11 @@ macro_rules! layout {
 
             // Every field read so far, the lengths among them.
             #[derive(Clone, Copy)]
+            #[allow(
+                clippy::trailing_empty_array,
+                reason = "one value per field, and a layout may end in an empty array; \
+                          it is no C flexible array"
+            )]
             pub struct Seen { $($field: <$wire as Layout<'static>>::Value,)+ }
 
             // The fields' parsers, as nested pairs.
@@ -1946,7 +1959,7 @@ macro_rules! layout {
                 }
 
                 fn shifted(value: $name, by: usize) -> Result<$name, Flaw> {
-                    $crate::layout::record_shifted(value, by)
+                    $crate::layout::record_shifted(&value, by)
                 }
 
                 fn show<V: $crate::view::View>(value: &$name, name: $crate::view::Name, at: usize, bytes: &[u8], output: &mut V) {

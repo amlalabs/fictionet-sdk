@@ -1,3 +1,6 @@
+//! Struct and choice layouts: field order, covering lengths, field rules,
+//! bits, lists and tagged choices, with message spans at every cut.
+
 mod drive;
 use drive::{Kept, Tree, Varied, emit_in, same_however_cut};
 use fictionet_codec::layout::{Layout, List};
@@ -9,28 +12,40 @@ use fictionet_core::{Piece, SM, Source, Time};
 /// Why the layouts below refuse bytes or a value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
+    /// The kind is outside its range.
     Kind,
+    /// The length is too short for the count.
     Count,
+    /// A reserved bit is set.
     Reserved,
+    /// The bytes or the value do not fit the layout.
     Shape(Flaw),
 }
 
 impl From<Flaw> for Refused {
-    fn from(flaw: Flaw) -> Refused {
-        Refused::Shape(flaw)
+    fn from(flaw: Flaw) -> Self {
+        Self::Shape(flaw)
     }
 }
 
 layout! {
     /// Every fixed wire type.
     pub struct Header {
+        /// A byte.
         kind: u8,
+        /// Two bytes, big-endian.
         flags: u16 be,
+        /// Four bytes, little-endian.
         serial: u32 le,
+        /// Eight bytes, big-endian.
         stamp: u64 be,
+        /// Six bytes as they are.
         station: [u8; 6],
+        /// Two bytes, little-endian.
         small: u16 le,
+        /// Four bytes, big-endian.
         wide: u32 be,
+        /// Eight bytes, little-endian.
         last: u64 le,
     }
 }
@@ -38,9 +53,13 @@ layout! {
 layout! {
     /// A nested layout and bytes after each width of length.
     pub struct Record {
+        /// A nested layout.
         header: Header,
+        /// Bytes after a length of one byte.
         name: bytes(u8),
+        /// Bytes after a length of two bytes.
         body: bytes(u16 be),
+        /// Bytes after a length of four bytes.
         tail: bytes(u32 le),
     }
 }
@@ -48,8 +67,11 @@ layout! {
 layout! {
     /// The bits of one byte, with a rule on some of them.
     pub struct Control: u8 else Refused {
+        /// The top bit.
         urgent: 1,
+        /// Three bits that must be zero.
         reserved: 3 where (0, else Refused::Reserved),
+        /// The low four bits.
         kind: 4,
     }
 }
@@ -57,14 +79,19 @@ layout! {
 layout! {
     /// The bits of a number of two bytes.
     pub struct Split: u16 le {
+        /// The top four bits.
         top: 4,
+        /// The low twelve bits.
         low: 12,
     }
 }
 
 layout! {
+    /// One entry of a list: a number and its bytes.
     pub struct Entry {
+        /// The entry's number.
         id: u8,
+        /// Its bytes, after a length of one byte.
         value: bytes(u8),
     }
 }
@@ -73,29 +100,47 @@ layout! {
     /// Rules, a length that covers three fields, a list to a count and a
     /// list to the end of the length.
     pub struct Batch else Refused {
+        /// A kind from 1 to 9.
         kind: u8 where (1..=9, else Refused::Kind),
+        /// The count of entries.
         quantity: u16 be,
+        /// The length of the fields it covers, more than twice `quantity`.
         length: u16 be where { u32::from(length) > 2 * u32::from(quantity), else Refused::Count }
         covers {
+            /// Control bits.
             control: Control,
+            /// `quantity` entries.
             entries: list(Entry; quantity),
+            /// Numbers to the end of the length.
             extra: list(u16 be),
         },
+        /// A byte after the length.
         check: u8,
     }
 }
 
 layout! {
+    /// One number.
     pub struct Ping {
+        /// Four bytes.
         token: u32 be,
     }
 }
 
 layout! {
+    /// Empty fields before, around and after one byte.
+    #[allow(
+        clippy::trailing_empty_array,
+        reason = "the layout ends in an empty field on purpose; it is no C flexible array"
+    )]
     pub struct EmptyFields {
+        /// An empty field first.
         first: [u8; 0],
+        /// A second empty field.
         second: [u8; 0],
+        /// The one byte.
         value: u8,
+        /// An empty field last.
         last: [u8; 0],
     }
 }
@@ -124,7 +169,9 @@ fn empty_fields_settle_before_the_driver_checks_fullness() {
 }
 
 layout! {
+    /// Bytes after a length.
     pub struct Note {
+        /// Bytes after a length of two bytes.
         text: bytes(u16 be),
     }
 }
@@ -132,8 +179,11 @@ layout! {
 layout! {
     /// A tagged choice with an arm for flagged tags and one for the rest.
     pub enum Message: u16 be else Refused {
+        /// Tag 1.
         Ping(Ping) = 1,
+        /// Tag 2.
         Note(Note) = 2,
+        /// Tag 3.
         Batch(Batch) = 3,
         _ & 0x8000 => Failed(u8),
         _ => Other(bytes),
@@ -143,7 +193,9 @@ layout! {
 layout! {
     /// A tagged choice that refuses every other tag.
     pub enum Strict: u8 {
+        /// Tag 1.
         Ping(Ping) = 1,
+        /// Tag 2.
         Byte(u8) = 2,
     }
 }
@@ -151,10 +203,14 @@ layout! {
 layout! {
     /// A choice inside a length, so its bytes to the end stop there.
     pub struct Envelope else Refused {
+        /// A byte.
         version: u8,
+        /// The length of the message.
         length: u16 be covers {
+            /// A choice, to the end of the length.
             message: Message,
         },
+        /// Two bytes after the length.
         check: u16 be,
     }
 }
@@ -163,12 +219,11 @@ fn one<'wire, L: Layout<'wire>>(wire: &[u8]) -> Result<L::Value, L::Error> {
     let mut parser = L::parser();
     let mut piece = Piece::new(wire);
     parser.step(Time(0), &mut piece);
-    let out = match parser.next() {
-        Some(out) => out.map_err(Into::into)?,
-        None => {
-            parser.end().map_err(Into::into)?;
-            parser.next().ok_or(Flaw::Cut)?.map_err(Into::into)?
-        }
+    let out = if let Some(out) = parser.next() {
+        out.map_err(Into::into)?
+    } else {
+        parser.end().map_err(Into::into)?;
+        parser.next().ok_or(Flaw::Cut)?.map_err(Into::into)?
     };
     assert!(piece.is_empty());
     match out {
@@ -192,22 +247,22 @@ fn written<'wire, L: Layout<'wire>>(
     Ok(wire)
 }
 
-fn header(varied: &mut Varied) -> Header {
+const fn header(varied: &mut Varied) -> Header {
     Header {
-        kind: varied.next() as u8,
-        flags: varied.next() as u16,
-        serial: varied.next() as u32,
+        kind: varied.next_u8(),
+        flags: varied.next_u16(),
+        serial: varied.next_u32(),
         stamp: varied.next(),
         station: [
-            varied.next() as u8,
-            varied.next() as u8,
-            varied.next() as u8,
-            varied.next() as u8,
-            varied.next() as u8,
-            varied.next() as u8,
+            varied.next_u8(),
+            varied.next_u8(),
+            varied.next_u8(),
+            varied.next_u8(),
+            varied.next_u8(),
+            varied.next_u8(),
         ],
-        small: varied.next() as u16,
-        wide: varied.next() as u32,
+        small: varied.next_u16(),
+        wide: varied.next_u32(),
         last: varied.next(),
     }
 }
@@ -230,11 +285,11 @@ fn record(varied: &mut Varied, lengths: [usize; 3]) -> (Vec<u8>, Record) {
     wire.extend(header.small.to_le_bytes());
     wire.extend(header.wide.to_be_bytes());
     wire.extend(header.last.to_le_bytes());
-    wire.push(lengths[0] as u8);
+    wire.push(u8::try_from(lengths[0]).unwrap());
     let name = append(&mut wire, &varied.bytes(lengths[0]));
-    wire.extend((lengths[1] as u16).to_be_bytes());
+    wire.extend(u16::try_from(lengths[1]).unwrap().to_be_bytes());
     let body = append(&mut wire, &varied.bytes(lengths[1]));
-    wire.extend((lengths[2] as u32).to_le_bytes());
+    wire.extend(u32::try_from(lengths[2]).unwrap().to_le_bytes());
     let tail = append(&mut wire, &varied.bytes(lengths[2]));
     (
         wire,
@@ -336,9 +391,9 @@ fn batch(quantity: u16) -> (Vec<u8>, Batch) {
     let mut body = vec![0x83];
     let mut entries = Vec::new();
     for id in 0..quantity {
-        entries.push(id as u8);
+        entries.push(u8::try_from(id).unwrap());
         entries.push(1);
-        entries.push(id.wrapping_add(1) as u8);
+        entries.push(u8::try_from(id.wrapping_add(1)).unwrap());
     }
     body.extend(&entries);
     let extra_start = body.len();
@@ -347,7 +402,7 @@ fn batch(quantity: u16) -> (Vec<u8>, Batch) {
     }
     let mut wire = vec![1];
     wire.extend(quantity.to_be_bytes());
-    wire.extend((body.len() as u16).to_be_bytes());
+    wire.extend(u16::try_from(body.len()).unwrap().to_be_bytes());
     let start = wire.len();
     wire.extend(&body);
     wire.push(9);
@@ -419,8 +474,14 @@ fn field_rules_refuse_before_the_following_field_is_consumed() {
 }
 
 layout! {
+    /// A length that covers one number, then a byte.
     pub struct Covered {
-        length: u8 covers { number: u16 be, },
+        /// The length of the number.
+        length: u8 covers {
+            /// Two bytes, big-endian.
+            number: u16 be,
+        },
+        /// A byte after the length.
         following: u8,
     }
 }
@@ -470,7 +531,7 @@ fn unbounded_choice_bytes_end_at_the_covering_length() -> Result<(), Refused> {
         let mut body = 17u16.to_be_bytes().to_vec();
         body.extend(data);
         let mut wire = vec![1];
-        wire.extend((body.len() as u16).to_be_bytes());
+        wire.extend(u16::try_from(body.len()).unwrap().to_be_bytes());
         let start = wire.len() + 2;
         wire.extend(body);
         wire.extend(99u16.to_be_bytes());

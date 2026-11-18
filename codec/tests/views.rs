@@ -1,3 +1,6 @@
+//! Views of parsed messages: the fields they show, their spans and values,
+//! and the tree a printed view keeps.
+
 mod drive;
 use drive::{Kept, Tree, emit_in};
 use fictionet_codec::ber::{Base128, PutBase128};
@@ -124,7 +127,7 @@ fn end_outputs_survive_until_the_owner_takes_them() -> Result<
 #[test]
 fn moved_views_preserve_values_and_printed_views_preserve_tree_shape()
 -> Result<(), fictionet_codec::parse::UintError> {
-    let input = 123456u32.to_be_bytes();
+    let input = 123_456_u32.to_be_bytes();
     let mut tree = Tree::default();
     read(&mut Uint::<4, Be>::new(), &input, 0, &mut tree)?;
     for by in [0usize, 1, 1000] {
