@@ -563,6 +563,30 @@ theorem amp_short_refused (h : Step ampShort (.send .initial 0 bytes (shdr 0) (a
     obtain ⟨sp, keys, spentKeys, _⟩ := spent
     cases sp <;> simp only [ampShort, ampExact] at keys spentKeys <;> ssimp at keys spentKeys
 
+/-- The same packet with a two-byte Length would be 40 bytes. No step sends it
+charged 40: the Length takes its shortest encoding (RFC 9000 section 16). -/
+theorem two_byte_length_no_step (out : List Effect) (t : Machine) :
+    ¬ Step ampExact (.send .initial 0 40 (shdr 0) (ackTo 0)) out t := by
+  intro h
+  cases h with
+  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
+    have charged : (40 : Nat) = 39 := packetSize.2.2.1.1.trans ack_to_zero_bytes
+    omega
+  | exhaust _ exhausted => simp only [ampExact] at exhausted; ssimp at exhausted
+  | keysExhausted _ spent =>
+    obtain ⟨sp, keys, spentKeys, _⟩ := spent
+    cases sp <;> simp only [ampExact] at keys spentKeys <;> ssimp at keys spentKeys
+
+/-- RFC 9000 section 16, Table 4: with the shortest Length, the Length field
+and the bytes it covers never take 65, 16386 or 16387 bytes. -/
+theorem length_gap (body : Nat) :
+    VarintBytes body + body ≠ 65 ∧ VarintBytes body + body ≠ 16386 ∧
+      VarintBytes body + body ≠ 16387 := by
+  unfold VarintBytes
+  split <;> try omega
+  split <;> try omega
+  split <;> omega
+
 theorem initial_duty_frames_valid : ∀ f ∈ InitialDutyFrames, WellFormedFrame f := by
   intro f m
   simp only [InitialDutyFrames, List.mem_cons, List.not_mem_nil, or_false] at m
@@ -617,6 +641,8 @@ theorem over_initial_image :
 #print axioms ack_to_zero_bytes
 #print axioms amp_exact_taken
 #print axioms amp_short_refused
+#print axioms two_byte_length_no_step
+#print axioms length_gap
 #print axioms initial_duty_frames_valid
 #print axioms edge_initial_image
 #print axioms over_initial_image
