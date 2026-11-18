@@ -347,8 +347,13 @@ def OutputIn : engine.Output B → Prop
 
 def FrameIn (f : engine.Frame B) : Prop := f.head_len.val ≤ 72 ∧ HeldIn bytes f.body
 
+/-- A waiting ICMP message's ranges lie in their buffers, and its data is the
+spec message's body (`IpSpec.IcmpMessage.body`): the octets after the 8-octet
+header, which every kind the engine queues keeps whole. A refusal hands the
+data up (`Transition.emitIcmpNoRoute`). -/
 def OutgoingIn (o : engine.IcmpOutgoing B) : Prop :=
-  HeldIn bytes o.options ∧ HeldIn bytes o.message.data
+  HeldIn bytes o.options ∧ HeldIn bytes o.message.data ∧
+    held bytes o.message.data = (outgoing bytes o).message.body
 
 def FragmentIn (f : engine.Fragment B) : Prop := HeldIn bytes f.data
 
