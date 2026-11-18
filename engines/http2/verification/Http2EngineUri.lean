@@ -20,11 +20,16 @@ the shared definitions in `HttpSemantics/Control.lean`, on engine octets
   `scheme_spec` (`scheme`, RFC 3986 section 3.1), `request_path_spec`
   (`requestPath .http2`) and `http_authority_spec`;
 - `request_pseudo_spec`: `request_pseudo` is `requestPseudo .http2 (fun _
-  => false)` on the field list (RFC 9113 section 8.3.1).
+  => false)` on the field list (RFC 9113 section 8.3.1), with `token_spec`,
+  `authorities_connect_spec` and `authorities_valid_spec`;
+- `section_valid_request_spec`: `section_valid` on a request is the shared
+  `sectionValid .http2 .request`.
 
 `hmax : o.val.length < Usize.max` appears where the engine adds one to an
 index that may be the end of the octets; every Rust slice of octets is at
-most `isize::MAX` long.
+most `isize::MAX` long. `hroom : 2 * o.val.length + 2 ≤ Usize.max` appears
+where the engine adds two IPv6 piece counts; the field octets of one
+`sendHeaders` are at most the output budget (2^28).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -1376,6 +1381,258 @@ theorem http_authority_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
     have hne : (t != b) = true := by simpa using hte
     simp only [hne, ↓reduceIte, hc, Bool.not_true, Bool.false_and]
 
+/-! ## `request_pseudo` (RFC 9113 section 8.3.1) -/
+
+theorem marks_tchar :
+    HttpSemantics.ascii "!#$%&'*+-.^_`|~" =
+      [33#u8, 35#u8, 36#u8, 37#u8, 38#u8, 39#u8, 42#u8, 43#u8, 45#u8, 46#u8, 94#u8, 95#u8,
+        96#u8, 124#u8, 126#u8] := by
+  decide +kernel
+
+theorem tchar_sem (x : U8) : fictionet_engine_http2.fields.tchar x = ok (HttpSemantics.tchar x) := by
+  rw [tchar_spec, tokenByte_nat, HttpSemantics.tchar, marks_tchar]
+  congr 1
+  rw [Bool.eq_iff_iff]
+  simp [HttpSemantics.digit, HttpSemantics.alpha, tcharMark, UScalar.eq_equiv]
+  omega
+
+/-- RFC 9110 section 5.6.2: `token` is the shared `fieldName` (1*tchar),
+the test `method` makes. -/
+theorem token_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb : b.val ≤ o.val.length) :
+    fictionet_engine_http2.fields.token o a b = ok (HttpSemantics.fieldName (seg o a.val b.val)) := by
+  unfold fictionet_engine_http2.fields.token HttpSemantics.fieldName
+  by_cases hab' : a = b
+  · have hv : a.val = b.val := by rw [hab']
+    simp only [hab', ↓reduceIte]
+    rw [← hv, seg_nil o _ _ le_rfl]; rfl
+  · have hlt : a.val < b.val := by
+      have : a.val ≠ b.val := fun h => hab' (UScalar.eq_of_val_eq h)
+      omega
+    have hne : (seg o a.val b.val).isEmpty = false := by rw [seg_cons o _ _ hlt hb]; rfl
+    simp only [hab', ↓reduceIte, hne, Bool.not_false, Bool.true_and]
+    exact all_loop_spec o b _ HttpSemantics.tchar tchar_sem _ hb
+      (fun at0 => by rw [fictionet_engine_http2.fields.token_loop]) _ a le_rfl
+
+theorem absent_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (w : fictionet_engine_http2.fields.Word) :
+    fictionet_engine_http2.fields.absent o l w =
+      ok (HttpSemantics.evaluatedValues (sems o l) (HttpSemantics.ascii (wordText w))).isEmpty := by
+  unfold fictionet_engine_http2.fields.absent
+  obtain ⟨r, hr, hri⟩ := evaluated_one_spec o l w
+  rw [hr, bind_ok]
+  cases r with
+  | Absent => simp only [FoundSem] at hri; rw [hri]; rfl
+  | One a b => obtain ⟨_, _, h⟩ := hri; rw [h]; rfl
+  | Many =>
+    simp only [FoundSem] at hri
+    rcases hv : HttpSemantics.evaluatedValues (sems o l) (HttpSemantics.ascii (wordText w)) with
+      _ | ⟨x, xs⟩
+    · rw [hv] at hri; simp at hri
+    · rfl
+
+theorem all_evaluated (fs : List HttpSemantics.Field) (n : HttpSemantics.Bytes)
+    (r : HttpSemantics.Bytes → Bool) :
+    (HttpSemantics.evaluatedValues fs n).all r =
+      fs.all (fun f => !HttpSemantics.sameName f.name n || r (HttpSemantics.evaluated f)) := by
+  unfold HttpSemantics.evaluatedValues
+  induction fs with
+  | nil => rfl
+  | cons f fs ih =>
+    by_cases h : HttpSemantics.sameName f.name n = true
+    · simp [h, ih]
+    · simp only [Bool.not_eq_true] at h
+      simp [h, ih]
+
+/-- Every ":authority" value is a CONNECT authority. -/
+theorem authorities_connect_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (hroom : 2 * o.val.length + 2 ≤ Usize.max) :
+    fictionet_engine_http2.fields.authorities_connect o l =
+      ok ((HttpSemantics.evaluatedValues (sems o l) (HttpSemantics.ascii ":authority")).all
+        HttpSemantics.connectAuthority) := by
+  unfold fictionet_engine_http2.fields.authorities_connect
+  rw [all_evaluated, sems_eq]
+  refine all_fields_spec o l _ (fictionet_engine_http2.fields.authorities_connect_loop o l)
+    (fun start i h => ?_) (fun start i f i1 hs hi hf hfs h1 h2 h3 hi1 => ?_) _ 0#usize 0#usize
+    le_rfl (by simp)
+  · rw [fictionet_engine_http2.fields.authorities_connect_loop]
+    have hlt : ¬ i < Slice.len l := by
+      intro hh; have := (UScalar.lt_equiv _ _).mp hh; simp at this; omega
+    simp only [hlt, ↓reduceIte]
+  · rw [fictionet_engine_http2.fields.authorities_connect_loop]
+    have hlt : i < Slice.len l := (UScalar.lt_equiv _ _).mpr (by simpa using hi)
+    have h1' : f.start.val ≤ f.name_end.val := by rw [hfs]; exact h1
+    simp only [hlt, ↓reduceIte, hf, bind_ok, same_spec o start f.name_end .Authority h1 (by omega),
+      hfs, wordText]
+    by_cases hb : HttpSemantics.sameName (seg o start.val f.name_end.val)
+        (HttpSemantics.ascii ":authority") = true
+    · obtain ⟨s, t, hst, k1, k2, k3⟩ := evaluated_spec o f h1' h2 h3
+      rw [hfs] at k3
+      simp only [hb, ↓reduceIte, hst, bind_ok, hi1]
+      show (do
+          let b1 ← fictionet_engine_http2.fields.connect_authority o s t
+          if b1 = true then fictionet_engine_http2.fields.authorities_connect_loop o l f.value_end i1
+          else ok false) = _
+      rw [connect_authority_spec o s t k1 k2 hroom]
+      simp only [bind_tc_ok, k3]
+      simp only [Bool.not_true, Bool.false_or]
+    · simp only [Bool.not_eq_true] at hb
+      simp only [hb, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_or, hi1, bind_ok]
+
+/-- The per-value test `requestPseudo` makes of ":authority" outside
+CONNECT: an authority, and for http and https one with no userinfo and a
+nonempty host. -/
+def authorityOk (http : Bool) (a : HttpSemantics.Bytes) : Bool :=
+  HttpSemantics.authority a &&
+    (!http || (!a.contains (Wire.byte 64) && (HttpSemantics.hostPort a).any (fun hp => !hp.1.isEmpty)))
+
+theorem authorities_valid_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (http : Bool) (hroom : 2 * o.val.length + 2 ≤ Usize.max) :
+    fictionet_engine_http2.fields.authorities_valid o l http =
+      ok ((HttpSemantics.evaluatedValues (sems o l) (HttpSemantics.ascii ":authority")).all
+        (authorityOk http)) := by
+  have hmax : o.val.length < Usize.max := by omega
+  unfold fictionet_engine_http2.fields.authorities_valid
+  rw [all_evaluated, sems_eq]
+  refine all_fields_spec o l _ (fictionet_engine_http2.fields.authorities_valid_loop o l http)
+    (fun start i h => ?_) (fun start i f i1 hs hi hf hfs h1 h2 h3 hi1 => ?_) _ 0#usize 0#usize
+    le_rfl (by simp)
+  · rw [fictionet_engine_http2.fields.authorities_valid_loop]
+    have hlt : ¬ i < Slice.len l := by
+      intro hh; have := (UScalar.lt_equiv _ _).mp hh; simp at this; omega
+    simp only [hlt, ↓reduceIte]
+  · rw [fictionet_engine_http2.fields.authorities_valid_loop]
+    have hlt : i < Slice.len l := (UScalar.lt_equiv _ _).mpr (by simpa using hi)
+    have h1' : f.start.val ≤ f.name_end.val := by rw [hfs]; exact h1
+    simp only [hlt, ↓reduceIte, hf, bind_ok, same_spec o start f.name_end .Authority h1 (by omega),
+      hfs, wordText]
+    by_cases hb : HttpSemantics.sameName (seg o start.val f.name_end.val)
+        (HttpSemantics.ascii ":authority") = true
+    · obtain ⟨s, t, hst, k1, k2, k3⟩ := evaluated_spec o f h1' h2 h3
+      rw [hfs] at k3
+      simp only [hb, ↓reduceIte, hst, bind_ok, hi1]
+      show (do
+          let b1 ← fictionet_engine_http2.fields.authority o s t
+          if b1 = true then do
+            let b2 ← fictionet_engine_http2.fields.http_authority o s t
+            if (http && decide ¬b2 = true) = true then ok false
+            else fictionet_engine_http2.fields.authorities_valid_loop o l http f.value_end i1
+          else ok false) = _
+      rw [authority_spec o s t k1 k2 hroom, http_authority_spec o s t k1 k2 hmax]
+      simp only [bind_tc_ok, k3]
+      simp only [Bool.not_true, Bool.false_or, authorityOk]
+      by_cases ha : HttpSemantics.authority (HttpSemantics.evaluated
+          ⟨seg o start.val f.name_end.val, seg o f.name_end.val f.value_end.val⟩) = true
+      · simp only [ha, ↓reduceIte, Bool.true_and]
+        cases http
+        · simp
+        · split <;> split <;> simp_all
+      · simp only [Bool.not_eq_true] at ha
+        simp only [ha, Bool.false_eq_true, ↓reduceIte, Bool.false_and]
+    · simp only [Bool.not_eq_true] at hb
+      simp only [hb, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_or, hi1, bind_ok]
+
+theorem all_authorityOk (http : Bool) (l : List HttpSemantics.Bytes) :
+    l.all (authorityOk http) =
+      (l.all HttpSemantics.authority && (!http || l.all (fun a => !a.contains (Wire.byte 64) &&
+        (HttpSemantics.hostPort a).any (fun hp => !hp.1.isEmpty)))) := by
+  induction l with
+  | nil => cases http <;> rfl
+  | cons a l ih =>
+    simp only [List.all_cons, ih, authorityOk]
+    cases http <;> cases HttpSemantics.authority a <;> simp [Bool.and_assoc, Bool.and_left_comm]
+
+/-- The values of a name, when `evaluated_one` found more than one. -/
+theorem many_values (vs : List HttpSemantics.Bytes) (h : 2 ≤ vs.length) :
+    ∃ x y r, vs = x :: y :: r := by
+  rcases vs with _ | ⟨x, _ | ⟨y, r⟩⟩
+  · simp at h
+  · simp at h
+  · exact ⟨x, y, r, rfl⟩
+
+/-- RFC 9113 section 8.3.1: `request_pseudo` is the shared `requestPseudo`
+for HTTP/2, with no other scheme that requires an authority. -/
+theorem request_pseudo_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (hroom : 2 * o.val.length + 2 ≤ Usize.max) :
+    fictionet_engine_http2.fields.request_pseudo o l =
+      ok (HttpSemantics.requestPseudo .http2 (fun _ => false) (sems o l)) := by
+  unfold fictionet_engine_http2.fields.request_pseudo HttpSemantics.requestPseudo
+  obtain ⟨rm, hrm, hrmi⟩ := evaluated_one_spec o l .Method
+  simp only [wordText] at hrmi
+  rw [hrm, bind_ok]
+  cases rm with
+  | Absent => simp only [FoundSem] at hrmi; simp only [hrmi]
+  | Many =>
+    simp only [FoundSem] at hrmi
+    obtain ⟨x, y, r, hv⟩ := many_values _ hrmi
+    simp only [hv]
+  | One m0 m1 =>
+    obtain ⟨hm, hm1, hv⟩ := hrmi
+    simp only [hv]
+    rw [is_sem o m0 m1 .Connect hm hm1]
+    simp only [bind_ok, wordText]
+    by_cases hc : (seg o m0.val m1.val == HttpSemantics.ascii "CONNECT") = true
+    · simp only [hc, ↓reduceIte, absent_spec, authorities_connect_spec o l hroom, bind_ok, wordText,
+        decide_not, Bool.decide_eq_true]
+    · simp only [Bool.not_eq_true] at hc
+      simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨rs, hrs, hrsi⟩ := evaluated_one_spec o l .Scheme
+      simp only [wordText] at hrsi
+      simp only [hrs, bind_ok]
+      cases rs with
+      | Absent => simp only [FoundSem] at hrsi; simp only [hrsi]
+      | Many =>
+        simp only [FoundSem] at hrsi
+        obtain ⟨x, y, r, hv⟩ := many_values _ hrsi
+        simp only [hv]
+      | One s0 s1 =>
+        obtain ⟨hs, hs1, hvs⟩ := hrsi
+        obtain ⟨rp, hrp, hrpi⟩ := evaluated_one_spec o l .Path
+        simp only [wordText] at hrpi
+        simp only [hrp, bind_ok]
+        cases rp with
+        | Absent => simp only [FoundSem] at hrpi; simp only [hvs, hrpi]
+        | Many =>
+          simp only [FoundSem] at hrpi
+          obtain ⟨x, y, r, hv⟩ := many_values _ hrpi
+          simp only [hvs, hv]
+        | One p0 p1 =>
+          obtain ⟨hp, hp1, hvp⟩ := hrpi
+          simp only [hvs, hvp, same_spec o s0 s1 .Http hs hs1, same_spec o s0 s1 .Https hs hs1,
+            token_spec o m0 m1 hm hm1, scheme_spec o s0 s1 hs hs1, bind_ok, wordText]
+          have hhttp : (HttpSemantics.sameName (seg o s0.val s1.val) (HttpSemantics.ascii "http") ||
+              HttpSemantics.sameName (seg o s0.val s1.val) (HttpSemantics.ascii "https")) =
+              HttpSemantics.httpScheme (seg o s0.val s1.val) := rfl
+          rw [hhttp]
+          simp only [HttpSemantics.method]
+          by_cases hms : (HttpSemantics.fieldName (seg o m0.val m1.val) &&
+              HttpSemantics.scheme (seg o s0.val s1.val)) = true
+          · simp only [hms, ↓reduceIte, request_path_spec o p0 p1 m0 m1 _ hp hp1 hm hm1, bind_ok]
+            by_cases hpath : HttpSemantics.requestPath .http2
+                (HttpSemantics.httpScheme (seg o s0.val s1.val)) (seg o m0.val m1.val)
+                (seg o p0.val p1.val) = true
+            · simp only [hpath, ↓reduceIte, authorities_valid_spec o l _ hroom, all_authorityOk,
+                Bool.true_and]
+              simp
+            · simp only [Bool.not_eq_true] at hpath
+              simp [hpath]
+          · simp only [Bool.not_eq_true] at hms
+            simp only [hms, Bool.false_eq_true, ↓reduceIte, Bool.false_and]
+
+/-- RFC 9113 sections 8.2 and 8.3.1: on a request, `section_valid` is the
+shared `sectionValid .http2 .request` with no extension fields and no other
+scheme that requires an authority. `hroom` bounds the octets for the IPv6
+piece sum; the field octets of one `sendHeaders` are at most the output
+budget (2^28).
+-/
+theorem section_valid_request_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (hroom : 2 * o.val.length + 2 ≤ Usize.max)
+    (hv : (Http2EngineClassify.fieldsOf o l).all Http2Spec.Interface.fieldValid = true) :
+    fictionet_engine_http2.fields.section_valid o l .Request =
+      ok (HttpSemantics.sectionValid .http2 .request (fun _ => false) (fun _ => false)
+        (sems o l)) := by
+  rw [section_valid_request o l (by omega) hv _ (request_pseudo_spec o l hroom)]
+  rfl
+
 #print axioms allowed_spec
 #print axioms uri_chars_spec
 #print axioms all_in_spec
@@ -1394,5 +1651,10 @@ theorem http_authority_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
 #print axioms scheme_spec
 #print axioms request_path_spec
 #print axioms http_authority_spec
+#print axioms token_spec
+#print axioms authorities_connect_spec
+#print axioms authorities_valid_spec
+#print axioms request_pseudo_spec
+#print axioms section_valid_request_spec
 
 end Http2EngineUri
