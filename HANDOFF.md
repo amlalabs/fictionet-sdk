@@ -56,9 +56,9 @@ high bits and first-set-bit selection.
   and `psrld_shr32` connect Intel's shift semantics to the same definitions.
   The proof package and the four theorem axiom audits passed. The normal
   Ryzen differential tests exercised single-bit words and random vectors.
-  The exhaustive 32-bit word sweep passed at x86-64-v3. The native sweep
-  is running. Both sweeps exercise every word position and the encoder's
-  shift counts.
+  The exhaustive 32-bit word sweeps passed at x86-64-v3 and native in
+  649 and 662 seconds, respectively. Each sweep exercised every word
+  position and the encoder's shift counts.
 - The integrated registry and differential tests passed on Ryzen 9 9900X
   with x86-64-v3, native and the plain model build. Baseline, hardware,
   model and Arm cross-target Clippy passed. The Apple M4 hardware runs
@@ -121,11 +121,21 @@ Each class byte is below `0x80`, so its adjusted high bit marks a nonzero
 class. In the emitted loop this uses `VPADDB` and `VPMOVMSKB` in place of
 the expanded equality check. The Lean proof connects this mask to the
 same alphabet decision, retaining the existing theorem statements.
-At 1,024 bytes decode instructions fell from 8,419 to 7,655. The fastest
-sample fell from 350.4 to 275.2 ns across runs. Decode still misses the
-137 ns isolated probe target. The same follow-up run measured encode at
-122.3 ns fastest and 123.7 ns median at 1,024 bytes, with the encoder's
-instruction count unchanged.
+At 1,024 bytes decode instructions fell from 8,419 to 7,655. Using the
+x86 shift wrappers throughout decode raised this to 9,100. A 16-byte
+store that preserves the four trailing output bytes matched the 7,655
+count. The decoder keeps the twelve-byte store and width-generic shifts.
+Decode still misses the 137 ns isolated probe target.
+
+Final Ryzen x86-64-v3 run, in ns. Each cell gives the fastest sample and
+median. The encoder's 1,024-byte instruction count stayed at 3,572.
+
+| Input | SDK encode | base64 crate encode | SDK decode | base64 crate decode |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 B | 12.87 / 13.03 | 15.38 / 15.54 | 13.50 / 13.73 | 17.33 / 17.65 |
+| 70 B | 16.55 / 16.72 | 24.22 / 24.54 | 23.90 / 24.07 | 27.97 / 28.15 |
+| 82 B | 18.27 / 18.43 | 26.26 / 26.57 | 26.74 / 27.05 | 30.16 / 30.65 |
+| 1,024 B | 120.6 / 121.8 | 217.6 / 220.1 | 270.3 / 272.8 | 262.8 / 265.3 |
 
 `Base64Examples.lean` proves the empty input and `A-z_4ME` round trip,
 and rejects `A`, explicit padding, CRLF and nonzero unused tail bits.
@@ -154,7 +164,11 @@ Merged `b1a78e6d67` at `a20b282345` for the protocol lane's added member,
 decimal and string proofs. The merge had no file conflicts. The open
 overlap is with the protocol lane's raw parser continuations and value
 progress work. This branch preserves the old result and state equations
-for callers of those proofs.
+for callers of those proofs. A dry-run merge with the later JSON tip
+`8368ec14a2` reports textual conflicts in `ParserMembers.lean` and
+`ValueProgress.lean`. The former needs the `parse.enter_parts` unfold
+in the lane's extended cursor proofs. The latter needs the lane's
+value-end dispatch facts carried through `parse.value_parts`.
 
 The parser reads only the parent fields needed across a child insertion
 and writes parsed fields into the reserved slot. It uses a scalar inner
@@ -227,6 +241,8 @@ the plain candidate. The follow-up profile collected 4,823 and 4,413
 samples without loss at 70 and 1,024 bytes. Punctuation and whitespace
 together accounted for 1.22% and 2.18% of samples, respectively. The
 optional structural pass was omitted based on that profile.
+The final branch rerun measured 1,442 ns median at 1,024 bytes, compared
+with 2,923 ns for `serde_json` and 1,800 ns for `simd-json` in the same run.
 
 ## Commits
 
@@ -240,19 +256,42 @@ optional structural pass was omitted based on that profile.
 | `a20b282345` | JSON parser, number and string proof merge |
 | `b0c1fa9248` | Plain JSON parser and string scanning |
 | `448683e758` | SIMD JSON string scan and refinement |
-| Branch tip | Base64url decode mask optimization |
+| `b38c401469` | Base64url decode mask optimization |
+| Branch tip | Final verification and benchmark record |
 
 ## Open, in order
 
 1. The Mac gate for `736a8a8e97` exited 2 before compilation because the
    reused checkout had a stale `protocols/httpsig` directory without a
-   manifest. A retry of `88f8b851d5` is queued with the runner's
-   stale-directory fix. The integrated gate for `448683e758` returned 75
-   because the Mac is reserved for a main candidate. The final tip still
-   needs a gate over both SIMD and JSON translations and specs.
+   manifest. A retry of `88f8b851d5` ended with status 143 and an empty
+   log while waiting for a Mac slot. The integrated gates for `448683e758` and
+   `b38c401469` returned 75 because the Mac is reserved for a main
+   candidate. The branch still needs a gate over both SIMD and JSON
+   translations and specs.
 2. The coordinator owns the Apple M4 hardware tests and benchmark runs.
    Both Arm instruction ledger rows await an M4 result. The Arm Linux
    cross-build verified compilation and instruction selection only.
 
-The existing checksum worktree owns its plain Rust optimization and proofs.
-This branch adds no checksum model or instruction bodies.
+## Plain checksum measurements
+
+The checksum lane owns the kernel and its proofs at `52fd3afb8c`. This branch
+adds no checksum model or instruction bodies. These Ryzen Divan results
+use an isolated snapshot of its committed tip `b6083caf7f`, with the
+benchmark pinned to CPU 23. Each cell gives the aligned median in ns.
+
+| Input | Baseline | x86-64-v3 | Native |
+| ---: | ---: | ---: | ---: |
+| 20 B | 4.54 | 4.52 | 2.99 |
+| 40 B | 3.92 | 3.91 | 4.19 |
+| 64 B | 3.88 | 3.72 | 3.84 |
+| 576 B | 14.52 | 7.40 | 10.17 |
+| 1,460 B | 20.80 | 12.63 | 15.69 |
+| 9,000 B | 130.0 | 49.19 | 27.35 |
+| 65,536 B | 921.3 | 342.7 | 325.4 |
+
+The 64-byte regression from the probe did not reproduce on this commit.
+At 64 bytes the AVX2 build bypasses the 128-byte vector loop and uses
+its remainder path. Extending the scalar carry chain from 32 to 72 bytes
+in the scratch snapshot increased the 64-byte median from 3.72 to 4.15 ns.
+The checkout retained its 32-byte threshold. These runs leave the checksum
+lane's active source and proof changes to its owner.
