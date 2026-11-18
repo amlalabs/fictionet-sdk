@@ -38,6 +38,7 @@ private theorem residual_error (error : sf.Error) :
 theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node) :
     ∃ result out, sf.parse input .Item nodes = .ok (result, out) ∧
       out.val.length = nodes.val.length ∧
+      HasReaderSearchWork input nodes.val.length 0 input.val.length ∧
       (result = .Err .Capacity ∧ nodes.val.length ≤ input.val.length ∨
         match StructuredFields.parse .item (input.val.map charOf) with
         | some (.item item) =>
@@ -54,8 +55,9 @@ theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node) :
     have trim : (input.val.drop start.at.val).map charOf =
         (input.val.map charOf).dropWhile StructuredFields.sp := by simpa [initial] using leadingRest
     rw [StructuredFields.parse_item_grammar, ← trim]
-  obtain ⟨result, next, out, itemRun, _, bound, _, arena, sameSize, credit, agrees⟩ :=
+  obtain ⟨result, next, out, itemRun, _, bound, _, arena, sameSize, credit, measured, agrees⟩ :=
     item_refines input start nodes position (by simp [startUsed])
+  have work := measured.asReaderSearchWork.full_input bound
   have budget : next.used.val ≤ input.val.length := by
     rw [startUsed] at credit
     simp only [UScalar.ofNatCore_val_eq] at credit
@@ -63,14 +65,14 @@ theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node) :
   change sf.Reader.spaces ⟨0#usize, 0#usize⟩ input = .ok start at leading
   rw [rfc]
   rcases agrees with ⟨rfl, full⟩ | agrees
-  · refine ⟨.Err .Capacity, out, ?_, sameSize, .inl ⟨rfl, ?_⟩⟩
+  · refine ⟨.Err .Capacity, out, ?_, sameSize, work, .inl ⟨rfl, ?_⟩⟩
     · simp [sf.parse, sf.parse_field, leading, itemRun, branch_error, residual_error]
     · exact full ▸ budget
   · cases parsed : StructuredFields.item ((input.val.drop start.at.val).map charOf) with
     | none =>
       rw [parsed] at agrees
       subst result
-      refine ⟨.Err .Syntax, out, ?_, sameSize, .inr ?_⟩
+      refine ⟨.Err .Syntax, out, ?_, sameSize, work, .inr ?_⟩
       · simp [sf.parse, sf.parse_field, leading, itemRun, branch_error, residual_error]
       · rfl
     | some pair =>
@@ -93,7 +95,7 @@ theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node) :
           simpa using posEq
       by_cases atEnd : stop.at = Slice.len input
       · have done := reachedEnd.mp atEnd
-        refine ⟨.Ok stop.used, out, ?_, sameSize, .inr ?_⟩
+        refine ⟨.Ok stop.used, out, ?_, sameSize, work, .inr ?_⟩
         · simp [sf.parse, sf.parse_field, leading, itemRun, branch_ok, trailing, atEnd]
         · change (match (if (tail.dropWhile StructuredFields.sp).isEmpty then
                 some (StructuredFields.Field.item item) else none) with
@@ -109,7 +111,7 @@ theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node) :
           apply atEnd
           apply UScalar.eq_imp
           exact eq
-        refine ⟨.Err .Syntax, out, ?_, sameSize, .inr ?_⟩
+        refine ⟨.Err .Syntax, out, ?_, sameSize, work, .inr ?_⟩
         · simp [sf.parse, sf.parse_field, leading, itemRun, branch_ok, trailing, different]
         · change (match (if (tail.dropWhile StructuredFields.sp).isEmpty then
                 some (StructuredFields.Field.item item) else none) with

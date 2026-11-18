@@ -44,21 +44,21 @@ theorem parse_field_complete (input : Slice U8) (nodes : Slice sf.Node)
       FieldRepresents input used out 0#usize value := by
   cases value with
   | item item =>
-    obtain ⟨_, out, run, size, agrees⟩ := parse_item_refines input nodes
+    obtain ⟨_, out, run, size, _, agrees⟩ := parse_item_refines input nodes
     simp only [StructuredFields.Kind.ofField] at grammar
     rw [grammar] at agrees
     rcases agrees with ⟨_, exhausted⟩ | ⟨used, rfl, bound, budget, model⟩
     · omega
     · exact ⟨used, out, run, size, bound, by omega, model⟩
   | list values =>
-    obtain ⟨_, out, run, size, agrees⟩ := parse_list_refines input nodes
+    obtain ⟨_, out, run, size, _, agrees⟩ := parse_list_refines input nodes
     simp only [StructuredFields.Kind.ofField] at grammar
     rw [grammar] at agrees
     rcases agrees with ⟨_, exhausted⟩ | ⟨used, rfl, bound, budget, model⟩
     · omega
     · exact ⟨used, out, run, size, bound, by omega, model⟩
   | dictionary entries =>
-    obtain ⟨_, out, run, size, agrees⟩ := parse_dictionary_refines input nodes
+    obtain ⟨_, out, run, size, _, agrees⟩ := parse_dictionary_refines input nodes
     simp only [StructuredFields.Kind.ofField] at grammar
     rw [grammar] at agrees
     rcases agrees with ⟨_, exhausted⟩ | ⟨used, rfl, bound, budget, model⟩
@@ -81,17 +81,17 @@ theorem translated_field_grammar (input : Slice U8) (nodes : Slice sf.Node)
   | none =>
     cases kind <;>
       first
-      | obtain ⟨result, out, run, size, agrees⟩ := parse_item_refines input nodes
+      | obtain ⟨result, out, run, size, _, agrees⟩ := parse_item_refines input nodes
         rw [grammar] at agrees
         rcases agrees with ⟨_, full⟩ | rfl
         · omega
         · exact ⟨out, size, run⟩
-      | obtain ⟨result, out, run, size, agrees⟩ := parse_list_refines input nodes
+      | obtain ⟨result, out, run, size, _, agrees⟩ := parse_list_refines input nodes
         rw [grammar] at agrees
         rcases agrees with ⟨_, full⟩ | rfl
         · omega
         · exact ⟨out, size, run⟩
-      | obtain ⟨result, out, run, size, agrees⟩ := parse_dictionary_refines input nodes
+      | obtain ⟨result, out, run, size, _, agrees⟩ := parse_dictionary_refines input nodes
         rw [grammar] at agrees
         rcases agrees with ⟨_, full⟩ | rfl
         · omega
@@ -101,6 +101,36 @@ theorem translated_field_grammar (input : Slice U8) (nodes : Slice sf.Node)
     obtain ⟨used, out, run, size, bound, budget, valueModel⟩ :=
       parse_field_complete input nodes value (sameKind.symm ▸ grammar) room
     exact ⟨out, size, used, by simpa only [field_kind_eq, sameKind] using run, bound, budget, valueModel⟩
+
+/-- For each Item, List, or Dictionary read, the Parameters and Dictionary
+    searches together charge at most `5 * slots + 2` units per input octet.
+    The refinement proofs build the trace before classifying the outcome, so
+    the bound includes reads that stop on Syntax or Capacity. -/
+theorem parse_search_work_bound (input : Slice U8) (nodes : Slice sf.Node)
+    (kind : StructuredFields.Kind) :
+    ∃ result out parameters dictionary,
+      sf.parse input (translatedKind kind) nodes = .ok (result, out) ∧
+      ReaderSearchRun input nodes.val.length 0 input.val.length parameters dictionary ∧
+      parameters + dictionary ≤ input.val.length * (5 * nodes.val.length + 2) := by
+  have execution : ∃ result out, sf.parse input (translatedKind kind) nodes = .ok (result, out) ∧
+      HasReaderSearchWork input nodes.val.length 0 input.val.length := by
+    cases kind with
+    | item =>
+      obtain ⟨result, out, run, _, work, _⟩ := parse_item_refines input nodes
+      exact ⟨result, out, run, work⟩
+    | list =>
+      obtain ⟨result, out, run, _, work, _⟩ := parse_list_refines input nodes
+      exact ⟨result, out, run, work⟩
+    | dictionary =>
+      obtain ⟨result, out, run, _, work, _⟩ := parse_dictionary_refines input nodes
+      exact ⟨result, out, run, work⟩
+  obtain ⟨result, out, run, parameters, dictionary, trace⟩ := execution
+  obtain ⟨_, paramBound, dictBound⟩ := reader_search_run_bound trace
+  refine ⟨result, out, parameters, dictionary, run, trace, ?_⟩
+  calc
+    _ ≤ input.val.length * (2 * (nodes.val.length + 1)) + input.val.length * (3 * nodes.val.length) :=
+      Nat.add_le_add paramBound dictBound
+    _ = input.val.length * (5 * nodes.val.length + 2) := by ring
 
 theorem write_represented_field (input out : Slice U8) (used index : Usize) (nodes : Slice sf.Node)
     (value : StructuredFields.Field) (wire : List Char)

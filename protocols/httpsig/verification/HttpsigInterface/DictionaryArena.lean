@@ -1,6 +1,7 @@
 module
 
 public import HttpsigInterface.DictionaryMember
+public import HttpsigInterface.KeyWork
 
 @[expose] public section
 
@@ -177,9 +178,9 @@ private theorem append_missing_dictionary
         node.next sf.NONE [] [] from endLink.symm ▸ OrderedArenaChain.empty)
     simpa only [nextSlots, List.nil_append, endLink, ite_true] using item
 
-/-- Inserting a freshly read Dictionary member implements the RFC ordered
-    map update. An overwrite preserves the old position and sibling link. -/
-theorem dictionary_arena_insert (input : Slice U8) (floor : Nat) (before parsed : Slice sf.Node)
+/-- An insertion implements the RFC ordered map update and exposes the
+    counted key search over the same arena and chain that the insertion reads. -/
+theorem dictionary_arena_insert_with_work (input : Slice U8) (floor : Nat) (before parsed : Slice sf.Node)
     (index used : Usize) (chain : sf.Chain)
     (values : StructuredFields.OrderedMap StructuredFields.Member)
     (key : StructuredFields.Key) (value : StructuredFields.Member)
@@ -190,7 +191,14 @@ theorem dictionary_arena_insert (input : Slice U8) (floor : Nat) (before parsed 
     ∃ linked final, sf.Chain.insert chain input parsed index .Overwrite = .ok (.Ok (), linked, final) ∧
       final.val.length = parsed.val.length ∧
       DictionaryArena input floor used final linked (StructuredFields.put key value values) ∧
-      final.val.take floor = parsed.val.take floor := by
+      final.val.take floor = parsed.val.take floor ∧
+      ∃ (node : sf.Node) (slots : List Usize),
+        parsed.val[index.val]? = some node ∧ ComponentChain parsed chain.first slots ∧
+        KeySpanValid input node.key ∧
+        (∀ i ∈ slots, ∀ old, Slice.index_usize parsed i = .ok old → KeySpanValid input old.key) ∧
+        let measured := searchKeysWithWork input parsed node.key slots
+        measured.1 = firstMatchingKey input parsed node.key slots ∧
+          measured.2 ≤ slots.length * ((keyOctets input node.key).length + 2) := by
   obtain ⟨slots, old, bases⟩ := model
   obtain ⟨node, stored, endLink, valid, keyEq, valueModel⟩ := newValue
   have advance := member_node_in_bounds valueModel
@@ -205,6 +213,7 @@ theorem dictionary_arena_insert (input : Slice U8) (floor : Nat) (before parsed 
   obtain ⟨components, keys⟩ := ordered_components walk (fun _ _ entry => entry.1)
   have read : Slice.index_usize parsed index = .ok node := by simp [Slice.index_usize, stored]
   have insertion := chain_insert_refines chain input parsed index node .Overwrite slots components read valid keys
+  have measured := search_keys_work_bound input parsed node.key slots
   have freshModel : DictionaryValue input floor used parsed slots node (key, value) :=
     dictionary_fresh_value valid keyEq lower (fun i mem => (belowSlot i mem).le) valueModel
   cases hit : firstMatchingKey input parsed node.key slots with
@@ -219,7 +228,7 @@ theorem dictionary_arena_insert (input : Slice U8) (floor : Nat) (before parsed 
       append_missing_dictionary input floor parsed index used index chain slots values (key, value)
         node walk bases belowSlot (Nat.le_refl _) grow lower indexLive advance stored endLink valid keyEq valueModel
     have specified := ordered_put_missing walk (fun _ _ entry => entry.2.1) keyEq (value := value) hit
-    refine ⟨next, final, ?_, sameSize, ?_, preserved⟩
+    refine ⟨next, final, ?_, sameSize, ?_, preserved, node, slots, stored, components, valid, keys, measured⟩
     · simp [insertion, hit, run]
     · rwa [specified]
   | some pair =>
@@ -241,9 +250,29 @@ theorem dictionary_arena_insert (input : Slice U8) (floor : Nat) (before parsed 
     have updated : OrderedArenaChain (DictionaryValue input floor used final slots) used final
         chain.first chain.last slots (StructuredFields.put key value values) :=
       ordered_chain_overwrite walk keyEq (fun _ _ entry => entry.2.1) preserves replaced hit
-    refine ⟨chain, final, ?_, by simp [final], ⟨slots, updated, bases⟩, ?_⟩
+    refine ⟨chain, final, ?_, by simp [final], ⟨slots, updated, bases⟩, ?_,
+      node, slots, stored, components, valid, keys, measured⟩
     · simp [insertion, hit, final, replacement]
     · simp [final, List.take_set_of_le (bases pos isMember)]
+
+/-- Inserting a freshly read Dictionary member implements the RFC ordered
+    map update. An overwrite preserves the old position and sibling link. -/
+theorem dictionary_arena_insert (input : Slice U8) (floor : Nat) (before parsed : Slice sf.Node)
+    (index used : Usize) (chain : sf.Chain)
+    (values : StructuredFields.OrderedMap StructuredFields.Member)
+    (key : StructuredFields.Key) (value : StructuredFields.Member)
+    (lower : floor ≤ index.val) (bounded : used.val ≤ parsed.val.length)
+    (model : DictionaryArena input floor index before chain values)
+    (newValue : DictionaryMemberRepresents input used parsed index (key, value))
+    (frame : parsed.val.take index.val = before.val.take index.val) :
+    ∃ linked final, sf.Chain.insert chain input parsed index .Overwrite = .ok (.Ok (), linked, final) ∧
+      final.val.length = parsed.val.length ∧
+      DictionaryArena input floor used final linked (StructuredFields.put key value values) ∧
+      final.val.take floor = parsed.val.take floor := by
+  obtain ⟨linked, final, run, sameSize, updated, preserved, _⟩ :=
+    dictionary_arena_insert_with_work input floor before parsed index used chain values key value lower
+      bounded model newValue frame
+  exact ⟨linked, final, run, sameSize, updated, preserved⟩
 
 /-- The Dictionary model uses only slots below its used cursor. -/
 theorem dictionary_arena_congr
