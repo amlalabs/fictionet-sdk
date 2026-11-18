@@ -1,6 +1,6 @@
 import Http3EngineRefines.Drain
 import Http3EngineRefines.StopReading
-import Http3EngineRefines.CancelRequest
+import Http3EngineRefines.Goaway
 import Http3EngineRefines.LiveFrame
 
 /-! # Every live event
@@ -106,6 +106,8 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | Stop w err => subst he; exact live_stop h closed w err ready
   | StopReading w => subst he; exact live_stop_reading h closed w ready
   | CancelRequest w err => subst he; exact live_cancel_request h closed w err ready
+  | SendGoaway b => subst he; exact live_send_goaway h closed b ready
+  | GracefulClose => subst he; exact live_graceful h closed ready
   | Frame w f d =>
     obtain ⟨v, x, rp, hf, rfl⟩ := he
     obtain ⟨o, ho, hp, _⟩ := live_frame h closed w f d hf ready

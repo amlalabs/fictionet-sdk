@@ -963,3 +963,106 @@ fn frames_need_a_framed_stream() {
     assert!(engine.take(frame(3, settings((1 << 62) - 1))));
     assert!(!engine.is_closed());
 }
+
+/// RFC 9114 sections 5.2 and 7.2.6: a local GOAWAY needs the control
+/// stream; a server's bound is a client-initiated bidirectional stream ID,
+/// and a bound never grows.
+#[test]
+fn local_goaway_bounds() {
+    let mut engine = Engine::new(config(Role::Server), ESTABLISHED).unwrap();
+    assert_eq!(engine.handle(Event::SendGoaway(0)), Err(Refusal::Invalid));
+    let mut engine = started(Role::Server, 3);
+    let _ = lower_all(&mut engine);
+    assert_eq!(engine.handle(Event::SendGoaway(6)), Err(Refusal::Invalid));
+    assert_eq!(
+        engine.handle(Event::SendGoaway(1 << 62)),
+        Err(Refusal::Invalid)
+    );
+    assert!(engine.take(Event::SendGoaway(8)));
+    assert!(matches!(
+        lower_all(&mut engine)[..],
+        [Lower::Goaway {
+            stream: 3,
+            bound: 8
+        }]
+    ));
+    assert_eq!(engine.handle(Event::SendGoaway(12)), Err(Refusal::Invalid));
+    assert!(engine.take(Event::SendGoaway(4)));
+    assert!(engine.take(Event::SendGoaway(4)));
+
+    let mut engine = started(Role::Client, 2);
+    let _ = lower_all(&mut engine);
+    assert!(engine.take(Event::SendGoaway(7)));
+    assert!(matches!(
+        lower_all(&mut engine)[..],
+        [Lower::Goaway {
+            stream: 2,
+            bound: 7
+        }]
+    ));
+}
+
+/// A server's GOAWAY rejects the requests at or above its bound, and the
+/// ones that arrive later; after the rest end, the connection closes with
+/// H3_NO_ERROR (RFC 9114 sections 5.2 and 8).
+#[test]
+fn server_goaway_rejects_then_closes() {
+    let mut engine = started(Role::Server, 3);
+    let _ = lower_all(&mut engine);
+    assert!(engine.take(Event::PeerOpen(0)));
+    assert!(engine.take(Event::PeerOpen(4)));
+    assert!(engine.take(Event::PeerOpen(8)));
+    assert_eq!(engine.handle(Event::GracefulClose), Err(Refusal::Invalid));
+    assert!(engine.take(Event::SendGoaway(4)));
+    let commands = lower_all(&mut engine);
+    let rejected = |stream: u64| {
+        commands.iter().any(|c| {
+            matches!(c, Lower::Reset { stream: s, error: Error::RequestRejected } if *s == stream)
+        }) && commands.iter().any(|c| {
+            matches!(c, Lower::Stop { stream: s, error: Error::RequestRejected } if *s == stream)
+        })
+    };
+    assert!(matches!(
+        commands[0],
+        Lower::Goaway {
+            stream: 3,
+            bound: 4
+        }
+    ));
+    assert!(!rejected(0));
+    assert!(rejected(4));
+    assert!(rejected(8));
+    let notices = upper_all(&mut engine);
+    assert_eq!(notices.len(), 2);
+    assert!(engine.take(Event::PeerOpen(12)));
+    let commands = lower_all(&mut engine);
+    assert!(commands.iter().any(|c| matches!(
+        c,
+        Lower::Reset {
+            stream: 12,
+            error: Error::RequestRejected
+        }
+    )));
+    assert!(matches!(
+        upper_all(&mut engine)[..],
+        [Upper::Cancelled {
+            stream: 12,
+            retry: true,
+            ..
+        }]
+    ));
+    // Request 0 is still open both ways.
+    assert_eq!(engine.handle(Event::GracefulClose), Err(Refusal::Invalid));
+    assert!(engine.take(Event::CancelRequest {
+        stream: 0,
+        error: Error::RequestRejected,
+    }));
+    let _ = lower_all(&mut engine);
+    let _ = upper_all(&mut engine);
+    assert!(engine.take(Event::GracefulClose));
+    assert!(engine.is_closed());
+    assert!(matches!(
+        lower_all(&mut engine)[..],
+        [Lower::Close(Error::NoError)]
+    ));
+}

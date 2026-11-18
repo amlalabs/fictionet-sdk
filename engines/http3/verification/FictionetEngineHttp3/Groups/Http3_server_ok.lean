@@ -134,7 +134,8 @@ def Http3.new
           peer_settings,
           settings_received := false,
           peer_goaway := none,
-          peer_maximum_push := none
+          peer_maximum_push := none,
+          sent_goaway := none
         })
     else ok none
   else ok none

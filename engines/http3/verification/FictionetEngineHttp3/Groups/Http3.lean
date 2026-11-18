@@ -68,5 +68,6 @@ structure Http3 (ROWS : Std.Usize) (LOWER : Std.Usize) (UPPER : Std.Usize)
   settings_received : Bool
   peer_goaway : Option Std.U64
   peer_maximum_push : Option Std.U64
+  sent_goaway : Option Std.U64
 
 end fictionet_engine_http3

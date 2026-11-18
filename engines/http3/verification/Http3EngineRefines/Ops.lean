@@ -126,6 +126,7 @@ theorem lower_charge_spec (hc : ConfigRel cfg c) (hs : cfg.settings_count.val < 
     refine ⟨z, hz, ?_⟩
     simp only [cost, lower, Output.lower, Output.frame, hzv, hc.settings]
     simp; omega
+  | Goaway w bound => exact ⟨2#u64, rfl, rfl⟩
   | _ => exact ⟨1#u64, rfl, rfl⟩
 
 theorem mandatory_spec (c : Http3Engine.Config) (o : fictionet_engine_http3.Lower) :
@@ -172,8 +173,8 @@ theorem lower_room (h : Core c s a) {l : List Http3Engine.Lower}
 /-- `Unfilled` of a state that changed none of its fields. -/
 macro "unfilled_of " t:term : tactic => `(tactic| first
   | exact $t
-  | (obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9⟩ := $t
-     exact ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9⟩))
+  | (obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8⟩ := $t
+     exact ⟨u1, u2, u3, u4, u5, u6, u7, u8⟩))
 
 theorem unfilled_emit (h : Unfilled c a) (l : List Http3Engine.Lower) (us : List fictionet_engine_http3.Upper) :
     Unfilled c (Http3Engine.emit a l (us.map upper)) := by

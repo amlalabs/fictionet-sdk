@@ -70,6 +70,8 @@ inductive Transition where
 | StartupFailed : OpenFailure → Transition
 | AllocationFailed : OpenRequest → OpenFailure → Transition
 | PeerRow : Std.U64 → Bool → Transition
+| PeerRejected : Std.U64 → Transition
+| Goaway : Std.U64 → Std.U64 → Transition
 | ConnectionError : Error → Transition
 | Typed : Std.Usize → Std.U64 → Kind → Bool → Transition
 | CountUnknown : Std.U64 → Transition

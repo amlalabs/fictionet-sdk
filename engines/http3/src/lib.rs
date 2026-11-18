@@ -283,6 +283,12 @@ pub enum Lower {
         decoder: u64,
         stream: u64,
     },
+    /// A GOAWAY frame with `bound` on the local control stream `stream`
+    /// (RFC 9114 sections 5.2 and 7.2.6).
+    Goaway {
+        stream: u64,
+        bound: u64,
+    },
 }
 
 /// A notification for the application (`Upper` in the spec).
@@ -420,6 +426,13 @@ pub enum Event {
         stream: u64,
         error: Error,
     },
+    /// The application sends GOAWAY with this bound (`sendGoaway`, RFC
+    /// 9114 section 5.2).
+    SendGoaway(u64),
+    /// The application closes the connection once a GOAWAY has gone out and
+    /// every request has ended (`gracefulClose`, RFC 9114 sections 5.2 and
+    /// 8).
+    GracefulClose,
     Tick(u64),
     TransportActivity,
     EarlyOutcome {
@@ -578,6 +591,15 @@ enum Transition {
     PeerRow {
         stream: u64,
         bidi: bool,
+    },
+    /// A new peer request stream at or above a GOAWAY already sent: its
+    /// row is added and rejected at once (`peerOpen`, RFC 9114 section 5.2).
+    PeerRejected(u64),
+    /// GOAWAY with `bound` on the local control stream `stream`; a server
+    /// also rejects every request row at or above the bound (`sendGoaway`).
+    Goaway {
+        stream: u64,
+        bound: u64,
     },
     ConnectionError(Error),
     /// The row at this position gets its stream type.
@@ -829,10 +851,11 @@ fn one_if(flag: bool) -> u64 {
 }
 
 /// The storage charge of a command (`Output.lower`): one descriptor, and
-/// for SETTINGS the frame with each local setting.
+/// for a frame the frame, with each local setting for SETTINGS.
 fn lower_charge(out: &Lower, settings: u64) -> u64 {
     match out {
         Lower::Settings { .. } => 2 + settings,
+        Lower::Goaway { .. } => 2,
         _ => 1,
     }
 }
@@ -1039,6 +1062,8 @@ fn world(event: &Event) -> bool {
         Event::AbortConnection => true,
         Event::StopReading(_) => true,
         Event::CancelRequest { .. } => true,
+        Event::SendGoaway(_) => true,
+        Event::GracefulClose => true,
         _ => false,
     }
 }
@@ -1180,6 +1205,56 @@ fn open_request<const ROWS: usize>(table: &Rows<Row, ROWS>, receiving_only: bool
     false
 }
 
+/// The row and the plan of a server's rejection of the request row `found`
+/// (`cancelStream` with H3_REQUEST_REJECTED): RESET_STREAM and STOP_SENDING
+/// for the open halves, a Stream Cancellation owed when the dynamic table
+/// is in use and none is owed yet, and the notice unless one was given.
+fn rejection(found: Row, decoder_required: bool) -> (Row, Rejection) {
+    let abandon = decoder_required & !found.decoding_abandoned;
+    let plan = Rejection {
+        reset: found.sending_open,
+        stop: found.receiving_open,
+        abandon,
+        notify: !found.cancellation_notified,
+    };
+    let row = Row {
+        receiving_open: false,
+        sending_open: false,
+        peer_asked_rejected: true,
+        cancellation_notified: true,
+        decoding_abandoned: found.decoding_abandoned | abandon,
+        ..found
+    };
+    (row, plan)
+}
+
+/// What a server's GOAWAY with `bound` adds to the charge by its
+/// rejections (`sendGoaway`): for every request row at or above `bound`,
+/// its RESET_STREAM, STOP_SENDING and owed Stream Cancellation to the
+/// mandatory charge, and its notice to the notifications. A free function
+/// over the rows alone, so its loop carries only the rows and two sums.
+fn rejection_cost<const ROWS: usize>(
+    table: &Rows<Row, ROWS>,
+    bound: u64,
+    decoder_required: bool,
+) -> (u64, u64) {
+    let mut mandatory = 0;
+    let mut upper = 0;
+    let mut at = 0;
+    let count = table.len();
+    while at < count {
+        let found = table.get(at);
+        if is_request(&found.kind) & (bound <= table.id(at)) {
+            let abandon = decoder_required & !found.decoding_abandoned;
+            mandatory +=
+                one_if(found.sending_open) + one_if(found.receiving_open) + one_if(abandon);
+            upper += one_if(!found.cancellation_notified);
+        }
+        at += 1;
+    }
+    (mandatory, upper)
+}
+
 /// Queues a Stream Cancellation on `decoder` for every owed stream, oldest
 /// first, and forgets them. A free function over the two queues, so its
 /// loop carries only them.
@@ -1258,6 +1333,8 @@ pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
     settings_received: bool,
     peer_goaway: Option<u64>,
     peer_maximum_push: Option<u64>,
+    /// The bound of the last GOAWAY sent (`sentGoaway`).
+    sent_goaway: Option<u64>,
 }
 
 impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWER, UPPER> {
@@ -1333,6 +1410,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             settings_received: false,
             peer_goaway: None,
             peer_maximum_push: None,
+            sent_goaway: None,
         })
     }
 
@@ -1676,6 +1754,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Event::Stop { stream, error } => self.prepare_stop(*stream, *error),
             Event::StopReading(stream) => self.prepare_stop_reading(*stream),
             Event::CancelRequest { stream, error } => self.prepare_cancel_request(*stream, *error),
+            Event::SendGoaway(bound) => self.prepare_send_goaway(*bound),
+            Event::GracefulClose => self.prepare_graceful(),
             Event::Tick(now) => {
                 if *now < self.now {
                     return None;
@@ -1976,7 +2056,28 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             // A server-initiated bidirectional stream (section 6.1).
             return Some(self.error(Error::StreamCreation));
         }
+        if bidi & self.goaway_excludes(stream) {
+            // A request at or above a GOAWAY already sent is rejected
+            // (section 5.2): RESET_STREAM, STOP_SENDING, a Stream
+            // Cancellation when the table is in use, and the notice.
+            let abandon = one_if(self.config.decoder_required);
+            let charge = Charge {
+                application: self.charge.application,
+                mandatory: self.charge.mandatory + 2 + abandon,
+                upper: self.charge.upper + 1,
+            };
+            return Some((Transition::PeerRejected(stream), charge));
+        }
         Some((Transition::PeerRow { stream, bidi }, self.charge))
+    }
+
+    /// A GOAWAY already sent excludes `stream`: its bound is at most
+    /// `stream`.
+    fn goaway_excludes(&self, stream: u64) -> bool {
+        match self.sent_goaway {
+            Some(bound) => bound <= stream,
+            None => false,
+        }
     }
 
     /// The peer has credit for one more stream of this direction
@@ -2514,6 +2615,54 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         Some((transition, charge))
     }
 
+    /// `CoreStep.goaway` (`CanGoaway`, `sendGoaway`, RFC 9114 sections 5.2
+    /// and 7.2.6): GOAWAY goes out on the open control stream, with a bound
+    /// that is a variable-length integer, no larger than a GOAWAY already
+    /// sent, and on a server a client-initiated bidirectional stream ID. A
+    /// server then rejects every request row at or above the bound, as
+    /// `cancelRequest` rejects one; this engine processes no request yet,
+    /// so no row is excluded from that and no processed row limits the
+    /// bound. A client cancels nothing: it keeps no push IDs.
+    fn prepare_send_goaway(&self, bound: u64) -> Option<(Transition, Charge)> {
+        let stream = match self.local_control {
+            Some(stream) => stream,
+            None => return None,
+        };
+        let server = self.is_server();
+        let grows = match self.sent_goaway {
+            Some(old) => old < bound,
+            None => false,
+        };
+        let misaligned = server & !bound.is_multiple_of(4);
+        if (bound > VARINT_MAX) | misaligned | grows {
+            return None;
+        }
+        let transition = Transition::Goaway { stream, bound };
+        if !server {
+            return Some((transition, self.plus_mandatory(2)));
+        }
+        let (mandatory, upper) = rejection_cost(&self.rows, bound, self.config.decoder_required);
+        let charge = Charge {
+            application: self.charge.application,
+            mandatory: self.charge.mandatory + 2 + mandatory,
+            upper: self.charge.upper + upper,
+        };
+        Some((transition, charge))
+    }
+
+    /// `CoreStep.gracefulClose` (RFC 9114 sections 5.2 and 8): once a
+    /// GOAWAY has gone out and no request has an open half (`Drained`),
+    /// the connection closes with H3_NO_ERROR.
+    fn prepare_graceful(&self) -> Option<(Transition, Charge)> {
+        if !holds_some(&self.sent_goaway) {
+            return None;
+        }
+        if open_request(&self.rows, false) {
+            return None;
+        }
+        Some(self.error(Error::NoError))
+    }
+
     /// `CoreStep.retireStream`: forget a row both of whose halves ended.
     fn prepare_retire(&self, stream: u64) -> Option<(Transition, Charge)> {
         let at = match self.rows.find(stream) {
@@ -2682,6 +2831,19 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 self.notify(Upper::AllocationFailed { request, reason });
             }
             Transition::PeerRow { stream, bidi } => self.peer_row(stream, bidi),
+            Transition::PeerRejected(stream) => {
+                self.peer_row(stream, true);
+                let at = self.rows.len() - 1;
+                let (row, plan) = rejection(self.rows.get(at), self.config.decoder_required);
+                self.reject(at, stream, row, plan);
+            }
+            Transition::Goaway { stream, bound } => {
+                self.sent_goaway = Some(bound);
+                self.command(Lower::Goaway { stream, bound });
+                if self.is_server() {
+                    self.reject_from(bound);
+                }
+            }
             Transition::ConnectionError(error) => self.connection_error(error),
             Transition::Typed {
                 at,
@@ -3087,9 +3249,6 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
     }
 
-    /// `stopReading` on the row at `at`: it stops receiving, the decoder owes
-    /// a Stream Cancellation when `abandon`, and STOP_SENDING with
-    /// H3_NO_ERROR goes out (RFC 9114 section 4.1.1).
     /// `cancelRequest` on the row at `at` (`cancelStream` with
     /// H3_REQUEST_REJECTED): RESET_STREAM and STOP_SENDING for the open
     /// halves, the owed Stream Cancellation when `abandon`, and the notice
@@ -3120,6 +3279,27 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
     }
 
+    /// GOAWAY's rejections on a server (`sendGoaway`): every request row at
+    /// or above `bound`, in the spec's order, rejected as `cancelRequest`
+    /// rejects one. A rejection changes only its own row, so the rows the
+    /// loop has yet to visit are as `prepare` saw them.
+    fn reject_from(&mut self, bound: u64) {
+        let mut at = 0;
+        let count = self.rows.len();
+        while at < count {
+            let found = self.rows.get(at);
+            let stream = self.rows.id(at);
+            if is_request(&found.kind) & (bound <= stream) {
+                let (row, plan) = rejection(found, self.config.decoder_required);
+                self.reject(at, stream, row, plan);
+            }
+            at += 1;
+        }
+    }
+
+    /// `stopReading` on the row at `at`: it stops receiving, the decoder owes
+    /// a Stream Cancellation when `abandon`, and STOP_SENDING with
+    /// H3_NO_ERROR goes out (RFC 9114 section 4.1.1).
     fn stop_reading(&mut self, at: usize, stream: u64, row: Row, abandon: bool) {
         self.rows.set(at, row);
         if abandon {
@@ -3192,5 +3372,6 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         self.settings_received = false;
         self.peer_goaway = None;
         self.peer_maximum_push = None;
+        self.sent_goaway = None;
     }
 }
