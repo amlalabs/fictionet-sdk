@@ -183,6 +183,9 @@ client, under the supported domain of decision 1. -/
 /-- A witness run of the top theorem's implementation through the Interface. -/
 @[default_target] lean_lib DhcpClientWitness
 
+/-- Witness runs 3, 4 and 5 and a stale probe, through the Interface. -/
+@[default_target] lean_lib DhcpClientWitnessRuns
+
 /-- A reply type under a request 'op': `Received::new` returns none. -/
 @[default_target] lean_lib DhcpClientMismatch
 
