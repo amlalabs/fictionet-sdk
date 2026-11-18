@@ -36,7 +36,7 @@ theorem took_step {c : Http3Engine.Config} {s s' : Engine ROWS LOWER UPPER}
 
 theorem lower_length {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER}
     {a : Http3Engine.Connection} (h : Rel c s a) :
-    ∃ xs, Http3DequeProofs.Holds s.lower xs ∧ a.lower = xs.map (lower c) ∧
+    ∃ xs, DequeProofs.Holds s.lower xs ∧ a.lower = xs.map (lower c) ∧
       xs.length = a.lower.length := by
   obtain ⟨xs, hx, ha⟩ := h.lowerHeld
   exact ⟨xs, hx, ha, by rw [ha, List.length_map]⟩

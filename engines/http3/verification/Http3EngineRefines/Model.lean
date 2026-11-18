@@ -2,7 +2,7 @@ import Http3EngineSpec
 import FictionetEngineHttp3
 import Table
 import Queue
-import Http3Deque
+import Deque
 
 /-! # The translated HTTP/3 engine as a spec state
 
@@ -209,7 +209,7 @@ structure Rel {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine RO
   originUsable : a.originUsable = s.origin_usable
   unknownBytes : a.unknownBytes = s.unknown_bytes.val
   /-- The provider commands, front first. -/
-  lowerHeld : ∃ xs, Http3DequeProofs.Holds s.lower xs ∧ a.lower = xs.map (lower c)
+  lowerHeld : ∃ xs, DequeProofs.Holds s.lower xs ∧ a.lower = xs.map (lower c)
   /-- The notifications, oldest first. -/
   upperHeld : ∃ ys, QueueProofs.Holds s.upper ys ∧ a.upper = ys.map upper
   /-- The rows. -/

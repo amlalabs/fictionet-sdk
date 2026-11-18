@@ -17,23 +17,25 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_engine_http3
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
-/-- [fictionet_engine_http3::deque::Deque]
-    Source: 'engines/http3/src/deque.rs'
+namespace fictionet_core
+/-- [fictionet_core::deque::Deque]
+    Source: 'core/src/deque.rs'
     Visibility: public -/
 structure deque.Deque (T : Type _) (N : Std.Usize) where
   slots : Array (Option T) N
   head : Std.Usize
   len : Std.Usize
 
-/-- [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::new::{closure}]
-    Source: 'engines/http3/src/deque.rs' -/
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}]
+    Source: 'core/src/deque.rs' -/
 @[reducible]
 def deque.Deque.new.closure (T : Type _) (N : Std.Usize) := Unit
 
-/-- [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::new::{closure}<T, N>}::call_mut]:
-    Source: 'engines/http3/src/deque.rs' -/
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}<T, N>}::call_mut]:
+    Source: 'core/src/deque.rs' -/
 def deque.Deque.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
   {T : Type _} {N : Std.Usize} (c : deque.Deque.new.closure T N)
   (tupled_args : Std.Usize) :
@@ -41,8 +43,8 @@ def deque.Deque.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
   := do
   ok (none, c)
 
-/-- [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::new::{closure}<T, N>}::call_once]:
-    Source: 'engines/http3/src/deque.rs' -/
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}<T, N>}::call_once]:
+    Source: 'core/src/deque.rs' -/
 def
   deque.Deque.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption.call_once
   {T : Type _} {N : Std.Usize} (c : deque.Deque.new.closure T N)
@@ -54,8 +56,8 @@ def
       c i
   ok o
 
-/-- Trait implementation: [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::new::{closure}<T, N>}]
-    Source: 'engines/http3/src/deque.rs' -/
+/-- Trait implementation: [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}<T, N>}]
+    Source: 'core/src/deque.rs' -/
 @[reducible]
 def deque.Deque.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption (T :
   Type _) (N : Std.Usize) : core.ops.function.FnOnce (deque.Deque.new.closure T
@@ -64,8 +66,8 @@ def deque.Deque.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption (T :
     deque.Deque.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption.call_once
 }
 
-/-- Trait implementation: [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::new::{closure}<T, N>}]
-    Source: 'engines/http3/src/deque.rs' -/
+/-- Trait implementation: [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}<T, N>}]
+    Source: 'core/src/deque.rs' -/
 @[reducible]
 def deque.Deque.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption (T :
   Type _) (N : Std.Usize) : core.ops.function.FnMut (deque.Deque.new.closure T
@@ -76,8 +78,8 @@ def deque.Deque.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption (T :
     deque.Deque.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
 }
 
-/-- [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::new]:
-    Source: 'engines/http3/src/deque.rs'
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new]:
+    Source: 'core/src/deque.rs'
     Visibility: public -/
 def deque.Deque.new
   (T : Type _) (N : Std.Usize) : Result (deque.Deque T N) := do
@@ -87,23 +89,23 @@ def deque.Deque.new
       ()
   ok { slots := a, head := 0#usize, len := 0#usize }
 
-/-- [fictionet_engine_http3::deque::{impl core::default::Default for fictionet_engine_http3::deque::Deque<T, N>}::default]:
-    Source: 'engines/http3/src/deque.rs'
+/-- [fictionet_core::deque::{impl core::default::Default for fictionet_core::deque::Deque<T, N>}::default]:
+    Source: 'core/src/deque.rs'
     Visibility: public -/
 def deque.Deque.Insts.CoreDefaultDefault.default
   (T : Type _) (N : Std.Usize) : Result (deque.Deque T N) := do
   deque.Deque.new T N
 
-/-- Trait implementation: [fictionet_engine_http3::deque::{impl core::default::Default for fictionet_engine_http3::deque::Deque<T, N>}]
-    Source: 'engines/http3/src/deque.rs' -/
+/-- Trait implementation: [fictionet_core::deque::{impl core::default::Default for fictionet_core::deque::Deque<T, N>}]
+    Source: 'core/src/deque.rs' -/
 @[reducible]
 def deque.Deque.Insts.CoreDefaultDefault (T : Type _) (N : Std.Usize) :
   core.default.Default (deque.Deque T N) := {
   default := deque.Deque.Insts.CoreDefaultDefault.default T N
 }
 
-/-- [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::len]:
-    Source: 'engines/http3/src/deque.rs'
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::len]:
+    Source: 'core/src/deque.rs'
     Visibility: public -/
 def deque.Deque.impl.len
   {T : Type _} {N : Std.Usize} (self : deque.Deque T N) :
@@ -111,8 +113,8 @@ def deque.Deque.impl.len
   := do
   ok self.len
 
-/-- [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::slot]:
-    Source: 'engines/http3/src/deque.rs' -/
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::slot]:
+    Source: 'core/src/deque.rs' -/
 def deque.Deque.slot
   {T : Type _} {N : Std.Usize} (self : deque.Deque T N) (k : Std.Usize) :
   Result Std.Usize
@@ -122,8 +124,8 @@ def deque.Deque.slot
   then self.head + k
   else k - room
 
-/-- [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::push_back]:
-    Source: 'engines/http3/src/deque.rs'
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::push_back]:
+    Source: 'core/src/deque.rs'
     Visibility: public -/
 def deque.Deque.push_back
   {T : Type _} {N : Std.Usize} (self : deque.Deque T N) (item : T) :
@@ -143,8 +145,8 @@ def deque.Deque.push_back
       let i ← self.len + 1#usize
       ok (core.result.Result.Ok (), { self with slots := a1, len := i })
 
-/-- [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::push_front]:
-    Source: 'engines/http3/src/deque.rs'
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::push_front]:
+    Source: 'core/src/deque.rs'
     Visibility: public -/
 def deque.Deque.push_front
   {T : Type _} {N : Std.Usize} (self : deque.Deque T N) (item : T) :
@@ -167,8 +169,8 @@ def deque.Deque.push_front
       let i ← self.len + 1#usize
       ok (core.result.Result.Ok (), { slots := a1, head := «at», len := i })
 
-/-- [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::get]:
-    Source: 'engines/http3/src/deque.rs'
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::get]:
+    Source: 'core/src/deque.rs'
     Visibility: public -/
 def deque.Deque.get
   {T : Type _} {N : Std.Usize} (self : deque.Deque T N) (k : Std.Usize) :
@@ -186,8 +188,8 @@ def deque.Deque.get
       | none => ok none
       | some _ => ok o
 
-/-- [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::pop_front]:
-    Source: 'engines/http3/src/deque.rs'
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::pop_front]:
+    Source: 'core/src/deque.rs'
     Visibility: public -/
 def deque.Deque.pop_front
   {T : Type _} {N : Std.Usize} (self : deque.Deque T N) :
@@ -209,8 +211,8 @@ def deque.Deque.pop_front
       let a := index_mut_back o1
       ok (item, { slots := a, head := i1, len := i2 })
 
-/-- [fictionet_engine_http3::deque::{fictionet_engine_http3::deque::Deque<T, N>}::clear]:
-    Source: 'engines/http3/src/deque.rs'
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::clear]:
+    Source: 'core/src/deque.rs'
     Visibility: public -/
 def deque.Deque.clear
   {T : Type _} {N : Std.Usize} (self : deque.Deque T N) :
@@ -218,4 +220,4 @@ def deque.Deque.clear
   := do
   ok { self with head := 0#usize, len := 0#usize }
 
-end fictionet_engine_http3
+end fictionet_core

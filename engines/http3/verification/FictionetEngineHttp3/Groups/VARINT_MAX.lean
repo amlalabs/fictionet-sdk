@@ -18,6 +18,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http3
+
 /-- [fictionet_engine_http3::VARINT_MAX]
     Source: 'engines/http3/src/lib.rs'
     Visibility: public -/

@@ -79,7 +79,7 @@ theorem starts (cfg : fictionet_engine_http3.Config) (setup : fictionet_engine_h
   | false => exact ⟨none, by simp, not_valid cfg hc hok⟩
   | true =>
     obtain ⟨t, ht, htv⟩ := TableProofs.new_spec U64 fictionet_engine_http3.Row ROWS
-    obtain ⟨d, hd, hdh⟩ := Http3DequeProofs.new_spec fictionet_engine_http3.Lower LOWER
+    obtain ⟨d, hd, hdh⟩ := DequeProofs.new_spec fictionet_engine_http3.Lower LOWER
     obtain ⟨q, hq, hqh⟩ := QueueProofs.new_spec fictionet_engine_http3.Upper UPPER
     refine ⟨_, by simp only [↓reduceIte, client_spec, ht, hd, hq, bind_ok]; rfl, ?_⟩
     exact {
@@ -147,7 +147,7 @@ theorem pop_lower_refines (h : Rel c s a) :
     simp only [hb, holds_some_spec, bind_ok]
     split
     · rename_i hc
-      obtain ⟨d, hd, hdh⟩ := Http3DequeProofs.pop_front_spec s.lower (x :: rest) hxs
+      obtain ⟨d, hd, hdh⟩ := DequeProofs.pop_front_spec s.lower (x :: rest) hxs
       refine ⟨some x, { s with lower := d }, by simp [hd], (fun e => by cases e), ?_⟩
       intro y hy
       simp only [Option.some.injEq] at hy

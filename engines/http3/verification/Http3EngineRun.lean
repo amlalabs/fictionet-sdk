@@ -54,7 +54,7 @@ theorem builds : ∃ s, Http3.new 4#usize 4#usize 4#usize config setup = ok (som
   unfold Http3.new
   rw [config_ok_spec, scalars]
   obtain ⟨t, ht, _⟩ := TableProofs.new_spec U64 fictionet_engine_http3.Row 4#usize
-  obtain ⟨d, hd, _⟩ := Http3DequeProofs.new_spec fictionet_engine_http3.Lower 4#usize
+  obtain ⟨d, hd, _⟩ := DequeProofs.new_spec fictionet_engine_http3.Lower 4#usize
   obtain ⟨q, hq, _⟩ := QueueProofs.new_spec fictionet_engine_http3.Upper 4#usize
   exact ⟨_, by simp only [↓reduceIte, client_spec, ht, hd, hq, bind_ok]; rfl⟩
 

@@ -27,17 +27,17 @@ theorem notify_ok (s : Engine ROWS LOWER UPPER) (ys : List fictionet_engine_http
   · omega
 
 theorem command_ok (s : Engine ROWS LOWER UPPER) (xs : List fictionet_engine_http3.Lower)
-    (h : Http3DequeProofs.Holds s.lower xs) (room : xs.length < LOWER.val) (o : fictionet_engine_http3.Lower) :
-    ∃ d, Http3.command s o = ok { s with lower := d } ∧ Http3DequeProofs.Holds d (xs ++ [o]) := by
-  obtain ⟨r, d, hp, hcase⟩ := Http3DequeProofs.push_back_spec s.lower xs h o
+    (h : DequeProofs.Holds s.lower xs) (room : xs.length < LOWER.val) (o : fictionet_engine_http3.Lower) :
+    ∃ d, Http3.command s o = ok { s with lower := d } ∧ DequeProofs.Holds d (xs ++ [o]) := by
+  obtain ⟨r, d, hp, hcase⟩ := DequeProofs.push_back_spec s.lower xs h o
   rcases hcase with ⟨_, _, hd⟩ | ⟨hfull, _⟩
   · exact ⟨d, by simp [Http3.command, hp], hd⟩
   · omega
 
 theorem command_first_ok (s : Engine ROWS LOWER UPPER) (xs : List fictionet_engine_http3.Lower)
-    (h : Http3DequeProofs.Holds s.lower xs) (room : xs.length < LOWER.val) (o : fictionet_engine_http3.Lower) :
-    ∃ d, Http3.command_first s o = ok { s with lower := d } ∧ Http3DequeProofs.Holds d (o :: xs) := by
-  obtain ⟨r, d, hp, hcase⟩ := Http3DequeProofs.push_front_spec s.lower xs h o
+    (h : DequeProofs.Holds s.lower xs) (room : xs.length < LOWER.val) (o : fictionet_engine_http3.Lower) :
+    ∃ d, Http3.command_first s o = ok { s with lower := d } ∧ DequeProofs.Holds d (o :: xs) := by
+  obtain ⟨r, d, hp, hcase⟩ := DequeProofs.push_front_spec s.lower xs h o
   rcases hcase with ⟨_, _, hd⟩ | ⟨hfull, _⟩
   · exact ⟨d, by simp [Http3.command_first, hp], hd⟩
   · omega
@@ -116,17 +116,17 @@ theorem names_spec (c : Http3Engine.Config) (o : Option fictionet_engine_http3.L
     rename_i out
     cases out <;> simp [lower, same_request_spec, hv]
 
-theorem queued_spec {N : Usize} (d : fictionet_engine_http3.deque.Deque fictionet_engine_http3.Lower N)
-    (xs : List fictionet_engine_http3.Lower) (h : Http3DequeProofs.Holds d xs) (k : Usize) :
+theorem queued_spec {N : Usize} (d : fictionet_core.deque.Deque fictionet_engine_http3.Lower N)
+    (xs : List fictionet_engine_http3.Lower) (h : DequeProofs.Holds d xs) (k : Usize) :
     fictionet_engine_http3.queued d k = ok xs[k.val]? := by
   unfold fictionet_engine_http3.queued
-  rw [Http3DequeProofs.get_spec d xs h k]
+  rw [DequeProofs.get_spec d xs h k]
   simp only [bind_ok]
   cases xs[k.val]? <;> rfl
 
 theorem unqueued_loop_spec (c : Http3Engine.Config) {N : Usize}
-    (d : fictionet_engine_http3.deque.Deque fictionet_engine_http3.Lower N)
-    (xs : List fictionet_engine_http3.Lower) (h : Http3DequeProofs.Holds d xs)
+    (d : fictionet_core.deque.Deque fictionet_engine_http3.Lower N)
+    (xs : List fictionet_engine_http3.Lower) (h : DequeProofs.Holds d xs)
     (target : fictionet_engine_http3.Lower) (count : Usize) (hc : count.val = xs.length) :
     ∀ n (k : Usize), k.val + n = count.val →
       fictionet_engine_http3.unqueued_loop d target k count =
@@ -157,12 +157,12 @@ theorem unqueued_loop_spec (c : Http3Engine.Config) {N : Usize}
       rw [ih k1 (by omega), hk1v']
 
 theorem unqueued_spec (c : Http3Engine.Config) {N : Usize}
-    (d : fictionet_engine_http3.deque.Deque fictionet_engine_http3.Lower N)
-    (xs : List fictionet_engine_http3.Lower) (h : Http3DequeProofs.Holds d xs)
+    (d : fictionet_core.deque.Deque fictionet_engine_http3.Lower N)
+    (xs : List fictionet_engine_http3.Lower) (h : DequeProofs.Holds d xs)
     (target : fictionet_engine_http3.Lower) :
     fictionet_engine_http3.unqueued d target = ok (xs.all fun x => !namesSpec c x target) := by
   unfold fictionet_engine_http3.unqueued
-  obtain ⟨n, hn, hnv⟩ := Http3DequeProofs.len_spec d xs h
+  obtain ⟨n, hn, hnv⟩ := DequeProofs.len_spec d xs h
   simp only [hn, bind_ok]
   rw [unqueued_loop_spec c d xs h target n hnv n 0#usize (by simp)]
   rfl
