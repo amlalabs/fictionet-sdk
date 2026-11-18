@@ -151,7 +151,7 @@ theorem witness_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
   rw [started] at ho
   simp only [ok.injEq] at ho
   subst ho
-  obtain ⟨hcfg, rel, floor⟩ := hs
+  obtain ⟨hcfg, rel, floor, _⟩ := hs
   have b1 : Output.Bounded (capacity s.config) (afterStartup c n) := by
     rw [hcfg]; exact afterStartup_bounded n floor
   obtain ⟨s1, h1, rel1⟩ := taken_of_step rel (ev := .SendOpportunity) rfl (by simp [RequestEnding])

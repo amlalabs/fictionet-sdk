@@ -163,6 +163,7 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
   exact {
     config := h.config
     fits := h.fits
+    floor := h.floor
     closed := hcl.symm ▸ rfl
     restart := rfl
     early := by simp [Http3Engine.earlyRestarted, Http3Engine.initial]
