@@ -48,6 +48,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineLength
 -- The section checks against the shared `HttpSemantics.sectionValid`, part by part.
 @[default_target] lean_lib Http2EngineSection
+-- The request pseudo-header fields: the URI grammar of RFC 3986, against `HttpSemantics`.
+@[default_target] lean_lib Http2EngineUri
 -- `fields::classify` against the spec's `classify`, by site.
 @[default_target] lean_lib Http2EngineClassifySpec
 -- The HPACK integer limits of the translated prefix-integer reader.
