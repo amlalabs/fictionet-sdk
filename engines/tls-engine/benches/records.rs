@@ -1,0 +1,140 @@
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::hint::black_box;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
+
+use fictionet_crypto::{Aead as CryptoAead, Aes128Gcm};
+use fictionet_engine_tls::handshake::Reassembly;
+use fictionet_engine_tls::record::{Aead, HEADER, NONCE, Traffic, UsageLimit};
+
+struct CountAllocations;
+static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+
+// SAFETY: All allocator operations forward the original arguments to System.
+unsafe impl GlobalAlloc for CountAllocations {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+        unsafe { System.realloc(ptr, layout, size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: CountAllocations = CountAllocations;
+
+struct Aes(Aes128Gcm);
+
+impl Aead for Aes {
+    fn seal(&self, nonce: &[u8; NONCE], record: &mut [u8], inner: usize) {
+        let (aad, body) = record.split_at_mut(HEADER);
+        let (data, tag) = body.split_at_mut(inner);
+        self.0
+            .seal(nonce, aad, data, tag[..16].as_mut_array().unwrap())
+            .unwrap();
+    }
+
+    fn open(&self, nonce: &[u8; NONCE], record: &mut [u8], inner: usize) -> bool {
+        let (aad, body) = record.split_at_mut(HEADER);
+        let (data, tag) = body.split_at_mut(inner);
+        self.0
+            .open(nonce, aad, data, tag[..16].as_array().unwrap())
+            .is_ok()
+    }
+}
+
+struct NoCipher;
+
+impl Aead for NoCipher {
+    fn seal(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) {}
+
+    fn open(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) -> bool {
+        true
+    }
+}
+
+fn roundtrips<A: Aead>(cipher: A, peer: A, expansion: usize, content: usize, iterations: u64) {
+    let mut send =
+        Traffic::new(cipher, [9; NONCE], expansion, UsageLimit::Records(1 << 23)).unwrap();
+    let mut recv = Traffic::new(peer, [9; NONCE], expansion, UsageLimit::Records(1 << 23)).unwrap();
+    let mut record = vec![121; HEADER + content + 1 + expansion];
+    let started = Instant::now();
+    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    for _ in 0..iterations {
+        let wire = black_box(&mut record[..]);
+        black_box(&mut send)
+            .seal(23, wire, black_box(content), 0)
+            .unwrap();
+        let opened = black_box(&mut recv).open(wire).unwrap();
+        black_box(opened);
+    }
+    print_measurement(started, before, iterations);
+    println!("{} bytes per traffic direction", size_of::<Traffic<A>>());
+}
+
+fn reassemble(iterations: u64) {
+    const BODY: usize = 16384;
+    const SEGMENT: usize = 1460;
+    let mut frame = vec![0x7a; BODY + 4];
+    frame[..4].copy_from_slice(&[11, 0, 64, 0]);
+    let mut parser = Reassembly::new(vec![0; frame.len()]);
+    let started = Instant::now();
+    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    for _ in 0..iterations {
+        for fragment in frame.chunks(SEGMENT) {
+            black_box(&mut parser).next(black_box(fragment), 0).unwrap();
+        }
+        black_box(parser.pending());
+        parser.clear();
+    }
+    print_measurement(started, before, iterations);
+    println!(
+        "{} bytes per reassembly descriptor",
+        size_of::<Reassembly<Vec<u8>>>()
+    );
+}
+
+fn print_measurement(started: Instant, before: usize, iterations: u64) {
+    let allocated = ALLOCATIONS.load(Ordering::Relaxed) - before;
+    let ns = started.elapsed().as_secs_f64() * 1e9;
+    println!(
+        "{iterations} ops, {:.2} ns/op, {:.6} allocations/op",
+        ns / iterations as f64,
+        allocated as f64 / iterations as f64
+    );
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let mode = args.next().unwrap_or_else(|| "aes".into());
+    let mode = if mode == "--bench" { "aes" } else { &mode };
+    let iterations = args.next().map_or(100_000, |arg| arg.parse().unwrap());
+    let size = args.next().map_or(1460, |arg| arg.parse().unwrap());
+    match mode {
+        "aes" => roundtrips(
+            Aes(Aes128Gcm::new(&[7; 16]).unwrap()),
+            Aes(Aes128Gcm::new(&[7; 16]).unwrap()),
+            16,
+            size,
+            iterations,
+        ),
+        "record" => roundtrips(NoCipher, NoCipher, 16, size, iterations),
+        "reassembly" => reassemble(iterations),
+        "driver" => {
+            let started = Instant::now();
+            let before = ALLOCATIONS.load(Ordering::Relaxed);
+            for _ in 0..iterations {
+                black_box(black_box(size));
+            }
+            print_measurement(started, before, iterations);
+        }
+        _ => panic!("unknown workload"),
+    }
+}
