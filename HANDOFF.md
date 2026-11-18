@@ -1,3 +1,50 @@
+# QUIC complete: handoff (round 10, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r10-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
+
+## Commits
+
+- `67a94ea9b8` the escapes of `ack_enabled` and `probe_enabled`, as theorems (`QuicConnDuties.lean`, section "Sends the RFC forbids"). Built with `lake build --wfail` (QuicConnDuties); axioms `propext`, `Classical.choice`, `Quot.sound` (`pending_largest_no_ack`: `propext` only).
+
+## Gate
+
+Not run: the Mac is paused for 8q. When it is lifted: `mac-gate.sh 9f270bb7b3 …` then the tip, with `engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
+
+## Item 1: the escapes, decided from the RFC
+
+Each escape is a state in which no `.send` of the space transmits, so `Meets` for `.ack`/`.probe` fails. Proved this round:
+
+| Escape | Theorem | RFC | Verdict |
+| --- | --- | --- | --- |
+| numbers spent, `2^62 - 1 ≤ next` | `spent_no_transmit`, `spent_closes` | 9000 12.3 | Real exception, discharged by the RFC's alternative: the send event's `Step.exhaust` closes silently (`¬ Live` after). |
+| 2^31 numbers past the largest acknowledged (2^32 with none) | `unencodable_no_transmit`, `unacked_unencodable_no_transmit` | 9000 17.1 | **Fable decision.** The RFC forbids the packet and gives no alternative. The gap grows by the connection's own sends, including the ACK-only packets the ACK duty forces, which the peer need not acknowledge (9000 13.2.4 only says a receiver "could send a PING ... occasionally"); only the peer's acknowledgments close it. |
+| `versionKnown = false`, Handshake or 1-RTT | `version_unknown_no_transmit` | 9369 4.1, 9368 2.3 | Client: real exception, left only by the peer's packets (`recordReceive`: a differing version or server CRYPTO), so a hypothesis `space ≠ .initial → s.versionKnown = true` is peer-controlled. Under a real TLS it is unreachable (Handshake keys come from ServerHello, whose CRYPTO sets `versionKnown`); not proved, since `writeSecret` does not require it. Server: `versionKnown` is set by its own `convert` step, and `writeSecret .handshake` does not wait for it, so the server could hold Handshake keys and dodge. **Fable decision** for the server half (RFC 9368 2.3 orders selection before the reply, but `Step` does not). |
+| client Initial ACK once S5 lands | (not yet a theorem; S5 first) | 9000 14.1, 9002 2, 7 | Real exception: a 1200-byte ACK-only Initial must carry PADDING, so it counts in flight, is congestion controlled and takes a row. Statement for S5: for `s.role = .client ∧ space = .initial`, hypotheses `s.inFlight + 1200 ≤ s.window ∨ s.recoveryCredit = true` and `AtMost (SentHeld s) (s.config.sentLimit - 2)` (stated capacities). Not needed while `bytes` is free. |
+| `pathTooSmall` on the peer path | `too_small_no_transmit` | 9000 14.3 | Real exception, path-controlled ("MUST immediately cease sending ... except ... CONNECTION_CLOSE"; a live connection sends no close). Hypothesis `s.pathTooSmall s.peerAddress = false`. "MAY terminate" is a permission, not a discharge. |
+| path below the smallest packet | — | 9000 14, 17.2.5.2, 8.1.2 | `pathMtu` never drops below 1200 (`ignoreMtu`), so only a client Initial whose token makes `MinPacketBytes .initial` exceed the path, the peer's maximum, or 2^11 under `largeConfidentiality`. The token comes from the peer (Retry, NEW_TOKEN); the RFC sets no token limit and requires it in every Initial. Peer-controlled hypothesis `MinPacketBytes .initial cid s.localId s.token ≤ …`; flagged with the decision below. |
+
+Found this round while writing the ACK frame `ack_enabled` needs (`SendFrame`, `WellFormedFrame`):
+
+- **Pending stream packet** (`pending_largest_no_ack`, `pending_largest_no_transmit`, RFC 9000 13.1 MUST): a packet whose STREAM frames the stream engine has not enqueued cannot be acknowledged. `TruthfulAck` also requires every ACK to cover the largest received number, which RFC 9000 19.3 only calls "usually" the case. Together: one pending packet at the top blocks every live packet of its space while any ACK is owed there (probes and stream data too). **Fable decision**: relax `TruthfulAck`'s last conjunct to the RFC, or keep it and carry a streams-engine hypothesis (owned by `BoundaryContract.streams`, task 7).
+- **ACK Delay field** (`AckDelay`, RFC 9000 13.2.5, 19.3): the spec pins the exact measured delay, but the field is a varint below 2^62. With exponent 3 the measured delay overflows after about 3.7·10^16 ms since the largest received packet; the decision-1 clock limit (2^64) does not exclude it. RFC 13.2.5's "report the measured delay" is a SHOULD. **Fable decision**: a machine limit on the clock, or the RFC's SHOULD.
+- **ECN counts** (`WellFormedFrame`, 19.3.2 varints): no invariant bounds `ecnCounts` below 2^62. They count received packets, at most 2^62 per space (numbers below 2^62), so they reach 2^62 only if every number, including 2^62 - 1 (which a sender may never use, 12.3), arrives marked. **Fable decision** with the clock limit above (machine limit, or refuse number 2^62 - 1 on receipt).
+
+Consequence: `ack_enabled` and `probe_enabled` are not proved this round. `probe_enabled` needs the same ACK frame (`ackPiggyback`: a live ack-eliciting packet of a space that owes an ACK carries one). Their statements once decided: conclusion `Enabled s d ∨ (2^62 - 1 ≤ s.next space ∧ ∃ out t, Step s (.send …) out t ∧ ¬ Live t.phase)`; hypotheses the design's plus `negotiated`, `pathTooSmall`, the token fit, and whatever Fable picks for the four open items.
+
+## Coordinator item: TLS `3ce2061eb7` (checked QUIC walk)
+
+Merged locally, built, then aborted (not committed), as the coordinator allowed. `QuicTlsFit.lean` builds unchanged. `QuicTlsFitReceive.lean` fails in `refusalService`:
+- mechanical: `receiveLevel` is no longer a field (now a theorem); `fresh` is `FreshState`; `EventStep.refused` needs `failed = false` and `RefusedWith`, and the state after is `erase c` (so `states := [freshTls, erase freshTls]`).
+- `rxService` (Finished at Initial, alert 10): `RefusedWith` holds by `stateLevel` (Finished is not an Initial message). Doable.
+- `bareService` cannot be repaired as is: `bareHello` has no extensions, so the checked server's first failing check is supported_versions (`helloChecks`, alert 70), not quic_transport_parameters (109, `quicChecks` runs last). `RefusedWith` then forces 70, while the interface field `transportParameters` demands 109 for any received ClientHello without extension 57. **TLS interface finding** (for the TLS lane): no `QuicTlsService` can receive a ClientHello missing both 43 and 57; RFC 9001 8.2 (0x016d) and RFC 8446 4.2.1 (protocol_version) are both MUSTs, so the field should accept the first failing check's alert, or the check order must put 57 first. On the QUIC side, `bareService` needs a ClientHello lacking only 57 (e.g. `HandshakeExample.clientHello`, which is under `retryCodec`, not this file's `exampleCodec`).
+
+## Not done
+
+- S6/S4 witnesses 2 to 4 (need a 1-RTT connection run; not started).
+- `ack_enabled`, `probe_enabled` (decisions above).
+- S8 (not started: `peerIds` is a function, so "counts over stored IDs" needs a key list or a predicate form; `ActivePeerCount`/`RetireBacklog` are read in `QuicConnBound.lean:1473`, `QuicConnMemory.lean:139,147`, `QuicConnProgress.lean:245`; `usableCid` in `recordSend` and witnesses that compute it).
+- Task 2 onward; Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14 not re-confirmed; `handshakeRun` waits for the TLS merge above.
+
 # QUIC complete: handoff (round 9, 2026-11-18)
 
 Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r9-scratch/` (`lean.sh <pkg> <abs log>`). `handshakeRun` (task 5) is on hold until the coordinator says TLS's checked walk (round 18, TLS-D1) has landed: `handshakeService` at a215b54a49 is not a real handshake.
