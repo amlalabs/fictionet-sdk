@@ -1,12 +1,16 @@
 import DnsEngineRust.Views
+import DnsEngineRust.Slots
 
 /-! # The engine state as a spec state
 
 `Rel cfg st s`: the translated engine `st` stands for the spec state `s`
-under the spec configuration `cfg`. Every field of `s` is read from `st`;
-the output queue through core's `QueueProofs.Holds`. The engine keeps no
-zones, held questions, RTT samples or aliases yet, so those fields are
-empty. -/
+under the spec configuration `cfg`. The clock, the lookups (through their
+stable slots), the RTT cache, the entropy draw, the connections, the
+pending opens, the idle override and the output queue are read from `st`;
+the queue through core's `QueueProofs.Holds`, with each queued query's
+question read from the lookup in its slot. The server side (zones, held
+questions and their handle counter) and a lookup's alias chain have no
+Rust state yet: those fields are the spec's empty values. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
@@ -28,6 +32,9 @@ def connView (c : Connection) : DnsEngine.Connection :=
 def openView (o : Open) : Dns.Endpoint × Dns.Endpoint × Nat :=
   (epView o.local, epView o.remote, o.deadline.val)
 
+def rttView (r : Rtt) : Dns.Endpoint × Dns.Endpoint × Nat :=
+  (epView r.local, epView r.remote, r.value.val)
+
 def failureView : Failure → DnsEngine.Failure
   | .BadRequest => .badRequest
   | .Timeout => .timeout
@@ -43,15 +50,6 @@ def failureView : Failure → DnsEngine.Failure
 def questionView (q : Question) : Dns.Question := ⟨nameView q.name, fin16 q.qtype, fin16 q.qclass⟩
 
 def optView (o : Option U16) : Option Dns.Opt := o.map fun s => ⟨fin16 s, 0, 0, false, 0, []⟩
-
-/-- A queued query is the spec's `queryMessage` of its transmission; the
-message does not depend on the send time. -/
-def outView : Output → DnsEngine.Output
-  | .Query r id q opt =>
-    .query (routeView r) (DnsEngine.queryMessage ⟨routeView r, fin16 id, questionView q, optView opt, 0⟩)
-  | .Connect l r => .connect (epView l) (epView r)
-  | .Close k => .close k.val
-  | .Failed h w => .result h.val (.failed (failureView w))
 
 def ednsView : EdnsMode → DnsEngine.EdnsMode
   | .Off => .off
@@ -75,9 +73,14 @@ def removedView (servers : List Dns.Endpoint) (mask : Nat) : List Dns.Endpoint :
   ((List.range servers.length).zip servers).filterMap fun (i, e) =>
     if mask.testBit i then some e else none
 
+/-- The lookup's current question: its request's type and class with the
+name it is chasing (what `Dns::question` returns for its slot). -/
+def currentView (p : Pending S A) : Dns.Question :=
+  { questionView p.request.question with qname := nameView p.current }
+
 def pendView (p : Pending S A) : DnsEngine.Pending :=
   let r := lookupView p.request
-  let cur : Dns.Question := { r.question with qname := nameView p.current }
+  let cur := currentView p
   { request := r, current := cur,
     attempts := (p.attempts.val.take p.attempt_count.val).map (attemptView cur),
     removed := removedView r.servers p.removed.val,
@@ -86,6 +89,28 @@ def pendView (p : Pending S A) : DnsEngine.Pending :=
     next := p.next.val, remaining := p.remaining.val, tcp := p.tcp, edns := p.edns,
     udpSize := fin16 p.udp_size, middleSizeTried := p.middle_size_tried,
     preferred := p.preferred.map (serverAt r.servers) }
+
+/-- The question of the lookup in slot `slot` (`Dns::question`). -/
+def slotQuestion (rows : Array (Pending S A) L) (slot : U16) : Dns.Question :=
+  match rows.val[slot.val]? with
+  | some p => currentView p
+  | none => ⟨[], 0, 0⟩
+
+/-- A queued query is the spec's `queryMessage` of its transmission, whose
+question is the current question of the lookup in its slot; the message
+does not depend on the send time. -/
+def outView (rows : Array (Pending S A) L) : Output → DnsEngine.Output
+  | .Query r id slot opt =>
+    .query (routeView r)
+      (DnsEngine.queryMessage ⟨routeView r, fin16 id, slotQuestion rows slot, optView opt, 0⟩)
+  | .Connect l r => .connect (epView l) (epView r)
+  | .Close k => .close k.val
+  | .Failed h w => .result h.val (.failed (failureView w))
+
+/-- A queued query names a live lookup's slot. -/
+def QueryLive (sl : slots.Slots (Pending S A) L) : Output → Prop
+  | .Query _ _ slot _ => slot ∈ liveSlots sl
+  | _ => True
 
 def drawView (d : U16 × U16) : Fin (2^16) × Fin (2^16) := (fin16 d.1, fin16 d.2)
 
@@ -104,11 +129,15 @@ structure Agrees (c : Config P X) (cfg : DnsEngine.Config) : Prop where
   excludedCount : c.excluded_count.val ≤ X.val
   excluded : cfg.excludedPorts = (c.excluded.val.take c.excluded_count.val).map fin16
 
+/-- The sends to server `i` over TCP (`tcp`) or UDP in a send log. -/
+def sendsTo (log : List Sent) (i : Nat) (tcp : Bool) : Nat :=
+  (log.filter fun x => decide (x.server.val = i) && x.tcp == tcp).length
+
 /-- The shape every live lookup row keeps: its servers are distinct, the
 round and the send log name its servers by index, a round names each at
 most once, the log holds at most `workLimit` sends less the work left,
-every transmission was a send, and no server was removed or preferred
-(no input handled yet does either). -/
+every transmission was a send, and the per-server send counters are the
+log's counts. -/
 structure RowOk (cfg : DnsEngine.Config) (p : Pending S A) : Prop where
   servers : (lookupView p.request).servers.Nodup
   attempts : p.attempt_count.val ≤ p.sent_count.val
@@ -117,15 +146,17 @@ structure RowOk (cfg : DnsEngine.Config) (p : Pending S A) : Prop where
   roundIndex : ∀ x ∈ p.round.val.take p.round_count.val, x.val < (lookupView p.request).servers.length
   roundNodup : (p.round.val.take p.round_count.val).Nodup
   sentIndex : ∀ x ∈ p.sent.val.take p.sent_count.val, x.server.val < (lookupView p.request).servers.length
-  preferred : p.preferred = none
-  removed : p.removed.val = 0
+  udpSends : ∀ i < S.val, (p.udp_sends.val.getD i 0#u32).val =
+    sendsTo (p.sent.val.take p.sent_count.val) i false
+  tcpSends : ∀ i < S.val, (p.tcp_sends.val.getD i 0#u32).val =
+    sendsTo (p.sent.val.take p.sent_count.val) i true
 
 /-- The milliseconds the clock stays below (`CLOCK_LIMIT`). -/
-abbrev clockLimit : Nat := 2^63
+abbrev clockLimit : Nat := 2^62
 
 structure Rel (cfg : DnsEngine.Config) (st : Dns L S A C Q P X) (s : DnsEngine.State) : Prop where
   agrees : Agrees st.config cfg
-  capL : cfg.maxRetained ≤ L.val
+  capL : cfg.maxRetained ≤ L.val + 2 * cfg.workLimit
   capC : cfg.maxRetained ≤ C.val
   capQ : cfg.maxRetained ≤ Q.val
   capA : cfg.workLimit ≤ A.val
@@ -135,20 +166,22 @@ structure Rel (cfg : DnsEngine.Config) (st : Dns L S A C Q P X) (s : DnsEngine.S
   now : s.now = st.now.val
   zones : s.zones = []
   asked : s.asked = []
-  rtts : s.rtts = []
   nextHandle : s.nextHandle = 0
+  rttsOk : SlotsOk st.rtts
+  rtts : s.rtts = (live st.rtts).map rttView
   idle : s.serverIdleOverride = st.server_idle.map (fun x => x.val)
   draws : s.draws = (st.draw.map drawView).toList
-  lookupCount : st.lookup_count.val ≤ L.val
-  lookups : s.lookups = (st.lookups.val.take st.lookup_count.val).map pendView
-  rows : ∀ p ∈ st.lookups.val.take st.lookup_count.val, RowOk cfg p
+  lookupsOk : SlotsOk st.lookups
+  lookups : s.lookups = (live st.lookups).map pendView
+  rows : ∀ p ∈ live st.lookups, RowOk cfg p
   handles : (s.lookups.map (·.request.handle)).Nodup
   credits : st.client_credits.val = DnsEngine.clientCredits s.lookups
   connectionCount : st.connection_count.val ≤ C.val
   connections : s.connections = (st.connections.val.take st.connection_count.val).map connView
   openingCount : st.opening_count.val ≤ C.val
   opening : s.opening = (st.opening.val.take st.opening_count.val).map openView
-  output : ∃ xs, QueueProofs.Holds st.output xs ∧ s.output = xs.map outView
+  output : ∃ xs, QueueProofs.Holds st.output xs ∧ s.output = xs.map (outView st.lookups.rows) ∧
+    ∀ o ∈ xs, QueryLive st.lookups o
 
 def inputView : Input S → DnsEngine.Input
   | .Lookup l => .lookup (lookupView l)
@@ -168,7 +201,7 @@ theorem RowOk.attemptsBound {cfg : DnsEngine.Config} {p : Pending S A} (h : RowO
   have := h.attempts; have := h.work; omega
 
 theorem Rel.attemptsBound {cfg : DnsEngine.Config} {st : Dns L S A C Q P X} {s : DnsEngine.State}
-    (h : Rel cfg st s) : ∀ p ∈ st.lookups.val.take st.lookup_count.val, p.attempt_count.val ≤ A.val :=
+    (h : Rel cfg st s) : ∀ p ∈ live st.lookups, p.attempt_count.val ≤ A.val :=
   fun p hp => (h.rows p hp).attemptsBound h.capA
 
 /-! ## Facts the steps share -/
@@ -177,16 +210,40 @@ theorem take_length_le {α : Type} {n : Usize} (v : Array α n) (k : Nat) (h : k
     (v.val.take k).length = k := by
   simp [array_length]; omega
 
+/-- The live lookups are the spec's. -/
+theorem Rel.lookups_length {cfg : DnsEngine.Config} {st : Dns L S A C Q P X} {s : DnsEngine.State}
+    (h : Rel cfg st s) : st.lookups.count.val = s.lookups.length := by
+  rw [h.lookups, List.length_map, h.lookupsOk.live_length]
+
+/-- Queued outputs read the same through rows that agree on every live
+slot. -/
+theorem outView_congr {sl : slots.Slots (Pending S A) L} {rows : Array (Pending S A) L}
+    (same : ∀ i ∈ liveSlots sl, (rows.val[i.val]?).map currentView =
+      (sl.rows.val[i.val]?).map currentView)
+    (xs : List Output) (live : ∀ o ∈ xs, QueryLive sl o) :
+    xs.map (outView rows) = xs.map (outView sl.rows) := by
+  apply List.map_congr_left
+  intro o ho
+  cases o with
+  | Query r id slot opt =>
+    have hs := same slot (live _ ho)
+    simp only [outView, slotQuestion]
+    cases h1 : rows.val[slot.val]? <;> cases h2 : sl.rows.val[slot.val]? <;>
+      simp_all
+  | Connect l r => rfl
+  | Close k => rfl
+  | Failed h w => rfl
+
 /-- The retained credit the engine counts is the spec's `retainedCredits`. -/
 theorem retained_eq {cfg : DnsEngine.Config} {st : Dns L S A C Q P X} {s : DnsEngine.State}
     (h : Rel cfg st s) (xs : List Output) (hx : QueueProofs.Holds st.output xs) :
     DnsEngine.retainedCredits s =
       xs.length + st.connection_count.val + st.opening_count.val + st.client_credits.val := by
-  obtain ⟨ys, hy, hs⟩ := h.output
+  obtain ⟨ys, hy, hs, _⟩ := h.output
   have := QueueProofs.holds_unique st.output xs ys hx hy
   subst this
   unfold DnsEngine.retainedCredits
-  rw [hs, h.asked, h.connections, h.opening, h.credits, h.lookups]
+  rw [hs, h.asked, h.connections, h.opening, h.credits]
   simp only [List.length_map, List.length_nil, take_length_le _ _ h.connectionCount,
     take_length_le _ _ h.openingCount]
   omega

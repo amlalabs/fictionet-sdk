@@ -470,8 +470,10 @@ impl<
 > Dns<L, S, A, C, Q, P, X>
 {
     /// The engine in the spec's `Initial` state. None when the
-    /// configuration is out of range or does not fit the tables: every
-    /// queue and table holds `max_retained` entries, a lookup's `A` rows
+    /// configuration is out of range or does not fit the tables: the
+    /// output queue and the connection and open tables hold `max_retained`
+    /// entries, the lookup table holds every lookup the credits admit, a
+    /// lookup's `A` rows
     /// hold its `work_limit` sends, and the excluded ports and every
     /// in-flight transmission's source port fit the ports from 1024 up.
     pub fn new(config: Config<P, X>) -> Option<Self> {
@@ -481,7 +483,7 @@ impl<
         if (config.max_retained > C as u64) | (config.max_retained > Q as u64) {
             return None;
         }
-        if (config.max_retained > L as u64) | (S > 64) | (config.work_limit as u64 > A as u64) {
+        if (S > 64) | (config.work_limit as u64 > A as u64) {
             return None;
         }
         if (config.udp_minimum < 2000) | (config.udp_minimum > 5000) {
@@ -503,6 +505,14 @@ impl<
             return None;
         }
         if L as u64 * A as u64 + config.excluded_count as u64 >= HIGH_PORTS {
+            return None;
+        }
+        // A lookup holds at least one credit (`2 * remaining + 1`) and is
+        // admitted only with `2 * work_limit + 1` free, so at most
+        // `max_retained - 2 * work_limit` are outstanding at once. Fewer
+        // cannot be promised: sends, opens and server removals use work up
+        // and shrink a lookup's reservation to one credit.
+        if config.max_retained > L as u64 + 2 * config.work_limit as u64 {
             return None;
         }
         Some(Dns {

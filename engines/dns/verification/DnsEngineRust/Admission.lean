@@ -219,9 +219,9 @@ theorem lookup_valid_iff (s : DnsEngine.State) (l : DnsEngine.Lookup)
 
 theorem handle_in_use_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (k : U64) :
     Dns.handle_in_use st k = ok (decide (∃ p ∈ s.lookups, p.request.handle = k.val)) := by
-  have hany := any_spec (table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending S A) k
-    (fun row => decide (row.request.handle = k)) (fun _ => rfl) st.lookups st.lookup_count
-    h.lookupCount
+  have hany := any_slots_spec (Pending.Insts.CoreMarkerCopy S A)
+    (table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending S A) k
+    (fun row => decide (row.request.handle = k)) (fun _ => rfl) st.lookups h.lookupsOk
   unfold Dns.handle_in_use
   rw [hany]
   congr 1
@@ -235,24 +235,23 @@ theorem handle_in_use_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : R
 
 /-! ## A new lookup -/
 
-theorem ednsView_ne_off (m : EdnsMode) :
-    (ednsView m != .off) = (match m with | .Off => false | .Optional => true | .Required => true) := by
-  cases m <;> rfl
-
 /-- The lookup `beginLookup` adds. -/
 def fresh (l : DnsEngine.Lookup) (now w : Nat) (udp : Fin (2^16)) : DnsEngine.Pending :=
   { request := l, current := l.question, next := now, remaining := w, tcp := l.tcpFirst,
     edns := l.edns != .off, udpSize := udp }
 
-theorem begin_spec (l : Lookup S) (now : U64) (w : U32) (udp : U16) :
-    ∃ p, lookup.begin A l now w udp = ok p ∧ p.attempt_count.val = 0 ∧ p.remaining = w ∧
-      p.sent_count.val = 0 ∧ p.round_count.val = 0 ∧ p.preferred = none ∧ p.removed.val = 0 ∧
-      p.request = l ∧
+/-- `lookup::begin` fills a row in place: whatever the row held before,
+the lookup it now holds is `beginLookup`'s, with empty tables and zero
+send counters. -/
+theorem begin_spec (row : Pending S A) (l : Lookup S) (now : U64) (w : U32) (udp : U16) :
+    ∃ p, lookup.begin row l now w udp = ok p ∧ p.attempt_count.val = 0 ∧ p.remaining = w ∧
+      p.sent_count.val = 0 ∧ p.round_count.val = 0 ∧ p.request = l ∧
+      p.udp_sends = Array.repeat S 0#u32 ∧ p.tcp_sends = Array.repeat S 0#u32 ∧
       pendView p = fresh (lookupView l) now.val w.val (fin16 udp) := by
   unfold lookup.begin
   cases hm : l.edns <;>
-    refine ⟨_, by simp [hm]; rfl, rfl, rfl, rfl, rfl, rfl, rfl, by cases l; simp_all, ?_⟩ <;>
-    simp [pendView, fresh, lookupView, removedView, ednsView, hm] <;>
+    refine ⟨_, by simp [hm]; rfl, rfl, rfl, rfl, rfl, by cases l; simp_all, rfl, rfl, ?_⟩ <;>
+    simp [pendView, currentView, fresh, lookupView, removedView, ednsView, hm] <;>
     rfl
 
 end DnsEngineRust

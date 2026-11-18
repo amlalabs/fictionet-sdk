@@ -51,19 +51,20 @@ theorem entropy_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
 
 theorem drain_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     ∃ o st' s', Dns.step st .Drain = ok (o, st') ∧
-      DnsEngine.Transition cfg s .drain (o.map outView) s' ∧ Rel cfg st' s' := by
-  obtain ⟨xs, hx, hs⟩ := h.output
+      DnsEngine.Transition cfg s .drain (o.map (outView st'.lookups.rows)) s' ∧ Rel cfg st' s' := by
+  obtain ⟨xs, hx, hs, hlive⟩ := h.output
   obtain ⟨q', hpop, hq'⟩ := QueueProofs.pop_spec st.output xs hx
-  refine ⟨xs.head?, { st with output := q' }, { s with output := xs.tail.map outView }, ?_, ?_, ?_⟩
+  let v := outView st.lookups.rows
+  refine ⟨xs.head?, { st with output := q' }, { s with output := xs.tail.map v }, ?_, ?_, ?_⟩
   · simp [Dns.step, hpop]
   · cases xs with
     | nil =>
-      have : { s with output := ([] : List Output).tail.map outView } = s := by
+      have : { s with output := ([] : List Output).tail.map v } = s := by
         cases s; simp_all
       rw [this]
       exact .drainEmpty s (by simpa using hs)
-    | cons x rest => exact .drain s (outView x) (rest.map outView) (by simpa using hs)
-  · exact { h with output := ⟨xs.tail, hq', rfl⟩ }
+    | cons x rest => exact .drain s (v x) (rest.map v) (by simpa using hs)
+  · exact { h with output := ⟨xs.tail, hq', rfl, fun o ho => hlive o (List.mem_of_mem_tail ho)⟩ }
 
 /-! ## Pending opens -/
 

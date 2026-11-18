@@ -60,7 +60,7 @@ theorem demo_run : ∃ (st0 st1 st2 : DemoEngine) (o : Output),
     Dns.new 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig = ok (some st0) ∧
     Dns.step st0 (.Lookup noServers) = ok (none, st1) ∧
     Dns.step st1 .Drain = ok (some o, st2) ∧
-    outView o = .result 7 (.failed .badRequest) := by
+    outView st2.lookups.rows o = .result 7 (.failed .badRequest) := by
   obtain ⟨st0, hnew, h0⟩ := demo_start
   obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=
     step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup noServers) trivial
