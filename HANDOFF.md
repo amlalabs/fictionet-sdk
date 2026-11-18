@@ -78,7 +78,7 @@ Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fict
 
 ## Gate
 
-See the CRM note (round 13) for the result of `mac-gate.sh 8889352265 engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
+Passed, exit 0 after 3030 s: `mac-gate.sh 8889352265 engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
 
 ## RFC re-confirmed before S5
 
