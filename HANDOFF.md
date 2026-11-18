@@ -101,6 +101,19 @@ None this round. DNS decision 6 (draw slot) is not this engine's.
 
 ## Numbers
 
-Not measured this round. The bench (`benches/engine.rs`,
-`engine-http3-target/bench.sh`) builds against the new API; the divan move
-is another lane's.
+`engine-http3-target/bench.sh` (perf stat difference of two iteration
+counts, `taskset -c 2`; `Http3<128, 64, 128>`, critical rows and eight peer
+rows live), round 3 against round 2:
+
+| Workload | Round 2 | Round 3 |
+|---|---|---|
+| unknown-stream data chunk, per event | 123 | 167 |
+| whole peer unidirectional stream (six events) | 1592 | 1313 |
+| connection startup with every item taken | 3348 | 5549 |
+| one local allocation (three events, three items) | 1421 | 1296 |
+
+The data chunk pays for the plan (the `Option<(Transition, Charge)>`
+return and the charge check); startup pays for `new` filling larger
+queues (128 notification slots, as the floor needs `field_max + 2`) and the
+rows order array. The divan move and the brief's DATA-byte, HEADERS and
+QPACK workloads wait for those paths.
