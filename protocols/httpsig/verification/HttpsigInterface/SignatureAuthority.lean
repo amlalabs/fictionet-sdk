@@ -1,6 +1,7 @@
 module
 
 public import HttpsigInterface.SignatureEquality
+import HttpsigInterface.ParameterArena
 
 @[expose] public section
 
@@ -263,6 +264,218 @@ theorem request_authority_value_writes (input : Slice U8) (component : signature
   refine ⟨written, scratch, (fun s => s), encoded, ?_, by simpa using length, layout, supplied⟩
   rw [component_writes_from_request input component context request target identifier argument readId readArgument scratch out]
   simp [signature.value.write_request, classified, readAuthority, readScheme, try_ok, wrote]
+
+/-- HTTP provides the host in its original spelling. A bracketed address
+    includes its delimiters, and a port includes every digit after the colon.
+    The scheme span supplies the request's scheme, with an empty span when
+    the model leaves the scheme unavailable. -/
+structure RequestAuthorityRepresents (authority scheme : List U8) (request : SignatureBase.Request) where
+  host : List U8
+  port : Option (List U8)
+  hostNonempty : host ≠ []
+  hostVisible : ∀ octet ∈ host, 33 ≤ octet.val ∧ octet.val ≤ 126
+  hostShape : (∀ octet ∈ host, octet ≠ 58#u8 ∧ octet ≠ 93#u8) ∨
+    ∃ address, host = 91#u8 :: (address ++ [93#u8])
+  portDigits : ∀ octets, port = some octets → ∀ octet ∈ octets, 48 ≤ octet.val ∧ octet.val ≤ 57
+  authorityBytes : authority = host ++ (port.map (58#u8 :: ·)).getD []
+  hostChars : request.host = some (String.ofList (host.map charOf))
+  portChars : request.port = port.map (fun octets => String.ofList (octets.map charOf))
+  schemeChars : (request.scheme.getD "").toList = scheme.map charOf
+
+private theorem separator_append (size position colon : Nat) (first last : List U8) :
+    authoritySeparator size position colon (first ++ last) =
+      authoritySeparator size (position + first.length) (authoritySeparator size position colon first) last := by
+  induction first generalizing position colon with
+  | nil => simp [authoritySeparator]
+  | cons octet rest ih =>
+    simp only [List.cons_append, authoritySeparator, List.length_cons, ih]
+    rw [show position + (rest.length + 1) = position + 1 + rest.length by omega]
+
+private theorem separator_plain (size position colon : Nat) (wire : List U8)
+    (plain : ∀ octet ∈ wire, octet ≠ 58#u8 ∧ octet ≠ 93#u8) :
+    authoritySeparator size position colon wire = colon := by
+  induction wire generalizing position with
+  | nil => rfl
+  | cons octet rest ih =>
+    have current := plain octet (by simp)
+    simpa [authoritySeparator, current.1, current.2] using ih (position + 1) (by
+      intro byte member
+      exact plain byte (List.mem_cons_of_mem octet member))
+
+private theorem separator_host (size : Nat) (host : List U8)
+    (shape : (∀ octet ∈ host, octet ≠ 58#u8 ∧ octet ≠ 93#u8) ∨
+      ∃ address, host = 91#u8 :: (address ++ [93#u8])) :
+    authoritySeparator size 0 size host = size := by
+  rcases shape with plain | ⟨address, rfl⟩
+  · exact separator_plain _ _ _ _ plain
+  · rw [show 91#u8 :: (address ++ [93#u8]) = (91#u8 :: address) ++ [93#u8] by rfl,
+      separator_append]
+    rfl
+
+private theorem lowercase_chars (wire : List U8) :
+    (wire.map lowercaseOctet).map charOf = (wire.map charOf).map StructuredFields.lowerASCII := by
+  simp only [List.map_map, Function.comp_def, lower_octet_chars]
+
+private theorem lowercase_wire (wire : List U8) :
+    SignatureBase.lowercase (String.ofList (wire.map charOf)) =
+      String.ofList ((wire.map lowercaseOctet).map charOf) := by
+  simp only [SignatureBase.lowercase, String.toList_ofList, lowercase_chars]
+
+private theorem digit_lowercase (wire : List U8)
+    (digits : ∀ octet ∈ wire, 48 ≤ octet.val ∧ octet.val ≤ 57) :
+    wire.map lowercaseOctet = wire := by
+  induction wire with
+  | nil => rfl
+  | cons first rest ih =>
+    have upper := (digits first (by simp)).2
+    simp [lowercaseOctet, show ¬ 65 ≤ first.val by omega, ih (by
+      intro octet member
+      exact digits octet (List.mem_cons_of_mem first member))]
+
+private theorem port_omission_chars (scheme : List U8) (rawScheme : Option String) (port : List U8)
+    (schemeChars : (rawScheme.getD "").toList = scheme.map charOf) :
+    omitAuthorityPort port (defaultPortOctets scheme).val ↔
+      let significant := String.ofList ((port.map charOf).dropWhile (· == '0'))
+      String.ofList (port.map charOf) = "" ∨
+        (rawScheme.map SignatureBase.lowercase = some "http" ∧ significant = "80") ∨
+        (rawScheme.map SignatureBase.lowercase = some "https" ∧ significant = "443") := by
+  have mapEq : ∀ octets other : List U8, octets.map charOf = other.map charOf ↔ octets = other :=
+    fun _ _ => List.map_inj_right (fun _ _ eq => byte_char_injective eq)
+  have schemeEq : ∀ (word : String) (bytes : List U8), word ≠ "" → word.toList = bytes.map charOf →
+      (rawScheme.map SignatureBase.lowercase = some word ↔ scheme.map lowercaseOctet = bytes) := by
+    intro word bytes nonempty wordChars
+    cases rawScheme with
+    | none =>
+      have emptyScheme : scheme = [] := List.map_eq_nil_iff.mp schemeChars.symm
+      have nonemptyBytes : bytes ≠ [] := by
+        intro empty
+        exact nonempty (String.toList_inj.mp (by simpa [empty] using wordChars))
+      simp [emptyScheme, Ne.symm nonemptyBytes]
+    | some spelling =>
+      simp only [Option.getD_some] at schemeChars
+      simp only [Option.map_some, Option.some.injEq, SignatureBase.lowercase]
+      rw [← String.toList_inj, String.toList_ofList, schemeChars, ← lowercase_chars, wordChars, mapEq]
+  have http := schemeEq "http" httpScheme.val (by decide) (by decide)
+  have https := schemeEq "https" httpsScheme.val (by decide) (by decide)
+  let digits := port.dropWhile (· == 48#u8)
+  have dropChars : (port.map charOf).dropWhile (· == '0') = digits.map charOf := by
+    rw [List.dropWhile_map]
+    congr 2
+    funext octet
+    change (charOf octet == charOf 48#u8) = (octet == 48#u8)
+    simp [byte_char_injective.eq_iff]
+  have emptyPort : String.ofList (port.map charOf) = "" ↔ port = [] := by
+    rw [← String.toList_inj, String.toList_ofList]
+    exact List.map_eq_nil_iff
+  have digits80 : String.ofList ((port.map charOf).dropWhile (· == '0')) = "80" ↔
+      digits = [56#u8, 48#u8] := by
+    rw [← String.toList_inj, String.toList_ofList, dropChars]
+    exact mapEq _ [56#u8, 48#u8]
+  have digits443 : String.ofList ((port.map charOf).dropWhile (· == '0')) = "443" ↔
+      digits = [52#u8, 52#u8, 51#u8] := by
+    rw [← String.toList_inj, String.toList_ofList, dropChars]
+    exact mapEq _ [52#u8, 52#u8, 51#u8]
+  simp only [http, https, emptyPort, digits80, digits443]
+  have distinct : httpScheme.val ≠ httpsScheme.val := by decide
+  have noDefault : (Array.to_slice (Std.Array.empty U8)).val = [] := rfl
+  by_cases h : scheme.map lowercaseOctet = httpScheme.val
+  · simp [omitAuthorityPort, defaultPortOctets, h, distinct, digits]
+  · by_cases s : scheme.map lowercaseOctet = httpsScheme.val
+    · simp [omitAuthorityPort, defaultPortOctets, s, Ne.symm distinct, digits]
+    · simp [omitAuthorityPort, defaultPortOctets, h, s, digits, noDefault]
+
+private theorem authority_visible (wire : List U8)
+    (bounds : ∀ octet ∈ wire, 33 ≤ octet.val ∧ octet.val ≤ 126) : VisibleDerivedValue wire := by
+  refine ⟨fun octet member => ⟨Nat.le_trans (by decide) (bounds octet member).1, (bounds octet member).2⟩,
+    fun eq => ?_, fun eq => ?_⟩
+  · exact (by decide : ¬33 ≤ (32#u8).val) (bounds _ (List.mem_of_head? eq)).1
+  · exact (by decide : ¬33 ≤ (32#u8).val) (bounds _ (List.mem_of_getLast? eq)).1
+
+/-- The RFC authority component is exactly the translated selection and case
+    conversion on an authority supplied by an HTTP adapter. -/
+theorem authority_representation (authority scheme : List U8) (request : SignatureBase.Request)
+    (model : RequestAuthorityRepresents authority scheme request) :
+    let selected := authorityBeforeLowercase authority scheme
+    selected ≠ [] ∧ VisibleDerivedValue selected ∧
+      SignatureBase.authority request = some (String.ofList ((selected.map lowercaseOctet).map charOf)) := by
+  obtain ⟨host, port, nonempty, visible, shape, digits, bytes, hostChars, portChars, schemeChars⟩ := model
+  cases port with
+  | none =>
+    have raw : authority = host := by simpa using bytes
+    have selected : authorityBeforeLowercase authority scheme = host := by
+      simp [raw, authorityBeforeLowercase, separator_host _ _ shape]
+    simp only [selected]
+    refine ⟨nonempty, authority_visible _ visible, ?_⟩
+    simp [SignatureBase.authority, hostChars, portChars, lowercase_wire]
+  | some port =>
+    have raw : authority = host ++ (58#u8 :: port) := bytes
+    have portBounds := digits port rfl
+    have portPlain : ∀ octet ∈ port, octet ≠ 58#u8 ∧ octet ≠ 93#u8 := by
+      intro octet member
+      have upper := (portBounds octet member).2
+      constructor <;> intro equal <;> rw [equal] at upper <;> scalar_tac
+    have sep : authoritySeparator authority.length 0 authority.length authority = host.length := by
+      conv_lhs => arg 4; rw [raw]
+      rw [separator_append, separator_host _ _ shape]
+      simpa [authoritySeparator] using separator_plain authority.length (host.length + 1) host.length port portPlain
+    have different : host.length ≠ authority.length := by simp [raw]
+    have portTail : authority.drop (host.length + 1) = port := by
+      simp [raw, List.drop_append]
+    have hostPrefix : authority.take host.length = host := by rw [raw, List.take_append_length]
+    let drop := omitAuthorityPort port (defaultPortOctets scheme).val
+    have choose : authorityBeforeLowercase authority scheme = if drop then host else authority := by
+      simp [authorityBeforeLowercase, sep, different, portTail, hostPrefix, drop]
+    have spelled : request.port = some (String.ofList (port.map charOf)) := portChars
+    have portCheck := port_omission_chars scheme request.scheme port schemeChars
+    have rawVisible : ∀ octet ∈ authority, 33 ≤ octet.val ∧ octet.val ≤ 126 := by
+      rw [raw]
+      intro octet member
+      simp only [List.mem_append, List.mem_cons] at member
+      rcases member with inHost | rfl | inPort
+      · exact visible _ inHost
+      · decide
+      · have span := portBounds _ inPort
+        omega
+    have rawNonempty : authority ≠ [] := by simp [raw]
+    have exactPort : ((58#u8 :: port).map lowercaseOctet).map charOf = ':' :: port.map charOf := by
+      rw [List.map_cons, List.map_cons, digit_lowercase _ portBounds]
+      rfl
+    have rawChars : String.ofList ((authority.map lowercaseOctet).map charOf) =
+        SignatureBase.lowercase (String.ofList (host.map charOf)) ++ (":" ++ String.ofList (port.map charOf)) := by
+      rw [raw, List.map_append, List.map_append, exactPort, lowercase_wire, ← String.ofList_append]
+      rw [← String.ofList_append]
+      rfl
+    simp only [choose]
+    by_cases dropPort : drop
+    · simp only [ite_eq_left dropPort]
+      refine ⟨nonempty, authority_visible _ visible, ?_⟩
+      simp only [SignatureBase.authority, hostChars, spelled, Option.bind_eq_bind, Option.bind_some,
+        Option.pure_def, String.toList_ofList, ite_eq_left (portCheck.mp dropPort), String.append_empty, lowercase_wire]
+    · simp only [ite_eq_right dropPort]
+      refine ⟨rawNonempty, authority_visible _ rawVisible, ?_⟩
+      have no := fun proof => dropPort (portCheck.mpr proof)
+      simp only [SignatureBase.authority, hostChars, spelled, Option.bind_eq_bind, Option.bind_some,
+        Option.pure_def, String.toList_ofList, ite_eq_right no, rawChars]
+
+/-- Resolve and write RFC 9421 `@authority` for either selected request. -/
+theorem request_authority_canonical_writes (input : Slice U8) (component : signature.Component)
+    (context : signature.Context) (request : signature.Request)
+    (target : RequestComponentTarget context component.flags request)
+    (identifier argument authority scheme : Slice U8)
+    (readId : signature.span input component.name = .ok identifier)
+    (readArgument : signature.span input component.argument = .ok argument)
+    (classified : signature.derived identifier = .ok .Authority)
+    (readAuthority : sf.Span.of request.authority context.bytes = .ok (.Ok authority))
+    (readScheme : sf.Span.of request.scheme context.bytes = .ok (.Ok scheme))
+    (specRequest : SignatureBase.Request)
+    (model : RequestAuthorityRepresents authority.val scheme.val specRequest)
+    (capacity : SignatureScratchCapacity) :
+    ∃ value wire, SignatureBase.authority specRequest = some value ∧
+      value.toList = wire.map charOf ∧ SignatureValueWrites input component context capacity wire := by
+  obtain ⟨nonempty, visible, agrees⟩ := authority_representation authority.val scheme.val specRequest model
+  refine ⟨_, _, agrees, String.toList_ofList, ?_⟩
+  exact request_authority_value_writes input component context request target identifier argument authority scheme
+    readId readArgument classified readAuthority readScheme nonempty visible capacity
 
 -- [::A]:080 under HTTP, with brackets retained and the host lowercased.
 example : (authorityBeforeLowercase
