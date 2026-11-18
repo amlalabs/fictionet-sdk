@@ -71,10 +71,10 @@ theorem Obligations.input_preserves {State : Type} {e : Engine State} (o : Oblig
     (cfg : Config) {s after : State} (reachable : e.Reachable cfg s) (input : LinkInput)
     (taken : e.input s input = some after) :
     ((Transition cfg (e.view s) input.message (e.view after) ∧
-        (e.view after).storage ≤ cfg.stateBudget) ∨
+        (e.view after).Fits cfg) ∨
       (e.view after = e.view s ∧
         (∃ t, Transition cfg (e.view s) input.message t) ∧
-        ¬ ∃ t, Transition cfg (e.view s) input.message t ∧ t.storage ≤ cfg.stateBudget)) ∧
+        ¬ ∃ t, Transition cfg (e.view s) input.message t ∧ t.Fits cfg)) ∧
       e.Reachable cfg after := by
   obtain ⟨admitted, next⟩ := (o.input cfg reachable input).1 after taken
   refine ⟨?_, next⟩
