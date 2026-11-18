@@ -228,8 +228,8 @@ theorem router_churn :
 theorem router_churn_run : Run routerStart
     [.nd (routerIp 2) routerMessage false, .nd (routerIp 3) routerMessage false,
       .nd (routerIp 4) routerMessage false] [none, none, none] thirdRouter := by
-  apply Run.cons (s' := firstRouter) ⟨routerChoices, by decide⟩
-  apply Run.cons (s' := twoRouters) ⟨routerChoices, by decide⟩
+  apply Admission.Run.cons (s' := firstRouter) ⟨routerChoices, by decide⟩
+  apply Admission.Run.cons (s' := twoRouters) ⟨routerChoices, by decide⟩
   exact .cons ⟨routerChoices, by decide⟩ (.nil _)
 
 #print axioms pressure_run

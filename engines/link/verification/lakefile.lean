@@ -8,6 +8,7 @@ require codecMeaning from "../../../codec/verification/meaning"
 require protoLink from "../../../protocols/link/verification"
 require linkSpec from "../../../protocols/link/verification/spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
+require admissionSpec from "../../../core/verification/admission-spec"
 
 package linkEngineSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -57,3 +58,7 @@ package linkEngineSpec where
 @[default_target] lean_lib HistoryCapacity
 
 @[default_target] lean_lib LinkSatisfiable
+
+-- The definitions the shared admission algebra replaced, kept as they were,
+-- and their equivalence with the shared ones.
+@[default_target] lean_lib LinkAdmissionEquivalence

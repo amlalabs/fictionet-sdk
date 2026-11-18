@@ -1,5 +1,6 @@
 import LinkProtoSpec
 import StackBoundary
+import Admission
 
 namespace LinkEngineSpec
 
@@ -2008,11 +2009,8 @@ def Initial (s : State) : Prop :=
 /-- RFC 4861 sections 5 through 8 finite executions over attempted actions.
 A blocked, full or busy observation leaves its action with the caller; it is not
 a consumed packet, clock event or trusted request. -/
-inductive Run : State → List Action → List (Option Output) → State → Prop where
-  | nil (s : State) : Run s [] [] s
-  | cons {s s' s'' : State} {a : Action} {«as» : List Action}
-      {o : Option Output} {os : List (Option Output)} :
-      Transition s a o s' → Run s' «as» os s'' → Run s (a :: «as») (o :: os) s''
+abbrev Run : State → List Action → List (Option Output) → State → Prop :=
+  Admission.Run Transition
 
 /-! ## Standard examples and rejected runs -/
 
@@ -2059,11 +2057,11 @@ example : send4 resolved data4 =
 /-- One named execution starts from a valid initial state, requests a
 translation, learns the reply and releases the saved data packet. -/
 example : Run start [.send4 data4, .arp reply] [none, none] resolved := by
-  apply Run.cons (s' := requested)
+  apply Admission.Run.cons (s' := requested)
   · exact ⟨choices, by decide⟩
-  · apply Run.cons (s' := resolved)
+  · apply Admission.Run.cons (s' := resolved)
     · exact ⟨choices, by decide⟩
-    · exact Run.nil resolved
+    · exact Admission.Run.nil resolved
 
 /-- The same inputs cannot end in the unresolved state; ARP has no
 nondeterministic choice permitting the receiver to forget the reply. -/

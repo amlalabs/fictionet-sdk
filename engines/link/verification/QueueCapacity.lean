@@ -529,14 +529,12 @@ theorem step_safe (s : State) (a : Action) (c : Choices) : Safe (step s a c).2 s
   | exact raw
 
 theorem run_safe {s t : State} {actions : List Action} {outputs : List (Option Output)}
-    (run : Run s actions outputs t) : Safe t s := by
-  induction run with
-  | nil => exact Safe.refl _
-  | @cons s0 s1 s2 a actions o outputs head tail ih =>
-    obtain ⟨c, transition⟩ := head
-    have safe := step_safe s0 a c
-    rw [transition] at safe
-    exact ih.trans safe
+    (run : Run s actions outputs t) : Safe t s :=
+  Admission.Run.invariant (fun u => Safe u s)
+    (fun u a _ _ safe ⟨c, transition⟩ => by
+      have next := step_safe u a c
+      rw [transition] at next
+      exact next.trans safe) run (Safe.refl _)
 
 theorem initial_neighbors (config : Config) (c : Choices) : (initial config c).neighbors = [] := by
   unfold initial
