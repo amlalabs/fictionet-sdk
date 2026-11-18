@@ -115,7 +115,7 @@ def hpack.Literal.emitter
   | core.ops.control_flow.ControlFlow.Continue val =>
     let i := Slice.len val
     let i1 ← lift (UScalar.cast .U128 i)
-    let i2 ← lift (UScalar.cast .U128 core.num.U64.MAX)
+    let i2 ← lift (core.convert.num.FromU128U64.from core.num.U64.MAX)
     if i1 > i2
     then ok (core.result.Result.Err hpack.Error.TooLong)
     else

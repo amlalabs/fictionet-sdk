@@ -31,17 +31,13 @@ def hpack.literal_value
   (span : fictionet_codec.parse.Span) (input : Slice Std.U8) (huffman : Bool) :
   Result fictionet_codec.view.Value
   := do
-  if huffman
-  then
-    let o ← fictionet_codec.parse.Span.of span input
-    match o with
-    | none => ok fictionet_codec.view.Value.Missing
-    | some bytes => ok (fictionet_codec.view.Value.Bytes bytes)
-  else
-    let o ← fictionet_codec.parse.Span.of span input
-    match o with
-    | none => ok fictionet_codec.view.Value.Missing
-    | some bytes => ok (fictionet_codec.view.Value.Text bytes)
+  let o ← fictionet_codec.parse.Span.of span input
+  match o with
+  | none => ok fictionet_codec.view.Value.Missing
+  | some bytes =>
+    if huffman
+    then ok (fictionet_codec.view.Value.Bytes bytes)
+    else ok (fictionet_codec.view.Value.Text bytes)
 
 /-- [fictionet_proto_hpack::hpack::show_literal]:
     Source: 'protocols/hpack/src/hpack.rs' -/

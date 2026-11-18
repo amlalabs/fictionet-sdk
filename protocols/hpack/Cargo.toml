@@ -7,9 +7,8 @@ description = "HPACK on the wire for Fictionet: parsers and encoders with no I/O
 license = "MIT OR Apache-2.0"
 publish = false
 
-[lints.rust]
-unsafe_code = "deny"
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+[lints]
+workspace = true
 
 [dependencies]
 fictionet-codec = { path = "../../codec" }
