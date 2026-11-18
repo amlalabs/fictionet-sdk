@@ -131,8 +131,43 @@ theorem read_releases :
   exact (u1_reachable.tail ⟨_, _, .step _ _ _ config_valid u2_step⟩).tail
     ⟨_, _, .step _ _ _ config_valid u3_step⟩
 
+/-! The release path `full_releases` states for every valid `noticeLimit`:
+read, drain the read's notice, then `process`. Its `process` guard needs
+only the notice room the state had before the read, so it covers
+`noticeLimit = 1`, where no room is left right after the read. -/
+
+noncomputable def v2 : State := { u2 with notices := u2.notices.tail }
+noncomputable def v3 : State := process config v2
+
+theorem v2_step : EngineStep config u2 .drainNotice v2 := by
+  obtain ⟨first, tail, split⟩ : ∃ first tail, u2.notices = first :: tail := by
+    cases h : u2.notices with
+    | nil => have : u2.notices ≠ [] := by decide +kernel
+             exact absurd h this
+    | cons x xs => exact ⟨x, xs, rfl⟩
+  have tl : u2.notices.tail = tail := by rw [split]; rfl
+  unfold v2; rw [tl]
+  exact .drainNotice _ first tail split
+
+theorem v3_step : EngineStep config v2 .process v3 :=
+  .process _ (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel)
+    (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel)
+    (by decide +kernel)
+
+/-- RFC 4254 sections 5.2, 6.6: the drained run of `full_releases`. After
+the read and the drain, the notice queue is as long as before the read, and
+`process` buffers "world". -/
+theorem drained_releases :
+    v2.notices.length = u1.notices.length ∧ bufferFull config v2 = false ∧
+    (ch v3).buffered = [(none, more)] ∧
+    Capacity.Steps config (initial config) v3 := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
+  exact ((u1_reachable.tail ⟨_, _, .step _ _ _ config_valid u2_step⟩).tail
+    ⟨_, _, .step _ _ _ config_valid v2_step⟩).tail ⟨_, _, .step _ _ _ config_valid v3_step⟩
+
 #print axioms open_at_limit
 #print axioms full_waits
 #print axioms read_releases
+#print axioms drained_releases
 
 end SshSpec.Satisfiable.Session
