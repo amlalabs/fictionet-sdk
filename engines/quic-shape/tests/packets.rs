@@ -211,6 +211,34 @@ fn protected_ack_in_rejected_packet_does_not_reach_send_owners() {
 }
 
 #[test]
+fn later_ack_in_same_packet_settles_earlier_loss_before_retirement() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let bytes = &[17_u8, 34, 51, 68];
+    let mut recovery = OwnedRecovery::new(row, bytes);
+    let _ = send(&mut client, row, &bytes[..2]);
+    let _ = send(&mut client, row, &bytes[2..]);
+
+    let mut frames = ack_frame(1, 0, &[]);
+    frames.extend(ack_frame(0, 0, &[]));
+    let mut packet = protected_frames(&mut server, 0, &frames);
+    let Ok(received) = client.receive_with_recovery(&mut packet, Time(1000), &mut recovery) else {
+        panic!("protected ACKs refused");
+    };
+    assert_eq!(received.summary.ranges, 2);
+    assert_eq!(received.summary.lost, 1);
+    assert_eq!(recovery.verdicts.len(), 2);
+    for (packet_number, event) in recovery.verdicts.iter().enumerate() {
+        assert_eq!(event.packet_number, packet_number as u64);
+        assert_eq!(event.verdict, StreamVerdict::Acknowledged);
+    }
+    assert!(recovery.sends.room());
+    assert!(recovery.sends.repair_next(0, 4, 4).is_none());
+    assert_eq!(client.application.len, 0);
+    assert_eq!(client.application.in_flight, 0);
+}
+
+#[test]
 fn sizes() {
     println!("connection_bytes={}", std::mem::size_of::<Conn>());
     println!("packet_space_bytes={}", std::mem::size_of::<PacketSpace>());

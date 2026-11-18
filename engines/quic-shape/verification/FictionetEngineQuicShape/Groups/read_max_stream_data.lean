@@ -3,9 +3,11 @@ module
 public import Aeneas
 public import FictionetEngineQuicShape.Groups.read_varint_loop
 public import FictionetEngineQuicShape.Groups.Summary
+public import FictionetEngineQuicShape.Groups.AckTiming
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams
 public import FictionetEngineQuicShape.Groups.Error
+public import FictionetEngineQuicShape.Groups.PacketSpace_retire_loop
 public import FictionetEngineQuicShape.Groups.Streams_acknowledge_fin
 public import FictionetEngineQuicShape.Groups.Streams_raise_max_stream_data
 public import FictionetEngineQuicShape.Groups.PeerIds
@@ -52,8 +54,8 @@ def read_max_stream_data
     Source: 'engines/quic-shape/src/lib.rs' -/
 def read_frame
   (space : PacketSpace) (streams : Streams) (peer : PeerIds)
-  (payload : Slice Std.U8) («at» : Std.Usize) (now : Std.U64)
-  (loss_delay : Std.U64) (summary : Summary) :
+  (payload : Slice Std.U8) («at» : Std.Usize) (timing : AckTiming)
+  (summary : Summary) :
   Result ((core.result.Result Std.Usize Error) × PacketSpace × Streams ×
     PeerIds × Summary)
   := do
@@ -65,14 +67,14 @@ def read_frame
     if kind = 2#u8
     then
       let (r, space1, streams1, summary1) ←
-        PacketSpace.read_ack space streams payload after false now loss_delay
+        PacketSpace.read_ack_frame space streams payload after false timing
           summary
       ok (r, space1, streams1, peer, summary1)
     else
       if kind = 3#u8
       then
         let (r, space1, streams1, summary1) ←
-          PacketSpace.read_ack space streams payload after true now loss_delay
+          PacketSpace.read_ack_frame space streams payload after true timing
             summary
         ok (r, space1, streams1, peer, summary1)
       else
@@ -148,14 +150,20 @@ def read_frames_in_order_loop
   if «at» < i
   then
     let (r, space1, streams1, peer1, summary1) ←
-      read_frame space streams peer payload «at» now loss_delay summary
+      read_frame space streams peer payload «at»
+        { now_ms := now, loss_delay_ms := loss_delay } summary
     match r with
     | core.result.Result.Ok next =>
       read_frames_in_order_loop space1 streams1 peer1 payload now loss_delay
         summary1 next
     | core.result.Result.Err e =>
       ok (core.result.Result.Err e, space1, streams1, peer1)
-  else ok (core.result.Result.Ok summary, space, streams, peer)
+  else
+    if summary.ranges != 0#u64
+    then
+      let space1 ← PacketSpace.retire space
+      ok (core.result.Result.Ok summary, space1, streams, peer)
+    else ok (core.result.Result.Ok summary, space, streams, peer)
 partial_fixpoint
 
 /-- [fictionet_engine_quic_shape::read_frames_in_order]:

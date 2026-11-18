@@ -4,12 +4,13 @@ public import Aeneas
 public import FictionetEngineQuicShape.Groups.SENT_SLOTS
 public import FictionetEngineQuicShape.Groups.read_varint_loop
 public import FictionetEngineQuicShape.Groups.Summary
+public import FictionetEngineQuicShape.Groups.AckTiming
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams
 public import FictionetEngineQuicShape.Groups.Error
+public import FictionetEngineQuicShape.Groups.PacketSpace_retire_loop
 public import FictionetEngineQuicShape.Groups.skip_ecn
 public import FictionetEngineQuicShape.Groups.validate_ack_ranges_loop
-public import FictionetEngineQuicShape.Groups.PacketSpace_retire_loop
 public import FictionetEngineQuicShape.Groups.PacketSpace_lost_by
 public import FictionetEngineQuicShape.Groups.PacketSpace_note_largest_acked
 public import FictionetEngineQuicShape.Groups.PacketSpace_read_ranges_loop
@@ -80,13 +81,11 @@ def PacketSpace.acknowledge_fins
     PacketSpace.acknowledge_fins_loop self.head self.len self.sent_stream
       self.sent_fin self.sent_acknowledged streams summary 0#usize
 
-/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::read_ack]:
-    Source: 'engines/quic-shape/src/lib.rs'
-    Visibility: public -/
-def PacketSpace.read_ack
+/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::read_ack_frame]:
+    Source: 'engines/quic-shape/src/lib.rs' -/
+def PacketSpace.read_ack_frame
   (self : PacketSpace) (streams : Streams) (payload : Slice Std.U8)
-  («at» : Std.Usize) (ecn : Bool) (now : Std.U64) (loss_delay : Std.U64)
-  (summary : Summary) :
+  («at» : Std.Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary) :
   Result ((core.result.Result Std.Usize Error) × PacketSpace × Streams ×
     Summary)
   := do
@@ -147,11 +146,29 @@ def PacketSpace.read_ack
                     let (streams1, summary2) ←
                       PacketSpace.acknowledge_fins self2 streams summary1
                     let (self3, streams2, summary3) ←
-                      PacketSpace.detect_lost self2 streams1 now loss_delay
-                        summary2
-                    let self4 ← PacketSpace.retire self3
-                    ok (core.result.Result.Ok end1, self4, streams2, summary3)
+                      PacketSpace.detect_lost self2 streams1 timing.now_ms
+                        timing.loss_delay_ms summary2
+                    ok (core.result.Result.Ok end1, self3, streams2, summary3)
                   | core.result.Result.Err _ =>
                     ok (r, self1, streams, summary1)
+
+/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::read_ack]:
+    Source: 'engines/quic-shape/src/lib.rs'
+    Visibility: public -/
+def PacketSpace.read_ack
+  (self : PacketSpace) (streams : Streams) (payload : Slice Std.U8)
+  («at» : Std.Usize) (ecn : Bool) (now : Std.U64) (loss_delay : Std.U64)
+  (summary : Summary) :
+  Result ((core.result.Result Std.Usize Error) × PacketSpace × Streams ×
+    Summary)
+  := do
+  let (r, self1, streams1, summary1) ←
+    PacketSpace.read_ack_frame self streams payload «at» ecn
+      { now_ms := now, loss_delay_ms := loss_delay } summary
+  match r with
+  | core.result.Result.Ok _ =>
+    let self2 ← PacketSpace.retire self1
+    ok (r, self2, streams1, summary1)
+  | core.result.Result.Err _ => ok (r, self1, streams1, summary1)
 
 end fictionet_engine_quic_shape
