@@ -10,10 +10,6 @@ namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
-def ContainerKind.parserKind : ContainerKind → Kind
-  | .array => .Array
-  | .object => .Object
-
 def ContainerKind.closeByte : ContainerKind → U8
   | .array => 93#u8
   | .object => 125#u8
@@ -90,21 +86,32 @@ private theorem prefix_tokens {input : Slice U8} {parent : Node} {position start
 the delimiters, names and value openings. Positions are those of the actual
 translated step, including its initial whitespace skip. -/
 inductive StepTokens {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
-    (mode : Spelling) (index : parse.Index capacity) (cursor following : parse.Cursor) : List Token → Prop where
+    (mode : Spelling) (index next : parse.Index capacity) (cursor following : parse.Cursor) : List Token → Prop where
   | close {container : ContainerKind} (spaces : parse.skip input cursor.position mode = ok (.Ok position))
       (parentRead : readNode index cursor.parent = ok parent) (kind : parent.kind = container.parserKind)
       (delimiter : parse.byte input position = ok container.closeByte)
-      (advance : following.position.val = position.val + 1) :
-      StepTokens input limits mode index cursor following [container.closer]
+      (advance : following.position.val = position.val + 1)
+      (frame : MemberFrame index next NO_NODE) (before : cursor.phase ≠ .Next)
+      (outside : following.parent = parent.parent) (resume : following.phase = .After)
+      (maintained : IndexMembers input next limits.object_members_max.val) :
+      StepTokens input limits mode index next cursor following [container.closer]
   | comma (spaces : parse.skip input cursor.position mode = ok (.Ok position))
-      (delimiter : parse.byte input position = ok 44#u8) (advance : following.position.val = position.val + 1) :
-      StepTokens input limits mode index cursor following [.comma]
+      (delimiter : parse.byte input position = ok 44#u8) (advance : following.position.val = position.val + 1)
+      (unchanged : next = index) (sameParent : following.parent = cursor.parent)
+      (before : cursor.phase = .After) (resume : following.phase = .Next) :
+      StepTokens input limits mode index next cursor following [.comma]
   | child (spaces : parse.skip input cursor.position mode = ok (.Ok position))
       (parentRead : readNode index cursor.parent = ok parent)
       (named : PrefixTokens input limits mode parent position start nameSpan header)
       (parsed : parse.value input start cursor.depth limits mode = ok (.Ok node))
-      (opened : OpeningToken input node token) (advance : following.position = node.span.end) :
-      StepTokens input limits mode index cursor following (header ++ [token])
+      (opened : OpeningToken input node token) (advance : following.position = node.span.end)
+      (before : cursor.phase ≠ .After) (maintained : IndexMembers input next limits.object_members_max.val)
+      (frame : MemberFrame index next cursor.parent)
+      (entered : parse.enter slot {node with «name» := nameSpan, parent := cursor.parent} cursor.depth = ok following)
+      (used : slot.val < next.len.val) (stored : readNode next slot = ok row) (owner : row.parent = cursor.parent)
+      (opening : SameOpening node row) (insertion : ChildInsertion input index next mode cursor.parent slot nameSpan)
+      (fresh : slot = index.len) (empty : row.first = NO_NODE) :
+      StepTokens input limits mode index next cursor following (header ++ [token])
 
 /-- A finite observation of the actual parser steps in source order. -/
 inductive TokensFrom {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits) (mode : Spelling) :
@@ -112,7 +119,7 @@ inductive TokensFrom {capacity : Usize} (input : Slice U8) (limits : fictionet_p
   | stopped : TokensFrom input limits mode index cursor index cursor []
   | continued (running : cursor.parent ≠ NO_NODE)
       (stepped : parse.Index.step index input cursor limits mode = ok (.Ok following, next))
-      (emitted : StepTokens input limits mode index cursor following head)
+      (emitted : StepTokens input limits mode index next cursor following head)
       (tail : TokensFrom input limits mode next following final finalCursor tokens) :
       TokensFrom input limits mode index cursor final finalCursor (head ++ tokens)
 
@@ -202,19 +209,22 @@ private theorem ParserSteps.tokens_complete {capacity : Usize} {input : Slice U8
           obtain ⟨tokens, observed, grammar⟩ := ih maintained validNext (owner ▸ outer.transport frame) finished
           rw [resume] at grammar
           exact ⟨container.closer :: tokens, .continued running stepped
-            (.close spaces loaded kind read (close_progress action).2) observed, grammar.close phase⟩
+            (.close spaces loaded kind read (close_progress action).2 frame phase owner resume maintained)
+            observed, grammar.close phase⟩
         · have childCase (phase : cursor.phase ≠ .After)
               (added : parse.Index.child index input cursor position limits mode = ok (.Ok following, next)) :
               ∃ tokens, TokensFrom input limits mode index cursor ending finalCursor tokens ∧
                 GrammarTail cursor.phase (container :: ancestors) tokens := by
             obtain ⟨maintained, validNext, _, frame, parent, start, nameSpan, parsed, slot, row, parentRead,
-              readPrefix, readValue, entered, used, stored, owner, rowKind⟩ := child_refines before occupied valid added
+              readPrefix, readValue, entered, used, stored, owner, opening, insertion, fresh, empty⟩ :=
+                child_refines before occupied valid added
             have parentEq := ok_injective (loaded.symm.trans parentRead)
             subst parent
             obtain ⟨header, names, named⟩ := prefix_tokens kind readPrefix
             obtain ⟨token, opened⟩ := opening_token readValue
             have advanced := enter_position (node := {parsed with «name» := nameSpan, parent := cursor.parent}) entered
-            have observed := StepTokens.child spaces loaded names readValue opened advanced
+            have observed := StepTokens.child spaces loaded names readValue opened advanced phase maintained frame
+              entered used stored owner opening insertion fresh empty
             have sameOpening : OpeningToken input {parsed with «name» := nameSpan, parent := cursor.parent} token := by
               cases opened with
               | container kind => exact .container kind
@@ -222,7 +232,7 @@ private theorem ParserSteps.tokens_complete {capacity : Usize} {input : Slice U8
               | boolean meaning => cases meaning <;> first | exact .boolean (.true ‹_›) | exact .boolean (.false ‹_›)
               | number meaning => cases meaning; exact .number (.number ‹_› ‹_›)
               | string meaning => cases meaning; exact .string (.string ‹_› ‹_› ‹_›)
-            rcases enter_parser_grammar entered used stored rowKind owner (path.transport frame) sameOpening with
+            rcases enter_parser_grammar entered used stored opening.kind owner (path.transport frame) sameOpening with
               ⟨newPath, resume, scalar⟩ | ⟨child, newPath, resume, opener⟩
             · obtain ⟨tokens, emitted, grammar⟩ := ih maintained validNext newPath finished
               rw [resume] at grammar
@@ -251,7 +261,8 @@ private theorem ParserSteps.tokens_complete {capacity : Usize} {input : Slice U8
               subst next
               subst following
               obtain ⟨tokens, emitted, grammar⟩ := ih before valid path finished
-              exact ⟨.comma :: tokens, .continued running stepped (.comma spaces read (advance_value advance)) emitted,
+              exact ⟨.comma :: tokens, .continued running stepped
+                (.comma spaces read (advance_value advance) rfl rfl phase rfl) emitted,
                 grammar.comma⟩
             · rw [ite_eq_left (bne_iff_ne.mpr comma)] at action
               cases congrArg Prod.fst (ok_injective action)

@@ -1,6 +1,7 @@
 module
 
 public import JsonProtoSpec.Grammar
+public import FictionetProtoJson.Groups.Kind
 public import FictionetProtoJson.Groups.parse_Phase
 
 @[expose] public section
@@ -11,6 +12,10 @@ open fictionet_proto_json
 
 inductive ContainerKind where
   | array | object
+
+def ContainerKind.parserKind : ContainerKind → Kind
+  | .array => .Array
+  | .object => .Object
 
 def ContainerKind.opener : ContainerKind → Token
   | .array => .leftBracket
