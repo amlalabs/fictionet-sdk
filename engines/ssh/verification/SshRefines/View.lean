@@ -1,0 +1,412 @@
+import FictionetEngineSsh
+import SshEngineSpec
+import SshRefines.Ring
+
+/-! # The translated state as the spec's state
+
+`view m c s` is the `SshSpec.State` a translated engine state `s` stands for,
+given the meaning `m` of the world's values (its buffers, numbers, key
+materials and account store) and the spec configuration `c`. Rings and
+ordered lists are read as the lists they hold; every other field converts
+one to one. `Wf s` says every ring and list in `s` holds the list it is read
+as, so the ring lemmas apply. `Agrees st c` says the engine's numeric
+settings are the configuration's numbers.
+
+`Laws` states what each world method used by the proved steps computes, as
+the configuration's function; these are the contract traits' meanings. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_ssh
+
+namespace SshRefines
+
+open RingProofs
+
+/-- The meaning of the world's values. -/
+structure Model (B N M A : Type) where
+  bytes : B → Ssh.Bytes
+  num : N → Int
+  material : M → SshSpec.Material
+  accounts : A → Ssh.Bytes → Option SshSpec.Account
+
+namespace View
+
+variable {B N M A W : Type}
+
+def u32 (x : Std.U32) : UInt32 := UInt32.ofBitVec x.bv
+def u8 (x : Std.U8) : UInt8 := UInt8.ofBitVec x.bv
+
+/-! ## Lists held by rings and ordered lists -/
+
+def ringItem {T : Type} (r : ring.Ring T) (k : Nat) : Option T :=
+  match r.slots.val[pos r.slots.val.length r.head.val k]? with
+  | some (some x) => some x
+  | _ => none
+
+/-- The items a ring holds, oldest first. -/
+def ringList {T : Type} (r : ring.Ring T) : List T :=
+  (List.range r.len.val).filterMap (ringItem r)
+
+def orderedItem {T : Type} (o : ring.Ordered T) (k : Nat) : Option T :=
+  match o.slots.val[k]? with
+  | some (some x) => some x
+  | _ => none
+
+/-- The items an ordered list holds. -/
+def orderedList {T : Type} (o : ring.Ordered T) : List T :=
+  (List.range o.len.val).filterMap (orderedItem o)
+
+/-- An ordered list `o` holds `xs`. -/
+def OrdHolds {T : Type} (o : ring.Ordered T) (xs : List T) : Prop :=
+  o.len.val = xs.length ∧ xs.length ≤ o.slots.val.length ∧
+    (∀ k (hk : k < xs.length), o.slots.val[k]? = some (some xs[k])) ∧
+    ∀ k, xs.length ≤ k → k < o.slots.val.length → o.slots.val[k]? = some none
+
+theorem filterMap_range_eq {T : Type} (f : Nat → Option T) (xs : List T)
+    (h : ∀ k (hk : k < xs.length), f k = some xs[k]) :
+    (List.range xs.length).filterMap f = xs := by
+  induction xs using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton ys y ih =>
+    rw [List.length_append, List.length_singleton, List.range_succ, List.filterMap_append, ih]
+    · have := h ys.length (by simp)
+      simp [this]
+    · intro k hk
+      have := h k (by simp; omega)
+      rw [this, List.getElem_append_left hk]
+
+theorem ringList_of_holds {T : Type} {r : ring.Ring T} {xs : List T} (h : Holds r xs) :
+    ringList r = xs := by
+  unfold ringList
+  rw [h.1]
+  apply filterMap_range_eq
+  intro k hk
+  simp [ringItem, h.2.2.2.2 k hk]
+
+theorem orderedList_of_holds {T : Type} {o : ring.Ordered T} {xs : List T} (h : OrdHolds o xs) :
+    orderedList o = xs := by
+  unfold orderedList
+  rw [h.1]
+  apply filterMap_range_eq
+  intro k hk
+  simp [orderedItem, h.2.2.1 k hk]
+
+/-- A ring is well formed when it holds the list it is read as. -/
+def RingWf {T : Type} (r : ring.Ring T) : Prop := Holds r (ringList r)
+
+def OrdWf {T : Type} (o : ring.Ordered T) : Prop := OrdHolds o (orderedList o)
+
+theorem ringWf_of_holds {T : Type} {r : ring.Ring T} {xs : List T} (h : Holds r xs) : RingWf r := by
+  unfold RingWf
+  rw [ringList_of_holds h]
+  exact h
+
+/-! ## Values -/
+
+section Values
+
+variable (m : Model B N M A)
+
+def ident (v : types.Ident B) : Ssh.Ident :=
+  ⟨m.bytes v.proto, m.bytes v.software, v.comments.map m.bytes⟩
+
+def kex (k : types.KexInit B) : Ssh.KexInit where
+  cookie := m.bytes k.cookie
+  kexAlgs := k.kex.val.map m.bytes
+  hostKeyAlgs := k.host_key.val.map m.bytes
+  encC2S := k.enc_c2s.val.map m.bytes
+  encS2C := k.enc_s2c.val.map m.bytes
+  macC2S := k.mac_c2s.val.map m.bytes
+  macS2C := k.mac_s2c.val.map m.bytes
+  compC2S := k.comp_c2s.val.map m.bytes
+  compS2C := k.comp_s2c.val.map m.bytes
+  langC2S := k.lang_c2s.val.map m.bytes
+  langS2C := k.lang_s2c.val.map m.bytes
+  firstKexFollows := k.first_kex_follows
+  reserved := u32 k.reserved
+
+def negotiated (n : types.Negotiated B) : Ssh.Negotiated :=
+  ⟨m.bytes n.kex, m.bytes n.host_key, m.bytes n.enc_c2s, m.bytes n.enc_s2c, m.bytes n.mac_c2s,
+    m.bytes n.mac_s2c, m.bytes n.comp_c2s, m.bytes n.comp_s2c⟩
+
+/-- RFC 4252 sections 7-9: a plan method's name. -/
+def method : types.Method → Ssh.Bytes
+  | .Publickey => SshSpec.«name» "publickey"
+  | .Password => SshSpec.«name» "password"
+  | .Hostbased => SshSpec.«name» "hostbased"
+
+def methods (ms : types.Methods) : List Ssh.Bytes :=
+  (ms.names.val.take ms.len.val).map method
+
+def authMethod : types.AuthMethod B → Ssh.AuthMethod
+  | .None => .methodNone
+  | .PublickeyQuery alg blob => .publickeyQuery (m.bytes alg) (m.bytes blob)
+  | .PublickeySigned alg key sig => .publickeySigned (m.bytes alg) (m.bytes key) (m.bytes sig)
+  | .Password pw => .password (m.bytes pw)
+  | .PasswordChange old new => .passwordChange (m.bytes old) (m.bytes new)
+  | .Hostbased alg key host user sig =>
+      .hostbased (m.bytes alg) (m.bytes key) (m.bytes host) (m.bytes user) (m.bytes sig)
+  | .Other label fields => .other (m.bytes label) (m.bytes fields)
+
+def globalReq : types.GlobalReq B → Ssh.GlobalReq
+  | .TcpipForward addr port => .tcpipForward (m.bytes addr) (u32 port)
+  | .CancelTcpipForward addr port => .cancelTcpipForward (m.bytes addr) (u32 port)
+  | .Other label data => .other (m.bytes label) (m.bytes data)
+
+def chanType : types.ChanType B → Ssh.ChanType
+  | .Session => .session
+  | .X11 addr port => .x11 (m.bytes addr) (u32 port)
+  | .ForwardedTcpip a p oa op => .forwardedTcpip (m.bytes a) (u32 p) (m.bytes oa) (u32 op)
+  | .DirectTcpip h p oa op => .directTcpip (m.bytes h) (u32 p) (m.bytes oa) (u32 op)
+  | .Other label data => .other (m.bytes label) (m.bytes data)
+
+def chanReq : types.ChanReq B → Ssh.ChanReq
+  | .PtyReq term cols rows w h modes =>
+      .ptyReq (m.bytes term) (u32 cols) (u32 rows) (u32 w) (u32 h) (m.bytes modes)
+  | .X11Req single proto cookie screen => .x11Req single (m.bytes proto) (m.bytes cookie) (u32 screen)
+  | .Env label value => .env (m.bytes label) (m.bytes value)
+  | .Shell => .shell
+  | .Exec command => .exec (m.bytes command)
+  | .Subsystem label => .subsystem (m.bytes label)
+  | .WindowChange cols rows w h => .windowChange (u32 cols) (u32 rows) (u32 w) (u32 h)
+  | .XonXoff canDo => .xonXoff canDo
+  | .Signal label => .signal (m.bytes label)
+  | .ExitStatus status => .exitStatus (u32 status)
+  | .ExitSignal label core text lang => .exitSignal (m.bytes label) core (m.bytes text) (m.bytes lang)
+  | .Other label data => .other (m.bytes label) (m.bytes data)
+
+def msg : types.Msg B N → Ssh.Msg
+  | .Disconnect reason desc lang => .disconnect (u32 reason) (m.bytes desc) (m.bytes lang)
+  | .Ignore data => .ignore (m.bytes data)
+  | .Unimplemented seq => .unimplemented (u32 seq)
+  | .Debug always text lang => .debug always (m.bytes text) (m.bytes lang)
+  | .ServiceRequest label => .serviceRequest (m.bytes label)
+  | .ServiceAccept label => .serviceAccept (m.bytes label)
+  | .Kexinit k => .kexinit (kex m k)
+  | .Newkeys => .newkeys
+  | .KexdhInit e => .kexdhInit (m.num e)
+  | .KexdhReply host f sig => .kexdhReply (m.bytes host) (m.num f) (m.bytes sig)
+  | .UserauthRequest r => .userauthRequest (m.bytes r.user) (m.bytes r.service) (authMethod m r.method)
+  | .UserauthFailure names partial_success => .userauthFailure (names.val.map m.bytes) partial_success
+  | .UserauthFailureMethods ms partial_success => .userauthFailure (methods ms) partial_success
+  | .UserauthSuccess => .userauthSuccess
+  | .UserauthBanner text lang => .userauthBanner (m.bytes text) (m.bytes lang)
+  | .UserauthPkOk alg blob => .userauthPkOk (m.bytes alg) (m.bytes blob)
+  | .UserauthPasswdChangereq prompt lang => .userauthPasswdChangereq (m.bytes prompt) (m.bytes lang)
+  | .GlobalRequest reply request => .globalRequest reply (globalReq m request)
+  | .RequestSuccess data => .requestSuccess (m.bytes data)
+  | .RequestFailure => .requestFailure
+  | .ChannelOpen sender window maxPacket kind =>
+      .channelOpen (u32 sender) (u32 window) (u32 maxPacket) (chanType m kind)
+  | .ChannelOpenConfirmation recipient sender window maxPacket data =>
+      .channelOpenConfirmation (u32 recipient) (u32 sender) (u32 window) (u32 maxPacket)
+        (m.bytes data)
+  | .ChannelOpenFailure recipient reason desc lang =>
+      .channelOpenFailure (u32 recipient) (u32 reason) (m.bytes desc) (m.bytes lang)
+  | .ChannelWindowAdjust recipient bytes => .channelWindowAdjust (u32 recipient) (u32 bytes)
+  | .ChannelData recipient data => .channelData (u32 recipient) (m.bytes data)
+  | .ChannelExtendedData recipient code data =>
+      .channelExtendedData (u32 recipient) (u32 code) (m.bytes data)
+  | .ChannelEof recipient => .channelEof (u32 recipient)
+  | .ChannelClose recipient => .channelClose (u32 recipient)
+  | .ChannelRequest recipient reply request =>
+      .channelRequest (u32 recipient) reply (chanReq m request)
+  | .ChannelSuccess recipient => .channelSuccess (u32 recipient)
+  | .ChannelFailure recipient => .channelFailure (u32 recipient)
+  | .Unrecognized number body => .unrecognized (u8 number) (m.bytes body)
+
+def packet (p : types.Packet B N M) : SshSpec.Packet :=
+  ⟨msg m p.message, u32 p.sequence, p.epoch.val, p.material.map m.material⟩
+
+def output : types.TransportOutput B N M → SshSpec.TransportOutput
+  | .Identification v => .identification (ident m v)
+  | .Preamble text => .preamble (m.bytes text)
+  | .Packet p => .packet (packet m p)
+  | .Close => .close
+
+def dimension : types.Dimension → Ssh.TerminalDimension
+  | .Characters v => .characters (u32 v)
+  | .Pixels v => .pixels (u32 v)
+
+/-- A notice. The DEBUG text and terminal modes are kept as received; their
+meaning is the configured display filter and terminal-mode reader, with the
+unknown modes left out (`SshSpec.applyRequest`). -/
+def notice (c : SshSpec.Config) : types.Notice B → SshSpec.Notice
+  | .Authenticated user service => .authenticated (m.bytes user) (m.bytes service)
+  | .ServiceStarted service => .serviceStarted (m.bytes service)
+  | .ServiceMessage service payload =>
+      .serviceMessage ((service.map m.bytes).getD []) (m.bytes payload)
+  | .X11Cookie session proto fake real =>
+      .x11Cookie (u32 session) (m.bytes proto) (m.bytes fake) (m.bytes real)
+  | .Global request => .global (globalReq m request)
+  | .OpenRequested id kind => .openRequested (u32 id) (chanType m kind)
+  | .Opened id => .opened (u32 id)
+  | .OpenFailed id reason => .openFailed (u32 id) (u32 reason)
+  | .Request id request => .request (u32 id) (chanReq m request)
+  | .RequestResult id request accepted => .requestResult (u32 id) (chanReq m request) accepted
+  | .GlobalResult request accepted data => .globalResult (globalReq m request) accepted (m.bytes data)
+  | .Data id code bytes => .data (u32 id) (code.map u32) (m.bytes bytes)
+  | .Eof id => .eof (u32 id)
+  | .Closed id => .closed (u32 id)
+  | .Terminal id width height modes =>
+      .terminal (u32 id) (width.map dimension) (height.map dimension)
+        (match modes with
+         | none => []
+         | some b => (c.codec.terminalModes (m.bytes b)).filter (fun x => c.knownTerminalMode x.1))
+  | .Display text => .display (c.codec.filterDisplay (m.bytes text))
+  | .Disconnected reason => .disconnected (u32 reason)
+
+def inbound (p : engine.Inbound B N) : SshSpec.Inbound :=
+  ⟨⟨msg m p.message, m.bytes p.payload⟩, u32 p.sequence, p.service_allowed⟩
+
+def exchange (x : engine.Exchange B N M) : SshSpec.Exchange where
+  own := kex m x.own
+  ownSent := x.own_sent
+  peer := x.peer.map (kex m)
+  peerPayload := m.bytes x.peer_payload
+  negotiated := x.negotiated.map (negotiated m)
+  skipNext := x.skip_next
+  material := x.material.map m.material
+  replySent := x.reply_sent
+  pendingDh := x.pending_dh.map m.num
+  sentNewkeys := x.sent_newkeys
+  receivedNewkeys := x.received_newkeys
+
+def authentication (a : engine.Authentication B) : SshSpec.Authentication where
+  user := m.bytes a.user
+  service := m.bytes a.service
+  completed := a.completed.val.map method
+  busy := a.busy
+  continuation := a.continuation
+  accepted := a.accepted
+  failures := a.failures.val
+
+def segment (g : engine.Segment B) : Option UInt32 × Ssh.Bytes :=
+  (g.code.map u32, m.bytes g.bytes)
+
+def channel (ch : engine.Channel B) : SshSpec.Channel where
+  localId := u32 ch.id
+  peer := u32 ch.peer
+  kind := chanType m ch.kind
+  localSession := ch.local_session
+  confirmed := ch.confirmed
+  sendWindow := ch.send_window.val
+  receiveWindow := ch.receive_window.val
+  peerMax := u32 ch.peer_max
+  ownMax := u32 ch.own_max
+  sentEof := ch.sent_eof
+  receivedEof := ch.received_eof
+  sentClose := ch.sent_close
+  receivedClose := ch.received_close
+  closing := ch.closing
+  eofDelivered := ch.eof_delivered
+  buffered := (ringList ch.buffered).map (segment m)
+  started := ch.started
+  x11 := ch.x11
+  x11Used := ch.x11_used
+  exitReported := ch.exit_reported
+  localFlow := ch.local_flow
+
+def opening (o : engine.Opening B) : SshSpec.Opening :=
+  ⟨u32 o.id, o.peer.map u32, u32 o.window, u32 o.max_packet, chanType m o.kind, o.sent⟩
+
+def forward (f : world.Forward B) : SshSpec.Forward := ⟨m.bytes f.address, u32 f.port⟩
+
+def pendingGlobal (q : engine.PendingGlobal B) : SshSpec.PendingGlobal :=
+  ⟨q.want_reply, globalReq m q.request⟩
+
+def pendingRequest (q : engine.PendingRequest B) : SshSpec.PendingRequest :=
+  ⟨q.want_reply, chanReq m q.request⟩
+
+/-- `State.requestsIn` at `id`: the requests of the first channel numbered
+`id`, as `SshSpec.channel` finds it. -/
+def requestsIn (chs : List (engine.Channel B)) (id : UInt32) : List SshSpec.PendingRequest :=
+  match chs.find? (fun ch => u32 ch.id == id) with
+  | some ch => (ringList ch.requests_in).map (pendingRequest m)
+  | none => []
+
+def requestsOut (chs : List (engine.Channel B)) (id : UInt32) : List SshSpec.PendingRequest :=
+  match chs.find? (fun ch => u32 ch.id == id) with
+  | some ch => (ringList ch.requests_out).map (pendingRequest m)
+  | none => []
+
+end Values
+
+/-- The spec state a translated state stands for. -/
+def view (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ssh B W A N M) : SshSpec.State where
+  closed := s.closed
+  identificationSent := s.identification_sent
+  peerIdentification := s.peer_identification.map (ident m)
+  exchange := s.exchange.map (exchange m)
+  sessionId := s.session_id.map m.bytes
+  receiveMaterial := s.receive_material.map m.material
+  sendMaterial := s.send_material.map m.material
+  receiveEpoch := s.receive_epoch.val
+  sendEpoch := s.send_epoch.val
+  receiveSequence := u32 s.receive_sequence
+  sendSequence := u32 s.send_sequence
+  randomIndex := s.random_index.val
+  now := s.now.val
+  keySince := s.key_since.val
+  transmitted := s.transmitted.val
+  unaccounted := s.unaccounted.map (·.val)
+  service := s.service.map m.bytes
+  auth := authentication m s.auth
+  accounts := m.accounts s.accounts
+  channels := (orderedList s.channels).map (channel m)
+  openings := (orderedList s.openings).map (opening m)
+  localForwards := (orderedList s.local_forwards).map (forward m)
+  remoteForwards := (orderedList s.remote_forwards).map (forward m)
+  globalIn := (ringList s.global_in).map (pendingGlobal m)
+  globalOut := (ringList s.global_out).map (pendingGlobal m)
+  requestsIn := requestsIn m (orderedList s.channels)
+  requestsOut := requestsOut m (orderedList s.channels)
+  inbox := (ringList s.inbox).map (inbound m)
+  transportReady := (ringList s.transport_ready).map (msg m)
+  ready := (ringList s.ready).map (msg m)
+  output := (ringList s.output).map (output m)
+  notices := (ringList s.notices).map (notice m c)
+
+/-- Every ring and ordered list of the state, the channels' own included,
+holds the list it is read as. -/
+structure Wf (s : engine.Ssh B W A N M) : Prop where
+  output : RingWf s.output
+  ready : RingWf s.ready
+  transportReady : RingWf s.transport_ready
+  inbox : RingWf s.inbox
+  notices : RingWf s.notices
+  globalIn : RingWf s.global_in
+  globalOut : RingWf s.global_out
+  channels : OrdWf s.channels
+  openings : OrdWf s.openings
+  localForwards : OrdWf s.local_forwards
+  remoteForwards : OrdWf s.remote_forwards
+  channelRings : ∀ ch ∈ orderedList s.channels,
+    RingWf ch.buffered ∧ RingWf ch.requests_in ∧ RingWf ch.requests_out
+
+/-- The engine's numeric settings are the configuration's numbers. -/
+structure Agrees (st : engine.Settings) (c : SshSpec.Config) : Prop where
+  authTimeout : c.authTimeout = st.auth_timeout.val
+  maxFailures : c.maxFailures = st.max_failures.val
+  receiveWindow : c.receiveWindow = u32 st.receive_window
+  receiveMaxPacket : c.receiveMaxPacket = u32 st.receive_max_packet
+  inboxLimit : c.inboxLimit = st.inbox_limit.val
+  noticeLimit : c.noticeLimit = st.notice_limit.val
+  transportLimit : c.transportLimit = st.transport_limit.val
+  outputLimit : c.outputLimit = st.output_limit.val
+  readyLimit : c.readyLimit = st.ready_limit.val
+  globalLimit : c.globalLimit = st.global_limit.val
+  requestLimit : c.requestLimit = st.request_limit.val
+
+end View
+
+open View
+
+/-- The translated state `s` stands for the spec state `a`. -/
+structure Rel {B N M A W : Type} (m : Model B N M A) (c : SshSpec.Config)
+    (s : engine.Ssh B W A N M) (a : SshSpec.State) : Prop where
+  wf : Wf s
+  agrees : Agrees s.settings c
+  view : view m c s = a
+
+end SshRefines
