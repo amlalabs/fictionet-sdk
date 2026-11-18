@@ -115,3 +115,6 @@ package tlsSpec where
 
 -- A server run whose selected binder fails meets Tls.ServerReplyOk .abort.
 @[default_target] lean_lib TlsBadBinderExample
+
+-- Spec done check 2: the engine's EncryptedExtensions meet Tls.ServerReplyOk.
+@[default_target] lean_lib TlsEncryptedExtensions
