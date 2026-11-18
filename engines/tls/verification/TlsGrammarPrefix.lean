@@ -251,6 +251,34 @@ theorem clientHelloG_inj {x y : ClientHello} (hx : clientHelloG.syn x) (hy : cli
   subst hv hr hs hm suites exts
   rfl
 
+
+/-- RFC 8446 section 4.1.3: a ServerHello encoding names one ServerHello. -/
+theorem serverHelloG_inj {x y : ServerHello} (hx : serverHelloG.syn x) (hy : serverHelloG.syn y)
+    (h : serverHelloG.enc x = serverHelloG.enc y) : x = y := by
+  obtain ⟨v1, r1, s1, c1, m1, e1⟩ := x
+  obtain ⟨v2, r2, s2, c2, m2, e2⟩ := y
+  obtain ⟨rx, sx, ex⟩ := hx
+  obtain ⟨ry, sy, ey⟩ := hy
+  simp only [serverHelloG, List.append_assoc] at h rx ry ex ey
+  obtain ⟨hv, h⟩ := u16_prefix h
+  obtain ⟨hr, h⟩ := List.append_inj h (by rw [rx, ry])
+  obtain ⟨hs, h⟩ := vec_prefix (by decide) sx sy h
+  obtain ⟨hc, h⟩ := u16_prefix h
+  obtain ⟨hm, h⟩ := u8_prefix h
+  have exts : e1 = e2 := by
+    cases e1 with
+    | none =>
+      cases e2 with
+      | none => rfl
+      | some es => exact absurd h.symm (opaqueVec_ne (r := ⟨0, 2 ^ 16 - 1⟩) (by decide) _)
+    | some es =>
+      cases e2 with
+      | none => exact absurd h (opaqueVec_ne (r := ⟨0, 2 ^ 16 - 1⟩) (by decide) _)
+      | some fs =>
+        exact congrArg some (extsG_prefixFree es fs [] [] ex ey (by simpa using h)).1
+  subst hv hr hs hc hm exts
+  rfl
+
 /-! ## Handshake framing -/
 
 /-- RFC 8446 section 4: the handshake framing is prefix-free. A message's
