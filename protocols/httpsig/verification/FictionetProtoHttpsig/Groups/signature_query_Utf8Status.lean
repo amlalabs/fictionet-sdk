@@ -32,14 +32,15 @@ structure signature.query.Utf8Unit where
   len_bytes : Std.Usize
   status : signature.query.Utf8Status
 
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 0:
+/-- [fictionet_proto_httpsig::signature::query::utf8_tail]: loop 0:
     Source: 'protocols/httpsig/src/signature/query.rs' -/
 @[rust_loop]
-def signature.query.utf8_unit_loop0
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
+def signature.query.utf8_tail_loop
+  (bytes : Slice Std.U8) (first : Std.U8) (expected : Std.Usize)
+  (len_bytes : Std.Usize) :
   Result (Std.Usize × signature.query.Utf8Status)
   := do
-  if len_bytes = 2#usize
+  if len_bytes = expected
   then ok (len_bytes, signature.query.Utf8Status.Valid)
   else
     let i := Slice.len bytes
@@ -51,308 +52,18 @@ def signature.query.utf8_unit_loop0
       if b
       then
         let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop0 bytes first len_bytes1
+        signature.query.utf8_tail_loop bytes first expected len_bytes1
       else ok (len_bytes, signature.query.Utf8Status.Replace)
 partial_fixpoint
 
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 1:
+/-- [fictionet_proto_httpsig::signature::query::utf8_tail]:
     Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop1
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
+def signature.query.utf8_tail
+  (bytes : Slice Std.U8) (first : Std.U8) (expected : Std.Usize) :
+  Result signature.query.Utf8Unit
   := do
-  if len_bytes = 3#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop1 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 2:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop2
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 4#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop2 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 3:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop3
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 4#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop3 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 4:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop4
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 3#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop4 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 5:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop5
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 4#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop5 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 6:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop6
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 4#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop6 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 7:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop7
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 2#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop7 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 8:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop8
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 3#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop8 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 9:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop9
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 4#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop9 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 10:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop10
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 4#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop10 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 11:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop11
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 3#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop11 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 12:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop12
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 4#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop12 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::query::utf8_unit]: loop 13:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
-@[rust_loop]
-def signature.query.utf8_unit_loop13
-  (bytes : Slice Std.U8) (first : Std.U8) (len_bytes : Std.Usize) :
-  Result (Std.Usize × signature.query.Utf8Status)
-  := do
-  if len_bytes = 4#usize
-  then ok (len_bytes, signature.query.Utf8Status.Valid)
-  else
-    let i := Slice.len bytes
-    if len_bytes = i
-    then ok (len_bytes, signature.query.Utf8Status.Replace)
-    else
-      let i1 ← Slice.index_usize bytes len_bytes
-      let b ← signature.query.continuation first len_bytes i1
-      if b
-      then
-        let len_bytes1 ← len_bytes + 1#usize
-        signature.query.utf8_unit_loop13 bytes first len_bytes1
-      else ok (len_bytes, signature.query.Utf8Status.Replace)
-partial_fixpoint
+  let (i, us) ← signature.query.utf8_tail_loop bytes first expected 1#usize
+  ok { len_bytes := i, status := us }
 
 /-- [fictionet_proto_httpsig::signature::query::utf8_unit]:
     Source: 'protocols/httpsig/src/signature/query.rs' -/
@@ -368,25 +79,17 @@ def signature.query.utf8_unit
       if 194#u8 <= first
       then
         if first <= 223#u8
-        then
-          let (i, us) ← signature.query.utf8_unit_loop0 bytes first 1#usize
-          ok { len_bytes := i, status := us }
+        then signature.query.utf8_tail bytes first 2#usize
         else
           if 224#u8 <= first
           then
             if first <= 239#u8
-            then
-              let (i, us) ←
-                signature.query.utf8_unit_loop1 bytes first 1#usize
-              ok { len_bytes := i, status := us }
+            then signature.query.utf8_tail bytes first 3#usize
             else
               if 240#u8 <= first
               then
                 if first <= 244#u8
-                then
-                  let (i, us) ←
-                    signature.query.utf8_unit_loop2 bytes first 1#usize
-                  ok { len_bytes := i, status := us }
+                then signature.query.utf8_tail bytes first 4#usize
                 else
                   ok
                     {
@@ -403,10 +106,7 @@ def signature.query.utf8_unit
             if 240#u8 <= first
             then
               if first <= 244#u8
-              then
-                let (i, us) ←
-                  signature.query.utf8_unit_loop3 bytes first 1#usize
-                ok { len_bytes := i, status := us }
+              then signature.query.utf8_tail bytes first 4#usize
               else
                 ok
                   {
@@ -423,17 +123,12 @@ def signature.query.utf8_unit
         if 224#u8 <= first
         then
           if first <= 239#u8
-          then
-            let (i, us) ← signature.query.utf8_unit_loop4 bytes first 1#usize
-            ok { len_bytes := i, status := us }
+          then signature.query.utf8_tail bytes first 3#usize
           else
             if 240#u8 <= first
             then
               if first <= 244#u8
-              then
-                let (i, us) ←
-                  signature.query.utf8_unit_loop5 bytes first 1#usize
-                ok { len_bytes := i, status := us }
+              then signature.query.utf8_tail bytes first 4#usize
               else
                 ok
                   {
@@ -450,10 +145,7 @@ def signature.query.utf8_unit
           if 240#u8 <= first
           then
             if first <= 244#u8
-            then
-              let (i, us) ←
-                signature.query.utf8_unit_loop6 bytes first 1#usize
-              ok { len_bytes := i, status := us }
+            then signature.query.utf8_tail bytes first 4#usize
             else
               ok
                 {
@@ -470,24 +162,17 @@ def signature.query.utf8_unit
     if 194#u8 <= first
     then
       if first <= 223#u8
-      then
-        let (i, us) ← signature.query.utf8_unit_loop7 bytes first 1#usize
-        ok { len_bytes := i, status := us }
+      then signature.query.utf8_tail bytes first 2#usize
       else
         if 224#u8 <= first
         then
           if first <= 239#u8
-          then
-            let (i, us) ← signature.query.utf8_unit_loop8 bytes first 1#usize
-            ok { len_bytes := i, status := us }
+          then signature.query.utf8_tail bytes first 3#usize
           else
             if 240#u8 <= first
             then
               if first <= 244#u8
-              then
-                let (i, us) ←
-                  signature.query.utf8_unit_loop9 bytes first 1#usize
-                ok { len_bytes := i, status := us }
+              then signature.query.utf8_tail bytes first 4#usize
               else
                 ok
                   {
@@ -504,10 +189,7 @@ def signature.query.utf8_unit
           if 240#u8 <= first
           then
             if first <= 244#u8
-            then
-              let (i, us) ←
-                signature.query.utf8_unit_loop10 bytes first 1#usize
-              ok { len_bytes := i, status := us }
+            then signature.query.utf8_tail bytes first 4#usize
             else
               ok
                 {
@@ -524,17 +206,12 @@ def signature.query.utf8_unit
       if 224#u8 <= first
       then
         if first <= 239#u8
-        then
-          let (i, us) ← signature.query.utf8_unit_loop11 bytes first 1#usize
-          ok { len_bytes := i, status := us }
+        then signature.query.utf8_tail bytes first 3#usize
         else
           if 240#u8 <= first
           then
             if first <= 244#u8
-            then
-              let (i, us) ←
-                signature.query.utf8_unit_loop12 bytes first 1#usize
-              ok { len_bytes := i, status := us }
+            then signature.query.utf8_tail bytes first 4#usize
             else
               ok
                 {
@@ -551,10 +228,7 @@ def signature.query.utf8_unit
         if 240#u8 <= first
         then
           if first <= 244#u8
-          then
-            let (i, us) ←
-              signature.query.utf8_unit_loop13 bytes first 1#usize
-            ok { len_bytes := i, status := us }
+          then signature.query.utf8_tail bytes first 4#usize
           else
             ok
               {

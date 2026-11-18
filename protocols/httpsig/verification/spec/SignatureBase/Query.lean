@@ -27,15 +27,22 @@ inductive Utf8State where
   | initial
   | continuation (remaining value lower upper : Nat)
 
+def utf8ContinuationBounds (first : Nat) : Nat × Nat :=
+  match first with
+  | 224 => (160, 191)
+  | 237 => (128, 159)
+  | 240 => (144, 191)
+  | 244 => (128, 143)
+  | _ => (128, 191)
+
 def utf8Lead (byte : Nat) : Option Char × Utf8State :=
+  let (lower, upper) := utf8ContinuationBounds byte
   if byte < 128 then (some (Char.ofNat byte), .initial)
-  else if 194 ≤ byte ∧ byte ≤ 223 then (none, .continuation 1 (byte - 192) 128 191)
+  else if 194 ≤ byte ∧ byte ≤ 223 then (none, .continuation 1 (byte - 192) lower upper)
   else if 224 ≤ byte ∧ byte ≤ 239 then
-    (none, .continuation 2 (byte - 224) (if byte = 224 then 160 else 128)
-      (if byte = 237 then 159 else 191))
+    (none, .continuation 2 (byte - 224) lower upper)
   else if 240 ≤ byte ∧ byte ≤ 244 then
-    (none, .continuation 3 (byte - 240) (if byte = 240 then 144 else 128)
-      (if byte = 244 then 143 else 191))
+    (none, .continuation 3 (byte - 240) lower upper)
   else (some '�', .initial)
 
 def decodeUtf8 : List UInt8 → Utf8State → List Char
@@ -56,6 +63,30 @@ def decodeUtf8 : List UInt8 → Utf8State → List Char
 /-- WHATWG UTF-8 decode without BOM, with U+FFFD replacement. A continuation
     failure restores the offending byte to the initial state. -/
 def decodeFormText (wire : List UInt8) : List Char := decodeUtf8 (decodeFormOctets wire) .initial
+
+inductive Utf8UnitStatus where
+  | scalar | replacement
+
+def utf8Continuation (first position byte : Nat) : Bool :=
+  let (lower, upper) := if position = 1 then utf8ContinuationBounds first else (128, 191)
+  lower ≤ byte && byte ≤ upper
+
+/-- Extent of an initial scalar or of one ill-formed subsequence. An
+    invalid continuation is left for the next unit. -/
+def utf8TailExtent (first position : Nat) : Nat → List UInt8 → Nat × Utf8UnitStatus
+  | 0, _ => (position, .scalar)
+  | _ + 1, [] => (position, .replacement)
+  | rem + 1, byte :: rest =>
+    if utf8Continuation first position byte.toNat then
+      utf8TailExtent first (position + 1) rem rest
+    else (position, .replacement)
+
+def utf8UnitExtent (first : UInt8) (rest : List UInt8) : Nat × Utf8UnitStatus :=
+  if first.toNat < 128 then (1, .scalar)
+  else if 194 ≤ first.toNat ∧ first.toNat ≤ 223 then utf8TailExtent first.toNat 1 1 rest
+  else if 224 ≤ first.toNat ∧ first.toNat ≤ 239 then utf8TailExtent first.toNat 1 2 rest
+  else if 240 ≤ first.toNat ∧ first.toNat ≤ 244 then utf8TailExtent first.toNat 1 3 rest
+  else (1, .replacement)
 
 def formUnescaped (byte : UInt8) : Bool :=
   let n := byte.toNat

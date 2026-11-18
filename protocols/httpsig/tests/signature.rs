@@ -165,6 +165,20 @@ fn query_values_and_duplicate_names() {
 }
 
 #[test]
+fn query_utf8_restarts_at_the_first_invalid_continuation() {
+    let mut fixture = Fixture::default();
+    let mut request = fixture.request();
+    request.query = fixture.append(b"query=%ED%A0%80A%E2%82x%F0%9F%92%A9");
+    let input = b"sig=(\"@query-param\";name=\"query\")";
+    let mut out = [0; 256];
+    assert_eq!(
+        base(input, fixture.context(Message::Request(request)), &mut out),
+        Ok(b"\"@query-param\";name=\"query\": %EF%BF%BD%EF%BF%BD%EF%BF%BDA%EF%BF%BDx%F0%9F%92%A9\n\
+             \"@signature-params\": (\"@query-param\";name=\"query\")".as_slice())
+    );
+}
+
+#[test]
 fn signature_codec_pairs_values_by_label() {
     let mut nodes = [Node::EMPTY; 12];
     let signatures = parse_signature(b"sig1=:AQID:, sig2=://4=:", &mut nodes).unwrap();
