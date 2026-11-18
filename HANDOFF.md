@@ -409,11 +409,11 @@ names this worktree and its private Aeneas library). Main had not moved
 ## Remaining, in the brief's order
 
 1. Step 6, the rest, for `ClientObligations` itself:
-   - `specEntropy`: the Rust `Entropy` built from the spec's, so
-     `EntropyRel` holds by construction (the brief's sketch, with
-     `B := Slice U8`, `sliceRef`, `sliceClone`).
-   - Uniqueness of the view: `Related msg c s a → Related msg c s a' →
-     a = a'` (needs `QueueProofs.holds_unique`), then a view function.
+   - Done (`DhcpClientClose`): `specEntropy` with `specEntropy_rel`
+     (`EntropyRel (specEntropy r) () r` for every spec source) and
+     `related_unique` (`Related msg c s a → Related msg c s a' → a = a'`).
+     Left: the view function itself (by choice from `related_unique`, on
+     reached states) when the instance is built.
    - Instantiating `Interface.ClientObligations` needs decision 1's spec
      change (option A, approved): `supports` and the input domain in
      `Interface.Client`, `Reachable` and `step` (the counters within
