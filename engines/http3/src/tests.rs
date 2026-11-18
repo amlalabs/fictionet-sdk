@@ -1129,3 +1129,50 @@ fn server_goaway_rejects_then_closes() {
         [Lower::Close(Error::NoError)]
     ));
 }
+
+/// A decoder-stream instruction from the peer (RFC 9204 section 4.4): the
+/// engine never inserts, so a Stream Cancellation changes nothing while a
+/// Section Acknowledgment or an Insert Count Increment closes the
+/// connection with H3_QPACK_DECODER_STREAM_ERROR; on any other stream the
+/// instruction has no step.
+#[test]
+fn decoder_instructions() {
+    let typed = || {
+        let mut engine = peer_control();
+        assert!(engine.take(Event::PeerOpen(7)));
+        assert!(engine.take(Event::Prefix {
+            stream: 7,
+            kind: 3,
+            stop_unknown: false,
+        }));
+        engine
+    };
+    let mut engine = typed();
+    let before = format!("{:?}", engine.lower_at(0));
+    assert!(engine.take(Event::Decoder {
+        stream: 7,
+        instruction: DecoderInstruction::StreamCancel(0),
+    }));
+    assert!(!engine.is_closed());
+    assert_eq!(before, format!("{:?}", engine.lower_at(0)));
+    assert_eq!(
+        engine.handle(Event::Decoder {
+            stream: 3,
+            instruction: DecoderInstruction::StreamCancel(0),
+        }),
+        Err(Refusal::Pending)
+    );
+    for instruction in [
+        DecoderInstruction::SectionAck(0),
+        DecoderInstruction::InsertCountIncrement(1),
+        DecoderInstruction::InsertCountIncrement(0),
+    ] {
+        let mut engine = typed();
+        assert!(engine.take(Event::Decoder {
+            stream: 7,
+            instruction,
+        }));
+        assert!(engine.is_closed());
+        assert!(closed_with(&mut engine, Error::DecoderStream));
+    }
+}

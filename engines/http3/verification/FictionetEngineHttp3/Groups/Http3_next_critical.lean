@@ -25,6 +25,7 @@ public import FictionetEngineHttp3.Groups.Http3_prepare_abort
 public import FictionetEngineHttp3.Groups.Http3_prepare_cancel
 public import FictionetEngineHttp3.Groups.Http3_first_settings
 public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
+public import FictionetEngineHttp3.Groups.Http3_prepare_decoder
 public import FictionetEngineHttp3.Groups.Http3_prepare_unknown
 public import FictionetEngineHttp3.Groups.Http3_typed
 public import FictionetEngineHttp3.Groups.Http3_goaway_excludes
@@ -111,6 +112,8 @@ def Http3.prepare_live
   | Event.Malformed stream fault => Http3.prepare_malformed self stream fault
   | Event.Frame stream frame reject_duplicates =>
     Http3.prepare_frame self stream frame reject_duplicates
+  | Event.Decoder stream instruction =>
+    Http3.prepare_decoder self stream instruction
   | Event.Finish stream => Http3.prepare_finish self stream
   | Event.Reset stream error => Http3.prepare_reset self stream error
   | Event.Stop stream error => Http3.prepare_stop self stream error

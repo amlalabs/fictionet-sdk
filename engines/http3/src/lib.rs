@@ -119,6 +119,18 @@ pub enum Scope {
     Connection,
 }
 
+/// A QPACK decoder-stream instruction the peer sent (`DecoderInstr`, RFC
+/// 9204 section 4.4).
+#[derive(Clone, Copy, Debug)]
+pub enum DecoderInstruction {
+    /// Section Acknowledgment for a request stream (section 4.4.1).
+    SectionAck(u64),
+    /// Stream Cancellation (section 4.4.2).
+    StreamCancel(u64),
+    /// Insert Count Increment (section 4.4.3).
+    InsertCountIncrement(u64),
+}
+
 /// An error the byte reader found on a stream it still reads (`Fault`).
 #[derive(Clone, Copy, Debug)]
 pub struct Fault {
@@ -406,6 +418,12 @@ pub enum Event {
         stream: u64,
         frame: PeerFrame,
         reject_duplicates: bool,
+    },
+    /// The QPACK reader read a whole `instruction` on the peer's decoder
+    /// stream `stream` (`decoder`).
+    Decoder {
+        stream: u64,
+        instruction: DecoderInstruction,
     },
     Finish(u64),
     Reset {
@@ -1083,6 +1101,7 @@ fn peer_input(event: &Event) -> bool {
         Event::Prefix { .. } => true,
         Event::Malformed { .. } => true,
         Event::Frame { .. } => true,
+        Event::Decoder { .. } => true,
         Event::Finish(_) => true,
         Event::Reset { .. } => true,
         Event::Stop { .. } => true,
@@ -1787,6 +1806,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 frame,
                 reject_duplicates,
             } => self.prepare_frame(*stream, *frame, *reject_duplicates),
+            Event::Decoder {
+                stream,
+                instruction,
+            } => self.prepare_decoder(*stream, *instruction),
             Event::Finish(stream) => self.prepare_finish(*stream),
             Event::Reset { stream, error } => self.prepare_reset(*stream, *error),
             Event::Stop { stream, error } => self.prepare_stop(*stream, *error),
@@ -2217,6 +2240,40 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             return Some((Transition::CountUnknown(length), self.charge));
         }
         Some(self.error(Error::ExcessiveLoad))
+    }
+
+    /// `CoreStep.decoder`: a decoder-stream instruction from the peer, on a
+    /// decoder stream the reader still reads (`ParserSource`,
+    /// `receiveDecoder`). The local encoder inserts nothing and sends no
+    /// section with dynamic references, so no section awaits an
+    /// acknowledgment and the Known Received Count is at the Insert Count:
+    /// a Section Acknowledgment (RFC 9204 section 4.4.1) or an Insert Count
+    /// Increment (section 4.4.3) is H3_QPACK_DECODER_STREAM_ERROR, and a
+    /// Stream Cancellation (section 4.4.2) changes nothing.
+    fn prepare_decoder(
+        &self,
+        stream: u64,
+        instruction: DecoderInstruction,
+    ) -> Option<(Transition, Charge)> {
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        let found = self.rows.get(at);
+        if !found.receiving_open {
+            return None;
+        }
+        if !is_decoder(&found.kind) {
+            return None;
+        }
+        if !holds_stream(&self.peer_decoder, stream) {
+            return Some(self.error(Error::FrameUnexpected));
+        }
+        match instruction {
+            DecoderInstruction::StreamCancel(_) => Some((Transition::Nothing, self.charge)),
+            DecoderInstruction::SectionAck(_) => Some(self.error(Error::DecoderStream)),
+            DecoderInstruction::InsertCountIncrement(_) => Some(self.error(Error::DecoderStream)),
+        }
     }
 
     /// `CoreStep.malformed`: a fault on a stream the reader still reads

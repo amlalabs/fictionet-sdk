@@ -5516,9 +5516,14 @@ limits. A clock reading is below 2^64 milliseconds, about 584 million years
 of uptime. Every other natural number an input carries is already bounded by
 the protocol (a varint, RFC 9000 section 16) or by the state it names. The
 RFCs set no upper bound on time; this is an implementation limit, stated
-here and not in the protocol spec. -/
+here and not in the protocol spec. A QPACK decoder-stream instruction
+carries a prefixed integer with no protocol bound; RFC 9204 section 4.1.1
+requires decoding up to 62 bits, so a reader that stops at 64 bits loses
+nothing an encoder must be able to send. -/
 def InDomain : Event → Prop
   | .tick milliseconds => milliseconds < 2 ^ 64
+  | .decoder _ (.sectionAck stream) | .decoder _ (.streamCancel stream) => stream < 2 ^ 64
+  | .decoder _ (.insertCountIncrement increment) => increment < 2 ^ 64
   | _ => True
 
 inductive SetupRefusal where
