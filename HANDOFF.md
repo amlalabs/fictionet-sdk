@@ -20,7 +20,7 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 15, unchanged since
+Input count against the spec's 15 (end of round 16, unchanged since
 round 11): 11 with Rust and a two-sided step theorem (`lookup`,
 `partialRead`, `established`, `closed`, `connectFailed`,
 `abortConnection`, `serverIdlePolicy`, `entropy`, `drain`, `tick`,
@@ -36,6 +36,44 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 16 (main had not moved, `64c137f81d`):
+
+- `6feedc1107`, Fable round-15 findings 1 and 2 (verdicts below):
+  `DnsNameReads.lean` pins every position. `Ends msg p f` (the name field
+  at `p` ends before `f`, inside the message; `Ends.unique`,
+  `Ends.bounds`, `readLabels_ends`), `NameAt`, `QuestionsAt` (questions
+  chained from 12, QTYPE/QCLASS the octets'), `RecordAt msg p s e r`
+  (`s` = owner field end + 10, `e = s + RDLENGTH`, `e` within the
+  message; an RR's TYPE is not 41 and its TYPE/CLASS/TTL are the octets';
+  OPT's owner octet is 0, TYPE 41, payload size and extended RCODE the
+  octets'), `RowsAt msg p rows rs e` (each record starts where the one
+  before ends), `RDataReads msg s e` for every format with a name field
+  (one-name, MX, SOA, MINFO, extension `NamesAt`), `True` only for the
+  seven formats with no name, listed by name. `decodeWith_reads`:
+  questions 12 to `p1`, answers `p1` to `p2`, authority `p2` to `p3`,
+  additional `p3` to the message end. `NameMatch.name_is_at` (any
+  `NameAt` position), `decodeWith_question`.
+- `235dc57939`, step 4: `DnsEngineRust/MessageFits.lean`. `RecordFits`,
+  `RowsFit`, `MessageFits inst m dm size` (octets of `size` ≤ 65,535
+  that decode with the receiver profile to `dm`, question at 12, the
+  three counts, the decoded row chain, the first Rust rows equal to the
+  decoded rows). `messageFits_below` (fits → spec `MessageBelow`),
+  `messageFits_of_below` (every `MessageBelow` message fits a Rust
+  message holding its octets, any `R` with room: the clause excludes
+  nothing the spec admits), `replyMsg_fits` (the spec trace's reply).
+  Reads: `answer_row`, `authority_row`, `additional_row` (`RowReads`:
+  `name_is` at the owner position is the record name's comparison,
+  TYPE/CLASS/TTL the record's, `RDataReads` at the row's RDATA bounds;
+  an additional row has TYPE 41 iff it is OPT, extended RCODE = TTL's
+  high octet), `name_is_cname` (CNAME target through `name_is` at
+  `data_start`).
+- `ac75cae560`, step 4: `src/message.rs` `opt_ttl` (scan of the
+  additional rows for TYPE 41), `has_opt`, `full_rcode`;
+  `DnsEngineRust/OptRead.lean`: `opt_ttl_loop_spec`, `opt_ttl_spec`,
+  `has_opt_spec` (`= dm.opt?.isSome`), `full_rcode_spec` (`= dm.rcode`),
+  `decodeWith_header`. Rust test
+  `the_extended_rcode_comes_from_the_opt_row_only`.
 
 Round 15 (main had not moved, `64c137f81d`):
 
@@ -177,6 +215,25 @@ Round 11 (main had not moved, `64c137f81d`):
 
 ## Verdicts
 
+Fable round-15 check (`DnsNameReads.lean`), both fixed in `6feedc1107`:
+1. Record positions unconstrained (`RowsAt`, `decodeRecords_reads`
+   dropped the position chain; a root owner read at `msg.length`):
+   confirmed. Strengthened as proposed: `decodeRecord_reads` returns
+   `s` = owner field end + 10 and `e = s + RDLENGTH` (`RecordAt`), and
+   `RowsAt msg pos rows rs e` is the chain; `decodeWith_reads` threads it
+   from 12 through the questions (`QuestionsAt`, also pinned) to the end
+   of the message. `Ends` requires every field octet inside the message,
+   so a read past the end is no longer a field.
+2. `RDataReads` catch-all `True` (SOA, MINFO, extension formats):
+   confirmed. Every format with a name field now states where its names
+   read (SOA's and MINFO's second name at the first one's end, extension
+   names through `NamesAt` from `decodeRDataNames_reads`, which keeps
+   them); `True` stays only for A, NULL, WKS, HINFO, TXT, AAAA and
+   unknown, which have no name field.
+
+Astra (`reviews-62b/findings/rebuild-engine-dns.md`): no finding without
+a verdict this round; every one is recorded below.
+
 Fable round-14 check (cc84ad68b3..92c6011399):
 1. `port_run` left `q1`, `opt1` of lookup 7's drained query free:
    confirmed, fixed in `eb292ba49b` (the conjuncts `send_run` states).
@@ -302,7 +359,7 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
 1. Step 3 is done but for the Rust cleanup commit the brief lists before
    step 4 (engine built in place, names out of `Input::Lookup`, the
    320-byte `Output`, the `fresh` and `PortTaken` scans). Still waiting,
-   rounds 14 and 15: the build-in-place choice below has no answer from
+   rounds 14 to 16: the build-in-place choice below has no answer from
    Fable, and the brief makes the four one commit. Astra DNS-H2 (the port
    owner index) joins the scans part. Not started:
    it is one redesign that changes `Lookup`, `Attempt` and `Output`, so
@@ -346,23 +403,21 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    is the comparison of a decoded name without case, at offset 12 or at
    any position `RowsAt`/`RDataReads` gives (`NameWalk.lean`,
    `DnsNameReads.lean`, `NameMatch.lean`). The fuel bound is proved from
-   decoding (`k ≤ msg.length`); it is no longer a layers item. Row reads
-   need no octet proof: `message::Record` holds type, class and TTL as
-   values, so `MessageFits` states them equal to the decoded record's.
-   Next, also independent of the cleanup:
-   - `MessageFits` (the `InputFits` clause for `message`, owner decision
-     1), on the spike's type: the handle returns its octets, under 2^16
-     octets, that decode (`Dns.decodeWith` with the receiver profile) to
-     the input's message; `question_at = 12`; the rows are a `RowsAt`
-     witness with `kind`, `class`, `ttl` the decoded record's and
-     `data_start`/`data_end` its RDATA bounds; at most `R` rows; the three
-     counts. Prove it satisfiable for a concrete encoded reply (the
-     `queryOut` answer of `DnsSpecTrace.lean`), so it is not empty.
-   - `classify`'s reads on that type (`src/reply.rs`, brief step 4 list):
-     OPT present (a row of type 41 among the additional rows), the answer
-     rows' name (`name_is_reads`), type, class, TTL, the authority types,
-     and a CNAME row's target (`name_is_reads` at `data_start`,
-     `RDataReads`).
+   decoding (`k ≤ msg.length`); it is no longer a layers item.
+   Since round 16 (`MessageFits.lean`, `OptRead.lean`): `MessageFits`,
+   the `InputFits` clause for `message`, is exactly the spec's
+   `MessageBelow` for a slice handle and any `R` with room
+   (`messageFits_below`, `messageFits_of_below`), and every read
+   `classify` makes is proved on it: TC, RCODE (`full_rcode_spec`, with
+   OPT's extended RCODE), OPT present (`has_opt_spec`), the answer rows'
+   name/type/class/TTL and the authority rows' types (`answer_row`,
+   `authority_row`), AA, and a CNAME target (`name_is_cname`).
+   What is left of step 4 before the design commit, independent of the
+   cleanup: `ReplyMatches` on that type (ID, route and the attempt's
+   question through `name_is_question`, size ≤ the attempt's limit),
+   then `recordRtt` into the `Rtt` slots. `classify` itself needs
+   `chase` over the answer rows with the lookup's `aliases`/`seen`,
+   which are the per-lookup alias area of the design commit.
    Then the design commit (`Output::Respond`, the `Asked` row, real
    `Rel.asked`/`Rel.nextHandle`, the engine type gains `B` and `R`) after
    the cleanup. The closing shape is in place: when `message`
@@ -457,6 +512,25 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 16
+
+cargo test (25 pass), clippy `-D warnings` (`--no-deps`, all targets),
+fmt, `cargo xtask aeneas engine-dns` then `--check` (unchanged), no
+`^axiom` in the translation (the new `message_Message_opt_ttl_loop.lean`
+included), full `lake build --wfail` of the package (4798 jobs),
+`#print axioms` on every new theorem (`readLabels_ends`, `Ends.unique`,
+`decodeName_reads`, `decodeRData_reads`, `decodeRecords_reads`,
+`decodeWith_reads`, `decodeWith_question`, `name_is_at`,
+`messageFits_below`, `messageFits_of_below`, `answer_row`,
+`authority_row`, `additional_row`, `replyMsg_fits`, `name_is_cname`,
+`opt_ttl_spec`, `has_opt_spec`, `full_rcode_spec`): at most `propext`,
+`Classical.choice`, `Quot.sound`. Gate (`gate.sh`, once, record
+`verify-runs/1795040639957791276.json`, commit `ac75cae560` of this
+worktree, translations passed): the same pin-check refusal as rounds 12
+to 15 (`expected the pinned Aeneas Lean library at
+aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`),
+no Lean error. For infrastructure.
 
 ## Checks at the end of round 15
 
