@@ -31,16 +31,18 @@ noncomputable section
 
 /-- The hypotheses of `LabeledRun.serverHelloEventOk` are met by a
 HelloRetryRequest: step 1 of a labeling of `serverRun` logs `retryRequest`,
-which answers the example ClientHello under `r.serverFor` of it. -/
+which answers the example ClientHello under the policy `r.serverFor` gives
+the history's retry flag. -/
 theorem serverRun_serverHelloEventOk :
     ∃ r : LabeledRun retryCodec crypto serverConfig,
       r.toRun = serverRun ∧ r.Answers 1 retryRequest ∧
       ∃ ch, (Tls.historyClientHellos (hist (r.trace 1))).getLast? = some ch ∧
         (∀ env, EngineEnvironment retryCodec crypto serverConfig env →
-          (r.serverFor ch).Bound env (hist (r.trace 1)) ch) ∧
+          (r.serverFor (Tls.historyRetry (hist (r.trace 1))).isSome).Bound env
+            (hist (r.trace 1)) ch) ∧
         retryRequest.IsRetry ∧
-        Tls.ServerReplyOk (r.serverFor ch) (Tls.historyRetry (hist (r.trace 1))) ch
-          (.retry retryRequest) := by
+        Tls.ServerReplyOk (r.serverFor (Tls.historyRetry (hist (r.trace 1))).isSome)
+          (Tls.historyRetry (hist (r.trace 1))) ch (.retry retryRequest) := by
   obtain ⟨r, hr⟩ := serverRun.labeled
   have limits : PskLimits serverConfig := fun p m => by simp [serverConfig, config] at m
   have input : r.inputs 1 = .send (.serverHello retryRequest) := congrArg (fun x => x.inputs 1) hr
@@ -58,27 +60,34 @@ theorem serverRun_serverHelloEventOk :
 `LabeledRun.encryptedExtensionsEventOk` are met by a ServerHello and its
 EncryptedExtensions: in a labeling of `helloRun`, an earlier step `m` logs a
 ServerHello `sh` that is not a retry, and step 3 sends `serverExtensions`.
-Both events are answers to the same ClientHello under the one policy
-`r.serverFor ch`, bound to the history in `helloEnvironment`. -/
+The histories at `m` and at 3 hold the same retry, so both events are
+answers to the same ClientHello under one policy, bound to the history in
+`helloEnvironment`. -/
 theorem helloRun_serverForEvents :
     ∃ r : LabeledRun retryCodec crypto serverConfig,
       r.toRun = helloRun ∧ r.inputs 3 = .send (.encryptedExtensions serverExtensions) ∧
       ∃ m sh ch, m < 3 ∧ r.Answers m sh ∧ ¬ sh.IsRetry ∧
+        Tls.historyRetry (hist (r.trace 3)) = Tls.historyRetry (hist (r.trace m)) ∧
         (Tls.historyClientHellos (hist (r.trace m))).getLast? = some ch ∧
-        (r.serverFor ch).Bound helloEnvironment (hist (r.trace m)) ch ∧
-        (∃ ee, Tls.ServerReplyOk (r.serverFor ch) (Tls.historyRetry (hist (r.trace m))) ch
-          (.hello sh ee)) ∧
+        (r.serverFor (Tls.historyRetry (hist (r.trace m))).isSome).Bound helloEnvironment
+          (hist (r.trace m)) ch ∧
+        (∃ ee, Tls.ServerReplyOk (r.serverFor (Tls.historyRetry (hist (r.trace m))).isSome)
+          (Tls.historyRetry (hist (r.trace m))) ch (.hello sh ee)) ∧
         (Tls.historyClientHellos (hist (r.trace 3))).getLast? = some ch ∧
         (Tls.historyServerHellos (hist (r.trace 3))).getLast? = some sh ∧
-        (r.serverFor ch).Bound helloEnvironment (hist (r.trace 3)) ch ∧
-        Tls.ServerReplyOk (r.serverFor ch) (Tls.historyRetry (hist (r.trace 3))) ch
-          (.hello sh serverExtensions) := by
+        (r.serverFor (Tls.historyRetry (hist (r.trace 3))).isSome).Bound helloEnvironment
+          (hist (r.trace 3)) ch ∧
+        Tls.ServerReplyOk (r.serverFor (Tls.historyRetry (hist (r.trace 3))).isSome)
+          (Tls.historyRetry (hist (r.trace 3))) ch (.hello sh serverExtensions) := by
   obtain ⟨r, hr⟩ := helloRun.labeled
   have limits : PskLimits serverConfig := fun p m => by simp [serverConfig, config] at m
   have input : r.inputs 3 = .send (.encryptedExtensions serverExtensions) :=
     congrArg (fun x => x.inputs 3) hr
   obtain ⟨m, sh, ch, lt, _, a, lastM, last3, lastSh3, notRetry, _, _⟩ :=
     r.encryptedExtensionsReplyOk limits (Or.inl input)
+  obtain ⟨running, _⟩ := (r.step 3).encryptedExtensionsChecked (Or.inl input)
+    (fun f => ((r.replays 3).2 f).2.1)
+  have flag := r.answer_retry_stable rfl a lt notRetry running
   obtain ⟨ch1, lastM1, boundM, replyM⟩ := r.serverHelloEventOk limits rfl a
   obtain ⟨ch2, sh2, last2, lastSh2, _, bound, reply⟩ :=
     r.encryptedExtensionsEventOk limits (Or.inl input)
@@ -90,7 +99,7 @@ theorem helloRun_serverForEvents :
   rw [e2] at bound
   rcases replyM with ⟨isRetry, _⟩ | ⟨_, hello⟩
   · exact absurd isRetry notRetry
-  · exact ⟨r, hr, input, m, sh, ch, lt, a, notRetry, lastM, boundM _ helloEnvironment_agrees,
+  · exact ⟨r, hr, input, m, sh, ch, lt, a, notRetry, flag, lastM, boundM _ helloEnvironment_agrees,
       hello, last3, lastSh3, bound _ helloEnvironment_agrees, reply⟩
 
 #print axioms helloRun_serverForEvents
