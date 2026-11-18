@@ -1,8 +1,11 @@
 use std::hint::black_box;
 use std::time::Instant;
 
+use fictionet_codec::parse::Span;
 use fictionet_engine_mptcp::dss::{Declaration, check_mapping, checksum, resolve};
+use fictionet_engine_mptcp::ingress::ignore_segment;
 use fictionet_proto_mptcp::mptcp::{Mapping, Sequence};
+use fictionet_proto_tcp::tcp::TcpOption;
 
 fn measure(name: &str, iterations: u32, mut operation: impl FnMut(u32)) {
     let start = Instant::now();
@@ -19,7 +22,15 @@ fn main() {
     let iterations = args.next().map_or(1_000_000, |n| n.parse().unwrap());
     assert!(matches!(
         workload.as_str(),
-        "all" | "driver" | "resolve" | "checksum" | "mapping" | "infinite" | "compatible"
+        "all"
+            | "driver"
+            | "resolve"
+            | "checksum"
+            | "mapping"
+            | "infinite"
+            | "compatible"
+            | "ingress-ack"
+            | "ingress-syn"
     ));
     assert!(iterations > 0);
     let mut payload = [0; 1460];
@@ -107,7 +118,36 @@ fn main() {
             },
         );
     }
+    let options = [
+        TcpOption::MaximumSegmentSize(1460),
+        TcpOption::Nop,
+        TcpOption::Nop,
+        TcpOption::Other {
+            kind: 30,
+            data: Span { start: 8, end: 10 },
+        },
+        TcpOption::Other {
+            kind: 30,
+            data: Span { start: 12, end: 14 },
+        },
+        TcpOption::End,
+    ];
+    let mut wire = [[2, 4, 5, 180, 1, 1, 30, 4, 1, 1, 30, 4, 1, 0x41, 0, 0]; 2];
+    wire[0][12] = 0;
+    if matches!(workload.as_str(), "all" | "ingress-ack") {
+        measure("TCP ingress prefilter, ACK", iterations, |index| {
+            let (syn, options, body) = black_box((false, &options[..], &wire[index as usize % 2]));
+            black_box(ignore_segment(syn, options, body));
+        });
+    }
+    if matches!(workload.as_str(), "all" | "ingress-syn") {
+        measure("TCP ingress prefilter, mixed SYN", iterations, |index| {
+            let (syn, options, body) = black_box((true, &options[..], &wire[index as usize % 2]));
+            black_box(ignore_segment(syn, options, body));
+        });
+    }
     println!("wire sequence: {} bytes", size_of::<Sequence>());
     println!("wire mapping: {} bytes", size_of::<Mapping>());
     println!("DSS declaration: {} bytes", size_of::<Declaration>());
+    println!("TCP option descriptor: {} bytes", size_of::<TcpOption>());
 }

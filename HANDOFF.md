@@ -31,6 +31,14 @@ is still at ancestor `ebdcb0ec0c`.
   histories. They also cover the empty ACK mapping fit, the blocked
   empty-stream DATA_FIN dispatch and the malformed standalone DATA_FIN
   accepted on receive.
+- `ingress::ignore_segment` uses the TCP codec's ordered option spans and
+  the caller's original bytes. It returns immediately on a non-SYN and
+  looks at only the MP_CAPABLE tag and flags on a SYN. The filter decides
+  the legacy whole-segment ignore rule before a future host calls TCP.
+  It borrows the decoded option list and allocates nothing. The engine
+  depends on the TCP codec for the descriptor type.
+  [RFC 6824 §3.1](https://datatracker.ietf.org/doc/html/rfc6824#section-3.1) ·
+  [RFC 8684 §3.1](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.1)
 
 ## Review verdicts
 
@@ -128,10 +136,24 @@ is still at ancestor `ebdcb0ec0c`.
    Exercise handshake, JOIN, reinjection, fallback, timers and
    capacity with translated witnesses, then measure full queues and
    populated connection and subflow tables.
+   At TCP branch tip `2c0727ad99`, `types::Options` projects MSS,
+   window scale, timestamps and SACK, while `Outgoing` uses that same
+   type. Retain the full ordered option spans at the MPTCP ingress
+   boundary, before the TCP projection. The generic TCP service still
+   needs an accepted-arrival result, reporting of lifted progress and
+   RTO, the signaling duplicate ACK decision inside TCP's validated ACK
+   path and an outgoing option carrier. The signaling branch must keep
+   window, SACK and ECN processing while excluding duplicate congestion
+   accounting before fast retransmit. The transmit contract must reserve
+   the TCP and MPTCP option octets together and retain TCP's authority
+   over header sequence numbers, FIN and congestion admission.
+   [RFC 8684 §§3–4](https://www.rfc-editor.org/rfc/rfc8684.html#section-3) ·
+   [RFC 9293 §§3.9–3.10](https://www.rfc-editor.org/rfc/rfc9293.html#section-3.9)
 
 ## Coverage
 
-The crate covers DSS primitives. Whole-step Rust proofs, translated
+The crate covers DSS primitives and the legacy TCP ingress predicate.
+Whole-step Rust proofs, translated
 connection and host state, Starts, the full-state relation,
 Holds/Room/Wake, the generic TCP binding and the top theorem remain open. The current spec forces reachable states beyond any fixed
 host-state representation, including under a nonempty entropy service
@@ -166,6 +188,20 @@ Names below are under `MptcpRustProofs`.
   `Compatible` holds. `Mapping.empty_segment_mapping_fits`
   shows the model accepts a length-four non-FIN mapping starting at
   SSN 1 on an empty ACK at SSN 2.
+- `Ingress.ignore_segment_spec` proves the translated filter returns
+  normally for all slices and returns true exactly when `SegmentIgnored`
+  holds for the raw options viewed through their spans.
+  `Ingress.ignore_event_spec` proves the same equivalence with
+  `EventIgnored` when the spec arrival's raw option list corresponds to
+  those codec spans.
+- `Ingress.v0_syn_ignored`, `Ingress.v1_syn_forwarded` and
+  `Ingress.ack_forwarded` prove concrete results of the translated
+  filter. The SYN witnesses verify the option-span view against the
+  fixture's `TcpSpec.Event` and apply `ignore_event_spec`. Rust tests
+  pass the mixed wire options through the actual TCP codec before
+  calling the filter. The Lean SYN witnesses supply the codec's
+  descriptors for the same layout. The current translated TCP option
+  parser has an opaque `RangeInclusive::contains` in its length check.
 - The witnesses `Witness.short_mapping_received` and
   `Witness.corrupt_mapping_rejected` parse a wire DSS option with a
   short DSN crossing wrap, an odd payload and DATA_FIN. The correct
@@ -204,25 +240,32 @@ Names below are under `MptcpRustProofs`.
 
 ## Checks
 
-Rust tests passed for the engine (nine) and codec (four). Formatting and
+Rust tests passed for the engine (eleven) and MPTCP codec (four). Formatting and
 documentation passed. Engine Clippy on all targets and codec library
 Clippy passed with `--no-deps -- -D warnings`. Dependency linting fails
 on existing core warnings. Codec test linting with `--no-deps` fails on
 two redundant closures in the shared `codec/tests/drive/mod.rs`.
-Aeneas generation and freshness passed for both crates. The default
-MPTCP Lean build passed with `--wfail`.
+The refreshed engine translation and both codec translations passed
+the Aeneas freshness check. The default MPTCP Lean build passed with
+`--wfail`. The ingress theorems and witnesses depend only on Lean's
+foundational axioms.
 
-The verification gate passed for the engine and codec. The record names
-this worktree at `c1b934cade`. The engine translation has zero
+The current verification gate passed for `engines/mptcp/verification`.
+The record names this worktree and records the ingress changes. It reports
+zero engine translation axioms and zero dependent theorems.
+[Ingress gate record](../engine-mptcp-target/verify-runs/1795013491304002837.json)
+
+The earlier gate passed for the engine and codec at `c1b934cade`.
+The engine translation has zero
 declarations without bodies. The codec has two existing declarations
 without bodies, and zero audited theorems depend on them.
-[Gate record](../engine-mptcp-target/verify-runs/1795010817754383614.json)
+[DSS gate record](../engine-mptcp-target/verify-runs/1795010817754383614.json)
 
 The workspace member makes Cargo add a local package entry to the lockfile.
 That entry is outside the requested edit scope. A fresh checkout needs an
 unlocked Cargo invocation before using `--locked`.
 
-## DSS measurements
+## Measurements
 
 Ryzen 9 9900X, pinned to logical CPU 22. The checksum feeds the shared codec
 a 1,460-byte slice. The finite mapping uses a short DSN crossing wrap, a
@@ -240,13 +283,19 @@ the parsed mapping is 32 bytes and the lifted declaration is 48 bytes.
 | DSS mapping check, 1,460 bytes and DATA_FIN | 377.40 | 7,040 | 0 |
 | Infinite DSS mapping and negotiated checksum | 2.35 | 52 | 0 |
 | Compare overlapping declarations | 2.64 | 66 | 0 |
+| TCP ingress prefilter, non-SYN | 0.81 | 19 | 0 |
+| TCP ingress prefilter, mixed SYN | 3.52 | 84 | 0 |
 
 Times are medians of five runs of one million iterations. Instruction
 counts include loop overhead and use the difference from 100,000 to
 2,000,000 iterations under `perf stat -e instructions:u` with three
 repeats per count. Separate glibc `libmemusage` runs reported the same
 10 malloc, three realloc and one calloc calls at both iteration counts
-for each workload. These measurements cover the DSS primitives.
+for each workload. Ingress uses 24-byte TCP option descriptors and a
+16-octet option area with MSS, padding and two MPTCP options. The SYN
+workload alternates a whole-segment ignore at the second MPTCP option
+with a full pass through the option list. These times cover the filter
+over parsed options and the DSS primitives.
 
 ## Implementation commits
 
