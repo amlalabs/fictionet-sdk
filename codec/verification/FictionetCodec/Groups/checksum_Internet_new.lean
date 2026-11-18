@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
-public import FictionetCodec.Groups.checksum_add
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,18 +19,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_codec
-/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::byte]:
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::new]:
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
-def checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
-  (self : checksum.Internet) (byte : Std.U8) : Result checksum.Internet := do
-  let (o, o1) := core.option.Option.take self.odd
-  match o with
-  | none => ok { self with odd := (some byte) }
-  | some high =>
-    let i ←
-      lift (core.num.U16.from_be_bytes (Array.make 2#usize [ high, byte ]))
-    let i1 ← checksum.add self.sum i
-    ok { sum := i1, odd := o1 }
+def checksum.Internet.new : Result checksum.Internet := do
+  ok { sum := 0#u16, odd := none }
+
+/-- [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}::default]:
+    Source: 'codec/src/checksum.rs'
+    Visibility: public -/
+def checksum.Internet.Insts.CoreDefaultDefault.default
+  : Result checksum.Internet := do
+  checksum.Internet.new
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}]
+    Source: 'codec/src/checksum.rs' -/
+@[reducible]
+def checksum.Internet.Insts.CoreDefaultDefault : core.default.Default
+  checksum.Internet := {
+  default := checksum.Internet.Insts.CoreDefaultDefault.default
+}
 
 end fictionet_codec
