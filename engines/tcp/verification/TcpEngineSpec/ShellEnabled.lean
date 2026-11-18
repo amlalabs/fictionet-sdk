@@ -232,6 +232,13 @@ theorem takeBelow_needs_room {src : IssSource} {start s s' : Shell} {now : U64} 
   obtain ⟨_, ⟨_, _, _, _, ⟨room, _⟩, _⟩, _⟩ := h
   exact full room
 
+/-- Without room, a step takes no command. -/
+theorem takeAbove_needs_room {src : IssSource} {start s s' : Shell} {now : U64} {x : Command}
+    {ws : List Command} {did : Bool} (full : ¬ (shell src engineReserve start).roomAbove s)
+    (h : (shell src engineReserve start).takeAbove s now (x :: ws) did s') : False := by
+  obtain ⟨_, ⟨_, _, _, _, ⟨room, _⟩, _⟩, _⟩ := h
+  exact full room
+
 /-! ## Pulling every output -/
 
 /-- Pulling the application's results one by one gives them all, in order. -/
@@ -260,27 +267,11 @@ theorem pull_down (s : Shell) :
     refine Gives.some ⟨rfl, rfl⟩ ?_
     simpa using ih { tr with down := tr.down ++ [o] }
 
-/-- Round 1B's first example: a machine whose output capacities are at
-`Sized`'s least values (`batchReserve + 24` toward IP, 24 toward the
-application) takes an input at its start, whatever the input and time. -/
-example (src : IssSource) (start : Shell) (init : (shell src engineReserve start).init start)
-    (_least : start.engine.ipCapacity = start.engine.batchReserve + 24 ∧
-      start.engine.userCapacity = 24) (now : U64) (x : Below) :
-    ∃ did s', (shell src engineReserve start).takeBelow start now [x] did s' := by
-  have inv := (shell_laws src start).inv_init init
-  have live := (shell_progress src engineReserve start (by decide)).live init
-  obtain ⟨_, ⟨cfg, recovery, tcb⟩, _, _, _, sized, ip, user, _⟩ := init
-  have deferred : start.engine.tcb.deferredSegments = [] := by rw [tcb]; rfl
-  refine takeBelow_enabled src inv ⟨live, ?_⟩ now x
-  unfold Engine.Room Engine.Free
-  unfold Engine.Sized at sized
-  rw [ip, user, deferred]
-  simp only [List.length_nil, engineReserve] at sized ⊢
-  omega
-
-/-- Round 1B's second example: a machine with no room for input, not
-spent, takes no input; after a neighbor pulls every output it has room
-again, and a step takes the input. -/
+/-- Round 1B's second example, for any state: a machine with no room for
+input, not spent, takes no input; after a neighbor pulls every output it
+has room again, and a step takes the input. `ShellWitness.full_run` reaches
+such a state from a start that satisfies `init` and states the same for
+commands; `ShellWitness.least_takes` is the first example. -/
 example (src : IssSource) (start s : Shell) (inv : (shell src engineReserve start).Inv s)
     (full : ¬ (shell src engineReserve start).roomBelow s) (fresh : ¬ s.engine.Spent)
     (now : U64) (x : Below) :
