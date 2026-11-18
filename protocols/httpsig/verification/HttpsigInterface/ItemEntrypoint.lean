@@ -2,6 +2,7 @@ module
 
 public import HttpsigInterface.Item
 public import HttpsigInterface.Framing
+public import StructuredFields.Ascii
 
 @[expose] public section
 
@@ -32,10 +33,9 @@ private theorem residual_error (error : sf.Error) :
       Usize (core.convert.FromSame sf.Error) error error rfl)
   exact run
 
-/-- On ASCII input, the public translated Item parser agrees with the RFC
-    field parser, subject to the caller-provided arena capacity. -/
-theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node)
-    (ascii : (input.val.map charOf).all (fun c => c.toNat < 128) = true) :
+/-- The public translated Item parser agrees with the RFC field parser
+    on any input, subject to the caller-provided arena capacity. -/
+theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node) :
     ∃ result out, sf.parse input .Item nodes = .ok (result, out) ∧
       out.val.length = nodes.val.length ∧
       (result = .Err .Capacity ∨
@@ -53,7 +53,7 @@ theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node)
       if (suffix.dropWhile StructuredFields.sp).isEmpty then some (.item item) else none) := by
     have trim : (input.val.drop start.at.val).map charOf =
         (input.val.map charOf).dropWhile StructuredFields.sp := by simpa [initial] using leadingRest
-    simp only [StructuredFields.parse, ascii, Bool.not_true, Bool.false_eq_true, ite_false, trim]
+    rw [StructuredFields.parse_item_grammar, ← trim]
   obtain ⟨result, next, out, itemRun, _, bound, _, arena, sameSize, agrees⟩ :=
     item_refines input start nodes position (by simp [startUsed])
   change sf.Reader.spaces ⟨0#usize, 0#usize⟩ input = .ok start at leading

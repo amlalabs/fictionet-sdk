@@ -1,6 +1,7 @@
 module
 
 public import HttpsigInterface.DictionaryArena
+public import StructuredFields.Ascii
 
 @[expose] public section
 
@@ -477,9 +478,8 @@ private theorem spaces_at_end (input : Slice U8) (reader : sf.Reader)
   simp [sf.Reader.peek, byte_from_drop, suffix]
 
 /-- The public translated List parser agrees with the RFC List grammar on
-    ASCII field values, allowing an exhausted caller-provided arena. -/
-theorem parse_list_refines (input : Slice U8) (nodes : Slice sf.Node)
-    (ascii : (input.val.map charOf).all (fun c => c.toNat < 128) = true) :
+    any input, allowing an exhausted caller-provided arena. -/
+theorem parse_list_refines (input : Slice U8) (nodes : Slice sf.Node) :
     ∃ result out, sf.parse input .List nodes = .ok (result, out) ∧
       out.val.length = nodes.val.length ∧
       (result = .Err .Capacity ∨
@@ -500,7 +500,7 @@ theorem parse_list_refines (input : Slice U8) (nodes : Slice sf.Node)
   have rfc : StructuredFields.parse .list (input.val.map charOf) =
       parsed.map (fun entries => .list entries.reverse) := by
     dsimp only [parsed]
-    simp only [StructuredFields.parse, ascii, Bool.not_true, Bool.false_eq_true, ite_false, ← trimmed]
+    rw [StructuredFields.parse_list_grammar, ← trimmed]
     generalize chars = wire
     cases wire <;> simp [collectionValues, Functor.map, Option.map_map, Function.comp_def]
   rw [rfc]
@@ -594,10 +594,9 @@ def DictionaryRepresents (input : Slice U8) (used : Usize) (nodes : Slice sf.Nod
     DictionaryArena input (root.val + 1) used nodes chain values
 
 /-- The public translated Dictionary parser agrees with the RFC Dictionary
-    grammar and last-value, first-position semantics on ASCII field values,
+    grammar and last-value, first-position semantics on any input,
     allowing an exhausted caller-provided arena. -/
-theorem parse_dictionary_refines (input : Slice U8) (nodes : Slice sf.Node)
-    (ascii : (input.val.map charOf).all (fun c => c.toNat < 128) = true) :
+theorem parse_dictionary_refines (input : Slice U8) (nodes : Slice sf.Node) :
     ∃ result out, sf.parse input .Dictionary nodes = .ok (result, out) ∧
       out.val.length = nodes.val.length ∧
       (result = .Err .Capacity ∨
@@ -616,7 +615,7 @@ theorem parse_dictionary_refines (input : Slice U8) (nodes : Slice sf.Node)
   let parsed := collectionValues StructuredFields.entry dictionaryPut (chars.length + 1) [] chars
   have rfc : StructuredFields.parse .dictionary (input.val.map charOf) = parsed.map .dictionary := by
     dsimp only [parsed]
-    simp only [StructuredFields.parse, ascii, Bool.not_true, Bool.false_eq_true, ite_false, ← trimmed]
+    rw [StructuredFields.parse_dictionary_grammar, ← trimmed]
     generalize chars = wire
     cases wire
     · simp [collectionValues]
