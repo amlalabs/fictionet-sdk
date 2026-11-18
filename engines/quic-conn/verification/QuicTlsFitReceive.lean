@@ -870,11 +870,15 @@ theorem reachable_crypto_sane (reach : Reachable s) : CryptoSane s := by
   | step _ h ih => exact step_sane h ih
 
 /-- Check 3, secrets: `read_secret_taken` for every reachable state, with its
-"delivered ≤ received" hypothesis discharged by `reachable_crypto_sane`. -/
+"delivered ≤ received" hypothesis discharged by `reachable_crypto_sane` and its
+version hypothesis by `server_configured_negotiated` (RFC 9369 section 4.1), from
+the local parameters TLS holds before any secret (`BoundaryContract.configuredSecrets`). -/
 theorem reachable_read_secret_taken (reach : Reachable s) (live : Live s.phase)
-    (later : space ≠ .initial) (fresh : s.discarded space = false ∧ s.readKeys space = false) :
+    (later : space ≠ .initial) (fresh : s.discarded space = false ∧ s.readKeys space = false)
+    (configured : s.localParameters.isSome = true) :
     ∃ out t, Step s (.readSecret space) out t :=
-  read_secret_taken live later fresh (fun older => (reachable_crypto_sane reach older).1)
+  read_secret_taken live later (fun server => server_configured_negotiated reach server configured)
+    fresh (fun older => (reachable_crypto_sane reach older).1)
 
 /-- Check 3, secrets: while live, the connection takes every Handshake or
 1-RTT write secret TLS reports for a level above its current sending level
@@ -882,6 +886,7 @@ that it has not yet installed or discarded: it installs the keys, or closes
 with PROTOCOL_VIOLATION if an older level still has unread data (RFC 9001
 section 4.1.3). -/
 theorem write_secret_taken (live : Live s.phase) (later : space ≠ .initial)
+    (negotiated : s.role = .server → s.versionKnown = true)
     (fresh : s.discarded space = false ∧ s.writeKeys space = false)
     (increasing : s.tlsWriteLevel.rank < space.rank)
     (sane : ∀ older, (s.crypto older).delivered ≤ s.receiveHigh older) :
@@ -889,7 +894,7 @@ theorem write_secret_taken (live : Live s.phase) (later : space ≠ .initial)
   classical
   by_cases consumed : ∀ older : Space, older.rank < space.rank →
       (s.crypto older).delivered = s.receiveHigh older
-  · exact ⟨_, _, .writeSecret live later fresh increasing consumed⟩
+  · exact ⟨_, _, .writeSecret live later negotiated fresh increasing consumed⟩
   · have unread : ∃ older : Space, older.rank < space.rank ∧
         (s.crypto older).delivered < s.receiveHigh older := by
       apply Classical.byContradiction
@@ -905,9 +910,10 @@ theorem write_secret_taken (live : Live s.phase) (later : space ≠ .initial)
 /-- `write_secret_taken` for every reachable state. -/
 theorem reachable_write_secret_taken (reach : Reachable s) (live : Live s.phase)
     (later : space ≠ .initial) (fresh : s.discarded space = false ∧ s.writeKeys space = false)
-    (increasing : s.tlsWriteLevel.rank < space.rank) :
+    (increasing : s.tlsWriteLevel.rank < space.rank) (configured : s.localParameters.isSome = true) :
     ∃ out t, Step s (.writeSecret space) out t :=
-  write_secret_taken live later fresh increasing (fun older => (reachable_crypto_sane reach older).1)
+  write_secret_taken live later (fun server => server_configured_negotiated reach server configured)
+    fresh increasing (fun older => (reachable_crypto_sane reach older).1)
 
 /-- The order half of the secrets fit: the write secrets the connection
 installs are entries of `QuicTlsService.secrets` in this endpoint's

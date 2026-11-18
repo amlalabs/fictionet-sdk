@@ -1233,6 +1233,32 @@ def NumberEncoding (s : Machine) (space : Space) (number bits truncated : Nat) :
   ∀ largest, s.peerAcked space largest = true →
     (∀ k, s.peerAcked space k = true → k ≤ largest) → 2 * (number - largest) < 2^bits
 
+/-- RFC 9000 section 17.1: some packet number length of 1 to 4 bytes can carry
+`number`: below 2^32 before any acknowledgment, and less than 2^31 past the
+largest acknowledged number afterwards. -/
+def Encodable (s : Machine) (space : Space) (number : Nat) : Prop :=
+  ((∀ k, s.peerAcked space k = false) → number < 2^32) ∧
+  ∀ largest, s.peerAcked space largest = true →
+    (∀ k, s.peerAcked space k = true → k ≤ largest) → number < largest + 2^31
+
+/-- `Encodable` is exactly the existence of an encoding `NumberEncoding` allows. -/
+theorem encodable_iff {s : Machine} {space : Space} {number : Nat} :
+    Encodable s space number ↔ ∃ bits truncated, NumberEncoding s space number bits truncated := by
+  have p32 : (2 : Nat)^32 = 4294967296 := rfl
+  have p31 : (2 : Nat)^31 = 2147483648 := rfl
+  constructor
+  · rintro ⟨none_, some_⟩
+    refine ⟨32, number % 2^32, by simp, rfl, none_, fun largest acked top => ?_⟩
+    have := some_ largest acked top
+    rw [p32]; rw [p31] at this; omega
+  · rintro ⟨bits, truncated, mem, -, none_, some_⟩
+    have le : 2^bits ≤ 2^32 := by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at mem
+      rcases mem with rfl | rfl | rfl | rfl <;> decide
+    refine ⟨fun h => Nat.lt_of_lt_of_le (none_ h) le, fun largest acked top => ?_⟩
+    have := some_ largest acked top
+    rw [p32] at le; rw [p31]; omega
+
 /-- RFC 9000 section 17.1: "The next expected packet is the highest received
 packet number plus one." -/
 def Expected (s : Machine) (space : Space) : Nat :=
@@ -2629,7 +2655,7 @@ the same name, for that packet. -/
 def Coalescable (s : Machine) : Prop :=
   ∃ space number after bytes header frames,
     (Live s.phase ∨ Retiring s.phase ∧ s.closePending = true) ∧
-    s.writeKeys space = true ∧ Reserve (s.next space) number after ∧
+    s.writeKeys space = true ∧ Reserve (s.next space) number after ∧ number ≤ s.next space + 1 ∧
     (space = .application → s.phase ≠ .handshaking ∨ s.role = .server) ∧
     ¬ KeysSpent s space ∧ ¬ Unusable s ∧ frames ≠ [] ∧ header.version = s.version ∧
     ((space ≠ .initial → s.versionKnown = true) ∧
@@ -2801,13 +2827,20 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- RFC 9001 sections 4.1.3 and 4.1.4: the receiving level moves to Handshake
   -- with Handshake read keys and to 1-RTT at completion; 1-RTT read keys may
   -- come earlier (section 5.7) without moving TLS's receiving level.
+  -- RFC 9369 section 4.1: "Both endpoints MUST send Handshake and 1-RTT packets
+  -- using the negotiated version", and a server derives its Handshake keys from
+  -- the ServerHello it writes after it has selected the version, so a server
+  -- holds keys above Initial only once the version is known (`negotiated`, the
+  -- premise `Step.write` and `Step.configure` already carry).
   | readSecret (live : Live s.phase) (notInitial : space ≠ .initial)
+      (negotiated : s.role = .server → s.versionKnown = true)
       (fresh : s.discarded space = false ∧ s.readKeys space = false)
       (consumed : ∀ older, older.rank < space.rank → (s.crypto older).delivered = s.receiveHigh older) :
       Step s (.readSecret space) []
         { s with readKeys := setAt s.readKeys space true,
                  tlsReadLevel := if space = .handshake then .handshake else s.tlsReadLevel }
   | writeSecret (live : Live s.phase) (notInitial : space ≠ .initial)
+      (negotiated : s.role = .server → s.versionKnown = true)
       (fresh : s.discarded space = false ∧ s.writeKeys space = false)
       (increasing : s.tlsWriteLevel.rank < space.rank)
       (consumed : ∀ older, older.rank < space.rank → (s.crypto older).delivered = s.receiveHigh older) :
@@ -2871,6 +2904,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       { s with readCredit := setAt s.readCredit space (s.readCredit space + more) }
   -- RFC 9001 section 4.1.3: TLS bytes join the current sending level.
   | write (live : Live s.phase) (level : space = s.tlsWriteLevel) (keys : s.writeKeys space = true)
+      (negotiated : s.role = .server → s.versionKnown = true)
       (bound : s.sendOffset space + data.length < 2^62) :
       Step s (.write space data) []
         { s with
@@ -2971,6 +3005,11 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       Step s (.versionNegotiation versions) [] s
   | send (sending : Live s.phase ∨ Retiring s.phase ∧ s.closePending = true)
       (keys : s.writeKeys space = true) (reserve : Reserve (s.next space) number after)
+      -- Engine choice (RFC 9000 sections 12.3 and 21.4): numbers "MUST increase ...
+      -- by at least one" and an endpoint "MAY skip packet numbers". This engine
+      -- skips at most one number per packet, so it cannot spend the encodable
+      -- range (section 17.1) or the number space itself in a few sends.
+      (skip : number ≤ s.next space + 1)
       (applicationReady : space = .application → s.phase ≠ .handshaking ∨ s.role = .server)
       (fresh : ¬ KeysSpent s space) (usable : ¬ Unusable s)
       (nonempty : frames ≠ [])
@@ -3764,6 +3803,26 @@ example : Step versionExampleServer (.convert 0x6b3343cf) []
   · simp [CompatibleFirstFlight, ConvertFirstFlight, KnownVersion, versionExampleServer,
       versionExampleStart, initial, versionExampleConfig, versionExamplePacket,
       FrameAllowed, WellFormedFrame]
+
+/-- RFC 9369 section 4.1: after `convert`, the server takes its Handshake write
+secret (`Step.writeSecret`'s `negotiated`). -/
+example : ∃ out t, Step { versionExampleServer with version := 0x6b3343cf, versionKnown := true }
+    (.writeSecret .handshake) out t :=
+  ⟨_, _, .writeSecret (by simp [Live, versionExampleServer, versionExampleStart, initial])
+    (by decide) (fun _ => rfl)
+    (by simp [versionExampleServer, versionExampleStart, initial])
+    (by simp [versionExampleServer, versionExampleStart, initial, Space.rank])
+    (fun older old => by
+      cases older <;> simp_all [versionExampleServer, versionExampleStart, initial, Space.rank])⟩
+
+/-- RFC 9369 section 4.1: before `convert`, it does not. -/
+example : ¬ ∃ out t, Step versionExampleServer (.writeSecret .handshake) out t := by
+  rintro ⟨out, t, h⟩
+  cases h with
+  | writeSecret _ _ negotiated =>
+      simp [versionExampleServer, versionExampleStart, initial] at negotiated
+  | unreadWrite _ _ unread =>
+      simp [versionExampleServer, versionExampleStart, initial] at unread
 
 example : ¬ CompatibleSelection
     { versionExampleServer with
