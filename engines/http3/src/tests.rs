@@ -123,7 +123,9 @@ fn control_stream_starts_with_type_then_settings() {
             kind: 0x21,
             stop_unknown: true,
         }));
-        // The stop waits: only stream requests and closure leave first.
+        // STOP_SENDING is a QUIC frame, not an HTTP/3 one: it leaves before
+        // control exists.
+        assert!(matches!(engine.pop_lower(), Some(Lower::Stop { .. })));
         assert!(engine.pop_lower().is_none());
         assert!(engine.take(Event::Opened { request, stream }));
         let commands = lower_all(&mut engine);
@@ -142,16 +144,44 @@ fn control_stream_starts_with_type_then_settings() {
             }
         ));
         assert!(matches!(on_control[1], Lower::Settings { .. }));
-        let first_stop = commands
-            .iter()
-            .position(|c| matches!(c, Lower::Stop { .. }))
-            .unwrap();
-        let settings = commands
-            .iter()
-            .position(|c| matches!(c, Lower::Settings { .. }))
-            .unwrap();
-        assert!(settings < first_stop);
     }
+}
+
+/// Review finding H3-1: optional STOP_SENDING commands for peer streams of
+/// unknown type, queued before the control stream exists, must not hold
+/// the mandatory budget the control stream's type and SETTINGS need. At
+/// the floor (three settings, mandatory capacity 12) seven held stops left
+/// five units for a completion that needs six, and none could leave.
+#[test]
+fn stops_before_control_do_not_block_startup() {
+    let mut tight = config(Role::Client);
+    tight.capacity.mandatory = tight.settings_count + 9;
+    tight.max_unidirectional = 7;
+    let mut engine = Engine::new(tight, ESTABLISHED).expect("valid configuration");
+    assert!(engine.take(Event::SendOpportunity));
+    let request = request_in(&lower_all(&mut engine));
+    for k in 0..7 {
+        let stream = 3 + 4 * k;
+        assert!(engine.take(Event::PeerOpen(stream)));
+        assert!(engine.take(Event::Prefix {
+            stream,
+            kind: 0x21,
+            stop_unknown: true,
+        }));
+    }
+    let stops = lower_all(&mut engine);
+    assert_eq!(stops.len(), 7);
+    assert!(stops.iter().all(|c| matches!(c, Lower::Stop { .. })));
+    assert!(engine.take(Event::Opened { request, stream: 2 }));
+    let commands = lower_all(&mut engine);
+    assert!(matches!(
+        commands[0],
+        Lower::Prefix {
+            critical: Critical::Control,
+            ..
+        }
+    ));
+    assert!(matches!(commands[1], Lower::Settings { stream: 2 }));
 }
 
 /// RFC 9114 section 6.2.1: a second peer control stream is a connection
@@ -448,10 +478,11 @@ fn service_starts_control_then_retires_finished_rows() {
     assert!(engine.drive(Opportunity::Service).is_none());
 }
 
-/// Before the control stream exists, a lower opportunity offers only the
-/// leading stream requests; afterwards everything queued.
+/// Before the control stream exists, a lower opportunity offers the
+/// leading stream requests and stream frames; the control stream's type
+/// and SETTINGS follow its opening.
 #[test]
-fn lower_opportunity_waits_for_control() {
+fn lower_opportunity_before_control() {
     let mut engine = Engine::new(config(Role::Client), ESTABLISHED).unwrap();
     assert!(engine.take(Event::SendOpportunity));
     assert!(engine.take(Event::PeerOpen(3)));
@@ -461,16 +492,20 @@ fn lower_opportunity_waits_for_control() {
         stop_unknown: true,
     }));
     let offered = engine.drive(Opportunity::Lower(10));
-    assert!(matches!(offered, Some(Event::Drain { lower: 1, upper: 0 })));
+    assert!(matches!(offered, Some(Event::Drain { lower: 2, upper: 0 })));
     let request = match engine.pop_lower() {
         Some(Lower::RequestOpen(request)) => request,
         other => panic!("{other:?}"),
     };
+    assert!(matches!(
+        engine.pop_lower(),
+        Some(Lower::Stop { stream: 3, .. })
+    ));
     assert!(engine.drive(Opportunity::Lower(10)).is_none());
     assert!(engine.take(Event::Opened { request, stream: 2 }));
-    // Prefix, SETTINGS and the stop.
+    // The control stream's type and SETTINGS.
     let offered = engine.drive(Opportunity::Lower(10));
-    assert!(matches!(offered, Some(Event::Drain { lower: 3, upper: 0 })));
+    assert!(matches!(offered, Some(Event::Drain { lower: 2, upper: 0 })));
 }
 
 /// An application call with a transition but no room is busy, one with
