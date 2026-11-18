@@ -5,8 +5,8 @@ import TcpEngineRefines.Drain
 `new`, `clear_held`, `reset` and `next` return normally and keep `Shape`
 and `RunsExact`; `report_count_spec` says the number of SACK blocks a
 segment carries is the least of the budget and the window's held runs
-(RFC 2018 section 4). `two_runs` is a window holding two runs that meets
-both predicates.
+(RFC 2018 section 4). `WindowWitness.lean` builds a window with held runs
+from `new` and `retain` and drains it.
 -/
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Result
@@ -154,9 +154,11 @@ theorem next_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shape w) 
   have := sh.room; have := sh.ready_le
   exact TableProofs.ok_of_spec (U64.add_spec (x := w.start) (y := w.ready) (by omega))
 
-/-- RFC 2018 section 4 (`TcpSpec.reportBlocks`' count): with SACK on, a
-segment carries as many blocks as the budget allows, at most the number
-of held runs; without SACK none. -/
+/-- RFC 2018 section 4: with SACK on, the Rust's block count is the least of
+the budget and the window's held runs; without SACK it is 0. The statement
+is about the bitmap only. Its agreement with the length of
+`TcpSpec.reportBlocks` needs `heldBlocks_runs` and the budget's agreement
+with the spec's count, both open (HANDOFF.md). -/
 theorem report_count_spec {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (asMut : core.convert.AsMut B (Slice U8))
     (clone : core.clone.Clone B) (services : types.Services S B)
@@ -174,32 +176,9 @@ theorem report_count_spec {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IP
   · simp only [hs, ↓reduceIte, Bool.false_eq_true]
     exact ⟨0#u64, rfl, rfl⟩
 
-/-! ## A window with two runs -/
-/-- Slots 1, 2, 5 and 6 of a 64-slot window held: two runs. -/
-def twoRuns : receive.Window 64#usize 1#usize where
-  bytes := .from (List.replicate 64 0#u8) (by simp; scalar_tac)
-  held := .from [102#u64] (by simp; scalar_tac)
-  held_count := 4#u64
-  runs := 2#u64
-  start := 0#u64
-  ready := 0#u64
-
-set_option maxRecDepth 100000 in
-theorem twoRuns_held : heldRuns twoRuns = 2 := by decide
-
-set_option maxRecDepth 100000 in
-theorem twoRuns_bits : heldBits twoRuns = 4 := by decide
-
-theorem two_runs : Shape twoRuns ∧ RunsExact twoRuns ∧ heldRuns twoRuns = 2 := by
-  refine ⟨⟨rfl, by decide, by simp [twoRuns], by simp [twoRuns], by rw [twoRuns_bits]; rfl,
-    by simp [twoRuns], fun p h1 h2 => by simp [twoRuns] at h2, by simp [twoRuns, U64.max_eq]⟩,
-    ?_, twoRuns_held⟩
-  unfold RunsExact; rw [twoRuns_held]; rfl
-
 #print axioms new_spec
 #print axioms clear_held_spec
 #print axioms reset_spec
 #print axioms report_count_spec
-#print axioms two_runs
 
 end TcpEngineRefines

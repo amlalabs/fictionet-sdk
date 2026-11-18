@@ -138,7 +138,9 @@ theorem take_run_loop_spec {N WORDS : Usize} (w0 : receive.Window N WORDS) (sh :
     ∀ (d : Nat) (w : receive.Window N WORDS) (k : U64), fuel.val - k.val = d → k.val ≤ fuel.val →
       Taken w0 w k.val →
       ∃ t w', receive.Window.take_run_loop w fuel k = ok (t, w') ∧ k.val ≤ t.val ∧
-        t.val ≤ fuel.val ∧ Taken w0 w' t.val := by
+        t.val ≤ fuel.val ∧ Taken w0 w' t.val ∧
+        (t.val < fuel.val →
+          bitOf w'.held.val ((w0.start.val + w0.ready.val + t.val) % N.val) = false) := by
   intro d
   induction d using Nat.strong_induction_on with
   | _ d ih =>
@@ -204,7 +206,16 @@ theorem take_run_loop_spec {N WORDS : Usize} (w0 : receive.Window N WORDS) (sh :
     by_cases hr0 : run = 0#u64
     · simp only [hx, alloc.vec.Vec.index_slice_index, hat, hslot, hi1, hoff, hi2, hi3, hn, hbits,
         hto1, hrun, hr0, ↓reduceIte, bind_ok]
-      exact ⟨k, w, rfl, le_rfl, le_of_lt hltv, tk⟩
+      refine ⟨k, w, rfl, le_rfl, le_of_lt hltv, tk, fun _ => ?_⟩
+      -- The loop stopped on a clear bit: the word's bit at the next position.
+      have r0 : run.val = 0 := by rw [hr0]; rfl
+      have to0 : to1.val = 0 := by omega
+      have nb := hto1v.2.2 (by omega)
+      rw [to0] at nb
+      have pb := posbit 0 (by omega)
+      rw [Nat.add_zero, nb] at pb
+      rw [show w0.start.val + w0.ready.val + k.val = at'.val by omega]
+      exact pb
     · have run_pos : 0 < run.val := by
         rcases Nat.eq_zero_or_pos run.val with h | h
         · exact absurd (UScalar.eq_of_val_eq (by rw [h]; rfl)) hr0
@@ -321,19 +332,36 @@ theorem take_run_loop_spec {N WORDS : Usize} (w0 : receive.Window N WORDS) (sh :
       · simp only [hx, alloc.vec.Vec.index_slice_index, alloc.vec.Vec.index_mut_slice_index, hat,
           hslot, hi1, hoff, hi2, hi3, hn, hbits, hto1, hrun, hr0, ↓reduceIte, bind_ok, hm, hxm,
           hi10, hi11, ht1, hrn]
-        refine ⟨taken1, w', rfl, by omega, ?_, tk'⟩
-        rw [ht1v]; omega
+        refine ⟨taken1, w', rfl, by omega, by rw [ht1v]; omega, tk', fun _ => ?_⟩
+        -- The run ended inside the word: the bit after it is clear, and
+        -- clearing the run's bits left it so.
+        have run_lt : run.val < n.val := hrn
+        have to1_eq : to1.val = run.val := by omega
+        have off_run : offset.val + run.val < 64 := by omega
+        have qv : w0.start.val + w0.ready.val + taken1.val = at'.val + run.val := by
+          rw [ht1v]; omega
+        have qm : (at'.val + run.val) % N.val = slot.val + run.val := by
+          rw [mod_add_small N.val at'.val run.val (by rw [← hslotv]; omega), ← hslotv]
+        have nb := hto1v.2.2 (by omega)
+        rw [to1_eq, hbitsv, Nat.testBit_shiftRight] at nb
+        show bitOf (w.held.set (UScalar.cast .Usize i1) _).val _ = false
+        rw [qv, qm, alloc.vec.Vec.set_val_eq, bitOf_set _ _ _ _ (by rw [hl, wordv]; exact word_lt),
+          wordv, show (slot.val + run.val) / 64 = i1.val by omega]
+        simp only [↓reduceIte]
+        rw [clear_bits _ m offset.val run.val hmv _ (by omega),
+          show (slot.val + run.val) % 64 = offset.val + run.val by omega, nb, Bool.false_and]
       · have hrn' : run.val = n.val := by
           have : ¬ run.val < n.val := hrn; omega
-        obtain ⟨t, w'', hr, h1, h2, h3⟩ := ih (fuel.val - taken1.val) (by omega) w' taken1 rfl
+        obtain ⟨t, w'', hr, h1, h2, h3, h4⟩ := ih (fuel.val - taken1.val) (by omega) w' taken1 rfl
           (by rw [ht1v]; omega) tk'
-        refine ⟨t, w'', ?_, by omega, h2, h3⟩
+        refine ⟨t, w'', ?_, by omega, h2, h3, h4⟩
         simp only [hx, alloc.vec.Vec.index_slice_index, alloc.vec.Vec.index_mut_slice_index, hat,
           hslot, hi1, hoff, hi2, hi3, hn, hbits, hto1, hrun, hr0, ↓reduceIte, bind_ok, hm, hxm,
           hi10, hi11, ht1, hrn]
         exact hr
   · simp only [hlt, ↓reduceIte]
-    exact ⟨k, w, rfl, le_rfl, by have : ¬ k.val < fuel.val := hlt; omega, tk⟩
+    have : ¬ k.val < fuel.val := hlt
+    exact ⟨k, w, rfl, le_rfl, by omega, tk, fun h => absurd h (by omega)⟩
 
 
 #print axioms take_run_loop_spec
@@ -440,14 +468,18 @@ theorem runs_same {N WORDS : Usize} (w w' : receive.Window N WORDS) (sh : Shape 
   unfold heldRuns
   omega
 
-/-- RFC 9293 section 3.10.7.4 (`TcpSpec.drain`): `drain` returns normally
-on every window with its shape, takes the octets of the run at the next
-position (at most `fuel`), and keeps the shape and the count of runs. -/
+/-- `drain` returns normally on every window with its shape, takes the
+octets of the run at the next position, at most `fuel`, and stops only at
+`fuel` or at a position that is not held. It keeps the shape and the count
+of runs. `drain_refines` (View/Window.lean) states it against `TcpSpec.drain`. -/
 theorem drain_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shape w)
     (re : RunsExact w) (fuel : U64) :
     ∃ (t : U64) (w1 : receive.Window N WORDS) (r : U64),
       receive.Window.drain w fuel = ok (t, { w1 with runs := r }) ∧ t.val ≤ fuel.val ∧
-      Taken w w1 t.val ∧ Shape ({ w1 with runs := r } : receive.Window N WORDS) ∧
+      Taken w w1 t.val ∧
+      (t.val < fuel.val →
+        bitOf w1.held.val ((w.start.val + w.ready.val + t.val) % N.val) = false) ∧
+      Shape ({ w1 with runs := r } : receive.Window N WORDS) ∧
       RunsExact ({ w1 with runs := r } : receive.Window N WORDS) := by
   have hN := sh.words
   have hW := sh.some_words
@@ -461,7 +493,7 @@ theorem drain_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shape w)
     (U64.add_spec (x := at') (y := 1#u64) (by simp; omega))
   obtain ⟨before, hb, hbv⟩ := starts_loop_spec w hN hW hl at1 (at1.val - at'.val) 0#u64 at' rfl
     (by simp at hat1v; omega) (by simp at hat1v ⊢; omega)
-  obtain ⟨t, w1, ht, _, t_le, tk⟩ := take_run_loop_spec w sh fuel fuel.val w 0#u64 (by simp)
+  obtain ⟨t, w1, ht, _, t_le, tk, stop⟩ := take_run_loop_spec w sh fuel fuel.val w 0#u64 (by simp)
     (by simp) (by simpa using taken_zero w sh)
   have sh1 := shape_of_taken w w1 sh t.val tk
   have next_eq : receive.Window.next w = ok at' := by unfold receive.Window.next; exact hat
@@ -521,7 +553,7 @@ theorem drain_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shape w)
         have := usize_le N; omega))
     refine ⟨t, w1, i3, (by
       show (if t > 0#u64 then _ else _) = _
-      simp only [ht0, ↓reduceIte, hafter, hi2, hi3, bind_ok]), t_le, tk, ?_, ?_⟩
+      simp only [ht0, ↓reduceIte, hafter, hi2, hi3, bind_ok]), t_le, tk, stop, ?_, ?_⟩
     · exact ⟨sh1.words, sh1.some_words, sh1.bytes_len, sh1.held_len, sh1.count, sh1.ready_le,
         sh1.ready_clear, sh1.room⟩
     · unfold RunsExact
@@ -534,7 +566,7 @@ theorem drain_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shape w)
       have : ¬ 0 < t.val := ht0; omega
     refine ⟨t, w1, w1.runs, (by
       show (if t > 0#u64 then _ else _) = _
-      simp only [ht0, ↓reduceIte]), t_le, tk, sh1, ?_⟩
+      simp only [ht0, ↓reduceIte]), t_le, tk, stop, sh1, ?_⟩
     unfold RunsExact
     rw [tk.runs, re]
     exact (runs_same w w1 sh (w.start.val + w.ready.val) (fun q h1 h2 => by
