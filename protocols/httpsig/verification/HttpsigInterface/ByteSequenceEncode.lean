@@ -415,7 +415,7 @@ private theorem cleanDigits_length (rest : Nat) (digits : List Nat) :
     (cleanDigits rest digits).length = digits.length := by
   fun_induction cleanDigits rest digits <;> simp_all
 
-private theorem emit_base64_writes (wire out : Slice U8) (writer : sf.payload.Writer)
+theorem emit_base64_writes (wire out : Slice U8) (writer : sf.payload.Writer)
     (value : List UInt8)
     (decoded : StructuredFields.decode64 (wire.val.map charOf) = some value)
     (room : writer.at.val + (StructuredFields.encode64 value).length + 2 ≤ out.val.length) :
