@@ -21,6 +21,9 @@ postcondition holds.
 - The work an ACK frame's ranges cause is bounded by the tracked packets,
   and their number by the frame's octets, whatever the frame says
   (`mark_range_spec`, `read_ranges_loop_spec`, `read_ranges_spec`).
+- Received packet numbers, however the peer sends them, fit `ACK_RANGES`
+  rows (`RangesOk`, `record_received_spec`). A new space meets both
+  invariants (`new_space_spec`).
 - Stream receive stays within the advertised flow control limits
   (`receive_at_spec`).
 - Packet protection through the AEAD contract never fails when the packet
@@ -601,6 +604,248 @@ theorem read_ranges_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U8) (s
   rw [hbs] at y5 y6
   refine ⟨y1.trans hshape, by omega, by omega, by omega, ?_, ?_, ?_⟩ <;> simp_all
 
+/-! ## Received ACK ranges: the memory bound -/
+
+/-- Every entry of a range array is a packet number below 2^62. -/
+def Below62 (a : Array U64 32#usize) : Prop := ∀ v ∈ a.val, v.val < 2 ^ 62
+
+theorem below62_set {a : Array U64 32#usize} (h : Below62 a) (i : Usize) {x : U64}
+    (hx : x.val < 2 ^ 62) : Below62 (a.set i x) := by
+  intro v hv
+  rw [Array.set_val_eq] at hv
+  rcases List.mem_or_eq_of_mem_set hv with h1 | h1
+  · exact h v h1
+  · rw [h1]; exact hx
+
+theorem below62_get {a : Array U64 32#usize} (h : Below62 a) (i : Nat) (hi : i < a.val.length) :
+    (a.val[i]).val < 2 ^ 62 :=
+  h _ (List.getElem_mem hi)
+
+/-- RFC 9000 sections 12.3 and 13.2.3: the remembered ranges fit their rows,
+and every number in them is a packet number. -/
+def RangesOk (s : PacketSpace) : Prop :=
+  s.ranges.val ≤ 32 ∧ Below62 s.range_low ∧ Below62 s.range_high
+
+theorem range_below_loop_spec (s : PacketSpace) (hs : RangesOk s) (number : U64) (i : Usize)
+    (hi : i.val ≤ s.ranges.val) :
+    s.range_below_loop number i ⦃ at_ => at_.val ≤ s.ranges.val ⦄ := by
+  obtain ⟨h32, _, _⟩ := hs
+  generalize hk : s.ranges.val - i.val = d
+  induction d using Nat.strong_induction_on generalizing i with
+  | _ d ih =>
+    unfold PacketSpace.range_below_loop
+    split
+    · rename_i hlt
+      have hlt' : i.val < s.ranges.val := by scalar_tac
+      step as ⟨x, _⟩
+      split
+      · simp only [WP.spec_ok]; omega
+      · step as ⟨i2, hi2⟩
+        exact ih (s.ranges.val - i2.val) (by omega) i2 (by omega) rfl
+    · simp
+
+theorem joins_above_spec (s : PacketSpace) (hs : RangesOk s) (at_ : Usize) (number : U64)
+    (hat : at_.val ≤ s.ranges.val) (hn : number.val < 2 ^ 62) :
+    s.joins_above at_ number ⦃ b => b = true → 0 < at_.val ⦄ := by
+  obtain ⟨h32, _, _⟩ := hs
+  unfold PacketSpace.joins_above
+  split
+  · simp
+  · rename_i hz
+    have : 0 < at_.val := by scalar_tac
+    step*
+
+theorem joins_below_spec (s : PacketSpace) (hs : RangesOk s) (at_ : Usize) (number : U64) :
+    s.joins_below at_ number ⦃ b => b = true → at_.val < s.ranges.val ⦄ := by
+  obtain ⟨h32, _, hh⟩ := hs
+  unfold PacketSpace.joins_below
+  split
+  · simp
+  · rename_i hlt
+    have hlt' : at_.val < s.ranges.val := by scalar_tac
+    step as ⟨x, hx⟩
+    have : x.val < 2 ^ 62 := by
+      rw [hx]; exact below62_get hh at_.val (by simp; omega)
+    step*
+
+theorem remove_range_loop_spec (s : PacketSpace) (hs : RangesOk s) (i : Usize)
+    (hi : i.val ≤ 32) :
+    s.remove_range_loop i ⦃ r => match r with
+      | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rl, rh, rg, _⟩ =>
+        Below62 rl ∧ Below62 rh ∧ rg = s.ranges ⦄ := by
+  generalize hk : 32 - i.val = d
+  induction d using Nat.strong_induction_on generalizing s i with
+  | _ d ih =>
+    obtain ⟨h32, hl, hh⟩ := hs
+    unfold PacketSpace.remove_range_loop
+    step as ⟨i1, hi1⟩
+    split
+    · rename_i hlt
+      have hlt' : i1.val < s.ranges.val := by scalar_tac
+      step as ⟨x, hx⟩
+      step as ⟨a, ha⟩
+      step as ⟨y, hy⟩
+      step as ⟨a1, ha1⟩
+      have hxv : x.val < 2 ^ 62 := by rw [hx]; exact below62_get hl _ (by simp; omega)
+      have hyv : y.val < 2 ^ 62 := by rw [hy]; exact below62_get hh _ (by simp; omega)
+      have hs' : RangesOk { s with range_low := a, range_high := a1 } :=
+        ⟨h32, by rw [ha]; exact below62_set hl i hxv, by rw [ha1]; exact below62_set hh i hyv⟩
+      exact ih (32 - i1.val) (by omega) _ hs' i1 (by omega) rfl
+    · simp only [WP.spec_ok]
+      exact ⟨hl, hh, trivial⟩
+
+theorem remove_range_spec (s : PacketSpace) (hs : RangesOk s) (at_ : Usize)
+    (hat : at_.val < s.ranges.val) :
+    s.remove_range at_ ⦃ r => RangesOk r ∧ r.ranges.val + 1 = s.ranges.val ⦄ := by
+  have h32 := hs.1
+  unfold PacketSpace.remove_range
+  step with remove_range_loop_spec s hs at_ (by omega) as
+    ⟨c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, rl, rh, rg, c19, hr⟩
+  obtain ⟨h1, h2, h3⟩ := hr
+  subst h3
+  step*
+  refine ⟨⟨by scalar_tac, h1, h2⟩, by scalar_tac⟩
+
+theorem shift_in_loop_spec (a b : Array U64 32#usize) (ha : Below62 a) (hb : Below62 b)
+    (at_ i : Usize) (hi : i.val < 32) :
+    PacketSpace.shift_in_loop a b at_ i ⦃ r => Below62 r.1 ∧ Below62 r.2 ⦄ := by
+  generalize hk : i.val = d
+  induction d using Nat.strong_induction_on generalizing a b i with
+  | _ d ih =>
+    unfold PacketSpace.shift_in_loop
+    split
+    · rename_i hgt
+      have hgt' : at_.val < i.val := by scalar_tac
+      step as ⟨i1, hi1⟩
+      step as ⟨x, hx⟩
+      step as ⟨a2, ha2⟩
+      step as ⟨y, hy⟩
+      step as ⟨a3, ha3⟩
+      have hxv : x.val < 2 ^ 62 := by rw [hx]; exact below62_get ha _ (by simp; omega)
+      have hyv : y.val < 2 ^ 62 := by rw [hy]; exact below62_get hb _ (by simp; omega)
+      exact ih i1.val (by omega) a2 a3 (by rw [ha2]; exact below62_set ha i hxv)
+        (by rw [ha3]; exact below62_set hb i hyv) i1 (by omega) rfl
+    · simp only [WP.spec_ok]
+      exact ⟨ha, hb⟩
+
+theorem make_room_spec (s : PacketSpace) (hs : RangesOk s) (at_ : Usize) :
+    s.make_room at_ ⦃ r => RangesOk r.2 ∧ r.2.ranges.val < 32 ∧
+      r.2.ranges.val ≤ s.ranges.val ∧ (r.1 = true → at_.val ≤ s.ranges.val → at_.val ≤ r.2.ranges.val) ⦄ := by
+  obtain ⟨h32, hl, hh⟩ := hs
+  unfold PacketSpace.make_room
+  simp only [ACK_RANGES]
+  split
+  · rename_i hlt
+    simp only [WP.spec_ok]
+    have : s.ranges.val < 32 := by scalar_tac
+    exact ⟨⟨h32, hl, hh⟩, this, le_refl _, fun _ h => h⟩
+  · rename_i hge
+    have hge' : 32 ≤ s.ranges.val := by scalar_tac
+    step as ⟨last, hlast⟩
+    step as ⟨x, hx⟩
+    have hxv : x.val < 2 ^ 62 := by rw [hx]; exact below62_get hh _ (by simp; omega)
+    step as ⟨i1, hi1⟩
+    refine ⟨⟨by scalar_tac, hl, hh⟩, by scalar_tac, by scalar_tac, ?_⟩
+    intro hb _
+    simpa using hb
+
+theorem shift_in_spec (s : PacketSpace) (hs : RangesOk s) (at_ : Usize) (number : U64)
+    (hr : s.ranges.val < 32) (hat : at_.val ≤ s.ranges.val) (hn : number.val < 2 ^ 62) :
+    s.shift_in at_ number ⦃ r => RangesOk r ∧ r.ranges.val = s.ranges.val + 1 ⦄ := by
+  obtain ⟨h32, hl, hh⟩ := hs
+  unfold PacketSpace.shift_in
+  step with shift_in_loop_spec s.range_low s.range_high hl hh at_ s.ranges hr as ⟨a, b, ha, hb⟩
+  step as ⟨a2, ha2⟩
+  step as ⟨a3, ha3⟩
+  step as ⟨i, hi⟩
+  refine ⟨⟨by scalar_tac, by rw [ha2]; exact below62_set ha at_ hn,
+    by rw [ha3]; exact below62_set hb at_ hn⟩, hi⟩
+
+/-! `record_received` reads its helpers on the space with the largest
+received number already updated; these restate the helpers for that form. -/
+
+theorem range_below_upd (s : PacketSpace) (hs : RangesOk s) (i : U64) (b : Bool) (number : U64) :
+    ({ s with largest_received := i, received_any := b } : PacketSpace).range_below_loop number
+      0#usize ⦃ at_ => at_.val ≤ s.ranges.val ⦄ :=
+  range_below_loop_spec ({ s with largest_received := i, received_any := b } : PacketSpace) hs number
+    0#usize (by simp)
+
+theorem joins_above_upd (s : PacketSpace) (hs : RangesOk s) (i : U64) (b : Bool) (at_ : Usize)
+    (number : U64) (hat : at_.val ≤ s.ranges.val) (hn : number.val < 2 ^ 62) :
+    ({ s with largest_received := i, received_any := b } : PacketSpace).joins_above at_ number ⦃
+      r => r = true → 0 < at_.val ⦄ :=
+  joins_above_spec ({ s with largest_received := i, received_any := b } : PacketSpace) hs at_ number
+    hat hn
+
+theorem joins_below_upd (s : PacketSpace) (hs : RangesOk s) (i : U64) (b : Bool) (at_ : Usize)
+    (number : U64) :
+    ({ s with largest_received := i, received_any := b } : PacketSpace).joins_below at_ number ⦃
+      r => r = true → at_.val < s.ranges.val ⦄ :=
+  joins_below_spec ({ s with largest_received := i, received_any := b } : PacketSpace) hs at_ number
+
+theorem make_room_upd (s : PacketSpace) (hs : RangesOk s) (i : U64) (b : Bool) (at_ : Usize) :
+    ({ s with largest_received := i, received_any := b } : PacketSpace).make_room at_ ⦃ r =>
+      RangesOk r.2 ∧ r.2.ranges.val < 32 ∧ r.2.ranges.val ≤ s.ranges.val ∧
+      (r.1 = true → at_.val ≤ s.ranges.val → at_.val ≤ r.2.ranges.val) ⦄ :=
+  make_room_spec ({ s with largest_received := i, received_any := b } : PacketSpace) hs at_
+
+theorem remove_range_upd (s : PacketSpace) (h32 : s.ranges.val ≤ 32) (hh : Below62 s.range_high)
+    (i : U64) (b : Bool) (a : Array U64 32#usize) (ha : Below62 a) (at_ : Usize)
+    (hat : at_.val < s.ranges.val) :
+    ({ s with largest_received := i, received_any := b, range_low := a } : PacketSpace).remove_range
+      at_ ⦃ r => RangesOk r ⦄ :=
+  WP.spec_mono (remove_range_spec
+    ({ s with largest_received := i, received_any := b, range_low := a } : PacketSpace)
+    ⟨h32, ha, hh⟩ at_ hat) (fun _ hr => hr.1)
+
+/-- RFC 9000 sections 12.3, 13.1 and 13.2.3: remembering a processed packet
+number, however peer packets arrive, never needs more than `ACK_RANGES`
+rows and never fails. -/
+theorem record_received_spec (s : PacketSpace) (hs : RangesOk s) (number : U64)
+    (hn : number.val < 2 ^ 62) :
+    s.record_received number ⦃ r => RangesOk r ⦄ := by
+  obtain ⟨h32, hl, hh⟩ := hs
+  unfold PacketSpace.record_received PacketSpace.range_below PacketSpace.insert_range
+  split <;> (try split) <;> simp only [bind_ok]
+  all_goals
+    step with range_below_upd s ⟨h32, hl, hh⟩ _ _ number as ⟨at_, hat⟩
+    step with joins_above_upd s ⟨h32, hl, hh⟩ _ _ at_ number hat hn as ⟨above, habove⟩
+    step with joins_below_upd s ⟨h32, hl, hh⟩ _ _ at_ number as ⟨below, hbelow⟩
+    split
+    · rename_i ha
+      have hpos := habove ha
+      split
+      · rename_i hb
+        have hlt := hbelow hb
+        step as ⟨v, hv⟩
+        have hvv : v.val < 2 ^ 62 := by rw [hv]; exact below62_get hl _ (by simp; omega)
+        step as ⟨i2, hi2⟩
+        step as ⟨a, ha2⟩
+        exact remove_range_upd s h32 hh _ _ a (by rw [ha2]; exact below62_set hl i2 hvv) at_ hlt
+      · step as ⟨i1, hi1⟩
+        step as ⟨a, ha2⟩
+        exact ⟨h32, by rw [ha2]; exact below62_set hl i1 hn, hh⟩
+    · split
+      · rename_i hb
+        have hlt := hbelow hb
+        step as ⟨a, ha2⟩
+        exact ⟨h32, hl, by rw [ha2]; exact below62_set hh at_ hn⟩
+      · step with make_room_upd s ⟨h32, hl, hh⟩ _ _ at_ as ⟨room, s1, hs1, hr1, hle1, hat1⟩
+        split
+        · rename_i hroom
+          exact WP.spec_mono (shift_in_spec s1 hs1 at_ number hr1 (hat1 hroom hat) hn)
+            (fun r hr => hr.1)
+        · simp only [WP.spec_ok]
+          exact hs1
+
+/-- A new packet number space meets both invariants, so `Ring` and
+`RangesOk` hypotheses are met at the start of every connection. -/
+theorem new_space_spec : PacketSpace.new ⦃ s => Ring s ∧ RangesOk s ⦄ := by
+  unfold PacketSpace.new
+  simp only [WP.spec_ok]
+  refine ⟨⟨by simp, by simp, by simp, by simp⟩, by simp, ?_, ?_⟩ <;>
+    intro v hv <;> simp [Array.repeat] at hv <;> simp [hv]
+
 /-! ## Stream flow control -/
 
 /-- RFC 9000 section 4.1: a stream row whose received data is within its
@@ -1092,6 +1337,8 @@ end Stand
 #print axioms receive_at_spec
 #print axioms seal_packet_spec
 #print axioms open_packet_spec
+#print axioms record_received_spec
+#print axioms new_space_spec
 #print axioms Stand.mask_seal_keeps_length
 #print axioms Stand.mask_open_keeps_length
 #print axioms Stand.mask_total
