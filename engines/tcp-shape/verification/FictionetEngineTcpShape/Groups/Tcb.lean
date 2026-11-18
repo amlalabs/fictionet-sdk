@@ -6,6 +6,16 @@ public import FictionetCore.Groups.rtt_Tcp
 public import FictionetEngineTcpShape.Groups.Phase
 public import FictionetEngineTcpShape.Groups.Congestion
 public import FictionetEngineTcpShape.Groups.Timestamp
+public import FictionetEngineTcpShape.Groups.Handshake
+public import FictionetEngineTcpShape.Groups.WindowScale
+public import FictionetEngineTcpShape.Groups.CloseState
+public import FictionetEngineTcpShape.Groups.SendPolicy
+public import FictionetEngineTcpShape.Groups.IpControl
+public import FictionetEngineTcpShape.Groups.TimestampState
+public import FictionetEngineTcpShape.Groups.EcnSettings
+public import FictionetEngineTcpShape.Groups.EcnState
+public import FictionetEngineTcpShape.Groups.SackState
+public import FictionetEngineTcpShape.Groups.KeepAlive
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,31 +38,28 @@ namespace fictionet_engine_tcp_shape
     Visibility: public -/
 structure Tcb where
   phase : Phase
-  passive : Bool
-  iss : Std.U32
-  syn_retransmitted : Bool
+  handshake : Handshake
+  window_scale : WindowScale
+  closure : CloseState
+  send_policy : SendPolicy
+  ip : IpControl
+  timestamps : TimestampState
+  ecn_settings : EcnSettings
+  ecn : EcnState
+  sack : SackState
+  keepalive : KeepAlive
   snd_una : Std.U32
   snd_next : Std.U32
   snd_window : Std.U32
-  scaling : Bool
-  scale_enabled : Bool
-  send_scale : Std.U8
-  receive_scale : Std.U8
   snd_wl1 : Std.U32
   snd_wl2 : Std.U32
   max_window : Std.U32
   max_rcv_right : Std.U32
-  peer_mss : Option Std.U16
   snd_up : Option Std.U32
   rcv_next : Std.U32
   rcv_window : Std.U32
   rcv_up : Option Std.U32
-  held_fin : Option Std.U32
   delivered : Std.U64
-  fin_seq : Option Std.U32
-  peer_fin : Bool
-  end_sent : Bool
-  close_queued : Bool
   now : fictionet_core.Time
   last_sent_at : fictionet_core.Time
   probe_interval : Std.U64
@@ -63,53 +70,16 @@ structure Tcb where
   challenge_count : Std.U32
   rtt : fictionet_core.rtt.Tcp
   congestion : Congestion
-  nagle : Bool
-  override_timeout : Std.U64
   r1 : Std.U32
   r2 : Option Std.U64
-  r2_syn : Std.U64
-  report_delivery : Bool
   challenge_limit : Std.U32
   challenge_interval : Std.U64
-  offered_scale : Std.U8
   local_mss : Std.U16
   mms_r : Std.U32
-  byte_counting : Bool
-  send_fraction_numerator : Std.U32
-  send_fraction_denominator : Std.U32
   receive_fraction_numerator : Std.U32
   receive_fraction_denominator : Std.U32
   timer_slack : Std.U64
   hold_window : Bool
-  ipv6 : Bool
-  path_mtu : Std.U32
-  timestamps_enabled : Bool
-  timestamps_active : Bool
-  ts_recent : Option Timestamp
-  last_peer_timestamp : Option Std.U32
-  last_ack_sent : Std.U32
-  ts_offset : Std.U32
-  ts_last_sent : Std.U32
-  ts_clock_start : fictionet_core.Time
-  ecn_enabled : Bool
-  ack_mitigation : Bool
-  ecn_active : Bool
-  echo_ce : Bool
-  cwr_pending : Bool
-  congestion_end : Std.U32
-  sack_enabled : Bool
-  sack_peer : Bool
-  sack_trigger : Option Std.U32
-  diffserv : Std.U8
-  ttl : Std.U8
-  route_from_user : Bool
-  report_errors : Bool
   batch_pending : Bool
-  keep_alive : Bool
-  keep_idle : Std.U64
-  keep_interval : Std.U64
-  keep_limit : Std.U32
-  keep_probes : Std.U32
-  last_received : fictionet_core.Time
 
 end fictionet_engine_tcp_shape
