@@ -118,6 +118,28 @@ ordered prefix of the object. `Runtime.document_node_bound` bounds the node
 count of each successful translated decode. `Runtime.copy_exact` proves the
 translated writer's bounded span copy.
 
+`scan_mantissa_spec` gives the exact integer and fraction boundaries and
+the first and last nonzero digit offsets. `scan_exponent_spec` reads the
+optional exponent and gives its capped signed magnitude and spelling.
+`MantissaScanResult.significant_digits` derives a finite significant-digit
+run from a successful nonzero mantissa. `check_range_refines` connects
+the translated binary64 range check to octet comparison against the
+boundary significands.
+`Runtime.document_step_bound` bounds the translated outer parser's successful
+continuations by the source length. Its rank is unread source bytes.
+
+`Runtime.link_refines` specifies the translated updates to the parent,
+child and predecessor rows when splicing an indexed child. Given an ordered
+chain of occupied member slots, `Runtime.child_cannot_add_duplicate` rules out
+a successful insertion of a name equal after unescaping. For a finite
+member chain, `Runtime.insert_before_scan_work_bound` bounds the logical
+comparison rounds of the translated fallback search by the node capacity
+times one plus the decoded string byte limit. `Runtime.document_members`
+establishes the chain premises throughout a successful translated parse.
+`Runtime.document_object_names_distinct` proves that every occupied object
+in either decoder's result has a finite chain with distinct decoded names
+and a member count within the configured limit.
+
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members
 recursively. `RenderExamples.lean` exercises both general-to-canonical
