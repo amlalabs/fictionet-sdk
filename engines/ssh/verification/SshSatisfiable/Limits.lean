@@ -13,9 +13,11 @@ The example configuration holds one channel and one received segment
   data packet waits; `process` has no step. Reading "hello" releases it:
   `process` is enabled again and buffers "world" (RFC 4254 sections 5.2,
   6.6).
-* `full_over_window`: with "hello" held, data past the remaining window is
-  a peer error, and the spec's excess-error step is enabled (RFC 4254
-  section 5.2).
+* `full_over_window`: with "hello" held, data past the remaining window and
+  the maximum packet does not wait: `process` disconnects, and the spec's
+  excess-error step is enabled too (RFC 4254 section 5.2).
+* `full_after_eof`: with "hello" held and EOF received, more data does not
+  wait: `process` disconnects with reason 2 (RFC 4254 section 5.3).
 
 Every state is reached from `initial config` through the spec's
 transitions, so the limits proved in `SshChannelCapacity` apply to it. -/
@@ -117,11 +119,19 @@ theorem full_waits :
 
 /-! The over-window counterpart of `full_waits`: the same full buffer, but
 the queued data is longer than channel 0's remaining window (65536 less the
-5 octets of "hello"). That is a peer error (RFC 4254 section 5.2), so the
-spec's `excessError` step is enabled although `process` itself waits. An
-engine that refuses `process` here would refuse an enabled step. -/
+5 octets of "hello") and than its maximum packet (32755). That is a peer
+error (RFC 4254 section 5.2). `process` would not append it, so it does not
+wait (`bufferFull` is false) and disconnects; the spec's `excessError` step
+is enabled as well. An engine that refuses `process` here would refuse an
+enabled step. -/
 
 def big : Bytes := List.replicate 65532 0
+
+/-- The reason of the last notice, when it reports a disconnect. -/
+def lastDisconnect (s : State) : Option UInt32 :=
+  match s.notices.getLast? with
+  | some (.disconnected reason) => some reason
+  | _ => none
 
 noncomputable def w1 : State := SshSpec.receive config s37 (incoming (.channelData 0 big))
 
@@ -132,16 +142,63 @@ theorem w1_step : EngineStep config s37 (.receive (incoming (.channelData 0 big)
 theorem big_length : big.length = 65532 := List.length_replicate ..
 
 /-- RFC 4254 section 5.2: with channel 0's one segment held, data past its
-window still ends the connection with reason 2. -/
+window and its maximum packet still ends the connection with reason 2,
+through `process` and through `excessError`. -/
 theorem full_over_window :
-    bufferFull config w1 = true ∧
+    (ch w1).buffered.length = config.bufferLimit ∧ bufferFull config w1 = false ∧
+    EngineStep config w1 .process (process config w1) ∧
+    (process config w1).closed = true ∧
+    lastDisconnect (process config w1) = some 2 ∧
     EngineStep config w1 .process (disconnect { w1 with inbox := [] } 2) ∧
     Capacity.Steps config (initial config) w1 := by
   have inbox : w1.inbox = [⟨incoming (.channelData 0 big), 9, true⟩] := rfl
   have window : (ch w1).receiveWindow = 65531 := by decide +kernel
-  refine ⟨by decide +kernel, ?_, s37_reachable.tail ⟨_, _, .step _ _ _ config_valid w1_step⟩⟩
-  exact .excessError _ _ [] (ch w1) big none (by decide +kernel) (by decide +kernel) inbox
-    (by decide +kernel) rfl rfl rfl (by rw [window, big_length]; decide)
+  refine ⟨by decide +kernel, by decide +kernel, ?_, by decide +kernel, by decide +kernel, ?_,
+    s37_reachable.tail ⟨_, _, .step _ _ _ config_valid w1_step⟩⟩
+  · exact .process _ (by decide +kernel) (by decide +kernel)
+      (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel)
+      (by unfold noticeRoom; decide +kernel) (by decide +kernel) (by decide +kernel)
+  · exact .excessError _ _ [] (ch w1) big none (by decide +kernel) (by decide +kernel) inbox
+      (by decide +kernel) rfl rfl rfl (by rw [window, big_length]; decide)
+
+/-! Data after EOF on a full channel: channel 0 holds "hello" (its one
+segment) and has received EOF, and the peer sends more data. `process`
+would not append it (RFC 4254 section 5.3: no data after EOF), so it does
+not wait on the full buffer; it is enabled and disconnects with reason 2. -/
+
+noncomputable def x1 : State := SshSpec.receive config s37 (incoming (.channelEof 0))
+noncomputable def x2 : State := process config x1
+noncomputable def x3 : State := SshSpec.receive config x2 (incoming (.channelData 0 more))
+
+theorem x1_step : EngineStep config s37 (.receive (incoming (.channelEof 0))) x1 :=
+  .receive _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by unfold receiveRoom; decide +kernel)
+
+theorem x2_step : EngineStep config x1 .process x2 :=
+  .process _ (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel)
+    (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+
+theorem x3_step : EngineStep config x2 (.receive (incoming (.channelData 0 more))) x3 :=
+  .receive _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by unfold receiveRoom; decide +kernel)
+
+/-- RFC 4254 sections 5.2, 5.3, 6.6: a full buffer and data after EOF:
+`process` does not wait and ends the connection with reason 2. -/
+theorem full_after_eof :
+    (ch x3).buffered = [(none, data)] ∧ (ch x3).receivedEof = true ∧
+    (ch x3).buffered.length = config.bufferLimit ∧ bufferFull config x3 = false ∧
+    EngineStep config x3 .process (process config x3) ∧
+    (process config x3).closed = true ∧
+    lastDisconnect (process config x3) = some 2 ∧
+    Capacity.Steps config (initial config) x3 := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, ?_,
+    by decide +kernel, by decide +kernel, ?_⟩
+  · exact .process _ (by decide +kernel) (by decide +kernel)
+      (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel)
+      (by unfold noticeRoom; decide +kernel) (by decide +kernel) (by decide +kernel)
+  · exact ((s37_reachable.tail ⟨_, _, .step _ _ _ config_valid x1_step⟩).tail
+      ⟨_, _, .step _ _ _ config_valid x2_step⟩).tail ⟨_, _, .step _ _ _ config_valid x3_step⟩
 
 theorem u2_step : EngineStep config u1 (.read 0 data.length) u2 :=
   .read _ (ch u1) data.length none data [] (by unfold noticeRoom; decide +kernel)
@@ -199,6 +256,7 @@ theorem drained_releases :
 #print axioms open_at_limit
 #print axioms full_waits
 #print axioms full_over_window
+#print axioms full_after_eof
 #print axioms read_releases
 #print axioms drained_releases
 

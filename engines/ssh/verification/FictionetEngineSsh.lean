@@ -114,7 +114,7 @@ public import FictionetEngineSsh.Groups.connection_Ssh_find_opening
 public import FictionetEngineSsh.Groups.connection_RESOURCE_SHORTAGE
 public import FictionetEngineSsh.Groups.connection_UNKNOWN_CHANNEL_TYPE
 public import FictionetEngineSsh.Groups.connection_ADMINISTRATIVELY_PROHIBITED
-public import FictionetEngineSsh.Groups.connection_Ssh_buffer_full
+public import FictionetEngineSsh.Groups.connection_Ssh_buffer_full_for
 public import FictionetEngineSsh.Groups.connection_Ssh_channel_requests_full
 public import FictionetEngineSsh.Groups.connection_Ssh_past_window
 public import FictionetEngineSsh.Groups.connection_Ssh_exit_reported_at
@@ -179,7 +179,8 @@ public import FictionetEngineSsh.Groups.step_Input
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_reason_sendable
 public import FictionetEngineSsh.Groups.step_open_reason_sendable
-public import FictionetEngineSsh.Groups.step_preamble_ok_loop
+public import FictionetEngineSsh.Groups.step_utf8_lead
+public import FictionetEngineSsh.Groups.step_utf8_tail
 public import FictionetEngineSsh.Groups.step_is_success
 public import FictionetEngineSsh.Groups.step_is_generic
 public import FictionetEngineSsh.Groups.step_is_data

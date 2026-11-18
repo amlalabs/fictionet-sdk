@@ -1614,14 +1614,24 @@ processed until the previous request's response has been sent. Other transport t
 is always received, including during this pause. -/
 def processEnabled (s : State) : Bool := !s.inbox.isEmpty && !s.auth.busy
 
-/-- RFC 4254 sections 5.2 and 6.6: the oldest packet is data for a channel that
-already holds `bufferLimit` received segments. Processing waits until the
-application reads; the window bounds the bytes, this bounds the entries. -/
+/-- RFC 4254 sections 5.2 and 6.6: whether `receiveData` appends `data` to `ch`:
+a confirmed channel that has received neither EOF nor CLOSE, data within its
+maximum packet, and some of it inside the window. -/
+def appendsData (ch : Channel) (data : Bytes) : Bool :=
+  ch.confirmed && !ch.receivedEof && !ch.receivedClose &&
+    decide (data.length ≤ ch.ownMax.toNat) && !(data.take ch.receiveWindow).isEmpty
+
+/-- RFC 4254 sections 5.2 and 6.6: the oldest packet is data `process` would
+append (admitted for the connection service while it is active, `appendsData`)
+to a channel that already holds `bufferLimit` received segments. Processing
+waits until the application reads; the window bounds the bytes, this bounds
+the entries. Data `process` would refuse as a protocol error never waits: its
+disconnect stays enabled. -/
 def bufferFull (c : Config) (s : State) : Bool :=
   match s.inbox with
-  | p :: _ => match p.packet.message with
-    | .channelData id _ | .channelExtendedData id _ _ => match channel s id with
-      | some ch => decide (c.bufferLimit ≤ ch.buffered.length)
+  | p :: _ => p.serviceAllowed && connectionActive s && match p.packet.message with
+    | .channelData id data | .channelExtendedData id _ data => match channel s id with
+      | some ch => appendsData ch data && decide (c.bufferLimit ≤ ch.buffered.length)
       | none => false
     | _ => false
   | [] => false

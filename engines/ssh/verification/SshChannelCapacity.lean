@@ -710,16 +710,24 @@ theorem inv_receiveRequestReply {c : Config} {s : State} {ch : Channel} (accepte
 
 /-- Received data appends at most one non-empty segment. -/
 theorem inv_receiveData {c : Config} {s : State} {ch : Channel} (kind : Option UInt32)
-    (data : Bytes) (h : Inv c s) (seg : Seg c.bufferLimit ch)
-    (room : ch.buffered.length < c.bufferLimit) : Inv c (receiveData s ch kind data) := by
+    (data : Bytes) (h : Inv c s) (seg : Seg c.bufferLimit ch) (confirmed : ch.confirmed = true)
+    (room : appendsData ch data = true → ch.buffered.length < c.bufferLimit) :
+    Inv c (receiveData s ch kind data) := by
   unfold receiveData
   split
   · exact inv_same (by simp) (by simp) h
-  · dsimp only
+  · rename_i ok
+    dsimp only
     apply inv_put h
     split
     · exact seg
     · rename_i nonempty
+      have appends : appendsData ch data = true := by
+        simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true] at ok
+        simp only [Bool.not_eq_true] at nonempty
+        simp [appendsData, confirmed, ok.1.1, ok.1.2, nonempty]
+        omega
+      have := room appends
       refine ⟨by simp; omega, fun x mem => ?_⟩
       rcases List.mem_append.mp mem with old | last
       · exact seg.2 x old
@@ -727,21 +735,24 @@ theorem inv_receiveData {c : Config} {s : State} {ch : Channel} (kind : Option U
         subst last
         simpa [List.isEmpty_iff] using nonempty
 
-/-- The messages that add a received segment. -/
-def carriesData : Message → Bool
-  | .channelData .. | .channelExtendedData .. => true
-  | _ => false
+/-- The octets of a data message: the messages that may add a received segment. -/
+def messageData : Message → Option Bytes
+  | .channelData _ data | .channelExtendedData _ _ data => some data
+  | _ => none
 
 theorem inv_receiveChannel {c : Config} {s : State} {ch : Channel} (m : Message) (h : Inv c s)
     (seg : Seg c.bufferLimit ch)
-    (room : carriesData m = true → ch.buffered.length < c.bufferLimit) :
+    (room : ∀ data, messageData m = some data → appendsData ch data = true →
+      ch.buffered.length < c.bufferLimit) :
     Inv c (receiveChannel c s ch m) := by
   unfold receiveChannel
   split
   · exact inv_same (by simp) (by simp) h
-  · split
-    · exact inv_receiveData _ _ h seg (room rfl)
-    · exact inv_receiveData _ _ h seg (room rfl)
+  · rename_i live
+    have confirmed : ch.confirmed = true := by simp at live; exact live.2
+    split
+    · exact inv_receiveData _ _ h seg confirmed (room _ rfl)
+    · exact inv_receiveData _ _ h seg confirmed (room _ rfl)
     · split
       · exact inv_same (by simp) (by simp) h
       · exact inv_put h seg
@@ -841,8 +852,8 @@ theorem inv_receiveOpenFailure {c : Config} {s : State} (localId reason : UInt32
 
 /-- The data condition `bufferFull` checks, for a message about to be handled. -/
 def DataRoom (c : Config) (s : State) (m : Message) : Prop :=
-  ∀ id ch, m.recipient = some id → channel s id = some ch → carriesData m = true →
-    ch.buffered.length < c.bufferLimit
+  ∀ id ch data, m.recipient = some id → channel s id = some ch → messageData m = some data →
+    appendsData ch data = true → ch.buffered.length < c.bufferLimit
 
 theorem inv_connectionMessage {c : Config} {s : State} (m : Message) (h : Inv c s)
     (room : DataRoom c s m) : Inv c (connectionMessage c s m) := by
@@ -860,7 +871,7 @@ theorem inv_connectionMessage {c : Config} {s : State} (m : Message) (h : Inv c 
       split
       · exact inv_same (by simp) (by simp) h
       · rename_i ch known
-        exact inv_receiveChannel m h (seg_of_channel h known) (room id ch recipient known)
+        exact inv_receiveChannel m h (seg_of_channel h known) (room id ch · recipient known)
 
 theorem inv_process {c : Config} {s : State} (h : Inv c s) (buffers : bufferFull c s = false) :
     Inv c (process c s) := by
@@ -870,22 +881,25 @@ theorem inv_process {c : Config} {s : State} (h : Inv c s) (buffers : bufferFull
   · rename_i p tail head
     dsimp only
     have h0 : Inv c { s with inbox := tail } := inv_same rfl rfl h
-    have room : DataRoom c { s with inbox := tail } p.packet.message := by
-      intro id ch recipient known data
+    have room : p.serviceAllowed = true → connectionActive { s with inbox := tail } = true →
+        DataRoom c { s with inbox := tail } p.packet.message := by
+      intro allowed active id ch bytes recipient known data appends
       have known' : channel s id = some ch := known
+      have active' : connectionActive s = true := active
       unfold bufferFull at buffers
       rw [head] at buffers
-      simp only at buffers
+      simp only [allowed, active', Bool.true_and] at buffers
       generalize p.packet.message = msg at *
-      cases msg <;> simp [carriesData] at data <;>
+      cases msg <;> simp [messageData] at data <;>
         simp [Message.recipient, Ssh.chanRecipient] at recipient <;> subst recipient <;>
-        simp [known'] at buffers <;> omega
+        subst data <;> simp [known', appends] at buffers <;> omega
     repeat' split
     all_goals first
       | exact h0
       | (obtain ⟨hc, ho⟩ := authenticate_same c { s with inbox := tail } _ _ _
          exact inv_same hc ho h0)
-      | exact inv_connectionMessage _ h0 room
+      | exact inv_connectionMessage _ h0
+          (room (by simpa using ‹¬(!p.serviceAllowed) = true›) ‹_›)
       | exact inv_same (by simp) (by simp) h0
 
 /-- Marking a held channel keeps its segments. -/
@@ -1146,26 +1160,26 @@ theorem bufferFull_cases {c : Config} {s : State} (full : bufferFull c s = true)
       | none => rw [hch] at full; simp at full
       | some ch =>
         rw [hch] at full
-        refine ⟨id, ch, hch, by simpa using full, fun t ht room => ?_⟩
+        refine ⟨id, ch, hch, (by simp at full; exact full.2.2.2), fun t ht room => ?_⟩
         unfold bufferFull
         rw [ht]
         simp only [hm]
         cases hct : channel t id with
-        | none => rfl
-        | some ch' => have := room ch' hct; simp; omega
+        | none => simp
+        | some ch' => have := room ch' hct; simp [Nat.not_le.mpr this]
     | channelExtendedData id k d =>
       dsimp only at full
       cases hch : channel s id with
       | none => rw [hch] at full; simp at full
       | some ch =>
         rw [hch] at full
-        refine ⟨id, ch, hch, by simpa using full, fun t ht room => ?_⟩
+        refine ⟨id, ch, hch, (by simp at full; exact full.2.2.2), fun t ht room => ?_⟩
         unfold bufferFull
         rw [ht]
         simp only [hm]
         cases hct : channel t id with
-        | none => rfl
-        | some ch' => have := room ch' hct; simp; omega
+        | none => simp
+        | some ch' => have := room ch' hct; simp [Nat.not_le.mpr this]
     | _ => simp at full
 
 /-- A data packet at the head of the inbox is not a request, so a state with

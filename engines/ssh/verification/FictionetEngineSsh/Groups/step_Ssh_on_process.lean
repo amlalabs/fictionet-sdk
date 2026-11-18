@@ -8,7 +8,7 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.connection_ADMINISTRATIVELY_PROHIBITED
-public import FictionetEngineSsh.Groups.connection_Ssh_buffer_full
+public import FictionetEngineSsh.Groups.connection_Ssh_buffer_full_for
 public import FictionetEngineSsh.Groups.connection_Ssh_channel_requests_full
 public import FictionetEngineSsh.Groups.connection_Ssh_past_window
 public import FictionetEngineSsh.Groups.ring_Ring_is_empty
