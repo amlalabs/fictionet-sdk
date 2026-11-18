@@ -562,6 +562,15 @@ domain (step 8).
 
 ## Open
 
+- Gate, round 14 (`engine-ip-scratch/gate-r14.log`, record
+  `engine-ip-target/verify-runs/1795042253620158526.json`, this worktree at
+  0a543eb95b): translation unchanged; `engines/ip/verification`,
+  `engines/link/ip-verification`, `engines/udp/verification`,
+  `engines/dhcp/udp-verification`, `engines/dns/verification/layers` build;
+  `specs/endtoend` fails in `ControlRun.lean:36`, `:55`, `:69` and
+  `HttpPhysical.lean:68`, the same four as rounds 8 to 13, all in the
+  end-to-end lane's files, not edited here. cargo test (31 passed), clippy
+  `-D warnings`, fmt and `cargo xtask aeneas --check` clean.
 - Gate, round 13 (`engine-ip-scratch/gate-r13.log`, record
   `engine-ip-target/verify-runs/1795040959637476483.json`, this worktree at
   4001df2e9e): translations pass; `engines/ip/verification`,
@@ -578,7 +587,9 @@ domain (step 8).
   `HttpPhysical.lean:68`, the same four as in rounds 8 to 11 (`forgetDelivery`
   by value, `send4` shape, maximum recursion at `ip_send`). All four belong
   to the end-to-end lane and were not edited here.
-- No Agent tool in round 13 either, so forks A to C have not started.
+- No Agent tool in round 14 either, so forks A to C have not started.
+- Rule slip, round 14: one empty `cat > file <<EOF` heredoc in the scratch
+  folder (it wrote an empty file, removed at once; no repository change).
 - Keyed table for routes, paths and `recent` (the ID check is an O(H) scan
   per send), item sizes, engine in place, benchmarks: after step 9.
 - Strict lints: `rebuild/lints` not in main as of 64c137f81d.
