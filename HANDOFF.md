@@ -84,7 +84,7 @@ the negative counterpart for the fairness clause both rely on.
   re-read the file and found none new.
 
 
-## Checks at 79e232bf13
+## Checks at ecdee98806
 - No Rust change this round; `cargo xtask aeneas --check`: see the round report.
 - `lake build --wfail` of the whole package: 4314 jobs, pass. specs/endtoend SshEndAll: 7588
   jobs, pass. `#print axioms` of `step_draws`, `transition_draws`, `run_draws_increase`,
@@ -111,8 +111,9 @@ the negative counterpart for the fairness clause both rely on.
 2. Shared layer (brief step 2): Slab/Ring/Ordered specs (`get`, `get_mut` with write-back,
    `insert`, `remove`, `key_at`, `position`, `front`, `front_mut`, `push_front`, Ordered
    `push/get/get_mut/remove`), `find_channel_spec`, `put_channel_view` (two forms),
-   `find_opening_spec`, `spare + channels ≤ channel_limit` in `Wf`, `command_refines`, push
-   lemmas per fixed ring.
+   `find_opening_spec`, `spare + channels ≤ channel_limit` in `Wf`, push lemmas per fixed
+   ring. `command_refines` is done (ecdee98806, Steps.lean): each command gives its guard
+   as one Boolean, a lemma that the Rust's early returns compute it, and the taken step.
 3. The forks: Commands (15 inputs), Transport (flushes with decision 7 option B and SSH-D1's
    in-place prefix, receive), Process. Then closing under decision 1, then the adapter
    (E2E-4).
