@@ -5,8 +5,12 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.ring_Ring_pop
+public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.connection_ADMINISTRATIVELY_PROHIBITED
 public import FictionetEngineSsh.Groups.connection_Ssh_buffer_full
+public import FictionetEngineSsh.Groups.connection_Ssh_channel_requests_full
+public import FictionetEngineSsh.Groups.connection_Ssh_past_window
 public import FictionetEngineSsh.Groups.ring_Ring_is_empty
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_notice_room
@@ -52,30 +56,36 @@ def step.Ssh.on_process
         let b1 ←
           step.Ssh.transport_room worldBytesInst worldWorldInst
             worldAccountsInst self
-        if b1
+        let b2 ←
+          step.Ssh.ready_batch_room worldBytesInst worldWorldInst
+            worldAccountsInst self
+        let b3 ←
+          step.Ssh.notice_room worldBytesInst worldWorldInst worldAccountsInst
+            self
+        let b4 ←
+          connection.Ssh.buffer_full worldBytesInst worldWorldInst
+            worldAccountsInst self
+        let b5 ←
+          connection.Ssh.request_full worldBytesInst worldWorldInst
+            worldAccountsInst self
+        if (((b1 && b2) && b3) && (¬ b4)) && (¬ b5)
         then
-          let b2 ←
-            step.Ssh.ready_batch_room worldBytesInst worldWorldInst
+          let self1 ←
+            auth.Ssh.process worldBytesInst worldWorldInst worldAccountsInst
+              self
+          ok (some step.Observation.None, self1)
+        else
+          let b6 ←
+            connection.Ssh.excess_head worldBytesInst worldWorldInst
               worldAccountsInst self
-          if b2
+          if b6
           then
-            let b3 ←
-              step.Ssh.notice_room worldBytesInst worldWorldInst
-                worldAccountsInst self
-            if b3
-            then
-              let b4 ←
-                connection.Ssh.buffer_full worldBytesInst worldWorldInst
-                  worldAccountsInst self
-              if b4
-              then ok (none, self)
-              else
-                let self1 ←
-                  auth.Ssh.process worldBytesInst worldWorldInst
-                    worldAccountsInst self
-                ok (some step.Observation.None, self1)
-            else ok (none, self)
+            let (_, r) ← ring.Ring.pop self.inbox
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst { self with inbox := r }
+                engine.PROTOCOL_ERROR
+            ok (some step.Observation.None, self1)
           else ok (none, self)
-        else ok (none, self)
 
 end fictionet_engine_ssh

@@ -4,8 +4,8 @@ import SshRefines.Steps
 
 `new_starts`: `engine.Ssh.new` returns normally for every setting, and
 builds exactly when `SettingsValid` holds: the numeric part of the spec's
-`Config.Valid` plus `Limits`, the machine bound that the output, notice and
-transport limits leave room below `usize::MAX` for their reserved entries.
+`Config.Valid` plus `Limits`, the machine bound that every table limit is at
+most `engine.LIMIT_MAX`, so each table `new` allocates can be laid out.
 A built engine stands for `SshSpec.initial c`. Under a valid configuration
 whose settings meet `Limits` it always builds (`new_builds`). -/
 
@@ -39,11 +39,24 @@ theorem settingsValid_of_valid {st : engine.Settings} {c : SshSpec.Config} (ag :
   rw [ag.bufferLimit] at buffer
   exact ⟨inbox, notice, transport, output, by omega, channel, buffer, limits⟩
 
-theorem usize_max_sub_four : ∃ i, core.num.Usize.MAX - 4#usize = ok i ∧ i.val = Usize.max - 4 := by
-  have hm : core.num.Usize.MAX.val = Usize.max := by simp [core.num.Usize.MAX]
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.sub_spec (x := core.num.Usize.MAX) (y := 4#usize)
-    (by rw [hm]; scalar_tac))
-  exact ⟨i, hi, by rw [hiv.1, hm]; rfl⟩
+/-- `Settings::addressable` is exactly `Limits`. -/
+theorem addressable_iff (st : engine.Settings) :
+    ∃ b, engine.Settings.addressable st = ok b ∧ (b = true ↔ Limits st) := by
+  refine ⟨_, rfl, ?_⟩
+  have hl : engine.LIMIT_MAX.val = 1048576 := by simp [engine.LIMIT_MAX]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv, hl]
+  constructor
+  · rintro ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩
+    exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
+  · intro h
+    exact ⟨⟨⟨⟨⟨⟨⟨⟨h.inbox, h.notices⟩, h.transport⟩, h.output⟩, h.ready⟩, h.global⟩,
+      h.request⟩, h.channel⟩, h.buffer⟩
+
+/-- A table limit and the entries reserved past it fit a `usize`. -/
+theorem limit_add_fits (x : Usize) (bound : x.val ≤ 1048576) (k : Nat) (small : k ≤ 4) :
+    x.val + k ≤ Usize.max := by
+  have : 2 ^ 32 - 1 ≤ Usize.max := by scalar_tac
+  omega
 
 theorem ordered_new_spec (T : Type) (count : Usize) :
     ∃ o, ring.Ordered.new T count = ok o ∧ OrdHolds o [] := by
@@ -145,28 +158,13 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
   by_cases a7 : st.buffer_limit = 0#usize
   · refine ⟨none, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7], fun v => ?_⟩
     have := v.2.2.2.2.2.2.1; rw [a7] at this; exact absurd this (by decide)
-  obtain ⟨i, hi, hiv⟩ := usize_max_sub_four
-  by_cases a8 : st.output_limit.val < i.val
-  case neg =>
-    refine ⟨none, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7, hi, a8], fun v => ?_⟩
-    have := v.2.2.2.2.2.2.2.output
-    omega
-  by_cases a9 : st.notice_limit.val < i.val
-  case neg =>
-    refine ⟨none, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7, hi, a8, a9],
-      fun v => ?_⟩
-    have := v.2.2.2.2.2.2.2.notices
-    omega
-  by_cases a10 : st.transport_limit.val < i.val
-  case neg =>
-    refine ⟨none, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7, hi, a8, a9, a10],
-      fun v => ?_⟩
-    have := v.2.2.2.2.2.2.2.transport
-    omega
-  have limits : Limits st := { output := by omega, notices := by omega, transport := by omega }
-  have b8 : ¬ i.val ≤ st.output_limit.val := by omega
-  have b9 : ¬ i.val ≤ st.notice_limit.val := by omega
-  have b10 : ¬ i.val ≤ st.transport_limit.val := by omega
+  obtain ⟨ad, had, hadv⟩ := addressable_iff st
+  cases ad with
+  | false =>
+    refine ⟨none, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7, had], fun v => ?_⟩
+    exact absurd (hadv.mpr v.2.2.2.2.2.2.2) (by simp)
+  | true =>
+  have limits : Limits st := hadv.mp rfl
   have sv : SettingsValid st := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, limits⟩
     all_goals first
@@ -198,7 +196,7 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
       auth := au,
       openings := o1, local_forwards := o2, remote_forwards := o2, global_in := r5,
       global_out := r5, settings := st, world := w, accounts := store }
-  refine ⟨some s, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7, hi, b8, b9, b10, lift,
+  refine ⟨some s, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7, had, lift,
     hr, hr1, hr2, hr3, hr4,
     ho, ho1, ho2, hr5, ht, s, au], sv, ?_, rfl⟩
   have wf : Wf s :=
@@ -220,9 +218,9 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
           rw [core.num.Usize.saturating_add_val_eq]
           exact Nat.min_eq_right (by scalar_tac)
         refine ⟨?_, ?_, ?_, held1.2, held3.2, held5.2, held5.2⟩
-        · rw [held.2]; exact sat _ _ (by have := limits.output; simp; omega)
-        · rw [held4.2]; exact sat _ _ (by have := limits.notices; simp; omega)
-        · rw [held2.2]; exact sat _ _ (by have := limits.transport; simp; omega) }
+        · rw [held.2]; exact sat _ _ (by have := limit_add_fits _ limits.output 4 (by omega); simp; omega)
+        · rw [held4.2]; exact sat _ _ (by have := limit_add_fits _ limits.notices 4 (by omega); simp; omega)
+        · rw [held2.2]; exact sat _ _ (by have := limit_add_fits _ limits.transport 4 (by omega); simp; omega) }
   refine ⟨wf, ag, limits, Relation.ReflTransGen.refl, ?_⟩
   have rin : requestsIn m (slabList s.channels) = fun _ => [] := by
     funext id; simp [requestsIn, s, slabList_of_holds oheld]

@@ -47,6 +47,28 @@ pub struct Settings {
     pub buffer_limit: usize,
 }
 
+/// The largest limit `Settings` may give any table: 2^20 entries. Every
+/// table is allocated at setup with one slot per entry. With entries under
+/// 2 KiB (the engine's items are under 200 bytes for a handle-sized `B`),
+/// each table stays within `isize::MAX` bytes even on a 32-bit target, so
+/// allocating it cannot overflow. `Ssh::new` refuses larger limits.
+pub const LIMIT_MAX: usize = 1048576;
+
+impl Settings {
+    /// Whether every table limit is at most `LIMIT_MAX`.
+    pub const fn addressable(&self) -> bool {
+        (self.inbox_limit <= LIMIT_MAX)
+            & (self.notice_limit <= LIMIT_MAX)
+            & (self.transport_limit <= LIMIT_MAX)
+            & (self.output_limit <= LIMIT_MAX)
+            & (self.ready_limit <= LIMIT_MAX)
+            & (self.global_limit <= LIMIT_MAX)
+            & (self.request_limit <= LIMIT_MAX)
+            & (self.channel_limit <= LIMIT_MAX)
+            & (self.buffer_limit <= LIMIT_MAX)
+    }
+}
+
 /// RFC 4253 sections 7.1-7.3, 8-9: the exchange in progress.
 pub struct Exchange<B, N, M> {
     pub own: KexInit<B>,
@@ -428,8 +450,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4253 sections 4.2, 6.4 (`SshSpec.initial`): nothing sent or
     /// received, no keys. Refuses settings the spec's `Config.Valid` rules
     /// out: a zero limit, or room for fewer replies than a channel close
-    /// can owe. Also refuses an output, notice or transport limit within
-    /// four of `usize::MAX`, whose reserved entries could not be counted.
+    /// can owe. Also refuses any limit past `LIMIT_MAX`, whose table could
+    /// not be allocated.
     pub fn new(settings: Settings, services: W, store: A) -> Option<Self> {
         if settings.inbox_limit == 0 {
             return None;
@@ -452,15 +474,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if settings.buffer_limit == 0 {
             return None;
         }
-        // A queue holds at most its limit plus the entries the spec reserves
-        // past it, and the count must stay below `usize::MAX`.
-        if settings.output_limit >= usize::MAX - 4 {
-            return None;
-        }
-        if settings.notice_limit >= usize::MAX - 4 {
-            return None;
-        }
-        if settings.transport_limit >= usize::MAX - 4 {
+        // Each table is allocated now, one slot per entry; a limit past
+        // `LIMIT_MAX` could not be laid out in memory.
+        if !settings.addressable() {
             return None;
         }
         // The reachable bounds of `SshSpec.Memory`: output and notices keep

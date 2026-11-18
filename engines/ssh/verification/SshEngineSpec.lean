@@ -66,6 +66,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4252 9 | Verify host key belongs to named host, user login permission and signature | `authenticate`, `Config.hostKeyBelongs`, `Config.hostLoginAllowed`, `Crypto.verify` |
 | 4254 4 | Respond to global requests appropriately, in request order | `answerGlobal`, `forwardResult`, `flushService`, `ConformingRun` |
 | 4254 4 | Reply in order within each channel | `answerRequest`, `closeChannel`, `State.requestsIn` |
+| 4254 4, 5.4 | An answer applies to the request the application was shown; a full queue waits | `requestFull`, `EngineStep.process` |
 | 4254 5.1 | Unknown channel type fails with reason three | `receiveOpen` |
 | 4254 5.1 | Resource shortage fails with reason four | `channelRoom`, `Config.channelLimit`, `receiveOpen` |
 | 4254 5.2, 6.6 | Received data waits for the application at a held-segment bound | `bufferFull`, `Config.bufferLimit`, `EngineStep.process` |
@@ -412,12 +413,13 @@ structure Config where
   readyLimit : Nat := 64
   /-- RFC 4254 section 4 and engine policy: pending global decisions and
   our own global calls. Our API is busy at its bound.
-  At capacity the oldest
-  undecided request is refused before the new request is retained, preserving
-  reply order. Trusted configuration does not consume this capacity. -/
+  At capacity processing waits for the application's oldest decision
+  (`requestFull`), so every answer applies to the request it was shown.
+  Trusted configuration does not consume this capacity. -/
   globalLimit : Nat := 32
   /-- RFC 4254 sections 4, 5.4: undecided requests per channel. At
-  capacity refuse the oldest decision in order before retaining another. -/
+  capacity processing waits for the application's oldest decision on that
+  channel (`requestFull`). -/
   requestLimit : Nat := 32
   /-- RFC 4254 section 5.1: channels and pending opens held together, in
   either direction. A peer CHANNEL_OPEN beyond it fails with
@@ -1219,8 +1221,10 @@ def receiveRequestReply (c : Config) (s : State) (ch : Channel) (accepted : Bool
         | _ => s
 
 /-- RFC 4254 sections 4, 5.4: bound undecided channel requests at their
-failure response. Refuse the oldest decision first to preserve reply order;
-false want-reply produces no response and no refused request takes effect. -/
+failure response. A zero capacity refuses at once; false want-reply produces
+no response and no refused request takes effect. `process` waits before a
+request that would find the queue full (`requestFull`), so the last branch,
+which refuses the oldest to keep reply order, is not reached by a step. -/
 def queueChannelRequest (c : Config) (s : State) (ch : Channel)
     (reply : Bool) (request : ChanReq) : State :=
   let pending : PendingRequest := ⟨reply, request⟩
@@ -1269,10 +1273,12 @@ def receiveChannel (c : Config) (s : State) (ch : Channel) (m : Message) : State
   | .channelFailure _ => receiveRequestReply c s ch false
   | _ => disconnect s 2
 
-/-- RFC 4254 section 4: refuse the oldest undecided request at capacity,
-then retain the new request. The refusal precedes all later replies and a
-false want-reply produces no packet. A zero capacity refuses immediately.
-No forwarding operation is performed by a refusal. -/
+/-- RFC 4254 section 4: retain the request for the application's decision.
+A zero capacity refuses immediately and a false want-reply produces no
+packet. `process` waits before a request that would find the queue full
+(`requestFull`), so the last branch, which refuses the oldest first to keep
+reply order, is not reached by a step. No forwarding operation is performed
+by a refusal. -/
 def queueGlobal (c : Config) (s : State) (reply : Bool) (request : GlobalReq) : State :=
   let q : PendingGlobal := ⟨reply, request⟩
   if c.globalLimit = 0 then
@@ -1621,6 +1627,24 @@ def bufferFull (c : Config) (s : State) : Bool :=
     | _ => false
   | [] => false
 
+/-- RFC 4254 sections 4 and 5.4: the oldest packet is a request the
+application would decide while its queue is full: a global request with
+`globalLimit` undecided, or a channel request with a reply (not a notice) on
+an open, not closing channel with `requestLimit` undecided. Processing waits
+until the application answers the oldest. The application answers by
+position (`answerGlobal`, `answerRequest`), so evicting a request it was
+shown would let its answer apply to a later request it has not seen. -/
+def requestFull (c : Config) (s : State) : Bool :=
+  match s.inbox with
+  | p :: _ => match p.packet.message with
+    | .globalRequest _ _ => decide (0 < c.globalLimit ∧ c.globalLimit ≤ s.globalIn.length)
+    | .channelRequest id _ r => match channel s id with
+      | some ch => !ch.closing && !isNotice r &&
+          decide (0 < c.requestLimit ∧ c.requestLimit ≤ (s.requestsIn id).length)
+      | none => false
+    | _ => false
+  | [] => false
+
 /-- RFC 4253 sections 4, 6, 11.3 and 11.4: admission happens before the next
 packet is pulled from the ordered stream. The packet may be a DEBUG message
 whose notice `receive` adds at once, so admission needs room for one notice
@@ -1709,7 +1733,8 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s .transportLost { s with output := [.close], unaccounted := none }
   | process (s) (live : s.closed = false) (enabled : processEnabled s = true)
       (room : transportRoom c s) (serviceRoom : readyBatchRoom c s)
-      (notices : noticeRoom c s) (buffers : bufferFull c s = false) :
+      (notices : noticeRoom c s) (buffers : bufferFull c s = false)
+      (requests : requestFull c s = false) :
       EngineStep c s .process (process c s)
   | rekey (s) (live : s.closed = false) (ours : s.identificationSent = true)
       (idle : s.exchange = none) :

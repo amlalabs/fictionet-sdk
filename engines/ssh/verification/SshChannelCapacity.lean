@@ -1168,6 +1168,20 @@ theorem bufferFull_cases {c : Config} {s : State} (full : bufferFull c s = true)
         | some ch' => have := room ch' hct; simp; omega
     | _ => simp at full
 
+/-- A data packet at the head of the inbox is not a request, so a state with
+the same inbox as one whose buffer is full never waits on `requestFull`. -/
+theorem requestFull_of_bufferFull {c : Config} {s t : State} (full : bufferFull c s = true)
+    (same : t.inbox = s.inbox) : requestFull c t = false := by
+  unfold bufferFull at full
+  unfold requestFull
+  rw [same]
+  cases h : s.inbox with
+  | nil => simp [h] at full
+  | cons p tail =>
+    rw [h] at full
+    dsimp only at full ⊢
+    cases hm : p.packet.message <;> simp_all
+
 /-- RFC 4254 sections 5.2, 6.6: when `process` waits because the oldest
 packet is data for a full channel, the application can read that channel's
 oldest segment; after the read the buffer is no longer full. The read
@@ -1268,6 +1282,7 @@ theorem full_releases {c : Config} {s : State} (valid : c.Valid)
   have notices' : ((readData s ch bytes.length).notices.tail).length < c.noticeLimit := by
     unfold noticeRoom at notices; rw [drainedLen]; exact notices
   exact EngineStep.process _ live' enabled' room' serviceRoom' notices' drainedFull
+    (requestFull_of_bufferFull full same.2.1)
 
 #print axioms reachable_buffered
 #print axioms reachable_channels

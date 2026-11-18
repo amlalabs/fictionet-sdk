@@ -397,14 +397,24 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if self.closed || self.inbox.is_empty() || self.auth.busy {
             return None;
         }
-        if !self.transport_room() || !self.ready_batch_room() || !self.notice_room() {
-            return None;
+        if self.transport_room()
+            & self.ready_batch_room()
+            & self.notice_room()
+            & !self.buffer_full()
+            & !self.request_full()
+        {
+            self.process();
+            return Some(Observation::None);
         }
-        if self.buffer_full() {
-            return None;
+        // `EngineStep.excessError`: data past the receive window is a peer
+        // error that needs no room, so the engine takes it whenever
+        // `process` waits.
+        if self.excess_head() {
+            let _ = self.inbox.pop();
+            self.disconnect(crate::engine::PROTOCOL_ERROR);
+            return Some(Observation::None);
         }
-        self.process();
-        Some(Observation::None)
+        None
     }
 
     /// `EngineStep.rekey`.
