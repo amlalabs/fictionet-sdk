@@ -1,12 +1,13 @@
 import DhcpEngineSpec.TranslatedCodec
+import DhcpEngineSpec.ClientProgress
 
 /-! Composition of the existing adapters with the engine API. An accepted
 wire message is passed unchanged to the engine step. A wire send must come
-from the step's actual drained output. The enabled-action premise (with,
-for the client, the supported configuration and the action domain of
-decision 1) is the domain of `Interface.ClientObligations.step` and its
-server counterpart; these theorems do not supply the outstanding engine
-progress proof. -/
+from the step's actual drained output. For the client, the supported
+configuration and the action domain of decision 1 are premises; a receive
+is enabled at every reachable state (`ClientProgress.receive_enabled`), so
+the client receive theorem has no enabled premise. The drain and the
+server keep the enabled-action premise of their `step` obligations. -/
 
 namespace DhcpEngineSpec.AdapterPreservation
 
@@ -18,43 +19,43 @@ def serverReceive {σ : Type} (impl : Interface.Server σ) (r : Entropy)
     (st : σ) (input : Interface.Inbound) : Option (ServerObservation × σ) :=
   (impl.receive input).map (fun m => impl.step r st (.receive m))
 
+/-- A payload the adapter accepts is taken by the engine: its message has
+an allowed transition at every reachable state (`receive_enabled`), so the
+step reports an observation and makes that transition. -/
 theorem client_receive_preserves {σ : Type} {impl : Interface.Client σ}
     {c : ClientConfig} (laws : Interface.ClientObligations c impl) (sound : c.Sound)
     (supported : impl.supports c) {r st payload observation after}
     (reachable : impl.Reachable c r st)
     (admitted : ∀ m, impl.receive payload = some m → impl.admits (impl.view st) (.receive m))
-    (enabled : ∀ m, impl.receive payload = some m →
-      ∃ o t, ClientTransition c r (impl.view st) (.receive m) o t)
     (result : clientReceive impl r st payload = some (observation, after)) :
     ∃ m w o, Interface.Deliverable payload w ∧ Interface.ofWire w = some m ∧
       observation = some o ∧
       ClientTransition c r (impl.view st) (.receive m) o (impl.view after) := by
   obtain ⟨m, accepted, actual⟩ := Option.map_eq_some_iff.1 result
   obtain ⟨w, wire, projection⟩ := laws.receiveSound _ _ accepted
+  obtain ⟨acts, os, run⟩ := laws.toClientLaws.reachable_run sound supported reachable
   obtain ⟨o, reported, step⟩ := laws.step sound supported r st (.receive m) reachable
-    (admitted m accepted) (enabled m accepted)
+    (admitted m accepted) (ClientProgress.receive_enabled run m)
   rw [actual] at reported step
   exact ⟨m, w, o, wire, projection, reported, step⟩
 
-/-- The other side: a payload the adapter accepts whose message has no
-allowed transition is refused by the engine (no observation), and the
-state it stands for is unchanged. -/
-theorem client_receive_refused {σ : Type} {impl : Interface.Client σ}
+/-- The refusal side, for the actions the spec can refuse: a command in
+the domain with no allowed transition (`boot` or `inform` when not
+STOPPED, `inform 0`, `renewEarly` when not BOUND with a lease, `release`
+with no lease) is refused (no observation), the state it stands for is
+unchanged, and the state after it is reachable, so the run goes on. -/
+theorem client_command_refused {σ : Type} {impl : Interface.Client σ}
     {c : ClientConfig} (laws : Interface.ClientObligations c impl) (sound : c.Sound)
-    (supported : impl.supports c) {r st payload observation after}
+    (supported : impl.supports c) {r st} {k : ClientCommand}
     (reachable : impl.Reachable c r st)
-    (admitted : ∀ m, impl.receive payload = some m → impl.admits (impl.view st) (.receive m))
-    (disabled : ∀ m, impl.receive payload = some m →
-      ¬ ∃ o t, ClientTransition c r (impl.view st) (.receive m) o t)
-    (result : clientReceive impl r st payload = some (observation, after)) :
-    ∃ m w, Interface.Deliverable payload w ∧ Interface.ofWire w = some m ∧
-      observation = none ∧ impl.view after = impl.view st := by
-  obtain ⟨m, accepted, actual⟩ := Option.map_eq_some_iff.1 result
-  obtain ⟨w, wire, projection⟩ := laws.receiveSound _ _ accepted
-  obtain ⟨refused, unchanged⟩ := laws.refuse sound supported r st (.receive m) reachable
-    (admitted m accepted) (disabled m accepted)
-  rw [actual] at refused unchanged
-  exact ⟨m, w, wire, projection, refused, unchanged⟩
+    (admitted : impl.admits (impl.view st) (.command k))
+    (disabled : ¬ ∃ o t, ClientTransition c r (impl.view st) (.command k) o t) :
+    (impl.step r st (.command k)).1 = none ∧
+      impl.view (impl.step r st (.command k)).2 = impl.view st ∧
+      impl.Reachable c r (impl.step r st (.command k)).2 :=
+  ⟨(laws.refuse sound supported r st _ reachable admitted disabled).1,
+    (laws.refuse sound supported r st _ reachable admitted disabled).2,
+    .refused reachable admitted disabled⟩
 
 theorem server_receive_preserves {σ : Type} {impl : Interface.Server σ}
     {c : ServerConfig} (laws : Interface.ServerObligations c impl) (sound : c.Sound)
@@ -97,16 +98,18 @@ def serverEncode {σ : Type} (impl : Interface.Server σ) (request : Dhcp.Messag
 
 /-- Encoding the result of a drain neither manufactures a send nor changes
 the engine state or its notices. Every emitted datagram witnesses the
-original drain transition and the message/destination it emitted. -/
+original drain transition and the message/destination it emitted. A
+drain is enabled at every reachable state (`drain_enabled_run`). -/
 theorem client_send_preserves {σ : Type} {impl : Interface.Client σ}
     {c : ClientConfig} (laws : Interface.ClientObligations c impl) (sound : c.Sound)
     (supported : impl.supports c) {r st datagram} (reachable : impl.Reachable c r st)
     (admitted : impl.admits (impl.view st) .drain)
-    (enabled : ∃ o t, ClientTransition c r (impl.view st) .drain o t)
     (emitted : clientEncode impl (impl.step r st .drain).1 = some datagram) :
     ∃ x, ClientTransition c r (impl.view st) .drain (.output (some (.send x)))
       (impl.view (impl.step r st .drain).2) ∧ Interface.ClientDatagram x.message x.dest datagram := by
-  obtain ⟨o, observation, step⟩ := laws.step sound supported r st .drain reachable admitted enabled
+  obtain ⟨acts, os, run⟩ := laws.toClientLaws.reachable_run sound supported reachable
+  obtain ⟨o, observation, step⟩ := laws.step sound supported r st .drain reachable admitted
+    (ClientProgress.drain_enabled_run run)
   rw [observation] at emitted
   cases o <;> simp only [clientEncode] at emitted
   all_goals try contradiction
@@ -151,13 +154,11 @@ theorem translated_instances (cc : ClientConfig) (sc : ServerConfig) :
 theorem translated_client_receive (c : ClientConfig) (sound : c.Sound)
     {r st payload observation after}
     (reachable : (TranslatedCodec.client c).Reachable c r st)
-    (enabled : ∀ m, TranslatedCodec.receive payload = some m →
-      ∃ o t, ClientTransition c r st (.receive m) o t)
     (result : clientReceive (TranslatedCodec.client c) r st payload = some (observation, after)) :
     ∃ m w o, Interface.Deliverable payload w ∧ Interface.ofWire w = some m ∧
       observation = some o ∧ ClientTransition c r st (.receive m) o after :=
   client_receive_preserves (TranslatedCodec.client_obligations c) sound trivial reachable
-    (fun _ _ => trivial) enabled result
+    (fun _ _ => trivial) result
 
 theorem translated_server_receive (c : ServerConfig) (sound : c.Sound)
     {r now committed unavailable st input observation after}
@@ -174,14 +175,13 @@ theorem translated_server_receive (c : ServerConfig) (sound : c.Sound)
 
 theorem translated_client_send (c : ClientConfig) (sound : c.Sound)
     {r st datagram} (reachable : (TranslatedCodec.client c).Reachable c r st)
-    (enabled : ∃ o t, ClientTransition c r st .drain o t)
     (emitted : clientEncode (TranslatedCodec.client c)
       ((TranslatedCodec.client c).step r st .drain).1 = some datagram) :
     ∃ x, ClientTransition c r st .drain (.output (some (.send x)))
       ((TranslatedCodec.client c).step r st .drain).2 ∧
       Interface.ClientDatagram x.message x.dest datagram :=
   client_send_preserves (TranslatedCodec.client_obligations c) sound trivial reachable trivial
-    enabled emitted
+    emitted
 
 theorem translated_server_send (c : ServerConfig) (sound : c.Sound)
     {r now committed unavailable st request datagram}
@@ -196,7 +196,7 @@ theorem translated_server_send (c : ServerConfig) (sound : c.Sound)
   server_send_preserves (TranslatedCodec.server_obligations c) sound database reachable enabled emitted
 
 #print axioms client_receive_preserves
-#print axioms client_receive_refused
+#print axioms client_command_refused
 #print axioms server_receive_preserves
 #print axioms client_send_preserves
 #print axioms server_send_preserves

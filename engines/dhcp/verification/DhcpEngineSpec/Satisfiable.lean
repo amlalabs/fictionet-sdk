@@ -1672,6 +1672,11 @@ theorem client_reachable_run {c : ClientConfig} {r : Entropy} (hc : c.Sound) {st
   | step _ _ en ih =>
     obtain ⟨acts, obs, run⟩ := ih
     exact ⟨_, _, .append run (clientStep_spec en)⟩
+  | @refused st a _ _ dis ih =>
+    have unchanged : ((client c).step r st a).2 = st :=
+      congrArg Prod.snd (clientReport_refused (c := c) (r := r) (s := st) (a := a) dis)
+    rw [unchanged]
+    exact ih
 
 /-- Every state the example client reaches keeps the offer collection
 within `offerCapacity` (`ClientCapacity.offers_bounded`). -/

@@ -308,6 +308,67 @@ theorem tick_advances {c : ClientConfig} {r : Entropy} {s t : ClientState} {mill
       cases advance with
       | current before => exact ⟨rfl, (pump_now after).trans (pump_now before)⟩
 
+/-- RFC 2131 Figure 5 and section 4.4: a received message is always one of
+the five input steps. Not actionable: discarded. Actionable: an offer
+while SELECTING, the DHCPACK while INFORMING, otherwise a DHCPNAK, or a
+DHCPACK that `ackFor` matches and that carries a lease. -/
+theorem input_exists (c : ClientConfig) (r : Entropy) (s : ClientState) (m : Message) :
+    ∃ u, ClientInputStep c r s m u := by
+  cases h : actionable c s m with
+  | false => exact ⟨s, .discard s m h⟩
+  | true =>
+    by_cases hs : s.phase = .selecting
+    · exact ⟨_, .offer s m h hs⟩
+    by_cases hi : s.phase = .informing
+    · exact ⟨_, .inform s m h hi⟩
+    by_cases hn : m.msgType = .nak
+    · exact ⟨_, .nak s m h hs hi hn⟩
+    have hack : m.msgType = .ack ∧ (leaseFrom s.requestAt m).isSome = true := by
+      have hs' : (s.phase == .selecting) = false := by simp [hs]
+      have hi' : (s.phase == .informing) = false := by simp [hi]
+      have hn' : (m.msgType == .nak) = false := by simp [hn]
+      unfold actionable at h
+      simp only [hs', hi', hn', Bool.false_eq_true, ↓reduceIte, Bool.false_or, Bool.and_eq_true]
+        at h
+      obtain ⟨-, h⟩ := h
+      split at h
+      · exact absurd h (by simp)
+      split at h
+      · obtain ⟨hf, hl⟩ := Bool.and_eq_true _ _ ▸ h
+        unfold ackFor at hf
+        simp only [Bool.and_eq_true, beq_iff_eq] at hf
+        exact ⟨hf.1, hl⟩
+      · exact absurd h (by simp)
+    obtain ⟨l, hl⟩ := Option.isSome_iff_exists.mp hack.2
+    exact ⟨_, .ack s m l h hs hi hack.1 hl⟩
+
+/-- RFC 2131 sections 4.1 and 4.4: at every state a spec run reaches, every
+received message has an allowed transition. The due timers run first;
+with room the message is an input step (`receive`), without room it is
+handed back (`fullReceive`). A receive is never refused. -/
+theorem receive_enabled {c : ClientConfig} {r : Entropy} {actions observations s}
+    (run : ClientRun c r actions observations s) (m : Message) :
+    ∃ o t, ClientTransition c r s (.receive m) o t := by
+  have valid := run_offers run
+  obtain ⟨t, pump⟩ := pump_exists (r := r) valid
+  have valid_t : OffersValid t := pump_offers (p := fun m => m.serverId.isSome = true) pump valid
+  by_cases room : ClientRoom c t
+  · obtain ⟨u, input⟩ := input_exists c r t m
+    have valid_u : OffersValid u :=
+      input_offers (p := fun m => m.serverId.isSome = true) input valid_t
+        (fun _ enabled => by grind only [DhcpEngineSpec.actionable])
+    obtain ⟨w, after⟩ := pump_exists (r := r) valid_u
+    exact ⟨_, w, .step (.receive pump room input) after⟩
+  · exact ⟨_, t, .step (.fullReceive pump room) (pump_terminal pump)⟩
+
+/-- RFC 2131 section 4.4: at every state a spec run reaches, a drain has an
+allowed transition (the oldest output, or none). -/
+theorem drain_enabled_run {c : ClientConfig} {r : Entropy} {actions observations s}
+    (run : ClientRun c r actions observations s) :
+    ∃ o t, ClientTransition c r s .drain o t := by
+  obtain ⟨output, next, drain⟩ := drain_enabled (r := r) (run_offers run)
+  exact ⟨_, next, drain⟩
+
 /-- Every reachable client state can drain, then accept any clock
 advance, including a positive one. This includes full ordinary output,
 pending probes and mandatory deadlines; no input or consumer fairness
@@ -375,6 +436,8 @@ theorem nonempty_progress :
 #print axioms pump_terminal
 #print axioms pump_exists
 #print axioms tick_advances
+#print axioms input_exists
+#print axioms receive_enabled
 #print axioms reachable_drain_then_tick
 #print axioms model_drain_then_tick
 #print axioms nonempty_progress
