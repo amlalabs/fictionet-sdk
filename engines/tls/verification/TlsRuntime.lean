@@ -102,42 +102,44 @@ inductive AbortL (w : Codec) (k : Crypto) (cfg : Config) :
       AbortL w k cfg c a (erase c) [.log a, .failed a, .closeWrite] [.fatal, .closeWrite]
 
 inductive ConsumeL (w : Codec) (k : Crypto) (cfg : Config) :
-    State → Bytes → State → List Effect → List Obs → Prop where
-  | empty (c : State) : ConsumeL w k cfg c [] { c with incomingFragment := [] } [] []
+    State → Bytes → State → List Effect → List Obs → Nat → Prop where
+  | empty (c : State) : ConsumeL w k cfg c [] { c with incomingFragment := [] } [] [] 0
   | prefix (c : State) (bytes : Bytes) :
-      bytes ≠ [] → w.decode bytes = .incomplete →
+      bytes ≠ [] → Incomplete bytes →
       ConsumeL w k cfg c bytes
-        { c with incomingFragment := bytes, incomingEpoch := (readTraffic cfg c).epoch } [] []
-  | message (c d e : State) (bytes rest : Bytes) (m : Body) (first tail : List Effect)
-      (obs : List Obs) :
-      w.decode bytes = .message m rest →
-      ReceiveHandshake w k cfg c m rest d first → ConsumeL w k cfg d rest e tail obs →
+        { c with incomingFragment := bytes, incomingEpoch := (readTraffic cfg c).epoch } [] [] 0
+  | message (c d e : State) (bytes frame rest : Bytes) (m : Body) (first tail : List Effect)
+      (obs : List Obs) (work : Nat) :
+      Frame bytes frame rest → w.decode frame = .message m [] →
+      ReceiveHandshake w k cfg c m rest d first → ConsumeL w k cfg d rest e tail obs work →
       ConsumeL w k cfg c bytes e (first ++ tail) (committedObs w cfg c cfg.side.peer m ++ obs)
-  | malformed (c d : State) (bytes : Bytes) (effects : List Effect) (obs : List Obs) :
-      w.decode bytes = .malformed → AbortL w k cfg c 50 d effects obs →
-      ConsumeL w k cfg c bytes d effects obs
-  | unknown (c d : State) (bytes : Bytes) (effects : List Effect) (obs : List Obs) :
-      w.decode bytes = .unexpected → AbortL w k cfg c 10 d effects obs →
-      ConsumeL w k cfg c bytes d effects obs
-  | rejected (c d : State) (bytes rest : Bytes) (m : Body) (a : UInt8)
+        (frame.length + work)
+  | malformed (c d : State) (bytes frame rest : Bytes) (effects : List Effect) (obs : List Obs) :
+      Frame bytes frame rest → w.decode frame = .malformed → AbortL w k cfg c 50 d effects obs →
+      ConsumeL w k cfg c bytes d effects obs frame.length
+  | unknown (c d : State) (bytes frame rest : Bytes) (effects : List Effect) (obs : List Obs) :
+      Frame bytes frame rest → w.decode frame = .unexpected → AbortL w k cfg c 10 d effects obs →
+      ConsumeL w k cfg c bytes d effects obs frame.length
+  | rejected (c d : State) (bytes frame rest : Bytes) (m : Body) (a : UInt8)
       (effects : List Effect) (obs : List Obs) :
-      w.decode bytes = .message m rest →
+      Frame bytes frame rest → w.decode frame = .message m [] →
       fault (handshakeChecks w k cfg c cfg.side.peer m) = some a →
-      AbortL w k cfg c a d effects obs → ConsumeL w k cfg c bytes d effects obs
-  | boundary (c d : State) (bytes rest : Bytes) (m : Body) (effects : List Effect)
+      AbortL w k cfg c a d effects obs → ConsumeL w k cfg c bytes d effects obs frame.length
+  | boundary (c d : State) (bytes frame rest : Bytes) (m : Body) (effects : List Effect)
       (obs : List Obs) :
-      w.decode bytes = .message m rest → boundaryMessage m = true → rest ≠ [] →
-      AbortL w k cfg c 10 d effects obs → ConsumeL w k cfg c bytes d effects obs
-  | optional (c d : State) (bytes rest : Bytes) (m : Body) (a : UInt8)
+      Frame bytes frame rest → w.decode frame = .message m [] → boundaryMessage m = true →
+      rest ≠ [] → AbortL w k cfg c 10 d effects obs → ConsumeL w k cfg c bytes d effects obs frame.length
+  | optional (c d : State) (bytes frame rest : Bytes) (m : Body) (a : UInt8)
       (effects : List Effect) (obs : List Obs) :
-      w.decode bytes = .message m rest → OptionalPeerFault w k cfg c m a →
-      AbortL w k cfg c a d effects obs → ConsumeL w k cfg c bytes d effects obs
+      Frame bytes frame rest → w.decode frame = .message m [] → OptionalPeerFault w k cfg c m a →
+      AbortL w k cfg c a d effects obs → ConsumeL w k cfg c bytes d effects obs frame.length
 
 inductive DeliverL (w : Codec) (k : Crypto) (cfg : Config) :
     State → UInt8 → Bytes → State → List Effect → List Obs → Prop where
-  | handshake (c d : State) (bytes : Bytes) (effects : List Effect) (obs : List Obs) :
+  | handshake (c d : State) (bytes : Bytes) (effects : List Effect) (obs : List Obs)
+      (work : Nat) :
       c.readCanceled = false → Good (contentChecks w cfg c 22 bytes) →
-      ConsumeL w k cfg c (c.incomingFragment ++ bytes) d effects obs →
+      ConsumeL w k cfg c (c.incomingFragment ++ bytes) d effects obs work →
       DeliverL w k cfg c 22 bytes d effects obs
   | application (c : State) (bytes : Bytes) :
       Good (contentChecks w cfg c 23 bytes) → c.readCanceled = false →
@@ -391,7 +393,7 @@ local macro "premises" : tactic => `(tactic| first
   | exact AbortL.abort ‹_›)
 
 theorem ConsumeL.consume {c d : State} {bytes : Bytes} {effects : List Effect} {obs : List Obs}
-    (h : ConsumeL w k cfg c bytes d effects obs) : Consume w k cfg c bytes d effects := by
+    (h : ConsumeL w k cfg c bytes d effects obs work) : Consume w k cfg c bytes d effects work := by
   induction h <;> first
     | exact Consume.empty _
     | (apply Consume.prefix <;> assumption)
@@ -403,7 +405,7 @@ theorem ConsumeL.consume {c d : State} {bytes : Bytes} {effects : List Effect} {
     | (apply Consume.optional <;> premises)
 
 theorem Consume.label {c d : State} {bytes : Bytes} {effects : List Effect}
-    (h : Consume w k cfg c bytes d effects) : ∃ obs, ConsumeL w k cfg c bytes d effects obs := by
+    (h : Consume w k cfg c bytes d effects work) : ∃ obs, ConsumeL w k cfg c bytes d effects obs work := by
   induction h
   case empty => exact ⟨_, ConsumeL.empty _⟩
   case «prefix» => apply Exists.intro; (apply ConsumeL.prefix <;> assumption)
@@ -2719,7 +2721,7 @@ theorem AbortL.agreeAt {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a 
   exact result
 
 theorem ConsumeL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {bytes : Bytes}
-    {effects : List Effect} {obs : List Obs} (consumed : ConsumeL w k cfg c bytes d effects obs)
+    {effects : List Effect} {obs : List Obs} (consumed : ConsumeL w k cfg c bytes d effects obs work)
     {tr : List Tls.RuntimeStep} {snap : List Bytes} (agree : Agree w k cfg c tr)
     (running : c.failed = false) (reading : c.readClosed = false)
     (uncanceled : c.readCanceled = false) (ext : CodecExtensions w)
@@ -2728,7 +2730,7 @@ theorem ConsumeL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {by
   induction consumed generalizing tr with
   | empty c => exact agree.otherFields ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
   | «prefix» c bytes _ _ => exact agree.otherFields ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
-  | message c d e bytes rest m first tail obs _ received _ ih =>
+  | message c d e bytes frame rest m first tail obs _ _ _ received _ ih =>
     cases received with
     | accept phase order checked _ =>
       have peer : cfg.side.peer ≠ cfg.side := by cases cfg.side <;> decide
@@ -2738,15 +2740,15 @@ theorem ConsumeL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {by
       exact ih agree1 (by rw [commit_failed]; exact running)
         (by rw [commit_readClosed]; exact reading) (by rw [commit_readCanceled]; exact uncanceled)
         hsnap
-  | malformed c d bytes effects obs _ abort =>
+  | malformed c d bytes frame rest effects obs _ _ abort =>
     exact abort.agreeAt agree running (by decide) hsnap
-  | unknown c d bytes effects obs _ abort =>
+  | unknown c d bytes frame rest effects obs _ _ abort =>
     exact abort.agreeAt agree running (by decide) hsnap
-  | rejected c d bytes rest m a effects obs _ faulted abort =>
+  | rejected c d bytes frame rest m a effects obs _ _ faulted abort =>
     exact abort.agreeAt agree running (fault_errorCode (handshakeChecks_codes _ _ _ _ _ _) faulted) hsnap
-  | boundary c d bytes rest m effects obs _ _ _ abort =>
+  | boundary c d bytes frame rest m effects obs _ _ _ _ abort =>
     exact abort.agreeAt agree running (by decide) hsnap
-  | optional c d bytes rest m a effects obs _ faulted abort =>
+  | optional c d bytes frame rest m a effects obs _ _ faulted abort =>
     obtain ⟨_, rfl, _⟩ := faulted
     exact abort.agreeAt agree running (by decide) hsnap
 
@@ -2784,7 +2786,7 @@ theorem DeliverL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {ki
     (ext : CodecExtensions w) (hsnap : d.failed = true → snap = []) :
     Agree w k cfg d (pushAll snap tr obs) := by
   cases delivered with
-  | handshake _ _ _ _ uncanceled _ consumed =>
+  | handshake _ _ _ _ _ uncanceled _ consumed =>
     exact consumed.agree agree running reading uncanceled ext hsnap
   | application _ good uncanceled =>
     have allowed := good ((23 = 23 → appAllowed cfg c false ∨ earlyAllowed cfg c false), 10)
@@ -3018,26 +3020,26 @@ theorem failed_secrets_of_abort {w : Codec} {k : Crypto} {cfg : Config} {c d : S
 
 theorem ConsumeL.failedSecrets {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {bytes : Bytes} {effects : List Effect} {obs : List Obs}
-    (h : ConsumeL w k cfg c bytes d effects obs) (running : c.failed = false) :
+    (h : ConsumeL w k cfg c bytes d effects obs work) (running : c.failed = false) :
     d.failed = true → secretsOf d = [] := by
   induction h with
   | empty c => intro f; simp [running] at f
   | «prefix» c bytes _ _ => intro f; simp [running] at f
-  | message c d e bytes rest m first tail obs _ received _ ih =>
+  | message c d e bytes frame rest m first tail obs _ _ _ received _ ih =>
     cases received with
     | accept phase _ _ _ => exact ih (by rw [commit_failed]; exact running)
-  | malformed _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
-  | unknown _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
-  | rejected _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
-  | boundary _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
-  | optional _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | malformed _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | unknown _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | rejected _ _ _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | boundary _ _ _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | optional _ _ _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
 
 theorem DeliverL.failedSecrets {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {kind : UInt8} {bytes : Bytes} {effects : List Effect} {obs : List Obs}
     (h : DeliverL w k cfg c kind bytes d effects obs) (running : c.failed = false) :
     d.failed = true → secretsOf d = [] := by
   cases h with
-  | handshake _ _ _ _ _ _ consumed => exact consumed.failedSecrets running
+  | handshake _ _ _ _ _ _ _ consumed => exact consumed.failedSecrets running
   | rejected _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
   | fatal => intro _; exact secretsOf_erase c
   | _ => intro f; simp [running] at f

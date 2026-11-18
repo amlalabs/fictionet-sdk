@@ -140,20 +140,20 @@ theorem ReceiveHandshake.room {w : Codec} {k : Crypto} {cfg : Config} {c d : Sta
   | keyUpdate _ => exact quiet (by intro t h; cases h) rfl
 
 theorem Consume.length_le {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {bytes : Bytes}
-    {effects : List Effect} (consumed : Consume w k cfg c bytes d effects) :
+    {effects : List Effect} (consumed : Consume w k cfg c bytes d effects work) :
     effects.length ≤ room cfg c + 4 := by
   induction consumed with
   | empty => simp
   | «prefix» => simp
-  | message _ _ _ _ _ _ _ _ _ received _ ih =>
+  | message _ _ _ _ _ _ _ _ _ _ _ _ received _ ih =>
     have paid := received.room
     simp only [List.length_append]
     omega
-  | malformed _ _ _ _ _ abort => exact Nat.le_trans abort.length_le (Nat.le_add_left _ _)
-  | unknown _ _ _ _ _ abort => exact Nat.le_trans abort.length_le (Nat.le_add_left _ _)
-  | rejected _ _ _ _ _ _ _ _ _ abort => exact Nat.le_trans abort.length_le (Nat.le_add_left _ _)
-  | boundary _ _ _ _ _ _ _ _ _ abort => exact Nat.le_trans abort.length_le (Nat.le_add_left _ _)
-  | optional _ _ _ _ _ _ _ _ _ abort => exact Nat.le_trans abort.length_le (Nat.le_add_left _ _)
+  | malformed _ _ _ _ _ _ _ _ abort => exact Nat.le_trans abort.length_le (Nat.le_add_left _ _)
+  | unknown _ _ _ _ _ _ _ _ abort => exact Nat.le_trans abort.length_le (Nat.le_add_left _ _)
+  | rejected _ _ _ _ _ _ _ _ _ _ _ abort => exact Nat.le_trans abort.length_le (Nat.le_add_left _ _)
+  | boundary _ _ _ _ _ _ _ _ _ _ _ abort => exact Nat.le_trans abort.length_le (Nat.le_add_left _ _)
+  | optional _ _ _ _ _ _ _ _ _ _ _ abort => exact Nat.le_trans abort.length_le (Nat.le_add_left _ _)
 
 theorem Deliver.length_le {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {kind : UInt8}
     {bytes : Bytes} {effects : List Effect} (delivered : Deliver w k cfg c kind bytes d effects) :
@@ -211,38 +211,44 @@ theorem Step.record_effects {w : Codec} {k : Crypto} {cfg : Config} {c d : State
 
 /-! ## The receive relations are total -/
 
-/-- RFC 8446 section 5.1: every handshake byte string is consumed. Each
-decoded message is accepted or draws a fatal alert, and decoding the rest
-terminates because every message spends at least its four-octet header. -/
+/-- RFC 8446 section 5.1: every handshake byte string is consumed. A
+buffer whose header promises more octets is kept; each whole message is
+accepted or draws a fatal alert, and consuming the rest terminates because
+every message spends at least its four-octet header. -/
 theorem Consume.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : CodecFraming w)
     (aead : AeadServicesOk k) :
     ∀ (n : Nat) (bytes : Bytes), bytes.length ≤ n →
-      ∀ c : State, ∃ d effects, Consume w k cfg c bytes d effects := by
+      ∀ c : State, ∃ d effects work, Consume w k cfg c bytes d effects work := by
   intro n
   induction n with
   | zero =>
     intro bytes short c
     have empty : bytes = [] := List.length_eq_zero_iff.mp (Nat.le_zero.mp short)
     subst empty
-    exact ⟨_, _, Consume.empty c⟩
+    exact ⟨_, _, _, Consume.empty c⟩
   | succ n ih =>
     intro bytes short c
     by_cases empty : bytes = []
     · subst empty
-      exact ⟨_, _, Consume.empty c⟩
-    cases decoded : w.decode bytes with
-    | incomplete => exact ⟨_, _, Consume.prefix c bytes empty decoded⟩
+      exact ⟨_, _, _, Consume.empty c⟩
+    rcases frame_or_incomplete bytes with ⟨frame, rest, framed⟩ | incomplete
+    swap
+    · exact ⟨_, _, _, Consume.prefix c bytes empty incomplete⟩
+    cases decoded : w.decode frame with
+    | incomplete => exact absurd decoded (framing.2 frame framed.2)
     | malformed =>
       obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c 50
-      exact ⟨_, _, Consume.malformed c _ bytes effects decoded abort⟩
+      exact ⟨_, _, _, Consume.malformed c _ bytes frame rest effects framed decoded abort⟩
     | unexpected =>
       obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c 10
-      exact ⟨_, _, Consume.unknown c _ bytes effects decoded abort⟩
-    | message m rest =>
+      exact ⟨_, _, _, Consume.unknown c _ bytes frame rest effects framed decoded abort⟩
+    | message m rest' =>
+      obtain ⟨rfl, -⟩ := framing.whole framed decoded
       rcases fault_cases (handshakeChecks w k cfg c cfg.side.peer m) with good | ⟨a, bad⟩
       · by_cases split : boundaryMessage m = true ∧ rest ≠ []
         · obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c 10
-          exact ⟨_, _, Consume.boundary c _ bytes rest m effects decoded split.1 split.2 abort⟩
+          exact ⟨_, _, _,
+            Consume.boundary c _ bytes frame rest m effects framed decoded split.1 split.2 abort⟩
         · have ordered : (nextPhase w c cfg.side.peer m).isSome :=
             good ((nextPhase w c cfg.side.peer m).isSome, 10) (by simp [handshakeChecks])
           obtain ⟨phase, order⟩ := Option.isSome_iff_exists.mp ordered
@@ -253,12 +259,14 @@ theorem Consume.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : CodecF
           have accept := ReceiveHandshake.accept (w := w) (k := k) (cfg := cfg) c m rest phase
             order good aligned
           have shorter : rest.length ≤ n := by
-            have := framing.progress decoded
+            have := framed.four
             omega
-          obtain ⟨e, tail, consumed⟩ := ih rest shorter (commitMessage w k cfg c cfg.side.peer m phase)
-          exact ⟨e, _, Consume.message c _ e bytes rest m _ tail decoded accept consumed⟩
+          obtain ⟨e, tail, work, consumed⟩ :=
+            ih rest shorter (commitMessage w k cfg c cfg.side.peer m phase)
+          exact ⟨e, _, _, Consume.message c _ e bytes frame rest m _ tail work framed decoded accept
+            consumed⟩
       · obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c a
-        exact ⟨_, _, Consume.rejected c _ bytes rest m a effects decoded bad abort⟩
+        exact ⟨_, _, _, Consume.rejected c _ bytes frame rest m a effects framed decoded bad abort⟩
 
 /-- RFC 8446 sections 5.1 and 6: every record content of every type is
 delivered, ignored after cancellation, or rejected with a fatal alert. -/
@@ -287,9 +295,9 @@ theorem Deliver.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : CodecF
       rcases typed with isAlert | handshake | application
       · exact absurd isAlert alert
       · subst handshake
-        obtain ⟨d, effects, consumed⟩ :=
+        obtain ⟨d, effects, work, consumed⟩ :=
           Consume.exists w k cfg framing aead _ (c.incomingFragment ++ bytes) (Nat.le_refl _) c
-        exact ⟨_, _, Deliver.handshake c d bytes effects reading good consumed⟩
+        exact ⟨_, _, Deliver.handshake c d bytes effects work reading good consumed⟩
       · subst application
         exact ⟨_, _, Deliver.application c bytes good reading⟩
     · obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c a
@@ -527,7 +535,7 @@ theorem reachable_takes_arrival {w : Codec} {k : Crypto} {cfg : Config}
     ∃ e', Transition w k cfg e (.input input) .silent e' := by
   have framing : CodecFraming w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have aead : AeadServicesOk k := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  obtain ⟨inv, _⟩ := reach.inv supported
+  obtain ⟨inv, _⟩ := reach.inv
   obtain ⟨c, pending⟩ := e
   have admit : ∀ (d : State) (effects : List Effect), Step w k cfg c input d effects →
       effects.length ≤ cfg.ticketLimit + 6 →
