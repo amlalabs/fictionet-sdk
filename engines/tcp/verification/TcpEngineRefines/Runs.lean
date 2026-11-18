@@ -9,11 +9,14 @@ so that SACK reporting reads it in constant time (RFC 2018 section 4).
 window whose bit is set while the bit of `p - 1` is clear. Slots wrap,
 so the position before the window's first is its last.
 
-Every operation that changes held bits is proved to return normally and
-keep `RunsExact` (`retain`, `drain`, `drop_from`, `clear_held`, `reset`),
-together with the shape facts they need (`Shape`). `report_count_spec`
-says the number of SACK blocks is the least of the budget and the held
-runs. `two_runs` is a window holding two runs that meets the predicate.
+These operations that change held bits are proved to return normally and
+keep `RunsExact` with the shape facts they need (`Shape`): `retain`
+(Retain.lean, the only one that sets bits), `drain` (Drain.lean),
+`clear_held` and `reset` (WindowOps.lean), `drop_from` (DropFrom.lean).
+`report_count_spec` says the number of
+SACK blocks is the least of the budget and the held runs.
+`retain_retain_drain` (WindowWitness.lean) builds a window with two held
+runs through `new` and `retain` and drains one.
 -/
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Result

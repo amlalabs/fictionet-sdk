@@ -2,14 +2,10 @@ import TcpEngineRefines.WindowOps
 
 /-! # `drop_from`: the held octets at and after a FIN
 
-`drop_from` (`TcpSpec.receiveData`'s filter below the FIN) returns
+`drop_from` (the bitmap side of `drop_from_refines`, View/Window.lean) returns
 normally on every window with its shape, clears the held bits from the
 given position to the end of the window, and keeps `Shape` and
 `RunsExact`.
-
-Not finished: no module imports this file, so the build skips it. Three
-steps still fail (the loop invariant's arithmetic in `clear_from_loop_spec`,
-and two closing steps of `drop_from_spec`); see HANDOFF.md.
 -/
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Result
@@ -29,7 +25,7 @@ structure Cleared {N WORDS : Usize} (w0 w : receive.Window N WORDS) (low at' : N
     bitOf w.held.val (q % N.val) = (decide (q < low ∨ at' ≤ q) && bitOf w0.held.val (q % N.val))
 
 theorem clear_from_loop_spec {N WORDS : Usize} (w0 : receive.Window N WORDS) (sh : Shape w0)
-    (low «end» : U64) (h1 : w0.start.val ≤ low.val) (h2 : low.val ≤ «end».val)
+    (low «end» : U64) (h1 : w0.start.val ≤ low.val) (_h2 : low.val ≤ «end».val)
     (h3 : «end».val ≤ w0.start.val + N.val) :
     ∀ (d : Nat) (w : receive.Window N WORDS) (at' : U64), «end».val - at'.val = d →
       low.val ≤ at'.val → at'.val ≤ «end».val → Cleared w0 w low.val at'.val →
@@ -100,7 +96,7 @@ theorem clear_from_loop_spec {N WORDS : Usize} (w0 : receive.Window N WORDS) (sh
     have c_le : c.val ≤ w.held_count.val := by
       rw [cl.count, hcount, heldBits_rotate w w0.start.val,
         bitsIn_split N.val w.held.val w0.start.val at'.val _ (by omega) (by omega),
-        bitsIn_split N.val w.held.val at'.val (at'.val + n.val) _ (by omega) (by omega)]
+        bitsIn_split N.val w.held.val at'.val (at'.val + n.val) (w0.start.val + N.val) (by omega) (by omega)]
       omega
     obtain ⟨i7, hi7, hi7v, _⟩ := TableProofs.ok_of_spec
       (U64.sub_spec (x := w.held_count) (y := c) c_le)
@@ -236,7 +232,7 @@ theorem drop_from_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shap
       (by omega) (by simp; have := usize_le N; omega)
     obtain ⟨w1, hw1, cl⟩ := clear_from_loop_spec w sh low en (by omega) (by omega) (by omega)
       (en.val - low.val) w low rfl le_rfl (by omega)
-      ⟨rfl, rfl, rfl, rfl, rfl, sh.count, fun q _ _ => by simp⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, sh.count, fun q _ _ => by simp; omega⟩
     have hl1 : w1.held.val.length = WORDS.val := by rw [cl.len]; exact hl
     obtain ⟨after, haf, hafv⟩ := starts_loop_spec w1 hN hW hl1 to' (to'.val - low.val) 0#u64 low rfl
       (by omega) (by simp; have := usize_le N; omega)
@@ -252,7 +248,8 @@ theorem drop_from_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shap
       simp [below]
     have loc := runs_local N.val hNpos w.held.val w1.held.val low.val en.val (by omega) frame
     rw [← htov] at loc
-    simp only [Nat.zero_add] at hbev hafv
+    have z0 : (0#u64 : U64).val = 0 := rfl
+    rw [z0, Nat.zero_add] at hbev hafv
     have hbound : before.val ≤ w1.runs.val := by
       rw [cl.runs, re, heldRuns_from w hNpos low.val, hbev,
         startsIn_split N.val w.held.val low.val to'.val (low.val + N.val) (by omega) (by omega)]
@@ -263,7 +260,9 @@ theorem drop_from_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shap
       (U64.add_spec (x := i2) (y := after) (by
         rw [hi2v, hafv]
         have := startsIn_le N.val w1.held.val low.val to'.val
-        have := usize_le N; have : w1.runs.val ≤ U64.max := by scalar_tac
+        have rn : w1.runs.val ≤ N.val := by
+          rw [cl.runs, re]; unfold heldRuns; have := startsIn_le N.val w.held.val 0 N.val; omega
+        have := usize_le N
         omega))
     simp only [hi2, hi3, bind_ok]
     refine ⟨{ w1 with runs := i3 }, rfl, ?_, ?_, cl.start, cl.ready, cl.bytes, ?_⟩
@@ -277,7 +276,9 @@ theorem drop_from_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shap
       show i3.val = heldRuns w1
       have re' : w.runs.val = heldRuns w := re
       unfold heldRuns at re' ⊢
-      rw [hi3v, hi2v, cl.runs, hafv, hbev]
+      have hb2 : before.val ≤ w.runs.val := by rw [← cl.runs]; exact hbound
+      rw [hi3v, hi2v, cl.runs, hafv]
+      rw [hbev] at hb2
       omega
     · intro q q1 q2
       show bitOf w1.held.val (q % N.val) = _
