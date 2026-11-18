@@ -22,14 +22,20 @@ the domain:
 * `run_leases_fit`: every state a realistic run (`ClientRealistic`) of
   fitting actions reaches has `LeasesFit`; `run_boot_fits`: booting with
   any of those leases is a fitting action;
-* `reached_boot_rust`: the translated side. The host's own call,
-  `Client.step` with `Boot (Some L)` for a Rust lease `L` saved from a
-  translated client, on any reached translated client of the same
-  configuration, is the spec boot with the lease `L` stands for, and is
-  taken when the spec has a transition: the Rust step is the spec
-  transition the Rust takes.
+* the translated side. `held_view`: a Rust lease in any of the four Rust
+  slots stands for the spec lease in the same slot. `reached_boot_rust`:
+  the host's own call, `Client.step` with `Boot (Some L)` for a Rust lease
+  `L` saved from a translated client, on any reached translated client of
+  the same configuration, is the spec boot with the lease `L` stands for;
+  it is taken (the spec transition the Rust takes) or refused with the
+  client unchanged and no spec transition. `reached_boot_outside`: outside
+  the domain it is refused; `reached_boot_taken`: with a spec transition
+  it is taken. `reached_boot_admitted`: a lease a translated client holds
+  after a realistic run of fitting actions is admitted (`Fits`) and taken
+  by the `Interface.Client` step.
 
-Everything but `reached_boot_rust` is spec only. -/
+Everything from `held_view` on is about the translated client; the rest
+is spec only. -/
 
 namespace DhcpClient
 
@@ -386,20 +392,97 @@ theorem run_boot_fits {c : ClientConfig} {r : Entropy} {acts : List ClientAction
   · exact h.candidate l hl
   · exact h.releasing l hl
 
-/-- The Rust side of a saved lease. A translated client `s` of the
-configuration `c` holds a Rust lease `L` (in any slot); a host saves it
-and later calls the translated `Client.step` with `Boot (Some L)` on any
-reached translated client `s2` of the same configuration (the same client
-later, or a new one after a reboot), with any entropy. That call, the
-one the host makes, stands for the spec boot with `leaseOf s L` (the
+/-- The four Rust lease slots of a translated client are its view's: a
+Rust lease `L` in the bound, remembered, candidate or released slot of
+`s` stands for `leaseOf s L` in the same slot of the spec client. -/
+theorem held_view {OFFERS OUT : Aeneas.Std.Usize} {c : ClientConfig}
+    {s : fictionet_engine_dhcp.Client (Aeneas.Std.Slice Aeneas.Std.U8) OFFERS OUT}
+    {a : ClientState} (h : Related Examples.readSlice c s a)
+    {L : fictionet_engine_dhcp.Lease (Aeneas.Std.Slice Aeneas.Std.U8)}
+    (hL : s.lease = some L ∨ s.remembered = some L ∨ s.candidate = some L ∨
+      s.releasing = some L) :
+    a.lease = some (leaseOf Examples.readSlice s L) ∨
+      a.remembered = some (leaseOf Examples.readSlice s L) ∨
+      a.candidate.map (·.lease) = some (leaseOf Examples.readSlice s L) ∨
+      a.releasing = some (leaseOf Examples.readSlice s L) := by
+  obtain ⟨xs, -, hv⟩ := h.queue
+  subst hv
+  rcases hL with h | h | h | h
+  · exact Or.inl (by simp only [view, h, Option.map_some])
+  · exact Or.inr (Or.inl (by simp only [view, h, Option.map_some]))
+  · exact Or.inr (Or.inr (Or.inl (by simp only [view, h, Option.map_some])))
+  · exact Or.inr (Or.inr (Or.inr (by simp only [view, h, Option.map_some])))
+
+/-- The Rust side of a saved lease, both sides. A translated client `s`
+of the configuration `c` holds a Rust lease `L` (in any slot); a host
+saves it and later calls the translated `Client.step` with `Boot (Some
+L)` on any reached translated client `s2` of the same configuration (the
+same client later, or a new one after a reboot), with any entropy, within
+the domain. That call stands for the spec boot with `leaseOf s L` (the
 spec lease `s` holds, since both clients keep `c`'s fallback
-parameters), and whenever the spec has a transition for that boot the
-call is taken: its observation stands for a spec one, the step is the
-`ClientTransitionFirst` the Rust takes to the view of the new client, and
-the new client is reached by the run with the boot appended. Nothing
-about where `L` sits in `s` is needed. The boot's admission by the
-Interface (`Fits`, for `Reachable.step`) is `run_boot_fits`. -/
+parameters). Either it is taken (its observation stands for a spec one,
+the step is the `ClientTransitionFirst` the Rust takes to the view of the
+new client, and the new client is reached by the run with the boot
+appended), or it is refused with the client unchanged and the spec has
+no transition for that boot (the spec's `boot` needs a stopped client).
+Outside the domain the call is refused, `reached_boot_outside`; with a
+spec transition it is taken, `reached_boot_taken`. -/
 theorem reached_boot_rust {OFFERS OUT OFFERS2 OUT2 : Aeneas.Std.Usize} {c : ClientConfig}
+    {r r2 : Entropy}
+    {s : fictionet_engine_dhcp.Client (Aeneas.Std.Slice Aeneas.Std.U8) OFFERS OUT}
+    {a : ClientState} {acts : List ClientAction} {os : List ClientObservation}
+    (hr : Reached Examples.readSlice c r s a acts os)
+    (L : fictionet_engine_dhcp.Lease (Aeneas.Std.Slice Aeneas.Std.U8))
+    {s2 : fictionet_engine_dhcp.Client (Aeneas.Std.Slice Aeneas.Std.U8) OFFERS2 OUT2}
+    {a2 : ClientState} {acts2 : List ClientAction} {os2 : List ClientObservation}
+    (hr2 : Reached Examples.readSlice c r2 s2 a2 acts2 os2)
+    (hw : ClientWithin a2
+      (fictionet_engine_dhcp.Action.Command (.Boot (some L)) :
+        fictionet_engine_dhcp.Action (Aeneas.Std.Slice Aeneas.Std.U8))) :
+    ∃ o s', fictionet_engine_dhcp.Client.step Examples.sliceRef Examples.sliceClone
+        (specEntropy r2) s2 () (.Command (.Boot (some L))) = .ok (o, s') ∧
+      ((∃ ob, obs Examples.readSlice s2 o = some ob ∧
+          ClientTransitionFirst c r2 a2 (.command (.boot (some (leaseOf Examples.readSlice s L))))
+            ob (viewOf OFFERS2 OUT2 c (some s')) ∧
+          Reached Examples.readSlice c r2 s' (viewOf OFFERS2 OUT2 c (some s'))
+            (acts2 ++ [.command (.boot (some (leaseOf Examples.readSlice s L)))]) (os2 ++ [ob])) ∨
+        (o = .Refused ∧ s' = s2 ∧
+          ∀ o' t, ¬ ClientTransition c r2 a2
+            (.command (.boot (some (leaseOf Examples.readSlice s L)))) o' t)) := by
+  have hlease : leaseOf Examples.readSlice s2 L = leaseOf Examples.readSlice s L := by
+    simp only [leaseOf, ← hr.related.fixed.fallback, ← hr2.related.fixed.fallback]
+  have hact : act Examples.readSlice s2
+      (fictionet_engine_dhcp.Action.Command (.Boot (some L)) :
+        fictionet_engine_dhcp.Action (Aeneas.Std.Slice Aeneas.Std.U8)) =
+      .command (.boot (some (leaseOf Examples.readSlice s L))) := by
+    simp only [act, command, Option.map_some, hlease]
+  obtain ⟨o, s', hs, -, -, hres⟩ := client_step Examples.slice_bytes Examples.slice_faithful
+    (specEntropy_rel r2) hr2 (.Command (.Boot (some L))) (fun _ h => by cases h) hw
+  rw [hact] at hres
+  refine ⟨o, s', hs, ?_⟩
+  rcases hres with ⟨ob, a', hob, ht, hr'⟩ | hn
+  · have hv := viewOf_related (OFFERS := OFFERS2) (OUT := OUT2) hr'.related
+    exact Or.inl ⟨ob, hob, hv ▸ ht, hv ▸ hr'⟩
+  · exact Or.inr hn
+
+/-- The host's boot call outside the domain (a reached client whose
+clock, entropy index or retry count is past the machine limit) is
+refused with the client unchanged. -/
+theorem reached_boot_outside {OFFERS2 OUT2 : Aeneas.Std.Usize} {c : ClientConfig} {r2 : Entropy}
+    {s2 : fictionet_engine_dhcp.Client (Aeneas.Std.Slice Aeneas.Std.U8) OFFERS2 OUT2}
+    {a2 : ClientState} {acts2 : List ClientAction} {os2 : List ClientObservation}
+    (hr2 : Reached Examples.readSlice c r2 s2 a2 acts2 os2)
+    (L : fictionet_engine_dhcp.Lease (Aeneas.Std.Slice Aeneas.Std.U8))
+    (hw : ¬ ClientWithin a2
+      (fictionet_engine_dhcp.Action.Command (.Boot (some L)) :
+        fictionet_engine_dhcp.Action (Aeneas.Std.Slice Aeneas.Std.U8))) :
+    fictionet_engine_dhcp.Client.step Examples.sliceRef Examples.sliceClone
+      (specEntropy r2) s2 () (.Command (.Boot (some L))) = .ok (.Refused, s2) :=
+  step_outside hr2.related _ hw
+
+/-- `reached_boot_rust` when the spec has a transition for the boot: the
+host's call is taken. -/
+theorem reached_boot_taken {OFFERS OUT OFFERS2 OUT2 : Aeneas.Std.Usize} {c : ClientConfig}
     {r r2 : Entropy}
     {s : fictionet_engine_dhcp.Client (Aeneas.Std.Slice Aeneas.Std.U8) OFFERS OUT}
     {a : ClientState} {acts : List ClientAction} {os : List ClientObservation}
@@ -420,25 +503,54 @@ theorem reached_boot_rust {OFFERS OUT OFFERS2 OUT2 : Aeneas.Std.Usize} {c : Clie
         (viewOf OFFERS2 OUT2 c (some s')) ∧
       Reached Examples.readSlice c r2 s' (viewOf OFFERS2 OUT2 c (some s'))
         (acts2 ++ [.command (.boot (some (leaseOf Examples.readSlice s L)))]) (os2 ++ [ob]) := by
-  have hlease : leaseOf Examples.readSlice s2 L = leaseOf Examples.readSlice s L := by
-    simp only [leaseOf, ← hr.related.fixed.fallback, ← hr2.related.fixed.fallback]
-  have hact : act Examples.readSlice s2
-      (fictionet_engine_dhcp.Action.Command (.Boot (some L)) :
-        fictionet_engine_dhcp.Action (Aeneas.Std.Slice Aeneas.Std.U8)) =
-      .command (.boot (some (leaseOf Examples.readSlice s L))) := by
-    simp only [act, command, Option.map_some, hlease]
-  obtain ⟨o, s', hs, -, -, hres⟩ := client_step Examples.slice_bytes Examples.slice_faithful
-    (specEntropy_rel r2) hr2 (.Command (.Boot (some L))) (fun _ h => by cases h) hw
-  rw [hact] at hres
-  rcases hres with ⟨ob, a', hob, ht, hr'⟩ | ⟨-, -, hn⟩
-  · have hv := viewOf_related (OFFERS := OFFERS2) (OUT := OUT2) hr'.related
-    exact ⟨o, s', hs, ob, hob, hv ▸ ht, hv ▸ hr'⟩
+  obtain ⟨o, s', hs, h | ⟨-, -, hn⟩⟩ := reached_boot_rust hr L hr2 hw
+  · exact ⟨o, s', hs, h⟩
   · obtain ⟨o', t, ht⟩ := hen
     exact absurd ht (hn o' t)
+
+/-- A lease the translated client actually holds is admitted and taken by
+the `Interface.Client`. A translated client `s` reached by a realistic run
+of fitting actions holds a Rust lease `L` in one of its four slots (bound,
+remembered, candidate or released); a host saves the spec lease it stands
+for, `leaseOf s L`. Booting with it is a fitting action (`Fits`, the
+Interface's admission), and any reached translated client `s2` of the
+same configuration (the same client later, or a new one after a reboot),
+with any entropy, takes the boot through the Interface step whenever the
+spec has a transition for it: a `ClientTransitionFirst` to the view of
+the new client, which is reached again. -/
+theorem reached_boot_admitted {OFFERS OUT OFFERS2 OUT2 : Aeneas.Std.Usize} {c : ClientConfig}
+    {r r2 : Entropy}
+    {s : fictionet_engine_dhcp.Client (Aeneas.Std.Slice Aeneas.Std.U8) OFFERS OUT}
+    {a : ClientState} {acts : List ClientAction} {os : List ClientObservation}
+    (hr : Reached Examples.readSlice c r s a acts os) (hf : ∀ x ∈ acts, x.Fits c)
+    (hreal : ClientRealistic acts)
+    {L : fictionet_engine_dhcp.Lease (Aeneas.Std.Slice Aeneas.Std.U8)}
+    (hL : s.lease = some L ∨ s.remembered = some L ∨ s.candidate = some L ∨
+      s.releasing = some L)
+    {s2 : fictionet_engine_dhcp.Client (Aeneas.Std.Slice Aeneas.Std.U8) OFFERS2 OUT2}
+    {a2 : ClientState} {acts2 : List ClientAction} {os2 : List ClientObservation}
+    (hr2 : Reached Examples.readSlice c r2 s2 a2 acts2 os2)
+    (hw : SpecWithin a2 (.command (.boot (some (leaseOf Examples.readSlice s L)))))
+    (hen : ∃ o t,
+      ClientTransition c r2 a2 (.command (.boot (some (leaseOf Examples.readSlice s L)))) o t) :
+    (ClientAction.command (.boot (some (leaseOf Examples.readSlice s L)))).Fits c ∧
+    ∃ ob s', rustStep OFFERS2 OUT2 r2 (some s2)
+        (.command (.boot (some (leaseOf Examples.readSlice s L)))) = (some ob, some s') ∧
+      ClientTransitionFirst c r2 a2 (.command (.boot (some (leaseOf Examples.readSlice s L)))) ob
+        (viewOf OFFERS2 OUT2 c (some s')) ∧
+      Reached Examples.readSlice c r2 s' (viewOf OFFERS2 OUT2 c (some s'))
+        (acts2 ++ [.command (.boot (some (leaseOf Examples.readSlice s L)))]) (os2 ++ [ob]) := by
+  have hfit := run_boot_fits hr.run hf hreal (held_view hr.related hL)
+  obtain ⟨ob, s', he, -, hr'⟩ := step_taken_fits hr2 hw hfit hen
+  exact ⟨hfit, ob, s', he, step_first hr2 he, hr'⟩
 
 end DhcpClient
 
 #print axioms DhcpClient.ack_lease_fits
 #print axioms DhcpClient.run_leases_fit
 #print axioms DhcpClient.run_boot_fits
+#print axioms DhcpClient.held_view
 #print axioms DhcpClient.reached_boot_rust
+#print axioms DhcpClient.reached_boot_outside
+#print axioms DhcpClient.reached_boot_taken
+#print axioms DhcpClient.reached_boot_admitted

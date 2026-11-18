@@ -1,5 +1,19 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 19 in one paragraph: both Fable round-18 findings fixed, statements
+stronger. `reached_boot_rust` is two-sided: no `hen`, it concludes that
+the host's `Client.step` on `Boot (Some L)` is taken (the
+`ClientTransitionFirst`, reached again) or refused with the client
+unchanged and no spec transition; `reached_boot_outside` is the
+outside-domain refusal, `reached_boot_taken` the old statement as the
+corollary under `hen`. `held_view` (the four Rust slots are the view's)
+and `reached_boot_admitted` (a held lease is `Fits` and taken by the
+Interface step `rustStep`) restore the general Rust-slot statement.
+Witness run 11 (`saved_reboot`) uses `reached_boot_admitted` for its
+Interface half and now also witnesses the refusal side: the same call on
+the REBOOTING client is `ok (.Refused, s1)` and the spec has no
+transition (`reboot_none`). No Astra finding is new.
+
 Round 18 in one paragraph: the Fable round-17 finding fixed.
 `reached_boot_rust` now names the host's own call, the translated
 `Client.step` on `Boot (Some L)`, in place of `rustStep`'s chosen Rust
@@ -137,6 +151,38 @@ the state unchanged when nothing is enabled, and the theorem also proves
 and their translated-codec versions have no enabled premise;
 `client_receive_refused` is replaced by `client_command_refused`.
 `Satisfiable.client_reachable_run` has the `refused` case.
+
+## Round 19 verdicts (Fable check of round 18, Astra findings)
+
+Fable check of round 18, two findings, both re-confirmed and fixed:
+1. One-sided step (`reached_boot_rust` assumed `hen` and threw away the
+   `Refused` branch of `client_step`). Re-confirmed: the spec's `boot`
+   needs `t.phase = .stopped` (`DhcpEngineSpec.lean`, `ClientOperation.boot`),
+   so the host's call can be refused, and the refusal side was stated only
+   through `act s2`, not the saved lease. Fixed as Fable said:
+   `reached_boot_rust` drops `hen` and concludes `∃ o s', Client.step … =
+   ok (o, s') ∧ (taken ∨ (o = .Refused ∧ s' = s2 ∧ ∀ o' t, ¬
+   ClientTransition … (boot (some (leaseOf s L))) o' t))`. The optional
+   outside-domain case is `reached_boot_outside` (`¬ ClientWithin` gives
+   `ok (.Refused, s2)`, from `step_outside`). The old statement is the
+   corollary `reached_boot_taken`. Witnessed: `saved_reboot` now states
+   the second call on the REBOOTING client, `ok (.Refused, s1)`, through
+   `reached_boot_rust`'s refusal branch, with `reboot_none` (no spec
+   transition: not stopped, and `sv1_room` rules out `busy`).
+2. Weakening by deletion (the general `rustStep` statement over the four
+   Rust slots and its slot bridge were dropped). Re-confirmed: only
+   `lease_view` (the `lease` slot) remained. Fixed: `held_view` (a Rust
+   lease in `s.lease`, `s.remembered`, `s.candidate` or `s.releasing` is
+   `leaseOf s L` in the matching slot of the view), and
+   `reached_boot_admitted` with Fable's hypotheses (`hr`, `hf`, `hreal`,
+   `hL`, `hr2`, `SpecWithin`, `hen`), concluding `Fits ∧ ∃ ob s',
+   rustStep OFFERS2 OUT2 r2 (some s2) (boot …) = (some ob, some s') ∧
+   ClientTransitionFirst … ∧ Reached …`. Proof: `held_view`,
+   `run_boot_fits`, `step_taken_fits`, `step_first`. `saved_reboot` uses
+   it for its `s1r` half and now also states the `Fits` it gives.
+
+Astra file re-read: no section after the hourly 20261118-1441 one, which
+round 16 verdicted. Nothing new.
 
 ## Round 18 verdicts (Fable check of round 17, Astra findings)
 
@@ -1100,7 +1146,8 @@ worktree and its private Aeneas library). Main had not moved
 
 Every step of the brief is done: steps 1 to 7, corrections 1 to 6, and
 witness runs 1 to 11, plus the optional saved-lease closure (round 16)
-and its Rust boot (round 17).
+and its Rust boot (rounds 17 to 19: `reached_boot_rust` two-sided,
+`reached_boot_outside`, `reached_boot_taken`, `reached_boot_admitted`).
 The client side is closed: every spec input has Rust and a two-sided step
 theorem over `Related ∧ Inv ∧ Settled`, `client_obligations` holds, and
 the theorems name the successor the Rust takes where the spec allows
