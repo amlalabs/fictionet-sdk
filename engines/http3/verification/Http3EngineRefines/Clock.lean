@@ -175,7 +175,9 @@ theorem some_of {e : Http3Engine.Event} {t : fictionet_engine_http3.Transition}
 
 theorem none_of {e : Http3Engine.Event} (none_ : ∀ a', ¬ Http3Engine.CoreStep c a e a')
     (notDrain : ∀ l u, e ≠ .drain l u)
-    (notReset : ∀ id err, e = .reset id err → ∀ r, a.streams id = some r → r.kind ≠ .request) :
+    (notReset : ∀ id err, e = .reset id err → ∀ r, a.streams id = some r → r.kind = .request →
+      c.role = .server → r.receivingOpen = true → Http3Engine.ProviderStreamId id →
+      Http3Engine.ProviderApplicationError err → Http3Engine.ProviderReceiveDirection c.role id → False) :
     Prepared c s a e none :=
   Or.inl (no_step none_ notDrain notReset)
 
