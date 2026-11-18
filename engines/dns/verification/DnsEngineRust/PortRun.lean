@@ -68,7 +68,9 @@ theorem port_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 st9 st10 : PEngine) 
     Dns.step st1 (.Entropy 4660#u16 50001#u16) = ok (none, st2) ∧
     Dns.step st2 (.Tick 0#u64) = ok (none, st3) ∧ 7500 ≤ d ∧ d ≤ 10000 ∧
     Dns.step st3 .Drain = ok (some (.Query r1 id1 q1 opt1), st4) ∧
-      routeView r1 = queryRoute ∧ fin16 id1 = drawId ∧ Rel portConfig st4 (afterDrain d) ∧
+      routeView r1 = queryRoute ∧ fin16 id1 = drawId ∧ questionView q1 = wwwQuestion ∧
+      opt1 = none ∧ emitView (.Query r1 id1 q1 opt1) = DnsEngine.Satisfiable.queryOut ∧
+      Rel portConfig st4 (afterDrain d) ∧
     Dns.step st4 (.Lookup requestB) = ok (none, st5) ∧ Rel portConfig st5 (bothBegun d) ∧
     Dns.step st5 (.Entropy 4661#u16 50001#u16) = ok (none, st6) ∧
       Rel portConfig st6 (bothDrawn d drawId2 drawPort) ∧
@@ -126,19 +128,29 @@ theorem port_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 st9 st10 : PEngine) 
   obtain ⟨ho4, hs4⟩ := drain_inv (afterSend_output d) t4
   have hs4' : s4 = afterDrain d := hs4
   subst hs4'
-  obtain ⟨r1', id1, q1, opt1, rfl, hr1, hid1⟩ : ∃ r id q opt, o4 = some (.Query r id q opt) ∧
-      routeView r = queryRoute ∧ fin16 id = drawId := by
+  obtain ⟨r1', id1, q1, opt1, rfl, hr1, hid1, hq1, hopt1, he1⟩ : ∃ r id q opt,
+      o4 = some (.Query r id q opt) ∧ routeView r = queryRoute ∧ fin16 id = drawId ∧
+      questionView q = wwwQuestion ∧ opt = none ∧
+      emitView (.Query r id q opt) = DnsEngine.Satisfiable.queryOut := by
     cases o4 with
     | none => simp at ho4
     | some x =>
       simp only [Option.map_some, Option.some.injEq] at ho4
       cases x with
       | Query r id q opt =>
-        simp only [emitView, DnsEngine.Satisfiable.queryOut, DnsEngine.Output.query.injEq] at ho4
-        obtain ⟨hr, hm⟩ := ho4
+        have hq := ho4
+        simp only [emitView, DnsEngine.Satisfiable.queryOut, DnsEngine.Output.query.injEq] at hq
+        obtain ⟨hr, hm⟩ := hq
         have hid := congrArg (fun m : Dns.Message => m.header.id) hm
-        simp only [DnsEngine.queryMessage, sentAttempt] at hid
-        exact ⟨r, id, q, opt, rfl, hr, hid⟩
+        have hques := congrArg (fun m : Dns.Message => m.question) hm
+        have hadd := congrArg (fun m : Dns.Message => m.additional) hm
+        simp only [DnsEngine.queryMessage, sentAttempt] at hid hques hadd
+        have hopt : opt = none := by
+          cases opt with
+          | none => rfl
+          | some v => simp [optView] at hadd
+        simp only [List.cons.injEq, and_true] at hques
+        exact ⟨r, id, q, opt, rfl, hr, hid, hques, hopt, ho4⟩
       | Connect l r => simp [emitView, DnsEngine.Satisfiable.queryOut] at ho4
       | Close k => simp [emitView, DnsEngine.Satisfiable.queryOut] at ho4
       | Failed h w => simp [emitView, DnsEngine.Satisfiable.queryOut] at ho4
@@ -217,8 +229,8 @@ theorem port_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 st9 st10 : PEngine) 
         | some v => simp [optView] at hadd
       simp only [List.cons.injEq, and_true] at hques
       exact ⟨st0, st1, st2, st3, st4, st5, st6, st7, st8, st9, st10, d, d', r1', id1, q1, opt1, r, id,
-        q, opt, hnew, run1, run2, run3, hd1, hd2, run4, hr1, hid1, h4, run5, h5, run6, h6, run7, h7,
-        hdraw7, hlen7, run8, run9, hd1', hd2', h9, run10, h10, r10, hr', hid, hques, hopt, ho10⟩
+        q, opt, hnew, run1, run2, run3, hd1, hd2, run4, hr1, hid1, hq1, hopt1, he1, h4, run5, h5,
+        run6, h6, run7, h7, hdraw7, hlen7, run8, run9, hd1', hd2', h9, run10, h10, r10, hr', hid, hques, hopt, ho10⟩
     | Connect l r => simp [emitView, secondOut] at ho10
     | Close k => simp [emitView, secondOut] at ho10
     | Failed h w => simp [emitView, secondOut] at ho10
