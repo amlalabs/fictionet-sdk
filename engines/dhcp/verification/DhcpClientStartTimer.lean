@@ -98,7 +98,8 @@ theorem discover_spec (he : EntropyRel einst e r) {s2 : Client B OFFERS OUT}
           phase := .selecting
           remembered := none
           discoverSecs := 0
-          discoverDestination := c.knownServer.getD 0xffffffff } .discover)) := by
+          discoverDestination := c.knownServer.getD 0xffffffff } .discover)) ∧
+      s'.chosen = s2.chosen := by
   obtain ⟨xs, hq, rfl⟩ := h2.queue
   have hks := h2.fixed.config.knownServer
   have hd : w32 (s2.config.known_server.getD BROADCAST) = c.knownServer.getD 0xffffffff := by
@@ -120,10 +121,11 @@ theorem discover_spec (he : EntropyRel einst e r) {s2 : Client B OFFERS OUT}
     refine ⟨h2.fixed, h2.rows, xs, hq, ?_⟩
     simp only [view, hd, phase, Option.map_none]
     rfl
-  obtain ⟨s4, hs4, h4⟩ := emit_spec (inst := inst) (cl := cl) h3 hroom2
+  obtain ⟨s4, hs4, h4, ks4⟩ := emit_spec (inst := inst) (cl := cl) h3 hroom2
     (k := Kind.Discover) (ks := .discover) trivial
-  obtain ⟨s5, hs5, h5, -⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h4 hw2
-  exact ⟨s5, by simp only [known_or_broadcast_spec, bind_ok, hs4, hs5], h5⟩
+  obtain ⟨s5, hs5, h5, -, ks5⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h4 hw2
+  exact ⟨s5, by simp only [known_or_broadcast_spec, bind_ok, hs4, hs5], h5,
+    ks5.chosen.trans ks4.chosen⟩
 
 /-- `startClient`. -/
 theorem start_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
@@ -131,7 +133,7 @@ theorem start_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     (hidx : a.entropyIndex + 2 ≤ 2 * limit)
     (hroom : a.outputs.length < c.outputCapacity) :
     ∃ s', Client.start inst cl einst s e = ok s' ∧
-      Related msg c s' (DhcpEngineSpec.startClient c r a) := by
+      Related msg c s' (DhcpEngineSpec.startClient c r a) ∧ s'.chosen = s.chosen := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   obtain ⟨ar, hclear, hnone⟩ := clear_offers_spec (inst := inst) (cl := cl)
     { s with started_at := s.now }
@@ -157,6 +159,7 @@ theorem start_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
   have hph : s2.phase = s.phase := by rw [hs2v]; rfl
   have hrem : s2.remembered = s.remembered := by rw [hs2v]; rfl
   have hfb : s2.config.fallback = s.config.fallback := by rw [hs2v]; rfl
+  have hch : s2.chosen = s.chosen := by rw [hs2v]; rfl
   have hstart : Client.start inst cl einst s e = (do
       let self3 ← match rebootAddress s2 with
         | none => do
@@ -196,21 +199,21 @@ theorem start_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       have h3 : Related msg c { s2 with phase := Phase.Rebooting, remembered := s2.remembered }
           { view msg s2 xs2 with phase := .rebooting } :=
         ⟨h2.fixed, h2.rows, xs2, hq2, rfl⟩
-      obtain ⟨s4, hs4, h4⟩ := emit_spec (inst := inst) (cl := cl) h3 hroom2
+      obtain ⟨s4, hs4, h4, ks4⟩ := emit_spec (inst := inst) (cl := cl) h3 hroom2
         (k := Kind.Reboot L.configuration.address)
         (ks := .reboot (lease msg (s.config.fallback.val.map parameter) L).configuration.address)
         (lease_address msg _ L)
-      obtain ⟨s5, hs5, h5, -⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h4 hw2
-      refine ⟨s5, ?_, by simpa [phase] using h5⟩
+      obtain ⟨s5, hs5, h5, -, ks5⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h4 hw2
+      refine ⟨s5, ?_, by simpa [phase] using h5, (ks5.chosen.trans ks4.chosen).trans hch⟩
       simp only [rebootAddress, hp, hr, bind_ok, hs4, hs5]
     | none =>
-      obtain ⟨s5, hs5, h5⟩ := discover_spec (inst := inst) (cl := cl) he h2 hw2 hroom2
-      refine ⟨s5, ?_, by simpa [phase] using h5⟩
+      obtain ⟨s5, hs5, h5, hc5⟩ := discover_spec (inst := inst) (cl := cl) he h2 hw2 hroom2
+      refine ⟨s5, ?_, by simpa [phase] using h5, hc5.trans hch⟩
       simp only [rebootAddress, hp, hr, bind_ok, known_or_broadcast_spec] at hs5 ⊢
       exact hs5
   all_goals
-    obtain ⟨s5, hs5, h5⟩ := discover_spec (inst := inst) (cl := cl) he h2 hw2 hroom2
-    refine ⟨s5, ?_, by simpa [phase] using h5⟩
+    obtain ⟨s5, hs5, h5, hc5⟩ := discover_spec (inst := inst) (cl := cl) he h2 hw2 hroom2
+    refine ⟨s5, ?_, by simpa [phase] using h5, hc5.trans hch⟩
     simp only [rebootAddress, hp, bind_ok, known_or_broadcast_spec] at hs5 ⊢
     exact hs5
 

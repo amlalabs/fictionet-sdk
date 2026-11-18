@@ -157,9 +157,16 @@ theorem choose_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     (ho : s.offers.val[row.val]'(by simp [s.offers.property, hrow]) = some o)
     (hfact : OfferFact msg c o) :
     ∃ s', Client.choose inst cl einst s e row = ok s' ∧
-      Related msg c s' (DhcpEngineSpec.chooseOffer c r a (msg o.message)) := by
+      Related msg c s' (DhcpEngineSpec.chooseOffer c r a (msg o.message)) ∧
+      (∀ o', s'.chosen = some o' → OfferFact msg c o') ∧
+      s'.offers = s.offers ∧ s'.offer_count = s.offer_count := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
-  obtain ⟨o', hc, hm, hrd, hsv, -⟩ := offer_clone hf o
+  obtain ⟨o', hc, hm, hrd, hsv, hacc⟩ := offer_clone hf o
+  have hfact' : OfferFact msg c o' :=
+    { server := by rw [hm, hsv]; exact hfact.server
+      acceptable := by rw [hm, hacc]; exact hfact.acceptable
+      xid := by rw [hm, hrd]; exact hfact.xid
+      yiaddr := by rw [hm, hrd]; exact hfact.yiaddr }
   have hidx : s.offers.index_usize row = ok (some o) := by
     obtain ⟨x, hx, hxv⟩ := ok_of_spec (Array.index_usize_spec s.offers row
       (by scalar_tac))
@@ -186,10 +193,16 @@ theorem choose_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
       o'.message.reading.header.yiaddr) (.select (msg o.message)) := by
     simp only [KindRel, hrd, hsv]
     exact ⟨hfact.xid, hfact.server, hfact.yiaddr⟩
-  obtain ⟨s2, hs2, h2⟩ := emit_spec (inst := inst) (cl := cl) h1 hroom hk
-  obtain ⟨s3, hs3, h3, -⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2
+  obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h1 hroom hk
+  obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2
     (by obtain ⟨hn, hi, -⟩ := hw; exact ⟨hn, hi, by simp [DhcpEngineSpec.emitClient, limit]⟩)
-  refine ⟨s3, ?_, h3⟩
+  have k23 := ks2.trans ks3
+  refine ⟨s3, ?_, h3, ?_, k23.offers, k23.count⟩
+  rotate_left
+  · intro o2 ho2
+    have : s1.chosen = some o2 := k23.chosen ▸ ho2
+    simp only [s1, Option.some.injEq] at this
+    exact this ▸ hfact'
   unfold Client.choose
   simp only [hidx, bind_ok, hc]
   exact (by simpa [s1, bind_ok] using (show (do
