@@ -105,7 +105,10 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
     obtain ⟨bytes, hlen, he⟩ := he
     subst he; exact live_unknown h closed w n bytes hlen ready
   | Malformed w f => subst he; exact live_malformed h closed w f ready
-  | Decoder w i => subst he; exact live_decoder h closed w i ready
+  | Decoder w i =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_decoder h closed w i ready
+    exact ⟨o, ho, hp⟩
   | Finish w => subst he; exact live_finish h closed w ready
   | Reset w err => subst he; exact live_reset h closed w err ready
   | Stop w err => subst he; exact live_stop h closed w err ready
