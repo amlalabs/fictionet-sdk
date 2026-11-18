@@ -64,6 +64,21 @@ theorem offeredPsks_info (w : Codec) (cfg : Config) (now : Nat) (head : Option C
   | none => simp [offeredPsks] at hp
   | some ch => exact (List.mem_filter.mp hp).2
 
+/-- RFC 8446 section 9.1: the implementation an engine with configuration
+`cfg` stands for, as a client or a server. It supports the configured
+parameters and the mandatory-to-implement ones (which `Supported` also
+requires of `cfg`). -/
+def engineImpl (cfg : Config) : Tls.Implementation where
+  suites := Tls.Suite.aes128GcmSha256 :: cfg.suites
+  groups := Tls.Group.secp256r1 :: cfg.groups
+  cvSchemes := Tls.Sig.rsaPssRsaeSha256 :: Tls.Sig.ecdsaSecp256r1Sha256 :: cfg.signatureAlgorithms
+  certSchemes := Tls.Sig.rsaPkcs1Sha256 :: Tls.Sig.rsaPssRsaeSha256 ::
+    Tls.Sig.ecdsaSecp256r1Sha256 :: cfg.certificateAlgorithms
+  mtiSuite := by simp
+  mtiGroup := by simp
+  mtiCv := by simp
+  mtiCert := by simp
+
 /-- RFC 8446 sections 4.1.2, 4.2, 4.2.11 and 9.3, RFC 6066 section 3: the
 protocol's client policy for an engine client with configuration `cfg`
 whose first ClientHello `head` is sent at `now`. The implementation
@@ -77,16 +92,7 @@ ticket's own or one shared with it, as `SentHello` checks. The client
 wants certificate authentication when it offers no PSK. -/
 def senderPolicy (w : Codec) (k : Crypto) (cfg : Config) (services : RecordServicesOk w k)
     (now : Nat) (head : Option ClientHello) : Tls.ClientPolicy where
-  impl := {
-    suites := Tls.Suite.aes128GcmSha256 :: cfg.suites
-    groups := Tls.Group.secp256r1 :: cfg.groups
-    cvSchemes := Tls.Sig.rsaPssRsaeSha256 :: Tls.Sig.ecdsaSecp256r1Sha256 :: cfg.signatureAlgorithms
-    certSchemes := Tls.Sig.rsaPkcs1Sha256 :: Tls.Sig.rsaPssRsaeSha256 ::
-      Tls.Sig.ecdsaSecp256r1Sha256 :: cfg.certificateAlgorithms
-    mtiSuite := by simp
-    mtiGroup := by simp
-    mtiCv := by simp
-    mtiCert := by simp }
+  impl := engineImpl cfg
   suites := cfg.suites
   groups := cfg.groups
   sigSchemes := cfg.signatureAlgorithms ++ cfg.certificateAlgorithms
@@ -123,6 +129,18 @@ theorem offeredIdentities_of {w : Codec} {ch : ClientHello} {o : Tls.OfferedPsks
   rw [found]
   simp only [Option.bind_some]
   rw [show w.extension .ch 41 d = some (.offeredPsks o) from dec]
+
+/-- RFC 8446 section 4.2.11.2: the engine's truncated ClientHello is the
+protocol's, for the binders the engine decodes. -/
+theorem truncateHello_of {w : Codec} {ch : ClientHello} {o : Tls.OfferedPsks}
+    (eo : ExtIs w ch.exts 41 (.offeredPsks o)) :
+    w.truncateHello ch = Tls.truncateClientHello (Tls.handshakeG.enc (Tls.clientHelloMsg ch)) o.binders := by
+  obtain ⟨d, found, decd⟩ := eo
+  unfold Codec.truncateHello
+  rw [found]
+  simp only [Option.bind_some]
+  rw [show w.extension .ch 41 d = some (.offeredPsks o) from decd]
+  rfl
 
 theorem filterMap_filter_all {α β : Type} (f : α → Option β) (q : β → Bool) :
     ∀ (l : List α), (∀ (i : Nat) (a : α), l[i]? = some a → ∃ b, f a = some b ∧ q b = true) →

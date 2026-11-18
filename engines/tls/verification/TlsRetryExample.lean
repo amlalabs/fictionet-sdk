@@ -457,12 +457,19 @@ theorem retryRequest_bodies :
   · unfold Tls.ExtBodyValid
     repeat (first | exact Or.inl ⟨rfl, Or.inr rfl, [7], cookieParses⟩ | apply Or.inr)
 
+/-- RFC 8446 sections 4.1.1 and 4.2.3: after the cookie HelloRetryRequest
+the example's handshake stays open: group 29 is common and the hello has
+signature_algorithms. -/
+theorem retryOpen_of {c : State} (hc : c.hello = some clientHello) :
+    RetryOpen retryCodec crypto serverConfig c := by
+  refine Or.inl ⟨⟨29, by simp [serverConfig], ?_⟩, ?_⟩ <;> simp +decide [hc]
+
 theorem serverRetryChecks :
     Good (handshakeChecks retryCodec crypto serverConfig serverAnswering .server
       (.serverHello retryRequest)) ∧
     SentServerHello retryCodec crypto serverConfig serverAnswering retryRequest := by
   simp +decide [serverConfig, serverAnswering, SentServerHello]
-  exact retryRequest_bodies
+  exact ⟨retryOpen_of rfl, retryRequest_bodies⟩
 
 /-- The hypotheses of `SentServerHello.helloRetryRequestOk` are met: a
 server holding the example's first ClientHello sends the cookie
@@ -564,7 +571,7 @@ theorem serverRetryStep :
         (.serverHello retryRequest) := by
     simp +decide [serverConfig, serverHeard, serverStart, commitMessage, applyMessage, append,
       installEarly, earlyPsk, selectedIdentity, SentServerHello]
-    exact retryRequest_bodies
+    exact ⟨retryOpen_of rfl, retryRequest_bodies⟩
   have chunk : SendChunks retryCodec crypto serverConfig serverHeard
       (encode (.serverHello retryRequest)) serverHeard
       [.wire (recordBytes ⟨22, 0x0303, encode (.serverHello retryRequest)⟩)] := by
@@ -616,6 +623,35 @@ theorem serverRun_helloRetryRequestOk :
     (Or.inl input) rfl⟩
 
 #print axioms serverRun_helloRetryRequestOk
+
+/-- The hypotheses of `SentServerHello.retryReplyOk` are met: a server
+holding the example's first ClientHello sends the cookie HelloRetryRequest,
+and no MUST-abort applies (group 29 is common and the hello has
+signature_algorithms). -/
+theorem serverRetryReplyOk :
+    Tls.ServerReplyOk (answerPolicy retryCodec crypto serverConfig serverSupported.records
+      serverAnswering none) serverAnswering.retry clientHello (.retry retryRequest) :=
+  SentServerHello.retryReplyOk (c := serverAnswering) serverSupported (by simp +decide) rfl
+    serverRetryChecks.1 ⟨serverRetryChecks.2, fun h => absurd (by simp [serverConfig]) h⟩
+    retryRequest_encodable
+
+#print axioms serverRetryReplyOk
+
+/-- The hypotheses of `LabeledRun.retryReplyOk` are met: in a labeling of
+the server run, step 1 sends the HelloRetryRequest, a reply
+`Tls.ServerReplyOk` allows under the engine's server policy. -/
+theorem serverRun_retryReplyOk :
+    ∃ r : LabeledRun retryCodec crypto serverConfig,
+      r.toRun = serverRun ∧ r.inputs 1 = .send (.serverHello retryRequest) ∧
+      ∃ ch, (Tls.historyClientHellos (hist (r.trace 1))).getLast? = some ch ∧
+        Tls.ServerReplyOk (answerPolicy retryCodec crypto serverConfig serverSupported.records
+          (r.states 1) none) (Tls.historyRetry (hist (r.trace 1))) ch (.retry retryRequest) := by
+  obtain ⟨r, hr⟩ := serverRun.labeled
+  have limits : PskLimits serverConfig := fun p m => by simp [serverConfig, config] at m
+  have input : r.inputs 1 = .send (.serverHello retryRequest) := congrArg (fun x => x.inputs 1) hr
+  exact ⟨r, hr, input, r.retryReplyOk limits (Or.inl input) rfl⟩
+
+#print axioms serverRun_retryReplyOk
 
 end
 
