@@ -29,6 +29,7 @@ public import FictionetEngineDns.Groups.Dns_established
 public import FictionetEngineDns.Groups.Dns_entropy
 public import FictionetEngineDns.Groups.Dns_impl_now
 public import FictionetEngineDns.Groups.Dns_queued
+public import FictionetEngineDns.Groups.Dns_holds
 public import FictionetEngineDns.Groups.Dns_impl_lookups
 public import FictionetEngineDns.Groups.Dns_impl_connections
 public import FictionetEngineDns.Groups.Dns_impl_opening
