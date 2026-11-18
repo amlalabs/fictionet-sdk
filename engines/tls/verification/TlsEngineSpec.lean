@@ -1539,9 +1539,9 @@ def SentCertificate (w : Codec) (k : Crypto) (cfg : Config)
       (sender = .client → cred.certificateType = 0 → ∀ names,
         ExtIs w (certificateExtensions c sender cert) 47 (.authorities names) →
         ∃ certificate ∈ cred.chain, ∃ authority ∈ names, k.issuedBy certificate authority = true) ∧
-      cred.certificateType = 0 →
-      ∀ fs, ExtIs w (certificateExtensions c sender cert) 48 (.filters fs) →
-        ∀ filter ∈ fs, k.oidRecognized filter.oid = true → k.matchesFilter leaf filter = true)
+      (cred.certificateType = 0 →
+        ∀ fs, ExtIs w (certificateExtensions c sender cert) 48 (.filters fs) →
+          ∀ filter ∈ fs, k.oidRecognized filter.oid = true → k.matchesFilter leaf filter = true))
 
 /-- RFC 8446 sections 4.4.1 and 4.6.2. -/
 def authenticationTranscript (c : State) : Bytes :=

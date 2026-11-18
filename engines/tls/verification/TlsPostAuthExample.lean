@@ -1,6 +1,7 @@
 import TlsFinished
 import TlsRetryExample
 import TlsEnvironmentExample
+import TlsServerCertificateExample
 
 /-! # A client answers a post-handshake CertificateRequest
 
@@ -120,9 +121,16 @@ theorem postFraming : CodecFraming postCodec := by
     · simp
     · exact framing.2 frame len
 
-/-- The extended codec, with the example's crypto and configuration, meets
+/-- The example client configuration with one X.509 credential, the
+X.509 example's leaf signing with ed25519 (`certCredential`). A client
+with a credential may still answer a request with an empty Certificate
+(RFC 8446 section 4.4.2); `postRun` does, `TlsClientVerifyExample` does
+not. -/
+def postConfig : Config := { config with credentials := [certCredential] }
+
+/-- The extended codec, with the example's crypto and `postConfig`, meets
 `Supported`. -/
-theorem postSupported : Supported postCodec crypto config := by
+theorem postSupported : Supported postCodec crypto postConfig := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, _, a19,
     a20, a21, _⟩ := supported
   exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
@@ -232,7 +240,7 @@ theorem postOffered : TlsEngine.offered postCodec postHello 29 :=
     ⟨[0, 36, 0, 29, 0, 32] ++ publicValue 29, by decide +kernel, by decide +kernel⟩,
     ⟨29, publicValue 29⟩, List.mem_singleton_self _, rfl⟩
 
-attribute [local simp] config postStates postInputs postEffects start shared pAfterHello
+attribute [local simp] postConfig config postStates postInputs postEffects start shared pAfterHello
   pAfterServerHello pAfterExtensions pAfterCertificate pAfterVerify pAfterFinished
   pConnected pRequested pAnswered readTraffic writeTraffic
 attribute [local simp]
@@ -275,9 +283,9 @@ theorem postHello_bodies :
     exact ⟨rfl, rfl, (), by simp [Tls.postHandshakeAuthG, Tls.emptyG, Tls.Grammar.Parses]⟩
 
 theorem postSendChecks :
-    Good (handshakeChecks postCodec crypto config shared .client (.clientHello postHello)) ∧
-    SenderChecks postCodec crypto config shared.nowMs shared .client (.clientHello postHello) ∧
-    Good (handshakeChecks postCodec crypto config pAfterFinished .client
+    Good (handshakeChecks postCodec crypto postConfig shared .client (.clientHello postHello)) ∧
+    SenderChecks postCodec crypto postConfig shared.nowMs shared .client (.clientHello postHello) ∧
+    Good (handshakeChecks postCodec crypto postConfig pAfterFinished .client
       (.finished finishedBytes)) := by
   dsimp
   simp
@@ -295,8 +303,8 @@ theorem postSendChecks :
   | succ i => simp at atA
 
 theorem postHelloStep :
-    Step postCodec crypto config shared (postInputs 1) pAfterHello (postEffects 1) := by
-  have chunk : SendChunks postCodec crypto config shared (encode (.clientHello postHello))
+    Step postCodec crypto postConfig shared (postInputs 1) pAfterHello (postEffects 1) := by
+  have chunk : SendChunks postCodec crypto postConfig shared (encode (.clientHello postHello))
       shared [.wire (recordBytes ⟨22, 0x0301, encode (.clientHello postHello)⟩)] := by
     simpa only [List.append_nil] using
       SendChunks.more shared shared shared (encode (.clientHello postHello)) []
@@ -316,14 +324,14 @@ theorem postHelloStep :
   simpa [commitMessage, applyMessage, append, installEarly] using step
 
 theorem postFinishedStep :
-    Step postCodec crypto config pAfterFinished (postInputs 7) pConnected (postEffects 7) := by
-  let bumped := bumpWrite config pAfterFinished 22
+    Step postCodec crypto postConfig pAfterFinished (postInputs 7) pConnected (postEffects 7) := by
+  let bumped := bumpWrite postConfig pAfterFinished 22
   let wire := recordBytes ⟨23, 0x0303, inner 22 (encode (.finished finishedBytes)) 0⟩
-  have record : SendRecord postCodec crypto config pAfterFinished 22
+  have record : SendRecord postCodec crypto postConfig pAfterFinished 22
       (encode (.finished finishedBytes)) bumped wire := by
     apply SendRecord.encrypted (padding := 0) (info := info)
     all_goals simp +decide [SendContentOk]
-  have chunk : SendChunks postCodec crypto config pAfterFinished (encode (.finished finishedBytes))
+  have chunk : SendChunks postCodec crypto postConfig pAfterFinished (encode (.finished finishedBytes))
       bumped [.wire wire] := by
     simpa only [List.append_nil] using
       SendChunks.more pAfterFinished bumped bumped (encode (.finished finishedBytes)) [] wire []
@@ -339,24 +347,24 @@ theorem postFinishedStep :
 `receiveStep`, for the extended codec and any protected read epoch. -/
 theorem postReceiveStep (c : State) (m : Body) (record : TLSPlaintext) (phase : Phase)
     (ready : c.failed = false ∧ c.readClosed = false ∧ c.readCanceled = false ∧
-      c.incomingFragment = [] ∧ (readTraffic config c).epoch ≠ .plaintext ∧
-      c.suite = 0x1301 ∧ (readTraffic config c).sequence < 2 ^ 64)
-    (reads : ReadsRecords config c)
+      c.incomingFragment = [] ∧ (readTraffic postConfig c).epoch ≠ .plaintext ∧
+      c.suite = 0x1301 ∧ (readTraffic postConfig c).sequence < 2 ^ 64)
+    (reads : ReadsRecords postConfig c)
     (framed : decodeRecord (recordBytes record) = .ok record ∧
       postCodec.decode (encode m) = .message m [] ∧ record.ctype = 23 ∧
       record.fragment = inner 22 (encode m) 0 ∧
       (inner 22 (encode m) 0).length ≤ 16385 ∧ encode m ≠ [])
-    (recordGood : Good (recordChecks config c record))
-    (order : nextPhase postCodec (bumpRead config { c with earlySkipEnded := true }) .server m =
+    (recordGood : Good (recordChecks postConfig c record))
+    (order : nextPhase postCodec (bumpRead postConfig { c with earlySkipEnded := true }) .server m =
       some phase)
-    (checked : Good (handshakeChecks postCodec crypto config
-      (bumpRead config { c with earlySkipEnded := true }) .server m)) :
-    Step postCodec crypto config c (.record (recordBytes record))
-      { commitMessage postCodec crypto config
-          (bumpRead config { c with earlySkipEnded := true }) .server m phase with
+    (checked : Good (handshakeChecks postCodec crypto postConfig
+      (bumpRead postConfig { c with earlySkipEnded := true }) .server m)) :
+    Step postCodec crypto postConfig c (.record (recordBytes record))
+      { commitMessage postCodec crypto postConfig
+          (bumpRead postConfig { c with earlySkipEnded := true }) .server m phase with
           incomingFragment := [] }
-      (messageEffects postCodec crypto config
-        (bumpRead config { c with earlySkipEnded := true }) .server m) := by
+      (messageEffects postCodec crypto postConfig
+        (bumpRead postConfig { c with earlySkipEnded := true }) .server m) := by
   apply Step.receive _ _ _ record _ ready.1 ready.2.1 reads framed.1
   apply ReceiveRecord.encrypted (info := info) (clear := inner 22 (encode m) 0)
     (content := encode m) (kind := 22)
@@ -372,16 +380,16 @@ theorem postReceiveStep (c : State) (m : Body) (record : TLSPlaintext) (phase : 
   · apply Deliver.handshake
     · simpa [bumpRead] using ready.2.2.1
     · simp [contentChecks, framed.2.2.2.2.2]
-    · rw [show (bumpRead config { c with earlySkipEnded := true }).incomingFragment ++ encode m =
+    · rw [show (bumpRead postConfig { c with earlySkipEnded := true }).incomingFragment ++ encode m =
           encode m by simp [bumpRead, ready.2.2.2.1]]
       convert Consume.message _ _ _ (encode m) (encode m) [] m _ [] 0
         (postWhole m framed.2.1) framed.2.1
         (ReceiveHandshake.accept _ m [] phase order checked (by simp)) (Consume.empty _)
-        using 1 <;> simp only [List.append_nil, config, Side.peer]
+        using 1 <;> simp only [List.append_nil, postConfig, config, Side.peer]
 
 theorem postServerHelloStep :
-    Step postCodec crypto config pAfterHello (postInputs 2) pAfterServerHello [] := by
-  have accept := ReceiveHandshake.accept (w := postCodec) (k := crypto) (cfg := config)
+    Step postCodec crypto postConfig pAfterHello (postInputs 2) pAfterServerHello [] := by
+  have accept := ReceiveHandshake.accept (w := postCodec) (k := crypto) (cfg := postConfig)
     pAfterHello (.serverHello serverHello) [] .encryptedExtensions
     (by simp +decide) (by simp +decide; exact postOffered) (by simp)
   have decoded : postCodec.decode (encode (.serverHello serverHello)) =
@@ -390,9 +398,9 @@ theorem postServerHelloStep :
   have consume := Consume.message pAfterHello _ _ (encode (.serverHello serverHello))
     (encode (.serverHello serverHello)) [] (.serverHello serverHello) [] [] 0
     (postWhole _ decoded) decoded accept (Consume.empty _)
-  have deliver := Deliver.handshake (w := postCodec) (k := crypto) (cfg := config)
+  have deliver := Deliver.handshake (w := postCodec) (k := crypto) (cfg := postConfig)
     pAfterHello _ (encode (.serverHello serverHello)) [] _ (by rfl) (by simp +decide) consume
-  have record := ReceiveRecord.plain (w := postCodec) (k := crypto) (cfg := config)
+  have record := ReceiveRecord.plain (w := postCodec) (k := crypto) (cfg := postConfig)
     pAfterHello _ (peerRecord (.serverHello serverHello)) []
     (by decide +kernel) (by simp +decide) (by rfl)
     (by simpa [peerRecord] using deliver)
@@ -402,7 +410,7 @@ theorem postServerHelloStep :
   simpa +decide [commitMessage, applyMessage, installHandshake, append] using step
 
 theorem postEncryptedSteps : ∀ n ∈ [3, 4, 5, 6],
-    Step postCodec crypto config (postStates n) (postInputs n) (postStates (n + 1))
+    Step postCodec crypto postConfig (postStates n) (postInputs n) (postStates (n + 1))
       (postEffects n) := by
   intro n member
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
@@ -435,7 +443,7 @@ theorem postEncryptedSteps : ∀ n ∈ [3, 4, 5, 6],
 /-- RFC 8446 section 4.6.2: once connected, the client accepts the
 CertificateRequest, since its hello offered post_handshake_auth. -/
 theorem requestStep :
-    Step postCodec crypto config pConnected (postInputs 8) pRequested (postEffects 8) := by
+    Step postCodec crypto postConfig pConnected (postInputs 8) pRequested (postEffects 8) := by
   have step := postReceiveStep pConnected (.certificateRequest postRequest) requestRecord
     .connected
     (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel)
@@ -445,7 +453,7 @@ theorem requestStep :
 
 /-- The client after its empty Certificate: the response awaits Finished. -/
 def pResponding : State :=
-  commitMessage postCodec crypto config pRequested .client (.certificate emptyCertificate)
+  commitMessage postCodec crypto postConfig pRequested .client (.certificate emptyCertificate)
     .connected
 
 /-- Section 4.6.2: the response in progress, over the initial handshake,
@@ -464,22 +472,22 @@ theorem pRespondingIs : pResponding =
 Certificate and a Finished over the initial handshake, the request and the
 Certificate, keyed by the client's application traffic secret. -/
 theorem answerStep :
-    Step postCodec crypto config pRequested (postInputs 9) pAnswered (postEffects 9) := by
-  have flight : LocalFlight postCodec crypto config pRequested
+    Step postCodec crypto postConfig pRequested (postInputs 9) pAnswered (postEffects 9) := by
+  have flight : LocalFlight postCodec crypto postConfig pRequested
       [.certificate emptyCertificate, .finished finishedBytes]
-      (commitMessage postCodec crypto config pResponding .client (.finished finishedBytes)
+      (commitMessage postCodec crypto postConfig pResponding .client (.finished finishedBytes)
         .connected) [] := by
-    have last : LocalFlight postCodec crypto config pResponding [.finished finishedBytes]
-        (commitMessage postCodec crypto config pResponding .client (.finished finishedBytes)
+    have last : LocalFlight postCodec crypto postConfig pResponding [.finished finishedBytes]
+        (commitMessage postCodec crypto postConfig pResponding .client (.finished finishedBytes)
           .connected)
-        (messageEffects postCodec crypto config pResponding .client
+        (messageEffects postCodec crypto postConfig pResponding .client
           (.finished finishedBytes)) :=
       LocalFlight.last pResponding (.finished finishedBytes) .connected
         (by rw [pRespondingIs]; simp [pResponse])
         (by rw [pRespondingIs]; simp [pResponse])
         (by rw [pRespondingIs]; simp)
         (by change True ∧ finishedBytes.length < 2 ^ 24; decide)
-    have more := LocalFlight.more (w := postCodec) (k := crypto) (cfg := config) pRequested _
+    have more := LocalFlight.more (w := postCodec) (k := crypto) (cfg := postConfig) pRequested _
       (.certificate emptyCertificate) [.finished finishedBytes] .connected _ (by rfl) (by simp)
       (by simp +decide)
       (by simp)
@@ -489,13 +497,13 @@ theorem answerStep :
     convert more using 1
     rw [pRespondingIs]
     simp
-  let bumped := bumpWrite config pRequested 22
-  have record : SendRecord postCodec crypto config pRequested 22
+  let bumped := bumpWrite postConfig pRequested 22
+  have record : SendRecord postCodec crypto postConfig pRequested 22
       (encode (.certificate emptyCertificate) ++ encode (.finished finishedBytes)) bumped
       answerWire := by
     apply SendRecord.encrypted (padding := 0) (info := info)
     all_goals simp +decide [SendContentOk]
-  have chunk : SendChunks postCodec crypto config pRequested
+  have chunk : SendChunks postCodec crypto postConfig pRequested
       ([Tls.Body.certificate emptyCertificate, .finished finishedBytes].flatMap postCodec.encode)
       bumped [.wire answerWire] := by
     simpa only [List.append_nil, List.flatMap_cons, List.flatMap_nil, encode_eq] using
@@ -515,7 +523,7 @@ theorem pAnsweredTickets : pAnswered.tickets = [] := rfl
 /-- The handshake of `acceptedRun` with post_handshake_auth offered, then a
 post-handshake CertificateRequest and the client's answer, then idle clock
 inputs. -/
-def postRun : Run postCodec crypto config where
+def postRun : Run postCodec crypto postConfig where
   states := postStates
   inputs := postInputs
   effects := postEffects
@@ -534,7 +542,7 @@ def postRun : Run postCodec crypto config where
     | 8 => exact requestStep
     | 9 => exact answerStep
     | n + 10 =>
-      have h := Step.tick (w := postCodec) (k := crypto) (cfg := config) pAnswered 0
+      have h := Step.tick (w := postCodec) (k := crypto) (cfg := postConfig) pAnswered 0
       rwa [tick_idle pAnswered _ pAnsweredTickets] at h
 
 #print axioms postRun
@@ -544,10 +552,10 @@ knowledge, and, as every client application traffic secret, the one the
 client holds when it answers (section 7.1 derives it; the protocol takes it
 as an input). -/
 def postEnvironment : Tls.HandshakeEnvironment :=
-  { engineEnvironment postCodec crypto config postSupported.records exampleBase with
+  { engineEnvironment postCodec crypto postConfig postSupported.records exampleBase with
     keys := ⟨[], [], fun _ => finishedBytes⟩ }
 
-theorem postEnvironment_agrees : EngineEnvironment postCodec crypto config postEnvironment :=
+theorem postEnvironment_agrees : EngineEnvironment postCodec crypto postConfig postEnvironment :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The hypotheses of `LabeledRun.postFinishedEventOk` are met, and its
@@ -555,7 +563,7 @@ conclusion holds in `postEnvironment`: in a labeling of `postRun`, the log
 after step 9 holds the client's post-handshake Finished, after the main
 handshake is complete, and step 9 logged it. -/
 theorem postRun_postFinishedEventOk :
-    ∃ r : LabeledRun postCodec crypto config, r.toRun = postRun ∧
+    ∃ r : LabeledRun postCodec crypto postConfig, r.toRun = postRun ∧
       ∃ i : Nat, (hist (r.trace 10))[i]? =
           some (⟨false, .finished finishedBytes⟩ : Tls.HandshakeEvent) ∧
         Tls.MainComplete ((hist (r.trace 10)).take i) ∧
@@ -577,11 +585,11 @@ theorem postRun_postFinishedEventOk :
   have at_ : (hist (r.trace 10))[(hist (r.trace 9)).length + 1]? =
       some ⟨false, .finished finishedBytes⟩ := by
     rw [succ, events, List.getElem?_append_right (by omega)]
-    simp [messageEvent, config]
+    simp [messageEvent, postConfig]
   have take9 : (hist (r.trace 10)).take ((hist (r.trace 9)).length + 1) =
       hist (r.trace 9) ++ [messageEvent .client (.certificate emptyCertificate)] := by
     rw [succ, events, List.take_append]
-    simp [config]
+    simp [postConfig]
   have main : Tls.MainComplete ((hist (r.trace 10)).take ((hist (r.trace 9)).length + 1)) := by
     rw [take9]
     apply mainComplete_append

@@ -120,7 +120,7 @@ theorem LabeledRun.serverVerifyEventOk {w : Codec} {k : Crypto} {cfg : Config}
   generalize hH : (hist (r.trace n)).take i = H at cp ⊢
   have ext := r.supported.codecExtensions
   obtain ⟨tx, _, _, helloNone, held, fits, resp⟩ := cp.transcript cp.running
-  obtain ⟨hello, decodes, pskPhase, sigAlgs, ownCert⟩ := cp.auth cp.running
+  obtain ⟨hello, decodes, pskPhase, sigAlgs, ownCert, -, -⟩ := cp.auth cp.running
   -- A server sends its CertificateVerify in phase serverVerify.
   obtain ⟨phase, order⟩ := Option.isSome_iff_exists.mp cp.order
   have verifyPhase : c'.phase = .serverVerify := by
@@ -211,6 +211,225 @@ theorem LabeledRun.serverVerifyEventOk {w : Codec} {k : Crypto} {cfg : Config}
     rw [content, sigEq]
     exact signing.signs cred credMem _ _ credChain _ algMem _
 
+/-! ## The client's CertificateVerify -/
+
+/-- The client's last Certificate in a log whose client messages from index
+`j` on are only the Certificate at `j`. -/
+theorem lastClientCertificate {H : List Tls.HandshakeEvent} {j : Nat} {cert : Certificate}
+    (at_ : H[j]? = some ⟨false, .certificate cert⟩)
+    (alone : (clientPart H j).map (·.body.msgType) = [Tls.HsType.certificate]) :
+    (Tls.historyCertificates false H).getLast? = some cert := by
+  obtain ⟨lt, eq⟩ := List.getElem?_eq_some_iff.mp at_
+  have drop : H.drop j = ⟨false, .certificate cert⟩ :: H.drop (j + 1) := by
+    rw [List.drop_eq_getElem_cons lt, eq]
+  have part : clientPart H j =
+      ⟨false, .certificate cert⟩ :: (H.drop (j + 1)).filter (fun e => !e.fromServer) := by
+    simp [clientPart, drop]
+  rw [part, List.map_cons, List.cons.injEq] at alone
+  have empty := List.map_eq_nil_iff.mp alone.2
+  have certs : Tls.historyCertificates false (H.drop (j + 1)) = [] := by
+    unfold Tls.historyCertificates
+    rw [List.filterMap_eq_nil_iff]
+    intro e he
+    have server : e.fromServer = true := by
+      simpa using List.filter_eq_nil_iff.mp empty e he
+    rcases e with ⟨fs, b⟩
+    simp only at server
+    subst server
+    cases b <;> simp
+  have whole : H = H.take j ++ (⟨false, .certificate cert⟩ :: H.drop (j + 1)) := by
+    rw [← drop, List.take_append_drop]
+  rw [whole]
+  unfold Tls.historyCertificates at certs ⊢
+  rw [List.filterMap_append, List.filterMap_cons, certs]
+  simp
+
+/-- Spec done check 2, the client's CertificateVerify case of
+`Tls.SentHandshakeEventOk` (RFC 8446 sections 4.3.2, 4.4.1, 4.4.3 and
+4.6.2): a CertificateVerify a client logged at index `i` was added by an
+earlier step `m`. In every handshake environment that agrees with the
+engine (`EngineEnvironment`) and whose certificate and signature services
+agree with its crypto and credentials (`SigningEnvironment`), there is a
+CertificateVerify context bound to the log before it, and the
+CertificateVerify meets `Tls.CertificateVerifyOk` for it. The scheme comes
+from the "signature_algorithms" of the CertificateRequest the client's last
+Certificate answers. In the main handshake that is the main request and the
+context is the main transcript; after it, it is the post-handshake request
+and the context is the main transcript, that request and the client's
+Certificate (section 4.4.1). -/
+theorem LabeledRun.clientVerifyEventOk {w : Codec} {k : Crypto} {cfg : Config}
+    (r : LabeledRun w k cfg) (client : cfg.side = .client) {n i : Nat} {cv : CertificateVerify}
+    (at_ : (hist (r.trace n))[i]? = some ⟨false, .certificateVerify cv⟩) :
+    ∃ m, m < n ∧ (hist (r.trace m)).length ≤ i ∧ i < (hist (r.trace (m + 1))).length ∧
+      ∀ env : Tls.HandshakeEnvironment, EngineEnvironment w k cfg env → SigningEnvironment k cfg env →
+        ∃ ctx fallback extensions,
+          (Tls.HandshakeReceiver.certificateVerify ctx).Bound env ((hist (r.trace n)).take i) false ∧
+          Tls.HistorySignatureSource false ((hist (r.trace n)).take i) extensions ∧
+          Tls.CertificateVerifyOk false ctx.offered fallback ctx.keyCompatible ctx.sigVerify
+            ctx.hash ctx.context cv env.facts extensions := by
+  have own : fromServerOf cfg = false := by simp [fromServerOf, client]
+  obtain ⟨m, lt, le, atM, pre⟩ := r.eventStep at_
+  have jlt : i - (hist (r.trace m)).length < (obsEvents (r.labels m)).length :=
+    (List.getElem?_eq_some_iff.mp atM).1
+  have succ : hist (r.trace (m + 1)) = hist (r.trace m) ++ obsEvents (r.labels m) := by
+    rw [r.trace_succ, hist_pushAll]
+  refine ⟨m, lt, le, by rw [succ, List.length_append]; omega, fun env agrees signing => ?_⟩
+  obtain ⟨c', cp⟩ := r.commitAt atM (by rw [own])
+  rw [← take_of_eventStep le jlt pre] at cp
+  generalize hH : (hist (r.trace n)).take i = H at cp ⊢
+  have ext := r.supported.codecExtensions
+  obtain ⟨tx, _, _, helloNone, held, fits, resp⟩ := cp.transcript cp.running
+  obtain ⟨_, _, _, _, ownCert, initReq, ownCtx⟩ := cp.auth cp.running
+  -- A client sends its CertificateVerify in phase clientVerify, or once
+  -- connected while a response awaits it.
+  obtain ⟨phase, order⟩ := Option.isSome_iff_exists.mp cp.order
+  have phases : c'.phase = .clientVerify ∨
+      (c'.phase = .connected ∧ c'.response.map AuthResponse.awaitingVerify = some true) := by
+    rcases nextPhase_certificateVerify order with ⟨h, _⟩ | ⟨_, h, _⟩ | ⟨_, h, _⟩
+    · rw [client] at h; cases h
+    · exact Or.inl h
+    · refine Or.inr ⟨h, ?_⟩
+      by_contra no
+      simp [nextPhase, h, client, no] at order
+  -- The held ServerHello and its hash.
+  obtain ⟨sh, saved⟩ := Option.ne_none_iff_exists'.mp (fun none_ => by
+    rcases helloNone.mpr none_ with h | h | h <;> rcases phases with p | ⟨p, _⟩ <;>
+      rw [p] at h <;> cases h)
+  obtain ⟨notRetry, shMem, info, suite, hash⟩ := held sh saved
+  have nonempty : H ≠ [] := by
+    rintro rfl
+    simp [Tls.historyServerHellos] at shMem
+  have services := r.supported.records
+  have hashOk : ∃ h, Tls.HistoryHash H h ∧ (env.hashFns c'.hash).hash = (env.hashFns h).hash :=
+    ⟨c'.hash, ⟨sh, shMem, notRetry, by rw [hash]; exact services.suiteHash _ _ suite⟩, rfl⟩
+  -- The engine's own checks and sender checks of its CertificateVerify.
+  have checked : Good (handshakeChecks w k cfg c' cfg.side (.certificateVerify cv)) := cp.checked
+  have legacy : legacySignature cv.algorithm = false ∧ unallocatedSignature cv.algorithm = false :=
+    checked_of checked (a := 47) (by simp [messageChecks, cvChecks])
+  have compatible : ∃ cert leaf rest, authenticationCertificate cfg c' cfg.side = some cert ∧
+      cert.certificateList = leaf :: rest ∧ k.keyCompatible leaf.certData cv.algorithm = true :=
+    checked_of checked (a := 47) (by simp [messageChecks, cvChecks])
+  have offeredCheck : cfg.side = .client → ∃ req ss,
+      (c'.response.map AuthResponse.request).or c'.initialRequest = some req ∧
+      sigs w req.extensions ss ∧ cv.algorithm ∈ ss :=
+    checked_of checked (a := 47) (by simp [messageChecks, cvChecks])
+  obtain ⟨req, ss, reqIs, reqSigs, algMem⟩ := offeredCheck client
+  have offeredProto : Tls.ExtIs req.extensions Tls.ExtType.signatureAlgorithms
+      Tls.signatureSchemeListG ss :=
+    ExtIs.proto ext reqSigs rfl (fun _ pv => pv.2.2)
+  have sent : SentVerify w k cfg c' cfg.side cv := cp.sender
+  obtain ⟨cred, credMem, cert, authCert, chainEq, algCred, sigEq, -⟩ := sent
+  obtain ⟨cert', leaf, rest, authCert', list, kc⟩ := compatible
+  rw [authCert] at authCert'
+  cases authCert'
+  have credChain : cred.chain = leaf.certData :: rest.map Tls.CertificateEntry.certData := by
+    rw [← chainEq, list]; rfl
+  obtain ⟨notPkcs1, notSha1⟩ := legacy_sound legacy.1
+  have signsOk : ∀ content, Tls.TlsSignatureVerifies env.signaturePrimitives leaf.certData
+      cv.algorithm content (k.sign cv.algorithm cred.signingKey content) :=
+    signing.signs cred credMem _ _ credChain _ algCred
+  set msgs := Tls.historyMessages (Tls.mainHistory H) with hmsgs
+  by_cases main : Tls.MainComplete H
+  · -- After the main handshake: a post-handshake response.
+    have conn : c'.phase = .connected := by
+      rw [← stageOf_connected]
+      exact cp.replays.mainComplete_iff.mp main
+    obtain ⟨itx, _, responses⟩ := (cp.post cp.running).2 conn
+    have awaiting : c'.response.map AuthResponse.awaitingVerify = some true := by
+      rcases phases with p | ⟨_, a⟩
+      · rw [conn] at p; cases p
+      · exact a
+    obtain ⟨r0, h0, av⟩ := Option.map_eq_some_iff.mp awaiting
+    obtain ⟨j, cert0, atj, done, out, ctxEq, rc, types, verify, rtx⟩ := responses r0 h0
+    have alone := verify av
+    rw [h0] at reqIs
+    simp only [Option.map_some, Option.some_or, Option.some.injEq] at reqIs
+    subst reqIs
+    have certIs : r0.certificate = some cert := by
+      simpa [authenticationCertificate, conn, h0] using authCert
+    rw [rc, Option.some.injEq] at certIs
+    subst certIs
+    have lastCert : (Tls.historyCertificates false H).getLast? = some cert0 :=
+      lastClientCertificate atj alone
+    have reqMem : r0.request ∈ Tls.historyRequests H :=
+      List.mem_filterMap.mpr ⟨_, List.mem_of_mem_take (outstanding_mem out), rfl⟩
+    have source : Tls.HistorySignatureSource false H r0.request.extensions := by
+      simp only [Tls.HistorySignatureSource, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨cert0, r0.request, lastCert, reqMem, ctxEq.symm, rfl⟩
+    have clients : ∀ e ∈ H.drop j, e.fromServer = false →
+        e.body.msgType = Tls.HsType.certificate ∨ e.body.msgType = Tls.HsType.certificateVerify := by
+      intro e he client'
+      have mem : e.body.msgType ∈ (clientPart H j).map (·.body.msgType) :=
+        List.mem_map.mpr ⟨e, List.mem_filter.mpr ⟨he, by simp [client']⟩, rfl⟩
+      rw [alone] at mem
+      exact Or.inl (List.mem_singleton.mp mem)
+    obtain ⟨_, _, mainLen⟩ := cp.replays.mainFinished main
+    refine ⟨⟨false, ss, env.facts.keyCompatible leaf.certData,
+      Tls.TlsSignatureVerifies env.signaturePrimitives leaf.certData, (env.hashFns c'.hash).hash,
+      .post msgs ⟨Tls.HsType.certificateRequest, Tls.certificateRequestG.enc r0.request⟩
+        (Tls.historyMessages (clientPart H j)),
+      postOrdered cp.replays main fits out types⟩,
+      false, r0.request.extensions,
+      ⟨rfl, Or.inr ⟨main, rfl, j, cert0, r0.request, atj, done, out, ctxEq, clients, rfl⟩,
+        ⟨r0.request.extensions, source, offeredProto⟩, hashOk,
+        cert0, leaf.certData, lastCert, by simp [list], rfl, rfl⟩, source, ?_⟩
+    refine ⟨fun h => absurd h (by simp), postOrdered cp.replays main fits out types,
+      cp.encodable.1, Or.inl algMem, notPkcs1, notSha1, unallocated_sound legacy.2,
+      signing.keyCompatible _ _ kc, ?_⟩
+    have auth : authenticationTranscript c' = r0.transcript := by
+      simp [authenticationTranscript, h0]
+    have reqEnc : Tls.handshakeG.enc ⟨Tls.HsType.certificateRequest,
+        Tls.certificateRequestG.enc r0.request⟩ = w.encode (.certificateRequest r0.request) :=
+      event_enc (w := w) .server (.certificateRequest r0.request)
+    have bytes : Tls.transcriptBytes (k.hash c'.hash)
+        (msgs ++ [⟨Tls.HsType.certificateRequest, Tls.certificateRequestG.enc r0.request⟩] ++
+          Tls.historyMessages (clientPart H j)) = r0.transcript := by
+      rw [List.append_assoc, transcriptBytes_append_long _ _ _
+          (by rw [hmsgs]; simpa [Tls.historyMessages] using mainLen),
+        rtx, itx, List.cons_append, List.flatMap_cons, reqEnc, List.append_assoc, List.nil_append]
+    have content : Tls.signedContent Tls.clientCvContext
+        (Tls.transcriptHash (env.hashFns c'.hash).hash
+          (msgs ++ [⟨Tls.HsType.certificateRequest, Tls.certificateRequestG.enc r0.request⟩] ++
+            Tls.historyMessages (clientPart H j))) = cvContent k c' cfg.side := by
+      simp only [Tls.transcriptHash, agrees.hashFns, bytes]
+      simp [Tls.signedContent, Tls.clientCvContext, cvContent, client, text, auth]
+    simp only [Bool.false_eq_true, ↓reduceIte, Tls.AuthContext.msgs]
+    rw [content, sigEq]
+    exact signsOk _
+  · -- The main handshake.
+    have notConn : c'.phase ≠ .connected := fun conn =>
+      main (cp.replays.mainComplete_iff.mpr ((stageOf_connected c').mpr conn))
+    have response : c'.response = none := resp notConn
+    rw [response] at reqIs
+    simp only [Option.map_none, Option.none_or] at reqIs
+    have ownIs : c'.ownCertificate = some cert := by
+      simpa [authenticationCertificate, notConn] using authCert
+    have lastCert : (Tls.historyCertificates false H).getLast? = some cert := by
+      rw [← own]; exact ownCert notConn cert ownIs
+    obtain ⟨reqMem, reqCtx⟩ := initReq req reqIs
+    have source : Tls.HistorySignatureSource false H req.extensions := by
+      simp only [Tls.HistorySignatureSource, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨cert, req, lastCert, reqMem, by rw [reqCtx, ownCtx cert ownIs], rfl⟩
+    refine ⟨⟨false, ss, env.facts.keyCompatible leaf.certData,
+      Tls.TlsSignatureVerifies env.signaturePrimitives leaf.certData, (env.hashFns c'.hash).hash,
+      .main msgs, cp.replays.mainOrdered nonempty fits⟩, false, req.extensions,
+      ⟨rfl, Or.inl ⟨main, rfl⟩, ⟨req.extensions, source, offeredProto⟩, hashOk,
+        cert, leaf.certData, lastCert, by simp [list], rfl, rfl⟩, source, ?_⟩
+    refine ⟨fun h => absurd h (by simp), cp.replays.mainOrdered nonempty fits, cp.encodable.1,
+      Or.inl algMem, notPkcs1, notSha1, unallocated_sound legacy.2,
+      signing.keyCompatible _ _ kc, ?_⟩
+    have auth : authenticationTranscript c' = c'.transcript := by
+      simp [authenticationTranscript, response]
+    have content : Tls.signedContent Tls.clientCvContext
+        (Tls.transcriptHash (env.hashFns c'.hash).hash msgs) = cvContent k c' cfg.side := by
+      simp [Tls.signedContent, Tls.clientCvContext, Tls.transcriptHash, cvContent, client, text,
+        auth, tx, agrees.hashFns, hmsgs]
+    simp only [Bool.false_eq_true, ↓reduceIte, Tls.AuthContext.msgs]
+    rw [content, sigEq]
+    exact signsOk _
+
 #print axioms LabeledRun.serverVerifyEventOk
+#print axioms lastClientCertificate
+#print axioms LabeledRun.clientVerifyEventOk
 
 end TlsEngine
