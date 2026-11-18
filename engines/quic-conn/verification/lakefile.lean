@@ -3,6 +3,7 @@ open Lake DSL
 
 require protoQuicSpec from "../../../protocols/quic/verification/spec"
 require protoTlsSpec from "../../../protocols/tls/verification/spec"
+require tlsSpec from "../../tls/verification"
 
 package quicConnectionProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -14,6 +15,10 @@ package quicConnectionProofs where
 @[default_target] lean_lib QuicConnProgress
 @[default_target] lean_lib QuicConnMemory
 @[default_target] lean_lib QuicConnProtocol
+
+-- RFC 9001: the connection's side of the TLS interface
+-- (engines/tls/verification/TlsQuicInterface.lean) and their agreement.
+@[default_target] lean_lib QuicTlsFit
 
 -- The packet-number decoder as it was before it used the shared
 -- SerialArithmetic.Quic.appendixCandidate, its equivalence with it, and the

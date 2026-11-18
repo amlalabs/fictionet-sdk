@@ -419,9 +419,9 @@ theorem retry_total (s : Machine) (peer token : List UInt8) (retained : s.phase 
   classical
   by_cases taken : s.role = .client ∧ s.phase = .handshaking ∧ s.retryId = none ∧
       s.authenticated = false ∧ token ≠ [] ∧ peer.length ≤ 20 ∧ peer ≠ s.originalId ∧
-      token.length ≤ s.config.maxUdpPayload
-  · obtain ⟨client, phase, first, before, nonempty, cid, distinct, fits⟩ := taken
-    exact ⟨_, _, .retry client phase first before nonempty cid distinct fits⟩
+      token.length ≤ s.config.maxUdpPayload ∧ s.discarded .initial = false
+  · obtain ⟨client, phase, first, before, nonempty, cid, distinct, fits, kept⟩ := taken
+    exact ⟨_, _, .retry client phase first before nonempty cid distinct fits kept⟩
   · exact ⟨_, _, .noRetry retained taken⟩
 
 /-- An ICMP report about any address, payload size and quoted packet is taken

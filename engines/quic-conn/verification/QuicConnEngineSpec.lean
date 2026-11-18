@@ -90,7 +90,7 @@ assumed, not proved.
 | 9001 4, 4.1.3 | CRYPTO retransmits at original encryption level with the same keys; reject extension of an old receive level and unconsumed old data on level change | `OldLevelFrame`, `FrameFail.oldLevel`, `Step.unreadRead`, `Step.unreadWrite` |
 | 9001 4.8 | Every TLS alert is fatal | `Step.alert` |
 | 9001 4.9 | New CRYPTO at highest available level; old level only ACK, PADDING and CRYPTO retransmission | `OldLevelFrame`, `Step.write`, `Step.send` |
-| 9001 4.9.1 | Client discards Initial keys on first Handshake send; server on Handshake success; no later Initial sends | `recordSend`, `recordReceive`, `discard` |
+| 9001 4.9.1 | Client discards Initial keys on first Handshake send; server on Handshake success; no later Initial sends; a later Retry cannot restore them | `recordSend`, `recordReceive`, `discard`, `Step.retry` (`initialKept`); proved: `TlsFit.run_discarded_keys` (QuicTlsFit.lean) |
 | 9001 4.9.2 | Discard Handshake keys on confirmation | `Step.completeServer`, `FrameStep.handshakeDone`, `FrameStep.ackConfirms` |
 | 9001 5.6, 5.7 | Never decrypt zero-RTT or decrypt one-RTT before completion | `Routable` |
 | 9001 4.6.2, 4.9.3, 9.2 | No 0-RTT is offered, accepted or processed, so no 0-RTT keys are held and its replay and stream-reset duties never arise | `Space` (no 0-RTT space), `Routable`, `Step.send` |
@@ -2541,10 +2541,14 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- token, keeps its packet numbers and derives new Initial keys. The token
   -- alone must fit the locally supported UDP payload (section 14.1); the
   -- endpoint additionally checks the complete Retry packet and integrity tag.
+  -- RFC 9001 section 4.9.1: once a client has sent a Handshake packet it has
+  -- discarded its Initial keys and ignores outstanding Initial packets, so a
+  -- Retry can no longer bring Initial keys back (`initialKept`).
   | retry (client : s.role = .client) (phase : s.phase = .handshaking)
       (first : s.retryId = none) (beforeServer : s.authenticated = false)
       (nonemptyToken : token ≠ []) (cid : peer.length ≤ 20) (distinct : peer ≠ s.originalId)
-      (tokenFits : token.length ≤ s.config.maxUdpPayload) :
+      (tokenFits : token.length ≤ s.config.maxUdpPayload)
+      (initialKept : s.discarded .initial = false) :
       Step s (.retry peer token) [.recoveryDiscard .initial]
         { s with
           peerId := peer, initialId := peer, retryId := some peer, token := token,
@@ -2558,7 +2562,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   | noRetry (retained : s.phase ≠ .closed)
       (ignored : ¬ (s.role = .client ∧ s.phase = .handshaking ∧ s.retryId = none ∧
         s.authenticated = false ∧ token ≠ [] ∧ peer.length ≤ 20 ∧ peer ≠ s.originalId ∧
-        token.length ≤ s.config.maxUdpPayload)) :
+        token.length ≤ s.config.maxUdpPayload ∧ s.discarded .initial = false)) :
       Step s (.retry peer token) [] s
   -- RFC 9000 sections 8.2.4 and 9.3.2: path validation for an address may be
   -- abandoned (a timer of three PTOs is RECOMMENDED); the endpoint "MUST revert
