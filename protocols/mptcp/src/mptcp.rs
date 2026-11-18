@@ -14,7 +14,7 @@ use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 /// The TCP option kind every MPTCP option has.
 pub const KIND: u8 = 30;
@@ -148,6 +148,20 @@ impl Sequence {
             Self::Long(_) => 8,
         }
     }
+
+    fn acknowledgment_width(field: Option<Self>) -> u8 {
+        match field {
+            Some(sequence) => sequence.width(),
+            None => 0,
+        }
+    }
+
+    fn push_byte(&mut self, byte: u8) {
+        match self {
+            Self::Short(value) => *value = (*value << 8) | u32::from(byte),
+            Self::Long(value) => *value = (*value << 8) | u64::from(byte),
+        }
+    }
 }
 
 /// A DSS mapping. The checksum is present only when negotiated.
@@ -165,6 +179,19 @@ pub struct Dss {
     pub data_ack: Option<Sequence>,
     pub mapping: Option<Mapping>,
     pub data_fin: bool,
+}
+
+impl Dss {
+    fn valid_fin(&self) -> bool {
+        if self.data_fin {
+            match self.mapping {
+                Some(mapping) => mapping.data_level_length != 0,
+                None => false,
+            }
+        } else {
+            true
+        }
+    }
 }
 
 /// Network order address octets, whose family is determined by Length.
@@ -291,7 +318,7 @@ impl MptcpOption {
                 out.put(&hmac)?;
             }
             Self::Dss(d) => {
-                if d.data_fin && d.mapping.is_none() {
+                if !d.valid_fin() {
                     return Err(Error::Value);
                 }
                 let mut flags = if d.data_fin { DSS_DATA_FIN } else { 0 };
@@ -418,8 +445,12 @@ impl Parser {
                 _ => return Err(Error::Length),
             }),
             subtype::DSS => {
-                let data_ack = (flags & DSS_ACK != 0).then(|| seq(flags & DSS_LONG_ACK != 0));
-                let ack_len = data_ack.map_or(0, Sequence::width);
+                let data_ack = if flags & DSS_ACK != 0 {
+                    Some(seq(flags & DSS_LONG_ACK != 0))
+                } else {
+                    None
+                };
+                let ack_len = Sequence::acknowledgment_width(data_ack);
                 let has_mapping = flags & DSS_MAPPING != 0;
                 let dsn = seq(flags & DSS_LONG_DSN != 0);
                 let base = 4u8.saturating_add(ack_len);
@@ -434,15 +465,20 @@ impl Parser {
                 if data_fin && !has_mapping {
                     return Err(Error::Value);
                 }
-                MptcpOption::Dss(Dss {
-                    data_ack,
-                    data_fin,
-                    mapping: has_mapping.then_some(Mapping {
+                let mapping = if has_mapping {
+                    Some(Mapping {
                         data_sequence_number: dsn,
                         subflow_sequence_number: 0,
                         data_level_length: 0,
                         checksum,
-                    }),
+                    })
+                } else {
+                    None
+                };
+                MptcpOption::Dss(Dss {
+                    data_ack,
+                    data_fin,
+                    mapping,
                 })
             }
             subtype::ADD_ADDR => {
@@ -550,12 +586,12 @@ impl Parser {
                 *slot = byte;
             }
             MptcpOption::Dss(d) => {
-                let ack_len = d.data_ack.map_or(0, Sequence::width);
+                let ack_len = Sequence::acknowledgment_width(d.data_ack);
                 if pos < ack_len {
                     let Some(ack) = &mut d.data_ack else {
                         return Err(Error::Length);
                     };
-                    ack.step(Time(0), &mut Piece::new([byte]));
+                    ack.push_byte(byte);
                 } else {
                     let Some(m) = &mut d.mapping else {
                         return Err(Error::Length);
@@ -563,8 +599,7 @@ impl Parser {
                     let pos = pos.saturating_sub(ack_len);
                     let width = m.data_sequence_number.width();
                     if pos < width {
-                        m.data_sequence_number
-                            .step(Time(0), &mut Piece::new([byte]));
+                        m.data_sequence_number.push_byte(byte);
                     } else if pos < width.saturating_add(4) {
                         m.subflow_sequence_number =
                             (m.subflow_sequence_number << 8) | u32::from(byte);
@@ -639,7 +674,7 @@ impl Parser {
             0 if byte != KIND => return Err(Error::Kind),
             0 => {}
             1 => {
-                if !(3..=40).contains(&byte) {
+                if (byte < 3) | (byte > MAX_LEN as u8) {
                     return Err(Error::Length);
                 }
                 self.length = byte;
@@ -986,7 +1021,8 @@ impl Encoder {
             return Err(Error::Length);
         };
         target.copy_from_slice(bytes);
-        self.length = u8::try_from(end).map_err(|_| Error::Length)?;
+        // The successful range check bounds end by the 40-byte array.
+        self.length = end as u8;
         Ok(())
     }
 
@@ -1023,11 +1059,7 @@ impl SM<u8> for Sequence {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut did = false;
         while let Some(byte) = inputs.next() {
-            match self {
-                Self::Short(value) => *value = (*value << 8) | u32::from(byte),
-                Self::Long(value) => *value = (*value << 8) | u64::from(byte),
-            }
-
+            self.push_byte(byte);
             did = true;
         }
         if did { Some(now) } else { None }
@@ -1157,7 +1189,11 @@ mod tests {
                                     mapping: Some(Mapping {
                                         data_sequence_number: dsn,
                                         subflow_sequence_number: !n as u32,
-                                        data_level_length: n as u16,
+                                        data_level_length: if data_fin {
+                                            (n as u16).max(1)
+                                        } else {
+                                            n as u16
+                                        },
                                         checksum,
                                     }),
                                 }),
@@ -1311,6 +1347,18 @@ mod tests {
             data_fin: true,
         });
         assert!(value.emitter(&[]).is_err());
+        let infinite = Mapping {
+            data_sequence_number: Sequence::Long(1),
+            subflow_sequence_number: 1,
+            data_level_length: 0,
+            checksum: None,
+        };
+        let value = MptcpOption::Dss(Dss {
+            data_ack: None,
+            mapping: Some(infinite),
+            data_fin: true,
+        });
+        assert!(matches!(value.emitter(&[]), Err(Error::Value)));
         assert!(same_however_cut(MptcpOption::parser, &[KIND, 4, 0x20, DSS_DATA_FIN]).is_err());
         for flags in [DSS_LONG_ACK, DSS_LONG_DSN, DSS_LONG_ACK | DSS_LONG_DSN] {
             assert!(same_however_cut(MptcpOption::parser, &[KIND, 4, 0x20, flags]).is_ok());
