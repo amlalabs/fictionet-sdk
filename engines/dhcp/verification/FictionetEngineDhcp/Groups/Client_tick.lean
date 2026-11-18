@@ -2,17 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.LIMIT
-public import FictionetEngineDhcp.Groups.Answer
-public import FictionetEngineDhcp.Groups.Action
-public import FictionetEngineDhcp.Groups.Observation
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.Client_within
 public import FictionetEngineDhcp.Groups.Client_fire_ordinary
-public import FictionetEngineDhcp.Groups.Client_drain
-public import FictionetEngineDhcp.Groups.Client_renewable
-public import FictionetEngineDhcp.Groups.Client_probe
-public import FictionetEngineDhcp.Groups.Client_receive
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,52 +47,5 @@ def Client.tick
           { self with now := i2 } entropy
       ok (true, self1)
   else ok (false, self)
-
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::step]:
-    Source: 'engines/dhcp/src/lib.rs'
-    Visibility: public -/
-def Client.step
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (action : Action B) :
-  Result ((Observation B) × (Client B OFFERS OUT))
-  := do
-  match action with
-  | Action.Tick elapsed =>
-    let (b, self1) ←
-      Client.tick coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy elapsed
-    if b
-    then ok (Observation.Consumed, self1)
-    else ok (Observation.Refused, self1)
-  | Action.Receive message =>
-    let (o, self1) ←
-      Client.receive coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        EntropyInst self entropy message
-    match o with
-    | none => ok (Observation.Consumed, self1)
-    | some _ => ok (Observation.Blocked o, self1)
-  | Action.Probe address result =>
-    let (a, self1) ←
-      Client.probe coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy address result
-    match a with
-    | Answer.Consumed => ok (Observation.Consumed, self1)
-    | Answer.Busy => ok (Observation.Blocked none, self1)
-    | Answer.Refused => ok (Observation.Refused, self1)
-  | Action.Command command =>
-    let (a, self1) ←
-      Client.command coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        EntropyInst self entropy command
-    match a with
-    | Answer.Consumed => ok (Observation.Consumed, self1)
-    | Answer.Busy => ok (Observation.Busy, self1)
-    | Answer.Refused => ok (Observation.Refused, self1)
-  | Action.Drain =>
-    let (o, self1) ←
-      Client.drain coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy
-    ok (Observation.Output o, self1)
 
 end fictionet_engine_dhcp

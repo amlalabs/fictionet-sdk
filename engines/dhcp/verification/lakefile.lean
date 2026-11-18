@@ -90,6 +90,9 @@ package dhcpEngineSpec where
 /-- Which option values are configuration parameters (`values::valid`). -/
 @[default_target] lean_lib DhcpClientValid
 
+/-- A received message's configuration parameters (`parameter_in`). -/
+@[default_target] lean_lib DhcpClientParameter
+
 /-- `Received::new`: the engine takes exactly the deliverable payloads. -/
 @[default_target] lean_lib DhcpClientReceived
 

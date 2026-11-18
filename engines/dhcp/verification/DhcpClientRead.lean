@@ -249,7 +249,7 @@ theorem client_locate_spec (hb : AsBytes inst bytes) (s : Client B OFFERS OUT)
       | .At pos n => pos.val + n.val ≤ (bytes m.payload).val.length ∧
           Dhcp.collect (instsOf bytes m) (DhcpRead.ofW code) =
             some (DhcpValues.area (bytes m.payload).val pos.val (pos.val + n.val))
-      | .Held n => Dhcp.collect (instsOf bytes m) (DhcpRead.ofW code) =
+      | .Held n => n.val ≤ sc.val.length ∧ Dhcp.collect (instsOf bytes m) (DhcpRead.ofW code) =
           some ((sc.val.take n.val).map DhcpRead.ofW)
       | .NoRoom => False := by
   obtain ⟨r, out', hloc, hlen, hv⟩ := DhcpIndex.locate_spec (bytes m.payload)
@@ -299,7 +299,7 @@ theorem word_spec (hb : AsBytes inst bytes) (s : Client B OFFERS OUT) (m : Recei
         (by rw [hd]; simp; omega)
       refine ⟨some w, sc, ?_, hlen, ?_⟩
       · simp [hn, values_be32_eq, hw]
-      · rw [hv]
+      · rw [hv.2]
         have hl4 : (List.map DhcpRead.ofW (List.take n.val sc.val)).length = 4 := by
           simp; omega
         simp only [wordOf, hl4, ↓reduceIte, Option.map_some, Option.some.injEq]
@@ -308,7 +308,7 @@ theorem word_spec (hb : AsBytes inst bytes) (s : Client B OFFERS OUT) (m : Recei
         rfl
     · refine ⟨none, sc, ?_, hlen, ?_⟩
       · simp
-      · rw [hv]
+      · rw [hv.2]
         have hl4 : (List.map DhcpRead.ofW (List.take n.val sc.val)).length ≠ 4 := by
           simp; omega
         simp only [wordOf, hl4, ↓reduceIte]

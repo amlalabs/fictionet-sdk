@@ -844,7 +844,7 @@ theorem option_spec (sl : Slice U8) (ov : dhcp.Overload) (code : U8) (out : Slic
     ∃ r out', dhcp.option sl ov code out = ok (r, out') ∧ out'.val.length = out.val.length ∧
       match r with
       | .Absent => Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) = none
-      | .Held n => Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) =
+      | .Held n => n.val ≤ out'.val.length ∧ Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) =
           some ((out'.val.take n.val).map ofW)
       | .NoRoom => False := by
   unfold dhcp.option
@@ -884,7 +884,8 @@ theorem option_spec (sl : Slice U8) (ov : dhcp.Overload) (code : U8) (out : Slic
     | some v =>
       have hv := hh3.value
       rw [hc] at hv
-      simp only [Option.isSome_some, ↓reduceIte, hv, Option.getD_some]
+      simp only [Option.isSome_some, ↓reduceIte, hv, Option.getD_some, and_true]
+      exact hh3.room
 
 #print axioms option_spec
 
