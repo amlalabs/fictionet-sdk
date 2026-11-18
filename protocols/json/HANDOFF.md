@@ -154,6 +154,7 @@
 | `Runtime.canonical_decode_wire_unambiguous`, `Runtime.canonical_decode_rfc_text`, `Runtime.general_decode_rfc_text` | All independent canonical derivations for a successfully decoded canonical wire have one source-order value. Both successful modes refine RFC 8259 JSON text on the same bytes. |
 | `Runtime.child_refusal_name_work`, `Runtime.step_refusal_name_work`, `Runtime.document_refusal_name_work_bound` | Terminal comparison work follows the actual predecessor lookup. Including continuations, a refused input requires at most `(input bytes + 1) * (min(node slots, member limit) + 1) * (string-byte limit + 1)` scalar comparison rounds. |
 | `Runtime.document_index_depth`, `Runtime.indexed_root_fits`, `Runtime.indexed_root_within` | Each returned container's actual ancestry stays inside the configured depth. Every indexed value satisfies the bounded profile, including decoded name and string budgets, member count and sorted names. Disjoint sibling footprints bound the recursive node count by the fixed capacity. |
+| `Runtime.DocumentTokens.scalar_value` | For either mode, a scalar meaning of the actual input token trace equals the value in the returned root slot. |
 
 The independent spec examples cover a nested canonical object, escaped and
 literal Unicode, disallowed scalar values, duplicate names, exponent
@@ -185,7 +186,8 @@ consumes `-1.25e-3` as `-125 × 10⁻⁵` before a closing bracket.
 `DocumentTranslatedExamples.lean` proves that the public translated canonical
 decoder accepts `[]` with exactly one occupied row and full root span,
 that its indexed value is the empty array and the exact encoder payload is
-`[]`, and that the same decoder refuses `[` with `Syntax`.
+`[]`, and that the same decoder refuses `[` with `Syntax`. Its source trace
+contains exactly the opening and closing bracket tokens.
 `GeneralNumberRootExamples.lean` proves that the public general decoder reads
 `-12.50E+01` as exact −125 and `-0.000E+999` as zero, each in one occupied slot.
 
@@ -373,14 +375,16 @@ repeat logs, both Linux assembly targets and LLVM remarks are under
 | `004086219a` | Verify one-slot public decoding of canonical number and string roots. |
 | `d12777c1b4` | Verify scalar round trips, general number completeness and refusal comparison bounds. |
 | `7464074d26` | Verify that canonical execution supplies the independent wire grammar. |
+| `d755de0c29` | Verify the general wire grammar and rerun the reference benchmarks. |
+| `e7c303b7ef` | Prove depth, string, member and distinct-node bounds on the returned value. |
 
 ## Open
 
-1. Connect the canonical wire-derived value to the same value in the returned
+1. Connect wire-derived container values to the same values in the returned
    index. For general mode, prove recursive agreement up to `Equivalent`
    object permutations per RFC 7493 §2.3. The original-wire lexer and
-   structural grammar soundness in both modes, decoded-name distinctness on
-   the index, recursive indexed-value bounds and bounded scalar completeness
+   structural grammar soundness in both modes, wire-to-index agreement for
+   scalar roots, decoded-name distinctness and recursive indexed-value bounds
    are proved.
 2. Prove public decoder completeness for all accepted inputs in the
    independent bounded grammar. Then compose with exact recursive encoder
