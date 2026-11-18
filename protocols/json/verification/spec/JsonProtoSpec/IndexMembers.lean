@@ -1,6 +1,6 @@
 module
 
-public import JsonProtoSpec.MemberInvariant
+public import JsonProtoSpec.SiblingChain
 
 @[expose] public section
 
@@ -8,26 +8,44 @@ namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
-/-- An array appends only after its occupied last child. The empty array
-starts with both links unset and no children. -/
-def ArrayTail {capacity : Usize} (index : parse.Index capacity) (owner : Usize) (container : Node) : Prop :=
-  container.members.val < index.len.val ∧
-  if container.last = NO_NODE then container.first = NO_NODE ∧ container.members.val = 0
-  else OwnedChild index owner container.last ∧
-    ∃ node, readNode index container.last = ok node ∧ node.next = NO_NODE
+/-- A nonobject row uses an occupied sibling chain in allocation order.
+Array elements are appended in source order and scalar rows start empty. -/
+def ArrayChildren {capacity : Usize} (index : parse.Index capacity) (owner : Usize) (container : Node) : Prop :=
+  container.members.val < index.len.val ∧ ∃ slots,
+    SiblingChain index container.first slots ∧ container.last = lastSiblingSlot slots ∧
+    container.members.val = slots.length ∧ slots.Pairwise (fun left right => left.val < right.val) ∧
+    ∀ slot ∈ slots, OwnedChild index owner slot
+
+theorem ArrayChildren.terminal {capacity : Usize} {index : parse.Index capacity} {owner : Usize}
+    {node : Node} (array : ArrayChildren index owner node) :
+    if node.last = NO_NODE then node.first = NO_NODE ∧ node.members.val = 0
+    else OwnedChild index owner node.last ∧ ∃ child, readNode index node.last = ok child ∧ child.next = NO_NODE := by
+  obtain ⟨_, slots, chain, last, count, _, occupied⟩ := array
+  by_cases empty : slots = []
+  · subst slots
+    have sentinel : node.last = NO_NODE := last
+    rw [ite_eq_left sentinel]
+    exact ⟨chain.first_eq, count⟩
+  · have inChain : lastSiblingSlot slots ∈ slots := by
+      rw [lastSiblingSlot, List.getLast?_eq_some_getLast empty]
+      exact List.getLast_mem empty
+    have atLast := occupied _ inChain
+    have present := slot_not_sentinel_of_lt atLast.2.1
+    rw [last, ite_eq_right present]
+    exact ⟨atLast, chain.last_read empty⟩
 
 def ContainerMembers {capacity : Usize} (input : Slice U8) (index : parse.Index capacity)
     (membersMax : Nat) (slot : Usize) (node : Node) : Prop :=
   match node.kind with
   | .Object => ∃ members, ObjectMembers input index slot node members ∧ members.length ≤ membersMax
-  | _ => ArrayTail index slot node
+  | _ => ArrayChildren index slot node
 
 /-- The configured index bound and member invariants of every occupied
 container, including those already closed. -/
 def IndexMembers {capacity : Usize} (input : Slice U8) (index : parse.Index capacity) (membersMax : Nat) : Prop :=
   index.len.val ≤ capacity.val ∧ ∀ slot node, slot.val < index.len.val →
     readNode index slot = ok node → (node.parent = NO_NODE ∨ node.parent.val < slot.val) ∧
-      ContainerMembers input index membersMax slot node
+      (node.parent = NO_NODE → node.next = NO_NODE) ∧ ContainerMembers input index membersMax slot node
 
 structure SameContainer (before after : Node) : Prop where
   kind : after.kind = before.kind
@@ -43,7 +61,8 @@ structure MemberFrame {capacity : Usize} (index next : parse.Index capacity) (ed
   length : index.len.val ≤ next.len.val
   read : ∀ slot node, slot.val < index.len.val → readNode index slot = ok node →
     ∃ changed, readNode next slot = ok changed ∧ changed.name = node.name ∧
-      changed.parent = node.parent ∧ (node.parent ≠ edited → changed.next = node.next) ∧
+      changed.parent = node.parent ∧
+      (node.parent ≠ edited ∨ node.parent = NO_NODE → changed.next = node.next) ∧
       (slot ≠ edited → SameContainer node changed)
 
 theorem MemberFrame.trans {capacity : Usize} {first middle last : parse.Index capacity}
@@ -111,37 +130,35 @@ private theorem object_transport {capacity : Usize} {input : Slice U8} {index ne
     have same := ok_injective (foundRead.symm.trans childRead)
     subst found
     obtain ⟨changed, read, sameName, _, sameTail, _⟩ := frame.read slot child occupied childRead
-    exact ⟨changed, read, sameName, sameTail (ownerEq.symm ▸ different)⟩)
+    exact ⟨changed, read, sameName, sameTail (.inl (ownerEq.symm ▸ different))⟩)
   exact ⟨metadata.first ▸ chain, metadata.last.trans object.last,
     metadata.count ▸ object.count, object.ordered,
     fun entry inside => (object.owned entry inside).transport frame⟩
 
 private theorem array_transport {capacity : Usize} {index next : parse.Index capacity}
     {owner edited : Usize} {node updated : Node}
-    (array : ArrayTail index owner node) (frame : MemberFrame index next edited)
+    (array : ArrayChildren index owner node) (frame : MemberFrame index next edited)
     (different : owner ≠ edited) (metadata : SameContainer node updated) :
-    ArrayTail next owner updated := by
-  obtain ⟨count, array⟩ := array
-  refine ⟨metadata.count ▸ count.trans_le frame.length, ?_⟩
-  rw [metadata.last]
-  by_cases empty : node.last = NO_NODE
-  · rw [ite_eq_left empty] at array ⊢
-    exact ⟨metadata.first.trans array.1, metadata.count ▸ array.2⟩
-  · rw [ite_eq_right empty] at array ⊢
-    obtain ⟨owned, found, read, sentinel⟩ := array
-    have transported := owned.transport frame
-    obtain ⟨_, occupied, child, childRead, ownerEq⟩ := owned
-    have same := ok_injective (childRead.symm.trans read)
-    subst child
-    obtain ⟨changed, foundRead, _, _, sameTail, _⟩ := frame.read node.last found occupied read
-    exact ⟨transported, changed, foundRead, (sameTail (ownerEq.symm ▸ different)).trans sentinel⟩
+    ArrayChildren next owner updated := by
+  obtain ⟨count, slots, chain, last, length, order, owned⟩ := array
+  refine ⟨metadata.count ▸ count.trans_le frame.length, slots, ?_, metadata.last.trans last,
+    metadata.count ▸ length, order, fun slot present => (owned slot present).transport frame⟩
+  rw [metadata.first]
+  apply chain.transport
+  intro slot present child childRead
+  obtain ⟨_, occupied, prior, priorRead, ownerEq⟩ := owned slot present
+  have same := ok_injective (priorRead.symm.trans childRead)
+  subst prior
+  obtain ⟨changed, found, _, _, sameTail, _⟩ := frame.read slot child occupied childRead
+  exact ⟨changed, found, sameTail (.inl (ownerEq.symm ▸ different))⟩
 
 theorem IndexMembers.after_frame {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {edited : Usize} (before : IndexMembers input index membersMax) (frame : MemberFrame index next edited)
     (bounded : next.len.val ≤ capacity.val)
     (supplied : ∀ slot node, slot.val < next.len.val → readNode next slot = ok node →
       (slot = edited ∨ index.len.val ≤ slot.val) →
-        (node.parent = NO_NODE ∨ node.parent.val < slot.val) ∧ ContainerMembers input next membersMax slot node) :
+        (node.parent = NO_NODE ∨ node.parent.val < slot.val) ∧ (node.parent = NO_NODE → node.next = NO_NODE) ∧
+          ContainerMembers input next membersMax slot node) :
     IndexMembers input next membersMax := by
   refine ⟨bounded, ?_⟩
   intro slot node occupied read
@@ -150,19 +167,22 @@ theorem IndexMembers.after_frame {capacity : Usize} {input : Slice U8} {index ne
   · have earlier : slot.val < index.len.val := by omega
     have different : slot ≠ edited := fun same => changed (.inl same)
     obtain ⟨prior, found⟩ := node_room (index := index) (earlier.trans_le before.1)
-    obtain ⟨updated, updatedRead, _, sameParent, _, metadata⟩ := frame.read slot prior earlier found
+    obtain ⟨updated, updatedRead, _, sameParent, sameNext, metadata⟩ := frame.read slot prior earlier found
     have same := ok_injective (updatedRead.symm.trans read)
     subst updated
     have facts := metadata different
-    have ⟨priorParent, priorMembers⟩ := before.2 slot prior earlier found
-    refine ⟨sameParent ▸ priorParent, ?_⟩
-    unfold ContainerMembers at priorMembers ⊢
-    rw [facts.kind]
-    cases kind : prior.kind <;> simp only [kind] at priorMembers ⊢
-    case Object =>
-      obtain ⟨members, object, within⟩ := priorMembers
-      exact ⟨members, object_transport object frame different facts, within⟩
-    all_goals exact array_transport priorMembers frame different facts
+    have ⟨priorParent, priorRoot, priorMembers⟩ := before.2 slot prior earlier found
+    refine ⟨sameParent ▸ priorParent, ?_, ?_⟩
+    · intro root
+      have parent := sameParent.symm.trans root
+      exact (sameNext (.inr parent)).trans (priorRoot parent)
+    · unfold ContainerMembers at priorMembers ⊢
+      rw [facts.kind]
+      cases kind : prior.kind <;> simp only [kind] at priorMembers ⊢
+      case Object =>
+        obtain ⟨members, object, within⟩ := priorMembers
+        exact ⟨members, object_transport object frame different facts, within⟩
+      all_goals exact array_transport priorMembers frame different facts
 
 theorem empty_container_members {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
     {slot : Usize} {node : Node} (occupied : slot.val < index.len.val)
@@ -173,12 +193,13 @@ theorem empty_container_members {capacity : Usize} {input : Slice U8} {index : p
   case Object => exact ⟨[], ObjectMembers.empty input index slot node first last count, Nat.zero_le _⟩
   all_goals
     have nonempty : 0 < index.len.val := by omega
-    exact ⟨by simpa [count] using nonempty, by simp [last, first, count]⟩
+    exact ⟨by simpa [count] using nonempty, [], first ▸ .empty, last, count, .nil, by simp⟩
 
 theorem IndexMembers.after_push {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {slot : Usize} {node : Node} (before : IndexMembers input index membersMax)
     (pushed : parse.Index.push index node = ok (.Ok slot, next))
     (first : node.first = NO_NODE) (last : node.last = NO_NODE) (count : node.members.val = 0)
+    (sibling : node.next = NO_NODE)
     (parent : node.parent = NO_NODE ∨ node.parent.val < index.len.val) :
     IndexMembers input next membersMax := by
   obtain ⟨slotEq, more, bound, newRead, previousReads⟩ := push_reads pushed
@@ -195,7 +216,7 @@ theorem IndexMembers.after_push {capacity : Usize} {input : Slice U8} {index nex
   subst current
   have same := ok_injective (newRead.symm.trans read)
   subst found
-  exact ⟨slotEq ▸ parent, empty_container_members occupied first last count⟩
+  exact ⟨slotEq ▸ parent, fun _ => sibling, empty_container_members occupied first last count⟩
 
 theorem IndexMembers.empty (input : Slice U8) (capacity : Usize) (membersMax : Nat) :
     IndexMembers input ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩ membersMax := by
@@ -219,6 +240,12 @@ theorem IndexMembers.after_link {capacity : Usize} {input : Slice U8} {index nex
       readNode next other = ok (if previous ≠ NO_NODE ∧ other = previous then
         {original with next := added} else original)) :
     IndexMembers input next membersMax ∧ MemberFrame index next owner := by
+  have ownerPresent := slot_not_sentinel_of_lt ownerOccupied
+  have childOwner : ∀ {row : Node}, row.parent = owner →
+      ¬(row.parent ≠ owner ∨ row.parent = NO_NODE) := by
+    intro row parent
+    rw [parent]
+    exact fun impossible => impossible.elim (fun same => same rfl) ownerPresent
   have frame : MemberFrame index next owner := by
     refine ⟨by simp [length], ?_⟩
     intro slot node _ read
@@ -232,13 +259,14 @@ theorem IndexMembers.after_link {capacity : Usize} {input : Slice U8} {index nex
       have same := ok_injective (read.symm.trans childRead)
       subst node
       obtain ⟨successor, child⟩ := inserted
-      exact ⟨_, child, rfl, rfl, fun different => (different childParent).elim, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+      exact ⟨_, child, rfl, rfl, fun different => (childOwner childParent different).elim,
+        fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
     have stays := others slot node atOwner atAdded read
     by_cases atPrevious : previous ≠ NO_NODE ∧ slot = previous
     · rw [ite_eq_left atPrevious] at stays
       have same := ok_injective (read.symm.trans (atPrevious.2 ▸ (predInfo atPrevious.1).1))
       subst node
-      exact ⟨_, stays, rfl, rfl, fun different => (different (predInfo atPrevious.1).2).elim,
+      exact ⟨_, stays, rfl, rfl, fun different => (childOwner (predInfo atPrevious.1).2 different).elim,
         fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
     · rw [ite_eq_right atPrevious] at stays
       exact ⟨node, stays, rfl, rfl, fun _ => rfl, fun _ => .refl _⟩
@@ -248,8 +276,38 @@ theorem IndexMembers.after_link {capacity : Usize} {input : Slice U8} {index nex
   · subst slot
     have now := ok_injective (read.symm.trans parentRead)
     subst node
-    exact ⟨sameParent ▸ (before.2 owner container ownerOccupied ownerRead).1, containerMembers⟩
+    obtain ⟨parent, root, _⟩ := before.2 owner container ownerOccupied ownerRead
+    exact ⟨sameParent ▸ parent, fun sentinel => sameTail.trans (root (sameParent.symm.trans sentinel)),
+      containerMembers⟩
   · simp only [length] at occupied
+    omega
+
+/-- A returned index has finite child chains and each child belongs to the
+slot being traversed. Child slots were allocated strictly after their parent. -/
+theorem IndexMembers.children {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
+    (known : IndexMembers input index membersMax) {owner : Usize} {node : Node}
+    (occupied : owner.val < index.len.val) (read : readNode index owner = ok node) :
+    ∃ children, SiblingChain index node.first children ∧ ∀ child ∈ children, OwnedChild index owner child := by
+  have controls := (known.2 owner node occupied read).2.2
+  unfold ContainerMembers at controls
+  cases kind : node.kind <;> simp only [kind] at controls
+  case Object =>
+    obtain ⟨members, object, _⟩ := controls
+    refine ⟨members.map Prod.fst, object.chain.sibling_chain, ?_⟩
+    intro child inside
+    obtain ⟨entry, member, rfl⟩ := List.mem_map.mp inside
+    exact object.owned entry member
+  all_goals
+    obtain ⟨_, children, chain, _, _, _, owned⟩ := controls
+    exact ⟨children, chain, owned⟩
+
+theorem IndexMembers.root_links {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
+    (known : IndexMembers input index membersMax) (present : 0 < index.len.val)
+    {root : Node} (read : readNode index 0#usize = ok root) : root.parent = NO_NODE ∧ root.next = NO_NODE := by
+  obtain ⟨parent, sibling, _⟩ := known.2 0#usize root present read
+  rcases parent with sentinel | impossible
+  · exact ⟨sentinel, sibling sentinel⟩
+  · have zero : root.parent.val < 0 := impossible
     omega
 
 end JsonProtoSpec.Runtime
