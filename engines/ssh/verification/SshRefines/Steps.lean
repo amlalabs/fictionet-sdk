@@ -26,8 +26,9 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (m : Model B N M 
   identValid : ∀ v, wi.ident_valid w v = ok (c.codec.identificationValid (ident m v))
   offer : ∀ e : Std.U64, ∃ k, wi.offer w e = ok k ∧ kex m k = c.offer e.val
   cookie : ∀ i : Std.U64, ∃ b, wi.cookie w i = ok b ∧ m.bytes b = c.crypto.cookie i.val
-  cloneMaterial : ∀ x, ∃ y, wi.clone_material w x = ok y ∧ m.material y = m.material x
-  cloneBytes : ∀ b, ∃ b', bi.corecloneCloneInst.clone b = ok b' ∧ m.bytes b' = m.bytes b
+  -- A clone is a second handle to the same value.
+  cloneMaterial : ∀ x, wi.clone_material w x = ok x
+  cloneBytes : ∀ b, bi.corecloneCloneInst.clone b = ok b
 
 /-- A translated observation as the spec's. -/
 def observation (m : Model B N M A) (c : SshSpec.Config) :

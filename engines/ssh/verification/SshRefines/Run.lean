@@ -129,7 +129,7 @@ theorem offer_lengths : (config.offer 0).kexAlgs.length ≤ 2 ^ 32 - 1 := by dec
 
 theorem laws : Laws bytesInst worldInst model config () := by
   refine ⟨⟨[], rfl, rfl⟩, ⟨_, rfl, by simp [ident, model]⟩, fun v => by simp [worldInst, ident, model],
-    fun e => ⟨_, rfl, ?_⟩, fun i => ⟨_, rfl, rfl⟩, fun x => ⟨x, rfl, rfl⟩, fun b => ⟨b, rfl, rfl⟩⟩
+    fun e => ⟨_, rfl, ?_⟩, fun i => ⟨_, rfl, rfl⟩, fun x => rfl, fun b => rfl⟩
   simp only [kexOf, kex, model]
   simp [config, SshSpec.Satisfiable.offer, vecOf_val, u32]
 

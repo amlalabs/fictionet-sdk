@@ -42,8 +42,7 @@ theorem material_copy_spec (bi : world.Bytes B) (wi : world.World W B N M)
   cases x with
   | none => exact ⟨none, rfl, rfl⟩
   | some x =>
-    obtain ⟨y, hy, hyv⟩ := laws.cloneMaterial x
-    exact ⟨some y, by simp [hy], by simp [hyv]⟩
+    exact ⟨some x, by simp [laws.cloneMaterial x], rfl⟩
 
 theorem emit_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
