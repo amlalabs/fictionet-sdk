@@ -2,11 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
-public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineTls.Groups.transport_Effect
 public import FictionetEngineTls.Groups.transport_ReadState
-public import FictionetEngineTls.Groups.transport_SendCursor_new
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,32 +34,5 @@ def transport.Transport.push_terminal
   match r with
   | core.result.Result.Ok _ => ok output1
   | core.result.Result.Err _ => fail panic
-
-/-- [fictionet_engine_tls::transport::{fictionet_engine_tls::transport::Transport<S, E, N>}::fail]:
-    Source: 'engines/tls-engine/src/transport.rs' -/
-def transport.Transport.fail
-  {S : Type _} {E : Type _} {N : Std.Usize} (self : transport.Transport S E N)
-  (truncated : Bool) :
-  Result (transport.Transport S E N)
-  := do
-  let output ← fictionet_core.queue.Queue.new (transport.Effect E) N
-  let output1 ←
-    if truncated
-    then
-      transport.Transport.push_terminal self output
-        transport.Effect.TruncatedEnd
-    else ok output
-  let output2 ←
-    transport.Transport.push_terminal self output1 (transport.Effect.Failed
-      80#u8)
-  let output3 ←
-    transport.Transport.push_terminal self output2 transport.Effect.CloseWrite
-  let sc ← transport.SendCursor.new E
-  ok
-    {
-      self
-        with
-        read := transport.ReadState.Failed, output := output3, outgoing := sc
-    }
 
 end fictionet_engine_tls

@@ -5,7 +5,7 @@ public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineTls.Groups.transport_ReadState
 public import FictionetEngineTls.Groups.transport_SendCursor_is_empty
 public import FictionetEngineTls.Groups.transport_Transport_output_room
-public import FictionetEngineTls.Groups.transport_SendCursor_new
+public import FictionetEngineTls.Groups.transport_SendCursor_take
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
