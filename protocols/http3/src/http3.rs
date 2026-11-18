@@ -1,9 +1,9 @@
-//! Messages: DATA, HEADERS, CANCEL_PUSH, SETTINGS and its entries,
-//! PUSH_PROMISE, GOAWAY, MAX_PUSH_ID, unknown frames and unidirectional
-//! stream prefixes from RFC 9114 sections 6 and 7; PRIORITY_UPDATE and
-//! Priority dictionaries from RFC 9218 sections 4, 5 and 7.2, with the
-//! structured field grammar of RFC 8941. ENABLE_CONNECT_PROTOCOL follows
-//! RFC 9220 section 3. QPACK field sections remain opaque spans.
+//! HTTP/3 frames, unidirectional stream prefixes, and priority dictionaries.
+//!
+//! Frame and stream syntax follows RFC 9114 sections 6 and 7. Priority
+//! dictionaries use the structured field grammar of RFC 8941 and the members
+//! from RFC 9218. `ENABLE_CONNECT_PROTOCOL` follows RFC 9220 section 3.
+//! QPACK field sections remain opaque spans.
 //!
 //! Parsers keep fields, never input buffers. Spans count from the start
 //! of the message. Integer widths are retained, including nonminimal
@@ -20,69 +20,125 @@ use fictionet_core::{SM, Source, Time};
 
 use fictionet_proto_quic::quic::{Integer, PutInteger, VarInt};
 
+/// Largest QUIC variable-length integer.
 pub const MAX_VARINT: u64 = fictionet_proto_quic::quic::MAX_VARINT;
+/// Largest frame payload this reader accepts, in octets.
 pub const MAX_FRAME_PAYLOAD: usize = 1 << 20;
+/// Largest frame header, in octets.
 pub const MAX_FRAME_HEADER: usize = 16;
+/// Largest frame including its header, in octets.
 pub const MAX_FRAME: usize = MAX_FRAME_HEADER + MAX_FRAME_PAYLOAD;
+/// Maximum number of entries in a SETTINGS frame.
 pub const MAX_SETTINGS: usize = 128;
+/// Maximum encoded SETTINGS payload, in octets.
 pub const MAX_SETTINGS_BYTES: usize = MAX_SETTINGS * 16;
+/// Maximum encoded unidirectional stream prefix, in octets.
 pub const MAX_STREAM_HEADER: usize = 16;
+/// Maximum encoded Priority dictionary size, in octets.
 pub const MAX_PRIORITY_BYTES: usize = 4096;
+/// Maximum number of dictionary members and parameters accepted by the Priority parser.
 pub const MAX_PRIORITY_MEMBERS: usize = 128;
+/// Maximum number of inner-list items accepted by the Priority parser.
 pub const MAX_PRIORITY_ITEMS: usize = 128;
 
+/// Frame type values used by HTTP/3.
 pub mod frame_type {
+    /// Request or response body data.
     pub const DATA: u64 = 0;
+    /// An encoded field section.
     pub const HEADERS: u64 = 1;
+    /// Cancellation of a server push.
     pub const CANCEL_PUSH: u64 = 3;
+    /// Settings for the connection.
     pub const SETTINGS: u64 = 4;
+    /// The request fields and identifier of a server push.
     pub const PUSH_PROMISE: u64 = 5;
+    /// A limit on new requests or pushes during shutdown.
     pub const GOAWAY: u64 = 7;
+    /// The largest permitted push identifier.
     pub const MAX_PUSH_ID: u64 = 0x0d;
-    pub const PRIORITY_UPDATE_REQUEST: u64 = 0x0f0700;
-    pub const PRIORITY_UPDATE_PUSH: u64 = 0x0f0701;
+    /// A priority update for a request stream.
+    pub const PRIORITY_UPDATE_REQUEST: u64 = 0x0f_0700;
+    /// A priority update for a server push.
+    pub const PRIORITY_UPDATE_PUSH: u64 = 0x0f_0701;
 }
 
+/// HTTP/3 setting identifiers.
 pub mod setting {
+    /// Maximum permitted QPACK dynamic table capacity.
     pub const QPACK_MAX_TABLE_CAPACITY: u64 = 1;
+    /// Maximum field section size accepted by the peer.
     pub const MAX_FIELD_SECTION_SIZE: u64 = 6;
+    /// Maximum number of streams that may block on QPACK state.
     pub const QPACK_BLOCKED_STREAMS: u64 = 7;
+    /// Whether the peer supports the extended CONNECT protocol.
     pub const ENABLE_CONNECT_PROTOCOL: u64 = 8;
 }
 
+/// HTTP/3 and QPACK application error codes.
 pub mod error_code {
+    /// Graceful shutdown without an error.
     pub const NO_ERROR: u64 = 0x100;
+    /// An unspecific HTTP/3 protocol violation.
     pub const GENERAL_PROTOCOL_ERROR: u64 = 0x101;
+    /// An internal endpoint failure.
     pub const INTERNAL_ERROR: u64 = 0x102;
+    /// An invalid unidirectional stream or stream prefix.
     pub const STREAM_CREATION_ERROR: u64 = 0x103;
+    /// A critical stream closed unexpectedly.
     pub const CLOSED_CRITICAL_STREAM: u64 = 0x104;
+    /// A frame is forbidden on its stream or at its position.
     pub const FRAME_UNEXPECTED: u64 = 0x105;
+    /// A frame is malformed.
     pub const FRAME_ERROR: u64 = 0x106;
+    /// The peer is producing excessive load.
     pub const EXCESSIVE_LOAD: u64 = 0x107;
+    /// A stream or push identifier is invalid.
     pub const ID_ERROR: u64 = 0x108;
+    /// A setting is malformed, invalid, or duplicated.
     pub const SETTINGS_ERROR: u64 = 0x109;
+    /// The control stream omitted its initial SETTINGS frame.
     pub const MISSING_SETTINGS: u64 = 0x10a;
+    /// The request was refused before application processing.
     pub const REQUEST_REJECTED: u64 = 0x10b;
+    /// The requester or responder cancelled the request.
     pub const REQUEST_CANCELLED: u64 = 0x10c;
+    /// The request stream closed before the request was complete.
     pub const REQUEST_INCOMPLETE: u64 = 0x10d;
+    /// The HTTP message was malformed.
     pub const MESSAGE_ERROR: u64 = 0x10e;
+    /// A CONNECT tunnel failed.
     pub const CONNECT_ERROR: u64 = 0x10f;
+    /// The peer should retry with HTTP/1.1.
     pub const VERSION_FALLBACK: u64 = 0x110;
+    /// A QPACK field section could not be decoded.
     pub const QPACK_DECOMPRESSION_FAILED: u64 = 0x200;
+    /// The QPACK encoder stream carried an invalid instruction.
     pub const QPACK_ENCODER_STREAM_ERROR: u64 = 0x201;
+    /// The QPACK decoder stream carried an invalid instruction.
     pub const QPACK_DECODER_STREAM_ERROR: u64 = 0x202;
 }
 
+/// HTTP/3 wire parsing or emission error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
+    /// A codec field had an invalid shape or span.
     Shape(Flaw),
+    /// The frame or stream field length was invalid.
     Length,
+    /// Input exceeded an implementation limit.
     Limit,
+    /// A frame type is forbidden or disagrees with its payload.
     Kind,
+    /// The frame carried a stream or push identifier that was invalid for its type.
     Id,
+    /// A SETTINGS frame repeated this identifier.
     DuplicateSetting(u64),
+    /// A SETTINGS frame used this forbidden HTTP/2 identifier.
     Http2Setting(u64),
+    /// A recognized setting carried an invalid value.
     SettingValue,
+    /// The Priority dictionary did not follow the structured field grammar.
     Priority,
 }
 
@@ -92,46 +148,57 @@ impl From<Flaw> for Error {
     }
 }
 
+/// Returns whether the value has the reserved HTTP/3 pattern.
+#[must_use]
 pub const fn is_reserved(value: u64) -> bool {
     value >= 0x21 && value <= MAX_VARINT && (value - 0x21).is_multiple_of(0x1f)
 }
 
-fn allowed_kind(kind: u64) -> bool {
+const fn allowed_kind(kind: u64) -> bool {
     !matches!(kind, 2 | 6 | 8 | 9)
 }
 
-fn known_kind(kind: u64) -> bool {
-    matches!(kind, 0..=9 | 0x0d | 0x0f0700 | 0x0f0701)
+const fn known_kind(kind: u64) -> bool {
+    matches!(kind, 0..=9 | 0x0d | 0x0f_0700 | 0x0f_0701)
 }
 
-fn allowed_length(kind: u64, length: u64) -> bool {
+const fn allowed_length(kind: u64, length: u64) -> bool {
     let limit = match kind {
         4 => MAX_SETTINGS_BYTES,
-        0x0f0700 | 0x0f0701 => MAX_PRIORITY_BYTES + 8,
+        0x0f_0700 | 0x0f_0701 => MAX_PRIORITY_BYTES + 8,
         _ => MAX_FRAME_PAYLOAD,
     };
-    length <= limit as u64 && (!matches!(kind, 3 | 7 | 0x0d) || (length >= 1 && length <= 8))
+    length <= limit as u64 && (!matches!(kind, 3 | 7 | 0x0d) || matches!(length, 1..=8))
 }
 
 layout! {
+    /// Frame type and payload length with their encoded widths.
     pub struct FrameHeader else Error {
+        /// Wire frame type.
         kind: VarInt where { allowed_kind(kind.value), else Error::Kind },
+        /// Length of the frame payload, in octets.
         length: VarInt where { allowed_length(kind.value, length.value), else Error::Length },
     }
 }
 
 layout! {
+    /// One setting identifier and its validated value.
     pub struct Setting else Error {
+        /// Registered or unrecognized setting identifier.
         id: VarInt where { !matches!(id.value, 2..=5), else Error::Http2Setting(id.value) },
+        /// Value interpreted according to the identifier.
         value: VarInt where { id.value != setting::ENABLE_CONNECT_PROTOCOL || value.value <= 1, else Error::SettingValue },
     }
 }
 
+/// Settings whose wire entries remain in the caller-held payload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
+    /// Entries in wire order.
     pub entries: List<Setting>,
 }
 
+/// Incremental reader for one SETTINGS payload.
 pub struct ReadSettings {
     entry: <Setting as Layout<'static>>::Parser,
     ids: [u64; MAX_SETTINGS],
@@ -283,7 +350,7 @@ impl<'a> Layout<'a> for Settings {
     }
 }
 impl Settings {
-    fn wire_size(value: &Self) -> usize {
+    const fn wire_size(value: &Self) -> usize {
         value.entries.span.len()
     }
     fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
@@ -291,23 +358,49 @@ impl Settings {
     }
 }
 
-layout! { pub struct PushPromise { push_id: VarInt, field_section: bytes, } }
-layout! { pub struct PriorityUpdate { element: VarInt, value: bytes, } }
+layout! {
+    /// A push identifier and its request fields.
+    pub struct PushPromise {
+        /// Identifier for this server push.
+        push_id: VarInt,
+        /// Span of the QPACK-encoded request fields.
+        field_section: bytes,
+    }
+}
+layout! {
+    /// Element identifier and the priority field value as encoded.
+    pub struct PriorityUpdate {
+        /// Request stream or push identifier.
+        element: VarInt,
+        /// Span of the encoded structured field dictionary.
+        value: bytes,
+    }
+}
 
 /// A payload's variant determines its frame type; unknown types remain
-/// visible. PRIORITY_UPDATE syntax is decoded separately as a Priority,
+/// visible. `PRIORITY_UPDATE` syntax is decoded separately as a Priority,
 /// so a capture can inspect malformed dictionaries too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Payload {
+    /// Request or response body bytes.
     Data(Span),
+    /// A QPACK field section.
     Headers(Span),
+    /// Push identifier to cancel.
     CancelPush(VarInt),
+    /// Settings for the connection.
     Settings(Settings),
+    /// A server-push identifier and its request field section.
     PushPromise(PushPromise),
+    /// Identifier limiting new requests or pushes during shutdown.
     Goaway(VarInt),
+    /// Largest push identifier permitted by the receiver.
     MaxPushId(VarInt),
+    /// Priority data for a request stream.
     PriorityUpdateRequest(PriorityUpdate),
+    /// Priority data for a push.
     PriorityUpdatePush(PriorityUpdate),
+    /// Span of the opaque payload of an unrecognized frame type.
     Unknown(Span),
 }
 
@@ -322,7 +415,7 @@ impl Payload {
         }
     }
 
-    fn fits(&self, kind: u64) -> bool {
+    const fn fits(&self, kind: u64) -> bool {
         match self {
             Self::Data(_) => kind == 0,
             Self::Headers(_) => kind == 1,
@@ -331,16 +424,21 @@ impl Payload {
             Self::PushPromise(_) => kind == 5,
             Self::Goaway(_) => kind == 7,
             Self::MaxPushId(_) => kind == 0x0d,
-            Self::PriorityUpdateRequest(p) => kind == 0x0f0700 && p.element.value.is_multiple_of(4),
-            Self::PriorityUpdatePush(_) => kind == 0x0f0701,
+            Self::PriorityUpdateRequest(p) => {
+                kind == 0x0f_0700 && p.element.value.is_multiple_of(4)
+            }
+            Self::PriorityUpdatePush(_) => kind == 0x0f_0701,
             Self::Unknown(_) => !known_kind(kind),
         }
     }
 }
 
+/// One HTTP/3 frame and its decoded payload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Frame {
+    /// Wire type and payload length, including their encoded widths.
     pub header: FrameHeader,
+    /// Decoded fields and spans into the frame bytes.
     pub payload: Payload,
 }
 
@@ -353,6 +451,7 @@ enum FrameAt {
     Done,
 }
 
+/// Incremental reader for one HTTP/3 frame.
 pub struct ReadFrame {
     head: <FrameHeader as Layout<'static>>::Parser,
     header: FrameHeader,
@@ -389,11 +488,11 @@ impl ReadFrame {
             }),
             7 => Payload::Goaway(self.id),
             0x0d => Payload::MaxPushId(self.id),
-            0x0f0700 => Payload::PriorityUpdateRequest(PriorityUpdate {
+            0x0f_0700 => Payload::PriorityUpdateRequest(PriorityUpdate {
                 element: self.id,
                 value: bytes,
             }),
-            0x0f0701 => Payload::PriorityUpdatePush(PriorityUpdate {
+            0x0f_0701 => Payload::PriorityUpdatePush(PriorityUpdate {
                 element: self.id,
                 value: bytes,
             }),
@@ -402,7 +501,7 @@ impl ReadFrame {
         self.finish_frame(payload)
     }
 
-    fn finish_frame(&mut self, payload: Payload) -> Result<Frame, Error> {
+    const fn finish_frame(&mut self, payload: Payload) -> Result<Frame, Error> {
         if !payload.fits(self.header.kind.value) {
             return Err(Error::Id);
         }
@@ -428,7 +527,7 @@ impl ReadFrame {
                 self.body = self.used;
                 self.start = self.used;
                 self.at = match header.kind.value {
-                    3 | 5 | 7 | 0x0d | 0x0f0700 | 0x0f0701 => FrameAt::Id,
+                    3 | 5 | 7 | 0x0d | 0x0f_0700 | 0x0f_0701 => FrameAt::Id,
                     4 => FrameAt::Settings,
                     _ => FrameAt::Bytes,
                 };
@@ -462,10 +561,10 @@ impl ReadFrame {
                     if matches!(self.header.kind.value, 3 | 7 | 0x0d) && self.left != 0 {
                         return Err(Error::Length);
                     }
-                    if self.header.kind.value == 0x0f0700 && !id.value.is_multiple_of(4) {
+                    if self.header.kind.value == 0x0f_0700 && !id.value.is_multiple_of(4) {
                         return Err(Error::Id);
                     }
-                    if matches!(self.header.kind.value, 0x0f0700 | 0x0f0701)
+                    if matches!(self.header.kind.value, 0x0f_0700 | 0x0f_0701)
                         && self.left > MAX_PRIORITY_BYTES
                     {
                         return Err(Error::Limit);
@@ -483,7 +582,7 @@ impl ReadFrame {
                 };
             }
             FrameAt::Bytes => {
-                if matches!(self.header.kind.value, 0x0f0700 | 0x0f0701)
+                if matches!(self.header.kind.value, 0x0f_0700 | 0x0f_0701)
                     && !matches!(byte, b'\t' | 0x20..=0x7e)
                 {
                     return Err(Error::Priority);
@@ -532,7 +631,7 @@ impl Bytewise for ReadFrame {
     fn run(&mut self, bytes: &[u8]) -> usize {
         if self.full()
             || self.at != FrameAt::Bytes
-            || matches!(self.header.kind.value, 0x0f0700 | 0x0f0701)
+            || matches!(self.header.kind.value, 0x0f_0700 | 0x0f_0701)
         {
             return 0;
         }
@@ -586,10 +685,15 @@ impl Parse for ReadFrame {
         );
     }
 }
+/// Incremental emitter for a validated frame payload.
 pub enum PutPayload<'a> {
+    /// Bytes copied from the caller-supplied payload.
     Bytes(PutBytes<'a>),
+    /// A payload consisting of one variable-length identifier.
     Id(PutInteger),
+    /// The push identifier and field section.
     PushPromise(<PushPromise as Layout<'a>>::Emitter),
+    /// The element identifier and priority dictionary bytes.
     PriorityUpdate(<PriorityUpdate as Layout<'a>>::Emitter),
 }
 
@@ -598,8 +702,7 @@ impl Emit for PutPayload<'_> {
         match self {
             Self::Bytes(p) => p.emit(out),
             Self::Id(p) => p.emit(out),
-            Self::PushPromise(p) => p.emit(out),
-            Self::PriorityUpdate(p) => p.emit(out),
+            Self::PushPromise(p) | Self::PriorityUpdate(p) => p.emit(out),
         }
     }
 }
@@ -674,12 +777,12 @@ impl<'a> Layout<'a> for Frame {
     fn shifted(mut value: Self, by: usize) -> Result<Self, Flaw> {
         match &mut value.payload {
             Payload::Data(s) | Payload::Headers(s) | Payload::Unknown(s) => {
-                *s = s.shifted(by).ok_or(Flaw::Long)?
+                *s = s.shifted(by).ok_or(Flaw::Long)?;
             }
             Payload::Settings(s) => *s = Settings::shifted(*s, by)?,
             Payload::PushPromise(p) => *p = PushPromise::shifted(*p, by)?,
             Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
-                *p = PriorityUpdate::shifted(*p, by)?
+                *p = PriorityUpdate::shifted(*p, by)?;
             }
             _ => {}
         }
@@ -710,27 +813,22 @@ impl Frame {
                 };
                 view.field(Name::Is("payload"), span, place.bytes(s));
                 view.close();
-                return;
             }
             Payload::CancelPush(n) | Payload::Goaway(n) | Payload::MaxPushId(n) => {
                 VarInt::show(&n, Name::Is("id"), at, bytes, view);
                 view.close();
-                return;
             }
             Payload::Settings(s) => {
                 Settings::show(&s, Name::Is("settings"), at, bytes, view);
                 view.close();
-                return;
             }
             Payload::PushPromise(p) => {
                 PushPromise::show(&p, Name::Is("promise"), at, bytes, view);
                 view.close();
-                return;
             }
             Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
                 PriorityUpdate::show(&p, Name::Is("priority update"), at, bytes, view);
                 view.close();
-                return;
             }
         }
     }
@@ -740,10 +838,13 @@ impl Frame {
 /// Unknown types use exactly the same prefix as known non-push types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StreamHeader {
+    /// Wire stream type and its encoded width.
     pub kind: VarInt,
+    /// Push identifier, present only for a push stream.
     pub push_id: Option<VarInt>,
 }
 
+/// Incremental reader for a unidirectional stream prefix.
 #[derive(Default)]
 pub struct ReadStreamHeader {
     integer: Integer,
@@ -877,8 +978,11 @@ impl<'a> Layout<'a> for StreamHeader {
 }
 impl StreamHeader {
     fn wire_size(value: &Self) -> usize {
-        VarInt::size(&value.kind)
-            .saturating_add(value.push_id.as_ref().map_or(0, |id| VarInt::size(id)))
+        let size = VarInt::size(&value.kind);
+        let Some(id) = &value.push_id else {
+            return size;
+        };
+        size.saturating_add(VarInt::size(id))
     }
     fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
         view.open(name, span_at(at, Self::wire_size(value)));
@@ -900,7 +1004,9 @@ impl StreamHeader {
 /// parameters are parsed and ignored; the last duplicate member wins.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Priority {
+    /// Urgency between zero and seven, when a recognized member was present.
     pub urgency: Option<u8>,
+    /// Whether incremental delivery was requested, when a recognized member was present.
     pub incremental: Option<bool>,
 }
 
@@ -951,6 +1057,7 @@ enum DictAt {
     Done,
 }
 
+/// Incremental reader for a structured Priority dictionary.
 pub struct ReadPriority {
     out: Option<Result<Fed<Priority>, Error>>,
     at: DictAt,
@@ -962,10 +1069,10 @@ pub struct ReadPriority {
     value: Priority,
 }
 
-fn key_first(byte: u8) -> bool {
+const fn key_first(byte: u8) -> bool {
     matches!(byte, b'a'..=b'z' | b'*')
 }
-fn key_rest(byte: u8) -> bool {
+const fn key_rest(byte: u8) -> bool {
     key_first(byte) || byte.is_ascii_digit() || matches!(byte, b'_' | b'-' | b'.')
 }
 
@@ -1026,7 +1133,7 @@ impl ReadPriority {
 
     fn transition(&mut self, byte: u8) -> Result<bool, Error> {
         match self.at {
-            DictAt::Start if byte == b' ' => {}
+            DictAt::Start | DictAt::Parameter if byte == b' ' => {}
             DictAt::Start | DictAt::Comma => {
                 if matches!(self.at, DictAt::Comma) && matches!(byte, b' ' | b'\t') {
                     return Ok(false);
@@ -1034,51 +1141,9 @@ impl ReadPriority {
                 self.site = Site::Member;
                 self.key(byte)?;
             }
-            DictAt::Key { first, single } => {
-                if key_rest(byte) {
-                    self.at = DictAt::Key {
-                        first,
-                        single: false,
-                    };
-                } else {
-                    if self.site == Site::Member {
-                        self.key = if single { first } else { 0 };
-                    }
-                    if byte == b'=' {
-                        self.at = DictAt::Value;
-                    } else {
-                        self.scalar(Scalar::Boolean(true));
-                        return Ok(true);
-                    }
-                }
-            }
-            DictAt::Parameter if byte == b' ' => {}
+            DictAt::Key { first, single } => return Ok(self.key_byte(byte, first, single)),
             DictAt::Parameter => self.key(byte)?,
-            DictAt::Value => match byte {
-                b'(' if self.site == Site::Member => {
-                    self.scalar(Scalar::Other);
-                    self.at = DictAt::InnerSpace;
-                }
-                b'?' => self.at = DictAt::Boolean,
-                b'-' => self.at = DictAt::Sign,
-                b'0'..=b'9' => {
-                    self.at = DictAt::Number {
-                        negative: false,
-                        digits: 1,
-                        whole: i64::from(byte - b'0'),
-                        fraction: None,
-                    }
-                }
-                b'"' => self.at = DictAt::Quote,
-                b':' => {
-                    self.at = DictAt::Binary {
-                        remainder: 0,
-                        padding: 0,
-                    }
-                }
-                b'a'..=b'z' | b'A'..=b'Z' | b'*' => self.at = DictAt::Token,
-                _ => return Err(Error::Priority),
-            },
+            DictAt::Value => self.value_byte(byte)?,
             DictAt::Sign => {
                 if !byte.is_ascii_digit() {
                     return Err(Error::Priority);
@@ -1095,44 +1160,7 @@ impl ReadPriority {
                 digits,
                 whole,
                 fraction,
-            } => {
-                if byte.is_ascii_digit() {
-                    let (digits, whole, fraction) = if let Some(fraction) = fraction {
-                        if fraction >= 3 {
-                            return Err(Error::Priority);
-                        }
-                        (digits, whole, Some(fraction.saturating_add(1)))
-                    } else {
-                        if digits >= 15 {
-                            return Err(Error::Priority);
-                        }
-                        (
-                            digits.saturating_add(1),
-                            whole
-                                .checked_mul(10)
-                                .and_then(|n| n.checked_add(i64::from(byte - b'0')))
-                                .ok_or(Error::Priority)?,
-                            None,
-                        )
-                    };
-                    self.at = DictAt::Number {
-                        negative,
-                        digits,
-                        whole,
-                        fraction,
-                    };
-                } else if byte == b'.' && fraction.is_none() && digits <= 12 {
-                    self.at = DictAt::Number {
-                        negative,
-                        digits,
-                        whole,
-                        fraction: Some(0),
-                    };
-                } else {
-                    self.number(negative, whole, fraction)?;
-                    return Ok(true);
-                }
-            }
+            } => return self.number_byte(byte, negative, digits, whole, fraction),
             DictAt::Boolean => match byte {
                 b'0' | b'1' => self.scalar(Scalar::Boolean(byte == b'1')),
                 _ => return Err(Error::Priority),
@@ -1155,61 +1183,9 @@ impl ReadPriority {
                 }
                 self.at = DictAt::Quote;
             }
-            DictAt::Binary { remainder, padding } => {
-                if byte == b':' {
-                    let allowed = match remainder {
-                        0 => 0,
-                        2 => 2,
-                        3 => 1,
-                        _ => return Err(Error::Priority),
-                    };
-                    if padding > allowed {
-                        return Err(Error::Priority);
-                    }
-                    self.scalar(Scalar::Other);
-                } else if byte == b'=' && padding < 2 {
-                    self.at = DictAt::Binary {
-                        remainder,
-                        padding: padding.saturating_add(1),
-                    };
-                } else if padding == 0
-                    && (byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
-                {
-                    self.at = DictAt::Binary {
-                        remainder: remainder.saturating_add(1) % 4,
-                        padding,
-                    };
-                } else {
-                    return Err(Error::Priority);
-                }
-            }
-            DictAt::AfterMember => match byte {
-                b';' => {
-                    self.site = Site::Parameter;
-                    self.at = DictAt::Parameter;
-                }
-                b',' => self.at = DictAt::Comma,
-                b' ' | b'\t' => self.at = DictAt::Ows,
-                _ => return Err(Error::Priority),
-            },
-            DictAt::Ows => match byte {
-                b' ' | b'\t' => {}
-                b',' => self.at = DictAt::Comma,
-                _ => return Err(Error::Priority),
-            },
-            DictAt::InnerSpace => match byte {
-                b' ' => {}
-                b')' => self.at = DictAt::AfterMember,
-                _ => {
-                    self.items = self.items.checked_add(1).ok_or(Error::Limit)?;
-                    if self.items > MAX_PRIORITY_ITEMS {
-                        return Err(Error::Limit);
-                    }
-                    self.site = Site::Item;
-                    self.at = DictAt::Value;
-                    return Ok(true);
-                }
-            },
+            DictAt::Binary { remainder, padding } => self.binary_byte(byte, remainder, padding)?,
+            DictAt::AfterMember | DictAt::Ows => self.member_separator(byte)?,
+            DictAt::InnerSpace => return self.inner_space_byte(byte),
             DictAt::AfterItem => match byte {
                 b';' => {
                     self.site = Site::ItemParameter;
@@ -1220,6 +1196,160 @@ impl ReadPriority {
                 _ => return Err(Error::Priority),
             },
             DictAt::Done => return Err(Error::Priority),
+        }
+        Ok(false)
+    }
+
+    fn key_byte(&mut self, byte: u8, first: u8, single: bool) -> bool {
+        if key_rest(byte) {
+            self.at = DictAt::Key {
+                first,
+                single: false,
+            };
+        } else {
+            if self.site == Site::Member {
+                self.key = if single { first } else { 0 };
+            }
+            if byte == b'=' {
+                self.at = DictAt::Value;
+            } else {
+                self.scalar(Scalar::Boolean(true));
+                return true;
+            }
+        }
+        false
+    }
+
+    fn value_byte(&mut self, byte: u8) -> Result<(), Error> {
+        match byte {
+            b'(' if self.site == Site::Member => {
+                self.scalar(Scalar::Other);
+                self.at = DictAt::InnerSpace;
+            }
+            b'?' => self.at = DictAt::Boolean,
+            b'-' => self.at = DictAt::Sign,
+            b'0'..=b'9' => {
+                self.at = DictAt::Number {
+                    negative: false,
+                    digits: 1,
+                    whole: i64::from(byte - b'0'),
+                    fraction: None,
+                }
+            }
+            b'"' => self.at = DictAt::Quote,
+            b':' => {
+                self.at = DictAt::Binary {
+                    remainder: 0,
+                    padding: 0,
+                }
+            }
+            b'a'..=b'z' | b'A'..=b'Z' | b'*' => self.at = DictAt::Token,
+            _ => return Err(Error::Priority),
+        }
+        Ok(())
+    }
+
+    fn number_byte(
+        &mut self,
+        byte: u8,
+        negative: bool,
+        digits: u8,
+        whole: i64,
+        fraction: Option<u8>,
+    ) -> Result<bool, Error> {
+        if byte.is_ascii_digit() {
+            let (digits, whole, fraction) = if let Some(fraction) = fraction {
+                if fraction >= 3 {
+                    return Err(Error::Priority);
+                }
+                (digits, whole, Some(fraction.saturating_add(1)))
+            } else {
+                if digits >= 15 {
+                    return Err(Error::Priority);
+                }
+                (
+                    digits.saturating_add(1),
+                    whole
+                        .checked_mul(10)
+                        .and_then(|n| n.checked_add(i64::from(byte - b'0')))
+                        .ok_or(Error::Priority)?,
+                    None,
+                )
+            };
+            self.at = DictAt::Number {
+                negative,
+                digits,
+                whole,
+                fraction,
+            };
+        } else if byte == b'.' && fraction.is_none() && digits <= 12 {
+            self.at = DictAt::Number {
+                negative,
+                digits,
+                whole,
+                fraction: Some(0),
+            };
+        } else {
+            self.number(negative, whole, fraction)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    fn binary_byte(&mut self, byte: u8, remainder: u8, padding: u8) -> Result<(), Error> {
+        if byte == b':' {
+            let allowed = match remainder {
+                0 => 0,
+                2 => 2,
+                3 => 1,
+                _ => return Err(Error::Priority),
+            };
+            if padding > allowed {
+                return Err(Error::Priority);
+            }
+            self.scalar(Scalar::Other);
+        } else if byte == b'=' && padding < 2 {
+            self.at = DictAt::Binary {
+                remainder,
+                padding: padding.saturating_add(1),
+            };
+        } else if padding == 0 && (byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/')) {
+            self.at = DictAt::Binary {
+                remainder: remainder.saturating_add(1) % 4,
+                padding,
+            };
+        } else {
+            return Err(Error::Priority);
+        }
+        Ok(())
+    }
+
+    const fn member_separator(&mut self, byte: u8) -> Result<(), Error> {
+        match byte {
+            b';' if matches!(self.at, DictAt::AfterMember) => {
+                self.site = Site::Parameter;
+                self.at = DictAt::Parameter;
+            }
+            b',' => self.at = DictAt::Comma,
+            b' ' | b'\t' => self.at = DictAt::Ows,
+            _ => return Err(Error::Priority),
+        }
+        Ok(())
+    }
+
+    fn inner_space_byte(&mut self, byte: u8) -> Result<bool, Error> {
+        match byte {
+            b' ' => {}
+            b')' => self.at = DictAt::AfterMember,
+            _ => {
+                self.items = self.items.checked_add(1).ok_or(Error::Limit)?;
+                if self.items > MAX_PRIORITY_ITEMS {
+                    return Err(Error::Limit);
+                }
+                self.site = Site::Item;
+                self.at = DictAt::Value;
+                return Ok(true);
+            }
         }
         Ok(false)
     }
@@ -1258,7 +1388,6 @@ impl Bytewise for ReadPriority {
         if let Err(error) = result {
             self.at = DictAt::Done;
             self.out = Some(Err(error));
-            return;
         }
     }
 }
@@ -1321,6 +1450,7 @@ impl Parse for ReadPriority {
     }
 }
 
+/// Incremental emitter for the recognized Priority members.
 pub struct PutPriority {
     bytes: [u8; 9],
     len: usize,
@@ -1338,7 +1468,7 @@ impl Emit for PutPriority {
     }
 }
 
-impl<'a> Layout<'a> for Priority {
+impl Layout<'_> for Priority {
     type Value = Self;
     type Error = Error;
     type Parser = ReadPriority;
@@ -1434,7 +1564,7 @@ mod tests {
             if found.is_some() {
                 let left = piece.len();
                 assert!(parser.step(Time(7), &mut piece).is_none());
-                assert!(piece.len() == left);
+                assert_eq!(piece.len(), left);
                 assert!(parser.next().is_none());
             }
         }
@@ -1454,14 +1584,14 @@ mod tests {
         <L::Parser as Parse>::Error: Into<L::Error>,
     {
         let wire = drive::emit_in(L::emitter(&value, bytes)?, 3);
-        assert!(wire.len() == L::size(&value));
+        assert_eq!(wire.len(), L::size(&value));
         let mut first = None;
         for cut in 0..=wire.len() {
             let found = read(L::parser(), &wire, cut)
-                .map_err(|error| Into::into(error))?
+                .map_err(Into::into)?
                 .ok_or(Flaw::Short)?;
             if let Some(expected) = &first {
-                assert!(&found == expected);
+                assert_eq!(&found, expected);
             } else {
                 first = Some(found);
             }
@@ -1520,19 +1650,20 @@ mod tests {
             let value = frame(kind, payload);
             let wire = check::<Frame>(value, bytes)?;
             let found = read(Frame::parser(), &wire, 3)?.ok_or(Flaw::Short)?;
-            let payload = match found.payload {
-                Payload::Data(s) | Payload::Headers(s) | Payload::Unknown(s) => s,
-                _ => return Err(Error::Kind),
+            let (Payload::Data(payload) | Payload::Headers(payload) | Payload::Unknown(payload)) =
+                found.payload
+            else {
+                return Err(Error::Kind);
             };
-            assert!(payload.of(&wire) == Some(&bytes[..]));
-            assert!(found.header == value.header);
+            assert_eq!(payload.of(&wire), Some(&bytes[..]));
+            assert_eq!(found.header, value.header);
         }
         let mut wire = Vec::new();
         for kind in [0, 1, 33] {
             wire.extend(raw_frame(kind, bytes)?);
         }
         let outputs = drive::same_however_cut(Frame::parser, &wire)?;
-        assert!(outputs.len() == 3);
+        assert_eq!(outputs.len(), 3);
         Ok(())
     }
     #[test]
@@ -1547,19 +1678,19 @@ mod tests {
                 };
                 let wire = check::<Frame>(frame(kind, payload), &[])?;
                 let found = read(Frame::parser(), &wire, 2)?.ok_or(Flaw::Short)?;
-                assert!(found.payload == payload);
+                assert_eq!(found.payload, payload);
                 let mut two = drive::emit_in(VarInt::emitter(&id, &[])?, 1);
                 two.push(0);
                 assert!(read(Frame::parser(), &raw_frame(kind, &two)?, 1).is_err());
             }
         }
-        for kind in [3, 5, 7, 13, 0x0f0700, 0x0f0701] {
+        for kind in [3, 5, 7, 13, 0x0f_0700, 0x0f_0701] {
             assert!(read(Frame::parser(), &raw_frame(kind, &[])?, 1).is_err());
         }
         Ok(())
     }
     #[test]
-    fn settings_are_complete_unique_pairs_with_protocol_constraints() -> Result<(), Error> {
+    fn settings_parser_requires_complete_unique_pairs_within_limit() -> Result<(), Error> {
         let mut bytes = Vec::new();
         for (id, value) in [(1, 128), (6, 65536), (7, 10), (8, 1), (33, 0)] {
             bytes.extend(drive::emit_in(
@@ -1578,33 +1709,8 @@ mod tests {
         };
         let wire = check::<Settings>(value, &bytes)?;
         let found = read(Settings::parser(), &wire, 1)?.ok_or(Flaw::Short)?;
-        assert!(found.entries.count == value.entries.count);
+        assert_eq!(found.entries.count, value.entries.count);
         check::<Frame>(frame(4, Payload::Settings(value)), &bytes)?;
-        for id in 2..=5 {
-            assert!(
-                Setting::emitter(
-                    &Setting {
-                        id: integer(id),
-                        value: integer(0)
-                    },
-                    &[]
-                )
-                .is_err()
-            );
-        }
-        for value in 0..=2 {
-            assert!(
-                Setting::emitter(
-                    &Setting {
-                        id: integer(8),
-                        value: integer(value)
-                    },
-                    &[]
-                )
-                .is_ok()
-                    == (value <= 1)
-            );
-        }
         for width in [1, 2, 4, 8] {
             let mut duplicate = bytes.clone();
             duplicate.extend(drive::emit_in(
@@ -1637,6 +1743,34 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn setting_emitter_checks_http2_ids_and_extended_connect_values() {
+        for id in 2..=5 {
+            assert!(
+                Setting::emitter(
+                    &Setting {
+                        id: integer(id),
+                        value: integer(0)
+                    },
+                    &[]
+                )
+                .is_err()
+            );
+        }
+        for value in 0..=2 {
+            assert_eq!(
+                Setting::emitter(
+                    &Setting {
+                        id: integer(8),
+                        value: integer(value)
+                    },
+                    &[]
+                )
+                .is_ok(),
+                (value <= 1)
+            );
+        }
+    }
+    #[test]
     fn stream_prefixes_leave_the_following_bytes_unread() -> Result<(), Flaw> {
         for kind in [0, 1, 2, 3, 33, MAX_VARINT] {
             let value = StreamHeader {
@@ -1644,28 +1778,28 @@ mod tests {
                 push_id: if kind == 1 { Some(integer(17)) } else { None },
             };
             let wire = check::<StreamHeader>(value, &[])?;
-            assert!(read(StreamHeader::parser(), &wire, 3)? == Some(value));
+            assert_eq!(read(StreamHeader::parser(), &wire, 3)?, Some(value));
             let mut joined = wire.clone();
             joined.extend_from_slice(b"stream");
             let mut piece = Piece::new(joined);
             let mut reader = StreamHeader::parser();
             reader.step(Time(1), &mut piece);
-            assert!(reader.next().transpose()?.map(Fed::found) == Some(value));
-            assert!(piece.as_ref() == b"stream");
+            assert_eq!(reader.next().transpose()?.map(Fed::found), Some(value));
+            assert_eq!(piece.as_ref(), b"stream");
         }
         Ok(())
     }
     #[test]
     fn push_promises_and_priority_updates_separate_identifiers_and_text() -> Result<(), Error> {
         let bytes = b"u=3, i";
-        for kind in [5, 0x0f0700, 0x0f0701] {
+        for kind in [5, 0x0f_0700, 0x0f_0701] {
             let id = integer(4);
             let payload = match kind {
                 5 => Payload::PushPromise(PushPromise {
                     push_id: id,
                     field_section: span(bytes),
                 }),
-                0x0f0700 => Payload::PriorityUpdateRequest(PriorityUpdate {
+                0x0f_0700 => Payload::PriorityUpdateRequest(PriorityUpdate {
                     element: id,
                     value: span(bytes),
                 }),
@@ -1687,7 +1821,7 @@ mod tests {
         }
         for id in [1, 2, 3, 5] {
             let value = frame(
-                0x0f0700,
+                0x0f_0700,
                 Payload::PriorityUpdateRequest(PriorityUpdate {
                     element: integer(id),
                     value: Span::EMPTY,
@@ -1695,10 +1829,10 @@ mod tests {
             );
             assert!(Frame::emitter(&value, &[]).is_err());
         }
-        for bytes in [&[0x7f][..], &[0x80][..], &[b'\n'][..]] {
+        for bytes in [&[0x7f][..], &[0x80][..], &b"\n"[..]] {
             let mut body = drive::emit_in(VarInt::emitter(&integer(0), &[])?, 1);
             body.extend_from_slice(bytes);
-            assert!(read(Frame::parser(), &raw_frame(0x0f0701, &body)?, 1).is_err());
+            assert!(read(Frame::parser(), &raw_frame(0x0f_0701, &body)?, 1).is_err());
         }
         Ok(())
     }
@@ -1716,7 +1850,7 @@ mod tests {
                 .is_err()
             );
         }
-        for kind in [0, 1, 33, 4, 0x0f0700] {
+        for kind in [0, 1, 33, 4, 0x0f_0700] {
             assert!(
                 FrameHeader::emitter(
                     &FrameHeader {
@@ -1772,15 +1906,15 @@ mod tests {
                     incremental,
                 };
                 let wire = check::<Priority>(value, &[])?;
-                assert!(priority(&wire)? == value);
+                assert_eq!(priority(&wire)?, value);
                 let other =
                     quiche::h3::Priority::try_from(wire.as_slice()).map_err(|_| Error::Priority)?;
-                let default_urgency = match urgency {
-                    Some(u) => u,
-                    None => 3,
-                };
+                let default_urgency = urgency.unwrap_or(3);
                 let default_incremental = matches!(incremental, Some(true));
-                assert!(other == quiche::h3::Priority::new(default_urgency, default_incremental));
+                assert_eq!(
+                    other,
+                    quiche::h3::Priority::new(default_urgency, default_incremental)
+                );
             }
         }
         assert!(
@@ -1819,7 +1953,7 @@ mod tests {
             b"x=(1;a=?1 \"a\\\"b\";b=token 2.5 :YQ:);p, u=1, i",
         ] {
             for cut in 0..=source.len() {
-                assert!(read(Priority::parser(), source, cut)? == Some(first));
+                assert_eq!(read(Priority::parser(), source, cut)?, Some(first));
             }
         }
         Ok(())
