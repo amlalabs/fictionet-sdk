@@ -11,8 +11,8 @@ Branch `rebuild/quic-complete`, worktree `.fictionet-comp-work/quic-complete`. N
 ## Gate
 
 - `d4952f6f8e` (contains `7f38c84f99` and `e3e4825842`): failed on the Mac with the two errors fixed in `b7a49b9628`.
-- `b7a49b9628`: first Mac run exit 2 in 21 s, infrastructure: the Mac workspace lists `protocols/httpsig` with no `Cargo.toml`. Rerun queued on slot 1.
-- Tip `f96546af51` gate started (four packages: quic-conn, quic-endpoint, quic-streams, specs/tracecheck). Logs: `force-all/mac-gate-logs/<commit>.log`.
+- `b7a49b9628`: two Mac runs, both exit 2 before any build (cargo): the Mac slot-1 workspace `/Users/souvik/fictionet-build/workspace/sdk` has a `protocols/httpsig` directory with no `Cargo.toml` (not from this branch). Infrastructure; needs the coordinator.
+- Tip `f96546af51` (four packages: quic-conn, quic-endpoint, quic-streams, specs/tracecheck): exit 2, the same `protocols/httpsig` error. Rerun on the tip once the Mac workspace is cleaned. Logs: `force-all/mac-gate-logs/<commit>.log`.
 - Local `lake build --wfail`: quic-conn (whole package), quic-endpoint, quic-streams, specs/tracecheck all pass at their commits. New theorems print only `propext`, `Classical.choice`, `Quot.sound`.
 
 ## Liveness brief claims
