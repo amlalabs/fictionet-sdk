@@ -143,10 +143,10 @@ def base64.decode_block
   let b2 ← fictionet_simd.dispatch.shuffle base64.LOW_CLASS block
   let b3 ← fictionet_simd.dispatch.shuffle base64.HIGH_CLASS high
   let «class» ← fictionet_simd.plain.and b2 b3
-  let b4 ← fictionet_simd.plain.splat 16#usize 0#u8
-  let b5 ← fictionet_simd.plain.eq «class» b4
+  let b4 ← fictionet_simd.plain.splat 16#usize 127#u8
+  let b5 ← fictionet_simd.plain.add «class» b4
   let i ← fictionet_simd.dispatch.mask b5
-  if i != 65535#u64
+  if i != 0#u64
   then ok none
   else
     let offsets ← fictionet_simd.dispatch.shuffle base64.DECODE_OFFSETS high

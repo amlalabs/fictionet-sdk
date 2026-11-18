@@ -97,8 +97,8 @@ refinements, the two buffer refinements and the round trip depend only on
 the same grammar and canonical tail policy.
 
 Fastest Divan samples on Ryzen 9 9900X, in ns, with x86-64-v3 and CPU 23.
-These are the original codec, the current implementation with Intel word
-shifts in the encoder, and the `base64` crate from the same run.
+These are the original codec, the first SIMD implementation with Intel word
+shifts in the encoder, and the `base64` crate from the SIMD run.
 
 | Input | Encode original | Encode SIMD | Encode base64 crate | Decode original | Decode SIMD | Decode base64 crate |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -112,9 +112,25 @@ and from 17,851 to 8,419 on decode. Encoding with shuffle and mask alone
 took 357.7 ns. The isolated experiments confirmed the encoding gain from
 the pair of word shifts and a decoder regression when applying the same
 pair there. The decoder uses the width-generic shifts. Its fastest sample
-is still above the external codec at 1,024 bytes. The pinned bench-support
+was above the external codec at 1,024 bytes in that run. The pinned bench-support
 exposes `Bench::run` and reports allocation measurements. It predates
 `Bench::steady_state`.
+
+The decoder's class check now adds `0x7f` before extracting the mask.
+Each class byte is below `0x80`, so its adjusted high bit marks a nonzero
+class. In the emitted loop this uses `VPADDB` and `VPMOVMSKB` in place of
+the expanded equality check. The Lean proof connects this mask to the
+same alphabet decision, retaining the existing theorem statements.
+At 1,024 bytes decode instructions fell from 8,419 to 7,655. The fastest
+sample fell from 350.4 to 275.2 ns across runs. Decode still misses the
+137 ns isolated probe target. The same follow-up run measured encode at
+122.3 ns fastest and 123.7 ns median at 1,024 bytes, with the encoder's
+instruction count unchanged.
+
+`Base64Examples.lean` proves the empty input and `A-z_4ME` round trip,
+and rejects `A`, explicit padding, CRLF and nonzero unused tail bits.
+`Base64TranslatedExamples.lean` proves the RFC 7515 appendix C decode
+into a caller buffer. These examples passed again with the SIMD codec.
 
 ## JSON baseline profile
 
@@ -223,15 +239,17 @@ optional structural pass was omitted based on that profile.
 | `969ca7b2a7` | Base64url block integration and refinement |
 | `a20b282345` | JSON parser, number and string proof merge |
 | `b0c1fa9248` | Plain JSON parser and string scanning |
-| Branch tip | SIMD JSON string scan and refinement |
+| `448683e758` | SIMD JSON string scan and refinement |
+| Branch tip | Base64url decode mask optimization |
 
 ## Open, in order
 
 1. The Mac gate for `736a8a8e97` exited 2 before compilation because the
    reused checkout had a stale `protocols/httpsig` directory without a
    manifest. A retry of `88f8b851d5` is queued with the runner's
-   stale-directory fix. The integrated gate covers both SIMD and JSON
-   translations and specs.
+   stale-directory fix. The integrated gate for `448683e758` returned 75
+   because the Mac is reserved for a main candidate. The final tip still
+   needs a gate over both SIMD and JSON translations and specs.
 2. The coordinator owns the Apple M4 hardware tests and benchmark runs.
    Both Arm instruction ledger rows await an M4 result. The Arm Linux
    cross-build verified compilation and instruction selection only.

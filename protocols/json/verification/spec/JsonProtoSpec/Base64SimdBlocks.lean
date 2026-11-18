@@ -54,6 +54,41 @@ def decodeHigh (block : Lanes 16) : Lanes 16 :=
 def classMask (block : Lanes 16) : Nat :=
   Lanes.mask (Lanes.eq (classes block (decodeHigh block)) (Lanes.splat 16 0))
 
+private def invalidClassMask (block : Lanes 16) : Nat :=
+  Lanes.mask (Lanes.add (classes block (decodeHigh block)) (Lanes.splat 16 127))
+
+private theorem classLane_mark (byte : BitVec 8) : byte.toNat < 128 →
+    ((byte + 127#8).getLsbD 7 = false ↔ byte = 0) := by
+  revert byte
+  decide
+
+private theorem lowClass_lt (byte : BitVec 8) : (lookup lowClasses byte).toNat < 128 := by
+  revert byte
+  decide
+
+private theorem invalidClassMask_eq_zero (block : Lanes 16) :
+    invalidClassMask block = 0 ↔ classMask block = 65535 := by
+  rw [invalidClassMask, classMask, Lanes.mask_eq_zero_iff,
+    show (65535 : Nat) = 2 ^ 16 - 1 by decide, Lanes.mask_eq_all_ones_iff]
+  have lane (i : Nat) (inside : i < 16) :
+      ((Lanes.add (classes block (decodeHigh block)) (Lanes.splat 16 127)).getD i 0).getLsbD 7 = false ↔
+      ((Lanes.eq (classes block (decodeHigh block)) (Lanes.splat 16 0)).getD i 0).getLsbD 7 = true := by
+    simp only [Vector.getD, Array.getD_eq_getD_getElem?, Vector.getElem?_toArray,
+      Vector.getD_getElem?, dite_eq_left inside, Lanes.add, Lanes.eq, Lanes.splat,
+      Vector.getElem_ofFn, Fin.getElem_fin, Vector.getElem_replicate]
+    let category := (classes block (decodeHigh block))[i]
+    have bound : category.toNat < 128 := by
+      simp only [category, classes, Lanes.and, Vector.getElem_ofFn, Fin.getElem_fin,
+        shuffle_lane, BitVec.toNat_and]
+      exact lt_of_le_of_lt Nat.and_le_left (lowClass_lt block[i])
+    change (category + 127#8).getLsbD 7 = false ↔
+      (if category = 0#8 then 255#8 else 0#8).getLsbD 7 = true
+    rw [classLane_mark category bound]
+    by_cases valid : category = 0#8
+    · simp [valid]
+    · simp [valid]
+  exact ⟨fun all i hi => (lane i hi).mp (all i hi), fun all i hi => (lane i hi).mpr (all i hi)⟩
+
 /-- Discard the final four lanes of a decoded block. -/
 def first12 (block : Lanes 16) : Lanes 12 :=
   Vector.ofFn fun i => block[i.val]'(by have := i.isLt; omega)
@@ -163,22 +198,25 @@ A valid block returns the first twelve lanes of the packing circuit. -/
   step as ⟨lowClass, hlowClass⟩
   step as ⟨highClass, hhighClass⟩
   step as ⟨classified, hclass⟩
-  step as ⟨zero, hzero⟩
-  step as ⟨equals, hequals⟩
+  step as ⟨bias, hbias⟩
+  step as ⟨marked, hmarked⟩
   step as ⟨bits, hbits⟩
   have hhigh' : lanes high = decodeHigh (lanes block) := by
     simp only [hhigh, hshifted, hnibble, decodeHigh]
     rfl
-  have hmask : bits.val = classMask (lanes block) := by
-    simp only [hbits, hequals, hzero, hclass, hlowClass, hhighClass, hhigh',
-      classes, classMask, lowClasses_refines, highClasses_refines]
+  have hmask : bits.val = invalidClassMask (lanes block) := by
+    simp only [hbits, hmarked, hbias, hclass, hlowClass, hhighClass, hhigh',
+      classes, invalidClassMask, lowClasses_refines, highClasses_refines]
     rfl
+  have valid : bits.val = 0 ↔ classMask (lanes block) = 65535 := by
+    rw [hmask, invalidClassMask_eq_zero]
   split
   · rename_i bad
-    have hinvalid : classMask (lanes block) ≠ 65535 := by scalar_tac
+    have hinvalid : classMask (lanes block) ≠ 65535 :=
+      mt valid.mpr (by scalar_tac)
     simp only [WP.spec_ok, ite_eq_right hinvalid]
   · rename_i good
-    have hvalid : classMask (lanes block) = 65535 := by scalar_tac
+    have hvalid : classMask (lanes block) = 65535 := valid.mp (by scalar_tac)
     step as ⟨offsets, hoffsets⟩
     step as ⟨underscore, hunderscore⟩
     step as ⟨isUnderscore, hisUnderscore⟩

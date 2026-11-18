@@ -85,7 +85,8 @@ fn decode_block(block: Bytes<16>) -> Option<Bytes<12>> {
         simd::shuffle(LOW_CLASS, block),
         simd::shuffle(HIGH_CLASS, high),
     );
-    if simd::mask(simd::eq(class, simd::splat(0))) != 0xffff {
+    // Class bytes are below 0x80. Adding 0x7f marks each nonzero lane.
+    if simd::mask(simd::add(class, simd::splat(0x7f))) != 0 {
         return None;
     }
 
