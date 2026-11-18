@@ -510,6 +510,9 @@ impl Reassembly {
         if need > self.limit {
             return Err(HandshakeError::TooLong);
         }
+        if self.body.is_empty() {
+            self.body = Vec::with_capacity(need);
+        }
         self.need = need;
         at = self.collect(bytes, at, end);
         if self.body.len() < self.need {
@@ -518,17 +521,17 @@ impl Reassembly {
         self.complete(transcript, handler, at, end)
     }
 
-    /// Copies body octets until the body is whole or the input ends.
+    /// Copies the body octets present, up to the declared length, in one copy.
     pub fn collect(&mut self, bytes: &[u8], at: usize, end: usize) -> usize {
-        let mut at = at;
-        while at < end {
-            if self.body.len() >= self.need {
-                return at;
-            }
-            self.body.push(bytes[at]);
-            at += 1;
-        }
-        at
+        let wanted = self.need - self.body.len();
+        let available = end - at;
+        let take = if wanted < available {
+            wanted
+        } else {
+            available
+        };
+        self.body.extend_from_slice(&bytes[at..at + take]);
+        at + take
     }
 
     /// Hands over the collected message and starts the next one empty.
