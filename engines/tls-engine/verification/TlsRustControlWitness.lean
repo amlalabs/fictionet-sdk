@@ -1,5 +1,6 @@
 import TlsRustExporter
 import TlsRustAlerts
+import TlsRustOpen
 import TlsRustReceive
 import TlsTicketExample
 import Timers
@@ -381,6 +382,60 @@ private theorem fixture_seals : Seal.Seals fixtureAead () 0 (fun _ _ bytes => by
     simp [bytes, Slice.length] at extent ⊢
     omega
   simp [fixtureAead, List.take_of_length_le size.le]
+
+private theorem fixture_opens : TlsRust.Open.Opens fixtureAead () 0 (fun _ _ wire => some wire) := by
+  constructor
+  · intro _ wire inner extent
+    have size : ((bytes wire).drop 5).length = inner.val := by
+      simp [bytes, Slice.length] at extent ⊢
+      omega
+    simp [fixtureAead, TlsRust.Open.segment, List.take_of_length_le size.le]
+  · intro _ _ cipher clear equal
+    simp [← Option.some.inj equal]
+
+private def paddedApplication : Slice U8 :=
+  Slice.from [23#u8, 3#u8, 3#u8, 0#u8, 5#u8, 42#u8, 0#u8, 23#u8, 0#u8, 0#u8]
+    (by scalar_tac)
+
+/-- Open a padded application record through the translated traffic routine.
+Zero padding is removed while the final zero in the application data stays. -/
+theorem padded_application_open_witness :
+    let iv := Array.repeat 12#usize 0#u8
+    ∃ (dir next : record.Traffic Unit) (opened : record.Opened) (clear : Slice U8),
+      record.Traffic.new fixtureAead () iv (.Records 1024#u64) = ok (some dir) ∧
+      record.Traffic.open fixtureAead dir paddedApplication = ok (.Ok opened, next, clear) ∧
+      byte opened.kind = 23 ∧ opened.content.val = 2 ∧
+      TlsRust.Open.segment clear 5 (5 + opened.content.val) = [42, 0] ∧ Sequence.count next = 1 := by
+  let iv := Array.repeat 12#usize 0#u8
+  let dir : record.Traffic Unit := ⟨(), iv, 0#u64, .Records 1024#u64, 0#usize, false⟩
+  have built : record.Traffic.new fixtureAead () iv (.Records 1024#u64) = ok (some dir) := by
+    simpa [dir] using Sequence.new_expansion fixtureAead () iv (.Records 1024#u64) 0#usize rfl
+  obtain ⟨parsed, ran, agrees, lengthAgrees⟩ := TableProofs.ok_of_spec (decode_agrees paddedApplication)
+  have raw : TlsEngine.decodeRecord (bytes paddedApplication) = .ok ⟨23, 771, [42, 0, 23, 0, 0]⟩ :=
+    by decide +kernel
+  rw [raw] at agrees
+  cases parsed with
+  | Err error => cases error <;> simp [frame] at agrees
+  | Ok header =>
+    have tag := congrArg Tls.TLSPlaintext.ctype (Except.ok.inj agrees)
+    have value := congrArg UInt8.toNat tag
+    simp only [byte_toNat] at value
+    have kind : header.kind = 23#u8 := UScalar.eq_of_val_eq value
+    have extent : header.length.val + 5 = paddedApplication.length := by
+      have measured := lengthAgrees header rfl
+      simp [bytes, paddedApplication] at measured ⊢
+      omega
+    obtain ⟨⟨outcome, next, clear⟩, opened, check⟩ := TableProofs.ok_of_spec
+      (TlsRust.Open.open_ciphertext fixtureAead dir (fun _ _ wire => some wire) fixture_opens
+        paddedApplication header ran kind extent)
+    have split : TlsEngine.splitInner ((bytes paddedApplication).drop 5) = some (23, [42, 0]) :=
+      by decide +kernel
+    have small : ¬ 16385 < ((bytes paddedApplication).drop 5).length := by decide +kernel
+    simp only [dir, Sequence.count, Bool.false_eq_true, ↓reduceIte, small, split] at check
+    obtain ⟨_, _, result, okResult, resultKind, size, content, advance, _⟩ := check
+    subst outcome
+    exact ⟨dir, next, result, clear, built, opened, resultKind, size, content,
+      by simpa [Sequence.count] using advance⟩
 
 /-- Stage the spec's connected client fixture with a regular write
 direction constructed by the translation. Close through the two-sided
