@@ -22,6 +22,7 @@ agreement of the two sides (spec done check 3).
 | 4.1.4 | Handshake and 1-RTT keys come only from TLS, per level and direction | `step_readKeys_from_tls`, `step_writeKeys_from_tls` |
 | 4.9, 4.9.1, 4.9.2 | Discarded keys never return; Initial is discarded on Handshake use; Handshake on confirmation | `run_discarded_keys`, `client_handshake_send_discards_initial`, `server_handshake_receive_discards_initial`, `run_confirmed_discards_handshake` |
 | 8.2 | Transport parameters go to TLS once; completion needs the peer's; their absence closes with 0x16d | `configure_hands_parameters`, `established_has_parameters`, `missing_parameters_closes` |
+| 8.1 | Completion carries the application protocol a completed TLS state selected, not any name the configuration accepts | `CompletesFrom`, `service_protocol`, `established_protocol`, `other_protocol_unfit` |
 | 4.1.2 | Handshake confirmed only after completion: at once at a server, on HANDSHAKE_DONE (or an acknowledged 1-RTT packet) at a client | `confirmed_after_established`, `step_confirms` |
 | 8.4 | No compatibility mode: QUIC carries only handshake messages; a client's ClientHello has an empty legacy_session_id | `service_stream_splits`, `contract_no_compatibility` |
 | check 3 | Every TLS output is a connection input it handles, and every connection output to TLS is a TLS input | `service_sent_space`, `service_secret_initial`, `delivered_level`, `service_sends_ok` |
@@ -1763,19 +1764,71 @@ theorem service_missing_parameters_ee {w : Codec} (svc : QuicTlsService w) (run 
     (svc.transportParameters.2.2.2 _ ee (reads space n k _ delivered) syn missing)
 
 /-- The completion half of the fit: the connection takes a handshake
-completion only when TLS reported it (`QuicTlsService.completed`). -/
+completion only from a TLS state with both Finished messages done, and the
+application protocol it carries is the one that state selected
+(`TlsEngine.State.selectedAlpn`, read from the EncryptedExtensions; `none`
+when TLS negotiated no protocol). RFC 9001 sections 4.1.1 and 8.1: the
+application protocol is negotiated by the TLS handshake, so QUIC reports the
+one TLS selected, not any name its own configuration accepts. -/
 def CompletesFrom {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
-  ∀ n protocol, run.event n = .complete true true protocol → svc.completed = true
+  ∀ n protocol, run.event n = .complete true true protocol →
+    ∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true ∧
+      c.selectedAlpn = protocol
 
 /-- RFC 9001 section 4.1.1: "the TLS handshake is considered complete when
 the TLS stack has reported that the handshake is complete. This happens when
 the TLS stack has both sent a Finished message and verified the peer's
 Finished message." Under the fit, every completion the connection takes is
-backed by a TLS state with both Finished flags. -/
+backed by a TLS state with both Finished flags, and TLS reported the
+handshake complete. -/
 theorem service_completes {w : Codec} (svc : QuicTlsService w) (run : Run)
     (completes : CompletesFrom svc run) (event : run.event n = .complete true true protocol) :
-    ∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true :=
-  svc.complete.mp (completes n protocol event)
+    (∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true) ∧
+      svc.completed = true := by
+  obtain ⟨c, mem, server, client, _⟩ := completes n protocol event
+  exact ⟨⟨c, mem, server, client⟩, svc.complete.mpr ⟨c, mem, server, client⟩⟩
+
+/-- RFC 9001 section 8.1: under the fit, the application protocol of every
+completion is the one a completed TLS state selected. -/
+theorem service_protocol {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (completes : CompletesFrom svc run) (event : run.event n = .complete true true protocol) :
+    ∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true ∧
+      c.selectedAlpn = protocol :=
+  completes n protocol event
+
+/-- RFC 9001 section 8.1: when every completed TLS state selected `chosen`,
+a completion carrying another protocol breaks the fit, even when the
+connection's own configuration accepts that protocol (the old fit only
+asked that TLS reported completion). -/
+theorem other_protocol_unfit {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (selected : ∀ c ∈ svc.states, c.serverFinished = true → c.clientFinished = true →
+      c.selectedAlpn = some chosen)
+    (differs : other ≠ chosen) (event : run.event n = .complete true true (some other)) :
+    ¬ CompletesFrom svc run := by
+  intro completes
+  obtain ⟨c, mem, server, client, same⟩ := completes n _ event
+  rw [selected c mem server client] at same
+  exact differs (Option.some.inj same).symm
+
+/-- RFC 9001 section 8.1: the connection establishes with the protocol TLS
+selected. A completion step that establishes (`Step.completeClient`,
+`Step.completeServer`) names a protocol this endpoint accepts, and under the
+fit it is the selection of a completed TLS state. -/
+theorem established_protocol {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (completes : CompletesFrom svc run) (event : run.event n = .complete true true protocol)
+    (step : Step s (.complete true true protocol) out t) (mem : Effect.established ∈ out) :
+    ∃ chosen, protocol = some chosen ∧ chosen ∈ s.config.protocols ∧
+      ∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true ∧
+        c.selectedAlpn = some chosen := by
+  obtain ⟨c, cmem, server, client, same⟩ := completes n protocol event
+  have accepted : ∃ chosen, protocol = some chosen ∧ chosen ∈ s.config.protocols := by
+    cases step with
+    | completeClient _ _ _ _ alpn => exact alpn
+    | completeServer _ _ _ _ alpn => exact alpn
+    | missingParameters => simp at mem
+    | noProtocol => simp at mem
+  obtain ⟨chosen, rfl, offered⟩ := accepted
+  exact ⟨chosen, rfl, offered, c, cmem, server, client, same⟩
 
 /-- The secrets half of the fit: every read secret the connection installs is
 one TLS handed QUIC for that level in the direction from the peer, and every
@@ -2091,6 +2144,9 @@ theorem setup_evidence (run : Run) (tls : TlsContract run) {n : Nat}
 #print axioms service_missing_parameters
 #print axioms service_missing_parameters_ee
 #print axioms service_completes
+#print axioms service_protocol
+#print axioms other_protocol_unfit
+#print axioms established_protocol
 #print axioms service_secret_events
 #print axioms wrong_level_ends
 #print axioms example_writes
