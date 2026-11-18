@@ -95,8 +95,71 @@ package tlsSpec where
 -- Spec done check 2: a run's second ClientHello meets Tls.SecondClientHelloOk.
 @[default_target] lean_lib TlsHelloRun
 
--- Spec done check 2: the engine's HelloRetryRequest meets Tls.HelloRetryRequestOk.
+-- Spec done check 2: the server policy an engine server stands for.
+@[default_target] lean_lib TlsServerPolicy
+
+-- Spec done check 2: the engine's HelloRetryRequest meets Tls.ServerReplyOk.
 @[default_target] lean_lib TlsServerRetry
+
+-- Spec done check 2: the engine's ServerHello answers meet Tls.ServerReplyOk.
+@[default_target] lean_lib TlsServerHello
 
 -- A retried handshake meets the hypotheses of the second-hello bridge.
 @[default_target] lean_lib TlsRetryExample
+
+-- A PSK-only ClientHello answered with a HelloRetryRequest meets Tls.ServerReplyOk.
+@[default_target] lean_lib TlsPskRetryExample
+
+-- A server run that answers with a ServerHello meets Tls.ServerReplyOk.
+@[default_target] lean_lib TlsServerHelloExample
+
+-- A server run whose selected binder fails meets Tls.ServerReplyOk .abort.
+@[default_target] lean_lib TlsBadBinderExample
+
+-- Spec done check 2: the engine's EncryptedExtensions meet Tls.ServerReplyOk.
+@[default_target] lean_lib TlsEncryptedExtensions
+
+-- A concrete handshake environment that agrees with the example servers.
+@[default_target] lean_lib TlsEnvironmentExample
+
+-- Spec done check 2: one server policy per ClientHello, read off the run.
+@[default_target] lean_lib TlsServerFor
+
+-- The server events with one policy per ClientHello, on example runs.
+@[default_target] lean_lib TlsServerForExample
+
+-- Spec done check 2: the NewSessionTicket and KeyUpdate cases of Tls.SentHandshakeEventOk.
+@[default_target] lean_lib TlsSentEvents
+
+-- A client run that sends a KeyUpdate meets LabeledRun.keyUpdateEventOk.
+@[default_target] lean_lib TlsKeyUpdateExample
+
+-- A PSK-only server run that sends a NewSessionTicket meets LabeledRun.newSessionTicketEventOk.
+@[default_target] lean_lib TlsTicketExample
+
+-- RFC 8446 section 4.4.1: the engine transcript is the protocol transcript of its log.
+@[default_target] lean_lib TlsTranscriptHistory
+
+-- Spec done check 2: the Finished case of Tls.SentHandshakeEventOk.
+@[default_target] lean_lib TlsFinished
+
+-- A PSK-only server run whose Finished meets LabeledRun.finishedEventOk.
+@[default_target] lean_lib TlsFinishedExample
+
+-- RFC 8446 sections 4.4.1 and 4.6.2: post-handshake responses follow the log.
+@[default_target] lean_lib TlsPostHistory
+
+-- A client answers a post-handshake CertificateRequest: LabeledRun.postFinishedEventOk is met.
+@[default_target] lean_lib TlsPostAuthExample
+
+-- RFC 8446 sections 4.2.3, 4.4.2 and 4.4.3: the held hello, PSK choice and own certificate follow the log.
+@[default_target] lean_lib TlsAuthHistory
+
+-- Spec done check 2: the server and client CertificateVerify cases of Tls.SentHandshakeEventOk.
+@[default_target] lean_lib TlsCertificateVerify
+
+-- A server run with an X.509 credential meets LabeledRun.serverVerifyEventOk.
+@[default_target] lean_lib TlsServerCertificateExample
+
+-- A client answers a post-handshake CertificateRequest with a certificate: LabeledRun.clientVerifyEventOk is met.
+@[default_target] lean_lib TlsClientVerifyExample

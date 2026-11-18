@@ -1,4 +1,5 @@
 import TlsHelloRun
+import TlsServerPolicy
 
 /-! # The engine's HelloRetryRequest meets `Tls.HelloRetryRequestOk`
 
@@ -9,10 +10,10 @@ hold, and it is encodable) meets the protocol's `Tls.HelloRetryRequestOk`
 (RFC 8446 sections 4.1.3, 4.1.4, 4.2, 4.2.1, 4.2.2 and 4.2.8) for any
 server policy whose suites and groups include the configuration's.
 
-Not yet covered: the rest of `ServerReplyOk .retry` ("only once", which the
-engine's `c.retry = none` check gives, and that no MUST-abort of
-`Tls.ServerAbort` applies, which needs the engine's server policy), and the
-`.hello` case.
+Then the whole `.retry` case of `Tls.ServerReplyOk` under the engine's
+server policy (`answerPolicy`): the retry is the first, and no MUST-abort
+of `Tls.ServerAbort` applies (`SentServerHello.retryReplyOk`,
+`LabeledRun.retryReplyOk`). The `.hello` case is not yet covered.
 -/
 
 namespace TlsEngine
@@ -51,7 +52,8 @@ theorem SentServerHello.helloRetryRequestOk {w : Codec} {k : Crypto} {cfg : Conf
     (w.extension .hrr e.etype e.data).isSome) 50 (by simp [RetryChecks, extChecks])
   have resp := fact (Responses (helloOf c).exts hrr.exts true) 110
     (by simp [RetryChecks, extChecks])
-  have change := fact (Has hrr.exts 44 ∨ Has hrr.exts 51) 47 (by simp [RetryChecks, extChecks])
+  have change := fact (Has hrr.exts 51 ∨ ∃ e ∈ hrr.exts, e.etype = 44 ∧ e ∉ (helloOf c).exts) 47
+    (by simp [RetryChecks, extChecks])
   have sel := fact (∀ g, ExtIs w hrr.exts 51 (.selectedGroup g) →
     grouped w (helloOf c) g ∧ ¬ offered w (helloOf c) g) 47 (by simp [RetryChecks, extChecks])
   obtain ⟨version, suiteCfg, retryPart, extsPart⟩ := sent
@@ -75,8 +77,8 @@ theorem SentServerHello.helloRetryRequestOk {w : Codec} {k : Crypto} {cfg : Conf
     · exact Or.inr h
   · -- the retry asks for a change
     rcases change with h | h
-    · exact Or.inr (Or.inl ((has_iff _ _).mp h))
     · exact Or.inl ((has_iff _ _).mp h)
+    · exact Or.inr (Or.inl h)
   · -- the selected group: one the client listed, the server supports, and has no share for
     have eg : ExtIs w hrr.exts 51 (.selectedGroup g) :=
       extIs_of_proto ext decHrr rfl Tls.keyShareHRR_prefixFree ExtValue.selectedGroup
@@ -84,7 +86,7 @@ theorem SentServerHello.helloRetryRequestOk {w : Codec} {k : Crypto} {cfg : Conf
           cases v <;> simp [ExtValue.Parses] at pv ⊢
           exact pv) hg
     obtain ⟨⟨gs, egs, inGs⟩, notOffered⟩ := sel g eg
-    refine ⟨⟨gs, ExtIs.proto ext egs rfl (fun _ pv => pv.2.2), inGs⟩, groups _ (retryPart g eg),
+    refine ⟨⟨gs, ExtIs.proto ext egs rfl (fun _ pv => pv.2.2), inGs⟩, groups _ (retryPart.1 g eg),
       fun ⟨ks, eks, entry, inKs, isG⟩ => notOffered ⟨ks, shares_of_proto ext decodes eks, entry,
         inKs, isG⟩⟩
 
@@ -145,5 +147,134 @@ theorem LabeledRun.helloRetryRequestOk {w : Codec} {k : Crypto} {cfg : Config}
     (by rw [helloIs]; exact run.helloDecodes ch hello) isRetry checked sent encodable
 
 #print axioms LabeledRun.helloRetryRequestOk
+
+/-! ## No MUST-abort applies to a HelloRetryRequest -/
+
+/-- RFC 8446 sections 4.1.1, 4.2.9, 4.2.11 and 4.2.11.2: in any state,
+a PSK with a valid binder (`BinderPsk`) is a PSK key exchange choice under
+the engine's server policy, for a suite both sides support. -/
+theorem BinderPsk.keyChoice {w : Codec} {k : Crypto} {cfg : Config} {c : State} {i : Nat}
+    (supported : Supported w k cfg) (sel : Option Nat)
+    (bp : BinderPsk w k cfg c i) :
+    ∃ s kc, s ∈ (helloOf c).cipherSuites ∧ s ∈ cfg.suites ∧
+      Tls.KeyChoiceOk (answerPolicy w k cfg supported.records c sel) (helloOf c) s kc ∧
+      kc.psk? = some i := by
+  have ext := supported.codecExtensions
+  obtain ⟨o, identity, p, suite, info, eo, hid, byId, _, hb, suiteCfg, suiteCh, hinfo, hashEq,
+    mode⟩ := bp
+  have known : knownPsk w cfg (helloOf c) i = some p := (knownPsk_of eo hid).trans byId
+  have offered : Tls.OfferedPsksOf (helloOf c) o := ExtIs.proto ext eo rfl (fun _ pv => pv.2.2)
+  have lt : i < o.identities.length := (List.getElem?_eq_some_iff.mp hid).1
+  have hashIs : (answerPolicy w k cfg supported.records c sel).pskHash i = Tls.suiteHash suite := by
+    simp only [answerPolicy, known, Option.map_some]
+    rw [supported.records.suiteHash _ _ hinfo, hashEq]
+  have hashSome : (answerPolicy w k cfg supported.records c sel).pskHash i ≠ none := by
+    simp [answerPolicy, known]
+  have valid : (answerPolicy w k cfg supported.records c sel).binderValid (helloOf c) i := by
+    refine ⟨o, p.hash, offered, by simp [answerPolicy, known], ?_⟩
+    have key : (answerPolicy w k cfg supported.records c sel).binderKey i = binderKeyOf w k p := by
+      simp [answerPolicy, known]
+    rw [hb, key]
+    exact congrArg some (answerPolicy_binder p eo)
+  rcases mode with ⟨ms, ems, m0⟩ | ⟨⟨ms, ems, m1⟩, g, gcfg, gs, egs, inGs⟩
+  · exact ⟨suite, .psk i, suiteCh, suiteCfg,
+      ⟨⟨o, offered, lt⟩, hashIs, hashSome, valid,
+        ⟨ms, ExtIs.proto ext ems rfl (fun _ pv => pv.2.2), m0⟩⟩, rfl⟩
+  · exact ⟨suite, .pskDhe i g, suiteCh, suiteCfg,
+      ⟨⟨o, offered, lt⟩, hashIs, hashSome, valid,
+        ⟨ms, ExtIs.proto ext ems rfl (fun _ pv => pv.2.2), m1⟩,
+        ⟨gs, ExtIs.proto ext egs rfl (fun _ pv => pv.2.2), inGs⟩, gcfg⟩, rfl⟩
+
+#print axioms BinderPsk.keyChoice
+
+/-- Spec done check 2, sender side: RFC 8446 sections 4.1.1, 4.1.3, 4.1.4,
+4.2, 4.2.1, 4.2.2, 4.2.3, 4.2.8 and 4.2.11, RFC 7301 section 3.2. A
+HelloRetryRequest the engine sends answering the ClientHello it holds is a
+reply `Tls.ServerReplyOk` allows under the engine's server policy
+(`answerPolicy`, selecting no PSK): the state holds no earlier retry, the
+HelloRetryRequest meets `Tls.HelloRetryRequestOk`, and no MUST-abort of
+`Tls.ServerAbort` applies (a common suite, a key exchange choice, a common
+application protocol, and for certificate authentication
+"signature_algorithms" all exist). -/
+theorem SentServerHello.retryReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {hrr : ServerHello} (supported : Supported w k cfg)
+    (decodes : ∀ e ∈ (helloOf c).exts, interpreted e.etype = true →
+      (w.extension .ch e.etype e.data).isSome)
+    (isRetry : hrr.random = w.retryRandom)
+    (checked : Good (handshakeChecks w k cfg c .server (.serverHello hrr)))
+    (sent : SenderChecks w k cfg c.nowMs c .server (.serverHello hrr))
+    (encodable : w.encodable (.serverHello hrr)) :
+    Tls.ServerReplyOk (answerPolicy w k cfg supported.records c none) c.retry (helloOf c)
+      (.retry hrr) := by
+  have ext := supported.codecExtensions
+  have noRetry : c.retry = none := checked _ (by
+    simp only [handshakeChecks, messageChecks, isRetry, ite_true]
+    exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _
+      (List.mem_append_right _ List.mem_cons_self))))
+  have ok := SentServerHello.helloRetryRequestOk supported
+    (answerPolicy w k cfg supported.records c none) (fun _ h => h) (fun _ h => h) decodes isRetry
+    checked sent.1 encodable
+  have opened : RetryOpen w k cfg c := by
+    obtain ⟨_, _, retryPart, _⟩ := sent.1
+    simp only [isRetry, ↓reduceIte] at retryPart
+    exact retryPart.2
+  refine ⟨noRetry, ok, fun a abort => ?_⟩
+  obtain ⟨_, _, _, _, suiteIn, suiteHash, suitePol, _⟩ := ok
+  cases abort with
+  | noSuite _ noSuite _ =>
+    rcases noSuite _ suiteIn with h | h
+    · exact h suitePol
+    · exact suiteHash h
+  | noKeyExchange _ noChoice _ =>
+    rcases opened with ⟨⟨g, gcfg, gs, egs, inGs⟩, _⟩ | ⟨i, bp⟩
+    · exact noChoice hrr.cipherSuite (.dhe g) suiteIn suitePol
+        ⟨⟨gs, ExtIs.proto ext egs rfl (fun _ pv => pv.2.2), inGs⟩, gcfg⟩
+    · obtain ⟨s, kc, sCh, sCfg, choice, _⟩ := bp.keyChoice supported none
+      exact noChoice s kc sCh sCfg choice
+  | noProtocol configured has disjoint =>
+    obtain ⟨d, found⟩ := Option.isSome_iff_exists.mp ((has_iff _ _).mpr has)
+    obtain ⟨v, ev, pv⟩ := decoded ext decodes rfl found
+    cases v <;> simp +decide [ExtValue.Parses] at pv
+    rename_i names
+    obtain ⟨n, hn, inCfg⟩ := sent.2 configured names ev
+    exact disjoint n ⟨names, ExtIs.proto ext ev rfl (fun _ pv => pv.2.2), hn⟩ inCfg
+  | badBinder _ _ selected _ => simp [answerPolicy] at selected
+  | noSigAlgsNoPsk noSigAlgs onlyCert =>
+    rcases opened with ⟨_, sigAlgs⟩ | ⟨i, bp⟩
+    · exact noSigAlgs ((has_iff _ _).mp sigAlgs)
+    · obtain ⟨s, kc, sCh, sCfg, choice, isPsk⟩ := bp.keyChoice supported none
+      have := onlyCert s kc sCh sCfg choice
+      rw [isPsk] at this
+      cases this
+
+#print axioms SentServerHello.retryReplyOk
+
+/-- Spec done check 2, the HelloRetryRequest case of `Tls.ServerReplyOk` at
+run level (RFC 8446 sections 4.1.1, 4.1.3, 4.1.4, 4.2, 4.2.1, 4.2.2, 4.2.3,
+4.2.8 and 4.2.11, RFC 7301 section 3.2): when step `n` of a run sends a
+HelloRetryRequest (alone or as a flight of one), it answers the history's
+last ClientHello with a reply `Tls.ServerReplyOk` allows, for the history's
+retry and the engine's server policy at step `n` selecting no PSK. Nothing
+about the state is assumed. -/
+theorem LabeledRun.retryReplyOk {w : Codec} {k : Crypto} {cfg : Config}
+    (r : LabeledRun w k cfg) (pskLimits : PskLimits cfg) {n : Nat} {hrr : ServerHello}
+    (input : r.inputs n = .send (.serverHello hrr) ∨ r.inputs n = .sendFlight [.serverHello hrr])
+    (isRetry : hrr.random = w.retryRandom) :
+    ∃ ch, (Tls.historyClientHellos (hist (r.trace n))).getLast? = some ch ∧
+      Tls.ServerReplyOk (answerPolicy w k cfg r.supported.records (r.states n) none)
+        (Tls.historyRetry (hist (r.trace n))) ch (.retry hrr) := by
+  obtain ⟨running, ⟨_, order⟩, checked, sent, encodable⟩ := (r.step n).retryChecked input isRetry
+  obtain ⟨server, answer, _⟩ := nextPhase_serverHello order
+  rw [server] at checked sent
+  have run := (r.agree pskLimits n).running running
+  obtain ⟨ch, hello⟩ := Option.isSome_iff_exists.mp
+    (run.helloPhase (by rw [answer]; exact fun h => by cases h))
+  have helloIs : helloOf (r.states n) = ch := by simp [helloOf, hello]
+  refine ⟨ch, run.hello.symm.trans hello, ?_⟩
+  rw [← run.retry_eq r.supported.retryRandom, ← helloIs]
+  exact SentServerHello.retryReplyOk r.supported (by rw [helloIs]; exact run.helloDecodes ch hello)
+    isRetry checked sent encodable
+
+#print axioms LabeledRun.retryReplyOk
 
 end TlsEngine

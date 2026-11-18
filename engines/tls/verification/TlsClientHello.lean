@@ -278,14 +278,7 @@ theorem SentHello.pskOffer {w : Codec} {k : Crypto} {cfg : Config} {c : State} {
     rw [byId'] at byId
     cases byId
     rw [binderIs]
-    have trunc : w.truncateHello ch =
-        Tls.truncateClientHello (Tls.handshakeG.enc (Tls.clientHelloMsg ch)) o.binders := by
-      obtain ⟨d, found, decd⟩ := eo
-      unfold Codec.truncateHello
-      rw [found]
-      simp only [Option.bind_some]
-      rw [show w.extension .ch 41 d = some (.offeredPsks o) from decd]
-      rfl
+    have trunc := truncateHello_of eo
     have key : pol.binderKey i = derive w k q.hash (extract k q.hash (zeros q.hash) q.secret)
         (if q.external then "ext binder" else "res binder") [] := by
       simp only [pol, senderPolicy, hq]

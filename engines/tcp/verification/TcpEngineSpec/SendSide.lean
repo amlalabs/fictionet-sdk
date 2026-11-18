@@ -105,6 +105,7 @@ structure Ok (S Y D : Nat) (v : SV) : Prop where
   flight : (v.nxt - v.una).toNat ≤ S + 2
   tsNodup : (v.ts.map (fun h => h.2.2)).Nodup
   tsLen : v.ts.length ≤ S + 2
+  tsUpper : ∀ h ∈ v.ts, h.2.2 ≤ v.nxt
   sackRange : ∀ b ∈ v.sacks, v.una < b.2 ∧ b.2 ≤ v.nxt
   sackHist : v.sackHist.length ≤ 4
   deferred : ∀ p ∈ v.deferred, PlainSeg (S + 1) p
@@ -181,6 +182,7 @@ theorem Side.order (h : Side S Y D t) : t.sndUna ≤ t.sndNext := Ok.order h
 theorem Side.flight (h : Side S Y D t) : (t.sndNext - t.sndUna).toNat ≤ S + 2 := Ok.flight h
 theorem Side.tsNodup (h : Side S Y D t) : (t.tsHistory.map (fun h => h.2.2)).Nodup := Ok.tsNodup h
 theorem Side.tsLen (h : Side S Y D t) : t.tsHistory.length ≤ S + 2 := Ok.tsLen h
+theorem Side.tsUpper (h : Side S Y D t) : ∀ x ∈ t.tsHistory, x.2.2 ≤ t.sndNext := Ok.tsUpper h
 theorem Side.sackRange (h : Side S Y D t) :
     ∀ b ∈ t.peerSacks, t.sndUna < b.2 ∧ b.2 ≤ t.sndNext := Ok.sackRange h
 theorem Side.sackHist (h : Side S Y D t) : t.sackHistory.length ≤ 4 := Ok.sackHist h
@@ -199,6 +201,7 @@ theorem Side.make {u : Tcb} (cap : u.sendCapacity = S)
     (synSent : u.state = .synSent → u.sndNext = u.sndUna + 1 ∧ u.peerSacks = [])
     (order : u.sndUna ≤ u.sndNext) (flight : (u.sndNext - u.sndUna).toNat ≤ S + 2)
     (tsNodup : (u.tsHistory.map (fun h => h.2.2)).Nodup) (tsLen : u.tsHistory.length ≤ S + 2)
+    (tsUpper : ∀ x ∈ u.tsHistory, x.2.2 ≤ u.sndNext)
     (sackRange : ∀ b ∈ u.peerSacks, u.sndUna < b.2 ∧ b.2 ≤ u.sndNext)
     (sackHist : u.sackHistory.length ≤ 4)
     (deferred : ∀ p ∈ u.deferredSegments, PlainSeg (S + 1) p)
@@ -206,7 +209,7 @@ theorem Side.make {u : Tcb} (cap : u.sendCapacity = S)
     (retained : ∀ p, u.retainedSyn = some p → p.data.length + optionCells p ≤ Y) :
     Side S Y D u :=
   ⟨cap, room, chain, idle, syns, fins, finNone, fun s => synSent (of_decide_eq_true s), order,
-    flight, tsNodup, tsLen, sackRange, sackHist, deferred, deferredLen, retained⟩
+    flight, tsNodup, tsLen, tsUpper, sackRange, sackHist, deferred, deferredLen, retained⟩
 
 end
 
@@ -218,7 +221,7 @@ theorem flush_side {S Y D : Nat} (t : Tcb) (st : State) (idle : holdsSequence st
     (fun _ => rfl) (by simp [flush, synCount]) (by simp [flush, finCount])
     (fun _ => by simp [flush, finCount]) (fun e => ?_) h.order h.flight (by simp [flush])
     (by simp [flush]) (by simp [flush]) (by simp [flush]) (by simp [flush]) (by simp [flush])
-    (by simp [flush])
+    (by simp [flush]) (by simp [flush])
   simp only [flush] at e
   subst e
   simp [holdsSequence] at idle
@@ -232,7 +235,7 @@ theorem returnToListen_side {S Y D : Nat} (t : Tcb) (h : Side S Y D t) :
     (fun _ => by simp [returnToListen, finCount]) (fun e => by simp [returnToListen] at e)
     h.order h.flight (by simp [returnToListen]) (by simp [returnToListen])
     (by simp [returnToListen]) (by simp [returnToListen]) (by simp [returnToListen])
-    (by simp [returnToListen]) (by simp [returnToListen])
+    (by simp [returnToListen]) (by simp [returnToListen]) (by simp [returnToListen])
 
 /-- A change of state, between holding states and not into SYN-SENT, with
     the invariant's other fields as they were. -/
@@ -250,7 +253,7 @@ theorem state_side {S Y D : Nat} (t u : Tcb) (h : Side S Y D t)
     (by rw [out]; exact h.syns) (by rw [out]; exact h.fins)
     (fun e => by rw [out]; exact h.finNone (finSeq ▸ e)) (fun e => absurd e notSent)
     (by rw [una, nxt]; exact h.order) (by rw [una, nxt]; exact h.flight)
-    (by rw [ts]; exact h.tsNodup) (by rw [ts]; exact h.tsLen)
+    (by rw [ts]; exact h.tsNodup) (by rw [ts]; exact h.tsLen) (by rw [ts, nxt]; exact h.tsUpper)
     (by rw [sacks, una, nxt]; exact h.sackRange) (by rw [hist]; exact h.sackHist)
     (by rw [deferred]; exact h.deferred) (by rw [deferred]; exact h.deferredLen) (by rw [retained]; exact h.retained)
 
@@ -267,7 +270,7 @@ theorem side_send {S Y D : Nat} (t u : Tcb) (h : Side S Y D t)
     (chain : Chain u.sndUna u.sndNext u.outstanding)
     (syns : synCount u.outstanding ≤ 1) (fins : finCount u.outstanding ≤ 1)
     (finNone : u.finSeq = none → finCount u.outstanding = 0)
-    (ts : u.tsHistory = t.tsHistory)
+    (ts : u.tsHistory = t.tsHistory) (grow : t.sndNext ≤ u.sndNext)
     (sacks : ∀ b ∈ u.peerSacks, u.sndUna < b.2 ∧ b.2 ≤ u.sndNext)
     (hist : u.sackHistory = t.sackHistory)
     (deferred : u.deferredSegments = t.deferredSegments) (retained : u.retainedSyn = t.retainedSyn) :
@@ -275,7 +278,8 @@ theorem side_send {S Y D : Nat} (t u : Tcb) (h : Side S Y D t)
   have fl := flight_of chain room syns fins
   exact Side.make (cap.trans h.capacity) room (fun _ => chain)
     (fun e => by rw [holds'] at e; cases e) syns fins finNone (fun e => absurd e notSent)
-    fl.1 fl.2 (by rw [ts]; exact h.tsNodup) (by rw [ts]; exact h.tsLen) sacks
+    fl.1 fl.2 (by rw [ts]; exact h.tsNodup) (by rw [ts]; exact h.tsLen)
+    (fun x hx => (h.tsUpper x (ts ▸ hx)).trans grow) sacks
     (by rw [hist]; exact h.sackHist) (by rw [deferred]; exact h.deferred) (by rw [deferred]; exact h.deferredLen)
     (by rw [retained]; exact h.retained)
 
@@ -360,7 +364,8 @@ theorem startSyn_side {S Y D : Nat} (t : Tcb) (iss : Int) (passive : Bool) (h : 
     (fun e => ?_) (by simp [startSyn, synCount]) (by simp [startSyn, finCount])
     (fun _ => by simp [startSyn, finCount]) (fun _ => by simp [startSyn])
     (by simp [startSyn]) (by simp [startSyn]) (by simp [startSyn]) (by simp [startSyn])
-    (by simp [startSyn]) (by simp [startSyn]) (by simp only [startSyn]; exact h.deferred) (by simp only [startSyn]; exact h.deferredLen)
+    (by simp [startSyn]) (by simp [startSyn]) (by simp [startSyn])
+    (by simp only [startSyn]; exact h.deferred) (by simp only [startSyn]; exact h.deferredLen)
     (by simp only [startSyn]; exact h.retained), ?_⟩
   · simp only [startSyn] at e
     cases passive <;> simp [holdsSequence] at e
@@ -385,7 +390,7 @@ theorem sendFin_side {S Y D : Nat} (t : Tcb) (h : Side S Y D t) :
     have fn : t.finSeq = none := by
       unfold finReady at ready
       simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at ready
-      exact ready.1.1.2
+      exact ready.1.1.1.2
     have f0 := h.finNone fn
     have room := h.room
     have syns := h.syns
@@ -403,6 +408,7 @@ theorem sendFin_side {S Y D : Nat} (t : Tcb) (h : Side S Y D t) :
     · rw [finCount_append, finCount_cons, finCount_nil, f0]; simp
     · intro e; simp at e
     · rfl
+    · dsimp only; omega
     · intro b hb
       have := sr b hb
       dsimp only
@@ -451,6 +457,7 @@ theorem append_side {S Y D : Nat} (t u : Tcb) (s : Sent) (k : Nat) (h : Side S Y
     rw [out, finCount_append, finCount_cons, finCount_nil, sFin, fnone (fs ▸ fn)]
     simp
   · exact ts
+  · rw [nxt]; omega
   · intro b hb
     rw [ps] at hb
     have := sr b hb
@@ -518,7 +525,8 @@ theorem side_out {S Y D : Nat} (t u : Tcb) (h : Side S Y D t)
   Side.make (cap.trans h.capacity) (uns ▸ room) (fun e => una ▸ nxt ▸ chain (st ▸ e))
     (fun e => idle (st ▸ e)) syns fins (fun e => finNone (fs ▸ e))
     (fun e => by rw [una, nxt, ps]; exact h.synSent (st ▸ e)) (una ▸ nxt ▸ h.order)
-    (una ▸ nxt ▸ h.flight) (ts ▸ h.tsNodup) (ts ▸ h.tsLen) (ps ▸ una ▸ nxt ▸ h.sackRange)
+    (una ▸ nxt ▸ h.flight) (ts ▸ h.tsNodup) (ts ▸ h.tsLen)
+    (by rw [ts, nxt]; exact h.tsUpper) (ps ▸ una ▸ nxt ▸ h.sackRange)
     (hist ▸ h.sackHist) (df ▸ h.deferred) (df ▸ h.deferredLen) (rt ▸ h.retained)
 
 /-- The part of the head entry `retransmitHead` sends within `budget`. -/
@@ -586,18 +594,25 @@ theorem tail_facts (s : Sent) (budget : Nat) (pos : 0 < (headPart s budget).leng
 /-- An entry sent again: its count and time of last transmission. -/
 def resend (p : Sent) (n : Nat) (now : Tick) : Sent := { p with transmissions := n, sentAt := now }
 
-/-- The queue after `retransmitHead` sends part of its head entry. -/
-def splitHead (s : Sent) (b : Nat) (now : Tick) (rest : List Sent) : List Sent :=
-  resend (headPart s b) (s.transmissions + 1) now ::
-    (if (headPart s b).length < s.length then [s.after (s.start + (headPart s b).length)] else []) ++
-      rest
+/-- The entry `retransmitHead` keeps at the head: the part sent, or, when
+    the part is short and the queue has no place to split the entry, the
+    whole entry (`sentCapacity`). -/
+def keptHead (s : Sent) (b : Nat) (spare : Bool) : Sent :=
+  if decide ((headPart s b).length < s.length) && !spare then { s with probeMtu := none }
+  else headPart s b
 
-theorem splitHead_facts (lo hi : Int) (s : Sent) (b : Nat) (now : Tick) (rest : List Sent)
-    (chain : Chain lo hi (s :: rest)) (nz : (headPart s b).length ≠ 0) :
-    Chain lo hi (splitHead s b now rest) ∧
-      dataCells (splitHead s b now rest) ≤ dataCells (s :: rest) ∧
-      synCount (splitHead s b now rest) ≤ synCount (s :: rest) ∧
-      finCount (splitHead s b now rest) ≤ finCount (s :: rest) := by
+/-- The queue after `retransmitHead` sends part of its head entry. -/
+def splitHead (s : Sent) (b : Nat) (spare : Bool) (now : Tick) (rest : List Sent) : List Sent :=
+  resend (keptHead s b spare) (s.transmissions + 1) now ::
+    (if decide ((headPart s b).length < s.length) && spare then
+      [s.after (s.start + (headPart s b).length)] else []) ++ rest
+
+theorem splitHead_facts (lo hi : Int) (s : Sent) (b : Nat) (spare : Bool) (now : Tick)
+    (rest : List Sent) (chain : Chain lo hi (s :: rest)) (nz : (headPart s b).length ≠ 0) :
+    Chain lo hi (splitHead s b spare now rest) ∧
+      dataCells (splitHead s b spare now rest) ≤ dataCells (s :: rest) ∧
+      synCount (splitHead s b spare now rest) ≤ synCount (s :: rest) ∧
+      finCount (splitHead s b spare now rest) ≤ finCount (s :: rest) := by
   obtain ⟨cs, cpos, crest⟩ := chain
   have pos : 0 < (headPart s b).length := Nat.pos_of_ne_zero nz
   have plen := headPart_length s b
@@ -606,33 +621,47 @@ theorem splitHead_facts (lo hi : Int) (s : Sent) (b : Nat) (now : Tick) (rest : 
   have pfin : (headPart s b).fin = true → s.fin = true := by
     simp only [headPart, Bool.and_eq_true]; exact fun x => x.1
   have hmin := Nat.min_le_right b s.data.length
-  have rl : (resend (headPart s b) (s.transmissions + 1) now).length = (headPart s b).length := rfl
-  have rd : (resend (headPart s b) (s.transmissions + 1) now).data = (headPart s b).data := rfl
-  have rs : (resend (headPart s b) (s.transmissions + 1) now).syn = s.syn := rfl
-  have rf : (resend (headPart s b) (s.transmissions + 1) now).fin = (headPart s b).fin := rfl
-  have rst : (resend (headPart s b) (s.transmissions + 1) now).start = s.start := rfl
-  unfold splitHead
-  split
-  · rename_i short
-    obtain ⟨ts, tl, td, tsyn, tfin⟩ := tail_facts s b pos short
-    have f0 := headPart_fin s b short
-    simp only [List.cons_append]
-    refine ⟨⟨by rw [rst]; exact cs, by rw [rl]; exact pos, ?_⟩, ?_, ?_, ?_⟩
-    · refine ⟨by rw [ts, cs, rl], by rw [tl]; omega, ?_⟩
-      have e2 : lo + ((resend (headPart s b) (s.transmissions + 1) now).length : Int) +
-          ((s.after (s.start + (headPart s b).length)).length : Int) = lo + s.length := by
-        rw [tl, rl]
-        push_cast [Nat.cast_sub plen]
-        ring
-      rw [e2]
-      exact crest
-    · simp only [dataCells, td, rd, pdata, List.nil_append]
-      omega
-    · simp only [synCount_cons, tsyn, rs]; simp
-    · simp only [finCount_cons, tfin, rf, f0]; simp
-  · rename_i whole
-    have eq : (headPart s b).length = s.length := by omega
-    simp only [List.cons_append, List.nil_append]
+  unfold splitHead keptHead
+  by_cases short : (headPart s b).length < s.length
+  · cases spare
+    · -- no place to split: the entry stays whole
+      simp only [short, decide_true, Bool.not_false, Bool.and_true, ite_true, Bool.and_false,
+        Bool.false_eq_true, ite_false, List.cons_append, List.nil_append]
+      refine ⟨⟨cs, cpos, crest⟩, le_refl _, ?_, ?_⟩
+      · simp only [synCount_cons]; exact le_refl _
+      · simp only [finCount_cons]; exact le_refl _
+    · obtain ⟨ts, tl, td, tsyn, tfin⟩ := tail_facts s b pos short
+      have f0 := headPart_fin s b short
+      have rl : (resend (headPart s b) (s.transmissions + 1) now).length =
+          (headPart s b).length := rfl
+      have rd : (resend (headPart s b) (s.transmissions + 1) now).data = (headPart s b).data := rfl
+      have rs : (resend (headPart s b) (s.transmissions + 1) now).syn = s.syn := rfl
+      have rf : (resend (headPart s b) (s.transmissions + 1) now).fin = (headPart s b).fin := rfl
+      have rst : (resend (headPart s b) (s.transmissions + 1) now).start = s.start := rfl
+      simp only [short, decide_true, Bool.not_true, Bool.and_false, Bool.false_eq_true,
+        ite_false, Bool.and_self, ite_true, List.cons_append]
+      refine ⟨⟨by rw [rst]; exact cs, by rw [rl]; exact pos, ?_⟩, ?_, ?_, ?_⟩
+      · refine ⟨by rw [ts, cs, rl], by rw [tl]; omega, ?_⟩
+        have e2 : lo + ((resend (headPart s b) (s.transmissions + 1) now).length : Int) +
+            ((s.after (s.start + (headPart s b).length)).length : Int) = lo + s.length := by
+          rw [tl, rl]
+          push_cast [Nat.cast_sub plen]
+          ring
+        rw [e2]
+        exact crest
+      · simp only [dataCells, td, rd, pdata, List.nil_append]
+        omega
+      · simp only [synCount_cons, tsyn, rs]; simp
+      · simp only [finCount_cons, tfin, rf, f0]; simp
+  · have eq : (headPart s b).length = s.length := by omega
+    have rl : (resend (headPart s b) (s.transmissions + 1) now).length =
+        (headPart s b).length := rfl
+    have rd : (resend (headPart s b) (s.transmissions + 1) now).data = (headPart s b).data := rfl
+    have rs : (resend (headPart s b) (s.transmissions + 1) now).syn = s.syn := rfl
+    have rf : (resend (headPart s b) (s.transmissions + 1) now).fin = (headPart s b).fin := rfl
+    have rst : (resend (headPart s b) (s.transmissions + 1) now).start = s.start := rfl
+    simp only [short, decide_false, Bool.false_and, Bool.false_eq_true, ite_false,
+      List.cons_append, List.nil_append]
     refine ⟨⟨by rw [rst]; exact cs, by rw [rl]; exact pos, by rw [rl, eq]; exact crest⟩, ?_, ?_, ?_⟩
     · simp only [dataCells, rd, pdata]; omega
     · simp only [synCount_cons, rs]; exact le_refl _
@@ -655,13 +684,13 @@ theorem retransmitHead_side {S Y D : Nat} (t : Tcb) (h : Side S Y D t) :
     have fins := h.fins
     have fnone := h.finNone
     rw [e] at room syns fins fnone
-    extract_lets room' ordinary budget text part tail u
+    extract_lets room' ordinary budget text part short spare kept tail u
     split
     · exact ⟨h, Out.nil _ _⟩
     · rename_i nz
       have nz' : (headPart s budget).length ≠ 0 := nz
-      have hu : u.outstanding = splitHead s budget t.now rest := rfl
-      have facts := splitHead_facts _ _ s budget t.now rest chain nz'
+      have hu : u.outstanding = splitHead s budget spare t.now rest := rfl
+      have facts := splitHead_facts _ _ s budget spare t.now rest chain nz'
       rw [← hu] at facts
       have pd : part.data.length ≤ s.data.length := List.length_take_le' _ _
       refine ⟨side_out t u h rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_ (fun _ => facts.1)

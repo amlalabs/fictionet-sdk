@@ -92,13 +92,15 @@ theorem Timely.ordered {v : ClockView} {h : List Event} (ok : Timely v h) :
 
 /-! ## The coupling of the byte stream to the HTTP/2 endpoints -/
 
-/-- The octets an endpoint holds between the stream and its engine:
-received octets its reader has not consumed, written octets the stream has
-not taken, and whether the engine has closed the transport. -/
+/-- What an endpoint holds between the stream and its engine: received octets
+its reader has not consumed, written octets the stream has not taken, whether
+the engine has closed the transport, and the input of a read the engine has
+not yet been given. -/
 structure Buffers where
   inbox : Bytes := []
   outbox : Bytes := []
   closing : Bool := false
+  held : Option Input := none
   deriving DecidableEq
 
 /-- The socket a stream or HTTP/2 call acts on. -/
@@ -106,22 +108,26 @@ def socketCalled : Call → Option (Side × Nat)
   | .stream p n _ _ | .h2 p n _ => some (p, n)
   | _ => none
 
-/-- RFC 9113 §3.4, §4.1, §5.4.1, §6.8: one call on a socket's buffers.
-Received octets reach the reader in order, and a read consumes exactly the
-prefix it used; written octets reach the stream in order, and a write the
-stream takes is a prefix of them; the write side finishes only after the
-engine closes the transport with nothing left unwritten. The agent may also
-write octets of its own choosing straight into its socket, and finish its
-write side, when its engine has nothing unwritten. A result of none is a call these
-laws forbid. -/
-def codecNext (ep : Side) (b : Buffers) : Call → Option Buffers
-  | .stream _ _ .pull (.event (some (.data r))) => some { b with inbox := b.inbox ++ r.bytes }
-  | .h2 _ _ (.read bs r) =>
+/-- RFC 9113 §3.4, §4.1: the octets of one HTTP/2 call. A read consumes
+exactly the prefix it used of the octets received; a write appends to the
+octets for the stream, and a close marks the transport closed. -/
+def h2Buffers (b : Buffers) : H2Call → Option Buffers
+  | .read bs r =>
     if bs = b.inbox then
       some { b with inbox := match r with | some (_, used) => b.inbox.drop used | none => b.inbox }
     else none
-  | .h2 _ _ (.write (.octets bs) _) => some { b with outbox := b.outbox ++ bs }
-  | .h2 _ _ (.write .close _) => some { b with closing := true }
+  | .write (.octets bs) _ => some { b with outbox := b.outbox ++ bs }
+  | .write .close _ => some { b with closing := true }
+  | _ => some b
+
+/-- RFC 9113 §5.4.1, §6.8: the octets of one stream call. Received octets
+reach the reader in order; a write the stream takes is a prefix of the
+written octets; the write side finishes only after the engine closes the
+transport with nothing left unwritten. The agent may also write octets of its
+own choosing straight into its socket, and finish its write side, when its
+engine has nothing unwritten. -/
+def streamBuffers (ep : Side) (b : Buffers) : Call → Option Buffers
+  | .stream _ _ .pull (.event (some (.data r))) => some { b with inbox := b.inbox ++ r.bytes }
   | .stream _ _ (.submit (.write range)) (.submitted accepted) =>
     if range.bytes.isPrefixOf b.outbox then
       some { b with outbox := if accepted then b.outbox.drop range.bytes.length else b.outbox }
@@ -129,6 +135,39 @@ def codecNext (ep : Side) (b : Buffers) : Call → Option Buffers
   | .stream _ _ (.submit .finishWrite) _ =>
     if (b.closing = true ∨ ep = .agent) ∧ b.outbox = [] then some b else none
   | _ => some b
+
+/-- One call on a socket's buffers: an HTTP/2 call's octets, under the
+binding between the reader and the engine (`heldNext`), or a stream call's
+octets, which leaves the held read result alone. A result of none is a call
+these laws forbid. -/
+def codecNext (ep : Side) (b : Buffers) : Call → Option Buffers
+  | .h2 _ _ c => (heldNext b.held c).bind fun held => (h2Buffers b c).map ({ · with held })
+  | c => (streamBuffers ep b c).map ({ · with held := b.held })
+
+/-- The read result held after a call on the socket. -/
+def heldAfter (held : Option Input) : Call → Option (Option Input)
+  | .h2 _ _ c => heldNext held c
+  | _ => some held
+
+theorem codecNext_held {ep : Side} {b z : Buffers} {c : Call} (ok : codecNext ep b c = some z) :
+    heldAfter b.held c = some z.held := by
+  cases c
+  case h2 p n hc =>
+    simp only [codecNext] at ok
+    simp only [heldAfter]
+    cases hn : heldNext b.held hc with
+    | none => simp [hn] at ok
+    | some h =>
+      cases hb : h2Buffers b hc with
+      | none => simp [hn, hb] at ok
+      | some w =>
+        simp only [hn, hb, Option.bind_some, Option.map_some, Option.some.injEq] at ok
+        subst ok
+        rfl
+  all_goals
+    simp only [codecNext] at ok
+    obtain ⟨w, -, rfl⟩ := Option.map_eq_some_iff.mp ok
+    rfl
 
 /-- A call on another socket, or on none, leaves these buffers alone. -/
 def codecStep (ep : Side) (id : Nat) (b : Buffers) (c : Call) (z : Buffers) : Prop :=
@@ -167,6 +206,80 @@ def Coupled (iss : Side → TcpSpec.IssSource) (cfg : Side → Config) (h : List
   ∃ s t, s.queues = emptyQueues ∧ (∀ ep id, s.codec ep id = {}) ∧ (∀ ep, InitialHost (s.tcp ep)) ∧
     (∀ ep, ∃ s₀, (cfg ep).start = some s₀ ∧ ∀ id, s.apps ep id = Socket.start (cfg ep) s₀) ∧
     Path (Joined iss cfg) s h t
+
+/-- Each endpoint's calls along a joined path are its spec moves. -/
+theorem joined_moves {iss : Side → TcpSpec.IssSource} {cfg : Side → Config} {x y : BoundaryState}
+    {h : List Event} (p : Path (Joined iss cfg) x h y) (ep : Side) (id : Nat) :
+    Path (H2Move (cfg ep)) (x.apps ep id) (project h (h2Obs ep id)) (y.apps ep id) := by
+  induction p with
+  | nil => exact .nil
+  | @cons x e y rest z step _ ih =>
+    have move := ((step.2 ep).2 id).2
+    cases obs : h2Obs ep id e.call with
+    | none =>
+      simp only [obs] at move
+      simpa [project, obs, move] using ih
+    | some c =>
+      simp only [obs] at move
+      simpa [project, obs] using Path.cons move ih
+
+/-- Every endpoint of a coupled history makes spec moves from its start. -/
+theorem Coupled.moves {iss : Side → TcpSpec.IssSource} {cfg : Side → Config} {h : List Event}
+    (c : Coupled iss cfg h) (ep : Side) :
+    ∃ s₀, (cfg ep).start = some s₀ ∧ ∀ id, ∃ t,
+      Path (H2Move (cfg ep)) (Socket.start (cfg ep) s₀) (project h (h2Obs ep id)) t := by
+  obtain ⟨s, t, -, -, -, starts, path⟩ := c
+  obtain ⟨s₀, made, start⟩ := starts ep
+  exact ⟨s₀, made, fun id => ⟨t.apps ep id, start id ▸ joined_moves path ep id⟩⟩
+
+/-! ## The binding between the reader and the engine, on the codec buffers -/
+
+/-- A call that is not an HTTP/2 call on the socket keeps its held result. -/
+theorem held_unchanged {ep : Side} {id : Nat} {c : Call} {b z : Buffers} (codec : codecStep ep id b c z)
+    (obs : h2Obs ep id c = none) : z.held = b.held := by
+  unfold codecStep at codec
+  split at codec
+  · rename_i mine
+    have := codecNext_held codec
+    cases c <;> simp_all [socketCalled, h2Obs, heldAfter]
+  · rw [codec]
+
+/-- An HTTP/2 call on the socket moves the held result by `heldNext`. -/
+theorem held_bound {ep : Side} {id : Nat} {c : Call} {hc : H2Call} {b z : Buffers}
+    (codec : codecStep ep id b c z) (obs : h2Obs ep id c = some hc) : heldNext b.held hc = some z.held := by
+  cases c <;> simp [h2Obs] at obs
+  obtain ⟨rfl, rfl, rfl⟩ := obs
+  simp only [codecStep, socketCalled, ↓reduceIte] at codec
+  simpa [heldAfter] using codecNext_held codec
+
+/-- An endpoint's socket stays put, or makes the spec move of the call. -/
+def MoveOrStay (cfg : Config) (s : Socket) : Option H2Call → Socket → Prop
+  | none, t => t = s
+  | some c, t => H2Move cfg s c t
+
+/-- An implementation state stays put, or makes the engine call. -/
+def CallOrStay {σ : Type} (e : Engine σ) (s : σ) : Option H2Call → σ → Prop
+  | none, t => t = s
+  | some c, t => EngineCall e s c t
+
+/-- One call at one socket of an implementation driven under the codec laws:
+the engine's call is a spec move, and the held read result keeps agreeing
+with the implementation. -/
+theorem socket_step {σ : Type} {e : Engine σ} (ob : Obligations e) {cfg : Config} {ep : Side}
+    {id : Nat} {c : Call} {s t : σ} {b z : Buffers} {g : Option (Input × Hpack.Ctx)}
+    (reach : e.Reachable cfg s) (agrees : HeldAgrees e s b.held g) (codec : codecStep ep id b c z)
+    (track : CallOrStay e s (h2Obs ep id c) t) :
+    ∃ g', MoveOrStay cfg (socketAt e s g) (h2Obs ep id c) (socketAt e t g') ∧
+      HeldAgrees e t z.held g' ∧ e.Reachable cfg t := by
+  cases obs : h2Obs ep id c with
+  | none =>
+    rw [obs] at track
+    have track : t = s := track
+    subst track
+    exact ⟨g, rfl, by rw [held_unchanged codec obs]; exact agrees, reach⟩
+  | some hc =>
+    rw [obs] at track
+    exact engine_move ob reach agrees (held_bound codec obs) (track : EngineCall e s hc t)
 
 /-! ## The driver and its contracts -/
 
@@ -224,49 +337,6 @@ theorem edge_projections (h : List Event) :
   rw [project_lowered]
   exact Http.edge_projections _
 
-/-- An endpoint's state at every point of a run is reachable from its
-constructor, and its calls are spec moves. -/
-theorem app_path {σ : Type} {ep : Side} {id : Nat} {d : Driver S} {engine : Side → Engine σ} {cfg : Side → Config}
-    {view : S → σ} (ob : Obligations (engine ep)) (track : Tracks d view (h2Obs ep id) (EngineCall (engine ep)))
-    (run : Path d.call s h t) (reach : (engine ep).Reachable (cfg ep) (view s)) :
-    Path (H2Move (cfg ep)) (socketOf (engine ep) (view s)) (project h (h2Obs ep id))
-      (socketOf (engine ep) (view t)) := by
-  have calls := Tracks.path track run
-  exact engine_path ob reach calls
-
-theorem DriverLayers.paths {σ : Type} {d : Driver S} {engine : Side → Engine σ}
-    (l : DriverLayers d ipCfg iss cfg engine) (contract : EngineContract engine)
-    (run : Path d.call d.start h t) :
-    (∀ ep, EndpointRun ep (ipCfg ep) (iss ep) (cfg ep) h) ∧ StreamRun h ∧
-    ∃ m, NetworkSpec.Execution NetRefines.translated medium m (networkCalls (edgeHistory h)) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro ep
-    refine ⟨⟨_, l.link ep t, l.linkStart ep, ?_⟩, ⟨_, l.ip ep t, l.ipStart ep, ?_⟩,
-      ⟨_, l.tcp ep t, l.tcpStart ep, ?_⟩, ?_⟩
-    · rw [← project_lowered]; exact Tracks.path (l.linkCall ep) run
-    · rw [← project_lowered]; exact Tracks.path (l.ipCall ep) run
-    · rw [← project_lowered]; exact Tracks.path (l.tcpCall ep) run
-    · have made := l.appStart ep 0
-      have view := (contract ep).start (cfg ep)
-      rw [made, Option.map_some] at view
-      refine ⟨_, view.symm, fun id => ⟨socketOf (engine ep) (l.app ep id t), ?_⟩⟩
-      have start := l.appStart ep id
-      obtain ⟨dec, enc⟩ := (contract ep).contexts (cfg ep) _ start
-      have same : (engine ep).view (l.app ep id d.start) = (engine ep).view (l.app ep 0 d.start) := by
-        have a := (contract ep).start (cfg ep)
-        rw [start, Option.map_some] at a
-        exact Option.some.inj (a.trans view.symm)
-      have path := app_path (cfg := cfg) (contract ep) (l.appCall ep id) run (.start _ start)
-      simpa [socketOf, Socket.start, dec, enc, same] using path
-  · intro ep id
-    refine ⟨l.streamCfg ep id, l.stream ep id t, (l.limits ep id).1, (l.limits ep id).2, ?_⟩
-    rw [← l.streamStart ep id, ← project_lowered]
-    exact Tracks.path (l.streamCall ep id) run
-  · refine ⟨l.net t, ?_⟩
-    rw [edge_projections]
-    have execution := Tracks.path l.netCall run
-    simpa only [List.nil_append] using net_path execution (.initial l.netStart)
-
 /-- The agents may always offer another batch at capture, including duplicate
 and empty frames. -/
 def CanCapture (d : Driver S) := ∀ s (batch : List Bytes), ∃ t time, d.call s ⟨time, .ingress batch⟩ t
@@ -318,11 +388,15 @@ structure Wiring {σ : Type} {d : Driver S} {engine : Side → Engine σ}
 theorem Wiring.coupled {σ : Type} {d : Driver S} {engine : Side → Engine σ}
     {l : DriverLayers d ipCfg iss cfg engine} (contract : EngineContract engine)
     (wire : Wiring l) (run : Path d.call d.start h last) : Coupled iss cfg h := by
-  let view (s : S) (q : Queues × (Side → Nat → Buffers)) : BoundaryState :=
-    ⟨q.1, q.2, fun ep => l.tcp ep s, fun ep id => socketOf (engine ep) (l.app ep id s)⟩
+  let view (s : S) (q : Queues × (Side → Nat → Buffers)) (g : Side → Nat → Option (Input × Hpack.Ctx)) :
+      BoundaryState :=
+    ⟨q.1, q.2, fun ep => l.tcp ep s, fun ep id => socketAt (engine ep) (l.app ep id s) (g ep id)⟩
   suffices ∀ {s cs t}, Path d.call s cs t → (∀ ep id, (engine ep).Reachable (cfg ep) (l.app ep id s)) →
-      ∀ q, wire.represents s q → ∃ z, Path (Joined iss cfg) (view s q) cs (view t z) by
-    obtain ⟨z, path⟩ := this run (fun ep id => .start _ (l.appStart ep id)) _ wire.start
+      ∀ q g, wire.represents s q →
+      (∀ ep id, HeldAgrees (engine ep) (l.app ep id s) (q.2 ep id).held (g ep id)) →
+      ∃ z g', Path (Joined iss cfg) (view s q g) cs (view t z g') by
+    obtain ⟨z, g', path⟩ := this run (fun ep id => .start _ (l.appStart ep id)) _ (fun _ _ => none)
+      wire.start (fun _ _ => heldAgrees_none)
     refine ⟨_, _, rfl, fun _ _ => rfl, l.tcpStart, fun ep => ?_, path⟩
     have made := l.appStart ep 0
     have view0 := (contract ep).start (cfg ep)
@@ -333,29 +407,49 @@ theorem Wiring.coupled {σ : Type} {d : Driver S} {engine : Side → Engine σ}
     have a := (contract ep).start (cfg ep)
     rw [start] at a
     have same := Option.some.inj (a.trans view0.symm)
-    simp [view, socketOf, Socket.start, dec, enc, same]
+    simp [view, socketAt, Socket.start, dec, enc, same]
   intro s cs t path
   induction path with
-  | nil => intro _ q _; exact ⟨q, .nil⟩
+  | nil => intro _ q g _ _; exact ⟨q, g, .nil⟩
   | @cons s e t rest endState call _ ih =>
-    intro reach q rel
+    intro reach q g rel agrees
     obtain ⟨mid, rel', fifo, codec⟩ := wire.step call rel
-    have reach' : ∀ ep id, (engine ep).Reachable (cfg ep) (l.app ep id t) := by
-      intro ep id
-      have track := l.appCall ep id call
-      cases obs : h2Obs ep id e.call with
-      | none => simp only [obs] at track; rw [track]; exact reach ep id
-      | some c => simp only [obs] at track; exact (engine_move (contract ep) (reach ep id) track).2
-    obtain ⟨last, tail⟩ := ih reach' mid rel'
-    refine ⟨last, .cons ⟨fifo, fun ep => ⟨?_, fun id => ⟨codec ep id, ?_⟩⟩⟩ tail⟩
+    have track (ep : Side) (id : Nat) :
+        CallOrStay (engine ep) (l.app ep id s) (h2Obs ep id e.call) (l.app ep id t) := by
+      have called := l.appCall ep id call
+      cases obs : h2Obs ep id e.call <;> simp only [obs] at called <;> exact called
+    have each (ep : Side) (id : Nat) := socket_step (contract ep) (reach ep id) (agrees ep id)
+      (codec ep id) (track ep id)
+    choose g' moved agrees' reach' using each
+    obtain ⟨last, gl, tail⟩ := ih reach' mid g' rel' agrees'
+    refine ⟨last, gl, .cons ⟨fifo, fun ep => ⟨?_, fun id => ⟨codec ep id, ?_⟩⟩⟩ tail⟩
     · have step := l.tcpCall ep call
       cases eq : tcpObs ep e.call <;> simpa [eq, view] using step
-    · have track := l.appCall ep id call
+    · have move := moved ep id
       cases obs : h2Obs ep id e.call with
-      | none => simp only [obs] at track; simp [view, track]
-      | some c =>
-        simp only [obs] at track
-        exact (engine_move (contract ep) (reach ep id) track).1
+      | none => rw [obs] at move; exact move
+      | some c => rw [obs] at move; exact move
+
+theorem DriverLayers.paths {σ : Type} {d : Driver S} {engine : Side → Engine σ}
+    (l : DriverLayers d ipCfg iss cfg engine) (contract : EngineContract engine) (wire : Wiring l)
+    (run : Path d.call d.start h t) :
+    (∀ ep, EndpointRun ep (ipCfg ep) (iss ep) (cfg ep) h) ∧ StreamRun h ∧
+    ∃ m, NetworkSpec.Execution NetRefines.translated medium m (networkCalls (edgeHistory h)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro ep
+    refine ⟨⟨_, l.link ep t, l.linkStart ep, ?_⟩, ⟨_, l.ip ep t, l.ipStart ep, ?_⟩,
+      ⟨_, l.tcp ep t, l.tcpStart ep, ?_⟩, (wire.coupled contract run).moves ep⟩
+    · rw [← project_lowered]; exact Tracks.path (l.linkCall ep) run
+    · rw [← project_lowered]; exact Tracks.path (l.ipCall ep) run
+    · rw [← project_lowered]; exact Tracks.path (l.tcpCall ep) run
+  · intro ep id
+    refine ⟨l.streamCfg ep id, l.stream ep id t, (l.limits ep id).1, (l.limits ep id).2, ?_⟩
+    rw [← l.streamStart ep id, ← project_lowered]
+    exact Tracks.path (l.streamCall ep id) run
+  · refine ⟨l.net t, ?_⟩
+    rw [edge_projections]
+    have execution := Tracks.path l.netCall run
+    simpa only [List.nil_append] using net_path execution (.initial l.netStart)
 
 def RunsControl (d : Driver S) (chosen : List Event) : Prop := ∃ s, Path d.call d.start chosen s
 

@@ -119,6 +119,7 @@ theorem initial_side {S Y Q : Nat} (config : Tcb) (recovery : Bool)
     (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial])
     (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial])
     (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial]) (by simp [TcpSpec.initial])
+    (by simp [TcpSpec.initial])
 
 /-- The run's send buffer, the parameter of `Side`. -/
 def _root_.TcpSpec.Run.sendBuffer {src : IssSource} (r : Run src) : Nat := (r.state 0).tcb.sendCapacity
