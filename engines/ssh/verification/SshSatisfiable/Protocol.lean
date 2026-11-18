@@ -176,9 +176,9 @@ def negotiated : Ssh.Negotiated :=
 
 noncomputable def exchangeDigest : Bytes :=
   exchangeHash prims.sha1 clientIdent config.identification clientKexPayload
-    (encodeMsg (.kexinit (freshOffer config st2))) rsaHostKey 2 4 4
+    (encodeMsg (.kexinit (freshOffer config st2))) rsaHostKey 4 4 16
 
-noncomputable def kexOutput : KexOutput := ⟨negotiated, 4, exchangeDigest⟩
+noncomputable def kexOutput : KexOutput := ⟨negotiated, 16, exchangeDigest⟩
 
 theorem kex_outputs : connection.kexOutputs prims = [kexOutput] := by rfl
 
@@ -337,9 +337,9 @@ theorem reply_value : replyMsg = .kexdhReply rsaHostKey 4
 
 theorem dh_reply : ServerKexdhReplyOk prims Ssh.group14 clientIdent config.identification
     clientKexPayload (encodeMsg (.kexinit (freshOffer config st2)))
-    (nm "ssh-rsa") rsaHostKey 2 2 replyMsg := by
+    (nm "ssh-rsa") rsaHostKey 4 2 replyMsg := by
   rw [reply_value]
-  refine ⟨rfl, 4, ?_, ?_⟩
+  refine ⟨rfl, 16, ?_, ?_⟩
   · unfold ServerDhOk
     decide +kernel
   · exact services_prims.sign 0 (nm "ssh-rsa") exchangeDigest (by decide) (by decide +kernel)
@@ -373,7 +373,7 @@ theorem dh_exchange (k : Nat) : DhExchangeOk prims connection k := by
               negotiated.hostKey key e 2 (.kexdhReply ks f sg)) ∧
         (∀ j, (sendPositions events isNewkeysMsg)[0]? = some j →
           ∃ r ∈ sentRepliesIn events (0, 4), r.1 < j)
-      have inits : processedInitsIn events (1, 5) = [(2, 2)] := by rfl
+      have inits : processedInitsIn events (1, 5) = [(2, 4)] := by rfl
       have replies : sentRepliesIn events (0, 4) =
           [(3, rsaHostKey, 4, config.crypto.sign (nm "ssh-rsa") rsaHostKey exchangeDigest)] := by
         simp [sentRepliesIn, sentIn, events, reply_value, indexed, indexedFrom]
@@ -386,7 +386,7 @@ theorem dh_exchange (k : Nat) : DhExchangeOk prims connection k := by
       · intro j key f sg mem
         simp only [List.mem_singleton, Prod.mk.injEq] at mem
         obtain ⟨rfl, rfl, rfl, rfl⟩ := mem
-        refine ⟨2, 2, rsaHostKey, by simp, by decide, rfl, ?_⟩
+        refine ⟨2, 4, rsaHostKey, by simp, by decide, rfl, ?_⟩
         simpa [reply_value, Conn.vC, Conn.vS, connection, negotiated] using dh_reply
       · intro j atJ
         have pos : sendPositions events isNewkeysMsg = [4] := by rfl

@@ -1,0 +1,1383 @@
+//! Property tests. The world here is a stand-in: its hash, signature and
+//! Diffie-Hellman group are small deterministic functions, not
+//! cryptography. They exist to drive the engine through whole exchanges.
+
+use alloc::boxed::Box;
+use alloc::rc::Rc;
+use alloc::vec;
+use alloc::vec::Vec;
+use std::collections::VecDeque;
+
+use crate::engine::{CONNECTION_LOST, NO_MORE_AUTH_METHODS, Settings, Ssh, negotiate};
+use crate::ring::{Ordered, Ring, Slab};
+use crate::step::{Input, Observation, preamble_ok};
+use crate::types::{
+    AuthMethod, AuthRequest, ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated,
+    Notice, TransportOutput,
+};
+use crate::world::{Accounts, Bytes, Field, Forward, Group, World};
+
+/// A shared buffer and a range of it.
+#[derive(Clone, Debug)]
+struct Buf {
+    data: Rc<[u8]>,
+    start: usize,
+    until: usize,
+}
+
+impl AsRef<[u8]> for Buf {
+    fn as_ref(&self) -> &[u8] {
+        &self.data[self.start..self.until]
+    }
+}
+
+impl Bytes for Buf {
+    fn empty() -> Self {
+        b(b"")
+    }
+    fn part(&self, start: usize, until: usize) -> Self {
+        Buf {
+            data: self.data.clone(),
+            start: self.start + start,
+            until: self.start + until,
+        }
+    }
+}
+
+fn b(bytes: &[u8]) -> Buf {
+    Buf {
+        data: Rc::from(bytes),
+        start: 0,
+        until: bytes.len(),
+    }
+}
+
+fn bs(list: &[&[u8]]) -> Vec<Buf> {
+    list.iter().map(|x| b(x)).collect()
+}
+
+/// A Mersenne prime as the toy group's modulus.
+const P: u64 = 2_147_483_647;
+
+fn power(base: u64, mut exp: u64) -> u64 {
+    let mut result = 1u64;
+    let mut base = base % P;
+    while exp > 0 {
+        if exp & 1 == 1 {
+            result = result * base % P;
+        }
+        base = base * base % P;
+        exp >>= 1;
+    }
+    result
+}
+
+fn exponent(draw: u64) -> u64 {
+    (draw * 7919 + 13) % (P - 2) + 1
+}
+
+fn mix(acc: &mut u64, bytes: &[u8]) {
+    for &x in bytes {
+        *acc = (*acc ^ x as u64).wrapping_mul(0x100_0000_01b3);
+    }
+    *acc = acc.wrapping_mul(31).wrapping_add(bytes.len() as u64);
+}
+
+fn digest(fields: &[Field<Buf, u64>]) -> Buf {
+    let mut acc = 0xcbf2_9ce4_8422_2325u64;
+    for f in fields {
+        match f {
+            Field::Str(x) | Field::Raw(x) => mix(&mut acc, x.as_ref()),
+            Field::Mpint(n) => mix(&mut acc, &n.to_be_bytes()),
+            Field::Byte(x) => mix(&mut acc, &[*x]),
+            Field::Name(m) => mix(&mut acc, &[*m as u8]),
+        }
+    }
+    let mut out = vec![0u8; 20];
+    for (i, o) in out.iter_mut().enumerate() {
+        *o = (acc >> ((i % 8) * 8)) as u8 ^ i as u8;
+    }
+    b(&out)
+}
+
+#[derive(Clone)]
+struct TestWorld {
+    plans: Vec<Vec<Method>>,
+}
+
+type Material = Rc<Negotiated<Buf>>;
+
+fn offer() -> KexInit<Buf> {
+    KexInit {
+        cookie: b(&[0; 16]),
+        kex: bs(&[
+            b"diffie-hellman-group14-sha1",
+            b"diffie-hellman-group1-sha1",
+        ]),
+        host_key: bs(&[b"ssh-rsa", b"ssh-dss"]),
+        enc_c2s: bs(&[b"aes128-cbc", b"3des-cbc"]),
+        enc_s2c: bs(&[b"aes128-cbc", b"3des-cbc"]),
+        mac_c2s: bs(&[b"hmac-sha1", b"hmac-sha1-96"]),
+        mac_s2c: bs(&[b"hmac-sha1", b"hmac-sha1-96"]),
+        comp_c2s: bs(&[b"none"]),
+        comp_s2c: bs(&[b"none"]),
+        lang_c2s: Vec::new(),
+        lang_s2c: Vec::new(),
+        first_kex_follows: false,
+        reserved: 0,
+    }
+}
+
+impl World<Buf> for TestWorld {
+    type Num = u64;
+    type Material = Material;
+
+    fn identification(&self) -> Ident<Buf> {
+        Ident {
+            proto: b(b"2.0"),
+            software: b(b"fictionet"),
+            comments: None,
+        }
+    }
+    fn ident_valid(&self, _: &Ident<Buf>) -> bool {
+        true
+    }
+    fn ident_body(&self, v: &Ident<Buf>) -> Buf {
+        let mut line = b"SSH-".to_vec();
+        line.extend_from_slice(v.proto.as_ref());
+        line.push(b'-');
+        line.extend_from_slice(v.software.as_ref());
+        b(&line)
+    }
+    fn offer(&self, _: u64) -> KexInit<Buf> {
+        offer()
+    }
+    fn cookie(&self, draw: u64) -> Buf {
+        b(&[draw as u8; 16])
+    }
+    fn kex_payload(&self, k: &KexInit<Buf>) -> Buf {
+        k.cookie.clone()
+    }
+    fn host_key(&self, epoch: u64, alg: &Buf) -> Buf {
+        let mut key = alg.as_ref().to_vec();
+        key.push(epoch as u8);
+        b(&key)
+    }
+    fn dh_public(&self, _: Group, draw: u64) -> u64 {
+        power(2, exponent(draw))
+    }
+    fn dh_shared(&self, _: Group, draw: u64, e: &u64) -> u64 {
+        power(*e, exponent(draw))
+    }
+    fn dh_in_range(&self, _: Group, x: &u64) -> bool {
+        1 <= *x && *x < P
+    }
+    fn hash(&self, fields: &[Field<Buf, u64>]) -> Buf {
+        digest(fields)
+    }
+    fn sign(&self, _: &Buf, key: &Buf, h: &Buf) -> Buf {
+        digest(&[Field::Str(key.clone()), Field::Str(h.clone())])
+    }
+    fn material(&self, n: &Negotiated<Buf>, _: &u64, _: &Buf, _: &Buf) -> Material {
+        Rc::new(n.clone())
+    }
+    fn clone_num(&self, n: &u64) -> u64 {
+        *n
+    }
+    fn clone_material(&self, m: &Material) -> Material {
+        m.clone()
+    }
+    fn negotiated(&self, m: &Material) -> Negotiated<Buf> {
+        (**m).clone()
+    }
+    fn verify(&self, _: &Buf, key: &Buf, fields: &[Field<Buf, u64>], sig: &Buf) -> bool {
+        let mut signed = fields.to_vec();
+        signed.push(Field::Str(key.clone()));
+        digest(&signed).as_ref() == sig.as_ref()
+    }
+    fn service_available(&self, service: &Buf) -> bool {
+        service.as_ref() == b"ssh-connection"
+    }
+    fn plans(&self, user: &Buf, _: &Buf) -> &[Vec<Method>] {
+        if user.as_ref() == b"alice" {
+            &self.plans
+        } else {
+            &[]
+        }
+    }
+    fn normalize_user(&self, user: &Buf) -> Buf {
+        user.clone()
+    }
+    fn normalize_password(&self, password: &Buf) -> Buf {
+        password.clone()
+    }
+    fn password_acceptable(&self, password: &Buf) -> bool {
+        password.as_ref().len() >= 4
+    }
+    fn password_change_supported(&self) -> bool {
+        true
+    }
+    fn hostbased_supported(&self) -> bool {
+        false
+    }
+    fn host_key_belongs(&self, _: &Buf, _: &Buf, _: &Buf) -> bool {
+        false
+    }
+    fn host_login_allowed(&self, _: &Buf, _: &Buf, _: &Buf) -> bool {
+        false
+    }
+    fn host_address_matches(&self, _: &Buf) -> bool {
+        false
+    }
+    fn host_address_check_possible(&self) -> bool {
+        false
+    }
+    fn auth_algorithm(&self, alg: &Buf) -> bool {
+        alg.as_ref() == b"ssh-rsa"
+    }
+    fn change_prompt(&self) -> Buf {
+        b(b"change it")
+    }
+    fn fake_x11_cookie(&self, draw: u64) -> Buf {
+        b(&[b'a' + (draw % 6) as u8; 16])
+    }
+    fn transport_service_permitted(&self, service: &Buf) -> bool {
+        service.as_ref() == b"ssh-userauth" || service.as_ref() == b"ssh-connection"
+    }
+    fn supported_channel(&self, kind: &ChanType<Buf>) -> bool {
+        matches!(kind, ChanType::Session | ChanType::DirectTcpip { .. })
+    }
+    fn authorize_open(&self, _: &Buf, _: &ChanType<Buf>) -> bool {
+        true
+    }
+    fn authorize_request(&self, _: &Buf, _: &ChanReq<Buf>) -> bool {
+        true
+    }
+    fn environment_allowed(&self, _: &Buf) -> bool {
+        true
+    }
+    fn privileges_dropped(&self) -> bool {
+        false
+    }
+    fn signals_supported(&self) -> bool {
+        true
+    }
+    fn authorize_forward(&self, _: &Buf, _: &Buf, _: u32) -> bool {
+        true
+    }
+    fn listener_matches(&self, bound: &Buf, address: &Buf) -> bool {
+        bound.as_ref() == address.as_ref()
+    }
+    fn port_available(&self, granted: &[Forward<Buf>], _: &Buf, port: u32) -> bool {
+        granted.iter().all(|f| f.port != port)
+    }
+    fn send_valid(&self, _: &Msg<Buf, u64>) -> bool {
+        true
+    }
+    fn encoded_size(&self, m: &Msg<Buf, u64>) -> u64 {
+        match m {
+            Msg::ChannelData { data, .. } => 9 + data.as_ref().len() as u64,
+            Msg::ChannelExtendedData { data, .. } => 13 + data.as_ref().len() as u64,
+            _ => 64,
+        }
+    }
+    fn send_payload_limit(&self, _: &Option<Material>) -> u64 {
+        32768
+    }
+    fn bound_port_data(&self, port: u32) -> Buf {
+        b(&port.to_be_bytes())
+    }
+    fn parse_bound_port(&self, data: &Buf) -> Option<u32> {
+        let d: [u8; 4] = data.as_ref().try_into().ok()?;
+        Some(u32::from_be_bytes(d))
+    }
+}
+
+/// Every user may log in with the password "secret".
+#[derive(Default)]
+struct Store {
+    passwords: Vec<(Vec<u8>, Vec<u8>)>,
+}
+
+impl Accounts<Buf> for Store {
+    fn known(&self, user: &Buf) -> bool {
+        user.as_ref() == b"alice"
+    }
+    fn expired(&self, _: &Buf) -> bool {
+        false
+    }
+    fn privileged(&self, _: &Buf) -> bool {
+        false
+    }
+    fn password_is(&self, user: &Buf, password: &Buf) -> bool {
+        match self.passwords.iter().find(|(u, _)| u == user.as_ref()) {
+            Some((_, p)) => p == password.as_ref(),
+            None => password.as_ref() == b"secret",
+        }
+    }
+    fn key_authorized(&self, _: &Buf, _: &Buf, _: &Buf) -> bool {
+        false
+    }
+    fn set_password(&mut self, user: &Buf, password: Buf) {
+        self.passwords
+            .push((user.as_ref().to_vec(), password.as_ref().to_vec()));
+    }
+}
+
+fn settings() -> Settings {
+    Settings {
+        auth_timeout: 600_000,
+        max_failures: 20,
+        receive_window: 64,
+        receive_max_packet: 32,
+        inbox_limit: 8,
+        notice_limit: 8,
+        transport_limit: 8,
+        output_limit: 8,
+        ready_limit: 16,
+        global_limit: 4,
+        request_limit: 4,
+        channel_limit: 4,
+        buffer_limit: 4,
+    }
+}
+
+type Engine = Ssh<Buf, TestWorld, Store>;
+type Obs = Observation<Buf, u64, Material>;
+type Out = TransportOutput<Buf, u64, Material>;
+
+fn engine() -> Engine {
+    Ssh::new(
+        settings(),
+        TestWorld {
+            plans: vec![vec![Method::Password]],
+        },
+        Store::default(),
+    )
+    .expect("valid settings")
+}
+
+fn builds(s: Settings) -> bool {
+    Ssh::<Buf, TestWorld, Store>::new(s, TestWorld { plans: vec![] }, Store::default()).is_some()
+}
+
+#[test]
+fn new_refuses_a_zero_channel_or_buffer_limit() {
+    assert!(builds(settings()));
+    assert!(!builds(Settings {
+        channel_limit: 0,
+        ..settings()
+    }));
+    assert!(!builds(Settings {
+        buffer_limit: 0,
+        ..settings()
+    }));
+}
+
+/// Every table is allocated by `new`; a limit no table could be laid out
+/// with is refused instead of panicking in `Vec::with_capacity`.
+#[test]
+fn new_refuses_limits_past_limit_max() {
+    let over: [fn(usize) -> Settings; 9] = [
+        |n| Settings {
+            inbox_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            notice_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            transport_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            output_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            ready_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            global_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            request_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            channel_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            buffer_limit: n,
+            ..settings()
+        },
+    ];
+    for with in over {
+        assert!(!builds(with(usize::MAX)));
+        assert!(!builds(with(crate::engine::LIMIT_MAX + 1)));
+    }
+}
+
+fn step(e: &mut Engine, i: Input<Buf, u64>) -> Obs {
+    e.step(i).expect("the spec allows this step")
+}
+
+/// Drains every committed output.
+fn drain(e: &mut Engine) -> Vec<Out> {
+    let mut out = Vec::new();
+    while let Observation::Transport(Some(o)) = step(e, Input::DrainTransport) {
+        out.push(o);
+    }
+    out
+}
+
+/// Drains every notice.
+fn notices(e: &mut Engine) -> Vec<Notice<Buf>> {
+    let mut out = Vec::new();
+    while let Observation::Notice(Some(n)) = step(e, Input::DrainNotice) {
+        out.push(n);
+    }
+    out
+}
+
+/// Flushes every message the engine may send now.
+fn flush(e: &mut Engine) -> Vec<Out> {
+    let mut sent = Vec::new();
+    loop {
+        let did = e.step(Input::FlushTransport).is_some() || e.step(Input::FlushService).is_some();
+        let out = drain(e);
+        for o in out {
+            if let TransportOutput::Packet(p) = &o {
+                let epoch = p.epoch;
+                let unaccounted = e.unaccounted;
+                if unaccounted == Some(epoch) {
+                    step(e, Input::Transmitted { epoch, bytes: 64 });
+                }
+            }
+            sent.push(o);
+        }
+        if !did {
+            return sent;
+        }
+    }
+}
+
+fn receive(e: &mut Engine, m: Msg<Buf, u64>) {
+    step(
+        e,
+        Input::Receive {
+            message: m,
+            payload: b(b"payload"),
+        },
+    );
+}
+
+fn packets(out: &[Out]) -> Vec<(u32, u64, bool, u8)> {
+    out.iter()
+        .filter_map(|o| match o {
+            TransportOutput::Packet(p) => Some((
+                p.sequence,
+                p.epoch,
+                p.material.is_some(),
+                p.message.number(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Identification and one key exchange, from the client's side. Returns
+/// every packet the server sent.
+fn keyed(e: &mut Engine) -> Vec<Out> {
+    step(e, Input::Identify);
+    step(
+        e,
+        Input::PeerIdentification(Ident {
+            proto: b(b"2.0"),
+            software: b(b"client"),
+            comments: None,
+        }),
+    );
+    let mut sent = drain(e);
+    let mut client = offer();
+    client.kex = bs(&[b"diffie-hellman-group1-sha1"]);
+    receive(e, Msg::Kexinit(Box::new(client)));
+    sent.extend(flush(e));
+    receive(e, Msg::KexdhInit { e: power(2, 12345) });
+    sent.extend(flush(e));
+    receive(e, Msg::Newkeys);
+    sent.extend(flush(e));
+    sent
+}
+
+#[test]
+fn ring_matches_a_queue() {
+    let mut seed = 7u64;
+    for capacity in 0..5 {
+        let mut ring = Ring::new(capacity);
+        let mut model = VecDeque::new();
+        for n in 0..400u32 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let full = model.len() >= capacity;
+            match (seed >> 33) % 6 {
+                0 | 1 => {
+                    assert_eq!(ring.push(n), !full);
+                    if !full {
+                        model.push_back(n);
+                    }
+                }
+                2 => {
+                    assert_eq!(ring.push_front(n), !full);
+                    if !full {
+                        model.push_front(n);
+                    }
+                }
+                3 | 4 => assert_eq!(ring.pop(), model.pop_front()),
+                _ => {
+                    if n % 50 == 0 {
+                        ring.clear();
+                        model.clear();
+                    }
+                }
+            }
+            assert_eq!(ring.len(), model.len());
+            assert_eq!(ring.front(), model.front());
+            for k in 0..model.len() + 1 {
+                assert_eq!(ring.get(k), model.get(k));
+            }
+        }
+    }
+}
+
+#[test]
+fn growing_ring_matches_a_queue() {
+    let mut seed = 5u64;
+    for capacity in 0..4 {
+        let mut ring = Ring::new(capacity);
+        let mut model = VecDeque::new();
+        for n in 0..400u32 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            if (seed >> 33).is_multiple_of(3) {
+                assert_eq!(ring.pop(), model.pop_front());
+            } else {
+                ring.push_growing(n);
+                model.push_back(n);
+            }
+            assert_eq!(ring.len(), model.len());
+            for k in 0..model.len() + 1 {
+                assert_eq!(ring.get(k), model.get(k));
+            }
+        }
+    }
+}
+
+#[test]
+fn ordered_matches_a_list() {
+    let mut seed = 11u64;
+    for capacity in 0..4 {
+        let mut list = Ordered::new(capacity);
+        let mut model = Vec::new();
+        for n in 0..400u32 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            if !(seed >> 33).is_multiple_of(3) || model.is_empty() {
+                list.push(n);
+                model.push(n);
+            } else {
+                let at = ((seed >> 40) as usize) % (model.len() + 1);
+                let expected = if at < model.len() {
+                    Some(model.remove(at))
+                } else {
+                    None
+                };
+                assert_eq!(list.remove(at), expected);
+            }
+            assert_eq!(list.len(), model.len());
+            for k in 0..model.len() + 1 {
+                assert_eq!(list.get(k), model.get(k));
+            }
+        }
+    }
+}
+
+/// A slab against a list of (key, item) pairs: inserts at random keys
+/// (refused when the key is held or out of range), removes by key, and the
+/// order of adding is kept.
+#[test]
+fn slab_matches_a_keyed_list() {
+    let mut seed = 5u64;
+    for capacity in 0..5usize {
+        let mut slab = Slab::new(capacity);
+        let mut model: Vec<(usize, u32)> = Vec::new();
+        for n in 0..600u32 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let key = ((seed >> 40) as usize) % (capacity + 2);
+            let held = model.iter().position(|&(k, _)| k == key);
+            if (seed >> 33).is_multiple_of(2) {
+                let fits = key < capacity && held.is_none();
+                assert_eq!(slab.insert(key, n), fits);
+                if fits {
+                    model.push((key, n));
+                }
+            } else {
+                let expected = held.map(|at| model.remove(at).1);
+                assert_eq!(slab.remove(key), expected);
+            }
+            assert_eq!(slab.len(), model.len());
+            for (pos, &(k, item)) in model.iter().enumerate() {
+                assert_eq!(slab.key_at(pos), Some(k));
+                assert_eq!(slab.get(k), Some(&item));
+            }
+            assert_eq!(slab.key_at(model.len()), None);
+            for k in 0..capacity + 2 {
+                let item = model.iter().find(|&&(m, _)| m == k).map(|(_, item)| item);
+                assert_eq!(slab.get(k), item);
+            }
+        }
+    }
+}
+
+#[test]
+fn preamble_rule_is_utf8_without_line_ends_or_ssh_prefix() {
+    let interesting: [u8; 18] = [
+        0x00, 0x0a, 0x0d, b'S', b'H', b'-', 0x7f, 0x80, 0xbf, 0xc0, 0xc2, 0xdf, 0xe0, 0xed, 0xef,
+        0xf0, 0xf4, 0xf5,
+    ];
+    let mut cases: Vec<Vec<u8>> = vec![b"SSH-".to_vec(), b"SSH-2.0-x".to_vec(), b"SSH".to_vec()];
+    for &x in &interesting {
+        for &y in &interesting {
+            for &z in &interesting {
+                cases.push(vec![x, y, z]);
+                cases.push(vec![x, y]);
+            }
+        }
+    }
+    for x in 0x80u8..=0xff {
+        for y in [0x80u8, 0x8f, 0x90, 0x9f, 0xa0, 0xbf] {
+            cases.push(vec![0xf0 | (x & 0x07), x, y, 0x80]);
+            cases.push(vec![x, y, 0x80]);
+        }
+    }
+    for text in cases {
+        let expected = core::str::from_utf8(&text).is_ok()
+            && !text.contains(&10)
+            && !text.contains(&13)
+            && !text.starts_with(b"SSH-");
+        assert_eq!(preamble_ok(&text), expected, "{text:?}");
+    }
+}
+
+#[test]
+fn negotiation_takes_the_clients_first_common_choice() {
+    let server = offer();
+    let mut client = offer();
+    client.kex = bs(&[b"curve25519-sha256", b"diffie-hellman-group1-sha1"]);
+    client.enc_c2s = bs(&[b"chacha20", b"3des-cbc", b"aes128-cbc"]);
+    client.host_key = bs(&[b"ssh-ed25519", b"ssh-dss"]);
+    let n = negotiate(&client, &server).expect("common algorithms");
+    assert_eq!(n.kex.as_ref(), b"diffie-hellman-group1-sha1");
+    assert_eq!(n.enc_c2s.as_ref(), b"3des-cbc");
+    assert_eq!(n.host_key.as_ref(), b"ssh-dss");
+    client.mac_s2c = bs(&[b"umac-64"]);
+    assert!(negotiate(&client, &server).is_none());
+}
+
+#[test]
+fn exchange_switches_each_direction_at_its_newkeys() {
+    let mut e = engine();
+    let sent = keyed(&mut e);
+    let packets = packets(&sent);
+    // Sequence numbers count every packet from zero, one each.
+    for (k, p) in packets.iter().enumerate() {
+        assert_eq!(p.0 as usize, k);
+    }
+    // KEXINIT, KEXDH_REPLY and NEWKEYS go out under no keys; NEWKEYS is
+    // the last packet of epoch 0.
+    let newkeys = packets
+        .iter()
+        .position(|p| p.3 == 21)
+        .expect("NEWKEYS sent");
+    assert!(packets[..=newkeys].iter().all(|p| p.1 == 0 && !p.2));
+    assert!(packets[newkeys + 1..].iter().all(|p| p.1 == 1 && p.2));
+    assert_eq!(e.send_epoch, 1);
+    assert_eq!(e.receive_epoch, 1);
+    assert!(e.exchange.is_none());
+    assert!(e.session_id.is_some());
+    // The receive sequence counts the three packets received.
+    assert_eq!(e.receive_sequence, 3);
+}
+
+#[test]
+fn a_wrong_guess_discards_exactly_the_next_packet() {
+    let mut e = engine();
+    step(&mut e, Input::Identify);
+    step(
+        &mut e,
+        Input::PeerIdentification(Ident {
+            proto: b(b"2.0"),
+            software: b(b"client"),
+            comments: None,
+        }),
+    );
+    let mut client = offer();
+    client.kex = bs(&[b"ecdh-sha2-nistp256", b"diffie-hellman-group1-sha1"]);
+    client.first_kex_follows = true;
+    receive(&mut e, Msg::Kexinit(Box::new(client)));
+    flush(&mut e);
+    // The guessed packet is ignored, whatever it is.
+    receive(&mut e, Msg::Newkeys);
+    assert!(!e.closed);
+    assert_eq!(e.receive_epoch, 0);
+    // The real exchange then proceeds.
+    receive(&mut e, Msg::KexdhInit { e: power(2, 99) });
+    flush(&mut e);
+    receive(&mut e, Msg::Newkeys);
+    assert_eq!(e.receive_epoch, 1);
+    assert_eq!(e.receive_sequence, 4);
+}
+
+fn userauth(e: &mut Engine, password: &[u8]) {
+    receive(
+        e,
+        Msg::ServiceRequest {
+            label: b(b"ssh-userauth"),
+        },
+    );
+    step(e, Input::Process);
+    flush(e);
+    receive(
+        e,
+        Msg::UserauthRequest(Box::new(AuthRequest {
+            user: b(b"alice"),
+            service: b(b"ssh-connection"),
+            method: AuthMethod::Password {
+                password: b(password),
+            },
+        })),
+    );
+    step(e, Input::Process);
+}
+
+#[test]
+fn a_correct_password_authenticates_once() {
+    let mut e = engine();
+    keyed(&mut e);
+    notices(&mut e);
+    userauth(&mut e, b"secret");
+    let sent = packets(&flush(&mut e));
+    assert!(sent.iter().any(|p| p.3 == 52), "USERAUTH_SUCCESS sent");
+    assert!(e.auth.accepted);
+    let n = notices(&mut e);
+    let authenticated = n
+        .iter()
+        .filter(|n| matches!(n, Notice::Authenticated { .. }))
+        .count();
+    assert_eq!(authenticated, 1);
+    assert!(e.connection_active());
+}
+
+#[test]
+fn a_wrong_password_fails_and_counts() {
+    let mut e = engine();
+    keyed(&mut e);
+    userauth(&mut e, b"guess");
+    let sent = packets(&flush(&mut e));
+    assert!(sent.iter().any(|p| p.3 == 51), "USERAUTH_FAILURE sent");
+    assert!(!e.auth.accepted);
+    assert_eq!(e.auth.failures, 1);
+    assert!(!e.auth.busy);
+}
+
+/// Logs in and opens one session channel from the client.
+fn session(e: &mut Engine) -> u32 {
+    keyed(e);
+    userauth(e, b"secret");
+    flush(e);
+    notices(e);
+    receive(
+        e,
+        Msg::ChannelOpen {
+            sender: 7,
+            window: 1000,
+            max_packet: 500,
+            kind: Box::new(ChanType::Session),
+        },
+    );
+    step(e, Input::Process);
+    let id = match notices(e).as_slice() {
+        [Notice::OpenRequested { id, .. }] => *id,
+        _ => panic!("one open requested"),
+    };
+    let r = step(
+        e,
+        Input::AnswerOpen {
+            id,
+            accepted: true,
+            reason: 1,
+        },
+    );
+    assert!(matches!(r, Observation::None));
+    flush(e);
+    id
+}
+
+fn buffered(e: &Engine, id: u32) -> usize {
+    let pos = e.find_channel(id).expect("channel");
+    let ch = e.channels.get(pos).expect("channel");
+    let mut total = 0;
+    for k in 0..ch.buffered.len() {
+        total += ch.buffered.get(k).expect("segment").bytes.as_ref().len();
+    }
+    total
+}
+
+#[test]
+fn received_data_never_exceeds_the_window() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let window = settings().receive_window as usize;
+    let mut offered = 0;
+    for size in [10usize, 25, 0, 31, 30] {
+        let data = vec![b'x'; size];
+        receive(
+            &mut e,
+            Msg::ChannelData {
+                recipient: id,
+                data: b(&data),
+            },
+        );
+        step(&mut e, Input::Process);
+        offered += size;
+        let pos = e.find_channel(id).expect("channel");
+        let ch = e.channels.get(pos).expect("channel");
+        // Bytes held plus window left is the window granted.
+        assert_eq!(buffered(&e, id) + ch.receive_window as usize, window);
+        assert_eq!(buffered(&e, id), offered.min(window));
+    }
+    // Reading a prefix leaves the rest, in order.
+    let r = step(&mut e, Input::Read { id, bytes: 4 });
+    assert!(matches!(r, Observation::None));
+    assert_eq!(buffered(&e, id), window - 4);
+    let read: usize = notices(&mut e)
+        .iter()
+        .map(|n| match n {
+            Notice::Data { bytes, .. } => bytes.as_ref().len(),
+            _ => 0,
+        })
+        .sum();
+    assert_eq!(read, 4);
+}
+
+#[test]
+fn peer_opens_past_the_channel_limit_fail_for_resource_shortage() {
+    let mut e = engine();
+    session(&mut e);
+    let limit = settings().channel_limit;
+    for peer in 0..limit as u32 {
+        receive(
+            &mut e,
+            Msg::ChannelOpen {
+                sender: 100 + peer,
+                window: 1000,
+                max_packet: 500,
+                kind: Box::new(ChanType::Session),
+            },
+        );
+        step(&mut e, Input::Process);
+    }
+    // One channel and limit - 1 pending opens hold every slot; the last
+    // open failed with reason 4 and no opening was added for it.
+    assert_eq!(e.channels.len() + e.openings.len(), limit);
+    let last = e.ready.get(e.ready.len() - 1).expect("a reply");
+    assert!(matches!(
+        last,
+        Msg::ChannelOpenFailure {
+            recipient,
+            reason: 4,
+            ..
+        } if *recipient == 100 + limit as u32 - 1
+    ));
+    // A local open waits for room too.
+    let r = step(&mut e, Input::OpenLocal(Box::new(ChanType::Session)));
+    assert!(matches!(r, Observation::Refused));
+}
+
+#[test]
+fn small_data_waits_at_the_buffer_limit_until_read() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let limit = settings().buffer_limit;
+    let one = |e: &mut Engine| {
+        receive(
+            e,
+            Msg::ChannelData {
+                recipient: id,
+                data: b(b"x"),
+            },
+        )
+    };
+    for _ in 0..limit {
+        one(&mut e);
+        step(&mut e, Input::Process);
+    }
+    one(&mut e);
+    let segments = |e: &Engine| {
+        let pos = e.find_channel(id).expect("channel");
+        e.channels.get(pos).expect("channel").buffered.len()
+    };
+    assert_eq!(segments(&e), limit);
+    assert!(e.step(Input::Process).is_none());
+    assert_eq!(e.inbox.len(), 1);
+    let r = step(&mut e, Input::Read { id, bytes: 1 });
+    assert!(matches!(r, Observation::None));
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert_eq!(segments(&e), limit);
+    assert!(e.inbox.is_empty());
+}
+
+/// `process_all` takes every received packet that has room, oldest first,
+/// and stops at the first that waits.
+#[test]
+fn process_all_stops_at_the_first_packet_that_waits() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let limit = settings().buffer_limit;
+    for _ in 0..=limit {
+        receive(
+            &mut e,
+            Msg::ChannelData {
+                recipient: id,
+                data: b(b"x"),
+            },
+        );
+    }
+    assert_eq!(e.process_all(), limit);
+    assert_eq!(e.inbox.len(), 1);
+    assert_eq!(buffered(&e, id), limit);
+    assert!(e.step(Input::Process).is_none());
+    let r = step(&mut e, Input::Read { id, bytes: 1 });
+    assert!(matches!(r, Observation::None));
+    assert_eq!(e.process_all(), 1);
+    assert!(e.inbox.is_empty());
+    assert_eq!(e.process_all(), 0);
+}
+
+#[test]
+fn data_larger_than_the_advertised_packet_disconnects() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let size = settings().receive_max_packet as usize + 1;
+    receive(
+        &mut e,
+        Msg::ChannelData {
+            recipient: id,
+            data: b(&vec![0; size]),
+        },
+    );
+    step(&mut e, Input::Process);
+    assert!(e.closed);
+}
+
+#[test]
+fn a_window_adjust_past_two_to_the_thirty_two_disconnects() {
+    let mut e = engine();
+    let id = session(&mut e);
+    receive(
+        &mut e,
+        Msg::ChannelWindowAdjust {
+            recipient: id,
+            bytes: u32::MAX,
+        },
+    );
+    step(&mut e, Input::Process);
+    assert!(e.closed);
+}
+
+#[test]
+fn a_refused_command_changes_nothing() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let ready = e.ready.len();
+    let output = e.output.len();
+    let r = step(
+        &mut e,
+        Input::SendData {
+            id: id + 1,
+            code: None,
+            bytes: b(b"hi"),
+        },
+    );
+    assert!(matches!(r, Observation::Refused));
+    // More than the peer's window is refused too.
+    let r = step(
+        &mut e,
+        Input::SendData {
+            id,
+            code: None,
+            bytes: b(&vec![0; 501]),
+        },
+    );
+    assert!(matches!(r, Observation::Refused));
+    assert_eq!(e.ready.len(), ready);
+    assert_eq!(e.output.len(), output);
+}
+
+#[test]
+fn sent_data_spends_the_peers_window() {
+    let mut e = engine();
+    let id = session(&mut e);
+    for size in [100usize, 400, 300] {
+        let r = step(
+            &mut e,
+            Input::SendData {
+                id,
+                code: None,
+                bytes: b(&vec![1; size]),
+            },
+        );
+        assert!(matches!(r, Observation::None));
+    }
+    let pos = e.find_channel(id).expect("channel");
+    assert_eq!(e.channels.get(pos).expect("channel").send_window, 200);
+    let r = step(
+        &mut e,
+        Input::SendData {
+            id,
+            code: None,
+            bytes: b(&vec![1; 201]),
+        },
+    );
+    assert!(matches!(r, Observation::Refused));
+}
+
+#[test]
+fn closing_both_ways_and_retiring_frees_the_number() {
+    let mut e = engine();
+    let id = session(&mut e);
+    step(&mut e, Input::CloseChannel { id });
+    flush(&mut e);
+    receive(&mut e, Msg::ChannelClose { recipient: id });
+    step(&mut e, Input::Process);
+    step(&mut e, Input::Retire { id });
+    assert!(e.find_channel(id).is_none());
+    assert_eq!(e.allocate(), Some(id));
+    // The retired channel's storage is kept, and the next channel takes it.
+    assert_eq!(e.spare.len(), 1);
+    notices(&mut e);
+    receive(
+        &mut e,
+        Msg::ChannelOpen {
+            sender: 9,
+            window: 1000,
+            max_packet: 500,
+            kind: Box::new(ChanType::Session),
+        },
+    );
+    step(&mut e, Input::Process);
+    let r = step(
+        &mut e,
+        Input::AnswerOpen {
+            id,
+            accepted: true,
+            reason: 1,
+        },
+    );
+    assert!(matches!(r, Observation::None));
+    assert!(e.find_channel(id).is_some());
+    assert!(e.spare.is_empty());
+}
+
+#[test]
+fn authentication_times_out() {
+    let mut e = engine();
+    keyed(&mut e);
+    drain(&mut e);
+    notices(&mut e);
+    step(&mut e, Input::Tick { elapsed: 600_000 });
+    assert!(e.closed);
+    let n = notices(&mut e);
+    assert!(
+        n.iter().any(
+            |n| matches!(n, Notice::Disconnected { reason } if *reason == NO_MORE_AUTH_METHODS)
+        )
+    );
+    let out = drain(&mut e);
+    assert!(matches!(out.last(), Some(TransportOutput::Close)));
+    let disconnects = packets(&out).iter().filter(|p| p.3 == 1).count();
+    assert_eq!(disconnects, 1);
+}
+
+#[test]
+fn a_lost_transport_keeps_nothing_to_write() {
+    let mut e = engine();
+    keyed(&mut e);
+    step(&mut e, Input::TransportLost);
+    let out = drain(&mut e);
+    assert!(matches!(out.as_slice(), [TransportOutput::Close]));
+    let n = notices(&mut e);
+    assert!(
+        n.iter()
+            .any(|n| matches!(n, Notice::Disconnected { reason } if *reason == CONNECTION_LOST))
+    );
+}
+
+#[test]
+fn a_full_request_queue_waits_for_the_applications_answer() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let limit = settings().request_limit;
+    let exec = |e: &mut Engine, command: &[u8]| {
+        receive(
+            e,
+            Msg::ChannelRequest {
+                recipient: id,
+                want_reply: true,
+                request: Box::new(ChanReq::Exec {
+                    command: b(command),
+                }),
+            },
+        );
+    };
+    notices(&mut e);
+    for k in 0..limit {
+        exec(&mut e, &[b'a' + k as u8]);
+        step(&mut e, Input::Process);
+    }
+    let shown = notices(&mut e).len();
+    assert_eq!(shown, limit);
+    // A request past the limit waits in the inbox: nothing the application
+    // was shown is replaced.
+    exec(&mut e, b"late");
+    assert!(e.step(Input::Process).is_none());
+    assert_eq!(e.inbox.len(), 1);
+    let held = |e: &Engine| {
+        let pos = e.find_channel(id).expect("channel");
+        e.channels.get(pos).expect("channel").requests_in.len()
+    };
+    assert_eq!(held(&e), limit);
+    // The answer decides the oldest request shown; then the late one is
+    // taken and shown.
+    let r = step(
+        &mut e,
+        Input::AnswerRequest {
+            id,
+            accepted: false,
+        },
+    );
+    assert!(matches!(r, Observation::None));
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.inbox.is_empty());
+    assert_eq!(held(&e), limit);
+    let late = notices(&mut e);
+    assert!(matches!(
+        late.as_slice(),
+        [Notice::Request { request, .. }]
+            if matches!(&**request, ChanReq::Exec { command } if command.as_ref() == b"late")
+    ));
+}
+
+#[test]
+fn a_full_global_queue_waits_for_the_applications_answer() {
+    let mut e = engine();
+    session(&mut e);
+    let limit = settings().global_limit;
+    let global = |e: &mut Engine| {
+        receive(
+            e,
+            Msg::GlobalRequest {
+                want_reply: true,
+                request: Box::new(GlobalReq::Other {
+                    label: b(b"x@example"),
+                    data: b(b""),
+                }),
+            },
+        );
+    };
+    for _ in 0..limit {
+        global(&mut e);
+        step(&mut e, Input::Process);
+    }
+    global(&mut e);
+    assert!(e.step(Input::Process).is_none());
+    assert_eq!(e.global_in.len(), limit);
+    let r = step(
+        &mut e,
+        Input::AnswerGlobal {
+            accepted: false,
+            allocated: 0,
+        },
+    );
+    assert!(matches!(r, Observation::None));
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert_eq!(e.global_in.len(), limit);
+    assert!(e.inbox.is_empty());
+}
+
+/// RFC 4253 section 7.1: a GLOBAL_REQUEST after the peer's KEXINIT is a
+/// protocol error. It never waits on a full global queue: `process` takes
+/// the disconnect without the application's answer.
+#[test]
+fn a_request_during_an_exchange_disconnects_even_with_a_full_queue() {
+    let mut e = engine();
+    session(&mut e);
+    let limit = settings().global_limit;
+    let global = |e: &mut Engine| {
+        receive(
+            e,
+            Msg::GlobalRequest {
+                want_reply: true,
+                request: Box::new(GlobalReq::Other {
+                    label: b(b"x@example"),
+                    data: b(b""),
+                }),
+            },
+        );
+    };
+    for _ in 0..limit {
+        global(&mut e);
+        step(&mut e, Input::Process);
+    }
+    assert_eq!(e.global_in.len(), limit);
+    receive(&mut e, Msg::Kexinit(Box::new(offer())));
+    global(&mut e);
+    assert!(!e.request_full());
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.closed);
+    assert_eq!(e.global_in.len(), limit);
+}
+
+/// Fills every segment of channel `id` and spends its whole window, each
+/// packet within the advertised maximum.
+fn fill_window(e: &mut Engine, id: u32) {
+    let limit = settings().buffer_limit;
+    let window = settings().receive_window as usize;
+    let sizes = [32, window - 34, 1, 1];
+    assert_eq!(sizes.len(), limit);
+    for size in sizes {
+        receive(
+            e,
+            Msg::ChannelData {
+                recipient: id,
+                data: b(&vec![b'x'; size]),
+            },
+        );
+        step(e, Input::Process);
+    }
+    assert_eq!(buffered(e, id), window);
+}
+
+/// RFC 4254 sections 5.2, 6.6 (`SshSpec.bufferFull`): a full buffer makes
+/// `process` wait only for data it would append. Data past a spent window
+/// adds no segment, so `process` takes it and ignores the excess.
+#[test]
+fn data_past_the_window_is_processed_while_the_buffer_is_full() {
+    let mut e = engine();
+    let id = session(&mut e);
+    fill_window(&mut e, id);
+    receive(
+        &mut e,
+        Msg::ChannelData {
+            recipient: id,
+            data: b(b"y"),
+        },
+    );
+    assert!(!e.buffer_full());
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(!e.closed);
+    assert!(e.inbox.is_empty());
+    assert_eq!(buffered(&e, id), settings().receive_window as usize);
+}
+
+/// RFC 4254 section 5.3: data after EOF is a protocol error, and a full
+/// buffer does not make `process` wait for it.
+#[test]
+fn data_after_eof_disconnects_while_the_buffer_is_full() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let limit = settings().buffer_limit;
+    for _ in 0..limit {
+        receive(
+            &mut e,
+            Msg::ChannelData {
+                recipient: id,
+                data: b(b"x"),
+            },
+        );
+        step(&mut e, Input::Process);
+    }
+    receive(&mut e, Msg::ChannelEof { recipient: id });
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(!e.closed);
+    receive(
+        &mut e,
+        Msg::ChannelData {
+            recipient: id,
+            data: b(b"y"),
+        },
+    );
+    assert!(!e.buffer_full());
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.closed);
+}
+
+/// RFC 4254 section 5.2: data longer than the window left is a peer error
+/// even while a full buffer makes `process` wait (`EngineStep.excessError`).
+#[test]
+fn data_past_the_window_disconnects_while_process_waits() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let limit = settings().buffer_limit;
+    let window = settings().receive_window as usize;
+    // Fill every segment and leave 6 octets of window, each packet within
+    // the advertised maximum.
+    let sizes = [32, window - 40, 1, 1];
+    assert_eq!(sizes.len(), limit);
+    for size in sizes {
+        receive(
+            &mut e,
+            Msg::ChannelData {
+                recipient: id,
+                data: b(&vec![b'x'; size]),
+            },
+        );
+        step(&mut e, Input::Process);
+    }
+    assert_eq!(buffered(&e, id), window - 6);
+    receive(
+        &mut e,
+        Msg::ChannelData {
+            recipient: id,
+            data: b(b"seven.."),
+        },
+    );
+    assert!(e.buffer_full());
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.closed);
+    assert!(e.inbox.is_empty());
+}
+
+/// Every queued item stays under 128 bytes with a 32-byte buffer handle,
+/// so a push or pop moves at most two cache lines.
+#[test]
+fn queued_items_are_small() {
+    use core::mem::size_of;
+    assert_eq!(size_of::<Buf>(), 32);
+    assert!(size_of::<Msg<Buf, u64>>() < 128);
+    assert!(size_of::<Input<Buf, u64>>() < 128);
+    assert!(size_of::<Obs>() < 128);
+    assert!(size_of::<crate::engine::Inbound<Buf, u64>>() < 128);
+    assert!(size_of::<Out>() < 128);
+    assert!(size_of::<Notice<Buf>>() < 128);
+    assert!(size_of::<crate::engine::Segment<Buf>>() < 128);
+}

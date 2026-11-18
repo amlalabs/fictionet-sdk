@@ -25,7 +25,9 @@ theorem dh_keys (c : Config) (s : State) (e : Int) : keys (receiveDh c s e) = ke
   dsimp only
   split
   · exact disconnect_keys _ _
-  · rfl
+  · split
+    · exact disconnect_keys _ _
+    · rfl
 
 theorem newkeys (s : State) :
     keys (receiveNewkeys s) = keys s ∨ (receiveNewkeys s).receiveEpoch = s.receiveEpoch + 1 := by
