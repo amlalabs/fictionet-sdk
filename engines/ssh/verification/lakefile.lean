@@ -48,6 +48,8 @@ package sshProofs where
 
 @[default_target] lean_lib SshNoticeCapacity
 
+@[default_target] lean_lib SshChannelCapacity
+
 -- The earlier local WINDOW_ADJUST check, proved equal to the shared grant it
 -- now uses. Nothing imports it.
 @[default_target] lean_lib SshCreditEquivalence
