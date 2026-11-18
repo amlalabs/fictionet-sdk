@@ -1679,7 +1679,12 @@ def SenderChecks (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       c.ticketNonces.length < cfg.ticketLimit ∧
       t.ticketLifetime.toNat * 1000 ≤ cfg.ticketMaterialLifetime - (c.nowMs - c.authenticationAt) ∧
       t.ticketAgeAdd.toNat = (k.fresh c.randomCounter 4).foldl
-        (fun n b => 256 * n + b.toNat) 0
+        (fun n b => 256 * n + b.toNat) 0 ∧
+      /- RFC 8446 sections 4.2 and 4.6.1: only extensions with a valid
+      NewSessionTicket body (the NST column of the section 4.2 table). The
+      receive checks pass a type with no `placements` row, so without this
+      clause the engine could send one. -/
+      (∀ e ∈ t.extensions, Tls.ExtBodyValid .nst e.etype e.data)
   | _ => True
 
 /-- Section 7.4's group-specific agreement, always from the saved local

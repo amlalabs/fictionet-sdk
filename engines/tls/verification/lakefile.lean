@@ -127,3 +127,6 @@ package tlsSpec where
 
 -- The server events with one policy per ClientHello, on example runs.
 @[default_target] lean_lib TlsServerForExample
+
+-- Spec done check 2: the NewSessionTicket and KeyUpdate cases of Tls.SentHandshakeEventOk.
+@[default_target] lean_lib TlsSentEvents
