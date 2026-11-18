@@ -51,25 +51,29 @@ theorem free_slot_end {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
   unfold types.Links.remove
   simp [end_ge rel]
 
-/-- Queueing the refusal of a setting: on success the spec emits the refusal
-from the related state and the result fits; otherwise nothing changed and the
-result does not fit (the upper queue is full or the budget is spent). -/
-theorem emit_refused {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
+/-- Queueing one output `o` whose charge `c` is its spec storage: on success
+the spec emits it from the related state and the result fits; otherwise
+nothing changed and the result does not fit (the upper queue is full or the
+budget is spent). -/
+theorem emit_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
     (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
-    (rel : Rel bytes s m) (v : U32) :
-    ∃ r s', engine.Ip.emit inst s (.RefusedSetting v) = ok (r, s') ∧ s'.config = s.config ∧
+    (rel : Rel bytes s m) (o : engine.Output B) (c : U64)
+    (charge : engine.output_storage inst.coreconvertAsRefSelfSliceU8Inst o = ok c)
+    (cv : c.val = (output bytes o).storage) (small : c.val < 2 ^ 32)
+    (inside : OutputIn bytes o) :
+    ∃ r s', engine.Ip.emit inst s o = ok (r, s') ∧ s'.config = s.config ∧
       if r = true then
-        (m.emit (.refusedSetting v.val)).Fits (conf s.config Q S F H) ∧
-          Rel bytes s' (m.emit (.refusedSetting v.val))
-      else s' = s ∧ ¬ (m.emit (.refusedSetting v.val)).Fits (conf s.config Q S F H) := by
-  obtain ⟨xs, held, hm⟩ := rel.received
+        (m.emit (output bytes o)).Fits (conf s.config Q S F H) ∧
+          Rel bytes s' (m.emit (output bytes o))
+      else s' = s ∧ ¬ (m.emit (output bytes o)).Fits (conf s.config Q S F H) := by
+  obtain ⟨xs, held, hm, hin⟩ := rel.received
   have room := rel.room
   unfold engine.Ip.emit engine.Ip.emit_freeing
-  simp only [engine.output_storage, bind_ok]
-  obtain ⟨charge, hc, hcv⟩ :=
-    ok_of_spec (UScalar.add_spec (x := 1#u64) (y := 0#u64) (by scalar_tac))
+  simp only [charge, bind_ok]
+  obtain ⟨total1, hc, hcv⟩ :=
+    ok_of_spec (UScalar.add_spec (x := 1#u64) (y := c) (by scalar_tac))
   simp only [hc, bind_ok]
-  have hcv' : charge.val = 1 := by simpa using hcv
+  have hcv' : total1.val = 1 + c.val := by simpa using hcv
   obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec s.received xs held
   rw [hn, bind_ok]
   by_cases full : n ≥ Q
@@ -101,37 +105,41 @@ theorem emit_refused {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
   obtain ⟨left, hl, hlv⟩ := ok_of_spec
     (UScalar.sub_spec (x := s.config.state_budget) (y := after) (by omega))
   simp only [hl, bind_ok]
-  by_cases fits : charge ≤ left
-  · have fitsv : charge.val ≤ left.val := (UScalar.le_equiv _ _).mp fits
+  by_cases fits : total1 ≤ left
+  · have fitsv : total1.val ≤ left.val := (UScalar.le_equiv _ _).mp fits
     simp only [fits, decide_true, ↓reduceIte, free_slot_end bytes inst s m rel, bind_ok]
-    obtain ⟨r, q', push, cases⟩ := QueueProofs.push_spec s.received xs held (.RefusedSetting v)
+    obtain ⟨r, q', push, cases⟩ := QueueProofs.push_spec s.received xs held o
     rw [push, bind_ok]
     rcases cases with ⟨_, rfl, held'⟩ | ⟨long, -, -⟩
     · obtain ⟨total, ht, htv⟩ := ok_of_spec
-        (UScalar.add_spec (x := s.storage) (y := charge) (by scalar_tac))
+        (UScalar.add_spec (x := s.storage) (y := total1) (by scalar_tac))
       simp only [ht, bind_ok]
       refine ⟨true, _, rfl, rfl, ?_⟩
-      have storage : (m.emit (.refusedSetting v.val)).storage = total.val := by
-        rw [storage_emit, rel.storage, htv, hcv']
-        simp [IpSpec.Output.storage]
+      have storage : (m.emit (output bytes o)).storage = total.val := by
+        rw [storage_emit, rel.storage, htv, hcv', cv]
       simp only [↓reduceIte]
       have row : m.received.length + 1 ≤ (conf s.config Q S F H).receivedRows := by
         have := held'.2.1
         simp only [List.length_append, List.length_singleton] at this
         simp only [hm, List.length_map, conf]
         omega
-      have fit : (m.emit (.refusedSetting v.val)).Fits (conf s.config Q S F H) :=
+      have fit : (m.emit (output bytes o)).Fits (conf s.config Q S F H) :=
         fits_emit rel.fits (by rw [storage, htv]; simp only [conf]; omega) row
       refine ⟨fit, ?_⟩
       exact
         { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
           errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
           sizes := rel.sizes
-          received := ⟨xs ++ [.RefusedSetting v], held', by simp [IpSpec.Machine.emit, hm, output]⟩
+          received := ⟨xs ++ [o], held', by simp [IpSpec.Machine.emit, hm], by
+            intro x hx
+            rcases List.mem_append.mp hx with hx | hx
+            · exact hin x hx
+            · rw [List.mem_singleton.mp hx]; exact inside⟩
           transmitted := rel.transmitted, icmp := rel.icmp, delivered := rel.delivered
           slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
           routes := rel.routes, failed := rel.failed, controls := rel.controls
-          errors := rel.errors, storage := storage, fits := fit }
+          errors := rel.errors, storage := storage, fits := fit, distinct := rel.distinct
+          oneRoute := rel.oneRoute, onePath := rel.onePath, clock := rel.clock }
     · exfalso
       omega
   · simp only [fits, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -139,9 +147,21 @@ theorem emit_refused {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine ⟨by trivial, fun fit => fits ((UScalar.le_equiv _ _).mpr ?_)⟩
     have budget := fit.1
-    rw [storage_emit, rel.storage] at budget
-    simp only [IpSpec.Output.storage, conf] at budget
+    rw [storage_emit, rel.storage, ← cv] at budget
+    simp only [conf] at budget
     omega
+
+/-- Queueing the refusal of a setting (`emit_spec` with no octets). -/
+theorem emit_refused {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
+    (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
+    (rel : Rel bytes s m) (v : U32) :
+    ∃ r s', engine.Ip.emit inst s (.RefusedSetting v) = ok (r, s') ∧ s'.config = s.config ∧
+      if r = true then
+        (m.emit (.refusedSetting v.val)).Fits (conf s.config Q S F H) ∧
+          Rel bytes s' (m.emit (.refusedSetting v.val))
+      else s' = s ∧ ¬ (m.emit (.refusedSetting v.val)).Fits (conf s.config Q S F H) :=
+  emit_spec bytes inst s m rel (.RefusedSetting v) 0#u64 (by simp [engine.output_storage])
+    (by simp [output, IpSpec.Output.storage]) (by simp) trivial
 
 /-- A setting out of range has one spec result, the queued refusal. It is
 not a lower input, so when that result does not fit no step is admitted. -/
@@ -193,7 +213,8 @@ theorem set_ttl_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → List U
           delivered := rel.delivered, slots := rel.slots, recent := rel.recent
           sent := rel.sent, paths := rel.paths, routes := rel.routes, failed := rel.failed
           controls := rel.controls, errors := rel.errors, storage := rel.storage
-          fits := rel.fits }
+          fits := rel.fits, distinct := rel.distinct, oneRoute := rel.oneRoute
+          onePath := rel.onePath, clock := rel.clock }
   · have refused : ¬ (v > 0#u32 ∧ v ≤ 255#u32) := by
       intro h
       exact inRange ⟨(UScalar.lt_equiv _ _).mp h.1, (UScalar.le_equiv _ _).mp h.2⟩
@@ -245,7 +266,8 @@ theorem set_hop_limit_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → 
           delivered := rel.delivered, slots := rel.slots, recent := rel.recent
           sent := rel.sent, paths := rel.paths, routes := rel.routes, failed := rel.failed
           controls := rel.controls, errors := rel.errors, storage := rel.storage
-          fits := rel.fits }
+          fits := rel.fits, distinct := rel.distinct, oneRoute := rel.oneRoute
+          onePath := rel.onePath, clock := rel.clock }
   · have big : ¬ v ≤ 255#u32 := fun h => inRange ((UScalar.le_equiv _ _).mp h)
     simp only [big, ↓reduceIte]
     obtain ⟨r, s', e, cfg, out⟩ := emit_refused bytes inst s m rel v

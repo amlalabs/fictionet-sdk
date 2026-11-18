@@ -318,7 +318,52 @@ def Arranged (r : engine.Reassembly B) (fs : List (engine.Fragment B))
 def sentBytes (p : engine.Sent B) : List UInt8 :=
   octets (p.head.val.take p.head_len.val) ++ held bytes p.body
 
-/-- The translated state `s` is the spec state `m`. -/
+/-! ### Ranges inside their buffers
+
+Every range the engine keeps lies inside its buffer, so its length
+(`Held::len`, what the engine charges) is the count of octets it holds. -/
+
+/-- A range lies inside its buffer. -/
+def HeldIn (h : types.Held B) : Prop :=
+  h.span.start.val ≤ h.span.end.val ∧ h.span.end.val ≤ (bytes h.buf).length
+
+def DeliveryIn (d : engine.Delivery B) : Prop :=
+  HeldIn bytes d.header ∧ HeldIn bytes d.payload ∧ HeldIn bytes d.invoking
+
+def ControlIn (c : engine.Control B) : Prop := HeldIn bytes c.header ∧ HeldIn bytes c.bytes
+
+def SendIn (r : engine.Send B) : Prop := HeldIn bytes r.options ∧ HeldIn bytes r.payload
+
+def OutputIn : engine.Output B → Prop
+  | .Ipsec d => DeliveryIn bytes d
+  | .Deliver d _ => DeliveryIn bytes d
+  | .Icmp c => ControlIn bytes c
+  | .IcmpUser c => ControlIn bytes c
+  | .Neighbor c => ControlIn bytes c
+  | .TransportError e =>
+      ControlIn bytes e.control ∧ HeldIn bytes e.original_header ∧ HeldIn bytes e.quoted
+  | .Refused r => SendIn bytes r
+  | _ => True
+
+def FrameIn (f : engine.Frame B) : Prop := f.head_len.val ≤ 72 ∧ HeldIn bytes f.body
+
+def OutgoingIn (o : engine.IcmpOutgoing B) : Prop :=
+  HeldIn bytes o.options ∧ HeldIn bytes o.message.data
+
+def FragmentIn (f : engine.Fragment B) : Prop := HeldIn bytes f.data
+
+def ReassemblyIn (r : engine.Reassembly B) : Prop :=
+  ∀ z, r.zero = some z → HeldIn bytes z.header ∧ HeldIn bytes z.invoking
+
+def SentIn (p : engine.Sent B) : Prop := p.head_len.val ≤ 72 ∧ HeldIn bytes p.body
+
+/-- The translated state `s` is the spec state `m`. Besides the values, it
+carries what every step proof reads: each kept range lies inside its buffer;
+the recent Identifications and the sent history expire in the order they
+are held (the engine expires from the front only); reassemblies have
+distinct keys; the route cache has at most one entry per family,
+destination and TOS, and the Path MTU table one per path; and the clock is
+below `engine.TIME_LIMIT`. -/
 structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) : Prop where
   now : m.now = s.now.val
   ttl : m.ttl = s.ttl.val
@@ -327,20 +372,27 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   errorSendCredit : m.errorSendCredit = s.error_send_credit.val
   /-- Every row number fits a handle and lies below `END`. -/
   sizes : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
-  received : ∃ xs, QueueProofs.Holds s.received xs ∧ m.received = xs.map (output bytes)
-  transmitted : ∃ xs, QueueProofs.Holds s.transmitted xs ∧ m.transmitted = xs.map (frame bytes)
-  icmp : ∃ xs, FifoHolds s.icmp xs ∧ m.icmpTransmitted = xs.map (outgoing bytes)
+  received : ∃ xs, QueueProofs.Holds s.received xs ∧ m.received = xs.map (output bytes) ∧
+    ∀ o ∈ xs, OutputIn bytes o
+  transmitted : ∃ xs, QueueProofs.Holds s.transmitted xs ∧
+    m.transmitted = xs.map (frame bytes) ∧ ∀ f ∈ xs, FrameIn bytes f
+  icmp : ∃ xs, FifoHolds s.icmp xs ∧ m.icmpTransmitted = xs.map (outgoing bytes) ∧
+    ∀ o ∈ xs, OutgoingIn bytes o
   delivered : LinksOk s.delivered [s.delivered_chain] ∧
-    ∃ xs, ChainHolds s.delivered s.delivered_chain xs ∧ m.delivered = xs.map (delivery bytes)
+    ∃ xs, ChainHolds s.delivered s.delivered_chain xs ∧ m.delivered = xs.map (delivery bytes) ∧
+      ∀ d ∈ xs, DeliveryIn bytes d
   slots : LinksOk s.slots [s.slot_chain] ∧
     ∃ xs, ChainHolds s.slots s.slot_chain xs ∧
       LinksOk s.fragments (xs.map (fun r => r.fragments)) ∧
       List.Forall₂ (fun r e => ∃ fs, ChainHolds s.fragments r.fragments fs ∧
-        Arranged bytes r fs e) xs m.slots
+        Arranged bytes r fs e ∧ ∀ f ∈ fs, FragmentIn bytes f) xs m.slots ∧
+      ∀ r ∈ xs, ReassemblyIn bytes r
   recent : ∃ xs, FifoHolds s.recent xs ∧
-    m.recent = xs.map (fun e : engine.Recent => (key e.key, e.expires.val))
+    m.recent = xs.map (fun e : engine.Recent => (key e.key, e.expires.val)) ∧
+    xs.Pairwise (fun a b => a.expires.val ≤ b.expires.val)
   sent : ∃ xs, FifoHolds s.sent xs ∧
-    m.sent = xs.map (fun p : engine.Sent B => ⟨p.ipv6, sentBytes bytes p, p.expires.val⟩)
+    m.sent = xs.map (fun p : engine.Sent B => ⟨p.ipv6, sentBytes bytes p, p.expires.val⟩) ∧
+    xs.Pairwise (fun a b => a.expires.val ≤ b.expires.val) ∧ ∀ p ∈ xs, SentIn bytes p
   paths : ∃ xs, RowsHolds s.paths xs ∧ m.pathMtu = xs.map path
   routes : ∃ xs, RowsHolds s.routes xs ∧ m.routes = xs.map route
   failed : ∃ xs, RowsHolds s.failed xs ∧ m.failed = xs.map (fun g => (isV6 g, addr g))
@@ -348,6 +400,29 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   errors : m.errors = []
   storage : m.storage = s.storage.val
   fits : m.Fits (conf s.config Q S F H)
+  /-- Reassemblies have distinct keys (the spec proves every step keeps it). -/
+  distinct : IpSpec.SlotsDistinct m
+  /-- At most one route cache entry per family, destination and TOS. -/
+  oneRoute : (m.routes.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup
+  /-- At most one Path MTU estimate per path. -/
+  onePath : (m.pathMtu.map (fun e => (e.ipv6, e.source, e.destination, e.tos))).Nodup
+  /-- The clock stays below `engine.TIME_LIMIT`, 2^62. -/
+  clock : m.now < 2 ^ 62
+
+/-- The one hypothesis on the trusted world: the caller's buffer type
+(`src/buffer.rs`). `bytes` reads a buffer and `draft` a buffer being
+filled. Reading gives the buffer's octets; a clone holds the same octets; a
+new draft of `n` octets is `n` zeros; a write inside a draft sets exactly
+the octets written; sealing (`finish`) gives a buffer of the draft's octets. -/
+structure BufferLaws {Draft : Type} (inst : buffer.Buffer B Draft)
+    (draft : Draft → List U8) : Prop where
+  read : ∀ b, ∃ sl, inst.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok sl ∧ sl.val = bytes b
+  clone : ∀ b, ∃ b', inst.corecloneCloneInst.clone b = ok b' ∧ bytes b' = bytes b
+  fresh : ∀ n : Usize, ∃ d, inst.draft n = ok d ∧ draft d = List.replicate n.val 0#u8
+  write : ∀ d (at_ : Usize) (xs : Slice U8), at_.val + xs.length ≤ (draft d).length →
+    ∃ d', inst.write d at_ xs = ok d' ∧
+      draft d' = (draft d).take at_.val ++ xs.val ++ (draft d).drop (at_.val + xs.length)
+  finish : ∀ d, ∃ b, inst.«seal» d = ok b ∧ bytes b = draft d
 
 theorem Rel.room {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
     (rel : Rel bytes s m) : s.storage.val ≤ s.config.state_budget.val := by

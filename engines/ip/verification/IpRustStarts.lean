@@ -308,13 +308,18 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       errorCredit := by simp [IpSpec.Interface.start, conf, cv]
       errorSendCredit := by simp [IpSpec.Interface.start, conf, cv]
       sizes := small
-      received := ⟨[], qh, rfl⟩, transmitted := ⟨[], q1h, rfl⟩, icmp := ⟨[], fh, rfl⟩
-      delivered := ⟨lok, [], lh, rfl⟩
-      slots := ⟨l1ok, [], l1h, l2ok, .nil⟩
-      recent := ⟨[], f1h, rfl⟩
-      sent := ⟨[], f2h, rfl⟩, paths := ⟨[], r2h, rfl⟩, routes := ⟨[], r3h, rfl⟩
+      received := ⟨[], qh, rfl, by simp⟩, transmitted := ⟨[], q1h, rfl, by simp⟩
+      icmp := ⟨[], fh, rfl, by simp⟩
+      delivered := ⟨lok, [], lh, rfl, by simp⟩
+      slots := ⟨l1ok, [], l1h, l2ok, .nil, by simp⟩
+      recent := ⟨[], f1h, rfl, .nil⟩
+      sent := ⟨[], f2h, rfl, .nil, by simp⟩, paths := ⟨[], r2h, rfl⟩, routes := ⟨[], r3h, rfl⟩
       failed := ⟨[], r4h, rfl⟩, controls := rfl, errors := rfl
       storage := IpSpec.Interface.start_storage _ _
-      fits := IpSpec.Interface.start_fits _ _ }
+      fits := IpSpec.Interface.start_fits _ _
+      distinct := by simp [IpSpec.SlotsDistinct, IpSpec.Interface.start]
+      oneRoute := by simp [IpSpec.Interface.start]
+      onePath := by simp [IpSpec.Interface.start]
+      clock := by simpa [IpSpec.Interface.start] using early }
 
 end IpRust
