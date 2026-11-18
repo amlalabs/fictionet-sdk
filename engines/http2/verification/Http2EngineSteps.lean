@@ -327,6 +327,11 @@ theorem drain_fields_refines (bytes : B → List UInt8) (x : Conn B) (a : Interf
       failedEmpty := quiet_failedEmpty bytes h a.engine _ hl hget
       processFields := ⟨bs.tail, hr', hpf⟩
       queuedBytes := hqv
+      queuedRoom := by
+        show q.val + (if x.failure.isNone then 8 else 0) ≤ 2 ^ 63
+        have h1 := h.queuedRoom
+        have h2 : q.val ≤ x.queued_bytes.val := by rw [hqv, hqa1, h.queuedBytes, hq]; omega
+        omega
       blockRoom := by rw [hlen]; exact h.blockRoom }
   obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ a1 hrep
   refine ⟨x2, _, ?_, ⟨{}, ?_, ?_⟩, hrep2⟩

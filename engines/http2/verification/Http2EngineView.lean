@@ -483,6 +483,11 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
   receiveLimit : a.receiveLimit = x.limits.receive.val
   outputByteLimit : a.outputByteLimit = x.limits.output_bytes.val
   queuedBytes : x.queued_bytes.val = queuedBytes a
+  /- The queued octet count has room for what the connection error still
+     to come adds without a budget test: its GOAWAY (RFC 9113 section 5.4.1).
+     Every other addition passes `fits`, which bounds the count by the octet
+     budget. -/
+  queuedRoom : x.queued_bytes.val + (if x.failure.isNone then 8 else 0) ≤ 2 ^ 63
   wireRoom : x.wire.slots.val.length = queueCapacity x
   eventRoom : x.events.slots.val.length = queueCapacity x
   blockRoom : x.blocks.slots.val.length = queueCapacity x

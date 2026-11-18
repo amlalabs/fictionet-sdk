@@ -716,6 +716,7 @@ theorem starts (bytes : B → List UInt8)
       outputByteLimit := rfl
       queuedBytes := by
         simp [queuedBytes, transmissionBytes, settings_payload_length, hqbv, hkv]
+      queuedRoom := by simp [hqbv, hkv]; omega
       wireRoom := by simp [hw1l, hwl, hqv, queueCapacity]
       eventRoom := by simp [hevl, hqv, queueCapacity]
       blockRoom := by simp [hbll, hqv, queueCapacity]

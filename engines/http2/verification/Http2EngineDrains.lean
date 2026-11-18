@@ -197,6 +197,11 @@ theorem drain_wire_refines (bytes : B → List UInt8) (x : Conn B) (a : Interfac
         fun w hw => hagree w (List.mem_of_mem_tail hw)⟩
       prefaceDrained := rfl
       queuedBytes := hqv
+      queuedRoom := by
+        show q.val + (if x.failure.isNone then 8 else 0) ≤ 2 ^ 63
+        have h1 := h.queuedRoom
+        have h2 : q.val ≤ x.queued_bytes.val := by rw [hqv, hqa1, h.queuedBytes, hq]; omega
+        omega
       wireRoom := by rw [hlen]; exact h.wireRoom }
   obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ a1 hrep
   refine ⟨x2, _, ?_, ⟨{}, ?_, ?_⟩, hrep2⟩
@@ -573,6 +578,9 @@ theorem drain_event_refines (bytes : B → List UInt8) (x : Conn B) (a : Interfa
           is.drop (carried fs e).2.2, hr', ho', hf', hi', by simp [a1, hae, noticesOf],
           by simp only [List.length_drop]; ext <;> simp <;> omega⟩
         queuedBytes := by rw [hqv.1, h.queuedBytes, hqa1]; omega
+        queuedRoom := by
+          show q.val + (if x.failure.isNone then 8 else 0) ≤ 2 ^ 63
+          have := h.queuedRoom; rw [hqv.1]; omega
         eventRoom := by rw [hlen]; exact h.eventRoom
         noticeRoom := by rw [hb']; exact h.noticeRoom }
   obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ a1 hrep
