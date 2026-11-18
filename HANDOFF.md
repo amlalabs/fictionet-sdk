@@ -190,6 +190,16 @@ standalone JSON builds passed with warnings treated as errors.
   comparisons, and member predecessor work through the final return or
   refusal. The JOSE adapter adds a bounded copy on the successful object
   branch. Scalar rounds cover fixed-size escape and UTF-8 primitives.
+- Commit `b95ff2fad8` adds the shared semantic projection and composed
+  work proofs. Six JOSE and nine JSON Rust tests, strict JOSE Clippy,
+  rustfmt, documentation, benchmark smoke tests, Aeneas generation and
+  its check passed. The private JOSE and JSON `lake build --wfail` runs
+  passed. Gate record `proto-jose-target/verify-runs/1795034827174240541.json`
+  identifies the assigned worktree, commit `b95ff2fad8`, and its private
+  Aeneas checkout. The JOSE codec proof package and the JOSE and JSON
+  specification packages passed with empty theorem and translation
+  axiom lists. The generated Cargo.lock change was restored after the
+  gate.
 
 ## Theorems
 
