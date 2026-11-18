@@ -106,7 +106,7 @@ def rules.Tcp.finish_segment
       let «end» ← i2 + length
       if self.tcb.snd_una < «end»
       then
-        let o1 ← send.SentRing.find_end self.sent «end»
+        let o1 ← send.SentRing.find_holding self.sent «end»
         match o1 with
         | none => ok (self.sent, p1.options)
         | some j =>

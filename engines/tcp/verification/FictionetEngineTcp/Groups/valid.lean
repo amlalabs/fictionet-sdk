@@ -83,46 +83,62 @@ def valid
                                 (config.local_mss > 65535#u64)
                               then ok false
                               else
-                                let i ← config.mms_r - 20#u64
-                                if (config.mms_r < 20#u64) || (config.local_mss
-                                  > i)
+                                if config.mms_r < 20#u64
                                 then ok false
                                 else
-                                  let i1 ←
-                                    lift (UScalar.cast .U64 core.num.U32.MAX)
-                                  if (config.path_mtu > i1) || (option_octets
-                                    >= config.path_mtu)
+                                  let i ← config.mms_r - 20#u64
+                                  if config.local_mss > i
                                   then ok false
                                   else
-                                    let i2 ← config.path_mtu - option_octets
-                                    if i2 <= 60#u64
+                                    let i1 ←
+                                      lift (UScalar.cast .U64 core.num.U32.MAX)
+                                    if (config.path_mtu > i1) || (option_octets
+                                      >= config.path_mtu)
                                     then ok false
                                     else
-                                      let i3 ← 64#usize * recv_words
-                                      if (((slots < 2#usize) || (sent =
-                                        0#usize)) || (recv_words = 0#usize)) ||
-                                        (recv != i3)
+                                      let i2 ←
+                                        config.path_mtu - option_octets
+                                      if i2 <= 60#u64
                                       then ok false
                                       else
-                                        let i4 ← 1#u64 <<< 40#i32
-                                        let i5 ← config.send_capacity + 2#u64
-                                        if (config.send_capacity >= i4) || (i5
-                                          > sack_bits)
+                                        if ((slots < 2#usize) || (sent =
+                                          0#usize)) || (recv_words = 0#usize)
                                         then ok false
                                         else
-                                          let i6 ←
-                                            lift (UScalar.cast .U64 recv)
-                                          if config.receive_capacity > i6
+                                          let b1 ←
+                                            core.num.Usize.is_multiple_of recv
+                                              64#usize
+                                          let i3 ← recv / 64#usize
+                                          if (¬ b1) || (i3 != recv_words)
                                           then ok false
                                           else
-                                            let i7 ←
-                                              ipq - config.batch_reserve
-                                            if (config.batch_reserve >= ipq) ||
-                                              (i7 < IP_RESERVE)
+                                            let i4 ← 1#u64 <<< 40#i32
+                                            if config.send_capacity >= i4
                                             then ok false
                                             else
-                                              ok ((USER_RESERVE <= userq) &&
-                                                (ipq <= defer))
+                                              let i5 ←
+                                                config.send_capacity + 2#u64
+                                              if i5 > sack_bits
+                                              then ok false
+                                              else
+                                                let i6 ←
+                                                  lift (UScalar.cast .U64 recv)
+                                                if config.receive_capacity > i6
+                                                then ok false
+                                                else
+                                                  if config.batch_reserve >=
+                                                    ipq
+                                                  then ok false
+                                                  else
+                                                    let i7 ←
+                                                      ipq -
+                                                        config.batch_reserve
+                                                    if i7 < IP_RESERVE
+                                                    then ok false
+                                                    else
+                                                      ok ((USER_RESERVE <=
+                                                        userq) && (ipq <=
+                                                        defer))
                           | some d =>
                             let i ← 500#u64 - config.timer_slack
                             if (d = 0#u64) || (d >= i)
@@ -138,48 +154,65 @@ def valid
                                   (config.local_mss > 65535#u64)
                                 then ok false
                                 else
-                                  let i1 ← config.mms_r - 20#u64
-                                  if (config.mms_r < 20#u64) ||
-                                    (config.local_mss > i1)
+                                  if config.mms_r < 20#u64
                                   then ok false
                                   else
-                                    let i2 ←
-                                      lift (UScalar.cast .U64 core.num.U32.MAX)
-                                    if (config.path_mtu > i2) || (option_octets
-                                      >= config.path_mtu)
+                                    let i1 ← config.mms_r - 20#u64
+                                    if config.local_mss > i1
                                     then ok false
                                     else
-                                      let i3 ←
-                                        config.path_mtu - option_octets
-                                      if i3 <= 60#u64
+                                      let i2 ←
+                                        lift (UScalar.cast .U64
+                                          core.num.U32.MAX)
+                                      if (config.path_mtu > i2) ||
+                                        (option_octets >= config.path_mtu)
                                       then ok false
                                       else
-                                        let i4 ← 64#usize * recv_words
-                                        if (((slots < 2#usize) || (sent =
-                                          0#usize)) || (recv_words = 0#usize))
-                                          || (recv != i4)
+                                        let i3 ←
+                                          config.path_mtu - option_octets
+                                        if i3 <= 60#u64
                                         then ok false
                                         else
-                                          let i5 ← 1#u64 <<< 40#i32
-                                          let i6 ←
-                                            config.send_capacity + 2#u64
-                                          if (config.send_capacity >= i5) ||
-                                            (i6 > sack_bits)
+                                          if ((slots < 2#usize) || (sent =
+                                            0#usize)) || (recv_words = 0#usize)
                                           then ok false
                                           else
-                                            let i7 ←
-                                              lift (UScalar.cast .U64 recv)
-                                            if config.receive_capacity > i7
+                                            let b1 ←
+                                              core.num.Usize.is_multiple_of
+                                                recv 64#usize
+                                            let i4 ← recv / 64#usize
+                                            if (¬ b1) || (i4 != recv_words)
                                             then ok false
                                             else
-                                              let i8 ←
-                                                ipq - config.batch_reserve
-                                              if (config.batch_reserve >= ipq)
-                                                || (i8 < IP_RESERVE)
+                                              let i5 ← 1#u64 <<< 40#i32
+                                              if config.send_capacity >= i5
                                               then ok false
                                               else
-                                                ok ((USER_RESERVE <= userq) &&
-                                                  (ipq <= defer))
+                                                let i6 ←
+                                                  config.send_capacity + 2#u64
+                                                if i6 > sack_bits
+                                                then ok false
+                                                else
+                                                  let i7 ←
+                                                    lift (UScalar.cast .U64
+                                                      recv)
+                                                  if config.receive_capacity >
+                                                    i7
+                                                  then ok false
+                                                  else
+                                                    if config.batch_reserve >=
+                                                      ipq
+                                                    then ok false
+                                                    else
+                                                      let i8 ←
+                                                        ipq -
+                                                          config.batch_reserve
+                                                      if i8 < IP_RESERVE
+                                                      then ok false
+                                                      else
+                                                        ok ((USER_RESERVE <=
+                                                          userq) && (ipq <=
+                                                          defer))
               | some cap =>
                 if (cap < 60000#u64) || (config.initial_rto > cap)
                 then ok false
@@ -216,48 +249,65 @@ def valid
                                   (config.local_mss > 65535#u64)
                                 then ok false
                                 else
-                                  let i ← config.mms_r - 20#u64
-                                  if (config.mms_r < 20#u64) ||
-                                    (config.local_mss > i)
+                                  if config.mms_r < 20#u64
                                   then ok false
                                   else
-                                    let i1 ←
-                                      lift (UScalar.cast .U64 core.num.U32.MAX)
-                                    if (config.path_mtu > i1) || (option_octets
-                                      >= config.path_mtu)
+                                    let i ← config.mms_r - 20#u64
+                                    if config.local_mss > i
                                     then ok false
                                     else
-                                      let i2 ←
-                                        config.path_mtu - option_octets
-                                      if i2 <= 60#u64
+                                      let i1 ←
+                                        lift (UScalar.cast .U64
+                                          core.num.U32.MAX)
+                                      if (config.path_mtu > i1) ||
+                                        (option_octets >= config.path_mtu)
                                       then ok false
                                       else
-                                        let i3 ← 64#usize * recv_words
-                                        if (((slots < 2#usize) || (sent =
-                                          0#usize)) || (recv_words = 0#usize))
-                                          || (recv != i3)
+                                        let i2 ←
+                                          config.path_mtu - option_octets
+                                        if i2 <= 60#u64
                                         then ok false
                                         else
-                                          let i4 ← 1#u64 <<< 40#i32
-                                          let i5 ←
-                                            config.send_capacity + 2#u64
-                                          if (config.send_capacity >= i4) ||
-                                            (i5 > sack_bits)
+                                          if ((slots < 2#usize) || (sent =
+                                            0#usize)) || (recv_words = 0#usize)
                                           then ok false
                                           else
-                                            let i6 ←
-                                              lift (UScalar.cast .U64 recv)
-                                            if config.receive_capacity > i6
+                                            let b1 ←
+                                              core.num.Usize.is_multiple_of
+                                                recv 64#usize
+                                            let i3 ← recv / 64#usize
+                                            if (¬ b1) || (i3 != recv_words)
                                             then ok false
                                             else
-                                              let i7 ←
-                                                ipq - config.batch_reserve
-                                              if (config.batch_reserve >= ipq)
-                                                || (i7 < IP_RESERVE)
+                                              let i4 ← 1#u64 <<< 40#i32
+                                              if config.send_capacity >= i4
                                               then ok false
                                               else
-                                                ok ((USER_RESERVE <= userq) &&
-                                                  (ipq <= defer))
+                                                let i5 ←
+                                                  config.send_capacity + 2#u64
+                                                if i5 > sack_bits
+                                                then ok false
+                                                else
+                                                  let i6 ←
+                                                    lift (UScalar.cast .U64
+                                                      recv)
+                                                  if config.receive_capacity >
+                                                    i6
+                                                  then ok false
+                                                  else
+                                                    if config.batch_reserve >=
+                                                      ipq
+                                                    then ok false
+                                                    else
+                                                      let i7 ←
+                                                        ipq -
+                                                          config.batch_reserve
+                                                      if i7 < IP_RESERVE
+                                                      then ok false
+                                                      else
+                                                        ok ((USER_RESERVE <=
+                                                          userq) && (ipq <=
+                                                          defer))
                             | some d =>
                               let i ← 500#u64 - config.timer_slack
                               if (d = 0#u64) || (d >= i)
@@ -273,49 +323,67 @@ def valid
                                     (config.local_mss > 65535#u64)
                                   then ok false
                                   else
-                                    let i1 ← config.mms_r - 20#u64
-                                    if (config.mms_r < 20#u64) ||
-                                      (config.local_mss > i1)
+                                    if config.mms_r < 20#u64
                                     then ok false
                                     else
-                                      let i2 ←
-                                        lift (UScalar.cast .U64
-                                          core.num.U32.MAX)
-                                      if (config.path_mtu > i2) ||
-                                        (option_octets >= config.path_mtu)
+                                      let i1 ← config.mms_r - 20#u64
+                                      if config.local_mss > i1
                                       then ok false
                                       else
-                                        let i3 ←
-                                          config.path_mtu - option_octets
-                                        if i3 <= 60#u64
+                                        let i2 ←
+                                          lift (UScalar.cast .U64
+                                            core.num.U32.MAX)
+                                        if (config.path_mtu > i2) ||
+                                          (option_octets >= config.path_mtu)
                                         then ok false
                                         else
-                                          let i4 ← 64#usize * recv_words
-                                          if (((slots < 2#usize) || (sent =
-                                            0#usize)) || (recv_words =
-                                            0#usize)) || (recv != i4)
+                                          let i3 ←
+                                            config.path_mtu - option_octets
+                                          if i3 <= 60#u64
                                           then ok false
                                           else
-                                            let i5 ← 1#u64 <<< 40#i32
-                                            let i6 ←
-                                              config.send_capacity + 2#u64
-                                            if (config.send_capacity >= i5) ||
-                                              (i6 > sack_bits)
+                                            if ((slots < 2#usize) || (sent =
+                                              0#usize)) || (recv_words =
+                                              0#usize)
                                             then ok false
                                             else
-                                              let i7 ←
-                                                lift (UScalar.cast .U64 recv)
-                                              if config.receive_capacity > i7
+                                              let b1 ←
+                                                core.num.Usize.is_multiple_of
+                                                  recv 64#usize
+                                              let i4 ← recv / 64#usize
+                                              if (¬ b1) || (i4 != recv_words)
                                               then ok false
                                               else
-                                                let i8 ←
-                                                  ipq - config.batch_reserve
-                                                if (config.batch_reserve >=
-                                                  ipq) || (i8 < IP_RESERVE)
+                                                let i5 ← 1#u64 <<< 40#i32
+                                                if config.send_capacity >= i5
                                                 then ok false
                                                 else
-                                                  ok ((USER_RESERVE <= userq)
-                                                    && (ipq <= defer))
+                                                  let i6 ←
+                                                    config.send_capacity +
+                                                      2#u64
+                                                  if i6 > sack_bits
+                                                  then ok false
+                                                  else
+                                                    let i7 ←
+                                                      lift (UScalar.cast .U64
+                                                        recv)
+                                                    if config.receive_capacity
+                                                      > i7
+                                                    then ok false
+                                                    else
+                                                      if config.batch_reserve
+                                                        >= ipq
+                                                      then ok false
+                                                      else
+                                                        let i8 ←
+                                                          ipq -
+                                                            config.batch_reserve
+                                                        if i8 < IP_RESERVE
+                                                        then ok false
+                                                        else
+                                                          ok ((USER_RESERVE <=
+                                                            userq) && (ipq <=
+                                                            defer))
           else ok false
       | some r2 =>
         if r2 < 100000#u64
@@ -370,49 +438,67 @@ def valid
                                     (config.local_mss > 65535#u64)
                                   then ok false
                                   else
-                                    let i ← config.mms_r - 20#u64
-                                    if (config.mms_r < 20#u64) ||
-                                      (config.local_mss > i)
+                                    if config.mms_r < 20#u64
                                     then ok false
                                     else
-                                      let i1 ←
-                                        lift (UScalar.cast .U64
-                                          core.num.U32.MAX)
-                                      if (config.path_mtu > i1) ||
-                                        (option_octets >= config.path_mtu)
+                                      let i ← config.mms_r - 20#u64
+                                      if config.local_mss > i
                                       then ok false
                                       else
-                                        let i2 ←
-                                          config.path_mtu - option_octets
-                                        if i2 <= 60#u64
+                                        let i1 ←
+                                          lift (UScalar.cast .U64
+                                            core.num.U32.MAX)
+                                        if (config.path_mtu > i1) ||
+                                          (option_octets >= config.path_mtu)
                                         then ok false
                                         else
-                                          let i3 ← 64#usize * recv_words
-                                          if (((slots < 2#usize) || (sent =
-                                            0#usize)) || (recv_words =
-                                            0#usize)) || (recv != i3)
+                                          let i2 ←
+                                            config.path_mtu - option_octets
+                                          if i2 <= 60#u64
                                           then ok false
                                           else
-                                            let i4 ← 1#u64 <<< 40#i32
-                                            let i5 ←
-                                              config.send_capacity + 2#u64
-                                            if (config.send_capacity >= i4) ||
-                                              (i5 > sack_bits)
+                                            if ((slots < 2#usize) || (sent =
+                                              0#usize)) || (recv_words =
+                                              0#usize)
                                             then ok false
                                             else
-                                              let i6 ←
-                                                lift (UScalar.cast .U64 recv)
-                                              if config.receive_capacity > i6
+                                              let b2 ←
+                                                core.num.Usize.is_multiple_of
+                                                  recv 64#usize
+                                              let i3 ← recv / 64#usize
+                                              if (¬ b2) || (i3 != recv_words)
                                               then ok false
                                               else
-                                                let i7 ←
-                                                  ipq - config.batch_reserve
-                                                if (config.batch_reserve >=
-                                                  ipq) || (i7 < IP_RESERVE)
+                                                let i4 ← 1#u64 <<< 40#i32
+                                                if config.send_capacity >= i4
                                                 then ok false
                                                 else
-                                                  ok ((USER_RESERVE <= userq)
-                                                    && (ipq <= defer))
+                                                  let i5 ←
+                                                    config.send_capacity +
+                                                      2#u64
+                                                  if i5 > sack_bits
+                                                  then ok false
+                                                  else
+                                                    let i6 ←
+                                                      lift (UScalar.cast .U64
+                                                        recv)
+                                                    if config.receive_capacity
+                                                      > i6
+                                                    then ok false
+                                                    else
+                                                      if config.batch_reserve
+                                                        >= ipq
+                                                      then ok false
+                                                      else
+                                                        let i7 ←
+                                                          ipq -
+                                                            config.batch_reserve
+                                                        if i7 < IP_RESERVE
+                                                        then ok false
+                                                        else
+                                                          ok ((USER_RESERVE <=
+                                                            userq) && (ipq <=
+                                                            defer))
                               | some d =>
                                 let i ← 500#u64 - config.timer_slack
                                 if (d = 0#u64) || (d >= i)
@@ -429,49 +515,69 @@ def valid
                                       (config.local_mss > 65535#u64)
                                     then ok false
                                     else
-                                      let i1 ← config.mms_r - 20#u64
-                                      if (config.mms_r < 20#u64) ||
-                                        (config.local_mss > i1)
+                                      if config.mms_r < 20#u64
                                       then ok false
                                       else
-                                        let i2 ←
-                                          lift (UScalar.cast .U64
-                                            core.num.U32.MAX)
-                                        if (config.path_mtu > i2) ||
-                                          (option_octets >= config.path_mtu)
+                                        let i1 ← config.mms_r - 20#u64
+                                        if config.local_mss > i1
                                         then ok false
                                         else
-                                          let i3 ←
-                                            config.path_mtu - option_octets
-                                          if i3 <= 60#u64
+                                          let i2 ←
+                                            lift (UScalar.cast .U64
+                                              core.num.U32.MAX)
+                                          if (config.path_mtu > i2) ||
+                                            (option_octets >= config.path_mtu)
                                           then ok false
                                           else
-                                            let i4 ← 64#usize * recv_words
-                                            if (((slots < 2#usize) || (sent =
-                                              0#usize)) || (recv_words =
-                                              0#usize)) || (recv != i4)
+                                            let i3 ←
+                                              config.path_mtu - option_octets
+                                            if i3 <= 60#u64
                                             then ok false
                                             else
-                                              let i5 ← 1#u64 <<< 40#i32
-                                              let i6 ←
-                                                config.send_capacity + 2#u64
-                                              if (config.send_capacity >= i5)
-                                                || (i6 > sack_bits)
+                                              if ((slots < 2#usize) || (sent =
+                                                0#usize)) || (recv_words =
+                                                0#usize)
                                               then ok false
                                               else
-                                                let i7 ←
-                                                  lift (UScalar.cast .U64 recv)
-                                                if config.receive_capacity > i7
+                                                let b2 ←
+                                                  core.num.Usize.is_multiple_of
+                                                    recv 64#usize
+                                                let i4 ← recv / 64#usize
+                                                if (¬ b2) || (i4 !=
+                                                  recv_words)
                                                 then ok false
                                                 else
-                                                  let i8 ←
-                                                    ipq - config.batch_reserve
-                                                  if (config.batch_reserve >=
-                                                    ipq) || (i8 < IP_RESERVE)
+                                                  let i5 ← 1#u64 <<< 40#i32
+                                                  if config.send_capacity >= i5
                                                   then ok false
                                                   else
-                                                    ok ((USER_RESERVE <= userq)
-                                                      && (ipq <= defer))
+                                                    let i6 ←
+                                                      config.send_capacity +
+                                                        2#u64
+                                                    if i6 > sack_bits
+                                                    then ok false
+                                                    else
+                                                      let i7 ←
+                                                        lift (UScalar.cast .U64
+                                                          recv)
+                                                      if
+                                                        config.receive_capacity
+                                                        > i7
+                                                      then ok false
+                                                      else
+                                                        if config.batch_reserve
+                                                          >= ipq
+                                                        then ok false
+                                                        else
+                                                          let i8 ←
+                                                            ipq -
+                                                              config.batch_reserve
+                                                          if i8 < IP_RESERVE
+                                                          then ok false
+                                                          else
+                                                            ok ((USER_RESERVE
+                                                              <= userq) && (ipq
+                                                              <= defer))
                   | some cap =>
                     if (cap < 60000#u64) || (config.initial_rto > cap)
                     then ok false
@@ -509,49 +615,69 @@ def valid
                                       (config.local_mss > 65535#u64)
                                     then ok false
                                     else
-                                      let i ← config.mms_r - 20#u64
-                                      if (config.mms_r < 20#u64) ||
-                                        (config.local_mss > i)
+                                      if config.mms_r < 20#u64
                                       then ok false
                                       else
-                                        let i1 ←
-                                          lift (UScalar.cast .U64
-                                            core.num.U32.MAX)
-                                        if (config.path_mtu > i1) ||
-                                          (option_octets >= config.path_mtu)
+                                        let i ← config.mms_r - 20#u64
+                                        if config.local_mss > i
                                         then ok false
                                         else
-                                          let i2 ←
-                                            config.path_mtu - option_octets
-                                          if i2 <= 60#u64
+                                          let i1 ←
+                                            lift (UScalar.cast .U64
+                                              core.num.U32.MAX)
+                                          if (config.path_mtu > i1) ||
+                                            (option_octets >= config.path_mtu)
                                           then ok false
                                           else
-                                            let i3 ← 64#usize * recv_words
-                                            if (((slots < 2#usize) || (sent =
-                                              0#usize)) || (recv_words =
-                                              0#usize)) || (recv != i3)
+                                            let i2 ←
+                                              config.path_mtu - option_octets
+                                            if i2 <= 60#u64
                                             then ok false
                                             else
-                                              let i4 ← 1#u64 <<< 40#i32
-                                              let i5 ←
-                                                config.send_capacity + 2#u64
-                                              if (config.send_capacity >= i4)
-                                                || (i5 > sack_bits)
+                                              if ((slots < 2#usize) || (sent =
+                                                0#usize)) || (recv_words =
+                                                0#usize)
                                               then ok false
                                               else
-                                                let i6 ←
-                                                  lift (UScalar.cast .U64 recv)
-                                                if config.receive_capacity > i6
+                                                let b2 ←
+                                                  core.num.Usize.is_multiple_of
+                                                    recv 64#usize
+                                                let i3 ← recv / 64#usize
+                                                if (¬ b2) || (i3 !=
+                                                  recv_words)
                                                 then ok false
                                                 else
-                                                  let i7 ←
-                                                    ipq - config.batch_reserve
-                                                  if (config.batch_reserve >=
-                                                    ipq) || (i7 < IP_RESERVE)
+                                                  let i4 ← 1#u64 <<< 40#i32
+                                                  if config.send_capacity >= i4
                                                   then ok false
                                                   else
-                                                    ok ((USER_RESERVE <= userq)
-                                                      && (ipq <= defer))
+                                                    let i5 ←
+                                                      config.send_capacity +
+                                                        2#u64
+                                                    if i5 > sack_bits
+                                                    then ok false
+                                                    else
+                                                      let i6 ←
+                                                        lift (UScalar.cast .U64
+                                                          recv)
+                                                      if
+                                                        config.receive_capacity
+                                                        > i6
+                                                      then ok false
+                                                      else
+                                                        if config.batch_reserve
+                                                          >= ipq
+                                                        then ok false
+                                                        else
+                                                          let i7 ←
+                                                            ipq -
+                                                              config.batch_reserve
+                                                          if i7 < IP_RESERVE
+                                                          then ok false
+                                                          else
+                                                            ok ((USER_RESERVE
+                                                              <= userq) && (ipq
+                                                              <= defer))
                                 | some d =>
                                   let i ← 500#u64 - config.timer_slack
                                   if (d = 0#u64) || (d >= i)
@@ -569,53 +695,72 @@ def valid
                                         (config.local_mss > 65535#u64)
                                       then ok false
                                       else
-                                        let i1 ← config.mms_r - 20#u64
-                                        if (config.mms_r < 20#u64) ||
-                                          (config.local_mss > i1)
+                                        if config.mms_r < 20#u64
                                         then ok false
                                         else
-                                          let i2 ←
-                                            lift (UScalar.cast .U64
-                                              core.num.U32.MAX)
-                                          if (config.path_mtu > i2) ||
-                                            (option_octets >= config.path_mtu)
+                                          let i1 ← config.mms_r - 20#u64
+                                          if config.local_mss > i1
                                           then ok false
                                           else
-                                            let i3 ←
-                                              config.path_mtu - option_octets
-                                            if i3 <= 60#u64
+                                            let i2 ←
+                                              lift (UScalar.cast .U64
+                                                core.num.U32.MAX)
+                                            if (config.path_mtu > i2) ||
+                                              (option_octets >=
+                                              config.path_mtu)
                                             then ok false
                                             else
-                                              let i4 ← 64#usize * recv_words
-                                              if (((slots < 2#usize) || (sent =
-                                                0#usize)) || (recv_words =
-                                                0#usize)) || (recv != i4)
+                                              let i3 ←
+                                                config.path_mtu - option_octets
+                                              if i3 <= 60#u64
                                               then ok false
                                               else
-                                                let i5 ← 1#u64 <<< 40#i32
-                                                let i6 ←
-                                                  config.send_capacity + 2#u64
-                                                if (config.send_capacity >= i5)
-                                                  || (i6 > sack_bits)
+                                                if ((slots < 2#usize) || (sent
+                                                  = 0#usize)) || (recv_words =
+                                                  0#usize)
                                                 then ok false
                                                 else
-                                                  let i7 ←
-                                                    lift (UScalar.cast .U64
-                                                      recv)
-                                                  if config.receive_capacity >
-                                                    i7
+                                                  let b2 ←
+                                                    core.num.Usize.is_multiple_of
+                                                      recv 64#usize
+                                                  let i4 ← recv / 64#usize
+                                                  if (¬ b2) || (i4 !=
+                                                    recv_words)
                                                   then ok false
                                                   else
-                                                    let i8 ←
-                                                      ipq -
-                                                        config.batch_reserve
-                                                    if (config.batch_reserve >=
-                                                      ipq) || (i8 < IP_RESERVE)
+                                                    let i5 ← 1#u64 <<< 40#i32
+                                                    if config.send_capacity >=
+                                                      i5
                                                     then ok false
                                                     else
-                                                      ok ((USER_RESERVE <=
-                                                        userq) && (ipq <=
-                                                        defer))
+                                                      let i6 ←
+                                                        config.send_capacity +
+                                                          2#u64
+                                                      if i6 > sack_bits
+                                                      then ok false
+                                                      else
+                                                        let i7 ←
+                                                          lift (UScalar.cast
+                                                            .U64 recv)
+                                                        if
+                                                          config.receive_capacity
+                                                          > i7
+                                                        then ok false
+                                                        else
+                                                          if
+                                                            config.batch_reserve
+                                                            >= ipq
+                                                          then ok false
+                                                          else
+                                                            let i8 ←
+                                                              ipq -
+                                                                config.batch_reserve
+                                                            if i8 < IP_RESERVE
+                                                            then ok false
+                                                            else
+                                                              ok ((USER_RESERVE
+                                                                <= userq) &&
+                                                                (ipq <= defer))
               else ok false
           else ok false
 

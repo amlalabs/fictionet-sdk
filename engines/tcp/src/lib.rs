@@ -292,7 +292,12 @@ fn valid(
     if (c.local_mss == 0) | (c.local_mss > 65535) {
         return false;
     }
-    if (c.mms_r < 20) | (c.local_mss > c.mms_r - 20) {
+    // Each guard below returns before the arithmetic it protects: `|`
+    // evaluates both sides.
+    if c.mms_r < 20 {
+        return false;
+    }
+    if c.local_mss > c.mms_r - 20 {
         return false;
     }
     if (c.path_mtu > u32::MAX as u64) | (option_octets >= c.path_mtu) {
@@ -302,16 +307,25 @@ fn valid(
         return false;
     }
     // The engine's storage.
-    if (slots < 2) | (sent == 0) | (recv_words == 0) | (recv != 64 * recv_words) {
+    if (slots < 2) | (sent == 0) | (recv_words == 0) {
         return false;
     }
-    if (c.send_capacity >= (1 << 40)) | (c.send_capacity + 2 > sack_bits) {
+    if !recv.is_multiple_of(64) | (recv / 64 != recv_words) {
+        return false;
+    }
+    if c.send_capacity >= (1 << 40) {
+        return false;
+    }
+    if c.send_capacity + 2 > sack_bits {
         return false;
     }
     if c.receive_capacity > recv as u64 {
         return false;
     }
-    if (c.batch_reserve >= ipq) | (ipq - c.batch_reserve < IP_RESERVE) {
+    if c.batch_reserve >= ipq {
+        return false;
+    }
+    if ipq - c.batch_reserve < IP_RESERVE {
         return false;
     }
     (USER_RESERVE <= userq) & (ipq <= defer)

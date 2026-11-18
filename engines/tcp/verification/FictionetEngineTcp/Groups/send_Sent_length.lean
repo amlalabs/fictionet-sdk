@@ -40,37 +40,59 @@ def send.Sent.end (self : send.Sent) : Result Std.U64 := do
   let i ← send.Sent.length self
   self.start + i
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_end]: loop 0:
+/-- [fictionet_engine_tcp::send::holds]:
+    Source: 'engines/tcp/src/send.rs' -/
+def send.holds (entry : send.Sent) («end» : Std.U64) : Result Bool := do
+  let i ← send.Sent.end entry
+  ok ((entry.start < «end») && («end» <= i))
+
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_holding]: loop 0:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 @[rust_loop]
-def send.SentRing.find_end_loop
-  {SENT : Std.Usize} (a : Array send.Sent SENT) (i : Std.Usize) (j : Std.Usize)
-  (i1 : Std.Usize) («end» : Std.U64) (j1 : Std.Usize) :
+def send.SentRing.find_holding_loop
+  {SENT : Std.Usize} (a : Array send.Sent SENT) (i : Std.Usize)
+  (i1 : Std.Usize) (i2 : Std.Usize) («end» : Std.U64) (last : Std.Usize)
+  (j : Std.Usize) :
   Result (Option Std.Usize)
   := do
-  if j1 > 0#usize
+  if j < last
   then
-    let j2 ← j1 - 1#usize
-    let i2 ←
-      send.SentRing.slot { entries := a, head := i, len := j, text := i1 } j2
-    let entry ← Array.index_usize a i2
-    let i3 ← send.Sent.end entry
-    if i3 = «end»
-    then ok (some j2)
-    else send.SentRing.find_end_loop a i j i1 «end» j2
+    let i3 ←
+      send.SentRing.slot { entries := a, head := i, len := i1, text := i2 } j
+    let s ← Array.index_usize a i3
+    let b ← send.holds s «end»
+    if b
+    then ok (some j)
+    else
+      let j1 ← j + 1#usize
+      send.SentRing.find_holding_loop a i i1 i2 «end» last j1
   else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_end]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_holding]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
-@[reducible]
-def send.SentRing.find_end
+def send.SentRing.find_holding
   {SENT : Std.Usize} (self : send.SentRing SENT) («end» : Std.U64) :
   Result (Option Std.Usize)
   := do
-  send.SentRing.find_end_loop self.entries self.head self.len self.text «end»
-    self.len
+  if self.len = 0#usize
+  then ok none
+  else
+    let last ← self.len - 1#usize
+    let i ← send.SentRing.slot self last
+    let s ← Array.index_usize self.entries i
+    let b ← send.holds s «end»
+    if b
+    then ok (some last)
+    else
+      let s1 ← Array.index_usize self.entries self.head
+      let b1 ← send.holds s1 «end»
+      if b1
+      then ok (some 0#usize)
+      else
+        send.SentRing.find_holding_loop self.entries self.head self.len
+          self.text «end» last 1#usize
 
 end fictionet_engine_tcp

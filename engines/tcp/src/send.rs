@@ -345,6 +345,11 @@ pub struct SentRing<const SENT: usize> {
 }
 
 /// 1 when `entry` carries text.
+/// Whether `entry` holds position `end`: `start < end <= entry end`.
+fn holds(entry: Sent, end: u64) -> bool {
+    (entry.start < end) & (end <= entry.end())
+}
+
 fn texts(entry: &Sent) -> usize {
     if entry.len > 0 { 1 } else { 0 }
 }
@@ -498,15 +503,28 @@ impl<const SENT: usize> SentRing<SENT> {
         None
     }
 
-    /// The place of the entry that ends at `end`, newest first.
-    pub fn find_end(&self, end: u64) -> Option<usize> {
-        let mut j = self.len;
-        while j > 0 {
-            j -= 1;
-            let entry = self.entries[self.slot(j)];
-            if entry.end() == end {
+    /// The place of the first entry holding position `end`, that is with
+    /// `start < end <= entry end` (`TcpSpec.entryEnd`). Entries are
+    /// contiguous, so at most one holds it: a segment just sent comes from
+    /// the newest (a new segment) or the oldest (a retransmission), which
+    /// are tried first, then the rest.
+    pub fn find_holding(&self, end: u64) -> Option<usize> {
+        if self.len == 0 {
+            return None;
+        }
+        let last = self.len - 1;
+        if holds(self.entries[self.slot(last)], end) {
+            return Some(last);
+        }
+        if holds(self.entries[self.head], end) {
+            return Some(0);
+        }
+        let mut j = 1;
+        while j < last {
+            if holds(self.entries[self.slot(j)], end) {
                 return Some(j);
             }
+            j += 1;
         }
         None
     }
