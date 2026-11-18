@@ -10,10 +10,11 @@ open Interface
 /-- The corrected contract rejects the old zero-storage, never-starting
 counterexample for every engine, independently of its transition choices. -/
 theorem zero_capacity_rejected {σ : Type} (impl : Engine σ) (trust : SetupTrust)
+    (sup : impl.supports config)
     (zero : (impl.capacity (impl.start config negotiated)).mandatory = 0) :
     ¬ Obligations trust impl := by
   intro meets
-  have floor := meets.startFloor config negotiated config_valid
+  have floor := meets.startFloor config negotiated config_valid sup
   unfold Output.Floor Output.startupCharge at floor
   rw [zero] at floor
   omega
