@@ -157,3 +157,6 @@ package tlsSpec where
 
 -- Spec done check 2: the server's CertificateVerify case of Tls.SentHandshakeEventOk.
 @[default_target] lean_lib TlsCertificateVerify
+
+-- A server run with an X.509 credential meets LabeledRun.serverVerifyEventOk.
+@[default_target] lean_lib TlsServerCertificateExample
