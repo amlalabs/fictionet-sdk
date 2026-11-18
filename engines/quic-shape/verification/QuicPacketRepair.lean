@@ -13,6 +13,50 @@ open fictionet_engine_quic_shape.stream.send QuicStreamRepair
 
 namespace QuicPacketRepair
 
+def SameFreshPosition (previous next : Streams) : Prop :=
+  next.send_next = previous.send_next ∧ next.send_high = previous.send_high ∧
+    next.data_sent = previous.data_sent
+
+private theorem lose_fin_keeps_fresh (s : Streams) (row : Usize) (within : row.val < 16) :
+    s.lose_fin row ⦃ next => SameFreshPosition s next ⦄ := by
+  unfold Streams.lose_fin
+  step
+  split
+  · rw [WP.spec_ok]
+    exact ⟨rfl, rfl, rfl⟩
+  · step
+    exact ⟨rfl, rfl, rfl⟩
+
+/-- Declaring a tracked packet lost leaves the fresh stream offsets and
+the consumed connection flow-control credit unchanged. -/
+theorem loss_keeps_fresh (s : Streams) (space : PacketSpace) (row : Usize)
+    (within : row.val < 128) :
+    space.lose row s ⦃ next => SameFreshPosition s next.2 ⦄ := by
+  unfold PacketSpace.lose
+  step
+  step
+  step with QuicShapeProofs.release_spec
+  step as ⟨stream, _⟩
+  simp only [lift, bind_ok, STREAMS]
+  have streams : UScalar.cast .U64 16#usize = 16#u64 := by
+    apply UScalar.eq_of_val_eq
+    rw [QuicStreamSend.usize_u64]
+    rfl
+  rw [streams]
+  split
+  · rename_i member
+    step
+    split
+    · have rowBound : (UScalar.cast .Usize stream).val < 16 := by
+        rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt]
+        all_goals scalar_tac
+      step with lose_fin_keeps_fresh s _ rowBound
+      assumption
+    · rw [WP.spec_ok]
+      exact ⟨rfl, rfl, rfl⟩
+  · rw [WP.spec_ok]
+    exact ⟨rfl, rfl, rfl⟩
+
 def lossWindow (loss : StreamRecovery) (cursor high : U64) (finPending : Bool) :
     Option RepairWindow :=
   match loss.verdict with
@@ -234,6 +278,7 @@ theorem repair_dispatch {A B : Type} (crypto : Aead A)
       subst receipt next wire
       exact ⟨frame, selection, writer, endVal⟩
 
+#print axioms loss_keeps_fresh
 #print axioms window_spec
 #print axioms frame_spec
 #print axioms settled_loss_refuses
