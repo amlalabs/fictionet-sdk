@@ -13,8 +13,8 @@ def utf8 (s : String) : Bytes := s.toUTF8.data.toList.map (fun b => byte b.toNat
 
 def dot : Wire.Byte := 46#u8
 
-/-- The JOSE projection of values after bounded JSON parsing and unescaping.
-The number is its exact decimal value. Mixed arrays project to `.other`. -/
+/-- The JOSE projection of JSON values after unescaping. The number is its
+exact decimal value. Mixed arrays project to `.other`. -/
 inductive Value where
   | text (value : Bytes)
   | number (value : Rat)
@@ -29,21 +29,57 @@ def lookup (fieldName : Bytes) (members : Object) : Option Value :=
 
 def NamesUnique (members : Object) : Prop := (members.map Prod.fst).Nodup
 
-/-- RFC 7515 §4 and RFC 7519 §5.1, restricted to an explicit type, RFC 9864
-Ed25519 and the understood base64url compact profile. -/
-def HeaderGrammar (expected : Bytes) (members : Object) : Prop :=
-  NamesUnique members ∧ expected ≠ [] ∧
-    lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
-    lookup (utf8 "typ") members = some (.text expected) ∧
-    lookup (utf8 "crit") members = none ∧ lookup (utf8 "b64") members = none
+/-- The receiving choices in RFC 7515 §4, RFC 7519 §4 and RFC 7517 §4.
+Producers require `NamesUnique` on the original members. -/
+inductive DuplicatePolicy where
+  | reject
+  | last
 
-def readHeader (expected : Bytes) (members : Object) : Option Bytes :=
-  if (members.map Prod.fst).Nodup ∧ expected ≠ [] ∧
-      lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
-      lookup (utf8 "typ") members = some (.text expected) ∧
-      lookup (utf8 "crit") members = none ∧ lookup (utf8 "b64") members = none then
-    some expected
-  else none
+def lastMembers : Object → Object
+  | [] => []
+  | field :: rest =>
+    if rest.any (fun later => later.1 == field.1) then lastMembers rest
+    else field :: lastMembers rest
+
+def resolveMembers (policy : DuplicatePolicy) (members : Object) : Option Object :=
+  match policy with
+  | .reject => if (members.map Prod.fst).Nodup then some members else none
+  | .last => some (lastMembers members)
+
+/-- RFC 7515 §§4.1.9–4.1.10. A recipient that uses the media type treats a
+value without a slash as having the `application/` prefix. -/
+def mediaType (value : Bytes) : Bytes :=
+  if (47#u8 : Wire.Byte) ∈ value then value else utf8 "application/" ++ value
+
+/-- RFC 7515 §4.1.11 producer rules for `crit` in compact serialization,
+where every header parameter is protected. `reserved` covers the JWS
+parameters defined by RFC 7515 and JWA. -/
+def CriticalProducer (reserved : Bytes → Prop) (members : Object) : Prop :=
+  match lookup (utf8 "crit") members with
+  | none => True
+  | some (.texts names) => names ≠ [] ∧ names.Nodup ∧
+      ∀ field ∈ names, ¬ reserved field ∧ lookup field members ≠ none
+  | _ => False
+
+/-- RFC 7515 §4.1.11 recipients must understand and process every named
+extension. Recipients may additionally enforce `CriticalProducer`. -/
+def CriticalRecipient (supports : Bytes → Prop) (members : Object) : Prop :=
+  match lookup (utf8 "crit") members with
+  | none => True
+  | some (.texts names) => ∀ field ∈ names, supports field
+  | _ => False
+
+/-- RFC 7515 §§4.1.1 and 5.2 recipient requirements for the compact header.
+The supplied algorithm predicate identifies understood algorithms. -/
+def CompactHeader (algorithm supports : Bytes → Prop) (members : Object) : Prop :=
+  NamesUnique members ∧
+    (∃ alg, lookup (utf8 "alg") members = some (.text alg) ∧ algorithm alg) ∧
+    CriticalRecipient supports members
+
+/-- RFC 7519 §5.1 permits omission of `typ` and recommends uppercase `JWT`
+when used to denote a JWT. The application interprets the optional value. -/
+def TypRecommendation (members : Object) : Prop :=
+  lookup (utf8 "typ") members = none ∨ lookup (utf8 "typ") members = some (.text (utf8 "JWT"))
 
 structure Claims where
   iss : Option Bytes
@@ -116,6 +152,13 @@ def ClaimsValid (uri3986 : Bytes → Prop) (recipient : Bytes) (now : Rat) (clai
   (∀ exp, claims.exp = some exp → now < exp) ∧
   (∀ nbf, claims.nbf = some nbf → nbf ≤ now)
 
+/-- RFC 7519 §§4.1.4–4.1.5 permits a small allowance for clock skew.
+The RFC gives guidance in minutes and leaves the amount to the recipient. -/
+def DateValidWithLeeway (now expLeeway nbfLeeway : Rat) (claims : Claims) : Prop :=
+  0 ≤ expLeeway ∧ 0 ≤ nbfLeeway ∧
+  (∀ exp, claims.exp = some exp → now < exp + expLeeway) ∧
+  (∀ nbf, claims.nbf = some nbf → nbf ≤ now + nbfLeeway)
+
 /-- RFC 7515 §§2, 5.1 and 7.1. The base64url function encodes raw octets
 without padding. The protectedObject header holds the original UTF-8 bytes. -/
 def signingInput (base64url : Bytes → Bytes) (header payload : Bytes) : Bytes :=
@@ -139,31 +182,14 @@ def VerifyContract (equation : Equation) (verify : Bytes → Bytes → Bytes →
   ∀ key message signature,
     verify key message signature = CryptoSpec.ed25519Verify equation.usesCofactor key message signature
 
-def ValidJws (encode64 : Bytes → Bytes) (parseObject : Bytes → Option Object)
-    (verify : Bytes → Bytes → Bytes → Bool) (expected pk wire : Bytes) : Prop :=
-  pk.length = 32 ∧ ∃ header payload signature members,
-    wire = compact encode64 header payload signature ∧ signature.length = 64 ∧
-    parseObject header = some members ∧ HeaderGrammar expected members ∧
-    verify pk (signingInput encode64 header payload) signature = true
-
-def ValidJwt (encode64 : Bytes → Bytes) (parseObject : Bytes → Option Object)
-    (verify : Bytes → Bytes → Bytes → Bool) (expected pk wire : Bytes)
-    (uri3986 : Bytes → Prop) (recipient : Bytes) (now : Rat) : Prop :=
-  pk.length = 32 ∧ ∃ header payload signature protectedObject claimObject claims,
-    wire = compact encode64 header payload signature ∧ signature.length = 64 ∧
-    parseObject header = some protectedObject ∧ HeaderGrammar expected protectedObject ∧
-    verify pk (signingInput encode64 header payload) signature = true ∧
-    parseObject payload = some claimObject ∧ ClaimsGrammar claimObject claims ∧
-    ClaimsValid uri3986 recipient now claims
-
-/-- The key fields defined by RFC 8037 §2. The AAuth profile additionally
-requires the fully specified algorithm and agrees with the curve. -/
-def JwkGrammar (encode64 : Bytes → Bytes) (members : Object) (publicKey : Bytes)
+/-- RFC 8037 §2 OKP fields specialized to Ed25519 as sized in RFC 8032 §5.1.
+The generic `alg` field of RFC 7517 §4.4 is optional. -/
+def Ed25519Okp (encode64 : Bytes → Bytes) (members : Object) (publicKey : Bytes)
     (seed : Option Bytes) : Prop :=
   NamesUnique members ∧
   lookup (utf8 "kty") members = some (.text (utf8 "OKP")) ∧
   lookup (utf8 "crv") members = some (.text (utf8 "Ed25519")) ∧
-  lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
+  (lookup (utf8 "alg") members = none ∨ ∃ alg, lookup (utf8 "alg") members = some (.text alg)) ∧
   publicKey.length = 32 ∧ lookup (utf8 "x") members = some (.text (encode64 publicKey)) ∧
   match seed with
   | none => lookup (utf8 "d") members = none

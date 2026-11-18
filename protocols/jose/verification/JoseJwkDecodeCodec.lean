@@ -1,0 +1,170 @@
+module
+
+public import FictionetProtoJose.Groups.jwk_decode_jwk
+public import FictionetProtoJose.Groups.jwk_decode_public_jwk
+public import JoseBase64
+public import JoseCompactDecode
+public import JoseHeaderCodec
+
+@[expose] public section
+
+open Aeneas Aeneas.Std Result Wire fictionet_proto_jose JoseProtoSpec
+
+namespace JoseCodec
+
+/-- With sufficient capacity, JSON's string copier writes the complete
+unescaped text and retains the unused output suffix. -/
+def CopiesJwkStrings {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source : Slice U8) (value : Usize → Value) : Prop :=
+  ∀ (handle : Usize) (text : Bytes) (output : Slice U8),
+    value handle = .text text → text.length ≤ output.val.length →
+    ∃ n final, impl.copy_string doc source handle output = ok (.Ok n, final) ∧
+      n.val = text.length ∧ final.val = text ++ output.val.drop n.val
+
+/-- A 32-byte key in an unescaped JSON string decodes into the full
+translated output array under the JSON and canonical base64url contracts. -/
+theorem translated_decode_jwk_key {B J : Type} (decoder : compact.Base64Url B)
+    (jsonImpl : json.JsonObject J) (doc : J) (source : Slice U8) (value : Usize → Value)
+    (copies : CopiesJwkStrings jsonImpl doc source value) (reads : Decodes64 decoder base64url)
+    (handle : Usize) (raw : Bytes) (size : raw.length = 32)
+    (text : value handle = .text (base64url raw)) :
+    ∃ key, jwk.decode_key decoder jsonImpl doc source handle = ok (.Ok key) ∧
+      key.val = raw := by
+  let textBuffer := Array.repeat 43#usize 0#u8
+  let keyBuffer := Array.repeat 32#usize 0#u8
+  have textSize := base64url_key_length raw size
+  obtain ⟨n, copied, copyRun, nSize, copiedBytes⟩ :=
+    copies handle _ (Array.to_slice textBuffer) text (by simp [Array.to_slice, textSize])
+  have nEq : n = jwk.ENCODED_KEY_BYTES := by
+    apply UScalar.eq_of_val_eq
+    simpa [textSize, jwk.ENCODED_KEY_BYTES] using nSize
+  have copiedExact : copied.val = base64url raw := by
+    simp [copiedBytes, nSize, textSize, Array.to_slice]
+  have copySize : copied.val.length = (43#usize : Usize).val := by
+    simp [copiedExact, textSize]
+  let encoded := Array.to_slice (Array.from_slice textBuffer copied)
+  have encodedExact : encoded.val = base64url raw := by
+    rw [show encoded.val = (Array.from_slice textBuffer copied).val from
+      Array.val_to_slice _, Array.from_slice_val textBuffer copied copySize, copiedExact]
+  obtain ⟨m, decoded, decodeRun, mSize, decodedBytes⟩ :=
+    reads encoded raw (Array.to_slice keyBuffer) encodedExact (by simp [size, Array.to_slice])
+  have mEq : m = jwk.PUBLIC_KEY_BYTES := by
+    apply UScalar.eq_of_val_eq
+    simpa [size, jwk.PUBLIC_KEY_BYTES] using mSize
+  have decodedExact : decoded.val = raw := by
+    simp [decodedBytes, mSize, size, Array.to_slice]
+  have decodedSize : decoded.val.length = (32#usize : Usize).val := by
+    simp [decodedExact, size]
+  refine ⟨Array.from_slice keyBuffer decoded, ?_, ?_⟩
+  · dsimp only [textBuffer] at copyRun
+    dsimp only [encoded, textBuffer, keyBuffer] at decodeRun
+    simp [jwk.decode_key, lift, Array.to_slice_mut, keyBuffer,
+      copyRun, decodeRun, nEq, mEq, core.result.Result.Insts.CoreOpsTry.branch]
+  · rw [Array.from_slice_val keyBuffer decoded decodedSize, decodedExact]
+
+/-- The translated member reader recovers the public key of an AAuth JWK. -/
+theorem translated_jwk_public_members {B J : Type} (decoder : compact.Base64Url B)
+    (jsonImpl : json.JsonObject J) (doc : J) (source : Slice U8)
+    (members : Object) (value : Usize → Value) (jsonAgrees : JsonAgreement jsonImpl doc source members value)
+    (copies : CopiesJwkStrings jsonImpl doc source value) (reads : Decodes64 decoder base64url)
+    (raw : Bytes) (seed : Option Bytes) (grammar : JwkGrammar base64url members raw seed) :
+    ∃ key, jwk.public_members decoder jsonImpl doc source = ok (.Ok key) ∧ key.x.val = raw := by
+  obtain ⟨_, kty, crv, alg, size, x, _⟩ := grammar
+  have a : (Array.to_slice (Array.make 3#usize [97#u8, 108#u8, 103#u8])).val =
+      utf8 "alg" := by decide
+  have e : (Array.to_slice (Array.make 7#usize [69#u8, 100#u8, 50#u8, 53#u8, 53#u8, 49#u8, 57#u8])).val =
+      utf8 "Ed25519" := by decide
+  have k : (Array.to_slice (Array.make 3#usize [107#u8, 116#u8, 121#u8])).val =
+      utf8 "kty" := by decide
+  have o : (Array.to_slice (Array.make 3#usize [79#u8, 75#u8, 80#u8])).val =
+      utf8 "OKP" := by decide
+  have c : (Array.to_slice (Array.make 3#usize [99#u8, 114#u8, 118#u8])).val =
+      utf8 "crv" := by decide
+  let memberName := Array.to_slice (Array.make 1#usize [120#u8])
+  have nameBytes : memberName.val = utf8 "x" := by decide
+  obtain ⟨found, memberRun, lookupMeaning⟩ := jsonAgrees.member memberName
+  rw [nameBytes, x] at lookupMeaning
+  cases found with
+  | none => simp at lookupMeaning
+  | some handle =>
+    have text : value handle = .text (base64url raw) := Option.some.inj lookupMeaning
+    obtain ⟨key, decodeRun, keyBytes⟩ :=
+      translated_decode_jwk_key decoder jsonImpl doc source value copies reads handle raw size text
+    refine ⟨⟨key⟩, ?_, keyBytes⟩
+    dsimp only [memberName] at memberRun
+    simp [jwk.public_members, lift, member_eq_spec _ _ _ _ _ jsonAgrees, a, e, k, o, c,
+      kty, crv, alg, memberRun, decodeRun, core.result.Result.Insts.CoreOpsTry.branch]
+
+/-- A JSON object in the AAuth JWK grammar decodes to the stated public
+key and optional private seed. -/
+theorem translated_decode_jwk (capacity : Usize)
+    (source : Slice U8) (limits : fictionet_proto_json.Limits) (members : Object)
+    (parsed : ∃ doc values, indexed.object capacity source limits = ok (.Ok doc) ∧
+      JsonAgreement (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
+        doc source members values ∧
+      CopiesJwkStrings (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
+        doc source values)
+    (reads : Decodes64 indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url base64url)
+    (raw : Bytes) (seed : Option Bytes) (grammar : JwkGrammar base64url members raw seed) :
+    ∃ key, jwk.decode_jwk capacity source limits = ok (.Ok key) ∧ key.public.x.val = raw ∧
+      key.d.map Array.val = seed := by
+  obtain ⟨doc, values, parseRun, jsonAgrees, copies⟩ := parsed
+  let jsonImpl := indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity
+  obtain ⟨key, publicRun, publicBytes⟩ :=
+    translated_jwk_public_members _ jsonImpl doc source members values jsonAgrees copies reads raw seed grammar
+  let memberName := Array.to_slice (Array.make 1#usize [100#u8])
+  have nameBytes : memberName.val = utf8 "d" := by decide
+  obtain ⟨found, memberRun, lookupMeaning⟩ := jsonAgrees.member memberName
+  change jsonImpl.member doc source memberName = ok found at memberRun
+  dsimp only [jsonImpl] at publicRun
+  dsimp only [jsonImpl, memberName] at memberRun
+  rw [nameBytes] at lookupMeaning
+  have privateGrammar := grammar.2.2.2.2.2.2
+  cases seed with
+  | none =>
+    change lookup (utf8 "d") members = none at privateGrammar
+    rw [privateGrammar] at lookupMeaning
+    cases found with
+    | some handle => simp at lookupMeaning
+    | none =>
+      refine ⟨⟨key, none⟩, ?_, publicBytes, rfl⟩
+      simp [jwk.decode_jwk, lift, parseRun, publicRun, memberRun,
+        core.result.Result.Insts.CoreOpsTry.branch]
+  | some rawSeed =>
+    obtain ⟨size, seedMember⟩ := privateGrammar
+    rw [seedMember] at lookupMeaning
+    cases found with
+    | none => simp at lookupMeaning
+    | some handle =>
+      have text : values handle = .text (base64url rawSeed) := Option.some.inj lookupMeaning
+      obtain ⟨seedKey, seedRun, seedBytes⟩ :=
+        translated_decode_jwk_key _ jsonImpl doc source values copies reads handle rawSeed size text
+      refine ⟨⟨key, some seedKey⟩, ?_, publicBytes, by simp [seedBytes]⟩
+      dsimp only [jsonImpl] at seedRun
+      simp [jwk.decode_jwk, lift, parseRun, publicRun, memberRun, seedRun,
+        core.result.Result.Insts.CoreOpsTry.branch]
+
+/-- Public decoding refuses any JSON member named `d`, including a
+present value whose JSON type or encoding would make it an invalid seed. -/
+theorem translated_decode_public_jwk_refuses_private (capacity : Usize)
+    (source : Slice U8) (limits : fictionet_proto_json.Limits) (members : Object)
+    (parsed : ∃ doc values, indexed.object capacity source limits = ok (.Ok doc) ∧
+      JsonAgreement (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
+        doc source members values)
+    (privateMember : lookup (utf8 "d") members ≠ none) :
+    jwk.decode_public_jwk capacity source limits = ok (.Err .Key) := by
+  obtain ⟨doc, values, parseRun, jsonAgrees⟩ := parsed
+  let memberName := Array.to_slice (Array.make 1#usize [100#u8])
+  have nameBytes : memberName.val = utf8 "d" := by decide
+  obtain ⟨found, memberRun, lookupMeaning⟩ := jsonAgrees.member memberName
+  rw [nameBytes] at lookupMeaning
+  cases found with
+  | none => exact (privateMember lookupMeaning.symm).elim
+  | some handle =>
+    change indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member
+      doc source memberName = ok (some handle) at memberRun
+    dsimp only [memberName] at memberRun
+    simp [jwk.decode_public_jwk, lift, parseRun, memberRun,
+      core.result.Result.Insts.CoreOpsTry.branch]
+
+end JoseCodec

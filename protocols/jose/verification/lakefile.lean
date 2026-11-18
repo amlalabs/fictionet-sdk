@@ -5,13 +5,14 @@ require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS
 require cryptoSpec from "../../../core/verification/crypto-spec"
 require jsonProtoTranslation from "../../json/verification"
 require jsonProtoSpec from "../../json/verification/spec"
+require joseRfcSpec from "spec"
 
 package joseProto where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoJose
-@[default_target] lean_lib JoseProtoSpec
+@[default_target] lean_lib JoseInterface
 @[default_target] lean_lib JoseProtoFacts
 @[default_target] lean_lib JoseCodec
 @[default_target] lean_lib JoseHeaderCodec
@@ -22,3 +23,13 @@ package joseProto where
 @[default_target] lean_lib JoseClaimsCodec
 @[default_target] lean_lib JoseVerifyCodec
 @[default_target] lean_lib JoseDecodeSound
+@[default_target] lean_lib JoseSharedBase64Encode
+@[default_target] lean_lib JoseThumbprintCodec
+@[default_target] lean_lib JoseIndexedAgreement
+@[default_target] lean_lib JoseJwkDecodeCodec
+@[default_target] lean_lib JoseSnapshotCodec
+@[default_target] lean_lib JoseSharedBase64Decode
+@[default_target] lean_lib JoseConcreteCompact
+@[default_target] lean_lib JoseAsciiAgreement
+@[default_target] lean_lib JoseClaimProjection
+@[default_target] lean_lib JoseIndexedWork

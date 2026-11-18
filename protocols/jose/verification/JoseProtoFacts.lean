@@ -1,12 +1,38 @@
 module
 
-public import JoseProtoSpec
+public import JoseInterface
 
 @[expose] public section
 
 open Aeneas.Std Wire
 
 namespace JoseProtoSpec
+
+private theorem lastMembers_sublist (members : Object) : (lastMembers members).Sublist members := by
+  induction members with
+  | nil => exact .slnil
+  | cons field rest ih =>
+    unfold lastMembers
+    split
+    · exact .cons field ih
+    · exact .cons_cons field ih
+
+/-- Keeping the last occurrence of each decoded name yields an object with
+at most one value per name. -/
+theorem lastMembers_unique (members : Object) : NamesUnique (lastMembers members) := by
+  induction members with
+  | nil => simp [NamesUnique, lastMembers]
+  | cons field rest ih =>
+    unfold lastMembers
+    split
+    · exact ih
+    next kept =>
+      apply List.nodup_cons.mpr
+      refine ⟨?_, ih⟩
+      intro repeated
+      obtain ⟨other, present, agrees⟩ := List.mem_map.mp repeated
+      have inSource := (lastMembers_sublist rest).subset present
+      exact kept (List.any_eq_true.mpr ⟨other, inSource, by simp [agrees]⟩)
 
 theorem readHeader_iff (expected : Bytes) (members : Object) (typ : Bytes) :
     readHeader expected members = some typ ↔ HeaderGrammar expected members ∧ typ = expected := by

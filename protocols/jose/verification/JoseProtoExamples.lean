@@ -15,6 +15,20 @@ private def parsedHeader : Object :=
 
 theorem protected_header_accepts : readHeader jwtType parsedHeader = some jwtType := by decide
 
+theorem rfc_header_accepts_absent_type :
+    CompactHeader (· = utf8 "Ed25519") (fun _ => False)
+      [(utf8 "alg", .text (utf8 "Ed25519"))] := by
+  refine ⟨by unfold NamesUnique; decide, ⟨utf8 "Ed25519", by decide, rfl⟩, ?_⟩
+  have missing : lookup (utf8 "crit") [(utf8 "alg", .text (utf8 "Ed25519"))] = none := by decide
+  simp [CriticalRecipient, missing]
+
+theorem rfc_last_name_is_lexically_last :
+    resolveMembers .last ((utf8 "typ", .text (utf8 "JWT")) :: parsedHeader) =
+      some parsedHeader := by decide
+
+theorem rfc_short_and_full_type_agree :
+    mediaType jwtType = mediaType (utf8 "application/aa-agent+jwt") := by decide
+
 theorem refuses_none :
     readHeader jwtType [(utf8 "alg", .text (utf8 "none")), (utf8 "typ", .text jwtType)] = none := by
   decide
@@ -94,6 +108,13 @@ theorem rfc8037_public_key_with_full_alg :
     JwkGrammar base64url rfcPublicJwk CryptoSpec.ed25519Test1Pub none := by
   unfold JwkGrammar NamesUnique
   decide +kernel
+
+theorem rfc8037_public_key_without_alg :
+    Ed25519Okp base64url
+      (rfcPublicJwk.filter fun field => field.1 != utf8 "alg") CryptoSpec.ed25519Test1Pub none := by
+  refine ⟨by unfold NamesUnique; decide, by decide, by decide, Or.inl (by decide),
+    by decide, by decide +kernel, ?_⟩
+  decide
 
 theorem rfc8037_canonical_thumbprint_input :
     thumbprintInput base64url CryptoSpec.ed25519Test1Pub =
