@@ -219,6 +219,12 @@ def released (s : DnsEngine.State) (p : DnsEngine.Pending) : DnsEngine.State :=
   { s with output := s.output.filter (keepQuery p),
            lookups := s.lookups.filter fun x => x.request.handle != p.request.handle }
 
+theorem retained_enqueue (s : DnsEngine.State) (o : DnsEngine.Output) :
+    DnsEngine.retainedCredits (DnsEngine.enqueue s o) = DnsEngine.retainedCredits s + 1 := by
+  unfold DnsEngine.retainedCredits DnsEngine.enqueue
+  simp only [List.length_append, List.length_singleton]
+  omega
+
 theorem finish_eq (s : DnsEngine.State) (p : DnsEngine.Pending) (r : DnsEngine.Result) :
     DnsEngine.finish s p r = DnsEngine.enqueue (released s p) (.result p.request.handle r) := rfl
 
@@ -230,7 +236,9 @@ theorem finish_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
     (at' : Usize) (hat : at'.val < st.lookups.count.val) (why : Failure) :
     ∃ p st', (live st.lookups)[at'.val]? = some p ∧ tick.Dns.finish st at' why = ok st' ∧
       Rel cfg st' (DnsEngine.finish s (pendView p) (.failed (failureView why))) ∧
-      live st'.lookups = (live st.lookups).eraseIdx at'.val := by
+      live st'.lookups = (live st.lookups).eraseIdx at'.val ∧
+      DnsEngine.retainedCredits (DnsEngine.finish s (pendView p) (.failed (failureView why))) ≤
+        DnsEngine.retainedCredits s := by
   have hl := h.lookupsOk
   obtain ⟨xs, hx, hs, hlive⟩ := h.output
   obtain ⟨i, hslot, hiv⟩ := slot_spec (Pending.Insts.CoreMarkerCopy S A) st.lookups hl at' hat
@@ -330,7 +338,7 @@ theorem finish_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
         exact hxo (Option.some.inj hls)
       | _ => trivial
     · exact h.keys.sublist (attemptKeys_filter _ _)
-  have hroom : DnsEngine.retainedCredits s1 < cfg.maxRetained := by
+  have hret1 : DnsEngine.retainedCredits s1 + 1 ≤ DnsEngine.retainedCredits s := by
     have hf := List.length_filter_le (keepQuery (pendView p)) s.output
     have hcr : DnsEngine.clientCredits s1.lookups + c.val = DnsEngine.clientCredits s.lookups := by
       show Admission.charge _ (s.lookups.filter _) + _ = Admission.charge _ _
@@ -341,19 +349,285 @@ theorem finish_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
       omega
     unfold DnsEngine.retainedCredits at bound ⊢
     show (s.output.filter _).length + s.asked.length + s.connections.length + s.opening.length +
-      DnsEngine.clientCredits s1.lookups < cfg.maxRetained
+      DnsEngine.clientCredits s1.lookups + 1 ≤ _
     have : 0 < c.val := by rw [hcv]; omega
     omega
+  have hroom : DnsEngine.retainedCredits s1 < cfg.maxRetained := by omega
   obtain ⟨q'', henq, hrel⟩ := enqueue_spec h1 (.Failed p.request.handle why) trivial
     (output_room h1 hroom)
-  refine ⟨p, { st1 with output := q'' }, hpl, ?_, ?_, hlive'⟩
+  refine ⟨p, { st1 with output := q'' }, hpl, ?_, ?_, hlive', ?_⟩
   · simp only [tick.Dns.finish, hslot, bind_ok, hiL', ↓reduceIte, index_ok _ _ hiL, lift, hm, hc,
       hcast, hdrop, hrem, hsub]
     simp only [show (st.lookups.rows.val[i.val]'hiR) = p from rfl, hm, hc, hsub, bind_ok]
     exact henq
   · rw [finish_eq]
     exact hrel
+  · rw [finish_eq, retained_enqueue]
+    omega
+
+/-! ## `advance`: expiry -/
+
+/-- `advance`'s test: the deadline has passed or the work is used up. -/
+def expired (now : Nat) (p : DnsEngine.Pending) : Bool :=
+  decide (p.request.deadline ≤ now) || p.remaining == 0
+
+/-- `advance`'s step for one expired lookup. -/
+def finishOne (acc : DnsEngine.State) (p : DnsEngine.Pending) : DnsEngine.State :=
+  DnsEngine.finish acc p (.failed (if p.request.deadline ≤ acc.now then .timeout else .exhausted))
+
+theorem finish_now (s : DnsEngine.State) (p : DnsEngine.Pending) (r : DnsEngine.Result) :
+    (DnsEngine.finish s p r).now = s.now := rfl
+
+theorem finishOne_now (s : DnsEngine.State) (p : DnsEngine.Pending) :
+    (finishOne s p).now = s.now := rfl
+
+/-- `tick::Dns::expire` at list position `at`: an expired lookup is
+finished (`finishOne`), any other is left alone. -/
+theorem expire_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
+    (at' : Usize) (hat : at'.val < st.lookups.count.val) :
+    ∃ p, (live st.lookups)[at'.val]? = some p ∧
+      (expired s.now (pendView p) = true → ∃ st', tick.Dns.expire st at' = ok (true, st') ∧
+        Rel cfg st' (finishOne s (pendView p)) ∧
+        live st'.lookups = (live st.lookups).eraseIdx at'.val ∧
+        DnsEngine.retainedCredits (finishOne s (pendView p)) ≤ DnsEngine.retainedCredits s) ∧
+      (expired s.now (pendView p) = false → tick.Dns.expire st at' = ok (false, st)) := by
+  have hl := h.lookupsOk
+  obtain ⟨i, hslot, hiv⟩ := slot_spec (Pending.Insts.CoreMarkerCopy S A) st.lookups hl at' hat
+  have hatN : at'.val < st.lookups.order.val.length := by
+    rw [array_length]; have := hl.count; omega
+  have hiL : i.val < L.val := by rw [hiv]; exact hl.bound _ (List.getElem_mem _)
+  have hiL' : ¬ i >= L := by scalar_tac
+  have hiR : i.val < st.lookups.rows.val.length := by rw [array_length]; exact hiL
+  let p := st.lookups.rows.val[i.val]'hiR
+  have hpl : (live st.lookups)[at'.val]? = some p := by
+    have hls : (liveSlots st.lookups)[at'.val]? = some (st.lookups.order.val[at'.val]'hatN) := by
+      simp only [liveSlots, List.getElem?_take, hat, ↓reduceIte, List.getElem?_eq_getElem hatN]
+    rw [live_getElem? hl, hls]
+    simp [← hiv, List.getElem?_eq_getElem hiR, p]
+  have hrun : tick.Dns.expire st at' = (if p.request.deadline <= st.now then do
+        let self1 ← tick.Dns.finish st at' Failure.Timeout
+        ok (true, self1)
+      else if p.remaining = 0#u32 then do
+        let self1 ← tick.Dns.finish st at' Failure.Exhausted
+        ok (true, self1)
+      else ok (false, st)) := by
+    simp only [tick.Dns.expire, hslot, bind_ok, hiL', ↓reduceIte, index_ok _ _ hiL]
+    rfl
+  have hnow := h.now
+  refine ⟨p, hpl, ?_, ?_⟩
+  · intro he
+    by_cases hd : p.request.deadline.val ≤ st.now.val
+    · obtain ⟨p', st', hp', run, hrel, hlv, hret⟩ := finish_spec h bound at' hat .Timeout
+      rw [hpl] at hp'
+      cases hp'
+      have hf : finishOne s (pendView p) = DnsEngine.finish s (pendView p) (.failed .timeout) := by
+        unfold finishOne
+        rw [ite_t (by show p.request.deadline.val ≤ s.now; omega)]
+      refine ⟨st', ?_, by rw [hf]; exact hrel, hlv, by rw [hf]; exact hret⟩
+      rw [hrun, ite_t (by scalar_tac), run]
+      simp only [bind_ok]
+    · have hr0 : p.remaining.val = 0 := by
+        simp only [expired, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq] at he
+        rcases he with he | he
+        · exact absurd (by rw [← hnow]; exact he) hd
+        · exact he
+      obtain ⟨p', st', hp', run, hrel, hlv, hret⟩ := finish_spec h bound at' hat .Exhausted
+      rw [hpl] at hp'
+      cases hp'
+      have hf : finishOne s (pendView p) = DnsEngine.finish s (pendView p) (.failed .exhausted) := by
+        unfold finishOne
+        rw [ite_f (by show ¬ p.request.deadline.val ≤ s.now; omega)]
+      refine ⟨st', ?_, by rw [hf]; exact hrel, hlv, by rw [hf]; exact hret⟩
+      rw [hrun, ite_f (by scalar_tac), ite_t (by scalar_tac), run]
+      simp only [bind_ok]
+  · intro he
+    simp only [expired, Bool.or_eq_false_iff, decide_eq_false_iff_not, beq_eq_false_iff_ne] at he
+    rw [hrun, ite_f (by
+      intro c
+      have : p.request.deadline.val ≤ st.now.val := by scalar_tac
+      exact he.1 (by show p.request.deadline.val ≤ s.now; omega)), ite_f (by
+      intro c
+      exact he.2 (by show p.remaining.val = 0; rw [c]; rfl))]
+
+/-- Every field of the engine, as `advance`'s loop returns them. -/
+def parts (st : Dns L S A C Q P X) :=
+  (st.now, st.connection_count, st.opening_count, st.client_credits, st.draw, st.server_idle,
+    st.output, st.config, st.lookups.rows, st.lookups.order, st.lookups.count, st.rtts,
+    st.connections, st.opening)
+
+theorem take_eraseIdx_self {α : Type} (l : List α) (i : Nat) (hi : i < l.length) :
+    (l.eraseIdx i).take i = l.take i := by
+  rw [List.eraseIdx_eq_take_drop_succ, List.take_left' (by simp; omega)]
+
+theorem drop_eraseIdx_self {α : Type} (l : List α) (i : Nat) (hi : i < l.length) :
+    (l.eraseIdx i).drop i = l.drop (i + 1) := by
+  rw [List.eraseIdx_eq_take_drop_succ, List.drop_left' (by simp; omega)]
+
+/-- `advance`'s loop from list position `at`: the lookups before `at` are
+not expired; each later expired lookup is finished in list order
+(`finishOne`), and the others stay. -/
+theorem advance_loop_spec : ∀ (n : Nat) (st : Dns L S A C Q P X) (s : DnsEngine.State) (at' : Usize),
+    st.lookups.count.val - at'.val = n → at'.val ≤ st.lookups.count.val → Rel cfg st s →
+    DnsEngine.retainedCredits s ≤ cfg.maxRetained →
+    (∀ q ∈ (live st.lookups).take at'.val, expired s.now (pendView q) = false) →
+    ∃ st' : Dns L S A C Q P X, tick.Dns.advance_loop st at' = ok (parts st') ∧
+      Rel cfg st' ((((live st.lookups).drop at'.val).map pendView).filter (expired s.now) |>.foldl
+        finishOne s) ∧
+      DnsEngine.retainedCredits ((((live st.lookups).drop at'.val).map pendView).filter
+        (expired s.now) |>.foldl finishOne s) ≤ cfg.maxRetained := by
+  intro n
+  induction n with
+  | zero =>
+    intro st s at' hn hle h bound _
+    have hnot : ¬ at' < st.lookups.count := by scalar_tac
+    have hd : (live st.lookups).drop at'.val = [] := by
+      apply List.drop_eq_nil_of_le; rw [h.lookupsOk.live_length]; omega
+    refine ⟨st, ?_, by rw [hd]; exact h, by rw [hd]; exact bound⟩
+    rw [tick.Dns.advance_loop]
+    simp [hnot, parts]
+  | succ n ih =>
+    intro st s at' hn hle h bound hpre
+    have hl := h.lookupsOk
+    have hlt : at' < st.lookups.count := by scalar_tac
+    have hat : at'.val < st.lookups.count.val := by omega
+    have hlen : (live st.lookups).length = st.lookups.count.val := hl.live_length
+    have hatl : at'.val < (live st.lookups).length := by omega
+    obtain ⟨p, hpl, hT, hF⟩ := expire_spec h bound at' hat
+    have hpget : (live st.lookups)[at'.val]'hatl = p := by
+      rw [List.getElem?_eq_getElem hatl] at hpl; exact Option.some.inj hpl
+    have hdrop : (live st.lookups).drop at'.val = p :: (live st.lookups).drop (at'.val + 1) := by
+      rw [List.drop_eq_getElem_cons hatl, hpget]
+    cases he : expired s.now (pendView p) with
+    | true =>
+      obtain ⟨st1, run1, h1, hlv1, hret1⟩ := hT he
+      have hc1 : st1.lookups.count.val + 1 = st.lookups.count.val := by
+        have := h1.lookupsOk.live_length
+        rw [hlv1, List.length_eraseIdx_of_lt hatl] at this
+        omega
+      obtain ⟨st', run', h', hret'⟩ := ih st1 (finishOne s (pendView p)) at' (by omega) (by omega) h1
+        (by omega) (by
+          rw [finishOne_now, hlv1, take_eraseIdx_self _ _ hatl]
+          exact hpre)
+      rw [hlv1, drop_eraseIdx_self _ _ hatl, finishOne_now] at h' hret'
+      refine ⟨st', ?_, ?_, ?_⟩
+      · rw [tick.Dns.advance_loop]
+        simp only [hlt, decide_true, ↓reduceIte, run1, bind_ok]
+        exact run'
+      · rw [hdrop, List.map_cons, List.filter_cons, he]
+        exact h'
+      · rw [hdrop, List.map_cons, List.filter_cons, he]
+        exact hret'
+    | false =>
+      have hrun := hF he
+      obtain ⟨at1, hadd, hv⟩ := add_one_ok at' (by scalar_tac)
+      obtain ⟨st', run', h', hret'⟩ := ih st s at1 (by omega) (by omega) h bound (by
+        intro q hq
+        rw [hv, List.take_add_one, List.getElem?_eq_getElem hatl, hpget] at hq
+        rcases List.mem_append.mp hq with hq | hq
+        · exact hpre q hq
+        · simp only [Option.toList_some, List.mem_singleton] at hq
+          rw [hq]; exact he)
+      rw [hv] at h' hret'
+      refine ⟨st', ?_, ?_, ?_⟩
+      · rw [tick.Dns.advance_loop]
+        simp only [hlt, decide_true, ↓reduceIte, hrun, bind_ok, Bool.false_eq_true, hadd]
+        exact run'
+      · rw [hdrop, List.map_cons, List.filter_cons, he]
+        exact h'
+      · rw [hdrop, List.map_cons, List.filter_cons, he]
+        exact hret'
+
+theorem foldl_finishOne_now (ps : List DnsEngine.Pending) (s : DnsEngine.State) :
+    (ps.foldl finishOne s).now = s.now := by
+  induction ps generalizing s with
+  | nil => rfl
+  | cons p ps ih => rw [List.foldl_cons, ih, finishOne_now]
+
+/-- With no held server question, `expireAsked` changes nothing. -/
+theorem retained_opening_filter (x : DnsEngine.State) (q : Dns.Endpoint × Dns.Endpoint × Nat → Bool) :
+    DnsEngine.retainedCredits { x with opening := x.opening.filter q } ≤ DnsEngine.retainedCredits x := by
+  unfold DnsEngine.retainedCredits
+  have := List.length_filter_le q x.opening
+  simp only
+  omega
+
+theorem expireAsked_nil (c : DnsEngine.Config) (x : DnsEngine.State) (hx : x.asked = []) :
+    DnsEngine.expireAsked c x = x := by
+  unfold DnsEngine.expireAsked
+  rw [hx]
+  cases x
+  simp_all
+
+theorem expired_test (now : U64) (row : Open) :
+    table.Expired.Insts.Fictionet_engine_dnsTableTestOpen.test now row =
+      ok (decide (row.deadline.val ≤ now.val)) := by
+  simp only [table.Expired.Insts.Fictionet_engine_dnsTableTestOpen.test]
+  congr 1
+
+/-- `tick::Dns::advance`: the clock moves on by `elapsed`, every expired
+lookup finishes in list order, and the opens past their deadline go, as
+the spec's `advance` says. The clock stays below `CLOCK_LIMIT`
+(`hclock`): it is the driver's, a trusted input. -/
+theorem advance_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) (elapsed : U64)
+    (hclock : st.now.val + elapsed.val < clockLimit) :
+    ∃ st', tick.Dns.advance st elapsed = ok st' ∧
+      Rel cfg st' (DnsEngine.advance cfg s elapsed.val) ∧
+      DnsEngine.retainedCredits (DnsEngine.advance cfg s elapsed.val) ≤ cfg.maxRetained := by
+  obtain ⟨i, hi, hiv⟩ := u64_add st.now elapsed (by unfold clockLimit at hclock; scalar_tac)
+  let timed : DnsEngine.State := { s with now := s.now + elapsed.val }
+  have h0 : Rel cfg { st with now := i } timed :=
+    { h with
+      clock := by rw [hiv]; exact hclock
+      now := by show s.now + elapsed.val = i.val; rw [hiv, h.now] }
+  have bound0 : DnsEngine.retainedCredits timed ≤ cfg.maxRetained := bound
+  obtain ⟨st', run, h', hret'⟩ := advance_loop_spec _ { st with now := i } timed 0#usize rfl
+    (by simp) h0 bound0 (by simp)
+  -- `F` is the state after the expired lookups finish.
+  let F := (((live st.lookups).map pendView).filter (expired timed.now)).foldl finishOne timed
+  replace h' : Rel cfg st' F := h'
+  replace hret' : DnsEngine.retainedCredits F ≤ cfg.maxRetained := hret'
+  have hmap : (live st.lookups).map pendView = timed.lookups := by
+    rw [h.lookups]
+  have hFnow : F.now = s.now + elapsed.val := foldl_finishOne_now _ _
+  have hst'now : st'.now.val = s.now + elapsed.val := by rw [← h'.now, hFnow]
+  obtain ⟨k, rows', runr, hk, hkt⟩ := remove_spec Open.Insts.CoreMarkerCopy
+    table.Expired.Insts.Fictionet_engine_dnsTableTestOpen st'.now
+    (fun row => decide (row.deadline.val ≤ st'.now.val)) (expired_test st'.now) st'.opening
+    st'.opening_count h'.openingCount
+  have hadv : DnsEngine.advance cfg s elapsed.val =
+      { F with opening := F.opening.filter fun (_, _, deadline) => F.now < deadline } := by
+    unfold DnsEngine.advance
+    have hG : F = (timed.lookups.filter fun p => decide (p.request.deadline ≤ timed.now) ||
+        p.remaining == 0).foldl (fun acc p => DnsEngine.finish acc p (.failed
+          (if p.request.deadline ≤ acc.now then .timeout else .exhausted))) timed := by
+      show (((live st.lookups).map pendView).filter _).foldl _ _ = _
+      rw [hmap]
+      rfl
+    dsimp only
+    rw [← hG, expireAsked_nil _ _ (by show F.asked = []; exact h'.asked)]
+  refine ⟨{ st' with opening_count := k, opening := rows' }, ?_, ?_, ?_⟩
+  · simp only [tick.Dns.advance, hi, bind_ok, run, parts]
+    simp [runr]
+  · rw [hadv]
+    refine { h' with
+      openingCount := hk.trans h'.openingCount
+      opening := ?_ }
+    show F.opening.filter _ = (rows'.val.take k.val).map openView
+    rw [hkt, h'.opening, List.filter_map]
+    congr 1
+    apply List.filter_congr
+    intro row _
+    simp only [Function.comp, openView, hFnow, ← hst'now]
+    by_cases e : row.deadline.val ≤ st'.now.val
+    · simp [e]
+    · simp [e]; omega
+  · rw [hadv]
+    exact (retained_opening_filter _ _).trans hret'
 
 end DnsEngineRust
 
 #print axioms DnsEngineRust.finish_spec
+#print axioms DnsEngineRust.expire_spec
+#print axioms DnsEngineRust.advance_spec
