@@ -5,6 +5,7 @@ public import JoseProtoFacts
 public import JoseNumericDateAgreement
 public import JsonProtoSpec.IndexedMeaning
 public import JsonProtoSpec.Meaning
+public import JsonProtoSpec.ParserGrammarTrace
 
 @[expose] public section
 
@@ -15,6 +16,19 @@ open JsonProtoSpec.Runtime
 open JoseIndexedAgreement (nodeAt isString SiblingChain)
 open Wire (Bytes)
 open JoseProtoSpec (base64url)
+
+/-- A successful JOSE object read yields the shared parser's complete
+source-order token trace and an independent structural derivation. -/
+theorem snapshot_document_token_grammar {capacity : Usize} {source : Slice U8}
+    {limits : Limits} {doc : indexed.IndexedObject capacity}
+    (parsed : indexed.object capacity source limits = ok (.Ok doc)) :
+    ∃ (document : fictionet_proto_json.Document capacity), ∃ tokens value,
+      fictionet_proto_json.decode capacity source limits = ok (.Ok document) ∧
+      DocumentTokens source limits .Alternate document.index tokens ∧ JsonProtoSpec.Document tokens value := by
+  obtain ⟨document, _, decoded, _, _⟩ := (translated_object_acceptance capacity source limits).mp ⟨doc, parsed⟩
+  obtain ⟨tokens, value, trace, grammar⟩ := document_token_grammar
+    (show decode_with capacity source limits .Alternate = ok (.Ok document) from decoded)
+  exact ⟨document, tokens, value, decoded, trace, grammar⟩
 
 /-- JOSE header and JWK checks distinguish string values from all other JSON values. -/
 def headerJsonValue : JsonProtoSpec.Value → JoseProtoSpec.Value
