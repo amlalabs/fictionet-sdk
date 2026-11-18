@@ -112,6 +112,20 @@ pub enum CloseCause {
     ProviderClosed,
 }
 
+/// What a codec fault ends (`Scope` in the spec, RFC 9114 section 8).
+#[derive(Clone, Copy, Debug)]
+pub enum Scope {
+    Stream,
+    Connection,
+}
+
+/// An error the byte reader found on a stream it still reads (`Fault`).
+#[derive(Clone, Copy, Debug)]
+pub struct Fault {
+    pub error: Error,
+    pub scope: Scope,
+}
+
 /// The HTTP/3 and QPACK error codes (RFC 9114 section 8.1, RFC 9204
 /// section 6). `Unknown` carries any other code.
 #[derive(Clone, Copy, Debug)]
@@ -326,6 +340,11 @@ pub enum Event {
     UnknownData {
         stream: u64,
         length: u64,
+    },
+    /// The byte reader found `fault` on `stream` (`malformed`).
+    Malformed {
+        stream: u64,
+        fault: Fault,
     },
     Finish(u64),
     Reset {
@@ -755,6 +774,45 @@ fn critical_kind(kind: Kind) -> bool {
 
 /// A row kind that ends quietly at FIN or reset: a peer stream before or
 /// after an unused type.
+/// A fault the reader of a `kind` stream can report (`CodecFault`): a
+/// frame error on the control stream or a request, an encoder or decoder
+/// stream error on that stream, or a decompression failure on a request
+/// (RFC 9114 section 7.1, RFC 9204 section 6).
+fn codec_fault(kind: Kind, fault: Fault) -> bool {
+    let connection = match fault.scope {
+        Scope::Connection => true,
+        Scope::Stream => false,
+    };
+    match fault.error {
+        Error::Frame => connection & (is_request(&kind) | is_control(&kind)),
+        Error::EncoderStream => connection & is_encoder(&kind),
+        Error::DecoderStream => connection & is_decoder(&kind),
+        Error::Decompression => is_request(&kind),
+        _ => false,
+    }
+}
+
+fn is_control(kind: &Kind) -> bool {
+    match kind {
+        Kind::Control => true,
+        _ => false,
+    }
+}
+
+fn is_encoder(kind: &Kind) -> bool {
+    match kind {
+        Kind::Encoder => true,
+        _ => false,
+    }
+}
+
+fn is_decoder(kind: &Kind) -> bool {
+    match kind {
+        Kind::Decoder => true,
+        _ => false,
+    }
+}
+
 fn quiet_kind(kind: Kind) -> bool {
     match kind {
         Kind::Prefix => true,
@@ -881,6 +939,7 @@ fn peer_input(event: &Event) -> bool {
     match event {
         Event::PeerOpen(_) => true,
         Event::Prefix { .. } => true,
+        Event::Malformed { .. } => true,
         Event::Finish(_) => true,
         Event::Reset { .. } => true,
         Event::Stop { .. } => true,
@@ -1403,6 +1462,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 stop_unknown,
             } => self.prepare_prefix(*stream, *kind, *stop_unknown),
             Event::UnknownData { stream, length } => self.prepare_unknown(*stream, *length),
+            Event::Malformed { stream, fault } => self.prepare_malformed(*stream, *fault),
             Event::Finish(stream) => self.prepare_finish(*stream),
             Event::Reset { stream, error } => self.prepare_reset(*stream, *error),
             Event::Stop { stream, error } => self.prepare_stop(*stream, *error),
@@ -1804,6 +1864,25 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             return Some((Transition::CountUnknown(length), self.charge));
         }
         Some(self.error(Error::ExcessiveLoad))
+    }
+
+    /// `CoreStep.malformed`: a fault on a stream the reader still reads
+    /// (`ReceivingSource`, `CodecFault`). Every fault closes the connection:
+    /// RFC 9114 section 8 lets an endpoint escalate a stream error, and RFC
+    /// 9204 section 2.2.3 makes a decompression failure a connection error.
+    fn prepare_malformed(&self, stream: u64, fault: Fault) -> Option<(Transition, Charge)> {
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        let found = self.rows.get(at);
+        if !found.receiving_open {
+            return None;
+        }
+        if !codec_fault(found.kind, fault) {
+            return None;
+        }
+        Some(self.error(fault.error))
     }
 
     /// Whether `unknown_bytes + length <= maximum_unknown_bytes`.

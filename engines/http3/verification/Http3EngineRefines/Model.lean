@@ -80,6 +80,13 @@ def error : fictionet_engine_http3.Error → Http3Engine.Error
   | .DecoderStream => .decoderStream
   | .Unknown code => .unknown code.val
 
+def scope : fictionet_engine_http3.Scope → Http3Engine.Scope
+  | .Stream => .stream
+  | .Connection => .connection
+
+/-- A fault the byte reader found. -/
+def fault (f : fictionet_engine_http3.Fault) : Http3Engine.Fault := ⟨error f.error, scope f.scope⟩
+
 def critical : fictionet_engine_http3.Critical → Http3Engine.Critical
   | .Control => .control
   | .Encoder => .encoder
@@ -140,6 +147,7 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .Prefix stream k stop, e => e = .prefix stream.val k.val stop
   | .UnknownData stream length, e =>
       ∃ bytes : Http3Engine.Bytes, bytes.length = length.val ∧ e = .unknownData stream.val bytes
+  | .Malformed stream f, e => e = .malformed stream.val (fault f)
   | .Finish stream, e => e = .finish stream.val
   | .Reset stream err, e => e = .reset stream.val (error err)
   | .Stop stream err, e => e = .stop stream.val (error err)

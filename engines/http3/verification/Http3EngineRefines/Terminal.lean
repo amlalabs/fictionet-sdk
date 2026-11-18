@@ -1,9 +1,10 @@
 import Http3EngineRefines.RequestEnd
 
-/-! # The end of a peer stream's halves, and unknown stream octets
+/-! # The end of a peer stream's halves, unknown stream octets and reader faults
 
 Both sides of `prepare_live` for `finish` (`receiveFinish`), `reset`
-(`receiveReset`), `stop` (`receiveStop`) and `unknownData` (`receiveUnknown`).
+(`receiveReset`), `stop` (`receiveStop`), `unknownData` (`receiveUnknown`) and
+`malformed` (`faultResult`, every fault escalated to the connection).
 A critical stream's end is H3_CLOSED_CRITICAL_STREAM (RFC 9114 section
 6.2.1); a stream whose type has not arrived, a push prefix or an unknown
 type stops receiving (sections 6.2 and 9); octets of an unknown type count
@@ -506,5 +507,81 @@ theorem live_unknown (h : Rel c s a) (closed : a.closed = false) (w n : U64) (by
         obtain ⟨r, hr, hk'⟩ := valid
         rw [hs] at hr; cases hr
         exact hig (by simpa [row] using hk')
+
+/-! ## A fault the byte reader found -/
+
+/-- `CodecFault` on an engine row of kind `k`: no engine row is a push. -/
+def RowFault (k : fictionet_engine_http3.Kind) (f : Http3Engine.Fault) : Prop :=
+  (f.error = .frame ∧ f.scope = .connection ∧ (kind k = .control ∨ kind k = .request)) ∨
+  (f.error = .encoderStream ∧ f.scope = .connection ∧ kind k = .encoder) ∨
+  (f.error = .decoderStream ∧ f.scope = .connection ∧ kind k = .decoder) ∨
+  (f.error = .decompression ∧ kind k = .request)
+
+instance (k : fictionet_engine_http3.Kind) (f : Http3Engine.Fault) : Decidable (RowFault k f) := by
+  unfold RowFault; infer_instance
+
+/-- `RowFault` is the condition `CodecFault` puts on the row. -/
+theorem rowFault_iff (k : fictionet_engine_http3.Kind) (f : Http3Engine.Fault) :
+    RowFault k f ↔
+      ((f.error = .frame ∧ f.scope = .connection ∧
+          (kind k = .control ∨ kind k = .request ∨ ∃ p, kind k = .push p)) ∨
+        (f.error = .encoderStream ∧ f.scope = .connection ∧ kind k = .encoder) ∨
+        (f.error = .decoderStream ∧ f.scope = .connection ∧ kind k = .decoder) ∨
+        (f.error = .decompression ∧ (kind k = .request ∨ ∃ p, kind k = .push p))) := by
+  cases k <;> simp [RowFault, kind]
+
+theorem codec_fault_spec (k : fictionet_engine_http3.Kind) (f : fictionet_engine_http3.Fault) :
+    fictionet_engine_http3.codec_fault k f = ok (decide (RowFault k (fault f))) := by
+  obtain ⟨e, sc⟩ := f
+  unfold fictionet_engine_http3.codec_fault
+  cases sc <;> cases e <;> cases k <;>
+    simp [RowFault, kind, fault, error, scope, fictionet_engine_http3.is_request,
+      fictionet_engine_http3.is_control, fictionet_engine_http3.is_encoder, fictionet_engine_http3.is_decoder]
+
+/-- `malformed`: a fault on a stream the reader still reads closes the
+connection (the engine escalates every fault, RFC 9114 section 8); any
+other fault has no step. -/
+theorem live_malformed (h : Rel c s a) (closed : a.closed = false) (w : U64) (f : fictionet_engine_http3.Fault)
+    (ready : Http3Engine.InputReady c a (.malformed w.val (fault f))) :
+    ∃ o, Http3.prepare_live s (.Malformed w f) = ok o ∧ Prepared c s a (.malformed w.val (fault f)) o := by
+  simp only [Http3.prepare_live, Http3.prepare_malformed]
+  obtain ⟨rs, o, hrs, hids, hnd, hst, ho, hm⟩ := find_row h.toCore w
+  rw [ho, bind_ok]
+  cases o with
+  | none =>
+    refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp)⟩
+    cases hc with
+    | malformed _ _ valid _ _ =>
+      obtain ⟨r, hr, _⟩ := valid
+      rw [hm.1] at hr; cases hr
+  | some k =>
+    obtain ⟨hk, hw, hs⟩ := hm
+    simp only [Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok]
+    cases hro : rs[k.val].2.receiving_open with
+    | false =>
+      refine ⟨none, by simp, none_of (fun a' hc => ?_) (by simp) (by simp)⟩
+      cases hc with
+      | malformed _ _ _ _ source =>
+        obtain ⟨r, hr, hro'⟩ := source
+        rw [hs] at hr; cases hr
+        simp [row, hro] at hro'
+    | true =>
+      simp only [↓reduceIte, codec_fault_spec, bind_ok]
+      by_cases hf : RowFault rs[k.val].2.kind (fault f)
+      · have valid : Http3Engine.CodecFault a w.val (fault f) := ⟨_, hs, by simpa [row] using (rowFault_iff _ _).mp hf⟩
+        have cstep := Http3Engine.CoreStep.malformed (c := c) a w.val (fault f) valid true
+          ⟨_, hs, by simpa [row] using hro⟩
+        have e : Http3Engine.faultResult c a w.val (fault f) true =
+            Http3Engine.connectionError a (error f.error) := by
+          simp [Http3Engine.faultResult, fault]
+        rw [e] at cstep
+        obtain ⟨p, hp, hpre⟩ := error_prepared h closed ready f.error cstep
+        exact ⟨some p, by simp [hf, hp], hpre⟩
+      · refine ⟨none, by simp [hf], none_of (fun a' hc => ?_) (by simp) (by simp)⟩
+        cases hc with
+        | malformed _ _ valid _ _ =>
+          obtain ⟨r, hr, hv⟩ := valid
+          rw [hs] at hr; cases hr
+          exact hf ((rowFault_iff _ _).mpr (by simpa [row] using hv))
 
 end Http3EngineRefines

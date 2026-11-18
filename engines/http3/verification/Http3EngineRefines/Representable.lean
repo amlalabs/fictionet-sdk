@@ -3,10 +3,12 @@ import Http3EngineRefines.Instance
 /-! # Which spec inputs the Rust `Event` names
 
 `step_representable`: from a related state, every input the spec can step on
-has a Rust event, for the constructors `Covered` lists. The other spec
-constructors have no Rust event yet (the engine cannot take a frame, a field
-section, a DATA chunk, a QPACK instruction or an application send), or carry
-a natural number the spec does not bound (`tick`). -/
+has a Rust event, for the constructors `Covered` lists. Of the other spec
+constructors, `opened`, `openFailed`, `earlyOutcome`, `earlyRestarted` and
+`transportClosed` have Rust events whose bounds are not proved here yet;
+`tick` carries a natural number the spec does not bound; the rest have no
+Rust event yet (frames, field sections, DATA, QPACK instructions,
+application sends, GOAWAY and push). -/
 
 open Aeneas Aeneas.Std Result
 open Http3Engine.Interface
@@ -22,7 +24,8 @@ variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LO
 /-- The spec constructors `step_representable` covers. -/
 def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
-  | .peerOpen _ | .prefix _ _ _ | .finish _ | .reset _ _ | .stop _ _ | .unknownData _ _ | .transportActivity
+  | .peerOpen _ | .prefix _ _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ | .unknownData _ _
+  | .transportActivity
   | .excessive | .keepalive | .idleClose | .abortConnection | .originInvalid
   | .serviceUnavailable | .drain _ _ => True
   | _ => False
@@ -80,6 +83,23 @@ theorem error_rust (err : Http3Engine.Error) (h : Http3Engine.ProviderApplicatio
   | unknown code =>
     have hc : code < 2 ^ 64 := varint_lt (by simpa [Http3Engine.ProviderApplicationError, Http3Engine.Error.code] using h)
     exact ⟨.Unknown (u64Of code hc), by simp [error, u64Of_val]⟩
+
+/-- Every fault the byte reader reports has a Rust fault. -/
+theorem fault_rust (flt : Http3Engine.Fault)
+    (h : flt.error = .frame ∨ flt.error = .encoderStream ∨ flt.error = .decoderStream ∨
+      flt.error = .decompression) : ∃ f, fault f = flt := by
+  obtain ⟨er, sc⟩ := flt
+  have hs : ∃ sc', scope sc' = sc := by
+    cases sc
+    · exact ⟨.Stream, rfl⟩
+    · exact ⟨.Connection, rfl⟩
+  obtain ⟨sc', rfl⟩ := hs
+  simp only at h
+  rcases h with rfl | rfl | rfl | rfl
+  · exact ⟨⟨.Frame, sc'⟩, rfl⟩
+  · exact ⟨⟨.EncoderStream, sc'⟩, rfl⟩
+  · exact ⟨⟨.DecoderStream, sc'⟩, rfl⟩
+  · exact ⟨⟨.Decompression, sc'⟩, rfl⟩
 
 /-- A stream a related state names has a 64-bit identity. -/
 theorem stream_lt (h : Core c s a) {id : Nat} {r : Http3Engine.Stream} (hs : a.streams id = some r) :
@@ -170,6 +190,19 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
         obtain ⟨r, hs, _⟩ := source
         exact ⟨.Prefix (u64Of id (stream_lt h.toCore hs)) (u64Of kind (varint_lt wire)) stop,
           by simp [EventRel, u64Of_val]⟩
+    · rename_i id flt
+      cases cs with
+      | malformed _ _ valid _ _ =>
+        obtain ⟨r, hs, hv⟩ := valid
+        have herr : flt.error = .frame ∨ flt.error = .encoderStream ∨ flt.error = .decoderStream ∨
+            flt.error = .decompression := by
+          rcases hv with ⟨he, -⟩ | ⟨he, -⟩ | ⟨he, -⟩ | ⟨he, -⟩
+          · exact Or.inl he
+          · exact Or.inr (Or.inl he)
+          · exact Or.inr (Or.inr (Or.inl he))
+          · exact Or.inr (Or.inr (Or.inr he))
+        obtain ⟨f', hf'⟩ := fault_rust flt herr
+        exact ⟨.Malformed (u64Of id (stream_lt h.toCore hs)) f', by simp [EventRel, u64Of_val, hf']⟩
     · rename_i id
       cases cs with
       | finish _ provider _ =>

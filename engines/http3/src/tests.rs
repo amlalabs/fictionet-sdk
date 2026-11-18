@@ -202,6 +202,64 @@ fn second_peer_control_stream_closes() {
     assert!(closed_with(&mut engine, Error::StreamCreation));
 }
 
+/// RFC 9114 sections 7.1 and 8, RFC 9204 section 6: a frame error on the
+/// peer's control stream closes the connection; a fault the stream cannot
+/// carry, or on a stream no longer read, is refused.
+#[test]
+fn reader_faults_close_or_are_refused() {
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.take(Event::PeerOpen(2)));
+    assert!(engine.take(Event::Prefix {
+        stream: 2,
+        kind: 0,
+        stop_unknown: false,
+    }));
+    let stream_scope = Fault {
+        error: Error::Frame,
+        scope: Scope::Stream,
+    };
+    assert!(!engine.take(Event::Malformed {
+        stream: 2,
+        fault: stream_scope,
+    }));
+    let decoder_fault = Fault {
+        error: Error::DecoderStream,
+        scope: Scope::Connection,
+    };
+    assert!(!engine.take(Event::Malformed {
+        stream: 2,
+        fault: decoder_fault,
+    }));
+    assert!(!engine.take(Event::Malformed {
+        stream: 6,
+        fault: decoder_fault,
+    }));
+    assert!(!engine.is_closed());
+    let frame_fault = Fault {
+        error: Error::Frame,
+        scope: Scope::Connection,
+    };
+    assert!(engine.take(Event::Malformed {
+        stream: 2,
+        fault: frame_fault,
+    }));
+    assert!(closed_with(&mut engine, Error::Frame));
+}
+
+/// RFC 9204 section 2.2.3: a decompression failure on a request closes the
+/// connection with QPACK_DECOMPRESSION_FAILED.
+#[test]
+fn request_decompression_failure_closes() {
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.take(Event::PeerOpen(0)));
+    let fault = Fault {
+        error: Error::Decompression,
+        scope: Scope::Stream,
+    };
+    assert!(engine.take(Event::Malformed { stream: 0, fault }));
+    assert!(closed_with(&mut engine, Error::Decompression));
+}
+
 /// RFC 9114 section 6.2.2: a client-initiated push stream is a connection
 /// error of type H3_STREAM_CREATION_ERROR.
 #[test]
@@ -340,7 +398,7 @@ impl Events {
 
     fn event(&mut self, seen: &[OpenRequest]) -> Event {
         let stream = self.below(24);
-        match self.below(25) {
+        match self.below(26) {
             0 => Event::SendOpportunity,
             1 => Event::OpenQpack(match self.below(3) {
                 0 => Critical::Control,
@@ -404,6 +462,22 @@ impl Events {
             21 => Event::IdleClose,
             22 => Event::Excessive,
             23 => Event::OriginInvalid,
+            24 => Event::Malformed {
+                stream,
+                fault: Fault {
+                    error: match self.below(4) {
+                        0 => Error::Frame,
+                        1 => Error::Decompression,
+                        2 => Error::EncoderStream,
+                        _ => Error::DecoderStream,
+                    },
+                    scope: if self.below(2) == 0 {
+                        Scope::Stream
+                    } else {
+                        Scope::Connection
+                    },
+                },
+            },
             _ => Event::ServiceUnavailable,
         }
     }

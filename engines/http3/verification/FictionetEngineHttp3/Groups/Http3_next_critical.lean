@@ -19,6 +19,7 @@ public import FictionetEngineHttp3.Groups.Http3_is_server
 public import FictionetEngineHttp3.Groups.Http3_plus_error
 public import FictionetEngineHttp3.Groups.Http3_prepare_abort
 public import FictionetEngineHttp3.Groups.Http3_prepare_cancel
+public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
 public import FictionetEngineHttp3.Groups.Http3_unknown_fits
 public import FictionetEngineHttp3.Groups.Http3_typed
 public import FictionetEngineHttp3.Groups.Http3_peer_credit
@@ -102,6 +103,7 @@ def Http3.prepare_live
   | Event.Prefix stream kind stop_unknown =>
     Http3.prepare_prefix self stream kind stop_unknown
   | Event.UnknownData stream length => Http3.prepare_unknown self stream length
+  | Event.Malformed stream fault => Http3.prepare_malformed self stream fault
   | Event.Finish stream => Http3.prepare_finish self stream
   | Event.Reset stream error => Http3.prepare_reset self stream error
   | Event.Stop stream error => Http3.prepare_stop self stream error
