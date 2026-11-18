@@ -1136,6 +1136,264 @@ theorem hello_ready (r : Reachable s) (live : Live s.phase) (written : HelloWrit
       simpa using at0
     · simp at e
 
+/-! ## A client's first Initial (RFC 9000 sections 17.2.2 and 17.2.5.3) -/
+
+/-- RFC 9000 section 17.2.2: "The first packet sent by a client always includes
+a CRYPTO frame", so it is ack-eliciting and takes a row: after the client's
+first Initial, its next Initial is no longer its first, unless the send closed
+the connection silently (RFC 9000 section 12.3, RFC 9001 section 6.6). -/
+theorem first_send_starts (step : Step s (.send .initial n bytes h frames) out t)
+    (first : FirstOwed s .initial) (live : Live s.phase) :
+    ¬ FirstOwed t .initial ∨ ¬ Live t.phase := by
+  cases step
+  case send =>
+    have fc := ‹s.role = .client → Space.initial = .initial → (∀ k, s.sent .initial k = none) →
+      Live s.phase → ∃ data, Frame.crypto 0 data ∈ frames ∧ data ≠ []›
+    obtain ⟨data, mem, -⟩ := fc first.1 rfl first.2.2 live
+    have counts : CountsInFlight frames = true :=
+      List.any_eq_true.mpr ⟨_, mem, by simp [Eliciting]⟩
+    have tracked : Tracked s frames = true := by simp [Tracked, live, counts]
+    left
+    rintro ⟨-, -, none_⟩
+    have at_ := none_ n
+    simp [recordSend, tracked] at at_
+  case exhaust => right; simp [silence, Live]
+  case keysExhausted => right; simp [silence, Live]
+
+/-- The facts about a client's sent table that `first_rows_empty` needs: a
+Handshake row means the Initial space is discarded (RFC 9001 section 4.9.1: "a
+client MUST discard Initial keys when it first sends a Handshake packet"), and
+a 1-RTT row means the handshake phase is over (`Step.send`'s
+`applicationReady`). -/
+def ClientRows (s : Machine) : Prop :=
+  s.role = .client →
+    (∀ k r, s.sent .handshake k = some r → s.discarded .initial = true) ∧
+    (∀ k r, s.sent .application k = some r → s.phase ≠ .handshaking)
+
+/-- A transition that keeps the role, never undiscards the Initial space,
+never returns to the handshake phase and adds no Handshake or 1-RTT row. -/
+private def RowMono (s t : Machine) : Prop :=
+  t.role = s.role ∧ (s.discarded .initial = true → t.discarded .initial = true) ∧
+  (s.phase ≠ .handshaking → t.phase ≠ .handshaking) ∧
+  ∀ sp k r, sp ≠ .initial → t.sent sp k = some r → ∃ r', s.sent sp k = some r'
+
+private theorem RowMono.refl (s : Machine) : RowMono s s := ⟨rfl, id, id, fun _ _ r _ e => ⟨r, e⟩⟩
+
+private theorem RowMono.trans {a b c : Machine} (h : RowMono b c) (g : RowMono a b) : RowMono a c :=
+  ⟨h.1.trans g.1, fun d => h.2.1 (g.2.1 d), fun p => h.2.2.1 (g.2.2.1 p),
+    fun sp k r ne e => by
+      obtain ⟨r', e'⟩ := h.2.2.2 sp k r ne e
+      exact g.2.2.2 sp k r' ne e'⟩
+
+private theorem RowMono.rows {s t : Machine} (k : RowMono s t) (inv : ClientRows s) : ClientRows t := by
+  intro client
+  have c : s.role = .client := k.1 ▸ client
+  refine ⟨fun n r e => ?_, fun n r e => ?_⟩
+  · obtain ⟨r', e'⟩ := k.2.2.2 .handshake n r (by decide) e
+    exact k.2.1 ((inv c).1 n r' e')
+  · obtain ⟨r', e'⟩ := k.2.2.2 .application n r (by decide) e
+    exact k.2.2.1 ((inv c).2 n r' e')
+
+private theorem discard_row_mono (s : Machine) (space : Space) : RowMono s (discard s space) := by
+  refine ⟨rfl, fun d => ?_, id, fun sp k r _ e => ?_⟩
+  · by_cases same : space = .initial
+    · subst same; simp [discard]
+    · simpa [discard, setAt_other _ _ _ _ (Ne.symm same)] using d
+  · by_cases same : sp = space
+    · subst same; simp [discard] at e
+    · exact ⟨r, by simpa [discard, setAt_other _ _ _ _ same] using e⟩
+
+private theorem frame_row_mono {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) : RowMono s t := by
+  obtain ⟨role, phase, -⟩ := frame_step_core step
+  have ph : s.phase ≠ .handshaking → t.phase ≠ .handshaking := by
+    intro c
+    rcases phase with same | conf | dr
+    · rw [same]; exact c
+    · rw [conf]; simp
+    · rw [dr]; simp
+  have rest : (s.discarded .initial = true → t.discarded .initial = true) ∧
+      ∀ sp k r, sp ≠ .initial → t.sent sp k = some r → ∃ r', s.sent sp k = some r' := by
+    cases step
+    all_goals first
+      | exact ⟨id, fun _ _ r _ e => ⟨r, e⟩⟩
+      | exact ⟨(discard_row_mono _ _).2.1, (discard_row_mono _ _).2.2.2⟩
+  exact ⟨role, rest.1, ph, rest.2⟩
+
+private theorem frames_row_mono {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (steps : Frames s p frames (.ok out t)) : RowMono s t := by
+  generalize result : Outcome.ok out t = outcome at steps
+  induction steps generalizing out t with
+  | nil => cases result; exact RowMono.refl _
+  | stop => cases result; exact RowMono.refl _
+  | cons _ step _ ih =>
+    cases result
+    exact (ih rfl).trans (frame_row_mono step)
+  | later => cases result
+  | fail => cases result
+
+private theorem acknowledge_row_mono (s : Machine) (space : Space) (frames : List Frame) :
+    RowMono s (acknowledge s space frames) := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => exact RowMono.refl _
+  | cons f frames ih =>
+    refine (ih (acknowledgeFrame s space f)).trans ?_
+    cases f <;> exact RowMono.refl _
+
+private theorem lose_row_mono (s : Machine) (record : Sent) : RowMono s (lose s record) := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => exact RowMono.refl _
+  | cons f frames ih =>
+    refine (ih (loseFrame s f)).trans ?_
+    cases f <;> exact RowMono.refl _
+
+private theorem receive_row_mono (s target : Machine) (p : Packet) (v m : Bool) (c : Prop)
+    [Decidable c] :
+    RowMono target (creditNew s p (observePath
+      (if c then discard (recordReceive target p v) .initial else recordReceive target p v) p m)) := by
+  split
+  · exact RowMono.trans (b := discard (recordReceive target p v) .initial)
+      ⟨rfl, id, id, fun _ _ r _ e => ⟨r, e⟩⟩
+      ((discard_row_mono (recordReceive target p v) .initial).trans
+        ⟨rfl, id, id, fun _ _ r _ e => ⟨r, e⟩⟩)
+  · exact ⟨rfl, id, id, fun _ _ r _ e => ⟨r, e⟩⟩
+
+private theorem update_row_mono {s t : Machine} {space : Space} {number : Nat} {record record' : Sent}
+    (sent : s.sent space number = some record)
+    (table : t.sent = setAt s.sent space (setAt (s.sent space) number (some record'))) :
+    ∀ sp k r, sp ≠ .initial → t.sent sp k = some r → ∃ r', s.sent sp k = some r' := by
+  intro sp k r _ e
+  rw [table] at e
+  by_cases hs : sp = space
+  · subst hs
+    simp only [setAt_same] at e
+    by_cases hn : k = number
+    · subst hn; exact ⟨_, sent⟩
+    · rw [setAt_other _ _ _ _ hn] at e; exact ⟨r, e⟩
+  · rw [setAt_other _ _ _ _ hs] at e; exact ⟨r, e⟩
+
+private theorem apply_generation_row_mono (s : Machine) (p : Packet) :
+    RowMono s (applyGeneration s p) := by
+  unfold applyGeneration
+  split
+  · exact RowMono.refl _
+  · split <;> exact ⟨rfl, id, id, fun _ _ r _ e => ⟨r, e⟩⟩
+
+/-- `recordSend` adds a row only in its own space, and a client's Handshake
+packet discards the Initial space (RFC 9001 section 4.9.1). -/
+private theorem record_send_rows (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) :
+    (recordSend s space number bytes header frames).role = s.role ∧
+    (s.discarded .initial = true → (recordSend s space number bytes header frames).discarded .initial = true) ∧
+    (s.role = .client → space = .handshake →
+      (recordSend s space number bytes header frames).discarded .initial = true) ∧
+    ∀ sp k r, sp ≠ .initial → (recordSend s space number bytes header frames).sent sp k = some r →
+      (∃ r', s.sent sp k = some r') ∨ sp = space := by
+  have base : ∀ (address : Address) (s : Machine),
+      RowMono s (frames.foldl (sendFrameState address) s) := by
+    intro address
+    induction frames with
+    | nil => intro s; exact RowMono.refl _
+    | cons f frames ih =>
+      intro s
+      refine (ih (sendFrameState address s f)).trans ?_
+      cases f <;> exact ⟨rfl, id, id, fun _ _ r _ e => ⟨r, e⟩⟩
+  have b := base header.address s
+  have table : ∀ sp k r, sp ≠ space →
+      (if Tracked s frames then setAt s.sent space (setAt (s.sent space) number
+        (some ⟨bytes, s.now, s.generation, s.pathEpoch, frames, false, false, header.address⟩))
+        else s.sent) sp k = some r → ∃ r', s.sent sp k = some r' := by
+    intro sp k r ne e
+    split at e
+    · rw [setAt_other _ _ _ _ ne] at e; exact ⟨r, e⟩
+    · exact ⟨r, e⟩
+  simp only [recordSend]
+  split
+  · next cl =>
+    refine ⟨b.1, fun _ => by simp [discard], fun _ _ => by simp [discard], fun sp k r ne e => ?_⟩
+    by_cases hs : sp = space
+    · exact .inr hs
+    · left
+      simp only [discard, setAt_other _ _ _ _ ne] at e
+      exact table sp k r hs e
+  · next cl =>
+    refine ⟨b.1, b.2.1, fun c h => absurd ⟨c, h⟩ cl, fun sp k r _ e => ?_⟩
+    by_cases hs : sp = space
+    · exact .inr hs
+    · exact .inl (table sp k r hs e)
+
+set_option linter.unusedSimpArgs false in
+/-- Every step keeps `ClientRows`. -/
+theorem step_client_rows {s t : Machine} {ev : Event} {out : List Effect}
+    (h : Step s ev out t) (inv : ClientRows s) : ClientRows t := by
+  cases h
+  case receive =>
+    have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
+    exact RowMono.rows (RowMono.trans (receive_row_mono _ _ _ _ _ _)
+      ((frames_row_mono frames).trans (apply_generation_row_mono s _))) inv
+  case send =>
+    have appReady := ‹_ = Space.application → s.phase ≠ State.handshaking ∨ s.role = Role.server›
+    obtain ⟨role, disc, hsDisc, rows⟩ := record_send_rows s _ _ _ _ _
+    intro client
+    have c : s.role = .client := role ▸ client
+    refine ⟨fun n r e => ?_, fun n r e => ?_⟩
+    · rcases rows .handshake n r (by decide) e with ⟨r', e'⟩ | same
+      · exact disc ((inv c).1 n r' e')
+      · exact hsDisc c same.symm
+    · rw [record_send_phase]
+      rcases rows .application n r (by decide) e with ⟨r', e'⟩ | same
+      · exact (inv c).2 n r' e'
+      · rcases appReady same.symm with p | srv
+        · exact p
+        · rw [c] at srv; cases srv
+  case acked =>
+    exact RowMono.rows (s := s) ((acknowledge_row_mono _ _ _).trans
+      ⟨rfl, id, id, update_row_mono (by assumption) rfl⟩) inv
+  case lost =>
+    exact RowMono.rows (s := s) ((lose_row_mono _ _).trans
+      ⟨rfl, id, id, update_row_mono (by assumption) rfl⟩) inv
+  case retry =>
+    exact RowMono.rows (s := s) ⟨rfl, id, id, fun sp k r ne e => ⟨r, by
+      simpa [setAt_other _ _ _ _ ne] using e⟩⟩ inv
+  all_goals refine RowMono.rows (s := s) ?_ inv
+  all_goals first
+    | exact ⟨rfl, id, id, fun _ _ r _ e => ⟨r, e⟩⟩
+    | exact ⟨rfl, id, fun _ => by simp [closing, draining, silence], fun _ _ r _ e => ⟨r, e⟩⟩
+    | exact (discard_row_mono _ _).trans ⟨rfl, id, id, fun _ _ r _ e => ⟨r, e⟩⟩
+    | exact (discard_row_mono _ _).trans
+        ⟨rfl, id, fun _ => by simp [closing, draining, silence], fun _ _ r _ e => ⟨r, e⟩⟩
+
+theorem reachable_client_rows (r : Reachable s) : ClientRows s := by
+  induction r with
+  | start => intro _; exact ⟨fun _ _ e => by simp [initial] at e, fun _ _ e => by simp [initial] at e⟩
+  | step _ h ih => exact step_client_rows h ih
+
+/-- A handshaking client whose next Initial is its first, and which keeps its
+Initial keys, holds no row: its Initial table is empty, a Handshake row would
+have discarded the Initial space (RFC 9001 section 4.9.1), and it sends no
+1-RTT packet before the handshake completes (`applicationReady`). -/
+theorem first_rows_empty (r : Reachable s) (first : FirstOwed s .initial)
+    (kept : s.discarded .initial = false) (phase : s.phase = .handshaking) :
+    ∀ k, ¬ SentHeld s k := by
+  rintro ⟨sp, n⟩ ⟨rec, e, -, -⟩
+  have rows := reachable_client_rows r first.1
+  cases sp
+  · rw [first.2.2 n] at e; cases e
+  · rw [rows.1 n rec e] at kept; cases kept
+  · exact rows.2 n rec e phase
+
+/-- The row half of `FirstRoom` while handshaking. -/
+theorem first_room_rows (r : Reachable s) (first : FirstOwed s .initial)
+    (kept : s.discarded .initial = false) (phase : s.phase = .handshaking) :
+    AtMost (SentHeld s) (s.config.sentLimit - 1) := by
+  intro items _ all
+  cases items with
+  | nil => simp
+  | cons x _ => exact absurd (all x (by simp)) (first_rows_empty r first kept phase x)
+
 /-! ## Timed theorems -/
 
 /-- RFC 9000 section 13.2.1: an owed acknowledgment is on the wire by its
@@ -2209,3 +2467,7 @@ end QuicConnSpec
 #print axioms QuicConnSpec.reachable_send_written
 #print axioms QuicConnSpec.send_data_written
 #print axioms QuicConnSpec.hello_ready
+#print axioms QuicConnSpec.first_send_starts
+#print axioms QuicConnSpec.reachable_client_rows
+#print axioms QuicConnSpec.first_rows_empty
+#print axioms QuicConnSpec.first_room_rows
