@@ -1605,14 +1605,21 @@ def ReadsInto {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
     (levelOf space, w.encode b) ∈ svc.received
 
 /-- The stack's wiring of TLS rejections: when TLS rejects a message the
-connection's deliveries of step `n` completed (`QuicTlsService.rejects`), the
-stack hands the connection that alert before any further TLS progress and at
-the same clock value (RFC 9001 section 4.8: every alert is fatal). This is
+connection's deliveries of step `n` completed with alert `a`
+(`QuicTlsService.rejects`), the stack hands the connection that alert
+before any further TLS progress and at the same clock value. RFC 9001
+section 4.8: every alert is fatal, and the connection error is the
+AlertDescription added to 0x0100, so the alert value must reach it. This is
 about the rejections TLS reports, not about levels. -/
 def AlertsOn {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
-  ∀ space n k (b : TlsEngine.Body), TlsDelivered run space n k ⟨b.msgType, b.enc⟩ →
-    (svc.rejects (levelOf space) (w.encode b)).isSome →
-    EndsNow run (n + 1) (fun e => ∃ alert, e = .alert alert)
+  ∀ space n k (b : TlsEngine.Body) (a : UInt8), TlsDelivered run space n k ⟨b.msgType, b.enc⟩ →
+    svc.rejects (levelOf space) (w.encode b) = some a →
+    EndsNow run (n + 1) (fun e => e = .alert a.toNat)
+
+theorem EndsNow.weaken {run : Run} {n : Nat} {ends ends' : Event → Prop}
+    (h : EndsNow run n ends) (sub : ∀ e, ends e → ends' e) : EndsNow run n ends' := by
+  obtain ⟨k, order, now, ending, quiet⟩ := h
+  exact ⟨k, order, now, ending.imp_left (sub _), quiet⟩
 
 /-- RFC 9001 section 4.1.3: `ReceiveLevelOk` follows from TLS's
 `QuicTlsService.receiveLevel` (a message received at a level no handshake
@@ -1620,9 +1627,88 @@ state allows is rejected), given that the connection's deliveries reach
 that TLS (`ReadsInto`) and that the stack turns its rejections into alerts
 (`AlertsOn`). -/
 theorem service_receive_level {w : Codec} (svc : QuicTlsService w) (run : Run)
-    (reads : ReadsInto svc run) (alerts : AlertsOn svc run) : ReceiveLevelOk run :=
-  fun space n k b delivered wrong =>
-    alerts space n k b delivered (svc.receiveLevel _ b (reads space n k b delivered) wrong)
+    (reads : ReadsInto svc run) (alerts : AlertsOn svc run) : ReceiveLevelOk run := by
+  intro space n k b delivered wrong
+  have rejected := svc.receiveLevel _ b (reads space n k b delivered) wrong
+  obtain ⟨a, some_⟩ := Option.isSome_iff_exists.mp rejected
+  exact EndsNow.weaken (alerts space n k b a delivered some_) (fun e same => ⟨_, same⟩)
+
+/-- RFC 9001 section 8.2: "endpoints that receive ClientHello or
+EncryptedExtensions messages without the quic_transport_parameters extension
+MUST close the connection with an error of type 0x016d (equivalent to a
+fatal TLS missing_extension alert". A delivered ClientHello without it ends
+the connection by alert 109 (missing_extension) at the clock value of its
+delivery, by TLS's `QuicTlsService.transportParameters`. -/
+theorem service_missing_parameters {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (reads : ReadsInto svc run) (alerts : AlertsOn svc run)
+    (delivered : TlsDelivered run space n k
+      ⟨(Tls.Body.clientHello ch).msgType, (Tls.Body.clientHello ch).enc⟩)
+    (syn : Tls.clientHelloG.syn ch)
+    (missing : ¬ TlsEngine.Has ch.exts TlsEngine.transportParametersType) :
+    EndsNow run (n + 1) (fun e => e = .alert 109) :=
+  alerts space n k _ 109 delivered
+    (svc.transportParameters.2.2.1 _ ch (reads space n k _ delivered) syn missing)
+
+/-- The same for EncryptedExtensions (RFC 9001 section 8.2). -/
+theorem service_missing_parameters_ee {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (reads : ReadsInto svc run) (alerts : AlertsOn svc run)
+    (delivered : TlsDelivered run space n k
+      ⟨(Tls.Body.encryptedExtensions ee).msgType, (Tls.Body.encryptedExtensions ee).enc⟩)
+    (syn : Tls.encryptedExtensionsG.syn ee)
+    (missing : ¬ TlsEngine.Has ee TlsEngine.transportParametersType) :
+    EndsNow run (n + 1) (fun e => e = .alert 109) :=
+  alerts space n k _ 109 delivered
+    (svc.transportParameters.2.2.2 _ ee (reads space n k _ delivered) syn missing)
+
+/-- The completion half of the fit: the connection takes a handshake
+completion only when TLS reported it (`QuicTlsService.completed`). -/
+def CompletesFrom {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
+  ∀ n protocol, run.event n = .complete true true protocol → svc.completed = true
+
+/-- RFC 9001 section 4.1.1: "the TLS handshake is considered complete when
+the TLS stack has reported that the handshake is complete. This happens when
+the TLS stack has both sent a Finished message and verified the peer's
+Finished message." Under the fit, every completion the connection takes is
+backed by a TLS state with both Finished flags. -/
+theorem service_completes {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (completes : CompletesFrom svc run) (event : run.event n = .complete true true protocol) :
+    ∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true :=
+  svc.complete.mp (completes n protocol event)
+
+/-- The secrets half of the fit: every read secret the connection installs is
+one TLS handed QUIC for that level in the direction from the peer, and every
+write secret one for that level from this endpoint (RFC 9001 section 4.1.4).
+`fromClient` is true for secrets protecting what the client sends. -/
+def SecretsFrom {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
+  ∀ n, (∀ space, run.event n = .readSecret space →
+      ∃ secret, (levelOf space, decide ((run.state n).role = .server), secret) ∈ svc.secrets) ∧
+    (∀ space, run.event n = .writeSecret space →
+      ∃ secret, (levelOf space, decide ((run.state n).role = .client), secret) ∈ svc.secrets)
+
+/-- RFC 9001 sections 4.1.4 and 5.2: under the fit, every secret event names
+a non-Initial space, and a state of TLS's QUIC mode holds the secret for
+that level and direction. -/
+theorem service_secret_events {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (secrets : SecretsFrom svc run) (n : Nat) :
+    (∀ space, run.event n = .readSecret space → space ≠ .initial ∧
+      ∃ secret, ∃ c ∈ svc.states,
+        levelSecret c (levelOf space) (decide ((run.state n).role = .server)) = some secret) ∧
+    (∀ space, run.event n = .writeSecret space → space ≠ .initial ∧
+      ∃ secret, ∃ c ∈ svc.states,
+        levelSecret c (levelOf space) (decide ((run.state n).role = .client)) = some secret) := by
+  constructor
+  · intro space event
+    obtain ⟨secret, mem⟩ := (secrets n).1 space event
+    obtain ⟨c, held, agree⟩ := svc.secretsAgree _ _ _ mem
+    refine ⟨fun initial_ => ?_, secret, c, held, agree⟩
+    subst initial_
+    exact absurd agree (by simp [levelOf, service_secret_initial])
+  · intro space event
+    obtain ⟨secret, mem⟩ := (secrets n).2 space event
+    obtain ⟨c, held, agree⟩ := svc.secretsAgree _ _ _ mem
+    refine ⟨fun initial_ => ?_, secret, c, held, agree⟩
+    subst initial_
+    exact absurd agree (by simp [levelOf, service_secret_initial])
 
 /-- RFC 9001 sections 4.1.3 and 4.8: under `ReceiveLevelOk`, a message
 delivered at the wrong level ends the connection at that clock value: the
@@ -1869,6 +1955,10 @@ theorem setup_evidence (run : Run) (tls : TlsContract run) {n : Nat}
 #print axioms service_no_post_handshake_auth
 #print axioms service_secrets_space
 #print axioms service_receive_level
+#print axioms service_missing_parameters
+#print axioms service_missing_parameters_ee
+#print axioms service_completes
+#print axioms service_secret_events
 #print axioms wrong_level_ends
 #print axioms example_writes
 #print axioms example_fits

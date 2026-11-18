@@ -88,9 +88,9 @@ noncomputable def rxDelivered (bytes : List UInt8) : Machine :=
     readCredit := setAt (rxCredited bytes).readCredit .initial
       ((rxCredited bytes).readCredit .initial - bytes.length) }
 
-/-- The state after TLS's alert (unexpected_message, 10). -/
-noncomputable def rxAlerted (bytes : List UInt8) : Machine :=
-  closing (rxDelivered bytes) (.crypto 10) [] (3 * (rxDelivered bytes).pto)
+/-- The state after TLS's alert `a`. -/
+noncomputable def rxAlerted (bytes : List UInt8) (a : UInt8) : Machine :=
+  closing (rxDelivered bytes) (.crypto a.toNat) [] (3 * (rxDelivered bytes).pto)
 
 theorem rxConfig_valid : LocalValid rxConfig := by
   simp [LocalValid, KnownVersion, rxConfig]
@@ -196,26 +196,27 @@ theorem rx_deliver (bytes : List UInt8) :
 theorem rxDelivered_phase (bytes : List UInt8) : (rxDelivered bytes).phase = .handshaking := by
   simp [rxDelivered, rxCredited, (rxReceived_fields bytes).1]
 
-/-- The run: receive, credit, deliver, then either TLS's alert (`alert`) or
+/-- The run: receive, credit, deliver, then either TLS's alert (`some a`) or
 nothing, and nothing more. -/
-noncomputable def rxRun (bytes : List UInt8) (alert : Bool) (short : bytes.length ≤ 1197) : Run where
+noncomputable def rxRun (bytes : List UInt8) (alert : Option UInt8) (short : bytes.length ≤ 1197) :
+    Run where
   state
     | 0 => rxServer
     | 1 => rxReceived bytes
     | 2 => rxCredited bytes
     | 3 => rxDelivered bytes
-    | _ => if alert then rxAlerted bytes else rxDelivered bytes
+    | _ => match alert with | some a => rxAlerted bytes a | none => rxDelivered bytes
   event
     | 0 => .packet (rxPacket bytes)
     | 1 => .read .initial bytes.length
     | 2 => .deliver .initial bytes
-    | 3 => if alert then .alert 10 else .buffer
+    | 3 => match alert with | some a => .alert a.toNat | none => .buffer
     | _ => .buffer
   output
     | 0 => rxOut0 bytes
     | 1 => []
     | 2 => [.crypto .initial ((rxCredited bytes).crypto .initial).delivered bytes]
-    | 3 => if alert then [.closed (.crypto 10), .streamClosed] else []
+    | 3 => match alert with | some a => [.closed (.crypto a.toNat), .streamClosed] | none => []
     | _ => []
   start := ⟨.server, .aes128Gcm, rxConfig, [1], List.replicate 8 0, [], [], rxAddress, false,
     ⟨by simp [InitialChoice], rxConfig_valid, fun h => by cases h⟩, rfl⟩
@@ -226,18 +227,19 @@ noncomputable def rxRun (bytes : List UInt8) (alert : Bool) (short : bytes.lengt
     | 3 => by
         left
         cases alert with
-        | true =>
-            exact .alert (by simp [Live, rxDelivered_phase]) (by decide) (by decide) (Nat.le_refl _)
-        | false => exact .buffer (by simp [rxDelivered_phase])
+        | some a =>
+            exact .alert (by simp [Live, rxDelivered_phase]) (UInt8.toNat_lt a) (UInt8.toNat_lt a)
+              (Nat.le_refl _)
+        | none => exact .buffer (by simp [rxDelivered_phase])
     | _ + 4 => by
         left
         cases alert with
-        | true => exact .buffer (by simp [rxAlerted, closing])
-        | false => exact .buffer (by simp [rxDelivered_phase])
+        | some a => exact .buffer (by simp [rxAlerted, closing])
+        | none => exact .buffer (by simp [rxDelivered_phase])
 
 /-- The bytes the run delivers to TLS: the message, at the Initial level,
 from step 3 on. -/
-theorem rx_tlsReceived (bytes : List UInt8) (alert : Bool) (short : bytes.length ≤ 1197)
+theorem rx_tlsReceived (bytes : List UInt8) (alert : Option UInt8) (short : bytes.length ≤ 1197)
     (space : Space) :
     ∀ j, TlsReceived (rxRun bytes alert short) space j =
       if 3 ≤ j ∧ space = .initial then bytes else [] := by
@@ -265,7 +267,7 @@ theorem no_message_empty : ¬ TlsMessageAt [] k m := by
 
 /-- The only delivery of the run completes `msg`, the one message of the
 CRYPTO frame, at the Initial level, at step 2. -/
-theorem rx_delivered_only (msg : Tls.Handshake) (syn : Tls.handshakeG.syn msg) (alert : Bool)
+theorem rx_delivered_only (msg : Tls.Handshake) (syn : Tls.handshakeG.syn msg) (alert : Option UInt8)
     (short : (Tls.handshakeG.enc msg).length ≤ 1197)
     (delivered : TlsDelivered (rxRun (Tls.handshakeG.enc msg) alert short) space n k m) :
     space = .initial ∧ n = 2 ∧ k = 0 ∧ m = msg := by
@@ -298,7 +300,7 @@ theorem helloMsg_short : (Tls.handshakeG.enc helloMsg).length ≤ 1197 := by
 
 /-- A server receives a client Initial carrying a ClientHello, and delivers
 it to TLS. -/
-noncomputable def helloRun : Run := rxRun (Tls.handshakeG.enc helloMsg) false helloMsg_short
+noncomputable def helloRun : Run := rxRun (Tls.handshakeG.enc helloMsg) none helloMsg_short
 
 /-- The run delivers the ClientHello to TLS: it is the first message
 completed at the Initial level, by the delivery of step 2. -/
@@ -319,7 +321,7 @@ theorem hello_delivered : TlsDelivered helloRun .initial 2 0 helloMsg := by
 message it delivers belongs at the level it was delivered at. -/
 theorem hello_receive_level : ReceiveLevelOk helloRun := by
   intro space n k b delivered wrong
-  obtain ⟨rfl, -, -, same⟩ := rx_delivered_only helloMsg exampleHello_short false helloMsg_short
+  obtain ⟨rfl, -, -, same⟩ := rx_delivered_only helloMsg exampleHello_short none helloMsg_short
     delivered
   have type : b.msgType = Tls.HsType.clientHello := congrArg Tls.Handshake.msgType same
   exfalso
@@ -392,6 +394,7 @@ def rxService : QuicTlsService exampleCodec where
     simp [same]
   secretsAgree := by simp
   noEarlyKeys := by simp
+  secretsOrdered := by simp
   noCompatibility := by intro l bytes ch mem; simp at mem
   noPostHandshakeAuth := by simp
   transportParameters := by
@@ -406,7 +409,7 @@ def rxService : QuicTlsService exampleCodec where
 
 /-- A server receives a client Initial carrying a Finished, delivers it to
 TLS, and TLS's alert follows at the same clock value. -/
-noncomputable def finishedRun : Run := rxRun (Tls.handshakeG.enc finishedMsg) true finishedMsg_short
+noncomputable def finishedRun : Run := rxRun (Tls.handshakeG.enc finishedMsg) (some 10) finishedMsg_short
 
 theorem finished_delivered : TlsDelivered finishedRun .initial 2 0 finishedMsg := by
   refine ⟨?_, fun m' => ?_⟩
@@ -424,7 +427,7 @@ theorem finished_delivered : TlsDelivered finishedRun .initial 2 0 finishedMsg :
 /-- The receive half of the fit: the run's deliveries reach `rxService`. -/
 theorem finished_reads : ReadsInto rxService finishedRun := by
   intro space n k b delivered
-  obtain ⟨rfl, -, -, same⟩ := rx_delivered_only finishedMsg finishedMsg_syn true finishedMsg_short
+  obtain ⟨rfl, -, -, same⟩ := rx_delivered_only finishedMsg finishedMsg_syn (some 10) finishedMsg_short
     delivered
   have encoded : exampleCodec.encode b = finishedBytes := by
     rw [finishedBytes_eq, ← same]
@@ -433,10 +436,16 @@ theorem finished_reads : ReadsInto rxService finishedRun := by
 /-- The stack's wiring: TLS's rejection reaches the connection as an alert
 at the next step, at the same clock value. -/
 theorem finished_alerts : AlertsOn rxService finishedRun := by
-  intro space n k b delivered _
-  obtain ⟨rfl, rfl, -, -⟩ := rx_delivered_only finishedMsg finishedMsg_syn true finishedMsg_short
+  intro space n k b a delivered rejected
+  obtain ⟨rfl, rfl, -, -⟩ := rx_delivered_only finishedMsg finishedMsg_syn (some 10) finishedMsg_short
     delivered
-  refine ⟨3, Nat.le_refl _, rfl, .inl ⟨10, rfl⟩, fun j lo hi => absurd hi (by omega)⟩
+  have ten : a = 10 := by
+    simp only [rxService] at rejected
+    split at rejected
+    · exact (Option.some.inj rejected).symm
+    · cases rejected
+  subst ten
+  exact ⟨3, Nat.le_refl _, rfl, .inl rfl, fun j lo hi => absurd hi (by omega)⟩
 
 /-- RFC 9001 section 4.1.3: the Finished run meets `ReceiveLevelOk`, derived
 from TLS's `receiveLevel`. -/
@@ -474,6 +483,124 @@ theorem crypto_counterexample_reached (p : Packet) (space : p.space = .initial)
   · rw [level]; simp
 
 #print axioms crypto_counterexample_reached
+
+/-! ### The missing transport parameters run (RFC 9001 section 8.2) -/
+
+/-- A well-formed ClientHello with no extensions, so without
+quic_transport_parameters. -/
+def bareHello : Tls.ClientHello where
+  legacyVersion := 0x0303
+  random := List.replicate 32 0
+  legacySessionId := []
+  cipherSuites := [0x1301]
+  legacyCompressionMethods := [0]
+  extensions := none
+
+theorem bareHello_syn : Tls.clientHelloG.syn bareHello := by
+  simp [Tls.clientHelloG, bareHello, Tls.Bound.Holds, Tls.u16, Tls.length_be]
+
+theorem bareHello_missing : ¬ TlsEngine.Has bareHello.exts TlsEngine.transportParametersType := by
+  simp [TlsEngine.Has, Tls.ClientHello.exts, bareHello, TlsEngine.findExt]
+
+def bareMsg : Tls.Handshake :=
+  ⟨(Tls.Body.clientHello bareHello).msgType, (Tls.Body.clientHello bareHello).enc⟩
+
+def bareBytes : List UInt8 := exampleCodec.encode (.clientHello bareHello)
+
+theorem bareBytes_eq : bareBytes = Tls.handshakeG.enc bareMsg := rfl
+
+theorem bareMsg_syn : Tls.handshakeG.syn bareMsg := by
+  simp [bareMsg, Tls.handshakeG, Tls.Body.enc, Tls.clientHelloG, bareHello, Tls.u16, Tls.vec,
+    Tls.be, Tls.lenWidth]
+
+theorem bareMsg_short : (Tls.handshakeG.enc bareMsg).length ≤ 1197 := by
+  simp [bareMsg, Tls.handshakeG, Tls.Body.enc, Tls.clientHelloG, bareHello, Tls.u8, Tls.u16,
+    Tls.vec, Tls.be, Tls.lenWidth]
+
+theorem clientHello_ne_encryptedExtensions (ch : Tls.ClientHello) (ee : List Tls.Extension) :
+    exampleCodec.encode (.encryptedExtensions ee) ≠ exampleCodec.encode (.clientHello ch) := by
+  intro same
+  have := congrArg List.head? same
+  rw [encode_head, encode_head] at this
+  simp [Tls.Body.msgType, Tls.HsType.clientHello, Tls.HsType.encryptedExtensions] at this
+
+/-- A server's QUIC-mode TLS handed a ClientHello without
+quic_transport_parameters, which it rejects with missing_extension (109). It
+meets every field of `QuicTlsService`. -/
+def bareService : QuicTlsService exampleCodec where
+  sent := []
+  received := [(.initial, bareBytes)]
+  states := []
+  secrets := []
+  rejects l bytes := if l = .initial ∧ bytes = bareBytes then some 109 else none
+  completed := false
+  sendLevel := by simp
+  receiveLevel := by
+    intro level b mem _
+    simp only [List.mem_singleton, Prod.mk.injEq] at mem
+    obtain ⟨rfl, same⟩ := mem
+    simp [same]
+  secretsAgree := by simp
+  noEarlyKeys := by simp
+  secretsOrdered := by simp
+  noCompatibility := by intro l bytes ch mem; simp at mem
+  noPostHandshakeAuth := by simp
+  transportParameters := by
+    refine ⟨by simp, by simp, ?_, ?_⟩
+    · intro l ch mem _ _
+      simp only [List.mem_singleton, Prod.mk.injEq] at mem
+      obtain ⟨rfl, same⟩ := mem
+      simp [same]
+    · intro l ee mem _ _
+      simp only [List.mem_singleton, Prod.mk.injEq] at mem
+      exact absurd mem.2 (clientHello_ne_encryptedExtensions bareHello ee)
+  complete := by simp
+
+/-- A server receives a client Initial carrying a ClientHello without
+quic_transport_parameters, delivers it, and TLS's missing_extension alert
+follows at the same clock value. -/
+noncomputable def bareRun : Run := rxRun (Tls.handshakeG.enc bareMsg) (some 109) bareMsg_short
+
+theorem bare_delivered : TlsDelivered bareRun .initial 2 0 bareMsg := by
+  refine ⟨?_, fun m' => ?_⟩
+  · rw [bareRun, rx_tlsReceived, ite_eq_left ⟨by omega, rfl⟩]
+    refine ⟨[bareMsg], [], ⟨?_, by simp, ?_⟩, rfl⟩
+    · intro x hx
+      simp only [List.mem_singleton] at hx
+      subst hx
+      exact bareMsg_syn
+    · rintro ⟨m, rest, _, bad⟩
+      simp [Tls.handshakeG, Tls.u8] at bad
+  · rw [bareRun, rx_tlsReceived, ite_eq_right (by omega)]
+    exact no_message_empty
+
+theorem bare_reads : ReadsInto bareService bareRun := by
+  intro space n k b delivered
+  obtain ⟨rfl, -, -, same⟩ := rx_delivered_only bareMsg bareMsg_syn (some 109) bareMsg_short delivered
+  have encoded : exampleCodec.encode b = bareBytes := by
+    rw [bareBytes_eq, ← same]
+  simp [bareService, levelOf, encoded]
+
+theorem bare_alerts : AlertsOn bareService bareRun := by
+  intro space n k b a delivered rejected
+  obtain ⟨rfl, rfl, -, -⟩ := rx_delivered_only bareMsg bareMsg_syn (some 109) bareMsg_short delivered
+  have value : a = 109 := by
+    simp only [bareService] at rejected
+    split at rejected
+    · exact (Option.some.inj rejected).symm
+    · cases rejected
+  subst value
+  exact ⟨3, Nat.le_refl _, rfl, .inl rfl, fun j lo hi => absurd hi (by omega)⟩
+
+/-- RFC 9001 section 8.2 at a real delivery: the ClientHello without
+quic_transport_parameters ends the connection by alert 109 at the clock value
+of its delivery (`service_missing_parameters`). -/
+theorem bare_ends : EndsNow bareRun 3 (fun e => e = .alert 109) :=
+  service_missing_parameters bareService bareRun bare_reads bare_alerts bare_delivered
+    bareHello_syn bareHello_missing
+
+#print axioms bareService
+#print axioms bare_ends
 
 end Receive
 
@@ -617,6 +744,76 @@ theorem reachable_read_secret_taken (reach : Reachable s) (live : Live s.phase)
     (later : space ≠ .initial) (fresh : s.discarded space = false ∧ s.readKeys space = false) :
     ∃ out t, Step s (.readSecret space) out t :=
   read_secret_taken live later fresh (fun older => (reachable_crypto_sane reach older).1)
+
+/-- Check 3, secrets: while live, the connection takes every Handshake or
+1-RTT write secret TLS reports for a level above its current sending level
+that it has not yet installed or discarded: it installs the keys, or closes
+with PROTOCOL_VIOLATION if an older level still has unread data (RFC 9001
+section 4.1.3). -/
+theorem write_secret_taken (live : Live s.phase) (later : space ≠ .initial)
+    (fresh : s.discarded space = false ∧ s.writeKeys space = false)
+    (increasing : s.tlsWriteLevel.rank < space.rank)
+    (sane : ∀ older, (s.crypto older).delivered ≤ s.receiveHigh older) :
+    ∃ out t, Step s (.writeSecret space) out t := by
+  classical
+  by_cases consumed : ∀ older : Space, older.rank < space.rank →
+      (s.crypto older).delivered = s.receiveHigh older
+  · exact ⟨_, _, .writeSecret live later fresh increasing consumed⟩
+  · have unread : ∃ older : Space, older.rank < space.rank ∧
+        (s.crypto older).delivered < s.receiveHigh older := by
+      apply Classical.byContradiction
+      intro none_
+      apply consumed
+      intro older old
+      apply Classical.byContradiction
+      intro differ
+      exact none_ ⟨older, old, Nat.lt_of_le_of_ne (sane older) differ⟩
+    obtain ⟨older, old, lt⟩ := unread
+    exact ⟨_, _, .unreadWrite live old lt (Nat.le_refl (3 * s.pto))⟩
+
+/-- `write_secret_taken` for every reachable state. -/
+theorem reachable_write_secret_taken (reach : Reachable s) (live : Live s.phase)
+    (later : space ≠ .initial) (fresh : s.discarded space = false ∧ s.writeKeys space = false)
+    (increasing : s.tlsWriteLevel.rank < space.rank) :
+    ∃ out t, Step s (.writeSecret space) out t :=
+  write_secret_taken live later fresh increasing (fun older => (reachable_crypto_sane reach older).1)
+
+/-- The order half of the secrets fit: the write secrets the connection
+installs are entries of `QuicTlsService.secrets` in this endpoint's
+direction, taken in list order (`index`, increasing along the run). -/
+def WriteSecretsIndexed {w : Codec} (svc : QuicTlsService w) (run : Run) (index : Nat → Nat) : Prop :=
+  (∀ n space, run.event n = .writeSecret space →
+    ∃ secret, svc.secrets[index n]? = some (levelOf space, decide ((run.state n).role = .client), secret)) ∧
+  ∀ n m a b, n < m → run.event n = .writeSecret a → run.event m = .writeSecret b → index n < index m
+
+/-- The role is the same in every state of a run. -/
+theorem run_role (run : Run) : ∀ n, (run.state n).role = (run.state 0).role := by
+  intro n
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+      rcases run.valid n with step | ⟨_, same, _⟩
+      · exact (step_role step).trans ih
+      · rw [same]; exact ih
+
+/-- RFC 9001 section 4.1.4, by TLS's `QuicTlsService.secretsOrdered`: under
+the ordered fit, the connection is never handed a Handshake write secret
+after the 1-RTT one. -/
+theorem service_write_order {w : Codec} (svc : QuicTlsService w) (run : Run) (index : Nat → Nat)
+    (fit : WriteSecretsIndexed svc run index) (order : n < m)
+    (first : run.event n = .writeSecret .application) (second : run.event m = .writeSecret .handshake) :
+    False := by
+  obtain ⟨ap, hap⟩ := fit.1 n _ first
+  obtain ⟨hs, hhs⟩ := fit.1 m _ second
+  rw [run_role run n] at hap
+  rw [run_role run m] at hhs
+  have before := svc.secretsOrdered (index m) (index n) _ hs ap hhs hap
+  have after := fit.2 n m _ _ order first second
+  omega
+
+#print axioms write_secret_taken
+#print axioms reachable_write_secret_taken
+#print axioms service_write_order
 
 /-- The invariant is not vacuous: the ClientHello run's state after the
 delivery is reachable and has delivered every received byte. -/
