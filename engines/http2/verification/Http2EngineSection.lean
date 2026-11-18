@@ -822,6 +822,206 @@ theorem response_pseudo_spec (o : Slice U8) (l : Slice fictionet_engine_http2.Fi
     · intro h hh; apply h; exact UScalar.eq_of_val_eq (by rw [hh]; rfl)
     · intro h hh; apply h; rw [hh]; rfl
 
+/-! ## TE (RFC 9113 section 8.2.2) -/
+
+/-- One member of a TE list, as the shared `teValid` accepts it: empty
+after trimming, or "trailers" in any case. -/
+def memberOk (p : HttpSemantics.Bytes) : Bool :=
+  (HttpSemantics.trim p).isEmpty ||
+    HttpSemantics.sameName (HttpSemantics.trim p) (HttpSemantics.ascii "trailers")
+
+/-- Every member of a TE value (split at commas) is acceptable. -/
+def membersOk (v : HttpSemantics.Bytes) : Bool := (v.splitOn (Wire.byte 44)).all memberOk
+
+theorem seg_split (o : Slice U8) (a r b : Nat) (h1 : a ≤ r) (h2 : r ≤ b) :
+    seg o a b = seg o a r ++ seg o r b := by
+  simp only [seg]
+  have hd : List.drop (r - a) (List.drop a o.val) = List.drop r o.val := by
+    rw [List.drop_drop]; congr 1; omega
+  rw [show b - a = (r - a) + (b - r) by omega, List.take_add, hd]
+
+theorem seg_no_sep (o : Slice U8) (a r b : Nat) (sep : U8) (hf : FindsAt o a b sep r)
+    (hb : b ≤ o.val.length) : ∀ x ∈ seg o a r, (x == sep) = false := by
+  intro x hx
+  obtain ⟨_, hrb, hne, _⟩ := hf
+  rw [List.mem_iff_getElem] at hx
+  obtain ⟨j, hj, hjx⟩ := hx
+  have hl : (seg o a r).length = r - a := seg_length o a r (by omega)
+  simp only [seg, List.getElem_take, List.getElem_drop] at hjx
+  rw [← hjx]
+  simp only [beq_eq_false_iff_ne]
+  exact hne (a + j) (by omega) (by omega) (by omega)
+
+theorem byte44 : Wire.byte 44 = 44#u8 := rfl
+
+/-- The members of `o[at0..e]` when the first comma from `at0` is at `r`:
+this member, then (past a comma) the members after it. -/
+theorem members_split (o : Slice U8) (at0 r e : Nat) (he : e ≤ o.val.length)
+    (hf : FindsAt o at0 e 44#u8 r) :
+    membersOk (seg o at0 e) = (memberOk (seg o at0 r) &&
+      (if r < e then membersOk (seg o (r + 1) e) else true)) := by
+  have hf' := hf
+  obtain ⟨har, hre, _, hsep⟩ := hf
+  unfold membersOk
+  rw [byte44, List.splitOn_eq_splitOnP]
+  by_cases hlt : r < e
+  · rw [seg_split o at0 r e har (by omega), seg_cons o r e hlt he,
+      List.splitOnP_append_cons_of_forall_mem (seg_no_sep o _ _ _ _ hf' he)
+        (o.val[r]'(by omega)) (by rw [hsep hlt (by omega)]; simp),
+      List.all_cons]
+    simp only [hlt, ↓reduceIte, List.splitOn_eq_splitOnP]
+  · have hre' : r = e := by omega
+    subst hre'
+    rw [List.splitOnP_eq_singleton (seg_no_sep o _ _ _ _ hf' he)]
+    simp
+
+theorem te_members_loop_spec (o : Slice U8) (e : Usize) (he : e.val ≤ o.val.length)
+    (hmax : o.val.length < Usize.max) :
+    ∀ (n : Nat) (at0 : Usize), e.val - at0.val ≤ n → at0.val ≤ e.val →
+      fictionet_engine_http2.fields.te_members_loop o e at0 =
+        ok (membersOk (seg o at0.val e.val)) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro at0 hn hae
+    rw [fictionet_engine_http2.fields.te_members_loop]
+    have hle : at0 ≤ e := (UScalar.le_equiv _ _).mpr hae
+    obtain ⟨r, hr, hfr⟩ := find_spec o at0 e 44#u8 hae he
+    have hfr' := hfr
+    obtain ⟨har, hre, _, _⟩ := hfr
+    obtain ⟨s, t, hst, k1, k2, k3, k4⟩ := trim_spec o at0 r har (by omega)
+    obtain ⟨r1, hr1, hr1v⟩ := usize_add r 1#usize (by
+      have : r.val < Usize.max := by omega
+      scalar_tac)
+    have hr1v' : r1.val = r.val + 1 := by rw [hr1v]; simp
+    have hseg : (seg o s.val t.val).isEmpty = decide (s = t) := by
+      have hl := seg_length o s.val t.val (by omega)
+      by_cases h : s = t
+      · rw [h, seg_nil o _ _ le_rfl]; simp
+      · have hv : s.val ≠ t.val := fun hh => h (UScalar.eq_of_val_eq hh)
+        have hne : seg o s.val t.val ≠ [] := by
+          intro hh; rw [hh] at hl; simp at hl; omega
+        simp [h, hne]
+    have hpiece : memberOk (seg o at0.val r.val) =
+        (decide (s = t) || HttpSemantics.sameName (seg o s.val t.val)
+          (HttpSemantics.ascii "trailers")) := by
+      rw [memberOk, ← k4, hseg]
+    rw [members_split o at0.val r.val e.val he hfr', hpiece]
+    simp only [hle, ↓reduceIte, hr, bind_ok, hst]
+    change (do
+        let b ← fictionet_engine_http2.fields.same o s t fictionet_engine_http2.fields.Word.Trailers
+        if (s != t && decide ¬b = true) = true then ok false
+        else do
+          let at1 ← r + 1#usize
+          fictionet_engine_http2.fields.te_members_loop o e at1) = _
+    simp only [same_spec o s t _ k2 (by omega), wordText, bind_tc_ok]
+    by_cases hs : s = t
+    · simp only [hs, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hr1,
+        bind_tc_ok, decide_true, Bool.true_or, Bool.true_and]
+      by_cases hlt : r.val < e.val
+      · rw [ih (e.val - r1.val) (by omega) r1 le_rfl (by omega), hr1v']; simp only [hlt, ↓reduceIte]
+      · rw [fictionet_engine_http2.fields.te_members_loop]
+        have hgt : ¬ r1 ≤ e := by
+          intro h; have := (UScalar.le_equiv _ _).mp h; omega
+        simp only [hgt, ↓reduceIte, hlt]
+    · have hne : (s != t) = true := by simpa using hs
+      by_cases hb : HttpSemantics.sameName (seg o s.val t.val) (HttpSemantics.ascii "trailers") = true
+      · simp only [hne, hb, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hr1,
+          bind_tc_ok, hs, decide_false, Bool.false_or, Bool.true_and, not_true_eq_false,
+          decide_false]
+        by_cases hlt : r.val < e.val
+        · rw [ih (e.val - r1.val) (by omega) r1 le_rfl (by omega), hr1v']; simp only [hlt, ↓reduceIte]
+        · rw [fictionet_engine_http2.fields.te_members_loop]
+          have hgt : ¬ r1 ≤ e := by
+            intro h; have := (UScalar.le_equiv _ _).mp h; omega
+          simp only [hgt, ↓reduceIte, hlt]
+      · simp only [Bool.not_eq_true] at hb
+        simp [hne, hb, hs]
+
+/-- RFC 9110 section 10.1.4 and RFC 9113 section 8.2.2: `te_members`
+accepts exactly the TE values whose members the shared `teValid` accepts.
+`hmax`: the octets are shorter than the largest `usize` (a Rust slice of
+octets is at most `isize::MAX` long). -/
+theorem te_members_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
+    (hb : b.val ≤ o.val.length) (hmax : o.val.length < Usize.max) :
+    fictionet_engine_http2.fields.te_members o a b = ok (membersOk (seg o a.val b.val)) := by
+  unfold fictionet_engine_http2.fields.te_members
+  exact te_members_loop_spec o b hb hmax _ a le_rfl hab
+
+/-- The per-field test of TE. -/
+def teField (request : Bool) (f : HttpSemantics.Field) : Bool :=
+  !HttpSemantics.sameName f.name (HttpSemantics.ascii "te") ||
+    (request && membersOk (HttpSemantics.evaluated f))
+
+/-- `teValid` as a test of each field: every TE field is in a request and
+lists only acceptable members. -/
+theorem teValid_eq (site : HttpSemantics.Section) (fs : List HttpSemantics.Field) :
+    HttpSemantics.teValid site fs = fs.all (teField (site == .request)) := by
+  have h : fs.all (teField (site == .request)) =
+      (HttpSemantics.evaluatedValues fs (HttpSemantics.ascii "te")).all
+        (fun v => (site == .request) && membersOk v) := by
+    unfold HttpSemantics.evaluatedValues
+    rw [List.all_map, List.all_filter]
+    rfl
+  unfold HttpSemantics.teValid
+  rw [h]
+  generalize HttpSemantics.evaluatedValues fs (HttpSemantics.ascii "te") = L
+  cases L with
+  | nil => rfl
+  | cons a rest =>
+    show ((site == .request) && (a :: rest).all _) = _
+    cases (site == .request)
+    · simp
+    · simp only [Bool.true_and, List.all_cons]; rfl
+
+theorem te_valid_loop_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (request : Bool) (hmax : o.val.length < Usize.max) :
+    fictionet_engine_http2.fields.te_valid_loop o l request 0#usize 0#usize =
+      ok ((sems o l).all (teField request)) := by
+  rw [sems_eq]
+  refine all_fields_spec o l _ (fun start i =>
+    fictionet_engine_http2.fields.te_valid_loop o l request start i) ?_ ?_ _ 0#usize 0#usize
+    le_rfl (by simp)
+  · intro start i h
+    rw [fictionet_engine_http2.fields.te_valid_loop]
+    have hlt : ¬ i < Slice.len l := by
+      intro hh; have := (UScalar.lt_equiv _ _).mp hh; simp at this; omega
+    simp only [hlt, ↓reduceIte]
+  · intro start i f i1 hs hi hf hfs h1 h2 h3 hi1
+    rw [fictionet_engine_http2.fields.te_valid_loop]
+    have hlt : i < Slice.len l := (UScalar.lt_equiv _ _).mpr (by simpa using hi)
+    have h1' : f.start.val ≤ f.name_end.val := by rw [hfs]; exact h1
+    simp only [hlt, ↓reduceIte, hf, bind_ok, same_spec o f.start f.name_end _ h1' (by omega),
+      wordText, teField]
+    rw [hfs]
+    by_cases hb : HttpSemantics.sameName (seg o start.val f.name_end.val)
+        (HttpSemantics.ascii "te") = true
+    · simp only [hb, ↓reduceIte, Bool.not_true, Bool.false_or]
+      cases request with
+      | false => simp
+      | true =>
+        obtain ⟨s, t, hst, k1, k2, k3⟩ := evaluated_spec o f h1' h2 h3
+        rw [hfs] at k3
+        simp only [↓reduceIte, hst, bind_ok, hi1]
+        change (do
+            let b1 ← fictionet_engine_http2.fields.te_members o s t
+            if b1 = true then fictionet_engine_http2.fields.te_valid_loop o l true f.value_end i1
+            else ok false) = _
+        simp only [te_members_spec o s t k1 k2 hmax, k3, bind_tc_ok, Bool.true_and]
+    · simp only [Bool.not_eq_true] at hb
+      simp only [hb, Bool.false_eq_true, ↓reduceIte, hi1, bind_ok, Bool.not_false, Bool.true_or]
+
+/-- RFC 9113 section 8.2.2: `te_valid` is the shared `teValid`. -/
+theorem te_valid_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (site : fictionet_engine_http2.fields.Site) (hmax : o.val.length < Usize.max) :
+    fictionet_engine_http2.fields.te_valid o l site =
+      ok (HttpSemantics.teValid (sectionOf site) (sems o l)) := by
+  unfold fictionet_engine_http2.fields.te_valid
+  rw [teValid_eq]
+  cases site <;> simp only [bind_ok, sectionOf] <;> rw [te_valid_loop_spec o l _ hmax] <;> rfl
+
+#print axioms te_valid_spec
+#print axioms te_members_loop_spec
 #print axioms response_pseudo_spec
 #print axioms pseudo_unique_spec
 #print axioms lower_spec
