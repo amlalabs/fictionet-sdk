@@ -421,6 +421,86 @@ fn fragments_in_any_order_reassemble_to_the_original() {
     assert_eq!(e.storage(), 0);
 }
 
+/// Fragments whose headers carry options (RFC 791 3.2): the offset-zero
+/// fragment has a Record Route and a Timestamp, later ones only No
+/// Operations. The datagram goes up with the whole offset-zero header
+/// (`IpSpec.zero4of`), Total Length set from it, the fragment fields cleared
+/// (`reassembled4`) and its Timestamp stamped (`stampHeader4`).
+#[test]
+fn fragments_with_options_keep_the_first_header() {
+    let mut rng = Rng(0x0f7a_0000_0000_0031);
+    let mut e = engine();
+    let mut now = 0;
+    for round in 0..80 {
+        now += 1 + rng.below(1000);
+        assert!(e.step(Message::Tick(now)));
+        let payload = rng.sized(9, 3000);
+        let source = remote4(&mut rng);
+        let mut parts = fragments(&mut rng, round as u16, source, &payload);
+        if parts.len() < 2 {
+            continue;
+        }
+        let first = [7, 7, 4, 0, 0, 0, 0, 1, 68, 8, 5, 0, 0, 0, 0, 0];
+        let later = [1, 1, 1, 1];
+        for p in parts.iter_mut() {
+            let offset = u16::from_be_bytes([p[6], p[7]]) & 0x1fff;
+            let options: &[u8] = if offset == 0 {
+                &first[..]
+            } else if rng.below(2) == 0 {
+                &later[..]
+            } else {
+                &[]
+            };
+            let ip = Ipv4Slice::from_slice(p).unwrap();
+            let mut header = ip.header().to_header();
+            let data = ip.payload().payload.to_vec();
+            header.options = options.try_into().unwrap();
+            header.set_payload_len(data.len()).unwrap();
+            header.header_checksum = header.calc_header_checksum();
+            let mut packet = Vec::new();
+            header.write(&mut packet).unwrap();
+            packet.extend_from_slice(&data);
+            *p = packet;
+        }
+        for i in (1..parts.len()).rev() {
+            let j = rng.below(i as u64 + 1) as usize;
+            parts.swap(i, j);
+        }
+        let zero = parts
+            .iter()
+            .find(|p| u16::from_be_bytes([p[6], p[7]]) & 0x1fff == 0)
+            .unwrap()
+            .clone();
+        let mut delivered = Vec::new();
+        for p in parts {
+            assert!(e.step(Message::Packet4(buf(p), LinkCast::Unicast)));
+            assert_eq!(recount(&mut e), e.storage());
+            while let Some(o) = e.take_received() {
+                delivered.push(o);
+            }
+        }
+        assert_eq!(delivered.len(), 1);
+        match delivered.pop() {
+            Some(Output::Deliver(d, handle)) => {
+                assert_eq!(d.payload.bytes(), &payload[..]);
+                let mut expected = zero[..36].to_vec();
+                let total = (36 + payload.len()) as u16;
+                expected[2..4].copy_from_slice(&total.to_be_bytes());
+                expected[6] &= 0xc0;
+                expected[7] = 0;
+                expected[30] = 9;
+                let stamp = (0x8000_0000 | (now % 0x8000_0000) as u32).to_be_bytes();
+                expected[32..36].copy_from_slice(&stamp);
+                assert_eq!(d.header.bytes(), &expected[..]);
+                assert!(e.step(Message::ReleaseDelivery(handle)));
+            }
+            _ => panic!("no delivery"),
+        }
+        assert!(e.slots.is_empty());
+    }
+    assert_eq!(e.storage(), 0);
+}
+
 #[test]
 fn an_unfinished_datagram_expires_with_time_exceeded() {
     let mut rng = Rng(0x7177_0000_0000_0003);

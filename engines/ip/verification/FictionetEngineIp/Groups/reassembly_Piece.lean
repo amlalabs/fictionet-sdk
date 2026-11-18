@@ -16,12 +16,12 @@ public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.wire_be16
+public import FictionetEngineIp.Groups.receive_Ip_may_report4
 public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast
 public import FictionetEngineIp.Groups.types_Links_impl_next
 public import FictionetEngineIp.Groups.reassembly_Scan
 public import FictionetEngineIp.Groups.reassembly_Ip_finish4_loop
 public import FictionetEngineIp.Groups.reassembly_Ip_zero_storage
-public import FictionetEngineIp.Groups.reassembly_Ip_may_report_fragment4
 public import FictionetEngineIp.Groups.reassembly_Hold
 public import FictionetEngineIp.Groups.reassembly_Ip_slot_limit
 public import FictionetEngineIp.Groups.reassembly_Ip_slot_is
@@ -186,8 +186,8 @@ def reassembly.scan
 def reassembly.Ip.fragment4
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (packet : B) (total : Std.Usize)
-  (link : types.LinkCast) :
+  (self : engine.Ip B Q S F H) (packet : B) (ihl : Std.Usize)
+  (total : Std.Usize) (link : types.LinkCast) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
   let p ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
@@ -196,7 +196,7 @@ def reassembly.Ip.fragment4
   let i1 ← lift (flags &&& 8191#u16)
   let i2 ← lift (UScalar.cast .U32 i1)
   let start ← i2 * 8#u32
-  let length ← total - 20#usize
+  let length ← total - ihl
   let i3 ← lift (UScalar.cast .U32 length)
   let finish ← start + i3
   let i4 ← wire.be32 p 12#usize
@@ -248,8 +248,7 @@ def reassembly.Ip.fragment4
                       (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
                       { «end» := total }
                   let reportable ←
-                    reassembly.Ip.may_report_fragment4 bufferBufferInst self s1
-                      link
+                    receive.Ip.may_report4 bufferBufferInst self s1 ihl link
                   let t ← bufferBufferInst.corecloneCloneInst.clone packet
                   let b ←
                     core.cmp.PartialEq.ne.trait_default
@@ -260,7 +259,7 @@ def reassembly.Ip.fragment4
                        header :=
                          {
                            buf := t,
-                           span := { start := 0#usize, «end» := 20#usize }
+                           span := { start := 0#usize, «end» := ihl }
                          },
                        next_header_field := 9#u16,
                        next_header := i6,
@@ -293,7 +292,7 @@ def reassembly.Ip.fragment4
                     data :=
                       {
                         buf := packet,
-                        span := { start := 20#usize, «end» := total }
+                        span := { start := ihl, «end» := total }
                       }
                   } zero none s.after
               | some n =>
@@ -309,7 +308,7 @@ def reassembly.Ip.fragment4
                       data :=
                         {
                           buf := packet,
-                          span := { start := 20#usize, «end» := total }
+                          span := { start := ihl, «end» := total }
                         }
                     } zero n s
                 else
@@ -323,7 +322,7 @@ def reassembly.Ip.fragment4
                       data :=
                         {
                           buf := packet,
-                          span := { start := 20#usize, «end» := total }
+                          span := { start := ihl, «end» := total }
                         }
                     } zero last s.after
         | some n =>
@@ -353,8 +352,8 @@ def reassembly.Ip.fragment4
                           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
                           p { «end» := total }
                       let reportable ←
-                        reassembly.Ip.may_report_fragment4 bufferBufferInst
-                          self s1 link
+                        receive.Ip.may_report4 bufferBufferInst self s1 ihl
+                          link
                       let t ←
                         bufferBufferInst.corecloneCloneInst.clone packet
                       let b ←
@@ -366,8 +365,7 @@ def reassembly.Ip.fragment4
                            header :=
                              {
                                buf := t,
-                               span :=
-                                 { start := 0#usize, «end» := 20#usize }
+                               span := { start := 0#usize, «end» := ihl }
                              },
                            next_header_field := 9#u16,
                            next_header := i6,
@@ -400,7 +398,7 @@ def reassembly.Ip.fragment4
                         data :=
                           {
                             buf := packet,
-                            span := { start := 20#usize, «end» := total }
+                            span := { start := ihl, «end» := total }
                           }
                       } zero n1 s
                   else
@@ -414,7 +412,7 @@ def reassembly.Ip.fragment4
                         data :=
                           {
                             buf := packet,
-                            span := { start := 20#usize, «end» := total }
+                            span := { start := ihl, «end» := total }
                           }
                       } zero (some n1) s.after
 

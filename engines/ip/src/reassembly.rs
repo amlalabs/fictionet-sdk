@@ -265,39 +265,22 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// RFC 1122 3.2.2: whether an error about this fragment's datagram may be
-    /// sent (`IpSpec.mayReport4`).
-    fn may_report_fragment4(&self, d: &[u8], link: LinkCast) -> bool {
-        let protocol = d[9];
-        let kind = if d.len() > 20 { d[20] } else { 0 };
-        let error = (kind == 3) | (kind == 4) | (kind == 5) | (kind == 11) | (kind == 12);
-        if (protocol == 1) & error {
-            return false;
-        }
-        let destination = be32(d, 16);
-        if self.config.broadcast_to4(destination) {
-            return false;
-        }
-        if crate::engine::multicast4(destination) {
-            return false;
-        }
-        if link == LinkCast::Broadcast {
-            return false;
-        }
-        if be16(d, 6) & 0x1fff != 0 {
-            return false;
-        }
-        self.config.single_host4(be32(d, 12))
-    }
-
-    /// One fragment of an IPv4 datagram with no options, `total` octets
-    /// long, already checked and addressed. Always taken.
-    pub(crate) fn fragment4(&mut self, packet: B, total: usize, link: LinkCast) -> bool {
+    /// One fragment of an IPv4 datagram, `total` octets long with a header
+    /// of `ihl`, already checked and addressed and its options clean. Always
+    /// taken. Its data follows the header (`IpSpec.piece4`); the offset-zero
+    /// fragment's whole header is kept (`IpSpec.zero4of`).
+    pub(crate) fn fragment4(
+        &mut self,
+        packet: B,
+        ihl: usize,
+        total: usize,
+        link: LinkCast,
+    ) -> bool {
         let p = packet.as_ref();
         let flags = be16(p, 6);
         let more = flags & 0x2000 != 0;
         let start = ((flags & 0x1fff) as u32) * 8;
-        let length = total - 20;
+        let length = total - ihl;
         let finish = start + length as u32;
         let key = Key::V4 {
             source: be32(p, 12),
@@ -346,11 +329,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             return true;
         }
         let zero = if start == 0 {
-            let reportable = self.may_report_fragment4(&p[..total], link);
+            let reportable = self.may_report4(&p[..total], ihl, link);
             Some(Zero {
                 header: Held {
                     buf: packet.clone(),
-                    span: Span { start: 0, end: 20 },
+                    span: Span { start: 0, end: ihl },
                 },
                 next_header_field: 9,
                 next_header: p[9],
@@ -380,7 +363,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             data: Held {
                 buf: packet,
                 span: Span {
-                    start: 20,
+                    start: ihl,
                     end: total,
                 },
             },
