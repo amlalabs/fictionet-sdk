@@ -205,13 +205,14 @@ def fieldValue (sf : StructuredFields) (message : Message) (c : Component) : Opt
 def authority (request : Request) : Option String := do
   let host ← request.host
   let scheme := request.scheme.map lowercase
-  let suffix := match request.port with
-    | none => ""
+  let suffix ← match request.port with
+    | none => some ""
     | some port =>
+        if !(port.toList.all StructuredFields.digits) then none else
         let significant := String.ofList (port.toList.dropWhile (· == '0'))
-        if port = "" ∨ (scheme = some "http" ∧ significant = "80") ∨
-            (scheme = some "https" ∧ significant = "443")
-        then "" else ":" ++ port
+        some (if port = "" ∨ (scheme = some "http" ∧ significant = "80") ∨
+          (scheme = some "https" ∧ significant = "443")
+          then "" else ":" ++ port)
   return lowercase host ++ suffix
 
 def queryValue (request : Request) (c : Component) : Option String := do
