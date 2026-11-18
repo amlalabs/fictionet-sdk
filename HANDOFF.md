@@ -18,6 +18,8 @@ Commits:
 - 629901fb18, 0a3e7e4b15: the GOAWAY witness run (`GoawayRuns.lean`);
   `live_send_goaway`, `live_graceful` and `live_peer_open` name the
   successor of every plan (`PreparedTo`).
+- 423017c774: Astra HTTP3-H1, one source for a rejection's flags
+  (`rejection_plan`, `plan_mandatory`); verdicts on the hourly review.
 
 ### Inputs (spec `Event`: 56 constructors)
 
@@ -155,13 +157,12 @@ Hourly review 20261118-1318 (added to the findings file during this round):
 
 ### Gates
 
-At 0a3e7e4b15: `lake build --wfail` of the whole package, main's gate
+At 423017c774: `lake build --wfail` of the whole package; main's gate
 `cargo xtask verify engines/http3/verification` locally (record
-`engine-http3-target/verify-runs/1795038916470962310.json`, names this
-worktree and 0a3e7e4b15). Rust at ce352864cb (no Rust change since): cargo
-test (29 tests), clippy -D warnings, fmt, `cargo xtask aeneas core
-engine-http3` and `--check`. Only the axioms propext, Classical.choice and
-Quot.sound.
+`engine-http3-target/verify-runs/1795039296502706971.json`, names this
+worktree and 423017c774); cargo test (29 tests), clippy -D warnings, fmt,
+`cargo xtask aeneas core engine-http3` and `--check`. Only the axioms
+propext, Classical.choice and Quot.sound.
 
 ### Rule slips
 
