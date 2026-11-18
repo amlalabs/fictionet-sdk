@@ -98,6 +98,9 @@
 | `NameScalars.unique`, `Runtime.MemberChain.unique`, `Runtime.MemberChain.distinct_slots`, `Runtime.MemberChain.capacity_bound` | A name body has one decoded scalar sequence and an indexed member link has one finite name chain. A finite chain never repeats a slot and has length at most the configured node capacity. |
 | `Runtime.link_refines`, `Runtime.MemberChain.after_push`, `Runtime.child_cannot_add_duplicate` | The translated splice changes the specified first, last, next and count fields. Reserving a slot preserves the chain of occupied names. A successful translated child step cannot commit a duplicate under those chain premises. |
 | `nameComparisonRounds_bound`, `Runtime.insert_before_loop_work_bound`, `Runtime.insert_before_scan_work_bound` | The logical scalar comparison cost follows the translated search order. A scan of a candidate with a configured byte budget gives a total fallback comparison bound of node capacity times one plus that budget. |
+| `Runtime.memberSearch_split`, `Runtime.child_predecessor_split`, `Runtime.ordered_member_insertion` | A successful predecessor lookup chooses the end of a prefix whose names precede the candidate. Every remaining name follows the candidate. Canonical insertion puts the candidate at the end. |
+| `Runtime.link_reads`, `Runtime.MemberChain.splice`, `Runtime.ObjectMembers.after_link` | The translated splice changes exactly the parent, child and optional predecessor rows. Applied at the selected position, it preserves the finite, ordered chain of occupied children, last slot and member count. |
+| `Runtime.step_members`, `Runtime.document_members`, `Runtime.document_object_names_distinct` | The outer translated parser preserves the member invariant from root installation onward. Every occupied object of a returned document has distinct decoded member names, and its linked chain length equals its recorded member count and stays within the configured limit. |
 
 The independent spec examples cover a nested canonical object, escaped and
 literal Unicode, disallowed scalar values, duplicate names, exponent
@@ -225,9 +228,8 @@ The raw log is `proto-json-target/bench-comparison-continuation.log`.
 1. Connect the normalized signed exponent, coefficient and octet comparison
    to the interface's exact decimal value and rational magnitude test.
    Prove the translated token reader and index traversal
-   refine the bounded interface in both directions. Establish the ordered,
-   occupied member-chain invariant at every reachable container and lift
-   `canonical_unique` to Rust document results.
+   refine the bounded interface in both directions and lift `canonical_unique`
+   to Rust document results.
 2. Prove the translated encoder preserves the independent value semantics and
    that canonically encoded bytes read back to the same semantic value.
 3. Prove totality and the whole-document work bound by composing the outer

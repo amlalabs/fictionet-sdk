@@ -134,9 +134,11 @@ chain of occupied member slots, `Runtime.child_cannot_add_duplicate` rules out
 a successful insertion of a name equal after unescaping. For a finite
 member chain, `Runtime.insert_before_scan_work_bound` bounds the logical
 comparison rounds of the translated fallback search by the node capacity
-times the decoded string byte limit plus one round per node. These results
-use local chain premises. The document-level result still needs a proof
-that the parser establishes them at each object.
+times one plus the decoded string byte limit. `Runtime.document_members`
+establishes the chain premises throughout a successful translated parse.
+`Runtime.document_object_names_distinct` proves that every occupied object
+in either decoder's result has a finite chain with distinct decoded names
+and a member count within the configured limit.
 
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members

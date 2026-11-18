@@ -1,0 +1,331 @@
+module
+
+public import JsonProtoSpec.IndexMembers
+public import JsonProtoSpec.ParserProgress
+
+@[expose] public section
+
+namespace JsonProtoSpec.Runtime
+
+open Aeneas Aeneas.Std Result fictionet_proto_json
+
+private theorem nonobject_members {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
+    {owner : Usize} {node : Node} (different : node.kind ≠ .Object) :
+    ContainerMembers input index membersMax owner node ↔ ArrayTail index owner node := by
+  cases kind : node.kind <;> simp [ContainerMembers, kind] at different ⊢
+
+private theorem nonobject_predecessor {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
+    {node : Node} {nameSpan : Span} {mode : Spelling} {previous : Usize}
+    (different : node.kind ≠ .Object)
+    (found : parse.child_predecessor input index node nameSpan mode = ok (.Ok previous)) :
+    previous = node.last := by
+  cases kind : node.kind <;> try contradiction
+  all_goals
+    by_cases noTail : node.last = NO_NODE
+    · simp [parse.child_predecessor, noTail] at found
+      rw [noTail, found]
+    · simpa [parse.child_predecessor, kind, noTail, eq_comm] using found
+
+private theorem link_nonobject {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
+    {owner added : Usize} {container member : Node}
+    (before : IndexMembers input index membersMax) (ownerOccupied : owner.val < index.len.val)
+    (ownerRead : readNode index owner = ok container) (childRead : readNode index added = ok member)
+    (childParent : member.parent = owner) (parentBefore : owner.val < added.val)
+    (addedOccupied : added.val < index.len.val) (count : container.members.val < added.val)
+    (oldTail : container.last ≠ NO_NODE → container.last.val < added.val)
+    (different : container.kind ≠ .Object)
+    (linked : parse.Index.link index owner added container.last = ok next) : IndexMembers input next membersMax := by
+  have length := link_preserves_length linked
+  have tail := (nonobject_members different).mp (before.2 owner container ownerOccupied ownerRead).2
+  have tail := tail.2
+  have capacityBound : index.len.val ≤ Usize.max := by scalar_tac
+  obtain ⟨newCount, increments, advanced⟩ := ok_value
+    (Usize.add_spec (x := container.members) (y := 1#usize) (by change container.members.val + 1 ≤ Usize.max; omega))
+  have parentVsChild : added ≠ owner := fun equal => by rw [equal] at parentBefore; omega
+  have predecessor : ∃ prior,
+      (container.last ≠ NO_NODE → readNode index container.last = ok prior ∧ prior.parent = owner ∧
+        container.last ≠ owner ∧ container.last ≠ added) ∧
+      (if container.last = NO_NODE then container.first else prior.next) = NO_NODE := by
+    by_cases empty : container.last = NO_NODE
+    · rw [ite_eq_left empty] at tail
+      exact ⟨Node.EMPTY, fun impossible => (impossible empty).elim, by rw [ite_eq_left empty]; exact tail.1⟩
+    · rw [ite_eq_right empty] at tail
+      obtain ⟨⟨afterParent, _, old, oldRead, sameParent⟩, prior, priorRead, lastLink⟩ := tail
+      have same := ok_injective (oldRead.symm.trans priorRead)
+      subst old
+      have notNew : container.last ≠ added := by
+        intro equal
+        have old := oldTail empty
+        rw [equal] at old
+        omega
+      exact ⟨prior, fun _ => ⟨priorRead, sameParent, fun eq => by rw [eq] at afterParent; omega,
+        notNew⟩, by rw [ite_eq_right empty]; exact lastLink⟩
+  obtain ⟨prior, priorRead, successor⟩ := predecessor
+  have reads := link_reads ownerRead childRead (fun present => (priorRead present).1)
+    parentVsChild (fun present => (priorRead present).2.2) increments linked
+  dsimp only at reads
+  let updated :=
+    { container with
+      first := if container.last = NO_NODE then added else container.first
+      last := added
+      members := newCount }
+  have updatedRead : readNode next owner = ok updated := by
+    simpa [updated, successor] using reads owner container ownerRead
+  have inserted : readNode next added = ok {member with next := NO_NODE} := by
+    simpa [parentVsChild, successor] using reads added member childRead
+  have updatedMembers : ContainerMembers input next membersMax owner updated := by
+    apply (nonobject_members (node := updated) different).mpr
+    have nonempty := slot_not_sentinel_of_lt addedOccupied
+    have fits : newCount.val < next.len.val := by
+      change newCount.val = container.members.val + 1 at advanced
+      rw [length]
+      omega
+    refine ⟨fits, ?_⟩
+    simp only [updated, ite_eq_right nonempty]
+    exact ⟨⟨parentBefore, length.symm ▸ addedOccupied, _, inserted, childParent⟩, _, inserted, rfl⟩
+  apply before.after_link ownerOccupied length ownerRead updatedRead rfl rfl rfl updatedMembers
+    childRead childParent ⟨NO_NODE, inserted⟩ (fun present => ⟨(priorRead present).1, (priorRead present).2.1⟩)
+  intro other original notOwner notChild found
+  have result := reads other original found
+  rw [ite_eq_right notOwner, ite_eq_right notChild] at result
+  by_cases updatedSibling : container.last ≠ NO_NODE ∧ other = container.last
+  · have same : prior = original := ok_injective (((updatedSibling.2.symm ▸ found) :
+      readNode index container.last = ok original).symm.trans (priorRead updatedSibling.1).1) |>.symm
+    rw [ite_eq_left updatedSibling, same] at result
+    rwa [ite_eq_left updatedSibling]
+  · rw [ite_eq_right updatedSibling] at result ⊢
+    exact result
+
+private theorem value_empty_member_links {input : Slice U8} {start depth : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {node : Node}
+    (read : parse.value input start depth limits mode = ok (.Ok node)) :
+    node.first = NO_NODE ∧ node.last = NO_NODE ∧ node.members.val = 0 ∧ node.parent = NO_NODE := by
+  rw [(value_progress read).1]
+  simp [Node.EMPTY]
+
+def CursorInIndex {capacity : Usize} (index : parse.Index capacity) (cursor : parse.Cursor) : Prop :=
+  cursor.parent = NO_NODE ∨ cursor.parent.val < index.len.val
+
+private theorem enter_in_index {capacity : Usize} {index : parse.Index capacity} {slot depth : Usize}
+    {node : Node} {cursor : parse.Cursor} (entered : parse.enter slot node depth = ok cursor)
+    (occupied : slot.val < index.len.val) (parent : node.parent = NO_NODE ∨ node.parent.val < index.len.val) :
+    CursorInIndex index cursor := by
+  unfold parse.enter at entered
+  unfold CursorInIndex
+  cases kind : node.kind <;> simp only [kind] at entered
+  all_goals
+    first
+    | rw [← congrArg parse.Cursor.parent (ok_injective entered)]
+      exact parent
+    | obtain ⟨_, _, returned⟩ := (bind_returns _ _ _).mp entered
+      rw [← congrArg parse.Cursor.parent (ok_injective returned)]
+      exact .inr occupied
+
+private theorem child_members {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
+    {cursor following : parse.Cursor} {position : Usize} {limits : fictionet_proto_json.Limits} {mode : Spelling}
+    (before : IndexMembers input index limits.object_members_max.val) (inside : cursor.parent.val < index.len.val)
+    (added : parse.Index.child index input cursor position limits mode = ok (.Ok following, next)) :
+    IndexMembers input next limits.object_members_max.val ∧ CursorInIndex next following := by
+  obtain ⟨parent, start, memberName, node, slot, intermediate, previous,
+    read, prefixRead, valueRead, pushed, chosen, linked, entered⟩ := child_stages added
+  obtain ⟨emptyFirst, emptyLast, emptyCount, _⟩ := value_empty_member_links valueRead
+  obtain ⟨slotEq, advanced, _, memberRead, oldRead⟩ := push_reads pushed
+  have parentBefore : cursor.parent.val < slot.val := by simpa [slotEq] using inside
+  have length := link_preserves_length linked
+  have occupied : slot.val < intermediate.len.val := by rw [slotEq]; omega
+  have insideIntermediate : cursor.parent.val < intermediate.len.val := by omega
+  have loaded := oldRead cursor.parent parent inside read
+  have staged := before.after_push pushed emptyFirst emptyLast emptyCount (.inr inside)
+  have followingParent : CursorInIndex next following := by
+    unfold CursorInIndex
+    rw [length]
+    exact enter_in_index entered occupied (.inr insideIntermediate)
+  refine ⟨?_, followingParent⟩
+  by_cases isObject : parent.kind = .Object
+  · have spec := (staged.2 cursor.parent parent insideIntermediate loaded).2
+    simp only [ContainerMembers, isObject] at spec
+    obtain ⟨members, object, space⟩ := spec
+    have old := (before.2 cursor.parent parent inside read).2
+    simp only [ContainerMembers, isObject] at old
+    obtain ⟨oldMembers, oldObject, _⟩ := old
+    have oldChain := oldObject.chain.after_push (fun entry inside => (oldObject.owned entry inside).2.1) pushed
+    have sameMembers := oldChain.unique object.chain
+    subst oldMembers
+    have absent : ∀ entry ∈ members, entry.1 ≠ slot := by
+      intro entry listed equal
+      have earlier := (oldObject.owned entry listed).2.1
+      rw [equal, slotEq] at earlier
+      exact (Nat.lt_irrefl _ earlier)
+    obtain ⟨nameStart, nameRead, notFull⟩ := child_prefix_name isObject prefixRead
+    obtain ⟨spelling, body, _⟩ := (string_progress nameRead).2.2
+    obtain ⟨bodyStart, key, advance, decoded, _⟩ := body.name_budget
+    rw [← nameStart] at advance
+    obtain ⟨front, back, split, atSplit, low, high, _⟩ :=
+      child_predecessor_split isObject object.chain object.last object.ordered advance decoded chosen
+    subst members
+    obtain ⟨updated, predecessor, readOwner, newMembers, readMember, kind, sameName, sameParent,
+      sameNext, prior, others⟩ := object.after_link loaded memberRead rfl absent parentBefore
+        occupied atSplit advance decoded low high linked
+    have updatedMembers : ContainerMembers input next limits.object_members_max.val cursor.parent updated := by
+      simp only [ContainerMembers, kind, isObject]
+      refine ⟨_, newMembers, ?_⟩
+      have count := object.count
+      have different : parent.members.val ≠ limits.object_members_max.val :=
+        fun same => notFull (UScalar.eq_of_val_eq same)
+      simp only [List.length_append, List.length_cons] at count space ⊢
+      omega
+    exact staged.after_link insideIntermediate length loaded readOwner sameName sameParent sameNext
+      updatedMembers memberRead rfl ⟨_, readMember⟩ prior others
+  · have old := (nonobject_members isObject).mp (before.2 cursor.parent parent inside read).2
+    have count : parent.members.val < slot.val := slotEq.symm ▸ old.1
+    have last : parent.last ≠ NO_NODE → parent.last.val < slot.val := by
+      intro present
+      have tail := old.2
+      rw [ite_eq_right present] at tail
+      exact slotEq.symm ▸ tail.1.2.1
+    have same := nonobject_predecessor isObject chosen
+    exact link_nonobject staged insideIntermediate loaded memberRead rfl parentBefore occupied
+      count last isObject (same ▸ linked)
+
+private theorem close_members {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
+    {cursor following : parse.Cursor} {position : Usize} {node : Node}
+    (before : IndexMembers input index membersMax) (inside : cursor.parent.val < index.len.val)
+    (parentRead : readNode index cursor.parent = ok node)
+    (closed : parse.Index.close index cursor position = ok (.Ok following, next)) :
+    IndexMembers input next membersMax ∧ CursorInIndex next following := by
+  have changes : ∃ ending, next = { index with
+      nodes := Aeneas.Std.Array.set index.nodes cursor.parent {node with span := {node.span with «end» := ending}} } ∧
+      following.parent = node.parent := by
+    unfold parse.Index.close at closed
+    cases phase : cursor.phase <;>
+      simp only [phase, bind_ok, Bool.false_eq_true, ↓reduceIte] at closed
+    case Next => cases congrArg Prod.fst (ok_injective closed)
+    all_goals
+      obtain ⟨ending, _, rest⟩ := (bind_returns _ _ _).mp closed
+      let changed := {node with span := {node.span with «end» := ending}}
+      have updated := lookup_set_same parentRead changed
+      rw [mutable_lookup index.nodes cursor.parent node parentRead, bind_ok] at rest
+      dsimp only [uncurry] at rest
+      rw [updated, bind_ok] at rest
+      obtain ⟨depth, _, result⟩ := (bind_returns _ _ _).mp rest
+      have indexEq : next = _ := (congrArg Prod.snd (ok_injective result)).symm
+      have cursorEq := core.result.Result.Ok.inj (congrArg Prod.fst (ok_injective result))
+      exact ⟨ending, indexEq, (congrArg parse.Cursor.parent cursorEq).symm⟩
+  obtain ⟨ending, nextEq, parentEq⟩ := changes
+  subst next
+  let updated := {node with span := {node.span with «end» := ending}}
+  let finished := {index with nodes := Aeneas.Std.Array.set index.nodes cursor.parent updated}
+  change IndexMembers input finished membersMax ∧ CursorInIndex finished following
+  have frame : MemberFrame index finished NO_NODE := by
+    refine ⟨Nat.le_refl _, ?_⟩
+    intro slot original _ read
+    by_cases atParent : slot = cursor.parent
+    · subst slot
+      have same := ok_injective (read.symm.trans parentRead)
+      subst original
+      exact ⟨_, lookup_set_same parentRead _, rfl, rfl, fun _ => rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+    · exact ⟨original, lookup_set_other read (Ne.symm atParent) _, rfl, rfl,
+        fun _ => rfl, fun _ => .refl _⟩
+  constructor
+  · apply before.after_frame frame before.1
+    intro slot found occupied _ exceptional
+    rcases exceptional with sentinel | outside
+    · exact ((slot_not_sentinel_of_lt occupied) sentinel).elim
+    · exact (Nat.not_lt_of_ge outside occupied).elim
+  · unfold CursorInIndex
+    rw [parentEq]
+    rcases (before.2 cursor.parent node inside parentRead).1 with sentinel | older
+    · exact .inl sentinel
+    · exact .inr (older.trans inside)
+
+/-- Every returning structural step preserves the member invariant and keeps
+the cursor on an occupied container or at the completed-document sentinel. -/
+theorem step_members {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
+    {cursor following : parse.Cursor} {limits : fictionet_proto_json.Limits} {mode : Spelling}
+    (before : IndexMembers input index limits.object_members_max.val) (cursorIn : CursorInIndex index cursor)
+    (openContainer : cursor.parent ≠ NO_NODE)
+    (step : parse.Index.step index input cursor limits mode = ok (.Ok following, next)) :
+    IndexMembers input next limits.object_members_max.val ∧ CursorInIndex next following := by
+  have inside := cursorIn.resolve_left openContainer
+  unfold parse.Index.step at step
+  obtain ⟨skipped, _, step⟩ := (bind_returns _ _ _).mp step
+  cases skipped with
+  | Err _ =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at step
+  | Ok position =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at step
+    obtain ⟨node, read, step⟩ := (bind_returns _ _ _).mp step
+    obtain ⟨delimiter, _, step⟩ := (bind_returns _ _ _).mp step
+    obtain ⟨token, _, step⟩ := (bind_returns _ _ _).mp step
+    split at step
+    · exact close_members before inside read step
+    · cases phase : cursor.phase <;> rw [phase] at step
+      · exact child_members before inside step
+      · exact child_members before inside step
+      · dsimp only at step
+        split at step
+        · cases congrArg Prod.fst (ok_injective step)
+        · obtain ⟨ending, _, returned⟩ := (bind_returns _ _ _).mp step
+          have sameIndex : index = next := congrArg Prod.snd (ok_injective returned)
+          have sameParent := congrArg parse.Cursor.parent
+            (core.result.Result.Ok.inj (congrArg Prod.fst (ok_injective returned)))
+          subst next
+          exact ⟨before, by unfold CursorInIndex; rw [← sameParent]; exact cursorIn⟩
+
+theorem ParserSteps.members {capacity : Usize} {input : Slice U8} {index ending : parse.Index capacity}
+    {cursor finalCursor : parse.Cursor} {limits : fictionet_proto_json.Limits} {mode : Spelling}
+    (trace : ParserSteps input limits mode index cursor count ending finalCursor)
+    (before : IndexMembers input index limits.object_members_max.val) (cursorIn : CursorInIndex index cursor) :
+    IndexMembers input ending limits.object_members_max.val := by
+  induction trace with
+  | stopped => exact before
+  | continued openContainer step _ ih =>
+    obtain ⟨maintained, following⟩ := step_members before cursorIn openContainer step
+    exact ih maintained following
+
+/-- Both public decode modes preserve the member-chain invariant at every
+occupied object, including objects nested inside arrays or other objects. -/
+theorem document_members {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
+    {mode : Spelling} {document : fictionet_proto_json.Document capacity}
+    (decoded : decode_with capacity input limits mode = ok (.Ok document)) :
+    IndexMembers input document.index limits.object_members_max.val := by
+  have parsed := (document_parse_result decoded).2.2
+  obtain ⟨_, root, slot, index, cursor, _, read, pushed, entered, loop⟩ := decode_initial_stages parsed
+  have empty : IndexMembers input (⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩ : parse.Index capacity)
+      limits.object_members_max.val := by
+    refine ⟨by simp, ?_⟩
+    intro unused node occupied
+    have zero : unused.val < 0 := occupied
+    omega
+  obtain ⟨first, last, count, parent⟩ := value_empty_member_links read
+  have initialized := empty.after_push pushed first last count (.inl parent)
+  obtain ⟨_, length, _, _, _⟩ := push_reads pushed
+  have nonempty : (0#usize).val < index.len.val := by
+    change index.len.val = 0 + 1 at length
+    change 0 < index.len.val
+    omega
+  have cursorIn := enter_in_index entered nonempty (.inl parent)
+  have within := (value_progress read).2.2
+  have cursorWithin : cursor.position.val ≤ input.length := enter_position entered ▸ within
+  obtain ⟨steps, ending, finalCursor, trace, stop⟩ :=
+    decode_loop_trace input limits mode index cursor (.Ok document.index) cursorWithin loop
+  rcases stop with ⟨_, finished⟩ | ⟨_, _, _, _, refused⟩
+  · exact finish_preserves_index finished ▸ trace.members initialized cursorIn
+  · cases refused
+
+/-- Every object in a returned Rust document has a finite member chain
+whose decoded names are distinct. -/
+theorem document_object_names_distinct {capacity : Usize} {input : Slice U8}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {document : fictionet_proto_json.Document capacity}
+    (decoded : decode_with capacity input limits mode = ok (.Ok document))
+    {slot : Usize} {node : Node} (occupied : slot.val < document.index.len.val)
+    (read : readNode document.index slot = ok node) (object : node.kind = .Object) :
+    ∃ members, MemberChain input document.index node.first members ∧ (members.map Prod.snd).Nodup ∧
+      node.members.val = members.length ∧ members.length ≤ limits.object_members_max.val := by
+  have stored := ((document_members decoded).2 slot node occupied read).2
+  simp only [ContainerMembers, object] at stored
+  obtain ⟨members, model, bounded⟩ := stored
+  exact ⟨members, model.chain, model.names_distinct, model.count, bounded⟩
+
+end JsonProtoSpec.Runtime
