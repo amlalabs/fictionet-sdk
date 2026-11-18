@@ -22,3 +22,6 @@ package quicConnectionProofs where
 
 -- Spec done check 1: the whole-connection memory bound.
 @[default_target] lean_lib QuicConnBound
+
+-- Spec done check 5: the work bound.
+@[default_target] lean_lib QuicConnWork

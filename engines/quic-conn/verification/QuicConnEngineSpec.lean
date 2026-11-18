@@ -1375,6 +1375,27 @@ def silence (s : Machine) : Machine :=
   { s with phase := .closed, closePending := false,
            readKeys := fun _ => false, writeKeys := fun _ => false }
 
+/-- RFC 9000 sections 12.4, 16 and 19: a lower bound on the bytes a frame
+occupies on the wire: its type byte, at least one byte for each variable-length
+integer, and its data, connection ID, token and reason bytes. An ACK frame has
+at least two integers per additional range (section 19.3.1). -/
+def FrameCost : Frame → Nat
+  | .padding | .ping | .handshakeDone => 1
+  | .ack _ _ _ ranges ecn => 5 + 2 * ranges.length + if ecn.isSome then 3 else 0
+  | .crypto _ data => 3 + data.length
+  | .newToken token => 2 + token.length
+  | .newConnectionId _ _ cid token => 4 + cid.length + token.length
+  | .retireConnectionId _ => 2
+  | .pathChallenge data | .pathResponse data => 1 + data.length
+  | .connectionCloseQuic _ _ reason => 4 + reason.length
+  | .connectionCloseApp _ reason => 3 + reason.length
+  | .resetStream .. => 4
+  | .stopSending .. => 3
+  | .stream _ _ data _ => 2 + data.length
+  | .maxData _ | .dataBlocked _ | .maxStreams .. | .streamsBlocked .. => 2
+  | .maxStreamData .. | .streamDataBlocked .. => 3
+  | .unknown _ => 1
+
 /-- RFC 9000 sections 12.3, 17.2 and 17.2.2: header checks before packet
 processing. Failure means the decoded input is dropped. Buffering protected
 packets awaiting keys belongs to the required lower-layer contract in INTERFACE
@@ -1387,7 +1408,9 @@ and only previous, current or next keys are tried (RFC 9001 section 6.3).
 discard these packets" (RFC 9000 section 9); this client never migrates, so its
 only known server address is `peerAddress`. An endpoint that chose
 `smallPackets` does not attempt to remove protection from packets larger than
-2^11 bytes (RFC 9001 Appendix B.1.2). -/
+2^11 bytes (RFC 9001 Appendix B.1.2). The decoded frames fit in the packet
+(`FrameCost`, RFC 9000 sections 12.4 and 19): the protocol decoder produces
+them from bytes that are there. -/
 def Routable (s : Machine) (p : Packet) : Prop :=
   (s.role = .client → p.source = s.peerAddress ∨ s.preferredTarget = some p.source) ∧
   (s.config.smallPackets = true → p.bytes ≤ 2^11) ∧
@@ -1404,7 +1427,8 @@ def Routable (s : Machine) (p : Packet) : Prop :=
   p.controlledReceiveTime ≤ s.now ∧
   (p.space = .application → s.phase ≠ .handshaking) ∧
   (p.space = .application → s.generation ≤ p.generation + 1 ∧ p.generation ≤ s.generation + 1 ∧
-    (p.generation + 1 = s.generation → s.previousKeys = true))
+    (p.generation + 1 = s.generation → s.previousKeys = true)) ∧
+  (p.frames.map FrameCost).sum ≤ p.bytes
 
 /-- RFC 9000 sections 12.3 and 13.1: duplicate suppression follows AEAD and
 includes all packet numbers forgotten below the receive floor. -/
