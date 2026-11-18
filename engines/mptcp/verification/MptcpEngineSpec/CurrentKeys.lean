@@ -293,6 +293,8 @@ theorem syn_read (port : UInt16) :
   unfold receiveWith
   unfold SegmentIgnored at keep
   rw [ite_eq_right_of_eq_false _ _ (eq_false keep)]
+  unfold segmentOf relative
+  simp only [TcpSpec.liftSeq]
   rfl
 
 theorem syn_joinRefused (h : Host State TcpSpec.Tcb (Seed 2)) (port : UInt16) :
