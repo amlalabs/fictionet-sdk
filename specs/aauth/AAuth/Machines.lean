@@ -100,17 +100,20 @@ inductive PersonReply (f : Formats) where
 
 def isLive (now exp : Time) : Bool := decide (now.toNat < exp.toNat)
 
+def Job.retainedAt (now : Time) (job : Job f) : Bool :=
+  match job.status with
+  | .waiting | .expired => isLive now job.parentExpiry
+  | .completed _ _ retention _ =>
+    isLive now job.parentExpiry || decide (now.toNat ≤ retention.toNat)
+
+def Revoked.retainedAt (now : Time) (row : Revoked) : Bool := decide (now.toNat ≤ row.untilTime)
+
 def Resource.tick (r : Resource f p) (now : Time) : Resource f p :=
-  let jobs := r.jobs.keep fun job =>
-    match job.status with
-    | .waiting | .expired => isLive now job.parentExpiry
-    | .completed _ _ retention _ =>
-      isLive now job.parentExpiry || decide (now.toNat ≤ retention.toNat)
-  { r with jobs, revoked := r.revoked.keep fun row => decide (now.toNat ≤ row.untilTime) }
+  { r with jobs := r.jobs.keep (Job.retainedAt now), revoked := r.revoked.keep (Revoked.retainedAt now) }
 
 def PersonServer.tick (ps : PersonServer f p) (now : Time) : PersonServer f p :=
   { approvals := ps.approvals.keep fun approval => isLive now approval.deadline
-    revoked := ps.revoked.keep fun row => decide (now.toNat ≤ row.untilTime) }
+    revoked := ps.revoked.keep (Revoked.retainedAt now) }
 
 def isRevoked (rows : Table Revoked n) (now : Time) (token : TokenRef) : Bool :=
   (rows.find fun row => row.token == token && decide (now.toNat ≤ row.untilTime)).isSome

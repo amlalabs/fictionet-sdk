@@ -123,4 +123,72 @@ theorem person_poll_issuance_refines (p : Profile) (api : Interface f)
   · contradiction
   · exact poll_approval_refines_issuance p api live after s req pending token expiresIn audit success
 
+/-- Accepted auth claims are the ones in the signed presentation. -/
+theorem authorized_claims_are_presented (p : Profile) (api : Interface f) (r : Resource f p)
+    (now : Time) (req : Request f) (token : Jwt f) (issued received : AuthClaims f)
+    (claims : token.claims = .auth issued)
+    (verified : validateResourceCredential p api r now req token = .ok (.auth received)) :
+    received = issued := by
+  simp only [validateResourceCredential, claims, bind, Except.bind, pure, Except.pure] at verified
+  cases accepted : validatePresented api now p.resource issued.bound.key token with
+  | error error => simp [accepted] at verified
+  | ok presented =>
+    have same : presented = .auth issued := by
+      simp only [validatePresented, claims, bind, Except.bind] at accepted
+      cases jwtCheck : validateJwt api now .auth .person token with
+      | error error => simp [jwtCheck] at accepted
+      | ok checkedJwt =>
+        cases binding : validateBinding api p.resource issued.bound.key issued.bound with
+        | error error => simp [binding, jwtCheck] at accepted
+        | ok bound =>
+          simp only [jwtCheck, binding] at accepted
+          split at accepted
+          · contradiction
+          · simpa [pure, Except.pure] using accepted.symm
+    subst presented
+    simp only [accepted, Presented.common, Presented.bound] at verified
+    by_cases issuer : issued.bound.identity.ps ≠ p.personServer
+    · simp [issuer, throw, throwThe, MonadExceptOf.throw] at verified
+    · cases active : checkRevoked r now issued.common.ref with
+      | error error => simp [issuer, active] at verified
+      | ok accepted =>
+        cases http : validateHttp p api now req issued.bound.key p.additional .optional with
+        | error error => simp [issuer, active, http] at verified
+        | ok accepted => simpa [issuer, active, http] using verified.symm
+
+/-- A successful completion carrying the token issued by an approved poll is
+    for that approval's document and operation. The typed token equality is
+    explicit, so the conclusion does not depend on uniqueness of `jti`. -/
+theorem approval_binds_completed_call (p : Profile) (api : Interface f)
+    (ps next : PersonServer f p) (issuedAt : Stamp) (poll : Request f) (pending : Name)
+    (token : Jwt f) (expiresIn : Nat) (audit : Option Audit)
+    (resource : Resource f p) (now : Time) (request : Request f) (a : AuthClaims f)
+    (g : Grant) (job : Job f) (retry : Option (Call f))
+    (issued : ApprovedPoll p api ps issuedAt poll pending next token expiresIn audit)
+    (accepted : validateResourceCredential p api resource now request token = .ok (.auth a))
+    (grant : a.grant = some g) (completed : CompletionAllowed api a g job retry) :
+    ∃ approval ∈ ps.approvals.rows, approval.status = some .approve ∧
+      approval.challenge.r3 = some job.document.reference ∧ approval.operation = job.call.operation ∧
+      a.common.exp ≤ approval.presentedExpiry ∧
+      ∀ actual ∈ retry, api.sameParameters actual job.document.call := by
+  obtain ⟨agent, approval, ref, issued, _, present, _, _, _, approved, reference, _, _, _, claims, _, bound⟩ := issued
+  have same := authorized_claims_are_presented p api resource now request token issued a claims accepted
+  subst a
+  obtain ⟨_, _, _, _, _, _, allowedGrant, _, _, _, expiry, _, _⟩ := bound
+  have grantClaims : g = ⟨ref, ⟨approval.operation.vocabulary, [approval.operation.id]⟩, none⟩ :=
+    Option.some.inj (grant.symm.trans allowedGrant)
+  subst g
+  obtain ⟨jobReference, _, _, _, _, operation, _, parameters⟩ := completed
+  have matchingOperation : job.call.operation.vocabulary = approval.operation.vocabulary ∧
+      job.call.operation.id = approval.operation.id := by
+    simpa [approvedOperation, OperationSet.matches] using operation
+  have operationEq : approval.operation = job.call.operation := by
+    generalize approval.operation = proposed at matchingOperation ⊢
+    generalize job.call.operation = actual at matchingOperation ⊢
+    cases proposed
+    cases actual
+    exact Operation.mk.injEq .. |>.mpr ⟨matchingOperation.1.symm, matchingOperation.2.symm⟩
+  exact ⟨approval, present, approved, jobReference ▸ reference, operationEq, expiry,
+    fun actual included => (parameters actual included).2⟩
+
 end AAuth

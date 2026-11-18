@@ -6,6 +6,53 @@ public import AAuth.Trace
 
 namespace AAuth
 
+/-- A filter contributes one predicate visit for each input row. -/
+def filterWithWork (keep : α → Bool) : List α → List α × Nat
+  | [] => ([], 0)
+  | row :: tail =>
+    let (rows, visited) := filterWithWork keep tail
+    (if keep row then row :: rows else rows, visited + 1)
+
+theorem filter_work_refines (keep : α → Bool) (rows : List α) :
+    filterWithWork keep rows = (rows.filter keep, rows.length) := by
+  induction rows with
+  | nil => rfl
+  | cons row tail ih =>
+    cases retained : keep row <;> simp [filterWithWork, retained, ih]
+
+/-- Count each row visited by the scheduler's four expiry filters. Subject
+    records never expire in this profile and are unchanged by a tick. -/
+def Servers.tickVisits (servers : Servers f p) (now : Time) : Nat :=
+  (filterWithWork (Job.retainedAt now) servers.resource.jobs.rows).2 +
+  (filterWithWork (Revoked.retainedAt now) servers.resource.revoked.rows).2 +
+  (filterWithWork (fun row => isLive now row.deadline) servers.person.approvals.rows).2 +
+  (filterWithWork (Revoked.retainedAt now) servers.person.revoked.rows).2
+
+theorem tick_visits_bounded (p : Profile) (api : Interface f) (servers : Servers f p)
+    (s : Stamp) (advance : servers.now.toNat ≤ s.now.toNat) :
+    servers.step p api s .tick = .ok (servers.tick s.now, none) ∧
+    (servers.tick s.now).resource.jobs.rows =
+      (filterWithWork (Job.retainedAt s.now) servers.resource.jobs.rows).1 ∧
+    (servers.tick s.now).resource.revoked.rows =
+      (filterWithWork (Revoked.retainedAt s.now) servers.resource.revoked.rows).1 ∧
+    (servers.tick s.now).person.approvals.rows =
+      (filterWithWork (fun row => isLive s.now row.deadline) servers.person.approvals.rows).1 ∧
+    (servers.tick s.now).person.revoked.rows =
+      (filterWithWork (Revoked.retainedAt s.now) servers.person.revoked.rows).1 ∧
+    servers.tickVisits s.now ≤ 4 * p.limits.entries := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [Servers.step, Nat.not_lt_of_ge advance]
+  · simp [Servers.tick, Resource.tick, Table.keep, filter_work_refines]
+  · simp [Servers.tick, Resource.tick, Table.keep, filter_work_refines]
+  · simp [Servers.tick, PersonServer.tick, Table.keep, filter_work_refines]
+  · simp [Servers.tick, PersonServer.tick, Table.keep, filter_work_refines]
+  · simp only [Servers.tickVisits, filter_work_refines]
+    have jobs := servers.resource.jobs.bounded
+    have resourceRevoked := servers.resource.revoked.bounded
+    have approvals := servers.person.approvals.bounded
+    have personRevoked := servers.person.revoked.bounded
+    omega
+
 /-- Count the list nodes inspected, including the first node past the cap. -/
 def fitVisits : Nat → List α → Nat
   | _, [] => 0
