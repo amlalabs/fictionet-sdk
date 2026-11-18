@@ -6,6 +6,7 @@ public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
+public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_set
 public import FictionetEngineHttp3.Groups.Http3_owe_cancellation
@@ -38,44 +39,31 @@ def Http3.notify
   let (_, d) ← fictionet_core.deque.Deque.push_back self.upper up
   ok { self with upper := d, charge := { self.charge with upper := i } }
 
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::abort]:
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::reject]:
     Source: 'engines/http3/src/lib.rs' -/
-def Http3.abort
+def Http3.reject
   {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
   (self : Http3 ROWS LOWER UPPER) («at» : Std.Usize) (stream : Std.U64)
-  (row : Row) (abandon : Bool) :
+  (row : Row) (plan : Rejection) :
   Result (Http3 ROWS LOWER UPPER)
   := do
   let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
   let self1 ←
-    if abandon
-    then Http3.owe_cancellation { self with rows := r } stream
-    else ok { self with rows := r }
-  Http3.notify self1 (Upper.RequestAborted stream)
-
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::cancel]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.cancel
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) («at» : Std.Usize) (stream : Std.U64)
-  (row : Row) (reset : Bool) (notify : Bool) (abandon : Bool) :
-  Result (Http3 ROWS LOWER UPPER)
-  := do
-  let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
-  let self1 ←
-    if reset
+    if plan.reset
     then
       Http3.command { self with rows := r } (Lower.Reset stream
-        Error.RequestIncomplete)
+        Error.RequestRejected)
     else ok { self with rows := r }
   let self2 ←
-    if abandon
-    then Http3.owe_cancellation self1 stream
+    if plan.stop
+    then Http3.command self1 (Lower.Stop stream Error.RequestRejected)
     else ok self1
-  if notify
-  then
-    Http3.notify self2 (Upper.Cancelled stream Error.RequestIncomplete
-      self2.config.idempotent_empty)
-  else ok self2
+  let self3 ←
+    if plan.abandon
+    then Http3.owe_cancellation self2 stream
+    else ok self2
+  if plan.notify
+  then Http3.notify self3 (Upper.Cancelled stream Error.RequestRejected true)
+  else ok self3
 
 end fictionet_engine_http3

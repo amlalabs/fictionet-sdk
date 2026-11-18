@@ -19,7 +19,7 @@ public import FictionetEngineHttp3.Groups.Refusal
 public import FictionetEngineHttp3.Groups.Capacity
 public import FictionetEngineHttp3.Groups.Setup
 public import FictionetEngineHttp3.Groups.Charge
-public import FictionetEngineHttp3.Groups.Transition
+public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.is_uni
 public import FictionetEngineHttp3.Groups.uni_offset
 public import FictionetEngineHttp3.Groups.client
@@ -69,8 +69,10 @@ public import FictionetEngineHttp3.Groups.Http3_peer_parity
 public import FictionetEngineHttp3.Groups.rows_Rows_set
 public import FictionetEngineHttp3.Groups.Http3_owe_cancellation
 public import FictionetEngineHttp3.Groups.Http3_charge_command
-public import FictionetEngineHttp3.Groups.Http3_flush_feedback
 public import FictionetEngineHttp3.Groups.Http3_notify
+public import FictionetEngineHttp3.Groups.Http3_flush_feedback
+public import FictionetEngineHttp3.Groups.Http3_abort
+public import FictionetEngineHttp3.Groups.Http3_cancel
 public import FictionetEngineHttp3.Groups.Http3_request_stop
 public import FictionetEngineHttp3.Groups.Http3_set_type
 public import FictionetEngineHttp3.Groups.rows_Rows_push

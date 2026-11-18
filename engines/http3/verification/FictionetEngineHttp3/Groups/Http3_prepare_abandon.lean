@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.Charge
-public import FictionetEngineHttp3.Groups.Transition
+public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.holds_stream
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_plus_mandatory

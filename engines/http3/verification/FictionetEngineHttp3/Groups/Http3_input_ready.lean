@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Event
 public import FictionetEngineHttp3.Groups.Charge
-public import FictionetEngineHttp3.Groups.Transition
+public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.peer_input
 public import FictionetEngineHttp3.Groups.restart_input
 public import FictionetEngineHttp3.Groups.Http3
@@ -162,6 +162,14 @@ def Http3.prepare
       then Http3.prepare_live self event
       else ok none
   | Event.StopReading _ =>
+    if self.closed
+    then ok none
+    else
+      let b ← Http3.input_ready self event
+      if b
+      then Http3.prepare_live self event
+      else ok none
+  | Event.CancelRequest _ _ =>
     if self.closed
     then ok none
     else

@@ -5,7 +5,7 @@ public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.OpenFailure
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Charge
-public import FictionetEngineHttp3.Groups.Transition
+public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.same_request
 public import FictionetEngineHttp3.Groups.queued
 public import FictionetEngineHttp3.Groups.Http3

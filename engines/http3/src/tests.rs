@@ -398,7 +398,7 @@ impl Events {
 
     fn event(&mut self, seen: &[OpenRequest]) -> Event {
         let stream = self.below(24);
-        match self.below(27) {
+        match self.below(28) {
             0 => Event::SendOpportunity,
             1 => Event::OpenQpack(match self.below(3) {
                 0 => Critical::Control,
@@ -479,6 +479,10 @@ impl Events {
                 },
             },
             25 => Event::StopReading(stream),
+            26 => Event::CancelRequest {
+                stream,
+                error: self.error(),
+            },
             _ => Event::ServiceUnavailable,
         }
     }
@@ -659,6 +663,58 @@ fn server_stops_reading_a_request_once() {
     assert_eq!(engine.handle(Event::StopReading(8)), Err(Refusal::Invalid));
     let mut client = started(Role::Client, 2);
     assert_eq!(client.handle(Event::StopReading(0)), Err(Refusal::Invalid));
+}
+
+#[test]
+fn server_rejects_a_request_once() {
+    let mut engine = started(Role::Server, 3);
+    let _ = lower_all(&mut engine);
+    assert!(engine.take(Event::PeerOpen(4)));
+    assert_eq!(
+        engine.handle(Event::CancelRequest {
+            stream: 4,
+            error: Error::RequestCancelled,
+        }),
+        Err(Refusal::Invalid)
+    );
+    let reject = Event::CancelRequest {
+        stream: 4,
+        error: Error::RequestRejected,
+    };
+    assert!(engine.take(reject));
+    let commands = lower_all(&mut engine);
+    assert!(commands.iter().any(|c| matches!(
+        c,
+        Lower::Reset {
+            stream: 4,
+            error: Error::RequestRejected
+        }
+    )));
+    assert!(commands.iter().any(|c| matches!(
+        c,
+        Lower::Stop {
+            stream: 4,
+            error: Error::RequestRejected
+        }
+    )));
+    let notices = upper_all(&mut engine);
+    assert_eq!(
+        notices
+            .iter()
+            .filter(|u| matches!(
+                u,
+                Upper::Cancelled {
+                    stream: 4,
+                    retry: true,
+                    ..
+                }
+            ))
+            .count(),
+        1
+    );
+    assert!(engine.take(reject));
+    assert!(lower_all(&mut engine).is_empty());
+    assert!(upper_all(&mut engine).is_empty());
 }
 
 /// Before the control stream exists, a lower opportunity offers the

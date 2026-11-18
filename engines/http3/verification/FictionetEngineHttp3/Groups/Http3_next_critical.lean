@@ -6,7 +6,7 @@ public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Event
 public import FictionetEngineHttp3.Groups.Charge
-public import FictionetEngineHttp3.Groups.Transition
+public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.holds_some
 public import FictionetEngineHttp3.Groups.holds_any_request
 public import FictionetEngineHttp3.Groups.Http3
@@ -108,6 +108,8 @@ def Http3.prepare_live
   | Event.Reset stream error => Http3.prepare_reset self stream error
   | Event.Stop stream error => Http3.prepare_stop self stream error
   | Event.StopReading stream => Http3.prepare_stop_reading self stream
+  | Event.CancelRequest stream error =>
+    Http3.prepare_cancel_request self stream error
   | Event.Tick now =>
     if now < self.now
     then ok none
