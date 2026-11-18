@@ -538,6 +538,10 @@ structure Local where
   refusal: with this many outstanding, a live connection sends nothing more
   until an acknowledgment or a loss frees one (`Step.send`'s `room`). -/
   sentLimit : Nat := 128
+  /-- Engine choice (RFC 9000 section 13.2.4): once this many numbers have been used
+  since the largest acknowledged one, the next packet carries an ack-eliciting frame
+  (`Duty.elicit`). The default keeps packet numbers at two bytes. -/
+  elicitGap : Nat := 2^14
   /-- RFC 9368 sections 2.1 and 4: actual preference order, retained across
   attempts and used again for the authenticated downgrade check. -/
   versions : List Nat := [1]
@@ -579,7 +583,7 @@ def LocalValid (config : Local) : Prop :=
   (∀ v ∈ config.fullyDeployed, v ∈ config.versions) ∧
   4096 ≤ config.cryptoBuffer ∧ 1 ≤ config.receiveWindow ∧ 1 ≤ config.firstFlightLimit ∧
   1 ≤ config.pendingLimit ∧ 1 ≤ config.responseLimit ∧ 1 ≤ config.pathLimit ∧
-  2 ≤ config.sentLimit ∧
+  2 ≤ config.sentLimit ∧ 1 ≤ config.elicitGap ∧ config.elicitGap ≤ 2^30 ∧
   (match config.actedOnVn with
    | none => config.startVersion = config.originalVersion
    | some offered => config.originalVersion ∉ offered ∧

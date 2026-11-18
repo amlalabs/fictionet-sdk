@@ -501,13 +501,17 @@ inductive Duty where
   so that it can be acknowledged in time. Owner: the streams layer, which answers
   each packet with `.streamProcessed`. -/
   | process (space : Space) (number : Nat)
+  /-- Engine choice (RFC 9000 sections 13.2.1 and 13.2.4): "a receiver could send a
+  PING or other small ack-eliciting frame occasionally ... to elicit an ACK from the
+  peer". Untimed: the engine fixes the instant, so it is under `Eager`. -/
+  | elicit (space : Space)
 
 /-- RFC 9000 sections 10.2, 12.2, 13.2.1; RFC 9001 sections 4.1.2, 4.1.3; RFC
 9002 section 6.2.4: the duties whose instant the RFC fixes. The others (the
 retransmission and queue duties) are timed by the engine (RFC 9002 section
 7.7), see `Eager`. -/
 def Duty.Timed : Duty → Prop
-  | .crypto .. | .retire _ | .announce _ | .token _ | .stream _ => False
+  | .crypto .. | .retire _ | .announce _ | .token _ | .stream _ | .elicit _ => False
   | _ => True
 
 /-- RFC 9000 section 13.3: a CRYPTO byte carried by a packet that has no
@@ -515,6 +519,23 @@ verdict yet. -/
 def InFlightByte (s : Machine) (space : Space) (offset : Nat) : Prop :=
   ∃ n record, s.sent space n = some record ∧ record.acknowledged = false ∧ record.lost = false ∧
     CarriesByte record.frames offset
+
+/-- `g` numbers have been used since the largest acknowledged number of the
+space, or since the start when none is acknowledged. A relation, as
+`NumberEncoding` is: nothing is chosen. -/
+def GapTo (s : Machine) (space : Space) (number g : Nat) : Prop :=
+  ((∀ k, s.peerAcked space k = false) ∧ g = number) ∨
+  ∃ largest, s.peerAcked space largest = true ∧
+    (∀ k, s.peerAcked space k = true → k ≤ largest) ∧ g = number - largest
+
+/-- An ack-eliciting packet above every acknowledged number has no verdict yet.
+While one does, `Duty.elicit` is not due, which keeps RFC 9000 section 13.2.1:
+"an endpoint MUST NOT send an ack-eliciting frame in all packets that would
+otherwise be non-ack-eliciting". -/
+def ElicitingAbove (s : Machine) (space : Space) : Prop :=
+  ∃ n record, s.sent space n = some record ∧ record.acknowledged = false ∧
+    record.lost = false ∧ record.frames.any Eliciting = true ∧
+    ∀ k, s.peerAcked space k = true → k < n
 
 /-- RFC (per constructor, see `Duty`): when each duty is due, as a predicate on
 the state. -/
@@ -538,6 +559,13 @@ def Due (s : Machine) : Duty → Prop
   | .token token => Live s.phase ∧ token ∈ s.tokenQueue
   | .stream frame => Live s.phase ∧ frame ∈ s.streamQueue
   | .process space number => Live s.phase ∧ (space, number) ∈ s.pendingStreamPackets
+  | .elicit space => Live s.phase ∧ s.writeKeys space = true ∧ s.discarded space = false ∧
+      (∃ g, GapTo s space (s.next space) g ∧ s.config.elicitGap ≤ g) ∧ ¬ ElicitingAbove s space ∧
+      -- RFC 9001 section 4.9: "Only ACK frames and retransmissions of data in CRYPTO
+      -- frames are sent at a previous encryption level" (a PING only as a probe).
+      (∀ higher, space.rank < higher.rank → s.writeKeys higher = false) ∧
+      -- `Step.send`'s `applicationReady`: a client sends no 1-RTT packet while handshaking.
+      (space = .application → s.phase ≠ .handshaking ∨ s.role = .server)
 
 /-- A transmitted packet of `space` whose frames and header satisfy `ok`. -/
 def Sends (space : Space) (ok : List Frame → Header → Prop) (e : Event) (out : List Effect) : Prop :=
@@ -569,6 +597,7 @@ def Meets (s : Machine) : Duty → Event → List Effect → Prop
   | .token token, e, out => Sends .application (fun fr _ => Frame.newToken token ∈ fr) e out
   | .stream frame, e, out => Sends .application (fun fr _ => frame ∈ fr) e out
   | .process space number, e, _ => ∃ result, e = .streamProcessed space number result
+  | .elicit space, e, out => Sends space (fun fr _ => fr.any Eliciting = true) e out
 
 /-- Some step of the connection meets the duty now. -/
 def Enabled (s : Machine) (d : Duty) : Prop := ∃ e out t, Step s e out t ∧ Meets s d e out
@@ -2273,30 +2302,25 @@ def ProbeBytes (s : Machine) (space : Space) (cid : List UInt8) : Nat :=
   if space = .initial then 1200 else MinPacketBytes space cid s.localId s.token
 
 set_option maxHeartbeats 1000000 in
-/-- RFC 9002 section 6.2.4: "When a PTO timer expires, a sender MUST send at
-least one ack-eliciting packet in the packet number space as a probe." An owed
-probe can be sent now, unless the space's numbers are spent (then the send
-closes the connection silently, RFC 9000 section 12.3). The probe is a PING,
-with the owed ACK frame (RFC 9000 section 13.2.1) and HANDSHAKE_DONE while it is
-pending (RFC 9001 section 4.1.2), or, as the client's first Initial, the start
-of the ClientHello (RFC 9000 section 17.2.2). -/
-theorem probe_enabled (r : Reachable s) (due : Due s (.probe space)) (empty : s.datagram = [])
+/-- RFC 9002 sections 6.2.4 and 7; RFC 9000 sections 13.2.1 and 17.2.2; RFC 9001
+section 4.1.2: an ack-eliciting packet can be sent now in a space where PING is
+allowed. It is a PING, with the owed ACK frame (RFC 9000 section 13.2.1) and
+HANDSHAKE_DONE while it is pending (RFC 9001 section 4.1.2), or, as the
+client's first Initial, the start of the ClientHello (RFC 9000 section
+17.2.2). -/
+theorem ping_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = [])
     (can : Sendable s space)
     (cid : ∃ c, AckPath s c (ProbeBytes s space c))
     (path : s.pathTooSmall s.peerAddress = false)
     (version : s.role = .client → space ≠ .initial → s.versionKnown = true)
     (encodable : Encodable s space (s.next space))
-    (first : FirstOwed s space → HelloWritten s) :
-    Enabled s (.probe space) ∨
-    (2^62 - 1 ≤ s.next space ∧ ∃ n bytes header frames out t,
-      Step s (.send space n bytes header frames) out t ∧ ¬ Live t.phase) := by
+    (first : FirstOwed s space → HelloWritten s)
+    (room : s.next space + 1 < 2^62)
+    (appReady : space = .application → s.phase ≠ .handshaking ∨ s.role = .server)
+    (pingLevel : OldLevelFrame s space .ping) :
+    ∃ number bytes header frames out t, Step s (.send space number bytes header frames) out t ∧
+      Effect.transmit space number bytes header frames ∈ out ∧ frames.any Eliciting = true := by
   classical
-  obtain ⟨live, owedProbe⟩ := due
-  by_cases spent : 2^62 - 1 ≤ s.next space
-  · have sc := spent_closes (number := 0) (bytes := 0)
-      (header := ⟨s.peerAddress, [], [], [], 8, 0, false, 1⟩) (frames := []) live spent
-    exact .inr ⟨spent, _, _, _, _, _, _, sc.1, sc.2⟩
-  left
   have ids := reachable_local_id r
   have probeFacts := reachable_probe_facts r
   obtain ⟨-, keys, fresh, usableKeys, -, window, -, row⟩ := can
@@ -2320,17 +2344,10 @@ theorem probe_enabled (r : Reachable s) (due : Due s (.probe space)) (empty : s.
     · exact Nat.le_refl _
   have initialSize : space = .initial → 1200 ≤ ProbeBytes s space c := fun ini => by
     simp [ProbeBytes, ini]
-  have confirmedApp : space = .application → s.phase = .confirmed := fun app => by
-    subst app
-    rcases probeFacts.appProbe owedProbe with c | dead
-    · exact c
-    · exact absurd live dead
-  have appReady : space = .application → s.phase ≠ .handshaking ∨ s.role = .server :=
-    fun app => .inl (by rw [confirmedApp app]; simp)
   have pingOk : SendFrame s space s.peerAddress .ping ∧ WellFormedFrame .ping ∧
       OldLevelFrame s space .ping ∧ ElicitShape .ping :=
-    ⟨⟨trivial, fun ret => absurd ret (live_not_retiring live), trivial⟩, trivial,
-      fun _ _ _ => owedProbe, .inl rfl⟩
+    ⟨⟨trivial, fun ret => absurd ret (live_not_retiring live), trivial⟩, trivial, pingLevel, .inl rfl⟩
+
   -- The owed ACK frame, if a processed packet is owed one (RFC 9000 section 13.2.1).
   obtain ⟨acks, acksOk, acksShape, acksPiggy⟩ : ∃ acks : List Frame,
       (∀ f ∈ acks, SendFrame s space s.peerAddress f ∧ WellFormedFrame f) ∧
@@ -2357,7 +2374,6 @@ theorem probe_enabled (r : Reachable s) (due : Due s (.probe space)) (empty : s.
     cases role : s.role with
     | client => exact version role ne
     | server => exact server_keys_negotiated r role keys ne
-  have room : s.next space + 1 < 2^62 := by omega
   have window' : s.inFlight + 1200 ≤ s.window ∨ 0 < s.probeBudget ∨ s.recoveryCredit = true := by
     rcases window with w | p
     · exact .inl w
@@ -2383,7 +2399,7 @@ theorem probe_enabled (r : Reachable s) (due : Due s (.probe space)) (empty : s.
         exact ⟨a, b, c, d, e, List.mem_append_left _ m⟩)
       (fun _ app => by cases app)
       (fun _ _ _ => ⟨[b], by simp, by simp⟩)
-    exact ⟨_, _, _, step, _, _, header, _, rfl, tx, by simp [Eliciting]⟩
+    exact ⟨_, _, header, _, _, _, step, tx, by simp [Eliciting]⟩
   · -- PING, after the owed ACK and a pending HANDSHAKE_DONE.
     let dones : List Frame := if s.donePending = true ∧ space = .application then [.handshakeDone] else []
     have donesOk : ∀ f ∈ dones, SendFrame s space s.peerAddress f ∧ WellFormedFrame f ∧
@@ -2429,7 +2445,63 @@ theorem probe_enabled (r : Reachable s) (due : Due s (.probe space)) (empty : s.
         have d : s.donePending = true ∧ space = .application := ⟨p, app⟩
         exact List.mem_append_right _ (List.mem_append_left _ (by simp [dones, d])))
       (fun client ini none_ => absurd ⟨client, ini, none_⟩ fo)
-    exact ⟨_, _, _, step, _, _, header, _, rfl, tx, by simp [Eliciting]⟩
+    exact ⟨_, _, header, _, _, _, step, tx, by simp [Eliciting]⟩
+
+/-- RFC 9002 section 6.2.4: "When a PTO timer expires, a sender MUST send at
+least one ack-eliciting packet in the packet number space as a probe." An owed
+probe can be sent now (`ping_send`), unless the space's numbers are spent
+(then the send closes the connection silently, RFC 9000 section 12.3). -/
+theorem probe_enabled (r : Reachable s) (due : Due s (.probe space)) (empty : s.datagram = [])
+    (can : Sendable s space)
+    (cid : ∃ c, AckPath s c (ProbeBytes s space c))
+    (path : s.pathTooSmall s.peerAddress = false)
+    (version : s.role = .client → space ≠ .initial → s.versionKnown = true)
+    (encodable : Encodable s space (s.next space))
+    (first : FirstOwed s space → HelloWritten s) :
+    Enabled s (.probe space) ∨
+    (2^62 - 1 ≤ s.next space ∧ ∃ n bytes header frames out t,
+      Step s (.send space n bytes header frames) out t ∧ ¬ Live t.phase) := by
+  obtain ⟨live, owedProbe⟩ := due
+  by_cases spent : 2^62 - 1 ≤ s.next space
+  · have sc := spent_closes (number := 0) (bytes := 0)
+      (header := ⟨s.peerAddress, [], [], [], 8, 0, false, 1⟩) (frames := []) live spent
+    exact .inr ⟨spent, _, _, _, _, _, _, sc.1, sc.2⟩
+  left
+  have confirmedApp : space = .application → s.phase = .confirmed := fun app => by
+    subst app
+    rcases (reachable_probe_facts r).appProbe owedProbe with c | dead
+    · exact c
+    · exact absurd live dead
+  obtain ⟨number, bytes, header, frames, out, t, step, tx, el⟩ :=
+    ping_send r live empty can cid path version encodable first (by omega)
+      (fun app => .inl (by rw [confirmedApp app]; simp)) (fun _ _ _ => owedProbe)
+  exact ⟨_, _, _, step, number, bytes, header, frames, rfl, tx, el⟩
+
+/-- Engine choice (RFC 9000 sections 13.2.1 and 13.2.4; Fable decision 1, part
+C): once `elicitGap` numbers have been used since the largest acknowledged one
+and no ack-eliciting packet above it awaits a verdict, an ack-eliciting packet
+can be sent now (`ping_send`), unless the space's numbers are spent (then the
+send closes the connection silently, RFC 9000 section 12.3). -/
+theorem elicit_enabled (r : Reachable s) (due : Due s (.elicit space)) (empty : s.datagram = [])
+    (can : Sendable s space)
+    (cid : ∃ c, AckPath s c (ProbeBytes s space c))
+    (path : s.pathTooSmall s.peerAddress = false)
+    (version : s.role = .client → space ≠ .initial → s.versionKnown = true)
+    (encodable : Encodable s space (s.next space))
+    (first : FirstOwed s space → HelloWritten s) :
+    Enabled s (.elicit space) ∨
+    (2^62 - 1 ≤ s.next space ∧ ∃ n bytes header frames out t,
+      Step s (.send space n bytes header frames) out t ∧ ¬ Live t.phase) := by
+  obtain ⟨live, -, -, -, -, noHigher, appReady⟩ := due
+  by_cases spent : 2^62 - 1 ≤ s.next space
+  · have sc := spent_closes (number := 0) (bytes := 0)
+      (header := ⟨s.peerAddress, [], [], [], 8, 0, false, 1⟩) (frames := []) live spent
+    exact .inr ⟨spent, _, _, _, _, _, _, sc.1, sc.2⟩
+  left
+  obtain ⟨number, bytes, header, frames, out, t, step, tx, el⟩ :=
+    ping_send r live empty can cid path version encodable first (by omega) appReady
+      (fun higher rank keys => by rw [noHigher higher rank] at keys; cases keys)
+  exact ⟨_, _, _, step, number, bytes, header, frames, rfl, tx, el⟩
 
 /-! ## Conformance entry points -/
 
@@ -2516,3 +2588,5 @@ end QuicConnSpec
 #print axioms QuicConnSpec.skip_far_no_transmit
 #print axioms QuicConnSpec.first_needs_crypto
 #print axioms QuicConnSpec.no_hello_no_initial
+#print axioms QuicConnSpec.ping_send
+#print axioms QuicConnSpec.elicit_enabled
