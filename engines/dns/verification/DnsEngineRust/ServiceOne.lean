@@ -112,6 +112,47 @@ theorem service_one_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
         apply hpre _ _ hearly
         simp only [hall, bind_ok, hr, hn, hlt, ↓reduceIte, htcp, hrun]
 
+/-! ## What `advance` leaves (spec side) -/
+
+/-- Finishing lookups one after another keeps the lookups with none of
+their handles. -/
+theorem foldl_finish_lookups (g : DnsEngine.State → DnsEngine.Pending → DnsEngine.Result) :
+    ∀ (es : List DnsEngine.Pending) (acc : DnsEngine.State),
+      (es.foldl (fun acc p => DnsEngine.finish acc p (g acc p)) acc).lookups =
+        acc.lookups.filter (fun x => es.all fun p => x.request.handle != p.request.handle)
+  | [], acc => by simp
+  | p :: es, acc => by
+    rw [List.foldl_cons, foldl_finish_lookups g es]
+    simp only [DnsEngine.finish, DnsEngine.clearQueries, DnsEngine.enqueue, List.filter_filter,
+      List.all_cons]
+    congr 1
+    funext x
+    rw [Bool.and_comm]
+
+/-- After `advance`, every lookup is before its deadline and has work
+left: the spec finishes every other one. `Service` then services each
+of them (`service_spec`'s premise). -/
+theorem advance_live (cfg : DnsEngine.Config) (s : DnsEngine.State) (elapsed : Nat) :
+    ∀ q ∈ (DnsEngine.advance cfg s elapsed).lookups,
+      (DnsEngine.advance cfg s elapsed).now < q.request.deadline ∧ 0 < q.remaining := by
+  intro q hq
+  have hnow : (DnsEngine.advance cfg s elapsed).now = s.now + elapsed := by
+    simp only [DnsEngine.advance, DnsEngine.expireAsked]
+    exact foldl_finishOne_now _ _
+  rw [hnow]
+  simp only [DnsEngine.advance, DnsEngine.expireAsked] at hq
+  rw [foldl_finish_lookups] at hq
+  obtain ⟨hmem, hall⟩ := List.mem_filter.mp hq
+  have hnot : ¬ (decide (q.request.deadline ≤ s.now + elapsed) || q.remaining == 0) = true := by
+    intro hexp
+    have hqe : q ∈ s.lookups.filter (fun p =>
+        decide (p.request.deadline ≤ s.now + elapsed) || p.remaining == 0) :=
+      List.mem_filter.mpr ⟨hmem, hexp⟩
+    have := List.all_eq_true.mp hall q hqe
+    simp at this
+  simp only [Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq, not_or] at hnot
+  omega
+
 /-! ## The pass over the lookups -/
 
 theorem usize_lt_of_val {x y : Usize} (h : x.val < y.val) : x < y := by scalar_tac
@@ -215,7 +256,26 @@ theorem service_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
   simp only [bind_ok, loopOut]
   rfl
 
+/-- The first half of `Transition.tick`: `Dns::advance` then
+`Dns::service` reach a state related to a `mid` with
+`Service cfg (advance cfg s elapsed).lookups (advance cfg s elapsed) mid`,
+the first premise of the spec's tick. The clock bound is the machine
+limit of owner decision 1. -/
+theorem advance_service_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) (elapsed : U64)
+    (hclock : st.now.val + elapsed.val < clockLimit) :
+    ∃ st1 st2 mid, tick.Dns.advance st elapsed = ok st1 ∧ tick.Dns.service st1 = ok st2 ∧
+      DnsEngine.Service cfg (DnsEngine.advance cfg s elapsed.val).lookups
+        (DnsEngine.advance cfg s elapsed.val) mid ∧
+      Rel cfg st2 mid ∧ DnsEngine.retainedCredits mid ≤ cfg.maxRetained := by
+  obtain ⟨st1, hadv, h1, bound1⟩ := advance_spec h bound elapsed hclock
+  obtain ⟨st2, mid, hsvc, hserv, h2, _, bound2⟩ :=
+    service_spec h1 bound1 (advance_live cfg s elapsed.val)
+  exact ⟨st1, st2, mid, hadv, hsvc, hserv, h2, bound2⟩
+
 end DnsEngineRust
 
 #print axioms DnsEngineRust.service_one_spec
 #print axioms DnsEngineRust.service_spec
+#print axioms DnsEngineRust.advance_live
+#print axioms DnsEngineRust.advance_service_spec
