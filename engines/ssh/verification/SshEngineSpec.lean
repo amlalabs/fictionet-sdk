@@ -449,6 +449,16 @@ def offerValid (c : Config) (epoch : Nat) : Prop :=
   (∀ a ∈ k.macC2S ++ k.macS2C, a ∈ c.algorithms.mac ∧ (Ssh.macAlgOf a).isSome = true) ∧
   (∀ a ∈ k.compC2S ++ k.compS2C, a ∈ c.algorithms.compression ∧ (a = «name» "none" ∨ a = «name» "zlib"))
 
+/-- The documented maximum of every table limit, 2^20 entries. Each limit
+sizes a table the engine lays out once, one slot per entry, so a limit
+the machine cannot address is not a configuration. Trusted growth the
+spec does not bound (a channel's requests awaiting the peer's reply, the
+forwardings) has no such limit. -/
+def Config.TableBounds (c : Config) : Prop :=
+  c.inboxLimit ≤ 1048576 ∧ c.noticeLimit ≤ 1048576 ∧ c.transportLimit ≤ 1048576 ∧
+  c.outputLimit ≤ 1048576 ∧ c.readyLimit ≤ 1048576 ∧ c.globalLimit ≤ 1048576 ∧
+  c.requestLimit ≤ 1048576 ∧ c.channelLimit ≤ 1048576 ∧ c.bufferLimit ≤ 1048576
+
 /-- RFC 4253 sections 4.2, 6-9, RFC 4252 sections 4-9, RFC 4254 section 5.2: every epoch has
 a valid allowed offer; algorithms and host keys may change at rekey, while receive
 advertisements remain valid for live channels. The normalization functions implement RFC
@@ -474,7 +484,7 @@ def Config.Valid (c : Config) : Prop :=
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
   0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit ∧ 0 < c.outputLimit ∧
   c.requestLimit + 1 ≤ c.readyLimit ∧
-  0 < c.channelLimit ∧ 0 < c.bufferLimit
+  0 < c.channelLimit ∧ 0 < c.bufferLimit ∧ c.TableBounds
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -1223,8 +1233,9 @@ def receiveRequestReply (c : Config) (s : State) (ch : Channel) (accepted : Bool
 /-- RFC 4254 sections 4, 5.4: bound undecided channel requests at their
 failure response. A zero capacity refuses at once; false want-reply produces
 no response and no refused request takes effect. `process` waits before a
-request that would find the queue full (`requestFull`), so the last branch,
-which refuses the oldest to keep reply order, is not reached by a step. -/
+request that would find the queue full (`requestFull`), so a step always
+finds room (`Capacity.Requests.process_never_evicts`); the last branch is
+only there to make the function total. -/
 def queueChannelRequest (c : Config) (s : State) (ch : Channel)
     (reply : Bool) (request : ChanReq) : State :=
   let pending : PendingRequest := ⟨reply, request⟩
@@ -1234,13 +1245,7 @@ def queueChannelRequest (c : Config) (s : State) (ch : Channel)
     { s with
       requestsIn := fun id => if id = ch.localId then s.requestsIn id ++ [pending] else s.requestsIn id,
       notices := s.notices ++ [.request ch.localId request] }
-  else match s.requestsIn ch.localId with
-    | [] => s
-    | oldest :: tail =>
-      { s with
-        requestsIn := fun id => if id = ch.localId then tail ++ [pending] else s.requestsIn id,
-        ready := s.ready ++ requestReply ch.peer oldest.wantReply false,
-        notices := s.notices ++ [.request ch.localId request] }
+  else s
 
 /-- RFC 4254 sections 5-8: process only established channels. Data after EOF or CLOSE and
 overflowing WINDOW_ADJUST are peer errors. Crossed input after our CLOSE is still
@@ -1276,22 +1281,16 @@ def receiveChannel (c : Config) (s : State) (ch : Channel) (m : Message) : State
 /-- RFC 4254 section 4: retain the request for the application's decision.
 A zero capacity refuses immediately and a false want-reply produces no
 packet. `process` waits before a request that would find the queue full
-(`requestFull`), so the last branch, which refuses the oldest first to keep
-reply order, is not reached by a step. No forwarding operation is performed
-by a refusal. -/
+(`requestFull`), so a step always finds room
+(`Capacity.Requests.process_never_evicts`); the last branch is only there to
+make the function total. No forwarding operation is performed by a refusal. -/
 def queueGlobal (c : Config) (s : State) (reply : Bool) (request : GlobalReq) : State :=
   let q : PendingGlobal := ⟨reply, request⟩
   if c.globalLimit = 0 then
     { s with ready := s.ready ++ (if reply then [.requestFailure] else []) }
   else if s.globalIn.length < c.globalLimit then
     { s with globalIn := s.globalIn ++ [q], notices := s.notices ++ [.global request] }
-  else match s.globalIn with
-    | [] => s
-    | oldest :: tail =>
-      { s with
-        globalIn := tail ++ [q],
-        ready := s.ready ++ (if oldest.wantReply then [.requestFailure] else []),
-        notices := s.notices ++ [.global request] }
+  else s
 
 /-- RFC 4254 sections 4-7: all higher service messages handled by this engine. Unknown
 requests are queued for an ordered failure, never answered with UNIMPLEMENTED. Other
@@ -1627,19 +1626,23 @@ def bufferFull (c : Config) (s : State) : Bool :=
     | _ => false
   | [] => false
 
-/-- RFC 4254 sections 4 and 5.4: the oldest packet is a request the
-application would decide while its queue is full: a global request with
-`globalLimit` undecided, or a channel request with a reply (not a notice) on
-an open, not closing channel with `requestLimit` undecided. Processing waits
-until the application answers the oldest. The application answers by
-position (`answerGlobal`, `answerRequest`), so evicting a request it was
-shown would let its answer apply to a later request it has not seen. -/
+/-- RFC 4254 sections 4 and 5.4: the oldest packet is a request `process`
+would queue for the application while its queue is full: admitted for the
+connection service while it is active, and either a global request with
+`globalLimit` undecided, or a channel request that is not a notice on a
+confirmed channel that has not received or sent CLOSE, with `requestLimit`
+undecided. Processing waits until the application answers the oldest. The
+application answers by position (`answerGlobal`, `answerRequest`), so
+evicting a request it was shown would let its answer apply to a later
+request it has not seen. A request `process` would refuse as a protocol
+error (not admitted, or for a closed or unconfirmed channel) never waits:
+its disconnect stays enabled. -/
 def requestFull (c : Config) (s : State) : Bool :=
   match s.inbox with
-  | p :: _ => match p.packet.message with
+  | p :: _ => p.serviceAllowed && connectionActive s && match p.packet.message with
     | .globalRequest _ _ => decide (0 < c.globalLimit ∧ c.globalLimit ≤ s.globalIn.length)
     | .channelRequest id _ r => match channel s id with
-      | some ch => !ch.closing && !isNotice r &&
+      | some ch => !ch.receivedClose && ch.confirmed && !ch.closing && !isNotice r &&
           decide (0 < c.requestLimit ∧ c.requestLimit ≤ (s.requestsIn id).length)
       | none => false
     | _ => false

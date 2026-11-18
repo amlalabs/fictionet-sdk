@@ -498,6 +498,8 @@ structure Agrees (st : engine.Settings) (c : SshSpec.Config) : Prop where
 /-- Machine bounds on the trusted settings: every table limit is at most
 `engine.LIMIT_MAX` (2^20), so each table the constructor allocates, one
 slot per entry, can be laid out in memory (`Settings::addressable`). The
+spec's `Config.Valid` states the same bound (`Config.TableBounds`), so every
+valid configuration meets it (`limits_of_valid`). The
 entries the spec reserves past a limit (two for terminal failure, three
 for an exchange) then stay far below the largest `usize`. -/
 structure Limits (st : engine.Settings) : Prop where

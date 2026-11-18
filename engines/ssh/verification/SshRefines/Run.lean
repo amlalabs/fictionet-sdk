@@ -132,17 +132,13 @@ def settings : engine.Settings :=
   { auth_timeout := 600000#u64, max_failures := 20#u64, receive_window := 65536#u32,
     receive_max_packet := 32755#u32, inbox_limit := 32#usize, notice_limit := 32#usize,
     transport_limit := 32#usize, output_limit := 32#usize, ready_limit := 64#usize,
-    global_limit := 32#usize, request_limit := 32#usize, channel_limit := 1#usize,
+    global_limit := 1#usize, request_limit := 1#usize, channel_limit := 1#usize,
     buffer_limit := 1#usize }
 
 theorem agrees : Agrees settings config := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem offer_lengths : (config.offer 0).kexAlgs.length ≤ 2 ^ 32 - 1 := by decide
-
-/-- Every table limit is at most `engine.LIMIT_MAX`. -/
-theorem limits : Limits settings := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp only [settings] <;> scalar_tac
 
 theorem laws : Laws bytesInst worldInst model config () := by
   have cookie : ∀ i, (config.crypto.cookie i).length = 16 := config_valid.2.2.2.2.1
@@ -253,7 +249,7 @@ theorem run_example :
       SshSpec.Transition config (view model config s₄) .drainNotice
         (SshRefines.observation model config o₅) (view model config s₅) := by
   obtain ⟨s₀, hnew, r₀, _⟩ := new_builds bytesInst worldInst accountsInst model config config_valid
-    settings () () laws agrees limits rfl
+    settings () () laws agrees rfl
   have init := r₀.view
   -- identify
   obtain ⟨s₁', hid⟩ := identify_enabled bytesInst worldInst accountsInst model config s₀ r₀.wf
@@ -314,7 +310,7 @@ theorem refusal_example :
         (view model config s₂) ∧
       view model config s₃ = view model config s₂ := by
   obtain ⟨s₀, hnew, r₀, _⟩ := new_builds bytesInst worldInst accountsInst model config config_valid
-    settings () () laws agrees limits rfl
+    settings () () laws agrees rfl
   have init := r₀.view
   obtain ⟨s₁', hid⟩ := identify_enabled bytesInst worldInst accountsInst model config s₀ r₀.wf
     r₀.agrees laws

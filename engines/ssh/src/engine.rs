@@ -51,7 +51,9 @@ pub struct Settings {
 /// table is allocated at setup with one slot per entry. With entries under
 /// 2 KiB (the engine's items are under 200 bytes for a handle-sized `B`),
 /// each table stays within `isize::MAX` bytes even on a 32-bit target, so
-/// allocating it cannot overflow. `Ssh::new` refuses larger limits.
+/// allocating it cannot overflow. This is the spec's documented maximum
+/// (`SshSpec.Config.TableBounds`, part of `Config.Valid`), so `Ssh::new`
+/// refuses exactly the settings the spec rules out.
 pub const LIMIT_MAX: usize = 1048576;
 
 impl Settings {
@@ -463,8 +465,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4253 sections 4.2, 6.4 (`SshSpec.initial`): nothing sent or
     /// received, no keys. Refuses settings the spec's `Config.Valid` rules
     /// out: a zero limit, or room for fewer replies than a channel close
-    /// can owe. Also refuses any limit past `LIMIT_MAX`, whose table could
-    /// not be allocated.
+    /// can owe, or any limit past `LIMIT_MAX` (`Config.TableBounds`).
     pub fn new(settings: Settings, services: W, store: A) -> Option<Self> {
         if settings.inbox_limit == 0 {
             return None;

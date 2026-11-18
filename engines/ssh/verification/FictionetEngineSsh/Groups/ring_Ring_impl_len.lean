@@ -11,7 +11,6 @@ public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_PendingGlobal
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.types_GlobalReq_Insts_CoreCloneClone_clone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -56,31 +55,16 @@ def connection.Ssh.queue_global
     else ok self
   else
     let i ← ring.Ring.impl.len self.global_in
-    let (r, r1) ←
-      if i >= self.settings.global_limit
-      then
-        do
-        let (o, r2) ← ring.Ring.pop self.global_in
-        match o with
-        | none => ok (self.ready, r2)
-        | some oldest =>
-          let r3 ←
-            if oldest.want_reply
-            then
-              do
-              let (_, r4) ←
-                ring.Ring.push self.ready types.Msg.RequestFailure
-              ok r4
-            else ok self.ready
-          ok (r3, r2)
-      else ok (self.ready, self.global_in)
-    let shown ←
-      types.GlobalReq.Insts.CoreCloneClone.clone
-        worldBytesInst.corecloneCloneInst request
-    let (_, r2) ←
-      ring.Ring.push r1 ({ want_reply := reply, request } :
-        engine.PendingGlobal B)
-    let (_, r3) ← ring.Ring.push self.notices (types.Notice.Global shown)
-    ok { self with ready := r, notices := r3, global_in := r2 }
+    if i >= self.settings.global_limit
+    then ok self
+    else
+      let shown ←
+        types.GlobalReq.Insts.CoreCloneClone.clone
+          worldBytesInst.corecloneCloneInst request
+      let (_, r) ←
+        ring.Ring.push self.global_in ({ want_reply := reply, request } :
+          engine.PendingGlobal B)
+      let (_, r1) ← ring.Ring.push self.notices (types.Notice.Global shown)
+      ok { self with notices := r1, global_in := r }
 
 end fictionet_engine_ssh

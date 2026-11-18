@@ -10,7 +10,6 @@ public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.engine_PendingRequest
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.ring_Ring_impl_len
 public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.types_ChanReq_Insts_CoreCloneClone_clone
@@ -68,33 +67,19 @@ def connection.Ssh.queue_channel_request
            ok { self with channels := s }
     else
       let i ← ring.Ring.impl.len ch.requests_in
-      let (r, r1) ←
-        if i >= self.settings.request_limit
-        then
-          do
-          let (o1, r2) ← ring.Ring.pop ch.requests_in
-          match o1 with
-          | none => ok (self.ready, r2)
-          | some oldest =>
-            let r3 ←
-              if oldest.want_reply
-              then
-                do
-                let m ← connection.request_reply B Clause1_Num ch.peer false
-                let (_, r4) ← ring.Ring.push self.ready m
-                ok r4
-              else ok self.ready
-            ok (r3, r2)
-        else ok (self.ready, ch.requests_in)
-      let shown ←
-        types.ChanReq.Insts.CoreCloneClone.clone
-          worldBytesInst.corecloneCloneInst request
-      let (_, r2) ←
-        ring.Ring.push r1 ({ want_reply := reply, request } :
-          engine.PendingRequest B)
-      let (_, r3) ←
-        ring.Ring.push self.notices (types.Notice.Request ch.id shown)
-      let s := get_mut_back (some { ch with requests_in := r2 })
-      ok { self with ready := r, notices := r3, channels := s }
+      if i >= self.settings.request_limit
+      then let s := get_mut_back o
+           ok { self with channels := s }
+      else
+        let shown ←
+          types.ChanReq.Insts.CoreCloneClone.clone
+            worldBytesInst.corecloneCloneInst request
+        let (_, r) ←
+          ring.Ring.push ch.requests_in ({ want_reply := reply, request } :
+            engine.PendingRequest B)
+        let (_, r1) ←
+          ring.Ring.push self.notices (types.Notice.Request ch.id shown)
+        let s := get_mut_back (some { ch with requests_in := r })
+        ok { self with notices := r1, channels := s }
 
 end fictionet_engine_ssh

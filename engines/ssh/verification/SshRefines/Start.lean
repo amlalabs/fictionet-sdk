@@ -4,10 +4,11 @@ import SshRefines.Steps
 
 `new_starts`: `engine.Ssh.new` returns normally for every setting, and
 builds exactly when `SettingsValid` holds: the numeric part of the spec's
-`Config.Valid` plus `Limits`, the machine bound that every table limit is at
-most `engine.LIMIT_MAX`, so each table `new` allocates can be laid out.
-A built engine stands for `SshSpec.initial c`. Under a valid configuration
-whose settings meet `Limits` it always builds (`new_builds`). -/
+`Config.Valid`, whose `Config.TableBounds` is `Limits`, the bound that every
+table limit is at most `engine.LIMIT_MAX`, so each table `new` allocates can
+be laid out. A built engine stands for `SshSpec.initial c`. Under every
+valid configuration it builds (`new_builds`); the spec and the engine accept
+the same configurations. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ssh
@@ -26,10 +27,23 @@ def SettingsValid (st : engine.Settings) : Prop :=
     0 < st.output_limit.val ∧ st.request_limit.val < st.ready_limit.val ∧
     0 < st.channel_limit.val ∧ 0 < st.buffer_limit.val ∧ Limits st
 
+/-- The spec's table bounds (`Config.TableBounds`, part of `Config.Valid`)
+are the engine's `Limits`. -/
+theorem limits_of_valid {st : engine.Settings} {c : SshSpec.Config} (ag : Agrees st c)
+    (valid : c.Valid) : Limits st := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := valid
+  obtain ⟨inbox, notice, transport, output, ready, global, request, channel, buffer⟩ := bounds
+  exact ⟨by rw [← ag.inboxLimit]; exact inbox, by rw [← ag.noticeLimit]; exact notice,
+    by rw [← ag.transportLimit]; exact transport, by rw [← ag.outputLimit]; exact output,
+    by rw [← ag.readyLimit]; exact ready, by rw [← ag.globalLimit]; exact global,
+    by rw [← ag.requestLimit]; exact request, by rw [← ag.channelLimit]; exact channel,
+    by rw [← ag.bufferLimit]; exact buffer⟩
+
 theorem settingsValid_of_valid {st : engine.Settings} {c : SshSpec.Config} (ag : Agrees st c)
-    (valid : c.Valid) (limits : Limits st) : SettingsValid st := by
+    (valid : c.Valid) : SettingsValid st := by
+  have limits := limits_of_valid ag valid
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, inbox, notice, transport, output, ready,
-    channel, buffer⟩ := valid
+    channel, buffer, _⟩ := valid
   rw [ag.inboxLimit] at inbox
   rw [ag.noticeLimit] at notice
   rw [ag.transportLimit] at transport
@@ -238,13 +252,13 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
 /-- Under a valid configuration the constructor always builds. -/
 theorem new_builds (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accounts A B)
     (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid) (st : engine.Settings) (w : W)
-    (store : A) (laws : Laws bi wi m c w) (ag : Agrees st c) (limits : Limits st)
+    (store : A) (laws : Laws bi wi m c w) (ag : Agrees st c)
     (accounts : m.accounts store = c.accounts) :
     ∃ s, engine.Ssh.new bi wi ai st w store = ok (some s) ∧
       Rel m c s (SshSpec.initial c) ∧ s.world = w := by
   obtain ⟨r, hr, hm⟩ := new_starts bi wi ai m c st w store laws ag accounts
   cases r with
-  | none => exact absurd (settingsValid_of_valid ag valid limits) hm
+  | none => exact absurd (settingsValid_of_valid ag valid) hm
   | some s => exact ⟨s, hr, hm.2⟩
 
 end SshRefines
