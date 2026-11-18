@@ -24,6 +24,7 @@ public import FictionetEngineHttp3.Groups.Id
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.holds_stream
 public import FictionetEngineHttp3.Groups.queued
+public import FictionetEngineHttp3.Groups.is_ignored
 public import FictionetEngineHttp3.Groups.critical_kind
 public import FictionetEngineHttp3.Groups.quiet_kind
 public import FictionetEngineHttp3.Groups.cause_valid
@@ -458,24 +459,14 @@ def Http3.retire_stream
     match o1 with
     | none => ok (false, self)
     | some row =>
-      let (k, ignored) ←
-        match row.kind with
-        | Kind.Prefix => ok (Kind.Prefix, false)
-        | Kind.Request => ok (Kind.Request, false)
-        | Kind.Control => ok (Kind.Control, false)
-        | Kind.Encoder => ok (Kind.Encoder, false)
-        | Kind.Decoder => ok (Kind.Decoder, false)
-        | Kind.PushPrefix => ok (Kind.PushPrefix, false)
-        | Kind.Ignored => ok (Kind.Ignored, true)
-      let b ← critical_kind k
+      let ignored ← is_ignored row.kind
+      let b ← critical_kind row.kind
       let b1 ← Http3.is_server self
       if (((¬ row.receiving_open) && (¬ row.sending_open)) && (¬ b)) && (b1
         || ignored)
       then
         let (_, t) ← fictionet_core.table.Table.remove self.rows «at»
-        let self1 ←
-          Http3.forget_row { self with rows := t } stream
-            { row with kind := k }
+        let self1 ← Http3.forget_row { self with rows := t } stream row
         ok (true, self1)
       else ok (false, self)
 

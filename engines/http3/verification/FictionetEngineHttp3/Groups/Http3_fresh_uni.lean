@@ -5,6 +5,7 @@ public import FictionetEngineHttp3.Groups.VARINT_MAX
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.holds_stream
 public import FictionetEngineHttp3.Groups.Http3
+public import FictionetEngineHttp3.Groups.Http3_absent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,10 +34,7 @@ def Http3.fresh_uni
   let parity ← if b
                  then ok 2#u64
                  else ok 3#u64
-  let o ← Http3.find self stream
-  let absent ← match o with
-                 | none => ok true
-                 | some _ => ok false
+  let absent ← Http3.absent self stream
   let i ← VARINT_MAX
   let b1 ← holds_stream self.available_uni stream
   let i1 ← stream % 4#u64

@@ -7,9 +7,10 @@ public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.Event
+public import FictionetEngineHttp3.Groups.is_qpack
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.holds_some
-public import FictionetEngineHttp3.Groups.Http3_has_vacancy
+public import FictionetEngineHttp3.Groups.Http3_absent
 public import FictionetEngineHttp3.Groups.Http3_dispatched
 public import FictionetEngineHttp3.Groups.Http3_command_first
 public import FictionetEngineHttp3.Groups.Http3_missing
@@ -57,16 +58,12 @@ def Http3.open_qpack
   (self : Http3 ROWS LOWER UPPER) (kind : Critical) :
   Result (Bool × (Http3 ROWS LOWER UPPER))
   := do
-  let qpack ←
-    match kind with
-    | Critical.Control => ok false
-    | Critical.Encoder => ok true
-    | Critical.Decoder => ok true
-  let b ← holds_some self.local_control
-  let b1 ← Http3.missing self kind
-  let b2 ← holds_any_request self.opening
-  let b3 ← holds_any_request self.application_uni
-  if (((qpack && b) && b1) && (¬ b2)) && (¬ b3)
+  let b ← is_qpack kind
+  let b1 ← holds_some self.local_control
+  let b2 ← Http3.missing self kind
+  let b3 ← holds_any_request self.opening
+  let b4 ← holds_any_request self.application_uni
+  if (((b && b1) && b2) && (¬ b3)) && (¬ b4)
   then let self1 ← Http3.request_critical self kind
        ok (true, self1)
   else ok (false, self)

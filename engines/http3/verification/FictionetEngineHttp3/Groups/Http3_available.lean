@@ -8,6 +8,7 @@ public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.same_request
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.holds_some
+public import FictionetEngineHttp3.Groups.Http3_absent
 public import FictionetEngineHttp3.Groups.Http3_pending
 public import FictionetEngineHttp3.Groups.Http3_dispatched
 @[expose] public section
@@ -53,14 +54,11 @@ def Http3.application_opened
     match request.direction with
     | Direction.Bidi => ok (Direction.Bidi, 0#u64)
     | Direction.Uni => ok (Direction.Uni, 2#u64)
-  let o ← Http3.find self stream
-  let absent ← match o with
-                 | none => ok true
-                 | some _ => ok false
-  let o1 ← Http3.pending self direction
-  let b1 ← holds_request o1 request
-  let o2 ← Http3.available self direction
-  let b2 ← holds_some o2
+  let absent ← Http3.absent self stream
+  let o ← Http3.pending self direction
+  let b1 ← holds_request o request
+  let o1 ← Http3.available self direction
+  let b2 ← holds_some o1
   let i ← VARINT_MAX
   let i1 ← stream % 4#u64
   let i2 ← base + offset
@@ -70,7 +68,7 @@ def Http3.application_opened
     let b3 ← Http3.dispatched self request
     if b3
     then
-      let (o3, o4, o5, o6) ←
+      let (o2, o3, o4, o5) ←
         match direction with
         | Direction.Bidi =>
           ok (none, self.application_uni, some stream, self.available_uni)
@@ -81,10 +79,10 @@ def Http3.application_opened
           {
             self
               with
-              application_bidi := o3,
-              application_uni := o4,
-              available_bidi := o5,
-              available_uni := o6
+              application_bidi := o2,
+              application_uni := o3,
+              available_bidi := o4,
+              available_uni := o5
           } (Upper.Allocated request stream)
       ok (true, self1)
     else ok (false, self)

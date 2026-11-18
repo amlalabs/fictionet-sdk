@@ -6,6 +6,7 @@ public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.holds_stream
 public import FictionetEngineHttp3.Groups.Http3
+public import FictionetEngineHttp3.Groups.Http3_absent
 public import FictionetEngineHttp3.Groups.Http3_available
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,20 +32,17 @@ def Http3.abandon_allocation
   (self : Http3 ROWS LOWER UPPER) (direction : Direction) (stream : Std.U64) :
   Result (Bool × (Http3 ROWS LOWER UPPER))
   := do
-  let o ← Http3.find self stream
-  let absent ← match o with
-                 | none => ok true
-                 | some _ => ok false
-  let o1 ← Http3.available self direction
-  let b ← holds_stream o1 stream
+  let absent ← Http3.absent self stream
+  let o ← Http3.available self direction
+  let b ← holds_stream o stream
   if b && absent
   then
-    let (o2, o3) ←
+    let (o1, o2) ←
       match direction with
       | Direction.Bidi => ok (none, self.available_uni)
       | Direction.Uni => ok (self.available_bidi, none)
     let self1 ←
-      Http3.command { self with available_bidi := o2, available_uni := o3 }
+      Http3.command { self with available_bidi := o1, available_uni := o2 }
         (Lower.Reset stream Error.NoError)
     ok (true, self1)
   else ok (false, self)

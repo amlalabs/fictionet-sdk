@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.Critical
+public import FictionetEngineHttp3.Groups.is_uni
 public import FictionetEngineHttp3.Groups.same_request
 public import FictionetEngineHttp3.Groups.critical_of_ticket
 public import FictionetEngineHttp3.Groups.Http3
@@ -52,18 +53,15 @@ def Http3.critical_opened
   (stream : Std.U64) :
   Result (Bool × (Http3 ROWS LOWER UPPER))
   := do
-  let (d, uni) ←
-    match request.direction with
-    | Direction.Bidi => ok (Direction.Bidi, false)
-    | Direction.Uni => ok (Direction.Uni, true)
-  let b ← holds_request self.opening { request with direction := d }
-  let b1 ← Http3.missing self kind
-  let b2 ← Http3.fresh_uni self stream
-  let b3 ← Http3.has_vacancy self
-  if ((((b && (request.epoch = self.epoch)) && uni) && b1) && b2) && b3
+  let b ← holds_request self.opening request
+  let b1 ← is_uni request.direction
+  let b2 ← Http3.missing self kind
+  let b3 ← Http3.fresh_uni self stream
+  let b4 ← Http3.has_vacancy self
+  if ((((b && (request.epoch = self.epoch)) && b1) && b2) && b3) && b4
   then
-    let b4 ← Http3.dispatched self { request with direction := d }
-    if b4
+    let b5 ← Http3.dispatched self request
+    if b5
     then let self1 ← Http3.startup self kind stream
          ok (true, self1)
     else ok (false, self)
