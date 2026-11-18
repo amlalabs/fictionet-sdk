@@ -1,9 +1,10 @@
 import FictionetEngineTls
 import Queue
+import Timers
 import TlsEngineSpec
 
 open Aeneas Aeneas.Std Result
-open fictionet_engine_tls.transport
+open fictionet_engine_tls transport
 
 namespace TlsRust.TransportProofs
 
@@ -48,7 +49,7 @@ theorem transport_starts (live : S → TlsEngine.State → Prop) (proto : E → 
   · simp [Transport.new, notSmall, start]
   · exact ⟨clock.symm, rfl, rfl, initial⟩
 
-private theorem push_terminal (rust : Transport S E N) (q : fictionet_core.queue.Queue (Effect E) N)
+theorem push_terminal (rust : Transport S E N) (q : fictionet_core.queue.Queue (Effect E) N)
     (items : List (Effect E)) (held : QueueProofs.Holds q items) (item : Effect E)
     (room : items.length < N.val) :
     ∃ q', Transport.push_terminal rust q item = ok q' ∧ QueueProofs.Holds q' (items ++ [item]) := by
@@ -345,5 +346,73 @@ theorem ticks_do_not_establish_obligation (w : TlsEngine.Codec) (k : TlsEngine.C
     simp [TlsEngine.LocalTurn, tickRun, client]
   obtain ⟨_, _, progresses⟩ := obligated.1 0 rfl rfl turn (by simp [tickRun])
   simp [tickRun] at progresses
+
+private def zeroTickRun (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
+    (supported : TlsEngine.Supported w k cfg) : TlsEngine.Run w k cfg where
+  states _ := (TlsEngine.initial cfg).connection
+  inputs _ := .tick 0
+  effects _ := []
+  supported := supported
+  initial := rfl
+  step _ := by
+    simpa [TlsEngine.initial] using (TlsEngine.Step.tick (w := w) (k := k) (cfg := cfg)
+      (TlsEngine.initial cfg).connection 0)
+
+private theorem zero_tick_stays {P : Type} {T : Usize} (rust : Transport (Session S P T) E N)
+    (session : Session S P T) (read : rust.read = .Open session)
+    (empty : session.tickets.deadlines.len = 0#usize) :
+    TransportSessionEN.tick rust 0#u64 = ok (true, rust) := by
+  have added := U64.checked_add_bv_spec rust.now_ms 0#u64
+  have clock : U64.checked_add rust.now_ms 0#u64 = some rust.now_ms := by
+    cases h : U64.checked_add rust.now_ms 0#u64 with
+    | none => simp only [h] at added; scalar_tac
+    | some now =>
+      simp only [h] at added
+      have same : now = rust.now_ms := by scalar_tac
+      simp [same]
+  have pop : fictionet_core.timers.TimerTable.pop_due session.tickets.deadlines rust.now_ms =
+      ok (none, session.tickets.deadlines) := by
+    simp [fictionet_core.timers.TimerTable.pop_due, empty]
+  have unmodified : { rust with read := .Open session } = rust := by
+    cases rust
+    simp_all
+  simp [TransportSessionEN.tick, clock, read, lift, tickets.Tickets.expire,
+    tickets.Tickets.remove_due, pop, unmodified]
+
+/-- The translated initial client can keep taking enabled zero ticks at a
+fixed representable clock. Thus the scheduling gap is independent of clock
+overflow, even under the Rust clock contract. -/
+theorem zero_tick_scheduler_counterexample :
+    let cfg := TlsEngine.HandshakeExample.config
+    let w := TlsEngine.HandshakeExample.codec
+    let k := TlsEngine.HandshakeExample.crypto
+    ∃ (session : Session Unit Unit 4#usize) (rust : Transport (Session Unit Unit 4#usize) Unit 16#usize),
+      tickets.Tickets.new Unit 4#usize = ok session.tickets ∧
+      Transport.new Unit 16#usize session 0#u64 = ok (some rust) ∧
+      Represents (fun _ => startLive ()) fixtureEffect cfg rust (TlsEngine.initial cfg) ∧
+      TransportSessionEN.tick rust 0#u64 = ok (true, rust) ∧
+      ∃ run : TlsEngine.Run w k cfg,
+        (∀ n, run.states n = (TlsEngine.initial cfg).connection ∧ run.inputs n = .tick 0) ∧
+        ¬ TlsEngine.Obligation w k cfg run := by
+  dsimp only
+  obtain ⟨rows, rs, _⟩ := TableProofs.new_spec Unit Unit 4#usize
+  obtain ⟨deadlines, made, empty, _⟩ := TimersProofs.new_spec 4#usize 4#usize
+  let cache : tickets.Tickets Unit 4#usize := ⟨rows, deadlines, Array.repeat 4#usize 0#usize, 0#usize⟩
+  let session : Session Unit Unit 4#usize := ⟨(), cache⟩
+  obtain ⟨rust, started, read, related⟩ := transport_starts (N := 16#usize)
+    (fun _ : Session Unit Unit 4#usize => startLive ()) fixtureEffect
+    TlsEngine.HandshakeExample.config session 0#u64 rfl rfl (by decide) rfl
+  have emptyTimers : session.tickets.deadlines.len = 0#usize := by
+    change deadlines.len = 0#usize
+    scalar_tac
+  refine ⟨session, rust, by simp [tickets.Tickets.new, rs, made, session, cache], started, related,
+    zero_tick_stays rust session read emptyTimers, zeroTickRun _ _ _ TlsEngine.HandshakeExample.supported,
+    fun _ => ⟨rfl, rfl⟩, ?_⟩
+  intro obligated
+  have client : TlsEngine.HandshakeExample.config.side = .client := rfl
+  obtain ⟨_, _, progress⟩ := obligated.1 0 rfl rfl
+    (by simp [zeroTickRun, TlsEngine.initial, TlsEngine.LocalTurn, client])
+    (by simp [zeroTickRun, TlsEngine.initial])
+  simp [zeroTickRun, TlsEngine.initial] at progress
 
 end TlsRust.TransportProofs

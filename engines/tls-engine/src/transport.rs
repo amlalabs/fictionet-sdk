@@ -20,9 +20,9 @@ pub enum Effect<E> {
 /// state, including traffic keys. Fatal termination drops it and replaces
 /// the effect queue. A read end after close_notify keeps the write half live.
 pub struct Transport<S, E, const N: usize> {
-    read: ReadState<S>,
+    pub(crate) read: ReadState<S>,
     now_ms: u64,
-    output: Queue<Effect<E>, N>,
+    pub(crate) output: Queue<Effect<E>, N>,
 }
 
 impl<S, E, const N: usize> Transport<S, E, N> {
@@ -43,6 +43,13 @@ impl<S, E, const N: usize> Transport<S, E, N> {
 
     pub fn read_state(&self) -> &ReadState<S> {
         &self.read
+    }
+
+    pub(crate) fn live_mut(&mut self) -> Option<&mut S> {
+        match &mut self.read {
+            ReadState::Open(state) | ReadState::Closed(state) => Some(state),
+            ReadState::Failed => None,
+        }
     }
 
     /// Remaining queue capacity for a nonterminal transition. Fatal
@@ -106,7 +113,7 @@ impl<S, E, const N: usize> Transport<S, E, N> {
         self.read = ReadState::Failed;
     }
 
-    fn push_terminal(&self, output: &mut Queue<Effect<E>, N>, effect: Effect<E>) {
+    pub(crate) fn push_terminal(&self, output: &mut Queue<Effect<E>, N>, effect: Effect<E>) {
         match output.push(effect) {
             Ok(()) => (),
             Err(_) => unreachable!("terminal effects fit in a fresh queue"),

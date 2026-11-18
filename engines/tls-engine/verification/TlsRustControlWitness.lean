@@ -1,4 +1,5 @@
 import TlsRustExporter
+import TlsRustAlerts
 import TlsTicketExample
 import Timers
 
@@ -36,6 +37,91 @@ private theorem queueStart (sess : LiveSession) :
       m.read = .Open sess ∧ m.now_ms = 0#u64 ∧ QueueProofs.Holds m.output [] := by
   obtain ⟨q, run, held⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
   exact ⟨⟨.Open sess, 0#u64, q⟩, by simp [Transport.new, run], rfl, rfl, held⟩
+
+private def noInstalledKey : record.Aead Empty where
+  expansion key := nomatch key
+  «seal» key := nomatch key
+  «open» key := nomatch key
+
+private abbrev WriteSession := Session (Connection Own (write.Write Empty Unit)) Unit 4#usize
+private abbrev AlertMachine := Alerts.Endpoint Own Empty Unit Unit Unit 4#usize 16#usize
+
+private theorem drain_head {c : TlsEngine.State} {item : TlsEngine.Effect} {pending : List TlsEngine.Effect}
+    {obs : TlsEngine.Observation} {after : TlsEngine.Endpoint}
+    (step : TlsEngine.Transition codec crypto config ⟨c, item :: pending⟩ .drain obs after) :
+    obs = .output (some item) := by
+  cases step
+  rfl
+
+/-- Start the translated transport on the supported client fixture, take
+internal failure with the initial plaintext key, and drain its fatal alert. -/
+theorem initial_internal_failure_witness :
+    ∃ (sess : WriteSession) (initial next drained : AlertMachine),
+      Progress.new Own .Client = ok sess.state.progress ∧
+      exporter.Exporters.new = ok sess.state.exporters ∧
+      tickets.Tickets.new Unit 4#usize = ok sess.tickets ∧
+      Transport.new (Output Unit) 16#usize sess 0#u64 = ok (some initial) ∧
+      write.TransportSessionConnectionBWritePTOutputN.internal_failure noInstalledKey initial = ok (true, next) ∧
+      (∃ target, TlsEngine.Transition codec crypto config (TlsEngine.initial config)
+        (.input .internalFailure) .silent target ∧ target.connection.failed = true) ∧
+      ∃ out, Transport.Insts.Fictionet_coreSourceEffect.next next = ok (some out, drained) ∧
+        TransportProofs.effect (output fixtureEffect) out = .wire [21, 3, 3, 0, 2, 2, 80] := by
+  let rest : write.Write Empty Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun out cache c => out.canceled = c.writeCanceled ∧ vecBytes out.fragment = c.outgoingFragment ∧
+      cache.len.val = c.tickets.length
+  obtain ⟨cache, ticketStart, empty⟩ := setupTickets
+  let sess : WriteSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
+    ⟨.Plaintext, false, alloc.vec.Vec.new U8, ()⟩⟩, cache⟩
+  have start : Live view rest config sess (TlsEngine.initial config).connection := by
+    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, rfl, rfl, empty⟩
+    · intro impossible
+      cases impossible
+    · intro impossible
+      exact (impossible rfl).elim
+  obtain ⟨initial, built, read, related⟩ := TransportProofs.transport_starts (N := 16#usize)
+    (Live view rest config) (output fixtureEffect) config sess 0#u64 rfl rfl (by decide) start
+  have plain : Alerts.PlainOrClosed config initial (TlsEngine.initial config).connection := by
+    rw [Alerts.PlainOrClosed, read]
+    exact fun _ => ⟨rfl, rfl⟩
+  let wire := codec.recordBytes ⟨21, 0x0303, Tls.alertG.enc ⟨2, 80⟩⟩
+  let target : TlsEngine.Endpoint := ⟨TlsEngine.erase (TlsEngine.initial config).connection,
+    [.wire wire, .log 80, .failed 80, .closeWrite]⟩
+  have legal : TlsEngine.Transition codec crypto config (TlsEngine.initial config)
+      (.input .internalFailure) .silent target := by
+    apply TlsEngine.Transition.input _ _ _ _ .internalFailure
+    · apply TlsEngine.Step.internalFailure _ _ _ rfl
+      apply TlsEngine.Abort.alert _ (TlsEngine.initial config).connection _ _ rfl
+      exact TlsEngine.SendRecord.plain _ 21 _ 0x0303 rfl (by decide) (by decide)
+        (Or.inl rfl) (by simp [TlsEngine.SendContentOk, Tls.alertG])
+    · decide
+  rcases Alerts.internal_failure_step_plain_or_closed codec crypto services noInstalledKey related plain with
+    ⟨next, found, ran, step, final⟩ | ⟨_, notEnabled⟩
+  · have exactTarget : found = target := by
+      cases step with
+      | input _ _ _ _ _ moved _ =>
+        cases moved with
+        | internalFailure =>
+          rename_i aborted
+          cases aborted with
+          | alert _ _ _ _ sent =>
+            cases sent with
+            | plain => simp_all [target, wire, TlsEngine.initial]
+            | encrypted => simp_all [TlsEngine.recordTraffic, TlsEngine.initial]
+          | closed => simp_all [TlsEngine.initial]
+          | exhausted => simp_all [TlsEngine.initial, TlsEngine.recordTraffic]
+    subst found
+    obtain ⟨out, drained, _, popped, move, _⟩ := TransportProofs.drain_step
+      (Live view rest config) (output fixtureEffect) codec crypto config next target final
+    have observed : out.map (TransportProofs.effect (output fixtureEffect)) = some (.wire wire) :=
+      TlsEngine.Observation.output.inj (drain_head move)
+    cases out with
+    | none => cases observed
+    | some item =>
+      refine ⟨sess, initial, next, drained, rfl, rfl, ticketStart, built, ran, ⟨target, legal, rfl⟩,
+        item, popped, ?_⟩
+      have exactWire : wire = [21, 3, 3, 0, 2, 2, 80] := by decide +kernel
+      exact (Option.some.inj observed).trans (congrArg TlsEngine.Effect.wire exactWire)
+  · exact (notEnabled target legal).elim
 
 /-- Before the first ClientHello the translated entry point refuses CCS,
 with the exact constructor state. -/
@@ -76,13 +162,6 @@ private theorem hello_view : view heldHello = codec.encode (.clientHello clientH
   decide +kernel
 
 private def ccsSlice : Slice U8 := Slice.from CCS_RECORD.val (by rw [CCS_RECORD.property]; scalar_tac)
-
-private theorem drained_ccs {seen : TlsEngine.Observation} {target : TlsEngine.Endpoint}
-    (move : TlsEngine.Transition codec crypto config
-      ⟨afterHello, [.wire (CCS_RECORD.val.map byte)]⟩ .drain seen target) :
-    seen = .output (some (.wire (CCS_RECORD.val.map byte))) := by
-  cases move
-  rfl
 
 /-- With the spec fixture's first ClientHello retained, execute the
 translated CCS entry point and FIFO drain. The resulting bytes are also
@@ -132,7 +211,7 @@ theorem ccs_witness :
     obtain ⟨got, drained, _, pop, move, _⟩ := TransportProofs.drain_step
       (Live view rest config) (output fixtureEffect) codec crypto config next _ related
     have seen : got.map (TransportProofs.effect (output fixtureEffect)) =
-        some (.wire (CCS_RECORD.val.map byte)) := TlsEngine.Observation.output.inj (drained_ccs move)
+        some (.wire (CCS_RECORD.val.map byte)) := TlsEngine.Observation.output.inj (drain_head move)
     refine ⟨initial, next, drained, got, taken, pop, seen, legal, ?_⟩
     apply WP.spec_mono (decode_agrees ccsSlice)
     intro parsed agrees

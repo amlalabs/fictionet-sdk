@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTls.Groups.record_FrameError
+public import FictionetEngineTls.Groups.record_FrameError_Insts_CoreCmpPartialEqFrameError_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

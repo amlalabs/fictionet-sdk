@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 fictionet-core = { path = "../../core" }
+fictionet-proto-tls = { path = "../../protocols/tls" }
 
 [dev-dependencies]
 fictionet-crypto = { path = "../../crypto" }

@@ -35,6 +35,10 @@ def ExportKeys (keys : exporter.Exporters) (state : TlsEngine.State) : Prop :=
 
 def vecBytes (v : alloc.vec.Vec U8) : Tls.Bytes := v.val.map byte
 
+def alertBytes : record.AlertRecord → Tls.Bytes
+  | .Plaintext v => v.val.map byte
+  | .Protected v => vecBytes v
+
 def Live (octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes)
     (rest : S → tickets.Tickets P T → TlsEngine.State → Prop) (cfg : TlsEngine.Config)
     (rust : Session (Connection B S) P T) (state : TlsEngine.State) : Prop :=
@@ -49,6 +53,8 @@ def Live (octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes)
 def output (other : E → TlsEngine.Effect) : Output E → TlsEngine.Effect
   | .ChangeCipherSpec => .wire (CCS_RECORD.val.map byte)
   | .Exported bytes early => .exported (vecBytes bytes) early
+  | .Alert alert => .wire (alertBytes alert)
+  | .Log code => .log (byte code)
   | .Protocol e => other e
 
 def Related (octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes)
@@ -298,5 +304,47 @@ theorem admit_record (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     have failed : c.failed = true := congrArg TlsEngine.State.failed read
     exact ⟨.Ignored, by simp [TransportSessionConnectionPTOutputN.admit_record, Transport.read_state, h],
       ignored (Or.inl failed)⟩
+
+/-- Admission and outer framing use the same owned input. A blocked or
+ignored record never reaches the decoder. A complete record retains its
+owner and reports the exact raw header. -/
+theorem frame_record_agrees (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (rep : Related octets rest other cfg rust spec)
+    (buffer : core.convert.AsRef B (Slice U8)) (wire : fictionet_core.piece.Piece B)
+    (visible : Slice U8)
+    (view : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref buffer wire = ok visible) :
+    ∃ framed, TransportSessionConnectionPTOutputN.frame_record buffer rust wire = ok framed ∧
+    match framed with
+    | .Ignored => TlsEngine.Transition w k cfg spec (.input (.record (bytes visible))) .silent spec
+    | .Blocked returned => returned = wire ∧ ∀ target,
+        ¬ TlsEngine.Transition w k cfg spec (.input (.record (bytes visible))) .silent target
+    | .Malformed alert => spec.connection.failed = false ∧ spec.connection.readClosed = false ∧
+        TlsEngine.ReadsRecords cfg spec.connection ∧ TlsEngine.decodeRecord (bytes visible) = .error (byte alert)
+    | .Complete header returned => returned = wire ∧ spec.connection.failed = false ∧
+        spec.connection.readClosed = false ∧ TlsEngine.ReadsRecords cfg spec.connection ∧
+        header.length.val = (bytes visible).length - 5 ∧ TlsEngine.decodeRecord (bytes visible) =
+          .ok ⟨byte header.kind, UInt16.ofNat header.version.val, (bytes visible).drop 5⟩ := by
+  obtain ⟨admitted, run, correct⟩ := admit_record w k rep wire (bytes visible)
+  cases admitted with
+  | Ignored => exact ⟨.Ignored, by simp [TransportSessionConnectionPTOutputN.frame_record, run], correct⟩
+  | Blocked returned =>
+    exact ⟨.Blocked returned, by simp [TransportSessionConnectionPTOutputN.frame_record, run], correct⟩
+  | Read returned =>
+    obtain ⟨owner, running, readOpen, reads⟩ := correct
+    subst returned
+    obtain ⟨outcome, decoded, exactFrame, exactLength⟩ := ok_of_spec (decode_agrees visible)
+    cases outcome with
+    | Ok header =>
+      exact ⟨.Complete header wire,
+        by simp [TransportSessionConnectionPTOutputN.frame_record, run, view, decoded],
+        rfl, running, readOpen, reads, exactLength header rfl, exactFrame.symm⟩
+    | Err failure =>
+      cases failure
+      · exact ⟨.Malformed 22#u8,
+          by simp [TransportSessionConnectionPTOutputN.frame_record, run, view, decoded],
+          running, readOpen, reads, exactFrame.symm⟩
+      · exact ⟨.Malformed 50#u8,
+          by simp [TransportSessionConnectionPTOutputN.frame_record, run, view, decoded],
+          running, readOpen, reads, exactFrame.symm⟩
 
 end TlsRust.Control

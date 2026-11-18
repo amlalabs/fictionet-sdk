@@ -1,5 +1,6 @@
 //! Record framing and protection (RFC 8446, sections 5.1–5.5).
 
+use alloc::{vec, vec::Vec};
 use fictionet_core::Piece;
 
 pub const HEADER: usize = 5;
@@ -49,7 +50,8 @@ pub fn decode(wire: &[u8]) -> Result<Header, FrameError> {
 /// buffer intact, so the receiver can try a different traffic key when the
 /// early-data rules permit it.
 pub trait Aead {
-    const EXPANSION: usize;
+    /// Length added by this installed cipher and suite.
+    fn expansion(&self) -> usize;
 
     fn seal(&self, nonce: &[u8; NONCE], wire: &mut [u8], inner: usize);
     fn open(&self, nonce: &[u8; NONCE], wire: &mut [u8], inner: usize) -> bool;
@@ -79,6 +81,27 @@ pub struct Opened {
     pub content: usize,
 }
 
+pub enum AlertRecord {
+    Plaintext([u8; 7]),
+    Protected(Vec<u8>),
+}
+
+/// The regular write direction. Alerts always use this direction, even
+/// while a separate early-data write key is installed.
+pub enum WriteKey<A> {
+    Plaintext,
+    Protected(Traffic<A>),
+}
+
+impl<A: Aead> WriteKey<A> {
+    pub fn alert(&mut self, level: u8, description: u8) -> Option<AlertRecord> {
+        match self {
+            Self::Plaintext => Some(AlertRecord::Plaintext([21, 3, 3, 0, 2, level, description])),
+            Self::Protected(direction) => direction.protect_alert(level, description),
+        }
+    }
+}
+
 /// One direction's installed key. All checks preceding an encryption
 /// refusal leave the caller's record buffer and the sequence unchanged.
 pub struct Traffic<A> {
@@ -92,7 +115,7 @@ pub struct Traffic<A> {
 
 impl<A: Aead> Traffic<A> {
     pub fn new(aead: A, iv: [u8; NONCE], write_limit: UsageLimit) -> Option<Self> {
-        let expansion = A::EXPANSION;
+        let expansion = aead.expansion();
         if expansion > EXPANSION_LIMIT {
             return None;
         }
@@ -111,6 +134,19 @@ impl<A: Aead> Traffic<A> {
             None
         } else {
             Some(self.sequence)
+        }
+    }
+
+    fn protect_alert(&mut self, level: u8, description: u8) -> Option<AlertRecord> {
+        if !self.write_available(21) {
+            return None;
+        }
+        let mut wire = vec![0; HEADER + 3 + self.expansion];
+        wire[HEADER] = level;
+        wire[HEADER + 1] = description;
+        match self.seal(21, &mut wire, 2, 0) {
+            Ok(_) => Some(AlertRecord::Protected(wire)),
+            Err(_) => unreachable!("the alert fits an available traffic key"),
         }
     }
 

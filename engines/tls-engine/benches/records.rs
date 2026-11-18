@@ -7,7 +7,7 @@ use fictionet_core::{Source, Time, byte_stream::octets::Octets};
 use fictionet_crypto::{Aead as CryptoAead, Aes128Gcm};
 use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
 use fictionet_engine_tls::exporter::{Digest, ExportKey, Exporters, Hash};
-use fictionet_engine_tls::handshake::Reassembly;
+use fictionet_engine_tls::handshake::{Epoch, MessageFragment, Reassembly, Receiver};
 use fictionet_engine_tls::record::{Aead, HEADER, NONCE, Traffic, UsageLimit};
 use fictionet_engine_tls::tickets::{Lifetime, Tickets};
 use fictionet_engine_tls::transport::{Effect, Session, Transport};
@@ -40,7 +40,9 @@ static ALLOCATOR: CountAllocations = CountAllocations;
 struct Aes(Aes128Gcm);
 
 impl Aead for Aes {
-    const EXPANSION: usize = 16;
+    fn expansion(&self) -> usize {
+        16
+    }
 
     fn seal(&self, nonce: &[u8; NONCE], record: &mut [u8], inner: usize) {
         let (aad, body) = record.split_at_mut(HEADER);
@@ -62,7 +64,9 @@ impl Aead for Aes {
 struct NoCipher;
 
 impl Aead for NoCipher {
-    const EXPANSION: usize = 16;
+    fn expansion(&self) -> usize {
+        16
+    }
 
     fn seal(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) {}
 
@@ -72,9 +76,10 @@ impl Aead for NoCipher {
 }
 
 fn roundtrips<A: Aead>(cipher: A, peer: A, content: usize, iterations: u64) {
+    let expansion = cipher.expansion();
     let mut send = Traffic::new(cipher, [9; NONCE], UsageLimit::Records(1 << 23)).unwrap();
     let mut recv = Traffic::new(peer, [9; NONCE], UsageLimit::Records(1 << 23)).unwrap();
-    let mut record = vec![121; HEADER + content + 1 + A::EXPANSION];
+    let mut record = vec![121; HEADER + content + 1 + expansion];
     let started = Instant::now();
     let before = ALLOCATIONS.load(Ordering::Relaxed);
     for _ in 0..iterations {
@@ -109,6 +114,43 @@ fn reassemble(iterations: u64) {
         "{} bytes per reassembly descriptor",
         size_of::<Reassembly>()
     );
+}
+
+fn parse_hello<const SPLIT: bool>(iterations: u64) {
+    let mut hello = vec![1, 0, 0, 0, 3, 3];
+    hello.extend_from_slice(&[0; 32]);
+    hello.extend_from_slice(&[0, 0, 2, 0x13, 1, 1, 0]);
+    hello.extend_from_slice(&[
+        0, 65, 0, 43, 0, 3, 2, 3, 4, 0, 13, 0, 4, 0, 2, 8, 7, 0, 10, 0, 4, 0, 2, 0, 29, 0, 51, 0,
+        38, 0, 36, 0, 29, 0, 32,
+    ]);
+    hello.extend_from_slice(&[7; 32]);
+    hello[3] = (hello.len() - 4) as u8;
+    let mut rx = Receiver::new(Vec::with_capacity(hello.len()));
+    let started = Instant::now();
+    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    for _ in 0..iterations {
+        if SPLIT {
+            let (first, last) = black_box(&hello[..]).split_at(2);
+            let a = black_box(&mut rx)
+                .next_message(first, 0, Epoch::Plaintext)
+                .unwrap();
+            let b = black_box(&mut rx)
+                .next_message(last, 0, Epoch::Plaintext)
+                .unwrap();
+            assert!(matches!(a, MessageFragment::Pending));
+            assert!(matches!(black_box(b), MessageFragment::Assembled { .. }));
+            rx.clear();
+        } else {
+            let message = black_box(&mut rx)
+                .next_message(black_box(&hello), 0, Epoch::Plaintext)
+                .unwrap();
+            assert!(matches!(black_box(message), MessageFragment::Direct { .. }));
+        }
+    }
+    print_measurement(started, before, iterations);
+    println!("{} bytes per ClientHello", hello.len());
+    println!("{} bytes per handshake receiver", size_of::<Receiver>());
 }
 
 fn ticket_lifetime(now: u64, material: u64) -> Lifetime {
@@ -247,6 +289,8 @@ fn main() {
         ),
         "record" => roundtrips(NoCipher, NoCipher, size, iterations),
         "reassembly" => reassemble(iterations),
+        "hello" => parse_hello::<false>(iterations),
+        "hello-split" => parse_hello::<true>(iterations),
         "tickets" => tickets::<false>(iterations),
         "ticket-replace" => tickets::<true>(iterations),
         "ccs" => compatibility_ccs(iterations),

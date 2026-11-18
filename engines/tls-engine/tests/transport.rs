@@ -1,7 +1,11 @@
 use fictionet_core::{Holds, Piece, Source, byte_stream::octets::Octets};
-use fictionet_engine_tls::control::{Connection, Output, Progress, RecordAdmission, Side};
+use fictionet_engine_tls::control::{
+    Connection, FramedRecord, Output, Progress, RecordAdmission, Side,
+};
+use fictionet_engine_tls::record::{Aead, AlertRecord, NONCE, Traffic, UsageLimit, WriteKey};
 use fictionet_engine_tls::tickets::Tickets;
 use fictionet_engine_tls::transport::{Effect, ReadState, Session, Transport};
+use fictionet_engine_tls::write::Write;
 
 #[test]
 fn unauthenticated_read_end_replaces_pending_output() {
@@ -117,4 +121,132 @@ fn records_wait_for_client_finished_without_losing_the_owner() {
     assert_eq!(wire.as_ref().as_ptr(), backing);
     t.close_read();
     assert!(matches!(t.admit_record(wire), RecordAdmission::Ignored));
+}
+
+#[test]
+fn admitted_records_keep_the_raw_type_and_return_the_decode_alert() {
+    let t = Transport::<_, Output<()>, 6>::new(
+        Session {
+            state: Connection {
+                progress: Progress::<Vec<u8>>::new(Side::Server),
+                exporters: Default::default(),
+                state: (),
+            },
+            tickets: Tickets::<(), 0>::new(),
+        },
+        0,
+    )
+    .unwrap();
+    let bytes = vec![254, 3, 1, 0, 1, 90];
+    let backing = bytes.as_ptr();
+    assert!(matches!(t.frame_record(Piece::new(bytes)),
+        FramedRecord::Complete { header, wire } if header.kind == 254 && wire.as_ref().as_ptr() == backing));
+    assert!(matches!(
+        t.frame_record(Piece::new(vec![23, 3, 3, 65, 1])),
+        FramedRecord::Malformed(22)
+    ));
+    assert!(matches!(
+        t.frame_record(Piece::new(vec![23, 3, 3, 0, 1])),
+        FramedRecord::Malformed(50)
+    ));
+}
+
+struct NoCipher;
+
+impl Aead for NoCipher {
+    fn expansion(&self) -> usize {
+        0
+    }
+
+    fn seal(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) {}
+
+    fn open(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) -> bool {
+        true
+    }
+}
+
+type Endpoint =
+    Transport<Session<Connection<&'static [u8], Write<NoCipher, ()>>, (), 0>, Output<u8>, 6>;
+
+fn endpoint(key: WriteKey<NoCipher>) -> Endpoint {
+    Transport::new(
+        Session {
+            state: Connection {
+                progress: Progress::new(Side::Server),
+                exporters: Default::default(),
+                state: Write {
+                    key,
+                    canceled: false,
+                    fragment: vec![1, 2],
+                    state: (),
+                },
+            },
+            tickets: Tickets::new(),
+        },
+        0,
+    )
+    .unwrap()
+}
+
+#[test]
+fn cancel_and_close_preserve_fifo_and_close_only_the_write_half() {
+    let mut t = endpoint(WriteKey::Plaintext);
+    for n in 0..5 {
+        assert!(t.emit(Output::Protocol(n)).is_ok());
+    }
+    assert!(!t.close());
+    assert!(t.cancel());
+    assert!(!t.close());
+    for n in 0..5 {
+        assert!(matches!(t.next(), Some(Effect::Protocol(Output::Protocol(i))) if i == n));
+    }
+    assert!(t.close());
+    assert!(matches!(
+        t.next(),
+        Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
+            21, 3, 3, 0, 2, 1, 90
+        ]))))
+    ));
+    assert!(matches!(
+        t.next(),
+        Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
+            21, 3, 3, 0, 2, 1, 0
+        ]))))
+    ));
+    assert!(matches!(t.next(), Some(Effect::CloseWrite)));
+    assert!(!t.cancel());
+    assert!(
+        matches!(t.read_state(), ReadState::Open(session) if session.state.progress.write_closed && session.state.state.canceled && session.state.state.fragment.is_empty())
+    );
+    assert!(t.internal_failure());
+    assert!(matches!(t.next(), Some(Effect::Protocol(Output::Log(80)))));
+    assert!(matches!(t.next(), Some(Effect::Failed(80))));
+    assert!(t.next().is_none());
+}
+
+#[test]
+fn internal_failure_replaces_a_full_queue_and_uses_the_regular_key() {
+    let key = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(1)).unwrap();
+    let mut t = endpoint(WriteKey::Protected(key));
+    for n in 0..6 {
+        assert!(t.emit(Output::Protocol(n)).is_ok());
+    }
+    assert!(t.internal_failure());
+    assert!(!t.internal_failure());
+    assert!(matches!(t.next(),
+        Some(Effect::Protocol(Output::Alert(AlertRecord::Protected(wire)))) if wire == [23, 3, 3, 0, 3, 2, 80, 21]));
+    assert!(matches!(t.next(), Some(Effect::Protocol(Output::Log(80)))));
+    assert!(matches!(t.next(), Some(Effect::Failed(80))));
+    assert!(matches!(t.next(), Some(Effect::CloseWrite)));
+    assert!(t.next().is_none());
+
+    let key = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(1)).unwrap();
+    let mut t = endpoint(WriteKey::Protected(key));
+    assert!(t.cancel());
+    assert!(!t.close());
+    assert!(t.internal_failure());
+    assert!(matches!(t.next(), Some(Effect::Protocol(Output::Log(80)))));
+    assert!(matches!(t.next(), Some(Effect::Failed(80))));
+    assert!(matches!(t.next(), Some(Effect::CloseWrite)));
+    assert!(t.next().is_none());
 }
