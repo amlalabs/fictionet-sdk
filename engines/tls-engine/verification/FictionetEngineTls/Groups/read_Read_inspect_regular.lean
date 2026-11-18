@@ -6,6 +6,7 @@ public import FictionetEngineTls.Groups.handshake_Epoch
 public import FictionetEngineTls.Groups.record_UsageLimit
 public import FictionetEngineTls.Groups.read_EarlyReception
 public import FictionetEngineTls.Groups.read_OpenedWith
+public import FictionetEngineTls.Groups.read_BodyCheck
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.record_ProtectError
 public import FictionetEngineTls.Groups.record_INNER_LIMIT

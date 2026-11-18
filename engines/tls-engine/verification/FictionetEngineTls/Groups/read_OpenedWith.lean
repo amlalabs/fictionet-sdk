@@ -49,10 +49,17 @@ structure read.ReadyRecord (B : Type _) where
   content : read.RecordContent
   wire : fictionet_core.piece.Piece B
 
-/-- [fictionet_engine_tls::read::{fictionet_engine_tls::read::ReadyRecord<B>}::into_wire]:
+/-- [fictionet_engine_tls::read::{fictionet_engine_tls::read::ReadyRecord<B>}::content]:
     Source: 'engines/tls-engine/src/read.rs'
     Visibility: public -/
-def read.ReadyRecord.into_wire
+def read.ReadyRecord.impl.content
+  {B : Type _} (self : read.ReadyRecord B) : Result read.RecordContent := do
+  ok self.content
+
+/-- [fictionet_engine_tls::read::{fictionet_engine_tls::read::ReadyRecord<B>}::into_opened_buffer]:
+    Source: 'engines/tls-engine/src/read.rs'
+    Visibility: public -/
+def read.ReadyRecord.into_opened_buffer
   {B : Type _} (self : read.ReadyRecord B) :
   Result (fictionet_core.piece.Piece B)
   := do
@@ -82,13 +89,5 @@ inductive read.RecordDelivery (B : Type _) where
 | Taken : read.RecordDelivery B
 | Blocked : fictionet_core.piece.Piece B → read.RecordDelivery B
 | Ready : read.ReadyRecord B → read.RecordDelivery B
-
-/-- [fictionet_engine_tls::read::BodyCheck]
-    Source: 'engines/tls-engine/src/read.rs' -/
-@[discriminant isize]
-inductive read.BodyCheck where
-| Ready : read.RecordContent → read.BodyCheck
-| RejectedEarly : read.BodyCheck
-| Fatal : Std.U8 → read.BodyCheck
 
 end fictionet_engine_tls

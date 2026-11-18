@@ -225,7 +225,7 @@ theorem skip_after_server_hello_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto
         (TlsEngine.nonce w k spec.connection spec.connection.read info)
         (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment = none) :
     ∃ next target,
-      TransportSessionConnectionBWriteAReadPTOutputN.skip_after_server_hello inst rust width = ok (.Taken, next) ∧
+      TransportSessionConnectionBWriteAReadPTOutputN.skip_after_server_hello inst rust width = ok next ∧
       TlsEngine.Transition w k cfg spec (.input (.record wire)) .silent target ∧
       Control.Related octets (ReadRest cfg (SkipRest cfg rest)) other cfg next target := by
   obtain ⟨s, openState, _⟩ := open_projection rep active opened

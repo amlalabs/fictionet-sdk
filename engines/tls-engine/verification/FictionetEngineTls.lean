@@ -42,6 +42,8 @@ public import FictionetEngineTls.Groups.read_EarlyReception
 public import FictionetEngineTls.Groups.read_Protection
 public import FictionetEngineTls.Groups.read_EarlyRecord
 public import FictionetEngineTls.Groups.read_OpenedWith
+public import FictionetEngineTls.Groups.read_RecordScratch
+public import FictionetEngineTls.Groups.read_BodyCheck
 public import FictionetEngineTls.Groups.read_Read_protection
 public import FictionetEngineTls.Groups.record_PLAINTEXT_LIMIT
 public import FictionetEngineTls.Groups.read_Read_spend_skip_budget

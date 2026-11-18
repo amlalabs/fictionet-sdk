@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsMutSliceU8_as_mut
+public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
 public import FictionetEngineTls.Groups.exporter_Hash
 public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.record_Header
@@ -11,6 +12,8 @@ public import FictionetEngineTls.Groups.transport_ReadState
 public import FictionetEngineTls.Groups.read_EarlyReception
 public import FictionetEngineTls.Groups.read_EarlyRecord
 public import FictionetEngineTls.Groups.read_OpenedWith
+public import FictionetEngineTls.Groups.read_RecordScratch
+public import FictionetEngineTls.Groups.read_BodyCheck
 public import FictionetEngineTls.Groups.read_Read_spend_skip_budget
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.read_Read_inspect_regular
@@ -43,15 +46,14 @@ def read.TransportSessionConnectionBWriteAReadPTOutputN.reject_checked_body
   (self : transport.Transport (transport.Session (control.Connection B
   (write.Write A (read.Read A S))) P T) (control.Output E) N) (alert : Std.U8)
   :
-  Result ((read.RecordDelivery B) × (transport.Transport (transport.Session
-    (control.Connection B (write.Write A (read.Read A S))) P T) (control.Output
-    E) N))
+  Result (transport.Transport (transport.Session (control.Connection B
+    (write.Write A (read.Read A S))) P T) (control.Output E) N)
   := do
   let (b, self1) ←
     write.TransportSessionConnectionBWritePTOutputN.abort recordAeadInst self
       alert
   massert b
-  ok (read.RecordDelivery.Taken, self1)
+  ok self1
 
 /-- [fictionet_engine_tls::read::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, S>>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::skip_after_server_hello]:
     Source: 'engines/tls-engine/src/read.rs' -/
@@ -61,9 +63,8 @@ def read.TransportSessionConnectionBWriteAReadPTOutputN.skip_after_server_hello
   (self : transport.Transport (transport.Session (control.Connection B
   (write.Write A (read.Read A S))) P T) (control.Output E) N)
   (ciphertext_bytes : Std.Usize) :
-  Result ((read.RecordDelivery B) × (transport.Transport (transport.Session
-    (control.Connection B (write.Write A (read.Read A S))) P T) (control.Output
-    E) N))
+  Result (transport.Transport (transport.Session (control.Connection B
+    (write.Write A (read.Read A S))) P T) (control.Output E) N)
   := do
   let (o, live_mut_back) ← transport.Transport.live_mut self
   match o with
@@ -74,19 +75,17 @@ def read.TransportSessionConnectionBWriteAReadPTOutputN.skip_after_server_hello
     match result with
     | read.EarlyRecord.ForDelivery => fail panic
     | read.EarlyRecord.Skipped =>
-      let self1 :=
-        live_mut_back (some
-          {
-            session
-              with
-              state :=
-                {
-                  session.state
-                    with
-                    state := { session.state.state with state := r }
-                }
-          })
-      ok (read.RecordDelivery.Taken, self1)
+      ok (live_mut_back (some
+        {
+          session
+            with
+            state :=
+              {
+                session.state
+                  with
+                  state := { session.state.state with state := r }
+              }
+        }))
     | read.EarlyRecord.LimitExceeded =>
       let self1 :=
         live_mut_back (some
@@ -130,11 +129,15 @@ def read.TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body
       let wire1 := as_mut_back s1
       ok (read.RecordDelivery.Ready { content, wire := wire1 }, self)
     | read.BodyCheck.RejectedEarly =>
-      read.TransportSessionConnectionBWriteAReadPTOutputN.skip_after_server_hello
-        recordAeadInst self header.length
+      let self1 ←
+        read.TransportSessionConnectionBWriteAReadPTOutputN.skip_after_server_hello
+          recordAeadInst self header.length
+      ok (read.RecordDelivery.Taken, self1)
     | read.BodyCheck.Fatal alert =>
-      read.TransportSessionConnectionBWriteAReadPTOutputN.reject_checked_body
-        recordAeadInst self alert
+      let self1 ←
+        read.TransportSessionConnectionBWriteAReadPTOutputN.reject_checked_body
+          recordAeadInst self alert
+      ok (read.RecordDelivery.Taken, self1)
   | transport.ReadState.Closed _ => fail panic
   | transport.ReadState.Failed => fail panic
 
@@ -165,5 +168,79 @@ def
     read.TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body
       recordAeadInst coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self1 header wire1
+
+/-- [fictionet_engine_tls::read::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, S>>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::preview_checked_body]:
+    Source: 'engines/tls-engine/src/read.rs' -/
+def read.TransportSessionConnectionBWriteAReadPTOutputN.preview_checked_body
+  {B : Type _} {A : Type _} {S : Type _} {P : Type _} {E : Type _} {T :
+  Std.Usize} {N : Std.Usize} (recordAeadInst : record.Aead A)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (self : transport.Transport (transport.Session (control.Connection B
+  (write.Write A (read.Read A S))) P T) (control.Output E) N)
+  (header : record.Header) (wire : fictionet_core.piece.Piece B)
+  (scratch : read.RecordScratch) :
+  Result ((read.PreviewResult B) × (transport.Transport (transport.Session
+    (control.Connection B (write.Write A (read.Read A S))) P T) (control.Output
+    E) N))
+  := do
+  let original ←
+    fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
+      coreconvertAsRefBSliceU8Inst wire
+  let i := Slice.len original
+  let (record, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+      scratch.bytes { start := 0#usize, «end» := i }
+  let record1 ←
+    core.slice.Slice.copy_from_slice core.marker.CopyU8 record original
+  let rs ← transport.Transport.read_state self
+  match rs with
+  | transport.ReadState.Open session =>
+    let (verdict, record2) ←
+      read.Read.inspect_body recordAeadInst session.state.state.state header
+        record1
+    match verdict with
+    | read.BodyCheck.Ready content =>
+      let v := index_mut_back record2
+      ok (read.PreviewResult.Ready
+        { original := wire, scratch := { bytes := v }, content }, self)
+    | read.BodyCheck.RejectedEarly =>
+      let self1 ←
+        read.TransportSessionConnectionBWriteAReadPTOutputN.skip_after_server_hello
+          recordAeadInst self header.length
+      let v := index_mut_back record2
+      ok (read.PreviewResult.Taken { bytes := v }, self1)
+    | read.BodyCheck.Fatal alert =>
+      let self1 ←
+        read.TransportSessionConnectionBWriteAReadPTOutputN.reject_checked_body
+          recordAeadInst self alert
+      let v := index_mut_back record2
+      ok (read.PreviewResult.Taken { bytes := v }, self1)
+  | transport.ReadState.Closed _ => fail panic
+  | transport.ReadState.Failed => fail panic
+
+/-- [fictionet_engine_tls::read::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, S>>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::preview_record]:
+    Source: 'engines/tls-engine/src/read.rs'
+    Visibility: public -/
+def read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record
+  {B : Type _} {A : Type _} {S : Type _} {P : Type _} {E : Type _} {T :
+  Std.Usize} {N : Std.Usize} (recordAeadInst : record.Aead A)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (self : transport.Transport (transport.Session (control.Connection B
+  (write.Write A (read.Read A S))) P T) (control.Output E) N)
+  (wire : fictionet_core.piece.Piece B) (scratch : read.RecordScratch) :
+  Result ((read.PreviewResult B) × (transport.Transport (transport.Session
+    (control.Connection B (write.Write A (read.Read A S))) P T) (control.Output
+    E) N))
+  := do
+  let (ri, self1) ←
+    read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open
+      recordAeadInst coreconvertAsRefBSliceU8Inst self wire
+  match ri with
+  | write.RecordIntake.Taken => ok (read.PreviewResult.Taken scratch, self1)
+  | write.RecordIntake.Blocked wire1 =>
+    ok (read.PreviewResult.Blocked wire1 scratch, self1)
+  | write.RecordIntake.Body header wire1 =>
+    read.TransportSessionConnectionBWriteAReadPTOutputN.preview_checked_body
+      recordAeadInst coreconvertAsRefBSliceU8Inst self1 header wire1 scratch
 
 end fictionet_engine_tls
