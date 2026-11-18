@@ -316,6 +316,17 @@ theorem engine_run {σ : Type} (engine : Interface.Engine σ)
     have rest := ih (engine.step state input).2 (.step state input reachable)
     exact first.trans rest
 
+/-- RFC 9113 section 5.1.1: across any run of a conforming engine, an identifier
+    already at or below an initiator's mark never becomes fresh again. -/
+theorem engine_run_not_fresh {σ : Type} (engine : Interface.Engine σ)
+    (obligations : Interface.Obligations engine) (cfg : Interface.Config) (state : σ)
+    (inputs : List Interface.Input) (reachable : engine.Reachable cfg state)
+    (d : Direction) {id : Nat}
+    (used : id ≤ (if d = .send then (engine.view state).engine.localHigh
+      else (engine.view state).engine.remoteHigh)) :
+    Fresh (engine.view (engine.run state inputs)).engine d id = false :=
+  (engine_run engine obligations cfg state inputs reachable).not_fresh d used
+
 /-- The existing protocol-width proof bounds the actual reachable markers;
     monotonicity never relies on capping or enumerating their numeric range. -/
 theorem reachable_high_bounds {σ : Type} (engine : Interface.Engine σ)

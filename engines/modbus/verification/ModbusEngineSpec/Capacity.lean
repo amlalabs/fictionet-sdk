@@ -194,7 +194,7 @@ def server (data : DataModel) : State :=
 
 theorem server_opened (c : Config) (data : DataModel) :
     Steps c (initial data) (server data) :=
-  .single ⟨_, _, .opened _ 0 0 502 1025 .server (by simp [initial]) c.transport.listens.1
+  .single ⟨_, _, .opened _ 0 0 502 1025 .server (by simp [initial, Admission.Unused]) c.transport.listens.1
     (by simpa [ConnectionRoom, initial] using c.transport.connectionPositive)⟩
 
 private theorem server_live (data : DataModel) : Open (server data) 0 .server := by
