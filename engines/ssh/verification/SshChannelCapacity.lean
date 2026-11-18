@@ -16,7 +16,8 @@ proves the bounds they are meant to give, for every state reachable from
   `channelLimit`;
 * `full_releases`: from a reachable state where `process` waits on a full
   buffer, a `read` of the oldest segment is enabled, after it the buffer is
-  no longer full, and `process` is enabled again under its other guards. -/
+  no longer full, and once the application drains the read's notice,
+  `process` is enabled again under the guards it had before the read. -/
 
 
 namespace SshSpec.Capacity.Channels
@@ -654,8 +655,11 @@ theorem bufferFull_cases {c : Config} {s : State} (full : bufferFull c s = true)
 
 /-- RFC 4254 sections 5.2, 6.6: when `process` waits because the oldest
 packet is data for a full channel, the application can read that channel's
-oldest segment; after the read the buffer is no longer full, and `process`
-is enabled again whenever its other guards hold. -/
+oldest segment; after the read the buffer is no longer full. The read
+queues a `.data` notice; once the application drains it, the notice queue
+is back to its length before the read, and `process` is enabled again
+whenever its other guards held before the read. No room is assumed after
+the read, so the release holds at every valid `noticeLimit`, 1 included. -/
 theorem full_releases {c : Config} {s : State} (valid : c.Valid)
     (reachable : Steps c (initial c) s) (full : bufferFull c s = true)
     (notices : noticeRoom c s) :
@@ -663,10 +667,18 @@ theorem full_releases {c : Config} {s : State} (valid : c.Valid)
       channel s id = some ch ∧ ch.localId = id ∧ ch.buffered = (kind, bytes) :: rest ∧
       EngineStep c s (.read id bytes.length) (readData s ch bytes.length) ∧
       bufferFull c (readData s ch bytes.length) = false ∧
+      EngineStep c (readData s ch bytes.length) .drainNotice
+        { readData s ch bytes.length with notices := (readData s ch bytes.length).notices.tail } ∧
+      bufferFull c
+        { readData s ch bytes.length with notices := (readData s ch bytes.length).notices.tail }
+        = false ∧
       (s.closed = false → processEnabled s = true → transportRoom c s → readyBatchRoom c s →
-        noticeRoom c (readData s ch bytes.length) →
-        EngineStep c (readData s ch bytes.length) .process
-          (process c (readData s ch bytes.length))) := by
+        EngineStep c
+          { readData s ch bytes.length with notices := (readData s ch bytes.length).notices.tail }
+          .process
+          (process c
+            { readData s ch bytes.length with
+              notices := (readData s ch bytes.length).notices.tail })) := by
   have inv := reachable_inv reachable
   have positive : 0 < c.bufferLimit := valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   obtain ⟨id, ch, known, fullLen, release⟩ := bufferFull_cases full
@@ -699,14 +711,48 @@ theorem full_releases {c : Config} {s : State} (valid : c.Valid)
     rw [hb] at len fullLen
     simp only [List.length_cons] at len fullLen ⊢
     omega
+  have queued : (readData s ch bytes.length).notices =
+      s.notices ++ [.data ch.localId kind (bytes.take bytes.length)] := by
+    unfold readData; rw [hb]; rfl
+  obtain ⟨first, tail, split⟩ : ∃ first tail,
+      (readData s ch bytes.length).notices = first :: tail := by
+    rw [queued]
+    cases hn : s.notices with
+    | nil => exact ⟨_, [], rfl⟩
+    | cons x xs => exact ⟨x, xs ++ _, rfl⟩
+  have drainedLen :
+      ((readData s ch bytes.length).notices.tail).length = s.notices.length := by
+    rw [List.length_tail, queued]; simp
+  have drainedFull : bufferFull c
+      { readData s ch bytes.length with notices := (readData s ch bytes.length).notices.tail }
+      = false := by
+    apply release _ same.2.1
+    intro ch' h'
+    have h'' : channel (readData s ch bytes.length) id = some ch' := h'
+    rw [after] at h''
+    cases h''
+    have len := seg.1
+    rw [hb] at len fullLen
+    simp only [List.length_cons] at len fullLen ⊢
+    omega
   refine ⟨id, ch, kind, bytes, rest, known, hid, hb,
     hid ▸ EngineStep.read s ch bytes.length kind bytes rest notices known' hb ⟨pos, le_refl _⟩,
-    notFull, fun live enabled room serviceRoom notices' => ?_⟩
-  refine EngineStep.process _ (by rw [same.1]; exact live)
-    (by unfold processEnabled at *; rw [same.2.1, same.2.2.1]; exact enabled)
-    (by unfold transportRoom at *; rw [same.2.2.2.1]; exact room)
-    (by unfold readyBatchRoom at *; rw [same.2.2.2.2]; exact serviceRoom)
-    notices' notFull
+    notFull, ?_, drainedFull, fun live enabled room serviceRoom => ?_⟩
+  · have drained : (readData s ch bytes.length).notices.tail = tail := by rw [split]; rfl
+    rw [drained]
+    exact .drainNotice _ first tail split
+  have live' : (readData s ch bytes.length).closed = false := by rw [same.1]; exact live
+  have enabled' : (!(readData s ch bytes.length).inbox.isEmpty &&
+      !(readData s ch bytes.length).auth.busy) = true := by
+    unfold processEnabled at enabled; rw [same.2.1, same.2.2.1]; exact enabled
+  have room' : (readData s ch bytes.length).transportReady.length < c.transportLimit := by
+    unfold transportRoom at room; rw [same.2.2.2.1]; exact room
+  have serviceRoom' :
+      (readData s ch bytes.length).ready.length + (c.requestLimit + 1) ≤ c.readyLimit := by
+    unfold readyBatchRoom at serviceRoom; rw [same.2.2.2.2]; exact serviceRoom
+  have notices' : ((readData s ch bytes.length).notices.tail).length < c.noticeLimit := by
+    unfold noticeRoom at notices; rw [drainedLen]; exact notices
+  exact EngineStep.process _ live' enabled' room' serviceRoom' notices' drainedFull
 
 #print axioms reachable_buffered
 #print axioms reachable_channels
