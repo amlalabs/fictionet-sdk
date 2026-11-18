@@ -1,5 +1,6 @@
 //! What a channel-data message costs through the engine:
-//! `engine <workload> <iterations>`.
+//! `engine <workload> <iterations>`, or `engine sizes` for the engine's and each
+//! queued item's size in bytes.
 //!
 //! Measure under `perf stat -e instructions:u` at R and 2R iterations and
 //! divide the difference by R: setup (key exchange, login, channel open)
@@ -380,8 +381,43 @@ fn setup(e: &mut Engine) -> u32 {
     id
 }
 
+/// The engine's and each queued item's size in bytes, with this benchmark's
+/// byte handle and world.
+fn sizes() {
+    use std::mem::size_of;
+    println!("Ssh: {}", size_of::<Ssh<Buf, Stand, Store>>());
+    println!("Msg: {}", size_of::<Msg<Buf, u64>>());
+    println!("Input: {}", size_of::<Input<Buf, u64>>());
+    println!("Notice: {}", size_of::<Notice<Buf>>());
+    println!(
+        "TransportOutput: {}",
+        size_of::<TransportOutput<Buf, u64, u64>>()
+    );
+    println!(
+        "Inbound: {}",
+        size_of::<fictionet_engine_ssh::Inbound<Buf, u64>>()
+    );
+    println!(
+        "Channel: {}",
+        size_of::<fictionet_engine_ssh::Channel<Buf>>()
+    );
+    println!(
+        "Opening: {}",
+        size_of::<fictionet_engine_ssh::Opening<Buf>>()
+    );
+    println!(
+        "Segment: {}",
+        size_of::<fictionet_engine_ssh::Segment<Buf>>()
+    );
+    println!("Buf: {}", size_of::<Buf>());
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("sizes") {
+        sizes();
+        return;
+    }
     let workload = args.get(1).map(String::as_str).unwrap_or("receive-1460");
     let iterations: u64 = args.get(2).and_then(|n| n.parse().ok()).unwrap_or(100_000);
     let (kind, size) = workload.split_once('-').expect("workload-size");
