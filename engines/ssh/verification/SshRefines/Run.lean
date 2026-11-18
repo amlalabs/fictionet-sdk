@@ -54,14 +54,14 @@ theorem config_supported : World.Supported config := by
   exact ⟨small _ length, fun x hx => small _ (each x hx)⟩
 
 /-- The configuration's world meets the laws for the example configuration. -/
-theorem laws : Laws octetsBytes (worldOf config) (modelOf config) config () :=
+theorem laws : Laws octetsBytes (worldOf config) accountsOf (modelOf config) config () :=
   laws_worldOf config config_valid config_supported
 
 /-- Identify is taken in a live, unidentified state with room. -/
 theorem identify_enabled {B N M A W : Type} (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
     (s : engine.Ssh B W A N M) (wf : Wf s) (ag : Agrees s.settings c)
-    (laws : Laws bi wi m c s.world) (live : s.closed = false) (once : s.identification_sent = false)
+    (laws : Laws bi wi ai m c s.world) (live : s.closed = false) (once : s.identification_sent = false)
     (room : (ringList s.output).length < c.outputLimit) :
     ∃ s', step.Ssh.step bi wi ai s .Identify = ok (some .None, s') := by
   obtain ⟨v, hv, _⟩ := laws.identification
