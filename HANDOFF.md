@@ -4,7 +4,9 @@ Branch `rebuild/engine-mptcp`, worktree `engine-mptcp`. Main
 `017a3e635c` was merged as `77106773bc` and main `3b1fbe3413`
 as `c1b934cade`. Main `efc79a8126` was merged as `50f3fd3e05`.
 Main `5d3e2f1069` was merged as `2243c9bd26`, bringing in the shared
-checksum optimization.
+checksum optimization. Main `eaa84bddbf` was merged as `185f365adf`,
+bringing in the shared receive buffer changes. `rebuild/lints` is
+still outside main's ancestry.
 The MPTCP spec branch `rebuild/deepfix-mptcp` is still at ancestor
 `ebdcb0ec0c`.
 
@@ -53,6 +55,20 @@ The MPTCP spec branch `rebuild/deepfix-mptcp` is still at ancestor
   [RFC 9293 §§3.1, 3.4, 3.8.5](https://www.rfc-editor.org/rfc/rfc9293.html#section-3.1) ·
   [RFC 7323 §2.3](https://www.rfc-editor.org/rfc/rfc7323.html#section-2.3) ·
   [RFC 8684 §3.3.1](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.1)
+- `dss::standalone_fin` constructs a long-DSN DSS option with wire SSN
+  zero, Data-Level Length one and the caller's optional Data ACK. When
+  negotiated, the checksum covers the pseudo-header alone.
+  `Declaration::fits_segment` takes the original wire SSN separately
+  from the lifted declaration. It requires nonempty overlap for a
+  finite data mapping and checks the wire SSN and length on an empty
+  segment. Start differences avoid overflow at either right edge.
+  [RFC 8684 §§3.3.1 and 3.3.3](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.1)
+- The MPTCP codec emitter checks that DATA_FIN has a nonzero mapping
+  length. Its output cursor is cast only after the 40-byte range
+  check has succeeded. That replaces the opaque conversion on the
+  translated encoder path. The ordinary infinite mapping
+  without DATA_FIN still encodes.
+  [RFC 8684 §§3.3.1 and 3.3.3](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.1)
 
 ## Review verdicts
 
@@ -137,10 +153,21 @@ The MPTCP spec branch `rebuild/deepfix-mptcp` is still at ancestor
    before committing either finite or infinite mappings and decide how
    a pre-origin lift is handled on each path. Keep the separate
    length-zero infinite mapping branch and the requirement to use the
-   received (or promoted) DSN in the finite pseudo-header. Recheck
-   receive, fallback, DATA_FIN and wire conformance proofs.
+   received (or promoted) DSN in the finite pseudo-header. Classify
+   length zero with DATA_FIN before entering `receiveInfinite`.
+   `receiveMapping` currently treats that combination as a fallback
+   offer, even though DATA_FIN must occupy one data-level octet. Keep
+   the valid length-zero mapping with DATA_FIN clear. Recheck receive,
+   fallback, DATA_FIN and wire conformance proofs.
    [RFC 8684 §§3.3.1, 3.3.3](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.1) ·
    [RFC 8684 §3.7](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.7)
+   On transmit, align `MptcpEngine.checksum` with
+   `MptcpSpec.dssChecksum`. For an empty DATA_FIN at wire DSN 65534,
+   the engine emits `0xffff` while the protocol sender calculation
+   emits `0x0000`. Preserve the receiver's end-around sum validation.
+   [RFC 8684 §3.3.1](https://www.rfc-editor.org/rfc/rfc8684.html#section-3.3.1) ·
+   [RFC 9293 §3.1](https://www.rfc-editor.org/rfc/rfc9293.html#section-3.1) ·
+   [RFC 1624 §§3 and 5](https://www.rfc-editor.org/rfc/rfc1624.html#section-3)
 6. Build and relate the whole Rust state. Use stable physical slots with
    separately represented spec list order, owned payload ranges, and
    core `TimerTable` for connection, subflow and address retries. Keep
@@ -173,7 +200,11 @@ the full-state relation, Holds/Room/Wake, the generic TCP service
 integration and the top theorem remain open. The current spec forces
 reachable states beyond any fixed host-state representation, including
 under a nonempty entropy service with a single reusable seed. A Rust-only
-capacity refusal would violate the host obligations.
+capacity refusal would violate the host obligations. Both a fixed-clock
+run and constant-size input reproduce the output problem. The eventual
+run-domain hypothesis for the 64-bit clock (about 584 million years at
+millisecond resolution) still needs explicit resource admission in the
+host Interface.
 
 Missing incarnation inputs are `liveKeys`, `listen`, `open`,
 `packet`, `send`, `dispatch`, `join`, `receive`, `close`,
@@ -203,6 +234,14 @@ Names below are under `MptcpRustProofs`.
   `Compatible` holds. `Mapping.empty_segment_mapping_fits`
   shows the model accepts a length-four non-FIN mapping starting at
   SSN 1 on an empty ACK at SSN 2.
+- `DataFin.standalone_fin_spec` gives the exact translated DSS value
+  for every full DSN, optional Data ACK and checksum mode.
+  `standalone_fin_dispatch_checksum` identifies the dispatch
+  declaration's checksum for SSN zero, length one and DATA_FIN.
+  `Mapping.fits_segment_spec` proves the fit verdict in both directions
+  for all lifted coordinates. `Mapping.fits_segment_nonempty` agrees
+  with `mappingFits` on nonempty TCP segments. On empty segments the
+  wire SSN must still be available to the caller.
 - `Ingress.ignore_segment_spec` proves the translated filter returns
   normally for all slices and returns true exactly when `SegmentIgnored`
   holds for the raw options viewed through their spans.
@@ -246,13 +285,28 @@ Names below are under `MptcpRustProofs`.
   `Witness.decoded_mapping_immutable` resolves a parsed short
   declaration and compares it to two overlapping long declarations.
   The matching DSN 20 is compatible and DSN 21 conflicts.
+- `Witness.standalone_fin_wire` compares the translated builder output
+  to the translated parse of the Rust encoder fixture, then checks its
+  wire SSN against an empty segment. `Witness.standalone_fin_nonzero_ssn_rejected`
+  parses the same form with wire SSN 7 and rejects it even if the
+  declaration's lifted SSN was set to zero.
+- `DataFinCodec.fin_guard` decides the exact DATA_FIN sender value
+  restriction. `DataFinCodec.encode_standalone_fin` proves the exact
+  emitted byte string. `DataFinCodec.standalone_fin_roundtrip` runs the
+  translated builder, emitter, parser and fit check on that option.
+  `DataFinCodec.emit_rejects_infinite_fin` proves the translated encoder
+  returns `Error::Value` for DATA_FIN with the reserved zero length.
 - `Close.active_empty_close_blocks_dispatch` and
   `Close.standalone_data_fin_body` give the spec send counterexample
   and evaluate the disabled transmit body. In
   `Close.nonzero_standalone_fin_ssn_accepted`, a reachable connection
   receiving an empty DATA_FIN with wire SSN 7 records FIN at DSN 1
   and advances `rcvNxt` from 1 to 2. These traces run the Lean
-  protocol model.
+  protocol model. `Close.zero_length_fin_enters_fallback` shows that
+  setting DATA_FIN on a length-zero mapping changes a reachable
+  MPTCP connection to infinite mapping mode.
+  `Close.standalone_fin_zero_checksum_words` distinguishes the engine
+  transmit checksum from the protocol checksum at the zero residue.
 - `Capacity.no_host_effect_bound` shows that every implementation of
   `Interface.Obligations` can accumulate unbounded TCP reset effects
   from repeated valid unknown-token JOINs arriving at one passive
@@ -272,7 +326,27 @@ Names below are under `MptcpRustProofs`.
 
 ## Checks
 
-Rust tests passed for the engine (thirteen) and MPTCP codec (four). Formatting and
+For the DATA_FIN changes, 16 engine and 4 codec tests passed, as did
+formatting, documentation, engine Clippy on all targets and codec library
+Clippy with `--no-deps -- -D warnings`. Full dependency linting fails on
+existing core warnings, and codec test linting fails on two redundant
+closures in the shared `codec/tests/drive/mod.rs`.
+The engine and both codec translations passed the freshness check. The
+translated DATA_FIN codec build completed in 4,975 jobs with `--wfail`.
+The encoder path no longer has an opaque integer conversion. The
+remaining codec translation axiom is an existing `Option` equality
+instance outside these proofs. The full package completed in 5,183
+jobs with `--wfail`, including the two new spec counterexamples.
+[Translated DATA_FIN witness build](../engine-mptcp-target/tmp/data-fin-codec-roundtrip.log) ·
+[Full Lean build](../engine-mptcp-target/tmp/data-fin-lean-final.log)
+
+The package gate passed at `aaddd353be` and recorded this worktree.
+It checked 1,802 theorems, with zero depending on translation axioms
+and zero declarations without bodies in the engine translation.
+[Verification record](../engine-mptcp-target/verify-runs/1795028966043105497.json)
+
+Before the DATA_FIN changes, Rust tests passed for the engine (thirteen)
+and MPTCP codec (four). Formatting and
 documentation passed. Engine Clippy on all targets and codec library
 Clippy passed with `--no-deps -- -D warnings`. Dependency linting fails
 on existing core warnings. Codec test linting with `--no-deps` fails on
@@ -332,6 +406,8 @@ the parsed mapping is 32 bytes and the lifted declaration is 48 bytes.
 | TCP ingress prefilter, mixed SYN | 5.35 | 83 | 0 |
 | TCP arrival coordinates | 3.68 | 85 | 0 |
 | TCP progress projection | 1.02 | 21 | 0 |
+| Standalone DATA_FIN option, negotiated checksum | 4.70 | 50 | 0 |
+| Finite mapping fit, 32 TCP segments | 2.08 | 45 | 0 |
 
 Times are medians of five runs of two million iterations. Instruction
 counts include loop overhead and use the difference from 100,000 to
@@ -348,6 +424,16 @@ are 40 bytes each, and the coordinate result is 80 bytes. The progress
 counters and result are 32 and 24 bytes, respectively.
 [Measurement log](../engine-mptcp-target/tmp/subflow-final-measurements.log)
 
+The standalone builder includes a long Data ACK and constructs the
+option value. The fit benchmark alternates overlap on each edge, with
+two empty ACKs in its 32-entry fixture. The DSS value is 56 bytes and the
+TCP payload interval is 32 bytes. Times for these workloads are medians
+of five runs of 50 million calls. This round's driver baseline was
+0.45 ns and 6 instructions per call. The same allocation profiling
+counts held at both instruction-sampling iteration counts.
+[Timing log](../engine-mptcp-target/tmp/data-fin-timings-final.log) ·
+[Instruction and allocation log](../engine-mptcp-target/tmp/data-fin-measurements-final.log)
+
 ## Implementation commits
 
 - `67df7ccc4d` translates the codec's DSS parser without opaque calls in
@@ -363,3 +449,7 @@ counters and result are 32 and 24 bytes, respectively.
 - `8b6c808e83` verifies the legacy ingress filter against the TCP event.
 - `28372d0984` verifies the arrival and progress projections and runs
   the translated TCP fixed-header witness.
+- `3c4760a139` implements and verifies the standalone DATA_FIN builder,
+  codec round trip, sender guard and finite mapping fit check.
+- `aaddd353be` proves the receive-side infinite mapping defect and the
+  differing transmit checksum words on a zero residue.
