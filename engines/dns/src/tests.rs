@@ -833,6 +833,7 @@ fn a_received_name_matches_through_pointers_and_without_case() {
     let held = message::Message {
         octets: Received(octets),
         question_at: 12,
+        question_end: 25,
         records: [message::Record::ZERO; 1],
         answers: 0,
         authorities: 0,
@@ -869,6 +870,7 @@ fn the_extended_rcode_comes_from_the_opt_row_only() {
     let held = |records: [message::Record; 2], answers: u16, additionals: u16| message::Message {
         octets: Received(octets.clone()),
         question_at: 12,
+        question_end: 12,
         records,
         answers,
         authorities: 0,
@@ -881,4 +883,64 @@ fn the_extended_rcode_comes_from_the_opt_row_only() {
     let opt_as_answer = held([opt, plain], 1, 1);
     assert!(!opt_as_answer.has_opt());
     assert_eq!(opt_as_answer.full_rcode(), low as u16);
+}
+
+/// A reply to the query `two_sends` sends first: ID 77, from the first
+/// server to the source on port 40000, asking `WWW.example.` A IN.
+fn reply(id: u16, flags: u8, qtype: u8, size: usize) -> message::Message<Received, 1> {
+    let mut octets = std::vec![0u8; 12];
+    octets[0] = (id >> 8) as u8;
+    octets[1] = id as u8;
+    octets[2] = flags;
+    octets[5] = 1;
+    octets.extend_from_slice(b"\x03WWW\x07example\x00\x00");
+    octets.push(qtype);
+    octets.extend_from_slice(&[0, 1]);
+    octets.resize(size.max(octets.len()), 0);
+    message::Message {
+        octets: Received(octets),
+        question_at: 12,
+        question_end: 29,
+        records: [message::Record::ZERO; 1],
+        answers: 0,
+        authorities: 0,
+        additionals: 0,
+    }
+}
+
+#[test]
+fn a_reply_matches_its_route_id_question_and_offered_size() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let mut local = config().sources[0];
+    local.port = 40000;
+    let server = request(1, 0).servers[0];
+    let route = Route::Udp {
+        local,
+        remote: server,
+    };
+    let none = engine.lookups.count;
+    // RFC 5452 section 9.1: route, ID and question; QR set, OPCODE 0.
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x80, 1, 0)), 0);
+    assert_eq!(engine.reply_lookup(&route, &reply(78, 0x80, 1, 0)), none);
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x00, 1, 0)), none);
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x88, 1, 0)), none);
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x80, 28, 0)), none);
+    let other = Route::Udp {
+        local,
+        remote: request(1, 0).servers[1],
+    };
+    assert_eq!(engine.reply_lookup(&other, &reply(77, 0x80, 1, 0)), none);
+    // RFC 6891 section 6.2.3: within the 1232 octets the query offered.
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x80, 1, 1232)), 0);
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x80, 1, 1233)), none);
+    // A TCP reply needs a live connection.
+    let tcp = Route::Tcp { key: 9 };
+    assert_eq!(engine.reply_lookup(&tcp, &reply(77, 0x80, 1, 0)), none);
 }

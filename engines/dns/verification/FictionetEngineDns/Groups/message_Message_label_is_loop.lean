@@ -79,8 +79,8 @@ def message.Message.label_is
 @[rust_loop]
 def message.Message.name_is_loop
   {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B) (t : B)
-  (i : Std.U16) (a : Array message.Record R) (i1 : Std.U16) (i2 : Std.U16)
-  (i3 : Std.U16) («name» : names.Name) (bytes : Slice Std.U8)
+  (i : Std.U16) (i1 : Std.U16) (a : Array message.Record R) (i2 : Std.U16)
+  (i3 : Std.U16) (i4 : Std.U16) («name» : names.Name) (bytes : Slice Std.U8)
   (here : Std.Usize) (mine : Std.Usize) (fuel : Std.Usize) :
   Result Bool
   := do
@@ -90,14 +90,14 @@ def message.Message.name_is_loop
     let tag ← message.octet bytes here
     if tag >= 192#u8
     then
-      let i4 ← lift (tag &&& 63#u8)
-      let i5 ← lift (UScalar.cast .Usize i4)
-      let i6 ← i5 <<< 8#i32
-      let i7 ← here + 1#usize
-      let i8 ← message.octet bytes i7
-      let i9 ← lift (UScalar.cast .Usize i8)
-      let here1 ← lift (i6 ||| i9)
-      message.Message.name_is_loop OctetsInst t i a i1 i2 i3 «name» bytes
+      let i5 ← lift (tag &&& 63#u8)
+      let i6 ← lift (UScalar.cast .Usize i5)
+      let i7 ← i6 <<< 8#i32
+      let i8 ← here + 1#usize
+      let i9 ← message.octet bytes i8
+      let i10 ← lift (UScalar.cast .Usize i9)
+      let here1 ← lift (i7 ||| i10)
+      message.Message.name_is_loop OctetsInst t i i1 a i2 i3 i4 «name» bytes
         here1 mine fuel1
     else
       let b ←
@@ -105,24 +105,25 @@ def message.Message.name_is_loop
           {
             octets := t,
             question_at := i,
+            question_end := i1,
             records := a,
-            answers := i1,
-            authorities := i2,
-            additionals := i3
+            answers := i2,
+            authorities := i3,
+            additionals := i4
           } here «name» mine
       if b
       then
         if tag = 0#u8
         then ok true
         else
-          let i4 ← lift (UScalar.cast .Usize tag)
-          let i5 ← i4 + 1#usize
-          let here1 ← here + i5
-          let i6 ← lift (UScalar.cast .Usize tag)
-          let i7 ← i6 + 1#usize
-          let mine1 ← mine + i7
-          message.Message.name_is_loop OctetsInst t i a i1 i2 i3 «name» bytes
-            here1 mine1 fuel1
+          let i5 ← lift (UScalar.cast .Usize tag)
+          let i6 ← i5 + 1#usize
+          let here1 ← here + i6
+          let i7 ← lift (UScalar.cast .Usize tag)
+          let i8 ← i7 + 1#usize
+          let mine1 ← mine + i8
+          message.Message.name_is_loop OctetsInst t i i1 a i2 i3 i4 «name»
+            bytes here1 mine1 fuel1
       else ok false
   else ok false
 partial_fixpoint
@@ -138,7 +139,34 @@ def message.Message.name_is
   let bytes ← OctetsInst.octets self.octets
   let fuel := Slice.len bytes
   message.Message.name_is_loop OctetsInst self.octets self.question_at
-    self.records self.answers self.authorities self.additionals «name» bytes
-    «at» 0#usize fuel
+    self.question_end self.records self.answers self.authorities
+    self.additionals «name» bytes «at» 0#usize fuel
+
+/-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::question_is]:
+    Source: 'engines/dns/src/message.rs'
+    Visibility: public -/
+def message.Message.question_is
+  {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B)
+  (self : message.Message B R) («name» : names.Name) (qtype : Std.U16)
+  (qclass : Std.U16) :
+  Result Bool
+  := do
+  let «end» ← lift (UScalar.cast .Usize self.question_end)
+  if «end» < 4#usize
+  then ok false
+  else
+    let bytes ← OctetsInst.octets self.octets
+    let i ← «end» - 4#usize
+    let i1 ← message.be16 bytes i
+    if i1 != qtype
+    then ok false
+    else
+      let i2 ← «end» - 2#usize
+      let i3 ← message.be16 bytes i2
+      if i3 != qclass
+      then ok false
+      else
+        let i4 ← lift (UScalar.cast .Usize self.question_at)
+        message.Message.name_is OctetsInst self i4 «name»
 
 end fictionet_engine_dns

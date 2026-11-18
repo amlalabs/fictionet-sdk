@@ -40,6 +40,7 @@ mod tests;
 mod lookup;
 pub mod message;
 mod names;
+mod reply;
 mod slots;
 mod table;
 mod tick;

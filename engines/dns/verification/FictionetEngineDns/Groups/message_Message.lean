@@ -25,6 +25,7 @@ namespace fictionet_engine_dns
 structure message.Message (B : Type _) (R : Std.Usize) where
   octets : B
   question_at : Std.U16
+  question_end : Std.U16
   records : Array message.Record R
   answers : Std.U16
   authorities : Std.U16
