@@ -397,7 +397,7 @@ theorem byte1_a16 (x : U128) :
   rw [byteAt_natBytes 16 x.val 1 (by decide)]
   rfl
 
-theorem shr128 (x : U128) (k : U32) (h : k.val < 128) :
+theorem shr128_u32 (x : U128) (k : U32) (h : k.val < 128) :
     ∃ y, x >>> k = ok y ∧ y.val = x.val / 2 ^ k.val := by
   obtain ⟨y, hy, hyv, -⟩ := ok_of_spec (UScalar.ShiftRight_spec x k (by simpa using h))
   exact ⟨y, hy, by rw [hyv, Nat.shiftRight_eq_div_pow]⟩
@@ -435,8 +435,8 @@ theorem inPrefix_shift (p : config.Prefix6) (a : U128) (z : ¬ p.bits = 0#u8)
   obtain ⟨sh, hsh, hshv⟩ := ok_of_spec (UScalar.sub_spec (x := 128#u32)
     (y := UScalar.cast .U32 p.bits) (by rw [cv]; simpa using lev))
   have shv : sh.val = 128 - p.bits.val := by rw [cv] at hshv; simpa using hshv.1
-  obtain ⟨y1, hy1, hy1v⟩ := shr128 a sh (by omega)
-  obtain ⟨y2, hy2, hy2v⟩ := shr128 p.prefix sh (by omega)
+  obtain ⟨y1, hy1, hy1v⟩ := shr128_u32 a sh (by omega)
+  obtain ⟨y2, hy2, hy2v⟩ := shr128_u32 p.prefix sh (by omega)
   refine ⟨sh, y1, y2, hsh, hy1, hy2, ?_⟩
   unfold inPrefix
   rw [length_a16, be128_a16, Bool.eq_iff_iff]
