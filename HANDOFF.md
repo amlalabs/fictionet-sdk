@@ -79,6 +79,26 @@ during the round) now pins the private copy at
 `aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`.
 Rerun it once the env settles.
 
+Checks at the end of round 8: cargo test (21 pass), clippy `-D warnings`
+(`--no-deps`, all targets), fmt, `cargo xtask aeneas engine-dns` (only
+`Config::portless_source` and `Dns::new` changed, no `axiom` lines) and
+`--check`, full `lake build --wfail` of the package at `b1281d0011`
+(against the private Aeneas library; `#print axioms` on every new
+theorem: only `propext`, `Classical.choice`, `Quot.sound`). `layers` was
+not rebuilt (unchanged). The gate: the first two runs refused at startup
+because two generated, git-ignored manifests still pointed at this
+lane's old `engine-dns-target/lean-backend` copy (from `lake-iso.sh`):
+`engines/dns/verification/lake-manifest.json` and the gate's aggregate
+`lake-workspaces/c46cf623fa420f5e/aggregate/lake-manifest.json`. Both are
+moved aside (to `manifest-backups/engine-dns-r8/` and
+`lake-manifest.json.stale-lean-backend`), and `cand6j-env.sh`'s
+`stale-manifests.sh` does not catch this case (it only moves manifests
+that pin the shared library). Do not use `lake-iso.sh` or `goals-iso.sh`
+again. The third run got past startup and was killed (exit 137) mid-build,
+when the systemd user manager went away ("Failed to connect to user scope
+bus"); no capped build could run after that. Rerun `gate.sh` first next
+round; Lake regenerates the package manifest on the first build.
+
 Round 8 (main unchanged at 5d3e2f1069, nothing to merge):
 
 - Fable check of round 7, finding 5 (fixed, `0656dec010`): `Dns::new`
