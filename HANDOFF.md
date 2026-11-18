@@ -105,6 +105,33 @@ Round 11 (main had not moved, `64c137f81d`):
 
 ## Verdicts
 
+Fable round-12 check (5117f2a7ff..5d36ab19c9):
+1. `witness_steps`' connection-loss conjunct did nothing (no connection in
+   the state): confirmed. Conjunct deleted, and replaced by a real run,
+   `lost_run` (`TickRuns.lean`): from `Dns.new` through `tcp_run`'s TCP
+   send with the query still queued, `Closed 1` gives `tcpLost`
+   (`lose_eq`): the transmission is gone (`pLost.attempts = []`), the
+   lookup is due at once (`pLost.next = now`), the queued query is dropped
+   (the next `Drain` returns `none`), and the connection row is removed
+   (`connection_count` 1 before, 0 after).
+2. Hand-built RTT state with value 0 (floor delay, `udp_delay` never run on
+   a non-empty cache): confirmed. The spec trace (`DnsSpecTrace.lean`) now
+   ticks 3000 ms before the reply, so the row holds 3000. `witness` is the
+   state one step earlier (`again`: fresh lookup in slot 1, the draw, the
+   row), and `witness_steps` runs `Tick 0` and `Drain` through
+   `step_refines`: the spec state is `sent d` with `4500 ≤ d ≤ 6000`
+   (`again_forced`), and the engine row's `next` is `3000 + d`. The range
+   excludes the 2000 ms floor and the 7500 ms no-history delay, so an
+   engine that ignored the row either way would not relate. The exact
+   value (4500, the least `TimeoutOk` allows, `udp_delay_spec`) is not
+   exposed by the refinement, which leaves the choice inside `RetryDelay`
+   to the engine. The state itself stays hand-built until a run from
+   `Dns.new` writes the row through `Message` (brief Checks 3, after
+   step 4). Open there.
+3. `rust_refines` covers no run with a reply: confirmed, and already
+   stated as partial. It covers the query-sending side only. Closed by
+   steps 4 and 5 (the four inputs, `Covered` deleted). Open.
+
 Fable round-11 check (a4da25b968..5117f2a7ff), all fixed in `48f6bd5fd2`:
 1. `witness`/`witness_steps` deleted (the only `Rel` state with an RTT
    row): restored in `Witness.lean`, retargeted at the current `Rel`,
