@@ -88,10 +88,33 @@ under https (evaluated before and after). No theorem statement changed;
 Lean, `engines/http2/verification` (`lake build --wfail` passes, 4497
 jobs; no sorry/axiom/native_decide; every `#print axioms` is propext,
 Classical.choice, Quot.sound):
-- `Http2EngineClassify` (new): `decode`, `fieldsOf`, `seg`, `sindex_ok`,
-  `seg_cons`, `seg_nil`, `FindsAt`/`find_spec`, `all_loop_spec` (one
-  lemma for every "test each octet of a range" loop: give it the loop's
-  unfolding and the test's spec), `digits_spec`, `all_hex_spec`.
+- `Http2EngineClassify`: lemmas toward `classify_spec` (the header says
+  so; it is not proved yet). Proved against the spec's own definitions
+  (round 9):
+  - `all_valid_spec`: `fields.all_valid o l = ok ((fieldsOf o l).all
+    fieldValid)`, the first test of `classify` (RFC 9113 section 8.2.1).
+    Below it `tchar_spec` (= `tokenByte`), `upper_spec`, `wsp_spec`,
+    `lower_token_spec`, `value_octets_spec`, `pseudo_spec` (= spec
+    `pseudo`), `field_valid_spec` (= `fieldValid (fieldAt …)`),
+    `bounds_spec` and `decode_at` (each field cut as `decode` cuts it),
+    `all_inline_spec` (range loops with the test written inline).
+  - `is_spec`: `fields.is` = the spec's name equality with `ascii
+    (wordText w)`; `row_spec` checks every `WORDS` row against its text.
+  - `one_spec`/`one_some`: `fields.one` gives `FoundIs` of the spec's
+    `values fs name`, hence the spec's `one` (`foundValue`).
+  - `status_spec`: `fields.status` = `statusOf`, the spec response arm's
+    `decimal`/length/range test (RFC 9110 section 15), 0 for malformed.
+  - Bridges so local predicates cannot drift (Fable finding 2):
+    `isDigit_octet` (the digit test of `decimal`), `isHex_octet` (where
+    `hexValue` is defined), `digits_decimal`.
+  - Earlier: `decode`, `fieldsOf`, `seg`, `FindsAt`/`find_spec`,
+    `all_loop_spec`, `digits_spec`, `all_hex_spec`.
+  - Technique: a byte test over all 256 octets is `octet_all` with
+    `decide +kernel` on the spec side only (the translated side does not
+    reduce in the kernel; prove it with `split`/`simp`/`omega`). Do not
+    `decide` anything that unfolds `ascii` per octet (it does not finish);
+    rewrite the `ascii` constant to a literal list once (`marks_eq`).
+  - `check.sh` on this file takes about 20 s.
 - `Http2EngineRun.run_room` now also states
   `a1.engine.pingClosed = [(pingKey data, [])]`.
 - Everything else as in round 7: `Http2EngineView` (`Represents`, with
@@ -102,6 +125,35 @@ Classical.choice, Quot.sound):
   (`run0`, `run_refused`, `run_room`), `Unique` (`Represents.unique`,
   `view`, `view_eq`), `Steps`/`Drains`/`Fail`/`Fits`/`Find`/`Sweep`/
   `Table`/`Arena`/`Starts`/`Codec`.
+
+## Fable check of round 8 (handled in round 9)
+
+Finding 1 (`run_room`'s `pingClosed = [(pingKey …, [])]` is shown only
+with an empty closed list; HTTP2-H2's repeated-key witness): confirmed,
+still open. Not a statement weakening; it is witness vacuity. It closes
+with step 3.5's run (client `new`, `SendHeaders 1`, drains,
+`.EndStream`/`.Closed`, then a `.Ping` while stream 1 is closed and not
+swept, concluding `Represents bytes0 x a ∧ a.engine.streams 1 ≠ default ∧
+a'.engine.pingClosed = [(pingKey …, [1])]`; for HTTP2-H2, two PINGs with
+the same data around the close, with differing non-empty lists). It needs
+`Input::SendHeaders`, which needs the classify law first.
+
+Finding 2 (`Http2EngineClassify` header claimed the engine classifies as
+`Interface.classify`; its theorems compared only with local predicates;
+`decode`/`fieldsOf` unused): confirmed and fixed in `038e4c01d2` and
+`2ca8ed5380`.
+- The header now says "lemmas toward" and names what is proved against
+  the spec.
+- `isDigit`/`isHex` are bridged to the spec's octet tests
+  (`isDigit_octet`: the digit test of `decimal`; `isHex_octet`: exactly
+  where `hexValue` is defined; `digits_decimal`).
+- New lemmas are stated with spec definitions directly: `tchar_spec`
+  (`tokenByte`), `field_valid_spec` (`fieldValid`), `all_valid_spec`
+  (`(fieldsOf o l).all fieldValid`, the first test of `classify`, so
+  `decode`/`fieldsOf` are now used), `is_spec` (`ascii`), `one_spec` and
+  `one_some` (`values`, `one`), `status_spec` (`decimal` and the
+  response range).
+- `classify_spec` itself stays open (step 3.1 below).
 
 ## Fable check of round 7
 
@@ -121,6 +173,14 @@ Round 6's findings: as recorded before (1 open with the same run, 2 to 4
 fixed).
 
 ## Review findings (GPT-6.2-Astra)
+
+Round 9 re-read `reviews-62b/findings/rebuild-engine-http2.md`: every
+finding there already has a verdict below. Spot re-check against the
+code at this tip: H2-1 still fixed (`stamps` are set in `stamp_written`
+when the transport takes the SETTINGS, and `settings_overdue` reads them),
+H2-3 still fixed (`Table::set_limit` refuses a limit past the octet
+storage and returns `false`), H2-4 still fixed (`until_overdue` sums in
+`u128`).
 
 Verdicts recorded in earlier rounds, unchanged:
 - H2-1, H2-3, H2-4, H2-5 confirmed and fixed; H2-2 closed by owner
@@ -161,12 +221,18 @@ New this round (hourly review 20261118-1318):
 
 ## Gate
 
-Not run this round: the Mac gate is paused for the main candidate, and
-local `cargo xtask verify` is OOM-killed in xtask's own 16G scope. At the
-round tip: `lake build --wfail` of the package, `specs/endtoend`'s H2
-libraries, `cargo xtask aeneas --check` (unchanged), cargo test (33
-passed), clippy (`--no-deps`, `-D warnings`) and fmt pass. Gate on the
-Mac (`force-all/mac-gate.sh`) once the pause is lifted.
+Round 9 ran main's gate locally (`gate.sh verify`, record
+`engine-http2-target/verify-runs/1795041990798113606.json`, which names
+this worktree at `2ca8ed5380`): translations passed, then the kernel OOM
+killer stopped the Lake build inside xtask's own scope (journal,
+14:47:46; Lake log `lake-workspaces/86ba850932085fac/startup.log`), so
+`engines/http2/verification` and the three spec packages after it are
+reported as not passed. That is the machine limit recorded in earlier
+rounds, not a proof failure. At the round tip: `lake build --wfail` of
+the package (4497 jobs), `cargo xtask aeneas --check` (unchanged), cargo
+test (33 passed), clippy (`--no-deps`, `-D warnings`) and fmt pass. No
+spec file changed this round, so `specs/endtoend` was not rebuilt. Gate on
+the Mac (`force-all/mac-gate.sh`) when the coordinator routes it.
 
 ## What remains, in the brief's order
 
@@ -185,21 +251,35 @@ Step 3 (`sendHeaders`, client side first), in this order:
    the encoding of `classify`'s result on `fieldsOf o l` at `site`
    (state it through a spec-side `classifyAt site fs` and
    `classify c sending id promise fs = classifyAt (sectionSite …) fs`,
-   by unfolding). Work bottom up: byte classes (`tchar`, `unreserved`,
-   `subdelim`, `pchar`, `allowed`, `lower`, `wsp`), range loops through
-   `all_loop_spec` where the shape fits (`all_in`, `lower_token` and
-   `value_octets` need a two-call variant), `uri_chars`, `trim`,
-   `decimal_below`, `dec_octet`/`ipv4` (list `splitOn` on '.'), `h16`,
-   `ipv6_pieces`/`ipv6` (`doubleColon`), `ipv_future`, `host`,
-   `host_port`, `authority`, `connect_authority`, `request_path`, the
-   field-list loops over `decode` (`bounds`, `evaluated_one`, `one`,
-   `te_valid`, `names_allowed`, `pseudo_first`, `pseudo_unique`,
-   `content_length`), then `origin_key` against `originKey` (the hard
-   part: `uriString`/`String.splitOn "]:"`/`"::"`/`":"`/`"."` on Latin-1
-   strings, `toNat?`, `toString`; prove `String.splitOn` on such strings
-   equals a byte-list split first), and `authority_differs`.
-   `fieldValid` implies `receivedField .http2`; `fields.rs` relies on
-   that and skips the second check.
+   by unfolding). Done (round 9): `all_valid` (classify's first test),
+   `tchar`, `upper`, `wsp`, `lower_token`, `value_octets`, `pseudo`,
+   `field_valid`, `bounds`, `is`, `one`, `status`, and `response_spec`
+   (the response arm past the section checks: malformed exactly where
+   `responseStatus fs = 0`, else that status with the given length).
+   Next, bottom up:
+   - a spec-side lemma that `classify`'s response branch is
+     `if responseStatus fs = 0 then .malformed else .response
+     (responseStatus fs) length` (pure unfolding of the `Id.run do`);
+   - `content_length` against `contentLength`: a relation
+     `DeclaredIs : Declared → Option Nat → Prop` (`Exactly v` ↔ `some v`
+     with `v < 2^64`, `Beyond` ↔ `some n` with `2^64 ≤ n`, `Absent` ↔
+     `none`); `significant`, `same_number`, `declared`;
+   - `same`/`evaluated_one`/`absent` (case-folded names, trimmed values:
+     `HttpSemantics.evaluated`), `te_valid`, `names_allowed`,
+     `pseudo_first`, `pseudo_unique`, `connection_specific`,
+     `pseudo_allowed`, then `section_valid` against
+     `HttpSemantics.sectionValid .http2 site (fun _ => false) (fun _ =>
+     false) (fs.map semanticField)`; `fieldValid` implies
+     `receivedField .http2`, which `fields.rs` relies on to skip it;
+   - URI grammar: `unreserved`, `subdelim`, `pchar`, `allowed`,
+     `uri_chars`, `all_in`, `trim`, `decimal_below`, `dec_octet`/`ipv4`,
+     `h16`, `ipv6_pieces`/`ipv6`, `ipv_future`, `host`, `host_port`,
+     `authority`, `connect_authority`, `scheme`, `request_path`;
+   - `origin_key` against `originKey` (the hard part:
+     `uriString`/`String.splitOn "]:"`/`"::"`/`":"`/`"."` on Latin-1
+     strings, `toNat?`, `toString`; prove `String.splitOn` on such
+     strings equals a byte-list split first), `authority_differs`, the
+     request arm, and `classify_spec`.
 2. Rust `Input::SendHeaders { stream, end_stream, octets, lengths }`
    (shared slices; `Input` gains a lifetime), the wire's field storage
    (a `Notices`-like pair of rings, octets and lengths, for
@@ -228,7 +308,8 @@ RFC 9110/9113/3986 field-section validation, and its proof (step 3.1) is
 larger than the rest of step 3. It is shared with every HEADERS and
 PUSH_PROMISE input, sent and received, so it is paid once.
 
-Coverage now (spec input constructors):
+Coverage now (spec input constructors; unchanged in round 9, which spent
+the round on the classify law that `sendHeaders` needs first):
 - Rust and a two-sided `StepRefines`: tick, rttEstimate, drainFields,
   drainWire, drainEvent, decoderError, compressionFailure,
   settingsTimeout, endStream, closed, tunnelConnected, ping.

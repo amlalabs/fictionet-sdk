@@ -994,6 +994,42 @@ theorem status_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
       omega
     · exact hval
 
+/-- The status the spec's response arm of `classify` reads from the
+`:status` field, or 0 where that arm returns `.malformed`. -/
+def responseStatus (fs : List Http2Spec.Interface.Field) : Nat :=
+  match Http2Spec.Interface.one fs ":status" with
+  | some s => statusOf s
+  | none => 0
+
+/-- The response arm of `fields::classify`, past the section checks: it
+answers malformed exactly where the spec's arm does, and otherwise the
+spec's status with the content-length it was given. -/
+theorem response_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (len : fictionet_engine_http2.fields.Declared) :
+    ∃ r, fictionet_engine_http2.fields.response o l len = ok r ∧
+      if responseStatus (fieldsOf o l) = 0 then r = .Malformed
+      else ∃ v : U32, r = .Response v len ∧ v.val = responseStatus (fieldsOf o l) := by
+  unfold fictionet_engine_http2.fields.response
+  obtain ⟨r, hr, hri⟩ := one_spec o l .Status
+  have hone := one_some o (fieldsOf o l) (wordText .Status) r hri
+  simp only [wordText] at hone
+  simp only [hr, bind_ok, responseStatus, hone]
+  cases r with
+  | Absent => exact ⟨_, rfl, by simp [foundValue]⟩
+  | Many => exact ⟨_, rfl, by simp [foundValue]⟩
+  | One a b =>
+    obtain ⟨hab, hb, _⟩ := hri
+    obtain ⟨v, hv, hvv⟩ := status_spec o a b hab hb
+    simp only [hv, bind_ok, foundValue]
+    by_cases h0 : v = 0#u32
+    · have : statusOf ((seg o a.val b.val).map octet) = 0 := by rw [← hvv, h0]; rfl
+      simp only [h0, ↓reduceIte, this]
+      exact ⟨_, rfl, rfl⟩
+    · have : statusOf ((seg o a.val b.val).map octet) ≠ 0 := by
+        rw [← hvv]; intro h; exact h0 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+      simp only [h0, ↓reduceIte, this]
+      exact ⟨_, rfl, v, rfl, hvv⟩
+
 #print axioms find_spec
 #print axioms all_hex_spec
 #print axioms digits_spec
@@ -1006,5 +1042,6 @@ theorem status_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
 #print axioms one_spec
 #print axioms one_some
 #print axioms status_spec
+#print axioms response_spec
 
 end Http2EngineClassify
