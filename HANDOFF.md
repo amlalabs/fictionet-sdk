@@ -1,3 +1,62 @@
+# QUIC complete: handoff (round 11, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r11-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
+
+## Commits
+
+- `dce700292f` Fable decisions 4, 5 and 3.
+- `3d16f50f83` Fable decisions 2 and 1 (parts A and B).
+- `d5a681c543` `ack_enabled`.
+- `22e2db1d8f` merge of TLS `rebuild/tls-complete-history` at its tip `10c7d4d251` (contains `3ce2061eb7` and `b75eac67aa`); QuicTlsFit* updated.
+- `dd7f7a3cf2` decision 5 witnesses.
+
+Each built with `lake build --wfail`: quic-conn (whole package), quic-streams, specs/tracecheck; quic-endpoint at the merge. New theorems print only `propext`, `Classical.choice`, `Quot.sound` (some fewer).
+
+## Gate
+
+Not run: the Mac is paused for 8q (mac-gate.sh exits 75). When reopened, gate the tip in one run: `mac-gate.sh <tip> engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
+
+## Fable's five decisions: re-confirmed, then done
+
+| # | Re-confirmed at `cdbb61fada` | Done |
+| --- | --- | --- |
+| 4 | `AckDelay` pinned the exact delay; `WellFormedFrame` needs it below 2^62. No invariant bounded `ecnCounts`; only `recordReceive` writes them. | `AckDelay` caps at 2^62 - 1, `ack_delay_fits`. `EcnFull` joins `ReceiveFull`; `ecn_counts_fit` (QuicConnMemory). |
+| 5 | `Step.retry`'s `tokenFits` was `token.length ≤ maxUdpPayload`; `initial`'s client token had no bound. | `InitialTokenFits`, `initial_token_fits_iff`; `Step.retry`/`noRetry` use it; `Reachable.start` and `Trace.start` carry it for a client; `token_fits`. Witnesses: `retry_short_taken`, `retry_long_ignored`, `long_token_old_rule` (QuicConnTrackedWitness). |
+| 3 | `pending_largest_no_transmit` (round 10) shows the block. | `Processed`, `TruthfulAck` (MUSTs only), `AckCurrent` (engine choice, in `SendFrame`), `ackPiggyback` asks for an ACK only when a processed packet is owed, `Duty.process` (timed), `process_enabled`, `pending_not_acknowledged`. `pending_largest_no_transmit` deleted, `BoundaryContract.streams` deleted. |
+| 2 | `Step.writeSecret` and `Step.readSecret` had no `versionKnown` premise. | `negotiated` on both; `ServerNegotiated`, `reachable_server_negotiated`, `server_keys_negotiated`, `server_configured_negotiated`; `read_secret_taken`/`write_secret_taken` gain `negotiated`, their reachable forms discharge it from `configured`. Examples on `versionExampleServer`: the write secret is a step after `convert` and none before. |
+| 1 | `Reserve.next` takes any number at or above the counter. | Part A: `Encodable`, `encodable_iff`. Part B: `Step.send` and `Coalescable` gain `skip : number ≤ s.next space + 1`. Part C (`Duty.elicit`) not done. |
+
+## `ack_enabled` (QuicConnDuties)
+
+Proved: `Enabled s (.ack space number) ∨ Enabled s (.process space number) ∨ (2^62 - 1 ≤ s.next space ∧ the send closes silently)`. The ACK-only packet covers the owed packet and the largest processed one (`ack_ranges_exist`, `exists_top`), its size is `AckBytes` (1200 for a client's Initial, RFC 9000 14.1, otherwise `MinPacketBytes`).
+
+New invariants it needed (QuicConnMemory): `AckFacts`/`reachable_ack_facts` (received numbers below 2^62, from `Routable`; a 1-RTT ACK is owed only after the handshake phase, from `Routable`; every path MTU at least 1200; the peer's maximum UDP payload at least 1200), `reachable_local_id` (local ID at most 20 bytes, a server's token empty). QuicConnDuties now imports QuicConnMemory.
+
+### Changed statements against Fable's text (each found by the proof)
+
+- `cid` is `AckPath s c (AckBytes s space c)`: Fable's three conjuncts plus `c.length ≤ 20` and `Step.send`'s `preferredId` condition (RFC 9000 9.5, 9.6), with the amplification room sized for the packet actually sent (`AckBytes`; RFC 9000 8.1, 14.1). `c.length ≤ 20` is true of every stored peer ID (RFC 9000 17.2, checked on receipt) but not yet proved as an invariant.
+- New hypothesis `started : s.role = .client → space = .initial → ∃ k record, s.sent .initial k = some record`. **Fable decision.** `Step.send`'s `firstCrypto` (RFC 9000 17.2.2, the first Initial carries the ClientHello) demands CRYPTO at offset 0 in a client Initial while its Initial table is empty. That happens after a Retry (the table is cleared) or when a server Initial arrives before the client's first send. Then the ACK can ride only with the ClientHello, an in-flight packet that needs the window, a row and 1200 bytes. Options: keep `started` (the client's own first send, so engine-controlled), or add a disjunct "a crypto-carrying packet is enabled under `Sendable`".
+- `applicationReady` needed no hypothesis: proved from `AckFacts.appOwed`.
+
+## TLS merge (task 2)
+
+- `service_missing_parameters` now concludes `∃ a, EndsNow … (.alert a)` (weaker; RFC 9001 8.2 and RFC 8446 4.2.1 are both MUSTs; TLS checks the hello first; 109 when 57 is the only fault, TLS's `missingTransport_fault`).
+- `refusalService` goes through `RefusedWith` (states `[freshTls, erase freshTls]`, `receiveLevel` gone). `rxService`: Finished at Initial, alert 10 by `stateLevel`.
+- `bareService` is TLS's `QuicExample.bareService`: the ClientHello missing only 57, refused with 109. `bare_ends` (alert 109) from `bare_alerts`; `bare_ends_some` from the general theorem.
+- `handshakeRun` (task 5) not started.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+`AckDelay` (cap at 2^62 - 1; compute `(now - receivedAt) * 1000` in u128), `ReceiveFull` (+`EcnFull`), `TruthfulAck`, new `Processed`, `AckCurrent` (in `SendFrame`'s ACK arm), `Step.send` (`ackPiggyback` relaxed, new `skip`), `Coalescable` (same two), `Step.retry`/`Step.noRetry` (`InitialTokenFits`), `Step.readSecret`/`Step.writeSecret` (`negotiated`), `BoundaryContract.streams` deleted, start condition `InitialTokenFits` for a client's initial token.
+
+## Not done
+
+- `probe_enabled`. It needs, beyond `ack_enabled`'s facts: `donePending = true → role = server ∧ (Live → confirmed)` (`doneFirst`; `loseFrame .handshakeDone` can set `donePending` again, so this needs an invariant on sent records: only a confirmed server's packets carry HANDSHAKE_DONE), `probeOwed = some .application → phase ≠ handshaking` (`Step.probe`'s `confirmation`), and the piggybacked ACK frame (the `ack_enabled` construction, factored). Same `started` question.
+- Decision 1 Part C (`Duty.elicit`, `elicit_enabled`, `elicitRun`), `quiet_sends_bounded` (after task 2), `ack_largest_monotone`.
+- Witnesses still owed from the decision note: `pendingTop` (needs a 1-RTT run), `ecnFullState`, `gapState`, the old `AckDelay` failure, `skip`'s refused send.
+- `handshakeRun` (task 5), S6/S4 witnesses 2 to 4, the liveness brief's order from S8; Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14 not re-confirmed.
+- No GPT-6.2-Astra speed review in the findings file yet.
+
 # QUIC complete: handoff (round 10, 2026-11-18)
 
 Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r10-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
