@@ -374,7 +374,8 @@ theorem serverSend_complete {dec : Dhcp.Interface.Decoder} {enc : Dhcp.Interface
 /-- Every obligation of the client, for every configuration. -/
 theorem client_obligations (c : ClientConfig) : Interface.ClientObligations c (client c) where
   start := rfl
-  step := fun _ _ _ _ _ en => clientStep_spec en
+  step := fun _ _ _ _ _ _ _ en => clientStep_spec en
+  admitsRealistic := fun _ _ _ _ _ _ _ _ => trivial
   receiveSound := (Interface.receiveWith_obligations decoder_correct decoder_rejectsOpMismatch).1
   receiveConforming :=
     (Interface.receiveWith_obligations decoder_correct decoder_rejectsOpMismatch).2
@@ -1625,7 +1626,7 @@ theorem client_reachable_run {c : ClientConfig} {r : Entropy} (hc : c.Sound) {st
     (h : (client c).Reachable c r st) : ∃ acts obs, ClientRun c r acts obs st := by
   induction h with
   | start => exact ⟨[], [], .nil hc⟩
-  | step _ en ih =>
+  | step _ _ en ih =>
     obtain ⟨acts, obs, run⟩ := ih
     exact ⟨_, _, .append run (clientStep_spec en)⟩
 

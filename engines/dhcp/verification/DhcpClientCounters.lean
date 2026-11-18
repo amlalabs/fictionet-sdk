@@ -21,15 +21,7 @@ side, that only the clock needs an assumption:
 namespace DhcpClient
 
 open DhcpEngineSpec
-
-/-- The milliseconds a spec action moves the clock. -/
-def tickOf : ClientAction → Nat
-  | .tick ms => ms
-  | _ => 0
-
-/-- The milliseconds a list of spec actions moves the clock. -/
-def ticks (acts : List ClientAction) : Nat :=
-  (acts.map tickOf).sum
+open DhcpEngineSpec.Interface (tickOf ticks)
 
 /-- `b` draws at most `k` more entropy than `a` and adds at most `j`
 tries, with the clock unchanged. -/
@@ -194,8 +186,28 @@ theorem run_within {acts : List ClientAction} {os : List ClientObservation} {a :
 
 end Client
 
+/-- The machine domain in spec terms: the clock after the action, the
+entropy index and the try count within `LIMIT`. -/
+def SpecWithin (a : ClientState) (x : ClientAction) : Prop :=
+  a.now + tickOf x ≤ limit ∧ a.entropyIndex ≤ limit ∧ a.tries ≤ limit
+
+/-- Every action that keeps a run realistic (`Interface.ClientRealistic`)
+is in the machine domain. -/
+theorem realistic_within {c : ClientConfig} {r : DhcpEngineSpec.Entropy}
+    {acts : List ClientAction} {os : List ClientObservation} {a : ClientState}
+    (h : ClientRun c r acts os a) (x : ClientAction)
+    (hr : Interface.ClientRealistic (acts ++ [x])) : SpecWithin a x := by
+  have hc := run_clock h
+  obtain ⟨he, ht⟩ := run_counters h
+  obtain ⟨hl, hk⟩ := hr
+  rw [ticks_append] at hk
+  simp only [List.length_append, List.length_cons, List.length_nil] at hl
+  simp only [SpecWithin, limit]
+  omega
+
 end DhcpClient
 
 #print axioms DhcpClient.run_clock
 #print axioms DhcpClient.run_counters
 #print axioms DhcpClient.run_within
+#print axioms DhcpClient.realistic_within

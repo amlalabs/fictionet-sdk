@@ -170,6 +170,10 @@ counters grow with the number of actions. -/
 /-- The receive obligations over `Received::new`. -/
 @[default_target] lean_lib DhcpClientAdapter
 
+/-- The top theorem: `Interface.ClientObligations` for the translated
+client, under the supported domain of decision 1. -/
+@[default_target] lean_lib DhcpClientObligations
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
