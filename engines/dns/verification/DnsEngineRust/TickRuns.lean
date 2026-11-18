@@ -773,6 +773,17 @@ theorem tcpSent_eq : tcpSent = { lookups := [pS], connections := [clientConn], o
 
 theorem lose_eq : DnsEngine.loseConnection tcpSent 1 = tcpLost := by decide
 
+/-- A spec lookup under `Rel` is the view of a live engine row, whose
+transmission count and next time are the spec row's. -/
+theorem row_of_view {st : WEngine} {s : DnsEngine.State} (h : Rel creditConfig st s)
+    {q : DnsEngine.Pending} (hq : q ∈ s.lookups) :
+    ∃ p ∈ live st.lookups, p.attempt_count.val = q.attempts.length ∧ p.next.val = q.next := by
+  rw [h.lookups] at hq
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
+  refine ⟨p, hp, ?_, rfl⟩
+  simp only [pendView, List.length_map]
+  rw [take_length_le p.attempts _ (h.attemptsBound p hp)]
+
 /-- The run from `Dns::new` through `tcp_run`'s first six steps, then
 `Closed` for connection 1 and a drain. -/
 theorem lost_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 : WEngine) (l r : Endpoint),
@@ -787,7 +798,8 @@ theorem lost_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 : WEngine) (l r : En
     (live st6.lookups).length = 1 ∧ st6.connection_count.val = 1 ∧
     Dns.step st6 (.Closed 1#u64) = ok (none, st7) ∧ Rel creditConfig st7 tcpLost ∧
       DnsEngine.Interface.Reachable creditConfig tcpLost ∧
-    pS.attempts = [tcpAttempt] ∧ pLost.attempts = [] ∧ pLost.next = tcpLost.now ∧
+    (∃ p ∈ live st6.lookups, p.attempt_count.val = 1 ∧ p.next.val = 10000) ∧
+    (∃ p ∈ live st7.lookups, p.attempt_count.val = 0 ∧ p.next.val = 0) ∧
     (live st7.lookups).length = 1 ∧ st7.connection_count.val = 0 ∧
     Dns.step st7 .Drain = ok (none, st8) ∧ Rel creditConfig st8 tcpLost := by
   obtain ⟨st0, st1, st2, st3, st4, st5, st6, st7, l, r, k0, id0, q0, opt0, hnew, run1, -, run2, -,
@@ -822,8 +834,11 @@ theorem lost_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 : WEngine) (l r : En
   have ho8 := output_none ho8
   subst ho8
   rw [tcpSent_eq] at h6
+  obtain ⟨p6, hp6, hc6, hn6⟩ := row_of_view h6 (q := pS) (List.mem_cons_self ..)
+  obtain ⟨p7, hp7, hc7, hn7⟩ := row_of_view h7 (q := pLost) (List.mem_cons_self ..)
   exact ⟨st0, st1, st2, st3, st4, st5, st6, st7', st8, l, r, hnew, run1, run2, run3, run4, run5, run6,
-    h6, hlen h6, hcount h6, run7, h7, r7, rfl, rfl, rfl, hlen h7, hcount h7, run8, h8⟩
+    h6, hlen h6, hcount h6, run7, h7, r7, ⟨p6, hp6, hc6, hn6⟩, ⟨p7, hp7, hc7, hn7⟩, hlen h7,
+    hcount h7, run8, h8⟩
 
 end DnsEngineRust.Witness
 
