@@ -2,124 +2,135 @@
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
 (3b1fbe3413) is merged in. The brief is the "HTTP/3" section of
-`crm/ideas/rust-engines-review-fable-20261118.md` (round 3), with its
-header rules and cross-engine findings.
+`crm/ideas/rust-engines-review-fable-20261118.md`, with its header rules
+and cross-engine findings. Round 4 ended at cacf981693.
 
 ## Where it stands
 
-The Rust `Event` type has 28 of the spec's 58 `Event` constructors, so
+The Rust `Event` type has 27 of the spec's 58 `Event` constructors, so
 every theorem below is partial in the sense of rule 1. The missing ones:
 frame, dataChunk, pushId, sectionPrefix, sectionRequired, sectionComplete,
 sectionTooLarge, encoder, decoder, malformed, resume, request, headers,
 data, finishSending, promise, openPush, increasePush, cancelPush,
 cancelReceivedPush, cancelRequest, stopReading, sendGoaway, encode,
-feedback, sendUnknown, openUnknown, expirePush, retirePush, tunnelFailure.
+feedback, sendUnknown, openUnknown, expirePush, retirePush,
+tunnelFailure, and gracefulClose (removed in round 4: its refusal was
+proved only through `Unfilled.sentGoaway`; it returns with GOAWAY).
 
-Over those 28 constructors the top theorems are proved, both sides, over
-the whole Aeneas translation (`engines/http3/verification/Http3EngineRefines/`):
+Over those 27 the theorems are proved, both sides, over the whole Aeneas
+translation (`engines/http3/verification/Http3EngineRefines/`):
 
-- `prepare_prepared` (`Live.lean`): for every Rust event, `prepare` gives
-  `none` exactly when the spec has no `Step` (or one of the `RequestEnding`
-  gaps below), and `some (t, ch)` with a spec `Step` whose successor's
-  queue charge is `ch`; when `ch` is within the capacity, `commit` reaches
-  a related state.
-- `handle_refines` (`Handle.lean`): `handle` is the spec's `Engine.submit`.
-  Taken: a spec `Step` to a state `Rel` relates. Refused: the state is
-  unchanged and the refusal is `Output.refusal`, because the spec has no
-  step (or a `RequestEnding` gap) or its successor breaks `Output.Bounded`.
-- `drive_dispatch` (`Drive.lean`): `drive` is `Engine.dispatch`. `schedule`
-  equals the spec's `dispatch` for every opportunity (drains within
-  `lowerAllowance`, control start, `retireCandidate`, nothing for resume
-  and expiry); offered means the spec steps to a bounded successor.
-- `new_starts` (`New.lean`): an engine from `new` is `Rel` to `initial c n`
-  and its capacity meets `Output.Floor`; `None` means the scalar part of
-  `ConfigValid`, the floor, `Fits` or the varint range fails.
-- `witness_run`, `example_run` (`Witness.lean`): from `new`, `handle` takes
-  the startup turn and the provider's drain of the control open request,
-  and the two steps are the spec's `Run` from `initial`. `example_run`
-  instantiates it on the spec's `Examples.config` at
-  `Http3<1030, 11, 16386>`. Only the axioms propext, Classical.choice and
-  Quot.sound.
+- `prepare_prepared` (`Live.lean`): `prepare` gives `none` exactly when
+  the spec has no `Step` (or a `RequestEnding` gap: FIN and RESET_STREAM
+  on a request row), and `some (t, ch)` with a spec `Step` whose queue
+  charge is `ch`; within capacity, `commit` reaches a related state.
+- `handle_refines` (`Handle.lean`): `handle` is `Engine.submit`.
+- `drive_dispatch` (`Drive.lean`): for every covered opportunity
+  (`Covered`: lower and upper drains, and service turns where no decoder
+  feedback is owed and no push awaits retirement), an offered event is
+  one `handle` takes (`handle` returns `Ok`, the spec steps, `Rel`
+  holds), and no offer means `dispatch` chose nothing or `handle`
+  refuses its choice with the state unchanged. `ready_handle` proves
+  `ready` and `handle` agree. The Rust `Opportunity` has no `Resume` or
+  `Expire` (removed in round 4, same reason as gracefulClose).
+- `new_starts` (`New.lean`): `Rel` to `initial`, `Output.Floor`, and now
+  `ScalarValid` on the `some` side.
+- Witness runs (`Runs.lean`, `Witness.lean`): `witness_run`/`example_run`
+  (startup and the drain of the open request); `client_run` and
+  `example_client_run` (control opens as 2, type and SETTINGS queued and
+  drained, PeerOpen 3, Prefix 3 0: ends with localControl 2, peerControl
+  3, streamIds [2, 3], nothing queued); `server_run` and
+  `example_server_run` (control on 3, PeerOpen 0 request row, PeerOpen 2,
+  Finish 2 before its type, `drive .Service` picks RetireStream 2 and
+  `handle` takes it: ends with the control and request rows,
+  messages = 1). `step_unique` gives the single successor of a step whose
+  added commands no error alternative or wire choice can come from.
+  `Core.floor` (capacity meets `Output.Floor`) is a new invariant.
+- Request-row STOP_SENDING (`Terminal.lean`, `live_stop`): two-sided;
+  `peer_code_spec` proves `peer_code` against `peerCode`/`codeMeanings`
+  for every code.
 
-Checks at the last commit: cargo test, clippy -D warnings, fmt;
+Only the axioms propext, Classical.choice and Quot.sound.
+
+Checks at cacf981693: cargo test, clippy -D warnings, fmt;
 `cargo xtask aeneas --check core engine-http3`; `lake build --wfail` of the
 whole package; main's gate `cargo xtask verify engines/http3/verification`
-(record `engine-http3-target/verify-runs/1795011449018014001.json` names
-this worktree at 2af106c0ef).
+(record `engine-http3-target/verify-runs/1795013488161506950.json` names
+this worktree at cacf981693).
 
-### Gaps the theorems name
+## Fable round-3 findings: verdicts
 
-- `RequestEnding`: FIN, RESET_STREAM and STOP_SENDING on a request row
-  (RFC 9114 sections 4.1 and 4.1.2) need message processing, so `prepare`
-  returns `none` there although the spec may step. Closed by brief item 4.
-- `Unfilled` in `Model.lean` relates the fields no Rust event changes yet to
-  their initial values: pushes, push permissions, peer SETTINGS,
-  settingsReceived, GOAWAY both ways, goawayFloor, deferred control, push
-  maxima, QPACK state, pushCount. Rule 3 is not met until the events that
-  change them exist. Each item below replaces one `Unfilled` field with a
-  real relation.
-- `Obligations` (`Http3EngineSpec.lean:5612`), `StreamingObligations`,
-  `Machines.Refines` and `Starts` are not instantiated: `prepareComplete`
-  needs all 58 constructors. The theorems above are the per-call pieces
-  those obligations will be assembled from (start = `new_starts`,
-  prepareSound/prepareComplete = `prepare_prepared` + commit, drive =
-  `drive_dispatch`).
-- Progress from every reachable state before the control stream opens is
-  not proved; the witness proves it from `initial`.
+1. One-sided step (`RequestEnding`): partly fixed. STOP_SENDING on a
+   request row is written and proved (cacf981693); `.stop` left
+   `RequestEnding`. FIN and RESET_STREAM on a request row are open: next
+   item below.
+2. Pinned-relation cases of `drive`: fixed by splitting (ef1ba4ad3a).
+   `schedule_spec`/`drive_dispatch` take `Covered c a o`; the QPACK
+   feedback and push-retirement service branches are hypotheses
+   (`ServiceCovered`), not consequences of `Unfilled`. `Resume`,
+   `Expire` and `GracefulClose` are gone from the Rust until their state
+   exists.
+3. Weak witness: fixed (81ae92515c), both runs as Fable specified, the
+   server run with an engine-picked retirement through `drive`.
+4. `Driven` weaker than its docstring: fixed (ef1ba4ad3a), stated as Fable
+   wrote it, with the refusal reason kept on the `none` side.
 
 ## Review findings (GPT-6.2-Astra, `reviews-62b/findings/rebuild-engine-http3.md`)
 
-- **H3-1** (must-fix, optional STOP_SENDING commands block control-stream
-  startup): confirmed and fixed in 11af93222b. Re-confirmed with the test
-  `stops_before_control_do_not_block_startup` (seven held stops, mandatory
-  capacity 12, fails on the old rule). Spec change: `StartupOutput` also
-  admits `.reset` and `.stop` (QUIC frames, RFC 9000 sections 19.4 and
-  19.5; SETTINGS stays the control stream's first frame, RFC 9114 section
-  6.2.1); the Rust `startup_output` matches; `Drain.lean` proves the drain
-  rule against it. No other mandatory command can be queued before control
-  in this engine: QPACK stream opens, SETTINGS and keepalive (a client with
-  request rows) all need the control stream first. The reviewer's
-  "progress from reachable pre-control states" is open (above).
+- **H3-1** (must-fix): confirmed and fixed in 11af93222b (round 3). The
+  "progress from reachable pre-control states" part is open (below).
 
-## Next, in the brief's order
+## Next, in this order
 
-1. **Lookup in constant time** (Rust first, still open). `Rows::find`
-   scans the live order array, so a data chunk costs 144 instructions with
-   one peer row and 216 with sixteen (numbers below). Cross-engine finding
-   6: a keyed table with constant-time lookup, proved once in core. The
-   found position is already carried from `prepare` to `commit`.
-2. **Control stream** (RFC 9114 sections 7.2.4, 7.2.8, 6.2.1). Add
-   `Event::Frame { stream, frame, reject_duplicates, reject_excess, repair }`
-   with an owned `Frame` the codec gives (settings as a fixed-capacity list
-   of (id, value), goaway id, max push id, cancel push, unknown type and
-   length). The spec path: `CoreStep.frame` (`Http3EngineSpec.lean:3120`)
-   through `receiveFrame` (`:1766`, row lookup, placement errors,
-   `PrefixValid`, blocked sections) into `processFrame` and `controlFrame`
-   (`:1640`): SETTINGS first else H3_MISSING_SETTINGS, second SETTINGS
-   H3_FRAME_UNEXPECTED, `SettingsWellFormed` and duplicates H3_SETTINGS,
-   table capacity change H3_QPACK_DECODER_STREAM_ERROR, early-data
-   compatibility; GOAWAY ids (client: multiple of 4, never increasing,
-   H3_ID_ERROR) and `goawayStream` over every row; MAX_PUSH_ID (server
-   only, never decreasing); CANCEL_PUSH; reserved types 0x02, 0x06, 0x08,
-   0x09 and DATA, HEADERS, PUSH_PROMISE on control H3_FRAME_UNEXPECTED;
-   unknown types counted (`receiveUnknown`). This fills `Unfilled`'s
-   peerSettings, settingsReceived, peerGoaway and peerMaximumPush with real
-   relations; `Row.settings_seen` already exists. The pushes and
-   pushIds parts of GOAWAY and CANCEL_PUSH are trivially empty until item 8.
-3. Brief items 2 to 9 as written (request stream, QPACK, request rows
-   ending, which closes `RequestEnding`, application sends, GOAWAY and
-   close, push, the byte adapter, then `Obligations`,
+1. **Finish Fable finding 1: FIN and RESET_STREAM on a request row.**
+   Spec: `receiveFinish` → `processFinish` (phase initial, server:
+   `cancelStream … .requestIncomplete`), `receiveReset` (server: row
+   stops receiving, phase abandoned, `abandon`, `.requestAborted id`).
+   Both call `abandon` (RFC 9204 section 4.4.2), so they need:
+   - Rust: `feedback: Deque<u64, LOWER>` (streams owed a Stream
+     Cancellation), `Lower::StreamCancel { decoder, stream }`
+     (`.decoder d (.streamCancel id)`, mandatory, charge 1),
+     `Upper::Cancelled { stream, error, retry }` and
+     `Upper::RequestAborted(stream)`, Row fields `receiving_abandoned`,
+     `cancellation_notified`, `decoding_abandoned`; `row_retirable`
+     gains `| cancellation_notified`.
+   - `retry` is `decide (RetrySafe c r false)` = the owner's
+     `c.http.idempotent []` (no request fields yet): a config bit with a
+     `ConfigRel` field `(cfg.x = true ↔ c.http.idempotent [])` until
+     item 3 brings fields and an owner callback.
+   - Feedback flush: `sendOpportunity` is `flushFeedback (requestStartup
+     s)`, `nextCritical` asks for the decoder when feedback is owed, a
+     decoder `opened` is `flushFeedback (startup …)`, and `dispatch
+     .service` offers `sendOpportunity` when the decoder exists and
+     feedback is owed. Then `ServiceCovered` drops `feedback = []`.
+   - Relation: fold `Output.deferred` into the mandatory charge
+     (`Core.mandatory`, `ChargeOf`: `mandatoryCharge lower + deferred`;
+     a flush then moves reservations without changing the charge, as
+     `feedbackTransfer` does). `ChargeOf`'s last conjunct becomes
+     `outstanding = 0` only. `Unfilled.qpack` becomes "every QPACK field
+     but `feedback` is initial"; add `Core.feedbackHeld` (deque holds
+     ids, `a.qpack.feedback = ids.map (·, 0) streamCancel`). Then delete
+     `RequestEnding`, the `∨ RequestEnding` in `Prepared`/`Handled`, and
+     `requestsOpen`'s `receivingOpen = true` part.
+2. **Lookup in constant time** (Rust first). `Rows::find` scans; data
+   chunk cost grows 144 → 216 instructions from 1 to 16 rows.
+3. **Control stream** (RFC 9114 sections 7.2.4, 7.2.8, 6.2.1), as round 3
+   wrote it: `Event::Frame` with an owned `Frame`, `receiveFrame`,
+   `processFrame`, `controlFrame`; fills `peerSettings`,
+   `settingsReceived`, `peerGoaway`, `peerMaximumPush`.
+4. Brief items 2 to 9 (request stream, QPACK, application sends, GOAWAY
+   and close, push, the byte adapter, then `Obligations`,
    `StreamingObligations`, `Machines.Refines` and `Starts`).
-4. Witness runs the brief asks for, once their events exist: a client GET
-   with a dynamic entry and the Section Acknowledgment; a blocked section,
-   the insert, `resume`; a server GOAWAY with an in-flight request; a
-   control stream whose first frame is not SETTINGS.
+5. Progress from every reachable pre-control state (H3-1's open part).
+6. The brief's witness runs once their events exist: a client GET with a
+   dynamic entry and the Section Acknowledgment; a blocked section, the
+   insert, `resume`; a server GOAWAY with an in-flight request; a control
+   stream whose first frame is not SETTINGS.
 
 ## Spec changes
 
-This round: the H3-1 change above (`StartupOutput` admits `.reset` and
-`.stop`), commit 11af93222b, every spec module rebuilt with `--wfail`. DNS
-decision 6 (the draw slot) is not this engine's.
+None this round. Round 3: H3-1 (`StartupOutput` admits `.reset` and
+`.stop`). DNS decision 6 (the draw slot) is not this engine's.
 
 ## Numbers
 
