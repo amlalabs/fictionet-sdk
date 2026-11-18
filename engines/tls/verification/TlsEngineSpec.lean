@@ -1602,7 +1602,21 @@ def SentCertificate (w : Codec) (k : Crypto) (cfg : Config)
        k.beginsPath certificate = false → ∀ scheme, k.certScheme certificate = some scheme →
        sha1 scheme = true → ∃ ss, certSigs w es ss ∧ scheme ∈ ss) ∧
      ((∃ available ∈ cfg.credentials, ChainFits w k es available ∧ NoSha1 k available) →
-       NoSha1 k cred)) ∧
+       NoSha1 k cred) ∧
+     /- Sections 4.2.3 and 4.4.2.2: a server that can provide an X.509 chain
+     signed only with schemes the client advertised for certificates sends
+     one, and "TLS 1.3 servers MUST NOT offer a SHA-1 signed certificate
+     unless no valid certificate chain can be produced without it". -/
+     (sender = .server → cred.certificateType = 0 →
+       (∃ available ∈ cfg.credentials, ChainSigned w k es available) → ChainSigned w k es cred) ∧
+     (sender = .server → cred.certificateType = 0 →
+       (∃ available ∈ cfg.credentials, available.certificateType = 0 ∧ available.chain ≠ [] ∧
+         NoSha1 k available) → NoSha1 k cred) ∧
+     /- Sections 4.2 and 4.4.2: entry extensions are ones the section 4.2
+     table allows in a Certificate, with a valid body where the protocol
+     states one. -/
+     (∀ entry ∈ cert.certificateList, ∀ e ∈ entry.extensions, Tls.AllowedIn .ct e.etype ∧
+       (Tls.InScope e.etype → Tls.ExtBodyValid .ct e.etype e.data))) ∧
     (∀ leaf rest, cred.chain = leaf :: rest →
       (cred.certificateType = 0 → k.signingAllowed leaf = true) ∧
       (sender = .client → cred.certificateType = 0 → ∀ names,
@@ -2166,6 +2180,12 @@ def UsableCredential (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop 
         sha1 scheme = true → ∃ ss, certSigs w (helloOf c).exts ss ∧ scheme ∈ ss) ∧
     ((∃ available ∈ cfg.credentials, ChainFits w k (helloOf c).exts available ∧ NoSha1 k available) →
       NoSha1 k cred) ∧
+    (cred.certificateType = 0 →
+      (∃ available ∈ cfg.credentials, ChainSigned w k (helloOf c).exts available) →
+      ChainSigned w k (helloOf c).exts cred) ∧
+    (cred.certificateType = 0 →
+      (∃ available ∈ cfg.credentials, available.certificateType = 0 ∧ available.chain ≠ [] ∧
+        NoSha1 k available) → NoSha1 k cred) ∧
     ∃ schemes, sigs w (helloOf c).exts schemes ∧ scheme ∈ schemes
 
 /-- Sections 4.1.1 and 6.2: refusal is tied to an actual negotiation failure. -/
