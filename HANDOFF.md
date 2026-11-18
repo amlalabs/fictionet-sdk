@@ -55,6 +55,7 @@ Round 7 (this round, merged main 5d3e2f1069):
   `udp_delay_spec` (`TimeoutOk`, and below 2^63), `route_delay_spec`
   (`RetryDelay`). `Rel` gained `rttValues` (every remembered RTT is below
   the clock limit), so `udp_delay` cannot overflow.
+- `Ports.udp_shape_iff` and `Rel.attemptsWork` (see item 3 below).
 
 Astra findings (`reviews-62b/findings/rebuild-engine-dns.md`): DNS-1,
 DNS-2, DNS-3 were confirmed and fixed in round 5 (verdicts below, checked
@@ -73,9 +74,11 @@ Step 1 (Tick), the rest:
 3. UDP: `service_udp` (has_route false -> finish `Exhausted`, which is
    `ServiceOne.resourceFailure`: use `has_route_spec_view`; draw none ->
    `awaitEntropy`; `udp_route_view` none -> `discardDraw`; some -> `send`
-   with `route_delay_spec`'s delay). The `true` side of `has_route` needs
-   `Ports.sendShape_udp_exists` with `hcount := Rel.lookupCount`,
-   `hatt` from `RowOk.attempts`/`RowOk.work`, `hports := Rel.ports`.
+   with `route_delay_spec`'s delay). Done for it: `Ports.udp_shape_iff`
+   (a `SendShape` exists iff a next server has a same-family source, so
+   `has_route_spec_view` decides `resourceFailure` against
+   `awaitEntropy`/`discardDraw`), with `hcount := Rel.lookupCount`,
+   `hatt := Rel.attemptsWork`, `hports := Rel.ports`.
 4. TCP: `tcp_server`, `tcp_connection`, `tcp_route` (iff `SendAllowed`, same
    shape as `udp_route_view`, with `sendShape_tcp_exists`), `start_open`
    against `startOpen`.
