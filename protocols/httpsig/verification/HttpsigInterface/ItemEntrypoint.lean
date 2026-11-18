@@ -71,7 +71,7 @@ theorem parse_item_refines (input : Slice U8) (nodes : Slice sf.Node)
     | some pair =>
       obtain ⟨item, tail⟩ := pair
       rw [parsed] at agrees
-      obtain ⟨rfl, model, _, suffix⟩ := agrees
+      obtain ⟨rfl, model, _, suffix, _⟩ := agrees
       obtain ⟨stop, trailing, kept, _, stopBound, _, trailingRest⟩ :=
         spaces_refines next input bound
       rw [suffix] at trailingRest

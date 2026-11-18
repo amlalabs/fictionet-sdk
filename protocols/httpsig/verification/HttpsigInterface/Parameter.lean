@@ -55,22 +55,6 @@ private theorem residual_syntax :
       Usize (core.convert.FromSame sf.Error) .Syntax .Syntax rfl)
   exact run
 
-private theorem advance (reader : sf.Reader) (input : Slice U8) (delimiter : U8) (suffix : List U8)
-    (marker : input.val.drop reader.at.val = delimiter :: suffix) :
-    ∃ pos : Usize, reader.at + 1#usize = Aeneas.Std.Result.ok pos ∧
-      pos.val = reader.at.val + 1 ∧ pos.val ≤ input.val.length ∧
-      input.val.drop pos.val = suffix := by
-  have inside : reader.at.val < input.val.length := by
-    by_contra! past
-    simp [List.drop_eq_nil_of_le past] at marker
-  have capacity := Slice.length_ineq input
-  obtain ⟨pos, inc, posEq⟩ := returns
-    (Usize.add_spec (x := reader.at) (y := 1#usize) (by scalar_tac))
-  have atEq : pos.val = reader.at.val + 1 := posEq
-  refine ⟨pos, inc, atEq, by omega, ?_⟩
-  rw [atEq]
-  exact (List.cons.inj ((List.drop_eq_getElem_cons inside).symm.trans marker)).2
-
 private theorem eq_marker (c : U8) : charOf c = '=' ↔ c = 61#u8 := by
   let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
   have checked : ∀ i : Fin 256, charOf (octet i) = '=' ↔ octet i = 61#u8 := by decide +kernel
@@ -110,7 +94,7 @@ theorem parameter_refines (represents : sf.Bare → StructuredFields.Bare → Pr
     (implicitTrue : represents (.Boolean .True) (.boolean true)) :
     ParameterRefines represents input reader nodes body := by
   unfold ParameterRefines
-  obtain ⟨start, inc, startEq, startBound, rest⟩ := advance reader input 59#u8 body opening
+  obtain ⟨start, inc, startEq, startBound, rest⟩ := advance_input input reader.at 59#u8 body opening
   obtain ⟨spaced, spaces, spacedUsed, spacedLow, spacedHigh, _, spacedTail⟩ :=
     spaces_refines { reader with «at» := start } input startBound
   change spaced.used = reader.used at spacedUsed
@@ -213,7 +197,7 @@ theorem parameter_refines (represents : sf.Bare → StructuredFields.Bare → Pr
       by_cases explicit : c = 61#u8
       · subst c
         simp only [List.head?_cons, Option.getD_some] at nextByte
-        obtain ⟨eqEnd, eqInc, eqPos, eqBound, eqTail⟩ := advance keyed input 61#u8 bytes remaining
+        obtain ⟨eqEnd, eqInc, eqPos, eqBound, eqTail⟩ := advance_input input keyed.at 61#u8 bytes remaining
         let bareReader : sf.Reader := { keyed with «at» := eqEnd }
         obtain ⟨bareResult, finished, parsedBare, afterEq, finishBound, used, model⟩ := bare bareReader eqBound
         have bareStart : (input.val.drop bareReader.at.val).map charOf = bytes.map charOf := by

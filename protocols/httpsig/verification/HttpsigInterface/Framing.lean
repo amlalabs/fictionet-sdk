@@ -24,7 +24,8 @@ private theorem space_classifiers (c : U8) :
     simp [octet, i]
   simpa only [eq] using checked i
 
-private theorem advance (input : Slice U8) (pos : Usize) (first : U8) (rest : List U8)
+/-- Consume one known input octet without overflowing the machine cursor. -/
+theorem advance_input (input : Slice U8) (pos : Usize) (first : U8) (rest : List U8)
     (remaining : input.val.drop pos.val = first :: rest) :
     ∃ next : Usize, (pos + 1#usize) = Aeneas.Std.Result.ok next ∧
       next.val = pos.val + 1 ∧ next.val ≤ input.val.length ∧
@@ -70,7 +71,7 @@ private theorem scan_whitespace (test : Char → Bool) (loop : sf.Reader → Res
         simp [sf.Reader.peek, peek, bind_ok, matched]
       · simp [suffix, matched]
     | true =>
-      obtain ⟨pos, advanceOne, posEq, posBound, dropNext⟩ := advance input reader.at c rest suffix
+      obtain ⟨pos, advanceOne, posEq, posBound, dropNext⟩ := advance_input input reader.at c rest suffix
       obtain ⟨next, run, used, forward, bound, tail⟩ :=
         ih { reader with «at» := pos } posBound dropNext
       change pos.val ≤ next.at.val at forward
@@ -170,7 +171,7 @@ theorem take_refines (reader : sf.Reader) (input : Slice U8) (expected : U8) :
     have byteEq : input.val[reader.at.val] = first :=
       (List.cons.inj ((List.drop_eq_getElem_cons inside).symm.trans suffix)).1
     by_cases matched : first = expected
-    · obtain ⟨next, inc, nextEq, bounded, tail⟩ := advance input reader.at first rest suffix
+    · obtain ⟨next, inc, nextEq, bounded, tail⟩ := advance_input input reader.at first rest suffix
       have run : sf.Reader.take reader input expected =
           .ok (.Ok (), { reader with «at» := next }) := by
         simp [sf.Reader.take, notPast, Slice.index_usize, inside, byteEq, matched, bind_ok, inc]
