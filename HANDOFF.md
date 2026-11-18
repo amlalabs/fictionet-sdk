@@ -1,12 +1,128 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(64c137f81d) is merged in; main had not moved at the start of round 8. The
+(64c137f81d) is merged in; main had not moved at the start of round 9. The
 brief is `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable,
 2026-11-18), with the header rules of
 `crm/ideas/rust-engines-review-fable-20261118.md` and the owner decisions in
-`crm/ideas/lane-decisions-20261118.md`. Round 8 ended at the commit that
+`crm/ideas/lane-decisions-20261118.md`. Round 9 ended at the commit that
 adds this text.
+
+## Round 9
+
+Commits:
+- 9ef1eae885: Fable findings 2 and 3 on round 8 (the floor's application
+  part; reserve examples that isolate the charge).
+- 1dd7ab63fa: Fable finding 1 (witness runs that reach and refuse by the
+  item counts), `SlotRuns.lean`.
+- b752cc2e97: the `decoder` constructor, two-sided (`Decoder.lean`).
+- 1c3a1ec3e5: its witness run (`DecoderRuns.lean`).
+
+### Inputs (spec `Event`: 56 constructors)
+
+Rust and a two-sided step theorem over `Rel` (32): sendOpportunity,
+openQpack, allocate, abandonAllocation, retireStream, opened, openFailed,
+peerOpen, prefix, frame, unknownData, decoder, malformed, finish, reset,
+stop, stopReading, cancelRequest, sendGoaway, tick, transportActivity,
+earlyOutcome, earlyRestarted, excessive, keepalive, idleClose,
+gracefulClose, abortConnection, transportClosed, originInvalid,
+serviceUnavailable, drain. `frame` as in round 7 (no DATA, HEADERS,
+PUSH_PROMISE). Rust only: none. Neither (24): retirePush, dataChunk,
+pushId, sectionPrefix, sectionRequired, sectionComplete, sectionTooLarge,
+encoder, resume, request, headers, data, finishSending, promise, openPush,
+increasePush, cancelPush, cancelReceivedPush, encode, feedback,
+sendUnknown, openUnknown, expirePush, tunnelFailure.
+
+`step_representable` (`Covered`): the 32 above, `frame` restricted as in
+round 7.
+
+### Fable check of round 8: how each finding was handled
+
+1. No witness reached the item counts: fixed in 1dd7ab63fa.
+   `slots_run`/`example_slots_run`: the supported example client takes
+   `Allocate Bidi` (spec `lower` is one `requestOpen`,
+   `applicationItems = 1`); `Allocate Uni` is refused `Busy` with the engine
+   unchanged, its successor's application charge fitting (2 ≤ 2) and its
+   items not (1 < 2); `OpenQpack Decoder` (mandatory) is then taken.
+   `notices_run`/`example_notices_run`: sixteen `ServiceUnavailable`
+   notices fill the sixteen notification slots; the seventeenth, with
+   charge left (17 ≤ 16386), is refused `Pending` with the engine
+   unchanged. Fable's suggested server `.Allocate .Uni` run was replaced
+   by the client run because the supported example client is the
+   configuration finding 2 was about. New general lemmas:
+   `refused_of_steps` (every successor beyond the capacity: refused, engine
+   unchanged), `handle_config`; `Handled`'s taken case now also says the
+   configuration is kept (stronger); `witness_run` and `control_run` give
+   the final configuration.
+2. The floor had no application part: fixed in 9ef1eae885. `Output.Floor`
+   gains `openCharge ≤ lower ∧ openCharge ≤ lowerItems` (`openCharge = 1`,
+   a request open; RFC 9114 sections 4.1 and 6.1); `withFloor` raises both;
+   `withFloor_floor`, `withFloor_of_floor`, `withFloor_bounded`,
+   `advertised_delivery_fits` re-proved; new `request_open_fits` (with the
+   application commands drained, a request open always reserves under the
+   floor). Rust `fits` requires `1 <= lower` and `1 <= lower_items`;
+   `fits_spec` re-proved; test in `capacity_must_fit_and_meet_the_floor`.
+   `exampleConfig` now has `lower := 2, lower_items := 1` (Engine 1030 12
+   16); `rust_supported` needs `12 ≤ LOWER`.
+3. Two reserve examples failed on items as well as charge: fixed in
+   9ef1eae885 as Fable gave (`⟨3, 0, 0, 1, 2, 1⟩`, `⟨0, 1, 0, 0, 1, 2⟩`),
+   each with a companion that is taken with more charge
+   (`⟨6, 0, 0, 1, 2, 1⟩`, `⟨0, 2, 0, 0, 1, 2⟩`), so dropping the charge
+   check from `reserve` would fail them.
+
+### Astra findings
+
+Every finding in `reviews-62b/findings/rebuild-engine-http3.md` has a
+verdict from rounds 3 to 8 (below); none was added since round 8.
+
+### The decoder constructor (RFC 9204 section 4.4)
+
+- Rust: `DecoderInstruction` and `Event::Decoder { stream, instruction }`
+  (a peer input). `prepare_decoder`: no step unless the row is a decoder
+  stream still read (`ParserSource`); a decoder-typed row other than the
+  peer's decoder stream is H3_FRAME_UNEXPECTED; on the peer's decoder
+  stream a Section Acknowledgment or an Insert Count Increment is
+  H3_QPACK_DECODER_STREAM_ERROR and a Stream Cancellation changes nothing.
+  Test `decoder_instructions`.
+- Lean: `decoderInstr`, the `EventRel` case, `live_decoder` (both sides,
+  in `live_prepared`), `fromRust`, `decoderInstr_iff` in
+  `eventRel_unique`, `Covered` and `step_representable`.
+- Open: the named branch rests on `Unfilled.qpack` (no outstanding
+  section, nothing inserted). That is exact for today's engine, which never
+  inserts nor sends a section; step 3d replaces the pin with the encoder's
+  real state and re-proves `receive_decoder_named`.
+- Witness: `decoder_run` (Stream Cancellation taken on the peer's decoder
+  stream; the same instruction on the unread control stream refused with
+  the engine unchanged). The error branches have no Lean run; the Rust
+  test runs them.
+
+### Spec changes this round (engine spec only)
+
+- `Output.openCharge`, `Output.Floor`'s application part,
+  `Capacity.withFloor`, `request_open_fits`, the Floor and reserve
+  examples (above). Re-proved: `withFloor_floor`, `withFloor_of_floor`,
+  `withFloor_bounded`, `advertised_delivery_fits`; the rest of the package
+  builds unchanged.
+- `Interface.InDomain` (owner decision 1): a decoder instruction's integer
+  is below 2^64 (RFC 9204 section 4.1.1 requires 62 bits). Only
+  `prepareComplete`'s statement uses `InDomain`.
+
+### Gates (at 1c3a1ec3e5)
+
+`lake build --wfail` of the whole package; cargo test (30), clippy -D
+warnings, fmt, `cargo xtask aeneas core engine-http3` and `--check`;
+main's gate `cargo xtask verify engines/http3/verification`
+(`engine-http3-target/gate.sh`, 23 s), record
+`engine-http3-target/verify-runs/1795044170377699392.json` names this
+worktree and 1c3a1ec3e5. Only the axioms propext, Classical.choice and
+Quot.sound.
+
+### Rule slips
+
+No-op shell slips, nothing run or written by any: an empty heredoc
+(`cat > file <<'X'`, file removed in the same command), `python3 -` with
+empty input, `python3 -c ""`, `python3 -I /dev/null`, and
+`python3 -I -c 1`.
 
 ## Round 8
 
@@ -115,7 +231,7 @@ names this worktree.
 Two no-op empty heredocs (`cat > file <<'X'` with nothing in it), each file
 deleted in the same command; nothing was run or written by them.
 
-## Next, in the brief's order
+## Next, in the brief's order (written in round 8; round 9 update at the end)
 
 1. **The rest of step 2.**
    - Octets: `Http3<…>` takes owned ranges of provider buffers for DATA and
@@ -144,6 +260,19 @@ fields; round 5 item 3 (`clientRequests`, `processed`) until 3b/3c; the
 stronger `supports` (declared machine limits), now possible with the item
 counts. Not witnessed yet: a client's GOAWAY and a GOAWAY that rejects
 nothing (both proved; one-step additions to `goaway_run`).
+
+Round 9 update to this list: item 1's octet storage is still blocked
+(the HTTP/2 arena is not in core or main at 64c137f81d; the coordinator
+must move it). Without it no byte-carrying constructor can be related
+exactly (DATA, field sections, `sendUnknown`, `openUnknown`, encoder
+instructions). `decoder` carried no octets, so it went in this round. The
+remaining constructors that carry no octets need push rows (3e:
+`pushId`, `retirePush`, `expirePush`, `increasePush`, `cancelPush`,
+`cancelReceivedPush`) or section state (3b/3d: `sectionPrefix`,
+`sectionRequired`, `sectionTooLarge`, `resume`), so the split of
+`lib.rs`, constant-time lookup and the `Rel` fields of item 1 come next,
+then 3b once octets land. New open items: `decoder`'s named branch rests
+on `Unfilled.qpack` (3d); its error branches have no Lean witness run.
 
 ## Round 7 (record)
 
