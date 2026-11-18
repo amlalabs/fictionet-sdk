@@ -163,6 +163,10 @@ DHCPRELEASE. -/
 /-- The closing theorem: `client_start` and `client_step`. -/
 @[default_target] lean_lib DhcpClientClose
 
+/-- Runs meet the machine domain: the clock is the sum of the ticks, the
+counters grow with the number of actions. -/
+@[default_target] lean_lib DhcpClientCounters
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
