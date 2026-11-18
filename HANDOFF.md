@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 9)
+# TCP engine lane: handoff (2026-11-18, round 10)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -475,6 +475,77 @@ edited, Rust unchanged.
    13:21:18, the same infrastructure failure as rounds 5 to 8, before any
    TCP file was checked. The coordinator needs to gate this tip.
 
+Round 10 (the coordinator's "round 8" of the chain). Fable check of round 9
+(at c60ded2e8e): four statement findings, all fixed first, in e189b7e9ed.
+Astra findings: every finding in reviews-62b/findings/rebuild-engine-tcp.md
+already had a verdict (below); the file's cross-engine speed review has no
+TCP-specific item beyond TCP-S1 to S3. Main is still 64c137f81d; check 5
+(9235eaa006, gated on the Mac and passed; its tip 667297770f is in main
+candidate 8q) is not on main, so L4 has not happened and Rel.lean still
+waits, as the coordinator's note says. Spec only, nothing in
+TcpEngineSpec.lean or the protocol spec edited, Rust unchanged.
+48. Fable finding 1 (shell_sound hid the run), fixed. ShellSound.lean now
+   defines ChoiceStep / ChoiceRun (a step of the public relation under one
+   choice: an event with that choice whose result fits; a tick past no
+   deadline; a tick that polls the earliest due timer with that choice; no
+   drain, never TimerAdvance.blocked), Event.isOwn (poll, dispatch,
+   deliver, finishBatch) and Input.taken. shell_sound and
+   shell_sound_above conclude `∃ inputs, ChoiceRun src s.choice s.engine
+   inputs s'.engine ∧ List.Forall₂ (fun x e => ∃ iss, e = x.event iss) xs
+   (inputs.filterMap Input.taken)`: every input a tick or event
+   (ChoiceRun.inputs), every observation .none (ChoiceRun.steps gives
+   Steps with `inputs.map fun _ => .none`), every event and poll under
+   s.choice, and the events from neighbors exactly xs in order, each ISS
+   drawn from src (the event step's freshIss). shell_steps(_above) keep the
+   plan's Steps form as corollaries.
+49. Fable finding 2 (shell_clock), fixed. shell_clock and shell_clock_above
+   drop `now.val < horizon` and conclude `s'.engine.tcb.now = target
+   s.engine.tcb.now now.val ∨ ∃ d, nextDeadline = some d ∧ d ≤ target .. ∧
+   ¬ WorkRoom ∧ s'.engine.tcb.now = s.engine.tcb.now`. The old form is
+   shell_clock_inside / shell_clock_above_inside (through clock_inside and
+   target_eq).
+50. Fable finding 3 (examples without witnesses), fixed in
+   TcpEngineSpec/ShellWitness.lean: init_least (`∃ start, init start ∧
+   ipCapacity = batchReserve + 24 ∧ userCapacity = 24`, default settings,
+   initial_default_valid); least_takes (the first example at that start;
+   the old universal example with the unused `_least` is removed);
+   least_step (one machine step from it, command `setNagle false` at time
+   0, computed by rfl: the clock rests, the command queues `.ok`, the
+   settle does nothing more); full_run (`∃ start s, init start ∧ Spec.Run
+   start s ∧ ¬ roomBelow s ∧ ¬ roomAbove s ∧ ¬ Spent`, and there no input
+   and no command is taken, and after pull_up and pull_down both are
+   taken). The second example in ShellEnabled.lean stays as the general
+   statement; its docstring points at full_run.
+51. Fable finding 4 (refusal only for IP), fixed: takeAbove_needs_room;
+   full_run states the command refusal and the command taken after pulls.
+52. heldBlocks_runs (26eb7593c2, TcpEngineSpec/HeldBlocks.lean): every
+   block nonempty; `(heldBlocks t).Pairwise (fun a b => a.2 < b.1)` (each
+   block ends strictly before every later one starts, so blocks never
+   touch: maximal runs); `(∃ e ∈ t.held, e.1 = p) ↔ ∃ b ∈ heldBlocks t,
+   b.1 ≤ p ∧ p < b.2`. Proved for mergeBlocks of unit intervals over any
+   key list (mergeBlocks_units) with a fold invariant (Merged) over the
+   mergeSort order. Round 1B is finished.
+53. E10 (tsHistory_keyed, the plan's spec issue; check 5's note gives it to
+   this lane), read but not proved. As the plan states it (every
+   tsHistory key is an entry's end) it does not look like a reachable
+   invariant: TcpEngineSpec.lean:1798 (SYN-SENT taking an ACK of its SYN)
+   filters `outstanding` by `a < end` but leaves `tsHistory`, so the
+   record finishEffects made for the SYN (key iss + 1, when the SYN carried
+   a timestamp) outlives its entry until the next transmission with a
+   found entry end filters `sndUna < key`. Not checked in Lean. The form
+   SentView needs is probably "every key above SND.UNA is an entry end,
+   keys distinct", plus a lemma that a record at or below SND.UNA can never
+   match in takeTimestampSample before it is dropped (the Rust `echoed`
+   only sees live entries). Check that with a Lean example first; if a
+   stale record can match, it is a spec finding for the coordinator
+   (TcpEngineSpec.lean is frozen).
+54. #print axioms: shell_sound(_above), shell_clock(_above), init_least,
+   least_takes, full_run, heldBlocks_runs: propext, Classical.choice,
+   Quot.sound only.
+55. Checks at the end of round 10: `lake build --wfail` of TcpEngineSpec
+   (3714 jobs) passes; no sorry in any TcpEngineSpec file; Rust and the
+   translation unchanged since round 8.
+
 Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
 - TCP-S1 (speed review: prove the reserve per event, then the clock loop
   by induction): confirmed as guidance and done this round: effects_bound
@@ -537,22 +608,22 @@ it when round 2 starts, merge the gated check 5 tip directly. As of round
 
 ## What remains, in the brief's order
 
-Round 1B (the machine spec), no translation. Done: Room.lean,
+Round 1B (the machine spec), no translation: finished. Room.lean,
 Effects.lean, ShellClock.lean (with would_advances), ShellBounds.lean,
 Promises.lean, ShellInv.lean, ShellLaws.lean (shell_progress and
-shell_laws), ShellSound.lean (shell_sound, shell_clock, both sides),
-ShellEnabled.lean (input enabled with room, the brief's two examples).
-Left:
-1. heldBlocks_runs (its own file, TcpEngineSpec/HeldBlocks.lean):
-   heldBlocks t is the increasing list of maximal runs of held positions
-   (mergeBlocks of unit intervals over distinct keys). State it as: every
-   block (lo, hi) has lo < hi; hi of a block < lo of the next; p is a held
-   key iff some block has lo <= p < hi. Proof: List.sorted_mergeSort, then
-   a fold invariant over the sorted keys. The Receive fork's report_blocks
-   uses it; it is not on the path to Rel.
-2. The stronger byte-stream promise (the text given up is the peer's
-   in-order stream) is still not stated: it needs the receive-stream
-   invariant; record for the relation rounds.
+shell_laws), ShellSound.lean (shell_sound with the run stated,
+shell_clock with no caller hypothesis, both sides), ShellEnabled.lean
+(input taken with room, refused without, both sides), ShellWitness.lean
+(init inhabited at the least capacities, a reachable full state, the two
+examples over them), HeldBlocks.lean (heldBlocks_runs).
+Still open from it:
+1. The stronger byte-stream promise (the text given up is the peer's
+   in-order stream) is not stated: it needs the receive-stream invariant;
+   for the relation rounds.
+2. E10 (item 53): settle the keyed form of tsHistory before the Send
+   fork's SentView lemmas.
+Witness runs ("the witness run does nothing" findings): none open. The
+step-8 witness runs over the translation need Rel and the event cores.
 Round 2 (after L4; shell_progress is proved): View/Items, View/Tcb
 (TcbRel, stored, RttRel with the sample case), View/Window (exists in
 part), View/Send, View/Board, Rel.lean (Rel carries owed); the field
@@ -566,12 +637,12 @@ After that: the trunk (one finalize/enqueue lifting theorem: TCP-S3), the
 handshake, the shell loops and refines_of_cores, the cores, the top
 theorem and the witness runs.
 
-Count at the end of round 9: parts of Machines.Refines proved 0 of 9
+Count at the end of round 10: parts of Machines.Refines proved 0 of 9
 (SourceRefines' two drains exist as Outlets.lean's drain theorems but are
 not yet stated against the machine); event cores proved 0 of 30; witness
 runs built 0 (step 8 of the plan; they need Rel and the event cores). The
 machine spec is complete: Laws and Progress proved, shell_sound and
-shell_clock proved, input enabled with room.
+shell_clock proved with the run and the clock stated, input taken with room and refused without on both sides, init inhabited, heldBlocks_runs proved.
 
 Do not spend time on (brief): receive-window bitmap work (stopped;
 Retain.lean is committed and builds), benchmarks, receive with no copy,
