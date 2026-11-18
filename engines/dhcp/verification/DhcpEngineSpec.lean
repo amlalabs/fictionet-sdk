@@ -1,6 +1,7 @@
 module
 public import DhcpEngineSpec.Behavior
 public import AddressView
+public import TimersSpec.Backoff
 import all Batteries.Data.Except
 @[expose] public section
 
@@ -352,8 +353,19 @@ This preserves every interval without constructing an ever larger power. -/
     have lower : 64000 ≤ 4000 * 2 ^ attempt := by omega
     exact (Nat.min_eq_right lower).symm
 
+/-- RFC 2131 section 4.1: the recommended schedule is the shared
+`TimersSpec.Dhcp.retransmitDelay` with the 4 s first delay of the RFC's
+10 Mb/s Ethernet example, on the millisecond clock. -/
 def recommendedBackoff (attempt : Nat) (draw : Fin 2001) : Nat :=
-  retryCenter attempt - 1000 + draw.val
+  TimersSpec.Dhcp.retransmitDelay TimersSpec.TickRate.millisecond
+    TimersSpec.Dhcp.ethernetFirstDelayMs attempt draw
+
+/-- The recommended delay is the center less one second plus the draw. -/
+theorem recommendedBackoff_eq (attempt : Nat) (draw : Fin 2001) :
+    recommendedBackoff attempt draw = retryCenter attempt - 1000 + draw.val := by
+  simp only [recommendedBackoff, TimersSpec.Dhcp.retransmitDelay, TimersSpec.Dhcp.cappedBase_eq,
+    TimersSpec.TickRate.ms, TimersSpec.TickRate.millisecond, TimersSpec.Dhcp.ethernetFirstDelayMs,
+    retryCenter_eq, Nat.mul_one]
 
 /-- RFC 2131 section 4.1 SHOULD: double the selected internetwork interval
 up to 64 seconds, with at most one second of jitter. The initial four-second
