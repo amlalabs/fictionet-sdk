@@ -1,5 +1,7 @@
 //! Header-first handshake reassembly (RFC 8446, sections 4 and 5.1).
 
+use alloc::vec::Vec;
+
 pub const HEADER: usize = 4;
 pub const MESSAGE_LIMIT: usize = 0x00ff_ffff;
 
@@ -16,54 +18,57 @@ pub enum Fragment {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     Range,
-    Room,
-    Boundary,
     Undrained,
 }
 
-/// One reusable handshake buffer. The caller chooses its backing storage at
-/// setup. No space is allocated when parsing a fragment. An unfragmented
-/// message is read in place even when it exceeds the reassembly buffer.
-pub struct Reassembly<B> {
-    buffer: B,
-    held: usize,
+/// One reusable handshake buffer, growing only as actual fragment bytes
+/// arrive. A complete message in one record is read there in place.
+pub struct Reassembly {
+    buffer: Vec<u8>,
     target: usize,
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
-    pub fn new(buffer: B) -> Self {
-        Self {
-            buffer,
-            held: 0,
-            target: 0,
-        }
+impl Reassembly {
+    /// Keeps the capacity of the supplied buffer for reuse.
+    pub fn new(buffer: Vec<u8>) -> Self {
+        let mut reassembly = Self { buffer, target: 0 };
+        reassembly.clear();
+        reassembly
     }
 
     pub fn pending(&self) -> &[u8] {
-        &self.buffer.as_ref()[..self.held]
+        &self.buffer
     }
 
+    // Aeneas models Vec::resize with a specification for the resulting list.
+    #[allow(clippy::vec_resize_to_zero)]
     pub fn clear(&mut self) {
-        self.held = 0;
+        self.buffer.resize(0, 0);
         self.target = 0;
     }
 
     /// Takes one handshake message or consumes the remainder of the record.
     /// The result includes the original handshake header. The caller checks
-    /// the body and updates the transcript after accepting the message.
+    /// the body before checking key-change alignment and accepting it.
     pub fn next(&mut self, record: &[u8], start: usize) -> Result<Fragment, Error> {
         if start > record.len() {
             return Err(Error::Range);
         }
-        if self.held == 0 {
-            if record.len() - start >= HEADER {
+        let available = record.len() - start;
+        let held = self.buffer.len();
+        if held == 0 {
+            if available >= HEADER {
                 let target = wire_length(record, start);
-                if target <= record.len() - start {
-                    let end = start + target;
-                    return finish(record[start], end, record.len(), Fragment::Direct { end });
+                if target <= available {
+                    return Ok(Fragment::Direct {
+                        end: start + target,
+                    });
                 }
+                self.buffer.extend_from_slice(&record[start..]);
+                self.target = target;
+                return Ok(Fragment::Pending);
             }
-        } else if self.held == self.target {
+        } else if held == self.target {
             return Err(Error::Undrained);
         }
         self.collect(record, start)
@@ -71,46 +76,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Reassembly<B> {
 
     fn collect(&mut self, record: &[u8], start: usize) -> Result<Fragment, Error> {
         let mut start = start;
-        if self.held < HEADER {
-            let room = self.buffer.as_ref().len();
-            let count = (HEADER - self.held).min(record.len() - start);
-            if self.held + count > room {
-                return Err(Error::Room);
-            }
-            self.copy(record, start, count);
+        let held = self.buffer.len();
+        if held < HEADER {
+            let count = (HEADER - held).min(record.len() - start);
+            self.buffer.extend_from_slice(&record[start..start + count]);
             start += count;
-            if self.held < HEADER {
+            if self.buffer.len() < HEADER {
                 return Ok(Fragment::Pending);
             }
-            self.target = wire_length(self.buffer.as_ref(), 0);
+            self.target = wire_length(&self.buffer, 0);
         }
-        if self.target > self.buffer.as_ref().len() {
-            return Err(Error::Room);
-        }
-        let count = (self.target - self.held).min(record.len() - start);
-        let end = start + count;
-        if count < self.target - self.held {
-            self.copy(record, start, count);
-            return Ok(Fragment::Pending);
-        }
-        match finish(
-            self.buffer.as_ref()[0],
-            end,
-            record.len(),
-            Fragment::Assembled { end },
-        ) {
-            Ok(frame) => {
-                self.copy(record, start, count);
-                Ok(frame)
-            }
-            Err(error) => Err(error),
-        }
+        self.collect_body(record, start)
     }
 
-    fn copy(&mut self, record: &[u8], start: usize, count: usize) {
-        let end = self.held + count;
-        self.buffer.as_mut()[self.held..end].copy_from_slice(&record[start..start + count]);
-        self.held = end;
+    fn collect_body(&mut self, record: &[u8], start: usize) -> Result<Fragment, Error> {
+        let wanted = self.target - self.buffer.len();
+        let count = wanted.min(record.len() - start);
+        let end = start + count;
+        self.buffer.extend_from_slice(&record[start..end]);
+        if count < wanted {
+            return Ok(Fragment::Pending);
+        }
+        Ok(Fragment::Assembled { end })
     }
 }
 
@@ -121,14 +108,8 @@ fn wire_length(bytes: &[u8], start: usize) -> usize {
     HEADER + high * 65536 + middle * 256 + low
 }
 
-fn finish(kind: u8, end: usize, record: usize, frame: Fragment) -> Result<Fragment, Error> {
-    if ends_record(kind) & (end != record) {
-        return Err(Error::Boundary);
-    }
-    Ok(frame)
-}
-
-/// These messages may change a traffic key and must end their record.
+/// After decoding, these messages may change a traffic key and must end
+/// their record.
 pub fn ends_record(kind: u8) -> bool {
     matches!(kind, 1 | 2 | 5 | 20 | 24)
 }

@@ -91,7 +91,7 @@ fn reassemble(iterations: u64) {
     const SEGMENT: usize = 1460;
     let mut frame = vec![0x7a; BODY + 4];
     frame[..4].copy_from_slice(&[11, 0, 64, 0]);
-    let mut parser = Reassembly::new(vec![0; frame.len()]);
+    let mut parser = Reassembly::new(Vec::with_capacity(frame.len()));
     let started = Instant::now();
     let before = ALLOCATIONS.load(Ordering::Relaxed);
     for _ in 0..iterations {
@@ -104,7 +104,7 @@ fn reassemble(iterations: u64) {
     print_measurement(started, before, iterations);
     println!(
         "{} bytes per reassembly descriptor",
-        size_of::<Reassembly<Vec<u8>>>()
+        size_of::<Reassembly>()
     );
 }
 

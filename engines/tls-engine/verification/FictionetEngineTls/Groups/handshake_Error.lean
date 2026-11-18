@@ -24,8 +24,6 @@ namespace fictionet_engine_tls
 @[discriminant isize]
 inductive handshake.Error where
 | Range : handshake.Error
-| Room : handshake.Error
-| Boundary : handshake.Error
 | Undrained : handshake.Error
 
 /-- [fictionet_engine_tls::handshake::{impl core::clone::Clone for fictionet_engine_tls::handshake::Error}::clone]:
