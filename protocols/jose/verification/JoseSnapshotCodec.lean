@@ -1,0 +1,98 @@
+module
+
+public import FictionetProtoJose.Groups.indexed_snapshot_loop
+public import JoseBuffers
+
+@[expose] public section
+
+open Aeneas Aeneas.Std Result fictionet_proto_jose fictionet_proto_json
+
+namespace JoseCodec
+
+/-- The shared accessor selects the stored node at an occupied index. -/
+private theorem document_node {capacity : Usize} (doc : Document capacity) (i : Usize)
+    (fits : doc.index.len.val ≤ capacity.val) (occupied : i.val < doc.index.len.val) :
+    ∃ node, Document.node doc i = ok (some node) ∧ doc.index.nodes.val[i.val]? = some node := by
+  have slot : i.val < doc.index.nodes.length := by
+    have : doc.index.nodes.length = capacity.val := by simp
+    omega
+  obtain ⟨node, reads, exactNode⟩ := ok_of_spec (Array.index_usize_spec doc.index.nodes i slot)
+  have beforeEnd : ¬ i ≥ doc.index.len := by scalar_tac
+  refine ⟨node, by simp [Document.node, beforeEnd, reads], ?_⟩
+  rw [List.getElem?_eq_getElem slot, exactNode]
+
+/-- The loop fills precisely the occupied slots from its starting cursor
+and preserves every other slot. The remaining occupied count decreases
+at each recursive call. -/
+theorem translated_snapshot_loop {capacity : Usize} (doc : Document capacity)
+    (fits : doc.index.len.val ≤ capacity.val) (nodes : Array Node capacity) (i : Usize) :
+    ∃ result, indexed.snapshot_loop doc.input doc.index doc.limits doc.index.len nodes i =
+        ok (.Ok result) ∧
+      result.count = doc.index.len ∧ result.nodes.val.length = capacity.val ∧
+      ∀ offset : Nat, result.nodes.val[offset]? =
+        if i.val ≤ offset ∧ offset < doc.index.len.val
+        then doc.index.nodes.val[offset]? else nodes.val[offset]? := by
+  rw [indexed.snapshot_loop]
+  split
+  next more =>
+    have occupied : i.val < doc.index.len.val := by scalar_tac
+    obtain ⟨node, reads, sourceNode⟩ := document_node doc i fits occupied
+    have slot : i.val < nodes.val.length := by simpa using (show i.val < capacity.val by omega)
+    obtain ⟨updated, writes, newNodes⟩ := ok_of_spec (Array.update_spec nodes i node slot)
+    obtain ⟨nextIndex, advance, nextVal⟩ := ok_of_spec
+      (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+    change nextIndex.val = i.val + 1 at nextVal
+    obtain ⟨result, continues, count, length, after⟩ :=
+      translated_snapshot_loop doc fits updated nextIndex
+    refine ⟨result, ?_, count, length, ?_⟩
+    · cases doc
+      simp [indexed.take_node, reads, writes, advance, continues]
+    · intro offset
+      rw [after, newNodes, Array.set_val_eq]
+      by_cases atCursor : offset = i.val
+      · subst offset
+        have beforeNext : ¬ (nextIndex.val ≤ i.val ∧ i.val < doc.index.len.val) := by omega
+        rw [ite_eq_right beforeNext, ite_eq_left ⟨Nat.le_refl _, occupied⟩,
+          List.getElem?_set_self slot, sourceNode]
+      · have sameRange : (nextIndex.val ≤ offset ∧ offset < doc.index.len.val) ↔
+            (i.val ≤ offset ∧ offset < doc.index.len.val) := by omega
+        rw [List.getElem?_set_ne (Ne.symm atCursor)]
+        simp [sameRange]
+  next done =>
+    refine ⟨⟨nodes, doc.index.len⟩, rfl, rfl, by simp, ?_⟩
+    intro offset
+    have exhausted : doc.index.len.val ≤ i.val := by scalar_tac
+    have outside : ¬ (i.val ≤ offset ∧ offset < doc.index.len.val) := by omega
+    simp [outside]
+termination_by doc.index.len.val - i.val
+
+/-- The translated snapshot retains the shared document's count and
+copies all occupied nodes when its supplied root is the first node. -/
+theorem translated_snapshot {capacity : Usize} (doc : Document capacity) (root : Node)
+    (fits : doc.index.len.val ≤ capacity.val) (rootNode : Document.node doc 0#usize = ok (some root)) :
+    ∃ result, indexed.snapshot doc root = ok (.Ok result) ∧
+      result.count = doc.index.len ∧ result.nodes.val.length = capacity.val ∧
+      ∀ offset : Nat, offset < doc.index.len.val →
+        result.nodes.val[offset]? = doc.index.nodes.val[offset]? := by
+  obtain ⟨result, runs, count, length, copied⟩ :=
+    translated_snapshot_loop doc fits (Array.repeat capacity root) 1#usize
+  refine ⟨result, by simp [indexed.snapshot, Document.value_count, fits, runs], count, length, ?_⟩
+  intro offset occupied
+  rw [copied]
+  by_cases first : offset = 0
+  · subst offset
+    obtain ⟨node, reads, stored⟩ := document_node doc 0#usize fits occupied
+    rw [rootNode] at reads
+    have same : root = node := by simpa using reads
+    have inBounds : 0 < capacity.val := by omega
+    have notLater : ¬ ((1#usize : Usize).val ≤ 0 ∧ 0 < doc.index.len.val) := by
+      intro h
+      exact (by decide : ¬ (1#usize : Usize).val ≤ 0) h.1
+    change doc.index.nodes.val[0]? = some node at stored
+    rw [ite_eq_right notLater, Array.repeat_val, List.getElem?_replicate, ite_eq_left inBounds, stored, same]
+  · have later : (1#usize : Usize).val ≤ offset := by
+      change 1 ≤ offset
+      omega
+    rw [ite_eq_left ⟨later, occupied⟩]
+
+end JoseCodec
