@@ -234,6 +234,39 @@ axioms only:
   `nak_spec` (`nak` = `nakClient`, with `Frame`; room premise is
   `a.outputs.length < c.outputCapacity`).
 
+Round 9 (Step 2 finished), each over the translation, standard axioms
+only:
+- `DhcpClientAck`: `vendor_notices_spec` (`vendorNotices`; only the
+  scratch buffer and the queue change), `hold_candidate_spec`,
+  `bind_ack_spec`, `awaits_check_spec`, `fuzzLease_with`,
+  `fuzzLease_origin`, `lease_parts` (the Rust lease an ACK builds is
+  `fuzzLease` of the spec lease with `configured c m`),
+  `accept_ack_spec` (`acceptAck` for the lease `leaseFrom` gives; expired
+  ACK: `expireClient` or `restartClient`), `notice_spec`,
+  `inform_ack_spec` (`informAck`).
+- `DhcpClientInput`: `answer_spec` (REQUESTING, REBOOTING, RENEWING,
+  REBINDING: nak, ack or discard), `input_spec` (all five
+  `ClientInputStep` cases from `Related ∧ Inv ∧ ClientRoom`, with
+  `Related` and `Frame` after). The offer case builds `OfferFact` for the
+  new row from the decoded message through `offer_fact`; `Frame.facts`
+  carries `OfferFacts` on. This closes Fable correction 5 and round-5
+  finding 3: `OfferFacts` is no longer met only by empty rows.
+- `DhcpClientReceive`: `input_effects` (an input step as `TimerEffects`),
+  `Inv.input`, `receive_spec` (two-sided: taken exactly when
+  `ClientRoom`, as `ClientTransition (.receive m) .consumed` with
+  `Related ∧ Inv ∧ Settled` after; handed back unchanged exactly when
+  there is no room (`fullReceive`, `.blocked`, with `¬ ClientRoom`) or a
+  counter is past `LIMIT`).
+
+Rust change, round 9: `accept_ack` tests the phase once (`awaits_check`,
+`matches!`) and binds a renewing or rebinding ACK in `bind_ack`. Behavior
+unchanged; the translation no longer copies the bound branch into eleven
+phase arms.
+
+Rule slip, round 9: one Bash call ran `python3 -` and an empty heredoc by
+mistake. It was stopped at once; it wrote no file and nothing was
+committed from it.
+
 Rust changes: round 5 `fallback_sound` machine limit, `renewable`,
 partial move in `Client::new`; round 6 `drain_step` (Drain past `LIMIT`
 is `Refused`, not `Output(None)`); round 8 `nak` sets the reboot flag
@@ -265,34 +298,29 @@ record `engine-dhcp-target/verify-runs/1795032979411666711.json` names
 this worktree and its private Aeneas library). Main had not moved
 (64c137f81d).
 
+Round 9 checks at 29b0d26713: fmt, clippy -D warnings, tests (13
+pass), `xtask aeneas` (engine-dhcp retranslated for `awaits_check` and
+`bind_ack`) and `--check` (unchanged), `lake build --wfail` of every
+target, and the gate (`engines/dhcp/verification` and `udp-verification`
+build; record `engine-dhcp-target/verify-runs/1795034373082869291.json`
+names this worktree's private Aeneas library). Main had not moved
+(64c137f81d).
+
+Round 9 verdicts: the Fable check of round 8 reported no findings. The
+Astra file `reviews-62b/findings/rebuild-engine-dhcp.md` still lists only
+DHCP-1 to DHCP-3 against 95dfd8c52d. Re-checked against the code: the
+round-9 Rust change touches only `accept_ack`, and `wake_spec`,
+`addresses_spec` and `received_new_spec` still build, so the earlier
+verdicts (fixed) stand. DHCP-D1 to D3 are unchanged; the offer-facts
+part of D2 is now closed by `input_spec`.
+
 ## Remaining, in the brief's order
 
-1. Step 2, Receive, what is left (`configure_spec`, `fuzz_spec` and
-   `nak_spec` are done, round 8):
-   - `vendor_notices` = `vendorNotices` (Rust: no vendor class → nothing;
-     else `parameter(m, 43)` then `vendor_recognized`, notice when not
-     both; spec: `c.vendorClass.isSome && !(m.parameters.any 43 &&
-     vendorKnown)`; `client_parameter_spec` and `vendor_recognized_spec`
-     give both reads; push through `push_spec`, as in `expire_spec`).
-     It changes the scratch buffer: state it as `{s' with scratch := sc}`
-     and carry `Reads` with `Reads.scratch`.
-   - `hold_candidate` (a push after `candidate`/`next_at`), then
-     `accept_ack` = `acceptAck`: its translation has one copy of the
-     bound branch per phase (11 arms after `vendor_notices`); prove the
-     bound branch once as a lemma over the phase and close the arms with
-     it. Pieces: `reached_spec`, `expire_spec`/`restart_spec` (expired
-     ack), `fuzz_spec` (with `leaseFrom_origin` and `times_spec`),
-     `configure_spec`, the entropy-index increment, `vendor_notices`,
-     `configuration_clone` for the Initialized notice.
-   - `inform_ack` = `informAck` (`configure_spec` with
-     `inform_address.getD 0`, `vendor_notices`, notice).
-   - `input_spec` (all five `ClientInputStep` cases; front part is
-     `xid_test` + `identified_after_build`; the offer case through
-     `acceptable_spec` and `offer_fact` closes correction 5 and Fable
-     round-5 finding 3; use `Inv.candidate` where the Rust dispatches on
-     phase first; `times_spec` (its `ho` from `Inv.request_at`) and
-     `ack_for_spec` give the ack test of `actionable`).
-   - `receive_spec` with `fullReceive`.
+1. Step 2, Receive: done in round 9 (`input_spec`, `receive_spec`).
+   `input_spec` gives `Related` and `Frame`; `Inv.input` turns that into
+   `Inv` and `Budget 3` once the caller supplies the charge bound, which
+   `receive_spec` takes from `operation_charge` of the `.receive`
+   operation.
 2. Step 3, Probe: `bind` = `bindClient`, `decline` = `declineClient`,
    `probe_spec` (clear, conflict, fullProbe, staleProbe).
 3. Step 4 rest: one `command_spec` over the Rust `Command` combining the
