@@ -20,6 +20,10 @@ package quicConnectionProofs where
 -- (engines/tls/verification/TlsQuicInterface.lean) and their agreement.
 @[default_target] lean_lib QuicTlsFit
 
+-- RFC 9001 section 5: packet protection as named contracts, composed with
+-- packet number encoding and core's serial decoder.
+@[default_target] lean_lib QuicProtection
+
 -- The packet-number decoder as it was before it used the shared
 -- SerialArithmetic.Quic.appendixCandidate, its equivalence with it, and the
 -- bridge to the shared checked decoder. Nothing imports it.
