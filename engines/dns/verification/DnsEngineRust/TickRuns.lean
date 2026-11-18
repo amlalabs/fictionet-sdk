@@ -11,7 +11,7 @@ driven only through `step_refines`, as in `Witness.lean`.
   only scheduling step the spec allows is `resourceFailure`. `Tick 0`
   finishes the lookup, and the drain returns `Failed { handle: 7, why:
   Exhausted }`.
-* `tcp_run`: a TCP-first lookup. `Tick 0` opens a connection from the
+* `tcp_run`: a TCP-first lookup with EDNS. `Tick 0` opens a connection from the
   source to the server (`serviceOne_open_inv`), and the drain returns
   `Connect`. TCP confirms it (`Established`), a draw arrives, and the next
   `Tick 0` sends on the connection: the only allowed send is the query on
@@ -19,8 +19,11 @@ driven only through `step_refines`, as in `Witness.lean`.
   drain returns `Query` on `Route::Tcp` with the lookup's question.
 * `discard_run`, continuing `tcp_run`: a draw whose ID is in flight on
   the connection allows no send (`pS_no_allowed`), so at the retry time the
-  tick uses it up unsent (`discard_inv`, the spec's `discardDraw`), and the
-  next draw is sent on the same connection with its ID.
+  tick uses it up unsent (`discard_inv`, the spec's `discardDraw`). The
+  driver's EDNS size fallback to 1280 octets (`ReduceUdp`, which
+  `ReduceAllowed` admits: the lookup is due with a transmission in flight)
+  charges one unit of work, and the next draw is sent on the same
+  connection with its ID and an OPT offering 1280.
 
 The UDP form of the refusal (a draw whose source port another lookup's
 transmission holds) needs a second lookup in flight at a known retry time.
@@ -32,8 +35,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 open DnsEngine.Satisfiable (creditConfig lookupReq pending0 upstream clientAddr source
   wwwQuestion tick_inv service_one_inv answerAll_nil_inv drain_inv lookup_inv entropy_inv
-  established_inv serviceOne_open_inv serviceOne_sendConnected_inv clientConn drawId3 drawPort3
-  tcpAttempt tcpQueryOut)
+  established_inv serviceOne_open_inv serviceOne_sendConnected_inv clientConn drawId3 drawPort3)
 
 set_option linter.unusedSimpArgs false
 
@@ -174,9 +176,9 @@ theorem exhausted_run : ∃ (st0 st1 st2 st3 : WEngine) (k : U64) (why : Failure
 
 /-! ## A TCP-first lookup -/
 
-def tcpRequest : Lookup 1#usize := { request with tcp_first := true }
+def tcpRequest : Lookup 1#usize := { request with tcp_first := true, edns := .Optional }
 
-def tcpReq : DnsEngine.Lookup := { lookupReq with tcpFirst := true }
+def tcpReq : DnsEngine.Lookup := { lookupReq with tcpFirst := true, edns := .optional }
 
 theorem tcpRequest_view : lookupView tcpRequest = tcpReq := by
   simp only [tcpRequest, request, lookupView, Array.repeat_val, questionView, wwwName_view,
@@ -187,7 +189,7 @@ theorem tcpRequest_view : lookupView tcpRequest = tcpReq := by
 theorem tcpReq_valid : tcpReq.Valid {} :=
   ⟨by decide, by decide, by decide, by decide, by decide, by decide, fun _ hp => by cases hp⟩
 
-def tcpPending : DnsEngine.Pending := { pending0 with request := tcpReq, tcp := true }
+def tcpPending : DnsEngine.Pending := { pending0 with request := tcpReq, tcp := true, edns := true }
 
 def tcpBegun : DnsEngine.State := { lookups := [tcpPending] }
 
@@ -202,6 +204,14 @@ def tcpOpened : DnsEngine.State :=
 def tcpConnected : DnsEngine.State := { lookups := [tcpOpenPending], connections := [clientConn] }
 
 def tcpDrawn : DnsEngine.State := { tcpConnected with draws := [(drawId3, drawPort3)] }
+
+/-- The OPT a lookup offering `size` octets sends (`queryOpt`). -/
+def optOf (size : Fin (2^16)) : Dns.Opt := ⟨size, 0, 0, false, 0, []⟩
+
+/-- The query on connection 1 with the draw's ID, offering 4096 octets. -/
+def tcpAttempt : DnsEngine.Attempt := ⟨.tcp 1, drawId3, wwwQuestion, some (optOf 4096), 0⟩
+
+def tcpQueryOut : DnsEngine.Output := .query (.tcp 1) (DnsEngine.queryMessage tcpAttempt)
 
 def tcpSent : DnsEngine.State :=
   DnsEngine.sentState creditConfig tcpDrawn tcpOpenPending tcpAttempt upstream creditConfig.tcpWait
@@ -287,7 +297,7 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
     Dns.step st6 .Drain = ok (some (.Query (.Tcp k) id q opt), st7) ∧
       Rel creditConfig st7 { tcpSent with output := [] } ∧
       DnsEngine.Interface.Reachable creditConfig { tcpSent with output := [] } ∧
-    k.val = 1 ∧ fin16 id = drawId3 ∧ questionView q = wwwQuestion ∧ opt = none ∧
+    k.val = 1 ∧ fin16 id = drawId3 ∧ questionView q = wwwQuestion ∧ opt.map (·.val) = some 4096 ∧
     emitView (.Query (.Tcp k) id q opt) = tcpQueryOut := by
   obtain ⟨st0, hnew, h0⟩ := run_start
   -- Lookup.
@@ -404,10 +414,14 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
         have hques := congrArg (fun m : Dns.Message => m.question) hm
         have hadd := congrArg (fun m : Dns.Message => m.additional) hm
         simp only [DnsEngine.queryMessage, tcpAttempt] at hid hques hadd
-        have hopt : opt = none := by
+        have hopt : opt.map (·.val) = some 4096 := by
           cases opt with
-          | none => rfl
-          | some v => simp [optView] at hadd
+          | none => simp [optView] at hadd
+          | some v =>
+            simp only [optView, Option.map_some, Option.toList_some, List.map_cons, List.map_nil,
+              List.cons.injEq, and_true, Dns.AdditionalRecord.opt.injEq, optOf] at hadd
+            have := congrArg (fun o : Dns.Opt => o.udpPayloadSize.val) hadd
+            simpa [fin16] using this
         simp only [List.cons.injEq, and_true] at hques
         exact ⟨st0, st1, st2, st3, st4, st5, st6, st7, l, r, k, id, q, opt, hnew, run1, h1, run2,
           h2, run3, hl, hr, run4, h4, run5, h5, run6, h6, run7, h7, r7, hroute, hid, hques, hopt, ho7⟩
@@ -415,13 +429,19 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
     | Close k => simp [emitView, tcpQueryOut] at ho7
     | Failed h w => simp [emitView, tcpQueryOut] at ho7
 
-/-! ## A draw that collides is used up unsent
+/-! ## A draw that collides is used up unsent; the size fallback
 
 RFC 7766 section 6.2.1 and RFC 5452 section 9.2 (`FreshAttempt`): no
 in-flight ID is reused on a connection. After `tcp_run` the lookup's
 transmission with ID 4662 is in flight on connection 1, and its retry is
 due at 10000 ms. A draw with ID 4662 then allows no send, so the tick
-throws it away (`discardDraw`), and the next draw (ID 4663) is sent. -/
+throws it away (`discardDraw`).
+
+RFC 6891 section 6.2.5: the driver then asks for a smaller offer, 1280
+octets (`ReduceUdp`). The lookup is due, has a transmission in flight and
+EDNS on, so `ReduceAllowed` holds: the row offers 1280 for one unit of
+work and its two credits. The next draw (ID 4663) is sent on the same
+connection, and its OPT offers 1280. -/
 
 /-- The lookup after its TCP send, waiting for the reply or the retry. -/
 def pS : DnsEngine.Pending :=
@@ -442,32 +462,44 @@ def dupDrawn : DnsEngine.State :=
 /-- After the discard: the clock at the retry time, no draw left. -/
 def tcpRetry : DnsEngine.State := { lookups := [pS], connections := [clientConn], now := 10000 }
 
+/-- The lookup after the size fallback. -/
+def pR : DnsEngine.Pending := { pS with udpSize := 1280, remaining := 125 }
+
+def tcpReduced : DnsEngine.State := { lookups := [pR], connections := [clientConn], now := 10000 }
+
 def drawId4 : Fin (2^16) := 4663
 
-def retryDrawn : DnsEngine.State := { tcpRetry with draws := [(drawId4, 50005)] }
+def retryDrawn : DnsEngine.State := { tcpReduced with draws := [(drawId4, 50005)] }
 
-def retryAttempt : DnsEngine.Attempt := ⟨.tcp 1, drawId4, wwwQuestion, none, 10000⟩
+def retryAttempt : DnsEngine.Attempt := ⟨.tcp 1, drawId4, wwwQuestion, some (optOf 1280), 10000⟩
 
 def retrySent : DnsEngine.State :=
-  DnsEngine.sentState creditConfig retryDrawn pS retryAttempt upstream creditConfig.tcpWait
+  DnsEngine.sentState creditConfig retryDrawn pR retryAttempt upstream creditConfig.tcpWait
 
 def retryQueryOut : DnsEngine.Output := .query (.tcp 1) (DnsEngine.queryMessage retryAttempt)
 
 theorem pS_next (x : Dns.Endpoint) : DnsEngine.NextServer creditConfig pS x ↔ x = upstream :=
   next_upstream _ (by decide) rfl rfl x
 
-/-- At 10000 ms a send of any ID but 4662 on connection 1 has a shape. -/
-theorem pS_shape {s : DnsEngine.State} (hl : s.lookups = [pS]) (hc : s.connections = [clientConn])
-    (hnow : s.now = 10000) {id : Fin (2^16)} (hid : id ≠ drawId3) :
-    DnsEngine.SendShape creditConfig s pS upstream ⟨.tcp 1, id, wwwQuestion, none, 10000⟩
-      creditConfig.tcpWait := by
-  refine ⟨by rw [hl]; exact List.mem_singleton.mpr rfl, by rw [hnow]; decide,
-    by rw [hnow]; decide, by decide, (pS_next _).mpr rfl, hnow.symm, rfl, rfl, ⟨?_, ?_⟩, rfl, rfl,
+theorem pR_next (x : Dns.Endpoint) : DnsEngine.NextServer creditConfig pR x ↔ x = upstream :=
+  next_upstream _ (by decide) rfl rfl x
+
+/-- At 10000 ms a send on connection 1 of any ID but 4662 has a shape, for
+a due lookup whose one transmission is `tcpAttempt`. -/
+theorem conn_shape {s : DnsEngine.State} {p : DnsEngine.Pending} (hl : s.lookups = [p])
+    (hc : s.connections = [clientConn]) (hnow : s.now = 10000) (hatt : p.attempts = [tcpAttempt])
+    (hnext : ∀ x, DnsEngine.NextServer creditConfig p x ↔ x = upstream)
+    (hdl : 10000 < p.request.deadline) (hdue : p.next ≤ 10000) (hrem : 0 < p.remaining)
+    (htcp : p.tcp = true) {id : Fin (2^16)} (hid : id ≠ drawId3) :
+    DnsEngine.SendShape creditConfig s p upstream
+      ⟨.tcp 1, id, p.current, DnsEngine.queryOpt p.udpSize p.edns, 10000⟩ creditConfig.tcpWait := by
+  refine ⟨by rw [hl]; exact List.mem_singleton.mpr rfl, by rw [hnow]; exact hdl,
+    by rw [hnow]; exact hdue, hrem, (hnext _).mpr rfl, hnow.symm, rfl, rfl, ⟨?_, ?_⟩, htcp, rfl,
     clientConn, by rw [hc]; exact List.mem_singleton.mpr rfl, rfl, rfl, rfl⟩
   · intro other ho old hold _
     rw [hl, List.mem_singleton] at ho
     subst ho
-    rw [show pS.attempts = [tcpAttempt] from rfl, List.mem_singleton] at hold
+    rw [hatt, List.mem_singleton] at hold
     subst hold
     exact hid
   · intro _ _ _ _ _ _ _ _ _ hr
@@ -497,8 +529,8 @@ theorem pS_no_allowed {s : DnsEngine.State} (hl : s.lookups = [pS])
 is `discardDraw`. -/
 theorem discard_inv {t : DnsEngine.State}
     (h : DnsEngine.ServiceOne creditConfig pS { dupDrawn with now := 10000 } t) : t = tcpRetry := by
-  have hshape := pS_shape (s := { dupDrawn with now := 10000 }) rfl rfl rfl
-    (id := drawId4) (by decide)
+  have hshape := conn_shape (s := { dupDrawn with now := 10000 }) (p := pS) rfl rfl rfl rfl pS_next
+    (by decide) (by decide) (by decide) rfl (id := drawId4) (by decide)
   have hnone := pS_no_allowed (s := { dupDrawn with now := 10000 }) rfl rfl rfl
   cases h with
   | absent => rename_i hn; exact absurd (List.mem_singleton.mpr rfl) hn
@@ -525,43 +557,51 @@ theorem discard_inv {t : DnsEngine.State}
     rw [(pS_next e').mp hns] at hn
     exact absurd ⟨_, _, hshape⟩ hn
 
-theorem retry_allowed :
-    DnsEngine.SendAllowed creditConfig retryDrawn pS upstream retryAttempt creditConfig.tcpWait :=
-  ⟨pS_shape rfl rfl rfl (by decide), 50005, [], rfl, trivial⟩
+theorem retry_shape :
+    DnsEngine.SendShape creditConfig retryDrawn pR upstream retryAttempt creditConfig.tcpWait :=
+  conn_shape (p := pR) rfl rfl rfl rfl pR_next (by decide) (by decide) (by decide) rfl (by decide)
 
-/-- The only allowed send after the discard is ID 4663 on connection 1. -/
+theorem retry_allowed :
+    DnsEngine.SendAllowed creditConfig retryDrawn pR upstream retryAttempt creditConfig.tcpWait :=
+  ⟨retry_shape, 50005, [], rfl, trivial⟩
+
+/-- The only allowed send after the discard and the fallback is ID 4663 on
+connection 1, offering 1280. -/
 theorem retry_forced {e : Dns.Endpoint} {a : DnsEngine.Attempt} {d : Nat}
-    (h : DnsEngine.SendAllowed creditConfig retryDrawn pS e a d) :
+    (h : DnsEngine.SendAllowed creditConfig retryDrawn pR e a d) :
     e = upstream ∧ a = retryAttempt ∧ d = creditConfig.tcpWait := by
   obtain ⟨⟨_, _, _, _, hnext, hsent, hq, hopt, _, hroute⟩, port, rest, hdraw, _⟩ := h
-  have he := (pS_next e).mp hnext
+  have he := (pR_next e).mp hnext
   subst he
-  simp only [retryDrawn, List.cons.injEq, Prod.mk.injEq] at hdraw
+  simp only [retryDrawn, tcpReduced, List.cons.injEq, Prod.mk.injEq] at hdraw
   obtain ⟨⟨hid, _⟩, _⟩ := hdraw
   rcases a with ⟨route, id, question, opt, sent⟩
   cases route with
   | udp l r => exact absurd hroute.1 (by decide)
   | tcp k =>
     obtain ⟨_, hd, c, hc, hk, _, _⟩ := hroute
-    simp only [retryDrawn, tcpRetry, List.mem_singleton] at hc
+    simp only [retryDrawn, tcpReduced, List.mem_singleton] at hc
     subst hc
     simp only at hid hsent hq hopt hk
     subst hid hsent hq hopt hk
     exact ⟨rfl, rfl, hd⟩
 
 /-- The run continued from `tcp_run`: a draw that collides with the
-in-flight ID is used up unsent at the retry time, and the next draw is
-sent on the same connection. -/
-theorem discard_run : ∃ (st7 st8 st9 st10 st11 st12 : WEngine) (k : U64) (id : U16) (q : Question)
-    (opt : Option U16),
+in-flight ID is used up unsent at the retry time; the size fallback to
+1280 is taken; the next draw is sent on the same connection with its ID
+and an OPT offering 1280. -/
+theorem discard_run : ∃ (st7 st8 st9 st10 st11 st12 st13 : WEngine) (k : U64) (id : U16)
+    (q : Question) (opt : Option U16),
     Rel creditConfig st7 { lookups := [pS], connections := [clientConn] } ∧
     Dns.step st7 (.Entropy 4662#u16 50004#u16) = ok (none, st8) ∧ Rel creditConfig st8 dupDrawn ∧
     Dns.step st8 (.Tick 10000#u64) = ok (none, st9) ∧ Rel creditConfig st9 tcpRetry ∧
-    Dns.step st9 (.Entropy 4663#u16 50005#u16) = ok (none, st10) ∧ Rel creditConfig st10 retryDrawn ∧
-    Dns.step st10 (.Tick 0#u64) = ok (none, st11) ∧ Rel creditConfig st11 retrySent ∧
-    Dns.step st11 .Drain = ok (some (.Query (.Tcp k) id q opt), st12) ∧
-      Rel creditConfig st12 { retrySent with output := [] } ∧
-    k.val = 1 ∧ fin16 id = drawId4 ∧ questionView q = wwwQuestion ∧ opt = none ∧
+    Dns.step st9 (.ReduceUdp 7#u64 1280#u16) = ok (none, st10) ∧ Rel creditConfig st10 tcpReduced ∧
+    Dns.step st10 (.Entropy 4663#u16 50005#u16) = ok (none, st11) ∧
+      Rel creditConfig st11 retryDrawn ∧
+    Dns.step st11 (.Tick 0#u64) = ok (none, st12) ∧ Rel creditConfig st12 retrySent ∧
+    Dns.step st12 .Drain = ok (some (.Query (.Tcp k) id q opt), st13) ∧
+      Rel creditConfig st13 { retrySent with output := [] } ∧
+    k.val = 1 ∧ fin16 id = drawId4 ∧ questionView q = wwwQuestion ∧ opt.map (·.val) = some 1280 ∧
     emitView (.Query (.Tcp k) id q opt) = retryQueryOut := by
   obtain ⟨-, -, -, -, -, -, -, st7, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h7,
     r7, -⟩ := tcp_run
@@ -594,48 +634,63 @@ theorem discard_run : ∃ (st7 st8 st9 st10 st11 st12 : WEngine) (k : U64) (id :
   subst hs9
   have ho9 := output_none ho9
   subst ho9
-  -- Entropy: a fresh ID.
+  -- ReduceUdp: the size fallback to 1280.
+  have hallow : DnsEngine.Interface.ReduceAllowed creditConfig tcpRetry 7 (fin16 1280#u16) :=
+    (reduceAllowed_iff _ _ _ _).mpr ⟨pS, List.mem_singleton.mpr rfl, rfl, by decide⟩
   obtain ⟨o10, st10, s10, run10, t10, h10, r10⟩ :=
-    step_refines h9 r9 (.Entropy 4663#u16 50005#u16) rfl trivial
-  rw [show inputView (.Entropy 4663#u16 50005#u16 : Input 1#usize) = .entropy drawId4 50005
-    from rfl] at t10
-  obtain ⟨ho10, hs10⟩ := entropy_inv t10
-  rw [show ({ tcpRetry with draws := tcpRetry.draws ++ [(drawId4, 50005)] } : DnsEngine.State) =
-    retryDrawn by decide] at hs10
+    step_refines h9 r9 (.ReduceUdp 7#u64 1280#u16) hallow trivial
+  obtain ⟨ho10, p', hp', hph', hs10⟩ := reduceUdp_inv t10 rfl
+  rw [show tcpRetry.lookups = [pS] from rfl, List.mem_singleton] at hp'
+  subst hp'
+  rw [show ({ tcpRetry with lookups := tcpRetry.lookups.map fun x =>
+      if x.request.handle = pS.request.handle then
+        { pS with udpSize := fin16 1280#u16, remaining := pS.remaining - 1 }
+      else x } : DnsEngine.State) = tcpReduced by decide] at hs10
   subst hs10
   have ho10 := output_none ho10
   subst ho10
-  -- Tick 0: the retry is sent with the fresh ID.
+  -- Entropy: a fresh ID.
   obtain ⟨o11, st11, s11, run11, t11, h11, r11⟩ :=
-    step_refines h10 r10 (.Tick 0#u64) trivial (show 10000 + 0 < clockLimit by decide)
-  rw [show inputView (.Tick 0#u64 : Input 1#usize) = .tick 0 from rfl] at t11
-  have hs11 : o11.map emitView = none ∧ s11 = retrySent := by
-    obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv t11
+    step_refines h10 r10 (.Entropy 4663#u16 50005#u16) rfl trivial
+  rw [show inputView (.Entropy 4663#u16 50005#u16 : Input 1#usize) = .entropy drawId4 50005
+    from rfl] at t11
+  obtain ⟨ho11, hs11⟩ := entropy_inv t11
+  rw [show ({ tcpReduced with draws := tcpReduced.draws ++ [(drawId4, 50005)] } :
+    DnsEngine.State) = retryDrawn by decide] at hs11
+  subst hs11
+  have ho11 := output_none ho11
+  subst ho11
+  -- Tick 0: the retry is sent with the fresh ID and the smaller offer.
+  obtain ⟨o12, st12, s12, run12, t12, h12, r12⟩ :=
+    step_refines h11 r11 (.Tick 0#u64) trivial (show 10000 + 0 < clockLimit by decide)
+  rw [show inputView (.Tick 0#u64 : Input 1#usize) = .tick 0 from rfl] at t12
+  have hs12 : o12.map emitView = none ∧ s12 = retrySent := by
+    obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv t12
     rw [show DnsEngine.advance creditConfig retryDrawn 0 = retryDrawn by decide] at hs
     obtain ⟨e, a, d, hallowed, rfl⟩ := serviceOne_sendConnected_inv (List.mem_singleton.mpr rfl)
       (by decide) (by decide) ⟨_, _, _, retry_allowed⟩
       (fun e he => by
-        rw [(pS_next e).mp he]
-        exact ⟨by decide, _, _, retry_allowed.1⟩)
+        rw [(pR_next e).mp he]
+        exact ⟨by decide, _, _, retry_shape⟩)
       (service_one_inv hs)
     obtain ⟨rfl, rfl, rfl⟩ := retry_forced hallowed
     rw [answerAll_nil_inv (by decide) ha]
     exact ⟨ho, by decide⟩
-  obtain ⟨ho11, hs11⟩ := hs11
-  subst hs11
-  have ho11 := output_none ho11
-  subst ho11
-  -- Drain: the retry on the connection.
-  obtain ⟨o12, st12, s12, run12, t12, h12, r12⟩ := step_refines h11 r11 .Drain trivial trivial
-  obtain ⟨ho12, hs12⟩ := drain_inv (x := retryQueryOut) (rest := []) (by decide) t12
+  obtain ⟨ho12, hs12⟩ := hs12
   subst hs12
-  cases o12 with
-  | none => simp at ho12
+  have ho12 := output_none ho12
+  subst ho12
+  -- Drain: the retry on the connection.
+  obtain ⟨o13, st13, s13, run13, t13, h13, r13⟩ := step_refines h12 r12 .Drain trivial trivial
+  obtain ⟨ho13, hs13⟩ := drain_inv (x := retryQueryOut) (rest := []) (by decide) t13
+  subst hs13
+  cases o13 with
+  | none => simp at ho13
   | some x =>
-    simp only [Option.map_some, Option.some.injEq] at ho12
+    simp only [Option.map_some, Option.some.injEq] at ho13
     cases x with
     | Query route id q opt =>
-      have hq := ho12
+      have hq := ho13
       simp only [emitView, retryQueryOut, DnsEngine.Output.query.injEq] at hq
       obtain ⟨hroute, hm⟩ := hq
       cases route with
@@ -646,16 +701,20 @@ theorem discard_run : ∃ (st7 st8 st9 st10 st11 st12 : WEngine) (k : U64) (id :
         have hques := congrArg (fun m : Dns.Message => m.question) hm
         have hadd := congrArg (fun m : Dns.Message => m.additional) hm
         simp only [DnsEngine.queryMessage, retryAttempt] at hid hques hadd
-        have hopt : opt = none := by
+        have hopt : opt.map (·.val) = some 1280 := by
           cases opt with
-          | none => rfl
-          | some v => simp [optView] at hadd
+          | none => simp [optView] at hadd
+          | some v =>
+            simp only [optView, Option.map_some, Option.toList_some, List.map_cons, List.map_nil,
+              List.cons.injEq, and_true, Dns.AdditionalRecord.opt.injEq, optOf] at hadd
+            have := congrArg (fun o : Dns.Opt => o.udpPayloadSize.val) hadd
+            simpa [fin16] using this
         simp only [List.cons.injEq, and_true] at hques
-        exact ⟨st7, st8, st9, st10, st11, st12, k, id, q, opt, h7, run8, h8, run9, h9, run10, h10,
-          run11, h11, run12, h12, hroute, hid, hques, hopt, ho12⟩
-    | Connect l r => simp [emitView, retryQueryOut] at ho12
-    | Close k => simp [emitView, retryQueryOut] at ho12
-    | Failed h w => simp [emitView, retryQueryOut] at ho12
+        exact ⟨st7, st8, st9, st10, st11, st12, st13, k, id, q, opt, h7, run8, h8, run9, h9, run10,
+          h10, run11, h11, run12, h12, run13, h13, hroute, hid, hques, hopt, ho13⟩
+    | Connect l r => simp [emitView, retryQueryOut] at ho13
+    | Close k => simp [emitView, retryQueryOut] at ho13
+    | Failed h w => simp [emitView, retryQueryOut] at ho13
 
 end DnsEngineRust.Witness
 
