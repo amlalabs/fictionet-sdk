@@ -946,6 +946,33 @@ fn small_data_waits_at_the_buffer_limit_until_read() {
     assert!(e.inbox.is_empty());
 }
 
+/// `process_all` takes every received packet that has room, oldest first,
+/// and stops at the first that waits.
+#[test]
+fn process_all_stops_at_the_first_packet_that_waits() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let limit = settings().buffer_limit;
+    for _ in 0..=limit {
+        receive(
+            &mut e,
+            Msg::ChannelData {
+                recipient: id,
+                data: b(b"x"),
+            },
+        );
+    }
+    assert_eq!(e.process_all(), limit);
+    assert_eq!(e.inbox.len(), 1);
+    assert_eq!(buffered(&e, id), limit);
+    assert!(e.step(Input::Process).is_none());
+    let r = step(&mut e, Input::Read { id, bytes: 1 });
+    assert!(matches!(r, Observation::None));
+    assert_eq!(e.process_all(), 1);
+    assert!(e.inbox.is_empty());
+    assert_eq!(e.process_all(), 0);
+}
+
 #[test]
 fn data_larger_than_the_advertised_packet_disconnects() {
     let mut e = engine();
