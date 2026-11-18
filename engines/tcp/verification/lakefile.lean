@@ -1,13 +1,18 @@
 import Lake
 open Lake DSL
 
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
+require codecProofs from "../../../codec/verification"
+require protoTcp from "../../../protocols/tcp/verification"
 require protoTcpSpec from "../../../protocols/tcp/verification/spec"
 require entropySpec from "../../../core/verification/entropy-spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require sharedRttSpec from "../../../core/verification/rtt-spec"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 
-package tcpSpec
+package tcpSpec where
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
 @[default_target] lean_lib TcpEngineSpec where
   roots := #[`TcpEngineSpec, `TcpEngineSpec.Agreement, `TcpEngineSpec.Capacity,
@@ -19,3 +24,9 @@ package tcpSpec
 -- it now uses, and drain's stop proved to be the shared run scan. Nothing
 -- imports it.
 @[default_target] lean_lib TcpHeldEquivalence
+
+-- The Aeneas translation of engines/tcp/src (`cargo xtask aeneas engine-tcp`).
+@[default_target] lean_lib FictionetEngineTcp
+
+-- The translated engine against TcpEngineSpec.
+@[default_target] lean_lib TcpEngineRefines

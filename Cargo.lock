@@ -864,6 +864,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-tcp"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-proto-tcp",
+]
+
+[[package]]
 name = "fictionet-engine-tcp-shape"
 version = "0.1.0"
 dependencies = [
