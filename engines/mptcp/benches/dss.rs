@@ -4,8 +4,9 @@ use std::time::Instant;
 use fictionet_codec::parse::Span;
 use fictionet_engine_mptcp::dss::{Declaration, check_mapping, checksum, resolve};
 use fictionet_engine_mptcp::ingress::ignore_segment;
+use fictionet_engine_mptcp::subflow::{Coordinates, Counters, Frame, Progress, progress, project};
 use fictionet_proto_mptcp::mptcp::{Mapping, Sequence};
-use fictionet_proto_tcp::tcp::TcpOption;
+use fictionet_proto_tcp::tcp::{Header, TcpOption, flags};
 
 fn measure(name: &str, iterations: u32, mut operation: impl FnMut(u32)) {
     let start = Instant::now();
@@ -31,6 +32,8 @@ fn main() {
             | "compatible"
             | "ingress-ack"
             | "ingress-syn"
+            | "subflow-project"
+            | "subflow-progress"
     ));
     assert!(iterations > 0);
     let mut payload = [0; 1460];
@@ -146,8 +149,76 @@ fn main() {
             black_box(ignore_segment(syn, options, body));
         });
     }
+    if matches!(workload.as_str(), "all" | "subflow-project") {
+        measure_projection(iterations);
+    }
+    if matches!(workload.as_str(), "all" | "subflow-progress") {
+        measure_progress(iterations);
+    }
     println!("wire sequence: {} bytes", size_of::<Sequence>());
     println!("wire mapping: {} bytes", size_of::<Mapping>());
     println!("DSS declaration: {} bytes", size_of::<Declaration>());
     println!("TCP option descriptor: {} bytes", size_of::<TcpOption>());
+    println!("TCP decoded header: {} bytes", size_of::<Header>());
+    println!("MPTCP arrival frame: {} bytes", size_of::<Frame>());
+    println!(
+        "MPTCP arrival coordinates: {} bytes",
+        size_of::<Coordinates>()
+    );
+    println!("TCP progress counters: {} bytes", size_of::<Counters>());
+    println!("MPTCP progress report: {} bytes", size_of::<Progress>());
+}
+
+fn measure_projection(iterations: u32) {
+    let frame = Frame {
+        irs: 0x1_ffff_f000,
+        iss: 0xffff_f000,
+        receive_next: 0x2_0000_0400,
+        send_next: 0x1_0000_0800,
+        send_scale: 7,
+    };
+    let arrivals: [Header; 32] = std::array::from_fn(|row| Header {
+        source: 443,
+        destination: 49152,
+        sequence: 0xffff_f000u32.wrapping_add(row as u32 * 145),
+        acknowledgment: 0xffff_f100u32.wrapping_add(row as u32 * 146),
+        flags: if row % 16 == 15 {
+            flags::ACK | flags::URG
+        } else {
+            flags::ACK
+        },
+        window: 8192 + row as u16,
+        checksum: 0,
+        urgent_pointer: 64,
+        options: Span { start: 20, end: 20 },
+    });
+    measure("TCP arrival coordinate projection", iterations, |index| {
+        let (frame, header) = black_box((&frame, &arrivals[index as usize % arrivals.len()]));
+        let coordinates = project(frame, header);
+        black_box((
+            coordinates.seq,
+            coordinates.sub_ack,
+            coordinates.window,
+            coordinates.urgent,
+        ));
+    });
+}
+
+fn measure_progress(iterations: u32) {
+    let counters: [Counters; 32] = std::array::from_fn(|row| Counters {
+        iss: 0xffff_f000,
+        send_una: 0xffff_f000 + row as u64 * 1460,
+        receive_next: 0x1_ffff_f000 + row as u64 * 1440,
+        send_window: 8192 + row as u64 * 128,
+    });
+    measure("TCP progress projection", iterations, |index| {
+        let (irs, counters) =
+            black_box((0x1_ffff_f000, &counters[index as usize % counters.len()]));
+        let progress = progress(irs, counters);
+        black_box((
+            progress.acknowledged,
+            progress.receive_next,
+            progress.send_window,
+        ));
+    });
 }

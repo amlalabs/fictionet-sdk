@@ -18,3 +18,13 @@ public import FictionetEngineMptcp.Groups.dss_Declaration_compatible_later
 public import FictionetEngineMptcp.Groups.dss_Declaration_compatible
 public import FictionetEngineMptcp.Groups.ingress_ignore_option
 public import FictionetEngineMptcp.Groups.ingress_ignore_segment_loop
+public import FictionetEngineMptcp.Groups.subflow_CYCLE
+public import FictionetEngineMptcp.Groups.subflow_HALF_CYCLE
+public import FictionetEngineMptcp.Groups.subflow_Frame
+public import FictionetEngineMptcp.Groups.subflow_Coordinates
+public import FictionetEngineMptcp.Groups.subflow_relative
+public import FictionetEngineMptcp.Groups.subflow_offered_window
+public import FictionetEngineMptcp.Groups.subflow_project
+public import FictionetEngineMptcp.Groups.subflow_Counters
+public import FictionetEngineMptcp.Groups.subflow_Progress
+public import FictionetEngineMptcp.Groups.subflow_progress
