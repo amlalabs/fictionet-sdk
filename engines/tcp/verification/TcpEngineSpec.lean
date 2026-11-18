@@ -1,4 +1,5 @@
 import TcpProtoSpec
+import SerialArithmetic
 import StackBoundary
 import EntropySpec
 import Std
@@ -240,11 +241,13 @@ inductive State
   | finWaitOne | finWaitTwo | closeWait | closing | lastAck | timeWait
   deriving DecidableEq, Repr
 
-/-- RFC 9293 section 3.4: all wire sequence arithmetic is modulo this size. -/
-def modulus : Nat := 2 ^ 32
+/-- RFC 9293 section 3.4: all wire sequence arithmetic is modulo this size,
+    the shared serial modulus at the TCP width. -/
+def modulus : Nat := SerialArithmetic.modulus SerialArithmetic.tcpBits
 
-/-- RFC 9293 section 3.4 and appendix A.2: serial comparisons use half a cycle. -/
-def halfSpace : Nat := 2 ^ 31
+/-- RFC 9293 section 3.4 and appendix A.2: serial comparisons use half a cycle,
+    the shared serial half cycle at the TCP width. -/
+def halfSpace : Nat := SerialArithmetic.half SerialArithmetic.tcpBits
 
 /-- RFC 9293 section 3.1: sequence fields have exactly thirty two bits. -/
 abbrev Seq := UInt32
@@ -252,11 +255,17 @@ abbrev Seq := UInt32
 /-- RFC 9293 section 3.4: projection of a lifted position to the wire. -/
 def wireSeq (n : Int) : Seq := UInt32.ofNat (n % (modulus : Int)).toNat
 
-/-- RFC 9293 section 3.4: lift the residue nearest a known position.
-    Values exactly half a cycle away are ambiguous and cannot be accepted. -/
+/-- RFC 9293 section 3.4: lift the residue nearest a known position, by the
+    shared unambiguous displacement from the base's own residue.
+    Values exactly half a cycle away are ambiguous (RFC 1982 section 3.2) and
+    the shared displacement is undefined there. The engine lifts every field
+    it receives, so this total wrapper keeps the engine's existing choice at
+    that point, the residue half a cycle below the base: an ordering RFC 1982
+    section 3.2 permits for antipodal values (`TcpSpec.SerialEquivalence.liftSeq_allowed`).
+    It is below the base, so never inside a window that starts at the base. -/
 def liftSeq (base : Int) (s : Seq) : Int :=
-  let d := ((s.toNat : Int) - base) % (modulus : Int)
-  base + if d < (halfSpace : Int) then d else d - (modulus : Int)
+  base + (SerialArithmetic.signedDistance SerialArithmetic.tcpBits
+    (wireSeq base).toNat s.toNat).getD (-(halfSpace : Int))
 
 /-- RFC 9293 section 3.1. Corresponds to the protocol spec's Flags. -/
 structure Flags where
@@ -918,9 +927,9 @@ def timestamp (t : Tcb) : UInt32 := wireSeq ((t.now : Int) + t.tsOffset.toNat)
 def recentValid (t : Tcb) : Bool :=
   t.tsRecent.any (fun r => decide (t.now - r.2 ≤ seconds (24 * 24 * 60 * 60)))
 
-/-- RFC 7323 section 5.2: timestamp serial comparison. -/
-def olderTimestamp (a b : UInt32) : Bool :=
-  decide (0 < (b - a).toNat ∧ (b - a).toNat < halfSpace)
+/-- RFC 7323 section 5.2: timestamp serial comparison, the protocol spec's
+    modular order (the shared serial classification). -/
+def olderTimestamp (a b : UInt32) : Bool := TcpProtoSpec.lt32 a b
 
 /-- RFC 7323 sections 3.2 and 5.3: RST bypasses PAWS; missing expected
     timestamps are discarded without aborting. PAWS precedes sequence tests. -/

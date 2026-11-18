@@ -4,6 +4,7 @@ public import Admission.Charge
 public import Admission.Erase
 public import Admission.Fifo
 public import Admission.Gate
+public import Admission.Ids
 public import Admission.Run
 
 @[expose] public section
@@ -18,7 +19,10 @@ trimming a charged queue to a budget oldest first (`Admission.keepNewest`,
 (`Admission.reserved`),
 admission that keeps a refused input's state (`Admission.admit`), erasing
 retired records from maps and row lists (`Admission.clearAt`,
-`Admission.eraseKey`, `Admission.eraseWhere`, `Admission.Enumerates`), and finite
+`Admission.eraseKey`, `Admission.eraseWhere`, `Admission.Enumerates`), the
+identifiers a protocol hands out, either under a monotone mark
+(`Admission.Unused`, `Admission.advance`) or as a free one among current
+reservations (`Admission.firstFree`), and finite
 runs with invariant lifting and draining (`Admission.Run`,
 `Admission.Steps`).
 

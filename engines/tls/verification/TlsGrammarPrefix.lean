@@ -206,6 +206,51 @@ theorem preSharedKeySH_prefixFree : preSharedKeySH.PrefixFree := u16G_prefixFree
 
 theorem keyShareHRR_prefixFree : keyShareHRR.PrefixFree := u16G_prefixFree
 
+/-! ## Extensions and the ClientHello -/
+
+theorem extensionG_prefixFree : extensionG.PrefixFree := by
+  intro x y s t hx hy h
+  simp only [extensionG, List.append_assoc] at h
+  obtain ⟨ht, rest⟩ := u16_prefix h
+  obtain ⟨hd, st⟩ := vec_prefix (by decide) hx hy rest
+  cases x; cases y
+  simp_all
+
+theorem extsG_prefixFree : (extsG ⟨0, 2 ^ 16 - 1⟩).PrefixFree :=
+  listVec_prefixFree (by decide) extensionG_prefixFree
+    (fun x _ h => by simp [extensionG, u16, be] at h)
+
+/-- RFC 8446 section 4.1.2: a ClientHello encoding names one ClientHello.
+(The grammar is not prefix-free, since the extension block may be absent,
+but two whole encodings agree only for the same hello.) -/
+theorem clientHelloG_inj {x y : ClientHello} (hx : clientHelloG.syn x) (hy : clientHelloG.syn y)
+    (h : clientHelloG.enc x = clientHelloG.enc y) : x = y := by
+  obtain ⟨v1, r1, s1, c1, m1, e1⟩ := x
+  obtain ⟨v2, r2, s2, c2, m2, e2⟩ := y
+  obtain ⟨rx, sx, cx, mx, ex⟩ := hx
+  obtain ⟨ry, sy, cy, my, ey⟩ := hy
+  simp only [clientHelloG, List.append_assoc] at h rx ry ex ey
+  obtain ⟨hv, h⟩ := u16_prefix h
+  obtain ⟨hr, h⟩ := List.append_inj h (by rw [rx, ry])
+  obtain ⟨hs, h⟩ := vec_prefix (by decide) sx sy h
+  obtain ⟨hc, h⟩ := vec_prefix (by decide) cx cy h
+  obtain ⟨hm, h⟩ := vec_prefix (by decide) mx my h
+  have suites := flatMap_inj (g := u16G) u16G_prefixFree
+    (fun x _ h => by simp [u16G, u16, be] at h) (fun _ _ => trivial) (fun _ _ => trivial) hc
+  have exts : e1 = e2 := by
+    cases e1 with
+    | none =>
+      cases e2 with
+      | none => rfl
+      | some es => exact absurd h.symm (opaqueVec_ne (r := ⟨0, 2 ^ 16 - 1⟩) (by decide) _)
+    | some es =>
+      cases e2 with
+      | none => exact absurd h (opaqueVec_ne (r := ⟨0, 2 ^ 16 - 1⟩) (by decide) _)
+      | some fs =>
+        exact congrArg some (extsG_prefixFree es fs [] [] ex ey (by simpa using h)).1
+  subst hv hr hs hm suites exts
+  rfl
+
 /-! ## Handshake framing -/
 
 /-- RFC 8446 section 4: the handshake framing is prefix-free. A message's
