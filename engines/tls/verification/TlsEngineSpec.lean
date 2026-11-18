@@ -131,9 +131,11 @@ outer handshake length bound. Finished has no self-describing length; its
 negotiated hash length is checked by `messageChecks`, not by this service. The fixed codec must implement
 the RFC vector bounds and reject malformed lengths,
 trailing bytes in a body, and invalid known extension body encodings. Unknown
-handshake type tags produce unexpected, rather than malformed. Its
-incremental handshake decoder returns `incomplete` exactly for a proper prefix
-of one message, and otherwise consumes exactly one message. `encode` includes
+handshake type tags produce unexpected, rather than malformed. The engine
+reassembles header-first (sections 4 and 5.1): it reads a message's length
+from its four-octet header and hands the decoder only whole messages, so the
+decoder never sees a partial message and never rescans buffered bytes. On a
+whole message the decoder consumes exactly that message. `encode` includes
 the handshake type and three-byte length; `truncateHello` omits only the binder
 list while retaining the original full length fields. `messageHash` is the
 synthetic message_hash handshake encoding. These are wire-codec obligations,
@@ -661,14 +663,115 @@ def HkdfLabelEncoding (label context : Bytes) (length : Nat) : Bytes :=
   Tls.be 2 length ++ Tls.be 1 label.length ++ label ++
     Tls.be 1 context.length ++ context
 
+/-- RFC 8446 sections 4 and 5.1: the octet count of the handshake message
+that begins `bytes`, read from its four-octet header alone: one octet of
+`msg_type`, then the 24-bit `length` of the body. A receiver learns from
+the header whether a message is complete, without parsing the body. -/
+def frameLength : Bytes → Option Nat
+  | _ :: a :: b :: c :: _ => some (4 + (a.toNat * 65536 + b.toNat * 256 + c.toNat))
+  | _ => none
+
+/-- RFC 8446 section 5.1: `bytes` is one whole handshake message `frame`,
+whose header gives its exact length, followed by `rest`. -/
+def Frame (bytes frame rest : Bytes) : Prop :=
+  bytes = frame ++ rest ∧ frameLength frame = some frame.length
+
+/-- RFC 8446 section 5.1: no whole message begins `bytes`. Its header is
+cut short, or it declares more octets than have arrived. -/
+def Incomplete (bytes : Bytes) : Prop :=
+  ∀ n, frameLength bytes = some n → bytes.length < n
+
 /-- RFC 8446 section 4: successful decoding consumes exactly the protocol
 encoding of one syntactically valid message and retains the exact suffix.
-A proper prefix of one message is shorter than 4 + 2^24 octets. These are
-obligations on the supplied parser, not assumptions about peer input. -/
+Given one whole message, as its header measures it, the decoder returns a
+verdict rather than asking for more octets. These are obligations on the
+supplied parser, not assumptions about peer input. -/
 def CodecFraming (w : Codec) : Prop :=
   (∀ bytes m rest, w.decode bytes = .message m rest →
     bytes = w.encode m ++ rest ∧ w.encodable m) ∧
-  (∀ bytes, w.decode bytes = .incomplete → bytes.length < 4 + 2 ^ 24)
+  (∀ frame, frameLength frame = some frame.length → w.decode frame ≠ .incomplete)
+
+theorem be3_frameLength (t : UInt8) (n : Nat) (small : n < 2 ^ 24) (rest : Bytes) :
+    frameLength (Tls.u8 t ++ Tls.be 3 n ++ rest) = some (4 + n) := by
+  simp [Tls.u8, Tls.be, List.range_succ, frameLength]
+  omega
+
+/-- The header of an encoded message measures exactly that message. -/
+theorem frameLength_encode (w : Codec) (m : Body) (small : m.enc.length < 2 ^ 24) (rest : Bytes) :
+    frameLength (w.encode m ++ rest) = some (w.encode m).length := by
+  have length : (w.encode m).length = 4 + m.enc.length := by
+    simp [Codec.encode, Tls.handshakeG, Tls.u8, Tls.be]
+    omega
+  rw [length]
+  simpa [Codec.encode, Tls.handshakeG, List.append_assoc] using
+    be3_frameLength m.msgType m.enc.length small (m.enc ++ rest)
+
+theorem frameLength_four {bytes : Bytes} {n : Nat} (framed : frameLength bytes = some n) :
+    4 ≤ n ∧ n < 4 + 2 ^ 24 := by
+  match bytes, framed with
+  | _ :: a :: b :: c :: _, framed =>
+    simp only [frameLength, Option.some.injEq] at framed
+    have := a.toNat_lt
+    have := b.toNat_lt
+    have := c.toNat_lt
+    omega
+
+theorem frameLength_take {bytes : Bytes} {n : Nat} (framed : frameLength bytes = some n) :
+    frameLength (bytes.take n) = some n := by
+  have four := (frameLength_four framed).1
+  match bytes, framed with
+  | _ :: _ :: _ :: _ :: _, framed =>
+    obtain ⟨j, rfl⟩ : ∃ j, n = j + 4 := ⟨n - 4, by omega⟩
+    simpa [frameLength, List.take_succ_cons] using framed
+
+/-- Section 5.1: a header-complete message splits off by its length alone. -/
+theorem Frame.split {bytes : Bytes} {n : Nat} (framed : frameLength bytes = some n)
+    (enough : n ≤ bytes.length) : Frame bytes (bytes.take n) (bytes.drop n) := by
+  refine ⟨(List.take_append_drop n bytes).symm, ?_⟩
+  rw [List.length_take_of_le enough]
+  exact frameLength_take framed
+
+/-- Every buffer either begins with a whole message or is incomplete. -/
+theorem frame_or_incomplete (bytes : Bytes) :
+    (∃ frame rest, Frame bytes frame rest) ∨ Incomplete bytes := by
+  cases framed : frameLength bytes with
+  | none => exact Or.inr fun n found => by rw [framed] at found; cases found
+  | some n =>
+    by_cases enough : n ≤ bytes.length
+    · exact Or.inl ⟨_, _, Frame.split framed enough⟩
+    · exact Or.inr fun n' found => by
+        rw [framed] at found
+        cases found
+        omega
+
+theorem Frame.four {bytes frame rest : Bytes} (framed : Frame bytes frame rest) :
+    4 ≤ frame.length ∧ rest.length + 4 ≤ bytes.length := by
+  have := (frameLength_four framed.2).1
+  rw [framed.1, List.length_append]
+  omega
+
+theorem Incomplete.length_lt {bytes : Bytes} (incomplete : Incomplete bytes) :
+    bytes.length < 4 + 2 ^ 24 := by
+  cases framed : frameLength bytes with
+  | none =>
+    match bytes, framed with
+    | [], _ | [_], _ | [_, _], _ | [_, _, _], _ => simp
+  | some n => exact Nat.lt_trans (incomplete n framed) (frameLength_four framed).2
+
+/-- The decoder, handed one whole message, consumes all of it. -/
+theorem CodecFraming.whole {w : Codec} (framing : CodecFraming w) {bytes frame rest rest' : Bytes}
+    {m : Body} (framed : Frame bytes frame rest) (decoded : w.decode frame = .message m rest') :
+    rest' = [] ∧ frame = w.encode m := by
+  obtain ⟨same, valid⟩ := framing.1 frame m rest' decoded
+  have header := frameLength_encode w m valid.2 rest'
+  rw [← same, framed.2] at header
+  have lengths := congrArg List.length same
+  simp only [List.length_append] at lengths
+  have header := Option.some.inj header
+  have empty : rest'.length = 0 := by omega
+  have := List.length_eq_zero_iff.mp empty
+  subst this
+  simpa using same
 
 theorem CodecFraming.progress {w : Codec} (framing : CodecFraming w)
     {bytes rest : Bytes} {m : Body} (decoded : w.decode bytes = .message m rest) :
@@ -1770,35 +1873,40 @@ def LocalAbortAllowed (w : Codec) (k : Crypto) (cfg : Config)
      nameOf w (helloOf c) ≠ cfg.serverName))
 
 /-- Section 5.1: consume all complete messages in one record, saving only
-the final proper prefix. The decoder's remainder pins every consumed byte. -/
+the final proper prefix. Reassembly is header-first: the four-octet header
+(section 4) says whether a whole message has arrived, the decoder sees only
+that whole message, and a buffered prefix is never decoded. The last index
+counts the octets handed to the decoder; each received octet is decoded at
+most once (`Consume.decoder_work`, `Deliver.decoder_work`). -/
 inductive Consume (w : Codec) (k : Crypto) (cfg : Config) :
-    State → Bytes → State → List Effect → Prop where
-  | empty (c : State) : Consume w k cfg c [] { c with incomingFragment := [] } []
+    State → Bytes → State → List Effect → Nat → Prop where
+  | empty (c : State) : Consume w k cfg c [] { c with incomingFragment := [] } [] 0
   | prefix (c : State) (bytes : Bytes) :
-      bytes ≠ [] → w.decode bytes = .incomplete →
-      Consume w k cfg c bytes { c with incomingFragment := bytes, incomingEpoch := (readTraffic cfg c).epoch } []
-  | message (c d e : State) (bytes rest : Bytes) (m : Body) (first tail : List Effect) :
-      w.decode bytes = .message m rest →
-      ReceiveHandshake w k cfg c m rest d first → Consume w k cfg d rest e tail →
-      Consume w k cfg c bytes e (first ++ tail)
-  | malformed (c d : State) (bytes : Bytes) (effects : List Effect) :
-      w.decode bytes = .malformed → Abort w k cfg c 50 d effects →
-      Consume w k cfg c bytes d effects
-  | unknown (c d : State) (bytes : Bytes) (effects : List Effect) :
-      w.decode bytes = .unexpected → Abort w k cfg c 10 d effects →
-      Consume w k cfg c bytes d effects
-  | rejected (c d : State) (bytes rest : Bytes) (m : Body) (a : UInt8)
+      bytes ≠ [] → Incomplete bytes →
+      Consume w k cfg c bytes { c with incomingFragment := bytes, incomingEpoch := (readTraffic cfg c).epoch } [] 0
+  | message (c d e : State) (bytes frame rest : Bytes) (m : Body) (first tail : List Effect)
+      (work : Nat) :
+      Frame bytes frame rest → w.decode frame = .message m [] →
+      ReceiveHandshake w k cfg c m rest d first → Consume w k cfg d rest e tail work →
+      Consume w k cfg c bytes e (first ++ tail) (frame.length + work)
+  | malformed (c d : State) (bytes frame rest : Bytes) (effects : List Effect) :
+      Frame bytes frame rest → w.decode frame = .malformed → Abort w k cfg c 50 d effects →
+      Consume w k cfg c bytes d effects frame.length
+  | unknown (c d : State) (bytes frame rest : Bytes) (effects : List Effect) :
+      Frame bytes frame rest → w.decode frame = .unexpected → Abort w k cfg c 10 d effects →
+      Consume w k cfg c bytes d effects frame.length
+  | rejected (c d : State) (bytes frame rest : Bytes) (m : Body) (a : UInt8)
       (effects : List Effect) :
-      w.decode bytes = .message m rest →
+      Frame bytes frame rest → w.decode frame = .message m [] →
       fault (handshakeChecks w k cfg c cfg.side.peer m) = some a →
-      Abort w k cfg c a d effects → Consume w k cfg c bytes d effects
-  | boundary (c d : State) (bytes rest : Bytes) (m : Body) (effects : List Effect) :
-      w.decode bytes = .message m rest → boundaryMessage m = true → rest ≠ [] →
-      Abort w k cfg c 10 d effects → Consume w k cfg c bytes d effects
-  | optional (c d : State) (bytes rest : Bytes) (m : Body) (a : UInt8)
+      Abort w k cfg c a d effects → Consume w k cfg c bytes d effects frame.length
+  | boundary (c d : State) (bytes frame rest : Bytes) (m : Body) (effects : List Effect) :
+      Frame bytes frame rest → w.decode frame = .message m [] → boundaryMessage m = true →
+      rest ≠ [] → Abort w k cfg c 10 d effects → Consume w k cfg c bytes d effects frame.length
+  | optional (c d : State) (bytes frame rest : Bytes) (m : Body) (a : UInt8)
       (effects : List Effect) :
-      w.decode bytes = .message m rest → OptionalPeerFault w k cfg c m a →
-      Abort w k cfg c a d effects → Consume w k cfg c bytes d effects
+      Frame bytes frame rest → w.decode frame = .message m [] → OptionalPeerFault w k cfg c m a →
+      Abort w k cfg c a d effects → Consume w k cfg c bytes d effects frame.length
 
 /-- RFC 8446 sections 4.4.4 and 4.6.2. -/
 def appAllowed (cfg : Config) (c : State) (sending : Bool) : Prop :=
@@ -1836,9 +1944,9 @@ application input, but processing continues far enough to distinguish the
 following close_notify from a truncated transport. -/
 inductive Deliver (w : Codec) (k : Crypto) (cfg : Config) :
     State → UInt8 → Bytes → State → List Effect → Prop where
-  | handshake (c d : State) (bytes : Bytes) (effects : List Effect) :
+  | handshake (c d : State) (bytes : Bytes) (effects : List Effect) (work : Nat) :
       c.readCanceled = false → Good (contentChecks w cfg c 22 bytes) →
-      Consume w k cfg c (c.incomingFragment ++ bytes) d effects →
+      Consume w k cfg c (c.incomingFragment ++ bytes) d effects work →
       Deliver w k cfg c 22 bytes d effects
   | application (c : State) (bytes : Bytes) :
       Good (contentChecks w cfg c 23 bytes) → c.readCanceled = false →
@@ -2482,9 +2590,9 @@ theorem supported : Supported codec crypto config := by
           Tls.Bound.Holds, Tls.vec, Tls.u16, Tls.be]
       · simpa only [List.append_nil, codec_encode] using h5
       · dsimp only [Codec.encodable]; decide +kernel
-    · intro bytes decoded
-      simp only [codec, peerMessage] at decoded
-      split_ifs at decoded
+    · intro frame _
+      simp only [codec, peerMessage]
+      split_ifs <;> simp
   · intro s found seen
     cases hash : Tls.suiteHash s with
     | none => simp [crypto, hash] at seen
@@ -2510,6 +2618,14 @@ theorem supported : Supported codec crypto config := by
         simp only [crypto, hash, Option.map_some, Option.some.injEq] at seen
         subst found
         rfl
+
+theorem framing : CodecFraming codec := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+/-- Each example message arrives as one whole frame. -/
+theorem whole (m : Body) (decoded : codec.decode (encode m) = .message m []) :
+    Frame (encode m) (encode m) [] := by
+  have valid := (framing.1 _ m [] decoded).2
+  exact ⟨by simp, by simpa using frameLength_encode codec m valid.2 []⟩
 
 def start : State := {}
 def shared : State :=
@@ -2764,7 +2880,7 @@ theorem receiveStep (c : State) (m : Body) (phase : Phase)
     · simp [contentChecks, framed.2.2.2.2.2]
     · rw [show (bumpRead config { c with earlySkipEnded := true }).incomingFragment ++ encode m =
           encode m by simp [bumpRead, ready.2.2.2.1]]
-      convert Consume.message _ _ _ _ [] m _ [] framed.2.1
+      convert Consume.message _ _ _ (encode m) (encode m) [] m _ [] 0 (whole m framed.2.1) framed.2.1
         (ReceiveHandshake.accept _ m [] phase order checked (by simp)) (Consume.empty _) using 1 <;>
           simp only [List.append_nil, config, Side.peer]
 
@@ -2773,10 +2889,13 @@ theorem serverHelloStep :
   have accept := ReceiveHandshake.accept (w := codec) (k := crypto) (cfg := config)
     afterHello (.serverHello serverHello) [] .encryptedExtensions
     (by simp +decide) receiveChecks.1 (by simp)
-  have consume := Consume.message afterHello _ _ (encode (.serverHello serverHello)) []
-    (.serverHello serverHello) [] [] (by decide +kernel) accept (Consume.empty _)
+  have decoded : codec.decode (encode (.serverHello serverHello)) = .message (.serverHello serverHello) [] := by
+    decide +kernel
+  have consume := Consume.message afterHello _ _ (encode (.serverHello serverHello))
+    (encode (.serverHello serverHello)) [] (.serverHello serverHello) [] [] 0
+    (whole _ decoded) decoded accept (Consume.empty _)
   have deliver := Deliver.handshake (w := codec) (k := crypto) (cfg := config)
-    afterHello _ (encode (.serverHello serverHello)) [] (by rfl) (by simp +decide) consume
+    afterHello _ (encode (.serverHello serverHello)) [] _ (by rfl) (by simp +decide) consume
   have record := ReceiveRecord.plain (w := codec) (k := crypto) (cfg := config)
     afterHello _ (peerRecord (.serverHello serverHello)) []
     (by decide +kernel) (by simp +decide) (by rfl)

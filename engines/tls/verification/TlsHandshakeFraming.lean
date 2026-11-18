@@ -126,13 +126,14 @@ theorem handshake_padding_fault {w : Codec} {k : Crypto} {cfg : Config} {c : Sta
   exact fault_append_some (hello_padding_fault extensions member padding nonzero) _
 
 theorem Consume.padding_rejected {w : Codec} {k : Crypto} {cfg : Config}
-    {c d : State} {bytes rest : Bytes} {hello : ClientHello} {phase : Phase} {effects : List Effect}
-    (decoded : w.decode bytes = .message (.clientHello hello) rest)
+    {c d : State} {bytes frame rest : Bytes} {hello : ClientHello} {phase : Phase}
+    {effects : List Effect} (framed : Frame bytes frame rest)
+    (decoded : w.decode frame = .message (.clientHello hello) [])
     (order : nextPhase w c cfg.side.peer (.clientHello hello) = some phase)
     (extensions : Good (extChecks w .ch hello.exts)) {e : Extension}
     (member : e ∈ hello.exts) (padding : e.etype = 21) (nonzero : ¬ Tls.PaddingBody e.data)
-    (aborted : Abort w k cfg c 47 d effects) : Consume w k cfg c bytes d effects :=
-  .rejected c d bytes rest (.clientHello hello) 47 effects decoded
+    (aborted : Abort w k cfg c 47 d effects) : Consume w k cfg c bytes d effects frame.length :=
+  .rejected c d bytes frame rest (.clientHello hello) 47 effects framed decoded
     (handshake_padding_fault order extensions member padding nonzero) aborted
 
 theorem ReceiveHandshake.padding {w : Codec} {k : Crypto} {cfg : Config}
@@ -306,38 +307,88 @@ accepted handshake encodings and the retained fragment. Its message count
 is bounded by the four-byte headers in that same input. This counts
 protocol messages, not primitive instructions or cryptographic work. -/
 theorem Consume.partition {w : Codec} {k : Crypto} {cfg : Config}
-    (framing : CodecFraming w) {c d : State} {bytes : Bytes} {effects : List Effect}
-    (consumed : Consume w k cfg c bytes d effects) (live : d.failed = false) :
+    (framing : CodecFraming w) {c d : State} {bytes : Bytes} {effects : List Effect} {work : Nat}
+    (consumed : Consume w k cfg c bytes d effects work) (live : d.failed = false) :
     ∃ messages : List Body,
       bytes = messages.flatMap w.encode ++ d.incomingFragment ∧
       (∀ m ∈ messages, w.encodable m) ∧
       4 * messages.length + d.incomingFragment.length ≤ bytes.length ∧
-      d.incomingFragment.length < 4 + 2 ^ 24 := by
+      d.incomingFragment.length < 4 + 2 ^ 24 ∧
+      work = (messages.flatMap w.encode).length := by
   induction consumed with
-  | empty => exact ⟨[], rfl, by simp, by simp, by simp⟩
+  | empty => exact ⟨[], rfl, by simp, by simp, by simp, rfl⟩
   | «prefix» c bytes nonempty incomplete =>
-    exact ⟨[], rfl, by simp, by simp, framing.2 bytes incomplete⟩
-  | message c d e bytes rest m first tail decoded received consumed ih =>
-    obtain ⟨messages, same, validMessages, count, bound⟩ := ih live
-    obtain ⟨encoded, valid⟩ := framing.1 bytes m rest decoded
-    refine ⟨m :: messages, ?_, ?_, ?_, bound⟩
-    · rw [encoded, same]
+    exact ⟨[], rfl, by simp, by simp, incomplete.length_lt, rfl⟩
+  | message c d e bytes frame rest m first tail work framed decoded received consumed ih =>
+    obtain ⟨messages, same, validMessages, count, bound, spent⟩ := ih live
+    obtain ⟨-, encoded⟩ := framing.whole framed decoded
+    have valid := (framing.1 frame m [] decoded).2
+    refine ⟨m :: messages, ?_, ?_, ?_, bound, ?_⟩
+    · rw [framed.1, encoded, same]
       simp [List.append_assoc]
     · intro body member
       rcases List.mem_cons.mp member with rfl | member
       · exact valid
       · exact validMessages body member
     · have length := Codec.encode_length w m
-      rw [encoded, List.length_append]
+      rw [framed.1, encoded, List.length_append]
       simp only [List.length_cons]
       omega
-  | malformed c d bytes effects decoded aborted
-  | unknown c d bytes effects decoded aborted
-  | rejected c d bytes rest m alert effects decoded fault aborted
-  | boundary c d bytes rest m effects decoded boundary restNonempty aborted
-  | optional c d bytes rest m alert effects decoded fault aborted =>
+    · rw [spent, encoded]
+      simp
+  | malformed c d bytes frame rest effects framed decoded aborted
+  | unknown c d bytes frame rest effects framed decoded aborted
+  | rejected c d bytes frame rest m alert effects framed decoded fault aborted
+  | boundary c d bytes frame rest m effects framed decoded boundary restNonempty aborted
+  | optional c d bytes frame rest m alert effects framed decoded fault aborted =>
     have failed := aborted.failed
     simp [live] at failed
+
+theorem Abort.fragment {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {alert : UInt8} {effects : List Effect}
+    (aborted : Abort w k cfg c alert d effects) : d.incomingFragment = [] := by
+  cases aborted <;> rfl
+
+/-- Spec done check 5, reassembly (RFC 8446 sections 4 and 5.1). `work`
+counts the octets the relation hands to the handshake decoder. Together
+with the fragment it keeps, that is at most the octets it was given, and
+exactly those octets while the connection lives. The kept fragment is never
+decoded here, so no octet is decoded twice. -/
+theorem Consume.decoder_work {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {bytes : Bytes} {effects : List Effect} {work : Nat}
+    (consumed : Consume w k cfg c bytes d effects work) :
+    work + d.incomingFragment.length ≤ bytes.length ∧
+      (d.failed = false → work + d.incomingFragment.length = bytes.length) := by
+  induction consumed with
+  | empty => simp
+  | «prefix» => simp
+  | message c d e bytes frame rest m first tail work framed decoded received consumed ih =>
+    have split := congrArg List.length framed.1
+    rw [List.length_append] at split
+    exact ⟨by omega, fun live => by have := ih.2 live; omega⟩
+  | malformed c d bytes frame rest effects framed decoded aborted
+  | unknown c d bytes frame rest effects framed decoded aborted
+  | rejected c d bytes frame rest m alert effects framed decoded fault aborted
+  | boundary c d bytes frame rest m effects framed decoded boundary restNonempty aborted
+  | optional c d bytes frame rest m alert effects framed decoded fault aborted =>
+    have split := congrArg List.length framed.1
+    rw [List.length_append] at split
+    rw [aborted.fragment]
+    exact ⟨by simp; omega, fun live => by simp [aborted.failed] at live⟩
+
+/-- Spec done check 5, per handshake record (RFC 8446 section 5.1).
+`Deliver.handshake` is the only place the handshake decoder runs, on the
+held fragment followed by the record's octets. The decoder work, plus the
+fragment left afterwards, is at most the fragment held before plus the
+record's octets. With the fragment length as potential, the decoder's
+amortized work per record is at most the record's length. Reassembly that
+re-decoded the held fragment on every record fails this bound: holding a
+fragment of `n` octets and adding `r` would cost `n + r` with `n + r` left. -/
+theorem Deliver.decoder_work {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {bytes : Bytes} {effects : List Effect} {work : Nat}
+    (consumed : Consume w k cfg c (c.incomingFragment ++ bytes) d effects work) :
+    work + d.incomingFragment.length ≤ c.incomingFragment.length + bytes.length := by
+  simpa using consumed.decoder_work.1
 
 #print axioms CodecFraming.message
 #print axioms ExtIs.parses
@@ -356,6 +407,27 @@ theorem Consume.partition {w : Codec} {k : Crypto} {cfg : Config}
 #print axioms binderTranscript_retry
 #print axioms binderTranscript_initial
 #print axioms Consume.partition
+#print axioms Consume.decoder_work
+#print axioms Deliver.decoder_work
+#print axioms CodecFraming.whole
+
+/-- A Finished header declaring a 32-octet body, with 4 body octets
+arrived, is held without decoding: the `prefix` case is reachable. -/
+example : Incomplete [20, 0, 0, 32, 0, 0, 0, 0] := by
+  intro n framed
+  simp only [frameLength, Option.some.injEq] at framed
+  subst framed
+  decide
+
+/-- The decoder contract of the earlier spec only bounded what the decoder
+called incomplete by 4 + 2^24 octets. A decoder answering `incomplete` to
+every short input met it, and would have held a whole Finished forever.
+The header-first contract rejects it (RFC 8446 section 5.1). -/
+example : ¬ CodecFraming { HandshakeExample.codec with decode := fun _ => .incomplete } := by
+  intro framing
+  apply framing.2 ([20, 0, 0, 0] : Bytes)
+  · simp [frameLength]
+  · rfl
 
 /-- Merely shortening the input did not rule out substituting an entire
 invented Finished message for four unrelated bytes. The exact contract
