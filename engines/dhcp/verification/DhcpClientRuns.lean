@@ -237,6 +237,7 @@ theorem release_run :
   have hiL : Inv readSlice spec (holding s0) AL := {
     within := by simp [Within, AL, limit]
     started := le_refl _
+    requested := le_refl _
     charge := by
       simp [DhcpEngineSpec.ClientOutputBound.charge, DhcpEngineSpec.ClientOutputBound.reserved,
         AL, spec]

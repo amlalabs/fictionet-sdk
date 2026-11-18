@@ -10,7 +10,8 @@ call:
 
 * every counter of `a` is within its machine-integer bound (`Within`);
 * the current transaction started no later than now (so `started_at`
-  plus a minute fits in 64 bits);
+  plus a minute fits in 64 bits), and its request was sent no later than
+  now (so the lease times `times` counts from `request_at` fit too);
 * the outputs and the reserved deadline slots fit the queue
   (`ClientOutputBound.charge`, RFC 2131 section 4.4.5);
 * the Rust's own fields of each collected offer and of the chosen one
@@ -68,6 +69,7 @@ structure TimerEffects (a a' : ClientState) : Prop where
   now : a'.now = a.now
   releasing : a'.releasing = a.releasing
   started : a'.startedAt = a.startedAt ∨ a'.startedAt = a.now
+  requestAt : a'.requestAt = a.requestAt ∨ a'.requestAt = a.now
   entropy : a'.entropyIndex ≤ a.entropyIndex + 2
   tries : a'.tries ≤ a.tries + 1
   outputs : ∃ ys, a'.outputs = a.outputs ++ ys ∧ ys.all (fun y => !isRelease y) = true
@@ -92,7 +94,7 @@ theorem retry_effects (c : DhcpEngineSpec.ClientConfig) (r : Entropy) (s : Clien
   cases hp : c.retransmissionIdentifiers <;> simp only [hp]
   all_goals
     split
-    all_goals refine ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩
+    all_goals refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
     effects_close
 
 set_option maxHeartbeats 4000000 in
@@ -102,13 +104,13 @@ theorem timer_effects {c : DhcpEngineSpec.ClientConfig} {r : Entropy} {a a' : Cl
   case retry => exact retry_effects c r _
   case rejectOffers =>
     have e := retry_effects c r { a with offers := [], chooseAt := none }
-    exact ⟨e.now, e.releasing, e.started, e.entropy, e.tries, e.outputs⟩
+    exact ⟨e.now, e.releasing, e.started, e.requestAt, e.entropy, e.tries, e.outputs⟩
   all_goals
     try simp only [expireClient, beginRenewal, chooseOffer, startClient, giveUpClient]
     try split
     all_goals try split
     all_goals try split
-    all_goals refine ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩
+    all_goals refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
     effects_close
 
 end Spec
@@ -142,6 +144,7 @@ structure Inv (msg : Received B → DhcpEngineSpec.Message) (c : DhcpEngineSpec.
     (s : Client B OFFERS OUT) (a : DhcpEngineSpec.ClientState) : Prop where
   within : Within a
   started : a.startedAt ≤ a.now
+  requested : a.requestAt ≤ a.now
   charge : DhcpEngineSpec.ClientOutputBound.charge a ≤ c.outputCapacity
   facts : OfferFacts msg c s
   chosen : ChosenFact msg c s
@@ -159,11 +162,21 @@ theorem Inv.started_at {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState
   simp only [view] at *
   omega
 
+/-- The translated start of a call's `request_at` bound. -/
+theorem Inv.request_at {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    (h : Related msg c s a) (hi : Inv msg c s a) : s.request_at.val ≤ limit := by
+  obtain ⟨xs, -, rfl⟩ := h.queue
+  have := hi.requested
+  have := hi.within.1
+  simp only [view] at *
+  omega
+
 /-- A new client has the invariant: `release_ahead` is 0 with an empty
 queue, and there is no collected or chosen offer. -/
 theorem Inv.blank {s : Client B OFFERS OUT} (h : Blank s) : Inv msg c s {} where
   within := by simp [Within, limit]
   started := le_refl _
+  requested := le_refl _
   charge := by
     simp [DhcpEngineSpec.ClientOutputBound.charge, DhcpEngineSpec.ClientOutputBound.reserved]
   facts := fun i hi o ho => by rw [h.2.2 i hi] at ho; cases ho
@@ -215,10 +228,12 @@ theorem Inv.timer {r : DhcpEngineSpec.Entropy} {n : Nat} {s s' : Client B OFFERS
     refine ⟨e.now ▸ h1, ?_, ?_⟩
     · have := e.entropy; omega
     · have := e.tries; omega
-  refine ⟨⟨hb'.within, ?_, DhcpEngineSpec.ClientOutputBound.timer_charge ht hi.charge,
+  refine ⟨⟨hb'.within, ?_, ?_, DhcpEngineSpec.ClientOutputBound.timer_charge ht hi.charge,
     hf.facts hi.facts, hf.chosen hi.chosen, ?_, candidatePhase_timer hi.candidate ht⟩, hb'⟩
   · rcases e.started with h | h <;> rw [h, e.now]
     exact hi.started
+  · rcases e.requestAt with h | h <;> rw [h, e.now]
+    exact hi.requested
   · obtain ⟨ys, hys, hplain⟩ := e.outputs
     rw [hf.ahead, e.releasing, hys]
     exact hi.ahead.append_plain hplain
