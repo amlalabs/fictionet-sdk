@@ -5,6 +5,7 @@ public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.wire_put16
+public import FictionetEngineIp.Groups.wire_put32
 public import FictionetEngineIp.Groups.send_Head
 public import FictionetEngineIp.Groups.options_octets
 public import FictionetEngineIp.Groups.options_fresh_here

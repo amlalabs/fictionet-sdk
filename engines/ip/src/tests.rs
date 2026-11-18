@@ -570,11 +570,21 @@ fn a_send_goes_out_as_the_spec_describes() {
             receiver_limit: None,
             initializing: false,
         };
-        // Off-link sends are at most 576 octets without Path MTU discovery.
+        // Off-link sends are at most 576 octets without Path MTU discovery;
+        // a larger one goes in fragments unless Don't Fragment is set.
         let fits = on_link || 20 + payload.len() <= 576;
         assert!(e.step(Message::Send(request)));
-        if !fits {
+        if !fits && dont_fragment {
             assert!(matches!(e.take_received(), Some(Output::Refused(_))));
+            continue;
+        }
+        if !fits {
+            let mut frames = Vec::new();
+            while let Some(f) = e.take_transmitted() {
+                frames.push(frame_bytes(&f));
+            }
+            assert_eq!(tiled(&frames, 576, &[], &[]), payload);
+            assert_eq!(recount(&mut e), e.storage());
             continue;
         }
         let frame = e.take_transmitted().unwrap();
@@ -1061,6 +1071,158 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
     assert_eq!(estimate(&e), 68);
     assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
     assert!(e.take_received().is_none());
+}
+
+/// Checks the fragments `frames` of one datagram against RFC 791 3.2
+/// (`IpSpec.Fragments4`) and returns its data in order: each within `emtu`
+/// with a valid checksum, one Identification, Don't Fragment clear, More
+/// Fragments on all but the last, offsets that tile the data, each but the
+/// last a multiple of eight octets, the first with `first` as its options
+/// and later ones with `later`.
+fn tiled(frames: &[Vec<u8>], emtu: usize, first: &[u8], later: &[u8]) -> Vec<u8> {
+    let mut data = Vec::new();
+    let id = Ipv4Slice::from_slice(&frames[0])
+        .unwrap()
+        .header()
+        .identification();
+    for (k, bytes) in frames.iter().enumerate() {
+        assert!(bytes.len() <= emtu);
+        let ip = Ipv4Slice::from_slice(bytes).unwrap();
+        let h = ip.header();
+        assert_eq!(h.header_checksum(), h.to_header().calc_header_checksum());
+        assert_eq!(usize::from(h.total_len()), bytes.len());
+        assert_eq!(h.identification(), id);
+        assert!(!h.dont_fragment());
+        assert_eq!(h.more_fragments(), k + 1 < frames.len());
+        assert_eq!(usize::from(h.fragments_offset().byte_offset()), data.len());
+        let part = ip.payload().payload;
+        assert!(!part.is_empty());
+        if k + 1 < frames.len() {
+            assert_eq!(part.len() % 8, 0);
+        }
+        let options = if k == 0 { first } else { later };
+        assert_eq!(h.options(), options);
+        data.extend_from_slice(part);
+    }
+    data
+}
+
+/// A send too large for EMTU_S with Don't Fragment clear goes in fragments
+/// (RFC 791 3.2; RFC 1122 3.3.3; `Transition.sendFragments4`): the first
+/// carries every option, later ones the copied ones (here the Loose Source
+/// Route, not the Record Route).
+#[test]
+fn a_large_send_goes_in_fragments() {
+    let mut rng = Rng(0xf4a6_0000_0000_0051);
+    let mut e = engine();
+    for _ in 0..40 {
+        let payload = rng.sized(1500, 9000);
+        let options = [131, 7, 4, 192, 0, 2, 7, 1, 7, 7, 4, 0, 0, 0, 0, 0];
+        let request = Send {
+            source: Address::V4(u32::from_be_bytes(HOST4)),
+            destination: Address::V4(u32::from_be_bytes([192, 0, 2, 9])),
+            protocol: 17,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment: false,
+            options: Held {
+                buf: buf(options.to_vec()),
+                span: fictionet_codec::parse::Span { start: 0, end: 16 },
+            },
+            payload: Held {
+                buf: buf(payload.clone()),
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: payload.len(),
+                },
+            },
+            receiver_limit: None,
+            initializing: false,
+        };
+        assert!(e.step(Message::Send(request)));
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        assert!(frames.len() >= 2);
+        let data = tiled(&frames, 1500, &options, &[131, 7, 4, 192, 0, 2, 7, 0]);
+        assert_eq!(data, payload);
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+    }
+    // With discovery on and a history of four rows, a send of more than four
+    // fragments pushes out its own first ones; the history keeps
+    // the newest four and is charged for those alone.
+    let mut cfg = config();
+    cfg.discover4 = true;
+    let mut small: Ip<Buf, 64, 8, 64, 4> = Ip::new(cfg, 0).unwrap();
+    for _ in 0..20 {
+        let payload = rng.sized(1500, 9000);
+        let request = Send {
+            source: Address::V4(u32::from_be_bytes(HOST4)),
+            destination: Address::V4(u32::from_be_bytes([192, 0, 2, 9])),
+            protocol: 17,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment: false,
+            options: empty(),
+            payload: Held {
+                buf: buf(payload.clone()),
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: payload.len(),
+                },
+            },
+            receiver_limit: Some(65535),
+            initializing: false,
+        };
+        assert!(small.step(Message::Send(request)));
+        let mut frames = Vec::new();
+        while let Some(f) = small.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        assert_eq!(tiled(&frames, 1500, &[], &[]), payload);
+        assert_eq!(small.sent.len(), frames.len().min(4));
+        let mut kept = 0;
+        for i in 0..small.sent.len() {
+            kept += sent_storage(small.sent.get(i).unwrap());
+        }
+        // Only the history and the identification are left.
+        assert_eq!(small.storage(), kept + 9);
+        assert!(small.step(Message::Tick(small.now() + 10_000_000)));
+        assert_eq!(small.storage(), 0);
+    }
+}
+
+/// An ICMP error larger than the link MTU goes in fragments
+/// (`Transition.emitIcmp4Fragments`): with an MTU of 300, a Protocol
+/// Unreachable quoting 548 octets no longer stalls the queue.
+#[test]
+fn a_large_error_goes_in_fragments() {
+    let mut rng = Rng(0xf4a6_0000_0000_0052);
+    let mut cfg = config();
+    cfg.mtu4 = 300;
+    let mut e: Engine = Ip::new(cfg, 0).unwrap();
+    for _ in 0..20 {
+        let data = rng.sized(600, 1200);
+        let mut packet = Vec::new();
+        PacketBuilder::ipv4([192, 0, 2, 9], HOST4, 64)
+            .write(&mut packet, IpNumber(99), &data)
+            .unwrap();
+        assert!(e.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
+        assert!(e.emit_icmp());
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        assert!(frames.len() >= 2);
+        let message = tiled(&frames, 300, &[], &[]);
+        assert!(sums_to_ones(&[&message]));
+        assert_eq!((message[0], message[1]), (3, 2));
+        assert_eq!(&message[8..], &packet[..message.len() - 8]);
+        assert!(e.icmp.is_empty());
+        assert_eq!(recount(&mut e), e.storage());
+    }
 }
 
 /// An Echo Request from an on-link host, `data` its data.

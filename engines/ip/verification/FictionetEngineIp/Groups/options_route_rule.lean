@@ -2,11 +2,19 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.types_Held_bytes
+public import FictionetEngineIp.Groups.engine_loopback4
+public import FictionetEngineIp.Groups.engine_Config_local4_loop
+public import FictionetEngineIp.Groups.engine_Config_valid_source4
 public import FictionetEngineIp.Groups.engine_Config_same_net4
+public import FictionetEngineIp.Groups.engine_Ip_route_loop
 public import FictionetEngineIp.Groups.options_option_end
 public import FictionetEngineIp.Groups.options_put_options4_loop0
+public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.options_strict_route4_loop
 public import FictionetEngineIp.Groups.options_nonzero_loop
 public import FictionetEngineIp.Groups.options_security_level
@@ -152,5 +160,248 @@ def send.Ip.header_end4
       then ok none
       else ok (some «end»)
     else ok none
+
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::sendable4]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.sendable4
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (r : engine.Send B) (source : Std.U32)
+  (destination : Std.U32) (whole : Bool) :
+  Result Bool
+  := do
+  let b ← engine.Config.local4 self.config source
+  let i ← source >>> 24#i32
+  if b || (r.initializing && (i = 0#u32))
+  then
+    let b1 ← engine.Config.valid_source4 self.config source
+    if b1
+    then
+      if r.protocol = 1#u8
+      then
+        let s ←
+          types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+            r.payload
+        let kind ← wire.byte_at s 0#usize
+        if ((((kind = 3#u8) || (kind = 4#u8)) || (kind = 5#u8)) || (kind =
+          11#u8)) || (kind = 12#u8)
+        then ok false
+        else
+          let i1 ← destination >>> 24#i32
+          if i1 = 0#u32
+          then ok false
+          else
+            let b2 ← engine.loopback4 destination
+            if b2
+            then ok false
+            else
+              match r.hop_limit with
+              | none =>
+                let s1 ←
+                  types.Held.bytes
+                    bufferBufferInst.coreconvertAsRefSelfSliceU8Inst 
+                    r.options
+                let o ←
+                  send.Ip.header_end4 bufferBufferInst self s1 source
+                    destination
+                match o with
+                | none => ok false
+                | some «end» =>
+                  let i2 ← lift (UScalar.cast .U64 «end»)
+                  let i3 ←
+                    types.Held.len
+                      bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+                      r.payload
+                  let length ← i2 + i3
+                  let emtu ←
+                    if whole
+                    then
+                      engine.Ip.emtu_s4 bufferBufferInst self source
+                        destination r.tos
+                    else ok 65535#u64
+                  let cap ←
+                    if emtu < 65535#u64
+                    then ok emtu
+                    else ok 65535#u64
+                  if length > cap
+                  then ok false
+                  else
+                    if self.config.discover4
+                    then
+                      let assured ←
+                        match r.receiver_limit with
+                        | none => ok 576#u64
+                        | some v => ok (UScalar.cast .U64 v)
+                      if length > assured
+                      then ok false
+                      else
+                        let o1 ←
+                          send.Ip.next_hop bufferBufferInst self r.source
+                            r.destination r.tos
+                        ok (core.option.Option.is_some o1)
+                    else
+                      let o1 ←
+                        send.Ip.next_hop bufferBufferInst self r.source
+                          r.destination r.tos
+                      ok (core.option.Option.is_some o1)
+              | some i2 =>
+                match i2 with
+                | 0#uscalar => ok false
+                | _ =>
+                  let s1 ←
+                    types.Held.bytes
+                      bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+                      r.options
+                  let o ←
+                    send.Ip.header_end4 bufferBufferInst self s1 source
+                      destination
+                  match o with
+                  | none => ok false
+                  | some «end» =>
+                    let i3 ← lift (UScalar.cast .U64 «end»)
+                    let i4 ←
+                      types.Held.len
+                        bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+                        r.payload
+                    let length ← i3 + i4
+                    let emtu ←
+                      if whole
+                      then
+                        engine.Ip.emtu_s4 bufferBufferInst self source
+                          destination r.tos
+                      else ok 65535#u64
+                    let cap ←
+                      if emtu < 65535#u64
+                      then ok emtu
+                      else ok 65535#u64
+                    if length > cap
+                    then ok false
+                    else
+                      if self.config.discover4
+                      then
+                        let assured ←
+                          match r.receiver_limit with
+                          | none => ok 576#u64
+                          | some v => ok (UScalar.cast .U64 v)
+                        if length > assured
+                        then ok false
+                        else
+                          let o1 ←
+                            send.Ip.next_hop bufferBufferInst self r.source
+                              r.destination r.tos
+                          ok (core.option.Option.is_some o1)
+                      else
+                        let o1 ←
+                          send.Ip.next_hop bufferBufferInst self r.source
+                            r.destination r.tos
+                        ok (core.option.Option.is_some o1)
+      else
+        let i1 ← destination >>> 24#i32
+        if i1 = 0#u32
+        then ok false
+        else
+          let b2 ← engine.loopback4 destination
+          if b2
+          then ok false
+          else
+            match r.hop_limit with
+            | none =>
+              let s ←
+                types.Held.bytes
+                  bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r.options
+              let o ←
+                send.Ip.header_end4 bufferBufferInst self s source destination
+              match o with
+              | none => ok false
+              | some «end» =>
+                let i2 ← lift (UScalar.cast .U64 «end»)
+                let i3 ←
+                  types.Held.len
+                    bufferBufferInst.coreconvertAsRefSelfSliceU8Inst 
+                    r.payload
+                let length ← i2 + i3
+                let emtu ←
+                  if whole
+                  then
+                    engine.Ip.emtu_s4 bufferBufferInst self source destination
+                      r.tos
+                  else ok 65535#u64
+                let cap ← if emtu < 65535#u64
+                            then ok emtu
+                            else ok 65535#u64
+                if length > cap
+                then ok false
+                else
+                  if self.config.discover4
+                  then
+                    let assured ←
+                      match r.receiver_limit with
+                      | none => ok 576#u64
+                      | some v => ok (UScalar.cast .U64 v)
+                    if length > assured
+                    then ok false
+                    else
+                      let o1 ←
+                        send.Ip.next_hop bufferBufferInst self r.source
+                          r.destination r.tos
+                      ok (core.option.Option.is_some o1)
+                  else
+                    let o1 ←
+                      send.Ip.next_hop bufferBufferInst self r.source
+                        r.destination r.tos
+                    ok (core.option.Option.is_some o1)
+            | some i2 =>
+              match i2 with
+              | 0#uscalar => ok false
+              | _ =>
+                let s ←
+                  types.Held.bytes
+                    bufferBufferInst.coreconvertAsRefSelfSliceU8Inst 
+                    r.options
+                let o ←
+                  send.Ip.header_end4 bufferBufferInst self s source
+                    destination
+                match o with
+                | none => ok false
+                | some «end» =>
+                  let i3 ← lift (UScalar.cast .U64 «end»)
+                  let i4 ←
+                    types.Held.len
+                      bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+                      r.payload
+                  let length ← i3 + i4
+                  let emtu ←
+                    if whole
+                    then
+                      engine.Ip.emtu_s4 bufferBufferInst self source
+                        destination r.tos
+                    else ok 65535#u64
+                  let cap ←
+                    if emtu < 65535#u64
+                    then ok emtu
+                    else ok 65535#u64
+                  if length > cap
+                  then ok false
+                  else
+                    if self.config.discover4
+                    then
+                      let assured ←
+                        match r.receiver_limit with
+                        | none => ok 576#u64
+                        | some v => ok (UScalar.cast .U64 v)
+                      if length > assured
+                      then ok false
+                      else
+                        let o1 ←
+                          send.Ip.next_hop bufferBufferInst self r.source
+                            r.destination r.tos
+                        ok (core.option.Option.is_some o1)
+                    else
+                      let o1 ←
+                        send.Ip.next_hop bufferBufferInst self r.source
+                          r.destination r.tos
+                      ok (core.option.Option.is_some o1)
+    else ok false
+  else ok false
 
 end fictionet_engine_ip

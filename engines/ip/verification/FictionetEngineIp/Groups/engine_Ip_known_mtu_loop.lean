@@ -2,20 +2,12 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.config_LOOPBACK6
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.types_Rows
-public import FictionetEngineIp.Groups.types_Held_len
-public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.engine_multicast6
-public import FictionetEngineIp.Groups.engine_Config_own6
-public import FictionetEngineIp.Groups.engine_Config_on_link6_loop
+public import FictionetEngineIp.Groups.engine_Config_same_net4
 public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.types_Rows_get
-public import FictionetEngineIp.Groups.engine_Ip_route_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -72,77 +64,24 @@ def engine.Ip.known_mtu
   := do
   engine.Ip.known_mtu_loop self source destination tos 0#usize
 
-/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::emtu_s6]:
+/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::emtu_s4]:
     Source: 'engines/ip/src/engine.rs' -/
-def engine.Ip.emtu_s6
+def engine.Ip.emtu_s4
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (source : Std.U128) (destination : Std.U128) :
+  (self : engine.Ip B Q S F H) (source : Std.U32) (destination : Std.U32)
+  (tos : Std.U8) :
   Result Std.U64
   := do
   let o ←
-    engine.Ip.known_mtu bufferBufferInst self (types.Address.V6 source)
-      (types.Address.V6 destination) 0#u8
+    engine.Ip.known_mtu bufferBufferInst self (types.Address.V4 source)
+      (types.Address.V4 destination) tos
   match o with
   | none =>
-    let b ← engine.Config.on_link_to6 self.config destination
-    if self.config.discover6 || b
-    then ok (UScalar.cast .U64 self.config.mtu6)
-    else ok 1280#u64
+    let b ← engine.Config.connected4 self.config source destination
+    if (self.config.discover4 || b) || (self.config.mtu4 < 576#u32)
+    then ok (UScalar.cast .U64 self.config.mtu4)
+    else ok 576#u64
   | some v => ok (UScalar.cast .U64 v)
-
-/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::sendable6]:
-    Source: 'engines/ip/src/send.rs' -/
-def send.Ip.sendable6
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (r : engine.Send B) (source : Std.U128)
-  (destination : Std.U128) :
-  Result Bool
-  := do
-  let s ←
-    types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r.payload
-  let first ← wire.byte_at s 0#usize
-  let b ← engine.Config.own6 self.config source
-  if b || (((r.initializing && (source = 0#u128)) && (r.protocol = 58#u8)) &&
-    (first = 135#u8))
-  then
-    let b1 ← engine.multicast6 source
-    if b1
-    then ok false
-    else
-      if source = config.LOOPBACK6
-      then ok false
-      else
-        if destination = config.LOOPBACK6
-        then ok false
-        else
-          if (r.protocol = 58#u8) && (first < 128#u8)
-          then ok false
-          else
-            if destination = 0#u128
-            then ok false
-            else
-              let b2 ← engine.multicast6 destination
-              let i ← destination >>> 112#i32
-              let i1 ← lift (i &&& 15#u128)
-              if b2 && (i1 = 0#u128)
-              then ok false
-              else
-                let i2 ←
-                  types.Held.len
-                    bufferBufferInst.coreconvertAsRefSelfSliceU8Inst 
-                    r.payload
-                let i3 ← 40#u64 + i2
-                let i4 ←
-                  engine.Ip.emtu_s6 bufferBufferInst self source destination
-                if i3 > i4
-                then ok false
-                else
-                  let o ←
-                    send.Ip.next_hop bufferBufferInst self r.source
-                      r.destination r.tos
-                  ok (core.option.Option.is_some o)
-  else ok false
 
 end fictionet_engine_ip

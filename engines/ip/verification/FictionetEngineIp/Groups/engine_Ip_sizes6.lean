@@ -6,7 +6,7 @@ public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_max_message6
 public import FictionetEngineIp.Groups.engine_slot_storage
-public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
+public import FictionetEngineIp.Groups.engine_Ip_emtu_s6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
