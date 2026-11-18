@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.view_Value
 public import FictionetProtoDns.Groups.dns_message_Header
+public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Section
 public import FictionetProtoDns.Groups.dns_message_Stage
 @[expose] public section
@@ -30,6 +31,34 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_dns
+/-- [fictionet_proto_dns::dns_message::show_record_data]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.show_record_data
+  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
+  (record : dns_message.Record) («at» : Std.Usize)
+  (place : fictionet_codec.view.Place) (view : V) :
+  Result V
+  := do
+  let data ← fictionet_codec.view.Place.span place record.data
+  let i ← lift (core.num.Usize.saturating_add «at» 4#usize)
+  let i1 ← lift (core.num.Usize.saturating_add «at» 8#usize)
+  let i2 ← lift (core.convert.num.FromU128U32.from record.ttl)
+  let view1 ←
+    fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is (toStr
+      "ttl")) { start := i, «end» := i1 } (fictionet_codec.view.Value.Number
+      i2)
+  let i3 ← lift (core.num.Usize.saturating_add «at» 8#usize)
+  let i4 ← lift (core.num.Usize.saturating_add «at» 10#usize)
+  let i5 ← fictionet_codec.parse.Span.len record.data
+  let i6 ← lift (UScalar.cast .U128 i5)
+  let view2 ←
+    fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
+      (toStr "length")) { start := i3, «end» := i4 }
+      (fictionet_codec.view.Value.Number i6)
+  let v ← fictionet_codec.view.Place.bytes place data
+  fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is (toStr
+    "data")) data v
+
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Event, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadMessage}::show]:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
@@ -79,41 +108,24 @@ def dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.show
     let name_span ← fictionet_codec.view.Place.span place record.name.wire
     let kind ← lift (core.convert.num.FromU128U16.from record.kind)
     let «class» ← lift (core.convert.num.FromU128U16.from record.class)
-    let ttl ← lift (core.convert.num.FromU128U32.from record.ttl)
-    let i ← fictionet_codec.parse.Span.len record.data
-    let length ← lift (UScalar.cast .U128 i)
-    let data ← fictionet_codec.view.Place.span place record.data
-    let value ← fictionet_codec.view.Place.bytes place data
     let v ← fictionet_codec.view.Place.bytes place name_span
     let view2 ←
       fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
         (toStr "name")) name_span v
-    let i1 ← lift (core.num.Usize.saturating_add name_span.end 2#usize)
+    let i ← lift (core.num.Usize.saturating_add name_span.end 2#usize)
     let view3 ←
       fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-        (toStr "kind")) { start := name_span.end, «end» := i1 }
+        (toStr "kind")) { start := name_span.end, «end» := i }
         (fictionet_codec.view.Value.Number kind)
-    let i2 ← lift (core.num.Usize.saturating_add name_span.end 2#usize)
-    let i3 ← lift (core.num.Usize.saturating_add name_span.end 4#usize)
+    let i1 ← lift (core.num.Usize.saturating_add name_span.end 2#usize)
+    let i2 ← lift (core.num.Usize.saturating_add name_span.end 4#usize)
     let view4 ←
       fictionet_codecviewViewInst.field view3 (fictionet_codec.view.Name.Is
-        (toStr "class")) { start := i2, «end» := i3 }
+        (toStr "class")) { start := i1, «end» := i2 }
         (fictionet_codec.view.Value.Number «class»)
-    let i4 ← lift (core.num.Usize.saturating_add name_span.end 4#usize)
-    let i5 ← lift (core.num.Usize.saturating_add name_span.end 8#usize)
     let view5 ←
-      fictionet_codecviewViewInst.field view4 (fictionet_codec.view.Name.Is
-        (toStr "ttl")) { start := i4, «end» := i5 }
-        (fictionet_codec.view.Value.Number ttl)
-    let i6 ← lift (core.num.Usize.saturating_add name_span.end 8#usize)
-    let i7 ← lift (core.num.Usize.saturating_add name_span.end 10#usize)
-    let view6 ←
-      fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
-        (toStr "length")) { start := i6, «end» := i7 }
-        (fictionet_codec.view.Value.Number length)
-    let view7 ←
-      fictionet_codecviewViewInst.field view6 (fictionet_codec.view.Name.Is
-        (toStr "data")) data value
-    fictionet_codecviewViewInst.close view7
+      dns_message.show_record_data fictionet_codecviewViewInst record
+        name_span.end place view4
+    fictionet_codecviewViewInst.close view5
 
 end fictionet_proto_dns

@@ -249,9 +249,16 @@ def dns_message.Name.parser
     else dns_message.NameHistory.read 16639#usize «prefix» lengths
   let i1 := Slice.len «prefix»
   let ns ← dns_message.NameScan.new i1
+  let a := Array.repeat 128#usize (0#u16, 0#u8)
   let i2 := Slice.len «prefix»
   ok
-    { lengths := lengths1, scan := ns, offset := i2, done := false, out := none
+    {
+      lengths := lengths1,
+      scan := ns,
+      labels := a,
+      offset := i2,
+      done := false,
+      out := none
     }
 
 end fictionet_proto_dns

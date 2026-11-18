@@ -1,5 +1,7 @@
-//! DNS headers, questions, records and compression, under RFC 1035 and
-//! RFC 3596. Names and RDATA remain spans in bytes held by the caller.
+//! DNS message headers, questions, records, and compression.
+//!
+//! Names and record data remain spans in bytes held by the caller
+//! (RFC 1035 and RFC 3596).
 //! Compression history contains suffix lengths at label positions, never
 //! wire bytes. Only the fourteen bit pointer address space needs retained history.
 
@@ -10,12 +12,19 @@ use fictionet_codec::{Emit, Fed, Flaw, Layout, Parse, layout};
 use fictionet_core::{SM, Source, Time};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// DNS wire parsing or emission error.
 pub enum Error {
+    /// The reserved flag bit was set.
     Flags,
+    /// A name had an invalid label or exceeded the expanded length limit.
     Name,
+    /// A compression pointer did not refer to a valid earlier suffix.
     Pointer,
+    /// A length or count could not be represented.
     Length,
+    /// Record data did not match its declared type and length.
     Rdata,
+    /// A layout error in the surrounding wire fields.
     Shape(Flaw),
 }
 
@@ -28,33 +37,48 @@ impl From<Flaw> for Error {
 layout! {
     /// The reserved Z flag is zero; AD and CD remain valid flags.
     pub struct Header else Error {
+        /// Transaction identifier.
         id: u16 be,
+        /// Message flags and response status.
         flags: u16 be where { flags & 0x0040 == 0, else Error::Flags },
+        /// Number of entries in the question section.
         questions: u16 be,
+        /// Number of records in the answer section.
         answers: u16 be,
+        /// Number of records in the authority section.
         authorities: u16 be,
+        /// Number of records in the additional section.
         additionals: u16 be,
     }
 }
 
 layout! {
     /// Internet A RDATA, in network order.
-    pub struct A { address: [u8; 4], }
+    pub struct A {
+        /// IPv4 address octets.
+        address: [u8; 4],
+    }
 }
 
 layout! {
     /// Internet AAAA RDATA, in network order.
-    pub struct Aaaa { address: [u8; 16], }
+    pub struct Aaaa {
+        /// IPv6 address octets.
+        address: [u8; 16],
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Encoded domain name in the caller's message, which can contain pointers.
 pub struct Name {
+    /// Span of the encoded name, including its root label or final pointer.
     pub wire: Span,
 }
 
 impl Name {
     /// Reads after a borrowed prefix. The prefix is inspected here, then
     /// discarded; the machine retains only expanded suffix lengths.
+    #[must_use]
     pub fn parser(prefix: &[u8]) -> ReadName {
         let mut lengths = [0; 16384];
         // Short prefixes need no scratch entries beyond their last byte.
@@ -66,6 +90,7 @@ impl Name {
         ReadName {
             lengths,
             scan: NameScan::new(prefix.len()),
+            labels: [(0, 0); 128],
             offset: prefix.len(),
             done: false,
             out: None,
@@ -75,6 +100,10 @@ impl Name {
     /// Writes the name with every label in line. A pointer in `bytes` means
     /// an offset in `bytes`, so copying it would name something else
     /// wherever the copy lands (RFC 1035 4.1.4).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the span, label lengths, or compression pointers are invalid.
     pub fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<WriteName<'a>, Error> {
         check_name_span(*self, bytes)?;
         let chains = Chains::new(bytes, self.wire.start);
@@ -92,6 +121,10 @@ impl Name {
     }
 
     /// Expands a validated name without copying labels or folding case.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the span does not enclose one valid encoded name.
     pub fn labels<'a>(&self, bytes: &'a [u8]) -> Result<Labels<'a>, Error> {
         self.wire.of(bytes).ok_or(Flaw::Span)?;
         let (_, end) = suffix_length(bytes, self.wire.start, self.wire.end)?;
@@ -137,9 +170,8 @@ impl<const N: usize> NameHistory<N> {
     }
 
     fn byte(&mut self, prefix: &[u8], at: usize, lengths: &mut [u8; 16384]) {
-        let tag = match prefix.get(at) {
-            Some(&tag) => tag,
-            None => return,
+        let Some(&tag) = prefix.get(at) else {
+            return;
         };
         if tag == 0 {
             self.complete(at, 1, at + 1, 0, lengths);
@@ -155,9 +187,8 @@ impl<const N: usize> NameHistory<N> {
                 }
             }
             0xc0 => {
-                let low = match prefix.get(at + 1) {
-                    Some(&low) => low,
-                    None => return,
+                let Some(&low) = prefix.get(at + 1) else {
+                    return;
                 };
                 let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
                 if target < 12 {
@@ -205,7 +236,7 @@ impl<const N: usize> NameHistory<N> {
         }
     }
 
-    fn publish(&mut self, suffix: usize, end: usize, lengths: &mut [u8; 16384]) {
+    const fn publish(&mut self, suffix: usize, end: usize, lengths: &mut [u8; 16384]) {
         if suffix >= lengths.len() {
             return;
         }
@@ -291,93 +322,71 @@ impl<'a> Iterator for Labels<'a> {
 // end; the length includes the root and all expanded labels.
 fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<(u8, usize), Error> {
     let mut start = at;
-    let mut length = 0u16;
+    let mut length = 0u8;
+    // An encoded end is positive, even for a name with only the root label.
     let mut encoded_end = 0;
-    let mut jumped = false;
-    let mut running = true;
-    let mut result = Err(Error::Pointer);
-    while running {
+    loop {
         if at >= limit {
-            running = false;
-        } else {
-            match (bytes.get(at), at.checked_add(1)) {
-                (Some(&tag), Some(next)) => match tag & 0xc0 {
-                    0 => {
-                        match (
-                            length.checked_add(u16::from(tag).saturating_add(1)),
-                            next.checked_add(usize::from(tag)),
-                        ) {
-                            (Some(size), Some(after)) => {
-                                length = size;
-                                if size > 255 {
-                                    result = Err(Error::Name);
-                                    running = false;
-                                } else if after > limit || bytes.get(next..after).is_none() {
-                                    running = false;
-                                } else if tag == 0 {
-                                    let end = if jumped { encoded_end } else { after };
-                                    result = u8::try_from(size)
-                                        .map(|size| (size, end))
-                                        .map_err(|_| Error::Name);
-                                    running = false;
-                                } else {
-                                    at = after;
-                                }
-                            }
-                            _ => {
-                                result = Err(Error::Length);
-                                running = false;
-                            }
-                        }
-                    }
-                    0xc0 => {
-                        if next >= limit {
-                            running = false;
-                        } else if let Some(&low) = bytes.get(next) {
-                            let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
-                            if target < 12 || target >= start {
-                                running = false;
-                            } else {
-                                if !jumped {
-                                    match next.checked_add(1) {
-                                        Some(end) => {
-                                            encoded_end = end;
-                                            jumped = true;
-                                        }
-                                        None => {
-                                            result = Err(Error::Length);
-                                            running = false;
-                                        }
-                                    }
-                                }
-                                if running {
-                                    limit = start;
-                                    start = target;
-                                    at = target;
-                                }
-                            }
-                        } else {
-                            running = false;
-                        }
-                    }
-                    _ => {
-                        result = Err(Error::Name);
-                        running = false;
-                    }
-                },
-                (None, _) => running = false,
-                (_, None) => {
-                    result = Err(Error::Length);
-                    running = false;
+            return Err(Error::Pointer);
+        }
+        let Some(&tag) = bytes.get(at) else {
+            return Err(Error::Pointer);
+        };
+        let next = at.checked_add(1).ok_or(Error::Length)?;
+        match tag & 0xc0 {
+            0 => {
+                let (size, after) = suffix_label(bytes, next, limit, tag, length)?;
+                if tag == 0 {
+                    let end = if encoded_end == 0 { after } else { encoded_end };
+                    return Ok((size, end));
                 }
+                length = size;
+                at = after;
             }
+            0xc0 => {
+                if next >= limit {
+                    return Err(Error::Pointer);
+                }
+                let Some(&low) = bytes.get(next) else {
+                    return Err(Error::Pointer);
+                };
+                let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
+                if target < 12 || target >= start {
+                    return Err(Error::Pointer);
+                }
+                if encoded_end == 0 {
+                    encoded_end = next.checked_add(1).ok_or(Error::Length)?;
+                }
+                limit = start;
+                start = target;
+                at = target;
+            }
+            _ => return Err(Error::Name),
         }
     }
-    result
 }
 
-/// Runs of pointers in the bytes that borrowed names point into. A pointer
-/// may lead to a name field that is itself only a pointer (each is a prior
+fn suffix_label(
+    bytes: &[u8],
+    next: usize,
+    limit: usize,
+    tag: u8,
+    length: u8,
+) -> Result<(u8, usize), Error> {
+    let size = u16::from(length) + u16::from(tag) + 1;
+    let after = next.checked_add(usize::from(tag)).ok_or(Error::Length)?;
+    if size > 255 {
+        return Err(Error::Name);
+    }
+    if after > limit || bytes.get(next..after).is_none() {
+        return Err(Error::Pointer);
+    }
+    Ok((size as u8, after))
+}
+
+/// Endpoints of compression pointer chains in the borrowed message.
+///
+/// A pointer may lead to a name field that is itself only a pointer (each is a prior
 /// occurrence), so such runs have no length bound. For each position in the
 /// fourteen-bit pointer window that starts a run, `last` holds the run's
 /// last pointer, whose target starts with a label or the root; 0 marks a
@@ -389,6 +398,7 @@ pub struct Chains {
 
 impl Chains {
     /// The entries for the positions before `end`.
+    #[must_use]
     pub fn new(bytes: &[u8], end: usize) -> Self {
         let mut chains = Self { last: [0; 16384] };
         let mut stop = bytes.len();
@@ -414,9 +424,8 @@ impl Chains {
     // target is at or after 12 and before the pointer that leads to it, and
     // a target holding a pointer has both its octets before that pointer.
     fn entry(&self, bytes: &[u8], at: usize) -> u16 {
-        let target = match pointer(bytes, at) {
-            Some(target) => target,
-            None => return 0,
+        let Some(target) = pointer(bytes, at) else {
+            return 0;
         };
         if target < 12 {
             return 0;
@@ -446,16 +455,14 @@ impl Chains {
 
 /// The target of the pointer whose two octets start at `at`, if they do.
 fn pointer(bytes: &[u8], at: usize) -> Option<usize> {
-    let tag = match bytes.get(at) {
-        Some(&tag) => tag,
-        None => return None,
+    let Some(&tag) = bytes.get(at) else {
+        return None;
     };
     if tag & 0xc0 != 0xc0 {
         return None;
     }
-    let low = match bytes.get(at + 1) {
-        Some(&low) => low,
-        None => return None,
+    let Some(&low) = bytes.get(at + 1) else {
+        return None;
     };
     Some(usize::from(tag & 0x3f) * 256 + usize::from(low))
 }
@@ -502,9 +509,8 @@ impl Cursor {
 
     // Moves past a pointer at `at` to the labels it stands for.
     fn jump(&mut self, bytes: &[u8], chains: &Chains) -> Result<(), Error> {
-        let target = match pointer(bytes, self.at) {
-            Some(target) => target,
-            None => return Ok(()),
+        let Some(target) = pointer(bytes, self.at) else {
+            return Ok(());
         };
         if self.at >= self.limit {
             return Err(Error::Pointer);
@@ -535,9 +541,8 @@ impl Cursor {
         if last == 0 {
             return Err(Error::Pointer);
         }
-        let first = match pointer(bytes, last) {
-            Some(first) => first,
-            None => return Err(Error::Pointer),
+        let Some(first) = pointer(bytes, last) else {
+            return Err(Error::Pointer);
         };
         if first >= last {
             return Err(Error::Pointer);
@@ -553,9 +558,8 @@ impl Cursor {
         if self.at >= self.limit {
             return Err(Flaw::Cut.into());
         }
-        let tag = match bytes.get(self.at) {
-            Some(&tag) => tag,
-            None => return Err(Flaw::Cut.into()),
+        let Some(&tag) = bytes.get(self.at) else {
+            return Err(Flaw::Cut.into());
         };
         if tag & 0xc0 != 0 {
             return Err(Error::Name);
@@ -604,10 +608,10 @@ fn name_size(
             failed = Some(error);
         }
     }
-    match failed {
-        Some(error) => Err(error),
-        None => Ok((cursor.size, cursor.end)),
-    }
+    let Some(error) = failed else {
+        return Ok((cursor.size, cursor.end));
+    };
+    Err(error)
 }
 
 /// Writes one name with every label in line, filling any amount of room.
@@ -622,38 +626,32 @@ pub struct WriteName<'a> {
 impl Emit for WriteName<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        let mut running = true;
-        let mut done = false;
-        while running {
-            let span = match self.current.take() {
-                Some(span) => Some(span),
-                None => {
-                    self.at = 0;
-                    match self.cursor.next(self.bytes, &self.chains) {
-                        Ok(span) => span,
-                        Err(_) => None,
-                    }
-                }
+        loop {
+            let span = if let Some(span) = self.current.take() {
+                Some(span)
+            } else {
+                self.at = 0;
+                let Ok(span) = self.cursor.next(self.bytes, &self.chains) else {
+                    return (written, true);
+                };
+                span
             };
-            match span {
-                Some(span) => {
-                    let (take, complete) = copy_span(self.bytes, span, self.at, out, written);
-                    self.at += take;
-                    written += take;
-                    if !complete {
-                        self.current = Some(span);
-                        running = false;
-                    }
-                }
-                None => {
-                    done = true;
-                    running = false;
-                }
+            let Some(span) = span else {
+                return (written, true);
+            };
+            let (take, complete) = copy_span(self.bytes, span, self.at, out, written);
+            self.at += take;
+            written += take;
+            if !complete {
+                self.current = Some(span);
+                return (written, false);
             }
         }
-        (written, done)
     }
 }
+
+// Each entry holds the wire offset and the literal width preceding that label.
+type LabelPositions = [(u16, u8); 128];
 
 struct NameScan {
     result: Result<bool, Error>,
@@ -661,7 +659,6 @@ struct NameScan {
     literal: u8,
     left: u8,
     pointer: Option<u8>,
-    labels: [(u16, u8); 128],
     have: usize,
 }
 
@@ -673,15 +670,16 @@ impl NameScan {
             literal: 0,
             left: 0,
             pointer: None,
-            labels: [(0, 0); 128],
             have: 0,
         }
     }
 }
 
+/// Incremental reader for a name following the supplied message prefix.
 pub struct ReadName {
     lengths: [u8; 16384],
     scan: NameScan,
+    labels: LabelPositions,
     offset: usize,
     done: bool,
     out: Option<Result<Fed<Name>, Error>>,
@@ -714,7 +712,8 @@ impl Bytewise for ReadName {
         let result = match self.offset.checked_add(1) {
             Some(end) => {
                 self.offset = end;
-                self.scan.byte(byte, offset, &mut self.lengths);
+                self.scan
+                    .byte(byte, offset, &mut self.lengths, &mut self.labels);
                 self.scan.result
             }
             None => Err(Error::Length),
@@ -776,46 +775,72 @@ impl Parse for ReadName {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One entry in the DNS question section.
 pub struct Question {
+    /// Queried domain name.
     pub name: Name,
+    /// Requested record type.
     pub kind: u16,
+    /// Requested record class.
     pub class: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A resource record and the span holding its encoded data.
 pub struct Record {
+    /// Record owner name.
     pub name: Name,
+    /// Resource record type.
     pub kind: u16,
+    /// Resource record class.
     pub class: u16,
+    /// Time to live in seconds.
     pub ttl: u32,
+    /// Span of the record data in the caller's bytes.
     pub data: Span,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Resource record section of a DNS message.
 pub enum Section {
+    /// Answer records.
     Answer,
+    /// Authority records.
     Authority,
+    /// Additional records.
     Additional,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A completed DNS header, question, or resource record.
 pub enum Event {
+    /// The message header and section counts.
     Header(Header),
+    /// A question in wire order.
     Question(Question),
+    /// A resource record with its section.
     Record(Section, Record),
 }
 
 /// Borrowed fields to emit. Counts and RDATA lengths come from the sections.
 pub struct Message<'a> {
+    /// Transaction identifier.
     pub id: u16,
+    /// Wire flags. The reserved Z bit must be clear.
     pub flags: u16,
+    /// Questions in emission order.
     pub questions: &'a [Question],
+    /// Answer records in emission order.
     pub answers: &'a [Record],
+    /// Authority records in emission order.
     pub authorities: &'a [Record],
+    /// Additional records in emission order.
     pub additionals: &'a [Record],
 }
 
 impl Message<'_> {
+    /// Creates an incremental parser for one DNS message.
+    #[must_use]
     pub fn parser() -> ReadMessage {
         ReadMessage {
             header: Header::parser(),
@@ -826,6 +851,7 @@ impl Message<'_> {
             section: 0,
             name: Name { wire: Span::EMPTY },
             scan: NameScan::new(12),
+            labels: [(0, 0); 128],
             fixed: [0; 5],
             have: 0,
             record: Record {
@@ -840,6 +866,12 @@ impl Message<'_> {
         }
     }
 
+    /// Validates the borrowed fields and prepares the uncompressed message for emission.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if counts or lengths exceed their wire fields, a borrowed
+    /// span or compression pointer is invalid, or the assembled message violates DNS wire rules.
     pub fn emitter<'a>(&'a self, bytes: &'a [u8]) -> Result<WriteMessage<'a>, Error> {
         let header = Header {
             id: self.id,
@@ -909,7 +941,7 @@ fn check_records(records: &[Record], bytes: &[u8]) -> Result<(), Error> {
     let mut valid = Ok(());
     for &record in records {
         if valid.is_ok() {
-            valid = check_name_span(record.name, bytes).and_then(|_| {
+            valid = check_name_span(record.name, bytes).and_then(|()| {
                 record.data.of(bytes).ok_or(Flaw::Span)?;
                 u16::try_from(record.data.len()).map_err(|_| Error::Length)?;
                 Ok(())
@@ -942,9 +974,8 @@ fn check_name_span(name: Name, bytes: &[u8]) -> Result<(), Error> {
 }
 
 fn name_span_step(field: &[u8], at: usize) -> Result<Option<usize>, Error> {
-    let tag = match field.get(at) {
-        Some(&tag) => tag,
-        None => return Err(Flaw::Cut.into()),
+    let Some(&tag) = field.get(at) else {
+        return Err(Flaw::Cut.into());
     };
     let next = at.checked_add(1).ok_or(Error::Length)?;
     if tag == 0 {
@@ -989,7 +1020,7 @@ enum Stage {
 /// occurrences for later pointers, and a receiver decompresses them (RFC 3597
 /// section 4 recommends it for RP, AFSDB, RT, PX and SRV). Any other type is
 /// opaque.
-fn rdata_layout(kind: u16) -> Option<(u8, u8, u8)> {
+const fn rdata_layout(kind: u16) -> Option<(u8, u8, u8)> {
     match kind {
         2 | 3 | 4 | 5 | 7 | 8 | 9 | 12 => Some((0, 1, 0)),
         6 => Some((0, 2, 20)),
@@ -1019,11 +1050,7 @@ enum DataRule {
 
 impl DataRule {
     fn new(kind: u16, class: u16, length: usize, start: usize) -> Result<Self, Error> {
-        let strings = match kind {
-            13 | 16 => true,
-            _ => false,
-        };
-        if strings {
+        if matches!(kind, 13 | 16) {
             return Ok(Self::Characters {
                 left: 0,
                 count: 0,
@@ -1041,9 +1068,8 @@ impl DataRule {
                 return Err(Error::Rdata);
             }
         }
-        let (skip, left, tail) = match rdata_layout(kind) {
-            Some(layout) => layout,
-            None => return Ok(Self::Opaque),
+        let Some((skip, left, tail)) = rdata_layout(kind) else {
+            return Ok(Self::Opaque);
         };
         Ok(Self::Names {
             skip,
@@ -1053,7 +1079,7 @@ impl DataRule {
         })
     }
 
-    fn finish(&self) -> Result<(), Error> {
+    const fn finish(&self) -> Result<(), Error> {
         match self {
             Self::Failed(error) => Err(*error),
             Self::Opaque => Ok(()),
@@ -1091,6 +1117,7 @@ impl DataRule {
     }
 }
 
+/// Incremental DNS message reader that reports events in wire order.
 pub struct ReadMessage {
     header: <Header as Layout<'static>>::Parser,
     lengths: [u8; 16384],
@@ -1100,6 +1127,8 @@ pub struct ReadMessage {
     section: usize,
     name: Name,
     scan: NameScan,
+    // Owner names and names in record data use this scratch in sequence.
+    labels: LabelPositions,
     fixed: [u16; 5],
     have: usize,
     record: Record,
@@ -1168,7 +1197,8 @@ impl ReadMessage {
                 }
             }
             Stage::Name => {
-                self.scan.byte(byte, offset, &mut self.lengths);
+                self.scan
+                    .byte(byte, offset, &mut self.lengths, &mut self.labels);
                 if self.scan.result? {
                     self.name = Name {
                         wire: Span {
@@ -1185,42 +1215,10 @@ impl ReadMessage {
                     };
                 }
             }
-            Stage::Question | Stage::Record => {
-                let Some(word) = self.fixed.get_mut(self.have / 2) else {
-                    return Err(Error::Length);
-                };
-                *word = *word << 8 | u16::from(byte);
-                self.have = self.have.checked_add(1).ok_or(Error::Length)?;
-                let [kind, class, high, low, length] = self.fixed;
-                if matches!(self.stage, Stage::Question) && self.have == 4 {
-                    self.complete(Event::Question(Question {
-                        name: self.name,
-                        kind,
-                        class,
-                    }))?;
-                } else if self.have == 10 {
-                    self.record = Record {
-                        name: self.name,
-                        kind,
-                        class,
-                        ttl: u32::from(high) << 16 | u32::from(low),
-                        data: Span {
-                            start: self.offset,
-                            end: self
-                                .offset
-                                .checked_add(usize::from(length))
-                                .ok_or(Error::Length)?,
-                        },
-                    };
-                    self.data = DataRule::new(kind, class, usize::from(length), self.offset)?;
-                    self.stage = Stage::Data;
-                    if length == 0 {
-                        self.record_done()?;
-                    }
-                }
-            }
+            Stage::Question | Stage::Record => self.fixed_byte(byte)?,
             Stage::Data => {
-                self.data.byte(byte, offset, &mut self.lengths);
+                self.data
+                    .byte(byte, offset, &mut self.lengths, &mut self.labels);
                 if let DataRule::Failed(error) = self.data {
                     return Err(error);
                 }
@@ -1229,6 +1227,41 @@ impl ReadMessage {
                 }
             }
             Stage::Done => return Err(Error::Length),
+        }
+        Ok(())
+    }
+    fn fixed_byte(&mut self, byte: u8) -> Result<(), Error> {
+        let Some(word) = self.fixed.get_mut(self.have / 2) else {
+            return Err(Error::Length);
+        };
+        *word = *word << 8 | u16::from(byte);
+        self.have = self.have.checked_add(1).ok_or(Error::Length)?;
+        let [kind, class, high, low, length] = self.fixed;
+        if matches!(self.stage, Stage::Question) && self.have == 4 {
+            self.complete(Event::Question(Question {
+                name: self.name,
+                kind,
+                class,
+            }))?;
+        } else if self.have == 10 {
+            self.record = Record {
+                name: self.name,
+                kind,
+                class,
+                ttl: u32::from(high) << 16 | u32::from(low),
+                data: Span {
+                    start: self.offset,
+                    end: self
+                        .offset
+                        .checked_add(usize::from(length))
+                        .ok_or(Error::Length)?,
+                },
+            };
+            self.data = DataRule::new(kind, class, usize::from(length), self.offset)?;
+            self.stage = Stage::Data;
+            if length == 0 {
+                self.record_done()?;
+            }
         }
         Ok(())
     }
@@ -1290,10 +1323,10 @@ impl Bytewise for ReadMessage {
             DataRule::Failed(_) => return 0,
             DataRule::Opaque => {}
             DataRule::Names { skip, .. } if *skip != 0 => {
-                *skip = skip.saturating_sub(skipped as u8)
+                *skip = skip.saturating_sub(skipped as u8);
             }
             DataRule::Names { left, scan, .. } if *left != 0 => {
-                scan.left = scan.left.saturating_sub(skipped as u8)
+                scan.left = scan.left.saturating_sub(skipped as u8);
             }
             DataRule::Names { tail, .. } => *tail = tail.saturating_sub(skipped as u8),
             DataRule::Characters { left, .. } => *left = left.saturating_sub(skipped as u8),
@@ -1358,16 +1391,6 @@ impl Parse for ReadMessage {
         let at = name_span.end;
         let kind = u128::from(kind);
         let class = u128::from(class);
-        let record = match *found {
-            Event::Record(_, record) => {
-                let ttl = u128::from(record.ttl);
-                let length = record.data.len() as u128;
-                let data = place.span(record.data);
-                let value = place.bytes(data);
-                Some((ttl, length, data, value))
-            }
-            _ => None,
-        };
         view.field(ViewName::Is("name"), name_span, place.bytes(name_span));
         view.field(
             ViewName::Is("kind"),
@@ -1385,28 +1408,34 @@ impl Parse for ReadMessage {
             },
             Value::Number(class),
         );
-        if let Some((ttl, length, data, value)) = record {
-            view.field(
-                ViewName::Is("ttl"),
-                Span {
-                    start: at.saturating_add(4),
-                    end: at.saturating_add(8),
-                },
-                Value::Number(ttl),
-            );
-            view.field(
-                ViewName::Is("length"),
-                Span {
-                    start: at.saturating_add(8),
-                    end: at.saturating_add(10),
-                },
-                Value::Number(length),
-            );
-            view.field(ViewName::Is("data"), data, value);
+        if let Event::Record(_, record) = found {
+            show_record_data(record, at, place, view);
         }
         view.close();
     }
 }
+
+fn show_record_data<V: View>(record: &Record, at: usize, place: Place<'_>, view: &mut V) {
+    let data = place.span(record.data);
+    view.field(
+        ViewName::Is("ttl"),
+        Span {
+            start: at.saturating_add(4),
+            end: at.saturating_add(8),
+        },
+        Value::Number(u128::from(record.ttl)),
+    );
+    view.field(
+        ViewName::Is("length"),
+        Span {
+            start: at.saturating_add(8),
+            end: at.saturating_add(10),
+        },
+        Value::Number(record.data.len() as u128),
+    );
+    view.field(ViewName::Is("data"), data, place.bytes(data));
+}
+
 enum Piece {
     Header([u8; 12]),
     Question([u8; 4]),
@@ -1442,10 +1471,10 @@ impl Piece {
 
 // The part of the span from `at` on that fits in `out` after `written`.
 fn copy_span(bytes: &[u8], span: Span, at: usize, out: &mut [u8], written: usize) -> (usize, bool) {
-    match span.of(bytes) {
-        Some(part) => copy_part(part, at, out, written),
-        None => (0, true),
-    }
+    let Some(part) = span.of(bytes) else {
+        return (0, true);
+    };
+    copy_part(part, at, out, written)
 }
 
 fn copy_part(bytes: &[u8], at: usize, out: &mut [u8], written: usize) -> (usize, bool) {
@@ -1487,7 +1516,7 @@ struct Pieces {
 }
 
 impl Pieces {
-    fn new(header: Header) -> Self {
+    const fn new(header: Header) -> Self {
         Self {
             header: Some(header),
             section: 0,
@@ -1542,13 +1571,26 @@ impl Pieces {
         chains: &Chains,
     ) -> Result<Option<Piece>, Error> {
         if let Some(header) = self.header.take() {
-            let [a, b] = header.id.to_be_bytes();
-            let [c, d] = header.flags.to_be_bytes();
-            let [e, f] = header.questions.to_be_bytes();
-            let [g, h] = header.answers.to_be_bytes();
-            let [i, j] = header.authorities.to_be_bytes();
-            let [k, l] = header.additionals.to_be_bytes();
-            return Ok(Some(Piece::Header([a, b, c, d, e, f, g, h, i, j, k, l])));
+            let [id_hi, id_lo] = header.id.to_be_bytes();
+            let [flags_hi, flags_lo] = header.flags.to_be_bytes();
+            let [questions_hi, questions_lo] = header.questions.to_be_bytes();
+            let [answers_hi, answers_lo] = header.answers.to_be_bytes();
+            let [authorities_hi, authorities_lo] = header.authorities.to_be_bytes();
+            let [additionals_hi, additionals_lo] = header.additionals.to_be_bytes();
+            return Ok(Some(Piece::Header([
+                id_hi,
+                id_lo,
+                flags_hi,
+                flags_lo,
+                questions_hi,
+                questions_lo,
+                answers_hi,
+                answers_lo,
+                authorities_hi,
+                authorities_lo,
+                additionals_hi,
+                additionals_lo,
+            ])));
         }
         let mut found = None;
         let mut failed = None;
@@ -1558,10 +1600,10 @@ impl Pieces {
                 Err(error) => failed = Some(error),
             }
         }
-        match failed {
-            Some(error) => Err(error),
-            None => Ok(found),
-        }
+        let Some(error) = failed else {
+            return Ok(found);
+        };
+        Err(error)
     }
 
     // The question or record being written, a question as a record with no
@@ -1575,16 +1617,13 @@ impl Pieces {
     ) -> Option<Record> {
         let records = match self.section {
             0 => {
-                return match questions.get(self.index) {
-                    Some(question) => Some(Record {
-                        name: question.name,
-                        kind: question.kind,
-                        class: question.class,
-                        ttl: 0,
-                        data: Span::EMPTY,
-                    }),
-                    None => None,
-                };
+                return questions.get(self.index).map(|question| Record {
+                    name: question.name,
+                    kind: question.kind,
+                    class: question.class,
+                    ttl: 0,
+                    data: Span::EMPTY,
+                });
             }
             1 => answers,
             2 => authorities,
@@ -1593,7 +1632,7 @@ impl Pieces {
         records.get(self.index).copied()
     }
 
-    fn finished(&mut self) {
+    const fn finished(&mut self) {
         self.index += 1;
         self.part = Part::Start;
     }
@@ -1608,14 +1647,11 @@ impl Pieces {
         bytes: &[u8],
         chains: &Chains,
     ) -> Result<Option<Piece>, Error> {
-        let record = match self.entry(questions, answers, authorities, additionals) {
-            Some(record) => record,
-            None => {
-                self.section += 1;
-                self.index = 0;
-                self.part = Part::Start;
-                return Ok(None);
-            }
+        let Some(record) = self.entry(questions, answers, authorities, additionals) else {
+            self.section += 1;
+            self.index = 0;
+            self.part = Part::Start;
+            return Ok(None);
         };
         match self.part {
             Part::Start => {
@@ -1624,33 +1660,13 @@ impl Pieces {
                 Ok(None)
             }
             Part::Owner => self.name(bytes, chains, Part::Fixed),
-            Part::Fixed => {
-                if self.section == 0 {
-                    self.finished();
-                    let [a, b] = record.kind.to_be_bytes();
-                    let [c, d] = record.class.to_be_bytes();
-                    return Ok(Some(Piece::Question([a, b, c, d])));
-                }
-                let length = rdata_size(record, bytes, chains)?;
-                if length > 65535 {
-                    return Err(Error::Length);
-                }
-                self.part = Part::Prefix;
-                let [a, b] = record.kind.to_be_bytes();
-                let [c, d] = record.class.to_be_bytes();
-                let [e, f, g, h] = record.ttl.to_be_bytes();
-                let [i, j] = (length as u16).to_be_bytes();
-                Ok(Some(Piece::Record([a, b, c, d, e, f, g, h, i, j])))
-            }
+            Part::Fixed => self.fixed_piece(record, bytes, chains),
             Part::Prefix => {
-                let (skip, count) = match rdata_layout(record.kind) {
-                    Some((skip, count, _)) => (usize::from(skip), count),
-                    None => {
-                        self.finished();
-                        return Ok(Some(Piece::Bytes(record.data)));
-                    }
+                let Some((skip, count, _)) = rdata_layout(record.kind) else {
+                    self.finished();
+                    return Ok(Some(Piece::Bytes(record.data)));
                 };
-                let names = rdata_names(record.data, skip)?;
+                let names = rdata_names(record.data, usize::from(skip))?;
                 self.cursor = Cursor::new(names, record.data.end);
                 self.names = count;
                 self.part = Part::Names;
@@ -1681,15 +1697,40 @@ impl Pieces {
         }
     }
 
+    // The fixed fields of a question or resource record.
+    fn fixed_piece(
+        &mut self,
+        record: Record,
+        bytes: &[u8],
+        chains: &Chains,
+    ) -> Result<Option<Piece>, Error> {
+        let [kind_hi, kind_lo] = record.kind.to_be_bytes();
+        let [class_hi, class_lo] = record.class.to_be_bytes();
+        if self.section == 0 {
+            self.finished();
+            return Ok(Some(Piece::Question([
+                kind_hi, kind_lo, class_hi, class_lo,
+            ])));
+        }
+        let length = rdata_size(record, bytes, chains)?;
+        if length > usize::from(u16::MAX) {
+            return Err(Error::Length);
+        }
+        self.part = Part::Prefix;
+        let [ttl_0, ttl_1, ttl_2, ttl_3] = record.ttl.to_be_bytes();
+        let [length_hi, length_lo] = (length as u16).to_be_bytes();
+        Ok(Some(Piece::Record([
+            kind_hi, kind_lo, class_hi, class_lo, ttl_0, ttl_1, ttl_2, ttl_3, length_hi, length_lo,
+        ])))
+    }
+
     // The next label of the name under the cursor, or a move to `then`.
     fn name(&mut self, bytes: &[u8], chains: &Chains, then: Part) -> Result<Option<Piece>, Error> {
-        match self.cursor.next(bytes, chains)? {
-            Some(span) => Ok(Some(Piece::Bytes(span))),
-            None => {
-                self.part = then;
-                Ok(None)
-            }
-        }
+        let Some(span) = self.cursor.next(bytes, chains)? else {
+            self.part = then;
+            return Ok(None);
+        };
+        Ok(Some(Piece::Bytes(span)))
     }
 }
 
@@ -1725,10 +1766,10 @@ fn rdata_size(record: Record, bytes: &[u8], chains: &Chains) -> Result<usize, Er
             Err(error) => failed = Some(error),
         }
     }
-    match failed {
-        Some(error) => Err(error),
-        None => Ok(size + (record.data.end - at)),
-    }
+    let Some(error) = failed else {
+        return Ok(size + (record.data.end - at));
+    };
+    Err(error)
 }
 
 /// Writes the validated message, filling any amount of output room.
@@ -1747,54 +1788,50 @@ pub struct WriteMessage<'a> {
 impl Emit for WriteMessage<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut written = 0usize;
-        let mut running = true;
-        let mut done = false;
-        while running {
-            let piece = match self.current.take() {
-                Some(piece) => Some(piece),
-                None => {
-                    self.at = 0;
-                    // `emitter` ran these same moves through the parser, so
-                    // none of them fails here.
-                    match self.pieces.next(
-                        self.questions,
-                        self.answers,
-                        self.authorities,
-                        self.additionals,
-                        self.bytes,
-                        &self.chains,
-                    ) {
-                        Ok(piece) => piece,
-                        Err(_) => None,
-                    }
-                }
-            };
-            if let Some(piece) = piece {
-                let copied = piece.copy(self.bytes, self.at, out, written);
-                if let Some((take, complete)) = copied {
-                    self.at = self.at.saturating_add(take);
-                    written = written.saturating_add(take);
-                    if !complete {
-                        self.current = Some(piece);
-                        running = false;
-                    }
-                } else {
-                    done = true;
-                    running = false;
-                }
+        loop {
+            let piece = if let Some(piece) = self.current.take() {
+                Some(piece)
             } else {
-                done = true;
-                running = false;
+                self.at = 0;
+                // The emitter constructor validated these same pieces.
+                let Ok(piece) = self.pieces.next(
+                    self.questions,
+                    self.answers,
+                    self.authorities,
+                    self.additionals,
+                    self.bytes,
+                    &self.chains,
+                ) else {
+                    return (written, true);
+                };
+                piece
+            };
+            let Some(piece) = piece else {
+                return (written, true);
+            };
+            let Some((take, complete)) = piece.copy(self.bytes, self.at, out, written) else {
+                return (written, true);
+            };
+            self.at = self.at.saturating_add(take);
+            written = written.saturating_add(take);
+            if !complete {
+                self.current = Some(piece);
+                return (written, false);
             }
         }
-        (written, done)
     }
 }
 
 impl NameScan {
-    fn byte(&mut self, byte: u8, offset: usize, lengths: &mut [u8; 16384]) {
+    fn byte(
+        &mut self,
+        byte: u8,
+        offset: usize,
+        lengths: &mut [u8; 16384],
+        labels: &mut LabelPositions,
+    ) {
         if matches!(self.result, Ok(false)) {
-            self.result = self.advance_byte(byte, offset, lengths);
+            self.result = self.advance_byte(byte, offset, lengths, labels);
         }
     }
     fn advance_byte(
@@ -1802,6 +1839,7 @@ impl NameScan {
         byte: u8,
         offset: usize,
         lengths: &mut [u8; 16384],
+        labels: &mut LabelPositions,
     ) -> Result<bool, Error> {
         if self.left != 0 {
             self.left = self.left.saturating_sub(1);
@@ -1819,7 +1857,7 @@ impl NameScan {
             length
         } else {
             if offset < lengths.len() {
-                let Some(slot) = self.labels.get_mut(self.have) else {
+                let Some(slot) = labels.get_mut(self.have) else {
                     return Err(Error::Name);
                 };
                 *slot = (
@@ -1850,13 +1888,18 @@ impl NameScan {
                 _ => return Err(Error::Name),
             }
         };
-        self.finish_name(suffix, lengths)
+        self.finish_name(suffix, lengths, labels)
     }
 
-    fn finish_name(&self, suffix: u8, lengths: &mut [u8; 16384]) -> Result<bool, Error> {
+    fn finish_name(
+        &self,
+        suffix: u8,
+        lengths: &mut [u8; 16384],
+        labels: &LabelPositions,
+    ) -> Result<bool, Error> {
         let total = self.literal.checked_add(suffix).ok_or(Error::Name)?;
         let mut valid = Ok(true);
-        for &(at, before) in self.labels.get(..self.have).ok_or(Error::Length)? {
+        for &(at, before) in labels.get(..self.have).ok_or(Error::Length)? {
             if valid.is_ok() {
                 match (lengths.get_mut(usize::from(at)), total.checked_sub(before)) {
                     (Some(slot), Some(size)) => *slot = size,
@@ -1869,11 +1912,17 @@ impl NameScan {
 }
 
 impl DataRule {
-    fn byte(&mut self, byte: u8, offset: usize, lengths: &mut [u8; 16384]) {
-        if !matches!(self, Self::Failed(_)) {
-            if let Err(error) = self.advance_byte(byte, offset, lengths) {
-                *self = Self::Failed(error);
-            }
+    fn byte(
+        &mut self,
+        byte: u8,
+        offset: usize,
+        lengths: &mut [u8; 16384],
+        labels: &mut LabelPositions,
+    ) {
+        if !matches!(self, Self::Failed(_))
+            && let Err(error) = self.advance_byte(byte, offset, lengths, labels)
+        {
+            *self = Self::Failed(error);
         }
     }
     fn advance_byte(
@@ -1881,6 +1930,7 @@ impl DataRule {
         byte: u8,
         offset: usize,
         lengths: &mut [u8; 16384],
+        labels: &mut LabelPositions,
     ) -> Result<(), Error> {
         match self {
             Self::Failed(error) => return Err(*error),
@@ -1894,7 +1944,7 @@ impl DataRule {
                 if *skip != 0 {
                     *skip = skip.saturating_sub(1);
                 } else if *left != 0 {
-                    scan.byte(byte, offset, lengths);
+                    scan.byte(byte, offset, lengths, labels);
                     if scan.result? {
                         *left = left.saturating_sub(1);
                         *scan = NameScan::new(offset.checked_add(1).ok_or(Error::Length)?);
@@ -2221,9 +2271,14 @@ mod tests {
             OtherMessage::from_vec(&output).map_err(|_| Error::Rdata)?,
             other
         );
+        assert_message_view_covers(&wire)?;
+        Ok(())
+    }
+
+    fn assert_message_view_covers(wire: &[u8]) -> Result<(), Error> {
         for base in [0, 7] {
             let mut input = vec![0; base];
-            input.extend(&wire);
+            input.extend_from_slice(wire);
             let mut tree = Tree::default();
             fictionet_codec::view::read(&mut Message::parser(), &input, base, &mut tree)?;
             tree.closed();
@@ -2279,20 +2334,29 @@ mod tests {
         Ok(())
     }
 
+    fn wire_pointer(at: usize) -> Result<[u8; 2], Error> {
+        if at >= 16_384 {
+            return Err(Error::Pointer);
+        }
+        let at = u16::try_from(at).map_err(|_| Error::Pointer)?;
+        Ok((at | 0xc000).to_be_bytes())
+    }
+
     fn compression_history_chain(count: usize) -> Result<(), Error> {
         let mut prefix = vec![0; 12];
-        prefix[4..6].copy_from_slice(&((count + 1) as u16).to_be_bytes());
+        let questions = u16::try_from(count + 1).map_err(|_| Error::Length)?;
+        prefix[4..6].copy_from_slice(&questions.to_be_bytes());
         prefix.extend([0, 0, 1, 0, 1]);
         let mut last = 12;
         for _ in 1..count {
-            let pointer = (last as u16 | 0xc000).to_be_bytes();
+            let pointer = wire_pointer(last)?;
             last = prefix.len();
             prefix.extend(pointer);
             prefix.extend([0, 1, 0, 1]);
         }
         let parser = Name::parser(std::hint::black_box(&prefix));
         assert_eq!(parser.lengths[last], 1);
-        let pointer = (last as u16 | 0xc000).to_be_bytes();
+        let pointer = wire_pointer(last)?;
         let out = run(parser, &[&pointer])?;
         assert_eq!(
             out.first().ok_or(Flaw::Cut)?.found().wire,
@@ -2330,7 +2394,7 @@ mod tests {
         fields.question(b"\0", 1, 1);
         let mut previous = 12;
         for _ in 0..2700 {
-            let pointer = (previous as u16 | 0xc000).to_be_bytes();
+            let pointer = wire_pointer(previous)?;
             previous = fields.bytes.len();
             fields.question(&pointer, 1, 1);
         }
@@ -2349,9 +2413,9 @@ mod tests {
         *fields.bytes.get_mut(last.wire.start).ok_or(Error::Length)? = 0xc0;
         assert!(check_name_span(last, &fields.bytes).is_ok());
         roundtrip(&fields)?;
-        *fields.bytes.get_mut(low).ok_or(Error::Length)? = last.wire.start as u8;
-        *fields.bytes.get_mut(last.wire.start).ok_or(Error::Length)? =
-            0xc0 | (last.wire.start >> 8) as u8;
+        let [high_byte, low_byte] = wire_pointer(last.wire.start)?;
+        *fields.bytes.get_mut(low).ok_or(Error::Length)? = low_byte;
+        *fields.bytes.get_mut(last.wire.start).ok_or(Error::Length)? = high_byte;
         assert!(fields.message().emitter(&fields.bytes).is_err());
         Ok(())
     }
@@ -2388,24 +2452,24 @@ mod tests {
         let mut prefix = vec![0; 12];
         let mut state = 17u32;
         for _ in 0..128 {
-            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             match state % 6 {
                 0 => prefix.push(0),
-                1 => prefix.extend([1, state as u8, 0]),
+                1 => prefix.extend([1, state.to_le_bytes()[0], 0]),
                 2 => {
                     let target = 12 + state as usize % (prefix.len() - 11);
-                    prefix.extend((target as u16 | 0xc000).to_be_bytes());
+                    prefix.extend(wire_pointer(target).expect("fixture offset fits a pointer"));
                 }
-                3 => prefix.extend([1, state as u8, 0xc0, 12]),
+                3 => prefix.extend([1, state.to_le_bytes()[0], 0xc0, 12]),
                 4 => prefix.extend([63, 0xff, 0, 0xc0]),
-                _ => prefix.extend([0x40, 0x80, 0xff, state as u8]),
+                _ => prefix.extend([0x40, 0x80, 0xff, state.to_le_bytes()[0]]),
             }
             check_history(&prefix);
         }
     }
 
     #[test]
-    fn compression_history_keeps_names_crossing_the_pointer_window() -> Result<(), Error> {
+    fn compression_history_keeps_names_crossing_the_pointer_window() {
         for tail in [&b"\0"[..], &b"\xc0\x0c"[..]] {
             let mut prefix = vec![0xff; 16383];
             prefix[12] = 0;
@@ -2421,7 +2485,6 @@ mod tests {
             check_history(&prefix);
             assert!(run(Name::parser(&prefix), &[b"\xff\xff"]).is_err());
         }
-        Ok(())
     }
 
     #[test]
@@ -2545,7 +2608,7 @@ mod tests {
                 .to_be_bytes();
             assert!(events(&bad).is_err());
         }
-        let mut bad = wire.clone();
+        let mut bad = wire;
         *bad.get_mut(3).ok_or(Error::Length)? |= 0x40;
         assert!(events(&bad).is_err());
         let mut value = fields.message();
@@ -2658,14 +2721,8 @@ mod tests {
         fields.record(0, b"\x03one\x04test\0", 1, 1, &[192, 0, 2, 1])?;
         let second = fields.bytes.len();
         fields.record(0, b"\x03two\x04test\0", 1, 1, &[192, 0, 2, 2])?;
-        fields.record(
-            0,
-            &(first as u16 | 0xc000).to_be_bytes(),
-            1,
-            1,
-            &[192, 0, 2, 3],
-        )?;
-        fields.record(0, b"\0", 5, 1, &(second as u16 | 0xc000).to_be_bytes())?;
+        fields.record(0, &wire_pointer(first)?, 1, 1, &[192, 0, 2, 3])?;
+        fields.record(0, b"\0", 5, 1, &wire_pointer(second)?)?;
         let wanted: Vec<_> = [&b"one"[..], b"two", b"one"]
             .iter()
             .map(|owner| vec![owner.to_vec(), b"test".to_vec()])
@@ -2703,7 +2760,7 @@ mod tests {
         fields.question(b"\x01a\x01b\0", 1, 1);
         let mut previous = 12;
         for _ in 0..2700 {
-            let pointer = (previous as u16 | 0xc000).to_be_bytes();
+            let pointer = wire_pointer(previous)?;
             previous = fields.bytes.len();
             fields.question(&pointer, 1, 1);
         }
@@ -2730,13 +2787,7 @@ mod tests {
             1,
             b"\0\x01\0\x02\x13\xc4\x03srv\xc0\x11",
         )?;
-        fields.record(
-            0,
-            &(target as u16 | 0xc000).to_be_bytes(),
-            1,
-            1,
-            &[192, 0, 2, 9],
-        )?;
+        fields.record(0, &wire_pointer(target)?, 1, 1, &[192, 0, 2, 9])?;
         let mut source = fields.bytes.clone();
         source[5] = 1;
         source[7] = 2;

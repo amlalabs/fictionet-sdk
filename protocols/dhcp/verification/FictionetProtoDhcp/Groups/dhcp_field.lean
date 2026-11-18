@@ -54,14 +54,14 @@ def dhcp.areas
     let o ← dhcp.overload options.overload
     match o with
     | none => ok (core.result.Result.Err dhcp.Reject.BadOverload)
-    | some found =>
-      let b1 ← dhcp.Overload.file found
+    | some overload =>
+      let b1 ← dhcp.Overload.file overload
       let file ← dhcp.field bytes b1 dhcp.FILE_AT dhcp.OPTIONS_AT
       let b2 ← dhcp.Area.overran file
       if b2
       then ok (core.result.Result.Err dhcp.Reject.FileOverrun)
       else
-        let b3 ← dhcp.Overload.sname found
+        let b3 ← dhcp.Overload.sname overload
         let sname ← dhcp.field bytes b3 dhcp.SNAME_AT dhcp.FILE_AT
         let b4 ← dhcp.Area.overran sname
         if b4
@@ -75,6 +75,6 @@ def dhcp.areas
             else
               let j ← dhcp.Joined.then options.kind file.kind
               let j1 ← dhcp.Joined.then j sname.kind
-              ok (core.result.Result.Ok (found, j1))
+              ok (core.result.Result.Ok (overload, j1))
 
 end fictionet_proto_dhcp

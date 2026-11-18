@@ -8,7 +8,6 @@ public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
-public import FictionetCodec.Groups.view_Value
 public import FictionetProtoHttp2.Groups.http2_HEADER_LEN
 public import FictionetProtoHttp2.Groups.http2_DependencyWord
 public import FictionetProtoHttp2.Groups.http2_Setting
@@ -49,6 +48,92 @@ def http2.show_bytes
   fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is
     «name») s v
 
+/-- [fictionet_proto_http2::http2::show_payload]:
+    Source: 'protocols/http2/src/http2.rs' -/
+def http2.show_payload
+  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
+  (payload : http2.Payload) (bytes : Slice Std.U8) (fed : Std.Usize)
+  («at» : Std.Usize) (view : V) :
+  Result ((Option fictionet_codec.parse.Span) × V)
+  := do
+  match payload with
+  | http2.Payload.Data data padding =>
+    let view1 ←
+      http2.show_bytes fictionet_codecviewViewInst (toStr "data") data bytes
+        fed view
+    ok (padding, view1)
+  | http2.Payload.Headers fragment priority padding =>
+    let view1 ←
+      match priority with
+      | none => ok view
+      | some priority1 =>
+        http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.show
+          fictionet_codecviewViewInst priority1 (fictionet_codec.view.Name.Is
+          (toStr "priority")) «at» bytes view
+    let view2 ←
+      http2.show_bytes fictionet_codecviewViewInst (toStr "fragment") fragment
+        bytes fed view1
+    ok (padding, view2)
+  | http2.Payload.Priority p =>
+    let view1 ←
+      http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.show
+        fictionet_codecviewViewInst p (fictionet_codec.view.Name.Is (toStr
+        "priority")) «at» bytes view
+    ok (none, view1)
+  | http2.Payload.Reset code =>
+    let view1 ←
+      http2.show_number fictionet_codecviewViewInst (toStr "error code") code
+        «at» 4#usize view
+    ok (none, view1)
+  | http2.Payload.Settings list =>
+    let view1 ←
+      fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.show
+        http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutUintBe2PutUintBe4Error
+        fictionet_codecviewViewInst list (fictionet_codec.view.Name.Is (toStr
+        "settings")) «at» bytes view
+    ok (none, view1)
+  | http2.Payload.PushPromise promised fragment padding =>
+    let view1 ←
+      http2.show_number fictionet_codecviewViewInst (toStr "promised stream")
+        promised «at» 4#usize view
+    let view2 ←
+      http2.show_bytes fictionet_codecviewViewInst (toStr "fragment") fragment
+        bytes fed view1
+    ok (padding, view2)
+  | http2.Payload.Ping «opaque» =>
+    let s ← lift (Array.to_slice «opaque»)
+    let view1 ←
+      http2.show_bytes fictionet_codecviewViewInst (toStr "opaque")
+        { start := 0#usize, «end» := 8#usize } s «at» view
+    ok (none, view1)
+  | http2.Payload.GoAway last_stream code debug =>
+    let view1 ←
+      http2.show_number fictionet_codecviewViewInst (toStr "last stream")
+        last_stream «at» 4#usize view
+    let i ← lift (core.num.Usize.saturating_add «at» 4#usize)
+    let view2 ←
+      http2.show_number fictionet_codecviewViewInst (toStr "error code") code i
+        4#usize view1
+    let view3 ←
+      http2.show_bytes fictionet_codecviewViewInst (toStr "debug") debug bytes
+        fed view2
+    ok (none, view3)
+  | http2.Payload.WindowUpdate n =>
+    let view1 ←
+      http2.show_number fictionet_codecviewViewInst (toStr "increment") n
+        «at» 4#usize view
+    ok (none, view1)
+  | http2.Payload.Continuation s =>
+    let view1 ←
+      http2.show_bytes fictionet_codecviewViewInst (toStr "fragment") s bytes
+        fed view
+    ok (none, view1)
+  | http2.Payload.Unknown _ s =>
+    let view1 ←
+      http2.show_bytes fictionet_codecviewViewInst (toStr "payload") s bytes
+        fed view
+    ok (none, view1)
+
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::Frame, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::FrameParser}::show]:
     Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
@@ -62,156 +147,47 @@ def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.show
   let view1 ←
     http2.show_header fictionet_codecviewViewInst self.seen place.fed view
   let i ← lift (core.num.Usize.saturating_add place.fed http2.HEADER_LEN)
-  let (view2, padding) ←
+  let (p, b) ←
     match found.payload with
-    | http2.Payload.Data data o =>
+    | http2.Payload.Data _ o =>
       do
-      let t ←
-        match o with
-        | none =>
-          http2.show_bytes fictionet_codecviewViewInst (toStr "data") data
-            bytes place.fed view1
-        | some _ =>
-          http2.show_bytes fictionet_codecviewViewInst (toStr "data") data
-            bytes place.fed view1
-      ok (t, o)
-    | http2.Payload.Headers fragment priority o =>
+      let b1 ← match o with
+                 | none => ok false
+                 | some _ => ok true
+      ok (found.payload, b1)
+    | http2.Payload.Headers _ _ o =>
       do
-      let t ←
-        match o with
-        | none =>
-          do
-          let i1 ← lift (core.convert.num.FromUsizeBool.from false)
-          let «at» ← lift (core.num.Usize.saturating_add i i1)
-          let view3 ←
-            match priority with
-            | none => ok view1
-            | some priority1 =>
-              http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.show
-                fictionet_codecviewViewInst priority1
-                (fictionet_codec.view.Name.Is (toStr "priority")) «at» bytes
-                view1
-          http2.show_bytes fictionet_codecviewViewInst (toStr "fragment")
-            fragment bytes place.fed view3
-        | some _ =>
-          do
-          let i1 ← lift (core.convert.num.FromUsizeBool.from true)
-          let «at» ← lift (core.num.Usize.saturating_add i i1)
-          let view3 ←
-            match priority with
-            | none => ok view1
-            | some priority1 =>
-              http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.show
-                fictionet_codecviewViewInst priority1
-                (fictionet_codec.view.Name.Is (toStr "priority")) «at» bytes
-                view1
-          http2.show_bytes fictionet_codecviewViewInst (toStr "fragment")
-            fragment bytes place.fed view3
-      ok (t, o)
-    | http2.Payload.Priority p =>
+      let b1 ← match o with
+                 | none => ok false
+                 | some _ => ok true
+      ok (found.payload, b1)
+    | http2.Payload.Priority _ => ok (found.payload, false)
+    | http2.Payload.Reset _ => ok (found.payload, false)
+    | http2.Payload.Settings _ => ok (found.payload, false)
+    | http2.Payload.PushPromise _ _ o =>
       do
-      let i1 ← lift (core.convert.num.FromUsizeBool.from false)
-      let «at» ← lift (core.num.Usize.saturating_add i i1)
-      let view3 ←
-        http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.show
-          fictionet_codecviewViewInst p (fictionet_codec.view.Name.Is (toStr
-          "priority")) «at» bytes view1
-      ok (view3, none)
-    | http2.Payload.Reset code =>
-      do
-      let i1 ← lift (core.convert.num.FromUsizeBool.from false)
-      let «at» ← lift (core.num.Usize.saturating_add i i1)
-      let view3 ←
-        http2.show_number fictionet_codecviewViewInst (toStr "error code") code
-          «at» 4#usize view1
-      ok (view3, none)
-    | http2.Payload.Settings list =>
-      do
-      let i1 ← lift (core.convert.num.FromUsizeBool.from false)
-      let «at» ← lift (core.num.Usize.saturating_add i i1)
-      let view3 ←
-        fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.show
-          http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutUintBe2PutUintBe4Error
-          fictionet_codecviewViewInst list (fictionet_codec.view.Name.Is (toStr
-          "settings")) «at» bytes view1
-      ok (view3, none)
-    | http2.Payload.PushPromise promised fragment o =>
-      do
-      let t ←
-        match o with
-        | none =>
-          do
-          let i1 ← lift (core.convert.num.FromUsizeBool.from false)
-          let «at» ← lift (core.num.Usize.saturating_add i i1)
-          let view3 ←
-            http2.show_number fictionet_codecviewViewInst (toStr
-              "promised stream") promised «at» 4#usize view1
-          http2.show_bytes fictionet_codecviewViewInst (toStr "fragment")
-            fragment bytes place.fed view3
-        | some _ =>
-          do
-          let i1 ← lift (core.convert.num.FromUsizeBool.from true)
-          let «at» ← lift (core.num.Usize.saturating_add i i1)
-          let view3 ←
-            http2.show_number fictionet_codecviewViewInst (toStr
-              "promised stream") promised «at» 4#usize view1
-          http2.show_bytes fictionet_codecviewViewInst (toStr "fragment")
-            fragment bytes place.fed view3
-      ok (t, o)
-    | http2.Payload.Ping «opaque» =>
-      do
-      let i1 ← lift (core.convert.num.FromUsizeBool.from false)
-      let «at» ← lift (core.num.Usize.saturating_add i i1)
-      let i2 ← lift (core.num.Usize.saturating_add «at» 8#usize)
-      let s ← lift (Array.to_slice «opaque»)
-      let view3 ←
-        fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
-          (toStr "opaque")) { start := «at», «end» := i2 }
-          (fictionet_codec.view.Value.Bytes s)
-      ok (view3, none)
-    | http2.Payload.GoAway last_stream code debug =>
-      do
-      let i1 ← lift (core.convert.num.FromUsizeBool.from false)
-      let «at» ← lift (core.num.Usize.saturating_add i i1)
-      let view3 ←
-        http2.show_number fictionet_codecviewViewInst (toStr "last stream")
-          last_stream «at» 4#usize view1
-      let i2 ← lift (core.num.Usize.saturating_add «at» 4#usize)
-      let view4 ←
-        http2.show_number fictionet_codecviewViewInst (toStr "error code") code
-          i2 4#usize view3
-      let view5 ←
-        http2.show_bytes fictionet_codecviewViewInst (toStr "debug") debug
-          bytes place.fed view4
-      ok (view5, none)
-    | http2.Payload.WindowUpdate n =>
-      do
-      let i1 ← lift (core.convert.num.FromUsizeBool.from false)
-      let «at» ← lift (core.num.Usize.saturating_add i i1)
-      let view3 ←
-        http2.show_number fictionet_codecviewViewInst (toStr "increment") n
-          «at» 4#usize view1
-      ok (view3, none)
-    | http2.Payload.Continuation s =>
-      do
-      let view3 ←
-        http2.show_bytes fictionet_codecviewViewInst (toStr "fragment") s bytes
-          place.fed view1
-      ok (view3, none)
-    | http2.Payload.Unknown _ s =>
-      do
-      let view3 ←
-        http2.show_bytes fictionet_codecviewViewInst (toStr "payload") s bytes
-          place.fed view1
-      ok (view3, none)
+      let b1 ← match o with
+                 | none => ok false
+                 | some _ => ok true
+      ok (found.payload, b1)
+    | http2.Payload.Ping _ => ok (found.payload, false)
+    | http2.Payload.GoAway _ _ _ => ok (found.payload, false)
+    | http2.Payload.WindowUpdate _ => ok (found.payload, false)
+    | http2.Payload.Continuation _ => ok (found.payload, false)
+    | http2.Payload.Unknown _ _ => ok (found.payload, false)
+  let i1 ← lift (core.convert.num.FromUsizeBool.from b)
+  let «at» ← lift (core.num.Usize.saturating_add i i1)
+  let (padding, view2) ←
+    http2.show_payload fictionet_codecviewViewInst p bytes place.fed «at»
+      view1
   match padding with
   | none => ok view2
   | some padding1 =>
-    let i1 ← fictionet_codec.parse.Span.len padding1
-    let i2 ← lift (UScalar.cast .U32 i1)
-    let i3 ← lift (core.num.Usize.saturating_add place.fed http2.HEADER_LEN)
+    let i2 ← fictionet_codec.parse.Span.len padding1
+    let i3 ← lift (UScalar.cast .U32 i2)
+    let i4 ← lift (core.num.Usize.saturating_add place.fed http2.HEADER_LEN)
     let view3 ←
-      http2.show_number fictionet_codecviewViewInst (toStr "pad length") i2 i3
+      http2.show_number fictionet_codecviewViewInst (toStr "pad length") i3 i4
         1#usize view2
     http2.show_bytes fictionet_codecviewViewInst (toStr "padding") padding1
       bytes place.fed view3

@@ -29,8 +29,15 @@ def asn1.days_in_month
   Result (core.result.Result Std.U32 asn1.Error)
   := do
   let b ← core.num.U32.is_multiple_of year 4#u32
-  let b1 ← core.num.U32.is_multiple_of year 100#u32
-  let b2 ← core.num.U32.is_multiple_of year 400#u32
+  let leap ←
+    if b
+    then
+      do
+      let b1 ← core.num.U32.is_multiple_of year 100#u32
+      if b1
+      then core.num.U32.is_multiple_of year 400#u32
+      else ok true
+    else ok false
   match month with
   | 1#uscalar => ok (core.result.Result.Ok 31#u32)
   | 3#uscalar => ok (core.result.Result.Ok 31#u32)
@@ -44,7 +51,7 @@ def asn1.days_in_month
   | 9#uscalar => ok (core.result.Result.Ok 30#u32)
   | 11#uscalar => ok (core.result.Result.Ok 30#u32)
   | 2#uscalar =>
-    if b && ((¬ b1) || b2)
+    if leap
     then ok (core.result.Result.Ok 29#u32)
     else ok (core.result.Result.Ok 28#u32)
   | _ => ok (core.result.Result.Err asn1.Error.Time)
