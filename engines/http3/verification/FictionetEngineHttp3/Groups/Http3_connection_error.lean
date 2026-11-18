@@ -7,8 +7,8 @@ public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.Http3_notify
 public import FictionetEngineHttp3.Groups.Http3_charge_command
+public import FictionetEngineHttp3.Groups.Http3_notify
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -13,9 +13,11 @@ public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_clear_lower
 public import FictionetEngineHttp3.Groups.Http3_peer_parity
 public import FictionetEngineHttp3.Groups.rows_Rows_set
+public import FictionetEngineHttp3.Groups.Http3_charge_command
 public import FictionetEngineHttp3.Groups.Http3_flush_feedback
 public import FictionetEngineHttp3.Groups.Http3_notify
-public import FictionetEngineHttp3.Groups.Http3_charge_command
+public import FictionetEngineHttp3.Groups.Http3_request_stop
+public import FictionetEngineHttp3.Groups.Http3_set_type
 public import FictionetEngineHttp3.Groups.rows_Rows_push
 public import FictionetEngineHttp3.Groups.Http3_complete_allocation
 public import FictionetEngineHttp3.Groups.Http3_clear_pending
@@ -132,6 +134,8 @@ def Http3.commit
     Http3.cancel self «at» stream row reset notify abandon
   | Transition.Abort «at» stream row abandon =>
     Http3.abort self «at» stream row abandon
+  | Transition.StopReading «at» stream row abandon =>
+    Http3.stop_reading self «at» stream row abandon
   | Transition.Tick now => ok { self with now }
   | Transition.Activity => ok { self with last_activity := self.now }
   | Transition.EarlyAccepted =>

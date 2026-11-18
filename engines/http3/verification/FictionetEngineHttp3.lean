@@ -67,10 +67,12 @@ public import FictionetEngineHttp3.Groups.rows_shift_down_loop
 public import FictionetEngineHttp3.Groups.rows_Rows_id
 public import FictionetEngineHttp3.Groups.Http3_peer_parity
 public import FictionetEngineHttp3.Groups.rows_Rows_set
-public import FictionetEngineHttp3.Groups.Http3_flush_feedback
 public import FictionetEngineHttp3.Groups.Http3_owe_cancellation
-public import FictionetEngineHttp3.Groups.Http3_notify
 public import FictionetEngineHttp3.Groups.Http3_charge_command
+public import FictionetEngineHttp3.Groups.Http3_flush_feedback
+public import FictionetEngineHttp3.Groups.Http3_notify
+public import FictionetEngineHttp3.Groups.Http3_request_stop
+public import FictionetEngineHttp3.Groups.Http3_set_type
 public import FictionetEngineHttp3.Groups.rows_Rows_push
 public import FictionetEngineHttp3.Groups.Http3_complete_allocation
 public import FictionetEngineHttp3.Groups.Http3_clear_pending

@@ -355,6 +355,9 @@ pub enum Event {
         stream: u64,
         error: Error,
     },
+    /// The application stops reading a request it still receives
+    /// (`stopReading`, server only).
+    StopReading(u64),
     Tick(u64),
     TransportActivity,
     EarlyOutcome {
@@ -535,6 +538,14 @@ enum Transition {
     /// application is told, and a Stream Cancellation is owed when
     /// `abandon`.
     Abort {
+        at: usize,
+        stream: u64,
+        row: Row,
+        abandon: bool,
+    },
+    /// A server stops reading the request at `at` (`stopReading`): the row
+    /// becomes `row`, and a Stream Cancellation is owed when `abandon`.
+    StopReading {
         at: usize,
         stream: u64,
         row: Row,
@@ -929,6 +940,7 @@ fn world(event: &Event) -> bool {
         Event::Allocate(_) => true,
         Event::AbandonAllocation { .. } => true,
         Event::AbortConnection => true,
+        Event::StopReading(_) => true,
         _ => false,
     }
 }
@@ -1466,6 +1478,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Event::Finish(stream) => self.prepare_finish(*stream),
             Event::Reset { stream, error } => self.prepare_reset(*stream, *error),
             Event::Stop { stream, error } => self.prepare_stop(*stream, *error),
+            Event::StopReading(stream) => self.prepare_stop_reading(*stream),
             Event::Tick(now) => {
                 if *now < self.now {
                     return None;
@@ -2046,6 +2059,46 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         Some((transition, charge))
     }
 
+    /// `CoreStep.stopReading`: a server stops reading a request it still
+    /// receives, without aborting its response (RFC 9114 section 4.1.1).
+    /// STOP_SENDING carries H3_NO_ERROR, and the decoder owes a Stream
+    /// Cancellation when the table is in use (`abandon`, RFC 9204 section
+    /// 4.4.2). Anything else is not a step.
+    fn prepare_stop_reading(&self, stream: u64) -> Option<(Transition, Charge)> {
+        if !self.is_server() {
+            return None;
+        }
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        let found = self.rows.get(at);
+        if !is_request(&found.kind) {
+            return None;
+        }
+        if !found.receiving_open {
+            return None;
+        }
+        let abandon = self.config.decoder_required & !found.decoding_abandoned;
+        let row = Row {
+            receiving_open: false,
+            decoding_abandoned: found.decoding_abandoned | abandon,
+            ..found
+        };
+        let charge = Charge {
+            application: self.charge.application,
+            mandatory: self.charge.mandatory + (1 + one_if(abandon)),
+            upper: self.charge.upper,
+        };
+        let transition = Transition::StopReading {
+            at,
+            stream,
+            row,
+            abandon,
+        };
+        Some((transition, charge))
+    }
+
     /// `CoreStep.retireStream`: forget a row both of whose halves ended.
     fn prepare_retire(&self, stream: u64) -> Option<(Transition, Charge)> {
         let at = match self.rows.find(stream) {
@@ -2244,6 +2297,12 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 row,
                 abandon,
             } => self.abort(at, stream, row, abandon),
+            Transition::StopReading {
+                at,
+                stream,
+                row,
+                abandon,
+            } => self.stop_reading(at, stream, row, abandon),
             Transition::Tick(now) => self.now = now,
             Transition::Activity => self.last_activity = self.now,
             Transition::EarlyAccepted => {
@@ -2595,6 +2654,20 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Some(decoder) => move_feedback(&mut self.feedback, &mut self.lower, decoder),
             None => {}
         }
+    }
+
+    /// `stopReading` on the row at `at`: it stops receiving, the decoder owes
+    /// a Stream Cancellation when `abandon`, and STOP_SENDING with
+    /// H3_NO_ERROR goes out (RFC 9114 section 4.1.1).
+    fn stop_reading(&mut self, at: usize, stream: u64, row: Row, abandon: bool) {
+        self.rows.set(at, row);
+        if abandon {
+            self.owe_cancellation(stream);
+        }
+        self.command(Lower::Stop {
+            stream,
+            error: Error::NoError,
+        });
     }
 
     /// The row at `at` stops receiving.

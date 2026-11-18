@@ -37,6 +37,7 @@ def peer_input (event : Event) : Result Bool := do
   | Event.Finish _ => ok true
   | Event.Reset _ _ => ok true
   | Event.Stop _ _ => ok true
+  | Event.StopReading _ => ok false
   | Event.Tick _ => ok false
   | Event.TransportActivity => ok false
   | Event.EarlyOutcome _ _ => ok false

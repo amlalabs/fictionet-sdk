@@ -398,7 +398,7 @@ impl Events {
 
     fn event(&mut self, seen: &[OpenRequest]) -> Event {
         let stream = self.below(24);
-        match self.below(26) {
+        match self.below(27) {
             0 => Event::SendOpportunity,
             1 => Event::OpenQpack(match self.below(3) {
                 0 => Critical::Control,
@@ -478,6 +478,7 @@ impl Events {
                     },
                 },
             },
+            25 => Event::StopReading(stream),
             _ => Event::ServiceUnavailable,
         }
     }
@@ -638,6 +639,26 @@ fn request_reset_aborts_and_keeps_response_half() {
             .iter()
             .any(|c| matches!(c, Lower::Reset { stream: 4, .. }))
     );
+}
+
+#[test]
+fn server_stops_reading_a_request_once() {
+    let mut engine = started(Role::Server, 3);
+    let _ = lower_all(&mut engine);
+    assert!(engine.take(Event::PeerOpen(4)));
+    assert!(engine.take(Event::StopReading(4)));
+    let commands = lower_all(&mut engine);
+    assert!(commands.iter().any(|c| matches!(
+        c,
+        Lower::Stop {
+            stream: 4,
+            error: Error::NoError
+        }
+    )));
+    assert_eq!(engine.handle(Event::StopReading(4)), Err(Refusal::Invalid));
+    assert_eq!(engine.handle(Event::StopReading(8)), Err(Refusal::Invalid));
+    let mut client = started(Role::Client, 2);
+    assert_eq!(client.handle(Event::StopReading(0)), Err(Refusal::Invalid));
 }
 
 /// Before the control stream exists, a lower opportunity offers the

@@ -5,14 +5,11 @@ public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Lower
-public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.mandatory
 public import FictionetEngineHttp3.Groups.lower_charge
-public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_set
 public import FictionetEngineHttp3.Groups.Http3_owe_cancellation
-public import FictionetEngineHttp3.Groups.Http3_notify
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,82 +55,19 @@ def Http3.command
   let (_, d) ← fictionet_core.deque.Deque.push_back self1.lower out
   ok { self1 with lower := d }
 
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::cancel]:
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::stop_reading]:
     Source: 'engines/http3/src/lib.rs' -/
-def Http3.cancel
+def Http3.stop_reading
   {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
   (self : Http3 ROWS LOWER UPPER) («at» : Std.Usize) (stream : Std.U64)
-  (row : Row) (reset : Bool) (notify : Bool) (abandon : Bool) :
+  (row : Row) (abandon : Bool) :
   Result (Http3 ROWS LOWER UPPER)
   := do
   let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
   let self1 ←
-    if reset
-    then
-      Http3.command { self with rows := r } (Lower.Reset stream
-        Error.RequestIncomplete)
-    else ok { self with rows := r }
-  let self2 ←
     if abandon
-    then Http3.owe_cancellation self1 stream
-    else ok self1
-  if notify
-  then
-    Http3.notify self2 (Upper.Cancelled stream Error.RequestIncomplete
-      self2.config.idempotent_empty)
-  else ok self2
-
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::request_stop]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.request_stop
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) («at» : Std.Usize) (stream : Std.U64)
-  (row : Row) (reset : Bool) (code : Error) :
-  Result (Http3 ROWS LOWER UPPER)
-  := do
-  let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
-  if reset
-  then Http3.command { self with rows := r } (Lower.Reset stream code)
-  else ok { self with rows := r }
-
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::set_type]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.set_type
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) («at» : Std.Usize) (stream : Std.U64)
-  (kind : Kind) (stop : Bool) :
-  Result (Http3 ROWS LOWER UPPER)
-  := do
-  let row ← rows.Rows.get Row.Insts.CoreMarkerCopy self.rows «at»
-  let r ←
-    rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» { row with kind }
-  let (o, o1, o2) ←
-    match kind with
-    | Kind.Prefix =>
-      ok (self.peer_control, self.peer_encoder, self.peer_decoder)
-    | Kind.Request =>
-      ok (self.peer_control, self.peer_encoder, self.peer_decoder)
-    | Kind.Control => ok (some stream, self.peer_encoder, self.peer_decoder)
-    | Kind.Encoder => ok (self.peer_control, some stream, self.peer_decoder)
-    | Kind.Decoder => ok (self.peer_control, self.peer_encoder, some stream)
-    | Kind.PushPrefix =>
-      ok (self.peer_control, self.peer_encoder, self.peer_decoder)
-    | Kind.Ignored =>
-      ok (self.peer_control, self.peer_encoder, self.peer_decoder)
-  if stop
-  then
-    Http3.command
-      {
-        self
-          with
-          rows := r, peer_control := o, peer_encoder := o1, peer_decoder := o2
-      } (Lower.Stop stream Error.StreamCreation)
-  else
-    ok
-      {
-        self
-          with
-          rows := r, peer_control := o, peer_encoder := o1, peer_decoder := o2
-      }
+    then Http3.owe_cancellation { self with rows := r } stream
+    else ok { self with rows := r }
+  Http3.command self1 (Lower.Stop stream Error.NoError)
 
 end fictionet_engine_http3

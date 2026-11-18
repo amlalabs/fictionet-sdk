@@ -255,8 +255,8 @@ theorem Interface.Obligations.reachable_queue_encodable {σ : Type} {trust : Set
     (reachable : impl.Reachable trust config state) : QueueEncodable (impl.view state) := by
   have invariant : EncodingState (impl.view state) := by
     induction reachable with
-    | start negotiated valid facts source =>
-      rw [ob.start config negotiated valid facts source]
+    | start negotiated valid facts source sup =>
+      rw [ob.start config negotiated valid facts source sup]
       exact initial_encoding_state config negotiated
     | step event reachable accepted ih =>
       exact ih.step configuration (ob.stepSound config _ event _ configuration reachable accepted)

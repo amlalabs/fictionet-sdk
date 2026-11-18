@@ -54,6 +54,7 @@ inductive Transition where
   Bool →
   Transition
 | Abort : Std.Usize → Std.U64 → Row → Bool → Transition
+| StopReading : Std.Usize → Std.U64 → Row → Bool → Transition
 | Tick : Std.U64 → Transition
 | Activity : Transition
 | EarlyAccepted : Transition

@@ -2,10 +2,10 @@ import Http3EngineRefines.Instance
 
 /-! # Which spec inputs the Rust `Event` names
 
-`step_representable`: from a related state, every input the spec can step on
-has a Rust event, for the constructors `Covered` lists. Of the other spec
-constructors, `tick` carries a natural number the spec does not bound; the
-rest have no Rust event yet (frames, field sections, DATA, QPACK
+`step_representable`: from a related state, every input in the machine
+domain (`InDomain`: a clock reading below 2^64) the spec can step on has a
+Rust event, for the constructors `Covered` lists. The other spec
+constructors have no Rust event yet (frames, field sections, DATA, QPACK
 instructions, application sends, GOAWAY and push). -/
 
 open Aeneas Aeneas.Std Result
@@ -24,7 +24,7 @@ def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
   | .opened _ _ | .openFailed _ _ | .earlyOutcome _ _ | .earlyRestarted _ _ | .transportClosed _
   | .peerOpen _ | .prefix _ _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ | .unknownData _ _
-  | .transportActivity
+  | .stopReading _ | .tick _ | .transportActivity
   | .excessive | .keepalive | .idleClose | .abortConnection | .originInvalid
   | .serviceUnavailable | .drain _ _ => True
   | _ => False
@@ -181,7 +181,8 @@ theorem step_cases {c : Http3Engine.Config} {a a' : Http3Engine.Connection} {e :
 /-- Every covered input the spec steps on from a related state has a Rust
 event. -/
 theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3Engine.Connection}
-    (st : Http3Engine.Step c a e a') (cov : Covered e) : Representable e := by
+    (st : Http3Engine.Step c a e a') (cov : Covered e) (dom : Http3Engine.Interface.InDomain e) :
+    Representable e := by
   rw [representable_iff]
   have hlow : a.lower.length < 2 ^ 64 := by
     obtain ⟨xs, hxs, hxa⟩ := h.lowerHeld
@@ -285,6 +286,18 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
         obtain ⟨r, hs, _⟩ := valid
         exact ⟨.UnknownData (u64Of id (stream_lt h.toCore hs)) (u64Of bytes.length (varint_lt lb)),
           bytes, by simp [u64Of_val], by simp [u64Of_val]⟩
+    · rename_i id
+      cases cs with
+      | stopReading _ _ valid =>
+        have hs : ∃ r, a.streams id = some r := by
+          unfold Http3Engine.stopReading at valid
+          cases hr : a.streams id with
+          | none => simp [hr] at valid
+          | some r => exact ⟨r, rfl⟩
+        obtain ⟨r, hs⟩ := hs
+        exact ⟨.StopReading (u64Of id (stream_lt h.toCore hs)), by simp [EventRel, u64Of_val]⟩
+    · rename_i ms
+      exact ⟨.Tick (u64Of ms (by simpa [Http3Engine.Interface.InDomain] using dom)), by simp [EventRel, u64Of_val]⟩
     · exact ⟨.TransportActivity, rfl⟩
     · rename_i epoch accepted
       cases cs with
@@ -322,15 +335,17 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
   · obtain ⟨e', he'⟩ := error_rust err hw
     exact ⟨.Reset (u64Of id (varint_lt hp)) e', by simp [EventRel, u64Of_val, he']⟩
 
-/-- `Obligations.prepareComplete` for every covered input. -/
-theorem rust_prepareComplete_covered {trust : Http3Engine.SetupTrust} (sup : Supports trust ROWS LOWER UPPER)
+/-- `Obligations.prepareComplete` for every covered input in the machine
+domain. -/
+theorem rust_prepareComplete_covered {trust : Http3Engine.SetupTrust}
     (config : Http3Engine.Config) (x : Inst ROWS LOWER UPPER) (e : Http3Engine.Event)
-    (after : Http3Engine.Connection) (cov : Covered e)
+    (after : Http3Engine.Connection) (cov : Covered e) (dom : InDomain e)
     (reach : (rustEngine ROWS LOWER UPPER).Reachable trust config x)
     (step : Http3Engine.Step config ((rustEngine ROWS LOWER UPPER).view x) e after) :
     ((rustEngine ROWS LOWER UPPER).prepare x e).isSome = true := by
-  obtain ⟨st, rfl, hc⟩ := reachable_running sup reach
+  obtain ⟨st, rfl, hc⟩ := reachable_running reach
   have step' : Http3Engine.Step st.c st.a e after := by rw [hc]; exact step
-  exact rust_prepareComplete sup config _ e after (step_representable st.rel step' cov) reach step
+  exact rust_prepareComplete config _ e after (step_representable st.rel step' cov dom) reach step
+
 
 end Http3EngineRefines
