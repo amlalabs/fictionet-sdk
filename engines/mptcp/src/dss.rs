@@ -1,0 +1,126 @@
+//! Data sequence numbers and checksums from RFC 8684 section 3.3.1.
+
+use fictionet_codec::checksum::Internet;
+use fictionet_codec::parse::Bytewise;
+use fictionet_proto_mptcp::mptcp::Sequence;
+
+#[inline]
+fn promote(reference: u128, raw: u128, modulus: u128) -> u128 {
+    let half = modulus / 2;
+    let base = reference - (reference % modulus) + raw;
+    if base + half < reference {
+        return base + modulus;
+    }
+    if reference + half < base {
+        return base.saturating_sub(modulus);
+    }
+    base
+}
+
+#[inline]
+fn resolve_width(idsn: u64, reference: u64, raw: u64, modulus: u128) -> u128 {
+    let initial = idsn as u128;
+    let reference = initial + reference as u128;
+    promote(reference, raw as u128, modulus).saturating_sub(initial)
+}
+
+/// Lifts a wire DSN to the nearest epoch at a connection-relative offset.
+///
+/// The reference is measured from the endpoint's key-derived IDSN. At
+/// exactly half a cycle, the candidate in the reference's epoch wins.
+/// The result can lie beyond the largest 64-bit offset after promotion.
+#[inline]
+pub fn resolve(idsn: u64, reference: u64, field: Sequence) -> u128 {
+    match field {
+        Sequence::Short(raw) => resolve_width(idsn, reference, raw as u64, 4294967296),
+        Sequence::Long(raw) => resolve_width(idsn, reference, raw, 18446744073709551616),
+    }
+}
+
+#[inline]
+fn add_word(sum: &mut Internet, word: u16) {
+    let [high, low] = word.to_be_bytes();
+    sum.byte(high);
+    sum.byte(low);
+}
+
+/// Computes a DSS mapping checksum over the fixed pseudo-header and payload.
+///
+/// The full 64-bit wire DSN is required even for a short mapping field.
+/// The length is the wire Data-Level Length, including any DATA_FIN octet.
+/// The payload contains only the covered TCP data.
+#[inline]
+pub fn checksum(dsn: u64, ssn: u32, length: u16, payload: &[u8]) -> u16 {
+    let mut sum = Internet::new();
+    add_word(&mut sum, (dsn >> 48) as u16);
+    add_word(&mut sum, (dsn >> 32) as u16);
+    add_word(&mut sum, (dsn >> 16) as u16);
+    add_word(&mut sum, dsn as u16);
+    add_word(&mut sum, (ssn >> 16) as u16);
+    add_word(&mut sum, ssn as u16);
+    add_word(&mut sum, length);
+    add_word(&mut sum, 0);
+    sum.run(payload);
+    let value = sum.value();
+    if value == 0 {
+        return u16::MAX;
+    }
+    value
+}
+
+/// Checks a mapping checksum, accepting both one's-complement zero values.
+#[inline]
+pub fn checksum_valid(dsn: u64, ssn: u32, length: u16, payload: &[u8], value: u16) -> bool {
+    let expected = checksum(dsn, ssn, length, payload);
+    if expected == value {
+        return true;
+    }
+    expected == u16::MAX && value == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_dsn_lifts_across_wrap_with_reordering() {
+        let idsn = 0x0123_4567_ffff_fff0;
+        assert_eq!(resolve(idsn, 15, Sequence::Short(0x0000_0003)), 19);
+        assert_eq!(resolve(idsn, 19, Sequence::Short(0xffff_ffff)), 15);
+    }
+
+    #[test]
+    fn antipodal_fields_keep_the_reference_epoch() {
+        assert_eq!(resolve(0, 0, Sequence::Short(1 << 31)), 1 << 31);
+        assert_eq!(resolve(0, 1 << 31, Sequence::Short(0)), 0);
+        assert_eq!(resolve(0, 0, Sequence::Long(1 << 63)), 1 << 63);
+        assert_eq!(resolve(0, 1 << 63, Sequence::Long(0)), 0);
+    }
+
+    #[test]
+    fn long_dsn_promotes_past_the_machine_word() {
+        assert_eq!(resolve(u64::MAX, 1, Sequence::Long(0)), 1);
+        assert_eq!(resolve(0, u64::MAX, Sequence::Long(0)), 1 << 64);
+        assert_eq!(resolve(1, 0, Sequence::Long(0)), 0);
+    }
+
+    #[test]
+    fn checksum_covers_the_full_dsn_and_odd_data_with_data_fin() {
+        let dsn = 0x0123_4568_0000_0003;
+        let ssn = 1;
+        let data = [0xcd, 0xef, 0x12];
+        let expected = 0xd97c;
+        assert_eq!(checksum(dsn, ssn, 4, &data), expected);
+        assert!(checksum_valid(dsn, ssn, 4, &data, expected));
+        assert!(!checksum_valid(dsn, ssn, 3, &data, expected));
+        assert!(!checksum_valid(dsn, ssn, 4, &[0xcd, 0xef, 0x13], expected));
+    }
+
+    #[test]
+    fn checksum_writes_all_ones_and_accepts_both_zero_encodings() {
+        assert_eq!(checksum(0, 0, 2, &[0xff, 0xfd]), u16::MAX);
+        assert!(checksum_valid(0, 0, 2, &[0xff, 0xfd], 0));
+        assert!(checksum_valid(0, 0, 2, &[0xff, 0xfd], u16::MAX));
+        assert!(!checksum_valid(0, 0, 2, &[0xff, 0xfd], 1));
+    }
+}
