@@ -15,13 +15,16 @@ proves both fields for the inputs the Rust has, under the owner's decision
   `reduceUdp`). `message`, `malformed`, `answer` and `replaceZones` are
   not covered yet. The result is partial until `Covered` is removed.
 * `InputFits`: the machine limits. Handles, keys, deadlines and times
-  below 2^64; at most `S` servers; addresses of 4 or 16 octets; a lookup
-  name that is a valid name or the one invalid name the Rust wire form
-  reads back (`badName`, so a lookup the spec refuses as `badRequest`
-  stays in the covered domain); a tick that keeps the clock below
-  `clockLimit` = 2^62 ms (about 146 million years).
-* `encode` and `encode_view`: every covered input that fits is the view of
-  a Rust input.
+  below 2^64; at most `S` servers; addresses of 4 or 16 octets; a tick
+  that keeps the clock below `clockLimit` = 2^62 ms (about 146 million
+  years). Any lookup name fits.
+* `normName`: a lookup carries an invalid name into the engine as
+  `badName`, the one invalid name the Rust wire form reads back. The spec
+  never shows an invalid name (`badLookup` queues the handle alone), so
+  `transition_normLookup` carries the spec's step on the normalized lookup
+  back to the original lookup (Astra DNS-H1).
+* `encode` and `encode_view`: every covered input that fits is, with its
+  lookup name normalized (`normInput`), the view of a Rust input.
 * `rustEngine`: the `Interface.Engine`. A step outside `Covered` and
   `InputFits` leaves the engine unchanged (the engine never sees it).
 * `Fits`: what the engine needs of the configuration (`Agrees`, `Accepts`).
@@ -191,6 +194,56 @@ theorem questionView_encode {q : Dns.Question} (h : NameFits q.qname) :
   cases q
   simp only [questionView, encodeQuestion, nameView_encode h, fin16_natU16]
 
+/-! ## Invalid names
+
+The spec never shows a lookup's name when the name is invalid: `badLookup`
+queues a result with the handle alone, and `duplicateHandle` and
+`busyLookup` read only the handle. So every invalid name behaves as
+`badName`, the one invalid name the Rust wire form carries (Astra DNS-H1).
+A lookup carries its name into the engine as `normName`, and the spec's
+transition on the normalized lookup is a transition on the original one
+(`transition_normLookup`). -/
+
+open Classical in
+/-- The name a lookup carries into the engine: itself when valid, and
+`badName` otherwise. -/
+noncomputable def normName (n : Dns.Name) : Dns.Name := if Dns.Name.Valid n then n else badName
+
+theorem normName_fits (n : Dns.Name) : NameFits (normName n) := by
+  unfold normName
+  split
+  · exact Or.inl ‹_›
+  · exact Or.inr rfl
+
+/-- A lookup with its name as the engine holds it. -/
+noncomputable def normLookup (l : DnsEngine.Lookup) : DnsEngine.Lookup :=
+  { l with question := { l.question with qname := normName l.question.qname } }
+
+theorem normLookup_of_valid {l : DnsEngine.Lookup} (h : Dns.Name.Valid l.question.qname) :
+    normLookup l = l := by
+  unfold normLookup normName
+  simp only [h, ite_true]
+
+theorem badName_not_valid : ¬ Dns.Name.Valid badName := fun h => badName_invalid h.1
+
+/-- The spec's step on the normalized lookup is a step on the lookup. -/
+theorem transition_normLookup {cfg : DnsEngine.Config} {s s' : DnsEngine.State}
+    {l : DnsEngine.Lookup} {o : Option DnsEngine.Output}
+    (h : DnsEngine.Transition cfg s (.lookup (normLookup l)) o s') :
+    DnsEngine.Transition cfg s (.lookup l) o s' := by
+  by_cases hv : Dns.Name.Valid l.question.qname
+  · rwa [normLookup_of_valid hv] at h
+  · have hbad : ¬ Dns.Name.Valid (normLookup l).question.qname := by
+      simp only [normLookup, normName, hv, ite_false]
+      exact badName_not_valid
+    have hnl : ¬ DnsEngine.Lookup.Valid s l := fun hl => hv hl.1
+    cases h with
+    | lookup _ hl _ _ => exact absurd hl.1 hbad
+    | expiredLookup _ hl _ _ => exact absurd hl.1 hbad
+    | badLookup _ _ hd hroom => exact .badLookup s l hnl hd hroom
+    | duplicateHandle _ hd => exact .duplicateHandle s l hd
+    | busyLookup _ hd hroom => exact .busyLookup s l hd hroom
+
 /-! ## Lookups and connections -/
 
 def encodeEdns : DnsEngine.EdnsMode → EdnsMode
@@ -201,14 +254,14 @@ def encodeEdns : DnsEngine.EdnsMode → EdnsMode
 theorem ednsView_encode (m : DnsEngine.EdnsMode) : ednsView (encodeEdns m) = m := by
   cases m <;> rfl
 
-/-- What a lookup needs to be a Rust `Lookup S`. -/
+/-- What a lookup needs to be a Rust `Lookup S`. Any name fits: an invalid
+one is carried as `badName`. -/
 def LookupFits (S : Nat) (l : DnsEngine.Lookup) : Prop :=
-  l.handle < 2^64 ∧ l.deadline < 2^64 ∧ l.servers.length ≤ S ∧ (∀ e ∈ l.servers, EpFits e) ∧
-    NameFits l.question.qname
+  l.handle < 2^64 ∧ l.deadline < 2^64 ∧ l.servers.length ≤ S ∧ (∀ e ∈ l.servers, EpFits e)
 
-def encodeLookup (S : Usize) (l : DnsEngine.Lookup) : Lookup S :=
+noncomputable def encodeLookup (S : Usize) (l : DnsEngine.Lookup) : Lookup S :=
   { handle := natU64 l.handle
-    question := encodeQuestion l.question
+    question := encodeQuestion { l.question with qname := normName l.question.qname }
     servers := Array.from (pad (encodeEp ⟨[], 0⟩) S.val (l.servers.map encodeEp)) (pad_length _ _ _)
     server_count := natUsize l.servers.length
     deadline := natU64 l.deadline
@@ -216,15 +269,16 @@ def encodeLookup (S : Usize) (l : DnsEngine.Lookup) : Lookup S :=
     edns := encodeEdns l.edns }
 
 theorem lookupView_encode {S : Usize} {l : DnsEngine.Lookup} (h : LookupFits S.val l) :
-    lookupView (encodeLookup S l) = l := by
-  obtain ⟨hh, hd, hn, he, hq⟩ := h
+    lookupView (encodeLookup S l) = normLookup l := by
+  obtain ⟨hh, hd, hn, he⟩ := h
+  have hq := normName_fits l.question.qname
   have hs : ((pad (encodeEp ⟨[], 0⟩) S.val (l.servers.map encodeEp)).take
       (natUsize l.servers.length).val).map epView = l.servers := by
     rw [natUsize_val_of_le hn, pad_take (by simp) hn, List.map_map]
     conv => rhs; rw [← List.map_id l.servers]
     exact List.map_congr_left (fun e he' => epView_encode (he e he'))
   cases l
-  simp only [lookupView, encodeLookup, Array.from_val] at hs ⊢
+  simp only [lookupView, encodeLookup, normLookup, Array.from_val] at hs hq ⊢
   rw [hs, natU64_val_of_lt hh, natU64_val_of_lt hd, questionView_encode hq, ednsView_encode]
 
 /-- What a connection needs to be a Rust `Connection`. -/
@@ -255,9 +309,9 @@ def Covered : DnsEngine.Input → Prop
   | .message _ _ _ | .malformed _ _ | .answer _ | .replaceZones _ => False
 
 /-- The machine limits on a covered input at state `s` (owner decision 1):
-numbers below 2^64, at most `S` servers, IPv4 or IPv6 addresses, a name
-the Rust wire form carries, and a tick that keeps the clock below
-`clockLimit` (2^62 ms). The four inputs without Rust state their limits
+numbers below 2^64, at most `S` servers, IPv4 or IPv6 addresses, and a
+tick that keeps the clock below `clockLimit` (2^62 ms). Any lookup name
+fits (`normName`). The four inputs without Rust state their limits
 when their Rust input lands; `Covered` excludes them until then. -/
 def InputFits (S : Nat) (s : DnsEngine.State) : DnsEngine.Input → Prop
   | .lookup l => LookupFits S l
@@ -274,7 +328,7 @@ def InputFits (S : Nat) (s : DnsEngine.State) : DnsEngine.Input → Prop
   | .message _ _ _ | .malformed _ _ | .answer _ | .replaceZones _ => True
 
 /-- The Rust input for a covered spec input. -/
-def encode (S : Usize) : (i : DnsEngine.Input) → Covered i → Input S
+noncomputable def encode (S : Usize) : (i : DnsEngine.Input) → Covered i → Input S
   | .lookup l, _ => .Lookup (encodeLookup S l)
   | .partialRead k, _ => .PartialRead (natU64 k)
   | .established c, _ => .Established (encodeConn c)
@@ -291,21 +345,46 @@ def encode (S : Usize) : (i : DnsEngine.Input) → Covered i → Input S
   | .answer _, h => h.elim
   | .replaceZones _, h => h.elim
 
+/-- The input as the engine receives it: a lookup's name normalized. -/
+noncomputable def normInput : DnsEngine.Input → DnsEngine.Input
+  | .lookup l => .lookup (normLookup l)
+  | i => i
+
+theorem transition_normInput {cfg : DnsEngine.Config} {s s' : DnsEngine.State}
+    {o : Option DnsEngine.Output} :
+    ∀ {i : DnsEngine.Input}, DnsEngine.Transition cfg s (normInput i) o s' →
+      DnsEngine.Transition cfg s i o s'
+  | .lookup _, h => transition_normLookup h
+  | .partialRead _, h | .established _, h | .closed _, h | .connectFailed _ _, h
+  | .abortConnection _, h | .serverIdlePolicy _, h | .entropy _ _, h | .drain, h | .tick _, h
+  | .reduceUdp _ _, h | .message _ _ _, h | .malformed _ _, h | .answer _, h
+  | .replaceZones _, h => h
+
+theorem inputBelow_normInput {cfg : DnsEngine.Config} {s : DnsEngine.State} :
+    ∀ {i : DnsEngine.Input}, DnsEngine.Interface.InputBelow cfg s i →
+      DnsEngine.Interface.InputBelow cfg s (normInput i)
+  | .lookup _, _ => trivial
+  | .partialRead _, h | .established _, h | .closed _, h | .connectFailed _ _, h
+  | .abortConnection _, h | .serverIdlePolicy _, h | .entropy _ _, h | .drain, h | .tick _, h
+  | .reduceUdp _ _, h | .message _ _ _, h | .malformed _ _, h | .answer _, h
+  | .replaceZones _, h => h
+
 theorem encode_view {S : Usize} {s : DnsEngine.State} :
-    ∀ (i : DnsEngine.Input) (hc : Covered i), InputFits S.val s i → inputView (encode S i hc) = i
-  | .lookup l, _, h => by simp only [encode, inputView, lookupView_encode h]
-  | .partialRead k, _, h => by simp only [encode, inputView, natU64_val_of_lt h]
-  | .established c, _, h => by simp only [encode, inputView, connView_encode h]
-  | .closed k, _, h => by simp only [encode, inputView, natU64_val_of_lt h]
-  | .connectFailed l r, _, h => by simp only [encode, inputView, epView_encode h.1, epView_encode h.2]
-  | .abortConnection k, _, h => by simp only [encode, inputView, natU64_val_of_lt h]
-  | .serverIdlePolicy ms, _, h => by simp only [encode, inputView, natU64_val_of_lt h]
-  | .entropy id port, _, _ => by simp only [encode, inputView, fin16_natU16]
+    ∀ (i : DnsEngine.Input) (hc : Covered i), InputFits S.val s i →
+      inputView (encode S i hc) = normInput i
+  | .lookup l, _, h => by simp only [encode, inputView, normInput, lookupView_encode h, normInput]
+  | .partialRead k, _, h => by simp only [encode, inputView, normInput, natU64_val_of_lt h]
+  | .established c, _, h => by simp only [encode, inputView, normInput, connView_encode h]
+  | .closed k, _, h => by simp only [encode, inputView, normInput, natU64_val_of_lt h]
+  | .connectFailed l r, _, h => by simp only [encode, inputView, normInput, epView_encode h.1, epView_encode h.2]
+  | .abortConnection k, _, h => by simp only [encode, inputView, normInput, natU64_val_of_lt h]
+  | .serverIdlePolicy ms, _, h => by simp only [encode, inputView, normInput, natU64_val_of_lt h]
+  | .entropy id port, _, _ => by simp only [encode, inputView, normInput, fin16_natU16]
   | .drain, _, _ => rfl
   | .tick elapsed, _, h => by
     have : elapsed < 2^64 := by simp only [InputFits, clockLimit] at h; omega
-    simp only [encode, inputView, natU64_val_of_lt this]
-  | .reduceUdp handle size, _, h => by simp only [encode, inputView, natU64_val_of_lt h, fin16_natU16]
+    simp only [encode, inputView, normInput, natU64_val_of_lt this]
+  | .reduceUdp handle size, _, h => by simp only [encode, inputView, normInput, natU64_val_of_lt h, fin16_natU16]
   | .message _ _ _, hc, _ => hc.elim
   | .malformed _ _, hc, _ => hc.elim
   | .answer _, hc, _ => hc.elim
@@ -403,9 +482,12 @@ theorem rust_step {c : DnsEngine.Config → Config P X} {cfg : DnsEngine.Config}
       DnsEngine.Transition cfg (viewOf e) i ((rustEngine L S A C Q c).step (some e) i).1 (viewOf e') ∧
       Rel cfg e' (viewOf e') ∧ DnsEngine.Interface.Reachable cfg (viewOf e') := by
   have hv := encode_view i hc hf
+  have hcf : ClockFits (viewOf e) (normInput i) := by
+    cases i <;> exact clockFits_of_inputFits hf
   obtain ⟨o, e', s', run, ht, hrel, hr'⟩ := step_refines h hr (encode S i hc)
-    (by rw [hv]; exact hb) (by rw [hv]; exact clockFits_of_inputFits hf)
+    (by rw [hv]; exact inputBelow_normInput hb) (by rw [hv]; exact hcf)
   rw [hv] at ht
+  replace ht := transition_normInput ht
   have hs' := hrel.view_eq
   subst hs'
   have hstep : (rustEngine L S A C Q c).step (some e) i = (o.map emitView, some e') := by
