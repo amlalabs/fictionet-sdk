@@ -118,7 +118,7 @@ theorem thumbprint_uses_public_members (encode64 : Bytes → Bytes) (key : Bytes
   obtain ⟨_, kty, crv, _, _, x, _⟩ := h
   have fixedMembers : utf8 "{\"crv\":\"" ++ utf8 "Ed25519" ++ utf8 "\",\"kty\":\"" ++
       utf8 "OKP" ++ utf8 "\",\"x\":\"" = utf8 "{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"" := by decide
-  unfold thumbprintFromMembers thumbprint thumbprintInput
+  unfold thumbprintFromMembers thumbprintInputFromMembers thumbprint thumbprintDigest thumbprintInput
   rw [kty, crv, x]
   change some (encode64 (CryptoSpec.sha256Digest (_ ++ encode64 key ++ utf8 "\"}"))) = _
   rw [fixedMembers]

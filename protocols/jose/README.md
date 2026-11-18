@@ -23,7 +23,7 @@ of fractional and exponential NumericDates.
 | [RFC 7519 §4.1.7](https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1.7) | The JWT identifier is a string. Issuance must make accidental reuse negligibly likely and prevent collisions across issuers when the application uses multiple issuers. | `TextValue`, `ClaimsGrammar` cover the wire shape. Issuance and replay are application policy. |
 | [RFC 7517 §§4, 4.1, 4.4](https://www.rfc-editor.org/rfc/rfc7517.html#section-4), [RFC 8037 §2](https://www.rfc-editor.org/rfc/rfc8037.html#section-2) | An Ed25519 key uses `kty=OKP`, `crv=Ed25519`, and a 32-byte base64url public value `x`. A private JWK also contains the 32-byte seed `d`. RFC 7517 makes `alg` optional. | `Ed25519Okp`, `JwkGrammar` |
 | [RFC 9864 §2.2](https://www.rfc-editor.org/rfc/rfc9864.html#section-2.2), [AAuth -11 §11.3.1](https://www.ietf.org/ietf-ftp/internet-drafts/draft-hardt-oauth-aauth-protocol-11.html#section-11.3.1) | AAuth requires an explicit fully specified key algorithm. This profile accepts only `Ed25519` and rejects `none`, HMAC and `EdDSA`. | `HeaderGrammar`, `JwkGrammar`, `VerifyContract` |
-| [RFC 7638 §§3–3.2.2](https://www.rfc-editor.org/rfc/rfc7638.html#section-3), [RFC 8037 §§2, A.3](https://www.rfc-editor.org/rfc/rfc8037.html#appendix-A.3) | Hash the UTF-8 JSON holding exactly `crv`, `kty`, and `x` in code point order with no whitespace. A private key has the thumbprint of its public part. | `thumbprintInput`, `thumbprintFromMembers`, `thumbprint` |
+| [RFC 7638 §§3–3.4](https://www.rfc-editor.org/rfc/rfc7638.html#section-3), [RFC 8037 §§2, A.3](https://www.rfc-editor.org/rfc/rfc8037.html#appendix-A.3) | Hash the UTF-8 JSON holding exactly `crv`, `kty`, and `x` in code point order with no whitespace. A private key has the thumbprint of its public part. The application selects the hash. The codec interface selects SHA-256 and outputs its base64url representation. | `thumbprintInput`, `thumbprintDigest`, `thumbprint` |
 
 The verifier contract uses core's RFC 8032 verification equation. The two
 equations allowed by §5.1.7 are named in Lean. The Rust API leaves their
@@ -33,18 +33,51 @@ URI syntax checks, replay policy, and optional JWK usage-metadata checks before
 using authenticated data for authorization.
 
 The bounds apply to the configured I-JSON profile of the shared JSON crate.
+RFC 8259 §9 permits limits on input size, nesting, numbers and strings.
+RFC 7493 §§2.1–2.2 give I-JSON Unicode rules and recommendations for
+numeric interoperability. JWT NumericDates retain their original wire
+spelling within the supported numeric range.
 The [RFC model](verification/spec/JoseProtoSpec.lean) describes the header,
 claim, OKP and thumbprint rules. It includes the two duplicate-name policies
 allowed for recipients and the optional `typ` and JWK `alg` fields. The
 [codec interface](verification/JoseInterface.lean) selects duplicate refusal,
 the supported algorithm and explicit token type from AAuth, and refusal of
 critical extensions the codec cannot process. Its header and key refinements
-connect those choices to the RFC grammar. A successful claim parse preserves
-a NumericDate's spelling for the application's exact comparison.
+connect those choices to the RFC grammar.
 
-The translated JOSE object reader preserves the shared JSON source and
-occupied nodes. The protected-header and registered-claim proofs consume the
-index's decoded name and value witnesses. Their remaining parser obligation
-is to derive those witnesses, including sibling links and name distinctness,
-from an arbitrary successful shared document decode. The shared string scans
-already agree with JOSE's ASCII comparisons, including escaped Unicode.
+`verify_jwt` projects direct JSON claims after JWS verification. Validation
+that supports nested JWTs dispatches on `cty` before treating the payload as
+a claims object. The projection itself ignores `cty`.
+[RFC 7519 §§5.2, 7.2](https://www.rfc-editor.org/rfc/rfc7519.html#section-7.2)
+
+The translated object reader preserves the shared JSON source and occupied
+nodes. Every occupied string and number span retains the corresponding
+lexer read. Each nonroot node has an earlier container parent, and each
+object member name retains its quoted span and exact decoded UTF-8. The
+translated parser supplies complete occupied sibling chains, orders
+object names by decoded Unicode scalar values, and preserves the parse
+order of array children. The protected-header, registered-claim and JWK
+acceptance theorems derive their sibling and name witnesses from the
+successful snapshot. The claims projection combines the original
+decimal digits and exponent into an exact rational value.
+
+Member names occupy disjoint source spans. Translated root lookup uses
+at most one visit or comparator entry per source byte plus its final
+check. The string-array test uses at most the occupied node count plus
+one check.
+
+The general JSON parser and the JOSE object adapter return a Rust result
+on every input. The structural parser takes at most one loop entry per
+unread byte plus its terminal entry. A predecessor search takes at most
+`(capacity + 1) * (string_bytes_max + 1)` scalar comparison rounds
+after the member name is parsed. The member comparisons in a successful
+object parse take at most `input_bytes * (min(capacity, object_members_max) + 1)
+* (string_bytes_max + 1)` rounds in total.
+
+A successful key copy preserves the decoded ASCII spelling. The shared
+base64url decoder relates that spelling to the 32 returned bytes of the
+public key or optional seed.
+
+With adequate JSON limits, the translated public JWK decoder recovers
+every key from the writer's initialized 95-byte prefix. The proof uses
+the actual general-mode JSON parser and the shared base64url codec.
