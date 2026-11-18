@@ -658,10 +658,19 @@ domain (step 8).
 
 ## Open
 
-- Gate, round 16: see the end of `engine-ip-scratch/gate-r16.log` (added
-  below once it finished). cargo test (32 passed), clippy `-D warnings`,
-  fmt, `cargo xtask aeneas --check` and `lake build --wfail` of the whole
-  package clean at 377cc2858c.
+- Gate, round 16 (`engine-ip-scratch/gate-r16b.log`, record
+  `engine-ip-target/verify-runs/1795045282302705672.json`, this worktree at
+  d7474031f8): translation unchanged; `engines/ip/verification`,
+  `engines/link/ip-verification`, `engines/udp/verification`,
+  `engines/dhcp/udp-verification`, `engines/dns/verification/layers` build;
+  `specs/endtoend` fails in `ControlRun.lean:36`, `:55`, `:69` and
+  `HttpPhysical.lean:68`, the same four as rounds 8 to 15 (end-to-end lane's
+  files, not edited; the new `Config.Valid.budget` broke none of their
+  `{ config_valid with .. }` uses). The first gate run (`gate-r16.log`)
+  failed on a name clash, `IpRustSizes.shr128` against `IpRustEncode.shr128`
+  (the gate imports every module together), fixed in d7474031f8 by renaming
+  to `shr128_u32`. cargo test (32 passed), clippy `-D warnings`, fmt and
+  `cargo xtask aeneas --check` clean.
 - Rule slips, round 16: two commands used heredocs, both no-ops: one
   `python3 - <<'X'` with an empty body and output to `/dev/null` (it read
   the empty heredoc and exited), and one `cat > file <<'EOF'` with an empty
