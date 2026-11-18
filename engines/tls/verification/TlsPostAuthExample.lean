@@ -21,13 +21,17 @@ authenticating via a certificate").
 
 namespace TlsEngine
 
-/-- A step asked to send a flight logs the flight's messages, in order. -/
+/-- A step asked to send a flight logs the flight's messages, in order,
+unless the flight is a lone ServerHello whose selected binder fails (then
+the step is the decrypt_error abort, `StepL.invalidSelectedBinderFlight`). -/
 theorem StepL.flight_events {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {messages : List Body} {effects : List Effect} {obs : List Obs}
+    (notHello : ∀ sh, messages ≠ [.serverHello sh])
     (step : StepL w k cfg c (.sendFlight messages) d effects obs) :
     obsEvents obs = messages.map (messageEvent cfg.side) := by
   cases step with
   | sendFlight _ _ _ _ _ _ _ _ _ flight _ => exact flight.events
+  | invalidSelectedBinderFlight => exact absurd rfl (notHello _)
 
 namespace HandshakeExample
 
@@ -259,7 +263,7 @@ attribute [local simp]
 attribute [local simp] Tls.HashAlg.length Tls.suiteHash
 attribute [local simp] placeVersions placeGroups placeSchemes placeShares
   placeCertificateTypes placeVersion placeShare placeCertificateType
-attribute [local simp] goodNil goodCons handshakeChecks messageChecks helloChecks
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt helloChecks
   commonHelloChecks ServerChecks eeChecks certificateChecks cvChecks requestChecks
 attribute [local simp] extChecks extTypes placements interpreted
 attribute [local simp]
@@ -320,7 +324,7 @@ theorem postHelloStep :
     (by
       dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
         Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
-      simp +decide) chunk
+      simp +decide) chunk (by rfl) _ _ (Emit.all _ _)
   simpa [commitMessage, applyMessage, append, installEarly] using step
 
 theorem postFinishedStep :
@@ -338,7 +342,7 @@ theorem postFinishedStep :
         (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.send pAfterFinished bumped (.finished finishedBytes) .connected [.wire wire]
     (by rfl) (by rfl) (by rfl) (by simp) postSendChecks.2.2 (by trivial)
-    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk
+    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk (by rfl) _ _ (Emit.all _ _)
   convert step using 1 <;>
     simp [bumped, wire, commitMessage, applyMessage, append, setTraffic, bumpWrite, bump,
       List.append_assoc]
@@ -511,7 +515,7 @@ theorem answerStep :
         (encode (.certificate emptyCertificate) ++ encode (.finished finishedBytes)) []
         answerWire [] (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.sendFlight pRequested _ bumped _ [.wire answerWire] [] (by rfl) (by rfl)
-    (by rfl) flight chunk
+    (by rfl) flight chunk (by rfl) _ _ (Emit.all _ _)
   convert step using 1
   · rfl
   · rw [pRespondingIs]
@@ -579,7 +583,7 @@ theorem postRun_postFinishedEventOk :
   have states9 : r.states 9 = pRequested := congrArg (fun x => x.states 9) hr
   have step := r.labeled 9
   rw [input] at step
-  have events := step.flight_events
+  have events := step.flight_events (fun _ h => by simp at h)
   have succ : hist (r.trace 10) = hist (r.trace 9) ++ obsEvents (r.labels 9) := by
     rw [r.trace_succ, hist_pushAll]
   have at_ : (hist (r.trace 10))[(hist (r.trace 9)).length + 1]? =

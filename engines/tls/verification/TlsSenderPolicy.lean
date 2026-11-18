@@ -121,6 +121,7 @@ def senderPolicy (w : Codec) (k : Crypto) (cfg : Config) (services : RecordServi
   fns := fun h => ⟨k.hash h, k.hmac h, fun s l c n => expandLabel w k h s l c n⟩
   fnsValid := fun h => ⟨services.hashLength h, services.hmacLength h,
     fun _ _ _ _ _ => services.expandLength _ _ _ _⟩
+  transport := cfg.transport
 
 theorem offeredIdentities_of {w : Codec} {ch : ClientHello} {o : Tls.OfferedPsks}
     (h : ExtIs w ch.exts 41 (.offeredPsks o)) : offeredIdentities w ch = o.identities := by

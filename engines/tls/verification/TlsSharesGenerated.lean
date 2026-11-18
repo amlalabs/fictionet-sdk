@@ -123,14 +123,15 @@ theorem Generated.step {w : Codec} {k : Crypto} {cfg : Config}
     exact g.receiveRecord received
   case malformedRecord => exact Generated.abort (by assumption)
   case send =>
-    rename_i chunks
-    exact (g.same chunks.same).commit
+    rename_i chunks _ emit
+    exact emit.preserve _ (fun _ _ h => h) (g.same chunks.same).commit
   case sendFlight =>
-    rename_i planned sent _ _ _ _ _ _ flight _
+    rename_i planned sent _ _ _ _ _ _ flight _ _ emit
     have same : SameButWrite planned (sentFlight c planned sent) := rfl
-    exact (g.localFlight flight).same same
+    exact emit.preserve _ (fun _ _ h => h) ((g.localFlight flight).same same)
   case abortNegotiation => exact Generated.abort (by assumption)
   case invalidSelectedBinder => exact Generated.abort (by assumption)
+  case invalidSelectedBinderFlight => exact Generated.abort (by assumption)
   case share =>
     intro p inShares
     rcases List.mem_append.mp inShares with kept | new
@@ -139,18 +140,18 @@ theorem Generated.step {w : Codec} {k : Crypto} {cfg : Config}
       subst new
       exact ⟨_, rfl⟩
   case application =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     exact g.same record.same
   case earlyApplication =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := g.same record.same
     exact after
   case close =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := g.same record.same
     exact after
   case cancel =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := g.same record.same
     exact after
   case truncatedEnd => exact Generated.erase k c
@@ -170,7 +171,7 @@ theorem Reachable.sharesGenerated {w : Codec} {k : Crypto} {cfg : Config}
       case input => exact ih.step ‹Step _ _ _ _ _ _ _›
       all_goals exact ih
   obtain ⟨⟨_, _, bounded⟩, _⟩ := Reachable.inv reach
-  obtain ⟨_, _, _, _, _, _, _, groups, _⟩ := bounded
+  obtain ⟨_, _, _, _, _, _, groups, _⟩ := bounded
   exact fun p hp => ⟨groups p hp, g p hp⟩
 
 end TlsEngine
