@@ -117,6 +117,10 @@ package dnsEngineSpec where
 -- A spec run where a draw's source port is held by another lookup.
 @[default_target] lean_lib DnsPortTrace
 
+-- Every decoded name is what the octets read at its position, pointers
+-- followed through the octets. Imports no translation.
+@[default_target] lean_lib DnsNameReads
+
 -- The definitions the shared admission algebra replaced, kept as they were,
 -- and their equivalence with the shared ones.
 @[default_target] lean_lib DnsAdmissionEquivalence
