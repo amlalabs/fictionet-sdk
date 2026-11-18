@@ -819,6 +819,484 @@ theorem wireEvent_fatal {fs : Bool} {e : Tls.RuntimeEvent}
     · cases h
     · split at h <;> (try split at h) <;> cases h
 
+/-- A running endpoint's wire history holds no error alert and no fatal
+error, and a sent close_notify means its write side is closed. -/
+theorem Agree.wire_clean {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false) :
+    (∀ (i : Nat) (a : Tls.AlertMsg), (wireOfTrace cfg tr)[i]? = some (.sendAlert a) →
+      Tls.Alert.IsError a.description → False) ∧
+    (∀ (i : Nat) (a : Tls.AlertMsg), (wireOfTrace cfg tr)[i]? = some (.recvAlert a) →
+      Tls.Alert.IsError a.description → False) ∧
+    (∀ i : Nat, (wireOfTrace cfg tr)[i]? = some .fatalError → False) ∧
+    (∀ (i : Nat) (a : Tls.AlertMsg), (wireOfTrace cfg tr)[i]? = some (.sendAlert a) →
+      a.description = Tls.Alert.closeNotify → c.writeClosed = true) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro i a h err
+    obtain ⟨x, mem, ev⟩ := wire_source h (by intro r h'; cases h')
+    have := agree.fails x mem (by rw [wireEvent_sendAlert ev]; exact err)
+    simp [running] at this
+  · intro i a h err
+    obtain ⟨x, mem, ev⟩ := wire_source h (by intro r h'; cases h')
+    have := agree.fails x mem (by rw [wireEvent_recvAlert ev]; exact err)
+    simp [running] at this
+  · intro i h
+    obtain ⟨x, mem, ev⟩ := wire_source h (by intro r h'; cases h')
+    have := agree.fails x mem (by rw [wireEvent_fatal ev]; trivial)
+    simp [running] at this
+  · intro i a h close
+    obtain ⟨x, mem, ev⟩ := wire_source h (by intro r h'; cases h')
+    exact agree.closeNotify x mem a (wireEvent_sendAlert ev) close
+
+/-! ## Appending to a trace -/
+
+theorem wireOfTrace_snoc {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (x : Tls.RuntimeStep) :
+    wireOfTrace cfg (tr ++ [x]) =
+      wireOfTrace cfg tr ++ (Tls.wireOf (fromServerOf cfg) (tr ++ [x]) x).toList :=
+  Tls.runtimeWireEvents_snoc _ x agree.facts.ordered
+
+/-- A local Finished is somewhere in the wire history. -/
+def FinishedIn (ws : List Tls.Ev) : Prop := ∃ r, Tls.Ev.sendHandshake 20 r ∈ ws
+
+theorem earlyAppDataBytes_quiet : ∀ (ws : List Tls.Ev),
+    (∀ ev ∈ ws, ∀ n, ev ≠ .sendApplicationData n) → Tls.earlyAppDataBytes ws = 0
+  | [], _ => rfl
+  | ev :: rest, quiet => by
+    have tail := earlyAppDataBytes_quiet rest fun e m => quiet e (List.mem_cons_of_mem _ m)
+    cases ev with
+    | sendHandshake t r =>
+      simp only [Tls.earlyAppDataBytes]
+      split <;> simp [tail]
+    | sendApplicationData n => exact absurd rfl (quiet _ List.mem_cons_self n)
+    | _ => simpa [Tls.earlyAppDataBytes] using tail
+
+theorem earlyAppDataBytes_append : ∀ (ws ws' : List Tls.Ev),
+    Tls.earlyAppDataBytes (ws ++ ws') =
+      Tls.earlyAppDataBytes ws + (if FinishedIn ws then 0 else Tls.earlyAppDataBytes ws')
+  | [], ws' => by simp [FinishedIn, Tls.earlyAppDataBytes]
+  | ev :: rest, ws' => by
+    have ih := earlyAppDataBytes_append rest ws'
+    cases ev with
+    | sendHandshake t r =>
+      by_cases fin : t = Tls.HsType.finished
+      · subst fin
+        have this : FinishedIn (.sendHandshake Tls.HsType.finished r :: rest) := ⟨r, List.mem_cons_self⟩
+        simp only [List.cons_append, Tls.earlyAppDataBytes, this, ite_true]
+
+      · have same : FinishedIn (.sendHandshake t r :: rest) ↔ FinishedIn rest := by
+          constructor
+          · rintro ⟨r', mem⟩
+            rcases List.mem_cons.mp mem with eq | mem
+            · cases eq; exact absurd rfl fin
+            · exact ⟨r', mem⟩
+          · rintro ⟨r', mem⟩; exact ⟨r', List.mem_cons_of_mem _ mem⟩
+        simp only [List.cons_append, Tls.earlyAppDataBytes, fin, ite_false, ih]
+        simp [same]
+    | sendApplicationData n =>
+      have same : FinishedIn (.sendApplicationData n :: rest) ↔ FinishedIn rest := by
+        constructor
+        · rintro ⟨r', mem⟩
+          rcases List.mem_cons.mp mem with eq | mem
+          · cases eq
+          · exact ⟨r', mem⟩
+        · rintro ⟨r', mem⟩; exact ⟨r', List.mem_cons_of_mem _ mem⟩
+      simp only [List.cons_append, Tls.earlyAppDataBytes, ih, same]
+      omega
+    | _ =>
+      have same : ∀ e, (∀ t r, e ≠ Tls.Ev.sendHandshake t r) →
+          (FinishedIn (e :: rest) ↔ FinishedIn rest) := by
+        intro e not
+        constructor
+        · rintro ⟨r', mem⟩
+          rcases List.mem_cons.mp mem with eq | mem
+          · exact absurd eq.symm (not _ _)
+          · exact ⟨r', mem⟩
+        · rintro ⟨r', mem⟩; exact ⟨r', List.mem_cons_of_mem _ mem⟩
+      first
+      | (simp only [List.cons_append, Tls.earlyAppDataBytes, ih]
+         rw [same _ (by intro t r h; cases h)])
+
+/-- Engine fields the invariant reads, apart from failure bookkeeping. -/
+structure SameView (c d : State) : Prop where
+  failed : d.failed = c.failed
+  readClosed : d.readClosed = c.readClosed
+  readCanceled : d.readCanceled = c.readCanceled
+  writeClosed : d.writeClosed = c.writeClosed
+  firstHello : d.firstHello = c.firstHello
+  hello : d.hello = c.hello
+  retry : d.retry = c.retry
+  phase : d.phase = c.phase
+  earlyOffered : d.earlyOffered = c.earlyOffered
+  serverFinished : d.serverFinished = c.serverFinished
+  clientFinished : d.clientFinished = c.clientFinished
+  earlyAccepted : d.earlyAccepted = c.earlyAccepted
+  initialRequest : d.initialRequest = c.initialRequest
+  earlyEnded : d.earlyEnded = c.earlyEnded
+  earlySent : d.earlySent = c.earlySent
+  updatePending : d.updatePending = c.updatePending
+
+theorem Running.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {tr : List Tls.RuntimeStep} (run : Running w k cfg c tr) (v : SameView c d) :
+    Running w k cfg d tr := by
+  have lf : TlsEngine.localFinished cfg d = TlsEngine.localFinished cfg c := by
+    simp [TlsEngine.localFinished, v.serverFinished, v.clientFinished]
+  exact {
+    firstHello := v.firstHello ▸ run.firstHello
+    hello := v.hello ▸ run.hello
+    sameHello := by rw [v.retry, v.hello, v.firstHello]; exact run.sameHello
+    startPhase := by rw [v.phase, v.firstHello]; exact run.startPhase
+    retryPhase := by rw [v.phase, v.retry]; exact run.retryPhase
+    noRetry := by rw [v.retry]; exact run.noRetry
+    helloDecodes := by rw [v.hello]; exact run.helloDecodes
+    firstOffer := by rw [v.firstHello]; exact run.firstOffer
+    earlyOffered := by rw [v.earlyOffered, v.hello]; exact run.earlyOffered
+    ownFinished := by rw [lf]; exact run.ownFinished
+    clientFinished := by rw [v.clientFinished]; exact run.clientFinished
+    serverFinished := by rw [v.serverFinished]; exact run.serverFinished
+    clientAfterServer := by rw [v.clientFinished, v.serverFinished]; exact run.clientAfterServer
+    clientStart := by rw [v.phase, v.serverFinished]; exact run.clientStart
+    connected := by rw [v.phase, v.clientFinished]; exact run.connected
+    earlyAccepted := by rw [v.earlyAccepted]; exact run.earlyAccepted
+    requests := by rw [v.clientFinished, v.initialRequest]; exact run.requests
+    earlyEnded := by rw [v.earlyEnded]; exact run.earlyEnded
+    earlyBytes := by rw [lf, v.earlySent]; exact run.earlyBytes
+    earlyNone := by rw [v.hello, v.earlySent]; exact run.earlyNone
+    keyUpdate := by rw [v.updatePending]; exact run.keyUpdate }
+
+theorem Agree.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (v : SameView c d)
+    (erased : d.failed = true →
+      secretsOf d = [] ∧ d.tickets = [] ∧ d.readClosed = true ∧ d.writeClosed = true) :
+    Agree w k cfg d tr :=
+  ⟨agree.facts, erased, fun x m f => v.failed ▸ agree.fails x m f,
+    fun x m a e z => v.writeClosed ▸ agree.closeNotify x m a e z,
+    fun x m a e z => by rw [v.readClosed, v.readCanceled]; exact agree.closure x m a e z,
+    fun running => (agree.running (v.failed ▸ running)).sameView v⟩
+
+/-- A failed state agrees with any trace whose protocol facts hold. -/
+theorem Agree.erase {w : Codec} {k : Crypto} {cfg : Config} (c : State)
+    {tr : List Tls.RuntimeStep} (facts : Tls.TraceFacts (fromServerOf cfg) (fixedBy w cfg) tr) :
+    Agree w k cfg (erase c) tr :=
+  ⟨facts, fun _ => ⟨secretsOf_erase c, rfl, rfl, rfl⟩, fun _ _ _ => rfl, fun _ _ _ _ _ => rfl,
+    fun _ _ _ _ _ => Or.inl rfl, fun h => by cases h⟩
+
+/-- Appending events that are not handshake messages, early-countable
+application data or update requests keeps the running facts. -/
+theorem Running.extend {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr tr' : List Tls.RuntimeStep} (run : Running w k cfg c tr) (same : hist tr' = hist tr)
+    (ws : List Tls.Ev) (grown : wireOfTrace cfg tr' = wireOfTrace cfg tr ++ ws)
+    (quiet : ∀ ev ∈ ws, (∀ n, ev ≠ .sendApplicationData n) ∧
+      ev ≠ .recvHandshake 24 (some 1)) :
+    Running w k cfg c tr' := by
+  have head : Tls.headHello tr' = Tls.headHello tr := by
+    unfold Tls.headHello; rw [show Tls.runtimeHistory tr' = Tls.runtimeHistory tr from same]
+  exact {
+    firstHello := head ▸ run.firstHello
+    hello := same ▸ run.hello
+    sameHello := run.sameHello
+    startPhase := run.startPhase
+    retryPhase := run.retryPhase
+    noRetry := same ▸ run.noRetry
+    helloDecodes := run.helloDecodes
+    firstOffer := run.firstOffer
+    earlyOffered := run.earlyOffered
+    ownFinished := same ▸ run.ownFinished
+    clientFinished := same ▸ run.clientFinished
+    serverFinished := same ▸ run.serverFinished
+    clientAfterServer := run.clientAfterServer
+    clientStart := run.clientStart
+    connected := run.connected
+    earlyAccepted := same ▸ run.earlyAccepted
+    requests := same ▸ run.requests
+    earlyEnded := same ▸ run.earlyEnded
+    earlyBytes := by
+      intro notFinished
+      rw [grown, earlyAppDataBytes_append, earlyAppDataBytes_quiet ws (fun ev m => (quiet ev m).1)]
+      simp only [ite_self, Nat.add_zero]
+      exact run.earlyBytes notFinished
+    earlyNone := run.earlyNone
+    keyUpdate := by
+      intro pending i h
+      rw [grown] at h ⊢
+      rcases Nat.lt_or_ge i (wireOfTrace cfg tr).length with lt | ge
+      · rw [List.getElem?_append_left lt] at h
+        obtain ⟨j, ij, jl, hj⟩ := run.keyUpdate pending i h
+        exact ⟨j, ij, by simp; omega, by rw [List.getElem?_append_left jl]; exact hj⟩
+      · rw [List.getElem?_append_right ge] at h
+        exact absurd (List.mem_of_getElem? h) fun m => (quiet _ m).2 rfl }
+
+/-! ## One event at a time -/
+
+theorem runtimeLocal_plain {fs tc : Bool} {client : Tls.ClientPolicy} {tr : List Tls.RuntimeStep}
+    {x : Tls.RuntimeStep}
+    (kind : x.event = .sendApplicationData [] ∨ (∃ b, x.event = .sendApplicationData b) ∨
+      x.event = .receiveApplicationData ∨ (∃ a, x.event = .sendAlert a) ∨
+      (∃ a, x.event = .receiveAlert a) ∨ x.event = .fatalError ∨ x.event = .closeWrite)
+    (secrets : (∃ prior ∈ (tr ++ [x]).take (tr.length + 1), prior.event.Fails) →
+      x.retainedConnectionSecrets = []) :
+    Tls.RuntimeLocal fs tc client (tr ++ [x]) tr.length x := by
+  unfold Tls.RuntimeLocal
+  refine ⟨secrets, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    rcases kind with h | ⟨_, h⟩ | h | ⟨_, h⟩ | ⟨_, h⟩ | h | h <;> simp [h]
+
+/-- The single protocol event of an observation other than received data. -/
+theorem push_single (secrets : List Bytes) (tr : List Tls.RuntimeStep) (o : Obs)
+    (notData : o ≠ .receiveData) : push secrets tr o = tr ++ [⟨o.event, secrets⟩] := by
+  cases o <;> first | rfl | exact absurd rfl notData
+
+/-- Appending to a trace with no failure, under a clean state. -/
+theorem no_fails_of_running {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false) :
+    ∀ x ∈ tr, ¬ x.event.Fails := by
+  intro x m f
+  have := agree.fails x m f
+  simp [running] at this
+
+theorem fails_snoc_iff {tr : List Tls.RuntimeStep} {x : Tls.RuntimeStep}
+    (clean : ∀ y ∈ tr, ¬ y.event.Fails) :
+    (∃ prior ∈ (tr ++ [x]).take (tr.length + 1), prior.event.Fails) → x.event.Fails := by
+  rintro ⟨prior, m, f⟩
+  rw [List.take_of_length_le (by simp)] at m
+  rcases List.mem_append.mp m with m | m
+  · exact absurd f (clean prior m)
+  · simp at m; subst m; exact f
+
+/-- An event whose wire projection is plain. -/
+theorem wireOf_plain {fs : Bool} {tr : List Tls.RuntimeStep} {x : Tls.RuntimeStep}
+    (notDeliver : ∀ r, x.event ≠ .deliverApplicationData r) :
+    Tls.wireOf fs tr x = x.event.wireEvent fs := by
+  unfold Tls.wireOf
+  split
+  · rename_i r h; exact absurd h (notDeliver r)
+  · rfl
+
+/-! ## Wire rules for each kind of event -/
+
+/-- No error alert and no fatal error so far. -/
+def CleanWire (ws : List Tls.Ev) : Prop :=
+  (∀ (i : Nat) (a : Tls.AlertMsg), ws[i]? = some (.sendAlert a) → ¬ Tls.Alert.IsError a.description) ∧
+  (∀ (i : Nat) (a : Tls.AlertMsg), ws[i]? = some (.recvAlert a) → ¬ Tls.Alert.IsError a.description) ∧
+  (∀ i : Nat, ws[i]? ≠ some .fatalError)
+
+/-- No close_notify sent so far. -/
+def OpenWire (ws : List Tls.Ev) : Prop :=
+  ∀ (i : Nat) (a : Tls.AlertMsg), ws[i]? = some (.sendAlert a) → a.description ≠ Tls.Alert.closeNotify
+
+theorem Agree.cleanWire {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false) :
+    CleanWire (wireOfTrace cfg tr) := by
+  obtain ⟨s, r, f, _⟩ := agree.wire_clean running
+  exact ⟨fun i a h e => s i a h e, fun i a h e => r i a h e, fun i h => f i h⟩
+
+theorem Agree.openWire {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false)
+    (open_ : c.writeClosed = false) : OpenWire (wireOfTrace cfg tr) := by
+  intro i a h close
+  have := (agree.wire_clean running).2.2.2 i a h close
+  simp [open_] at this
+
+/-- What the old trace already gives a quiet event: the early-data limit. -/
+theorem limit_quiet {e : Bool} {l : Option UInt32} {ws : List Tls.Ev} {ev : Tls.Ev}
+    (old : Tls.TraceOk e l ws) (quiet : ∀ n, ev ≠ .sendApplicationData n) :
+    ∀ m : UInt32, l = some m → Tls.earlyAppDataBytes (ws ++ [ev]) ≤ m.toNat := by
+  intro m h
+  rw [earlyAppDataBytes_append, earlyAppDataBytes_quiet [ev] (by simpa using quiet)]
+  simp only [ite_self, Nat.add_zero]
+  exact old.2.2.2.2.2.2.2.2.2.1 m h
+
+/-- An event that is not a send, not a close and not a delivery, on a clean
+history: received handshake messages and data, received alerts, a fatal
+error. -/
+theorem wireAllowed_passive {e : Bool} {l : Option UInt32} {ws : List Tls.Ev} {ev : Tls.Ev}
+    (old : Tls.TraceOk e l ws) (clean : CleanWire ws)
+    (passive : ¬ ev.IsSend) (notClose : ev ≠ .closeWrite) (notDeliver : ∀ r, ev ≠ .deliver r)
+    (quiet : ∀ n, ev ≠ .sendApplicationData n)
+    (notOwn : ∀ t r, ev ≠ .sendHandshake t r) :
+    Tls.WireAllowed e l ws ev := by
+  refine ⟨fun i a h err => absurd err (clean.1 i a h), fun i a h err => absurd err (clean.2.1 i a h),
+    fun _ _ _ _ => passive, fun h => absurd h notClose, fun i h => absurd h (clean.2.2 i),
+    fun r h => absurd h (notDeliver r), fun a h => ?_, fun n h => absurd h (quiet n),
+    limit_quiet old quiet, fun r h => absurd h (notOwn _ _), fun n h => absurd h (quiet n),
+    fun t r h => absurd h (notOwn _ _), notOwn _ _⟩
+  subst h; exact absurd trivial passive
+
+/-- A close after a reason to close. -/
+theorem wireAllowed_close {e : Bool} {l : Option UInt32} {ws : List Tls.Ev}
+    (old : Tls.TraceOk e l ws)
+    (reason : (∃ i, i < ws.length ∧ ws[i]? = some .fatalError) ∨
+      ∃ i a, i < ws.length ∧
+        ((ws[i]? = some (.sendAlert a) ∧
+          (a.description = Tls.Alert.closeNotify ∨ Tls.Alert.IsError a.description)) ∨
+         (ws[i]? = some (.recvAlert a) ∧ Tls.Alert.IsError a.description))) :
+    Tls.WireAllowed e l ws .closeWrite := by
+  refine ⟨fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ h => h, fun _ => reason,
+    fun _ _ => Or.inl rfl, fun r h => (by cases h), fun a h => (by cases h), fun n h => (by cases h),
+    limit_quiet old (by intro n h; cases h), fun r h => (by cases h), fun n h => (by cases h),
+    fun t r h => (by cases h), (by intro h; cases h)⟩
+
+/-- An alert this endpoint sends on a clean, open history. -/
+theorem wireAllowed_sendAlert {e : Bool} {l : Option UInt32} {ws : List Tls.Ev} {a : Tls.AlertMsg}
+    (old : Tls.TraceOk e l ws) (clean : CleanWire ws) (open_ : OpenWire ws)
+    (ok : Tls.AlertSendOk a) :
+    Tls.WireAllowed e l ws (.sendAlert a) := by
+  refine ⟨fun i a h err => absurd err (clean.1 i a h), fun i a h err => absurd err (clean.2.1 i a h),
+    fun i a' h close => absurd close (open_ i a' h), fun h => (by cases h),
+    fun i h => absurd h (clean.2.2 i), fun r h => (by cases h), fun a' h => (by cases h; exact ok),
+    fun n h => (by cases h), limit_quiet old (by intro n h; cases h), fun r h => (by cases h),
+    fun n h => (by cases h), fun t r h => (by cases h), (by intro h; cases h)⟩
+
+/-- The error alert of an abort, right after its fatal error. -/
+theorem wireAllowed_abortAlert {e : Bool} {l : Option UInt32} {ws : List Tls.Ev} {a : UInt8}
+    (old : Tls.TraceOk e l ws) (clean : CleanWire ws) (open_ : OpenWire ws)
+    (error : Tls.Alert.IsError a) :
+    Tls.WireAllowed e l (ws ++ [.fatalError]) (.sendAlert ⟨2, a⟩) := by
+  have get : ∀ (i : Nat) (ev : Tls.Ev), (ws ++ [Tls.Ev.fatalError])[i]? = some ev →
+      ws[i]? = some ev ∨ ev = Tls.Ev.fatalError := by
+    intro i ev h
+    rcases Tls.getElem?_snoc h with ⟨_, h⟩ | ⟨_, rfl⟩
+    · exact Or.inl h
+    · exact Or.inr rfl
+  refine ⟨?_, ?_, ?_, fun h => (by cases h), fun _ _ => Or.inr ⟨_, rfl, error⟩, fun r h => (by cases h),
+    ?_, fun n h => (by cases h), ?_, fun r h => (by cases h), fun n h => (by cases h),
+    fun t r h => (by cases h), (by intro h; cases h)⟩
+  · intro i b h err
+    rcases get i _ h with h | h
+    · exact absurd err (clean.1 i b h)
+    · cases h
+  · intro i b h err
+    rcases get i _ h with h | h
+    · exact absurd err (clean.2.1 i b h)
+    · cases h
+  · intro i b h close
+    rcases get i _ h with h | h
+    · exact absurd close (open_ i b h)
+    · cases h
+  · intro b h
+    cases h
+    refine ⟨fun _ => rfl, Or.inr rfl⟩
+  · intro m h
+    rw [earlyAppDataBytes_append, earlyAppDataBytes_append, earlyAppDataBytes_quiet [_]
+      (by intro ev m n h; simp at m; subst m; cases h), earlyAppDataBytes_quiet [_]
+      (by intro ev m n h; simp at m; subst m; cases h)]
+    simp only [ite_self, Nat.add_zero]
+    exact old.2.2.2.2.2.2.2.2.2.1 m h
+
+/-! ## Pushing observations -/
+
+/-- One observation other than received data, given its own clause and its
+wire rule against the old wire history. -/
+theorem _root_.Tls.TraceFacts.pushPlain {cfg : Config} {fixed : ClientHello → Bool × Option UInt32}
+    {tr : List Tls.RuntimeStep} (facts : Tls.TraceFacts (fromServerOf cfg) fixed tr)
+    (s : List Bytes) (o : Obs) (notData : o ≠ .receiveData)
+    (notDeliver : ∀ r, o.event ≠ .deliverApplicationData r)
+    (local_ : ∀ tc client, Tls.RuntimeLocal (fromServerOf cfg) tc client
+      (tr ++ [⟨o.event, s⟩]) tr.length ⟨o.event, s⟩)
+    (wire : ∀ early limit, Tls.Compat early limit fixed (tr ++ [⟨o.event, s⟩]) →
+      Tls.TraceOk early limit (Tls.runtimeWireEvents (fromServerOf cfg) tr) →
+      ∀ ev, o.event.wireEvent (fromServerOf cfg) = some ev →
+        Tls.WireAllowed early limit (Tls.runtimeWireEvents (fromServerOf cfg) tr) ev) :
+    Tls.TraceFacts (fromServerOf cfg) fixed (push s tr o) := by
+  rw [push_single s tr o notData]
+  refine facts.snoc local_ (fun r h => absurd h (notDeliver r)) ?_
+  intro early limit compat ev h
+  rw [wireOf_plain (by simpa using notDeliver)] at h
+  exact wire early limit compat (facts.wire early limit compat.of_snoc) ev h
+
+theorem wireOfTrace_push {cfg : Config} {fixed : ClientHello → Bool × Option UInt32}
+    {tr : List Tls.RuntimeStep} (facts : Tls.TraceFacts (fromServerOf cfg) fixed tr)
+    (s : List Bytes) (o : Obs) (notData : o ≠ .receiveData)
+    (notDeliver : ∀ r, o.event ≠ .deliverApplicationData r) :
+    wireOfTrace cfg (push s tr o) =
+      wireOfTrace cfg tr ++ (o.event.wireEvent (fromServerOf cfg)).toList := by
+  rw [push_single s tr o notData]
+  unfold wireOfTrace
+  rw [Tls.runtimeWireEvents_snoc _ _ facts.ordered, wireOf_plain (by simpa using notDeliver)]
+
+theorem hist_push (s : List Bytes) (tr : List Tls.RuntimeStep) (o : Obs)
+    (notData : o ≠ .receiveData) :
+    hist (push s tr o) = hist tr ++ (match o with | .handshake e => [e] | _ => []) := by
+  rw [push_single s tr o notData]
+  unfold hist
+  rw [Tls.runtimeHistory_snoc]
+  cases o <;> rfl
+
+/-- RFC 8446 section 6.2: a fatal abort appends the fatal error, the error
+alert when it can still be sent, and the write close, and ends erased. -/
+theorem AbortL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+    {effects : List Effect} {obs : List Obs} {tr : List Tls.RuntimeStep}
+    (agree : Agree w k cfg c tr) (running : c.failed = false) (error : Tls.Alert.IsError a)
+    (abort : AbortL w k cfg c a d effects obs) :
+    d = erase c ∧ Agree w k cfg d (pushAll [] tr obs) := by
+  have clean := agree.cleanWire running
+  have noFail := no_fails_of_running agree running
+  have plainLocal : ∀ (tr' : List Tls.RuntimeStep) (o : Obs), (o = .fatal ∨ o = .closeWrite ∨
+      ∃ b, o = .sendAlert b) → ∀ tc client, Tls.RuntimeLocal (fromServerOf cfg) tc client
+        (tr' ++ [⟨o.event, []⟩]) tr'.length ⟨o.event, []⟩ := by
+    intro tr' o kind tc client
+    apply runtimeLocal_plain _ (fun _ => rfl)
+    rcases kind with rfl | rfl | ⟨b, rfl⟩
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨b, rfl⟩)))
+  have fatalFacts := agree.facts.pushPlain [] .fatal (by intro h; cases h) (by intro r h; cases h)
+    (plainLocal tr .fatal (Or.inl rfl)) (by
+      intro early limit _ old ev h
+      cases h
+      exact wireAllowed_passive old clean (fun h => h) (by intro h; cases h) (by intro r h; cases h)
+        (by intro n h; cases h) (by intro t r h; cases h))
+  have fatalWire := wireOfTrace_push agree.facts [] .fatal (by intro h; cases h)
+    (by intro r h; cases h)
+  have fatalAt : (wireOfTrace cfg (push [] tr .fatal))[(wireOfTrace cfg tr).length]? =
+      some .fatalError := by
+    rw [fatalWire]; simp [Obs.event, Tls.RuntimeEvent.wireEvent]
+  have fatalLength : (wireOfTrace cfg tr).length < (wireOfTrace cfg (push [] tr .fatal)).length := by
+    rw [fatalWire]; simp [Obs.event, Tls.RuntimeEvent.wireEvent]
+  have compatTr : ∀ {early limit} (o1 o2 : Obs), o1 ≠ .receiveData → o2 ≠ .receiveData →
+      Tls.Compat early limit (fixedBy w cfg) (push [] (push [] tr o1) o2) →
+      Tls.Compat early limit (fixedBy w cfg) tr := by
+    intro early limit o1 o2 n1 n2 compat
+    rw [push_single _ _ _ n2, push_single _ _ _ n1] at compat
+    exact compat.of_snoc.of_snoc
+  have compat1 : ∀ {early limit} (o1 : Obs), o1 ≠ .receiveData →
+      Tls.Compat early limit (fixedBy w cfg) (push [] tr o1) →
+      Tls.Compat early limit (fixedBy w cfg) tr := by
+    intro early limit o1 n1 compat
+    rw [push_single _ _ _ n1] at compat
+    exact compat.of_snoc
+  have closeAfter : ∀ (tr' : List Tls.RuntimeStep),
+      Tls.TraceFacts (fromServerOf cfg) (fixedBy w cfg) tr' →
+      (∃ i, i < (wireOfTrace cfg tr').length ∧ (wireOfTrace cfg tr')[i]? = some .fatalError) →
+      Tls.TraceFacts (fromServerOf cfg) (fixedBy w cfg) (push [] tr' .closeWrite) := by
+    intro tr' facts reason
+    refine facts.pushPlain [] .closeWrite (by intro h; cases h) (by intro r h; cases h)
+      (plainLocal tr' .closeWrite (Or.inr (Or.inl rfl))) ?_
+    intro early limit _ old ev h
+    cases h
+    exact wireAllowed_close old (Or.inl reason)
+  cases abort with
+  | alert =>
+    rename_i open_ _
+    refine ⟨rfl, ?_⟩
+    have open' := agree.openWire running open_
+    have alertFacts := fatalFacts.pushPlain [] (.sendAlert ⟨2, a⟩) (by intro h; cases h)
+      (by intro r h; cases h) (plainLocal _ _ (Or.inr (Or.inr ⟨_, rfl⟩))) (by
+        intro early limit compat _ ev h
+        cases h
+        have base := agree.facts.wire early limit compat.of_snoc.of_snoc
+        have allowed := wireAllowed_abortAlert base clean open' error
+        simpa [push, Obs.steps, wireOfTrace, Obs.event, Tls.RuntimeEvent.wireEvent,
+          Tls.runtimeWireEvents_snoc _ _ agree.facts.ordered, Tls.wireOf] using allowed)
+    have alertWire := wireOfTrace_push fatalFacts [] (.sendAlert ⟨2, a⟩) (by intro h; cases h)
+      (by intro r h; cases h)
+    have closeFacts := closeAfter _ alertFacts ⟨(wireOfTrace cfg tr).length, by
+        rw [alertWire]; simp only [List.length_append]; omega,
+      by rw [alertWire, List.getElem?_append_left fatalLength]; exact fatalAt⟩
+    exact Agree.erase c closeFacts
+  | closed =>
+    exact ⟨rfl, Agree.erase c fatalFacts⟩
+  | exhausted =>
+    refine ⟨rfl, Agree.erase c (closeAfter _ fatalFacts ⟨_, fatalLength, fatalAt⟩)⟩
+
 end
 
 end TlsEngine
