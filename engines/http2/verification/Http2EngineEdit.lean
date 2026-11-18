@@ -129,4 +129,324 @@ theorem tally_up_spec (t : Table) (pre post : List Usize) (s : Usize)
     · show l4.val = _; rw [g4, hl4v]
     · show t.ending.val = _; rw [g5, hen]; simp [he]
 
+/-! ## The default record -/
+
+theorem dec_u64 (v w : U64) : decide (v = w) = decide (v.val = w.val) :=
+  decide_eq_decide.mpr ⟨fun h => h ▸ rfl, UScalar.eq_of_val_eq⟩
+
+theorem dec_i64 (v w : I64) : decide (v = w) = decide (v.val = w.val) :=
+  decide_eq_decide.mpr ⟨fun h => h ▸ rfl, IScalar.eq_of_val_eq⟩
+
+/-- `Stream::is_default` is the spec's test against `{}`. -/
+theorem is_default_spec (r : RecordOf) :
+    fictionet_engine_http2.streams.Stream.is_default r = ok (decide (stream r = {})) := by
+  unfold fictionet_engine_http2.streams.Stream.is_default
+  have hw : fictionet_engine_http2.streams.INITIAL_WINDOW = 65535#i64 := by
+    unfold fictionet_engine_http2.streams.INITIAL_WINDOW; rfl
+  cases hs : r.state <;>
+    simp [hs, stream, state, idle_spec, idleS, hw, Http2EngineView.optional, InitialWindow,
+      Http2.defaultWindow]
+  cases hp : r.send_phase <;> cases hq : r.recv_phase <;>
+    simp [fictionet_engine_http2.streams.Phase.initial, phase, dec_u64, dec_i64]
+  rw [Bool.eq_iff_iff]
+  simp only [Bool.and_eq_true]
+  constructor <;> intro h <;> simp_all
+
+
+/-! ## One record replaced -/
+
+/-- `t'` is `t` with the record in slot `s` replaced by `v`; the kept
+counts may differ. -/
+structure Replaced (t t' : Table) (s : Usize) (v : RecordOf) : Prop where
+  ids : t'.ids = t.ids
+  content : t'.content = t.content
+  orderSame : t'.order = t.order
+  count : t'.count = t.count
+  free : t'.free = t.free
+  freeCount : t'.free_count = t.free_count
+  server : t'.server = t.server
+  records : t'.records.val = t.records.val.set s.val v
+
+theorem Replaced.order_eq {t t' : Table} {s : Usize} {v : RecordOf} (h : Replaced t t' s v) :
+    order t' = order t := by
+  simp [order, h.orderSame, h.count]
+
+theorem Replaced.idOf_eq {t t' : Table} {s : Usize} {v : RecordOf} (h : Replaced t t' s v) :
+    idOf t' = idOf t := by
+  funext r; simp [idOf, h.ids]
+
+theorem Replaced.heldOf_eq {t t' : Table} {s : Usize} {v : RecordOf} (h : Replaced t t' s v) :
+    heldOf t' = heldOf t := by
+  funext r; simp [heldOf, h.content]
+
+theorem Replaced.slotOf_eq {t t' : Table} {s : Usize} {v : RecordOf} (h : Replaced t t' s v) :
+    slotOf t' = slotOf t := by
+  funext k; simp [slotOf, h.order_eq, h.idOf_eq]
+
+/-- A replacement after a replacement of the same slot. -/
+theorem Replaced.trans {t t1 t2 : Table} {s : Usize} {v w : RecordOf} (h1 : Replaced t t1 s v)
+    (h2 : Replaced t1 t2 s w) : Replaced t t2 s w :=
+  ⟨by rw [h2.ids, h1.ids], by rw [h2.content, h1.content], by rw [h2.orderSame, h1.orderSame],
+    by rw [h2.count, h1.count], by rw [h2.free, h1.free], by rw [h2.freeCount, h1.freeCount],
+    by rw [h2.server, h1.server], by rw [h2.records, h1.records, List.set_set]⟩
+
+/-- A table that only recounted is a replacement of a slot by its own record. -/
+theorem replaced_of_counts {t t' : Table} (h : CountsOnly t t') (s : Usize)
+    (hs : s.val < t.records.val.length) : Replaced t t' s t.records.val[s.val] := by
+  obtain ⟨hi, hr, hc, ho, hn, hf, hfc, hsv⟩ := h
+  exact ⟨hi, hc, ho, hn, hf, hfc, hsv, by rw [hr, List.set_getElem_self]⟩
+
+/-- Counts over slots other than `s` do not read the record in `s`. -/
+theorem counted_set {t t' : Table} {L : List Usize} {s : Usize} {v : RecordOf}
+    (hrep : Replaced t t' s v) (h1 : t'.active_local = t.active_local)
+    (h2 : t'.active_remote = t.active_remote) (h3 : t'.reserved_remote = t.reserved_remote)
+    (h4 : t'.live = t.live) (h5 : t'.ending = t.ending)
+    (hc : CountedOver t L) (hn : s ∉ L) : CountedOver t' L := by
+  have hh : ∀ p, ∀ r ∈ L, holds t' p r = holds t p r := by
+    intro p r hr
+    have hne : r.val ≠ s.val := fun e => hn (by rw [← UScalar.eq_of_val_eq e]; exact hr)
+    simp [holds, hrep.records, List.getElem?_set_ne (Ne.symm hne)]
+  have hi := hrep.idOf_eq
+  have hsv := hrep.server
+  obtain ⟨c1, c2, c3, c4, c5⟩ := hc
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [h1, c1]; congr 1; apply List.filter_congr; intro r hr
+    simp only [activeLocalS, hh _ r hr, hi, hsv]
+  · rw [h2, c2]; congr 1; apply List.filter_congr; intro r hr
+    simp only [activeRemoteS, hh _ r hr, hi, hsv]
+  · rw [h3, c3]; congr 1; apply List.filter_congr; intro r hr; exact (hh _ r hr).symm
+  · rw [h4, c4]; congr 1; apply List.filter_congr; intro r hr; exact (hh _ r hr).symm
+  · rw [h5, c5]; congr 1; apply List.filter_congr; intro r hr; exact (hh _ r hr).symm
+
+theorem record_mut_spec (t : Table) (s : Usize) (hs : s.val < t.records.val.length) :
+    fictionet_engine_http2.streams.Streams.record_mut t s =
+      ok (t.records.val[s.val], fun v => { t with records := alloc.vec.Vec.set t.records s v }) := by
+  unfold fictionet_engine_http2.streams.Streams.record_mut
+  simp [index_mut_ok _ _ hs]
+
+theorem replaced_set (t : Table) (s : Usize) (v : RecordOf) :
+    Replaced t { t with records := alloc.vec.Vec.set t.records s v } s v :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [alloc.vec.Vec.set_val_eq]⟩
+
+/-! ## `edit` -/
+
+/-- `Lookup`'s reading of a stored record: a skipped idle identifier is
+closed (RFC 9113 section 5.1.1). -/
+def lookupR (high id : Nat) (r : RecordOf) : RecordOf :=
+  if idleS r.state = true ∧ id ≤ high then { r with state := .Closed } else r
+
+/-- The high-water mark of the side that initiates `id`. -/
+def highOf (x : Conn B) (id : Nat) : Nat :=
+  if localOf x.streams.server id then x.local_high.val else x.remote_high.val
+
+theorem local_id_spec (bytes : B → List UInt8) (h : Represents bytes x a) (id : U32) :
+    fictionet_engine_http2.Http2.local_id x id = ok (localOf x.streams.server id.val) := by
+  unfold fictionet_engine_http2.Http2.local_id
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (U32.rem_spec id (y := 2#u32) (by decide))
+  have hv : i.val = id.val % 2 := by simpa using hiv
+  have hone : (i = 1#u32) ↔ id.val % 2 = 1 := by
+    constructor
+    · intro e; rw [e] at hv; simp at hv; omega
+    · intro e; apply UScalar.eq_of_val_eq; simp; omega
+  have hsv := h.server
+  simp only [hi, bind_ok]
+  cases hr : x.role <;> simp [hr, Http2EngineView.role] at hsv <;> simp [localOf, hsv, hone]
+
+theorem high_spec (bytes : B → List UInt8) (h : Represents bytes x a) (id : U32) :
+    ∃ hi : U32, fictionet_engine_http2.Http2.high x id = ok hi ∧ hi.val = highOf x id.val := by
+  unfold fictionet_engine_http2.Http2.high
+  rw [local_id_spec bytes h id]
+  simp only [bind_ok, highOf]
+  split <;> exact ⟨_, rfl, rfl⟩
+
+/-- A stored slot: its position, the slots before and after it. -/
+theorem split_at (t : Table) (hs : Slots t) (pos : Usize) (id : Nat) (hf : Found t id (.At pos)) :
+    ∃ s pre post, order t = pre ++ s :: post ∧ pre.length = pos.val ∧ s ∈ order t ∧
+      t.order.val[pos.val]? = some s ∧ idOf t s = id ∧ slotOf t id = some s := by
+  obtain ⟨s, hos, hs', hid, hslot⟩ := at_slot t hs id pos hf
+  have hlt : pos.val < (order t).length := (List.getElem?_eq_some_iff.mp hos).1
+  have hget : (order t)[pos.val] = s := (List.getElem?_eq_some_iff.mp hos).2
+  refine ⟨s, (order t).take pos.val, (order t).drop (pos.val + 1), ?_, ?_,
+    List.mem_of_getElem? hos, hs', hid, hslot⟩
+  · conv_lhs => rw [← List.take_append_drop pos.val (order t)]
+    rw [List.drop_eq_getElem_cons hlt, hget]
+  · simp; omega
+
+/-- `edit(at)` on the record stored for `id` at position `at`: it leaves
+the counts and is read as `Lookup` reads it. -/
+theorem edit_spec (bytes : B → List UInt8) (h : Represents bytes x a) (pos : Usize) (id : Nat)
+    (hf : Found x.streams id (.At pos)) :
+    ∃ s pre post t1, ∃ hs : s.val < x.streams.records.val.length,
+      order x.streams = pre ++ s :: post ∧ s ∈ order x.streams ∧ idOf x.streams s = id ∧
+      fictionet_engine_http2.Http2.edit x pos = ok (s, { x with streams := t1 }) ∧
+      Replaced x.streams t1 s (lookupR (highOf x id) id x.streams.records.val[s.val]) ∧
+      CountedOver t1 (pre ++ post) := by
+  obtain ⟨s, pre, post, hord, -, hm, hos, hid, -⟩ := split_at x.streams h.slots pos id hf
+  have hlen := order_mem_lt x.streams h.slots s hm
+  have hs : s.val < x.streams.records.val.length := by rw [h.slots.records]; exact hlen
+  have hi : s.val < x.streams.ids.val.length := by rw [h.slots.ids]; exact hlen
+  have hat : pos.val < x.streams.order.val.length := (List.getElem?_eq_some_iff.mp hos).1
+  have hc := h.counted
+  rw [hord] at hc
+  obtain ⟨t0, ht0, hco, hc0⟩ := tally_down_spec x.streams pre post s hs hi hc
+  have hv0 : Replaced x.streams t0 s x.streams.records.val[s.val] := replaced_of_counts hco s hs
+  obtain ⟨hi0, hr0, -, -, -, -, -, -⟩ := hco
+  have hs0 : s.val < t0.records.val.length := by rw [hr0]; exact hs
+  obtain ⟨hi32, hhi, hhiv⟩ := high_spec bytes h (x.streams.ids.val[s.val])
+  have hidv : x.streams.ids.val[s.val].val = id := by rw [← hid, idOf_at _ _ hi]
+  rw [hidv] at hhiv
+  have hrec : t0.records.val[s.val] = x.streams.records.val[s.val] := by simp [hr0]
+  have ndall : ((order x.streams ++ freeSlots x.streams).map (·.val)).Nodup :=
+    h.slots.partition.nodup_iff.mpr List.nodup_range
+  have nd : (order x.streams).Nodup :=
+    (List.Nodup.of_map _ ndall).sublist (List.sublist_append_left _ _)
+  rw [hord] at nd
+  have hnd : s ∉ pre ++ post := by
+    intro hmem
+    rw [List.nodup_middle] at nd
+    exact (List.nodup_cons.mp nd).1 hmem
+  have hat' : x.streams.order.val[pos.val] = s := (List.getElem?_eq_some_iff.mp hos).2
+  refine ⟨s, pre, post,
+    { t0 with records := (alloc.vec.Vec.set t0.records s (lookupR (highOf x id) id x.streams.records.val[s.val])) },
+    hs, hord, hm, hid, ?_,
+    hv0.trans (replaced_set t0 s _), counted_set (replaced_set t0 s _) rfl rfl rfl rfl rfl hc0 hnd⟩
+  unfold fictionet_engine_http2.Http2.edit fictionet_engine_http2.streams.Streams.slot
+    fictionet_engine_http2.streams.Streams.id fictionet_engine_http2.streams.Streams.begin
+  simp only [index_ok _ _ hat, hat', index_ok _ _ hi, hhi, ht0, record_mut_spec t0 s hs0, hrec,
+    idle_spec, bind_ok]
+  by_cases hcond : idleS x.streams.records.val[s.val].state = true ∧ id ≤ highOf x id
+  · have hle : x.streams.ids.val[s.val] ≤ hi32 := by
+      rw [UScalar.le_equiv, hidv, hhiv]; exact hcond.2
+    simp [hcond.1, hle, lookupR, hcond]
+  · have hl : lookupR (highOf x id) id x.streams.records.val[s.val] =
+        x.streams.records.val[s.val] := by simp [lookupR, hcond]
+    rw [hl]
+    simp
+    intro hidle hle
+    exact absurd ⟨hidle, by omega⟩ hcond
+
+
+/-! ## `finish` -/
+
+/-- `finish(at, slot)` on a record that is not the default one: it rejoins
+the counts. -/
+theorem finish_spec (t : Table) (pos s : Usize) (pre post : List Usize)
+    (hs : s.val < t.records.val.length) (hi : s.val < t.ids.val.length)
+    (hnd : stream t.records.val[s.val] ≠ {})
+    (hc : CountedOver t (pre ++ post)) (hb : (pre ++ post).length + 1 ≤ Usize.max) :
+    ∃ t', fictionet_engine_http2.streams.Streams.finish t pos s = ok t' ∧ CountsOnly t t' ∧
+      CountedOver t' (pre ++ s :: post) := by
+  obtain ⟨t', ht', hco, hc'⟩ := tally_up_spec t pre post s hs hi hc hb
+  refine ⟨t', ?_, hco, hc'⟩
+  unfold fictionet_engine_http2.streams.Streams.finish
+  simp [index_ok _ _ hs, is_default_spec, hnd, ht']
+
+/-! ## `Lookup` through the relation -/
+
+theorem lookupR_stream (high id : Nat) (r : RecordOf) :
+    stream (lookupR high id r) =
+      (if (stream r).state == .idle && decide (id ≤ high) then { stream r with state := .closed }
+       else stream r) := by
+  unfold lookupR
+  by_cases hh : id ≤ high <;> cases hs : r.state <;> simp [hs, hh, stream, state, idleS]
+
+/-- RFC 9113 section 5.1.1 (`Lookup`) of a stored identifier is `edit`'s
+reading of its record. -/
+theorem lookup_at (bytes : B → List UInt8) (h : Represents bytes x a) (s : Usize)
+    (hm : s ∈ order x.streams) (hs : s.val < x.streams.records.val.length) :
+    Lookup a.engine (idOf x.streams s) =
+      stream (lookupR (highOf x (idOf x.streams s)) (idOf x.streams s) x.streams.records.val[s.val]) := by
+  have hget : a.engine.streams (idOf x.streams s) = stream x.streams.records.val[s.val] := by
+    rw [h.records.2, slotOf_eq x.streams h.slots s hm]
+    simp [recordOf_at _ _ hs]
+  rw [lookupR_stream]
+  unfold Lookup highOf
+  rw [hget, local_eq h, h.localHigh, h.remoteHigh]
+
+/-! ## The relation after `Put` -/
+
+/-- The relation holds after the record stored for `id` (in slot `s`) is
+replaced by `v`, which is not the default record and whose content the
+spec keeps (a failed stream holds none). The spec's `Put`. -/
+theorem represents_put (bytes : B → List UInt8) (h : Represents bytes x a) (s : Usize)
+    (hm : s ∈ order x.streams) (t' : Table) (v : RecordOf) (hrep : Replaced x.streams t' s v)
+    (hc : CountedOver t' (order x.streams)) (hnd : stream v ≠ {})
+    (hfail : v.failed = true → a.content (idOf x.streams s) = []) :
+    Represents bytes { x with streams := t' }
+      { a with engine := Put a.engine (idOf x.streams s) (stream v) } := by
+  have hord := hrep.order_eq
+  have hid := hrep.idOf_eq
+  have hheld := hrep.heldOf_eq
+  have hslot := hrep.slotOf_eq
+  have hlen := order_mem_lt x.streams h.slots s hm
+  have hs : s.val < x.streams.records.val.length := by rw [h.slots.records]; exact hlen
+  have hrec : ∀ r : Usize, recordOf t' r = if r = s then stream v else recordOf x.streams r := by
+    intro r
+    by_cases e : r = s
+    · subst e; simp [recordOf, hrep.records, List.getElem?_set_self hs]
+    · have hne : r.val ≠ s.val := fun q => e (UScalar.eq_of_val_eq q)
+      simp [recordOf, hrep.records, List.getElem?_set_ne (Ne.symm hne), e]
+  have hslots : Slots t' := by
+    obtain ⟨s1, s2, s3, s4, s5, s6, s7⟩ := h.slots
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [hrep.ids, hrep.orderSame]; exact s1
+    · rw [hrep.records, List.length_set, hrep.orderSame]; exact s2
+    · rw [hrep.content, hrep.orderSame]; exact s3
+    · rw [hrep.free, hrep.orderSame]; exact s4
+    · rw [hrep.count, hrep.freeCount, hrep.orderSame]; exact s5
+    · have hf : freeSlots t' = freeSlots x.streams := by
+        simp [freeSlots, hrep.free, hrep.freeCount]
+      rw [hord, hf, hrep.orderSame]; exact s6
+    · rw [hord, hid]; exact s7
+  obtain ⟨⟨m, hmf⟩, hget⟩ := h.records
+  refine { h with
+    slots := hslots
+    counted := by rw [hord]; exact hc
+    server := by rw [hrep.server]; exact h.server
+    records := ?_
+    nondefault := ?_
+    named := ?_
+    tableRoom := by rw [hrep.orderSame]; exact h.tableRoom
+    content := ?_
+    arena := by rw [hord, hheld]; exact h.arena
+    contentBytes := by rw [hord, hheld]; exact h.contentBytes
+    failedEmpty := ?_ }
+  · refine ⟨?_, ?_⟩
+    · show ∃ m', (a.engine.streams.put (idOf x.streams s) (stream v)) = Records.finite m'
+      rw [hmf]; exact ⟨_, rfl⟩
+    · intro k
+      show (a.engine.streams.put (idOf x.streams s) (stream v)) k = _
+      rw [Records.get_put, hslot, hget]
+      by_cases e : k = idOf x.streams s
+      · subst e
+        rw [slotOf_eq x.streams h.slots s hm]
+        simp [hrec]
+      · simp only [e, ↓reduceIte]
+        cases hk : slotOf x.streams k with
+        | none => rfl
+        | some r =>
+          have hr := slotOf_some x.streams k r hk
+          have hne : r ≠ s := fun q => e (by rw [← hr.2, q])
+          simp [hrec, hne]
+  · intro r hr
+    rw [hord] at hr
+    rw [hrec]
+    split
+    · exact hnd
+    · exact h.nondefault r hr
+  · intro r hr
+    rw [hord] at hr
+    rw [hid, hrep.server]
+    exact h.named r hr
+  · obtain ⟨hcf, hcg⟩ := h.content
+    refine ⟨hcf, fun k => ?_⟩
+    rw [hslot, hheld]; exact hcg k
+  · intro k hk
+    rw [lookup_failed] at hk
+    show a.content k = []
+    simp only [Put, Records.get_put] at hk
+    split at hk
+    · rename_i e; subst e; exact hfail hk
+    · exact h.failedEmpty k (by rw [lookup_failed]; exact hk)
+
 end Http2EngineEdit
