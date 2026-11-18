@@ -2,6 +2,9 @@ import Lake
 open Lake DSL
 
 require protoMptcpSpec from "../../../protocols/mptcp/verification/spec"
+require protoMptcp from "../../../protocols/mptcp/verification"
+require protoTcp from "../../../protocols/tcp/verification"
+require codecMeaning from "../../../codec/verification/meaning"
 require tcpSpec from "../../tcp/verification"
 require admissionSpec from "../../../core/verification/admission-spec"
 
@@ -30,3 +33,8 @@ package mptcpProofs where
 -- Where MPTCP's own promotion and wire residue agree with the shared serial
 -- arithmetic, and where (the antipode) they do not. Nothing imports it.
 @[default_target] lean_lib MptcpSerialEquivalence
+
+@[default_target] lean_lib FictionetEngineMptcp
+
+@[default_target] lean_lib MptcpRustProofs where
+  globs := #[.submodules `MptcpRustProofs]

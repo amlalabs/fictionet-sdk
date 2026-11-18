@@ -12,6 +12,7 @@ members = [
     "engines",
     "engines/udp",
     "engines/link",
+    "engines/mptcp",
     "engines/modbus",
     "engines/http1",
     "engines/tcp",
