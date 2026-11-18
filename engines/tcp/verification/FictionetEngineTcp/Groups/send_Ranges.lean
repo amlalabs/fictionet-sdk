@@ -29,5 +29,8 @@ structure send.Ranges (B : Type _) (SLOTS : Std.Usize) where
   skip : Std.Usize
   base : Std.U64
   bytes : Std.U64
+  gather : alloc.vec.Vec Std.U8
+  gather_head : Std.Usize
+  gathered : Std.Usize
 
 end fictionet_engine_tcp

@@ -5,7 +5,9 @@
 //! `Sent.data`. Here every accepted octet stays in the range the
 //! application wrote it in, until it is acknowledged; a descriptor names
 //! positions, and a segment's payload is cut from the ranges without
-//! copying.
+//! copying. Once every range slot is taken, later writes are copied into
+//! one gather ring, allocated at setup, that follows the ranges; segments
+//! cut from it are copied out.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -14,8 +16,9 @@ use fictionet_core::byte_stream::octets::Octets;
 use crate::control::{min64, sub0};
 use crate::types::{Payload, Services};
 
-/// The application's write ranges, oldest first, holding every octet from
-/// `base` that is sent and not acknowledged or not yet sent.
+/// The application's write ranges, oldest first, then the gather ring,
+/// holding every octet from `base` that is sent and not acknowledged or
+/// not yet sent.
 pub struct Ranges<B, const SLOTS: usize> {
     slots: [Option<Octets<B>>; SLOTS],
     head: usize,
@@ -24,12 +27,18 @@ pub struct Ranges<B, const SLOTS: usize> {
     skip: usize,
     /// The position of the first retained octet.
     base: u64,
-    /// How many octets are retained.
+    /// How many octets are retained, in the ranges and the gather ring.
     bytes: u64,
+    /// The gather ring: `gathered` octets from index `gather_head`, the
+    /// newest retained octets, after every range.
+    gather: Vec<u8>,
+    gather_head: usize,
+    gathered: usize,
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> {
-    pub fn new() -> Self {
+    /// Empty ranges with a gather ring of `capacity` octets.
+    pub fn new(capacity: usize) -> Self {
         Self {
             slots: core::array::from_fn(|_| None),
             head: 0,
@@ -37,6 +46,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
             skip: 0,
             base: 0,
             bytes: 0,
+            gather: vec![0; capacity],
+            gather_head: 0,
+            gathered: 0,
         }
     }
 
@@ -50,9 +62,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
         self.base
     }
 
-    /// Whether another range can be accepted.
-    pub fn has_room(&self) -> bool {
-        self.len < SLOTS
+    /// How many retained octets are in the gather ring.
+    #[cfg(test)]
+    pub fn gathered(&self) -> usize {
+        self.gathered
+    }
+
+    /// How many retained octets are in the ranges, before the gather ring.
+    fn ranged(&self) -> u64 {
+        self.bytes - self.gathered as u64
     }
 
     /// The slot `j` places after the head.
@@ -82,6 +100,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
         self.skip = 0;
         self.base = base;
         self.bytes = 0;
+        self.gather_head = 0;
+        self.gathered = 0;
     }
 
     /// Moves the positions so that the first retained octet is at `base`.
@@ -90,56 +110,61 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
         self.base = base;
     }
 
-    /// Accepts a range after the newest. An empty range takes no slot.
+    /// Accepts a write after the newest retained octet: in a range slot of
+    /// its own, without copying, while a slot is free and the gather ring
+    /// is empty; otherwise copied into the gather ring. Refused only when
+    /// the gather ring cannot hold it. An empty write takes nothing.
     pub fn push(&mut self, octets: Octets<B>) -> Result<(), Octets<B>> {
         let size = octets.len();
         if size == 0 {
             return Ok(());
         }
-        if self.len >= SLOTS {
+        if (self.gathered == 0) & (self.len < SLOTS) {
+            let at = self.slot(self.len);
+            self.slots[at] = Some(octets);
+            self.len += 1;
+            self.bytes += size as u64;
+            return Ok(());
+        }
+        let capacity = self.gather.len();
+        if size > capacity - self.gathered {
             return Err(octets);
         }
-        let at = self.slot(self.len);
-        self.slots[at] = Some(octets);
-        self.len += 1;
+        let tail = ring_index(self.gather_head, self.gathered, capacity);
+        let first = min64(size as u64, (capacity - tail) as u64) as usize;
+        let wrote = copy_into(&mut self.gather, tail, octets.bytes(), 0, first);
+        let _ = copy_into(&mut self.gather, 0, octets.bytes(), wrote, size - wrote);
+        self.gathered += size;
         self.bytes += size as u64;
         Ok(())
     }
 
-    /// Frees a slot by copying the two newest ranges into one buffer the
-    /// world gives. Every octet keeps its position. Returns whether a slot
-    /// was freed.
-    pub fn merge_newest<S: Services<B>>(&mut self, services: &mut S) -> bool {
-        if self.len < 2 {
-            return false;
-        }
-        let j = self.len - 2;
-        let offset = if j == 0 { self.skip } else { 0 };
-        let older = self.range_len(j) - offset;
-        let newer = self.range_len(j + 1);
-        let mut buffer = services.buffer(older + newer);
-        let at = self.slot(j);
-        let next = self.slot(j + 1);
-        let wrote = match &self.slots[at] {
-            Some(octets) => copy_into(buffer.as_mut(), 0, octets.bytes(), offset, older),
-            None => 0,
-        };
-        let _ = match &self.slots[next] {
-            Some(octets) => copy_into(buffer.as_mut(), wrote, octets.bytes(), 0, newer),
-            None => 0,
-        };
-        self.slots[at] = Some(Octets::new(buffer));
-        let _ = self.slots[next].take();
-        self.len -= 1;
-        if j == 0 {
-            self.skip = 0;
-        }
-        true
+    /// Copies `count` octets of the gather ring, from its `from`th, into
+    /// `out` at `at`. Returns how many it copied.
+    fn gather_into(&self, out: &mut [u8], at: usize, from: usize, count: usize) -> usize {
+        let capacity = self.gather.len();
+        let start = ring_index(self.gather_head, from, capacity);
+        let first = min64(count as u64, (capacity - start) as u64) as usize;
+        let wrote = copy_into(out, at, &self.gather, start, first);
+        wrote + copy_into(out, at + wrote, &self.gather, 0, count - wrote)
     }
 
-    /// Releases every retained octet before `position`.
+    /// Releases every retained octet before `position`: whole ranges and
+    /// part of the oldest, then the front of the gather ring.
     pub fn release(&mut self, position: u64) {
-        while (self.bytes > 0) & (self.base < position) {
+        self.release_ranges(position);
+        if (self.len == 0) & (self.gathered > 0) & (self.base < position) {
+            let count = min64(self.gathered as u64, position - self.base) as usize;
+            self.gather_head = ring_index(self.gather_head, count, self.gather.len());
+            self.gathered -= count;
+            self.base += count as u64;
+            self.bytes -= count as u64;
+        }
+    }
+
+    /// `release`'s part over the ranges.
+    fn release_ranges(&mut self, position: u64) {
+        while (self.len > 0) & (self.base < position) {
             let whole = self.range_len(0);
             let left = whole - self.skip;
             let count = min64(left as u64, position - self.base) as usize;
@@ -186,11 +211,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
     }
 
     /// The octets at `[position, position + count)`. Text within one or two
-    /// ranges is shared with them; text across more is copied into one
-    /// buffer the world gives.
+    /// ranges is shared with them; text across more, or in the gather ring,
+    /// is copied into one buffer the world gives.
     pub fn span<S: Services<B>>(&self, position: u64, count: u64, services: &mut S) -> Payload<B> {
         if count == 0 {
             return Payload::empty();
+        }
+        if (position < self.base) | (count > self.bytes) {
+            return Payload::empty();
+        }
+        if position - self.base > self.bytes - count {
+            return Payload::empty();
+        }
+        if position - self.base + count > self.ranged() {
+            return self.gathered_span(position - self.base, count as usize, services);
         }
         let (j, offset) = match self.locate(position) {
             Some(found) => found,
@@ -241,11 +275,64 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
         }
         Payload::one(Octets::new(buffer))
     }
+
+    /// The `count` retained octets from the `from`th on, which end in the
+    /// gather ring, copied into one buffer the world gives: the part in the
+    /// ranges, then the part in the gather ring.
+    fn gathered_span<S: Services<B>>(
+        &self,
+        from: u64,
+        count: usize,
+        services: &mut S,
+    ) -> Payload<B> {
+        let mut buffer = services.buffer(count);
+        let ranged = self.ranged();
+        let mut written = 0usize;
+        if from < ranged {
+            written = self.ranges_into(buffer.as_mut(), from, (ranged - from) as usize);
+        }
+        let start = sub0(from, ranged) as usize;
+        let _ = self.gather_into(buffer.as_mut(), written, start, count - written);
+        Payload::one(Octets::new(buffer))
+    }
+
+    /// Copies the `count` retained octets of the ranges from the `from`th
+    /// on into the front of `out`. Returns how many it copied.
+    fn ranges_into(&self, out: &mut [u8], from: u64, count: usize) -> usize {
+        let mut written = 0usize;
+        let mut offset = from + self.skip as u64;
+        let mut j = 0usize;
+        while (written < count) & (j < self.len) {
+            let length = self.range_len(j) as u64;
+            if offset < length {
+                let at = self.slot(j);
+                written += match &self.slots[at] {
+                    Some(octets) => copy_into(
+                        out,
+                        written,
+                        octets.bytes(),
+                        offset as usize,
+                        count - written,
+                    ),
+                    None => 0,
+                };
+                offset = 0;
+            } else {
+                offset -= length;
+            }
+            j += 1;
+        }
+        written
+    }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Default for Ranges<B, SLOTS> {
-    fn default() -> Self {
-        Self::new()
+/// The index `count` places after `head` in a ring of `capacity`, for
+/// `head < capacity` and `count <= capacity`.
+fn ring_index(head: usize, count: usize, capacity: usize) -> usize {
+    if count >= capacity - head {
+        count - (capacity - head)
+    } else {
+        head + count
     }
 }
 

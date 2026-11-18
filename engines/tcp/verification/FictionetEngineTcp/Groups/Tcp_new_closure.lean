@@ -168,9 +168,10 @@ def Tcp.new
       let window ← receive.Window.new RECV RECV_WORDS
       let window1 ← receive.Window.reset window i3
       let sr ← send.SentRing.new SENT
+      let i4 ← lift (UScalar.cast .Usize config.send_capacity)
       let r ←
         send.Ranges.new SLOTS coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst i4
       let s ← send.Scoreboard.new SACK_WORDS
       let q ← fictionet_core.queue.Queue.new (types.IpOutput B) IPQ
       let q1 ← fictionet_core.queue.Queue.new (types.Notice B) USERQ

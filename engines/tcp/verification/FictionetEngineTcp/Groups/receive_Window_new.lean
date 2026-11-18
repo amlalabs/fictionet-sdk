@@ -31,6 +31,7 @@ def receive.Window.new
       bytes := v,
       held := v1,
       held_count := 0#u64,
+      runs := 0#u64,
       start := 0#u64,
       ready := 0#u64
     }

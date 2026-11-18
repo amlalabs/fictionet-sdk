@@ -14,6 +14,10 @@ unsafe_code = "forbid"
 fictionet-core = { path = "../../core" }
 fictionet-proto-tcp = { path = "../../protocols/tcp" }
 
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+
 [[bench]]
 name = "engine"
 harness = false

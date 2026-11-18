@@ -48,7 +48,7 @@ def receive.Window.clear_held
   if self.held_count > 0#u64
   then
     let v ← receive.Window.clear_held_loop WORDS self.held 0#usize
-    ok { self with held := v, held_count := 0#u64 }
+    ok { self with held := v, held_count := 0#u64, runs := 0#u64 }
   else ok self
 
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::reset]:

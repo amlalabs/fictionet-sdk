@@ -16,7 +16,7 @@ public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.rules_Tcp_report_count_loop
+public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Sent_after
@@ -29,7 +29,7 @@ public import FictionetEngineTcp.Groups.rules_Tcp_offered_window
 public import FictionetEngineTcp.Groups.rules_Tcp_react_ecn
 public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
 public import FictionetEngineTcp.Groups.send_Scoreboard_impl_count
-public import FictionetEngineTcp.Groups.send_Ranges_release_loop
+public import FictionetEngineTcp.Groups.send_Ranges_release_ranges_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_acked_text
 public import FictionetEngineTcp.Groups.send_SentRing_any_text
 @[expose] public section

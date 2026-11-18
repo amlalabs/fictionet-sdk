@@ -936,6 +936,8 @@ dependencies = [
 name = "fictionet-engine-tcp"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-core",
  "fictionet-proto-tcp",
 ]

@@ -3,15 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
-public import FictionetCore.Groups.byte_stream_octets_Short_new
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
-public import FictionetCore.Groups.piece_Piece_new
-public import FictionetCore.Groups.piece_Piece_truncate
-public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.send_Ranges
-public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Payload_one
-public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.send_copy_into
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,90 +37,6 @@ def send.Ranges.slot
   then self.head + j
   else j - room
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Ranges<B, SLOTS>}::copied]: loop 0:
-    Source: 'engines/tcp/src/send.rs' -/
-@[rust_loop]
-def send.Ranges.copied_loop
-  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (self : send.Ranges B SLOTS) (buffer : B) (written : Std.Usize)
-  (range : Std.Usize) («from» : Std.Usize) (total : Std.Usize) :
-  Result B
-  := do
-  if (written < total) && (range < self.len)
-  then
-    let «at» ←
-      send.Ranges.slot coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst self range
-    let o ← Array.index_usize self.slots «at»
-    let (buffer1, wrote) ←
-      match o with
-      | none => ok (buffer, 0#usize)
-      | some octets =>
-        do
-        let (s, as_mut_back) ← coreconvertAsMutBSliceU8Inst.as_mut buffer
-        let s1 ←
-          fictionet_core.byte_stream.octets.Octets.bytes
-            coreconvertAsRefBSliceU8Inst octets
-        let i ← total - written
-        let (wrote1, s2) ← send.copy_into s written s1 «from» i
-        let buffer2 := as_mut_back s2
-        ok (buffer2, wrote1)
-    let written1 ← written + wrote
-    let range1 ← range + 1#usize
-    send.Ranges.copied_loop coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst self buffer1 written1
-      range1 0#usize total
-  else ok buffer
-partial_fixpoint
-
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Ranges<B, SLOTS>}::copied]:
-    Source: 'engines/tcp/src/send.rs' -/
-def send.Ranges.copied
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B) (self : send.Ranges B SLOTS)
-  (j : Std.Usize) (offset : Std.Usize) (count : Std.U64) (services : S) :
-  Result ((types.Payload B) × S)
-  := do
-  let i ← lift (UScalar.cast .Usize count)
-  let (buffer, services1) ← typesServicesInst.buffer services i
-  let total ← lift (UScalar.cast .Usize count)
-  let buffer1 ←
-    send.Ranges.copied_loop coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst self buffer 0#usize j
-      offset total
-  let o ←
-    fictionet_core.byte_stream.octets.Octets.new coreconvertAsRefBSliceU8Inst
-      buffer1
-  let p ← types.Payload.one coreconvertAsRefBSliceU8Inst o
-  ok (p, services1)
-
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Ranges<B, SLOTS>}::part]:
-    Source: 'engines/tcp/src/send.rs' -/
-def send.Ranges.part
-  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (self : send.Ranges B SLOTS) (j : Std.Usize) (offset : Std.Usize)
-  (count : Std.Usize) :
-  Result (fictionet_core.byte_stream.octets.Octets B)
-  := do
-  let «at» ←
-    send.Ranges.slot coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst self j
-  let o ← Array.index_usize self.slots «at»
-  match o with
-  | none =>
-    let s ← fictionet_core.byte_stream.octets.Short.new
-    ok (fictionet_core.byte_stream.octets.Octets.Short s)
-  | some octets =>
-    let i ← offset + count
-    fictionet_core.byte_stream.octets.Octets.part coreconvertAsRefBSliceU8Inst
-      corecloneCloneInst octets offset i
-
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Ranges<B, SLOTS>}::range_len]:
     Source: 'engines/tcp/src/send.rs' -/
 def send.Ranges.range_len
@@ -147,118 +56,95 @@ def send.Ranges.range_len
     fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
       octets
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Ranges<B, SLOTS>}::locate]: loop 0:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Ranges<B, SLOTS>}::ranges_into]: loop 0:
     Source: 'engines/tcp/src/send.rs' -/
 @[rust_loop]
-def send.Ranges.locate_loop
+def send.Ranges.ranges_into_loop
   {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (a : Array (Option (fictionet_core.byte_stream.octets.Octets B)) SLOTS)
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize) (i3 : Std.U64)
-  (i4 : Std.U64) (offset : Std.U64) (j : Std.Usize) :
-  Result (Option (Std.Usize × Std.Usize))
+  (i4 : Std.U64) (v : alloc.vec.Vec Std.U8) (i5 : Std.Usize) (i6 : Std.Usize)
+  (out : Slice Std.U8) (count : Std.Usize) (written : Std.Usize)
+  (offset : Std.U64) (j : Std.Usize) :
+  Result (Std.Usize × (Slice Std.U8))
   := do
-  if j < i1
+  if (written < count) && (j < i1)
   then
-    let i5 ←
+    let i7 ←
       send.Ranges.range_len coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst
-        { slots := a, head := i, len := i1, skip := i2, base := i3, bytes := i4
+        {
+          slots := a,
+          head := i,
+          len := i1,
+          skip := i2,
+          base := i3,
+          bytes := i4,
+          gather := v,
+          gather_head := i5,
+          gathered := i6
         } j
-    let length ← lift (UScalar.cast .U64 i5)
-    if offset < length
-    then let i6 ← lift (UScalar.cast .Usize offset)
-         ok (some (j, i6))
-    else
-      let offset1 ← offset - length
-      let j1 ← j + 1#usize
-      send.Ranges.locate_loop coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst a i i1 i2 i3 i4 offset1
-        j1
-  else ok none
+    let length ← lift (UScalar.cast .U64 i7)
+    let (out1, written1, offset1) ←
+      if offset < length
+      then
+        do
+        let «at» ←
+          send.Ranges.slot coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst
+            {
+              slots := a,
+              head := i,
+              len := i1,
+              skip := i2,
+              base := i3,
+              bytes := i4,
+              gather := v,
+              gather_head := i5,
+              gathered := i6
+            } j
+        let o ← Array.index_usize a «at»
+        let (out2, i8) ←
+          match o with
+          | none => ok (out, 0#usize)
+          | some octets =>
+            do
+            let s ←
+              fictionet_core.byte_stream.octets.Octets.bytes
+                coreconvertAsRefBSliceU8Inst octets
+            let i9 ← lift (UScalar.cast .Usize offset)
+            let i10 ← count - written
+            let (i11, out3) ← send.copy_into out written s i9 i10
+            ok (out3, i11)
+        let written2 ← written + i8
+        ok (out2, written2, 0#u64)
+      else do
+           let offset2 ← offset - length
+           ok (out, written, offset2)
+    let j1 ← j + 1#usize
+    send.Ranges.ranges_into_loop coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst a i i1 i2 i3 i4 v i5 i6
+      out1 count written1 offset1 j1
+  else ok (written, out)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Ranges<B, SLOTS>}::locate]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Ranges<B, SLOTS>}::ranges_into]:
     Source: 'engines/tcp/src/send.rs' -/
-def send.Ranges.locate
+def send.Ranges.ranges_into
   {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (self : send.Ranges B SLOTS) (position : Std.U64) :
-  Result (Option (Std.Usize × Std.Usize))
+  B) (self : send.Ranges B SLOTS) (out : Slice Std.U8) («from» : Std.U64)
+  (count : Std.Usize) :
+  Result (Std.Usize × (Slice Std.U8))
   := do
-  if position < self.base
-  then ok none
-  else
-    let i ← position - self.base
-    let i1 ← lift (UScalar.cast .U64 self.skip)
-    let offset ← i + i1
-    send.Ranges.locate_loop coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst self.slots self.head
-      self.len self.skip self.base self.bytes offset 0#usize
-
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Ranges<B, SLOTS>}::span]:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-def send.Ranges.span
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B) (self : send.Ranges B SLOTS)
-  (position : Std.U64) (count : Std.U64) (services : S) :
-  Result ((types.Payload B) × S)
-  := do
-  if count = 0#u64
-  then
-    let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
-    ok (p, services)
-  else
-    let o ←
-      send.Ranges.locate coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst self position
-    match o with
-    | none =>
-      let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
-      ok (p, services)
-    | some found =>
-      let (j, offset) := found
-      let i ←
-        send.Ranges.range_len coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst self j
-      let first_len ← i - offset
-      let i1 ← lift (UScalar.cast .U64 first_len)
-      if count <= i1
-      then
-        let i2 ← lift (UScalar.cast .Usize count)
-        let o1 ←
-          send.Ranges.part coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst self j offset i2
-        let p ← types.Payload.one coreconvertAsRefBSliceU8Inst o1
-        ok (p, services)
-      else
-        let i2 ← lift (UScalar.cast .U64 first_len)
-        let rest ← count - i2
-        let i3 ← j + 1#usize
-        let i4 ←
-          send.Ranges.range_len coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst self i3
-        let i5 ← lift (UScalar.cast .U64 i4)
-        if (i3 < self.len) && (rest <= i5)
-        then
-          let o1 ←
-            send.Ranges.part coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst self j offset
-              first_len
-          let i6 ← lift (UScalar.cast .Usize rest)
-          let o2 ←
-            send.Ranges.part coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst self i3 0#usize
-              i6
-          ok ({ first := o1, second := o2 }, services)
-        else
-          send.Ranges.copied coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            self j offset count services
+  let i ← lift (UScalar.cast .U64 self.skip)
+  let offset ← «from» + i
+  send.Ranges.ranges_into_loop coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst self.slots self.head
+    self.len self.skip self.base self.bytes self.gather self.gather_head
+    self.gathered out count 0#usize offset 0#usize
 
 end fictionet_engine_tcp

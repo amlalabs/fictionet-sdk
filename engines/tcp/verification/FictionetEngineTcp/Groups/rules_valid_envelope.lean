@@ -24,7 +24,7 @@ public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_
 public import FictionetEngineTcp.Groups.rules_Tcp_clear_deferred_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_fail
 public import FictionetEngineTcp.Groups.rules_reset_reply
-public import FictionetEngineTcp.Groups.send_Ranges_merge_newest
+public import FictionetEngineTcp.Groups.send_Ranges_push
 public import FictionetEngineTcp.Groups.rules_Tcp_quiet
 public import FictionetEngineTcp.Groups.rules_Tcp_draw_iss
 public import FictionetEngineTcp.Groups.rules_Tcp_receive_window

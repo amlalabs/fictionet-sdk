@@ -480,7 +480,7 @@ impl<
             tcb,
             unsent: 0,
             sent: SentRing::new(),
-            ranges: Ranges::new(),
+            ranges: Ranges::new(c.send_capacity as usize),
             window,
             peer: Scoreboard::new(),
             ip: Queue::new(),

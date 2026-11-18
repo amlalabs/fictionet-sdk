@@ -413,6 +413,8 @@ fn written_octets_arrive_in_order_over_lossy_links() {
                         break;
                     }
                     run.round(20);
+                    check_window(&run.a.tcp.window);
+                    check_window(&run.b.tcp.window);
                 }
                 // What arrives is always what was written, in order.
                 assert!(
@@ -771,6 +773,8 @@ fn held_text_is_reported_in_sack_blocks() {
         }
     }
     assert!(blocks > 0, "held text is reported");
+    check_window(&run.b.tcp.window);
+    assert!(run.b.tcp.window.runs() > 0);
     deliver_to(&mut run.a, run.now, acks);
     assert!(run.until(200, 200, |r| r.b.read.len() == 4 * 1460));
     assert_eq!(run.b.read, run.a.written);
@@ -841,6 +845,42 @@ fn a_full_retransmission_queue_recovers_from_loss() {
     assert_eq!(run.b.read.len(), 5_000);
 }
 
+/// One-octet writes, many more than the range slots, go through the
+/// gather ring and arrive in order over a lossy link; once everything is
+/// acknowledged the ring is empty and a write takes a range slot again.
+#[test]
+fn small_writes_past_the_range_slots_are_gathered() {
+    let config = Config {
+        nagle: false,
+        ..plain()
+    };
+    let link = Link {
+        loss: 50,
+        duplicate: 20,
+        reorder: 50,
+    };
+    let mut run = Run::<160>::new(config, config, link, 41);
+    run.open();
+    assert!(run.until(20_000, 50, established));
+    let mut rng = Rng(43);
+    run.a.to_write = data(&mut rng, 3_000);
+    let mut gathered = 0;
+    for _ in 0..200_000 {
+        let now = run.now;
+        run.a.write_some(now, 1);
+        gathered = gathered.max(run.a.tcp.ranges.gathered());
+        if run.b.read.len() == 3_000 {
+            break;
+        }
+        run.round(20);
+    }
+    assert!(gathered > 0, "writes went into the gather ring");
+    assert_eq!(run.b.read, run.a.written);
+    assert!(run.until(20_000, 50, |r| r.a.tcp.in_flight() == 0));
+    assert_eq!(run.a.tcp.ranges.gathered(), 0);
+    assert_eq!(run.a.tcp.ranges.bytes(), 0);
+}
+
 /// RFC 7323 section 4 and RFC 6298 section 3: a shortened retransmission
 /// that a full queue cannot split keeps its timestamp under its entry, so
 /// the ACK that echoes it gives an RTT sample.
@@ -901,6 +941,22 @@ fn an_unsplit_retransmission_keeps_its_timestamp() {
         before,
         "the echo is sampled"
     );
+}
+
+/// The window's count of held runs is the number of runs a scan finds, and
+/// each run's last position finds the whole run.
+fn check_window(window: &receive::Window<65536, 1024>) {
+    let floor = window.next();
+    let limit = floor - window.ready() + 65536;
+    let mut at = floor;
+    let mut runs = 0;
+    while let Some((left, right)) = window.run_from(at, limit) {
+        assert_eq!(window.run_at(right - 1, floor, limit), Some((left, right)));
+        assert_eq!(window.run_at(left, floor, limit), Some((left, right)));
+        runs += 1;
+        at = right;
+    }
+    assert_eq!(window.runs(), runs);
 }
 
 /// The retransmission queue's text count is the number of entries with

@@ -281,28 +281,13 @@ impl<
     }
 
     /// How many blocks `reportBlocks` gives: every block it lists is one of
-    /// the held runs, so it is as many runs as fit.
+    /// the held runs, so it is as many runs as fit. The window keeps the
+    /// count of runs.
     fn report_count(&self, with_data: bool) -> u64 {
         if !self.tcb.sack_peer {
             return 0;
         }
-        if self.window.held() == 0 {
-            return 0;
-        }
-        let count = self.report_budget(with_data);
-        let limit = self.held_limit();
-        let mut found = 0u64;
-        let mut at = self.window.next();
-        while found < count {
-            match self.window.run_from(at, limit) {
-                Some((_, right)) => {
-                    found += 1;
-                    at = right;
-                }
-                None => return found,
-            }
-        }
-        found
+        min64(self.report_budget(with_data), self.window.runs())
     }
 
     /// RFC 2018 sections 4 and 8 (`TcpSpec.reportBlocks`): the triggering
@@ -2493,9 +2478,8 @@ impl<
             self.fail(Error::Resources);
             return;
         }
-        if !self.ranges.has_room() {
-            self.merge_newest();
-        }
+        // The ranges retain at most `unsent + flight` octets and their gather
+        // ring holds `send_capacity`, so the push is taken.
         match self.ranges.push(data) {
             Ok(()) => {
                 if urgent {
@@ -2505,12 +2489,6 @@ impl<
             }
             Err(_) => self.fail(Error::Resources),
         }
-    }
-
-    /// Frees a slot of the write ranges by copying the two newest into one
-    /// buffer. Their octets keep their positions.
-    fn merge_newest(&mut self) {
-        let _ = self.ranges.merge_newest(&mut self.services);
     }
 
     /// `stepCore`'s `.close`.

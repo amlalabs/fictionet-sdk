@@ -18,7 +18,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.send_Sent_text_start
-public import FictionetEngineTcp.Groups.send_Ranges_slot
+public import FictionetEngineTcp.Groups.send_Ranges_locate_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

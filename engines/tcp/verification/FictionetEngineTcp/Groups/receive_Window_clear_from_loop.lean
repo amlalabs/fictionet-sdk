@@ -10,14 +10,16 @@ public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.receive_Window_next
-public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.send_mask
+public import FictionetEngineTcp.Groups.receive_Window_next
 public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
 public import FictionetEngineTcp.Groups.rules_AckNeed
 public import FictionetEngineTcp.Groups.send_ones
-public import FictionetEngineTcp.Groups.receive_Window_drain_loop
+public import FictionetEngineTcp.Groups.receive_Window_affected
+public import FictionetEngineTcp.Groups.receive_Window_bit_before
+public import FictionetEngineTcp.Groups.receive_Window_take_run_loop
 public import FictionetEngineTcp.Groups.rules_join
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,42 +38,52 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::drop_from]: loop 0:
-    Source: 'engines/tcp/src/receive.rs'
-    Visibility: public -/
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::clear_from]: loop 0:
+    Source: 'engines/tcp/src/receive.rs' -/
 @[rust_loop]
-def receive.Window.drop_from_loop
-  (N : Std.Usize) (v : alloc.vec.Vec Std.U64) (i : Std.U64) («at» : Std.U64)
-  («end» : Std.U64) :
-  Result ((alloc.vec.Vec Std.U64) × Std.U64)
+def receive.Window.clear_from_loop
+  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
+  («end» : Std.U64) («at» : Std.U64) :
+  Result (receive.Window N WORDS)
   := do
   if «at» < «end»
   then
-    let i1 ← lift (UScalar.cast .U64 N)
-    let slot ← «at» % i1
-    let i2 ← slot / 64#u64
-    let word ← lift (UScalar.cast .Usize i2)
+    let i ← lift (UScalar.cast .U64 N)
+    let slot ← «at» % i
+    let i1 ← slot / 64#u64
+    let word ← lift (UScalar.cast .Usize i1)
     let offset ← slot % 64#u64
-    let i3 ← 64#u64 - offset
-    let i4 ← «end» - «at»
-    let n ← control.min64 i3 i4
+    let i2 ← 64#u64 - offset
+    let i3 ← «end» - «at»
+    let n ← control.min64 i2 i3
     let m ← send.mask offset n
-    let i5 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64) v
-        word
-    let i6 ← lift (i5 &&& m)
-    let i7 ← send.ones i6
-    let i8 ← i - i7
-    let i9 ← lift (~~~ m)
-    let (i10, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64) v
-        word
-    let i11 ← lift (i10 &&& i9)
+    let i4 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
+        self.held word
+    let i5 ← lift (i4 &&& m)
+    let i6 ← send.ones i5
+    let i7 ← self.held_count - i6
+    let i8 ← lift (~~~ m)
+    let (i9, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64)
+        self.held word
+    let i10 ← lift (i9 &&& i8)
     let at1 ← «at» + n
-    let v1 := index_mut_back i11
-    receive.Window.drop_from_loop N v1 i8 at1 «end»
-  else ok (v, i)
+    let v := index_mut_back i10
+    receive.Window.clear_from_loop { self with held := v, held_count := i7 }
+      «end» at1
+  else ok self
 partial_fixpoint
+
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::clear_from]:
+    Source: 'engines/tcp/src/receive.rs' -/
+@[reducible]
+def receive.Window.clear_from
+  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
+  (low : Std.U64) («end» : Std.U64) :
+  Result (receive.Window N WORDS)
+  := do
+  receive.Window.clear_from_loop self «end» low
 
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::drop_from]:
     Source: 'engines/tcp/src/receive.rs'
@@ -85,14 +97,18 @@ def receive.Window.drop_from
   then ok self
   else
     let i ← receive.Window.next self
-    let «at» ← if «from» < i
-                   then ok i
-                   else ok «from»
+    let low ← if «from» < i
+                then ok i
+                else ok «from»
     let i1 ← lift (UScalar.cast .U64 N)
     let «end» ← self.start + i1
-    let (v, i2) ←
-      receive.Window.drop_from_loop N self.held self.held_count «at» «end»
-    ok { self with held := v, held_count := i2 }
+    let «to» ← receive.Window.affected N WORDS low «end»
+    let before ← receive.Window.starts self low «to»
+    let self1 ← receive.Window.clear_from self low «end»
+    let after ← receive.Window.starts self1 low «to»
+    let i2 ← self1.runs - before
+    let i3 ← i2 + after
+    ok { self1 with runs := i3 }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_data]:
     Source: 'engines/tcp/src/rules.rs' -/
