@@ -81,8 +81,9 @@ theorem charge_first_mandatory (h : Core c s a) (x : Http3Engine.Lower) (ch : fi
     (hx : Output.Mandatory x = true) (hl : Output.lower x = 1)
     (hA : ch.application = s.charge.application) (hM : ch.mandatory.val = s.charge.mandatory.val + 1)
     (hU : ch.upper = s.charge.upper) (a' : Http3Engine.Connection) (hlo : a'.lower = x :: a.lower)
-    (hup : a'.upper = a.upper) : ChargeOf ch a' := by
-  refine ⟨?_, ?_, ?_⟩
+    (hup : a'.upper = a.upper) (hd : a'.deferredControl = a.deferredControl)
+    (hq : a'.qpack = a.qpack) : ChargeOf ch a' := by
+  refine ⟨?_, ?_, ?_, quiet_of h hd hq⟩
   · rw [hlo, app_cons, hA, h.application]; simp [hx]
   · rw [hlo, man_cons, hM, h.mandatory]; simp [hx, hl]; omega
   · rw [hup, hU]; exact h.upperCharge
@@ -122,7 +123,10 @@ theorem request_critical_charge (h : Rel c s a) (hn : a.restartPending = none)
       ChargeOf ch (Http3Engine.requestCritical a (critical k)) := by
   obtain ⟨ch, hch, hA, hM, hU⟩ := plus_mandatory_spec h 1#u64 (by simp)
   refine ⟨ch, hch, charge_first_mandatory h.toCore (.requestOpen (Http3Engine.criticalRequest a (critical k))) ch
-    (by cases k <;> simp [Output.Mandatory, Http3Engine.criticalRequest, critical, Http3Engine.Critical.ticket]) rfl hA (by simpa using hM) hU _ ?_ rfl⟩
+    (by cases k <;> simp [Output.Mandatory, Http3Engine.criticalRequest, critical, Http3Engine.Critical.ticket]) rfl hA (by simpa using hM) hU _ ?_ rfl ?_ ?_⟩
+  rotate_left
+  · rfl
+  · rfl
   obtain ⟨hb, hnb⟩ := no_barriers h.toCore hn
   unfold Http3Engine.requestCritical
   simp [hb, hnb]
@@ -153,7 +157,7 @@ theorem live_send (h : Rel c s a) (closed : a.closed = false)
         · rw [next_critical h.toCore]; simp [this]
     rw [same] at core
     refine ⟨some (.Nothing, s.charge), by simp [busy], some_of h closed ready core (Or.inl closed)
-      (charge_same h.toCore rfl rfl) fun _ => ⟨s, rfl, rfl, h.toCore⟩⟩
+      (charge_same h.toCore rfl rfl rfl rfl) fun _ => ⟨s, rfl, rfl, h.toCore⟩⟩
   · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at busy
     obtain ⟨⟨b1, b2⟩, b3⟩ := busy
     have e : Http3Engine.flushFeedback (Http3Engine.requestStartup a) =

@@ -90,7 +90,7 @@ theorem live_allocate_bidi (h : Rel c s a) (closed : a.closed = false)
     rw [hall] at core
     rw [hch, bind_ok]
     refine ⟨some (.Allocate r, ch), rfl,
-      some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_⟩ fun bnd => ?_⟩
+      some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_⟩
     · simp only [mid, Http3Engine.emit, app_snoc, hman1, hA, h.application]; simp [Output.lower, lower]
     · simp only [mid, Http3Engine.emit, man_snoc, hman1, hM, h.mandatory]; simp
     · simp only [mid, Http3Engine.emit, List.append_nil, hU]; exact h.upperCharge
@@ -162,7 +162,7 @@ theorem live_allocate_uni (h : Rel c s a) (closed : a.closed = false)
     rw [hall] at core
     rw [hch, bind_ok]
     refine ⟨some (.Allocate r, ch), rfl,
-      some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_⟩ fun bnd => ?_⟩
+      some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_⟩
     · simp only [mid, Http3Engine.emit, app_snoc, hman1, hA, h.application]; simp [Output.lower, lower]
     · simp only [mid, Http3Engine.emit, man_snoc, hman1, hM, h.mandatory]; simp
     · simp only [mid, Http3Engine.emit, List.append_nil, hU]; exact h.upperCharge
@@ -237,7 +237,7 @@ theorem live_abandon_dir (h : Rel c s a) (closed : a.closed = false) (d : fictio
     have core := Http3Engine.CoreStep.abandonAllocation (c := c) a (direction d) w.val go
     rw [hab] at core
     refine some_of h closed ready core (Or.inl (by simp [Http3Engine.emit, hmid.2.2, closed]))
-      ⟨?_, ?_, ?_⟩ fun bnd => ?_
+      ⟨?_, ?_, ?_, quiet_of h0 rfl rfl⟩ fun bnd => ?_
     · simp only [Http3Engine.emit, hmid.1, app_snoc, hA, h.application]; simp [Output.Mandatory, lower]
     · simp only [Http3Engine.emit, hmid.1, man_snoc, hM, h.mandatory]
       simp [Output.Mandatory, Output.lower, lower]

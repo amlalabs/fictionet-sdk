@@ -168,7 +168,8 @@ theorem some_of {e : Http3Engine.Event} {t : fictionet_engine_http3.Transition}
     (commit : Output.Bounded (capacity s.config) a' →
       ∃ s', Http3.commit s t = ok s' ∧ s'.config = s.config ∧ Core c s' a') :
     Prepared c s a e (some (t, ch)) := by
-  refine ⟨a', step_core h.toCore closed ready core quiet, charge, fun b => ?_⟩
+  refine ⟨a', step_core h.toCore closed ready core quiet, charge, fun w => ?_⟩
+  have b := (within_iff charge).mp w
   obtain ⟨s', hs', hc, hr⟩ := commit b
   exact ⟨s', hs', ⟨hr, by rw [hc]; exact b⟩⟩
 
@@ -189,13 +190,13 @@ theorem live_tick (h : Rel c s a) (closed : a.closed = false) (now : U64)
     | tick _ mono => rw [h.now] at mono; omega
   · have hle : a.now ≤ now.val := by rw [h.now]; have := (u64_lt _ _).not.mp hlt; omega
     refine ⟨some (.Tick now, s.charge), by simp [hlt], some_of h closed ready (.tick a now.val hle) (Or.inl closed)
-      (charge_same h.toCore rfl rfl) fun _ => ⟨{ s with now := now }, rfl, rfl,
+      (charge_same h.toCore rfl rfl rfl rfl) fun _ => ⟨{ s with now := now }, rfl, rfl,
         { h.toCore with now := rfl, unfilled := by unfilled_of h.unfilled }⟩⟩
 
 theorem live_activity (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a .transportActivity) :
     ∃ o, Http3.prepare_live s .TransportActivity = ok o ∧ Prepared c s a .transportActivity o :=
-  ⟨_, rfl, some_of h closed ready (.activity a) (Or.inl closed) (charge_same h.toCore rfl rfl)
+  ⟨_, rfl, some_of h closed ready (.activity a) (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
     fun _ => ⟨{ s with last_activity := s.now }, rfl, rfl,
       { h.toCore with lastActivity := h.now, unfilled := by unfilled_of h.unfilled }⟩⟩
 
@@ -246,7 +247,7 @@ theorem live_fallback (h : Rel c s a) (closed : a.closed = false)
     ∃ o, Http3.prepare_live s .ServiceUnavailable = ok o ∧ Prepared c s a .serviceUnavailable o := by
   obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 1#u64 (by simp)
   refine ⟨some (.Fallback, ch), by simp only [Http3.prepare_live, hch, bind_ok],
-    some_of h closed ready (.fallback a) (Or.inl closed) ⟨?_, ?_, ?_⟩ fun b => ?_⟩
+    some_of h closed ready (.fallback a) (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
   · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
   · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
   · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]; simp [upper_charge]
@@ -260,7 +261,7 @@ theorem live_origin (h : Rel c s a) (closed : a.closed = false)
   have fold : a.pushIds.foldl (Http3Engine.rejectPush c) { a with originUsable := false } =
       { a with originUsable := false } := by rw [h.unfilled.pushIds]; rfl
   refine ⟨some (.OriginInvalid, ch), by simp only [Http3.prepare_live, hch, bind_ok],
-    some_of h closed ready (.originInvalid a) (Or.inl (by rw [fold]; exact closed)) ⟨?_, ?_, ?_⟩
+    some_of h closed ready (.originInvalid a) (Or.inl (by rw [fold]; exact closed)) ⟨?_, ?_, ?_, quiet_of h.toCore (by rw [fold]; rfl) (by rw [fold]; rfl)⟩
       fun b => ?_⟩
   · simp only [fold, Http3Engine.emit, List.append_nil, hA]; exact h.application
   · simp only [fold, Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
@@ -296,7 +297,7 @@ theorem live_closed (h : Rel c s a) (closed : a.closed = false) (k : fictionet_e
     · obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 1#u64 (by simp)
       simp only [hf] at core
       refine ⟨some (.TransportClosed k, ch), by simp only [Bool.false_eq_true, ↓reduceIte, hch, bind_ok],
-        some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_⟩ fun b => ?_⟩
+        some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
       · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
       · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
       · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
@@ -310,7 +311,7 @@ theorem live_closed (h : Rel c s a) (closed : a.closed = false) (k : fictionet_e
     · obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 2#u64 (by simp)
       simp only [hf] at core
       refine ⟨some (.TransportClosed k, ch), by simp only [↓reduceIte, hch, bind_ok],
-        some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_⟩ fun b => ?_⟩
+        some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
       · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
       · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
       · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
@@ -349,7 +350,7 @@ theorem live_keepalive (h : Rel c s a) (closed : a.closed = false)
     obtain ⟨hc, hneed, hnear⟩ := iff_cond.mp ⟨hcl, hm, hdue⟩
     obtain ⟨ch, hch, hA, hM, hU⟩ := plus_mandatory_spec h 1#u64 (by simp)
     refine ⟨some (.Keepalive, ch), by simp [hcl, hm', hdue, hch],
-      some_of h closed ready (.keepalive a ⟨hc, hneed⟩ hnear) (Or.inl closed) ⟨?_, ?_, ?_⟩ fun b => ?_⟩
+      some_of h closed ready (.keepalive a ⟨hc, hneed⟩ hnear) (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
     · simp only [Http3Engine.emit, app_snoc, hA, h.application]; simp [Output.Mandatory]
     · simp only [Http3Engine.emit, man_snoc, hM, h.mandatory]; simp [Output.Mandatory, Output.lower]
     · simp only [Http3Engine.emit, List.append_nil, hU]; exact h.upperCharge
@@ -395,7 +396,7 @@ theorem live_idle (h : Rel c s a) (closed : a.closed = false)
           Http3Engine.emit { a with closed := true } [] [upper (.Closed .IdleTimeout), upper .NewConnection] := by
         simp [hc, upper, cause]
       rw [ae] at core
-      refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_⟩ fun b => ?_⟩
+      refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
       · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
       · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
       · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
@@ -418,7 +419,7 @@ theorem live_idle (h : Rel c s a) (closed : a.closed = false)
           Http3Engine.emit { a with closed := true } [] [upper (.Closed .IdleTimeout)] := by
         simp [hc, upper, cause]
       rw [ae] at core
-      refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_⟩ fun b => ?_⟩
+      refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
       · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
       · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
       · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]

@@ -127,10 +127,20 @@ theorem unready_no_step {e : Http3Engine.Event} (unready : ¬ Http3Engine.InputR
 
 /-! ## Charges -/
 
+/-- The terms of `Output.Bounded` the engine keeps no counter for are zero
+in a state with the deferred frames and QPACK state of a related one. -/
+theorem quiet_of (h : Core c s a) {a' : Http3Engine.Connection}
+    (hd : a'.deferredControl = a.deferredControl) (hq : a'.qpack = a.qpack) :
+    Output.deferred a' = 0 ∧ Http3Engine.outstandingStorage a'.qpack.outstanding = 0 := by
+  unfold Output.deferred
+  rw [hd, hq, h.unfilled.deferred, h.unfilled.qpack]
+  simp [Http3Engine.outstandingStorage]
+
 theorem charge_same (h : Core c s a) {a' : Http3Engine.Connection} (hl : a'.lower = a.lower)
-    (hu : a'.upper = a.upper) : ChargeOf s.charge a' := by
+    (hu : a'.upper = a.upper) (hd : a'.deferredControl = a.deferredControl) (hq : a'.qpack = a.qpack) :
+    ChargeOf s.charge a' := by
   rw [ChargeOf, hl, hu]
-  exact ⟨h.application, h.mandatory, h.upperCharge⟩
+  exact ⟨h.application, h.mandatory, h.upperCharge, quiet_of h hd hq⟩
 
 theorem bounded_lt (h : Rel c s a) :
     s.charge.application.val < 2 ^ 62 ∧ s.charge.mandatory.val < 2 ^ 62 ∧ s.charge.upper.val < 2 ^ 62 := by
@@ -184,7 +194,7 @@ theorem error_charge (h : Core c s a) (e : fictionet_engine_http3.Error) (ch : f
     (hA : ch.application = s.charge.application) (hM : ch.mandatory.val = s.charge.mandatory.val + 1)
     (hU : ch.upper.val = s.charge.upper.val + 1) :
     ChargeOf ch (Http3Engine.connectionError a (error e)) := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, quiet_of h rfl rfl⟩
   · simp only [Http3Engine.connectionError, Http3Engine.emit, app_snoc, hA, h.application]
     simp [Output.Mandatory]
   · simp only [Http3Engine.connectionError, Http3Engine.emit, man_snoc, hM, h.mandatory]

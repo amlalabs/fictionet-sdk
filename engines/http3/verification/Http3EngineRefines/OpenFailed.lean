@@ -84,7 +84,7 @@ theorem live_open_failed (h : Rel c s a) (closed : a.closed = false) (r : fictio
         have h2 : Core c { s with closed := true, opening := none } { a with opening := none, closed := true } :=
           { h1 with closed := rfl, unfilled := by unfilled_of h.unfilled }
         refine ⟨some (.StartupFailed .Closed, ch), by simp [hch], some_of h closed ready core (Or.inr rfl)
-          ⟨?_, ?_, ?_⟩ fun bnd => ?_⟩
+          ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_⟩
         · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
         · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
         · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]; simp
@@ -125,7 +125,7 @@ theorem live_open_failed (h : Rel c s a) (closed : a.closed = false) (r : fictio
               Http3Engine.emit { a with applicationBidi := none } [] [upper (.AllocationFailed r k)] := by
             simp [Http3Engine.allocationFailed, request_dir, hd, direction, upper]
           rw [e] at core
-          refine some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_⟩ fun bnd => ?_
+          refine some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_
           · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
           · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
           · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]; simp
@@ -145,7 +145,7 @@ theorem live_open_failed (h : Rel c s a) (closed : a.closed = false) (r : fictio
               Http3Engine.emit { a with applicationUni := none } [] [upper (.AllocationFailed r k)] := by
             simp [Http3Engine.allocationFailed, request_dir, hd, direction, upper]
           rw [e] at core
-          refine some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_⟩ fun bnd => ?_
+          refine some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_
           · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
           · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
           · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]; simp
