@@ -60,7 +60,7 @@ See the CRM note (round 13) for the result of `mac-gate.sh 8889352265 engines/qu
 - New: `VarintBytes`, `FrameBytes`, `FramesBytes`, `TagBytes`, `PacketBytes`, `SampleRoom`, `InitialDutyFrames`. Deleted: `MinPacketBytes`.
 - `Step.send` (`packetSize`) and `Coalescable`: the charged `bytes` is the encoded size, and packet number plus frames are at least 4 bytes.
 - `InitialTokenFits` (used by `Step.retry`, `Step.noRetry`, the client start condition): `119 + localId + varint(token length) + token ≤ 1200`.
-- Rust consequences: every varint in the shortest form, including Token Length and the long-header Length field (an engine that always writes a 2-byte Length does not refine this; tell Fable if that is the Rust choice, and the spec can take the Length width as a header field instead); STREAM frames always carry Length and carry Offset only when it is nonzero; the 16-byte tag counts; a padded Initial lists its PADDING frames and is tracked in flight.
+- Rust consequences: every varint in the shortest form, including Token Length and the long-header Length field (shortest by Fable's Length-width decision, `crm/ideas/quic-length-width-decision-fable-20261118.md`: the engine sizes the packet first and writes the Length with the shortest varint; no fixed-width writer, no back-patching. With the shortest Length, the Length field plus what it covers never takes 65, 16386 or 16387 bytes (`length_gap`), so fill a long-header room with that decision's three-case rule); STREAM frames always carry Length and carry Offset only when it is nonzero; the 16-byte tag counts; a padded Initial lists its PADDING frames and is tracked in flight.
 
 ## Not done (order for round 14)
 
