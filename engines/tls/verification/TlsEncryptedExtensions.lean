@@ -488,6 +488,122 @@ theorem SentEncryptedExtensions.ok {w : Codec} {k : Crypto} {cfg : Config}
 
 #print axioms SentEncryptedExtensions.ok
 
+/-! ## The connection's fixed primitives -/
+
+/-- RFC 8446 sections 4.2.10, 4.2.11.2, 7.1 and 8.3: a protocol handshake
+environment that agrees with an engine server: its hash functions are the
+crypto services, and the PSKs it knows by identity are the configured ones
+(`pskByIdentity`), with their hashes, binder keys (section 7.1) and stored
+tickets (`ticketStore`). -/
+structure EngineEnvironment (w : Codec) (k : Crypto) (cfg : Config)
+    (env : Tls.HandshakeEnvironment) : Prop where
+  hashFns : env.hashFns = fun h => ⟨k.hash h, k.hmac h, fun s l c n => expandLabel w k h s l c n⟩
+  knownPskHash : env.knownPskHash = fun identity => (pskByIdentity cfg identity).map Psk.hash
+  knownPskTicket : env.knownPskTicket = ticketStore cfg
+  binderKey : env.binderKey =
+    fun identity => ((pskByIdentity cfg identity).map (binderKeyOf w k)).getD []
+
+/-- The protocol handshake environment of an engine server: `base` with the
+engine's hash functions and PSK knowledge. Its other fields (certificates,
+signatures, recognition, early-data traffic) are `base`'s. -/
+def engineEnvironment (w : Codec) (k : Crypto) (cfg : Config) (services : RecordServicesOk w k)
+    (base : Tls.HandshakeEnvironment) : Tls.HandshakeEnvironment :=
+  { base with
+    hashFns := fun h => ⟨k.hash h, k.hmac h, fun s l c n => expandLabel w k h s l c n⟩
+    hashFnsValid := fun h => ⟨services.hashLength h, services.hmacLength h,
+      fun _ _ _ _ _ => services.expandLength _ _ _ _⟩
+    knownPskHash := fun identity => (pskByIdentity cfg identity).map Psk.hash
+    knownPskTicket := ticketStore cfg
+    binderKey := fun identity => ((pskByIdentity cfg identity).map (binderKeyOf w k)).getD [] }
+
+theorem engineEnvironment_agrees (w : Codec) (k : Crypto) (cfg : Config)
+    (services : RecordServicesOk w k) (base : Tls.HandshakeEnvironment) :
+    EngineEnvironment w k cfg (engineEnvironment w k cfg services base) :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+/-- Spec done check 2: RFC 8446 sections 4.1.2, 4.2.10, 4.2.11.1,
+4.2.11.2 and 8.3. The engine's server policy for the ClientHello a running
+engine holds is bound to the connection (`Tls.ServerPolicy.Bound`) in any
+handshake environment that agrees with the engine: its PSK hashes, tickets
+(aged to when the hello is answered) and binder keys are those of the
+offered identities, and its binder transcript's prior messages are the
+log's first ClientHello and HelloRetryRequest. -/
+theorem Running.answerBound {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (run : Running w k cfg c tr) (supported : Supported w k cfg)
+    {env : Tls.HandshakeEnvironment} (agrees : EngineEnvironment w k cfg env)
+    (holds : c.hello.isSome) (sel : Option Nat) :
+    Tls.ServerPolicy.Bound env (hist tr) (helloOf c) (answerPolicy w k cfg supported.records c sel) := by
+  have ext := supported.codecExtensions
+  obtain ⟨ch, hello⟩ := Option.isSome_iff_exists.mp holds
+  have helloIs : helloOf c = ch := by simp [helloOf, hello]
+  have decodes := run.helloDecodes ch hello
+  refine ⟨by rw [agrees.hashFns]; rfl, fun o offered i identity hid => ?_, ?_⟩
+  · rw [helloIs] at offered
+    have eo : ExtIs w ch.exts 41 (.offeredPsks o) :=
+      extIs_of_proto ext decodes rfl Tls.offeredPsksG_prefixFree ExtValue.offeredPsks
+        (fun d v pv => by
+          cases v <;> simp [ExtValue.Parses] at pv ⊢
+          exact pv) offered
+    have known := knownPsk_of (cfg := cfg) eo hid
+    rw [← helloIs] at eo
+    refine ⟨?_, ?_, ?_⟩
+    · simp [answerPolicy, helloIs, known, agrees.knownPskHash]
+    · rw [answerPolicy_pskTicket eo hid, agrees.knownPskTicket]
+    · simp [answerPolicy, helloIs, known, agrees.binderKey]
+  · rw [← run.retry_eq supported.retryRandom]
+    cases hr : c.retry with
+    | none =>
+      simp only [answerPolicy, hr]
+      cases c.firstHello <;> rfl
+    | some hrr =>
+      obtain ⟨_, first, hfirst, _⟩ := run.retryOk hrr hr
+      refine ⟨first, ?_, by simp [answerPolicy, hr, hfirst]⟩
+      rw [← hfirst, run.firstHello]
+      rfl
+
+#print axioms Running.answerBound
+
+/-- What a step asked to send a ServerHello needs of its state: the
+connection runs and answers a ClientHello. -/
+theorem Step.answering {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {i : Input}
+    {effects : List Effect} {sh : ServerHello} (step : Step w k cfg c i d effects)
+    (sends : SendsServerHello i sh) : c.failed = false ∧ c.phase = .answerHello := by
+  rcases sends with rfl | rfl
+  · cases step with
+    | send _ _ _ _ running _ _ order => exact ⟨running, (nextPhase_serverHello order).2.1⟩
+    | invalidSelectedBinder _ _ _ running _ _ phase => exact ⟨running, phase⟩
+  · cases step with
+    | sendFlight _ _ _ _ _ running _ _ flight _ =>
+      cases flight with
+      | last _ _ _ order => exact ⟨running, (nextPhase_serverHello order).2.1⟩
+      | more _ _ _ _ _ _ _ _ _ _ _ rest => cases rest
+
+/-- Spec done check 2, the binding clause of the ServerHello case of
+`Tls.SentHandshakeEventOk` (RFC 8446 sections 4.1.2, 4.2.10, 4.2.11.1,
+4.2.11.2 and 8.3): when step `n` of a run is asked to send a ServerHello,
+the engine's server policy at step `n`, whatever PSK it selects, is bound to
+the history and its last ClientHello in every handshake environment that
+agrees with the engine. With `LabeledRun.helloReplyOk`,
+`LabeledRun.badBinderReplyOk` and `LabeledRun.retryReplyOk` this is the
+ServerHello case's policy. -/
+theorem LabeledRun.serverHelloBound {w : Codec} {k : Crypto} {cfg : Config}
+    (r : LabeledRun w k cfg) (pskLimits : PskLimits cfg) {n : Nat} {sh : ServerHello}
+    (input : SendsServerHello (r.inputs n) sh) (sel : Option Nat) :
+    ∃ ch, (Tls.historyClientHellos (hist (r.trace n))).getLast? = some ch ∧
+      ∀ env, EngineEnvironment w k cfg env →
+        (answerPolicy w k cfg r.supported.records (r.states n) sel).Bound env
+          (hist (r.trace n)) ch := by
+  obtain ⟨running, answering⟩ := (r.step n).answering input
+  have run := (r.agree pskLimits n).running running
+  obtain ⟨ch, hello⟩ := Option.isSome_iff_exists.mp
+    (run.helloPhase (by rw [answering]; exact fun h => by cases h))
+  have helloIs : helloOf (r.states n) = ch := by simp [helloOf, hello]
+  refine ⟨ch, run.hello.symm.trans hello, fun env agrees => ?_⟩
+  rw [← helloIs]
+  exact run.answerBound r.supported agrees (by rw [hello]; rfl) sel
+
+#print axioms LabeledRun.serverHelloBound
+
 /-! ## The EncryptedExtensions of a run -/
 
 /-- Spec done check 2, the EncryptedExtensions case of
@@ -499,14 +615,19 @@ ServerHello `sh` are the ones the protocol pairs it with: `sh` is not a
 HelloRetryRequest, an earlier step `m` sent it, and `sh` with `ee` is a
 reply `Tls.ServerReplyOk` allows to `ch`, for the history's retry and the
 engine's server policy at step `m` selecting `sh`'s PSK. That is the policy
-`LabeledRun.helloReplyOk` uses for the ServerHello event. Nothing about the
-state is assumed. -/
+`LabeledRun.helloReplyOk` uses for the ServerHello event. In every
+handshake environment that agrees with the engine, that policy is bound to
+the history before `ee` (`Tls.ServerPolicy.Bound`). Nothing about the state
+is assumed. -/
 theorem LabeledRun.encryptedExtensionsReplyOk {w : Codec} {k : Crypto} {cfg : Config}
     (r : LabeledRun w k cfg) (pskLimits : PskLimits cfg) {n : Nat} {ee : List Extension}
     (input : SendsEncryptedExtensions (r.inputs n) ee) :
     ∃ m sh ch, m < n ∧ SendsServerHello (r.inputs m) sh ∧
       (Tls.historyClientHellos (hist (r.trace n))).getLast? = some ch ∧
       (Tls.historyServerHellos (hist (r.trace n))).getLast? = some sh ∧ ¬ sh.IsRetry ∧
+      (∀ env, EngineEnvironment w k cfg env →
+        (answerPolicy w k cfg r.supported.records (r.states m) (selectedIndex w sh)).Bound env
+          (hist (r.trace n)) ch) ∧
       Tls.ServerReplyOk (answerPolicy w k cfg r.supported.records (r.states m) (selectedIndex w sh))
         (Tls.historyRetry (hist (r.trace n))) ch (.hello sh ee) := by
   have shapeAt : ∀ j, (r.states j).failed = false → Shape (r.states j) :=
@@ -584,9 +705,17 @@ theorem LabeledRun.encryptedExtensionsReplyOk {w : Codec} {k : Crypto} {cfg : Co
     (by rw [helloIs]; exact runM.helloDecodes ch helloM) retryDecodes generated notRetry
     checkedM sentM encodableM _ _ ee eeOk
   rw [retryEq, helloIs] at reply
-  refine ⟨m, sh, ch, lt, sendsM, ?_, by rw [shEq]; simp, notRetry', reply⟩
-  rw [chEq, ← runM.hello]
-  exact helloM
+  refine ⟨m, sh, ch, lt, sendsM, ?_, by rw [shEq]; simp, notRetry', fun env agrees => ?_, reply⟩
+  · rw [chEq, ← runM.hello]
+    exact helloM
+  · have bound := runM.answerBound r.supported agrees (by rw [helloM]; rfl) (selectedIndex w sh)
+    rw [helloIs] at bound
+    obtain ⟨fns, psks, prior⟩ := bound
+    refine ⟨fns, psks, ?_⟩
+    have retryM : Tls.historyRetry (hist (r.trace m)) = Tls.historyRetry (hist (r.trace n)) :=
+      (runM.retry_eq r.supported.retryRandom).symm.trans retryEq
+    rw [← retryM, chEq]
+    exact prior
 
 #print axioms LabeledRun.encryptedExtensionsReplyOk
 
