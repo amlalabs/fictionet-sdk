@@ -417,6 +417,12 @@ structure Config where
   /-- RFC 4254 sections 4, 5.4: undecided requests per channel. At
   capacity refuse the oldest decision in order before retaining another. -/
   requestLimit : Nat := 32
+  /-- RFC 4254 section 5.1: channels and pending opens held together, in
+  either direction. A peer CHANNEL_OPEN beyond it fails with
+  SSH_OPEN_RESOURCE_SHORTAGE (4); a local open is refused by the API.
+  Previously only the uint32 number space bounded a peer's undecided opens,
+  and every later lookup walks this table. -/
+  channelLimit : Nat := 32
 
 /-- RFC 4253 sections 6.2-6.6, 7.1, 8 and RFC 4252 sections 4, 7-8. Fresh random cookies are
 16 bytes; random y is in (0,q). The SHA-1 output length is fixed. The source of entropy
@@ -985,13 +991,16 @@ def incomingOpenAllowed (s : State) : ChanType → Bool
   | _ => true
 
 /-- RFC 4254 sections 5.1, 6.1, 6.3.2, 7.2: unknown type fails with 3; known but
-unauthorized type fails with 1; exhaustion fails with 4. -/
+unauthorized type fails with 1; exhaustion of the configured channel table
+(`Config.channelLimit`) or of channel numbers fails with 4. -/
 def receiveOpen (c : Config) (s : State) (peer window maxPacket : UInt32) (kind : ChanType) : State :=
   if !peerFree s peer then disconnect s 2
   else if !c.supportedChannel kind then
     { s with ready := s.ready ++ [.channelOpenFailure peer 3 [] []] }
   else if !incomingOpenAllowed s kind || !c.authorizeOpen s.auth.user kind then
     { s with ready := s.ready ++ [.channelOpenFailure peer 1 [] []] }
+  else if c.channelLimit ≤ s.channels.length + s.openings.length then
+    { s with ready := s.ready ++ [.channelOpenFailure peer 4 [] []] }
   else match allocate s with
   | none => { s with ready := s.ready ++ [.channelOpenFailure peer 4 [] []] }
   | some id =>
@@ -1626,6 +1635,11 @@ entry covers a two-notice process result, and one terminal entry remains
 available for failure even when ordinary notice admission is blocked. -/
 def noticeRoom (c : Config) (s : State) : Prop := s.notices.length < c.noticeLimit
 
+/-- RFC 4254 section 5.1: a local open needs a free entry in the configured
+channel table, which channels and pending opens share. -/
+def channelRoom (c : Config) (s : State) : Prop :=
+  s.channels.length + s.openings.length < c.channelLimit
+
 /-- Global calls queued for transmission, including no-reply calls. -/
 def globalRequests (messages : List Message) : List GlobalReq :=
   messages.filterMap (fun m => match m with | .globalRequest _ r => some r | _ => none)
@@ -1722,6 +1736,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (notClosing : ch.closing = false) (pending : s.requestsIn ch.localId ≠ []) :
       EngineStep c s (.answerRequest ch.localId accepted) (answerRequest c s ch accepted)
   | openLocal (s kind id) (live : s.closed = false) (serviceRoom : readyRoom c s) (service : connectionActive s = true)
+      (channels : channelRoom c s)
       (number : allocate s = some id)
       (permitted : outgoingOpenAllowed c s kind = true)
       (authorized : c.authorizeOpen s.auth.user kind = true)
