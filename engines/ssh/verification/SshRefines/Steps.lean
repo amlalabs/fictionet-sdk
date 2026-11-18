@@ -234,6 +234,35 @@ theorem refused {bi : world.Bytes B} {wi : world.World W B N M} {ai : world.Acco
     StepRefines bi wi ai m c i si s a :=
   ⟨some .Refused, s, h, a, SshSpec.Transition.refused _ _ valid application no, r, rfl⟩
 
+/-- An application command observes nothing when taken: only the two drains
+observe a queue head. -/
+theorem observe_application {a : SshSpec.State} {si : SshSpec.Input}
+    (application : SshSpec.applicationCommand si = true) : SshSpec.observe a si = .none := by
+  cases si <;> simp_all [SshSpec.applicationCommand, SshSpec.observe]
+
+/-- RFC 4253 section 11.1, RFC 4254 sections 4-8: one skeleton for the
+application commands. `guard` is the spec's premises for the command as one
+Boolean over the view. When it is false the engine answers `Refused` with
+the state unchanged and the spec has no step (`Transition.refused`); when it
+is true the engine takes the step to a well-formed state whose view is the
+spec's step. -/
+theorem command_refines {bi : world.Bytes B} {wi : world.World W B N M}
+    {ai : world.Accounts A B} {m : Model B N M A} {c : SshSpec.Config} {i : step.Input B N}
+    {si : SshSpec.Input} {s : engine.Ssh B W A N M} {a : SshSpec.State} (valid : c.Valid)
+    (r : Rel m c s a) (application : SshSpec.applicationCommand si = true) (guard : Bool)
+    (refuse : guard = false → step.Ssh.step bi wi ai s i = ok (some .Refused, s))
+    (exact : guard = false → ¬ ∃ t, SshSpec.EngineStep c a si t)
+    (take : guard = true → ∃ s', step.Ssh.step bi wi ai s i = ok (some .None, s') ∧
+        Wf s' ∧ s'.settings = s.settings ∧ s'.world = s.world ∧
+        SshSpec.EngineStep c a si (View.view m c s')) :
+    StepRefines bi wi ai m c i si s a := by
+  cases guard
+  · exact refused valid r (refuse rfl) application (exact rfl)
+  · obtain ⟨s', h, wf, settings, world, step⟩ := take rfl
+    have tr := SshSpec.Transition.step _ _ _ valid step
+    rw [observe_application application] at tr
+    exact taken r h wf settings world tr
+
 /-- When the spec has no step for a peer or protocol input (not an
 application command, not a drain), a refining step returns no observation
 and leaves the state as it was. -/
