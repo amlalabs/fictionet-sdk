@@ -64,6 +64,10 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   send : ∃ (base : Int) (text : List UInt8), RangesView W s.ranges base text ∧
     SentView s.sent base text t.outstanding (liveStamps t) ∧
     s.unsent.val = t.unsent.length ∧ t.unsent = text.drop (text.length - s.unsent.val)
+  /-- The gather ring is the send buffer, allocated once at setup
+  (`Ranges::new(send_capacity)`) and never resized: a write the spec takes
+  fits it even once every range slot is taken (Astra TCP-H1, 14:41). -/
+  gather : s.ranges.gather.val.length = t.sendCapacity
   /-- Spec issue E10: a record at or below SND.UNA exists only while
   SND.UNA = SND.NXT. -/
   stale : ∀ h ∈ t.tsHistory, h.2.2 ≤ t.sndUna → t.sndUna = t.sndNext

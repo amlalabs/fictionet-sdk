@@ -38,7 +38,7 @@ theorem up_rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   rw [hs']
   have b := rel.body
   have f := rel.frame
-  refine ⟨⟨b.tcb, b.window, b.send, b.stale, b.board, b.deferredLen, b.deferredFull, b.deferred,
+  refine ⟨⟨b.tcb, b.window, b.send, b.gather, b.stale, b.board, b.deferredLen, b.deferredFull, b.deferred,
     b.retained, b.options, b.sentCapacity⟩, ⟨rel.outlets.ip, xs.tail, held', ?_⟩,
     ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩, rel.idle, rel.owed⟩
   show a.engine.userQueue.drop 1 = xs.tail.map (notice W.view)
@@ -61,7 +61,7 @@ theorem down_rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WO
   rw [hs']
   have b := rel.body
   have f := rel.frame
-  refine ⟨⟨b.tcb, b.window, b.send, b.stale, b.board, b.deferredLen, b.deferredFull, b.deferred,
+  refine ⟨⟨b.tcb, b.window, b.send, b.gather, b.stale, b.board, b.deferredLen, b.deferredFull, b.deferred,
     b.retained, b.options, b.sentCapacity⟩, ⟨⟨xs.tail, held', ?_⟩, rel.outlets.user⟩,
     ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩, rel.idle, rel.owed⟩
   show a.engine.ipQueue.drop 1 = xs.tail.map (ipOutput W.view W.pair)
