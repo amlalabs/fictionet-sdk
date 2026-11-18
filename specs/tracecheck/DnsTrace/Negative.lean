@@ -6,9 +6,9 @@ import DnsTrace.Traces.Google
 
 Each theorem takes a capture the relations accept and changes it the way a
 broken implementation would: a wrong ID, a wrong count, a wrong length, a
-reply paired with another query, a reordered question, a misaddressed
-reply, a broken TCP length prefix, a reply sent before its query, and
-replies out of order. The kernel decides each relation on the result.
+query with the Z bit set, a reply paired with another query, a reordered
+question, a misaddressed reply, a broken TCP length prefix, a reply sent
+before its query, and replies out of order. The kernel decides each relation on the result.
 -/
 
 namespace DnsTrace.Negative
@@ -77,6 +77,15 @@ theorem reordered_qtype_clauses :
 /-- A query with QR set is not a query a stack originates. -/
 theorem query_with_qr :
     ¬ QueryConforms (poke bindGo24Query 2 (bindGo24Query[2]! ||| 0x80)) := by decide +kernel
+
+/-- A query with the Z bit (header bit 9, octet 3's 0x40) set breaks
+`SenderRules` (RFC 1035 4.1.1, RFC 6895 2), and only that clause. -/
+theorem query_with_z :
+    ¬ QueryConforms (poke bindGo24Query 3 (bindGo24Query[3]! ||| 0x40)) := by decide +kernel
+
+theorem query_with_z_clauses :
+    queryFailures (poke bindGo24Query 3 (bindGo24Query[3]! ||| 0x40)) =
+      [.querySender .z] := by decide +kernel
 
 /-- Without OPT, `ResponseTo` does not compare the question (RFC 6891 7
 retains it only with OPT), so a successful non-EDNS reply still passes
