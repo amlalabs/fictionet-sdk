@@ -239,13 +239,10 @@ private theorem candidateInputs : InputsOk anchor (day 2) candidate :=
   ⟨timeValid 2 (by decide) (by decide), by decide,
     by simp [Candidate.certificates, candidate, anchor, TrustAnchor.encoding]⟩
 
-/-- Section 6.1.3(a)(3) on a whole path: the leaf, sent alone, is a path a
-TLS service could select from the example store, and path validation fails
-it with `revoked` once the status source reports it revoked. -/
-theorem revoked_path_rejected :
-    ∃ path, TlsCertificate.SelectedPath ⟨[anchor], []⟩ [leaf.encode] anchor path ∧
-      validate revokedConfig anchor (day 2) path = .error .revoked := by
-  refine ⟨candidate, ⟨List.mem_singleton_self _, [], rfl, rfl, by simp [candidate]⟩, ?_⟩
+/-- The leaf alone, from the example anchor, fails path validation with
+`revoked` under `revokedConfig`. -/
+private theorem candidate_revoked :
+    validate revokedConfig anchor (day 2) candidate = .error .revoked := by
   have recognition : revokedConfig.recognition = config.recognition := rfl
   have names : revokedConfig.nameMatching = config.nameMatching := rfl
   have signatures : revokedConfig.signature = config.signature := rfl
@@ -275,6 +272,110 @@ theorem revoked_path_rejected :
     _) = _
   simp [checkCertificate, syntactic, issuer, signed, valid, notGood, failure, bind,
     Except.bind]
+
+/-- Section 6.1.3(a)(3) on a whole path: the leaf, sent alone, is a path a
+TLS service could select from the example store, and path validation fails
+it with `revoked` once the status source reports it revoked. -/
+theorem revoked_path_rejected :
+    ∃ path, TlsCertificate.SelectedPath ⟨[anchor], []⟩ [leaf.encode] anchor path ∧
+      validate revokedConfig anchor (day 2) path = .error .revoked :=
+  ⟨candidate, ⟨List.mem_singleton_self _, [], rfl, rfl, by simp [candidate]⟩, candidate_revoked⟩
+
+/-- The leaf alone, as a path, fails with `revoked`. -/
+theorem candidate_leaf_revoked :
+    validate revokedConfig anchor (day 2) ⟨[], leaf⟩ = .error .revoked := candidate_revoked
+
+/-- Every path a TLS service can select for the leaf alone from the example
+store starts at the example anchor, has no intermediates, has the leaf's
+encoding as its target, and passes the input checks. -/
+theorem leaf_selected {anchor' : TrustAnchor} {path : Candidate}
+    (selected : TlsCertificate.SelectedPath ⟨[anchor], []⟩ [leaf.encode] anchor' path) :
+    anchor' = anchor ∧ path.intermediates = [] ∧ path.target.encode = leaf.encode ∧
+      InputsOk anchor' (day 2) path := by
+  obtain ⟨mem, rest, entries, _, inStore⟩ := selected
+  obtain ⟨same, restNil⟩ := List.cons.inj entries
+  subst restNil
+  have isAnchor : anchor' = anchor := List.mem_singleton.mp mem
+  subst isAnchor
+  obtain ⟨intermediates, target⟩ := path
+  cases intermediates with
+  | cons ca _ =>
+    rcases inStore ca (List.mem_cons_self ..) with absent | absent <;> simp at absent
+  | nil =>
+    refine ⟨rfl, rfl, same.symm, candidateInputs.1, by simp [Candidate.certificates], ?_⟩
+    intro cert mem'
+    simp only [Candidate.certificates, List.nil_append, List.mem_singleton] at mem'
+    subst mem'
+    have leafOk := candidateInputs.2.2 leaf (by simp [Candidate.certificates, candidate])
+    simp only at same ⊢
+    rw [← same]
+    exact leafOk
+
+/-- The last step of a walk never reports `pathInput`: that failure is only
+the input check's. -/
+theorem checkCertificate_not_pathInput (cfg : Config) (time : DateTime) (state : State)
+    (cert : Parsed) (final : Bool) (policies : PolicyLevel) :
+    checkCertificate cfg time state cert final policies ≠ .error .pathInput := by
+  unfold checkCertificate revocationFailure
+  repeat' split
+  all_goals simp_all
+
+theorem walk_target_not_pathInput (cfg : Config) (time : DateTime) (target : Parsed)
+    (state : State) : walk cfg time target state [] ≠ .error .pathInput := by
+  simp only [walk, bind, Except.bind]
+  cases h : checkCertificate cfg time state target true (certificatePolicies cfg state target true) with
+  | error e =>
+    intro same
+    simp only [Except.error.injEq] at same
+    subst same
+    exact checkCertificate_not_pathInput _ _ _ _ _ _ h
+  | ok _ =>
+    simp only
+    split <;> simp
+
+/-- Review finding S9 on the revoked fixture: a service meeting `ServiceOk`
+never reports `pathInput` (unknown_ca in TLS) for the leaf alone. A path
+can be selected, so "no trusted chain" does not apply, and every selectable
+path passes the input checks, so no path fails with `pathInput`. -/
+theorem revoked_fixture_not_pathInput
+    (check : DateTime → TlsCertificate.Peer → List Bytes → Except Failure Result)
+    (ok : TlsCertificate.ServiceOk revokedConfig ⟨[anchor], []⟩ check) (peer : TlsCertificate.Peer) :
+    check (day 2) peer [leaf.encode] ≠ .error .pathInput := by
+  intro reported
+  rcases ok.failure _ _ _ _ reported with ⟨_, none⟩ | ⟨a, path, selected, failed⟩ | ⟨bad, _⟩
+  · obtain ⟨path, selected, _⟩ := revoked_path_rejected
+    exact none ⟨anchor, path, selected⟩
+  · obtain ⟨_, inter, _, inputs⟩ := leaf_selected selected
+    unfold validate at failed
+    rw [ite_eq_left inputs] at failed
+    obtain ⟨intermediates, target⟩ := path
+    simp only at inter
+    subst inter
+    exact walk_target_not_pathInput _ _ _ _ failed
+  · cases bad
+
+/-- The only other failure TLS reports as unknown_ca is `issuer`. On the
+fixture a conforming service reports it only for a selectable path whose
+target has the leaf's exact encoding but is not the leaf: the leaf itself
+fails with `revoked`. -/
+theorem revoked_fixture_issuer
+    (check : DateTime → TlsCertificate.Peer → List Bytes → Except Failure Result)
+    (ok : TlsCertificate.ServiceOk revokedConfig ⟨[anchor], []⟩ check) (peer : TlsCertificate.Peer)
+    (reported : check (day 2) peer [leaf.encode] = .error .issuer) :
+    ∃ path, TlsCertificate.SelectedPath ⟨[anchor], []⟩ [leaf.encode] anchor path ∧
+      path.target.encode = leaf.encode ∧ path.target ≠ leaf ∧
+      validate revokedConfig anchor (day 2) path = .error .issuer := by
+  rcases ok.failure _ _ _ _ reported with ⟨bad, _⟩ | ⟨a, path, selected, failed⟩ | ⟨bad, _⟩
+  · cases bad
+  · obtain ⟨isAnchor, inter, enc, _⟩ := leaf_selected selected
+    subst isAnchor
+    refine ⟨path, selected, enc, fun same => ?_, failed⟩
+    obtain ⟨intermediates, target⟩ := path
+    simp only at inter same
+    subst inter same
+    rw [candidate_leaf_revoked] at failed
+    cases failed
+  · cases bad
 
 /-- No path built from the leaf alone authenticates under `revokedConfig`,
 for any peer and at any time: every such path ends at a target whose

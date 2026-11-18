@@ -116,6 +116,7 @@ theorem Step.retryChecked {w : Codec} {k : Crypto} {cfg : Config} {c d : State} 
       cases flight with
       | last _ _ _ order checked sent encodable => exact ⟨running, ⟨_, order⟩, checked, sent, encodable⟩
       | more _ _ _ _ _ _ _ _ _ _ _ rest => cases rest
+    | invalidSelectedBinderFlight _ _ _ _ _ _ _ notRetry => exact absurd isRetry notRetry
 
 /-- Spec done check 2, the HelloRetryRequest case of `Tls.ServerReplyOk` at
 run level (RFC 8446 sections 4.1.3, 4.1.4, 4.2, 4.2.1, 4.2.2 and 4.2.8):

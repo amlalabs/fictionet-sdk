@@ -67,6 +67,8 @@ theorem StepL.localChecked {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
       refine ⟨?_, isMsg, c', checked, senderOk, encodable⟩
       simp only [sentFlight]
       rw [flight'.notFailed, running]
+    | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort =>
+      exact absurd mem (notPeer _ abort.fromPeer)
 
 /-- A message at index `i` of a run's log that is this endpoint's own was
 logged by an earlier step `m`, whose state after it is running, and its

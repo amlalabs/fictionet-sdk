@@ -21,13 +21,17 @@ authenticating via a certificate").
 
 namespace TlsEngine
 
-/-- A step asked to send a flight logs the flight's messages, in order. -/
+/-- A step asked to send a flight logs the flight's messages, in order,
+unless the flight is a lone ServerHello whose selected binder fails (then
+the step is the decrypt_error abort, `StepL.invalidSelectedBinderFlight`). -/
 theorem StepL.flight_events {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {messages : List Body} {effects : List Effect} {obs : List Obs}
+    (notHello : ∀ sh, messages ≠ [.serverHello sh])
     (step : StepL w k cfg c (.sendFlight messages) d effects obs) :
     obsEvents obs = messages.map (messageEvent cfg.side) := by
   cases step with
   | sendFlight _ _ _ _ _ _ _ _ _ flight _ => exact flight.events
+  | invalidSelectedBinderFlight => exact absurd rfl (notHello _)
 
 namespace HandshakeExample
 
@@ -579,7 +583,7 @@ theorem postRun_postFinishedEventOk :
   have states9 : r.states 9 = pRequested := congrArg (fun x => x.states 9) hr
   have step := r.labeled 9
   rw [input] at step
-  have events := step.flight_events
+  have events := step.flight_events (fun _ h => by simp at h)
   have succ : hist (r.trace 10) = hist (r.trace 9) ++ obsEvents (r.labels 9) := by
     rw [r.trace_succ, hist_pushAll]
   have at_ : (hist (r.trace 10))[(hist (r.trace 9)).length + 1]? =
