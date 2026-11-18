@@ -37,7 +37,7 @@ theorem http2_release {σ : Type} {ipCfg : Side → IpSpec.Config} {iss : Side �
     Http2EndToEnd d.executes outside ipCfg iss cfg := by
   refine ⟨admits_ingress edge, ?_, ?_⟩
   · rintro h log ⟨last, run, rfl⟩
-    obtain ⟨endpoints, stream, net⟩ := layers.paths engines run
+    obtain ⟨endpoints, stream, net⟩ := layers.paths engines wire run
     have timely : Timely {} h := clock.start ▸ clock.path run
     exact ⟨timely, timely.ordered.1, endpoints, stream, net, wire.coupled engines run,
       recorder.log run, no_egress net⟩
