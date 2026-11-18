@@ -21,6 +21,9 @@ package quicConnectionProofs where
 -- (engines/tls/verification/TlsQuicInterface.lean) and their agreement.
 @[default_target] lean_lib QuicTlsFit
 
+-- RFC 9001 section 4.1.3: runs that receive and deliver a real CRYPTO message.
+@[default_target] lean_lib QuicTlsFitReceive
+
 -- RFC 9001 section 5: packet protection as named contracts, composed with
 -- packet number encoding and core's serial decoder.
 @[default_target] lean_lib QuicProtection
