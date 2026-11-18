@@ -246,11 +246,11 @@ send counters. -/
 theorem begin_spec (row : Pending S A) (l : Lookup S) (now : U64) (w : U32) (udp : U16) :
     ∃ p, lookup.begin row l now w udp = ok p ∧ p.attempt_count.val = 0 ∧ p.remaining = w ∧
       p.sent_count.val = 0 ∧ p.round_count.val = 0 ∧ p.request = l ∧
-      p.udp_sends = Array.repeat S 0#u32 ∧ p.tcp_sends = Array.repeat S 0#u32 ∧
+      p.udp_sends = Array.repeat S 0#u32 ∧ p.tcp_sends = Array.repeat S 0#u32 ∧ p.preferred = none ∧
       pendView p = fresh (lookupView l) now.val w.val (fin16 udp) := by
   unfold lookup.begin
   cases hm : l.edns <;>
-    refine ⟨_, by simp [hm]; rfl, rfl, rfl, rfl, rfl, by cases l; simp_all, rfl, rfl, ?_⟩ <;>
+    refine ⟨_, by simp [hm]; rfl, rfl, rfl, rfl, rfl, by cases l; simp_all, rfl, rfl, rfl, ?_⟩ <;>
     simp [pendView, currentView, fresh, lookupView, removedView, ednsView, hm] <;>
     rfl
 

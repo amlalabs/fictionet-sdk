@@ -218,7 +218,8 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st sent ∧ Reach sent ∧
         roundNodup := by simp [row]
         sentIndex := ?_
         udpSends := ?_
-        tcpSends := ?_ }
+        tcpSends := ?_
+        noPreferred := rfl }
     · rw [request_view]; simp [DnsEngine.Satisfiable.lookupReq]
     · intro x hx
       simp [row, Array.from_val] at hx
