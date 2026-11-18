@@ -299,6 +299,24 @@ wire-to-index agreement.
   `2ae5cbb318` in the assigned worktree, selects the private Aeneas
   checkout, and passes the JOSE codec and both RFC packages with empty
   theorem and translation axiom lists.
+- The translated JWK reader and thumbprint writer now compose. Starting
+  from a successful read of either public or private key material, the
+  theorem identifies the shared JSON object, the exact 79-byte RFC 7638
+  preimage, the reference SHA-256 digest, and the 43-byte encoded result.
+  The RFC vector checks that the public and private forms give the same
+  digest. The benchmark now measures JWT verification with the SDK
+  Ed25519 implementation as well as compact encode and decode.
+- Eight JOSE and nine JSON Rust tests passed. Strict JOSE Clippy,
+  rustfmt, documentation, all three benchmark smoke tests, and forced
+  Aeneas generation and check passed. Standalone JOSE and JSON builds
+  both passed with `lake build --wfail`.
+- Gate records `proto-jose-target/verify-runs/1795042689436355715.json`
+  and `proto-jose-target/verify-runs/1795042744827693937.json` identify
+  the assigned worktree, commit `c46588a206`, and the private Aeneas
+  checkout. The codec rebuilt in the first run. The second run selected
+  the codec and both RFC packages, and all selected packages report empty
+  theorem and translation axiom lists. Cargo's generated workspace
+  lockfile delta was restored after the gate.
 
 ## Continuation commits
 
@@ -307,6 +325,8 @@ wire-to-index agreement.
 | `5b305c3f88` | Merge the shared JSON wire grammar and indexed bounds. |
 | `73837b36fe` | Exercise signed duplicate claims, header spelling, and algorithm refusals. |
 | `2ae5cbb318` | Verify original JSON wire objects, exact JWT claim spans, and direct RFC validation. |
+| `89aaa148b4` | Verify the exact canonical hash input and thumbprint of a successfully decoded JWK. |
+| `c46588a206` | Benchmark signed JWT verification with the SDK Ed25519 implementation. |
 
 ## Theorems
 
@@ -325,6 +345,7 @@ wire-to-index agreement.
 | `JoseCodec.translated_parse_claims_iff` | Given JSON projection agreement, the translated registered-claim reader succeeds exactly when the parsed object has a valid RFC 7519 claim projection. |
 | `JoseCodec.translated_verify_jws` | With the JSON, base64url and verifier laws, the translated JWS verification verdict is core's verdict on the original signing input and the raw Ed25519 signature. |
 | `JoseProtoSpec.thumbprint_members_ordered`, `thumbprint_input_length`, `thumbprint_uses_public_members`, `JoseCodec.translated_thumbprint_input` | The thumbprint uses only the required public fields `crv`, `kty`, and `x` in code point order. The translated canonicalizer emits the exact 79-byte UTF-8 input under the encoding interface law. |
+| `JoseProtoSpec.thumbprint_input_uses_public_members`, `JoseCodec.shared_decoded_jwk_thumbprint` | A successful translated public or private JWK decode yields a shared semantic JSON object. The translated thumbprint uses exactly that object's canonical public members as the SHA-256 input and gives the specified base64url result under the hash contract. |
 | `JoseProtoSpec.header_refines`, `jwk_refines`, `claim_dates_refine`, `profile_resolves_unique`, `lastMembers_unique` | Accepted AAuth headers and keys satisfy the corresponding RFC field grammar. Zero leeway is an instance of RFC date handling. Duplicate refusal preserves a unique object and last-occurrence selection produces one. |
 | `JoseCodec.translated_snapshot_loop`, `translated_snapshot` | The translated snapshot terminates by the number of nodes remaining, copies each occupied JSON node, and preserves the count and fixed capacity. |
 | `JoseIndexedAgreement.translated_node`, `translated_kind`, `translated_span`, `translated_strings_loop`, `translated_strings`, `translated_member_loop`, `translated_member`, `member_lookup`, `translated_string_eq` | The fixed array yields the occupied node, its kind and its source span. Given the complete sibling chains and source semantics, member lookup has the specified result and checking array strings takes at most the number of children plus one loop entry. |
@@ -419,6 +440,8 @@ Rust also checks a valid signature over duplicate `exp` names with one
 escaped spelling, exact type case and prefix, missing or unsupported JWK
 algorithms, and rejection of an unchanged signature over a rewritten
 semantically equivalent protected header.
+The RFC 8037 thumbprint vector also exercises the translated proof's
+public/private composition on the Rust APIs using the SDK SHA-256 adapter.
 
 ## RFC choices
 
@@ -467,8 +490,9 @@ semantically equivalent protected header.
    recursive indexed bounds are proved. Recursive agreement between the
    source-order and indexed container values and completeness of the
    whole-document decoder against the bounded independent grammar remain
-   on the shared JSON lane. The emitted public JWK has a separate byte-level
-   round-trip theorem.
+   on the shared JSON lane. Its branch tip was still `6d2d2136bf` when
+   checked after verification. The emitted public JWK has a separate
+   byte-level round-trip theorem.
 2. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
    that API. SDK main now carries the workspace lockfile entries for
@@ -512,6 +536,17 @@ The continuation measured 125 ns and 1.767 GB/s for decode and
 The latest 50-sample run measured 121.9 ns and 1.812 GB/s for decode, and
 68.74 ns and 3.214 GB/s for encode. Instruction counts stayed at 4,418 and
 2,748 per call, and Divan showed no allocation rows.
+
+The continuation's release benchmark used 50 samples per case on the same
+221-byte fixture. The JWT path includes both JSON reads, signature
+verification through the SDK's Ed25519 adapter, and claim projection.
+Divan showed no allocation rows.
+
+| Operation | Median | Throughput | Instructions per call |
+| --- | ---: | ---: | ---: |
+| Compact decode | 121.3 ns | 1.821 GB/s | 4,378 |
+| Compact encode | 69.31 ns | 3.188 GB/s | 2,754 |
+| JWT verification | 29.13 µs | 7.585 MB/s | 492,157 |
 
 ## Build incident
 
