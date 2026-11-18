@@ -88,6 +88,26 @@ DHCP-2 (address during queued RELEASE): fixed, `addresses_spec` and
    `parameter_in_spec` and `acceptable_spec` (this round) are the first
    half of the offer case; `identified` and `input_spec` remain.
 
+## Fable check of round 7, verdicts (round 8)
+
+1. `times_spec`'s hypothesis `ho : s.request_at.val ≤ limit` had no
+   source in `Related` or `Inv`: fixed in b64838bc3e, as Fable proposed.
+   `Inv` has `requested : a.requestAt ≤ a.now`; `Inv.blank` (0 ≤ 0);
+   `TimerEffects.requestAt` (kept or set to now) gives it in `Inv.timer`;
+   every call that rebuilds `Inv` proves it (`Inv.advance`, `Inv.pop`,
+   `drain_spec`, `release_inv`, `Inv.of_frame` with a new premise, so
+   `boot_inv` through `boot_request_at`, `changed_inv`, the early and
+   inform theorems through `newTransaction`). `Inv.request_at` gives
+   `s.request_at.val ≤ limit` from `Related ∧ Inv`; `input_spec` uses it
+   for `ho`. `times_spec` itself is unchanged (it stays a lemma with the
+   bound as a premise; nothing was weakened).
+
+Astra findings (round 8): `reviews-62b/findings/rebuild-engine-dhcp.md`
+still lists only DHCP-1 to DHCP-3 against 95dfd8c52d, the same text as
+before. Re-read against the code: each fix is still in place
+(`wake_spec`, `addresses_spec`, `received_new_spec`), so the verdicts
+below stand. DHCP-D1 to D3 unchanged.
+
 ## Fable check of round 6, verdicts (round 7)
 
 1. `Client.drain_step` and `Client.step` on `Drain` had no theorem: fixed
@@ -199,9 +219,26 @@ axioms only:
   (`mask` = the message's code-1 parameter when it has one, its address
   or none, else `fallbackMask c.fallback`).
 
+Round 8 (Step 2, third part), each over the translation, standard
+axioms only:
+- `DhcpClientConfiguration`: `configure_spec` (`configuration msg
+  c.fallback k = configured c {msgOf bytes m with yiaddr := w32
+  address}` for the `k` that `configure` returns; only the scratch buffer
+  changes). Pieces: `parametersOfWire_code`, `kept_any`, `has_covered`
+  (the covered set is the kept parameters' codes on fallback rows),
+  `defaults_any`, `defaults_find`, `broadcastDefault_eq`, `addrOf`,
+  `broadcast_addrOf`, `configured_mask`, `configuration_of_parts`,
+  `Fixed.withScratch`.
+- `DhcpClientAnswer`: `fuzz_spec` (`fuzz` = the timers of `fuzzLease`,
+  stated through `timesOf`/`leaseTimes`; no overflow), `rebooting_spec`,
+  `nak_spec` (`nak` = `nakClient`, with `Frame`; room premise is
+  `a.outputs.length < c.outputCapacity`).
+
 Rust changes: round 5 `fallback_sound` machine limit, `renewable`,
 partial move in `Client::new`; round 6 `drain_step` (Drain past `LIMIT`
-is `Refused`, not `Output(None)`).
+is `Refused`, not `Output(None)`); round 8 `nak` sets the reboot flag
+with `|= self.rebooting()` (`matches!`), one Bool test instead of an
+assigning match that Aeneas copied into a (phase, flag) pair.
 
 Witness: `boot_discover` (new, Boot, tick 1000, drain DISCOVER, `wake`
 1000) through the step theorems; `Examples.new_short` (a one-hour
@@ -220,35 +257,41 @@ without conflicts; at 9c4718d7b4 every check passes again: fmt, clippy,
 tests, `xtask aeneas` and `--check`, and the gate (record
 `1795031483368885261.json`, this worktree, with `mask_spec`).
 
+Round 8 checks at 71c31150c6: fmt, clippy -D warnings, tests (13
+pass), `xtask aeneas` and `--check` (engine-dhcp retranslated for the
+`nak` change, then unchanged), `lake build --wfail` of every target, and
+the gate (`engines/dhcp/verification` and `udp-verification` build;
+record `engine-dhcp-target/verify-runs/1795032979411666711.json` names
+this worktree and its private Aeneas library). Main had not moved
+(64c137f81d).
+
 ## Remaining, in the brief's order
 
-1. Step 2, Receive, what is left:
-   - `configure_spec`: `configuration msg fb k` = `configured c {msg m
-     with yiaddr := w32 address}` for the returned `k`. Pieces:
-     `vendor_recognized_spec` (k.vendor = `vendorKnown`, which is the 43
-     test of `configured` once `kept` unfolds), `covered_codes_spec`
-     (for a fallback row `p`, `has k.covered (w8 p.code)` =
-     `ps.any (·.code == w8 p.code)`: `coveredBy` restated through
-     `parametersOfWire` having only configuration codes; distinct rows
-     with the same code agree since the test depends on the code only),
-     `client_parameter_spec` for 28, `fallback_broadcast` from `Fixed`,
-     `mask_spec` (done; for `broadcastDefault`, `find?` of code 1 on
-     `ps ++ defaults` is the message's row when `ps` has one, else the
-     fallback's, since no fallback row with code 1 is dropped when `ps`
-     has none), the `x ||| ~~~m` lemma in `DhcpClientGiveUp` for
-     `broadcastAddress`, and `Received` clone through `Faithful`
-     (`configuration_clone` shows the pattern). The view's list is
-     `kept ++ uncovered fallback ++ broadcast`; `configured` is
-     `broadcastDefault addr (ps ++ defaults)`. Prove the two lists equal;
-     if they differ for some message, fix the Rust, not the view.
-   - `vendor_notices`, `fuzz` = `fuzzLease`, `accept_ack` = `acceptAck`,
-     `inform_ack` = `informAck`, `nak` = `nakClient`, `hold_candidate`.
+1. Step 2, Receive, what is left (`configure_spec`, `fuzz_spec` and
+   `nak_spec` are done, round 8):
+   - `vendor_notices` = `vendorNotices` (Rust: no vendor class → nothing;
+     else `parameter(m, 43)` then `vendor_recognized`, notice when not
+     both; spec: `c.vendorClass.isSome && !(m.parameters.any 43 &&
+     vendorKnown)`; `client_parameter_spec` and `vendor_recognized_spec`
+     give both reads; push through `push_spec`, as in `expire_spec`).
+     It changes the scratch buffer: state it as `{s' with scratch := sc}`
+     and carry `Reads` with `Reads.scratch`.
+   - `hold_candidate` (a push after `candidate`/`next_at`), then
+     `accept_ack` = `acceptAck`: its translation has one copy of the
+     bound branch per phase (11 arms after `vendor_notices`); prove the
+     bound branch once as a lemma over the phase and close the arms with
+     it. Pieces: `reached_spec`, `expire_spec`/`restart_spec` (expired
+     ack), `fuzz_spec` (with `leaseFrom_origin` and `times_spec`),
+     `configure_spec`, the entropy-index increment, `vendor_notices`,
+     `configuration_clone` for the Initialized notice.
+   - `inform_ack` = `informAck` (`configure_spec` with
+     `inform_address.getD 0`, `vendor_notices`, notice).
    - `input_spec` (all five `ClientInputStep` cases; front part is
      `xid_test` + `identified_after_build`; the offer case through
      `acceptable_spec` and `offer_fact` closes correction 5 and Fable
      round-5 finding 3; use `Inv.candidate` where the Rust dispatches on
-     phase first; `times_spec` and `ack_for_spec` give the ack test of
-     `actionable`).
+     phase first; `times_spec` (its `ho` from `Inv.request_at`) and
+     `ack_for_spec` give the ack test of `actionable`).
    - `receive_spec` with `fullReceive`.
 2. Step 3, Probe: `bind` = `bindClient`, `decline` = `declineClient`,
    `probe_spec` (clear, conflict, fullProbe, staleProbe).
@@ -261,6 +304,18 @@ tests, `xtask aeneas` and `--check`, and the gate (record
    `release_run` (run 7; Fable's route needs no receive: Boot with a
    saved lease, tick to the start timer, the four request attempts, the
    give-up timer falling back to BOUND, Release, drain).
+
+Proof-writing notes (round 8): to prove a call equation whose
+translation chains pair-returning calls through a `deref_mut`
+(`configure`), obtain every intermediate result first, then `unfold`
+and one full `simp [lift, alloc.vec.Vec.deref_mut, h1, h2, ...]`; a
+hypothesis that the `simp` would also rewrite inside a state record
+(`hfb : s.fallback_broadcast = false`) must be applied to the later
+call's equation first (`simp only [hfb] at hm4`). A translated `match`
+on the phase that returns a tuple cannot be rewritten by a lemma (the
+matcher differs); move the test into its own Rust function returning a
+Bool (`rebooting`). `if_neg`/`ite_cond_eq_false` are deprecated: `rw
+[h]; simp only [Bool.false_eq_true, ↓reduceIte]`.
 
 Proof-writing notes (round 7): after `rw [hloc, bind_ok]` on a call that
 returns a pair, the `let (l, self1) := (x, y); match l ...` is reduced by
