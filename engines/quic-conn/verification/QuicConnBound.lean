@@ -35,13 +35,14 @@ The limits sit at the protocol's own refusal points:
   original and preferred ones (`reachable_client_addresses`). Only the latest
   connection ID that arrived from each address is kept (`recordReceive`).
 
-Not yet covered: the history of the peer's retired connection IDs
-(`peerIds`, `peerRetired`). Active peer IDs are limited by
-active_connection_id_limit and unacknowledged retirements by twice that
-(RFC 9000 sections 5.1.1 and 5.1.2), but a retired and acknowledged ID stays
-in `peerIds`, so a peer that keeps issuing and retiring IDs grows that history.
-Forgetting it needs `addPeerId` to treat a late copy of a forgotten
-NEW_CONNECTION_ID frame below Retire Prior To as one more retirement.
+* RFC 9000 sections 5.1.1, 5.1.2 and 19.15: at most active_connection_id_limit
+  active peer connection IDs, plus the preferred address's, and at most twice
+  the limit retirements not yet acknowledged. A retired ID is forgotten
+  together with its queued retirement, and a late copy of its
+  NEW_CONNECTION_ID frame is retired again (`addPeerId`), so the connection
+  keeps at most `3 * active_connection_id_limit + 1` peer IDs
+  (`reachable_peer_ids`), and one frame changes at most the limit plus two
+  (`new_connection_id_work`).
 -/
 
 namespace QuicConnSpec
@@ -1259,6 +1260,446 @@ theorem step_attempted {s t : Machine} {event : Event} {out : List Effect}
   case preferred => exact .inr ⟨_, rfl⟩
   all_goals exact .inl rfl
 
+/-! ## Peer connection IDs (RFC 9000 sections 5.1.1, 5.1.2 and 19.15) -/
+
+/-- A peer connection ID the connection keeps anything for: the ID itself, a
+queued retirement, or a retirement sent and not yet acknowledged. -/
+def StoredPeer (s : Machine) (n : Nat) : Prop :=
+  (s.peerIds n).isSome = true ∨ s.retireQueue n = true ∨ s.retireInFlight n = true
+
+/-- A retirement of sequence number `n` is queued or not yet acknowledged
+(RFC 9000 section 5.1.2). -/
+def QueuedPeer (s : Machine) (n : Nat) : Prop :=
+  s.retireQueue n = true ∨ s.retireInFlight n = true
+
+/-- The one active peer ID the peer's transport parameters can add without
+the NEW_CONNECTION_ID check of RFC 9000 section 5.1.1: the preferred
+address's, sequence 1 (`preferredPeer`). -/
+def PeerExtra (s : Machine) : Nat := if s.parameters.isSome then 1 else 0
+
+/-- The peer connection ID part of the bound (see `Bounded`).
+
+* `stored`: a stored ID is active (at or above `retirePriorTo`) and below
+  `peerSeqBound`; `queued`: so is every retirement.
+* `active`: at most active_connection_id_limit active IDs (RFC 9000 section
+  5.1.1), plus the preferred address's.
+* `held`: active IDs and retirements together, at most three times the limit
+  (the retirements' own limit is twice it, section 5.1.2), plus the preferred
+  address's. -/
+structure PeerBounded (s : Machine) : Prop where
+  stored : ∀ n, (s.peerIds n).isSome = true → s.retirePriorTo ≤ n ∧ n < s.peerSeqBound
+  positive : 1 ≤ s.peerSeqBound
+  queued : ∀ n, QueuedPeer s n → n < s.peerSeqBound
+  active : AtMost (fun n => ActivePeer s n = true) (s.config.activeIdLimit + PeerExtra s)
+  held : AtMost (fun n => ActivePeer s n = true ∨ QueuedPeer s n)
+    (3 * s.config.activeIdLimit + PeerExtra s)
+
+theorem active_eq (s : Machine) (n : Nat) :
+    ActivePeer s n = ((n == 0 || (s.peerIds n).isSome) && decide (s.retirePriorTo ≤ n)) := by
+  unfold ActivePeer PeerCid
+  cases n <;> simp
+
+theorem PeerBounded.active_below (h : PeerBounded s) (a : ActivePeer s n = true) :
+    n < s.peerSeqBound := by
+  rw [active_eq] at a
+  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at a
+  rcases a.1 with zero | stored
+  · have := h.positive; omega
+  · exact (h.stored n stored).2
+
+/-- Under the bound, a stored ID is an active one. -/
+theorem PeerBounded.stored_active (h : PeerBounded s) (stored : (s.peerIds n).isSome = true) :
+    ActivePeer s n = true := by
+  rw [active_eq]
+  simp [stored, (h.stored n stored).1]
+
+/-- A count over `List.range B` is an `AtMost` when every member is below `B`. -/
+theorem AtMost.of_range {P : Nat → Bool} {B L : Nat} (below : ∀ n, P n = true → n < B)
+    (count : ((List.range B).filter P).length ≤ L) : AtMost (fun n => P n = true) L := by
+  intro items distinct members
+  have sub : items ⊆ (List.range B).filter P := fun x mem =>
+    List.mem_filter.mpr ⟨List.mem_range.mpr (below x (members x mem)), members x mem⟩
+  exact Nat.le_trans (List.Nodup.length_le_of_subset distinct sub) count
+
+/-- One more member allows one more. -/
+theorem AtMost.insert [DecidableEq α] {P Q : α → Prop} {n : Nat} {x : α}
+    (within : ∀ a, Q a → P a ∨ a = x) (h : AtMost P n) : AtMost Q (n + 1) :=
+  AtMost.add_one within (.inr (by simpa using h)) (h.le (Nat.le_succ n)) (by omega)
+
+/-- The fields the peer ID bound reads, other than the retirement queues. -/
+private def PeerSame (s t : Machine) : Prop :=
+  t.peerIds = s.peerIds ∧ t.peerSeqBound = s.peerSeqBound ∧ t.retirePriorTo = s.retirePriorTo ∧
+    t.parameters = s.parameters ∧ t.config = s.config
+
+private theorem peer_within {s t : Machine} (same : PeerSame s t)
+    (sub : ∀ n, QueuedPeer t n → QueuedPeer s n) (h : PeerBounded s) : PeerBounded t := by
+  obtain ⟨ids, bound, prior, parameters, config⟩ := same
+  have active : ∀ n, ActivePeer t n = ActivePeer s n := fun n => by
+    rw [active_eq, active_eq, ids, prior]
+  have extra : PeerExtra t = PeerExtra s := by simp only [PeerExtra, parameters]
+  refine ⟨fun n stored => ?_, by rw [bound]; exact h.positive,
+    fun n q => by rw [bound]; exact h.queued n (sub n q), ?_, ?_⟩
+  · rw [ids] at stored
+    rw [prior, bound]
+    exact h.stored n stored
+  · rw [config, extra]
+    exact AtMost.mono (fun n a => by rwa [active] at a) h.active
+  · rw [config, extra]
+    refine AtMost.mono (fun n a => ?_) h.held
+    rcases a with a | q
+    · exact .inl (by rwa [active] at a)
+    · exact .inr (sub n q)
+
+private def PeerView (s : Machine) :=
+  (s.peerIds, s.peerSeqBound, s.retirePriorTo, s.retireQueue, s.retireInFlight, s.parameters,
+    s.config)
+
+private theorem peer_view {s t : Machine} (h : PeerBounded s) (same : PeerView t = PeerView s) :
+    PeerBounded t := by
+  simp only [PeerView, Prod.mk.injEq] at same
+  obtain ⟨ids, bound, prior, queue, flight, parameters, config⟩ := same
+  refine peer_within ⟨ids, bound, prior, parameters, config⟩ (fun n q => ?_) h
+  unfold QueuedPeer at *
+  rwa [queue, flight] at q
+
+/-- What `addPeerId` keeps of the bound, without its two limits. -/
+private theorem add_peer_shape (h : PeerBounded s) (seq retire : Nat) (cid token : List UInt8) :
+    (∀ n, ((addPeerId s seq retire cid token).peerIds n).isSome = true →
+      (addPeerId s seq retire cid token).retirePriorTo ≤ n ∧
+        n < (addPeerId s seq retire cid token).peerSeqBound) ∧
+    1 ≤ (addPeerId s seq retire cid token).peerSeqBound ∧
+    (∀ n, QueuedPeer (addPeerId s seq retire cid token) n →
+      n < (addPeerId s seq retire cid token).peerSeqBound) ∧
+    (∀ n, ActivePeer (addPeerId s seq retire cid token) n = true →
+      ActivePeer s n = true ∨ n = seq) ∧
+    (∀ n, QueuedPeer (addPeerId s seq retire cid token) n →
+      QueuedPeer s n ∨ ActivePeer s n = true ∨ n = seq) := by
+  have positive := h.positive
+  refine ⟨fun n stored => ?_, ?_, fun n q => ?_, fun n a => ?_, fun n q => ?_⟩
+  · simp only [addPeerId] at stored ⊢
+    split at stored
+    · simp at stored
+    · split at stored
+      · rename_i fresh
+        simp only [Bool.and_eq_true, beq_iff_eq] at fresh
+        omega
+      · have := h.stored n stored
+        omega
+  · simp only [addPeerId]; omega
+  · simp only [QueuedPeer, addPeerId, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
+      decide_eq_true_eq, Bool.not_eq_true'] at q ⊢
+    rcases q with (((queue | ⟨_, stored⟩) | ⟨⟨zero, _⟩, _⟩) | ⟨⟨same, _⟩, _⟩) | flight
+    · have := h.queued n (.inl queue); omega
+    · have := h.stored n stored; omega
+    · omega
+    · omega
+    · have := h.queued n (.inr flight); omega
+  · rw [active_eq] at a ⊢
+    simp only [addPeerId, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at a ⊢
+    obtain ⟨present, above⟩ := a
+    rcases present with zero | stored
+    · left; exact ⟨.inl zero, by omega⟩
+    · split at stored
+      · simp at stored
+      · split at stored
+        · rename_i fresh
+          exact .inr fresh.2
+        · left; exact ⟨.inr stored, (h.stored n stored).1⟩
+  · simp only [QueuedPeer, addPeerId, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
+      decide_eq_true_eq, Bool.not_eq_true'] at q
+    rcases q with (((queue | ⟨_, stored⟩) | ⟨⟨zero, prior⟩, _⟩) | ⟨⟨same, _⟩, _⟩) | flight
+    · exact .inl (.inl queue)
+    · exact .inr (.inl (h.stored_active stored))
+    · refine .inr (.inl ?_)
+      rw [active_eq]
+      simp [zero, prior]
+    · exact .inr (.inr same)
+    · exact .inl (.inr flight)
+
+/-- A NEW_CONNECTION_ID frame the connection accepted keeps the bound: its two
+limits (RFC 9000 sections 5.1.1 and 5.1.2) are premises of the frame step. -/
+private theorem add_peer_bounded (h : PeerBounded s) {seq retire : Nat} {cid token : List UInt8}
+    (limit : ActivePeerCount (addPeerId s seq retire cid token) ≤ s.config.activeIdLimit)
+    (backlog : RetireBacklog (addPeerId s seq retire cid token) ≤ 2 * s.config.activeIdLimit) :
+    PeerBounded (addPeerId s seq retire cid token) := by
+  obtain ⟨stored, positive, queued, _, _⟩ := add_peer_shape h seq retire cid token
+  have below : ∀ n, ActivePeer (addPeerId s seq retire cid token) n = true →
+      n < (addPeerId s seq retire cid token).peerSeqBound := by
+    intro n a
+    rw [active_eq] at a
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at a
+    rcases a.1 with zero | present
+    · omega
+    · exact (stored n present).2
+  have active := AtMost.of_range below limit
+  have retirements : AtMost (QueuedPeer (addPeerId s seq retire cid token))
+      (2 * s.config.activeIdLimit) := by
+    refine AtMost.mono (fun n q => ?_) (AtMost.of_range
+      (P := fun n => (addPeerId s seq retire cid token).retireQueue n ||
+        (addPeerId s seq retire cid token).retireInFlight n)
+      (fun n q => queued n (by simpa [QueuedPeer] using q)) backlog)
+    simpa [QueuedPeer] using q
+  refine ⟨stored, positive, queued, AtMost.le (Nat.le_add_right _ _) active, ?_⟩
+  have both := AtMost.or active retirements
+  exact AtMost.le (by show _ ≤ 3 * s.config.activeIdLimit + _; omega) both
+
+private theorem frame_peer {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) (h : PeerBounded s) : PeerBounded t := by
+  cases step
+  case newConnectionId limit backlog => exact add_peer_bounded h limit backlog
+  all_goals exact peer_view h rfl
+
+private theorem frames_peer {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}
+    (h : Frames s p frames (.ok out t)) : PeerBounded s → PeerBounded t :=
+  frames_preserve (fun s t => PeerBounded s → PeerBounded t) (fun _ h => h)
+    (fun _ _ _ ab bc h => bc (ab h)) (fun step => frame_peer step) h
+
+private theorem apply_generation_peer (s : Machine) (p : Packet) :
+    PeerView (applyGeneration s p) = PeerView s := by
+  unfold applyGeneration
+  split
+  · rfl
+  · split <;> rfl
+
+private theorem send_frames_peer (address : Address) (s : Machine) (frames : List Frame) :
+    PeerSame s (frames.foldl (sendFrameState address) s) ∧
+    ∀ n, QueuedPeer (frames.foldl (sendFrameState address) s) n →
+      QueuedPeer s n ∨ Frame.retireConnectionId n ∈ frames := by
+  induction frames generalizing s with
+  | nil => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun n q => .inl q⟩
+  | cons f frames ih =>
+    obtain ⟨⟨ids, bound, prior, parameters, config⟩, sub⟩ := ih (sendFrameState address s f)
+    have first : PeerSame s (sendFrameState address s f) ∧
+        ∀ n, QueuedPeer (sendFrameState address s f) n →
+          QueuedPeer s n ∨ Frame.retireConnectionId n ∈ [f] := by
+      cases f
+      case retireConnectionId seq =>
+        refine ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun n q => ?_⟩
+        by_cases same : n = seq
+        · exact .inr (by simp [same])
+        · left
+          simpa [QueuedPeer, sendFrameState, setAt, same] using q
+      all_goals exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun n q => .inl q⟩
+    obtain ⟨⟨ids', bound', prior', parameters', config'⟩, sub'⟩ := first
+    refine ⟨⟨ids.trans ids', bound.trans bound', prior.trans prior', parameters.trans parameters',
+      config.trans config'⟩, fun n q => ?_⟩
+    rcases sub n q with q | mem
+    · rcases sub' n q with q | mem
+      · exact .inl q
+      · exact .inr (by simp at mem; simp [mem])
+    · exact .inr (List.mem_cons_of_mem _ mem)
+
+private theorem record_send_peer (s : Machine) (space : Space) (number bytes : Nat) (header : Header)
+    (frames : List Frame) :
+    PeerSame s (recordSend s space number bytes header frames) ∧
+    ∀ n, QueuedPeer (recordSend s space number bytes header frames) n →
+      QueuedPeer s n ∨ Frame.retireConnectionId n ∈ frames := by
+  have base := send_frames_peer header.address s frames
+  simp only [recordSend]
+  split
+  all_goals exact base
+
+private theorem acknowledge_peer (s : Machine) (space : Space) (frames : List Frame) :
+    PeerSame s (acknowledge s space frames) ∧
+    ∀ n, QueuedPeer (acknowledge s space frames) n → QueuedPeer s n := by
+  induction frames generalizing s with
+  | nil => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun n q => q⟩
+  | cons f frames ih =>
+    obtain ⟨⟨ids, bound, prior, parameters, config⟩, sub⟩ := ih (acknowledgeFrame s space f)
+    have first : PeerSame s (acknowledgeFrame s space f) ∧
+        ∀ n, QueuedPeer (acknowledgeFrame s space f) n → QueuedPeer s n := by
+      cases f
+      case retireConnectionId seq =>
+        refine ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun n q => ?_⟩
+        by_cases same : n = seq
+        · simp [QueuedPeer, acknowledgeFrame, setAt, same] at q
+        · simpa [QueuedPeer, acknowledgeFrame, setAt, same] using q
+      all_goals exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun n q => q⟩
+    obtain ⟨⟨ids', bound', prior', parameters', config'⟩, sub'⟩ := first
+    exact ⟨⟨ids.trans ids', bound.trans bound', prior.trans prior', parameters.trans parameters',
+      config.trans config'⟩, fun n q => sub' n (sub n q)⟩
+
+private theorem lose_peer (s : Machine) (record : Sent) :
+    PeerSame s (lose s record) ∧ ∀ n, QueuedPeer (lose s record) n → QueuedPeer s n := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun n q => q⟩
+  | cons f frames ih =>
+    obtain ⟨⟨ids, bound, prior, parameters, config⟩, sub⟩ := ih (loseFrame s f)
+    have first : PeerSame s (loseFrame s f) ∧ ∀ n, QueuedPeer (loseFrame s f) n → QueuedPeer s n := by
+      cases f
+      case retireConnectionId seq =>
+        refine ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun n q => ?_⟩
+        by_cases same : n = seq
+        · subst same
+          simp only [QueuedPeer, loseFrame, setAt_same, Bool.or_eq_true] at q
+          rcases q with (q | q) | q
+          · exact .inl q
+          · exact .inr q
+          · exact .inr q
+        · simpa [QueuedPeer, loseFrame, setAt, same] using q
+      all_goals exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun n q => q⟩
+    obtain ⟨⟨ids', bound', prior', parameters', config'⟩, sub'⟩ := first
+    exact ⟨⟨ids.trans ids', bound.trans bound', prior.trans prior', parameters.trans parameters',
+      config.trans config'⟩, fun n q => sub' n (sub n q)⟩
+
+/-- Sending keeps the bound: a RETIRE_CONNECTION_ID frame is sent only for a
+queued retirement, which stays counted until acknowledged. -/
+private theorem send_peer_bounded (h : PeerBounded s)
+    (valid : ∀ f ∈ frames, SendFrame s space header.address f) :
+    PeerBounded (recordSend s space number bytes header frames) := by
+  obtain ⟨same, sub⟩ := record_send_peer s space number bytes header frames
+  refine peer_within same (fun n q => ?_) h
+  rcases sub n q with q | mem
+  · exact q
+  · have frame := valid _ mem
+    simp only [SendFrame] at frame
+    exact .inl frame.2.2.2.2
+
+/-- Retiring by prefix keeps the bound: what stays was active and what is
+queued was active or queued. -/
+private theorem retire_peer_bounded (h : PeerBounded s) (active : ActivePeer s seq = true) :
+    PeerBounded (retirePeer s seq) := by
+  have prior : s.retirePriorTo ≤ seq := by
+    rw [active_eq] at active
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at active
+    exact active.2
+  have stays : ∀ n, ActivePeer (retirePeer s seq) n = true → ActivePeer s n = true := by
+    intro n a
+    have floor : (retirePeer s seq).retirePriorTo = seq + 1 := rfl
+    have ids : (retirePeer s seq).peerIds n = if n ≤ seq then none else s.peerIds n := rfl
+    rw [active_eq, floor, ids] at a
+    rw [active_eq]
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at a ⊢
+    obtain ⟨present, above⟩ := a
+    have later : ¬ n ≤ seq := by omega
+    refine ⟨?_, by omega⟩
+    rcases present with zero | stored
+    · exact .inl zero
+    · simp only [later, ↓reduceIte] at stored
+      exact .inr stored
+  have queued : ∀ n, QueuedPeer (retirePeer s seq) n → QueuedPeer s n ∨ ActivePeer s n = true := by
+    intro n q
+    simp only [QueuedPeer, retirePeer, Bool.or_eq_true, Bool.and_eq_true] at q
+    rcases q with (queue | ⟨_, a⟩) | flight
+    · exact .inl (.inl queue)
+    · exact .inr a
+    · exact .inl (.inr flight)
+  refine ⟨fun n stored => ?_, h.positive, fun n q => ?_, ?_, ?_⟩
+  · simp only [retirePeer] at stored ⊢
+    split at stored
+    · simp at stored
+    · rename_i above
+      exact ⟨by omega, (h.stored n stored).2⟩
+  · rcases queued n q with q | a
+    · exact h.queued n q
+    · exact h.active_below a
+  · exact AtMost.mono (fun n a => stays n a) h.active
+  · refine AtMost.mono (fun n a => ?_) h.held
+    rcases a with a | q
+    · exact .inl (stays n a)
+    · rcases queued n q with q | a
+      · exact .inr q
+      · exact .inl a
+
+/-- The peer's transport parameters keep the bound: the preferred address's
+connection ID is the one active ID allowed beyond the limit. -/
+private theorem parameters_peer_bounded (h : PeerBounded s) (once : s.parameters = none) :
+    PeerBounded (takeParameters s p) := by
+  have none_extra : PeerExtra s = 0 := by simp [PeerExtra, once]
+  have extra : PeerExtra (takeParameters s p) = 1 := by simp [PeerExtra, takeParameters]
+  unfold takeParameters
+  unfold preferredPeer
+  split
+  · rename_i cid token preferred
+    obtain ⟨stored, positive, queued, active, sub⟩ := add_peer_shape h 1 0 cid token
+    have active' := h.active
+    have held' := h.held
+    rw [none_extra] at active' held'
+    refine ⟨stored, positive, queued, ?_, ?_⟩
+    · show AtMost _ (s.config.activeIdLimit + PeerExtra (takeParameters s p))
+      rw [extra]
+      refine AtMost.insert (x := 1) (fun n a => ?_) (by simpa using active')
+      have : ActivePeer (addPeerId s 1 0 cid token) n = true := by
+        rw [active_eq] at a ⊢
+        exact a
+      exact active n this
+    · show AtMost _ (3 * s.config.activeIdLimit + PeerExtra (takeParameters s p))
+      rw [extra]
+      refine AtMost.insert (x := 1) (fun n a => ?_) (by simpa using held')
+      rcases a with a | q
+      · have : ActivePeer (addPeerId s 1 0 cid token) n = true := by
+          rw [active_eq] at a ⊢
+          exact a
+        rcases active n this with a | e
+        · exact .inl (.inl a)
+        · exact .inr e
+      · rcases sub n q with q | a | e
+        · exact .inl (.inr q)
+        · exact .inl (.inl a)
+        · exact .inr e
+  · refine ⟨h.stored, h.positive, h.queued, ?_, ?_⟩
+    · show AtMost _ (s.config.activeIdLimit + PeerExtra (takeParameters s p))
+      rw [extra]
+      exact AtMost.mono (fun n a => by rw [active_eq] at a ⊢; exact a) (h.active.le (by omega))
+    · show AtMost _ (3 * s.config.activeIdLimit + PeerExtra (takeParameters s p))
+      rw [extra]
+      refine AtMost.mono (fun n a => ?_) (h.held.le (by omega))
+      rcases a with a | q
+      · exact .inl (by rw [active_eq] at a ⊢; exact a)
+      · exact .inr q
+
+/-- Every step keeps the peer connection ID bound. -/
+theorem step_peer {s t : Machine} {event : Event} {out : List Effect}
+    (step : Step s event out t) (h : PeerBounded s) : PeerBounded t := by
+  cases step
+  case receive =>
+    rename_i p _ target v m _ _ _ _ _ _ _ _ _ _ _ _ _ frames _ _
+    have middle := frames_peer frames (peer_view h (apply_generation_peer s p))
+    show PeerBounded (creditNew s p (observePath (if s.role = .server ∧ p.space = .handshake
+      then discard (recordReceive target p v) .initial else recordReceive target p v) p m))
+    split
+    all_goals exact peer_view middle rfl
+  case send => exact send_peer_bounded h (by assumption)
+  case acked =>
+    obtain ⟨same, sub⟩ := acknowledge_peer _ _ _
+    exact peer_within same sub (peer_view h rfl)
+  case lost =>
+    obtain ⟨same, sub⟩ := lose_peer _ _
+    exact peer_within same sub (peer_view h rfl)
+  case retire => exact retire_peer_bounded h (by assumption)
+  case parameters => exact parameters_peer_bounded h (by assumption)
+  all_goals exact peer_view h rfl
+
+/-- The peer connection ID bound holds at the start. -/
+theorem initial_peer (valid : LocalValid config) :
+    PeerBounded (initial role aead config localId original peer token address validatedToken) := by
+  have limit : 2 ≤ config.activeIdLimit := valid.2.2.1
+  have only : ∀ n, ActivePeer (initial role aead config localId original peer token address
+      validatedToken) n = true → n = 0 := by
+    intro n a
+    rw [active_eq] at a
+    simpa [initial] using a
+  have single : AtMost (fun n : Nat => n = 0) 1 := by
+    intro items distinct members
+    match items, distinct, members with
+    | [], _, _ => simp
+    | [_], _, _ => simp
+    | x :: y :: _, distinct, members =>
+      have hx := members x (by simp)
+      have hy := members y (by simp)
+      exact absurd (by rw [hx, hy]; simp) (List.nodup_cons.mp distinct).1
+  refine ⟨fun n stored => by simp [initial] at stored, by simp [initial],
+    fun n q => by simp [QueuedPeer, initial] at q, ?_, ?_⟩
+  · exact AtMost.le (by simp [initial]; omega) (AtMost.mono only single)
+  · refine AtMost.le (by simp [initial]; omega) (AtMost.mono (fun n a => ?_) single)
+    rcases a with a | q
+    · exact only n a
+    · simp [QueuedPeer, initial] at q
+
+#print axioms step_peer
+
 /-! ## The whole bound -/
 
 /-- Spec done check 1: the peer-driven storage of a connection, each part within
@@ -1273,21 +1714,22 @@ a limit of its configuration.
   addressed to it. At most `pathLimit`, plus the one address a client probes
   as the server's preferred address.
 * `paths`: the connection IDs that arrived from each address, one per address.
+* `peers` (`PeerBounded`): the peer's connection IDs and their retirements
+  (`peerIds`, `retireQueue`, `retireInFlight`).
 
-The rest of the state is scalars, per-space values, or storage that only
+Not yet bounded here: the send-side histories (`sent`, `peerAcked`,
+`sentPaths`, `challenges`, `smallChallenges`, `controlAcked`, `tokenQueue`,
+`localIds`). The peer drives them too: it makes the connection send ACK,
+PATH_RESPONSE, PATH_CHALLENGE on an address change, and NEW_CONNECTION_ID on
+each retirement. The rest is scalars, per-space values, or storage only
 trusted inputs grow: TLS's handshake bytes (`sendData`), the application's
-stream frames (`streamQueue`), the endpoint's connection IDs and tokens
-(`localIds`, `tokenQueue`), packets this endpoint chose to send (`sent`,
-`peerAcked`, which ACK frames set only for sent numbers, `sentPaths`,
-`challenges`, `smallChallenges`, `controlAcked`), TLS's transport parameters
-and the configuration. The peer's connection IDs (`peerIds`, `peerRetired`,
-`retireQueue`, `retireInFlight`) are bounded while active (`ActivePeerCount`,
-`RetireBacklog`, RFC 9000 sections 5.1.1 and 5.1.2) but retired ones are not
-yet forgotten; see the module notes. -/
+stream frames (`streamQueue`), TLS's transport parameters and the
+configuration. -/
 structure Bounded (s : Machine) : Prop where
   receive : RecvBounded s
   addresses : AtMost (Known s) (s.config.pathLimit + if s.preferredAttempted then 1 else 0)
   paths : (s.receivedPaths.map Prod.snd).Nodup
+  peers : PeerBounded s
 /-- At most `n` after a step whose one possible new member came with room. -/
 theorem AtMost.extend [DecidableEq α] {P Q : α → Prop} {n : Nat} {x : α}
     (within : ∀ a, Q a → P a ∨ (a = x ∧ (P x ∨ AtMost P (n - 1)))) (h : AtMost P n)
@@ -1306,7 +1748,8 @@ theorem step_bounded {s t : Machine} {event : Event} {out : List Effect}
     (step : Step s event out t) (bounded : Bounded s) : Bounded t := by
   have config := step_config step
   have positive : 1 ≤ s.config.pathLimit := bounded.receive.valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  refine ⟨step_recv_bounded step bounded.receive, ?_, step_paths step bounded.paths⟩
+  refine ⟨step_recv_bounded step bounded.receive, ?_, step_paths step bounded.paths,
+    step_peer step bounded.peers⟩
   have within := step_known step
   rw [config]
   by_cases preferred : ∃ a, event = .preferred a
@@ -1362,7 +1805,7 @@ within the limits of its configuration, whatever the peer and the network send. 
 theorem reachable_bounded {s : Machine} (reachable : Reachable s) : Bounded s := by
   induction reachable with
   | start valid choice =>
-    refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, valid⟩, ?_, ?_⟩
+    refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, valid⟩, ?_, ?_, initial_peer valid⟩
     · intro sp; simp [Expected, initial]
     · intro sp n h; simp [initial] at h
     · intro sp
@@ -1394,6 +1837,73 @@ theorem reachable_bounded {s : Machine} (reachable : Reachable s) : Bounded s :=
 
 #print axioms step_bounded
 #print axioms reachable_bounded
+
+/-- RFC 9000 sections 5.1.1 and 5.1.2: in every reachable state the
+connection keeps at most `3 * active_connection_id_limit + 1` peer connection
+IDs, counting stored ones, queued retirements and retirements not yet
+acknowledged: at most the limit active, twice the limit retiring, and the
+preferred address's. Retired IDs are forgotten, so a peer that keeps issuing
+and retiring IDs does not grow the state. -/
+theorem reachable_peer_ids (r : Reachable s) :
+    AtMost (StoredPeer s) (3 * s.config.activeIdLimit + 1) := by
+  have h := (reachable_bounded r).peers
+  have extra : PeerExtra s ≤ 1 := by unfold PeerExtra; split <;> omega
+  refine AtMost.mono (fun n stored => ?_) (h.held.le (by omega))
+  rcases stored with stored | queue | flight
+  · exact .inl (h.stored_active stored)
+  · exact .inr (.inl queue)
+  · exact .inr (.inr flight)
+
+/-- Spec done check 5 for the retirement loop: one NEW_CONNECTION_ID frame
+changes the stored ID or the retirement queue of at most
+`active_connection_id_limit + 2` sequence numbers: the IDs active before it
+(at most the limit and the preferred address's) and its own. -/
+theorem new_connection_id_work (r : Reachable s)
+    (h : FrameStep s p (.newConnectionId seq rpt cid token) out t) :
+    AtMost (fun n => t.peerIds n ≠ s.peerIds n ∨ t.retireQueue n ≠ s.retireQueue n)
+      (s.config.activeIdLimit + 2) := by
+  have b := (reachable_bounded r).peers
+  have extra : PeerExtra s ≤ 1 := by unfold PeerExtra; split <;> omega
+  cases h with
+  | stream kind => cases kind
+  | newConnectionId =>
+    refine AtMost.le (by omega) (AtMost.insert (x := seq) (fun n changed => ?_) b.active)
+    simp only [addPeerId] at changed
+    rcases changed with ids | queue
+    · split at ids
+      · rename_i below
+        cases stored : s.peerIds n with
+        | none => rw [stored] at ids; exact absurd rfl ids
+        | some _ => exact .inl (b.stored_active (by simp [stored]))
+      · split at ids
+        · rename_i fresh
+          simp only [Bool.and_eq_true, beq_iff_eq] at fresh
+          exact .inr fresh.2
+        · exact absurd rfl ids
+    · cases old : s.retireQueue n
+      · rw [old] at queue
+        have added : (false || (decide (n < max s.retirePriorTo rpt) && (s.peerIds n).isSome) ||
+            (n == 0 && decide (s.retirePriorTo = 0) && decide (0 < max s.retirePriorTo rpt)) ||
+            (n == seq && decide (seq < max s.retirePriorTo rpt) && !s.retireInFlight seq)) = true := by
+          revert queue
+          cases (false || (decide (n < max s.retirePriorTo rpt) && (s.peerIds n).isSome) ||
+            (n == 0 && decide (s.retirePriorTo = 0) && decide (0 < max s.retirePriorTo rpt)) ||
+            (n == seq && decide (seq < max s.retirePriorTo rpt) && !s.retireInFlight seq))
+          · simp
+          · simp
+        simp only [Bool.false_or, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
+          Bool.not_eq_true'] at added
+        rcases added with ((⟨_, stored⟩ | ⟨⟨zero, prior⟩, _⟩) | ⟨⟨same, _⟩, _⟩)
+        · exact .inl (b.stored_active stored)
+        · refine .inl ?_
+          rw [active_eq]
+          simp [zero, prior]
+        · exact .inr same
+      · rw [old] at queue
+        simp at queue
+
+#print axioms reachable_peer_ids
+#print axioms new_connection_id_work
 
 /-! ## The CRYPTO minimum (RFC 9000 section 7.5) -/
 
