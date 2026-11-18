@@ -268,25 +268,29 @@ fn a_withdrawn_address_sends_nothing_more_and_a_new_one_is_used() {
         SM::<Command<Vec<u8>>>::step(udp, Time(0), &mut one);
         Source::<Answer>::next(udp)
     };
-    let any = match call(
+    let Some(Answer::Bound {
+        result: Ok(any), ..
+    }) = call(
         &mut udp,
         Command::Bind {
             address: None,
             port: 7,
         },
-    ) {
-        Some(Answer::Bound { result: Ok(b), .. }) => b,
-        _ => panic!("bound"),
+    )
+    else {
+        panic!("wildcard binding");
     };
-    let named = match call(
+    let Some(Answer::Bound {
+        result: Ok(named), ..
+    }) = call(
         &mut udp,
         Command::Bind {
             address: Some(HERE),
             port: 8,
         },
-    ) {
-        Some(Answer::Bound { result: Ok(b), .. }) => b,
-        _ => panic!("bound"),
+    )
+    else {
+        panic!("named binding");
     };
     let mut held = send(named, THERE, 53, b"kept");
     if let Command::Send(c) = &mut held {
@@ -294,26 +298,7 @@ fn a_withdrawn_address_sends_nothing_more_and_a_new_one_is_used() {
         c.destination_port = 7;
     }
     assert!(matches!(call(&mut udp, held), Some(Answer::Sent(Ok(a))) if a == HERE));
-    let looped = match Source::<IpOutput<Vec<u8>>>::next(&mut udp) {
-        Some(IpOutput::Send(o)) => {
-            let mut bytes = o.header.to_vec();
-            bytes.extend_from_slice(&o.payload);
-            bytes
-        }
-        _ => panic!("a send goes to IP"),
-    };
-    let datagram = Datagram {
-        source: HERE,
-        destination: HERE,
-        specific_destination: HERE,
-        bytes: looped,
-        options: Vec::new(),
-        tos: 0,
-        reply_allowed: true,
-        directed_broadcast: false,
-    };
-    let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Datagram(datagram)));
-    SM::<IpInput<Vec<u8>>>::step(&mut udp, Time(0), &mut one);
+    loop_back(&mut udp);
     assert!(matches!(
         call(&mut udp, send(any, THERE, 53, b"late")),
         Some(Answer::Sent(Ok(a))) if a == HERE
@@ -340,6 +325,26 @@ fn a_withdrawn_address_sends_nothing_more_and_a_new_one_is_used() {
         Some(IpOutput::Send(o)) if o.source == next
     ));
     assert!(matches!(udp.read(&any), Some(Delivery::Datagram(r)) if r.source_port == 8));
+}
+
+fn loop_back(udp: &mut Udp<Lease, Vec<u8>, 2, 5>) {
+    let Some(IpOutput::Send(outgoing)) = Source::<IpOutput<Vec<u8>>>::next(udp) else {
+        panic!("a send goes to IP");
+    };
+    let mut looped = outgoing.header.to_vec();
+    looped.extend_from_slice(&outgoing.payload);
+    let datagram = Datagram {
+        source: HERE,
+        destination: HERE,
+        specific_destination: HERE,
+        bytes: looped,
+        options: Vec::new(),
+        tos: 0,
+        reply_allowed: true,
+        directed_broadcast: false,
+    };
+    let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Datagram(datagram)));
+    SM::<IpInput<Vec<u8>>>::step(udp, Time(0), &mut one);
 }
 
 /// The octets of one block of a pool of fixed blocks: however few octets a
@@ -374,9 +379,8 @@ fn the_receive_budget_counts_the_udp_length_and_the_block_moves_whole() {
         port: 9,
     }));
     SM::<Command<Block>>::step(&mut udp, Time(0), &mut one);
-    let to = match Source::<Answer>::next(&mut udp) {
-        Some(Answer::Bound { result: Ok(b), .. }) => b,
-        _ => panic!("bound"),
+    let Some(Answer::Bound { result: Ok(to), .. }) = Source::<Answer>::next(&mut udp) else {
+        panic!("bound");
     };
     // A UDP Length of 60 in 100 octets IP handed up, in a block of 2048.
     let mut octets = [0u8; BLOCK];
