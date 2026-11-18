@@ -242,8 +242,72 @@ theorem LabeledRun.serverFinished_mem (r : LabeledRun w k cfg) {n : Nat}
   cases fs <;> cases body <;> simp [ServerFinishedEvent] at isFin
   exact ⟨i, _, at_⟩
 
+/-- RFC 8446 section 4.4.4: a running state whose log holds a client
+Finished is connected. -/
+theorem LabeledRun.clientFinished_connected (r : LabeledRun w k cfg) {n i : Nat} {v : Bytes}
+    (running : (r.states n).failed = false)
+    (at_ : (hist (r.trace n))[i]? = some ⟨false, .finished v⟩) :
+    (r.states n).phase = .connected :=
+  (stageOf_connected _).mp
+    ((r.historyProgress n running).mainComplete_iff.mp ⟨_, List.mem_of_getElem? at_, rfl, rfl⟩)
+
+/-- The step `m` that logged a client Finished at index `i` ends in a
+connected state, if it ends running. -/
+theorem LabeledRun.clientFinishedStep (r : LabeledRun w k cfg) {n m i : Nat} {v : Bytes}
+    (lt : m < n) (lt' : i < (hist (r.trace (m + 1))).length)
+    (at_ : (hist (r.trace n))[i]? = some ⟨false, .finished v⟩)
+    (running : (r.states (m + 1)).failed = false) :
+    (r.states (m + 1)).phase = .connected := by
+  obtain ⟨t, ht⟩ := r.hist_prefix (show m + 1 ≤ n by omega) (m := m + 1)
+  rw [← ht, List.getElem?_append_left lt'] at at_
+  exact r.clientFinished_connected running at_
+
+/-- A body of the Finished type is a Finished. -/
+theorem _root_.Tls.Body.finished_of_msgType {b : Tls.Body} (h : b.msgType = Tls.HsType.finished) :
+    ∃ v, b = .finished v := by
+  cases b
+  case finished v => exact ⟨v, rfl⟩
+  all_goals (exfalso; simp [Tls.Body.msgType, Tls.HsType.clientHello, Tls.HsType.serverHello,
+    Tls.HsType.newSessionTicket, Tls.HsType.endOfEarlyData, Tls.HsType.encryptedExtensions,
+    Tls.HsType.certificate, Tls.HsType.certificateRequest, Tls.HsType.certificateVerify,
+    Tls.HsType.finished, Tls.HsType.keyUpdate] at h)
+
+/-- RFC 8446 section 4.4.4: a complete history holds the client's main
+Finished, the first client Finished, with none before it. -/
+theorem _root_.Tls.MainComplete.first {history : List Tls.HandshakeEvent}
+    (done : Tls.MainComplete history) :
+    ∃ (i : Nat) (v : Bytes), history[i]? = some ⟨false, .finished v⟩ ∧
+      ¬ Tls.MainComplete (history.take i) := by
+  classical
+  have ex : ∃ i : Nat, ∃ v : Bytes,
+      history[i]? = some (⟨false, .finished v⟩ : Tls.HandshakeEvent) := by
+    obtain ⟨e, mem, client, fin⟩ := done
+    obtain ⟨v, body⟩ := Tls.Body.finished_of_msgType fin
+    obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp mem
+    obtain ⟨fs, b⟩ := e
+    simp only at client body
+    subst client body
+    exact ⟨i, v, at_⟩
+  obtain ⟨v, at_⟩ := Nat.find_spec ex
+  refine ⟨Nat.find ex, v, at_, ?_⟩
+  intro done
+  obtain ⟨e, mem, client, fin⟩ := done
+  obtain ⟨w, body⟩ := Tls.Body.finished_of_msgType fin
+  obtain ⟨j, atj⟩ := List.mem_iff_getElem?.mp mem
+  have jlt : j < Nat.find ex := by
+    have := (List.getElem?_eq_some_iff.mp atj).1
+    simp only [List.length_take] at this
+    omega
+  rw [List.getElem?_take_of_lt jlt] at atj
+  obtain ⟨fs, b⟩ := e
+  simp only at client body
+  subst client body
+  exact Nat.find_min ex jlt ⟨w, atj⟩
+
 #print axioms LabeledRun.receiveAt
 #print axioms LabeledRun.peerFinishedAt
+#print axioms LabeledRun.clientFinishedStep
+#print axioms Tls.MainComplete.first
 
 end Receive
 
