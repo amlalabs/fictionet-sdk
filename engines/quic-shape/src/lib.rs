@@ -37,8 +37,15 @@
 //! (section 4.1). Sent-packet tracking is local: a send is refused while
 //! `SENT_SLOTS` packets are outstanding.
 
+extern crate alloc;
+
 use fictionet_core::rtt::quic::{Config as RttConfig, Quic as Rtt};
 use fictionet_core::{Time, TimerTable, serial};
+
+mod recovery;
+pub mod stream;
+
+pub use recovery::{StreamRecovery, StreamRecoverySink, StreamVerdict};
 
 /// RFC 9001 section 5.3: the tag of AES-GCM and ChaCha20-Poly1305.
 pub const TAG: usize = 16;
@@ -321,12 +328,21 @@ impl Default for Summary {
     }
 }
 
+/// The STREAM range and FIN carried by one packet, before packet overhead.
+struct SentStream {
+    row: u64,
+    offset: u64,
+    length_bytes: u64,
+    fin: bool,
+}
+
 /// RFC 9000 section 12.3 and RFC 9002 section 2: one packet number space.
 /// Sent packets live in a ring in packet number order: the packet numbered
 /// `base + i` is in row `(head + i) % SENT_SLOTS` for `i < len`, and
 /// `base + len = next`. Received packets are remembered as ACK ranges,
 /// highest first, with gaps between them, and every number below
 /// `receive_floor` is treated as already processed.
+#[derive(Clone, Copy)]
 pub struct PacketSpace {
     pub next: u64,
     pub largest_acked: u64,
@@ -342,6 +358,8 @@ pub struct PacketSpace {
     /// The stream row whose data the packet carried, or `NO_STREAM`.
     pub sent_stream: [u64; SENT_SLOTS],
     pub sent_offset: [u64; SENT_SLOTS],
+    /// STREAM payload lengths, excluding frame headers, packet headers and padding.
+    pub sent_stream_bytes: [u64; SENT_SLOTS],
     pub in_flight: u64,
     pub largest_received: u64,
     pub received_any: bool,
@@ -350,6 +368,12 @@ pub struct PacketSpace {
     pub range_high: [u64; ACK_RANGES],
     pub ranges: usize,
     pub ack_owed: bool,
+    /// Highest ack-eliciting receipt, or `PN_LIMIT` before any.
+    pub largest_eliciting: u64,
+    /// Packet slots containing a STREAM FIN.
+    pub sent_fin: [bool; SENT_SLOTS],
+    pub sent_acknowledged: [bool; SENT_SLOTS],
+    fin_packets: usize,
 }
 
 impl PacketSpace {
@@ -367,6 +391,7 @@ impl PacketSpace {
             sent_eliciting: [false; SENT_SLOTS],
             sent_stream: [0; SENT_SLOTS],
             sent_offset: [0; SENT_SLOTS],
+            sent_stream_bytes: [0; SENT_SLOTS],
             in_flight: 0,
             largest_received: 0,
             received_any: false,
@@ -375,6 +400,10 @@ impl PacketSpace {
             range_high: [0; ACK_RANGES],
             ranges: 0,
             ack_owed: false,
+            largest_eliciting: PN_LIMIT,
+            sent_fin: [false; SENT_SLOTS],
+            sent_acknowledged: [false; SENT_SLOTS],
+            fin_packets: 0,
         }
     }
 
@@ -401,19 +430,39 @@ impl PacketSpace {
     }
 
     /// RFC 9000 section 12.3: takes the next packet number and tracks the
-    /// packet. The caller has checked `can_send`.
+    /// packet. The caller has checked `can_send`. The raw record has no
+    /// STREAM payload or FIN. `send_stream` records both when present.
     pub fn record_sent(&mut self, time: u64, bytes: u64, stream: u64, offset: u64) -> u64 {
+        self.record_packet(
+            time,
+            bytes,
+            &SentStream {
+                row: stream,
+                offset,
+                length_bytes: 0,
+                fin: false,
+            },
+        )
+    }
+
+    fn record_packet(&mut self, time: u64, packet_bytes: u64, stream: &SentStream) -> u64 {
         let row = (self.head + self.len) % SENT_SLOTS;
         self.sent_time[row] = time;
-        self.sent_bytes[row] = bytes;
+        self.sent_bytes[row] = packet_bytes;
         self.sent_outstanding[row] = true;
         self.sent_eliciting[row] = true;
-        self.sent_stream[row] = stream;
-        self.sent_offset[row] = offset;
+        self.sent_stream[row] = stream.row;
+        self.sent_offset[row] = stream.offset;
+        self.sent_stream_bytes[row] = stream.length_bytes;
+        self.sent_fin[row] = stream.fin;
+        self.sent_acknowledged[row] = false;
+        if stream.fin {
+            self.fin_packets += 1;
+        }
         self.len += 1;
         let number = self.next;
         self.next = number + 1;
-        self.in_flight += bytes;
+        self.in_flight += packet_bytes;
         number
     }
 
@@ -455,6 +504,7 @@ impl PacketSpace {
             self.release(bytes);
             summary.acked += 1;
         }
+        self.sent_acknowledged[row] = true;
         summary.visited += 1;
     }
 
@@ -494,18 +544,38 @@ impl PacketSpace {
         if largest >= self.next {
             return Err(Error::ProtocolViolation);
         }
-        let at = match self.read_ranges(payload, at, largest - first, largest, count, summary) {
-            Ok(at) => at,
-            Err(e) => return Err(e),
-        };
-        let at = match skip_ecn(payload, at, ecn) {
-            Some(at) => at,
+        let ranges_end = match validate_ack_ranges(payload, at, largest - first, count) {
+            Some(end) => end,
             None => return Err(Error::FrameEncoding),
         };
+        let frame_end = match skip_ecn(payload, ranges_end, ecn) {
+            Some(end) => end,
+            None => return Err(Error::FrameEncoding),
+        };
+        match self.read_ranges(payload, at, largest - first, largest, count, summary) {
+            Ok(_) => {}
+            Err(e) => return Err(e),
+        }
         self.note_largest_acked(largest);
+        self.acknowledge_fins(streams, summary);
         self.detect_lost(streams, now, loss_delay, summary);
         self.retire();
-        Ok(at)
+        Ok(frame_end)
+    }
+
+    fn acknowledge_fins(&self, streams: &mut Streams, summary: &mut Summary) {
+        if self.fin_packets == 0 {
+            return;
+        }
+        let mut i = 0;
+        while i < self.len {
+            let row = (self.head + i) % SENT_SLOTS;
+            if self.sent_fin[row] & self.sent_acknowledged[row] {
+                streams.acknowledge_fin(self.sent_stream[row] as usize);
+            }
+            summary.visited += 1;
+            i += 1;
+        }
     }
 
     /// RFC 9000 section 19.3.1: the first range, then `count` more, each
@@ -607,7 +677,12 @@ impl PacketSpace {
         self.release(bytes);
         let stream = self.sent_stream[row];
         if stream < STREAMS as u64 {
-            streams.resend_from(stream as usize, self.sent_offset[row]);
+            if self.sent_stream_bytes[row] != 0 {
+                streams.resend_from(stream as usize, self.sent_offset[row]);
+            }
+            if self.sent_fin[row] {
+                streams.lose_fin(stream as usize);
+            }
         }
     }
 
@@ -616,6 +691,9 @@ impl PacketSpace {
         while self.len > 0 {
             if self.sent_outstanding[self.head] {
                 return;
+            }
+            if self.sent_fin[self.head] {
+                self.fin_packets -= 1;
             }
             self.head = (self.head + 1) % SENT_SLOTS;
             self.base += 1;
@@ -651,6 +729,30 @@ impl PacketSpace {
             i += 1;
         }
         self.ranges
+    }
+
+    /// RFC 9000 sections 13.2.1 and 13.2.2: the second outstanding
+    /// eliciting packet, reordered data, an unfilled gap, or a CE mark.
+    fn immediate_ack(&self, number: u64, congestion_experienced: bool) -> bool {
+        if self.ack_owed | congestion_experienced {
+            return true;
+        }
+        let highest = self.largest_eliciting;
+        if highest == PN_LIMIT {
+            return false;
+        }
+        if number < highest {
+            return true;
+        }
+        let start = (highest + 1).max(self.receive_floor);
+        if start >= number {
+            return false;
+        }
+        let at = self.range_below(number - 1);
+        if at == 0 {
+            return true;
+        }
+        self.range_low[at - 1] > start
     }
 
     fn joins_above(&self, at: usize, number: u64) -> bool {
@@ -746,6 +848,36 @@ impl Default for PacketSpace {
     }
 }
 
+/// Checks the variable-length tail before any sent-packet state is updated.
+fn validate_ack_ranges(
+    payload: &[u8],
+    mut at: usize,
+    mut low: u64,
+    mut count: u64,
+) -> Option<usize> {
+    while count > 0 {
+        let (gap, after_gap) = match read_varint(payload, at) {
+            Some(v) => v,
+            None => return None,
+        };
+        let (length, after_length) = match read_varint(payload, after_gap) {
+            Some(v) => v,
+            None => return None,
+        };
+        if gap + 2 > low {
+            return None;
+        }
+        let high = low - gap - 2;
+        if length > high {
+            return None;
+        }
+        low = high - length;
+        at = after_length;
+        count -= 1;
+    }
+    Some(at)
+}
+
 fn skip_ecn(payload: &[u8], at: usize, ecn: bool) -> Option<usize> {
     if !ecn {
         return Some(at);
@@ -765,6 +897,7 @@ fn skip_ecn(payload: &[u8], at: usize, ecn: bool) -> Option<usize> {
 }
 
 /// RFC 9000 section 20.1: the connection errors these paths raise.
+#[derive(Clone, Copy)]
 pub enum Error {
     FrameEncoding,
     ProtocolViolation,
@@ -773,6 +906,7 @@ pub enum Error {
     StreamState,
     FinalSize,
     ConnectionIdLimit,
+    AeadLimitReached,
     /// A frame type outside this experiment.
     Unsupported,
 }
@@ -797,6 +931,7 @@ pub enum ReceiveError {
 }
 
 /// RFC 9000 sections 2 to 4: the stream table and flow control.
+#[derive(Clone, Copy)]
 pub struct Streams {
     pub id: [u64; STREAMS],
     pub open: [bool; STREAMS],
@@ -825,6 +960,10 @@ pub struct Streams {
     pub local_bit: u64,
     pub initial_recv_max: u64,
     pub initial_send_max: u64,
+    /// Once a FIN is sent, `send_high` is also the immutable final size.
+    pub send_fin_known: [bool; STREAMS],
+    pub send_fin_pending: [bool; STREAMS],
+    pub send_fin_acknowledged: [bool; STREAMS],
 }
 
 impl Streams {
@@ -989,7 +1128,35 @@ impl Streams {
         if end > high + credit {
             end = high + credit;
         }
+        if self.send_fin_known[row] {
+            end = end.min(high);
+        }
         if end > next { end - next } else { 0 }
+    }
+
+    fn carries_fin(&self, row: usize, take: u64, available: u64, finish: bool) -> bool {
+        let end = self.send_next[row] + take;
+        let high = self.send_high[row];
+        if self.send_fin_known[row] {
+            return self.send_fin_pending[row] & (end == high);
+        }
+        finish & (take == available) & (end >= high)
+    }
+
+    fn sent_fin(&mut self, row: usize) {
+        self.send_fin_known[row] = true;
+        self.send_fin_pending[row] = false;
+    }
+
+    fn acknowledge_fin(&mut self, row: usize) {
+        self.send_fin_acknowledged[row] = true;
+        self.send_fin_pending[row] = false;
+    }
+
+    fn lose_fin(&mut self, row: usize) {
+        if !self.send_fin_acknowledged[row] {
+            self.send_fin_pending[row] = true;
+        }
     }
 
     /// Records `take` octets sent from `send_next`.
@@ -1022,6 +1189,7 @@ impl Streams {
 
 /// RFC 9000 section 5.1: the peer's connection IDs, at most
 /// active_connection_id_limit of them active, and the retirements owed.
+#[derive(Clone, Copy)]
 pub struct PeerIds {
     pub used: [bool; CIDS],
     pub sequence: [u64; CIDS],
@@ -1032,6 +1200,8 @@ pub struct PeerIds {
     pub limit: usize,
     pub retire_queue: [u64; RETIRE_QUEUE],
     pub retiring: usize,
+    /// Stable slot of the destination ID used on this path.
+    pub selected: usize,
 }
 
 impl PeerIds {
@@ -1046,7 +1216,17 @@ impl PeerIds {
             limit,
             retire_queue: [0; RETIRE_QUEUE],
             retiring: 0,
+            selected: CIDS,
         }
+    }
+
+    fn with_initial(limit: usize, cid: &[u8; CID], len: usize) -> Self {
+        let mut ids = Self::new(limit);
+        ids.used[0] = true;
+        ids.length[0] = len as u8;
+        ids.id[0] = *cid;
+        ids.selected = 0;
+        ids
     }
 
     pub fn active(&self) -> usize {
@@ -1064,7 +1244,14 @@ impl PeerIds {
     /// RFC 9000 section 5.1.2: a retirement owed; past twice the limit the
     /// endpoint closes with CONNECTION_ID_LIMIT_ERROR.
     fn owe_retirement(&mut self, sequence: u64) -> bool {
-        if self.retiring >= RETIRE_QUEUE {
+        let mut i = 0;
+        while i < self.retiring {
+            if self.retire_queue[i] == sequence {
+                return true;
+            }
+            i += 1;
+        }
+        if self.retiring >= 2 * self.limit.min(CIDS) {
             return false;
         }
         self.retire_queue[self.retiring] = sequence;
@@ -1078,6 +1265,9 @@ impl PeerIds {
             if self.used[i] {
                 if self.sequence[i] < prior {
                     self.used[i] = false;
+                    if i == self.selected {
+                        self.selected = CIDS;
+                    }
                     if !self.owe_retirement(self.sequence[i]) {
                         return false;
                     }
@@ -1085,7 +1275,21 @@ impl PeerIds {
             }
             i += 1;
         }
+        if self.selected == CIDS {
+            self.selected = self.first_used();
+        }
         true
+    }
+
+    fn first_used(&self) -> usize {
+        let mut row = 0;
+        while row < CIDS {
+            if self.used[row] {
+                return row;
+            }
+            row += 1;
+        }
+        CIDS
     }
 
     fn holds(&self, sequence: u64) -> bool {
@@ -1122,6 +1326,11 @@ impl PeerIds {
         cid: &[u8],
         token: &[u8],
     ) -> Result<(), Error> {
+        if self.selected < CIDS {
+            if self.length[self.selected] == 0 {
+                return Err(Error::ProtocolViolation);
+            }
+        }
         if prior > self.retire_prior_to {
             self.retire_prior_to = prior;
             if !self.retire_below(prior) {
@@ -1145,6 +1354,9 @@ impl PeerIds {
             return Err(Error::ConnectionIdLimit);
         }
         self.store(row, sequence, cid, token);
+        if self.selected == CIDS {
+            self.selected = row;
+        }
         Ok(())
     }
 
@@ -1335,6 +1547,51 @@ pub fn read_frames(
     now: u64,
     loss_delay: u64,
 ) -> Result<Summary, Error> {
+    if !payload.is_empty() {
+        let kind = payload[0];
+        if kind >= 0x08 && kind <= 0x0f {
+            let mut stream_draft = *streams;
+            let mut summary = Summary::new();
+            let end = match read_stream(&mut stream_draft, payload, 1, kind, &mut summary) {
+                Ok(end) => end,
+                Err(error) => return Err(error),
+            };
+            if end == payload.len() {
+                summary.eliciting = true;
+                *streams = stream_draft;
+                return Ok(summary);
+            }
+        }
+    }
+    let mut space_draft = *space;
+    let mut stream_draft = *streams;
+    let mut peer_draft = *peer;
+    match read_frames_in_order(
+        &mut space_draft,
+        &mut stream_draft,
+        &mut peer_draft,
+        payload,
+        now,
+        loss_delay,
+    ) {
+        Ok(summary) => {
+            *space = space_draft;
+            *streams = stream_draft;
+            *peer = peer_draft;
+            Ok(summary)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn read_frames_in_order(
+    space: &mut PacketSpace,
+    streams: &mut Streams,
+    peer: &mut PeerIds,
+    payload: &[u8],
+    now: u64,
+    loss_delay: u64,
+) -> Result<Summary, Error> {
     let mut summary = Summary::new();
     let mut at = 0;
     while at < payload.len() {
@@ -1463,6 +1720,7 @@ pub struct Config {
     pub peer_cid: [u8; CID],
     pub peer_cid_len: usize,
     pub max_ack_delay: u64,
+    /// Negotiated idle timeout in milliseconds, or zero if disabled.
     pub idle_timeout: u64,
     pub active_cid_limit: usize,
     pub peer_bidi_limit: u64,
@@ -1472,6 +1730,8 @@ pub struct Config {
     pub max_stream_data_local: u64,
     pub max_stream_data_peer: u64,
     pub key_limit: u64,
+    /// Maximum failed opens across the connection's negotiated AEAD keys.
+    pub integrity_limit: u64,
 }
 
 /// The connection state of `QuicConnSpec.Machine` that the hot paths touch:
@@ -1493,15 +1753,16 @@ pub struct Connection<A> {
     pub key_phase: bool,
     pub local_cid: [u8; CID],
     pub local_cid_len: usize,
-    pub peer_cid: [u8; CID],
-    pub peer_cid_len: usize,
     pub peer_ids: PeerIds,
     pub streams: Streams,
     pub timers: TimerTable<TIMER_ROWS>,
     pub rtt: Rtt,
     pub auth_failures: u64,
+    pub integrity_limit: u64,
+    pub close_error: Option<Error>,
     pub max_ack_delay: u64,
     pub idle_timeout: u64,
+    pub idle_armed_by_send: bool,
 }
 
 fn keys<A>(aead: A, iv: [u8; NONCE], limit: u64) -> Keys<A> {
@@ -1532,7 +1793,10 @@ impl<A: Aead> Connection<A> {
         if config.active_cid_limit > CIDS {
             return None;
         }
-        if config.peer_bidi_limit + config.peer_uni_limit > STREAMS as u64 {
+        if config.active_cid_limit < 2 {
+            return None;
+        }
+        if config.peer_bidi_limit.saturating_add(config.peer_uni_limit) > STREAMS as u64 {
             return None;
         }
         let local_bit = match config.role {
@@ -1562,6 +1826,9 @@ impl<A: Aead> Connection<A> {
             local_bit,
             initial_recv_max: config.max_stream_data_local,
             initial_send_max: config.max_stream_data_peer,
+            send_fin_known: [false; STREAMS],
+            send_fin_pending: [false; STREAMS],
+            send_fin_acknowledged: [false; STREAMS],
         };
         Some(Self {
             role,
@@ -1578,15 +1845,20 @@ impl<A: Aead> Connection<A> {
             key_phase: false,
             local_cid: config.local_cid,
             local_cid_len: config.local_cid_len,
-            peer_cid: config.peer_cid,
-            peer_cid_len: config.peer_cid_len,
-            peer_ids: PeerIds::new(config.active_cid_limit),
+            peer_ids: PeerIds::with_initial(
+                config.active_cid_limit,
+                &config.peer_cid,
+                config.peer_cid_len,
+            ),
             streams,
             timers: TimerTable::new(),
             rtt: Rtt::new(&RttConfig::default()),
             auth_failures: 0,
+            integrity_limit: config.integrity_limit,
+            close_error: None,
             max_ack_delay: config.max_ack_delay,
             idle_timeout: config.idle_timeout,
+            idle_armed_by_send: false,
         })
     }
 
@@ -1625,6 +1897,16 @@ impl<A: Aead> Connection<A> {
 
     /// Receives one 1-RTT packet, in place.
     pub fn receive(&mut self, packet: &mut [u8], now: Time) -> Result<Received, ReceiveError> {
+        self.receive_with_ecn(packet, now, false)
+    }
+
+    /// Receives one 1-RTT packet with the network layer's ECN CE indication.
+    pub fn receive_with_ecn(
+        &mut self,
+        packet: &mut [u8],
+        now: Time,
+        congestion_experienced: bool,
+    ) -> Result<Received, ReceiveError> {
         if !self.live() {
             return Err(ReceiveError::Discard(Discard::Closed));
         }
@@ -1639,16 +1921,28 @@ impl<A: Aead> Connection<A> {
             None => Err(Discard::NoKeys),
         };
         match opened {
-            Ok(o) => self.accept(packet, o, now),
+            Ok(o) => self.accept(packet, o, now, congestion_experienced),
             Err(d) => Err(self.discard(d)),
         }
     }
 
     fn discard(&mut self, reason: Discard) -> ReceiveError {
         if let Discard::Authentication = reason {
-            self.auth_failures += 1;
+            // RFC 9001 section 6.6. Test before incrementing so a saturated
+            // counter still closes on the first attempt beyond the limit.
+            let exceeded = self.auth_failures >= self.integrity_limit;
+            self.auth_failures = self.auth_failures.saturating_add(1);
+            if exceeded {
+                return self.close(Error::AeadLimitReached);
+            }
         }
         ReceiveError::Discard(reason)
+    }
+
+    fn close(&mut self, error: Error) -> ReceiveError {
+        self.phase = State::Closing;
+        self.close_error = Some(error);
+        ReceiveError::Close(error)
     }
 
     /// RFC 9000 sections 12.3, 12.4, 13.1 and 17.3.1: after authentication,
@@ -1659,12 +1953,13 @@ impl<A: Aead> Connection<A> {
         packet: &[u8],
         opened: Opened,
         now: Time,
+        congestion_experienced: bool,
     ) -> Result<Received, ReceiveError> {
         if opened.reserved != 0 {
-            return Err(ReceiveError::Close(Error::ProtocolViolation));
+            return Err(self.close(Error::ProtocolViolation));
         }
         if opened.payload == 0 {
-            return Err(ReceiveError::Close(Error::ProtocolViolation));
+            return Err(self.close(Error::ProtocolViolation));
         }
         if self.application.is_duplicate(opened.number) {
             return Err(ReceiveError::Discard(Discard::Duplicate));
@@ -1680,10 +1975,10 @@ impl<A: Aead> Connection<A> {
             loss_delay,
         ) {
             Ok(s) => s,
-            Err(e) => return Err(ReceiveError::Close(e)),
+            Err(e) => return Err(self.close(e)),
         };
+        self.after_receive(&summary, now, opened.number, congestion_experienced);
         self.application.record_received(opened.number);
-        self.after_receive(&summary, now);
         Ok(Received {
             number: opened.number,
             summary,
@@ -1691,22 +1986,65 @@ impl<A: Aead> Connection<A> {
     }
 
     /// RFC 9000 sections 10.1 and 13.2.1; RFC 9002 section 6.2: an
-    /// ack-eliciting packet owes an ACK within max_ack_delay and restarts
-    /// the idle timer; acknowledged progress rearms or clears the PTO.
-    fn after_receive(&mut self, summary: &Summary, now: Time) {
+    /// ack-eliciting packet owes an ACK within max_ack_delay. Every
+    /// processed packet restarts idle timing and permits the next send
+    /// to restart it once more.
+    fn after_receive(
+        &mut self,
+        summary: &Summary,
+        now: Time,
+        number: u64,
+        congestion_experienced: bool,
+    ) {
         if summary.eliciting {
+            let delay = if self
+                .application
+                .immediate_ack(number, congestion_experienced)
+            {
+                0
+            } else {
+                self.max_ack_delay
+            };
+            self.arm_ack_before(Time(now.0.saturating_add(delay)));
             self.application.ack_owed = true;
-            let _ = self.timers.arm(ACK_TIMER, Time(now.0 + self.max_ack_delay));
-            let _ = self.timers.arm(IDLE_TIMER, Time(now.0 + self.idle_timeout));
+            let highest = self.application.largest_eliciting;
+            if (highest == PN_LIMIT) | (number > highest) {
+                self.application.largest_eliciting = number;
+            }
         }
+        self.idle_armed_by_send = false;
+        self.restart_idle(now);
         if summary.acked > 0 {
             self.rearm_loss(now);
         }
     }
 
+    fn arm_ack_before(&mut self, deadline: Time) {
+        if let Some(current) = self.timers.deadline(ACK_TIMER) {
+            if current.0 <= deadline.0 {
+                return;
+            }
+        }
+        // The three fixed timer rows each have a reserved slot.
+        let _ = self.timers.arm(ACK_TIMER, deadline);
+    }
+
+    fn restart_idle(&mut self, now: Time) {
+        if self.idle_timeout == 0 {
+            return;
+        }
+        let pto = self.pto();
+        let period = self
+            .idle_timeout
+            .max(pto.saturating_add(pto).saturating_add(pto));
+        let _ = self
+            .timers
+            .arm(IDLE_TIMER, Time(now.0.saturating_add(period)));
+    }
+
     fn rearm_loss(&mut self, now: Time) {
         if self.application.in_flight > 0 {
-            let deadline = Time(now.0 + self.pto());
+            let deadline = Time(now.0.saturating_add(self.pto()));
             let _ = self.timers.arm(LOSS_TIMER, deadline);
         } else {
             self.timers.cancel(LOSS_TIMER);
@@ -1723,6 +2061,10 @@ impl<A: Aead> Connection<A> {
         if !self.streams.open[row] {
             return Some(SendRefusal::UnknownStream);
         }
+        let id = self.streams.id[row];
+        if (id & 2 != 0) & (id & 1 != self.streams.local_bit) {
+            return Some(SendRefusal::UnknownStream);
+        }
         if !self.application.can_send() {
             return Some(SendRefusal::Tracking);
         }
@@ -1733,12 +2075,14 @@ impl<A: Aead> Connection<A> {
     fn write_header(&self, packet: &mut [u8], octets: usize, number: u64) -> usize {
         let phase: u8 = if self.key_phase { 0x04 } else { 0 };
         packet[0] = 0x40 | phase | (octets - 1) as u8;
+        let row = self.peer_ids.selected;
+        let len = self.peer_ids.length[row] as usize;
         let mut i = 0;
-        while i < self.peer_cid_len {
-            packet[1 + i] = self.peer_cid[i];
+        while i < len {
+            packet[1 + i] = self.peer_ids.id[row][i];
             i += 1;
         }
-        let pn_offset = 1 + self.peer_cid_len;
+        let pn_offset = 1 + len;
         let mut j = 0;
         while j < octets {
             let shift = 8 * (octets - 1 - j);
@@ -1770,10 +2114,9 @@ impl<A: Aead> Connection<A> {
         at + take as usize
     }
 
-    /// Sends one 1-RTT packet carrying STREAM data of stream `row`, taken
-    /// from `data` (the octets at the stream's `send_next`), into
-    /// `packet`, whose length is the largest datagram allowed. Returns the
-    /// packet's length.
+    /// Sends a 1-RTT STREAM frame from the row's `send_next` offset. A
+    /// FIN may follow the last data or be sent on its own at the same
+    /// offset. The packet slice sets the maximum datagram size.
     pub fn send_stream(
         &mut self,
         packet: &mut [u8],
@@ -1795,21 +2138,22 @@ impl<A: Aead> Connection<A> {
         if octets == 0 {
             return Err(SendRefusal::Unencodable);
         }
-        let header = 1 + self.peer_cid_len + octets;
+        let pn_offset = 1 + self.peer_ids.length[self.peer_ids.selected] as usize;
+        let header = pn_offset + octets;
         if packet.len() < header + STREAM_OVERHEAD + TAG + 4 {
             return Err(SendRefusal::NoRoom);
         }
         let room = (packet.len() - header - STREAM_OVERHEAD - TAG) as u64;
-        let take = self.streams.sendable(row, data.len() as u64, room);
-        if take == 0 {
+        let available = data.len() as u64;
+        let take = self.streams.sendable(row, available, room);
+        let ends = self.streams.carries_fin(row, take, available, fin);
+        if (take == 0) & !ends {
             return Err(SendRefusal::Blocked);
         }
-        let ends = fin & (take == data.len() as u64);
         let offset = self.streams.send_next[row];
         let at = self.write_header(packet, octets, number);
         let end = self.write_stream_frame(packet, at, row, data, take, ends);
         let payload = padded_payload(packet, header, end, octets);
-        let pn_offset = 1 + self.peer_cid_len;
         let sealed = match &mut self.application_write {
             Some(k) => {
                 if seal_packet(k, packet, pn_offset, octets, payload, number) {
@@ -1821,17 +2165,32 @@ impl<A: Aead> Connection<A> {
             None => Err(SendRefusal::NoKeys),
         };
         match sealed {
-            Ok(()) => Ok(self.after_send(row, offset, take, header + payload + TAG, now)),
+            Ok(()) => {
+                let stream = SentStream {
+                    row: row as u64,
+                    offset,
+                    length_bytes: take,
+                    fin: ends,
+                };
+                Ok(self.after_send(&stream, header + payload + TAG, now))
+            }
             Err(r) => Err(r),
         }
     }
 
-    fn after_send(&mut self, row: usize, offset: u64, take: u64, total: usize, now: Time) -> usize {
-        self.application
-            .record_sent(now.0, total as u64, row as u64, offset);
-        self.streams.advance(row, take);
-        let deadline = Time(now.0 + self.pto());
+    fn after_send(&mut self, stream: &SentStream, total: usize, now: Time) -> usize {
+        self.application.record_packet(now.0, total as u64, stream);
+        let row = stream.row as usize;
+        self.streams.advance(row, stream.length_bytes);
+        if stream.fin {
+            self.streams.sent_fin(row);
+        }
+        let deadline = Time(now.0.saturating_add(self.pto()));
         let _ = self.timers.arm(LOSS_TIMER, deadline);
+        if !self.idle_armed_by_send {
+            self.restart_idle(now);
+            self.idle_armed_by_send = true;
+        }
         total
     }
 }

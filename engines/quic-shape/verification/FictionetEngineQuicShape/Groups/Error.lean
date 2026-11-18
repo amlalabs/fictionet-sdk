@@ -30,6 +30,7 @@ inductive Error where
 | StreamState : Error
 | FinalSize : Error
 | ConnectionIdLimit : Error
+| AeadLimitReached : Error
 | Unsupported : Error
 
 end fictionet_engine_quic_shape

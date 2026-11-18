@@ -10,3 +10,7 @@ unsafe_code = "forbid"
 
 [dependencies]
 fictionet-core = { path = "../../core" }
+
+[[bench]]
+name = "stream_names"
+harness = false

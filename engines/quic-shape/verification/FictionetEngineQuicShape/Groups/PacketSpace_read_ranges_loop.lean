@@ -4,12 +4,7 @@ public import Aeneas
 public import FictionetEngineQuicShape.Groups.read_varint_loop
 public import FictionetEngineQuicShape.Groups.Summary
 public import FictionetEngineQuicShape.Groups.PacketSpace
-public import FictionetEngineQuicShape.Groups.Streams
 public import FictionetEngineQuicShape.Groups.Error
-public import FictionetEngineQuicShape.Groups.skip_ecn
-public import FictionetEngineQuicShape.Groups.PacketSpace_retire_loop
-public import FictionetEngineQuicShape.Groups.PacketSpace_lost_by
-public import FictionetEngineQuicShape.Groups.PacketSpace_note_largest_acked
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -107,70 +102,5 @@ def PacketSpace.read_ranges
       visited := i4,
       ranges := i5
     })
-
-/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::read_ack]:
-    Source: 'engines/quic-shape/src/lib.rs'
-    Visibility: public -/
-def PacketSpace.read_ack
-  (self : PacketSpace) (streams : Streams) (payload : Slice Std.U8)
-  («at» : Std.Usize) (ecn : Bool) (now : Std.U64) (loss_delay : Std.U64)
-  (summary : Summary) :
-  Result ((core.result.Result Std.Usize Error) × PacketSpace × Streams ×
-    Summary)
-  := do
-  let o ← read_varint payload «at»
-  match o with
-  | none =>
-    ok (core.result.Result.Err Error.FrameEncoding, self, streams, summary)
-  | some v =>
-    let (largest, at1) := v
-    let o1 ← read_varint payload at1
-    match o1 with
-    | none =>
-      ok (core.result.Result.Err Error.FrameEncoding, self, streams, summary)
-    | some v1 =>
-      let (_, at2) := v1
-      let o2 ← read_varint payload at2
-      match o2 with
-      | none =>
-        ok (core.result.Result.Err Error.FrameEncoding, self, streams, summary)
-      | some v2 =>
-        let (count, at3) := v2
-        let o3 ← read_varint payload at3
-        match o3 with
-        | none =>
-          ok (core.result.Result.Err Error.FrameEncoding, self, streams,
-            summary)
-        | some v3 =>
-          let (first, at4) := v3
-          if first > largest
-          then
-            ok (core.result.Result.Err Error.FrameEncoding, self, streams,
-              summary)
-          else
-            if largest >= self.next
-            then
-              ok (core.result.Result.Err Error.ProtocolViolation, self,
-                streams, summary)
-            else
-              let i ← largest - first
-              let (r, self1, summary1) ←
-                PacketSpace.read_ranges self payload at4 i largest count
-                  summary
-              match r with
-              | core.result.Result.Ok at5 =>
-                let o4 ← skip_ecn payload at5 ecn
-                match o4 with
-                | none =>
-                  ok (core.result.Result.Err Error.FrameEncoding, self1,
-                    streams, summary1)
-                | some at6 =>
-                  let self2 ← PacketSpace.note_largest_acked self1 largest
-                  let (self3, streams1, summary2) ←
-                    PacketSpace.detect_lost self2 streams now loss_delay
-                      summary1
-                  let self4 ← PacketSpace.retire self3
-                  ok (core.result.Result.Ok at6, self4, streams1, summary2)
-              | core.result.Result.Err _ => ok (r, self1, streams, summary1)
 
 end fictionet_engine_quic_shape

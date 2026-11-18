@@ -6,19 +6,9 @@ public import FictionetCore.Groups.rtt_quic_Quic_rtt_variation
 public import FictionetCore.Groups.rtt_quic_Quic_smoothed_rtt
 public import FictionetCore.Groups.timers_TimerTable
 public import FictionetEngineQuicShape.Groups.LOSS_TIMER
-public import FictionetEngineQuicShape.Groups.ACK_TIMER
 public import FictionetEngineQuicShape.Groups.IDLE_TIMER
 public import FictionetEngineQuicShape.Groups.Aead
-public import FictionetEngineQuicShape.Groups.Summary
-public import FictionetEngineQuicShape.Groups.Error
-public import FictionetEngineQuicShape.Groups.PacketSpace_is_duplicate_loop
-public import FictionetEngineQuicShape.Groups.PacketSpace_make_room
-public import FictionetEngineQuicShape.Groups.Discard
-public import FictionetEngineQuicShape.Groups.read_max_stream_data
-public import FictionetEngineQuicShape.Groups.Opened
-public import FictionetEngineQuicShape.Groups.Received
 public import FictionetEngineQuicShape.Groups.Connection
-public import FictionetEngineQuicShape.Groups.Connection_loss_delay
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,7 +50,7 @@ def Connection.rearm_loss
   if self.application.in_flight > 0#u64
   then
     let i ← Connection.pto AeadInst self
-    let i1 ← now + i
+    let i1 ← lift (core.num.U64.saturating_add now i)
     let (_, tt) ←
       fictionet_core.timers.TimerTable.arm self.timers LOSS_TIMER i1
     ok { self with timers := tt }
@@ -68,77 +58,23 @@ def Connection.rearm_loss
     let tt ← fictionet_core.timers.TimerTable.cancel self.timers LOSS_TIMER
     ok { self with timers := tt }
 
-/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::after_receive]:
+/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::restart_idle]:
     Source: 'engines/quic-shape/src/lib.rs' -/
-def Connection.after_receive
-  {A : Type _} (AeadInst : Aead A) (self : Connection A) (summary : Summary)
+def Connection.restart_idle
+  {A : Type _} (AeadInst : Aead A) (self : Connection A)
   (now : fictionet_core.Time) :
   Result (Connection A)
   := do
-  let (self1, now1) ←
-    if summary.eliciting
-    then
-      do
-      let i ← now + self.max_ack_delay
-      let (_, tt) ←
-        fictionet_core.timers.TimerTable.arm self.timers ACK_TIMER i
-      let i1 ← now + self.idle_timeout
-      let (_, tt1) ← fictionet_core.timers.TimerTable.arm tt IDLE_TIMER i1
-      ok
-        ({
-           self
-             with
-             application := { self.application with ack_owed := true },
-             timers := tt1
-         }, now)
-    else ok (self, now)
-  if summary.acked > 0#u64
-  then Connection.rearm_loss AeadInst self1 now1
-  else ok self1
-
-/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::accept]:
-    Source: 'engines/quic-shape/src/lib.rs' -/
-def Connection.accept
-  {A : Type _} (AeadInst : Aead A) (self : Connection A)
-  (packet : Slice Std.U8) (opened : Opened) (now : fictionet_core.Time) :
-  Result ((core.result.Result Received ReceiveError) × (Connection A))
-  := do
-  if opened.reserved != 0#u8
-  then
-    ok (core.result.Result.Err (ReceiveError.Close Error.ProtocolViolation),
-      self)
+  if self.idle_timeout = 0#u64
+  then ok self
   else
-    if opened.payload = 0#usize
-    then
-      ok (core.result.Result.Err (ReceiveError.Close Error.ProtocolViolation),
-        self)
-    else
-      let b ← PacketSpace.is_duplicate self.application opened.number
-      if b
-      then
-        ok (core.result.Result.Err (ReceiveError.Discard Discard.Duplicate),
-          self)
-      else
-        let loss_delay ← Connection.loss_delay AeadInst self
-        let i ← opened.start + opened.payload
-        let payload ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) packet
-            { start := opened.start, «end» := i }
-        let (r, ps, s, pi) ←
-          read_frames self.application self.streams self.peer_ids payload now
-            loss_delay
-        match r with
-        | core.result.Result.Ok s1 =>
-          let ps1 ← PacketSpace.record_received ps opened.number
-          let self1 ←
-            Connection.after_receive AeadInst
-              { self with application := ps1, peer_ids := pi, streams := s } s1
-              now
-          ok (core.result.Result.Ok { number := opened.number, summary := s1 },
-            self1)
-        | core.result.Result.Err e =>
-          ok (core.result.Result.Err (ReceiveError.Close e),
-            { self with application := ps, peer_ids := pi, streams := s })
+    let pto ← Connection.pto AeadInst self
+    let i ← lift (core.num.U64.saturating_add pto pto)
+    let i1 ← lift (core.num.U64.saturating_add i pto)
+    let period ← lift (core.cmp.impls.OrdU64.max self.idle_timeout i1)
+    let i2 ← lift (core.num.U64.saturating_add now period)
+    let (_, tt) ←
+      fictionet_core.timers.TimerTable.arm self.timers IDLE_TIMER i2
+    ok { self with timers := tt }
 
 end fictionet_engine_quic_shape

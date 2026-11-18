@@ -6,7 +6,7 @@ public import FictionetEngineQuicShape.Groups.Summary
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams
 public import FictionetEngineQuicShape.Groups.Error
-public import FictionetEngineQuicShape.Groups.PacketSpace_read_ranges_loop
+public import FictionetEngineQuicShape.Groups.Streams_acknowledge_fin
 public import FictionetEngineQuicShape.Groups.Streams_raise_max_stream_data
 public import FictionetEngineQuicShape.Groups.PeerIds
 public import FictionetEngineQuicShape.Groups.read_length
@@ -134,11 +134,10 @@ def read_frame
                   ok (core.result.Result.Err Error.Unsupported, space, streams,
                     peer, { summary with eliciting := true })
 
-/-- [fictionet_engine_quic_shape::read_frames]: loop 0:
-    Source: 'engines/quic-shape/src/lib.rs'
-    Visibility: public -/
+/-- [fictionet_engine_quic_shape::read_frames_in_order]: loop 0:
+    Source: 'engines/quic-shape/src/lib.rs' -/
 @[rust_loop]
-def read_frames_loop
+def read_frames_in_order_loop
   (space : PacketSpace) (streams : Streams) (peer : PeerIds)
   (payload : Slice Std.U8) (now : Std.U64) (loss_delay : Std.U64)
   (summary : Summary) («at» : Std.Usize) :
@@ -152,12 +151,24 @@ def read_frames_loop
       read_frame space streams peer payload «at» now loss_delay summary
     match r with
     | core.result.Result.Ok next =>
-      read_frames_loop space1 streams1 peer1 payload now loss_delay summary1
-        next
+      read_frames_in_order_loop space1 streams1 peer1 payload now loss_delay
+        summary1 next
     | core.result.Result.Err e =>
       ok (core.result.Result.Err e, space1, streams1, peer1)
   else ok (core.result.Result.Ok summary, space, streams, peer)
 partial_fixpoint
+
+/-- [fictionet_engine_quic_shape::read_frames_in_order]:
+    Source: 'engines/quic-shape/src/lib.rs' -/
+def read_frames_in_order
+  (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+  (payload : Slice Std.U8) (now : Std.U64) (loss_delay : Std.U64) :
+  Result ((core.result.Result Summary Error) × PacketSpace × Streams ×
+    PeerIds)
+  := do
+  let summary ← Summary.new
+  read_frames_in_order_loop space streams peer payload now loss_delay summary
+    0#usize
 
 /-- [fictionet_engine_quic_shape::read_frames]:
     Source: 'engines/quic-shape/src/lib.rs'
@@ -168,7 +179,49 @@ def read_frames
   Result ((core.result.Result Summary Error) × PacketSpace × Streams ×
     PeerIds)
   := do
-  let summary ← Summary.new
-  read_frames_loop space streams peer payload now loss_delay summary 0#usize
+  let b ← core.slice.Slice.is_empty payload
+  if b
+  then
+    let (r, space1, streams1, peer1) ←
+      read_frames_in_order space streams peer payload now loss_delay
+    match r with
+    | core.result.Result.Ok _ => ok (r, space1, streams1, peer1)
+    | core.result.Result.Err _ => ok (r, space, streams, peer)
+  else
+    let kind ← Slice.index_usize payload 0#usize
+    if kind >= 8#u8
+    then
+      if kind <= 15#u8
+      then
+        let summary ← Summary.new
+        let (r, streams1, summary1) ←
+          read_stream streams payload 1#usize kind summary
+        match r with
+        | core.result.Result.Ok «end» =>
+          let i := Slice.len payload
+          if «end» = i
+          then
+            ok (core.result.Result.Ok { summary1 with eliciting := true },
+              space, streams1, peer)
+          else
+            let (r1, space1, streams2, peer1) ←
+              read_frames_in_order space streams peer payload now loss_delay
+            match r1 with
+            | core.result.Result.Ok _ => ok (r1, space1, streams2, peer1)
+            | core.result.Result.Err _ => ok (r1, space, streams, peer)
+        | core.result.Result.Err error =>
+          ok (core.result.Result.Err error, space, streams, peer)
+      else
+        let (r, space1, streams1, peer1) ←
+          read_frames_in_order space streams peer payload now loss_delay
+        match r with
+        | core.result.Result.Ok _ => ok (r, space1, streams1, peer1)
+        | core.result.Result.Err _ => ok (r, space, streams, peer)
+    else
+      let (r, space1, streams1, peer1) ←
+        read_frames_in_order space streams peer payload now loss_delay
+      match r with
+      | core.result.Result.Ok _ => ok (r, space1, streams1, peer1)
+      | core.result.Result.Err _ => ok (r, space, streams, peer)
 
 end fictionet_engine_quic_shape
