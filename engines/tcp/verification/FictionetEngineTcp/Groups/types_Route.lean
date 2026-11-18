@@ -300,15 +300,6 @@ def control.Tcb.advance
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
 def control.Tcb.spent (self : control.Tcb) : Result Bool := do
-  let near ← control.HORIZON
-  ok ((((((self.snd_next >= near) || (self.rcv_next >= near)) ||
-    (self.delivered >= near)) || (self.congestion.cwnd >= near)) ||
-    (self.congestion.duplicate_acks >= near)) || (self.probe_interval >= near))
-
-/-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::work_spent]:
-    Source: 'engines/tcp/src/control.rs'
-    Visibility: public -/
-def control.Tcb.work_spent (self : control.Tcb) : Result Bool := do
   let i ← control.HORIZON
   let i1 ← control.CYCLE
   let near ← i - i1

@@ -356,7 +356,7 @@ fn valid_storage(c: &Config, s: &Storage) -> bool {
     if c.send_capacity + 2 > s.sack_bits {
         return false;
     }
-    // A delivery moves `delivered` by less than a cycle (`work_spent`).
+    // A delivery moves `delivered` by less than a cycle (`Tcb::spent`).
     if (c.receive_capacity > s.recv as u64) | (c.receive_capacity >= control::CYCLE) {
         return false;
     }
@@ -628,10 +628,10 @@ impl<
     }
 
     /// Whether the engine's own work (a poll, a send or a delivery) may run:
-    /// room for its one result, and the connection one margin short of
-    /// spent (`TcpSpec.Engine.WorkRoom`).
+    /// room for its one result, and the connection not spent
+    /// (`TcpSpec.Engine.WorkRoom`).
     fn work_room(&self) -> bool {
-        !self.tcb.work_spent() & self.free(IP_WORK, USER_WORK)
+        !self.tcb.spent() & self.free(IP_WORK, USER_WORK)
     }
 
     /// Whether an input is admitted: room for a step's polls, then for the
@@ -832,9 +832,10 @@ impl<
     /// The earliest moment a step has work with no new input. `Time(0)`
     /// for work waiting now: a settle owed, or a deadline at or before the
     /// clock. A deadline past the clock's last value never comes. None
-    /// while the engine's own work has no room, or once it is spent.
+    /// while the engine's own work has no room, which includes once it is
+    /// spent.
     pub fn wake_at(&self) -> Option<Time> {
-        if self.tcb.spent() | !self.work_room() {
+        if !self.work_room() {
             return None;
         }
         if self.owed {
