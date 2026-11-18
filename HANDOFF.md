@@ -226,6 +226,10 @@ The full private JSON Lake build passed, including the mixed-string fixture.
   return, and establish success from the typed interface and core verdict.
   The independent RFC compact recipient relation follows for the supplied
   protected-object refinement. Full private JOSE and JSON builds passed.
+- The translated JWK entry points now have exact acceptance theorems for
+  the shared JSON object and key bytes. The public-only decoder coincides
+  with the typed decoder on its absent-seed branch. A successful general
+  JSON decode determines one semantic object across both entry points.
 
 ## Theorems
 
@@ -295,6 +299,8 @@ The full private JSON Lake build passed, including the mixed-string fixture.
 | `JoseCodec.translated_general_string_ready` | An independently read interoperable string within the decoded-byte budget is accepted by the translated scanner. The JOSE span gives the independent unescaped text and stops at the same remaining bytes. |
 | `JoseCodec.shared_typed_jws_acceptance`, `shared_typed_jwt_acceptance` | For a caller-supplied Ed25519 implementation satisfying the core equation and an ASCII expected type, the translated entry points accept exactly the bounded typed compact envelope. They return its decoded payload bytes and byte count. JWT additionally requires the registered claim shapes for its shared semantic object. |
 | `JoseCodec.typed_compact_refines` | Given the shared JSON protected-object refinement, typed compact acceptance implies the RFC compact recipient relation with duplicate refusal and the core verdict on the exact signing input. |
+| `JoseCodec.decoded_object_members_unique`, `translated_object_of_meaning` | The returned semantic object is unique for the same configuration and source bytes, and supplies the translated JOSE object snapshot. |
+| `JoseCodec.shared_typed_jwk_acceptance`, `shared_typed_public_jwk_acceptance` | The public and private JWK decoder accepts exactly the typed OKP grammar for the configured JSON object and returns its exact key material. The public-only decoder has the grammar's absent-seed condition. |
 
 ## Examples
 

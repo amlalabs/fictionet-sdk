@@ -66,6 +66,8 @@ same source span.
 The exact byte span of each indexed string and object member name decodes
 as UTF-8 and tokenizes as a single string in the independent JSON lexer.
 It yields the same unescaped UTF-8 used in JOSE field lookup and claims.
+An independently read quoted prefix within the configured string profile
+also produces that same translated span and leaves the same remaining bytes.
 
 Member names occupy disjoint source spans. Translated root lookup uses
 at most one visit or comparator entry per source byte plus its final
@@ -104,7 +106,9 @@ registered claim shapes. Its caller applies claims policy.
 
 A successful key copy preserves the decoded ASCII spelling. The shared
 base64url decoder relates that spelling to the 32 returned bytes of the
-public key or optional seed.
+public key or optional seed. The translated JWK entry points accept exactly
+the typed OKP grammar over the configured JSON object's semantic members.
+The public-only entry point requires the private member to be absent.
 
 With adequate JSON limits, the translated public JWK decoder recovers
 every key from the writer's initialized 95-byte prefix. The proof uses
