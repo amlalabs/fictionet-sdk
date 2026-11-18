@@ -574,7 +574,7 @@ theorem serverReceiveStep :
     helloWhole helloDecoded accept (Consume.empty _)
   have deliver := Deliver.handshake (w := retryCodec) (k := crypto) (cfg := serverConfig)
     serverStart _ (encode (.clientHello clientHello)) _ _ (by rfl)
-    (by simp [contentChecks, encode, Tls.handshakeG, Tls.u8]) consume
+    (by simp [contentChecks, encode, Tls.handshakeG, Tls.u8, serverStart]) consume
   have record := ReceiveRecord.plain (w := retryCodec) (k := crypto) (cfg := serverConfig)
     serverStart _ helloRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [helloRecord] using deliver)
