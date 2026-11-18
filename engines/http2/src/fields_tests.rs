@@ -129,6 +129,32 @@ fn content_length() {
     assert_eq!(request(&[(b"content-length", b"1a")]), Says::Malformed);
     let huge = [(&b"content-length"[..], &b"99999999999999999999999"[..])];
     assert_eq!(request(&huge), Says::Beyond);
+    let zeros = [
+        (&b"content-length"[..], &b"0007"[..]),
+        (b"content-length", b"7"),
+        (b"content-length", b"07"),
+    ];
+    assert_eq!(request(&zeros), Says::Request(false, false, Some(7)));
+    let nothing = [
+        (&b"content-length"[..], &b"000"[..]),
+        (b"content-length", b"0"),
+    ];
+    assert_eq!(request(&nothing), Says::Request(false, false, Some(0)));
+    let zero_seven = [
+        (&b"content-length"[..], &b"000"[..]),
+        (b"content-length", b"007"),
+    ];
+    assert_eq!(request(&zero_seven), Says::Malformed);
+    let huge_differ = [
+        (&b"content-length"[..], &b"0099999999999999999999990"[..]),
+        (b"content-length", b"99999999999999999999991"),
+    ];
+    assert_eq!(request(&huge_differ), Says::Malformed);
+    let huge_same = [
+        (&b"content-length"[..], &b"0099999999999999999999990"[..]),
+        (b"content-length", b"99999999999999999999990"),
+    ];
+    assert_eq!(request(&huge_same), Says::Beyond);
 }
 
 #[test]

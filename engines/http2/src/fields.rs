@@ -905,7 +905,8 @@ fn section_valid(octets: &[u8], lengths: &[FieldLengths], site: Site) -> bool {
 }
 
 /// RFC 9113 section 8.1.1 (`contentLength`): every content-length value
-/// is the same decimal number. `None` when one is not.
+/// is the same decimal number. `None` when one is not. The first value is
+/// kept past its leading zeros, so each later value is scanned once.
 fn content_length(octets: &[u8], lengths: &[FieldLengths]) -> Option<Declared> {
     let mut first = (0, 0);
     let mut seen = false;
@@ -923,7 +924,7 @@ fn content_length(octets: &[u8], lengths: &[FieldLengths]) -> Option<Declared> {
                     return None;
                 }
             } else {
-                first = (from, to);
+                first = (significant(octets, from, to), to);
                 seen = true;
             }
         }
@@ -1123,11 +1124,11 @@ fn significant(octets: &[u8], start: usize, end: usize) -> usize {
     end
 }
 
-/// Two decimal numbers, all DIGIT, are equal.
+/// Two decimal numbers, all DIGIT, are equal, where `a` has no leading
+/// zero.
 fn same_number(octets: &[u8], a: (usize, usize), b: (usize, usize)) -> bool {
-    let a0 = significant(octets, a.0, a.1);
     let b0 = significant(octets, b.0, b.1);
-    same_octets(octets, a0, a.1, b0, b.1)
+    same_octets(octets, a.0, a.1, b0, b.1)
 }
 
 /// The decimal number `octets[start..end]`, all DIGIT.
