@@ -80,7 +80,7 @@ private theorem timeValid (d : Nat) (lo : 1 ≤ d) (hi : d ≤ 31) : (day d).Val
 
 private theorem noChildren : (∀ d ∈ ([] : List Der), d.WF) ↔ True := by simp
 
-private theorem leafSyntax : leaf.cert.Syntax := by
+theorem leafSyntax : leaf.cert.Syntax := by
   have signatureOid : OidValid algorithm.algorithm := by simp [algorithm, OidValid]
   have utcValid (d : Nat) (lo : 1 ≤ d) (hi : d ≤ 31) : UtcOk (day d) :=
     ⟨timeValid d lo hi, by change 1950 ≤ 2026; decide, by change 2026 ≤ 2049; decide, rfl⟩
