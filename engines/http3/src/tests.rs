@@ -1,0 +1,406 @@
+//! Properties of the engine: RFC 9114 rules it must keep, and the
+//! refusal contract (a refused event changes nothing).
+
+use super::*;
+use std::format;
+use std::string::String;
+use std::vec::Vec;
+
+type Engine = Http3<64, 16, 16>;
+
+fn config(role: Role) -> Config {
+    Config {
+        role,
+        decoder_required: true,
+        max_bidirectional: 100,
+        bidirectional_credit: 100,
+        max_unidirectional: 3,
+        unidirectional_credit: 1024,
+        push_wait: 1000,
+        idle_timeout: 30_000,
+        maximum_remembered_pushes: 16,
+        maximum_unknown_bytes: 1000,
+        maximum_local_streams: 32,
+    }
+}
+
+const ESTABLISHED: Setup = Setup {
+    early_attempted: false,
+    early_accepted: false,
+};
+
+fn lower_all(engine: &mut Engine) -> Vec<Lower> {
+    let mut out = Vec::new();
+    while let Some(command) = engine.pop_lower() {
+        out.push(command);
+    }
+    out
+}
+
+fn upper_all(engine: &mut Engine) -> Vec<Upper> {
+    let mut out = Vec::new();
+    while let Some(note) = engine.pop_upper() {
+        out.push(note);
+    }
+    out
+}
+
+/// The single `RequestOpen` among `commands`.
+fn request_in(commands: &[Lower]) -> OpenRequest {
+    let requests: Vec<OpenRequest> = commands
+        .iter()
+        .filter_map(|c| match c {
+            Lower::RequestOpen(r) => Some(*r),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(requests.len(), 1);
+    requests[0]
+}
+
+/// An engine whose control stream is open on `stream`.
+fn started(role: Role, stream: u64) -> Engine {
+    let mut engine = Engine::new(config(role), ESTABLISHED).expect("valid configuration");
+    assert!(engine.handle(Event::SendOpportunity));
+    let request = request_in(&lower_all(&mut engine));
+    assert!(engine.handle(Event::Opened { request, stream }));
+    engine
+}
+
+fn closed_with(engine: &mut Engine, error: Error) -> bool {
+    upper_all(engine).iter().any(|u| match u {
+        Upper::Closed(CloseCause::Application(code)) => *code == error.code(),
+        _ => false,
+    })
+}
+
+#[test]
+fn invalid_configuration_is_refused() {
+    let mut few = config(Role::Server);
+    few.max_unidirectional = 2;
+    assert!(Engine::new(few, ESTABLISHED).is_none());
+    let mut no_idle = config(Role::Client);
+    no_idle.idle_timeout = 0;
+    assert!(Engine::new(no_idle, ESTABLISHED).is_none());
+}
+
+/// RFC 9114 section 6.2.1: the control stream starts with its type and
+/// then SETTINGS, ahead of anything queued before it opened.
+#[test]
+fn control_stream_starts_with_type_then_settings() {
+    for (role, stream) in [(Role::Client, 2), (Role::Server, 3)] {
+        let mut engine = Engine::new(config(role), ESTABLISHED).unwrap();
+        assert!(engine.handle(Event::SendOpportunity));
+        let request = request_in(&lower_all(&mut engine));
+        assert_eq!(request.ticket, Critical::Control.ticket());
+        // A peer stream of unknown type, stopped, before control exists.
+        let peer_uni = match role {
+            Role::Client => 3,
+            Role::Server => 2,
+        };
+        assert!(engine.handle(Event::PeerOpen(peer_uni)));
+        assert!(engine.handle(Event::Prefix {
+            stream: peer_uni,
+            kind: 0x21,
+            stop_unknown: true,
+        }));
+        // The stop waits: only stream requests and closure leave first.
+        assert!(engine.pop_lower().is_none());
+        assert!(engine.handle(Event::Opened { request, stream }));
+        let commands = lower_all(&mut engine);
+        let on_control: Vec<&Lower> = commands
+            .iter()
+            .filter(|c| match c {
+                Lower::Prefix { stream: s, .. } | Lower::Settings { stream: s } => *s == stream,
+                _ => false,
+            })
+            .collect();
+        assert!(matches!(
+            on_control[0],
+            Lower::Prefix {
+                critical: Critical::Control,
+                ..
+            }
+        ));
+        assert!(matches!(on_control[1], Lower::Settings { .. }));
+        let first_stop = commands
+            .iter()
+            .position(|c| matches!(c, Lower::Stop { .. }))
+            .unwrap();
+        let settings = commands
+            .iter()
+            .position(|c| matches!(c, Lower::Settings { .. }))
+            .unwrap();
+        assert!(settings < first_stop);
+    }
+}
+
+/// RFC 9114 section 6.2.1: a second peer control stream is a connection
+/// error of type H3_STREAM_CREATION_ERROR.
+#[test]
+fn second_peer_control_stream_closes() {
+    let mut engine = started(Role::Server, 3);
+    for stream in [2, 6] {
+        assert!(engine.handle(Event::PeerOpen(stream)));
+        assert!(engine.handle(Event::Prefix {
+            stream,
+            kind: 0,
+            stop_unknown: false,
+        }));
+    }
+    assert!(engine.is_closed());
+    assert!(closed_with(&mut engine, Error::StreamCreation));
+}
+
+/// RFC 9114 section 6.2.2: a client-initiated push stream is a connection
+/// error of type H3_STREAM_CREATION_ERROR.
+#[test]
+fn push_stream_to_server_closes() {
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.handle(Event::PeerOpen(2)));
+    assert!(engine.handle(Event::Prefix {
+        stream: 2,
+        kind: 1,
+        stop_unknown: false,
+    }));
+    assert!(closed_with(&mut engine, Error::StreamCreation));
+}
+
+/// RFC 9114 section 6.2.1: closing a critical stream is a connection
+/// error of type H3_CLOSED_CRITICAL_STREAM, while a stream of unknown type
+/// may end at any time.
+#[test]
+fn critical_stream_end_closes_and_unknown_end_does_not() {
+    let mut engine = started(Role::Client, 2);
+    for (stream, kind) in [(3, 0x21), (7, 0)] {
+        assert!(engine.handle(Event::PeerOpen(stream)));
+        assert!(engine.handle(Event::Prefix {
+            stream,
+            kind,
+            stop_unknown: false,
+        }));
+    }
+    assert!(engine.handle(Event::Finish(3)));
+    assert!(!engine.is_closed());
+    assert!(engine.handle(Event::Finish(7)));
+    assert!(closed_with(&mut engine, Error::ClosedCritical));
+}
+
+/// RFC 9000 section 4.6: a peer stream beyond the granted credit is not
+/// admitted, and retiring a finished row returns its credit.
+#[test]
+fn peer_streams_stay_within_credit() {
+    let mut engine = started(Role::Server, 3);
+    let limit = config(Role::Server).max_unidirectional;
+    for k in 0..limit {
+        assert!(engine.handle(Event::PeerOpen(2 + 4 * k)));
+    }
+    let next = 2 + 4 * limit;
+    assert!(!engine.handle(Event::PeerOpen(next)));
+    assert!(!engine.handle(Event::RetireStream(2)));
+    assert!(engine.handle(Event::Finish(2)));
+    assert!(engine.handle(Event::RetireStream(2)));
+    assert!(engine.handle(Event::PeerOpen(next)));
+}
+
+/// RFC 9114 section 10.5: unknown-stream octets beyond the allowance close
+/// the connection with H3_EXCESSIVE_LOAD; octets within it do not.
+#[test]
+fn unknown_octets_are_bounded() {
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.handle(Event::PeerOpen(2)));
+    assert!(engine.handle(Event::Prefix {
+        stream: 2,
+        kind: 0x21,
+        stop_unknown: false,
+    }));
+    let allowance = config(Role::Server).maximum_unknown_bytes;
+    assert!(engine.handle(Event::UnknownData {
+        stream: 2,
+        length: allowance,
+    }));
+    assert!(!engine.is_closed());
+    assert!(engine.handle(Event::UnknownData {
+        stream: 2,
+        length: 1,
+    }));
+    assert!(closed_with(&mut engine, Error::ExcessiveLoad));
+}
+
+/// RFC 9114 section 7.2.4.2 and RFC 9001 section 4.6.2: rejected early data
+/// discards queued output, restarts only after the provider's barrier, and
+/// then starts over in the next epoch.
+#[test]
+fn rejected_early_data_restarts_in_the_next_epoch() {
+    let setup = Setup {
+        early_attempted: true,
+        early_accepted: false,
+    };
+    let mut engine = Engine::new(config(Role::Client), setup).unwrap();
+    assert!(engine.handle(Event::SendOpportunity));
+    // Peer stream events wait for the early-data verdict.
+    assert!(!engine.handle(Event::PeerOpen(3)));
+    assert!(engine.handle(Event::EarlyOutcome {
+        epoch: 0,
+        accepted: false,
+    }));
+    assert!(!engine.handle(Event::SendOpportunity));
+    assert!(!engine.handle(Event::EarlyRestarted { old: 0, new: 1 }));
+    let commands = lower_all(&mut engine);
+    assert_eq!(commands.len(), 1);
+    assert!(matches!(
+        commands[0],
+        Lower::DiscardEarly { old: 0, new: 1 }
+    ));
+    assert!(engine.handle(Event::EarlyRestarted { old: 0, new: 1 }));
+    assert!(engine.handle(Event::SendOpportunity));
+    let request = request_in(&lower_all(&mut engine));
+    assert_eq!(request.epoch, 1);
+    assert!(engine.handle(Event::PeerOpen(3)));
+}
+
+/// A small deterministic generator of events around one connection.
+struct Events(u64);
+
+impl Events {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+
+    fn error(&mut self) -> Error {
+        match self.below(3) {
+            0 => Error::NoError,
+            1 => Error::RequestCancelled,
+            _ => Error::Unknown(self.below(1 << 20)),
+        }
+    }
+
+    fn event(&mut self, seen: &[OpenRequest]) -> Event {
+        let stream = self.below(24);
+        match self.below(26) {
+            0 => Event::SendOpportunity,
+            1 => Event::OpenQpack(match self.below(3) {
+                0 => Critical::Control,
+                1 => Critical::Encoder,
+                _ => Critical::Decoder,
+            }),
+            2 => Event::Allocate(if self.below(2) == 0 {
+                Direction::Bidi
+            } else {
+                Direction::Uni
+            }),
+            3 => Event::AbandonAllocation {
+                direction: Direction::Uni,
+                stream,
+            },
+            4 => Event::RetireStream(stream),
+            5 | 6 => match seen.last() {
+                Some(request) => Event::Opened {
+                    request: *request,
+                    stream,
+                },
+                None => Event::Tick(self.below(100)),
+            },
+            7 => match seen.last() {
+                Some(request) => Event::OpenFailed {
+                    request: *request,
+                    reason: OpenFailure::Closed,
+                },
+                None => Event::TransportActivity,
+            },
+            8 | 9 => Event::PeerOpen(stream),
+            10 | 11 => Event::Prefix {
+                stream,
+                kind: self.below(6),
+                stop_unknown: self.below(2) == 0,
+            },
+            12 => Event::UnknownData {
+                stream,
+                length: self.below(300),
+            },
+            13 => Event::Finish(stream),
+            14 => Event::Reset {
+                stream,
+                error: self.error(),
+            },
+            15 => Event::Stop {
+                stream,
+                error: self.error(),
+            },
+            16 => Event::Tick(self.below(100_000)),
+            17 => Event::TransportActivity,
+            18 => Event::EarlyOutcome {
+                epoch: self.below(2),
+                accepted: self.below(2) == 0,
+            },
+            19 => Event::EarlyRestarted {
+                old: self.below(2),
+                new: self.below(3),
+            },
+            20 => Event::Keepalive,
+            21 => Event::IdleClose,
+            22 => Event::Excessive,
+            23 => Event::OriginInvalid,
+            24 => Event::ServiceUnavailable,
+            _ => Event::GracefulClose,
+        }
+    }
+}
+
+fn show(engine: &mut Engine) -> String {
+    format!("{:?} {:?}", lower_all(engine), upper_all(engine))
+}
+
+/// Over many random runs: a refused event changes nothing (a twin that
+/// never sees the refused events behaves identically), a closed
+/// connection takes no event, and peer rows never exceed their credit.
+#[test]
+fn refusal_changes_nothing_and_closure_is_final() {
+    for seed in 1..400u64 {
+        for role in [Role::Client, Role::Server] {
+            let setup = Setup {
+                early_attempted: seed % 3 == 0,
+                early_accepted: seed % 6 == 0,
+            };
+            let mut engine = Engine::new(config(role), setup).unwrap();
+            let mut twin = Engine::new(config(role), setup).unwrap();
+            let mut events = Events(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+            let mut seen: Vec<OpenRequest> = Vec::new();
+            for step in 0..200 {
+                let event = events.event(&seen);
+                let was_closed = engine.is_closed();
+                if engine.handle(event) {
+                    assert!(!was_closed);
+                    assert!(twin.handle(event));
+                } else {
+                    assert_eq!(engine.is_closed(), was_closed);
+                }
+                assert!(engine.peer_uni <= config(role).max_unidirectional);
+                assert!(engine.peer_bidi <= config(role).max_bidirectional);
+                // Drain sometimes, both engines the same way.
+                if step % 5 == 0 {
+                    let mine = lower_all(&mut engine);
+                    let theirs = lower_all(&mut twin);
+                    for command in &mine {
+                        if let Lower::RequestOpen(r) = command {
+                            seen.push(*r);
+                        }
+                    }
+                    assert_eq!(format!("{mine:?}"), format!("{theirs:?}"));
+                    assert_eq!(
+                        format!("{:?}", upper_all(&mut engine)),
+                        format!("{:?}", upper_all(&mut twin))
+                    );
+                }
+            }
+            assert_eq!(show(&mut engine), show(&mut twin));
+        }
+    }
+}
