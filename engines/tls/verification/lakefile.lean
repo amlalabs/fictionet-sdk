@@ -67,3 +67,6 @@ package tlsSpec where
 
 -- RFC 8446 section 4.4.2.4: the X.509 certificate services contract.
 @[default_target] lean_lib TlsX509
+
+-- The X.509 wiring accepts a valid type-0 path.
+@[default_target] lean_lib TlsX509Example
