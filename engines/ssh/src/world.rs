@@ -1,0 +1,183 @@
+//! What the engine asks of the world: the spec's `Config` services, as
+//! generic traits (no dynamic dispatch). Each method is one spec function;
+//! the Lean proofs take its meaning as a contract.
+//!
+//! Cryptography (hashing, signing, Diffie-Hellman, key derivation, random
+//! draws) and the codec's measurements are the world's, as in the spec's
+//! `Crypto` and `Codec`. So are the trusted local policies. Random draws are
+//! indexed, as the spec's `Crypto.cookie` and `Crypto.exponent` are: the
+//! engine counts draws and the world maps a draw to its value.
+
+use crate::types::{ChanReq, ChanType, Ident, KexInit, Method, Msg, Negotiated};
+
+/// The world's owned bytes: in practice a range of a buffer the adapter
+/// filled, shared by cloning the handle, never by copying octets.
+pub trait Bytes: Clone + AsRef<[u8]> {
+    /// No bytes.
+    fn empty() -> Self;
+    /// The bytes from `start` up to `end` of these, sharing storage.
+    fn part(&self, start: usize, until: usize) -> Self;
+}
+
+/// RFC 4253 section 8: the two Diffie-Hellman groups (`Ssh.dhGroupOf`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Group {
+    /// "diffie-hellman-group1-sha1": Oakley group 2.
+    One,
+    /// "diffie-hellman-group14-sha1": Oakley group 14.
+    Fourteen,
+}
+
+/// RFC 4253 sections 7.2, 8 and RFC 4252 sections 7, 9: one typed field of
+/// a hashed or signed concatenation (`SshSpec.Field`).
+#[derive(Clone)]
+pub enum Field<B, N> {
+    Str(B),
+    Mpint(N),
+    Byte(u8),
+    Raw(B),
+    /// A constant method name as a string field.
+    Name(Method),
+}
+
+/// A forwarding: an address and port (`SshSpec.Forward`).
+#[derive(Clone)]
+pub struct Forward<B> {
+    pub address: B,
+    pub port: u32,
+}
+
+/// The configuration's services.
+pub trait World<B> {
+    /// A multiple-precision integer (the value of an `mpint`).
+    type Num;
+    /// The keys one exchange derived for both directions, with the
+    /// algorithms negotiated for them. Cloning it shares them.
+    type Material;
+
+    // Identification (RFC 4253 section 4.2).
+
+    /// The server's identification.
+    fn identification(&self) -> Ident<B>;
+    /// `Codec.identificationValid`.
+    fn ident_valid(&self, v: &Ident<B>) -> bool;
+    /// `Codec.identificationBody`: the line without CR LF.
+    fn ident_body(&self, v: &Ident<B>) -> B;
+
+    // Key exchange (RFC 4253 sections 7, 8).
+
+    /// `Config.offer`: the algorithm lists offered in an epoch.
+    fn offer(&self, epoch: u64) -> KexInit<B>;
+    /// `Crypto.cookie`: a fresh 16-byte cookie for draw `draw` of this
+    /// connection (`Config.connection`).
+    fn cookie(&self, draw: u64) -> B;
+    /// `Codec.kexPayload`: the encoded KEXINIT payload.
+    fn kex_payload(&self, k: &KexInit<B>) -> B;
+    /// `Config.hostKey`: the host key blob for an algorithm in an epoch.
+    fn host_key(&self, epoch: u64, alg: &B) -> B;
+    /// `Crypto.modPow 2 y p`, with `y = Crypto.exponent connection draw q`.
+    fn dh_public(&self, group: Group, draw: u64) -> Self::Num;
+    /// `Crypto.modPow e y p`, with the same `y`.
+    fn dh_shared(&self, group: Group, draw: u64, e: &Self::Num) -> Self::Num;
+    /// Whether `1 <= x < p`.
+    fn dh_in_range(&self, group: Group, x: &Self::Num) -> bool;
+    /// `Crypto.sha1` of the fields.
+    fn hash(&self, fields: &[Field<B, Self::Num>]) -> B;
+    /// `Crypto.sign alg key h`.
+    fn sign(&self, alg: &B, key: &B, h: &B) -> B;
+    /// `SshSpec.deriveMaterial`: the keys of RFC 4253 section 7.2.
+    fn material(&self, n: &Negotiated<B>, k: &Self::Num, h: &B, sid: &B) -> Self::Material;
+    /// A copy of a number.
+    fn clone_num(&self, n: &Self::Num) -> Self::Num;
+    /// A second handle to a material.
+    fn clone_material(&self, m: &Self::Material) -> Self::Material;
+    /// The algorithms the material was derived for.
+    fn negotiated(&self, m: &Self::Material) -> Negotiated<B>;
+
+    // Authentication (RFC 4252).
+
+    /// `Crypto.verify alg key fields sig`.
+    fn verify(&self, alg: &B, key: &B, fields: &[Field<B, Self::Num>], sig: &B) -> bool;
+    /// `Config.serviceAvailable`.
+    fn service_available(&self, service: &B) -> bool;
+    /// `Config.plans user service`.
+    fn plans(&self, user: &B, service: &B) -> &[alloc::vec::Vec<Method>];
+    /// `Config.normalizeUser`.
+    fn normalize_user(&self, user: &B) -> B;
+    /// `Config.normalizePassword`.
+    fn normalize_password(&self, password: &B) -> B;
+    /// `Config.passwordAcceptable`.
+    fn password_acceptable(&self, password: &B) -> bool;
+    /// `Config.passwordChangeSupported`.
+    fn password_change_supported(&self) -> bool;
+    /// `Config.hostbasedSupported`.
+    fn hostbased_supported(&self) -> bool;
+    /// `Config.hostKeyBelongs`.
+    fn host_key_belongs(&self, alg: &B, key: &B, host: &B) -> bool;
+    /// `Config.hostLoginAllowed`.
+    fn host_login_allowed(&self, user: &B, host: &B, client_user: &B) -> bool;
+    /// `Config.hostAddressMatches`.
+    fn host_address_matches(&self, host: &B) -> bool;
+    /// `Config.hostAddressCheckPossible`.
+    fn host_address_check_possible(&self) -> bool;
+    /// `alg ∈ Config.authAlgorithms`.
+    fn auth_algorithm(&self, alg: &B) -> bool;
+    /// `Config.changePrompt`.
+    fn change_prompt(&self) -> B;
+
+    // Connection (RFC 4254).
+
+    /// `Crypto.fakeX11Cookie`.
+    fn fake_x11_cookie(&self, draw: u64) -> B;
+    /// `Config.transportServicePermitted`.
+    fn transport_service_permitted(&self, service: &B) -> bool;
+    /// `Config.supportedChannel`.
+    fn supported_channel(&self, kind: &ChanType<B>) -> bool;
+    /// `Config.authorizeOpen`.
+    fn authorize_open(&self, user: &B, kind: &ChanType<B>) -> bool;
+    /// `Config.authorizeRequest`.
+    fn authorize_request(&self, user: &B, request: &ChanReq<B>) -> bool;
+    /// `Config.environmentAllowed`.
+    fn environment_allowed(&self, label: &B) -> bool;
+    /// `Config.privilegesDropped`.
+    fn privileges_dropped(&self) -> bool;
+    /// `Config.signalsSupported`.
+    fn signals_supported(&self) -> bool;
+    /// `Config.authorizeForward user (Ssh.bindScope address) port`.
+    fn authorize_forward(&self, user: &B, address: &B, port: u32) -> bool;
+    /// `Config.listenerMatches (Ssh.bindScope bound) address`.
+    fn listener_matches(&self, bound: &B, address: &B) -> bool;
+    /// `Config.portAvailable` of the granted listeners' scopes and ports,
+    /// for the scope of `address` and `port`.
+    fn port_available(&self, granted: &[Forward<B>], address: &B, port: u32) -> bool;
+
+    // The codec's measurements (RFC 4253 section 6.1, RFC 4254 section 7.1).
+
+    /// `Codec.messageSendValid`.
+    fn send_valid(&self, m: &Msg<B, Self::Num>) -> bool;
+    /// `Codec.encodedSize`.
+    fn encoded_size(&self, m: &Msg<B, Self::Num>) -> u64;
+    /// `Codec.sendPayloadLimit`.
+    fn send_payload_limit(&self, material: &Option<Self::Material>) -> u64;
+    /// `Codec.boundPortData`.
+    fn bound_port_data(&self, port: u32) -> B;
+    /// `Codec.parseBoundPort`.
+    fn parse_bound_port(&self, data: &B) -> Option<u32>;
+}
+
+/// The account store (`SshSpec.State.accounts`), keyed by normalized user
+/// names. The engine changes it only to change a password.
+pub trait Accounts<B> {
+    /// Whether the user exists.
+    fn known(&self, user: &B) -> bool;
+    /// Whether the user's password has expired.
+    fn expired(&self, user: &B) -> bool;
+    /// Whether the user is privileged.
+    fn privileged(&self, user: &B) -> bool;
+    /// Whether the user's normalized password record is `password`.
+    fn password_is(&self, user: &B, password: &B) -> bool;
+    /// Whether `(alg, key)` is one of the user's public keys.
+    fn key_authorized(&self, user: &B, alg: &B, key: &B) -> bool;
+    /// Records a new normalized password and clears expiry.
+    fn set_password(&mut self, user: &B, password: B);
+}

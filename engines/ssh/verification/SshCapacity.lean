@@ -203,7 +203,7 @@ theorem process_resume (c : Config) (valid : c.Valid) :
     EngineStep c s .process (process c s) ∧
     EngineStep c (process c s) (.receive unknown) (SshSpec.receive c (process c s) unknown) ∧
     (process c s).receiveSequence = s.receiveSequence := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positiveInbox, positive, transport, _, batch⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positiveInbox, positive, transport, _, batch, _⟩ := valid
   dsimp only
   constructor
   · exact .process _ rfl (by simp [processEnabled, flood, identified, initial,
@@ -211,6 +211,8 @@ theorem process_resume (c : Config) (valid : c.Valid) :
         simpa [transportRoom, flood, identified, initial, SshSpec.receive, unknown] using transport)
       (by simpa [readyBatchRoom, flood, identified, initial, SshSpec.receive, unknown] using batch)
       (by simpa [noticeRoom, flood, identified, initial, SshSpec.receive, unknown] using positive)
+      (by simp [bufferFull, flood, identified, initial, SshSpec.receive, unknown])
+      (by simp [requestFull, flood, identified, initial, SshSpec.receive, unknown])
   constructor
   · apply EngineStep.receive
     · rfl
@@ -253,12 +255,7 @@ theorem queueGlobal_bound (c : Config) (s : State) (reply : Bool) (request : Glo
   · split
     · simp only [List.length_append, List.length_cons, List.length_nil]
       omega
-    · split
-      · exact within
-      · rename_i oldest tail head
-        simp only [List.length_append, List.length_cons, List.length_nil]
-        simp only [head, List.length_cons] at within
-        omega
+    · exact within
 
 /-- The old append is rejected at capacity, even with an empty inbox. -/
 theorem former_global_flood_rejected (c : Config) (s : State) (reply : Bool) (request : GlobalReq)
@@ -269,19 +266,6 @@ theorem former_global_flood_rejected (c : Config) (s : State) (reply : Bool) (re
   rw [same] at bound
   simp only [legacyGlobal, List.length_append, List.length_cons, List.length_nil] at bound
   omega
-
-/-- Only the oldest decision is refused, behind already queued replies.
-No later response can overtake it, and its forwarding state is unchanged. -/
-theorem global_full_refuses_oldest (c : Config) (s : State) (oldest : PendingGlobal)
-    (tail : List PendingGlobal) (reply : Bool) (request : GlobalReq)
-    (head : s.globalIn = oldest :: tail) (full : c.globalLimit ≤ s.globalIn.length)
-    (positive : c.globalLimit ≠ 0) :
-    (queueGlobal c s reply request).globalIn = tail ++ [⟨reply, request⟩] ∧
-    (queueGlobal c s reply request).ready =
-      s.ready ++ (if oldest.wantReply then [.requestFailure] else []) ∧
-    (queueGlobal c s reply request).localForwards = s.localForwards := by
-  have noRoom : ¬tail.length + 1 < c.globalLimit := by simp only [head, List.length_cons] at full; omega
-  simp [queueGlobal, positive, head, noRoom]
 
 @[simp] private theorem disconnect_global (s : State) (r : UInt32) :
     (disconnect s r).globalIn = s.globalIn := by
@@ -432,7 +416,6 @@ theorem reachable_global_bound (c : Config) (s : State)
 #print axioms legacy_global_unbounded
 #print axioms queueGlobal_bound
 #print axioms former_global_flood_rejected
-#print axioms global_full_refuses_oldest
 
 #print axioms legacy_unbounded
 #print axioms identified_reachable
