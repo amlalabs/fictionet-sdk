@@ -2199,7 +2199,16 @@ def decorate (before t : Tcb) (p : Segment) : Segment :=
 /-- RFC 7323 sections 2.4, 4.3 and 5.4: outgoing ACKs record the maximum
     right edge actually announced and Last.ACK.sent. Timestamp send history
     belongs to the engine, not an unconstrained RTT-sample input. RFC 2018
-    section 4 records blocks actually reported for repetition. -/
+    section 4 records blocks actually reported for repetition.
+
+    The history keeps an entry only while its end lies in sent sequence
+    space not yet acknowledged, SND.UNA < end =< SND.NXT (RFC 9293 section
+    3.4; RFC 7323 section 4 matches echoes to transmissions of sent data).
+    So it holds at most one entry per octet in flight. Without the upper
+    edge, a segment deferred at the start of a reception batch and released
+    after SND.NXT moved more than half the sequence space (possible only
+    with a send buffer above 2^31 octets, which configuration allows) would
+    lift to an end above SND.NXT that no acceptable ACK removes. -/
 def finishEffects (before t : Tcb) (effects : List Effect) : Tcb × List Effect :=
   let piggyback := effects.any (fun
     | .segment p => p.ack.isSome && !p.rst && !bareAck (.segment p)
@@ -2224,7 +2233,7 @@ def finishEffects (before t : Tcb) (effects : List Effect) : Tcb × List Effect 
             liftSeq acc.1.sndNext p.seq + segmentLength p)) ++
               acc.1.tsHistory.filter (fun h =>
                 h.2.2 != liftSeq acc.1.sndNext p.seq + segmentLength p)).filter
-              (fun h => decide (acc.1.sndUna < h.2.2)),
+              (fun h => decide (acc.1.sndUna < h.2.2 ∧ h.2.2 ≤ acc.1.sndNext)),
         tsLastSent := if ts.isSome then timestamp acc.1 else acc.1.tsLastSent,
         tsClockStart := if ts.isSome && timestamp acc.1 != acc.1.tsLastSent then
           liftSeq acc.1.sndNext p.seq else acc.1.tsClockStart,
