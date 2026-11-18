@@ -29,6 +29,9 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (m : Model B N M 
   -- A clone is a second handle to the same value.
   cloneMaterial : ∀ x, wi.clone_material w x = ok x
   cloneBytes : ∀ b, bi.corecloneCloneInst.clone b = ok b
+  -- A byte value that fits in memory is read as a slice of its bytes.
+  asRef : ∀ b, (m.bytes b).length ≤ Usize.max →
+    ∃ sl, bi.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok sl ∧ sl.val.map u8 = m.bytes b
 
 /-- A translated observation as the spec's. -/
 def observation (m : Model B N M A) (c : SshSpec.Config) :
