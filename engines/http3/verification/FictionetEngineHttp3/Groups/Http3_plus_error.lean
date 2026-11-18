@@ -34,7 +34,8 @@ def Http3.plus_error
   := do
   let i ← self.charge.mandatory + 1#u64
   let i1 ← self.charge.upper + 1#u64
-  ok { self.charge with mandatory := i, upper := i1 }
+  let i2 ← self.charge.upper_items + 1#u64
+  ok { self.charge with mandatory := i, upper := i1, upper_items := i2 }
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::error]:
     Source: 'engines/http3/src/lib.rs' -/

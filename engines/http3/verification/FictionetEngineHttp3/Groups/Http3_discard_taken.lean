@@ -52,7 +52,13 @@ def Http3.prepare_restarted
       if b
       then
         ok (some (Transition.Restarted new,
-          { self.charge with application := 0#u64, mandatory := 0#u64 }))
+          {
+            self.charge
+              with
+              application := 0#u64,
+              application_items := 0#u64,
+              mandatory := 0#u64
+          }))
       else ok none
     else ok none
 

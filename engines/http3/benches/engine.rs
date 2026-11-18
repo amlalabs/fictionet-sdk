@@ -26,11 +26,11 @@ use fictionet_engine_http3::{
 };
 
 const ROWS: usize = 128;
-type Engine = Http3<ROWS, 64, 128>;
+type Engine = Http3<ROWS, 64, 64>;
 
 fn main() {
     println!(
-        "size_of: Http3<{ROWS}, 64, 128> {} bytes, Row {}, Lower {}, Upper {}, Event {}",
+        "size_of: Http3<{ROWS}, 64, 64> {} bytes, Row {}, Lower {}, Upper {}, Event {}",
         size_of::<Engine>(),
         size_of::<Row>(),
         size_of::<Lower>(),
@@ -45,12 +45,14 @@ fn config() -> Config {
         role: Role::Server,
         decoder_required: true,
         settings_count: 3,
-        field_max: 100,
+        field_max: 16384,
         capacity: Capacity {
             lower: 40,
-            upper: 128,
+            upper: 16386,
             outstanding: 0,
             mandatory: 24,
+            lower_items: 40,
+            upper_items: 64,
         },
         max_bidirectional: 100,
         bidirectional_credit: 100,

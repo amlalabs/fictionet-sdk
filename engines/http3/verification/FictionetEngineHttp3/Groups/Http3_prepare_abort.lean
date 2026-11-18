@@ -44,6 +44,7 @@ def Http3.prepare_abort
     one_if (self.config.decoder_required && (¬ found.decoding_abandoned))
   let i1 ← self.charge.mandatory + i
   let i2 ← self.charge.upper + 1#u64
+  let i3 ← self.charge.upper_items + 1#u64
   ok (Transition.Abort «at» stream
     {
       found
@@ -58,7 +59,7 @@ def Http3.prepare_abort
             (¬
             found.decoding_abandoned)))
     } (self.config.decoder_required && (¬ found.decoding_abandoned)),
-    { self.charge with mandatory := i1, upper := i2 })
+    { self.charge with mandatory := i1, upper := i2, upper_items := i3 })
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_reset]:
     Source: 'engines/http3/src/lib.rs' -/

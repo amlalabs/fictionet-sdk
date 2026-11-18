@@ -149,6 +149,53 @@ theorem fold_charges (server : c.role = .server) (bound : Nat) :
       unfold rowCost at this
       exact this
 
+/-- The items of a rejection: no application command, one notification
+unless one was sent. -/
+theorem rejected_items (a : Http3Engine.Connection) (w : Nat) (v : fictionet_engine_http3.Row) (ab : Bool) :
+    Output.applicationItems (rejected a w v ab).lower = Output.applicationItems a.lower ∧
+    (rejected a w v ab).upper.length = a.upper.length + (if v.cancellation_notified then 0 else 1) := by
+  obtain ⟨hl, hu, _, _, _⟩ := rejected_parts a w v ab
+  refine ⟨by rw [hl, reject_items], ?_⟩
+  rw [hu]
+  cases v.cancellation_notified <;> simp
+
+/-- The items of the fold: no application command, and as many
+notifications as the rows' notice counts. -/
+theorem fold_items (server : c.role = .server) (bound : Nat) :
+    ∀ (ps : Entries) (a : Http3Engine.Connection), (ps.map (·.1.val)).Nodup →
+      (∀ p ∈ ps, a.streams p.1.val = some (row p.2)) →
+      Output.applicationItems ((ps.map (·.1.val)).foldl (goawayStep c bound) a).lower =
+        Output.applicationItems a.lower ∧
+      ((ps.map (·.1.val)).foldl (goawayStep c bound) a).upper.length =
+        a.upper.length + (ps.map fun p => (rowCost (decide (Http3Engine.DecoderRequired c)) bound p).2).sum := by
+  intro ps
+  induction ps with
+  | nil => intro a _ _; simp
+  | cons p rest ih =>
+    intro a hnd hrows
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    obtain ⟨hp, hnd⟩ := hnd
+    have hs := hrows p List.mem_cons_self
+    simp only [List.map_cons, List.foldl_cons, List.sum_cons]
+    rw [goawayStep_row server hs bound]
+    unfold rowCost
+    by_cases hc : kind p.2.kind = .request ∧ bound ≤ p.1.val
+    · simp only [hc, and_self, ↓reduceIte]
+      set ab := decide (Http3Engine.DecoderRequired c) && !p.2.decoding_abandoned
+      have rows' : ∀ q ∈ rest, (rejected a p.1.val p.2 ab).streams q.1.val = some (row q.2) := by
+        intro q hq
+        have hne : q.1.val ≠ p.1.val := fun e => hp (by rw [← e]; exact List.mem_map_of_mem hq)
+        rw [rejected_streams_other a p.1.val p.2 ab hne]
+        exact hrows q (List.mem_cons_of_mem _ hq)
+      obtain ⟨i1, i2⟩ := ih (rejected a p.1.val p.2 ab) hnd rows'
+      obtain ⟨j1, j2⟩ := rejected_items a p.1.val p.2 ab
+      unfold rowCost at i2
+      exact ⟨by rw [i1, j1], by rw [i2, j2]; omega⟩
+    · simp only [hc, ↓reduceIte, Nat.zero_add]
+      have := ih a hnd fun q hq => hrows q (List.mem_cons_of_mem _ hq)
+      unfold rowCost at this
+      exact this
+
 /-! ## The Rust helpers -/
 
 theorem rejection_plan_spec (v : fictionet_engine_http3.Row) (dr : Bool) :
@@ -343,8 +390,10 @@ theorem bounded_of_fold (server : c.role = .server) (bound : Nat) (cap : Output.
     (hrows : ∀ p ∈ ps, a'.streams p.1.val = some (row p.2))
     (b : Output.Bounded cap ((ps.map (·.1.val)).foldl (goawayStep c bound) a')) : Output.Bounded cap a' := by
   obtain ⟨i1, i2, i3, i4, _⟩ := fold_charges server bound ps a' hnd hrows
-  obtain ⟨b1, b2, b3, b4⟩ := b
-  refine ⟨by rw [← i1]; exact b1, by omega, by omega, by rw [← i4]; exact b4⟩
+  obtain ⟨k1, k2⟩ := fold_items server bound ps a' hnd hrows
+  obtain ⟨b1, b2, b3, b4, b5, b6⟩ := b
+  refine ⟨by rw [← i1]; exact b1, by omega, by omega, by rw [← i4]; exact b4, by rw [← k1]; exact b5,
+    by omega⟩
 
 theorem drop_nodup (rs : Entries) (hnd : (rs.map (·.1.val)).Nodup) (k : Nat) (hk : k < rs.length) :
     rs[k].1.val ∉ (rs.drop (k + 1)).map (·.1.val) ∧ ((rs.drop (k + 1)).map (·.1.val)).Nodup := by
@@ -460,7 +509,18 @@ theorem goaway_command (h : Core c s a) (ctl bound : U64) (hctl : s.local_contro
   rw [e] at fit ⊢
   have h1 : Core c { s with sent_goaway := some bound } { a with sentGoaway := some bound.val } :=
     { h with sentGoaway := rfl, unfilled := by unfilled_of h.unfilled }
-  exact command_core h1 _ ⟨fit.1, fit.2.1⟩ (fun _ => rfl)
+  exact command_core h1 _ ⟨fit.1, fit.2.1, fit.2.2.2.2.1⟩ (fun _ => rfl)
+
+/-- The GOAWAY frame is mandatory and notifies nothing. -/
+theorem goaway_items (a : Http3Engine.Connection) (ctl bound : Nat) (hl : a.localControl = some ctl) :
+    let n := Http3Engine.emitControl { a with sentGoaway := some bound } (.goaway bound)
+    Output.applicationItems n.lower = Output.applicationItems a.lower ∧ n.upper.length = a.upper.length := by
+  intro n
+  have e : n = Http3Engine.emit { a with sentGoaway := some bound } [.frame ctl (.goaway bound)] [] := by
+    simp only [n, Http3Engine.emitControl, hl]
+  rw [e]
+  simp only [Http3Engine.emit, List.append_nil, items_snoc]
+  simp [Output.Mandatory]
 
 theorem goaway_charges (a : Http3Engine.Connection) (ctl bound : Nat) (hl : a.localControl = some ctl) :
     let n := Http3Engine.emitControl { a with sentGoaway := some bound } (.goaway bound)
@@ -506,8 +566,9 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
             let i ← s.charge.mandatory + 2#u64
             let i1 ← i + mandatory1
             let i2 ← s.charge.upper + upper
+            let i3 ← s.charge.upper_items + upper
             ok (some (fictionet_engine_http3.Transition.Goaway ctl bound,
-              { s.charge with mandatory := i1, upper := i2 }))
+              { s.charge with mandatory := i1, upper := i2, upper_items := i3 }))
           else do
             let c ← Http3.plus_mandatory s 2#u64
             ok (some (fictionet_engine_http3.Transition.Goaway ctl bound, c))) = ok o ∧
@@ -533,6 +594,7 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
       simp only [Bool.false_eq_true, ↓reduceIte]
       have cstep := Http3Engine.CoreStep.goaway (c := c) a bound.val valid
       obtain ⟨g1, g2, g3, g4, g5, g6, g7, g8⟩ := goaway_charges a ctl.val bound.val hl
+      obtain ⟨gi1, gi2⟩ := goaway_items a ctl.val bound.val hl
       by_cases server : c.role = .server
       · -- A server rejects the request rows at or above the bound.
         have hsv : decide (c.role = .server) = true := by simp [server]
@@ -554,6 +616,8 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
         obtain ⟨i, hi, hiv⟩ := u64_add s.charge.mandatory 2#u64 (by simp; omega)
         obtain ⟨i1, hi1, hi1v⟩ := u64_add i m' (by rw [hiv, hm']; simp; omega)
         obtain ⟨i2, hi2, hi2v⟩ := u64_add s.charge.upper u' (by rw [hu']; omega)
+        have hbi := (items_lt h).2
+        obtain ⟨i3, hi3, hi3v⟩ := u64_add s.charge.upper_items u' (by rw [hu']; omega)
         -- the spec's successor and its charge
         rw [sendGoaway_server server] at cstep
         set next := Http3Engine.emitControl { a with sentGoaway := some bound.val } (.goaway bound.val)
@@ -564,29 +628,36 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
         have rowsN : ∀ p ∈ rs, next.streams p.1.val = some (row p.2) := by
           intro p hp; rw [g7]; exact rows_of hnd hst p hp
         obtain ⟨f1, f2, f3, f4, f5⟩ := fold_charges server bound.val rs _ hnd rowsN
+        obtain ⟨k1, k2⟩ := fold_items server bound.val rs _ hnd rowsN
+        rw [← h.config.decoder] at k2
+        rw [← e] at k1 k2
         rw [← h.config.decoder] at f2 f3
         rw [← e] at f1 f2 f3 f4 f5
         suffices pt : PreparedTo c s a (.sendGoaway bound.val)
-            (.Goaway ctl bound, { s.charge with mandatory := i1, upper := i2 })
+            (.Goaway ctl bound, { s.charge with mandatory := i1, upper := i2, upper_items := i3 })
             (a.streamIds.foldl (goawayStep c bound.val) next) from
-          ⟨some (.Goaway ctl bound, { s.charge with mandatory := i1, upper := i2 }),
+          ⟨some (.Goaway ctl bound, { s.charge with mandatory := i1, upper := i2, upper_items := i3 }),
             by
               simp only [hcost, bind_ok, hi]
               show (do
                 let i1 ← i + m'
                 let i2 ← s.charge.upper + u'
+                let i3 ← s.charge.upper_items + u'
                 ok (some (fictionet_engine_http3.Transition.Goaway ctl bound,
-                  { s.charge with mandatory := i1, upper := i2 }))) = _
-              simp only [hi1, hi2, bind_ok, bind_tc_ok],
+                  { s.charge with mandatory := i1, upper := i2, upper_items := i3 }))) = _
+              simp only [hi1, hi2, hi3, bind_ok, bind_tc_ok],
             pt.prepared, fun q hq => by cases hq; rw [sendGoaway_server server]; exact pt⟩
         refine some_to h closed ready cstep
-          (Or.inl (by rw [f5, g6]; exact closed)) ⟨?_, ?_, ?_, ?_⟩ fun b => ?_
+          (Or.inl (by rw [f5, g6]; exact closed)) ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ fun b => ?_
         · rw [f1, g1]; exact h.application
         · simp only
           rw [f2, g2, hi1v, hiv, hm', h.mandatory]; simp
         · simp only
           rw [f3, g3, hi2v, hu', h.upperCharge]
         · rw [f4, g4, h.unfilled.qpack]; simp [Http3Engine.outstandingStorage]
+        · rw [k1, gi1]; exact h.applicationItems
+        · simp only
+          rw [k2, gi2, hi3v, hu', h.upperItems]
         · obtain ⟨s1, hs1, hc1, h1⟩ := goaway_command h.toCore ctl bound hctl
             (bounded_of_fold server bound.val _ rs _ hnd rowsN (by rw [← e]; exact b))
           obtain ⟨rs1, hrs1, _, hids1, _⟩ := h1.rowsHeld
@@ -612,10 +683,12 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
           ⟨some (.Goaway ctl bound, ch), by rw [hch, bind_ok], pt.prepared, fun q hq => by
             cases hq; rw [sendGoaway_client client a bound.val h.unfilled.pushIds]; exact pt⟩
         refine some_to h closed ready cstep
-          (Or.inl (by rw [g6]; exact closed)) ⟨?_, ?_, ?_, quiet_of h.toCore g5 g4⟩ fun b => ?_
-        · rw [g1, hA]; exact h.application
+          (Or.inl (by rw [g6]; exact closed)) ⟨?_, ?_, ?_, quiet_of h.toCore g5 g4, ?_, ?_⟩ fun b => ?_
+        · rw [g1, hA.1]; exact h.application
         · rw [g2, hM, h.mandatory]; simp
-        · rw [g3, hU]; exact h.upperCharge
+        · rw [g3, hU.1]; exact h.upperCharge
+        · rw [gi1, hA.2]; exact h.applicationItems
+        · rw [gi2, hU.2]; exact h.upperItems
         · obtain ⟨s1, hs1, hc1, h1⟩ := goaway_command h.toCore ctl bound hctl b
           refine ⟨s1, ?_, hc1, h1⟩
           simp only [Http3.commit, hs1, bind_ok, is_server_spec h1, hsv, Bool.false_eq_true, ↓reduceIte]
@@ -797,18 +870,20 @@ theorem live_peer_open (h : Rel c s a) (closed : a.closed = false) (w : U64)
         obtain ⟨i3, hi3, hi3v⟩ := u64_add i2 (if ab then 1#u64 else 0#u64)
           (by rw [hi2v]; cases ab <;> simp <;> omega)
         obtain ⟨i4, hi4, hi4v⟩ := u64_add s.charge.upper 1#u64 (by simp; omega)
+        have hbi := (items_lt h).2
+        obtain ⟨i5, hi5, hi5v⟩ := u64_add s.charge.upper_items 1#u64 (by simp; omega)
         obtain ⟨s1, _, hc1, hch1, h1c⟩ := peer_row_core h.toCore w hpeer habs credit server
         have hdt : decide (w.val % 4 < 2) = true := by simp [hd]
         have hrow : peerRow true = row engineRequestRow := by simp [peerRow, engineRequestRow_row]
         rw [hdt, hrow] at h1c
         have chg := rejected_charge h1c (w := w.val) (v := engineRequestRow) (abandon := ab)
-          { s.charge with mandatory := i3, upper := i4 } (by rw [hch1])
+          { s.charge with mandatory := i3, upper := i4, upper_items := i5 } (by rw [hch1]; exact ⟨rfl, rfl⟩)
           (by rw [hch1, hi3v, hi2v]; cases ab <;> simp [engineRequestRow])
-          (by rw [hch1, hi4v]; simp [engineRequestRow])
+          ⟨by rw [hch1, hi4v]; simp [engineRequestRow], by rw [hch1, hi5v]; simp [engineRequestRow]⟩
         have pt := some_to h closed ready cstep
           (Or.inl (by rw [(rejected_parts _ _ _ _).2.2.2.2]; simpa [a1, Http3Engine.putStream] using closed))
           chg fun b => peer_rejected_commit h.toCore w srv hpeer habs credit hd b
-        exact ⟨_, by simp only [hi2, hi3, hi4, bind_ok], pt.prepared, fun q hq => by cases hq; rw [e]; exact pt⟩
+        exact ⟨_, by simp only [hi2, hi3, hi4, hi5, bind_ok], pt.prepared, fun q hq => by cases hq; rw [e]; exact pt⟩
       · have hxb : (decide (m4 < 2#u64) && decide (∃ n, a.sentGoaway = some n ∧ n ≤ w.val)) = false := by
           rw [Bool.eq_false_iff]; intro e'
           simp only [Bool.and_eq_true, decide_eq_true_eq] at e'

@@ -187,7 +187,7 @@ theorem goaway_prepared {w : Nat} {r : Http3Engine.Stream} {b : U64} {v : Http3E
       rw [e] at cstep ⊢
       obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 1#u64 (by simp)
       refine ⟨(.PeerGoaway b, ch), ?_, some_to h closed ready cstep (Or.inl (by simp [Http3Engine.emit, closed]))
-          ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bd => ?_⟩
+          ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun bd => ?_⟩
       · split
         · rename_i hy; exact absurd (by simpa using hy) hnb
         · rw [hch, bind_ok]
@@ -196,10 +196,12 @@ theorem goaway_prepared {w : Nat} {r : Http3Engine.Stream} {b : U64} {v : Http3E
       · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
         simp [upper_charge]
         rfl
+      · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.applicationItems
+      · simp only [Http3Engine.emit, hU, List.length_append]; simp [h.upperItems]
       · have h1 : Core c { s with peer_goaway := some b } { a with peerGoaway := some b.val } :=
           { h.toCore with peerGoaway := rfl, unfilled := by unfilled_of h.unfilled }
         obtain ⟨s', hs', hc, hr⟩ := notify_core h1 (.Goaway b)
-          (by simpa [Http3Engine.emit, upper] using bd.2.2.1)
+          ⟨by simpa [Http3Engine.emit, upper] using bd.2.2.1, by simpa [Http3Engine.emit] using bd.2.2.2.2.2⟩
         exact ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩
   unfold Http3.goaway
   rw [client_spec, bind_ok]

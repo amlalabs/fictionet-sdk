@@ -5106,6 +5106,14 @@ theorem applicationCharge_append (left right : List Lower) :
     applicationCharge (left ++ right) = applicationCharge left + applicationCharge right :=
   Admission.charge_filter_append lower _ left right
 
+/-- The application commands a queue holds: descriptors, counted apart from
+the octets they name. -/
+def applicationItems (outs : List Lower) : Nat := (outs.filter fun out => !Mandatory out).length
+
+theorem applicationItems_append (left right : List Lower) :
+    applicationItems (left ++ right) = applicationItems left + applicationItems right := by
+  simp [applicationItems, List.filter_append]
+
 /-- Two lower budgets. World DATA held back by the peer's flow control fills
 only `lower`; it can never take the room that mandatory control frames and
 QPACK feedback need. With one shared budget (the old form), queued DATA that
@@ -5121,13 +5129,23 @@ structure Capacity where
   outstanding : Nat := 0
   /-- Mandatory lower commands and deferred control and decoder feedback. -/
   mandatory : Nat := 0
+  /-- Application commands the lower queue holds at once (owner decision 6,
+  2026-11-18). The charges above count descriptors with their octets; these
+  count descriptors alone, so a queue of descriptors is sized by them while
+  the octets live in buffers the descriptors name. Mandatory commands need
+  no count of their own: each charges at least one unit of `mandatory`. -/
+  lowerItems : Nat
+  /-- Notifications the upper queue holds at once (owner decision 6). -/
+  upperItems : Nat
   deriving DecidableEq, Repr
 
 def Bounded (capacity : Capacity) (state : Connection) : Prop :=
   applicationCharge state.lower ≤ capacity.lower ∧
   mandatoryCharge state.lower + deferred state ≤ capacity.mandatory ∧
   (state.upper.map upper).sum ≤ capacity.upper ∧
-  outstandingStorage state.qpack.outstanding ≤ capacity.outstanding
+  outstandingStorage state.qpack.outstanding ≤ capacity.outstanding ∧
+  applicationItems state.lower ≤ capacity.lowerItems ∧
+  state.upper.length ≤ capacity.upperItems
 
 /-- RFC 9114 sections 6.2.1 and 7.2.4.2 and RFC 9204 section 4.2: the most
 the startup duties queue at once: the three critical open requests, their
@@ -5140,33 +5158,44 @@ fit one upper delivery, including a possible CONNECT tunnel notification
 even when the world polled. This is local provisioning, not another peer cap. -/
 def receiveCharge (c : Config) : Nat := (settingsValues c.localSettings).fields.getD 0 + 2
 
+/-- The same delivery in descriptors: the field notification and the tunnel
+notification (owner decision 6). -/
+def receiveItems : Nat := 2
+
 /-- The capacity lower bound. The mandatory budget holds the whole startup
 queue plus one owed decoder instruction, and the upper budget holds the
-advertised field delivery and a possible tunnel notification. Without it an engine with capacity
-⟨0, 0, 0, 0⟩ met every obligation while never opening its control stream,
+advertised field delivery and a possible tunnel notification, in charge and
+in descriptors. Without it an engine with capacity
+⟨0, 0, 0, 0, 0, 0⟩ met every obligation while never opening its control stream,
 sending SETTINGS or acknowledging a section (RFC 9114 sections 6.2.1 and
-7.2.4.2; RFC 9204 section 2.2.2.1): every input was legally pending. -/
+7.2.4.2; RFC 9204 section 2.2.2.1): every input was legally pending. The
+startup duties are all mandatory, so they need no application descriptor. -/
 def Floor (c : Config) (capacity : Capacity) : Prop :=
-  startupCharge c + 1 ≤ capacity.mandatory ∧ receiveCharge c ≤ capacity.upper
+  startupCharge c + 1 ≤ capacity.mandatory ∧ receiveCharge c ≤ capacity.upper ∧
+    receiveItems ≤ capacity.upperItems
 
 /-- Raise a chosen capacity to the floor of a configuration. -/
 def Capacity.withFloor (capacity : Capacity) (c : Config) : Capacity :=
-  { capacity with mandatory := max capacity.mandatory (startupCharge c + 1), upper := max capacity.upper (receiveCharge c) }
+  { capacity with
+    mandatory := max capacity.mandatory (startupCharge c + 1)
+    upper := max capacity.upper (receiveCharge c)
+    upperItems := max capacity.upperItems receiveItems }
 
 theorem Capacity.withFloor_floor (capacity : Capacity) (c : Config) :
-    Floor c (capacity.withFloor c) := ⟨Nat.le_max_right _ _, Nat.le_max_right _ _⟩
+    Floor c (capacity.withFloor c) := ⟨Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _⟩
 
 theorem Capacity.withFloor_of_floor {capacity : Capacity} {c : Config} (floor : Floor c capacity) :
     capacity.withFloor c = capacity := by
   unfold withFloor
-  rw [Nat.max_eq_left floor.1, Nat.max_eq_left floor.2]
+  rw [Nat.max_eq_left floor.1, Nat.max_eq_left floor.2.1, Nat.max_eq_left floor.2.2]
 
 /-- Raising setup provision never invalidates the existing, stronger bounds
 on a concrete execution's small queues. -/
 theorem Capacity.withFloor_bounded {capacity : Capacity} {state : Connection}
     (bounded : Bounded capacity state) (c : Config) : Bounded (capacity.withFloor c) state :=
   ⟨bounded.1, bounded.2.1.trans (Nat.le_max_left _ _),
-    bounded.2.2.1.trans (Nat.le_max_left _ _), bounded.2.2.2⟩
+    bounded.2.2.1.trans (Nat.le_max_left _ _), bounded.2.2.2.1, bounded.2.2.2.2.1,
+    bounded.2.2.2.2.2.trans (Nat.le_max_left _ _)⟩
 
 /-- The preview records queue transfers, including all closure notifications.
 It borrows input and existing state; it does not consume a provider lease or
@@ -5214,7 +5243,9 @@ def reserve (capacity : Capacity) (state : Connection) (plan : Plan) : Bool :=
       (deferred state - plan.deferredReleased + plan.deferredAdded) ≤ capacity.mandatory ∧
     (state.upper.drop plan.upperTaken |>.map upper).sum +
       (plan.upperAdded.map upper).sum ≤ capacity.upper ∧
-    outstandingStorage state.qpack.outstanding - plan.sectionsReleased + plan.sectionsAdded ≤ capacity.outstanding)
+    outstandingStorage state.qpack.outstanding - plan.sectionsReleased + plan.sectionsAdded ≤ capacity.outstanding ∧
+    applicationItems (state.lower.drop plan.lowerTaken) + applicationItems plan.lowerAdded ≤ capacity.lowerItems ∧
+    (state.upper.drop plan.upperTaken).length + plan.upperAdded.length ≤ capacity.upperItems)
 
 /-- A plan's reservation is exactly the bound on the state it realizes.
 Readiness of an input is therefore decided by its actual successor alone. -/
@@ -5223,8 +5254,8 @@ theorem reserve_iff_bounded {capacity : Capacity} {before after : Connection} {p
     reserve capacity before plan = true ↔ Bounded capacity after := by
   rcases realizes with ⟨_, _, lo, up, _, sections, _, pending⟩
   simp only [reserve, decide_eq_true_eq, Bounded, lo, up, sections, pending, Plan.lowerQueue,
-    Plan.upperQueue, mandatoryCharge_append, applicationCharge_append, List.map_append,
-    List.sum_append, Nat.add_assoc]
+    Plan.upperQueue, mandatoryCharge_append, applicationCharge_append, applicationItems_append,
+    List.map_append, List.sum_append, List.length_append, Nat.add_assoc]
 
 theorem reserve_bounded {capacity : Capacity} {before after : Connection} {plan : Plan}
     (reserved : reserve capacity before plan = true) (realizes : plan.Realizes before after) :
@@ -5241,13 +5272,16 @@ theorem advertised_delivery_fits {c : Config} {capacity : Capacity} {state : Con
     (empty : state.upper = []) (id status : Nat) (fields : List FieldLine)
     (within : fieldSize fields ≤ maximum) :
     reserve capacity state { upperAdded := [.response id status fields, .tunnel id] } = true := by
-  have room := floor.2
+  have room := floor.2.1
+  have items := floor.2.2
   simp only [receiveCharge, advertised, Option.getD_some] at room
   have delivered : 1 + fieldSize fields + 1 ≤ capacity.upper := by omega
   simp only [reserve, List.drop_zero, applicationCharge, mandatoryCharge, Admission.charge,
     List.filter_nil, List.map_nil, List.sum_nil, Nat.add_zero, Nat.sub_zero,
-    empty, List.map_cons, List.sum_cons, upper, decide_eq_true_eq]
-  exact ⟨bounded.1, bounded.2.1, by omega, bounded.2.2.2⟩
+    empty, List.map_cons, List.sum_cons, upper, decide_eq_true_eq, List.length_nil,
+    List.length_cons, applicationItems, List.length_nil]
+  exact ⟨bounded.1, bounded.2.1, by omega, bounded.2.2.2.1, by simpa [applicationItems] using bounded.2.2.2.2.1,
+    by simp only [receiveItems] at items; omega⟩
 
 def feedbackTransfer (state : Connection) (id : Nat) : Plan :=
   { lowerAdded := state.qpack.feedback.map fun item => .decoder id item.1,
@@ -5269,22 +5303,23 @@ theorem feedbackTransfer_fits (capacity : Capacity) (state : Connection) (id : N
     reserve capacity state (feedbackTransfer state id) = true := by
   have count (items : List (DecoderInstr × Nat)) :
       mandatoryCharge (items.map fun item => Lower.decoder id item.1) = items.length ∧
-      applicationCharge (items.map fun item => Lower.decoder id item.1) = 0 := by
+      applicationCharge (items.map fun item => Lower.decoder id item.1) = 0 ∧
+      applicationItems (items.map fun item => Lower.decoder id item.1) = 0 := by
     induction items with
-    | nil => exact ⟨rfl, rfl⟩
+    | nil => exact ⟨rfl, rfl, rfl⟩
     | cons item rest ih =>
       have keep : Mandatory (Lower.decoder id item.1) = true := rfl
-      simp only [mandatoryCharge, applicationCharge, Admission.charge, List.map_cons, List.filter_cons, keep,
-        ite_true, Bool.not_true, Bool.false_eq_true, ite_false, List.sum_cons,
+      simp only [mandatoryCharge, applicationCharge, applicationItems, Admission.charge, List.map_cons,
+        List.filter_cons, keep, ite_true, Bool.not_true, Bool.false_eq_true, ite_false, List.sum_cons,
         List.length_cons] at ih ⊢
       simp only [lower]
       omega
-  rcases bounded with ⟨app, man, up, sections⟩
+  rcases bounded with ⟨app, man, up, sections, lowerItems, upperItems⟩
   simp only [reserve, feedbackTransfer, List.drop_zero, List.map_nil, List.sum_nil,
-    Nat.add_zero, Nat.sub_zero, decide_eq_true_eq]
-  rw [(count _).1, (count _).2]
+    Nat.add_zero, Nat.sub_zero, decide_eq_true_eq, List.length_nil]
+  rw [(count _).1, (count _).2.1, (count _).2.2]
   unfold deferred at *
-  exact ⟨by omega, by omega, up, sections⟩
+  exact ⟨by omega, by omega, up, sections, by omega, upperItems⟩
 
 /-- Only trusted-world submissions receive busy. Peer and provider events
 remain pending, with identical input ownership, until the reservation succeeds.
@@ -5305,24 +5340,27 @@ inductive Refusal where
 def refusal (event : Event) (plan : Option Plan) : Refusal :=
   if world event then if plan.isSome then .busy else .invalid else .pending
 
-example : reserve ⟨0, 0, 0, 0⟩ Examples.tableSized {} = true := by decide
-example : reserve ⟨0, 0, 0, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = false := by decide
-example : reserve ⟨0, 2, 0, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = true := by decide
+example : reserve ⟨0, 0, 0, 0, 1, 1⟩ Examples.tableSized {} = true := by decide
+example : reserve ⟨0, 0, 0, 0, 1, 1⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = false := by decide
+example : reserve ⟨0, 2, 0, 0, 1, 1⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = true := by decide
+/-- Charge room is not descriptor room: with no notification slot the DATA
+notice waits however many octets the budget has left. -/
+example : reserve ⟨0, 2, 0, 0, 1, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = false := by decide
 example : refusal (.encoder 3 (.insertLiteral [120] [121])) (some {}) = .pending := rfl
 example : refusal (.data 0 [1]) (some {}) = .busy := rfl
 example : refusal (.data 0 [1]) none = .invalid := rfl
-example : reserve ⟨0, 1, 0, 0⟩ { Examples.fresh with upper := [.complete 0] }
+example : reserve ⟨0, 1, 0, 0, 1, 1⟩ { Examples.fresh with upper := [.complete 0] }
     { upperTaken := 1, upperAdded := [.complete 4] } = true := by decide
-example : reserve ⟨0, 1, 0, 0⟩ { Examples.fresh with upper := [.complete 0] }
+example : reserve ⟨0, 1, 0, 0, 1, 1⟩ { Examples.fresh with upper := [.complete 0] }
     { upperAdded := [.complete 4] } = false := by decide
 
 def awaitingAck : Connection := { Examples.fresh with
   qpack := { encoding := Examples.dynamicTable, outstanding := [⟨4, 2, [0, 1], false⟩] } }
 
-example : reserve { lower := 0, upper := 0, outstanding := 3 } awaitingAck
+example : reserve { lower := 0, upper := 0, outstanding := 3, lowerItems := 0, upperItems := 0 } awaitingAck
     { sectionsAdded := 1 } = false := by decide
 
-example : reserve { lower := 0, upper := 0, outstanding := 4 } awaitingAck
+example : reserve { lower := 0, upper := 0, outstanding := 4, lowerItems := 0, upperItems := 0 } awaitingAck
     { sectionsAdded := 1 } = true := by decide
 
 example : (applyDecoder awaitingAck.qpack (.streamCancel 4)).map
@@ -5346,13 +5384,13 @@ example : (flushFeedback feedbackFull).lower = [.decoder 10 (.sectionAck 4)] ∧
     (flushFeedback feedbackFull).qpack.feedback = [] ∧
     (flushFeedback feedbackFull).qpack.reportedReceived = 2 := by decide
 
-example : reserve ⟨0, 0, 0, 1⟩ feedbackFull (feedbackTransfer feedbackFull 10) = true := by decide
-example : reserve ⟨0, 0, 0, 1⟩ feedbackFull { deferredAdded := 1 } = false := by decide
+example : reserve ⟨0, 0, 0, 1, 1, 1⟩ feedbackFull (feedbackTransfer feedbackFull 10) = true := by decide
+example : reserve ⟨0, 0, 0, 1, 1, 1⟩ feedbackFull { deferredAdded := 1 } = false := by decide
 example : refusal (.frame 0 (.headers unread) false false false) (some {}) = .pending := rfl
 
-example : reserve ⟨0, 0, 0, 1⟩
+example : reserve ⟨0, 0, 0, 1, 1, 1⟩
     { Examples.fresh with deferredControl := [.goaway 0] } {} = false := by decide
-example : reserve ⟨0, 0, 0, 2⟩
+example : reserve ⟨0, 0, 0, 2, 1, 1⟩
     { Examples.fresh with deferredControl := [.goaway 0] } {} = true := by decide
 
 /-- World DATA the peer is not yet reading fills the application budget.
@@ -5360,9 +5398,13 @@ Further DATA is busy, yet the owed Section Acknowledgment still fits: the
 self-inflicted deadlock of a shared budget is gone. -/
 def dataQueued : Connection := { feedbackFull with lower := [.frame 0 (.data [1])] }
 
-example : reserve ⟨3, 0, 0, 1⟩ dataQueued { lowerAdded := [.frame 0 (.data [2])] } = false := by
+example : reserve ⟨3, 0, 0, 1, 1, 1⟩ dataQueued { lowerAdded := [.frame 0 (.data [2])] } = false := by
   decide
-example : reserve ⟨3, 0, 0, 1⟩ dataQueued (feedbackTransfer dataQueued 10) = true := by decide
+example : reserve ⟨3, 0, 0, 1, 1, 1⟩ dataQueued (feedbackTransfer dataQueued 10) = true := by decide
+/-- The same holds for descriptors: the one application slot holds the
+queued DATA, and the owed Section Acknowledgment needs none of it. -/
+example : reserve ⟨9, 0, 0, 1, 1, 1⟩ dataQueued { lowerAdded := [.frame 0 (.data [2])] } = false := by
+  decide
 
 /-- The old shared form: one budget of four covered the queued DATA and the
 owed ACK together, so with three DATA octets queued the ACK had no room. -/
@@ -5377,18 +5419,25 @@ theorem drained_feedback_fits {c : Config} {capacity : Capacity} {state : Connec
     reserve capacity state { deferredAdded := 1 } = true := by
   have floor := floor.1
   unfold startupCharge at floor
-  rcases bounded with ⟨app, _, up, sections⟩
+  rcases bounded with ⟨app, _, up, sections, lowerItems, upperItems⟩
   simp only [reserve, List.drop_zero, decide_eq_true_eq, Nat.sub_zero]
   refine ⟨by simpa [applicationCharge, Admission.charge] using app, by simp [mandatoryCharge, Admission.charge] at drained ⊢; omega,
-    by simpa using up, by simpa using sections⟩
+    by simpa using up, by simpa using sections, by simpa [applicationItems] using lowerItems,
+    by simpa using upperItems⟩
 
-/-- The example client needs eleven mandatory units and sixteen kilobytes
-plus two upper descriptors for its advertised field delivery. -/
-example : ¬ Floor Examples.config ⟨0, 0, 0, 0⟩ := by unfold Floor startupCharge; decide
-example : ¬ Floor Examples.config ⟨0, 16386, 0, 10⟩ := by unfold Floor startupCharge receiveCharge; decide
-example : ¬ Floor Examples.config ⟨0, 0, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
-example : ¬ Floor Examples.config ⟨0, 16385, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
-example : Floor Examples.config ⟨0, 16386, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
+/-- The example client needs eleven mandatory units, sixteen kilobytes plus
+two of upper charge, and two upper descriptors for its advertised field
+delivery. Sixteen kilobytes of descriptors are not needed. -/
+example : ¬ Floor Examples.config ⟨0, 0, 0, 0, 0, 0⟩ := by unfold Floor startupCharge; decide
+example : ¬ Floor Examples.config ⟨0, 16386, 0, 10, 0, 2⟩ := by
+  unfold Floor startupCharge receiveCharge; decide
+example : ¬ Floor Examples.config ⟨0, 0, 0, 11, 0, 2⟩ := by unfold Floor startupCharge receiveCharge; decide
+example : ¬ Floor Examples.config ⟨0, 16385, 0, 11, 0, 2⟩ := by
+  unfold Floor startupCharge receiveCharge; decide
+example : ¬ Floor Examples.config ⟨0, 16386, 0, 11, 0, 1⟩ := by
+  unfold Floor startupCharge receiveCharge receiveItems; decide
+example : Floor Examples.config ⟨0, 16386, 0, 11, 0, 2⟩ := by
+  unfold Floor startupCharge receiveCharge receiveItems; decide
 
 end Output
 
@@ -5606,7 +5655,7 @@ noncomputable def admissionExample (capacity : Output.Capacity) : Engine Connect
   drive := fun _ _ _ => none
   view := id
 
-example : ((admissionExample ⟨3, 0, 0, 0⟩).step dataExample (.data 0 [1])).map
+example : ((admissionExample ⟨3, 0, 0, 0, 1, 0⟩).step dataExample (.data 0 [1])).map
     (fun state => state.lower) = some [.frame 0 (.data [1])] := by
   have shared := dataExample_sender [1] (by decide)
   simp [dataStream, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at shared
@@ -5614,9 +5663,9 @@ example : ((admissionExample ⟨3, 0, 0, 0⟩).step dataExample (.data 0 [1])).m
     Examples.fresh, initial, putStream, MaySendContent, SendingResponse,
     Examples.config, dataStream, shared, VarInt, Http3Spec.varintMax, Wire.Varint.max, emit, Output.reserve, Output.lower, Output.frame,
     Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory,
-    Output.deferred, outstandingStorage]
+    Output.deferred, outstandingStorage, Output.applicationItems]
 
-example : (admissionExample ⟨2, 0, 0, 0⟩).step dataExample (.data 0 [1]) = none := by
+example : (admissionExample ⟨2, 0, 0, 0, 1, 0⟩).step dataExample (.data 0 [1]) = none := by
   have shared := dataExample_sender [1] (by decide)
   simp [dataStream, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at shared
   unfold Engine.step Engine.submit admissionExample
@@ -5625,7 +5674,7 @@ example : (admissionExample ⟨2, 0, 0, 0⟩).step dataExample (.data 0 [1]) = n
     Output.lower, Output.frame, Output.deferred, outstandingStorage, Output.applicationCharge,
     Output.mandatoryCharge, Output.Mandatory]
 
-example : ((admissionExample ⟨0, 0, 0, 0⟩).run Examples.tableSized
+example : ((admissionExample ⟨0, 0, 0, 0, 1, 0⟩).run Examples.tableSized
     [.encoder 3 (.insertLiteral [120] [121]), .encoder 3 (.insertLiteral [97] [98])]).map
     (fun state => (state.qpack.decoding.size, state.qpack.decoding.insertCount)) = some (34, 2) := by
   decide +kernel
@@ -6004,9 +6053,9 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     unfold Output.startupCharge at floor
     have bounded := ob.startBounded config n
     rw [startView] at bounded
-    rcases bounded with ⟨app, _, up, sections⟩
-    refine ⟨?_, ?_, ?_, ?_⟩ <;>
-      simp_all [Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.lower,
+    rcases bounded with ⟨app, _, up, sections, lowerItems, upperItems⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      simp_all [Output.applicationCharge, Output.applicationItems, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.lower,
         Output.deferred, flushFeedback, requestStartup, requestCritical, nextCritical, initial,
         criticalRequest, Critical.ticket, Lower.epochBarrier]
     omega

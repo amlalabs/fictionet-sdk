@@ -38,7 +38,12 @@ def Http3.clear_lower
       self
         with
         lower := d,
-        charge := { self.charge with application := 0#u64, mandatory := i1 }
+        charge :=
+          {
+            self.charge
+              with
+              application := 0#u64, application_items := 0#u64, mandatory := i1
+          }
     }
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::restart]:

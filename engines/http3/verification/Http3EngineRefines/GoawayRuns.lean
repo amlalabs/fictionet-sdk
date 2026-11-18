@@ -117,14 +117,18 @@ theorem goaway_sent_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiated
       [Http3Engine.Lower.frame 3 (.goaway 0), .reset 0 .requestRejected, .stop 0 .requestRejected] = 0 := rfl
   have up : ([Http3Engine.Upper.cancelled 0 .requestRejected true].map Output.upper).sum = 1 := rfl
   have fl := floor.1
-  have fu := floor.2
+  have fu := floor.2.1
+  have fi := floor.2.2
   unfold Output.startupCharge at fl
   unfold Output.receiveCharge at fu
+  unfold Output.receiveItems at fi
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [hl, ap]; exact Nat.zero_le _
   · rw [hl, m, hd]; split <;> omega
   · rw [hu, up]; omega
-  · rw [ho]; simp [Http3Engine.outstandingStorage]
+  · refine ⟨by rw [ho]; simp [Http3Engine.outstandingStorage], ?_, ?_⟩
+    · rw [hl]; simp [Output.applicationItems, Output.Mandatory]
+    · rw [hu]; simp; omega
 /-- A request the client opens after the GOAWAY is rejected at once. -/
 theorem late_eq {c : Http3Engine.Config} (server : c.role = .server) (n : Http3Engine.Negotiated) :
     Http3Engine.peerOpen c (goawaySent c n (decide (Http3Engine.DecoderRequired c))) 4 =
@@ -184,14 +188,18 @@ theorem late_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiated) (d : 
   have up : ([Http3Engine.Upper.cancelled 0 .requestRejected true, .cancelled 4 .requestRejected true].map
       Output.upper).sum = 2 := rfl
   have fl := floor.1
-  have fu := floor.2
+  have fu := floor.2.1
+  have fi := floor.2.2
   unfold Output.startupCharge at fl
   unfold Output.receiveCharge at fu
+  unfold Output.receiveItems at fi
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [hl, ap]; exact Nat.zero_le _
   · rw [hl, m, hd]; split <;> omega
   · rw [hu, up]; omega
-  · rw [ho]; simp [Http3Engine.outstandingStorage]
+  · refine ⟨by rw [ho]; simp [Http3Engine.outstandingStorage], ?_, ?_⟩
+    · rw [hl]; simp [Output.applicationItems, Output.Mandatory]
+    · rw [hu]; simp; omega
 
 theorem goaway_drained_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiated) (d : Bool)
     {cap : Output.Capacity} (floor : Output.Floor c cap) : Output.Bounded cap (goawayDrained c n d) := by
@@ -206,8 +214,11 @@ theorem goaway_drained_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotia
       List.sum_nil, Nat.zero_add]
     split <;> omega
   · simp [goawayDrained]
-  · show Http3Engine.outstandingStorage (lateRejected c n d).qpack.outstanding ≤ cap.outstanding
-    rw [ho]; simp [Http3Engine.outstandingStorage]
+  · refine ⟨?_, ?_, ?_⟩
+    · show Http3Engine.outstandingStorage (lateRejected c n d).qpack.outstanding ≤ cap.outstanding
+      rw [ho]; simp [Http3Engine.outstandingStorage]
+    · simp [goawayDrained, Output.applicationItems]
+    · simp [goawayDrained]
 
 /-- The drained state has no open request and the GOAWAY remembered. -/
 theorem goaway_drained_drained (c : Http3Engine.Config) (n : Http3Engine.Negotiated) (d : Bool) :
@@ -367,8 +378,15 @@ theorem goaway_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
       split <;> omega
     · simp [Http3Engine.connectionError, Http3Engine.emit, goawayDrained, Output.upper]
       omega
-    · show Http3Engine.outstandingStorage (lateRejected c n d).qpack.outstanding ≤ _
-      rw [ho]; simp [Http3Engine.outstandingStorage]
+    · refine ⟨?_, ?_, ?_⟩
+      · show Http3Engine.outstandingStorage (lateRejected c n d).qpack.outstanding ≤ _
+        rw [ho]; simp [Http3Engine.outstandingStorage]
+      · simp [Http3Engine.connectionError, Http3Engine.emit, goawayDrained, Output.applicationItems,
+          Output.Mandatory]
+      · have fi := rel4.floor.2.2
+        unfold Output.receiveItems at fi
+        simp [Http3Engine.connectionError, Http3Engine.emit, goawayDrained]
+        omega
   obtain ⟨s5, h5, rel5⟩ := handle_taken (ev := .GracefulClose) (e := .gracefulClose)
     (t := p4.1) (ch := p4.2) rel4 closed4 rfl trivial ready4 ho4 chg4 cm4 bd4
   refine ⟨so, s2, s3, s4, s5, t5, relo, h2, rel2, h3, rel3, h4, rel4, h5, rel5, ?_⟩
@@ -378,11 +396,11 @@ theorem goaway_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
 
 /-! ## The example servers -/
 
-/-- The example server (110 rows, 27 commands, 16386 notices; no dynamic
+/-- The example server (110 rows, 27 commands, 16 notices; no dynamic
 table) sends GOAWAY 0, rejects the late request 4, drains, and closes
 gracefully. -/
-theorem example_goaway_run : ∃ (s s1 s2 s3 s4 s5 : Engine 110#usize 27#usize 16386#usize),
-    Http3.new 110#usize 27#usize 16386#usize exampleServerConfig noSetup = ok (some s) ∧
+theorem example_goaway_run : ∃ (s s1 s2 s3 s4 s5 : Engine 110#usize 27#usize 16#usize),
+    Http3.new 110#usize 27#usize 16#usize exampleServerConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
       .Drain 2#u64 0#u64, .PeerOpen 0#u64] s1 ∧
     Http3.handle s1 (.SendGoaway 0#u64) = ok (.Ok (), s2) ∧
@@ -402,8 +420,8 @@ theorem example_goaway_run : ∃ (s s1 s2 s3 s4 s5 : Engine 110#usize 27#usize 1
 
 /-- The table server (a dynamic table of 34 octets) owes a Stream
 Cancellation for each rejected request. -/
-theorem example_table_goaway_run : ∃ (s s1 s2 s3 s4 s5 : Engine 110#usize 27#usize 16386#usize),
-    Http3.new 110#usize 27#usize 16386#usize exampleTableServerConfig noSetup = ok (some s) ∧
+theorem example_table_goaway_run : ∃ (s s1 s2 s3 s4 s5 : Engine 110#usize 27#usize 16#usize),
+    Http3.new 110#usize 27#usize 16#usize exampleTableServerConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
       .Drain 2#u64 0#u64, .PeerOpen 0#u64] s1 ∧
     Http3.handle s1 (.SendGoaway 0#u64) = ok (.Ok (), s2) ∧

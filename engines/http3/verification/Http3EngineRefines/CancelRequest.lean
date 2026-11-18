@@ -143,23 +143,49 @@ theorem reject_charges (l : List Http3Engine.Lower) (w : Nat) (v : fictionet_eng
     rw [app_stop, app_reset, man_stop, man_reset]
     omega
 
+theorem items_reset (l : List Http3Engine.Lower) (w : Nat) (e : Http3Engine.Error) :
+    Output.applicationItems (l ++ [.reset w e]) = Output.applicationItems l := by
+  rw [items_snoc]; simp [Output.Mandatory]
+
+theorem items_stop (l : List Http3Engine.Lower) (w : Nat) (e : Http3Engine.Error) :
+    Output.applicationItems (l ++ [.stop w e]) = Output.applicationItems l := by
+  rw [items_snoc]; simp [Output.Mandatory]
+
+/-- A rejection queues no application command. -/
+theorem reject_items (l : List Http3Engine.Lower) (w : Nat) (v : fictionet_engine_http3.Row) :
+    Output.applicationItems (l ++ rejectLower w v) = Output.applicationItems l := by
+  unfold rejectLower
+  cases v.sending_open <;> cases v.receiving_open
+  · simp
+  · simp only [Bool.false_eq_true, ↓reduceIte, List.nil_append, items_stop]
+  · simp only [Bool.false_eq_true, ↓reduceIte, List.append_nil, items_reset]
+  · simp only [↓reduceIte]
+    rw [show l ++ ([Http3Engine.Lower.reset w .requestRejected] ++ [.stop w .requestRejected]) =
+      (l ++ [.reset w .requestRejected]) ++ [.stop w .requestRejected] by simp]
+    rw [items_stop, items_reset]
+
 /-- The charge of `rejected`. -/
 theorem rejected_charge (h : Core c s a) {w : Nat} {v : fictionet_engine_http3.Row} {abandon : Bool}
-    (ch : fictionet_engine_http3.Charge) (hA : ch.application = s.charge.application)
+    (ch : fictionet_engine_http3.Charge)
+    (hA : ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items)
     (hM : ch.mandatory.val = s.charge.mandatory.val + (if v.sending_open then 1 else 0) +
       (if v.receiving_open then 1 else 0) + (if abandon then 1 else 0))
-    (hU : ch.upper.val = s.charge.upper.val + (if v.cancellation_notified then 0 else 1)) :
+    (hU : ch.upper.val = s.charge.upper.val + (if v.cancellation_notified then 0 else 1) ∧
+      ch.upper_items.val = s.charge.upper_items.val + (if v.cancellation_notified then 0 else 1)) :
     ChargeOf ch (rejected a w v abandon) := by
   have hq := h.unfilled.qpack
   obtain ⟨hl, hu, hd, ho, _⟩ := rejected_parts a w v abandon
   obtain ⟨cA, cM⟩ := reject_charges a.lower w v
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [hl, hA, h.application, cA]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hl, hA.1, h.application, cA]
   · rw [hl, hd, hM, h.mandatory, cM]
     omega
-  · rw [hu, hU, h.upperCharge]
+  · rw [hu, hU.1, h.upperCharge]
     cases v.cancellation_notified <;> simp [Output.upper]
   · rw [ho, hq]; simp [Http3Engine.outstandingStorage]
+  · rw [hl, hA.2, h.applicationItems, reject_items]
+  · rw [hu, hU.2, h.upperItems]
+    cases v.cancellation_notified <;> simp
 
 /-! ## Commit -/
 
@@ -180,12 +206,13 @@ theorem reject_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (rejectRow v abandon)
     (by simp [rejectRow, hv]) (fun _ e => by simp [rejectRow] at e)
     (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl)
-  obtain ⟨fA, fM, fU, _⟩ := fit
+  obtain ⟨fA, fM, fU, _, fAI, fUI⟩ := fit
   obtain ⟨hl, hu, hd, _, _⟩ := rejected_parts a w.val v abandon
   obtain ⟨cA, cM⟩ := reject_charges a.lower w.val v
   rw [hl, cA] at fA
   rw [hl, hd, cM] at fM
-  rw [hu] at fU
+  rw [hu] at fU fUI
+  rw [hl, reject_items] at fAI
   -- the RESET_STREAM of an open sending half
   have l2 : (rejected2 a w.val v abandon).lower =
       a.lower ++ (if v.sending_open then [.reset w.val .requestRejected] else []) := by
@@ -204,11 +231,13 @@ theorem reject_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
           Output.mandatoryCharge ((Http3Engine.putStream a w.val (row (rejectRow v abandon))).lower ++
             [lower c (.Reset w .RequestRejected)]) +
             Output.deferred (Http3Engine.putStream a w.val (row (rejectRow v abandon))) ≤
-            (capacity s.config).mandatory := by
+            (capacity s.config).mandatory ∧
+          Output.applicationItems ((Http3Engine.putStream a w.val (row (rejectRow v abandon))).lower ++
+            [lower c (.Reset w .RequestRejected)]) ≤ (capacity s.config).lowerItems := by
         rw [deferred_putStream]
         simp only [Http3Engine.putStream, lower, error]
-        rw [app_reset, man_reset]
-        exact ⟨fA, by omega⟩
+        rw [app_reset, man_reset, items_reset]
+        exact ⟨fA, by omega, fAI⟩
       obtain ⟨s2, hs2, hc2, h2⟩ := command_core h1 (.Reset w .RequestRejected) fit2 (fun _ => rfl)
       exact ⟨s2, by simpa using hs2, hc2, by simpa [lower, error] using h2⟩
   obtain ⟨s2, hs2, hc2, h2⟩ := step2
@@ -222,18 +251,20 @@ theorem reject_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
       have fit3 : Output.applicationCharge ((rejected2 a w.val v abandon).lower ++
             [lower c (.Stop w .RequestRejected)]) ≤ (capacity s2.config).lower ∧
           Output.mandatoryCharge ((rejected2 a w.val v abandon).lower ++ [lower c (.Stop w .RequestRejected)]) +
-            Output.deferred (rejected2 a w.val v abandon) ≤ (capacity s2.config).mandatory := by
+            Output.deferred (rejected2 a w.val v abandon) ≤ (capacity s2.config).mandatory ∧
+          Output.applicationItems ((rejected2 a w.val v abandon).lower ++ [lower c (.Stop w .RequestRejected)]) ≤
+            (capacity s2.config).lowerItems := by
         rw [hc2, l2, d2]
         simp only [lower, error]
-        rw [app_stop, man_stop]
+        rw [app_stop, man_stop, items_stop]
         cases hsend : v.sending_open
         · simp only [Bool.false_eq_true, ↓reduceIte, List.append_nil]
           simp only [hsend, Bool.false_eq_true, ↓reduceIte] at fM
-          exact ⟨fA, by omega⟩
+          exact ⟨fA, by omega, fAI⟩
         · simp only [↓reduceIte]
-          rw [app_reset, man_reset]
+          rw [app_reset, man_reset, items_reset]
           simp only [hsend, ↓reduceIte] at fM
-          exact ⟨fA, by omega⟩
+          exact ⟨fA, by omega, fAI⟩
       obtain ⟨s3, hs3, hc3, h3⟩ := command_core h2 (.Stop w .RequestRejected) fit3 (fun _ => rfl)
       exact ⟨s3, by simpa using hs3, by rw [hc3, hc2], by simpa [lower, error] using h3⟩
   obtain ⟨s3, hs3, hc3, h3⟩ := step3
@@ -262,11 +293,11 @@ theorem reject_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
       s5.config = s.config ∧ Core c s5 (rejected a w.val v abandon) := by
     unfold rejected
     cases hn : v.cancellation_notified
-    · simp only [hn, ↓reduceIte] at fU
+    · simp only [hn, ↓reduceIte] at fU fUI
       obtain ⟨s5, hs5, hc5, h5⟩ := notify_core h4 (.Cancelled w .RequestRejected true)
         (by
           rw [hc4, (rejected4_parts a w.val v abandon).2.1]
-          simpa [upper, error] using fU)
+          exact ⟨by simpa [upper, error] using fU, by simpa using fUI⟩)
       exact ⟨s5, by simpa using hs5, by rw [hc5, hc4], by simpa [upper, error] using h5⟩
     · exact ⟨s4, by simp, hc4, by simpa using h4⟩
   obtain ⟨s5, hs5, hc5, h5⟩ := step5
@@ -339,13 +370,18 @@ theorem cancel_request_some (h : Rel c s a) (closed : a.closed = false) (server 
       cases v.sending_open <;> cases v.receiving_open <;> cases ab <;> simp
     have hU : i6.val = s.charge.upper.val + (if v.cancellation_notified then 0 else 1) := by
       rw [hi6v]; cases v.cancellation_notified <;> simp
+    have hui := (items_lt h).2
+    obtain ⟨y, hy, hyv⟩ := u64_add s.charge.upper_items (if !v.cancellation_notified then 1#u64 else 0#u64)
+      (by cases v.cancellation_notified <;> simp <;> omega)
+    have hUI : y.val = s.charge.upper_items.val + (if v.cancellation_notified then 0 else 1) := by
+      rw [hyv]; cases v.cancellation_notified <;> simp
     have chg := rejected_charge h.toCore (w := w.val) (v := v) (abandon := ab)
-      { s.charge with mandatory := i4, upper := i6 } rfl hM hU
+      { s.charge with mandatory := i4, upper := i6, upper_items := y } ⟨rfl, rfl⟩ hM ⟨hU, hUI⟩
     refine ⟨.Reject k w (rejectRow v ab) ⟨v.sending_open, v.receiving_open, ab, !v.cancellation_notified⟩,
-      { s.charge with mandatory := i4, upper := i6 }, ?_,
+      { s.charge with mandatory := i4, upper := i6, upper_items := y }, ?_,
       step_core h.toCore closed ready cstep (Or.inl (by rw [(rejected_parts _ _ _ _).2.2.2.2]; exact closed)),
       chg, fun wi => ?_⟩
-    · simp only [one_if_spec, bind_ok, e1, e2, hi2, hm1, hi4, hi6]
+    · simp only [one_if_spec, bind_ok, e1, e2, hi2, hm1, hi4, hi6, hy]
       simp [rejectRow]
     · have b := (within_iff chg).mp wi
       obtain ⟨s', hs'', hc', hr''⟩ := reject_commit h.toCore rs hrs hnd hids hst k hk hr' ab

@@ -255,7 +255,7 @@ theorem reachable_config {capacity : Output.Capacity} {trust : SetupTrust} {conf
 theorem initial_bounded (capacity : Output.Capacity) (c : Config) (n : Negotiated) :
     Output.Bounded capacity (initial c n) := by
   simp [Output.Bounded, initial, Output.deferred, outstandingStorage, Output.applicationCharge,
-    Output.mandatoryCharge, Admission.charge]
+    Output.mandatoryCharge, Output.applicationItems, Admission.charge]
 
 /-! ## Steps -/
 
@@ -449,7 +449,7 @@ def opportunities : Nat → Option Opportunity
   | _ => none
 
 /-- Output storage for the example: room for every queue in the run. -/
-def capacity : Output.Capacity := ⟨512, 512, 8, 32⟩
+def capacity : Output.Capacity := ⟨512, 512, 8, 32, 512, 512⟩
 
 /-! ### The classical transitions, computed -/
 

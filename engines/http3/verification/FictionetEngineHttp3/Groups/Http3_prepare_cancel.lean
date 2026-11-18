@@ -47,6 +47,7 @@ def Http3.prepare_cancel
   let i2 ← self.charge.mandatory + mandatory1
   let i3 ← one_if (¬ found.cancellation_notified)
   let i4 ← self.charge.upper + i3
+  let i5 ← self.charge.upper_items + i3
   ok (Transition.Cancel «at» stream
     {
       found
@@ -63,7 +64,7 @@ def Http3.prepare_cancel
             found.decoding_abandoned)))
     } found.sending_open (¬ found.cancellation_notified)
     (self.config.decoder_required && (¬ found.decoding_abandoned)),
-    { self.charge with mandatory := i2, upper := i4 })
+    { self.charge with mandatory := i2, upper := i4, upper_items := i5 })
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_finish]:
     Source: 'engines/http3/src/lib.rs' -/

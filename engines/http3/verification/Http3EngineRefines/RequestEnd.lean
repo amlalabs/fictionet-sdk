@@ -203,20 +203,26 @@ theorem finish_request_eq (server : c.role = .server) {w : Nat} {v : fictionet_e
 /-- The charge of `cancelled`: a RESET_STREAM for an open sending half and an
 owed Stream Cancellation are mandatory, and the notice is one notification. -/
 theorem cancelled_charge (h : Core c s a) {w : Nat} {v : fictionet_engine_http3.Row} {abandon retry : Bool}
-    (ch : fictionet_engine_http3.Charge) (hA : ch.application = s.charge.application)
+    (ch : fictionet_engine_http3.Charge)
+    (hA : ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items)
     (hM : ch.mandatory.val = s.charge.mandatory.val + (if v.sending_open then 1 else 0) +
       (if abandon then 1 else 0))
-    (hU : ch.upper.val = s.charge.upper.val + (if v.cancellation_notified then 0 else 1)) :
+    (hU : ch.upper.val = s.charge.upper.val + (if v.cancellation_notified then 0 else 1) ∧
+      ch.upper_items.val = s.charge.upper_items.val + (if v.cancellation_notified then 0 else 1)) :
     ChargeOf ch (cancelled a w v abandon retry) := by
   have hq := h.unfilled.qpack
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [cancelled_lower, hA, h.application]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [cancelled_lower, hA.1, h.application]
     cases v.sending_open <;> simp [app_snoc, Output.Mandatory]
   · rw [cancelled_lower, cancelled_deferred, hM, h.mandatory]
     cases v.sending_open <;> cases abandon <;> simp [man_snoc, Output.Mandatory, Output.lower] <;> omega
-  · rw [cancelled_upper, hU, h.upperCharge]
+  · rw [cancelled_upper, hU.1, h.upperCharge]
     cases v.cancellation_notified <;> simp [Output.upper]
   · rw [cancelled_outstanding, hq]; simp [Http3Engine.outstandingStorage]
+  · rw [cancelled_lower, hA.2, h.applicationItems]
+    cases v.sending_open <;> simp [items_snoc, Output.Mandatory]
+  · rw [cancelled_upper, hU.2, h.upperItems]
+    cases v.cancellation_notified <;> simp
 
 /-- `commit` of `Cancel`: the row, then the RESET_STREAM, the owed Stream
 Cancellation and the notice, each when due. -/
@@ -236,10 +242,10 @@ theorem cancel_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (cancelRow v abandon)
     (by simp [cancelRow, hv]) (fun _ e => by simp [cancelRow] at e)
     (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl)
-  obtain ⟨fA, fM, fU, _⟩ := fit
-  rw [cancelled_lower] at fA
+  obtain ⟨fA, fM, fU, _, fAI, fUI⟩ := fit
+  rw [cancelled_lower] at fA fAI
   rw [cancelled_lower, cancelled_deferred] at fM
-  rw [cancelled_upper] at fU
+  rw [cancelled_upper] at fU fUI
   -- the RESET_STREAM of an open sending half
   have step2 : ∃ s2, (if v.sending_open then
         Http3.command { s with rows := r' } (.Reset w .RequestIncomplete) else ok { s with rows := r' }) = ok s2 ∧
@@ -249,13 +255,14 @@ theorem cancel_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
         else Http3Engine.putStream a w.val (row (cancelRow v abandon))) := by
     cases hsend : v.sending_open
     · exact ⟨_, rfl, rfl, h1⟩
-    · simp only [hsend, ↓reduceIte] at fA fM
+    · simp only [hsend, ↓reduceIte] at fA fM fAI
       obtain ⟨s2, hs2, hc2, h2⟩ := command_core h1 (.Reset w .RequestIncomplete)
         ⟨by simpa [Http3Engine.putStream, lower, error] using fA,
          by
           rw [deferred_putStream]
           simp only [Http3Engine.putStream, lower, error] at fM ⊢
-          cases abandon <;> simp at fM <;> omega⟩
+          cases abandon <;> simp at fM <;> omega,
+         by simpa [Http3Engine.putStream, lower, error] using fAI⟩
         (fun _ => rfl)
       exact ⟨s2, by simpa using hs2, hc2, by simpa [lower, error] using h2⟩
   obtain ⟨s2, hs2, hc2, h2⟩ := step2
@@ -281,11 +288,11 @@ theorem cancel_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
       s4.config = s.config ∧ Core c s4 (cancelled a w.val v abandon s.config.idempotent_empty) := by
     unfold cancelled
     cases hn : v.cancellation_notified
-    · simp only [hn, ↓reduceIte] at fU
+    · simp only [hn, ↓reduceIte] at fU fUI
       obtain ⟨s4, hs4, hc4, h4⟩ := notify_core h3 (.Cancelled w .RequestIncomplete s3.config.idempotent_empty)
         (by
           rw [hc3, cancelledMid_upper]
-          simpa [upper, error] using fU)
+          exact ⟨by simpa [upper, error] using fU, by simpa using fUI⟩)
       refine ⟨s4, by simpa using hs4, by rw [hc4, hc3], ?_⟩
       simpa [hn, upper, error, hc3] using h4
     · exact ⟨s3, by simp, hc3, by simpa [hn] using h3⟩
@@ -300,11 +307,13 @@ theorem prepare_cancel_spec (h : Rel c s a) (k : Usize) (w : U64) (v : fictionet
     ∃ ch, Http3.prepare_cancel s k w v = ok (.Cancel k w
         (cancelRow v (s.config.decoder_required && !v.decoding_abandoned)) v.sending_open
         (!v.cancellation_notified) (s.config.decoder_required && !v.decoding_abandoned), ch) ∧
-      ch.application = s.charge.application ∧
+      (ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items) ∧
       ch.mandatory.val = s.charge.mandatory.val + (if v.sending_open then 1 else 0) +
         (if s.config.decoder_required && !v.decoding_abandoned then 1 else 0) ∧
-      ch.upper.val = s.charge.upper.val + (if v.cancellation_notified then 0 else 1) := by
+      (ch.upper.val = s.charge.upper.val + (if v.cancellation_notified then 0 else 1) ∧
+        ch.upper_items.val = s.charge.upper_items.val + (if v.cancellation_notified then 0 else 1)) := by
   obtain ⟨_, hm, hu⟩ := bounded_lt h
+  have hui := (items_lt h).2
   set ab := s.config.decoder_required && !v.decoding_abandoned with hab
   obtain ⟨m1, hm1, hm1v⟩ := u64_add (if v.sending_open then 1#u64 else 0#u64) (if ab then 1#u64 else 0#u64)
     (by cases v.sending_open <;> cases ab <;> simp)
@@ -312,19 +321,23 @@ theorem prepare_cancel_spec (h : Rel c s a) (k : Usize) (w : U64) (v : fictionet
     (by rw [hm1v]; cases v.sending_open <;> cases ab <;> simp <;> omega)
   obtain ⟨u, hu', huv⟩ := u64_add s.charge.upper (if !v.cancellation_notified then 1#u64 else 0#u64)
     (by cases v.cancellation_notified <;> simp <;> omega)
-  refine ⟨{ s.charge with mandatory := m2, upper := u }, ?_, rfl, ?_, ?_⟩
+  obtain ⟨y, hy, hyv⟩ := u64_add s.charge.upper_items (if !v.cancellation_notified then 1#u64 else 0#u64)
+    (by cases v.cancellation_notified <;> simp <;> omega)
+  refine ⟨{ s.charge with mandatory := m2, upper := u, upper_items := y }, ?_, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
   · unfold Http3.prepare_cancel
     simp only [one_if_spec, bind_ok]
     have e1 : (s.config.decoder_required && decide ¬v.decoding_abandoned = true) = ab := by
       rw [hab]; cases v.decoding_abandoned <;> simp
     have e2 : (decide ¬v.cancellation_notified = true) = !v.cancellation_notified := by
       cases v.cancellation_notified <;> simp
-    simp only [e1, e2, hm1, bind_ok, hm2, hu']
+    simp only [e1, e2, hm1, bind_ok, hm2, hu', hy]
     simp [cancelRow]
   · show m2.val = _
     rw [hm2v, hm1v]; cases v.sending_open <;> cases ab <;> simp
   · show u.val = _
     rw [huv]; cases v.cancellation_notified <;> simp
+  · show y.val = _
+    rw [hyv]; cases v.cancellation_notified <;> simp
 
 /-! ## RESET_STREAM -/
 
@@ -385,12 +398,13 @@ theorem reset_request_eq (server : c.role = .server) {w : Nat} {v : fictionet_en
     (try split_ifs) <;> simp_all
 
 theorem aborted_charge (h : Core c s a) {w : Nat} {v : fictionet_engine_http3.Row} {abandon : Bool}
-    (ch : fictionet_engine_http3.Charge) (hA : ch.application = s.charge.application)
+    (ch : fictionet_engine_http3.Charge)
+    (hA : ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items)
     (hM : ch.mandatory.val = s.charge.mandatory.val + (if abandon then 1 else 0))
-    (hU : ch.upper.val = s.charge.upper.val + 1) :
+    (hU : ch.upper.val = s.charge.upper.val + 1 ∧ ch.upper_items.val = s.charge.upper_items.val + 1) :
     ChargeOf ch (aborted a w v abandon) := by
   have hq := h.unfilled.qpack
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [aborted, Http3Engine.emit, List.append_nil, abortedMid_lower, hA, h.application]
   · simp only [aborted, deferred_emit, abortedMid_deferred]
     simp only [Http3Engine.emit, List.append_nil, abortedMid_lower, hM, h.mandatory]
@@ -399,6 +413,9 @@ theorem aborted_charge (h : Core c s a) {w : Nat} {v : fictionet_engine_http3.Ro
     simp [Output.upper]
   · simp only [aborted, Http3Engine.emit, abortedMid_outstanding]
     rw [hq]; simp [Http3Engine.outstandingStorage]
+  · simp only [aborted, Http3Engine.emit, List.append_nil, abortedMid_lower, hA, h.applicationItems]
+  · simp only [aborted, Http3Engine.emit, abortedMid_upper, hU, h.upperItems]
+    simp
 
 theorem abort_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.rows rs)
     (hnd : (rs.map (·.1.val)).Nodup) (hids : a.streamIds = rs.map (·.1.val))
@@ -414,9 +431,9 @@ theorem abort_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.ro
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (abortRow v abandon)
     (by simp [abortRow, hv]) (fun _ e => by simp [abortRow] at e)
     (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl)
-  obtain ⟨_, fM, fU, _⟩ := fit
+  obtain ⟨_, fM, fU, _, _, fUI⟩ := fit
   simp only [aborted, deferred_emit, abortedMid_deferred] at fM
-  simp only [aborted, Http3Engine.emit, List.append_nil, abortedMid_lower, abortedMid_upper] at fM fU
+  simp only [aborted, Http3Engine.emit, List.append_nil, abortedMid_lower, abortedMid_upper] at fM fU fUI
   have step2 : ∃ s2, (if abandon then Http3.owe_cancellation { s with rows := r' } w
         else ok { s with rows := r' }) = ok s2 ∧ s2.config = s.config ∧
       Core c s2 (abortedMid a w.val v abandon) := by
@@ -430,7 +447,7 @@ theorem abort_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.ro
   obtain ⟨s2, hs2, hc2, h2⟩ := step2
   obtain ⟨s3, hs3, hc3, h3⟩ := notify_core h2 (.RequestAborted w) (by
     rw [hc2, abortedMid_upper]
-    simpa [upper] using fU)
+    exact ⟨by simpa [upper] using fU, by simpa using fUI⟩)
   refine ⟨s3, ?_, by rw [hc3, hc2], by simpa [aborted, upper] using h3⟩
   unfold Http3.abort
   rw [hr', bind_ok, hs2, bind_ok]
@@ -441,25 +458,29 @@ theorem prepare_abort_spec (h : Rel c s a) (k : Usize) (w : U64) (v : fictionet_
     ∃ ch, Http3.prepare_abort s k w v = ok (.Abort k w
         (abortRow v (s.config.decoder_required && !v.decoding_abandoned))
         (s.config.decoder_required && !v.decoding_abandoned), ch) ∧
-      ch.application = s.charge.application ∧
+      (ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items) ∧
       ch.mandatory.val = s.charge.mandatory.val +
         (if s.config.decoder_required && !v.decoding_abandoned then 1 else 0) ∧
-      ch.upper.val = s.charge.upper.val + 1 := by
+      (ch.upper.val = s.charge.upper.val + 1 ∧ ch.upper_items.val = s.charge.upper_items.val + 1) := by
   obtain ⟨_, hm, hu⟩ := bounded_lt h
+  have hui := (items_lt h).2
   set ab := s.config.decoder_required && !v.decoding_abandoned with hab
   obtain ⟨m, hm', hmv⟩ := u64_add s.charge.mandatory (if ab then 1#u64 else 0#u64)
     (by cases ab <;> simp <;> omega)
   obtain ⟨u, hu', huv⟩ := u64_add s.charge.upper 1#u64 (by simp; omega)
-  refine ⟨{ s.charge with mandatory := m, upper := u }, ?_, rfl, ?_, ?_⟩
+  obtain ⟨y, hy, hyv⟩ := u64_add s.charge.upper_items 1#u64 (by simp; omega)
+  refine ⟨{ s.charge with mandatory := m, upper := u, upper_items := y }, ?_, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
   · unfold Http3.prepare_abort
     simp only [one_if_spec, bind_ok]
     have e1 : (s.config.decoder_required && decide ¬v.decoding_abandoned = true) = ab := by
       rw [hab]; cases v.decoding_abandoned <;> simp
-    simp only [e1, hm', bind_ok, hu']
+    simp only [e1, hm', bind_ok, hu', hy]
     simp [abortRow]
   · show m.val = _
     rw [hmv]; cases ab <;> simp
   · show u.val = _
     rw [huv]; simp
+  · show y.val = _
+    rw [hyv]; simp
 
 end Http3EngineRefines

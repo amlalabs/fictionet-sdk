@@ -165,13 +165,17 @@ theorem client_goaway_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiat
   have ho : (clientGoaway c n).qpack.outstanding = [] := by
     simp [clientGoaway, Http3Engine.emit, q.outstanding]
   have up : ([Http3Engine.Upper.goaway 0].map Output.upper).sum = 1 := rfl
-  have fu := floor.2
+  have fu := floor.2.1
+  have fi := floor.2.2
   unfold Output.receiveCharge at fu
+  unfold Output.receiveItems at fi
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [hl]; exact Nat.zero_le _
   · rw [hl, hd]; exact Nat.zero_le _
   · rw [hu, up]; omega
-  · rw [ho]; simp [Http3Engine.outstandingStorage]
+  · refine ⟨by rw [ho]; simp [Http3Engine.outstandingStorage], ?_, ?_⟩
+    · rw [hl]; simp [Output.applicationItems, Output.Mandatory]
+    · rw [hu]; simp; omega
 
 theorem client_missing_facts (c : Http3Engine.Config) (n : Http3Engine.Negotiated) :
     (clientMissing c n).closed = true ∧ (clientMissing c n).lower = [.close .missingSettings] ∧
@@ -191,14 +195,19 @@ theorem client_missing_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotia
   have m : Output.mandatoryCharge [Http3Engine.Lower.close .missingSettings] = 1 := rfl
   have ap : Output.applicationCharge [Http3Engine.Lower.close .missingSettings] = 0 := rfl
   have fl := floor.1
-  have fu := floor.2
+  have fu := floor.2.1
+  have fi := floor.2.2
   unfold Output.startupCharge at fl
   unfold Output.receiveCharge at fu
+  unfold Output.receiveItems at fi
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [hl, ap]; exact Nat.zero_le _
   · rw [hl, m, hd]; omega
   · rw [up]; omega
-  · rw [ho]; simp [Http3Engine.outstandingStorage]
+  · refine ⟨by rw [ho]; simp [Http3Engine.outstandingStorage], ?_, ?_⟩
+    · rw [hl]; simp [Output.applicationItems, Output.Mandatory]
+    · simp [clientMissing, Http3Engine.connectionError, Http3Engine.emit, q.upper]
+      omega
 
 /-- A client takes the server's SETTINGS, then its GOAWAY. -/
 theorem client_frames_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} (hc : ConfigRel cfg c)
@@ -533,8 +542,8 @@ theorem server_unknown_run {cfg : fictionet_engine_http3.Config} {c : Http3Engin
 /-! ## Concrete engines -/
 
 /-- The example client takes the server's SETTINGS, then GOAWAY. -/
-theorem example_client_frames_run : ∃ (s s6 s7 s8 : Engine 1030#usize 11#usize 16386#usize),
-    Http3.new 1030#usize 11#usize 16386#usize exampleConfig noSetup = ok (some s) ∧
+theorem example_client_frames_run : ∃ (s s6 s7 s8 : Engine 1030#usize 11#usize 16#usize),
+    Http3.new 1030#usize 11#usize 16#usize exampleConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
       .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s6 ∧
     Http3.handle s6 (.Frame 3#u64 (.Settings exampleSettings) true) = ok (.Ok (), s7) ∧
@@ -548,8 +557,8 @@ theorem example_client_frames_run : ∃ (s s6 s7 s8 : Engine 1030#usize 11#usize
 
 /-- The example client closes with H3_MISSING_SETTINGS on a GOAWAY before
 SETTINGS. -/
-theorem example_client_missing_run : ∃ (s s6 s7 : Engine 1030#usize 11#usize 16386#usize),
-    Http3.new 1030#usize 11#usize 16386#usize exampleConfig noSetup = ok (some s) ∧
+theorem example_client_missing_run : ∃ (s s6 s7 : Engine 1030#usize 11#usize 16#usize),
+    Http3.new 1030#usize 11#usize 16#usize exampleConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
       .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s6 ∧
     Http3.handle s6 (.Frame 3#u64 (.Goaway 0#u64) true) = ok (.Ok (), s7) ∧
@@ -560,8 +569,8 @@ theorem example_client_missing_run : ∃ (s s6 s7 : Engine 1030#usize 11#usize 1
   exact ⟨s, s6, s7, hs, t, h7, rel7⟩
 
 /-- The example server takes the client's SETTINGS, then MAX_PUSH_ID 5. -/
-theorem example_server_push_run : ∃ (s s6 s7 s8 : Engine 110#usize 27#usize 16386#usize),
-    Http3.new 110#usize 27#usize 16386#usize exampleServerConfig noSetup = ok (some s) ∧
+theorem example_server_push_run : ∃ (s s6 s7 s8 : Engine 110#usize 27#usize 16#usize),
+    Http3.new 110#usize 27#usize 16#usize exampleServerConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
       .Drain 2#u64 0#u64, .PeerOpen 2#u64, .Prefix 2#u64 0#u64 false] s6 ∧
     Http3.handle s6 (.Frame 2#u64 (.Settings exampleSettings) true) = ok (.Ok (), s7) ∧
@@ -573,8 +582,8 @@ theorem example_server_push_run : ∃ (s s6 s7 s8 : Engine 110#usize 27#usize 16
   exact ⟨s, s6, s7, s8, hs, t, h7, h8, rel8⟩
 
 /-- The example server counts an unknown frame on request stream `0`. -/
-theorem example_server_unknown_run : ∃ (s s5 s6 : Engine 110#usize 27#usize 16386#usize),
-    Http3.new 110#usize 27#usize 16386#usize exampleServerConfig noSetup = ok (some s) ∧
+theorem example_server_unknown_run : ∃ (s s5 s6 : Engine 110#usize 27#usize 16#usize),
+    Http3.new 110#usize 27#usize 16#usize exampleServerConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
       .Drain 2#u64 0#u64, .PeerOpen 0#u64] s5 ∧
     Http3.handle s5 (.Frame 0#u64 (.Unknown 0x21#u64 7#u64) false) = ok (.Ok (), s6) ∧

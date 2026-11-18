@@ -30,6 +30,8 @@ fn config(role: Role) -> Config {
             upper: 128,
             outstanding: 0,
             mandatory: 24,
+            lower_items: 40,
+            upper_items: 128,
         },
         max_bidirectional: 100,
         bidirectional_credit: 100,
@@ -793,18 +795,57 @@ fn refusals_say_why() {
     );
     assert!(!engine.is_closed());
     assert_eq!(before, format!("{:?}", engine.upper_at(0)));
+    // The notification slots run out while charge is left.
+    let mut slots = config(Role::Client);
+    slots.capacity.upper_items = 2;
+    let mut engine = Engine::new(slots, ESTABLISHED).unwrap();
+    assert!(engine.take(Event::ServiceUnavailable));
+    assert!(engine.take(Event::ServiceUnavailable));
+    assert_eq!(
+        engine.handle(Event::TransportClosed(CloseCause::IdleTimeout)),
+        Err(Refusal::Pending)
+    );
+    assert!(!engine.is_closed());
+    // So do the application command slots, while mandatory work goes on.
+    let mut slots = config(Role::Client);
+    slots.capacity.lower_items = 1;
+    let mut engine = Engine::new(slots, ESTABLISHED).unwrap();
+    assert!(engine.take(Event::SendOpportunity));
+    let request = request_in(&lower_all(&mut engine));
+    assert!(engine.take(Event::Opened { request, stream: 2 }));
+    assert!(engine.take(Event::OpenQpack(Critical::Decoder)));
+    let request = request_in(&lower_all(&mut engine));
+    assert!(engine.take(Event::Opened { request, stream: 6 }));
+    assert!(engine.take(Event::Allocate(Direction::Bidi)));
+    assert_eq!(
+        engine.handle(Event::Allocate(Direction::Uni)),
+        Err(Refusal::Busy)
+    );
+    assert!(engine.take(Event::OpenQpack(Critical::Encoder)));
 }
 
 /// `new` refuses a configuration the types cannot hold or whose capacity
-/// is below the spec's floor.
+/// is below the spec's floor. The queues are sized by item counts, not by
+/// charge: a large octet budget needs no more slots.
 #[test]
 fn capacity_must_fit_and_meet_the_floor() {
     let mut low = config(Role::Server);
     low.capacity.mandatory = low.settings_count + 8;
     assert!(Engine::new(low, ESTABLISHED).is_none());
     let mut big = config(Role::Server);
-    big.capacity.lower = 64;
+    big.capacity.lower_items = 41;
     assert!(Engine::new(big, ESTABLISHED).is_none());
+    let mut big = config(Role::Server);
+    big.capacity.upper_items = 129;
+    assert!(Engine::new(big, ESTABLISHED).is_none());
+    let mut few = config(Role::Server);
+    few.capacity.upper_items = 1;
+    assert!(Engine::new(few, ESTABLISHED).is_none());
+    let mut octets = config(Role::Server);
+    octets.field_max = 16384;
+    octets.capacity.lower = 1 << 20;
+    octets.capacity.upper = 16386;
+    assert!(Engine::new(octets, ESTABLISHED).is_some());
     let mut rows = config(Role::Server);
     rows.max_bidirectional = 200;
     assert!(Engine::new(rows, ESTABLISHED).is_none());

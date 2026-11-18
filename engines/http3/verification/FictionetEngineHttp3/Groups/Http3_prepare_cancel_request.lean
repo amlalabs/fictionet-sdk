@@ -61,6 +61,7 @@ def Http3.prepare_cancel_request
           let i4 ← self.charge.mandatory + mandatory1
           let i5 ← one_if (¬ found.cancellation_notified)
           let i6 ← self.charge.upper + i5
+          let i7 ← self.charge.upper_items + i5
           ok (some (Transition.Reject «at» stream
             {
               found
@@ -83,7 +84,9 @@ def Http3.prepare_cancel_request
               abandon :=
                 (self.config.decoder_required && (¬ found.decoding_abandoned)),
               notify := (¬ found.cancellation_notified)
-            }, { self.charge with mandatory := i4, upper := i6 }))
+            },
+            { self.charge with mandatory := i4, upper := i6, upper_items := i7
+            }))
         else ok none
     else ok none
   else ok none

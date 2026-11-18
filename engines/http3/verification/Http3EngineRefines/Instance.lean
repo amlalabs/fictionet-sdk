@@ -193,7 +193,7 @@ def Inst.view : Inst ROWS LOWER UPPER → Http3Engine.Connection
 
 def Inst.capacity : Inst ROWS LOWER UPPER → Output.Capacity
   | .running st => Http3EngineRefines.capacity st.s.config
-  | .refused c _ => (⟨0, 0, 0, 0⟩ : Output.Capacity).withFloor c
+  | .refused c _ => (⟨0, 0, 0, 0, 0, 0⟩ : Output.Capacity).withFloor c
   | .beyond cap _ => cap
 
 
