@@ -1009,6 +1009,21 @@ private theorem send_known {s : Machine} {space : Space} {number bytes : Nat} {h
   exact (record_send_known s space number bytes header frames).weaken
     (fun a e => .inl (e ▸ held))
 
+/-- `silence` drops the datagram, so it holds no address it did not hold. -/
+private theorem known_silence {s : Machine} {a : Address} (k : Known (silence s) a) : Known s a := by
+  unfold Known at k ⊢
+  rcases k with h | h | h | h | h | ⟨q, hq, _⟩ | h
+  · exact .inl h
+  · exact .inr (.inl h)
+  · exact .inr (.inr (.inl h))
+  · exact .inr (.inr (.inr (.inl h)))
+  · exact .inr (.inr (.inr (.inr (.inl h))))
+  · simp [silence] at hq
+  · exact .inr (.inr (.inr (.inr (.inr (.inr h)))))
+
+private theorem known_silence_now {s : Machine} {a : Address} {n : Nat}
+    (k : Known { silence s with now := n } a) : Known s a := known_silence k
+
 /-- Every step keeps the addresses held, apart from the source of a received
 routable packet, the source of a datagram a server counts, and the address a
 client probes as the server's preferred address. -/
@@ -1152,7 +1167,10 @@ theorem step_known {s t : Machine} {event : Event} {out : List Effect}
       simp [AV, forgetAddress, setAt, ne]
     · intro b hb
       exact .inl (scalar_known hb)
-  all_goals exact fun _ k => .inl k
+  all_goals first
+    | exact fun _ k => .inl k
+    | exact fun _ k => .inl (known_silence k)
+    | exact fun _ k => .inl (known_silence_now k)
 
 
 /-! ## Connection IDs per address and the preferred-address probe -/
