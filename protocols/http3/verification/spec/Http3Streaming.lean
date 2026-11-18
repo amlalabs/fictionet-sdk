@@ -15,112 +15,32 @@ It routes known payload chunks into their incremental payload parsers.
 namespace Http3Spec.Streaming
 
 theorem decodeVarint_bound {input rest : Bytes} {value : Nat}
-    (decoded : decodeVarint input = some (value, rest)) : value < 2 ^ 62 := by
-  cases input with
-  | nil => cases decoded
-  | cons byte bytes =>
-    simp only [decodeVarint] at decoded
-    split at decoded
-    · cases decoded
-    · have width := (varint_width byte).2
-      have modulus : 2 ^ (8 * varintLength byte - 2) ≤ 2 ^ 62 :=
-        Nat.pow_le_pow_right (by decide) (by omega)
-      have bound := Nat.mod_lt (beValue ((byte :: bytes).take (varintLength byte)))
-        (show 0 < 2 ^ (8 * varintLength byte - 2) from Nat.two_pow_pos _)
-      simp only [Option.some.injEq, Prod.mk.injEq] at decoded
-      omega
+    (decoded : decodeVarint input = some (value, rest)) : value < 2 ^ 62 :=
+  Wire.Varint.decode_bound decoded
 
 theorem Varint.feed_bound {header : Varint} {input rest : Bytes} {value : Nat}
-    (valid : header.Valid) (fed : header.feed input = .value value rest) : value < 2 ^ 62 := by
-  have meaning := header.feed_meaning input valid
-  rw [fed] at meaning
-  exact decodeVarint_bound meaning
+    (valid : header.Valid) (fed : header.feed input = .value value rest) : value < 2 ^ 62 :=
+  Wire.Varint.Partial.feed_bound valid fed
 
 theorem Varint.feed_valid {header next : Varint} {input : Bytes}
-    (valid : header.Valid) (fed : header.feed input = .more next) : next.Valid := by
-  have meaning := header.feed_meaning input valid
-  rw [fed] at meaning
-  exact meaning.1
+    (valid : header.Valid) (fed : header.feed input = .more next) : next.Valid :=
+  Wire.Varint.Partial.feed_valid valid fed
 
 /-- A valid partial integer cannot complete without consuming the single
 offered byte. Scalar payload readers use this to join a bounded transfer to
 the exact whole-varint meaning. -/
 theorem Varint.single_rest {header : Varint} {byte : UInt8} {value : Nat} {rest : Bytes}
-    (valid : header.Valid) (fed : header.feed [byte] = .value value rest) : rest = [] := by
-  cases header with
-  | first =>
-    simp only [Varint.feed, varintTail] at fed
-    split at fed
-    · cases fed
-    · simp only [List.drop_nil, VarintResult.value.injEq] at fed
-      exact fed.2.symm
-  | tail first stored =>
-    have needed : 0 < varintLength first - (stored.length + 1) := by
-      change stored.length + 1 < varintLength first at valid
-      omega
-    simp only [Varint.feed, varintTail] at fed
-    split at fed
-    · cases fed
-    · rename_i enough
-      have one : varintLength first - (stored.length + 1) = 1 := by
-        simp only [List.length_cons, List.length_nil] at enough
-        omega
-      simp only [one, List.drop_succ_cons, List.drop_zero, VarintResult.value.injEq] at fed
-      exact fed.2.symm
+    (valid : header.Valid) (fed : header.feed [byte] = .value value rest) : rest = [] :=
+  Wire.Varint.Partial.single_rest valid fed
 
 theorem decodeVarint_prefix {accepted rest : Bytes} {value : Nat}
     (decoded : decodeVarint (accepted ++ rest) = some (value, rest)) :
-    decodeVarint accepted = some (value, []) := by
-  cases accepted with
-  | nil =>
-    cases rest with
-    | nil => cases decoded
-    | cons byte bytes =>
-      simp only [List.nil_append, decodeVarint] at decoded
-      split at decoded
-      · cases decoded
-      · have width := (varint_width byte).1
-        have lengths := congrArg (fun p : Nat × Bytes => p.2.length) (Option.some.inj decoded)
-        simp only [List.length_drop, List.length_cons] at lengths
-        omega
-  | cons byte bytes =>
-    change (if (byte :: bytes ++ rest).length < varintLength byte then none else
-      some (beValue ((byte :: bytes ++ rest).take (varintLength byte)) %
-        2 ^ (8 * varintLength byte - 2), (byte :: bytes ++ rest).drop (varintLength byte))) = _ at decoded
-    split at decoded
-    · cases decoded
-    · rename_i enough
-      have parts := Option.some.inj decoded
-      have lengths := congrArg (fun p : Nat × Bytes => p.2.length) parts
-      simp only [List.length_drop, List.length_append, List.length_cons] at lengths enough
-      have width : varintLength byte = (byte :: bytes).length := by
-        simp only [List.length_cons]
-        omega
-      have valueEq := congrArg Prod.fst parts
-      simp only [width, List.take_left] at valueEq
-      simp only [decodeVarint, width, Nat.lt_irrefl, ite_false, List.take_length, List.drop_length]
-      exact congrArg (fun n => some (n, [])) valueEq
-
-def VarintResult.Suffix (input : Bytes) : VarintResult → Prop
-  | .more _ => True
-  | .value _ rest => ∃ consumed, input = consumed ++ rest
+    decodeVarint accepted = some (value, []) :=
+  Wire.Varint.decode_prefix decoded
 
 theorem Varint.feed_suffix (header : Varint) (input : Bytes) :
-    VarintResult.Suffix input (header.feed input) := by
-  cases header with
-  | first =>
-    cases input with
-    | nil => trivial
-    | cons byte bytes =>
-      simp only [Varint.feed, varintTail]
-      split
-      · trivial
-      · exact ⟨byte :: bytes.take _, congrArg (List.cons byte) (List.take_append_drop _ bytes).symm⟩
-  | tail byte bytes =>
-    simp only [Varint.feed, varintTail]
-    split
-    · trivial
-    · exact ⟨input.take _, (List.take_append_drop _ input).symm⟩
+    Wire.Varint.Result.Suffix input (header.feed input) :=
+  Wire.Varint.Partial.feed_suffix header input
 
 def keepsPayload (kind : Nat) : Bool :=
   kind == FrameType.data || kind == FrameType.headers || kind == FrameType.cancelPush ||
@@ -326,13 +246,13 @@ theorem feed_source (chunk : Nat) (state : FrameReader) (input : Bytes) :
       have source := header.feed_suffix input
       cases fed : header.feed input with
       | more next => exact ⟨input, (List.append_nil input).symm⟩
-      | value value rest => exact (show VarintResult.Suffix input (.value value rest) from fed ▸ source)
+      | value value rest => exact (show Wire.Varint.Result.Suffix input (.value value rest) from fed ▸ source)
     | length kind header =>
       simp only
       have source := header.feed_suffix input
       cases fed : header.feed input with
       | more next => exact ⟨input, (List.append_nil input).symm⟩
-      | value value rest => exact (show VarintResult.Suffix input (.value value rest) from fed ▸ source)
+      | value value rest => exact (show Wire.Varint.Result.Suffix input (.value value rest) from fed ▸ source)
     | payload kind remaining =>
       simp only
       split
@@ -384,7 +304,7 @@ theorem HeaderRun.meaning {chunk : Nat} {kind : Option Nat} {header : Varint}
     have meaning := Varint.feed_meaning header input valid
     rw [header_value called] at meaning
     apply decodeVarint_prefix
-    simpa only [VarintResult.Meaning, source, List.append_assoc] using meaning
+    simpa only [Wire.Varint.Result.Meaning, source, List.append_assoc] using meaning
   | @more header next input accepted value called later ih =>
     have fed := header_more called
     have meaning := Varint.feed_meaning header input valid
@@ -495,7 +415,7 @@ theorem CompletedRun.meaning {chunk : Nat} {bytes : Bytes} {frame : RawFrame}
     splitFrame (bytes ++ future) = some (frame, future) := by
   have typeMeaning := run.typeRun.meaning trivial
   have lengthMeaning := run.lengthRun.meaning trivial
-  simp only [Varint.prefix, List.nil_append] at typeMeaning lengthMeaning
+  simp only [Wire.Varint.Partial.prefix, List.nil_append] at typeMeaning lengthMeaning
   have extent := run.payloadRun.extent
   simp only [Nat.add_zero] at extent
   rw [run.source]

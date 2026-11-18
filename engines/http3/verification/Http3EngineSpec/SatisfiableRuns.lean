@@ -385,7 +385,7 @@ theorem sendPromise_promised :
 
 theorem promise_peer_open : peerOpen serverConfig promiseDrained 2 = promisePeer := by
   have unused : promiseDrained.streams 2 = none := by decide +kernel
-  simp [peerOpen, unused, serverConfig, VarInt, Http3Spec.varintMax, promisePeer, encoderPrefix]
+  simp [peerOpen, unused, serverConfig, VarInt, Http3Spec.varintMax, Wire.Varint.max, promisePeer, encoderPrefix]
 
 theorem promise_peer_prefix : peerPrefix serverConfig promisePeer 2 0 false = promisePeerControl := by
   have found : promisePeer.streams 2 = some encoderPrefix := by decide +kernel
