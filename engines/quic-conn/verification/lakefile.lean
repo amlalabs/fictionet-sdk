@@ -39,6 +39,10 @@ package quicConnectionProofs where
 -- answering server meets it, and a client Initial datagram `Step.flush` refuses.
 @[default_target] lean_lib QuicConnDutiesWitness
 
+-- RFC 9001 sections 4.1.3 and 4.1.4: TLS has nothing for QUIC when the clock
+-- moves forward (`TlsQuiet`), on TLS's full client walk.
+@[default_target] lean_lib QuicTlsQuiet
+
 -- The packet-number decoder as it was before it used the shared
 -- SerialArithmetic.Quic.appendixCandidate, its equivalence with it, and the
 -- bridge to the shared checked decoder. Nothing imports it.
