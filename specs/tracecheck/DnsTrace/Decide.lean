@@ -242,4 +242,7 @@ instance (q r : Message) : Decidable (ResponseMatches q r) :=
   inferInstanceAs (Decidable (r.header.qr = true ∧ r.header.id = q.header.id ∧
     (r.question ≠ [] → Pairwise₂ QuestionMatches q.question r.question)))
 
+instance (inflight : List Message) (q : Message) : Decidable (MayIssueOnConnection inflight q) :=
+  inferInstanceAs (Decidable (∀ p ∈ inflight, p.header.id ≠ q.header.id))
+
 end DnsTrace
