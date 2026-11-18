@@ -247,7 +247,7 @@ theorem small_not_flushable : ¬ FlushOk small := by
 /-- No packet can complete `small`: the only keys are Initial ones and the
 datagram already holds an Initial packet. -/
 theorem small_not_coalescable : ¬ Coalescable small := by
-  rintro ⟨space, number, after, bytes, header, frames, _, keys, _, _, _, _, _, _, _, _, _, _, _, _,
+  rintro ⟨space, number, after, bytes, header, frames, _, keys, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, onePerLevel, _⟩
   cases space with
   | initial => obtain ⟨q, mem, sp⟩ := small_initial; exact onePerLevel q mem sp
@@ -259,7 +259,7 @@ that refuses it. -/
 theorem send_small_if_padded (padded : FlushOk small ∨ Coalescable small) :
     Step c1 (.send .initial 0 100 (hdr 0) chFrames) (sendOut c1 .initial 0 100 (hdr 0) chFrames)
       small := by
-  refine .send (after := 1) ?_ ?_ (.next (by wsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_
+  refine .send (after := 1) ?_ ?_ (.next (by wsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by wsimp))
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ padded
   all_goals wsimp
@@ -292,7 +292,7 @@ theorem small_initial_stuck : Due small .flush ∧ (¬ ∃ bytes out t, Step sma
         simp at big
   · rintro ⟨space, number, bytes, header, frames, out, t, h, ok⟩
     cases h with
-    | send _ keys _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ onePerLevel =>
+    | send _ keys _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ onePerLevel =>
         cases space with
         | initial => obtain ⟨q, mem, sp⟩ := small_initial; exact onePerLevel q mem sp
         | handshake => simp only [small] at keys; wsimp at keys
