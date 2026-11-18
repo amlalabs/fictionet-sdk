@@ -1,15 +1,15 @@
-# TLS spec completion: handoff (round 20, 2026-11-18)
+# TLS spec completion: handoff (round 21, 2026-11-18)
 
 Branch rebuild/tls-complete-history. The full history is in the CRM note
 crm/ideas/tls-complete-opus-20261117.md. The brief is Fable's
-crm/ideas/lane-briefs-fable-20261118/tls.md, with the owner's decisions
-in crm/ideas/lane-decisions-20261118.md (decision 8 for TLS; decision 1
-for every top theorem). Scripts, logs and commit messages are in
-`.fictionet-comp-work/tls-r20-scratch/`:
+crm/ideas/lane-briefs-fable-20261118/tls.md, corrected for steps 4 and 5 by
+crm/ideas/tls-connectionrun-decision-fable-20261118.md, with the owner's
+decisions in crm/ideas/lane-decisions-20261118.md (decision 8 for TLS;
+decision 1 for every top theorem). Scripts, logs and commit messages are in
+`.fictionet-comp-work/tls-r21-scratch/`:
 - `build.sh [module ...]` runs `lake build --wfail` for engines/tls in the
   Lean slice (20 GB cap), after sourcing cand6j-env.sh from the worktree
   (no overrides);
-- RFC 8701's text is in `tls-r20-scratch/rfc/rfc8701.txt`;
 - gate with `force-all/mac-gate.sh <commit> engines/tls/verification
   protocols/tls/verification/spec protocols/x509/verification/spec
   protocols/x509/verification protocols/keys/verification/spec
@@ -17,96 +17,70 @@ for every top theorem). Scripts, logs and commit messages are in
   specs/agreement`. No local xtask gate.
 
 Local `lake build --wfail` of all of engines/tls (which builds
-protocols/tls/verification/spec) and of specs/agreement is green at the
-tip. The Mac is still paused for main candidate 8q, so nothing from rounds
-18 to 20 is gated. Gate 3ce2061eb7 through the tip in one run when the
-coordinator reopens gates. Main is not merged (waits for the QUIC lane's
-fit).
+protocols/tls/verification/spec) is green at the tip. Nothing outside
+engines/tls changed this round. The Mac is still paused for main candidate
+8q, so nothing from rounds 18 to 21 is gated. Gate 3ce2061eb7 through the
+tip in one run when the coordinator reopens gates. Main is not merged.
 
 ## Done this round
-- **214dc9d9d7, RFC 8701 GREASE (both directions).** Protocol spec:
-  `Grease.values`, `Grease.pskModes`, `IsGrease`, `IsGreasePskMode`,
-  `IsGreaseAlpn`. Senders: ClientHello GREASE suites, extensions, groups,
-  versions, schemes (section 3.1); CertificateRequest GREASE extensions
-  (schemes were already free) and NewSessionTicket GREASE extensions
-  (section 4.1); no GREASE value negotiated (sections 3.2, 4.2) in
-  `KeyChoiceOk`, `HelloRetryRequestOk`, `EncryptedExtensionsOk`,
-  `CertificateVerifyOk`. Receivers: new must-faults with no named alert
-  (`HelloVersionFault.grease`, `HelloCommonFault.greaseVersion`,
-  `RetryFault.greaseGroup`, `ServerHelloFault.greaseGroup`,
-  `ExtBlockFault.grease` for SH/HRR/EE/Certificate,
-  `EncryptedExtensionsFault.greaseAlpn`, `CertificateVerifyFault.grease`);
-  GREASE in a ClientHello, CertificateRequest or NewSessionTicket is
-  unknown (`grease_not_inScope`, `Recognition.not_grease`). Witnesses in
-  TlsGreaseExample.lean: `greaseRequest_ok`, `greaseRequest_accepted`,
-  `extChecks_grease`.
-- **0e87ad70f8, the client Certificate event.**
-  `LabeledRun.clientCertificateEventOk`, with `noClientCertificate` (no
-  client Certificate in the log before the client's flight passes it) and
-  `mem_outstanding_of_noCert`. `CertificateEnvironment` gains
-  `oidRecognized` and `matchesFilter`. Witnesses on real runs:
-  `cvRun_clientCertificateEventOk` (the chain) and
-  `postRun_clientCertificateEventOk` (empty), both post-handshake, in
-  `cvEnvironment` (now naming the leaf as the endpoint's own certificate).
+- **da4976f39a, hello events by log index.** `Tls.HandshakeHistory.helloCount`
+  (one hello, two after a retry), `hellosBefore`; `LabeledRun.helloStep`,
+  `helloStep_eq`, `clientPolicy` (policy at the first hello's time),
+  `ages` (between the first and second hello's times), `clientPolicy_eq`,
+  `ages_eq`; index bridges `logAt`, `helloAt`, `serverHelloAt`,
+  `encryptedExtensionsAt` (each message is first in its step);
+  `SentHello.clientBound` (`senderPolicy` is `Tls.ClientPolicy.Bound`);
+  `clientHelloEventOk`, `serverHelloEventAt`, `encryptedExtensionsEventAt`.
+  `EngineEnvironment` gains `clientPskHash`. `LabeledRun.secondClientHelloOk`
+  also returns `headHello (r.trace m) = none`. File TlsEventIndex.lean.
+- **a4fffae9e6, `LabeledRun.sentEventsOk`** (TlsSentEventsRun.lean), with
+  `KeysAgree` (two fields), as Fable decided.
+- **e5f11f01ce, witnesses** (TlsSentEventsExample.lean): `cvRun` (client:
+  CH, main and post Finished, post Certificate and CertificateVerify, both
+  KeysAgree clauses with real keys), `retryRun` (both ClientHellos),
+  `ticketRun` (server PSK: SH, EE, Finished with a real key, NST), `certRun`
+  (server: SH, EE, Certificate, CertificateVerify).
+- **deb755723b,** the stub `clientPolicy`, `ClientEarlyDataOk_of_offer`,
+  `mtiImplementation` and `originsFor` are deleted.
+- **518b3cde86, main-handshake client Certificate.** `postCodec` also
+  decodes `mainRequest` (empty context). `mainAuthRun` (TlsMainAuthExample.lean):
+  the server's flight carries a CertificateRequest, the client answers with
+  an empty Certificate and Finished. `mainAuthRun_clientCertificateEventOk`
+  and `mainAuthRun_sentEventsOk`.
+
+## Statement changes against the decision
+- `KeysAgree.application` reads an own Finished (`⟨fromServerOf cfg,
+  .finished v⟩`) instead of any client Finished. The structure's doc says
+  "at each own Finished"; Fable's text with `false` also bound a server's
+  received client Finished, which no theorem reads. A server sends no
+  Finished after MainComplete, so its clause is vacuous
+  (`LabeledRun.serverApplication`). This makes KeysAgree easier to meet and
+  sentEventsOk no weaker.
+- `HandshakeEnvironment` does not tie `clientPskHash` to `knownPskHash`
+  (checked), so the `clientPskHash` field was added as Fable wrote it.
 
 ## Verdicts
-- GREASE (coordinator's call): done. RFC 8701 is now in scope; the round
-  19 observation on `CertificateRequestOk` is closed. Note: the
-  coordinator's text cites section 3.2 for the CertificateRequest
-  permission; in RFC 8701 it is section 4.1 (3.2 is the server receiving a
-  ClientHello). The spec cites 4.1.
-- New finding (re-confirmed by reading `Supported` and `GroupServicesOk`):
-  nothing kept a GREASE value out of the engine's configured groups,
-  credential schemes or ALPN list, so the engine could negotiate one
-  (RFC 8701 sections 3.2, 4.2). Fixed with `GreaseFree` in `Supported`.
-- The engine sends no GREASE, so its existing receive rules already
-  reject every server-negotiated GREASE value (they are values it never
-  offered). Its per-extension receive checks ignore GREASE
-  (`extChecks_grease`).
+- All four of my scoping findings and Fable's two (direction flag
+  `!fromServerOf cfg`; `client.Bound env` unproved) re-confirmed against the
+  code before applying. The direction flag applies to `connectionRunOk`,
+  not yet written.
+- `Tls.HandshakeHistory.mainComplete_iff` already existed; I first wrote a
+  duplicate and replaced it.
 
 ## Changed engine definitions (for the Codex TLS lane)
-- `GreaseFree` (new): no GREASE value in `cfg.groups`, in any credential's
-  `schemes`, or in `cfg.alpn`. It is the last conjunct of `Supported`
-  (after `CodecExtensions w`); projection `Supported.greaseFree`. The Rust
-  config validation must refuse such configurations.
-- `SentCertificate`: the oid_filters clause reads the request's filters
-  with the protocol grammar (`Tls.ExtIs es Tls.ExtType.oidFilters
-  Tls.oidFiltersG fs`) instead of the codec (`ExtIs w es 48 (.filters
-  fs)`).
-- Proof side: `CertificateEnvironment` has `oidRecognized` and
-  `matchesFilter`. Every `Supported` instance carries `GreaseFree`
-  (`GreaseFree.withCredentials` for configurations that change only the
-  credentials).
-- The QUIC lane's copy of these files and its `Supported` instances need
-  the `GreaseFree` conjunct.
+- None in TlsEngineSpec.lean or TlsQuicInterface.lean this round.
+- Proof side only: `EngineEnvironment.clientPskHash` (new field),
+  `engineEnvironment` sets `clientPskHash`; `postCodec`'s decoder also
+  decodes `mainRequest`.
 
 ## Next, in order
 1. Gate (see above) when gates reopen.
-2. **`LabeledRun.sentEventsOk`.** Dispatch on `e.body` over the event
-   theorems. Problems found while scoping it:
-   - the client policy: `firstClientHelloOk` gives `senderPolicy` at the
-     nowMs of the step that sent the first hello, not `(r.states 0).nowMs`
-     as tls.md's `connectionRunOk` statement writes. Define
-     `r.clientPolicy` from the step that logged index 0 (unique by
-     `logStep_unique`); `secondClientHelloOk`'s step `m` is that step.
-   - `ages`: `retryAges ... (r.states n).nowMs ch1` with `n` the step that
-     sent the second hello; needs "at most one second hello" from
-     `HandshakeHistory` (after a retry, `Next.retry` needs
-     `retried = false`).
-   - hello, ServerHello and EncryptedExtensions theorems are stated by step
-     (`SendsHello`, `Answers`, `SendsEncryptedExtensions`), not by log
-     index; each needs the index bridge (`eventStep`, `logStep_unique`).
-   - Finished needs `KeysAgree` (tls.md) in place of the per-event key
-     equalities; CertificateVerify needs `EngineEnvironment` and
-     `SigningEnvironment`; Certificate both of those and
-     `CertificateEnvironment`; NewSessionTicket `PskLimits`.
-   - the first conjunct (`HandshakeHistory history s ∧ s.Next e next`)
-     comes from `cp.replays` and the step's own `Next`.
-3. Then tls.md's order: the receive half and `connectionRunOk`, byte and
-   work bounds, `client_flight_enabled` (through `flush_path`;
-   `SendChunks.exists_records` gives the records), `handshake_complete`,
-   decision 1 on every top theorem, delete the stub `clientPolicy` and
-   `ClientEarlyDataOk_of_offer`.
-4. A main-handshake client Certificate witness (both witnesses this round
-   are post-handshake; no labeled run sends a main-handshake client
-   Certificate yet).
+2. **The receive half and `connectionRunOk`** (tls.md step 5 with Fable's
+   correction): define `r.frames n` from `ReceiveRecordL`, prove
+   `AcceptedReceiveRunOk`, `EarlyTrafficBound`, then `connectionRunOk` with
+   direction `(!fromServerOf cfg)`; its last conjunct is `sentEventsOk` once
+   the frame history is shown to be `(hist (r.trace n)).take` of each
+   message's index. KeysAgree gains receive-side fields there.
+3. tls.md's order: byte bounds (check 1), work bounds (check 5),
+   `client_flight_enabled`, `handshake_complete`, decision 1 on every top
+   theorem.
