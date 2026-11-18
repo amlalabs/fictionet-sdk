@@ -65,8 +65,9 @@ def Http3.prepare_peer_open
         let i2 ← self.charge.mandatory + 2#u64
         let i3 ← i2 + abandon
         let i4 ← self.charge.upper + 1#u64
+        let i5 ← self.charge.upper_items + 1#u64
         ok (some (Transition.PeerRejected stream,
-          { self.charge with mandatory := i3, upper := i4 }))
+          { self.charge with mandatory := i3, upper := i4, upper_items := i5 }))
       else ok (some (Transition.PeerRow stream (i < 2#u64), self.charge))
   else ok none
 

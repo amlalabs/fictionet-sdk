@@ -32,9 +32,11 @@ def Http3.reserve
   (self : Http3 ROWS LOWER UPPER) (charge : Charge) :
   Result Bool
   := do
-  ok (((charge.application <= self.config.capacity.lower) && (charge.mandatory
-    <= self.config.capacity.mandatory)) && (charge.upper <=
-    self.config.capacity.upper))
+  ok (((((charge.application <= self.config.capacity.lower) &&
+    (charge.mandatory <= self.config.capacity.mandatory)) && (charge.upper <=
+    self.config.capacity.upper)) && (charge.application_items <=
+    self.config.capacity.lower_items)) && (charge.upper_items <=
+    self.config.capacity.upper_items))
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::handle]:
     Source: 'engines/http3/src/lib.rs'

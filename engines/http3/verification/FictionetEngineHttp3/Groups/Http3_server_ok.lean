@@ -109,7 +109,13 @@ def Http3.new
           upper := d1,
           feedback := d2,
           charge :=
-            { application := 0#u64, mandatory := 0#u64, upper := 0#u64 },
+            {
+              application := 0#u64,
+              application_items := 0#u64,
+              mandatory := 0#u64,
+              upper := 0#u64,
+              upper_items := 0#u64
+            },
           peer_bidi := 0#u64,
           peer_uni := 0#u64,
           unknown_bytes := 0#u64,

@@ -49,6 +49,41 @@ theorem cancels_mandatory (d : U64) (ids : List U64) :
     simp [lower, Output.Mandatory, Output.lower]
     omega
 
+theorem cancels_items (d : U64) (ids : List U64) :
+    Output.applicationItems ((cancels d ids).map (lower c)) = 0 := by
+  induction ids with
+  | nil => rfl
+  | cons i rest ih =>
+    simp only [cancels, List.map_cons] at ih ⊢
+    rw [items_cons, ih]
+    simp [lower, Output.Mandatory]
+
+theorem decoder_items (d : Nat) (fs : List (Http3Engine.DecoderInstr × Nat)) :
+    Output.applicationItems (fs.map fun item => Http3Engine.Lower.decoder d item.1) = 0 := by
+  induction fs with
+  | nil => rfl
+  | cons f rest ih =>
+    simp only [List.map_cons]
+    rw [items_cons, ih]
+    simp [Output.Mandatory]
+
+/-- The flush adds no application command. -/
+theorem flush_items (b : Http3Engine.Connection) :
+    Output.applicationItems (Http3Engine.flushFeedback b).lower = Output.applicationItems b.lower := by
+  unfold Http3Engine.flushFeedback
+  cases b.localDecoder with
+  | none => rfl
+  | some d =>
+    simp only
+    split
+    · split
+      · rfl
+      · simp only [Http3Engine.emit]
+        rw [items_snoc]
+        simp [Output.Mandatory]
+    · simp only [Http3Engine.emit]
+      rw [Output.applicationItems_append, decoder_items]; rfl
+
 theorem decoder_charges (d : Nat) (fs : List (Http3Engine.DecoderInstr × Nat)) :
     Output.applicationCharge (fs.map fun item => Http3Engine.Lower.decoder d item.1) = 0 ∧
       Output.mandatoryCharge (fs.map fun item => Http3Engine.Lower.decoder d item.1) = fs.length := by
@@ -96,16 +131,18 @@ theorem chargeOf_flush {ch : fictionet_engine_http3.Charge} {b : Http3Engine.Con
     {fs : List (Http3Engine.DecoderInstr × Nat)} (hc : ChargeOf ch b) (hb : b.qpack = { feedback := fs }) :
     ChargeOf ch (Http3Engine.flushFeedback b) := by
   obtain ⟨fA, fM, fU, fO, _, _⟩ := flush_charges b fs hb
-  obtain ⟨cA, cM, cU, _⟩ := hc
-  refine ⟨by rw [fA]; exact cA, by rw [fM]; exact cM, by rw [fU]; exact cU, ?_⟩
+  obtain ⟨cA, cM, cU, _, cAI, cUI⟩ := hc
+  refine ⟨by rw [fA]; exact cA, by rw [fM]; exact cM, by rw [fU]; exact cU, ?_,
+    by rw [flush_items]; exact cAI, by rw [fU]; exact cUI⟩
   rw [fO]; rfl
 
 theorem bounded_of_flush {cap : Output.Capacity} {b : Http3Engine.Connection}
     {fs : List (Http3Engine.DecoderInstr × Nat)} (hb : b.qpack = { feedback := fs })
     (bnd : Output.Bounded cap (Http3Engine.flushFeedback b)) : Output.Bounded cap b := by
   obtain ⟨fA, fM, fU, _, _, _⟩ := flush_charges b fs hb
-  obtain ⟨b1, b2, b3, _⟩ := bnd
-  refine ⟨by rw [← fA]; exact b1, by rw [← fM]; exact b2, by rw [← fU]; exact b3, ?_⟩
+  obtain ⟨b1, b2, b3, _, b5, b6⟩ := bnd
+  refine ⟨by rw [← fA]; exact b1, by rw [← fM]; exact b2, by rw [← fU]; exact b3, ?_,
+    by rw [← flush_items]; exact b5, by rw [← fU]; exact b6⟩
   rw [hb]; simp [Http3Engine.outstandingStorage]
 
 /-- The loop moves every owed stream, oldest first, onto the command queue. -/
@@ -139,7 +176,7 @@ theorem move_feedback_loop_spec {F L : Usize} (d : U64) (count : Usize) :
 owed Stream Cancellations join the command queue and the charge stays. The
 commands fit (`fit`) when the state is within the capacity. -/
 theorem flush_core (h : Core c s a)
-    (fit : Output.applicationCharge a.lower ≤ (capacity s.config).lower ∧
+    (fit : Output.applicationItems a.lower ≤ (capacity s.config).lowerItems ∧
       Output.mandatoryCharge a.lower + Output.deferred a ≤ (capacity s.config).mandatory) :
     ∃ s', Http3.flush_feedback s = ok s' ∧ s'.config = s.config ∧ s'.charge = s.charge ∧
       Core c s' (Http3Engine.flushFeedback a) := by
@@ -160,7 +197,7 @@ theorem flush_core (h : Core c s a)
     have hdef := deferred_feedback h
     rw [hfa, List.length_map] at hdef
     have room : xs.length + ids.length ≤ LOWER.val := by
-      have := length_le_charge c xs
+      have := length_le_items c xs
       rw [← hxa] at this
       have := h.fits.lower
       simp only [capacity] at fit
@@ -210,6 +247,8 @@ theorem flush_core (h : Core c s a)
         lowerHeld := ⟨xs ++ cancels d (i :: rest), hl', by simp [hxa]⟩
         application := by
           rw [Output.applicationCharge_append, cancels_application, h.application]; rfl
+        applicationItems := by
+          rw [Output.applicationItems_append, cancels_items, h.applicationItems]; rfl
         mandatory := by
           rw [Output.mandatoryCharge_append, cancels_mandatory, h.mandatory, hdef]
           simp [Output.deferred, h.unfilled.deferred]

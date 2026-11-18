@@ -521,7 +521,7 @@ instruction runs. The full engine witness remains in the separate module. -/
 noncomputable def engine (upperRoom : Nat) : Engine Connection where
   start := initial
   supports _ := True
-  capacity := fun _ => ⟨0, upperRoom, 0, 10⟩
+  capacity := fun _ => ⟨0, upperRoom, 0, 10, 0, upperRoom⟩
   prepare := fun state event => (next state event).map fun after =>
     { lowerTaken := state.lower.length, lowerAdded := after.lower,
       upperTaken := state.upper.length, upperAdded := after.upper,

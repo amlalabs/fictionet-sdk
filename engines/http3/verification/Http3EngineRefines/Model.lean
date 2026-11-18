@@ -240,17 +240,22 @@ structure ConfigRel (cfg : fictionet_engine_http3.Config) (c : Http3Engine.Confi
 /-- The output capacity of a translated configuration. -/
 def capacity (cfg : fictionet_engine_http3.Config) : Http3Engine.Interface.Output.Capacity :=
   ⟨cfg.capacity.lower.val, cfg.capacity.upper.val, cfg.capacity.outstanding.val,
-    cfg.capacity.mandatory.val⟩
+    cfg.capacity.mandatory.val, cfg.capacity.lower_items.val, cfg.capacity.upper_items.val⟩
 
 /-- What `new` checked (`fits`): the types hold every row and item the
 configuration admits, and no charge sum overflows. -/
 structure Fits (ROWS LOWER UPPER : Usize) (cfg : fictionet_engine_http3.Config) : Prop where
   rows : cfg.max_bidirectional.val + cfg.max_unidirectional.val + cfg.maximum_local_streams.val + 3 ≤ ROWS.val
-  lower : cfg.capacity.lower.val + cfg.capacity.mandatory.val ≤ LOWER.val
-  upper : cfg.capacity.upper.val ≤ UPPER.val
+  /-- The command queue holds the application items and the mandatory
+  commands (each charges at least one). -/
+  lower : cfg.capacity.lower_items.val + cfg.capacity.mandatory.val ≤ LOWER.val
+  /-- The notification queue holds the notification items. -/
+  upper : cfg.capacity.upper_items.val ≤ UPPER.val
   capacityLower : cfg.capacity.lower.val < 2 ^ 62
   capacityMandatory : cfg.capacity.mandatory.val < 2 ^ 62
   capacityUpper : cfg.capacity.upper.val < 2 ^ 62
+  lowerItems : cfg.capacity.lower_items.val < 2 ^ 62
+  upperItems : cfg.capacity.upper_items.val < 2 ^ 62
   settings : cfg.settings_count.val < 2 ^ 62
 
 /-- The counts `new` keeps below 2^62 beyond those `Fits` names. -/
@@ -337,6 +342,7 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   /-- The provider commands, front first, and their charges. -/
   lowerHeld : ∃ xs, DequeProofs.Holds s.lower xs ∧ a.lower = xs.map (lower c)
   application : s.charge.application.val = Http3Engine.Interface.Output.applicationCharge a.lower
+  applicationItems : s.charge.application_items.val = Http3Engine.Interface.Output.applicationItems a.lower
   /-- The mandatory charge counts the owed feedback (`Output.deferred`). -/
   mandatory : s.charge.mandatory.val =
     Http3Engine.Interface.Output.mandatoryCharge a.lower + Http3Engine.Interface.Output.deferred a
@@ -345,6 +351,7 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   /-- The notifications, oldest first, and their charge. -/
   upperHeld : ∃ ys, DequeProofs.Holds s.upper ys ∧ a.upper = ys.map upper
   upperCharge : s.charge.upper.val = (a.upper.map Http3Engine.Interface.Output.upper).sum
+  upperItems : s.charge.upper_items.val = a.upper.length
   /-- The rows, in the spec's order. -/
   rowsHeld : ∃ rs, Http3Rows.Holds s.rows rs ∧ (rs.map (·.1.val)).Nodup ∧
     a.streamIds = rs.map (·.1.val) ∧ ∀ id, a.streams id = lookup rs id
@@ -386,20 +393,23 @@ def ChargeOf (ch : fictionet_engine_http3.Charge) (a : Http3Engine.Connection) :
   ch.mandatory.val = Http3Engine.Interface.Output.mandatoryCharge a.lower +
     Http3Engine.Interface.Output.deferred a ∧
   ch.upper.val = (a.upper.map Http3Engine.Interface.Output.upper).sum ∧
-  Http3Engine.outstandingStorage a.qpack.outstanding = 0
+  Http3Engine.outstandingStorage a.qpack.outstanding = 0 ∧
+  ch.application_items.val = Http3Engine.Interface.Output.applicationItems a.lower ∧
+  ch.upper_items.val = a.upper.length
 
 /-- What `reserve` checks: the charge is within the capacity. -/
 def Within (ch : fictionet_engine_http3.Charge) (cap : Http3Engine.Interface.Output.Capacity) : Prop :=
-  ch.application.val ≤ cap.lower ∧ ch.mandatory.val ≤ cap.mandatory ∧ ch.upper.val ≤ cap.upper
+  ch.application.val ≤ cap.lower ∧ ch.mandatory.val ≤ cap.mandatory ∧ ch.upper.val ≤ cap.upper ∧
+    ch.application_items.val ≤ cap.lowerItems ∧ ch.upper_items.val ≤ cap.upperItems
 
 /-- For the charge of a state, `reserve`'s check is `Output.Bounded`. -/
 theorem within_iff {ch : fictionet_engine_http3.Charge} {a : Http3Engine.Connection}
     {cap : Http3Engine.Interface.Output.Capacity} (hc : ChargeOf ch a) :
     Within ch cap ↔ Http3Engine.Interface.Output.Bounded cap a := by
-  obtain ⟨hA, hM, hU, hO⟩ := hc
+  obtain ⟨hA, hM, hU, hO, hAI, hUI⟩ := hc
   unfold Within Http3Engine.Interface.Output.Bounded
-  rw [hA, hM, hU, hO]
-  simp only [Nat.zero_le, and_true]
+  rw [hA, hM, hU, hO, hAI, hUI]
+  simp only [Nat.zero_le, true_and]
 
 /-- What `prepare` decided, on both sides. `none`: the spec has no step for
 the event. `some`: the

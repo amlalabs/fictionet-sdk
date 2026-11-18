@@ -41,8 +41,9 @@ theorem afterStartup_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiate
     (floor : Output.Floor c cap) : Output.Bounded cap (afterStartup c n) := by
   have fl := floor.1
   unfold Output.startupCharge at fl
-  refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    simp [Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.lower,
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [Output.applicationCharge, Output.mandatoryCharge, Output.applicationItems, Admission.charge,
+      Output.Mandatory, Output.lower,
       Output.deferred, Http3Engine.flushFeedback, Http3Engine.requestStartup, Http3Engine.requestCritical,
       Http3Engine.nextCritical, Http3Engine.initial, Http3Engine.criticalRequest, Http3Engine.Critical.ticket,
       Http3Engine.Lower.epochBarrier, Http3Engine.outstandingStorage]
@@ -195,7 +196,7 @@ theorem witness_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
 The spec's example client (`Examples.config`: two local settings, a field
 section limit of 16384, three unidirectional streams), with mandatory
 capacity 11 (the floor: eight startup items, two settings, one decoder
-instruction) and upper capacity 16386 (one advertised field delivery and a
+instruction) and upper capacity 16386 in 16 notification slots (one advertised field delivery and a
 tunnel notice). `new` returns an engine, and the witness run goes through. -/
 
 def exampleConfig : fictionet_engine_http3.Config where
@@ -203,7 +204,7 @@ def exampleConfig : fictionet_engine_http3.Config where
   decoder_required := false
   settings_count := 2#u64
   field_max := 16384#u64
-  capacity := { lower := 0#u64, upper := 16386#u64, outstanding := 0#u64, mandatory := 11#u64 }
+  capacity := { lower := 0#u64, upper := 16386#u64, outstanding := 0#u64, mandatory := 11#u64, lower_items := 0#u64, upper_items := 16#u64 }
   max_bidirectional := 0#u64
   bidirectional_credit := 0#u64
   max_unidirectional := 3#u64
@@ -232,9 +233,9 @@ theorem exampleConfig_rel : ConfigRel exampleConfig Http3Engine.Examples.config 
   idempotent := by simp [Http3Engine.Examples.config, exampleConfig]
 
 /-- `new` returns the example engine at the sizes the configuration needs. -/
-theorem example_new : ∃ s : Engine 1030#usize 11#usize 16386#usize,
-    Http3.new 1030#usize 11#usize 16386#usize exampleConfig noSetup = ok (some s) := by
-  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := 1030#usize) (LOWER := 11#usize) (UPPER := 16386#usize)
+theorem example_new : ∃ s : Engine 1030#usize 11#usize 16#usize,
+    Http3.new 1030#usize 11#usize 16#usize exampleConfig noSetup = ok (some s) := by
+  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := 1030#usize) (LOWER := 11#usize) (UPPER := 16#usize)
     exampleConfig_rel Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered
   cases o with
   | some s => exact ⟨s, ho⟩
@@ -244,15 +245,17 @@ theorem example_new : ∃ s : Engine 1030#usize 11#usize 16386#usize,
     refine ⟨?_, ?_, ?_, ?_⟩
     · simp [ScalarValid, Http3Engine.Examples.config]
     · exact ⟨by decide, by decide, by decide, by decide⟩
-    · refine ⟨?_, ?_⟩
+    · refine ⟨?_, ?_, ?_⟩
       · simp [Output.startupCharge, capacity, exampleConfig, Http3Engine.Examples.config]
       · simp only [Output.receiveCharge, capacity, exampleConfig]
         decide
-    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+      · simp only [Output.receiveItems, capacity, exampleConfig]
+        decide
+    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 /-- The witness run on the example engine. -/
-theorem example_run : ∃ (s s1 s2 : Engine 1030#usize 11#usize 16386#usize),
-    Http3.new 1030#usize 11#usize 16386#usize exampleConfig noSetup = ok (some s) ∧
+theorem example_run : ∃ (s s1 s2 : Engine 1030#usize 11#usize 16#usize),
+    Http3.new 1030#usize 11#usize 16#usize exampleConfig noSetup = ok (some s) ∧
     Http3.handle s .SendOpportunity = ok (.Ok (), s1) ∧
     Http3.handle s1 (.Drain 1#u64 0#u64) = ok (.Ok (), s2) ∧
     Http3Engine.Run Http3Engine.Examples.config

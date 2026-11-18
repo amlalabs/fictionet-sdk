@@ -52,8 +52,9 @@ def Http3.prepare_send_goaway
         let i ← self.charge.mandatory + 2#u64
         let i1 ← i + mandatory1
         let i2 ← self.charge.upper + upper
+        let i3 ← self.charge.upper_items + upper
         ok (some (Transition.Goaway stream bound,
-          { self.charge with mandatory := i1, upper := i2 }))
+          { self.charge with mandatory := i1, upper := i2, upper_items := i3 }))
       else
         let c ← Http3.plus_mandatory { self with sent_goaway := o } 2#u64
         ok (some (Transition.Goaway stream bound, c))

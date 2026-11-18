@@ -35,7 +35,8 @@ def Http3.plus_application
   Result Charge
   := do
   let i ← self.charge.application + count
-  ok { self.charge with application := i }
+  let i1 ← self.charge.application_items + count
+  ok { self.charge with application := i, application_items := i1 }
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_allocate]:
     Source: 'engines/http3/src/lib.rs' -/

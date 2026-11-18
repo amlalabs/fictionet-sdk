@@ -78,12 +78,13 @@ theorem stop_reading_eq (server : c.role = .server) {w : Nat} {v : fictionet_eng
 /-- The charge of `stopped`: the STOP_SENDING and an owed Stream
 Cancellation are mandatory; nothing is notified. -/
 theorem stopped_charge (h : Core c s a) {w : Nat} {v : fictionet_engine_http3.Row} {abandon : Bool}
-    (ch : fictionet_engine_http3.Charge) (hA : ch.application = s.charge.application)
+    (ch : fictionet_engine_http3.Charge)
+    (hA : ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items)
     (hM : ch.mandatory.val = s.charge.mandatory.val + (1 + if abandon then 1 else 0))
-    (hU : ch.upper = s.charge.upper) :
+    (hU : ch.upper = s.charge.upper ∧ ch.upper_items = s.charge.upper_items) :
     ChargeOf ch (stopped a w v abandon) := by
   have hq := h.unfilled.qpack
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [stopped, Http3Engine.emit, stoppedMid_lower, hA, h.application]
     simp [app_snoc, Output.Mandatory]
   · simp only [stopped, deferred_emit, stoppedMid_deferred]
@@ -92,6 +93,9 @@ theorem stopped_charge (h : Core c s a) {w : Nat} {v : fictionet_engine_http3.Ro
   · simp only [stopped, Http3Engine.emit, List.append_nil, stoppedMid_upper, hU, h.upperCharge]
   · simp only [stopped, Http3Engine.emit, stoppedMid_outstanding]
     rw [hq]; simp [Http3Engine.outstandingStorage]
+  · simp only [stopped, Http3Engine.emit, stoppedMid_lower, hA, h.applicationItems]
+    simp [items_snoc, Output.Mandatory]
+  · simp only [stopped, Http3Engine.emit, List.append_nil, stoppedMid_upper, hU, h.upperItems]
 
 /-- `commit` of `StopReading`: the row, the owed Stream Cancellation when
 due, then the STOP_SENDING. -/
@@ -109,9 +113,9 @@ theorem stop_reading_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Hol
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (stopRow v abandon)
     (by simp [stopRow, hv]) (fun _ e => by simp [stopRow] at e)
     (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl)
-  obtain ⟨fA, fM, _, _⟩ := fit
+  obtain ⟨fA, fM, _, _, fAI, _⟩ := fit
   simp only [stopped, deferred_emit, stoppedMid_deferred] at fM
-  simp only [stopped, Http3Engine.emit, stoppedMid_lower] at fA fM
+  simp only [stopped, Http3Engine.emit, stoppedMid_lower] at fA fM fAI
   have step2 : ∃ s2, (if abandon then Http3.owe_cancellation { s with rows := r' } w
         else ok { s with rows := r' }) = ok s2 ∧ s2.config = s.config ∧
       Core c s2 (stoppedMid a w.val v abandon) := by
@@ -132,7 +136,10 @@ theorem stop_reading_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Hol
       simpa [lower, error] using fA,
      by
       rw [hc2, stoppedMid_lower, stoppedMid_deferred]
-      simpa [lower, error] using fM⟩
+      simpa [lower, error] using fM,
+     by
+      rw [hc2, stoppedMid_lower]
+      simpa [lower, error] using fAI⟩
     (fun _ => rfl)
   refine ⟨s3, ?_, by rw [hc3, hc2], by simpa [stopped, lower, error] using h3⟩
   unfold Http3.stop_reading
@@ -181,12 +188,12 @@ theorem stop_reading_some (h : Rel c s a) (closed : a.closed = false) (server : 
       rw [hab]; cases v.decoding_abandoned <;> simp
     refine ⟨.StopReading k w (stopRow v ab) ab, { s.charge with mandatory := i2 }, ?_,
       step_core h.toCore closed ready cstep (Or.inl (by rw [stopped_closed]; exact closed)),
-      stopped_charge h.toCore _ rfl (by show i2.val = _; rw [hi2v, hi1v]; cases ab <;> simp) rfl,
+      stopped_charge h.toCore _ ⟨rfl, rfl⟩ (by show i2.val = _; rw [hi2v, hi1v]; cases ab <;> simp) ⟨rfl, rfl⟩,
       fun wi => ?_⟩
     · simp only [one_if_spec, bind_ok, e1, hi1, hi2]
       simp [stopRow]
     · have b := (within_iff (stopped_charge h.toCore (ch := { s.charge with mandatory := i2 }) (w := w.val)
-        (v := v) (abandon := ab) rfl (by show i2.val = _; rw [hi2v, hi1v]; cases ab <;> simp) rfl)).mp wi
+        (v := v) (abandon := ab) ⟨rfl, rfl⟩ (by show i2.val = _; rw [hi2v, hi1v]; cases ab <;> simp) ⟨rfl, rfl⟩)).mp wi
       obtain ⟨s', hs'', hc', hr''⟩ := stop_reading_commit h.toCore rs hrs hnd hids hst k hk hr' ab
         (by rw [hw, hv]; exact b)
       rw [hw, hv] at hs'' hr''

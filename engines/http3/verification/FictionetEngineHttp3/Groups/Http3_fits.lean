@@ -28,23 +28,26 @@ def Http3.fits
   :
   Result Bool
   := do
-  if (((((((config.capacity.lower <= VARINT_MAX) && (config.capacity.mandatory
-    <= VARINT_MAX)) && (config.capacity.upper <= VARINT_MAX)) &&
-    (config.settings_count <= VARINT_MAX)) && (config.field_max <= VARINT_MAX))
-    && (config.max_bidirectional <= VARINT_MAX)) && (config.max_unidirectional
-    <= VARINT_MAX)) && (config.maximum_local_streams <= VARINT_MAX)
+  if (((((((((config.capacity.lower <= VARINT_MAX) &&
+    (config.capacity.mandatory <= VARINT_MAX)) && (config.capacity.upper <=
+    VARINT_MAX)) && (config.capacity.lower_items <= VARINT_MAX)) &&
+    (config.capacity.upper_items <= VARINT_MAX)) && (config.settings_count <=
+    VARINT_MAX)) && (config.field_max <= VARINT_MAX)) &&
+    (config.max_bidirectional <= VARINT_MAX)) && (config.max_unidirectional <=
+    VARINT_MAX)) && (config.maximum_local_streams <= VARINT_MAX)
   then
     let i ← config.settings_count + 9#u64
     let i1 ← config.field_max + 2#u64
     let i2 ← config.max_bidirectional + config.max_unidirectional
     let i3 ← i2 + config.maximum_local_streams
     let rows ← i3 + 3#u64
-    let i4 ← config.capacity.lower + config.capacity.mandatory
+    let i4 ← config.capacity.lower_items + config.capacity.mandatory
     let i5 ← lift (UScalar.cast .U64 LOWER)
     let i6 ← lift (UScalar.cast .U64 UPPER)
     let i7 ← lift (UScalar.cast .U64 ROWS)
-    ok (((i <= config.capacity.mandatory) && (i1 <= config.capacity.upper)) &&
-      (((i4 <= i5) && (config.capacity.upper <= i6)) && (rows <= i7)))
+    ok ((((i <= config.capacity.mandatory) && (i1 <= config.capacity.upper)) &&
+      (2#u64 <= config.capacity.upper_items)) && (((i4 <= i5) &&
+      (config.capacity.upper_items <= i6)) && (rows <= i7)))
   else ok false
 
 end fictionet_engine_http3

@@ -91,10 +91,12 @@ theorem live_allocate_bidi (h : Rel c s a) (closed : a.closed = false)
     rw [hall] at core
     rw [hch, bind_ok]
     refine ⟨some (.Allocate r, ch), rfl,
-      some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_⟩
+      some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun bnd => ?_⟩
     · simp only [mid, Http3Engine.emit, app_snoc, hman1, hA, h.application]; simp [Output.lower, lower]
     · simp only [mid, Http3Engine.emit, man_snoc, hman1, hM, h.mandatory]; simp [Output.deferred]
     · simp only [mid, Http3Engine.emit, List.append_nil, hU]; exact h.upperCharge
+    · simp only [mid, Http3Engine.emit, items_snoc, hman1, hA, h.applicationItems]; try simp
+    · simp only [mid, Http3Engine.emit, List.append_nil, hU]; exact h.upperItems
     · obtain ⟨i, bb, hst, hibv⟩ := spend_ticket_spec { s with application_bidi := some r } h2
       have h0 : Core c (ticketed { s with application_bidi := some r } i bb) mid :=
         { h.toCore with
@@ -112,7 +114,7 @@ theorem live_allocate_bidi (h : Rel c s a) (closed : a.closed = false)
               simp only [request, r]; rw [← htick]; exact h.ticketFloor
             · exact h.pendingTicket r' (Or.inr hr') }
       obtain ⟨s', hs', hc, hr'⟩ := command_core h0 (.RequestOpen r) ⟨bnd.1,
-        bnd.2.1⟩ (fun _ => rfl)
+        bnd.2.1, bnd.2.2.2.2.1⟩ (fun _ => rfl)
       refine ⟨s', ?_, hc, hr'⟩
       simp only [Http3.commit, Http3.set_pending, r, bind_ok]
       rw [hst, bind_ok]
@@ -164,10 +166,12 @@ theorem live_allocate_uni (h : Rel c s a) (closed : a.closed = false)
     rw [hall] at core
     rw [hch, bind_ok]
     refine ⟨some (.Allocate r, ch), rfl,
-      some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_⟩
+      some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun bnd => ?_⟩
     · simp only [mid, Http3Engine.emit, app_snoc, hman1, hA, h.application]; simp [Output.lower, lower]
     · simp only [mid, Http3Engine.emit, man_snoc, hman1, hM, h.mandatory]; simp [Output.deferred]
     · simp only [mid, Http3Engine.emit, List.append_nil, hU]; exact h.upperCharge
+    · simp only [mid, Http3Engine.emit, items_snoc, hman1, hA, h.applicationItems]; try simp
+    · simp only [mid, Http3Engine.emit, List.append_nil, hU]; exact h.upperItems
     · obtain ⟨i, bb, hst, hibv⟩ := spend_ticket_spec { s with application_uni := some r } h2
       have h0 : Core c (ticketed { s with application_uni := some r } i bb) mid :=
         { h.toCore with
@@ -185,7 +189,7 @@ theorem live_allocate_uni (h : Rel c s a) (closed : a.closed = false)
               subst hr'
               simp only [request, r]; rw [← htick]; exact h.ticketFloor }
       obtain ⟨s', hs', hc, hr'⟩ := command_core h0 (.RequestOpen r) ⟨bnd.1,
-        bnd.2.1⟩ (fun _ => rfl)
+        bnd.2.1, bnd.2.2.2.2.1⟩ (fun _ => rfl)
       refine ⟨s', ?_, hc, hr'⟩
       simp only [Http3.commit, Http3.set_pending, r, bind_ok]
       rw [hst, bind_ok]
@@ -240,15 +244,17 @@ theorem live_abandon_dir (h : Rel c s a) (closed : a.closed = false) (d : fictio
     have core := Http3Engine.CoreStep.abandonAllocation (c := c) a (direction d) w.val go
     rw [hab] at core
     refine some_of h closed ready core (Or.inl (by simp [Http3Engine.emit, hmid.2.2.1, closed]))
-      ⟨?_, ?_, ?_, quiet_of h0 rfl rfl⟩ fun bnd => ?_
+      ⟨?_, ?_, ?_, quiet_of h0 rfl rfl, ?_, ?_⟩ fun bnd => ?_
     · simp only [Http3Engine.emit, hmid.1, app_snoc, hA, h.application]; simp [Output.Mandatory, lower]
     · have hdm := hmid.2.2.2
       simp only [Http3Engine.emit, hmid.1, man_snoc, hM, h.mandatory]
       simp [Output.Mandatory, Output.lower, lower, Output.deferred] at hdm ⊢; omega
     · simp only [Http3Engine.emit, hmid.2.1, List.append_nil, hU]; exact h.upperCharge
+    · simp only [Http3Engine.emit, hmid.1, items_snoc, hA, h.applicationItems]; simp [Output.Mandatory, lower]
+    · simp only [Http3Engine.emit, hmid.2.1, List.append_nil, hU]; exact h.upperItems
     · rw [← hs0] at bnd
       obtain ⟨s', hs', hc, hr'⟩ := command_core h0 (.Reset w .NoError) ⟨bnd.1,
-        bnd.2.1⟩ (fun _ => rfl)
+        bnd.2.1, bnd.2.2.2.2.1⟩ (fun _ => rfl)
       exact ⟨s', by simp only [Http3.commit]; rw [hclear, bind_ok]; exact hs', by rw [hc, hs0], hr'⟩
   · have hgo : (decide (slot.map (·.val) = some w.val) && decide (a.streams w.val = none)) = false := by
       rw [Bool.eq_false_iff]

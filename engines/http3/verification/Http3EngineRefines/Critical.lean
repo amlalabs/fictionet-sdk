@@ -146,7 +146,8 @@ theorem control_commit (h : Core c s a) (hn : a.restartPending = none) (w : U64)
     (fresh : Http3Engine.FreshUni c a w.val) (miss : a.localControl = none)
     (fit : Output.applicationCharge (Http3Engine.startup c a .control w.val).lower ≤ (capacity s.config).lower ∧
       Output.mandatoryCharge (Http3Engine.startup c a .control w.val).lower + Output.deferred a ≤
-        (capacity s.config).mandatory) :
+        (capacity s.config).mandatory ∧
+      Output.applicationItems (Http3Engine.startup c a .control w.val).lower ≤ (capacity s.config).lowerItems) :
     ∃ s', Http3.startup s .Control w = ok s' ∧ s'.config = s.config ∧
       Core c s' (Http3Engine.startup c a .control w.val) := by
   obtain ⟨rs, hrs, hnd, hids, hst⟩ := h.rowsHeld
@@ -177,12 +178,13 @@ theorem control_commit (h : Core c s a) (hn : a.restartPending = none) (w : U64)
     simp [Http3Engine.startup, hb, hnb, h.unfilled.deferred, lower, critical, Http3Engine.Critical.type]
   rw [hlo] at fit
   have fit1 : Output.applicationCharge (lower c (.Settings w) :: a.lower) ≤ (capacity s.config).lower ∧
-      Output.mandatoryCharge (lower c (.Settings w) :: a.lower) + Output.deferred a ≤ (capacity s.config).mandatory := by
+      Output.mandatoryCharge (lower c (.Settings w) :: a.lower) + Output.deferred a ≤ (capacity s.config).mandatory ∧
+      Output.applicationItems (lower c (.Settings w) :: a.lower) ≤ (capacity s.config).lowerItems := by
     have hp : Output.Mandatory (lower c (.Prefix w .Control)) = true := rfl
     have f := fit
-    rw [app_cons, man_cons, hp] at f
+    rw [app_cons, man_cons, items_cons, hp] at f
     simp only [↓reduceIte, Nat.zero_add] at f
-    exact ⟨f.1, by omega⟩
+    exact ⟨f.1, by omega, f.2.2⟩
   obtain ⟨s2, hs2, hc2, h2⟩ := command_first_core h1 (.Settings w) fit1 rfl
   obtain ⟨s3, hs3, hc3, h3⟩ := command_first_core h2 (.Prefix w .Control) (by rw [hc2]; exact fit) rfl
   have hadd : Http3.add_local { s with opening := none, local_control := some w } w .Control true =
@@ -203,7 +205,8 @@ theorem qpack_commit (h : Core c s a) (k : fictionet_engine_http3.Critical) (hk 
     (fresh : Http3Engine.FreshUni c a w.val) (miss : Http3Engine.missingCritical a (critical k) = true)
     (fit : Output.applicationCharge (Http3Engine.startup c a (critical k) w.val).lower ≤ (capacity s.config).lower ∧
       Output.mandatoryCharge (Http3Engine.startup c a (critical k) w.val).lower + Output.deferred a ≤
-        (capacity s.config).mandatory) :
+        (capacity s.config).mandatory ∧
+      Output.applicationItems (Http3Engine.startup c a (critical k) w.val).lower ≤ (capacity s.config).lowerItems) :
     ∃ s', Http3.startup s k w = ok s' ∧ s'.config = s.config ∧
       Core c s' (Http3Engine.startup c a (critical k) w.val) := by
   obtain ⟨rs, hrs, hnd, hids, hst⟩ := h.rowsHeld
@@ -339,6 +342,29 @@ theorem startup_parts (h : Core c s a) (hn : a.restartPending = none) (k : ficti
     · rw [hlo, app_snoc]; simp [lower, critical, Http3Engine.Critical.type, Output.Mandatory]
     · rw [hlo, man_snoc]; simp [lower, critical, Http3Engine.Critical.type, Output.Mandatory, Output.lower]
 
+/-- Startup queues only mandatory commands. -/
+theorem startup_items (h : Core c s a) (hn : a.restartPending = none) (k : fictionet_engine_http3.Critical)
+    (w : U64) :
+    Output.applicationItems (Http3Engine.startup c a (critical k) w.val).lower = Output.applicationItems a.lower := by
+  obtain ⟨hb, hnb⟩ := no_barriers h hn
+  have hd := h.unfilled.deferred
+  cases k with
+  | Control =>
+    have hlo : (Http3Engine.startup c a (critical .Control) w.val).lower =
+        lower c (.Prefix w .Control) :: lower c (.Settings w) :: a.lower := by
+      simp [Http3Engine.startup, hb, hnb, hd, lower, critical, Http3Engine.Critical.type]
+    rw [hlo, items_cons, items_cons]; simp [lower, critical, Http3Engine.Critical.type, Output.Mandatory]
+  | Encoder =>
+    have hlo : (Http3Engine.startup c a (critical .Encoder) w.val).lower = a.lower ++ [lower c (.Prefix w .Encoder)] := by
+      simp [Http3Engine.startup, Http3Engine.emit, Http3Engine.putStream, lower, critical,
+        Http3Engine.Critical.type]
+    rw [hlo, items_snoc]; simp [lower, critical, Http3Engine.Critical.type, Output.Mandatory]
+  | Decoder =>
+    have hlo : (Http3Engine.startup c a (critical .Decoder) w.val).lower = a.lower ++ [lower c (.Prefix w .Decoder)] := by
+      simp [Http3Engine.startup, Http3Engine.emit, Http3Engine.putStream, lower, critical,
+        Http3Engine.Critical.type]
+    rw [hlo, items_snoc]; simp [lower, critical, Http3Engine.Critical.type, Output.Mandatory]
+
 theorem startup_cost_spec (s : Engine ROWS LOWER UPPER) (k : fictionet_engine_http3.Critical)
     (hset : s.config.settings_count.val < 2 ^ 62) :
     ∃ added : U64, Http3.startup_cost s k = ok added ∧
@@ -404,6 +430,7 @@ theorem critical_opened (h : Rel c s a) (closed : a.closed = false) (k : fiction
       | opened _ _ _ _ _ disp _ _ => exact disp hq
     · have disp := hbi.mp hbv
       obtain ⟨parts_u, parts_d, parts_q, parts_c, parts_a, parts_m⟩ := startup_parts h.toCore hn k w
+      have parts_i := startup_items h.toCore hn k w
       have hset := h.fits.settings
       obtain ⟨added, hadded, haddedv⟩ := startup_cost_spec s k hset
       rw [hadded, bind_ok]
@@ -418,20 +445,26 @@ theorem critical_opened (h : Rel c s a) (closed : a.closed = false) (k : fiction
         deferred_eq parts_d parts_q
       refine ⟨some (.Startup k w, ch), by rw [hch, bind_ok]; rfl,
         some_of h closed ready cstep (Or.inl (by rw [fC, parts_c]; exact closed))
-          ⟨?_, ?_, ?_, ?_⟩ fun bnd => ?_⟩
-      · rw [fA, parts_a, hA, h.application]
+          ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ fun bnd => ?_⟩
+      · rw [fA, parts_a, hA.1, h.application]
       · rw [fM, parts_m, hdef, hM, haddedv, h.mandatory]; omega
-      · rw [fU, parts_u, hU, h.upperCharge]
+      · rw [fU, parts_u, hU.1, h.upperCharge]
       · rw [fO]; rfl
+      · rw [flush_items, parts_i, hA.2, h.applicationItems]
+      · rw [fU, parts_u, hU.2, h.upperItems]
       · have fit : Output.applicationCharge (Http3Engine.startup c a (critical k) w.val).lower ≤
             (capacity s.config).lower ∧
             Output.mandatoryCharge (Http3Engine.startup c a (critical k) w.val).lower + Output.deferred a ≤
-            (capacity s.config).mandatory := by
+            (capacity s.config).mandatory ∧
+            Output.applicationItems (Http3Engine.startup c a (critical k) w.val).lower ≤
+            (capacity s.config).lowerItems := by
           have b1 := bnd.1
           have b2 := bnd.2.1
+          have b5 := bnd.2.2.2.2.1
           rw [fA] at b1
           rw [fM, hdef] at b2
-          exact ⟨b1, b2⟩
+          rw [flush_items] at b5
+          exact ⟨b1, b2, b5⟩
         have started : ∃ s1, Http3.startup s k w = ok s1 ∧ s1.config = s.config ∧
             Core c s1 (Http3Engine.startup c a (critical k) w.val) := by
           cases k with
@@ -441,7 +474,7 @@ theorem critical_opened (h : Rel c s a) (closed : a.closed = false) (k : fiction
           | Decoder => exact qpack_commit h.toCore .Decoder (by intro e; cases e) w hfresh hmiss fit
         obtain ⟨s1, hs1, hc1, h1⟩ := started
         obtain ⟨s2, hs2, hc2, _, h2⟩ := flush_core h1
-          (by rw [hc1]; exact ⟨fit.1, by rw [hdef]; exact fit.2⟩)
+          (by rw [hc1]; exact ⟨fit.2.2, by rw [hdef]; exact fit.2.1⟩)
         refine ⟨s2, ?_, by rw [hc2, hc1], h2⟩
         simp only [Http3.commit]
         rw [hs1, bind_ok]; exact hs2

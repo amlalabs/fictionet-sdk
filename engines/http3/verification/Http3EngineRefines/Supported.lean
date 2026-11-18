@@ -8,8 +8,8 @@ Owner decision 1 (2026-11-18): `Interface.Engine.supports` names the
 configurations a build of fixed size starts, and the obligations are stated
 for them. Here the instance's `supports` (`Supported`) holds for the spec's
 default configuration (`Examples.config`, a client) at 1030 rows, 11 lower
-and 16386 upper slots, and for the example server (`serverConfig`) at 110,
-27 and 16386. For both, `start` is a running engine that `Http3.new`
+and 16 notification slots, and for the example server (`serverConfig`) at 110,
+27 and 16. For both, `start` is a running engine that `Http3.new`
 returned, and the default configuration's start is reachable under the
 spec's example setup trust. -/
 
@@ -36,21 +36,25 @@ theorem start_supported {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} (n :
   unfold startInst
   simp only [hx, ↓reduceDIte]
 
-/-- The spec's default configuration is supported by the 1030/11/16386
+/-- The spec's default configuration is supported by the 1030/11/16
 build. -/
-theorem example_supported : Supported 1030#usize 11#usize 16386#usize Http3Engine.Examples.config := by
-  refine ⟨exampleConfig, exampleConfig_rel, ⟨by decide, by decide, by decide, by decide⟩, ⟨?_, ?_⟩,
-    ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩⟩
+theorem example_supported : Supported 1030#usize 11#usize 16#usize Http3Engine.Examples.config := by
+  refine ⟨exampleConfig, exampleConfig_rel, ⟨by decide, by decide, by decide, by decide⟩, ⟨?_, ?_, ?_⟩,
+    ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩⟩
   · simp [Output.startupCharge, capacity, exampleConfig, Http3Engine.Examples.config]
   · simp only [Output.receiveCharge, capacity, exampleConfig]
     decide
+  · simp only [Output.receiveItems, capacity, exampleConfig]
+    decide
 
-/-- The example server is supported by the 110/27/16386 build. -/
-theorem example_server_supported : Supported 110#usize 27#usize 16386#usize serverConfig := by
+/-- The example server is supported by the 110/27/16 build. -/
+theorem example_server_supported : Supported 110#usize 27#usize 16#usize serverConfig := by
   refine ⟨exampleServerConfig, exampleServerConfig_rel, ⟨by decide, by decide, by decide, by decide⟩,
-    ⟨?_, ?_⟩, ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩⟩
+    ⟨?_, ?_, ?_⟩, ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩⟩
   · simp [Output.startupCharge, capacity, exampleServerConfig, serverConfig, Http3Engine.Examples.config]
   · simp only [Output.receiveCharge, capacity, exampleServerConfig]
+    decide
+  · simp only [Output.receiveItems, capacity, exampleServerConfig]
     decide
 
 /-- The example negotiation (no early data, nothing remembered) is the
@@ -66,11 +70,11 @@ theorem setupRel_examples {setup : fictionet_engine_http3.Setup}
 /-- The default configuration starts the running engine `new` returns for
 `noSetup`, and that start is reachable under the spec's example setup
 trust. -/
-theorem example_start : ∃ (st : State 1030#usize 11#usize 16386#usize) (cfg : fictionet_engine_http3.Config),
-    (rustEngine 1030#usize 11#usize 16386#usize).start Http3Engine.Examples.config
+theorem example_start : ∃ (st : State 1030#usize 11#usize 16#usize) (cfg : fictionet_engine_http3.Config),
+    (rustEngine 1030#usize 11#usize 16#usize).start Http3Engine.Examples.config
       Http3Engine.Examples.negotiated = .running st ∧ ConfigRel cfg Http3Engine.Examples.config ∧
-    Http3.new 1030#usize 11#usize 16386#usize cfg noSetup = ok (some st.s) ∧
-    (rustEngine 1030#usize 11#usize 16386#usize).Reachable Http3Engine.Examples.setupTrust
+    Http3.new 1030#usize 11#usize 16#usize cfg noSetup = ok (some st.s) ∧
+    (rustEngine 1030#usize 11#usize 16#usize).Reachable Http3Engine.Examples.setupTrust
       Http3Engine.Examples.config (.running st) := by
   obtain ⟨st, cfg, setup, hs, _, hc, hsr, hn⟩ := start_supported Http3Engine.Examples.negotiated example_supported
     (by simp [ScalarValid, Http3Engine.Examples.config]) Http3Engine.Satisfiable.negotiated_valid.2.1
@@ -82,10 +86,10 @@ theorem example_start : ∃ (st : State 1030#usize 11#usize 16386#usize) (cfg : 
 
 /-- The example server starts the running engine `new` returns for
 `noSetup`. -/
-theorem example_server_start : ∃ (st : State 110#usize 27#usize 16386#usize) (cfg : fictionet_engine_http3.Config),
-    (rustEngine 110#usize 27#usize 16386#usize).start serverConfig Http3Engine.Examples.negotiated =
+theorem example_server_start : ∃ (st : State 110#usize 27#usize 16#usize) (cfg : fictionet_engine_http3.Config),
+    (rustEngine 110#usize 27#usize 16#usize).start serverConfig Http3Engine.Examples.negotiated =
       .running st ∧ ConfigRel cfg serverConfig ∧
-    Http3.new 110#usize 27#usize 16386#usize cfg noSetup = ok (some st.s) := by
+    Http3.new 110#usize 27#usize 16#usize cfg noSetup = ok (some st.s) := by
   obtain ⟨st, cfg, setup, hs, _, hc, hsr, hn⟩ := start_supported Http3Engine.Examples.negotiated
     example_server_supported
     (by simp [ScalarValid, serverConfig, Http3Engine.Examples.config]) Http3Engine.Satisfiable.negotiated_valid.2.1
@@ -98,13 +102,13 @@ theorem supported_mono {ROWS LOWER UPPER ROWS' LOWER' UPPER' : Usize} {c : Http3
     (sup : Supported ROWS LOWER UPPER c) : Supported ROWS' LOWER' UPPER' c := by
   obtain ⟨cfg, hc, sm, fl, f⟩ := sup
   exact ⟨cfg, hc, sm, fl, ⟨by have := f.rows; omega, by have := f.lower; omega, by have := f.upper; omega,
-    f.capacityLower, f.capacityMandatory, f.capacityUpper, f.settings⟩⟩
+    f.capacityLower, f.capacityMandatory, f.capacityUpper, f.lowerItems, f.upperItems, f.settings⟩⟩
 
 /-- `Obligations.supported` for every build at or above 1030 rows, 11 lower
-and 16386 upper slots: the spec's default configuration is valid and
+and 16 notification slots: the spec's default configuration is valid and
 supported. -/
 theorem rust_supported {ROWS LOWER UPPER : Usize} (hr : 1030 ≤ ROWS.val) (hl : 11 ≤ LOWER.val)
-    (hu : 16386 ≤ UPPER.val) :
+    (hu : 16 ≤ UPPER.val) :
     ∃ config n, Http3Engine.ConfigValid config ∧ Http3Engine.NegotiatedValid config n ∧
       (rustEngine ROWS LOWER UPPER).supports config :=
   ⟨_, _, Http3Engine.Satisfiable.config_valid, Http3Engine.Satisfiable.negotiated_valid,
@@ -121,7 +125,7 @@ theorem serverNegotiated_valid : Http3Engine.NegotiatedValid serverConfig Http3E
 /-- The example server build supports a valid configuration too. -/
 theorem rust_server_supported :
     ∃ config n, Http3Engine.ConfigValid config ∧ Http3Engine.NegotiatedValid config n ∧
-      (rustEngine 110#usize 27#usize 16386#usize).supports config :=
+      (rustEngine 110#usize 27#usize 16#usize).supports config :=
   ⟨serverConfig, _, serverConfig_valid, serverNegotiated_valid, example_server_supported⟩
 
 #print axioms rust_supported

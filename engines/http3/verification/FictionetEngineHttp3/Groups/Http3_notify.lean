@@ -40,8 +40,15 @@ def Http3.notify
   Result (Http3 ROWS LOWER UPPER)
   := do
   let i ← self.charge.upper + 1#u64
+  let i1 ← self.charge.upper_items + 1#u64
   let (_, d) ← fictionet_core.deque.Deque.push_back self.upper up
-  ok { self with upper := d, charge := { self.charge with upper := i } }
+  ok
+    {
+      self
+        with
+        upper := d,
+        charge := { self.charge with upper := i, upper_items := i1 }
+    }
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::reject]:
     Source: 'engines/http3/src/lib.rs' -/

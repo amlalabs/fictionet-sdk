@@ -42,7 +42,14 @@ def Http3.charge_command
     ok { self with charge := { self.charge with mandatory := i } }
   else
     let i ← self.charge.application + cost
-    ok { self with charge := { self.charge with application := i } }
+    let i1 ← self.charge.application_items + 1#u64
+    ok
+      {
+        self
+          with
+          charge :=
+            { self.charge with application := i, application_items := i1 }
+      }
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::command]:
     Source: 'engines/http3/src/lib.rs' -/

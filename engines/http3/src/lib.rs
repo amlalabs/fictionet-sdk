@@ -481,13 +481,17 @@ pub enum Refusal {
 
 /// The output storage the engine may use (`Output.Capacity`): the charge
 /// of queued application commands, of queued notifications, of retained
-/// QPACK sections, and of commands the engine owes on its own account.
+/// QPACK sections, and of commands the engine owes on its own account; and
+/// how many application commands and notifications the queues hold at once.
+/// The charges count octets; the queues are sized by the item counts.
 #[derive(Clone, Copy, Debug)]
 pub struct Capacity {
     pub lower: u64,
     pub upper: u64,
     pub outstanding: u64,
     pub mandatory: u64,
+    pub lower_items: u64,
+    pub upper_items: u64,
 }
 
 /// The configuration (`Config` in the spec), with the output capacity. The
@@ -531,12 +535,15 @@ pub struct Setup {
 
 /// The charge of both queues after a transition (`Output.reserve` checks
 /// it against the capacity): the application and the mandatory share of
-/// the provider commands, and the notifications.
+/// the provider commands, and the notifications, with the number of
+/// application commands and of notifications.
 #[derive(Clone, Copy, Debug)]
 struct Charge {
     application: u64,
+    application_items: u64,
     mandatory: u64,
     upper: u64,
+    upper_items: u64,
 }
 
 /// What a rejected request sends (`cancelStream` with H3_REQUEST_REJECTED):
@@ -1392,8 +1399,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             feedback: Deque::new(),
             charge: Charge {
                 application: 0,
+                application_items: 0,
                 mandatory: 0,
                 upper: 0,
+                upper_items: 0,
             },
             peer_bidi: 0,
             peer_uni: 0,
@@ -1447,14 +1456,18 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// The types hold every row and queued item the configuration admits,
     /// and the capacity meets the spec's floor (`Output.Floor`): the
     /// startup duties with one decoder instruction, and one advertised
-    /// field delivery with a tunnel notice. Every item charges at least
-    /// one, so the queues never hold more items than their capacity. The
-    /// counts stay below 2^62 so no charge sum overflows.
+    /// field delivery with a tunnel notice, in charge and in items. The
+    /// command queue holds the application items and the mandatory
+    /// commands, each of which charges at least one; the notification
+    /// queue holds the notification items. The counts stay below 2^62 so
+    /// no charge sum overflows.
     fn fits(config: &Config) -> bool {
         let capacity = config.capacity;
         let small = (capacity.lower <= VARINT_MAX)
             & (capacity.mandatory <= VARINT_MAX)
             & (capacity.upper <= VARINT_MAX)
+            & (capacity.lower_items <= VARINT_MAX)
+            & (capacity.upper_items <= VARINT_MAX)
             & (config.settings_count <= VARINT_MAX)
             & (config.field_max <= VARINT_MAX)
             & (config.max_bidirectional <= VARINT_MAX)
@@ -1464,11 +1477,12 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             return false;
         }
         let floor = (config.settings_count + 9 <= capacity.mandatory)
-            & (config.field_max + 2 <= capacity.upper);
+            & (config.field_max + 2 <= capacity.upper)
+            & (2 <= capacity.upper_items);
         let rows =
             config.max_bidirectional + config.max_unidirectional + config.maximum_local_streams + 3;
-        let held = (capacity.lower + capacity.mandatory <= LOWER as u64)
-            & (capacity.upper <= UPPER as u64)
+        let held = (capacity.lower_items + capacity.mandatory <= LOWER as u64)
+            & (capacity.upper_items <= UPPER as u64)
             & (rows <= ROWS as u64);
         floor & held
     }
@@ -1514,6 +1528,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         (charge.application <= capacity.lower)
             & (charge.mandatory <= capacity.mandatory)
             & (charge.upper <= capacity.upper)
+            & (charge.application_items <= capacity.lower_items)
+            & (charge.upper_items <= capacity.upper_items)
     }
 
     /// The event the spec's scheduler takes for an offered opportunity,
@@ -1653,19 +1669,22 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
     }
 
-    /// The charge after adding application commands of total charge
-    /// `count`.
+    /// The charge after adding `count` application commands of one unit
+    /// each (a stream open request).
     fn plus_application(&self, count: u64) -> Charge {
         Charge {
             application: self.charge.application + count,
+            application_items: self.charge.application_items + count,
             ..self.charge
         }
     }
 
-    /// The charge after adding `count` notifications.
+    /// The charge after adding `count` notifications of one unit each
+    /// (every `Upper` this engine sends names no octets).
     fn plus_upper(&self, count: u64) -> Charge {
         Charge {
             upper: self.charge.upper + count,
+            upper_items: self.charge.upper_items + count,
             ..self.charge
         }
     }
@@ -1675,8 +1694,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     fn plus_error(&self) -> Charge {
         Charge {
             application: self.charge.application,
+            application_items: self.charge.application_items,
             mandatory: self.charge.mandatory + 1,
             upper: self.charge.upper + 1,
+            upper_items: self.charge.upper_items + 1,
         }
     }
 
@@ -1684,6 +1705,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// the application the first `upper` notifications.
     fn drained(&self, lower: usize, upper: usize) -> Charge {
         let mut application = self.charge.application;
+        let mut application_items = self.charge.application_items;
         let mut owed = self.charge.mandatory;
         let mut k = 0;
         while k < lower {
@@ -1694,6 +1716,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                         owed -= cost;
                     } else {
                         application -= cost;
+                        application_items -= 1;
                     }
                 }
                 None => {}
@@ -1702,8 +1725,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
         Charge {
             application,
+            application_items,
             mandatory: owed,
             upper: self.charge.upper - upper as u64,
+            upper_items: self.charge.upper_items - upper as u64,
         }
     }
 
@@ -2073,8 +2098,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             let abandon = one_if(self.config.decoder_required);
             let charge = Charge {
                 application: self.charge.application,
+                application_items: self.charge.application_items,
                 mandatory: self.charge.mandatory + 2 + abandon,
                 upper: self.charge.upper + 1,
+                upper_items: self.charge.upper_items + 1,
             };
             return Some((Transition::PeerRejected(stream), charge));
         }
@@ -2424,8 +2451,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         let mandatory = one_if(found.sending_open) + one_if(abandon);
         let charge = Charge {
             application: self.charge.application,
+            application_items: self.charge.application_items,
             mandatory: self.charge.mandatory + mandatory,
             upper: self.charge.upper + one_if(notify),
+            upper_items: self.charge.upper_items + one_if(notify),
         };
         let transition = Transition::Cancel {
             at,
@@ -2452,8 +2481,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         };
         let charge = Charge {
             application: self.charge.application,
+            application_items: self.charge.application_items,
             mandatory: self.charge.mandatory + one_if(abandon),
             upper: self.charge.upper + 1,
+            upper_items: self.charge.upper_items + 1,
         };
         let transition = Transition::Abort {
             at,
@@ -2561,8 +2592,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         };
         let charge = Charge {
             application: self.charge.application,
+            application_items: self.charge.application_items,
             mandatory: self.charge.mandatory + (1 + one_if(abandon)),
             upper: self.charge.upper,
+            upper_items: self.charge.upper_items,
         };
         let transition = Transition::StopReading {
             at,
@@ -2613,8 +2646,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         let mandatory = one_if(plan.reset) + one_if(plan.stop) + one_if(abandon);
         let charge = Charge {
             application: self.charge.application,
+            application_items: self.charge.application_items,
             mandatory: self.charge.mandatory + mandatory,
             upper: self.charge.upper + one_if(plan.notify),
+            upper_items: self.charge.upper_items + one_if(plan.notify),
         };
         let transition = Transition::Reject {
             at,
@@ -2654,8 +2689,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         let (mandatory, upper) = rejection_cost(&self.rows, bound, self.config.decoder_required);
         let charge = Charge {
             application: self.charge.application,
+            application_items: self.charge.application_items,
             mandatory: self.charge.mandatory + 2 + mandatory,
             upper: self.charge.upper + upper,
+            upper_items: self.charge.upper_items + upper,
         };
         Some((transition, charge))
     }
@@ -2766,12 +2803,15 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         // decoder feedback keeps its reservation.
         let charge = Charge {
             application: 0,
+            application_items: 0,
             mandatory: 1 + self.feedback.len() as u64,
             upper: self.charge.upper,
+            upper_items: self.charge.upper_items,
         };
         if self.epoch == u64::MAX {
             let charge = Charge {
                 upper: self.charge.upper + 1,
+                upper_items: self.charge.upper_items + 1,
                 ..charge
             };
             return Some((Transition::EarlyExhausted, charge));
@@ -2795,8 +2835,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
         let charge = Charge {
             application: 0,
+            application_items: 0,
             mandatory: 0,
             upper: self.charge.upper,
+            upper_items: self.charge.upper_items,
         };
         Some((Transition::Restarted(new), charge))
     }
@@ -2974,11 +3016,13 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             self.charge.mandatory += cost;
         } else {
             self.charge.application += cost;
+            self.charge.application_items += 1;
         }
     }
 
     fn notify(&mut self, up: Upper) {
         self.charge.upper += 1;
+        self.charge.upper_items += 1;
         let _ = self.upper.push_back(up);
     }
 
@@ -2986,6 +3030,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     fn clear_lower(&mut self) {
         self.lower.clear();
         self.charge.application = 0;
+        self.charge.application_items = 0;
         self.charge.mandatory = self.feedback.len() as u64;
     }
 

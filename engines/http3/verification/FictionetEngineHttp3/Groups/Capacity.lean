@@ -27,6 +27,8 @@ structure Capacity where
   upper : Std.U64
   outstanding : Std.U64
   mandatory : Std.U64
+  lower_items : Std.U64
+  upper_items : Std.U64
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Capacity}::clone]:
     Source: 'engines/http3/src/lib.rs'

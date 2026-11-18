@@ -1,14 +1,151 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(64c137f81d) is merged in; main had not moved at the start of round 7. The
+(64c137f81d) is merged in; main had not moved at the start of round 8. The
 brief is `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable,
 2026-11-18), with the header rules of
 `crm/ideas/rust-engines-review-fable-20261118.md` and the owner decisions in
-`crm/ideas/lane-decisions-20261118.md`. Round 7 ended at the commit that
+`crm/ideas/lane-decisions-20261118.md`. Round 8 ended at the commit that
 adds this text.
 
-## Round 7
+## Round 8
+
+One commit: owner decision 6 (descriptor capacity), the first part of brief
+step 2. No input constructor was added: the brief's order puts step 2's
+storage before the 3b to 3e groups, and decision 6 changes `Rel`, `Charge`,
+`Output.Bounded` and `reserve` once for every later group.
+
+### Inputs (spec `Event`: 56 constructors), unchanged from round 7
+
+Rust and a two-sided step theorem over `Rel` (31): sendOpportunity,
+openQpack, allocate, abandonAllocation, retireStream, opened, openFailed,
+peerOpen, prefix, frame, unknownData, malformed, finish, reset, stop,
+stopReading, cancelRequest, sendGoaway, tick, transportActivity,
+earlyOutcome, earlyRestarted, excessive, keepalive, idleClose,
+gracefulClose, abortConnection, transportClosed, originInvalid,
+serviceUnavailable, drain. `frame` as in round 7 (no DATA, HEADERS,
+PUSH_PROMISE). Rust only: none. Neither (25): retirePush, dataChunk, pushId,
+sectionPrefix, sectionRequired, sectionComplete, sectionTooLarge, encoder,
+decoder, resume, request, headers, data, finishSending, promise, openPush,
+increasePush, cancelPush, cancelReceivedPush, encode, feedback, sendUnknown,
+openUnknown, expirePush, tunnelFailure. Every step theorem was re-proved
+against the stronger `ChargeOf`/`Bounded` below; none was weakened.
+
+### Decision 6: item counts (spec, Rust, proofs)
+
+- Spec (`Http3EngineSpec.lean`, `Output`): `Capacity.lowerItems` (application
+  commands the lower queue holds) and `Capacity.upperItems` (notifications),
+  no defaults. `applicationItems` with `applicationItems_append`. `Bounded`
+  gains `applicationItems state.lower ≤ lowerItems` and
+  `state.upper.length ≤ upperItems`; `reserve` checks both on the retained
+  queue plus the plan, and `reserve_iff_bounded` still holds. `Floor` gains
+  `receiveItems ≤ upperItems` (`receiveItems = 2`: the field notice and the
+  tunnel notice); `withFloor` raises it. Mandatory commands need no item
+  count: each charges at least one unit of `mandatory`, so a queue full of
+  application descriptors never blocks a mandatory command (new example: one
+  application slot holding DATA, the owed Section Acknowledgment still fits,
+  a second DATA does not; and a DATA notice with charge room but no
+  notification slot waits). Re-proved: `withFloor_*`,
+  `advertised_delivery_fits` (now uses the floor's item part),
+  `feedbackTransfer_fits`, `drained_feedback_fits`, `startup_ready`,
+  `Draining.drained_bounded` (`applicationItems_drop`),
+  `Satisfiable.initial_bounded`. Fixture engines (`Instructions.engine`,
+  `Scalars.receiver`, `Streaming`'s receiver, `SatisfiableRuns.capacity`)
+  take item counts equal to their charge room, which changes none of their
+  steps (every item charges at least one).
+- Rust: `Capacity.lower_items`, `upper_items`; `Charge.application_items`,
+  `upper_items`, kept by `charge_command`, `notify`, `clear_lower`,
+  `drained`, the `plus_*` helpers and every charge literal; `reserve` checks
+  both. `fits` sizes the queues by items: `lower_items + mandatory <= LOWER`,
+  `upper_items <= UPPER`, and the floor `2 <= upper_items`. The charge no
+  longer sizes a queue. Tests: `refusals_say_why` (notification slots run
+  out with charge left; application slots run out while a mandatory open
+  is taken), `capacity_must_fit_and_meet_the_floor` (a 1 MiB application
+  budget and field_max 16384 fit `Http3<160, 64, 128>`).
+- Proofs: `Core.applicationItems`, `Core.upperItems`; `ChargeOf` and
+  `Within` gain both counts, `within_iff` holds; `Fits.lower/upper` are the
+  item sizes, with `lowerItems`, `upperItems` below 2^62. `command_core`,
+  `command_first_core`, `flush_core`, `notify_core` take the item part of
+  their fit; `lower_room` uses `length_le_items`. New: `items_cons`,
+  `items_snoc`, `length_le_items`, `items_lt`, `flush_items`,
+  `startup_items`, `items_reset`, `items_stop`, `reject_items`,
+  `rejected_items`, `fold_items`, `goaway_items`. The `plus_*` specs and the
+  row charge lemmas (`cancelled_charge`, `aborted_charge`,
+  `stopped_charge`, `rejected_charge`) pair each charge with its count.
+- Example engines: `Engine 1030 11 16` (client) and `Engine 110 27 16`
+  (server), was `… 16386`; `rust_supported` needs `16 ≤ UPPER`.
+- Numbers: the bench now uses field_max 16384 (upper charge 16386) with
+  `Http3<128, 64, 64>`: `size_of` 9464 bytes (Row 9, Lower 32, Upper 40,
+  Event 56). Before this round the same configuration needed 16386 `Upper`
+  slots, 655,440 bytes for that deque alone (40 × 16386, arithmetic from the
+  printed sizes). Per-DATA and per-HEADERS numbers wait for those paths.
+
+### Fable check of round 7: how it was handled
+
+1. `canGoaway_iff` and `sendGoaway_client` rest on `processed_false`,
+   `Unfilled.goawayFloor = 0` and `Unfilled.pushIds = []`: Fable asked for no
+   change this round. Recorded as open and owned by the brief steps that
+   create the state: 3b (request processing: `processed` in `row`, the
+   floor as a Rust field related to `acceptedFloor`, the two Rust checks in
+   `prepare_send_goaway`, `canGoaway_iff` with all six conjuncts, a witness
+   GOAWAY that leaves a processed row below the bound and is refused when
+   too small; also Astra HTTP3-H2) and 3e (push IDs: the client fold that
+   cancels pushes, `Unfilled.pushIds` replaced by a relation).
+
+### Astra findings
+
+All had verdicts from rounds 3 to 7. This round's work closes the item part
+of **HTTP3-D1** and **HTTP3-S3** (descriptor counts in `Bounded` and
+`reserve`, proved against Rust; mandatory work never needs an application
+slot) and brief correction 3 (queues sized in charge units). Still open
+from them: octets out of the descriptors (`Upper` and `Lower` carry no
+octets yet; DATA and fields arrive in 3b), finite recovery after polling
+(step 4 progress).
+
+### Gates (at the commit that adds this text)
+
+`lake build --wfail` of the whole package (5541 jobs); cargo test (29),
+clippy -D warnings, fmt, `cargo xtask aeneas core engine-http3` and
+`--check`; main's gate `cargo xtask verify engines/http3/verification`
+(`engine-http3-target/gate.sh`), record in `engine-http3-target/verify-runs/`
+names this worktree.
+
+### Rule slips
+
+Two no-op empty heredocs (`cat > file <<'X'` with nothing in it), each file
+deleted in the same command; nothing was run or written by them.
+
+## Next, in the brief's order
+
+1. **The rest of step 2.**
+   - Octets: `Http3<…>` takes owned ranges of provider buffers for DATA and
+     one fields arena from `new`. The HTTP/2 arena (`engines/http2/src/octets.rs`)
+     is on `rebuild/engine-http2` (1d8d184101), not in core or main: ask the
+     coordinator to move it to core before HTTP/3 uses it; do not write a
+     third arena. Octets then leave `Upper`/`Lower` charges' descriptors, and
+     the charge counts what the arena holds.
+   - Split `src/lib.rs` into `control.rs`, `receive.rs`, `send.rs`,
+     `qpack.rs`, `push.rs`, `close.rs` with `Transition` sub-enums, in one
+     commit with the proof renames.
+   - Constant-time row lookup (`find` scans today), the index carried from
+     `prepare` to `commit`.
+   - Every field the 25 missing constructors need in `Row`, `Http3`, `Rel`,
+     shrinking `Unfilled` (HTTP3-S1), and `rel_unique`.
+2. 3b request receive (DATA, HEADERS, sections; FIN with an incomplete
+   message; the DATA-first control run). The GOAWAY floor and `processed`
+   stop being vacuous here (Fable round-7 finding, Astra HTTP3-H2; see
+   above). Then 3c, 3d, 3e (push IDs: the client GOAWAY fold).
+3. Step 4: `write`, delete `Unfilled`, drop `Representable`, H3-1 progress,
+   `rust_obligations`.
+4. Step 5: `StreamingObligations` with the SETTINGS size cap.
+
+Open, unchanged: correction 6 (`idempotent_empty`) until 3b stores request
+fields; round 5 item 3 (`clientRequests`, `processed`) until 3b/3c; the
+stronger `supports` (declared machine limits), now possible with the item
+counts. Not witnessed yet: a client's GOAWAY and a GOAWAY that rejects
+nothing (both proved; one-step additions to `goaway_run`).
+
+## Round 7 (record)
 
 Commits:
 - 0d65b9bbe7: Fable finding on round 6 (below): `prepare_unfit`,
@@ -171,7 +308,7 @@ Two no-ops, each removed at once, nothing run or written by them: an inline
 (`cat > file <<'EOF'` with nothing in it, the file deleted in the same
 command).
 
-## Next, in the brief's order
+### Round 7 next list (record; item 1 started in round 8)
 
 1. **Step 2, storage and layout** (decision 6: item counts in
    `Output.Capacity`, `lowerItems`/`upperItems`, in `Bounded` and

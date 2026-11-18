@@ -97,11 +97,13 @@ theorem read_stopped_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiate
   have ap : Output.applicationCharge [Http3Engine.Lower.stop 0 .noError] = 0 := rfl
   have fl := floor.1
   unfold Output.startupCharge at fl
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hl, ap]; exact Nat.zero_le _
   · rw [hl, m, hd]; split <;> omega
   · rw [hu]; simp
   · rw [ho]; simp [Http3Engine.outstandingStorage]
+  · rw [hl]; simp [Output.applicationItems, Output.Mandatory]
+  · rw [hu]; simp
 
 theorem request_rejected_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiated) (d : Bool)
     {cap : Output.Capacity} (floor : Output.Floor c cap) : Output.Bounded cap (requestRejected c n d) := by
@@ -111,14 +113,18 @@ theorem request_rejected_bounded {c : Http3Engine.Config} (n : Http3Engine.Negot
   have ap : Output.applicationCharge [Http3Engine.Lower.stop 0 .noError, .reset 0 .requestRejected] = 0 := rfl
   have up : ([Http3Engine.Upper.cancelled 0 .requestRejected true].map Output.upper).sum = 1 := rfl
   have fl := floor.1
-  have fu := floor.2
+  have fu := floor.2.1
+  have fi := floor.2.2
   unfold Output.startupCharge at fl
   unfold Output.receiveCharge at fu
-  refine ⟨?_, ?_, ?_, ?_⟩
+  unfold Output.receiveItems at fi
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hl, ap]; exact Nat.zero_le _
   · rw [hl, m, hd]; split <;> omega
   · rw [hu, up]; omega
   · rw [ho]; simp [Http3Engine.outstandingStorage]
+  · rw [hl]; simp [Output.applicationItems, Output.Mandatory]
+  · rw [hu]; simp; omega
 
 /-- The server run up to the client's request stream `0`: `new`, the control
 stream, and the request stream. Every event is taken by `handle`, the engine
@@ -215,8 +221,8 @@ theorem cancel_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
 
 /-- The example server stops reading request `0` and rejects it. It
 advertises no dynamic table, so nothing is owed on the decoder stream. -/
-theorem example_cancel_run : ∃ (s s1 s2 s3 : Engine 110#usize 27#usize 16386#usize),
-    Http3.new 110#usize 27#usize 16386#usize exampleServerConfig noSetup = ok (some s) ∧
+theorem example_cancel_run : ∃ (s s1 s2 s3 : Engine 110#usize 27#usize 16#usize),
+    Http3.new 110#usize 27#usize 16#usize exampleServerConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
       .Drain 2#u64 0#u64, .PeerOpen 0#u64] s1 ∧
     Http3.handle s1 (.StopReading 0#u64) = ok (.Ok (), s2) ∧
@@ -256,9 +262,9 @@ theorem exampleTableServerConfig_rel : ConfigRel exampleTableServerConfig tableS
     simp [Http3Engine.Examples.config, tableServerConfig, serverConfig, exampleTableServerConfig,
       exampleServerConfig]
 
-theorem example_table_server_new : ∃ s : Engine 110#usize 27#usize 16386#usize,
-    Http3.new 110#usize 27#usize 16386#usize exampleTableServerConfig noSetup = ok (some s) := by
-  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := 110#usize) (LOWER := 27#usize) (UPPER := 16386#usize)
+theorem example_table_server_new : ∃ s : Engine 110#usize 27#usize 16#usize,
+    Http3.new 110#usize 27#usize 16#usize exampleTableServerConfig noSetup = ok (some s) := by
+  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := 110#usize) (LOWER := 27#usize) (UPPER := 16#usize)
     exampleTableServerConfig_rel Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered
   cases o with
   | some s => exact ⟨s, ho⟩
@@ -268,19 +274,21 @@ theorem example_table_server_new : ∃ s : Engine 110#usize 27#usize 16386#usize
     refine ⟨?_, ?_, ?_, ?_⟩
     · simp [ScalarValid, tableServerConfig, serverConfig, Http3Engine.Examples.config]
     · exact ⟨by decide, by decide, by decide, by decide⟩
-    · refine ⟨?_, ?_⟩
+    · refine ⟨?_, ?_, ?_⟩
       · simp [Output.startupCharge, capacity, exampleTableServerConfig, exampleServerConfig, tableServerConfig]
       · simp only [Output.receiveCharge, capacity, exampleTableServerConfig, exampleServerConfig]
         decide
-    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+      · simp only [Output.receiveItems, capacity, exampleTableServerConfig, exampleServerConfig]
+        decide
+    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 /-- The table server stops reading request `0`: STOP_SENDING with
 H3_NO_ERROR and a Stream Cancellation owed on the decoder stream (the
 `abandon` branch, one more mandatory unit); then it rejects the request:
 RESET_STREAM with H3_REQUEST_REJECTED, no second STOP_SENDING, one notice,
 and no second Stream Cancellation. -/
-theorem example_table_cancel_run : ∃ (s s1 s2 s3 : Engine 110#usize 27#usize 16386#usize),
-    Http3.new 110#usize 27#usize 16386#usize exampleTableServerConfig noSetup = ok (some s) ∧
+theorem example_table_cancel_run : ∃ (s s1 s2 s3 : Engine 110#usize 27#usize 16#usize),
+    Http3.new 110#usize 27#usize 16#usize exampleTableServerConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
       .Drain 2#u64 0#u64, .PeerOpen 0#u64] s1 ∧
     Http3.handle s1 (.StopReading 0#u64) = ok (.Ok (), s2) ∧
