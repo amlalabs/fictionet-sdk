@@ -2896,6 +2896,24 @@ def IcmpRoute (cfg : Config) (s : Machine) (o : IcmpOutgoing)
     connected4 cfg o.source o.destination = true) ∧
   (o.ipv6 = false → thisNetwork4 o.destination = false ∧ loopback4 o.destination = false)
 
+/-- The octets after the message's 8-octet header (type, code, checksum and
+the 32-bit second word; RFC 792, RFC 4443 2.1), as the message carries them:
+an Echo's data, an error's invoking packet. A Timestamp gives its three
+timestamps; an Information message nothing; a message of another type
+carries its second word with its body, which this drops. -/
+def IcmpMessage.body : IcmpMessage → List UInt8
+  | .v4 (.echoReply _ _ _ d) | .v4 (.echo _ _ _ d) => d
+  | .v4 (.destinationUnreachable _ _ q) | .v4 (.sourceQuench _ q) | .v4 (.redirect _ _ q)
+  | .v4 (.timeExceeded _ q) | .v4 (.parameterProblem _ _ q) => q
+  | .v4 (.timestamp _ _ _ a b c) | .v4 (.timestampReply _ _ _ a b c) =>
+      natBytes 4 a.toNat ++ natBytes 4 b.toNat ++ natBytes 4 c.toNat
+  | .v4 (.informationRequest ..) | .v4 (.informationReply ..) => []
+  | .v4 (.unknown _ _ rest) => rest.drop 4
+  | .v6 (.destinationUnreachable _ q) | .v6 (.packetTooBig _ q) | .v6 (.timeExceeded _ q)
+  | .v6 (.parameterProblem _ _ q) => q
+  | .v6 (.echoRequest _ _ _ d) | .v6 (.echoReply _ _ _ d) => d
+  | .v6 (.otherError _ _ rest) | .v6 (.otherInformational _ _ rest) => rest.drop 4
+
 def IcmpOutgoing.request (o : IcmpOutgoing) (payload : List UInt8) : Send :=
   { ipv6 := o.ipv6, source := o.source, destination := o.destination
     protocol := if o.ipv6 then 58 else 1
@@ -3031,7 +3049,10 @@ inductive Message where
   | linkFailure (report : StackBoundary.LinkFailure)
   | tick (now : Nat)
   | send (request : Send)
-  | emitIcmp (payload : List UInt8) (packets : List (List UInt8))
+  /-- Send the oldest waiting ICMP message. The encoded body, the
+  Identification and the fragment partition are the engine's choices, so
+  they are not part of the request; the transitions bind them. -/
+  | emitIcmp
   | probe (request : Send) (mtu : Nat)
   /-- The transport reports a port with no listener. The packet and link
   metadata are the original receive event, never a newly manufactured quote. -/
@@ -3117,7 +3138,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (fits : bytes.length ≤ emtuS4 cfg s o.source o.destination o.tos)
       (fresh : FreshId s (o.request payload) bytes)
       (route : IcmpRoute cfg s o hop routes) :
-      Transition cfg s (.emitIcmp payload [bytes])
+      Transition cfg s .emitIcmp
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], icmpTransmitted := rest
           recent := remember cfg s (o.request payload) bytes, routes := routes
@@ -3127,7 +3148,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (encoded : IcmpEncoded o payload) (fragment : o.fragment = true)
       (fragments : Fragments4 cfg s (o.request payload) id packets)
       (route : IcmpRoute cfg s o hop routes) :
-      Transition cfg s (.emitIcmp payload packets)
+      Transition cfg s .emitIcmp
         { s with
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩)
           icmpTransmitted := rest, routes := routes
@@ -3139,7 +3160,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (fits : bytes.length ≤ emtuS6 cfg s o.source o.destination)
       (credit : o.error6 = true → 1000 ≤ s.errorSendCredit)
       (route : IcmpRoute cfg s o hop routes) :
-      Transition cfg s (.emitIcmp payload [bytes])
+      Transition cfg s .emitIcmp
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], icmpTransmitted := rest
           routes := routes, sent := s.record cfg true [bytes]
@@ -3150,17 +3171,19 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (large : emtuS6 cfg s o.source o.destination < 40 + payload.length)
       (fragments : Fragments6 cfg s (o.request payload) id packets)
       (route : IcmpRoute cfg s o hop routes) :
-      Transition cfg s (.emitIcmp payload packets)
+      Transition cfg s .emitIcmp
         { s with
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩)
           icmpTransmitted := rest, routes := routes
           recent := s.recent ++ [(Key.v6 o.source o.destination id, s.now + max cfg.mdl 60000)]
           sent := s.record cfg true packets }
-  | emitIcmpNoRoute (s o rest payload packets)
+  /-- No next hop: the message goes back up refused, as the request it
+  stands for with the message's body (`IcmpMessage.body`) as its payload. -/
+  | emitIcmpNoRoute (s o rest)
       (head : s.icmpTransmitted = o :: rest)
       (missing : ¬ ∃ hop routes, IcmpRoute cfg s o hop routes) :
-      Transition cfg s (.emitIcmp payload packets)
-        ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload)))
+      Transition cfg s .emitIcmp
+        ({ s with icmpTransmitted := rest }.emit (.refused (o.request o.message.body)))
   | probe4 (s req mtu bytes hop routes) (family : req.ipv6 = false)
       (allowed : ProbeSendable cfg s req mtu) (emits : Emits4 s req bytes)
       (fresh : FreshId s req bytes)
