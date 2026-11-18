@@ -99,6 +99,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustSettings
 @[default_target] lean_lib IpRustStarts
 @[default_target] lean_lib IpRustValid
+@[default_target] lean_lib IpRustOptions
 @[default_target] lean_lib IpRustRun
 
 -- Reassembly slot update and history release as they were before they used
