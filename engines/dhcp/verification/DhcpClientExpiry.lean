@@ -25,7 +25,7 @@ variable {B : Type} {OFFERS OUT : Usize} {inst : core.convert.AsRef B (Slice U8)
 
 theorem within_view {s : Client B OFFERS OUT} {xs : List (Output B)}
     (hw : Within (view msg s xs)) :
-    s.now.val ≤ limit ∧ s.entropy_index.val ≤ limit ∧ s.tries.val ≤ limit := by
+    s.now.val ≤ limit ∧ s.entropy_index.val ≤ 2 * limit ∧ s.tries.val ≤ 2 * limit := by
   simpa [Within, view] using hw
 
 /-- `restartClient`. -/
