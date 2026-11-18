@@ -25,7 +25,10 @@ fn main() {
         return;
     }
     println!();
-    println!("Instructions per message by layer (user space, both hosts):");
+    println!(
+        "Instructions per message by layer ({}, both hosts):",
+        fictionet_bench_support::Counter::WHAT
+    );
     for row in rows.iter() {
         println!("  {row}");
     }

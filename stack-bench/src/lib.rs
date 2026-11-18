@@ -108,7 +108,15 @@ impl<L> Counted<L> {
 
 /// The user-space instructions one start and stop of a counter counts,
 /// with nothing between them.
+///
+/// Only Linux's counter splits a message by layer: it counts this
+/// thread's user space alone, so a start and stop costs the same few
+/// instructions each time. On macOS each is a system call whose kernel
+/// work is counted too and varies, so there it gives `None` and no split.
 pub fn toggle_cost() -> Option<f64> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
     let counter = Counter::open()?;
     let times = 10_000;
     for _ in 0..times {
