@@ -1299,8 +1299,14 @@ cryptographic context and negotiate the protocol version"; section 4.1.4;
 the HRR and SH columns of the section 4.2 table). The receive checks let an
 unknown extension type the client sent pass (`placements` has no row for
 it), so without this clause the engine could echo one. A HelloRetryRequest
-is sent only when the handshake stays open after it (`RetryOpen`).
-RFC 8446 sections 4.1.1, 4.1.3, 4.1.4, 4.2 and 4.2.3. -/
+is sent only when the handshake stays open after it (`RetryOpen`). A
+ServerHello's group has every client share for it valid: sections 4.2.8.1
+and 4.2.8.2 ("Peers MUST validate each other's public key"), and section
+4.2.8 lets a server proceed without checking that the client sent one share
+per group, so the share the client agrees with is not fixed by the
+ServerHello; the agreement check in `ServerChecks` reads only the first.
+RFC 8446 sections 4.1.1, 4.1.3, 4.1.4, 4.2, 4.2.3, 4.2.8, 4.2.8.1 and
+4.2.8.2. -/
 def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sh : ServerHello) : Prop :=
   sh.legacyVersion = 0x0303 ∧ sh.cipherSuite ∈ cfg.suites ∧
@@ -1308,8 +1314,10 @@ def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
     (∀ g, ExtIs w sh.exts 51 (.selectedGroup g) → g ∈ cfg.groups) ∧ RetryOpen w k cfg c
    else sh.random = k.fresh c.randomCounter 32 ∧
     ∀ entry, selectedShare w sh = some entry → entry.group ∈ cfg.groups ∧
-      ∃ secret, (entry.group, secret) ∈ c.localShares ∧
+      (∃ secret, (entry.group, secret) ∈ c.localShares ∧
         k.publicKey entry.group secret = entry.keyExchange) ∧
+      ∀ ks, ExtIs w (helloOf c).exts 51 (.shares ks) → ∀ e ∈ ks, e.group = entry.group →
+        k.validPublic e.group e.keyExchange = true) ∧
   (∀ e ∈ sh.exts, if sh.random = w.retryRandom then
     (e.etype = 43 ∨ e.etype = 44 ∨ e.etype = 51) ∧ Tls.ExtBodyValid .hrr e.etype e.data
    else (e.etype = 43 ∨ e.etype = 51 ∨ e.etype = 41) ∧ Tls.ExtBodyValid .sh e.etype e.data)
@@ -1622,7 +1630,11 @@ def SenderChecks (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
   | .serverHello sh => SentServerHello w k cfg c sh ∧
       (cfg.alpn ≠ [] → ∀ names, ExtIs w (helloOf c).exts 16 (.protocols names) →
         ∃ protocol ∈ names, protocol ∈ cfg.alpn)
+  /- RFC 8446 sections 4.2 and 4.3.1: only extensions with a valid
+  EncryptedExtensions body (the EE column of the section 4.2 table). The
+  receive checks let an unknown type the client sent pass. -/
   | .encryptedExtensions es =>
+      (∀ e ∈ es, Tls.ExtBodyValid .ee e.etype e.data) ∧
       (∀ ns, ExtIs w es 16 (.protocols ns) → ∀ n ∈ ns, n ∈ cfg.alpn) ∧
       (Has (helloOf c).exts 10 → ∀ group, cfg.groups.head? = some group →
         ¬ offered w (helloOf c) group → ExtIs w es 10 (.groups cfg.groups)) ∧
