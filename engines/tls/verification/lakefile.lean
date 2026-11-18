@@ -206,8 +206,14 @@ package tlsSpec where
 -- Spec done check 2: every own message of a run meets Tls.SentHandshakeEventOk.
 @[default_target] lean_lib TlsSentEventsRun
 
+-- The receive-side twin of CommitPoint: where a peer message was checked.
+@[default_target] lean_lib TlsReceivePoint
+
 -- LabeledRun.sentEventsOk on cvRun, retryRun, ticketRun and certRun.
 @[default_target] lean_lib TlsSentEventsExample
 
 -- A client Certificate in the main handshake: mainAuthRun.
 @[default_target] lean_lib TlsMainAuthExample
+
+-- A received Finished checked against the run's keys: cvRun, mainAuthRun.
+@[default_target] lean_lib TlsReceivePointExample

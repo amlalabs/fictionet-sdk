@@ -45,6 +45,7 @@ theorem exampleFacts_certificates {cfg : Config} (none_ : cfg.credentials = [])
     CertificateEnvironment crypto cfg env where
   owns cred mem := by rw [none_] at mem; cases mem
   available cred mem := by rw [none_] at mem; cases mem
+  validChain cred mem := by rw [none_] at mem; cases mem
   signerKeyParameters _ := by simp [facts, exampleFacts, crypto]
   usesSha1 _ := by simp [facts, exampleFacts, crypto]
   signingAllowed _ _ _ := by simp [facts, exampleFacts]
@@ -58,7 +59,8 @@ secret it held before its main Finished, and the client application traffic
 secret it holds after the handshake (RFC 8446 section 7.1 derives them; the
 protocol takes them as inputs). -/
 def cvKeysEnvironment : Tls.HandshakeEnvironment :=
-  { cvEnvironment with keys := ⟨pAfterFinished.clientHandshakeSecret, [], fun _ => finishedBytes⟩ }
+  { cvEnvironment with keys := ⟨pAfterFinished.clientHandshakeSecret, pAfterVerify.serverHandshakeSecret,
+      fun _ => finishedBytes⟩ }
 
 /-- `LabeledRun.sentEventsOk` on `cvRun`: in `cvKeysEnvironment`, which
 meets every hypothesis, every message the client logged by step 10 (its
@@ -100,6 +102,20 @@ theorem cvRun_sentEventsOk :
       rcases m with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | m
       all_goals try (simp [SendsFinished, cvInputs, postInputs] at sends; done)
       all_goals rfl
+    · -- the server's Finished, received at step 6
+      intro m i v lt le lt' at_ _
+      have running : ∀ j, (r.states j).failed = false := fun j => by
+        rw [states]; unfold postStates; split <;> rfl
+      obtain ⟨before, after⟩ :=
+        r.serverFinishedStep (v := v) lt le lt' at_ (running m) (running (m + 1))
+      simp only [states] at before after ⊢
+      rcases m with _ | _ | _ | _ | _ | _ | _ | m
+      all_goals try (exact absurd after (by decide))
+      · simp [baseHandshakeKey, handshakeSecretOf, side, cvKeysEnvironment, postStates, Side.peer]
+      · exfalso
+        rcases m with _ | _ | _ | m
+        all_goals first | exact absurd before (by decide) | omega
+    · exact r.clientPeerApplication side _ 10
   have step := r.labeled 9
   rw [input] at step
   have events := step.flight_events (fun _ h => by simp at h)
@@ -107,11 +123,14 @@ theorem cvRun_sentEventsOk :
     rw [r.trace_succ, hist_pushAll, events]
     simp [messageEvent, side]
   have agrees := cvEnvironment_agrees.withKeys
-    ⟨pAfterFinished.clientHandshakeSecret, [], fun _ => finishedBytes⟩
+    ⟨pAfterFinished.clientHandshakeSecret, pAfterVerify.serverHandshakeSecret,
+      fun _ => finishedBytes⟩
   have signing := cvEnvironment_signing.withKeys
-    ⟨pAfterFinished.clientHandshakeSecret, [], fun _ => finishedBytes⟩
+    ⟨pAfterFinished.clientHandshakeSecret, pAfterVerify.serverHandshakeSecret,
+      fun _ => finishedBytes⟩
   have certs := cvEnvironment_certificates.withKeys
-    ⟨pAfterFinished.clientHandshakeSecret, [], fun _ => finishedBytes⟩
+    ⟨pAfterFinished.clientHandshakeSecret, pAfterVerify.serverHandshakeSecret,
+      fun _ => finishedBytes⟩
   exact ⟨r, hr, keys, mem, fun i e at_ own =>
     r.sentEventsOk limits cvKeysEnvironment agrees signing certs keys at_ own⟩
 
@@ -137,10 +156,12 @@ theorem retryRun_sentEventsOk :
   obtain ⟨r, hr⟩ := retryRun.labeled
   have limits : PskLimits config := fun p m => by simp [config] at m
   have input : ∀ m, r.inputs m = retryInputs m := fun m => congrArg (fun x => x.inputs m) hr
+  have states : ∀ m, r.states m = retryStates m := fun m => congrArg (fun x => x.states m) hr
   have keys : KeysAgree retryCodec crypto config retryEnvironment r 4 :=
-    r.keysAgree_of_noFinished _ _ fun m v lt h => by
+    r.keysAgree_of_noFinished _ _ (fun m v lt h => by
       rw [input] at h
-      rcases m with _ | _ | _ | _ | m <;> simp [SendsFinished, retryInputs] at h
+      rcases m with _ | _ | _ | _ | m <;> simp [SendsFinished, retryInputs] at h)
+      fun _ _ at_ => r.noServerFinished (by rw [states]; rfl) (by rw [states]; decide) at_
   have step := r.labeled 3
   rw [input] at step
   have mem : (⟨false, .clientHello secondHello⟩ : Tls.HandshakeEvent) ∈ hist (r.trace 4) := by
@@ -186,6 +207,12 @@ theorem ticketRun_sentEventsOk :
       · rw [states]
         simp [baseHandshakeKey, handshakeSecretOf, finishedEnvironment, server, ticketStates]
     · exact r.serverApplication server _ 5
+    all_goals
+      intro _ _ _ _ _ _ at_ _
+      have running : (r.states 5).failed = false := by
+        rw [states]; simp only [ticketStates, pskTicketed, commit_failed, bumpWrite]
+        split <;> exact pskFinishedIs.1
+      exact (r.noClientFinished running (by rw [states]; decide) at_).elim
   have step := r.labeled 3
   rw [input] at step
   have mem : (⟨true, .finished finishedBytes⟩ : Tls.HandshakeEvent) ∈ hist (r.trace 5) := by
@@ -216,10 +243,14 @@ theorem certRun_sentEventsOk :
   have limits : PskLimits certConfig := fun p m => by
     simp [certConfig, serverConfig, config] at m
   have input : ∀ m, r.inputs m = certInputs m := fun m => congrArg (fun x => x.inputs m) hr
+  have states : ∀ m, r.states m = certStates m := fun m => congrArg (fun x => x.states m) hr
   have keys : KeysAgree retryCodec crypto certConfig certEnvironment r 6 :=
-    r.keysAgree_of_noFinished _ _ fun m v lt h => by
+    r.keysAgree_of_noFinished _ _ (fun m v lt h => by
       rw [input] at h
-      rcases m with _ | _ | _ | _ | _ | _ | m <;> simp [SendsFinished, certInputs] at h
+      rcases m with _ | _ | _ | _ | _ | _ | m <;> simp [SendsFinished, certInputs] at h)
+      fun _ _ at_ => r.noClientFinished (by
+        rw [states]; simp only [certStates, certVerified, commit_failed, bumpWrite]
+        split <;> exact certCertifiedIs.1) (by rw [states]; decide) at_
   have step := r.labeled 5
   rw [input] at step
   have mem : (⟨true, .certificateVerify certVerify⟩ : Tls.HandshakeEvent) ∈ hist (r.trace 6) := by
