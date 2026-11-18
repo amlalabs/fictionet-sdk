@@ -3,7 +3,9 @@
 /// An IPv4 or IPv6 address, as the number its bytes spell big-endian.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Address {
+    /// An IPv4 address.
     V4(u32),
+    /// An IPv6 address.
     V6(u128),
 }
 
@@ -17,7 +19,8 @@ pub struct Prefix {
 
 impl Prefix {
     /// The prefix, or `None` when `length` is longer than the address.
-    pub fn new(address: Address, length: u8) -> Option<Self> {
+    #[must_use]
+    pub const fn new(address: Address, length: u8) -> Option<Self> {
         let width = match address {
             Address::V4(_) => 32,
             Address::V6(_) => 128,
@@ -36,7 +39,7 @@ impl Prefix {
 /// extension headers, source routes, fragments, checksums and what the
 /// packet carries never change the answer: the network routes on the outer
 /// destination alone. Checking the rest is the receiving host's IP layer.
-pub(super) fn destination(bytes: &[u8]) -> Option<Address> {
+pub(super) const fn destination(bytes: &[u8]) -> Option<Address> {
     let length = bytes.len();
     if length == 0 {
         return None;
@@ -53,7 +56,7 @@ pub(super) fn destination(bytes: &[u8]) -> Option<Address> {
 
 /// RFC 791 section 3.1: the header length is at least 20 bytes and at most
 /// the total length, which is the packet's length.
-fn ipv4(bytes: &[u8]) -> Option<Address> {
+const fn ipv4(bytes: &[u8]) -> Option<Address> {
     let length = bytes.len();
     if length < 20 {
         return None;
@@ -80,7 +83,7 @@ fn ipv4(bytes: &[u8]) -> Option<Address> {
 
 /// RFC 8200 section 3: a 40-byte fixed header, then exactly the payload
 /// length.
-fn ipv6(bytes: &[u8]) -> Option<Address> {
+const fn ipv6(bytes: &[u8]) -> Option<Address> {
     let length = bytes.len();
     if length < 40 {
         return None;

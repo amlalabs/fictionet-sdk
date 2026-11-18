@@ -6,12 +6,15 @@ use crate::{Table, table::Fold};
 /// The packet number space of an acknowledgment or timer.
 #[derive(Clone, Copy)]
 pub enum Space {
+    /// Initial packets.
     Initial,
+    /// Handshake packets.
     Handshake,
+    /// 0-RTT and 1-RTT packets.
     Application,
 }
 
-fn is_application(space: Space) -> bool {
+const fn is_application(space: Space) -> bool {
     matches!(space, Space::Application)
 }
 
@@ -23,7 +26,8 @@ pub struct Config {
 
 impl Config {
     /// Reject a zero timer resolution.
-    pub fn new(initial_rtt: u64, granularity: u64) -> Option<Self> {
+    #[must_use]
+    pub const fn new(initial_rtt: u64, granularity: u64) -> Option<Self> {
         if granularity == 0 {
             return None;
         }
@@ -45,20 +49,34 @@ impl Default for Config {
 
 /// The two optional ACK-delay policies from RFC 9002 section 5.3.
 pub struct Choice {
+    /// Treat the ACK delay of an Initial ACK as zero.
     pub ignore_initial_delay: bool,
+    /// Before the handshake is confirmed, leave the smoothed RTT and its
+    /// variation unchanged when the ACK delay would take a sample below the
+    /// minimum RTT.
     pub skip_undercut: bool,
 }
 
 /// Transmission facts retained by the engine in one packet number space.
 pub struct Packet {
+    /// The path the packet was sent on.
     pub path: u64,
+    /// When it was sent, in milliseconds.
     pub sent_at: u64,
+    /// Whether it is ack-eliciting.
     pub eliciting: bool,
 }
 
 /// One ACK frame's facts and the sent packets it newly acknowledges.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "four independent RFC 9002 facts about one ACK; the QUIC engines fill them"
+)]
 pub struct Ack<'a, const N: usize> {
+    /// The packet number space the ACK acknowledges.
     pub space: Space,
+    /// The path a sample must come from: the largest acknowledged packet
+    /// gives a sample only if it was sent on this path.
     pub path: u64,
     /// The frame's Largest Acknowledged field.
     pub largest: u64,
@@ -67,13 +85,22 @@ pub struct Ack<'a, const N: usize> {
     /// first time. The engine finds them once while walking the ACK ranges
     /// against its sent history and removing them.
     pub newly: &'a Table<u64, Packet, N>,
+    /// When the ACK arrived, in milliseconds.
     pub received_at: u64,
+    /// When the engine processed it, in milliseconds.
     pub processed_at: u64,
+    /// Whether processing waited for decryption keys. Before the handshake
+    /// is confirmed, the sample then ends at `received_at`, not
+    /// `processed_at`.
     pub delayed_for_keys: bool,
+    /// Whether the handshake is confirmed.
     pub confirmed: bool,
     /// The decoded ACK delay in milliseconds, retaining wide scaled values.
     pub delay: u128,
+    /// The peer's `max_ack_delay` in milliseconds. Once the handshake is
+    /// confirmed, the ACK delay used is at most this.
     pub max_ack_delay: u64,
+    /// Whether this endpoint is the client.
     pub client: bool,
     /// A client knows the server has completed address validation.
     pub peer_validated: bool,
@@ -119,9 +146,8 @@ fn sample<const N: usize>(ack: &Ack<'_, N>, acknowledged: &Acknowledged) -> Opti
     if !acknowledged.eliciting {
         return None;
     }
-    let top = match &acknowledged.top {
-        Some(top) => top,
-        None => return None,
+    let Some(top) = &acknowledged.top else {
+        return None;
     };
     if top.number != ack.largest {
         return None;
@@ -155,13 +181,13 @@ fn used_delay(choice: &Choice, space: Space, confirmed: bool, delay: u128, cap: 
         return 0;
     }
     if confirmed {
-        minimum(delay, cap as u128)
+        minimum(delay, u128::from(cap))
     } else {
         delay
     }
 }
 
-fn adjusted_value(sample: u64, gap: u64, delay: u128) -> u64 {
+const fn adjusted_value(sample: u64, gap: u64, delay: u128) -> u64 {
     if delay <= gap as u128 {
         sample - delay as u64
     } else {
@@ -171,13 +197,14 @@ fn adjusted_value(sample: u64, gap: u64, delay: u128) -> u64 {
 
 impl Quic {
     /// Start a fresh path, using 333 ms or a remembered same-network RTT.
-    pub fn new(cfg: &Config) -> Self {
+    #[must_use]
+    pub const fn new(cfg: &Config) -> Self {
         Self {
             sampled: false,
             latest: 0,
             minimum: 0,
             smoothed: cfg.initial_rtt,
-            variation: ((cfg.initial_rtt as u128 + 1) / 2) as u64,
+            variation: (cfg.initial_rtt as u128).div_ceil(2) as u64,
             count: 0,
         }
     }
@@ -199,17 +226,17 @@ impl Quic {
             before.variation = sample / 2;
             return before;
         }
-        before.minimum = minimum(before.minimum as u128, sample as u128) as u64;
+        before.minimum = minimum(u128::from(before.minimum), u128::from(sample)) as u64;
         let used = used_delay(choice, space, confirmed, delay, cap);
         let gap = sample - before.minimum;
-        if !confirmed & choice.skip_undercut & (used > gap as u128) {
+        if !confirmed & choice.skip_undercut & (used > u128::from(gap)) {
             return before;
         }
         let value = adjusted_value(sample, gap, used);
         Self::average(before, value)
     }
 
-    fn average(mut before: Self, value: u64) -> Self {
+    const fn average(mut before: Self, value: u64) -> Self {
         let difference = if before.smoothed < value {
             value - before.smoothed
         } else {
@@ -244,6 +271,7 @@ impl Quic {
     }
 
     /// Admit a sample from actual ACK history and apply the validation-aware reset.
+    #[must_use]
     pub fn receive<const N: usize>(before: Self, choice: &Choice, ack: &Ack<'_, N>) -> Self {
         let acknowledged = ack.newly.fold(
             &Newly,
@@ -268,19 +296,22 @@ impl Quic {
     }
 
     /// Discarding Initial or Handshake keys shows progress: clear the backoff.
-    pub fn discard_keys(mut before: Self) -> Self {
+    #[must_use]
+    pub const fn discard_keys(mut before: Self) -> Self {
         before.count = 0;
         before
     }
 
     /// Refresh the minimum from the engine's newest actual RTT observation.
-    pub fn refresh_minimum(mut before: Self, newest: u64) -> Self {
+    #[must_use]
+    pub const fn refresh_minimum(mut before: Self, newest: u64) -> Self {
         before.minimum = newest;
         before
     }
 
     /// The latest unadjusted sample, once one has been admitted.
-    pub fn latest_rtt(&self) -> Option<u64> {
+    #[must_use]
+    pub const fn latest_rtt(&self) -> Option<u64> {
         if self.sampled {
             Some(self.latest)
         } else {
@@ -289,7 +320,8 @@ impl Quic {
     }
 
     /// The unadjusted minimum, once a sample has been admitted.
-    pub fn minimum_rtt(&self) -> Option<u64> {
+    #[must_use]
+    pub const fn minimum_rtt(&self) -> Option<u64> {
         if self.sampled {
             Some(self.minimum)
         } else {
@@ -298,17 +330,20 @@ impl Quic {
     }
 
     /// The moving average, or the initial estimate before the first sample.
-    pub fn smoothed_rtt(&self) -> u64 {
+    #[must_use]
+    pub const fn smoothed_rtt(&self) -> u64 {
         self.smoothed
     }
 
     /// The moving deviation used by loss detection and PTO.
-    pub fn rtt_variation(&self) -> u64 {
+    #[must_use]
+    pub const fn rtt_variation(&self) -> u64 {
         self.variation
     }
 
     /// Retain every backoff distinguishable before a representable idle deadline.
-    pub fn expire(mut before: Self) -> Self {
+    #[must_use]
+    pub const fn expire(mut before: Self) -> Self {
         if before.count < 64 {
             before.count += 1;
         }
@@ -316,17 +351,19 @@ impl Quic {
     }
 
     /// The unbacked period for recovery observers and persistent-congestion rules.
+    #[must_use]
     pub fn base_pto(&self, cfg: &Config, space: Space, confirmed: bool, cap: u64) -> u128 {
-        let base =
-            self.smoothed as u128 + maximum(4 * self.variation as u128, cfg.granularity as u128);
+        let base = u128::from(self.smoothed)
+            + maximum(4 * u128::from(self.variation), u128::from(cfg.granularity));
         let application = matches!(space, Space::Application);
         if application & confirmed {
-            return base + cap as u128;
+            return base + u128::from(cap);
         }
         base
     }
 
     /// Return an exact pre-idle probe deadline or the connection's idle expiry.
+    #[must_use]
     pub fn pto(
         &self,
         cfg: &Config,
@@ -344,14 +381,15 @@ impl Quic {
             return TimerOutcome::Lifetime(idle);
         }
         let factor = 1u128 << self.count;
-        let room = (idle - start - 1) as u128;
+        let room = u128::from(idle - start - 1);
         if base > room / factor {
             return TimerOutcome::Lifetime(idle);
         }
-        TimerOutcome::Deadline((start as u128 + base * factor) as u64)
+        TimerOutcome::Deadline((u128::from(start) + base * factor) as u64)
     }
 
     /// Preserve loss-timer priority, then select the earliest eligible space.
+    #[must_use]
     pub fn arm(
         &self,
         cfg: &Config,
@@ -379,7 +417,15 @@ impl Quic {
 
 /// An eligible space's probe deadline or the connection's idle expiry.
 pub enum ArmOutcome {
-    Deadline { space: Space, time: u64 },
+    /// The earliest probe deadline among the eligible spaces.
+    Deadline {
+        /// The space whose probe fires first.
+        space: Space,
+        /// When it fires, in milliseconds.
+        time: u64,
+    },
+    /// No eligible space has a probe before the idle deadline, which is at
+    /// this time.
     Lifetime(u64),
 }
 
@@ -423,11 +469,12 @@ impl Fold<Space, u64, Option<ArmOutcome>> for Arm<'_> {
 }
 
 /// Decode a valid QUIC ACK delay without narrowing its scaled value.
-pub fn decode_ack_delay(exponent: u8, field: u64) -> Option<u128> {
+#[must_use]
+pub const fn decode_ack_delay(exponent: u8, field: u64) -> Option<u128> {
     if exponent > 20 {
         return None;
     }
-    if field >= 4611686018427387904 {
+    if field >= 4_611_686_018_427_387_904 {
         return None;
     }
     Some((field as u128 * (1u128 << exponent)) / 1000)
@@ -599,7 +646,7 @@ mod tests {
         }
         assert!(matches!(
             state.pto(&cfg, Space::Initial, false, 0, u64::MAX, 0),
-            TimerOutcome::Deadline(18032412907991465984)
+            TimerOutcome::Deadline(18_032_412_907_991_465_984)
         ));
         state = Quic::expire(state);
         assert!(matches!(
@@ -667,11 +714,11 @@ mod tests {
     fn acknowledgment_delay_keeps_valid_wide_values_and_rejects_invalid_fields() {
         assert!(Config::new(333, 0).is_none());
         assert_eq!(
-            decode_ack_delay(20, 4611686018427387903),
-            Some(4835703278458516697776)
+            decode_ack_delay(20, 4_611_686_018_427_387_903),
+            Some(4_835_703_278_458_516_697_776)
         );
         assert_eq!(decode_ack_delay(21, 1), None);
-        assert_eq!(decode_ack_delay(0, 4611686018427387904), None);
+        assert_eq!(decode_ack_delay(0, 4_611_686_018_427_387_904), None);
         assert_eq!(decode_ack_delay(0, 999), Some(0));
     }
 }

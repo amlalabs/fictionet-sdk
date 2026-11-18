@@ -52,6 +52,7 @@ theorem used_delay_spec (policies : rtt.quic.Choice) (numberSpace : rtt.quic.Spa
       result.val = RttSpec.Quic.usedDelay (choice policies) (space numberSpace)
         confirmed delay.val cap.val ⦄ := by
   unfold rtt.quic.used_delay
+  simp only [RttProofs.from_u64]
   cases numberSpace <;> step* by scalar_tac
   all_goals simp_all [choice, space, RttSpec.Quic.usedDelay]
 
@@ -83,6 +84,7 @@ theorem update_spec (before : rtt.quic.Quic) (policies : rtt.quic.Choice)
   have minimumMod : min before.minimum.val sampleValue.val % 18446744073709551616 =
       min before.minimum.val sampleValue.val := Nat.mod_eq_of_lt (by scalar_tac)
   unfold rtt.quic.Quic.update
+  simp only [RttProofs.from_u64]
   step* by scalar_tac
   all_goals simp_all [state, choice, RttSpec.Quic.update, RttSpec.distance,
     QuicRttFacts.adjusted_eq, QuicRttFacts.undercut_eq, RttSpec.Quic.usedDelay]
@@ -93,7 +95,7 @@ theorem initial_spec (cfg : rtt.quic.Config) :
     rtt.quic.Quic.new cfg ⦃ result => state result = RttSpec.Quic.initial (config cfg) ⦄ := by
   unfold rtt.quic.Quic.new
   step* by scalar_tac
-  all_goals simp_all [state, config, RttSpec.Quic.initial, RttSpec.ceilDiv]
+  all_goals simp_all [state, config, RttSpec.Quic.initial, RttSpec.ceilDiv, RttProofs.ceilDiv_eq]
   all_goals scalar_tac
 
 theorem refresh_spec (before : rtt.quic.Quic) (newest : U64) :

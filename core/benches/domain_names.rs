@@ -18,7 +18,7 @@ fn main() {
 
 /// The Host field and URI host checks.
 #[divan::bench(args = ["normal", "literal", "groups", "future", "name"])]
-fn host(bencher: Bencher, case: &str) {
+fn host(bencher: Bencher<'_, '_>, case: &str) {
     let mut groups = [b':'; 4096];
     groups[0] = b'[';
     for position in (1..4094).step_by(2) {
@@ -48,7 +48,7 @@ fn host(bencher: Bencher, case: &str) {
 
 /// Certificate identity and common-name fallback matches.
 #[divan::bench(args = ["normal", "maximal", "hostile", "oversized"])]
-fn identity(bencher: Bencher, case: &str) {
+fn identity(bencher: Bencher<'_, '_>, case: &str) {
     let mut reference = [b'a'; 253];
     let mut presented = [b'A'; 253];
     for position in [63, 127, 191] {
@@ -89,7 +89,7 @@ fn identity(bencher: Bencher, case: &str) {
 
 /// URI reg-name validation and comparison.
 #[divan::bench(args = ["normal", "hostile"])]
-fn reg(bencher: Bencher, case: &str) {
+fn reg(bencher: Bencher<'_, '_>, case: &str) {
     let mut hostile = [b'a'; 4096];
     hostile[4095] = b'%';
     let bytes: &[u8] = match case {
@@ -111,13 +111,13 @@ fn reg(bencher: Bencher, case: &str) {
 
 /// SNI list checks: one name, 256 entries, 257 entries.
 #[divan::bench(args = ["normal", "maximal", "hostile"])]
-fn sni(bencher: Bencher, case: &str) {
+fn sni(bencher: Bencher<'_, '_>, case: &str) {
     let normal = [ServerName {
         name_type: 0,
         payload: b"WWW.example.com",
     }];
     let hostile: [ServerName<'_>; 257] = core::array::from_fn(|index| ServerName {
-        name_type: index as u8,
+        name_type: index.to_le_bytes()[0],
         payload: b"a",
     });
     let names: &[ServerName<'_>] = match case {
@@ -137,7 +137,7 @@ fn sni(bencher: Bencher, case: &str) {
 
 /// Wire encoding of 3, 127 and 128 labels.
 #[divan::bench(args = ["normal", "maximal", "hostile"])]
-fn encode(bencher: Bencher, case: &str) {
+fn encode(bencher: Bencher<'_, '_>, case: &str) {
     let normal = [
         Label { octets: b"WWW" },
         Label { octets: b"Example" },
@@ -162,7 +162,7 @@ fn encode(bencher: Bencher, case: &str) {
 
 /// Four text syntax checks of one name.
 #[divan::bench(args = ["normal", "hostile", "address"])]
-fn text(bencher: Bencher, case: &str) {
+fn text(bencher: Bencher<'_, '_>, case: &str) {
     let mut hostile = [b'a'; 253];
     for position in [63, 127, 191] {
         hostile[position] = b'.';
@@ -192,7 +192,7 @@ fn text(bencher: Bencher, case: &str) {
 
 /// Label validation and comparison: two labels, or 128.
 #[divan::bench(args = ["normal", "hostile"])]
-fn name(bencher: Bencher, case: &str) {
+fn name(bencher: Bencher<'_, '_>, case: &str) {
     let normal = [Label { octets: b"WWW" }, Label { octets: b"Example" }];
     let lower = [Label { octets: b"www" }, Label { octets: b"example" }];
     let hostile: [Label<'_>; 128] = core::array::from_fn(|_| Label { octets: b"a" });
@@ -218,7 +218,7 @@ fn name(bencher: Bencher, case: &str) {
 /// Case-insensitive equality: a short name, 253 octets differing only in
 /// the last, and 253 equal octets.
 #[divan::bench(args = ["normal", "hostile", "equal"])]
-fn equal(bencher: Bencher, case: &str) {
+fn equal(bencher: Bencher<'_, '_>, case: &str) {
     let mut left = [b'a'; 253];
     let mut right = [b'A'; 253];
     let (left, right): (&[u8], &[u8]) = match case {

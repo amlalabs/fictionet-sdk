@@ -30,7 +30,7 @@ namespace fictionet_core
     Source: 'core/src/stack.rs'
     Visibility: public -/
 def stack.Stack.with_adapter
-  {L : Type _} {U : Type _} {A : Type _} (lower : L) (upper : U) (adapter : A)
+  {L : Type _} {U : Type _} {A : Type _} (lower : L) (upper : U) (_adapter : A)
   :
   Result (stack.Stack L U A)
   := do

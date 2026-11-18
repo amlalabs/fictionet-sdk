@@ -6,6 +6,10 @@ public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.stack_example_Evens
+public import FictionetCore.Groups.stack_Up_constructor
+public import FictionetCore.Groups.stack_example_Evens_Insts_Fictionet_coreRoomDownU8_room
+public import FictionetCore.Groups.stack_example_Evens_Insts_Fictionet_coreHoldsUpU8_holds
+public import FictionetCore.Groups.stack_example_Evens_Insts_Fictionet_coreWake_wake
 public import FictionetCore.Groups.stack_example_Slot
 public import FictionetCore.Groups.stack_example_Clear
 public import FictionetCore.Groups.stack_Adapter
@@ -16,7 +20,7 @@ public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreHoldsUp_holds
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceUp_next
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreRoomDown_room
-public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceUp_next
+public import FictionetCore.Groups.stack_SourceSideUp_next_closure
 public import FictionetCore.Groups.stack_Convert_Insts_Fictionet_coreStackAdapter_down
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -22,7 +22,8 @@ noncomputable section
 
 namespace fictionet_core
 /-- [fictionet_core::sorted::insert]: loop body 0:
-    Source: 'core/src/sorted.rs' -/
+    Source: 'core/src/sorted.rs'
+    Visibility: public -/
 @[rust_loop_body]
 def sorted.insert_loop.body
   {T : Type _} («at» : Std.Usize) (rows : alloc.vec.Vec T)
@@ -42,7 +43,8 @@ def sorted.insert_loop.body
   else ok (done rows)
 
 /-- [fictionet_core::sorted::insert]: loop 0:
-    Source: 'core/src/sorted.rs' -/
+    Source: 'core/src/sorted.rs'
+    Visibility: public -/
 @[rust_loop]
 def sorted.insert_loop
   {T : Type _} (rows : alloc.vec.Vec T) («at» : Std.Usize)
@@ -54,7 +56,8 @@ def sorted.insert_loop
     (rows, «to»)
 
 /-- [fictionet_core::sorted::insert]:
-    Source: 'core/src/sorted.rs' -/
+    Source: 'core/src/sorted.rs'
+    Visibility: public -/
 def sorted.insert
   {T : Type _} (coremarkerCopyInst : core.marker.Copy T)
   (rows : alloc.vec.Vec T) («at» : Std.Usize) (item : T) :

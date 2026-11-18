@@ -26,7 +26,8 @@ noncomputable section
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::quic::{impl fictionet_core::table::Fold<u64, fictionet_core::rtt::quic::Packet, fictionet_core::rtt::quic::Acknowledged> for fictionet_core::rtt::quic::Newly}::row]:
-    Source: 'core/src/rtt/quic.rs' -/
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
 def rtt.quic.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged.row
   (self : rtt.quic.Newly) (acc : rtt.quic.Acknowledged) (key : Std.U64)
   (packet : rtt.quic.Packet) :

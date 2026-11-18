@@ -340,7 +340,7 @@ theorem row_lane {s : NetworkSpec.State} {t : Nat} {l : net.Lane Packet} {first 
 chooses nothing at the port. -/
 theorem none_ready {s : NetworkSpec.State} {t : Nat} {l : net.Lane Packet} {first : Option U128}
     (li : LaneInv s t l first)
-    (late : ∀ y ∈ contents l.rows.val l.scheduled.val, ¬ y.due.val ≤ s.now) :
+    (late : ∀ y ∈ contents l.rows.val l.scheduled.val, ¬ y.deadline.val ≤ s.now) :
     NetworkSpec.chosen s t = none := by
   apply chosen_none
   intro h mh
@@ -350,7 +350,7 @@ theorem none_ready {s : NetworkSpec.State} {t : Nat} {l : net.Lane Packet} {firs
     obtain ⟨tg, dh, e, le⟩ := (ready_iff s t h).1 rd
     obtain ⟨y, my, ey⟩ := row_lane li (mem_dueOf.2 ⟨mh, tg, by simp [e]⟩)
     simp only [dueModel, dueRow, Prod.mk.injEq, e, Option.getD_some] at ey
-    exact absurd (show y.due.val ≤ s.now by rw [ey.2.2.1]; exact le) (late y my)
+    exact absurd (show y.deadline.val ≤ s.now by rw [ey.2.2.1]; exact le) (late y my)
 
 /-- An item of the link's heap that is due and that no item comes before is
 the row the spec chooses at the port. -/
@@ -358,7 +358,7 @@ theorem root_chosen {s : NetworkSpec.State} {t : Nat} {l : net.Lane Packet} {fir
     (li : LaneInv s t l first) (d : (s.held.map (fun h => h.packet.ordinal)).Nodup)
     {x : net.Due Packet} (mx : x ∈ contents l.rows.val l.scheduled.val)
     (least : ∀ y ∈ contents l.rows.val l.scheduled.val, dueLt y x = false)
-    (due : x.due.val ≤ s.now) :
+    (due : x.deadline.val ≤ s.now) :
     ∃ h, NetworkSpec.chosen s t = some h ∧ h ∈ dueOf s t ∧ dueModel h = dueRow x := by
   obtain ⟨h, mh, e⟩ := lane_row li mx
   obtain ⟨mh', tg, hd⟩ := mem_dueOf.1 mh
@@ -467,10 +467,10 @@ theorem deliver_spec (c : NetworkSpec.Config) (m : net.Network Packet)
           obtain ⟨i, hi, hg⟩ := (mem_contents _ _ y).1 my
           have := root i hi y first hg hg0
           simp only [dueLt, decide_eq_false_iff_not] at this
-          have : now.val < first.due.val := by scalar_tac
+          have : now.val < first.deadline.val := by scalar_tac
           omega
         · rename_i hdue
-          have hdue' : first.due.val ≤ s.now := by scalar_tac
+          have hdue' : first.deadline.val ≤ s.now := by scalar_tac
           simp only [lift, alloc.vec.Vec.deref_mut, bind_ok]
           step with pop_spec (net.Due.Insts.Fictionet_coreHeapBefore Packet) dueLt
             NetBasics.due_order NetBasics.due_pure _ lane.scheduled li.heap as ⟨o1, s1, hzero, hsome⟩
@@ -479,7 +479,7 @@ theorem deliver_spec (c : NetworkSpec.Config) (m : net.Network Packet)
           have rows_val : lane.rows.slice.val = lane.rows.val := rfl
           rw [rows_val] at perm1 least1 len1
           have mx : x ∈ contents lane.rows.val lane.scheduled.val := perm1.mem_iff.2 (by simp)
-          have hxdue : x.due.val ≤ s.now := by
+          have hxdue : x.deadline.val ≤ s.now := by
             have := least1 first ((mem_contents _ _ first).2 ⟨0, hpos, hg0⟩)
             simp only [dueLt, decide_eq_false_iff_not] at this
             omega
@@ -500,7 +500,7 @@ theorem deliver_spec (c : NetworkSpec.Config) (m : net.Network Packet)
           step as ⟨i2, hi2⟩
           step as ⟨i3, hi3⟩
           refine WP.spec_bind (Pₘ := fun p => p.1 = ({ slice := s1 } : alloc.vec.Vec _) ∧
-            p.2.map (·.val) = (get s1.val 0).map (fun d => d.due.val)) ?_ ?_
+            p.2.map (·.val) = (get s1.val 0).map (fun d => d.deadline.val)) ?_ ?_
           · split
             · rename_i hz
               rw [spec_ok]

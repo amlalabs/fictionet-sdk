@@ -583,6 +583,41 @@ structure routes.Router (T : Type _) (G : Type _) (N : Std.Usize) where
   table : routes.RouteTable T N
   generated : G
 
+/-- [fictionet_core::routes::{fictionet_core::routes::Router<T, G, N>}::configure::{closure}]
+    Source: 'core/src/routes.rs' -/
+@[reducible]
+def routes.Router.configure.closure (T : Type _) (G : Type _) (R : Type _) (N :
+  Std.Usize) :=
+  G
+
+/-- [fictionet_core::routes::{fictionet_core::routes::Router<T, G, N>}::configure::{impl core::ops::function::FnOnce<(fictionet_core::routes::RouteTable<T, N>,), fictionet_core::routes::Router<T, G, N>> for fictionet_core::routes::{fictionet_core::routes::Router<T, G, N>}::configure::{closure}<'_0, T, G, R, N>}::call_once]:
+    Source: 'core/src/routes.rs' -/
+def
+  routes.Router.configure.closure.Insts.CoreOpsFunctionFnOnceTupleRouteTableRouter.call_once
+  {T : Type _} {G : Type _} {R : Type _} {N : Std.Usize} (coremarkerCopyInst :
+  core.marker.Copy T) (SourceGPrefixInst : Source G routes.Prefix)
+  (coremarkerCopyInst1 : core.marker.Copy G) (SourceRRouteInst : Source R
+  (routes.Route T)) (c : routes.Router.configure.closure T G R N)
+  (tupled_args : routes.RouteTable T N) :
+  Result (routes.Router T G N)
+  := do
+  ok { table := tupled_args, generated := c }
+
+/-- Trait implementation: [fictionet_core::routes::{fictionet_core::routes::Router<T, G, N>}::configure::{impl core::ops::function::FnOnce<(fictionet_core::routes::RouteTable<T, N>,), fictionet_core::routes::Router<T, G, N>> for fictionet_core::routes::{fictionet_core::routes::Router<T, G, N>}::configure::{closure}<'_0, T, G, R, N>}]
+    Source: 'core/src/routes.rs' -/
+@[reducible]
+def
+  routes.Router.configure.closure.Insts.CoreOpsFunctionFnOnceTupleRouteTableRouter
+  {T : Type _} {G : Type _} {R : Type _} (N : Std.Usize) (coremarkerCopyInst :
+  core.marker.Copy T) (SourceGPrefixInst : Source G routes.Prefix)
+  (coremarkerCopyInst1 : core.marker.Copy G) (SourceRRouteInst : Source R
+  (routes.Route T)) : core.ops.function.FnOnce (routes.Router.configure.closure
+  T G R N) (routes.RouteTable T N) (routes.Router T G N) := {
+  call_once :=
+    routes.Router.configure.closure.Insts.CoreOpsFunctionFnOnceTupleRouteTableRouter.call_once
+    coremarkerCopyInst SourceGPrefixInst coremarkerCopyInst1 SourceRRouteInst
+}
+
 /-- [fictionet_core::routes::{fictionet_core::routes::Router<T, G, N>}::configure]:
     Source: 'core/src/routes.rs'
     Visibility: public -/
@@ -594,9 +629,12 @@ def routes.Router.configure
   Result ((Option (routes.Router T G N)) × R)
   := do
   let (o, rows1) ← routes.fill N coremarkerCopyInst SourceRRouteInst rows
-  match o with
-  | none => ok (none, rows1)
-  | some table => ok (some { table, generated }, rows1)
+  let o1 ←
+    core.option.Option.map
+      (routes.Router.configure.closure.Insts.CoreOpsFunctionFnOnceTupleRouteTableRouter
+      N coremarkerCopyInst SourceGPrefixInst coremarkerCopyInst1
+      SourceRRouteInst) o generated
+  ok (o1, rows1)
 
 /-- [fictionet_core::routes::{fictionet_core::routes::Router<T, G, N>}::replace]:
     Source: 'core/src/routes.rs'

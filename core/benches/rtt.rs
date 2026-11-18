@@ -15,7 +15,7 @@ fn main() {
 /// TCP samples: normal ones near 1000, or hostile ones alternating between
 /// zero and the largest time.
 #[divan::bench(args = ["normal", "hostile"])]
-fn tcp(bencher: Bencher, samples: &str) {
+fn tcp(bencher: Bencher<'_, '_>, samples: &str) {
     let hostile = samples == "hostile";
     let cfg = TcpConfig::new(1, 1000, 1000, None).unwrap();
     // The estimators move through each call; the Option holds one between.
@@ -51,7 +51,7 @@ fn tcp(bencher: Bencher, samples: &str) {
 /// QUIC: one ACK of one packet a call, its one-row record built in the
 /// call.
 #[divan::bench]
-fn quic_normal(bencher: Bencher) {
+fn quic_normal(bencher: Bencher<'_, '_>) {
     let cfg = Config::default();
     let policies = Choice {
         ignore_initial_delay: false,
@@ -108,7 +108,7 @@ fn quic_normal(bencher: Bencher) {
 /// largest last, so every row takes the full sample path. Each call builds
 /// the ACK's fixed record, expires, receives and asks a saturated PTO.
 #[divan::bench(consts = [64, 256, 1024])]
-fn quic_hostile<const N: usize>(bencher: Bencher) {
+fn quic_hostile<const N: usize>(bencher: Bencher<'_, '_>) {
     let cfg = Config::new(u64::MAX, u64::MAX).unwrap();
     let policies = Choice {
         ignore_initial_delay: false,

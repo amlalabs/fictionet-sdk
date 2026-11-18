@@ -1,3 +1,6 @@
+//! Two hosts joined by byte-stream machines: writes arrive in order both
+//! ways, and an unread peer leaves them at the writer.
+
 use fictionet_core::{FromIter, SM, Source, Time};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -51,7 +54,7 @@ struct Link {
 }
 
 impl Link {
-    fn new(delay: u64) -> Self {
+    const fn new(delay: u64) -> Self {
         Self {
             held: None,
             now: Time(0),
@@ -136,7 +139,7 @@ impl World {
             if let Some(error) = self.ab.error.or(self.ba.error) {
                 return Err(error);
             }
-            if !at.is_some_and(|at| at <= now) {
+            if at.is_none_or(|at| at > now) {
                 return Ok(at);
             }
         }
