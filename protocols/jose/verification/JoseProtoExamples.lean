@@ -3,6 +3,10 @@ module
 import all JoseBase64
 import all JsonProtoSpec.Base64
 import JoseProtoFacts
+import all JoseWireAgreement
+import all JsonProtoSpec.Grammar
+import all JsonProtoSpec.InterfaceLexical
+import all JsonProtoSpec.Lexical
 
 open Aeneas.Std Wire JoseProtoSpec
 
@@ -80,6 +84,38 @@ private def rawHeader : Bytes := utf8 "{\"\\u0061lg\":\"Ed25519\",\"typ\":\"aa-a
 private def rawClaims : Bytes :=
   utf8 ("{\"iss\":\"issuer\",\"sub\":\"guest\",\"aud\":[\"proxy\"],\"exp\":1800.25," ++
     "\"nbf\":1700,\"iat\":1700,\"jti\":\"once\"}")
+
+set_option maxRecDepth 3000 in
+theorem openssl_protected_fields_from_wire :
+    JoseCodec.WireJsonObject JoseCodec.headerJsonValue rawHeader parsedHeader.reverse ∧
+      HeaderGrammar jwtType parsedHeader.reverse := by
+  let text := "{\"\\u0061lg\":\"Ed25519\",\"typ\":\"aa-agent+jwt\"}"
+  let tokens : List JsonProtoSpec.Token :=
+    [.leftBrace, .string "alg".toList, .colon, .string "Ed25519".toList, .comma,
+      .string "typ".toList, .colon, .string "aa-agent+jwt".toList, .rightBrace]
+  let members : List (List Char × JsonProtoSpec.Value) :=
+    [("alg".toList, .string "Ed25519".toList), ("typ".toList, .string "aa-agent+jwt".toList)]
+  refine ⟨⟨text, tokens, members, by decide +kernel, by decide +kernel, ?_, ?_⟩, ?_⟩
+  · exact ⟨_, .object (.firstMember .string (.moreMembers .string .closeMembers))⟩
+  · rfl
+  · unfold HeaderGrammar NamesUnique
+    decide
+
+set_option exponentiation.threshold 1200 in
+set_option maxRecDepth 3000 in
+theorem wire_duplicate_claim_refused :
+    ∃ fields, JoseCodec.WireJsonObject JoseCodec.claimJsonValue
+        (utf8 "{\"exp\":0,\"\\u0065xp\":1}") fields ∧ readClaims fields = none := by
+  let text := "{\"exp\":0,\"\\u0065xp\":1}"
+  let tokens : List JsonProtoSpec.Token :=
+    [.leftBrace, .string "exp".toList, .colon, .number .zero, .comma,
+      .string "exp".toList, .colon, .number (.nonzero false 1 0), .rightBrace]
+  let members : List (List Char × JsonProtoSpec.Value) :=
+    [("exp".toList, .number .zero), ("exp".toList, .number (.nonzero false 1 0))]
+  refine ⟨[(utf8 "exp", .number 0), (utf8 "exp", .number 1)],
+    ⟨text, tokens, members, by decide +kernel, by decide +kernel, ?_, ?_⟩, by decide⟩
+  · exact ⟨_, .object (.firstMember .number (.moreMembers .number .closeMembers))⟩
+  · decide +kernel
 
 private def signedBytes : Bytes :=
   utf8 ("eyJcdTAwNjFsZyI6IkVkMjU1MTkiLCJ0eXAiOiJhYS1hZ2VudCtqd3QifQ." ++

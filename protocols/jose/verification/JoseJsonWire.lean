@@ -147,6 +147,23 @@ theorem header_json_grammar_equivalent {expected : Wire.Bytes}
       (lookup _).symm.trans crit, (lookup _).symm.trans b64⟩
   exact ⟨preserves perm, preserves perm.symm⟩
 
+/-- Equivalent JSON objects obey the same typed JWK grammar, with the
+same key bytes and the same optional private seed. -/
+theorem jwk_json_grammar_equivalent {raw : Bytes} {seed : Option Bytes}
+    {left right : List (List Char × JsonProtoSpec.Value)}
+    (same : JsonProtoSpec.Equivalent (.object left) (.object right)) :
+    JoseProtoSpec.JwkGrammar base64url (headerJsonMembers left) raw seed ↔
+      JoseProtoSpec.JwkGrammar base64url (headerJsonMembers right) raw seed := by
+  have perm := header_json_members_equivalent same
+  have preserves {a b : JoseProtoSpec.Object} (order : a.Perm b) :
+      JoseProtoSpec.JwkGrammar base64url a raw seed → JoseProtoSpec.JwkGrammar base64url b raw seed := by
+    rintro ⟨unique, keyType, curve, algorithm, length, key, privateMember⟩
+    obtain ⟨uniqueB, lookup⟩ := permuted_unique_lookups order unique
+    refine ⟨uniqueB, (lookup _).symm.trans keyType, (lookup _).symm.trans curve,
+      (lookup _).symm.trans algorithm, length, (lookup _).symm.trans key, ?_⟩
+    cases seed <;> simpa only [lookup] using privateMember
+  exact ⟨preserves perm, preserves perm.symm⟩
+
 /-- A successful JOSE object parse on arbitrary input has one shared JSON
 semantic object. The index orders object members by decoded name and retains
 array order. -/

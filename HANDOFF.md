@@ -47,6 +47,8 @@ decoder also refines the original UTF-8 wire grammar.
 Merge `5b305c3f88` brings JSON through `6d2d2136bf`, adding general UTF-8
 wire soundness, recursive bounds for the indexed value, and scalar root
 wire-to-index agreement.
+Merge `0dbe5c283d` brings JSON through `cf729801b7`, connecting arbitrary
+successful container decodes to the independent source-order grammar.
 
 ## Done
 
@@ -317,6 +319,14 @@ wire-to-index agreement.
   the codec and both RFC packages, and all selected packages report empty
   theorem and translation axiom lists. Cargo's generated workspace
   lockfile delta was restored after the gate.
+- The shared recursive wire proof now supplies the independent protected
+  JWS header, registered JWT claims and Ed25519 OKP key fields. In the
+  direct signed JWT theorem, only dispatch and recipient claims policy
+  remain application inputs. The Lean examples prove the explicit type
+  of the actual escaped OpenSSL header and refusal of an escaped duplicate
+  claim. The private JOSE and JSON `lake build --wfail` runs passed. Eight
+  JOSE and nine JSON Rust tests, strict JOSE Clippy, rustfmt, Cargo docs,
+  benchmark smoke tests, and forced Aeneas generation and check passed.
 
 ## Continuation commits
 
@@ -327,6 +337,7 @@ wire-to-index agreement.
 | `2ae5cbb318` | Verify original JSON wire objects, exact JWT claim spans, and direct RFC validation. |
 | `89aaa148b4` | Verify the exact canonical hash input and thumbprint of a successfully decoded JWK. |
 | `c46588a206` | Benchmark signed JWT verification with the SDK Ed25519 implementation. |
+| `0dbe5c283d` | Merge the shared recursive JSON wire and index agreement. |
 
 ## Theorems
 
@@ -407,6 +418,10 @@ wire-to-index agreement.
 | `JoseCodec.snapshot_indexed_profile` | The indexed object retained by the snapshot meets the shared node, depth, object-member and decoded string limits recursively. |
 | `JoseCodec.translated_parse_claim_spans`, `translated_verify_jwt_claim_spans`, `shared_verified_claim_spans` | Every successful translated JWT returns exactly the corresponding ranges of the seven registered values in its returned payload prefix. An absent member returns no range. The concrete theorem derives its name and array witnesses from the snapshot. |
 | `JoseProtoSpec.claims_valid_zero_leeway`, `JoseCodec.typed_jwt_refines` | Zero leeway instantiates the general claim checks. With JSON boundary agreement, direct-content dispatch and those claim checks supplied by the caller, typed JWS and claims acceptance refines the RFC direct signed JWT recipient relation with duplicate refusal. |
+| `JoseCodec.WireJsonObject.unique`, `wire_claims_unambiguous` | The original UTF-8 bytes determine a unique source-order JOSE object and a unique registered claims result, including array order. |
+| `JoseCodec.decoded_wire_members` | A successful shared JSON object read agrees recursively with the independent value on the original bytes, up to object permutations. The independent value meets the configured profile and has an RFC 8259 reading with the same meaning. |
+| `JoseCodec.typed_compact_wire_refines`, `shared_verified_jwt_wire_refines` | Typed compact acceptance supplies the protected object required by RFC 7515. Successful translated JWT verification supplies the actual compact framing, protected object, and claims object. The RFC 7519 direct recipient result requires the application's dispatch and claims checks. |
+| `JoseCodec.jwk_json_grammar_equivalent`, `shared_decoded_jwk_wire_refines` | Member permutations preserve typed JWK acceptance. Every successful translated JWK read supplies the RFC 8037 Ed25519 OKP fields from the source object, with the exact public key and optional seed. |
 
 ## Examples
 
@@ -442,6 +457,10 @@ algorithms, and rejection of an unchanged signature over a rewritten
 semantically equivalent protected header.
 The RFC 8037 thumbprint vector also exercises the translated proof's
 public/private composition on the Rust APIs using the SDK SHA-256 adapter.
+`openssl_protected_fields_from_wire` independently lexes and parses the
+actual signed header, including the escaped `alg` name, and checks the
+explicit type. `wire_duplicate_claim_refused` derives both occurrences of
+`exp` from the original bytes and proves duplicate refusal.
 
 ## RFC choices
 
@@ -484,15 +503,12 @@ public/private composition on the Rust APIs using the SDK SHA-256 adapter.
 
 ## Open
 
-1. Connect arbitrary supported JSON wire bytes to the independent
-   shared JSON grammar in both directions. General and canonical wire
-   soundness, unique source-order object parsing, scalar agreement and
-   recursive indexed bounds are proved. Recursive agreement between the
-   source-order and indexed container values and completeness of the
-   whole-document decoder against the bounded independent grammar remain
-   on the shared JSON lane. Its branch tip was still `6d2d2136bf` when
-   checked after verification. The emitted public JWK has a separate
-   byte-level round-trip theorem.
+1. Whole-document decoder completeness against the independently stated
+   bounded JSON grammar remains on the shared JSON lane. Its
+   `cf729801b7` revision supplies recursive wire-to-index agreement after
+   a successful decode. JOSE uses it for JWS, JWT and JWK forward
+   refinement. The emitted public JWK has a separate byte-level
+   round-trip theorem.
 2. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
    that API. SDK main now carries the workspace lockfile entries for
@@ -547,6 +563,15 @@ Divan showed no allocation rows.
 | Compact decode | 121.3 ns | 1.821 GB/s | 4,378 |
 | Compact encode | 69.31 ns | 3.188 GB/s | 2,754 |
 | JWT verification | 29.13 µs | 7.585 MB/s | 492,157 |
+
+The latest 50-sample run on the same fixture measured the following.
+Divan showed no allocation rows.
+
+| Operation | Median | Throughput | Instructions per call |
+| --- | ---: | ---: | ---: |
+| Compact decode | 118.8 ns | 1.86 GB/s | 4,378 |
+| Compact encode | 70.56 ns | 3.131 GB/s | 2,754 |
+| JWT verification | 31.30 µs | 7.059 MB/s | 492,157 |
 
 ## Build incident
 
