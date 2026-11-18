@@ -43,6 +43,16 @@ theorem closed_no_open {m next : Machine} {effects : List Effect} {dir : Dir}
   | «open» live _ _ _ => simp [closed] at live
   | blocked live _ _ => simp [closed] at live
 
+private theorem total_replace_preserved {m : Machine} {s t : Stream}
+    (member : m.streams s.id = some s) (f : Stream → Nat) (same : f t = f s) :
+    total (replace m s.id t) f = total m f := by
+  apply total_congr
+  intro id
+  by_cases hit : id = s.id
+  · subst id
+    simp [replace, member, same]
+  · simp [replace, Function.update_of_ne hit]
+
 /-- A local write remains enabled even when both advertised send limits
 are exhausted. The reference transition has no local ownership capacity. -/
 theorem write_enabled_without_storage {m : Machine} {s : Stream} {span : ByteStream.Service.Range}
@@ -52,13 +62,7 @@ theorem write_enabled_without_storage {m : Machine} {s : Stream} {span : ByteStr
     ∃ next, MachineStep m (.write s.id span) [] next := by
   let t := { s with sendBytes := s.sendBytes ++ span.bytes, writeBlockedNotified := false }
   have unchanged (f : Stream → Nat) (same : f t = f s) :
-      total (replace m s.id t) f = total m f := by
-    apply total_congr
-    intro i
-    by_cases hit : i = s.id
-    · subst i
-      simp [replace, member, same]
-    · simp [replace, Function.update_of_ne hit]
+      total (replace m s.id t) f = total m f := total_replace_preserved member f same
   refine ⟨replace m s.id t, .stream live member (.write phase notFinished range) ?_ ?_ ?_⟩
   · intro _ _ _ eq
     cases eq
@@ -68,5 +72,28 @@ theorem write_enabled_without_storage {m : Machine} {s : Stream} {span : ByteStr
   · unfold claimed
     rw [unchanged _ rfl]
     exact flow.claimedLimit
+
+/-- A retired row still participates in ordinary stream actions. Its
+priority can change despite both halves having reached their terminal states. -/
+theorem retired_priority_enabled {m : Machine} {s : Stream} (value : Nat)
+    (live : m.closed = false) (member : m.streams s.id = some s)
+    (retired : s.retired = true) (flow : FlowControl m) :
+    ∃ next, MachineStep m (.priority s.id value) [] next ∧
+      next.streams s.id = some { s with priority := value, retired := true } := by
+  let t : Stream := { s with priority := value }
+  have accounted (f : Stream → Nat) (preserved : f t = f s) :
+      total (replace m s.id t) f = total m f := total_replace_preserved member f preserved
+  refine ⟨replace m s.id t, .stream live member .priority ?_ ?_ ?_, ?_⟩
+  · intro _ _ _ eq
+    cases eq
+  · unfold emitted
+    rw [accounted _ rfl]
+    exact flow.emittedLimit
+  · unfold claimed
+    rw [accounted _ rfl]
+    exact flow.claimedLimit
+  · simp [replace, t, retired]
+
+#print axioms retired_priority_enabled
 
 end QuicStreamSpec

@@ -1,4 +1,5 @@
 use fictionet_core::{Holds, Source};
+use fictionet_engine_quic_shape::stream::control::{Control, Parameters, Receive};
 use fictionet_engine_quic_shape::stream::{
     Direction, Frame, Input, LocalOpen, Names, PeerAdmission,
 };
@@ -109,4 +110,95 @@ fn maximum_peer_identifier_drains_without_wrapping() {
         names.prepare(false, last, false),
         PeerAdmission::Existing
     ));
+}
+
+fn parameters(bidi: u64, uni: u64) -> Parameters {
+    Parameters {
+        max_data: 4096,
+        bidi_local: 256,
+        bidi_remote: 512,
+        uni: 1024,
+        streams_bidi: bidi,
+        streams_uni: uni,
+    }
+}
+
+#[test]
+fn stream_control_routes_credit_to_the_right_lanes() {
+    for server in [false, true] {
+        let own = u64::from(server);
+        let other = 1 - own;
+        let mut control =
+            Control::new(server, parameters(3, 0), parameters(1, 0), 10, 8192).unwrap();
+        let limits = control.initial_limits(own);
+        assert_eq!(
+            (limits.send, limits.receive, limits.window),
+            (512, 256, 8192)
+        );
+        let limits = control.initial_limits(other);
+        assert_eq!((limits.send, limits.receive), (256, 512));
+        let limits = control.initial_limits(own + 2);
+        assert_eq!((limits.send, limits.receive), (1024, 0));
+        let limits = control.initial_limits(other + 2);
+        assert_eq!((limits.send, limits.receive), (0, 1024));
+
+        assert!(matches!(control.open(Direction::Bidi), LocalOpen::Opened(id) if id == own));
+        assert!(matches!(
+            control.open(Direction::Bidi),
+            LocalOpen::Blocked(1)
+        ));
+        assert!(control.transmit_streams_blocked(Direction::Bidi, 1));
+        assert!(control.transmit_max_streams(Direction::Bidi, 4));
+        assert!(control.transmit_streams_blocked(Direction::Bidi, 1));
+        assert!(matches!(
+            control.receive_max_streams(Direction::Bidi, 2),
+            Receive::Quiet
+        ));
+        assert!(!control.transmit_streams_blocked(Direction::Bidi, 1));
+        assert!(matches!(control.open(Direction::Bidi), LocalOpen::Opened(id) if id == 4 + own));
+        assert!(!control.transmit_streams_blocked(Direction::Bidi, 2));
+
+        let Receive::Opened(mut opened) = control.receive_stream_data_blocked(12 + other, 0) else {
+            panic!("expected the advertised four peer streams");
+        };
+        for i in 0..4 {
+            assert_eq!(opened.next(), Some(4 * i + other));
+        }
+        assert_eq!(opened.next(), None);
+        assert!(matches!(
+            control.receive_stream_data_blocked(other, 0),
+            Receive::Quiet
+        ));
+        assert!(matches!(
+            control.receive_stream_data_blocked(16 + other, 0),
+            Receive::StreamLimitError
+        ));
+        assert!(matches!(control.open(Direction::Bidi), LocalOpen::Closed));
+        assert!(!control.close());
+    }
+}
+
+#[test]
+fn stream_control_does_not_take_invalid_local_actions() {
+    assert!(Control::new(false, parameters(1, 0), parameters(1, 0), 0, 0).is_none());
+    assert!(Control::new(false, parameters((1 << 60) + 1, 0), parameters(1, 0), 10, 0).is_none());
+    let mut control = Control::new(false, parameters(1, 0), parameters(1, 0), 10, 0).unwrap();
+    assert!(control.tick(u64::MAX, 8));
+    assert!(!control.tick(1, 8));
+    assert!(control.tick(0, 7));
+    assert!(!control.transmit_max_data(1 << 62));
+    assert!(control.transmit_max_data((1 << 62) - 1));
+    assert!(!control.transmit_max_streams(Direction::Uni, (1 << 60) + 1));
+    assert!(matches!(
+        control.open(Direction::Uni),
+        LocalOpen::Blocked(0)
+    ));
+    control.cancel_open(Direction::Uni);
+    assert!(!control.transmit_streams_blocked(Direction::Uni, 0));
+    assert!(matches!(
+        control.receive_max_data(1 << 62),
+        Receive::EncodingError
+    ));
+    assert!(!control.accept(Direction::Uni, 1));
+    assert!(matches!(control.receive_max_data(1 << 62), Receive::Quiet));
 }
