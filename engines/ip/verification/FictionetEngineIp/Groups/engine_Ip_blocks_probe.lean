@@ -8,7 +8,7 @@ public import FictionetEngineIp.Groups.config_Prefix6
 public import FictionetEngineIp.Groups.config_List
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_PathMtu
@@ -97,6 +97,7 @@ def engine.Ip.probe_allowed_loop
   (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (f : types.Fifo (engine.IcmpOutgoing B) Q)
   (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
+  (a : Array Std.U64 Q) (i7 : Std.U64)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F) (f1 : types.Fifo engine.Recent H)
   (f2 : types.Fifo (engine.Sent B) H) (r : types.Rows engine.PathMtu H)
@@ -106,18 +107,18 @@ def engine.Ip.probe_allowed_loop
   (l7 : config.List Std.U128) (l8 : config.List Std.U128)
   (l9 : config.List config.Prefix6) (l10 : config.List Std.U32)
   (l11 : config.List Std.U128) (s : config.Set256) (s1 : config.Set256)
-  (s2 : config.Set256) (i7 : Std.U32) (i8 : Std.U32) (i9 : Std.U32)
-  (i10 : Std.U32) (i11 : Std.U32) (i12 : Std.U32) (i13 : Std.U32)
-  (i14 : Std.U8) (i15 : Std.U8) (i16 : Std.U32) (i17 : Std.U32) (i18 : Std.U32)
-  (b : Bool) (b1 : Bool) (b2 : Bool) (o : Option Std.U32) (i19 : Std.U64)
+  (s2 : config.Set256) (i8 : Std.U32) (i9 : Std.U32) (i10 : Std.U32)
+  (i11 : Std.U32) (i12 : Std.U32) (i13 : Std.U32) (i14 : Std.U32)
+  (i15 : Std.U8) (i16 : Std.U8) (i17 : Std.U32) (i18 : Std.U32) (i19 : Std.U32)
+  (b : Bool) (b1 : Bool) (b2 : Bool) (o : Option Std.U32) (i20 : Std.U64)
   (source : types.Address) (destination : types.Address) (tos : Std.U8)
-  (cleared : Bool) (i20 : Std.Usize) :
+  (cleared : Bool) (i21 : Std.Usize) :
   Result Bool
   := do
-  let i21 ← types.Rows.impl.len r
-  if i20 < i21
+  let i22 ← types.Rows.impl.len r
+  if i21 < i22
   then
-    let o1 ← types.Rows.get r i20
+    let o1 ← types.Rows.get r i21
     let blocked ←
       match o1 with
       | none => ok false
@@ -136,6 +137,8 @@ def engine.Ip.probe_allowed_loop
             icmp := f,
             delivered := l,
             delivered_chain := c,
+            serials := a,
+            next_serial := i7,
             slots := l1,
             slot_chain := c1,
             fragments := l2,
@@ -158,33 +161,33 @@ def engine.Ip.probe_allowed_loop
                 upper4 := s,
                 upper6 := s1,
                 known_option6 := s2,
-                mtu4 := i7,
-                mtu6 := i8,
-                emtu4 := i9,
-                emtu6 := i10,
-                timeout4 := i11,
-                slots := i12,
-                mdl_beyond_minute := i13,
-                default_ttl := i14,
-                default_hop_limit := i15,
-                error_rate := i16,
-                error_burst := i17,
-                probe_interval := i18,
+                mtu4 := i8,
+                mtu6 := i9,
+                emtu4 := i10,
+                emtu6 := i11,
+                timeout4 := i12,
+                slots := i13,
+                mdl_beyond_minute := i14,
+                default_ttl := i15,
+                default_hop_limit := i16,
+                error_rate := i17,
+                error_burst := i18,
+                probe_interval := i19,
                 unreachable6 := b,
                 discover4 := b1,
                 discover6 := b2,
                 pmtu_age := o,
-                state_budget := i19
+                state_budget := i20
               }
           } e source destination tos cleared
     if blocked
     then ok false
     else
-      let i22 ← i20 + 1#usize
+      let i23 ← i21 + 1#usize
       engine.Ip.probe_allowed_loop bufferBufferInst i i1 i2 i3 i4 i5 i6 q q1 f
-        l c l1 c1 l2 f1 f2 r r1 r2 l3 l4 l5 l6 l7 l8 l9 l10 l11 s s1 s2 i7 i8
-        i9 i10 i11 i12 i13 i14 i15 i16 i17 i18 b b1 b2 o i19 source destination
-        tos cleared i22
+        l c a i7 l1 c1 l2 f1 f2 r r1 r2 l3 l4 l5 l6 l7 l8 l9 l10 l11 s s1 s2 i8
+        i9 i10 i11 i12 i13 i14 i15 i16 i17 i18 i19 b b1 b2 o i20 source
+        destination tos cleared i23
   else ok true
 partial_fixpoint
 
@@ -207,16 +210,17 @@ def engine.Ip.probe_allowed
     engine.Ip.probe_allowed_loop bufferBufferInst self.now self.storage
       self.ttl self.hop_limit self.next_id4 self.error_credit
       self.error_send_credit self.received self.transmitted self.icmp
-      self.delivered self.delivered_chain self.slots self.slot_chain
-      self.fragments self.recent self.sent self.paths self.routes self.failed
-      self.config.local4 self.config.broadcast4 self.config.groups4
-      self.config.own6 self.config.anycast6 self.config.groups6
-      self.config.on_link6 self.config.gateways4 self.config.gateways6
-      self.config.upper4 self.config.upper6 self.config.known_option6
-      self.config.mtu4 self.config.mtu6 self.config.emtu4 self.config.emtu6
-      self.config.timeout4 self.config.slots self.config.mdl_beyond_minute
-      self.config.default_ttl self.config.default_hop_limit
-      self.config.error_rate self.config.error_burst self.config.probe_interval
+      self.delivered self.delivered_chain self.serials self.next_serial
+      self.slots self.slot_chain self.fragments self.recent self.sent
+      self.paths self.routes self.failed self.config.local4
+      self.config.broadcast4 self.config.groups4 self.config.own6
+      self.config.anycast6 self.config.groups6 self.config.on_link6
+      self.config.gateways4 self.config.gateways6 self.config.upper4
+      self.config.upper6 self.config.known_option6 self.config.mtu4
+      self.config.mtu6 self.config.emtu4 self.config.emtu6 self.config.timeout4
+      self.config.slots self.config.mdl_beyond_minute self.config.default_ttl
+      self.config.default_hop_limit self.config.error_rate
+      self.config.error_burst self.config.probe_interval
       self.config.unreachable6 self.config.discover4 self.config.discover6
       self.config.pmtu_age self.config.state_budget source destination tos
       cleared 0#usize

@@ -2632,8 +2632,13 @@ def quotedProtocol6 (q : List UInt8) : Option (Nat × Nat) :=
 /-- RFC 8201 4: validation uses immutable fields and quoted transport data.
 TTL, Hop Limit, header checksum, ECN, mutable options, and atomic IPv4 IDs
 are deliberately not compared. A truncated quote can still validate and
-update IPv6 PMTU even when its upper-layer protocol cannot be recovered. -/
-def quoteMatches (ipv6 : Bool) (q : List UInt8) (sent : SentPacket) : Bool :=
+update IPv6 PMTU even when its upper-layer protocol cannot be recovered.
+The history keeps the first `quoteRoom` octets of each packet (`record`), so
+the quote is compared over those octets too: a quote longer than an error
+should carry (RFC 1812 4.3.2.3, RFC 4443 2.4(c)) is compared on the part the
+history holds, as a conforming one is. -/
+def quoteMatches (ipv6 : Bool) (quote : List UInt8) (sent : SentPacket) : Bool :=
+  let q := quote.take (quoteRoom ipv6)
   sent.ipv6 == ipv6 &&
   if ipv6 then
     40 ≤ q.length && source6 q == source6 sent.bytes && destination6 q == destination6 sent.bytes &&

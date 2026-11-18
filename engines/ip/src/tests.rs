@@ -15,8 +15,8 @@ use crate::engine::{
 };
 use crate::send::sent_storage;
 use crate::{
-    Address, Buffer, Chain, Config, END, Held, Ip, LinkCast, Links, List, Local4, Message, Output,
-    Send, Set256,
+    Address, Buffer, Chain, Config, END, Handle, Held, Ip, LinkCast, Links, List, Local4, Message,
+    Output, Send, Set256,
 };
 
 #[derive(Clone, Debug)]
@@ -997,7 +997,7 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
     let mut e: Engine = Ip::new(cfg, 0).unwrap();
     let destination = [192, 0, 2, 9];
     let payload = std::vec![5u8; 1000];
-    let request = Send {
+    let request = || Send {
         source: Address::V4(u32::from_be_bytes(HOST4)),
         destination: Address::V4(u32::from_be_bytes(destination)),
         protocol: 17,
@@ -1015,7 +1015,7 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
         receiver_limit: Some(1500),
         initializing: false,
     };
-    assert!(e.step(Message::Send(request)));
+    assert!(e.step(Message::Send(request())));
     let sent = frame_bytes(&e.take_transmitted().unwrap());
     let estimate = |e: &Engine| {
         e.emtu_s4(
@@ -1071,6 +1071,25 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
     assert_eq!(estimate(&e), 68);
     assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
     assert!(e.take_received().is_none());
+    // A quote of the whole 1020-octet packet, longer than the 548 octets
+    // the history keeps, is compared on those 548: it names the packet even
+    // when an octet past them differs, and not when one inside them does.
+    assert_eq!(sent.len(), 1020);
+    for (flip, named) in [(None, true), (Some(700), true), (Some(500), false)] {
+        let mut long: Engine = Ip::new(cfg, 0).unwrap();
+        assert!(long.step(Message::Send(request())));
+        assert!(long.take_transmitted().is_some());
+        let mut quote = sent.clone();
+        if let Some(at) = flip {
+            quote[at] ^= 1;
+        }
+        assert!(long.step(Message::Packet4(
+            buf(too_big4(router, &quote, 1200)),
+            LinkCast::Unicast
+        )));
+        assert_eq!(estimate(&long), if named { 1200 } else { 1500 });
+        assert_eq!(recount(&mut long), long.storage());
+    }
 }
 
 /// Checks the fragments `frames` of one datagram against RFC 791 3.2
@@ -1377,7 +1396,7 @@ fn settings_out_of_range_are_refused_and_change_nothing() {
 }
 
 /// Takes every output and returns the delivery handles among them.
-fn handles(e: &mut Engine) -> Vec<u64> {
+fn handles(e: &mut Engine) -> Vec<Handle> {
     let mut out = Vec::new();
     while let Some(o) = e.take_received() {
         if let Output::Deliver(_, handle) = o {
@@ -1419,6 +1438,53 @@ fn equal_deliveries_are_released_by_their_own_handles() {
         }
         assert_eq!(e.storage(), 0);
     }
+}
+
+#[test]
+fn a_stale_handle_never_names_a_later_delivery() {
+    let mut rng = Rng(0x57a1_e000_0000_0017);
+    let mut e = engine();
+    let mut stale: Vec<Handle> = Vec::new();
+    for _ in 0..300 {
+        let payload = rng.sized(0, 200);
+        let source = remote4(&mut rng);
+        let packet = ipv4_datagram(&mut rng, source, IpNumber::UDP, &payload);
+        assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+        let held = handles(&mut e);
+        assert_eq!(held.len(), 1);
+        let handle = held[0];
+        // The freed row is taken again, but no earlier handle names it.
+        for old in &stale {
+            assert_eq!(e.delivered_at(*old), END);
+            assert!(!e.step(Message::ReleaseDelivery(*old)));
+            assert_ne!(*old, handle);
+        }
+        assert!(e.delivered_at(handle) < 64);
+        assert!(e.step(Message::ReleaseDelivery(handle)));
+        stale.push(handle);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+    // One row served every delivery.
+    assert!(stale.iter().all(|h| h.row == stale[0].row));
+}
+
+#[test]
+fn deliveries_stop_at_the_last_serial() {
+    let mut rng = Rng(0x5e71_a100_0000_0019);
+    let mut e = engine();
+    e.next_serial = u64::MAX - 1;
+    let payload = rng.sized(0, 200);
+    let source = remote4(&mut rng);
+    let packet = ipv4_datagram(&mut rng, source, IpNumber::UDP, &payload);
+    assert!(e.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
+    let held = handles(&mut e);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].serial, u64::MAX - 1);
+    assert!(e.step(Message::ReleaseDelivery(held[0])));
+    // Every serial is spent: the packet is taken and nothing is handed up.
+    assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+    assert!(e.take_received().is_none());
+    assert_eq!(e.storage(), 0);
 }
 
 #[test]

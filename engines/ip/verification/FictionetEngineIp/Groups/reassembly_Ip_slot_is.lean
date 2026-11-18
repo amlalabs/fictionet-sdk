@@ -5,7 +5,7 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_Key
@@ -63,15 +63,16 @@ def reassembly.Ip.slot_of_loop
   (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (f : types.Fifo (engine.IcmpOutgoing B) Q)
   (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
-  (l1 : types.Links (engine.Reassembly B) S) (row : Std.Usize) (i7 : Std.Usize)
-  (i8 : Std.Usize) (l2 : types.Links (engine.Fragment B) F)
+  (a : Array Std.U64 Q) (i7 : Std.U64)
+  (l1 : types.Links (engine.Reassembly B) S) (row : Std.Usize) (i8 : Std.Usize)
+  (i9 : Std.Usize) (l2 : types.Links (engine.Fragment B) F)
   (f1 : types.Fifo engine.Recent H) (f2 : types.Fifo (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
   (r2 : types.Rows types.Address H) (c1 : config.Config) (key : engine.Key)
   (row1 : Std.Usize) (k : Std.Usize) :
   Result Std.Usize
   := do
-  if k < i8
+  if k < i9
   then
     let b ←
       reassembly.Ip.slot_is bufferBufferInst
@@ -88,8 +89,10 @@ def reassembly.Ip.slot_of_loop
           icmp := f,
           delivered := l,
           delivered_chain := c,
+          serials := a,
+          next_serial := i7,
           slots := l1,
-          slot_chain := { head := row, tail := i7, len := i8 },
+          slot_chain := { head := row, tail := i8, len := i9 },
           fragments := l2,
           recent := f1,
           sent := f2,
@@ -104,7 +107,7 @@ def reassembly.Ip.slot_of_loop
       let row2 ← types.Links.impl.next l1 row1
       let k1 ← k + 1#usize
       reassembly.Ip.slot_of_loop bufferBufferInst i i1 i2 i3 i4 i5 i6 q q1 f l
-        c l1 row i7 i8 l2 f1 f2 r r1 r2 c1 key row2 k1
+        c a i7 l1 row i8 i9 l2 f1 f2 r r1 r2 c1 key row2 k1
   else ok types.END
 partial_fixpoint
 
@@ -120,8 +123,9 @@ def reassembly.Ip.slot_of
   reassembly.Ip.slot_of_loop bufferBufferInst self.now self.storage self.ttl
     self.hop_limit self.next_id4 self.error_credit self.error_send_credit
     self.received self.transmitted self.icmp self.delivered
-    self.delivered_chain self.slots self.slot_chain.head self.slot_chain.tail
-    self.slot_chain.len self.fragments self.recent self.sent self.paths
-    self.routes self.failed self.config key self.slot_chain.head 0#usize
+    self.delivered_chain self.serials self.next_serial self.slots
+    self.slot_chain.head self.slot_chain.tail self.slot_chain.len
+    self.fragments self.recent self.sent self.paths self.routes self.failed
+    self.config key self.slot_chain.head 0#usize
 
 end fictionet_engine_ip

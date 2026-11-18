@@ -5,7 +5,7 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_PathMtu
@@ -85,16 +85,17 @@ def send.Ip.working_gateway_loop
   (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (f : types.Fifo (engine.IcmpOutgoing B) Q)
   (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
+  (a : Array Std.U64 Q) (i7 : Std.U64)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F) (f1 : types.Fifo engine.Recent H)
   (f2 : types.Fifo (engine.Sent B) H) (r : types.Rows engine.PathMtu H)
   (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H)
-  (c2 : config.Config) (ipv6 : Bool) (n : Std.Usize) (i7 : Std.Usize) :
+  (c2 : config.Config) (ipv6 : Bool) (n : Std.Usize) (i8 : Std.Usize) :
   Result (Option types.Address)
   := do
-  if i7 < n
+  if i8 < n
   then
-    let g ← engine.Config.gateway c2 ipv6 i7
+    let g ← engine.Config.gateway c2 ipv6 i8
     let b ←
       engine.Ip.failed_gateway bufferBufferInst
         {
@@ -110,6 +111,8 @@ def send.Ip.working_gateway_loop
           icmp := f,
           delivered := l,
           delivered_chain := c,
+          serials := a,
+          next_serial := i7,
           slots := l1,
           slot_chain := c1,
           fragments := l2,
@@ -122,9 +125,9 @@ def send.Ip.working_gateway_loop
         } g
     if b
     then
-      let i8 ← i7 + 1#usize
+      let i9 ← i8 + 1#usize
       send.Ip.working_gateway_loop bufferBufferInst i i1 i2 i3 i4 i5 i6 q q1 f
-        l c l1 c1 l2 f1 f2 r r1 r2 c2 ipv6 n i8
+        l c a i7 l1 c1 l2 f1 f2 r r1 r2 c2 ipv6 n i9
     else ok (some g)
   else ok none
 partial_fixpoint
@@ -141,9 +144,9 @@ def send.Ip.working_gateway
   send.Ip.working_gateway_loop bufferBufferInst self.now self.storage 
     self.ttl self.hop_limit self.next_id4 self.error_credit
     self.error_send_credit self.received self.transmitted self.icmp
-    self.delivered self.delivered_chain self.slots self.slot_chain
-    self.fragments self.recent self.sent self.paths self.routes self.failed
-    self.config ipv6 n 0#usize
+    self.delivered self.delivered_chain self.serials self.next_serial
+    self.slots self.slot_chain self.fragments self.recent self.sent self.paths
+    self.routes self.failed self.config ipv6 n 0#usize
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::default_gateway]:
     Source: 'engines/ip/src/send.rs' -/

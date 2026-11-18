@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_TransportError
-public import FictionetEngineIp.Groups.engine_PathNotice
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,24 +34,5 @@ structure engine.Send (B : Type _) where
   payload : types.Held B
   receiver_limit : Option Std.U32
   initializing : Bool
-
-/-- [fictionet_engine_ip::engine::Output]
-    Source: 'engines/ip/src/engine.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive engine.Output (B : Type _) where
-| Ipsec : engine.Delivery B → engine.Output B
-| Deliver : engine.Delivery B → Std.U64 → engine.Output B
-| Icmp : engine.Control B → engine.Output B
-| IcmpUser : engine.Control B → engine.Output B
-| Neighbor : engine.Control B → engine.Output B
-| TransportError : engine.TransportError B → engine.Output B
-| PathMtuChanged : engine.PathNotice → engine.Output B
-| PathMtuProbeDue : engine.PathNotice → engine.Output B
-| RouteChanged : types.Address → Std.U8 → types.Address → engine.Output B
-| Refused : engine.Send B → engine.Output B
-| RefusedSetting : Std.U32 → engine.Output B
-| Sizes : Std.U64 → Std.U64 → engine.Output B
-| Source : Option types.Address → engine.Output B
 
 end fictionet_engine_ip

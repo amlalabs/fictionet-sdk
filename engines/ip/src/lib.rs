@@ -49,9 +49,9 @@ mod wire;
 pub use buffer::Buffer;
 pub use config::{ADDRESSES, Config, List, Local4, Prefix6, Set256, valid};
 pub use engine::{
-    Control, Delivery, Fragment, Frame, IcmpOut, IcmpOutgoing, Ip, Key, LinkFailure, Message,
-    Output, PathMtu, PathNotice, Reassembly, Recent, Report, Route, Send, Sent, TransportError,
-    Zero,
+    Control, Delivery, Fragment, Frame, Handle, IcmpOut, IcmpOutgoing, Ip, Key, LinkFailure,
+    Message, Output, PathMtu, PathNotice, Reassembly, Recent, Report, Route, Send, Sent,
+    TransportError, Zero,
 };
 pub use types::{Address, Chain, END, Fifo, Held, LinkCast, Links, Rows};
 

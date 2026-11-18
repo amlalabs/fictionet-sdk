@@ -5,7 +5,7 @@ public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
@@ -13,7 +13,7 @@ public import FictionetEngineIp.Groups.engine_multicast4
 public import FictionetEngineIp.Groups.engine_Config_first_local4
 public import FictionetEngineIp.Groups.engine_Config_broadcast_to4
 public import FictionetEngineIp.Groups.engine_slot_storage
-public import FictionetEngineIp.Groups.engine_Ip_handle_of
+public import FictionetEngineIp.Groups.types_Links_is_full
 public import FictionetEngineIp.Groups.receive_Ip_report
 public import FictionetEngineIp.Groups.receive_valid_icmp4
 public import FictionetEngineIp.Groups.pmtu_legacy_mtu_loop

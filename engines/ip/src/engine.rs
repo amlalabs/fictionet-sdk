@@ -110,11 +110,21 @@ pub struct Send<B> {
     pub initializing: bool,
 }
 
+/// The name of a delivery handed up: its row in the delivery table and its
+/// serial, the number of deliveries handed up before it. No two deliveries
+/// of one engine share a serial, so a handle names its own delivery while
+/// that delivery is outstanding, and nothing after.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Handle {
+    pub(crate) row: usize,
+    pub(crate) serial: u64,
+}
+
 /// What the engine hands up (`IpSpec.Output`).
 pub enum Output<B> {
     Ipsec(Delivery<B>),
     /// `handle` names the delivery when the transport releases it.
-    Deliver(Delivery<B>, u64),
+    Deliver(Delivery<B>, Handle),
     Icmp(Control<B>),
     IcmpUser(Control<B>),
     Neighbor(Control<B>),
@@ -321,10 +331,10 @@ pub enum Message<B> {
     Probe(Send<B>, u32),
     /// The transport has no listener for the delivery with this handle; the
     /// link metadata is that of the packet it came in (`Message.portUnreachable4`).
-    PortUnreachable4(u64, LinkCast),
-    PortUnreachable6(u64, bool),
+    PortUnreachable4(Handle, LinkCast),
+    PortUnreachable6(Handle, bool),
     /// The transport consumed the delivery with this handle.
-    ReleaseDelivery(u64),
+    ReleaseDelivery(Handle),
     /// A Redirect from a trusted protocol service (`Message.redirect`).
     Redirect {
         sender: Address,
@@ -379,9 +389,14 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
     pub(crate) transmitted: Queue<Frame<B>, Q>,
     pub(crate) icmp: Fifo<IcmpOutgoing<B>, Q>,
     /// Outstanding deliveries, oldest first along `delivered_chain`. A
-    /// delivery's handle is its row and the row's use count.
+    /// delivery's handle is its row and its serial (`serials`).
     pub(crate) delivered: Links<Delivery<B>, Q>,
     pub(crate) delivered_chain: Chain,
+    /// The serial of the delivery each row of `delivered` holds or last held.
+    pub(crate) serials: [u64; Q],
+    /// The serial the next delivery gets: the count handed up so far. At
+    /// `u64::MAX` no delivery is made (the engine's machine limit).
+    pub(crate) next_serial: u64,
     /// Reassemblies, in the spec's order along `slot_chain`.
     pub(crate) slots: Links<Reassembly<B>, S>,
     pub(crate) slot_chain: Chain,
@@ -760,7 +775,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if now >= TIME_LIMIT {
             return None;
         }
-        // Row numbers fit in 32 bits, below `END`: a delivery handle carries one.
+        // Row numbers lie below `END`, which marks no row.
         if Q > END {
             return None;
         }
@@ -784,6 +799,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             icmp: Fifo::new(),
             delivered: Links::new(),
             delivered_chain: Chain::EMPTY,
+            serials: [0; Q],
+            next_serial: 0,
             slots: Links::new(),
             slot_chain: Chain::EMPTY,
             fragments: Links::new(),
@@ -1093,16 +1110,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
     }
 
-    /// The handle of the delivery in row `row`: the row, and how many
-    /// deliveries the row has held, so a handle goes stale once its delivery
-    /// is gone.
-    pub(crate) fn handle_of(&self, row: usize) -> u64 {
-        ((self.delivered.uses(row) as u64) << 32) | (row as u64 & 0xFFFF_FFFF)
-    }
-
-    /// The row of the outstanding delivery `handle` names, or `END`.
-    pub(crate) fn delivered_at(&self, handle: u64) -> usize {
-        let row = (handle & 0xFFFF_FFFF) as usize;
+    /// The row of the outstanding delivery `handle` names, or `END`: the
+    /// handle's row, when it holds a delivery with the handle's serial.
+    pub(crate) fn delivered_at(&self, handle: Handle) -> usize {
+        let row = handle.row;
         if row >= Q {
             return END;
         }
@@ -1110,7 +1121,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if !held {
             return END;
         }
-        if self.delivered.uses(row) as u64 != handle >> 32 {
+        if self.serials[row] != handle.serial {
             return END;
         }
         row
@@ -1118,7 +1129,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// The transport consumed a delivery (`releaseDelivery`): the one its
     /// handle names goes.
-    pub(crate) fn release(&mut self, handle: u64) -> bool {
+    pub(crate) fn release(&mut self, handle: Handle) -> bool {
         let row = self.delivered_at(handle);
         if row >= Q {
             return false;

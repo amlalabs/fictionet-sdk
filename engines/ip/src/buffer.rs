@@ -5,8 +5,10 @@
 
 /// Owned octets of the caller's type, cheap to clone (a shared handle).
 ///
-/// The supply is trusted and never fails. Its law, assumed by the proofs:
-/// `draft(n)` holds `n` zero octets; `write(d, at, bytes)` sets the octets of
+/// The supply is trusted and never fails for the sizes the engine asks for,
+/// at most 65575 octets (a reassembled IPv6 packet, RFC 8200 4.5). Its law,
+/// assumed by the proofs (`BufferLaws`): `draft(n)` holds `n` zero octets for
+/// those sizes; `write(d, at, bytes)` sets the octets of
 /// `d` from `at` to those of `bytes` and changes no other, writing nothing
 /// past the end of `d`; `seal(d)` is a buffer holding exactly the octets of `d`.
 pub trait Buffer: AsRef<[u8]> + Clone {

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_LinkFailure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,9 +42,9 @@ inductive engine.Message (B : Type _) where
 | Tick : Std.U64 → engine.Message B
 | Send : engine.Send B → engine.Message B
 | Probe : engine.Send B → Std.U32 → engine.Message B
-| PortUnreachable4 : Std.U64 → types.LinkCast → engine.Message B
-| PortUnreachable6 : Std.U64 → Bool → engine.Message B
-| ReleaseDelivery : Std.U64 → engine.Message B
+| PortUnreachable4 : engine.Handle → types.LinkCast → engine.Message B
+| PortUnreachable6 : engine.Handle → Bool → engine.Message B
+| ReleaseDelivery : engine.Handle → engine.Message B
 | Redirect :
   types.Address →
   types.Address →

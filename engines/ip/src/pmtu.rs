@@ -6,6 +6,10 @@ use crate::engine::{Control, Ip, Output, PathMtu, PathNotice, Sent, output_stora
 use crate::types::Address;
 use crate::wire::{be16, be32, byte_at};
 
+/// The octets of an IPv4 packet a quote can cover and the history keeps
+/// (`IpSpec.quoteRoom false`, RFC 1812 4.3.2.3: 576 less two headers).
+const QUOTE_ROOM4: usize = 548;
+
 /// Octet `at` of a kept sent packet: its headers, then its body.
 fn sent_at<B: AsRef<[u8]>>(p: &Sent<B>, at: usize) -> u8 {
     let head = p.head_len as usize;
@@ -63,10 +67,17 @@ fn routed_via<B: AsRef<[u8]>>(p: &Sent<B>, address: u32) -> bool {
 /// 6.3; RFC 8201 4): the source, the destination (or an address of its
 /// source route), the protocol, the Identification unless `p` had Don't
 /// Fragment set, and every quoted data octet equal to `p`'s.
-fn quote_matches4<B: AsRef<[u8]>>(q: &[u8], p: &Sent<B>) -> bool {
+fn quote_matches4<B: AsRef<[u8]>>(quote: &[u8], p: &Sent<B>) -> bool {
     if p.ipv6 {
         return false;
     }
+    // The history keeps the first `QUOTE_ROOM4` octets of each packet: a
+    // longer quote is compared on those (`quoteRoom false`).
+    let q = if quote.len() > QUOTE_ROOM4 {
+        &quote[..QUOTE_ROOM4]
+    } else {
+        quote
+    };
     let ihl = (byte_at(q, 0) & 15) as usize * 4;
     if (q.len() < 20) | (ihl < 20) | (ihl > q.len()) {
         return false;

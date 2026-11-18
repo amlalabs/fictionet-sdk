@@ -308,7 +308,7 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       errorCredit := by simp [IpSpec.Interface.start, conf, cv]
       errorSendCredit := by simp [IpSpec.Interface.start, conf, cv]
       sizes := small
-      received := ⟨[], qh, rfl, by simp⟩, transmitted := ⟨[], q1h, rfl, by simp⟩
+      received := ⟨[], qh, rfl, by simp, by simp⟩, transmitted := ⟨[], q1h, rfl, by simp⟩
       icmp := ⟨[], fh, rfl, by simp⟩
       delivered := ⟨lok, [], lh, rfl, by simp⟩
       slots := ⟨l1ok, [], l1h, l2ok, .nil, by simp⟩

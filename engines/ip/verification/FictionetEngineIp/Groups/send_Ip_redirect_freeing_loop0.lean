@@ -6,7 +6,7 @@ public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_PathMtu
@@ -58,11 +58,11 @@ def send.Ip.redirect_freeing_loop0
     Std.U64 × (fictionet_core.queue.Queue (engine.Output B) Q) ×
     (fictionet_core.queue.Queue (engine.Frame B) Q) × (types.Fifo
     (engine.IcmpOutgoing B) Q) × (types.Links (engine.Delivery B) Q) ×
-    types.Chain × (types.Links (engine.Reassembly B) S) × types.Chain ×
-    (types.Links (engine.Fragment B) F) × (types.Fifo engine.Recent H) ×
-    (types.Fifo (engine.Sent B) H) × (types.Rows engine.PathMtu H) ×
-    (types.Rows engine.Route H) × (types.Rows types.Address H) ×
-    config.Config)
+    types.Chain × (Array Std.U64 Q) × Std.U64 × (types.Links
+    (engine.Reassembly B) S) × types.Chain × (types.Links (engine.Fragment B)
+    F) × (types.Fifo engine.Recent H) × (types.Fifo (engine.Sent B) H) ×
+    (types.Rows engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
+    types.Address H) × config.Config)
   := do
   let i1 ← types.Rows.impl.len self.routes
   if i < i1
@@ -81,8 +81,9 @@ def send.Ip.redirect_freeing_loop0
     ok (self.now, self.storage, self.ttl, self.hop_limit, self.next_id4,
       self.error_credit, self.error_send_credit, self.received,
       self.transmitted, self.icmp, self.delivered, self.delivered_chain,
-      self.slots, self.slot_chain, self.fragments, self.recent, self.sent,
-      self.paths, self.routes, self.failed, self.config)
+      self.serials, self.next_serial, self.slots, self.slot_chain,
+      self.fragments, self.recent, self.sent, self.paths, self.routes,
+      self.failed, self.config)
 partial_fixpoint
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::redirect_freeing]: loop 1:
@@ -98,11 +99,11 @@ def send.Ip.redirect_freeing_loop1
     Std.U64 × (fictionet_core.queue.Queue (engine.Output B) Q) ×
     (fictionet_core.queue.Queue (engine.Frame B) Q) × (types.Fifo
     (engine.IcmpOutgoing B) Q) × (types.Links (engine.Delivery B) Q) ×
-    types.Chain × (types.Links (engine.Reassembly B) S) × types.Chain ×
-    (types.Links (engine.Fragment B) F) × (types.Fifo engine.Recent H) ×
-    (types.Fifo (engine.Sent B) H) × (types.Rows engine.PathMtu H) ×
-    (types.Rows engine.Route H) × (types.Rows types.Address H) ×
-    config.Config)
+    types.Chain × (Array Std.U64 Q) × Std.U64 × (types.Links
+    (engine.Reassembly B) S) × types.Chain × (types.Links (engine.Fragment B)
+    F) × (types.Fifo engine.Recent H) × (types.Fifo (engine.Sent B) H) ×
+    (types.Rows engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
+    types.Address H) × config.Config)
   := do
   let i2 ← types.Rows.impl.len self.routes
   if i1 < i2
@@ -121,8 +122,9 @@ def send.Ip.redirect_freeing_loop1
     ok (self.now, self.storage, self.ttl, self.hop_limit, self.next_id4,
       self.error_credit, self.error_send_credit, self.received,
       self.transmitted, self.icmp, self.delivered, self.delivered_chain,
-      self.slots, self.slot_chain, self.fragments, self.recent, self.sent,
-      self.paths, self.routes, self.failed, self.config)
+      self.serials, self.next_serial, self.slots, self.slot_chain,
+      self.fragments, self.recent, self.sent, self.paths, self.routes,
+      self.failed, self.config)
 partial_fixpoint
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::redirect_freeing]:
@@ -159,8 +161,8 @@ def send.Ip.redirect_freeing
           if b1
           then
             let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-            let (i4, i5, i6, i7, i8, i9, i10, q, q1, f, l, c, l1, c1, l2, f1,
-              f2, r, r1, r2, c2) ←
+            let (i4, i5, i6, i7, i8, i9, i10, q, q1, f, l, c, a, i11, l1, c1,
+              l2, f1, f2, r, r1, r2, c2) ←
               send.Ip.redirect_freeing_loop0 bufferBufferInst self1 sender
                 destination tos g 0#usize
             let self2 ←
@@ -178,6 +180,8 @@ def send.Ip.redirect_freeing
                   icmp := f,
                   delivered := l,
                   delivered_chain := c,
+                  serials := a,
+                  next_serial := i11,
                   slots := l1,
                   slot_chain := c1,
                   fragments := l2,
@@ -205,8 +209,8 @@ def send.Ip.redirect_freeing
         if b
         then
           let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-          let (i5, i6, i7, i8, i9, i10, i11, q, q1, f, l, c, l1, c1, l2, f1,
-            f2, r, r1, r2, c2) ←
+          let (i5, i6, i7, i8, i9, i10, i11, q, q1, f, l, c, a, i12, l1, c1,
+            l2, f1, f2, r, r1, r2, c2) ←
             send.Ip.redirect_freeing_loop1 bufferBufferInst self1 sender
               destination tos i 0#usize
           let self2 ←
@@ -224,6 +228,8 @@ def send.Ip.redirect_freeing
                 icmp := f,
                 delivered := l,
                 delivered_chain := c,
+                serials := a,
+                next_serial := i12,
                 slots := l1,
                 slot_chain := c1,
                 fragments := l2,

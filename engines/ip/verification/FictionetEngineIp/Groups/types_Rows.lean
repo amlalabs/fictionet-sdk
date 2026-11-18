@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_PathMtu
@@ -56,6 +56,8 @@ structure engine.Ip (B : Type _) (Q : Std.Usize) (S : Std.Usize) (F :
   icmp : types.Fifo (engine.IcmpOutgoing B) Q
   delivered : types.Links (engine.Delivery B) Q
   delivered_chain : types.Chain
+  serials : Array Std.U64 Q
+  next_serial : Std.U64
   slots : types.Links (engine.Reassembly B) S
   slot_chain : types.Chain
   fragments : types.Links (engine.Fragment B) F

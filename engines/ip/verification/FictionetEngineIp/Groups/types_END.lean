@@ -37,13 +37,11 @@ def types.Links.new
       ()
   let a1 := Array.repeat N types.END
   let a2 := Array.repeat N types.END
-  let a3 := Array.repeat N 0#u32
   ok
     {
       items := a,
       next := a1,
       prev := a2,
-      uses := a3,
       free := types.END,
       fresh := 0#usize,
       len := 0#usize

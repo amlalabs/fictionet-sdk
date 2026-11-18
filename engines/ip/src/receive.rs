@@ -6,7 +6,7 @@ use fictionet_codec::parse::{Bytewise, Span};
 
 use crate::buffer::Buffer;
 use crate::engine::{
-    Control, Delivery, IcmpOut, IcmpOutgoing, Ip, Key, Output, Report, TransportError,
+    Control, Delivery, Handle, IcmpOut, IcmpOutgoing, Ip, Key, Output, Report, TransportError,
     delivery_storage, multicast4, multicast6, outgoing_storage,
 };
 use crate::options::{echo_options4, options_fault4, route_open4, stamp4, stamps4};
@@ -497,6 +497,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if self.delivered.is_full() {
             return false;
         }
+        // The machine limit: every serial below `u64::MAX` is spent.
+        if self.next_serial == u64::MAX {
+            return false;
+        }
         if !self.fits_after(2 * one, self.slot_charge(release)) {
             return false;
         }
@@ -509,8 +513,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Ok(row) => row,
             Err(_) => return false,
         };
-        let handle = self.handle_of(row);
-        let _ = self.received.push(Output::Deliver(d, handle));
+        let serial = self.next_serial;
+        self.serials[row] = serial;
+        self.next_serial = serial + 1;
+        let _ = self
+            .received
+            .push(Output::Deliver(d, Handle { row, serial }));
         self.storage += 2 * one;
         true
     }
@@ -982,7 +990,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// packet). Not taken when the handle names no outstanding IPv4
     /// delivery whose datagram is well formed and addressed for `link`: the
     /// spec then has no step.
-    pub(crate) fn port_unreachable4(&mut self, handle: u64, link: LinkCast) -> bool {
+    pub(crate) fn port_unreachable4(&mut self, handle: Handle, link: LinkCast) -> bool {
         let row = self.delivered_at(handle);
         if !self.row_unreachable_ok4(row, link) {
             return false;
@@ -1023,7 +1031,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// The same for IPv6 (`Message.portUnreachable6`).
-    pub(crate) fn port_unreachable6(&mut self, handle: u64, group: bool) -> bool {
+    pub(crate) fn port_unreachable6(&mut self, handle: Handle, group: bool) -> bool {
         let _ = group;
         let row = self.delivered_at(handle);
         if !self.row_unreachable_ok6(row) {

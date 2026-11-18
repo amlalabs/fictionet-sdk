@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_LinkCast
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_bytes
@@ -12,7 +13,7 @@ public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.engine_delivered_storage
-public import FictionetEngineIp.Groups.types_Links_impl_uses
+public import FictionetEngineIp.Groups.engine_Ip_delivered_at
 public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -115,7 +116,8 @@ def receive.Ip.row_unreachable_ok4
 def receive.Ip.port_unreachable4
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (handle : Std.U64) (link : types.LinkCast) :
+  (self : engine.Ip B Q S F H) (handle : engine.Handle) (link : types.LinkCast)
+  :
   Result (Bool × (engine.Ip B Q S F H))
   := do
   let row ← engine.Ip.delivered_at bufferBufferInst self handle

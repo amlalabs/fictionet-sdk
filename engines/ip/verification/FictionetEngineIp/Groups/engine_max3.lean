@@ -7,7 +7,7 @@ public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_PathMtu
@@ -128,11 +128,11 @@ def engine.Ip.announce_aging_loop
     Std.U64 × (fictionet_core.queue.Queue (engine.Output B) Q) ×
     (fictionet_core.queue.Queue (engine.Frame B) Q) × (types.Fifo
     (engine.IcmpOutgoing B) Q) × (types.Links (engine.Delivery B) Q) ×
-    types.Chain × (types.Links (engine.Reassembly B) S) × types.Chain ×
-    (types.Links (engine.Fragment B) F) × (types.Fifo engine.Recent H) ×
-    (types.Fifo (engine.Sent B) H) × (types.Rows engine.PathMtu H) ×
-    (types.Rows engine.Route H) × (types.Rows types.Address H) ×
-    config.Config)
+    types.Chain × (Array Std.U64 Q) × Std.U64 × (types.Links
+    (engine.Reassembly B) S) × types.Chain × (types.Links (engine.Fragment B)
+    F) × (types.Fifo engine.Recent H) × (types.Fifo (engine.Sent B) H) ×
+    (types.Rows engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
+    types.Address H) × config.Config)
   := do
   let i1 ← types.Rows.impl.len self.paths
   if i < i1
@@ -176,8 +176,9 @@ def engine.Ip.announce_aging_loop
     ok (self.now, self.storage, self.ttl, self.hop_limit, self.next_id4,
       self.error_credit, self.error_send_credit, self.received,
       self.transmitted, self.icmp, self.delivered, self.delivered_chain,
-      self.slots, self.slot_chain, self.fragments, self.recent, self.sent,
-      self.paths, self.routes, self.failed, self.config)
+      self.serials, self.next_serial, self.slots, self.slot_chain,
+      self.fragments, self.recent, self.sent, self.paths, self.routes,
+      self.failed, self.config)
 partial_fixpoint
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::announce_aging]:
@@ -188,8 +189,8 @@ def engine.Ip.announce_aging
   (self : engine.Ip B Q S F H) (old : Std.U64) (now : Std.U64) :
   Result (engine.Ip B Q S F H)
   := do
-  let (i, i1, i2, i3, i4, i5, i6, q, q1, f, l, c, l1, c1, l2, f1, f2, r, r1,
-    r2, c2) ←
+  let (i, i1, i2, i3, i4, i5, i6, q, q1, f, l, c, a, i7, l1, c1, l2, f1, f2, r,
+    r1, r2, c2) ←
     engine.Ip.announce_aging_loop bufferBufferInst self old now 0#usize
   ok
     {
@@ -205,6 +206,8 @@ def engine.Ip.announce_aging
       icmp := f,
       delivered := l,
       delivered_chain := c,
+      serials := a,
+      next_serial := i7,
       slots := l1,
       slot_chain := c1,
       fragments := l2,
