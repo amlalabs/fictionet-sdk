@@ -52,6 +52,65 @@ theorem clock_keeps_room {c : Choice} {e e' : Engine} {target : Tick} {did : Boo
     e'.Free engineReserve.ip engineReserve.user :=
   (clock_free clock clear off room).1
 
+/-! ## The settle's sends advance -/
+
+theorem advance_self (t : Tcb) : advance t t.now = t := by
+  simp [advance]
+
+theorem finishEffects_sndNext (before t : Tcb) (effects : List Effect) :
+    (finishEffects before t effects).1.sndNext = t.sndNext := by
+  unfold finishEffects
+  dsimp only
+  apply foldl_keeps (fun acc : Tcb × List Effect => acc.1.sndNext = t.sndNext)
+  · intro acc effect kept
+    cases effect <;> exact kept
+  · rfl
+
+theorem finalize_sndNext (before after : Tcb) (choice : Choice) (refresh : Bool)
+    (effects : List Effect) :
+    (finalize before choice refresh after effects).1.sndNext = after.sndNext := by
+  unfold finalize
+  exact finishEffects_sndNext _ _ _
+
+theorem sendFin_sndNext (u : Tcb) :
+    u.sndNext ≤ (sendFin u).1.sndNext ∧ (finReady u = true → u.sndNext < (sendFin u).1.sndNext) := by
+  unfold sendFin
+  split
+  · dsimp only
+    exact ⟨by omega, fun _ => by omega⟩
+  · rename_i h
+    exact ⟨le_refl _, fun f => absurd f h⟩
+
+/-- A dispatch the engine's own count would make moves SND.NXT: by the text
+it sends (`mayDispatch` needs a positive count), or by the FIN. -/
+theorem dispatch_advances (t : Tcb) (c : Choice) (n : Nat)
+    (would : finReady t = true ∨ (sending (restarted t c) = true ∧ mayDispatch (restarted t c) n)) :
+    t.sndNext < (dispatch t c n).1.sndNext := by
+  unfold dispatch
+  dsimp only
+  split
+  · rename_i h
+    have positive : n > 0 := h.2.1
+    refine lt_of_lt_of_le ?_ (sendFin_sndNext _).1
+    dsimp only
+    omega
+  · rename_i h
+    rcases would with f | ⟨s, m⟩
+    · exact (sendFin_sndNext t).2 f
+    · exact absurd ⟨s, m⟩ h
+
+/-- `would_advances`: when the engine's count would send and the
+connection is not in quiet time, the dispatch step moves SND.NXT. So
+`Sends` ends: each send moves SND.NXT, and needs a work place. -/
+theorem would_advances (t : Tcb) (c : Choice) (would : ownWould t c)
+    (loud : quietBlocked t (.dispatch (ownCount t c)) = false) :
+    t.sndNext < (step t c t.now (.dispatch (ownCount t c))).1.sndNext := by
+  have core : stepCore t c (.dispatch (ownCount t c)) = quiet (dispatch t c (ownCount t c)) := rfl
+  simp only [step, advance_self, loud, Bool.false_eq_true, ↓reduceIte, core, quiet]
+  rw [finalize_sndNext]
+  exact dispatch_advances t c _ would
+
 #print axioms clock_keeps_room
+#print axioms would_advances
 
 end TcpSpec
