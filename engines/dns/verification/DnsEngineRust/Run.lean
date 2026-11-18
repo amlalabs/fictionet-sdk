@@ -36,14 +36,17 @@ theorem demo_accepts : Accepts 3#usize 1#usize 1#usize 3#usize 3#usize demoConfi
   unfold Accepts demoConfig
   simp [clockLimit]
 
+/-- The demo configuration is one an engine may be started with: no
+listeners and no sources, so `Config.Valid` and `ReplySources` hold. -/
+theorem demo_admitted : DnsEngine.Interface.Admitted demoCfg := by
+  refine ⟨⟨?_, ?_, ?_⟩, ?_⟩ <;> simp [demoCfg, DnsEngine.Interface.ReplySources]
+
+/-- `Dns::new` starts in the spec's `Initial` state (`new_initial`), with
+`Agrees`, `Admitted` and `Accepts` all met. -/
 theorem demo_start : ∃ st : DemoEngine,
     Dns.new 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig = ok (some st) ∧
-      Rel demoCfg st {} := by
-  obtain ⟨r, hr, hm⟩ := new_starts (L := 3#usize) (S := 1#usize) (A := 1#usize) (C := 3#usize)
-    (Q := 3#usize) (P := 1#usize) (X := 1#usize) demoConfig
-  cases r with
-  | none => exact absurd demo_accepts hm
-  | some st => exact ⟨st, hr, hm.2 _ demo_agrees⟩
+      DnsEngine.Initial demoCfg {} ∧ Rel demoCfg st {} :=
+  new_initial demoConfig demoCfg demo_agrees demo_admitted demo_accepts
 
 /-- A lookup for the root name with no server. -/
 def noServers : Lookup 1#usize :=
@@ -61,7 +64,7 @@ theorem demo_run : ∃ (st0 st1 st2 : DemoEngine) (o : Output),
     Dns.step st0 (.Lookup noServers) = ok (none, st1) ∧
     Dns.step st1 .Drain = ok (some o, st2) ∧
     outView st2.lookups.rows o = .result 7 (.failed .badRequest) := by
-  obtain ⟨st0, hnew, h0⟩ := demo_start
+  obtain ⟨st0, hnew, _, h0⟩ := demo_start
   obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=
     step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup noServers) trivial
   have hv := noServers_view
@@ -110,6 +113,126 @@ theorem demo_run : ∃ (st0 st1 st2 : DemoEngine) (o : Output),
     refine ⟨st0, st1, st2, x, hnew, run1, run2, ?_⟩
     simpa using ho2
 
+/-! ## An admitted lookup
+
+A lookup of the root name with one valid server (an IPv4 address, port 53)
+and a deadline in the future. The demo configuration has room for it:
+`0 + 2 * 1 + 1 ≤ 3`. The spec must begin it, so the engine runs
+`Slots::free`, `lookup::begin` and `Slots::take_free` on a real row. The
+same handle again is a duplicate, and a connection loss runs
+`lookup::lose_all` over the live row and keeps it. -/
+
+def demoServer : Endpoint := { addr := Array.repeat 16#usize 10#u8, wide := false, port := 53#u16 }
+
+def oneServer : Lookup 1#usize :=
+  { handle := 7#u64, question := ⟨names.Name.ROOT, 1#u16, 1#u16⟩,
+    servers := Array.repeat 1#usize demoServer, server_count := 1#usize,
+    deadline := 1000#u64, tcp_first := false, edns := .Off }
+
+theorem oneServer_servers : (lookupView oneServer).servers = [epView demoServer] := by
+  simp [lookupView, oneServer, Array.repeat_val]
+
+theorem oneServer_handle : (lookupView oneServer).handle = 7 := rfl
+
+theorem oneServer_valid : DnsEngine.Lookup.Valid {} (lookupView oneServer) := by
+  rw [lookup_valid_iff {} _ (by simp)]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · show Dns.Name.Valid (nameView names.Name.ROOT)
+    rw [nameView_root]
+    simp [Dns.Name.Valid, Dns.Name.wireLength]
+  · rw [oneServer_servers]; simp
+  · rw [oneServer_servers]; simp
+  · rw [oneServer_servers]
+    intro e he
+    rw [List.mem_singleton.mp he, epView_valid]
+    simp [demoServer]
+  · decide
+  · decide
+
+/-- The spec's only step from the start on `oneServer` begins it. -/
+theorem demo_begin_forced : ∀ s i o t, DnsEngine.Transition demoCfg s i o t → s = {} →
+    i = .lookup (lookupView oneServer) →
+    o = none ∧ t = DnsEngine.beginLookup demoCfg {} (lookupView oneServer) := by
+  intro s i o t ht hs hi
+  cases ht <;> simp only [DnsEngine.Input.lookup.injEq, reduceCtorEq] at hi
+  · subst hi hs; exact ⟨rfl, rfl⟩
+  · rename_i hd _
+    subst hi hs
+    exact absurd hd (by show ¬ 1000 ≤ 0; omega)
+  · rename_i hbad _ _
+    subst hi hs; exact absurd oneServer_valid hbad
+  · rename_i hdup
+    subst hs; simp at hdup
+  · rename_i _ hroom
+    subst hs
+    exact absurd (by unfold DnsEngine.LookupRoom DnsEngine.retainedCredits; decide) hroom
+
+/-- Once `oneServer` is outstanding, the spec's only step on it again is
+`duplicateHandle`. -/
+theorem demo_duplicate_forced (s : DnsEngine.State) (hl : ∃ p ∈ s.lookups, p.request.handle = 7) :
+    ∀ i o t, DnsEngine.Transition demoCfg s i o t → i = .lookup (lookupView oneServer) →
+      o = none ∧ t = s := by
+  obtain ⟨p, hp, hh⟩ := hl
+  intro i o t ht hi
+  cases ht <;> simp only [DnsEngine.Input.lookup.injEq, reduceCtorEq] at hi
+  · rename_i hv _ _; subst hi; exact absurd hh (hv.2.2.2.2.2.2 p hp)
+  · rename_i hv _ _; subst hi; exact absurd hh (hv.2.2.2.2.2.2 p hp)
+  · rename_i _ hf _; subst hi; exact absurd hh (hf p hp)
+  · exact ⟨rfl, rfl⟩
+  · rename_i hf _; subst hi; exact absurd hh (hf p hp)
+
+/-- The spec's only step on a connection loss is `loseConnection`. -/
+theorem closed_forced : ∀ (s : DnsEngine.State) i o t, DnsEngine.Transition demoCfg s i o t →
+    ∀ {key : Nat}, i = .closed key → o = none ∧ t = DnsEngine.loseConnection s key := by
+  intro s i o t ht key hi
+  cases ht <;> simp only [DnsEngine.Input.closed.injEq, reduceCtorEq] at hi
+  subst hi; exact ⟨rfl, rfl⟩
+
+theorem output_none {o : Option Output} {f : Output → DnsEngine.Output} (h : o.map f = none) :
+    o = none := by
+  cases o with
+  | none => rfl
+  | some _ => simp at h
+
+/-- The admitted run: the lookup begins in a real slot (`st1` holds one
+lookup, the spec state holds `fresh`), the same handle again changes
+nothing, and a connection loss keeps the row and its relation. -/
+theorem demo_admit : ∃ (st0 st1 st2 st3 : DemoEngine) (s1 s3 : DnsEngine.State),
+    Dns.new 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig = ok (some st0) ∧
+    Dns.step st0 (.Lookup oneServer) = ok (none, st1) ∧
+    s1 = DnsEngine.beginLookup demoCfg {} (lookupView oneServer) ∧
+    s1.lookups = [fresh (lookupView oneServer) 0 1 512] ∧
+    Rel demoCfg st1 s1 ∧ st1.lookups.count.val = 1 ∧
+    Dns.step st1 (.Lookup oneServer) = ok (none, st2) ∧ Rel demoCfg st2 s1 ∧
+    st2.lookups.count.val = 1 ∧
+    Dns.step st2 (.Closed 5#u64) = ok (none, st3) ∧ Rel demoCfg st3 s3 ∧
+    s3.lookups = s1.lookups ∧ st3.lookups.count.val = 1 := by
+  obtain ⟨st0, hnew, _, h0⟩ := demo_start
+  obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=
+    step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup oneServer) trivial
+  obtain ⟨ho1, hs1⟩ := demo_begin_forced _ _ _ _ t1 rfl rfl
+  have ho1' := output_none ho1
+  subst ho1'
+  have hl1 : s1.lookups = [fresh (lookupView oneServer) 0 1 512] := by
+    rw [hs1]; rfl
+  have hc1 : st1.lookups.count.val = 1 := by rw [h1.lookups_length, hl1]; rfl
+  obtain ⟨o2, st2, s2, run2, t2, h2, r2⟩ := step_refines h1 r1 (.Lookup oneServer) trivial
+  obtain ⟨ho2, hs2⟩ := demo_duplicate_forced s1 ⟨_, by rw [hl1]; exact List.mem_singleton_self _, rfl⟩
+    _ _ _ t2 rfl
+  have ho2' := output_none ho2
+  subst ho2' hs2
+  have hc2 : st2.lookups.count.val = 1 := by rw [h2.lookups_length, hl1]; rfl
+  obtain ⟨o3, st3, s3, run3, t3, h3, _⟩ := step_refines h2 r2 (.Closed 5#u64) trivial
+  obtain ⟨ho3, hs3⟩ := closed_forced _ _ _ _ t3 rfl
+  have ho3 := output_none ho3
+  subst ho3
+  have hl3 : s3.lookups = s2.lookups := by
+    rw [hs3, hl1]
+    simp [DnsEngine.loseConnection, hl1, fresh]
+  have hc3 : st3.lookups.count.val = 1 := by rw [h3.lookups_length, hl3, hl1]; rfl
+  exact ⟨st0, st1, st2, st3, s2, s3, hnew, run1, hs1, hl1, h1, hc1, run2, h2, hc2, run3, h3, hl3,
+    hc3⟩
+
 end DnsEngineRust
 
 #print axioms DnsEngineRust.step_refines
@@ -118,3 +241,5 @@ end DnsEngineRust
 #print axioms DnsEngineRust.lookup_room_spec
 #print axioms DnsEngineRust.credit_room_spec
 #print axioms DnsEngineRust.holds_spec
+#print axioms DnsEngineRust.demo_admit
+#print axioms DnsEngineRust.drain_query

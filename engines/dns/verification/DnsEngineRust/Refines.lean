@@ -42,16 +42,34 @@ theorem output_room {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
   have := h.capQ
   omega
 
+/-- The root name the engine answers for a slot past its table reads as
+the spec's root, the empty label list. -/
+theorem nameView_root : nameView names.Name.ROOT = [] := by
+  unfold nameView names.Name.ROOT
+  have h : (Array.repeat 255#usize 0#u8).val.take (1#u8).val = [0#u8] := by
+    rw [Array.repeat_val, List.take_replicate]; rfl
+  rw [h, show (256 : Nat) = 255 + 1 from rfl, labels]
+  simp
+
 /-- `Dns::question` reads the current question of the lookup in a slot:
-the question a queued query with that slot asks (`outView`). -/
-theorem question_spec (st : Dns L S A C Q P X) (slot : U16) (hs : slot.val < L.val) :
+the question a queued query with that slot asks (`outView`). For every
+slot: past the table both sides give the root with type and class 0. -/
+theorem question_spec (st : Dns L S A C Q P X) (slot : U16) :
     ∃ q, Dns.question st slot = ok q ∧ questionView q = slotQuestion st.lookups.rows slot := by
   have hcast := cast_u16_usize slot
-  have hlt : ¬ UScalar.cast .Usize slot >= L := by scalar_tac
-  have hlv : (UScalar.cast .Usize slot).val < L.val := by rw [hcast]; exact hs
-  refine ⟨_, by simp only [Dns.question, lift, bind_ok, hlt, ↓reduceIte, index_ok _ _ hlv]; rfl, ?_⟩
-  simp only [slotQuestion, List.getElem?_eq_getElem (l := st.lookups.rows.val) (by rw [array_length]; exact hs)]
-  simp only [currentView, questionView, hcast]
+  by_cases hs : slot.val < L.val
+  · have hlt : ¬ UScalar.cast .Usize slot >= L := by scalar_tac
+    have hlv : (UScalar.cast .Usize slot).val < L.val := by rw [hcast]; exact hs
+    refine ⟨_, by simp only [Dns.question, lift, bind_ok, hlt, ↓reduceIte, index_ok _ _ hlv]; rfl, ?_⟩
+    simp only [slotQuestion,
+      List.getElem?_eq_getElem (l := st.lookups.rows.val) (by rw [array_length]; exact hs)]
+    simp only [currentView, questionView, hcast]
+  · have hge : UScalar.cast .Usize slot >= L := by scalar_tac
+    refine ⟨_, by simp only [Dns.question, lift, bind_ok, hge, ↓reduceIte]; rfl, ?_⟩
+    have hnone : st.lookups.rows.val[slot.val]? = none := by
+      rw [List.getElem?_eq_none_iff, array_length]; omega
+    simp only [slotQuestion, hnone, questionView, nameView_root]
+    rfl
 
 theorem begin_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (room : DnsEngine.LookupRoom cfg s) (l : Lookup S) (hnd : (lookupView l).servers.Nodup)
@@ -211,7 +229,28 @@ theorem step_refines {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
   | Entropy id port =>
     obtain ⟨run, ht, hrel⟩ := entropy_step h hb id port
     exact ⟨none, _, _, run, ht, hrel⟩
-  | Drain => exact drain_step h
+  | Drain =>
+    obtain ⟨o, st', s', run, ht, hrel, _⟩ := drain_step h
+    exact ⟨o, st', s', run, ht, hrel⟩
+
+/-- What the driver reads for a drained query is the spec's query: for a
+drain that returns `Query { route, id, slot, opt }`, the slot names a live
+lookup, `Dns::question` on the new engine returns some `q`, and the spec
+drains exactly the standard query of that route, ID, question and OPT. -/
+theorem drain_query {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (hr : DnsEngine.Interface.Reachable cfg s) {r : Route} {id slot : U16} {opt : Option U16}
+    {st' : Dns L S A C Q P X} (run : Dns.step st .Drain = ok (some (.Query r id slot opt), st')) :
+    slot ∈ liveSlots st'.lookups ∧ ∃ q s', Dns.question st' slot = ok q ∧
+      DnsEngine.Transition cfg s .drain (some (.query (routeView r)
+        (DnsEngine.queryMessage ⟨routeView r, fin16 id, questionView q, optView opt, 0⟩))) s' ∧
+      Rel cfg st' s' ∧ DnsEngine.Interface.Reachable cfg s' := by
+  obtain ⟨o, st'', s', run', ht, hrel, _, hlive⟩ := drain_step h
+  rw [run] at run'
+  simp only [ok.injEq, Prod.mk.injEq] at run'
+  obtain ⟨rfl, rfl⟩ := run'
+  obtain ⟨q, hq, hqv⟩ := question_spec st' slot
+  refine ⟨hlive _ rfl, q, s', hq, ?_, hrel, .step (i := .drain) hr trivial ht⟩
+  simpa [outView, hqv] using ht
 
 /-! ## Held outputs -/
 
