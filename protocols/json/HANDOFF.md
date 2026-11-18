@@ -153,6 +153,7 @@
 | `canonical_tokens_of_words`, `general_tokens_of_words`, `Runtime.canonical_decode_wire_grammar`, `Runtime.general_decode_wire_grammar` | Independent lexers recover the observed source-order tokens. Every successful translated document has valid UTF-8 and a complete independent lexical and structural derivation on the original bytes. |
 | `Runtime.canonical_decode_wire_unambiguous`, `Runtime.canonical_decode_rfc_text`, `Runtime.general_decode_rfc_text` | All independent canonical derivations for a successfully decoded canonical wire have one source-order value. Both successful modes refine RFC 8259 JSON text on the same bytes. |
 | `Runtime.child_refusal_name_work`, `Runtime.step_refusal_name_work`, `Runtime.document_refusal_name_work_bound` | Terminal comparison work follows the actual predecessor lookup. Including continuations, a refused input requires at most `(input bytes + 1) * (min(node slots, member limit) + 1) * (string-byte limit + 1)` scalar comparison rounds. |
+| `Runtime.document_index_depth`, `Runtime.indexed_root_fits`, `Runtime.indexed_root_within` | Each returned container's actual ancestry stays inside the configured depth. Every indexed value satisfies the bounded profile, including decoded name and string budgets, member count and sorted names. Disjoint sibling footprints bound the recursive node count by the fixed capacity. |
 
 The independent spec examples cover a nested canonical object, escaped and
 literal Unicode, disallowed scalar values, duplicate names, exponent
@@ -379,7 +380,8 @@ repeat logs, both Linux assembly targets and LLVM remarks are under
    index. For general mode, prove recursive agreement up to `Equivalent`
    object permutations per RFC 7493 §2.3. The original-wire lexer and
    structural grammar soundness in both modes, decoded-name distinctness on
-   the index, and bounded scalar completeness are proved.
+   the index, recursive indexed-value bounds and bounded scalar completeness
+   are proved.
 2. Prove public decoder completeness for all accepted inputs in the
    independent bounded grammar. Then compose with exact recursive encoder
    emission to prove nested canonical redecoding when the bytes fit. The

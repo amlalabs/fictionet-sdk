@@ -172,9 +172,10 @@ from a complete translated parse trace. `Runtime.canonical_decode_wire_grammar`
 and `Runtime.general_decode_wire_grammar` also prove that the independent UTF-8
 decoder and lexer read those exact source-order tokens from the input bytes.
 `Runtime.canonical_decode_wire_unambiguous` gives a unique independent wire
-value for a successful canonical input. Nested agreement between the wire
-value and returned index, and completeness for the full bounded grammar,
-remain open.
+value for a successful canonical input. `Runtime.indexed_root_within` proves
+the recursive depth, string, member and distinct-node budgets for the indexed
+value returned by either mode. Nested agreement between the wire value and
+returned index, and completeness for the full bounded grammar, remain open.
 
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members
