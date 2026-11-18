@@ -16,6 +16,10 @@ fictionet-core = { path = "../../core" }
 fictionet-proto-hpack = { path = "../../protocols/hpack" }
 fictionet-proto-huffman = { path = "../../protocols/huffman" }
 
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+
 [[bench]]
 name = "engine"
 harness = false
