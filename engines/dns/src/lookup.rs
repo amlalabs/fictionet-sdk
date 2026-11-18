@@ -216,6 +216,23 @@ pub fn is_next<const S: usize, const A: usize>(
     }
 }
 
+/// `ReduceAllowed` for this lookup at time `now` (RFC 6891 section 6.2.5):
+/// EDNS is on, a transmission is in flight, the lookup is due, and `size`
+/// is at least 512 and below the current offer. An offer below 1280 comes
+/// only after the middle size was tried, or when this endpoint receives
+/// less than 1280 (`receive`).
+pub fn reduce_allowed<const S: usize, const A: usize>(
+    pending: &Pending<S, A>,
+    now: u64,
+    size: u16,
+    receive: u16,
+) -> bool {
+    let due = pending.edns & (pending.attempt_count > 0) & (pending.next <= now);
+    let smaller = (size >= 512) & (size < pending.udp_size);
+    let middle = (size >= 1280) | (receive < 1280) | pending.middle_size_tried;
+    due & smaller & middle
+}
+
 /// The first next server, or the server count when there is none.
 pub fn first_next<const S: usize, const A: usize>(
     pending: &Pending<S, A>,

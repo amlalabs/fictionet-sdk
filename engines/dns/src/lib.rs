@@ -325,6 +325,14 @@ pub enum Input<const S: usize> {
     Tick {
         elapsed_ms: u64,
     },
+    /// The driver's EDNS size fallback (`Transition.reduceUdp`, RFC 6891
+    /// section 6.2.5): offer `size_bytes` for lookup `handle` from now on.
+    /// The driver gives it only where `ReduceAllowed` holds; elsewhere the
+    /// engine changes nothing.
+    ReduceUdp {
+        handle: u64,
+        size_bytes: u16,
+    },
 }
 
 /// One output (`Output`), as `Dns::step` hands it over: complete, with
@@ -643,6 +651,10 @@ impl<
                 }
                 None
             }
+            Input::ReduceUdp { handle, size_bytes } => {
+                self.reduce_udp(handle, size_bytes);
+                None
+            }
             Input::Drain => match self.output.pop() {
                 None => None,
                 Some(queued) => Some(self.emit(queued)),
@@ -832,6 +844,37 @@ impl<
             );
             self.lookups.take_free();
             self.client_credits += 2 * self.config.work_limit as u64 + 1;
+        }
+    }
+
+    /// `Transition.reduceUdp`: the lookup `handle` offers `size` octets
+    /// from now on, for one unit of its work, where `ReduceAllowed` holds.
+    fn reduce_udp(&mut self, handle: u64, size: u16) {
+        let at = self.lookups.find(&table::HandleIs(handle));
+        if at < self.lookups.count {
+            let slot = self.lookups.slot(at);
+            if slot < L {
+                let allowed = lookup::reduce_allowed(
+                    &self.lookups.rows[slot],
+                    self.now,
+                    size,
+                    self.config.udp_receive,
+                );
+                if allowed {
+                    self.reduce_row(slot, size);
+                }
+            }
+        }
+    }
+
+    /// The row in slot `slot` offers `size` octets and has one unit of
+    /// work less, with its two credits (`pendingCredits`).
+    fn reduce_row(&mut self, slot: usize, size: u16) {
+        let row = &mut self.lookups.rows[slot];
+        row.udp_size = size;
+        if row.remaining > 0 {
+            row.remaining -= 1;
+            self.client_credits -= 2;
         }
     }
 

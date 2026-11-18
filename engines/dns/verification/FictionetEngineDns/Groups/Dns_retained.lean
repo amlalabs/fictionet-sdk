@@ -6,7 +6,7 @@ public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.Output
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.table_HandleIs
+public import FictionetEngineDns.Groups.Dns_handle_in_use
 public import FictionetEngineDns.Groups.lookup_begin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

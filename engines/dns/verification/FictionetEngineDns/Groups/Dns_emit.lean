@@ -9,6 +9,7 @@ public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.CLOCK_LIMIT
 public import FictionetEngineDns.Groups.names_Name_ROOT
 public import FictionetEngineDns.Groups.tick_Dns_advance_loop
+public import FictionetEngineDns.Groups.Dns_reduce_row
 public import FictionetEngineDns.Groups.Dns_retained
 public import FictionetEngineDns.Groups.table_Between
 public import FictionetEngineDns.Groups.lookup_lose
@@ -90,5 +91,8 @@ def Dns.step
     then let self1 ← tick.Dns.tick self elapsed_ms
          ok (none, self1)
     else ok (none, self)
+  | Input.ReduceUdp handle size_bytes =>
+    let self1 ← Dns.reduce_udp self handle size_bytes
+    ok (none, self1)
 
 end fictionet_engine_dns

@@ -769,3 +769,46 @@ fn a_tick_past_the_clock_limit_is_refused_and_changes_nothing() {
     assert_eq!(engine.now(), CLOCK_LIMIT - 1);
     assert_eq!(engine.lookups(), 0);
 }
+
+#[test]
+fn a_size_fallback_applies_only_where_the_spec_allows_it() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let slot = engine.lookups.slot(0);
+    let retained = engine.retained();
+    let reduce = |size_bytes| Input::ReduceUdp {
+        handle: 1,
+        size_bytes,
+    };
+    // Not due yet, or an unknown handle: nothing changes.
+    for input in [
+        reduce(512),
+        Input::ReduceUdp {
+            handle: 2,
+            size_bytes: 512,
+        },
+    ] {
+        assert!(engine.step(input).is_none());
+        assert_eq!(engine.lookups.rows[slot].udp_size, 1232);
+    }
+    // Due, but below 512 or not below the offer: nothing changes.
+    engine.step(Input::Tick { elapsed_ms: 10_000 });
+    for size_bytes in [511, 1232, 1300] {
+        engine.step(reduce(size_bytes));
+        assert_eq!(engine.lookups.rows[slot].udp_size, 1232);
+        assert_eq!(engine.retained(), retained);
+    }
+    // Due, with a transmission in flight: the offer drops to 512 (this
+    // endpoint receives less than 1280) for one unit of work.
+    engine.step(reduce(512));
+    let row = &engine.lookups.rows[slot];
+    assert_eq!(row.udp_size, 512);
+    assert_eq!(row.remaining, 0);
+    assert_eq!(engine.retained(), retained - 2);
+}

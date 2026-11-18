@@ -1,9 +1,10 @@
 import DnsEngineRust.CloseIdle
+import DnsEngineRust.Reduce
 
 /-! # The translated engine refines the DNS engine spec: client side, no responses
 
-What is proved so far is partial. `step_refines` covers 10 of the spec's 15
-inputs (no `message`, `malformed`, `answer`, `replaceZones` or `reduceUdp`).
+What is proved so far is partial. `step_refines` covers 11 of the spec's 15
+inputs (no `message`, `malformed`, `answer` or `replaceZones`).
 `Rel` reads the server side (`zones`, `asked`, `nextHandle`) and a lookup's
 alias chain (`aliases`, `aliasesAt`, `seen`) as the spec's empty values,
 since no Rust input can change them yet. This is not yet
@@ -12,6 +13,9 @@ since no Rust input can change them yet. This is not yet
 * `tick_step`: `Input::Tick` is the spec's `Transition.tick`: `advance`,
   then `Service` over every lookup, then `AnswerAll` (nothing is asked yet),
   then `closeIdle`.
+* `reduceUdp_step` (`Reduce.lean`): `Input::ReduceUdp` under
+  `ReduceAllowed` is the spec's `reduceUdp`; `reduceUdp_refused` is the
+  other side, no change where `ReduceAllowed` fails.
 * `tick_refused`: past the machine limit of owner decision 1 (a tick that
   would carry the clock to `CLOCK_LIMIT`, 2^62 milliseconds, about 146
   million years) the engine refuses the input: no output and no change.
@@ -125,6 +129,9 @@ theorem step_refines {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
       rw [h.now] at this
       exact this
     obtain ⟨st', s', run, ht, hrel⟩ := tick_step h hr elapsed hclock
+    exact ⟨none, st', s', run, ht, hrel⟩
+  | ReduceUdp handle size =>
+    obtain ⟨st', s', run, ht, hrel⟩ := reduceUdp_step h handle size hb
     exact ⟨none, st', s', run, ht, hrel⟩
 
 /-- A drained query is complete: for a drain that returns
