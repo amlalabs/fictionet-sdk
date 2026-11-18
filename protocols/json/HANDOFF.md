@@ -79,6 +79,12 @@
 | `Runtime.canonical_predecessor_iff`, `append_ordered_name` | With a decoded last name and candidate, the translated predecessor check accepts the last node as predecessor exactly when its name precedes the candidate's. Appending that candidate preserves pairwise order and hence distinctness for an already ordered prefix. |
 | `Runtime.insert_before_loop_refines`, `Runtime.insert_before_rejects_duplicate` | The translated fallback search terminates on a finite child chain and takes the same branches as scalar-order search. Given an ordered chain, it refuses any existing name, including a duplicate before the last member. |
 | `Runtime.literal_spec` | The translated literal reader at an in-bounds start terminates. Success is exactly an in-bounds byte-for-byte match and returns the next position. Failure is a syntax refusal. |
+| `scan_digits_spec`, `scan_mantissa_spec`, `MantissaScanResult.progress` | The translated mantissa consumes the RFC integer and optional fraction runs, records the exact first and last nonzero offsets, and refuses a missing run. A successful mantissa advances and stays inside the source. |
+| `exponent_digits_spec`, `scan_exponent_spec`, `ExponentResult.end_bound` | The translated exponent reads the optional marker and sign and the required digit run, records the capped signed value, and distinguishes canonical spelling. An absent exponent contributes zero without consuming input. |
+| `scan_number_progress`, `Runtime.string_progress`, `Runtime.value_progress` | Successful translated reads consume a nonempty span within the source. The string proof includes the quoted-body derivation and spelling. The value proof characterizes the fields of the fresh node. |
+| `Runtime.MemberChain.lookup`, `Runtime.child_predecessor_rejects_duplicate` | In an ordered linked member chain with a recorded last member, any candidate equal after unescaping to a stored name is refused. General mode returns `DuplicateName`. Canonical mode returns `DuplicateName` for a repeat of the last name and `NonCanonical` for a repeat of an earlier name. |
+| `Runtime.child_stages`, `Runtime.decode_initial_stages`, `Runtime.document_parse_result` | A successful child step exposes its prefix and value reads, reservation, predecessor search, link and cursor transition. The decoder exposes the root installation before starting the loop and returns the original source, configuration and parsed index. |
+| `Runtime.step_position_progress`, `Runtime.ParserSteps.bounded`, `Runtime.step_well_founded`, `Runtime.decode_loop_trace`, `Runtime.document_step_bound` | Each successful outer step consumes input. The number of consecutive successful steps is bounded by unread bytes, so there is no infinite chain of such steps. A returning loop has a finite trace ending in a finish or refusal. A successfully decoded document has strictly fewer outer steps than input bytes. |
 
 The independent spec examples cover a nested canonical object, escaped and
 literal Unicode, disallowed scalar values, duplicate names, exponent
@@ -96,6 +102,9 @@ examples include `9.007199254740993e15`, whose exact value is proven in Lean.
 canonical short escape within a one-byte decoded budget.
 `Base64TranslatedExamples.lean` proves that the translated decoder returns
 the five expected bytes for `A-z_4ME` and preserves the extra output byte.
+`NumberTranslatedExamples.lean` checks the mantissa bounds and significant
+digit offsets of `10.020e-03`, its alternate-spelling exponent of minus three,
+and rejection of `1.` by the translated mantissa reader.
 
 ## Profile decisions
 
@@ -181,10 +190,9 @@ target used Rust 1.99.1.
    container and lift `canonical_unique` to Rust document results.
 2. Prove the translated encoder preserves the independent value semantics and
    that canonically encoded bytes read back to the same semantic value.
-3. Prove the translated outer parser's decreasing rank and whole-document
-   work bound, including the reachable index invariants that bound member
-   comparisons. Structural work and the translated scanner loops have
-   individual bounds.
+3. Prove totality and the whole-document work bound including the cost of
+   member comparisons. The number of successful outer steps is bounded
+   by the unread bytes and the key scanners have individual bounds.
 4. The workspace glob includes the crate without a members edit. Cargo
    generates a lockfile entry for the new member. The root lockfile is outside
    this lane's permitted change scope.
