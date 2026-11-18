@@ -1720,7 +1720,24 @@ theorem server_record_capacity {c : ServerConfig} {r : Entropy} {now : Nat}
 /-- The same client step meets the engine's run-based progress contract. -/
 theorem client_correct {c : ClientConfig} (hc : c.Sound) :
     ClientCorrect c (clientStep c) :=
-  ⟨hc, fun _ _ _ _ _ _ enabled => clientStep_spec enabled⟩
+  ⟨hc, fun _ _ _ _ _ _ enabled => clientStep_spec enabled,
+    fun _ _ _ _ _ _ disabled => by simp only [clientStep, disabled, ↓reduceDIte]⟩
+
+/-- `ClientObligations.of_correct` applies to the model step: its wrapper
+is the client implementation's step, `clientReport`, so the model's
+`start`, `step` and `refuse` laws follow from `ClientCorrect` alone. -/
+theorem client_of_correct {c : ClientConfig} (hc : c.Sound) :
+    (client c).view (client c).start = {} ∧
+    (∀ r st a, (client c).Reachable c r st →
+      (∃ o t, ClientTransition c r ((client c).view st) a o t) →
+      ∃ o, ((client c).step r st a).1 = some o ∧
+        ClientTransition c r ((client c).view st) a o ((client c).view ((client c).step r st a).2)) ∧
+    ∀ r st a, (client c).Reachable c r st →
+      (¬ ∃ o t, ClientTransition c r ((client c).view st) a o t) →
+      ((client c).step r st a).1 = none ∧
+        (client c).view ((client c).step r st a).2 = (client c).view st :=
+  Interface.ClientObligations.of_correct (Interface.receiveWith decoder)
+    (clientSend Dhcp.Interface.modelEncoder) (client_correct hc)
 
 /-- The same server step meets the engine's run-based progress contract. -/
 theorem server_correct {c : ServerConfig} {now : Nat} {committed : List Binding}
