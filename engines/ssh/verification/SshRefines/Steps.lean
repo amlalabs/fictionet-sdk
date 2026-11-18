@@ -32,6 +32,14 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (m : Model B N M 
   -- A byte value that fits in memory is read as a slice of its bytes.
   asRef : ∀ b, (m.bytes b).length ≤ Usize.max →
     ∃ sl, bi.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok sl ∧ sl.val.map u8 = m.bytes b
+  -- The codec's measurements (`Codec.messageSendValid`, `encodedSize`,
+  -- `sendPayloadLimit`). A size reads as itself, saturated at the largest
+  -- u64; a payload limit is below it.
+  sendValid : ∀ x, wi.send_valid w x = ok (c.codec.messageSendValid (msg m x))
+  encodedSize : ∀ x, ∃ n : Std.U64, wi.encoded_size w x = ok n ∧
+    n.val = min (c.codec.encodedSize (msg m x)) (2 ^ 64 - 1)
+  payloadLimit : ∀ k, ∃ n : Std.U64, wi.send_payload_limit w k = ok n ∧
+    n.val = c.codec.sendPayloadLimit (k.map m.material) ∧ n.val < 2 ^ 64 - 1
 
 /-- A translated observation as the spec's. -/
 def observation (m : Model B N M A) (c : SshSpec.Config) :

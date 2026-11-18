@@ -52,6 +52,18 @@ def bytesInst : world.Bytes Bt where
 def emptyMaterial : SshSpec.Material :=
   ⟨⟨[], [], [], [], [], [], [], []⟩, ⟨[], [], []⟩, ⟨[], [], []⟩⟩
 
+/-- Bytes are themselves; numbers and materials are the spec's. -/
+noncomputable def model : Model Bt Int SshSpec.Material Unit :=
+  ⟨id, id, id, fun _ => config.accounts⟩
+
+/-- A size as a u64, saturated at the largest one. -/
+def saturate (n : Nat) : Std.U64 := { bv := BitVec.ofNat 64 (min n (2 ^ 64 - 1)) }
+
+theorem saturate_val (n : Nat) : (saturate n).val = min n (2 ^ 64 - 1) := by
+  have : min n (2 ^ 64 - 1) < 2 ^ 64 := by omega
+  simp only [saturate, UScalar.val]
+  exact Nat.mod_eq_of_lt this
+
 /-- The example configuration's services, as an instance of the translated
 `World` trait. Methods no proved step calls return fixed values. -/
 noncomputable def worldInst : world.World Unit Bt Int SshSpec.Material where
@@ -97,8 +109,8 @@ noncomputable def worldInst : world.World Unit Bt Int SshSpec.Material where
   authorize_forward := fun _ _ _ _ => ok true
   listener_matches := fun _ _ _ => ok true
   port_available := fun _ _ _ _ => ok true
-  send_valid := fun _ _ => ok true
-  encoded_size := fun _ _ => ok 0#u64
+  send_valid := fun _ x => ok (config.codec.messageSendValid (msg model x))
+  encoded_size := fun _ x => ok (saturate (config.codec.encodedSize (msg model x)))
   send_payload_limit := fun _ _ => ok 32768#u64
   bound_port_data := fun _ _ => ok []
   parse_bound_port := fun _ _ => ok none
@@ -110,10 +122,6 @@ def accountsInst : world.Accounts Unit Bt where
   password_is := fun _ _ _ => ok false
   key_authorized := fun _ _ _ _ => ok false
   set_password := fun _ _ _ => ok ()
-
-/-- Bytes are themselves; numbers and materials are the spec's. -/
-noncomputable def model : Model Bt Int SshSpec.Material Unit :=
-  ⟨id, id, id, fun _ => config.accounts⟩
 
 /-- The example configuration's numbers. -/
 def settings : engine.Settings :=
@@ -129,7 +137,9 @@ theorem offer_lengths : (config.offer 0).kexAlgs.length ≤ 2 ^ 32 - 1 := by dec
 
 theorem laws : Laws bytesInst worldInst model config () := by
   refine ⟨⟨[], rfl, rfl⟩, ⟨_, rfl, by simp [ident, model]⟩, fun v => by simp [worldInst, ident, model],
-    fun e => ⟨_, rfl, ?_⟩, fun i => ⟨_, rfl, rfl⟩, fun x => rfl, fun b => rfl, fun b h => ?_⟩
+    fun e => ⟨_, rfl, ?_⟩, fun i => ⟨_, rfl, rfl⟩, fun x => rfl, fun b => rfl, fun b h => ?_,
+    fun x => rfl, fun x => ⟨_, rfl, saturate_val _⟩,
+    fun k => ⟨32768#u64, rfl, by simp [config, SshSpec.Satisfiable.codec], by decide⟩⟩
   · simp only [kexOf, kex, model]
     simp [config, SshSpec.Satisfiable.offer, vecOf_val, u32]
   have h' : b.length ≤ Usize.max := h
