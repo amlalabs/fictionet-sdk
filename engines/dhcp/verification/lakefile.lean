@@ -130,6 +130,9 @@ DHCPRELEASE. -/
 /-- Whether an offer is acceptable (`acceptableOffer`). -/
 @[default_target] lean_lib DhcpClientAccept
 
+/-- Whose reply it is (`replyMatches`). -/
+@[default_target] lean_lib DhcpClientIdentified
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
