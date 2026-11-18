@@ -31,7 +31,7 @@ def PacketSpace.retire_loop
     128#usize) × (Array Bool 128#usize) × (Array Std.U64 128#usize) × (Array
     Std.U64 128#usize) × Std.U64 × Std.U64 × Bool × Std.U64 × (Array
     Std.U64 32#usize) × (Array Std.U64 32#usize) × Std.Usize × Bool ×
-    Std.U64)
+    Std.U64 × (Array Bool 128#usize) × (Array Bool 128#usize) × Std.Usize)
   := do
   if self.len > 0#usize
   then
@@ -43,20 +43,27 @@ def PacketSpace.retire_loop
         self.sent_eliciting, self.sent_stream, self.sent_offset,
         self.in_flight, self.largest_received, self.received_any,
         self.receive_floor, self.range_low, self.range_high, self.ranges,
-        self.ack_owed, self.largest_eliciting)
+        self.ack_owed, self.largest_eliciting, self.sent_fin,
+        self.sent_acknowledged, self.fin_packets)
     else
-      let i ← self.head + 1#usize
-      let i1 ← i % SENT_SLOTS
-      let i2 ← self.base + 1#u64
-      let i3 ← self.len - 1#usize
-      PacketSpace.retire_loop { self with base := i2, head := i1, len := i3 }
+      let b1 ← Array.index_usize self.sent_fin self.head
+      let i ← if b1
+                then self.fin_packets - 1#usize
+                else ok self.fin_packets
+      let i1 ← self.head + 1#usize
+      let i2 ← i1 % SENT_SLOTS
+      let i3 ← self.base + 1#u64
+      let i4 ← self.len - 1#usize
+      PacketSpace.retire_loop
+        { self with base := i3, head := i2, len := i4, fin_packets := i }
   else
     ok (self.next, self.largest_acked, self.acked_any, self.base, self.head,
       self.len, self.sent_time, self.sent_bytes, self.sent_outstanding,
       self.sent_eliciting, self.sent_stream, self.sent_offset, self.in_flight,
       self.largest_received, self.received_any, self.receive_floor,
       self.range_low, self.range_high, self.ranges, self.ack_owed,
-      self.largest_eliciting)
+      self.largest_eliciting, self.sent_fin, self.sent_acknowledged,
+      self.fin_packets)
 partial_fixpoint
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::retire]:
@@ -64,7 +71,7 @@ partial_fixpoint
     Visibility: public -/
 def PacketSpace.retire (self : PacketSpace) : Result PacketSpace := do
   let (i, i1, b, i2, i3, i4, a, a1, a2, a3, a4, a5, i5, i6, b1, i7, a6, a7, i8,
-    b2, i9) ←
+    b2, i9, a8, a9, i10) ←
     PacketSpace.retire_loop self
   ok
     {
@@ -88,7 +95,10 @@ def PacketSpace.retire (self : PacketSpace) : Result PacketSpace := do
       range_high := a7,
       ranges := i8,
       ack_owed := b2,
-      largest_eliciting := i9
+      largest_eliciting := i9,
+      sent_fin := a8,
+      sent_acknowledged := a9,
+      fin_packets := i10
     }
 
 end fictionet_engine_quic_shape

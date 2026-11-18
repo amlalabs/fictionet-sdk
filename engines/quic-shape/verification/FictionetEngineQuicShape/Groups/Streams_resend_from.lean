@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineQuicShape.Groups.STREAMS
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams
+public import FictionetEngineQuicShape.Groups.Streams_lose_fin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,7 +50,13 @@ def PacketSpace.lose
     let i1 ← lift (UScalar.cast .Usize stream)
     let i2 ← Array.index_usize self1.sent_offset row
     let streams1 ← Streams.resend_from streams i1 i2
-    ok (self1, streams1)
+    let b ← Array.index_usize self1.sent_fin row
+    if b
+    then
+      let i3 ← lift (UScalar.cast .Usize stream)
+      let streams2 ← Streams.lose_fin streams1 i3
+      ok (self1, streams2)
+    else ok (self1, streams1)
   else ok (self1, streams)
 
 end fictionet_engine_quic_shape
