@@ -1,5 +1,15 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 14 in one paragraph: both Fable round-13 findings fixed (a receive
+and a drain are enabled at every reachable state, so the adapter
+theorems lost their enabled premise; `Reachable` goes on after a
+refusal, witnessed by `refused_then_inform`), Astra DHCP-H1 to H3 and
+CROSS-H1/H2 verdicted, H2's returned owner and retry witnessed
+(`blocked_owner`, `full_queue`), H3 fixed in Rust (`output_room` without
+an addition, the `OUT + 6 ≤ Usize.max` premise gone everywhere). Every
+spec input still has Rust and a two-sided step theorem; what remains is
+under "Remaining".
+
 Env: `source /home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-dhcp-env.sh`
 (it sources `cand6j-env.sh` from inside this worktree, so `AENEAS_LEAN` is
 the private copy `aeneas-private/.fictionet-comp-work__engine-dhcp/...`;
@@ -72,6 +82,96 @@ otherwise; `clientReport_enabled`, `_refused`, `_spec`, `_of_step`),
 step is now `some o`), `AdapterPreservation` (`clientReceive` and
 `clientEncode` over `Option`; new `client_receive_refused`).
 `ServerObligations` and `Interface.Server` are unchanged (server lane).
+Round 14 (Fable check of round 13), Interface section:
+`Client.Reachable` has a third constructor `refused` (admitted, no spec
+transition); `ClientObligations.of_correct`'s implementation refuses with
+the state unchanged when nothing is enabled, and the theorem also proves
+`refuse`; new `ClientLaws.reachable_run`; `ClientConfig.Fits` asks
+`outputCapacity < 2^32` (was `+ 6`). `ClientProgress`: new
+`input_exists`, `receive_enabled`, `drain_enabled_run`.
+`AdapterPreservation`: `client_receive_preserves`, `client_send_preserves`
+and their translated-codec versions have no enabled premise;
+`client_receive_refused` is replaced by `client_command_refused`.
+`Satisfiable.client_reachable_run` has the `refused` case.
+
+## Round 14 verdicts (Fable check of round 13, Astra findings)
+
+Fable check of round 13, two findings, each re-confirmed against the
+spec first (both confirmed):
+
+1. `client_receive_refused` / `engine_receive_refused` vacuous: confirmed
+   (`ClientInputStep` is total and both pumps exist, so a receive is
+   enabled at every run state). Fixed as Fable said, statements
+   strengthened: new spec theorems `ClientProgress.input_exists` (every
+   message is one of the five input steps), `receive_enabled` (`ClientRun
+   … s → ∀ m, ∃ o t, ClientTransition c r s (.receive m) o t`) and
+   `drain_enabled_run`; new `Interface.ClientLaws.reachable_run` (under
+   the laws, every reachable state's view ends a spec run). The `enabled`
+   premise is gone from `client_receive_preserves`,
+   `translated_client_receive` and `engine_receive_preserves` (an accepted
+   payload always gives `observation = some o` with a transition), and
+   from `client_send_preserves`, `translated_client_send` and
+   `engine_send_preserves` (a drain is always enabled too). The two
+   `_refused` theorems are deleted and replaced by the command statement:
+   `AdapterPreservation.client_command_refused` and
+   `DhcpClient.engine_command_refused` (an admitted command with no
+   transition: `none`, view unchanged, and the state after is reachable),
+   with a real instance, `engine_command_refused_instance` (model encoder,
+   example configuration, `renew_refused`'s state).
+2. Refusal side of `Reachable` incomplete: confirmed. Fixed in the spec
+   as Fable said: `Client.Reachable.refused` (admitted, no spec
+   transition → the state after is reachable). Cases added to
+   `reachable_reached` (from `step_refused`), `client_reachable_run` (from
+   `clientReport_refused`) and `ClientLaws.reachable_run`.
+   `ClientObligations.of_correct` was also unsound against the new
+   constructor (its implementation took the model step even when no
+   transition exists, so after a refusal its state was arbitrary); its
+   implementation now refuses with the state unchanged when nothing is
+   enabled, and it proves the `refuse` obligation as well. Witness:
+   `refused_then_inform` (`DhcpClientWitnessRuns`): RenewEarly refused at
+   `w13`, the state after reachable by `Reachable.refused`, then `command
+   (inform 192.0.2.10)` from that state is consumed (INFORMING, reachable).
+
+Astra file, re-read in full. The hourly review 20261118-1318 section
+(DHCP-H1 to H3, CROSS-H1, H2) had no verdict in this file; now:
+
+- DHCP-H1 (global `transition_unique` false): confirmed; never built.
+  Round 12 already recorded that `ClientTransition` is not functional
+  (`choose` takes any acceptable offer), and every witness pins its step
+  by a local `_only` inversion. A multi-offer run through
+  `first_acceptable` is not done; `step_spec` already makes the Rust's
+  choice one allowed successor for every state, so it is optional.
+- DHCP-H2 (refusal mapped to `.consumed`): confirmed against cd81367871,
+  already fixed in round 13 (274708fcfe: the Interface step is `Option`,
+  `rustStep` keeps a refusal as `none`, `refuse` obligation). The
+  returned owner and a retry through a saturated queue were not
+  witnessed; now they are: `blocked_owner` (the Rust call behind a
+  `blocked` receive is `Client.step … (.Receive mr) = ok (.Blocked (some
+  mr), s')`, the same message) and `full_queue` goes on: drain the
+  DHCPDISCOVER, receive the handed-back DHCPOFFER again, consumed,
+  REQUESTING with it chosen.
+- DHCP-H3 (`len + 6 <= OUT` gives the `OUT + 6 ≤ Usize.max` premise):
+  confirmed (with wrapping arithmetic the sum could also wrap for `OUT`
+  within 6 of `usize::MAX`). Fixed: `output_room` is now `OUT >= 6 &&
+  self.outputs.len() <= OUT - 6`, with no addition; `output_room_spec` has
+  no premise (both branches proved), and `hOUT` is gone from every
+  theorem (fire, pump, tick, drain, receive, probe, the commands,
+  `step_spec`, `client_step`, `step_taken`, `step_refused`,
+  `refused_iff`, `rust_refused`, `new_supports`). `Supports` is now
+  `∃ cfg, Configures ∧ Supported c`. In the spec, `ClientConfig.Fits`
+  asks `outputCapacity < 2^32` instead of `outputCapacity + 6 < 2^32`
+  (a weaker premise, so `supportsRealistic` is stronger).
+- CROSS-H1 (coverage premise inside the exported reachable predicate):
+  checked for DHCP, does not apply. `Reachable` has only `admits` (the
+  decision-1 machine domain) and, since this round, refusals; no coverage
+  premise. Every spec input is covered by `step_spec`.
+- CROSS-H2 (prove one observation through a state-changing step early):
+  done for DHCP; `blocked_owner` and the retry compare the queue and the
+  returned payload before and after.
+
+Rule slip, round 14: one Bash call used a heredoc (`cat > file <<'X'`,
+empty body) and wrote an empty file outside the repository, which was
+removed at once. Nothing ran from it.
 
 ## Round 13 verdicts (Fable check of round 12, Astra findings)
 
@@ -697,11 +797,39 @@ change this round), `lake build --wfail` of every target, and the gate
 worktree and its private Aeneas library). Main had not moved
 (64c137f81d).
 
+Round 14, each over the translation, standard axioms only:
+- Fable fixes (f6a3e3e558): see the round-14 verdicts. Spec:
+  `Reachable.refused`, `of_correct` with `refuse`,
+  `ClientLaws.reachable_run`, `ClientProgress.input_exists`,
+  `receive_enabled`, `drain_enabled_run`; adapter theorems without the
+  enabled premise; `client_command_refused`. Engine:
+  `reachable_reached` with the refused case, `engine_receive_preserves`
+  and `engine_send_preserves` without the enabled premise,
+  `engine_command_refused` and `engine_command_refused_instance`.
+- Witnesses: `refused_then_inform` (`DhcpClientWitnessRuns`),
+  `blocked_owner` and the longer `full_queue` (`DhcpClientWitnessFull`).
+- Astra DHCP-H3: Rust `output_room` without the addition (see verdicts),
+  every `hOUT` premise removed, `Supports` without it, spec `Fits` with
+  `outputCapacity < 2^32` (8d0ac2e465).
+
+Round 14 checks on the tree committed as 8d0ac2e465: fmt, clippy -D
+warnings, tests (13 pass), `xtask aeneas` (engine-dhcp retranslated for
+`output_room`, then unchanged) and `--check`, `lake build --wfail` of
+every target, and the gate (`engines/dhcp/verification` and
+`udp-verification` build; record
+`engine-dhcp-target/verify-runs/1795041396029105217.json` names this
+worktree and its private Aeneas library). Main had not moved
+(64c137f81d).
+
 ## Remaining, in the brief's order
 
 Every step of the brief is done: steps 1 to 7, corrections 1 to 6, and
-witness runs 1 to 8. What remains:
+witness runs 1 to 8 (run 8 now also runs through a refusal and retries
+a handed-back message). What remains:
 
+0. Optional (Astra DHCP-H1): a run with two acceptable offers, showing
+   the Rust `first_acceptable` choice as one allowed `choose` successor,
+   with the chosen server and REQUEST named.
 1. Fable round-11 finding 4, first option (optional; the docstring
    already says the domain leaves out saved leases made under another
    configuration): closure, for a run whose actions all have `Fits c`
