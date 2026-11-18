@@ -690,15 +690,22 @@ abbrev hist (tr : List Tls.RuntimeStep) : List Tls.HandshakeEvent := Tls.runtime
 abbrev wireOfTrace (cfg : Config) (tr : List Tls.RuntimeStep) : List Tls.Ev :=
   Tls.runtimeWireEvents (fromServerOf cfg) tr
 
-/-- RFC 8446 section 4.2.10: what a client's first ClientHello promises
-about its early data, from `SentHello`. -/
+/-- RFC 8446 sections 4.2.10, 4.2.11 and 4.6.1: what a client's first
+ClientHello promises about its PSKs and early data, from `SentHello`. Every
+offered identity names the configured PSK `pskByIdentity` finds, and a
+resumption PSK's hash is its ticket suite's hash; with early_data, the
+first identity's PSK allows early data with a suite the hello offers. -/
 def EarlyOffer (w : Codec) (k : Crypto) (cfg : Config) (ch : ClientHello) : Prop :=
   (∀ s ∈ ch.cipherSuites, s ∈ cfg.suites) ∧
   (Has ch.exts 42 → ∃ o p, ExtIs w ch.exts 41 (.offeredPsks o) ∧
     o.identities.head?.map Tls.PskIdentity.identity = some p.identity ∧
     pskByIdentity cfg p.identity = some p ∧
     0 < p.earlyLimit ∧ p.suite ∈ ch.cipherSuites ∧
-    (k.suite p.suite).map SuiteInfo.hash = some p.hash)
+    (k.suite p.suite).map SuiteInfo.hash = some p.hash) ∧
+  (∀ o, ExtIs w ch.exts 41 (.offeredPsks o) →
+    ∀ (i : Nat) (identity : PskIdentity), o.identities[i]? = some identity →
+      ∃ p, pskByIdentity cfg identity.identity = some p ∧
+        (p.external = false → (k.suite p.suite).map SuiteInfo.hash = some p.hash))
 
 /-- The phases after the server's Finished and before the client's. -/
 def AfterServer (p : Phase) : Prop :=
@@ -1486,10 +1493,12 @@ theorem helloChecks_decode {w : Codec} {k : Crypto} {cfg : Config} {c : State} {
 
 theorem SentHello.earlyOffer {w : Codec} {k : Crypto} {cfg : Config} {now : Nat} {c : State}
     {ch : ClientHello} (sent : SentHello w k cfg now c ch) : EarlyOffer w k cfg ch := by
-  obtain ⟨_, _, _, _, suites, _, _, _, _, _, _, _, _, _, _, _, early⟩ := sent
-  refine ⟨suites, fun has => ?_⟩
-  obtain ⟨o, p, ext, first, byId, positive, member, hash, _⟩ := early has
-  exact ⟨o, p, ext, first, byId, positive, member, hash⟩
+  obtain ⟨_, _, _, _, suites, _, _, _, _, _, _, _, psksOk, _, _, _, early⟩ := sent
+  refine ⟨suites, fun has => ?_, fun o eo i identity hi => ?_⟩
+  · obtain ⟨o, p, ext, first, byId, positive, member, hash, _⟩ := early has
+    exact ⟨o, p, ext, first, byId, positive, member, hash⟩
+  · obtain ⟨p, byId, _, ticketHash, _⟩ := psksOk o eo i identity hi
+    exact ⟨p, byId, ticketHash⟩
 
 theorem messageEvent_fromServer (s : Side) (m : Body) :
     (messageEvent s m).fromServer = decide (s = .server) := rfl
