@@ -59,7 +59,7 @@ theorem ReceiveHandshake.wireBound {w : Codec} {k : Crypto} {cfg : Config}
 
 theorem Consume.wireBound {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {c d : State} {bytes : Bytes} {effects : List Effect}
-    (consumed : Consume w k cfg c bytes d effects) : WireBound effects := by
+    (consumed : Consume w k cfg c bytes d effects work) : WireBound effects := by
   induction consumed
   all_goals first
     | exact WireBound.nil
@@ -167,7 +167,7 @@ theorem reachable_wire_bytes {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {e : Endpoint} (reach : Reachable w k cfg e) :
     wireBytes e.output ≤ cfg.outputLimit * 16645 := by
   exact (reachable_wireBound supported reach).bytes.trans
-    (Nat.mul_le_mul_right 16645 (reach.inv supported).2)
+    (Nat.mul_le_mul_right 16645 (reach.inv).2)
 
 #print axioms reachable_wire_bytes
 

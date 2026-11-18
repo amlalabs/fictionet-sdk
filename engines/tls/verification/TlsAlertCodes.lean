@@ -57,13 +57,17 @@ theorem extChecks_codes (w : Codec) (p : Place) (es : List Extension)
   unfold extChecks
   cases sent <;> codes
 
+theorem x509Alert_mem (failure : X509Spec.Path.Failure) :
+    x509Alert failure ∈ ([42, 43, 44, 45, 46, 48, 49, 113] : List UInt8) := by
+  cases failure <;> decide
+
 theorem certificateFailure_mem {k : Crypto} {cfg : Config} {c : State} {sender : Side}
     {cert : Certificate} {a : UInt8} (h : certificateFailure k cfg c sender cert = some a) :
     a ∈ ([42, 43, 44, 45, 46, 48, 49, 113] : List UInt8) := by
   unfold certificateFailure at h
   repeat' split at h
   all_goals (try cases h)
-  all_goals simp_all
+  all_goals first | exact x509Alert_mem _ | simp_all
 
 theorem certificateFailure_code {k : Crypto} {cfg : Config} {c : State} {sender : Side}
     {cert : Certificate} {a : UInt8} (h : certificateFailure k cfg c sender cert = some a) :

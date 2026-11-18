@@ -187,6 +187,20 @@ theorem accepts_at_notAfter :
     simp [targetExplicit, Parsed.HasV, Parsed.Has, Parsed.pairs, Parsed.extensions, Parsed.tbs,
       leaf, initialState, config, candidate, Candidate.certificates]
 
+/-- The TLS contract is satisfiable: a one-certificate client path,
+presented as the exact DER of its leaf, authenticates against a store
+holding its issuer's key. -/
+theorem tls_client_authenticated :
+    ∃ (policy : Config) (store : TlsCertificate.TrustStore) (time : DateTime) (entries : List Bytes)
+      (result : Result), TlsCertificate.Authenticated policy store time .client entries result := by
+  obtain ⟨result, ok, _⟩ := accepts_at_notAfter
+  have noExtensions (v : ExtValue) : ¬ leaf.HasV v := by
+    rintro ⟨_, _, member, _⟩
+    simp [Parsed.pairs, leaf] at member
+  refine ⟨config, ⟨[anchor], []⟩, day 2, [leaf.encode], result, anchor, candidate,
+    ⟨List.mem_singleton_self _, [], rfl, rfl, by simp [candidate]⟩, validate_ok_iff.mp ok, trivial,
+    fun bs has => absurd has (noExtensions _), fun purposes has => absurd has (noExtensions _)⟩
+
 theorem revoked_certificate_rejected :
     let revoked := { config with revocation := .requireGood (fun _ _ _ _ => .revoked) }
     checkCertificate revoked (day 2) (initialState config anchor candidate) leaf true [] =
@@ -278,7 +292,7 @@ theorem config_signature_oid {alg key tbs signature}
 /-- RFC 8446 section 4.4.2.4 with RFC 5280 section 6: the path of
 `accepts_at_notAfter` authenticates the leaf, sent alone, as a TLS client
 certificate when the example anchor is in the trust store. -/
-theorem tls_client_authenticated :
+theorem tls_client_leaf_authenticated :
     ∃ result, TlsCertificate.Authenticated config ⟨[anchor], []⟩ (day 2) .client
       [leaf.encode] result := by
   obtain ⟨result, validated, _⟩ := accepts_at_notAfter
