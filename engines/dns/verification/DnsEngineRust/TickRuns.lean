@@ -24,6 +24,10 @@ driven only through `step_refines`, as in `Witness.lean`.
   `ReduceAllowed` admits: the lookup is due with a transmission in flight)
   charges one unit of work, and the next draw is sent on the same
   connection with its ID and an OPT offering 1280.
+* `lost_run`, from `tcp_run`'s send with the query still queued: `Closed`
+  for connection 1 removes the transmission (the lookup is due at once),
+  drops the queued query and removes the connection row; the drain then
+  returns nothing.
 
 The UDP form of the refusal (a draw whose source port another lookup's
 transmission holds) needs a second lookup in flight at a known retry time.
@@ -35,7 +39,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 open DnsEngine.Satisfiable (creditConfig lookupReq pending0 upstream clientAddr source
   wwwQuestion tick_inv service_one_inv answerAll_nil_inv drain_inv lookup_inv entropy_inv
-  established_inv serviceOne_open_inv serviceOne_sendConnected_inv clientConn drawId3 drawPort3)
+  established_inv serviceOne_open_inv serviceOne_sendConnected_inv clientConn drawId3 drawPort3
+  closed_inv)
 
 set_option linter.unusedSimpArgs false
 
@@ -294,6 +299,7 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
     Dns.step st3 (.Established clientConnR) = ok (none, st4) ∧ Rel creditConfig st4 tcpConnected ∧
     Dns.step st4 (.Entropy 4662#u16 50003#u16) = ok (none, st5) ∧ Rel creditConfig st5 tcpDrawn ∧
     Dns.step st5 (.Tick 0#u64) = ok (none, st6) ∧ Rel creditConfig st6 tcpSent ∧
+      DnsEngine.Interface.Reachable creditConfig tcpSent ∧
     Dns.step st6 .Drain = ok (some (.Query (.Tcp k) id q opt), st7) ∧
       Rel creditConfig st7 { tcpSent with output := [] } ∧
       DnsEngine.Interface.Reachable creditConfig { tcpSent with output := [] } ∧
@@ -424,7 +430,8 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
             simpa [fin16] using this
         simp only [List.cons.injEq, and_true] at hques
         exact ⟨st0, st1, st2, st3, st4, st5, st6, st7, l, r, k, id, q, opt, hnew, run1, h1, run2,
-          h2, run3, hl, hr, run4, h4, run5, h5, run6, h6, run7, h7, r7, hroute, hid, hques, hopt, ho7⟩
+          h2, run3, hl, hr, run4, h4, run5, h5, run6, h6, r6, run7, h7, r7, hroute, hid, hques, hopt,
+          ho7⟩
     | Connect l r => simp [emitView, tcpQueryOut] at ho7
     | Close k => simp [emitView, tcpQueryOut] at ho7
     | Failed h w => simp [emitView, tcpQueryOut] at ho7
@@ -741,11 +748,82 @@ theorem discard_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 st9 st10 st11 st1
     k.val = 1 ∧ fin16 id = drawId4 ∧ questionView q = wwwQuestion ∧ opt.map (·.val) = some 1280 ∧
     emitView (.Query (.Tcp k) id q opt) = retryQueryOut := by
   obtain ⟨st0, st1, st2, st3, st4, st5, st6, st7, l, r, k0, id0, q0, opt0, hnew, run1, -, run2, -,
-    run3, -, -, run4, -, run5, -, run6, -, run7, h7, r7, -⟩ := tcp_run
+    run3, -, -, run4, -, run5, -, run6, -, -, run7, h7, r7, -⟩ := tcp_run
   rw [tcpWaiting_eq] at h7 r7
   obtain ⟨st8, st9, st10, st11, st12, st13, k, id, q, opt, rest⟩ := discard_steps st7 h7 r7
   exact ⟨st0, st1, st2, st3, st4, st5, st6, st7, st8, st9, st10, st11, st12, st13, l, r, k0, id0, q0,
     opt0, k, id, q, opt, hnew, run1, run2, run3, run4, run5, run6, run7, h7, rest⟩
+
+/-! ## The connection drops with the query on it still queued
+
+RFC 7766 section 6.2.4 (`loseConnection`): after `tcp_run`'s send on
+connection 1, and before the query is drained, TCP reports the connection
+closed. The lookup's transmission on it is gone and the lookup is due at
+once (`next = now`), the queued query that would use the connection is
+dropped, and the connection row is removed. The drain that follows returns
+nothing. -/
+
+/-- The lookup after the loss: no transmission in flight, due now. -/
+def pLost : DnsEngine.Pending := { pS with attempts := [], next := 0 }
+
+def tcpLost : DnsEngine.State := { lookups := [pLost] }
+
+theorem tcpSent_eq : tcpSent = { lookups := [pS], connections := [clientConn], output := [tcpQueryOut] } := by
+  decide
+
+theorem lose_eq : DnsEngine.loseConnection tcpSent 1 = tcpLost := by decide
+
+/-- The run from `Dns::new` through `tcp_run`'s first six steps, then
+`Closed` for connection 1 and a drain. -/
+theorem lost_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 : WEngine) (l r : Endpoint),
+    Dns.new 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
+    Dns.step st0 (.Lookup tcpRequest) = ok (none, st1) ∧
+    Dns.step st1 (.Tick 0#u64) = ok (none, st2) ∧
+    Dns.step st2 .Drain = ok (some (.Connect l r), st3) ∧
+    Dns.step st3 (.Established clientConnR) = ok (none, st4) ∧
+    Dns.step st4 (.Entropy 4662#u16 50003#u16) = ok (none, st5) ∧
+    Dns.step st5 (.Tick 0#u64) = ok (none, st6) ∧
+    Rel creditConfig st6 { lookups := [pS], connections := [clientConn], output := [tcpQueryOut] } ∧
+    (live st6.lookups).length = 1 ∧ st6.connection_count.val = 1 ∧
+    Dns.step st6 (.Closed 1#u64) = ok (none, st7) ∧ Rel creditConfig st7 tcpLost ∧
+      DnsEngine.Interface.Reachable creditConfig tcpLost ∧
+    pS.attempts = [tcpAttempt] ∧ pLost.attempts = [] ∧ pLost.next = tcpLost.now ∧
+    (live st7.lookups).length = 1 ∧ st7.connection_count.val = 0 ∧
+    Dns.step st7 .Drain = ok (none, st8) ∧ Rel creditConfig st8 tcpLost := by
+  obtain ⟨st0, st1, st2, st3, st4, st5, st6, st7, l, r, k0, id0, q0, opt0, hnew, run1, -, run2, -,
+    run3, -, -, run4, -, run5, -, run6, h6, r6, -⟩ := tcp_run
+  have hcount : ∀ {st : WEngine} {s : DnsEngine.State}, Rel creditConfig st s →
+      st.connection_count.val = s.connections.length := by
+    intro st s h
+    rw [h.connections, List.length_map, List.length_take, array_length]
+    have := h.connectionCount
+    omega
+  have hlen : ∀ {st : WEngine} {s : DnsEngine.State}, Rel creditConfig st s →
+      (live st.lookups).length = s.lookups.length := by
+    intro st s h
+    rw [h.lookups, List.length_map]
+  -- Closed: connection 1 is lost.
+  obtain ⟨o7, st7', s7, run7, t7, h7, r7⟩ := step_refines h6 r6 (.Closed 1#u64) trivial trivial
+  rw [show inputView (.Closed 1#u64 : Input 1#usize) = .closed 1 from rfl] at t7
+  obtain ⟨ho7, hs7⟩ := closed_inv t7
+  rw [lose_eq] at hs7
+  subst hs7
+  have ho7 := output_none ho7
+  subst ho7
+  -- Drain: the query was dropped, so nothing comes out.
+  obtain ⟨o8, st8, s8, run8, t8, h8, -⟩ := step_refines h7 r7 .Drain trivial trivial
+  have hs8 : o8.map emitView = none ∧ s8 = tcpLost := by
+    generalize o8.map emitView = o at t8
+    cases t8 with
+    | drain o rest ho => simp [tcpLost] at ho
+    | drainEmpty => exact ⟨rfl, rfl⟩
+  obtain ⟨ho8, hs8⟩ := hs8
+  subst hs8
+  have ho8 := output_none ho8
+  subst ho8
+  rw [tcpSent_eq] at h6
+  exact ⟨st0, st1, st2, st3, st4, st5, st6, st7', st8, l, r, hnew, run1, run2, run3, run4, run5, run6,
+    h6, hlen h6, hcount h6, run7, h7, r7, rfl, rfl, rfl, hlen h7, hcount h7, run8, h8⟩
 
 end DnsEngineRust.Witness
 
@@ -753,3 +831,4 @@ end DnsEngineRust.Witness
 #print axioms DnsEngineRust.Witness.tcp_run
 #print axioms DnsEngineRust.Witness.discard_steps
 #print axioms DnsEngineRust.Witness.discard_run
+#print axioms DnsEngineRust.Witness.lost_run
