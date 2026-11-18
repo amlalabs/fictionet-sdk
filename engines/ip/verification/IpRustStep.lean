@@ -368,13 +368,13 @@ theorem names_kept_remove {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {r : Na
     (okL' : LinksOk s'.delivered [s'.delivered_chain])
     (removed : Removed s.delivered s'.delivered r (prevOf s.delivered r) (nextOf s.delivered r))
     (serials : s'.serials = s.serials) (h : engine.Handle) (row : Nat) (n : Names s h row) :
-    Names s' h row ∨ s'.delivered.items.val[row]? = some none := by
+    Names s' h row ∨ row = r ∧ s'.delivered.items.val[row]? = some none := by
   obtain ⟨mem, e, ser⟩ := n
   have rows1 : ∀ (t : engine.Ip B Q S F H), [t.delivered_chain].flatMap (rowsOf t.delivered) =
       rowsOf t.delivered t.delivered_chain := fun t => by simp
   have it := removed.items row
   by_cases same : row = r
-  · rw [ite_yes same] at it; exact .inr it
+  · rw [ite_yes same] at it; exact .inr ⟨same, it⟩
   rw [ite_no same] at it
   have rowQ : row < Q.val := by
     have := okL.below row (by rw [rows1]; exact mem)
@@ -389,29 +389,14 @@ theorem names_kept_remove {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {r : Na
   rw [serials]
   exact ser
 
-/-- A handle that names no row is carried by no outstanding delivery: the row
-at every position of the delivery chain is another row, or carries another
-serial. -/
-theorem names_none_rows {Q S F H : Usize} (s : engine.Ip B Q S F H) (handle : engine.Handle)
-    (none : ∀ row, ¬ Names s handle row) :
-    ∀ (k row : Nat), (rowsOf s.delivered s.delivered_chain)[k]? = some row →
-      row ≠ handle.row.val ∨ serialOf s row ≠ handle.serial.val := by
-  intro k row hk
-  by_cases e : row = handle.row.val
-  · refine .inr fun ser => none row ⟨List.mem_of_getElem? hk, e, ser⟩
-  · exact .inl e
-
 /-- `releaseDelivery`, for every handle. When the handle names an
 outstanding delivery (the handle's row, at position `k` of the delivery
 chain, holding the delivery `e` with the handle's serial), the engine forgets
 it and the spec forgets the delivery at position `k`, which is `e`'s view, to
 a related state, and afterwards the handle names nothing. Otherwise the
-engine is as it was and no outstanding delivery carries the handle: at every
-position of the delivery chain is another row, or a row with another serial.
-Since a handle names its delivery from issue until the step that empties its
-row (`HandlesKept`, and the delivery theorems' at-issue fact), a refusal means
-the delivery the handle came with was already released. Either way every
-handle is kept. -/
+engine is as it was and the handle names no row. `release_issued` ties both
+sides to the delivery the handle was issued with. Either way every handle is
+kept. -/
 theorem release_refines {Draft : Type} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft}
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (handle : engine.Handle) :
@@ -424,9 +409,7 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
           IpSpec.Admitted (conf s.config Q S F H) m (.releaseDelivery (delivery bytes e))
             (m.forgetDelivery k) ∧
           Rel bytes s' (m.forgetDelivery k) ∧ ∀ row', ¬ Names s' handle row'
-      else s' = s ∧ (∀ row, ¬ Names s handle row) ∧
-        ∀ (k row : Nat), (rowsOf s.delivered s.delivered_chain)[k]? = some row →
-          row ≠ handle.row.val ∨ serialOf s row ≠ handle.serial.val := by
+      else s' = s ∧ ∀ row, ¬ Names s handle row := by
   obtain ⟨row, hrow, out⟩ := delivered_at_spec bytes inst s m rel handle
   by_cases big : row ≥ Q
   · have nq : ¬ row.val < Q.val := fun h => by have := (UScalar.le_equiv _ _).mp big; omega
@@ -434,8 +417,7 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
     have run : engine.Ip.release inst s handle = ok (false, s) := by
       unfold engine.Ip.release; rw [hrow, bind_ok]; simp only [big, ↓reduceIte]
     exact ⟨false, s, run, rfl, HandlesKept.refl s,
-      by simp only [Bool.false_eq_true, ↓reduceIte, true_and]
-         exact ⟨out, names_none_rows s handle out⟩⟩
+      by simp only [Bool.false_eq_true, ↓reduceIte, true_and]; exact out⟩
   have rq : row.val < Q.val := by
     have : ¬ Q.val ≤ row.val := fun h => big ((UScalar.le_equiv _ _).mpr h)
     omega
@@ -485,9 +467,13 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
     simp [hrow, ho, hc, hch, hrem, hv, show ¬ (Q.val ≤ row.val) by omega]
   let s' : engine.Ip B Q S F H := { s with delivered := l', delivered_chain := c', storage := v }
   have after := names_after_remove (s := s) (s' := s') okL okL' removed rfl
-  have kept : HandlesKept s s' := ⟨le_refl _, fun h row _ n =>
-    ⟨(after h row n).2.1, (after h row n).2.2⟩,
-    names_kept_remove (s := s) (s' := s') okL okL' removed rfl⟩
+  have kept : HandlesKept s s' := by
+    refine ⟨le_refl _, fun h r0 _ n => ⟨(after h r0 n).2.1, (after h r0 n).2.2⟩,
+      fun h r0 _ n => ?_⟩
+    rcases names_kept_remove (s := s) (s' := s') okL okL' removed rfl h r0 n with n' | ⟨same, -⟩
+    · exact .inl n'
+    · refine .inr fun r1 n1 => (after h r1 n1).1 ?_
+      rw [n1.2.1, ← n.2.1, same]
   refine ⟨true, s', run, rfl, kept, ?_⟩
   simp only [↓reduceIte]
   let m' := m.forgetDelivery k
@@ -527,6 +513,41 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
   · intro row' n
     obtain ⟨ne, -, -⟩ := after handle row' n
     exact ne (n.2.1.trans rowe.symm)
+
+/-- `releaseDelivery` with a handle issued with delivery `d` (`HandleIssued`
+at `s0`, the state after the step that queued it), after any run of steps
+that keep handles (`HandlesKept s0 s`). Taken, the engine released exactly
+`d`, from the handle's row, and the spec forgets `d`'s view. Refused, the
+engine is as it was, and the handle that named `d`'s row at issue names
+nothing now: `d` was already released. -/
+theorem release_issued {Draft : Type} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (s0 s : engine.Ip B Q S F H) (m : IpSpec.Machine)
+    (rel : Rel bytes s m) (d : engine.Delivery B) (handle : engine.Handle)
+    (issued : HandleIssued s0 (.Deliver d handle)) (kept : HandlesKept s0 s) :
+    ∃ r s', engine.Ip.release inst s handle = ok (r, s') ∧ s'.config = s.config ∧
+      HandlesKept s s' ∧
+      if r = true then
+        ∃ k, (rowsOf s.delivered s.delivered_chain)[k]? = some handle.row.val ∧
+          s.delivered.items.val[handle.row.val]? = some (some d) ∧
+          m.delivered[k]? = some (delivery bytes d) ∧
+          IpSpec.Admitted (conf s.config Q S F H) m (.releaseDelivery (delivery bytes d))
+            (m.forgetDelivery k) ∧
+          Rel bytes s' (m.forgetDelivery k) ∧ ∀ row', ¬ Names s' handle row'
+      else s' = s ∧ Names s0 handle handle.row.val ∧ ∀ row, ¬ Names s handle row := by
+  obtain ⟨r, s', run, cfg, kept', out⟩ := release_refines bytes (inst := inst) s m rel handle
+  refine ⟨r, s', run, cfg, kept', ?_⟩
+  by_cases taken : r = true
+  · rw [ite_yes taken] at out ⊢
+    obtain ⟨k, row, e, hk, n, item, mk, adm, rel', gone⟩ := out
+    have rowe : row = handle.row.val := n.2.1
+    subst rowe
+    rcases HandlesKept.issued issued kept with ⟨-, itemd⟩ | none
+    · rw [item] at itemd
+      cases itemd
+      exact ⟨k, hk, item, mk, adm, rel', gone⟩
+    · exact absurd n (none _)
+  · rw [ite_no taken] at out ⊢
+    exact ⟨out.1, issued.2, out.2⟩
 
 end Step
 

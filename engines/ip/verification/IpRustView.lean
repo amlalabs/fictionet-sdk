@@ -385,30 +385,54 @@ def HandleFresh {Q S F H : Usize} (s : engine.Ip B Q S F H) : engine.Output B �
       ∀ row, Names s h row → s.delivered.items.val[row]? = some (some d)
   | _ => True
 
+/-- A delivery at issue: the state right after the step that queues
+`Deliver d h` has the handle fresh and naming its own row, which then holds
+`d`. The step that queues a delivery states this of it. `Rel` carries only
+`HandleFresh` for the queue: the caller may release a delivery by its handle
+before it takes the `Deliver` (the handle is a row and a counted serial), and
+the queued output then names nothing. -/
+def HandleIssued {Q S F H : Usize} (s : engine.Ip B Q S F H) : engine.Output B → Prop
+  | .Deliver d h => HandleFresh s (.Deliver d h) ∧ Names s h h.row.val
+  | _ => True
+
 /-- A step from `s` to `s'` keeps every handle issued before it, in both
 directions. The next serial never goes down. A handle with an earlier serial
 names after the step only a row it named before, holding the same delivery.
-And a row a handle names before the step it still names after, unless the
-step emptied that row (the only way a delivery leaves the table). So a
-handle, from the step that hands it up on, names its own delivery until the
-step that removes that delivery, and never a later delivery in the same row.
-This is a statement about one step: a later step may reuse the emptied row
-for a new delivery, which the handle does not name (its serial is earlier). -/
+And a handle with an earlier serial that names a row before the step names
+it still after, or names nothing at all after (the step emptied that row, the
+only way a delivery leaves the table). Both directions compose
+(`HandlesKept.trans`): once a handle names nothing, the backward direction
+keeps it naming nothing, so a later delivery in the same row is never
+named by it. -/
 def HandlesKept {Q S F H : Usize} (s s' : engine.Ip B Q S F H) : Prop :=
   s.next_serial.val ≤ s'.next_serial.val ∧
     (∀ h row, h.serial.val < s.next_serial.val → Names s' h row →
       Names s h row ∧ s'.delivered.items.val[row]? = s.delivered.items.val[row]?) ∧
-    ∀ h row, Names s h row → Names s' h row ∨ s'.delivered.items.val[row]? = some none
+    ∀ h row, h.serial.val < s.next_serial.val → Names s h row →
+      Names s' h row ∨ ∀ row', ¬ Names s' h row'
 
 theorem HandlesKept.refl {Q S F H : Usize} (s : engine.Ip B Q S F H) : HandlesKept s s :=
-  ⟨le_refl _, fun _ _ _ n => ⟨n, rfl⟩, fun _ _ n => .inl n⟩
+  ⟨le_refl _, fun _ _ _ n => ⟨n, rfl⟩, fun _ _ _ n => .inl n⟩
+
+/-- Handles kept over two runs are kept over both. -/
+theorem HandlesKept.trans {Q S F H : Usize} {s s1 s2 : engine.Ip B Q S F H}
+    (k1 : HandlesKept s s1) (k2 : HandlesKept s1 s2) : HandlesKept s s2 := by
+  obtain ⟨n1, b1, f1⟩ := k1
+  obtain ⟨n2, b2, f2⟩ := k2
+  refine ⟨le_trans n1 n2, fun h row lt n => ?_, fun h row lt n => ?_⟩
+  · obtain ⟨m1, e2⟩ := b2 h row (lt_of_lt_of_le lt n1) n
+    obtain ⟨m0, e1⟩ := b1 h row lt m1
+    exact ⟨m0, e2.trans e1⟩
+  · rcases f1 h row lt n with m1 | gone
+    · exact f2 h row (lt_of_lt_of_le lt n1) m1
+    · exact .inr fun row' n2 => gone row' (b2 h row' (lt_of_lt_of_le lt n1) n2).1
 
 /-- A step that leaves the delivery table, its chain, the serials and the
 next serial as they were keeps every handle. -/
 theorem HandlesKept.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
     (d : s'.delivered = s.delivered) (c : s'.delivered_chain = s.delivered_chain)
     (r : s'.serials = s.serials) (n : s'.next_serial = s.next_serial) : HandlesKept s s' := by
-  refine ⟨by rw [n], fun h row _ nm => ?_, fun h row nm => .inl ?_⟩
+  refine ⟨by rw [n], fun h row _ nm => ?_, fun h row _ nm => .inl ?_⟩
   · unfold Names serialOf at nm ⊢
     rw [d, c, r] at nm
     exact ⟨nm, by rw [d]⟩
@@ -425,6 +449,19 @@ theorem HandlesKept.names {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {d : en
   obtain ⟨n0, e⟩ := kept.2.1 h row lt n
   rw [e]
   exact holds row n0
+
+/-- A handle from its issue on, across any run of steps that keep handles:
+it names its own row, which holds the delivery it came with, or it names
+nothing (that delivery was released). -/
+theorem HandlesKept.issued {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
+    {d : engine.Delivery B} {h : engine.Handle} (issued : HandleIssued s (.Deliver d h))
+    (kept : HandlesKept s s') :
+    (Names s' h h.row.val ∧ s'.delivered.items.val[h.row.val]? = some (some d)) ∨
+      ∀ row, ¬ Names s' h row := by
+  obtain ⟨fresh, n⟩ := issued
+  rcases kept.2.2 h _ fresh.1 n with n' | gone
+  · exact .inl ⟨n', kept.names fresh _ n'⟩
+  · exact .inr gone
 
 /-- The translated state `s` is the spec state `m`. Besides the values, it
 carries what every step proof reads: each kept range lies inside its buffer;
