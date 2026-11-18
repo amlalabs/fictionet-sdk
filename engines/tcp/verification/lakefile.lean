@@ -14,3 +14,8 @@ package tcpSpec
     `TcpEngineSpec.Refinement, `TcpEngineSpec.Interfaces, `TcpEngineSpec.ReceiveMemory,
     `TcpEngineSpec.Progress, `TcpEngineSpec.Clock, `TcpEngineSpec.Extension,
     `TcpEngineSpec.ByteStream, `TcpEngineSpec.OwnedReceive, `TcpEngineSpec.Timers]
+
+-- The earlier local retain, proved equal to the shared first-copy-wins retain
+-- it now uses, and drain's stop proved to be the shared run scan. Nothing
+-- imports it.
+@[default_target] lean_lib TcpHeldEquivalence

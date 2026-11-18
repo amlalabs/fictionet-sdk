@@ -1,4 +1,5 @@
 import SshEngineSpec.Connection
+import ByteStream.Credit
 
 
 /-!
@@ -64,7 +65,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4254 4 | Respond to global requests appropriately, in request order | `answerGlobal`, `forwardResult`, `flushService`, `ConformingRun` |
 | 4254 4 | Reply in order within each channel | `answerRequest`, `closeChannel`, `State.requestsIn` |
 | 4254 5.1 | Unknown channel type fails with reason three | `receiveOpen` |
-| 4254 5.2 | Support windows through 2^32-1, never increase above it | `windowLimit`, `receiveChannel`, `EngineStep.grantWindow` |
+| 4254 5.2 | Support windows through 2^32-1, never increase above it | `windowLimit`, `receiveChannel`, `EngineStep.grantWindow`, `ByteStream.Credit.grant` |
 | 4254 5.2 | Advertised maximum fits receive transport; generated data fits send transport | `Config.Valid`, `Codec.channelAdvertisementFits`, `EngineStep.sendData`, `EngineStep.splitData` |
 | 4254 5.3 | Return CLOSE on receiving CLOSE unless already sent | `receiveClose`, `closeChannel`, `flushService`, `ConformingRun` |
 | 4254 6.2 | Ignore zero terminal dimensions | `Ssh.terminalDimension`, `applyRequest`, `Notice.terminal` |
@@ -1019,7 +1020,8 @@ def applyRequest (c : Config) (s : State) (ch : Channel) (r : ChanReq) : State :
   | .xonXoff canDo => putChannel s { ch with localFlow := canDo }
   | _ => s
 
-/-- RFC 4254 sections 5.2-5.3: release no more than the uint32 window permits. -/
+/-- RFC 4254 sections 5.2-5.3: release no more than the uint32 window permits.
+Every WINDOW_ADJUST is the shared `ByteStream.Credit.grant` with this maximum. -/
 def windowLimit : Nat := 2 ^ 32 - 1
 
 /-- RFC 4254 sections 5.2, 6.6: ordinary and extended data share one window, but retain
@@ -1190,7 +1192,8 @@ def receiveChannel (c : Config) (s : State) (ch : Channel) (m : Message) : State
   | .channelData _ bytes => receiveData s ch none bytes
   | .channelExtendedData _ code bytes => receiveData s ch (some code) bytes
   | .channelWindowAdjust _ n =>
-      if ch.sendWindow + n.toNat > windowLimit then disconnect s 2
+      if ((ByteStream.Credit.ofWindow ch.sendWindow).grant n.toNat windowLimit).isNone then
+        disconnect s 2
       else putChannel s { ch with sendWindow := ch.sendWindow + n.toNat }
   | .channelEof _ =>
       if ch.receivedEof then disconnect s 2
@@ -1720,7 +1723,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s (.closeChannel ch.localId) (closeChannel s ch)
   | grantWindow (s ch bytes) (live : s.closed = false) (serviceRoom : readyRoom c s) (known : channel s ch.localId = some ch)
       (notClosing : ch.closing = false ∧ ch.receivedClose = false)
-      (bounded : ch.receiveWindow + bytes.toNat ≤ windowLimit) :
+      (bounded : ((ByteStream.Credit.ofWindow ch.receiveWindow).grant bytes.toNat windowLimit).isSome) :
       EngineStep c s (.grantWindow ch.localId bytes)
         { putChannel s { ch with receiveWindow := ch.receiveWindow + bytes.toNat } with
           ready := s.ready ++ [.channelWindowAdjust ch.peer bytes] }

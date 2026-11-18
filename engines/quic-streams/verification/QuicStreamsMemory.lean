@@ -207,7 +207,7 @@ theorem receiveData_bounded {c : Choice} {s t : Stream} {offset : Nat} {bytes : 
   · intro i byte hi
     simp only [dataStream] at hi ⊢
     split at hi
-    · unfold insertBytes at hi
+    · unfold insertBytes ByteStream.Sparse.store ByteStream.OffsetData.get at hi
       cases old : s.receiveBytes i with
       | some first => have := b4 i first old; omega
       | none =>

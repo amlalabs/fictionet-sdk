@@ -28,3 +28,7 @@ package quicStreamProofs where
 @[default_target] lean_lib QuicStreamsScheduling
 
 @[default_target] lean_lib QuicStreamsReceive
+
+-- The earlier local storage definitions, proved equal to the shared sparse
+-- store they now use. Nothing imports it.
+@[default_target] lean_lib QuicStreamsHeldEquivalence

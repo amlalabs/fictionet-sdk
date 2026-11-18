@@ -13,3 +13,7 @@ package mptcpProofs where
     `MptcpEngineSpec.CurrentKeys, `MptcpEngineSpec.KeyOwnership,
     `MptcpEngineSpec.Lifecycle, `MptcpEngineSpec.HostKeys,
     `MptcpEngineSpec.RefusalQueue]
+
+-- The earlier local retain and DATA_ACK scan, proved equal to the shared ones
+-- they now use. Nothing imports it.
+@[default_target] lean_lib MptcpHeldEquivalence
