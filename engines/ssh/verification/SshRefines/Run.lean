@@ -129,9 +129,15 @@ theorem offer_lengths : (config.offer 0).kexAlgs.length ≤ 2 ^ 32 - 1 := by dec
 
 theorem laws : Laws bytesInst worldInst model config () := by
   refine ⟨⟨[], rfl, rfl⟩, ⟨_, rfl, by simp [ident, model]⟩, fun v => by simp [worldInst, ident, model],
-    fun e => ⟨_, rfl, ?_⟩, fun i => ⟨_, rfl, rfl⟩, fun x => rfl, fun b => rfl⟩
-  simp only [kexOf, kex, model]
-  simp [config, SshSpec.Satisfiable.offer, vecOf_val, u32]
+    fun e => ⟨_, rfl, ?_⟩, fun i => ⟨_, rfl, rfl⟩, fun x => rfl, fun b => rfl, fun b h => ?_⟩
+  · simp only [kexOf, kex, model]
+    simp [config, SshSpec.Satisfiable.offer, vecOf_val, u32]
+  have h' : b.length ≤ Usize.max := h
+  refine ⟨_, by simp only [bytesInst]; rw [dite_eq_left h'], ?_⟩
+  rw [Slice.from_val]
+  simp only [List.map_map]
+  conv => rhs; rw [← List.map_id b]
+  rfl
 
 /-- Identify is taken in a live, unidentified state with room. -/
 theorem identify_enabled {B N M A W : Type} (bi : world.Bytes B) (wi : world.World W B N M)
