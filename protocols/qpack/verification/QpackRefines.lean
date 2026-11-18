@@ -14,3 +14,10 @@ public import QpackRefines.Prefix
 public import QpackRefines.Fill
 public import QpackRefines.Ring
 public import QpackRefines.Lines
+public import QpackRefines.HeldRows
+public import QpackRefines.Held
+public import QpackRefines.Relation
+public import QpackRefines.Resolve
+public import QpackRefines.Body
+public import QpackRefines.Section
+public import QpackRefines.EncoderStream
