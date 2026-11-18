@@ -16,6 +16,7 @@ public import FictionetEngineSsh.Groups.ring_Ordered_push
 public import FictionetEngineSsh.Groups.types_ChanType_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.connection_Ssh_x11_grant_at
 public import FictionetEngineSsh.Groups.engine_Ssh_channel_at
+public import FictionetEngineSsh.Groups.connection_Ssh_channel_room
 public import FictionetEngineSsh.Groups.connection_Ssh_number_used
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_ready_room
@@ -120,72 +121,79 @@ def step.Ssh.on_open_local
           worldAccountsInst self
       if b1
       then
-        let o ←
-          connection.Ssh.allocate worldBytesInst worldWorldInst
+        let b2 ←
+          connection.Ssh.channel_room worldBytesInst worldWorldInst
             worldAccountsInst self
-        match o with
-        | none => ok (step.Observation.Refused, self)
-        | some id =>
-          let b2 ←
-            step.Ssh.outgoing_open_allowed worldBytesInst worldWorldInst
-              worldAccountsInst self kind
-          if b2
-          then
+        if b2
+        then
+          let o ←
+            connection.Ssh.allocate worldBytesInst worldWorldInst
+              worldAccountsInst self
+          match o with
+          | none => ok (step.Observation.Refused, self)
+          | some id =>
             let b3 ←
-              worldWorldInst.authorize_open self.world self.auth.user kind
+              step.Ssh.outgoing_open_allowed worldBytesInst worldWorldInst
+                worldAccountsInst self kind
             if b3
             then
               let b4 ←
-                step.Ssh.sendable worldBytesInst worldWorldInst
-                  worldAccountsInst self (types.Msg.ChannelOpen id
-                  self.settings.receive_window self.settings.receive_max_packet
-                  kind)
+                worldWorldInst.authorize_open self.world self.auth.user kind
               if b4
               then
-                let x11 ←
-                  match kind with
-                  | types.ChanType.Session => ok false
-                  | types.ChanType.X11 _ _ => ok true
-                  | types.ChanType.ForwardedTcpip _ _ _ _ => ok false
-                  | types.ChanType.DirectTcpip _ _ _ _ => ok false
-                  | types.ChanType.Other _ _ => ok false
-                let self1 ←
-                  if x11
-                  then
-                    do
-                    let pos ←
-                      connection.Ssh.x11_grant worldBytesInst worldWorldInst
-                        worldAccountsInst self false
-                    let (o1, channel_at_back) ←
-                      engine.Ssh.channel_at worldBytesInst worldWorldInst
-                        worldAccountsInst self pos
-                    match o1 with
-                    | none => ok (channel_at_back none)
-                    | some ch =>
-                      ok (channel_at_back (some { ch with x11_used := true }))
-                  else ok self
-                let ct ←
-                  types.ChanType.Insts.CoreCloneClone.clone
-                    worldBytesInst.corecloneCloneInst kind
-                let o1 ←
-                  ring.Ordered.push self1.openings
-                    ({
-                       id,
-                       peer := none,
-                       window := self.settings.receive_window,
-                       max_packet := self.settings.receive_max_packet,
-                       kind := ct,
-                       sent := false
-                     } : engine.Opening B)
-                let r ←
-                  ring.Ring.push self1.ready (types.Msg.ChannelOpen id
+                let b5 ←
+                  step.Ssh.sendable worldBytesInst worldWorldInst
+                    worldAccountsInst self (types.Msg.ChannelOpen id
                     self.settings.receive_window
                     self.settings.receive_max_packet kind)
-                ok (step.Observation.None,
-                  { self1 with ready := r, openings := o1 })
+                if b5
+                then
+                  let x11 ←
+                    match kind with
+                    | types.ChanType.Session => ok false
+                    | types.ChanType.X11 _ _ => ok true
+                    | types.ChanType.ForwardedTcpip _ _ _ _ => ok false
+                    | types.ChanType.DirectTcpip _ _ _ _ => ok false
+                    | types.ChanType.Other _ _ => ok false
+                  let self1 ←
+                    if x11
+                    then
+                      do
+                      let pos ←
+                        connection.Ssh.x11_grant worldBytesInst worldWorldInst
+                          worldAccountsInst self false
+                      let (o1, channel_at_back) ←
+                        engine.Ssh.channel_at worldBytesInst worldWorldInst
+                          worldAccountsInst self pos
+                      match o1 with
+                      | none => ok (channel_at_back none)
+                      | some ch =>
+                        ok (channel_at_back (some
+                          { ch with x11_used := true }))
+                    else ok self
+                  let ct ←
+                    types.ChanType.Insts.CoreCloneClone.clone
+                      worldBytesInst.corecloneCloneInst kind
+                  let o1 ←
+                    ring.Ordered.push self1.openings
+                      ({
+                         id,
+                         peer := none,
+                         window := self.settings.receive_window,
+                         max_packet := self.settings.receive_max_packet,
+                         kind := ct,
+                         sent := false
+                       } : engine.Opening B)
+                  let r ←
+                    ring.Ring.push self1.ready (types.Msg.ChannelOpen id
+                      self.settings.receive_window
+                      self.settings.receive_max_packet kind)
+                  ok (step.Observation.None,
+                    { self1 with ready := r, openings := o1 })
+                else ok (step.Observation.Refused, self)
               else ok (step.Observation.Refused, self)
             else ok (step.Observation.Refused, self)
-          else ok (step.Observation.Refused, self)
+        else ok (step.Observation.Refused, self)
       else ok (step.Observation.Refused, self)
     else ok (step.Observation.Refused, self)
 

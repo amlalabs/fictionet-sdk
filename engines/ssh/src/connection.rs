@@ -92,6 +92,36 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         None
     }
 
+    /// RFC 4254 section 5.1 (`SshSpec.channelRoom`): room for one more
+    /// channel or pending open.
+    pub(crate) fn channel_room(&self) -> bool {
+        let limit = self.settings.channel_limit;
+        if self.channels.len() >= limit {
+            return false;
+        }
+        self.openings.len() < limit - self.channels.len()
+    }
+
+    /// RFC 4254 sections 5.2, 6.6 (`SshSpec.bufferFull`): the oldest packet
+    /// is data for a channel already holding `buffer_limit` segments.
+    pub(crate) fn buffer_full(&self) -> bool {
+        let Some(p) = self.inbox.front() else {
+            return false;
+        };
+        let id = match &p.message {
+            Msg::ChannelData { recipient, .. } => *recipient,
+            Msg::ChannelExtendedData { recipient, .. } => *recipient,
+            _ => return false,
+        };
+        let Some(pos) = self.find_channel(id) else {
+            return false;
+        };
+        match self.channels.get(pos) {
+            Some(ch) => ch.buffered.len() >= self.settings.buffer_limit,
+            None => false,
+        }
+    }
+
     fn number_used(&self, id: u32) -> bool {
         if self.find_channel(id).is_some() {
             return true;
@@ -227,6 +257,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             || !self.world.authorize_open(&self.auth.user, &kind)
         {
             self.open_failure(peer, ADMINISTRATIVELY_PROHIBITED);
+        } else if !self.channel_room() {
+            self.open_failure(peer, RESOURCE_SHORTAGE);
         } else {
             match self.allocate() {
                 None => self.open_failure(peer, RESOURCE_SHORTAGE),
@@ -287,7 +319,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             exit_reported: false,
             local_flow: false,
             x11: None,
-            buffered: Ring::new(0),
+            buffered: Ring::new(self.settings.buffer_limit),
             kind: o.kind,
             requests_in: Ring::new(self.settings.request_limit),
             requests_out: Ring::new(0),

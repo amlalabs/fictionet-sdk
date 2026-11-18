@@ -39,9 +39,12 @@ pub struct Settings {
     pub ready_limit: usize,
     pub global_limit: usize,
     pub request_limit: usize,
-    /// How many channels and pending opens the engine makes room for at
-    /// setup.
-    pub channels: usize,
+    /// RFC 4254 section 5.1 (`Config.channelLimit`): channels and pending
+    /// opens held at once.
+    pub channel_limit: usize,
+    /// RFC 4254 sections 5.2, 6.6 (`Config.bufferLimit`): received data
+    /// segments held per channel.
+    pub buffer_limit: usize,
 }
 
 /// RFC 4253 sections 7.1-7.3, 8-9: the exchange in progress.
@@ -465,7 +468,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             transport_ready: Ring::new(transport),
             inbox: Ring::new(settings.inbox_limit),
             notices: Ring::new(notices),
-            channels: Ordered::new(settings.channels),
+            channels: Ordered::new(settings.channel_limit),
             send_material: None,
             receive_material: None,
             exchange: None,
@@ -481,7 +484,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 accepted: false,
                 failures: 0,
             },
-            openings: Ordered::new(settings.channels),
+            openings: Ordered::new(settings.channel_limit),
             local_forwards: Ordered::new(0),
             remote_forwards: Ordered::new(0),
             global_in: Ring::new(settings.global_limit),

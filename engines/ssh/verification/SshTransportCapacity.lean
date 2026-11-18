@@ -147,7 +147,7 @@ theorem step_transport_bound {c : Config} {s t : State} {i : Input}
   unfold TransportBounded at bounded ⊢
   cases step
   case receive => exact (receive_nonKex c s _).trans bounded
-  case process room _ _ =>
+  case process room _ _ _ =>
     have grow := (grow_process c s requests).transport
     have count := List.countP_le_length (p := nonKex) (l := s.transportReady)
     unfold transportRoom at room
@@ -316,7 +316,8 @@ theorem admitted_prefix (c : Config) (valid : c.Valid) (n : Nat)
     exact received.tail ⟨_, _, Transition.step _ _ _ valid (.process _ (pending_live c n)
       (pending_enabled c n) (by unfold transportRoom; rw [pending_length]; omega)
       (by simpa [readyBatchRoom, SshSpec.receive, unknown, h.idle, h.ready] using batch)
-      (by simpa [noticeRoom, SshSpec.receive, unknown, h.idle, h.notices] using notices))⟩
+      (by simpa [noticeRoom, SshSpec.receive, unknown, h.idle, h.notices] using notices)
+      (by simp [bufferFull, SshSpec.receive, unknown, h.idle, h.inbox]))⟩
 
 theorem pending_message (c : Config) (n : Nat) :
     (SshSpec.receive c (replyFlood c n) unknown).inbox =

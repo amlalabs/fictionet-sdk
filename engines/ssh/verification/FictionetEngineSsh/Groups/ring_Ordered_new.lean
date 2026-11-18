@@ -84,9 +84,11 @@ def engine.Ssh.new
             let r3 ←
               ring.Ring.new (engine.Inbound B Clause1_Num) settings.inbox_limit
             let r4 ← ring.Ring.new (types.Notice B) notices
-            let o ← ring.Ordered.new (engine.Channel B) settings.channels
+            let o ←
+              ring.Ordered.new (engine.Channel B) settings.channel_limit
             let t ← worldBytesInst.empty
-            let o1 ← ring.Ordered.new (engine.Opening B) settings.channels
+            let o1 ←
+              ring.Ordered.new (engine.Opening B) settings.channel_limit
             let o2 ← ring.Ordered.new (world.Forward B) 0#usize
             let r5 ←
               ring.Ring.new (engine.PendingGlobal B) settings.global_limit

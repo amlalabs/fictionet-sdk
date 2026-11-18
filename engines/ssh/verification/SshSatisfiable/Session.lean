@@ -109,7 +109,12 @@ theorem process_plain_step (s : State) (p : Inbound) (tail : List Inbound)
     (live : s.closed = false) (enabled : processEnabled s = true) (room : transportRoom config s) (serviceRoom : readyBatchRoom config s) (notices : noticeRoom config s) (head : s.inbox = p :: tail)
     (notData : isDataMsg p.packet.message = false) (stillLive : (process config s).closed = false) :
     impl.step (config, s) .process = some (.none, (config, process config s)) := by
-  have hs := EngineStep.process (c := config) s live enabled room serviceRoom notices
+  have buffers : bufferFull config s = false := by
+    unfold bufferFull
+    rw [head]
+    dsimp only
+    split <;> simp_all [isDataMsg]
+  have hs := EngineStep.process (c := config) s live enabled room serviceRoom notices buffers
   apply step_eq config_valid hs
   apply unique_enabled hs ?_ (by simp) (by simp) stillLive
   intro t ht
@@ -344,7 +349,7 @@ theorem step36 : impl.step (config, s35) (.receive (incoming (.channelData 0 dat
     (by unfold receiveRoom; decide +kernel) (by decide +kernel)
 
 theorem step37 : impl.step (config, s36) .process = some (.none, (config, s37)) := by
-  have hs := EngineStep.process (c := config) s36 (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel)
+  have hs := EngineStep.process (c := config) s36 (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel)
   apply step_eq config_valid hs
   apply unique_enabled hs ?_ (by simp) (by simp) (by decide +kernel)
   intro t ht

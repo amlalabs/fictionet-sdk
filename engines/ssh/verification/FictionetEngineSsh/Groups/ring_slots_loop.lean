@@ -69,7 +69,7 @@ def connection.Ssh.new_channel
   Result (engine.Channel B)
   := do
   let local_session := core.option.Option.is_none o.peer
-  let r ← ring.Ring.new (engine.Segment B) 0#usize
+  let r ← ring.Ring.new (engine.Segment B) self.settings.buffer_limit
   let r1 ←
     ring.Ring.new (engine.PendingRequest B) self.settings.request_limit
   let r2 ← ring.Ring.new (engine.PendingRequest B) 0#usize
