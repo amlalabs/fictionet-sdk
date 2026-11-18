@@ -16,3 +16,5 @@ public import FictionetEngineMptcp.Groups.dss_Declaration_Insts_CoreMarkerCopy
 public import FictionetEngineMptcp.Groups.dss_Declaration_data_length
 public import FictionetEngineMptcp.Groups.dss_Declaration_compatible_later
 public import FictionetEngineMptcp.Groups.dss_Declaration_compatible
+public import FictionetEngineMptcp.Groups.ingress_ignore_option
+public import FictionetEngineMptcp.Groups.ingress_ignore_segment_loop
