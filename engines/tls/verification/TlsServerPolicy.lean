@@ -97,6 +97,19 @@ def answerPolicy (w : Codec) (k : Crypto) (cfg : Config) (services : RecordServi
   earlyTicketSource t age suite alpn cert h := ⟨age, by simp only [h]⟩
   recognizesName n := cfg.serverName = [] ∨ n = cfg.serverName
 
+/-- RFC 8446 section 4.2.11.2: the engine's binder for a PSK is the value
+the protocol fixes under the engine's server policy, before or after a
+retry (the policy's prior messages are the state's first ClientHello and
+HelloRetryRequest, as `binderTranscript` uses them). -/
+theorem answerPolicy_binder {w : Codec} {k : Crypto} {cfg : Config} {services : RecordServicesOk w k}
+    {c : State} {sel : Option Nat} {o : Tls.OfferedPsks} (p : Psk)
+    (eo : ExtIs w (helloOf c).exts 41 (.offeredPsks o)) :
+    binder w k c (helloOf c) p = Tls.expectedBinder p.hash
+      ((answerPolicy w k cfg services c sel).fns p.hash) (binderKeyOf w k p)
+      (answerPolicy w k cfg services c sel).prior (helloOf c) o.binders := by
+  simp only [binder, binderTranscript, answerPolicy, binderKeyOf, truncateHello_of eo]
+  cases c.firstHello <;> cases c.retry <;> rfl
+
 /-- The PSK the engine reads at an offered index is the one the policy knows. -/
 theorem knownPsk_of {w : Codec} {cfg : Config} {ch : ClientHello} {o : Tls.OfferedPsks}
     (eo : ExtIs w ch.exts 41 (.offeredPsks o)) {i : Nat} {identity : PskIdentity}

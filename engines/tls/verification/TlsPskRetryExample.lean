@@ -131,7 +131,7 @@ theorem pskKeyChoice :
     ∃ s kc, s ∈ (helloOf pskAnswering).cipherSuites ∧ s ∈ pskConfig.suites ∧
       Tls.KeyChoiceOk (answerPolicy pskCodec crypto pskConfig pskSupported.records pskAnswering
         none) (helloOf pskAnswering) s kc ∧ kc.psk? = some 0 :=
-  BinderPsk.keyChoice pskSupported none rfl pskBinder
+  BinderPsk.keyChoice pskSupported none pskBinder
 
 #print axioms pskKeyChoice
 
