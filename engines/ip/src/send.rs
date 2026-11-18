@@ -713,6 +713,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Takes the oldest waiting message out and hands it up refused.
     fn refuse_first(&mut self) -> bool {
+        // A full upper queue refuses before the request is built: building
+        // it checksums and copies the whole message.
+        if self.received.len() >= Q {
+            return false;
+        }
         let request = match self.first_request() {
             Some(request) => request,
             None => return false,
@@ -720,9 +725,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let freed = self.first_charge();
         let refused = Output::Refused(request);
         let charge = 1 + output_storage(&refused);
-        if self.received.len() >= Q {
-            return false;
-        }
         // The successor holds the refusal in place of the message.
         if !self.fits_after(charge, freed) {
             return false;

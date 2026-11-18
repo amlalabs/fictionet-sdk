@@ -1775,6 +1775,33 @@ fn identifications_are_drawn_from_the_seed() {
     assert!(first.windows(2).all(|w| w[1] != w[0].wrapping_add(1)));
 }
 
+/// A send refused for want of room draws nothing: after the queue drains,
+/// the retry carries the Identification a run with the same seed and no
+/// refusal gives its next send.
+#[test]
+fn a_refused_send_leaves_the_identification_stream() {
+    let fill = || {
+        let mut e = Engine::new(config(), 0).unwrap();
+        let mut k = 0u8;
+        while e.step(Message::Send(udp_send([192, 0, 2, 9], false, &[k]))) {
+            k += 1;
+        }
+        (e, k)
+    };
+    // Control: the queue fills, drains, and the next send goes.
+    let (mut control, sent) = fill();
+    while control.take_transmitted().is_some() {}
+    assert!(control.step(Message::Send(udp_send([192, 0, 2, 9], false, &[0]))));
+    let expected = sent_id(&mut control);
+    // The same, with one more refused send before the drain.
+    let (mut e, again) = fill();
+    assert_eq!(again, sent);
+    assert!(!e.step(Message::Send(udp_send([192, 0, 2, 9], false, &[0]))));
+    while e.take_transmitted().is_some() {}
+    assert!(e.step(Message::Send(udp_send([192, 0, 2, 9], false, &[0]))));
+    assert_eq!(sent_id(&mut e), expected);
+}
+
 /// RFC 6864 4.3, per tuple: with every Identification but one in use for a
 /// tuple, a send on that tuple gets the one left, and a send on another
 /// tuple gets one too. The history holds all 65536 rows the spec allows.
