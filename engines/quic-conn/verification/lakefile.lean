@@ -24,6 +24,9 @@ package quicConnectionProofs where
 -- packet number encoding and core's serial decoder.
 @[default_target] lean_lib QuicProtection
 
+-- RFC 9002: loss recovery liveness under network fairness (spec done check 6).
+@[default_target] lean_lib QuicRecoveryLiveness
+
 -- The packet-number decoder as it was before it used the shared
 -- SerialArithmetic.Quic.appendixCandidate, its equivalence with it, and the
 -- bridge to the shared checked decoder. Nothing imports it.
