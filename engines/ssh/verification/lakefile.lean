@@ -62,3 +62,7 @@ package sshProofs where
 -- The successor of the retire step as it was before it used the shared
 -- erasure, and its equivalence with it. Nothing imports it.
 @[default_target] lean_lib SshRetirementEquivalence
+
+-- Channel-number allocation as it was before it used the shared free-identifier
+-- search, and its equivalence with it. Nothing imports it.
+@[default_target] lean_lib SshIdsEquivalence
