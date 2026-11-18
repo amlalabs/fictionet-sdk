@@ -671,8 +671,8 @@ impl<
 
     /// The fields a received SYN sets (`receiveSegment`'s LISTEN and
     /// SYN-SENT cases), then it is kept as `retainedSyn`.
-    fn take_syn(&mut self, p: Segment<B>) {
-        self.negotiate(&p);
+    fn take_syn(&mut self, p: &Segment<B>) {
+        self.negotiate(p);
         let t = &mut self.tcb;
         t.rcv_next = RECEIVE_BASE + p.seq as u64 + 1;
         t.snd_window = p.window as u64;
@@ -680,13 +680,15 @@ impl<
         t.snd_wl1 = RECEIVE_BASE + p.seq as u64;
         let next = t.rcv_next;
         self.window.reset(next);
-        self.retained_syn = Some(p);
+        self.retained_syn = Some(p.clone());
     }
 
     // ---- Receiving text (RFC 9293 section 3.10.7.4, steps six to eight).
 
-    /// `TcpSpec.retainText`.
-    fn retain_text(&mut self, p: &Segment<B>) {
+    /// The positions `retainText` may keep from `p`: the position of its
+    /// first octet, then `[low, high)` (in the honored window and before a
+    /// held FIN), and how many new octets fit the reassembly capacity.
+    fn text_bounds(&self, p: &Segment<B>) -> (u64, u64, u64, u64) {
         let t = &self.tcb;
         let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
         let first = self.rcv_lift(p.seq) + syn;
@@ -696,11 +698,42 @@ impl<
             high = min64(high, fin);
         }
         let low = max64(first, t.rcv_next);
+        let capacity = sub0(t.receive_capacity, self.window.ready());
+        let budget = sub0(capacity, self.window.held());
+        (first, low, high, budget)
+    }
+
+    /// `retainText` then `drain` when nothing is held and the text reaches
+    /// the next position: every octet kept is taken at once. Returns how
+    /// many.
+    fn append_text(&mut self, p: &Segment<B>, first: u64, low: u64, high: u64, budget: u64) -> u64 {
+        if low >= high {
+            return 0;
+        }
+        let count = min64(high - low, budget);
+        let first_len = p.payload.first.len() as u64;
+        let mut done = 0u64;
+        if low < first + first_len {
+            let n = min64(count, first + first_len - low);
+            self.window
+                .append(p.payload.first.bytes(), (low - first) as usize, n);
+            done = n;
+        }
+        if done < count {
+            let from = (low + done - first - first_len) as usize;
+            self.window
+                .append(p.payload.second.bytes(), from, count - done);
+        }
+        count
+    }
+
+    /// `TcpSpec.retainText`.
+    fn retain_text(&mut self, p: &Segment<B>) {
+        let (first, low, high, budget) = self.text_bounds(p);
         if low >= high {
             return;
         }
-        let capacity = sub0(t.receive_capacity, self.window.ready());
-        let budget = sub0(capacity, self.window.held());
+        let capacity = sub0(self.tcb.receive_capacity, self.window.ready());
         if budget == 0 {
             return;
         }
@@ -735,14 +768,21 @@ impl<
         let start = self.rcv_lift(p.seq) + syn;
         let old_next = self.tcb.rcv_next;
         let had_held = self.window.held() > 0;
-        self.retain_text(p);
-        let held = self.window.held();
-        let fin_at = match self.tcb.held_fin {
-            Some(f) => f,
-            None => old_next + held,
+        let (first, low, high, budget) = self.text_bounds(p);
+        let drained = if !had_held & (low == old_next) {
+            // Nothing held: what is kept from the next position on is
+            // contiguous and below any held FIN, so `drain` takes all of it.
+            self.append_text(p, first, low, high, budget)
+        } else {
+            self.retain_text(p);
+            let held = self.window.held();
+            let fin_at = match self.tcb.held_fin {
+                Some(f) => f,
+                None => old_next + held,
+            };
+            let fuel = min64(held, sub0(fin_at, old_next));
+            self.window.drain(fuel)
         };
-        let fuel = min64(held, sub0(fin_at, old_next));
-        let drained = self.window.drain(fuel);
         let t = &mut self.tcb;
         t.rcv_next = old_next + drained;
         t.rcv_window = sub0(t.rcv_window, drained);
@@ -1377,11 +1417,11 @@ impl<
     }
 
     /// RFC 9293 section 3.10.7.4 (`TcpSpec.receiveSynchronized`).
-    fn receive_synchronized(&mut self, mut p: Segment<B>, ce: bool) -> bool {
-        if self.missing_timestamp(&p) {
+    fn receive_synchronized(&mut self, p: &Segment<B>, ce: bool) -> bool {
+        if self.missing_timestamp(p) {
             return false;
         }
-        if self.paws_reject(&p) {
+        if self.paws_reject(p) {
             self.emit_acknowledgment();
             return false;
         }
@@ -1403,13 +1443,13 @@ impl<
             self.challenge();
             return false;
         }
-        if (t.state == State::TimeWait) & fin & (position + segment_length(&p) == t.rcv_next) {
-            self.update_recent(&p);
+        if (t.state == State::TimeWait) & fin & (position + segment_length(p) == t.rcv_next) {
+            self.update_recent(p);
             self.enter_time_wait();
             self.emit_acknowledgment();
             return false;
         }
-        let acceptable = self.acceptable(&p);
+        let acceptable = self.acceptable(p);
         let allowance = (t.rcv_window == 0)
             & (((position == t.rcv_next) & has(p.flags, flags::ACK)) | has(p.flags, flags::URG));
         if !acceptable & !allowance {
@@ -1422,18 +1462,21 @@ impl<
         }
         let ecn = t.ecn_active & !syn;
         let echo = t.echo_ce;
-        self.update_recent(&p);
+        self.update_recent(p);
         if ecn {
             let marked = ce & !p.payload.is_empty() & acceptable;
             self.tcb.echo_ce = marked | (echo & !has(p.flags, flags::CWR));
         }
         if syn {
             // trimSyn: the SYN before the window is trimmed off.
-            p.flags &= !flags::SYN;
-            p.urgent = sub0(p.urgent as u64, 1) as u16;
-            p.seq = wire(position + 1);
+            let mut trimmed = p.clone();
+            trimmed.flags &= !flags::SYN;
+            trimmed.urgent = sub0(p.urgent as u64, 1) as u16;
+            trimmed.seq = wire(position + 1);
+            self.receive_accepted(&trimmed)
+        } else {
+            self.receive_accepted(p)
         }
-        self.receive_accepted(&p)
     }
 
     /// RFC 9293 section 3.9.1.1 (`TcpSpec.reject`).
@@ -1486,10 +1529,10 @@ impl<
     /// RFC 9293 sections 3.10.7.1 to 3.10.7.4 (`TcpSpec.receiveSegment`),
     /// without TIME-WAIT reuse, which this engine does not choose. The ISS
     /// is drawn only where it is used: a SYN in LISTEN.
-    fn receive_segment(&mut self, p: Segment<B>, ce: bool) -> bool {
+    fn receive_segment(&mut self, p: &Segment<B>, ce: bool) -> bool {
         match self.tcb.state {
             State::Closed => {
-                if let Some(reply) = reset_reply(&p) {
+                if let Some(reply) = reset_reply(p) {
                     self.emit(reply);
                 }
                 false
@@ -1500,7 +1543,7 @@ impl<
                     return false;
                 }
                 if has(p.flags, flags::ACK) {
-                    if let Some(reply) = reset_reply(&p) {
+                    if let Some(reply) = reset_reply(p) {
                         self.emit(reply);
                     }
                     return false;
@@ -1518,12 +1561,12 @@ impl<
     }
 
     /// `receiveSegment` in SYN-SENT.
-    fn receive_syn_sent(&mut self, p: Segment<B>) -> bool {
+    fn receive_syn_sent(&mut self, p: &Segment<B>) -> bool {
         let t = &self.tcb;
         let has_ack = has(p.flags, flags::ACK);
         let ack = lift_seq(t.snd_una, p.ack);
         if has_ack & ((ack <= t.iss) | (t.snd_next < ack)) {
-            if let Some(reply) = reset_reply(&p) {
+            if let Some(reply) = reset_reply(p) {
                 self.emit(reply);
             }
             return false;
@@ -2240,7 +2283,7 @@ impl<
                         self.tcb.state = State::Listen;
                         self.tcb.passive = true;
                         self.tcb.set_deadline(PENDING, None);
-                        self.receive_segment(syn, false)
+                        self.receive_segment(&syn, false)
                     }
                     None => {
                         self.flush(State::Closed);
@@ -2491,15 +2534,15 @@ impl<
     }
 
     /// `stepCore` for what IP gives. Returns the R2 refresh flag.
-    pub(crate) fn below_core(&mut self, below: Below<B>) -> bool {
+    pub(crate) fn below_core(&mut self, below: &Below<B>) -> bool {
         match below {
             Below::Segment(arrival) => self.segment(arrival),
             Below::Icmp(e) => {
-                self.receive_icmp(e);
+                self.receive_icmp(*e);
                 false
             }
             Below::PathMtu(mtu) => {
-                let mtu = mtu as u64;
+                let mtu = *mtu as u64;
                 if self.mtu_valid(mtu) {
                     self.update_path(mtu);
                 } else {
@@ -2508,7 +2551,7 @@ impl<
                 false
             }
             Below::ProbePath(mtu) => {
-                self.probe_path(mtu as u64);
+                self.probe_path(*mtu as u64);
                 false
             }
             Below::IllegalOptions => false,
@@ -2516,12 +2559,12 @@ impl<
     }
 
     /// `stepCore`'s `.segment`.
-    fn segment(&mut self, arrival: Arrival<B>) -> bool {
+    fn segment(&mut self, arrival: &Arrival<B>) -> bool {
         let more = arrival.more;
         if self.quiet() {
             return false;
         }
-        if !valid_envelope(&arrival) {
+        if !valid_envelope(arrival) {
             self.hold_acks(more);
             return false;
         }
@@ -2537,7 +2580,7 @@ impl<
                 self.tell(Notice::ScaleClamped(shift));
             }
         }
-        let refresh = self.receive_segment(arrival.segment, arrival.ce);
+        let refresh = self.receive_segment(&arrival.segment, arrival.ce);
         let now = self.tcb.now;
         self.tcb.last_received = now;
         self.tcb.keep_probes = 0;
@@ -2587,8 +2630,8 @@ impl<
         before: &Before,
         stamps: bool,
         recent: Option<(u32, u64)>,
-        mut p: Segment<B>,
-    ) -> Segment<B> {
+        p: &mut Segment<B>,
+    ) {
         let t = &self.tcb;
         let syn = has(p.flags, flags::SYN);
         let rst = has(p.flags, flags::RST);
@@ -2640,7 +2683,7 @@ impl<
         let cwr = if syn {
             !ack & t.ecn_enabled
         } else {
-            t.ecn_active & t.cwr_pending & self.new_data(before, &p)
+            t.ecn_active & t.cwr_pending & self.new_data(before, p)
         };
         let up = if syn | rst {
             None
@@ -2661,22 +2704,21 @@ impl<
             }
             None => p.urgent = 0,
         }
-        p
     }
 
     /// One segment of `finishEffects`'s fold: decorate it and record what
     /// it announces.
-    fn finish_segment(&mut self, before: &Before, raw: Segment<B>) -> Segment<B> {
-        let rst = has(raw.flags, flags::RST);
+    fn finish_segment(&mut self, before: &Before, p: &mut Segment<B>) {
+        let rst = has(p.flags, flags::RST);
         let (stamps, recent) = if rst & !holds_sequence(self.tcb.state) {
             (before.timestamps_active, before.ts_recent)
         } else {
             (self.tcb.timestamps_active, self.tcb.ts_recent)
         };
-        let p = self.decorate(before, stamps, recent, raw);
+        self.decorate(before, stamps, recent, p);
         let syn = has(p.flags, flags::SYN);
         let ack = has(p.flags, flags::ACK);
-        let length = segment_length(&p);
+        let length = segment_length(p);
         let stamp = self.tcb.timestamp();
         let t = &mut self.tcb;
         if !rst & ack {
@@ -2716,7 +2758,6 @@ impl<
             t.sack_history_len = if count < 4 { count } else { 4 };
         }
         t.cwr_pending &= !has(p.flags, flags::CWR);
-        p
     }
 
     /// `TcpSpec.enqueue` for one segment, with the settings now in force.
@@ -2734,15 +2775,14 @@ impl<
         } else {
             0
         };
-        let out = Outgoing {
+        let _ = self.ip.push(IpOutput::Send(Outgoing {
             segment,
             diffserv: t.diffserv,
             ttl: t.ttl,
             source_route: t.source_route,
             ecn,
             path_mtu_limit: limit as u32,
-        };
-        let _ = self.ip.push(IpOutput::Send(out));
+        }));
     }
 
     /// Whether effect `i` is a segment with an ACK and text, SYN or FIN.
@@ -2771,8 +2811,8 @@ impl<
         let mut k = 0usize;
         while k < self.releasing {
             let item = self.deferred[k].take();
-            if let Some(raw) = item {
-                let p = self.finish_segment(before, raw);
+            if let Some(mut p) = item {
+                self.finish_segment(before, &mut p);
                 if has(p.flags, flags::ACK) & !has(p.flags, flags::RST) {
                     acked = true;
                 }
@@ -2788,9 +2828,9 @@ impl<
         while j < self.fx_len {
             let item = self.fx[j].take();
             match item {
-                Some(Fx::Segment(raw)) => {
-                    if !(piggyback & bare_ack(&raw)) {
-                        let p = self.finish_segment(before, raw);
+                Some(Fx::Segment(mut p)) => {
+                    if !(piggyback & bare_ack(&p)) {
+                        self.finish_segment(before, &mut p);
                         if has(p.flags, flags::ACK) & !has(p.flags, flags::RST) {
                             acked = true;
                         }

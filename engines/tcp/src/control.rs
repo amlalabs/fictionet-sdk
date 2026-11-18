@@ -209,7 +209,14 @@ pub fn new_ack(c: Congestion, choice: &Choice, byte_counting: bool, bytes: u64) 
         }
         return reset;
     }
-    reset.cwnd = c.cwnd + min64(c.mss, max64(1, c.mss * c.mss / c.cwnd));
+    // Equation (3). A peer's zero MSS can leave cwnd at zero; the spec's
+    // natural-number quotient is then zero.
+    let quotient = if c.cwnd == 0 {
+        0
+    } else {
+        c.mss * c.mss / c.cwnd
+    };
+    reset.cwnd = c.cwnd + min64(c.mss, max64(1, quotient));
     reset
 }
 

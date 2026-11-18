@@ -21,6 +21,7 @@ public import FictionetEngineTcp.Groups.rules_segment_length
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
 public import FictionetEngineTcp.Groups.rules_Tcp_enter_time_wait
+public import FictionetEngineTcp.Groups.types_Payload_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_Tcp_acknowledgment
 public import FictionetEngineTcp.Groups.rules_Tcp_return_to_listen
 public import FictionetEngineTcp.Groups.rules_Tcp_acceptable
@@ -240,22 +241,25 @@ def rules.Tcp.receive_synchronized
                             }
                       }
                   else ok self1
-                let (i3, i4, i5) ←
-                  if syn
-                  then
-                    do
-                    let i6 ← lift (~~~ fictionet_proto_tcp.tcp.flags.SYN)
-                    let i7 ← lift (p.flags &&& i6)
-                    let i8 ← lift (UScalar.cast .U64 p.urgent)
-                    let i9 ← control.sub0 i8 1#u64
-                    let i10 ← lift (UScalar.cast .U16 i9)
-                    let i11 ← position + 1#u64
-                    let i12 ← control.wire i11
-                    ok (i12, i7, i10)
-                  else ok (p.seq, p.flags, p.urgent)
-                rules.Tcp.receive_accepted coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  typesServicesInst self2
-                  { p with seq := i3, flags := i4, urgent := i5 }
+                if syn
+                then
+                  let trimmed ←
+                    types.Segment.Insts.CoreCloneClone.clone corecloneCloneInst
+                      p
+                  let i3 ← lift (~~~ fictionet_proto_tcp.tcp.flags.SYN)
+                  let i4 ← lift (trimmed.flags &&& i3)
+                  let i5 ← lift (UScalar.cast .U64 p.urgent)
+                  let i6 ← control.sub0 i5 1#u64
+                  let i7 ← lift (UScalar.cast .U16 i6)
+                  let i8 ← position + 1#u64
+                  let i9 ← control.wire i8
+                  rules.Tcp.receive_accepted coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    typesServicesInst self2
+                    { trimmed with seq := i9, flags := i4, urgent := i7 }
+                else
+                  rules.Tcp.receive_accepted coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    typesServicesInst self2 p
 
 end fictionet_engine_tcp

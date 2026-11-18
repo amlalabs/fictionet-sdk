@@ -143,16 +143,20 @@ def control.new_ack
                   bytes_acked := i
               }
         else
-          let i ← c.mss * c.mss
-          let i1 ← i / c.cwnd
-          let i2 ← control.max64 1#u64 i1
-          let i3 ← control.min64 c.mss i2
-          let i4 ← c.cwnd + i3
+          let quotient ←
+            if c.cwnd = 0#u64
+            then ok 0#u64
+            else do
+                 let i ← c.mss * c.mss
+                 i / c.cwnd
+          let i ← control.max64 1#u64 quotient
+          let i1 ← control.min64 c.mss i
+          let i2 ← c.cwnd + i1
           ok
             {
               c
                 with
-                cwnd := i4,
+                cwnd := i2,
                 duplicate_acks := 0#u64,
                 timeout_recovery := false,
                 limited_sent := 0#u64,

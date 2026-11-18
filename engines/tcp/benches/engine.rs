@@ -13,6 +13,7 @@
 //! The counts include this driver: the buffers it allocates for writes and
 //! for delivered text, and the moves of items between the two engines.
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::Instant;
@@ -41,8 +42,13 @@ impl AsMut<[u8]> for Buf {
     }
 }
 
+/// Buffers the application has finished with, by length. The engine's
+/// buffers come from here, so steady state allocates nothing.
+type Pool = Rc<RefCell<Vec<Rc<[u8]>>>>;
+
 struct World {
     iss: u32,
+    pool: Pool,
 }
 
 impl Services<Buf> for World {
@@ -50,6 +56,14 @@ impl Services<Buf> for World {
         self.iss.wrapping_add((now as u32).wrapping_mul(250))
     }
     fn buffer(&mut self, len: usize) -> Buf {
+        let mut pool = self.pool.borrow_mut();
+        let mut i = 0;
+        while i < pool.len() {
+            if pool[i].len() == len {
+                return Buf(pool.swap_remove(i));
+            }
+            i += 1;
+        }
         Buf(Rc::from(vec![0u8; len]))
     }
     fn option_octets(&self, _route: &Option<Route>) -> u32 {
@@ -75,12 +89,18 @@ struct Pair {
     ba: Feed<Up<Below<Buf>>>,
     commands: Feed<Down<Command<Buf>>>,
     delivered: u64,
+    pool: Pool,
 }
 
 impl Pair {
     fn new(config: Config) -> Self {
-        let a = Box::new(Engine::new(config, World { iss: 1000 }).expect("valid"));
-        let b = Box::new(Engine::new(config, World { iss: 2_000_000 }).expect("valid"));
+        let pool: Pool = Rc::new(RefCell::new(Vec::new()));
+        let world = |iss| World {
+            iss,
+            pool: pool.clone(),
+        };
+        let a = Box::new(Engine::new(config, world(1000)).expect("valid"));
+        let b = Box::new(Engine::new(config, world(2_000_000)).expect("valid"));
         let mut pair = Pair {
             a,
             b,
@@ -89,6 +109,7 @@ impl Pair {
             ba: Feed(VecDeque::new()),
             commands: Feed(VecDeque::new()),
             delivered: 0,
+            pool,
         };
         pair.command_b(Command::PassiveOpen);
         pair.command_a(Command::ActiveOpen {
@@ -129,11 +150,16 @@ impl Pair {
         }
     }
 
-    fn drain_notices(engine: &mut Engine) -> u64 {
+    /// Reads the notices; each delivered buffer goes back to the pool once
+    /// read.
+    fn drain_notices(engine: &mut Engine, pool: &Pool) -> u64 {
         let mut octets = 0;
         while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(engine) {
-            if let Notice::Data(data) = notice {
-                octets += data.len() as u64;
+            if let Notice::Data(Octets::Range(piece)) = notice {
+                octets += piece.len() as u64;
+                let buffer = piece.buffer().0.clone();
+                drop(piece);
+                pool.borrow_mut().push(buffer);
             }
         }
         octets
@@ -142,10 +168,10 @@ impl Pair {
     fn exchange(&mut self) {
         Self::carry(&mut self.a, &mut self.ab);
         SM::<Up<Below<Buf>>>::step(&mut *self.b, Time(self.now), &mut self.ab);
-        self.delivered += Self::drain_notices(&mut self.b);
+        self.delivered += Self::drain_notices(&mut self.b, &self.pool);
         Self::carry(&mut self.b, &mut self.ba);
         SM::<Up<Below<Buf>>>::step(&mut *self.a, Time(self.now), &mut self.ba);
-        Self::drain_notices(&mut self.a);
+        Self::drain_notices(&mut self.a, &self.pool);
         self.now += 1;
     }
 }
@@ -180,6 +206,18 @@ fn main() {
             },
             14600,
         ),
+        "sizes" => {
+            println!(
+                "segment {} arrival {} below {} ip output {} notice {} engine {}",
+                std::mem::size_of::<Segment<Buf>>(),
+                std::mem::size_of::<Arrival<Buf>>(),
+                std::mem::size_of::<Below<Buf>>(),
+                std::mem::size_of::<IpOutput<Buf>>(),
+                std::mem::size_of::<Notice<Buf>>(),
+                std::mem::size_of::<Engine>(),
+            );
+            return;
+        }
         other => panic!("unknown workload {other}"),
     };
     let block: Rc<[u8]> = Rc::from(vec![7u8; write]);

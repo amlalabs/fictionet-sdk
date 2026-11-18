@@ -66,33 +66,33 @@ def rules.Tcp.finish_segment
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (before : rules.Before) (raw : types.Segment B) :
-  Result ((types.Segment B) × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
-    IPQ USERQ DEFER))
+  (before : rules.Before) (p : types.Segment B) :
+  Result ((Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) ×
+    (types.Segment B))
   := do
-  let rst ← rules.has raw.flags fictionet_proto_tcp.tcp.flags.RST
+  let rst ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
   let b ← control.holds_sequence self.tcb.state
   let (before1, stamps, recent) ←
     if rst && (¬ b)
     then ok (before, before.timestamps_active, before.ts_recent)
     else ok (before, self.tcb.timestamps_active, self.tcb.ts_recent)
-  let p ←
+  let p1 ←
     rules.Tcp.decorate coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-      before1 stamps recent raw
-  let syn ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
-  let ack ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
-  let length ← rules.segment_length coreconvertAsRefBSliceU8Inst p
+      before1 stamps recent p
+  let syn ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.SYN
+  let ack ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.ACK
+  let length ← rules.segment_length coreconvertAsRefBSliceU8Inst p1
   let stamp ← control.Tcb.timestamp self.tcb
   let (i, i1) ←
     if (¬ rst) && ack
     then
       do
-      let «at» ← control.lift_seq self.tcb.rcv_next p.ack
+      let «at» ← control.lift_seq self.tcb.rcv_next p1.ack
       let shift ← if syn
                     then ok 0#u8
                     else ok self.tcb.receive_scale
-      let i2 ← lift (UScalar.cast .U64 p.window)
+      let i2 ← lift (UScalar.cast .U64 p1.window)
       let i3 ← i2 <<< shift
       let right ← «at» + i3
       let i4 ← control.max64 self.tcb.max_rcv_right right
@@ -102,24 +102,24 @@ def rules.Tcp.finish_segment
     if (¬ rst) && (length > 0#u64)
     then
       do
-      let i2 ← control.lift_seq self.tcb.snd_next p.seq
+      let i2 ← control.lift_seq self.tcb.snd_next p1.seq
       let «end» ← i2 + length
       if self.tcb.snd_una < «end»
       then
         let o1 ← send.SentRing.find_end self.sent «end»
         match o1 with
-        | none => ok (self.sent, p.options)
+        | none => ok (self.sent, p1.options)
         | some j =>
           let entry ← send.SentRing.get self.sent j
           let (o2, o3) ←
-            match p.options.timestamps with
+            match p1.options.timestamps with
             | none => ok (none, none)
             | some ts =>
-              ok (p.options.timestamps, some (ts.value, self.tcb.now))
+              ok (p1.options.timestamps, some (ts.value, self.tcb.now))
           let sr1 ← send.SentRing.set self.sent j { entry with ts := o3 }
-          ok (sr1, { p.options with timestamps := o2 })
-      else ok (self.sent, p.options)
-    else ok (self.sent, p.options)
+          ok (sr1, { p1.options with timestamps := o2 })
+      else ok (self.sent, p1.options)
+    else ok (self.sent, p1.options)
   let b1 := core.option.Option.is_some o.timestamps
   let (i2, i3) ←
     if b1
@@ -127,7 +127,7 @@ def rules.Tcp.finish_segment
       do
       let i4 ←
         if stamp != self.tcb.ts_last_sent
-        then control.lift_seq self.tcb.snd_next p.seq
+        then control.lift_seq self.tcb.snd_next p1.seq
         else ok self.tcb.ts_clock_start
       ok (stamp, i4)
     else ok (self.tcb.ts_last_sent, self.tcb.ts_clock_start)
@@ -140,42 +140,42 @@ def rules.Tcp.finish_segment
     let i4 ← if count < 4#usize
                then ok count
                else ok 4#usize
-    let b2 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.CWR
-    ok ({ p with options := o },
-      {
-        self
-          with
-          tcb :=
-            {
-              self.tcb
-                with
-                max_rcv_right := i,
-                last_ack_sent := i1,
-                ts_last_sent := i2,
-                ts_clock_start := i3,
-                cwr_pending := (self.tcb.cwr_pending && (¬ b2)),
-                sack_history := a,
-                sack_history_len := i4
-            },
-          sent := sr
-      })
+    let b2 ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.CWR
+    ok
+      ({
+         self
+           with
+           tcb :=
+             {
+               self.tcb
+                 with
+                 max_rcv_right := i,
+                 last_ack_sent := i1,
+                 ts_last_sent := i2,
+                 ts_clock_start := i3,
+                 cwr_pending := (self.tcb.cwr_pending && (¬ b2)),
+                 sack_history := a,
+                 sack_history_len := i4
+             },
+           sent := sr
+       }, { p1 with options := o })
   else
-    let b2 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.CWR
-    ok ({ p with options := o },
-      {
-        self
-          with
-          tcb :=
-            {
-              self.tcb
-                with
-                max_rcv_right := i,
-                last_ack_sent := i1,
-                ts_last_sent := i2,
-                ts_clock_start := i3,
-                cwr_pending := (self.tcb.cwr_pending && (¬ b2))
-            },
-          sent := sr
-      })
+    let b2 ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.CWR
+    ok
+      ({
+         self
+           with
+           tcb :=
+             {
+               self.tcb
+                 with
+                 max_rcv_right := i,
+                 last_ack_sent := i1,
+                 ts_last_sent := i2,
+                 ts_clock_start := i3,
+                 cwr_pending := (self.tcb.cwr_pending && (¬ b2))
+             },
+           sent := sr
+       }, { p1 with options := o })
 
 end fictionet_engine_tcp

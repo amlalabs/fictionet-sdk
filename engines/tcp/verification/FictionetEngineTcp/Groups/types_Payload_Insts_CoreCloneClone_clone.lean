@@ -38,14 +38,6 @@ def types.Payload.Insts.CoreCloneClone.clone
       corecloneCloneInst self.second
   ok { first := o, second := o1 }
 
-/-- Trait implementation: [fictionet_engine_tcp::types::{impl core::clone::Clone for fictionet_engine_tcp::types::Payload<B>}]
-    Source: 'engines/tcp/src/types.rs' -/
-@[reducible]
-def types.Payload.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
-  core.clone.Clone B) : core.clone.Clone (types.Payload B) := {
-  clone := types.Payload.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
 /-- [fictionet_engine_tcp::types::{impl core::clone::Clone for fictionet_engine_tcp::types::Segment<B>}::clone]:
     Source: 'engines/tcp/src/types.rs'
     Visibility: public -/
@@ -72,13 +64,5 @@ def types.Segment.Insts.CoreCloneClone.clone
       options := o,
       payload := p
     }
-
-/-- Trait implementation: [fictionet_engine_tcp::types::{impl core::clone::Clone for fictionet_engine_tcp::types::Segment<B>}]
-    Source: 'engines/tcp/src/types.rs' -/
-@[reducible]
-def types.Segment.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
-  core.clone.Clone B) : core.clone.Clone (types.Segment B) := {
-  clone := types.Segment.Insts.CoreCloneClone.clone corecloneCloneInst
-}
 
 end fictionet_engine_tcp

@@ -116,22 +116,22 @@ def rules.Tcp.finish_effects_loop1
       | none =>
         let a := index_mut_back o1
         ok ({ self with deferred := a }, acked)
-      | some raw =>
+      | some p =>
         do
         let a := index_mut_back o1
-        let (p, self2) ←
+        let (self2, p1) ←
           rules.Tcp.finish_segment coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            { self with deferred := a } before raw
-        let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
-        let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
+            { self with deferred := a } before p
+        let b ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.ACK
+        let b1 ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.RST
         let acked2 ← if b && (¬ b1)
                        then ok true
                        else ok acked
         let self3 ←
           rules.Tcp.queue_segment coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            self2 before p
+            self2 before p1
         ok (self3, acked2)
     let k1 ← k + 1#usize
     rules.Tcp.finish_effects_loop1 coreconvertAsRefBSliceU8Inst
@@ -174,27 +174,27 @@ def rules.Tcp.finish_effects_loop2
                 ok ({ self with fx := a }, acked)
       | some f =>
         match f with
-        | rules.Fx.Segment raw =>
+        | rules.Fx.Segment p =>
           do
-          let b ← rules.bare_ack coreconvertAsRefBSliceU8Inst raw
+          let b ← rules.bare_ack coreconvertAsRefBSliceU8Inst p
           if piggyback && b
           then let a := index_mut_back o1
                ok ({ self with fx := a }, acked)
           else
             let a := index_mut_back o1
-            let (p, self2) ←
+            let (self2, p1) ←
               rules.Tcp.finish_segment coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                typesServicesInst { self with fx := a } before raw
-            let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
-            let b2 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
+                typesServicesInst { self with fx := a } before p
+            let b1 ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.ACK
+            let b2 ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.RST
             let acked2 ← if b1 && (¬ b2)
                            then ok true
                            else ok acked
             let self3 ←
               rules.Tcp.queue_segment coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                typesServicesInst self2 before p
+                typesServicesInst self2 before p1
             ok (self3, acked2)
         | rules.Fx.Notice n =>
           do

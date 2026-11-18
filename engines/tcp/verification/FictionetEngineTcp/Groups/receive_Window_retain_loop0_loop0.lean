@@ -3,20 +3,16 @@ module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
-public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_sub0
-public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.receive_Window_impl_held
-public import FictionetEngineTcp.Groups.types_Payload_len
-public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
+public import FictionetEngineTcp.Groups.rules_Tcp_text_bounds
 public import FictionetEngineTcp.Groups.send_ones
 public import FictionetEngineTcp.Groups.receive_lowest_loop
 @[expose] public section
@@ -165,64 +161,42 @@ def rules.Tcp.retain_text
   (p : types.Segment B) :
   Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
   := do
-  let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
-  let syn ← if b
-              then ok 1#u64
-              else ok 0#u64
-  let i ←
-    rules.Tcp.rcv_lift coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-      p.seq
-  let first ← i + syn
-  let i1 ← types.Payload.len coreconvertAsRefBSliceU8Inst p.payload
-  let length ← lift (UScalar.cast .U64 i1)
-  let i2 ← first + length
-  let i3 ← control.Tcb.honored_window self.tcb
-  let i4 ← self.tcb.rcv_next + i3
-  let high ← control.min64 i2 i4
-  let (o, high1) ←
-    match self.tcb.held_fin with
-    | none => ok (none, high)
-    | some fin =>
-      do
-      let high2 ← control.min64 high fin
-      ok (self.tcb.held_fin, high2)
-  let low ← control.max64 first self.tcb.rcv_next
-  if low >= high1
-  then ok { self with tcb := { self.tcb with held_fin := o } }
+  let (first, low, high, budget) ←
+    rules.Tcp.text_bounds coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
+  if low >= high
+  then ok self
   else
-    let i5 ← receive.Window.impl.ready self.window
-    let capacity ← control.sub0 self.tcb.receive_capacity i5
-    let i6 ← receive.Window.impl.held self.window
-    let budget ← control.sub0 capacity i6
+    let i ← receive.Window.impl.ready self.window
+    let capacity ← control.sub0 self.tcb.receive_capacity i
     if budget = 0#u64
-    then ok { self with tcb := { self.tcb with held_fin := o } }
+    then ok self
     else
-      let i7 ←
+      let i1 ←
         fictionet_core.byte_stream.octets.Octets.len
           coreconvertAsRefBSliceU8Inst p.payload.first
-      let first_len ← lift (UScalar.cast .U64 i7)
-      let i8 ← first + first_len
+      let first_len ← lift (UScalar.cast .U64 i1)
+      let i2 ← first + first_len
       let w ←
-        if low < i8
+        if low < i2
         then
           do
-          let stop ← control.min64 high1 i8
+          let stop ← control.min64 high i2
           let s ←
             fictionet_core.byte_stream.octets.Octets.bytes
               coreconvertAsRefBSliceU8Inst p.payload.first
           receive.Window.retain self.window s first low stop budget
         else ok self.window
-      let i9 ← receive.Window.impl.held w
-      let used ← control.sub0 capacity i9
-      if (high1 > i8) && (used > 0#u64)
+      let i3 ← receive.Window.impl.held w
+      let used ← control.sub0 capacity i3
+      if (high > i2) && (used > 0#u64)
       then
-        let «from» ← control.max64 low i8
+        let «from» ← control.max64 low i2
         let s ←
           fictionet_core.byte_stream.octets.Octets.bytes
             coreconvertAsRefBSliceU8Inst p.payload.second
-        let w1 ← receive.Window.retain w s i8 «from» high1 used
-        ok { self with tcb := { self.tcb with held_fin := o }, window := w1 }
-      else ok { self with tcb := { self.tcb with held_fin := o }, window := w }
+        let w1 ← receive.Window.retain w s i2 «from» high used
+        ok { self with window := w1 }
+      else ok { self with window := w }
 
 end fictionet_engine_tcp

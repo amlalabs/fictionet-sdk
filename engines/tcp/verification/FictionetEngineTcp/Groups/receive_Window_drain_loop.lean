@@ -16,7 +16,9 @@ public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
 public import FictionetEngineTcp.Groups.rules_AckNeed
+public import FictionetEngineTcp.Groups.rules_Tcp_text_bounds
 public import FictionetEngineTcp.Groups.receive_Window_retain_loop0_loop0
+public import FictionetEngineTcp.Groups.receive_Window_append
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -123,35 +125,53 @@ def rules.Tcp.receive_text
           self p.seq
       let start ← i1 + syn
       let i2 ← receive.Window.impl.held self.window
-      let self1 ←
-        rules.Tcp.retain_text coreconvertAsRefBSliceU8Inst
+      let (first, low, high, budget) ←
+        rules.Tcp.text_bounds coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self p
-      let held ← receive.Window.impl.held self1.window
-      let (o, fin_at) ←
-        match self1.tcb.held_fin with
-        | none =>
+      let (self1, drained) ←
+        if (¬ (i2 > 0#u64)) && (low = self.tcb.rcv_next)
+        then
           do
-          let fin_at1 ← self.tcb.rcv_next + held
-          ok (none, fin_at1)
-        | some f => ok (self1.tcb.held_fin, f)
-      let i3 ← control.sub0 fin_at self.tcb.rcv_next
-      let fuel ← control.min64 held i3
-      let (drained, w) ← receive.Window.drain self1.window fuel
-      let i4 ← self.tcb.rcv_next + drained
-      let i5 ← control.sub0 self1.tcb.rcv_window drained
-      let i6 ← self1.tcb.unacked_bytes + drained
-      let i7 ← types.Payload.len coreconvertAsRefBSliceU8Inst p.payload
-      let i8 ← lift (UScalar.cast .U64 i7)
-      let i9 ←
-        if self1.tcb.local_mss <= i8
+          let (drained1, self2) ←
+            rules.Tcp.append_text coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+              self p first low high budget
+          ok (self2, drained1)
+        else
+          do
+          let self2 ←
+            rules.Tcp.retain_text coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+              self p
+          let held ← receive.Window.impl.held self2.window
+          let (o, fin_at) ←
+            match self2.tcb.held_fin with
+            | none =>
+              do
+              let fin_at1 ← self.tcb.rcv_next + held
+              ok (none, fin_at1)
+            | some f => ok (self2.tcb.held_fin, f)
+          let i3 ← control.sub0 fin_at self.tcb.rcv_next
+          let fuel ← control.min64 held i3
+          let (drained1, w) ← receive.Window.drain self2.window fuel
+          ok
+            ({ self2 with tcb := { self2.tcb with held_fin := o }, window := w
+             }, drained1)
+      let i3 ← self.tcb.rcv_next + drained
+      let i4 ← control.sub0 self1.tcb.rcv_window drained
+      let i5 ← self1.tcb.unacked_bytes + drained
+      let i6 ← types.Payload.len coreconvertAsRefBSliceU8Inst p.payload
+      let i7 ← lift (UScalar.cast .U64 i6)
+      let i8 ←
+        if self1.tcb.local_mss <= i7
         then self1.tcb.unacked_segments + 1#u64
         else ok self1.tcb.unacked_segments
-      let o1 ← if drained = 0#u64
-                 then ok (some start)
-                 else ok none
-      let i10 ← receive.Window.impl.held w
-      if ((start != self.tcb.rcv_next) || (i2 > 0#u64)) || (i10 > 0#u64)
+      let o ← if drained = 0#u64
+                then ok (some start)
+                else ok none
+      let i9 ← receive.Window.impl.held self1.window
+      if ((start != self.tcb.rcv_next) || (i2 > 0#u64)) || (i9 > 0#u64)
       then
         ok (rules.AckNeed.Immediate,
           {
@@ -161,18 +181,16 @@ def rules.Tcp.receive_text
                 {
                   self1.tcb
                     with
-                    rcv_next := i4,
-                    rcv_window := i5,
-                    held_fin := o,
-                    unacked_bytes := i6,
-                    unacked_segments := i9,
-                    sack_trigger := o1
-                },
-              window := w
+                    rcv_next := i3,
+                    rcv_window := i4,
+                    unacked_bytes := i5,
+                    unacked_segments := i8,
+                    sack_trigger := o
+                }
           })
       else
-        let i11 ← 2#u64 * self1.tcb.local_mss
-        if (i11 <= i6) || (2#u64 <= i9)
+        let i10 ← 2#u64 * self1.tcb.local_mss
+        if (i10 <= i5) || (2#u64 <= i8)
         then
           ok (rules.AckNeed.Immediate,
             {
@@ -182,14 +200,12 @@ def rules.Tcp.receive_text
                   {
                     self1.tcb
                       with
-                      rcv_next := i4,
-                      rcv_window := i5,
-                      held_fin := o,
-                      unacked_bytes := i6,
-                      unacked_segments := i9,
-                      sack_trigger := o1
-                  },
-                window := w
+                      rcv_next := i3,
+                      rcv_window := i4,
+                      unacked_bytes := i5,
+                      unacked_segments := i8,
+                      sack_trigger := o
+                  }
             })
         else
           ok (rules.AckNeed.Delayable,
@@ -200,14 +216,12 @@ def rules.Tcp.receive_text
                   {
                     self1.tcb
                       with
-                      rcv_next := i4,
-                      rcv_window := i5,
-                      held_fin := o,
-                      unacked_bytes := i6,
-                      unacked_segments := i9,
-                      sack_trigger := o1
-                  },
-                window := w
+                      rcv_next := i3,
+                      rcv_window := i4,
+                      unacked_bytes := i5,
+                      unacked_segments := i8,
+                      sack_trigger := o
+                  }
             })
 
 end fictionet_engine_tcp
