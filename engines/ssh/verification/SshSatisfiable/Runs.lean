@@ -225,7 +225,7 @@ noncomputable def st7 : State :=
   SshSpec.receive config st6 ⟨.kexdhInit clientE, encodeMsg (.kexdhInit clientE)⟩
 
 theorem step1 : impl.step (config, st0) .identify = some (.none, (config, st1)) :=
-  step_eq config_valid (.identify _ rfl rfl)
+  step_eq config_valid (.identify _ rfl rfl (initial_output_room config config_valid))
     (unique_of_det (fun t h => by cases h; rfl) rfl (by simp) (by simp) rfl)
 
 theorem step2 : impl.step (config, st1) (.peerIdentification clientIdent) = some (.none, (config, st2)) :=
@@ -248,7 +248,7 @@ theorem kex_fits : config.codec.sendFits st3.sendMaterial (.kexinit (freshOffer 
 /-- The server sends its KEXINIT, stamped with sequence 0, epoch 0 and no
 keys (RFC 4253 sections 6.4, 7.1). -/
 theorem step4 : impl.step (config, st3) .flushTransport = some (.none, (config, st4)) :=
-  step_eq config_valid (.flushTransport _ _ [] rfl rfl st3_ready rfl kex_valid kex_fits)
+  step_eq config_valid (.flushTransport _ _ [] rfl (by unfold outputRoom; decide +kernel) rfl st3_ready rfl kex_valid kex_fits)
     (unique_of_det (flush_det st3_ready kex_valid kex_fits) rfl (by simp) (by simp)
       (by decide +kernel))
 
@@ -334,7 +334,7 @@ noncomputable def st9 : State := SshSpec.transmitted config st8 0 replyBytes
 noncomputable def st10 : State := SshSpec.flushTransport config st9
 
 theorem step8 : impl.step (config, st7) .flushTransport = some (.none, (config, st8)) :=
-  step_eq config_valid (.flushTransport _ _ _ rfl (by decide +kernel) st7_ready (by decide +kernel)
+  step_eq config_valid (.flushTransport _ _ _ rfl (by unfold outputRoom; decide +kernel) (by decide +kernel) st7_ready (by decide +kernel)
       reply_valid reply_fits)
     (unique_of_det (flush_det st7_ready reply_valid reply_fits) rfl (by simp) (by simp)
       (by decide +kernel))
@@ -352,7 +352,7 @@ theorem newkeys_fits : config.codec.sendFits st9.sendMaterial .newkeys = true :=
 
 /-- The server sends NEWKEYS with the old keys (RFC 4253 section 7.3). -/
 theorem step10 : impl.step (config, st9) .flushTransport = some (.none, (config, st10)) :=
-  step_eq config_valid (.flushTransport _ _ _ rfl (by decide +kernel) st9_ready (by decide +kernel)
+  step_eq config_valid (.flushTransport _ _ _ rfl (by unfold outputRoom; decide +kernel) (by decide +kernel) st9_ready (by decide +kernel)
       newkeys_valid newkeys_fits)
     (unique_of_det (flush_det st9_ready newkeys_valid newkeys_fits) rfl (by simp) (by simp)
       (by decide +kernel))

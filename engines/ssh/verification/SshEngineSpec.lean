@@ -399,6 +399,9 @@ structure Config where
   has its own three reserved entries. Stop processing the inbox while this
   queue is full; receiving and sending exchange packets remain available. -/
   transportLimit : Nat := 32
+  /-- Committed wire outputs waiting for the byte-stream writer. Terminal
+  failure may additionally retain one farewell packet and one close. -/
+  outputLimit : Nat := 32
   /-- RFC 4254 section 4 and engine policy: pending global decisions and
   our own global calls. Our API is busy at its bound.
   At capacity the oldest
@@ -447,7 +450,7 @@ def Config.Valid (c : Config) : Prop :=
   (∀ u s plan, plan ∈ c.plans u s → «name» "none" ∉ plan ∧
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
-  0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit
+  0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit ∧ 0 < c.outputLimit
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -1558,6 +1561,14 @@ local generic message. Exchange packets do not need this reservation. -/
 def transportRoom (c : Config) (s : State) : Prop :=
   s.transportReady.length < c.transportLimit
 
+/-- Commit a wire output only when the writer has room. Disconnect and
+transport loss use their fixed terminal reserve instead. -/
+def outputRoom (c : Config) (s : State) : Prop := s.output.length < c.outputLimit
+
+theorem initial_output_room (c : Config) (valid : c.Valid) : outputRoom c (initial c) := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, positive⟩ := valid
+  exact positive
+
 /-- Global calls queued for transmission, including no-reply calls. -/
 def globalRequests (messages : List Message) : List GlobalReq :=
   messages.filterMap (fun m => match m with | .globalRequest _ r => some r | _ => none)
@@ -1573,7 +1584,8 @@ def pendingGlobalReplies (s : State) : Nat :=
 before receiving the client's line. No method is run until both identifications and
 KEXINITs are known. -/
 inductive EngineStep (c : Config) : State → Input → State → Prop where
-  | identify (s) (live : s.closed = false) (once : s.identificationSent = false) :
+  | identify (s) (live : s.closed = false) (once : s.identificationSent = false)
+      (room : outputRoom c s) :
       EngineStep c s .identify { s with
         identificationSent := true,
         output := s.output ++ [.identification c.identification]
@@ -1581,7 +1593,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | preamble (s text) (live : s.closed = false) (before : s.identificationSent = false)
       (notSshPrefix : text.take 4 ≠ «name» "SSH-")
       (utf8 : (String.fromUTF8? (ByteArray.mk text.toArray)).isSome = true)
-      (line : 10 ∉ text ∧ 13 ∉ text) :
+      (line : 10 ∉ text ∧ 13 ∉ text) (room : outputRoom c s) :
       EngineStep c s (.preamble text) { s with output := s.output ++ [.preamble text] }
   | peerIdentification (s v) (live : s.closed = false) (once : s.peerIdentification = none)
       (valid : c.codec.identificationValid v = true) (version : v.proto = «name» "2.0") :
@@ -1610,6 +1622,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (idle : s.exchange = none) :
       EngineStep c s .rekey (beginExchange c s)
   | flushTransport (s m tail) (live : s.closed = false)
+      (room : outputRoom c s)
       (accounted : s.unaccounted = none)
       (head : s.transportReady = m :: tail)
       (allowed : transportSendAllowed s m = true)
@@ -1617,6 +1630,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (fits : c.codec.sendFits s.sendMaterial m = true) :
       EngineStep c s .flushTransport (flushTransport c s)
   | flushService (s m tail) (live : s.closed = false)
+      (room : outputRoom c s)
       (accounted : s.unaccounted = none)
       (head : s.ready = m :: tail) (allowed : maySendService s = true)
       (valid : c.codec.messageSendValid m = true)

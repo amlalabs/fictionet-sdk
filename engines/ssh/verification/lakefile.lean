@@ -40,3 +40,5 @@ package sshProofs where
 @[default_target] lean_lib SshTransportCapacity
 
 @[default_target] lean_lib SshLocalKeys
+
+@[default_target] lean_lib SshOutputCapacity

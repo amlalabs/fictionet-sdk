@@ -121,12 +121,12 @@ theorem process_plain_step (s : State) (p : Inbound) (tail : List Inbound)
     cases kind <;> simp_all [isDataMsg]
 
 theorem flush_service_step (s : State) (m : Message) (tail : List Message)
-    (live : s.closed = false) (accounted : s.unaccounted = none)
+    (live : s.closed = false) (room : outputRoom config s) (accounted : s.unaccounted = none)
     (head : s.ready = m :: tail) (allowed : maySendService s = true)
     (valid : config.codec.messageSendValid m = true) (fits : config.codec.sendFits s.sendMaterial m = true)
     (notData : isDataMsg m = false) (stillLive : (SshSpec.flushService config s).closed = false) :
     impl.step (config, s) .flushService = some (.none, (config, SshSpec.flushService config s)) := by
-  have hs := EngineStep.flushService s m tail live accounted head allowed valid fits
+  have hs := EngineStep.flushService s m tail live room accounted head allowed valid fits
   apply step_eq config_valid hs
   apply unique_enabled hs ?_ (by simp) (by simp) stillLive
   intro t ht
@@ -159,7 +159,7 @@ theorem step14 : impl.step (config, s13) .process = some (.none, (config, s14)) 
 
 theorem step15 : impl.step (config, s14) .flushService = some (.none, (config, s15)) :=
   flush_service_step _ (.serviceAccept serviceUserauth) []
-    (by decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -178,7 +178,7 @@ theorem step18 : impl.step (config, s17) .process = some (.none, (config, s18)) 
 
 theorem step19 : impl.step (config, s18) .flushService = some (.none, (config, s19)) :=
   flush_service_step _ .userauthSuccess []
-    (by decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -202,7 +202,7 @@ theorem step23 : impl.step (config, s22) (.answerGlobal false 0) = some (.none, 
 
 theorem step24 : impl.step (config, s23) .flushService = some (.none, (config, s24)) :=
   flush_service_step _ .requestFailure []
-    (by decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -240,7 +240,7 @@ theorem step28 : impl.step (config, s27) (.answerOpen 0 true 1) = some (.none, (
 
 theorem step29 : impl.step (config, s28) .flushService = some (.none, (config, s29)) :=
   flush_service_step _ (.channelOpenConfirmation 7 0 65536 32755 []) []
-    (by decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -330,7 +330,7 @@ theorem step33 : impl.step (config, s32) (.answerRequest 0 true) = some (.none, 
 
 theorem step34 : impl.step (config, s33) .flushService = some (.none, (config, s34)) :=
   flush_service_step _ (.channelSuccess 7) []
-    (by decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -395,7 +395,7 @@ theorem step42 : impl.step (config, s41) (.programExit 0 (.exitStatus 0)) =
 
 theorem step43 : impl.step (config, s42) .flushService = some (.none, (config, s43)) :=
   flush_service_step _ (.channelRequest 7 false (.exitStatus 0)) []
-    (by decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid ChanReq.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -411,7 +411,7 @@ theorem step45 : impl.step (config, s44) (.closeAfterExit 0) = some (.none, (con
 
 theorem step46 : impl.step (config, s45) .flushService = some (.none, (config, s46)) :=
   flush_service_step _ (.channelClose 7) []
-    (by decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 

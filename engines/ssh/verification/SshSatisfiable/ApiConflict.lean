@@ -71,14 +71,14 @@ theorem legacy_protocol_conflict {σ : Type} (c : Config) (impl : Engine σ)
   intro safe
   have initialView := h.start valid
   have identify : LegacyTransition c (initial c) .identify .none (greeted c) :=
-    .step valid (.current (.identify _ rfl rfl))
+    .step valid (.current (.identify _ rfl rfl (initial_output_room c valid)))
   obtain ⟨st, first, view⟩ := force valid h (impl.start c) .start .identify .none (greeted c)
     (by rw [initialView]; exact identify) (by
       intro o t transition
       rw [initialView] at transition
       cases transition with
       | step _ step => cases step with | current step => cases step; exact ⟨rfl, rfl⟩
-      | refused _ _ disabled => exact False.elim (disabled ⟨_, .current (.identify _ rfl rfl)⟩)
+      | refused _ _ disabled => exact False.elim (disabled ⟨_, .current (.identify _ rfl rfl (initial_output_room c valid))⟩)
       | silentFailure _ _ input => simp at input) (Or.inl rfl)
   have reachable := Engine.Reachable.step (Engine.Reachable.start (impl := impl) (c := c)) first
   have farewell : LegacyTransition c (greeted c) (.disconnect 0) .none (disconnect (greeted c) 0) :=
