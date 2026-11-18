@@ -723,20 +723,27 @@ pub fn dns_id_match(presented: &[u8], reference: &[u8]) -> bool {
     certificate_name_match(presented, reference)
 }
 
+/// Whether a certificate presents an identifier of one type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presence {
+    /// The certificate presents no identifier of the type.
+    Absent,
+    /// The certificate presents one, regardless of client support or a
+    /// successful match.
+    Present,
+}
+
 /// Identifier presence controls whether Common Name fallback is permitted.
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "one presence flag for each RFC 6125 identifier type; any mix can occur"
-)]
 pub struct PresentedIdentifiers {
-    /// A DNS-ID is present, regardless of client support or a successful match.
-    pub dns_id: bool,
-    /// An SRV-ID is present, regardless of client support or a successful match.
-    pub srv_id: bool,
-    /// A URI-ID is present, regardless of client support or a successful match.
-    pub uri_id: bool,
-    /// An application-specific identifier of a type this client supports is present.
-    pub supported_application_id: bool,
+    /// Whether a DNS-ID is present.
+    pub dns_id: Presence,
+    /// Whether an SRV-ID is present.
+    pub srv_id: Presence,
+    /// Whether a URI-ID is present.
+    pub uri_id: Presence,
+    /// Whether an application-specific identifier of a type this client
+    /// supports is present.
+    pub supported_application_id: Presence,
 }
 
 /// Apply optional Common Name fallback with the same DNS matching policy.
@@ -750,10 +757,10 @@ pub fn common_name_match(
     if !allow_fallback {
         return false;
     }
-    if identifiers.dns_id
-        | identifiers.srv_id
-        | identifiers.uri_id
-        | identifiers.supported_application_id
+    if matches!(identifiers.dns_id, Presence::Present)
+        | matches!(identifiers.srv_id, Presence::Present)
+        | matches!(identifiers.uri_id, Presence::Present)
+        | matches!(identifiers.supported_application_id, Presence::Present)
     {
         return false;
     }
@@ -763,20 +770,20 @@ pub fn common_name_match(
 #[cfg(test)]
 mod tests {
     use super::{
-        DnsIdentity, Label, PresentedIdentifiers, SanEncoding, ServerName, absolute_host_name,
-        case_equal, certificate_dns_name, common_name_match, dns_id_match, fold_case, host_label,
-        host_name, http_host, http_uri_host, label_valid, name_valid, preferred_label,
-        preferred_name, reg_name, same_name, same_reg_name, sni_host_name, sni_list_valid,
-        uncompressed, uri_host,
+        DnsIdentity, Label, Presence, PresentedIdentifiers, SanEncoding, ServerName,
+        absolute_host_name, case_equal, certificate_dns_name, common_name_match, dns_id_match,
+        fold_case, host_label, host_name, http_host, http_uri_host, label_valid, name_valid,
+        preferred_label, preferred_name, reg_name, same_name, same_reg_name, sni_host_name,
+        sni_list_valid, uncompressed, uri_host,
     };
 
     #[test]
     fn common_name_fallback_obeys_presence_and_uses_the_dns_matcher() {
         let absent = PresentedIdentifiers {
-            dns_id: false,
-            srv_id: false,
-            uri_id: false,
-            supported_application_id: false,
+            dns_id: Presence::Absent,
+            srv_id: Presence::Absent,
+            uri_id: Presence::Absent,
+            supported_application_id: Presence::Absent,
         };
         assert!(common_name_match(
             true,
@@ -804,10 +811,26 @@ mod tests {
         ));
         for index in 0..4 {
             let present = PresentedIdentifiers {
-                dns_id: index == 0,
-                srv_id: index == 1,
-                uri_id: index == 2,
-                supported_application_id: index == 3,
+                dns_id: if index == 0 {
+                    Presence::Present
+                } else {
+                    Presence::Absent
+                },
+                srv_id: if index == 1 {
+                    Presence::Present
+                } else {
+                    Presence::Absent
+                },
+                uri_id: if index == 2 {
+                    Presence::Present
+                } else {
+                    Presence::Absent
+                },
+                supported_application_id: if index == 3 {
+                    Presence::Present
+                } else {
+                    Presence::Absent
+                },
             };
             assert!(!common_name_match(
                 true,

@@ -155,7 +155,7 @@ public import FictionetCore.Groups.domain_names_http_uri_host
 public import FictionetCore.Groups.domain_names_DnsIdentity
 public import FictionetCore.Groups.domain_names_SanEncoding
 public import FictionetCore.Groups.domain_names_certificate_label_match
-public import FictionetCore.Groups.domain_names_PresentedIdentifiers
+public import FictionetCore.Groups.domain_names_Presence
 public import FictionetCore.Groups.entropy_Generator
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_quarter_round
@@ -287,6 +287,10 @@ public import FictionetCore.Groups.rtt_quic_Space
 public import FictionetCore.Groups.rtt_quic_Config
 public import FictionetCore.Groups.rtt_quic_Choice
 public import FictionetCore.Groups.rtt_quic_Packet
+public import FictionetCore.Groups.rtt_quic_Keys
+public import FictionetCore.Groups.rtt_quic_Confirmation
+public import FictionetCore.Groups.rtt_quic_Role
+public import FictionetCore.Groups.rtt_quic_PeerValidation
 public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.rtt_quic_Top
 public import FictionetCore.Groups.rtt_quic_Newly

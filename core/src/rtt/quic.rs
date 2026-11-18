@@ -67,11 +67,43 @@ pub struct Packet {
     pub eliciting: bool,
 }
 
+/// Whether processing an ACK waited for its decryption keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keys {
+    /// The keys were there when the ACK arrived.
+    Available,
+    /// Processing waited for the keys.
+    Awaited,
+}
+
+/// Whether the handshake is confirmed (RFC 9001 section 4.1.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Confirmation {
+    /// Not confirmed yet.
+    Unconfirmed,
+    /// Confirmed.
+    Confirmed,
+}
+
+/// Which end of the connection this endpoint is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// The client.
+    Client,
+    /// The server.
+    Server,
+}
+
+/// Whether a client knows the server has completed address validation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PeerValidation {
+    /// Not known yet.
+    Pending,
+    /// The server has completed it.
+    Complete,
+}
+
 /// One ACK frame's facts and the sent packets it newly acknowledges.
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "four independent RFC 9002 facts about one ACK; the QUIC engines fill them"
-)]
 pub struct Ack<'a, const N: usize> {
     /// The packet number space the ACK acknowledges.
     pub space: Space,
@@ -90,20 +122,20 @@ pub struct Ack<'a, const N: usize> {
     /// When the engine processed it, in milliseconds.
     pub processed_at: u64,
     /// Whether processing waited for decryption keys. Before the handshake
-    /// is confirmed, the sample then ends at `received_at`, not
+    /// is confirmed, a sample after waiting ends at `received_at`, not
     /// `processed_at`.
-    pub delayed_for_keys: bool,
+    pub keys: Keys,
     /// Whether the handshake is confirmed.
-    pub confirmed: bool,
+    pub confirmation: Confirmation,
     /// The decoded ACK delay in milliseconds, retaining wide scaled values.
     pub delay: u128,
     /// The peer's `max_ack_delay` in milliseconds. Once the handshake is
     /// confirmed, the ACK delay used is at most this.
     pub max_ack_delay: u64,
-    /// Whether this endpoint is the client.
-    pub client: bool,
-    /// A client knows the server has completed address validation.
-    pub peer_validated: bool,
+    /// Which end this endpoint is.
+    pub role: Role,
+    /// Whether a client knows the server has completed address validation.
+    pub peer_validation: PeerValidation,
 }
 
 /// The highest-numbered newly acknowledged packet seen so far.
@@ -158,7 +190,9 @@ fn sample<const N: usize>(ack: &Ack<'_, N>, acknowledged: &Acknowledged) -> Opti
     if ack.received_at < top.sent_at {
         return None;
     }
-    if !ack.confirmed & ack.delayed_for_keys {
+    let confirmation = ack.confirmation;
+    let keys = ack.keys;
+    if matches!(confirmation, Confirmation::Unconfirmed) & matches!(keys, Keys::Awaited) {
         Some(ack.received_at - top.sent_at)
     } else {
         Some(ack.processed_at - top.sent_at)
@@ -280,16 +314,22 @@ impl Quic {
                 top: None,
             },
         );
+        let confirmation = ack.confirmation;
+        let confirmed = matches!(confirmation, Confirmation::Confirmed);
         let mut next = Self::sample_update(
             before,
             choice,
             ack.space,
-            ack.confirmed,
+            confirmed,
             sample(ack, &acknowledged),
             ack.delay,
             ack.max_ack_delay,
         );
-        if acknowledged.top.is_some() & (!ack.client | ack.peer_validated) {
+        let role = ack.role;
+        let peer_validation = ack.peer_validation;
+        if acknowledged.top.is_some()
+            & (matches!(role, Role::Server) | matches!(peer_validation, PeerValidation::Complete))
+        {
             next.count = 0;
         }
         next
@@ -503,12 +543,12 @@ mod tests {
             newly,
             received_at: 110,
             processed_at: 120,
-            delayed_for_keys: true,
-            confirmed: false,
+            keys: Keys::Awaited,
+            confirmation: Confirmation::Unconfirmed,
             delay: 0,
             max_ack_delay: 25,
-            client: true,
-            peer_validated: false,
+            role: Role::Client,
+            peer_validation: PeerValidation::Pending,
         }
     }
 
@@ -601,7 +641,7 @@ mod tests {
             let mut ack = observation(&newly);
             state = Quic::receive(state, &policies(), &ack);
             assert_eq!((state.latest, state.count), (100, 2));
-            ack.peer_validated = true;
+            ack.peer_validation = PeerValidation::Complete;
             ack.path = 2;
             state = Quic::receive(state, &policies(), &ack);
             assert_eq!((state.latest, state.count), (100, 0));
@@ -626,7 +666,7 @@ mod tests {
                 .is_ok()
         );
         let mut ack = observation(&newly);
-        ack.peer_validated = true;
+        ack.peer_validation = PeerValidation::Complete;
         state = Quic::receive(state, &policies(), &ack);
         assert_eq!((state.latest, state.count), (100, 0));
         ack.largest = 8;
