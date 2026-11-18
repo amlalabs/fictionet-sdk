@@ -141,135 +141,70 @@ def http2.Setting.Insts.CoreCmpEq : core.cmp.Eq http2.Setting := {
   assert_fields_are_eq := http2.Setting.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl core::clone::Clone for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen}::clone]:
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}::EMPTY]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
-def http2.Setting.CODEC.Seen.Insts.CoreCloneClone.clone
-  (self : http2.Setting.CODEC.Seen) : Result http2.Setting.CODEC.Seen := do
-  ok self
+@[global_simps, irreducible]
+def
+  http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutUintBe2PutUintBe4Error.EMPTY
+  : http2.Setting :=
+  {
+    id :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    value :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
-/-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl core::clone::Clone for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Setting.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
-  http2.Setting.CODEC.Seen := {
-  clone := http2.Setting.CODEC.Seen.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl core::marker::Copy for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Setting.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
-  http2.Setting.CODEC.Seen := {
-  cloneInst := http2.Setting.CODEC.Seen.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::reset]:
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::NAMES]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
-def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
-  (self : http2.Setting.CODEC.Parts) : Result http2.Setting.CODEC.Parts := do
-  let p ←
-    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
-      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-      4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
-      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
-  ok p
+@[global_simps, irreducible]
+def
+  http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.NAMES
+  : Slice Str :=
+  Array.to_slice (Array.make 2#usize [ toStr "id", toStr "value" ])
 
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::run_at]:
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::NAME]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
-def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
-  (self : http2.Setting.CODEC.Parts) («at» : Std.Usize)
-  (bytes : Slice Std.U8) (used : Std.Usize) (limit : Std.Usize) :
-  Result (Std.Usize × http2.Setting.CODEC.Parts)
-  := do
-  let (i, p) ←
-    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
-      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-      4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
-      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
-      used limit
-  ok (i, p)
+@[global_simps, irreducible]
+def
+  http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.NAME
+  : Str :=
+  toStr "Setting"
 
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::byte_at]:
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::OPENS]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
-def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
-  (self : http2.Setting.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
-  Result http2.Setting.CODEC.Parts
-  := do
-  let p ←
-    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
-      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-      4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
-      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
-      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
-  ok p
+@[global_simps, irreducible]
+def
+  http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
 
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::full_at]:
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
-def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
-  (self : http2.Setting.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
-  fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
-    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-    2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
-    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
-    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
-    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
-    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
-    4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
-    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
-    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
-    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
+def
+  http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.values
+  (value : http2.Setting) : Result (Std.U16 × (Std.U32 × Unit)) := do
+  ok (value.id, (value.value, ()))
 
-/-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
-@[reducible]
-def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
-  fictionet_codec.layout.Parts http2.Setting.CODEC.Parts := {
-  full_at := http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
-  byte_at := http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
-  run_at := http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
-  reset := http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
-}
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::from_values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+def
+  http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.from_values
+  (values : (Std.U16 × (Std.U32 × Unit))) : Result http2.Setting := do
+  let (id, (value, _)) := values
+  ok { id, value }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts> for fictionet_proto_http2::http2::Setting}::NOTHING]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
@@ -413,6 +348,136 @@ def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
   ok (u, (u1, ()))
 
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::reset]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+  (self : http2.Setting.CODEC.Parts) : Result http2.Setting.CODEC.Parts := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
+  ok p
+
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::run_at]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  (self : http2.Setting.CODEC.Parts) («at» : Std.Usize)
+  (bytes : Slice Std.U8) (used : Std.Usize) (limit : Std.Usize) :
+  Result (Std.Usize × http2.Setting.CODEC.Parts)
+  := do
+  let (i, p) ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
+      used limit
+  ok (i, p)
+
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::byte_at]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  (self : http2.Setting.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
+  Result http2.Setting.CODEC.Parts
+  := do
+  let p ←
+    fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+      4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
+      (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
+  ok p
+
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}::full_at]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  (self : http2.Setting.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
+  fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
+    4#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
+    (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 4#usize
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+    fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
+    fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
+
+/-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
+@[reducible]
+def http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
+  fictionet_codec.layout.Parts http2.Setting.CODEC.Parts := {
+  full_at := http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  byte_at := http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  run_at := http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  reset := http2.Setting.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+}
+
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl core::clone::Clone for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen}::clone]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+def http2.Setting.CODEC.Seen.Insts.CoreCloneClone.clone
+  (self : http2.Setting.CODEC.Seen) : Result http2.Setting.CODEC.Seen := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl core::clone::Clone for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
+@[reducible]
+def http2.Setting.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
+  http2.Setting.CODEC.Seen := {
+  clone := http2.Setting.CODEC.Seen.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl core::marker::Copy for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
+@[reducible]
+def http2.Setting.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
+  http2.Setting.CODEC.Seen := {
+  cloneInst := http2.Setting.CODEC.Seen.Insts.CoreCloneClone
+}
+
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts> for fictionet_proto_http2::http2::Setting}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
 @[reducible]
@@ -432,55 +497,6 @@ def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts :
     http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
   value := http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
 }
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::NAMES]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.NAMES
-  : Slice Str :=
-  Array.to_slice (Array.make 2#usize [ toStr "id", toStr "value" ])
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::NAME]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.NAME
-  : Str :=
-  toStr "Setting"
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::OPENS]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.OPENS
-  : Result Std.U64 := do
-  let i ← lift (IScalar.hcast .U32 0#isize)
-  let i1 ← 0#u64 <<< i
-  let i2 ← lift (0#u64 ||| i1)
-  let i3 ← lift (IScalar.hcast .U32 1#isize)
-  let i4 ← 0#u64 <<< i3
-  ok (i2 ||| i4)
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def
-  http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.values
-  (value : http2.Setting) : Result (Std.U16 × (Std.U32 × Unit)) := do
-  ok (value.id, (value.value, ()))
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}::from_values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def
-  http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.from_values
-  (values : (Std.U16 × (Std.U32 × Unit))) : Result http2.Setting := do
-  let (id, (value, _)) := values
-  ok { id, value }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_http2::http2::Setting}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs' -/
@@ -510,22 +526,6 @@ def
   values :=
     http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.values
 }
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}::EMPTY]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  http2.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutUintBe2PutUintBe4Error.EMPTY
-  : http2.Setting :=
-  {
-    id :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    value :=
-      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-  }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
