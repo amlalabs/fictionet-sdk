@@ -251,7 +251,7 @@ theorem cvEnvironment_agrees : EngineEnvironment postCodec crypto postConfig cvE
 /-- Every contract of `SigningEnvironment` holds in `cvEnvironment`, as in
 `certEnvironment_signing`. -/
 theorem cvEnvironment_signing : SigningEnvironment crypto postConfig cvEnvironment where
-  signs cred mem leaf rest chain s sm content := by
+  signs cred mem leaf rest chain s sm _ _ _ content := by
     simp only [postConfig, List.mem_singleton] at mem
     subst mem
     simp only [certCredential, List.mem_singleton] at sm

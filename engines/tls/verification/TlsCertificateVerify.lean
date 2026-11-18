@@ -24,7 +24,9 @@ environment agree with an engine's crypto and credentials. Each field is a
 named contract on services outside RFC 8446.
 
 * `signs`: a signature the engine makes with a configured credential's key,
-  for a scheme the credential lists, verifies under the credential's leaf
+  for a scheme the credential lists that is not a legacy or unallocated
+  scheme and fits the leaf key (the checks `cvChecks` makes before any
+  CertificateVerify is sent), verifies under the credential's leaf
   certificate (RFC 8446 sections 4.2.3 and 4.4.3).
 * `keyCompatible`: the engine's key-compatibility check is the
   certificate facts' (section 4.4.2.2).
@@ -36,7 +38,8 @@ named contract on services outside RFC 8446.
 structure SigningEnvironment (k : Crypto) (cfg : Config) (env : Tls.HandshakeEnvironment) :
     Prop where
   signs : ∀ cred ∈ cfg.credentials, ∀ leaf rest, cred.chain = leaf :: rest →
-    ∀ s ∈ cred.schemes, ∀ content,
+    ∀ s ∈ cred.schemes, legacySignature s = false → unallocatedSignature s = false →
+      k.keyCompatible leaf s = true → ∀ content,
       Tls.TlsSignatureVerifies env.signaturePrimitives leaf s content (k.sign s cred.signingKey content)
   keyCompatible : ∀ leaf s, k.keyCompatible leaf s = true → env.facts.keyCompatible leaf s
   chains : ∀ chain ∈ env.facts.availableChains, ∃ cred ∈ cfg.credentials,
@@ -209,7 +212,7 @@ theorem LabeledRun.serverVerifyEventOk {w : Codec} {k : Crypto} {cfg : Config}
         auth, tx, agrees.hashFns, hmsgs]
     simp only [↓reduceIte, Tls.AuthContext.msgs]
     rw [content, sigEq]
-    exact signing.signs cred credMem _ _ credChain _ algMem _
+    exact signing.signs cred credMem _ _ credChain _ algMem legacy.1 legacy.2 kc _
 
 /-! ## The client's CertificateVerify -/
 
@@ -327,7 +330,7 @@ theorem LabeledRun.clientVerifyEventOk {w : Codec} {k : Crypto} {cfg : Config}
   obtain ⟨notPkcs1, notSha1⟩ := legacy_sound legacy.1
   have signsOk : ∀ content, Tls.TlsSignatureVerifies env.signaturePrimitives leaf.certData
       cv.algorithm content (k.sign cv.algorithm cred.signingKey content) :=
-    signing.signs cred credMem _ _ credChain _ algCred
+    signing.signs cred credMem _ _ credChain _ algCred legacy.1 legacy.2 kc
   set msgs := Tls.historyMessages (Tls.mainHistory H) with hmsgs
   by_cases main : Tls.MainComplete H
   · -- After the main handshake: a post-handshake response.

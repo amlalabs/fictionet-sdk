@@ -379,7 +379,7 @@ theorem postReceiveStep (c : State) (m : Body) (record : TLSPlaintext) (phase : 
   · simp [inner, splitInner]
   · apply Deliver.handshake
     · simpa [bumpRead] using ready.2.2.1
-    · simp [contentChecks, framed.2.2.2.2.2]
+    · simp [contentChecks, framed.2.2.2.2.2, bumpRead, ready.2.2.2.1]
     · rw [show (bumpRead postConfig { c with earlySkipEnded := true }).incomingFragment ++ encode m =
           encode m by simp [bumpRead, ready.2.2.2.1]]
       convert Consume.message _ _ _ (encode m) (encode m) [] m _ [] 0
