@@ -286,7 +286,7 @@ theorem firstHelloStep :
         (SendChunks.done shared)
   have step := Step.send shared shared (.clientHello clientHello) .answerHello
     [.wire (recordBytes ⟨22, 0x0301, encode (.clientHello clientHello)⟩)]
-    (by rfl) (by rfl) (by rfl) (by simp) firstSendChecks.1 firstSendChecks.2 firstEncodable chunk
+    (by rfl) (by rfl) (by rfl) (by simp) firstSendChecks.1 firstSendChecks.2 firstEncodable chunk (by rfl) _ _ (Emit.all _ _)
   simpa [retryInputs, retryEffects, commitMessage, applyMessage, append, installEarly, earlyPsk,
     selectedIdentity, selectedIndex, selectedPsk,
     compatibilityEffects, messageEffects] using step
@@ -330,7 +330,7 @@ theorem secondHelloStep :
         (SendChunks.done afterRetry)
   have step := Step.send afterRetry afterRetry (.clientHello secondHello) .answerHello
     [.wire (recordBytes ⟨22, 0x0303, encode (.clientHello secondHello)⟩)]
-    (by rfl) (by rfl) (by rfl) (by simp) secondSendChecks.1 secondSendChecks.2 secondEncodable chunk
+    (by rfl) (by rfl) (by rfl) (by simp) secondSendChecks.1 secondSendChecks.2 secondEncodable chunk (by rfl) _ _ (Emit.all _ _)
   simpa [retryInputs, retryEffects, commitMessage, applyMessage, append,
     compatibilityEffects, messageEffects] using step
 
@@ -613,6 +613,7 @@ theorem serverRetryStep :
     (by simp [heard, serverStart]) (by simp [heard, serverStart]) (by simp [heard, serverStart])
     (by simp +decide)
     checks.1 checks.2 retryRequest_encodable chunk
+    (by simp only [serverHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 /-- RFC 8446 section 2, Figure 2, the server's side of its first two
 flights: the server accepts a ClientHello and answers with the cookie
