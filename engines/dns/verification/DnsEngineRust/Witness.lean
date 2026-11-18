@@ -182,6 +182,7 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st sent ∧ Reach sent ∧
       capS := by simp
       ports := by simp [hcfg]
       clock := by simp [clockLimit]
+      tcpWait := by simp [clockLimit, config]
       now := rfl
       zones := rfl
       asked := rfl

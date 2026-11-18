@@ -405,7 +405,7 @@ theorem new_starts (c : Config P X) :
         rw [hag.excluded, List.length_map, List.length_take, array_length]; omega
       exact ⟨hag, (by rw [← hag.lookups]; exact h5), (by rw [← hag.retained]; exact h6),
         (by rw [← hag.retained]; exact h7), (by rw [← hag.work]; exact h9), h8,
-        (by rw [hex, ← hag.lookups, ← hag.work]; exact h21), (by simp), rfl, rfl, rfl, rfl,
+        (by rw [hex, ← hag.lookups, ← hag.work]; exact h21), (by simp), h16, rfl, rfl, rfl, rfl,
         hrtok, (by simp [hrtl]), (by simp [hrtl]), rfl, rfl,
         hslok, (by simp [hsll]), (by simp), (by intro p hp; simp [hsll] at hp), (by simp),
         (by simp [DnsEngine.clientCredits]), (by simp), (by simp), (by simp), (by simp),

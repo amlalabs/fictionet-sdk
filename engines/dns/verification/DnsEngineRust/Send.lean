@@ -335,7 +335,8 @@ theorem send_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st
     exact hfresh q hq old hold hk.1.symm hk.2.symm
   have h1 : Rel cfg st1 s1 :=
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
-      capS := h.capS, ports := h.ports, clock := h.clock, now := h.now, zones := h.zones,
+      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, now := h.now,
+      zones := h.zones,
       asked := h.asked, nextHandle := h.nextHandle, rttsOk := h.rttsOk, rtts := h.rtts,
       rttValues := h.rttValues, idle := h.idle,
       draws := by
