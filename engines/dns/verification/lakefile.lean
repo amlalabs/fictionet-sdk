@@ -111,6 +111,9 @@ package dnsEngineSpec where
 
 @[default_target] lean_lib DnsWorkBound
 
+-- A spec run from the start that sends, answers and sends again.
+@[default_target] lean_lib DnsSpecTrace
+
 -- The definitions the shared admission algebra replaced, kept as they were,
 -- and their equivalence with the shared ones.
 @[default_target] lean_lib DnsAdmissionEquivalence
