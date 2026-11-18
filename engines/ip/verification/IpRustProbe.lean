@@ -1,23 +1,33 @@
 import IpRustRoutes
 import IpRustQueries
+import IpRustStep
 
 /-! # Path MTU probes confirmed (`probeSucceeded`)
 
 `engine.Ip.probe_succeeded` (`src/engine.rs`) checks the confirmation
 against `IpSpec.ProbeSucceeded` (`probe_confirms`), queues the
 `PathMtuChanged` notice and raises every entry of the path
-(`raise_paths`). This file proves its leaves under `Rel`:
+(`raise_paths`); a confirmation that does not hold queues
+`RefusedSetting`. Under `Rel`:
 
 * `path_on_spec`: the engine's path test is the spec's `PathMtu.on` of the
   entry's view, for an entry whose addresses are of one family
   (`Rel.pathFamily`).
 * `probe_pending_spec`: the scan for a pending probe is the second conjunct
   of `ProbeSucceeded`.
+* `blocks_probe_spec`, `probe_allowed_spec`: the probe test is
+  `ProbeAllowed`, on the state with the path's own probes cleared when
+  asked (`clearOn`). The interval sums fit 64 bits by `Rel.pathTimes`.
+* `probe_confirms_spec`: the confirmation test is `ProbeSucceeded`.
+* `raise_paths_spec`, `raise_rel`: the raised rows are the map of
+  `Machine.probeSucceeded`, and the state after is related.
+* `probe_succeeded_refines`: two-sided, in the `UpperStep` shape;
+  `CallStep.of_probe_succeeded` makes a taken confirmation a call of a run.
 
-Still open (next round): `blocks_probe`/`probe_allowed` against
-`ProbeAllowed` on the state with the path's own probe cleared,
-`raise_paths` against the map of `Machine.probeSucceeded`, and the
-two-sided `probe_succeeded_refines` in the `UpperStep` shape. -/
+No reachable state yet holds a pending probe: `send::probe` is a stub that
+refuses, so no Path MTU row has `probe_mtu` set. The taken branch of
+`probe_succeeded_refines` gets its witness once the Rust `probe4`/`probe6`
+exist (brief step 2) and `probe_refines` concludes a pending row. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -672,5 +682,212 @@ theorem raise_paths_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
   refine ⟨r', ?_, holds⟩
   unfold engine.Ip.raise_paths
   rw [run, bind_ok]
+
+theorem raise_fields (now : Nat) (v : Bool) (src dst : List UInt8) (t mtu : Nat)
+    (e : IpSpec.PathMtu) :
+    (raise now v src dst t mtu e).ipv6 = e.ipv6 ∧ (raise now v src dst t mtu e).source = e.source ∧
+      (raise now v src dst t mtu e).destination = e.destination ∧
+      (raise now v src dst t mtu e).tos = e.tos ∧
+      (raise now v src dst t mtu e).lastError = e.lastError ∧
+      ((raise now v src dst t mtu e).lastIncrease = e.lastIncrease ∨
+        (raise now v src dst t mtu e).lastIncrease = some now) ∧
+      ((raise now v src dst t mtu e).lastProbe = e.lastProbe) := by
+  unfold raise
+  split <;> simp
+
+/-- The raised table keeps every path's addresses, so the storage and the
+row counts are those before. -/
+theorem raise_storage (m : IpSpec.Machine) (now : Nat) (v : Bool) (src dst : List UInt8)
+    (t mtu : Nat) :
+    { m with pathMtu := m.pathMtu.map (raise now v src dst t mtu) }.storage = m.storage := by
+  have keep : ∀ e, (raise now v src dst t mtu e).source.length +
+      (raise now v src dst t mtu e).destination.length = e.source.length + e.destination.length :=
+    fun e => by rw [(raise_fields now v src dst t mtu e).2.1, (raise_fields now v src dst t mtu e).2.2.1]
+  simp only [IpSpec.Machine.storage, IpSpec.storageList, Admission.charge, List.map_map,
+    Function.comp_def, keep]
+
+theorem raise_fits (cfg : IpSpec.Config) (m : IpSpec.Machine) (now : Nat) (v : Bool)
+    (src dst : List UInt8) (t mtu : Nat) :
+    { m with pathMtu := m.pathMtu.map (raise now v src dst t mtu) }.Fits cfg ↔ m.Fits cfg := by
+  have st := raise_storage m now v src dst t mtu
+  unfold IpSpec.Machine.Fits at st ⊢
+  simp only [List.length_map] at st ⊢
+  rw [st]
+
+/-- The spec's confirmation is the notice, then the raised table. -/
+theorem probeSucceeded_eq (m : IpSpec.Machine) (v : Bool) (src dst : List UInt8) (t mtu : Nat) :
+    m.probeSucceeded v src dst t mtu =
+      { m.emit (.pathMtuChanged v src dst (IpSpec.routeTos v t) mtu) with
+        pathMtu := m.pathMtu.map (raise m.now v src dst t mtu) } := rfl
+
+/-- `raise_paths` from a related state: the spec's raised table, every
+other part of the state kept. -/
+theorem raise_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (src dst : types.Address) (tos : U8) (mtu : U32) :
+    ∃ r', engine.Ip.raise_paths inst s src dst tos mtu = ok { s with paths := r' } ∧
+      Rel bytes { s with paths := r' }
+        { m with pathMtu := (m.pathMtu.map
+          (raise m.now (isV6 dst) (addr src) (addr dst) tos.val mtu.val)) } := by
+  obtain ⟨xs, h, hm⟩ := rel.paths
+  obtain ⟨r', run, holds⟩ := raise_paths_spec inst s h (paths_family rel hm) src dst tos mtu
+  refine ⟨r', run, ?_⟩
+  have fields := raise_fields m.now (isV6 dst) (addr src) (addr dst) tos.val mtu.val
+  have view : (xs.map (raised s.now src dst tos mtu)).map path =
+      m.pathMtu.map (raise m.now (isV6 dst) (addr src) (addr dst) tos.val mtu.val) := by
+    rw [hm, List.map_map, List.map_map, rel.now]
+    exact List.map_congr_left (fun e _ => path_raised s.now src dst tos mtu e)
+  have mem : ∀ e ∈ m.pathMtu.map (raise m.now (isV6 dst) (addr src) (addr dst) tos.val mtu.val),
+      ∃ e0 ∈ m.pathMtu, e = raise m.now (isV6 dst) (addr src) (addr dst) tos.val mtu.val e0 := by
+    intro e he
+    obtain ⟨e0, h0, rfl⟩ := List.mem_map.mp he
+    exact ⟨e0, h0, rfl⟩
+  exact
+    { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
+      errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
+      sizes := rel.sizes, received := rel.received, transmitted := rel.transmitted
+      icmp := rel.icmp, delivered := rel.delivered, slots := rel.slots, recent := rel.recent
+      sent := rel.sent, paths := ⟨_, holds, view.symm⟩, routes := rel.routes
+      failed := rel.failed, controls := rel.controls, errors := rel.errors
+      storage := by rw [raise_storage]; exact rel.storage
+      fits := (raise_fits _ m _ _ _ _ _ _).mpr rel.fits
+      distinct := rel.distinct, oneRoute := rel.oneRoute
+      onePath := by
+        rw [List.map_map]
+        have : ((fun e : IpSpec.PathMtu => (e.ipv6, e.source, e.destination, e.tos)) ∘
+            raise m.now (isV6 dst) (addr src) (addr dst) tos.val mtu.val) =
+            fun e => (e.ipv6, e.source, e.destination, e.tos) := by
+          funext e
+          obtain ⟨a, b, c, d, -⟩ := fields e
+          simp [a, b, c, d]
+        rw [this]
+        exact rel.onePath
+      pathFamily := fun e he => by
+        obtain ⟨e0, h0, rfl⟩ := mem e he
+        obtain ⟨-, b, c, -⟩ := fields e0
+        rw [b, c]
+        exact rel.pathFamily e0 h0
+      pathTimes := fun e he => by
+        obtain ⟨e0, h0, rfl⟩ := mem e he
+        obtain ⟨-, -, -, -, le, li, lp⟩ := fields e0
+        obtain ⟨tE, tI, tP⟩ := rel.pathTimes e0 h0
+        refine ⟨fun t ht => tE t (le ▸ ht), fun t ht => ?_, fun t ht => tP t (lp ▸ ht)⟩
+        rcases li with li | li
+        · exact tI t (li ▸ ht)
+        · rw [li] at ht
+          cases ht
+          exact rel.clock
+      clock := rel.clock, valid := rel.valid, ids := rel.ids, issued := rel.issued }
+
+theorem route_tos_spec (v : Bool) (t : U8) :
+    engine.route_tos v t = ok (if v then 0#u8 else t) := by
+  cases v <;> rfl
+
+/-- No `probeSucceeded` step is admitted when the confirmation holds and its
+notice does not fit, nor when it does not hold and the refusal does not fit. -/
+theorem probeSucceeded_none {cfg : IpSpec.Config} {m : IpSpec.Machine} {v : Bool}
+    {src dst : List UInt8} {t mtu : Nat}
+    (cases_ : (IpSpec.ProbeSucceeded cfg m v src dst t mtu ∧
+        ¬ (m.emit (.pathMtuChanged v src dst (IpSpec.routeTos v t) mtu)).Fits cfg) ∨
+      (¬ IpSpec.ProbeSucceeded cfg m v src dst t mtu ∧
+        ¬ (m.emit (.refusedSetting mtu)).Fits cfg)) :
+    ¬ ∃ m', IpSpec.Admitted cfg m (.probeSucceeded v src dst t mtu) m' := by
+  rintro ⟨m', h⟩
+  cases h with
+  | accept tr room =>
+    cases tr with
+    | probeSucceeded _ _ _ _ _ ok =>
+      rcases cases_ with ⟨-, full⟩ | ⟨bad, -⟩
+      · rw [probeSucceeded_eq] at room
+        exact full ((raise_fits _ _ _ _ _ _ _ _).mp room)
+      · exact bad ok
+    | probeSucceededRefused _ _ _ _ _ bad =>
+      rcases cases_ with ⟨ok, -⟩ | ⟨-, full⟩
+      · exact bad ok
+      · exact full room
+  | congested lower => exact (lower : False)
+
+/-- A transport's confirmation of a Path MTU probe (RFC 1191 3, RFC 8201 4),
+two-sided (`UpperStep`): the engine raises the path's estimate and queues
+the notice exactly when the spec admits `probeSucceeded` from the related
+state; otherwise nothing changes and no step is admitted. -/
+theorem probe_succeeded_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (src dst : types.Address) (tos : U8) (mtu : U32) :
+    ∃ r s', engine.Ip.probe_succeeded inst s src dst tos mtu = ok (r, s') ∧
+      UpperStep bytes s m (.probeSucceeded (isV6 dst) (addr src) (addr dst) tos.val mtu.val)
+        r s' := by
+  obtain ⟨b, hb, biff⟩ := probe_confirms_spec inst bytes s m rel src dst tos mtu
+  unfold engine.Ip.probe_succeeded
+  rw [hb, bind_ok]
+  by_cases yes : b = true
+  · have succ := biff.mp yes
+    simp only [yes, ↓reduceIte, is_v6_spec, route_tos_spec, bind_ok]
+    let notice : engine.Output B := .PathMtuChanged
+      { source := src, destination := dst, tos := (if isV6 dst then 0#u8 else tos), mtu }
+    have nview : output bytes notice = .pathMtuChanged (isV6 dst) (addr src) (addr dst)
+        (IpSpec.routeTos (isV6 dst) tos.val) mtu.val := by
+      simp only [notice, output, IpSpec.routeTos]
+      cases isV6 dst <;> rfl
+    have small : (addr src).length + (addr dst).length < 2 ^ 32 := by
+      rw [length_addr, length_addr]; split <;> split <;> simp
+    obtain ⟨c, hc, hcv⟩ := address_pair src dst (by omega)
+    have charge : engine.output_storage inst.coreconvertAsRefSelfSliceU8Inst notice = ok c := by
+      simp only [notice, engine.output_storage]; exact hc
+    obtain ⟨r, s1, run, cfg, hs, out⟩ := emit_spec bytes inst s m rel notice c charge
+      (by rw [nview]; simp only [IpSpec.Output.storage]; exact hcv) (by omega) trivial trivial
+    rw [nview] at out
+    rw [show engine.Ip.emit inst s (.PathMtuChanged ⟨src, dst, (if isV6 dst then 0#u8 else tos),
+      mtu⟩) = ok (r, s1) from run,
+      bind_ok]
+    by_cases taken : r = true
+    · rw [ite_yes taken] at out
+      obtain ⟨fit, rel1⟩ := out
+      obtain ⟨r', hr', rel2⟩ := raise_rel inst bytes s1 _ rel1 src dst tos mtu
+      refine ⟨true, { s1 with paths := r' }, by simp [hr', taken], cfg, hs, ?_⟩
+      · simp only [↓reduceIte]
+        refine ⟨m.probeSucceeded (isV6 dst) (addr src) (addr dst) tos.val mtu.val,
+          .accept (.probeSucceeded m _ _ _ _ _ succ) ?_, ?_⟩
+        · rw [probeSucceeded_eq]; exact (raise_fits _ _ _ _ _ _ _ _).mpr fit
+        · rw [probeSucceeded_eq]; exact rel2
+    · rw [ite_no taken] at out
+      obtain ⟨same, full⟩ := out
+      have rf : r = false := by simpa using taken
+      subst rf
+      refine ⟨false, s1, by simp, cfg, hs, ?_⟩
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ⟨same, probeSucceeded_none (.inl ⟨succ, full⟩)⟩
+  · have fail : ¬ IpSpec.ProbeSucceeded (conf s.config Q S F H) m (isV6 dst) (addr src)
+        (addr dst) tos.val mtu.val := fun h => yes (biff.mpr h)
+    have bf : b = false := by simpa using yes
+    simp only [bf, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨r, s', e, cfg, kept, out⟩ := emit_refused bytes inst s m rel mtu
+    refine ⟨r, s', e, cfg, kept, ?_⟩
+    by_cases taken : r = true
+    · rw [ite_yes taken] at out ⊢
+      exact ⟨_, .accept (.probeSucceededRefused m _ _ _ _ _ fail) out.1, out.2⟩
+    · rw [ite_no taken] at out ⊢
+      exact ⟨out.1, probeSucceeded_none (.inr ⟨fail, out.2⟩)⟩
+
+/-- `step` runs `probe_succeeded` for its message. -/
+theorem step_probe_succeeded {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (src dst : types.Address) (tos : U8) (mtu : U32) :
+    engine.Ip.step inst s (.ProbeSucceeded src dst tos mtu) =
+      engine.Ip.probe_succeeded inst s src dst tos mtu := rfl
+
+/-- A confirmation the engine took is a call of a run. -/
+theorem CallStep.of_probe_succeeded {Draft : Type} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} {bytes : B → List U8} {s s' : engine.Ip B Q S F H}
+    {m : IpSpec.Machine} (rel : Rel bytes s m) {src dst : types.Address} {tos : U8} {mtu : U32}
+    (runs : engine.Ip.probe_succeeded inst s src dst tos mtu = ok (true, s')) :
+    ∃ m', CallStep bytes inst (.step (.ProbeSucceeded src dst tos mtu))
+      (.probeSucceeded (isV6 dst) (addr src) (addr dst) tos.val mtu.val) s m s' m' := by
+  obtain ⟨r, s2, go, up⟩ := probe_succeeded_refines inst bytes s m rel src dst tos mtu
+  rw [runs] at go
+  simp only [ok.injEq, Prod.mk.injEq] at go
+  obtain ⟨hr, hs⟩ := go
+  subst hr hs
+  exact CallStep.of_upper bytes rel
+    (Call.next_step (by rw [step_probe_succeeded]; exact runs)) up
 
 end IpRust
