@@ -2410,22 +2410,78 @@ theorem Deliverable.of_conforms {b : Bytes} {w : Dhcp.Message} (h : Dhcp.Conform
   obtain ⟨rd, hd, hm, hdev⟩ := h
   exact ⟨rd, hd, hm, by rw [hdev]; exact List.not_mem_nil⟩
 
+/-! ### The supported domain (owner decision 1, 2026-11-18)
+
+An implementation runs on a machine: its clock and counters are machine
+integers and its inputs are values it can hold. The protocol spec above
+stays unbounded, as RFC 2131 states it. The Interface lets a client
+implementation name the configurations it takes (`Client.supports`) and
+the actions it takes from a state (`Client.admits`), and the obligations
+hold under them. Outside them the implementation refuses (fail closed),
+which its own step theorem states. Only machine limits may be left out:
+`ClientObligations.admitsRealistic` makes every implementation take
+every action of a realistic run (`ClientRealistic`, `ClientAction.Fits`). -/
+
+/-- The milliseconds a client action moves the clock. -/
+def tickOf : ClientAction → Nat
+  | .tick ms => ms
+  | _ => 0
+
+/-- The milliseconds a list of client actions moves the clock. -/
+def ticks (acts : List ClientAction) : Nat :=
+  (acts.map tickOf).sum
+
+/-- A run of realistic length (decision 1): at most 2^58 actions (about
+9100 years at one action per microsecond), and a clock that ends within
+2^61 milliseconds (about 73 million years). -/
+def ClientRealistic (acts : List ClientAction) : Prop :=
+  acts.length ≤ 2 ^ 58 ∧ ticks acts ≤ 2 ^ 61
+
+/-- A lease a client can hold (decision 1): its configuration is what an
+ACK it can receive configures (`configured`, RFC 2131 section 4.4.1, RFC
+2132), for some address, and its times are 64-bit millisecond values.
+A saved lease handed to `boot` (RFC 2131 sections 3.2 and 3.7) comes
+from an earlier boot of the same client, so it has this form. -/
+def LeaseFits (c : ClientConfig) (l : Lease) : Prop :=
+  (∃ b w m a, Deliverable b w ∧ ofWire w = some m ∧
+    l.configuration = configured c { m with yiaddr := a }) ∧
+  l.origin < 2 ^ 64 ∧ (∀ t ∈ l.t1, t < 2 ^ 64) ∧ (∀ t ∈ l.t2, t < 2 ^ 64) ∧
+  (∀ t ∈ l.expires, t < 2 ^ 64)
+
+/-- An action's own data fits the machine (decision 1): a received message
+is the engine message of a deliverable payload's reading (a payload the
+protocol decodes is at most 65507 octets, `Dhcp.decode_length`), and a
+saved lease has `LeaseFits`. Every other action carries only an IPv4
+address, a probe result or nothing. -/
+def _root_.DhcpEngineSpec.ClientAction.Fits (c : ClientConfig) : ClientAction → Prop
+  | .receive m => ∃ b w, Deliverable b w ∧ ofWire w = some m
+  | .command (.boot (some l)) => LeaseFits c l
+  | _ => True
+
 /-- A client implementation over its own state `σ`. `view` is the spec
 state it stands for. Rust: the client engine with its `step` over the
 actions, and the adapter's `receive` (a UDP payload from port 68) and
-`send` (a drained send, as a datagram). -/
+`send` (a drained send, as a datagram). `supports` and `admits` are its
+supported domain (decision 1); a model over the spec state takes
+everything. -/
 structure Client (σ : Type) where
   start : σ
   step : Entropy → σ → ClientAction → ClientObservation × σ
   view : σ → ClientState
   receive : Bytes → Option Message
   send : Send → Option Dhcp.Interface.Outgoing
+  /-- The configurations the implementation takes. -/
+  supports : ClientConfig → Prop := fun _ => True
+  /-- The actions the implementation takes from a state. -/
+  admits : ClientState → ClientAction → Prop := fun _ _ => True
 
-/-- The client states reached from `start` by enabled actions. -/
+/-- The client states reached from `start` by enabled actions in the
+implementation's domain. -/
 inductive Client.Reachable {σ : Type} (impl : Client σ) (c : ClientConfig) (r : Entropy) :
     σ → Prop where
   | start : Client.Reachable impl c r impl.start
   | step {st : σ} {a : ClientAction} : Client.Reachable impl c r st →
+      impl.admits (impl.view st) a →
       (∃ o t, ClientTransition c r (impl.view st) a o t) →
       Client.Reachable impl c r (impl.step r st a).2
 
@@ -2454,7 +2510,7 @@ theorem ClientObligations.of_correct {c : ClientConfig}
     {step : Entropy → ClientState → ClientAction → ClientObservation × ClientState}
     (receive : Bytes → Option Message) (send : Send → Option Dhcp.Interface.Outgoing)
     (h : ClientCorrect c step) :
-    let impl : Client ClientState := ⟨{}, step, id, receive, send⟩
+    let impl : Client ClientState := { start := {}, step, view := id, receive, send }
     impl.view impl.start = {} ∧
     ∀ r st a, impl.Reachable c r st →
       (∃ o t, ClientTransition c r (impl.view st) a o t) →
@@ -2465,7 +2521,7 @@ theorem ClientObligations.of_correct {c : ClientConfig}
     intro r st hr
     induction hr with
     | start => exact ⟨[], [], .nil h.1⟩
-    | step _ en ih =>
+    | step _ _ en ih =>
       obtain ⟨acts, obs, hrun⟩ := ih
       exact ⟨_, _, .append hrun (h.2 r acts obs _ hrun _ en)⟩
   refine ⟨rfl, fun r st a hr en => ?_⟩
@@ -2626,12 +2682,18 @@ example : ¬ Dhcp.Interface.TextNulFree nulMessageNak := by
 structure ClientObligations {σ : Type} (c : ClientConfig) (impl : Client σ) : Prop where
   /-- It starts in the initial state. -/
   start : impl.view impl.start = {}
-  /-- With a sound configuration, at every reachable state an enabled
-  action takes an allowed transition, for every entropy source. -/
-  step : c.Sound → ∀ r st a, impl.Reachable c r st →
+  /-- With a sound configuration the implementation supports, at every
+  reachable state an enabled action in its domain takes an allowed
+  transition, for every entropy source. -/
+  step : c.Sound → impl.supports c → ∀ r st a, impl.Reachable c r st →
+    impl.admits (impl.view st) a →
     (∃ o t, ClientTransition c r (impl.view st) a o t) →
     ClientTransition c r (impl.view st) a (impl.step r st a).1
       (impl.view (impl.step r st a).2)
+  /-- The domain leaves out only machine limits: after every spec run, an
+  action that keeps the run realistic and whose data fits is in it. -/
+  admitsRealistic : ∀ r acts os s a, ClientRun c r acts os s →
+    ClientRealistic (acts ++ [a]) → a.Fits c → impl.admits s a
   /-- A received message is the projection of a deliverable payload's
   reading: deviations the protocol lets a decoder accept may pass, an
   'op' that does not match the message type does not. -/

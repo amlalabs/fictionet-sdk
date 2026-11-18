@@ -46,7 +46,7 @@ theorem generated_reachable {c : ClientConfig} {r : Entropy}
     (Satisfiable.client c).Reachable c r s := by
   induction run with
   | nil => exact .start
-  | next _ _ enabled ih => exact .step ih enabled
+  | next _ _ enabled ih => exact .step ih trivial enabled
 
 /-- Every enabled actual invocation extends every generated prefix.
 Admission therefore cannot be replaced by a chosen all-false predicate. -/
