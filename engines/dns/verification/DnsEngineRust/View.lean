@@ -89,8 +89,23 @@ theorem rel_iff {st : Dns L S A C Q P X} {s : DnsEngine.State} :
   · rintro ⟨h, rfl⟩
     exact h
 
+/-- Brief correction 7 on the engine side: in a related spec state every
+transmission asks its lookup's current question, because `pendView` gives
+each one the row's current question. With
+`DnsEngine.Interface.reachable_attemptsCurrent` (every reachable spec state
+has this shape) the view stays right where the spec changes a question.
+`Rel` implies it, so it is not a separate field. -/
+theorem Rel.attemptsCurrent {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
+    ∀ p ∈ s.lookups, ∀ a ∈ p.attempts, a.question = p.current := by
+  rw [h.lookups]
+  intro p hp a ha
+  obtain ⟨q, -, rfl⟩ := List.mem_map.mp hp
+  obtain ⟨b, -, rfl⟩ := List.mem_map.mp ha
+  rfl
+
 end DnsEngineRust
 
 #print axioms DnsEngineRust.queueContents_of_holds
 #print axioms DnsEngineRust.Rel.view_eq
 #print axioms DnsEngineRust.rel_iff
+#print axioms DnsEngineRust.Rel.attemptsCurrent

@@ -129,3 +129,7 @@ package dnsEngineSpec where
 -- The translated engine refines DnsEngineSpec.
 @[default_target] lean_lib DnsEngineRust where
   globs := #[.andSubmodules `DnsEngineRust]
+
+-- Every transmission of a reachable lookup asks its current question
+-- (brief correction 7). Imports no translation.
+@[default_target] lean_lib DnsAttemptsCurrent
