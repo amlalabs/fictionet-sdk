@@ -12,15 +12,21 @@ X11 cookie. The spec reads each from `Config.crypto` at the index
 * each of them either reads no draw (its result is the same under any other
   draw source), or moves the counter by one, or (only `receiveDh`, on an f
   outside 1 < f < p-1) closes the connection (`receiveDh_draw`,
-  `localRequest_noX11`); so a step that read a draw satisfies `MayDraw`;
+  `localRequest_noX11`);
+* so every engine step either may have read a draw (`MayDraw`: it moved the
+  counter or closed a live connection), or is the same step under every
+  other draw source (`step_draws`, and `transition_draws` for transitions,
+  where a refusal leaves the state);
 * every engine step leaves the counter or moves it up by exactly one
   (`step_randomIndex`, `transition_randomIndex`), and a closed connection
   stays closed and reads no draw (`closed_no_draw`, `run_closed_stays`);
-* so within one run every `MayDraw` step reads a different index
-  (`run_draws_increase`), and draws of two runs differ unless both are the
-  same connection at the same counter (`draws_distinct`). The connection numbers of the composed
-  server are the composition's hypothesis: two live connections are given
-  different `Config.connection`. -/
+* so within one run a step that moved the counter read an index below every
+  later counter (`run_draws_increase`), a step that closed the connection is
+  followed by no `MayDraw` step (`run_closing_last`), and draws of two runs
+  differ unless both are the same connection at the same counter
+  (`draws_distinct`). The connection numbers of the composed server are the
+  composition's hypothesis: two live connections are given different
+  `Config.connection`. -/
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -78,23 +84,38 @@ theorem localRequest_randomIndex (c : Config) (s : State) (ch : Channel) (reply 
 @[simp] theorem disconnect_closed (s : State) (r : UInt32) : (disconnect s r).closed = true := by
   unfold disconnect; split <;> rfl
 
-/-- The configuration `c` with its exponent draws replaced by `ex`. -/
-def withExponent (c : Config) (ex : Nat → Nat → Nat → Nat) : Config :=
-  { c with crypto := { c.crypto with exponent := ex } }
+/-- The configuration `c` with its three draw sources (KEXINIT cookies, DH
+exponents, fake X11 cookies) replaced by `ck`, `ex` and `fx`. -/
+def withDraws (c : Config) (ck : Nat → Nat → Bytes) (ex : Nat → Nat → Nat → Nat)
+    (fx : Nat → Nat → Bytes) : Config :=
+  { c with crypto := { c.crypto with cookie := ck, exponent := ex, fakeX11Cookie := fx } }
 
-/-- The configuration `c` with its fake X11 cookie draws replaced by `fx`. -/
-def withX11Cookie (c : Config) (fx : Nat → Nat → Bytes) : Config :=
-  { c with crypto := { c.crypto with fakeX11Cookie := fx } }
+/-- `f c` reads no draw: replacing every draw source of `c` gives the same result. -/
+def NoDraw (c : Config) (f : Config → State) : Prop :=
+  ∀ ck ex fx, f (withDraws c ck ex fx) = f c
 
-/-- RFC 4253 section 8: `receiveDh` either reads no exponent (its result is the
-same under every exponent source, and the counter stays), or reads the exponent
+/-- RFC 4253 sections 7.1 and 8, RFC 4254 section 6.3.1: `f c`, applied to a
+state whose counter is `index`, moved the counter by one, or ended closed, or
+read no draw. -/
+def DrawsAt (c : Config) (index : Nat) (f : Config → State) : Prop :=
+  (f c).randomIndex = index + 1 ∨ (f c).closed = true ∨ NoDraw c f
+
+theorem DrawsAt.congr {c : Config} {index : Nat} {f g : Config → State}
+    (same : ∀ c, f c = g c) (h : DrawsAt c index g) : DrawsAt c index f := by
+  have : f = g := funext same
+  subst this; exact h
+
+theorem DrawsAt.none {c : Config} {index : Nat} {f : Config → State} (h : NoDraw c f) :
+    DrawsAt c index f := Or.inr (Or.inr h)
+
+/-- RFC 4253 section 8: `receiveDh` either reads no draw (its result is the
+same under every draw source, and the counter stays), or reads the exponent
 at the current counter and then fails on an f outside 1 < f < p-1 (RFC 8268
 section 4), which ends the connection, or reads it and moves the counter by one,
 queueing the reply whose f is `g^y mod p` for the exponent y drawn at the old
 counter (g = 2, q = (p - 1) / 2). -/
 theorem receiveDh_draw (c : Config) (s : State) (e : Int) :
-    ((receiveDh c s e).randomIndex = s.randomIndex ∧
-      ∀ ex, receiveDh (withExponent c ex) s e = receiveDh c s e) ∨
+    ((receiveDh c s e).randomIndex = s.randomIndex ∧ NoDraw c (fun c => receiveDh c s e)) ∨
     ((receiveDh c s e).randomIndex = s.randomIndex ∧ (receiveDh c s e).closed = true) ∨
     ((receiveDh c s e).randomIndex = s.randomIndex + 1 ∧
       ∃ x n host signature, s.exchange = some x ∧ x.negotiated = some n ∧
@@ -104,28 +125,32 @@ theorem receiveDh_draw (c : Config) (s : State) (e : Int) :
               ((groupPrime n.kex - 1) / 2)) (groupPrime n.kex)) signature, .newkeys]) := by
   rcases hx : s.exchange with _ | x
   · left
-    simp only [receiveDh, hx]
-    exact ⟨disconnect_randomIndex _ _, fun _ => by trivial⟩
+    refine ⟨?_, fun _ _ _ => ?_⟩ <;>
+      simp only [receiveDh, hx, disconnect_randomIndex]
   · rcases hn : x.negotiated with _ | n
     · left
-      simp only [receiveDh, hx, hn]
-      exact ⟨disconnect_randomIndex _ _, fun _ => by trivial⟩
+      refine ⟨?_, fun _ _ _ => ?_⟩ <;>
+        simp only [receiveDh, hx, hn, disconnect_randomIndex]
     · by_cases h1 : (x.material.isSome || x.peer.isNone || x.pendingDh.isSome) = true
       · left
-        simp only [receiveDh, hx, hn, h1, ↓reduceIte]
-        exact ⟨disconnect_randomIndex _ _, fun _ => by trivial⟩
+        refine ⟨?_, fun _ _ _ => ?_⟩ <;>
+          simp only [receiveDh, hx, hn, h1, ↓reduceIte, Bool.false_eq_true,
+            disconnect_randomIndex]
       · by_cases h2 : (!x.ownSent) = true
         · left
-          simp only [receiveDh, hx, hn, h1, h2, ↓reduceIte]
-          exact ⟨rfl, fun _ => by trivial⟩
+          refine ⟨?_, fun _ _ _ => ?_⟩ <;>
+            simp only [receiveDh, hx, hn, h1, h2, ↓reduceIte, Bool.false_eq_true,
+              disconnect_randomIndex]
         · by_cases h3 : s.peerIdentification.isNone = true
           · left
-            simp only [receiveDh, hx, hn, h1, h2, h3, ↓reduceIte]
-            exact ⟨disconnect_randomIndex _ _, fun _ => by trivial⟩
+            refine ⟨?_, fun _ _ _ => ?_⟩ <;>
+              simp only [receiveDh, hx, hn, h1, h2, h3, ↓reduceIte, Bool.false_eq_true,
+                disconnect_randomIndex]
           · by_cases h4 : (e ≤ 1 || ((groupPrime n.kex : Nat) : Int) - 1 ≤ e) = true
             · left
-              simp only [receiveDh, hx, hn, h1, h2, h3, h4, ↓reduceIte]
-              exact ⟨disconnect_randomIndex _ _, fun _ => by trivial⟩
+              refine ⟨?_, fun _ _ _ => ?_⟩ <;>
+                simp only [receiveDh, hx, hn, h1, h2, h3, h4, ↓reduceIte, Bool.false_eq_true,
+                  disconnect_randomIndex]
             · by_cases h5 : (c.crypto.modPow 2 (c.crypto.exponent c.connection s.randomIndex
                   ((groupPrime n.kex - 1) / 2)) (groupPrime n.kex) ≤ 1 ||
                   groupPrime n.kex - 1 ≤ c.crypto.modPow 2 (c.crypto.exponent c.connection
@@ -137,12 +162,12 @@ theorem receiveDh_draw (c : Config) (s : State) (e : Int) :
                 simp only [receiveDh, hx, hn, h1, h2, h3, h4, h5, ↓reduceIte]
                 exact ⟨rfl, x, n, _, _, rfl, hn, rfl⟩
 
-/-- RFC 4254 section 6.3.1: a channel request other than X11 reads no fake
-cookie: its result is the same under every cookie source. -/
+/-- RFC 4254 section 6.3.1: a channel request other than X11 reads no draw:
+its result is the same under every draw source. -/
 theorem localRequest_noX11 (c : Config) (s : State) (ch : Channel) (reply : Bool)
-    (r : ChanReq) (other : ∀ single protocol real screen, r ≠ .x11Req single protocol real screen)
-    (fx : Nat → Nat → Bytes) :
-    localRequest (withX11Cookie c fx) s ch reply r = localRequest c s ch reply r := by
+    (r : ChanReq) (other : ∀ single protocol real screen, r ≠ .x11Req single protocol real screen) :
+    NoDraw c (fun c => localRequest c s ch reply r) := by
+  intro ck ex fx
   cases r
   case x11Req single protocol real screen => exact absurd rfl (other single protocol real screen)
   all_goals rfl
@@ -507,40 +532,234 @@ theorem run_closed_stays {c : Config} {states : Nat → State} {inputs : Nat →
     have := transition_closed ih.2 (run.2 k)
     exact ⟨this.1.trans ih.1, this.2⟩
 
-/-- A step from `s` to `t` that may have read the draw at `s.randomIndex`. The
-spec reads draws only in `freshOffer` (through `beginExchange`, which always
-moves the counter, `beginExchange_draw`), in `localRequestValue` and
-`localRequest` (an X11 request moves the counter, `localRequest_randomIndex`;
-any other request reads no cookie, `localRequest_noX11`), and in `receiveDh`,
-which either reads nothing, or moves the counter, or fails on the f it computed
-and closes the connection (`receiveDh_draw`). So a step that read a draw moved
-the counter or closed a live connection. -/
+/-! ## Which functions read a draw -/
+
+theorem receiveDh_drawsAt (c : Config) (s : State) (e : Int) :
+    DrawsAt c s.randomIndex (fun c => receiveDh c s e) := by
+  rcases receiveDh_draw c s e with ⟨_, same⟩ | ⟨_, closed⟩ | ⟨moved, _⟩
+  · exact .none same
+  · exact Or.inr (Or.inl closed)
+  · exact Or.inl moved
+
+/-- RFC 4253 section 7.1: a KEXINIT that starts an exchange draws the cookie of
+our offer and moves the counter; one that answers our offer reads no draw. -/
+theorem receiveKexinit_drawsAt (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
+    DrawsAt c s.randomIndex (fun c => receiveKexinit c s k payload) := by
+  by_cases h : s.exchange.isNone = true
+  · left
+    unfold receiveKexinit
+    simp only [h, ↓reduceIte, beginExchange]
+    repeat' split
+    all_goals simp [disconnect_randomIndex]
+  · exact .none (fun _ _ _ => by simp only [receiveKexinit, h, ↓reduceIte, Bool.false_eq_true])
+
+/-- RFC 4253 sections 7.1 and 8: receiving a packet reads a draw only through
+`receiveKexinit` and `receiveDh`. -/
+theorem receive_drawsAt (c : Config) (s : State) (p : Received) :
+    DrawsAt c s.randomIndex (fun c => SshSpec.receive c s p) := by
+  rcases p with ⟨m, payload⟩
+  cases m
+  case kexinit k =>
+    have kex := receiveKexinit_drawsAt c { s with receiveSequence := s.receiveSequence + 1 } k
+      payload
+    rcases hx : s.exchange with _ | x
+    · exact kex.congr (fun c => by simp only [SshSpec.receive, hx])
+    · by_cases skip : x.skipNext = true
+      · exact .none (fun _ _ _ => by simp only [SshSpec.receive, hx, skip, ↓reduceIte])
+      · exact kex.congr fun c => by
+          simp only [SshSpec.receive, hx, skip, ↓reduceIte, Bool.false_eq_true]
+  case kexdhInit e =>
+    have dh := receiveDh_drawsAt c { s with receiveSequence := s.receiveSequence + 1 } e
+    rcases hx : s.exchange with _ | x
+    · exact dh.congr (fun c => by simp only [SshSpec.receive, hx])
+    · by_cases skip : x.skipNext = true
+      · exact .none (fun _ _ _ => by simp only [SshSpec.receive, hx, skip, ↓reduceIte])
+      · exact dh.congr fun c => by
+          simp only [SshSpec.receive, hx, skip, ↓reduceIte, Bool.false_eq_true]
+  all_goals exact .none (fun _ _ _ => rfl)
+
+/-- RFC 4253 section 8: sending our KEXINIT reads a draw only when it releases
+a held KEXDH_INIT to `receiveDh`. -/
+theorem sentEffects_drawsAt (c : Config) (s : State) (m : Message) :
+    DrawsAt c s.randomIndex (fun c => sentEffects c s m) := by
+  cases m
+  case kexinit k =>
+    rcases hp : s.exchange.bind (·.pendingDh) with _ | e
+    · exact .none (fun _ _ _ => by simp only [sentEffects, hp])
+    · have dh := receiveDh_drawsAt c
+        { s with exchange := s.exchange.map fun x => { x with ownSent := true, pendingDh := none } }
+        e
+      exact dh.congr (fun c => by simp only [sentEffects, hp])
+  all_goals exact .none (fun _ _ _ => rfl)
+
+theorem flushTransport_drawsAt (c : Config) (s : State) :
+    DrawsAt c s.randomIndex (fun c => flushTransport c s) := by
+  rcases h : s.transportReady with _ | ⟨m, tail⟩
+  · exact .none (fun _ _ _ => by simp only [flushTransport, h])
+  · exact (sentEffects_drawsAt c (emit { s with transportReady := tail } m) m).congr
+      (fun c => by simp only [flushTransport, h])
+
+theorem flushService_drawsAt (c : Config) (s : State) :
+    DrawsAt c s.randomIndex (fun c => flushService c s) := by
+  rcases h : s.ready with _ | ⟨m, tail⟩
+  · exact .none (fun _ _ _ => by simp only [flushService, h])
+  · exact (sentEffects_drawsAt c (emit { s with ready := tail } m) m).congr
+      (fun c => by simp only [flushService, h])
+
+theorem tick_drawsAt (c : Config) (s : State) (elapsed : Nat) :
+    DrawsAt c s.randomIndex (fun c => tick c s elapsed) := by
+  have timeout : ∀ ck ex fx, (withDraws c ck ex fx).authTimeout = c.authTimeout :=
+    fun _ _ _ => rfl
+  simp only [DrawsAt, NoDraw, tick, timeout]
+  split_ifs <;> simp [beginExchange, disconnect_closed]
+
+theorem transmitted_drawsAt (c : Config) (s : State) (epoch bytes : Nat) :
+    DrawsAt c s.randomIndex (fun c => transmitted c s epoch bytes) := by
+  simp only [DrawsAt, NoDraw, transmitted]
+  split_ifs <;> simp [beginExchange]
+
+/-! ## Which steps read a draw -/
+
+/-- A step from `s` to `t` that may have read the draw at `s.randomIndex`: it
+moved the counter, or it closed a live connection. `step_draws` shows every
+step that reads a draw is one of these. -/
 def MayDraw (s t : State) : Prop :=
   t.randomIndex = s.randomIndex + 1 ∨ (s.closed = false ∧ t.closed = true)
 
+/-- Closes a step case that reads no draw: the same constructor builds the step
+under any draw source, its premises unchanged. -/
+macro "no_draw " n:ident : tactic =>
+  `(tactic| exact Or.inr fun _ _ _ => by apply $n <;> assumption)
+
+/-- Turns a `DrawsAt` fact about a step's function into the step's result. -/
+theorem DrawsAt.step {c : Config} {s : State} {f : Config → State} {i : Input}
+    (h : DrawsAt c s.randomIndex f) (live : s.closed = false)
+    (build : ∀ ck ex fx, EngineStep (withDraws c ck ex fx) s i (f (withDraws c ck ex fx))) :
+    MayDraw s (f c) ∨ ∀ ck ex fx, EngineStep (withDraws c ck ex fx) s i (f c) := by
+  rcases h with moved | closed | same
+  · exact Or.inl (Or.inl moved)
+  · exact Or.inl (Or.inr ⟨live, closed⟩)
+  · exact Or.inr fun ck ex fx => same ck ex fx ▸ build ck ex fx
+
+/-- RFC 4253 sections 7.1 and 8, RFC 4254 section 6.3.1: every engine step
+either may have read a draw (`MayDraw`: it moved the counter or closed a live
+connection), or reads none: the same step is taken under every other source of
+cookies, exponents and fake X11 cookies. -/
+theorem step_draws {c : Config} {s t : State} {i : Input} (step : EngineStep c s i t) :
+    MayDraw s t ∨ ∀ ck ex fx, EngineStep (withDraws c ck ex fx) s i t := by
+  cases step
+  case receive p live identified ours room =>
+    exact (receive_drawsAt c s p).step (f := fun c => SshSpec.receive c s p) live
+      fun _ _ _ => .receive s p live identified ours room
+  case rekey => exact Or.inl (Or.inl rfl)
+  case flushTransport m tail live room notices accounted head allowed valid fits =>
+    exact (flushTransport_drawsAt c s).step (f := fun c => flushTransport c s) live
+      fun _ _ _ => .flushTransport s m tail live room notices accounted head allowed valid fits
+  case flushService m tail live room notices accounted head allowed valid fits =>
+    exact (flushService_drawsAt c s).step (f := fun c => flushService c s) live
+      fun _ _ _ => .flushService s m tail live room notices accounted head allowed valid fits
+  case transmitted epoch bytes live pending =>
+    exact (transmitted_drawsAt c s epoch bytes).step (f := fun c => transmitted c s epoch bytes)
+      live fun _ _ _ => .transmitted s epoch bytes live pending
+  case tick elapsed live =>
+    exact (tick_drawsAt c s elapsed).step (f := fun c => tick c s elapsed) live
+      fun _ _ _ => .tick s elapsed live
+  case channelRequest ch reply request live room notices known allowed confirmed no yes ok fits =>
+    cases request
+    case x11Req => exact Or.inl (Or.inl (localRequest_randomIndex c s ch reply _))
+    all_goals
+      exact Or.inr fun _ _ _ => (.channelRequest s ch reply _ live room notices known
+        allowed confirmed no yes ok fits)
+  case identify => no_draw EngineStep.identify
+  case preamble => no_draw EngineStep.preamble
+  case peerIdentification => no_draw EngineStep.peerIdentification
+  case invalidIdentification => no_draw EngineStep.invalidIdentification
+  case transportError => no_draw EngineStep.transportError
+  case transportLost => no_draw EngineStep.transportLost
+  case transportLostClosed => no_draw EngineStep.transportLostClosed
+  case process => no_draw EngineStep.process
+  case banner => no_draw EngineStep.banner
+  case sendGeneric => no_draw EngineStep.sendGeneric
+  case answerOpen => no_draw EngineStep.answerOpen
+  case answerGlobal => no_draw EngineStep.answerGlobal
+  case answerRequest => no_draw EngineStep.answerRequest
+  case openLocal => no_draw EngineStep.openLocal
+  case globalRequest => no_draw EngineStep.globalRequest
+  case sendData ch kind bytes live room known confirmed notClosing window packet valid fits =>
+    cases kind <;>
+      exact Or.inr fun _ _ _ => .sendData s ch _ bytes live room known confirmed notClosing
+        window packet valid fits
+  case endOutput => no_draw EngineStep.endOutput
+  case closeChannel => no_draw EngineStep.closeChannel
+  case grantWindow => no_draw EngineStep.grantWindow
+  case read => no_draw EngineStep.read
+  case deliverEof => no_draw EngineStep.deliverEof
+  case programExit => no_draw EngineStep.programExit
+  case closeAfterExit => no_draw EngineStep.closeAfterExit
+  case retire => no_draw EngineStep.retire
+  case disconnect => no_draw EngineStep.disconnect
+  case drainTransport => no_draw EngineStep.drainTransport
+  case drainNotice => no_draw EngineStep.drainNotice
+  case excessError => no_draw EngineStep.excessError
+  case splitData => no_draw EngineStep.splitData
+  case outputFailure => no_draw EngineStep.outputFailure
+  case transportOutputFailure => no_draw EngineStep.transportOutputFailure
+
+/-- The same for every transition. A refusal leaves the state, so it consumes
+no draw; every other transition may have read a draw, or is the same
+transition under every other valid draw source (`Transition` requires
+`Config.Valid`, which constrains the draws). A refusal is kept apart because
+whether an X11 request fits can depend on the length of its fake cookie. -/
+theorem transition_draws {c : Config} {s t : State} {i : Input} {o : Observation}
+    (tr : Transition c s i o t) :
+    MayDraw s t ∨ (o = .refused ∧ t = s) ∨
+      ∀ ck ex fx, (withDraws c ck ex fx).Valid → Transition (withDraws c ck ex fx) s i o t := by
+  cases tr with
+  | step _ _ _ h =>
+    rcases step_draws h with draws | same
+    · exact Or.inl draws
+    · exact Or.inr (Or.inr fun ck ex fx valid => .step _ _ _ valid (same ck ex fx))
+  | refused => exact Or.inr (Or.inl ⟨rfl, rfl⟩)
+  | emptyTransport _ empty =>
+    exact Or.inr (Or.inr fun _ _ _ valid => .emptyTransport _ valid empty)
+  | emptyNotice _ empty =>
+    exact Or.inr (Or.inr fun _ _ _ valid => .emptyNotice _ valid empty)
+  | silentFailure _ t packet reason desc lang _ h input closed farewell message notRejection =>
+    rcases step_draws h with (moved | ⟨live, _⟩) | same
+    · exact Or.inl (Or.inl moved)
+    · exact Or.inl (Or.inr ⟨live, closed⟩)
+    · exact Or.inr (Or.inr fun ck ex fx valid => .silentFailure _ _ t packet reason desc lang
+        valid (same ck ex fx) input closed farewell message notRejection)
+
+/-! ## No index read twice -/
+
 /-- RFC 4253 sections 7.1 and 8, RFC 4254 section 6.3.1: within one run, a step
-that may have read a draw reads a different index from every later step that
-may read one. A step that closed the connection is followed by no drawing step
-at all. -/
+that moved the counter read an index below the counter of every later step. -/
 theorem run_draws_increase {c : Config} {states : Nat → State} {inputs : Nat → Input}
     {observations : Nat → Observation} (run : Run c states inputs observations) {n m : Nat}
-    (before : n < m) (drawsN : MayDraw (states n) (states (n + 1)))
-    (drawsM : MayDraw (states m) (states (m + 1))) :
+    (before : n < m) (moved : (states (n + 1)).randomIndex = (states n).randomIndex + 1) :
     (states n).randomIndex < (states m).randomIndex := by
-  rcases drawsN with moved | ⟨_, closedN⟩
-  · have := run_randomIndex_mono run (show n + 1 ≤ m by omega)
-    omega
-  · have stays := run_closed_stays run closedN (show n + 1 ≤ m by omega)
-    have next := transition_closed stays.2 (run.2 m)
-    rcases drawsM with movedM | ⟨liveM, _⟩
-    · omega
-    · rw [stays.2] at liveM; exact absurd liveM (by decide)
+  have := run_randomIndex_mono run (show n + 1 ≤ m by omega)
+  omega
+
+/-- Within one run, a step that closed a live connection is followed by no
+step that may read a draw: the state stays closed and the counter stays. -/
+theorem run_closing_last {c : Config} {states : Nat → State} {inputs : Nat → Input}
+    {observations : Nat → Observation} (run : Run c states inputs observations) {n m : Nat}
+    (closing : (states n).closed = false ∧ (states (n + 1)).closed = true) (before : n < m) :
+    ¬ MayDraw (states m) (states (m + 1)) := by
+  have stays := run_closed_stays run closing.2 (show n + 1 ≤ m by omega)
+  have next := transition_closed stays.2 (run.2 m)
+  rintro (movedM | ⟨liveM, _⟩)
+  · omega
+  · rw [stays.2] at liveM; exact absurd liveM (by decide)
 
 /-- RFC 4253 sections 7.1 and 8, RFC 4254 section 6.3.1: the draw indices
 `(connection, counter)` of two steps of two runs (possibly the same run) that
 may have read a draw are equal only when the connections are equal and, in one
-run, only when they are the same step. Two live connections of one server are
-given different `Config.connection`. -/
+run, only when they are the same step. By `step_draws`, every step that reads
+a draw is such a step. Two live connections of one server are given different
+`Config.connection`. -/
 theorem draws_distinct {c₁ c₂ : Config} {st₁ st₂ : Nat → State} {in₁ in₂ : Nat → Input}
     {ob₁ ob₂ : Nat → Observation} (run₁ : Run c₁ st₁ in₁ ob₁) (run₂ : Run c₂ st₂ in₂ ob₂)
     {n m : Nat} (draws₁ : MayDraw (st₁ n) (st₁ (n + 1))) (draws₂ : MayDraw (st₂ m) (st₂ (m + 1)))
@@ -550,9 +769,15 @@ theorem draws_distinct {c₁ c₂ : Config} {st₁ st₂ : Nat → State} {in₁
   obtain ⟨hc, hi⟩ := Prod.mk.inj eq
   rcases distinct with different | ⟨rfl, rfl, ne⟩
   · exact different hc
-  · rcases Nat.lt_or_gt_of_ne ne with lt | gt
-    · have := run_draws_increase run₁ lt draws₁ draws₂; omega
-    · have := run_draws_increase run₁ gt draws₂ draws₁; omega
+  · have ordered : ∀ {a b : Nat}, a < b → MayDraw (st₁ a) (st₁ (a + 1)) →
+        MayDraw (st₁ b) (st₁ (b + 1)) → (st₁ a).randomIndex ≠ (st₁ b).randomIndex := by
+      intro a b lt da db same
+      rcases da with moved | closing
+      · have := run_draws_increase run₁ lt moved; omega
+      · exact run_closing_last run₁ closing lt db
+    rcases Nat.lt_or_gt_of_ne ne with lt | gt
+    · exact ordered lt draws₁ draws₂ hi
+    · exact ordered gt draws₂ draws₁ hi.symm
 
 end SshSpec.Draws
 
@@ -562,3 +787,6 @@ end SshSpec.Draws
 #print axioms SshSpec.Draws.closed_no_draw
 #print axioms SshSpec.Draws.run_draws_increase
 #print axioms SshSpec.Draws.localRequest_noX11
+#print axioms SshSpec.Draws.step_draws
+#print axioms SshSpec.Draws.transition_draws
+#print axioms SshSpec.Draws.run_closing_last

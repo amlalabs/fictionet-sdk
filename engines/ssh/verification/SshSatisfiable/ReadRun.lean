@@ -211,10 +211,88 @@ theorem read_wait_ends :
   ReadRelease.full_wait_ends config_valid conforming_read notices_drain_read 38
     full_waits.2.1
 
+/-! ## The fairness clause rejects a run that never reads
+
+`conforming_read` meets the fairness half of `ConformingRun` only because its
+run closes at index 48, after which no work is enabled. The read at index 38
+is there because the schedule put it there. This run shows that fairness
+forces it: the same run up to `u1` (index 38: channel 0's buffer is full and
+the read of channel 0 is enabled, with room for its notice), then transport
+drains forever. It is a `Run`, but not a `ConformingRun`. -/
+
+noncomputable def idleStates (n : Nat) : State :=
+  if n ≤ 37 then states.getD n st0
+  else { u1 with output := u1.output.drop (n - 38) }
+
+noncomputable def idleInputs (n : Nat) : Input :=
+  if n < 37 then inputs.getD n .drainTransport
+  else if n = 37 then .receive (incoming (.channelData 0 more))
+  else .drainTransport
+
+noncomputable def idleObservations (n : Nat) : Observation :=
+  observe (idleStates n) (idleInputs n)
+
+theorem idle_state (k : Nat) : idleStates (38 + k) = { u1 with output := u1.output.drop k } := by
+  simp only [idleStates, ite_eq_right (show ¬38 + k ≤ 37 by omega), Nat.add_sub_cancel_left]
+
+theorem idle_transition (n : Nat) :
+    Transition config (idleStates n) (idleInputs n) (idleObservations n) (idleStates (n + 1)) := by
+  unfold idleObservations
+  by_cases early : n < 37
+  · simp only [idleStates, idleInputs, ite_eq_left early, ite_eq_left (show n ≤ 37 by omega),
+      ite_eq_left (show n + 1 ≤ 37 by omega)]
+    have step := (stepOf_spec (engine_steps n (by omega))).1
+    rw [observe_prefix n (by omega)]
+    exact step
+  by_cases at37 : n = 37
+  · subst n
+    have next : idleStates 38 = u1 := (idle_state 0).trans (output_self u1)
+    rw [next]
+    exact .step _ _ _ config_valid u1_step
+  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (show 38 ≤ n by omega)
+    have input : idleInputs (38 + k) = .drainTransport := by
+      simp [idleInputs, show ¬38 + k < 37 by omega, show ¬38 + k = 37 by omega]
+    rw [idle_state k, input, show 38 + k + 1 = 38 + (k + 1) by omega, idle_state (k + 1)]
+    have := (stepOf_spec (drain_transport { u1 with output := u1.output.drop k })).1
+    simpa only [observe, List.tail_drop] using this
+
+/-- RFC 4254 section 5.2: at every index from 38 on, the read of channel 0 is
+enabled: the channel holds "hello", and there is room for the read's notice
+(checked at `u1`; draining output does not change the notices). -/
+theorem idle_read_enabled (k : Nat) : workEnabled config (idleStates (38 + k)) (.read 0) := by
+  rw [idle_state]
+  unfold workEnabled
+  refine ⟨(fun h => by cases h), .read 0 data.length,
+    readData { u1 with output := u1.output.drop k } (ch u1) data.length, rfl, ?_⟩
+  exact .read _ (ch u1) data.length none data []
+    (by unfold noticeRoom; change u1.notices.length < config.noticeLimit; decide +kernel)
+    rfl rfl ⟨by decide +kernel, le_refl _⟩
+
+/-- RFC 4254 section 5.2: the run that never reads channel 0 is a run of the
+spec but not a conforming one. `Work.read 0` is enabled at every index from
+38 on and no read is ever taken, so the fairness half of `ConformingRun`
+fails. -/
+theorem idle_not_conforming :
+    Run config idleStates idleInputs idleObservations ∧
+    bufferFull config (idleStates 38) = true ∧
+    ¬ ConformingRun config idleStates idleInputs idleObservations := by
+  refine ⟨⟨rfl, idle_transition⟩, ?_, ?_⟩
+  · rw [show (38 : Nat) = 38 + 0 from rfl, idle_state 0, List.drop_zero, output_self u1]
+    exact full_waits.2.1
+  · rintro ⟨_, fair⟩
+    obtain ⟨n, start, work, _⟩ :=
+      fair (.read 0) 38 fun after => ⟨38 + after, by omega, by omega, idle_read_enabled after⟩
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le start
+    have input : idleInputs (38 + k) = .drainTransport := by
+      simp [idleInputs, show ¬38 + k < 37 by omega, show ¬38 + k = 37 by omega]
+    rw [input] at work
+    cases work
+
 #print axioms read_transition
 #print axioms conforming_read
 #print axioms notices_drain_read
 #print axioms read_wait_witness
 #print axioms read_wait_ends
+#print axioms idle_not_conforming
 
 end SshSpec.Satisfiable.Session
