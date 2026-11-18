@@ -251,6 +251,23 @@ theorem snapshot_member_loop_work {capacity : Usize} {source query : Slice U8} {
     · exact .inr (inSourceOrder _ _ _ _ foundB foundA later (by omega))
   exact JoseIndexedAgreement.translated_member_loop_work doc fits source query chain spellings disjoint
 
+theorem snapshot_ascii_agreement {capacity : Usize} {source : Slice U8} {limits : Limits}
+    {doc : indexed.IndexedObject capacity} {root cursor children}
+    (parsed : indexed.object capacity source limits = ok (.Ok doc))
+    (rootFound : nodeAt doc 0#usize = some root) (object : root.kind = .Object)
+    (first : Node.first_child root = ok cursor) (chain : SiblingChain doc cursor children)
+    (childrenAtRoot : ∀ entry ∈ children, entry.1.val ≠ 0 ∧ nodeAt doc entry.1 = some entry.2 ∧
+      entry.2.parent = 0#usize)
+    (unique : (children.map fun entry => spanText source entry.2.name).Nodup) :
+    AsciiJsonAgreement (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity) doc source
+      (children.map fun entry => (spanText source entry.2.name, headerValue doc source entry.1))
+      (headerValue doc source) := by
+  have names := snapshot_member_spans parsed rootFound object childrenAtRoot
+  exact indexed_ascii_agreement doc (snapshot_lexemes parsed).1 source
+    (fun node => spanText source node.name) (headerValue doc source) rootFound first chain
+    (fun entry present => ⟨(names entry present).1, (names entry present).2.1⟩)
+    (fun entry present => (names entry present).2.2) unique (snapshot_string_values parsed)
+
 /-- Given the occupied root chain, the translated decoder recovers the
 public key and optional private seed from the original JWK bytes. -/
 theorem snapshot_jwk_complete {capacity : Usize} {source : Slice U8} {limits : Limits}
@@ -266,14 +283,9 @@ theorem snapshot_jwk_complete {capacity : Usize} {source : Slice U8} {limits : L
       (children.map fun entry => (spanText source entry.2.name, headerValue doc source entry.1)) raw seed) :
     ∃ key, jwk.decode_jwk capacity source limits = ok (.Ok key) ∧ key.public.x.val = raw ∧
       key.d.map Array.val = seed := by
-  have names := snapshot_member_spans parsed rootFound object childrenAtRoot
-  have fits := (snapshot_lexemes parsed).1
-  have strings := snapshot_string_values parsed
-  have agreement := indexed_ascii_agreement doc fits source
-    (fun node => spanText source node.name) (headerValue doc source) rootFound first chain
-    (fun entry present => ⟨(names entry present).1, (names entry present).2.1⟩)
-    (fun entry present => (names entry present).2.2) unique strings
-  have copies := translated_indexed_jwk_copies doc fits source _ strings
+  have agreement := snapshot_ascii_agreement parsed rootFound object first chain childrenAtRoot unique
+  have copies := translated_indexed_jwk_copies doc (snapshot_lexemes parsed).1 source _
+    (snapshot_string_values parsed)
   exact translated_decode_jwk_of_ascii_agreement capacity source limits _
     ⟨doc, headerValue doc source, parsed, agreement, copies⟩ shared_decodes64 raw seed grammar
 

@@ -42,3 +42,4 @@ package joseProto where
 @[default_target] lean_lib JoseNumericDate
 @[default_target] lean_lib JoseNumericDateExamples
 @[default_target] lean_lib JoseDecodedClaims
+@[default_target] lean_lib JoseJwkSound

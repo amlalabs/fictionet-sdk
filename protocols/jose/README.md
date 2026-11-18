@@ -56,3 +56,8 @@ Member names occupy disjoint source spans. Given a complete sibling chain,
 its translated lookup visits and ASCII comparator entries together use at
 most one check per source byte plus the final check. Each successful JSON
 parse also has fewer outer structural steps than source bytes.
+
+Given the occupied root chain, the translated JWK decoder accepts exactly
+the interface grammar and returns its public key and optional seed. Each
+successful key copy preserves the decoded ASCII spelling, and the shared
+base64url decoder relates that spelling to the 32 returned bytes.
