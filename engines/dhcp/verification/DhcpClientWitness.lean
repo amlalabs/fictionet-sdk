@@ -273,7 +273,9 @@ theorem discover_offer (enc : Dhcp.Interface.Encoder) :
       (impl enc).Reachable exampleClient exampleEntropy st3 ∧ (impl enc).view st3 = w3 ∧
       (impl enc).receive offerPayload = some offerMessage ∧
       (impl enc).step exampleEntropy st3 (.receive offerMessage) = (.consumed, st4) ∧
-      (impl enc).Reachable exampleClient exampleEntropy st4 ∧ (impl enc).view st4 = w4 := by
+      (impl enc).Reachable exampleClient exampleEntropy st4 ∧ (impl enc).view st4 = w4 ∧
+      ∃ s4 acts os, st4 = some s4 ∧ Reached Examples.readSlice exampleClient exampleEntropy s4 w4
+        acts os := by
   have hs := (Examples.example_supported enc).2
   have h0 := DhcpEngineSpec.Interface.Client.Reachable.start (impl := impl enc)
     (c := exampleClient) (r := exampleEntropy)
@@ -303,7 +305,7 @@ theorem discover_offer (enc : Dhcp.Interface.Encoder) :
   rw [hv3] at hr3
   -- 4. The OFFER.
   obtain ⟨hconf, hwire⟩ := offer_conforms
-  obtain ⟨o4, s4, he4, ht4, -, hreach4⟩ := advance hs hr3 hreach3 (x := .receive offerMessage)
+  obtain ⟨o4, s4, he4, ht4, hr4, hreach4⟩ := advance hs hr3 hreach3 (x := .receive offerMessage)
     (within_of (by decide))
     ⟨offerPayload, offerWire, DhcpEngineSpec.Interface.Deliverable.of_conforms hconf, hwire⟩
     ⟨_, _, receive_enabled⟩
@@ -313,7 +315,234 @@ theorem discover_offer (enc : Dhcp.Interface.Encoder) :
     exact receive_conforming _ _ _ (fits_usize (decode_length hrd).2) hconf hwire
   rw [hst0]
   exact ⟨some s1, some s2, some s3, some s4, x', he1, hreach1, hv1, he2, hreach2, hv2, he3, hx',
-    hreach3, hv3, hrecv, he4, hreach4, hv4⟩
+    hreach3, hv3, hrecv, he4, hreach4, hv4, s4, _, _, rfl, hv4 ▸ hr4⟩
+
+/-! ## On to BOUND (brief witness run 1)
+
+From `w4`: drain the DHCPREQUEST (`w5`), receive the server's DHCPACK
+from concrete payload bytes (`w6`: the candidate lease, its address
+check queued), drain the address check (`w7`), probe the address Clear
+(`w8`: BOUND, with the lease, a notice and an ARP announcement queued),
+and drain both (`w9`, `w10`). -/
+
+section Generic
+
+variable {c : DhcpEngineSpec.ClientConfig} {r : DhcpEngineSpec.Entropy}
+
+/-- A drain from a state whose queue starts with `o`, quiet after it, is
+the drain of `o`, and nothing else. -/
+theorem drain_gen {s : ClientState} {o : DhcpEngineSpec.ClientOutput}
+    {rest : List DhcpEngineSpec.ClientOutput} (hd : s.outputs = o :: rest)
+    (hq : DhcpEngineSpec.timerKind c { s with outputs := rest } = none) :
+    ClientTransition c r s .drain (.output (some o)) { s with outputs := rest } ∧
+    ∀ ob t, ClientTransition c r s .drain ob t →
+      ob = .output (some o) ∧ t = { s with outputs := rest } := by
+  refine ⟨.step (.drain _ _ _ hd) (.done _ hq), fun ob t h => ?_⟩
+  obtain ⟨op, hp⟩ := h
+  cases op with
+  | drainEmpty he => rw [hd] at he; cases he
+  | drain x rest' he =>
+    rw [hd] at he
+    simp only [List.cons.injEq] at he
+    obtain ⟨rfl, rfl⟩ := he
+    exact ⟨rfl, Settled.pump_eq (Or.inl hq) hp⟩
+
+end Generic
+
+/-- The server's DHCPACK on the wire (`Satisfiable.ackPayload`). -/
+def ackWire : Dhcp.Message :=
+  ((Dhcp.decode DhcpEngineSpec.Satisfiable.ackPayload).toOption.getD
+    ⟨Dhcp.Examples.discoverMessage, [], []⟩).msg
+
+theorem ack_conforms :
+    Dhcp.Conforms DhcpEngineSpec.Satisfiable.ackPayload ackWire ∧
+    DhcpEngineSpec.Interface.ofWire ackWire = some DhcpEngineSpec.Satisfiable.ackMessage := by
+  refine ⟨⟨(Dhcp.decode DhcpEngineSpec.Satisfiable.ackPayload).toOption.getD
+    ⟨Dhcp.Examples.discoverMessage, [], []⟩, ?_, rfl, ?_⟩, ?_⟩
+  · with_unfolding_all rfl
+  · decide +kernel
+  · decide +kernel
+
+/-- After the DHCPREQUEST is drained. -/
+def w5 : ClientState := { w4 with outputs := [] }
+
+/-- The lease the ACK gives. -/
+def l6 : DhcpEngineSpec.Lease :=
+  (DhcpEngineSpec.leaseFrom w5.requestAt DhcpEngineSpec.Satisfiable.ackMessage).getD
+    DhcpEngineSpec.Satisfiable.savedLease
+
+/-- The ACK is taken: the candidate lease, its address check queued. -/
+def w6 : ClientState :=
+  DhcpEngineSpec.acceptAck exampleClient exampleEntropy w5 DhcpEngineSpec.Satisfiable.ackMessage l6
+
+/-- After the address check is drained. -/
+def w7 : ClientState := { w6 with outputs := [] }
+
+/-- The candidate being checked. -/
+def x7 : DhcpEngineSpec.Candidate := w7.candidate.getD ⟨l6⟩
+
+/-- The address is clear: BOUND. -/
+def w8 : ClientState := DhcpEngineSpec.bindClient exampleClient w7 x7.lease
+
+/-- After the first notice is drained. -/
+def w9 : ClientState := { w8 with outputs := w8.outputs.drop 1 }
+
+/-- After the ARP announcement is drained. -/
+def w10 : ClientState := { w8 with outputs := [] }
+
+/-- The address the ACK offers, 192.0.2.10. -/
+def offered : Dhcp.IPv4 := 0xc000020a
+
+theorem w4_drain : ∃ d, w4.outputs = [.send d] ∧ d.message.msgType = .request ∧
+    DhcpEngineSpec.timerKind exampleClient { w4 with outputs := [] } = none :=
+  ⟨_, rfl, by decide, by decide⟩
+theorem w5_quiet : DhcpEngineSpec.timerKind exampleClient w5 = none := by decide
+theorem w5_room : DhcpEngineSpec.ClientRoom exampleClient w5 := by decide
+theorem w5_phase : w5.phase = .requesting := by decide
+theorem ack_lease : DhcpEngineSpec.leaseFrom w5.requestAt DhcpEngineSpec.Satisfiable.ackMessage =
+    some l6 := by decide
+theorem w6_quiet : DhcpEngineSpec.timerKind exampleClient w6 = none := by decide
+theorem w6_drain : ∃ s h, w6.outputs = [.checkAddress offered s h] ∧
+    DhcpEngineSpec.timerKind exampleClient { w6 with outputs := [] } = none :=
+  ⟨_, _, rfl, by decide⟩
+theorem w7_quiet : DhcpEngineSpec.timerKind exampleClient w7 = none := by decide
+theorem w7_candidate : w7.candidate = some x7 := by decide
+theorem x7_address : x7.lease.configuration.address = offered := by decide
+theorem w7_room : DhcpEngineSpec.ClientOutputRoom exampleClient w7 := by decide
+theorem w8_quiet : DhcpEngineSpec.timerKind exampleClient w8 = none := by decide
+theorem w8_phase : w8.phase = .bound ∧ w8.lease = some x7.lease := by decide
+theorem w8_drain : ∃ n h, w8.outputs = [.notice n, .announceAddress offered h] ∧
+    DhcpEngineSpec.timerKind exampleClient { w8 with outputs := [.announceAddress offered h] } =
+      none ∧
+    DhcpEngineSpec.timerKind exampleClient { w8 with outputs := [] } = none :=
+  ⟨_, _, rfl, by decide, by decide⟩
+
+theorem ack_enabled : ClientTransition exampleClient exampleEntropy w5
+    (.receive DhcpEngineSpec.Satisfiable.ackMessage) .consumed w6 :=
+  .step (.receive (.done _ w5_quiet) w5_room
+    (.ack _ _ _ (by decide) (by decide) (by decide) (by decide) ack_lease)) (.done _ w6_quiet)
+
+theorem ack_only {o : ClientObservation} {t : ClientState}
+    (h : ClientTransition exampleClient exampleEntropy w5
+      (.receive DhcpEngineSpec.Satisfiable.ackMessage) o t) :
+    o = .consumed ∧ t = w6 := by
+  obtain ⟨op, hp⟩ := h
+  cases op with
+  | receive hp0 _ hin =>
+    rw [pump_quiet w5_quiet hp0] at hin
+    have hact : DhcpEngineSpec.actionable exampleClient w5
+        DhcpEngineSpec.Satisfiable.ackMessage = true := by decide
+    cases hin with
+    | discard ha => rw [hact] at ha; cases ha
+    | offer _ hph => rw [w5_phase] at hph; cases hph
+    | inform _ hph => rw [w5_phase] at hph; cases hph
+    | nak _ _ _ hty => cases hty
+    | ack l _ _ _ _ hl =>
+      rw [ack_lease] at hl
+      cases hl
+      exact ⟨rfl, pump_quiet w6_quiet hp⟩
+  | fullReceive hp0 hnr =>
+    rw [pump_quiet w5_quiet hp0] at hnr
+    exact absurd w5_room hnr
+
+theorem probe_enabled : ClientTransition exampleClient exampleEntropy w7
+    (.probe offered .clear) .consumed w8 :=
+  .step (.clear (.done _ w7_quiet) w7_candidate x7_address w7_room) (.done _ w8_quiet)
+
+theorem probe_only {o : ClientObservation} {t : ClientState}
+    (h : ClientTransition exampleClient exampleEntropy w7 (.probe offered .clear) o t) :
+    o = .consumed ∧ t = w8 := by
+  obtain ⟨op, hp⟩ := h
+  cases op with
+  | clear hp0 hc _ _ =>
+    obtain rfl := pump_quiet w7_quiet hp0
+    rw [w7_candidate] at hc
+    cases hc
+    exact ⟨rfl, pump_quiet w8_quiet hp⟩
+  | fullProbe hp0 _ _ hnr =>
+    rw [pump_quiet w7_quiet hp0] at hnr
+    exact absurd w7_room hnr
+  | staleProbe hp0 hall =>
+    rw [pump_quiet w7_quiet hp0] at hall
+    exact absurd x7_address (hall x7 w7_candidate)
+
+/-- Witness run 1: from a new client to BOUND. After `discover_offer`,
+drain the DHCPREQUEST, receive the server's DHCPACK from its payload,
+drain the address check, probe the address Clear, and drain the notice
+and the ARP announcement. Every state is reachable with its named view;
+the end state is BOUND with the lease and an empty queue. -/
+theorem lease_bound (enc : Dhcp.Interface.Encoder) :
+    ∃ st4 st5 st6 st7 st8 st9 st10 y s h n h',
+      (impl enc).Reachable exampleClient exampleEntropy st4 ∧ (impl enc).view st4 = w4 ∧
+      (impl enc).step exampleEntropy st4 .drain = (.output (some (.send y)), st5) ∧
+      y.message.msgType = .request ∧
+      (impl enc).Reachable exampleClient exampleEntropy st5 ∧ (impl enc).view st5 = w5 ∧
+      (impl enc).receive DhcpEngineSpec.Satisfiable.ackPayload =
+        some DhcpEngineSpec.Satisfiable.ackMessage ∧
+      (impl enc).step exampleEntropy st5 (.receive DhcpEngineSpec.Satisfiable.ackMessage) =
+        (.consumed, st6) ∧
+      (impl enc).Reachable exampleClient exampleEntropy st6 ∧ (impl enc).view st6 = w6 ∧
+      (impl enc).step exampleEntropy st6 .drain =
+        (.output (some (.checkAddress offered s h)), st7) ∧
+      (impl enc).Reachable exampleClient exampleEntropy st7 ∧ (impl enc).view st7 = w7 ∧
+      (impl enc).step exampleEntropy st7 (.probe offered .clear) = (.consumed, st8) ∧
+      (impl enc).Reachable exampleClient exampleEntropy st8 ∧ (impl enc).view st8 = w8 ∧
+      (impl enc).step exampleEntropy st8 .drain = (.output (some (.notice n)), st9) ∧
+      (impl enc).Reachable exampleClient exampleEntropy st9 ∧
+      (impl enc).step exampleEntropy st9 .drain =
+        (.output (some (.announceAddress offered h')), st10) ∧
+      (impl enc).Reachable exampleClient exampleEntropy st10 ∧ (impl enc).view st10 = w10 ∧
+      w10.phase = .bound ∧ w10.lease = some x7.lease ∧ w10.outputs = [] := by
+  have hs := (Examples.example_supported enc).2
+  obtain ⟨-, -, -, st4, -, -, -, -, -, -, -, -, -, -, -, -, -, hreach4, hv4, s4, acts4, os4, rfl,
+    hr4⟩ := discover_offer enc
+  -- 5. The DHCPREQUEST.
+  obtain ⟨y, hy, hyk, hq5⟩ := w4_drain
+  have hd5 := drain_gen (r := exampleEntropy) hy hq5
+  obtain ⟨o5, s5, he5, ht5, hr5, hreach5⟩ := advance hs hr4 hreach4 (x := .drain)
+    (within_of (by decide)) trivial ⟨_, _, hd5.1⟩
+  obtain ⟨rfl, hv5⟩ := hd5.2 _ _ ht5
+  rw [hv5] at hr5
+  -- 6. The DHCPACK.
+  obtain ⟨hconf, hwire⟩ := ack_conforms
+  obtain ⟨o6, s6, he6, ht6, hr6, hreach6⟩ := advance hs hr5 hreach5
+    (x := .receive DhcpEngineSpec.Satisfiable.ackMessage) (within_of (by decide))
+    ⟨_, ackWire, DhcpEngineSpec.Interface.Deliverable.of_conforms hconf, hwire⟩
+    ⟨_, _, ack_enabled⟩
+  obtain ⟨rfl, hv6⟩ := ack_only ht6
+  rw [hv6] at hr6
+  have hrecv : (impl enc).receive DhcpEngineSpec.Satisfiable.ackPayload =
+      some DhcpEngineSpec.Satisfiable.ackMessage := by
+    obtain ⟨rd, hrd, -, -⟩ := id hconf
+    exact receive_conforming _ _ _ (fits_usize (decode_length hrd).2) hconf hwire
+  -- 7. The address check.
+  obtain ⟨sa, ha, hc7, hq7⟩ := w6_drain
+  have hd7 := drain_gen (r := exampleEntropy) hc7 hq7
+  obtain ⟨o7, s7, he7, ht7, hr7, hreach7⟩ := advance hs hr6 hreach6 (x := .drain)
+    (within_of (by decide)) trivial ⟨_, _, hd7.1⟩
+  obtain ⟨rfl, hv7⟩ := hd7.2 _ _ ht7
+  rw [hv7] at hr7
+  -- 8. The probe.
+  obtain ⟨o8, s8, he8, ht8, hr8, hreach8⟩ := advance hs hr7 hreach7 (x := .probe offered .clear)
+    (within_of (by decide)) trivial ⟨_, _, probe_enabled⟩
+  obtain ⟨rfl, hv8⟩ := probe_only ht8
+  rw [hv8] at hr8
+  -- 9 and 10. The notice and the announcement.
+  obtain ⟨n, h', hn8, hq9, hq10⟩ := w8_drain
+  have hd9 := drain_gen (r := exampleEntropy) hn8 hq9
+  obtain ⟨o9, s9, he9, ht9, hr9, hreach9⟩ := advance hs hr8 hreach8 (x := .drain)
+    (within_of (by decide)) trivial ⟨_, _, hd9.1⟩
+  obtain ⟨rfl, hv9⟩ := hd9.2 _ _ ht9
+  rw [hv9] at hr9
+  have hd10 := drain_gen (r := exampleEntropy) (s := { w8 with outputs := [.announceAddress offered h'] })
+    rfl hq10
+  obtain ⟨o10, s10, he10, ht10, -, hreach10⟩ := advance hs hr9 hreach9 (x := .drain)
+    (within_of (show w8.now + 0 ≤ limit ∧ w8.entropyIndex ≤ limit ∧ w8.tries ≤ limit by decide))
+    trivial ⟨_, _, hd10.1⟩
+  obtain ⟨rfl, hv10⟩ := hd10.2 _ _ ht10
+  exact ⟨some s4, some s5, some s6, some s7, some s8, some s9, some s10, y, sa, ha, n, h',
+    hreach4, hv4, he5, hyk, hreach5, hv5, hrecv, he6, hreach6, hv6, he7, hreach7, hv7, he8,
+    hreach8, hv8, he9, hreach9, he10, hreach10, hv10, w8_phase.1, w8_phase.2, rfl⟩
 
 end Witness
 
@@ -321,3 +550,4 @@ end DhcpClient
 
 #print axioms DhcpClient.Witness.offer_conforms
 #print axioms DhcpClient.Witness.discover_offer
+#print axioms DhcpClient.Witness.lease_bound
