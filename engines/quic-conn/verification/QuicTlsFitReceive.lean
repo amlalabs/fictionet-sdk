@@ -108,7 +108,8 @@ theorem rx_routable (bytes : List UInt8) (short : bytes.length ≤ 1197) :
 
 theorem rx_room (bytes : List UInt8) : ¬ ReceiveFull rxServer (rxPacket bytes) := by
   intro full
-  rcases full with ⟨n, _, owed⟩ | ⟨_, _, flight⟩ | ⟨carries, _⟩ | responses | ⟨unknown, _⟩
+  rcases full with ecn | ⟨n, _, owed⟩ | ⟨_, _, flight⟩ | ⟨carries, _⟩ | responses | ⟨unknown, _⟩
+  · simp [EcnFull, rxPacket] at ecn
   · exact owed (by simp [rxServer, initial])
   · simp [rxServer, initial, rxConfig] at flight
   · simp [CarriesStreamFrame, rxPacket] at carries
@@ -574,7 +575,7 @@ theorem crypto_counterexample_reached (p : Packet) (space : p.space = .initial)
     (data : List UInt8) (size : data.length = 4096) :
     (∃ out t, FrameStep (rxReceived (List.replicate 100 0)) p (.crypto 200 data) out t) ∧
     ¬ FrameFail (rxReceived (List.replicate 100 0)) p (.crypto 200 data) .cryptoBuffer := by
-  have r0 : Reachable rxServer := .start rxConfig_valid (by simp [InitialChoice])
+  have r0 : Reachable rxServer := .start rxConfig_valid (by simp [InitialChoice]) (fun h => by cases h)
   have reached := Reachable.step r0 (rx_receive (List.replicate 100 0) (by simp))
   obtain ⟨-, -, level, crypto⟩ := rxReceived_fields (List.replicate 100 0)
   refine crypto_counterexample (sp := .initial) reached ?_ ?_ space ?_ ?_ ?_ data size
@@ -952,7 +953,7 @@ theorem hello_delivered_all :
       ((rxDelivered (Tls.handshakeG.enc helloMsg)).crypto .initial).delivered =
         (rxDelivered (Tls.handshakeG.enc helloMsg)).receiveHigh .initial ∧
       0 < (rxDelivered (Tls.handshakeG.enc helloMsg)).receiveHigh .initial := by
-  have r0 : Reachable rxServer := .start rxConfig_valid (by simp [InitialChoice])
+  have r0 : Reachable rxServer := .start rxConfig_valid (by simp [InitialChoice]) (fun h => by cases h)
   have r1 := Reachable.step r0 (rx_receive _ helloMsg_short)
   have r2 := Reachable.step r1 (rx_read (Tls.handshakeG.enc helloMsg))
   refine ⟨.step r2 (rx_deliver _), ?_, ?_⟩

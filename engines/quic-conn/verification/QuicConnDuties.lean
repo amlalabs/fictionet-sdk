@@ -38,7 +38,9 @@ structure Trace where
   start : ∃ role aead config localId original peer token address validatedToken,
     (InitialChoice role localId original peer ∧ LocalValid config ∧
       (role = .client → config.originalVersion ∈ config.versions ∧
-        config.compatibleVersions.Sublist config.versions)) ∧
+        config.compatibleVersions.Sublist config.versions ∧
+        -- Engine choice (RFC 9000 sections 8.1.2, 8.1.3, 14.1): `Reachable.start`.
+        InitialTokenFits localId token)) ∧
     state 0 = initial role aead config localId original peer token address validatedToken
   valid : ∀ n, n < steps → Step (state n) (event n) (output n) (state (n + 1))
 
@@ -52,7 +54,8 @@ def Trace.run (tr : Trace) : Run where
   start := by
     obtain ⟨role, aead, config, localId, original, peer, token, address, validatedToken, ok, first⟩ :=
       tr.start
-    exact ⟨role, aead, config, localId, original, peer, token, address, validatedToken, ok,
+    exact ⟨role, aead, config, localId, original, peer, token, address, validatedToken,
+      ⟨ok.1, ok.2.1, fun c => ⟨(ok.2.2 c).1, (ok.2.2 c).2.1⟩⟩,
       by simpa using first⟩
   valid n := by
     by_cases lt : n < tr.steps
@@ -73,9 +76,9 @@ theorem Trace.run_state (tr : Trace) {n : Nat} (h : n ≤ tr.steps) : tr.run.sta
 theorem Trace.reachable (tr : Trace) {n : Nat} (h : n ≤ tr.steps) : Reachable (tr.state n) := by
   induction n with
   | zero =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, ⟨choice, valid, _⟩, first⟩ := tr.start
+      obtain ⟨_, _, _, _, _, _, _, _, _, ⟨choice, valid, client⟩, first⟩ := tr.start
       rw [first]
-      exact .start valid choice
+      exact .start valid choice fun c => (client c).2.2
   | succ n ih => exact .step (ih (by omega)) (tr.valid n (by omega))
 
 /-- The trace's step `k` and its successor are a `Step`. -/
@@ -494,6 +497,10 @@ inductive Duty where
   | token (token : List UInt8)
   /-- RFC 9000 section 13.3: a queued stream frame is sent. -/
   | stream (frame : Frame)
+  /-- RFC 9000 sections 13.1 and 13.2.1: a received packet's frames are processed,
+  so that it can be acknowledged in time. Owner: the streams layer, which answers
+  each packet with `.streamProcessed`. -/
+  | process (space : Space) (number : Nat)
 
 /-- RFC 9000 sections 10.2, 12.2, 13.2.1; RFC 9001 sections 4.1.2, 4.1.3; RFC
 9002 section 6.2.4: the duties whose instant the RFC fixes. The others (the
@@ -530,6 +537,7 @@ def Due (s : Machine) : Duty → Prop
   | .announce sequence => Live s.phase ∧ s.localQueue sequence = true
   | .token token => Live s.phase ∧ token ∈ s.tokenQueue
   | .stream frame => Live s.phase ∧ frame ∈ s.streamQueue
+  | .process space number => Live s.phase ∧ (space, number) ∈ s.pendingStreamPackets
 
 /-- A transmitted packet of `space` whose frames and header satisfy `ok`. -/
 def Sends (space : Space) (ok : List Frame → Header → Prop) (e : Event) (out : List Effect) : Prop :=
@@ -560,6 +568,7 @@ def Meets (s : Machine) : Duty → Event → List Effect → Prop
       (fun fr _ => ∃ r c t, Frame.newConnectionId sequence r c t ∈ fr) e out
   | .token token, e, out => Sends .application (fun fr _ => Frame.newToken token ∈ fr) e out
   | .stream frame, e, out => Sends .application (fun fr _ => frame ∈ fr) e out
+  | .process space number, e, _ => ∃ result, e = .streamProcessed space number result
 
 /-- Some step of the connection meets the duty now. -/
 def Enabled (s : Machine) (d : Duty) : Prop := ∃ e out t, Step s e out t ∧ Meets s d e out
@@ -1071,39 +1080,19 @@ theorem too_small_no_transmit (live : Live s.phase) (small : s.pathTooSmall head
 
 /-- RFC 9000 section 13.1: "A packet MUST NOT be acknowledged until ... all
 frames contained in the packet have been processed. For STREAM frames, this
-means the data has been enqueued". `TruthfulAck` also has every ACK cover the
-largest number received (section 19.3 says only that Largest Acknowledged "is
-usually the largest packet number that the peer has received"). So while the
-largest received packet of a space waits for the stream engine, no ACK frame of
-that space can be sent. -/
-theorem pending_largest_no_ack (largestAt : s.largestReceived space = some largest)
-    (pending : (space, largest) ∈ s.pendingStreamPackets) :
-    ¬ SendFrame s space address (.ack top delay first ranges ecn) := by
-  intro ok
-  obtain ⟨_, _, ⟨_, _, notPending, covers⟩, _⟩ := ok
-  exact notPending largest (covers largest largestAt) pending
+means the data has been enqueued". No ACK frame the connection may send covers a
+packet that waits for the stream engine. -/
+theorem pending_not_acknowledged (pending : (space, n) ∈ s.pendingStreamPackets)
+    (ok : SendFrame s space address (.ack top delay first ranges ecn)) :
+    ¬ Covers (AckIntervals top first ranges) n := by
+  intro covers
+  exact (ok.2.2.1.2 n covers).2 pending
 
-/-- The consequence: a live connection that owes any acknowledgment in a space
-transmits nothing in that space while the largest received packet there waits
-for the stream engine (`noAckLoop`, `ackOnly`, `ackPiggyback` put an ACK frame in
-every live packet of a space that owes one). -/
-theorem pending_largest_no_transmit (live : Live s.phase)
-    (largestAt : s.largestReceived space = some largest)
-    (pending : (space, largest) ∈ s.pendingStreamPackets)
-    (owed : s.ackOwed space n = some d)
-    (h : Step s (.send space number bytes header frames) out t) :
-    Effect.transmit space number bytes header frames ∉ out := by
-  intro tx
-  cases h with
-  | send _ _ _ _ _ _ _ _ _ framesValid _ _ _ _ _ _ _ ackOnly ackPiggyback =>
-      have frame : ∃ top delay first ranges ecn, Frame.ack top delay first ranges ecn ∈ frames := by
-        cases e : frames.any Eliciting
-        · exact ackOnly live e
-        · exact ackPiggyback live e ⟨n, d, owed⟩
-      obtain ⟨top, delay, first, ranges, ecn, mem⟩ := frame
-      exact pending_largest_no_ack largestAt pending (framesValid _ mem)
-  | exhaust => simp at tx
-  | keysExhausted => simp at tx
+/-- RFC 9000 sections 13.1 and 13.2.1: a packet waiting for the stream engine
+can always be processed now (`Step.streamProcessed`). With `Urgent`, the clock
+never moves while one waits. -/
+theorem process_enabled (due : Due s (.process space number)) : Enabled s (.process space number) :=
+  ⟨_, _, _, .streamProcessed due.1 due.2, ⟨.ok (), rfl⟩⟩
 
 /-! ## Conformance entry points -/
 
@@ -1172,5 +1161,5 @@ end QuicConnSpec
 #print axioms QuicConnSpec.unacked_unencodable_no_transmit
 #print axioms QuicConnSpec.version_unknown_no_transmit
 #print axioms QuicConnSpec.too_small_no_transmit
-#print axioms QuicConnSpec.pending_largest_no_ack
-#print axioms QuicConnSpec.pending_largest_no_transmit
+#print axioms QuicConnSpec.pending_not_acknowledged
+#print axioms QuicConnSpec.process_enabled

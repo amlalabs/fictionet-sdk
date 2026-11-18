@@ -13,7 +13,7 @@ responses still require their own admission and retirement policies.
 
 The token bound below covers an accepted Retry token. Trusted setup can
 provide an arbitrary token from an earlier connection; later peer input can
-only replace it with a token fitting the configured UDP receive limit.
+only replace it with a token an Initial packet carries (`InitialTokenFits`).
 -/
 
 namespace QuicConnSpec
@@ -202,15 +202,16 @@ private theorem apply_generation_token_same (s : Machine) (p : Packet) :
   · rfl
   · split <;> rfl
 
-/-- A step retains the prior token or replaces it with one inside the receive limit. -/
+/-- A step retains the prior token or replaces it with one an Initial packet carries
+(`InitialTokenFits`, at most 1200 bytes). -/
 theorem step_token_bound {s t : Machine} {event : Event} {out : List Effect}
-    (step : Step s event out t) : t.token.length ≤ max s.token.length s.config.maxUdpPayload := by
+    (step : Step s event out t) : t.token.length ≤ max s.token.length 1200 := by
   cases step <;> try exact Nat.le_max_left _ _
   case receive frames _ _ =>
     have same := (frames_token_same frames).trans (apply_generation_token_same _ _)
     simp only [creditNew, observePath]
     split <;> simpa only [recordReceive, discard, same] using
-      (Nat.le_max_left s.token.length s.config.maxUdpPayload)
+      (Nat.le_max_left s.token.length 1200)
   case send =>
     rw [record_send_token_same]
     exact Nat.le_max_left _ _
@@ -220,23 +221,158 @@ theorem step_token_bound {s t : Machine} {event : Event} {out : List Effect}
   case lost =>
     rw [lose_token_same]
     exact Nat.le_max_left _ _
-  case retry => exact Nat.le_trans (by assumption : _ ≤ s.config.maxUdpPayload) (Nat.le_max_right _ _)
+  case retry =>
+    have := (initial_token_fits_iff _ _).1 ‹InitialTokenFits _ _›
+    exact Nat.le_trans (show _ ≤ 1200 by dsimp only; omega) (Nat.le_max_right _ _)
 
-/-- Across every input sequence, token storage stays inside trusted setup or the initial
-configuration's UDP receive limit. -/
+/-- Across every input sequence, token storage stays inside trusted setup or
+1200 bytes (`InitialTokenFits`). -/
 theorem run_token_bound (run : Run) (n : Nat) :
     (run.state n).token.length ≤
-      max (run.state 0).token.length (run.state 0).config.maxUdpPayload := by
+      max (run.state 0).token.length 1200 := by
   induction n with
   | zero => exact Nat.le_max_left _ _
   | succ n ih =>
     rcases run.valid n with step | ⟨_, same, _⟩
     · have bounded := step_token_bound step
-      rw [run_config run n] at bounded
       exact Nat.le_trans bounded (Nat.max_le_of_le_of_le ih (Nat.le_max_right _ _))
     · rw [same]
       exact ih
 
+/-! ## Fields only the start, a Retry and a processed packet write
+
+The local connection ID, the role and the ECN counts. -/
+
+/-- The fields `token_fits` and `ecn_counts_fit` read. -/
+private def Kept (s t : Machine) : Prop :=
+  t.localId = s.localId ∧ t.role = s.role ∧ t.ecnCounts = s.ecnCounts ∧ t.token = s.token
+
+private theorem Kept.trans {a b c : Machine} (h : Kept b c) (g : Kept a b) : Kept a c :=
+  ⟨h.1.trans g.1, h.2.1.trans g.2.1, h.2.2.1.trans g.2.2.1, h.2.2.2.trans g.2.2.2⟩
+
+private theorem frame_kept {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) : Kept s t := by
+  cases step <;> exact ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem frames_kept {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (steps : Frames s p frames (.ok out t)) : Kept s t := by
+  generalize result : Outcome.ok out t = outcome at steps
+  induction steps generalizing out t with
+  | nil => cases result; exact ⟨rfl, rfl, rfl, rfl⟩
+  | stop => cases result; exact ⟨rfl, rfl, rfl, rfl⟩
+  | cons _ step _ ih =>
+    cases result
+    exact (ih rfl).trans (frame_kept step)
+  | later => cases result
+  | fail => cases result
+
+private theorem acknowledge_kept (s : Machine) (space : Space) (frames : List Frame) :
+    Kept s (acknowledge s space frames) := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => exact ⟨rfl, rfl, rfl, rfl⟩
+  | cons f frames ih =>
+    have same := ih (acknowledgeFrame s space f)
+    refine same.trans ?_
+    cases f <;> exact ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem lose_kept (s : Machine) (record : Sent) : Kept s (lose s record) := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => exact ⟨rfl, rfl, rfl, rfl⟩
+  | cons f frames ih =>
+    have same := ih (loseFrame s f)
+    refine same.trans ?_
+    cases f <;> exact ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem record_send_kept (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) :
+    Kept s (recordSend s space number bytes header frames) := by
+  have base : ∀ (address : Address) (s : Machine),
+      Kept s (frames.foldl (sendFrameState address) s) := by
+    intro address
+    induction frames with
+    | nil => intro s; exact ⟨rfl, rfl, rfl, rfl⟩
+    | cons f frames ih =>
+      intro s
+      refine (ih (sendFrameState address s f)).trans ?_
+      cases f <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  simp only [recordSend]
+  split <;> exact base _ _
+
+private theorem apply_generation_kept (s : Machine) (p : Packet) : Kept s (applyGeneration s p) := by
+  unfold applyGeneration
+  split
+  · exact ⟨rfl, rfl, rfl, rfl⟩
+  · split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- Every step keeps the four fields, except that a Retry replaces the token
+(`Step.retry`) and a processed packet raises an ECN count (`Step.receive`). -/
+private theorem step_kept {s t : Machine} {ev : Event} {out : List Effect}
+    (h : Step s ev out t) :
+    Kept s t ∨
+    (t.localId = s.localId ∧ t.role = s.role ∧ t.ecnCounts = s.ecnCounts ∧
+      InitialTokenFits s.localId t.token) ∨
+    (t.localId = s.localId ∧ t.role = s.role ∧ t.token = s.token ∧
+      ∃ p, ¬ EcnFull s p ∧
+        t.ecnCounts = setAt s.ecnCounts p.space (countEcn (s.ecnCounts p.space) p.ecn)) := by
+  cases h
+  case receive =>
+    have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
+    have capacity := ‹¬ ReceiveFull s _›
+    have k := (frames_kept frames).trans (apply_generation_kept s _)
+    refine .inr (.inr ⟨?_, ?_, ?_, _, fun full => capacity (.inl full), ?_⟩) <;>
+      simp only [creditNew, observePath] <;> split <;>
+      simp [recordReceive, discard, k.1, k.2.1, k.2.2.1, k.2.2.2]
+  case send => exact .inl (record_send_kept _ _ _ _ _ _)
+  case acked => exact .inl (acknowledge_kept _ _ _ |>.trans ⟨rfl, rfl, rfl, rfl⟩)
+  case lost => exact .inl (lose_kept _ _ |>.trans ⟨rfl, rfl, rfl, rfl⟩)
+  case retry => exact .inr (.inl ⟨rfl, rfl, rfl, ‹InitialTokenFits _ _›⟩)
+  all_goals exact .inl ⟨rfl, rfl, rfl, rfl⟩
+
+/-- RFC 9000 sections 8.1.2 and 14.1, engine choice `InitialTokenFits`: a client
+can always fit its token in an Initial packet. -/
+theorem token_fits {s : Machine} (r : Reachable s) (client : s.role = .client) :
+    InitialTokenFits s.localId s.token := by
+  induction r with
+  | start _ _ fits =>
+      simp only [initial] at client ⊢
+      simpa [client] using fits client
+  | step _ h ih =>
+      rcases step_kept h with k | ⟨id, role, -, fits⟩ | ⟨id, role, token, -⟩
+      · rw [k.1, k.2.2.2]; exact ih (k.2.1 ▸ client)
+      · rw [id]; exact fits
+      · rw [id, token]; exact ih (role ▸ client)
+
+/-- RFC 9000 sections 16 and 19.3.2: the ECN counts of every space fit their
+variable-length integers. -/
+def EcnFit (s : Machine) : Prop :=
+  ∀ space, (s.ecnCounts space).ect0 < 2^62 ∧ (s.ecnCounts space).ect1 < 2^62 ∧
+    (s.ecnCounts space).ce < 2^62
+
+/-- RFC 9000 section 19.3.2: every ECN count the connection holds fits its field. -/
+theorem ecn_counts_fit {s : Machine} (r : Reachable s) : EcnFit s := by
+  induction r with
+  | start => intro space; simp [initial]
+  | step _ h ih =>
+      rcases step_kept h with k | ⟨-, -, counts, -⟩ | ⟨-, -, -, p, room, counts⟩
+      · rw [EcnFit, k.2.2.1]; exact ih
+      · rw [EcnFit, counts]; exact ih
+      · intro space
+        rw [counts]
+        by_cases same : space = p.space
+        · subst same
+          have old := ih p.space
+          simp only [setAt_same]
+          unfold EcnFull at room
+          unfold countEcn
+          split <;> simp_all <;> omega
+        · rw [setAt_other _ _ _ _ same]
+          exact ih space
+
+#print axioms token_fits
+#print axioms ecn_counts_fit
 #print axioms acknowledge_control_nodup
 #print axioms acknowledgeFrame_completed
 #print axioms acknowledgeFrame_control_idempotent
