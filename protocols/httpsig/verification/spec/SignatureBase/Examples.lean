@@ -41,7 +41,7 @@ def demoRequest : Context :=
       scheme := some "HTTPS"
       path := some "/api/documents"
       query := some "tag=x&tag=y&empty="
-      queryParameters := some [("tag", "x"), ("tag", "y"), ("empty", "")] }
+      queryFormat := .form }
     headers := [("Signature-Key", octets " sig=jwt;jwt=\"placeholder\"\t"),
       ("Content-Digest", octets "sha-256=:AA==:"), ("Content-Type", octets "application/json")]
     trailers := [("Content-Digest", octets "sha-256=:BA==:")] } }
@@ -121,6 +121,29 @@ example : project noStructuredFields demoRequest ⟨[⟨"@query-param", [.name "
 
 example : signatureBase noStructuredFields demoRequest ⟨[⟨"@query-param", [.name "tag"]⟩], []⟩ =
     .error .unavailable := by cbv
+
+def formRequest : Request :=
+  { method := "GET", queryFormat := .form,
+    query := some ("var=this%20is%20a%20big%0Amultiline%20value&" ++
+      "bar=with+plus+whitespace&fa%C3%A7ade%22%3A%20=something") }
+
+example : queryValue formRequest ⟨"@query-param", [.name "var"]⟩ =
+    some "this%20is%20a%20big%0Amultiline%20value" := by cbv
+
+example : queryValue formRequest ⟨"@query-param", [.name "bar"]⟩ =
+    some "with%20plus%20whitespace" := by cbv
+
+example : queryValue formRequest ⟨"@query-param", [.name "fa%C3%A7ade%22%3A%20"]⟩ =
+    some "something" := by cbv
+
+example : queryValue formRequest ⟨"@query-param", [.name "missing"]⟩ = none := by cbv
+
+example : queryValue { formRequest with query := some "name=one&na%6De=two" }
+    ⟨"@query-param", [.name "name"]⟩ = none := by cbv
+
+example : encodedFormPairs (octets "&&bare&=a=b&plus=%2b+&invalid=%E2%82x%F0&bad=%+&bom=%EF%BB%BF") =
+    [("bare", ""), ("", "a%3Db"), ("plus", "%2B%20"), ("invalid", "%EF%BF%BDx%EF%BF%BD"),
+      ("bad", "%25%20"), ("bom", "%EF%BB%BF")] := by cbv
 
 def dictionaryContext : Context :=
   { target := {
