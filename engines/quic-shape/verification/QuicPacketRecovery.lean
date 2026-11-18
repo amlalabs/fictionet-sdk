@@ -126,6 +126,96 @@ theorem event_spec (before : SentStatuses) (after : PacketSpace) (position : Usi
 def events (before : SentStatuses) (after : PacketSpace) (start : Nat) : List Event :=
   (List.range' start (before.len.val - start)).filterMap (eventAt before after)
 
+private def StatusMatches (before : SentStatuses) (after : PacketSpace) (row : Nat) : Prop :=
+  before.acknowledged.val.getD row false = after.sent_acknowledged.val.getD row false ∧
+  before.outstanding.val.getD row false = after.sent_outstanding.val.getD row false
+
+@[step]
+private theorem same_status_spec (before : SentStatuses) (after : PacketSpace) (row : Usize)
+    (inside : row.val < 128) :
+    before.same_status after row ⦃ result => result = true ↔ StatusMatches before after row.val ⦄ := by
+  unfold SentStatuses.same_status StatusMatches
+  step as ⟨priorAck, pa⟩
+  step as ⟨afterAck, aa⟩
+  step as ⟨priorFlight, pf⟩
+  step as ⟨afterFlight, af⟩
+  rw [getD_read _ _ false _ inside pa, getD_read _ _ false _ inside aa,
+    getD_read _ _ false _ inside pf, getD_read _ _ false _ inside af]
+  simp
+
+private theorem group_unchanged (before : SentStatuses) (after : PacketSpace) (position : Usize)
+    (bounds : SnapshotBound before) (present : position.val < before.len.val) :
+    before.unchanged_group after position ⦃ skip => skip = true →
+      position.val + 8 ≤ before.len.val ∧
+        ∀ i, i < 8 → eventAt before after (position.val + i) = none ⦄ := by
+  have head := bounds.1
+  have cap := bounds.2.1
+  unfold SentStatuses.unchanged_group
+  rw [RECOVERY_GROUP, SENT_SLOTS]
+  step as ⟨left, leftEq⟩
+  split
+  · simp
+  · rename_i fits
+    have count : position.val + 8 ≤ before.len.val := by scalar_tac
+    step as ⟨total, totalEq⟩
+    step as ⟨row, rowMod⟩
+    step as ⟨last, lastEq⟩
+    split
+    · simp
+    · rename_i contiguous
+      have rowFits : row.val + 8 ≤ 128 := by scalar_tac
+      have rowEq : row.val = (before.head.val + position.val) % 128 := by scalar_tac
+      step with same_status_spec as ⟨b0, h0⟩
+      step as ⟨r1, e1⟩
+      step with same_status_spec as ⟨b1, h1⟩
+      step as ⟨r2, e2⟩
+      step with same_status_spec as ⟨b2, h2⟩
+      step as ⟨r3, e3⟩
+      step with same_status_spec as ⟨b3, h3⟩
+      step as ⟨r4, e4⟩
+      step with same_status_spec as ⟨b4, h4⟩
+      step as ⟨r5, e5⟩
+      step with same_status_spec as ⟨b5, h5⟩
+      step as ⟨r6, e6⟩
+      step with same_status_spec as ⟨b6, h6⟩
+      step as ⟨r7, e7⟩
+      step with same_status_spec as ⟨b7, h7⟩
+      simp only [Bool.and_eq_true]
+      rintro ⟨⟨⟨⟨⟨⟨⟨s0, s1⟩, s2⟩, s3⟩, s4⟩, s5⟩, s6⟩, s7⟩
+      refine ⟨count, fun i hi => ?_⟩
+      have same : StatusMatches before after (row.val + i) := by
+        interval_cases i
+        · simpa using h0.mp s0
+        · simpa only [e1] using h1.mp s1
+        · simpa only [e2] using h2.mp s2
+        · simpa only [e3] using h3.mp s3
+        · simpa only [e4] using h4.mp s4
+        · simpa only [e5] using h5.mp s5
+        · simpa only [e6] using h6.mp s6
+        · simpa only [e7] using h7.mp s7
+      have slot : (before.head.val + (position.val + i)) % 128 = row.val + i := by
+        rw [← Nat.add_assoc, ← Nat.mod_add_mod, ← rowEq, Nat.mod_eq_of_lt (by omega)]
+      obtain ⟨ack, flight⟩ := same
+      unfold eventAt verdictAt
+      rw [slot]
+      dsimp only
+      rw [← ack, ← flight]
+      cases before.acknowledged.val.getD (row.val + i) false <;>
+        cases before.outstanding.val.getD (row.val + i) false <;> rfl
+
+private theorem events_skip_unchanged (before : SentStatuses) (after : PacketSpace) (pos : Nat)
+    (room : pos + 8 ≤ before.len.val) (unchanged : ∀ i, i < 8 →
+      eventAt before after (pos + i) = none) :
+    events before after pos = events before after (pos + 8) := by
+  have split : before.len.val - pos = 8 + (before.len.val - (pos + 8)) := by omega
+  have nothing : (List.range' pos 8).filterMap (eventAt before after) = [] := by
+    apply List.filterMap_eq_nil_iff.mpr
+    intro number hNumber
+    obtain ⟨i, hi, rfl⟩ := List.mem_range'.mp hNumber
+    simpa using unchanged i hi
+  unfold events
+  rw [split, ← List.range'_append_1, List.filterMap_append, nothing, List.nil_append]
+
 def SinkLaw {R S : Type} (inst : StreamRecoverySink R) (observe : R → S)
     (applyEvent : S → Event → S) : Prop :=
   ∀ sink event, inst.stream_recovery sink event ⦃ next =>
@@ -138,33 +228,60 @@ private theorem deliver_loop_spec {R S : Type} (inst : StreamRecoverySink R)
       before.deliver_loop inst after sink position ⦃ next =>
         observe next = (events before after position.val).foldl applyEvent (observe sink) ⦄ := by
   intro fuel
-  induction fuel with
-  | zero =>
-    intro position sink done
-    rw [SentStatuses.deliver_loop.eq_1, ite_eq_right (by scalar_tac : ¬ position < before.len)]
-    simp [events, done]
-  | succ fuel ih =>
+  induction fuel using Nat.strong_induction_on with
+  | _ fuel ih =>
     intro position sink remaining
-    have present : position.val < before.len.val := by omega
+    rw [SentStatuses.deliver_loop.eq_1]
+    split
+    next present =>
+      have present' : position.val < before.len.val := by scalar_tac
+      step with group_unchanged before after position bounds present' as ⟨skip, checked⟩
+      cases skip
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        exact visit_one fuel position sink remaining ih present'
+      · simp only [↓reduceIte, RECOVERY_GROUP]
+        obtain ⟨room, unchanged⟩ := checked rfl
+        step as ⟨next, advanced⟩
+        rw [events_skip_unchanged before after position.val room unchanged]
+        have below : before.len.val - next.val < fuel := by omega
+        simpa [advanced] using ih _ below next sink rfl
+    next finished =>
+      have done : before.len.val - position.val = 0 := by scalar_tac
+      simp [events, done]
+where
+  visit_one (fuel : Nat) (position : Usize) (sink : R)
+      (_remaining : before.len.val - position.val = fuel)
+      (ih : ∀ n < fuel, ∀ (pos : Usize) (acc : R), before.len.val - pos.val = n →
+        before.deliver_loop inst after acc pos ⦃ next =>
+          observe next = (events before after pos.val).foldl applyEvent (observe acc) ⦄)
+      (present : position.val < before.len.val) :
+      (do
+        let event ← before.event after position
+        let updated ← match event with
+          | none => ok sink
+          | some e => inst.stream_recovery sink e
+        let next ← position + 1#usize
+        before.deliver_loop inst after updated next) ⦃ next =>
+        observe next = (events before after position.val).foldl applyEvent (observe sink) ⦄ := by
     have within : position.val + 1 ≤ Usize.max := by
       have cap := bounds.2.1
       scalar_tac
-    have tail : before.len.val - (position.val + 1) = fuel := by omega
-    rw [SentStatuses.deliver_loop.eq_1, ite_eq_left (by scalar_tac : position < before.len)]
+    have rest : before.len.val - position.val = before.len.val - (position.val + 1) + 1 := by omega
+    have smaller : before.len.val - (position.val + 1) < fuel := by omega
     step with event_spec before after position bounds present as ⟨event, projected⟩
     unfold events
-    rw [remaining, List.range'_succ]
+    rw [rest, List.range'_succ]
     cases event with
     | none =>
       simp only [Option.map_none] at projected
       simp only [projected.symm, List.filterMap_cons_none, bind_ok]
       step as ⟨next, hNext⟩
-      simpa [events, hNext, tail] using ih next sink (by omega)
+      simpa [events, hNext] using ih _ smaller next sink (by omega)
     | some event =>
       simp only [Option.map_some] at projected
       step with law sink event as ⟨updated, hUpdated⟩
       step as ⟨next, hNext⟩
-      simpa [events, hNext, tail, hUpdated, ← projected] using ih next updated (by omega)
+      simpa [events, hNext, hUpdated, ← projected] using ih _ smaller next updated (by omega)
 
 /-- The translated dispatch visits the original slots in packet number
 order and applies exactly the new stream verdicts to the sink. -/

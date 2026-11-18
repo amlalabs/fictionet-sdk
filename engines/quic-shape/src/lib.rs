@@ -61,6 +61,8 @@ pub const CID: usize = 20;
 pub const RESET_TOKEN: usize = 16;
 /// Packets one space tracks between sending and acknowledgment or loss.
 pub const SENT_SLOTS: usize = 128;
+/// Status entries tested together by the recovery walks.
+const RECOVERY_GROUP: usize = 8;
 /// ACK ranges one space remembers about received packets.
 pub const ACK_RANGES: usize = 32;
 /// Rows of the stream table.
@@ -700,10 +702,39 @@ impl PacketSpace {
                     self.lose(row, streams);
                     summary.lost += 1;
                 }
+            } else if self.settled_loss_group(i, number, row) {
+                summary.visited += RECOVERY_GROUP as u64;
+                i += RECOVERY_GROUP;
+                continue;
             }
             summary.visited += 1;
             i += 1;
         }
+    }
+
+    /// The current row is settled. Skip a contiguous group only if every
+    /// other row is settled and its number precedes the largest ACK.
+    fn settled_loss_group(&self, position: usize, number: u64, row: usize) -> bool {
+        if number + RECOVERY_GROUP as u64 > self.largest_acked {
+            return false;
+        }
+        if self.len - position < RECOVERY_GROUP {
+            return false;
+        }
+        if row > SENT_SLOTS - RECOVERY_GROUP {
+            return false;
+        }
+        let active = self.sent_outstanding[row + 1]
+            | self.sent_outstanding[row + 2]
+            | self.sent_outstanding[row + 3]
+            | self.sent_outstanding[row + 4]
+            | self.sent_outstanding[row + 5]
+            | self.sent_outstanding[row + 6]
+            | self.sent_outstanding[row + 7];
+        if active {
+            return false;
+        }
+        true
     }
 
     fn lost_by(&self, row: usize, number: u64, now: u64, loss_delay: u64) -> bool {

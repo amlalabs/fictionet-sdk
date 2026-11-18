@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineQuicShape.Groups.SENT_SLOTS
+public import FictionetEngineQuicShape.Groups.RECOVERY_GROUP
 public import FictionetEngineQuicShape.Groups.STREAMS
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.recovery_StreamVerdict
@@ -68,6 +69,51 @@ def recovery.SentStatuses.change
       else ok (some recovery.StreamVerdict.Lost)
     else ok none
 
+/-- [fictionet_engine_quic_shape::recovery::{fictionet_engine_quic_shape::recovery::SentStatuses}::same_status]:
+    Source: 'engines/quic-shape/src/recovery.rs' -/
+def recovery.SentStatuses.same_status
+  (self : recovery.SentStatuses) (space : PacketSpace) (row : Std.Usize) :
+  Result Bool
+  := do
+  let b ← Array.index_usize self.acknowledged row
+  let b1 ← Array.index_usize space.sent_acknowledged row
+  let b2 ← Array.index_usize self.outstanding row
+  let b3 ← Array.index_usize space.sent_outstanding row
+  ok ((b = b1) && (b2 = b3))
+
+/-- [fictionet_engine_quic_shape::recovery::{fictionet_engine_quic_shape::recovery::SentStatuses}::unchanged_group]:
+    Source: 'engines/quic-shape/src/recovery.rs' -/
+def recovery.SentStatuses.unchanged_group
+  (self : recovery.SentStatuses) (space : PacketSpace) (position : Std.Usize) :
+  Result Bool
+  := do
+  let i ← self.len - position
+  if i < RECOVERY_GROUP
+  then ok false
+  else
+    let i1 ← self.head + position
+    let row ← i1 % SENT_SLOTS
+    let i2 ← SENT_SLOTS - RECOVERY_GROUP
+    if row > i2
+    then ok false
+    else
+      let b ← recovery.SentStatuses.same_status self space row
+      let i3 ← row + 1#usize
+      let b1 ← recovery.SentStatuses.same_status self space i3
+      let i4 ← row + 2#usize
+      let b2 ← recovery.SentStatuses.same_status self space i4
+      let i5 ← row + 3#usize
+      let b3 ← recovery.SentStatuses.same_status self space i5
+      let i6 ← row + 4#usize
+      let b4 ← recovery.SentStatuses.same_status self space i6
+      let i7 ← row + 5#usize
+      let b5 ← recovery.SentStatuses.same_status self space i7
+      let i8 ← row + 6#usize
+      let b6 ← recovery.SentStatuses.same_status self space i8
+      let i9 ← row + 7#usize
+      let b7 ← recovery.SentStatuses.same_status self space i9
+      ok (((((((b && b1) && b2) && b3) && b4) && b5) && b6) && b7)
+
 /-- [fictionet_engine_quic_shape::recovery::{fictionet_engine_quic_shape::recovery::SentStatuses}::event]:
     Source: 'engines/quic-shape/src/recovery.rs' -/
 def recovery.SentStatuses.event
@@ -112,14 +158,21 @@ def recovery.SentStatuses.deliver_loop
   := do
   if position < self.len
   then
-    let o ← recovery.SentStatuses.event self space position
-    let sink1 ←
-      match o with
-      | none => ok sink
-      | some event => StreamRecoverySinkInst.stream_recovery sink event
-    let position1 ← position + 1#usize
-    recovery.SentStatuses.deliver_loop StreamRecoverySinkInst self space sink1
-      position1
+    let b ← recovery.SentStatuses.unchanged_group self space position
+    if b
+    then
+      let position1 ← position + RECOVERY_GROUP
+      recovery.SentStatuses.deliver_loop StreamRecoverySinkInst self space sink
+        position1
+    else
+      let o ← recovery.SentStatuses.event self space position
+      let sink1 ←
+        match o with
+        | none => ok sink
+        | some event => StreamRecoverySinkInst.stream_recovery sink event
+      let position1 ← position + 1#usize
+      recovery.SentStatuses.deliver_loop StreamRecoverySinkInst self space
+        sink1 position1
   else ok sink
 partial_fixpoint
 
