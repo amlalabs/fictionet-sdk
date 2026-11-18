@@ -1,5 +1,20 @@
 # Package directory and fully qualified theorem name, one requirement per line.
 # Only existing proof obligations are listed. Translation-only packages have none.
+simd/verification/spec SimdSpec.add_spec
+simd/verification/spec SimdSpec.and_spec
+simd/verification/spec SimdSpec.eq_spec
+simd/verification/spec SimdSpec.load_spec
+simd/verification/spec SimdSpec.lowest_spec
+simd/verification/spec SimdSpec.lt_spec
+simd/verification/spec SimdSpec.mask_spec
+simd/verification/spec SimdSpec.or_spec
+simd/verification/spec SimdSpec.shl32_spec
+simd/verification/spec SimdSpec.shr32_spec
+simd/verification/spec SimdSpec.shuffle_spec
+simd/verification/spec SimdSpec.splat_spec
+simd/verification/spec SimdSpec.store_spec
+simd/verification/spec SimdSpec.sub_spec
+simd/verification/spec SimdSpec.subs_spec
 codec/verification CodecInputProofs.pull_refines
 codec/verification/meaning CodecMeaning.Work.chunk_refines
 codec/verification/prelude Wire.beNat_append

@@ -1,0 +1,20 @@
+[package]
+name = "fictionet-simd"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Fixed byte-lane operations for Fictionet."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+missing_docs = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)"] }
+unsafe_code = "deny"
+unused_qualifications = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
