@@ -18,3 +18,5 @@ import SshRefines.Utf8
 import SshRefines.PreambleScan
 import SshRefines.Preamble
 import SshRefines.Returns
+import SshRefines.Slab
+import SshRefines.Channels
