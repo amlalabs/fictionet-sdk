@@ -1,16 +1,12 @@
 import DhcpClientRead
 
-/-! # A concrete run meets the hypotheses
+/-! # A concrete configuration and entropy source
 
-`msgOf` is the spec's reading of a received message: the protocol's
-reading of its payload (`DhcpDecode.messageOf`), projected by `ofWire`.
-
-The rest shows the refinement theorems are not vacuous: a concrete Rust
-configuration corresponds to a sound spec configuration; the translated
-`Client.new` makes a client `Related` to the spec start state; a concrete
-Rust entropy source meets `EntropyRel` for a spec source; and the
-translated `Client.fire` on the new client meets every hypothesis of
-`fire_expiry` and takes the spec's `ClientPump.done`. -/
+A concrete Rust configuration corresponds to a sound spec configuration,
+the translated `Client.new` makes a client `Related` to the spec start
+state, and a concrete Rust entropy source meets `EntropyRel` for a spec
+source. `DhcpClientRuns` drives a client built from them through the
+step theorems. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -33,9 +29,8 @@ def config : ClientConfig where
   known_server := none
   maximum_size := 1500#u16
   can_receive_unconfigured_unicast := false
-  fallback := vec [⟨19#u8, .Flag false⟩, ⟨20#u8, .Flag false⟩, ⟨30#u8, .Flag false⟩,
-    ⟨31#u8, .Flag true⟩, ⟨32#u8, .Addr 3758096386#u32⟩, ⟨36#u8, .Flag false⟩,
-    ⟨38#u8, .U32 7200#u32⟩, ⟨39#u8, .Flag false⟩] (by scalar_tac)
+  defaults := vec [] (by scalar_tac)
+  host := HostContext.mk true true true true 7200#u32
   recognized_vendors := vec [] (by scalar_tac)
   acceptable_servers := none
   required_offer_parameters := vec [] (by scalar_tac)
@@ -69,7 +64,9 @@ def spec : DhcpEngineSpec.ClientConfig where
   offerCapacity := 4
   outputCapacity := 16
 
-theorem corresponds : Corresponds 4#usize 16#usize config spec where
+theorem corresponds : Configures 4#usize 16#usize config spec where
+  defaults := rfl
+  host := ⟨rfl, rfl, rfl, rfl, rfl⟩
   htype := rfl
   hwAddr := rfl
   clientId := rfl
@@ -80,7 +77,6 @@ theorem corresponds : Corresponds 4#usize 16#usize config spec where
   knownServer := rfl
   maximumSize := rfl
   unicast := rfl
-  fallback := by decide +kernel
   recognizedVendors := rfl
   acceptableServers := rfl
   requiredOfferParameters := rfl
@@ -100,6 +96,10 @@ theorem spec_sound : spec.Sound := by
     DhcpEngineSpec.ClientCapacity.recommended_sound,
     DhcpEngineSpec.ClientCapacity.recommended_interval, by decide, by simp [spec],
     by simp [spec], by decide, by decide, by decide⟩
+
+/-- The configuration is within the constructor's machine limits. -/
+theorem spec_supported : Supported spec :=
+  ⟨spec_sound, by decide, by simp [spec]; scalar_tac⟩
 
 /-- Every index draws the same word and the bottom of every range. -/
 def entropy : Entropy Unit where
@@ -121,34 +121,10 @@ theorem new_related {B : Type} (inst : core.convert.AsRef B (Slice U8))
     ∃ s, Client.new 4#usize 16#usize inst cl config = ok (some s) ∧ Related msg spec s {} := by
   obtain ⟨r, hr, hm⟩ := new_starts 4#usize 16#usize inst cl msg config spec corresponds
   cases r with
-  | none => exact absurd ⟨spec_sound, by decide⟩ hm
+  | none => exact absurd spec_supported hm
   | some s => exact ⟨s, hr, hm.1⟩
 
-/-- The new client meets every hypothesis of `fire_expiry`, and its
-translated `fire` takes the spec's `ClientPump.done`: no timer is due in
-the start state. -/
-theorem new_fire {B : Type} (inst : core.convert.AsRef B (Slice U8))
-    (cl : core.clone.Clone B) (msg : Received B → DhcpEngineSpec.Message) :
-    ∃ s, Client.new 4#usize 16#usize inst cl config = ok (some s) ∧
-      Client.fire inst cl entropy s () = ok (false, s) ∧
-      DhcpEngineSpec.ClientPump spec source {} {} := by
-  obtain ⟨s, hs, hr⟩ := new_related inst cl msg
-  have hstart : s.started_at.val ≤ limit := by
-    obtain ⟨xs, -, hv⟩ := hr.queue
-    have : (view msg s xs).startedAt = 0 := by rw [← hv]
-    simp only [view] at this
-    simp [this, limit]
-  have hk : DhcpEngineSpec.timerKind spec {} = none := by decide
-  obtain ⟨b, s', hf, hres⟩ := fire_expiry entropy_rel hr
-    (by simp [Within, limit]) hstart (by simp [DhcpEngineSpec.ClientOutputBound.charge,
-      DhcpEngineSpec.ClientOutputBound.reserved, spec]) (Or.inl hk)
-  rcases hres with ⟨hb, hss, -⟩ | ⟨-, -, a', ht, -⟩
-  · rw [hb, hss] at hf
-    exact ⟨s, hs, hf, .done _ hk⟩
-  · cases ht <;> simp_all
-
 #print axioms new_related
-#print axioms new_fire
 
 end Examples
 

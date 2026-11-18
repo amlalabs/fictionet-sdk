@@ -470,11 +470,42 @@ pub trait Entropy {
     fn bounded(&self, index: u64, upper: u64) -> u64;
 }
 
-/// The interface's fixed configuration (`ClientConfig`). The fallback
-/// parameters are the explicit local defaults followed by the Host
-/// Requirements defaults (`ClientConfig.fallback`). Retransmission uses
-/// the recommended backoff: 4, 8, 16, 32 and then 64 seconds, each with up
-/// to a second of uniform jitter either way (RFC 2131 section 4.1).
+/// The host's and interface's actual capabilities
+/// (`DhcpHostDefaults.Context`). They decide which RFC 1122 and RFC 1256
+/// defaults the client falls back on (RFC 2131 Appendix A).
+#[derive(Clone, Copy, Debug)]
+pub struct HostContext {
+    /// The interface uses Ethernet encapsulation (option 36).
+    pub ethernet: bool,
+    /// The host implements TCP keepalives (options 38 and 39).
+    pub tcp_keepalive: bool,
+    /// The host performs router discovery (options 31 and 32).
+    pub router_discovery: bool,
+    /// The interface supports IP multicast (option 32).
+    pub multicast: bool,
+    /// The TCP keepalive interval, at least 7200 seconds (RFC 1122 section
+    /// 4.2.3.6).
+    pub keepalive_interval_seconds: u32,
+}
+
+impl HostContext {
+    /// Every capability present and the shortest keepalive interval, two
+    /// hours (the spec's default `Context`).
+    pub const STANDARD: Self = Self {
+        ethernet: true,
+        tcp_keepalive: true,
+        router_discovery: true,
+        multicast: true,
+        keepalive_interval_seconds: 7200,
+    };
+}
+
+/// The interface's fixed configuration (`ClientConfig`). The client's
+/// fallback parameters are `defaults` followed by the Host Requirements
+/// defaults for `host` whose codes `defaults` lacks
+/// (`ClientConfig.fallback`). Retransmission uses the recommended backoff:
+/// 4, 8, 16, 32 and then 64 seconds, each with up to a second of uniform
+/// jitter either way (RFC 2131 section 4.1).
 #[derive(Debug)]
 pub struct ClientConfig {
     pub htype: u8,
@@ -488,7 +519,13 @@ pub struct ClientConfig {
     pub known_server: Option<u32>,
     pub maximum_size: u16,
     pub can_receive_unconfigured_unicast: bool,
-    pub fallback: Vec<Parameter>,
+    /// Explicit local fallback settings, each with a configuration code
+    /// (RFC 2132 sections 3 to 8). [`Client::new`] moves them into the
+    /// client's fallback list ([`Client::fallback`]), so the stored
+    /// configuration's list is empty.
+    pub defaults: Vec<Parameter>,
+    /// The capabilities that decide the Host Requirements defaults.
+    pub host: HostContext,
     pub recognized_vendors: Vec<Vec<u8>>,
     pub acceptable_servers: Option<Vec<u32>>,
     pub required_offer_parameters: Vec<u8>,
@@ -592,6 +629,9 @@ pub struct Client<B, const OFFERS: usize, const OUT: usize> {
     offers: [Option<Offer<B>>; OFFERS],
     outputs: Queue<Output<B>, OUT>,
     config: ClientConfig,
+    /// `ClientConfig.fallback`: the explicit defaults, then the Host
+    /// Requirements defaults whose codes they lack.
+    fallback: Vec<Parameter>,
     prl_filtered: Option<Vec<u8>>,
     /// A fallback parameter is a broadcast address (option 28).
     fallback_broadcast: bool,
@@ -680,6 +720,92 @@ fn first_mask(fallback: &[Parameter]) -> Option<u32> {
     }
 }
 
+/// The option codes `DhcpHostDefaults.clientDefault` can give a value,
+/// in increasing order.
+const CATALOG: [u8; 8] = [19, 20, 30, 31, 32, 36, 38, 39];
+
+/// `DhcpHostDefaults.hostRequirement` on the catalog's codes: RFC 1122
+/// sections 3.1, 3.3.5, 3.2.2.9, 2.3.3 and 4.2.3.6.
+fn host_requirement(host: &HostContext, code: u8) -> Option<Value> {
+    match code {
+        19 | 20 | 30 | 36 | 39 => Some(Value::Flag(false)),
+        38 => Some(Value::U32(host.keepalive_interval_seconds)),
+        _ => None,
+    }
+}
+
+/// `DhcpHostDefaults.clientDefault` on the catalog's codes, as an option
+/// value (`defaultParameter`): the RFC 1122 defaults the host's
+/// capabilities apply to, and router discovery (RFC 1256 section 5.1).
+fn client_default(host: &HostContext, code: u8) -> Option<Value> {
+    match code {
+        36 => {
+            if host.ethernet {
+                host_requirement(host, code)
+            } else {
+                None
+            }
+        }
+        38 | 39 => {
+            if host.tcp_keepalive {
+                host_requirement(host, code)
+            } else {
+                None
+            }
+        }
+        31 => {
+            if host.router_discovery {
+                Some(Value::Flag(true))
+            } else {
+                None
+            }
+        }
+        32 => {
+            if host.router_discovery {
+                if host.multicast {
+                    Some(Value::Addr(0xe000_0002))
+                } else {
+                    Some(Value::Addr(0xffff_ffff))
+                }
+            } else {
+                None
+            }
+        }
+        _ => host_requirement(host, code),
+    }
+}
+
+/// `ClientConfig.fallback`: `defaults`, then each Host Requirements
+/// default for `host`, by code, whose code `defaults` lacks.
+fn host_fallback(defaults: Vec<Parameter>, host: &HostContext) -> Vec<Parameter> {
+    let mut fallback = defaults;
+    let explicit = fallback.len();
+    let mut i = 0;
+    while i < CATALOG.len() {
+        let code = CATALOG[i];
+        // The first row with the code is not an explicit default.
+        if fallback_row(&fallback, code) >= explicit {
+            match client_default(host, code) {
+                Some(value) => fallback.push(Parameter { code, value }),
+                None => {}
+            }
+        }
+        i += 1;
+    }
+    fallback
+}
+
+/// Whether every parameter has a configuration code.
+fn configuration_codes(parameters: &[Parameter]) -> bool {
+    let mut all = true;
+    let mut i = 0;
+    while i < parameters.len() {
+        all &= configuration_code(parameters[i].code);
+        i += 1;
+    }
+    all
+}
+
 /// `retryCenter`: 4, 8, 16, 32 and then 64 seconds.
 fn retry_center(attempt: u64) -> u64 {
     match attempt {
@@ -697,52 +823,63 @@ fn draw<E: Entropy>(entropy: &E, index: u64, upper: u64) -> u64 {
     if x > upper { upper } else { x }
 }
 
-/// `ClientConfig.Sound`, as far as the client relies on it.
+/// The hardware address and client identifier of `ClientConfig.Sound`
+/// (RFC 2131 sections 2 and 4.2, RFC 2132 section 9.14): at most 16
+/// octets of hardware address; without one, a client identifier and no
+/// unicast before configuration; a client identifier of at least two
+/// octets.
+fn identity_sound(config: &ClientConfig) -> bool {
+    let hardware = config.hw_addr.len();
+    let identifier = match &config.client_id {
+        Some(id) => id.len() >= 2,
+        None => hardware != 0,
+    };
+    let unicast = config.can_receive_unconfigured_unicast;
+    (hardware <= 16) & identifier & ((hardware != 0) | !unicast)
+}
+
+/// Fresh transactions draw or count their identifiers; reusing one is
+/// only for retransmissions (RFC 2131 section 4.1).
+fn fresh_identifiers(policy: XidPolicy) -> bool {
+    match policy {
+        XidPolicy::Reuse => false,
+        XidPolicy::Random => true,
+        XidPolicy::Sequential => true,
+    }
+}
+
+/// A requested lease time fits the option: 0xffffffff means infinity
+/// (RFC 2132 section 9.2).
+fn lease_request_sound(lease: Option<Duration>) -> bool {
+    match lease {
+        Some(Duration::Seconds(n)) => n != 0xffff_ffff,
+        Some(Duration::Infinity) => true,
+        None => true,
+    }
+}
+
+/// The fallback part of `ClientConfig.Sound`: a keepalive interval of at
+/// least two hours (RFC 1122 section 4.2.3.6) and a configuration code for
+/// every explicit default (RFC 2132 sections 3 to 8). The machine limit:
+/// the defaults and the catalog's rows together fit a `usize` count.
+fn fallback_sound(config: &ClientConfig) -> bool {
+    let keepalive = config.host.keepalive_interval_seconds >= 7200;
+    let room = config.defaults.len() <= usize::MAX - CATALOG.len();
+    keepalive & room & configuration_codes(&config.defaults)
+}
+
+/// `ClientConfig.Sound` but the offer room, which [`Client::new`] checks
+/// on its own; room for six outputs; and a collection time within
+/// [`LIMIT`].
 fn sound(config: &ClientConfig, out: usize) -> bool {
-    if config.hw_addr.len() > 16 {
-        return false;
-    }
-    if config.hw_addr.len() == 0 {
-        if config.can_receive_unconfigured_unicast {
-            return false;
-        }
-        match &config.client_id {
-            None => return false,
-            Some(_) => {}
-        }
-    }
-    match &config.client_id {
-        Some(id) => {
-            if id.len() < 2 {
-                return false;
-            }
-        }
-        None => {}
-    }
-    if config.maximum_size < 576 {
-        return false;
-    }
-    if config.request_attempts == 0 {
-        return false;
-    }
-    match config.transaction_identifiers {
-        XidPolicy::Reuse => return false,
-        XidPolicy::Random => {}
-        XidPolicy::Sequential => {}
-    }
-    if config.collect_milliseconds > LIMIT {
-        return false;
-    }
-    match config.requested_lease {
-        Some(Duration::Seconds(n)) => {
-            if n == 0xffff_ffff {
-                return false;
-            }
-        }
-        Some(Duration::Infinity) => {}
-        None => {}
-    }
-    out >= 6
+    identity_sound(config)
+        & (config.maximum_size >= 576)
+        & (config.request_attempts != 0)
+        & fresh_identifiers(config.transaction_identifiers)
+        & (config.collect_milliseconds <= LIMIT)
+        & lease_request_sound(config.requested_lease)
+        & fallback_sound(config)
+        & (out >= 6)
 }
 
 impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OFFERS, OUT> {
@@ -755,12 +892,17 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         if !sound(&config, OUT) {
             return None;
         }
+        let fallback = host_fallback(config.defaults, &config.host);
+        let config = ClientConfig {
+            defaults: Vec::new(),
+            ..config
+        };
         let prl_filtered = match &config.prl {
             None => None,
             Some(list) => Some(without_lease_codes(list)),
         };
-        let fallback_broadcast = fallback_row(&config.fallback, 28) < config.fallback.len();
-        let fallback_mask = first_mask(&config.fallback);
+        let fallback_broadcast = fallback_row(&fallback, 28) < fallback.len();
+        let fallback_mask = first_mask(&fallback);
         Some(Self {
             now: 0,
             next_at: None,
@@ -789,6 +931,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
             offers: core::array::from_fn(|_| None),
             outputs: Queue::new(),
             config,
+            fallback,
             prl_filtered,
             fallback_broadcast,
             fallback_mask,
@@ -898,6 +1041,13 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// The configuration in use.
     pub fn config(&self) -> &ClientConfig {
         &self.config
+    }
+
+    /// The fallback parameters: the configuration's explicit defaults,
+    /// then the Host Requirements defaults whose codes they lack. A
+    /// configuration lists the ones its source message does not cover.
+    pub fn fallback(&self) -> &[Parameter] {
+        &self.fallback
     }
 
     /// The request list a send with [`Prl::Filtered`] carries.
@@ -1612,14 +1762,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// Whether `code` is one of the message's configuration parameters:
     /// a configuration code with a valid value (`parametersOfWire`).
     fn parameter(&mut self, message: &Received<B>, code: u8) -> bool {
-        if !configuration_code(code) {
-            return false;
-        }
-        match self.locate(message, code) {
-            dhcp::Located::At(at, n) => values::valid(code, &message.payload.as_ref()[at..at + n]),
-            dhcp::Located::Held(n) => values::valid(code, &self.scratch[..n]),
-            _ => false,
-        }
+        parameter_in(&self.index, &mut self.scratch, message, code)
     }
 
     /// The vendor class in effect (`m.vendorClass.orElse c.vendorClass`) is
@@ -1663,20 +1806,29 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         }
     }
 
-    /// `acceptableOffer`.
-    fn acceptable(&mut self, message: &Received<B>, server: u32, lease: Option<Duration>) -> bool {
-        let server_ok = match &self.config.acceptable_servers {
+    /// The server test of `acceptableOffer`: any server, or a listed one.
+    fn server_acceptable(&self, server: u32) -> bool {
+        match &self.config.acceptable_servers {
             None => true,
             Some(servers) => contains(servers, server),
-        };
-        if !server_ok {
-            return false;
         }
-        let lease_ok = match lease {
+    }
+
+    /// The lease test of `acceptableOffer`: an offered lease no shorter
+    /// than the minimum.
+    fn lease_acceptable(&self, lease: Option<Duration>) -> bool {
+        match lease {
             Some(d) => dur_le(self.config.minimum_offer_lease, d),
             None => false,
-        };
-        if !lease_ok {
+        }
+    }
+
+    /// `acceptableOffer`.
+    fn acceptable(&mut self, message: &Received<B>, server: u32, lease: Option<Duration>) -> bool {
+        if !self.server_acceptable(server) {
+            return false;
+        }
+        if !self.lease_acceptable(lease) {
             return false;
         }
         let count = self.config.required_offer_parameters.len();
@@ -1772,17 +1924,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// `configured` for message `m` with address `address`.
     fn configure(&mut self, m: &Received<B>, address: u32) -> Configuration<B> {
         let vendor = self.vendor_recognized(m);
-        let mut covered = Codes::NONE;
-        let mut i = 0;
-        while i < self.config.fallback.len() {
-            let code = self.config.fallback[i].code;
-            if (code != 43) | vendor {
-                if self.parameter(m, code) {
-                    covered.add(code);
-                }
-            }
-            i += 1;
-        }
+        let covered = covered_codes(&self.fallback, &self.index, &mut self.scratch, m, vendor);
         let mut broadcast = None;
         if !self.parameter(m, 28) {
             if !self.fallback_broadcast {
@@ -2244,6 +2386,18 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         answer
     }
 
+    /// BOUND with a lease: the state `ClientOperation.early` renews from
+    /// (RFC 2131 section 4.4.5).
+    fn renewable(&self) -> bool {
+        match self.phase {
+            Phase::Bound => match &self.lease {
+                Some(_) => true,
+                None => false,
+            },
+            _ => false,
+        }
+    }
+
     fn apply<E: Entropy>(&mut self, entropy: &E, command: Command<B>) -> Answer {
         match command {
             Command::Boot(saved) => match self.phase {
@@ -2276,14 +2430,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
                 _ => Answer::Refused,
             },
             Command::RenewEarly => {
-                let bound = match self.phase {
-                    Phase::Bound => match &self.lease {
-                        Some(_) => true,
-                        None => false,
-                    },
-                    _ => false,
-                };
-                if !bound {
+                if !self.renewable() {
                     return Answer::Refused;
                 }
                 self.begin_renewal(entropy, false);
@@ -2300,22 +2447,69 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     }
 
     /// The oldest output, then the timers its room lets run
-    /// (`ClientOperation.drain` then `ClientPump`).
+    /// (`ClientOperation.drain` then `ClientPump`). `None` when the queue is
+    /// empty, or past [`LIMIT`], where nothing changes: taking an output
+    /// there could enable a timer the pump may not run.
     pub fn drain<E: Entropy>(&mut self, entropy: &E) -> Option<Output<B>> {
+        if !self.within() {
+            return None;
+        }
         let output = self.outputs.pop();
         match &output {
             Some(_) => {
                 if self.release_ahead > 0 {
                     self.release_ahead -= 1;
                 }
-                if self.within() {
-                    self.pump(entropy);
-                }
+                self.pump(entropy);
             }
             None => {}
         }
         output
     }
+}
+
+/// Whether `code` is one of `message`'s configuration parameters: a
+/// configuration code with a valid value (`parametersOfWire`). `index` is
+/// the message's; a split value is joined into `scratch`.
+fn parameter_in<B: AsRef<[u8]>>(
+    index: &dhcp::Index,
+    scratch: &mut [u8],
+    message: &Received<B>,
+    code: u8,
+) -> bool {
+    if !configuration_code(code) {
+        return false;
+    }
+    let bytes = message.payload.as_ref();
+    match dhcp::locate(bytes, message.reading.overload, index, code, scratch) {
+        dhcp::Located::At(at, n) => values::valid(code, &bytes[at..at + n]),
+        dhcp::Located::Held(n) => values::valid(code, &scratch[..n]),
+        _ => false,
+    }
+}
+
+/// The fallback parameters `message` covers: those it carries as
+/// configuration parameters, vendor information (43) only when the
+/// vendor is recognized.
+fn covered_codes<B: AsRef<[u8]>>(
+    fallback: &[Parameter],
+    index: &dhcp::Index,
+    scratch: &mut [u8],
+    message: &Received<B>,
+    vendor: bool,
+) -> Codes {
+    let mut covered = Codes::NONE;
+    let mut i = 0;
+    while i < fallback.len() {
+        let code = fallback[i].code;
+        if (code != 43) | vendor {
+            if parameter_in(index, scratch, message, code) {
+                covered.add(code);
+            }
+        }
+        i += 1;
+    }
+    covered
 }
 
 /// Whether `a` is `Some(x)`.

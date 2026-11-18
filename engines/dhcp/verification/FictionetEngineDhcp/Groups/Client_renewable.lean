@@ -32,6 +32,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::renewable]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.renewable
+  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  Result Bool
+  := do
+  match self.phase with
+  | Phase.Init => ok false
+  | Phase.InitReboot => ok false
+  | Phase.Selecting => ok false
+  | Phase.Requesting => ok false
+  | Phase.Bound => match self.lease with
+                   | none => ok false
+                   | some _ => ok true
+  | Phase.Renewing => ok false
+  | Phase.Rebinding => ok false
+  | Phase.Rebooting => ok false
+  | Phase.Informing => ok false
+  | Phase.Informed => ok false
+  | Phase.Stopped => ok false
+
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::apply]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.apply
@@ -96,32 +119,15 @@ def Client.apply
             EntropyInst self entropy address
         ok (Answer.Consumed, self1)
   | Command.RenewEarly =>
-    let (p, o, bound) ←
-      match self.phase with
-      | Phase.Init => ok (Phase.Init, self.lease, false)
-      | Phase.InitReboot => ok (Phase.InitReboot, self.lease, false)
-      | Phase.Selecting => ok (Phase.Selecting, self.lease, false)
-      | Phase.Requesting => ok (Phase.Requesting, self.lease, false)
-      | Phase.Bound =>
-        do
-        let (o1, b) ←
-          match self.lease with
-          | none => ok (none, false)
-          | some _ => ok (self.lease, true)
-        ok (Phase.Bound, o1, b)
-      | Phase.Renewing => ok (Phase.Renewing, self.lease, false)
-      | Phase.Rebinding => ok (Phase.Rebinding, self.lease, false)
-      | Phase.Rebooting => ok (Phase.Rebooting, self.lease, false)
-      | Phase.Informing => ok (Phase.Informing, self.lease, false)
-      | Phase.Informed => ok (Phase.Informed, self.lease, false)
-      | Phase.Stopped => ok (Phase.Stopped, self.lease, false)
-    if bound
+    let b ←
+      Client.renewable coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+    if b
     then
       let self1 ←
         Client.begin_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst { self with phase := p, lease := o } entropy false
+          EntropyInst self entropy false
       ok (Answer.Consumed, self1)
-    else ok (Answer.Refused, { self with phase := p, lease := o })
+    else ok (Answer.Refused, self)
   | Command.Release =>
     match self.lease with
     | none => ok (Answer.Refused, self)

@@ -2,9 +2,12 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
+public import FictionetEngineDhcp.Groups.Configuration
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.values_be16
-public import FictionetEngineDhcp.Groups.values_configuration_code
+public import FictionetEngineDhcp.Groups.values_Kind
+public import FictionetEngineDhcp.Groups.Client_vendor_recognized
+public import FictionetEngineDhcp.Groups.covered_codes_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,5 +42,47 @@ def Client.mask
     Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst self1 message
       1#u8
   else ok (self1.fallback_mask, self1)
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::configure]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.configure
+  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
+  (m : Received B) (address : Std.U32) :
+  Result ((Configuration B) × (Client B OFFERS OUT))
+  := do
+  let (vendor, self1) ←
+    Client.vendor_recognized coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      self m
+  let s := alloc.vec.Vec.deref self1.fallback
+  let (s1, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self1.scratch)
+  let (covered, s2) ←
+    covered_codes coreconvertAsRefBSliceU8Inst s self1.index s1 m vendor
+  let v := deref_mut_back s2
+  let (b, self2) ←
+    Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      { self1 with scratch := v } m 28#u8
+  let (self3, broadcast) ←
+    if b
+    then ok (self2, none)
+    else
+      if self2.fallback_broadcast
+      then ok (self2, none)
+      else
+        do
+        let (o, self4) ←
+          Client.mask coreconvertAsRefBSliceU8Inst corecloneCloneInst self2 m
+        let o1 ←
+          match o with
+          | none => ok none
+          | some mask =>
+            do
+            let i ← lift (~~~ mask)
+            let i1 ← lift (address ||| i)
+            ok (some i1)
+        ok (self4, o1)
+  let r ← Received.Insts.CoreCloneClone.clone corecloneCloneInst m
+  ok ({ address, source := (some r), vendor, covered, broadcast }, self3)
 
 end fictionet_engine_dhcp

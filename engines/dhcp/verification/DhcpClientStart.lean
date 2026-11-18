@@ -1,4 +1,4 @@
-import DhcpClientView
+import DhcpClientFallback
 import DhcpValues
 import DhcpDecode
 
@@ -6,10 +6,13 @@ import DhcpDecode
 
 `new_starts` is `Machines.Starts` for the client, over the translated
 `Client.new` and stated over the spec configuration: for every
-configuration the constructor returns; a client it makes stands for the
-spec's start state `{}`; and it refuses only a configuration that is not
-sound (`ClientConfig.Sound`), or whose collection time passes the clock
-bound `LIMIT` (2^62 milliseconds, a machine-integer bridge). -/
+configuration that is a spec configuration (`Configures`) the constructor
+returns; a client it makes stands for the spec's start state `{}` and its
+configuration is sound (`ClientConfig.Sound`, which `ClientRun.nil`
+needs); and it refuses exactly the configurations that are not
+`Supported`: not sound, a collection time past the clock bound `LIMIT`
+(2^62 milliseconds), or more explicit defaults than a `usize` count
+holds with the catalog's eight rows. The last two are machine limits. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -28,7 +31,6 @@ theorem broadcast_val : BROADCAST.val = 4294967295 := by
 theorem w8_injective_len (v : alloc.vec.Vec U8) : (octs v).length = v.val.length := by
   simp [octs]
 
-theorem w8_lit (x : U8) (n : UInt8) : w8 x = n ↔ x = DhcpRead.toW n := DhcpRead.ofW_eq x n
 
 /-- The octets `without_lease_codes` keeps, as the spec's filter. -/
 theorem keep_w8 (x : U8) :
@@ -116,66 +118,6 @@ theorem without_lease_codes_spec (prl : Slice U8) :
 
 /-! ## The fallback parameters -/
 
-/-- The row of the first fallback parameter with code `code`, as a list
-position: the count when none has it. -/
-def rowOf (l : List Parameter) (code : U8) : Nat := l.findIdx fun q => q.code == code
-
-/-- The loop of `fallback_row` from row `i`, nothing found yet, finds the
-first row from `i` on with the code. -/
-theorem fallback_row_loop_spec (fb : Slice Parameter) (code : U8) :
-    ∀ (k : Nat) (i : Usize), fb.val.length - i.val ≤ k → i.val ≤ fb.val.length →
-      ∃ r, fallback_row_loop fb code (Slice.len fb) (Slice.len fb) i = ok r ∧
-        r.val = i.val + (fb.val.drop i.val).findIdx (fun q => q.code == code) := by
-  have hlen : (Slice.len fb).val = fb.val.length := by simp
-  intro k
-  induction k with
-  | zero =>
-    intro i hk hle
-    have hge : ¬ i < Slice.len fb := by rw [UScalar.lt_equiv, hlen]; omega
-    refine ⟨Slice.len fb, by rw [fallback_row_loop]; simp only [hge, ↓reduceIte], ?_⟩
-    have : fb.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-    rw [this, hlen]; simp; omega
-  | succ k ih =>
-    intro i hk hle
-    have hp := fb.property
-    by_cases hi : i.val < fb.val.length
-    · have hlt : i < Slice.len fb := by rw [UScalar.lt_equiv, hlen]; exact hi
-      obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec fb i hi)
-      have hdrop : fb.val.drop i.val = x :: fb.val.drop (i.val + 1) := by
-        rw [List.drop_eq_getElem_cons hi, ← hxv]
-      by_cases hc : x.code = code
-      · refine ⟨i, ?_, ?_⟩
-        · rw [fallback_row_loop]
-          simp only [hlt, ↓reduceIte, hx, bind_ok, hc]
-          rw [fallback_row_loop]
-          simp
-        · rw [hdrop, List.findIdx_cons]; simp [hc]
-      · obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
-          (by scalar_tac))
-        have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
-        obtain ⟨r, hr, hrv⟩ := ih i2 (by omega) (by omega)
-        refine ⟨r, ?_, ?_⟩
-        · rw [fallback_row_loop]
-          simp only [hlt, ↓reduceIte, hx, bind_ok, hc, hi2]
-          exact hr
-        · rw [hrv, hdrop, List.findIdx_cons, hi2']; simp [hc]; omega
-    · have hge : ¬ i < Slice.len fb := by rw [UScalar.lt_equiv, hlen]; omega
-      refine ⟨Slice.len fb, by rw [fallback_row_loop]; simp only [hge, ↓reduceIte], ?_⟩
-      have : fb.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-      rw [this, hlen]; simp; omega
-
-theorem fallback_row_spec (fb : Slice Parameter) (code : U8) :
-    ∃ r, fallback_row fb code = ok r ∧ r.val = rowOf fb.val code := by
-  obtain ⟨r, hr, hrv⟩ := fallback_row_loop_spec fb code fb.val.length 0#usize (by simp) (by simp)
-  exact ⟨r, by unfold fallback_row; exact hr, by simpa [rowOf] using hrv⟩
-
-/-- The spec's test of a code on a fallback parameter is the Rust's. -/
-theorem code_w8 (q : Parameter) (n : UInt8) :
-    ((parameter q).code == n) = (q.code == DhcpRead.toW n) := by
-  rw [Bool.eq_iff_iff]
-  simp only [beq_iff_eq, parameter]
-  exact w8_lit q.code n
-
 /-- A row before the count is the first with the code; at the count, no
 row has it. -/
 theorem find_rowOf (l : List Parameter) (code : U8) :
@@ -245,133 +187,149 @@ theorem first_mask_spec (fb : Slice Parameter) :
     rw [hxr]
     cases hv : x.value <;> simp [parameter, value, hv]
 
-/-- A sound configuration within the clock bound passes the constructor's
-check. -/
-theorem sound_true {OFFERS OUT : Usize} {cfg : ClientConfig}
-    {c : DhcpEngineSpec.ClientConfig} (hc : Corresponds OFFERS OUT cfg c) (hs : c.Sound)
-    (hl : cfg.collect_milliseconds.val ≤ 4611686018427387904) :
-    sound cfg OUT = ok true := by
-  obtain ⟨hhw, hcid, hcan, hmax, hatt, -, -, hxid, hlen, -, -, hout, hlease⟩ := hs
-  have hw16 : cfg.hw_addr.val.length ≤ 16 := by
-    have := hc.hwAddr ▸ hhw
-    simpa [octs] using this
-  have hmaxv : 576 ≤ cfg.maximum_size.val := by
-    have h := hc.maximumSize ▸ hmax
-    have hb := cfg.maximum_size.hmax
-    simp [w16] at h
-    have : (UInt16.ofNat cfg.maximum_size.val).toNat = cfg.maximum_size.val :=
-      by simp
-    omega
-  have hattv : cfg.request_attempts.val ≠ 0 := by
-    have := hc.requestAttempts ▸ hatt
-    omega
-  have houtv : 6 ≤ OUT.val := by
-    have := hc.outputCapacity ▸ hout
-    omega
-  have hlimit : ¬ cfg.collect_milliseconds > 4611686018427387904#u64 := by
-    intro h
-    have := (UScalar.lt_equiv _ _).mp h
-    simp at this
-    omega
-  have hn16 : ¬ alloc.vec.Vec.len cfg.hw_addr > 16#usize := by
-    intro h
-    have := (UScalar.lt_equiv _ _).mp h
-    simp at this
-    omega
-  have hm : ¬ cfg.maximum_size < 576#u16 := by
-    intro h
-    have := (UScalar.lt_equiv _ _).mp h
-    simp at this
-    omega
-  have ha : ¬ cfg.request_attempts = 0#u64 := by
-    intro h
-    rw [h] at hattv
-    exact hattv rfl
-  have ho : (OUT ≥ 6#usize) = True := by
-    simp only [ge_iff_le, eq_iff_iff, iff_true]
-    exact (UScalar.le_equiv _ _).mpr (by simpa using houtv)
-  have hreuse : cfg.transaction_identifiers ≠ .Reuse := by
-    intro h
-    apply hxid
-    rw [hc.transactionIdentifiers, h]
-    rfl
-  have hid : ∀ id, cfg.client_id = some id → ¬ alloc.vec.Vec.len id < 2#usize := by
-    intro id h hlt
-    have := (UScalar.lt_equiv _ _).mp hlt
-    have h2 := hlen (octs id) (by rw [hc.clientId, h]; rfl)
-    simp [octs] at h2 this
-    omega
-  have hleaseok : ∀ n, cfg.requested_lease = some (.Seconds n) → ¬ n = 4294967295#u32 := by
-    intro n h he
-    rw [hc.requestedLease, h] at hlease
-    subst he
-    simp [dur, DhcpEngineSpec.wireDuration] at hlease
-  unfold sound
-  simp only [hn16, ↓reduceIte, hm, ha, limit_eq, hlimit, bind_ok]
-  by_cases hz : alloc.vec.Vec.len cfg.hw_addr = 0#usize
-  · have hz' : cfg.hw_addr.val = [] := by
-      have := congrArg UScalar.val hz
-      simp at this
-      simpa using this
-    have hhwnil : c.hwAddr = [] := by rw [hc.hwAddr]; simp [octs, hz']
-    have hcanf : cfg.can_receive_unconfigured_unicast = false := by
-      rw [← hc.unicast]; exact hcan hhwnil
-    obtain ⟨id, hsome⟩ : ∃ id, cfg.client_id = some id := by
-      have := hcid hhwnil
-      rw [hc.clientId] at this
-      cases h : cfg.client_id with
-      | none => simp [h] at this
-      | some id => exact ⟨id, rfl⟩
-    simp only [hz, ↓reduceIte, hcanf, Bool.false_eq_true, hsome, hid id hsome]
-    cases ht : cfg.transaction_identifiers with
-    | Reuse => exact absurd ht hreuse
-    | Random | Sequential =>
-      simp only
-      cases hr : cfg.requested_lease with
-      | none => simp [ho]
-      | some d =>
-        cases d with
-        | Infinity => simp [ho]
-        | Seconds n => simp [hleaseok n hr, ho]
-  · simp only [hz, ↓reduceIte]
-    cases hci : cfg.client_id with
-    | none =>
-      simp only
-      cases ht : cfg.transaction_identifiers with
-      | Reuse => exact absurd ht hreuse
-      | Random | Sequential =>
-        simp only
-        cases hr : cfg.requested_lease with
-        | none => simp [ho]
-        | some d =>
-          cases d with
-          | Infinity => simp [ho]
-          | Seconds n => simp [hleaseok n hr, ho]
-    | some id =>
-      simp only [hid id hci, ↓reduceIte]
-      cases ht : cfg.transaction_identifiers with
-      | Reuse => exact absurd ht hreuse
-      | Random | Sequential =>
-        simp only
-        cases hr : cfg.requested_lease with
-        | none => simp [ho]
-        | some d =>
-          cases d with
-          | Infinity => simp [ho]
-          | Seconds n => simp [hleaseok n hr, ho]
+/-! ## The constructor's check -/
 
-/-- The constructor's check always returns. -/
-theorem sound_returns (cfg : ClientConfig) (OUT : Usize) : ∃ b, sound cfg OUT = ok b := by
+/-- What `Client::new` accepts, in spec terms: a sound configuration
+(`ClientConfig.Sound`) whose collection window fits the clock bound
+`LIMIT` and whose explicit defaults, with the catalog's eight rows, fit a
+`usize` count. The last two are machine limits only. -/
+def Supported (c : DhcpEngineSpec.ClientConfig) : Prop :=
+  c.Sound ∧ c.collectMilliseconds ≤ 4611686018427387904 ∧ c.defaults.length + 8 ≤ Usize.max
+
+/-- `identity_sound` is the hardware address and client identifier part
+of `ClientConfig.Sound`. -/
+theorem identity_sound_spec {OFFERS OUT : Usize} {cfg : ClientConfig}
+    {c : DhcpEngineSpec.ClientConfig} (hc : Corresponds OFFERS OUT cfg c) :
+    ∃ b, identity_sound cfg = ok b ∧ (b = true ↔
+      (c.hwAddr.length ≤ 16 ∧ (c.hwAddr = [] → c.clientId.isSome = true) ∧
+        (c.hwAddr = [] → c.canReceiveUnconfiguredUnicast = false)) ∧
+      ∀ id, c.clientId = some id → 2 ≤ id.length) := by
+  have hl := w8_injective_len cfg.hw_addr
+  have hn : octs cfg.hw_addr = [] ↔ cfg.hw_addr.val.length = 0 := by
+    rw [← hl, List.length_eq_zero_iff]
+  have hlen : (alloc.vec.Vec.len cfg.hw_addr).val = cfg.hw_addr.val.length := by simp
+  rw [hc.hwAddr, hc.clientId, hc.unicast, hl, hn]
+  unfold identity_sound
+  cases h : cfg.client_id with
+  | none =>
+    simp only [bind_ok, ok.injEq, exists_eq_left']
+    cases hu : cfg.can_receive_unconfigured_unicast <;>
+      simp [UScalar.le_equiv, UScalar.eq_equiv, hlen]
+  | some id =>
+    have hid := w8_injective_len id
+    simp only [bind_ok, ok.injEq, exists_eq_left']
+    cases hu : cfg.can_receive_unconfigured_unicast <;>
+      simp [UScalar.le_equiv, UScalar.eq_equiv, hlen, hid]
+    all_goals exact fun _ => And.comm
+
+theorem fresh_identifiers_spec (p : XidPolicy) :
+    fresh_identifiers p = ok (decide (policy p ≠ .reuse)) := by
+  cases p <;> simp [fresh_identifiers, policy]
+
+theorem lease_request_sound_spec (l : Option Duration) :
+    lease_request_sound l = ok ((l.map dur).all DhcpEngineSpec.wireDuration) := by
+  unfold lease_request_sound
+  rcases l with _ | ⟨n | _⟩
+  · rfl
+  · have hb : n.val ≤ 4294967295 := by scalar_tac
+    simp only [Option.map_some, dur, Option.all_some, DhcpEngineSpec.wireDuration]
+    congr 1
+    rw [Bool.eq_iff_iff]
+    simp only [bne_iff_ne, ne_eq, decide_eq_true_eq]
+    constructor
+    · intro h; have : n.val ≠ 4294967295 := fun e => h (by scalar_tac); omega
+    · intro h e; rw [e] at h; simp at h
+  · rfl
+
+/-- `fallback_sound` on a configuration that is `c`: its keepalive test
+always passes (the spec's context holds at least two hours), so it is
+the machine limit on the explicit defaults and their configuration
+codes. -/
+theorem fallback_sound_spec {OFFERS OUT : Usize} {cfg : ClientConfig}
+    {c : DhcpEngineSpec.ClientConfig} (hc : Configures OFFERS OUT cfg c) :
+    fallback_sound cfg = ok (decide (c.defaults.length + 8 ≤ Usize.max) &&
+      decide (∀ p ∈ c.defaults, DhcpEngineSpec.configurationCode p.code = true)) := by
+  have hk : 7200 ≤ cfg.host.keepalive_interval_seconds.val := by
+    have h1 := c.hostContext.keepaliveInterval.property
+    rw [hc.host.keepalive] at h1
+    simpa [w32] using h1
+  have hcat : (Array.to_slice CATALOG).val.length = 8 := by
+    simp [catalog_val, catalogU8]
+  unfold fallback_sound
+  obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.sub_spec (x := core.num.Usize.MAX)
+    (y := Slice.len (Array.to_slice CATALOG)) (by simp; scalar_tac))
+  have hmv' : m.val = Usize.max - 8 := by rw [hmv.1]; simp
+  have h8 : 8 ≤ Usize.max := by scalar_tac
+  have hd : (alloc.vec.Vec.deref cfg.defaults).val = cfg.defaults.val := by
+    simp [alloc.vec.Vec.deref]
+  simp only [lift, bind_ok, hm, configuration_codes_spec]
+  congr 1
+  rw [Bool.eq_iff_iff]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv, hmv', hd, hc.defaults,
+    List.length_map, alloc.vec.Vec.len_val]
+  have hcl : (Slice.len (Array.to_slice CATALOG)).val = 8 := by simp
+  have hvl : alloc.vec.Vec.length cfg.defaults = cfg.defaults.val.length := rfl
+  constructor
+  · rintro ⟨⟨-, h1⟩, h2⟩; exact ⟨by omega, h2⟩
+  · rintro ⟨h1, h2⟩; exact ⟨⟨by simpa using hk, by omega⟩, h2⟩
+
+/-- The constructor's check is `Supported`, for a configuration that is
+`c` and at least one offer row. -/
+theorem sound_spec {OFFERS OUT : Usize} {cfg : ClientConfig} {c : DhcpEngineSpec.ClientConfig}
+    (hc : Configures OFFERS OUT cfg c) (h0 : 0 < OFFERS.val) :
+    ∃ b, sound cfg OUT = ok b ∧ (b = true ↔ Supported c) := by
+  obtain ⟨bi, hbi, hbi'⟩ := identity_sound_spec hc.toCorresponds
+  have hm : cfg.maximum_size >= 576#u16 ↔ 576 ≤ c.maximumSize.toNat := by
+    rw [hc.maximumSize]
+    have : (UInt16.ofNat cfg.maximum_size.val).toNat = cfg.maximum_size.val := by simp
+    simp only [w16, this, ge_iff_le, UScalar.le_equiv]
+    simp
+  have ha : (cfg.request_attempts != 0#u64) = true ↔ 0 < c.requestAttempts := by
+    rw [hc.requestAttempts]
+    simp only [bne_iff_ne, ne_eq]
+    constructor
+    · intro h; have : cfg.request_attempts.val ≠ 0 := fun e => h (by scalar_tac); omega
+    · intro h e; rw [e] at h; simp at h
+  have hcol : cfg.collect_milliseconds <= 4611686018427387904#u64 ↔
+      c.collectMilliseconds ≤ 4611686018427387904 := by
+    rw [hc.collectMilliseconds, UScalar.le_equiv]; simp
+  have ho : OUT >= 6#usize ↔ 6 ≤ c.outputCapacity := by
+    rw [hc.outputCapacity, ge_iff_le, UScalar.le_equiv]; simp
+  have hoff : 0 < c.offerCapacity := by rw [hc.offerCapacity]; exact h0
+  have hretry := hc.retry
+  have hinit := hc.initialRetry
   unfold sound
-  simp only [limit_eq, bind_ok]
-  repeat' (first | exact ⟨_, rfl⟩ | split)
+  rw [hbi, fresh_identifiers_spec, limit_eq, lease_request_sound_spec, fallback_sound_spec hc]
+  simp only [bind_ok]
+  refine ⟨_, rfl, ?_⟩
+  rw [← hc.transactionIdentifiers, ← hc.requestedLease]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, hbi', hm, ha, hcol, ho]
+  simp only [Supported, DhcpEngineSpec.ClientConfig.Sound, hretry, hinit]
+  constructor
+  · rintro ⟨⟨⟨⟨⟨⟨⟨⟨⟨hhw, hcid, hun⟩, hlen⟩, hmax⟩, hatt⟩, hxid⟩, hc1⟩, hw⟩, hroom, hcodes⟩, hout⟩
+    exact ⟨⟨hhw, hcid, hun, hmax, hatt, DhcpEngineSpec.ClientCapacity.recommended_sound,
+      DhcpEngineSpec.ClientCapacity.recommended_interval, hxid, hlen, hcodes, hoff, hout, hw⟩,
+      hc1, hroom⟩
+  · rintro ⟨⟨hhw, hcid, hun, hmax, hatt, -, -, hxid, hlen, hcodes, -, hout, hw⟩, hc1, hroom⟩
+    exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨hhw, hcid, hun⟩, hlen⟩, hmax⟩, hatt⟩, hxid⟩, hc1⟩, hw⟩, hroom, hcodes⟩, hout⟩
+
+/-- `Corresponds` does not look at the explicit defaults. -/
+theorem Corresponds.with_defaults {OFFERS OUT : Usize} {cfg : ClientConfig}
+    {c : DhcpEngineSpec.ClientConfig} (hc : Corresponds OFFERS OUT cfg c)
+    (pr : Option (alloc.vec.Vec U8)) (hpr : pr = cfg.prl) (v : alloc.vec.Vec Parameter) :
+    Corresponds OFFERS OUT { cfg with prl := pr, defaults := v } c := by
+  subst hpr
+  cases hc
+  constructor <;> assumption
 
 /-- The client `new` builds from its configuration (with the request list
-`pr` it hands back), offer rows, queue, scratch buffer, derived request
-list, what it found in the fallback parameters (`fb`, `fm`) and the empty
-option index `ix`. -/
+`pr` it hands back and the emptied defaults `d`), its fallback parameters
+`fl`, offer rows, queue, scratch buffer, derived request list, what it
+found in the fallback parameters (`fb`, `fm`) and the empty option index
+`ix`. -/
 def initial {B : Type} {OFFERS OUT : Usize} (cfg : ClientConfig)
-    (pr fl : Option (alloc.vec.Vec U8)) (a : Array (Option (Offer B)) OFFERS)
+    (pr : Option (alloc.vec.Vec U8)) (d fl : alloc.vec.Vec Parameter)
+    (filtered : Option (alloc.vec.Vec U8)) (a : Array (Option (Offer B)) OFFERS)
     (q : fictionet_core.queue.Queue (Output B) OUT) (v : alloc.vec.Vec U8)
     (fb : Bool) (fm : Option U32) (ix : fictionet_proto_dhcp.dhcp.Index) :
     Client B OFFERS OUT :=
@@ -382,7 +340,8 @@ def initial {B : Type} {OFFERS OUT : Usize} (cfg : ClientConfig)
     inform_address := none, previous_address := none, offer_count := 0#usize, lease := none,
     candidate := none, chosen := none, remembered := none, releasing := none, release_ahead := 0#usize,
     offers := a,
-    outputs := q, config := { cfg with prl := pr }, prl_filtered := fl,
+    outputs := q, config := { cfg with prl := pr, defaults := d }, fallback := fl,
+    prl_filtered := filtered,
     fallback_broadcast := fb, fallback_mask := fm, index := ix, scratch := v }
 
 /-- The Rust-only bookkeeping of a new client: no DHCPRELEASE counted,
@@ -394,18 +353,19 @@ def Blank {B : Type} {OFFERS OUT : Usize} (s : Client B OFFERS OUT) : Prop :=
 theorem initial_related {B : Type} {OFFERS OUT : Usize}
     (msg : Received B → DhcpEngineSpec.Message) {cfg : ClientConfig}
     {c : DhcpEngineSpec.ClientConfig} (hc : Corresponds OFFERS OUT cfg c)
-    {pr fl : Option (alloc.vec.Vec U8)} (hpr : pr = cfg.prl)
-    (hfl : fl.map octs = c.prl.map withoutLeaseCodes)
+    {pr filtered : Option (alloc.vec.Vec U8)} (hpr : pr = cfg.prl)
+    (hfl : filtered.map octs = c.prl.map withoutLeaseCodes)
+    (d : alloc.vec.Vec Parameter) {fl : alloc.vec.Vec Parameter}
+    (hf : c.fallback = fl.val.map parameter)
     {a : Array (Option (Offer B)) OFFERS} (ha : ∀ j (hj : j < a.val.length), a.val[j] = none)
     {q : fictionet_core.queue.Queue (Output B) OUT} (hq : QueueProofs.Holds q [])
     {v : alloc.vec.Vec U8} (hv : v.val.length = 65507)
-    {fb : Bool} (hfb : fb = decide (rowOf cfg.fallback.val 28#u8 < cfg.fallback.val.length))
-    {fm : Option U32} (hfm : fm.map w32 = fallbackMask (cfg.fallback.val.map parameter))
+    {fb : Bool} (hfb : fb = decide (rowOf fl.val 28#u8 < fl.val.length))
+    {fm : Option U32} (hfm : fm.map w32 = fallbackMask (fl.val.map parameter))
+    (hcol : cfg.collect_milliseconds.val ≤ 4611686018427387904)
     (ix : fictionet_proto_dhcp.dhcp.Index) :
-    Related msg c (initial cfg pr fl a q v fb fm ix) {} := by
-  subst hpr
-  have hf := hc.fallback
-  refine ⟨⟨hc, hfl, hv, ?_, ?_⟩, ?_, [], hq, ?_⟩
+    Related msg c (initial cfg pr d fl filtered a q v fb fm ix) {} := by
+  refine ⟨⟨hc.with_defaults pr hpr d, hf, hfl, hv, ?_, ?_, hcol⟩, ?_, [], hq, ?_⟩
   · simp only [initial]; rw [hfb, hf]; exact broadcast_fallback _
   · simp only [initial]; rw [hfm, hf]
   · refine ⟨by simp [initial], fun i hi => ⟨fun h => by simp [initial] at h, fun _ => ?_⟩⟩
@@ -413,17 +373,18 @@ theorem initial_related {B : Type} {OFFERS OUT : Usize}
   · simp [view, offers, initial, broadcast_val, w32, w16, phase]
 
 /-- `Machines.Starts` for the client: `new` returns for every
-configuration; a client it makes stands for the start state `{}`; it
-refuses only a configuration that is not sound or whose collection time
-passes the clock bound. -/
+configuration that is `c` (`Configures`); a client it makes stands for
+the start state `{}`, with blank bookkeeping, and `c` is `Supported`, so
+sound (`ClientRun.nil`); it refuses exactly the configurations that are
+not `Supported`. -/
 theorem new_starts {B : Type} (OFFERS OUT : Usize) (inst : core.convert.AsRef B (Slice U8))
     (cl : core.clone.Clone B) (msg : Received B → DhcpEngineSpec.Message)
     (cfg : ClientConfig) (c : DhcpEngineSpec.ClientConfig)
-    (hc : Corresponds OFFERS OUT cfg c) :
+    (hc : Configures OFFERS OUT cfg c) :
     ∃ r, Client.new OFFERS OUT inst cl cfg = ok r ∧
       match r with
-      | some s => Related msg c s {} ∧ Blank s
-      | none => ¬ (c.Sound ∧ cfg.collect_milliseconds.val ≤ 4611686018427387904) := by
+      | some s => Related msg c s {} ∧ Blank s ∧ Supported c
+      | none => ¬ Supported c := by
   unfold Client.new
   by_cases h0 : OFFERS = 0#usize
   · refine ⟨none, by rw [ite_eq_left_of_eq_true _ _ (eq_true h0)], ?_⟩
@@ -432,15 +393,26 @@ theorem new_starts {B : Type} (OFFERS OUT : Usize) (inst : core.convert.AsRef B 
     rw [hc.offerCapacity, h0] at this
     simp at this
   · rw [ite_eq_right_of_eq_false _ _ (eq_false h0)]
-    obtain ⟨b, hb⟩ := sound_returns cfg OUT
+    have h0' : 0 < OFFERS.val := by
+      have : OFFERS.val ≠ 0 := fun h => h0 (by scalar_tac)
+      omega
+    obtain ⟨b, hb, hbs⟩ := sound_spec hc h0'
     cases b with
     | false =>
       refine ⟨none, by simp [hb], ?_⟩
-      rintro ⟨hs, hl⟩
-      have := sound_true hc hs hl
-      rw [this] at hb
-      simp at hb
+      intro hs
+      simpa using hbs.mpr hs
     | true =>
+      have hsup := hbs.mp rfl
+      have hD : cfg.defaults.val.length + 8 ≤ Usize.max := by
+        have := hsup.2.2
+        rw [hc.defaults, List.length_map] at this
+        exact this
+      have hcol : cfg.collect_milliseconds.val ≤ 4611686018427387904 := by
+        have := hsup.2.1
+        rw [hc.collectMilliseconds] at this
+        exact this
+      obtain ⟨fl, hfl, hflv⟩ := host_fallback_spec hc.host cfg.defaults hc.defaults hD
       have hfrom := core.array.from_fn.spec OFFERS
         (Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer OFFERS OUT inst cl) ()
         (fun _ _ => True) (fun _ (o : Option (Offer B)) => o = none) trivial
@@ -452,34 +424,41 @@ theorem new_starts {B : Type} (OFFERS OUT : Usize) (inst : core.convert.AsRef B 
         fictionet_proto_dhcp.dhcp.MAX_MESSAGE (by rfl))
       have hmax : v.val.length = 65507 := by
         rw [hvv.1, List.length_replicate, DhcpDecode.max_val]
-      obtain ⟨r, hr, hrv⟩ := fallback_row_spec (alloc.vec.Vec.deref cfg.fallback) 28#u8
-      obtain ⟨m, hm, hmv⟩ := first_mask_spec (alloc.vec.Vec.deref cfg.fallback)
-      have hfb : decide (r < alloc.vec.Vec.len cfg.fallback) =
-          decide (rowOf cfg.fallback.val 28#u8 < cfg.fallback.val.length) := by
+      obtain ⟨r, hr, hrv⟩ := fallback_row_spec (alloc.vec.Vec.deref fl) 28#u8
+      obtain ⟨m, hm, hmv⟩ := first_mask_spec (alloc.vec.Vec.deref fl)
+      have hfb : decide (r < alloc.vec.Vec.len fl) =
+          decide (rowOf fl.val 28#u8 < fl.val.length) := by
         rw [decide_eq_decide, UScalar.lt_equiv]
         simp only [alloc.vec.Vec.len_val, hrv, alloc.vec.Vec.deref]
         simp only [Slice.from_val, alloc.vec.Vec.length]
+      have hmv' : m.map w32 = fallbackMask (fl.val.map parameter) := by
+        simpa [alloc.vec.Vec.deref] using hmv
       cases hp : cfg.prl with
       | none =>
-        refine ⟨some (initial cfg none none a q v (decide (r < alloc.vec.Vec.len cfg.fallback))
+        refine ⟨some (initial cfg none (alloc.vec.Vec.new Parameter) fl none a q v
+          (decide (r < alloc.vec.Vec.len fl))
           m (fictionet_proto_dhcp.dhcp.Index.mk (Array.repeat 256#usize 0#u8)
             (Array.repeat 256#usize 0#u16) (Array.repeat 256#usize 0#u8))), ?_, ?_⟩
-        · simp only [hb, ↓reduceIte, bind_ok, ha, hq, hv, hr, hm, fictionet_proto_dhcp.dhcp.Index.new]
+        · simp only [hb, bind_ok, ↓reduceIte, hfl]
+          simp only [bind_ok, ha, hq, hv, hr, hm,
+            fictionet_proto_dhcp.dhcp.Index.new]
           rfl
-        · exact ⟨initial_related msg hc hp.symm (by rw [hc.prl, hp]; rfl) hnone hqh hmax hfb
-            (by simpa [alloc.vec.Vec.deref] using hmv) _, rfl, rfl,
-            fun j hj => hnone j (by simpa [a.property] using hj)⟩
+        · exact ⟨initial_related msg hc.toCorresponds hp.symm (by rw [hc.prl, hp]; rfl) _ hflv
+            hnone hqh hmax hfb hmv' hcol _, ⟨rfl, rfl,
+            fun j hj => hnone j (by simpa [a.property] using hj)⟩, hsup⟩
       | some list =>
         obtain ⟨w, hw, hwv⟩ := without_lease_codes_spec (alloc.vec.Vec.deref list)
-        refine ⟨some (initial cfg (some list) (some w) a q v
-          (decide (r < alloc.vec.Vec.len cfg.fallback))
+        refine ⟨some (initial cfg (some list) (alloc.vec.Vec.new Parameter) fl (some w) a q v
+          (decide (r < alloc.vec.Vec.len fl))
           m (fictionet_proto_dhcp.dhcp.Index.mk (Array.repeat 256#usize 0#u8)
             (Array.repeat 256#usize 0#u16) (Array.repeat 256#usize 0#u8))), ?_, ?_⟩
-        · simp only [hb, ↓reduceIte, bind_ok, hw, ha, hq, hv, hr, hm, fictionet_proto_dhcp.dhcp.Index.new]
+        · simp only [hb, bind_ok, ↓reduceIte, hfl]
+          simp only [bind_ok, hw, ha, hq, hv, hr, hm,
+            fictionet_proto_dhcp.dhcp.Index.new]
           rfl
-        · refine ⟨initial_related msg hc hp.symm ?_ hnone hqh hmax hfb
-            (by simpa [alloc.vec.Vec.deref] using hmv) _, rfl, rfl,
-            fun j hj => hnone j (by simpa [a.property] using hj)⟩
+        · refine ⟨initial_related msg hc.toCorresponds hp.symm ?_ _ hflv
+            hnone hqh hmax hfb hmv' hcol _, ⟨rfl, rfl,
+            fun j hj => hnone j (by simpa [a.property] using hj)⟩, hsup⟩
           rw [hc.prl, hp]
           simp only [Option.map_some, octs, Option.some.injEq]
           rw [hwv]

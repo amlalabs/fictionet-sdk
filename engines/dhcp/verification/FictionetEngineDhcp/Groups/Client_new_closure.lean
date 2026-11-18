@@ -5,14 +5,16 @@ public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetProtoDhcp.Groups.dhcp_Index
 public import FictionetProtoDhcp.Groups.dhcp_MAX_MESSAGE
 public import FictionetEngineDhcp.Groups.BROADCAST
+public import FictionetEngineDhcp.Groups.Value
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
-public import FictionetEngineDhcp.Groups.ClientConfig
+public import FictionetEngineDhcp.Groups.HostContext
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.without_lease_codes_loop
 public import FictionetEngineDhcp.Groups.fallback_row_loop
-public import FictionetEngineDhcp.Groups.sound
+public import FictionetEngineDhcp.Groups.host_requirement
+public import FictionetEngineDhcp.Groups.fallback_sound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -106,6 +108,7 @@ def Client.new
     let b ← sound config OUT
     if b
     then
+      let fallback ← host_fallback config.defaults config.host
       let (o, prl_filtered) ←
         match config.prl with
         | none => ok (none, none)
@@ -114,10 +117,10 @@ def Client.new
           let s := alloc.vec.Vec.deref list
           let v ← without_lease_codes s
           ok (config.prl, some v)
-      let s := alloc.vec.Vec.deref config.fallback
+      let s := alloc.vec.Vec.deref fallback
       let i ← fallback_row s 28#u8
-      let i1 := alloc.vec.Vec.len config.fallback
-      let s1 := alloc.vec.Vec.deref config.fallback
+      let i1 := alloc.vec.Vec.len fallback
+      let s1 := alloc.vec.Vec.deref fallback
       let fallback_mask ← first_mask s1
       let a ←
         core.array.from_fn OFFERS
@@ -156,7 +159,9 @@ def Client.new
           release_ahead := 0#usize,
           offers := a,
           outputs := q,
-          config := { config with prl := o },
+          config :=
+            { config with prl := o, defaults := (alloc.vec.Vec.new Parameter) },
+          fallback,
           prl_filtered,
           fallback_broadcast := (i < i1),
           fallback_mask,

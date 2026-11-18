@@ -48,8 +48,14 @@ package dhcpEngineSpec where
 /-- The Aeneas translation of the client engine in `engines/dhcp/src`. -/
 @[default_target] lean_lib FictionetEngineDhcp
 
+/-- A candidate lease exists only while requesting or rebooting (spec only). -/
+@[default_target] lean_lib DhcpClientCandidate
+
 /-- The translated client as the spec client: views and the relation. -/
 @[default_target] lean_lib DhcpClientView
+
+/-- The fallback parameters a client builds, and configuration codes. -/
+@[default_target] lean_lib DhcpClientFallback
 
 /-- The constructor starts in the spec start state. -/
 @[default_target] lean_lib DhcpClientStart
@@ -115,8 +121,26 @@ DHCPRELEASE. -/
 /-- Releasing the lease, and the Release command. -/
 @[default_target] lean_lib DhcpClientRelease
 
+/-- Collecting an offer, with the facts its row holds. -/
+@[default_target] lean_lib DhcpClientCollect
+
+/-- Booting, and the Boot command. -/
+@[default_target] lean_lib DhcpClientBoot
+
+/-- Renewing early, and the RenewEarly command. -/
+@[default_target] lean_lib DhcpClientEarly
+
+/-- Informing, and the Inform command. -/
+@[default_target] lean_lib DhcpClientInform
+
+/-- A network change, and the NetworkChanged command. -/
+@[default_target] lean_lib DhcpClientChanged
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
+
+/-- Concrete runs through the step theorems. -/
+@[default_target] lean_lib DhcpClientRuns
 
 -- The recommended retransmission delay as it was before it used the shared
 -- TimersSpec.Dhcp.retransmitDelay, its equivalence with it, and the bridge to

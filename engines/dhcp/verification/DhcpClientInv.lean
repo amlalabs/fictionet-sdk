@@ -1,4 +1,5 @@
 import DhcpClientAddresses
+import DhcpClientCandidate
 import DhcpEngineSpec.ClientOutputBound
 
 /-! # The client invariant
@@ -15,7 +16,9 @@ call:
 * the Rust's own fields of each collected offer and of the chosen one
   agree with its message (`OfferFacts`, `ChosenFact`);
 * `release_ahead` is the position of the newest queued DHCPRELEASE for the
-  releasing lease (`ReleaseAhead`, RFC 2131 section 4.4.6).
+  releasing lease (`ReleaseAhead`, RFC 2131 section 4.4.6);
+* a candidate lease exists only while requesting or rebooting
+  (`CandidatePhase`, spec only, `DhcpClientCandidate`).
 
 The counters grow inside a call: a timer step draws at most twice and
 adds at most one try. `Budget n a` says `n` more timer steps fit under
@@ -143,6 +146,7 @@ structure Inv (msg : Received B → DhcpEngineSpec.Message) (c : DhcpEngineSpec.
   facts : OfferFacts msg c s
   chosen : ChosenFact msg c s
   ahead : ReleaseAhead s.release_ahead.val a.releasing a.outputs
+  candidate : CandidatePhase a
 
 variable {msg : Received B → DhcpEngineSpec.Message} {c : DhcpEngineSpec.ClientConfig}
 
@@ -165,20 +169,21 @@ theorem Inv.blank {s : Client B OFFERS OUT} (h : Blank s) : Inv msg c s {} where
   facts := fun i hi o ho => by rw [h.2.2 i hi] at ho; cases ho
   chosen := fun o ho => by rw [h.2.1] at ho; cases ho
   ahead := by rw [h.1]; exact ReleaseAhead.empty _
+  candidate := candidatePhase_start
 
 /-- `Machines.Starts` with the invariant: a client `new` makes stands for
 the start state `{}` and has `Inv`. -/
 theorem new_inv (OFFERS OUT : Usize) (inst : core.convert.AsRef B (Slice U8))
-    (cl : core.clone.Clone B) (cfg : ClientConfig) (hc : Corresponds OFFERS OUT cfg c) :
+    (cl : core.clone.Clone B) (cfg : ClientConfig) (hc : Configures OFFERS OUT cfg c) :
     ∃ r, Client.new OFFERS OUT inst cl cfg = ok r ∧
       match r with
-      | some s => Related msg c s {} ∧ Inv msg c s {}
-      | none => ¬ (c.Sound ∧ cfg.collect_milliseconds.val ≤ 4611686018427387904) := by
+      | some s => Related msg c s {} ∧ Inv msg c s {} ∧ Supported c
+      | none => ¬ Supported c := by
   obtain ⟨r, hr, hm⟩ := new_starts OFFERS OUT inst cl msg cfg c hc
   refine ⟨r, hr, ?_⟩
   cases r with
   | none => exact hm
-  | some s => exact ⟨hm.1, Inv.blank hm.2⟩
+  | some s => exact ⟨hm.1, Inv.blank hm.2.1, hm.2.2⟩
 
 /-- A timer step keeps the invariant and uses one step of the budget. -/
 theorem Inv.timer {r : DhcpEngineSpec.Entropy} {n : Nat} {s s' : Client B OFFERS OUT}
@@ -192,12 +197,10 @@ theorem Inv.timer {r : DhcpEngineSpec.Entropy} {n : Nat} {s s' : Client B OFFERS
     · have := e.entropy; omega
     · have := e.tries; omega
   refine ⟨⟨hb'.within, ?_, DhcpEngineSpec.ClientOutputBound.timer_charge ht hi.charge,
-    hf.facts hi.facts, hf.chosen hi.chosen, ?_⟩, hb'⟩
+    hf.facts hi.facts, hf.chosen hi.chosen, ?_, candidatePhase_timer hi.candidate ht⟩, hb'⟩
   · rcases e.started with h | h <;> rw [h, e.now]
     exact hi.started
   · obtain ⟨ys, hys, hplain⟩ := e.outputs
-
-
     rw [hf.ahead, e.releasing, hys]
     exact hi.ahead.append_plain hplain
 

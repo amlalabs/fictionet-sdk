@@ -34,23 +34,21 @@ def Client.drain
   (self : Client B OFFERS OUT) (entropy : E) :
   Result ((Option (Output B)) × (Client B OFFERS OUT))
   := do
-  let (output, q) ← fictionet_core.queue.Queue.pop self.outputs
-  match output with
-  | none => ok (none, { self with outputs := q })
-  | some _ =>
-    let i ←
-      if self.release_ahead > 0#usize
-      then self.release_ahead - 1#usize
-      else ok self.release_ahead
-    let b ←
-      Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        { self with release_ahead := i, outputs := q }
-    if b
-    then
+  let b ← Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+  if b
+  then
+    let (output, q) ← fictionet_core.queue.Queue.pop self.outputs
+    match output with
+    | none => ok (none, { self with outputs := q })
+    | some _ =>
+      let i ←
+        if self.release_ahead > 0#usize
+        then self.release_ahead - 1#usize
+        else ok self.release_ahead
       let self1 ←
         Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
           { self with release_ahead := i, outputs := q } entropy
       ok (output, self1)
-    else ok (output, { self with release_ahead := i, outputs := q })
+  else ok (none, self)
 
 end fictionet_engine_dhcp

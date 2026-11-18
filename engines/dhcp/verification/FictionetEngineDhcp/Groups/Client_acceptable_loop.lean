@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Client
-public import FictionetEngineDhcp.Groups.contains_loop
-public import FictionetEngineDhcp.Groups.values_configuration_code
+public import FictionetEngineDhcp.Groups.values_Kind
+public import FictionetEngineDhcp.Groups.Client_server_acceptable
+public import FictionetEngineDhcp.Groups.Client_lease_acceptable
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -61,31 +62,20 @@ def Client.acceptable
   (message : Received B) (server : Std.U32) (lease : Option Duration) :
   Result (Bool × (Client B OFFERS OUT))
   := do
-  let (o, server_ok) ←
-    match self.config.acceptable_servers with
-    | none => ok (none, true)
-    | some servers =>
-      do
-      let s := alloc.vec.Vec.deref servers
-      let server_ok1 ← contains s server
-      ok (self.config.acceptable_servers, server_ok1)
-  if server_ok
+  let b ←
+    Client.server_acceptable coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      self server
+  if b
   then
-    let lease_ok ←
-      match lease with
-      | none => ok false
-      | some d => dur_le self.config.minimum_offer_lease d
-    if lease_ok
+    let b1 ←
+      Client.lease_acceptable coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        self lease
+    if b1
     then
       let count := alloc.vec.Vec.len self.config.required_offer_parameters
       Client.acceptable_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        { self with config := { self.config with acceptable_servers := o } }
-        message count true 0#usize
-    else
-      ok (false,
-        { self with config := { self.config with acceptable_servers := o } })
-  else
-    ok (false,
-      { self with config := { self.config with acceptable_servers := o } })
+        self message count true 0#usize
+    else ok (false, self)
+  else ok (false, self)
 
 end fictionet_engine_dhcp

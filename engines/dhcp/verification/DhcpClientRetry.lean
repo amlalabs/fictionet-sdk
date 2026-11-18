@@ -145,7 +145,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     | some L =>
       obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h hroom
         (k := Kind.Reboot L.configuration.address)
-        (ks := .reboot (lease msg (s.config.fallback.val.map parameter) L).configuration.address)
+        (ks := .reboot (lease msg (s.fallback.val.map parameter) L).configuration.address)
         (lease_address msg _ L)
       obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h2 hw
       refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase] using h3, ks2.trans ks3⟩
@@ -159,7 +159,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     | some L =>
       obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h hroom
         (k := Kind.Renew L.configuration.address L.server)
-        (ks := .renew (lease msg (s.config.fallback.val.map parameter) L))
+        (ks := .renew (lease msg (s.fallback.val.map parameter) L))
         ⟨lease_address msg _ L, rfl⟩
       obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw L.t2
       refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase, lease] using h3, ks2.trans ks3⟩
@@ -173,7 +173,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     | some L =>
       obtain ⟨s2, hs2, h2, ks2⟩ := emit_spec (inst := inst) (cl := cl) h hroom
         (k := Kind.Rebind L.configuration.address)
-        (ks := .rebind (lease msg (s.config.fallback.val.map parameter) L))
+        (ks := .rebind (lease msg (s.fallback.val.map parameter) L))
         (lease_address msg _ L)
       obtain ⟨s3, hs3, h3, -, ks3⟩ := schedule_renewal_spec (inst := inst) (cl := cl) h2 hw L.expires
       refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase, lease] using h3, ks2.trans ks3⟩
