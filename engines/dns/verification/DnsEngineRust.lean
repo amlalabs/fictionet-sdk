@@ -17,3 +17,4 @@ import DnsEngineRust.Delay
 import DnsEngineRust.Record
 import DnsEngineRust.Send
 import DnsEngineRust.ServiceUdp
+import DnsEngineRust.Tcp
