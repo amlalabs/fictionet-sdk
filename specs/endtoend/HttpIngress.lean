@@ -89,8 +89,7 @@ def hasRoom (cfg : ByteStream.Service.Config) (s : ByteStream.Service.State) : B
 def pollData (id : Nat) (cfg : ByteStream.Service.Config) (s : ByteStream.Service.State)
     (h : TcpSpec.Host) : Option (HttpSpec.ByteStream.Range × TcpSpec.Host × ByteStream.Service.State) :=
   match h.userQueue.head? with
-  | some (n, .data bs) =>
-    let r : HttpSpec.ByteStream.Range := ⟨bs, bs.length⟩
+  | some (n, .data r) =>
     let result := ByteStream.Service.call cfg s (.receive (.data r))
     if n = id ∧ hasRoom cfg s ∧ result.1 = .received true then
       some (r, { h with userQueue := h.userQueue.drop 1 }, result.2)
@@ -100,18 +99,17 @@ def pollData (id : Nat) (cfg : ByteStream.Service.Config) (s : ByteStream.Servic
 theorem poll_listener (id : Nat) (cfg : ByteStream.Service.Config) (s : ByteStream.Service.State)
     (h : TcpSpec.Host) (iss : TcpSpec.IssSource) :
     pollData id cfg s h = none ∨ ∃ r h' s', pollData id cfg s h = some (r,h',s') ∧
-      TcpCalled iss h (.read (some (id,.data r.bytes))) h' ∧
+      TcpCalled iss h (.read (some (id,.data r))) h' ∧
       ByteStream.Service.call cfg s (.receive (.data r)) = (.received true, s') := by
   cases e : h.userQueue.head? with
   | none => exact .inl (by simp [pollData, e])
   | some x =>
     obtain ⟨n, effect⟩ := x
     cases effect <;> try (left; simp only [pollData, e]; done)
-    rename_i bs
-    let r : HttpSpec.ByteStream.Range := ⟨bs, bs.length⟩
+    rename_i r
     by_cases ok : n = id ∧ hasRoom cfg s ∧ (ByteStream.Service.call cfg s (.receive (.data r))).1 = .received true
     · obtain ⟨rfl, room, accepted⟩ := ok
-      refine .inr ⟨r, { h with userQueue := h.userQueue.drop 1 }, (ByteStream.Service.call cfg s (.receive (.data r))).2, by simp only [r] at accepted; simp [pollData, e, room, r, accepted], ⟨e,rfl⟩, ?_⟩
+      refine .inr ⟨r, { h with userQueue := h.userQueue.drop 1 }, (ByteStream.Service.call cfg s (.receive (.data r))).2, by simp [pollData, e, room, accepted], ⟨e,rfl⟩, ?_⟩
       exact Prod.ext accepted rfl
     · exact .inl (by change ¬ (_ ∧ _ ∧ _) at ok; simpa only [pollData, e] using (ite_eq_right ok))
 

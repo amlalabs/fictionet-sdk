@@ -21,14 +21,14 @@ inductive Side where | agent | server
 inductive TcpCall where
   | step (before after : TcpSpec.Host)
   | receive (input : TcpSpec.Incoming) (choice : TcpSpec.Choice)
-  | write (id : Nat) (bytes : Bytes) (choice : TcpSpec.Choice)
+  | write (id : Nat) (span : ByteStream.Service.Range) (choice : TcpSpec.Choice)
   | transmit (result : Option TcpSpec.IpOutput)
   | read (result : Option (Nat × TcpSpec.Effect))
 
 def TcpCalled (iss : TcpSpec.IssSource) (s : TcpSpec.Host) : TcpCall → TcpSpec.Host → Prop
   | .step before after, t => before = s ∧ after = t ∧ TcpSpec.HostStep iss s t
   | .receive input choice, t => TcpSpec.HostChoice s choice ∧ t = s.receive input iss choice
-  | .write id bs choice, t => t = s.command id (.write bs false) iss choice ∧ TcpSpec.HostStep iss s t
+  | .write id span choice, t => t = s.command id (.write span false) iss choice ∧ TcpSpec.HostStep iss s t
   | .transmit result, t => s.ipQueue.head? = result ∧ t = { s with ipQueue := s.ipQueue.drop 1 }
   | .read result, t => s.userQueue.head? = result ∧ t = { s with userQueue := s.userQueue.drop 1 }
 
@@ -36,7 +36,7 @@ theorem tcp_called_step {iss s c t} (h : TcpCalled iss s c t) : TcpSpec.HostStep
   cases c with
   | step a b => exact h.2.2
   | receive i choice => exact h.2 ▸ TcpSpec.HostStep.receive s i choice h.1
-  | write id bs choice => exact h.2
+  | write id span choice => exact h.2
   | transmit result => exact h.2 ▸ TcpSpec.HostStep.drainIp s
   | read result => exact h.2 ▸ TcpSpec.HostStep.drainUser s
 
@@ -132,7 +132,7 @@ def Leg.calls (l : Leg src dst sp dp) (ep : Side) (source port : Nat) : List Cal
   let data := l.input.arrival.segment.data
   [.network ⟨.next port, .pulled (some ⟨source, l.ordinal, IpSpec.datagram4 l.packet⟩)⟩, .receiveFrame ep l.frame,
     .ip ep (.packet4 l.packet .unicast) [.deliver l.delivery] [], .tcp ep (.receive l.input l.choice),
-    .tcp ep (.read (some (l.connection, .data data))),
+    .tcp ep (.read (some (l.connection, .data ⟨data, data.length⟩))),
     .stream ep l.connection (.receive (.data ⟨data, l.backing⟩)) (.received true),
     .stream ep l.connection .pull (.event (some (.data ⟨data, l.backing⟩)))]
 

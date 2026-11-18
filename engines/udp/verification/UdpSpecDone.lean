@@ -782,6 +782,193 @@ theorem run_refines_protocol (c : Config) (addresses : List Address) (ip : IpSer
   run.onWire below.sourceSound rfl fed
     ⟨fun _ _ hd => (by cases hd), fun _ hp => (by cases hp)⟩
 
+/-! ### Runs on a fixed host view
+
+The host may change its view (`setHost`). In a run where it never does,
+every datagram an application is given is an acceptance for the host's
+addresses from the start, not only for some addresses. -/
+
+/-- Every datagram waiting for an application is an acceptance for
+`addresses`, and the datagram waiting for IP is an allowed encoding. -/
+structure OnWireAt (addresses : List Address) (refuse : Bool) (s : State) : Prop where
+  inbox : ∀ b r, Delivery.datagram r ∈ s.inbox b → Carried addresses refuse r
+  pending : ∀ o, s.pending = some (.send o) → Encoded o
+
+/-- What an observation shows is the protocol spec's for `addresses`: a
+datagram given to an application is an allowed acceptance for those
+addresses, a datagram given to IP an allowed encoding. -/
+def Observation.OnWireAt (addresses : List Address) (refuse : Bool) : Observation → Prop
+  | .delivery _ (some (.datagram r)) => Carried addresses refuse r
+  | .ip (some (.send o)) => Encoded o
+  | _ => True
+
+theorem OnWireAt.onWire {addresses : List Address} {refuse : Bool} {s : State}
+    (h : OnWireAt addresses refuse s) : OnWire refuse s :=
+  ⟨fun b r hr => ⟨addresses, h.inbox b r hr⟩, h.pending⟩
+
+/-- Every transition from a state whose addresses are `addresses` shows and
+keeps acceptances for `addresses`. -/
+theorem Transition.onWireAt {addresses : List Address} {refuse : Bool} {s s' : State}
+    {a : Action} {o : Observation} (t : Transition s a o s')
+    (sound : SourceSound s.ip s.addresses) (hreq : s.requireChecksum = refuse)
+    (here : s.addresses = addresses)
+    (fromIp : ∀ i, a = .ipStep (some i) → i.FromIp s.addresses)
+    (h : OnWireAt addresses refuse s) :
+    o.OnWireAt addresses refuse ∧ OnWireAt addresses refuse s' := by
+  obtain ⟨hobs, hnext⟩ := t.onWire sound hreq fromIp h.onWire
+  cases t with
+  | ipEmpty => exact ⟨trivial, h⟩
+  | ipInput i =>
+    refine ⟨trivial, fun b r hr => ?_, hnext.pending⟩
+    cases i with
+    | datagram p =>
+      have hf : FromIp s.addresses p := fromIp _ rfl
+      have hr' : Delivery.datagram r ∈ (receive s p).inbox b := hr
+      rcases receive_queues s p b with same | ⟨r', hacc, -, grown⟩
+      · rw [same] at hr'
+        exact h.inbox b r hr'
+      · rw [grown, List.mem_append, List.mem_singleton] at hr'
+        rcases hr' with old | new
+        · exact h.inbox b r old
+        · cases new
+          rw [hreq] at hacc
+          obtain ⟨addrs, ha, hrecv⟩ := UdpBridge.accepts_allowed s.addresses refuse p _ hacc hf
+          rw [← here]
+          exact ⟨p, addrs, hf, ha, hrecv⟩
+    | icmp e =>
+      have hr' : Delivery.datagram r ∈ (receiveIcmp s e).inbox b := hr
+      rcases receiveIcmp_queues s e b with same | ⟨rep, -, -, -, grown⟩
+      · rw [same] at hr'
+        exact h.inbox b r hr'
+      · rw [grown, List.mem_append, List.mem_singleton] at hr'
+        rcases hr' with old | new
+        · exact h.inbox b r old
+        · cases new
+  | userEmpty => exact ⟨trivial, h⟩
+  | userFull => exact ⟨trivial, h⟩
+  | userBind => exact ⟨trivial, h.inbox, hnext.pending⟩
+  | userUnbind b =>
+    refine ⟨trivial, fun x r hr => ?_, hnext.pending⟩
+    by_cases hx : x = b
+    · simp [unbind, hx] at hr
+    · simp only [unbind, hx, ite_false] at hr
+      exact h.inbox x r hr
+  | userSend => exact ⟨trivial, h.inbox, hnext.pending⟩
+  | userSource => exact ⟨trivial, h.inbox, hnext.pending⟩
+  | userMaxSizes => exact ⟨trivial, h.inbox, hnext.pending⟩
+  | userAdvise => exact ⟨trivial, h.inbox, hnext.pending⟩
+  | drainUser b =>
+    unfold userOutput
+    split
+    · rename_i d rest hq
+      refine ⟨?_, fun x r hr => ?_, ?_⟩
+      · cases d with
+        | datagram r =>
+          show Carried addresses refuse r
+          exact h.inbox b r (by rw [hq]; exact List.mem_cons_self ..)
+        | icmpError e => exact trivial
+      · by_cases hx : x = b
+        · simp only [hx, ite_true] at hr
+          exact h.inbox b r (by rw [hq]; exact List.mem_cons_of_mem _ hr)
+        · simp only [hx, ite_false] at hr
+          exact h.inbox x r hr
+      · exact h.pending
+    · exact ⟨trivial, h⟩
+  | drainAnswer => exact ⟨trivial, h.inbox, hnext.pending⟩
+  | drainIp =>
+    refine ⟨?_, fun b r hr => h.inbox b r (by rw [← ipOutput_inbox s]; exact hr), hnext.pending⟩
+    rcases hout : (ipOutput s).1 with _ | x
+    · exact trivial
+    · cases x with
+      | send o => exact h.pending o (ipOutput_send s o hout)
+      | advise a => exact trivial
+      | portUnreachable p => exact trivial
+  | setHost v =>
+    obtain ⟨-, -, -, hi, -⟩ := setHost_keeps s v
+    exact ⟨trivial, hi ▸ h.inbox, hnext.pending⟩
+
+/-- A run in which every view the host gives keeps the addresses
+`addresses` shows and keeps acceptances for `addresses`. -/
+theorem Run.onWireAt {addresses : List Address} {refuse : Bool} {s t : State}
+    {acts : List Action} {obs : List Observation} (run : Run s acts obs t) :
+    s.addresses = addresses → SourceSound s.ip s.addresses → s.requireChecksum = refuse →
+    HostFed s.view acts → (∀ w, Action.setHost w ∈ acts → w.addresses = addresses) →
+    OnWireAt addresses refuse s →
+    (∀ o ∈ obs, o.OnWireAt addresses refuse) ∧ OnWireAt addresses refuse t := by
+  induction run with
+  | nil => exact fun _ _ _ _ _ h => ⟨fun _ ho => (by cases ho), h⟩
+  | @cons s₀ s₁ s₂ a o «as» os step _ ih =>
+    intro here hs hreq fed fixed h
+    obtain ⟨fromIp, views, fed'⟩ := fed
+    obtain ⟨hobs, h'⟩ := step.onWireAt hs hreq here fromIp h
+    obtain ⟨-, -, -, f6⟩ := step.fixed
+    have hv := step.view
+    have here' : s₁.addresses = addresses := by
+      cases a with
+      | setHost w =>
+        have e : s₁.view = w := hv
+        rw [show s₁.addresses = w.addresses from congrArg (·.addresses) e]
+        exact fixed w List.mem_cons_self
+      | _ =>
+        have e : s₁.view = s₀.view := hv
+        rw [show s₁.addresses = s₀.addresses from congrArg (·.addresses) e]
+        exact here
+    have hs' : SourceSound s₁.ip s₁.addresses := by
+      cases a with
+      | setHost w =>
+        have e : s₁.view = w := hv
+        have below := views w rfl
+        rw [show s₁.ip = w.services from congrArg (·.services) e,
+          show s₁.addresses = w.addresses from congrArg (·.addresses) e]
+        exact below.sourceSound
+      | _ =>
+        have e : s₁.view = s₀.view := hv
+        rw [show s₁.ip = s₀.ip from congrArg (·.services) e,
+          show s₁.addresses = s₀.addresses from congrArg (·.addresses) e]
+        exact hs
+    obtain ⟨rest, final⟩ := ih here' hs' (f6.trans hreq) (by rw [hv]; exact fed')
+      (fun w hw => fixed w (List.mem_cons_of_mem _ hw)) h'
+    refine ⟨fun o ho => ?_, final⟩
+    rcases List.mem_cons.mp ho with rfl | later
+    · exact hobs
+    · exact rest o later
+
+/-- A list of actions in which the host never changes its view from `v`:
+IP's inputs are as the interface says for `v`'s addresses, and every view
+the host gives is `v`. Such a run is host-fed from `v`. -/
+theorem hostFed_fixed (v : HostView) (below : IpBelow v.addresses v.services) :
+    ∀ acts : List Action, (∀ i, Action.ipStep (some i) ∈ acts → i.FromIp v.addresses) →
+      (∀ w, Action.setHost w ∈ acts → w = v) → HostFed v acts
+  | [], _, _ => trivial
+  | a :: rest, fromIp, fixed => by
+    have keep : a.viewAfter v = v := by
+      cases a with
+      | setHost w => exact fixed w List.mem_cons_self
+      | _ => rfl
+    refine ⟨fun i e => fromIp i (e ▸ List.mem_cons_self), fun w e => ?_, ?_⟩
+    · rw [fixed w (e ▸ List.mem_cons_self)]
+      exact below
+    · rw [keep]
+      exact hostFed_fixed v below rest (fun i hi => fromIp i (List.mem_cons_of_mem _ hi))
+        (fun w hw => fixed w (List.mem_cons_of_mem _ hw))
+
+/-- Check 2 on a fixed host. From the start, in a run where the host never
+changes its view and IP's inputs are as the interface says for the host's
+addresses, every datagram an application is given is a `Udp.Receive`
+acceptance for exactly those addresses, and every datagram IP is given is a
+`Udp.Encodes` encoding. -/
+theorem run_refines_protocol_fixed (c : Config) (addresses : List Address) (ip : IpServices)
+    (below : IpBelow addresses ip) {acts : List Action} {obs : List Observation} {t : State}
+    (run : Run (c.start addresses ip) acts obs t)
+    (fromIp : ∀ i, Action.ipStep (some i) ∈ acts → i.FromIp addresses)
+    (fixed : ∀ w, Action.setHost w ∈ acts → w = ⟨addresses, ip⟩) :
+    (∀ o ∈ obs, o.OnWireAt addresses c.requireChecksum) ∧
+      OnWireAt addresses c.requireChecksum t :=
+  run.onWireAt rfl below.sourceSound rfl
+    (hostFed_fixed ⟨addresses, ip⟩ below acts fromIp fixed)
+    (fun w hw => by rw [fixed w hw])
+    ⟨fun _ _ hd => (by cases hd), fun _ hp => (by cases hp)⟩
+
 /-- Check 2, each input. A datagram from IP is discarded only for a reason
 `Udp.Receive` allows, changing no queue, or it is an allowed acceptance and
 at most the binding it is for gets its meaning (the engine may still drop
@@ -819,6 +1006,7 @@ theorem datagram_outcome_allowed (addresses : List Address) (s : State) (p : Dat
       exact Or.inr grown
 
 #print axioms run_refines_protocol
+#print axioms run_refines_protocol_fixed
 #print axioms datagram_outcome_allowed
 
 /-! ## 3. Interface agreement, UDP's side

@@ -162,6 +162,7 @@ noncomputable def udp (a : UdpSpec.Action) (o : UdpSpec.Observation) : List Move
     | .error _ => [.check False]
   | .drainIp, .ip (some (.portUnreachable original)) => [.give .unreachable [.datagram original]]
   | .ipStep (some _), _ => [.check False]
+  | .setHost w, _ => [.check (w = ⟨[serverAddress], services⟩)]
   | _, _ => []
 
 def dns (i : Input) (o : Option Output) : List Move :=
