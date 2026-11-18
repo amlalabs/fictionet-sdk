@@ -169,8 +169,7 @@ def quic.PacketNumber.emitter
     Source: 'protocols/quic/src/quic.rs' -/
 def quic.ReadPacketNumber.advance_byte
   (self : quic.ReadPacketNumber) (byte : Std.U8) :
-  Result ((core.result.Result (Option quic.PacketNumber) quic.Error) ×
-    quic.ReadPacketNumber)
+  Result ((Option quic.PacketNumber) × quic.ReadPacketNumber)
   := do
   let i ← self.value <<< 8#i32
   let i1 ← lift (core.convert.num.FromU32U8.from byte)
@@ -178,10 +177,9 @@ def quic.ReadPacketNumber.advance_byte
   let i3 ← lift (core.num.U8.saturating_add self.have 1#u8)
   if i3 = self.len
   then
-    ok (core.result.Result.Ok (some { value := i2, len := self.len }),
+    ok (some { value := i2, len := self.len },
       { self with value := i2, «have» := i3 })
-  else
-    ok (core.result.Result.Ok none, { self with value := i2, «have» := i3 })
+  else ok (none, { self with value := i2, «have» := i3 })
 
 /-- [fictionet_proto_quic::quic::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::ReadPacketNumber}::full]:
     Source: 'protocols/quic/src/quic.rs'
@@ -203,29 +201,19 @@ def quic.ReadPacketNumber.Insts.Fictionet_codecParseBytewise.byte
   if b
   then ok self
   else
-    let (r, self1) ← quic.ReadPacketNumber.advance_byte self byte
-    match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok self1
-      | some value =>
-        ok
-          {
-            self1
-              with
-              «have» := self1.len,
-              out :=
-                (some
-                  (core.result.Result.Ok
-                  (fictionet_codec.parse.Fed.Last
-                  value)))
-          }
-    | core.result.Result.Err error =>
+    let (o, self1) ← quic.ReadPacketNumber.advance_byte self byte
+    match o with
+    | none => ok self1
+    | some value =>
       ok
         {
           self1
             with
-            «have» := self1.len, out := (some (core.result.Result.Err error))
+            out :=
+              (some
+                (core.result.Result.Ok
+                (fictionet_codec.parse.Fed.Last
+                value)))
         }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::ReadPacketNumber}]

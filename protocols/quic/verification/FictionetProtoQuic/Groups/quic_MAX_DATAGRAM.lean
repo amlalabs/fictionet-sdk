@@ -32,6 +32,92 @@ namespace fictionet_proto_quic
     Visibility: public -/
 @[global_simps, irreducible] def quic.MAX_DATAGRAM : Std.Usize := 65527#usize
 
+/-- [fictionet_proto_quic::quic::route::{fictionet_proto_quic::quic::route::ReadRoute}::token_length_byte]:
+    Source: 'protocols/quic/src/quic/route.rs' -/
+def quic.route.ReadRoute.token_length_byte
+  (self : quic.route.ReadRoute) (byte : Std.U8) :
+  Result ((core.result.Result Unit quic.Error) × quic.route.ReadRoute)
+  := do
+  let (i, i1) ←
+    if self.have = 0#u8
+    then
+      do
+      let i2 ← byte >>> 6#i32
+      let i3 ← 1#u8 <<< i2
+      let i4 ← lift (byte &&& 63#u8)
+      let i5 ← lift (core.convert.num.FromU64U8.from i4)
+      ok (i5, i3)
+    else
+      do
+      let i2 ← self.integer <<< 8#i32
+      let i3 ← lift (core.convert.num.FromU64U8.from byte)
+      let i4 ← lift (i2 ||| i3)
+      ok (i4, self.width)
+  let i2 ← lift (core.num.U8.saturating_add self.have 1#u8)
+  if i2 = i1
+  then
+    let r ← Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from i
+    let r1 ←
+      core.result.Result.or r (core.result.Result.Err quic.Error.Length)
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let i3 ←
+        lift (core.num.Usize.saturating_sub quic.MAX_DATAGRAM self.route.end)
+      if val > i3
+      then
+        ok (core.result.Result.Err quic.Error.Length,
+          { self with left := val, integer := i, width := i1, «have» := i2 })
+      else
+        if val = 0#usize
+        then
+          let self1 ←
+            quic.route.ReadRoute.finish
+              {
+                self
+                  with
+                  route :=
+                    {
+                      self.route
+                        with
+                        token :=
+                          { start := self.route.end, «end» := self.route.end
+                          }
+                    },
+                  «at» := quic.route.At.Token,
+                  left := val,
+                  integer := i,
+                  width := i1,
+                  «have» := i2
+              }
+          ok (core.result.Result.Ok (), self1)
+        else
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                route :=
+                  {
+                    self.route
+                      with
+                      token :=
+                        { self.route.token with start := self.route.end }
+                  },
+                «at» := quic.route.At.Token,
+                left := val,
+                integer := i,
+                width := i1,
+                «have» := i2
+            })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame quic.Error) residual
+      ok (r2, { self with integer := i, width := i1, «have» := i2 })
+  else
+    ok (core.result.Result.Ok (),
+      { self with integer := i, width := i1, «have» := i2 })
+
 /-- [fictionet_proto_quic::quic::route::{fictionet_proto_quic::quic::route::ReadRoute}::advance_byte]:
     Source: 'protocols/quic/src/quic/route.rs' -/
 def quic.route.ReadRoute.advance_byte
@@ -311,108 +397,18 @@ def quic.route.ReadRoute.advance_byte
               Unit (core.convert.FromSame quic.Error) residual
           ok (r2, { self with route := { self.route with «end» := val } })
       | quic.route.At.TokenLength =>
-        let (i, i1) ←
-          if self.have = 0#u8
-          then
-            do
-            let i2 ← byte >>> 6#i32
-            let i3 ← 1#u8 <<< i2
-            let i4 ← lift (byte &&& 63#u8)
-            let i5 ← lift (core.convert.num.FromU64U8.from i4)
-            ok (i5, i3)
-          else
-            do
-            let i2 ← self.integer <<< 8#i32
-            let i3 ← lift (core.convert.num.FromU64U8.from byte)
-            let i4 ← lift (i2 ||| i3)
-            ok (i4, self.width)
-        let i2 ← lift (core.num.U8.saturating_add self.have 1#u8)
-        if i2 = i1
-        then
-          let r1 ←
-            Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from i
+        let (r1, self1) ←
+          quic.route.ReadRoute.token_length_byte
+            { self with route := { self.route with «end» := val } } byte
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok (), self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
           let r2 ←
-            core.result.Result.or r1 (core.result.Result.Err quic.Error.Length)
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let i3 ←
-              lift (core.num.Usize.saturating_sub quic.MAX_DATAGRAM val)
-            if val1 > i3
-            then
-              ok (core.result.Result.Err quic.Error.Length,
-                {
-                  self
-                    with
-                    route := { self.route with «end» := val },
-                    left := val1,
-                    integer := i,
-                    width := i1,
-                    «have» := i2
-                })
-            else
-              if val1 = 0#usize
-              then
-                let self1 ←
-                  quic.route.ReadRoute.finish
-                    {
-                      self
-                        with
-                        route :=
-                          {
-                            self.route
-                              with
-                              token := { start := val, «end» := val },
-                              «end» := val
-                          },
-                        «at» := quic.route.At.Token,
-                        left := val1,
-                        integer := i,
-                        width := i1,
-                        «have» := i2
-                    }
-                ok (core.result.Result.Ok (), self1)
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      route :=
-                        {
-                          self.route
-                            with
-                            token := { self.route.token with start := val },
-                            «end» := val
-                        },
-                      «at» := quic.route.At.Token,
-                      left := val1,
-                      integer := i,
-                      width := i1,
-                      «have» := i2
-                  })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r3 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame quic.Error) residual
-            ok (r3,
-              {
-                self
-                  with
-                  route := { self.route with «end» := val },
-                  integer := i,
-                  width := i1,
-                  «have» := i2
-              })
-        else
-          ok (core.result.Result.Ok (),
-            {
-              self
-                with
-                route := { self.route with «end» := val },
-                integer := i,
-                width := i1,
-                «have» := i2
-            })
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame quic.Error) residual
+          ok (r2, self1)
       | quic.route.At.Token =>
         let o1 ← lift (Usize.checked_sub self.left 1#usize)
         let r1 ← core.option.Option.ok_or o1 quic.Error.Length
