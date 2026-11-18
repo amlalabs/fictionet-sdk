@@ -26,11 +26,11 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_http3
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadPriority, fictionet_proto_http3::http3::PutPriority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Priority}::size]:
+/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'_0, fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadPriority, fictionet_proto_http3::http3::PutPriority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Priority}::size]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 def
-  http3.Priority.Insts.Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError.size
+  http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError.size
   (value : http3.Priority) : Result Std.Usize := do
   let b := core.option.Option.is_some value.urgency
   let urgency ← if b
@@ -51,18 +51,18 @@ def
     else ok 0#usize
   ok (core.num.Usize.saturating_add i i1)
 
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadPriority, fictionet_proto_http3::http3::PutPriority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Priority}::show]:
+/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'_0, fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadPriority, fictionet_proto_http3::http3::PutPriority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Priority}::show]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 def
-  http3.Priority.Insts.Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError.show
+  http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : http3.Priority) («name» : fictionet_codec.view.Name)
   («at» : Std.Usize) (s : Slice Std.U8) (view : V) :
   Result V
   := do
   let i ←
-    http3.Priority.Insts.Fictionet_codecLayoutLayoutAPriorityErrorReadPriorityPutPriorityError.size
+    http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError.size
       value
   let span ← fictionet_codec.layout.span_at «at» i
   let view1 ← fictionet_codecviewViewInst.«open» view «name» span
