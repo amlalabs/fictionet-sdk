@@ -58,6 +58,9 @@ Round 14 (main had not moved, `64c137f81d`):
 - `01a989fc10`, step 4 reply side, header reads (`Message.lean`):
   `authoritative_spec`, `response_spec`, `rcode_spec`, `id_spec` (at
   least two octets), beside `truncated_spec`.
+- `826f6cf5d4`: `fold_spec`, `foldNat_eq`, `label_is_loop_spec`,
+  `label_is_spec` (`Message.lean`; axioms checked, standard three only).
+  The whole `DnsEngineRust` lib rebuilt after it.
 
 Round 13 (main had not moved, `64c137f81d`):
 
