@@ -3,6 +3,7 @@ open Lake DSL
 
 require protoIpSpec from "../../../protocols/ip/verification/spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
+require admissionSpec from "../../../core/verification/admission-spec"
 
 package ipSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -80,5 +81,9 @@ package ipSpec where
 @[default_target] lean_lib IpProgress
 
 @[default_target] lean_lib IpSpecDone
+
+-- The definitions the shared admission algebra replaced, kept as they were,
+-- and their equivalence with the shared ones.
+@[default_target] lean_lib IpAdmissionEquivalence
 
 @[default_target] lean_lib IpAddressView

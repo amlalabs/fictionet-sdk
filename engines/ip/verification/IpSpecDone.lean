@@ -49,18 +49,15 @@ namespace IpSpec
 
 /-- Any sequence of admitted steps: packets from the link, whatever their
 octets, requests from above, ticks and drains, in any order. -/
-inductive AdmittedRun (cfg : Config) (s : Machine) : Machine → Prop where
-  | refl : AdmittedRun cfg s s
-  | step {mid after : Machine} (message : Message) (first : AdmittedRun cfg s mid)
-      (next : Admitted cfg mid message after) : AdmittedRun cfg s after
+abbrev AdmittedRun (cfg : Config) (s : Machine) : Machine → Prop :=
+  Admission.Steps (Admitted cfg) s
 
 /-- The storage measure stays within the configured budget over every run,
 for every input sequence. There is no assumption on the inputs. -/
 theorem run_storage {cfg : Config} {s after : Machine} (run : AdmittedRun cfg s after)
-    (bounded : s.storage ≤ cfg.stateBudget) : after.storage ≤ cfg.stateBudget := by
-  induction run with
-  | refl => exact bounded
-  | step message _ next ih => exact next.storage ih
+    (bounded : s.storage ≤ cfg.stateBudget) : after.storage ≤ cfg.stateBudget :=
+  Admission.Steps.invariant (fun m : Machine => m.storage ≤ cfg.stateBudget)
+    (fun _ _ _ before next => next.storage before) run bounded
 
 /-- From the engine's start. -/
 theorem run_storage_bound {cfg : Config} {s after : Machine} (initial : Initial cfg s)
@@ -70,22 +67,14 @@ theorem run_storage_bound {cfg : Config} {s after : Machine} (initial : Initial 
   exact Nat.zero_le _
 
 theorem storageList_length {α : Type} (size : α → Nat) (xs : List α) :
-    xs.length ≤ storageList size xs := by
-  induction xs with
-  | nil => simp [storageList]
-  | cons x rest ih =>
-      simp only [storageList, List.map_cons, List.sum_cons, List.length_cons] at ih ⊢
-      omega
+    xs.length ≤ storageList size xs :=
+  Admission.length_le_charge _ (fun _ _ => Nat.le_add_right 1 _)
 
 theorem storageList_octets {α : Type} (size : α → Nat) (xs : List α) (x : α) (member : x ∈ xs) :
     size x < storageList size xs := by
-  induction xs with
-  | nil => cases member
-  | cons y rest ih =>
-      simp only [storageList, List.map_cons, List.sum_cons] at ih ⊢
-      rcases List.mem_cons.mp member with same | later
-      · subst same; omega
-      · have := ih later; omega
+  have held : 1 + size x ≤ storageList size xs :=
+    Admission.le_charge_of_mem (fun x => 1 + size x) member
+  omega
 
 /-- The storage measure covers every piece of state the engine keeps that can
 grow: each of its twelve lists is no longer than the measure. The remaining

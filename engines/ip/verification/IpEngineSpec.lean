@@ -1,6 +1,7 @@
 import Std
 import IpProtoSpec
 import StackBoundary
+import Admission
 
 /-!
 # Host IP, ICMP and path MTU discovery
@@ -1258,7 +1259,7 @@ Scalar fields occupy fixed slots in the Rust representation. In particular,
 clock values and counters do not consume one slot per numeric unit. -/
 
 def storageList {α : Type} (size : α → Nat) (xs : List α) : Nat :=
-  (xs.map (fun x => 1 + size x)).sum
+  Admission.charge (fun x => 1 + size x) xs
 
 def storageAddress (a : Option (List UInt8)) : Nat := a.getD [] |>.length
 
@@ -1991,14 +1992,8 @@ def Machine.expire (cfg : Config) (s : Machine) (now : Nat) : Machine :=
              (s.errorSendCredit + (now - s.now) * cfg.errorRate) }
 
 theorem storageList_filter {α : Type} (size : α → Nat) (keep : α → Bool) (xs : List α) :
-    storageList size (xs.filter keep) ≤ storageList size xs := by
-  induction xs with
-  | nil => exact Nat.le_refl _
-  | cons x rest ih =>
-      simp only [storageList, List.filter_cons, List.map_cons, List.sum_cons] at ih ⊢
-      split
-      · simp only [List.map_cons, List.sum_cons]; omega
-      · omega
+    storageList size (xs.filter keep) ≤ storageList size xs :=
+  Admission.charge_filter_le _ keep xs
 
 /-- Moving the clock without output never needs storage. -/
 theorem expire_storage (cfg : Config) (s : Machine) (now : Nat) :
@@ -3162,13 +3157,8 @@ theorem admitted_lower {cfg : Config} {s : Machine} {message : Message}
   · exact ⟨s, .congested lower enabled room⟩
 
 theorem storage_received_le (s : Machine) : s.received.length ≤ s.storage := by
-  have count {α : Type} (f : α → Nat) (xs : List α) : xs.length ≤ storageList f xs := by
-    induction xs with
-    | nil => simp [storageList]
-    | cons x xs ih =>
-      simp only [storageList, List.map_cons, List.sum_cons, List.length_cons] at *
-      omega
-  have h := count Output.storage s.received
+  have h : s.received.length ≤ storageList Output.storage s.received :=
+    Admission.length_le_charge _ (fun _ _ => Nat.le_add_right 1 _)
   unfold Machine.storage
   omega
 
@@ -3857,10 +3847,7 @@ theorem transition_recent {cfg : Config} {s s' : Machine} {m : Message}
   | _ => exact he
 
 /-- The engine reaches the second state from the first by its transitions. -/
-inductive Run (cfg : Config) (s : Machine) : Machine → Prop where
-  | refl : Run cfg s s
-  | step {mid after : Machine} (m : Message) (first : Run cfg s mid)
-      (next : Transition cfg mid m after) : Run cfg s after
+abbrev Run (cfg : Config) (s : Machine) : Machine → Prop := Admission.Steps (Transition cfg) s
 
 theorem run_recent {cfg : Config} {s s' : Machine} (run : Run cfg s s')
     (e : Key × Nat) (he : e ∈ s.recent) (live : s'.now < e.2) : e ∈ s'.recent := by
@@ -4365,13 +4352,13 @@ theorem start_storage (cfg : Config) (now : Nat) : (start cfg now).storage = 0 :
 theorem storage_receive (s : Machine) (o : Output) (rest : List Output)
     (head : s.received = o :: rest) :
     ({ s with received := rest } : Machine).storage ≤ s.storage := by
-  simp only [Machine.storage, head, storageList, List.map_cons, List.sum_cons]
+  simp only [Machine.storage, head, storageList, Admission.charge_cons]
   omega
 
 theorem storage_transmit (s : Machine) (f : Frame) (rest : List Frame)
     (head : s.transmitted = f :: rest) :
     ({ s with transmitted := rest } : Machine).storage ≤ s.storage := by
-  simp only [Machine.storage, head, storageList, List.map_cons, List.sum_cons]
+  simp only [Machine.storage, head, storageList, Admission.charge_cons]
   omega
 
 /-- The security service has its own association state. These are the exact
@@ -5430,10 +5417,8 @@ theorem packet6_unaddressed {cfg : Config} {s after : Machine} {p : List UInt8} 
   cases stepped <;> first | rfl | contradiction
 
 /-- Zero or more steps of an implementation. -/
-inductive Engine.Steps {State : Type} (e : Engine State) (s : State) : State → Prop where
-  | refl : e.Steps s s
-  | step {mid after : State} (message : Message) (first : e.Steps s mid)
-      (stepped : e.step mid message = some after) : e.Steps s after
+abbrev Engine.Steps {State : Type} (e : Engine State) (s : State) : State → Prop :=
+  Admission.Steps (fun mid message after => e.step mid message = some after) s
 
 theorem Engine.Steps.reachable {State : Type} {e : Engine State} {cfg : Config} {s after : State}
     (steps : e.Steps s after) (reachable : e.Reachable cfg s) : e.Reachable cfg after := by
@@ -5452,7 +5437,7 @@ theorem Obligations.run {State : Type} {e : Engine State} (o : Obligations e)
   | step message first stepped ih =>
       rename_i mid after
       have admitted : Admitted cfg (e.view mid) message (e.view after) :=
-        o.step_sound cfg mid message after (first.reachable reachable) stepped
+        o.step_sound cfg mid message after (Engine.Steps.reachable first reachable) stepped
       generalize e.view after = target at admitted ⊢
       cases admitted with
       | accept action => exact .step message ih action

@@ -180,14 +180,8 @@ theorem withdrawn_not_sendable (cfg : Config) (view : List (BitVec 32)) (s : Mac
   exact gone own
 
 theorem storage_filter {α : Type} (size : α → Nat) (p : α → Bool) (xs : List α) :
-    storageList size (xs.filter p) ≤ storageList size xs := by
-  induction xs with
-  | nil => simp [storageList]
-  | cons x rest ih =>
-    simp only [storageList, List.filter_cons, List.map_cons, List.sum_cons] at *
-    split
-    · simp only [List.map_cons, List.sum_cons]; omega
-    · omega
+    storageList size (xs.filter p) ≤ storageList size xs :=
+  Admission.charge_filter_le _ p xs
 
 /-- The step only removes queued items; it never adds retained state. -/
 theorem takeView_storage (cfg : Config) (view : List (BitVec 32)) (s : Machine) :

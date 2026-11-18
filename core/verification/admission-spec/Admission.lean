@@ -1,0 +1,22 @@
+module
+
+public import Admission.Charge
+public import Admission.Gate
+public import Admission.Run
+
+@[expose] public section
+
+/-!
+# Admission and drain
+
+The algebra several engine specifications share for their memory bounds and
+no-deadlock arguments: what retained items are charged (`Admission.charge`),
+reserving a successor's charge before a step commits (`Admission.reserved`),
+admission that keeps a refused input's state (`Admission.admit`), and finite
+runs with invariant lifting and draining (`Admission.Run`,
+`Admission.Steps`).
+
+Each protocol keeps its own refusal rule, reserve shape and fallback, for
+example HTTP/3's separate mandatory budget, link's complete-tick reserve,
+DHCP's persist completion, Modbus's reply place and IP's `tickFull`.
+-/
