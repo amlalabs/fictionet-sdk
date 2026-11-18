@@ -408,4 +408,269 @@ theorem probe_allowed_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
     · rw [hd] at loop
       exact ⟨_, by simp only [↓reduceIte]; exact loop, by simp only [true_and, each]⟩
 
+/-! ## The confirmation (`IpSpec.ProbeSucceeded`) -/
+
+theorem clearOn_true (v : Bool) (src dst : List UInt8) (tos : Nat) :
+    clearOn true v src dst tos =
+      fun p => if p.on v src dst tos then { p with lastProbe := none } else p := by
+  funext p
+  simp [clearOn]
+
+/-- Under `Rel` no Path MTU entry is on a path whose two addresses are of
+different families. -/
+theorem no_mixed_path {Q S F H : Usize} {bytes : B → List U8} {s : engine.Ip B Q S F H}
+    {m : IpSpec.Machine} (rel : Rel bytes s m) {src dst : types.Address}
+    (mixed : isV6 src ≠ isV6 dst) (v : Bool) (tos : Nat) :
+    ∀ e ∈ m.pathMtu, e.on v (addr src) (addr dst) tos = false := by
+  intro e mem
+  cases hon : e.on v (addr src) (addr dst) tos
+  · rfl
+  · exfalso
+    have len := rel.pathFamily e mem
+    simp only [IpSpec.PathMtu.on, Bool.and_eq_true, beq_iff_eq] at hon
+    rw [hon.1.1.2, hon.1.2] at len
+    rw [length_addr, length_addr] at len
+    cases ha : isV6 src <;> cases hb : isV6 dst <;> simp_all
+
+/-- `probe_confirms` is `ProbeSucceeded` of the related state: the estimate
+is a valid MTU for the family, a Path MTU entry of the path holds a pending
+probe of it above its estimate, and a probe would be allowed but for the
+path's own last probe. -/
+theorem probe_confirms_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (src dst : types.Address) (tos : U8) (mtu : U32) :
+    ∃ b, engine.Ip.probe_confirms inst s src dst tos mtu = ok b ∧
+      (b = true ↔ IpSpec.ProbeSucceeded (conf s.config Q S F H) m (isV6 dst) (addr src)
+        (addr dst) tos.val mtu.val) := by
+  unfold engine.Ip.probe_confirms IpSpec.ProbeSucceeded
+  simp only [is_v6_spec, bind_ok]
+  by_cases mixed : isV6 src = isV6 dst
+  · have same : (isV6 src != isV6 dst) = false := by simp [mixed]
+    simp only [same, Bool.false_eq_true, ↓reduceIte]
+    have pend := probe_pending_spec inst bytes s m rel src dst tos mtu
+    obtain ⟨a, ha, aiff⟩ := probe_allowed_spec inst bytes s m rel src dst tos true
+    rw [clearOn_true] at aiff
+    have valid : IpSpec.PathMtuValid (conf s.config Q S F H) (isV6 dst) mtu.val ↔
+        ¬ mtu < (if isV6 dst then 1280#u32 else 68#u32) ∧
+          ¬ mtu > (if isV6 dst then s.config.mtu6 else s.config.mtu4) := by
+      unfold IpSpec.PathMtuValid
+      cases isV6 dst <;> simp [UScalar.lt_equiv, conf]
+    cases hv : isV6 dst
+    · rw [hv] at valid pend aiff
+      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at valid ⊢
+      by_cases lo : mtu < 68#u32
+      · exact ⟨false, by simp [lo], by simp [valid, lo]⟩
+      by_cases hi : mtu > s.config.mtu4
+      · exact ⟨false, by simp [lo, hi], by simp [valid, hi]⟩
+      simp only [lo, hi, ↓reduceIte, pend, bind_ok]
+      by_cases ex : ∃ e ∈ m.pathMtu, e.on false (addr src) (addr dst) tos.val = true ∧
+          e.probeMtu = some mtu.val ∧ e.mtu < mtu.val
+      · simp only [ex, decide_true, ↓reduceIte, ha]
+        refine ⟨a, rfl, ?_⟩
+        rw [aiff]
+        constructor
+        · intro allowed
+          obtain ⟨e, mem, on, pm, lt⟩ := ex
+          exact ⟨valid.mpr ⟨lo, hi⟩, e, mem, on, pm, lt, allowed⟩
+        · rintro ⟨-, e, -, -, -, -, allowed⟩
+          exact allowed
+      · simp only [ex, decide_false, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨false, rfl, ?_⟩
+        simp only [Bool.false_eq_true, false_iff]
+        rintro ⟨-, e, mem, on, pm, lt, -⟩
+        exact ex ⟨e, mem, on, pm, lt⟩
+    · rw [hv] at valid pend aiff
+      simp only [↓reduceIte, bind_ok] at valid ⊢
+      by_cases lo : mtu < 1280#u32
+      · exact ⟨false, by simp [lo], by simp [valid, lo]⟩
+      by_cases hi : mtu > s.config.mtu6
+      · exact ⟨false, by simp [lo, hi], by simp [valid, hi]⟩
+      simp only [lo, hi, ↓reduceIte, pend, bind_ok]
+      by_cases ex : ∃ e ∈ m.pathMtu, e.on true (addr src) (addr dst) tos.val = true ∧
+          e.probeMtu = some mtu.val ∧ e.mtu < mtu.val
+      · simp only [ex, decide_true, ↓reduceIte, ha]
+        refine ⟨a, rfl, ?_⟩
+        rw [aiff]
+        constructor
+        · intro allowed
+          obtain ⟨e, mem, on, pm, lt⟩ := ex
+          exact ⟨valid.mpr ⟨lo, hi⟩, e, mem, on, pm, lt, allowed⟩
+        · rintro ⟨-, e, -, -, -, -, allowed⟩
+          exact allowed
+      · simp only [ex, decide_false, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨false, rfl, ?_⟩
+        simp only [Bool.false_eq_true, false_iff]
+        rintro ⟨-, e, mem, on, pm, lt, -⟩
+        exact ex ⟨e, mem, on, pm, lt⟩
+  · have diff : (isV6 src != isV6 dst) = true := by simp [mixed]
+    simp only [diff, ↓reduceIte]
+    refine ⟨false, rfl, ?_⟩
+    simp only [Bool.false_eq_true, false_iff]
+    rintro ⟨-, e, mem, on, -⟩
+    rw [no_mixed_path rel mixed _ _ e mem] at on
+    cases on
+
+/-! ## Raising the estimate (`Machine.probeSucceeded`'s map) -/
+
+/-- Setting a row inside the table. -/
+theorem rows_set_spec {T : Type} {N : Usize} {r : types.Rows T N} {xs : List T}
+    (h : RowsHolds r xs) (j : Usize) (hj : j.val < xs.length) (x : T) :
+    ∃ r', types.Rows.set r j x = ok (true, r') ∧ RowsHolds r' (xs.set j.val x) := by
+  obtain ⟨hl, hn, hk⟩ := h
+  have jN : j.val < N.val := by omega
+  have past : ¬ j ≥ r.len := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
+  have inN : ¬ j ≥ N := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
+  have ltN : j < N := (UScalar.lt_equiv _ _).mpr jN
+  obtain ⟨o, ho, -⟩ := index_mut_ok r.rows j jN
+  unfold types.Rows.set
+  simp only [past, inN, ltN, decide_false, decide_true, Bool.or_true, massert,
+    ↓reduceIte, ho, bind_ok, update_ok _ _ _ jN]
+  refine ⟨_, rfl, by simp [hl], by simp; omega, fun k hk' => ?_⟩
+  simp only [Aeneas.Std.Array.set_val_eq, List.getElem?_set]
+  by_cases e : j.val = k
+  · subst e
+    simp [hj, hk']
+  · simp [e, hk k hk']
+
+/-- `path_at` reads a row of the table. -/
+theorem path_at_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (self : engine.Ip B Q S F H) {ys : List engine.PathMtu} (h : RowsHolds self.paths ys)
+    (j : Usize) (hj : j.val < ys.length) : engine.Ip.path_at inst self j = ok (true, ys[j.val]) := by
+  unfold engine.Ip.path_at
+  rw [rows_get_spec h j, List.getElem?_eq_getElem hj]
+  simp [engine.copy_path]
+
+/-- A row after a confirmation: on the path, it takes the confirmed estimate,
+the time of the increase, and no pending probe. -/
+def raised (now : U64) (src dst : types.Address) (tos : U8) (mtu : U32) (e : engine.PathMtu) :
+    engine.PathMtu :=
+  if (path e).on (isV6 dst) (addr src) (addr dst) tos.val then
+    { e with mtu := mtu, last_increase := some now, probe_mtu := none } else e
+
+/-- The spec's map in `Machine.probeSucceeded`. -/
+def raise (now : Nat) (ipv6 : Bool) (src dst : List UInt8) (tos mtu : Nat)
+    (e : IpSpec.PathMtu) : IpSpec.PathMtu :=
+  if e.on ipv6 src dst tos then { e with mtu := mtu, lastIncrease := some now, probeMtu := none }
+  else e
+
+theorem path_raised (now : U64) (src dst : types.Address) (tos : U8) (mtu : U32)
+    (e : engine.PathMtu) :
+    path (raised now src dst tos mtu e) =
+      raise now.val (isV6 dst) (addr src) (addr dst) tos.val mtu.val (path e) := by
+  unfold raised raise
+  split <;> rfl
+
+theorem take_drop_cons {T : Type} (f : T → T) (xs : List T) (j : Nat) (hj : j < xs.length) :
+    (xs.take j).map f ++ xs.drop j = (xs.take j).map f ++ xs[j] :: xs.drop (j + 1) ∧
+      (xs.take (j + 1)).map f ++ xs.drop (j + 1) = (xs.take j).map f ++ f xs[j] :: xs.drop (j + 1) := by
+  refine ⟨by rw [List.drop_eq_getElem_cons hj], ?_⟩
+  rw [List.take_succ_eq_append_getElem hj, List.map_append, List.append_assoc]
+  simp only [List.map_cons, List.map_nil, List.singleton_append]
+
+theorem set_middle {T : Type} (a b : List T) (x y : T) :
+    (a ++ x :: b).set a.length y = a ++ y :: b := by
+  simp [List.set_append_right]
+
+/-- The raising scan from row `j`, with the rows before `j` raised. -/
+theorem raise_paths_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (now : U64) (i : U64) (i1 i2 : U8)
+    (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
+    (i3 i4 : U64)
+    (q : fictionet_core.queue.Queue (engine.Output B) Q)
+    (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
+    (f : types.Fifo (engine.IcmpOutgoing B) Q)
+    (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
+    (a : Array U64 Q) (i5 : U64)
+    (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
+    (l2 : types.Links (engine.Fragment B) F) (f1 : types.Fifo engine.Recent H)
+    (f2 : types.Fifo (engine.Sent B) H)
+    (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H)
+    (c2 : config.Config) (source destination : types.Address)
+    (tos : U8) (mtu : U32) (now1 : U64) {xs : List engine.PathMtu}
+    (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination) :
+    ∀ n (j : Usize) (r : types.Rows engine.PathMtu H),
+      RowsHolds r ((xs.take j.val).map (raised now1 source destination tos mtu) ++
+        xs.drop j.val) →
+      xs.length - j.val = n → j.val ≤ xs.length →
+      ∃ r', engine.Ip.raise_paths_loop inst now i i1 i2 s i3 i4 q q1 f l c a i5 l1 c1 l2 f1 f2
+          r r1 r2 c2 source destination tos mtu now1 j = ok r' ∧
+        RowsHolds r' (xs.map (raised now1 source destination tos mtu))
+  | n, j, r, h, hn, hj => by
+    rw [engine.Ip.raise_paths_loop]
+    have hl := h.1
+    simp only [List.length_append, List.length_map, List.length_take, List.length_drop] at hl
+    by_cases lt : j < r.len
+    · have lt' : j.val < xs.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
+      have pos : 0 < n := by omega
+      obtain ⟨now', next⟩ := take_drop_cons (raised now1 source destination tos mtu) xs j.val lt'
+      have h0 := h
+      rw [now'] at h0
+      have len : ((xs.take j.val).map (raised now1 source destination tos mtu)).length =
+          j.val := by simp; omega
+      have at_ : ((xs.take j.val).map (raised now1 source destination tos mtu) ++
+          xs[j.val] :: xs.drop (j.val + 1))[j.val]'(by simp; omega) = xs[j.val] := by
+        rw [List.getElem_append_right (by omega)]
+        simp [Nat.min_eq_left lt'.le]
+      have pa := path_at_spec inst
+        { now, storage := i, ttl := i1, hop_limit := i2, ids := s, error_credit := i3,
+          error_send_credit := i4, received := q, transmitted := q1, icmp := f, delivered := l,
+          delivered_chain := c, serials := a, next_serial := i5, slots := l1, slot_chain := c1,
+          fragments := l2, recent := f1, sent := f2, paths := r, routes := r1, failed := r2,
+          config := c2 } h0 j (by simp; omega)
+      rw [at_] at pa
+      obtain ⟨j2, hj2, hv⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
+      simp at hv
+      have fe := fam xs[j.val] (List.getElem_mem lt')
+      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte, pa]
+      by_cases on : (path xs[j.val]).on (isV6 destination) (addr source) (addr destination)
+          tos.val = true
+      · obtain ⟨r4, hr4, h4⟩ := rows_set_spec h0 j (by simp; omega)
+          { xs[j.val] with mtu, last_increase := some now1, probe_mtu := none }
+        have hraise : raised now1 source destination tos mtu xs[j.val] =
+            { xs[j.val] with mtu, last_increase := some now1, probe_mtu := none } := by
+          simp [raised, on]
+        have sm := set_middle ((xs.take j.val).map (raised now1 source destination tos mtu))
+          (xs.drop (j.val + 1)) xs[j.val]
+          { xs[j.val] with mtu, last_increase := some now1, probe_mtu := none }
+        rw [len] at sm
+        rw [sm, ← hraise, ← next] at h4
+        obtain ⟨r', run, holds⟩ := raise_paths_loop_spec inst now i i1 i2 s i3 i4 q q1 f l c a
+          i5 l1 c1 l2 f1 f2 r1 r2 c2 source destination tos mtu now1 fam (n - 1) j2 r4
+          (by rw [hv]; exact h4) (by omega) (by omega)
+        refine ⟨r', ?_, holds⟩
+        simpa [path_on_spec _ fe, on, hr4, hj2] using run
+      · have hraise : raised now1 source destination tos mtu xs[j.val] = xs[j.val] := by
+          simp [raised, on]
+        have h5 := h0
+        rw [← hraise, ← next] at h5
+        obtain ⟨r', run, holds⟩ := raise_paths_loop_spec inst now i i1 i2 s i3 i4 q q1 f l c a
+          i5 l1 c1 l2 f1 f2 r1 r2 c2 source destination tos mtu now1 fam (n - 1) j2 r
+          (by rw [hv]; exact h5) (by omega) (by omega)
+        refine ⟨r', ?_, holds⟩
+        simpa [path_on_spec _ fe, on, hj2] using run
+    · have ge : xs.length ≤ j.val := by
+        have : ¬ r.len.val > j.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
+        omega
+      refine ⟨r, by simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte], ?_⟩
+      rw [List.take_of_length_le ge, List.drop_eq_nil_of_le ge, List.append_nil] at h
+      exact h
+  termination_by n => n
+  decreasing_by all_goals omega
+
+/-- `raise_paths` raises every row of the path. -/
+theorem raise_paths_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) {xs : List engine.PathMtu} (h : RowsHolds s.paths xs)
+    (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination)
+    (src dst : types.Address) (tos : U8) (mtu : U32) :
+    ∃ r', engine.Ip.raise_paths inst s src dst tos mtu = ok { s with paths := r' } ∧
+      RowsHolds r' (xs.map (raised s.now src dst tos mtu)) := by
+  obtain ⟨r', run, holds⟩ := raise_paths_loop_spec inst s.now s.storage s.ttl s.hop_limit s.ids
+    s.error_credit s.error_send_credit s.received s.transmitted s.icmp s.delivered
+    s.delivered_chain s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent
+    s.routes s.failed s.config src dst tos mtu s.now fam _ 0#usize s.paths
+    (by simpa using h) rfl (by simp)
+  refine ⟨r', ?_, holds⟩
+  unfold engine.Ip.raise_paths
+  rw [run, bind_ok]
+
 end IpRust
