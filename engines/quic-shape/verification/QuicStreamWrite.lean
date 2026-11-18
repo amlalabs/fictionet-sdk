@@ -27,8 +27,9 @@ theorem row_room {B : Type} (inst : core.convert.AsRef B (Slice U8))
     {view : B → Slice U8} {r : SendBuffer B} {s : Stream} (rep : WriteView view r s) :
     SendBuffer.room inst r ⦃ b => b = true ↔
       ((s.send = .ready ∨ s.send = .send) ∧ s.sendFinal = none) ∧
-      ByteStream.Ownership.room s.sendLimits (sendFootprints s) ⦄ := by
-  apply WP.spec_mono (room_spec inst r rep.layout.charge)
+      ByteStream.Ownership.room s.sendLimits (sendFootprints s) ∧
+      s.sendBytes.length + s.sendLimits.segment < bound ⦄ := by
+  apply WP.spec_mono (room_spec inst r rep.layout.charge rep.layout.cursor)
   intro b h
   have limits := rep.config
   have slot := congrArg ByteStream.Ownership.Limits.slots limits
@@ -37,8 +38,25 @@ theorem row_room {B : Type} (inst : core.convert.AsRef B (Slice U8))
   change r.limits.slots.val = s.sendLimits.slots at slot
   change r.limits.segment.val = s.sendLimits.segment at size
   change r.limits.bytes.val = s.sendLimits.bytes at bytes
-  rw [h, ← and_assoc, rep.writable, rep.live, rep.charged, slot, size, bytes]
-  rfl
+  rw [h, ← and_assoc, rep.writable, rep.live, rep.charged, rep.cursor, slot, size, bytes]
+  unfold ByteStream.Ownership.room
+  tauto
+
+/-- Room on a live, related row guarantees a reference step for every
+fitting write, including when the write cursor is near its ceiling. -/
+theorem row_room_admits {B : Type} (inst : core.convert.AsRef B (Slice U8))
+    {view : B → Slice U8} {r : SendBuffer B} {s : Stream} {m : Machine} {id : Nat}
+    (rep : WriteView view r s) (reachable : Reachable m) (flow : FlowControl m)
+    (live : m.closed = false) (member : m.streams id = some s)
+    (span : ByteStream.Service.Range) (fits : span.footprint.Fits s.sendLimits)
+    (available : SendBuffer.room inst r = ok true) :
+    ∃ effects after, MachineStep m (.write id span) effects after := by
+  have room := row_room inst rep
+  rw [available, WP.spec_ok] at room
+  obtain ⟨⟨phase, unfinished⟩, free, offset⟩ := room.mp rfl
+  have size : span.bytes.length ≤ s.sendLimits.segment := fits.2.1
+  exact (write_enabled_iff reachable flow).mpr
+    ⟨live, s, member, phase, unfinished, by omega, room_admits free fits⟩
 
 private theorem ref_admits {B : Type} {view : B → Slice U8} {r : SendBuffer B} {s : Stream}
     (rep : WriteView view r s) (p : Piece B) :
@@ -141,6 +159,7 @@ theorem write_step {B : Type} (inst : core.convert.AsRef B (Slice U8))
       rw [rep.history]
 
 #print axioms row_room
+#print axioms row_room_admits
 #print axioms write_step
 
 def finished (s : Stream) : Stream := { s with sendFinal := some s.sendBytes.length }

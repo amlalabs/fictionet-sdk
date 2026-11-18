@@ -141,12 +141,13 @@ impl<B: AsRef<[u8]>> SendBuffer<B> {
     }
 
     /// Space for a maximum-sized write. The producer still supplies a
-    /// well-formed range whose backing fits the negotiated service limit.
+    /// well-formed range whose backing fits the configured service limit.
     pub fn room(&self) -> bool {
         !self.sealed
             & !self.abandoned
             & (self.live < self.limits.slots)
             & (self.limits.segment <= self.limits.bytes - self.charged)
+            & ((self.limits.segment as u64) < ID_LIMIT - self.next)
     }
 
     /// Admit the whole write or return its owner intact.

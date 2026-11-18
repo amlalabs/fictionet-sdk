@@ -98,8 +98,10 @@ def stream.send.SendBuffer.room
   Result Bool
   := do
   let i ← self.limits.bytes - self.charged
-  ok ((((¬ self.sealed) && (¬ self.abandoned)) && (self.live <
-    self.limits.slots)) && (self.limits.segment <= i))
+  let i1 ← lift (UScalar.cast .U64 self.limits.segment)
+  let i2 ← stream.ID_LIMIT - self.next
+  ok (((((¬ self.sealed) && (¬ self.abandoned)) && (self.live <
+    self.limits.slots)) && (self.limits.segment <= i)) && (i1 < i2))
 
 /-- [fictionet_engine_quic_shape::stream::send::{fictionet_engine_quic_shape::stream::send::SendBuffer<B>}::write]:
     Source: 'engines/quic-shape/src/stream/send.rs'
