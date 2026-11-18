@@ -277,8 +277,17 @@ fn decode_display(bytes: &[u8], out: &mut [u8]) -> Result<usize, Error> {
     Ok(writer.at)
 }
 
-/// Decode a string, token, byte sequence, or display string to caller storage.
-/// Display strings are returned as UTF-8 bytes.
+/// Decode a String, Token, Byte Sequence, or Display String into `out`.
+///
+/// Returns the number of bytes written. Display Strings decode to UTF-8.
+/// Tokens are copied verbatim from their source span.
+///
+/// # Errors
+///
+/// Returns [`Error::Syntax`] for unsupported bare variants, out-of-bounds or
+/// reversed spans, or malformed String, Byte Sequence, or Display String
+/// payloads. Returns [`Error::Capacity`] if the payload does not fit. An error
+/// can leave part of the payload in `out`.
 pub fn decode_payload(input: &[u8], bare: Bare, out: &mut [u8]) -> Result<usize, Error> {
     match bare {
         Bare::String(span) => decode_string(span.of(input)?, out),
@@ -331,6 +340,14 @@ fn emit_display_byte(writer: &mut Writer, out: &mut [u8], c: u8) -> Result<(), E
 }
 
 /// Serialize an unescaped ASCII String, including its quotes.
+///
+/// Returns the number of bytes written, counting any inserted escapes.
+///
+/// # Errors
+///
+/// Returns [`Error::Syntax`] for a byte outside printable ASCII or
+/// [`Error::Capacity`] if the encoded String does not fit. An error can leave
+/// part of the serialization in `out`.
 pub fn write_string(value: &[u8], out: &mut [u8]) -> Result<usize, Error> {
     let mut writer = Writer { at: 0 };
     writer.push(out, b'"')?;
@@ -353,6 +370,14 @@ pub fn write_string(value: &[u8], out: &mut [u8]) -> Result<usize, Error> {
 }
 
 /// Serialize a Display String from UTF-8 bytes, including its delimiters.
+///
+/// Returns the number of bytes written, counting any percent escapes.
+///
+/// # Errors
+///
+/// Returns [`Error::Syntax`] for ill-formed UTF-8 or [`Error::Capacity`] if the
+/// encoded Display String does not fit. An error can leave part of the
+/// serialization in `out`.
 pub fn write_display(value: &[u8], out: &mut [u8]) -> Result<usize, Error> {
     let mut writer = Writer { at: 0 };
     writer.copy(out, b"%\"")?;
@@ -401,6 +426,14 @@ fn finish_base64(writer: &mut Writer, out: &mut [u8], rest: usize) -> Result<(),
 }
 
 /// Serialize raw octets as a Structured Fields Byte Sequence.
+///
+/// Returns the number of bytes written, including Base64 padding and the
+/// delimiting colons.
+///
+/// # Errors
+///
+/// Returns [`Error::Capacity`] if the encoded Byte Sequence does not fit.
+/// The output can contain a partial serialization on error.
 pub fn write_bytes(value: &[u8], out: &mut [u8]) -> Result<usize, Error> {
     let mut writer = Writer { at: 0 };
     writer.push(out, b':')?;

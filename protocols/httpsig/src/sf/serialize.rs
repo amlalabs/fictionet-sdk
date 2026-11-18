@@ -2,7 +2,16 @@ use super::payload::{Writer, emit_base64, emit_display, emit_string};
 use super::{Bare, Error, NONE, Node, Truth, Value, key_char, key_start, token_char, token_start};
 
 /// Serialize a field or a selected member without its dictionary key.
+///
 /// An empty List or Dictionary returns zero to indicate field omission.
+/// Otherwise the result is the number of bytes written to `out`.
+///
+/// # Errors
+///
+/// Returns [`Error::Syntax`] for an invalid node index, malformed links or
+/// values, or an invalid source span. Returns [`Error::Capacity`] if the
+/// serialization does not fit. An error can leave part of the serialization
+/// in `out`.
 pub fn write_node(
     input: &[u8],
     nodes: &[Node],
@@ -19,8 +28,16 @@ pub fn write_node(
     Ok(writer.at)
 }
 
-/// Serialize a bare value. For span-bearing variants, `input` contains the
-/// original wire payload and the span selects that payload.
+/// Serialize a bare value into `out` and return the number of bytes written.
+///
+/// For span-bearing variants, `input` contains the original wire bytes and
+/// the span selects the payload.
+///
+/// # Errors
+///
+/// Returns [`Error::Syntax`] for an out-of-range number or date, an invalid
+/// span, or a malformed payload. Returns [`Error::Capacity`] if the serialization
+/// does not fit. An error can leave part of the serialization in `out`.
 pub fn write_bare(input: &[u8], bare: Bare, out: &mut [u8]) -> Result<usize, Error> {
     let mut writer = Writer { at: 0 };
     emit_bare(input, &mut writer, out, bare)?;
@@ -207,8 +224,14 @@ fn emit_bare(input: &[u8], writer: &mut Writer, out: &mut [u8], bare: Bare) -> R
 
 const MAX_INTEGER: i64 = 999_999_999_999_999;
 
-/// Convert `coefficient × 10⁻ˢᶜᵃˡᵉ` to a Structured Fields Decimal. Round to the
-/// nearest thousandth with ties to even, then check the integral digit limit.
+/// Convert `coefficient × 10⁻ˢᶜᵃˡᵉ` to a Structured Fields Decimal.
+///
+/// Rounds to the nearest thousandth with ties to even.
+///
+/// # Errors
+///
+/// Returns [`Error::Syntax`] if the rounded value exceeds the format's
+/// 12-digit limit on the integral part.
 pub fn round_decimal(coefficient: i64, scale: u32) -> Result<Bare, Error> {
     let absolute = if coefficient < 0 {
         (-(coefficient + 1)) as u64 + 1
