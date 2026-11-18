@@ -91,8 +91,9 @@ constant calls to it.
 | `encode_blocks_loop_refines`, `decode_blocks_loop_refines` | The translated loop writes a scalar-equivalent prefix in multiples of four groups and preserves the rest of the buffer. The number of groups remaining decreases at each iteration. |
 | `encode_buffer_refines`, `decode_buffer_refines`, `encode_decode_roundtrip` | The entry points have the original result and full-buffer contract, including refusal and tail handling. |
 
-All 15 public base64 theorem statements from the merged code compare
-identically. The final JSON spec build passed `--wfail`. The two block
+All 23 public base64 theorem statements from the merged code, including
+the wire spec, compare identically. The final JSON spec build passed
+`--wfail`. The two block
 refinements, the two buffer refinements and the round trip depend only on
 `propext`, `Classical.choice` and `Quot.sound`. The proofs cover RFC 4648
 §§3.3, 3.5 and 5 and the unpadded form in RFC 7515 §2. The SIMD path uses
@@ -127,7 +128,7 @@ At 1,024 bytes decode instructions fell from 8,419 to 7,655. Using the
 x86 shift wrappers throughout decode raised this to 9,100. A 16-byte
 store that preserves the four trailing output bytes matched the 7,655
 count. The decoder keeps the twelve-byte store and width-generic shifts.
-Decode still misses the 137 ns isolated probe target.
+This version missed the 137 ns isolated probe target.
 
 Final Ryzen x86-64-v3 run, in ns. Each cell gives the fastest sample and
 median. The encoder's 1,024-byte instruction count stayed at 3,572.
@@ -143,6 +144,48 @@ median. The encoder's 1,024-byte instruction count stayed at 3,572.
 and rejects `A`, explicit padding, CRLF and nonzero unused tail bits.
 `Base64TranslatedExamples.lean` proves the RFC 7515 appendix C decode
 into a caller buffer. These examples passed again with the SIMD codec.
+
+### Paired decoder packing
+
+The decoder now packs two sextets at a time into each halfword and then
+joins the two halfwords into the original packed word. The updated
+`JsonProtoSpec.Base64.Simd.decodePacked_word` proves that both circuits
+produce the same result for every 32-bit word, including words with
+non-sextet bytes. The translated block, buffer and round-trip theorems
+retain their statements. The decoder still rejects an invalid block before
+writing and defers error handling within that block to the scalar loop.
+The new code uses the existing `PSLLD` and `PSRLD` bodies at counts 6 and
+12 for left shifts and 8 and 16 for right shifts. Arm uses the plain word
+shifts. The trust ledger has the same instruction bodies. Differential
+tests compared every 32-bit input in each of the four word slots at each
+new count and passed on Ryzen x86-64-v3 in 704 seconds and on native in
+717 seconds.
+
+Ryzen x86-64-v3, CPU 23, median of ten interleaved Divan medians in ns.
+The `base64` crate column is from the paired decoder executable.
+
+| Input | Previous SDK decode | Paired SDK decode | base64 crate decode |
+| ---: | ---: | ---: | ---: |
+| 32 B | 13.77 | 11.26 | 18.04 |
+| 70 B | 24.07 | 19.53 | 28.44 |
+| 82 B | 27.27 | 21.79 | 30.87 |
+| 1,024 B | 272.8 | 217.6 | 265.3 |
+
+At 1,024 bytes the instruction count dropped from 7,655 to 5,445. The
+vector path contains the four 32-bit shifts, with additional packing and
+lane extraction instructions around the 12-byte store. It remains above
+the isolated probe's 137 ns decode time. The encoder still uses 3,572
+instructions and measured 121.9 ns median at 1,024 bytes in the full
+base64 benchmark. Raw timings and checks are in
+`../simd-layer-scratch/decode-perf/`.
+
+The JSON, SIMD and codec meaning `lake build --wfail` runs passed. The
+word, block and buffer refinements and round trip depend on `propext`,
+`Classical.choice` and `Quot.sound`. The translation check, release
+model tests, baseline and hardware tests, strict Clippy, formatting and
+rustdoc passed. This packing change exposed no new wire-spec ambiguity.
+The canonical decoder's rejection of nonzero unused bits is the option
+allowed by RFC 4648 §3.5.
 
 ## JSON baseline profile
 
@@ -222,7 +265,9 @@ ambiguity or deviation required a change to either protocol grammar.
 
 The final JSON `lake build --wfail` passed all 3,962 jobs. The nine
 scanner declarations audited depend only on `propext`, `Classical.choice`
-and `Quot.sound`. The Cargo tests compare every byte value at every
+and `Quot.sound`. All 183 public theorem statements outside base64 compare
+identically to the JSON proof merge before the parser and scanner changes.
+The Cargo tests compare every byte value at every
 SIMD lane with the scalar result and spelling, including truncated strings,
 invalid UTF-8 and byte-budget failures. The JSON conformance fixtures and
 the hardware and model release tests passed.
@@ -261,6 +306,9 @@ with 2,923 ns for `serde_json` and 1,800 ns for `simd-json` in the same run.
 | `b38c401469` | Base64url decode mask optimization |
 | `8f22c64315` | SIMD, base64url and JSON verification and benchmarks |
 | `a94c7c9582` | Shared-layer Internet checksum and refinement |
+| `f2f19a59d4` | Shared-layer checksum measurements and checks |
+| `3dc198cabb` | M2 checksum results and the first Rust 1.95 bundle |
+| `331c66c274` | Paired base64url packing and proof of word equality |
 
 ## Plain checksum measurements
 
@@ -392,21 +440,26 @@ with aligned input.
 
 ## MBP bundle
 
-`../simd-layer-mbp-rust-1.95.tar.gz` is the source-only workspace for the
-coordinator's M2 Max run. Extract it and run `bash run.sh` from the
-extracted `simd-layer-mbp-rust-1.95` directory. The command selects Rust
-1.95.0, tests the instruction bodies and JSON codec, and records the
-base64url and JSON comparisons in `results/`. The same fixtures run on
-the SIMD branch and the SDK baseline `991fb214a6`. The dependencies
-provide the `base64`, `serde_json` and `simd-json` comparison cases.
+`../simd-layer-mbp-rust-1.95-paired.tar.gz` is the source-only workspace
+for the coordinator's M2 Max run. Extract it and run `bash run.sh` from
+the extracted `simd-layer-mbp-rust-1.95-paired` directory. The command
+selects Rust 1.95.0, tests the instruction bodies and JSON codec, and
+records the base64url and JSON comparisons in `results/`. The same
+fixtures run on the SIMD branch at `331c66c274` and the SDK baseline
+`991fb214a6`. The dependencies provide the `base64`, `serde_json` and
+`simd-json` comparison cases.
 Both runs use the checksum lane's benchmark support and check the SDK
 codec and base64url benchmarks with `Bench::steady_state()`.
 `bash run.sh --checksum` also runs the checksum differential tests and
 repeats the prior publication comparison ten times.
 The local x86-64-v3 run passed the tests and both codec benchmark suites
-with Rust 1.95.0. The optional checksum tests and ten benchmark runs
-passed locally as well. The extracted archive passed a locked
-`aarch64-apple-darwin` check of all workspace targets.
+with Rust 1.95.0. The extracted archive also passed the optional checksum
+tests and ten benchmark runs. The workspace passed a locked
+`aarch64-apple-darwin` check of all targets. The Arm assembly for both
+decoder revisions uses `TBL` and `ADDV` and still extracts individual lanes
+for parts of the base64url decoder.
+`../simd-layer-mbp-rust-1.95.tar.gz` contains the previous decoder for
+a direct comparison on the same hardware.
 
 The final SDK checkout passed formatting and strict Clippy for SIMD and
 JSON, their release model tests, `cargo xtask aeneas --check codec simd
@@ -414,18 +467,19 @@ proto-json` and all three private-library `lake build --wfail` runs.
 
 ## Open, in order
 
-1. The Mac gate for `a94c7c9582` returned 75 because the coordinator's
-   pause is active. Gate `codec`, `codec/verification/meaning`, `simd`,
-   `simd/verification/spec`, `proto-json` and
-   `protocols/json/verification/spec` when it reopens. The checked 8q tip
-   `34e024c98b` lacks this SIMD branch and its SIMD verification targets.
+1. The Mac gate is running on `331c66c274` in slot 2 for `codec`,
+   `codec/verification/meaning`, `simd`, `simd/verification/spec`,
+   `proto-json` and `protocols/json/verification/spec`. The local log is
+   `../force-all/mac-gate-logs/331c66c27452316d31afb1fa20820f9bba495d02.log`.
+   The 8q and 8r candidates lack this SIMD branch and its verification
+   targets. The coordinator's queue includes `3dc198cabb`.
 2. The Rust 1.95.0 bundle for base64url and JSON is ready for the
    coordinator. The Arm checksum and instruction runs above used Rust
    1.99.0. The new Apple measurements are pending.
-3. A dry merge with checksum lane tip `8660d9ce17` merges the Rust
+3. A dry merge with checksum lane tip `59da6cc692` merges the Rust
    source cleanly. The conflicts are in `Cargo.lock`, the two lane
    handoffs at the root, `xtask/src/main.rs` and generated codec groups.
-   The JSON lane tip `adfbccd496` still overlaps `ParserMembers.lean`
+   The JSON lane tip `26810230bc` still overlaps `ParserMembers.lean`
    and `ValueProgress.lean` as described above. A dry merge directly
    with `main` at `64c137f81d` reports conflicts only in `Cargo.lock`
    and the obsolete per-crate `protocols/json/HANDOFF.md`.
