@@ -266,6 +266,33 @@ theorem clientStep_spec {c : ClientConfig} {r : Entropy} {s : ClientState} {a : 
   exact Classical.choose_spec (Classical.choose_spec h)
 
 open Classical in
+/-- The client step as the Interface reports it: the observation of
+`clientStep` when the action is enabled, a refusal (`none`) otherwise. -/
+noncomputable def clientReport (c : ClientConfig) (r : Entropy) (s : ClientState)
+    (a : ClientAction) : Option ClientObservation × ClientState :=
+  ((if ∃ o t, ClientTransition c r s a o t then some (clientStep c r s a).1 else none),
+    (clientStep c r s a).2)
+
+theorem clientReport_enabled {c : ClientConfig} {r : Entropy} {s : ClientState}
+    {a : ClientAction} (h : ∃ o t, ClientTransition c r s a o t) :
+    clientReport c r s a = (some (clientStep c r s a).1, (clientStep c r s a).2) := by
+  simp only [clientReport, h, ↓reduceIte]
+
+theorem clientReport_refused {c : ClientConfig} {r : Entropy} {s : ClientState}
+    {a : ClientAction} (h : ¬ ∃ o t, ClientTransition c r s a o t) :
+    clientReport c r s a = (none, s) := by
+  simp only [clientReport, clientStep, h, ↓reduceIte, ↓reduceDIte]
+
+/-- The Interface step on an enabled action: its observation, with an
+allowed transition. -/
+theorem clientReport_spec {c : ClientConfig} {r : Entropy} {s : ClientState} {a : ClientAction}
+    (h : ∃ o t, ClientTransition c r s a o t) :
+    ∃ o, (clientReport c r s a).1 = some o ∧
+      ClientTransition c r s a o (clientReport c r s a).2 := by
+  rw [clientReport_enabled h]
+  exact ⟨_, rfl, clientStep_spec h⟩
+
+open Classical in
 /-- The server step: an allowed transition when the action is enabled. -/
 noncomputable def serverStep (c : ServerConfig) (r : Entropy) (s : ServerState)
     (a : ServerAction) : ServerObservation × ServerState :=
@@ -315,7 +342,7 @@ def serverReceive (dec : Dhcp.Interface.Decoder) (i : Interface.Inbound) : Optio
 /-- The client implementation for `c`. -/
 noncomputable def client (c : ClientConfig) : Interface.Client ClientState where
   start := {}
-  step := clientStep c
+  step := clientReport c
   view := id
   receive := Interface.receiveWith decoder
   send := clientSend Dhcp.Interface.modelEncoder
@@ -374,7 +401,11 @@ theorem serverSend_complete {dec : Dhcp.Interface.Decoder} {enc : Dhcp.Interface
 /-- Every obligation of the client, for every configuration. -/
 theorem client_obligations (c : ClientConfig) : Interface.ClientObligations c (client c) where
   start := rfl
-  step := fun _ _ _ _ _ _ _ en => clientStep_spec en
+  step := fun _ _ _ _ _ _ _ en => clientReport_spec en
+  refuse := fun _ _ r st a _ _ hn => by
+    show (clientReport c r st a).1 = none ∧ (clientReport c r st a).2 = st
+    rw [clientReport_refused (s := st) hn]
+    exact ⟨rfl, rfl⟩
   supportsRealistic := fun _ _ => trivial
   admitsRealistic := fun _ _ _ _ _ _ _ _ => trivial
   receiveSound := (Interface.receiveWith_obligations decoder_correct decoder_rejectsOpMismatch).1
@@ -491,6 +522,14 @@ theorem clientStep_eq {c : ClientConfig} {r : Entropy} {s : ClientState} {a : Cl
     clientStep c r s a = (o, u) := by
   obtain ⟨h1, h2⟩ := huniq _ _ (clientStep_spec ⟨o, u, hex⟩)
   exact Prod.ext h1 h2
+
+/-- The Interface step of an enabled action reports the step's
+observation. -/
+theorem clientReport_of_step {c : ClientConfig} {r : Entropy} {s : ClientState}
+    {a : ClientAction} {o : ClientObservation} {u : ClientState}
+    (hex : ClientTransition c r s a o u) (h : clientStep c r s a = (o, u)) :
+    clientReport c r s a = (some o, u) := by
+  rw [clientReport_enabled ⟨o, u, hex⟩, h]
 
 theorem timer_none {c : ClientConfig} {r : Entropy} {s t : ClientState}
     (h : timerKind c s = none) : ¬ ClientTimer c r s t := by
@@ -780,17 +819,20 @@ computed above, and together they are an accepted client execution. -/
 theorem client_example_run :
     let impl := client exampleClient
     impl.step exampleEntropy impl.start (.command (.boot (some savedLease))) =
-      (.consumed, cRebooting) ∧
-    impl.step exampleEntropy cRebooting .drain = (.output (some (.send rebootRequest)), cDrained) ∧
-    impl.step exampleEntropy cDrained (.receive ackMessage) = (.consumed, cChecking) ∧
-    impl.step exampleEntropy cChecking (.probe 0xc000020a .clear) = (.consumed, cBound) ∧
-    impl.step exampleEntropy cBound (.tick 1800000) = (.consumed, cRenewing) ∧
+      (some .consumed, cRebooting) ∧
+    impl.step exampleEntropy cRebooting .drain =
+      (some (.output (some (.send rebootRequest))), cDrained) ∧
+    impl.step exampleEntropy cDrained (.receive ackMessage) = (some .consumed, cChecking) ∧
+    impl.step exampleEntropy cChecking (.probe 0xc000020a .clear) = (some .consumed, cBound) ∧
+    impl.step exampleEntropy cBound (.tick 1800000) = (some .consumed, cRenewing) ∧
     ClientRun exampleClient exampleEntropy
       [.command (.boot (some savedLease)), .drain, .receive ackMessage,
         .probe 0xc000020a .clear, .tick 1800000]
       [.consumed, .output (some (.send rebootRequest)), .consumed, .consumed, .consumed]
       cRenewing :=
-  ⟨client_boot, client_drain, client_ack, client_probe, client_tick,
+  ⟨clientReport_of_step boot_allowed client_boot, clientReport_of_step drain_allowed client_drain,
+    clientReport_of_step ack_allowed client_ack, clientReport_of_step probe_allowed client_probe,
+    clientReport_of_step tick_allowed client_tick,
     .append (.append (.append (.append (.append (.nil exampleClient_sound) boot_allowed)
       drain_allowed) ack_allowed) probe_allowed) tick_allowed⟩
 

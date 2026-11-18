@@ -329,8 +329,9 @@ theorem model_drain_then_tick {c : ClientConfig} {r : Entropy} {s : ClientState}
     (sound : c.Sound) (reachable : (Satisfiable.client c).Reachable c r s) (milliseconds : Nat) :
     let drained := (Satisfiable.client c).step r s .drain
     let ticked := (Satisfiable.client c).step r drained.2 (.tick milliseconds)
-    (∃ output, drained.1 = .output output) ∧ ticked.1 = .consumed ∧
+    (∃ output, drained.1 = some (.output output)) ∧ ticked.1 = some .consumed ∧
       ticked.2.now = drained.2.now + milliseconds := by
+  intro drained ticked
   obtain ⟨_, _, run⟩ := Satisfiable.client_reachable_run sound reachable
   obtain ⟨output, next, drain⟩ := drain_enabled (r := r) (run_offers run)
   have actualDrain := Satisfiable.clientStep_spec ⟨.output output, next, drain⟩
@@ -342,7 +343,17 @@ theorem model_drain_then_tick {c : ClientConfig} {r : Entropy} {s : ClientState}
   have validNext := transition_offers actualDrain (run_offers run)
   obtain ⟨last, tick⟩ := tick_enabled (r := r) validNext milliseconds
   have actualTick := Satisfiable.clientStep_spec ⟨.consumed, last, tick⟩
-  exact ⟨isDrain _ _ actualDrain, tick_advances actualTick⟩
+  have reportDrain : drained = (some (Satisfiable.clientStep c r s .drain).1,
+      (Satisfiable.clientStep c r s .drain).2) :=
+    Satisfiable.clientReport_enabled ⟨_, _, drain⟩
+  have reportTick : ticked = (some (Satisfiable.clientStep c r drained.2 (.tick milliseconds)).1,
+      (Satisfiable.clientStep c r drained.2 (.tick milliseconds)).2) :=
+    Satisfiable.clientReport_enabled (s := drained.2) ⟨_, _, tick⟩
+  obtain ⟨output', hd⟩ := isDrain _ _ actualDrain
+  obtain ⟨hc, hn⟩ := tick_advances actualTick
+  have hdrained : drained.2 = (Satisfiable.clientStep c r s .drain).2 := by rw [reportDrain]
+  refine ⟨⟨output', by rw [reportDrain, hd]⟩, by rw [reportTick, hdrained, hc], ?_⟩
+  rw [reportTick, hdrained, hn]
 
 /-- Exercise a nonempty drain and a positive tick after the existing
 actual model has acquired a lease and reached RENEWING. -/

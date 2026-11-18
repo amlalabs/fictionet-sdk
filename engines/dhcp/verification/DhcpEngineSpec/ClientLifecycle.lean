@@ -49,7 +49,8 @@ private theorem rebind_pump {t : ClientState}
 renewal clock. This is an equality for its actual step function. -/
 theorem model_rebind :
     (client exampleClient).step exampleEntropy cRenewing (.tick 1350000) =
-      (.consumed, rebinding) := by
+      (some .consumed, rebinding) := by
+  apply clientReport_of_step rebind_allowed
   apply clientStep_eq rebind_allowed
   intro o t transition
   cases transition with
@@ -66,7 +67,8 @@ theorem model_rebind :
 model, without waiting for any queued output to be drained. -/
 theorem model_expiry :
     (client exampleClient).step exampleEntropy rebinding (.tick 450000) =
-      (.consumed, expired) := by
+      (some .consumed, expired) := by
+  apply clientReport_of_step expiry_allowed
   apply clientStep_eq expiry_allowed
   intro o t transition
   cases transition with

@@ -32,7 +32,11 @@ noncomputable def server (c : ServerConfig) : Interface.Server ServerState :=
 
 theorem client_obligations (c : ClientConfig) : Interface.ClientObligations c (client c) where
   start := rfl
-  step := fun _ _ _ _ _ _ _ enabled => Satisfiable.clientStep_spec enabled
+  step := fun _ _ _ _ _ _ _ enabled => Satisfiable.clientReport_spec enabled
+  refuse := fun _ _ r st a _ _ disabled => by
+    show (Satisfiable.clientReport c r st a).1 = none ∧ (Satisfiable.clientReport c r st a).2 = st
+    rw [Satisfiable.clientReport_refused (s := st) disabled]
+    exact ⟨rfl, rfl⟩
   supportsRealistic := fun _ _ => trivial
   admitsRealistic := fun _ _ _ _ _ _ _ _ => trivial
   receiveSound := receive_obligations.1
