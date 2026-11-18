@@ -101,7 +101,7 @@ const fn chunk(at: usize, left: usize) -> usize {
 
 /// The words of `words` OR-ed together. The loop has no exit, so the
 /// compiler ORs many words per instruction.
-fn or_words(words: &[u64]) -> u64 {
+const fn or_words(words: &[u64]) -> u64 {
     let mut seen = 0;
     let mut i = 0;
     while i < words.len() {
@@ -112,7 +112,7 @@ fn or_words(words: &[u64]) -> u64 {
 }
 
 /// How many words from the start of `words` have every bit set.
-fn full_words(words: &[u64]) -> usize {
+const fn full_words(words: &[u64]) -> usize {
     let mut i = 0;
     while i < words.len() {
         if words[i] != u64::MAX {
@@ -146,7 +146,7 @@ const fn low_ones(x: u64, n: usize) -> usize {
 
 /// One halving step of `low_ones`: when the low `width` bits of `rest` are
 /// all set, counts them and shifts them out.
-fn skip_ones(count: usize, rest: u64, width: usize) -> (usize, u64) {
+const fn skip_ones(count: usize, rest: u64, width: usize) -> (usize, u64) {
     let ones = bits(0, width);
     if rest & ones == ones {
         (count + width, rest >> width)
@@ -534,7 +534,7 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
 
     /// Takes the first `n` readable bytes, or all of them if fewer, and
     /// frees their slots.
-    pub const fn skip(&mut self, n: u64) {
+    pub fn skip(&mut self, n: u64) {
         let count = if n < self.readable_len as u64 {
             n as usize
         } else {
