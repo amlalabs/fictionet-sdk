@@ -71,4 +71,40 @@ theorem example_receive : ∃ out t, Step exampleServer (.packet examplePacket) 
 
 #print axioms example_receive
 
+/-- The fresh server holds state for its handshake peer's address only. -/
+theorem example_known (h : Known exampleServer a) : a = exampleAddress := by
+  simp only [Known, exampleServer, initial] at h
+  rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+  all_goals first
+    | exact h
+    | (simp at h; exact h.2)
+    | simp at h
+
+/-- RFC 9000 section 8.1: a datagram from an address the server holds no
+state for, which nothing has decrypted, is counted against that address
+(`Step.datagramNew`), and the result is reachable and within every limit. -/
+theorem example_datagram_new :
+    ∃ t, Step exampleServer (.datagram 1200 ⟨[127, 0, 0, 2], 443⟩) [] t ∧
+      t.receivedBytes ⟨[127, 0, 0, 2], 443⟩ = 1200 ∧ Reachable t ∧ Bounded t := by
+  have start : Reachable exampleServer := .start example_valid (by simp [InitialChoice])
+  have unknown : ¬ Known exampleServer ⟨[127, 0, 0, 2], 443⟩ := by
+    intro h
+    have := example_known h
+    simp [exampleAddress] at this
+  have room : AtMost (Known exampleServer) (exampleServer.config.pathLimit - 1) := by
+    intro items distinct members
+    match items, distinct, members with
+    | [], _, _ => simp
+    | [_], _, _ => simp [exampleServer, initial, exampleConfig]
+    | x :: y :: _, distinct, members =>
+      have hx := example_known (members x (by simp))
+      have hy := example_known (members y (by simp))
+      exact absurd (by rw [hx, hy]; simp) (List.nodup_cons.mp distinct).1
+  have step : Step exampleServer (.datagram 1200 ⟨[127, 0, 0, 2], 443⟩) [] _ :=
+    .datagramNew (by simp [exampleServer, initial]) rfl unknown room
+  exact ⟨_, step, by simp [exampleServer, initial, setAt], .step start step,
+    reachable_bounded (.step start step)⟩
+
+#print axioms example_datagram_new
+
 end QuicConnSpec
