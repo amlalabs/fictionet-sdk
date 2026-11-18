@@ -1,6 +1,16 @@
-use super::*;
+use super::{
+    Attempt, Commit, Machine, Package, Receipt, RequestState, Result, Store, Verification, git,
+    lock, now, read_json, resolve, valid_target, write_json,
+};
+use std::collections::BTreeSet;
+use std::env;
+use std::fs::{self, File, OpenOptions};
+use std::io::Error;
 use std::os::unix::process::CommandExt;
-use std::time::Instant;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
 
 struct VerificationChild {
     child: std::process::Child,
@@ -117,50 +127,13 @@ impl Backend for Runner {
 
     fn verify(&mut self, store: &Store, attempt: &Attempt) -> Result<Receipt> {
         let started = Instant::now();
-        let work = store.directory.parent().expect("work directory");
-        let checkout = match attempt.machine {
-            Machine::Local => work.join("land-batch"),
-            machine => work.join(format!("ci-{}", machine.name())),
-        };
-        let branch = format!("ci/{}", attempt.machine.name());
-        if !checkout.exists() {
-            git(
-                &store.repository,
-                &[
-                    "worktree",
-                    "add",
-                    "-b",
-                    &branch,
-                    path(&checkout)?,
-                    &attempt.base.0,
-                ],
-            )?;
-        }
-        let start = attempt.candidate.as_ref().unwrap_or(&attempt.base);
-        git(&checkout, &["reset", "--hard", &start.0])?;
-        git(&checkout, &["clean", "-fd", "-e", ".lake", "-e", "target"])?;
-        git(&checkout, &["checkout", "-B", &branch, &start.0])?;
-        let mut merges = attempt.commits.clone();
-        if attempt.candidate.is_some() {
-            merges = vec![attempt.base.clone()];
-        }
-        for commit in merges {
-            if let Err(error) = git(&checkout, &["merge", "--no-edit", &commit.0]) {
-                let unmerged = git(&checkout, &["ls-files", "--unmerged"])?;
-                if unmerged.is_empty() {
-                    return Err(error);
-                }
-                let state = store.load()?;
-                let id = state.requests.iter().find(|request| attempt.commits.contains(&request.commit) && request.commit == commit)
-                    .or_else(|| state.requests.iter().find(|request| matches!(request.state, RequestState::Running(batch) if batch == attempt.batch)))
-                    .ok_or_else(|| Error::other("conflict has no request"))?.id.clone();
-                git(&checkout, &["reset", "--hard", &start.0])?;
-                return Ok(Receipt {
-                    candidate: None,
-                    result: Verification::Conflict(id),
-                    seconds: started.elapsed().as_secs_f64(),
-                });
-            }
+        let checkout = prepare_checkout(store, attempt)?;
+        if let Some(id) = merge(store, attempt, &checkout)? {
+            return Ok(Receipt {
+                candidate: None,
+                result: Verification::Conflict(id),
+                seconds: started.elapsed().as_secs_f64(),
+            });
         }
         let candidate = resolve(&checkout, "HEAD")?;
         git(
@@ -199,6 +172,63 @@ impl Backend for Runner {
     }
 }
 
+/// The machine's warm checkout, created as a worktree on first use, reset
+/// clean to the attempt's starting commit on the machine's `ci/` branch:
+/// the earlier candidate when re-verifying, otherwise the base.
+fn prepare_checkout(store: &Store, attempt: &Attempt) -> Result<PathBuf> {
+    let work = store.directory.parent().expect("work directory");
+    let checkout = match attempt.machine {
+        Machine::Local => work.join("land-batch"),
+        machine => work.join(format!("ci-{}", machine.name())),
+    };
+    let branch = format!("ci/{}", attempt.machine.name());
+    if !checkout.exists() {
+        git(
+            &store.repository,
+            &[
+                "worktree",
+                "add",
+                "-b",
+                &branch,
+                path(&checkout)?,
+                &attempt.base.0,
+            ],
+        )?;
+    }
+    let start = attempt.candidate.as_ref().unwrap_or(&attempt.base);
+    git(&checkout, &["reset", "--hard", &start.0])?;
+    git(&checkout, &["clean", "-fd", "-e", ".lake", "-e", "target"])?;
+    git(&checkout, &["checkout", "-B", &branch, &start.0])?;
+    Ok(checkout)
+}
+
+/// Merges the attempt's commits into the checkout, or the base alone when
+/// re-verifying a candidate. On a conflict, resets the checkout to its start
+/// and returns the request that conflicted.
+fn merge(store: &Store, attempt: &Attempt, checkout: &Path) -> Result<Option<String>> {
+    let start = attempt.candidate.as_ref().unwrap_or(&attempt.base);
+    let merges = if attempt.candidate.is_some() {
+        vec![attempt.base.clone()]
+    } else {
+        attempt.commits.clone()
+    };
+    for commit in merges {
+        if let Err(error) = git(checkout, &["merge", "--no-edit", &commit.0]) {
+            let unmerged = git(checkout, &["ls-files", "--unmerged"])?;
+            if unmerged.is_empty() {
+                return Err(error);
+            }
+            let state = store.load()?;
+            let id = state.requests.iter().find(|request| attempt.commits.contains(&request.commit) && request.commit == commit)
+                .or_else(|| state.requests.iter().find(|request| matches!(request.state, RequestState::Running(batch) if batch == attempt.batch)))
+                .ok_or_else(|| Error::other("conflict has no request"))?.id.clone();
+            git(checkout, &["reset", "--hard", &start.0])?;
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
+}
+
 fn path(path: &Path) -> Result<&str> {
     path.to_str().ok_or_else(|| Error::other("non UTF-8 path"))
 }
@@ -214,14 +244,14 @@ fn perform(store: &Store, number: u64, backend: &mut impl Backend) -> Result<()>
         return Ok(());
     }
     let attempt: Attempt = read_json(&store.attempt_path(number, "json"))?;
-    let _backend = lock(
+    let machine_lease = lock(
         &store
             .directory
             .join(format!("ci/{}.lock", attempt.machine.name())),
         true,
     )?
     .inherit();
-    backend.lease(_backend.try_clone()?);
+    backend.lease(machine_lease.try_clone()?);
     write_json(&store.attempt_path(number, "begun"), &now())?;
     store.log(format!(
         "verification begins, batch {} attempt {number} on {}",
@@ -253,45 +283,51 @@ fn run_logged(command: &mut Command, log: &Path) -> Result<Option<i32>> {
     Ok(status.code())
 }
 
+/// Text in a verification log, lowercased, that means the machine or its
+/// tools failed rather than the code.
+const INFRASTRUCTURE_MARKERS: [&str; 31] = [
+    "verification infrastructure:",
+    "failed to connect to bus",
+    "failed to start transient scope",
+    "failed to create bus connection",
+    "no medium found",
+    "transport endpoint is not connected",
+    "broken pipe",
+    "no space left",
+    "resource exhausted",
+    "command not found",
+    "no such file",
+    "input/output error",
+    "cannot allocate memory",
+    "out of memory",
+    "lake stopped",
+    "signal:",
+    "sigkill",
+    "sigterm",
+    "connection refused",
+    "connection closed",
+    "connection timed out",
+    "disk reserve",
+    "sysroot is unavailable",
+    "could not start",
+    "failed to download",
+    "failed to get",
+    "failed to resolve address",
+    "linker `cc` not found",
+    "not installed",
+    "no such command",
+    "could not execute process",
+];
+
 fn classify(status: Option<i32>, text: &str, machine: Machine) -> Verification {
     if status == Some(0) {
         return Verification::Passed;
     }
     let lower = text.to_ascii_lowercase();
-    let infrastructure = [
-        "verification infrastructure:",
-        "failed to connect to bus",
-        "failed to start transient scope",
-        "failed to create bus connection",
-        "no medium found",
-        "transport endpoint is not connected",
-        "broken pipe",
-        "no space left",
-        "resource exhausted",
-        "command not found",
-        "no such file",
-        "input/output error",
-        "cannot allocate memory",
-        "out of memory",
-        "lake stopped",
-        "signal:",
-        "sigkill",
-        "sigterm",
-        "connection refused",
-        "connection closed",
-        "connection timed out",
-        "disk reserve",
-        "sysroot is unavailable",
-        "could not start",
-        "failed to download",
-        "failed to get",
-        "failed to resolve address",
-        "linker `cc` not found",
-        "not installed",
-        "no such command",
-        "could not execute process",
-    ];
-    if infrastructure.iter().any(|marker| lower.contains(marker)) {
+    if INFRASTRUCTURE_MARKERS
+        .iter()
+        .any(|marker| lower.contains(marker))
+    {
         return Verification::Infrastructure(format!(
             "launcher status {status:?}; see verification log"
         ));
@@ -374,6 +410,56 @@ fn mac(
     } else {
         None
     };
+    let root = mac_root()?;
+    send_candidate(store, attempt, &root, log)?;
+    mount_workspace(&root, log)?;
+    // Compile the supervisor away from the warm checkout. The supervisor takes
+    // its remote lease before touching that checkout, including after SSH loss.
+    let driver = root.join(format!("workspace/ci-driver-{}", attempt.number));
+    checked_ssh(
+        &[
+            "git".into(),
+            "-C".into(),
+            path(&root.join("sdk.git"))?.into(),
+            "worktree".into(),
+            "add".into(),
+            "--detach".into(),
+            path(&driver)?.into(),
+            candidate.0.clone(),
+        ],
+        log,
+    )?;
+    let mut remote = Command::new("ssh");
+    remote.arg("-oBatchMode=yes").arg("mac").arg(
+        driver_command(&root, &driver, attempt, candidate)?
+            .iter()
+            .map(|argument| quote(argument))
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
+    if let Some(lease) = lease {
+        remote.stdin(lease.try_clone()?);
+    }
+    let status = run_logged(&mut remote, log);
+    let removed = checked_ssh(
+        &[
+            "git".into(),
+            "-C".into(),
+            path(&root.join("sdk.git"))?.into(),
+            "worktree".into(),
+            "remove".into(),
+            "--force".into(),
+            path(&driver)?.into(),
+        ],
+        log,
+    );
+    let status = status?;
+    removed?;
+    Ok(status)
+}
+
+/// The Mac's build root, `fictionet-build` in its home folder.
+fn mac_root() -> Result<PathBuf> {
     let home = Command::new("ssh")
         .args([
             "-oBatchMode=yes",
@@ -385,10 +471,16 @@ fn mac(
     if !home.status.success() {
         return Err(Error::other("Mac is unreachable"));
     }
-    let root = PathBuf::from(String::from_utf8(home.stdout).map_err(Error::other)?.trim())
-        .join("fictionet-build");
-    let sdk = root.join("workspace/sdk");
-    // A bundle transfers only the pinned history and needs no remote push.
+    Ok(
+        PathBuf::from(String::from_utf8(home.stdout).map_err(Error::other)?.trim())
+            .join("fictionet-build"),
+    )
+}
+
+/// Sends the attempt's candidate to the Mac's bare repository as the
+/// `ci-candidate` branch. A bundle transfers only the pinned history and
+/// needs no remote push.
+fn send_candidate(store: &Store, attempt: &Attempt, root: &Path, log: &Path) -> Result<()> {
     let reference = format!("refs/ci/candidates/{}", attempt.number);
     let bundle = store.attempt_path(attempt.number, "bundle");
     git(
@@ -418,40 +510,41 @@ fn mac(
         ],
         log,
     )?;
-    checked_ssh(&["rm".into(), path(&remote_bundle)?.into()], log)?;
+    checked_ssh(&["rm".into(), path(&remote_bundle)?.into()], log)
+}
+
+/// Attaches the Mac's workspace image unless its SDK checkout is already
+/// there.
+fn mount_workspace(root: &Path, log: &Path) -> Result<()> {
+    let sdk = root.join("workspace/sdk");
     if ssh(
         &["test".into(), "-f".into(), path(&sdk.join(".git"))?.into()],
         log,
-    )? != Some(0)
+    )? == Some(0)
     {
-        checked_ssh(
-            &[
-                "hdiutil".into(),
-                "attach".into(),
-                path(&root.join("workspace.sparsebundle"))?.into(),
-                "-mountpoint".into(),
-                path(&root.join("workspace"))?.into(),
-                "-nobrowse".into(),
-            ],
-            log,
-        )?;
+        return Ok(());
     }
-    // Compile the supervisor away from the warm checkout. The supervisor takes
-    // its remote lease before touching that checkout, including after SSH loss.
-    let driver = root.join(format!("workspace/ci-driver-{}", attempt.number));
     checked_ssh(
         &[
-            "git".into(),
-            "-C".into(),
-            path(&root.join("sdk.git"))?.into(),
-            "worktree".into(),
-            "add".into(),
-            "--detach".into(),
-            path(&driver)?.into(),
-            candidate.0.clone(),
+            "hdiutil".into(),
+            "attach".into(),
+            path(&root.join("workspace.sparsebundle"))?.into(),
+            "-mountpoint".into(),
+            path(&root.join("workspace"))?.into(),
+            "-nobrowse".into(),
         ],
         log,
-    )?;
+    )
+}
+
+/// The command that runs `ci-mac-verify` from the driver worktree on the
+/// Mac, with the toolchain environment under the build root.
+fn driver_command(
+    root: &Path,
+    driver: &Path,
+    attempt: &Attempt,
+    candidate: &Commit,
+) -> Result<Vec<String>> {
     let remote_home = root.parent().expect("home");
     let mut command = vec![
         "env".into(),
@@ -487,33 +580,7 @@ fn mac(
         candidate.0.clone(),
     ];
     command.extend(attempt.targets.iter().cloned());
-    let mut remote = Command::new("ssh");
-    remote.arg("-oBatchMode=yes").arg("mac").arg(
-        command
-            .iter()
-            .map(|argument| quote(argument))
-            .collect::<Vec<_>>()
-            .join(" "),
-    );
-    if let Some(lease) = lease {
-        remote.stdin(lease.try_clone()?);
-    }
-    let status = run_logged(&mut remote, log);
-    let removed = checked_ssh(
-        &[
-            "git".into(),
-            "-C".into(),
-            path(&root.join("sdk.git"))?.into(),
-            "worktree".into(),
-            "remove".into(),
-            "--force".into(),
-            path(&driver)?.into(),
-        ],
-        log,
-    );
-    let status = status?;
-    removed?;
-    Ok(status)
+    Ok(command)
 }
 
 struct Disk {
@@ -546,7 +613,7 @@ fn disk(root: &Path) -> Result<Disk> {
 }
 
 impl Disk {
-    fn available(&self) -> bool {
+    const fn available(&self) -> bool {
         self.free >= 17 * 1024 * 1024 && self.used < 150 * 1024 * 1024
     }
 }
@@ -583,7 +650,7 @@ fn compact(root: &Path) -> Result<()> {
 pub(super) fn mac_verify() -> Result<u8> {
     let root = PathBuf::from(env::var_os("HOME").ok_or_else(|| Error::other("no HOME"))?)
         .join("fictionet-build");
-    let _lease = lock(&root.join("ci-mac.lock"), true)?.inherit();
+    let lease = lock(&root.join("ci-mac.lock"), true)?.inherit();
     let sysroot = env::var_os("CHARON_MIRI_SYSROOTS")
         .ok_or_else(|| Error::other("Miri sysroot is unavailable"))?;
     if !Path::new(&sysroot)
@@ -619,7 +686,7 @@ pub(super) fn mac_verify() -> Result<u8> {
         .args(arguments)
         .env("CARGO_TARGET_DIR", root.join("target"))
         .current_dir(&sdk)
-        .stdin(_lease.try_clone()?)
+        .stdin(lease.try_clone()?)
         .process_group(0)
         .spawn()?;
     let mut running = VerificationChild {
@@ -635,10 +702,11 @@ pub(super) fn mac_verify() -> Result<u8> {
             }
             git(&sdk, &["diff", "--exit-code"])?;
             git(&sdk, &["diff", "--cached", "--exit-code"])?;
-            let code = status
-                .code()
-                .filter(|code| *code == 0 || *code == 1)
-                .unwrap_or(2) as u8;
+            let code = match status.code() {
+                Some(0) => 0,
+                Some(1) => 1,
+                _ => 2,
+            };
             println!("mac: xtask exited {code}");
             return Ok(code);
         }
@@ -674,6 +742,7 @@ fn stop_tree(pid: u32) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::super::tests::{Fake, Fixture, commit, state};
+    use super::super::{BatchState, complete};
     use super::*;
 
     #[test]
@@ -721,7 +790,7 @@ mod tests {
         assert_eq!(backend.calls, 1);
         let receipt: Receipt = read_json(&fixture.store.attempt_path(attempt.number, "result"))?;
         assert_eq!(receipt.result, Verification::Passed);
-        assert!(backend.landed.is_empty());
+        assert_eq!(backend.landed, [] as [Commit; 0]);
         Ok(())
     }
 
