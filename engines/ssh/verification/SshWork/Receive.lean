@@ -181,12 +181,12 @@ def receiveDhW (c : Config) (s : State) (e : Int) : State × Nat :=
       else
         let g := groupPrimeW n.kex
         let p := g.1
-        if e < 1 || (p : Int) ≤ e then (disconnect s 3, g.2 + 10)
+        if e ≤ 1 || (p : Int) - 1 ≤ e then (disconnect s 3, g.2 + 10)
         else
           let q := (p - 1) / 2
           let y := c.crypto.exponent c.connection s.randomIndex q
           let f := c.crypto.modPow 2 y p
-          if f < 1 || p ≤ f then (disconnect s 3, g.2 + 12)
+          if f ≤ 1 || p - 1 ≤ f then (disconnect s 3, g.2 + 12)
           else
             let k := c.crypto.modPow e.toNat y p
             let host := c.hostKey s.sendEpoch n.hostKey

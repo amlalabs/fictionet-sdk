@@ -8,7 +8,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 use std::collections::VecDeque;
 
-use crate::engine::{CONNECTION_LOST, NO_MORE_AUTH_METHODS, Settings, Ssh, negotiate};
+use crate::engine::{
+    CONNECTION_LOST, KEY_EXCHANGE_FAILED, NO_MORE_AUTH_METHODS, Settings, Ssh, negotiate,
+};
 use crate::ring::{Ordered, Ring, Slab};
 use crate::step::{Input, Observation, preamble_ok};
 use crate::types::{
@@ -170,7 +172,7 @@ impl World<Buf> for TestWorld {
         power(*e, exponent(draw))
     }
     fn dh_in_range(&self, _: Group, x: &u64) -> bool {
-        1 <= *x && *x < P
+        1 < *x && *x < P - 1
     }
     fn hash(&self, fields: &[Field<Buf, u64>]) -> Buf {
         digest(fields)
@@ -1096,6 +1098,34 @@ fn closing_both_ways_and_retiring_frees_the_number() {
     assert!(matches!(r, Observation::None));
     assert!(e.find_channel(id).is_some());
     assert!(e.spare.is_empty());
+}
+
+/// RFC 8268 section 4: e = 1 and e = p - 1 fail the exchange; 2 and p - 2 do not.
+#[test]
+fn dh_values_outside_the_open_range_fail() {
+    for (value, fails) in [(1, true), (P - 1, true), (2, false), (P - 2, false)] {
+        let mut e = engine();
+        step(&mut e, Input::Identify);
+        step(
+            &mut e,
+            Input::PeerIdentification(Ident {
+                proto: b(b"2.0"),
+                software: b(b"client"),
+                comments: None,
+            }),
+        );
+        drain(&mut e);
+        let mut client = offer();
+        client.kex = bs(&[b"diffie-hellman-group1-sha1"]);
+        receive(&mut e, Msg::Kexinit(Box::new(client)));
+        flush(&mut e);
+        receive(&mut e, Msg::KexdhInit { e: value });
+        assert_eq!(e.closed, fails);
+        let failed = notices(&mut e).iter().any(
+            |n| matches!(n, Notice::Disconnected { reason } if *reason == KEY_EXCHANGE_FAILED),
+        );
+        assert_eq!(failed, fails);
+    }
 }
 
 #[test]

@@ -765,7 +765,8 @@ def exchangeFields (c : Config) (s : State) (x : Exchange) (host : Bytes)
     (e f k : Int) : List Field :=
   [.string (s.peerIdentification.map c.codec.identificationBody |>.getD []), .string (c.codec.identificationBody c.identification), .string x.peerPayload, .string (c.codec.kexPayload x.own), .string host, .mpint e, .mpint f, .mpint k]
 
-/-- RFC 4253 section 8: reject out-of-range e before any exponentiation; compute f and K
+/-- RFC 4253 section 8, RFC 8268 section 4: reject e outside 1 < e < p-1 before any
+exponentiation (and fail if f is outside 1 < f < p-1); compute f and K
 with the crypto service (`Crypto.modPow`), sign H, keep the first H as
 session identifier, derive all six keys, and queue NEWKEYS. The exchange hash and
 private exponent are not delivered to applications. -/
@@ -780,13 +781,14 @@ def receiveDh (c : Config) (s : State) (e : Int) : State :=
       else if s.peerIdentification.isNone then disconnect s 2
       else
         let p := groupPrime n.kex
+        -- RFC 8268 section 4 (updating RFC 4253 section 8): 1 < e < p-1 and 1 < f < p-1.
         -- The peer's e is checked before any exponentiation.
-        if e < 1 || (p : Int) ≤ e then disconnect s 3
+        if e ≤ 1 || (p : Int) - 1 ≤ e then disconnect s 3
         else
           let q := (p - 1) / 2
           let y := c.crypto.exponent c.connection s.randomIndex q
           let f := c.crypto.modPow 2 y p
-          if f < 1 || p ≤ f then disconnect s 3
+          if f ≤ 1 || p - 1 ≤ f then disconnect s 3
           else
             let k := c.crypto.modPow e.toNat y p
             let host := c.hostKey s.sendEpoch n.hostKey
