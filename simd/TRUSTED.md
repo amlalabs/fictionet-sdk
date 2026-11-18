@@ -12,6 +12,8 @@ body. The Aeneas translation sees the plain operations.
 | --- | --- | --- | --- | --- | --- | --- |
 | `shuffle` | `x86_64` | `ssse3` | `shuffle_matches_plain` | PAND, PSHUFB | [Intel SDM Vol. 2B p. 4-413][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
 | `mask` | `x86_64` | `sse2` | `mask_matches_plain` | PMOVMSKB | [Intel SDM Vol. 2B p. 4-338][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
+| `shl32` | `x86_64` | `sse2` | `shl32_matches_plain` | PSLLD | [Intel SDM Vol. 2B pp. 4-436–4-443][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
+| `shr32` | `x86_64` | `sse2` | `shr32_matches_plain` | PSRLD | [Intel SDM Vol. 2B pp. 4-460–4-466][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
 | `shuffle` | `aarch64` | `neon` | `shuffle_matches_plain` | AND, TBL | [Arm ISA Guide D6.225][arm] | Pending Apple M4 run |
 | `mask` | `aarch64` | `neon` | `mask_matches_plain` | USHR, USHL, ADDV on each half | [Arm ISA Guide D6.273, D6.271, D6.6][arm] | Pending Apple M4 run |
 
@@ -25,7 +27,7 @@ flags for the Apple M4.
 
 | Constant | Selection | Translation |
 | --- | --- | --- |
-| `FAST` | Both sixteen-lane instruction bodies are enabled on little-endian x86-64 or AArch64. | True, so Aeneas translates the block path with plain lane operations. |
+| `FAST` | The sixteen-lane shuffle and mask instruction bodies are enabled on little-endian x86-64 or AArch64. | True, so Aeneas translates the block path with plain lane operations. |
 
 [intel]: https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-2b-manual.pdf
 [arm]: https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab

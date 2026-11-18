@@ -1,6 +1,7 @@
 module
 
 public import SimdSpec.Mask
+public import SimdSpec.Words
 
 @[expose] public section
 
@@ -20,5 +21,17 @@ namespace SimdSpec
     dispatch.mask value ⦃ r => r.val = Lanes.mask (lanes value) ⦄ := by
   rw [dispatch.mask]
   exact mask_spec value (by decide)
+
+/-- The translated sixteen-byte entry point shifts each 32-bit word left. -/
+@[step] theorem shl32_16_spec (K : U32) (value : plain.Bytes 16#usize) :
+    dispatch.shl32_16 K value ⦃ r => lanes r = Lanes.shl32 (lanes value) K.val ⦄ := by
+  rw [dispatch.shl32_16]
+  exact shl32_spec K value (by decide)
+
+/-- The translated sixteen-byte entry point shifts each 32-bit word right. -/
+@[step] theorem shr32_16_spec (K : U32) (value : plain.Bytes 16#usize) :
+    dispatch.shr32_16 K value ⦃ r => lanes r = Lanes.shr32 (lanes value) K.val ⦄ := by
+  rw [dispatch.shr32_16]
+  exact shr32_spec K value (by decide)
 
 end SimdSpec
