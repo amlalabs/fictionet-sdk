@@ -5,6 +5,8 @@ from SDK main `5d3e2f106991551febc342ab0a89f8565f1c5cd5`.
 The branch first merged JSON commit `15b16be8c3` in `d3c16053a5`.
 Commit `dd73fcf28a` added the JOSE crate. Merge `cd8725f6fa`
 brings the JSON branch through `faa0845253` into this worktree.
+Merge `a68dfdc60f` brings in JSON's parser node bounds and the bounded
+profile's RFC grammar refinement from `bf2bf6e313`.
 
 ## Done
 
@@ -51,6 +53,16 @@ brings the JSON branch through `faa0845253` into this worktree.
   reported empty axiom lists in `verify-runs/1795024324708516257.json` under
   `proto-jose-target`. The record identifies the assigned SDK worktree
   and its private Aeneas library.
+- The next continuation used the shared translated parser's node bound to
+  prove that the JOSE object entry point succeeds exactly for a successful
+  shared decode with an object root. A successful snapshot retains the
+  original input and limits at the shared boundary and copies every
+  occupied node into fixed storage. Its own work is at most one full
+  array initialization plus one loop check per occupied node.
+- The protected-header checker now has a theorem over the concrete indexed
+  adapter. It covers exactly the ASCII queries used by the checker, with
+  premises for the root's sibling chain and its decoded names and string
+  values. The existing generic header theorem retains its statement.
 
 ## Theorems
 
@@ -85,6 +97,9 @@ brings the JSON branch through `faa0845253` into this worktree.
 | `JoseCodec.translated_verify_jwt_claims` | After successful JWS verification and an agreed parsed JSON object, the translated JWT entry point with that payload length succeeds exactly for the registered claim grammar. |
 | `JoseCodec.shared_decode_groups_work`, `shared_decode_work`, `shared_jose_decode_work` | Complete base64url groups advance by one group or return an error. All input and output slices enter at most `input_bytes / 4 + 2` group-loop and tail checks, including early refusal. The same bound applies to JOSE's adapter. |
 | `JoseIndexedAgreement.translated_member_loop_work`, `translated_member_loop_capacity_work` | Given a complete sibling chain and source spellings, actual member visits and ASCII comparator entries together cost at most `source_bytes + 1` for disjoint name spans, or `capacity * source_bytes + 1` when the spans may overlap. |
+| `JoseCodec.translated_json_root`, `translated_json_source`, `translated_object_acceptance`, `translated_object_snapshot` | Successful shared decode gives an occupied root, the configured node bound, and the original source and limits. JOSE succeeds exactly on a decoded object root and retains the node count and occupied slots. |
+| `JoseCodec.SnapshotChecks.realizes`, `translated_snapshot_loop_checks`, `translated_snapshot_work`, `translated_object_work` | The copy loop checks the remaining count once per occupied slot from the current cursor, then stops. From cursor one, a nonempty index performs exactly its occupied count in checks. Charging also one unit per initialized array slot gives a bound of twice the configured capacity after JSON decode. |
+| `JoseCodec.translated_check_header_of_queries`, `translated_indexed_string_eq`, `translated_indexed_header` | Agreement on the four queried names and two comparison strings suffices for the existing header grammar. Given decoded string spans, root links and unique decoded names, the concrete indexed checker accepts exactly that grammar for an ASCII expected type. |
 
 ## Examples
 
@@ -126,19 +141,20 @@ resolution of a duplicate. The AAuth examples exercise its stricter rules.
    JSON translation. The shared parser must establish the token
    spellings and values, occupied nodes, complete sibling chains and decoded
    name distinctness before JOSE can reuse those facts. JOSE's translated
-   object copy preserves these facts once the shared decoder supplies them.
+   object copy preserves the original input and node identities and uses
+   the capacity and root occupancy derived from a successful shared decode.
    The shared string scanner still needs to produce scalar and span witnesses
    for all of its branches, and the number scanner needs exact decimal
    agreement. The general-mode index needs complete, bounded sibling chains,
    disjoint member name spans, and decoded-name distinctness. Concrete
-   comparisons take ASCII queries. The generic member and string comparison
-   agreements still quantify over every byte query. The array-string
-   agreement applies to array handles, and JWK copying applies to base64url
-   key text.
+   comparisons take ASCII queries. The protected-header proof now uses
+   only those queries. The generic JWT claim and JWK proofs still use
+   agreements quantified over every byte query. The array-string agreement
+   applies to array handles, and JWK copying applies to base64url key text.
 2. Prove the whole-pipeline work bound. Existing proofs cover delimiter
    scans, both base64url directions, ASCII comparison, member lookup,
-   capacity, and the string-array traversal. The snapshot terminates with
-   a decreasing node count. The shared JSON reader still needs a translated
+   capacity, and the string-array traversal. The snapshot work proof counts
+   initialization and loop entries. The shared JSON reader still needs a translated
    work bound for arbitrary input, including general-mode key insertion.
 3. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
@@ -152,8 +168,8 @@ compact token in the continuation worktree.
 
 | Operation | Median | Throughput | Instructions per call |
 | --- | ---: | ---: | ---: |
-| Decode | 299.7 ns | 737.3 MB/s | 4,854 |
-| Encode | 120.5 ns | 1.833 GB/s | 2,748 |
+| Decode | 239.7 ns | 921.8 MB/s | 4,854 |
+| Encode | 108.0 ns | 2.045 GB/s | 2,748 |
 
 Divan recorded zero allocations in both cases.
 
