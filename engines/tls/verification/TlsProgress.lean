@@ -419,12 +419,24 @@ theorem ReceiveRecord.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : 
         intro content parts
         exact alerting ⟨content, parts⟩
 
-/-- Every byte string the transport hands over as a record has a step. -/
+/-- RFC 8446 section 4.4.4: an endpoint reads a record unless it is a client
+between the server's Finished and its own (`ReadsRecords`), or it has stopped
+reading, in which case the record is ignored. -/
+def Reading (cfg : Config) (c : State) : Prop :=
+  ReadsRecords cfg c ∨ (c.failed = true ∨ c.readClosed = true)
+
+/-- Every byte string the transport hands over as a record, when the endpoint
+reads, has a step. -/
 theorem Step.record_exists {w : Codec} {k : Crypto} {cfg : Config} (framing : CodecFraming w)
-    (aead : AeadServicesOk k) {c : State} (inv : Inv k cfg c) (wire : Bytes) :
+    (aead : AeadServicesOk k) {c : State} (inv : Inv k cfg c)
+    (reads : Reading cfg c) (wire : Bytes) :
     ∃ d effects, Step w k cfg c (.record wire) d effects := by
   by_cases stopped : c.failed = true ∨ c.readClosed = true
   · exact ⟨_, _, Step.ignored c wire stopped⟩
+  have reads : ReadsRecords cfg c := by
+    rcases reads with reads | stops
+    · exact reads
+    · exact absurd stops stopped
   have running : c.failed = false := by
     by_contra failed
     exact stopped (Or.inl (by simpa using failed))
@@ -434,10 +446,10 @@ theorem Step.record_exists {w : Codec} {k : Crypto} {cfg : Config} (framing : Co
   cases parsed : decodeRecord wire with
   | error alert =>
     obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c alert
-    exact ⟨_, _, Step.malformedRecord c _ wire alert effects running reading parsed abort⟩
+    exact ⟨_, _, Step.malformedRecord c _ wire alert effects running reading reads parsed abort⟩
   | ok r =>
     obtain ⟨d, effects, received⟩ := ReceiveRecord.exists w k cfg framing aead c inv.1 r
-    exact ⟨_, _, Step.receive c d wire r effects running reading parsed received⟩
+    exact ⟨_, _, Step.receive c d wire r effects running reading reads parsed received⟩
 
 /-- The end of the transport always has a step: a clean end after the
 peer's close_notify, a truncation otherwise (RFC 8446 section 6.1). -/
@@ -500,11 +512,17 @@ theorem Path.drain (w : Codec) (k : Crypto) (cfg : Config) (c : State) (pending 
   | nil => exact Path.nil _
   | cons effect rest ih => exact Path.cons (Transition.drain c effect rest) ih
 
+/-- Whether the endpoint reads this arrival now: every arrival except a
+record that a client owing its Finished leaves in the transport. -/
+def ReadsArrival (cfg : Config) (c : State) : Input → Prop
+  | .record _ => Reading cfg c
+  | _ => True
+
 /-- With room for one record's effects, anything that arrives is taken at
-once. -/
+once, unless it is a record the endpoint does not yet read. -/
 theorem reachable_takes_arrival {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {e : Endpoint} (reach : Reachable w k cfg e)
-    {input : Input} (arrives : Arrives input)
+    {input : Input} (arrives : Arrives input) (reads : ReadsArrival cfg e.connection input)
     (space : e.output.length + (cfg.ticketLimit + 6) ≤ cfg.outputLimit) :
     ∃ e', Transition w k cfg e (.input input) .silent e' := by
   have framing : CodecFraming w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -523,7 +541,7 @@ theorem reachable_takes_arrival {w : Codec} {k : Crypto} {cfg : Config}
       omega
   cases arrives with
   | record wire =>
-    obtain ⟨d, effects, step⟩ := Step.record_exists framing aead inv wire
+    obtain ⟨d, effects, step⟩ := Step.record_exists framing aead inv reads wire
     exact admit d effects step step.record_effects
   | transportEnd =>
     obtain ⟨d, effects, step, few⟩ := Step.transportEnd_exists inv
@@ -533,22 +551,72 @@ theorem reachable_takes_arrival {w : Codec} {k : Crypto} {cfg : Config}
     exact admit d effects step (by omega)
   | tick elapsed => exact admit _ _ (Step.tick c elapsed) (by simp)
 
+/-- What the endpoint does itself before an arrival it does not yet read.
+Only a record reaching a client that owes its Finished flight waits; the
+local step that always exists then is a fatal internal_error, after which the
+record is read and ignored. The client's actual obligation to send its flight
+is `Obligation`; this is the step that exists from every state. -/
+def owed (cfg : Config) (c : State) (input : Input) : List Action :=
+  if ReadsArrival cfg c input then [] else [.input .internalFailure]
+
+theorem readsArrival_of_failed {cfg : Config} {c : State} (failed : c.failed = true)
+    (input : Input) : ReadsArrival cfg c input := by
+  cases input
+  case record => exact Or.inr (Or.inl failed)
+  all_goals trivial
+
 /-- Spec done check 4. From every reachable endpoint, drain the queue and
 the next arrival is taken: a record of any bytes, the transport's end, or a
 clock tick. No hypothesis says the arrival is well formed or that its
-effects fit. -/
+effects fit. A record reaching a client between the server's Finished and its
+own waits for one local step first (`owed`, RFC 8446 section 4.4.4). -/
 theorem reachable_no_deadlock {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {e : Endpoint} (reach : Reachable w k cfg e)
     {input : Input} (arrives : Arrives input) :
-    ∃ e', Path w k cfg e (List.replicate e.output.length .drain ++ [.input input])
-      ((e.output.map fun effect => .output (some effect)) ++ [.silent]) e' := by
+    ∃ e', Path w k cfg e
+      (List.replicate e.output.length .drain ++ owed cfg e.connection input ++ [.input input])
+      ((e.output.map fun effect => .output (some effect)) ++
+        (owed cfg e.connection input).map (fun _ => .silent) ++ [.silent]) e' := by
+  classical
   obtain ⟨c, pending⟩ := e
   have drained := Path.drain w k cfg c pending
   have fits : cfg.ticketLimit + 6 ≤ cfg.outputLimit :=
     supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  obtain ⟨e', taken⟩ := reachable_takes_arrival supported (drained.reachable reach) arrives
-    (by simpa using fits)
-  exact ⟨e', drained.append (Path.cons taken (Path.nil _))⟩
+  have framing : CodecFraming w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have aead : AeadServicesOk k := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have reachDrained := drained.reachable reach
+  by_cases reads : ReadsArrival cfg c input
+  · obtain ⟨e', taken⟩ := reachable_takes_arrival supported reachDrained arrives reads
+      (by simpa using fits)
+    refine ⟨e', ?_⟩
+    simp only [owed, reads, ite_true, List.append_nil, List.map_nil]
+    exact drained.append (Path.cons taken (Path.nil _))
+  · have running : c.failed = false := by
+      cases hf : c.failed
+      · rfl
+      · exact absurd (readsArrival_of_failed hf input) reads
+    obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c 80
+    have few := abort.length_le
+    have failing : Transition w k cfg ⟨c, []⟩ (.input .internalFailure) .silent
+        ⟨erase c, effects⟩ := by
+      have t := Transition.input c (erase c) [] effects .internalFailure
+        (Step.internalFailure c (erase c) effects running abort)
+        (by simp only [TlsEngine.erase, running, Bool.not_false, Bool.and_true, ite_true]; omega)
+      simpa [TlsEngine.erase, running] using t
+    obtain ⟨wire, rfl⟩ : ∃ wire, input = .record wire := by
+      cases input
+      case record wire => exact ⟨wire, rfl⟩
+      all_goals exact absurd trivial reads
+    have taken : Transition w k cfg ⟨erase c, effects⟩ (.input (.record wire)) .silent
+        ⟨erase c, effects⟩ := by
+      have t := Transition.input (w := w) (k := k) (cfg := cfg) (erase c) (erase c) effects []
+        (.record wire)
+        (Step.ignored (erase c) wire (Or.inl rfl)) (by simp [TlsEngine.erase]; omega)
+      simpa [TlsEngine.erase] using t
+    refine ⟨⟨erase c, effects⟩, ?_⟩
+    simp only [owed, reads, ite_false, List.map_cons, List.map_nil]
+    have tail := Path.cons failing (Path.cons taken (Path.nil _))
+    simpa [List.append_assoc] using drained.append tail
 
 /-- The link spec's form of the same fact: drain, then a complete tick. -/
 theorem reachable_drain_then_tick {w : Codec} {k : Crypto} {cfg : Config}
@@ -556,7 +624,7 @@ theorem reachable_drain_then_tick {w : Codec} {k : Crypto} {cfg : Config}
     (elapsedMs : Nat) :
     ∃ e', Path w k cfg e (List.replicate e.output.length .drain ++ [.input (.tick elapsedMs)])
       ((e.output.map fun effect => .output (some effect)) ++ [.silent]) e' :=
-  reachable_no_deadlock supported reach (Arrives.tick elapsedMs)
+  by simpa [owed, ReadsArrival] using reachable_no_deadlock supported reach (Arrives.tick elapsedMs)
 
 #print axioms reachable_no_deadlock
 
