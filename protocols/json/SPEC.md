@@ -180,7 +180,15 @@ permutations in general mode. `Runtime.canonical_decode_accepts` and
 `Runtime.general_decode_accepts` prove that successful public decodes satisfy
 the independent bounded profile. `Runtime.canonical_acceptance_unambiguous`
 proves agreement between independent acceptance and the returned indexed value.
-Decoder completeness for the full bounded grammar remains open.
+`Runtime.canonical_decode_complete` and `Runtime.general_decode_complete`
+prove the converse for all independently accepted bounded documents.
+`Runtime.acceptance_source` recovers the original UTF-8 lexemes and the
+recursive budgets.
+`Runtime.parse_value_prefix_ready` verifies the translated parser on each
+independent value opener. `Runtime.child_ready` and
+`Runtime.decode_trace_ready` build a successful machine insertion and replay
+a complete trace, respectively. The trace retains the remaining node budget
+and the object-name constraints of each open container.
 
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members
@@ -194,6 +202,9 @@ indexed tree when the payload fits the configured limit and caller buffer.
 It also proves the returned length and preservation of the caller's suffix.
 `Runtime.encode_decode_scalar_roundtrip` proves that the public canonical
 decoder recovers the same one-slot scalar value from the actual encoder prefix.
+`Runtime.encode_decode_roundtrip` extends the result to every finite indexed
+document. It preserves the complete value and the caller-buffer suffix when
+the canonical bytes fit the original byte limit and the output buffer.
 
 `Base64.decode_alphabet_refines` proves each entry of the translated reverse
 alphabet. `Base64.decode_buffer_refines` gives the exact status and caller

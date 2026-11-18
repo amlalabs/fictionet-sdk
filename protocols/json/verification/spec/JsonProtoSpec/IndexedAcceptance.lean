@@ -2,6 +2,7 @@ module
 
 public import JsonProtoSpec.IndexedWireAgreement
 public import JsonProtoSpec.IndexedFits
+public import JsonProtoSpec.ParserSourceReadiness
 import JsonProtoSpec.Runtime
 import all JsonProtoSpec.Interface
 import all JsonProtoSpec.CanonicalWireTrace
@@ -97,6 +98,23 @@ theorem general_decode_accepts {capacity : Usize} {input : Slice U8} {limits : f
   obtain ⟨count, bounded, fits⟩ := indexed_root_within decoded found false
   exact ⟨wire, indexed, ⟨decode_wire_size decoded, text, tokens, utf8, lexed, grammar,
     count, bounded, agreement.fits_general 0 count fits⟩, found, agreement⟩
+
+/-- Recover the independently accepted source tokens and recursive budgets
+in the form needed to construct a translated parser run. -/
+theorem acceptance_source {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
+    {canonical : Bool} {value : Value}
+    (accepted : Accepts (profileLimits limits capacity) canonical (inputByteArray input) value) :
+    input.length ≤ limits.input_bytes_max.val ∧
+      ∃ chars tokens count, sourceSuffix input 0#usize = wireBytes chars ∧ LexedSource canonical chars tokens ∧
+        JsonProtoSpec.Document tokens value ∧ count ≤ capacity.val ∧
+        Fits (profileLimits limits capacity) canonical 0 value count := by
+  obtain ⟨room, text, tokens, decoded, lexed, grammar, count, bounded, fits⟩ := accepted
+  have ready : LexedSource canonical text.toList tokens := by
+    cases canonical
+    · exact general_tokens_source lexed
+    · exact canonical_tokens_source lexed
+  refine ⟨?_, text.toList, tokens, count, utf8_source decoded, ready, grammar, bounded, fits⟩
+  simpa [inputByteArray, sourceSuffix, profileLimits] using room
 
 /-- Any independent acceptance of the canonical bytes determines the same
 value as every valid reading of the translated decoder's returned index. -/
