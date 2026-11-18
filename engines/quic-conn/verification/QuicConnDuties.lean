@@ -1,4 +1,4 @@
-import QuicConnProgress
+import QuicConnMemory
 
 /-!
 # QUIC connection: duties and the urgency contract (spec done check 6)
@@ -1094,6 +1094,243 @@ never moves while one waits. -/
 theorem process_enabled (due : Due s (.process space number)) : Enabled s (.process space number) :=
   ⟨_, _, _, .streamProcessed due.1 due.2, ⟨.ok (), rfl⟩⟩
 
+/-! ## The ACK duty can be met (RFC 9000 sections 13.1, 13.2.1, 13.2.3 and 19.3) -/
+
+/-- A predicate with a witness below `b`, true only below `b`, has a largest
+member. -/
+theorem exists_top (P : Nat → Prop) (b : Nat) (some_ : ∃ n, n < b ∧ P n)
+    (bound : ∀ n, P n → n < b) : ∃ top, P top ∧ ∀ n, P n → n ≤ top := by
+  classical
+  induction b with
+  | zero => obtain ⟨n, lt, _⟩ := some_; omega
+  | succ b ih =>
+      by_cases at_ : P b
+      · exact ⟨b, at_, fun n p => Nat.le_of_lt_succ (bound n p)⟩
+      · apply ih
+        · obtain ⟨n, lt, p⟩ := some_
+          refine ⟨n, ?_, p⟩
+          rcases Nat.lt_succ_iff_lt_or_eq.mp lt with lt | rfl
+          · exact lt
+          · exact absurd p at_
+        · intro n p
+          rcases Nat.lt_succ_iff_lt_or_eq.mp (bound n p) with lt | rfl
+          · exact lt
+          · exact absurd p at_
+
+/-- RFC 9000 section 19.3.1: an ACK frame whose ranges cover exactly `number`
+and `top` (and nothing between them unless they are adjacent). -/
+theorem ack_ranges_exist {number top : Nat} (le : number ≤ top) (small : top < 2^62) :
+    ∃ first ranges, first ≤ top ∧ AckTailValid (top - first) ranges ∧
+      AckRanges (AckIntervals top first ranges) ∧ ranges.length < 2^62 ∧
+      (∀ r ∈ ranges, r.gap < 2^62 ∧ r.len < 2^62) ∧
+      (∀ n, Covers (AckIntervals top first ranges) n → n = top ∨ n = number) ∧
+      Covers (AckIntervals top first ranges) number ∧ Covers (AckIntervals top first ranges) top := by
+  rcases Nat.lt_or_ge (number + 1) top with far | near
+  · refine ⟨0, [⟨top - number - 2, 0⟩], Nat.zero_le _, ?_, ?_, by simp, ?_, ?_, ?_, ?_⟩
+    · simp only [AckTailValid, and_true]; omega
+    · simp only [AckIntervals, AckTail, AckRanges]; omega
+    · intro r mem; simp at mem; subst mem; simp; omega
+    · intro n ⟨lo, hi, mem, l, h⟩
+      simp only [AckIntervals, AckTail, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false]
+        at mem
+      omega
+    · exact ⟨number, number, by simp [AckIntervals, AckTail]; omega, Nat.le_refl _, Nat.le_refl _⟩
+    · exact ⟨top, top, by simp [AckIntervals], Nat.le_refl _, Nat.le_refl _⟩
+  · refine ⟨top - number, [], Nat.sub_le _ _, trivial, ?_, by simp, by simp, ?_, ?_, ?_⟩
+    · simp only [AckIntervals, AckTail, AckRanges]; omega
+    · intro n ⟨lo, hi, mem, l, h⟩
+      simp only [AckIntervals, AckTail, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false]
+        at mem
+      omega
+    · exact ⟨top - (top - number), top, by simp [AckIntervals], by omega, le⟩
+    · exact ⟨top - (top - number), top, by simp [AckIntervals], by omega, Nat.le_refl _⟩
+
+theorem live_not_retiring {p : State} (live : Live p) : ¬ Retiring p := by
+  rcases live with h | h | h <;> subst h <;> simp [Retiring]
+
+/-- The size this engine gives an ACK-only packet: the smallest packet the
+header allows, or 1200 bytes for a client's Initial packet (RFC 9000 section
+14.1: "Clients MUST ensure that UDP datagrams containing Initial packets have
+UDP payloads of at least 1200 bytes"). -/
+def AckBytes (s : Machine) (space : Space) (cid : List UInt8) : Nat :=
+  if s.role = .client ∧ space = .initial then 1200 else MinPacketBytes space cid s.localId s.token
+
+/-- RFC 9000 sections 9.3, 9.5 and 8.1: a connection ID the connection may use
+toward its peer for a packet of `bytes` bytes: active, at most 20 bytes, not
+used toward another address, and with room under the anti-amplification limit. -/
+def AckPath (s : Machine) (cid : List UInt8) (bytes : Nat) : Prop :=
+  UsableDestination s cid ∧ cid.length ≤ 20 ∧ IdOnPath s cid s.peerAddress ∧
+  (s.role = .client → s.preferredTarget = some s.peerAddress →
+    ∀ other, (cid, other) ∈ s.sentPaths → other = s.peerAddress) ∧
+  (s.validated s.peerAddress = false →
+    s.sentBytes s.peerAddress + bytes ≤ 3 * s.receivedBytes s.peerAddress)
+
+set_option maxHeartbeats 1000000 in
+/-- RFC 9000 sections 13.1, 13.2.1 and 13.2.3: an owed acknowledgment can be sent
+now, as an ACK-only packet, unless the packet waits for the stream engine
+(then processing it is enabled, `Duty.process`) or the space's numbers are
+spent (then the send closes the connection silently, RFC 9000 section 12.3).
+The remaining hypotheses are the peer's, the path's and TLS's (see the
+handoff). -/
+theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty : s.datagram = [])
+    (keys : s.writeKeys space = true ∧ ¬ KeysSpent s space ∧ ¬ Unusable s)
+    (cid : ∃ c, AckPath s c (AckBytes s space c))
+    (path : s.pathTooSmall s.peerAddress = false)
+    (version : s.role = .client → space ≠ .initial → s.versionKnown = true)
+    (encodable : Encodable s space (s.next space))
+    (started : s.role = .client → space = .initial → ∃ k record, s.sent .initial k = some record) :
+    Enabled s (.ack space number) ∨ Enabled s (.process space number) ∨
+    (2^62 - 1 ≤ s.next space ∧ ∃ n bytes header frames out t,
+      Step s (.send space n bytes header frames) out t ∧ ¬ Live t.phase) := by
+  classical
+  obtain ⟨live, deadline, owed, -⟩ := due
+  by_cases pending : (space, number) ∈ s.pendingStreamPackets
+  · exact .inr (.inl (process_enabled ⟨live, pending⟩))
+  by_cases spent : 2^62 - 1 ≤ s.next space
+  · have sc := spent_closes (number := 0) (bytes := 0)
+      (header := ⟨s.peerAddress, [], [], [], 8, 0, false, 1⟩) (frames := []) live spent
+    exact .inr (.inr ⟨spent, _, _, _, _, _, _, sc.1, sc.2⟩)
+  left
+  have facts := reachable_ack_facts r
+  have ids := reachable_local_id r
+  have proc : Processed s space number :=
+    ⟨reachable_owed_received r space number (by rw [owed]; simp), pending⟩
+  have small : ∀ n, Processed s space n → n < 2^62 := fun n p => facts.received space n p.1
+  obtain ⟨top, topProc, topMax⟩ := exists_top (Processed s space) (2^62)
+    ⟨number, small number proc, proc⟩ small
+  obtain ⟨first, ranges, firstLe, tailValid, rangesOk, lenSmall, rangeSmall, onlyTwo, coversNum,
+    coversTop⟩ := ack_ranges_exist (topMax number proc) (small top topProc)
+  obtain ⟨c, usable, cidLen, onPath, preferred, amp⟩ := cid
+  obtain ⟨bits, truncated, enc⟩ := encodable_iff.mp encodable
+  have fits : MinPacketBytes space c s.localId s.token ≤ 1200 := by
+    cases role : s.role with
+    | client =>
+        have := (initial_token_fits_iff _ _).1 (token_fits r role)
+        cases space <;> simp [MinPacketBytes] <;> omega
+    | server =>
+        have token := ids.2 role
+        cases space <;> simp [MinPacketBytes, token] <;> omega
+  have bytesLe : AckBytes s space c ≤ 1200 := by
+    unfold AckBytes; split
+    · exact Nat.le_refl _
+    · exact fits
+  have bytesGe : MinPacketBytes space c s.localId s.token ≤ AckBytes s space c := by
+    unfold AckBytes; split
+    · exact fits
+    · exact Nat.le_refl _
+  have positive : 0 < AckBytes s space c :=
+    Nat.lt_of_lt_of_le (by unfold MinPacketBytes; omega) bytesGe
+  have peerMax : AckBytes s space c ≤ (s.parameters.map (·.maxUdpPayload)).getD 65527 := by
+    cases e : s.parameters with
+    | none => simp; omega
+    | some p => simp; exact Nat.le_trans bytesLe (facts.peerMax p e)
+  let delay := min ((s.now - s.receivedAt space top) * 1000 / 2^s.config.ackDelayExponent) (2^62 - 1)
+  let ack := Frame.ack top delay first ranges (some (s.ecnCounts space))
+  let header : Header := ⟨s.peerAddress, c, s.localId, s.token, bits, truncated,
+    decide (s.generation % 2 = 1), s.version⟩
+  have covers : ack.ackCovers number = true := by
+    obtain ⟨lo, hi, mem, l, h⟩ := coversNum
+    simp only [Frame.ackCovers, Frame.ackRanges, ack, List.any_eq_true, decide_eq_true_eq]
+    exact ⟨(lo, hi), mem, l, h⟩
+  have notRetiring := live_not_retiring live
+  have counts := ecn_counts_fit r space
+  have sendFrame : SendFrame s space s.peerAddress ack := by
+    refine ⟨by simp [FrameAllowed, ack], fun ret => absurd ret notRetiring, ⟨rangesOk, ?_⟩, ?_, ?_, ?_⟩
+    · intro n cov
+      rcases onlyTwo n cov with rfl | rfl
+      · exact topProc
+      · exact proc
+    · intro t tProc tMax
+      have := topMax t tProc
+      have := tMax top topProc
+      have : t = top := by omega
+      subst this
+      exact coversTop
+    · intro lo largest rest e
+      simp only [AckIntervals, List.cons.injEq, Prod.mk.injEq] at e
+      obtain ⟨⟨-, rfl⟩, -⟩ := e
+      rfl
+    · split <;> simp
+  have wellFormed : WellFormedFrame ack := by
+    refine ⟨firstLe, tailValid, rangesOk, ?_, ?_, small top topProc, lenSmall, rangeSmall⟩
+    · exact Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by decide)
+    · intro counts' e
+      simp only [Option.some.injEq] at e
+      subst e
+      exact counts
+  have appReady : space = .application → s.phase ≠ .handshaking ∨ s.role = .server := by
+    intro app
+    subst app
+    exact .inl (facts.appOwed number deadline owed)
+  have negotiated : (space ≠ .initial → s.versionKnown = true) ∧
+      (s.role = .server → (∃ offset data, Frame.crypto offset data ∈ [ack]) → s.versionKnown = true) := by
+    refine ⟨fun ne => ?_, fun _ ⟨_, _, mem⟩ => by simp [ack] at mem⟩
+    cases role : s.role with
+    | client => exact version role ne
+    | server => exact server_keys_negotiated r role keys.1 ne
+  have room : s.next space + 1 < 2^62 := by omega
+  have flushOk : FlushOk (recordSend s space (s.next space) (AckBytes s space c) header [ack]) := by
+    have dg : (recordSend s space (s.next space) (AckBytes s space c) header [ack]).datagram =
+        [⟨space, AckBytes s space c, false, false, [], c, s.peerAddress⟩] := by
+      by_cases cl : s.role = .client ∧ space = .handshake
+      · simp [recordSend, cl, discard, empty, ack, Eliciting, header]
+      · simp [recordSend, cl, empty, ack, Eliciting, header]
+    have roleEq : (recordSend s space (s.next space) (AckBytes s space c) header [ack]).role = s.role := by
+      by_cases cl : s.role = .client ∧ space = .handshake
+      · simp [recordSend, cl, discard, sendFrameState, ack]
+      · simp [recordSend, cl, sendFrameState, ack]
+    have phase := record_send_phase (s := s) (space := space) (number := s.next space)
+      (bytes := AckBytes s space c) (header := header) (frames := [ack])
+    refine ⟨?_, ?_, ⟨s.peerAddress, ?_, ?_⟩, ?_, ?_⟩
+    · rw [phase]; intro closed; rw [closed] at live; simp [Live] at live
+    · rw [phase]; intro draining; rw [draining] at live; simp [Live] at live
+    · rw [dg]; simp
+    · rw [dg]; simp
+    · rw [dg]; intro client ⟨q, mem, sp⟩
+      simp only [List.mem_singleton] at mem
+      subst mem
+      have cl : s.role = .client := roleEq ▸ client
+      simp only at sp
+      simp [AckBytes, cl, sp]
+    · rw [dg]; intro _ ⟨q, mem, _, el⟩
+      simp only [List.mem_singleton] at mem
+      subst mem
+      simp at el
+  refine ⟨_, _, _, Step.send (number := s.next space) (bytes := AckBytes s space c)
+      (header := header) (frames := [ack]) (after := s.next space + 1)
+      (sending := .inl live) (keys := keys.1)
+      (reserve := .next (Nat.le_refl _) room (fun h => h)) (skip := Nat.le_succ _)
+      (applicationReady := appReady) (fresh := keys.2.1) (usable := keys.2.2)
+      (nonempty := by simp) (version := rfl) (negotiated := negotiated)
+      (framesValid := fun f mem => by simp at mem; subst mem; exact sendFrame)
+      (encoded := fun f mem => by simp at mem; subst mem; exact wellFormed)
+      (oldLevel := fun f mem => by simp at mem; subst mem; intro _ _ _; trivial)
+      (headerOk := ⟨usable, fun _ => rfl, fun _ => rfl, fun _ => rfl, enc⟩)
+      (path := ⟨fun _ => rfl, .inl rfl, onPath⟩) (preferredId := preferred)
+      (closingRate := fun ret => absurd ret notRetiring)
+      (noAckLoop := fun _ _ => ⟨number, deadline, ack, owed, by simp, covers⟩)
+      (ackOnly := fun _ _ => ⟨_, _, _, _, _, List.mem_singleton_self _⟩)
+      (ackPiggyback := fun _ el => by simp [ack, Eliciting] at el)
+      (closeContents := fun ret => absurd ret notRetiring)
+      (closeLevel := fun ret => absurd ret notRetiring)
+      (pathUsable := fun h => by rw [path] at h; cases h)
+      (oneChallenge := by simp [ack])
+      (challengeRate := fun ⟨_, mem⟩ => by simp [ack] at mem)
+      (challengeRoom := fun ⟨_, mem⟩ => by simp [ack] at mem)
+      (room := fun _ inF => by simp [InFlight, CountsInFlight, ack, Eliciting] at inF)
+      (responseCount := fun _ => by simp [ack])
+      (doneFirst := fun _ _ _ el => by simp [ack, Eliciting] at el)
+      (firstCrypto := fun client init none _ => by
+        obtain ⟨k, record, at_⟩ := started client init
+        rw [none k] at at_; cases at_)
+      (lastShort := by simp [empty]) (onePerLevel := by simp [empty]) (sameId := by simp [empty])
+      (packetSize := ⟨positive, fun _ => Nat.le_trans bytesLe (by decide), bytesGe,
+        by rw [empty]; simp; exact Nat.le_trans bytesLe (facts.mtu _),
+        by rw [empty]; simp; exact peerMax⟩)
+      (permit := ⟨amp, fun inF => by simp [InFlight, CountsInFlight, ack, Eliciting] at inF⟩)
+      (padded := .inl flushOk), ?_⟩
+  exact ⟨_, _, header, [ack], rfl, by simp, ack, List.mem_singleton_self _, covers⟩
+
 /-! ## Conformance entry points -/
 
 /-- RFC 9368 sections 2 to 4, 6 and 8; RFC 9369 section 4: complete
@@ -1163,3 +1400,4 @@ end QuicConnSpec
 #print axioms QuicConnSpec.too_small_no_transmit
 #print axioms QuicConnSpec.pending_not_acknowledged
 #print axioms QuicConnSpec.process_enabled
+#print axioms QuicConnSpec.ack_enabled
