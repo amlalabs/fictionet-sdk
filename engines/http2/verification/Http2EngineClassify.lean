@@ -589,6 +589,411 @@ theorem all_valid_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLen
   rw [all_valid_loop_spec o l _ 0#usize 0#usize le_rfl (by simp)]
   simp [fieldsOf]
 
+/-! ## Names compared with a word -/
+
+/-- The text of each word, as the spec writes the names and values it
+compares with. -/
+def wordText : fictionet_engine_http2.fields.Word → String
+  | .Method => ":method"
+  | .Scheme => ":scheme"
+  | .Authority => ":authority"
+  | .Path => ":path"
+  | .Status => ":status"
+  | .Te => "te"
+  | .Connection => "connection"
+  | .ProxyConnection => "proxy-connection"
+  | .KeepAlive => "keep-alive"
+  | .TransferEncoding => "transfer-encoding"
+  | .Upgrade => "upgrade"
+  | .ContentLength => "content-length"
+  | .Host => "host"
+  | .Http => "http"
+  | .Https => "https"
+  | .Connect => "CONNECT"
+  | .Head => "HEAD"
+  | .Options => "OPTIONS"
+  | .Trailers => "trailers"
+
+/-- `WORDS[a..b]`. -/
+def wseg (a b : Nat) : List U8 := (fictionet_engine_http2.fields.WORDS.val.drop a).take (b - a)
+
+/-- Each word's row in `WORDS` holds exactly its text. -/
+theorem row_spec (w : fictionet_engine_http2.fields.Word) :
+    ∃ at0 len : Usize, fictionet_engine_http2.fields.Word.row w = ok (at0, len) ∧
+      at0.val + len.val ≤ 151 ∧
+      (wseg at0.val (at0.val + len.val)).map octet = Http2Spec.Interface.ascii (wordText w) := by
+  cases w <;> refine ⟨_, _, rfl, by decide, ?_⟩ <;> decide +kernel
+
+theorem words_length : fictionet_engine_http2.fields.WORDS.val.length = 151 := by
+  have h := fictionet_engine_http2.fields.WORDS.property
+  exact h
+
+theorem windex_ok (i : Usize) (h : i.val < 151) :
+    Array.index_usize fictionet_engine_http2.fields.WORDS i =
+      ok (fictionet_engine_http2.fields.WORDS.val[i.val]'(by
+        rw [words_length]; omega)) := by
+  obtain ⟨x, hx, hxv⟩ := ok_of_spec (Array.index_usize_spec fictionet_engine_http2.fields.WORDS i
+    (by show i.val < fictionet_engine_http2.fields.WORDS.val.length; rw [words_length]; omega))
+  rw [hx, hxv]
+
+theorem wseg_cons (a b : Nat) (h : a < b) (hb : b ≤ 151) :
+    wseg a b = (fictionet_engine_http2.fields.WORDS.val[a]'(by
+        rw [words_length]; omega)) ::
+      wseg (a + 1) b := by
+  simp only [wseg]
+  rw [List.drop_eq_getElem_cons (by
+    rw [words_length]; omega)]
+  have : b - a = (b - (a + 1)) + 1 := by omega
+  rw [this, List.take_succ_cons]
+
+theorem octet_inj (x y : U8) : (octet x == octet y) = decide (x = y) := by
+  rw [Bool.eq_iff_iff]
+  simp [← UInt8.toNat_inj, octet_toNat, UScalar.eq_equiv]
+
+theorem is_loop_spec (o : Slice U8) (start at0 len : Usize)
+    (ho : start.val + len.val ≤ o.val.length) (hw : at0.val + len.val ≤ 151) :
+    ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n → k.val ≤ len.val →
+      fictionet_engine_http2.fields.is_loop o start at0 len k =
+        ok (((seg o (start.val + k.val) (start.val + len.val)).map octet) ==
+          ((wseg (at0.val + k.val) (at0.val + len.val)).map octet)) := by
+  intro n
+  induction n with
+  | zero =>
+    intro k hn hk
+    rw [fictionet_engine_http2.fields.is_loop]
+    have hlt : ¬ k < len := by intro h; have := (UScalar.lt_equiv _ _).mp h; omega
+    simp only [hlt, ↓reduceIte, seg_nil o _ _ (by omega : start.val + len.val ≤ start.val + k.val)]
+    simp [wseg, show at0.val + len.val - (at0.val + k.val) = 0 by omega]
+  | succ n ih =>
+    intro k hn hk
+    rw [fictionet_engine_http2.fields.is_loop]
+    by_cases hlt : k < len
+    · have hkv : k.val < len.val := (UScalar.lt_equiv _ _).mp hlt
+      obtain ⟨i, hi, hiv⟩ := usize_add start k (by have := o.property; scalar_tac)
+      obtain ⟨j, hj, hjv⟩ := usize_add at0 k (by have := len.hBounds; scalar_tac)
+      have hiv' : i.val = start.val + k.val := by rw [hiv]
+      have hjv' : j.val = at0.val + k.val := by rw [hjv]
+      have hwb : at0.val + k.val < fictionet_engine_http2.fields.WORDS.val.length := by
+        rw [words_length]; omega
+      simp only [hlt, ↓reduceIte, hi, bind_ok, sindex_ok o i (by omega), hj,
+        windex_ok j (by omega)]
+      rw [seg_cons o _ _ (by omega) ho, wseg_cons _ _ (by omega) hw, List.map_cons, List.map_cons,
+        List.cons_beq_cons, octet_inj]
+      simp only [hiv', hjv']
+      by_cases he : o.val[start.val + k.val] = fictionet_engine_http2.fields.WORDS.val[at0.val + k.val]
+      · obtain ⟨k1, hk1, hk1v⟩ := usize_add k 1#usize (by have := len.hBounds; scalar_tac)
+        have hk1v' : k1.val = k.val + 1 := by rw [hk1v]; simp
+        simp only [he, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hk1, bind_ok,
+          decide_true, Bool.true_and]
+        rw [ih k1 (by omega) (by omega), hk1v']
+        simp only [Nat.add_assoc]
+      · have hne : (o.val[start.val + k.val] != fictionet_engine_http2.fields.WORDS.val[at0.val + k.val]) = true := by
+          simpa using he
+        simp [hne, he]
+    · have : k.val = len.val := by
+        have := (UScalar.lt_equiv k len).not.mp hlt; omega
+      simp only [hlt, ↓reduceIte, this, seg_nil o _ _ le_rfl]
+      simp [wseg]
+
+/-- `is` compares a range with a word exactly (the spec's `==` on names, as
+in `values`). -/
+theorem is_spec (o : Slice U8) (a b : Usize) (w : fictionet_engine_http2.fields.Word)
+    (hab : a.val ≤ b.val) (hb : b.val ≤ o.val.length) :
+    fictionet_engine_http2.fields.is o a b w =
+      ok ((seg o a.val b.val).map octet == Http2Spec.Interface.ascii (wordText w)) := by
+  obtain ⟨at0, len, hrow, hw, htext⟩ := row_spec w
+  unfold fictionet_engine_http2.fields.is
+  obtain ⟨d, hd, hdv⟩ := usize_sub b a (by omega)
+  have hdv' : d.val = b.val - a.val := by rw [hdv]
+  simp only [hrow, bind_ok, hd]
+  show (if (d != len) = true then ok false else fictionet_engine_http2.fields.is_loop o a at0 len 0#usize) = _
+  by_cases hl : d = len
+  · have hlv : b.val - a.val = len.val := by rw [← hdv', hl]
+    simp only [hl, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    rw [is_loop_spec o a at0 len (by omega) hw _ 0#usize le_rfl (by simp)]
+    simp only [show (0#usize : Usize).val = 0 from rfl, Nat.add_zero, htext,
+      show a.val + len.val = b.val by omega]
+  · have hlv : b.val - a.val ≠ len.val := fun h => hl (UScalar.eq_of_val_eq (by rw [hdv', h]))
+    have hne : (d != len) = true := by simpa using hl
+    simp only [hne, ↓reduceIte, ok.injEq]
+    symm
+    rw [beq_eq_false_iff_ne]
+    intro h
+    have := congrArg List.length h
+    rw [← htext, List.length_map, List.length_map, seg_length o _ _ hb, wseg,
+      List.length_take, List.length_drop] at this
+    have hwl := words_length
+    simp at hwl this
+    omega
+
+/-! ## The values of one name -/
+
+/-- What a `Found` says about a list of values: none, exactly the octets
+`o[a..b]`, or at least two. -/
+def FoundIs (o : Slice U8) :
+    fictionet_engine_http2.fields.Found → List Http2Spec.Interface.Bytes → Prop
+  | .Absent, vs => vs = []
+  | .One a b, vs => a.val ≤ b.val ∧ b.val ≤ o.val.length ∧ vs = [(seg o a.val b.val).map octet]
+  | .Many, vs => 2 ≤ vs.length
+
+theorem values_cons (f : Http2Spec.Interface.Field) (fs : List Http2Spec.Interface.Field)
+    (n : String) :
+    Http2Spec.Interface.values (f :: fs) n =
+      (if f.name == Http2Spec.Interface.ascii n then [f.value] else []) ++
+        Http2Spec.Interface.values fs n := by
+  simp only [Http2Spec.Interface.values, List.filter_cons]
+  split <;> simp
+
+theorem one_loop_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (w : fictionet_engine_http2.fields.Word) :
+    ∀ (n : Nat) (found : fictionet_engine_http2.fields.Found) (start i : Usize)
+      (vs : List Http2Spec.Interface.Bytes),
+      l.val.length - i.val ≤ n → start.val ≤ o.val.length → FoundIs o found vs →
+      ∃ r, fictionet_engine_http2.fields.one_loop o l w found start i = ok r ∧
+        FoundIs o r (vs ++ Http2Spec.Interface.values
+          (decode ((o.val.map octet).drop start.val)
+            ((l.val.drop i.val).map fun x => (x.name.val, x.value.val))) (wordText w)) := by
+  intro n
+  induction n with
+  | zero =>
+    intro found start i vs hn hs hf
+    rw [fictionet_engine_http2.fields.one_loop]
+    have hlt : ¬ i < Slice.len l := by
+      intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
+    simp only [hlt, ↓reduceIte, List.drop_of_length_le (show l.val.length ≤ i.val by omega),
+      List.map_nil, decode]
+    exact ⟨found, rfl, by simpa [Http2Spec.Interface.values] using hf⟩
+  | succ n ih =>
+    intro found start i vs hn hs hf
+    rw [fictionet_engine_http2.fields.one_loop]
+    by_cases hlt : i < Slice.len l
+    · have hi : i.val < l.val.length := by have := (UScalar.lt_equiv _ _).mp hlt; simpa using this
+      obtain ⟨f, hf', hfs, hfn, hfv⟩ := bounds_spec o l start i hs hi
+      have h1 : f.start.val ≤ f.name_end.val := by rw [hfn, hfs]; omega
+      have h2 : f.name_end.val ≤ f.value_end.val := by rw [hfv]; omega
+      have h3 : f.value_end.val ≤ o.val.length := by rw [hfv]; omega
+      obtain ⟨i1, hi1, hi1v⟩ := usize_add i 1#usize (by have := l.property; scalar_tac)
+      simp only [hlt, ↓reduceIte, hf', bind_ok, is_spec o f.start f.name_end w h1 (by omega), hi1]
+      rw [List.drop_eq_getElem_cons hi, List.map_cons,
+        decode_at o start.val f.name_end.val f.value_end.val _ _ _ hfn hfv, values_cons]
+      have hname : (fieldAt o start.val f.name_end.val f.value_end.val).name =
+          (seg o f.start.val f.name_end.val).map octet := by rw [hfs]; rfl
+      have hvalue : (fieldAt o start.val f.name_end.val f.value_end.val).value =
+          (seg o f.name_end.val f.value_end.val).map octet := rfl
+      rw [hname, hvalue, ← List.append_assoc]
+      have cont : ∀ (found1 : fictionet_engine_http2.fields.Found)
+          (vs' : List Http2Spec.Interface.Bytes), FoundIs o found1 vs' →
+          ∃ r, fictionet_engine_http2.fields.one_loop o l w found1 f.value_end i1 = ok r ∧
+            FoundIs o r (vs' ++
+              Http2Spec.Interface.values
+                (decode (List.drop f.value_end.val (List.map octet o.val))
+                  (List.map (fun x => (x.name.val, x.value.val)) (List.drop (i.val + 1) l.val)))
+                (wordText w)) := by
+        intro found1 vs' hfi
+        have := ih found1 f.value_end i1 _ (by rw [hi1v]; simp; omega) h3 hfi
+        rw [hi1v] at this
+        simpa using this
+      by_cases hb : ((seg o f.start.val f.name_end.val).map octet ==
+          Http2Spec.Interface.ascii (wordText w)) = true
+      · simp only [hb, ↓reduceIte]
+        cases found with
+        | Absent =>
+          simp only [bind_ok]
+          refine cont _ _ ⟨h2, h3, ?_⟩
+          simp only [FoundIs] at hf
+          simp [hf]
+        | One a b =>
+          simp only [bind_ok]
+          refine cont _ _ ?_
+          obtain ⟨_, _, hvs⟩ := hf
+          simp [FoundIs, hvs]
+        | Many =>
+          simp only [bind_ok]
+          refine cont _ _ ?_
+          simp only [FoundIs] at hf ⊢
+          simp; omega
+      · simp only [hb, Bool.false_eq_true, ↓reduceIte, bind_ok]
+        refine cont found _ ?_
+        simpa using hf
+    · have hge : l.val.length ≤ i.val := by
+        have := (UScalar.lt_equiv i (Slice.len l)).not.mp hlt; simp at this; omega
+      simp only [hlt, ↓reduceIte, List.drop_of_length_le hge, List.map_nil, decode]
+      exact ⟨found, rfl, by simpa [Http2Spec.Interface.values] using hf⟩
+
+/-- `one` tells the spec's `values` of a word's name apart: none, exactly
+one (where its octets are), or more. -/
+theorem one_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (w : fictionet_engine_http2.fields.Word) :
+    ∃ r, fictionet_engine_http2.fields.one o l w = ok r ∧
+      FoundIs o r (Http2Spec.Interface.values (fieldsOf o l) (wordText w)) := by
+  unfold fictionet_engine_http2.fields.one
+  obtain ⟨r, hr, hri⟩ := one_loop_spec o l w _ .Absent 0#usize 0#usize [] le_rfl (by simp) rfl
+  exact ⟨r, hr, by simpa [fieldsOf] using hri⟩
+
+/-- The one value a `Found` names, if it names exactly one. -/
+def foundValue (o : Slice U8) : fictionet_engine_http2.fields.Found → Option Http2Spec.Interface.Bytes
+  | .One a b => some ((seg o a.val b.val).map octet)
+  | _ => none
+
+/-- In the spec's terms: `one` finds exactly one value where the spec's
+`one` does, and it is that value. -/
+theorem one_some (o : Slice U8) (fs : List Http2Spec.Interface.Field) (n : String)
+    (r : fictionet_engine_http2.fields.Found)
+    (h : FoundIs o r (Http2Spec.Interface.values fs n)) :
+    Http2Spec.Interface.one fs n = foundValue o r := by
+  unfold Http2Spec.Interface.one
+  cases r with
+  | Absent => simp only [FoundIs] at h; rw [h]; rfl
+  | One a b => obtain ⟨_, _, h⟩ := h; rw [h]; rfl
+  | Many =>
+    simp only [FoundIs] at h
+    split
+    · rename_i v hv; rw [hv] at h; simp at h
+    · rfl
+
+/-! ## A response's status -/
+
+theorem scalar_add {ty : UScalarTy} (a b : UScalar ty) (h : a.val + b.val ≤ UScalar.max ty) :
+    ∃ c : UScalar ty, a + b = ok c ∧ c.val = a.val + b.val :=
+  ok_of_spec (UScalar.add_spec h)
+
+theorem scalar_sub {ty : UScalarTy} (a b : UScalar ty) (h : b.val ≤ a.val) :
+    ∃ c : UScalar ty, a - b = ok c ∧ c.val = a.val - b.val := by
+  obtain ⟨c, hc, hv⟩ := ok_of_spec (UScalar.sub_spec h)
+  exact ⟨c, hc, hv.1⟩
+
+theorem scalar_mul {ty : UScalarTy} (a b : UScalar ty) (h : a.val * b.val ≤ UScalar.max ty) :
+    ∃ c : UScalar ty, a * b = ok c ∧ c.val = a.val * b.val :=
+  ok_of_spec (UScalar.mul_spec h)
+
+theorem cast_u8_u32 (p : U8) : (UScalar.cast .U32 p).val = p.val := by
+  apply UScalar.cast_val_mod_pow_greater_numBits_eq; simp [UScalarTy.numBits]
+
+/-- RFC 9110 section 15 and RFC 9113 section 8.3.2: the status code the
+spec's `classify` reads from a `:status` value, or 0 where it makes the
+response malformed. -/
+def statusOf (s : Http2Spec.Interface.Bytes) : Nat :=
+  match Http2Spec.Interface.decimal s with
+  | some n => if s.length != 3 || n < 100 || 599 < n || n == 101 then 0 else n
+  | none => 0
+
+
+theorem status_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
+    (hb : b.val ≤ o.val.length) :
+    ∃ v : U32, fictionet_engine_http2.fields.status o a b = ok v ∧
+      v.val = statusOf ((seg o a.val b.val).map octet) := by
+  unfold fictionet_engine_http2.fields.status
+  obtain ⟨d, hd, hdv⟩ := usize_sub b a hab
+  simp only [hd, bind_ok, digits_spec o a b hb]
+  by_cases h3 : b.val - a.val = 3
+  swap
+  · have hne : (d != 3#usize) = true := by
+      simp only [bne_iff_ne, ne_eq]
+      intro h; apply h3; rw [← hdv, h]; rfl
+    simp only [hne, Bool.true_or, ↓reduceIte]
+    refine ⟨_, rfl, ?_⟩
+    have hl : (seg o a.val b.val).length ≠ 3 := by
+      rw [seg_length o _ _ hb]; exact h3
+    unfold statusOf
+    split
+    · simp [hl]
+    · rfl
+  have hd3 : (d != 3#usize) = false := by
+    simp only [bne_eq_false_iff_eq]
+    exact UScalar.eq_of_val_eq (by rw [hdv, h3]; rfl)
+  simp only [hd3, Bool.false_or]
+  have hs : seg o a.val b.val = [o.val[a.val]'(by omega), o.val[a.val + 1]'(by omega),
+      o.val[a.val + 2]'(by omega)] := by
+    rw [seg_cons o _ _ (by omega) hb, seg_cons o _ _ (by omega) hb, seg_cons o _ _ (by omega) hb,
+      seg_nil o _ _ (by omega)]
+  by_cases hall : (seg o a.val b.val).all isDigit = true
+  swap
+  · simp only [Bool.not_eq_true] at hall
+    simp only [hall]
+    refine ⟨_, rfl, ?_⟩
+    unfold statusOf Http2Spec.Interface.decimal
+    have : ((seg o a.val b.val).map octet).all (fun c => 48 ≤ c.toNat && c.toNat ≤ 57) = false := by
+      rw [List.all_map]
+      rw [← hall]; congr 1; funext x; simp [isDigit_octet]
+    simp [this]
+  simp only [hall]
+  rw [hs] at hall
+  simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, isDigit,
+    decide_eq_true_eq] at hall
+  obtain ⟨⟨d0l, d0h⟩, ⟨d1l, d1h⟩, ⟨d2l, d2h⟩⟩ := hall
+  obtain ⟨a1, ha1, ha1v⟩ := usize_add a 1#usize (by have := o.property; scalar_tac)
+  have ha1v' : a1.val = a.val + 1 := by rw [ha1v]; simp
+  obtain ⟨a2, ha2, ha2v⟩ := usize_add a 2#usize (by have := o.property; scalar_tac)
+  have ha2v' : a2.val = a.val + 2 := by rw [ha2v]; simp
+  have x1 : o.val[a1.val]'(by omega) = o.val[a.val + 1]'(by omega) := by simp only [ha1v']
+  have x2 : o.val[a2.val]'(by omega) = o.val[a.val + 2]'(by omega) := by simp only [ha2v']
+  obtain ⟨y0, hy0, hy0v⟩ := scalar_sub (o.val[a.val]'(by omega)) 48#u8 (by simpa using d0l)
+  obtain ⟨y1, hy1, hy1v⟩ := scalar_sub (o.val[a1.val]'(by omega)) 48#u8
+    (by rw [x1]; simpa using d1l)
+  obtain ⟨y2, hy2, hy2v⟩ := scalar_sub (o.val[a2.val]'(by omega)) 48#u8
+    (by rw [x2]; simpa using d2l)
+  have c0 := cast_u8_u32 y0
+  have c1 := cast_u8_u32 y1
+  have c2 := cast_u8_u32 y2
+  rw [x1] at hy1v
+  rw [x2] at hy2v
+  simp only [show (48#u8 : U8).val = 48 from rfl] at hy0v hy1v hy2v
+  obtain ⟨m0, hm0, hm0v⟩ := scalar_mul (UScalar.cast .U32 y0) 100#u32
+    (by rw [c0, hy0v]; simp [U32.max, U32.numBits]; omega)
+  obtain ⟨m1, hm1, hm1v⟩ := scalar_mul (UScalar.cast .U32 y1) 10#u32
+    (by rw [c1, hy1v]; simp [U32.max, U32.numBits]; omega)
+  obtain ⟨s0, hs0, hs0v⟩ := scalar_add m0 m1
+    (by rw [hm0v, hm1v, c0, c1, hy0v, hy1v]; simp [U32.max, U32.numBits]; omega)
+  obtain ⟨s1, hs1, hs1v⟩ := scalar_add s0 (UScalar.cast .U32 y2)
+    (by rw [hs0v, hm0v, hm1v, c0, c1, c2, hy0v, hy1v, hy2v]; simp [U32.max, U32.numBits]; omega)
+  have hval : s1.val = (o.val[a.val].val - 48) * 100 + (o.val[a.val + 1].val - 48) * 10 +
+      (o.val[a.val + 2].val - 48) := by
+    rw [hs1v, hs0v, hm0v, hm1v, c0, c1, c2, hy0v, hy1v, hy2v]; simp
+  simp only [sindex_ok o a (by omega), bind_ok, hy0, lift, hm0, ha1, sindex_ok o a1 (by omega),
+    hy1, hm1, hs0, ha2, sindex_ok o a2 (by omega), hy2, hs1]
+  -- The spec side: three digits, read as one decimal number.
+  have hdec : Http2Spec.Interface.decimal ((seg o a.val b.val).map octet) =
+      some ((o.val[a.val].val - 48) * 100 + (o.val[a.val + 1].val - 48) * 10 +
+        (o.val[a.val + 2].val - 48)) := by
+    rw [hs]
+    simp only [Http2Spec.Interface.decimal, List.map_cons, List.map_nil, List.isEmpty_cons,
+      List.all_cons, List.all_nil, octet_toNat, List.foldl_cons, List.foldl_nil]
+    simp only [show 48 ≤ o.val[a.val].val from d0l, show o.val[a.val].val ≤ 57 from d0h,
+      show 48 ≤ o.val[a.val + 1].val from d1l, show o.val[a.val + 1].val ≤ 57 from d1h,
+      show 48 ≤ o.val[a.val + 2].val from d2l, show o.val[a.val + 2].val ≤ 57 from d2h,
+      decide_true, Bool.and_true, Bool.not_true, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte, Option.some.injEq]
+    omega
+  have hlen : ((seg o a.val b.val).map octet).length = 3 := by
+    rw [List.length_map, seg_length o _ _ hb]; exact h3
+  unfold statusOf
+  rw [hdec]
+  simp only [hlen, bne_self_eq_false, Bool.false_or]
+  by_cases hc : (s1.val < 100 ∨ 599 < s1.val) ∨ s1.val = 101
+  · have hcr : ((s1 < 100#u32) || (599#u32 < s1)) || (s1 = 101#u32) := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq, UScalar.lt_equiv, UScalar.eq_equiv]
+      simpa using hc
+    simp only [hcr, ↓reduceIte]
+    refine ⟨_, rfl, ?_⟩
+    rw [hval] at hc
+    split
+    · rfl
+    · rename_i hh
+      simp only [Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq] at hh
+      omega
+  · have hcr : (((s1 < 100#u32) || (599#u32 < s1)) || (s1 = 101#u32)) = false := by
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, UScalar.lt_equiv,
+        UScalar.eq_equiv]
+      simp at hc ⊢; omega
+    simp only [hcr, Bool.false_eq_true, ↓reduceIte]
+    refine ⟨_, rfl, ?_⟩
+    rw [hval] at hc
+    split
+    · rename_i hh
+      simp only [Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq] at hh
+      omega
+    · exact hval
+
 #print axioms find_spec
 #print axioms all_hex_spec
 #print axioms digits_spec
@@ -597,5 +1002,9 @@ theorem all_valid_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLen
 #print axioms value_octets_spec
 #print axioms field_valid_spec
 #print axioms all_valid_spec
+#print axioms is_spec
+#print axioms one_spec
+#print axioms one_some
+#print axioms status_spec
 
 end Http2EngineClassify
