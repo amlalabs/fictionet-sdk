@@ -99,6 +99,25 @@ theorem openssl_signature :
     CryptoSpec.ed25519Verify false CryptoSpec.ed25519Test1Pub signedBytes signature = true := by
   decide +kernel
 
+set_option maxRecDepth 32768 in
+theorem openssl_compact_validation :
+    ∃ payload, CompactValidation (fun encoded bytes => encoded = base64url bytes)
+      (fun bytes members => bytes = rawHeader ∧ members = parsedHeader) .reject
+      (· = utf8 "Ed25519") (fun _ => False)
+      (fun _ message sig => CryptoSpec.ed25519Verify false CryptoSpec.ed25519Test1Pub message sig = true)
+      (compact base64url rawHeader rawClaims signature) payload := by
+  let parse (bytes : Bytes) := if bytes = rawHeader then some parsedHeader else none
+  apply validJws_refines (parseObject := parse) base64url_no_dot (fun _ => rfl)
+  · intro bytes members parsed
+    unfold parse at parsed
+    split at parsed
+    · exact ⟨by assumption, (Option.some.inj parsed).symm⟩
+    · cases parsed
+  · refine ⟨by decide, rawHeader, rawClaims, signature, parsedHeader, rfl, by decide +kernel,
+      by simp [parse], (readHeader_iff .. |>.mp protected_header_accepts).1, ?_⟩
+    rw [openssl_signing_input]
+    exact openssl_signature
+
 private def rfcPublicJwk : Object :=
   [(utf8 "x", .text (utf8 "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo")),
     (utf8 "alg", .text (utf8 "Ed25519")), (utf8 "kty", .text (utf8 "OKP")),

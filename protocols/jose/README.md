@@ -13,7 +13,7 @@ of fractional and exponential NumericDates.
 
 | Source | Requirement or profile choice | Specification |
 | --- | --- | --- |
-| [RFC 7515 §§2, 5.1, 5.2, 7.1](https://www.rfc-editor.org/rfc/rfc7515.html#section-7.1) | Compact serialization has three unpadded base64url segments. The signature covers the first two segments and their delimiter, using the received protected JSON bytes. | `signingInput`, `compact`, `Framing`, `ValidJws` |
+| [RFC 7515 §§2, 5.1, 5.2, 7.1](https://www.rfc-editor.org/rfc/rfc7515.html#section-7.1) | Compact serialization has three unpadded base64url segments. The signature covers the first two segments and their delimiter, using the received protected JSON bytes. | `signingInput`, `compact`, `CompactValidation`, `Framing`, `ValidJws` |
 | [RFC 7515 §§4, 4.1.1, 4.1.11](https://www.rfc-editor.org/rfc/rfc7515.html#section-4.1) | The protected header is a UTF-8 JSON object. Senders use unique parameter names. Recipients reject duplicates or keep the last occurrence and must understand the algorithm and critical extensions. | `NamesUnique`, `resolveMembers`, `CompactHeader`, `CriticalProducer`, `CriticalRecipient` |
 | [RFC 7515 §4.1.9](https://www.rfc-editor.org/rfc/rfc7515.html#section-4.1.9), [RFC 7519 §5.1](https://www.rfc-editor.org/rfc/rfc7519.html#section-5.1), [RFC 8725 §§3.11–3.12](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.11), [AAuth -11 §11.5.1](https://www.ietf.org/ietf-ftp/internet-drafts/draft-hardt-oauth-aauth-protocol-11.html#section-11.5.1) | The RFCs make `typ` optional. A consumer interpreting it as a media type prepends `application/` when there is no slash. AAuth requires an explicit type check. The codec checks the caller's exact registration spelling. | `mediaType`, `TypRecommendation`, `HeaderGrammar`, `translated_header_checks_typ` |
 | [RFC 7797 §7](https://www.rfc-editor.org/rfc/rfc7797.html#section-7) | JWTs always use the encoded payload form. This compact profile rejects the explicit `b64` extension. | `HeaderGrammar`, `signingInput` |
@@ -73,6 +73,13 @@ unread byte plus its terminal entry. A predecessor search takes at most
 after the member name is parsed. The member comparisons in a successful
 object parse take at most `input_bytes * (min(capacity, object_members_max) + 1)
 * (string_bytes_max + 1)` rounds in total.
+
+The translated compact decoder returns a Rust result for every wire input
+and pair of destination buffers. For `input_bytes` wire bytes, delimiter
+scanning uses at most `input_bytes + 1` loop checks. The invoked segment
+decoders together use at most `input_bytes / 4 + 6` complete-group and tail
+checks. The proof includes refusal paths that stop before all three segments
+have been decoded.
 
 A successful key copy preserves the decoded ASCII spelling. The shared
 base64url decoder relates that spelling to the 32 returned bytes of the
