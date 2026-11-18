@@ -45,7 +45,7 @@ required by this existing endpoint profile remain so.
 | 4.2.10 | Early keys use the first PSK; ticket ages are fresh; accepted early data retains the PSK's suite/version/ALPN. | `SentHello`, `earlyPsk`, `EarlyParameters`, `eeChecks`, `installEarly` |
 | 4.2.10 | Reject/skip early data or acknowledge it only with valid matching parameters; retry removes early_data. | `eeChecks`, `RetryHello`, `Skippable`, `ReceiveRecord`, `earlyAllowed` |
 | 4.2.10 | Accepted early records use normal errors; ordinary application input cannot silently resend rejected early data. | `ReceiveRecord`, `contentChecks`, `Input`, `Step.application` |
-| 4.2.11 | pre_shared_key is last; binder count equals identity count; validate selected binder before accepting the PSK. | `helloChecks`, `binderTranscript`, `binder`, `SelectedBinder`, `Step.invalidSelectedBinder` |
+| 4.2.11 | pre_shared_key is last; binder count equals identity count; validate selected binder before accepting the PSK. | `helloChecks`, `SentHello`, `binderTranscript`, `binder`, `SelectedBinder`, `Step.invalidSelectedBinder` |
 | 4.2.11 | Client checks selected index, compatible PSK hash, required shares and early-data index zero; ignore external ticket ages. | `ServerChecks`, `selectedPsk`, `SelectedBinder`, `eeChecks` |
 | 4.2.11.1 | Tickets are not used past lifetime; obfuscated age uses milliseconds modulo 2^32. | `SentHello`, `SelectedBinder`, `Psk`, `State.nowMs` |
 | 4.2.11.2 | Binder input omits only the binder list with full length fields and reinjects ClientHello1 as message_hash after HRR. | `binderTranscript`, `binder`, `commitMessage`, `Tls.truncateClientHello`, `Tls.transcriptBytes` |
@@ -86,7 +86,7 @@ required by this existing endpoint profile remain so.
 | 9.3 | Support advertised parameters and ignore unknown offers and ticket extensions. | `Supported`, `SentHello`, `ServerChecks`, `extChecks`, `interpreted` |
 | Appendix D.3, D.5 | Reject older versions, SSL3 and downgrade sentinels; never send obsolete hellos, algorithms or record formats. | `commonHelloChecks`, `SentHello`, `SentServerHello`, `Supported`, `SendRecord` |
 | Appendix D.4 | Server emits compatibility CCS for a nonempty client session ID. | `compatibilityEffects` |
-| RFC 6066 sections 3, 8 | SNI names and acknowledgements and OCSP request/status bodies use the protocol grammar; verify OCSP responses. | `Tls.DnsHostName`, `Tls.serverNameEE`, `Tls.OcspRequestExtensions`, `Tls.certificateStatusG`, `certificateChecks` |
+| RFC 6066 sections 3, 8 | SNI names and acknowledgements and OCSP request/status bodies use the protocol grammar; verify OCSP responses. | `SentHello`, `Tls.DnsHostName`, `Tls.serverNameEE`, `Tls.OcspRequestExtensions`, `Tls.certificateStatusG`, `certificateChecks` |
 | RFC 7301 section 3 | ALPN selects exactly one offered supported protocol or aborts for no common protocol. | `eeChecks`, `SenderChecks`, `LocalAbortAllowed`, `Tls.protocolNameListG` |
 | RFC 6962 section 3.3.1; RFC 7685 section 3 | Only requested SCT responses with a nonempty list; initial and retry ClientHello padding is zero and never echoed. | `Responses`, `placements`, `helloChecks`, `Tls.sctListG`, `Tls.PaddingBody` |
 | RFC 7250 section 3 | Raw public-key entries carry exactly a DER SubjectPublicKeyInfo. | `CertificateServicesOk`, `Tls.DerSubjectPublicKeyInfo`, `certificateChecks` |
@@ -1058,7 +1058,12 @@ def pskByIdentity (cfg : Config) (identity : Bytes) : Option Psk :=
 
 /-- The sender must support every parameter advertised, and generate every
 share independently. Share generation seeds are saved local private values.
-RFC 8446 sections 4.1.2 and 4.2. -/
+Every extension it sends has a valid body for the ClientHello (section 4.2
+and the extension grammars), and every host_name is a DNS host name (RFC
+6066 section 3). Each offered identity names the one configured PSK that
+`pskByIdentity` finds, and a resumption PSK's hash is its ticket suite's
+hash (sections 4.2.11 and 4.6.1).
+RFC 8446 sections 4.1.2, 4.2, 4.2.11 and 4.6.1, RFC 6066 section 3. -/
 def SentHello (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
     (c : State) (ch : ClientHello) : Prop :=
   ch.legacyVersion = 0x0303 ∧
@@ -1089,8 +1094,9 @@ def SentHello (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
     (c.localShares.map Prod.fst).Nodup) ∧
   (∀ o, ExtIs w ch.exts 41 (.offeredPsks o) →
     ∀ (i : Nat) (identity : PskIdentity), o.identities[i]? = some identity →
-      ∃ p ∈ cfg.psks, p.identity = identity.identity ∧
+      ∃ p, pskByIdentity cfg identity.identity = some p ∧
         (∃ suite ∈ ch.cipherSuites, ∃ info, k.suite suite = some info ∧ info.hash = p.hash) ∧
+        (p.external = false → (k.suite p.suite).map SuiteInfo.hash = some p.hash) ∧
         (∀ retry, c.retry = some retry → (k.suite retry.cipherSuite).map SuiteInfo.hash = some p.hash) ∧
         o.binders[i]? = some (binder w k c ch p) ∧
         (if p.external then identity.obfuscatedTicketAge = 0 else
@@ -1103,7 +1109,9 @@ def SentHello (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
   (∀ t ∈ ([19, 20] : List UInt16), ∀ kinds,
     ExtIs w ch.exts t (.certificateTypes kinds) → ∀ kind ∈ kinds,
       kind ∈ cfg.certificateTypes ∧ (kind = 0 ∨ kind = 2)) ∧
-  (∀ ns, ExtIs w ch.exts 0 (.names ns) → (ns.map Tls.ServerName.nameType).Nodup) ∧
+  (∀ ns, ExtIs w ch.exts 0 (.names ns) → (ns.map Tls.ServerName.nameType).Nodup ∧
+    ∀ n ∈ ns, n.nameType = 0 → Tls.DnsHostName n.name) ∧
+  (∀ e ∈ ch.exts, Tls.ExtBodyValid .ch e.etype e.data) ∧
   (Has ch.exts 42 → ∃ o p, ExtIs w ch.exts 41 (.offeredPsks o) ∧
     o.identities.head?.map Tls.PskIdentity.identity = some p.identity ∧
     pskByIdentity cfg p.identity = some p ∧
@@ -2952,12 +2960,53 @@ theorem receiveChecks :
   dsimp
   simp +decide
 
+/-- The example ClientHello's five extension bodies are valid ClientHello
+bodies (RFC 8446 section 4.2). -/
+theorem clientHello_bodies :
+    ∀ e ∈ clientHello.exts, Tls.ExtBodyValid .ch e.etype e.data := by
+  intro e he
+  simp only [clientHello, Tls.ClientHello.exts, Option.getD_some, List.mem_cons,
+    List.not_mem_nil, or_false] at he
+  have u16v : ∀ (r : Tls.Bound) (xs : List UInt16) (d : Tls.Bytes), Tls.vec r (xs.flatMap Tls.u16) = d →
+      r.Holds (xs.flatMap Tls.u16) → (Tls.u16Vec r).Valid d :=
+    fun r xs d enc holds => ⟨xs, holds, enc⟩
+  rcases he with rfl | rfl | rfl | rfl | rfl
+  · refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+      (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+      (Or.inl ⟨rfl, rfl, u16v _ [0x0304] _ ?_ ?_⟩))))))))))))))))))))))
+    · simp [Tls.u16, Tls.be, Tls.vec, Tls.lenWidth]; decide
+    · simp [Tls.u16, Tls.be, Tls.Bound.Holds]
+  · refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+      ⟨rfl, Or.inl rfl, u16v _ [0x0807] _ ?_ ?_⟩)))))))
+    · simp [Tls.u16, Tls.be, Tls.vec, Tls.lenWidth]; decide
+    · simp [Tls.u16, Tls.be, Tls.Bound.Holds]
+  · refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+      ⟨rfl, Or.inl rfl, u16v _ [29] _ ?_ ?_⟩))))))
+    · simp [Tls.u16, Tls.be, Tls.vec, Tls.lenWidth]; decide
+    · simp [Tls.u16, Tls.be, Tls.Bound.Holds]
+  · refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+      (Or.inr (Or.inr (Or.inl ⟨rfl, rfl, [⟨29, publicValue 29⟩], ⟨?_, ?_⟩, ?_⟩)))))))))))))
+    · intro x hx
+      simp only [List.mem_singleton] at hx
+      subst hx
+      simp [Tls.keyShareEntryG, Tls.Bound.Holds, publicValue]
+    · simp [Tls.keyShareEntryG, Tls.Bound.Holds, publicValue, Tls.u16, Tls.be, Tls.vec, Tls.lenWidth]
+    · simp [Tls.keyShareCH, Tls.listVec, Tls.keyShareEntryG, publicValue, Tls.u16, Tls.be, Tls.vec,
+        Tls.lenWidth]
+      decide
+  · exact Or.inl ⟨Or.inr rfl, Or.inl ⟨rfl, [2], by simp [Tls.certificateTypesG, Tls.u8Vec, Tls.Bound.Holds],
+      by simp [Tls.certificateTypesG, Tls.u8Vec, Tls.vec, Tls.lenWidth, Tls.be]⟩⟩
+
 theorem sendChecks :
     Good (handshakeChecks codec crypto config shared .client (.clientHello clientHello)) ∧
     SenderChecks codec crypto config shared.nowMs shared .client (.clientHello clientHello) ∧
     Good (handshakeChecks codec crypto config afterFinished .client (.finished finishedBytes)) := by
   dsimp
   simp
+  have body : ∀ e ∈ clientHello.exts, Tls.ExtBodyValid .ch e.etype e.data := clientHello_bodies
+  simp only [clientHello, Tls.ClientHello.exts, Option.getD_some, List.mem_cons, List.not_mem_nil,
+    or_false, forall_eq_or_imp, forall_eq] at body
+  refine ⟨?_, body⟩
   intro i j a b _ atA _ sha
   cases i with
   | zero =>
