@@ -160,12 +160,12 @@ private theorem child_source {input : Slice U8} {limits : fictionet_proto_json.L
     rfl
 
 private theorem StepTokens.general_words {capacity : Usize} {input : Slice U8}
-    {limits : fictionet_proto_json.Limits} {index : parse.Index capacity} {cursor following : parse.Cursor}
-    {tokens : List Token} (step : StepTokens input limits .Alternate index cursor following tokens) :
+    {limits : fictionet_proto_json.Limits} {index next : parse.Index capacity} {cursor following : parse.Cursor}
+    {tokens : List Token} (step : StepTokens input limits .Alternate index next cursor following tokens) :
     ∃ words, List.Forall₂ GeneralLexeme tokens words ∧
       sourceSuffix input cursor.position = wireBytes words.flatten ++ sourceSuffix input following.position := by
   cases step with
-  | @close position parent kind skipped _ _ byte advanced =>
+  | @close position parent kind skipped _ _ byte advanced _ _ _ _ _ =>
     obtain ⟨spaces, whitespace, prefixBytes⟩ := skip_source skipped
     rw [prefixBytes, source_byte_split byte (by cases kind <;> decide) advanced]
     cases kind
@@ -175,13 +175,13 @@ private theorem StepTokens.general_words {capacity : Usize} {input : Slice U8}
     · exact ⟨_, .cons (.spaced whitespace .objectClose) .nil, by
         simp [wireBytes, List.flatMap_append, ContainerKind.closeByte]
         rfl⟩
-  | comma skipped byte advanced =>
+  | comma skipped byte advanced _ _ _ _ =>
     obtain ⟨spaces, whitespace, prefixBytes⟩ := skip_source skipped
     rw [prefixBytes, source_byte_split byte (by decide) advanced]
     exact ⟨_, .cons (.spaced whitespace .comma) .nil, by
       simp [wireBytes, List.flatMap_append]
       rfl⟩
-  | child skipped _ named parsed opened advanced =>
+  | child skipped _ named parsed opened advanced _ _ _ _ _ _ _ _ _ _ _ =>
     rw [advanced]
     exact child_source skipped named parsed opened
 
