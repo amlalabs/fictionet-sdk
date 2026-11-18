@@ -376,11 +376,16 @@ theorem acknowledge_all {c : Limits} {s : State} (valid : Valid c s) :
   rw [size] at inRange
   omega
 
+/-- Full acknowledgement frees every owner. It does not move the offset
+ceiling (RFC 9000 section 19.8: offsets stay below 2^62), so room also needs
+a segment of offset space left (`ceiling`; `ceiling_refuses` shows the room
+is gone without it). -/
 theorem acknowledged_restores_room {c : Limits} {s : State}
     (configured : c.Valid) (valid : Valid c s)
-    (unsealed : s.sealed = false) (healthy : s.exhausted = false) :
+    (unsealed : s.sealed = false) (healthy : s.exhausted = false)
+    (ceiling : s.next.toNat + c.segment < bound) :
     room c (acknowledge s 0 s.next) := by
-  refine ⟨unsealed, healthy, ?_⟩
+  refine ⟨unsealed, healthy, ?_, ceiling⟩
   have empty := acknowledge_all valid
   simpa only [footprints, empty, List.map_nil] using empty_room configured
 
