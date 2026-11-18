@@ -21,7 +21,8 @@ use std::mem::size_of;
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_engine_http3::{
-    Capacity, Config, Critical, Direction, Event, Http3, Lower, Role, Row, Setup, Upper,
+    Capacity, Config, Critical, Direction, Event, Http3, Lower, PeerSettings, Role, Row, Setup,
+    Upper,
 };
 
 const ROWS: usize = 128;
@@ -67,6 +68,11 @@ fn config() -> Config {
 const SETUP: Setup = Setup {
     early_attempted: false,
     early_accepted: false,
+    remembered: PeerSettings {
+        fields: None,
+        table: 0,
+        blocked: 0,
+    },
 };
 
 fn take(engine: &mut Engine, event: Event) -> bool {

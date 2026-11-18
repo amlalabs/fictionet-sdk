@@ -172,7 +172,9 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
       opening := none, application_bidi := none, application_uni := none
       available_bidi := none, available_uni := none, next_ticket := 3#u64, tickets_spent := false
       local_control := none, local_encoder := none, local_decoder := none
-      peer_control := none, peer_encoder := none, peer_decoder := none }, ?_, rfl, rfl, ?_⟩
+      peer_control := none, peer_encoder := none, peer_decoder := none
+      peer_settings := ⟨none, 0#u64, 0#u64⟩, settings_received := false, peer_goaway := none
+      peer_maximum_push := none }, ?_, rfl, rfl, ?_⟩
   · simp only [Http3.restart, hr1, hf1, bind_ok, Http3.clear_lower, hd, hn, lift, hz]
   obtain ⟨ys, hys, hya⟩ := h.upperHeld
   exact {
@@ -202,6 +204,11 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
     peerDecoder := rfl
     originUsable := h.originUsable
     unknownBytes := rfl
+    peerSettings := by simp [Http3Engine.earlyRestarted, Http3Engine.initial, settings]
+    remembered := h.remembered
+    settingsReceived := rfl
+    peerGoaway := rfl
+    peerMaximumPush := rfl
     lowerHeld := ⟨[], hdh, rfl⟩
     application := rfl
     mandatory := by
@@ -218,14 +225,10 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
       pushIds := rfl
       pushPermissions := rfl
       pushes := fun _ => rfl
-      peerSettings := rfl
-      settingsReceived := rfl
       sentGoaway := rfl
       goawayFloor := h.unfilled.goawayFloor
-      peerGoaway := rfl
       deferred := rfl
       sentMaximumPush := rfl
-      peerMaximumPush := rfl
       qpack := rfl
       pushCount := rfl }
     barriers := fun _ out hout => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hout

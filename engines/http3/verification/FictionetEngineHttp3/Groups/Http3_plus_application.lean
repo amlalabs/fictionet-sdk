@@ -54,7 +54,8 @@ def Http3.prepare_allocate
     | Direction.Bidi =>
       do
       let b3 ← client self.config.role
-      ok (b3 && self.origin_usable)
+      let b4 ← holds_some self.peer_goaway
+      ok ((b3 && (¬ b4)) && self.origin_usable)
     | Direction.Uni =>
       do
       let b3 ← holds_any_request self.opening

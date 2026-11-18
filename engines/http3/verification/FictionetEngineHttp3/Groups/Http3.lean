@@ -6,6 +6,7 @@ public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
+public import FictionetEngineHttp3.Groups.PeerSettings
 public import FictionetEngineHttp3.Groups.Capacity
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.rows_Rows
@@ -62,5 +63,10 @@ structure Http3 (ROWS : Std.Usize) (LOWER : Std.Usize) (UPPER : Std.Usize)
   origin_usable : Bool
   early_attempted : Bool
   early_accepted : Bool
+  remembered : PeerSettings
+  peer_settings : PeerSettings
+  settings_received : Bool
+  peer_goaway : Option Std.U64
+  peer_maximum_push : Option Std.U64
 
 end fictionet_engine_http3

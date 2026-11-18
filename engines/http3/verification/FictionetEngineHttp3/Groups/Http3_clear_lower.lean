@@ -82,7 +82,11 @@ def Http3.restart
         local_decoder := none,
         peer_control := none,
         peer_encoder := none,
-        peer_decoder := none
+        peer_decoder := none,
+        peer_settings := { fields := none, table := 0#u64, blocked := 0#u64 },
+        settings_received := false,
+        peer_goaway := none,
+        peer_maximum_push := none
     }
 
 end fictionet_engine_http3

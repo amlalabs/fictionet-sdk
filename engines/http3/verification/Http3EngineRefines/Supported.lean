@@ -22,20 +22,16 @@ namespace Http3EngineRefines
 /-- What `start` is under a supported configuration: a running engine that
 `new` returned for a Rust configuration related to it. -/
 theorem start_supported {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} (n : Http3Engine.Negotiated)
-    (sup : Supported ROWS LOWER UPPER c) (valid : ScalarValid c) :
-    ∃ st cfg, (rustEngine ROWS LOWER UPPER).start c n = .running st ∧ st.c = c ∧ ConfigRel cfg c ∧
-      Http3.new ROWS LOWER UPPER cfg ⟨n.earlyAttempted, n.earlyAccepted⟩ = ok (some st.s) := by
+    (sup : Supported ROWS LOWER UPPER c) (valid : ScalarValid c) (hn : RememberedValid n) :
+    ∃ st cfg setup, (rustEngine ROWS LOWER UPPER).start c n = .running st ∧ st.c = c ∧ ConfigRel cfg c ∧
+      SetupRel setup n ∧ Http3.new ROWS LOWER UPPER cfg setup = ok (some st.s) := by
   classical
   obtain ⟨cfg, hc, sm, fl, f⟩ := sup
-  obtain ⟨o, ho, hst⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n
-    ⟨n.earlyAttempted, n.earlyAccepted⟩ rfl rfl
-  have hx : ∃ s : Engine ROWS LOWER UPPER, StartedBy c n s := by
-    cases o with
-    | none => exact absurd ⟨valid, sm, fl, f⟩ hst
-    | some s => exact ⟨s, cfg, hc, ho, hst.2.1⟩
-  have spec := Classical.choose_spec hx
-  obtain ⟨cfg', hc', hnew, _⟩ := spec
-  refine ⟨⟨c, Classical.choose hx, Http3Engine.initial c n, (Classical.choose_spec (Classical.choose_spec hx)).2.2⟩, cfg', ?_, rfl, hc', hnew⟩
+  obtain ⟨s, _, _, _, hs⟩ := started_of (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc valid sm fl f hn
+  have hx : ∃ s : Engine ROWS LOWER UPPER, StartedBy c n s := ⟨s, hs⟩
+  obtain ⟨cfg', setup', hc', hsr', hnew, _⟩ := Classical.choose_spec hx
+  refine ⟨⟨c, Classical.choose hx, Http3Engine.initial c n, (Classical.choose_spec hx).rel⟩, cfg', setup', ?_,
+    rfl, hc', hsr', hnew⟩
   show startInst c n = _
   unfold startInst
   simp only [hx, ↓reduceDIte]
@@ -62,12 +58,13 @@ that start is reachable under the spec's example setup trust. -/
 theorem example_start : ∃ (st : State 1030#usize 11#usize 16386#usize) (cfg : fictionet_engine_http3.Config),
     (rustEngine 1030#usize 11#usize 16386#usize).start Http3Engine.Examples.config
       Http3Engine.Examples.negotiated = .running st ∧ ConfigRel cfg Http3Engine.Examples.config ∧
-    Http3.new 1030#usize 11#usize 16386#usize cfg ⟨false, false⟩ = ok (some st.s) ∧
+    (∃ setup, SetupRel setup Http3Engine.Examples.negotiated ∧
+      Http3.new 1030#usize 11#usize 16386#usize cfg setup = ok (some st.s)) ∧
     (rustEngine 1030#usize 11#usize 16386#usize).Reachable Http3Engine.Examples.setupTrust
       Http3Engine.Examples.config (.running st) := by
-  obtain ⟨st, cfg, hs, _, hc, hn⟩ := start_supported Http3Engine.Examples.negotiated example_supported
-    (by simp [ScalarValid, Http3Engine.Examples.config])
-  refine ⟨st, cfg, hs, hc, hn, ?_⟩
+  obtain ⟨st, cfg, setup, hs, _, hc, hsr, hn⟩ := start_supported Http3Engine.Examples.negotiated example_supported
+    (by simp [ScalarValid, Http3Engine.Examples.config]) Http3Engine.Satisfiable.negotiated_valid.2.1
+  refine ⟨st, cfg, hs, hc, ⟨setup, hsr, hn⟩, ?_⟩
   rw [← hs]
   exact .start _ Http3Engine.Satisfiable.config_valid Http3Engine.Satisfiable.negotiated_valid
     Http3Engine.Satisfiable.setup_evidence example_supported
@@ -76,10 +73,12 @@ theorem example_start : ∃ (st : State 1030#usize 11#usize 16386#usize) (cfg : 
 theorem example_server_start : ∃ (st : State 110#usize 27#usize 16386#usize) (cfg : fictionet_engine_http3.Config),
     (rustEngine 110#usize 27#usize 16386#usize).start serverConfig Http3Engine.Examples.negotiated =
       .running st ∧ ConfigRel cfg serverConfig ∧
-    Http3.new 110#usize 27#usize 16386#usize cfg ⟨false, false⟩ = ok (some st.s) := by
-  obtain ⟨st, cfg, hs, _, hc, hn⟩ := start_supported Http3Engine.Examples.negotiated example_server_supported
-    (by simp [ScalarValid, serverConfig, Http3Engine.Examples.config])
-  exact ⟨st, cfg, hs, hc, hn⟩
+    ∃ setup, SetupRel setup Http3Engine.Examples.negotiated ∧
+      Http3.new 110#usize 27#usize 16386#usize cfg setup = ok (some st.s) := by
+  obtain ⟨st, cfg, setup, hs, _, hc, hsr, hn⟩ := start_supported Http3Engine.Examples.negotiated
+    example_server_supported
+    (by simp [ScalarValid, serverConfig, Http3Engine.Examples.config]) Http3Engine.Satisfiable.negotiated_valid.2.1
+  exact ⟨st, cfg, hs, hc, setup, hsr, hn⟩
 
 /-- A larger build supports every configuration a smaller one does. -/
 theorem supported_mono {ROWS LOWER UPPER ROWS' LOWER' UPPER' : Usize} {c : Http3Engine.Config}

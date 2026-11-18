@@ -172,8 +172,8 @@ theorem lower_room (h : Core c s a) {l : List Http3Engine.Lower}
 /-- `Unfilled` of a state that changed none of its fields. -/
 macro "unfilled_of " t:term : tactic => `(tactic| first
   | exact $t
-  | (obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, u13⟩ := $t
-     exact ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, u13⟩))
+  | (obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9⟩ := $t
+     exact ⟨u1, u2, u3, u4, u5, u6, u7, u8, u9⟩))
 
 theorem unfilled_emit (h : Unfilled c a) (l : List Http3Engine.Lower) (us : List fictionet_engine_http3.Upper) :
     Unfilled c (Http3Engine.emit a l (us.map upper)) := by
