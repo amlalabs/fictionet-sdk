@@ -253,30 +253,30 @@ theorem Inv.receiveHandshake {w : Codec} {k : Crypto} {cfg : Config} {c d : Stat
   rename_i order checked _
   exact inv.commit order (commitFacts_of_checks checked)
 
-theorem Inv.consume {w : Codec} {k : Crypto} {cfg : Config} (framing : CodecFraming w)
+theorem Inv.consume {w : Codec} {k : Crypto} {cfg : Config}
     {c d : State} {bytes : Bytes} {effects : List Effect} (inv : Inv k cfg c)
-    (consumed : Consume w k cfg c bytes d effects) : Inv k cfg d := by
+    (consumed : Consume w k cfg c bytes d effects work) : Inv k cfg d := by
   induction consumed with
   | empty c =>
     obtain ⟨known, closed, _, rest⟩ := inv
     exact ⟨known, closed, by simp, rest⟩
   | «prefix» c bytes _ incomplete =>
     obtain ⟨known, closed, _, rest⟩ := inv
-    exact ⟨known, closed, framing.2 bytes incomplete, rest⟩
-  | message _ _ _ _ _ _ _ _ _ received _ ih => exact ih (inv.receiveHandshake received)
-  | malformed _ _ _ _ _ abort => exact Inv.abort abort
-  | unknown _ _ _ _ _ abort => exact Inv.abort abort
-  | rejected _ _ _ _ _ _ _ _ _ abort => exact Inv.abort abort
-  | boundary _ _ _ _ _ _ _ _ _ abort => exact Inv.abort abort
-  | optional _ _ _ _ _ _ _ _ _ abort => exact Inv.abort abort
+    exact ⟨known, closed, incomplete.length_lt, rest⟩
+  | message _ _ _ _ _ _ _ _ _ _ _ _ received _ ih => exact ih (inv.receiveHandshake received)
+  | malformed _ _ _ _ _ _ _ _ abort => exact Inv.abort abort
+  | unknown _ _ _ _ _ _ _ _ abort => exact Inv.abort abort
+  | rejected _ _ _ _ _ _ _ _ _ _ _ abort => exact Inv.abort abort
+  | boundary _ _ _ _ _ _ _ _ _ _ _ abort => exact Inv.abort abort
+  | optional _ _ _ _ _ _ _ _ _ _ _ abort => exact Inv.abort abort
 
-theorem Inv.deliver {w : Codec} {k : Crypto} {cfg : Config} (framing : CodecFraming w)
+theorem Inv.deliver {w : Codec} {k : Crypto} {cfg : Config}
     {c d : State} {kind : UInt8} {bytes : Bytes} {effects : List Effect} (inv : Inv k cfg c)
     (delivered : Deliver w k cfg c kind bytes d effects) : Inv k cfg d := by
   cases delivered
   case handshake =>
     rename_i consumed
-    exact inv.consume framing consumed
+    exact inv.consume consumed
   case application => exact inv
   case canceledData => exact inv
   case closure =>
@@ -293,22 +293,22 @@ theorem Inv.bumpedRead {k : Crypto} {cfg : Config} {c : State} (inv : Inv k cfg 
   unfold KeysKnown KeysKnownAt at *
   simpa only [bump_epoch] using known
 
-theorem Inv.receiveRecord {w : Codec} {k : Crypto} {cfg : Config} (framing : CodecFraming w)
+theorem Inv.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
     {c d : State} {r : TLSPlaintext} {effects : List Effect} (inv : Inv k cfg c)
     (received : ReceiveRecord w k cfg c r d effects) : Inv k cfg d := by
   cases received
   case ccs => exact inv
   case plain =>
     rename_i delivered
-    exact inv.deliver framing delivered
+    exact inv.deliver delivered
   case encrypted =>
     rename_i delivered
-    exact Inv.deliver framing (Inv.bumpRead (c := { c with earlySkipEnded := true }) inv) delivered
+    exact Inv.deliver (Inv.bumpRead (c := { c with earlySkipEnded := true }) inv) delivered
   case badHeader => exact Inv.abort (by assumption)
   case badMac => exact Inv.abort (by assumption)
   case handshakeAlert =>
     rename_i delivered
-    exact Inv.deliver framing inv.bumpedRead delivered
+    exact Inv.deliver inv.bumpedRead delivered
   case badHandshakeAlert => exact Inv.abort (by assumption)
   case badInner => exact Inv.abort (by assumption)
   case skip =>
@@ -337,13 +337,13 @@ theorem Inv.localFlight {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     exact ih (inv.commit order (commitFacts_of_checks checked))
 
 /-- Every engine step keeps the invariant. -/
-theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config} (framing : CodecFraming w)
+theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config}
     {c d : State} {input : Input} {effects : List Effect} (inv : Inv k cfg c)
     (step : Step w k cfg c input d effects) : Inv k cfg d := by
   cases step
   case receive =>
     rename_i received
-    exact inv.receiveRecord framing received
+    exact inv.receiveRecord received
   case malformedRecord => exact Inv.abort (by assumption)
   case ignored => exact inv
   case send =>
@@ -404,16 +404,15 @@ theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config} (framing : CodecFraming
 
 /-- Every reachable endpoint keeps the invariant, and its effect queue
 holds at most `Config.outputLimit` effects. -/
-theorem Reachable.inv {w : Codec} {k : Crypto} {cfg : Config} (supported : Supported w k cfg)
+theorem Reachable.inv {w : Codec} {k : Crypto} {cfg : Config}
     {e : Endpoint} (reach : Reachable w k cfg e) :
     Inv k cfg e.connection ∧ e.output.length ≤ cfg.outputLimit := by
-  have framing : CodecFraming w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   induction reach with
   | initial => exact ⟨Inv.start k cfg _, Nat.zero_le _⟩
   | step _ transition ih =>
     cases transition
     case input =>
-      exact ⟨ih.1.step framing ‹Step _ _ _ _ _ _ _›, ‹_ ≤ cfg.outputLimit›⟩
+      exact ⟨ih.1.step ‹Step _ _ _ _ _ _ _›, ‹_ ≤ cfg.outputLimit›⟩
     case drain =>
       exact ⟨ih.1, Nat.le_trans (Nat.le_succ _) ih.2⟩
     case empty => exact ih

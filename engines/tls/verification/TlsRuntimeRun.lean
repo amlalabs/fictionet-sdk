@@ -115,10 +115,10 @@ theorem committedObs_serverSide {w : Codec} {cfg : Config} {c : State} {m : Body
   rcases List.mem_cons.mp mem with rfl | mem
   · simp [Obs.ServerSide, messageEvent, client, Side.peer]
   · unfold messageObs at mem
-    cases m <;> simp at mem
-    all_goals first
-      | (obtain ⟨_, h | ⟨_, h⟩⟩ := mem <;> subst h <;> trivial)
-      | (obtain ⟨_, h⟩ := mem; subst h; trivial)
+    cases m <;> simp [client, Side.peer] at mem
+    all_goals
+      obtain ⟨_, _, rfl⟩ := mem
+      trivial
 
 theorem AbortL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
     {effects : List Effect} {obs : List Obs} (h : AbortL w k cfg c a d effects obs) :
@@ -127,28 +127,28 @@ theorem AbortL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State} 
 
 theorem ConsumeL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {bytes : Bytes} {effects : List Effect} {obs : List Obs}
-    (h : ConsumeL w k cfg c bytes d effects obs) (client : cfg.side = .client) :
+    (h : ConsumeL w k cfg c bytes d effects obs work) (client : cfg.side = .client) :
     ∀ o ∈ obs, o.ServerSide := by
   induction h with
   | empty => simp
   | «prefix» => simp
-  | message _ _ _ _ _ _ _ _ _ _ _ _ ih =>
+  | message _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
     intro o mem
     rcases List.mem_append.mp mem with mem | mem
     · exact committedObs_serverSide client o mem
     · exact ih o mem
-  | malformed _ _ _ _ _ _ abort => exact abort.serverSide
-  | unknown _ _ _ _ _ _ abort => exact abort.serverSide
-  | rejected _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | boundary _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | optional _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
+  | malformed _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
+  | unknown _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
+  | rejected _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
+  | boundary _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
+  | optional _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
 
 theorem DeliverL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {kind : UInt8} {bytes : Bytes} {effects : List Effect} {obs : List Obs}
     (h : DeliverL w k cfg c kind bytes d effects obs) (client : cfg.side = .client) :
     ∀ o ∈ obs, o.ServerSide := by
   cases h with
-  | handshake _ _ _ _ _ _ consumed => exact consumed.serverSide client
+  | handshake _ _ _ _ _ _ _ consumed => exact consumed.serverSide client
   | rejected _ _ _ _ _ _ _ _ abort => exact abort.serverSide
   | _ => simp [Obs.ServerSide]
 
