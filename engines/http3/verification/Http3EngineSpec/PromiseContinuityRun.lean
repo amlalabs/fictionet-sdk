@@ -67,7 +67,7 @@ theorem PromiseContinuity.core {c : Config} {before after : Connection} {event :
       split
       · exact .keep rfl rfl rfl rfl
       · exact (PromiseContinuity.putPush before push { row with cancelled := true }
-          (by simp [found]) (by simp [found])).trans (PromiseContinuity.cancelStream c _ _ .requestCancelled)
+          (by simp [found]) (by simp [found]) (by simp [found])).trans (PromiseContinuity.cancelStream c _ _ .requestCancelled)
   | excessive | keepalive | idleClose | gracefulClose | abortConnection => exact .keep rfl rfl rfl rfl
   | transportClosed cause _ => exact .keep rfl rfl rfl rfl
   | tunnelFailure id _ => exact .cancelStream c before id .connect

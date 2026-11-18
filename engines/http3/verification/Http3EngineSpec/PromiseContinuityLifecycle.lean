@@ -114,6 +114,7 @@ theorem PromiseContinuity.earlyRestarted (c : Config) (state : Connection) (epoc
     omega
   · intro _
     simp [LinkedPermission, Http3Engine.earlyRestarted, initial]
+  · exact .earlyRestarted c state epoch newer
 
 theorem PromiseContinuity.providerClosed (c : Config) (state : Connection) (cause : Http3Stream.CloseCause) :
     PromiseContinuity state (Http3Engine.providerClosed c state cause) := .keep rfl rfl rfl rfl

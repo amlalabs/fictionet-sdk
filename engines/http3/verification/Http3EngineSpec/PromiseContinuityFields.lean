@@ -43,6 +43,7 @@ theorem PromiseContinuity.promiseFields (c : Config) (state : Connection) (paren
             · exact Or.inr rfl
             · intro empty linked
               exact False.elim (linked empty)
+            · exact fun delivered => delivered
           let counted := { inserted with pushCount := state.pushCount +
             if previous.fields = none ∧ previous.stream = none then 1 else 0 }
           have countedValid : PromiseContinuity state counted :=
@@ -97,6 +98,7 @@ theorem PromiseContinuity.peerPushId (c : Config) (state : Connection) (id push 
             { (state.pushes push).getD { firstSeen := state.now } with stream := some id }
             (Or.inr rfl) (Or.inl empty)
             (fun _ _ => permitted)
+            (fun delivered => delivered)
           split
           · apply PromiseContinuity.trans ?_ (PromiseContinuity.cancelStream c _ _ _)
             exact inserted.trans (.keep rfl rfl rfl rfl)

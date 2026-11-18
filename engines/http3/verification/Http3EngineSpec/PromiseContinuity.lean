@@ -1,6 +1,7 @@
 import Http3EngineSpec.CompletedPushHistory
 import Http3EngineSpec.PushHistory
 import Http3EngineSpec.LinkedPermission
+import Http3EngineSpec.DeliveryPersistence
 
 namespace Http3Engine.Refinement
 
@@ -15,9 +16,10 @@ structure PromiseContinuity (before after : Connection) : Prop where
     DiscardedPush after push ∨ ∃ current, after.pushes push = some current ∧
       current.fields.map protocolFields = previous.fields.map protocolFields ∧ current.stream = previous.stream
   permissions : LinkedPermission before → LinkedPermission after
+  delivery : DeliveryPersistence before after
 
 theorem PromiseContinuity.refl (state : Connection) : PromiseContinuity state state := by
-  refine ⟨le_refl _, fun _ _ valid => valid, ?_, fun valid => valid⟩
+  refine ⟨le_refl _, fun _ _ valid => valid, ?_, fun valid => valid, .refl state⟩
   intro _ push previous found _ _
   exact Or.inr ⟨previous, found, rfl, rfl⟩
 
@@ -25,7 +27,7 @@ theorem PromiseContinuity.keep {before after : Connection}
     (epoch : after.epoch = before.epoch) (pushes : after.pushes = before.pushes)
     (maximum : after.sentMaximumPush = before.sentMaximumPush)
     (permissions : after.pushPermissions = before.pushPermissions) : PromiseContinuity before after := by
-  refine ⟨by omega, ?_, ?_, ?_⟩
+  refine ⟨by omega, ?_, ?_, ?_, .keep pushes⟩
   · intro _ push discarded
     simpa only [DiscardedPush, grantedPushes, maximum, permissions] using discarded
   · intro _ push previous found _ _
@@ -35,7 +37,8 @@ theorem PromiseContinuity.keep {before after : Connection}
 theorem PromiseContinuity.trans {first middle last : Connection}
     (front : PromiseContinuity first middle) (back : PromiseContinuity middle last) :
     PromiseContinuity first last := by
-  refine ⟨front.epoch.trans back.epoch, ?_, ?_, fun valid => back.permissions (front.permissions valid)⟩
+  refine ⟨front.epoch.trans back.epoch, ?_, ?_, fun valid => back.permissions (front.permissions valid),
+    front.delivery.trans back.delivery front.epoch back.epoch back.discarded⟩
   · intro epoch push discarded
     have firstMiddle : first.epoch = middle.epoch := by have := front.epoch; have := back.epoch; omega
     have middleLast : middle.epoch = last.epoch := by omega
@@ -66,9 +69,11 @@ theorem PromiseContinuity.emitControl (state : Connection) (frame : Frame) :
 
 theorem PromiseContinuity.putPush (state : Connection) (id : Nat) (next : Push)
     (fields : next.fields.map protocolFields = ((state.pushes id).getD { firstSeen := state.now }).fields.map protocolFields)
-    (stream : next.stream = ((state.pushes id).getD { firstSeen := state.now }).stream) :
+    (stream : next.stream = ((state.pushes id).getD { firstSeen := state.now }).stream)
+    (delivered : ((state.pushes id).getD { firstSeen := state.now }).delivered = true → next.delivered = true) :
     PromiseContinuity state (Http3Engine.putPush state id next) := by
-  refine ⟨le_refl _, fun _ _ valid => valid, ?_, fun valid => valid.putPushSame id next stream⟩
+  refine ⟨le_refl _, fun _ _ valid => valid, ?_, fun valid => valid.putPushSame id next stream,
+    .putPush state id next delivered⟩
   intro _ push previous found _ _
   by_cases equal : push = id
   · subst push
@@ -81,9 +86,11 @@ theorem PromiseContinuity.putPushCompatible (state : Connection) (id : Nat) (nex
     (stream : ((state.pushes id).getD { firstSeen := state.now }).stream = none ∨
       next.stream = ((state.pushes id).getD { firstSeen := state.now }).stream)
     (fresh : ((state.pushes id).getD { firstSeen := state.now }).stream = none →
-      next.stream ≠ none → id ∈ state.pushPermissions) :
+      next.stream ≠ none → id ∈ state.pushPermissions)
+    (delivered : ((state.pushes id).getD { firstSeen := state.now }).delivered = true → next.delivered = true) :
     PromiseContinuity state (Http3Engine.putPush state id next) := by
-  refine ⟨le_refl _, fun _ _ valid => valid, ?_, fun valid => valid.putPushCompatible id next stream fresh⟩
+  refine ⟨le_refl _, fun _ _ valid => valid, ?_, fun valid => valid.putPushCompatible id next stream fresh,
+    .putPush state id next delivered⟩
   intro _ push previous found known attached
   by_cases equal : push = id
   · subst push
@@ -121,12 +128,13 @@ theorem PromiseContinuity.cancelStream (c : Config) (state : Connection) (id : N
         apply PromiseContinuity.putPush
         · simp [present]
         · simp [present]
+        · simp [present]
     all_goals exact (PromiseContinuity.putStream state id _).trans (PromiseContinuity.abandon c _ id)
 
 theorem PromiseContinuity.retirePush {c : Config} {state : Connection}
     (bounded : PushBound c state) (client : c.role = .client) (id : Nat)
-    (_retirable : PushRetirable c state id) : PromiseContinuity state (Http3Engine.retirePush state id) := by
-  refine ⟨le_refl _, ?_, ?_, fun valid => valid.retirePush id⟩
+    (retirable : PushRetirable c state id) : PromiseContinuity state (Http3Engine.retirePush state id) := by
+  refine ⟨le_refl _, ?_, ?_, fun valid => valid.retirePush id, .retirePush bounded client id retirable⟩
   · intro _ push discarded
     exact ⟨discarded.1, by simpa only [Http3Engine.retirePush, List.mem_filter, not_and] using fun member _ => discarded.2 member⟩
   · intro _ push previous found known attached
