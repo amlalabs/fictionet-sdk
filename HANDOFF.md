@@ -215,8 +215,10 @@ clippy -D warnings, tests (13 pass), `xtask aeneas` and `--check`
 `engine-dhcp-target/verify-runs/1795030934448944588.json` names this
 worktree and its private Aeneas library). The gate passes again at
 9dac1da7a0 with `DhcpClientConfigure` in the build (record
-`1795031247524311886.json`); the last commit adds `mask_spec` (Lean
-only, `lake build --wfail` passes).
+`1795031247524311886.json`). Main (64c137f81d) was merged at f20167ffa3
+without conflicts; at 9c4718d7b4 every check passes again: fmt, clippy,
+tests, `xtask aeneas` and `--check`, and the gate (record
+`1795031483368885261.json`, this worktree, with `mask_spec`).
 
 ## Remaining, in the brief's order
 
