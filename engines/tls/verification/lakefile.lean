@@ -217,3 +217,5 @@ package tlsSpec where
 
 -- A received Finished checked against the run's keys: cvRun, mainAuthRun.
 @[default_target] lean_lib TlsReceivePointExample
+
+@[default_target] lean_lib TlsServerFinishedExample
