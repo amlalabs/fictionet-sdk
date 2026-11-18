@@ -2,6 +2,8 @@ module
 
 import all JsonProtoSpec.ParserTotal
 import all JsonProtoSpec.ParserWhitespace
+import all JsonProtoSpec.EncoderValue
+import all JsonProtoSpec.Render
 
 namespace JsonProtoSpec.Runtime
 
@@ -73,7 +75,7 @@ private theorem decoding (input : Slice U8) (index : parse.Index 1#usize)
 
 /-- The actual translated decoder closes an empty root container and returns
 the occupied root with its full source span. -/
-example : ∃ document : fictionet_proto_json.Document 1#usize,
+private theorem accepts_empty_array : ∃ document : fictionet_proto_json.Document 1#usize,
     decode_canonical 1#usize emptyArray limits = ok (.Ok document) ∧
     document.index.len.val = 1 ∧
     readNode document.index 0#usize = ok {root with span := ⟨0#usize, 2#usize⟩} := by
@@ -121,6 +123,35 @@ example : ∃ document : fictionet_proto_json.Document 1#usize,
   have one : closedIndex.len.val = 1 := by simpa [closedIndex, initial] using size
   refine ⟨⟨emptyArray, closedIndex, limits⟩, ?_, one, readable⟩
   simp [decode_canonical, decode_with, completed, core.result.Result.Insts.CoreOpsTry.branch]
+
+/-- The same two-byte array is the exact payload of the translated encoder
+for its decoded semantic tree. -/
+example : ∃ document : fictionet_proto_json.Document 1#usize,
+    decode_canonical 1#usize emptyArray limits = ok (.Ok document) ∧
+    IndexedValue emptyArray document.index 0#usize (.array []) ∧
+    DocumentEmits document emptyArray emptyArray.val := by
+  obtain ⟨document, decoded, _, read⟩ := accepts_empty_array
+  have meaning : IndexedValue emptyArray document.index 0#usize (.array []) := by
+    refine .array read rfl ?_ (by simp) .nil
+    have first : ({root with span := ⟨0#usize, 2#usize⟩} : Node).first = NO_NODE := by
+      simp [root, Node.EMPTY]
+    rw [first]
+    exact .empty
+  obtain ⟨payload, exactBytes, emitted⟩ := encode_indexed_value decoded meaning
+  have sameOctets : List.map (fun byte : U8 => UInt8.ofNat byte.val) payload =
+      List.map (fun byte : U8 => UInt8.ofNat byte.val) emptyArray.val := by
+    rw [exactBytes, render_array_ordered]
+    rfl
+  have injective : Function.Injective (fun byte : U8 => UInt8.ofNat byte.val) := by
+    intro left right same
+    apply UScalar.eq_of_val_eq
+    have leftFits : left.val < 256 := by scalar_tac
+    have rightFits : right.val < 256 := by scalar_tac
+    have natural := congrArg UInt8.toNat same
+    simpa [UInt8.toNat_ofNat, Nat.mod_eq_of_lt leftFits, Nat.mod_eq_of_lt rightFits] using natural
+  have same := List.map_injective_iff.mpr injective sameOctets
+  subst payload
+  exact ⟨document, decoded, meaning, emitted emptyArray (by decide +kernel) (by decide +kernel)⟩
 
 /-- The actual translated decoder refuses an unmatched root opener. -/
 example : decode_canonical 1#usize unclosedArray limits = ok (.Err .Syntax) := by
