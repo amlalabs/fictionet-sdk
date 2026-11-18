@@ -24,7 +24,7 @@ order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch of 
   specs/endtoend (not this lane's files).
 - 6a2ec9827f, Fable finding 3: `tick_example` ticks 600000 ms from the constructor state through
   `tick_refines` and concludes `closed = true` and last notice `.disconnected 14`.
-- (next commit) Astra SSH-D2: DH public values must satisfy 1 < x < p-1 (RFC 8268 section 4,
+- 483265b8e7, Astra SSH-D2: DH public values must satisfy 1 < x < p-1 (RFC 8268 section 4,
   which amends RFC 4253 section 8). Protocol spec `dhValueOk` (protocols/ssh, quoted from RFC
   8268), engine spec `receiveDh` (e and f), its SshWork copy, Rust `World::dh_in_range` doc,
   the test and bench worlds. New Rust test `dh_values_outside_the_open_range_fail` (1 and
@@ -66,7 +66,7 @@ order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch of 
     (a peer that sends exactly the window would exceed it under the erratum's reading), so
     whether it goes in the protocol spec, or the data-only reading goes in an Observed layer,
     is the owner's call (owner rule: deviations are a compositional layer).
-- SSH-D2 (DH endpoint values): confirmed and fixed (next commit, see above). The Lean witness
+- SSH-D2 (DH endpoint values): confirmed and fixed, 483265b8e7. The Lean witness
   world's always-true `dh_in_range` goes with correction 4 (`worldOf`, Laws field
   `dh_in_range` as `1 < x < p - 1`).
 - SSH-D3: confirmed and already fixed. `bufferFull` holds only for data `process` would append
@@ -83,9 +83,9 @@ order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch of 
   `cargo xtask aeneas --check` (up to date), `lake build --wfail` of the whole package (4306
   jobs), specs/endtoend SshEndAll. `#print axioms` of `full_wait_ends`, `step_randomIndex`,
   `receiveDh_draw`, `draws_distinct`, `tick_example`: propext, Classical.choice, Quot.sound.
-- main's gate (`cargo xtask verify`) was not run this round: the round header says never use
-  the Mac, and earlier local gates were OOM-killed in xtask's own scope. Run it first next
-  round if the slice has room (`gate.sh`).
+- main's gate (`cargo xtask verify engine-ssh engines/ssh/verification`, local, private Aeneas):
+  exit 0 at 483265b8e7; engines/ssh/verification and specs/endtoend build. Record
+  engine-ssh-target/verify-runs/1795036305394628994.json names this worktree.
 
 ## Spec inputs (33)
 - Rust and a two-sided step theorem (13): identify, peerIdentification,
@@ -97,7 +97,7 @@ order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch of 
 - Neither: none.
 
 ## Next, in the brief's order
-1. Gate (`gate.sh`) once the slice has room.
+1. Gate (`gate.sh`) after each spec change (it passed at 483265b8e7).
 2. preamble_refines (correction 6): a Lean `utf8_lead_spec` (the nine table rows), the loop
    lemma `preamble_ok_loop text len pos = ok (validUtf8 (drop pos) && 10 ∉ drop pos && 13 ∉
    drop pos)` by strong induction on `len - pos`, `starts_ssh_spec`, then `preamble_refines` in
