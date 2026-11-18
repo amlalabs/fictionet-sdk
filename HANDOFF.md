@@ -88,6 +88,27 @@ DHCP-2 (address during queued RELEASE): fixed, `addresses_spec` and
    `parameter_in_spec` and `acceptable_spec` (this round) are the first
    half of the offer case; `identified` and `input_spec` remain.
 
+## Fable check of round 6, verdicts (round 7)
+
+1. `Client.drain_step` and `Client.step` on `Drain` had no theorem: fixed
+   in 875485271e. `drain_step_spec` (`DhcpClientDrain`) takes
+   `drain_spec`'s hypotheses and gives exactly one of: `Output none` with
+   an empty queue (`drainEmpty`, settled), `Output (some x)` with the
+   spec's drain then the pump (settled after), or `Refused` with the
+   state unchanged and a counter past `LIMIT`. Inside the limit the
+   refusal disjunct of `drain_spec` is contradicted. `step_drain_spec` is
+   the same statement over `Client.step … .Drain` (`step_drain`: by
+   unfolding).
+
+Trace-check note (relayed with the Astra findings): re-confirmed against
+`rebuild/tracecheck-dhcp-ssh` ff609bbbce and recorded in
+`protocols/dhcp/verification/spec/OBSERVED.md` (fae5bc6af0). The relayed
+note named dnsmasq; the capture is BusyBox udhcpd 1.37.0.git (dnsmasq was
+not available to the harness). `offer_rejected` fails the captured OFFER
+by `decide`; `echoId` adds only option 61 and passes. The protocol spec
+keeps RFC 6842 section 3 as written. That file is in the protocol crate's
+spec folder, a record only; nothing else there changed.
+
 ## Fable 2026-11-18 brief: corrections, verdicts (round 5)
 
 1. Commit the live work: done. The earlier round's tree did not build
@@ -151,6 +172,30 @@ with `contains_spec`, `dur_le_spec`, `server_acceptable_spec`,
 the output (strengthened only; `client_locate_spec` carries it), which
 `scratch[..n]` needs.
 
+Round 7 (Step 2, second part), each over the translation, standard
+axioms only:
+- `DhcpClientIdentified`: `same_spec`; `decoded_hlen` (a decoded
+  reading's hlen is at most 16, from `ClientOfferBytes.decode_shape`, now
+  public); `identified_spec` (`identified` = `identity c (msgOf bytes
+  m)`, the identity half of `replyMatches`: option 61 when present,
+  otherwise htype and `chaddr[..hlen]`); `replyMatches_identity`
+  (`replyMatches` = xid test, then `identity`); `xid_test`;
+  `reads_build` and `identified_after_build` (the index `input` builds
+  reads the message; `identified` after it, with `Reads` kept).
+- `DhcpClientTimes`: `lt_t_spec`, `relative_timer_spec`,
+  `deadline_spec`, `after_spec`; `facts_spec` (`FactsOf`: options 54,
+  51, 58, 59 are `serverId`, `leaseTime`, `renewalTime`,
+  `rebindingTime`); `times_spec` (`times` = `leaseFrom s.requestAt m` in
+  server and the three timers, `none` exactly when `leaseFrom` is
+  `none`; configuration not compared, `acceptAck` replaces it);
+  `leaseFrom_origin`; `ack_for_spec` (`ack_for` = `ackFor` for a DHCPACK,
+  every phase, via `Inv.chosen`).
+- `DhcpClientConfigure`: `listed_spec`; `vendor_recognized_spec`
+  (= `vendorKnown c (msg m)`, the 43 test of `configured`); `has_add`
+  (`Codes::add`); `covered_codes_spec` (exactly the codes of fallback
+  rows with `coveredBy`: carried as a configuration parameter, 43 only
+  when the vendor is known).
+
 Rust changes: round 5 `fallback_sound` machine limit, `renewable`,
 partial move in `Client::new`; round 6 `drain_step` (Drain past `LIMIT`
 is `Refused`, not `Output(None)`).
@@ -160,51 +205,85 @@ Witness: `boot_discover` (new, Boot, tick 1000, drain DISCOVER, `wake`
 keepalive is refused); `release_run` (hand-built Bound state, Fable
 finding 2, open).
 
-Checks at fb02498a1f: fmt, clippy -D warnings, tests, `xtask aeneas` and
-`--check`, `lake build --wfail` (engine and protocol proofs), and the
-gate (`engines/dhcp/verification` and `udp-verification` build; record
-`engine-dhcp-target/verify-runs/1795029325521719524.json` names this
-worktree and its private Aeneas library). e67a587fed adds Lean only;
-`lake build --wfail` and the gate pass there too (record
-`1795029614228694145.json`). Strict lints are not on main.
+Round 7 checks at f83a5bfb90 (Lean only since fb02498a1f): fmt,
+clippy -D warnings, tests (13 pass), `xtask aeneas` and `--check`
+(engine-dhcp unchanged), and the gate (`engines/dhcp/verification` and
+`udp-verification` build; record
+`engine-dhcp-target/verify-runs/1795030934448944588.json` names this
+worktree and its private Aeneas library). The later commits add Lean
+only; see the round report for the gate at the final tip.
 
 ## Remaining, in the brief's order
 
-1. Step 2, Receive: `identified` + xid = `replyMatches` (needs `Reads`
-   after `Index::build` via `DhcpIndex.build_spec`; `same_spec`; the
-   chaddr slice needs `hlen ≤ 16`, which the decoder enforces, see
-   `DhcpDecode.hlen_iff`); `facts`/`times` = `leaseFrom`,
-   `ack_for` = `ackFor`; `covered_codes` (over `parameter_in_spec`), `mask`,
-   `vendor_recognized`, `configure_spec` (view = `configured`);
-   `vendor_notices`, `fuzz`, `accept_ack`, `inform_ack`, `nak`,
-   `hold_candidate`; `input_spec` (all five `ClientInputStep` cases, the
-   offer case through `offer_fact` closes correction 5; use
-   `Inv.candidate` where the Rust dispatches on phase first);
-   `receive_spec` with `fullReceive`.
+1. Step 2, Receive, what is left:
+   - `mask_spec`: `mask` = the first code-1 parameter of `ps ++ defaults`
+     when it is an address. Needs a lemma that
+     `(parametersOfWire w).find? (·.code == 1)` is
+     `(w.addrOpt 1).map (⟨1, .addr ·⟩)` (`List.head?_filter`; the codes
+     of `parametersOfWire` are distinct, one per `range 256` entry), then
+     `word_spec`, `addrOpt_wordOf`. With no message mask, `find?` on
+     `ps ++ defaults` is `find?` on the fallback (no default row with
+     code 1 is dropped when `ps` has none): `fallbackMask`.
+   - `configure_spec`: `configuration msg fb k` = `configured c {msg m
+     with yiaddr := w32 address}` for the returned `k`. Pieces:
+     `vendor_recognized_spec` (k.vendor = `vendorKnown`, which is the 43
+     test of `configured` once `kept` unfolds), `covered_codes_spec`
+     (for a fallback row `p`, `has k.covered (w8 p.code)` =
+     `ps.any (·.code == w8 p.code)`: `coveredBy` restated through
+     `parametersOfWire` having only configuration codes; distinct rows
+     with the same code agree since the test depends on the code only),
+     `client_parameter_spec` for 28, `fallback_broadcast` from `Fixed`,
+     `mask_spec`, the `x ||| ~~~m` lemma in `DhcpClientGiveUp` for
+     `broadcastAddress`, and `Received` clone through `Faithful`
+     (`configuration_clone` shows the pattern). The view's list is
+     `kept ++ uncovered fallback ++ broadcast`; `configured` is
+     `broadcastDefault addr (ps ++ defaults)`. Prove the two lists equal;
+     if they differ for some message, fix the Rust, not the view.
+   - `vendor_notices`, `fuzz` = `fuzzLease`, `accept_ack` = `acceptAck`,
+     `inform_ack` = `informAck`, `nak` = `nakClient`, `hold_candidate`.
+   - `input_spec` (all five `ClientInputStep` cases; front part is
+     `xid_test` + `identified_after_build`; the offer case through
+     `acceptable_spec` and `offer_fact` closes correction 5 and Fable
+     round-5 finding 3; use `Inv.candidate` where the Rust dispatches on
+     phase first; `times_spec` and `ack_for_spec` give the ack test of
+     `actionable`).
+   - `receive_spec` with `fullReceive`.
 2. Step 3, Probe: `bind` = `bindClient`, `decline` = `declineClient`,
    `probe_spec` (clear, conflict, fullProbe, staleProbe).
 3. Step 4 rest: one `command_spec` over the Rust `Command` combining the
    five command theorems.
-4. Step 5 `step_spec`, step 6 `client_step` (closing, under decision 1:
-   `ClientWithin` domain and `run_counters`), step 7 receive obligations.
+4. Step 5 `step_spec` (the Drain case is `step_drain_spec`), step 6
+   `client_step` (closing, under decision 1: `ClientWithin` domain and
+   `run_counters`), step 7 receive obligations.
 5. Witness runs 1 to 8 of the brief, each from `new`; then replace
    `release_run` (run 7; Fable's route needs no receive: Boot with a
    saved lease, tick to the start timer, the four request attempts, the
    give-up timer falling back to BOUND, Release, drain).
 
+Proof-writing notes (round 7): after `rw [hloc, bind_ok]` on a call that
+returns a pair, the `let (l, self1) := (x, y); match l ...` is reduced by
+full `simp [...]` (not by `simp only` or `dsimp only`). `cases h : e`
+replaces `e` only outside that `let`; pass `h` to the full `simp`. A
+translated `if c then` where `c` is a Bool expression: `simp only [hv,
+↓reduceIte]` with `hv : c = true` before any full `simp`, which would
+rewrite `c` into a Prop first. `Slice.index` on a range unfolds under
+`simp` to `SliceIndexRangeUsizeSlice.index`; state the index fact in that
+form. `alloc.vec.Vec.index` is `inst.index i v.slice`. `U64.numBits` is
+irreducible: `rw [U64.numBits]; simp`.
+
 Proof-writing note (round 6): after `rw [h, bind_ok]` on a call that
-returns a pair, the goal holds `let (a, b) := (x, y); ...`, which `simp`
-does not reduce. State the reduced call as an equation (`have e : f .. =
-(if .. then .. else ..) := by rw [f]; simp only [..]; rw [h, bind_ok];
-cases ..; simp`) or `show` the reduced `do` block, then rewrite inside
-it with `bind_tc_ok`.
+returns a pair, the goal holds `let (a, b) := (x, y); ...`, which `simp
+only` does not reduce. State the reduced call as an equation (`have e :
+f .. = (if .. then .. else ..) := by rw [f]; simp only [..]; rw [h,
+bind_ok]; cases ..; simp`) or `show` the reduced `do` block, then rewrite
+inside it with `bind_tc_ok`.
 
 Proof-writing notes: Aeneas's `bind` does not unfold for `rfl`; after a
 rewrite use `simp only [bind_ok]`, or state the call's equation with the
 same bind structure as the translation and prove it by `unfold; rw [h];
-rfl` (`DhcpClientChanged.hap`), then `change Aeneas.Std.bind ...`. A pure
-`let (a, b) := (x, y)` is not reduced by `simp` or `split`; avoid it in
-Rust. In `cases` on an inductive with indices, implicit fields get no
-names (`receive hp _ hi`, `inform hp hs`). In `{ s with ... }` spanning
-lines, put each field on its own line. `budget_of_limit` needs the counter
-itself within `LIMIT`; after a draw use the `Budget` triple directly.
+rfl` (`DhcpClientChanged.hap`), then `change Aeneas.Std.bind ...`. Avoid
+a pure `let (a, b) := (x, y)` in Rust. In `cases` on an inductive with
+indices, implicit fields get no names (`receive hp _ hi`, `inform hp
+hs`). In `{ s with ... }` spanning lines, put each field on its own line.
+`budget_of_limit` needs the counter itself within `LIMIT`; after a draw
+use the `Budget` triple directly.
