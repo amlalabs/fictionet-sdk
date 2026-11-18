@@ -267,7 +267,8 @@ ambiguity or deviation required a change to either protocol grammar.
 | Lean theorem | Statement |
 | --- | --- |
 | `JsonProtoSpec.StringSimd.special_mask_spec` | Bit `i` is set exactly when byte `i` is special. |
-| `JsonProtoSpec.StringSimd.first_special_spec` | Bytes up to the returned position form a plain prefix. The position is the first marked byte in a full block or the start of the partial tail. |
+| `JsonProtoSpec.StringSimd.first_special_spec` | Bytes up to the returned position form a plain prefix, and any advance stays inside the input. |
+| `JsonProtoSpec.StringSimd.first_special_exact` | The translated scan returns that plain prefix and stops at its first marked byte in a full block or at the boundary before a partial tail. |
 | `JsonProtoSpec.StringSimd.vector_plain_prefix_spec` | The prefix advances position and decoded count by the same number of plain bytes within the remaining budget. |
 | `JsonProtoSpec.reference_advance_plain` | The translated reference takes exactly the same continuation after a legal plain run, with its decoded count increased by the run length. |
 | `JsonProtoSpec.scan_plain_run_eq_loop`, `scan_string_loop_eq_reference` | The translated paths agree with their scalar references at every state, including errors and spelling. |
@@ -281,6 +282,11 @@ The Cargo tests compare every byte value at every
 SIMD lane with the scalar result and spelling, including truncated strings,
 invalid UTF-8 and byte-budget failures. The JSON conformance fixtures and
 the hardware and model release tests passed.
+
+The exact stop proof carries the number of skipped full blocks through the
+translated loop. The existing step theorem is its plain-prefix corollary.
+The full JSON build passed all 4,096 jobs after the proof change. Both
+theorems use only `propext`, `Classical.choice` and `Quot.sound`.
 
 Divan results on Ryzen at x86-64-v3, in ns. Each cell gives the fastest
 sample and median from the same run.

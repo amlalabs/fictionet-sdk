@@ -109,8 +109,26 @@ private theorem loaded_lane (input : Slice U8) (start : Usize)
   rw [getD_lanes_of_lt block j (by simpa using inside), Array.getElem!_Nat_eq, loaded,
     List.getElem!_slice _ _ _ _ ⟨fits, by omega⟩]
 
+/-- The scan stops at a special byte in a full block or at the first
+position where a full block cannot be loaded. Blocks start at `start`. -/
+def StopReason (input : Slice U8) (start stop : Usize) : Prop :=
+  (∃ blocks : Nat, stop.val = start.val + 16 * blocks ∧
+    input.val.length < stop.val + 16) ∨
+  (∃ blocks : Nat, start.val + 16 * blocks ≤ stop.val ∧
+    stop.val < start.val + 16 * (blocks + 1) ∧
+    start.val + 16 * (blocks + 1) ≤ input.val.length ∧
+    ¬ Plain input.val[stop.val]!.bv)
+
+private theorem StopReason.prepend {input : Slice U8} {start next stop : Usize}
+    (advance : next.val = start.val + 16) (reason : StopReason input next stop) :
+    StopReason input start stop := by
+  rcases reason with ⟨blocks, boundary, short⟩ | ⟨blocks, lo, hi, fits, marked⟩
+  · exact Or.inl ⟨blocks + 1, by omega, short⟩
+  · exact Or.inr ⟨blocks + 1, by omega, by omega, by omega, marked⟩
+
 private theorem first_special_loop_spec (input : Slice U8) (start : Usize) :
-    lex.first_special_loop start input ⦃ stop => PlainPrefix input start stop ⦄ := by
+    lex.first_special_loop start input ⦃ stop =>
+      PlainPrefix input start stop ∧ StopReason input start stop ⦄ := by
   rw [lex.first_special_loop]
   apply WP.spec_bind (load_spec 16#usize input start)
   intro loaded loadSpec
@@ -130,8 +148,8 @@ private theorem first_special_loop_spec (input : Slice U8) (start : Usize) :
       have advance : advanced.val = start.val + 16 := advancedVal
       apply WP.spec_mono (first_special_loop_spec input advanced)
       intro stop walked
-      obtain ⟨ordered, bound, plain⟩ := walked
-      refine ⟨by omega, ?_, ?_⟩
+      obtain ⟨⟨ordered, bound, plain⟩, reason⟩ := walked
+      refine ⟨⟨by omega, ?_, ?_⟩, reason.prepend advance⟩
       · intro _
         by_cases progressed : advanced.val < stop.val
         · exact bound progressed
@@ -147,7 +165,7 @@ private theorem first_special_loop_spec (input : Slice U8) (start : Usize) :
       have nonzero : bits.val ≠ 0 := fun h =>
         zero (UScalar.eq_of_val_eq (by simpa using h))
       have nonzeroBits : bits.bv ≠ 0 := fun h => nonzero (congrArg BitVec.toNat h)
-      obtain ⟨inside, _, plain⟩ := least_mark (lanes block) bits masked nonzeroBits
+      obtain ⟨inside, marked, plain⟩ := least_mark (lanes block) bits masked nonzeroBits
       apply WP.spec_bind (lowest_spec bits nonzero)
       intro index indexVal
       apply WP.spec_bind (UScalar.cast_inBounds_spec .Usize index (by
@@ -156,22 +174,32 @@ private theorem first_special_loop_spec (input : Slice U8) (start : Usize) :
       intro offset offsetVal
       apply WP.spec_mono (Usize.add_spec (x := start) (y := offset) (by omega))
       intro stop stopVal
-      refine ⟨by omega, by omega, ?_⟩
-      intro i lower upper
-      have plainByte := plain (i - start.val) (by omega)
-      rw [loaded_lane input start block blockBytes fits _ (by omega),
-        show start.val + (i - start.val) = i by omega] at plainByte
-      exact plainByte
+      refine ⟨⟨by omega, by omega, ?_⟩, Or.inr ⟨0, by omega, by omega, by omega, ?_⟩⟩
+      · intro i lower upper
+        have plainByte := plain (i - start.val) (by omega)
+        rw [loaded_lane input start block blockBytes fits _ (by omega),
+          show start.val + (i - start.val) = i by omega] at plainByte
+        exact plainByte
+      · rw [loaded_lane input start block blockBytes fits _ inside,
+          show start.val + bits.bv.ctz.toNat = stop.val by omega] at marked
+        exact marked
   · have noBlock : loaded = none := by simpa [fits] using loadSpec
     simp only [noBlock, WP.spec_ok]
-    exact prefix_refl input start
+    exact ⟨prefix_refl input start, Or.inl ⟨0, by omega, by omega⟩⟩
 termination_by input.val.length - start.val
 decreasing_by omega
+
+/-- The translated scan returns the first special byte in a full block
+or the boundary before a partial tail. Every preceding byte is plain. -/
+theorem first_special_exact (input : Slice U8) (start : Usize) :
+    lex.first_special input start ⦃ stop =>
+      PlainPrefix input start stop ∧ StopReason input start stop ⦄ :=
+  first_special_loop_spec input start
 
 /-- The translated scan skips only plain bytes and stays within the input
 whenever it advances. -/
 @[step] theorem first_special_spec (input : Slice U8) (start : Usize) :
     lex.first_special input start ⦃ stop => PlainPrefix input start stop ⦄ :=
-  first_special_loop_spec input start
+  WP.spec_mono (first_special_exact input start) fun _ result => result.1
 
 end JsonProtoSpec.StringSimd
