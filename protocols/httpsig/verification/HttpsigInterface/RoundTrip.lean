@@ -55,6 +55,16 @@ theorem parse_field_complete (input : Slice U8) (nodes : Slice sf.Node)
     · omega
     · exact ⟨used, out, run, size, bound, by omega, model⟩
 
+theorem write_represented_field (input out : Slice U8) (used index : Usize) (nodes : Slice sf.Node)
+    (value : StructuredFields.Field) (wire : List Char)
+    (model : FieldRepresents input used nodes index value)
+    (serialized : StructuredFields.serialize value = some wire) (room : wire.length ≤ out.val.length) :
+    FieldWritten input nodes index out wire := by
+  cases value with
+  | item item => exact write_item_refines input out used nodes index item wire model serialized room
+  | list values => exact write_list_refines input out used nodes index values wire model serialized room
+  | dictionary entries => exact write_dictionary_refines input out used nodes index entries wire model serialized room
+
 private theorem octet_encoding (octet : U8) :
     Char.ofNat (UInt8.ofNat (charOf octet).toNat).toNat = charOf octet := by
   have byte : octet.val < 256 := by scalar_tac
@@ -81,12 +91,7 @@ theorem field_codec_roundTrip (input out : Slice U8) (used : Usize) (nodes fresh
       sf.parse body (fieldKind value) fresh = .ok (.Ok newUsed, decoded) ∧
       decoded.val.length = fresh.val.length ∧ newUsed.val ≤ decoded.val.length ∧ newUsed.val ≤ written.val + 1 ∧
       FieldRepresents body newUsed decoded 0#usize value := by
-  have write : FieldWritten input nodes index out wire := by
-    cases value with
-    | item item => exact write_item_refines input out used nodes index item wire represented serialized outputRoom
-    | list values => exact write_list_refines input out used nodes index values wire represented serialized outputRoom
-    | dictionary entries =>
-      exact write_dictionary_refines input out used nodes index entries wire represented serialized outputRoom
+  have write := write_represented_field input out used index nodes value wire represented serialized outputRoom
   obtain ⟨written, encoded, octets, run, count, chars, layout⟩ := write
   have length : octets.length = wire.length := by simpa only [List.length_map] using congrArg List.length chars
   let body := Slice.from octets (by scalar_tac)

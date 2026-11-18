@@ -245,4 +245,20 @@ theorem dictionary_arena_insert (input : Slice U8) (floor : Nat) (before parsed 
     · simp [insertion, hit, final, replacement]
     · simp [final, List.take_set_of_le (bases pos isMember)]
 
+/-- The Dictionary model uses only slots below its used cursor. -/
+theorem dictionary_arena_congr
+    (model : DictionaryArena input floor used nodes chain values)
+    (reads : ∀ i, i < used.val → out.val[i]? = nodes.val[i]?) :
+    DictionaryArena input floor used out chain values := by
+  obtain ⟨indices, walk, lower⟩ := model
+  refine ⟨indices, ordered_chain_congr walk (Nat.le_refl _) ?_ ?_, lower⟩
+  · intro i present
+    exact reads i.val (ordered_indices_used walk i present)
+  · intro node entry value
+    have stable := dictionary_value_congr value (Nat.le_refl _) node.next
+      (fun _ _ _ upper _ i _ hi => reads i (hi.trans_le upper))
+      (fun _ _ _ outside => outside)
+    simpa only [show { node with next := node.next } = node by cases node; rfl] using stable
+
+
 end HttpsigInterface

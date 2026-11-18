@@ -19,15 +19,15 @@ private theorem try_ok {α ε : Type} (value : α) :
 /-- The Structured Fields member serializer supplies the translated writer
     contracts for component identifiers and the signature-parameters value. -/
 theorem signature_node_serializes_member (input : Slice U8) (nodes : Slice sf.Node)
-    (used index : Usize) (node : sf.Node) (member : StructuredFields.Member) (wire : List U8)
+    (used index origin : Usize) (node : sf.Node) (member : StructuredFields.Member) (wire : List U8)
     (read : nodes.val[index.val]? = some node)
-    (model : MemberNodeRepresents input used nodes index node member)
+    (model : MemberNodeRepresents input used nodes origin node member)
     (encoded : StructuredFields.serializeMember member = some (wire.map charOf)) :
     SignatureNodeWrites input nodes index wire := by
   intro out room
   have nodeRead := serialize_node_at nodes index node read
   obtain ⟨stop, after, octets, run, cursor, chars, layout⟩ :=
-    emit_member_refines input used nodes index node member (wire.map charOf) model encoded
+    emit_member_refines input used nodes origin node member (wire.map charOf) model encoded
       ⟨0#usize⟩ out (by simpa)
   have byteEq : octets = wire := (List.map_inj_right (fun _ _ eq => byte_char_injective eq)).mp chars
   subst octets
