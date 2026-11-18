@@ -24,19 +24,9 @@ def q901QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q901ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q901ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 39090⟩
 
-theorem q901_query : ¬ QueryConforms q901Query := by decide +kernel
+theorem q901_query : QueryConforms q901Query := by decide +kernel
 
-theorem q901_query_clauses : queryFailures q901Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q901_query_without_ad_cd : QueryConforms (clearAdCd q901Query) := by decide +kernel
-
-theorem q901_reply : ¬ UdpAnswerConforms q901Query q901Reply := by decide +kernel
-
-theorem q901_reply_clauses : udpAnswerFailures q901Query q901Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q901_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q901Query) (clearAdCd q901Reply) := by decide +kernel
+theorem q901_reply : UdpAnswerConforms q901Query q901Reply := by decide +kernel
 
 theorem q901_match : UdpReplyMatches q901Query q901Reply q901QuerySrc q901QueryDst q901ReplySrc q901ReplyDst := by decide +kernel
 
@@ -60,19 +50,9 @@ def q902QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q902ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q902ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 51075⟩
 
-theorem q902_query : ¬ QueryConforms q902Query := by decide +kernel
+theorem q902_query : QueryConforms q902Query := by decide +kernel
 
-theorem q902_query_clauses : queryFailures q902Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q902_query_without_ad_cd : QueryConforms (clearAdCd q902Query) := by decide +kernel
-
-theorem q902_reply : ¬ UdpAnswerConforms q902Query q902Reply := by decide +kernel
-
-theorem q902_reply_clauses : udpAnswerFailures q902Query q902Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q902_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q902Query) (clearAdCd q902Reply) := by decide +kernel
+theorem q902_reply : UdpAnswerConforms q902Query q902Reply := by decide +kernel
 
 theorem q902_match : UdpReplyMatches q902Query q902Reply q902QuerySrc q902QueryDst q902ReplySrc q902ReplyDst := by decide +kernel
 
@@ -95,19 +75,9 @@ def q903QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q903ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q903ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 44530⟩
 
-theorem q903_query : ¬ QueryConforms q903Query := by decide +kernel
+theorem q903_query : QueryConforms q903Query := by decide +kernel
 
-theorem q903_query_clauses : queryFailures q903Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q903_query_without_ad_cd : QueryConforms (clearAdCd q903Query) := by decide +kernel
-
-theorem q903_reply : ¬ UdpAnswerConforms q903Query q903Reply := by decide +kernel
-
-theorem q903_reply_clauses : udpAnswerFailures q903Query q903Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q903_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q903Query) (clearAdCd q903Reply) := by decide +kernel
+theorem q903_reply : UdpAnswerConforms q903Query q903Reply := by decide +kernel
 
 theorem q903_match : UdpReplyMatches q903Query q903Reply q903QuerySrc q903QueryDst q903ReplySrc q903ReplyDst := by decide +kernel
 
@@ -129,19 +99,9 @@ def q904QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q904ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q904ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 52505⟩
 
-theorem q904_query : ¬ QueryConforms q904Query := by decide +kernel
+theorem q904_query : QueryConforms q904Query := by decide +kernel
 
-theorem q904_query_clauses : queryFailures q904Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q904_query_without_ad_cd : QueryConforms (clearAdCd q904Query) := by decide +kernel
-
-theorem q904_reply : ¬ UdpAnswerConforms q904Query q904Reply := by decide +kernel
-
-theorem q904_reply_clauses : udpAnswerFailures q904Query q904Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q904_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q904Query) (clearAdCd q904Reply) := by decide +kernel
+theorem q904_reply : UdpAnswerConforms q904Query q904Reply := by decide +kernel
 
 theorem q904_match : UdpReplyMatches q904Query q904Reply q904QuerySrc q904QueryDst q904ReplySrc q904ReplyDst := by decide +kernel
 
@@ -166,19 +126,9 @@ def q905QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q905ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q905ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 53302⟩
 
-theorem q905_query : ¬ QueryConforms q905Query := by decide +kernel
+theorem q905_query : QueryConforms q905Query := by decide +kernel
 
-theorem q905_query_clauses : queryFailures q905Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q905_query_without_ad_cd : QueryConforms (clearAdCd q905Query) := by decide +kernel
-
-theorem q905_reply : ¬ UdpAnswerConforms q905Query q905Reply := by decide +kernel
-
-theorem q905_reply_clauses : udpAnswerFailures q905Query q905Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q905_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q905Query) (clearAdCd q905Reply) := by decide +kernel
+theorem q905_reply : UdpAnswerConforms q905Query q905Reply := by decide +kernel
 
 theorem q905_match : UdpReplyMatches q905Query q905Reply q905QuerySrc q905QueryDst q905ReplySrc q905ReplyDst := by decide +kernel
 
@@ -202,19 +152,9 @@ def q906QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q906ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q906ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 46355⟩
 
-theorem q906_query : ¬ QueryConforms q906Query := by decide +kernel
+theorem q906_query : QueryConforms q906Query := by decide +kernel
 
-theorem q906_query_clauses : queryFailures q906Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q906_query_without_ad_cd : QueryConforms (clearAdCd q906Query) := by decide +kernel
-
-theorem q906_reply : ¬ UdpAnswerConforms q906Query q906Reply := by decide +kernel
-
-theorem q906_reply_clauses : udpAnswerFailures q906Query q906Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q906_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q906Query) (clearAdCd q906Reply) := by decide +kernel
+theorem q906_reply : UdpAnswerConforms q906Query q906Reply := by decide +kernel
 
 theorem q906_match : UdpReplyMatches q906Query q906Reply q906QuerySrc q906QueryDst q906ReplySrc q906ReplyDst := by decide +kernel
 
@@ -239,19 +179,9 @@ def q907QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q907ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q907ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 56018⟩
 
-theorem q907_query : ¬ QueryConforms q907Query := by decide +kernel
+theorem q907_query : QueryConforms q907Query := by decide +kernel
 
-theorem q907_query_clauses : queryFailures q907Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q907_query_without_ad_cd : QueryConforms (clearAdCd q907Query) := by decide +kernel
-
-theorem q907_reply : ¬ UdpAnswerConforms q907Query q907Reply := by decide +kernel
-
-theorem q907_reply_clauses : udpAnswerFailures q907Query q907Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q907_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q907Query) (clearAdCd q907Reply) := by decide +kernel
+theorem q907_reply : UdpAnswerConforms q907Query q907Reply := by decide +kernel
 
 theorem q907_match : UdpReplyMatches q907Query q907Reply q907QuerySrc q907QueryDst q907ReplySrc q907ReplyDst := by decide +kernel
 
@@ -278,19 +208,9 @@ def q908QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q908ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q908ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 42925⟩
 
-theorem q908_query : ¬ QueryConforms q908Query := by decide +kernel
+theorem q908_query : QueryConforms q908Query := by decide +kernel
 
-theorem q908_query_clauses : queryFailures q908Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q908_query_without_ad_cd : QueryConforms (clearAdCd q908Query) := by decide +kernel
-
-theorem q908_reply : ¬ UdpAnswerConforms q908Query q908Reply := by decide +kernel
-
-theorem q908_reply_clauses : udpAnswerFailures q908Query q908Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q908_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q908Query) (clearAdCd q908Reply) := by decide +kernel
+theorem q908_reply : UdpAnswerConforms q908Query q908Reply := by decide +kernel
 
 theorem q908_match : UdpReplyMatches q908Query q908Reply q908QuerySrc q908QueryDst q908ReplySrc q908ReplyDst := by decide +kernel
 
@@ -321,12 +241,7 @@ def q909QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q909ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q909ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 36870⟩
 
-theorem q909_query : ¬ QueryConforms q909Query := by decide +kernel
-
-theorem q909_query_clauses : queryFailures q909Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q909_query_without_ad_cd : QueryConforms (clearAdCd q909Query) := by decide +kernel
+theorem q909_query : QueryConforms q909Query := by decide +kernel
 
 theorem q909_reply : UdpAnswerConforms q909Query q909Reply := by decide +kernel
 
@@ -354,19 +269,9 @@ def q910QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q910ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q910ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 56376⟩
 
-theorem q910_query : ¬ QueryConforms q910Query := by decide +kernel
+theorem q910_query : QueryConforms q910Query := by decide +kernel
 
-theorem q910_query_clauses : queryFailures q910Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q910_query_without_ad_cd : QueryConforms (clearAdCd q910Query) := by decide +kernel
-
-theorem q910_reply : ¬ UdpAnswerConforms q910Query q910Reply := by decide +kernel
-
-theorem q910_reply_clauses : udpAnswerFailures q910Query q910Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q910_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q910Query) (clearAdCd q910Reply) := by decide +kernel
+theorem q910_reply : UdpAnswerConforms q910Query q910Reply := by decide +kernel
 
 theorem q910_match : UdpReplyMatches q910Query q910Reply q910QuerySrc q910QueryDst q910ReplySrc q910ReplyDst := by decide +kernel
 
@@ -389,12 +294,7 @@ def q911QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q911ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q911ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 41464⟩
 
-theorem q911_query : ¬ QueryConforms q911Query := by decide +kernel
-
-theorem q911_query_clauses : queryFailures q911Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q911_query_without_ad_cd : QueryConforms (clearAdCd q911Query) := by decide +kernel
+theorem q911_query : QueryConforms q911Query := by decide +kernel
 
 theorem q911_reply : UdpAnswerConforms q911Query q911Reply := by decide +kernel
 
@@ -420,12 +320,7 @@ def q912QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q912ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q912ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 43246⟩
 
-theorem q912_query : ¬ QueryConforms q912Query := by decide +kernel
-
-theorem q912_query_clauses : queryFailures q912Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q912_query_without_ad_cd : QueryConforms (clearAdCd q912Query) := by decide +kernel
+theorem q912_query : QueryConforms q912Query := by decide +kernel
 
 theorem q912_reply : UdpAnswerConforms q912Query q912Reply := by decide +kernel
 
@@ -450,12 +345,7 @@ def q913QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q913ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q913ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 58616⟩
 
-theorem q913_query : ¬ QueryConforms q913Query := by decide +kernel
-
-theorem q913_query_clauses : queryFailures q913Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q913_query_without_ad_cd : QueryConforms (clearAdCd q913Query) := by decide +kernel
+theorem q913_query : QueryConforms q913Query := by decide +kernel
 
 theorem q913_reply : UdpAnswerConforms q913Query q913Reply := by decide +kernel
 
@@ -487,19 +377,9 @@ def q914QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q914ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q914ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 57741⟩
 
-theorem q914_query : ¬ QueryConforms q914Query := by decide +kernel
+theorem q914_query : QueryConforms q914Query := by decide +kernel
 
-theorem q914_query_clauses : queryFailures q914Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q914_query_without_ad_cd : QueryConforms (clearAdCd q914Query) := by decide +kernel
-
-theorem q914_reply : ¬ UdpAnswerConforms q914Query q914Reply := by decide +kernel
-
-theorem q914_reply_clauses : udpAnswerFailures q914Query q914Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q914_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q914Query) (clearAdCd q914Reply) := by decide +kernel
+theorem q914_reply : UdpAnswerConforms q914Query q914Reply := by decide +kernel
 
 theorem q914_match : UdpReplyMatches q914Query q914Reply q914QuerySrc q914QueryDst q914ReplySrc q914ReplyDst := by decide +kernel
 
@@ -519,19 +399,9 @@ def q915QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q915ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q915ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 40967⟩
 
-theorem q915_query : ¬ QueryConforms q915Query := by decide +kernel
+theorem q915_query : QueryConforms q915Query := by decide +kernel
 
-theorem q915_query_clauses : queryFailures q915Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q915_query_without_ad_cd : QueryConforms (clearAdCd q915Query) := by decide +kernel
-
-theorem q915_reply : ¬ UdpAnswerConforms q915Query q915Reply := by decide +kernel
-
-theorem q915_reply_clauses : udpAnswerFailures q915Query q915Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q915_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q915Query) (clearAdCd q915Reply) := by decide +kernel
+theorem q915_reply : UdpAnswerConforms q915Query q915Reply := by decide +kernel
 
 theorem q915_match : UdpReplyMatches q915Query q915Reply q915QuerySrc q915QueryDst q915ReplySrc q915ReplyDst := by decide +kernel
 
@@ -552,12 +422,7 @@ def q916QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q916ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q916ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 49189⟩
 
-theorem q916_query : ¬ QueryConforms q916Query := by decide +kernel
-
-theorem q916_query_clauses : queryFailures q916Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q916_query_without_ad_cd : QueryConforms (clearAdCd q916Query) := by decide +kernel
+theorem q916_query : QueryConforms q916Query := by decide +kernel
 
 theorem q916_reply : UdpAnswerConforms q916Query q916Reply := by decide +kernel
 
@@ -583,9 +448,7 @@ def q917ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 44761⟩
 theorem q917_query : ¬ QueryConforms q917Query := by decide +kernel
 
 theorem q917_query_clauses : queryFailures q917Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z), DnsTrace.Clause.queryVersion] := by decide +kernel
-
-theorem q917_query_without_ad_cd : ¬ QueryConforms (clearAdCd q917Query) := by decide +kernel
+    [DnsTrace.Clause.queryVersion] := by decide +kernel
 
 theorem q917_reply : UdpAnswerConforms q917Query q917Reply := by decide +kernel
 
@@ -610,19 +473,9 @@ def q918QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q918ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q918ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 55392⟩
 
-theorem q918_query : ¬ QueryConforms q918Query := by decide +kernel
+theorem q918_query : QueryConforms q918Query := by decide +kernel
 
-theorem q918_query_clauses : queryFailures q918Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q918_query_without_ad_cd : QueryConforms (clearAdCd q918Query) := by decide +kernel
-
-theorem q918_reply : ¬ UdpAnswerConforms q918Query q918Reply := by decide +kernel
-
-theorem q918_reply_clauses : udpAnswerFailures q918Query q918Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q918_reply_without_ad_cd : UdpAnswerConforms (clearAdCd q918Query) (clearAdCd q918Reply) := by decide +kernel
+theorem q918_reply : UdpAnswerConforms q918Query q918Reply := by decide +kernel
 
 theorem q918_match : UdpReplyMatches q918Query q918Reply q918QuerySrc q918QueryDst q918ReplySrc q918ReplyDst := by decide +kernel
 
@@ -638,15 +491,9 @@ def q919Chunks : List (Dir × Bytes) := [
   0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0xd4, 0x00, 0x04, 0xac, 0x42, 0x93, 0xf3, 0x00,
   0x00, 0x29, 0x04, 0xd0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])]
 
-theorem q919_client : ¬ TcpClientConforms q919Chunks := by decide +kernel
+theorem q919_client : TcpClientConforms q919Chunks := by decide +kernel
 
-theorem q919_client_clauses : tcpClientFailures q919Chunks =
-    [(0, DnsTrace.Clause.querySender (DnsTrace.SenderClause.z))] := by decide +kernel
-
-theorem q919_server : ¬ TcpServerConforms q919Chunks := by decide +kernel
-
-theorem q919_server_clauses : tcpServerFailures q919Chunks =
-    [(1, DnsTrace.Clause.replySender (DnsTrace.SenderClause.z))] := by decide +kernel
+theorem q919_server : TcpServerConforms q919Chunks := by decide +kernel
 
 /-- dig 9.20.29 to Quad9 9.9.9.9 over UDP (record 20 by arrival): query `google.com. TXT`, flags rd ad, header rcode 0; reply `google.com. TXT`, flags qr tc rd ra, header rcode 0. -/
 def q920Query : Bytes :=
@@ -665,12 +512,7 @@ def q920QueryDst : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q920ReplySrc : Endpoint := ⟨[0x09, 0x09, 0x09, 0x09], 53⟩
 def q920ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 59269⟩
 
-theorem q920_query : ¬ QueryConforms q920Query := by decide +kernel
-
-theorem q920_query_clauses : queryFailures q920Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem q920_query_without_ad_cd : QueryConforms (clearAdCd q920Query) := by decide +kernel
+theorem q920_query : QueryConforms q920Query := by decide +kernel
 
 theorem q920_reply : UdpAnswerConforms q920Query q920Reply := by decide +kernel
 
@@ -758,10 +600,7 @@ def q921Chunks : List (Dir × Bytes) := [
   0x56, 0x34, 0x6f, 0x42, 0x2d, 0x30, 0x48, 0x66, 0x35, 0x6f, 0x00, 0x00, 0x29, 0x04, 0xd0, 0x00,
   0x00, 0x00, 0x00, 0x00, 0x00])]
 
-theorem q921_client : ¬ TcpClientConforms q921Chunks := by decide +kernel
-
-theorem q921_client_clauses : tcpClientFailures q921Chunks =
-    [(0, DnsTrace.Clause.querySender (DnsTrace.SenderClause.z))] := by decide +kernel
+theorem q921_client : TcpClientConforms q921Chunks := by decide +kernel
 
 theorem q921_server : TcpServerConforms q921Chunks := by decide +kernel
 
