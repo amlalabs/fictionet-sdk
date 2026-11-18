@@ -220,6 +220,57 @@ theorem receive_with_recovery_spec {A R S : Type} (crypto : Aead A) (inst : Stre
 #print axioms deliver_spec
 #print axioms receive_with_recovery_spec
 
+/-- Successful frame processing passes the draft directly to the next frame.
+The retirement at the end of the loop cannot run between these two calls. -/
+theorem frame_walk_continue (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (payload : Slice U8) (now delay : U64) (summary : Summary) (position next : Usize)
+    (more : position < Slice.len payload)
+    (space' : PacketSpace) (streams' : Streams) (peer' : PeerIds) (summary' : Summary)
+    (decoded : read_frame space streams peer payload position ⟨now, delay⟩ summary =
+      ok (.Ok next, space', streams', peer', summary')) :
+    read_frames_in_order_loop space streams peer payload now delay summary position =
+      read_frames_in_order_loop space' streams' peer' payload now delay summary' next := by
+  rw [read_frames_in_order_loop.eq_1]
+  simp [more, decoded]
+
+/-- Retirement happens after the last frame, and only if an ACK was read. -/
+theorem frame_walk_finish (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (payload : Slice U8) (now delay : U64) (summary : Summary) (position : Usize)
+    (done : ¬ position < Slice.len payload) :
+    read_frames_in_order_loop space streams peer payload now delay summary position =
+      if summary.ranges.val = 0 then ok (core.result.Result.Ok summary, space, streams, peer)
+      else (do
+        let retired ← space.retire
+        ok (core.result.Result.Ok summary, retired, streams, peer)) := by
+  rw [read_frames_in_order_loop.eq_1]
+  simp [done]
+
+#print axioms frame_walk_continue
+#print axioms frame_walk_finish
+
+/-- The ring has no packet verdict for a range wholly below its retained
+base. This describes the boundary for late ACKs after retirement. -/
+theorem mark_before_base_spec (space : PacketSpace) (low high : U64) (summary : Summary)
+    (ring : QuicShapeProofs.Ring space) (old : high.val < space.base.val) :
+    space.mark_range low high summary = ok (space, summary) := by
+  obtain ⟨_, _, edge, next⟩ := ring
+  unfold PacketSpace.mark_range
+  by_cases empty : space.len = 0#usize
+  · simp [empty]
+  · have positive : 0 < space.len.val := by
+      have nonempty : space.len.val ≠ 0 := fun h => empty (UScalar.eq_of_val_eq h)
+      omega
+    have lenCast := QuicStreamSend.usize_u64 space.len
+    have fits : space.base.val + (UScalar.cast .U64 space.len).val ≤ U64.max := by scalar_tac
+    obtain ⟨endNumber, advance, endVal⟩ := TableProofs.ok_of_spec (U64.add_spec fits)
+    have subtracts : (1#u64 : U64).val ≤ endNumber.val := by scalar_tac
+    obtain ⟨last, subtracted, _⟩ := TableProofs.ok_of_spec (U64.sub_spec subtracts)
+    have below : high < space.base := by scalar_tac
+    simp only [empty, ↓reduceIte, lift, bind_ok, advance, subtracted, below]
+    split <;> rfl
+
+#print axioms mark_before_base_spec
+
 namespace Witness
 
 def retained (s : PacketSpace) : PacketSpace := { s with

@@ -336,6 +336,11 @@ struct SentStream {
     fin: bool,
 }
 
+struct AckTiming {
+    now_ms: u64,
+    loss_delay_ms: u64,
+}
+
 /// RFC 9000 section 12.3 and RFC 9002 section 2: one packet number space.
 /// Sent packets live in a ring in packet number order: the packet numbered
 /// `base + i` is in row `(head + i) % SENT_SLOTS` for `i < len`, and
@@ -521,6 +526,27 @@ impl PacketSpace {
         loss_delay: u64,
         summary: &mut Summary,
     ) -> Result<usize, Error> {
+        let timing = AckTiming {
+            now_ms: now,
+            loss_delay_ms: loss_delay,
+        };
+        let end = match self.read_ack_frame(streams, payload, at, ecn, &timing, summary) {
+            Ok(end) => end,
+            Err(error) => return Err(error),
+        };
+        self.retire();
+        Ok(end)
+    }
+
+    fn read_ack_frame(
+        &mut self,
+        streams: &mut Streams,
+        payload: &[u8],
+        at: usize,
+        ecn: bool,
+        timing: &AckTiming,
+        summary: &mut Summary,
+    ) -> Result<usize, Error> {
         let (largest, at) = match read_varint(payload, at) {
             Some(v) => v,
             None => return Err(Error::FrameEncoding),
@@ -558,8 +584,7 @@ impl PacketSpace {
         }
         self.note_largest_acked(largest);
         self.acknowledge_fins(streams, summary);
-        self.detect_lost(streams, now, loss_delay, summary);
-        self.retire();
+        self.detect_lost(streams, timing.now_ms, timing.loss_delay_ms, summary);
         Ok(frame_end)
     }
 
@@ -1502,8 +1527,7 @@ fn read_frame(
     peer: &mut PeerIds,
     payload: &[u8],
     at: usize,
-    now: u64,
-    loss_delay: u64,
+    timing: &AckTiming,
     summary: &mut Summary,
 ) -> Result<usize, Error> {
     let kind = payload[at];
@@ -1512,10 +1536,10 @@ fn read_frame(
         return Ok(after);
     }
     if kind == 0x02 {
-        return space.read_ack(streams, payload, after, false, now, loss_delay, summary);
+        return space.read_ack_frame(streams, payload, after, false, timing, summary);
     }
     if kind == 0x03 {
-        return space.read_ack(streams, payload, after, true, now, loss_delay, summary);
+        return space.read_ack_frame(streams, payload, after, true, timing, summary);
     }
     summary.eliciting = true;
     if kind == 0x01 {
@@ -1592,22 +1616,22 @@ fn read_frames_in_order(
     now: u64,
     loss_delay: u64,
 ) -> Result<Summary, Error> {
+    let timing = AckTiming {
+        now_ms: now,
+        loss_delay_ms: loss_delay,
+    };
     let mut summary = Summary::new();
     let mut at = 0;
     while at < payload.len() {
-        at = match read_frame(
-            space,
-            streams,
-            peer,
-            payload,
-            at,
-            now,
-            loss_delay,
-            &mut summary,
-        ) {
+        at = match read_frame(space, streams, peer, payload, at, &timing, &mut summary) {
             Ok(next) => next,
             Err(e) => return Err(e),
         };
+    }
+    // A later ACK frame in this packet can still settle a packet that an
+    // earlier frame declared lost. Retire only once the frame sequence ends.
+    if summary.ranges != 0 {
+        space.retire();
     }
     Ok(summary)
 }
