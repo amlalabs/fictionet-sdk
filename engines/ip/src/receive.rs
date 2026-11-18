@@ -154,7 +154,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// RFC 1122 3.2.2: whether an error about the datagram `d` may be sent
     /// (`IpSpec.mayReport4`).
-    fn may_report4(&self, d: &[u8], ihl: usize, link: LinkCast) -> bool {
+    pub(crate) fn may_report4(&self, d: &[u8], ihl: usize, link: LinkCast) -> bool {
         let protocol = byte_at(d, 9);
         let kind = byte_at(d, ihl);
         let error = (kind == 3) | (kind == 4) | (kind == 5) | (kind == 11) | (kind == 12);
@@ -273,17 +273,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             if route_open4(p, ihl) {
                 return self.refuse4(packet, total, ihl, link, 3, 5, 0);
             }
-            // Not taken yet: fragments with options (`zero4of` keeps the
-            // whole first header) and an Echo with options (`echoOptions4`).
-            if flags & 0x3fff != 0 {
-                return false;
-            }
-            if (p[9] == 1) & (total > ihl) & (byte_at(p, ihl) == 8) {
+            // Not taken yet: an Echo with options (`echoOptions4`).
+            if (flags & 0x3fff == 0) & (p[9] == 1) & (total > ihl) & (byte_at(p, ihl) == 8) {
                 return false;
             }
         }
         if flags & 0x3fff != 0 {
-            return self.fragment4(packet, total, link);
+            return self.fragment4(packet, ihl, total, link);
         }
         if p[9] == 1 {
             if self.too_big_missing4(&p[ihl..total]) {
