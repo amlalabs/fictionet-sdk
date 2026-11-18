@@ -186,6 +186,20 @@ theorem accepts_at_notAfter :
     simp [targetExplicit, Parsed.HasV, Parsed.Has, Parsed.pairs, Parsed.extensions, Parsed.tbs,
       leaf, initialState, config, candidate, Candidate.certificates]
 
+/-- The TLS contract is satisfiable: a one-certificate client path,
+presented as the exact DER of its leaf, authenticates against a store
+holding its issuer's key. -/
+theorem tls_client_authenticated :
+    ∃ (policy : Config) (store : TlsCertificate.TrustStore) (time : DateTime) (entries : List Bytes)
+      (result : Result), TlsCertificate.Authenticated policy store time .client entries result := by
+  obtain ⟨result, ok, _⟩ := accepts_at_notAfter
+  have noExtensions (v : ExtValue) : ¬ leaf.HasV v := by
+    rintro ⟨_, _, member, _⟩
+    simp [Parsed.pairs, leaf] at member
+  refine ⟨config, ⟨[anchor], []⟩, day 2, [leaf.encode], result, anchor, candidate,
+    ⟨List.mem_singleton_self _, [], rfl, rfl, by simp [candidate]⟩, validate_ok_iff.mp ok, trivial,
+    fun bs has => absurd has (noExtensions _), fun purposes has => absurd has (noExtensions _)⟩
+
 theorem revoked_certificate_rejected :
     let revoked := { config with revocation := .requireGood (fun _ _ _ _ => .revoked) }
     checkCertificate revoked (day 2) (initialState config anchor candidate) leaf true [] =
