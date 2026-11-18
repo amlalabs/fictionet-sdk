@@ -241,17 +241,23 @@ theorem work_bound (t : Tcb) (c : Choice) (time : Tick) (e : Event)
 
 /-- `u` holds no more deferred segments than `t`, and a batch pending in
 `u` was pending in `t`: the engine's own work never defers a segment or
-starts a batch (RFC 9293 section 3.10.7.4 defers only for arrivals). -/
+starts a batch (RFC 9293 section 3.10.7.4 defers only for arrivals).
+Also the frame every event's core keeps: the clock (only `step`'s
+`advance` moves it), the timer slack that `Allowed` reads, and the
+delivery limit the machine promises its application. -/
 def Tcb.Calm (t u : Tcb) : Prop :=
   u.deferredSegments.length ≤ t.deferredSegments.length ∧
-    (u.batchPending = true → t.batchPending = true)
+    (u.batchPending = true → t.batchPending = true) ∧
+    u.now = t.now ∧ u.timerSlack = t.timerSlack ∧ u.deliveryLimit = t.deliveryLimit
 
 theorem Tcb.Calm.same {t u : Tcb} (d : u.deferredSegments = t.deferredSegments)
-    (b : u.batchPending = t.batchPending) : Tcb.Calm t u :=
-  ⟨by rw [d], by rw [b]; exact id⟩
+    (b : u.batchPending = t.batchPending) (n : u.now = t.now := by rfl)
+    (s : u.timerSlack = t.timerSlack := by rfl)
+    (l : u.deliveryLimit = t.deliveryLimit := by rfl) : Tcb.Calm t u :=
+  ⟨by rw [d], by rw [b]; exact id, n, s, l⟩
 
 theorem flush_calm (t : Tcb) (s : State) : Tcb.Calm t (flush t s) :=
-  ⟨by simp [flush], by simp [flush]⟩
+  ⟨by simp [flush], by simp [flush], rfl, rfl, rfl⟩
 
 theorem sendFin_calm (t : Tcb) : Tcb.Calm t (sendFin t).1 := by
   unfold sendFin
@@ -298,10 +304,11 @@ theorem poll_calm (t : Tcb) (c : Choice) : Tcb.Calm t (poll t c).1 := by
   · dsimp only
     exact dispatch_calm _ _ _
 
-/-- The engine's own work at any time is calm. -/
+/-- The engine's own work at any time defers nothing and starts no batch. -/
 theorem step_own_calm (t : Tcb) (c : Choice) (time : Tick) (e : Event)
     (own : e = .poll ∨ (∃ n, e = .dispatch n) ∨ e = .deliver) :
-    Tcb.Calm t (step t c time e).1 := by
+    (step t c time e).1.deferredSegments.length ≤ t.deferredSegments.length ∧
+      ((step t c time e).1.batchPending = true → t.batchPending = true) := by
   have core : Tcb.Calm (advance t time) (if quietBlocked (advance t time) e
       then (advance t time, [], false) else stepCore (advance t time) c e).1 := by
     split
@@ -318,7 +325,7 @@ theorem step_own_calm (t : Tcb) (c : Choice) (time : Tick) (e : Event)
     exact core.1
   · show (finalize _ _ _ _ _).1.batchPending = true → _
     rw [b]
-    exact core.2
+    exact core.2.1
 
 /-- With no saved TIME-WAIT TCB, queueing a result keeps its TCB. -/
 theorem enqueue_tcb_clear (before : Engine) (result : Tcb × List Effect)
