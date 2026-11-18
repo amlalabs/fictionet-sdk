@@ -12,7 +12,7 @@ deriving instance DecidableEq for Item
 def nextHost (ep : Side) (h : TcpSpec.Host) : TcpCall → TcpSpec.Host
   | .step _ t => t
   | .receive i ch => h.receive i (iss ep) ch
-  | .write id bs ch => h.command id (.write bs false) (iss ep) ch
+  | .write id span ch => h.command id (.write span false) (iss ep) ch
   | .transmit _ => { h with ipQueue := h.ipQueue.drop 1 }
   | .read _ => { h with userQueue := h.userQueue.drop 1 }
 

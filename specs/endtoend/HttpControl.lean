@@ -74,13 +74,12 @@ def command (ep : Side) (id : Nat) (op : UserOp) : Program Unit := do
   let h := w.hosts ep
   if ready : h.connections.all (fun c => !c.engine.tcb.batchPending) = true then
     let admin (op : UserOp) (user : TcpSpec.commandEvent op.event = true)
-        (localOnly : ∀ bs urgent, op.event ≠ TcpSpec.Event.write bs urgent) :=
+        (localOnly : ∀ span urgent, op.event ≠ TcpSpec.Event.write span urgent) :=
       let next := h.command id op.event (iss ep) {}
       w.tcp ep (.step h next) next ⟨rfl, rfl, command_step ep h id op ready⟩
         (.inr (.inl ⟨id,op.event,{},user,localOnly,rfl⟩))
     match op with
-    | .write bs => set (w.tcp ep (.write id bs {}) _ ⟨rfl, command_step ep h id (.write bs) ready⟩)
-    | .read n => set (admin (.read n) rfl (by simp [UserOp.event]))
+    | .write span => set (w.tcp ep (.write id span {}) _ ⟨rfl, command_step ep h id (.write span) ready⟩)
     | .dispatch n => set (admin (.dispatch n) rfl (by simp [UserOp.event]))
     | .deliver => set (admin .deliver rfl (by simp [UserOp.event]))
     | .close => set (admin .close rfl (by simp [UserOp.event]))
@@ -92,16 +91,17 @@ def pull (ep : Side) : Program (Option (Nat × Effect)) := do
   set (w.tcp ep (.read h.userQueue.head?) { h with userQueue := h.userQueue.drop 1 } ⟨rfl,rfl⟩)
   return h.userQueue.head?
 
-/-- Drain housekeeping until this socket's next data indication. A different
-data indication or an empty FIFO makes the schedule fail. -/
-def readData (ep : Side) (id : Nat) : Nat → Program Bytes
+/-- Drain housekeeping until this socket's next data indication, the owned
+range TCP delivered. A different data indication or an empty FIFO makes the
+schedule fail. -/
+def readData (ep : Side) (id : Nat) : Nat → Program HttpSpec.ByteStream.Range
   | 0 => failure
   | fuel + 1 => do
     let some (n, effect) ← pull ep | failure
     match effect with
-    | .data bs => if n = id then return bs else failure
+    | .data r => if n = id then return r else failure
     | .endOfStream | .closed => if n ≠ id then readData ep id fuel else failure
-    | .established | .ok | .queued | .writable _ => readData ep id fuel
+    | .established | .ok => readData ep id fuel
     | _ => failure
 
 /-- Discovery requests and ACK advice carry no wire segment. Poll them in FIFO
@@ -174,8 +174,13 @@ def connect (id : Nat) (port : UInt16) : Program Unit := do
 
 def streamCfg : ByteStream.Service.Config := ⟨⟨1,128,128,128⟩,⟨1,128,128,128⟩⟩
 
-def transfer (ep : Side) (id ident : Nat) (bs : Bytes) : Program (SentFrame × Bytes) := do
-  command ep id (.write bs)
+/-- The writer's owned range crosses to TCP whole; the receiving TCP
+delivers the segment's octets as one owned range, within its delivery
+limit, without a read grant. -/
+def transfer (ep : Side) (id ident : Nat) (r : HttpSpec.ByteStream.Range) :
+    Program (SentFrame × HttpSpec.ByteStream.Range) := do
+  let bs := r.bytes
+  command ep id (.write r)
   command ep id (.dispatch bs.length)
   let f ← cross ep ident
   guard (f.segment.data == bs)
@@ -183,12 +188,11 @@ def transfer (ep : Side) (id ident : Nat) (bs : Bytes) : Program (SentFrame × B
   let w ← get
   let some conn := (w.hosts dst).connections.find? (fun c => c.name == id) | failure
   guard (hasRoom streamCfg {} && bs.length ≤ streamCfg.recv.segment &&
-    bs.length ≤ streamCfg.recv.backing && conn.engine.tcb.readCredit == 0 &&
-    bs.length ≤ conn.engine.tcb.ready.length)
-  command dst id (.read bs.length)
+    bs.length ≤ streamCfg.recv.backing && bs.length ≤ conn.engine.tcb.deliveryLimit.toNat &&
+    bs.length = conn.engine.tcb.ready.length)
   command dst id .deliver
   let read ← readData dst id 32
-  guard (read == f.segment.data)
+  guard (read.bytes == f.segment.data)
   return (f, read)
 
 def handshake : Bool := ((setupLink .agent *> setupLink .server *> connect 0 50000).run empty).isSome
@@ -197,7 +201,7 @@ set_option maxRecDepth 8192 in
 theorem handshake_established : handshake = true := by decide +kernel
 
 def streamPair (ep : Side) (id : Nat) (r : HttpSpec.ByteStream.Range)
-    (sending : Bool) : Program Bytes := do
+    (sending : Bool) : Program HttpSpec.ByteStream.Range := do
   let offer : ByteStream.Service.Input := if sending then .submit (.write r) else .receive (.data r)
   let (admission, held) := ByteStream.Service.call streamCfg {} offer
   let drain : ByteStream.Service.Input := if sending then .transmit else .pull
@@ -206,7 +210,7 @@ def streamPair (ep : Side) (id : Nat) (r : HttpSpec.ByteStream.Range)
   modify fun w => (w.note (.stream ep id offer admission) (fun _ => rfl)).note
     (.stream ep id drain out) (fun _ => rfl)
   match out with
-  | .wire (some (.data got)) | .event (some (.data got)) => return got.bytes
+  | .wire (some (.data got)) | .event (some (.data got)) => return got
   | _ => failure
 
 def drainAcks (ep : Side) : Nat → Program Unit
@@ -227,9 +231,9 @@ structure Passage where
 def pass (ep : Side) (id ident : Nat) (bytes : Bytes) : Program Passage := do
   let fromWriter ← streamPair ep id ⟨bytes,bytes.length⟩ true
   let (flight, read) ← transfer ep id ident fromWriter
-  let toReader ← streamPair (peer ep) id ⟨read,read.length⟩ false
+  let toReader ← streamPair (peer ep) id read false
   drainAcks (peer ep) 6
-  return ⟨flight,toReader⟩
+  return ⟨flight,toReader.bytes⟩
 
 structure ExchangeWire where
   request : Passage

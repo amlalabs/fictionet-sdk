@@ -34,9 +34,13 @@ are total on `UdpSpec.Delivery` and `TcpSpec.Effect`):
   each connection name, the octets TCP delivered and DNS has not read, the
   writes TCP has not accepted, the open it made and the admission it
   granted. `dns_accepts_tcp`: every input it hands DNS is one the engine
-  accepts. `refused_write_kept`, `refused_write_retried`: a SEND that TCP
-  refuses for lack of buffer room keeps the connection and is offered again,
-  the same octets once. `pipelined_frames_after_backpressure`: two frames in
+  accepts. A SEND hands TCP the write as an owned range (`ownedRange`);
+  TCP accepts it by taking that range, with no answer
+  (`tcp_room_accepts`), or refuses it for lack of send-buffer room and
+  leaves it with the adapter (`tcp_full_refuses`). `refused_write_kept`,
+  `refused_write_retried`: a refused SEND keeps the connection and is
+  offered again when TCP has room for it, the same octets once.
+  `pipelined_frames_after_backpressure`: two frames in
   one delivery wait through a zero-room poll and reach DNS in order.
   `admit_accepts`, `admit_refuses`, `reserved_established`,
   `reservation_returned`: passive opens. `observations_agree`: the frames
@@ -183,6 +187,16 @@ theorem udpSend_some {l r : Endpoint} (hl : Endpoint.Valid l) (hr : Endpoint.Val
     by simp only [udpSend, hla, hra], bytes_octets out, rfl, rfl, ?_, hra'⟩
   simp only [Option.map_some, hla']
 
+/-- A DNS write as the owned range a SEND hands TCP. The adapter holds each
+write in its own buffer of exactly the write's size. -/
+def ownedRange (b : Bytes) : ByteStream.Service.Range := ⟨b, b.length⟩
+
+/-- TCP's send buffer has room for `b` beside the unsent and the
+unacknowledged octets (RFC 9293 section 3.9.1.2, the condition of
+`TcpSpec.stepCore`'s `.write`). -/
+def SendRoom (t : TcpSpec.Tcb) (b : Bytes) : Prop :=
+  t.unsent.length + (t.sndNext - t.sndUna).toNat + b.length ≤ t.sendCapacity
+
 /-- A call on TCP's application interface (RFC 9293 section 3.9.1). -/
 inductive TcpCall where
   /-- Active OPEN from a local socket to a remote one. -/
@@ -278,14 +292,15 @@ theorem tcp_takes_call (src : TcpSpec.IssSource) (h : TcpSpec.Host) (fresh : Nat
     TcpSpec.HostStep src h
       (match call with
       | .connect binding => h.open fresh binding true config src choice
-      | .write key out => h.command key (.write out false) src choice
+      | .write key out => h.command key (.write (ownedRange out) false) src choice
       | .close key => h.command key .close src choice
       | .accept key => h.command key (.accept iss) src choice
       | .reject key => h.command key .reject src choice) := by
   cases call with
   | connect binding => exact .open h fresh binding true config choice settings allowed
   | write key out =>
-    exact .command h key (.write out false) choice rfl hchoice (fun _ _ _ => True.intro)
+    exact .command h key (.write (ownedRange out) false) choice rfl hchoice
+      (fun _ _ _ => True.intro)
       (fun c member => .inl (batch c member))
   | close key =>
     exact .command h key .close choice rfl hchoice (fun _ _ _ => True.intro)
@@ -296,6 +311,32 @@ theorem tcp_takes_call (src : TcpSpec.IssSource) (h : TcpSpec.Host) (fresh : Nat
   | reject key =>
     exact .command h key .reject choice rfl hchoice (fun _ _ _ => True.intro)
       (fun c member => .inl (batch c member))
+
+/-- TCP accepts a DNS write by taking its owned range: on a connection that
+takes SENDs, a nonempty write with send-buffer room is queued exactly, and
+TCP answers nothing (RFC 9293 section 3.9.1.2, immediate local
+acceptance). -/
+theorem tcp_room_accepts (t : TcpSpec.Tcb) (choice : TcpSpec.Choice) (out : Bytes)
+    (nonempty : out ≠ []) (writable : TcpSpec.writable t.state)
+    (notClosing : t.closeQueued = false) (room : SendRoom t out) :
+    TcpSpec.stepCore t choice (.write (ownedRange out) false) =
+      ({ t with unsent := t.unsent ++ out }, [], false) := by
+  have state : ¬(t.state = .listen ∨ t.state = .pending) := by
+    cases h : t.state <;> simp_all [TcpSpec.writable]
+  unfold SendRoom at room
+  simp [TcpSpec.stepCore, ownedRange, state, writable, notClosing, nonempty, room]
+
+/-- Without send-buffer room TCP refuses the write with `error resources`
+and changes nothing: the range stays with the adapter. -/
+theorem tcp_full_refuses (t : TcpSpec.Tcb) (choice : TcpSpec.Choice) (out : Bytes)
+    (nonempty : out ≠ []) (writable : TcpSpec.writable t.state)
+    (notClosing : t.closeQueued = false) (full : ¬ SendRoom t out) :
+    TcpSpec.stepCore t choice (.write (ownedRange out) false) =
+      (t, [.error .resources], false) := by
+  have state : ¬(t.state = .listen ∨ t.state = .pending) := by
+    cases h : t.state <;> simp_all [TcpSpec.writable]
+  unfold SendRoom at full
+  simp [TcpSpec.stepCore, ownedRange, state, writable, notClosing, nonempty, full]
 
 /-! ## Up: what each output of the layers below becomes -/
 
@@ -363,15 +404,19 @@ asynchronous effects on each connection name. The adapter keeps, for each
 name, what DNS needs across those effects, and it is the only place a TCP
 effect becomes a DNS input.
 * `unread`: the octets TCP delivered that DNS has not read as frames. TCP
-  has handed them over, so the adapter owns them. A poll reads one complete
+  delivers owned ranges (`data`), so the adapter owns them. A poll reads one complete
   frame, and only while DNS has room (`linkSlots`). Complete pipelined
   frames wait here through a zero-room interval and are read on a later
   poll, also after the peer's end of stream (RFC 7766 section 6.2.1.1).
-* `writes`: DNS writes TCP has not accepted, oldest first. TCP refuses a
-  SEND that does not fit its send buffer with `error resources` and keeps
-  the connection (`TcpSpec.stepCore`, `.write`). The adapter keeps the
-  refused write at the head and offers the same octets again when TCP
-  reports room (`writable`). Only TCP's answer to the write decides the
+* `writes`: DNS writes TCP has not accepted, oldest first, each an owned
+  range the adapter holds. A SEND transfers the head range to TCP. TCP
+  accepts it by taking it, with an empty answer, and refuses a SEND that
+  does not fit its send buffer with `error resources`, keeping the
+  connection (`TcpSpec.stepCore`, `.write`). TCP sends no notice when room
+  returns; the adapter is offered `sendRoom` when TCP's send buffer has
+  room for the head write (`SendRoom`), and then offers the same octets
+  again. At most one SEND is outstanding, so one range at a time crosses
+  to TCP. Only TCP's answer to the write decides the
   write's outcome. Transport termination is TCP's `reset` or `closed`; TCP
   sends one of them with every asynchronous error.
 * `client`: the adapter made the open. A failed or ended open becomes
@@ -417,8 +462,11 @@ structure Link where
 
 /-- What happens on one connection name. -/
 inductive LinkEvent where
-  /-- TCP's answer to the SEND of the head write: `queued` or an error. -/
-  | writeAnswer (effect : TcpSpec.Effect)
+  /-- TCP's answer to the SEND of the head write: empty when TCP took the
+  range, or an error. -/
+  | writeAnswer (answer : List TcpSpec.Effect)
+  /-- TCP's send buffer has room for the head write (`SendRoom`). -/
+  | sendRoom
   /-- TCP's answer to the active OPEN. -/
   | openAnswer (effect : TcpSpec.Effect)
   /-- An effect TCP reports on the name outside a call's answer. -/
@@ -464,6 +512,32 @@ def Link.lost (k : Link) : List Input :=
 
 def Link.finish (k : Link) : Link := { k with ended := true, reserved := false }
 
+/-- TCP's answer to the SEND of the head write. An empty answer is TCP
+taking the range: the head write is accepted, and the next waiting write
+is sent, or the CLOSE that waited for the writes. `error resources` keeps
+the write for a retry; any other error ends the name. -/
+def Link.answer (k : Link) : List TcpSpec.Effect → Link × List Input × List TcpCall
+  | [] =>
+    match k.writes with
+    | h :: t =>
+      if k.ended = false then
+        match t with
+        | h' :: _ =>
+          ({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }, [],
+            [.write k.key h'])
+        | [] =>
+          if k.closing = true then
+            (({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }).finish,
+              [], [.close k.key])
+          else ({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }, [], [])
+      else (k, [], [])
+    | [] => (k, [], [])
+  | [.error .resources] =>
+    (if k.ended = false ∧ k.writes ≠ [] then { k with blocked := true } else k, [], [])
+  | [.error _] =>
+    if k.ended = false then (k.finish, k.lost, []) else (k, [], [])
+  | _ => (k, [], [])
+
 open Classical in
 /-- One event on one name: the next state of the name, the inputs DNS gets
 and the calls TCP gets. `s` is the DNS state, `reserved` the units all
@@ -488,9 +562,9 @@ noncomputable def Link.step (cfg : Config) (host : Host) (s : State) (reserved :
         ({ k with up := true, reserved := false }, [.established (k.connection s)], [])
       else (k.finish, k.lost, [.close k.key])
     else (k, [], [])
-  | .effect (.data octets) =>
+  | .effect (.data span) =>
     if k.ended = false then
-      ({ k with unread := k.unread ++ octets, received := k.received ++ octets }, [], [])
+      ({ k with unread := k.unread ++ span.bytes, received := k.received ++ span.bytes }, [], [])
     else (k, [], [])
   | .effect .endOfStream =>
     (if k.ended = false then { k with eof := true } else k, [], [])
@@ -498,34 +572,15 @@ noncomputable def Link.step (cfg : Config) (host : Host) (s : State) (reserved :
     if k.ended = false then (k.finish, k.lost, []) else (k, [], [])
   | .effect .closed =>
     if k.ended = false then (k.finish, k.lost, []) else (k, [], [])
-  | .effect (.writable _) =>
+  | .effect _ => (k, [], [])
+  | .sendRoom =>
     match k.writes with
     | h :: _ =>
       if k.ended = false ∧ k.blocked = true then
         ({ k with blocked := false }, [], [.write k.key h])
       else (k, [], [])
     | [] => (k, [], [])
-  | .effect _ => (k, [], [])
-  | .writeAnswer .queued =>
-    match k.writes with
-    | h :: t =>
-      if k.ended = false then
-        match t with
-        | h' :: _ =>
-          ({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }, [],
-            [.write k.key h'])
-        | [] =>
-          if k.closing = true then
-            (({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }).finish,
-              [], [.close k.key])
-          else ({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }, [], [])
-      else (k, [], [])
-    | [] => (k, [], [])
-  | .writeAnswer (.error .resources) =>
-    (if k.ended = false ∧ k.writes ≠ [] then { k with blocked := true } else k, [], [])
-  | .writeAnswer (.error _) =>
-    if k.ended = false then (k.finish, k.lost, []) else (k, [], [])
-  | .writeAnswer _ => (k, [], [])
+  | .writeAnswer answer => k.answer answer
   | .openAnswer (.error _) =>
     if k.ended = false ∧ k.up = false then (k.finish, k.lost, []) else (k, [], [])
   | .openAnswer _ => (k, [], [])
@@ -611,16 +666,15 @@ theorem step_inputs_below {cfg : Config} {host : Host}
       | exact absurd hi List.not_mem_nil
       | exact lost_below cfg s k hi
       | rwa [List.mem_singleton.mp hi]
-  | writeAnswer e =>
-    cases e
-    case error r =>
-      cases r <;> simp only [Link.step] at hi <;> repeat' (split at hi)
-      all_goals first
-        | exact absurd hi List.not_mem_nil
-        | exact lost_below cfg s k hi
-    all_goals
-      simp only [Link.step] at hi
-      repeat' (split at hi)
+  | writeAnswer a =>
+    simp only [Link.step, Link.answer] at hi
+    repeat' (split at hi)
+    all_goals first
+      | exact absurd hi List.not_mem_nil
+      | exact lost_below cfg s k hi
+  | sendRoom =>
+    simp only [Link.step] at hi
+    repeat' (split at hi)
     all_goals exact absurd hi List.not_mem_nil
   | openAnswer e =>
     cases e <;> simp only [Link.step] at hi <;> repeat' (split at hi)
@@ -643,7 +697,7 @@ macro_rules
       (cases $ev:ident;
        all_goals (first | (rename_i e; cases (e : TcpSpec.Effect)) | skip);
        all_goals (first | (rename_i r; cases (r : TcpSpec.Error)) | skip);
-       all_goals simp only [Link.step];
+       all_goals simp only [Link.step, Link.answer];
        all_goals repeat' split))
 
 theorem lost_length (k : Link) : k.lost.length ≤ 1 := by
@@ -722,21 +776,41 @@ the DNS connection, its held questions and its queued replies are as they
 were, and the adapter keeps the connection and every waiting write. -/
 theorem refused_write_kept (cfg : Config) (host : Host) (s : State) (reserved : Nat)
     (k : Link) (hk : k.ended = false) (hw : k.writes ≠ []) :
-    k.step cfg host s reserved (.writeAnswer (.error .resources)) =
+    k.step cfg host s reserved (.writeAnswer [.error .resources]) =
       ({ k with blocked := true }, [], []) := by
-  simp [Link.step, hk, hw]
+  simp [Link.step, Link.answer, hk, hw]
 
-/-- The refused write is offered again, the same octets, when TCP reports
-room, and it is accepted once: TCP's `queued` moves exactly those octets
-from the waiting writes to the accepted ones. -/
+/-- The refused write is offered again, the same octets, when TCP has room
+for it, and it is accepted once: TCP taking the range (an empty answer)
+moves exactly those octets from the waiting writes to the accepted ones. -/
 theorem refused_write_retried (cfg : Config) (host : Host) (k : Link) (hk : k.ended = false)
     (hc : k.closing = false) (out : Bytes) (hw : k.writes = [out])
-    (s₀ s₁ s₂ : State) (r₀ r₁ r₂ more : Nat) :
-    k.run cfg host [(s₀, r₀, .writeAnswer (.error .resources)),
-        (s₁, r₁, .effect (.writable more)), (s₂, r₂, .writeAnswer .queued)] =
+    (s₀ s₁ s₂ : State) (r₀ r₁ r₂ : Nat) :
+    k.run cfg host [(s₀, r₀, .writeAnswer [.error .resources]),
+        (s₁, r₁, .sendRoom), (s₂, r₂, .writeAnswer [])] =
       ({ k with writes := [], blocked := false, accepted := k.accepted ++ [out] }, [],
         [.write k.key out]) := by
-  simp [Link.run, Link.step, hk, hw, hc]
+  simp [Link.run, Link.step, Link.answer, hk, hw, hc]
+
+/-- The same run against TCP itself: the adapter's SEND of `out` is refused
+by a TCP without send-buffer room and changes nothing there; once TCP has
+room, the repeated SEND queues exactly `out` in TCP, and TCP's answers,
+fed back to the adapter, move `out` to the accepted writes, once. -/
+theorem refused_write_retried_tcp (cfg : Config) (host : Host) (k : Link)
+    (hk : k.ended = false) (hc : k.closing = false) (out : Bytes) (hw : k.writes = [out])
+    (nonempty : out ≠ []) (t₀ t₁ : TcpSpec.Tcb) (c₀ c₁ : TcpSpec.Choice)
+    (w₀ : TcpSpec.writable t₀.state) (n₀ : t₀.closeQueued = false) (full : ¬ SendRoom t₀ out)
+    (w₁ : TcpSpec.writable t₁.state) (n₁ : t₁.closeQueued = false) (room : SendRoom t₁ out)
+    (s₀ s₁ s₂ : State) (r₀ r₁ r₂ : Nat) :
+    (TcpSpec.stepCore t₀ c₀ (.write (ownedRange out) false)).1 = t₀ ∧
+    (TcpSpec.stepCore t₁ c₁ (.write (ownedRange out) false)).1.unsent = t₁.unsent ++ out ∧
+    k.run cfg host [(s₀, r₀, .writeAnswer (TcpSpec.stepCore t₀ c₀ (.write (ownedRange out) false)).2.1),
+        (s₁, r₁, .sendRoom),
+        (s₂, r₂, .writeAnswer (TcpSpec.stepCore t₁ c₁ (.write (ownedRange out) false)).2.1)] =
+      ({ k with writes := [], blocked := false, accepted := k.accepted ++ [out] }, [],
+        [.write k.key out]) := by
+  rw [tcp_full_refuses t₀ c₀ out nonempty w₀ n₀ full, tcp_room_accepts t₁ c₁ out nonempty w₁ n₁ room]
+  exact ⟨rfl, rfl, refused_write_retried cfg host k hk hc out hw s₀ s₁ s₂ r₀ r₁ r₂⟩
 
 /-- Every write the adapter has seen is accepted by TCP or still waiting,
 in the order DNS wrote it. -/
@@ -857,7 +931,7 @@ theorem step_reads (cfg : Config) (host : Host) (s : State) (reserved : Nat) (k 
   link_cases ev
   all_goals first
     | (refine ⟨?_, Or.inl ⟨?_, ?_, ?_, ?_⟩⟩ <;> first | trivial | exact lost_isRead k)
-    | (refine ⟨?_, Or.inr (Or.inl ⟨‹List UInt8›, ?_, ?_, ?_, ?_⟩)⟩ <;> trivial)
+    | (refine ⟨?_, Or.inr (Or.inl ⟨_, rfl, rfl, ?_, ?_⟩)⟩ <;> trivial)
     | (refine ⟨?_, Or.inr (Or.inr ⟨_, _, ‹_›, ‹_›, ?_, ?_, ?_, ?_⟩)⟩ <;> trivial)
 
 /-- The frames handed to DNS, then the frames still unread, are exactly the
@@ -967,7 +1041,7 @@ theorem pipelined_frames_after_backpressure (cfg : Config) (host : Host) (k : Li
     (full : linkSlots cfg s₀ r₀ = 0) (room₁ : 0 < linkSlots cfg s₁ r₁)
     (room₂ : 0 < linkSlots cfg s₂ r₂) :
     let run := k.run cfg host
-      [(s₀, r₀, .effect (.data (Dns.tcpFrame b₁ ++ Dns.tcpFrame b₂))),
+      [(s₀, r₀, .effect (.data (ownedRange (Dns.tcpFrame b₁ ++ Dns.tcpFrame b₂)))),
        (s₀, r₀, .effect .endOfStream), (s₀, r₀, .poll), (s₁, r₁, .poll), (s₂, r₂, .poll)]
     run.2.1 = [host.deliver (.tcp k.key) b₁, host.deliver (.tcp k.key) b₂] ∧ run.2.2 = [] ∧
       run.1.unread = [] ∧ run.1.framed = k.framed ++ [b₁, b₂] ∧ run.1.ended = false := by
@@ -975,7 +1049,7 @@ theorem pipelined_frames_after_backpressure (cfg : Config) (host : Host) (k : Li
   have f₁ := readFrame_tcpFrame h₁ (Dns.tcpFrame b₂)
   have f₂ := readFrame_tcpFrame h₂ []
   rw [List.append_nil] at f₂
-  simp [run, Link.run, Link.step, hk, hup, hu, f₁, f₂, full, room₁, room₂]
+  simp [run, Link.run, Link.step, ownedRange, hk, hup, hu, f₁, f₂, full, room₁, room₂]
 
 /-! ### Passive opens: admission and its reservation -/
 
@@ -1031,6 +1105,9 @@ theorem reservation_returned (cfg : Config) (host : Host) (s : State) (reserved 
 #print axioms step_connectFailed
 #print axioms refused_write_kept
 #print axioms refused_write_retried
+#print axioms refused_write_retried_tcp
+#print axioms tcp_room_accepts
+#print axioms tcp_full_refuses
 #print axioms observations_agree
 #print axioms pipelined_frames_after_backpressure
 #print axioms admit_accepts

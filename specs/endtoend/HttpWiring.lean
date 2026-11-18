@@ -89,15 +89,22 @@ def ipInput (ep : Side) : IpSpec.Message → List Transfer
     unobserved write, packet reception or FIFO drain. -/
 def LocalTcp (src : TcpSpec.IssSource) (s t : TcpSpec.Host) : Prop :=
   (∃ id bind active cfg ch, t = s.open id bind active cfg src ch) ∨
-  (∃ id e ch, TcpSpec.commandEvent e = true ∧ (∀ bs urgent, e ≠ TcpSpec.Event.write bs urgent) ∧ t = s.command id e src ch) ∨
+  (∃ id e ch, TcpSpec.commandEvent e = true ∧ (∀ span urgent, e ≠ TcpSpec.Event.write span urgent) ∧ t = s.command id e src ch) ∨
   (∃ ms after, TcpSpec.AdvanceConnections (s.now + ms) s.connections after ∧
     t = after.foldl TcpSpec.Host.collect { s with
       connections := []
       now := s.now + ms
       listeners := s.listeners.map (fun l => { l with tcb := TcpSpec.advance l.tcb (s.now + ms) }) })
 
-/-- Passing a write transfers the offered prefix only when TCP queued it. A
-    resource refusal retains that prefix, including when it is offered again.
+/-- TCP refused a write on `id`: the call put an error for `id` in the
+    user FIFO. TCP accepts a write by taking its range, with no answer. -/
+def refusedWrite (id : Nat) (before after : TcpSpec.Host) : Bool :=
+  (after.userQueue.drop before.userQueue.length).any fun
+    | (n, .error _) => n == id
+    | _ => false
+
+/-- Passing a write transfers the offered range only when TCP took it. A
+    refusal retains that range, including when it is offered again.
     Agent-originated frames may also be supplied by its raw capture boundary. -/
 def transfers (iss : Side → TcpSpec.IssSource) (before after : Side → TcpSpec.Host) : Call → List Transfer
   | .ingress frames => [.put .captured ((frames.filterMap (ipv4Envelope .server)).map Item.packet)]
@@ -115,10 +122,11 @@ def transfers (iss : Side → TcpSpec.IssSource) (before after : Side → TcpSpe
   | .tcp ep (.step s t) => [.check (LocalTcp (iss ep) s t)]
   | .tcp ep (.transmit (some (.send o))) => [.put (.transmitted ep) [.outgoing o]]
   | .tcp ep (.receive i _) => [.offer (.toTcp ep) [.incoming i] []]
-  | .tcp ep (.read (some (id,.data bs))) => [.put (.toStream ep id) (bs.map Item.octet)]
-  | .tcp ep (.write id bs _) =>
-    let queued := ((after ep).userQueue.drop (before ep).userQueue.length).contains (id, .queued)
-    [.offer (.toSocket ep id) (bs.map Item.octet) (if queued then [] else bs.map Item.octet)]
+  | .tcp ep (.read (some (id,.data r))) => [.put (.toStream ep id) (r.bytes.map Item.octet)]
+  | .tcp ep (.write id span _) =>
+    let refused := refusedWrite id (before ep) (after ep)
+    [.offer (.toSocket ep id) (span.bytes.map Item.octet)
+      (if refused then span.bytes.map Item.octet else [])]
   | .stream ep id (.receive (.data r)) (.received accepted) =>
     [.offer (.toStream ep id) (r.bytes.map Item.octet) (if accepted then [] else r.bytes.map Item.octet)]
   | .stream ep id .transmit (.wire (some (.data r))) => [.put (.toSocket ep id) (r.bytes.map Item.octet)]
