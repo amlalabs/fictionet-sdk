@@ -20,10 +20,10 @@ also takes no more input, and says it is spent. These are the Rust
 `src/control.rs`).
 
 Here: the definitions, the constants the Rust uses (`engineReserve`), and
-freedom from deadlock (`room_blocked`, `work_blocked`, `drained_room`). The
-count theorems that make the constants sound (`effects_bound`,
-`work_bound`, `room_fits`, `work_fits`, `clock_keeps_room`) are open: see
-HANDOFF.md.
+freedom from deadlock (`room_blocked`, `work_blocked`, `drained_room`), and
+the reserve for own work (`work_bound`, `work_fits`). The reserve for one
+input is `effects_bound` and `room_fits` (Effects.lean); the clock keeps the
+room it read (`clock_keeps_room`, ShellClock.lean).
 -/
 
 namespace TcpSpec
