@@ -147,4 +147,265 @@ theorem probe_pending_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
   rw [Bool.eq_iff_iff, List.any_eq_true, decide_eq_true_iff]
   simp [pendingOn, and_assoc]
 
+/-! ## Whether a probe may be sent (`IpSpec.ProbeAllowed`) -/
+
+/-- `ProbeAllowed`'s clause for one entry `p`: an entry that counts for the
+path (IPv6: the path itself; IPv4: any entry for the destination) holds no
+Too Big in the last five minutes, no probe in the last probe interval and,
+for IPv4, no increase in the last minute (RFC 1191 3, RFC 8201 4). -/
+def Unblocked (interval now : Nat) (ipv6 : Bool) (src dst : List UInt8) (tos : Nat)
+    (p : IpSpec.PathMtu) : Prop :=
+  (if ipv6 then p.on true src dst tos = true else p.ipv6 = false ∧ p.destination = dst) →
+    (∀ t, p.lastError = some t → t + 300000 ≤ now) ∧
+    (∀ t, p.lastProbe = some t → t + interval ≤ now) ∧
+    (ipv6 = false → ∀ t, p.lastIncrease = some t → t + 60000 ≤ now)
+
+theorem probeAllowed_iff (cfg : IpSpec.Config) (m : IpSpec.Machine) (ipv6 : Bool)
+    (src dst : List UInt8) (tos : Nat) :
+    IpSpec.ProbeAllowed cfg m ipv6 src dst tos ↔
+      (if ipv6 then cfg.discover6 else cfg.discover4) = true ∧
+        ∀ e ∈ m.pathMtu, Unblocked cfg.probeInterval m.now ipv6 src dst tos e := Iff.rfl
+
+/-- The entry with its own probe cleared, when `cleared` and it is on the
+path: `ProbeSucceeded` asks `ProbeAllowed` of the state where the probe
+being confirmed does not count. -/
+def clearOn (cleared ipv6 : Bool) (src dst : List UInt8) (tos : Nat) (p : IpSpec.PathMtu) :
+    IpSpec.PathMtu :=
+  if cleared && p.on ipv6 src dst tos then { p with lastProbe := none } else p
+
+theorem clearOn_fields (c v : Bool) (s d : List UInt8) (t : Nat) (p : IpSpec.PathMtu) :
+    (clearOn c v s d t p).ipv6 = p.ipv6 ∧ (clearOn c v s d t p).source = p.source ∧
+    (clearOn c v s d t p).destination = p.destination ∧ (clearOn c v s d t p).tos = p.tos ∧
+    (clearOn c v s d t p).lastError = p.lastError ∧
+    (clearOn c v s d t p).lastIncrease = p.lastIncrease ∧
+    (clearOn c v s d t p).lastProbe = (if c && p.on v s d t then none else p.lastProbe) := by
+  unfold clearOn; split <;> simp_all
+
+theorem clearOn_on (c v : Bool) (s d : List UInt8) (t : Nat) (p : IpSpec.PathMtu)
+    (v' : Bool) (s' d' : List UInt8) (t' : Nat) :
+    (clearOn c v s d t p).on v' s' d' t' = p.on v' s' d' t' := by
+  obtain ⟨h1, h2, h3, h4, -⟩ := clearOn_fields c v s d t p
+  simp only [IpSpec.PathMtu.on, h1, h2, h3, h4]
+
+/-- What `blocks_probe` computes for one entry, on the spec's view. -/
+def blocked (interval now : Nat) (ipv6 : Bool) (src dst : List UInt8) (tos : Nat)
+    (cleared : Bool) (p : IpSpec.PathMtu) : Bool :=
+  (if ipv6 then p.on ipv6 src dst tos else !p.ipv6 && p.destination == dst) &&
+    ((match p.lastError with
+      | some t => decide (now < t + 300000)
+      | none => false) ||
+     (match p.lastProbe with
+      | some t => !(cleared && p.on ipv6 src dst tos) && decide (now < t + interval)
+      | none => false) ||
+     (match p.lastIncrease with
+      | some t => !ipv6 && decide (now < t + 60000)
+      | none => false))
+
+theorem blocked_iff (interval now : Nat) (ipv6 : Bool) (src dst : List UInt8) (tos : Nat)
+    (cleared : Bool) (p : IpSpec.PathMtu) :
+    blocked interval now ipv6 src dst tos cleared p = false ↔
+      Unblocked interval now ipv6 src dst tos (clearOn cleared ipv6 src dst tos p) := by
+  obtain ⟨h1, -, h3, -, h5, h6, h7⟩ := clearOn_fields cleared ipv6 src dst tos p
+  unfold blocked Unblocked
+  rw [clearOn_on, h1, h3, h5, h6, h7]
+  cases ipv6
+  · generalize p.on false src dst tos = on
+    cases cleared <;> cases on <;> cases p.lastError <;> cases p.lastProbe <;>
+      cases p.lastIncrease <;> simp
+  · generalize p.on true src dst tos = on
+    cases cleared <;> cases on <;> cases p.lastError <;> cases p.lastProbe <;>
+      cases p.lastIncrease <;> simp
+
+/-- `blocks_probe` on an entry whose addresses are of one family and whose
+times were read from the clock. -/
+theorem blocks_probe_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (self : engine.Ip B Q S F H) (e : engine.PathMtu)
+    (fam : isV6 e.source = isV6 e.destination) (times : TimesBelow (path e))
+    (src dst : types.Address) (tos : U8) (cleared : Bool) :
+    engine.Ip.blocks_probe inst self e src dst tos cleared =
+      ok (blocked self.config.probe_interval.val self.now.val (isV6 dst) (addr src) (addr dst)
+        tos.val cleared (path e)) := by
+  obtain ⟨tE, tI, tP⟩ := times
+  have err : ∀ t : U64, e.last_error = some t →
+      ∃ z, t + 300000#u64 = ok z ∧ z.val = t.val + 300000 :=
+    fun t h => add_ok t _ (by have := tE t.val (by simp [path, h]); simp; omega)
+  have inc : ∀ t : U64, e.last_increase = some t →
+      ∃ z, t + 60000#u64 = ok z ∧ z.val = t.val + 60000 :=
+    fun t h => add_ok t _ (by have := tI t.val (by simp [path, h]); simp; omega)
+  have small : (UScalar.cast .U64 self.config.probe_interval).val =
+      self.config.probe_interval.val := by
+    have : self.config.probe_interval.val < 2 ^ 32 := by scalar_tac
+    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by simp; omega)]
+  have prb : ∀ t : U64, e.last_probe = some t →
+      ∃ z, t + UScalar.cast .U64 self.config.probe_interval = ok z ∧
+        z.val = t.val + self.config.probe_interval.val := fun t h => by
+    have := tP t.val (by simp [path, h])
+    have : self.config.probe_interval.val < 2 ^ 32 := by scalar_tac
+    obtain ⟨z, hz, hzv⟩ := add_ok t (UScalar.cast .U64 self.config.probe_interval)
+      (by rw [small]; simp; omega)
+    exact ⟨z, hz, by rw [hzv, small]⟩
+  have pv : (path e).lastError = e.last_error.map (·.val) := rfl
+  have pi : (path e).lastIncrease = e.last_increase.map (·.val) := rfl
+  have pp : (path e).lastProbe = e.last_probe.map (·.val) := rfl
+  have p6 : (path e).ipv6 = isV6 e.destination := rfl
+  have pd : (path e).destination = addr e.destination := rfl
+  unfold engine.Ip.blocks_probe blocked
+  simp only [is_v6_spec, path_on_spec e fam, same_spec, same_eq, bind_ok, pv, pi, pp, p6, pd]
+  generalize (path e).on (isV6 dst) (addr src) (addr dst) tos.val = on
+  cases hE : e.last_error with
+  | none =>
+    cases hP : e.last_probe with
+    | none =>
+      cases hI : e.last_increase with
+      | none => (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv])
+      | some v =>
+        obtain ⟨z, hz, hzv⟩ := inc v hI
+        (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv]; split_ifs <;> simp_all)
+    | some u =>
+      obtain ⟨y, hy, hyv⟩ := prb u hP
+      cases hI : e.last_increase with
+      | none => (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
+      | some v =>
+        obtain ⟨z, hz, hzv⟩ := inc v hI
+        (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
+  | some w =>
+    obtain ⟨x, hx, hxv⟩ := err w hE
+    cases hP : e.last_probe with
+    | none =>
+      cases hI : e.last_increase with
+      | none => (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
+      | some v =>
+        obtain ⟨z, hz, hzv⟩ := inc v hI
+        (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
+    | some u =>
+      obtain ⟨y, hy, hyv⟩ := prb u hP
+      cases hI : e.last_increase with
+      | none => (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
+      | some v =>
+        obtain ⟨z, hz, hzv⟩ := inc v hI
+        (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
+
+/-- Under `Rel`, every time a Path MTU row holds was read from the clock. -/
+theorem paths_times {Q S F H : Usize} {bytes : B → List U8} {s : engine.Ip B Q S F H}
+    {m : IpSpec.Machine} (rel : Rel bytes s m) {xs : List engine.PathMtu}
+    (hm : m.pathMtu = xs.map path) : ∀ e ∈ xs, TimesBelow (path e) :=
+  fun e mem => rel.pathTimes (path e) (by rw [hm]; exact List.mem_map_of_mem mem)
+
+/-- The probe test's scan from row `j`: no row from `j` on blocks the probe. -/
+theorem probe_allowed_loop_spec {Draft : Type} {Q S F H : Usize}
+    (inst : buffer.Buffer B Draft)
+    (i i1 : U64) (i2 i3 : U8)
+    (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
+    (i4 i5 : U64)
+    (q : fictionet_core.queue.Queue (engine.Output B) Q)
+    (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
+    (f : types.Fifo (engine.IcmpOutgoing B) Q)
+    (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
+    (a : Array U64 Q) (i6 : U64)
+    (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
+    (l2 : types.Links (engine.Fragment B) F) (f1 : types.Fifo engine.Recent H)
+    (f2 : types.Fifo (engine.Sent B) H) (r : types.Rows engine.PathMtu H)
+    (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H)
+    (l3 : config.List config.Local4) (l4 l5 : config.List U32)
+    (l6 l7 l8 : config.List U128)
+    (l9 : config.List config.Prefix6) (l10 : config.List U32)
+    (l11 : config.List U128) (s1 s2 s3 : config.Set256)
+    (i7 i8 i9 i10 i11 i12 i13 : U32) (i14 i15 : U8) (i16 i17 i18 : U32)
+    (b b1 b2 : Bool) (o : Option U32) (i19 : U64) (a1 : Array U8 32#usize)
+    (source destination : types.Address) (tos : U8) (cleared : Bool)
+    {xs : List engine.PathMtu} (h : RowsHolds r xs)
+    (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination)
+    (times : ∀ e ∈ xs, TimesBelow (path e)) :
+    ∀ n (j : Usize), xs.length - j.val = n → j.val ≤ xs.length →
+      engine.Ip.probe_allowed_loop inst i i1 i2 i3 s i4 i5 q q1 f l c a i6 l1 c1 l2 f1 f2 r r1
+        r2 l3 l4 l5 l6 l7 l8 l9 l10 l11 s1 s2 s3 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16 i17 i18
+        b b1 b2 o i19 a1 source destination tos cleared j =
+        ok (((xs.drop j.val).map path).all (fun p => !blocked i18.val i.val (isV6 destination)
+          (addr source) (addr destination) tos.val cleared p))
+  | n, j, hn, hj => by
+    rw [engine.Ip.probe_allowed_loop]
+    have hl := h.1
+    by_cases lt : j < r.len
+    · have lt' : j.val < xs.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
+      have get := rows_get_spec h j
+      rw [List.getElem?_eq_getElem lt'] at get
+      have drop : xs.drop j.val = xs[j.val] :: xs.drop (j.val + 1) :=
+        List.drop_eq_getElem_cons lt'
+      obtain ⟨j2, hj2, hv⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
+      simp at hv
+      have rest := probe_allowed_loop_spec inst i i1 i2 i3 s i4 i5 q q1 f l c a i6 l1 c1 l2 f1
+        f2 r r1 r2 l3 l4 l5 l6 l7 l8 l9 l10 l11 s1 s2 s3 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16
+        i17 i18 b b1 b2 o i19 a1 source destination tos cleared h fam times (n - 1) j2
+        (by omega) (by omega)
+      have fe := fam xs[j.val] (List.getElem_mem lt')
+      have te := times xs[j.val] (List.getElem_mem lt')
+      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte, get,
+        blocks_probe_spec inst _ _ fe te, drop, List.map_cons, List.all_cons]
+      cases hb : blocked i18.val i.val (isV6 destination) (addr source) (addr destination)
+        tos.val cleared (path xs[j.val])
+      · simp only [Bool.false_eq_true, ↓reduceIte, hj2, bind_ok, rest, hv, Bool.not_false,
+          Bool.true_and]
+      · simp
+    · have ge : xs.length ≤ j.val := by
+        have : ¬ r.len.val > j.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
+        omega
+      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte, List.drop_eq_nil_of_le ge,
+        List.map_nil, List.all_nil]
+  termination_by n => n
+  decreasing_by omega
+
+/-- `probe_allowed` is `ProbeAllowed` of the related state, with the
+path's own probes cleared when `cleared` (the state `ProbeSucceeded` asks it
+of). -/
+theorem probe_allowed_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (src dst : types.Address) (tos : U8) (cleared : Bool) :
+    ∃ b, engine.Ip.probe_allowed inst s src dst tos cleared = ok b ∧
+      (b = true ↔ IpSpec.ProbeAllowed (conf s.config Q S F H)
+        { m with pathMtu := m.pathMtu.map (clearOn cleared (isV6 dst) (addr src) (addr dst)
+          tos.val) } (isV6 dst) (addr src) (addr dst) tos.val) := by
+  obtain ⟨xs, h, hm⟩ := rel.paths
+  unfold engine.Ip.probe_allowed
+  simp only [is_v6_spec, bind_ok]
+  rw [probeAllowed_iff]
+  have en : (if isV6 dst then (conf s.config Q S F H).discover6
+      else (conf s.config Q S F H).discover4) =
+      (if isV6 dst then s.config.discover6 else s.config.discover4) := rfl
+  rw [en]
+  have each : (∀ e ∈ (m.pathMtu.map (clearOn cleared (isV6 dst) (addr src) (addr dst) tos.val)),
+      Unblocked (conf s.config Q S F H).probeInterval m.now (isV6 dst) (addr src) (addr dst)
+        tos.val e) ↔
+      ((xs.map path).all (fun p => !blocked s.config.probe_interval.val s.now.val (isV6 dst)
+        (addr src) (addr dst) tos.val cleared p)) = true := by
+    rw [List.all_eq_true, hm, List.forall_mem_map]
+    simp only [List.forall_mem_map, Bool.not_eq_eq_eq_not, Bool.not_true, blocked_iff]
+    rw [rel.now]
+    rfl
+  have loop := probe_allowed_loop_spec inst s.now s.storage s.ttl s.hop_limit s.ids
+    s.error_credit s.error_send_credit s.received s.transmitted s.icmp s.delivered
+    s.delivered_chain s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent
+    s.paths s.routes s.failed s.config.local4 s.config.broadcast4 s.config.groups4
+    s.config.own6 s.config.anycast6 s.config.groups6 s.config.on_link6 s.config.gateways4
+    s.config.gateways6 s.config.upper4 s.config.upper6 s.config.known_option6 s.config.mtu4
+    s.config.mtu6 s.config.emtu4 s.config.emtu6 s.config.timeout4 s.config.slots
+    s.config.mdl_beyond_minute s.config.default_ttl s.config.default_hop_limit
+    s.config.error_rate s.config.error_burst s.config.probe_interval s.config.unreachable6
+    s.config.discover4 s.config.discover6 s.config.pmtu_age s.config.state_budget
+    s.config.id_seed src dst tos cleared h (paths_family rel hm)
+    (paths_times rel hm) _ 0#usize rfl (by simp)
+  simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at loop
+  cases hv : isV6 dst
+  · rw [hv] at each loop
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+    cases hd : s.config.discover4
+    · exact ⟨false, by simp, by simp⟩
+    · rw [hd] at loop
+      exact ⟨_, by simp only [↓reduceIte]; exact loop, by simp only [true_and, each]⟩
+  · rw [hv] at each loop
+    simp only [↓reduceIte, bind_ok]
+    cases hd : s.config.discover6
+    · exact ⟨false, by simp, by simp⟩
+    · rw [hd] at loop
+      exact ⟨_, by simp only [↓reduceIte]; exact loop, by simp only [true_and, each]⟩
+
 end IpRust

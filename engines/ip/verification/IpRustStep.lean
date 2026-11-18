@@ -138,7 +138,8 @@ theorem take_received_refines {Draft : Type} {Q S F H : Usize} {draft : Draft �
           slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
           routes := rel.routes, failed := rel.failed, controls := rel.controls
           errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
-          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, clock := rel.clock, valid := rel.valid
+          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes,
+          clock := rel.clock, valid := rel.valid
           ids := rel.ids, issued := rel.issued }
     · rintro o ⟨⟩
       exact ⟨by simp [hm], hfresh x (by simp)⟩
@@ -204,7 +205,8 @@ theorem take_transmitted_refines {Draft : Type} {Q S F H : Usize}
           slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
           routes := rel.routes, failed := rel.failed, controls := rel.controls
           errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
-          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, clock := rel.clock, valid := rel.valid
+          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes,
+          clock := rel.clock, valid := rel.valid
           ids := rel.ids, issued := rel.issued }
     · rintro f ⟨⟩
       simp [hm]
@@ -509,7 +511,8 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
         slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
         routes := rel.routes, failed := rel.failed, controls := rel.controls
         errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
-        oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, clock := rel.clock
+        oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes,
+        clock := rel.clock
         valid := rel.valid
         ids := rel.ids
         issued := fun r0 mem => rel.issued r0 (rows_after_remove (s := s) (s' := s') okL okL'

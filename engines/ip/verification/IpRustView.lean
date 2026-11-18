@@ -537,6 +537,14 @@ theorem HandlesStep.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
   rw [d, c, r]
   exact nm
 
+/-- The times a Path MTU estimate holds lie below `engine.TIME_LIMIT`,
+2^62: the engine reads each from its clock, which stays below it. The probe
+tests add the five-minute, one-minute and probe intervals to them in 64
+bits (`blocks_probe`). -/
+def TimesBelow (p : IpSpec.PathMtu) : Prop :=
+  (∀ t, p.lastError = some t → t < 2 ^ 62) ∧ (∀ t, p.lastIncrease = some t → t < 2 ^ 62) ∧
+    ∀ t, p.lastProbe = some t → t < 2 ^ 62
+
 /-- The translated state `s` is the spec state `m`. Besides the values, it
 carries what every step proof reads: each kept range lies inside its buffer;
 the recent Identifications and the sent history expire in the order they
@@ -590,6 +598,8 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- Every Path MTU estimate is for a path whose two addresses are of one
   family (the engine's `path_on` reads the family from either). -/
   pathFamily : ∀ e ∈ m.pathMtu, e.source.length = e.destination.length
+  /-- Every time a Path MTU estimate holds was read from the clock. -/
+  pathTimes : ∀ e ∈ m.pathMtu, TimesBelow e
   /-- The clock stays below `engine.TIME_LIMIT`, 2^62. -/
   clock : m.now < 2 ^ 62
   /-- The configuration is valid: the constructor checks it
