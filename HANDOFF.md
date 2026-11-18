@@ -1,8 +1,32 @@
-# engine-ssh handoff (2026-11-18, end of round 15; "round 7" of the 2026-11-18 chain)
+# engine-ssh handoff (2026-11-18, end of round 16; "round 8" of the 2026-11-18 chain)
 
 Branch rebuild/engine-ssh. Work follows crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable,
 2026-11-18) in its order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch
 of the same name (2026-11-15) is kept as rebuild/engine-ssh-20261115.
+
+## Done in round 16
+Main did not move (64c137f81d). No Rust or spec change; Lean only. Fable check of round 15:
+no findings. Seven channel inputs gained a two-sided step theorem (brief step 3), each with
+only `valid`, `Rel` and (where the world is called) `Laws`; axioms propext, Classical.choice,
+Quot.sound:
+- 4d363845bc, SshRefines/Data.lean: `sendData_refines` (codec checks through `sendable_spec`,
+  `data_peer_spec` as an exact equation, the send-window debit), `deliverEof_refines`
+  (`taken`/`not_taken`), `notice_room_spec`, `find_channel_eq`.
+- bc7be84d3b, SshRefines/RingFront.lean: Ring `front_spec`, `front_mut_spec` (write-back holds
+  `y :: rest` in the same slots). SshRefines/Read.lean: `read_refines` over both Rust
+  branches (whole segment pops; a prefix is cut with the two bounded `Bytes::part` calls and
+  the rest stays at the front with its code), `Wf.rewritten`.
+- 81d8da5a19, SshRefines/Exit.lean: `programExit_refines`, `is_exit_spec`, `exitReport_iff`,
+  `chanType_session`.
+- 0b6a8a96b2, SshRefines/Close.lean: `close_channel_loop_spec` (induction over the pending
+  requests: one CHANNEL_FAILURE per reply wanted, in order, request ring left empty),
+  `close_channel_spec` (= `SshSpec.closeChannel` of the view under `readyBatchRoom`),
+  `ready_batch_room_spec`, `Wf.replaced`, `closeChannel_refines`, `closeAfterExit_refines`.
+- 1e1856363b, SshRefines/Retire.lean: `retire_refines` (Slab `remove_spec`; distinct numbers
+  turn the erased place into `Admission.eraseKey` and keep every other number's requests),
+  `Wf.removed`, `recycle_spec` (both branches of the spare-pool push: join when the pool has
+  room, `push_full` when it is full; the pool is not in the view), list lemmas
+  `filter_eq_eraseIdx`, `find?_eraseIdx_of_false`, `find?_eraseIdx_none`.
 
 ## Done in round 15
 Main did not move (64c137f81d, already merged). Rust: only the doc comment of `Bytes::part`
@@ -50,6 +74,7 @@ Round 12's list: 1-3 fixed (3291eb5d5b, 6a2ec9827f). OPEN:
   state with `Rel`. Closes with brief steps 4 and 5.
 Round 13's list: fixed (462b7f51ba, bc4b4f6830). Round 14's list: fixed (330d400a9a).
 Round 15's list (check of the round 14 range): 1, 2, 3 fixed in 78dc4e1387 (above).
+Check of round 15 (before round 16): no findings.
 
 ## Verdicts on review findings
 - SSH-1, SSH-2, SSH-3 (Astra): confirmed and fixed in round 6 (e9e8bbf7a7); round 7 narrowed
@@ -62,11 +87,12 @@ Round 15's list (check of the round 14 range): 1, 2, 3 fixed in 78dc4e1387 (abov
   decision 7 option B in the flushService step. RFC 4254 erratum 3878 waits on the owner.
 - SSH-D2: confirmed and fixed, 483265b8e7 and 79e232bf13.
 - SSH-D3: confirmed and already fixed (0ff2bd9bb3).
-- SSH-S1 (channel slot contract first): confirmed; done this round for the slab
-  (b0fcf70206: get, get_mut with write-back, insert, remove, key_at, position; lookup and
-  write-back lifted to the view). Reuse of a slot by a new channel is `remove_spec` then
-  `insert_spec` at the freed key; Ring `front`/`front_mut`/`push_front` and Ordered are not
-  done yet (next step).
+- SSH-S1 (channel slot contract first): confirmed; done for the slab (b0fcf70206: get,
+  get_mut with write-back, insert, remove, key_at, position; lookup and write-back lifted to
+  the view). Round 16: Ring `front`/`front_mut` (bc7be84d3b), removal lifted to the view and
+  the spare-recycling branches (`retire_refines`, `recycle_spec`, 1e1856363b). Reuse of a
+  slot by a new channel is `remove_spec` then `insert_spec` at the freed key (openLocal,
+  answerOpen). Ring `push_front` and Ordered are not done yet.
 - SSH-S2 (one command wrapper, one split lemma): confirmed; command skeleton done and used
   (endOutput, grantWindow); the split lemma belongs to decision 7 option B (flushService).
 - SSH-S3: done (rounds 13 and 14).
@@ -79,6 +105,15 @@ Round 15's list (check of the round 14 range): 1, 2, 3 fixed in 78dc4e1387 (abov
   so no information is lost for a supported configuration. The constructor-derived run
   showing the peer's identification and KEXINIT bytes is open with Fable round 12 finding 4
   (brief steps 4 and 5).
+- SSH-H1 (hourly review 14:41, read as the first customer of the write-back lemma): confirmed
+  and done in part, round 16 (bc7be84d3b). `read_refines` proves both branches through the
+  slab write-back and `front_mut_spec`, with the two bounded `part` calls, the retained code,
+  the receive window untouched (`Wf.rewritten`, `put_channel_view`: only `buffered` changes)
+  and every other channel framed. An empty buffer is refused (application command), while an
+  EOF poll on a nonempty buffer waits (`deliverEof_refines`: no step). Open: deriving
+  `SshReadRelease.read_most`'s decrease from the Rust transition and the two-read witness run
+  with a pending EOF go with the witness runs (brief, "Witness runs", the channel run).
+- CROSS-H1 (hourly 14:41, HTTP/3 room proof shape for MPTCP): not for this lane (MPTCP).
 - CROSS-H1 (hourly, keep coverage premises out of the exported reachability): noted for the
   closing step (brief step 7): `rust_reachable_rel` must induct over the plain run with no
   coverage premise.
@@ -102,13 +137,27 @@ Round 15's list (check of the round 14 range): 1, 2, 3 fixed in 78dc4e1387 (abov
   private Aeneas). Needs the coordinator; the same package builds with plain
   `lake build --wfail`.
 
+## Checks at 1e1856363b (round 16)
+- Rust unchanged. cargo test, clippy -D warnings, fmt and `cargo xtask aeneas --check`: pass.
+- `lake build --wfail` of the whole package: 4332 jobs, pass. `#print axioms` of
+  `sendData_refines`, `deliverEof_refines`, `read_refines`, `programExit_refines`,
+  `close_channel_spec`, `closeChannel_refines`, `closeAfterExit_refines`, `retire_refines`:
+  propext, Classical.choice, Quot.sound only.
+- No spec file changed, so specs/endtoend is unaffected (it imports no SshRefines file).
+- Gate (gate.sh, local, private Aeneas of this worktree, at 1e1856363b): FAILED in
+  infrastructure before building anything, as in rounds 13 to 15: "Lake did not complete its
+  protocol; Lake failed", startup.log (engine-ssh-target/lake-workspaces/e05d9acda1ebe5dc)
+  is empty. Record verify-runs/1795044407513567272.json names this worktree's private
+  Aeneas (engine-ssh/gate-aeneas). The same package builds with plain `lake build --wfail`.
+  Needs the coordinator.
+
 ## Spec inputs (33)
-- Rust and a two-sided step theorem (16): identify, preamble, peerIdentification,
+- Rust and a two-sided step theorem (23): identify, preamble, peerIdentification,
   invalidIdentification, transportError, transportLost, disconnect, transmitted, rekey, tick,
-  sendGeneric, banner, drainTransport, drainNotice, endOutput, grantWindow.
-- Rust only (17): receive, process, flushTransport, flushService, answerOpen, answerGlobal,
-  answerRequest, openLocal, globalRequest, channelRequest, sendData, closeChannel, read,
-  deliverEof, programExit, closeAfterExit, retire.
+  sendGeneric, banner, drainTransport, drainNotice, endOutput, grantWindow, sendData,
+  deliverEof, read, programExit, closeChannel, closeAfterExit, retire.
+- Rust only (10): receive, process, flushTransport, flushService, answerOpen, answerGlobal,
+  answerRequest, openLocal, globalRequest, channelRequest.
 - Neither: none.
 
 ## Next, in the brief's order
@@ -116,20 +165,24 @@ Round 15's list (check of the round 14 range): 1, 2, 3 fixed in 78dc4e1387 (abov
    `Fits` premises of `Laws` are discharged in the step proofs (the hash is 20 octets by
    `Config.Valid`; a host key, signature or KEXINIT payload needs a machine-limit run
    hypothesis of decision 1 beside `TickFits`/`ReportFits`/`DrawFits`, or a `Supported`
-   field when it is a configuration constant). The `Laws.part` range is shown at each caller.
-2. Shared layer leftovers: Ring `front_spec`, `front_mut_spec` (with write-back),
-   `push_front_spec` (Ring `get_spec` exists in Sending.lean); Ordered `push`, `get`,
-   `get_mut`, `remove`; `spare.len + channels.len ≤ channel_limit` in `Wf` (touches every Wf
-   construction: Start.lean's `new` and each step proof); push lemmas per fixed ring from
-   the spec's reachable bound (as `Rel.room`, Bounds.lean:30).
-3. Commands, cheapest first: sendData (as grantWindow plus the codec checks of
-   `sendable_spec` and the send-window debit), closeChannel, closeAfterExit, deliverEof,
-   read (needs Ring `front_mut`/`pop`), retire (Slab `remove_spec`, spare pool),
-   programExit, globalRequest, channelRequest, openLocal (`insert_spec`,
-   `allocate_spec` against `Admission.firstFree`), answerGlobal, answerRequest
-   (`put_channel_view_requests`), answerOpen. Pattern: Commands.lean's endOutput and
-   grantWindow (`no` lemma by `generalize hi : input = i`; `generalize hs : slotItem ..`
-   before `cases`; `chId ▸ st` for the input).
+   field when it is a configuration constant). The `Laws.part` range is shown at each caller
+   (done for step.rs read, `read_refines`; connection.rs:563 and step.rs split_data remain).
+2. Shared layer leftovers: Ring `push_front_spec` (flushService's split); Ordered `push`,
+   `get`, `get_mut`, `remove` (forwards: globalRequest, answerGlobal); the
+   `spare.len + channels.len ≤ channel_limit` bound in `Wf` (only needed if a proof needs a
+   recycle push to succeed; `recycle_spec` covers both branches, so retire did not); push
+   lemmas per fixed ring from the spec's reachable bound (as `Rel.room`, Bounds.lean:30).
+3. Commands left, cheapest first: globalRequest, channelRequest (`request_peer`,
+   `localRequestValue`, X11 draws: `DrawsAt`), openLocal (`insert_spec`, `allocate_spec`
+   against `Admission.firstFree`), answerGlobal, answerRequest
+   (`put_channel_view_requests`), answerOpen (spare pool, `remove_spec`/`insert_spec`).
+   Pattern: Data.lean's sendData (application command) and deliverEof (`taken`/`not_taken`):
+   `no` lemma by `generalize hi : input = i`; `generalize hs : slotItem ..` before `cases`;
+   `chId ▸ st`. Lessons: a `match` on an `Option` argument in the translation is not
+   rewritten by a lemma stating the same `match` (matchers differ): `cases` the argument
+   inside the `by` that unfolds the step; `first | (simp [..]; done) | exact absurd ..` when
+   an alternative can fail to elaborate; struct-instance updates of `Wf` with a `spare` field
+   need one field per line and no trailing commas.
 4. Transport: `sent_effects_spec`, `flushTransport_refines`, `flushService_refines` (taken
    side and `outputFailure` now; refusal side after decision 1 / decision 7 option B), then
    receive. Process after that. Then closing (brief step 7), then the adapter (E2E-4).
