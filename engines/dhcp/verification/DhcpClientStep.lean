@@ -129,7 +129,7 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       simp only [hs, bind_ok]
       cases b <;> rfl
     rw [hstep]
-    rcases hres with ⟨rfl, a', -, ht, h', hi', hs'⟩ | ⟨rfl, rfl, hl⟩
+    rcases hres with ⟨rfl, a', -, ht, h', hi', hs', -⟩ | ⟨rfl, rfl, hl⟩
     · exact ⟨_, _, rfl, fun _ hm => (by cases hm), fun _ hb => (by cases hb),
         Or.inl ⟨_, a', rfl, ht, h', hi', hs'⟩⟩
     · refine ⟨_, _, rfl, fun _ hm => (by cases hm), fun _ hb => (by cases hb),
