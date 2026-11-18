@@ -114,8 +114,77 @@ theorem drain_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
       (rest.map (output msg s.config s.fallback s.prl_filtered)) (by simp [view])) ?_
     simpa [view] using hp
 
+/-- `drain_step`, the observation `step` reports for `Drain`: `Output
+none` exactly for an empty queue (`drainEmpty`), `Output (some x)` for
+the oldest output followed by the pump, ending settled, and `Refused`,
+with the state unchanged, only past `LIMIT`. -/
+theorem drain_step_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
+    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
+    ∃ obs s', Client.drain_step inst cl einst s e = ok (obs, s') ∧
+      ((obs = .Output none ∧ a.outputs = [] ∧ Related msg c s' a ∧ Inv msg c s' a ∧
+          Settled c a ∧ DhcpEngineSpec.ClientTransition c r a .drain (.output none) a) ∨
+        (∃ x a', obs = .Output (some x) ∧
+          a.outputs.head? = some (output msg s.config s.fallback s.prl_filtered x) ∧
+          DhcpEngineSpec.ClientTransition c r a .drain
+            (.output (some (output msg s.config s.fallback s.prl_filtered x))) a' ∧
+          Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
+        (obs = .Refused ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries))) := by
+  have hv : a.now = s.now.val ∧ a.entropyIndex = s.entropy_index.val ∧ a.tries = s.tries.val := by
+    obtain ⟨xs, -, rfl⟩ := h.queue; exact ⟨rfl, rfl, rfl⟩
+  unfold Client.drain_step
+  rw [within_spec]
+  simp only [bind_ok]
+  by_cases hw : s.now.val ≤ limit ∧ s.entropy_index.val ≤ limit ∧ s.tries.val ≤ limit
+  swap
+  · have hf' : (decide (s.now.val ≤ limit) && decide (s.entropy_index.val ≤ limit) &&
+        decide (s.tries.val ≤ limit)) = false := by
+      simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+      omega
+    simp only [hf', Bool.false_eq_true, ↓reduceIte]
+    refine ⟨.Refused, s, rfl, Or.inr (Or.inr ⟨rfl, rfl, ?_⟩)⟩
+    rw [hv.1, hv.2.1, hv.2.2]
+    omega
+  obtain ⟨hn, hix, ht⟩ := hw
+  simp only [hn, hix, ht, decide_true, Bool.and_self, ↓reduceIte]
+  obtain ⟨o, s', hd, hres⟩ := drain_spec (inst := inst) he hf hOUT h hi hset
+  rw [hd]
+  simp only [bind_ok]
+  rcases hres with ⟨rfl, he', h', hi', hs', ht'⟩ | ⟨x, rfl, hh, a', ht', h', hi', hs'⟩ |
+      ⟨-, -, hl⟩
+  · exact ⟨_, _, rfl, Or.inl ⟨rfl, he', h', hi', hs', ht'⟩⟩
+  · exact ⟨_, _, rfl, Or.inr (Or.inl ⟨x, a', rfl, hh, ht', h', hi', hs'⟩)⟩
+  · exfalso
+    rw [hv.1, hv.2.1, hv.2.2] at hl
+    omega
+
+/-- `step` on `Drain` is `drain_step`. -/
+theorem step_drain (s : Client B OFFERS OUT) :
+    Client.step inst cl einst s e .Drain = Client.drain_step inst cl einst s e := by
+  unfold Client.step
+  rfl
+
+/-- The `Drain` case of `step`: the statement of `drain_step_spec`, over
+`Client.step`. -/
+theorem step_drain_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
+    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
+    ∃ obs s', Client.step inst cl einst s e .Drain = ok (obs, s') ∧
+      ((obs = .Output none ∧ a.outputs = [] ∧ Related msg c s' a ∧ Inv msg c s' a ∧
+          Settled c a ∧ DhcpEngineSpec.ClientTransition c r a .drain (.output none) a) ∨
+        (∃ x a', obs = .Output (some x) ∧
+          a.outputs.head? = some (output msg s.config s.fallback s.prl_filtered x) ∧
+          DhcpEngineSpec.ClientTransition c r a .drain
+            (.output (some (output msg s.config s.fallback s.prl_filtered x))) a' ∧
+          Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
+        (obs = .Refused ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries))) := by
+  rw [step_drain]
+  exact drain_step_spec he hf hOUT h hi hset
+
 end Client
 
 end DhcpClient
 
 #print axioms DhcpClient.drain_spec
+#print axioms DhcpClient.drain_step_spec
+#print axioms DhcpClient.step_drain_spec
