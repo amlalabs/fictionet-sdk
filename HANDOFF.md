@@ -20,15 +20,29 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 18, unchanged since
-round 11): 11 with Rust and a two-sided step theorem (`lookup`,
-`partialRead`, `established`, `closed`, `connectFailed`,
-`abortConnection`, `serverIdlePolicy`, `entropy`, `drain`, `tick`,
-`reduceUdp`). Missing (no Rust, no theorem): `message`, `malformed`,
-`answer`, `replaceZones`. The closing theorems (`rust_start`,
-`rust_refines`) cover exactly the 11, named by `Covered`: the
-query-sending side only, no run with a reply. Since round 15 every lookup
-name is in the closing domain (`normName`, Astra DNS-H1).
+Input count against the spec's 15 (end of round 19): 12 with Rust and a
+two-sided step theorem (`lookup`, `partialRead`, `established`,
+`closed`, `connectFailed`, `abortConnection`, `serverIdlePolicy`,
+`entropy`, `drain`, `tick`, `reduceUdp`, `malformed`). Missing (no Rust,
+no theorem): `message`, `answer`, `replaceZones`. The closing theorems
+(`rust_start`, `rust_refines`) cover exactly the 12, named by `Covered`:
+the query-sending side and malformed messages, no run with a reply.
+Since round 15 every lookup name is in the closing domain (`normName`,
+Astra DNS-H1).
+
+Since round 19 the engine type is `Dns B L S A C Q P X`: `B` is the owned
+octets handle (`message::Octets`), and `message.Octets` is a Lean class
+(`Rel.lean`), so views read octets through the instance the translated
+code calls (`bytesOf`). Generic files open with `variable {B : Type} [ob
+: message.Octets B]` and `set_option linter.unusedSectionVars false`;
+`Dns.step ob st i`. Concrete runs use `Slice U8` and `sliceOctets`
+(`Dns.new (Slice U8) …`, `Dns.step sliceOctets …`, `RustDns`). The
+output views take the spec configuration (`outView cfg`, `emitView cfg`,
+`viewOf cfg`); the closing engine's state is `Option (DnsEngine.Config ×
+RustDns …)`, the configuration it was started with beside the engine.
+Aeneas splits `Config` into fields in loop signatures: a call that lists
+`c.excluded c.excluded_count` now also lists `c.listeners
+c.listener_count c.unicast c.unicast_count`.
 
 ## Done
 
@@ -36,6 +50,43 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 19 (main had not moved, `64c137f81d`):
+
+- `77059d749f`, step 4, `malformed` both sides (the 12th input), with the
+  part of the design commit it needs:
+  - Rust: `Dns<B, …>`, `Input::Malformed { route, octets: B, opt_present
+    }`, `Output::Respond { route, origin }` and `Queued::Respond`,
+    `Origin::Malformed { octets, opt_present }`; `Dns::step` asks `B:
+    Octets`. `Config` gains `listeners`/`listener_count` and
+    `unicast`/`unicast_count` (`Address`), at most `P` each; `Dns::new`
+    refuses counts over `P` and a listener with no unicast reply address
+    (`reply_sources`, the spec's `ReplySources`). `src/server.rs`:
+    `listening`, `connected`, `reply_route` (`ServerRoute`; a unicast
+    source of the remote's family first), `malformed` (FORMERR on a
+    listening, live route with a 12-octet header and QR clear, after
+    `touch`; nothing otherwise). `message::query_header`. Rust test
+    `a_malformed_query_to_a_listener_gets_formerr_and_nothing_else_does`
+    (UDP listener, a group listener answered from the host's v4 address
+    with the group's port, a response, a short header, another port, a
+    TCP server connection with activity touched, a client connection, a
+    closed key).
+  - Lean: `failView b opt` (the header, questions and OPT record read from
+    the octets, only `optPresent` carried), `respondView` (=
+    `malformedOutput`), `Rel.replies`, `Agrees.listeners`/`unicast`.
+    `Server.lean`: `listening_spec`, `connected_spec`,
+    `query_header_spec`, `reply_route_spec`, `malformed_step` (FORMERR
+    exactly where `Transition.malformed` applies; otherwise
+    `malformedIgnored` by the premise that holds). The engine answers a
+    malformed message without OPT too; the spec's
+    `malformedClassicIgnored` would let it drop it. `step_refines` has the
+    case under `OctetsOk` (the handle hands its octets over; a default
+    argument, trivially true for other inputs). `Closing.lean`: `Covered`
+    has 12 inputs; `InputFits` for `malformed` is `RouteFits` and
+    `MalformedBelow`; `failureOctets`, `failView_encode` (every recovered
+    failure is the view of its octets), `encode_octetsOk`.
+    `accepts_replySources`; `accepts_admitted_exists` now takes the
+    listener and source conditions on the engine's own tables.
 
 Round 18 (main had not moved, `64c137f81d`):
 
@@ -272,6 +323,12 @@ Round 11 (main had not moved, `64c137f81d`):
   `rel_iff : Rel cfg st s ↔ Inv cfg st ∧ s = viewOf st`.
 
 ## Verdicts
+
+Fable round-18 check: no findings.
+
+Astra (`reviews-62b/findings/rebuild-engine-dns.md`): rechecked in round
+19, every finding in the file (DNS-1..3, the 13:18 and 14:41 hourly
+reviews and their cross-engine hints) has a verdict below; nothing new.
 
 Fable round-17 check, both fixed in `28a7bbc98c`:
 1. `messageFits_of_below` lost the case of a table smaller than 5,956
@@ -530,15 +587,42 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    commit. The reads it makes are proved: an answer row's name, type,
    class and TTL (`answer_row`) and a CNAME target through `name_is` at
    `data_start` (`name_is_cname`).
-   Then the design commit (`Output::Respond`, the `Asked` row, real
-   `Rel.asked`/`Rel.nextHandle`, the engine type gains `B` and `R`) after
-   the cleanup. The closing shape is in place: when `message`
+   Since round 19 the engine type has `B`, `Output::Respond` exists with
+   its malformed origin, and `malformed` is done both sides (it needed
+   only `B`, `Respond`, the listener and unicast tables, and
+   `ServerRoute`; the build-in-place choice does not touch it, so it went
+   ahead under "do everything else"). What is left of the design commit:
+   `Origin::Query` (a held `message::Message<B, R>` and the answer plan),
+   the Rust `Asked` row (handle, route, the held query, deadline; zones
+   with step 5), real `Rel.asked`/`Rel.nextHandle`, the per-lookup alias
+   area, and `R = RECORDS` on the engine type. The server side's
+   `listening_spec`, `reply_route_spec` and `connected_spec` are what the
+   `qr = false` `Receive` constructors need besides `immediateError`,
+   `serverSizeOk` and `keepQuestion`.
+   Then the rest of the design commit after the cleanup. The closing shape
+   is in place: when `message`
    lands, add its Rust input, its `encode` case and `InputFits` clause
    (message size, route endpoints), drop it from `Covered`, and extend
    `rust_step`'s case analysis (none: it goes through `step_refines`).
    `reachable_attemptsCurrent` is ready for the reply side. Step 5: zones
    and Answer (DNS-S2, correction 6). Step 6: full `Obligations` over 15
    inputs (`Covered` removed), `wake`, Holds/Room.
+3. Round-19 follow-ups, small:
+   - A Lean run from `Dns.new` through `Input::Malformed` and `Drain`
+     (the FORMERR branch of `malformed_step`; Rust test only today). It
+     needs a concrete octet string the decoder rejects with a 12-octet
+     header and QR clear, and a lemma for its `MalformedBelow`: e.g. a
+     header claiming one question and no question octets, with
+     `decodeWith` failing, `optScan` incomplete (so `optPresent` may be
+     true) and `Recovers` met. Kernel `decide`/`rfl` does not evaluate
+     `decodeWith`/`optScan` here (tried); unfold `decodeQuestions` by
+     `simp` with the readLabels lemmas, or reuse the `DnsLiteral*`
+     machinery. Then the drain is `Respond` to `.udp listener peer` (the
+     listener's address is unicast, so `ServerRoute` forces the route).
+   - `Dns::new` could also check the parts of `Config.Valid` that the
+     Rust now holds (a listener on port 53 when any listens, no listener
+     on port 0, every source address a unicast address); then
+     `accepts_admitted` and `accepts_admitted_exists` need no premises.
 
 ## Step 4 design (round 13), with its translation spike
 
@@ -624,6 +708,29 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 19
+
+cargo test (32 pass), clippy `-D warnings` (`--no-deps`, all targets,
+bench included), fmt, `cargo xtask aeneas engine-dns` then `--check`
+(unchanged), no `^axiom` in the translation, full `lake build --wfail` of
+the package (4852 jobs), `#print axioms` on `listening_spec`,
+`connected_spec`, `query_header_spec`, `reply_route_spec`,
+`malformed_step`, `step_refines`, `encode_view`, `failView_encode`,
+`rust_step`, `rust_refines`, `default_fits`, `accepts_admitted_exists`,
+`engine_send_run`: at most `propext`, `Classical.choice`, `Quot.sound`.
+Gate (`gate.sh`, once, record `verify-runs/1795044951388165144.json`,
+path of this worktree, translations unchanged): the same pin-check
+refusal as rounds 12 to 18 (`expected the pinned Aeneas Lean library at
+aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`),
+no Lean error. For infrastructure. The record's commit is `264d1d8a0a`:
+the gate started before the round's commit, on the same tree.
+
+Process note: three commands this round broke the shell rules by mistake:
+an empty `cat >> file < /dev/null` (appended nothing), a `python3 -I
+/dev/stdin < /dev/null` that ran nothing, and a no-op `python3
+-I -c "print(1)"` inside a grep command. Nothing in the repository was
+affected.
 
 ## Checks at the end of round 18
 
