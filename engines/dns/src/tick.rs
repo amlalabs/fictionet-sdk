@@ -7,7 +7,7 @@
 //! `self.lookups.slot(at)`.
 
 use crate::table::{self, ClientTo, Expired, KeyIs, OnTcp, OpeningTo, PortTaken};
-use crate::{Attempt, Dns, Endpoint, Failure, Open, Queued, Route, Rtt, lookup};
+use crate::{Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, Rtt, lookup};
 
 impl<
     const L: usize,
@@ -112,40 +112,6 @@ impl<
         }
     }
 
-    /// The first source address of `remote`'s family (`SameFamily`), or
-    /// the source count when there is none.
-    fn source_for(&self, remote: &Endpoint) -> usize {
-        let mut source = 0;
-        while source < self.config.source_count {
-            if source < P {
-                if self.config.sources[source].wide == remote.wide {
-                    return source;
-                }
-            }
-            source += 1;
-        }
-        self.config.source_count
-    }
-
-    /// Whether a next server has a source address of its family.
-    fn has_route(&self, slot: usize, all_in: bool) -> bool {
-        let retry = self.config.retry_limit;
-        let count = lookup::server_count(&self.lookups.rows[slot].request);
-        let mut server = 0;
-        while server < count {
-            if server < S {
-                if lookup::is_next(&self.lookups.rows[slot], server, retry, all_in) {
-                    let remote = self.lookups.rows[slot].request.servers[server];
-                    if self.source_for(&remote) < self.config.source_count {
-                        return true;
-                    }
-                }
-            }
-            server += 1;
-        }
-        false
-    }
-
     /// A UDP lookup with a next server. With a source address of a next
     /// server's family a send is possible (a usable port is free: `new`
     /// sizes the in-flight transmissions below the port range): it takes
@@ -153,7 +119,7 @@ impl<
     /// when it cannot, and waits for one when there is none. Without such
     /// an address nothing can be sent.
     fn service_udp(&mut self, at: usize, slot: usize, all_in: bool) -> bool {
-        if !self.has_route(slot, all_in) {
+        if !has_route(&self.lookups.rows[slot], &self.config, all_in) {
             self.finish(at, Failure::Exhausted);
             return true;
         }
@@ -284,7 +250,14 @@ impl<
             }
             return false;
         }
-        match self.open_choice(slot, all_in) {
+        let choice = open_choice(
+            &self.lookups.rows[slot],
+            &self.config,
+            &self.opening,
+            self.opening_count,
+            all_in,
+        );
+        match choice {
             OpenChoice::Wait => false,
             OpenChoice::Open { local, remote } => {
                 self.start_open(slot, local, remote);
@@ -295,33 +268,6 @@ impl<
                 true
             }
         }
-    }
-
-    /// The first next server that has an open (`waitingOpen`) or a source
-    /// address of its family (`open`).
-    fn open_choice(&self, slot: usize, all_in: bool) -> OpenChoice {
-        let retry = self.config.retry_limit;
-        let count = lookup::server_count(&self.lookups.rows[slot].request);
-        let mut server = 0;
-        while server < count {
-            if server < S {
-                if lookup::is_next(&self.lookups.rows[slot], server, retry, all_in) {
-                    let remote = self.lookups.rows[slot].request.servers[server];
-                    if table::any(&self.opening, self.opening_count, &OpeningTo(remote)) {
-                        return OpenChoice::Wait;
-                    }
-                    let source = self.source_for(&remote);
-                    if source < P {
-                        if source < self.config.source_count {
-                            let local = self.config.sources[source];
-                            return OpenChoice::Open { local, remote };
-                        }
-                    }
-                }
-            }
-            server += 1;
-        }
-        OpenChoice::Nothing
     }
 
     /// Whether a next server has a connection this endpoint opened.
@@ -515,6 +461,79 @@ impl<
         });
         true
     }
+}
+
+impl<const P: usize, const X: usize> Config<P, X> {
+    /// The first source address of `remote`'s family (`SameFamily`), or
+    /// the source count when there is none.
+    fn source_for(&self, remote: &Endpoint) -> usize {
+        let mut source = 0;
+        while source < self.source_count {
+            if source < P {
+                if self.sources[source].wide == remote.wide {
+                    return source;
+                }
+            }
+            source += 1;
+        }
+        self.source_count
+    }
+}
+
+/// Whether a next server of `pending` has a source address of its family.
+fn has_route<const S: usize, const A: usize, const P: usize, const X: usize>(
+    pending: &Pending<S, A>,
+    config: &Config<P, X>,
+    all_in: bool,
+) -> bool {
+    let retry = config.retry_limit;
+    let count = lookup::server_count(&pending.request);
+    let mut server = 0;
+    while server < count {
+        if server < S {
+            if lookup::is_next(pending, server, retry, all_in) {
+                let remote = pending.request.servers[server];
+                if config.source_for(&remote) < config.source_count {
+                    return true;
+                }
+            }
+        }
+        server += 1;
+    }
+    false
+}
+
+/// The first next server of `pending` that has an open (`waitingOpen`) or
+/// a source address of its family (`open`).
+fn open_choice<const S: usize, const A: usize, const C: usize, const P: usize, const X: usize>(
+    pending: &Pending<S, A>,
+    config: &Config<P, X>,
+    opening: &[Open; C],
+    opening_count: usize,
+    all_in: bool,
+) -> OpenChoice {
+    let retry = config.retry_limit;
+    let count = lookup::server_count(&pending.request);
+    let mut server = 0;
+    while server < count {
+        if server < S {
+            if lookup::is_next(pending, server, retry, all_in) {
+                let remote = pending.request.servers[server];
+                if table::any(opening, opening_count, &OpeningTo(remote)) {
+                    return OpenChoice::Wait;
+                }
+                let source = config.source_for(&remote);
+                if source < P {
+                    if source < config.source_count {
+                        let local = config.sources[source];
+                        return OpenChoice::Open { local, remote };
+                    }
+                }
+            }
+        }
+        server += 1;
+    }
+    OpenChoice::Nothing
 }
 
 /// What a TCP lookup with no connection to a next server does: wait for
