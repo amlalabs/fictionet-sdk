@@ -496,12 +496,13 @@ inductive RequestContent where
 def plainComponents (names : List String) : List Component :=
   names.map fun name => ⟨name, []⟩
 
-/-- Coverage required by draft-hardt-oauth-aauth-protocol-11 §11.3.3.1. -/
+/-- Coverage required by draft-hardt-oauth-aauth-protocol-11 §§11.3.3.1 and 11.12.1. -/
 def aauthRequired (endpoint : AAuthEndpoint) (body : RequestContent) : List Component :=
   plainComponents (["@method", "@authority", "@path", "signature-key"] ++
     match endpoint, body with
-    | .resource, _ | _, .absent => []
-    | _, .present => ["content-digest", "content-type"])
+    | .revocation, _ | .permissionServer, .present | .authorizationServer, .present =>
+      ["content-digest", "content-type"]
+    | _, _ => [])
 
 /-- A resource profile declaring Content-Digest as an additional component. -/
 def aauthResourceWithDigest : List Component :=
@@ -509,5 +510,22 @@ def aauthResourceWithDigest : List Component :=
 
 def covers (input : Input) (required : List Component) : Bool :=
   required.all fun c => input.components.any (sameComponent c)
+
+/-- Extract the required Integer creation time for §11.3.3.2. The
+    verifier derives the signing algorithm from the key. -/
+def aauthCreated (input : Input) : Option Int :=
+  match (input.metadata.find? (fun p => p.1 == "created")).map Prod.snd with
+  | some (.integer seconds) => some seconds
+  | _ => none
+
+/-- Agent signature input requirements in §§11.3.3.1–11.3.3.2.
+    The signer obtains its current time and extra coverage from the caller. -/
+def aauthAgentInput (endpoint : AAuthEndpoint) (body : RequestContent)
+    (additional : List Component) (now : Int) (input : Input) : Bool :=
+  decide (endpoint ≠ .revocation) &&
+    (validateInput input).isOk &&
+    covers input (aauthRequired endpoint body ++ additional) &&
+    aauthCreated input == some now &&
+    !(input.metadata.any fun p => p.1 == "alg")
 
 end SignatureBase
