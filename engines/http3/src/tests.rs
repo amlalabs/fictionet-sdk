@@ -958,5 +958,8 @@ fn frames_need_a_framed_stream() {
             length: 1
         }
     )));
+    assert!(!engine.take(frame(3, settings(1 << 62))));
+    assert!(!engine.is_closed());
+    assert!(engine.take(frame(3, settings((1 << 62) - 1))));
     assert!(!engine.is_closed());
 }

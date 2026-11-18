@@ -52,19 +52,6 @@ theorem unknown_type_spec (k : U64) (hk : Http3Engine.VarInt k.val) :
   refine ⟨_, rfl, ?_⟩
   cases Http3Spec.isDefinedFrameType k.val <;> cases Http3Spec.isReservedH2FrameType k.val <;> simp [hk]
 
-theorem frame_fits_rel {f : fictionet_engine_http3.PeerFrame} {v : Http3Engine.Frame} (hf : FrameRel f v) :
-    fictionet_engine_http3.frame_fits f = ok true := by
-  cases f with
-  | Settings _ => rfl
-  | Goaway n => obtain ⟨_, hn⟩ := hf; simp [fictionet_engine_http3.frame_fits, (varint_le n).mpr hn]
-  | MaxPushId n => obtain ⟨_, hn⟩ := hf; simp [fictionet_engine_http3.frame_fits, (varint_le n).mpr hn]
-  | CancelPush n => obtain ⟨_, hn⟩ := hf; simp [fictionet_engine_http3.frame_fits, (varint_le n).mpr hn]
-  | Unknown kind length =>
-    obtain ⟨_, _, _, hk, hl, hd⟩ := hf
-    simp only [fictionet_engine_http3.frame_fits, reserved_frame_spec, defined_frame_spec, bind_ok,
-      (varint_le kind).mpr hk, (varint_le length).mpr hl]
-    rcases hd with hd | hd <;> simp [hd]
-
 theorem early_compatible_spec (old fresh : fictionet_engine_http3.PeerSettings) :
     ∃ b, fictionet_engine_http3.early_compatible old fresh = ok b ∧
       (b = true ↔ Http3Engine.EarlyCompatible (settings old) (settings fresh)) := by

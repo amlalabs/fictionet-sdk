@@ -30,7 +30,7 @@ def refusal : fictionet_engine_http3.Refusal → Output.Refusal
 
 theorem world_spec {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event} (he : EventRel ev e) :
     fictionet_engine_http3.world ev = ok (Output.world e) := by
-  cases ev <;> simp only [EventRel] at he <;> (first | subst he | obtain ⟨_, _, rfl⟩ := he) <;> rfl
+  cases ev <;> simp only [EventRel] at he <;> (first | subst he | obtain ⟨_, _, rfl⟩ := he | obtain ⟨_, _, _, _, rfl⟩ := he) <;> rfl
 
 theorem reserve_spec (s : Engine ROWS LOWER UPPER) (ch : fictionet_engine_http3.Charge) :
     ∃ b, Http3.reserve s ch = ok b ∧ (b = true ↔ Within ch (capacity s.config)) := by

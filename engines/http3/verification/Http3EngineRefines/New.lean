@@ -190,6 +190,10 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
   obtain ⟨d1, hd1, hd1h⟩ := DequeProofs.new_spec fictionet_engine_http3.Upper UPPER
   obtain ⟨d2, hd2, hd2h⟩ := DequeProofs.new_spec U64 LOWER
   simp only [↓reduceIte, client_spec, hr, hd, hd1, hd2, bind_ok]
+  have hif : ∀ (p : Bool) (x y : fictionet_engine_http3.PeerSettings),
+      (if p = true then ok x else ok y : Result fictionet_engine_http3.PeerSettings) = ok (if p = true then x else y) := by
+    intro p x y; cases p <;> rfl
+  rw [hif, bind_ok]
   refine ⟨_, rfl, rfl, ?_, fl, hbi.mp rfl⟩
   have hrole := hc.role
   exact {

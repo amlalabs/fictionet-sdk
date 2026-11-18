@@ -1,6 +1,7 @@
 import Http3EngineRefines.Drain
 import Http3EngineRefines.StopReading
 import Http3EngineRefines.CancelRequest
+import Http3EngineRefines.LiveFrame
 
 /-! # Every live event
 
@@ -70,13 +71,15 @@ def Live : fictionet_engine_http3.Event → Prop
   | .Drain _ _ => False
   | _ => True
 
+set_option linter.unusedTactic false in
 theorem live_not_drain {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event} (he : EventRel ev e)
     (lv : Live ev) : ∀ l u, e ≠ .drain l u := by
   intro l u he'
   subst he'
   cases ev <;> simp only [EventRel, Live] at he lv
   all_goals first
-    | (obtain ⟨_, _, he⟩ := he; cases he)
+    | (obtain ⟨_, _, he⟩ := he; cases he; done)
+    | (obtain ⟨_, _, _, _, he⟩ := he; cases he; done)
     | cases he
 
 /-- Both sides of `prepare_live`, for every event but a drain, on a live
@@ -103,6 +106,9 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | Stop w err => subst he; exact live_stop h closed w err ready
   | StopReading w => subst he; exact live_stop_reading h closed w ready
   | CancelRequest w err => subst he; exact live_cancel_request h closed w err ready
+  | Frame w f d =>
+    obtain ⟨v, x, rp, hf, rfl⟩ := he
+    exact live_frame h closed w f d hf ready
   | Tick now => subst he; exact live_tick h closed now ready
   | TransportActivity => subst he; exact live_activity h closed ready
   | EarlyOutcome epoch accepted => subst he; exact live_early h closed epoch accepted ready
@@ -125,12 +131,12 @@ theorem input_ready_spec (h : Core c s a) {ev : fictionet_engine_http3.Event} {e
   rw [h.restart, h.early, h.config.role]
   cases hr : s.restart_pending with
   | some x =>
-    cases ev <;> simp only [EventRel] at he <;> (first | subst he | obtain ⟨_, _, rfl⟩ := he) <;>
+    cases ev <;> simp only [EventRel] at he <;> (first | subst he | obtain ⟨_, _, rfl⟩ := he | obtain ⟨_, _, _, _, rfl⟩ := he) <;>
       simp [fictionet_engine_http3.restart_input]
   | none =>
     simp only [Http3.is_server, client_spec, bind_ok, Option.map_none]
     cases hro : s.config.role <;>
-    cases ev <;> simp only [EventRel] at he <;> (first | subst he | obtain ⟨_, _, rfl⟩ := he) <;>
+    cases ev <;> simp only [EventRel] at he <;> (first | subst he | obtain ⟨_, _, rfl⟩ := he | obtain ⟨_, _, _, _, rfl⟩ := he) <;>
       simp [fictionet_engine_http3.peer_input, role]
 
 /-- The gate `prepare` puts before every event but a drain. -/

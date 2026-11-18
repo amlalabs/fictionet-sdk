@@ -54,6 +54,7 @@ public import FictionetEngineHttp3.Groups.world
 public import FictionetEngineHttp3.Groups.peer_input
 public import FictionetEngineHttp3.Groups.defined_frame
 public import FictionetEngineHttp3.Groups.reserved_frame
+public import FictionetEngineHttp3.Groups.settings_fit
 public import FictionetEngineHttp3.Groups.early_compatible
 public import FictionetEngineHttp3.Groups.restart_input
 public import FictionetEngineHttp3.Groups.row_retirable

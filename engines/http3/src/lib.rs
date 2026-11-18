@@ -1081,12 +1081,23 @@ fn unknown_type(kind: u64) -> bool {
     !defined_frame(kind) & !reserved_frame(kind)
 }
 
+/// Whether every kept SETTINGS value is a variable-length integer, as the
+/// value of a decoded setting is (RFC 9114 section 7.2.4, RFC 9000 section
+/// 16).
+fn settings_fit(values: &PeerSettings) -> bool {
+    let fields = match values.fields {
+        Some(limit) => limit <= VARINT_MAX,
+        None => true,
+    };
+    fields & (values.table <= VARINT_MAX) & (values.blocked <= VARINT_MAX)
+}
+
 /// Whether some peer frame decodes to `frame` (`decodePeerFrame`): its
 /// integers are variable-length integers, and a frame with an unread
 /// payload is of a type with no defined payload.
 fn frame_fits(frame: &PeerFrame) -> bool {
     match frame {
-        PeerFrame::Settings(_) => true,
+        PeerFrame::Settings(settings) => settings_fit(&settings.values),
         PeerFrame::Goaway(bound) => *bound <= VARINT_MAX,
         PeerFrame::MaxPushId(push) => *push <= VARINT_MAX,
         PeerFrame::CancelPush(push) => *push <= VARINT_MAX,
