@@ -55,6 +55,7 @@ pub mod stream;
 /// its own each time, counted with the layer's; [`Counted::instructions`]
 /// takes them off, at the cost [`toggle_cost`] measures.
 pub struct Counted<L> {
+    /// The layer whose calls are passed on.
     pub layer: L,
     counter: Option<Counter>,
     calls: Cell<u64>,
@@ -62,8 +63,8 @@ pub struct Counted<L> {
 
 impl<L> Counted<L> {
     /// Passes calls on and counts nothing.
-    pub fn plain(layer: L) -> Self {
-        Counted {
+    pub const fn plain(layer: L) -> Self {
+        Self {
             layer,
             counter: None,
             calls: Cell::new(0),
@@ -72,7 +73,7 @@ impl<L> Counted<L> {
 
     /// Counts the layer's instructions, where a counter can be had.
     pub fn counting(layer: L) -> Self {
-        Counted {
+        Self {
             layer,
             counter: Counter::open(),
             calls: Cell::new(0),
@@ -81,18 +82,22 @@ impl<L> Counted<L> {
 
     /// The layer's own instructions so far, if counting: the count, less
     /// the counter's own start and stop on each call.
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "instruction and call counts stay far below 2^53, where f64 stops being exact"
+    )]
     pub fn instructions(&self, toggle: f64) -> Option<f64> {
         let counted = self.counter.as_ref()?.read() as f64;
-        Some(counted - toggle * self.calls.get() as f64)
+        Some(toggle.mul_add(-(self.calls.get() as f64), counted))
     }
 
     /// Runs `call` as this layer's work: work a world does by hand, such
     /// as the network's steps, is counted this way with `Counted<()>`.
     pub fn measure<R>(&self, call: impl FnOnce() -> R) -> R {
-        Self::run(&self.counter, &self.calls, call)
+        Self::run(self.counter.as_ref(), &self.calls, call)
     }
 
-    fn run<R>(counter: &Option<Counter>, calls: &Cell<u64>, call: impl FnOnce() -> R) -> R {
+    fn run<R>(counter: Option<&Counter>, calls: &Cell<u64>, call: impl FnOnce() -> R) -> R {
         match counter {
             Some(counter) => {
                 calls.set(calls.get() + 1);
@@ -113,56 +118,104 @@ impl<L> Counted<L> {
 /// thread's user space alone, so a start and stop costs the same few
 /// instructions each time. On macOS each is a system call whose kernel
 /// work is counted too and varies, so there it gives `None` and no split.
+#[must_use]
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "the instruction count of 10,000 empty starts and stops stays far below 2^53, \
+              where f64 stops being exact"
+)]
 pub fn toggle_cost() -> Option<f64> {
     if !cfg!(target_os = "linux") {
         return None;
     }
     let counter = Counter::open()?;
-    let times = 10_000;
+    let times: u32 = 10_000;
     for _ in 0..times {
         counter.enable();
         counter.disable();
     }
-    Some(counter.read() as f64 / times as f64)
+    Some(counter.read() as f64 / f64::from(times))
 }
 
 impl<T, L: SM<T>> SM<T> for Counted<L> {
     fn step<I: Source<T>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let Counted {
+        let Self {
             layer,
             counter,
             calls,
         } = self;
-        Self::run(counter, calls, || layer.step(now, inputs))
+        Self::run(counter.as_ref(), calls, || layer.step(now, inputs))
     }
 }
 
 impl<T, L: Source<T>> Source<T> for Counted<L> {
     fn next(&mut self) -> Option<T> {
-        let Counted {
+        let Self {
             layer,
             counter,
             calls,
         } = self;
-        Self::run(counter, calls, || layer.next())
+        Self::run(counter.as_ref(), calls, || layer.next())
     }
 }
 
 impl<T, L: Holds<T>> Holds<T> for Counted<L> {
     fn holds(&self) -> bool {
-        Self::run(&self.counter, &self.calls, || self.layer.holds())
+        Self::run(self.counter.as_ref(), &self.calls, || self.layer.holds())
     }
 }
 
 impl<T, L: Room<T>> Room<T> for Counted<L> {
     fn room(&self) -> bool {
-        Self::run(&self.counter, &self.calls, || self.layer.room())
+        Self::run(self.counter.as_ref(), &self.calls, || self.layer.room())
     }
 }
 
 impl<L: Wake> Wake for Counted<L> {
     fn wake(&self) -> Option<Time> {
-        Self::run(&self.counter, &self.calls, || self.layer.wake())
+        Self::run(self.counter.as_ref(), &self.calls, || self.layer.wake())
+    }
+}
+
+/// A layer kept on the heap, for an engine too large to keep on the
+/// stack: it passes every call on to the boxed layer.
+pub struct Boxed<L>(pub Box<L>);
+
+impl<L> core::ops::Deref for Boxed<L> {
+    type Target = L;
+
+    fn deref(&self) -> &L {
+        &self.0
+    }
+}
+
+impl<T, L: SM<T>> SM<T> for Boxed<L> {
+    fn step<I: Source<T>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        self.0.step(now, inputs)
+    }
+}
+
+impl<T, L: Source<T>> Source<T> for Boxed<L> {
+    fn next(&mut self) -> Option<T> {
+        self.0.next()
+    }
+}
+
+impl<T, L: Holds<T>> Holds<T> for Boxed<L> {
+    fn holds(&self) -> bool {
+        self.0.holds()
+    }
+}
+
+impl<T, L: Room<T>> Room<T> for Boxed<L> {
+    fn room(&self) -> bool {
+        self.0.room()
+    }
+}
+
+impl<L: Wake> Wake for Boxed<L> {
+    fn wake(&self) -> Option<Time> {
+        self.0.wake()
     }
 }
 
