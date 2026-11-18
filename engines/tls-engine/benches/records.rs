@@ -3,11 +3,13 @@ use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use fictionet_core::Time;
+use fictionet_core::{Source, Time, byte_stream::octets::Octets};
 use fictionet_crypto::{Aead as CryptoAead, Aes128Gcm};
+use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
 use fictionet_engine_tls::handshake::Reassembly;
 use fictionet_engine_tls::record::{Aead, HEADER, NONCE, Traffic, UsageLimit};
 use fictionet_engine_tls::tickets::{Lifetime, Tickets};
+use fictionet_engine_tls::transport::{Effect, Session, Transport};
 
 struct CountAllocations;
 static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
@@ -139,6 +141,38 @@ fn tickets<const REPLACE: bool>(iterations: u64) {
     assert!(tickets.get(SLOTS - 1).is_some());
 }
 
+fn compatibility_ccs(iterations: u64) {
+    let hello = [1, 0, 0, 0];
+    let mut progress = Progress::new(Side::Client);
+    progress.first_hello = Some(Octets::new(&hello[..]));
+    let mut tls = Transport::<_, Output<()>, 16>::new(
+        Session {
+            state: Connection {
+                progress,
+                state: (),
+            },
+            tickets: Tickets::<[u8; 64], 4>::new(),
+        },
+        0,
+    )
+    .unwrap();
+    for _ in 0..15 {
+        assert!(tls.change_cipher_spec());
+    }
+    let started = Instant::now();
+    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    for _ in 0..iterations {
+        assert!(black_box(&mut tls).change_cipher_spec());
+        black_box(black_box(&mut tls).next());
+    }
+    print_measurement(started, before, iterations);
+    println!("{} bytes for the control endpoint", size_of_val(&tls));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::ChangeCipherSpec))
+    ));
+}
+
 fn print_measurement(started: Instant, before: usize, iterations: u64) {
     let allocated = ALLOCATIONS.load(Ordering::Relaxed) - before;
     let ns = started.elapsed().as_secs_f64() * 1e9;
@@ -167,6 +201,7 @@ fn main() {
         "reassembly" => reassemble(iterations),
         "tickets" => tickets::<false>(iterations),
         "ticket-replace" => tickets::<true>(iterations),
+        "ccs" => compatibility_ccs(iterations),
         "driver" => {
             let started = Instant::now();
             let before = ALLOCATIONS.load(Ordering::Relaxed);

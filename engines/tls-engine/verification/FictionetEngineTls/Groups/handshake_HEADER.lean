@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tls
-
 /-- [fictionet_engine_tls::handshake::HEADER]
     Source: 'engines/tls-engine/src/handshake.rs'
     Visibility: public -/

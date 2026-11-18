@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_ReadState
-public import FictionetEngineTls.Groups.transport_Effect
+public import FictionetEngineTls.Groups.tickets_Tickets_next_expiry
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,47 +22,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tls
-/-- [fictionet_engine_tls::transport::Session]
-    Source: 'engines/tls-engine/src/transport.rs'
-    Visibility: public -/
-structure transport.Session (S : Type _) (P : Type _) (T : Std.Usize) where
-  state : S
-  tickets : tickets.Tickets P T
-
-/-- [fictionet_engine_tls::transport::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<S, P, T>, E, N>}::tick]:
-    Source: 'engines/tls-engine/src/transport.rs'
-    Visibility: public -/
-def transport.TransportSessionEN.tick
-  {S : Type _} {P : Type _} {E : Type _} {T : Std.Usize} {N : Std.Usize}
-  (self : transport.Transport (transport.Session S P T) E N)
-  (elapsed_ms : Std.U64) :
-  Result (Bool × (transport.Transport (transport.Session S P T) E N))
-  := do
-  let o ← lift (U64.checked_add self.now_ms elapsed_ms)
-  match o with
-  | none => ok (false, self)
-  | some now =>
-    match self.read with
-    | transport.ReadState.Open session =>
-      let t ← tickets.Tickets.expire session.tickets now
-      ok (true,
-        {
-          self
-            with
-            read := (transport.ReadState.Open { session with tickets := t }),
-            now_ms := now
-        })
-    | transport.ReadState.Closed session =>
-      let t ← tickets.Tickets.expire session.tickets now
-      ok (true,
-        {
-          self
-            with
-            read := (transport.ReadState.Closed { session with tickets := t }),
-            now_ms := now
-        })
-    | transport.ReadState.Failed => ok (true, { self with now_ms := now })
-
 /-- [fictionet_engine_tls::transport::{impl fictionet_core::Wake for fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<S, P, T>, E, N>}::wake]:
     Source: 'engines/tls-engine/src/transport.rs'
     Visibility: public -/

@@ -45,6 +45,12 @@ impl<S, E, const N: usize> Transport<S, E, N> {
         &self.read
     }
 
+    /// Remaining queue capacity for a nonterminal transition. Fatal
+    /// transitions replace the queue and do not use this limit.
+    pub fn output_room(&self, count: usize) -> bool {
+        count <= N - self.output.len()
+    }
+
     /// Commit the read-side closure after processing a peer close_notify.
     pub fn close_read(&mut self) {
         let prior = core::mem::replace(&mut self.read, ReadState::Failed);
