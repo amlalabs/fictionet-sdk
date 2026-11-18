@@ -42,9 +42,11 @@ def retryExtension (place : Place) (kind : UInt16) (bytes : Bytes) : Option ExtV
   | .hrr, 43 => if bytes = [3, 4] then some (.version 0x0304) else none
   | _, _ => extension place kind bytes
 
-/-- The example's message decoder, extended with the HelloRetryRequest. -/
+/-- The example's message decoder, extended with the HelloRetryRequest and,
+for a server, the first ClientHello. -/
 def retryMessage (bytes : Bytes) : Decode :=
   if bytes = encode (.serverHello retryRequest) then .message (.serverHello retryRequest) []
+  else if bytes = encode (.clientHello clientHello) then .message (.clientHello clientHello) []
   else peerMessage bytes
 
 def retryCodec : Codec := { codec with decode := retryMessage, extension := retryExtension }
@@ -109,13 +111,20 @@ theorem retryRequest_encodable : retryCodec.encodable (.serverHello retryRequest
 theorem retryFraming : CodecFraming retryCodec := by
   refine ⟨fun bytes m rest decoded => ?_, fun frame len => ?_⟩
   · simp only [retryCodec, retryMessage] at decoded
-    split_ifs at decoded with h
+    split_ifs at decoded with h h'
     · injection decoded with hm hr
       subst hm hr
       exact ⟨by simp only [List.append_nil]; exact h, retryRequest_encodable⟩
+    · injection decoded with hm hr
+      subst hm hr
+      refine ⟨by simp only [List.append_nil]; exact h', ?_⟩
+      dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
+        Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
+      simp +decide [clientHello, publicValue]
     · exact framing.1 bytes m rest decoded
   · simp only [retryCodec, retryMessage]
     split_ifs
+    · simp
     · simp
     · exact framing.2 frame len
 
@@ -464,6 +473,149 @@ theorem serverHelloRetryRequestOk : Tls.HelloRetryRequestOk serverPolicy clientH
     serverRetryChecks.2 retryRequest_encodable
 
 #print axioms serverHelloRetryRequestOk
+
+/-! ## A server run that sends the HelloRetryRequest -/
+
+/-- The example's first ClientHello, in the record a server receives. -/
+def helloRecord : TLSPlaintext := ⟨22, 0x0301, encode (.clientHello clientHello)⟩
+
+def serverStart : State := { nowMs := serverConfig.startTimeMs }
+
+/-- The server after accepting the ClientHello. -/
+def serverHeard : State :=
+  { commitMessage retryCodec crypto serverConfig serverStart .client (.clientHello clientHello)
+      .answerHello with incomingFragment := [] }
+
+/-- The server after sending the HelloRetryRequest. -/
+def serverRetried : State :=
+  commitMessage retryCodec crypto serverConfig serverHeard .server (.serverHello retryRequest)
+    .retryHello
+
+/-- A clock tick of no time leaves a state with no cached tickets as it was. -/
+theorem tick_idle (s : State) (q : Psk → Bool) (none_ : s.tickets = []) :
+    { s with nowMs := s.nowMs + 0, tickets := s.tickets.filter q } = s := by
+  cases s
+  simp only at none_
+  subst none_
+  simp
+
+theorem retriedTickets : serverRetried.tickets = [] := by
+  rw [serverRetried, commitMessage_proj (fun s => s.tickets) (fun _ _ => rfl) (fun _ _ _ => rfl)]
+  simp [applyMessage, serverHeard, serverStart, codec, commitMessage, append,
+    installEarly, earlyPsk, selectedIdentity]
+
+def serverStates : Nat → State
+  | 0 => serverStart | 1 => serverHeard | _ => serverRetried
+
+def serverInputs : Nat → Input
+  | 0 => .record (recordBytes helloRecord)
+  | 1 => .send (.serverHello retryRequest)
+  | _ => .tick 0
+
+def serverEffects : Nat → List Effect
+  | 0 => messageEffects retryCodec crypto serverConfig serverStart .client
+      (.clientHello clientHello) ++ []
+  | 1 => [.wire (recordBytes ⟨22, 0x0303, encode (.serverHello retryRequest)⟩)] ++
+      compatibilityEffects retryCodec serverConfig serverHeard [.serverHello retryRequest] ++
+      messageEffects retryCodec crypto serverConfig serverHeard .server (.serverHello retryRequest)
+  | _ => []
+
+theorem helloDecoded :
+    retryCodec.decode (encode (.clientHello clientHello)) = .message (.clientHello clientHello) [] := by
+  have ne : encode (.clientHello clientHello) ≠ encode (.serverHello retryRequest) := by
+    intro h
+    have := congrArg List.head? h
+    simp [encode, Tls.handshakeG, Tls.u8, Tls.Body.msgType, Tls.HsType.clientHello,
+      Tls.HsType.serverHello] at this
+  simp only [retryCodec, retryMessage, ne, ↓reduceIte]
+
+theorem helloWhole : Frame (encode (.clientHello clientHello)) (encode (.clientHello clientHello)) [] := by
+  have valid := (retryFraming.1 _ _ [] helloDecoded).2
+  exact ⟨by simp, by simpa using frameLength_encode retryCodec _ valid.2 []⟩
+
+theorem serverReceiveStep :
+    Step retryCodec crypto serverConfig serverStart (serverInputs 0) serverHeard (serverEffects 0) := by
+  have accept := ReceiveHandshake.accept (w := retryCodec) (k := crypto) (cfg := serverConfig)
+    serverStart (.clientHello clientHello) [] .answerHello
+    (by simp [serverConfig, serverStart]) (by dsimp; simp [serverStart, serverConfig]) (by simp)
+  have consume := Consume.message serverStart _ _ (encode (.clientHello clientHello))
+    (encode (.clientHello clientHello)) [] (.clientHello clientHello) _ [] 0
+    helloWhole helloDecoded accept (Consume.empty _)
+  have deliver := Deliver.handshake (w := retryCodec) (k := crypto) (cfg := serverConfig)
+    serverStart _ (encode (.clientHello clientHello)) _ _ (by rfl)
+    (by simp [contentChecks, encode, Tls.handshakeG, Tls.u8]) consume
+  have record := ReceiveRecord.plain (w := retryCodec) (k := crypto) (cfg := serverConfig)
+    serverStart _ helloRecord _ (by decide +kernel) (by simp +decide)
+    (by rfl) (by simpa [helloRecord] using deliver)
+  exact Step.receive serverStart _ (recordBytes helloRecord) helloRecord _
+    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig]) (by decide +kernel) record
+
+theorem serverRetryStep :
+    Step retryCodec crypto serverConfig serverHeard (serverInputs 1) serverRetried
+      (serverEffects 1) := by
+  have heard : serverHeard = { serverStart with
+      phase := .answerHello, firstHello := some clientHello, hello := some clientHello,
+      randomCounter := 2, transcript := encode (.clientHello clientHello) } := by
+    simp [serverHeard, serverStart, commitMessage, applyMessage, installEarly, earlyPsk,
+      selectedIdentity, append]
+  have checks : Good (handshakeChecks retryCodec crypto serverConfig serverHeard .server
+      (.serverHello retryRequest)) ∧
+      SenderChecks retryCodec crypto serverConfig serverHeard.nowMs serverHeard .server
+        (.serverHello retryRequest) := by
+    simp +decide [serverConfig, serverHeard, serverStart, commitMessage, applyMessage, append,
+      installEarly, earlyPsk, selectedIdentity, SentServerHello]
+    exact retryRequest_bodies
+  have chunk : SendChunks retryCodec crypto serverConfig serverHeard
+      (encode (.serverHello retryRequest)) serverHeard
+      [.wire (recordBytes ⟨22, 0x0303, encode (.serverHello retryRequest)⟩)] := by
+    simpa only [List.append_nil] using
+      SendChunks.more serverHeard serverHeard serverHeard (encode (.serverHello retryRequest)) []
+        (recordBytes ⟨22, 0x0303, encode (.serverHello retryRequest)⟩) []
+        (by decide +kernel)
+        (SendRecord.plain (w := retryCodec) serverHeard 22 (encode (.serverHello retryRequest))
+          0x0303 (by simp [serverHeard, serverStart, serverConfig, commitMessage, applyMessage,
+            append, installEarly, earlyPsk, selectedIdentity]) (by decide) (by decide +kernel)
+          (Or.inl rfl) (by simp [SendContentOk, encode, Tls.handshakeG, Tls.u8, Tls.be]))
+        (SendChunks.done serverHeard)
+  exact Step.send serverHeard serverHeard (.serverHello retryRequest) .retryHello _
+    (by simp [heard, serverStart]) (by simp [heard, serverStart]) (by simp [heard, serverStart])
+    (by simp +decide)
+    checks.1 checks.2 retryRequest_encodable chunk
+
+/-- RFC 8446 section 2, Figure 2, the server's side of its first two
+flights: the server accepts a ClientHello and answers with the cookie
+HelloRetryRequest; the clock inputs after it change nothing. -/
+def serverRun : Run retryCodec crypto serverConfig where
+  states := serverStates
+  inputs := serverInputs
+  effects := serverEffects
+  supported := serverSupported
+  initial := rfl
+  step n := by
+    match n with
+    | 0 => exact serverReceiveStep
+    | 1 => exact serverRetryStep
+    | n + 2 =>
+      have h := Step.tick (w := retryCodec) (k := crypto) (cfg := serverConfig) serverRetried 0
+      rwa [tick_idle serverRetried _ retriedTickets] at h
+
+#print axioms serverRun
+
+/-- The hypotheses of `LabeledRun.helloRetryRequestOk` are met: in a
+labeling of the server run, step 1 sends the HelloRetryRequest. -/
+theorem serverRun_helloRetryRequestOk :
+    ∃ r : LabeledRun retryCodec crypto serverConfig,
+      r.toRun = serverRun ∧ r.inputs 1 = .send (.serverHello retryRequest) ∧
+      ∃ ch, (Tls.historyClientHellos (hist (r.trace 1))).getLast? = some ch ∧
+        Tls.historyRetry (hist (r.trace 1)) = none ∧
+        Tls.HelloRetryRequestOk serverPolicy ch retryRequest := by
+  obtain ⟨r, hr⟩ := serverRun.labeled
+  have limits : PskLimits serverConfig := fun p m => by simp [serverConfig, config] at m
+  have input : r.inputs 1 = .send (.serverHello retryRequest) := congrArg (fun x => x.inputs 1) hr
+  exact ⟨r, hr, input, r.helloRetryRequestOk limits serverPolicy (fun _ h => h) (fun _ h => h)
+    (Or.inl input) rfl⟩
+
+#print axioms serverRun_helloRetryRequestOk
 
 end
 
