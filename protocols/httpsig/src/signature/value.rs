@@ -253,6 +253,18 @@ struct Combined {
     kind: Option<FieldKind>,
 }
 
+#[derive(Clone, Copy)]
+enum FieldOccurrences {
+    Absent,
+    Present,
+}
+
+impl FieldOccurrences {
+    const fn is_absent(self) -> bool {
+        matches!(self, Self::Absent)
+    }
+}
+
 fn combine_fields(
     name: &[u8],
     fields: &[Field],
@@ -260,21 +272,21 @@ fn combine_fields(
     out: &mut [u8],
 ) -> Result<Combined, Error> {
     let mut index = 0;
-    let mut count = 0;
+    let mut occurrences = FieldOccurrences::Absent;
     let mut combined = Combined {
         len_bytes: 0,
         kind: None,
     };
     loop {
         if index == fields.len() {
-            if count == 0 {
+            if occurrences.is_absent() {
                 return Err(Error::Missing);
             }
             return Ok(combined);
         }
         let field = &fields[index];
         if equal_ci(field.name.of(bytes)?, name) {
-            if count == 0 {
+            if occurrences.is_absent() {
                 combined.kind = field.structured;
             } else {
                 append(out, &mut combined.len_bytes, b", ")?;
@@ -284,7 +296,7 @@ fn combine_fields(
                 ByteMode::Ascii,
                 &mut out[combined.len_bytes..],
             )?;
-            count += 1;
+            occurrences = FieldOccurrences::Present;
         }
         index += 1;
     }

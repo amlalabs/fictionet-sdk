@@ -9,6 +9,7 @@ public import FictionetProtoHttpsig.Groups.signature_Field
 public import FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromError_from
 public import FictionetProtoHttpsig.Groups.signature_value_lower
 public import FictionetProtoHttpsig.Groups.signature_value_ByteMode
+public import FictionetProtoHttpsig.Groups.signature_value_FieldOccurrences
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,14 +39,16 @@ structure signature.value.Combined where
 def signature.value.combine_fields_loop
   («name» : Slice Std.U8) (fields : Slice signature.Field)
   (bytes : Slice Std.U8) (out : Slice Std.U8) (index : Std.Usize)
-  (count : Std.I32) (i : Std.Usize) (o : Option sf.FieldKind) :
+  (occurrences : signature.value.FieldOccurrences) (i : Std.Usize)
+  (o : Option sf.FieldKind) :
   Result ((core.result.Result signature.value.Combined signature.Error) ×
     (Slice Std.U8))
   := do
   let i1 := Slice.len fields
   if index = i1
   then
-    if count = 0#i32
+    let b ← signature.value.FieldOccurrences.is_absent occurrences
+    if b
     then ok (core.result.Result.Err signature.Error.Missing, out)
     else ok (core.result.Result.Ok { len_bytes := i, kind := o }, out)
   else
@@ -57,7 +60,8 @@ def signature.value.combine_fields_loop
       let b ← signature.value.equal_ci val «name»
       if b
       then
-        if count = 0#i32
+        let b1 ← signature.value.FieldOccurrences.is_absent occurrences
+        if b1
         then
           let r1 ← sf.Span.of field.value bytes
           let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -74,11 +78,11 @@ def signature.value.combine_fields_loop
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
               let i2 ← i + val2
-              let count1 ← count + 1#i32
               let index1 ← index + 1#usize
               let out1 := index_mut_back s1
               signature.value.combine_fields_loop «name» fields bytes out1
-                index1 count1 i2 field.structured
+                index1 signature.value.FieldOccurrences.Present i2
+                field.structured
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r3 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -113,11 +117,10 @@ def signature.value.combine_fields_loop
               match cf3 with
               | core.ops.control_flow.ControlFlow.Continue val2 =>
                 let i3 ← i2 + val2
-                let count1 ← count + 1#i32
                 let index1 ← index + 1#usize
                 let out2 := index_mut_back s2
                 signature.value.combine_fields_loop «name» fields bytes out2
-                  index1 count1 i3 o
+                  index1 signature.value.FieldOccurrences.Present i3 o
               | core.ops.control_flow.ControlFlow.Break residual =>
                 let r4 ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -140,7 +143,7 @@ def signature.value.combine_fields_loop
       else
         let index1 ← index + 1#usize
         signature.value.combine_fields_loop «name» fields bytes out index1
-          count i o
+          occurrences i o
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -158,7 +161,7 @@ def signature.value.combine_fields
   Result ((core.result.Result signature.value.Combined signature.Error) ×
     (Slice Std.U8))
   := do
-  signature.value.combine_fields_loop «name» fields bytes out 0#usize 0#i32
-    0#usize none
+  signature.value.combine_fields_loop «name» fields bytes out 0#usize
+    signature.value.FieldOccurrences.Absent 0#usize none
 
 end fictionet_proto_httpsig
