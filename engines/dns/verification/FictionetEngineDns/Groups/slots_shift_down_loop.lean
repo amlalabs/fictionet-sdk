@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.RTT_ROWS
 public import FictionetEngineDns.Groups.slots_Slots
@@ -76,13 +77,13 @@ def slots.Slots.push_front
     let i1 ← self.count + 1#usize
     ok { rows := a, order := a2, count := i1 }
 
-/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::remember]:
+/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::remember]:
     Source: 'engines/dns/src/rtt.rs' -/
 def rtt.Dns.remember
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   («local» : Endpoint) (remote : Endpoint) (value : Std.U64) :
-  Result (Dns L S A C Q P X)
+  Result (Dns B L S A C Q P X)
   := do
   let s ←
     slots.Slots.remove_all Rtt.Insts.CoreMarkerCopy
@@ -100,13 +101,13 @@ def rtt.Dns.remember
       { «local», remote, value }
   ok { self with rtts := s2 }
 
-/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::record_rtt]:
+/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::record_rtt]:
     Source: 'engines/dns/src/rtt.rs' -/
 def rtt.Dns.record_rtt
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   (slot : Std.Usize) (route : Route) :
-  Result (Dns L S A C Q P X)
+  Result (Dns B L S A C Q P X)
   := do
   match route with
   | Route.Udp «local» remote =>

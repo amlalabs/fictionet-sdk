@@ -20,10 +20,11 @@ open fictionet_engine_dns
 open DnsEngine.Interface (closeOne closeIdleList KeysNodup)
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-- `OnTcp` on a lookup row: one of its transmissions is on connection `key`. -/
 theorem onTcp_pending_test (key : U64) (q : Pending S A) :
@@ -34,7 +35,7 @@ theorem onTcp_pending_test (key : U64) (q : Pending S A) :
 
 /-- The lookups half of `outstanding`: a live lookup has a transmission on
 the connection. -/
-theorem lookups_onTcp_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem lookups_onTcp_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (key : U64) :
     slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
         (table.OnTcp.Insts.Fictionet_engine_dnsTableTestPending S A) st.lookups key =
@@ -50,13 +51,13 @@ theorem lookups_onTcp_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : R
 /-- The idle time `close_if_idle` uses, in milliseconds: none for a client
 connection (the spec admits no negotiated one), the override or the
 configured time for a server connection. -/
-def idleOf (st : Dns L S A C Q P X) (row : Connection) : U64 :=
+def idleOf (st : Dns B L S A C Q P X) (row : Connection) : U64 :=
   if row.client then 0#u64
   else match st.server_idle with
     | none => st.config.server_idle
     | some m => m
 
-theorem idleOf_val {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem idleOf_val {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (row : Connection) :
     (if (connView row).client then (connView row).negotiatedIdle.getD 0
       else s.serverIdleOverride.getD cfg.serverIdle) = (idleOf st row).val := by
@@ -69,7 +70,7 @@ theorem idleOf_val {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
   · simp [connView, hc]
 
 /-- The branch at the top of `close_if_idle`, folded into `idleOf`. -/
-theorem close_if_idle_unfold (st : Dns L S A C Q P X) (at' : Usize) (hat : at'.val < C.val) :
+theorem close_if_idle_unfold (st : Dns B L S A C Q P X) (at' : Usize) (hat : at'.val < C.val) :
     tick.Dns.close_if_idle st at' =
       (let row := st.connections.val[at'.val]'(by rw [array_length]; exact hat)
        if idleOf st row > st.now then ok (false, st)
@@ -82,7 +83,7 @@ theorem close_if_idle_unfold (st : Dns L S A C Q P X) (at' : Usize) (hat : at'.v
           if b then ok (false, st)
           else
             let (b1, q) ← table.queued_any
-              table.Uses.Insts.Fictionet_engine_dnsTableTestQueued st.output row.key
+              (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B) st.output row.key
             if b1 then ok (false, { st with output := q })
             else
               let (i1, a) ← table.remove Connection.Insts.CoreMarkerCopy
@@ -102,7 +103,7 @@ theorem close_if_idle_unfold (st : Dns L S A C Q P X) (at' : Usize) (hat : at'.v
 /-- The spec's `idleDue` of a connection row, in the engine's terms: no
 lookup has a transmission on it, no queued output uses it, and its idle time
 has run out. -/
-theorem idleDue_view {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem idleDue_view {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (row : Connection) :
     DnsEngine.idleDue cfg s (connView row) =
       (!((s.lookups.any fun p => p.attempts.any fun a => a.route == .tcp row.key.val) ||
@@ -115,7 +116,7 @@ theorem idleDue_view {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
 
 /-- The connection row at table position `at` is the spec's connection
 there. -/
-theorem connection_at {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem connection_at {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (at' : Usize) (hat : at'.val < st.connection_count.val) (hC : at'.val < C.val) :
     s.connections[at'.val]? =
       some (connView (st.connections.val[at'.val]'(by rw [array_length]; exact hC))) := by
@@ -125,7 +126,7 @@ theorem connection_at {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
 
 /-- Closing a connection with no outstanding work: the engine removes its
 row; the spec's `loseConnection` changes only the connection list. -/
-theorem quiet_close_rel {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem quiet_close_rel {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (row : Connection) (hout : DnsEngine.outstanding s (connView row) = false)
     (k : Usize) (rows' : Array Connection C) (hk : k.val ≤ st.connection_count.val)
     (htc : rows'.val.take k.val =
@@ -151,10 +152,10 @@ theorem quiet_close_rel {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
 /-- `close_if_idle` at table position `at`: the result is the spec's
 `idleDue` of the connection there, and the state is the spec's `closeOne`
 of it when that holds and unchanged otherwise. -/
-theorem close_if_idle_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem close_if_idle_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
     (at' : Usize) (hat : at'.val < st.connection_count.val) :
-    ∃ (c : DnsEngine.Connection) (b : Bool) (st' : Dns L S A C Q P X),
+    ∃ (c : DnsEngine.Connection) (b : Bool) (st' : Dns B L S A C Q P X),
       s.connections[at'.val]? = some c ∧
       tick.Dns.close_if_idle st at' = ok (b, st') ∧
       b = DnsEngine.idleDue cfg s c ∧
@@ -168,11 +169,11 @@ theorem close_if_idle_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : R
   generalize hrow : st.connections.val[at'.val]'(by rw [array_length]; exact hC) = row at hget hdue hlook
   simp only []
   obtain ⟨xs, hx, hs, hl⟩ := h.output
-  have hxs : xs.any (fun o => (outView st.lookups.rows o).uses row.key.val) =
+  have hxs : xs.any (fun o => (outView cfg st.lookups.rows o).uses row.key.val) =
       s.output.any (DnsEngine.Output.uses row.key.val) := by
     rw [hs, List.any_map]; rfl
-  obtain ⟨q', runq, hq'⟩ := queued_any_spec table.Uses.Insts.Fictionet_engine_dnsTableTestQueued
-    row.key st.output (fun o => (outView st.lookups.rows o).uses row.key.val)
+  obtain ⟨q', runq, hq'⟩ := queued_any_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B)
+    row.key st.output (fun o => (outView cfg st.lookups.rows o).uses row.key.val)
     (uses_test st.lookups.rows row.key) xs hx
   have nope : false ≠ true := by decide
   refine ⟨connView row, ?_⟩
@@ -230,14 +231,14 @@ theorem close_if_idle_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : R
   · simpa [closeOne, outView, connView] using hq''
 
 /-- The live connections are the spec's. -/
-theorem Rel.connections_length {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
+theorem Rel.connections_length {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     s.connections.length = st.connection_count.val := by
   rw [h.connections, List.length_map, take_length_le _ _ h.connectionCount]
 
 /-- The engine state a `close_idle_loop` result is the parts of. -/
-def loopParts (st : Dns L S A C Q P X) :
+def loopParts (st : Dns B L S A C Q P X) :
     Std.U64 × Std.Usize × Std.Usize × Std.U64 × (Option (Std.U16 × Std.U16)) ×
-      (Option Std.U64) × (fictionet_core.queue.Queue Queued Q) × (Config P X) ×
+      (Option Std.U64) × (fictionet_core.queue.Queue (Queued B) Q) × (Config P X) ×
       (slots.Slots (Pending S A) L) × (slots.Slots Rtt 1024#usize) × (Array Connection C) ×
       (Array Open C) :=
   (st.now, st.connection_count, st.opening_count, st.client_credits, st.draw, st.server_idle,
@@ -247,7 +248,7 @@ def loopParts (st : Dns L S A C Q P X) :
 `closeIdle` over the connections from `at` on, each tested in the state
 before the first close. -/
 theorem close_idle_loop_spec :
-    ∀ (n : Nat) (st : Dns L S A C Q P X) (s : DnsEngine.State) (at' : Usize),
+    ∀ (n : Nat) (st : Dns B L S A C Q P X) (s : DnsEngine.State) (at' : Usize),
       Rel cfg st s → KeysNodup s → DnsEngine.retainedCredits s ≤ cfg.maxRetained →
       at'.val ≤ st.connection_count.val → st.connection_count.val - at'.val = n →
       ∃ st', tick.Dns.close_idle_loop st at' = ok (loopParts st') ∧
@@ -327,7 +328,7 @@ theorem close_idle_loop_spec :
       exact h
 
 /-- `close_idle` is the spec's `closeIdle`. -/
-theorem close_idle_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem close_idle_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (hn : KeysNodup s) (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) :
     ∃ st', tick.Dns.close_idle st = ok st' ∧ Rel cfg st' (DnsEngine.closeIdle cfg s) := by
   obtain ⟨st', run, hrel⟩ := close_idle_loop_spec _ st s 0#usize h hn bound (by simp) rfl

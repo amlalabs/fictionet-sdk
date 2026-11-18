@@ -27,16 +27,12 @@ def message.octet
   then Slice.index_usize bytes «at»
   else ok 0#u8
 
-/-- [fictionet_engine_dns::message::be16]:
-    Source: 'engines/dns/src/message.rs' -/
-def message.be16
-  (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U16 := do
-  let i ← message.octet bytes «at»
-  let i1 ← lift (UScalar.cast .U16 i)
-  let i2 ← i1 <<< 8#i32
-  let i3 ← «at» + 1#usize
-  let i4 ← message.octet bytes i3
-  let i5 ← lift (UScalar.cast .U16 i4)
-  ok (i2 ||| i5)
+/-- [fictionet_engine_dns::message::query_header]:
+    Source: 'engines/dns/src/message.rs'
+    Visibility: public -/
+def message.query_header (bytes : Slice Std.U8) : Result Bool := do
+  let i := Slice.len bytes
+  let i1 ← message.octet bytes 2#usize
+  ok ((i >= 12#usize) && (i1 < 128#u8))
 
 end fictionet_engine_dns

@@ -21,10 +21,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-- A map that rewrites the row with one handle, over rows with distinct
 handles, rewrites one position. -/
@@ -63,7 +64,7 @@ with work left: the engine makes the spec's `startOpen`, and the
 lookups change at that position only. The open table has room: the
 retained credits count every open, and the lookup's own credits are at
 least three. -/
-theorem start_open_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem start_open_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
     (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
     (hslot : slot.val = (st.lookups.order.val[at'.val]'(by
@@ -114,7 +115,7 @@ theorem start_open_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
   obtain ⟨c', hc', hc'v⟩ := TableProofs.ok_of_spec (U64.sub_spec (x := st.client_credits)
     (y := 2#u64) (by scalar_tac))
   have hc'v' : c'.val = st.client_credits.val - 2 := by simp at hc'v; omega
-  let st1 : Dns L S A C Q P X :=
+  let st1 : Dns B L S A C Q P X :=
     { st with
       opening_count := oc1
       client_credits := c'
@@ -129,7 +130,7 @@ theorem start_open_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
   have hR : R.attempts = s.lookups[at'.val].attempts := by rw [hsp]
   have h1 : Rel cfg st1 s1 :=
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
-      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, now := h.now,
+      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, replies := h.replies, now := h.now,
       zones := h.zones, asked := h.asked, nextHandle := h.nextHandle, rttsOk := h.rttsOk,
       rtts := h.rtts, rttValues := h.rttValues, idle := h.idle, draws := h.draws,
       lookupsOk := ⟨hlo.count, hlo.nodup, hlo.bound⟩
@@ -183,7 +184,7 @@ theorem start_open_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
             simp [array_length, hslotL, currentView, p2]
           · simp [hi]
         refine ⟨xs, hx, ?_, ?_⟩
-        · show s.output = xs.map (outView (st.lookups.rows.set slot p2))
+        · show s.output = xs.map (outView cfg (st.lookups.rows.set slot p2))
           rw [hs, outView_congr hsame xs hlv]
         · intro q hq
           have := hlv q hq
@@ -203,6 +204,7 @@ theorem start_open_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
           | Connect _ _ => trivial
           | Close _ => trivial
           | Failed _ _ => trivial
+          | Respond _ _ => trivial
       keys := by
         show (attemptKeys (s.lookups.set at'.val R)).Nodup
         rw [attemptKeys_set_same s.lookups at'.val hlen R hR]
@@ -248,7 +250,7 @@ theorem start_open_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
 `slot`), before its deadline and with work left, under the spec's `all`
 test: one `ServiceOne` step of the spec, from `s` to a state related to
 the engine's. Only that lookup's row changes, or it leaves the list. -/
-theorem service_tcp_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem service_tcp_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
     (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
     (hslot : slot.val = (st.lookups.order.val[at'.val]'(by

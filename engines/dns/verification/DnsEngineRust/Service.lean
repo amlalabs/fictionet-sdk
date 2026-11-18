@@ -25,10 +25,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-! ## Families -/
 
@@ -362,7 +363,7 @@ theorem has_route_loop_spec (p : Pending S A) (c : Config P X) (allIn : Bool)
         p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.remaining p.tcp p.edns
         p.udp_size p.middle_size_tried p.preferred c.work_limit c.max_retained c.max_lookups
         c.udp_receive c.udp_minimum c.no_history c.retry_limit c.tcp_wait c.server_idle c.sources
-        c.source_count c.excluded c.excluded_count allIn c.retry_limit count k =
+        c.source_count c.excluded c.excluded_count c.listeners c.listener_count c.unicast c.unicast_count allIn c.retry_limit count k =
       ok (((List.range count.val).drop k.val).any (routeAt c isNext p)) := by
   intro n
   induction n with
@@ -793,7 +794,7 @@ theorem open_choice_loop_spec (p : Pending S A) (c : Config P X) (opening : Arra
         p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.remaining p.tcp p.edns
         p.udp_size p.middle_size_tried p.preferred c.work_limit c.max_retained c.max_lookups
         c.udp_receive c.udp_minimum c.no_history c.retry_limit c.tcp_wait c.server_idle c.sources
-        c.source_count c.excluded c.excluded_count opening ocount allIn c.retry_limit count k =
+        c.source_count c.excluded c.excluded_count c.listeners c.listener_count c.unicast c.unicast_count opening ocount allIn c.retry_limit count k =
         ok r ∧ OpenPost c isNext p opening ocount count.val k.val r := by
   intro n
   induction n with
@@ -885,7 +886,7 @@ theorem open_choice_loop_spec (p : Pending S A) (c : Config P X) (opening : Arra
               p.removed p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next
               p.remaining p.tcp p.edns p.udp_size p.middle_size_tried p.preferred c.work_limit
               c.max_retained c.max_lookups c.udp_receive c.udp_minimum c.no_history c.retry_limit
-              c.tcp_wait c.server_idle c.sources c.source_count c.excluded c.excluded_count opening
+              c.tcp_wait c.server_idle c.sources c.source_count c.excluded c.excluded_count c.listeners c.listener_count c.unicast c.unicast_count opening
               ocount allIn c.retry_limit count k1 = ok r := hr
           refine ⟨r, ?_, hskip (fun _ => ⟨by rw [ho]; exact hop, hnone⟩) hpost⟩
           have hjc : ¬ j < c.source_count := by scalar_tac

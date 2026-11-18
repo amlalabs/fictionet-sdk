@@ -15,10 +15,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 theorem credits_length (ps : List DnsEngine.Pending) : ps.length ≤ DnsEngine.clientCredits ps := by
   unfold DnsEngine.clientCredits
@@ -28,7 +29,7 @@ theorem credits_length (ps : List DnsEngine.Pending) : ps.length ≤ DnsEngine.c
     simp only [List.length_cons, Admission.charge_cons, DnsEngine.pendingCredits]
     omega
 
-theorem output_room {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem output_room {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (room : DnsEngine.retainedCredits s < cfg.maxRetained) :
     ∀ xs, QueueProofs.Holds st.output xs → xs.length < Q.val := by
   intro xs hx
@@ -36,7 +37,7 @@ theorem output_room {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
   have := h.capQ
   omega
 
-theorem begin_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem begin_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (room : DnsEngine.LookupRoom cfg s) (l : Lookup S) (hnd : (lookupView l).servers.Nodup)
     (hfresh : ∀ p ∈ s.lookups, p.request.handle ≠ (lookupView l).handle) :
     ∃ st', Dns.begin st l = ok st' ∧ Rel cfg st' (DnsEngine.beginLookup cfg s (lookupView l)) := by
@@ -106,7 +107,7 @@ theorem begin_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
       Admission.charge_singleton, DnsEngine.pendingCredits]
     rw [hcrv, hresv, h.credits, hw]
     rfl
-  · show s.output = xs.map (outView sl'.rows)
+  · show s.output = xs.map (outView cfg sl'.rows)
     rw [hs]
     refine (outView_congr (sl := st.lookups) (fun i hi => by rw [hsame i hi]) xs hlive).symm
   · intro o ho
@@ -120,10 +121,10 @@ theorem begin_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
       List.flatMap_nil, List.map_nil, List.append_nil]
     exact h.keys
 
-theorem lookup_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem lookup_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) (l : Lookup S) :
-    ∃ o st' s', Dns.step st (.Lookup l) = ok (o, st') ∧
-      DnsEngine.Transition cfg s (.lookup (lookupView l)) (o.map emitView) s' ∧
+    ∃ o st' s', Dns.step ob st (.Lookup l) = ok (o, st') ∧
+      DnsEngine.Transition cfg s (.lookup (lookupView l)) (o.map (emitView cfg)) s' ∧
       Rel cfg st' s' := by
   have hhandle : (lookupView l).handle = l.handle.val := rfl
   by_cases hdup : ∃ p ∈ s.lookups, p.request.handle = l.handle.val
@@ -135,7 +136,7 @@ theorem lookup_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
     · have hroom' : DnsEngine.retainedCredits s < cfg.maxRetained := by
         unfold DnsEngine.LookupRoom at hroom; omega
       obtain ⟨b, hb, hbv⟩ := lookup_valid_spec l
-      have hpre : Dns.step st (.Lookup l) = (do let st' ← Dns.admit st l; ok (none, st')) := by
+      have hpre : Dns.step ob st (.Lookup l) = (do let st' ← Dns.admit st l; ok (none, st')) := by
         simp [Dns.step, Dns.lookup, handle_in_use_spec h, hdup, lookup_room_spec h bound, hroom]
       cases b with
       | false =>
@@ -169,7 +170,7 @@ theorem lookup_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
 /-! ## Held outputs -/
 
 /-- The engine holds an output to drain exactly when the spec state does. -/
-theorem holds_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
+theorem holds_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     Dns.holds st = ok (decide (s.output ≠ [])) := by
   obtain ⟨xs, hx, hs, _⟩ := h.output
   simp only [Dns.holds, QueueProofs.is_empty_spec st.output xs hx, bind_ok, hs]
@@ -245,7 +246,25 @@ def Accepts (L S A C Q : Usize) {P X : Usize} (c : Config P X) : Prop :=
     c.source_count.val ≤ P.val ∧ c.excluded_count.val ≤ X.val ∧
     L.val < 64512 ∧ c.excluded_count.val < 64512 ∧
     c.max_lookups.val * c.work_limit.val + c.excluded_count.val < 64512 ∧
-    ∀ e ∈ c.sources.val.take c.source_count.val, 0 < e.port.val
+    (∀ e ∈ c.sources.val.take c.source_count.val, 0 < e.port.val) ∧
+    c.listener_count.val ≤ P.val ∧ c.unicast_count.val ≤ P.val ∧
+    (0 < c.unicast_count.val ∨ c.listener_count.val = 0)
+
+/-- `Config::reply_sources`: `ReplySources` of the tables (a unicast
+address, or no listener). -/
+theorem reply_sources_spec (c : Config P X) :
+    Config.reply_sources c = ok (decide (0 < c.unicast_count.val ∨ c.listener_count.val = 0)) := by
+  unfold Config.reply_sources
+  congr 1
+  by_cases h1 : 0 < c.unicast_count.val
+  · have : c.unicast_count > 0#usize := by scalar_tac
+    simp [this, h1]
+  · have : ¬ c.unicast_count > 0#usize := by scalar_tac
+    by_cases h2 : c.listener_count.val = 0
+    · have : c.listener_count = 0#usize := by scalar_tac
+      simp [*]
+    · have : ¬ c.listener_count = 0#usize := by intro e; apply h2; rw [e]; rfl
+      simp [*]
 
 theorem empty_row (S A : Usize) : ∃ p, lookup.empty S A = ok p := ⟨_, rfl⟩
 
@@ -274,7 +293,7 @@ theorem in_flight_ok (m w : U32) (e : Usize) (he : e.val < 64512) :
 configuration, under every spec configuration it agrees with, and refuses
 every other configuration. -/
 theorem new_starts (c : Config P X) :
-    ∃ r, Dns.new L S A C Q c = ok r ∧
+    ∃ r, Dns.new B L S A C Q c = ok r ∧
       match r with
       | some st => Accepts L S A C Q c ∧ ∀ cfg, Agrees c cfg → Rel cfg st {}
       | none => ¬ Accepts L S A C Q c := by
@@ -288,10 +307,10 @@ theorem new_starts (c : Config P X) :
   have hP : HIGH_PORTS.val = 64512 := by simp [HIGH_PORTS]
   have hK : CLOCK_LIMIT.val = clockLimit := by simp [CLOCK_LIMIT, clockLimit]
   by_cases hacc : Accepts L S A C Q c
-  · obtain ⟨q, hq, hqh⟩ := QueueProofs.new_spec Queued Q
+  · obtain ⟨q, hq, hqh⟩ := QueueProofs.new_spec (Queued B) Q
     have hacc' := hacc
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
-      h19, h20, h21, h22⟩ := hacc'
+      h19, h20, h21, h22, h23, h24, h25⟩ := hacc'
     have e22 : Config.portless_source c = ok false := by
       rw [portless_source_spec c h17]
       simp only [ok.injEq, decide_eq_false_iff_not, not_exists, not_and]
@@ -323,17 +342,21 @@ theorem new_starts (c : Config P X) :
     have e19 : ¬ 64512 ≤ L.val := by omega
     have e20 : ¬ 64512 ≤ c.excluded_count.val := by omega
     have e21 : ¬ 64512 ≤ t.val := by omega
+    have e23 : ¬ P.val < c.listener_count.val := by omega
+    have e24 : ¬ P.val < c.unicast_count.val := by omega
+    have e25 : Config.reply_sources c = ok true := by
+      rw [reply_sources_spec]; simp only [ok.injEq, decide_eq_true_eq]; exact h25
     refine ⟨some ⟨0#u64, 0#usize, 0#usize, 0#u64, none, none, q, c, sl, rt,
       Array.repeat C Connection.ZERO, Array.repeat C Open.ZERO⟩, ?_, hacc, ?_⟩
     · simp [Dns.new, lift, hC, hQ, hL, hA, hE, hW, hM, hP, hK, hk, ht, hq, hp, hsl, hrt,
         e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16, e17, e18, e19,
-        e20, e21, e22]
+        e20, e21, e22, e23, e24, e25]
     · intro cfg hag
       have hex : cfg.excludedPorts.length = c.excluded_count.val := by
         rw [hag.excluded, List.length_map, List.length_take, array_length]; omega
       exact ⟨hag, (by rw [← hag.lookups]; exact h5), (by rw [← hag.retained]; exact h6),
         (by rw [← hag.retained]; exact h7), (by rw [← hag.work]; exact h9), h8,
-        (by rw [hex, ← hag.lookups, ← hag.work]; exact h21), (by simp), h16, rfl, rfl, rfl, rfl,
+        (by rw [hex, ← hag.lookups, ← hag.work]; exact h21), (by simp), h16, h25, rfl, rfl, rfl, rfl,
         hrtok, (by simp [hrtl]), (by simp [hrtl]), rfl, rfl,
         hslok, (by simp [hsll]), (by simp), (by intro p hp; simp [hsll] at hp), (by simp),
         (by simp [DnsEngine.clientCredits]), (by simp), (by simp), (by simp), (by simp),
@@ -359,7 +382,7 @@ theorem new_starts (c : Config P X) :
     · simp [Dns.new, lift, hL, hM, hC, hQ, e1, e2, e3, e4, e5, e6, e7, e8]
     by_cases e9 : A.val < c.work_limit.val
     · simp [Dns.new, lift, hL, hM, hC, hQ, hA, hW, e1, e2, e3, e4, e5, e6, e7, e8, e9]
-    have pre : ∀ r, (Dns.new L S A C Q c = ok r) ↔ ((
+    have pre : ∀ r, (Dns.new B L S A C Q c = ok r) ↔ ((
         if (c.udp_minimum < 2000#u32) || (c.udp_minimum > 5000#u32) then ok none else
         if (c.no_history < 5000#u32) || (c.no_history > 10000#u32) then ok none else
         if ((c.retry_limit = 0#u32) || (c.tcp_wait = 0#u64)) || (c.tcp_wait >= CLOCK_LIMIT)
@@ -372,12 +395,14 @@ theorem new_starts (c : Config P X) :
           if t >= HIGH_PORTS then ok none else do
             let b ← Config.portless_source c
             if b then ok none else do
-            let q ← fictionet_core.queue.Queue.new Queued Q
+            let b1 ← Config.reply_sources c
+            if ((c.listener_count > P) || (c.unicast_count > P)) || (¬ b1) then ok none else do
+            let q ← fictionet_core.queue.Queue.new (Queued B) Q
             let p ← lookup.empty S A
             let s ← slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A) p
             let s1 ← slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy Rtt.ZERO
             ok (some (⟨0#u64, 0#usize, 0#usize, 0#u64, none, none, q, c, s, s1,
-              Array.repeat C Connection.ZERO, Array.repeat C Open.ZERO⟩ : Dns L S A C Q P X)))
+              Array.repeat C Connection.ZERO, Array.repeat C Open.ZERO⟩ : Dns B L S A C Q P X)))
               = ok r) := by
       intro r
       simp [Dns.new, lift, hL, hM, hC, hQ, hA, hW, e1, e2, e3, e4, e5, e6, e7, e8, e9]
@@ -430,21 +455,35 @@ theorem new_starts (c : Config P X) :
     · simp only [show t >= HIGH_PORTS by scalar_tac, decide_true, ↓reduceIte]
     simp only [show ¬ (t >= HIGH_PORTS) by scalar_tac, ↓reduceIte]
     have hsc : c.source_count.val ≤ P.val := by omega
-    have e16 : ∃ e ∈ c.sources.val.take c.source_count.val, e.port.val = 0 := by
-      apply Classical.byContradiction
-      intro hn
-      simp only [not_exists, not_and] at hn
+    by_cases e16 : ∃ e ∈ c.sources.val.take c.source_count.val, e.port.val = 0
+    · simp [portless_source_spec c hsc, e16]
+    have hports : ∀ e ∈ c.sources.val.take c.source_count.val, 0 < e.port.val := by
+      intro e he
+      simp only [not_exists, not_and] at e16
+      have := e16 e he; omega
+    simp only [portless_source_spec c hsc, e16, decide_false, Bool.false_eq_true, ↓reduceIte,
+      bind_ok, reply_sources_spec]
+    have e17 : ¬ (c.listener_count.val ≤ P.val ∧ c.unicast_count.val ≤ P.val ∧
+        (0 < c.unicast_count.val ∨ c.listener_count.val = 0)) := by
+      intro hl
       exact hacc ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega,
         by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega,
-        by omega, by omega, by omega, by omega, fun e he => by have := hn e he; omega⟩
-    simp [portless_source_spec c hsc, e16]
+        by omega, by omega, by omega, by omega, hports, hl⟩
+    by_cases e18 : P.val < c.listener_count.val
+    · simp only [show c.listener_count > P by scalar_tac, decide_true, Bool.true_or, ↓reduceIte]
+    by_cases e19 : P.val < c.unicast_count.val
+    · simp only [show c.unicast_count > P by scalar_tac, decide_true, Bool.true_or,
+        Bool.or_true, ↓reduceIte]
+    have e20 : ¬ (0 < c.unicast_count.val ∨ c.listener_count.val = 0) := by
+      intro hr; exact e17 ⟨by omega, by omega, hr⟩
+    simp [e20]
 
 /-- Under an admitted spec configuration, the state `Dns::new` starts in
 is the spec's `Initial`. -/
 theorem new_initial (c : Config P X) (cfg : DnsEngine.Config) (hag : Agrees c cfg)
     (hadm : DnsEngine.Interface.Admitted cfg) (hacc : Accepts L S A C Q c) :
-    ∃ st, Dns.new L S A C Q c = ok (some st) ∧ DnsEngine.Initial cfg {} ∧ Rel cfg st {} := by
-  obtain ⟨r, hr, hm⟩ := new_starts (L := L) (S := S) (A := A) (C := C) (Q := Q) c
+    ∃ st, Dns.new B L S A C Q c = ok (some st) ∧ DnsEngine.Initial cfg {} ∧ Rel cfg st {} := by
+  obtain ⟨r, hr, hm⟩ := new_starts (B := B) (L := L) (S := S) (A := A) (C := C) (Q := Q) c
   cases r with
   | none => exact absurd hacc hm
   | some st => exact ⟨st, hr, ⟨hadm.1, rfl⟩, hm.2 cfg hag⟩
@@ -461,7 +500,7 @@ theorem accepts_admitted (c : Config P X) (hacc : Accepts L S A C Q c) (cfg : Dn
     (hlv : ∀ e ∈ cfg.listeners, DnsEngine.Endpoint.Valid e)
     (hrep : DnsEngine.Interface.ReplySources cfg) :
     DnsEngine.Interface.Admitted cfg := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hport⟩ := hacc
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hport, -⟩ := hacc
   refine ⟨⟨h53, fun e he => ⟨?_, hsrc e he⟩, hlv⟩, hrep⟩
   rw [hag.sources] at he
   obtain ⟨x, hx, rfl⟩ := List.mem_map.mp he
@@ -476,18 +515,41 @@ theorem new_initial_of_accepts (c : Config P X) (hacc : Accepts L S A C Q c)
     (h53 : cfg.listeners ≠ [] → ∃ e ∈ cfg.listeners, e.port.val = 53)
     (hlv : ∀ e ∈ cfg.listeners, DnsEngine.Endpoint.Valid e)
     (hrep : DnsEngine.Interface.ReplySources cfg) :
-    ∃ st, Dns.new L S A C Q c = ok (some st) ∧ DnsEngine.Initial cfg {} ∧ Rel cfg st {} :=
+    ∃ st, Dns.new B L S A C Q c = ok (some st) ∧ DnsEngine.Initial cfg {} ∧ Rel cfg st {} :=
   new_initial c cfg hag (accepts_admitted c hacc cfg hag hsrc h53 hlv hrep) hacc
 
-/-- Corollary: every accepted configuration agrees with some admitted spec
-configuration (no listeners, the sources as the engine holds them, and
-their addresses as the unicast addresses IP offers), so the set of
-configurations `new_initial` applies to is not empty. -/
-theorem accepts_admitted_exists (c : Config P X) (hacc : Accepts L S A C Q c) :
+/-- `ReplySources` holds for every spec configuration an accepted engine
+configuration agrees with: `Dns::new` checks that the host has a unicast
+address or nothing listens. -/
+theorem accepts_replySources (c : Config P X) (hacc : Accepts L S A C Q c) (cfg : DnsEngine.Config)
+    (hag : Agrees c cfg) : DnsEngine.Interface.ReplySources cfg := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hu, h25⟩ := hacc
+  intro l hl
+  rcases h25 with h | h
+  · right
+    rw [hag.unicast]
+    intro hnil
+    have hl := congrArg List.length hnil
+    simp only [List.length_map, List.length_take, array_length, List.length_nil] at hl
+    omega
+  · rw [hag.listeners, h] at hl
+    simp at hl
+
+/-- Corollary: every accepted configuration whose tables meet the parts of
+`Config.Valid` `Dns::new` does not check (a listener on port 53 when
+anything listens, no listener on port 0, every source address one of the
+host's unicast addresses) agrees with some admitted spec configuration, so
+the set of configurations `new_initial` applies to is not empty. -/
+theorem accepts_admitted_exists (c : Config P X) (hacc : Accepts L S A C Q c)
+    (hsrc : ∀ e ∈ c.sources.val.take c.source_count.val,
+      addrView e ∈ (c.unicast.val.take c.unicast_count.val).map addressView)
+    (h53 : 0 < c.listener_count.val →
+      ∃ e ∈ c.listeners.val.take c.listener_count.val, e.port.val = 53)
+    (hlv : ∀ e ∈ c.listeners.val.take c.listener_count.val, 0 < e.port.val) :
     ∃ cfg, Agrees c cfg ∧ DnsEngine.Interface.Admitted cfg := by
+  have hacc' := hacc
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
-    h19, h20, h21, h22⟩ := hacc
-  let srcs := (c.sources.val.take c.source_count.val).map epView
+    h19, h20, h21, h22, h23, h24, h25⟩ := hacc'
   let cfg : DnsEngine.Config :=
     { udpMinimum := c.udp_minimum.val
       udpMinimumRange := ⟨h10, h11⟩
@@ -506,17 +568,28 @@ theorem accepts_admitted_exists (c : Config P X) (hacc : Accepts L S A C Q c) :
       udpReceiveAtLeast := h3
       noHistory := c.no_history.val
       noHistoryRange := ⟨h12, h13⟩
-      listeners := []
-      sources := srcs
-      unicastAddresses := srcs.map (fun e => e.addr)
+      listeners := (c.listeners.val.take c.listener_count.val).map epView
+      sources := (c.sources.val.take c.source_count.val).map epView
+      unicastAddresses := (c.unicast.val.take c.unicast_count.val).map addressView
       excludedPorts := (c.excluded.val.take c.excluded_count.val).map fin16 }
-  refine ⟨cfg, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, h17, rfl, h18, rfl⟩,
-    ⟨⟨?_, ?_, ?_⟩, ?_⟩⟩
-  · intro h; exact absurd rfl h
+  have hag : Agrees c cfg :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, h17, rfl, h18, rfl, h23, rfl, h24, rfl⟩
+  refine ⟨cfg, hag, accepts_admitted c hacc cfg hag ?_ ?_ ?_ (accepts_replySources c hacc cfg hag)⟩
   · intro e he
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp he
-    exact ⟨(epView_valid x).mpr (h22 x hx), List.mem_map.mpr ⟨_, he, rfl⟩⟩
-  · intro e he; simp [cfg] at he
-  · intro l hl; simp [cfg] at hl
+    exact hsrc x hx
+  · intro hne
+    have hpos : 0 < c.listener_count.val := by
+      apply Nat.pos_of_ne_zero
+      intro h0
+      apply hne
+      show (c.listeners.val.take c.listener_count.val).map epView = []
+      rw [h0]; rfl
+    obtain ⟨e, he, h53e⟩ := h53 hpos
+    exact ⟨epView e, List.mem_map.mpr ⟨e, he, rfl⟩, h53e⟩
+  · intro e he
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.mp he
+    exact (epView_valid x).mpr (hlv x hx)
+
 
 end DnsEngineRust

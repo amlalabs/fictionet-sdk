@@ -3,7 +3,7 @@
 
 use crate::*;
 
-type Engine = Dns<8, 2, 4, 8, 8, 2, 2>;
+type Engine = Dns<Received, 8, 2, 4, 8, 8, 2, 2>;
 
 fn config() -> Config<2, 2> {
     Config {
@@ -20,7 +20,20 @@ fn config() -> Config<2, 2> {
         source_count: 1,
         excluded: [5000, 0],
         excluded_count: 1,
+        listeners: [Endpoint::ZERO; 2],
+        listener_count: 0,
+        unicast: [address(1), address(2)],
+        unicast_count: 2,
     }
+}
+
+fn address(last: u8) -> Address {
+    let mut addr = [0; 16];
+    addr[0] = 192;
+    addr[1] = 0;
+    addr[2] = 2;
+    addr[3] = last;
+    Address { addr, wide: false }
 }
 
 fn endpoint(last: u8, port: u16) -> Endpoint {
@@ -62,7 +75,7 @@ fn request(handle: u64, deadline: u64) -> Lookup<2> {
     }
 }
 
-fn drain(engine: &mut Engine) -> std::vec::Vec<Output> {
+fn drain(engine: &mut Engine) -> std::vec::Vec<Output<Received>> {
     let mut out = std::vec::Vec::new();
     while let Some(o) = engine.step(Input::Drain) {
         out.push(o);
@@ -95,18 +108,18 @@ fn max_lookups_bounds_the_table_and_admission() {
         max_lookups: 1,
         ..config()
     };
-    assert!(Dns::<1, 2, 4, 8, 8, 2, 2>::new(one).is_some());
+    assert!(Dns::<Received, 1, 2, 4, 8, 8, 2, 2>::new(one).is_some());
     let two = Config {
         max_lookups: 2,
         ..config()
     };
-    assert!(Dns::<1, 2, 4, 8, 8, 2, 2>::new(two).is_none());
+    assert!(Dns::<Received, 1, 2, 4, 8, 8, 2, 2>::new(two).is_none());
     let none = Config {
         max_lookups: 0,
         ..config()
     };
     assert!(Engine::new(none).is_none());
-    let mut engine = Dns::<1, 2, 4, 8, 8, 2, 2>::new(one).expect("valid config");
+    let mut engine = Dns::<Received, 1, 2, 4, 8, 8, 2, 2>::new(one).expect("valid config");
     assert!(engine.step(Input::Lookup(request(1, 1000))).is_none());
     assert_eq!(engine.lookups(), 1);
     assert!(engine.credit_room());
@@ -150,7 +163,7 @@ fn with_big_stack(body: fn()) {
         .expect("no panic");
 }
 
-type Defaults = Dns<256, 4, 128, 65536, 65536, 2, 2>;
+type Defaults = Dns<Received, 256, 4, 128, 65536, 65536, 2, 2>;
 
 /// The spec's default budgets (`Config`: 128 units of work, 65536 retained
 /// credits, 256 lookups, a 4096-octet UDP offer) fit tables of 256 lookups
@@ -186,12 +199,12 @@ fn the_spec_defaults_build_an_engine() {
             max_lookups: 504,
             ..defaults
         };
-        assert!(Dns::<504, 1, 128, 65536, 65536, 2, 2>::new(ports).is_none());
+        assert!(Dns::<Received, 504, 1, 128, 65536, 65536, 2, 2>::new(ports).is_none());
         let fits = Config {
             max_lookups: 503,
             ..defaults
         };
-        assert!(Dns::<504, 1, 128, 65536, 65536, 2, 2>::new(fits).is_some());
+        assert!(Dns::<Received, 504, 1, 128, 65536, 65536, 2, 2>::new(fits).is_some());
     });
 }
 
@@ -599,10 +612,10 @@ fn a_drained_query_keeps_its_question_after_its_slot_is_reused() {
     let slot = engine.lookups.slot(0);
     engine.step(Input::Entropy { id: 7, port: 40000 });
     engine.step(Input::Tick { elapsed_ms: 0 });
-    let held = match drain(&mut engine).as_slice() {
-        [query @ Output::Query { .. }] => *query,
-        _ => panic!("one query"),
-    };
+    let mut sent = drain(&mut engine);
+    assert_eq!(sent.len(), 1);
+    let held = sent.remove(0);
+    assert!(matches!(held, Output::Query { .. }));
     engine.step(Input::Tick { elapsed_ms: 100 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
@@ -1229,4 +1242,147 @@ fn the_reply_header_decides_truncation_extension_failures_and_server_faults() {
         HeaderAction::Answer
     ));
     assert!(matches!(decide(&udp, 0x80, 3, None), HeaderAction::Answer));
+}
+
+/// The octets of a message with a 12-octet header whose third octet is
+/// `flags`, and `extra` octets after it.
+fn malformed_octets(flags: u8, extra: usize) -> Received {
+    let mut octets = std::vec![0u8; 12 + extra];
+    octets[0] = 0x12;
+    octets[1] = 0x34;
+    octets[2] = flags;
+    Received(octets)
+}
+
+/// The one response drained: its route, octets and OPT finding.
+fn one_response(engine: &mut Engine) -> (Route, std::vec::Vec<u8>, bool) {
+    let mut out = drain(engine);
+    assert_eq!(out.len(), 1);
+    match out.remove(0) {
+        Output::Respond {
+            route,
+            origin:
+                Origin::Malformed {
+                    octets,
+                    opt_present,
+                },
+        } => (route, octets.0, opt_present),
+        _ => panic!("a response"),
+    }
+}
+
+/// RFC 1035 section 4.1.1 and RFC 6891 section 7 (`Transition.malformed`):
+/// a query the codec could not decode gets FORMERR on the route it came
+/// by, with its octets handed back; a response, a short header, a
+/// non-listener, a client connection or a closed one get nothing.
+#[test]
+fn a_malformed_query_to_a_listener_gets_formerr_and_nothing_else_does() {
+    let listener = endpoint(1, 53);
+    let group = Endpoint {
+        addr: {
+            let mut addr = [0; 16];
+            addr[0] = 224;
+            addr[3] = 251;
+            addr
+        },
+        wide: false,
+        port: 5353,
+    };
+    let mut wide = [0; 16];
+    wide[0] = 0x20;
+    wide[1] = 0x01;
+    wide[15] = 1;
+    let mut config = Config {
+        listeners: [listener, group],
+        listener_count: 2,
+        ..config()
+    };
+    // A v6 address first, so the group reply must pick the v4 one.
+    config.unicast = [
+        Address {
+            addr: wide,
+            wide: true,
+        },
+        address(1),
+    ];
+    let mut engine = Engine::new(config).expect("valid config");
+    let peer = endpoint(9, 40000);
+    let udp = Route::Udp {
+        local: listener,
+        remote: peer,
+    };
+    engine.step(Input::Malformed {
+        route: udp,
+        octets: malformed_octets(0x00, 3),
+        opt_present: true,
+    });
+    let (route, octets, opt) = one_response(&mut engine);
+    assert!(route.same(&udp));
+    assert_eq!(octets.len(), 15);
+    assert!(opt);
+    // To the group: from the host's v4 address, with the group's port.
+    engine.step(Input::Malformed {
+        route: Route::Udp {
+            local: group,
+            remote: peer,
+        },
+        octets: malformed_octets(0x00, 0),
+        opt_present: false,
+    });
+    let (route, _, opt) = one_response(&mut engine);
+    assert!(!opt);
+    match route {
+        Route::Udp { local, remote } => {
+            assert!(local.same(&endpoint(1, 5353)));
+            assert!(remote.same(&peer));
+        }
+        Route::Tcp { .. } => panic!("udp"),
+    }
+    // A response, a short header and a datagram to another port: nothing.
+    for (route, octets) in [
+        (udp, malformed_octets(0x80, 0)),
+        (udp, Received(std::vec![0u8; 11])),
+        (
+            Route::Udp {
+                local: endpoint(1, 54),
+                remote: peer,
+            },
+            malformed_octets(0x00, 0),
+        ),
+    ] {
+        engine.step(Input::Malformed {
+            route,
+            octets,
+            opt_present: true,
+        });
+        assert!(drain(&mut engine).is_empty());
+    }
+    // TCP: a peer's connection to the listener gets FORMERR on it, and the
+    // message counts as activity; a client connection gets nothing.
+    engine.step(Input::Tick { elapsed_ms: 70 });
+    for (key, local, client) in [(4, listener, false), (5, endpoint(1, 40001), true)] {
+        engine.step(Input::Established(Connection {
+            key,
+            local,
+            remote: peer,
+            client,
+            activity: 0,
+        }));
+    }
+    engine.step(Input::Malformed {
+        route: Route::Tcp { key: 4 },
+        octets: malformed_octets(0x00, 0),
+        opt_present: false,
+    });
+    let (route, _, _) = one_response(&mut engine);
+    assert!(route.same(&Route::Tcp { key: 4 }));
+    assert_eq!(engine.connections[0].activity, 70);
+    for key in [5, 6] {
+        engine.step(Input::Malformed {
+            route: Route::Tcp { key },
+            octets: malformed_octets(0x00, 0),
+            opt_present: false,
+        });
+        assert!(drain(&mut engine).is_empty());
+    }
 }

@@ -20,12 +20,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::queued]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::queued]:
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 def Dns.queued
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X) :
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  :
   Result Std.Usize
   := do
   fictionet_core.queue.Queue.impl.len self.output

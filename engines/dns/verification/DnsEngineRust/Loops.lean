@@ -162,10 +162,10 @@ theorem remove_spec {T K : Type} {N : Usize} (copy : core.marker.Copy T)
 
 /-! ## The output queue -/
 
-theorem drop_outputs_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Queued) (test : K)
-    (p : Queued → Bool)
+theorem drop_outputs_loop_spec {B K : Type} {Q : Usize} (inst : table.Test K (Queued B)) (test : K)
+    (p : Queued B → Bool)
     (hp : ∀ o, inst.test test o = ok (p o)) :
-    ∀ rest kept (q : fictionet_core.queue.Queue Queued Q) (left : Usize),
+    ∀ rest kept (q : fictionet_core.queue.Queue (Queued B) Q) (left : Usize),
       QueueProofs.Holds q (rest ++ kept) → left.val = rest.length →
       ∃ q', table.drop_outputs_loop inst q test left = ok q' ∧
         QueueProofs.Holds q' (kept ++ rest.filter (fun o => !p o)) := by
@@ -212,9 +212,9 @@ theorem drop_outputs_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Queue
 
 /-- `drop_outputs` keeps the queued outputs the test does not pick, in
 order. -/
-theorem drop_outputs_spec {K : Type} {Q : Usize} (inst : table.Test K Queued)
-    (test : K) (q : fictionet_core.queue.Queue Queued Q)
-    (p : Queued → Bool) (hp : ∀ o, inst.test test o = ok (p o)) (xs : List Queued)
+theorem drop_outputs_spec {B K : Type} {Q : Usize} (inst : table.Test K (Queued B))
+    (test : K) (q : fictionet_core.queue.Queue (Queued B) Q)
+    (p : Queued B → Bool) (hp : ∀ o, inst.test test o = ok (p o)) (xs : List (Queued B))
     (holds : QueueProofs.Holds q xs) :
     ∃ q', table.drop_outputs inst q test = ok q' ∧
       QueueProofs.Holds q' (xs.filter (fun o => !p o)) := by
@@ -226,9 +226,9 @@ theorem drop_outputs_spec {K : Type} {Q : Usize} (inst : table.Test K Queued)
   rw [show fictionet_core.queue.Queue.impl.len q = ok n from hlen]
   simp [run]
 
-theorem queued_any_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Queued) (test : K)
-    (p : Queued → Bool) (hp : ∀ o, inst.test test o = ok (p o)) :
-    ∀ rest kept (q : fictionet_core.queue.Queue Queued Q) (found : Bool) (left : Usize),
+theorem queued_any_loop_spec {B K : Type} {Q : Usize} (inst : table.Test K (Queued B)) (test : K)
+    (p : Queued B → Bool) (hp : ∀ o, inst.test test o = ok (p o)) :
+    ∀ rest kept (q : fictionet_core.queue.Queue (Queued B) Q) (found : Bool) (left : Usize),
       QueueProofs.Holds q (rest ++ kept) → left.val = rest.length →
       ∃ q', table.queued_any_loop inst q test found left = ok (found || rest.any p, q') ∧
         QueueProofs.Holds q' (kept ++ rest) := by
@@ -269,9 +269,9 @@ theorem queued_any_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Queued)
 
 /-- `queued_any` reports whether a queued output passes the test, and the
 queue holds the same outputs in the same order. -/
-theorem queued_any_spec {K : Type} {Q : Usize} (inst : table.Test K Queued)
-    (test : K) (q : fictionet_core.queue.Queue Queued Q)
-    (p : Queued → Bool) (hp : ∀ o, inst.test test o = ok (p o)) (xs : List Queued)
+theorem queued_any_spec {B K : Type} {Q : Usize} (inst : table.Test K (Queued B))
+    (test : K) (q : fictionet_core.queue.Queue (Queued B) Q)
+    (p : Queued B → Bool) (hp : ∀ o, inst.test test o = ok (p o)) (xs : List (Queued B))
     (holds : QueueProofs.Holds q xs) :
     ∃ q', table.queued_any inst q test = ok (xs.any p, q') ∧
       QueueProofs.Holds q' xs := by

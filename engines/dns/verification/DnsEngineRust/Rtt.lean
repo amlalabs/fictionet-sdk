@@ -17,10 +17,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 theorem saturating_sub_val (x y : U64) :
     (core.num.U64.saturating_sub x y).val = x.val - y.val := by
@@ -178,7 +179,7 @@ theorem sole_send_spec (p : Pending S A) (route : Route) (hA : p.attempt_count.v
 /-- `rtt_mean` for the live lookup in slot `slot`: the value `recordRtt`
 keeps, when the lookup has one transmission on the route; it stays below
 the clock limit. -/
-theorem rtt_mean_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem rtt_mean_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (slot : Usize) (hslotL : slot.val < L.val) {p : Pending S A}
     (hpe : st.lookups.rows.val[slot.val]'(by rw [array_length]; exact hslotL) = p)
     (hp : p ∈ live st.lookups) (lo re : Endpoint) :
@@ -237,7 +238,7 @@ theorem rtt_mean_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
 
 /-- An engine whose RTT cache is replaced by a well-formed one with values
 below the clock limit stands for the spec state with that cache. -/
-theorem Rel.with_rtts {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem Rel.with_rtts {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (r : slots.Slots Rtt 1024#usize) (hok : SlotsOk r) (hv : ∀ x ∈ live r, x.value.val < clockLimit) :
     Rel cfg { st with rtts := r } { s with rtts := (live r).map rttView } :=
   { h with rttsOk := hok, rtts := rfl, rttValues := hv }
@@ -262,7 +263,7 @@ theorem eraseKey_view (rows : List Rtt) (lo re : Endpoint) :
 
 /-- `remember`: the rows with the pair's key go, the oldest row goes when
 the cache is still full, and the new row goes first. -/
-theorem remember_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem remember_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (lo re : Endpoint) (v : U64) (hv : v.val < clockLimit) :
     ∃ st', rtt.Dns.remember st lo re v = ok st' ∧
       Rel cfg st' { s with rtts := rttRows s (epView lo) (epView re) v.val } := by
@@ -319,7 +320,7 @@ theorem remember_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
 and a reply route is the spec's `recordRtt` (RFC 1035 sections 7.2 and
 7.3): only the RTT cache changes, and only for a UDP route on which the
 lookup has exactly one transmission. -/
-theorem record_rtt_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem record_rtt_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
     (hslot : slot.val = (st.lookups.order.val[at'.val]'(by
       rw [array_length]; have := h.lookupsOk.count; omega)).val)

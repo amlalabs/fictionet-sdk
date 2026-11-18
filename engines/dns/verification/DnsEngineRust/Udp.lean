@@ -19,10 +19,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-! ## Row tests -/
 
@@ -121,7 +122,7 @@ instance (s : DnsEngine.State) (r : DnsEngine.Route) (id : Fin (2^16)) :
     Decidable (KeyFresh s r id) := by unfold KeyFresh; infer_instance
 
 /-- `Dns::fresh` is the first half of `FreshAttempt`. -/
-theorem fresh_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem fresh_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (r : Route) (id : U16) :
     tick.Dns.fresh st r id = ok (decide (KeyFresh s (routeView r) (fin16 id))) := by
   unfold tick.Dns.fresh
@@ -255,7 +256,7 @@ theorem mem_udpPorts_view (q : Pending S A) (port : U16) :
 
 /-- The `PortTaken` scan: another lookup has a UDP transmission from the
 port, which is the second half of `FreshAttempt` failing. -/
-theorem port_taken_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem port_taken_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (handle : U64) (port : U16) :
     slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
         (table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending S A) st.lookups
@@ -297,7 +298,7 @@ def sourcePick (c : Config P X) (fr : Route → Bool) (port : U16) (remote : End
     Option Route :=
   ((sourceRows c).find? (srcOk fr port remote)).map (mkRoute port remote)
 
-theorem udp_source_loop_spec (st : Dns L S A C Q P X) (id port : U16) (fr : Route → Bool)
+theorem udp_source_loop_spec (st : Dns B L S A C Q P X) (id port : U16) (fr : Route → Bool)
     (hfr : ∀ r, tick.Dns.fresh st r id = ok (fr r)) (remote : Endpoint)
     (hc : st.config.source_count.val ≤ P.val) :
     ∀ (n : Nat) (k : Usize), st.config.source_count.val - k.val = n →
@@ -351,7 +352,7 @@ theorem udp_source_loop_spec (st : Dns L S A C Q P X) (id port : U16) (fr : Rout
       · simp only [hb, Bool.false_and]
 
 /-- `udp_source` for a server row of the lookup in slot `slot`. -/
-theorem udp_source_spec (st : Dns L S A C Q P X) (id port : U16) (fr : Route → Bool)
+theorem udp_source_spec (st : Dns B L S A C Q P X) (id port : U16) (fr : Route → Bool)
     (hfr : ∀ r, tick.Dns.fresh st r id = ok (fr r)) (hc : st.config.source_count.val ≤ P.val)
     (slot server : Usize) {p : Pending S A} (hp : st.lookups.rows.val[slot.val]? = some p)
     (hS : server.val < S.val) :
@@ -372,7 +373,7 @@ def serverPick (c : Config P X) (fr : Route → Bool) (port : U16) (retry : Nat)
   if isNextAt retry p allIn j then (sourcePick c fr port (serverRow p j)).map fun r => (j, r)
   else none
 
-theorem udp_route_loop_spec (st : Dns L S A C Q P X) (id port : U16) (fr : Route → Bool)
+theorem udp_route_loop_spec (st : Dns B L S A C Q P X) (id port : U16) (fr : Route → Bool)
     (hfr : ∀ r, tick.Dns.fresh st r id = ok (fr r)) (hc : st.config.source_count.val ≤ P.val)
     (slot : Usize) {p : Pending S A} (hp : st.lookups.rows.val[slot.val]? = some p)
     (hround : p.round_count.val ≤ S.val) (allIn : Bool) (count : Usize)
@@ -383,7 +384,8 @@ theorem udp_route_loop_spec (st : Dns L S A C Q P X) (id port : U16) (fr : Route
           st.config.max_retained st.config.max_lookups st.config.udp_receive
           st.config.udp_minimum st.config.no_history st.config.retry_limit st.config.tcp_wait
           st.config.server_idle st.config.sources st.config.source_count st.config.excluded
-          st.config.excluded_count st.lookups.rows st.lookups.order st.lookups.count st.rtts
+          st.config.excluded_count st.config.listeners st.config.listener_count st.config.unicast
+          st.config.unicast_count st.lookups.rows st.lookups.order st.lookups.count st.rtts
           st.connections st.opening slot allIn id port st.config.retry_limit count k = ok o ∧
         o.map (fun x => (x.1.val, x.2)) =
           ((List.range count.val).drop k.val).findSome?
@@ -428,7 +430,7 @@ theorem udp_route_loop_spec (st : Dns L S A C Q P X) (id port : U16) (fr : Route
 /-- `udp_route`: none when the port is not usable or another lookup has a
 UDP transmission from it; otherwise the first next server with a source
 pick. -/
-theorem udp_route_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem udp_route_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (slot : Usize) {p : Pending S A} (hp : st.lookups.rows.val[slot.val]? = some p)
     (hround : p.round_count.val ≤ S.val) (allIn : Bool) (id port : U16) :
     ∃ o, tick.Dns.udp_route st slot allIn id port = ok o ∧
@@ -483,7 +485,7 @@ theorem mem_sources {c : Config P X} (hag : Agrees c cfg) {src : Dns.Endpoint}
 the draw `(id, port)`: none exactly when the spec allows no send
 (`ServiceOne.discardDraw`), and a route that the spec allows with every
 `RetryDelay` (`ServiceOne.send`). -/
-theorem udp_route_view {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem udp_route_view {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (slot : Usize) {p : Pending S A} (hp : st.lookups.rows.val[slot.val]? = some p)
     (hlive : p ∈ live st.lookups) (id port : U16) (hdraw : st.draw = some (id, port))
     (hdead : s.now < (pendView p).request.deadline) (hdue : (pendView p).next ≤ s.now)

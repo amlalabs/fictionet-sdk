@@ -11,10 +11,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-- A `findSome?` that keeps the first row passing `p` is that row's value. -/
 theorem findSome?_first {β γ : Type} (p : β → Bool) (f : β → Option γ) (g : β → γ)
@@ -56,7 +57,7 @@ def rttPick (lo re : Endpoint) (row : Rtt) : Bool :=
 
 /-- The newest remembered RTT for a local address and a server, as the
 spec's cache holds it, below the clock limit. -/
-theorem remembered_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem remembered_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (lo re : Endpoint) :
     ∃ o : Option U64, rtt.Dns.remembered st lo re = ok o ∧
       o.map (·.val) = rttOld s.rtts (epView lo) (epView re) ∧
@@ -113,7 +114,7 @@ theorem remembered_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
 
 /-- The prediction for a local address and a server: the newest RTT row
 for them, or `noHistory`, as `RetryDelay` reads it. -/
-theorem predicted_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem predicted_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (lo re : Endpoint) :
     ∃ v : U64, rtt.Dns.predicted st lo re = ok v ∧
       v.val = (s.rtts.findSome? fun (l, r, value) =>
@@ -164,7 +165,7 @@ theorem udp_delay_spec (c : Config P X) (pred : U64) (hp : pred.val < clockLimit
     · omega
 
 /-- The delay a UDP send arms is a `RetryDelay` for its route. -/
-theorem route_delay_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem route_delay_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (lo re : Endpoint) :
     ∃ d : U64, tick.Dns.route_delay st (.Udp lo re) = ok d ∧
       DnsEngine.RetryDelay cfg s.rtts (epView lo) (epView re) d.val ∧ d.val < 2^63 := by
@@ -177,7 +178,7 @@ theorem route_delay_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
 
 /-- Every lookup holds at most `workLimit` transmissions: they are sends
 (`RowOk.attempts`) and the sends are at most `workLimit` (`RowOk.work`). -/
-theorem Rel.attemptsWork {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
+theorem Rel.attemptsWork {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     ∀ q ∈ s.lookups, q.attempts.length ≤ cfg.workLimit := by
   intro q hq
   rw [h.lookups] at hq

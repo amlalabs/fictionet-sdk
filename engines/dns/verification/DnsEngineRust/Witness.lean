@@ -71,13 +71,20 @@ def request : Lookup 1#usize :=
 def serverConn : Connection :=
   { key := 5#u64, «local» := serverEp, remote := peerEp, client := false, activity := 0#u64 }
 
-def config : Config 1#usize 1#usize :=
+/-- The server's and the client's addresses, the host's unicast ones. -/
+def serverA : Address := { addr := ip4 192#u8 0#u8 2#u8 53#u8, wide := false }
+
+def clientA : Address := { addr := ip4 192#u8 0#u8 2#u8 1#u8, wide := false }
+
+def config : Config 2#usize 1#usize :=
   { work_limit := 128#u32, max_retained := 257#u64, max_lookups := 2#u32, udp_receive := 4096#u16,
     udp_minimum := 2000#u32, no_history := 5000#u32, retry_limit := 4#u32, tcp_wait := 10000#u64,
-    server_idle := 5000#u64, sources := Array.repeat 1#usize (clientEp 40000#u16),
-    source_count := 1#usize, excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize }
+    server_idle := 5000#u64, sources := Array.repeat 2#usize (clientEp 40000#u16),
+    source_count := 1#usize, excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize,
+    listeners := Array.repeat 2#usize serverEp, listener_count := 1#usize,
+    unicast := Array.from [serverA, clientA] (by rfl), unicast_count := 2#usize }
 
-abbrev WEngine := Dns 2#usize 1#usize 128#usize 257#usize 257#usize 1#usize 1#usize
+abbrev WEngine := Dns (Slice U8) 2#usize 1#usize 128#usize 257#usize 257#usize 2#usize 1#usize
 
 /-! ## Views -/
 
@@ -119,9 +126,14 @@ theorem serverConn_view : connView serverConn = serverConnView := by
   rfl
 
 theorem config_agrees : Agrees config creditConfig := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [config], ?_, by simp [config], ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [config], ?_, by simp [config], ?_,
+    by simp [config], ?_, by simp [config], ?_⟩
   · simp [config, Array.repeat_val, clientEp_view]; rfl
   · simp [config, Array.repeat_val]; rfl
+  · simp [config, Array.repeat_val, serverEp_view]; rfl
+  · simp only [config, Array.from_val]
+    simp [addressView, serverA, clientA, ip4, width]
+    rfl
 
 theorem config_accepts : Accepts 2#usize 1#usize 128#usize 257#usize 257#usize config := by
   unfold Accepts config
@@ -129,13 +141,13 @@ theorem config_accepts : Accepts 2#usize 1#usize 128#usize 257#usize 257#usize c
 
 /-- `Dns::new` starts in the spec's start state. -/
 theorem run_start : ∃ st : WEngine,
-    Dns.new 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st) ∧
+    Dns.new (Slice U8) 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st) ∧
       Rel creditConfig st {} := by
-  obtain ⟨st, hnew, _, h⟩ := new_initial config creditConfig config_agrees creditConfig_admitted
+  obtain ⟨st, hnew, _, h⟩ := new_initial (B := Slice U8) config creditConfig config_agrees creditConfig_admitted
     config_accepts
   exact ⟨st, hnew, h⟩
 
-theorem output_none {o : Option Output} {f : Output → DnsEngine.Output} (h : o.map f = none) :
+theorem output_none {o : Option (Output (Slice U8))} {f : Output (Slice U8) → DnsEngine.Output} (h : o.map f = none) :
     o = none := by
   cases o with
   | none => rfl
@@ -148,20 +160,20 @@ the spec state after each is forced, and the drained output is the query
 for the lookup's question with the draw's ID and port. -/
 theorem send_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (d : Nat) (r : Route) (id : U16)
     (q : Question) (opt : Option U16),
-    Dns.new 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
-    Dns.step st0 (.Lookup request) = ok (none, st1) ∧ Rel creditConfig st1 { lookups := [pending0] } ∧
-    Dns.step st1 (.Entropy 4660#u16 50001#u16) = ok (none, st2) ∧ Rel creditConfig st2 afterEntropy ∧
-    Dns.step st2 (.Tick 0#u64) = ok (none, st3) ∧ Rel creditConfig st3 (afterSend d) ∧
+    Dns.new (Slice U8) 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
+    Dns.step sliceOctets st0 (.Lookup request) = ok (none, st1) ∧ Rel creditConfig st1 { lookups := [pending0] } ∧
+    Dns.step sliceOctets st1 (.Entropy 4660#u16 50001#u16) = ok (none, st2) ∧ Rel creditConfig st2 afterEntropy ∧
+    Dns.step sliceOctets st2 (.Tick 0#u64) = ok (none, st3) ∧ Rel creditConfig st3 (afterSend d) ∧
       Reach (afterSend d) ∧ d ≤ 10000 ∧
-    Dns.step st3 .Drain = ok (some (.Query r id q opt), st4) ∧ Rel creditConfig st4 (afterDrain d) ∧
+    Dns.step sliceOctets st3 .Drain = ok (some (.Query r id q opt), st4) ∧ Rel creditConfig st4 (afterDrain d) ∧
       Reach (afterDrain d) ∧
     routeView r = queryRoute ∧ fin16 id = drawId ∧ questionView q = wwwQuestion ∧ opt = none ∧
-    emitView (.Query r id q opt) = DnsEngine.Satisfiable.queryOut := by
+    emitView (B := Slice U8) creditConfig (.Query r id q opt) = DnsEngine.Satisfiable.queryOut := by
   obtain ⟨st0, hnew, h0⟩ := run_start
   -- Lookup: the spec begins it.
   obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=
     step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup request) trivial trivial
-  have hin1 : inputView (.Lookup request : Input 1#usize) = .lookup lookupReq := by
+  have hin1 : inputView (.Lookup request : Input (Slice U8) 1#usize) = .lookup lookupReq := by
     simp only [inputView, request_view]
   rw [hin1] at t1
   obtain ⟨ho1, hs1⟩ := lookup_inv lookupReq_valid (by decide) (by decide) t1
@@ -174,7 +186,7 @@ theorem send_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (d : Nat) (r : Route) (id
   -- Entropy: the draw is held.
   obtain ⟨o2, st2, s2, run2, t2, h2, r2⟩ :=
     step_refines h1 r1 (.Entropy 4660#u16 50001#u16) rfl trivial
-  have hin2 : inputView (.Entropy 4660#u16 50001#u16 : Input 1#usize) = .entropy drawId drawPort :=
+  have hin2 : inputView (.Entropy 4660#u16 50001#u16 : Input (Slice U8) 1#usize) = .entropy drawId drawPort :=
     rfl
   rw [hin2] at t2
   obtain ⟨ho2, hs2⟩ := entropy_inv t2
@@ -188,12 +200,12 @@ theorem send_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (d : Nat) (r : Route) (id
   -- Tick 0: the one lookup is sent, and only one send is allowed.
   obtain ⟨o3, st3, s3, run3, t3, h3, r3⟩ :=
     step_refines h2 r2 (.Tick 0#u64) trivial (show 0 + 0 < clockLimit by decide)
-  have hin3 : inputView (.Tick 0#u64 : Input 1#usize) = .tick 0 := rfl
+  have hin3 : inputView (.Tick 0#u64 : Input (Slice U8) 1#usize) = .tick 0 := rfl
   rw [hin3] at t3
   have hadv : DnsEngine.advance creditConfig afterEntropy 0 = afterEntropy := by decide
   have hsend : DnsEngine.SendAllowed creditConfig afterEntropy pending0 upstream sentAttempt 7500 :=
     sentAttempt_allowed
-  obtain ⟨ho3, d, hd, hs3⟩ : o3.map emitView = none ∧ ∃ d, d ≤ 10000 ∧ s3 = afterSend d := by
+  obtain ⟨ho3, d, hd, hs3⟩ : o3.map (emitView creditConfig) = none ∧ ∃ d, d ≤ 10000 ∧ s3 = afterSend d := by
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv t3
     rw [hadv] at hs
     obtain ⟨e, a, d, hallowed, rfl⟩ := serviceOne_send_inv (List.mem_singleton.mpr rfl)
@@ -237,6 +249,8 @@ theorem send_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (d : Nat) (r : Route) (id
       simp [emitView, DnsEngine.Satisfiable.queryOut] at ho4
     | Failed h w =>
       simp [emitView, DnsEngine.Satisfiable.queryOut] at ho4
+    | Respond rr oo =>
+      cases oo; simp [emitView, DnsEngine.Satisfiable.queryOut, respondView, DnsEngine.malformedOutput] at ho4
 
 /-- The server's reply of the spec trace (`replyMsg`), held in a Rust
 message with the engine's table size (`replyMsg_fits`), received on the
@@ -246,18 +260,18 @@ count is ruled out because the spec's `queryMatches` gives a lookup the
 reply matches. -/
 theorem send_run_reply : ∃ (st0 st1 st2 st3 st4 : WEngine) (r : Route) (id : U16) (q : Question)
     (opt : Option U16) (m : message.Message (Slice U8) message.RECORDS),
-    Dns.new 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
-    Dns.step st0 (.Lookup request) = ok (none, st1) ∧
-    Dns.step st1 (.Entropy 4660#u16 50001#u16) = ok (none, st2) ∧
-    Dns.step st2 (.Tick 0#u64) = ok (none, st3) ∧
-    Dns.step st3 .Drain = ok (some (.Query r id q opt), st4) ∧
+    Dns.new (Slice U8) 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
+    Dns.step sliceOctets st0 (.Lookup request) = ok (none, st1) ∧
+    Dns.step sliceOctets st1 (.Entropy 4660#u16 50001#u16) = ok (none, st2) ∧
+    Dns.step sliceOctets st2 (.Tick 0#u64) = ok (none, st3) ∧
+    Dns.step sliceOctets st3 .Drain = ok (some (.Query r id q opt), st4) ∧
     MessageFits sliceOctets m DnsEngine.Satisfiable.replyMsg
       DnsEngine.Satisfiable.replyBytes.length ∧
     reply.Dns.reply_lookup sliceOctets st4 r m = ok 0#usize := by
   obtain ⟨st0, st1, st2, st3, st4, d, r, id, q, opt, hnew, run1, -, run2, -, run3, -, -, -,
     run4, h4, r4, hr, -⟩ := send_run
   obtain ⟨m, hf⟩ := replyMsg_fits
-  obtain ⟨x, hx, hle, -, hcount⟩ := reply_lookup_spec h4 r4 sliceOctets m hf r
+  obtain ⟨x, hx, hle, -, hcount⟩ := reply_lookup_spec h4 r4 m hf r
   have hlen : (afterDrain d).lookups.length = 1 := by
     show (afterSend d).lookups.length = 1
     rw [DnsEngine.Satisfiable.afterSend_lookups]
@@ -293,12 +307,12 @@ connection. At 4999 ms the connection is not due (5000 ms server idle
 timeout), so the tick keeps it; at 5000 ms it is due, so the tick queues
 its close and drops it from the table. -/
 theorem idle_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (k : U64),
-    Dns.new 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
-    Dns.step st0 (.Established serverConn) = ok (none, st1) ∧ Rel creditConfig st1 (connAt 0) ∧
-    Dns.step st1 (.Tick 4999#u64) = ok (none, st2) ∧ Rel creditConfig st2 (connAt 4999) ∧
-    Dns.step st2 (.Tick 1#u64) = ok (none, st3) ∧
+    Dns.new (Slice U8) 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
+    Dns.step sliceOctets st0 (.Established serverConn) = ok (none, st1) ∧ Rel creditConfig st1 (connAt 0) ∧
+    Dns.step sliceOctets st1 (.Tick 4999#u64) = ok (none, st2) ∧ Rel creditConfig st2 (connAt 4999) ∧
+    Dns.step sliceOctets st2 (.Tick 1#u64) = ok (none, st3) ∧
       Rel creditConfig st3 { now := 5000, output := [.close 5] } ∧
-    Dns.step st3 .Drain = ok (some (.Close k), st4) ∧ k.val = serverConn.key.val ∧
+    Dns.step sliceOctets st3 .Drain = ok (some (.Close k), st4) ∧ k.val = serverConn.key.val ∧
       Rel creditConfig st4 { now := 5000 } ∧ st4.connection_count.val = 0 ∧
       DnsEngine.Interface.Reachable creditConfig { now := 5000 } := by
   obtain ⟨st0, hnew, h0⟩ := run_start
@@ -314,7 +328,7 @@ theorem idle_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (k : U64),
     step_refines h0 DnsEngine.Interface.Reachable.start (.Established serverConn)
       ⟨show DnsEngine.Establishment creditConfig {} (connView serverConn) by
         rw [serverConn_view]; exact hest, hroom⟩ trivial
-  have hin1 : inputView (.Established serverConn : Input 1#usize) = .established serverConnView := by
+  have hin1 : inputView (.Established serverConn : Input (Slice U8) 1#usize) = .established serverConnView := by
     simp only [inputView, serverConn_view]
   rw [hin1] at t1
   obtain ⟨ho1, hs1⟩ := established_inv t1
@@ -326,7 +340,7 @@ theorem idle_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (k : U64),
   -- Tick 4999: not yet due, the connection stays.
   obtain ⟨o2, st2, s2, run2, t2, h2, r2⟩ :=
     step_refines h1 r1 (.Tick 4999#u64) trivial (show 0 + 4999 < clockLimit by decide)
-  have hin2 : inputView (.Tick 4999#u64 : Input 1#usize) = .tick 4999 := rfl
+  have hin2 : inputView (.Tick 4999#u64 : Input (Slice U8) 1#usize) = .tick 4999 := rfl
   rw [hin2] at t2
   obtain ⟨ho2, hs2⟩ := quiet_tick (by decide) (by decide) t2
   have heq2 : DnsEngine.closeIdle creditConfig (DnsEngine.advance creditConfig (connAt 0) 4999) =
@@ -338,7 +352,7 @@ theorem idle_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (k : U64),
   -- Tick 1: due, the connection is closed.
   obtain ⟨o3, st3, s3, run3, t3, h3, r3⟩ :=
     step_refines h2 r2 (.Tick 1#u64) trivial (show 4999 + 1 < clockLimit by decide)
-  have hin3 : inputView (.Tick 1#u64 : Input 1#usize) = .tick 1 := rfl
+  have hin3 : inputView (.Tick 1#u64 : Input (Slice U8) 1#usize) = .tick 1 := rfl
   rw [hin3] at t3
   obtain ⟨ho3, hs3⟩ := quiet_tick (by decide) (by decide) t3
   have heq3 : DnsEngine.closeIdle creditConfig (DnsEngine.advance creditConfig (connAt 4999) 1) =
@@ -372,6 +386,7 @@ theorem idle_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (k : U64),
     | Query r id q opt => simp [emitView] at ho4
     | Connect l r => simp [emitView] at ho4
     | Failed h w => simp [emitView] at ho4
+    | Respond rr oo => cases oo; simp [emitView, respondView, DnsEngine.malformedOutput] at ho4
 
 
 /-! ## A send from a state with an RTT row of 3000 ms
@@ -446,7 +461,7 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st again ∧ Reach again �
     st.lookups = lookupSlots ∧ liveSlots lookupSlots = [1#u16] ∧ live st.lookups = [rowA] ∧
     st.draw = some (4660#u16, 50001#u16) ∧ live st.rtts = [rttRow] ∧
     again.rtts = [rttView rttRow] := by
-  obtain ⟨q0, -, h0⟩ := QueueProofs.new_spec Queued 257#usize
+  obtain ⟨q0, -, h0⟩ := QueueProofs.new_spec (Queued (Slice U8)) 257#usize
   obtain ⟨rt0, -, hok0, hc0, hl0⟩ := new_spec (N := 1024#usize) Rtt.Insts.CoreMarkerCopy Rtt.ZERO
     (by simp)
   have hlt : rt0.count.val < (1024#usize).val := by rw [hc0]; simp
@@ -472,6 +487,7 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st again ∧ Reach again �
       ports := by simp [hcfg]
       clock := by simp [clockLimit]
       tcpWait := by simp [clockLimit, config]
+      replies := Or.inl (by simp [config])
       now := rfl
       zones := rfl
       asked := rfl
@@ -526,18 +542,18 @@ the drain returns the query. -/
 theorem witness_steps : ∃ (st st1 st2 : WEngine) (d : Nat) (r : Route) (id : U16) (q : Question)
     (opt : Option U16),
     Rel creditConfig st again ∧ live st.rtts = [rttRow] ∧ rttRow.value.val = 3000 ∧
-    Dns.step st (.Tick 0#u64) = ok (none, st1) ∧ Rel creditConfig st1 (sent d) ∧ Reach (sent d) ∧
+    Dns.step sliceOctets st (.Tick 0#u64) = ok (none, st1) ∧ Rel creditConfig st1 (sent d) ∧ Reach (sent d) ∧
       4500 ≤ d ∧ d ≤ 6000 ∧ (∃ p ∈ live st1.lookups, p.next.val = 3000 + d) ∧
-    Dns.step st1 .Drain = ok (some (.Query r id q opt), st2) ∧
+    Dns.step sliceOctets st1 .Drain = ok (some (.Query r id q opt), st2) ∧
       Rel creditConfig st2 { sent d with output := [] } ∧ Reach { sent d with output := [] } ∧
     routeView r = queryRoute ∧ fin16 id = drawId ∧ questionView q = wwwQuestion ∧ opt = none ∧
-    emitView (.Query r id q opt) = againOut := by
+    emitView (B := Slice U8) creditConfig (.Query r id q opt) = againOut := by
   obtain ⟨st, h, hr, -, -, -, -, hrt, -⟩ := witness
   -- Tick 0: the second lookup is sent with the cached prediction.
   obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=
     step_refines h hr (.Tick 0#u64) trivial (show 3000 + 0 < clockLimit by decide)
-  rw [show inputView (.Tick 0#u64 : Input 1#usize) = .tick 0 from rfl] at t1
-  obtain ⟨ho1, d, hd1, hd2, hs1⟩ : o1.map emitView = none ∧ ∃ d, 4500 ≤ d ∧ d ≤ 6000 ∧ s1 = sent d := by
+  rw [show inputView (.Tick 0#u64 : Input (Slice U8) 1#usize) = .tick 0 from rfl] at t1
+  obtain ⟨ho1, d, hd1, hd2, hs1⟩ : o1.map (emitView creditConfig) = none ∧ ∃ d, 4500 ≤ d ∧ d ≤ 6000 ∧ s1 = sent d := by
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv t1
     rw [show DnsEngine.advance creditConfig again 0 = again by decide] at hs
     obtain ⟨e, a, d, hallowed, rfl⟩ := serviceOne_send_inv (List.mem_singleton.mpr rfl)
@@ -584,6 +600,7 @@ theorem witness_steps : ∃ (st st1 st2 : WEngine) (d : Nat) (r : Route) (id : U
     | Connect l r => simp [emitView, againOut] at ho2
     | Close k => simp [emitView, againOut] at ho2
     | Failed h w => simp [emitView, againOut] at ho2
+    | Respond rr oo => cases oo; simp [emitView, againOut, respondView, DnsEngine.malformedOutput] at ho2
 
 end DnsEngineRust.Witness
 

@@ -10,6 +10,7 @@ use crate::table::{self, ClientTo, Expired, KeyIs, OnTcp, OpeningTo, PortTaken};
 use crate::{Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, lookup};
 
 impl<
+    B,
     const L: usize,
     const S: usize,
     const A: usize,
@@ -17,7 +18,7 @@ impl<
     const Q: usize,
     const P: usize,
     const X: usize,
-> Dns<L, S, A, C, Q, P, X>
+> Dns<B, L, S, A, C, Q, P, X>
 {
     /// `Transition.tick`, for an elapsed time that keeps the clock below
     /// `CLOCK_LIMIT` (`Input::Tick` checks it).
@@ -378,7 +379,7 @@ impl<
     }
 
     /// `touch`: a complete message on a connection is activity now.
-    fn touch(&mut self, route: Route) {
+    pub(crate) fn touch(&mut self, route: Route) {
         match route {
             Route::Tcp { key } => {
                 let mut at = 0;

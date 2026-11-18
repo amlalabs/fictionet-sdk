@@ -26,7 +26,7 @@ set_option linter.unusedSimpArgs false
 namespace DnsEngineRust.Witness
 
 /-- The configuration map: every spec configuration is run with `config`. -/
-def c0 : DnsEngine.Config → Config 1#usize 1#usize := fun _ => config
+def c0 : DnsEngine.Config → Config 2#usize 1#usize := fun _ => config
 
 /-- The closing engine with the witness sizes. -/
 noncomputable abbrev E := rustEngine 2#usize 1#usize 128#usize 257#usize 257#usize c0
@@ -43,7 +43,7 @@ theorem lookupReq_fits : InputFits (1#usize).val {} (.lookup lookupReq) := by
 
 /-- One step of the closing engine from a run state: the next state is in
 `Runs`, related, reachable, and the step is a spec transition. -/
-theorem engine_step {st : Option WEngine} (hrun : Runs 2#usize 1#usize 128#usize 257#usize 257#usize c0 creditConfig st)
+theorem engine_step {st : Option (DnsEngine.Config × WEngine)} (hrun : Runs 2#usize 1#usize 128#usize 257#usize 257#usize c0 creditConfig st)
     (i : DnsEngine.Input) (hb : DnsEngine.Interface.InputBelow creditConfig (E.view st) i)
     (hc : Covered i) (hf : InputFits (1#usize).val (E.view st) i) :
     Runs 2#usize 1#usize 128#usize 257#usize 257#usize c0 creditConfig (E.step st i).2 ∧
@@ -53,7 +53,7 @@ theorem engine_step {st : Option WEngine} (hrun : Runs 2#usize 1#usize 128#usize
 /-- The run: `lookup`, `entropy`, `tick 0`, `drain` through the closing
 engine. Each state is in `Runs`; the outputs are none, none, none and the
 query for the lookup with the draw's ID and port. -/
-theorem engine_send_run : ∃ (st1 st2 st3 st4 : Option WEngine) (d : Nat),
+theorem engine_send_run : ∃ (st1 st2 st3 st4 : Option (DnsEngine.Config × WEngine)) (d : Nat),
     st1 = (E.step (E.start creditConfig) (.lookup lookupReq)).2 ∧
       (E.step (E.start creditConfig) (.lookup lookupReq)).1 = none ∧
       E.view st1 = { lookups := [pending0] } ∧

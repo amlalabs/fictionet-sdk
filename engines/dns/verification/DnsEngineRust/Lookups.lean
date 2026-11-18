@@ -14,10 +14,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-! ## Retained credit -/
 
@@ -42,7 +43,7 @@ theorem u64_add (x y : U64) (h : x.val + y.val ≤ U64.max) :
   obtain ⟨z, hz, hv⟩ := TableProofs.ok_of_spec (U64.add_spec (x := x) (y := y) (by scalar_tac))
   exact ⟨z, hz, hv⟩
 
-theorem retained_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem retained_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) :
     ∃ r : U64, Dns.retained st = ok r ∧ r.val = DnsEngine.retainedCredits s := by
   obtain ⟨xs, hx, _⟩ := h.output
@@ -73,7 +74,7 @@ theorem reserve_spec (c : Config P X) :
   rw [hrv, hmv, cast_u32]
   rfl
 
-theorem lookup_room_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem lookup_room_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) :
     Dns.lookup_room st = ok (decide (DnsEngine.LookupRoom cfg s)) := by
   obtain ⟨r, hr, hrv⟩ := retained_spec h bound
@@ -119,7 +120,7 @@ theorem lookup_room_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
     rw [this]
     omega
 
-theorem credit_room_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem credit_room_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) :
     Dns.credit_room st = ok (decide (DnsEngine.CreditRoom cfg s)) := by
   obtain ⟨r, hr, hrv⟩ := retained_spec h bound
@@ -134,11 +135,11 @@ theorem credit_room_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
 
 /-! ## The output queue -/
 
-theorem enqueue_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (o : Queued)
+theorem enqueue_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (o : Queued B)
     (live : QueryLive st.lookups o)
     (room : ∀ xs, QueueProofs.Holds st.output xs → xs.length < Q.val) :
     ∃ q', Dns.enqueue st o = ok { st with output := q' } ∧
-      Rel cfg { st with output := q' } (DnsEngine.enqueue s (outView st.lookups.rows o)) := by
+      Rel cfg { st with output := q' } (DnsEngine.enqueue s (outView cfg st.lookups.rows o)) := by
   obtain ⟨xs, hx, hs, hl⟩ := h.output
   obtain ⟨r, q', hpush, hres⟩ := QueueProofs.push_spec st.output xs hx o
   rcases hres with ⟨_, _, hq⟩ | ⟨full, _, _⟩
@@ -152,9 +153,9 @@ theorem enqueue_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
 
 /-! ## Abort -/
 
-theorem abort_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem abort_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) (key : U64) :
-    ∃ st' s', Dns.step st (.AbortConnection key) = ok (none, st') ∧
+    ∃ st' s', Dns.step ob st (.AbortConnection key) = ok (none, st') ∧
       DnsEngine.Transition cfg s (.abortConnection key.val) none s' ∧ Rel cfg st' s' := by
   have hany := any_spec table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection key
     (fun row => decide (row.key = key)) (keyIs_test key) st.connections st.connection_count

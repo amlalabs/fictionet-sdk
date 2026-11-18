@@ -2,11 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
-public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Connection
+public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Origin
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
@@ -95,13 +96,13 @@ def lookup.first_next
     pending.middle_size_tried pending.preferred retry_limit all_in count
     0#usize
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::service_one]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::service_one]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.service_one
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   («at» : Std.Usize) :
-  Result (Bool × (Dns L S A C Q P X))
+  Result (Bool × (Dns B L S A C Q P X))
   := do
   let slot ←
     slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups «at»
@@ -124,17 +125,18 @@ def tick.Dns.service_one
         then tick.Dns.service_tcp self «at» slot all_in
         else tick.Dns.service_udp self «at» slot all_in
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::service]: loop 0:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::service]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Dns.service_loop
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   («at» : Std.Usize) :
   Result (Std.U64 × Std.Usize × Std.Usize × Std.U64 × (Option (Std.U16 ×
-    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue Queued Q) ×
-    (Config P X) × (Array (Pending S A) L) × (Array Std.U16 L) × Std.Usize
-    × (slots.Slots Rtt 1024#usize) × (Array Connection C) × (Array Open C))
+    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue (Queued B) Q)
+    × (Config P X) × (Array (Pending S A) L) × (Array Std.U16 L) ×
+    Std.Usize × (slots.Slots Rtt 1024#usize) × (Array Connection C) × (Array
+    Open C))
   := do
   if «at» < self.lookups.count
   then
@@ -150,12 +152,13 @@ def tick.Dns.service_loop
       self.rtts, self.connections, self.opening)
 partial_fixpoint
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::service]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::service]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.service
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X) :
-  Result (Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  :
+  Result (Dns B L S A C Q P X)
   := do
   let (i, i1, i2, i3, o, o1, q, c, a, a1, i4, s, a2, a3) ←
     tick.Dns.service_loop self 0#usize

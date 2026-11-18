@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Config_udp_delay
@@ -51,11 +52,11 @@ def rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt : table.Test rtt.RttFor
   test := rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test
 }
 
-/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::remembered]:
+/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::remembered]:
     Source: 'engines/dns/src/rtt.rs' -/
 def rtt.Dns.remembered
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   («local» : Endpoint) (remote : Endpoint) :
   Result (Option Std.U64)
   := do
@@ -72,11 +73,11 @@ def rtt.Dns.remembered
     else ok none
   else ok none
 
-/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::predicted]:
+/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::predicted]:
     Source: 'engines/dns/src/rtt.rs' -/
 def rtt.Dns.predicted
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   («local» : Endpoint) (remote : Endpoint) :
   Result Std.U64
   := do
@@ -85,11 +86,11 @@ def rtt.Dns.predicted
   | none => ok (UScalar.cast .U64 self.config.no_history)
   | some value => ok value
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::route_delay]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::route_delay]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.route_delay
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   (route : Route) :
   Result Std.U64
   := do
@@ -99,13 +100,13 @@ def tick.Dns.route_delay
     Config.udp_delay self.config predicted
   | Route.Tcp _ => ok self.config.tcp_wait
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::service_udp]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::service_udp]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.service_udp
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   («at» : Std.Usize) (slot : Std.Usize) (all_in : Bool) :
-  Result (Bool × (Dns L S A C Q P X))
+  Result (Bool × (Dns B L S A C Q P X))
   := do
   let p ← Array.index_usize self.lookups.rows slot
   let b ← tick.has_route p self.config all_in

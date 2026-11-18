@@ -1,10 +1,12 @@
 import DnsEngineRust.CloseIdle
 import DnsEngineRust.Reduce
+import DnsEngineRust.Server
 
-/-! # The translated engine refines the DNS engine spec: client side, no responses
+/-! # The translated engine refines the DNS engine spec: the client side and malformed messages
 
-What is proved so far is partial. `step_refines` covers 11 of the spec's 15
-inputs (no `message`, `malformed`, `answer` or `replaceZones`).
+What is proved so far is partial. `step_refines` covers 12 of the spec's 15
+inputs (no `message`, `answer` or `replaceZones`); `malformed` is in
+`Server.lean` (`malformed_step`).
 `Rel` reads the server side (`zones`, `asked`, `nextHandle`) and a lookup's
 alias chain (`aliases`, `aliasesAt`, `seen`) as the spec's empty values,
 since no Rust input can change them yet. This is not yet
@@ -32,10 +34,11 @@ open fictionet_engine_dns
 open DnsEngine.Interface (KeysNodup)
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-- The machine limit of owner decision 1 for one input: a tick keeps the
 clock below `clockLimit`. Every other input fits. -/
@@ -45,11 +48,17 @@ def ClockFits (s : DnsEngine.State) : DnsEngine.Input → Prop
 
 theorem clock_limit_val : CLOCK_LIMIT.val = clockLimit := by simp [CLOCK_LIMIT, clockLimit]
 
+/-- The octets handle of a received message hands its octets over (the
+one thing the engine asks of `Octets`; `sliceOctets` always does). -/
+def OctetsOk : Input B S → Prop
+  | .Malformed _ b _ => ∃ bytes, ob.octets b = ok bytes
+  | _ => True
+
 /-- `Input::Tick` within the clock limit is the spec's tick. -/
-theorem tick_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem tick_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (hr : DnsEngine.Interface.Reachable cfg s) (elapsed : U64)
     (hclock : st.now.val + elapsed.val < clockLimit) :
-    ∃ st' s', Dns.step st (.Tick elapsed) = ok (none, st') ∧
+    ∃ st' s', Dns.step ob st (.Tick elapsed) = ok (none, st') ∧
       DnsEngine.Transition cfg s (.tick elapsed.val) none s' ∧ Rel cfg st' s' := by
   have bound := (DnsEngine.Interface.reachable_memory hr).retained
   obtain ⟨st1, st2, mid, hadv, hsvc, hserv, h2, bound2⟩ :=
@@ -70,9 +79,9 @@ theorem tick_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st
 /-- Past the clock limit the engine refuses a tick: no output, no change.
 This is the fail-closed side of owner decision 1; `ClockFits` excludes these
 inputs from the runs `step_refines` covers. -/
-theorem tick_refused {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem tick_refused {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (elapsed : U64) (hclock : clockLimit ≤ st.now.val + elapsed.val) :
-    Dns.step st (.Tick elapsed) = ok (none, st) := by
+    Dns.step ob st (.Tick elapsed) = ok (none, st) := by
   have hK := clock_limit_val
   have hc := h.clock
   obtain ⟨room, hroom, hroomv⟩ := TableProofs.ok_of_spec
@@ -83,16 +92,16 @@ theorem tick_refused {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
 /-- Every translated step is a spec step, for every input the engine takes
 within the clock limit. Each output is read on its own (`emitView`): a
 query carries its question. -/
-theorem step_refines {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
-    (hr : DnsEngine.Interface.Reachable cfg s) (i : Input S)
+theorem step_refines {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (hr : DnsEngine.Interface.Reachable cfg s) (i : Input B S)
     (hb : DnsEngine.Interface.InputBelow cfg s (inputView i))
-    (hfit : ClockFits s (inputView i)) :
-    ∃ o st' s', Dns.step st i = ok (o, st') ∧
-      DnsEngine.Transition cfg s (inputView i) (o.map emitView) s' ∧
+    (hfit : ClockFits s (inputView i)) (hok : OctetsOk i := by trivial) :
+    ∃ o st' s', Dns.step ob st i = ok (o, st') ∧
+      DnsEngine.Transition cfg s (inputView i) (o.map (emitView cfg)) s' ∧
       Rel cfg st' s' ∧ DnsEngine.Interface.Reachable cfg s' := by
   have bound := (DnsEngine.Interface.reachable_memory hr).retained
-  suffices ∃ o st' s', Dns.step st i = ok (o, st') ∧
-      DnsEngine.Transition cfg s (inputView i) (o.map emitView) s' ∧
+  suffices ∃ o st' s', Dns.step ob st i = ok (o, st') ∧
+      DnsEngine.Transition cfg s (inputView i) (o.map (emitView cfg)) s' ∧
       Rel cfg st' s' by
     obtain ⟨o, st', s', run, ht, hrel⟩ := this
     exact ⟨o, st', s', run, ht, hrel, .step hr hb ht⟩
@@ -133,15 +142,23 @@ theorem step_refines {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
   | ReduceUdp handle size =>
     obtain ⟨st', s', run, ht, hrel⟩ := reduceUdp_step h handle size hb
     exact ⟨none, st', s', run, ht, hrel⟩
+  | Malformed r b opt =>
+    obtain ⟨bytes, hbytes⟩ := hok
+    have room : DnsEngine.retainedCredits s < cfg.maxRetained := by
+      cases r with
+      | Udp l rm => exact hb.2.1.2
+      | Tcp key => exact hb.1.2
+    obtain ⟨st', s', run, ht, hrel⟩ := malformed_step h r b opt hbytes room
+    exact ⟨none, st', s', by simp [Dns.step, run], ht, hrel⟩
 
 /-- A drained query is complete: for a drain that returns
 `Query { route, id, question, opt }`, the spec drains exactly the standard
 query of that route, ID, question and OPT. Nothing about it is read from
 the engine afterwards. -/
-theorem drain_query {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem drain_query {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (hr : DnsEngine.Interface.Reachable cfg s) {r : Route} {id : U16} {q : Question}
-    {opt : Option U16} {st' : Dns L S A C Q P X}
-    (run : Dns.step st .Drain = ok (some (.Query r id q opt), st')) :
+    {opt : Option U16} {st' : Dns B L S A C Q P X}
+    (run : Dns.step ob st .Drain = ok (some (.Query r id q opt), st')) :
     ∃ s', DnsEngine.Transition cfg s .drain (some (.query (routeView r)
         (DnsEngine.queryMessage ⟨routeView r, fin16 id, questionView q, optView opt, 0⟩))) s' ∧
       Rel cfg st' s' ∧ DnsEngine.Interface.Reachable cfg s' := by

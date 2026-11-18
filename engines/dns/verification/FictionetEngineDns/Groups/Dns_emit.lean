@@ -3,17 +3,16 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetEngineDns.Groups.Input
-public import FictionetEngineDns.Groups.Output
-public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Origin
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.CLOCK_LIMIT
 public import FictionetEngineDns.Groups.names_Name_ROOT
 public import FictionetEngineDns.Groups.tick_Dns_advance_loop
+public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.Dns_reduce_row
 public import FictionetEngineDns.Groups.Dns_retained
 public import FictionetEngineDns.Groups.table_Between
 public import FictionetEngineDns.Groups.lookup_lose
-public import FictionetEngineDns.Groups.Dns_has_connection
 public import FictionetEngineDns.Groups.Dns_established
 public import FictionetEngineDns.Groups.Dns_entropy
 @[expose] public section
@@ -33,13 +32,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::emit]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::emit]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.emit
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (queued : Queued) :
-  Result Output
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  (queued : Queued B) :
+  Result (Output B)
   := do
   match queued with
   | Queued.Query route id slot opt =>
@@ -48,15 +47,16 @@ def Dns.emit
   | Queued.Connect «local» remote => ok (Output.Connect «local» remote)
   | Queued.Close key => ok (Output.Close key)
   | Queued.Failed handle why => ok (Output.Failed handle why)
+  | Queued.Respond route origin => ok (Output.Respond route origin)
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::step]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::step]:
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 def Dns.step
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (input : Input S) :
-  Result ((Option Output) × (Dns L S A C Q P X))
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (messageOctetsInst :
+  message.Octets B) (self : Dns B L S A C Q P X) (input : Input B S) :
+  Result ((Option (Output B)) × (Dns B L S A C Q P X))
   := do
   match input with
   | Input.Lookup request => Dns.lookup self request
@@ -93,6 +93,10 @@ def Dns.step
     else ok (none, self)
   | Input.ReduceUdp handle size_bytes =>
     let self1 ← Dns.reduce_udp self handle size_bytes
+    ok (none, self1)
+  | Input.Malformed route octets opt_present =>
+    let self1 ←
+      server.Dns.malformed messageOctetsInst self route octets opt_present
     ok (none, self1)
 
 end fictionet_engine_dns

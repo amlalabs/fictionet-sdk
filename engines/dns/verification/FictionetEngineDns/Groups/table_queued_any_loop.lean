@@ -6,7 +6,7 @@ public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Origin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,10 +29,10 @@ namespace fictionet_engine_dns
     Visibility: public -/
 @[rust_loop]
 def table.queued_any_loop
-  {K : Type _} {Q : Std.Usize} (TestKQueuedInst : table.Test K Queued)
-  (output : fictionet_core.queue.Queue Queued Q) (test : K) (found : Bool)
-  (left : Std.Usize) :
-  Result (Bool × (fictionet_core.queue.Queue Queued Q))
+  {B : Type _} {K : Type _} {Q : Std.Usize} (TestKQueuedInst : table.Test K
+  (Queued B)) (output : fictionet_core.queue.Queue (Queued B) Q) (test : K)
+  (found : Bool) (left : Std.Usize) :
+  Result (Bool × (fictionet_core.queue.Queue (Queued B) Q))
   := do
   if left > 0#usize
   then
@@ -54,9 +54,9 @@ partial_fixpoint
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
 def table.queued_any
-  {K : Type _} {Q : Std.Usize} (TestKQueuedInst : table.Test K Queued)
-  (output : fictionet_core.queue.Queue Queued Q) (test : K) :
-  Result (Bool × (fictionet_core.queue.Queue Queued Q))
+  {B : Type _} {K : Type _} {Q : Std.Usize} (TestKQueuedInst : table.Test K
+  (Queued B)) (output : fictionet_core.queue.Queue (Queued B) Q) (test : K) :
+  Result (Bool × (fictionet_core.queue.Queue (Queued B) Q))
   := do
   let left ← fictionet_core.queue.Queue.impl.len output
   table.queued_any_loop TestKQueuedInst output test false left

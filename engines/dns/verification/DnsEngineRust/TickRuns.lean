@@ -125,16 +125,16 @@ theorem v6_service {t : DnsEngine.State} (h : DnsEngine.ServiceOne creditConfig 
 /-- The run from `Dns::new` in which the lookup finishes `Exhausted`: its
 server is IPv6 and the only source IPv4. -/
 theorem exhausted_run : ∃ (st0 st1 st2 st3 : WEngine) (k : U64) (why : Failure),
-    Dns.new 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
-    Dns.step st0 (.Lookup v6Request) = ok (none, st1) ∧ Rel creditConfig st1 v6Begun ∧
-    Dns.step st1 (.Tick 0#u64) = ok (none, st2) ∧
+    Dns.new (Slice U8) 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
+    Dns.step sliceOctets st0 (.Lookup v6Request) = ok (none, st1) ∧ Rel creditConfig st1 v6Begun ∧
+    Dns.step sliceOctets st1 (.Tick 0#u64) = ok (none, st2) ∧
       Rel creditConfig st2 { output := [.result 7 (.failed .exhausted)] } ∧
-    Dns.step st2 .Drain = ok (some (.Failed k why), st3) ∧ k.val = 7 ∧
+    Dns.step sliceOctets st2 .Drain = ok (some (.Failed k why), st3) ∧ k.val = 7 ∧
       failureView why = .exhausted ∧ Rel creditConfig st3 {} ∧ st3.lookups.count.val = 0 := by
   obtain ⟨st0, hnew, h0⟩ := run_start
   obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=
     step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup v6Request) trivial trivial
-  have hin1 : inputView (.Lookup v6Request : Input 1#usize) = .lookup v6Req := by
+  have hin1 : inputView (.Lookup v6Request : Input (Slice U8) 1#usize) = .lookup v6Req := by
     simp only [inputView, v6Request_view]
   rw [hin1] at t1
   obtain ⟨ho1, hs1⟩ := lookup_inv v6Req_valid (by decide) (by decide) t1
@@ -145,9 +145,9 @@ theorem exhausted_run : ∃ (st0 st1 st2 st3 : WEngine) (k : U64) (why : Failure
   subst ho1
   obtain ⟨o2, st2, s2, run2, t2, h2, r2⟩ :=
     step_refines h1 r1 (.Tick 0#u64) trivial (show 0 + 0 < clockLimit by decide)
-  have hin2 : inputView (.Tick 0#u64 : Input 1#usize) = .tick 0 := rfl
+  have hin2 : inputView (.Tick 0#u64 : Input (Slice U8) 1#usize) = .tick 0 := rfl
   rw [hin2] at t2
-  have hs2 : o2.map emitView = none ∧ s2 = { output := [.result 7 (.failed .exhausted)] } := by
+  have hs2 : o2.map (emitView creditConfig) = none ∧ s2 = { output := [.result 7 (.failed .exhausted)] } := by
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv t2
     rw [show DnsEngine.advance creditConfig v6Begun 0 = v6Begun by decide] at hs
     have hmid := v6_service (service_one_inv hs)
@@ -176,6 +176,7 @@ theorem exhausted_run : ∃ (st0 st1 st2 st3 : WEngine) (k : U64) (why : Failure
     | Query r id q opt => simp [emitView] at ho3
     | Connect l r => simp [emitView] at ho3
     | Close k => simp [emitView] at ho3
+    | Respond rr oo => cases oo; simp [emitView, respondView, DnsEngine.malformedOutput] at ho3
 
 /-! ## A TCP-first lookup -/
 
@@ -290,24 +291,24 @@ theorem tcp_send_forced {e : Dns.Endpoint} {a : DnsEngine.Attempt} {d : Nat}
 the connection. -/
 theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoint) (k : U64) (id : U16)
     (q : Question) (opt : Option U16),
-    Dns.new 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
-    Dns.step st0 (.Lookup tcpRequest) = ok (none, st1) ∧ Rel creditConfig st1 tcpBegun ∧
-    Dns.step st1 (.Tick 0#u64) = ok (none, st2) ∧ Rel creditConfig st2 tcpOpened ∧
-    Dns.step st2 .Drain = ok (some (.Connect l r), st3) ∧ epView l = source ∧ epView r = upstream ∧
-    Dns.step st3 (.Established clientConnR) = ok (none, st4) ∧ Rel creditConfig st4 tcpConnected ∧
-    Dns.step st4 (.Entropy 4662#u16 50003#u16) = ok (none, st5) ∧ Rel creditConfig st5 tcpDrawn ∧
-    Dns.step st5 (.Tick 0#u64) = ok (none, st6) ∧ Rel creditConfig st6 tcpSent ∧
+    Dns.new (Slice U8) 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
+    Dns.step sliceOctets st0 (.Lookup tcpRequest) = ok (none, st1) ∧ Rel creditConfig st1 tcpBegun ∧
+    Dns.step sliceOctets st1 (.Tick 0#u64) = ok (none, st2) ∧ Rel creditConfig st2 tcpOpened ∧
+    Dns.step sliceOctets st2 .Drain = ok (some (.Connect l r), st3) ∧ epView l = source ∧ epView r = upstream ∧
+    Dns.step sliceOctets st3 (.Established clientConnR) = ok (none, st4) ∧ Rel creditConfig st4 tcpConnected ∧
+    Dns.step sliceOctets st4 (.Entropy 4662#u16 50003#u16) = ok (none, st5) ∧ Rel creditConfig st5 tcpDrawn ∧
+    Dns.step sliceOctets st5 (.Tick 0#u64) = ok (none, st6) ∧ Rel creditConfig st6 tcpSent ∧
       DnsEngine.Interface.Reachable creditConfig tcpSent ∧
-    Dns.step st6 .Drain = ok (some (.Query (.Tcp k) id q opt), st7) ∧
+    Dns.step sliceOctets st6 .Drain = ok (some (.Query (.Tcp k) id q opt), st7) ∧
       Rel creditConfig st7 { tcpSent with output := [] } ∧
       DnsEngine.Interface.Reachable creditConfig { tcpSent with output := [] } ∧
     k.val = 1 ∧ fin16 id = drawId3 ∧ questionView q = wwwQuestion ∧ opt.map (·.val) = some 4096 ∧
-    emitView (.Query (.Tcp k) id q opt) = tcpQueryOut := by
+    emitView (B := Slice U8) creditConfig (.Query (.Tcp k) id q opt) = tcpQueryOut := by
   obtain ⟨st0, hnew, h0⟩ := run_start
   -- Lookup.
   obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=
     step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup tcpRequest) trivial trivial
-  have hin1 : inputView (.Lookup tcpRequest : Input 1#usize) = .lookup tcpReq := by
+  have hin1 : inputView (.Lookup tcpRequest : Input (Slice U8) 1#usize) = .lookup tcpReq := by
     simp only [inputView, tcpRequest_view]
   rw [hin1] at t1
   obtain ⟨ho1, hs1⟩ := lookup_inv tcpReq_valid (by decide) (by decide) t1
@@ -318,8 +319,8 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
   -- Tick 0: open a connection.
   obtain ⟨o2, st2, s2, run2, t2, h2, r2⟩ :=
     step_refines h1 r1 (.Tick 0#u64) trivial (show 0 + 0 < clockLimit by decide)
-  rw [show inputView (.Tick 0#u64 : Input 1#usize) = .tick 0 from rfl] at t2
-  have hs2 : o2.map emitView = none ∧ s2 = tcpOpened := by
+  rw [show inputView (.Tick 0#u64 : Input (Slice U8) 1#usize) = .tick 0 from rfl] at t2
+  have hs2 : o2.map (emitView creditConfig) = none ∧ s2 = tcpOpened := by
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv t2
     rw [show DnsEngine.advance creditConfig tcpBegun 0 = tcpBegun by decide] at hs
     have hmid := serviceOne_open_inv (List.mem_singleton.mpr rfl) (by decide) rfl rfl rfl rfl rfl
@@ -348,6 +349,7 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
       | Query r id q opt => simp [emitView] at ho3
       | Close k => simp [emitView] at ho3
       | Failed h w => simp [emitView] at ho3
+      | Respond rr oo => cases oo; simp [emitView, respondView, DnsEngine.malformedOutput] at ho3
   subst ho3'
   -- Established: TCP confirms the open.
   have hest : DnsEngine.Establishment creditConfig { tcpOpened with output := [] } clientConn := by
@@ -358,7 +360,7 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
     step_refines h3 r3 (.Established clientConnR)
       ⟨show DnsEngine.Establishment creditConfig _ (connView clientConnR) by
         rw [clientConnR_view]; exact hest, by decide⟩ trivial
-  rw [show inputView (.Established clientConnR : Input 1#usize) = .established clientConn by
+  rw [show inputView (.Established clientConnR : Input (Slice U8) 1#usize) = .established clientConn by
     simp only [inputView, clientConnR_view]] at t4
   obtain ⟨ho4, hs4⟩ := established_inv t4
   rw [show DnsEngine.established { tcpOpened with output := [] } clientConn = tcpConnected by
@@ -369,7 +371,7 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
   -- Entropy.
   obtain ⟨o5, st5, s5, run5, t5, h5, r5⟩ :=
     step_refines h4 r4 (.Entropy 4662#u16 50003#u16) rfl trivial
-  rw [show inputView (.Entropy 4662#u16 50003#u16 : Input 1#usize) = .entropy drawId3 drawPort3
+  rw [show inputView (.Entropy 4662#u16 50003#u16 : Input (Slice U8) 1#usize) = .entropy drawId3 drawPort3
     from rfl] at t5
   obtain ⟨ho5, hs5⟩ := entropy_inv t5
   rw [show ({ tcpConnected with draws := tcpConnected.draws ++ [(drawId3, drawPort3)] } :
@@ -380,8 +382,8 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
   -- Tick 0: send on the connection.
   obtain ⟨o6, st6, s6, run6, t6, h6, r6⟩ :=
     step_refines h5 r5 (.Tick 0#u64) trivial (show 0 + 0 < clockLimit by decide)
-  rw [show inputView (.Tick 0#u64 : Input 1#usize) = .tick 0 from rfl] at t6
-  have hs6 : o6.map emitView = none ∧ s6 = tcpSent := by
+  rw [show inputView (.Tick 0#u64 : Input (Slice U8) 1#usize) = .tick 0 from rfl] at t6
+  have hs6 : o6.map (emitView creditConfig) = none ∧ s6 = tcpSent := by
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv t6
     rw [show DnsEngine.advance creditConfig tcpDrawn 0 = tcpDrawn by decide] at hs
     obtain ⟨e, a, d, hallowed, rfl⟩ := serviceOne_sendConnected_inv (List.mem_singleton.mpr rfl)
@@ -433,6 +435,7 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
     | Connect l r => simp [emitView, tcpQueryOut] at ho7
     | Close k => simp [emitView, tcpQueryOut] at ho7
     | Failed h w => simp [emitView, tcpQueryOut] at ho7
+    | Respond rr oo => cases oo; simp [emitView, tcpQueryOut, respondView, DnsEngine.malformedOutput] at ho7
 
 /-! ## A draw that collides is used up unsent; the size fallback
 
@@ -600,20 +603,20 @@ theorem discard_steps (st7 : WEngine)
     (h7 : Rel creditConfig st7 { lookups := [pS], connections := [clientConn] })
     (r7 : DnsEngine.Interface.Reachable creditConfig { lookups := [pS], connections := [clientConn] }) :
     ∃ (st8 st9 st10 st11 st12 st13 : WEngine) (k : U64) (id : U16) (q : Question) (opt : Option U16),
-    Dns.step st7 (.Entropy 4662#u16 50004#u16) = ok (none, st8) ∧ Rel creditConfig st8 dupDrawn ∧
-    Dns.step st8 (.Tick 10000#u64) = ok (none, st9) ∧ Rel creditConfig st9 tcpRetry ∧
-    Dns.step st9 (.ReduceUdp 7#u64 1280#u16) = ok (none, st10) ∧ Rel creditConfig st10 tcpReduced ∧
-    Dns.step st10 (.Entropy 4663#u16 50005#u16) = ok (none, st11) ∧
+    Dns.step sliceOctets st7 (.Entropy 4662#u16 50004#u16) = ok (none, st8) ∧ Rel creditConfig st8 dupDrawn ∧
+    Dns.step sliceOctets st8 (.Tick 10000#u64) = ok (none, st9) ∧ Rel creditConfig st9 tcpRetry ∧
+    Dns.step sliceOctets st9 (.ReduceUdp 7#u64 1280#u16) = ok (none, st10) ∧ Rel creditConfig st10 tcpReduced ∧
+    Dns.step sliceOctets st10 (.Entropy 4663#u16 50005#u16) = ok (none, st11) ∧
       Rel creditConfig st11 retryDrawn ∧
-    Dns.step st11 (.Tick 0#u64) = ok (none, st12) ∧ Rel creditConfig st12 retrySent ∧
-    Dns.step st12 .Drain = ok (some (.Query (.Tcp k) id q opt), st13) ∧
+    Dns.step sliceOctets st11 (.Tick 0#u64) = ok (none, st12) ∧ Rel creditConfig st12 retrySent ∧
+    Dns.step sliceOctets st12 .Drain = ok (some (.Query (.Tcp k) id q opt), st13) ∧
       Rel creditConfig st13 { retrySent with output := [] } ∧
     k.val = 1 ∧ fin16 id = drawId4 ∧ questionView q = wwwQuestion ∧ opt.map (·.val) = some 1280 ∧
-    emitView (.Query (.Tcp k) id q opt) = retryQueryOut := by
+    emitView (B := Slice U8) creditConfig (.Query (.Tcp k) id q opt) = retryQueryOut := by
   -- Entropy: a draw with the in-flight ID.
   obtain ⟨o8, st8, s8, run8, t8, h8, r8⟩ :=
     step_refines h7 r7 (.Entropy 4662#u16 50004#u16) rfl trivial
-  rw [show inputView (.Entropy 4662#u16 50004#u16 : Input 1#usize) = .entropy drawId3 50004
+  rw [show inputView (.Entropy 4662#u16 50004#u16 : Input (Slice U8) 1#usize) = .entropy drawId3 50004
     from rfl] at t8
   obtain ⟨ho8, hs8⟩ := entropy_inv t8
   rw [show ({ ({ lookups := [pS], connections := [clientConn] } : DnsEngine.State) with
@@ -625,8 +628,8 @@ theorem discard_steps (st7 : WEngine)
   -- Tick 10000: the retry is due, and the draw is discarded.
   obtain ⟨o9, st9, s9, run9, t9, h9, r9⟩ :=
     step_refines h8 r8 (.Tick 10000#u64) trivial (show 0 + 10000 < clockLimit by decide)
-  rw [show inputView (.Tick 10000#u64 : Input 1#usize) = .tick 10000 from rfl] at t9
-  have hs9 : o9.map emitView = none ∧ s9 = tcpRetry := by
+  rw [show inputView (.Tick 10000#u64 : Input (Slice U8) 1#usize) = .tick 10000 from rfl] at t9
+  have hs9 : o9.map (emitView creditConfig) = none ∧ s9 = tcpRetry := by
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv t9
     rw [show DnsEngine.advance creditConfig dupDrawn 10000 = { dupDrawn with now := 10000 } by
       decide] at hs
@@ -656,7 +659,7 @@ theorem discard_steps (st7 : WEngine)
   -- Entropy: a fresh ID.
   obtain ⟨o11, st11, s11, run11, t11, h11, r11⟩ :=
     step_refines h10 r10 (.Entropy 4663#u16 50005#u16) rfl trivial
-  rw [show inputView (.Entropy 4663#u16 50005#u16 : Input 1#usize) = .entropy drawId4 50005
+  rw [show inputView (.Entropy 4663#u16 50005#u16 : Input (Slice U8) 1#usize) = .entropy drawId4 50005
     from rfl] at t11
   obtain ⟨ho11, hs11⟩ := entropy_inv t11
   rw [show ({ tcpReduced with draws := tcpReduced.draws ++ [(drawId4, 50005)] } :
@@ -667,8 +670,8 @@ theorem discard_steps (st7 : WEngine)
   -- Tick 0: the retry is sent with the fresh ID and the smaller offer.
   obtain ⟨o12, st12, s12, run12, t12, h12, r12⟩ :=
     step_refines h11 r11 (.Tick 0#u64) trivial (show 10000 + 0 < clockLimit by decide)
-  rw [show inputView (.Tick 0#u64 : Input 1#usize) = .tick 0 from rfl] at t12
-  have hs12 : o12.map emitView = none ∧ s12 = retrySent := by
+  rw [show inputView (.Tick 0#u64 : Input (Slice U8) 1#usize) = .tick 0 from rfl] at t12
+  have hs12 : o12.map (emitView creditConfig) = none ∧ s12 = retrySent := by
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv t12
     rw [show DnsEngine.advance creditConfig retryDrawn 0 = retryDrawn by decide] at hs
     obtain ⟨e, a, d, hallowed, rfl⟩ := serviceOne_sendConnected_inv (List.mem_singleton.mpr rfl)
@@ -719,6 +722,7 @@ theorem discard_steps (st7 : WEngine)
     | Connect l r => simp [emitView, retryQueryOut] at ho13
     | Close k => simp [emitView, retryQueryOut] at ho13
     | Failed h w => simp [emitView, retryQueryOut] at ho13
+    | Respond rr oo => cases oo; simp [emitView, retryQueryOut, respondView, DnsEngine.malformedOutput] at ho13
 
 /-- The run from `Dns::new` through `tcp_run`'s seven steps and on through
 `discard_steps`: thirteen steps, each the engine's, ending in the retry on
@@ -726,25 +730,25 @@ the TCP connection with the draw's ID and the reduced offer. -/
 theorem discard_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 st9 st10 st11 st12 st13 : WEngine)
     (l r : Endpoint) (k0 : U64) (id0 : U16) (q0 : Question) (opt0 : Option U16)
     (k : U64) (id : U16) (q : Question) (opt : Option U16),
-    Dns.new 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
-    Dns.step st0 (.Lookup tcpRequest) = ok (none, st1) ∧
-    Dns.step st1 (.Tick 0#u64) = ok (none, st2) ∧
-    Dns.step st2 .Drain = ok (some (.Connect l r), st3) ∧
-    Dns.step st3 (.Established clientConnR) = ok (none, st4) ∧
-    Dns.step st4 (.Entropy 4662#u16 50003#u16) = ok (none, st5) ∧
-    Dns.step st5 (.Tick 0#u64) = ok (none, st6) ∧
-    Dns.step st6 .Drain = ok (some (.Query (.Tcp k0) id0 q0 opt0), st7) ∧
+    Dns.new (Slice U8) 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
+    Dns.step sliceOctets st0 (.Lookup tcpRequest) = ok (none, st1) ∧
+    Dns.step sliceOctets st1 (.Tick 0#u64) = ok (none, st2) ∧
+    Dns.step sliceOctets st2 .Drain = ok (some (.Connect l r), st3) ∧
+    Dns.step sliceOctets st3 (.Established clientConnR) = ok (none, st4) ∧
+    Dns.step sliceOctets st4 (.Entropy 4662#u16 50003#u16) = ok (none, st5) ∧
+    Dns.step sliceOctets st5 (.Tick 0#u64) = ok (none, st6) ∧
+    Dns.step sliceOctets st6 .Drain = ok (some (.Query (.Tcp k0) id0 q0 opt0), st7) ∧
     Rel creditConfig st7 { lookups := [pS], connections := [clientConn] } ∧
-    Dns.step st7 (.Entropy 4662#u16 50004#u16) = ok (none, st8) ∧ Rel creditConfig st8 dupDrawn ∧
-    Dns.step st8 (.Tick 10000#u64) = ok (none, st9) ∧ Rel creditConfig st9 tcpRetry ∧
-    Dns.step st9 (.ReduceUdp 7#u64 1280#u16) = ok (none, st10) ∧ Rel creditConfig st10 tcpReduced ∧
-    Dns.step st10 (.Entropy 4663#u16 50005#u16) = ok (none, st11) ∧
+    Dns.step sliceOctets st7 (.Entropy 4662#u16 50004#u16) = ok (none, st8) ∧ Rel creditConfig st8 dupDrawn ∧
+    Dns.step sliceOctets st8 (.Tick 10000#u64) = ok (none, st9) ∧ Rel creditConfig st9 tcpRetry ∧
+    Dns.step sliceOctets st9 (.ReduceUdp 7#u64 1280#u16) = ok (none, st10) ∧ Rel creditConfig st10 tcpReduced ∧
+    Dns.step sliceOctets st10 (.Entropy 4663#u16 50005#u16) = ok (none, st11) ∧
       Rel creditConfig st11 retryDrawn ∧
-    Dns.step st11 (.Tick 0#u64) = ok (none, st12) ∧ Rel creditConfig st12 retrySent ∧
-    Dns.step st12 .Drain = ok (some (.Query (.Tcp k) id q opt), st13) ∧
+    Dns.step sliceOctets st11 (.Tick 0#u64) = ok (none, st12) ∧ Rel creditConfig st12 retrySent ∧
+    Dns.step sliceOctets st12 .Drain = ok (some (.Query (.Tcp k) id q opt), st13) ∧
       Rel creditConfig st13 { retrySent with output := [] } ∧
     k.val = 1 ∧ fin16 id = drawId4 ∧ questionView q = wwwQuestion ∧ opt.map (·.val) = some 1280 ∧
-    emitView (.Query (.Tcp k) id q opt) = retryQueryOut := by
+    emitView (B := Slice U8) creditConfig (.Query (.Tcp k) id q opt) = retryQueryOut := by
   obtain ⟨st0, st1, st2, st3, st4, st5, st6, st7, l, r, k0, id0, q0, opt0, hnew, run1, -, run2, -,
     run3, -, -, run4, -, run5, -, run6, -, -, run7, h7, r7, -⟩ := tcp_run
   rw [tcpWaiting_eq] at h7 r7
@@ -785,21 +789,21 @@ theorem row_of_view {st : WEngine} {s : DnsEngine.State} (h : Rel creditConfig s
 /-- The run from `Dns::new` through `tcp_run`'s first six steps, then
 `Closed` for connection 1 and a drain. -/
 theorem lost_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 : WEngine) (l r : Endpoint),
-    Dns.new 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
-    Dns.step st0 (.Lookup tcpRequest) = ok (none, st1) ∧
-    Dns.step st1 (.Tick 0#u64) = ok (none, st2) ∧
-    Dns.step st2 .Drain = ok (some (.Connect l r), st3) ∧
-    Dns.step st3 (.Established clientConnR) = ok (none, st4) ∧
-    Dns.step st4 (.Entropy 4662#u16 50003#u16) = ok (none, st5) ∧
-    Dns.step st5 (.Tick 0#u64) = ok (none, st6) ∧
+    Dns.new (Slice U8) 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
+    Dns.step sliceOctets st0 (.Lookup tcpRequest) = ok (none, st1) ∧
+    Dns.step sliceOctets st1 (.Tick 0#u64) = ok (none, st2) ∧
+    Dns.step sliceOctets st2 .Drain = ok (some (.Connect l r), st3) ∧
+    Dns.step sliceOctets st3 (.Established clientConnR) = ok (none, st4) ∧
+    Dns.step sliceOctets st4 (.Entropy 4662#u16 50003#u16) = ok (none, st5) ∧
+    Dns.step sliceOctets st5 (.Tick 0#u64) = ok (none, st6) ∧
     Rel creditConfig st6 { lookups := [pS], connections := [clientConn], output := [tcpQueryOut] } ∧
     (live st6.lookups).length = 1 ∧ st6.connection_count.val = 1 ∧
-    Dns.step st6 (.Closed 1#u64) = ok (none, st7) ∧ Rel creditConfig st7 tcpLost ∧
+    Dns.step sliceOctets st6 (.Closed 1#u64) = ok (none, st7) ∧ Rel creditConfig st7 tcpLost ∧
       DnsEngine.Interface.Reachable creditConfig tcpLost ∧
     (∃ p ∈ live st6.lookups, p.attempt_count.val = 1 ∧ p.next.val = 10000) ∧
     (∃ p ∈ live st7.lookups, p.attempt_count.val = 0 ∧ p.next.val = 0) ∧
     (live st7.lookups).length = 1 ∧ st7.connection_count.val = 0 ∧
-    Dns.step st7 .Drain = ok (none, st8) ∧ Rel creditConfig st8 tcpLost := by
+    Dns.step sliceOctets st7 .Drain = ok (none, st8) ∧ Rel creditConfig st8 tcpLost := by
   obtain ⟨st0, st1, st2, st3, st4, st5, st6, st7, l, r, k0, id0, q0, opt0, hnew, run1, -, run2, -,
     run3, -, -, run4, -, run5, -, run6, h6, r6, -⟩ := tcp_run
   have hcount : ∀ {st : WEngine} {s : DnsEngine.State}, Rel creditConfig st s →
@@ -814,7 +818,7 @@ theorem lost_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 : WEngine) (l r : En
     rw [h.lookups, List.length_map]
   -- Closed: connection 1 is lost.
   obtain ⟨o7, st7', s7, run7, t7, h7, r7⟩ := step_refines h6 r6 (.Closed 1#u64) trivial trivial
-  rw [show inputView (.Closed 1#u64 : Input 1#usize) = .closed 1 from rfl] at t7
+  rw [show inputView (.Closed 1#u64 : Input (Slice U8) 1#usize) = .closed 1 from rfl] at t7
   obtain ⟨ho7, hs7⟩ := closed_inv t7
   rw [lose_eq] at hs7
   subst hs7
@@ -822,8 +826,8 @@ theorem lost_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 : WEngine) (l r : En
   subst ho7
   -- Drain: the query was dropped, so nothing comes out.
   obtain ⟨o8, st8, s8, run8, t8, h8, -⟩ := step_refines h7 r7 .Drain trivial trivial
-  have hs8 : o8.map emitView = none ∧ s8 = tcpLost := by
-    generalize o8.map emitView = o at t8
+  have hs8 : o8.map (emitView creditConfig) = none ∧ s8 = tcpLost := by
+    generalize o8.map (emitView creditConfig) = o at t8
     cases t8 with
     | drain o rest ho => simp [tcpLost] at ho
     | drainEmpty => exact ⟨rfl, rfl⟩

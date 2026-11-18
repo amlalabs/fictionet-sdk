@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-public import FictionetEngineDns.Groups.names_Name
-public import FictionetEngineDns.Groups.Failure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,34 +19,39 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::Output]
+/-- [fictionet_engine_dns::Open]
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
-@[discriminant isize]
-inductive Output where
-| Query : Route → Std.U16 → Question → Option Std.U16 → Output
-| Connect : Endpoint → Endpoint → Output
-| Close : Std.U64 → Output
-| Failed : Std.U64 → Failure → Output
+structure Open where
+  «local» : Endpoint
+  remote : Endpoint
+  deadline : Std.U64
 
-/-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Output}::clone]:
+/-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Open}::clone]:
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
-def Output.Insts.CoreCloneClone.clone (self : Output) : Result Output := do
+def Open.Insts.CoreCloneClone.clone (self : Open) : Result Open := do
   ok self
 
-/-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Output}]
+/-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Open}]
     Source: 'engines/dns/src/lib.rs' -/
 @[reducible]
-def Output.Insts.CoreCloneClone : core.clone.Clone Output := {
-  clone := Output.Insts.CoreCloneClone.clone
+def Open.Insts.CoreCloneClone : core.clone.Clone Open := {
+  clone := Open.Insts.CoreCloneClone.clone
 }
 
-/-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Output}]
+/-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Open}]
     Source: 'engines/dns/src/lib.rs' -/
 @[reducible]
-def Output.Insts.CoreMarkerCopy : core.marker.Copy Output := {
-  cloneInst := Output.Insts.CoreCloneClone
+def Open.Insts.CoreMarkerCopy : core.marker.Copy Open := {
+  cloneInst := Open.Insts.CoreCloneClone
 }
+
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Open}::ZERO]
+    Source: 'engines/dns/src/lib.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def Open.ZERO : Open :=
+  { «local» := Endpoint.ZERO, remote := Endpoint.ZERO, deadline := 0#u64 }
 
 end fictionet_engine_dns

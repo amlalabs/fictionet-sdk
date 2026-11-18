@@ -42,10 +42,12 @@ pub mod message;
 mod names;
 mod reply;
 mod rtt;
+mod server;
 mod slots;
 mod table;
 mod tick;
 
+use message::Octets;
 pub use names::Name;
 use slots::Slots;
 
@@ -101,6 +103,30 @@ impl Endpoint {
     /// construction).
     pub fn valid(&self) -> bool {
         self.port > 0
+    }
+}
+
+/// An IP address with no port: four octets (`wide` false) or sixteen.
+#[derive(Clone, Copy)]
+pub struct Address {
+    pub addr: [u8; 16],
+    pub wide: bool,
+}
+
+impl Address {
+    pub const ZERO: Address = Address {
+        addr: [0; 16],
+        wide: false,
+    };
+
+    /// Whether this is `endpoint`'s address: the same length and octets.
+    pub fn is_of(&self, endpoint: &Endpoint) -> bool {
+        let own = Endpoint {
+            addr: self.addr,
+            wide: self.wide,
+            port: 0,
+        };
+        own.same_addr(endpoint)
     }
 }
 
@@ -224,7 +250,8 @@ pub enum Failure {
 }
 
 /// The engine's configuration: the spec's `Config` fields the engine
-/// reads, with at most `P` source endpoints and `X` excluded ports.
+/// reads, with at most `P` source endpoints, `P` listeners, `P` unicast
+/// addresses and `X` excluded ports.
 #[derive(Clone, Copy)]
 pub struct Config<const P: usize, const X: usize> {
     /// Units of resolver work per lookup (`workLimit`, positive).
@@ -255,6 +282,14 @@ pub struct Config<const P: usize, const X: usize> {
     /// first `excluded_count`.
     pub excluded: [u16; X],
     pub excluded_count: usize,
+    /// The endpoints the server side listens on (`listeners`): the first
+    /// `listener_count`.
+    pub listeners: [Endpoint; P],
+    pub listener_count: usize,
+    /// IP's legal local unicast source addresses (`unicastAddresses`, RFC
+    /// 2181 section 4.1): the first `unicast_count`.
+    pub unicast: [Address; P],
+    pub unicast_count: usize,
 }
 
 impl<const P: usize, const X: usize> Config<P, X> {
@@ -271,6 +306,52 @@ impl<const P: usize, const X: usize> Config<P, X> {
             source += 1;
         }
         false
+    }
+
+    /// Whether `local` is a listener (`cfg.listeners`).
+    pub fn listens(&self, local: &Endpoint) -> bool {
+        table::any(
+            &self.listeners,
+            self.listener_count,
+            &table::SameEndpoint(*local),
+        )
+    }
+
+    /// Whether `endpoint`'s address is a unicast address of this host.
+    pub fn is_unicast(&self, endpoint: &Endpoint) -> bool {
+        table::any(
+            &self.unicast,
+            self.unicast_count,
+            &table::AddressOf(*endpoint),
+        )
+    }
+
+    /// `ReplySources`: every listener has a unicast reply address, its own
+    /// or another of the host's. With no unicast address that holds only
+    /// when nothing listens.
+    fn reply_sources(&self) -> bool {
+        (self.unicast_count > 0) | (self.listener_count == 0)
+    }
+
+    /// A unicast address to answer `remote` from when the listener's own
+    /// address is not one (RFC 2181 section 4.1): the first of `remote`'s
+    /// family, so the reply can be sent, or else the first.
+    pub fn reply_address(&self, remote: &Endpoint) -> Option<Address> {
+        let mut at = 0;
+        while at < self.unicast_count {
+            if at < P {
+                let address = self.unicast[at];
+                if address.wide == remote.wide {
+                    return Some(address);
+                }
+            }
+            at += 1;
+        }
+        if (self.unicast_count > 0) & (0 < P) {
+            Some(self.unicast[0])
+        } else {
+            None
+        }
     }
 
     /// RFC 5452 section 9.2 (`UsablePort`): 53 or 1024 and above, and not
@@ -297,8 +378,7 @@ impl<const P: usize, const X: usize> Config<P, X> {
 }
 
 /// One input (`Input`), as the layers below and the caller hand it over.
-#[derive(Clone, Copy)]
-pub enum Input<const S: usize> {
+pub enum Input<B, const S: usize> {
     Lookup(Lookup<S>),
     PartialRead {
         key: u64,
@@ -336,12 +416,30 @@ pub enum Input<const S: usize> {
         handle: u64,
         size_bytes: u16,
     },
+    /// A message on `route` the codec could not decode
+    /// (`Transition.malformed`, RFC 1035 section 4.1.1, RFC 6891 section
+    /// 7). `octets` holds what arrived; `opt_present` is the codec's
+    /// finding that it carried OPT (`DecodeFailure.optPresent`). The header,
+    /// the questions and the OPT record the codec recovered are read from
+    /// the octets, so they cannot disagree with them.
+    Malformed {
+        route: Route,
+        octets: B,
+        opt_present: bool,
+    },
+}
+
+/// What a response answers (`Origin`). The octets are handed back with
+/// it, for the codec to build the reply from.
+pub enum Origin<B> {
+    /// A received message the codec could not decode: its octets and
+    /// whether it carried OPT. The reply is FORMERR (`malformedOutput`).
+    Malformed { octets: B, opt_present: bool },
 }
 
 /// One output (`Output`), as `Dns::step` hands it over: complete, with
 /// nothing left to read from the engine.
-#[derive(Clone, Copy)]
-pub enum Output {
+pub enum Output<B> {
     /// A standard query (`queryMessage`): `id`, `question`, and an OPT
     /// offering `opt` octets when EDNS is on.
     Query {
@@ -361,14 +459,19 @@ pub enum Output {
         handle: u64,
         why: Failure,
     },
+    /// A response to send on `route` (`Output.respond`), with what it
+    /// answers.
+    Respond {
+        route: Route,
+        origin: Origin<B>,
+    },
 }
 
 /// One output in the queue. A query names the slot of its lookup instead
 /// of holding the question: a lookup's queued queries leave the queue
 /// before it finishes or changes its question, so the slot holds that
 /// lookup until the drain copies the question into the `Output`.
-#[derive(Clone, Copy)]
-pub(crate) enum Queued {
+pub(crate) enum Queued<B> {
     Query {
         route: Route,
         id: u16,
@@ -386,9 +489,13 @@ pub(crate) enum Queued {
         handle: u64,
         why: Failure,
     },
+    Respond {
+        route: Route,
+        origin: Origin<B>,
+    },
 }
 
-impl Queued {
+impl<B> Queued<B> {
     /// RFC 7766 section 6.2.4: a write on connection `key` (`Output.uses`).
     pub(crate) fn uses(&self, key: u64) -> bool {
         match self {
@@ -396,6 +503,7 @@ impl Queued {
             Queued::Connect { .. } => false,
             Queued::Close { .. } => false,
             Queued::Failed { .. } => false,
+            Queued::Respond { route, .. } => route.is_tcp(key),
         }
     }
 }
@@ -496,6 +604,7 @@ pub const RTT_ROWS: usize = 1024;
 
 /// The engine. Hot fields first: the clock, the counts and the queues.
 pub struct Dns<
+    B,
     const L: usize,
     const S: usize,
     const A: usize,
@@ -512,7 +621,7 @@ pub struct Dns<
     /// The one entropy draw not yet used (`draws`).
     draw: Option<(u16, u16)>,
     server_idle: Option<u64>,
-    output: Queue<Queued, Q>,
+    output: Queue<Queued<B>, Q>,
     config: Config<P, X>,
     /// The outstanding lookups (`lookups`), in stable slots.
     lookups: Slots<Pending<S, A>, L>,
@@ -531,6 +640,7 @@ pub const CLOCK_LIMIT: u64 = 4_611_686_018_427_387_904;
 const HIGH_PORTS: u64 = 64512;
 
 impl<
+    B,
     const L: usize,
     const S: usize,
     const A: usize,
@@ -538,7 +648,7 @@ impl<
     const Q: usize,
     const P: usize,
     const X: usize,
-> Dns<L, S, A, C, Q, P, X>
+> Dns<B, L, S, A, C, Q, P, X>
 {
     /// The engine in the spec's `Initial` state. None when the
     /// configuration is out of range or does not fit the tables: the
@@ -548,7 +658,8 @@ impl<
     /// the source ports of `max_lookups * work_limit` in-flight
     /// transmissions fit the ports from 1024 up, so a usable port is always
     /// free for a UDP send. Every source is a bound endpoint, so none has
-    /// port 0.
+    /// port 0. The listener and unicast tables hold their counts, and
+    /// every listener has a unicast reply address (`ReplySources`).
     pub fn new(config: Config<P, X>) -> Option<Self> {
         if (config.work_limit == 0) | (config.max_retained == 0) | (config.udp_receive < 512) {
             return None;
@@ -582,6 +693,9 @@ impl<
             return None;
         }
         if config.portless_source() {
+            return None;
+        }
+        if (config.listener_count > P) | (config.unicast_count > P) | !config.reply_sources() {
             return None;
         }
         Some(Dns {
@@ -620,7 +734,10 @@ impl<
     }
 
     /// One input, at most one output (`Interface.Engine.step`).
-    pub fn step(&mut self, input: Input<S>) -> Option<Output> {
+    pub fn step(&mut self, input: Input<B, S>) -> Option<Output<B>>
+    where
+        B: Octets,
+    {
         match input {
             Input::Lookup(request) => self.lookup(request),
             Input::PartialRead { .. } => None,
@@ -662,12 +779,20 @@ impl<
                 None => None,
                 Some(queued) => Some(self.emit(queued)),
             },
+            Input::Malformed {
+                route,
+                octets,
+                opt_present,
+            } => {
+                self.malformed(route, octets, opt_present);
+                None
+            }
         }
     }
 
     /// The output a queued one stands for: a query gets the question of
     /// its lookup, copied now, while the slot still holds that lookup.
-    fn emit(&self, queued: Queued) -> Output {
+    fn emit(&self, queued: Queued<B>) -> Output<B> {
         match queued {
             Queued::Query {
                 route,
@@ -683,6 +808,7 @@ impl<
             Queued::Connect { local, remote } => Output::Connect { local, remote },
             Queued::Close { key } => Output::Close { key },
             Queued::Failed { handle, why } => Output::Failed { handle, why },
+            Queued::Respond { route, origin } => Output::Respond { route, origin },
         }
     }
 
@@ -753,7 +879,7 @@ impl<
 
     /// `enqueue`: a full queue cannot happen while credit is reserved, and
     /// then the output is dropped.
-    fn enqueue(&mut self, output: Queued) {
+    fn enqueue(&mut self, output: Queued<B>) {
         let _ = self.output.push(output);
     }
 
@@ -803,7 +929,7 @@ impl<
     /// `Transition.lookup` and its alternatives: a duplicate handle is
     /// ignored, no room answers busy at once, an invalid request fails,
     /// an expired one times out, and a valid one begins.
-    fn lookup(&mut self, request: Lookup<S>) -> Option<Output> {
+    fn lookup(&mut self, request: Lookup<S>) -> Option<Output<B>> {
         if self.handle_in_use(request.handle) {
             return None;
         }

@@ -21,7 +21,9 @@ def demoConfig : Config 1#usize 1#usize :=
     udp_minimum := 2000#u32,
     no_history := 5000#u32, retry_limit := 1#u32, tcp_wait := 10000#u64, server_idle := 5000#u64,
     sources := Array.repeat 1#usize Endpoint.ZERO, source_count := 0#usize,
-    excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize }
+    excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize,
+    listeners := Array.repeat 1#usize Endpoint.ZERO, listener_count := 0#usize,
+    unicast := Array.repeat 1#usize Address.ZERO, unicast_count := 0#usize }
 
 def demoCfg : DnsEngine.Config :=
   { workLimit := 1, maxRetained := 3, maxLookups := 3, udpReceive := 512, retryLimit := 1,
@@ -30,9 +32,10 @@ def demoCfg : DnsEngine.Config :=
 
 theorem demo_agrees : Agrees demoConfig demoCfg :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [demoConfig], by simp [demoConfig, demoCfg],
-    by simp [demoConfig], by simp [demoConfig, demoCfg]⟩
+    by simp [demoConfig], by simp [demoConfig, demoCfg], by simp [demoConfig],
+    by simp [demoConfig, demoCfg], by simp [demoConfig], by simp [demoConfig, demoCfg]⟩
 
-abbrev DemoEngine := Dns 3#usize 1#usize 1#usize 3#usize 3#usize 1#usize 1#usize
+abbrev DemoEngine := Dns (Slice U8) 3#usize 1#usize 1#usize 3#usize 3#usize 1#usize 1#usize
 
 theorem demo_accepts : Accepts 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig := by
   unfold Accepts demoConfig
@@ -46,9 +49,9 @@ theorem demo_admitted : DnsEngine.Interface.Admitted demoCfg := by
 /-- `Dns::new` starts in the spec's `Initial` state (`new_initial`), with
 `Agrees`, `Admitted` and `Accepts` all met. -/
 theorem demo_start : ∃ st : DemoEngine,
-    Dns.new 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig = ok (some st) ∧
+    Dns.new (Slice U8) 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig = ok (some st) ∧
       DnsEngine.Initial demoCfg {} ∧ Rel demoCfg st {} :=
-  new_initial demoConfig demoCfg demo_agrees demo_admitted demo_accepts
+  new_initial (B := Slice U8) demoConfig demoCfg demo_agrees demo_admitted demo_accepts
 
 /-- A lookup for the root name with no server. -/
 def noServers : Lookup 1#usize :=
@@ -61,11 +64,11 @@ theorem noServers_view : (lookupView noServers).servers = [] ∧ (lookupView noS
   refine ⟨?_, rfl⟩
   simp [lookupView, noServers]
 
-theorem demo_run : ∃ (st0 st1 st2 : DemoEngine) (o : Output),
-    Dns.new 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig = ok (some st0) ∧
-    Dns.step st0 (.Lookup noServers) = ok (none, st1) ∧
-    Dns.step st1 .Drain = ok (some o, st2) ∧
-    emitView o = .result 7 (.failed .badRequest) := by
+theorem demo_run : ∃ (st0 st1 st2 : DemoEngine) (o : Output (Slice U8)),
+    Dns.new (Slice U8) 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig = ok (some st0) ∧
+    Dns.step sliceOctets st0 (.Lookup noServers) = ok (none, st1) ∧
+    Dns.step sliceOctets st1 .Drain = ok (some o, st2) ∧
+    emitView demoCfg o = .result 7 (.failed .badRequest) := by
   obtain ⟨st0, hnew, _, h0⟩ := demo_start
   obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=
     step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup noServers) trivial trivial
@@ -190,7 +193,7 @@ theorem closed_forced : ∀ (s : DnsEngine.State) i o t, DnsEngine.Transition de
   cases ht <;> simp only [DnsEngine.Input.closed.injEq, reduceCtorEq] at hi
   subst hi; exact ⟨rfl, rfl⟩
 
-theorem output_none {o : Option Output} {f : Output → DnsEngine.Output} (h : o.map f = none) :
+theorem output_none {o : Option (Output (Slice U8))} {f : Output (Slice U8) → DnsEngine.Output} (h : o.map f = none) :
     o = none := by
   cases o with
   | none => rfl
@@ -200,14 +203,14 @@ theorem output_none {o : Option Output} {f : Output → DnsEngine.Output} (h : o
 lookup, the spec state holds `fresh`), the same handle again changes
 nothing, and a connection loss keeps the row and its relation. -/
 theorem demo_admit : ∃ (st0 st1 st2 st3 : DemoEngine) (s1 s3 : DnsEngine.State),
-    Dns.new 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig = ok (some st0) ∧
-    Dns.step st0 (.Lookup oneServer) = ok (none, st1) ∧
+    Dns.new (Slice U8) 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig = ok (some st0) ∧
+    Dns.step sliceOctets st0 (.Lookup oneServer) = ok (none, st1) ∧
     s1 = DnsEngine.beginLookup demoCfg {} (lookupView oneServer) ∧
     s1.lookups = [fresh (lookupView oneServer) 0 1 512] ∧
     Rel demoCfg st1 s1 ∧ st1.lookups.count.val = 1 ∧
-    Dns.step st1 (.Lookup oneServer) = ok (none, st2) ∧ Rel demoCfg st2 s1 ∧
+    Dns.step sliceOctets st1 (.Lookup oneServer) = ok (none, st2) ∧ Rel demoCfg st2 s1 ∧
     st2.lookups.count.val = 1 ∧
-    Dns.step st2 (.Closed 5#u64) = ok (none, st3) ∧ Rel demoCfg st3 s3 ∧
+    Dns.step sliceOctets st2 (.Closed 5#u64) = ok (none, st3) ∧ Rel demoCfg st3 s3 ∧
     s3.lookups = s1.lookups ∧ st3.lookups.count.val = 1 := by
   obtain ⟨st0, hnew, _, h0⟩ := demo_start
   obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=

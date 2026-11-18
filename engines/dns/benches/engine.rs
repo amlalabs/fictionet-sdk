@@ -18,12 +18,22 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use fictionet_engine_dns::{
-    Config, Connection, Dns, EdnsMode, Endpoint, Input, Lookup, Name, Output, Question,
+    Address, Config, Connection, Dns, EdnsMode, Endpoint, Input, Lookup, Name, Output, Question,
+    message::Octets,
 };
 
 const SERVERS: usize = 4;
 
-type Engine = Dns<64, SERVERS, 8, 64, 64, 1, 1>;
+/// The octets of a received message. No workload here receives one.
+struct Received(Vec<u8>);
+
+impl Octets for Received {
+    fn octets(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+type Engine = Dns<Received, 64, SERVERS, 8, 64, 64, 1, 1>;
 
 fn endpoint(last: u8, port: u16) -> Endpoint {
     let mut addr = [0; 16];
@@ -81,6 +91,10 @@ fn engine(work_limit: u32) -> Box<Engine> {
         source_count: 1,
         excluded: [0],
         excluded_count: 0,
+        listeners: [Endpoint::ZERO],
+        listener_count: 0,
+        unicast: [Address::ZERO],
+        unicast_count: 0,
     };
     match Engine::new(config) {
         Some(engine) => Box::new(engine),

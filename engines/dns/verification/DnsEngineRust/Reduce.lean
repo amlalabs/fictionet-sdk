@@ -20,10 +20,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-- The part of `ReduceAllowed` about one row at time `now`. -/
 def RowReducible (cfg : DnsEngine.Config) (now : Nat) (p : DnsEngine.Pending)
@@ -100,7 +101,7 @@ def reducedRow (p : DnsEngine.Pending) (size : Fin (2^16)) : DnsEngine.Pending :
 /-- `Dns::reduce_row` for the live lookup at position `at` (slot `slot`):
 the row offers `size` and has one unit of work less, and the lookups change
 at that position only. -/
-theorem reduce_row_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem reduce_row_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
     (hslot : slot.val = (st.lookups.order.val[at'.val]'(by
       rw [array_length]; have := h.lookupsOk.count; omega)).val)
@@ -152,7 +153,7 @@ theorem reduce_row_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
   have hview2 : pendView p2 = R := by
     simp only [p2, R, reducedRow, pendView, hr']
     rfl
-  let st1 : Dns L S A C Q P X :=
+  let st1 : Dns B L S A C Q P X :=
     { st with
       client_credits := c'
       lookups := { st.lookups with rows := st.lookups.rows.set slot p2 } }
@@ -162,7 +163,7 @@ theorem reduce_row_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
   refine ⟨st1, hrun, ?_⟩
   exact
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
-      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, now := h.now,
+      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, replies := h.replies, now := h.now,
       zones := h.zones, asked := h.asked, nextHandle := h.nextHandle, rttsOk := h.rttsOk,
       rtts := h.rtts, rttValues := h.rttValues, idle := h.idle, draws := h.draws,
       lookupsOk := ⟨hlo.count, hlo.nodup, hlo.bound⟩
@@ -208,7 +209,7 @@ theorem reduce_row_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
             simp [array_length, hslotL, currentView, p2]
           · simp [hi]
         refine ⟨xs, hx, ?_, ?_⟩
-        · show s.output = xs.map (outView (st.lookups.rows.set slot p2))
+        · show s.output = xs.map (outView cfg (st.lookups.rows.set slot p2))
           rw [hs, outView_congr hsame xs hlv]
         · intro q hq
           have := hlv q hq
@@ -228,6 +229,7 @@ theorem reduce_row_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
           | Connect _ _ => trivial
           | Close _ => trivial
           | Failed _ _ => trivial
+          | Respond _ _ => trivial
       keys := by
         show (attemptKeys (s.lookups.set at'.val R)).Nodup
         rw [attemptKeys_set_same s.lookups at'.val hlen R hR]
@@ -235,7 +237,7 @@ theorem reduce_row_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel 
 
 /-- The live row with handle `handle`, when there is one: `find` gives its
 position. -/
-theorem find_handle_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem find_handle_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (handle : U64) :
     ∃ r : Usize, slots.Slots.find (Pending.Insts.CoreMarkerCopy S A)
         (table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending S A) st.lookups handle = ok r ∧
@@ -246,7 +248,7 @@ theorem find_handle_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
 
 /-- `Dns::reduce_udp` in both directions: where `ReduceAllowed` holds it is
 the spec's `reduceUdp` transition, and where it fails nothing changes. -/
-theorem reduce_udp_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem reduce_udp_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (handle : U64) (size : U16) :
     (DnsEngine.Interface.ReduceAllowed cfg s handle.val (fin16 size) →
       ∃ st' s', Dns.reduce_udp st handle size = ok st' ∧
@@ -380,9 +382,9 @@ theorem reduceUdp_inv {s : DnsEngine.State} {handle : Nat} {size : Fin (2^16)} :
 
 /-- `Input::ReduceUdp` under `ReduceAllowed` (what the layers below supply)
 is the spec's `reduceUdp`. -/
-theorem reduceUdp_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem reduceUdp_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (handle : U64) (size : U16) (hb : DnsEngine.Interface.ReduceAllowed cfg s handle.val (fin16 size)) :
-    ∃ st' s', Dns.step st (.ReduceUdp handle size) = ok (none, st') ∧
+    ∃ st' s', Dns.step ob st (.ReduceUdp handle size) = ok (none, st') ∧
       DnsEngine.Transition cfg s (.reduceUdp handle.val (fin16 size)) none s' ∧ Rel cfg st' s' := by
   obtain ⟨st', s', hrun, ht, hrel⟩ := (reduce_udp_spec h handle size).1 hb
   exact ⟨st', s', by simp [Dns.step, hrun], ht, hrel⟩
@@ -408,9 +410,9 @@ theorem reduceUdp_enabled_iff {s : DnsEngine.State} {handle : Nat} {size : Fin (
 
 /-- Where `ReduceAllowed` fails the engine refuses the fallback (no output,
 no change), and the spec has no transition on that input. -/
-theorem reduceUdp_refused {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem reduceUdp_refused {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (handle : U64) (size : U16) (hb : ¬ DnsEngine.Interface.ReduceAllowed cfg s handle.val (fin16 size)) :
-    Dns.step st (.ReduceUdp handle size) = ok (none, st) ∧
+    Dns.step ob st (.ReduceUdp handle size) = ok (none, st) ∧
       ¬ ∃ o t, DnsEngine.Transition cfg s (.reduceUdp handle.val (fin16 size)) o t := by
   have hrun := (reduce_udp_spec h handle size).2 hb
   exact ⟨by simp [Dns.step, hrun], fun he => hb (reduceUdp_enabled_iff.mp he)⟩

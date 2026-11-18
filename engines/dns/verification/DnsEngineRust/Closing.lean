@@ -9,10 +9,10 @@ engine from the translated `Dns::new` and `Dns::step` (`rustEngine`) and
 proves both fields for the inputs the Rust has, under the owner's decision
 1: machine limits as an explicit hypothesis on the run.
 
-* `Covered`: the eleven spec inputs with a Rust input (`lookup`,
+* `Covered`: the twelve spec inputs with a Rust input (`lookup`,
   `partialRead`, `established`, `closed`, `connectFailed`,
   `abortConnection`, `serverIdlePolicy`, `entropy`, `drain`, `tick`,
-  `reduceUdp`). `message`, `malformed`, `answer` and `replaceZones` are
+  `reduceUdp`, `malformed`). `message`, `answer` and `replaceZones` are
   not covered yet. The result is partial until `Covered` is removed.
 * `InputFits`: the machine limits. Handles, keys, deadlines and times
   below 2^64; at most `S` servers; addresses of 4 or 16 octets; a tick
@@ -40,6 +40,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
@@ -80,6 +81,28 @@ theorem map_octet_toU8 (xs : List UInt8) : (xs.map toU8).map octet = xs := by
   simp only [List.map_map]
   conv => rhs; rw [← List.map_id xs]
   exact List.map_congr_left (fun b _ => octet_toU8 b)
+
+/-- The octets as a slice. -/
+def sliceOf (b : Dns.Bytes) (h : b.length ≤ 65535) : Slice U8 :=
+  Slice.from (b.map toU8) (by
+    have : (65535 : Nat) ≤ Usize.max := by scalar_tac
+    simp only [List.length_map]
+    omega)
+
+theorem octetsView_sliceOf (b : Dns.Bytes) (h : b.length ≤ 65535) :
+    octetsView (sliceOf b h) = b := by
+  simp only [octetsView, sliceOf, Slice.from_val, List.map_map]
+  conv => rhs; rw [← List.map_id b]
+  apply List.map_congr_left
+  intro x _
+  have := octet_toU8 x
+  simp only [octet] at this
+  simp only [Function.comp, id]
+  apply UInt8.toNat_inj.mp
+  have h2 := congrArg UInt8.toNat this
+  simp only [UInt8.toNat_ofNatLT] at h2
+  simp only [h2]
+  exact Nat.mod_eq_of_lt x.toNat_lt
 
 /-! ## Fixed-size storage -/
 
@@ -298,21 +321,60 @@ theorem connView_encode {c : DnsEngine.Connection} (h : ConnFits c) : connView (
   simp only [connView, encodeConn, natU64_val_of_lt hk, natU64_val_of_lt ha, epView_encode hl,
     epView_encode hr]
 
+/-! ## Routes and malformed messages -/
+
+/-- What a route needs to be a Rust `Route`. -/
+def RouteFits : DnsEngine.Route → Prop
+  | .udp l r => EpFits l ∧ EpFits r
+  | .tcp k => k < 2^64
+
+def encodeRoute : DnsEngine.Route → Route
+  | .udp l r => .Udp (encodeEp l) (encodeEp r)
+  | .tcp k => .Tcp (natU64 k)
+
+theorem routeView_encode {r : DnsEngine.Route} (h : RouteFits r) : routeView (encodeRoute r) = r := by
+  cases r with
+  | udp l rm => simp only [encodeRoute, routeView, epView_encode h.1, epView_encode h.2]
+  | tcp k => simp only [encodeRoute, routeView, natU64_val_of_lt (show k < 2^64 from h)]
+
+open Classical in
+/-- The octets a recovered failure came from (`MalformedBelow`), as the
+slice the engine holds; empty for a failure no octets give. -/
+noncomputable def failureOctets (f : DnsEngine.DecodeFailure) : Slice U8 :=
+  if h : DnsEngine.Interface.MalformedBelow f then sliceOf (Classical.choose h) (Classical.choose_spec h).1
+  else sliceOf [] (by simp)
+
+/-- A failure the codec recovered from at most 65,535 octets is the view of
+those octets with its OPT finding. -/
+theorem failView_encode {f : DnsEngine.DecodeFailure} (h : DnsEngine.Interface.MalformedBelow f) :
+    failView (failureOctets f) f.optPresent = f := by
+  have hspec := Classical.choose_spec h
+  obtain ⟨hlen, -, hhead, hq, -, -, hopt⟩ := hspec
+  have hb : bytesOf (failureOctets f) = Classical.choose h := by
+    rw [bytesOf_eq (s := failureOctets f) rfl]
+    simp only [failureOctets, h, ↓reduceDIte]
+    exact octetsView_sliceOf _ _
+  simp only [failView, hb]
+  rw [← hhead, ← hq, ← hopt]
+
 /-! ## Inputs -/
 
-/-- The spec inputs with a Rust input. `message`, `malformed`, `answer` and
+/-- The spec inputs with a Rust input. `message`, `answer` and
 `replaceZones` have none yet (brief steps 4 and 5); the closing theorems
 are partial until this predicate is removed. -/
 def Covered : DnsEngine.Input → Prop
   | .lookup _ | .partialRead _ | .established _ | .closed _ | .connectFailed _ _
-  | .abortConnection _ | .serverIdlePolicy _ | .entropy _ _ | .drain | .tick _ | .reduceUdp _ _ => True
-  | .message _ _ _ | .malformed _ _ | .answer _ | .replaceZones _ => False
+  | .abortConnection _ | .serverIdlePolicy _ | .entropy _ _ | .drain | .tick _ | .reduceUdp _ _
+  | .malformed _ _ => True
+  | .message _ _ _ | .answer _ | .replaceZones _ => False
 
 /-- The machine limits on a covered input at state `s` (owner decision 1):
-numbers below 2^64, at most `S` servers, IPv4 or IPv6 addresses, and a
-tick that keeps the clock below `clockLimit` (2^62 ms). Any lookup name
-fits (`normName`). The four inputs without Rust state their limits
-when their Rust input lands; `Covered` excludes them until then. -/
+numbers below 2^64, at most `S` servers, IPv4 or IPv6 addresses, a tick
+that keeps the clock below `clockLimit` (2^62 ms), and a malformed message
+of at most 65,535 octets (`MalformedBelow`, which `InputBelow` also
+supplies). Any lookup name fits (`normName`). The three inputs without
+Rust state their limits when their Rust input lands; `Covered` excludes
+them until then. -/
 def InputFits (S : Nat) (s : DnsEngine.State) : DnsEngine.Input → Prop
   | .lookup l => LookupFits S l
   | .partialRead k => k < 2^64
@@ -325,10 +387,12 @@ def InputFits (S : Nat) (s : DnsEngine.State) : DnsEngine.Input → Prop
   | .drain => True
   | .tick elapsed => s.now + elapsed < clockLimit
   | .reduceUdp handle _ => handle < 2^64
-  | .message _ _ _ | .malformed _ _ | .answer _ | .replaceZones _ => True
+  | .malformed r f => RouteFits r ∧ DnsEngine.Interface.MalformedBelow f
+  | .message _ _ _ | .answer _ | .replaceZones _ => True
 
-/-- The Rust input for a covered spec input. -/
-noncomputable def encode (S : Usize) : (i : DnsEngine.Input) → Covered i → Input S
+/-- The Rust input for a covered spec input. A received message's octets
+are held as a slice (`sliceOctets`). -/
+noncomputable def encode (S : Usize) : (i : DnsEngine.Input) → Covered i → Input (Slice U8) S
   | .lookup l, _ => .Lookup (encodeLookup S l)
   | .partialRead k, _ => .PartialRead (natU64 k)
   | .established c, _ => .Established (encodeConn c)
@@ -340,8 +404,8 @@ noncomputable def encode (S : Usize) : (i : DnsEngine.Input) → Covered i → I
   | .drain, _ => .Drain
   | .tick elapsed, _ => .Tick (natU64 elapsed)
   | .reduceUdp handle size, _ => .ReduceUdp (natU64 handle) (natU16 size.val)
+  | .malformed r f, _ => .Malformed (encodeRoute r) (failureOctets f) f.optPresent
   | .message _ _ _, h => h.elim
-  | .malformed _ _, h => h.elim
   | .answer _, h => h.elim
   | .replaceZones _, h => h.elim
 
@@ -385,10 +449,20 @@ theorem encode_view {S : Usize} {s : DnsEngine.State} :
     have : elapsed < 2^64 := by simp only [InputFits, clockLimit] at h; omega
     simp only [encode, inputView, normInput, natU64_val_of_lt this]
   | .reduceUdp handle size, _, h => by simp only [encode, inputView, normInput, natU64_val_of_lt h, fin16_natU16]
+  | .malformed r f, _, h => by
+    simp only [encode, inputView, normInput, routeView_encode h.1, failView_encode h.2]
   | .message _ _ _, hc, _ => hc.elim
-  | .malformed _ _, hc, _ => hc.elim
   | .answer _, hc, _ => hc.elim
   | .replaceZones _, hc, _ => hc.elim
+
+/-- A slice hands its octets over, so every encoded input meets `OctetsOk`. -/
+theorem encode_octetsOk {S : Usize} : ∀ (i : DnsEngine.Input) (hc : Covered i),
+    OctetsOk (encode S i hc)
+  | .malformed _ _, _ => ⟨_, rfl⟩
+  | .lookup _, _ | .partialRead _, _ | .established _, _ | .closed _, _ | .connectFailed _ _, _
+  | .abortConnection _, _ | .serverIdlePolicy _, _ | .entropy _ _, _ | .drain, _ | .tick _, _
+  | .reduceUdp _ _, _ => trivial
+  | .message _ _ _, hc | .answer _, hc | .replaceZones _, hc => hc.elim
 
 theorem clockFits_of_inputFits {S : Nat} {s : DnsEngine.State} :
     ∀ {i : DnsEngine.Input}, InputFits S s i → ClockFits s i
@@ -401,14 +475,17 @@ theorem clockFits_of_inputFits {S : Nat} {s : DnsEngine.State} :
 
 variable {L S A C Q P X : Usize}
 
+/-- The engine `rustEngine` runs: received octets held as slices. -/
+abbrev RustDns (L S A C Q P X : Usize) := Dns (Slice U8) L S A C Q P X
+
 open Classical in
 /-- The engine `Dns::new` starts, or `none` where it refuses. (`Result` is
 not an inductive type here, so its value is read by choice.) -/
-noncomputable def startOf (L S A C Q : Usize) (c : Config P X) : Option (Dns L S A C Q P X) :=
-  if h : ∃ st, Dns.new L S A C Q c = ok (some st) then some (Classical.choose h) else none
+noncomputable def startOf (L S A C Q : Usize) (c : Config P X) : Option (RustDns L S A C Q P X) :=
+  if h : ∃ st, Dns.new (Slice U8) L S A C Q c = ok (some st) then some (Classical.choose h) else none
 
-theorem startOf_eq {c : Config P X} {e : Dns L S A C Q P X}
-    (hnew : Dns.new L S A C Q c = ok (some e)) : startOf L S A C Q c = some e := by
+theorem startOf_eq {c : Config P X} {e : RustDns L S A C Q P X}
+    (hnew : Dns.new (Slice U8) L S A C Q c = ok (some e)) : startOf L S A C Q c = some e := by
   unfold startOf
   split
   · rename_i h
@@ -419,15 +496,16 @@ theorem startOf_eq {c : Config P X} {e : Dns L S A C Q P X}
     exact absurd ⟨e, hnew⟩ h
 
 open Classical in
-/-- `Dns::step`'s output (read as the spec's) and next engine. -/
-noncomputable def stepOf (st : Dns L S A C Q P X) (x : Input S) :
-    Option DnsEngine.Output × Option (Dns L S A C Q P X) :=
-  if h : ∃ p, Dns.step st x = ok p then
-    ((Classical.choose h).1.map emitView, some (Classical.choose h).2)
+/-- `Dns::step`'s output (read as the spec's under `cfg`) and next engine. -/
+noncomputable def stepOf (cfg : DnsEngine.Config) (st : RustDns L S A C Q P X) (x : Input (Slice U8) S) :
+    Option DnsEngine.Output × Option (RustDns L S A C Q P X) :=
+  if h : ∃ p, Dns.step sliceOctets st x = ok p then
+    ((Classical.choose h).1.map (emitView cfg), some (Classical.choose h).2)
   else (none, some st)
 
-theorem stepOf_eq {st e' : Dns L S A C Q P X} {x : Input S} {o : Option Output}
-    (run : Dns.step st x = ok (o, e')) : stepOf st x = (o.map emitView, some e') := by
+theorem stepOf_eq {cfg : DnsEngine.Config} {st e' : RustDns L S A C Q P X} {x : Input (Slice U8) S}
+    {o : Option (Output (Slice U8))}
+    (run : Dns.step sliceOctets st x = ok (o, e')) : stepOf cfg st x = (o.map (emitView cfg), some e') := by
   unfold stepOf
   split
   · rename_i h
@@ -439,21 +517,25 @@ theorem stepOf_eq {st e' : Dns L S A C Q P X} {x : Input S} {o : Option Output}
 
 open Classical in
 /-- `Interface.Engine` from the translated `Dns::new` and `Dns::step`. The
-configuration map `c` gives the Rust configuration of a spec one. An input
+configuration map `c` gives the Rust configuration of a spec one. The
+engine state keeps the spec configuration it was started with beside the
+Rust engine: the view of a queued response reads it (the reply's OPT
+offers `udpReceive`, its budget is at most `udpSendLimit`). An input
 outside `Covered` or `InputFits` never reaches the engine and changes
 nothing. A start the engine refuses is `none`, which `rust_start` rules out
 for every configuration that `Fits`. -/
 noncomputable def rustEngine (L S A C Q : Usize) (c : DnsEngine.Config → Config P X) :
-    DnsEngine.Interface.Engine (Option (Dns L S A C Q P X)) where
-  start cfg := startOf L S A C Q (c cfg)
+    DnsEngine.Interface.Engine (Option (DnsEngine.Config × RustDns L S A C Q P X)) where
+  start cfg := (startOf L S A C Q (c cfg)).map (cfg, ·)
   step o i := match o with
     | none => (none, none)
-    | some st =>
-      if h : Covered i ∧ InputFits S.val (viewOf st) i then stepOf st (encode S i h.1)
-      else (none, some st)
+    | some (cfg, st) =>
+      if h : Covered i ∧ InputFits S.val (viewOf cfg st) i then
+        ((stepOf cfg st (encode S i h.1)).1, (stepOf cfg st (encode S i h.1)).2.map (cfg, ·))
+      else (none, some (cfg, st))
   view o := match o with
     | none => {}
-    | some st => viewOf st
+    | some (cfg, st) => viewOf cfg st
 
 /-- What the engine needs of a configuration: the Rust configuration
 agrees with the spec's, and `Dns::new` accepts it. -/
@@ -464,9 +546,10 @@ def Fits (L S A C Q : Usize) (c : DnsEngine.Config → Config P X) (cfg : DnsEng
 below can supply (`InputBelow`), that have a Rust input (`Covered`) and
 that are within the machine limits (`InputFits`). -/
 inductive Runs (L S A C Q : Usize) (c : DnsEngine.Config → Config P X) (cfg : DnsEngine.Config) :
-    Option (Dns L S A C Q P X) → Prop
+    Option (DnsEngine.Config × RustDns L S A C Q P X) → Prop
   | start : Runs L S A C Q c cfg ((rustEngine L S A C Q c).start cfg)
-  | step (st : Option (Dns L S A C Q P X)) (i : DnsEngine.Input) : Runs L S A C Q c cfg st →
+  | step (st : Option (DnsEngine.Config × RustDns L S A C Q P X)) (i : DnsEngine.Input) :
+      Runs L S A C Q c cfg st →
       DnsEngine.Interface.InputBelow cfg ((rustEngine L S A C Q c).view st) i → Covered i →
       InputFits S.val ((rustEngine L S A C Q c).view st) i →
       Runs L S A C Q c cfg ((rustEngine L S A C Q c).step st i).2
@@ -474,43 +557,46 @@ inductive Runs (L S A C Q : Usize) (c : DnsEngine.Config → Config P X) (cfg : 
 open Classical in
 /-- One step of the engine from a related state. -/
 theorem rust_step {c : DnsEngine.Config → Config P X} {cfg : DnsEngine.Config}
-    {e : Dns L S A C Q P X} (h : Rel cfg e (viewOf e))
-    (hr : DnsEngine.Interface.Reachable cfg (viewOf e)) (i : DnsEngine.Input)
-    (hb : DnsEngine.Interface.InputBelow cfg (viewOf e) i) (hc : Covered i)
-    (hf : InputFits S.val (viewOf e) i) :
-    ∃ e', ((rustEngine L S A C Q c).step (some e) i).2 = some e' ∧
-      DnsEngine.Transition cfg (viewOf e) i ((rustEngine L S A C Q c).step (some e) i).1 (viewOf e') ∧
-      Rel cfg e' (viewOf e') ∧ DnsEngine.Interface.Reachable cfg (viewOf e') := by
+    {e : RustDns L S A C Q P X} (h : Rel cfg e (viewOf cfg e))
+    (hr : DnsEngine.Interface.Reachable cfg (viewOf cfg e)) (i : DnsEngine.Input)
+    (hb : DnsEngine.Interface.InputBelow cfg (viewOf cfg e) i) (hc : Covered i)
+    (hf : InputFits S.val (viewOf cfg e) i) :
+    ∃ e', ((rustEngine L S A C Q c).step (some (cfg, e)) i).2 = some (cfg, e') ∧
+      DnsEngine.Transition cfg (viewOf cfg e) i ((rustEngine L S A C Q c).step (some (cfg, e)) i).1
+        (viewOf cfg e') ∧
+      Rel cfg e' (viewOf cfg e') ∧ DnsEngine.Interface.Reachable cfg (viewOf cfg e') := by
   have hv := encode_view i hc hf
-  have hcf : ClockFits (viewOf e) (normInput i) := by
+  have hcf : ClockFits (viewOf cfg e) (normInput i) := by
     cases i <;> exact clockFits_of_inputFits hf
   obtain ⟨o, e', s', run, ht, hrel, hr'⟩ := step_refines h hr (encode S i hc)
-    (by rw [hv]; exact inputBelow_normInput hb) (by rw [hv]; exact hcf)
+    (by rw [hv]; exact inputBelow_normInput hb) (by rw [hv]; exact hcf) (encode_octetsOk i hc)
   rw [hv] at ht
   replace ht := transition_normInput ht
   have hs' := hrel.view_eq
   subst hs'
-  have hstep : (rustEngine L S A C Q c).step (some e) i = (o.map emitView, some e') := by
-    have hcf : Covered i ∧ InputFits S.val (viewOf e) i := ⟨hc, hf⟩
-    show (if h : Covered i ∧ InputFits S.val (viewOf e) i then stepOf e (encode S i h.1)
-      else (none, some e)) = _
-    split
-    · exact stepOf_eq run
-    · contradiction
+  have hstep : (rustEngine L S A C Q c).step (some (cfg, e)) i =
+      (o.map (emitView cfg), some (cfg, e')) := by
+    show (if h : Covered i ∧ InputFits S.val (viewOf cfg e) i then
+      ((stepOf cfg e (encode S i h.1)).1, (stepOf cfg e (encode S i h.1)).2.map (cfg, ·))
+      else (none, some (cfg, e))) = _
+    simp only [show Covered i ∧ InputFits S.val (viewOf cfg e) i from ⟨hc, hf⟩, ↓reduceDIte,
+      stepOf_eq run]
+    rfl
   rw [hstep]
   exact ⟨e', rfl, ht, hrel, hr'⟩
 
-/-- Every state of a run is a started engine related to a reachable spec
-state. -/
+/-- Every state of a run is a started engine, holding the configuration
+it was started with, related to a reachable spec state. -/
 theorem runs_rel {c : DnsEngine.Config → Config P X} {cfg : DnsEngine.Config}
     (hadm : DnsEngine.Interface.Admitted cfg) (hfit : Fits L S A C Q c cfg)
-    {st : Option (Dns L S A C Q P X)} (hrun : Runs L S A C Q c cfg st) :
-    ∃ e, st = some e ∧ Rel cfg e (viewOf e) ∧ DnsEngine.Interface.Reachable cfg (viewOf e) := by
+    {st : Option (DnsEngine.Config × RustDns L S A C Q P X)} (hrun : Runs L S A C Q c cfg st) :
+    ∃ e, st = some (cfg, e) ∧ Rel cfg e (viewOf cfg e) ∧
+      DnsEngine.Interface.Reachable cfg (viewOf cfg e) := by
   induction hrun with
   | start =>
-    obtain ⟨e, hnew, -, h⟩ := new_initial (c cfg) cfg hfit.1 hadm hfit.2
+    obtain ⟨e, hnew, -, h⟩ := new_initial (B := Slice U8) (c cfg) cfg hfit.1 hadm hfit.2
     have hv := h.view_eq
-    refine ⟨e, startOf_eq hnew, hv ▸ h, ?_⟩
+    refine ⟨e, by simp [rustEngine, startOf_eq hnew], hv ▸ h, ?_⟩
     rw [← hv]
     exact .start
   | step st i _ hb hc hf ih =>
@@ -524,11 +610,12 @@ theorem rust_start {c : DnsEngine.Config → Config P X} {cfg : DnsEngine.Config
     (hadm : DnsEngine.Interface.Admitted cfg) (hfit : Fits L S A C Q c cfg) :
     (∃ e, (rustEngine L S A C Q c).start cfg = some e) ∧
       DnsEngine.Initial cfg ((rustEngine L S A C Q c).view ((rustEngine L S A C Q c).start cfg)) := by
-  obtain ⟨e, hnew, hinit, h⟩ := new_initial (c cfg) cfg hfit.1 hadm hfit.2
-  have hs : (rustEngine L S A C Q c).start cfg = some e := startOf_eq hnew
-  refine ⟨⟨e, hs⟩, ?_⟩
+  obtain ⟨e, hnew, hinit, h⟩ := new_initial (B := Slice U8) (c cfg) cfg hfit.1 hadm hfit.2
+  have hs : (rustEngine L S A C Q c).start cfg = some (cfg, e) := by
+    simp [rustEngine, startOf_eq hnew]
+  refine ⟨⟨(cfg, e), hs⟩, ?_⟩
   rw [hs]
-  show DnsEngine.Initial cfg (viewOf e)
+  show DnsEngine.Initial cfg (viewOf cfg e)
   rw [← h.view_eq]
   exact hinit
 
@@ -538,7 +625,8 @@ and within the machine limits, is a spec `Transition` with the same
 output. -/
 theorem rust_refines {c : DnsEngine.Config → Config P X} {cfg : DnsEngine.Config}
     (hadm : DnsEngine.Interface.Admitted cfg) (hfit : Fits L S A C Q c cfg)
-    (st : Option (Dns L S A C Q P X)) (i : DnsEngine.Input) (hrun : Runs L S A C Q c cfg st)
+    (st : Option (DnsEngine.Config × RustDns L S A C Q P X)) (i : DnsEngine.Input)
+    (hrun : Runs L S A C Q c cfg st)
     (hb : DnsEngine.Interface.InputBelow cfg ((rustEngine L S A C Q c).view st) i) (hc : Covered i)
     (hf : InputFits S.val ((rustEngine L S A C Q c).view st) i) :
     DnsEngine.Transition cfg ((rustEngine L S A C Q c).view st) i
@@ -560,7 +648,9 @@ def defaultRust : Config 1#usize 1#usize :=
     udp_receive := 4096#u16, udp_minimum := 2000#u32, no_history := 5000#u32,
     retry_limit := 4#u32, tcp_wait := 10000#u64, server_idle := 5000#u64,
     sources := Array.repeat 1#usize Endpoint.ZERO, source_count := 0#usize,
-    excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize }
+    excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize,
+    listeners := Array.repeat 1#usize Endpoint.ZERO, listener_count := 0#usize,
+    unicast := Array.repeat 1#usize Address.ZERO, unicast_count := 0#usize }
 
 theorem defaultConfig_admitted : DnsEngine.Interface.Admitted defaultConfig := by
   unfold DnsEngine.Interface.Admitted DnsEngine.Config.Valid DnsEngine.Interface.ReplySources
@@ -573,7 +663,9 @@ theorem default_fits :
     Fits 256#usize 1#usize 128#usize 65536#usize 65536#usize (fun _ => defaultRust) defaultConfig := by
   refine ⟨?_, ?_⟩
   · refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [defaultRust], ?_,
-      by simp [defaultRust], ?_⟩
+      by simp [defaultRust], ?_, by simp [defaultRust], ?_, by simp [defaultRust], ?_⟩
+    · simp [defaultRust, defaultConfig]
+    · simp [defaultRust, defaultConfig]
     · simp [defaultRust, defaultConfig]
     · simp [defaultRust, defaultConfig]
   · unfold Accepts defaultRust
@@ -582,6 +674,7 @@ theorem default_fits :
 end DnsEngineRust
 
 #print axioms DnsEngineRust.encode_view
+#print axioms DnsEngineRust.failView_encode
 #print axioms DnsEngineRust.rust_step
 #print axioms DnsEngineRust.runs_rel
 #print axioms DnsEngineRust.rust_start

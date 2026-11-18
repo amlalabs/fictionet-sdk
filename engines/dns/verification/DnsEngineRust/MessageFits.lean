@@ -195,8 +195,6 @@ theorem messageFits_below {B : Type} {R : Usize} {inst : message.Octets B}
 
 /-! ## Every admitted message fits -/
 
-/-- The handle the codec adapter can always use: the octets themselves. -/
-def sliceOctets : message.Octets (Slice U8) := ⟨fun s => ok s⟩
 
 def natU32 (x : Nat) : U32 := U32.ofNatCore (x % 2^32) (Nat.mod_lt _ (by decide))
 
@@ -207,28 +205,6 @@ theorem natU16_val_of_lt {x : Nat} (h : x < 2^16) : (natU16 x).val = x := by
 
 theorem natU32_val_of_lt {x : Nat} (h : x < 2^32) : (natU32 x).val = x := by
   rw [natU32_val, Nat.mod_eq_of_lt h]
-
-/-- The octets as a slice. -/
-def sliceOf (b : Dns.Bytes) (h : b.length ≤ 65535) : Slice U8 :=
-  Slice.from (b.map toU8) (by
-    have : (65535 : Nat) ≤ Usize.max := by scalar_tac
-    simp only [List.length_map]
-    omega)
-
-theorem octetsView_sliceOf (b : Dns.Bytes) (h : b.length ≤ 65535) :
-    octetsView (sliceOf b h) = b := by
-  simp only [octetsView, sliceOf, Slice.from_val, List.map_map]
-  conv => rhs; rw [← List.map_id b]
-  apply List.map_congr_left
-  intro x _
-  have := octet_toU8 x
-  simp only [octet] at this
-  simp only [Function.comp, id]
-  apply UInt8.toNat_inj.mp
-  have h2 := congrArg UInt8.toNat this
-  simp only [UInt8.toNat_ofNatLT] at h2
-  simp only [h2]
-  exact Nat.mod_eq_of_lt x.toNat_lt
 
 /-- The Rust row of a decoded row. -/
 def rowRecord (msg : Dns.Bytes) (row : Row) : message.Record :=

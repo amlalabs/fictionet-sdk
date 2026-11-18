@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_push
-public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Connection
+public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Origin
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
@@ -32,24 +33,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::enqueue]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::enqueue]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.enqueue
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (output : Queued) :
-  Result (Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  (output : Queued B) :
+  Result (Dns B L S A C Q P X)
   := do
   let (_, q) ← fictionet_core.queue.Queue.push self.output output
   ok { self with output := q }
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::close_if_idle]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::close_if_idle]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.close_if_idle
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   («at» : Std.Usize) :
-  Result (Bool × (Dns L S A C Q P X))
+  Result (Bool × (Dns B L S A C Q P X))
   := do
   if «at» >= C
   then ok (false, self)
@@ -78,8 +79,8 @@ def tick.Dns.close_if_idle
         else
           let (b1, q) ←
             table.queued_any
-              table.Uses.Insts.Fictionet_engine_dnsTableTestQueued self.output
-              connection.key
+              (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B)
+              self.output connection.key
           if b1
           then
             ok (false,
@@ -102,16 +103,16 @@ def tick.Dns.close_if_idle
                 } (Queued.Close connection.key)
             ok (true, self1)
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::close_idle]: loop 0:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::close_idle]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Dns.close_idle_loop
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   («at» : Std.Usize) :
   Result (Std.U64 × Std.Usize × Std.Usize × Std.U64 × (Option (Std.U16 ×
-    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue Queued Q) ×
-    (Config P X) × (slots.Slots (Pending S A) L) × (slots.Slots Rtt
+    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue (Queued B) Q)
+    × (Config P X) × (slots.Slots (Pending S A) L) × (slots.Slots Rtt
     1024#usize) × (Array Connection C) × (Array Open C))
   := do
   if «at» < self.connection_count
@@ -127,12 +128,13 @@ def tick.Dns.close_idle_loop
       self.config, self.lookups, self.rtts, self.connections, self.opening)
 partial_fixpoint
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::close_idle]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::close_idle]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.close_idle
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X) :
-  Result (Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  :
+  Result (Dns B L S A C Q P X)
   := do
   let (i, i1, i2, i3, o, o1, q, c, s, s1, a, a1) ←
     tick.Dns.close_idle_loop self 0#usize
