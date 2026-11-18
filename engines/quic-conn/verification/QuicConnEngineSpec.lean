@@ -18,7 +18,7 @@ assumed, not proved.
 
 | RFC section | Mandatory obligation | Definition |
 | --- | --- | --- |
-| 9000 5.1 | Never issue a connection ID twice; issued IDs carry nothing an observer can correlate | Never twice: `Step.issue` (`unique`) against the IDs still stored; over the connection's life `BoundaryContract.issueFresh`, which the endpoint must discharge (Fable's `fresh_never_repeats`, not yet proved). Uncorrelated: assumed external contract on the ID supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.connectionId`, whose contract is assumed there too |
+| 9000 5.1 | Never issue a connection ID twice; issued IDs carry nothing an observer can correlate | Never twice: `Step.issue` (`unique`) against the IDs still stored; over the connection's life `BoundaryContract.issueFresh`, discharged by the endpoint's `QuicEndpointSpec.issue_fresh_discharge` from `fresh_never_repeats` (quic-endpoint QuicEndpointIssue.lean) for the IDs it hands to this connection. Uncorrelated: assumed external contract on the ID supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.connectionId`, whose contract is assumed there too |
 | 9000 5.1.1 | Increment issued sequence; retain routing until retirement; respect peer active limit | `Step.issue`, `AcceptsDestination`, `SendFrame` |
 | 9000 5.1.1 | Excess active peer IDs closes with CONNECTION_ID_LIMIT_ERROR | `FrameFail.idLimit`, `FrameStep.newConnectionId` |
 | 9000 5.1.2 | Stop using IDs below cutoff; retain and transmit retirement obligations; limit their backlog to twice the active ID limit; never forget an ID without retiring it | `addPeerId`, `retirePeer`, `preferredPeer`, `UsableDestination`, `QueueDuty`, `FrameStep.newConnectionId`, `FrameFail.retireBacklog`, `Step.retire` |
@@ -56,7 +56,7 @@ assumed, not proved.
 | 9000 10.2.3 | Confirmed close uses one-RTT; early application close becomes transport close with empty reason | `CloseFrame`, `Step.send` |
 | 9000 10.3, 11, 11.1 | Stateful fatal errors use close frames, not reset; queued closes actually transmit when possible | `Step.close`, `Step.badPacket`, `CloseDuty` |
 | 9000 10.3.1 | Only compare used, unretired tokens; a match enters draining and stops output | `ResetMatches`, `Step.reset` |
-| 9000 10.3.2 | Tokens unguessable and unique per issued ID | Unique: `Step.issue` (`uniqueToken`) against stored tokens; over the connection's life `BoundaryContract.issueFresh`, which the endpoint must discharge (Fable's `fresh_never_repeats`, not yet proved). Unguessable: assumed external contract on the token supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.resetToken`, whose contract is assumed there too |
+| 9000 10.3.2 | Tokens unguessable and unique per issued ID | Unique: `Step.issue` (`uniqueToken`) against stored tokens; over the connection's life `BoundaryContract.issueFresh`, discharged by the endpoint's `QuicEndpointSpec.issue_fresh_discharge` from `fresh_never_repeats` (quic-endpoint QuicEndpointIssue.lean). Unguessable: assumed external contract on the token supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.resetToken`, whose contract is assumed there too |
 | 9000 12.2 | Individually process coalesced packets; continue after authentication failure; one destination ID in each outgoing datagram | `Step.forged`, `Step.receive`, `Step.send`, `BoundaryContract.flush`, `BoundaryContract.flushed` |
 | 9000 12.3 | Start number spaces independently; strictly increase without reuse; exhaust silently | `initial`, `Reserve`, `recordSend`, `Step.exhaust` |
 | 9000 12.3 | Suppress duplicates only after authentication; never process an uncertain duplicate | `Fresh`, `Step.duplicate`, `Step.receive` |
@@ -4143,7 +4143,7 @@ structure BoundaryContract (run : Run) : Prop where
   /- RFC 9000 sections 5.1 and 10.3.2: the endpoint's source gives this
   -- connection no connection ID or reset token twice. `Step.issue` can only
   -- compare against the IDs it still stores; lifetime freshness is the
-  -- endpoint's to discharge (Fable's `fresh_never_repeats`, not yet proved). -/
+  -- endpoint's to discharge: `QuicEndpointSpec.issue_fresh_discharge` (quic-endpoint QuicEndpointIssue.lean). -/
   issueFresh : ∀ i j cid token cid' token', i < j →
     run.event i = .issue cid token → run.event j = .issue cid' token' →
     cid ≠ cid' ∧ token ≠ token'

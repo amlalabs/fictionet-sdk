@@ -17,7 +17,7 @@ it is not a proof of the security of its cryptographic primitives.
 
 | RFC section | Mandatory obligation | Definition |
 | --- | --- | --- |
-| 9000 5.1 | Issued IDs observer-uncorrelated and never repeated | Never repeated: `Fresh`, `record`. Uncorrelated: assumed external contract on the source `Crypto.connectionId`, not stated in Lean; stated: every nonzero issued ID is an output `Crypto.connectionId s.next` of the source (`Fresh`, `Operation.issueId`, `Operation.preferred`) |
+| 9000 5.1 | Issued IDs observer-uncorrelated and never repeated | Never repeated: every nonzero issued ID is the source's output `Crypto.connectionId` at the counter `s.next` or at a Retry's reserved `RetryState.index` (`Fresh`, `Operation.retry`, `Operation.issueId`, `Operation.preferred`), the source is one-to-one below `Crypto.idSpace` (`idsDistinct`), and the counter never moves back: `fresh_never_repeats` (QuicEndpointIssue.lean), which discharges the connection's `BoundaryContract.issueFresh`. Uncorrelated: assumed external contract on the source `Crypto.connectionId`, not stated in Lean |
 | 9000 5.1 | Zero-length IDs do not share a local tuple among concurrent connections | `Fresh`, `ConfigValid` |
 | 9000 5.1.1 | Newly issued ID sequence increases by one; route every active issued ID; respect peer active limit | `Operation.issueId`, `Binding.localNext`, `owns`, `activeIds` |
 | 9000 5.1.1 | Excess peer active IDs closes with CONNECTION_ID_LIMIT_ERROR | `PeerError`, `Operation.badPeerId` |
@@ -52,7 +52,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 10.3 | Reset short header and below three times trigger | `Operation.resetPull`, `Operation.resetOutput`, `Crypto.resetPrefix`, `resetBytes` |
 | 9000 10.3.1 | Check reset when unmatched or first packet fails; match either header form and drain | `resetHit`, `resetAll`, `Operation.failedReset`, `Operation.reset` |
 | 9000 10.3.1 | Only used unretired IDs; constant-information token comparison | Only used unretired IDs, compared through `Crypto.equalToken` (`Crypto.equalCorrect`): `resetHit`. Constant-information comparison: assumed external contract on `Crypto.equalToken`, not stated in Lean |
-| 9000 10.3.2 | Unguessable tokens, state-free fixed CID length, persistent unique CID/key ownership and no duplicate token across IDs | `Crypto.resetToken`, `Fresh`, `record`, `ConfigValid`, `initialState`. Unguessable: assumed external contract on the source `Crypto.resetToken`, not stated in Lean; stated by entropy spec `resetToken` (core/verification/entropy-spec/EntropySpec.lean) for the draw |
+| 9000 10.3.2 | Unguessable tokens, state-free fixed CID length, persistent unique CID/key ownership and no duplicate token across IDs | `Crypto.resetToken`, `Crypto.tokensDistinct`, `Fresh`, `fresh_never_repeats`, `ConfigValid`, `initialState`. Unguessable: assumed external contract on the source `Crypto.resetToken`, not stated in Lean; stated by entropy spec `resetToken` (core/verification/entropy-spec/EntropySpec.lean) for the draw |
 | 9000 10.3.3 | Reset shrinks unless retained budget prevents loops | `Operation.resetPull`, `Operation.resetOutput` |
 | 9000 12.2 | Process all coalesced packets separately after failures; outgoing packets share destination ID | `Datagram.routedPackets`, `ResultOrder`, `Operation.receive`, `Operation.processed`, `ConnectionPort`, `SendAllowed` |
 | 9000 14 | Datagrams never fragmented at the IP layer; IPv4 DF set where possible | `UdpSend`, `UdpSendOk`, `DontFragmentPossible`, `Operation.network`, `Operation.networkControl`, `Operation.resetOutput` |
@@ -367,6 +367,13 @@ structure Crypto where
   tokenUnique : ∀ claims a other b,
     issueToken claims a = issueToken other b → claims = other ∧ a = b
   resetSize : ∀ id, (resetToken id).length = 16
+  /- RFC 9000 5.1, 10.3.2: how many connection IDs this source gives under one
+  key. Below it the source is one-to-one, and so are the reset tokens of its
+  IDs; issuing refuses at exhaustion. -/
+  idSpace : Nat
+  idsDistinct : ∀ a b, a < idSpace → b < idSpace → connectionId a = connectionId b → a = b
+  tokensDistinct : ∀ a b, a < idSpace → b < idSpace →
+    resetToken (connectionId a) = resetToken (connectionId b) → a = b
   prefixSize : ∀ nonce n, (resetPrefix nonce n).length = n
   equalCorrect : ∀ a b, equalToken a b = true ↔ a = b
   /- Assumed external contracts on these sources, not stated in Lean: no
@@ -656,6 +663,9 @@ structure RetryState where
   received : Nat
   sent : Nat
   armed : Bool
+  /- RFC 9000 5.1: the counter value `retrySource` was drawn at; the
+  admitting Initial consumes it once. -/
+  index : Nat
   deriving DecidableEq
 
 /- RFC 9000 6.2 and 17.2.5.3: distinguish two restart semantics. -/
@@ -751,7 +761,6 @@ structure State where
   early : List (Datagram × Nat)
   network : List PendingNetwork
   resetOutput : List PendingReset
-  issued : List (Bytes × Nat)
   usedTokens : List (Bytes × Nat)
   clientUsedTokens : List Bytes
   clientTokensFull : Bool
@@ -943,24 +952,21 @@ checks. Missing information outside negotiation can also be accepted. -/
 def VersionInfoValid (selection : Selection) (b : Binding) (info : VersionInfoField) : Prop :=
   ∀ error, ¬ VersionInfoError selection b info error
 
-/- RFC 9000 5.1, 10.3.2, 21.11: local ID allocation checks the actual
-issuance domain. Token collision freedom is needed only on issued IDs, not
-on the infinite set of possible byte strings. Empty IDs reserve a local tuple. -/
+/- RFC 9000 5.1, 10.3.2, 21.11: a nonzero local ID is the source's output at
+the counter, or at the index a Retry reserved. The source is one-to-one below
+`Crypto.idSpace` and the counter never moves back, so no ID or reset token is
+issued twice in one endpoint lifetime (`fresh_never_repeats`). Empty IDs
+reserve a local tuple. -/
 def Fresh (crypto : Crypto) (s : State) (localAddress : Peer) (id : Bytes) : Prop :=
   (if s.config.zeroIds then id = [] ∧
       ∀ b ∈ s.connections, b.localAddress ≠ localAddress
-   else (id = crypto.connectionId s.next ∨ ∃ r ∈ s.retries, r.retrySource = id) ∧
+   else (id = crypto.connectionId s.next ∨ ∃ r ∈ s.retries, r.retrySource = id ∧
+        r.index < crypto.idSpace ∧ id = crypto.connectionId r.index) ∧
       id.length = s.config.localIdLength ∧
       1 ≤ id.length ∧ id.length ≤ 20 ∧
-      ∀ old ∈ s.issued, old.1 ≠ id ∧
-        crypto.resetToken old.1 ≠ crypto.resetToken id) ∧
+      s.next < crypto.idSpace) ∧
   (∀ b ∈ s.connections, b.retryId ≠ some id ∧ (b.client = false → b.original ≠ id)) ∧
   ∀ b ∈ s.connections, b.conn ≠ s.next
-
-/- RFC 9000 5.1.1: every issued nonzero ID is recorded across restarts.
-An empty ID has no reset token and no persistent ownership entry. -/
-def record (s : State) (id : Bytes) (conn : Nat) : List (Bytes × Nat) :=
-  if id.isEmpty then s.issued else s.issued ++ [(id, conn)]
 
 /- RFC 9000 5.2.2 and 21.2: local admission storage is bounded. -/
 def room (s : State) : Prop :=
@@ -1415,7 +1421,7 @@ def retryState (crypto : Crypto) (s : State) (d : Datagram) (v : Version)
   { localAddress := d.path.localAddress, peer := d.path.remote, version := v,
     original := dcid, initialSource := scid, retrySource := retryId,
     token := crypto.issueToken claims s.next, expires := claims.expires,
-    received := d.bytes.length, sent := 0, armed := true }
+    received := d.bytes.length, sent := 0, armed := true, index := s.next }
 
 /- RFC 9000 5 to 10: complete enabled endpoint transitions. Neighbor-origin
 actions state facts produced by authenticated connection processing, never
@@ -1509,7 +1515,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
         (cached.map CachedToken.value |>.getD []) none false pto) →
       Operation crypto port s (.open localAddress peer server v cached pto) .consumed
         { s with
-          connections := s.connections ++ [b], issued := record s id s.next,
+          connections := s.connections ++ [b],
           next := s.next + 1,
           cache := if s.clientTokensFull ||
               decide (s.config.tokenCapacity < (s.clientUsedTokens ++
@@ -1547,7 +1553,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
             [{ b.note (ledgerCapacity s.config) d.path.remote d.bytes.length 0 with
                 inflight := some ⟨s.next, d,
                   d.routedPackets.filter (fun p => decide (acceptable b d p))⟩ }],
-          issued := record s id s.next, next := s.next + 1,
+          next := s.next + 1,
           retries := s.retries.filter (fun r => r.token != token),
           usedTokens := match claims with
             | some c => s.usedTokens ++ [(token, c.expires)]
@@ -1560,7 +1566,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       (unmatched : unrouted s d) (notReset : noReset crypto s d)
       (idSource : id = crypto.connectionId s.next) (length : 1 ≤ id.length ∧ id.length ≤ 20)
       (different : id ≠ dcid)
-      (unused : ∀ old ∈ s.issued, old.1 ≠ id)
+      (inSpace : s.next < crypto.idSpace)
       (notLive : ∀ b ∈ s.connections, b.retryId ≠ some id ∧ (b.client = false → b.original ≠ id) ∧
         ∀ i ∈ b.localIds, i.id ≠ id)
       (notReserved : ∀ r ∈ s.retries, r.retrySource ≠ id)
@@ -1696,7 +1702,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
         ledger := [] }) →
       Operation crypto port s (.datagram d) .consumed
         { after with
-          next := s.next + 1, issued := record s localId b.conn,
+          next := s.next + 1,
           network := s.network.filter (fun pending => pending.conn != some b.conn),
           notices := after.notices ++
             [.restart b.conn .versionNegotiation v localId destination []] }
@@ -1786,8 +1792,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       (notReserved : ∀ r ∈ s.retries, r.retrySource ≠ id)
       (notAlias : ∀ other ∈ s.connections, other.retryId ≠ some id ∧
         (other.client = false → other.original ≠ id))
-      (fresh : ∀ old ∈ s.issued, old.1 ≠ id ∧
-        crypto.resetToken old.1 ≠ crypto.resetToken id)
+      (inSpace : s.next < crypto.idSpace)
       (rptOrder : b.retirePriorTo ≤ rpt ∧ rpt ≤ b.localNext)
       (priorRetired : rpt ≠ b.retirePriorTo →
         ∀ i ∈ b.localIds, i.sequence < b.retirePriorTo → i.retired = true)
@@ -1799,7 +1804,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
         retirePriorTo := rpt, supplyNeeded := false }) →
       Operation crypto port s (.issueId b.conn rpt) .consumed
         { after with
-          issued := s.issued ++ [(id, b.conn)], next := s.next + 1,
+          next := s.next + 1,
           notices := after.notices ++
             [.newConnectionId b.conn idState.sequence rpt id (crypto.resetToken id)] }
   | retireId (s b seq packetDcid packet)
@@ -2074,13 +2079,12 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       (notReserved : ∀ r ∈ s.retries, r.retrySource ≠ id)
       (notAlias : ∀ other ∈ s.connections, other.retryId ≠ some id ∧
         (other.client = false → other.original ≠ id))
-      (fresh : ∀ old ∈ s.issued, old.1 ≠ id ∧
-        crypto.resetToken old.1 ≠ crypto.resetToken id) :
+      (inSpace : s.next < crypto.idSpace) :
       Operation crypto port s (.issuePreferred b.conn) .consumed
         { (replace s { b with
             preferredId := some id,
             localIds := b.localIds ++ [⟨1, id, false⟩], localNext := 2, supplyNeeded := false }) with
-          issued := s.issued ++ [(id, b.conn)], next := s.next + 1,
+          next := s.next + 1,
           notices := s.notices ++ [.preferredAddress b.conn id (crypto.resetToken id)] }
   | compatibleVersion (s b version available)
       (present : b ∈ s.connections) (active : b.phase = .active)
@@ -2211,13 +2215,16 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
 /- RFC 9000 5.1, 8.1.3, 8.1.4 and 10.3.3: key-scoped history and source
 nonce and clock epoch survive restarts using the same cryptographic key. A closed socket is
 terminal for this machine; opening another socket creates another state.
-The routing domain must share the issued history when sharing a reset key. -/
+RFC 9000 5.1, 10.3.2: a restart that keeps the source key must pass a `next`
+no lower than the last one used, so the new run draws only indices the old one
+did not (`restart_fresh`); instances of a routing domain that share a reset key
+draw from disjoint index ranges. -/
 def initialState (instanceId : Nat) (config : Config) (selection : Selection)
-    (issued : List (Bytes × Nat)) (usedTokens : List (Bytes × Nat)) (clientUsedTokens : List Bytes)
+    (usedTokens : List (Bytes × Nat)) (clientUsedTokens : List Bytes)
     (clientTokensFull : Bool)
     (now next resetRemaining : Nat) : State :=
   { connections := [], retries := [], refusals := [], resets := [], negotiations := []
-    notices := [], early := [], network := [], resetOutput := [], issued, usedTokens,
+    notices := [], early := [], network := [], resetOutput := [], usedTokens,
     clientUsedTokens := rememberTokens config.tokenCapacity clientUsedTokens
     clientTokensFull := clientTokensFull || decide (config.tokenCapacity < clientUsedTokens.length)
     cache := [], socketOpen := true, instanceId, now, next, resetRemaining := min resetRemaining config.resetBudget, config, selection }
