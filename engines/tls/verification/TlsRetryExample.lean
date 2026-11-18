@@ -186,7 +186,7 @@ attribute [local simp] retryCodec retryExtension extension findExt Has ExtIs sig
 attribute [local simp] Tls.HashAlg.length Tls.suiteHash
 attribute [local simp] placeVersions placeGroups placeSchemes placeShares
   placeCertificateTypes placeVersion placeShare placeCertificateType
-attribute [local simp] goodNil goodCons handshakeChecks messageChecks helloChecks
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt helloChecks
   commonHelloChecks RetryChecks extChecks extTypes placements interpreted Responses nextPhase
   SenderChecks SentHello legacySignature unallocatedSignature sha1 RetryHello RetryOrder
   recordChecks contentChecks boundaryMessage
@@ -467,6 +467,7 @@ def serverPolicy : Tls.ServerPolicy where
   ticketAgeChecks := []
   earlyTicketSource := fun _ _ _ _ _ h => by cases h
   recognizesName := fun _ => True
+  transport := .stream
 
 theorem versionParses : Tls.supportedVersionsSH.Parses [3, 4] 0x0304 := by
   simp +decide [Tls.supportedVersionsSH, Tls.Grammar.Parses, Tls.u16G]
