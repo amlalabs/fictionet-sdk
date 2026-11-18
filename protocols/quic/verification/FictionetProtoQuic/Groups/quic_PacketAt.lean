@@ -367,17 +367,50 @@ def quic.ReadPacket.destination
         { self with dcid := { start := self.start, «end» := self.used } })
   else ok (core.result.Result.Ok (), self)
 
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::bounded]:
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::first_byte]:
     Source: 'protocols/quic/src/quic.rs' -/
-def quic.ReadPacket.bounded (self : quic.ReadPacket) : Result Bool := do
-  match self.kind with
-  | quic.PacketKind.Initial => ok true
-  | quic.PacketKind.ZeroRtt => ok true
-  | quic.PacketKind.Handshake => ok true
-  | quic.PacketKind.Retry => ok false
-  | quic.PacketKind.Negotiation => ok false
-  | quic.PacketKind.Other => ok false
-  | quic.PacketKind.Short => ok false
+def quic.ReadPacket.first_byte
+  (self : quic.ReadPacket) (byte : Std.U8) :
+  Result ((core.result.Result Unit quic.Error) × quic.ReadPacket)
+  := do
+  let i ← lift (byte &&& 128#u8)
+  if i != 0#u8
+  then
+    ok (core.result.Result.Ok (),
+      { self with «at» := quic.PacketAt.Header, first := byte })
+  else
+    let i1 ← lift (byte &&& 64#u8)
+    if i1 = 0#u8
+    then
+      ok (core.result.Result.Err quic.Error.FixedBit,
+        { self with first := byte })
+    else
+      let i2 ← lift (byte &&& 24#u8)
+      if i2 != 0#u8
+      then
+        ok (core.result.Result.Err quic.Error.ReservedBits,
+          { self with first := byte })
+      else
+        let (r, self1) ←
+          quic.ReadPacket.destination
+            {
+              self
+                with
+                «at» := quic.PacketAt.Destination,
+                kind := quic.PacketKind.Short,
+                first := byte,
+                start := self.used,
+                left := self.short_len
+            }
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok (), self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r1 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame quic.Error) residual
+          ok (r1, self1)
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::finish_header]:
     Source: 'protocols/quic/src/quic.rs' -/
@@ -448,30 +481,346 @@ def quic.ReadPacket.finish_header
           body_start := self.used
       }
 
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::advance_byte::{closure}]
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::header_byte]:
+    Source: 'protocols/quic/src/quic.rs' -/
+def quic.ReadPacket.header_byte
+  (self : quic.ReadPacket) (byte : Std.U8) :
+  Result ((core.result.Result Unit quic.Error) × quic.ReadPacket)
+  := do
+  let parser ←
+    fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.byte
+      quic.LongFields.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+      self.header_parser byte
+  let (o, parser1) ←
+    fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+      quic.LongFields.Insts.Fictionet_codecLayoutFieldsErrorSeenParts parser
+  let r ← core.option.OptionResult.transpose o
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let o1 ←
+      core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
+        quic.LongFields) val (fictionet_codec.parse.Fed.found)
+    match o1 with
+    | none =>
+      ok (core.result.Result.Ok (), { self with header_parser := parser1 })
+    | some header =>
+      let r1 ←
+        quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorRecordLongFieldsErrorSeenPartsSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.shifted
+          header 1#usize
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let pk ← quic.long_kind header.version self.first
+        let b ←
+          match pk with
+          | quic.PacketKind.Initial => ok false
+          | quic.PacketKind.ZeroRtt => ok false
+          | quic.PacketKind.Handshake => ok false
+          | quic.PacketKind.Retry => ok false
+          | quic.PacketKind.Negotiation => ok true
+          | quic.PacketKind.Other => ok true
+          | quic.PacketKind.Short => ok false
+        if b
+        then
+          let b1 ←
+            match pk with
+            | quic.PacketKind.Initial => ok true
+            | quic.PacketKind.ZeroRtt => ok true
+            | quic.PacketKind.Handshake => ok true
+            | quic.PacketKind.Retry => ok false
+            | quic.PacketKind.Negotiation => ok false
+            | quic.PacketKind.Other => ok false
+            | quic.PacketKind.Short => ok false
+          if b1
+          then
+            let i ← lift (self.first &&& 12#u8)
+            if i != 0#u8
+            then
+              ok (core.result.Result.Err quic.Error.ReservedBits,
+                {
+                  self
+                    with
+                    kind := pk, header_parser := parser1, header := val1
+                })
+            else
+              let self1 ←
+                quic.ReadPacket.finish_header
+                  {
+                    self
+                      with
+                      kind := pk, header_parser := parser1, header := val1
+                  }
+              ok (core.result.Result.Ok (), self1)
+          else
+            let self1 ←
+              quic.ReadPacket.finish_header
+                {
+                  self
+                    with
+                    kind := pk, header_parser := parser1, header := val1
+                }
+            ok (core.result.Result.Ok (), self1)
+        else
+          let i ← lift (self.first &&& 64#u8)
+          if i = 0#u8
+          then
+            ok (core.result.Result.Err quic.Error.FixedBit,
+              { self with kind := pk, header_parser := parser1, header := val1
+              })
+          else
+            let b1 ←
+              match pk with
+              | quic.PacketKind.Initial => ok true
+              | quic.PacketKind.ZeroRtt => ok true
+              | quic.PacketKind.Handshake => ok true
+              | quic.PacketKind.Retry => ok false
+              | quic.PacketKind.Negotiation => ok false
+              | quic.PacketKind.Other => ok false
+              | quic.PacketKind.Short => ok false
+            if b1
+            then
+              let i1 ← lift (self.first &&& 12#u8)
+              if i1 != 0#u8
+              then
+                ok (core.result.Result.Err quic.Error.ReservedBits,
+                  {
+                    self
+                      with
+                      kind := pk, header_parser := parser1, header := val1
+                  })
+              else
+                let self1 ←
+                  quic.ReadPacket.finish_header
+                    {
+                      self
+                        with
+                        kind := pk, header_parser := parser1, header := val1
+                    }
+                ok (core.result.Result.Ok (), self1)
+            else
+              let self1 ←
+                quic.ReadPacket.finish_header
+                  {
+                    self
+                      with
+                      kind := pk, header_parser := parser1, header := val1
+                  }
+              ok (core.result.Result.Ok (), self1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit quic.Error.Insts.CoreConvertFromFlaw residual
+        ok (r2, { self with header_parser := parser1 })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame quic.Error) residual
+    ok (r1, { self with header_parser := parser1 })
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::length_byte::{closure}]
     Source: 'protocols/quic/src/quic.rs' -/
 @[reducible]
-def quic.ReadPacket.advance_byte.closure := Unit
+def quic.ReadPacket.length_byte.closure := Unit
 
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::advance_byte::{impl core::ops::function::FnOnce<(usize,), bool> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::advance_byte::{closure}}::call_once]:
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::length_byte::{impl core::ops::function::FnOnce<(usize,), bool> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::length_byte::{closure}}::call_once]:
     Source: 'protocols/quic/src/quic.rs' -/
 def
-  quic.ReadPacket.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once
-  (c : quic.ReadPacket.advance_byte.closure) (tupled_args : Std.Usize) :
+  quic.ReadPacket.length_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once
+  (c : quic.ReadPacket.length_byte.closure) (tupled_args : Std.Usize) :
   Result Bool
   := do
   ok (tupled_args > quic.MAX_DATAGRAM)
 
-/-- Trait implementation: [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::advance_byte::{impl core::ops::function::FnOnce<(usize,), bool> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::advance_byte::{closure}}]
+/-- Trait implementation: [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::length_byte::{impl core::ops::function::FnOnce<(usize,), bool> for fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::length_byte::{closure}}]
     Source: 'protocols/quic/src/quic.rs' -/
 @[reducible]
 def
-  quic.ReadPacket.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool
-  : core.ops.function.FnOnce quic.ReadPacket.advance_byte.closure Std.Usize
-  Bool := {
+  quic.ReadPacket.length_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool
+  : core.ops.function.FnOnce quic.ReadPacket.length_byte.closure Std.Usize Bool
+  := {
   call_once :=
-    quic.ReadPacket.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once
+    quic.ReadPacket.length_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool.call_once
 }
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::length_byte]:
+    Source: 'protocols/quic/src/quic.rs' -/
+def quic.ReadPacket.length_byte
+  (self : quic.ReadPacket) (byte : Std.U8) :
+  Result ((core.result.Result Unit quic.Error) × quic.ReadPacket)
+  := do
+  let parser ←
+    quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte self.integer
+      byte
+  let (o, parser1) ←
+    quic.varint.Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw.next
+      parser
+  let r ← core.option.OptionResult.transpose o
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let o1 ←
+      core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
+        quic.varint.VarInt) val (fictionet_codec.parse.Fed.found)
+    match o1 with
+    | none => ok (core.result.Result.Ok (), { self with integer := parser1 })
+    | some length =>
+      let i ← lift (self.first &&& 3#u8)
+      let number_len ← lift (core.num.U8.saturating_add i 1#u8)
+      let r1 ← Usize.Insts.CoreConvertTryFromVarIntFlaw.try_from length
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let i1 ← lift (core.convert.num.FromUsizeU8.from number_len)
+        let o2 ← lift (Usize.checked_sub val1 i1)
+        let r2 ← core.option.Option.ok_or o2 quic.Error.Length
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let o3 ← lift (Usize.checked_add self.used val1)
+          let b ←
+            core.option.Option.is_none_or
+              quic.ReadPacket.length_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool
+              o3 ()
+          if b
+          then
+            ok (core.result.Result.Err quic.Error.Length,
+              { self with integer := parser1, length, left := val2 })
+          else
+            let r3 ← quic.PacketNumber.parser number_len
+            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue val3 =>
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    «at» := quic.PacketAt.Number,
+                    integer := parser1,
+                    length,
+                    number_parser := (some val3),
+                    left := val2
+                })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r4 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame quic.Error) residual
+              ok (r4, { self with integer := parser1, length, left := val2 })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame quic.Error) residual
+          ok (r3, { self with integer := parser1, length })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit quic.Error.Insts.CoreConvertFromFlaw residual
+        ok (r2, { self with integer := parser1, length })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit quic.Error.Insts.CoreConvertFromFlaw residual
+    ok (r1, { self with integer := parser1 })
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::bounded]:
+    Source: 'protocols/quic/src/quic.rs' -/
+def quic.ReadPacket.bounded (self : quic.ReadPacket) : Result Bool := do
+  match self.kind with
+  | quic.PacketKind.Initial => ok true
+  | quic.PacketKind.ZeroRtt => ok true
+  | quic.PacketKind.Handshake => ok true
+  | quic.PacketKind.Retry => ok false
+  | quic.PacketKind.Negotiation => ok false
+  | quic.PacketKind.Other => ok false
+  | quic.PacketKind.Short => ok false
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::number_byte]:
+    Source: 'protocols/quic/src/quic.rs' -/
+def quic.ReadPacket.number_byte
+  (self : quic.ReadPacket) (byte : Std.U8) :
+  Result ((core.result.Result (Option quic.Packet) quic.Error) ×
+    quic.ReadPacket)
+  := do
+  let (o, as_mut_back) ← core.option.Option.as_mut self.number_parser
+  match o with
+  | none =>
+    let o1 := as_mut_back none
+    ok (core.result.Result.Err quic.Error.PacketNumber,
+      { self with number_parser := o1 })
+  | some parser =>
+    let parser1 ←
+      quic.ReadPacketNumber.Insts.Fictionet_codecParseBytewise.byte parser byte
+    let (o1, parser2) ←
+      quic.ReadPacketNumber.Insts.Fictionet_coreSourceResultFedPacketNumberError.next
+        parser1
+    let r ← core.option.OptionResult.transpose o1
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let o2 ←
+        core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
+          quic.PacketNumber) val (fictionet_codec.parse.Fed.found)
+      match o2 with
+      | none =>
+        let o3 := as_mut_back (some parser2)
+        ok (core.result.Result.Ok none, { self with number_parser := o3 })
+      | some number =>
+        let o3 := as_mut_back (some parser2)
+        let b ←
+          quic.ReadPacket.bounded
+            {
+              self
+                with
+                «at» := quic.PacketAt.Body,
+                number_parser := o3,
+                number,
+                body_start := self.used
+            }
+        if b
+        then
+          if self.left = 0#usize
+          then
+            let (r1, self1) ←
+              quic.ReadPacket.finish
+                {
+                  self
+                    with
+                    «at» := quic.PacketAt.Body,
+                    number_parser := o3,
+                    number,
+                    body_start := self.used
+                }
+            match r1 with
+            | core.result.Result.Ok value =>
+              ok (core.result.Result.Ok (some value), self1)
+            | core.result.Result.Err error =>
+              ok (core.result.Result.Err error, self1)
+          else
+            ok (core.result.Result.Ok none,
+              {
+                self
+                  with
+                  «at» := quic.PacketAt.Body,
+                  number_parser := o3,
+                  number,
+                  body_start := self.used
+              })
+        else
+          ok (core.result.Result.Ok none,
+            {
+              self
+                with
+                «at» := quic.PacketAt.Body,
+                number_parser := o3,
+                number,
+                body_start := self.used
+            })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Option quic.Packet) (core.convert.FromSame quic.Error) residual
+      let o2 := as_mut_back (some parser2)
+      ok (r1, { self with number_parser := o2 })
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPacket}::advance_byte]:
     Source: 'protocols/quic/src/quic.rs' -/
@@ -486,184 +835,27 @@ def quic.ReadPacket.advance_byte
   | core.ops.control_flow.ControlFlow.Continue _ =>
     match self1.at with
     | quic.PacketAt.First =>
-      let i ← lift (byte &&& 128#u8)
-      if i != 0#u8
-      then
-        ok (core.result.Result.Ok none,
-          { self1 with «at» := quic.PacketAt.Header, first := byte })
-      else
-        let i1 ← lift (byte &&& 64#u8)
-        if i1 = 0#u8
-        then
-          ok (core.result.Result.Err quic.Error.FixedBit,
-            { self1 with first := byte })
-        else
-          let i2 ← lift (byte &&& 24#u8)
-          if i2 != 0#u8
-          then
-            ok (core.result.Result.Err quic.Error.ReservedBits,
-              { self1 with first := byte })
-          else
-            let (r1, self2) ←
-              quic.ReadPacket.destination
-                {
-                  self1
-                    with
-                    «at» := quic.PacketAt.Destination,
-                    kind := quic.PacketKind.Short,
-                    first := byte,
-                    start := self1.used,
-                    left := self1.short_len
-                }
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              ok (core.result.Result.Ok none, self2)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option quic.Packet) (core.convert.FromSame quic.Error)
-                  residual
-              ok (r2, self2)
-    | quic.PacketAt.Header =>
-      let parser ←
-        fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.byte
-          quic.LongFields.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-          self1.header_parser byte
-      let (o, parser1) ←
-        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          quic.LongFields.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-          parser
-      let r1 ← core.option.OptionResult.transpose o
+      let (r1, self2) ← quic.ReadPacket.first_byte self1 byte
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let o1 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            quic.LongFields) val (fictionet_codec.parse.Fed.found)
-        match o1 with
-        | none =>
-          ok (core.result.Result.Ok none,
-            { self1 with header_parser := parser1 })
-        | some header =>
-          let r2 ←
-            quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorRecordLongFieldsErrorSeenPartsSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.shifted
-              header 1#usize
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let pk ← quic.long_kind header.version self1.first
-            let b ←
-              match pk with
-              | quic.PacketKind.Initial => ok false
-              | quic.PacketKind.ZeroRtt => ok false
-              | quic.PacketKind.Handshake => ok false
-              | quic.PacketKind.Retry => ok false
-              | quic.PacketKind.Negotiation => ok true
-              | quic.PacketKind.Other => ok true
-              | quic.PacketKind.Short => ok false
-            if b
-            then
-              let b1 ←
-                match pk with
-                | quic.PacketKind.Initial => ok true
-                | quic.PacketKind.ZeroRtt => ok true
-                | quic.PacketKind.Handshake => ok true
-                | quic.PacketKind.Retry => ok false
-                | quic.PacketKind.Negotiation => ok false
-                | quic.PacketKind.Other => ok false
-                | quic.PacketKind.Short => ok false
-              if b1
-              then
-                let i ← lift (self1.first &&& 12#u8)
-                if i != 0#u8
-                then
-                  ok (core.result.Result.Err quic.Error.ReservedBits,
-                    {
-                      self1
-                        with
-                        kind := pk, header_parser := parser1, header := val1
-                    })
-                else
-                  let self2 ←
-                    quic.ReadPacket.finish_header
-                      {
-                        self1
-                          with
-                          kind := pk, header_parser := parser1, header := val1
-                      }
-                  ok (core.result.Result.Ok none, self2)
-              else
-                let self2 ←
-                  quic.ReadPacket.finish_header
-                    {
-                      self1
-                        with
-                        kind := pk, header_parser := parser1, header := val1
-                    }
-                ok (core.result.Result.Ok none, self2)
-            else
-              let i ← lift (self1.first &&& 64#u8)
-              if i = 0#u8
-              then
-                ok (core.result.Result.Err quic.Error.FixedBit,
-                  {
-                    self1
-                      with
-                      kind := pk, header_parser := parser1, header := val1
-                  })
-              else
-                let b1 ←
-                  match pk with
-                  | quic.PacketKind.Initial => ok true
-                  | quic.PacketKind.ZeroRtt => ok true
-                  | quic.PacketKind.Handshake => ok true
-                  | quic.PacketKind.Retry => ok false
-                  | quic.PacketKind.Negotiation => ok false
-                  | quic.PacketKind.Other => ok false
-                  | quic.PacketKind.Short => ok false
-                if b1
-                then
-                  let i1 ← lift (self1.first &&& 12#u8)
-                  if i1 != 0#u8
-                  then
-                    ok (core.result.Result.Err quic.Error.ReservedBits,
-                      {
-                        self1
-                          with
-                          kind := pk, header_parser := parser1, header := val1
-                      })
-                  else
-                    let self2 ←
-                      quic.ReadPacket.finish_header
-                        {
-                          self1
-                            with
-                            kind := pk,
-                            header_parser := parser1,
-                            header := val1
-                        }
-                    ok (core.result.Result.Ok none, self2)
-                else
-                  let self2 ←
-                    quic.ReadPacket.finish_header
-                      {
-                        self1
-                          with
-                          kind := pk, header_parser := parser1, header := val1
-                      }
-                  ok (core.result.Result.Ok none, self2)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r3 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (Option quic.Packet) quic.Error.Insts.CoreConvertFromFlaw
-                residual
-            ok (r3, { self1 with header_parser := parser1 })
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok none, self2)
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             (Option quic.Packet) (core.convert.FromSame quic.Error) residual
-        ok (r2, { self1 with header_parser := parser1 })
+        ok (r2, self2)
+    | quic.PacketAt.Header =>
+      let (r1, self2) ← quic.ReadPacket.header_byte self1 byte
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok none, self2)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (Option quic.Packet) (core.convert.FromSame quic.Error) residual
+        ok (r2, self2)
     | quic.PacketAt.Destination =>
       let o ← lift (Usize.checked_sub self1.left 1#usize)
       let r1 ← core.option.Option.ok_or o quic.Error.Length
@@ -731,165 +923,17 @@ def quic.ReadPacket.advance_byte
             (Option quic.Packet) quic.Error.Insts.CoreConvertFromFlaw residual
         ok (r2, { self1 with token_parser := parser1 })
     | quic.PacketAt.Length =>
-      let parser ←
-        quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
-          self1.integer byte
-      let (o, parser1) ←
-        quic.varint.Integer.Insts.Fictionet_coreSourceResultFedVarIntFlaw.next
-          parser
-      let r1 ← core.option.OptionResult.transpose o
+      let (r1, self2) ← quic.ReadPacket.length_byte self1 byte
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let o1 ←
-          core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-            quic.varint.VarInt) val (fictionet_codec.parse.Fed.found)
-        match o1 with
-        | none =>
-          ok (core.result.Result.Ok none, { self1 with integer := parser1 })
-        | some length =>
-          let i ← lift (self1.first &&& 3#u8)
-          let number_len ← lift (core.num.U8.saturating_add i 1#u8)
-          let r2 ← Usize.Insts.CoreConvertTryFromVarIntFlaw.try_from length
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let i1 ← lift (core.convert.num.FromUsizeU8.from number_len)
-            let o2 ← lift (Usize.checked_sub val1 i1)
-            let r3 ← core.option.Option.ok_or o2 quic.Error.Length
-            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let o3 ← lift (Usize.checked_add self1.used val1)
-              let b ←
-                core.option.Option.is_none_or
-                  quic.ReadPacket.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeBool
-                  o3 ()
-              if b
-              then
-                ok (core.result.Result.Err quic.Error.Length,
-                  { self1 with integer := parser1, length, left := val2 })
-              else
-                let r4 ← quic.PacketNumber.parser number_len
-                let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf4 with
-                | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  ok (core.result.Result.Ok none,
-                    {
-                      self1
-                        with
-                        «at» := quic.PacketAt.Number,
-                        integer := parser1,
-                        length,
-                        number_parser := (some val3),
-                        left := val2
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r5 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.Packet) (core.convert.FromSame quic.Error)
-                      residual
-                  ok (r5,
-                    { self1 with integer := parser1, length, left := val2 })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r4 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option quic.Packet) (core.convert.FromSame quic.Error)
-                  residual
-              ok (r4, { self1 with integer := parser1, length })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r3 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (Option quic.Packet) quic.Error.Insts.CoreConvertFromFlaw
-                residual
-            ok (r3, { self1 with integer := parser1, length })
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok none, self2)
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (Option quic.Packet) quic.Error.Insts.CoreConvertFromFlaw residual
-        ok (r2, { self1 with integer := parser1 })
-    | quic.PacketAt.Number =>
-      let (o, as_mut_back) ← core.option.Option.as_mut self1.number_parser
-      match o with
-      | none =>
-        let o1 := as_mut_back none
-        ok (core.result.Result.Err quic.Error.PacketNumber,
-          { self1 with number_parser := o1 })
-      | some parser =>
-        let parser1 ←
-          quic.ReadPacketNumber.Insts.Fictionet_codecParseBytewise.byte parser
-            byte
-        let (o1, parser2) ←
-          quic.ReadPacketNumber.Insts.Fictionet_coreSourceResultFedPacketNumberError.next
-            parser1
-        let r1 ← core.option.OptionResult.transpose o1
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let o2 ←
-            core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleFedT
-              quic.PacketNumber) val (fictionet_codec.parse.Fed.found)
-          match o2 with
-          | none =>
-            let o3 := as_mut_back (some parser2)
-            ok (core.result.Result.Ok none, { self1 with number_parser := o3 })
-          | some number =>
-            let o3 := as_mut_back (some parser2)
-            let b ←
-              quic.ReadPacket.bounded
-                {
-                  self1
-                    with
-                    «at» := quic.PacketAt.Body,
-                    number_parser := o3,
-                    number,
-                    body_start := self1.used
-                }
-            if b
-            then
-              if self1.left = 0#usize
-              then
-                let (r2, self2) ←
-                  quic.ReadPacket.finish
-                    {
-                      self1
-                        with
-                        «at» := quic.PacketAt.Body,
-                        number_parser := o3,
-                        number,
-                        body_start := self1.used
-                    }
-                match r2 with
-                | core.result.Result.Ok value =>
-                  ok (core.result.Result.Ok (some value), self2)
-                | core.result.Result.Err error =>
-                  ok (core.result.Result.Err error, self2)
-              else
-                ok (core.result.Result.Ok none,
-                  {
-                    self1
-                      with
-                      «at» := quic.PacketAt.Body,
-                      number_parser := o3,
-                      number,
-                      body_start := self1.used
-                  })
-            else
-              ok (core.result.Result.Ok none,
-                {
-                  self1
-                    with
-                    «at» := quic.PacketAt.Body,
-                    number_parser := o3,
-                    number,
-                    body_start := self1.used
-                })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option quic.Packet) (core.convert.FromSame quic.Error) residual
-          let o2 := as_mut_back (some parser2)
-          ok (r2, { self1 with number_parser := o2 })
+            (Option quic.Packet) (core.convert.FromSame quic.Error) residual
+        ok (r2, self2)
+    | quic.PacketAt.Number => quic.ReadPacket.number_byte self1 byte
     | quic.PacketAt.Body =>
       let b ← quic.ReadPacket.bounded self1
       if b

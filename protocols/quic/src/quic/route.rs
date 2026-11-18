@@ -10,11 +10,17 @@ use super::{Error, MAX_DATAGRAM, VERSION_1, VERSION_2};
 /// Positions refer to the datagram. Protected packet-number bits are ignored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Route {
+    /// First byte as carried on the wire.
     pub first: u8,
+    /// Version from the long header, or zero for a short header.
     pub version: u32,
+    /// Span of the destination connection ID.
     pub destination: Span,
+    /// Span of the source connection ID, empty for a short header.
     pub source: Span,
+    /// Initial token span, empty for other packets.
     pub token: Span,
+    /// First byte after the routing fields.
     pub end: usize,
 }
 
@@ -44,7 +50,12 @@ pub struct ReadRoute {
 }
 
 impl ReadRoute {
-    pub fn new(short_length: u8) -> Result<Self, Error> {
+    /// Starts reading the routing fields, using the given short-header ID width.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::ConnectionId`] if the width exceeds 20 bytes.
+    pub const fn new(short_length: u8) -> Result<Self, Error> {
         if short_length > 20 {
             return Err(Error::ConnectionId);
         }
@@ -67,12 +78,12 @@ impl ReadRoute {
         })
     }
 
-    fn finish(&mut self) {
+    const fn finish(&mut self) {
         self.at = At::Done;
         self.out = Some(Ok(Fed::Last(self.route)));
     }
 
-    fn after_destination(&mut self) {
+    const fn after_destination(&mut self) {
         self.route.destination.end = self.route.end;
         if self.route.first & 128 == 0 {
             self.finish();
@@ -81,7 +92,7 @@ impl ReadRoute {
         }
     }
 
-    fn after_source(&mut self) -> Result<(), Error> {
+    const fn after_source(&mut self) -> Result<(), Error> {
         self.route.source.end = self.route.end;
         let supported = matches!(self.route.version, VERSION_1 | VERSION_2);
         if supported && self.route.first & 64 == 0 {
@@ -98,9 +109,32 @@ impl ReadRoute {
         Ok(())
     }
 
-    fn check_id_length(version: u32, byte: u8) -> Result<(), Error> {
+    const fn check_id_length(version: u32, byte: u8) -> Result<(), Error> {
         if matches!(version, VERSION_1 | VERSION_2) && byte > 20 {
             return Err(Error::ConnectionId);
+        }
+        Ok(())
+    }
+
+    fn token_length_byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.have == 0 {
+            self.width = 1u8 << (byte >> 6);
+            self.integer = u64::from(byte & 63);
+        } else {
+            self.integer = (self.integer << 8) | u64::from(byte);
+        }
+        self.have = self.have.saturating_add(1);
+        if self.have == self.width {
+            self.left = usize::try_from(self.integer).or(Err(Error::Length))?;
+            if self.left > MAX_DATAGRAM.saturating_sub(self.route.end) {
+                return Err(Error::Length);
+            }
+            self.route.token.start = self.route.end;
+            self.at = At::Token;
+            if self.left == 0 {
+                self.route.token.end = self.route.end;
+                self.finish();
+            }
         }
         Ok(())
     }
@@ -162,27 +196,7 @@ impl ReadRoute {
                     }
                 }
             }
-            At::TokenLength => {
-                if self.have == 0 {
-                    self.width = 1u8 << (byte >> 6);
-                    self.integer = u64::from(byte & 63);
-                } else {
-                    self.integer = (self.integer << 8) | u64::from(byte);
-                }
-                self.have = self.have.saturating_add(1);
-                if self.have == self.width {
-                    self.left = usize::try_from(self.integer).or(Err(Error::Length))?;
-                    if self.left > MAX_DATAGRAM.saturating_sub(self.route.end) {
-                        return Err(Error::Length);
-                    }
-                    self.route.token.start = self.route.end;
-                    self.at = At::Token;
-                    if self.left == 0 {
-                        self.route.token.end = self.route.end;
-                        self.finish();
-                    }
-                }
-            }
+            At::TokenLength => self.token_length_byte(byte)?,
             At::Token => {
                 self.left = self.left.checked_sub(1).ok_or(Error::Length)?;
                 if self.left == 0 {
