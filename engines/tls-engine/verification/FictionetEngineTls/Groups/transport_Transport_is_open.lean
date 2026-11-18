@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTls.Groups.transport_ReadState
-public import FictionetEngineTls.Groups.transport_Transport_push_terminal
+public import FictionetEngineTls.Groups.transport_Transport_fail
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

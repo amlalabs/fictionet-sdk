@@ -2,6 +2,8 @@ use fictionet_core::{Holds, Piece, Source, byte_stream::octets::Octets};
 use fictionet_engine_tls::control::{
     Connection, FramedRecord, Output, Progress, RecordAdmission, Side,
 };
+use fictionet_engine_tls::handshake::Epoch;
+use fictionet_engine_tls::read::{EarlyReception, Read, ReadKey};
 use fictionet_engine_tls::record::{Aead, AlertRecord, NONCE, Traffic, UsageLimit, WriteKey};
 use fictionet_engine_tls::tickets::Tickets;
 use fictionet_engine_tls::transport::{Effect, ReadState, Session, Transport};
@@ -189,6 +191,88 @@ fn endpoint_with_progress(key: WriteKey<NoCipher>, progress: Progress<&'static [
         0,
     )
     .unwrap()
+}
+
+type HeaderEndpoint = Transport<
+    Session<Connection<Vec<u8>, Write<NoCipher, Read<NoCipher, ()>>>, (), 0>,
+    Output<u8>,
+    6,
+>;
+
+fn header_endpoint(key: ReadKey<NoCipher>, early: EarlyReception) -> HeaderEndpoint {
+    Transport::new(
+        Session {
+            state: Connection {
+                progress: Progress::new(Side::Server),
+                exporters: Default::default(),
+                state: Write {
+                    key: WriteKey::Plaintext,
+                    canceled: false,
+                    state: Read {
+                        key,
+                        early_key: None,
+                        early,
+                        state: (),
+                    },
+                },
+            },
+            tickets: Tickets::new(),
+        },
+        0,
+    )
+    .unwrap()
+}
+
+#[test]
+fn oversized_cleartext_fails_before_the_content_type_check() {
+    let mut tls = header_endpoint(ReadKey::Plaintext, EarlyReception::Regular);
+    for n in 0..6 {
+        assert!(tls.emit(Output::Protocol(n)).is_ok());
+    }
+    let mut record = vec![0; 5 + 16_385];
+    record[..5].copy_from_slice(&[23, 3, 3, 64, 1]);
+    assert!(matches!(
+        tls.receive_record_header(Piece::new(record)),
+        RecordIntake::Taken
+    ));
+    assert!(matches!(tls.read_state(), ReadState::Failed));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
+            21, 3, 3, 0, 2, 2, 22
+        ]))))
+    ));
+}
+
+#[test]
+fn rejected_early_data_crosses_the_plaintext_header_checks() {
+    let mut tls = header_endpoint(ReadKey::Plaintext, EarlyReception::Skippable);
+    let mut record = vec![0; 5 + 16_640];
+    record[..5].copy_from_slice(&[23, 3, 3, 65, 0]);
+    let addr = record.as_ptr();
+    let outcome = tls.receive_record_header(Piece::new(record));
+    assert!(matches!(outcome, RecordIntake::Body { header, wire }
+        if header.length == 16_640 && wire.buffer().as_ptr() == addr));
+    assert!(tls.next().is_none());
+}
+
+#[test]
+fn protected_read_keys_reject_an_unprotected_handshake_record() {
+    let key = ReadKey::Protected {
+        epoch: Epoch::Handshake,
+        traffic: Traffic::new(NoCipher, [0; NONCE], UsageLimit::SequenceSpace).unwrap(),
+    };
+    let mut tls = header_endpoint(key, EarlyReception::Regular);
+    assert!(matches!(
+        tls.receive_record_header(Piece::new(vec![22, 3, 3, 0, 1, 1])),
+        RecordIntake::Taken
+    ));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
+            21, 3, 3, 0, 2, 2, 10
+        ]))))
+    ));
 }
 
 #[test]

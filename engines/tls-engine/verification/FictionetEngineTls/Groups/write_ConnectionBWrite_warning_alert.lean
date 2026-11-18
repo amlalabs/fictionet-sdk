@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineTls.Groups.exporter_Hash
 public import FictionetEngineTls.Groups.record_AlertRecord
+public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.record_Aead
-public import FictionetEngineTls.Groups.record_Traffic_advance
-public import FictionetEngineTls.Groups.write_Write
+public import FictionetEngineTls.Groups.record_ProtectError
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

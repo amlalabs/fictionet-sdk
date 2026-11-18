@@ -102,7 +102,7 @@ private theorem bad_ccs_checks {r : Tls.TLSPlaintext} {state : TlsEngine.State}
     TlsEngine.fault (TlsEngine.recordChecks cfg state r) = some 10 := by
   simp [TlsEngine.recordChecks, kind, TlsEngine.fault, invalid]
 
-private theorem received {w : TlsEngine.Codec} {k : TlsEngine.Crypto}
+theorem received {w : TlsEngine.Codec} {k : TlsEngine.Crypto}
     {wire : Tls.Bytes} {r : Tls.TLSPlaintext} {d : TlsEngine.State} {effects : List TlsEngine.Effect}
     (active : spec.connection.failed = false) (opened : spec.connection.readClosed = false)
     (reads : TlsEngine.ReadsRecords cfg spec.connection) (decode : TlsEngine.decodeRecord wire = .ok r)

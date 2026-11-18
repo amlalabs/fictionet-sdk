@@ -1,7 +1,7 @@
 import TlsRustExporter
 import TlsRustAlerts
 import TlsRustOwned
-import TlsRustReceive
+import TlsRustReadHeader
 import TlsTicketExample
 import Timers
 
@@ -571,6 +571,82 @@ theorem padded_owned_application_witness :
   · simp [start] at stop
     exact stop
   · simpa [dir, Sequence.count] using sequence
+
+private abbrev HeaderState := write.Write Empty (read.Read Empty Unit)
+private abbrev HeaderSession := Session (Connection Own HeaderState) Unit 4#usize
+private abbrev HeaderMachine := ReadHeader.Endpoint Own Empty Unit Unit Unit 4#usize 16#usize
+
+/-- An initial client rejects a framed but unprotected application record
+through the translated record header entry point. -/
+theorem unprotected_application_witness :
+    ∃ (session : HeaderSession) (start next : HeaderMachine) (target : TlsEngine.Endpoint),
+      Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) ∧
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_header noInstalledKey sliceRef
+        start ⟨applicationWire, 0#usize, 6#usize⟩ = ok (.Taken, next) ∧
+      TlsEngine.Transition codec crypto config (TlsEngine.initial config)
+        (.input (.record (bytes applicationWire))) .silent target := by
+  obtain ⟨ticketCache, _, empty⟩ := setupTickets
+  let rest : HeaderState → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun _ cache c => cache.len.val = c.tickets.length
+  let session : HeaderSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
+    ⟨.Plaintext, false, ⟨.Plaintext, none, .Regular, ()⟩⟩⟩, ticketCache⟩
+  let c := (TlsEngine.initial config).connection
+  have projection : ReadHeader.ReadProjection config session.state.state.state c := by
+    refine ⟨rfl, ?_, rfl, ?_, ?_, ?_⟩
+    · intro _ _ equal; cases equal
+    · intro _ exists_; cases exists_
+    · constructor
+      · intro h; cases h
+      · intro h; cases h.1
+    · constructor
+      · intro h; cases h
+      · intro h; cases h.1
+  have live : Live view (ReadHeader.ReadRest config rest) config session c := by
+    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, projection, empty⟩
+    · intro h; cases h
+    · intro h; exact (h rfl).elim
+  obtain ⟨start, started, readState, rep⟩ := TransportProofs.transport_starts (N := 16#usize)
+    (Live view (ReadHeader.ReadRest config rest) config) (output fixtureEffect) config session
+    0#u64 rfl rfl (by decide) live
+  let wire : fictionet_core.piece.Piece Own := ⟨applicationWire, 0#usize, 6#usize⟩
+  have visible : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef wire =
+      ok applicationWire := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, wire,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, applicationWire]
+  let raw : Tls.TLSPlaintext := ⟨23, 771, [42]⟩
+  have decoded : TlsEngine.decodeRecord (bytes applicationWire) = .ok raw := by decide +kernel
+  have fault : TlsEngine.fault (TlsEngine.recordChecks config c raw) = some 10 := by
+    simp [TlsEngine.recordChecks, TlsEngine.fault, TlsEngine.readTraffic, c, TlsEngine.initial, config, raw]
+  have notEarly : ¬ TlsEngine.Skippable config c raw := fun h => by cases h.1
+  let alert := codec.recordBytes ⟨21, 771, Tls.alertG.enc ⟨2, 10⟩⟩
+  have abort : TlsEngine.Abort codec crypto config c 10 (TlsEngine.erase c)
+      [.wire alert, .log 10, .failed 10, .closeWrite] := by
+    apply TlsEngine.Abort.alert c _ _ _ rfl
+    exact .plain c 21 _ 0x0303 rfl (by decide) (by decide) (Or.inl rfl)
+      (by simp [TlsEngine.SendContentOk, Tls.alertG])
+  have bad : TlsEngine.ReceiveRecord codec crypto config c raw (TlsEngine.erase c)
+      [.wire alert, .log 10, .failed 10, .closeWrite] := .badHeader _ _ _ _ _ fault (.inl notEarly) abort
+  have reads : TlsEngine.ReadsRecords config c := fun h => by cases h.2.1
+  have legal := Receive.received (spec := TlsEngine.initial config) rfl rfl reads decoded bad (by decide)
+  have aead : TlsEngine.AeadServicesOk crypto :=
+    supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨result, next, ran, checked⟩ := ReadHeader.receive_record_header_step codec crypto services aead
+    noInstalledKey rep (by rw [readState]; rfl) sliceRef wire applicationWire visible
+  cases result with
+  | Taken =>
+    obtain ⟨target, moved, _⟩ := checked
+    exact ⟨session, start, next, target, started, ran, moved⟩
+  | Blocked => exact (checked.2.2 _ legal).elim
+  | Body header _ =>
+    obtain ⟨_, _, _, _, _, _, _, parsed, checks⟩ := checked
+    have same := Except.ok.inj (parsed.symm.trans decoded)
+    rw [same] at checks
+    cases checks with
+    | inl valid =>
+      have none := (TlsEngine.fault_eq_none _).mpr valid
+      rw [fault] at none
+      cases none
+    | inr early => exact (notEarly early).elim
 
 /-- Feed the compatibility record through the translated prefix after the
 fixture's first ClientHello. The Rust transport is unchanged. -/

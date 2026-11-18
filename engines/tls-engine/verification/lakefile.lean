@@ -39,3 +39,5 @@ package tlsRustProofs where
 @[default_target] lean_lib TlsRustFlush
 
 @[default_target] lean_lib TlsRustOwned
+
+@[default_target] lean_lib TlsRustReadHeader
