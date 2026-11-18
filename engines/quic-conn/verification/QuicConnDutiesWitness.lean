@@ -180,6 +180,7 @@ theorem s9_settled : SettledOn Duty.Timed s9 := by
   | token => exact absurd ‹Duty.Timed (.token _)› id
   | process sp n => obtain ⟨_, mem⟩ := due; ssimp at mem
   | stream => exact absurd ‹Duty.Timed (.stream _)› id
+  | elicit => exact absurd ‹Duty.Timed (.elicit _)› id
 
 theorem ack_event_clock {k now : Nat} (lt : k < 10) (ev : ackEvent k = .clock now) : k = 9 := by
   match k, lt with
