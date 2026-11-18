@@ -957,8 +957,10 @@ def SentHello (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       kind ∈ cfg.certificateTypes ∧ (kind = 0 ∨ kind = 2)) ∧
   (∀ ns, ExtIs w ch.exts 0 (.names ns) → (ns.map Tls.ServerName.nameType).Nodup) ∧
   (Has ch.exts 42 → ∃ o p, ExtIs w ch.exts 41 (.offeredPsks o) ∧
-    o.identities.head?.map Tls.PskIdentity.identity = some p.identity ∧ p ∈ cfg.psks ∧
+    o.identities.head?.map Tls.PskIdentity.identity = some p.identity ∧
+    pskByIdentity cfg p.identity = some p ∧
     0 < p.earlyLimit ∧ p.suite ∈ ch.cipherSuites ∧
+    (k.suite p.suite).map SuiteInfo.hash = some p.hash ∧
     (∀ ns, ExtIs w ch.exts 16 (.protocols ns) → ∀ n, p.alpn = some n → n ∈ ns))
 
 /-- Receiver checks do not negotiate from legacy_version. A TLS 1.3-only
