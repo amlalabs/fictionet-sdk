@@ -1201,6 +1201,69 @@ theorem run_send :
 
 end Runs
 
+/-! ## A confirmed Path MTU probe, both ways (RFC 1191 3, RFC 8201 4)
+
+A path 198.51.100.2 → 192.0.2.1 whose estimate fell to 1400 on a Packet Too
+Big at time 0, with a probe for 1500 sent at 300000. At 300000 the
+confirmation holds (`probed_succeeds`): the probe is pending, 1500 is above
+the estimate, and five minutes have passed since the Too Big. The spec admits
+`probeSucceeded` to the raised state (`probed_admitted`): one notice queued,
+the row at 1500, its increase time now, its probe cleared (`probed_raised`).
+One millisecond earlier the five-minute floor fails (`early_not_succeeds`),
+and the only admitted step queues the refusal (`early_refused`). -/
+
+namespace ProbeRuns
+
+open IpSpec IpSpec.RfcExamples
+
+def src : List UInt8 := [198, 51, 100, 2]
+def dst : List UInt8 := [192, 0, 2, 1]
+
+/-- The path after a Too Big at 0 and a probe for 1500 sent at 300000. -/
+def probedPath : PathMtu :=
+  { ipv6 := false, source := src, destination := dst, tos := 0, mtu := 1400,
+    lastError := some 0, lastProbe := some 300000, probeMtu := some 1500 }
+
+def probed (now : Nat) : Machine := { start with now := now, pathMtu := [probedPath] }
+
+theorem probed_succeeds : ProbeSucceeded config (probed 300000) false src dst 0 1500 := by
+  refine ⟨by unfold PathMtuValid; decide, probedPath, by simp [probed], by decide, rfl,
+    by decide, ?_⟩
+  simp [ProbeAllowed, config, probed, probedPath, PathMtu.on, routeTos, src, dst]
+
+theorem probed_admitted : Admitted config (probed 300000) (.probeSucceeded false src dst 0 1500)
+    ((probed 300000).probeSucceeded false src dst 0 1500) :=
+  .accept (.probeSucceeded _ _ _ _ _ _ probed_succeeds) (by decide +kernel)
+
+theorem probed_raised :
+    ((probed 300000).probeSucceeded false src dst 0 1500).pathMtu =
+      [{ probedPath with mtu := 1500, lastIncrease := some 300000, probeMtu := none }] ∧
+    ((probed 300000).probeSucceeded false src dst 0 1500).received =
+      [.pathMtuChanged false src dst 0 1500] := by
+  simp [Machine.probeSucceeded, probed, probedPath, PathMtu.on, routeTos, src, dst, start]
+
+theorem early_not_succeeds : ¬ ProbeSucceeded config (probed 299999) false src dst 0 1500 := by
+  rintro ⟨-, -, -, -, -, -, allowed⟩
+  simp [ProbeAllowed, config, probed, probedPath, PathMtu.on, routeTos, src, dst] at allowed
+
+/-- Inside the five-minute window the only admitted confirmation step is the
+refusal. -/
+theorem early_refused (m' : Machine) :
+    Admitted config (probed 299999) (.probeSucceeded false src dst 0 1500) m' ↔
+      m' = (probed 299999).emit (.refusedSetting 1500) := by
+  constructor
+  · intro h
+    cases h with
+    | accept t _ =>
+      cases t with
+      | probeSucceeded _ _ _ _ _ ok => exact absurd ok early_not_succeeds
+      | probeSucceededRefused _ _ _ _ _ _ => rfl
+    | congested lower => exact lower.elim
+  · rintro rfl
+    exact .accept (.probeSucceededRefused _ _ _ _ _ _ early_not_succeeds) (by decide +kernel)
+
+end ProbeRuns
+
 end IpSatisfiable
 
 #print axioms IpSatisfiable.ip_satisfiable
@@ -1218,3 +1281,6 @@ end IpSatisfiable
 #print axioms IpSatisfiable.Runs.run_send
 #print axioms IpSatisfiable.reachable_fits
 #print axioms IpSatisfiable.Runs.run_busy
+#print axioms IpSatisfiable.ProbeRuns.probed_admitted
+#print axioms IpSatisfiable.ProbeRuns.probed_raised
+#print axioms IpSatisfiable.ProbeRuns.early_refused
