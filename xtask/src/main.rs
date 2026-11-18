@@ -3985,6 +3985,85 @@ mod tests {
     }
 
     #[test]
+    fn outputs_of_a_renamed_module_do_not_shadow_another_package() -> io::Result<()> {
+        let root = scratch("lake-renamed")?;
+        let toolchain = fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"),
+        )?;
+        // `lower` first names its module `Old`, as `base` does.
+        for (folder, config, module, source) in [
+            (
+                "lower",
+                "package lower\n",
+                "Old",
+                "def Lower.value : Nat := 0\n",
+            ),
+            (
+                "base",
+                "package base\n",
+                "Old",
+                "def Base.value : Nat := 1\n",
+            ),
+            (
+                "upper",
+                "require lower from \"../lower\"\nrequire base from \"../base\"\npackage upper\n",
+                "Upper",
+                "import Moved\nimport Old\ntheorem values : Lower.value < Base.value := by decide\n",
+            ),
+        ] {
+            write(
+                &root.join(folder).join("lakefile.lean"),
+                &format!(
+                    "import Lake\nopen Lake DSL\n{config}@[default_target] lean_lib {module}\n"
+                ),
+            )?;
+            fs::write(root.join(folder).join("lean-toolchain"), &toolchain)?;
+            write(&root.join(folder).join(format!("{module}.lean")), source)?;
+        }
+        let output = root.join("target");
+        fs::create_dir_all(&output)?;
+        let before = packages(&root)?;
+        let lower: Vec<_> = before
+            .iter()
+            .filter(|package| package.folder == Path::new("lower"))
+            .collect();
+        let mut session = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &before,
+            &lower,
+            ProofInputs::default(),
+        )?;
+        session.build(&root.join("lower"), &output.join("lower-old.log"))?;
+        drop(session);
+        let stale = root.join("lower/.lake/build/lib/lean/Old.olean");
+        assert!(stale.is_file());
+        // The module is renamed; its old outputs stay in `lower`'s build folder.
+        fs::rename(root.join("lower/Old.lean"), root.join("lower/Moved.lean"))?;
+        let config = root.join("lower/lakefile.lean");
+        write(
+            &config,
+            &fs::read_to_string(&config)?.replace("lean_lib Old", "lean_lib Moved"),
+        )?;
+        let after = packages(&root)?;
+        let chosen: Vec<_> = after.iter().collect();
+        let mut session = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &after,
+            &chosen,
+            ProofInputs::default(),
+        )?;
+        session.build(&root.join("upper"), &output.join("upper.log"))?;
+        drop(session);
+        assert!(!stale.exists());
+        assert!(fs::read_to_string(output.join("upper.log"))?.contains("1 theorems checked"));
+        fs::remove_dir_all(root)
+    }
+
+    #[test]
     fn package_results_keep_the_cache_and_block_failed_requirements() -> io::Result<()> {
         let root = scratch("package-results")?;
         write(&root.join("a/lakefile.lean"), "")?;
