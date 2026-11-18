@@ -7,8 +7,8 @@ stated next to the RFC rule it breaks, so that a model of the peer can allow
 it. The relation itself is not written yet, and the protocol spec keeps the
 RFC rule as written.
 
-The captures are embedded byte for byte in `specs/tracecheck/DhcpTrace`
-(branch `rebuild/tracecheck-dhcp-ssh`, commit ff609bbbce).
+The captures are embedded byte for byte in `specs/tracecheck/DhcpTrace`, whose
+`OBSERVED.md` holds the capture details (identifier values, capture hash).
 
 ## BusyBox udhcpd 1.37.0.git omits the client identifier in OFFER and ACK
 
