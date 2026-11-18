@@ -306,9 +306,6 @@ structure Fault where
   scope : Scope
   deriving DecidableEq, Repr
 
-/- RFC 9114 section 4.2: field lines, from the QPACK specification. -/
-abbrev FieldLine := Qpack.FieldLine
-
 /- RFC 9114 sections 4.2.2 and 10.5.1: decompressed size includes overhead. -/
 def fieldSize (fs : List FieldLine) : Nat :=
   (fs.map fun f => f.«name».length + f.value.length + 32).sum
@@ -512,38 +509,9 @@ def applicationFields (fs : List FieldLine) : List FieldLine :=
     fs.filter (fun f => f.«name» != ascii "cookie") ++
       [{ «name» := ascii "cookie", value := (ascii "; ").intercalate (cookies.map Qpack.FieldLine.value), neverIndex := cookies.any Qpack.FieldLine.neverIndex }]
 
-/-- RFC 9204 section 3.2: dynamic entries have absolute insertion identities. -/
-structure Entry where
-  absolute : Nat
-  field : FieldLine
-  deriving DecidableEq, Repr
-
-/-- RFC 9204 section 3.2.1: table accounting includes 32 bytes per entry. -/
-def Entry.size (e : Entry) : Nat := e.field.«name».length + e.field.value.length + 32
-
-/-- RFC 9204 sections 3.2 and 3.2.2: entries are oldest first, capacity initially zero. -/
-structure Table where
-  capacity : Nat := 0
-  insertCount : Nat := 0
-  entries : List Entry := []
-  deriving DecidableEq, Repr
-
-/-- RFC 9204 section 3.2.1: current table usage. -/
-def Table.size (t : Table) : Nat := (t.entries.map Entry.size).sum
-
-/-- RFC 9204 sections 3.2.2 and 3.2.5: remove oldest entries until they fit. -/
-def fitEntries (capacity : Nat) (es : List Entry) : List Entry :=
-  match es with
-  | [] => []
-  | _ :: rest => if (es.map Entry.size).sum ≤ capacity then es else fitEntries capacity rest
-
-/-- RFC 9204 section 3.2.2: capacity changes preserve the insertion count. -/
-def Table.resize (t : Table) (capacity : Nat) : Table :=
-  { t with capacity := capacity, entries := fitEntries capacity t.entries }
-
-/-- RFC 9204 section 3.2.2: resolve insertion operands before FIFO eviction. -/
-def Table.insert (t : Table) (f : FieldLine) : Table :=
-  { t with insertCount := t.insertCount + 1, entries := fitEntries t.capacity (t.entries ++ [⟨t.insertCount, { f with neverIndex := false }⟩]) }
+/-! RFC 9204 section 3.2: the dynamic table (`Entry`, `Table`, `fitEntries`,
+`Table.resize`, `Table.insert`, `Table.dynamicField`) is in
+`Http3EngineSpec.QpackTable`. -/
 
 /-! RFC 9204 sections 3.2.4, 4.3, 4.4 and 4.5: instructions, references and
 representations, from the QPACK specification. -/
@@ -593,16 +561,6 @@ def normativeStaticTable : List FieldLine :=
 
 /-- RFC 9204 section 3.1: the codec dictionary is fixed, not configurable. -/
 def StaticTable (table : List FieldLine) : Prop := table = normativeStaticTable
-
-/-- RFC 9204 sections 3.2.4 and 3.2.5: live entries are consecutive,
-oldest first. Resolve an absolute index through its offset from the current
-insertion count, rejecting an index that has not been inserted. Indexed
-representations never inherit a literal representation's N bit. -/
-def Table.dynamicField (t : Table) (absolute : Nat) : Option FieldLine :=
-  if absolute < t.insertCount then
-    (t.entries.reverse[t.insertCount - 1 - absolute]?).map
-      (fun entry => { entry.field with neverIndex := false })
-  else none
 
 /-- RFC 9204 sections 3.1, 3.2.4 and 3.2.6: absolute resolution is checked
 against the declared RIC and the live dynamic table, never saturating an
@@ -679,7 +637,7 @@ abbrev requiredCount := Qpack.requiredInsertCount
 /-- RFC 9204 section 2.1.1: an entry may be evicted only after insertion
 acknowledgement and the release of every outstanding section reference. -/
 def Evictable (q : QpackState) (a : Nat) : Prop :=
-  a < q.knownReceived ∧ ∀ o ∈ q.outstanding, o.cancelled = false → a ∉ o.references
+  evictableWith q.knownReceived q.outstanding a
 
 /-- RFC 9204 section 2.1.1: every removed entry must be evictable. -/
 def EvictionAllowed (q : QpackState) (next : Table) : Prop :=

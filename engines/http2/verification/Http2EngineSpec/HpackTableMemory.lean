@@ -20,16 +20,8 @@ theorem evictLoop_bound (limit fuel : Nat) (table : List Field)
 
 theorem evictTo_bound (limit : Nat) (table : List Field) :
     tableSize (evictTo limit table) ≤ limit := by
-  induction table generalizing limit with
-  | nil => simp [evictTo, evictPrefix, tableSize]
-  | cons field rest ih =>
-    simp only [evictTo, evictPrefix]
-    split
-    · rename_i fits
-      have bound := ih (limit - entrySize field)
-      simp only [evictTo, tableSize, List.map_cons, List.sum_cons] at bound ⊢
-      omega
-    · simp [tableSize]
+  rw [evictTo_eq_keepNewest]
+  exact Admission.charge_keepNewest_le entrySize limit table
 
 theorem insertEntry_bound (limit : Nat) (field : Field) (table : List Field) :
     tableSize (insertEntry limit field table) ≤ limit := by
@@ -37,8 +29,7 @@ theorem insertEntry_bound (limit : Nat) (field : Field) (table : List Field) :
   split
   · rename_i fits
     have tail := evictTo_bound (limit - entrySize field) table
-    simp only [tableSize, List.map_cons, List.sum_cons]
-    change entrySize field + tableSize (evictTo (limit - entrySize field) table) ≤ limit
+    simp only [tableSize, Admission.charge_cons] at tail ⊢
     omega
   · simp [tableSize]
 
@@ -147,7 +138,8 @@ theorem table_allocations (table : List Field) :
   induction table with
   | nil => rfl
   | cons field rest ih =>
-    simp only [tableSize, List.map_cons, List.sum_cons, List.length_cons, entrySize] at ih ⊢
+    simp only [tableSize, Admission.charge_cons, List.map_cons, List.sum_cons, List.length_cons,
+      entrySize] at ih ⊢
     omega
 
 theorem allocation_bound {limit : Nat} {ctx : Ctx} (bounded : Bounded limit ctx) :

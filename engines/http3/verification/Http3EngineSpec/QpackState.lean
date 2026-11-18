@@ -1,4 +1,4 @@
-import QpackProtoSpec
+import Http3EngineSpec.QpackTable
 
 /-! Stateful rules and their RFC checks, using the protocol wire definitions. -/
 
@@ -24,56 +24,8 @@ treats it as a connection error of type QPACK_DECODER_STREAM_ERROR. -/
 def zeroRttSettingError : QpackError := ⟨.decoderStreamError, .connection⟩
 
 
-/-- The dynamic table. `entries` is newest first. `insertCount` is the total
-number of insertions ever made (Section 1.1, "Insert Count"); the entry at
-list position `i` has absolute index `insertCount - 1 - i` (Section 3.2.4).
-Initially the capacity is zero and the table is empty (Section 3.2.2). -/
-structure DynTable where
-  capacity : Nat := 0
-  insertCount : Nat := 0
-  entries : List Entry := []
-  deriving DecidableEq, Repr
-
-/-- Section 3.2.1: the size of the table is the sum of the sizes of its
-entries. -/
-def DynTable.size (t : DynTable) : Nat := (t.entries.map Entry.size).sum
-
-/-- The number of entries evicted so far ("d" in Figures 2 to 4). -/
-def DynTable.dropped (t : DynTable) : Nat := t.insertCount - t.entries.length
-
-/-- The entry with absolute index `a`, if it was inserted and not evicted. -/
-def DynTable.getAbs (t : DynTable) (a : Nat) : Option Entry :=
-  if a < t.insertCount then t.entries[t.insertCount - 1 - a]? else none
-
-/-- Section 3.2.5, encoder instructions: relative index 0 is the most recently
-inserted entry. -/
-def DynTable.getRel (t : DynTable) (r : Nat) : Option Entry := t.entries[r]?
-
-/-- Sections 3.2.2: evict entries from the end of the table (the oldest) until
-the size is at most `limit`. -/
-def evictUntil (limit : Nat) (es : List Entry) : List Entry := go es.length es
-where
-  go : Nat → List Entry → List Entry
-    | 0, es => es
-    | f + 1, es => if (es.map Entry.size).sum ≤ limit then es else go f es.dropLast
-
-/-- The absolute indices that `evictUntil limit` removes from `t`: the oldest
-ones, starting at `t.dropped`. -/
-def DynTable.evictedFor (t : DynTable) (limit : Nat) : List Nat :=
-  List.range' t.dropped (t.entries.length - (evictUntil limit t.entries).length)
-
-/-- Section 3.2.2: before a new entry is added, entries are evicted until the
-size is at most (capacity - size of new entry); then the entry is added with
-the next absolute index. Callers check `e.size ≤ t.capacity` first. -/
-def DynTable.insert (t : DynTable) (e : Entry) : DynTable :=
-  { t with
-    entries := e :: evictUntil (t.capacity - e.size) t.entries
-    insertCount := t.insertCount + 1 }
-
-/-- Sections 3.2.2 and 4.3.1: a new capacity evicts entries until the size is
-at most the new capacity. -/
-def DynTable.setCapacity (t : DynTable) (c : Nat) : DynTable :=
-  { t with capacity := c, entries := evictUntil c t.entries }
+/-! The dynamic table and its operations are in `Http3EngineSpec.QpackTable`:
+`DynTable` is the positional view of the engine table `Http3Engine.Table`. -/
 
 
 /-- The entry an insert instruction adds, resolving its name reference
@@ -592,6 +544,15 @@ theorem erase_storage (sections : List Outstanding) (entry : Outstanding) :
     simp only [List.erase_cons]
     split <;> simp_all [outstandingStorage, Outstanding.storage] <;> omega
 
+/-- RFC 9204 sections 2.1.1 and 2.2.2.2: the entry with absolute index `a`
+may be evicted once its insertion is acknowledged (below the Known Received
+Count `knownReceived`) and no unacknowledged, uncancelled section in
+`outstanding` references it. References on the encoder stream never count.
+The protocol's `Qpack.EncoderState.evictable` and the engine's
+`Http3Engine.Evictable` are this rule. -/
+def evictableWith (knownReceived : Nat) (outstanding : List Outstanding) (a : Nat) : Prop :=
+  a < knownReceived ∧ ∀ o ∈ outstanding, o.cancelled = false → a ∉ o.references
+
 end Http3Engine
 namespace Qpack
 
@@ -618,7 +579,7 @@ acknowledged (absolute index below the Known Received Count) and no
 unacknowledged, uncancelled field section references it. References on the
 encoder stream never count. -/
 def EncoderState.evictable (st : EncoderState) (a : Nat) : Prop :=
-  a < st.knownReceived ∧ ∀ o ∈ st.outstanding, o.cancelled = false → a ∉ o.references
+  Http3Engine.evictableWith st.knownReceived st.outstanding a
 
 /-- What an encoder may send on its encoder stream.
 * Nothing at all while the decoder's maximum table capacity is zero
@@ -1015,7 +976,7 @@ entries. -/
 example :
     ({ maxTableCapacity := 220, blockedStreams := 0, table := b2Table, knownReceived := 2,
        outstanding := [⟨4, 2, [0, 1], true⟩] } : EncoderState).evictable 0 := by
-  simp [EncoderState.evictable]
+  simp [EncoderState.evictable, Http3Engine.evictableWith]
 
 /-- Section 2.2.1: while stream 4 holds a blocked section, a later section on
 stream 4 is blocked too, even with Required Insert Count 0 (`:method GET`,
@@ -1188,7 +1149,7 @@ example : EncoderStep floorLimits ⟨220, 0, b2Table, 2, []⟩
   apply EncoderStep.section (refs := [0, 1])
   refine ⟨0, [.indexed (.postBase 0), .indexed (.postBase 1)],
     [[0x10], [0x11]], [0x03, 0x81], rfl, rfl, ?_, ?_, rfl, ?_, ?_, rfl⟩
-  · simp [RepFor, lookupFieldRef, DynTable.getAbs, b2Table]
+  · simp [RepFor, lookupFieldRef, DynTable.getAbs_eq_entry, b2Table]
   · intro p hp
     have h : p = (.indexed (.postBase 0), [0x10]) ∨
         p = (.indexed (.postBase 1), [0x11]) := by simpa using hp
@@ -1196,7 +1157,7 @@ example : EncoderStep floorLimits ⟨220, 0, b2Table, 2, []⟩
   · simp [EncoderState.blockingOk, requiredInsertCount]
   · exact ⟨floorLimits, 3, [0x81], 3, [0x81], 0x81, [], 1, by decide +kernel⟩
 example : ¬ (EncoderState.afterSection ⟨220, 0, b2Table, 2, []⟩ 4 [0, 1]).evictable 0 := by
-  simp [EncoderState.afterSection, requiredInsertCount, EncoderState.evictable]
+  simp [EncoderState.afterSection, requiredInsertCount, EncoderState.evictable, Http3Engine.evictableWith]
 
 /-- Sections 4.5.4 and 7.1.3: no encoder history can waive the N bit on the
 actual occurrence being inserted, even if equal unprotected lines exist. -/
