@@ -839,6 +839,7 @@ dependencies = [
  "chacha20poly1305",
  "divan",
  "ed25519-dalek",
+ "fictionet-bench-support",
  "fictionet-core",
  "hkdf",
  "hmac",
@@ -855,6 +856,8 @@ dependencies = [
 name = "fictionet-engine-http1"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "fictionet-proto-http1",
@@ -864,6 +867,8 @@ dependencies = [
 name = "fictionet-engine-link"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-core",
  "fictionet-proto-link",
 ]
@@ -872,6 +877,8 @@ dependencies = [
 name = "fictionet-engine-modbus"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-core",
 ]
 
@@ -886,6 +893,8 @@ dependencies = [
 name = "fictionet-engine-tls-shape"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-core",
 ]
 
@@ -933,6 +942,8 @@ name = "fictionet-proto-dhcp"
 version = "0.1.0"
 dependencies = [
  "dhcproto",
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "octets",
@@ -963,6 +974,8 @@ dependencies = [
 name = "fictionet-proto-http1"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "fictionet-proto-modbus",
@@ -995,12 +1008,13 @@ dependencies = [
 name = "fictionet-proto-huffman"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "hpack",
  "httlib-huffman",
  "octets",
- "rustix",
 ]
 
 [[package]]
@@ -1033,7 +1047,9 @@ dependencies = [
 name = "fictionet-proto-link"
 version = "0.1.0"
 dependencies = [
+ "divan",
  "etherparse",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "octets",
@@ -1044,6 +1060,8 @@ dependencies = [
 name = "fictionet-proto-modbus"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "rmodbus",
@@ -1062,9 +1080,10 @@ dependencies = [
 name = "fictionet-proto-prefix-int"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
- "rustix",
 ]
 
 [[package]]
@@ -1093,6 +1112,8 @@ dependencies = [
 name = "fictionet-proto-ssh"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "octets",

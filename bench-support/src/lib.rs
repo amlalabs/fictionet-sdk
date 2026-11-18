@@ -13,6 +13,9 @@
 //! - throughput: [`Bench::bytes`] and [`Bench::items`] give divan a counter,
 //!   so it shows bytes or items per second.
 //!
+//! [`Counter`] is the instruction counter itself, for a benchmark that
+//! counts parts of one call apart (each layer of a stack, say).
+//!
 //! # Adding a benchmark
 //!
 //! In the crate's `Cargo.toml`:
@@ -59,6 +62,14 @@
 //! buffer, an engine) lives outside the closure; an input each call must
 //! have fresh comes from [`Bench::run_with`].
 //!
+//! An operation of a few dozen instructions is as small as the call around
+//! it. Run a loop of them in one call and give `items` the loop's length.
+//! Put that loop in a function that takes the state as `&mut` arguments,
+//! not in the closure itself: state reached through a closure's captures
+//! may alias whatever `black_box` sees, so the compiler reloads it around
+//! every `black_box`, and the count grows by tens of instructions per
+//! operation (`engines/tls-shape/benches/records.rs` does this).
+//!
 //! Run them with `cargo bench -p <crate> --bench parse`; divan's arguments
 //! follow `--`, such as a name filter. `cargo test --benches` runs each
 //! once, as a test, without counting instructions.
@@ -79,7 +90,7 @@ static ALLOCATOR: divan::AllocProfiler = divan::AllocProfiler::system();
 pub fn main() {
     divan::main();
     let rows = ROWS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if rows.is_empty() {
+    if rows.is_empty() || testing() {
         return;
     }
     println!();
@@ -233,19 +244,31 @@ impl<'a, 'b> Bench<'a, 'b> {
 
 /// The benchmark function's name, with its type and const arguments, from
 /// the type name of the closure it passed (divan does not tell us the
-/// name): `routes::lookups<64>::{{closure}}` gives `lookups<64>`.
+/// name). Every path is cut to its last part:
+/// `seal::<fictionet_crypto::aead::Aes128Gcm, 64>::{{closure}}` gives
+/// `seal<Aes128Gcm, 64>`.
 fn benchmark_name<F>() -> String {
-    let full = std::any::type_name::<F>();
-    let mut name = full;
+    let mut name = std::any::type_name::<F>();
     while let Some(outer) = name.strip_suffix("::{{closure}}") {
         name = outer;
     }
-    // Drop the executable's own crate name, before any generic argument.
-    let path_end = name.find('<').unwrap_or(name.len());
-    match name[..path_end].find("::") {
-        Some(at) => name[at + 2..].to_owned(),
-        None => name.to_owned(),
+    let mut short = String::new();
+    let mut word = String::new();
+    for c in name.chars() {
+        if matches!(c, '<' | '>' | ',' | ' ' | '&' | '(' | ')' | '[' | ']' | ';') {
+            short.push_str(last_part(&word));
+            word.clear();
+            short.push(c);
+        } else {
+            word.push(c);
+        }
     }
+    short.push_str(last_part(&word));
+    short
+}
+
+fn last_part(path: &str) -> &str {
+    path.rsplit("::").next().unwrap_or(path)
 }
 
 /// Divan runs each benchmark once, as a test, when `cargo test` starts it or
@@ -261,6 +284,8 @@ fn testing() -> bool {
     }
     !bench
 }
+
+pub use instructions::Counter;
 
 mod instructions {
     use super::{Duration, Instant};
@@ -294,10 +319,10 @@ mod instructions {
     }
 
     #[cfg(target_os = "linux")]
-    pub(super) use linux::Counter;
+    pub use linux::Counter;
 
     #[cfg(not(target_os = "linux"))]
-    pub(super) use elsewhere::Counter;
+    pub use elsewhere::Counter;
 
     #[cfg(target_os = "linux")]
     #[allow(unsafe_code)]
@@ -332,12 +357,13 @@ mod instructions {
 
         /// A counter of this thread's user-space instructions, stopped
         /// until [`Counter::enable`].
-        pub(crate) struct Counter {
+        pub struct Counter {
             fd: OwnedFd,
         }
 
         impl Counter {
-            pub(crate) fn open() -> Option<Counter> {
+            /// A stopped counter, or `None` where the kernel refuses one.
+            pub fn open() -> Option<Counter> {
                 let attributes = Attributes {
                     kind: PERF_TYPE_HARDWARE,
                     size: size_of::<Attributes>() as u32,
@@ -379,19 +405,23 @@ mod instructions {
                 assert_eq!(done, 0, "perf event ioctl {request:#x}");
             }
 
-            pub(crate) fn enable(&self) {
+            /// Starts counting.
+            pub fn enable(&self) {
                 self.control(ENABLE);
             }
 
-            pub(crate) fn disable(&self) {
+            /// Stops counting; the count stays.
+            pub fn disable(&self) {
                 self.control(DISABLE);
             }
 
-            pub(crate) fn reset(&self) {
+            /// Sets the count to zero.
+            pub fn reset(&self) {
                 self.control(RESET);
             }
 
-            pub(crate) fn read(&self) -> u64 {
+            /// The count so far.
+            pub fn read(&self) -> u64 {
                 let mut count = 0u64;
                 // SAFETY: with no read format bits the kernel writes one u64.
                 let read = unsafe {
@@ -409,27 +439,32 @@ mod instructions {
 
     #[cfg(not(target_os = "linux"))]
     mod elsewhere {
-        /// No instruction counter off Linux.
-        pub(crate) enum Counter {}
+        /// No instruction counter off Linux: `open` gives `None`.
+        pub enum Counter {}
 
         impl Counter {
-            pub(crate) fn open() -> Option<Counter> {
+            /// A stopped counter, or `None` where the kernel refuses one.
+            pub fn open() -> Option<Counter> {
                 None
             }
 
-            pub(crate) fn enable(&self) {
+            /// Starts counting.
+            pub fn enable(&self) {
                 match *self {}
             }
 
-            pub(crate) fn disable(&self) {
+            /// Stops counting; the count stays.
+            pub fn disable(&self) {
                 match *self {}
             }
 
-            pub(crate) fn reset(&self) {
+            /// Sets the count to zero.
+            pub fn reset(&self) {
                 match *self {}
             }
 
-            pub(crate) fn read(&self) -> u64 {
+            /// The count so far.
+            pub fn read(&self) -> u64 {
                 match *self {}
             }
         }
