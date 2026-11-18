@@ -11,3 +11,4 @@ public import HpackRefines.Progress
 public import HpackRefines.Context
 public import HpackRefines.Rep
 public import HpackRefines.Decode
+public import HpackRefines.Work
