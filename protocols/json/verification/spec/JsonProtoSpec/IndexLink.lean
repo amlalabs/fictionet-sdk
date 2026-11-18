@@ -8,7 +8,7 @@ namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
-private theorem mutable_lookup {capacity : Usize}
+theorem mutable_lookup {capacity : Usize}
     (nodes : Aeneas.Std.Array Node capacity) (slot : Usize) (node : Node)
     (read : Aeneas.Std.Array.index_usize nodes slot = ok node) :
     Aeneas.Std.Array.index_mut_usize nodes slot = ok (node, Aeneas.Std.Array.set nodes slot) := by
@@ -25,7 +25,7 @@ theorem index_lookup_value {capacity : Usize}
     have same := ok_injective (by simpa only [found] using read)
     rw [same]
 
-private theorem lookup_set_same {capacity : Usize}
+theorem lookup_set_same {capacity : Usize}
     {nodes : Aeneas.Std.Array Node capacity} {slot : Usize} {original : Node}
     (read : Aeneas.Std.Array.index_usize nodes slot = ok original) (replacement : Node) :
     Aeneas.Std.Array.index_usize (Aeneas.Std.Array.set nodes slot replacement) slot =
