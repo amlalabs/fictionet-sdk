@@ -79,6 +79,16 @@ public import FictionetEngineDns.Groups.Dns_impl_lookups
 public import FictionetEngineDns.Groups.Dns_impl_connections
 public import FictionetEngineDns.Groups.Dns_impl_opening
 public import FictionetEngineDns.Groups.Dns_credit_room
+public import FictionetEngineDns.Groups.message_Octets
+public import FictionetEngineDns.Groups.message_Record
+public import FictionetEngineDns.Groups.message_octet
+public import FictionetEngineDns.Groups.message_fold
+public import FictionetEngineDns.Groups.message_Message_id
+public import FictionetEngineDns.Groups.message_Message_response
+public import FictionetEngineDns.Groups.message_Message_authoritative
+public import FictionetEngineDns.Groups.message_Message_truncated
+public import FictionetEngineDns.Groups.message_Message_rcode
+public import FictionetEngineDns.Groups.message_Message_label_is_loop
 public import FictionetEngineDns.Groups.names_Name_Insts_CoreCloneClone_clone
 public import FictionetEngineDns.Groups.names_Name_from_wire_loop
 public import FictionetEngineDns.Groups.names_Name_bytes
