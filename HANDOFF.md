@@ -37,6 +37,9 @@ The full private JSON Lake build passed, including the mixed-string fixture.
 Merge `4c6e4d85ed` brings in canonical number completeness through
 `b4cbdfddb9`. The private JSON build passed, including the new exact
 decimal and delimiter examples.
+Merge `259e11b462` brings the JSON branch through `26810230bc`, with
+public decoder completeness for canonical scalar roots and a translated
+string-root witness.
 
 ## Done
 
@@ -240,6 +243,15 @@ decimal and delimiter examples.
   passed at `4c6e4d85ed`, identifies the assigned worktree and its private
   Aeneas library, and reports empty theorem and translation axiom lists.
   Cargo's generated workspace lockfile delta was restored.
+- The translated base64url and compact decoders preserve caller buffer
+  lengths through early refusals as well as success. Under the caller's
+  verifier contract, the JWS and JWT entry points return for all wire
+  inputs and limits, preserve the workspace's capacities and configuration,
+  and return an in-bounds decoded payload prefix on success.
+- The translated ASCII copier returns with its destination capacity intact
+  when it encounters non-ASCII input or fills its buffer. Both JWK readers
+  return ordinary Rust results on every input and JSON configuration.
+  Each JWK key-string copy takes at most 44 loop checks.
 
 ## Theorems
 
@@ -311,6 +323,9 @@ decimal and delimiter examples.
 | `JoseCodec.typed_compact_refines` | Given the shared JSON protected-object refinement, typed compact acceptance implies the RFC compact recipient relation with duplicate refusal and the core verdict on the exact signing input. |
 | `JoseCodec.decoded_object_members_unique`, `translated_object_of_meaning` | The returned semantic object is unique for the same configuration and source bytes, and supplies the translated JOSE object snapshot. |
 | `JoseCodec.shared_typed_jwk_acceptance`, `shared_typed_public_jwk_acceptance` | The public and private JWK decoder accepts exactly the typed OKP grammar for the configured JSON object and returns its exact key material. The public-only decoder has the grammar's absent-seed condition. |
+| `JoseCodec.shared_decode_work`, `shared_jose_decode_work`, `shared_compact_decode_work` | The translated segment and compact decoders retain destination capacities for every result, in addition to their group, tail and framing work bounds. |
+| `JoseCodec.translated_verify_jws_returns`, `translated_verify_jwt_returns` | Under the core verifier contract, all wire inputs and workspace configurations yield ordinary Rust results. Both caller buffers and JSON settings retain their bounds. Successful payload sizes fit the returned payload buffer. |
+| `JoseAsciiAgreement.Spelling.copy_returns`, `JoseCodec.translated_jwk_returns` | The copy preserves destination size and charges at most one loop entry per remaining output slot plus one terminal check, including capacity and non-ASCII errors. The public and private JWK entry points return a Rust result on all input bytes and configurations. |
 
 ## Examples
 
@@ -380,8 +395,9 @@ core's Ed25519 verdict on its received signing prefix.
    Whole-document tokenization and the source-ordered
    grammar derivation from the translated parser trace remain, as does
    the converse for arbitrary supported documents, including general
-   number completeness. These are open on the shared JSON lane. The
-   emitted public JWK has a separate byte-level round-trip theorem.
+   number completeness. The shared JSON lane has now proved the canonical
+   number and string root cases. The emitted public JWK has a separate
+   byte-level round-trip theorem.
 2. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
    that API. SDK main now carries the workspace lockfile entries for
@@ -417,6 +433,10 @@ rows for either operation.
 The latest 50-sample run measured 120.6 ns and 1.831 GB/s for decode,
 and 68.68 ns and 3.217 GB/s for encode. Divan recorded the same
 4,418 and 2,748 instructions per call, with no allocation rows.
+
+The continuation measured 125 ns and 1.767 GB/s for decode and
+71.18 ns and 3.104 GB/s for encode over 50 samples. Divan reported
+4,418 and 2,748 instructions per call and no allocation rows.
 
 ## Build incident
 

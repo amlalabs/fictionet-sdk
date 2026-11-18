@@ -60,3 +60,5 @@ package joseProto where
 @[default_target] lean_lib JoseJsonWorkValue
 @[default_target] lean_lib JoseJsonWorkStep
 @[default_target] lean_lib JoseJsonWorkTotal
+@[default_target] lean_lib JoseVerificationProgress
+@[default_target] lean_lib JoseJwkProgress

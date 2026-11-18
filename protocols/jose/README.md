@@ -104,11 +104,19 @@ the original signing prefix. It returns the exact payload bytes and byte
 count. The JWT entry point additionally requires a JSON object with the
 registered claim shapes. Its caller applies claims policy.
 
+The translated JWS and JWT entry points return a Rust result for every
+wire input under the verifier contract. Success and refusal both preserve
+the caller's header and payload capacities and JSON limits. A successful
+payload length selects an in-bounds prefix.
+
 A successful key copy preserves the decoded ASCII spelling. The shared
 base64url decoder relates that spelling to the 32 returned bytes of the
 public key or optional seed. The translated JWK entry points accept exactly
 the typed OKP grammar over the configured JSON object's semantic members.
 The public-only entry point requires the private member to be absent.
+Both entry points return a Rust result for every input and JSON capacity,
+including oversized and malformed key strings. Each key-string copy
+uses at most 44 loop checks for its 43-byte output array.
 
 With adequate JSON limits, the translated public JWK decoder recovers
 every key from the writer's initialized 95-byte prefix. The proof uses
