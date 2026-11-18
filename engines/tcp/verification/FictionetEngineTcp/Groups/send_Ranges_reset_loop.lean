@@ -27,7 +27,7 @@ namespace fictionet_engine_tcp
 def send.Ranges.reset_loop
   {B : Type _} {SLOTS : Std.Usize} (self : send.Ranges B SLOTS) :
   Result ((Array (Option (fictionet_core.byte_stream.octets.Octets B)) SLOTS)
-    × Std.Usize)
+    × Std.Usize × (alloc.vec.Vec Std.U8))
   := do
   if self.len > 0#usize
   then
@@ -40,7 +40,7 @@ def send.Ranges.reset_loop
     let i2 ← self.len - 1#usize
     let a := index_mut_back o1
     send.Ranges.reset_loop { self with slots := a, head := i1, len := i2 }
-  else ok (self.slots, self.len)
+  else ok (self.slots, self.len, self.gather)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Ranges<B, SLOTS>}::reset]:
@@ -53,7 +53,7 @@ def send.Ranges.reset
   B) (self : send.Ranges B SLOTS) (base : Std.U64) :
   Result (send.Ranges B SLOTS)
   := do
-  let (a, i) ← send.Ranges.reset_loop self
+  let (a, i, v) ← send.Ranges.reset_loop self
   ok
     {
       slots := a,
@@ -61,7 +61,10 @@ def send.Ranges.reset
       len := i,
       skip := 0#usize,
       base,
-      bytes := 0#u64
+      bytes := 0#u64,
+      gather := v,
+      gather_head := 0#usize,
+      gathered := 0#usize
     }
 
 end fictionet_engine_tcp

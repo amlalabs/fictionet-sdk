@@ -34,6 +34,7 @@ structure receive.Window (N : Std.Usize) (WORDS : Std.Usize) where
   bytes : alloc.vec.Vec Std.U8
   held : alloc.vec.Vec Std.U64
   held_count : Std.U64
+  runs : Std.U64
   start : Std.U64
   ready : Std.U64
 

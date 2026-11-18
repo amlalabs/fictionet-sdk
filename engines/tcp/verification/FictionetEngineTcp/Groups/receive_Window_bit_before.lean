@@ -14,7 +14,8 @@ public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.receive_Window_impl_held
 public import FictionetEngineTcp.Groups.rules_Tcp_text_bounds
 public import FictionetEngineTcp.Groups.send_ones
-public import FictionetEngineTcp.Groups.receive_lowest_loop
+public import FictionetEngineTcp.Groups.receive_Window_set_bits_loop0_loop0
+public import FictionetEngineTcp.Groups.receive_Window_affected
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,51 +33,30 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::retain]: loop 1:
-    Source: 'engines/tcp/src/receive.rs'
-    Visibility: public -/
-@[rust_loop]
-def receive.Window.retain_loop0_loop0
-  (v : alloc.vec.Vec Std.U8) (data : Slice Std.U8) (slot : Std.U64)
-  (offset : Std.U64) (n : Std.U64) (new : Std.U64) («from» : Std.Usize)
-  (b : Std.U64) :
-  Result (alloc.vec.Vec Std.U8)
-  := do
-  if b < n
-  then
-    let i ← offset + b
-    let i1 ← new >>> i
-    let i2 ← lift (i1 &&& 1#u64)
-    let v1 ←
-      if i2 = 1#u64
-      then
-        do
-        let i3 ← lift (UScalar.cast .Usize b)
-        let i4 ← «from» + i3
-        let i5 ← Slice.index_usize data i4
-        let i6 ← slot + b
-        let i7 ← lift (UScalar.cast .Usize i6)
-        let (_, index_mut_back) ←
-          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-            Std.U8) v i7
-        ok (index_mut_back i5)
-      else ok v
-    let b1 ← b + 1#u64
-    receive.Window.retain_loop0_loop0 v1 data slot offset n new «from» b1
-  else ok v
-partial_fixpoint
-
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::retain]: loop 0:
-    Source: 'engines/tcp/src/receive.rs'
-    Visibility: public -/
-@[rust_loop]
-def receive.Window.retain_loop0
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::bit_before]:
+    Source: 'engines/tcp/src/receive.rs' -/
+def receive.Window.bit_before
   {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (data : Slice Std.U8) (data_at : Std.U64) (high : Std.U64) («at» : Std.U64)
-  (left : Std.U64) :
-  Result (receive.Window N WORDS)
+  (word : Std.Usize) :
+  Result Std.U64
   := do
-  if («at» < high) && (left > 0#u64)
+  let before ← if word = 0#usize
+                 then WORDS - 1#usize
+                 else word - 1#usize
+  let i ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
+      self.held before
+  i >>> 63#i32
+
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::starts]: loop 0:
+    Source: 'engines/tcp/src/receive.rs' -/
+@[rust_loop]
+def receive.Window.starts_loop
+  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
+  («to» : Std.U64) (count : Std.U64) («at» : Std.U64) :
+  Result Std.U64
+  := do
+  if «at» < «to»
   then
     let i ← lift (UScalar.cast .U64 N)
     let slot ← «at» % i
@@ -84,78 +64,51 @@ def receive.Window.retain_loop0
     let word ← lift (UScalar.cast .Usize i1)
     let offset ← slot % 64#u64
     let i2 ← 64#u64 - offset
-    let i3 ← high - «at»
+    let i3 ← «to» - «at»
     let n ← control.min64 i2 i3
-    let i4 ← send.mask offset n
-    let i5 ←
+    let bits ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
         self.held word
-    let i6 ← lift (~~~ i5)
-    let free ← lift (i4 &&& i6)
-    let count ← send.ones free
-    let (new, count1) ←
-      if count > left
-      then do
-           let new1 ← receive.lowest free left
-           ok (new1, left)
-      else ok (free, count)
-    let i7 ← «at» - data_at
-    let «from» ← lift (UScalar.cast .Usize i7)
-    if new = i4
-    then
-      let s ← lift (UScalar.cast .Usize slot)
-      let k ← lift (UScalar.cast .Usize n)
-      let i8 ← s + k
-      let (s1, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice
-          Std.U8) self.bytes { start := s, «end» := i8 }
-      let i9 ← «from» + k
-      let s2 ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) data
-          { start := «from», «end» := i9 }
-      let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
-      let (i10, index_mut_back1) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64)
-          self.held word
-      let i11 ← lift (i10 ||| new)
-      let i12 ← self.held_count + count1
-      let left1 ← left - count1
-      let at1 ← «at» + n
-      let v := index_mut_back1 i11
-      let v1 := index_mut_back s3
-      receive.Window.retain_loop0
-        { self with bytes := v1, held := v, held_count := i12 } data data_at
-        high at1 left1
-    else
-      let v ←
-        receive.Window.retain_loop0_loop0 self.bytes data slot offset n new
-          «from» 0#u64
-      let (i8, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64)
-          self.held word
-      let i9 ← lift (i8 ||| new)
-      let i10 ← self.held_count + count1
-      let left1 ← left - count1
-      let at1 ← «at» + n
-      let v1 := index_mut_back i9
-      receive.Window.retain_loop0
-        { self with bytes := v, held := v1, held_count := i10 } data data_at
-        high at1 left1
-  else ok self
+    let i4 ← bits <<< 1#i32
+    let i5 ← receive.Window.bit_before self word
+    let before ← lift (i4 ||| i5)
+    let i6 ← lift (~~~ before)
+    let i7 ← lift (bits &&& i6)
+    let i8 ← send.mask offset n
+    let i9 ← lift (i7 &&& i8)
+    let i10 ← send.ones i9
+    let count1 ← count + i10
+    let at1 ← «at» + n
+    receive.Window.starts_loop self «to» count1 at1
+  else ok count
 partial_fixpoint
+
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::starts]:
+    Source: 'engines/tcp/src/receive.rs' -/
+@[reducible]
+def receive.Window.starts
+  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
+  («from» : Std.U64) («to» : Std.U64) :
+  Result Std.U64
+  := do
+  receive.Window.starts_loop self «to» 0#u64 «from»
 
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::retain]:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
-@[reducible]
 def receive.Window.retain
   {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
   (data : Slice Std.U8) (data_at : Std.U64) (low : Std.U64) (high : Std.U64)
   (budget : Std.U64) :
   Result (receive.Window N WORDS)
   := do
-  receive.Window.retain_loop0 self data data_at high low budget
+  let «to» ← receive.Window.affected N WORDS low high
+  let before ← receive.Window.starts self low «to»
+  let self1 ← receive.Window.set_bits self data data_at low high budget
+  let after ← receive.Window.starts self1 low «to»
+  let i ← self1.runs - before
+  let i1 ← i + after
+  ok { self1 with runs := i1 }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::retain_text]:
     Source: 'engines/tcp/src/rules.rs' -/

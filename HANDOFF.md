@@ -3,8 +3,13 @@
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
 Lean builds: engine-tcp-target/lake.sh [module] (20G scope, --wfail).
-Bench: engine-tcp-target/bench.sh <worktree> <label> (perf stat, instructions per
-iteration by difference of 2000 and 12000 iterations).
+Bench: engines/tcp/benches/engine.rs is a divan bench on bench-support:
+engine-tcp-target/divan-bench.sh <worktree> <target dir> runs it. It prints
+item sizes, the shared instructions-per-call table (driver included) and a
+second table of the engines' own instructions (counter only inside engine
+calls). Workloads: segment, stream, small_writes (200 one-octet writes,
+Nagle off), held_runs (61 segments, B holds 30 runs, then the gaps fill).
+The old perf-stat script bench.sh is obsolete.
 The brief is crm/ideas/rust-engines-review-fable-20261118.md ("## TCP" plus the
 addendum, which overrides it), with its header rules and cross-engine findings.
 `cargo clippy -p fictionet-engine-tcp -- -D warnings` lints fictionet-core too
@@ -41,42 +46,67 @@ Round 3:
    deliver and the holdWindow recomputation keep both and move the edge
    right only.
 
+4. Whole-step window invariant, spec side (c336a536c8): Tcb.Wf (queue
+   bound, sequence space, window and held text inside the buffer, phase) is
+   kept by all 29 Event constructors (stepCore_wf), step, enqueue, timer
+   advances and every EngineStep; initial_wf; run_wf for every run. This
+   was item 2 of the old list (addendum item 2, spec half).
+5. Review findings TCP-1 and TCP-2 (GPT-6.2-Astra, against ee2162ef48):
+   both re-confirmed against the code and fixed in c4a72d27be.
+   - TCP-1 confirmed, fixed: timestamp records keyed by the end of the
+     queue entry a transmission came from (spec TcpSpec.entryEnd, RFC 7323
+     section 4, RFC 6298 section 3); Rust SentRing::find_holding; test
+     an_unsplit_retransmission_keeps_its_timestamp fails before, passes
+     after.
+   - TCP-2 confirmed, fixed: valid() guards return before their arithmetic
+     (mms_r = 19, send_capacity = u64::MAX, batch_reserve > IPQ), in
+     invalid_settings_are_refused.
+6. Rust first, items 2 rest and 3 (this commit's round):
+   - Window keeps the count of held runs (`runs`): each operation that
+     changes held bits recounts run starts only in the slots it can change
+     (retain, drain, drop_from, clear_held). report_count reads it in O(1).
+     run_start scans a word at a time. The lossy and SACK tests check the
+     count against a full scan after every round (check_window).
+   - Ranges: merge_newest is gone. Once every range slot is taken, writes
+     are copied into one gather ring allocated at setup (send_capacity
+     octets) after the ranges; segments cut from it are copied out. Writes
+     go to the ring until it drains, so order is kept. The ring never
+     refuses a write the spec takes (it retains at most unsent + flight).
+     Test small_writes_past_the_range_slots_are_gathered; the lossy test
+     wraps the ring.
+   - Bench moved to divan (above). Instructions per call, engines only,
+     before (c336a536c8) and after:
+     held_runs 487101 -> 324821; small_writes 1540376 -> 1270843;
+     segment 11912 -> 12062; stream 56665 -> 57401.
+     Driver included: held_runs 522000 -> 358821; small_writes 1664436 ->
+     1395021; segment 14046 -> 14195; stream 61968 -> 62712.
+     Item bytes: engine 106688 (bench parameters, IPQ 128), segment 232,
+     arrival 280, ip output 288, notice 80.
+
 ## What remains, in order
 
 1. Rust first, still open (do before any proof over rules.rs; they change
    the translation):
-   - item 2 rest: payload_limit/report_count rescans the held bitmap (up to
-     4 run_from per call, about six calls per event when text is held). Keep
-     the count of held runs up to 4 in Window, updated by the operations that
-     change held bits, or cache per event. sampled and echoed still scan.
-   - item 3: a fixed gather buffer in place of Ranges::merge_newest (it
-     recopies a growing range on every write once the slots are full).
+   - sampled and echoed still scan the bitmap; small_writes still costs
+     about 6350 engine instructions per one-octet write (profile it: sent
+     ring lookups, the gather copy-out through Services::buffer).
    - item 5 plus decision 4, second half: Effect.data's backing any value
      within limits (spec: `deliver` emits `.data ⟨bytes, bytes.length⟩`;
      ByteStream.Service.Range), then pass in-order text through with no copy
      when nothing is ready. Needs a spec choice for the backing (or the
      relation comparing effects up to backing within a stated bound) and a
      Window that can hold one shared arrival range as its ready text.
-   - Measure segment, stream, a 30-held-runs loss workload and 1-octet
-     writes before and after (the before tree is b363f12c31^ for the
-     deadlock, 07667e9346 for the layout changes). The divan pattern and the
-     shared bench-support crate are now on main (merged 4d4f8eb6c6; see
-     core/benches): move engines/tcp/benches/engine.rs onto it.
-     Round 3 measurement (perf, instructions per iteration, driver included):
-     segment 12458 before and after, stream 59819 before, 59818 after; the
-     changes touch loss and held-text paths that these workloads do not use.
-2. Window invariant through the whole step (addendum item 2). Still to
-   prove: receiveUrgent (no receive fields), receiveData's primed filter
-   (sublist), takeFin (needs "RCV.NXT is not held" after receiveText's
-   drain, which needs the heldFin bound: heldFin = some f -> every held
-   position < f; add it to HeldWf), receiveFin, startSyn/negotiate (states
-   before ESTABLISHED have ready = [] and held = []; add that), flush and
-   returnToListen, and the maxRcvRight update in finishEffects (line about
-   2205): the right edge a queued or deferred segment advertises is at most
-   the buffer end RCV.NXT - ready + receiveCapacity at the time it was
-   rendered, and the buffer end only grows; this needs an invariant on
-   deferredSegments and on queued segments. Then window_fits/held_wf
-   preserved by step, and the same through EngineStep.
+     Design notes for it: the spec's `deliver` is its own event (`.deliver`),
+     not part of the receive step, so pass-through means the Window holds
+     the arrival's shared range as ready text until the user takes it. The
+     spec's ready text is a byte list and ReceiveMemory charges the
+     delivered payload by length; a shared range's backing is the whole
+     arrival buffer. So the spec change touches Effect.data's backing
+     (deliver, OwnedReceive.readyRange and delivered_range_bound, which now
+     states backing = length) and the receive memory charge. Settle the
+     backing choice (a Choice field or a backing kept with the ready text)
+     before writing Rust.
+2. (Done: see Done item 4.)
 3. Rust floor: retain, append and drain return normally under WindowFits
    and HeldWf (no index out of range, no overwrite of ready text). Positions
    are p + 2^32 on the receive side (RECEIVE_BASE).
@@ -131,3 +161,7 @@ DNS decision 6 (the draw slot) is not ours.
 - The engine is about 60 KB by value with the test parameters (the queues:
   IPQ IpOutputs, DEFER Segments, SENT entries, FX effects). The window is no
   longer inline.
+- The gather ring is send_capacity octets, allocated in new. Text cut from
+  it is copied out per transmission (one copy in, one copy per send).
+- Ranges::push's Err (gather ring full) is unreachable while the ranges
+  retain at most unsent + flight <= send_capacity; prove it with R.

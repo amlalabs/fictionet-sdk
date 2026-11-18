@@ -22,7 +22,7 @@ public import FictionetEngineTcp.Groups.rules_Tcp_finish_handshake
 public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
 public import FictionetEngineTcp.Groups.rules_AckNeed
 public import FictionetEngineTcp.Groups.rules_join
-public import FictionetEngineTcp.Groups.receive_Window_drop_from_loop
+public import FictionetEngineTcp.Groups.receive_Window_clear_from_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_acknowledgment
 public import FictionetEngineTcp.Groups.rules_AckAction
 public import FictionetEngineTcp.Groups.rules_Tcp_syn_awaited

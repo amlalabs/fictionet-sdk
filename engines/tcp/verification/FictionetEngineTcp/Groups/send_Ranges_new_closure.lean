@@ -95,7 +95,7 @@ def send.Ranges.new
   {B : Type _} (SLOTS : Std.Usize) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) :
+  B) (capacity : Std.Usize) :
   Result (send.Ranges B SLOTS)
   := do
   let a ←
@@ -103,6 +103,7 @@ def send.Ranges.new
       (send.Ranges.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOctets
       SLOTS coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst) ()
+  let v ← alloc.vec.from_elem core.clone.CloneU8 0#u8 capacity
   ok
     {
       slots := a,
@@ -110,7 +111,10 @@ def send.Ranges.new
       len := 0#usize,
       skip := 0#usize,
       base := 0#u64,
-      bytes := 0#u64
+      bytes := 0#u64,
+      gather := v,
+      gather_head := 0#usize,
+      gathered := 0#usize
     }
 
 end fictionet_engine_tcp

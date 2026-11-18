@@ -5,6 +5,13 @@
 //! above a gap are the set bits of `held`, at positions from `start +
 //! ready` on. Each position is held once: the first copy stays, as the
 //! spec's shared `retain` keeps it.
+//!
+//! `runs` counts the slots that begin a run of held positions: a set bit
+//! whose slot before it (slots wrap around) is clear. Between operations
+//! the slot of the next position is clear and nothing outside the held
+//! range is set, so this is the number of held runs, which SACK reporting
+//! reads (RFC 2018 section 4). Each operation recounts only the slots
+//! whose run status it can change.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -16,6 +23,7 @@ pub struct Window<const N: usize, const WORDS: usize> {
     bytes: Vec<u8>,
     held: Vec<u64>,
     held_count: u64,
+    runs: u64,
     start: u64,
     ready: u64,
 }
@@ -26,6 +34,7 @@ impl<const N: usize, const WORDS: usize> Window<N, WORDS> {
             bytes: vec![0; N],
             held: vec![0; WORDS],
             held_count: 0,
+            runs: 0,
             start: 0,
             ready: 0,
         }
@@ -39,6 +48,41 @@ impl<const N: usize, const WORDS: usize> Window<N, WORDS> {
     /// Octets held above a gap.
     pub fn held(&self) -> u64 {
         self.held_count
+    }
+
+    /// How many runs of held octets there are.
+    pub fn runs(&self) -> u64 {
+        self.runs
+    }
+
+    /// The last bit of the word before `word` (slots wrap around).
+    fn bit_before(&self, word: usize) -> u64 {
+        let before = if word == 0 { WORDS - 1 } else { word - 1 };
+        self.held[before] >> 63
+    }
+
+    /// How many of the slots of positions `[from, to)` begin a run: set,
+    /// with the slot before clear. The positions span at most `N` slots.
+    fn starts(&self, from: u64, to: u64) -> u64 {
+        let mut count = 0u64;
+        let mut at = from;
+        while at < to {
+            let slot = at % (N as u64);
+            let word = (slot / 64) as usize;
+            let offset = slot % 64;
+            let n = min64(64 - offset, to - at);
+            let bits = self.held[word];
+            let before = (bits << 1) | self.bit_before(word);
+            count += ones(bits & !before & mask(offset, n));
+            at += n;
+        }
+        count
+    }
+
+    /// The positions whose run status a change of the bits at `[low,
+    /// high)` can alter: those slots and the one after, at most `N`.
+    fn affected(low: u64, high: u64) -> u64 {
+        min64(high + 1, low + N as u64)
     }
 
     /// The position after the ready text.
@@ -62,6 +106,7 @@ impl<const N: usize, const WORDS: usize> Window<N, WORDS> {
                 i += 1;
             }
             self.held_count = 0;
+            self.runs = 0;
         }
     }
 
@@ -76,6 +121,15 @@ impl<const N: usize, const WORDS: usize> Window<N, WORDS> {
     /// positions `[low, high)`, each kept unless one is already held, the
     /// first `budget` new ones in order.
     pub fn retain(&mut self, data: &[u8], data_at: u64, low: u64, high: u64, budget: u64) {
+        let to = Self::affected(low, high);
+        let before = self.starts(low, to);
+        self.set_bits(data, data_at, low, high, budget);
+        let after = self.starts(low, to);
+        self.runs = self.runs - before + after;
+    }
+
+    /// `retain`'s copy and bit setting.
+    fn set_bits(&mut self, data: &[u8], data_at: u64, low: u64, high: u64, budget: u64) {
         let mut at = low;
         let mut left = budget;
         while (at < high) & (left > 0) {
@@ -131,6 +185,24 @@ impl<const N: usize, const WORDS: usize> Window<N, WORDS> {
     /// order from the next position, at most `fuel` of them. Returns how
     /// many.
     pub fn drain(&mut self, fuel: u64) -> u64 {
+        // The taken slots were one run, so only its first slot began a run;
+        // afterwards they are clear and only the slot after them can.
+        let at = self.next();
+        let before = self.starts(at, at + 1);
+        let taken = self.take_run(fuel);
+        if taken > 0 {
+            let after = if taken < N as u64 {
+                self.starts(at + taken, at + taken + 1)
+            } else {
+                0
+            };
+            self.runs = self.runs - before + after;
+        }
+        taken
+    }
+
+    /// `drain`'s taking of the run at the next position.
+    fn take_run(&mut self, fuel: u64) -> u64 {
         let mut taken = 0u64;
         while taken < fuel {
             let at = self.start + self.ready;
@@ -160,12 +232,22 @@ impl<const N: usize, const WORDS: usize> Window<N, WORDS> {
         if self.held_count == 0 {
             return;
         }
-        let mut at = if from < self.next() {
+        let low = if from < self.next() {
             self.next()
         } else {
             from
         };
         let end = self.start + N as u64;
+        let to = Self::affected(low, end);
+        let before = self.starts(low, to);
+        self.clear_from(low, end);
+        let after = self.starts(low, to);
+        self.runs = self.runs - before + after;
+    }
+
+    /// `drop_from`'s clearing of the bits at `[low, end)`.
+    fn clear_from(&mut self, low: u64, end: u64) {
+        let mut at = low;
         while at < end {
             let slot = at % (N as u64);
             let word = (slot / 64) as usize;
@@ -242,11 +324,28 @@ impl<const N: usize, const WORDS: usize> Window<N, WORDS> {
         if !self.holds(at) {
             return None;
         }
+        Some((self.run_start(at, floor), self.run_end(at, limit)))
+    }
+
+    /// The least position `left`, at least `floor`, with every position in
+    /// `[left, at)` held: a word at a time, from the highest clear bit
+    /// below `at`.
+    fn run_start(&self, at: u64, floor: u64) -> u64 {
         let mut left = at;
-        while (left > floor) && self.holds(left - 1) {
-            left -= 1;
+        while left > floor {
+            let last = left - 1;
+            let slot = last % (N as u64);
+            let word = (slot / 64) as usize;
+            let offset = slot % 64;
+            let n = min64(offset + 1, left - floor);
+            let clear = !self.held[word] & mask(offset + 1 - n, n);
+            if clear != 0 {
+                let high = 63 - clear.leading_zeros() as u64;
+                return left - (offset - high);
+            }
+            left -= n;
         }
-        Some((left, self.run_end(at, limit)))
+        left
     }
 }
 

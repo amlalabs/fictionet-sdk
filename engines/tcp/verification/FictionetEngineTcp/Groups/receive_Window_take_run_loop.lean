@@ -9,15 +9,16 @@ public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.send_mask
-public import FictionetEngineTcp.Groups.receive_trailing_zeros
-public import FictionetEngineTcp.Groups.receive_Window_impl_held
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.send_mask
+public import FictionetEngineTcp.Groups.receive_trailing_zeros
+public import FictionetEngineTcp.Groups.receive_Window_next
+public import FictionetEngineTcp.Groups.receive_Window_impl_held
 public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
 public import FictionetEngineTcp.Groups.rules_AckNeed
 public import FictionetEngineTcp.Groups.rules_Tcp_text_bounds
-public import FictionetEngineTcp.Groups.receive_Window_retain_loop0_loop0
+public import FictionetEngineTcp.Groups.receive_Window_bit_before
 public import FictionetEngineTcp.Groups.receive_Window_append
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,11 +37,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::drain]: loop 0:
-    Source: 'engines/tcp/src/receive.rs'
-    Visibility: public -/
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::take_run]: loop 0:
+    Source: 'engines/tcp/src/receive.rs' -/
 @[rust_loop]
-def receive.Window.drain_loop
+def receive.Window.take_run_loop
   {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
   (fuel : Std.U64) (taken : Std.U64) :
   Result (Std.U64 × (receive.Window N WORDS))
@@ -80,21 +80,48 @@ def receive.Window.drain_loop
         ok (taken1, { self with held := v, held_count := i10, ready := i11 })
       else
         let v := index_mut_back i9
-        receive.Window.drain_loop
+        receive.Window.take_run_loop
           { self with held := v, held_count := i10, ready := i11 } fuel taken1
   else ok (taken, self)
 partial_fixpoint
 
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::take_run]:
+    Source: 'engines/tcp/src/receive.rs' -/
+@[reducible]
+def receive.Window.take_run
+  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
+  (fuel : Std.U64) :
+  Result (Std.U64 × (receive.Window N WORDS))
+  := do
+  receive.Window.take_run_loop self fuel 0#u64
+
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::drain]:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
-@[reducible]
 def receive.Window.drain
   {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
   (fuel : Std.U64) :
   Result (Std.U64 × (receive.Window N WORDS))
   := do
-  receive.Window.drain_loop self fuel 0#u64
+  let «at» ← receive.Window.next self
+  let i ← «at» + 1#u64
+  let before ← receive.Window.starts self «at» i
+  let (taken, self1) ← receive.Window.take_run self fuel
+  if taken > 0#u64
+  then
+    let i1 ← lift (UScalar.cast .U64 N)
+    let after ←
+      if taken < i1
+      then
+        do
+        let i2 ← «at» + taken
+        let i3 ← i2 + 1#u64
+        receive.Window.starts self1 i2 i3
+      else ok 0#u64
+    let i2 ← self1.runs - before
+    let i3 ← i2 + after
+    ok (taken, { self1 with runs := i3 })
+  else ok (taken, self1)
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_text]:
     Source: 'engines/tcp/src/rules.rs' -/

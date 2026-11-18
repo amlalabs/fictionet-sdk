@@ -19,7 +19,7 @@ public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.send_SentRing_slot
-public import FictionetEngineTcp.Groups.receive_Window_holds
+public import FictionetEngineTcp.Groups.rules_Tcp_report_blocks_loop0
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
