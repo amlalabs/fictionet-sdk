@@ -95,7 +95,9 @@ theorem step_core {a' : Http3Engine.Connection} {e : Http3Engine.Event} (h : Cor
 named) means no step. -/
 theorem no_step {e : Http3Engine.Event} (none_ : ∀ a', ¬ Http3Engine.CoreStep c a e a')
     (notDrain : ∀ l u, e ≠ .drain l u)
-    (notReset : ∀ id err, e = .reset id err → ∀ r, a.streams id = some r → r.kind ≠ .request) :
+    (notReset : ∀ id err, e = .reset id err → ∀ r, a.streams id = some r → r.kind = .request →
+      c.role = .server → r.receivingOpen = true → Http3Engine.ProviderStreamId id →
+      Http3Engine.ProviderApplicationError err → Http3Engine.ProviderReceiveDirection c.role id → False) :
     ¬ ∃ a', Http3Engine.Step c a e a' := by
   rintro ⟨a', step⟩
   rcases step with ⟨_, _, mid, _, result, _, _⟩ | ⟨l, u, he, _⟩
@@ -105,8 +107,8 @@ theorem no_step {e : Http3Engine.Event} (none_ : ∀ a', ¬ Http3Engine.CoreStep
     | errorResponse _ _ _ _ _ _ _ v => exact none_ _ v
     | finalInsteadOfContinue _ _ _ _ _ _ _ v => exact none_ _ v
     | otherOversizedStatus _ _ _ _ _ _ _ v => exact none_ _ v
-    | cancelAfterReset id r err input _ found request =>
-      exact notReset id err input r found request
+    | cancelAfterReset id r err input server found request openHalf provider wire direction =>
+      exact notReset id err input r found request server openHalf provider wire direction
   · exact notDrain l u he
 
 /-- A closed connection has no step but a drain. -/
