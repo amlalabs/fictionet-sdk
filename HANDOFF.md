@@ -272,6 +272,15 @@ decoder also refines the original UTF-8 wire grammar.
   reaches the same endpoint and the JOSE projection gives its exact
   NumericDate rational. Successful JOSE snapshots also supply the
   independent structural derivation over the observed source-order tokens.
+- Commit `c70f40a199` passed the full private JSON and JOSE
+  `lake build --wfail` builds. The six JOSE and nine JSON Rust tests,
+  Clippy, rustfmt, Cargo docs, benchmark smoke tests, forced Aeneas
+  generation and the forced check passed again. Main gate record
+  `proto-jose-target/verify-runs/1795040333714579875.json` verifies that
+  commit in the assigned worktree with its private Aeneas library.
+  The JOSE codec and both RFC specification packages pass with empty
+  theorem and translation axiom lists. Cargo's generated lockfile delta
+  was restored.
 
 ## Theorems
 
