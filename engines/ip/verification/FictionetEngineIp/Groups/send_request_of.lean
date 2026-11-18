@@ -96,19 +96,19 @@ def send.Ip.refuse_first
   (self : engine.Ip B Q S F H) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  let o ← send.Ip.first_request bufferBufferInst self
-  match o with
-  | none => ok (false, self)
-  | some request =>
-    let freed ← send.Ip.first_charge bufferBufferInst self
-    let i ←
-      engine.output_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-        (engine.Output.Refused request)
-    let charge ← 1#u64 + i
-    let i1 ← fictionet_core.queue.Queue.impl.len self.received
-    if i1 >= Q
-    then ok (false, self)
-    else
+  let i ← fictionet_core.queue.Queue.impl.len self.received
+  if i >= Q
+  then ok (false, self)
+  else
+    let o ← send.Ip.first_request bufferBufferInst self
+    match o with
+    | none => ok (false, self)
+    | some request =>
+      let freed ← send.Ip.first_charge bufferBufferInst self
+      let i1 ←
+        engine.output_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+          (engine.Output.Refused request)
+      let charge ← 1#u64 + i1
       let b ← reassembly.Ip.fits_after bufferBufferInst self charge freed
       if b
       then
