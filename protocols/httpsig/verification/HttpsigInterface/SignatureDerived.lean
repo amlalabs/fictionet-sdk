@@ -75,6 +75,36 @@ private theorem write_visible_octets (value out : Slice U8) (visible : VisibleDe
   refine ⟨written, encoded, ?_, by simpa using count, by simpa using layout⟩
   simp [signature.value.write_derived, validate_derived_visible _ visible, try_ok, append]
 
+/-- A request-derived component selects either the target request or the
+    originating request of a response carrying the `req` parameter. -/
+inductive RequestComponentTarget (context : signature.Context) (flags : U8)
+    (request : signature.Request) : Prop where
+  | target (message : context.message = .Request request) (unqualified : flags &&& signature.REQ = 0#u8)
+  | originating (response : signature.Response) (message : context.message = .Response response)
+      (qualified : flags &&& signature.REQ ≠ 0#u8) (stored : response.request = some request)
+
+/-- The public component operation uses the selected request in either case. -/
+theorem component_writes_from_request (input : Slice U8) (component : signature.Component)
+    (context : signature.Context) (request : signature.Request)
+    (target : RequestComponentTarget context component.flags request)
+    (identifier argument : Slice U8)
+    (readId : signature.span input component.name = .ok identifier)
+    (readArgument : signature.span input component.argument = .ok argument)
+    (scratch : signature.Scratch) (out : Slice U8) :
+    signature.value.write_component input component context scratch out =
+      signature.value.write_request identifier argument component.flags request context scratch out := by
+  cases target with
+  | target message unqualified =>
+    simp [signature.value.write_component, readId, readArgument, message, lift, unqualified]
+  | originating response message qualified stored =>
+    have active : component.flags.val &&& signature.REQ.val ≠ 0 := by
+      intro zero
+      apply qualified
+      apply UScalar.eq_imp
+      simpa using zero
+    simp [signature.value.write_component, readId, readArgument, message, lift, active, stored]
+
+
 /-- These request-derived components copy their span verbatim after RFC
     validity checks. HTTP parsing supplies the span and its meaning. -/
 inductive DirectRequestValue (request : signature.Request) : signature.Derived → sf.Span → Prop where
@@ -87,11 +117,10 @@ inductive DirectRequestValue (request : signature.Request) : signature.Derived �
     supplied by the HTTP adapter. -/
 theorem direct_request_value_writes (input : Slice U8) (component : signature.Component)
     (context : signature.Context) (request : signature.Request)
-    (message : context.message = .Request request)
+    (target : RequestComponentTarget context component.flags request)
     (identifier argument value : Slice U8) (derived : signature.Derived) (span : sf.Span)
     (readId : signature.span input component.name = .ok identifier)
     (readArgument : signature.span input component.argument = .ok argument)
-    (noRelated : component.flags &&& signature.REQ = 0#u8)
     (classified : signature.derived identifier = .ok derived)
     (direct : DirectRequestValue request derived span)
     (readValue : sf.Span.of span context.bytes = .ok (.Ok value))
@@ -105,16 +134,17 @@ theorem direct_request_value_writes (input : Slice U8) (component : signature.Co
     cases direct <;>
       simp [signature.value.write_request, classified, readValue, try_ok, nonempty, emit]
   refine ⟨written, scratch, (fun s => s), encoded, ?_, count, layout, supplied⟩
-  simp [signature.value.write_component, readId, readArgument, message, lift, noRelated, requestWrite]
+  rw [component_writes_from_request input component context request target identifier argument
+    readId readArgument scratch out, requestWrite]
 
 /-- An empty target path contributes one slash. An encoded path contributes its
     original octets, including any percent escapes. -/
 theorem request_path_value_writes (input : Slice U8) (component : signature.Component)
-    (context : signature.Context) (request : signature.Request) (message : context.message = .Request request)
+    (context : signature.Context) (request : signature.Request)
+    (target : RequestComponentTarget context component.flags request)
     (identifier argument path : Slice U8)
     (readId : signature.span input component.name = .ok identifier)
     (readArgument : signature.span input component.argument = .ok argument)
-    (noRelated : component.flags &&& signature.REQ = 0#u8)
     (classified : signature.derived identifier = .ok .Path)
     (readPath : sf.Span.of request.path context.bytes = .ok (.Ok path))
     (visible : VisibleDerivedValue path.val) (capacity : SignatureScratchCapacity) :
@@ -128,8 +158,9 @@ theorem request_path_value_writes (input : Slice U8) (component : signature.Comp
       (emit : signature.value.write_path path out = .ok (.Ok written, encoded)) :
       signature.value.write_component input component context scratch out =
         .ok (.Ok written, scratch, (fun s => s), encoded) := by
-    simp [signature.value.write_component, readId, readArgument, message, lift, noRelated,
-      signature.value.write_request, classified, readPath, try_ok, emit]
+    rw [component_writes_from_request input component context request target identifier argument
+      readId readArgument scratch out]
+    simp [signature.value.write_request, classified, readPath, try_ok, emit]
   by_cases empty : path.val = []
   · rw [ite_eq_left empty] at room ⊢
     obtain ⟨written, encoded, run, count, layout⟩ :=
@@ -146,11 +177,11 @@ theorem request_path_value_writes (input : Slice U8) (component : signature.Comp
 /-- A present query keeps its encoded octets after the question mark. An
     absent query contributes just the question mark. -/
 theorem request_query_value_writes (input : Slice U8) (component : signature.Component)
-    (context : signature.Context) (request : signature.Request) (message : context.message = .Request request)
+    (context : signature.Context) (request : signature.Request)
+    (target : RequestComponentTarget context component.flags request)
     (identifier argument query : Slice U8)
     (readId : signature.span input component.name = .ok identifier)
     (readArgument : signature.span input component.argument = .ok argument)
-    (noRelated : component.flags &&& signature.REQ = 0#u8)
     (classified : signature.derived identifier = .ok .Query)
     (readQuery : sf.Span.of request.query context.bytes = .ok (.Ok query))
     (visible : VisibleDerivedValue query.val) (capacity : SignatureScratchCapacity) :
@@ -188,7 +219,8 @@ theorem request_query_value_writes (input : Slice U8) (component : signature.Com
     dsimp only [mark] at prefixRun
     simp [signature.value.write_request, classified, lift, prefixRun, try_ok, readQuery, opened, run, add]
   refine ⟨stop, scratch, (fun s => s), back encoded, ?_, ?_, output, supplied⟩
-  · simp [signature.value.write_component, readId, readArgument, message, lift, noRelated, requestWrite]
+  · rw [component_writes_from_request input component context request target identifier argument
+      readId readArgument scratch out, requestWrite]
   · simp only [List.length_cons]
     omega
 

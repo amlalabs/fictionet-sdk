@@ -105,11 +105,11 @@ theorem write_lowercase_refines (value out : Slice U8) (nonempty : value.val ≠
 
 /-- The scheme component uses the lowercase form of the HTTP-parsed span. -/
 theorem request_scheme_value_writes (input : Slice U8) (component : signature.Component)
-    (context : signature.Context) (request : signature.Request) (message : context.message = .Request request)
+    (context : signature.Context) (request : signature.Request)
+    (target : RequestComponentTarget context component.flags request)
     (identifier argument scheme : Slice U8)
     (readId : signature.span input component.name = .ok identifier)
     (readArgument : signature.span input component.argument = .ok argument)
-    (noRelated : component.flags &&& signature.REQ = 0#u8)
     (classified : signature.derived identifier = .ok .Scheme)
     (readScheme : sf.Span.of request.scheme context.bytes = .ok (.Ok scheme))
     (nonempty : scheme.val ≠ []) (visible : VisibleDerivedValue scheme.val)
@@ -119,7 +119,7 @@ theorem request_scheme_value_writes (input : Slice U8) (component : signature.Co
   obtain ⟨written, encoded, run, count, write⟩ :=
     write_lowercase_refines scheme out nonempty visible (by simpa using room)
   refine ⟨written, scratch, (fun s => s), encoded, ?_, by simpa using count, write, supplied⟩
-  simp [signature.value.write_component, readId, readArgument, message, lift, noRelated,
-    signature.value.write_request, classified, readScheme, try_ok, run]
+  rw [component_writes_from_request input component context request target identifier argument readId readArgument scratch out]
+  simp [signature.value.write_request, classified, readScheme, try_ok, run]
 
 end HttpsigInterface

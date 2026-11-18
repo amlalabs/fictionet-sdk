@@ -244,11 +244,11 @@ private theorem try_ok {α ε : Type} (value : α) :
 /-- The translated request component normalizes the selected authority and its
     scheme. Its byte output retains the source digits of a non-default port. -/
 theorem request_authority_value_writes (input : Slice U8) (component : signature.Component)
-    (context : signature.Context) (request : signature.Request) (message : context.message = .Request request)
+    (context : signature.Context) (request : signature.Request)
+    (target : RequestComponentTarget context component.flags request)
     (identifier argument authority scheme : Slice U8)
     (readId : signature.span input component.name = .ok identifier)
     (readArgument : signature.span input component.argument = .ok argument)
-    (noRelated : component.flags &&& signature.REQ = 0#u8)
     (classified : signature.derived identifier = .ok .Authority)
     (readAuthority : sf.Span.of request.authority context.bytes = .ok (.Ok authority))
     (readScheme : sf.Span.of request.scheme context.bytes = .ok (.Ok scheme))
@@ -261,8 +261,8 @@ theorem request_authority_value_writes (input : Slice U8) (component : signature
   obtain ⟨written, encoded, wrote, length, layout⟩ :=
     write_authority_refines authority scheme out nonempty visible (by simpa using room)
   refine ⟨written, scratch, (fun s => s), encoded, ?_, by simpa using length, layout, supplied⟩
-  simp [signature.value.write_component, readId, readArgument, message, lift, noRelated,
-    signature.value.write_request, classified, readAuthority, readScheme, try_ok, wrote]
+  rw [component_writes_from_request input component context request target identifier argument readId readArgument scratch out]
+  simp [signature.value.write_request, classified, readAuthority, readScheme, try_ok, wrote]
 
 -- [::A]:080 under HTTP, with brackets retained and the host lowercased.
 example : (authorityBeforeLowercase
