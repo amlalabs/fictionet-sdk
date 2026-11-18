@@ -61,3 +61,10 @@ package endToEnd where
 @[default_target] lean_lib H2EndToEnd
 @[default_target] lean_lib H2Recorder
 @[default_target] lean_lib EndToEndAll
+
+require sshProofs from "../../engines/ssh/verification"
+require protoSsh from "../../protocols/ssh/verification"
+
+@[default_target] lean_lib SshEndEngine
+@[default_target] lean_lib SshEndHistory
+@[default_target] lean_lib SshEndRelease
