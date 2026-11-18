@@ -358,6 +358,7 @@ theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config}
     exact after.same same
   case abortNegotiation => exact Inv.abort (by assumption)
   case invalidSelectedBinder => exact Inv.abort (by assumption)
+  case invalidSelectedBinderFlight => exact Inv.abort (by assumption)
   case share =>
     rename_i group _ _ member
     obtain ⟨known, closed, i, o, x, q, n, t, distinct, groups, sk⟩ := inv

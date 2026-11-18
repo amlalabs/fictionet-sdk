@@ -241,6 +241,8 @@ theorem StepL.serverHelloSent {w : Codec} {k : Crypto} {cfg : Config} {c d : Sta
         exact ⟨Or.inr rfl, by rw [committed_events, server, messageEvent_server], running,
           ⟨_, order⟩, checked, sent, encodable⟩
       | more _ _ _ _ _ _ _ _ _ _ _ _ rest => cases rest
+    | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort =>
+      exact absurd mem (notPeer _ abort.fromPeer)
 
 #print axioms StepL.serverHelloSent
 
@@ -581,6 +583,7 @@ theorem Step.answering {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {i 
       cases flight with
       | last _ _ _ order => exact ⟨running, (nextPhase_serverHello order).2.1⟩
       | more _ _ _ _ _ _ _ _ _ _ _ rest => cases rest
+    | invalidSelectedBinderFlight _ _ _ running _ _ phase => exact ⟨running, phase⟩
 
 /-- Spec done check 2, the binding clause of the ServerHello case of
 `Tls.SentHandshakeEventOk` (RFC 8446 sections 4.1.2, 4.2.10, 4.2.11.1,

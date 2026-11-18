@@ -131,6 +131,7 @@ theorem Generated.step {w : Codec} {k : Crypto} {cfg : Config}
     exact (g.localFlight flight).same same
   case abortNegotiation => exact Generated.abort (by assumption)
   case invalidSelectedBinder => exact Generated.abort (by assumption)
+  case invalidSelectedBinderFlight => exact Generated.abort (by assumption)
   case share =>
     intro p inShares
     rcases List.mem_append.mp inShares with kept | new

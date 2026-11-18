@@ -303,6 +303,16 @@ inductive StepL (w : Codec) (k : Crypto) (cfg : Config) :
       ¬ SelectedBinder w k cfg c.nowMs c (helloOf c) sh →
       AbortL w k cfg c 51 d effects obs →
       StepL w k cfg c (.send (.serverHello sh)) d effects obs
+  | invalidSelectedBinderFlight (c d : State) (sh : ServerHello) (effects : List Effect)
+      (obs : List Obs) :
+      c.failed = false → c.writeClosed = false → cfg.side = .server →
+      c.phase = .answerHello → sh.random ≠ w.retryRandom →
+      (selectedIndex w sh).isSome →
+      Good (commonHelloChecks w k c sh ++ ServerChecks w k cfg c sh) →
+      SenderChecks w k cfg c.nowMs c .server (.serverHello sh) →
+      ¬ SelectedBinder w k cfg c.nowMs c (helloOf c) sh →
+      AbortL w k cfg c 51 d effects obs →
+      StepL w k cfg c (.sendFlight [.serverHello sh]) d effects obs
   | share (c : State) (group : UInt16) :
       c.failed = false → c.phase = .start ∨ c.phase = .retryHello ∨ c.phase = .answerHello →
       group ∈ cfg.groups →
@@ -528,6 +538,7 @@ theorem StepL.step {c d : State} {input : Input} {effects : List Effect} {obs : 
     | (apply Step.sendFlight <;> first | assumption | exact LocalFlightL.flight ‹_›)
     | (apply Step.abortNegotiation <;> premises)
     | (apply Step.invalidSelectedBinder <;> premises)
+    | (apply Step.invalidSelectedBinderFlight <;> premises)
     | (apply Step.share <;> assumption)
     | (apply Step.application <;> assumption)
     | (apply Step.earlyApplication <;> assumption)
@@ -565,6 +576,10 @@ theorem Step.label {c d : State} {input : Input} {effects : List Effect}
     rename_i abort
     obtain ⟨_, abort⟩ := abort.label
     apply Exists.intro; (apply StepL.invalidSelectedBinder <;> assumption)
+  case invalidSelectedBinderFlight =>
+    rename_i abort
+    obtain ⟨_, abort⟩ := abort.label
+    apply Exists.intro; (apply StepL.invalidSelectedBinderFlight <;> assumption)
   case internalFailure =>
     rename_i abort
     obtain ⟨_, abort⟩ := abort.label
@@ -3621,7 +3636,8 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
     cases f
   | abortNegotiation d a effects obs running allowed abort =>
     exact abort.agreeAt agree running (localAbort_code allowed) (failed_secrets_of_abort abort)
-  | invalidSelectedBinder d sh effects obs running _ _ _ _ _ _ _ _ abort =>
+  | invalidSelectedBinder d sh effects obs running _ _ _ _ _ _ _ _ abort
+  | invalidSelectedBinderFlight d sh effects obs running _ _ _ _ _ _ _ _ abort =>
     exact abort.agreeAt agree running (by decide) (failed_secrets_of_abort abort)
   | share group running _ _ =>
     exact agree.otherFields ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

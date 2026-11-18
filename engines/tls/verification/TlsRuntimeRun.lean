@@ -205,6 +205,7 @@ theorem StepL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {
     rw [this, flight.notFailed, running] at failed; cases failed
   | abortNegotiation _ _ _ _ _ _ abort => exact abort.serverSide
   | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
+  | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
   | internalFailure _ _ _ _ abort => exact abort.serverSide
   | tick =>
     intro o mem
