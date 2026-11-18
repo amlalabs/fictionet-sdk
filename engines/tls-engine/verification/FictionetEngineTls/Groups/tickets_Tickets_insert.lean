@@ -29,37 +29,40 @@ namespace fictionet_engine_tls
 def tickets.Tickets.insert
   {T : Type _} {N : Std.Usize} (self : tickets.Tickets T N) (ticket : T)
   (lifetime : tickets.Lifetime) :
-  Result ((core.result.Result Unit T) × (tickets.Tickets T N))
+  Result ((core.result.Result Bool T) × (tickets.Tickets T N))
   := do
-  let (r, t) ← fictionet_core.table.Table.insert self.rows () ticket
-  match r with
-  | core.result.Result.Ok row =>
-    let o ← tickets.Lifetime.deadline lifetime
-    match o with
-    | none =>
-      let a ← Array.update self.order self.len row
-      let i ← self.len + 1#usize
-      ok (core.result.Result.Ok (),
-        { self with rows := t, order := a, len := i })
-    | some time =>
-      let (r1, tt) ←
-        fictionet_core.timers.TimerTable.arm self.deadlines row time
-      match r1 with
-      | core.result.Result.Ok _ =>
+  if lifetime.ticket_lifetime_s = 0#u32
+  then ok (core.result.Result.Ok false, self)
+  else
+    let (r, t) ← fictionet_core.table.Table.insert self.rows () ticket
+    match r with
+    | core.result.Result.Ok row =>
+      let o ← tickets.Lifetime.deadline lifetime
+      match o with
+      | none =>
         let a ← Array.update self.order self.len row
         let i ← self.len + 1#usize
-        ok (core.result.Result.Ok (),
-          { rows := t, deadlines := tt, order := a, len := i })
-      | core.result.Result.Err _ =>
-        let (o1, t1) ← fictionet_core.table.Table.remove t row
-        match o1 with
-        | none => fail panic
-        | some p =>
-          let (_, ticket1) := p
-          ok (core.result.Result.Err ticket1,
-            { self with rows := t1, deadlines := tt })
-  | core.result.Result.Err p =>
-    let (_, ticket1) := p
-    ok (core.result.Result.Err ticket1, { self with rows := t })
+        ok (core.result.Result.Ok true,
+          { self with rows := t, order := a, len := i })
+      | some time =>
+        let (r1, tt) ←
+          fictionet_core.timers.TimerTable.arm self.deadlines row time
+        match r1 with
+        | core.result.Result.Ok _ =>
+          let a ← Array.update self.order self.len row
+          let i ← self.len + 1#usize
+          ok (core.result.Result.Ok true,
+            { rows := t, deadlines := tt, order := a, len := i })
+        | core.result.Result.Err _ =>
+          let (o1, t1) ← fictionet_core.table.Table.remove t row
+          match o1 with
+          | none => fail panic
+          | some p =>
+            let (_, ticket1) := p
+            ok (core.result.Result.Err ticket1,
+              { self with rows := t1, deadlines := tt })
+    | core.result.Result.Err p =>
+      let (_, ticket1) := p
+      ok (core.result.Result.Err ticket1, { self with rows := t })
 
 end fictionet_engine_tls

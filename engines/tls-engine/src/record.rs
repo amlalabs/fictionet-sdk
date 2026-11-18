@@ -49,6 +49,8 @@ pub fn decode(wire: &[u8]) -> Result<Header, FrameError> {
 /// buffer intact, so the receiver can try a different traffic key when the
 /// early-data rules permit it.
 pub trait Aead {
+    const EXPANSION: usize;
+
     fn seal(&self, nonce: &[u8; NONCE], wire: &mut [u8], inner: usize);
     fn open(&self, nonce: &[u8; NONCE], wire: &mut [u8], inner: usize) -> bool;
 }
@@ -89,12 +91,8 @@ pub struct Traffic<A> {
 }
 
 impl<A: Aead> Traffic<A> {
-    pub fn new(
-        aead: A,
-        iv: [u8; NONCE],
-        expansion: usize,
-        write_limit: UsageLimit,
-    ) -> Option<Self> {
+    pub fn new(aead: A, iv: [u8; NONCE], write_limit: UsageLimit) -> Option<Self> {
+        let expansion = A::EXPANSION;
         if expansion > EXPANSION_LIMIT {
             return None;
         }
@@ -167,7 +165,8 @@ impl<A: Aead> Traffic<A> {
         write_header(wire, 23, 0x0303, inner + self.expansion);
         wire[HEADER + content] = kind;
         zero(wire, HEADER + content + 1, HEADER + inner);
-        self.aead.seal(&nonce(&self.iv, self.sequence), wire, inner);
+        self.aead
+            .seal(&nonce(&self.iv, self.sequence), &mut wire[..total], inner);
         self.advance();
         Ok(total)
     }

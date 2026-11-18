@@ -23,6 +23,20 @@ fn deadlines_include_the_last_valid_millisecond() {
 }
 
 #[test]
+fn zero_lifetime_consumes_neither_slot_nor_timer() {
+    let mut tickets = Tickets::<_, 1>::new();
+    let discard = lifetime(100, 0, 100, 10_000);
+    let retain = lifetime(100, 1, 100, 10_000);
+    assert_eq!(tickets.insert(1, &discard), Ok(false));
+    assert_eq!(tickets.get(0), None);
+    assert_eq!(tickets.next_expiry(), None);
+    assert_eq!(tickets.insert(2, &retain), Ok(true));
+    assert_eq!(tickets.insert(3, &discard), Ok(false));
+    assert_eq!(tickets.get(0), Some(&2));
+    assert_eq!(tickets.next_expiry(), Some(Time(1101)));
+}
+
+#[test]
 fn tick_expires_tickets_and_slot_reuse_preserves_order() {
     let mut tickets = Tickets::<_, 3>::new();
     tickets.insert(1, &lifetime(0, 3, 0, 10_000)).unwrap();

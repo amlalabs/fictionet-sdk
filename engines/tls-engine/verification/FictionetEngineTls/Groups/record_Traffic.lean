@@ -37,10 +37,10 @@ structure record.Traffic (A : Type _) where
     Visibility: public -/
 def record.Traffic.new
   {A : Type _} (AeadInst : record.Aead A) (aead : A)
-  (iv : Array Std.U8 12#usize) (expansion : Std.Usize)
-  (write_limit : record.UsageLimit) :
+  (iv : Array Std.U8 12#usize) (write_limit : record.UsageLimit) :
   Result (Option (record.Traffic A))
   := do
+  let expansion ← AeadInst.EXPANSION
   if expansion > record.EXPANSION_LIMIT
   then ok none
   else

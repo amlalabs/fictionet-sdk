@@ -6,6 +6,13 @@ open fictionet_engine_tls.tickets
 
 namespace TlsRust.TicketProofs
 
+/-- RFC 8446 section 4.6.1. A zero-lifetime ticket never reaches the table
+or reserves a timer, including when there is no room for another ticket. -/
+theorem insert_discards_zero {T : Type} {N : Usize} (cache : Tickets T N)
+    (ticket : T) (life : Lifetime) (zero : life.ticket_lifetime_s = 0#u32) :
+    Tickets.insert cache ticket life = ok (.Ok false, cache) := by
+  simp [Tickets.insert, zero]
+
 def fresh (life : Lifetime) (now : Nat) : Prop :=
   now - life.issued_at_ms.val ≤ min life.ticket_lifetime_s.val 604800 * 1000 ∧
     now - life.authenticated_at_ms.val ≤ life.material_lifetime_ms.val
