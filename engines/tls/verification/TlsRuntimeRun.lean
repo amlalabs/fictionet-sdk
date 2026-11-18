@@ -75,6 +75,7 @@ def clientPolicy (w : Codec) (cfg : Config) (head : Option ClientHello) : Tls.Cl
   fns := fun h => ⟨fun _ => List.replicate h.length 0, fun _ _ => List.replicate h.length 0,
     fun _ _ _ n => List.replicate n 0⟩
   fnsValid := fun h => ⟨fun _ => by simp, fun _ _ => by simp, fun _ _ _ _ _ => by simp⟩
+  transport := cfg.transport
 
 /-! ## The first ClientHello's offer survives failure -/
 

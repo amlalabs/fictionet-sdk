@@ -137,8 +137,144 @@ theorem close_untracked {sp : Space} {n b : Nat} {hdr : Header} {fr : List Frame
     rcases retiring with e | e <;> rw [e] <;> simp
   exact untracked_send h (by simp [Tracked, notLive])
 
+/-- The row `recordSend` adds for a tracked packet. -/
+theorem record_send_new (s : Machine) (sp : Space) (number bytes : Nat) (header : Header)
+    (frames : List Frame) (tracked : Tracked s frames = true) :
+    (recordSend s sp number bytes header frames).sent sp number =
+      some ⟨bytes, s.now, s.generation, s.pathEpoch, frames, false, false, header.address⟩ := by
+  simp only [recordSend, tracked, ↓reduceIte]
+  split
+  · rename_i client
+    have ne : sp ≠ .initial := by rw [client.2]; decide
+    simp [QuicConnSpec.discard, setAt_other _ _ _ _ ne, setAt_same]
+  · simp [setAt_same]
+
+/-- An outstanding row after a step was the same outstanding row before, or is
+the new row of a tracked packet the step sends. -/
+theorem step_held {k : Space × Nat} {rec : Sent} (h : Step s ev out t)
+    (at_ : t.sent k.1 k.2 = some rec) (unacked : rec.acknowledged = false)
+    (unlost : rec.lost = false) :
+    s.sent k.1 k.2 = some rec ∨
+      ∃ bytes header frames, ev = .send k.1 k.2 bytes header frames ∧
+        Tracked s frames = true ∧ rec.frames = frames := by
+  rcases step_sent h k.1 k.2 with same | gone | rfl | rfl | ⟨⟨bytes, header, frames, rfl⟩, -⟩
+  · exact .inl (same ▸ at_)
+  · rw [gone] at at_; cases at_
+  · cases h with
+    | acked =>
+      rw [acknowledge_sent] at at_
+      simp only [setAt_same, Option.some.injEq] at at_
+      subst at_
+      simp at unacked
+  · cases h with
+    | lost =>
+      rw [lose_sent] at at_
+      simp only [setAt_same, Option.some.injEq] at at_
+      subst at_
+      simp at unlost
+  · cases h with
+    | send =>
+      rcases record_send_row _ _ _ _ _ _ _ _ _ at_ with old | ⟨tracked, frames⟩
+      · exact .inl old
+      · exact .inr ⟨bytes, header, _, rfl, tracked, frames⟩
+    | exhaust => exact .inl at_
+    | keysExhausted => exact .inl at_
+
+/-- Room for an ack-eliciting packet, or an outstanding ack-eliciting packet. -/
+def RoomOrEliciting (s : Machine) : Prop :=
+  AtMost (SentHeld s) (s.config.sentLimit - 1) ∨
+    ∃ (k : Space × Nat) (rec : Sent), s.sent k.1 k.2 = some rec ∧ rec.acknowledged = false ∧ rec.lost = false ∧
+      rec.frames.any Eliciting = true
+
+theorem step_room_or_eliciting (r : Reachable s) (h : Step s ev out t)
+    (inv : RoomOrEliciting s) : RoomOrEliciting t := by
+  have config := step_config h
+  have all := reachable_sent_held r
+  have two : 2 ≤ s.config.sentLimit :=
+    (reachable_bounded r).receive.valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  unfold RoomOrEliciting
+  rw [config]
+  by_cases fresh : ∃ (k : Space × Nat) (rec : Sent), t.sent k.1 k.2 = some rec ∧ rec.acknowledged = false ∧
+      rec.lost = false ∧ s.sent k.1 k.2 ≠ some rec
+  · -- The step sends a tracked packet: `room` applies.
+    obtain ⟨k, rec, at_, unacked, unlost, notOld⟩ := fresh
+    obtain ⟨bytes, header, frames, rfl, tracked, recFrames⟩ :=
+      (step_held h at_ unacked unlost).resolve_left notOld
+    have both := tracked
+    simp only [Tracked, Bool.and_eq_true, decide_eq_true_eq] at both
+    have room : AtMost (SentHeld s)
+        (s.config.sentLimit - (if frames.any Eliciting then 1 else 2)) := by
+      match h with
+      | .send (room := room) .. => exact room both.1 both.2
+      | .exhaust .. => exact absurd at_ notOld
+      | .keysExhausted .. => exact absurd at_ notOld
+    by_cases eliciting : frames.any Eliciting = true
+    · exact .inr ⟨k, rec, at_, unacked, unlost, recFrames ▸ eliciting⟩
+    · left
+      simp only [eliciting, Bool.false_eq_true, ↓reduceIte] at room
+      have more := AtMost.insert (x := k) (Q := SentHeld t) (fun x ⟨rx, atx, ax, lx⟩ => by
+        rcases step_held h atx ax lx with old | ⟨_, _, _, e, _, _⟩
+        · exact .inl ⟨rx, old, ax, lx⟩
+        · simp only [Event.send.injEq] at e
+          exact .inr (Prod.ext e.1.symm e.2.1.symm)) room
+      exact AtMost.le (by omega) more
+  · -- No new outstanding row: every outstanding row was there before, unchanged.
+    have back : ∀ (x : Space × Nat) (rx : Sent), t.sent x.1 x.2 = some rx → rx.acknowledged = false → rx.lost = false →
+        s.sent x.1 x.2 = some rx := fun x rx atx ax lx => by
+      exact Classical.byContradiction fun notOld =>
+        fresh ⟨x, rx, atx, ax, lx, notOld⟩
+    rcases inv with room | ⟨k, rec, at_, unacked, unlost, eliciting⟩
+    · exact .inl (AtMost.mono (fun x ⟨rx, atx, ax, lx⟩ => ⟨rx, back x rx atx ax lx, ax, lx⟩) room)
+    · by_cases kept : SentHeld t k
+      · obtain ⟨rk, atk, ak, lk⟩ := kept
+        have := back k rk atk ak lk
+        rw [at_] at this
+        cases this
+        exact .inr ⟨k, rec, atk, unacked, unlost, eliciting⟩
+      · exact .inl (AtMost.remove all ⟨rec, at_, unacked, unlost⟩ (fun x ⟨rx, atx, ax, lx⟩ =>
+          ⟨⟨rx, back x rx atx ax lx, ax, lx⟩, fun e => kept (e ▸ ⟨rx, atx, ax, lx⟩)⟩))
+
+/-- RFC 9002 sections 2 and 6.2: in every reachable state there is room for an
+ack-eliciting packet, or an ack-eliciting packet is outstanding, so a PTO is
+armed. ACK-only packets, which take no row, cannot fill the table. -/
+theorem room_or_eliciting (r : Reachable s) :
+    AtMost (SentHeld s) (s.config.sentLimit - 1) ∨
+      ∃ (k : Space × Nat) (rec : Sent), s.sent k.1 k.2 = some rec ∧ rec.acknowledged = false ∧ rec.lost = false ∧
+        rec.frames.any Eliciting = true := by
+  induction r with
+  | start => exact .inl (AtMost.le (Nat.zero_le _) (AtMost.none (fun k ⟨_, at_, _⟩ => by
+      simp [initial] at at_)))
+  | step reach step ih => exact step_room_or_eliciting reach step ih
+
+/-- An ACK-only send does not read the sent table: the same send is a step from
+any state that differs only in its table, provided the client's first-Initial
+condition (`Step.send`'s `firstCrypto`, the one premise that reads the table)
+is the same in both. -/
+theorem ack_send_ignores_table {sp : Space} {n b : Nat} {hdr : Header} {fr : List Frame}
+    (h : Step s (.send sp n b hdr fr) out t) (pure : CountsInFlight fr = false)
+    (table : Space → Nat → Option Sent)
+    (firstSame : s.role = .client → sp = .initial →
+      ((∀ k, table .initial k = none) ↔ (∀ k, s.sent .initial k = none))) :
+    ∃ out' t', Step { s with sent := table } (.send sp n b hdr fr) out' t' := by
+  match h with
+  | .send sending keys reserve applicationReady fresh usable nonempty version negotiated
+      framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly
+      ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
+      _ responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit =>
+    exact ⟨_, _, .send sending keys reserve applicationReady fresh usable nonempty version
+      negotiated framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop
+      ackOnly ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate
+      challengeRoom (fun _ inFlight => absurd inFlight (by simp [InFlight, pure]))
+      responseCount doneFirst
+      (fun client initial none live => firstCrypto client initial ((firstSame client initial).mp none) live)
+      lastShort onePerLevel sameId packetSize permit⟩
+  | .exhaust live exhausted => exact ⟨_, _, .exhaust live exhausted⟩
+  | .keysExhausted retained spent => exact ⟨_, _, .keysExhausted retained spent⟩
+
 #print axioms sent_in_flight
 #print axioms ack_only_untracked
 #print axioms close_untracked
+#print axioms room_or_eliciting
+#print axioms ack_send_ignores_table
 
 end QuicConnSpec

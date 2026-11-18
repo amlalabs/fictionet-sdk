@@ -97,6 +97,7 @@ def answerPolicy (w : Codec) (k : Crypto) (cfg : Config) (services : RecordServi
     (ageCheck w cfg c.nowMs (helloOf c))).toList
   earlyTicketSource t age suite alpn cert h := ⟨age, by simp only [h]⟩
   recognizesName n := cfg.serverName = [] ∨ n = cfg.serverName
+  transport := cfg.transport
 
 /-- RFC 8446 section 4.2.11.2: the engine's binder for a PSK is the value
 the protocol fixes under the engine's server policy, before or after a

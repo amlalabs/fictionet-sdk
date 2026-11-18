@@ -42,6 +42,10 @@ package quicConnectionProofs where
 -- RFC 9002 sections 2 and 7: which sent packets get a row.
 @[default_target] lean_lib QuicConnTracked
 
+-- RFC 9002 sections 2, 6.2.4 and 7; RFC 9000 section 10.2.1: runs with a full
+-- table, a close at the limit, and ACK-only packets that take no row.
+@[default_target] lean_lib QuicConnTrackedWitness
+
 -- Spec done check 5: the work bound.
 @[default_target] lean_lib QuicConnWork
 

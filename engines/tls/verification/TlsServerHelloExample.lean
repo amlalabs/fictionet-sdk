@@ -24,7 +24,7 @@ attribute [local simp] crypto info clientHello Tls.ClientHello.exts Tls.ServerHe
 attribute [local simp] retryCodec retryExtension extension findExt Has ExtIs sigs certSigs
   offered grouped modes
 attribute [local simp] Tls.HashAlg.length Tls.suiteHash
-attribute [local simp] goodNil goodCons handshakeChecks messageChecks commonHelloChecks
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt commonHelloChecks
   ServerChecks extChecks extTypes placements interpreted Responses nextPhase SenderChecks
   selectedIndex selectedShare selectedPsk SelectedBinder recordChecks contentChecks
   boundaryMessage
@@ -251,9 +251,12 @@ theorem helloRun_helloReplyOk :
   have input : r.inputs 2 = .send (.serverHello serverReply) := congrArg (fun x => x.inputs 2) hr
   have noIndex : selectedIndex retryCodec serverReply = none := by
     simp +decide
-  exact ⟨r, hr, input, r.helloReplyOk limits (Or.inl input)
-    (by simp +decide)
-    (fun i h => by rw [noIndex] at h; cases h)⟩
+  have reply := r.helloReplyOk limits (Or.inl input) (by simp +decide)
+    (fun i h => by rw [noIndex] at h; cases h)
+  have stream : minimalEncryptedExtensions serverConfig = [] := by
+    simp [minimalEncryptedExtensions, serverConfig, config]
+  rw [stream] at reply
+  exact ⟨r, hr, input, reply⟩
 
 #print axioms helloRun_helloReplyOk
 

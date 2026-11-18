@@ -215,7 +215,7 @@ theorem badHelloChecks :
     rw [offeredDecodes] at dec
     cases dec
     rfl
-  · refine ⟨by simp [badHello], ?_, by simp [badStart, goodNil]⟩
+  · refine ⟨by simp [badHello], ?_, by simp [badStart, goodNil, goodCons, quicChecks, serverConfig, config]⟩
     intro ns h
     obtain ⟨d, f, _⟩ := h
     simp [badHello] at f
