@@ -293,16 +293,18 @@ def finishWrite (ep : Side) (id : Nat) : Program Unit := do
 
 /-! ## The HTTP/2 endpoints -/
 
-/-- One accepted engine step other than `drainWire`. -/
+/-- One accepted engine step other than `drainWire` and `drainEvent`. -/
 def submit (ep : Side) (id : Nat) (input : Http2Spec.Interface.Input) : Program Unit := do
   let w ← get
   let mo := w.apps ep id
   if notWire : input ≠ .drainWire then
-    match checked : stepChecked mo input with
-    | none => failure
-    | some (accepted, next) =>
-      guard accepted
-      set (w.app ep id (.step input accepted) next ⟨notWire, step_of_checked checked⟩)
+    if notEvent : input ≠ .drainEvent then
+      match checked : stepChecked mo input with
+      | none => failure
+      | some (accepted, next) =>
+        guard accepted
+        set (w.app ep id (.step input accepted) next ⟨notWire, notEvent, step_of_checked checked⟩)
+    else failure
   else failure
 
 /-- Poll and drain the wire queue until it is idle or closes the transport. -/
@@ -342,20 +344,26 @@ def feed (ep : Side) (id : Nat) (bs : Bytes) : Nat → Program Unit
         submit ep id input
         feed ep id (bs.drop used) n
 
-/-- The application reads and drains every queued notice. -/
+/-- The application takes every queued notice, each with the drain that
+removes it. -/
 def notices (ep : Side) (id : Nat) : Nat → Program (List Notice)
   | 0 => failure
   | n + 1 => do
     let w ← get
     let mo := w.apps ep id
-    let next := model.event mo
-    set (w.app ep id (.event next) mo ⟨rfl, rfl⟩)
-    match next with
-    | none => return []
-    | some e => do
-      submit ep id .drainEvent
-      let rest ← notices ep id n
-      return e :: rest
+    match next : model.event mo with
+    | none =>
+      set (w.app ep id (.event none) mo ⟨next, rfl⟩)
+      return []
+    | some e =>
+      match checked : stepChecked mo .drainEvent with
+      | none => failure
+      | some (accepted, after) =>
+        if taken : accepted = true then
+          set (w.app ep id (.event (some e)) after ⟨next, taken ▸ step_of_checked checked⟩)
+          let rest ← notices ep id n
+          return e :: rest
+        else failure
 
 /-- Everything `ep` has to write crosses to the peer, which reads all of it. -/
 def send (ep : Side) (id ident : Nat) : Program (Bytes × Bool) := do
