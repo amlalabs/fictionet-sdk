@@ -49,6 +49,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 10.2.1 | Closing retains routing and output obligation; keyless or unvalidated output remains amplification limited | `closingWith`, `CanSend`, `Operation.closingPacket`, `Operation.network` |
 | 9000 10.2.2 | Draining emits no packets and does not resurrect ordinary traffic | `drained`, `Operation.peerClose`, `Operation.network`, `NoticeValid` |
 | 9000 10.2.3 | Type 0x1d close only in 0-RTT and 1-RTT; in Initial or Handshake replaced by a type 0x1c close (APPLICATION_ERROR, or a section 11 generic error) with an empty reason | `ContainsCloseReason` |
+| 9001 8.1, 8.2 | missing_extension and no_application_protocol closes keep their codes; no generic substitute | `ContainsClose`, `mandatory_close_exact` |
 | 9000 10.3, 11 | Never reset an associated connection; stateful fatal errors request close | `unrouted`, `Operation.retainReset`, `Operation.resetOutput`, `closing`, `RefusalResponse` |
 | 9000 10.3 | Reset short header and below three times trigger | `Operation.resetPull`, `Operation.resetOutput`, `Crypto.resetPrefix`, `resetBytes` |
 | 9000 10.3.1 | Check reset when unmatched or first packet fails; match either header form and drain | `resetHit`, `resetAll`, `Operation.failedReset`, `Operation.reset` |
@@ -1108,12 +1109,29 @@ def TransportError.code : TransportError → Nat
   | .versionNegotiationError => 17
 
 /- RFC 9000 10.2 and 19.19: a concrete CONNECTION_CLOSE in the protected
-payload, with its matching transport error. Encryption/encoding is the port's. -/
+payload, with its matching transport error. Encryption/encoding is the port's.
+Section 11 lets a generic PROTOCOL_VIOLATION or INTERNAL_ERROR stand in, except
+for the two codes RFC 9001 fixes: missing_extension "MUST" close with 0x016d
+(section 8.2) and no_application_protocol with 0x0178 (section 8.1), as the
+connection's `CloseFrame` also requires. -/
 def ContainsClose (port : ConnectionPort) (d : Datagram) (error : TransportError) : Prop :=
   ∃ p ∈ d.packets, ∃ frames, port.payload p = some frames ∧
     ∃ frameType reason, (Frame.connectionCloseQuic error.code frameType reason ∈ frames ∨
-      Frame.connectionCloseQuic TransportError.protocolViolation.code frameType reason ∈ frames ∨
-      Frame.connectionCloseQuic TransportError.internalError.code frameType reason ∈ frames)
+      (error ≠ .cryptoError 109 ∧ error ≠ .cryptoError 120 ∧
+        (Frame.connectionCloseQuic TransportError.protocolViolation.code frameType reason ∈ frames ∨
+          Frame.connectionCloseQuic TransportError.internalError.code frameType reason ∈ frames)))
+
+/-- RFC 9001 sections 8.1 and 8.2 (review Q2-7): a close for missing_extension or
+no_application_protocol carries exactly that code. -/
+theorem mandatory_close_exact (port : ConnectionPort) (d : Datagram) (alert : Nat)
+    (fixed : alert = 109 ∨ alert = 120) (h : ContainsClose port d (.cryptoError alert)) :
+    ∃ p ∈ d.packets, ∃ frames, port.payload p = some frames ∧
+      ∃ frameType reason, Frame.connectionCloseQuic (256 + alert) frameType reason ∈ frames := by
+  obtain ⟨p, mem, frames, payload, frameType, reason, exact_ | ⟨n109, n120, _⟩⟩ := h
+  · exact ⟨p, mem, frames, payload, frameType, reason, exact_⟩
+  · rcases fixed with rfl | rfl
+    · exact absurd rfl n109
+    · exact absurd rfl n120
 
 
 /- RFC 9000 10.2 and 10.2.3: application errors use CONNECTION_CLOSE_APP
@@ -2363,6 +2381,8 @@ theorem reset_emission_unassociated
 #print axioms draining_keeps_ids
 #print axioms authenticated_no_restart
 #print axioms retried_no_retry
+#print axioms oversized_not_request
+#print axioms mandatory_close_exact
 
 /-! ## RFC examples and rejected runs -/
 
