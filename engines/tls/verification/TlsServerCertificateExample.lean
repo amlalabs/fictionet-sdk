@@ -31,7 +31,7 @@ attribute [local simp] crypto info clientHello Tls.ClientHello.exts Tls.ServerHe
 attribute [local simp] retryCodec retryExtension extension findExt Has ExtIs sigs certSigs
   offered grouped modes
 attribute [local simp] Tls.HashAlg.length Tls.suiteHash
-attribute [local simp] goodNil goodCons handshakeChecks messageChecks commonHelloChecks
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt commonHelloChecks
   ServerChecks extChecks extTypes placements interpreted Responses nextPhase SenderChecks
   selectedIndex selectedShare selectedPsk SelectedBinder recordChecks contentChecks
   boundaryMessage
