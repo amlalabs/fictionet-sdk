@@ -492,7 +492,9 @@ theorem lease_bound (enc : Dhcp.Interface.Encoder) :
       (impl enc).step exampleEntropy st9 .drain =
         (.output (some (.announceAddress offered h')), st10) ∧
       (impl enc).Reachable exampleClient exampleEntropy st10 ∧ (impl enc).view st10 = w10 ∧
-      w10.phase = .bound ∧ w10.lease = some x7.lease ∧ w10.outputs = [] := by
+      w10.phase = .bound ∧ w10.lease = some x7.lease ∧ w10.outputs = [] ∧
+      ∃ s10 acts os, st10 = some s10 ∧
+        Reached Examples.readSlice exampleClient exampleEntropy s10 w10 acts os := by
   have hs := (Examples.example_supported enc).2
   obtain ⟨-, -, -, st4, -, -, -, -, -, -, -, -, -, -, -, -, -, hreach4, hv4, s4, acts4, os4, rfl,
     hr4⟩ := discover_offer enc
@@ -536,13 +538,101 @@ theorem lease_bound (enc : Dhcp.Interface.Encoder) :
   rw [hv9] at hr9
   have hd10 := drain_gen (r := exampleEntropy) (s := { w8 with outputs := [.announceAddress offered h'] })
     rfl hq10
-  obtain ⟨o10, s10, he10, ht10, -, hreach10⟩ := advance hs hr9 hreach9 (x := .drain)
+  obtain ⟨o10, s10, he10, ht10, hr10, hreach10⟩ := advance hs hr9 hreach9 (x := .drain)
     (within_of (show w8.now + 0 ≤ limit ∧ w8.entropyIndex ≤ limit ∧ w8.tries ≤ limit by decide))
     trivial ⟨_, _, hd10.1⟩
   obtain ⟨rfl, hv10⟩ := hd10.2 _ _ ht10
   exact ⟨some s4, some s5, some s6, some s7, some s8, some s9, some s10, y, sa, ha, n, h',
     hreach4, hv4, he5, hyk, hreach5, hv5, hrecv, he6, hreach6, hv6, he7, hreach7, hv7, he8,
-    hreach8, hv8, he9, hreach9, he10, hreach10, hv10, w8_phase.1, w8_phase.2, rfl⟩
+    hreach8, hv8, he9, hreach9, he10, hreach10, hv10, w8_phase.1, w8_phase.2, rfl, s10, _, _, rfl,
+    hv10 ▸ hr10⟩
+
+/-! ## Releasing the lease (brief witness run 7, replacing `release_run`)
+
+From run 1's BOUND state `w10`: `command release` gives up the lease and
+queues the DHCPRELEASE, then a notice (`w11`, STOPPED); the address stays
+in the host's view while the DHCPRELEASE is queued (RFC 2131 section
+4.4.6). The first drain returns the DHCPRELEASE (`w12`), the second the
+notice (`w13`), after which the address is gone. -/
+
+/-- After the release command. -/
+def w11 : ClientState := DhcpEngineSpec.releaseClient exampleClient w10 x7.lease
+
+/-- After the DHCPRELEASE is drained. -/
+def w12 : ClientState := { w11 with outputs := w11.outputs.drop 1 }
+
+/-- After the notice is drained. -/
+def w13 : ClientState := { w11 with outputs := [] }
+
+theorem w10_quiet : DhcpEngineSpec.timerKind exampleClient w10 = none := by decide
+theorem w10_room : DhcpEngineSpec.ClientOutputRoom exampleClient w10 := by decide
+theorem w10_lease : w10.lease = some x7.lease := by decide
+theorem w11_quiet : DhcpEngineSpec.timerKind exampleClient w11 = none := by decide
+theorem w11_drain : ∃ d n, w11.outputs = [.send d, .notice n] ∧ d.message.msgType = .release ∧
+    DhcpEngineSpec.timerKind exampleClient { w11 with outputs := [.notice n] } = none ∧
+    DhcpEngineSpec.timerKind exampleClient w13 = none :=
+  ⟨_, _, rfl, by decide, by decide, by decide⟩
+theorem w11_state : w11.phase = .stopped ∧ w11.lease = none ∧ w11.addresses = [offered] ∧
+    w13.addresses = [] := by decide
+
+theorem release_enabled : ClientTransition exampleClient exampleEntropy w10
+    (.command .release) .consumed w11 :=
+  .step (.release (.done _ w10_quiet) w10_lease w10_room) (.done _ w11_quiet)
+
+theorem release_only {o : ClientObservation} {t : ClientState}
+    (h : ClientTransition exampleClient exampleEntropy w10 (.command .release) o t) :
+    o = .consumed ∧ t = w11 := by
+  obtain ⟨op, hp⟩ := h
+  cases op with
+  | release hp0 hl _ =>
+    obtain rfl := pump_quiet w10_quiet hp0
+    rw [w10_lease] at hl
+    cases hl
+    exact ⟨rfl, pump_quiet w11_quiet hp⟩
+  | busy hp0 hnr =>
+    obtain rfl := pump_quiet w10_quiet hp0
+    exact absurd w10_room hnr
+
+/-- Witness run 7: from run 1's BOUND client, `command release` is
+consumed, the client is STOPPED with no lease and the address still in
+its addresses; the drains return the DHCPRELEASE and then the notice,
+after which the address is gone. Every state is reachable with its named
+view. -/
+theorem release_after_bound (enc : Dhcp.Interface.Encoder) :
+    ∃ st10 st11 st12 st13 d n,
+      (impl enc).Reachable exampleClient exampleEntropy st10 ∧ (impl enc).view st10 = w10 ∧
+      (impl enc).step exampleEntropy st10 (.command .release) = (.consumed, st11) ∧
+      (impl enc).Reachable exampleClient exampleEntropy st11 ∧ (impl enc).view st11 = w11 ∧
+      (impl enc).step exampleEntropy st11 .drain = (.output (some (.send d)), st12) ∧
+      d.message.msgType = .release ∧
+      (impl enc).Reachable exampleClient exampleEntropy st12 ∧ (impl enc).view st12 = w12 ∧
+      (impl enc).step exampleEntropy st12 .drain = (.output (some (.notice n)), st13) ∧
+      (impl enc).Reachable exampleClient exampleEntropy st13 ∧ (impl enc).view st13 = w13 ∧
+      w11.phase = .stopped ∧ w11.lease = none ∧ w11.addresses = [offered] ∧
+      w13.addresses = [] := by
+  have hs := (Examples.example_supported enc).2
+  obtain ⟨-, -, -, -, -, -, st10, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, hreach10, hv10, -, -, -, s10, acts10, os10, rfl, hr10⟩ := lease_bound enc
+  obtain ⟨o11, s11, he11, ht11, hr11, hreach11⟩ := advance hs hr10 hreach10
+    (x := .command .release) (within_of (by decide)) trivial ⟨_, _, release_enabled⟩
+  obtain ⟨rfl, hv11⟩ := release_only ht11
+  rw [hv11] at hr11
+  obtain ⟨d, n, hd, hdk, hq12, hq13⟩ := w11_drain
+  have hd12 := drain_gen (r := exampleEntropy) hd hq12
+  obtain ⟨o12, s12, he12, ht12, hr12, hreach12⟩ := advance hs hr11 hreach11 (x := .drain)
+    (within_of (by decide)) trivial ⟨_, _, hd12.1⟩
+  obtain ⟨rfl, hv12⟩ := hd12.2 _ _ ht12
+  have hw12 : ({ w11 with outputs := [.notice n] } : ClientState) = w12 := by
+    simp only [w12, hd, List.drop_succ_cons, List.drop_zero]
+  rw [hv12] at hr12
+  have hd13 := drain_gen (r := exampleEntropy) (s := { w11 with outputs := [.notice n] }) rfl hq13
+  obtain ⟨o13, s13, he13, ht13, -, hreach13⟩ := advance hs hr12 hreach12 (x := .drain)
+    (within_of (show w11.now + 0 ≤ limit ∧ w11.entropyIndex ≤ limit ∧ w11.tries ≤ limit
+      by decide)) trivial ⟨_, _, hd13.1⟩
+  obtain ⟨rfl, hv13⟩ := hd13.2 _ _ ht13
+  obtain ⟨h1, h2, h3, h4⟩ := w11_state
+  exact ⟨some s10, some s11, some s12, some s13, d, n, hreach10, hv10, he11, hreach11, hv11,
+    he12, hdk, hreach12, hv12.trans hw12, he13, hreach13, hv13, h1, h2, h3, h4⟩
 
 end Witness
 
@@ -551,3 +641,4 @@ end DhcpClient
 #print axioms DhcpClient.Witness.offer_conforms
 #print axioms DhcpClient.Witness.discover_offer
 #print axioms DhcpClient.Witness.lease_bound
+#print axioms DhcpClient.Witness.release_after_bound
