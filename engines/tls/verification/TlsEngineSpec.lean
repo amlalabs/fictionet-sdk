@@ -851,10 +851,23 @@ structure RecordServicesOk (w : Codec) (k : Crypto) : Prop where
   crypto service cannot reinterpret a registered wire identifier. -/
   suiteHash : ∀ s info, k.suite s = some info → Tls.suiteHash s = some info.hash
 
-/-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 5.3, 5.5, 7.1, 7.4 and 9.1. The
-last clause gives the effect queue room for everything one peer record can
-produce: a ticket effect for each ticket still storable, the two handshake
-completion effects, and the four effects of a fatal alert. -/
+/-- RFC 8701 sections 2, 3.2 and 4.2: GREASE values are reserved ("no
+longer available"), and "Servers MUST NOT negotiate any GREASE value",
+"Clients MUST NOT negotiate any GREASE value". The engine negotiates
+groups from `groups`, CertificateVerify schemes from its credentials'
+`schemes` and protocols from `alpn`, so none of them holds a GREASE value.
+(Cipher suites need no clause: a supported suite has a TLS 1.3 hash, which
+no GREASE value has.) -/
+def GreaseFree (cfg : Config) : Prop :=
+  (∀ g ∈ cfg.groups, ¬ Tls.IsGrease g) ∧
+  (∀ cred ∈ cfg.credentials, ∀ s ∈ cred.schemes, ¬ Tls.IsGrease s) ∧
+  (∀ n ∈ cfg.alpn, ¬ Tls.IsGreaseAlpn n)
+
+/-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 5.3, 5.5, 7.1, 7.4 and 9.1, and
+RFC 8701 (`GreaseFree`). The `outputLimit` clause gives the effect queue
+room for everything one peer record can produce: a ticket effect for each
+ticket still storable, the two handshake completion effects, and the four
+effects of a fatal alert. -/
 def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   0x1301 ∈ cfg.suites ∧ 0x1302 ∈ cfg.suites ∧ 0x1303 ∈ cfg.suites ∧
   23 ∈ cfg.groups ∧ 29 ∈ cfg.groups ∧
@@ -870,7 +883,7 @@ def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   w.retryRandom = Tls.helloRetryRequestRandom ∧
   (∀ label context length, w.label label context length = HkdfLabelEncoding label context length) ∧
   CodecFraming w ∧ AeadServicesOk k ∧ cfg.ticketLimit + 6 ≤ cfg.outputLimit ∧
-  RecordServicesOk w k ∧ CodecExtensions w
+  RecordServicesOk w k ∧ CodecExtensions w ∧ GreaseFree cfg
 
 /-- RFC 8446 sections 4. -/
 inductive Phase where
@@ -2986,7 +2999,8 @@ theorem supported : Supported codec crypto config := by
   simp only [Supported, config, List.mem_cons, List.not_mem_nil, or_false]
   refine ⟨by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, ?_,
-    by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide, ?_, codec_extensions⟩
+    by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide, ?_, codec_extensions,
+    by unfold GreaseFree; decide +kernel⟩
   · intro s _
     rename_i member
     rcases member with rfl | rfl | rfl
