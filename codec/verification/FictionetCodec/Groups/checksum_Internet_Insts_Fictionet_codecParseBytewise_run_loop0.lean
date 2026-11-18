@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
-public import FictionetCodec.Groups.checksum_BLOCK
-public import FictionetCodec.Groups.checksum_span_at
 public import FictionetCodec.Groups.checksum_fold_to_16_loop
-public import FictionetCodec.Groups.checksum_fold_to_33
+public import FictionetCodec.Groups.checksum_add_wide
+public import FictionetCodec.Groups.checksum_byte_in
 public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,28 +28,16 @@ namespace fictionet_codec
     Visibility: public -/
 @[rust_loop]
 def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0
-  («at» : Std.Usize) (bytes : Slice Std.U8) (block : Std.Usize)
-  (sum : Std.U64) :
-  Result (Std.Usize × Std.U64)
+  (words : core.slice.iter.ChunksExact Std.U8) (sum : Std.U64) :
+  Result ((core.slice.iter.ChunksExact Std.U8) × Std.U64)
   := do
-  let o ← checksum.word_at bytes «at»
+  let (o, words1) ← core.slice.iter.IteratorChunksExact.next words
   match o with
-  | none => ok («at», sum)
+  | none => ok (words1, sum)
   | some word =>
-    let i ← lift (core.num.U32.from_be_bytes word)
-    let i1 ← lift (core.convert.num.FromU64U32.from i)
-    let sum1 ← lift (core.num.U64.saturating_add sum i1)
-    let at1 ← lift (core.num.Usize.saturating_add «at» 4#usize)
-    let block1 ← lift (core.num.Usize.saturating_add block 4#usize)
-    let i2 ← checksum.BLOCK
-    if block1 >= i2
-    then
-      let sum2 ← checksum.fold_to_33 sum1
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 at1 bytes
-        0#usize sum2
-    else
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 at1 bytes
-        block1 sum1
+    let i ← checksum.wide_word word
+    let sum1 ← checksum.add_wide sum i
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 words1 sum1
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 1:
@@ -58,20 +45,19 @@ partial_fixpoint
     Visibility: public -/
 @[rust_loop]
 def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1
-  («at» : Std.Usize) (self : checksum.Internet) (bytes : Slice Std.U8) :
+  (i : Std.Usize) (self : checksum.Internet) (rest : Slice Std.U8) :
   Result checksum.Internet
   := do
   let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
-      «at»
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) rest i
   match o with
   | none => ok self
   | some byte =>
     let self1 ←
       checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
-    let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
-    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 at1 self1
-      bytes
+    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 i1 self1
+      rest
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]:
@@ -96,14 +82,19 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.run
           checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
         ok (self2, 1#usize)
     else ok (self, 0#usize)
+  let s ←
+    core.slice.index.Slice.index
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) bytes
+      { start := «at» }
+  let words ← core.slice.Slice.chunks_exact s 8#usize
   let sum ← lift (core.convert.num.FromU64U16.from self1.sum)
-  let (at1, sum1) ←
-    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 «at» bytes
-      0#usize sum
+  let (words1, sum1) ←
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 words sum
   let i ← checksum.fold_to_16 sum1
+  let rest ← core.slice.iter.ChunksExact.getRemainder words1
   let self2 ←
-    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 at1
-      { self1 with sum := i } bytes
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 0#usize
+      { self1 with sum := i } rest
   let i1 := Slice.len bytes
   ok (i1, self2)
 
