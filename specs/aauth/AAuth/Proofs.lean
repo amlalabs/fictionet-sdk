@@ -118,7 +118,7 @@ theorem live_grant_record_survives_tick (r : Resource f p) (now : Time) (job : J
     (live : now.toNat < exp.toNat) (parent : exp.toNat ≤ job.parentExpiry.toNat) :
     job ∈ (r.tick now).jobs.rows := by
   have beforeParent := Nat.lt_of_lt_of_le live parent
-  simp [Resource.tick, Table.keep, List.mem_filter, present, completed, isLive, beforeParent]
+  simp [Resource.tick, Table.keep, List.mem_filter, present, Job.retainedAt, completed, isLive, beforeParent]
 
 /-- This is the resource-local check for an already authenticated per-call token.
     The retry branch must also match the held proposal's operation and parameters. -/

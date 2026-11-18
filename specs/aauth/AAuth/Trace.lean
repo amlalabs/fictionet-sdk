@@ -205,4 +205,10 @@ theorem expired_approval_leaves_queue (ps : PersonServer f p) (approval : Approv
     approval ∉ (ps.tick now).approvals.rows := by
   simp [PersonServer.tick, Table.keep, List.mem_filter, isLive, Nat.not_lt_of_ge expired]
 
+theorem expired_waiting_job_leaves_queue (r : Resource f p) (job : Job f) (now : Time)
+    (waiting : job.status = .waiting) (expired : job.parentExpiry.toNat ≤ now.toNat) :
+    job ∉ (r.tick now).jobs.rows := by
+  simp [Resource.tick, Table.keep, List.mem_filter, Job.retainedAt, waiting, isLive,
+    Nat.not_lt_of_ge expired]
+
 end AAuth
