@@ -84,6 +84,8 @@ rows that rely on it say "assumed external contract" and name the source.
 | 9000 17.2.5.3 | Preserve client source ID, handshake message and all number spaces after Retry | `InitialAfterRetryOk`, `PnResetAfterRetry`, `RecvOutcomeExact` |
 | 9000 17.4 | Unsupported or administratively disabled spin stays disabled; disable a random fraction of at least one in sixteen | `SpinPolicyOk`, `SpinUseAllowed` |
 | 9000 17.4 | Ignore incoming spin when disabled | `SpinBitOk` |
+| 9000 18 | Transport parameters are a sequence of identifier, length and value; the sequence has one reading | `TransportParameterEnc`, `TransportParametersEnc`, `transport_parameters_unique` |
+| 9000 18.2 | Integer parameters are one varint; preferred_address has the Figure 22 layout; an all-zero family is not offered | `IntegerValue`, `integer_value_unique`, `PreferredAddressEnc`, `PreferredAddress.offered`; checks: `QuicConnSpec.ParametersDecode`, `QuicConnSpec.ParameterValues` |
 | 9000 19.3 | Handle both ACK formats | `BodyEnc`, `FrameSendOk` |
 | 9000 19.3.1 | Negative expanded ACK number is FRAME_ENCODING_ERROR | `FrameViolation.ackNegative` |
 | 9000 19.4 | RESET_STREAM on send-only stream is STREAM_STATE_ERROR | `FrameViolation.resetSendOnly` |
@@ -223,12 +225,14 @@ do not prove a source secure merely because it returns bytes. For spin, the
 finite distribution and minimum disabled probability are checked explicitly.
 
 Left out, with reasons:
-* The transport-parameter envelope (RFC 9000 section 18) and other TLS
-  extension contents have their own encoding and get their own spec. The
-  version_information payload and its validation are included because
-  RFC 9369 section 4 requires them. Other values that come from parameters
-  (ack_delay_exponent, active_connection_id_limit, stream and flow control
-  limits, stateless_reset_token) are parameters here. RFC 9000 section 7.4's
+* TLS extension contents other than quic_transport_parameters. The
+  transport-parameter sequence of RFC 9000 section 18 and the value of each
+  parameter of section 18.2 are stated (`TransportParametersEnc`,
+  `IntegerValue`, `PreferredAddressEnc`), and so are the version_information
+  payload and its validation, which RFC 9369 section 4 requires. Where the
+  packet and frame rules use a parameter's value (ack_delay_exponent,
+  active_connection_id_limit, stream and flow control limits,
+  stateless_reset_token), it is a parameter here. RFC 9000 section 7.4's
   "MUST NOT send a parameter more than once" and its duplicate-receipt error
   are stated on the decoded identifier list by the connection spec
   (engines/quic-conn): `ParameterValues` (`identifiers.Nodup`), a premise of
@@ -1250,6 +1254,174 @@ example : ¬ VersionInformationParsed .server ⟨1, [0]⟩
 example : ¬ VersionInformationParsed .server ⟨1, []⟩
     (ofHex "0000000100") := by
   simp [VersionInformationParsed, VersionInformationEnc]; decide
+
+/-! ## Transport parameters (RFC 9000 section 18)
+
+"The extension_data field of the quic_transport_parameters extension defined
+in [QUIC-TLS] contains the QUIC transport parameters. They are encoded as a
+sequence of transport parameters" (section 18; RFC 9001 section 8.2). This
+section states that sequence and the value of each parameter section 18.2
+defines. The limits on the values ("Values below 1200 are invalid", the
+server-only parameters, and the rest) and the defaults of absent parameters
+are the connection's checks (`QuicConnSpec.ParameterValues`,
+`QuicConnSpec.ParametersDecode`). Section 18.1: parameters with other
+identifiers, reserved ones included, "have no semantics and can carry
+arbitrary values". -/
+
+/-- Section 18, Figure 21: "Transport Parameter { Transport Parameter ID (i),
+Transport Parameter Length (i), Transport Parameter Value (..) }". "The
+Transport Parameter Length field contains the length of the Transport
+Parameter Value field in bytes." Both integers are varints of any valid
+length (section 16). -/
+def TransportParameterEnc (id : Nat) (value : Bytes) (bs : Bytes) : Prop :=
+  ∃ h, VarintsEnc [id, value.length] h ∧ bs = h ++ value
+
+/-- Section 18, Figure 20: "Transport Parameters { Transport Parameter (..)
+..., }": the parameters in their order, and nothing after the last. -/
+inductive TransportParametersEnc : List (Nat × Bytes) → Bytes → Prop
+  | nil : TransportParametersEnc [] []
+  | cons {id : Nat} {value b : Bytes} {ps : List (Nat × Bytes)} {bs : Bytes} :
+      TransportParameterEnc id value b → TransportParametersEnc ps bs →
+      TransportParametersEnc ((id, value) :: ps) (b ++ bs)
+
+/-- Section 18.2: "Those transport parameters that are identified as integers
+use a variable-length integer encoding": the value is one varint, of any
+valid length, and nothing else. -/
+def IntegerValue (v : Nat) (value : Bytes) : Prop := VarintEnc v value
+
+/-- Section 18.2, Figure 22: the fields of preferred_address. -/
+structure PreferredAddress where
+  ipv4 : Bytes
+  ipv4Port : Nat
+  ipv6 : Bytes
+  ipv6Port : Nat
+  connectionId : Bytes
+  resetToken : Bytes
+  deriving DecidableEq
+
+/-- Section 18.2, Figure 22: "IPv4 Address (32), IPv4 Port (16), IPv6
+Address (128), IPv6 Port (16), Connection ID Length (8), Connection ID (..),
+Stateless Reset Token (128)", in network byte order. -/
+def PreferredAddressEnc (a : PreferredAddress) (value : Bytes) : Prop :=
+  a.ipv4.length = 4 ∧ a.ipv4Port < 2 ^ 16 ∧ a.ipv6.length = 16 ∧ a.ipv6Port < 2 ^ 16 ∧
+  a.connectionId.length < 2 ^ 8 ∧ a.resetToken.length = 16 ∧
+  value = a.ipv4 ++ beBytes 2 a.ipv4Port ++ a.ipv6 ++ beBytes 2 a.ipv6Port ++
+    [UInt8.ofNat a.connectionId.length] ++ a.connectionId ++ a.resetToken
+
+/-- Section 18.2: "Servers MAY choose to only send a preferred address of one
+address family by sending an all-zero address and port (0.0.0.0:0 or [::]:0)
+for the other family." The families a preferred_address offers, as host and
+port. -/
+def PreferredAddress.offered (a : PreferredAddress) : List (Bytes × Nat) :=
+  (if a.ipv4.all (· == 0) ∧ a.ipv4Port = 0 then [] else [(a.ipv4, a.ipv4Port)]) ++
+  (if a.ipv6.all (· == 0) ∧ a.ipv6Port = 0 then [] else [(a.ipv6, a.ipv6Port)])
+
+/-- The value of the first parameter with identifier `id`. -/
+def parameterValue (ps : List (Nat × Bytes)) (id : Nat) : Option Bytes :=
+  (ps.find? (fun p => p.1 == id)).map (·.2)
+
+/-- Section 16: a varint is never empty. -/
+theorem varint_nonempty {v : Nat} {bs : Bytes} (h : VarintEnc v bs) : 0 < bs.length := by
+  obtain ⟨k, length, _, _⟩ := h
+  rw [length]
+  exact Nat.two_pow_pos k.val
+
+/-- Section 16: a varint at the front of a byte string reads back as its
+value, whatever follows it. Two encodings at the front of the same bytes are
+the same encoding of the same value. -/
+theorem varint_front {v v' : Nat} {b b' r r' : Bytes} (h : VarintEnc v b) (h' : VarintEnc v' b')
+    (same : b ++ r = b' ++ r') : v = v' ∧ b = b' ∧ r = r' := by
+  have d := Wire.Varint.encodes_decode h r
+  rw [same, Wire.Varint.encodes_decode h' r'] at d
+  obtain ⟨values, rests⟩ := Prod.mk.inj (Option.some.inj d)
+  subst values rests
+  exact ⟨rfl, List.append_cancel_right same, rfl⟩
+
+/-- Section 18.2: an integer value has one meaning. -/
+theorem integer_value_unique {v v' : Nat} {value : Bytes} (h : IntegerValue v value)
+    (h' : IntegerValue v' value) : v = v' :=
+  (varint_front (r := []) (r' := []) h h' rfl).1
+
+/-- Section 18: a parameter is never empty (its identifier is a varint). -/
+theorem parameter_nonempty {id : Nat} {value b : Bytes} (h : TransportParameterEnc id value b) :
+    0 < b.length := by
+  obtain ⟨hd, enc, rfl⟩ := h
+  cases enc with
+  | cons first _ =>
+    have := varint_nonempty first
+    simp only [List.length_append]
+    omega
+
+/-- Section 18, Figure 21: the identifier and the Length field at the front
+fix the parameter, and with it the bytes that follow. -/
+theorem parameter_front {id id' : Nat} {value value' b b' r r' : Bytes}
+    (h : TransportParameterEnc id value b) (h' : TransportParameterEnc id' value' b')
+    (same : b ++ r = b' ++ r') : id = id' ∧ value = value' ∧ r = r' := by
+  obtain ⟨hd, enc, rfl⟩ := h
+  obtain ⟨hd', enc', rfl⟩ := h'
+  cases enc with
+  | cons first rest =>
+    cases rest with
+    | cons length done =>
+      cases done
+      cases enc' with
+      | cons first' rest' =>
+        cases rest' with
+        | cons length' done' =>
+          cases done'
+          simp only [List.append_nil, List.append_assoc] at same
+          obtain ⟨ids, -, afterId⟩ := varint_front first first' same
+          obtain ⟨lengths, -, afterLength⟩ := varint_front length length' afterId
+          obtain ⟨values, rests⟩ := List.append_inj afterLength lengths
+          exact ⟨ids, values, rests⟩
+
+/-- Section 18, Figures 20 and 21: the extension_data of
+quic_transport_parameters has one reading as a parameter sequence. -/
+theorem transport_parameters_unique {ps qs : List (Nat × Bytes)} {bs : Bytes}
+    (h : TransportParametersEnc ps bs) (h' : TransportParametersEnc qs bs) : ps = qs := by
+  induction h generalizing qs with
+  | nil =>
+    generalize e : ([] : Bytes) = x at h'
+    cases h' with
+    | nil => rfl
+    | cons first _ =>
+      have := congrArg List.length e
+      have := parameter_nonempty first
+      simp only [List.length_nil, List.length_append] at *
+      omega
+  | @cons _ _ b _ bs0 first _ ih =>
+    generalize e : b ++ bs0 = x at h'
+    cases h' with
+    | nil =>
+      have := congrArg List.length e
+      have := parameter_nonempty first
+      simp only [List.length_nil, List.length_append] at *
+      omega
+    | cons first' rest' =>
+      obtain ⟨rfl, rfl, rests⟩ := parameter_front first first' e
+      subst rests
+      rw [ih rest']
+
+/-! Section 18: initial_max_data (0x04) of 1000 in a two-byte varint, then
+initial_source_connection_id (0x0f) of two bytes. The same value with a
+byte after its varint is no integer value: the Length must be the varint's. -/
+
+example : TransportParametersEnc [(0x04, ofHex "43e8"), (0x0f, ofHex "0102")]
+    (ofHex "040243e80f020102") := by
+  have split : ofHex "040243e80f020102" = (ofHex "0402" ++ ofHex "43e8") ++
+      ((ofHex "0f02" ++ ofHex "0102") ++ []) := by decide
+  rw [split]
+  exact .cons ⟨ofHex "0402", .cons (b := ofHex "04") ⟨0, by decide⟩
+      (.cons (b := ofHex "02") ⟨0, by decide⟩ .nil), rfl⟩
+    (.cons ⟨ofHex "0f02", .cons (b := ofHex "0f") ⟨0, by decide⟩
+      (.cons (b := ofHex "02") ⟨0, by decide⟩ .nil), rfl⟩ .nil)
+
+example : IntegerValue 1000 (ofHex "43e8") := ⟨1, by decide⟩
+
+example : ¬ ∃ v, IntegerValue v (ofHex "43e800") := by
+  intro ⟨v, k, length, _⟩
+  have widths : ∀ k : Fin 4, (ofHex "43e800").length ≠ 2 ^ k.val := by decide
+  exact widths k length
 
 
 /-! ## RFC examples and rejected inputs
