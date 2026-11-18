@@ -221,8 +221,17 @@ theorem frame_total (s : Machine) (p : Packet) (f : Frame) (live : Live s.phase)
         intro lower
         exact Nat.le_of_not_lt (fun beyond => old ⟨lower, beyond⟩)
       by_cases keep : s.cryptoDiscarding = false
-      · obtain ⟨target, insert⟩ := insert_exists (s.crypto p.space) offset data encoded
-        exact .inl ⟨_, _, .crypto keep insert oldLevel⟩
+      · by_cases full : BeyondWindow (s.crypto p.space) offset data ∨
+            CryptoFull s.config.cryptoBuffer (s.crypto p.space) offset data
+        · exact .inr ⟨_, .crypto full keep⟩
+        · have room : ¬ CryptoFull s.config.cryptoBuffer (s.crypto p.space) offset data :=
+            fun h => full (.inr h)
+          obtain ⟨target, insert, fits⟩ : ∃ t, Insert (s.crypto p.space) offset data t ∧
+              AtMost (CryptoHeld t) s.config.cryptoBuffer := by
+            apply Classical.byContradiction
+            intro none
+            exact room (fun t insert fits => none ⟨t, insert, fits⟩)
+          exact .inl ⟨_, _, .crypto keep insert fits oldLevel⟩
       · have on : s.cryptoDiscarding = true := by
           cases value : s.cryptoDiscarding with
           | false => exact absurd value keep
@@ -363,10 +372,12 @@ theorem packet_total (s : Machine) (p : Packet) (retained : s.phase ≠ .closed)
                   encoded (fun f member => by rw [generation.2.1]; exact allowed f member)
                 cases outcome with
                 | ok out target =>
-                  exact ⟨_, _, .receive (validates := false)
-                    (migrate := decide (MigrationAllowed s p)) live routable authentic fresh
-                    reserved nonempty allowed encoded noToken notSmall ordered lead frames
-                    (fun h => by cases h) decide_eq_true_iff⟩
+                  by_cases full : ReceiveFull s p
+                  · exact ⟨_, _, .discardPacket live routable authentic fresh (.inl full)⟩
+                  · exact ⟨_, _, .receive (validates := false)
+                      (migrate := decide (MigrationAllowed s p)) live routable authentic fresh
+                      reserved nonempty allowed encoded noToken notSmall ordered lead full frames
+                      (fun h => by cases h) decide_eq_true_iff⟩
                 | error error =>
                   exact ⟨_, _, .badPacket (period := 3 * s.pto) live routable authentic
                     (.inl fresh) (.inr frames) (Nat.le_refl _)⟩
