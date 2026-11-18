@@ -16,6 +16,7 @@ unsafe_code = "forbid"
 
 [dependencies]
 fictionet-core = { path = "../core" }
+fictionet-simd = { path = "../simd" }
 
 [dev-dependencies]
 divan = "0.1"

@@ -19,19 +19,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_codec
-/-- [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}::default]:
+/-- [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Internet}::clone]:
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
-def checksum.Internet.Insts.CoreDefaultDefault.default
-  : Result checksum.Internet := do
-  checksum.Internet.new
+def checksum.Internet.Insts.CoreCloneClone.clone
+  (self : checksum.Internet) : Result checksum.Internet := do
+  ok self
 
-/-- Trait implementation: [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}]
+/-- Trait implementation: [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Internet}]
     Source: 'codec/src/checksum.rs' -/
 @[reducible]
-def checksum.Internet.Insts.CoreDefaultDefault : core.default.Default
-  checksum.Internet := {
-  default := checksum.Internet.Insts.CoreDefaultDefault.default
+def checksum.Internet.Insts.CoreCloneClone : core.clone.Clone checksum.Internet
+  := {
+  clone := checksum.Internet.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::checksum::{impl core::marker::Copy for fictionet_codec::checksum::Internet}]
+    Source: 'codec/src/checksum.rs' -/
+@[reducible]
+def checksum.Internet.Insts.CoreMarkerCopy : core.marker.Copy checksum.Internet
+  := {
+  cloneInst := checksum.Internet.Insts.CoreCloneClone
 }
 
 end fictionet_codec

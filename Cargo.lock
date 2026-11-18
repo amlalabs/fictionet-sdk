@@ -871,6 +871,7 @@ dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-core",
+ "fictionet-simd",
 ]
 
 [[package]]
