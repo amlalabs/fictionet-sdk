@@ -255,17 +255,19 @@ theorem control_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
     ∃ s3 s', Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ id] s3 ∧
       Rel c s3 (controlOpened c n id.val) ∧ Takes s3 [.Drain 2#u64 0#u64] s' ∧
       Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ id,
-        .Drain 2#u64 0#u64] s' ∧ Rel c s' (controlSent c n id.val) ∧
+        .Drain 2#u64 0#u64] s' ∧ s'.config = cfg ∧ Rel c s' (controlSent c n id.val) ∧
       Http3Engine.Run c (Http3Engine.initial c n)
         [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ id.val, .drain 2 0] (controlSent c n id.val) := by
-  obtain ⟨s1, s2, h1, h2, rel2, run2⟩ := witness_run hc n setup attempted accepted remembered s started
+  obtain ⟨s1, s2, h1, h2, cfg2, rel2, run2⟩ := witness_run hc n setup attempted accepted remembered s started
   obtain ⟨s3, h3, rel3⟩ := take rel2 (ev := .Opened ⟨0#u64, 0#u64, .Uni⟩ id) rfl
     (opened_step n wire local_) (opened_unique c n id.val) (opened_bounded n id.val)
   obtain ⟨s4, h4, rel4⟩ := take rel3 (ev := .Drain 2#u64 0#u64) rfl
     (sent_step c n id.val) (sent_unique c n id.val) (fun _ => sent_bounded n id.val)
   refine ⟨s3, s4, .cons _ _ _ _ _ h1 (.cons _ _ _ _ _ h2 (.cons _ _ _ _ _ h3 (.nil _))), rel3,
     .cons _ _ _ _ _ h4 (.nil _),
-    .cons _ _ _ _ _ h1 (.cons _ _ _ _ _ h2 (.cons _ _ _ _ _ h3 (.cons _ _ _ _ _ h4 (.nil _)))), rel4, ?_⟩
+    .cons _ _ _ _ _ h1 (.cons _ _ _ _ _ h2 (.cons _ _ _ _ _ h3 (.cons _ _ _ _ _ h4 (.nil _)))),
+    (handle_config rel3 (ev := .Drain 2#u64 0#u64) rfl h4).trans
+      ((handle_config rel2 (ev := .Opened ⟨0#u64, 0#u64, .Uni⟩ id) rfl h3).trans cfg2), rel4, ?_⟩
   have run4 : Http3Engine.Run c (afterDrain c n) [.opened ⟨0, 0, .uni⟩ id.val, .drain 2 0]
       (controlSent c n id.val) :=
     .cons _ _ _ _ _ (opened_step n wire local_) (.cons _ _ _ _ _ (sent_step c n id.val) (.nil _))
@@ -411,7 +413,7 @@ theorem client_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
   simp only [ok.injEq] at ho
   subst ho
   obtain ⟨_, _, _, scalar⟩ := hs
-  obtain ⟨s3, s4, t3, rel3, t34, t4, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 2#u64
+  obtain ⟨s3, s4, t3, rel3, t34, t4, _, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 2#u64
     (by simp [client]) (by simp [Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max])
   have q4 := quiet_sent c n 2
   have pending : (controlSent c n 2).earlyPending = false := by
@@ -615,7 +617,7 @@ theorem server_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
   simp only [ok.injEq] at ho
   subst ho
   obtain ⟨_, _, _, scalar⟩ := hs
-  obtain ⟨_, s4, _, _, _, t4, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 3#u64
+  obtain ⟨_, s4, _, _, _, t4, _, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 3#u64
     (by simp [server]) (by simp [Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max])
   have q4 := quiet_sent c n 3
   have qo : Quiet (serverOpened c n) := quiet_put q4 0 requestRow

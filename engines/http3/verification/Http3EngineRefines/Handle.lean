@@ -44,7 +44,7 @@ theorem reserve_spec (s : Engine ROWS LOWER UPPER) (ch : fictionet_engine_http3.
 def Handled {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)
     (a : Http3Engine.Connection) (e : Http3Engine.Event) :
     core.result.Result Unit fictionet_engine_http3.Refusal × Engine ROWS LOWER UPPER → Prop
-  | (.Ok _, s') => ∃ a', Http3Engine.Step c a e a' ∧ Rel c s' a'
+  | (.Ok _, s') => s'.config = s.config ∧ ∃ a', Http3Engine.Step c a e a' ∧ Rel c s' a'
   | (.Err r, s') => s' = s ∧
       ((¬ ∃ a', Http3Engine.Step c a e a') ∧ refusal r = Output.refusal e none ∨
        (∃ a', Http3Engine.Step c a e a' ∧ ¬ Output.Bounded (capacity s.config) a') ∧
@@ -77,8 +77,43 @@ theorem handle_refines (h : Rel c s a) {ev : fictionet_engine_http3.Event} {e : 
           fun plan => by simp [refusal, Output.refusal, hw]⟩⟩
       · exact ⟨(.Err .Busy, s), by simp [hb, world_spec he, hw], rfl, Or.inr ⟨⟨a', st, unb⟩,
           fun plan => by simp [refusal, Output.refusal, hw]⟩⟩
-    · obtain ⟨s', hs', -, rel⟩ := commit (hbi.mp rfl)
-      exact ⟨(.Ok (), s'), by simp [hb, hs'], a', st, rel⟩
+    · obtain ⟨s', hs', hcfg, rel⟩ := commit (hbi.mp rfl)
+      exact ⟨(.Ok (), s'), by simp [hb, hs'], hcfg, a', st, rel⟩
+
+/-- `handle` never changes the configuration, taken or refused. -/
+theorem handle_config (h : Rel c s a) {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event}
+    (he : EventRel ev e) {r : core.result.Result Unit fictionet_engine_http3.Refusal}
+    {s' : Engine ROWS LOWER UPPER} (taken : Http3.handle s ev = ok (r, s')) : s'.config = s.config := by
+  obtain ⟨out, ho, hd⟩ := handle_refines h he
+  rw [taken] at ho
+  simp only [ok.injEq] at ho
+  subst ho
+  cases r with
+  | Ok _ => exact hd.1
+  | Err _ => rw [hd.1]
+
+/-- A refusal for room: from a related state, an event whose every spec
+successor is beyond the capacity, and which has one, is refused (`Busy` for
+a world event, `Pending` otherwise) with the engine unchanged. -/
+theorem refused_of_steps (h : Rel c s a) {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event}
+    (he : EventRel ev e) (step : ∃ a', Http3Engine.Step c a e a')
+    (over : ∀ a', Http3Engine.Step c a e a' → ¬ Output.Bounded (capacity s.config) a') :
+    Http3.handle s ev = ok (.Err (if Output.world e then .Busy else .Pending), s) := by
+  obtain ⟨o, ho, hp⟩ := prepare_prepared h he
+  unfold Http3.handle
+  rw [ho, bind_ok]
+  cases o with
+  | none => exact absurd step hp
+  | some p =>
+    obtain ⟨t, ch⟩ := p
+    obtain ⟨a', st, charge, _⟩ := hp
+    obtain ⟨b, hb, hbi⟩ := reserve_spec s ch
+    have hbf : b = false := by
+      cases b
+      · rfl
+      · exact absurd ((within_iff charge).mp (hbi.mp rfl)) (over a' st)
+    subst hbf
+    cases hw : Output.world e <;> simp [hb, world_spec he, hw]
 
 /-! ## A Rust frame that names no spec frame
 
