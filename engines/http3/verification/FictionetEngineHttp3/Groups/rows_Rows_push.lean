@@ -54,7 +54,8 @@ def Http3.peer_row
           «local» := false,
           receiving_open := true,
           sending_open := true,
-          settings_seen := false
+          settings_seen := false,
+          peer_asked_rejected := false
         }
     let i ← self.peer_bidi + 1#u64
     let i1 ← self.messages + 1#u64
@@ -67,7 +68,8 @@ def Http3.peer_row
           «local» := false,
           receiving_open := true,
           sending_open := false,
-          settings_seen := false
+          settings_seen := false,
+          peer_asked_rejected := false
         }
     let i ← self.peer_uni + 1#u64
     ok { self with rows := r, peer_uni := i }

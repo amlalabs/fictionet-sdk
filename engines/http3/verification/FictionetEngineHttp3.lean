@@ -38,6 +38,8 @@ public import FictionetEngineHttp3.Groups.is_request
 public import FictionetEngineHttp3.Groups.is_prefix
 public import FictionetEngineHttp3.Groups.critical_kind
 public import FictionetEngineHttp3.Groups.quiet_kind
+public import FictionetEngineHttp3.Groups.is_rejected
+public import FictionetEngineHttp3.Groups.peer_code
 public import FictionetEngineHttp3.Groups.critical_of_ticket
 public import FictionetEngineHttp3.Groups.cause_valid
 public import FictionetEngineHttp3.Groups.is_fallback_code

@@ -7,8 +7,9 @@ Both sides of `prepare_live` for `finish` (`receiveFinish`), `reset`
 A critical stream's end is H3_CLOSED_CRITICAL_STREAM (RFC 9114 section
 6.2.1); a stream whose type has not arrived, a push prefix or an unknown
 type stops receiving (sections 6.2 and 9); octets of an unknown type count
-toward H3_EXCESSIVE_LOAD (section 10.5). A request row's FIN, RESET_STREAM
-or STOP_SENDING (sections 4.1 and 4.1.2) is the gap `RequestEnding` names. -/
+toward H3_EXCESSIVE_LOAD (section 10.5). A request row's STOP_SENDING ends its sending half with a RESET_STREAM
+carrying the meaning of the peer's code (sections 4.1.1 and 8); its FIN or
+RESET_STREAM (sections 4.1 and 4.1.2) is the gap `RequestEnding` names. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_http3 (Http3)
@@ -183,6 +184,91 @@ theorem live_reset (h : Rel c s a) (closed : a.closed = false) (w : U64)
       obtain ⟨rfl, rfl⟩ := he
       exact hgo ⟨provider, wire, direction⟩
 
+/-! ## STOP_SENDING on a request row -/
+
+theorem is_rejected_spec (e : fictionet_engine_http3.Error) :
+    fictionet_engine_http3.is_rejected e = ok (error e == .requestRejected) := by
+  cases e <;> rfl
+
+/-- On a server's request stream, a known code keeps its meaning only
+where the RFC uses it there; any other code means H3_NO_ERROR (RFC 9114
+sections 4.1.1 and 8). -/
+theorem server_meaning (m : Nat) (asked : Bool)
+    (h1 : m ≠ 0x101) (h2 : m ≠ 0x102) (h7 : m ≠ 0x107) (hc : m ≠ 0x10c) (he : m ≠ 0x10e)
+    (hr : m = 0x10b → asked = false) :
+    (Http3Spec.codeMeanings .server (.resetStream .request) asked m (some false)).headD .noError = .noError := by
+  unfold Http3Spec.codeMeanings
+  cases hk : Http3Spec.knownErrorCode m with
+  | none => rfl
+  | some e =>
+    have hcode : e.code = m := by
+      have := List.find?_some hk
+      simpa using this
+    cases e <;> simp [Http3Spec.unexpectedCode, Http3Spec.expectedCode, Http3Spec.CodeSite.onRequest,
+      Http3Spec.CodeSite.onMessage, Http3Spec.H3Error.code] at hcode ⊢
+    all_goals first | omega | (subst hcode; simp_all)
+
+/-- `peer_code` is the spec's `peerCode` for a request row before its
+request fields arrive (no CONNECT method), on a server. -/
+theorem peer_code_spec {c : Http3Engine.Config} (server : c.role = .server) (v : fictionet_engine_http3.Row)
+    (hk : kind v.kind = .request) (err : fictionet_engine_http3.Error) (n : U64)
+    (hn : n.val = (error err).code) :
+    ∃ e, fictionet_engine_http3.peer_code n v.peer_asked_rejected = ok e ∧
+      Http3Engine.peerCode c (row v) (error err) = error e := by
+  have key : Http3Engine.peerCode c (row v) (error err) =
+      if n.val = 0x200 then .decompression else Http3Engine.Error.ofHttpError
+        ((Http3Spec.codeMeanings .server (.resetStream .request) v.peer_asked_rejected n.val
+          (some false)).headD .noError) := by
+    rw [hn]
+    simp [Http3Engine.peerCode, row, hk, server, Http3Engine.values]
+  rw [key]
+  generalize v.peer_asked_rejected = asked
+  unfold fictionet_engine_http3.peer_code
+  have val_ne : ∀ {k : U64}, n ≠ k → n.val ≠ k.val := fun hne hv => hne (UScalar.eq_of_val_eq hv)
+  by_cases h0 : n = 512#u64
+  · have hv : n.val = 512 := by rw [h0]; rfl
+    exact ⟨.Decompression, by simp [h0], by rw [hv]; rfl⟩
+  have v0 := val_ne h0
+  by_cases h1 : n = 257#u64
+  · have hv : n.val = 257 := by rw [h1]; rfl
+    refine ⟨.General, by simp [h0, h1], ?_⟩
+    rw [hv]; cases asked <;> decide
+  have v1 := val_ne h1
+  by_cases h2 : n = 258#u64
+  · have hv : n.val = 258 := by rw [h2]; rfl
+    refine ⟨.Internal, by simp [h0, h1, h2], ?_⟩
+    rw [hv]; cases asked <;> decide
+  have v2 := val_ne h2
+  by_cases h7 : n = 263#u64
+  · have hv : n.val = 263 := by rw [h7]; rfl
+    refine ⟨.ExcessiveLoad, by simp [h0, h1, h2, h7], ?_⟩
+    rw [hv]; cases asked <;> decide
+  have v7 := val_ne h7
+  by_cases hc : n = 268#u64
+  · have hv : n.val = 268 := by rw [hc]; rfl
+    refine ⟨.RequestCancelled, by simp [h0, h1, h2, h7, hc], ?_⟩
+    rw [hv]; cases asked <;> decide
+  have vc := val_ne hc
+  by_cases he : n = 270#u64
+  · have hv : n.val = 270 := by rw [he]; rfl
+    refine ⟨.Message, by simp [h0, h1, h2, h7, hc, he], ?_⟩
+    rw [hv]; cases asked <;> decide
+  have ve := val_ne he
+  by_cases hr : n = 267#u64 ∧ asked = true
+  · have hv : n.val = 267 := by rw [hr.1]; rfl
+    refine ⟨.RequestRejected, by simp [h0, h1, h2, h7, hc, he, hr.1, hr.2], ?_⟩
+    rw [hv, hr.2]; decide
+  refine ⟨.NoError, ?_, ?_⟩
+  · have : ¬ ((n = 267#u64) && asked) = true := by simpa using hr
+    simp [h0, h1, h2, h7, hc, he, this]
+  · have n0 : n.val ≠ 512 := v0
+    simp only [n0, ↓reduceIte]
+    rw [server_meaning n.val asked v1 v2 v7 vc ve (fun h => by
+      cases asked
+      · rfl
+      · exact absurd ⟨UScalar.eq_of_val_eq (by rw [h]; rfl), rfl⟩ hr)]
+    rfl
+
 theorem live_stop (h : Rel c s a) (closed : a.closed = false) (w : U64)
     (err : fictionet_engine_http3.Error)
     (ready : Http3Engine.InputReady c a (.stop w.val (error err))) :
@@ -224,9 +310,73 @@ theorem live_stop (h : Rel c s a) (closed : a.closed = false) (w : U64)
         exact ⟨some (.Nothing, s.charge), by simp [hnc, quiet_kind_spec, hq],
           some_of h closed ready cstep (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
             fun _ => ⟨s, rfl, rfl, h.toCore⟩⟩
-      · have hnc : ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
+      · -- A request row: only a server has one (`Core.clientRequests`).
+        have hnc : ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
             kind rs[k.val].2.kind = .decoder) := by simp [hr]
-        exact ⟨none, by simp [hnc, quiet_kind_spec, hr], Or.inr ⟨row rs[k.val].2, hs, by simpa [row] using hr⟩⟩
+        have server : c.role = .server := h.clientRequests _ _ hs (by simpa [row] using hr)
+        obtain ⟨ro, _, hloc⟩ := h.requestsOpen _ _ hs (by simpa [row] using hr)
+        have hro : rs[k.val].2.receiving_open = true := by simpa [row] using ro
+        obtain ⟨n2, hn2, hn2v⟩ := error_code_spec err
+        rw [hn] at hn2
+        simp only [ok.injEq] at hn2
+        subst hn2
+        obtain ⟨code, hcode, hpc⟩ := peer_code_spec server rs[k.val].2 hr err n hn2v
+        set v := rs[k.val].2 with hv
+        let v' : fictionet_engine_http3.Row :=
+          { v with sending_open := false,
+                   peer_asked_rejected := v.peer_asked_rejected || (error code == .requestRejected) }
+        have e : Http3Engine.receiveStop c a w.val (error err) =
+            Http3Engine.emit (Http3Engine.putStream a w.val (row v'))
+              (if v.sending_open then [.reset w.val (error code)] else []) [] := by
+          have hk' : (row v).kind = .request := by simpa [row] using hr
+          simp only [Http3Engine.receiveStop, hs, hk', hpc]
+          simp [server, row, v', hr]
+        rw [e] at cstep
+        obtain ⟨r', hr', hc⟩ := set_core h.toCore rs hrs hnd hids hst k hk v' (by simp [v', hv])
+          (fun _ => by simpa [v', hv] using hro)
+          (fun hl => by rw [hw] at hl; rw [hloc] at hl; cases hl)
+        rw [hw] at hc
+        cases hsend : v.sending_open with
+        | true =>
+          obtain ⟨ch, hch, hA, hM, hU⟩ := plus_mandatory_spec h 1#u64 (by simp)
+          refine ⟨some (.RequestStop k w v' true code, ch), ?_,
+            some_of (a' := Http3Engine.emit (Http3Engine.putStream a w.val (row v')) [.reset w.val (error code)] [])
+              h closed ready (by simpa [hsend] using cstep) (Or.inl closed)
+              ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
+          · simp [hnc, quiet_kind_spec, hr, hcode, is_rejected_spec, ← hv, hsend, hch, v']
+          · simp only [Http3Engine.emit, Http3Engine.putStream, app_snoc, hA, h.application]
+            simp [Output.Mandatory]
+          · simp only [Http3Engine.emit, Http3Engine.putStream, man_snoc, hM, h.mandatory]
+            simp [Output.Mandatory, Output.lower]
+          · simp only [Http3Engine.emit, Http3Engine.putStream, List.append_nil, hU]; exact h.upperCharge
+          · have b' : Output.Bounded (capacity s.config)
+                (Http3Engine.emit (Http3Engine.putStream a w.val (row v')) [.reset w.val (error code)] []) := by
+              simpa [hsend] using b
+            obtain ⟨s2, hs2, hc2, hr2⟩ := command_core hc (.Reset w code)
+              ⟨b'.1, Nat.le_trans (Nat.le_add_right _ _) b'.2.1⟩ (fun _ => rfl)
+            refine ⟨s2, ?_, hc2, by simpa [hsend, lower] using hr2⟩
+            simp only [Http3.commit]
+            unfold Http3.request_stop
+            rw [hr', bind_ok]
+            simpa using hs2
+        | false =>
+          have same : ({ v with peer_asked_rejected := v.peer_asked_rejected ||
+              (error code == .requestRejected) } : fictionet_engine_http3.Row) = v' := by
+            simp only [v']
+            rw [hsend]
+          have e2 : Http3Engine.emit (Http3Engine.putStream a w.val (row v')) [] [] =
+              Http3Engine.putStream a w.val (row v') := emit_nil _
+          refine ⟨some (.RequestStop k w v' false code, s.charge), ?_,
+            some_of (a' := Http3Engine.putStream a w.val (row v'))
+              h closed ready (by simpa [hsend, e2] using cstep) (Or.inl closed)
+              (charge_same h.toCore rfl rfl rfl rfl) fun _ => ?_⟩
+          · rw [← same]
+            simp [hnc, quiet_kind_spec, hr, hcode, is_rejected_spec, ← hv, hsend]
+          · refine ⟨{ s with rows := r' }, ?_, rfl, hc⟩
+            simp only [Http3.commit]
+            unfold Http3.request_stop
+            rw [hr', bind_ok]
+            rfl
   · have hcond : (decide (w ≤ fictionet_engine_http3.VARINT_MAX) && decide (n ≤ fictionet_engine_http3.VARINT_MAX) &&
         decide (Http3Engine.ProviderSendDirection c.role w.val)) = false := by
       rw [Bool.eq_false_iff]; intro hc; apply hgo

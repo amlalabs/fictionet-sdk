@@ -9,10 +9,13 @@ public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.mandatory
 public import FictionetEngineHttp3.Groups.critical_kind
 public import FictionetEngineHttp3.Groups.quiet_kind
+public import FictionetEngineHttp3.Groups.is_rejected
+public import FictionetEngineHttp3.Groups.peer_code
 public import FictionetEngineHttp3.Groups.receive_direction
 public import FictionetEngineHttp3.Groups.send_direction
 public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3
+public import FictionetEngineHttp3.Groups.Http3_plus_mandatory
 public import FictionetEngineHttp3.Groups.rows_Rows_find_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -76,7 +79,26 @@ def Http3.prepare_stop
         let b2 ← quiet_kind found.kind
         if b2
         then ok (some (Transition.Nothing, self.charge))
-        else ok none
+        else
+          let code ← peer_code i found.peer_asked_rejected
+          let b3 ← is_rejected code
+          if found.sending_open
+          then
+            let charge ← Http3.plus_mandatory self 1#u64
+            ok (some (Transition.RequestStop «at» stream
+              {
+                found
+                  with
+                  sending_open := false,
+                  peer_asked_rejected := (found.peer_asked_rejected || b3)
+              } found.sending_open code, charge))
+          else
+            ok (some (Transition.RequestStop «at» stream
+              {
+                found
+                  with
+                  peer_asked_rejected := (found.peer_asked_rejected || b3)
+              } found.sending_open code, self.charge))
   else ok none
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_reset]:
