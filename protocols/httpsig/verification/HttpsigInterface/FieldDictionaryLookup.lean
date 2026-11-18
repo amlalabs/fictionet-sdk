@@ -130,18 +130,17 @@ theorem write_dictionary_field_member_refines (identifier argument : Slice U8) (
     simp [lift, trailers, read, try_ok, structured, noBinary, active, combined, parsed, readInput, readNodes,
       lookup, write]
 
-/-- Resolve an RFC Dictionary member against either selected request. -/
-theorem request_dictionary_member_value_writes (input : Slice U8) (component : signature.Component)
-    (context : signature.Context) (request : signature.Request)
-    (target : RequestComponentTarget context component.flags request)
+/-- Resolve an RFC Dictionary member against the selected field block. -/
+theorem dictionary_member_value_writes (input : Slice U8) (component : signature.Component)
+    (context : signature.Context) (fields : signature.Fields)
     (identifier argument : Slice U8)
+    (target : FieldComponentTarget context component.flags identifier fields)
     (readId : signature.span input component.name = .ok identifier)
     (readArgument : signature.span input component.argument = .ok argument)
-    (classified : signature.derived identifier = .ok .Field)
     (selected : Slice signature.Field)
     (read : signature.value.selected_fields context.fields
-      (if component.flags &&& signature.TR = 0#u8 then request.fields.headers
-        else request.fields.trailers) = .ok (.Ok selected))
+      (if component.flags &&& signature.TR = 0#u8 then fields.headers
+        else fields.trailers) = .ok (.Ok selected))
     (structured : component.flags &&& (signature.KEY ||| signature.SF) ≠ 0#u8)
     (keyActive : component.flags &&& signature.KEY ≠ 0#u8) (noBinary : component.flags &&& signature.BS = 0#u8)
     (values : List (Slice U8 × Option sf.FieldKind))
@@ -160,13 +159,13 @@ theorem request_dictionary_member_value_writes (input : Slice U8) (component : s
     SignatureValueWrites input component context capacity wire := by
   intro scratch out supplied room
   obtain ⟨written, after, encoded, finish, count, layout, bytesSize, nodeSize⟩ :=
-    write_dictionary_field_member_refines identifier argument component.flags request.fields context selected read
+    write_dictionary_field_member_refines identifier argument component.flags fields context selected read
       structured keyActive noBinary values model entries key member wire registered grammar argumentName found
       serialized scratch out (roomBytes.trans supplied.1) (Nat.lt_of_lt_of_le roomNodes supplied.2) room
   refine ⟨written, after, (fun s => s), encoded, ?_, count, layout, ?_⟩
-  · rw [component_writes_from_request input component context request target identifier argument
-      readId readArgument scratch out]
-    simp [signature.value.write_request, classified, finish]
+  · rw [component_writes_from_fields input component context fields identifier argument
+      target readId readArgument scratch out]
+    exact finish
   · exact ⟨bytesSize ▸ supplied.1, nodeSize ▸ supplied.2⟩
 
 

@@ -105,6 +105,44 @@ theorem component_writes_from_request (input : Slice U8) (component : signature.
     simp [signature.value.write_component, readId, readArgument, message, lift, active, stored]
 
 
+/-- The fields of the target message or the originating request. Response
+    field names have a first byte other than the derived-component marker. -/
+inductive FieldComponentTarget (context : signature.Context) (flags : U8)
+    (identifier : Slice U8) : signature.Fields → Prop where
+  | request (request : signature.Request)
+      (target : RequestComponentTarget context flags request)
+      (classified : signature.derived identifier = .ok .Field) :
+      FieldComponentTarget context flags identifier request.fields
+  | response (response : signature.Response)
+      (message : context.message = .Response response)
+      (unqualified : flags &&& signature.REQ = 0#u8)
+      (first : U8) (readFirst : Slice.index_usize identifier 0#usize = .ok first)
+      (ordinary : first ≠ 64#u8) :
+      FieldComponentTarget context flags identifier response.fields
+
+theorem component_writes_from_fields (input : Slice U8) (component : signature.Component)
+    (context : signature.Context) (fields : signature.Fields) (identifier argument : Slice U8)
+    (target : FieldComponentTarget context component.flags identifier fields)
+    (readId : signature.span input component.name = .ok identifier)
+    (readArgument : signature.span input component.argument = .ok argument)
+    (scratch : signature.Scratch) (out : Slice U8) :
+    signature.value.write_component input component context scratch out =
+      signature.value.write_field identifier argument component.flags fields context scratch out := by
+  cases target with
+  | request request target classified =>
+    rw [component_writes_from_request input component context request target identifier argument
+      readId readArgument scratch out]
+    simp [signature.value.write_request, classified]
+  | response response message unqualified first readFirst ordinary =>
+    have ordinaryByte : first.val ≠ 64 := by
+      intro atSign
+      apply ordinary
+      apply UScalar.eq_imp
+      simpa using atSign
+    simp [signature.value.write_component, readId, readArgument, message, lift, unqualified,
+      readFirst, ordinaryByte]
+
+
 /-- These request-derived components copy their span verbatim after RFC
     validity checks. HTTP parsing supplies the span and its meaning. -/
 inductive DirectRequestValue (request : signature.Request) : signature.Derived → sf.Span → Prop where
