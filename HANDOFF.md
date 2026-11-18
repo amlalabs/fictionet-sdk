@@ -544,7 +544,13 @@ TcpEngineSpec.lean or the protocol spec edited, Rust unchanged.
    Quot.sound only.
 55. Checks at the end of round 10: `lake build --wfail` of TcpEngineSpec
    (3714 jobs) passes; no sorry in any TcpEngineSpec file; Rust and the
-   translation unchanged since round 8.
+   translation unchanged since round 8. The local gate (xtask.sh verify
+   engines/tcp/verification on 04ca24d43e, record
+   verify-runs/1795037769334434260.json naming this commit) failed at Lake
+   startup ("Lake did not complete its protocol"), with an OOM kill in the
+   build slice at 13:37:20, the same infrastructure failure as rounds 5 to
+   9, before any TCP file was checked. The coordinator needs to gate this
+   tip.
 
 Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
 - TCP-S1 (speed review: prove the reserve per event, then the clock loop
