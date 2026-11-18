@@ -19,6 +19,11 @@ domain of owner decision 1 ("assuming the clock does not overflow"):
   unchanged exactly when the spec has no transition for the action.
   A received message that comes back (`Blocked`) is the message itself.
 
+For `Interface.ClientObligations`: `related_unique` (the spec state a
+client stands for is unique, so it is a view), and `specEntropy` with
+`specEntropy_rel` (a translated entropy source made from any spec one,
+related to it by construction).
+
 Outside the domain the call is refused with the state unchanged
 (`step_spec`). -/
 
@@ -83,9 +88,34 @@ theorem client_step (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
   · exact absurd hw hn
   · exact Or.inr ⟨ho, hss, hn⟩
 
+/-- The spec state a translated client stands for is unique. -/
+theorem related_unique {msg : Received B → DhcpEngineSpec.Message} {s : Client B OFFERS OUT}
+    {a a' : DhcpEngineSpec.ClientState} (h : Related msg c s a) (h' : Related msg c s a') :
+    a = a' := by
+  obtain ⟨xs, hq, rfl⟩ := h.queue
+  obtain ⟨ys, hq', rfl⟩ := h'.queue
+  rw [QueueProofs.holds_unique s.outputs xs ys hq hq']
+
 end Client
+
+/-- The translated entropy source made from a spec one: each draw is the
+spec's value at the same index. -/
+def specEntropy (r : DhcpEngineSpec.Entropy) : Entropy Unit where
+  word := fun _ i => ok (UScalar.ofNat (r.word i.val).toNat (by
+    have := (r.word i.val).toNat_lt; simp only [UScalar.cMax, UScalar.rMax, U32.rMax]; omega))
+  bounded := fun _ i u => ok (UScalar.ofNat (r.bounded i.val u.val).val (by
+    have := (r.bounded i.val u.val).isLt; have : u.val ≤ 18446744073709551615 := by scalar_tac
+    simp only [UScalar.cMax, UScalar.rMax, U64.rMax] at *; omega))
+
+/-- `specEntropy r` is related to `r`, so every theorem over `EntropyRel`
+applies to the client run with it. -/
+theorem specEntropy_rel (r : DhcpEngineSpec.Entropy) : EntropyRel (specEntropy r) () r where
+  word := fun i => ⟨_, rfl, by simp [w32, UScalar.ofNat]⟩
+  bounded := fun i u => ⟨_, rfl, by simp [UScalar.ofNat]⟩
 
 end DhcpClient
 
+#print axioms DhcpClient.related_unique
+#print axioms DhcpClient.specEntropy_rel
 #print axioms DhcpClient.client_start
 #print axioms DhcpClient.client_step
