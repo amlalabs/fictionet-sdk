@@ -11,4 +11,5 @@ import TcpEngineRefines.Drain
 import TcpEngineRefines.WindowOps
 import TcpEngineRefines.Retain
 import TcpEngineRefines.WindowWitness
+import TcpEngineRefines.DropFrom
 import TcpEngineRefines.Examples
