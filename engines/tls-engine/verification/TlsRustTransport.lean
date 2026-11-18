@@ -281,6 +281,37 @@ theorem tick_clock_refuses {P : Type} {T : Usize} (rust : Transport (Session S P
   | none => simp [TransportSessionEN.tick, bound, lift]
   | some now => simp only [bound] at added; omega
 
+/-- The raw RFC relation takes a mathematical tick even when its result
+outgrows the machine clock. The supported run domain must guard the
+interface for the two-sided refusal theorem. -/
+theorem tick_overflow_raw_spec_enabled {P : Type} {T : Usize}
+    (live : Session S P T → TlsEngine.State → Prop) (proto : E → TlsEngine.Effect)
+    (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
+    (rust : Transport (Session S P T) E N) (spec : TlsEngine.Endpoint)
+    (rep : Represents live proto cfg rust spec) (elapsed : U64)
+    (overflow : U64.max < rust.now_ms.val + elapsed.val) :
+    TransportSessionEN.tick rust elapsed = ok (false, rust) ∧
+      ∃ target, TlsEngine.Transition w k cfg spec (.input (.tick elapsed.val)) .silent target := by
+  refine ⟨tick_clock_refuses rust elapsed overflow, ?_⟩
+  rcases spec with ⟨c, pending⟩
+  obtain ⟨queue, held, listed, _⟩ := rep.2.2.2
+  change pending = _ at listed
+  have room : pending.length ≤ cfg.outputLimit := by
+    rw [listed, List.length_map, rep.1]
+    exact held.2.1
+  let next := { c with nowMs := c.nowMs + elapsed.val, tickets := c.tickets.filter fun p =>
+    c.nowMs + elapsed.val - p.issuedAt ≤ min p.lifetime 604800 * 1000 ∧
+    c.nowMs + elapsed.val - p.authenticationAt ≤ cfg.ticketMaterialLifetime }
+  have preserve : (next.failed && !c.failed) = false := by
+    change (c.failed && !c.failed) = false
+    cases c.failed <;> rfl
+  have step : TlsEngine.Step w k cfg c (.tick elapsed.val) next [] := .tick c elapsed.val
+  exact ⟨⟨next, pending⟩, by
+    simpa only [preserve, Bool.false_eq_true, ↓reduceIte, List.append_nil] using
+      (TlsEngine.Transition.input c next pending [] (.tick elapsed.val) step
+        (by simpa only [preserve, Bool.false_eq_true, ↓reduceIte, List.append_nil] using room) :
+      TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input (.tick elapsed.val)) .silent _)⟩
+
 /-- An erased endpoint has neither live state nor ticket deadlines. An
 in-range tick updates only the retained clock and is a spec transition. -/
 theorem tick_erased_step {P : Type} {T : Usize}
