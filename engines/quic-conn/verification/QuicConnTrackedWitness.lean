@@ -498,4 +498,49 @@ theorem old_table_still_sends : ∃ out t, Step old7 (.send .initial 2 100 (shdr
 #print axioms old_rule_full
 #print axioms old_table_still_sends
 
+
+/-! ## A Retry token an Initial can carry (Fable decision 5; RFC 9000 sections 8.1.2, 14.1, 17.2.5.2) -/
+
+def retryPeer : List UInt8 := List.replicate 8 3
+
+def shortToken : List UInt8 := List.replicate 16 9
+
+/-- 49 + 8 + 1144 = 1201: with a 20-byte connection ID the Initial packet
+cannot fit 1200 bytes. -/
+def longToken : List UInt8 := List.replicate 1144 9
+
+theorem long_length : longToken.length = 1144 := List.length_replicate ..
+
+theorem own_length : own.length = 8 := List.length_replicate ..
+
+/-- The fresh client takes a Retry with a 16-byte token. -/
+theorem retry_short_taken :
+    ∃ t, Step c0 (.retry retryPeer shortToken) [.recoveryDiscard .initial] t ∧ t.token = shortToken :=
+  ⟨_, .retry rfl rfl rfl rfl (by simp [shortToken]) (by simp [retryPeer])
+    (by simp [c0, initial, retryPeer, cid]) (by decide) rfl, rfl⟩
+
+/-- It ignores one whose token leaves no room for an Initial packet: every
+step for that Retry is `Step.noRetry`, which changes nothing. -/
+theorem retry_long_ignored (h : Step c0 (.retry retryPeer longToken) out t) : t = c0 ∧ out = [] := by
+  cases h with
+  | retry _ _ _ _ _ _ _ fits _ =>
+    have := (initial_token_fits_iff _ _).1 fits
+    rw [show c0.localId = own from rfl, long_length, own_length] at this
+    omega
+  | noRetry => exact ⟨rfl, rfl⟩
+
+/-- The rule it replaces (`token.length ≤ maxUdpPayload`) took that token, and
+afterwards, once the server uses a 20-byte connection ID (RFC 9000 section 17.2
+allows it), no Initial packet fits the 1200 bytes every QUIC path carries. -/
+theorem long_token_old_rule :
+    longToken.length ≤ c0.config.maxUdpPayload ∧
+      ∀ peer : List UInt8, peer.length = 20 →
+        1200 < MinPacketBytes .initial peer c0.localId longToken := by
+  refine ⟨by rw [long_length]; decide, fun peer len => ?_⟩
+  simp only [MinPacketBytes, show c0.localId = own from rfl, long_length, own_length, len]
+  omega
+
+#print axioms retry_short_taken
+#print axioms retry_long_ignored
+#print axioms long_token_old_rule
 end QuicConnSpec.TrackedWitness
