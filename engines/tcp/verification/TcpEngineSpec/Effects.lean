@@ -21,10 +21,11 @@ namespace TcpSpec
 theorem Tcb.Calm.refl (t : Tcb) : Tcb.Calm t t := Tcb.Calm.same rfl rfl
 
 theorem Tcb.Calm.trans {t u v : Tcb} (h₁ : Tcb.Calm t u) (h₂ : Tcb.Calm u v) : Tcb.Calm t v :=
-  ⟨h₂.1.trans h₁.1, fun b => h₁.2 (h₂.2 b)⟩
+  ⟨h₂.1.trans h₁.1, fun b => h₁.2.1 (h₂.2.1 b), h₂.2.2.1.trans h₁.2.2.1,
+    h₂.2.2.2.1.trans h₁.2.2.2.1, h₂.2.2.2.2.trans h₁.2.2.2.2⟩
 
 theorem returnToListen_calm (t : Tcb) : Tcb.Calm t (returnToListen t) :=
-  ⟨by simp [returnToListen], fun b => b⟩
+  ⟨by simp [returnToListen], fun b => b, rfl, rfl, rfl⟩
 
 theorem enterTimeWait_calm (t : Tcb) : Tcb.Calm t (enterTimeWait t) := Tcb.Calm.refl t
 
@@ -524,6 +525,7 @@ macro "calm_tree" : tactic =>
     | with_reducible exact dispatch_calm _ _ _
     | with_reducible exact poll_calm _ _
     | with_reducible exact receiveIcmp_calm _ _
+    | with_reducible exact updatePath_calm _ _
     | (dsimp only [quiet])
     | split))
 
@@ -838,8 +840,73 @@ theorem takeBelow_fits (src : IssSource) (c : Choice) (a a' : Engine) (x : Below
       (finishBatch_free a c clear room)
   · exact room_fits a c _ clear room
 
+/-! ## The frame of a step: the clock and the settings -/
+
+/-- The fields every step keeps but the clock, which it sets to the step's
+time. -/
+def Tcb.Framed (t u : Tcb) : Prop :=
+  u.now = t.now ∧ u.timerSlack = t.timerSlack ∧ u.deliveryLimit = t.deliveryLimit
+
+theorem Tcb.Calm.framed {t u : Tcb} (h : Tcb.Calm t u) : Tcb.Framed t u := h.2.2
+
+theorem Tcb.Framed.trans {t u v : Tcb} (h₁ : Tcb.Framed t u) (h₂ : Tcb.Framed u v) :
+    Tcb.Framed t v :=
+  ⟨h₂.1.trans h₁.1, h₂.2.1.trans h₁.2.1, h₂.2.2.trans h₁.2.2⟩
+
+theorem holdAcks_framed (more : Bool) (r : Tcb × List Effect × Bool) :
+    Tcb.Framed r.1 (holdAcks more r).1 := by
+  unfold holdAcks
+  split <;> exact ⟨rfl, rfl, rfl⟩
+
+theorem finishEffects_framed (before t : Tcb) (effects : List Effect) :
+    Tcb.Framed t (finishEffects before t effects).1 := by
+  unfold finishEffects
+  dsimp only
+  apply foldl_keeps (fun acc : Tcb × List Effect => Tcb.Framed t acc.1)
+  · intro acc effect kept
+    cases effect <;> exact kept
+  · exact ⟨rfl, rfl, rfl⟩
+
+theorem finalize_framed (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb)
+    (effects : List Effect) : Tcb.Framed after (finalize before c refresh after effects).1 := by
+  unfold finalize
+  dsimp only
+  exact finishEffects_framed before _ _
+
+/-- Every event's core keeps the clock and the settings. -/
+theorem stepCore_framed (t : Tcb) (c : Choice) (e : Event) : Tcb.Framed t (stepCore t c e).1 := by
+  by_cases arrival : ∃ a iss, e = .segment a iss
+  · obtain ⟨a, iss, rfl⟩ := arrival
+    simp only [stepCore]
+    split
+    · refine Tcb.Framed.trans ?_ (holdAcks_framed _ _)
+      dsimp only
+      refine Tcb.Framed.trans (u := (receiveSegment _ c a.segment iss a.ce).1) ?_ ⟨rfl, rfl, rfl⟩
+      refine Tcb.Calm.framed (Tcb.Calm.trans ?_ (receiveSegment_calm _ c _ iss a.ce))
+      refine Tcb.Calm.trans ?_ (updatePath_calm _ _)
+      exact calm_ite' (Tcb.Calm.same rfl rfl) (Tcb.Calm.refl t)
+    · exact holdAcks_framed _ _
+  · by_cases batch : e = .finishBatch
+    · subst batch
+      exact holdAcks_framed _ _
+    · exact (stepCore_other t c e batch (fun a iss h => arrival ⟨a, iss, h⟩)).2.framed
+
+/-- A step sets the clock to its time (never back) and keeps the timer
+slack and the delivery limit (RFC 9293 section 3.10.8). -/
+theorem step_framed (t : Tcb) (c : Choice) (time : Tick) (e : Event) :
+    (step t c time e).1.now = max t.now time ∧
+      (step t c time e).1.timerSlack = t.timerSlack ∧
+      (step t c time e).1.deliveryLimit = t.deliveryLimit := by
+  have core : Tcb.Framed (advance t time) (if quietBlocked (advance t time) e
+      then (advance t time, [], false) else stepCore (advance t time) c e).1 := by
+    split
+    · exact ⟨rfl, rfl, rfl⟩
+    · exact stepCore_framed _ c e
+  exact core.trans (finalize_framed (advance t time) c _ _ _)
+
 #print axioms effects_bound
 #print axioms room_fits
+#print axioms step_framed
 #print axioms finishBatch_bound
 #print axioms takeBelow_fits
 
