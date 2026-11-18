@@ -62,7 +62,7 @@ theorem ready_spec (h : Rel c s a) (ev : fictionet_engine_http3.Event) (e : Http
       Http3Engine.InputReady c a e) := by
   obtain ⟨xs, hxs, hxa, hxl⟩ := lower_length h
   obtain ⟨ys, hys, hya, hyl⟩ := upper_length h
-  obtain ⟨nl, hnl, hnlv⟩ := Http3DequeProofs.len_spec s.lower xs hxs
+  obtain ⟨nl, hnl, hnlv⟩ := DequeProofs.len_spec s.lower xs hxs
   obtain ⟨nu, hnu, hnuv⟩ := QueueProofs.len_spec s.upper ys hys
   have hready := input_ready_iff h ev e he
   unfold Http3.ready

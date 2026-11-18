@@ -16,7 +16,6 @@ package httpThreeSpec where
 -- The Aeneas translation of engines/http3/src and its refinement of the
 -- engine spec.
 @[default_target] lean_lib FictionetEngineHttp3
-@[default_target] lean_lib Http3Deque
 @[default_target] lean_lib Http3EngineRun
 @[default_target] lean_lib Http3EngineRefines where
   globs := #[.andSubmodules `Http3EngineRefines]

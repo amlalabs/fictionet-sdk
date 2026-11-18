@@ -40,12 +40,10 @@
 #[cfg(test)]
 extern crate std;
 
-mod deque;
 #[cfg(test)]
 mod tests;
 
-pub use deque::Deque;
-use fictionet_core::{Matches, Queue, Table};
+use fictionet_core::{Deque, Matches, Queue, Table};
 
 /// The largest variable-length integer, 2^62 - 1 (RFC 9000 section 16).
 pub const VARINT_MAX: u64 = (1 << 62) - 1;

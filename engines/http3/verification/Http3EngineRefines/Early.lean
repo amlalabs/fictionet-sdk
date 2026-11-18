@@ -40,7 +40,7 @@ theorem early_outcome_took (h : Rel c s a) (room : a.upper.length < UPPER.val)
       exact { h with early := rfl }
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨d, hd, hdh⟩ := Http3DequeProofs.clear_spec s.lower
+      obtain ⟨d, hd, hdh⟩ := DequeProofs.clear_spec s.lower
       by_cases hmax : s.epoch = core.num.U64.MAX
       · have hev : a.epoch + 1 = Http3Stream.counterBound := by
           rw [h.epoch, hmax, max_val]; rfl
@@ -66,7 +66,7 @@ theorem early_outcome_took (h : Rel c s a) (room : a.upper.length < UPPER.val)
             intro e; apply hmax; apply UScalar.eq_of_val_eq; rw [e, max_val]
           scalar_tac
         obtain ⟨n, hn, hnv⟩ := u64_add s.epoch 1#u64 (by simpa using hlt)
-        obtain ⟨r, d2, hpush, hcase⟩ := Http3DequeProofs.push_back_spec d [] hdh (.DiscardEarly s.epoch n)
+        obtain ⟨r, d2, hpush, hcase⟩ := DequeProofs.push_back_spec d [] hdh (.DiscardEarly s.epoch n)
         rcases hcase with ⟨_, _, hd2⟩ | ⟨hfull, _⟩
         · have hnv' : n.val = a.epoch + 1 := by rw [hnv, h.epoch]; rfl
           refine ⟨true, { s with restart_pending := some n, early_pending := false, lower := d2 },
@@ -139,7 +139,7 @@ theorem early_restarted_took (h : Rel c s a) (hclosed : s.closed = false) (old n
       by_cases hd : (xs.all fun x => !namesSpec c x (.DiscardEarly old new)) = true
       · simp only [hd, ↓reduceIte]
         obtain ⟨t, ht, htv⟩ := TableProofs.new_spec U64 fictionet_engine_http3.Row ROWS
-        obtain ⟨d, hdq, hdh⟩ := Http3DequeProofs.clear_spec s.lower
+        obtain ⟨d, hdq, hdh⟩ := DequeProofs.clear_spec s.lower
         simp only [ht, hdq, bind_ok]
         have hz' : s.messages.val = 0 := by rw [hz]; rfl
         have current : old.val = a.epoch := by rw [h.epoch, hold]

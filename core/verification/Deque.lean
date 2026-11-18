@@ -1,14 +1,14 @@
 module
 
-public import FictionetEngineHttp3
+public import FictionetCore
 public import Table
 public import Queue
 
 @[expose] public section
 
-/-! # The engine's fixed double-ended queue
+/-! # The fixed double-ended queue
 
-Theorems about the Aeneas translation of `engines/http3/src/deque.rs`, one
+Theorems about the Aeneas translation of `core/src/deque.rs`, one
 per translated function, for every input. A deque `d` holds the list `xs`
 when `Holds d xs`: its count is `xs.length`, at most `N`, its head is a slot
 when there are slots, and item `k` of `xs` sits in slot `pos N d.head k`
@@ -16,11 +16,11 @@ when there are slots, and item `k` of `xs` sits in slot `pos N d.head k`
 outside the held window are never read, so nothing is said about them. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_engine_http3
+open fictionet_core
 open TableProofs (ok_of_spec)
 open QueueProofs (pos)
 
-namespace Http3DequeProofs
+namespace DequeProofs
 
 variable {T : Type} {N : Usize}
 
@@ -266,4 +266,4 @@ theorem holds_unique (d : deque.Deque T N) (xs ys : List T) (hx : Holds d xs) (h
   have := (hx.2.2.2 k h1).symm.trans (hy.2.2.2 k h2)
   simpa using this
 
-end Http3DequeProofs
+end DequeProofs

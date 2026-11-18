@@ -1,10 +1,9 @@
 //! A double-ended queue of at most a fixed number of items.
 //!
-//! The engine's provider commands are mostly appended, but the spec puts a
-//! critical stream request and the control stream's first frames ahead of
-//! everything already queued (`requestCritical` and `startup`), so the queue
-//! takes items at both ends. Nothing grows: a push onto a full queue is
-//! refused and hands the item back.
+//! `Queue` takes items at the back only. Some outputs go ahead of everything
+//! already queued (the HTTP/3 engine's critical stream requests and the
+//! control stream's first frames), so this queue takes items at both ends.
+//! Nothing grows: a push onto a full queue is refused and hands the item back.
 
 /// At most `N` items. Item `k` from the front sits in the slot `k` places
 /// after `head`, wrapping at the end of the slots.
@@ -114,7 +113,7 @@ impl<T, const N: usize> Deque<T, N> {
 #[cfg(test)]
 mod tests {
     use super::Deque;
-    use std::collections::VecDeque;
+    use alloc::collections::VecDeque;
 
     /// Every operation agrees with the standard double-ended queue, for
     /// every capacity up to four and every sequence of operations of length

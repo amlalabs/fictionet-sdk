@@ -123,6 +123,7 @@ public import FictionetCore.Groups.crypto_Refused_Insts_CoreCmpEq_assert_fields_
 public import FictionetCore.Groups.crypto_MAX_HKDF_LABEL
 public import FictionetCore.Groups.crypto_octet
 public import FictionetCore.Groups.crypto_SshKeyUse
+public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.domain_names_fold_case
 public import FictionetCore.Groups.domain_names_label_valid
 public import FictionetCore.Groups.domain_names_Label
