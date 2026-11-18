@@ -2,7 +2,7 @@
 
 Branch `rebuild/engine-http2`, worktree
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2`. Main
-`64c137f81d` is merged (round 6). Cargo target dir:
+`64c137f81d` is merged (main has not moved since). Cargo target dir:
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2-target`.
 
 The brief is `crm/ideas/lane-briefs-fable-20261118/http2.md` (Fable,
@@ -30,154 +30,139 @@ private copy `aeneas-private/.fictionet-comp-work__engine-http2/...`:
 Rust, `engines/http2/src`: the engine `Http2<B>`, all storage allocated by
 `new`. Inputs: `Tick`, `RttEstimate`, `SettingsTimeout`, `DrainWire`,
 `DrainEvent`, `DrainFields`, `DecoderError`, `CompressionFailure`, `Ping`,
-`EndStream`, `Closed`, `TunnelConnected`. Round 6: `Http2::tick` refuses a
-tick past the 64-bit clock before changing anything (owner decision 1).
+`EndStream`, `Closed`, `TunnelConnected`. No Rust change this round.
 
 Lean, `engines/http2/verification` (`lake build --wfail` passes; no
 sorry/axiom/native_decide; every `#print axioms` is propext,
 Classical.choice, Quot.sound):
-- `Http2EngineView`: `Represents`, the whole-state relation.
-- `Http2EngineStep`: `StepRefines bytes i` (no hypothesis on the input since
-  round 6), `of_taken`, and `*_steps` for tick (two-sided, proved directly),
-  rtt, drain fields/wire/event, decoder error, compression failure,
-  settings timeout.
-- `Http2EngineEdit` (round 6): changing one stored record in place.
-  `tally_up_spec`, `is_default_spec` (`Stream::is_default` is `stream r = {}`),
-  `Replaced`, `counted_set`, `edit_spec`, `finish_spec`, `lookup_at`
-  (`Lookup` through the relation), `represents_put` (the relation after the
-  spec's `Put`), and `edit_put`, which composes them for any change `f` of
-  the Rust record matching a change `g` of the spec record.
-- `Http2EngineLocal` (round 6): `of_local` (one two-sided shape for local
-  submissions whose readiness and result do not depend on the options),
-  `represents_notify`, `measures_notice`, `fits_notice_spec`,
-  `tunnel_steps`, `end_steps`, `closed_steps`, and
-  `step_refines_but_ping : (∀ d, i ≠ .Ping d) → StepRefines bytes i`.
+- `Http2EngineView`: `Represents`, the whole-state relation. Round 7 adds
+  `outputBytesRoom` (the output octet budget is at most `MAX_OCTETS`, which
+  `new` checks), so the queued octet count keeps room for the GOAWAY after
+  a queued PING.
+- `Http2EngineStep`: `StepRefines bytes i` (no hypothesis on the input),
+  `of_taken`, and the `*_steps` for the inputs the spec always takes.
+- `Http2EngineEdit`: changing one stored record in place (`edit_put`).
+- `Http2EngineLocal`: `of_local` (local submissions, both sides),
+  `tunnel_steps`, `end_steps`, `closed_steps`.
+- `Http2EnginePing` (round 7): `ping_steps : StepRefines bytes (.Ping d)`
+  and `step_refines : ∀ i, StepRefines bytes i`, which replaces
+  `step_refines_but_ping`. Pieces: `from_be_bytes_key`; the spec side
+  `ping_advance`, `ping_attempted`, `ping_ready` (ready exactly when the
+  connection can still send); `forget_loop_spec`/`forget_oldest_spec` (the
+  `ping_order` rotation); `closed_ids_loop_spec`/`closed_ids_spec`;
+  `closedNow_eq` (the engine's closed identifiers are the spec's
+  closed-key filter); `remembered`/`write_spec`/`remember_spec`
+  (`remember_ping` is the spec's `pingNext`: `Recent` and the `pingClosed`
+  drop, free-slot and full cases); `measures_ping`.
+- `Http2EngineRun`: `run0`, `run_refused` (the clock), and `run_room`
+  (round 7): from `new` with room for two descriptors, a PING is taken
+  (queued last on the wire, `pings = [key]`), and a second PING is refused
+  for want of room: `step` returns `ok (false, x1)`, every option set
+  refuses it, `advance` keeps the state.
 - `Http2EngineSteps`/`Drains`/`Fail`/`Fits`/`Find`/`Sweep`/`Table`/`Arena`/
-  `Starts`/`Codec` as before; `tick_refines` takes
-  `x.failure = none → now + ms ≤ 2^64 - 1`, `tick_refused` is the other side.
-- `Http2EngineRun`: `run0` (as before) and `run_refused` (round 6): from
-  `new`, `Tick (2^64 - 1)` is taken, then `Tick 1` returns `ok (false, x1)`
-  with the state unchanged and the spec refuses it under every option set.
+  `Starts`/`Codec` as before.
 
-Spec changes this round (engine Interface, not the protocol spec; owner
-decision 1; RFC 9113 sets no clock, its timers in 5.4.2 and 6.5.3 compare
-durations): `clockMax`, `Input.supported` (a tick past `clockMax` on a live
-connection, or a round-trip estimate above it, is outside), and `admitted`
-requires `supported`. New: `admitted_supported`, `admitted_of_not_local`,
-`Progress.tick_refused`. Restated (hypothesis added, no other change):
-`Progress.tick_step`, `Stepper.drain_then_tick`, `drain_then_tick`,
-`reachable_drain_then_tick` (`now + ms ≤ clockMax`; the no-deadlock theorem
-holds for every tick inside the 64-bit clock, about 584 million years),
-`ready_fitting_accepted`, `other_accepted` (`i.supported s`).
-`Reading.read_admitted` keeps its statement. `specs/endtoend` H2 libraries
-build unchanged (nothing there needs ticks admitted).
+Spec change this round (engine Interface, `Http2EngineSpec/Progress.lean`;
+Fable finding 3): `tick_step`, `Stepper.drain_then_tick`,
+`drain_then_tick` and `reachable_drain_then_tick` take
+`room : failure = none → now + ms ≤ clockMax` (the `view`'s engine in the
+Stepper and engine forms) instead of the unconditional `now + ms ≤
+clockMax`. Every tick on a failed connection is supported
+(`Input.supported`), so the no-deadlock theorems cover every state again.
+`specs/endtoend`'s H2 libraries build unchanged.
 
-## Fable check of round 5 (statement findings first)
+## Fable check of round 6
 
-1. Vacuity (no run stores a record): confirmed, open. Nothing in `step`'s
-   call graph opens a stream; `Streams::open` is test-only. Closes with
-   brief step 3 (client `sendHeaders`, then the run of correction 3: a
-   stored record with content, a notice with fields, drained and swept,
-   `(order x.streams).length` 1 then 0). No hand-built existence proof.
-   `end_steps`, `closed_steps` and `tunnel_steps` are also proved over
-   stored records that no run reaches yet; the same run covers them.
-2. One-sided steps: fixed for `endStream`, `closed` and `tunnelConnected`
-   (proved directly through `of_local`, refusal side real), and the tick
-   (refusal is reachable). `run_refused` is the run where `step` returns
-   `false`. Open: `ping`; until it lands, the total statement is
-   `step_refines_but_ping`.
-3. `Trusted` (added clock hypothesis): fixed. The engine refuses the
-   overflowing tick, the spec's `Input.supported` makes it a spec refusal,
-   `StepRefines` has no `Trusted`. The `starts` half (budgets above
-   2^20 records / 2^28 octets, `hpack` other than the codec's) is open:
-   correction 4 below.
-4. Weakenings from owner decision 5 (`processFields : List Nat`,
-   `Engine.fields : Option Nat`, `ValidBlock` for `ValidFrames`): recorded
-   as known losses, no proof made trivial by them.
+1. Stored-record case met by no reachable state (`end_steps`,
+   `closed_steps`, `tunnel_steps`, `mark_connected_spec`, `edit_put`,
+   `represents_put`, `edit_spec`): confirmed, open. No Rust input stores a
+   record. Closes with brief step 3 (client `sendHeaders`), whose run
+   reaches a stored record, takes `.EndStream`/`.Closed` on it and sweeps
+   it (correction 3). The brief forbids a hand-built existence proof in
+   place of that run; the check's hand-built `x` would be one, so it is
+   not written. The `fits = false` branch of `of_local` now has a real
+   witness (`run_room`, finding 2).
+2. Only refusal witness is the clock: fixed, `run_room` (above). It
+   refuses a PING, the one local input whose room refusal a run can reach
+   today; `end_steps`'s room refusal needs a stored record (step 3).
+3. Weakened no-deadlock statements: fixed (spec change above).
+4. `Ping` had no step theorem: fixed, `ping_steps` and `step_refines`.
 
 ## Review findings (GPT-6.2-Astra)
 
-Earlier rounds: H2-1, H2-3, H2-4, H2-5 confirmed and fixed; H2-2 closed by
-owner decision 5; "Verification status" stale.
-
-Decisions review (round 6 verdicts):
-- HTTP2-D1 (tie the decoder to the supplied field list): confirmed, open.
-  The spec input `.receive f (some fields)` takes the decoded list; the tie
-  is `Engine.read`/`decoderReceive` with the HPACK decoder law, brief step 7.
-- HTTP2-D2 (unchecked `now += ms`): confirmed, fixed (`7dcc2d8448`). Every
-  represented call returns `ok` (`StepRefines` states it), so no translated
-  failure can hide as backpressure. Boundaries: Rust test
-  `a_tick_past_the_clock_limit_is_refused` (last valid sum, large tick from
-  a nonzero clock, failed connection), `run_refused` in Lean. The
+Verdicts recorded in earlier rounds, unchanged:
+- H2-1, H2-3, H2-4, H2-5 confirmed and fixed; H2-2 closed by owner
+  decision 5; "Verification status" was stale.
+- HTTP2-D1 (tie the decoder to the supplied field list): confirmed, open,
+  brief step 7.
+- HTTP2-D2 (unchecked `now += ms`): confirmed, fixed (`7dcc2d8448`); the
   constructor-maxima half is correction 4, open.
-- HTTP2-D3 (HPACK ownership split, budget during decode): confirmed as
-  direction for brief step 7; open.
-- HTTP2-D4 / HTTP2-S1 (lookup-with-default, normal maps before
-  `Represents.unique`): confirmed; this is brief step 1
-  (`streamsNormal`/`contentNormal`), open.
-- HTTP2-S2 (one edit protocol, one admission protocol): done as
-  `edit_put` and `of_local`; three of four local inputs use them.
-- HTTP2-S3 (open a stream first; review the `supported` delta with
-  H2Release): the delta builds downstream unchanged; opening a stream is
-  brief step 3, next.
-- nginx send_window CVE check: spec has no refund path on reset or cancel;
-  every send-window increase is a received WINDOW_UPDATE (`WindowError`:
-  over 2^31 - 1 is FLOW_CONTROL_ERROR, RFC 9113 6.9.1) or a SETTINGS
-  initial-window delta (`settingsAllowedCheck`, FLOW_CONTROL_ERROR). The
-  Rust has no send-window change yet. The replay witness needs the
-  WINDOW_UPDATE, RST_STREAM and DATA inputs (steps 4 and 5); open.
+- HTTP2-D3 (HPACK ownership, budget during decode): confirmed as direction
+  for step 7; open.
+- HTTP2-D4 / HTTP2-S1 (normal maps before `Represents.unique`): confirmed;
+  brief step 1, open.
+- HTTP2-S2 (one edit protocol, one admission protocol): done (`edit_put`,
+  `of_local`); all four local inputs now use `of_local`, ping included.
+- HTTP2-S3 (open a stream first): brief step 3, next after step 1.
+- nginx send_window CVE check: no refund path in the spec; every
+  send-window increase is a received WINDOW_UPDATE (FLOW_CONTROL_ERROR over
+  2^31 - 1, RFC 9113 6.9.1) or a SETTINGS initial-window delta. The Rust
+  has no send-window change yet. Replay witness needs WINDOW_UPDATE,
+  RST_STREAM and DATA (steps 4 and 5); open.
+- Speed review, cross-engine items: item 1 (last call site first) is
+  `step_refines`; item 3 (storage frame for HTTP/2's chunk chains) is the
+  arena work in `Http2EngineArena`/`Sweep`; items 2, 4, 5 are process
+  suggestions with no HTTP/2 finding to fix.
 
 ## Gate
 
-`cargo xtask verify engines/http2/verification` (local, `gate.sh verify`,
-the Mac is off limits for this lane) at `b6fb5374da` failed before
-building anything, as in round 5: "Lake did not complete its protocol"
-(`verify-runs/1795035523685373242.json`; workspace log
-`lake-workspaces/86ba850932085fac/startup.log` ends at "mathlib: running
-post-update hooks"). The gate's fresh workspace runs a Lake update over the
-read-only shared packages. Infrastructure, not this lane's proofs:
-`lake build --wfail` of the package, `specs/endtoend`'s H2 libraries,
-`cargo xtask aeneas --check`, cargo test, clippy (`--no-deps`) and fmt all
-pass at the round's tip. Rerun the gate once the coordinator says how it
-runs with the read-only packages.
+The gate was not run this round. The Mac gate is paused for the main
+candidate, and local `cargo xtask verify` is OOM-killed in xtask's own
+16G scope (coordinator note, 2026-11-18). At `253b6ee538`: `lake build
+--wfail` of the package, `specs/endtoend`'s H2 libraries, `cargo xtask
+aeneas --check` (translation unchanged), cargo test (26 passed), clippy
+(`--no-deps`, `-D warnings`) and fmt all pass. Gate the branch on the Mac
+(`force-all/mac-gate.sh`) once the coordinator lifts the pause.
 
 ## What remains, in the brief's order
 
 Corrections:
-- 3: with step 3's run.
-- 4 (owner decision 1, `starts`): the spec starts every `Config` and the
-  Rust refuses budgets above `MAX_RECORDS` (2^20) and `MAX_OCTETS` (2^28)
-  and any `hpack` but `codecLimits`. Decision 1 allows only real machine
-  limits in the domain; 2^20/2^28 are allocation choices (Astra D2 says
-  the same). Settle the numbers (what `new`'s up-front allocation and the
-  usize arithmetic actually need) before adding `Config.supported`; this
-  changes `Obligations.start`, which `specs/endtoend/H2Release.lean`
-  consumes, so coordinate with that lane.
-- Done: 1, 2, 5 (tick domain), 6.
+- 3: with step 3's run (also Fable finding 1).
+- 4 (owner decision 1, `starts`): the spec starts every `Config`; the Rust
+  refuses budgets above `MAX_RECORDS` (2^20) and `MAX_OCTETS` (2^28) and
+  any `hpack` but `codecLimits`. Owner's form of decision 1: the top
+  theorem takes the machine limits as an explicit hypothesis on the run.
+  2^20/2^28 are allocation choices, not machine limits; settle what `new`'s
+  up-front allocation and the usize arithmetic need, then state the
+  hypothesis. Changes `Obligations.start`, which
+  `specs/endtoend/H2Release.lean` consumes: coordinate with that lane.
 
 Steps:
-1. `Represents.unique` and `view`: add `streamsNormal`/`contentNormal` and
-   re-prove the existing steps against them (`represents_put` keeps them:
-   `Records.put` erases defaults; the content change filters them).
-2. `ping`, two-sided (the last local input with Rust). Done:
-   `Http2EnginePing.from_be_bytes_key` (the engine's key is the spec's
-   `pingKey` of the same octets). Still to do: `remember_ping` (slot rotation
-   in `ping_order`, `pingSlots` perm), `closed_ids` against the spec's
-   closed-key filter (keys with state not idle and `RfcState` closed),
-   `Recent` and the `pingClosed` drop, `queue_spec` for the 8 octets, and
-   `localReady` (false on a failed or closed connection, where the Rust
-   returns `false` before measuring). Then replace `step_refines_but_ping`
-   with `step_refines : ∀ i, StepRefines bytes i`.
-3. `sendHeaders` client side, and the run for correction 3 and finding 1.
+1. `Represents.unique` and `view`. Plan: fold normality into `RecordsAre`
+   and `ContentIs` (`∃ m, r = .finite m ∧ ∀ k v, m[k]? = some v → v ≠
+   default`) rather than two separate fields, so only their construction
+   sites change: `content_failed_same` (Local; `contentAfter` always ends
+   in `Records.change`, which normalizes), `Drains`, `Fail`, `Sweep`,
+   `Starts` (empty maps), `represents_put` (`Records.put` erases a default).
+   `fragments` is already an equality (`fragmentsOf`), so with normal maps
+   and ring-uniqueness (`RingHolds`, `OctetsHold` fix their lists) every
+   field of `Interface.State` is determined.
+2. Done this round (`ping_steps`, `step_refines`).
+3. `sendHeaders` client side (Rust `Input::SendHeaders`, the table's
+   `open`, `Establish`, `localReady`), and the run: client `new`,
+   `SendHeaders 1`, `DrainWire` twice; then a stored record taken through
+   `.EndStream`/`.Closed` and swept (Fable finding 1, correction 3), and an
+   `end_steps` room refusal on it.
 4. Receive (split `lib.rs` into `receive.rs`, `send.rs`, `control.rs`
    first), `receive_wrapper`, frame types in the brief's order.
-5-8. Local sends, controls, reader/writer/HPACK, the top theorem.
+5-8. Local sends, controls, reader/writer/HPACK (decoder law), the top
+   theorem.
 
 Coverage now (spec input constructors):
 - Rust and a two-sided `StepRefines`: tick, rttEstimate, drainFields,
   drainWire, drainEvent, decoderError, compressionFailure,
-  settingsTimeout, endStream, closed, tunnelConnected.
-- Rust only: ping.
+  settingsTimeout, endStream, closed, tunnelConnected, ping.
+- Rust only: none.
 - Neither: receive (all frame types), sendHeaders, sendData, pushPromise,
   priority, windowUpdate, reset, extension, settings, deliver, shutdown,
   finish, terminate, transportLost, tunnelFailed, frameSizeError.
