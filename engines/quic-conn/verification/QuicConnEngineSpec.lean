@@ -62,14 +62,14 @@ assumed, not proved.
 | 9000 12.3 | Suppress duplicates only after authentication; never process an uncertain duplicate | `Fresh`, `Step.duplicate`, `Step.receive` |
 | 9000 12.4 | Nonempty payload; reject forbidden frame types, malformed fields and reserved bits | `PacketError`, `FrameAllowed`, `WellFormedFrame`, `Step.badPacket` |
 | 9000 12.5, 13.2.6 | ACK only within its number space; application close only at application level | `FrameAllowed`, `TruthfulAck`, `FrameStep.ack`, `CloseFrame` |
-| 9000 13.1 | Acknowledge only authenticated, completely processed packets, including synchronous stream validation | `recordReceive`, `TruthfulAck`, `Step.streamProcessed`, `BoundaryContract.streams` |
+| 9000 13.1 | Acknowledge only authenticated, completely processed packets, including synchronous stream validation | `recordReceive`, `TruthfulAck`, `Processed`, `AckCurrent`, `Step.streamProcessed`; processing in time is the timed duty `Duty.process` (QuicConnDuties.lean), owned by the streams layer |
 | 9000 13.2.1 | ACK Initial and Handshake promptly; application packets within advertised delay | `ImmediateAck`, `ackDue`, `Duty.ack`, `ack_by_deadline` (QuicConnDuties) |
 | 9000 13.2.1 | No ACK-only response to non-eliciting traffic or more than one per eliciting packet; no unconditional eliciting ACK loop | `SendPermit`, `recordSend` |
 | 9000 13.2.3 | Retain ACK ranges until covered numbers cannot be accepted; always retain largest processed number | `Step.forget` (never past a number owed an ACK), `recordReceive` (`WindowFloor`), `WindowBlocked`, `Expected` |
-| 9000 12.3, 13.1, 13.2.4, 21.9; 9368 2.3; 9001 4.3 | Bound peer-driven receive state; drop, unprocessed and unacknowledged, a packet that would exceed it | `ReceiveFull`, `MayDiscard`, `Step.receive`; the bound is `Bounded` and `reachable_bounded` (QuicConnBound.lean) |
-| 9000 13.2.5 | Exclude uncontrolled host delay from ACK Delay | `AckDelay`, `SendFrame` |
+| 9000 12.3, 13.1, 13.2.4, 21.9; 9368 2.3; 9001 4.3 | Bound peer-driven receive state; drop, unprocessed and unacknowledged, a packet that would exceed it | `ReceiveFull` (`EcnFull`: an ECN count stays a variable-length integer, 19.3.2, `ecn_counts_fit` in QuicConnMemory.lean), `MayDiscard`, `Step.receive`; the bound is `Bounded` and `reachable_bounded` (QuicConnBound.lean) |
+| 9000 13.2.5 | Exclude uncontrolled host delay from ACK Delay | `AckDelay` (the measured delay, capped at the field's largest value: the section 13.2.5 SHOULD), `SendFrame`, `ack_delay_fits` |
 | 9000 13.3 | Retransmit HANDSHAKE_DONE until ACK; retransmit outstanding CRYPTO, ID and token information | `Duty.done`, `Duty.crypto`, `Duty.retire`, `Duty.announce`, `Duty.token` (QuicConnDuties), `lose`, `acknowledge` |
-| 9000 13.3 | Accept stale control frames; stream reset retransmission is immutable at stream boundary | `FrameStep`, `StreamFrame`, `BoundaryContract.streams` |
+| 9000 13.3 | Accept stale control frames; stream reset retransmission is immutable at stream boundary | `FrameStep`, `StreamFrame` |
 | 9000 13.3; 9002 7 | Loss invokes congestion control | `RecoveryContract`, `Step.lost`, `Effect.recoveryReset` |
 | 9000 13.4.1 | ECN feedback even when not sending ECN; counts per successfully processed packet and number space | `countEcn`, `recordReceive`, `SendFrame` |
 | 9000 14 | Stop ordinary traffic on paths below twelve hundred bytes; do not close merely on undersized received datagram | `Step.minimumMtuFailed`, `SendPermit`, `MayDiscard` |
@@ -1531,21 +1531,48 @@ def applyGeneration (s : Machine) (p : Packet) : Machine :=
              newKeysReceivedAt := some (s.newKeysReceivedAt.getD s.now) }
   else s
 
-/-- RFC 9000 sections 12.3, 13.1, 13.2.3 and 19.3: ACKs report processed
-packets in their own space and include the largest received packet. -/
+/-- RFC 9000 section 13.1: "A packet MUST NOT be acknowledged until packet
+protection has been successfully removed and all frames contained in the packet
+have been processed. For STREAM frames, this means the data has been enqueued":
+received, and not waiting for the stream engine. -/
+def Processed (s : Machine) (space : Space) (n : Nat) : Prop :=
+  s.received space n = true ∧ (space, n) ∉ s.pendingStreamPackets
+
+/-- RFC 9000 sections 12.3, 13.1 and 13.2.6: ACKs report only processed
+packets of their own space. -/
 def TruthfulAck (s : Machine) (space : Space) (ranges : List (Nat × Nat)) : Prop :=
-  AckRanges ranges ∧ (∀ n, Covers ranges n → s.received space n = true) ∧
-  (∀ n, Covers ranges n → (space, n) ∉ s.pendingStreamPackets) ∧
-  ∀ largest, s.largestReceived space = some largest → Covers ranges largest
+  AckRanges ranges ∧ ∀ n, Covers ranges n → Processed s space n
+
+/-- Engine choice (RFC 9000 section 13.2.3: "A receiver SHOULD include an ACK
+Range containing the largest received packet number in every ACK frame";
+section 19.3: Largest Acknowledged "is usually the largest packet number that
+the peer has received"): every ACK covers the largest processed packet, the
+strongest form the section 13.1 MUST NOT allows. A relation: nothing is chosen. -/
+def AckCurrent (s : Machine) (space : Space) (ranges : List (Nat × Nat)) : Prop :=
+  ∀ top, Processed s space top → (∀ n, Processed s space n → n ≤ top) → Covers ranges top
 
 /-- RFC 9000 sections 13.2.5, 18.2 and 19.3: report intentional delay from
 the largest acknowledged packet, in microseconds, with quantization downward.
 The receive timestamp starts when the connection controls processing, so OS
 delay is never included. Buffered decryption time is supplied by the endpoint
-as the original controlled receive time (BoundaryContract). -/
+as the original controlled receive time (BoundaryContract). Engine choice
+(section 13.2.5: "an endpoint SHOULD report the measured delay"; section 16:
+the field is a variable-length integer): the measured delay, or the largest
+value the field holds when the measured delay does not fit. It is never more
+than the measured delay (section 13.2.5: "MUST NOT include delays that it does
+not control"). -/
 def AckDelay (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (delay : Nat) : Prop :=
   ∀ lo largest rest, ranges = (lo, largest) :: rest →
-    delay = (s.now - s.receivedAt space largest) * 1000 / 2^s.config.ackDelayExponent
+    delay = min ((s.now - s.receivedAt space largest) * 1000 / 2^s.config.ackDelayExponent)
+      (2^62 - 1)
+
+/-- RFC 9000 sections 16 and 19.3: the ACK Delay this connection reports fits
+its variable-length integer. -/
+theorem ack_delay_fits {s : Machine} {space : Space} {lo largest delay : Nat}
+    {rest : List (Nat × Nat)} (h : AckDelay s space ((lo, largest) :: rest) delay) :
+    delay < 2^62 := by
+  rw [h lo largest rest rfl]
+  exact Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by decide)
 
 /-- RFC 9000 sections 10.2.3 and 19.19: the CONNECTION_CLOSE frames that carry
 a close. Outside 1-RTT an application close "MUST be replaced by a
@@ -1585,6 +1612,7 @@ def SendFrame (s : Machine) (space : Space) (address : Address) (frame : Frame) 
   match frame with
   | .ack largest delay first ranges ecn =>
       TruthfulAck s space (AckIntervals largest first ranges) ∧
+      AckCurrent s space (AckIntervals largest first ranges) ∧
       AckDelay s space (AckIntervals largest first ranges) delay ∧
       (if s.ecnSeen space then ecn = some (s.ecnCounts space)
        else ecn = none ∨ ecn = some (s.ecnCounts space))
@@ -2462,6 +2490,19 @@ one PATH_RESPONSE. -/
 def ChallengeFrames (frames : List Frame) : Nat :=
   (frames.filter (fun f => match f with | .pathChallenge _ => true | _ => false)).length
 
+/-- RFC 9000 sections 16 and 19.3.2: an ECN count is a variable-length integer,
+"the total number of packets received with the ECT(0) codepoint" (and ECT(1),
+ECN-CE). A packet whose mark would take its count to 2^62 is not processed;
+section 13.4.1: counts rise only "when QUIC packets from the received IP packet
+are processed". Capacity at the field's own limit: the count reaches it only
+when every number of the space arrives with one mark. -/
+def EcnFull (s : Machine) (p : Packet) : Prop :=
+  match p.ecn with
+  | some .ect0 => 2^62 ≤ (s.ecnCounts p.space).ect0 + 1
+  | some .ect1 => 2^62 ≤ (s.ecnCounts p.space).ect1 + 1
+  | some .ce => 2^62 ≤ (s.ecnCounts p.space).ce + 1
+  | _ => False
+
 /-- RFC 9000 sections 12.3, 13.1, 13.2.1 and 21.9; RFC 9368 section 2.3;
 RFC 9001 section 4.3: processing the packet would take peer-driven state past a
 configured limit, so the packet is dropped before processing. Dropping is
@@ -2480,9 +2521,10 @@ processed nor acknowledged (section 13.1). The limits:
 * the packet comes from an address the connection holds no state for
   (`Known`), and it already holds state for `pathLimit` addresses (RFC 9000
   sections 8.2 and 9: each new address needs path validation and its own
-  amplification count). -/
+  amplification count);
+* the packet's ECN mark would take its count to 2^62 (`EcnFull`). -/
 def ReceiveFull (s : Machine) (p : Packet) : Prop :=
-  WindowBlocked s p ∨
+  EcnFull s p ∨ WindowBlocked s p ∨
   (s.role = .server ∧ s.versionKnown = false ∧ s.config.firstFlightLimit ≤ s.firstFlight.length) ∨
   (CarriesStreamFrame p.frames = true ∧ s.config.pendingLimit ≤ s.pendingStreamPackets.length) ∨
   s.config.responseLimit < s.pathResponses.length + ChallengeFrames p.frames ∨
@@ -2524,6 +2566,30 @@ def MinPacketBytes (space : Space) (destinationId sourceId token : List UInt8) :
     | .application => 1 + destinationId.length
     | .handshake => 8 + destinationId.length + sourceId.length
     | .initial => 9 + destinationId.length + sourceId.length + token.length
+
+/-- Engine choice (RFC 9000 sections 8.1.2, 14.1 and 17.2.5.2): the token
+leaves room for an Initial packet in a datagram of 1200 bytes, the size every
+QUIC path carries (section 14), whatever connection ID the server picks (at
+most 20 bytes, section 17.2). The token "MUST be repeated by the client in all
+Initial packets it sends" (section 8.1.2) and the RFC sets no limit on it, so a
+client that took a longer one could send no Initial packet at all. -/
+def InitialTokenFits (localId token : List UInt8) : Prop :=
+  ∀ cid : List UInt8, cid.length ≤ 20 → MinPacketBytes .initial cid localId token ≤ 1200
+
+/-- `InitialTokenFits` is a bound on the two lengths alone. -/
+theorem initial_token_fits_iff (localId token : List UInt8) :
+    InitialTokenFits localId token ↔ 49 + localId.length + token.length ≤ 1200 := by
+  constructor
+  · intro h
+    have := h (List.replicate 20 0) (by simp)
+    simp [MinPacketBytes] at this
+    omega
+  · intro h cid len
+    simp [MinPacketBytes]
+    omega
+
+instance (localId token : List UInt8) : Decidable (InitialTokenFits localId token) :=
+  decidable_of_iff _ (initial_token_fits_iff localId token).symm
 
 /-- RFC 9000 section 9.5: "an endpoint MUST NOT reuse a connection ID when
 sending to more than one destination address", except that when it receives
@@ -2591,7 +2657,8 @@ def Coalescable (s : Machine) : Prop :=
     (Live s.phase → frames.any Eliciting = false →
       ∃ largest delay first ranges ecn, Frame.ack largest delay first ranges ecn ∈ frames) ∧
     (Live s.phase → frames.any Eliciting = true →
-      (∃ owed deadline, s.ackOwed space owed = some deadline) →
+      (∃ owed deadline, s.ackOwed space owed = some deadline ∧
+        (space, owed) ∉ s.pendingStreamPackets) →
       ∃ largest delay first ranges ecn, Frame.ack largest delay first ranges ecn ∈ frames) ∧
     (Retiring s.phase → ∃ f ∈ frames, CloseFrame space s.closeError s.closeReason f) ∧
     (Retiring s.phase → s.discarded .handshake = true → space = .application) ∧
@@ -2804,7 +2871,6 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       { s with readCredit := setAt s.readCredit space (s.readCredit space + more) }
   -- RFC 9001 section 4.1.3: TLS bytes join the current sending level.
   | write (live : Live s.phase) (level : space = s.tlsWriteLevel) (keys : s.writeKeys space = true)
-      (negotiated : s.role = .server → s.versionKnown = true)
       (bound : s.sendOffset space + data.length < 2^62) :
       Step s (.write space data) []
         { s with
@@ -2937,8 +3003,12 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
           frame ∈ frames ∧ frame.ackCovers owed = true)
       (ackOnly : Live s.phase → frames.any Eliciting = false →
         ∃ largest delay first ranges ecn, Frame.ack largest delay first ranges ecn ∈ frames)
+      -- RFC 9000 section 13.2.1: "An endpoint SHOULD send an ACK frame with other
+      -- frames when there are new ack-eliciting packets to acknowledge". A packet
+      -- waiting for the stream engine is not yet one to acknowledge (section 13.1).
       (ackPiggyback : Live s.phase → frames.any Eliciting = true →
-        (∃ owed deadline, s.ackOwed space owed = some deadline) →
+        (∃ owed deadline, s.ackOwed space owed = some deadline ∧
+          (space, owed) ∉ s.pendingStreamPackets) →
         ∃ largest delay first ranges ecn, Frame.ack largest delay first ranges ecn ∈ frames)
       (closeContents : Retiring s.phase → ∃ f ∈ frames, CloseFrame space s.closeError s.closeReason f)
       (closeLevel : Retiring s.phase → s.discarded .handshake = true → space = .application)
@@ -3078,16 +3148,18 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- different from the Destination Connection ID of the client's Initial ("A
   -- client MUST discard a Retry packet that contains a Source Connection ID
   -- field that is identical"); the client takes the new connection ID and
-  -- token, keeps its packet numbers and derives new Initial keys. The token
-  -- alone must fit the locally supported UDP payload (section 14.1); the
-  -- endpoint additionally checks the complete Retry packet and integrity tag.
+  -- token, keeps its packet numbers and derives new Initial keys. Engine
+  -- choice (sections 8.1.2, 14.1): the token leaves room for an Initial packet
+  -- in 1200 bytes (`InitialTokenFits`); a longer one is ignored as if the
+  -- Retry were lost. The endpoint additionally checks the complete Retry
+  -- packet and integrity tag.
   -- RFC 9001 section 4.9.1: once a client has sent a Handshake packet it has
   -- discarded its Initial keys and ignores outstanding Initial packets, so a
   -- Retry can no longer bring Initial keys back (`initialKept`).
   | retry (client : s.role = .client) (phase : s.phase = .handshaking)
       (first : s.retryId = none) (beforeServer : s.authenticated = false)
       (nonemptyToken : token ≠ []) (cid : peer.length ≤ 20) (distinct : peer ≠ s.originalId)
-      (tokenFits : token.length ≤ s.config.maxUdpPayload)
+      (tokenFits : InitialTokenFits s.localId token)
       (initialKept : s.discarded .initial = false) :
       Step s (.retry peer token) [.recoveryDiscard .initial]
         { s with
@@ -3102,7 +3174,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   | noRetry (retained : s.phase ≠ .closed)
       (ignored : ¬ (s.role = .client ∧ s.phase = .handshaking ∧ s.retryId = none ∧
         s.authenticated = false ∧ token ≠ [] ∧ peer.length ≤ 20 ∧ peer ≠ s.originalId ∧
-        token.length ≤ s.config.maxUdpPayload ∧ s.discarded .initial = false)) :
+        InitialTokenFits s.localId token ∧ s.discarded .initial = false)) :
       Step s (.retry peer token) [] s
   -- RFC 9000 sections 8.2.4 and 9.3.2: path validation for an address may be
   -- abandoned (a timer of three PTOs is RECOMMENDED); the endpoint "MUST revert
@@ -4102,11 +4174,6 @@ structure BoundaryContract (run : Run) : Prop where
     (run.state n).localParameters.isSome = true
   configuredDelivery : ∀ n space data, run.event n = .deliver space data →
     ((run.state n).role = .client → (run.state n).localParameters.isSome = true)
-  /- Enqueueing stream data and validating stream state is synchronous with
-  -- packet processing from the ACK scheduler's perspective. -/
-  streams : ∀ n space number, (space, number) ∈ (run.state n).pendingStreamPackets →
-    ∃ m result, n ≤ m ∧ (run.state m).now = (run.state n).now ∧
-      run.event m = .streamProcessed space number result
   /- Use IP PMTUD for the current path. A socket or route that cannot carry
   -- 1200-byte datagrams supplies minimumMtuFailed, not a fabricated ICMP. -/
   pmtud : ∀ n, Live (run.state n).phase →
