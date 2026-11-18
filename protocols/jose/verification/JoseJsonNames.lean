@@ -3,6 +3,8 @@ module
 public import JoseIndexedAgreement
 public import JsonProtoSpec.ScannedNames
 
+public import JsonProtoSpec.StringRefinement
+
 @[expose] public section
 
 open Aeneas Aeneas.Std Result Wire fictionet_proto_json
@@ -887,28 +889,21 @@ theorem scanned_name_spelling {source : Slice U8} {start ending limit : Usize} {
   have inSource : ending.val ≤ source.val.length := bounds.2.1
   exact decoded_name_spelling scanned (scalar_spelling_at source _ _ (by omega))
 
+/-- An accepted general-mode string retains the scanner's spelling class. -/
+theorem parsed_string_scan {source : Slice U8} {start ending : Usize} {limits : Limits}
+    (parsed : parse.string source start limits .Alternate = ok (.Ok ending)) :
+    ∃ spelling, lex.scan_string source start limits.string_bytes_max = ok (.Ok (ending, spelling)) := by
+  obtain ⟨spelling, quoted⟩ := (JsonProtoSpec.parse_general_string_iff source start ending limits).mp parsed
+  exact ⟨spelling, (JsonProtoSpec.scan_string_iff source start ending limits.string_bytes_max spelling).mpr quoted⟩
+
 /-- In the shared parser's general mode, a successful string read yields
 the exact decoded name and the bytes consumed by JOSE's comparator. -/
 theorem parsed_name_spelling {source : Slice U8} {start ending : Usize} {limits : Limits}
     (parsed : parse.string source start limits .Alternate = ok (.Ok ending)) :
     ∃ first chars, start + 1#usize = ok first ∧ JsonProtoSpec.NameScalars source first chars ∧
       DecodedSpelling (source.val.slice (start.val + 1) (ending.val - 1)) (nameBytes chars) := by
-  have total := JsonProtoSpec.scan_string_spec source start limits.string_bytes_max
-  cases ran : lex.scan_string source start limits.string_bytes_max with
-  | vis _ _ => simp [ran] at total
-  | div => simp [ran] at total
-  | ret output =>
-    cases output with
-    | Err _ => simp [parse.string, ran, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at parsed
-    | Ok pair =>
-      obtain ⟨found, spelling⟩ := pair
-      have same : found = ending := by
-        cases spelling <;>
-          simpa [parse.string, ran, parse.check_spelling, core.result.Result.Insts.CoreOpsTry.branch]
-            using parsed
-      subst found
-      exact scanned_name_spelling ran
+  obtain ⟨_, run⟩ := parsed_string_scan parsed
+  exact scanned_name_spelling run
 
 /-- A stored name span gives the same UTF-8 bytes as the shared index's
 name comparator when the parser read that span as a string. -/

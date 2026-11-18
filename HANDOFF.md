@@ -12,6 +12,16 @@ witnesses. Merge `aa24e40b86` brings in its reverse-table base64url
 decoder and regenerates the JOSE adapter. Merge `faec491bbb` brings
 the JSON branch through `e0e16fa074`, including translated base64url
 round-trip proofs and local parser work lemmas.
+Merge `b04e8dbd47` brings in the translated JSON object member
+invariants through `aa4c372808`. The standalone JSON specification
+build passed with warnings treated as errors.
+Merge `d1f929cd9e` brings JSON's number normalization and general
+string refinements through `b1a78e6d67`. The standalone JSON
+specification build passed again. Merge `c3d88f66cb` brings JSON's
+encoder construction proofs, parser totality and member work through
+`e8c9f329bf`. The JSON specification build passed after that merge.
+JOSE uses the shared general string, insertion, parser totality and
+member work lemmas.
 
 ## Done
 
@@ -127,6 +137,38 @@ round-trip proofs and local parser work lemmas.
   and Lean gate with empty theorem and translation axiom lists in
   `proto-jose-target/verify-runs/1795029030407375389.json`. The gate names
   the assigned worktree and private Aeneas checkout.
+- The translated JSON parser now derives its complete child chains from
+  root initialization, successful splices, and closes. Every chain
+  accounts for exactly the occupied nodes with that parent. Object names
+  are strictly ordered after unescaping, and array child slots are in
+  parse order. The JOSE snapshot derives its own root and array witnesses.
+  Header checking, claims projection, and JWK acceptance use those
+  witnesses directly. JWS verification checks the parsed protected
+  header and asks core's contract about the original signing prefix.
+- The translated general JSON decoder and JOSE object adapter return on
+  every input and configuration. The shared proof connects the cursor
+  and occupied index invariants with each concrete lexer,
+  predecessor and splice result. The resulting outer structural count
+  includes the final return or refusal. Explicit inner bounds cover
+  whitespace, numeric endpoint comparison, successful structural
+  member comparisons, JOSE root lookup and array string checks.
+- The RFC 7638 model takes the application-selected hash as a parameter.
+  The JOSE interface chooses base64url of the SHA-256 digest, as in the
+  RFC 8037 example.
+- The translated public JWK writer and reader round-trip every public
+  key with adequate fixed buffers and JSON limits. The proof follows
+  the concrete parser through the emitted 95 bytes, including the 43
+  symbolic base64url octets and insertion of `alg` at the head of the
+  indexed object.
+- All six JOSE and nine JSON Rust tests passed. Strict JOSE Clippy,
+  rustfmt, Cargo docs, Aeneas generation and its check passed. The
+  standalone JOSE and JSON specification builds passed with
+  `lake build --wfail`.
+- The gate passed the JOSE codec verification package, the JOSE RFC
+  specification and the shared JSON specification. Both theorem and
+  translation axiom lists are empty in all three packages. Record
+  `proto-jose-target/verify-runs/1795031885069159455.json` identifies
+  the assigned SDK worktree and private Aeneas checkout.
 
 ## Theorems
 
@@ -176,6 +218,14 @@ round-trip proofs and local parser work lemmas.
 | `JoseCodec.translated_numeric_date_source`, `snapshot_numeric_date`, `snapshot_claim_values`, `snapshot_claims` | A successfully scanned number has an exact rational interpretation with the same end offset. A JOSE number handle retains that interpretation. The concrete claim reader accepts exactly the RFC claim shapes over the projected values given complete root and array chains and distinct root names. |
 | `JoseCodec.snapshot_member_spans`, `snapshot_jwk_complete` | Given the occupied root chain, the member-name spans and key strings agree with the actual source. A JWK in the interface grammar decodes to the public key bytes and optional seed through the shared base64url decoder. |
 | `JoseAsciiAgreement.DecodedSpelling.copy_sound`, `JoseCodec.translated_indexed_jwk_key_sound`, `snapshot_ascii_agreement`, `snapshot_jwk_acceptance` | A successful key-string copy has exactly the decoded text and leaves the unused suffix intact. The translated key reader accepts only the canonical base64url of its 32 output octets. Given the occupied root chain with distinct names, the JWK decoder returns the public bytes and optional seed exactly for the Ed25519 JWK grammar. |
+| `JoseJsonLexemes.decoded_index_writes`, `reachable_index_state`, `JoseCodec.JsonChains.link_preserves`, `decoded_complete`, `decoded_object_order`, `decoded_array_order` | The translated parser exposes its actual index writes, including successful prefixes of a run that later refuses. Its complete child lists account for every occupied node with the recorded parent, preserve source insertion order for arrays, and give strictly ordered decoded names for objects. |
+| `JsonProtoSpec.Runtime.decode_total`, `JoseCodec.JsonChains.initialized_parse_work`, `decode_returns`, `snapshot_object_returns` | The initialized structural loop finishes or returns a Rust refusal within the unread source length plus one entry. The shared parser and JOSE object adapter return an actual Rust result for every input and configuration. |
+| `JoseJsonProgress.skip_loop_work`, `compare_significands_loop_work`, `check_range_comparison_work`, `JoseCodec.snapshot_root_lookup_work`, `snapshot_array_strings_work` | Whitespace costs at most the unread source length plus one check. Binary64 endpoint comparison makes at most 752 loop entries and is skipped away from the endpoints. JOSE root lookup takes at most the source length plus one check and array string validation at most the occupied count plus one. |
+| `JsonProtoSpec.Runtime.child_predecessor_cost`, `JoseCodec.JsonChains.snapshot_name_work` | The initial last-member comparison and any fallback cost at most `(capacity + 1) * (string_bytes_max + 1)` rounds. The aggregate member comparison count of a successful snapshot is at most `input_bytes * (min(capacity, object_members_max) + 1) * (string_bytes_max + 1)`. |
+| `JoseCodec.snapshot_chains`, `SnapshotRootChildren.unique`, `snapshot_claims_unambiguous`, `snapshot_header_complete`, `snapshot_claims_complete`, `snapshot_jwk_acceptance_complete` | Successful object snapshots supply the root and array chains and the distinct decoded names. The root has a unique traversal and the claims have a unique interpretation across valid array witnesses. The translated header, claim and JWK acceptance proofs require no externally supplied chains or name facts. |
+| `JoseCodec.snapshot_verify_jws`, `snapshot_verify_jwt_claims` | Given successful compact decoding and header object parsing, JWS acceptance depends on the exact protected-header checks and core's verdict on the received signing prefix. Given JWS verification and successful payload object parsing, the JWT helper accepts exactly the registered claim shapes. |
+| `JoseCodec.emitted_jwk_key_scan` | The translated string scanner consumes exactly the symbolic 43-symbol key produced by the public JWK encoder and stops at its closing quote for every key and adequate string budget. |
+| `JoseCodec.translated_public_jwk_roundtrip`, `shared_public_jwk_roundtrip` | The translated writer's initialized 95-byte prefix parses with five node slots, one level of depth, four object members and a 43-byte string limit. The public decoder recovers the original Ed25519 key for every 32-byte key, using the shipped base64url adapter in the second theorem. |
 
 ## Examples
 
@@ -201,34 +251,48 @@ and reject both a bare decimal point and a missing exponent digit.
   uses the earlier polymorphic identifier.
 - RFC 7517 §4.4 permits an absent JWK `alg`. AAuth -11 §11.3.1 requires an
   explicit one and agreement with the key type and curve.
+- RFC 7517 §§4.2–4.3 and 4.6–4.9 govern key use, operations and
+  certificate metadata. The codec projects OKP key material. The caller
+  applies those metadata rules as part of key selection and use.
 - RFC 7515 §4.1.9 and RFC 7519 §5.1 allow media-type spelling conventions.
   This explicit-type profile uses the supplied registration spelling.
 - RFC 7519 §§5.2 and 7.2 describe nested JWT dispatch via `cty`. The
-  claims API covers a direct claims object. A profile that accepts nested
-  JWTs needs separate dispatch before calling it.
+  direct claims API ignores that declaration. A caller validating nested
+  JWTs must dispatch before treating the payload as a claims object.
+- RFC 7519 §7.2 step 9 repeats a payload decoding step after step 7
+  already describes the decoded JWS payload. The direct path decodes
+  once, consistent with the example in §3.1 and RFC 7515 §§5.2 and 7.1.
+- RFC 7519 §7.2 step 5 delegates header validation to JWS or JWE in
+  [the verified erratum](https://www.rfc-editor.org/rfc/inline-errata/rfc7519.html).
+  The JWS interface ignores unknown noncritical extension names.
 - RFC 7519 §§2 and 4.1 distinguish claim shape and exact decimal time
   semantics. Issuer, subject, audience, URI syntax, dates and replay
   policy are applied by the caller. `ClaimsValid` states the default
   time and audience rules, with RFC 3986 URI syntax as a parameter.
 - RFC 4648 §3.5 allows strict checking of unused bits. The shared
   base64url parser selects that rule for the JOSE profile.
+- RFC 7638 §3.4 leaves the digest function to the application. The RFC
+  model takes it as a parameter. The codec uses SHA-256 and emits the
+  base64url representation.
 
 ## Open
 
-1. Derive complete occupied sibling chains and sorted object names from
-   arbitrary successful general-mode JSON decoding. That shared index
-   invariant still supplies the root and array premises of the protected
-   header, claims, key and lookup work proofs. The numeric span interpretation
-   uses the exact wire digits. Its agreement with the independent JSON
-   normalization and binary64 profile remains open in the shared proofs.
-2. Prove whole-pipeline termination and work across all inputs. The shared
-   reader bounds the number of successful outer transitions and bounds
-   fallback insertion over a supplied finite chain. It still needs the
-   reachable index invariant and composition with all nested scanner and
-   insertion work. JOSE bounds framing, both base64url directions, snapshot
-   initialization and copying, ASCII comparison, member lookup and the
-   string-array traversal.
-3. Main's bench-support has Divan allocation reporting and lacks
+1. Compose the work of nested JSON string, literal, mantissa, exponent
+   and member-search loops with the structural trace in one all-input
+   bound. The outer loop, whitespace, numeric endpoint comparisons,
+   predecessor search and the JOSE framing, base64url, snapshot, lookup
+   and string-array work have separate bounds. The successful JSON
+   member comparisons have an aggregate bound.
+2. Relate the exact wire NumericDate rational to the shared JSON
+   normalized decimal in general mode. The JOSE proof connects the
+   rational to the original translated numeric scan and span. The
+   shared normalization proof gives the signed exponent, coefficient
+   and representable range and relates canonical output to its token.
+3. Connect arbitrary supported JSON wire bytes to the independent
+   shared JSON grammar. JOSE's header, claims and JWK theorems cover
+   the concrete decoded object, and the emitted public JWK has a
+   separate byte-level round-trip theorem.
+4. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
    that API. The tracked workspace lockfile entries for JSON and JOSE
    are also outside this lane's permitted change scope.
@@ -250,6 +314,9 @@ steady-state allocation assertion API.
 The latest 50-sample run measured 209.7 ns and 1.053 GB/s for decode, and
 90.51 ns and 2.441 GB/s for encode. The instruction counts were 4,418 and
 2,748, respectively.
+
+The subsequent run measured 209.7 ns and 1.053 GB/s for decode, and
+104.9 ns and 2.105 GB/s for encode. Both retained their instruction counts.
 
 ## Build incident
 
