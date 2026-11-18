@@ -49,3 +49,9 @@ package tlsRustProofs where
 @[default_target] lean_lib TlsRustRecordIntake
 
 @[default_target] lean_lib TlsRustRecordPreview
+
+@[default_target] lean_lib TlsRustDelivery
+
+@[default_target] lean_lib TlsRustCloseReceive
+
+@[default_target] lean_lib TlsRustPeerAlert

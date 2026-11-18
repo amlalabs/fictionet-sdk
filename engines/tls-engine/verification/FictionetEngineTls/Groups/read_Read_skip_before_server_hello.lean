@@ -7,14 +7,13 @@ public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.record_Header
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_ReadState
-public import FictionetEngineTls.Groups.read_EarlyReception
-public import FictionetEngineTls.Groups.read_EarlyRecord
-public import FictionetEngineTls.Groups.read_Read_spend_skip_budget
 public import FictionetEngineTls.Groups.record_Aead
+public import FictionetEngineTls.Groups.read_EarlyReception
+public import FictionetEngineTls.Groups.read_ReadKey
 public import FictionetEngineTls.Groups.record_WriteKey
-public import FictionetEngineTls.Groups.transport_Transport_live_mut
 public import FictionetEngineTls.Groups.write_RecordIntake
-public import FictionetEngineTls.Groups.read_TransportSessionConnectionBWriteAReadPTOutputN_content_header_fault
+public import FictionetEngineTls.Groups.transport_Transport_live_mut
+public import FictionetEngineTls.Groups.read_EarlyRecord
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,6 +31,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tls
+/-- [fictionet_engine_tls::read::{fictionet_engine_tls::read::Read<A, S>}::skip_before_server_hello]:
+    Source: 'engines/tls-engine/src/read.rs' -/
+def read.Read.skip_before_server_hello
+  {A : Type _} {S : Type _} (self : read.Read A S) (header : record.Header) :
+  Result (read.EarlyRecord × (read.Read A S))
+  := do
+  let b ←
+    match self.early with
+    | read.EarlyReception.Regular => ok false
+    | read.EarlyReception.Accepted => ok false
+    | read.EarlyReception.SkipBeforeServerHello => ok true
+    | read.EarlyReception.TrialAfterServerHello => ok false
+  if b && (header.kind = 23#u8)
+  then read.Read.spend_skip_budget self header.length
+  else ok (read.EarlyRecord.ForDelivery, self)
+
 /-- [fictionet_engine_tls::read::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, S>>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::receive_before_server_hello]:
     Source: 'engines/tls-engine/src/read.rs' -/
 def
@@ -98,30 +113,5 @@ def
           self1 10#u8
       massert b
       ok (write.RecordIntake.Taken, self2)
-
-/-- [fictionet_engine_tls::read::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, S>>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::receive_record_before_open]:
-    Source: 'engines/tls-engine/src/read.rs'
-    Visibility: public -/
-def
-  read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open
-  {B : Type _} {A : Type _} {S : Type _} {P : Type _} {E : Type _} {T :
-  Std.Usize} {N : Std.Usize} (recordAeadInst : record.Aead A)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (self : transport.Transport (transport.Session (control.Connection B
-  (write.Write A (read.Read A S))) P T) (control.Output E) N)
-  (wire : fictionet_core.piece.Piece B) :
-  Result ((write.RecordIntake B) × (transport.Transport (transport.Session
-    (control.Connection B (write.Write A (read.Read A S))) P T) (control.Output
-    E) N))
-  := do
-  let (ri, self1) ←
-    read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_header
-      recordAeadInst coreconvertAsRefBSliceU8Inst self wire
-  match ri with
-  | write.RecordIntake.Taken => ok (write.RecordIntake.Taken, self1)
-  | write.RecordIntake.Blocked _ => ok (ri, self1)
-  | write.RecordIntake.Body header wire1 =>
-    read.TransportSessionConnectionBWriteAReadPTOutputN.receive_before_server_hello
-      recordAeadInst self1 header wire1
 
 end fictionet_engine_tls

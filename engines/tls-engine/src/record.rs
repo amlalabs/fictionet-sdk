@@ -150,7 +150,7 @@ impl<A: Aead> Traffic<A> {
         }
     }
 
-    fn advance(&mut self) {
+    pub(crate) fn advance(&mut self) {
         if self.sequence == u64::MAX {
             self.exhausted = true;
         } else {

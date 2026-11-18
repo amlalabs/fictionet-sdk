@@ -1,0 +1,301 @@
+//! Receive-side content checks and atomic delivery after authentication.
+
+use fictionet_core::{Piece, Queue};
+
+use crate::control::{Connection, Output, Progress, Side};
+use crate::handshake::Receiver;
+use crate::read::{
+    EarlyReception, OpenedWith, PreviewResult, Read, ReadKey, RecordPreview, RecordScratch,
+};
+use crate::record::Aead;
+use crate::transport::{Effect, ReadState, SendCursor, Session, Transport};
+use crate::write::Write;
+
+/// The inbound TLS state shared by application, alert and handshake delivery.
+pub struct Receive<S> {
+    /// Fragmented handshake bytes and the epoch in which they arrived.
+    pub receiver: Receiver,
+    /// The peer sent user_canceled. Continue to process alerts.
+    pub read_canceled: bool,
+    /// The server is awaiting a response to post-handshake authentication.
+    pub auth_response_pending: bool,
+    /// The rejected early-data skip window has ended.
+    pub early_skip_ended: bool,
+    /// Accepted early application octets already delivered.
+    pub early_received_bytes: u64,
+    /// Maximum early application octets allowed by the selected PSK.
+    pub early_limit_bytes: u64,
+    /// Remaining handshake state.
+    pub handshake: S,
+}
+
+/// Effects produced by incoming application and alert records.
+pub enum Received<B> {
+    /// An application payload owning its original backing range.
+    Application(Piece<B>),
+    /// A 0-RTT application payload owning its original backing range.
+    EarlyApplication(Piece<B>),
+    /// The peer sent an alert with this description.
+    PeerAlert(u8),
+    /// The peer authenticated the end of its write half.
+    CleanEnd,
+}
+
+/// The result of accepting one record through content classification.
+pub enum ContentStep<B> {
+    /// The complete record was consumed.
+    Taken(RecordScratch),
+    /// The exact original record is returned for retry.
+    Blocked(Piece<B>, RecordScratch),
+    /// The record needs handshake message consumption before commitment.
+    Handshake(RecordPreview<B>),
+}
+
+enum Delivery {
+    Handshake,
+    Discard,
+    Application,
+    EarlyApplication { received_bytes: u64 },
+    Close,
+    Cancel,
+    PeerFatal(u8),
+    Reject(u8),
+}
+
+impl Delivery {
+    fn slots(&self) -> usize {
+        match self {
+            Self::Application | Self::EarlyApplication { .. } | Self::Cancel => 1,
+            Self::Close => 2,
+            _ => 0,
+        }
+    }
+}
+
+impl<S> Receive<S> {
+    fn classify<B>(
+        &self,
+        progress: &Progress<B>,
+        opened_with: &OpenedWith,
+        kind: u8,
+        payload: &[u8],
+    ) -> Delivery {
+        if self.read_canceled & (kind != 21) {
+            return Delivery::Discard;
+        }
+        if kind == 22 {
+            if payload.is_empty() {
+                return Delivery::Reject(10);
+            }
+            return Delivery::Handshake;
+        }
+        if !self.receiver.pending().is_empty() {
+            return Delivery::Reject(10);
+        }
+        match kind {
+            21 => classify_alert(payload),
+            23 => self.classify_application(progress, opened_with, payload.len()),
+            _ => Delivery::Reject(10),
+        }
+    }
+
+    fn classify_application<B>(
+        &self,
+        progress: &Progress<B>,
+        opened_with: &OpenedWith,
+        content_bytes: usize,
+    ) -> Delivery {
+        if matches!(opened_with, OpenedWith::Early) {
+            let Some(received_bytes) = self.early_received_bytes.checked_add(content_bytes as u64)
+            else {
+                return Delivery::Reject(10);
+            };
+            if received_bytes > self.early_limit_bytes {
+                return Delivery::Reject(10);
+            }
+            return Delivery::EarlyApplication { received_bytes };
+        }
+        if self.application_allowed(progress) {
+            Delivery::Application
+        } else {
+            Delivery::Reject(10)
+        }
+    }
+
+    fn application_allowed<B>(&self, progress: &Progress<B>) -> bool {
+        match progress.side {
+            Side::Client => progress.server_finished,
+            Side::Server => {
+                if self.auth_response_pending {
+                    return false;
+                }
+                progress.client_finished
+            }
+        }
+    }
+}
+
+fn classify_alert(payload: &[u8]) -> Delivery {
+    if payload.is_empty() {
+        return Delivery::Reject(10);
+    }
+    if payload.len() != 2 {
+        return Delivery::Reject(50);
+    }
+    match payload[1] {
+        0 => Delivery::Close,
+        90 => Delivery::Cancel,
+        description => Delivery::PeerFatal(description),
+    }
+}
+
+impl<A: Aead, S> Read<A, Receive<S>> {
+    fn commit(&mut self, opened_with: &OpenedWith) {
+        match opened_with {
+            OpenedWith::Plaintext => (),
+            OpenedWith::Regular => {
+                self.advance_regular();
+                self.end_skip();
+            }
+            OpenedWith::Early => {
+                match &mut self.early_key {
+                    Some(traffic) => traffic.advance(),
+                    None => unreachable!("the record authenticated with the installed early key"),
+                }
+                self.end_skip();
+            }
+            OpenedWith::HandshakeAlert => self.advance_regular(),
+        }
+    }
+
+    fn advance_regular(&mut self) {
+        match &mut self.key {
+            ReadKey::Protected { traffic, .. } => traffic.advance(),
+            ReadKey::Plaintext => unreachable!("the record authenticated with the regular key"),
+        }
+    }
+
+    fn end_skip(&mut self) {
+        self.state.early_skip_ended = true;
+        let reception = self.early;
+        if matches!(
+            reception,
+            EarlyReception::TrialAfterServerHello | EarlyReception::SkipBeforeServerHello
+        ) {
+            self.early = EarlyReception::Regular;
+        }
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize>
+    Transport<Session<Connection<B, Write<A, Read<A, Receive<S>>>>, P, T>, Output<Received<B>>, N>
+{
+    /// Authenticate, preflight effects, and commit application or alert
+    /// delivery. A handshake result holds its original wire and plaintext
+    /// staging for subsequent message consumption.
+    pub fn receive_content(&mut self, wire: Piece<B>, scratch: RecordScratch) -> ContentStep<B> {
+        match self.preview_record(wire, scratch) {
+            PreviewResult::Taken(reuse) => ContentStep::Taken(reuse),
+            PreviewResult::Blocked(original, reuse) => ContentStep::Blocked(original, reuse),
+            PreviewResult::Ready(ready) => self.deliver(ready),
+        }
+    }
+
+    fn deliver(&mut self, ready: RecordPreview<B>) -> ContentStep<B> {
+        let plan = match self.read_state() {
+            ReadState::Open(session) => {
+                let content = ready.content();
+                session.state.state.state.state.classify(
+                    &session.state.progress,
+                    &content.opened_with,
+                    content.kind,
+                    ready.payload(),
+                )
+            }
+            _ => unreachable!("only an open read direction can admit a record"),
+        };
+        if matches!(plan, Delivery::Handshake) {
+            return ContentStep::Handshake(ready);
+        }
+        if !self.output_room(plan.slots()) {
+            let (original, reuse) = ready.defer();
+            return ContentStep::Blocked(original, reuse);
+        }
+        self.commit_delivery(ready, plan)
+    }
+
+    fn commit_delivery(&mut self, ready: RecordPreview<B>, plan: Delivery) -> ContentStep<B> {
+        let Some(session) = self.live_mut() else {
+            unreachable!("the checked record belongs to a live endpoint");
+        };
+        let rx = &mut session.state.state.state;
+        rx.commit(&ready.content().opened_with);
+        let reuse = match plan {
+            Delivery::Application => {
+                let (_, payload, reuse) = ready.into_content();
+                self.push_received(Received::Application(payload));
+                reuse
+            }
+            Delivery::EarlyApplication { received_bytes } => {
+                rx.state.early_received_bytes = received_bytes;
+                let (_, payload, reuse) = ready.into_content();
+                self.push_received(Received::EarlyApplication(payload));
+                reuse
+            }
+            Delivery::Handshake => unreachable!("handshake delivery commits its own effects"),
+            other => self.commit_alert_or_discard(ready, other),
+        };
+        ContentStep::Taken(reuse)
+    }
+
+    fn commit_alert_or_discard(
+        &mut self,
+        ready: RecordPreview<B>,
+        plan: Delivery,
+    ) -> RecordScratch {
+        match plan {
+            Delivery::Discard => (),
+            Delivery::Close => {
+                // Classification checked that no handshake fragment is present.
+                self.close_read();
+                self.push_received(Received::PeerAlert(0));
+                self.push_received(Received::CleanEnd);
+            }
+            Delivery::Cancel => {
+                let Some(session) = self.live_mut() else {
+                    unreachable!("the checked alert belongs to a live endpoint");
+                };
+                session.state.state.state.state.read_canceled = true;
+                self.push_received(Received::PeerAlert(90));
+            }
+            Delivery::PeerFatal(description) => self.peer_failure(description),
+            Delivery::Reject(description) => {
+                assert!(
+                    self.abort(description),
+                    "the checked record belongs to a live endpoint"
+                );
+            }
+            _ => unreachable!("application and handshake payloads use their own delivery"),
+        }
+        ready.defer().1
+    }
+
+    fn push_received(&mut self, value: Received<B>) {
+        match self.emit(Output::Protocol(value)) {
+            Ok(()) => (),
+            Err(_) => unreachable!("output room was checked before committing the record"),
+        }
+    }
+
+    fn peer_failure(&mut self, description: u8) {
+        let mut queue = Queue::new();
+        let alert = Output::Protocol(Received::PeerAlert(description));
+        self.push_terminal(&mut queue, Effect::Protocol(alert));
+        self.push_terminal(&mut queue, Effect::Protocol(Output::Log(description)));
+        self.push_terminal(&mut queue, Effect::Failed(description));
+        self.push_terminal(&mut queue, Effect::CloseWrite);
+        self.output = queue;
+        self.outgoing = SendCursor::new();
+        self.read = ReadState::Failed;
+    }
+}

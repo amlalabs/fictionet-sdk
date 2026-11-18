@@ -1,4 +1,5 @@
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::RefCell;
 use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
@@ -6,6 +7,7 @@ use std::time::Instant;
 use fictionet_core::{Piece, Source, Time, byte_stream::octets::Octets};
 use fictionet_crypto::{Aead as CryptoAead, Aes128Gcm};
 use fictionet_engine_tls::control::{CCS_RECORD, Connection, Output, Progress, Side};
+use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
 use fictionet_engine_tls::exporter::{Digest, ExportKey, Exporters, Hash};
 use fictionet_engine_tls::handshake::{Epoch, MessageFragment, Reassembly, Receiver};
 use fictionet_engine_tls::read::{
@@ -430,6 +432,129 @@ fn receive_body<const PREVIEW: bool>(content_bytes: usize, iterations: u64) {
     }
 }
 
+struct PooledRecord<'a> {
+    pool: &'a RefCell<Vec<Vec<u8>>>,
+    bytes: Vec<u8>,
+}
+
+impl AsRef<[u8]> for PooledRecord<'_> {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
+impl AsMut<[u8]> for PooledRecord<'_> {
+    fn as_mut(&mut self) -> &mut [u8] {
+        &mut self.bytes
+    }
+}
+
+impl Drop for PooledRecord<'_> {
+    fn drop(&mut self) {
+        self.pool.borrow_mut().push(std::mem::take(&mut self.bytes));
+    }
+}
+
+type ContentReceiver<B> = Transport<
+    Session<Connection<B, Write<Aes, Read<Aes, Receive<()>>>>, [u8; 64], 4>,
+    Output<Received<B>>,
+    16,
+>;
+
+fn application_receiver<B>(traffic: Traffic<Aes>) -> ContentReceiver<B> {
+    let mut progress = Progress::new(Side::Server);
+    progress.client_finished = true;
+    progress.server_finished = true;
+    Transport::new(
+        Session {
+            state: Connection {
+                progress,
+                exporters: Exporters::new(),
+                state: Write {
+                    key: WriteKey::Plaintext,
+                    canceled: false,
+                    state: Read {
+                        key: ReadKey::Protected {
+                            epoch: Epoch::Application(false),
+                            traffic,
+                        },
+                        early_key: None,
+                        early: EarlyReception::Regular,
+                        early_skipped_bytes: 0,
+                        early_skip_limit_bytes: 0,
+                        state: Receive {
+                            receiver: Receiver::new(Vec::new()),
+                            read_canceled: false,
+                            auth_response_pending: false,
+                            early_skip_ended: true,
+                            early_received_bytes: 0,
+                            early_limit_bytes: 0,
+                            handshake: (),
+                        },
+                    },
+                },
+            },
+            tickets: populated_tickets(),
+        },
+        0,
+    )
+    .unwrap()
+}
+
+fn receive_application(content_bytes: usize, iterations: u64) {
+    let key = || {
+        Traffic::new(
+            Aes(Aes128Gcm::new(&[7; 16]).unwrap()),
+            [9; NONCE],
+            UsageLimit::SequenceSpace,
+        )
+        .unwrap()
+    };
+    let mut sender = key();
+    let wire_bytes = HEADER + content_bytes + 1 + 16;
+    let pool = RefCell::new((0..16).map(|_| vec![121; wire_bytes]).collect::<Vec<_>>());
+    let borrow_record = || PooledRecord {
+        pool: &pool,
+        bytes: pool.borrow_mut().pop().unwrap(),
+    };
+    let mut tls = application_receiver(key());
+    for _ in 0..15 {
+        let mut queued = Piece::new(borrow_record());
+        Source::<u8>::skip(&mut queued, HEADER);
+        queued.truncate(content_bytes);
+        assert!(
+            tls.emit(Output::Protocol(Received::Application(queued)))
+                .is_ok()
+        );
+    }
+    let mut scratch = RecordScratch::new();
+    let started = Instant::now();
+    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    for _ in 0..iterations {
+        let mut owned = borrow_record();
+        sender.seal(23, owned.as_mut(), content_bytes, 0).unwrap();
+        let ContentStep::Taken(reuse) =
+            black_box(&mut tls).receive_content(black_box(Piece::new(owned)), scratch)
+        else {
+            panic!("the authenticated application record fits the queue");
+        };
+        scratch = reuse;
+        let Some(Effect::Protocol(Output::Protocol(Received::Application(payload)))) = tls.next()
+        else {
+            panic!("the next effect is application data");
+        };
+        black_box(payload.as_ref());
+    }
+    assert_eq!(ALLOCATIONS.load(Ordering::Relaxed), before);
+    print_measurement(started, before, iterations);
+    println!("{} bytes for the receiving endpoint", size_of_val(&tls));
+    println!(
+        "{} bytes per queued effect",
+        size_of::<Effect<Output<Received<PooledRecord<'_>>>>>()
+    );
+    println!("{} bytes per traffic direction", size_of::<Traffic<Aes>>());
+}
+
 fn exporter(iterations: u64) {
     let mut progress = Progress::<&[u8]>::new(Side::Client);
     progress.client_finished = true;
@@ -512,6 +637,7 @@ fn main() {
         "receive-header" => receive_header(iterations),
         "receive-body" => receive_body::<false>(size, iterations),
         "receive-preview" => receive_body::<true>(size, iterations),
+        "receive-application" => receive_application(size, iterations),
         "exporter" => exporter(iterations),
         "driver" => {
             let started = Instant::now();

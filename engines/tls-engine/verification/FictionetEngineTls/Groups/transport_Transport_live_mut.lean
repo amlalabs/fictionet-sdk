@@ -6,9 +6,10 @@ public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_ReadState
 public import FictionetEngineTls.Groups.record_Aead
+public import FictionetEngineTls.Groups.read_ReadKey
 public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.transport_SendCursor_new
-public import FictionetEngineTls.Groups.record_Traffic_advance
+public import FictionetEngineTls.Groups.record_PLAINTEXT_LIMIT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -76,5 +77,22 @@ def write.TransportSessionConnectionBWritePTOutputN.abort
       write.TransportSessionConnectionBWritePTOutputN.finish_abort
         recordAeadInst self1 description alert
     ok (true, self2)
+
+/-- [fictionet_engine_tls::read::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, S>>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::reject_checked_body]:
+    Source: 'engines/tls-engine/src/read.rs' -/
+def read.TransportSessionConnectionBWriteAReadPTOutputN.reject_checked_body
+  {B : Type _} {A : Type _} {S : Type _} {P : Type _} {E : Type _} {T :
+  Std.Usize} {N : Std.Usize} (recordAeadInst : record.Aead A)
+  (self : transport.Transport (transport.Session (control.Connection B
+  (write.Write A (read.Read A S))) P T) (control.Output E) N) (alert : Std.U8)
+  :
+  Result (transport.Transport (transport.Session (control.Connection B
+    (write.Write A (read.Read A S))) P T) (control.Output E) N)
+  := do
+  let (b, self1) ←
+    write.TransportSessionConnectionBWritePTOutputN.abort recordAeadInst self
+      alert
+  massert b
+  ok self1
 
 end fictionet_engine_tls

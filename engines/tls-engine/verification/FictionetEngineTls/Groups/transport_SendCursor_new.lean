@@ -8,8 +8,8 @@ public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_Effect
 public import FictionetEngineTls.Groups.transport_ReadState
 public import FictionetEngineTls.Groups.record_Aead
-public import FictionetEngineTls.Groups.write_FatalAlert
 public import FictionetEngineTls.Groups.record_WriteKey
+public import FictionetEngineTls.Groups.write_FatalAlert
 public import FictionetEngineTls.Groups.transport_Transport_push_terminal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
