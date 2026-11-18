@@ -52,6 +52,14 @@ for every top theorem). Scripts, logs and commit messages are in
   `HandshakeHistory.noHelloAfter`, `historyRetry_none/_first/_after`,
   `LabeledRun.answer_retry_stable`. The "second hello differs" lemmas at the
   top of TlsServerFor.lean are no longer used by `answer_unique`.
+- **b75eac67aa, QUIC round 10 finding (re-confirmed): a ClientHello without
+  quic_transport_parameters.** helloChecks (supported_versions, 70) runs
+  before quicChecks (109), so a hello missing 43 and 57 is refused with 70
+  and the old field (= some 109) excluded it. The ClientHello clause of
+  `transportParameters` now asks for a refusal (`∃ a`); new
+  `missingTransport_fault` (109 when 57 is the only fault); witnesses
+  `refusalService`, `bareService` (109), `versionlessService` (70),
+  `bareServices_reject`. Coordinator told. The EE clause is unchanged.
 
 ## Verdicts
 - TLS-D1: re-confirmed (round 17) and fixed in 3ce2061eb7.
@@ -70,7 +78,8 @@ for every top theorem). Scripts, logs and commit messages are in
 - `installEarly` (TlsEngineSpec.lean): `earlyRead`/`earlyWrite` are set only
   when the ClientHello carries early_data (`Has ch.exts 42`); the early
   exporter secret and early suite/hash are set as before (RFC 8446 4.2.10).
-- TlsQuicInterface.lean: `RefusedWith` (new), `EventStep.sent/took/refused`
+- TlsQuicInterface.lean: `transportParameters` ClientHello clause (b75eac67aa),
+  `RefusedWith` (new), `EventStep.sent/took/refused`
   premises, `FreshState` (new), `QuicTlsService.fresh` uses it,
   `QuicTlsService.receiveLevel` is no longer a field.
 - Protocol spec (TlsProtoSpec.lean): `SentHandshakeEventOk`,
@@ -78,7 +87,7 @@ for every top theorem). Scripts, logs and commit messages are in
   ServerPolicy`.
 
 ## Next, in order
-1. Gate 3ce2061eb7 and 9d243acc75 in one Mac run when the coordinator says
+1. Gate 3ce2061eb7, 9d243acc75 and b75eac67aa in one Mac run when the coordinator says
    gates are open.
 2. The 100,000-octet Certificate witness for S10 with `outputLimit = 6`: a
    config `{certConfig with credentials := [chain of 820 copies of
