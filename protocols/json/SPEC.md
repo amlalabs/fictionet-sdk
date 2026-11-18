@@ -180,7 +180,14 @@ permutations in general mode. `Runtime.canonical_decode_accepts` and
 `Runtime.general_decode_accepts` prove that successful public decodes satisfy
 the independent bounded profile. `Runtime.canonical_acceptance_unambiguous`
 proves agreement between independent acceptance and the returned indexed value.
-Decoder completeness for the full bounded grammar remains open.
+`Runtime.scalar_acceptance_complete` proves the converse for every bounded
+scalar accepted by either independent decoder. `Runtime.acceptance_source`
+recovers the original UTF-8 lexemes and the recursive budgets.
+`Runtime.parse_value_prefix_ready` verifies the translated parser on each
+independent value opener. `Runtime.child_ready` and
+`Runtime.decode_trace_ready` build a successful machine insertion and replay
+a complete trace, respectively. Construction of that trace for arbitrary
+bounded containers remains open.
 
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members
