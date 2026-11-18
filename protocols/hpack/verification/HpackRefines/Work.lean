@@ -411,7 +411,61 @@ theorem HufRun.of_ok (block : Slice U8) (e : Usize) : ∀ (k : Nat) (out : decod
     · simp only [uncurry_apply_pair] at h
       exact ⟨m + 1, Result.ok_injective h ▸ HufRun.bad c hb hy drun⟩
 
-#print axioms HufRun.of_ok
-#print axioms EvictRun.count
+
+/-! ## `decode_loop` -/
+
+/-- The iterations of `decode_loop`, the final check included. -/
+inductive DecodeIter (block : Slice U8) : decoder.Decoder → decoder.Fields → decoder.Cursor → Nat →
+    Status × decoder.Decoder × decoder.Fields → Prop
+  | met {d : decoder.Decoder} {out : decoder.Fields} {c : decoder.Cursor}
+      (h : ¬ c.at < Slice.len block) (hm : c.met = true) :
+      DecodeIter block d out c 1 (.Ok (), { d with pending_min := none }, out)
+  | unmet {d : decoder.Decoder} {out : decoder.Fields} {c : decoder.Cursor}
+      (h : ¬ c.at < Slice.len block) (hm : c.met = false) :
+      DecodeIter block d out c 1 (.Err .Compression, d, out)
+  | fail {d d1 : decoder.Decoder} {out o1 : decoder.Fields} {c c1 : decoder.Cursor}
+      {x : decoder.DecodeError} (h : c.at < Slice.len block)
+      (hr : decoder.Decoder.representation d block c out = ok (.Err x, d1, c1, o1)) :
+      DecodeIter block d out c 1 (.Err x, d1, o1)
+  | step {d d1 : decoder.Decoder} {out o1 : decoder.Fields} {c c1 : decoder.Cursor} {n : Nat}
+      {r : Status × decoder.Decoder × decoder.Fields} (h : c.at < Slice.len block)
+      (hr : decoder.Decoder.representation d block c out = ok (.Ok (), d1, c1, o1))
+      (rest : DecodeIter block d1 o1 c1 n r) : DecodeIter block d out c (n + 1) r
+
+theorem DecodeIter.realizes {block : Slice U8} {d : decoder.Decoder} {out : decoder.Fields}
+    {c : decoder.Cursor} {n : Nat} {r : Status × decoder.Decoder × decoder.Fields}
+    (run : DecodeIter block d out c n r) : decoder.Decoder.decode_loop d block out c = ok r := by
+  induction run with
+  | met h hm => rw [decoder.Decoder.decode_loop]; simp [h, hm]
+  | unmet h hm => rw [decoder.Decoder.decode_loop]; simp [h, hm]
+  | fail h hr => rw [decoder.Decoder.decode_loop]; simp [h, hr]
+  | step h hr rest ih => rw [decoder.Decoder.decode_loop]; simp [h, hr, ih]
+
+/-- The decoding loop iterates at most once per octet of the block, plus
+one: every representation reads at least one octet. -/
+theorem decode_iterations (block : Slice U8) : ∀ (k : Nat) (d : decoder.Decoder)
+    (cursor : decoder.Cursor) (out : decoder.Fields) (done : List Hpack.Decoded),
+    block.length - cursor.at.val = k → cursor.at.val ≤ block.length → BlockHolds d →
+    (cursor.met = true → d.max_size.val ≤ d.limit.val) → Arena out done [] →
+    ∃ n r, DecodeIter block d out cursor n r ∧ n ≤ block.length - cursor.at.val + 1 := by
+  intro k
+  induction k using Nat.strong_induction_on with
+  | _ k ih =>
+    intro d cursor out done hk hle hd hmet ha
+    by_cases hlt : cursor.at.val < block.length
+    · have c : cursor.at < Slice.len block := (UScalar.lt_equiv _ _).mpr (by simpa using hlt)
+      obtain ⟨r, d', c', o', hrep, -, -, hres, hok⟩ := representation_spec d hd block cursor out ha hlt hmet
+      rcases r with ⟨⟩ | x
+      · obtain ⟨rep, o, -, -, ha', -, -⟩ := hres
+        obtain ⟨hd', -, -, -, hat', hle', hmet'⟩ := hok rfl
+        obtain ⟨n, r, run, hn⟩ := ih (block.length - c'.at.val) (by omega) d' c' o' _ rfl hle'
+          hd' hmet' ha'
+        exact ⟨n + 1, r, DecodeIter.step c hrep run, by omega⟩
+      · exact ⟨1, _, DecodeIter.fail c hrep, by omega⟩
+    · have c : ¬ cursor.at < Slice.len block := fun c => hlt (by
+        have := (UScalar.lt_equiv _ _).mp c; simpa using this)
+      cases hm : cursor.met with
+      | true => exact ⟨1, _, DecodeIter.met c hm, by omega⟩
+      | false => exact ⟨1, _, DecodeIter.unmet c hm, by omega⟩
 
 end HpackRefines.Work
