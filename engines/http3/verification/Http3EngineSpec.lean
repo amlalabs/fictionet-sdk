@@ -2833,10 +2833,15 @@ def encodeInstruction (s : Connection) (i : EncoderInstr) (next : Table) : Conne
     [.encoder (s.localEncoder.getD 0) i] []
 
 /-- RFC 9114 sections 6.2.3, 7.2.8 and 9: grease or unknown frames are
-allowed only at frame-bearing streams and cannot impersonate a known type. -/
+allowed only at frame-bearing streams and cannot impersonate a known type.
+RFC 9114 section 4.4: once CONNECT completes only DATA frames are permitted on
+the stream; section 7.2.8 still allows reserved (grease) types there. Other
+unknown types are extension frames, which a tunnel admits only when their
+extension says so, and the engine negotiates no such extension. -/
 def CanSendUnknown (s : Connection) (id kind : Nat) (bytes : Bytes) : Prop :=
   VarInt bytes.length ∧ UnknownFrame kind ∧ ∃ r, s.streams id = some r ∧ r.sendingOpen = true ∧
-    (r.kind = .request ∨ r.kind = .control ∨ ∃ push, r.kind = .push push)
+    (r.kind = .request ∨ r.kind = .control ∨ ∃ push, r.kind = .push push) ∧
+    (r.tunnel = true → Http3Spec.isGrease kind = true)
 
 /-- RFC 9114 section 6.2.3: reserved error codes have no error semantics. -/
 def ReservedError (error : Error) : Prop :=
@@ -4955,7 +4960,20 @@ example : ∃ next, sendData Examples.config dataExample 0 [1, 2] = some next :=
 example : CanSendUnknown dataExample 0 0x21 [1, 2] := by
   refine ⟨by unfold VarInt; decide, ⟨by unfold VarInt; decide, by decide, by decide⟩, ?_⟩
   exact ⟨dataStream,
-    by simp [dataExample, putStream], rfl, Or.inl rfl⟩
+    by simp [dataExample, putStream], rfl, Or.inl rfl, fun _ => by decide⟩
+
+/-- RFC 9114 section 4.4: inside a CONNECT tunnel only reserved frame types
+may accompany DATA; the unassigned type 0x41 is refused, the grease type 0x21
+is still sent. -/
+example : ¬ CanSendUnknown (putStream Examples.fresh 0 { dataStream with tunnel := true }) 0 0x41 [] := by
+  rintro ⟨_, _, row, found, _, _, tunnel⟩
+  simp only [putStream, ite_true, Option.some.injEq] at found
+  subst found
+  exact absurd (tunnel rfl) (by decide)
+
+example : CanSendUnknown (putStream Examples.fresh 0 { dataStream with tunnel := true }) 0 0x21 [] := by
+  refine ⟨by unfold VarInt; decide, ⟨by unfold VarInt; decide, by decide, by decide⟩, ?_⟩
+  exact ⟨{ dataStream with tunnel := true }, by simp [putStream], rfl, Or.inl rfl, fun _ => by decide⟩
 
 example : sendData Examples.config Examples.fresh 0 (List.replicate (2 ^ 62) 0) = none := by
   have rejected (bytes : Bytes) (size : bytes.length = 2 ^ 62) :

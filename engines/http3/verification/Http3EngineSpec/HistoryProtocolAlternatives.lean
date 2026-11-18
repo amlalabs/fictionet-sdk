@@ -22,7 +22,8 @@ theorem run_protocol_dispatch_with_history {c : Config} (configuration : ConfigV
     (step : CoreStep c before event after) : ProtocolDispatchAt c before history event after :=
   ⟨run_core_peer_dispatch_with_history configuration negotiation execution historyValid step,
     core_local_message_refines step, core_field_output_refines configuration step,
-    core_local_encoder_refines configuration execution step, core_local_control_refines step⟩
+    core_local_encoder_refines configuration execution step,
+    run_local_control_refines configuration negotiation execution step⟩
 
 /-- Composition rules for the optional responses in RFC 9114 4.1.2,
 4.2.2 and 8, and RFC 9110 10.1.1. Their source is independently interpreted
