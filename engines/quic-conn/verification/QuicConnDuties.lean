@@ -675,6 +675,467 @@ theorem step_not_live (h : Step s e out t) (dead : ¬ Live s.phase) : ¬ Live t.
   · exact gone
   · exact absurd live dead
 
+/-! ## Facts a probe needs (RFC 9001 section 4.1.2; RFC 9002 section 6.2.1) -/
+
+/-- A phase past the handshake for sending purposes: confirmed, or no longer
+live (a closing connection sends only CONNECTION_CLOSE, RFC 9000 section 10.2). -/
+def ConfirmedOrDone (p : State) : Prop := p = .confirmed ∨ ¬ Live p
+
+/-- RFC 9001 section 4.1.2: "the server MUST send a HANDSHAKE_DONE frame as
+soon as the handshake is complete"; RFC 9000 section 19.20: "A HANDSHAKE_DONE
+frame can only be sent by the server". The sender of HANDSHAKE_DONE is a
+confirmed server. -/
+def DoneServer (s : Machine) : Prop := s.role = .server ∧ ConfirmedOrDone s.phase
+
+/-- HANDSHAKE_DONE is pending, or rides in a packet of the sent table, whose
+loss queues it again (RFC 9000 section 13.3: it "MUST be retransmitted until it
+is acknowledged"). -/
+def DoneOwner (s : Machine) : Prop :=
+  s.donePending = true ∨
+    ∃ sp n record, s.sent sp n = some record ∧ Frame.handshakeDone ∈ record.frames
+
+/-- Facts of every reachable state that a probe reads. -/
+structure ProbeFacts (s : Machine) : Prop where
+  /-- RFC 9002 section 6.2.1: "An endpoint MUST NOT set its PTO timer for the
+  Application Data packet number space until the handshake is confirmed"
+  (`Step.probe`'s `confirmation`): an application probe is owed only after the
+  handshake. -/
+  appProbe : s.probeOwed = some .application → ConfirmedOrDone s.phase
+  /-- The sent-record invariant: only a confirmed server's packets carry
+  HANDSHAKE_DONE, and only a confirmed server has it pending. -/
+  done : DoneOwner s → DoneServer s
+
+/-- A transition that keeps the role, never leaves a confirmed or ended phase
+for the handshake, owes no new application probe and adds no HANDSHAKE_DONE. -/
+private def ProbeMono (s t : Machine) : Prop :=
+  t.role = s.role ∧ (ConfirmedOrDone s.phase → ConfirmedOrDone t.phase) ∧
+  (t.probeOwed = some .application → s.probeOwed = some .application) ∧
+  (DoneOwner t → DoneOwner s)
+
+private theorem ProbeMono.refl (s : Machine) : ProbeMono s s := ⟨rfl, id, id, id⟩
+
+private theorem ProbeMono.trans {a b c : Machine} (h : ProbeMono b c) (g : ProbeMono a b) :
+    ProbeMono a c :=
+  ⟨h.1.trans g.1, fun x => h.2.1 (g.2.1 x), fun o => g.2.2.1 (h.2.2.1 o),
+    fun o => g.2.2.2 (h.2.2.2 o)⟩
+
+private theorem ProbeMono.facts {s t : Machine} (k : ProbeMono s t) (f : ProbeFacts s) :
+    ProbeFacts t :=
+  ⟨fun o => k.2.1 (f.appProbe (k.2.2.1 o)),
+    fun o => ⟨k.1.trans (f.done (k.2.2.2 o)).1, k.2.1 (f.done (k.2.2.2 o)).2⟩⟩
+
+private theorem ended_confirmed_or_done {p : State} (dead : ¬ Live p) : ConfirmedOrDone p := .inr dead
+
+private theorem discard_probe_mono (s : Machine) (sp : Space) : ProbeMono s (discard s sp) := by
+  refine ⟨rfl, id, fun o => ?_, fun o => ?_⟩
+  · simp only [discard] at o
+    split at o
+    · cases o
+    · exact o
+  · rcases o with p | ⟨sp', n, r, e, m⟩
+    · exact .inl p
+    · right
+      by_cases same : sp' = sp
+      · subst same; simp [discard] at e
+      · exact ⟨sp', n, r, by simpa [discard, setAt_other _ _ _ _ same] using e, m⟩
+
+private theorem frame_probe_mono {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) : ProbeMono s t := by
+  obtain ⟨role, phase, -⟩ := frame_step_core step
+  have ph : ConfirmedOrDone s.phase → ConfirmedOrDone t.phase := by
+    intro c
+    rcases phase with same | conf | dr
+    · rw [same]; exact c
+    · exact .inl conf
+    · right; rw [dr]; simp [Live]
+  have rest : (t.probeOwed = some .application → s.probeOwed = some .application) ∧
+      (DoneOwner t → DoneOwner s) := by
+    cases step
+    all_goals first
+      | exact ⟨id, id⟩
+      | exact ⟨(discard_probe_mono _ _).2.2.1, (discard_probe_mono _ _).2.2.2⟩
+  exact ⟨role, ph, rest⟩
+
+private theorem frames_probe_mono {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (steps : Frames s p frames (.ok out t)) : ProbeMono s t := by
+  generalize result : Outcome.ok out t = outcome at steps
+  induction steps generalizing out t with
+  | nil => cases result; exact ProbeMono.refl _
+  | stop => cases result; exact ProbeMono.refl _
+  | cons _ step _ ih =>
+    cases result
+    exact (ih rfl).trans (frame_probe_mono step)
+  | later => cases result
+  | fail => cases result
+
+private theorem acknowledge_probe_mono (s : Machine) (space : Space) (frames : List Frame) :
+    ProbeMono s (acknowledge s space frames) := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => exact ProbeMono.refl _
+  | cons f frames ih =>
+    refine (ih (acknowledgeFrame s space f)).trans ?_
+    cases f
+    case handshakeDone =>
+      exact ⟨rfl, id, id, fun o => o.elim (fun p => by simp [acknowledgeFrame] at p) .inr⟩
+    all_goals exact ⟨rfl, id, id, id⟩
+
+private theorem send_frames_probe_mono (address : Address) (s : Machine) (frames : List Frame) :
+    ProbeMono s (frames.foldl (sendFrameState address) s) := by
+  induction frames generalizing s with
+  | nil => exact ProbeMono.refl _
+  | cons f frames ih =>
+    refine (ih (sendFrameState address s f)).trans ⟨?_, ?_, ?_, fun o => ?_⟩
+    · cases f <;> rfl
+    · cases f <;> exact id
+    · cases f <;> exact id
+    · rcases o with p | q
+      · cases f
+        case handshakeDone => simp [sendFrameState] at p
+        all_goals exact .inl p
+      · cases f <;> exact .inr q
+
+/-- `lose` keeps the fields a probe reads, and sets HANDSHAKE_DONE pending only
+when the lost packet carried it (RFC 9000 section 13.3). -/
+private theorem lose_probe (x : Machine) (record : Sent) :
+    (lose x record).role = x.role ∧ (lose x record).phase = x.phase ∧
+      (lose x record).probeOwed = x.probeOwed ∧ (lose x record).sent = x.sent ∧
+      ((lose x record).donePending = true →
+        x.donePending = true ∨ Frame.handshakeDone ∈ record.frames) := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing x with
+  | nil => exact ⟨rfl, rfl, rfl, rfl, fun d => .inl d⟩
+  | cons f frames ih =>
+    obtain ⟨r, ph, po, se, dp⟩ := ih (loseFrame x f)
+    refine ⟨r.trans (by cases f <;> rfl), ph.trans (by cases f <;> rfl),
+      po.trans (by cases f <;> rfl), se.trans (by cases f <;> rfl), fun d => ?_⟩
+    rcases dp d with d' | m
+    · cases f
+      case handshakeDone => exact .inr (by simp)
+      all_goals exact .inl d'
+    · exact .inr (List.mem_cons_of_mem _ m)
+
+/-- `recordSend` keeps the fields a probe reads, and adds HANDSHAKE_DONE to the
+sent table only from the packet's own frames. -/
+private theorem record_send_probe (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) :
+    (recordSend s space number bytes header frames).role = s.role ∧
+    (recordSend s space number bytes header frames).phase = s.phase ∧
+    ((recordSend s space number bytes header frames).probeOwed = some .application →
+      s.probeOwed = some .application) ∧
+    (DoneOwner (recordSend s space number bytes header frames) →
+      DoneOwner s ∨ Frame.handshakeDone ∈ frames) := by
+  have base := send_frames_probe_mono header.address s frames
+  have core := record_send_core (s := s) (space := space) (number := number) (bytes := bytes)
+    (header := header) (frames := frames)
+  have discardKeep : ∀ u : Machine, (DoneOwner u → DoneOwner s ∨ Frame.handshakeDone ∈ frames) →
+      (u.probeOwed = some .application → s.probeOwed = some .application) →
+      ((discard u .initial).probeOwed = some .application → s.probeOwed = some .application) ∧
+      (DoneOwner (discard u .initial) → DoneOwner s ∨ Frame.handshakeDone ∈ frames) :=
+    fun u d p => ⟨fun o => p ((discard_probe_mono u .initial).2.2.1 o),
+      fun o => d ((discard_probe_mono u .initial).2.2.2 o)⟩
+  refine ⟨?_, core.1, ?_⟩
+  · have := base.1
+    simp only [recordSend]
+    split <;> exact this
+  simp only [recordSend] at core ⊢
+  split
+  · apply discardKeep
+    · intro o
+      rcases o with p | ⟨sp, n, r, e, m⟩
+      · exact .inl (base.2.2.2 (.inl p))
+      · simp only at e
+        split at e
+        · by_cases hs : sp = space
+          · subst hs
+            simp only [setAt_same] at e
+            by_cases hn : n = number
+            · subst hn
+              simp only [setAt_same, Option.some.injEq] at e
+              subst e
+              exact .inr m
+            · rw [setAt_other _ _ _ _ hn] at e
+              exact .inl (.inr ⟨_, _, _, e, m⟩)
+          · rw [setAt_other _ _ _ _ hs] at e
+            exact .inl (.inr ⟨_, _, _, e, m⟩)
+        · exact .inl (.inr ⟨_, _, _, e, m⟩)
+    · intro o
+      simp only at o
+      split at o
+      · cases o
+      · exact o
+  · refine ⟨fun o => ?_, fun o => ?_⟩
+    · simp only at o
+      split at o
+      · cases o
+      · exact o
+    · rcases o with p | ⟨sp, n, r, e, m⟩
+      · exact .inl (base.2.2.2 (.inl p))
+      · simp only at e
+        split at e
+        · by_cases hs : sp = space
+          · subst hs
+            simp only [setAt_same] at e
+            by_cases hn : n = number
+            · subst hn
+              simp only [setAt_same, Option.some.injEq] at e
+              subst e
+              exact .inr m
+            · rw [setAt_other _ _ _ _ hn] at e
+              exact .inl (.inr ⟨_, _, _, e, m⟩)
+          · rw [setAt_other _ _ _ _ hs] at e
+            exact .inl (.inr ⟨_, _, _, e, m⟩)
+        · exact .inl (.inr ⟨_, _, _, e, m⟩)
+
+/-- A table where one row was rewritten with the same frames holds HANDSHAKE_DONE
+only where the old one did, or where the step set it pending again. -/
+private theorem owner_update {s : Machine} {space : Space} {number : Nat} {record : Sent}
+    (sent : s.sent space number = some record) (record' : Sent) (frames : record'.frames = record.frames)
+    {t : Machine} (pending : t.donePending = true → s.donePending = true ∨ Frame.handshakeDone ∈ record.frames)
+    (table : t.sent = setAt s.sent space (setAt (s.sent space) number (some record'))) :
+    DoneOwner t → DoneOwner s := by
+  rintro (p | ⟨sp, n, r, e, m⟩)
+  · rcases pending p with d | m
+    · exact .inl d
+    · exact .inr ⟨_, _, _, sent, m⟩
+  · right
+    rw [table] at e
+    by_cases hs : sp = space
+    · subst hs
+      simp only [setAt_same] at e
+      by_cases hn : n = number
+      · subst hn
+        simp only [setAt_same, Option.some.injEq] at e
+        subst e
+        exact ⟨_, _, _, sent, frames ▸ m⟩
+      · rw [setAt_other _ _ _ _ hn] at e
+        exact ⟨_, _, _, e, m⟩
+    · rw [setAt_other _ _ _ _ hs] at e
+      exact ⟨_, _, _, e, m⟩
+
+private theorem apply_generation_probe_mono (s : Machine) (p : Packet) :
+    ProbeMono s (applyGeneration s p) := by
+  unfold applyGeneration
+  split
+  · exact ProbeMono.refl _
+  · split <;> exact ⟨rfl, id, id, id⟩
+
+private theorem receive_probe_mono (s target : Machine) (p : Packet) (v m : Bool) (c : Prop)
+    [Decidable c] :
+    ProbeMono target (creditNew s p (observePath
+      (if c then discard (recordReceive target p v) .initial else recordReceive target p v) p m)) := by
+  split
+  · exact ProbeMono.trans (b := discard (recordReceive target p v) .initial) ⟨rfl, id, id, id⟩
+      ((discard_probe_mono (recordReceive target p v) .initial).trans ⟨rfl, id, id, id⟩)
+  · exact ⟨rfl, id, id, id⟩
+
+set_option linter.unusedSimpArgs false in
+/-- Every step keeps `ProbeFacts`. -/
+theorem step_probe_facts {s t : Machine} {ev : Event} {out : List Effect}
+    (h : Step s ev out t) (f : ProbeFacts s) : ProbeFacts t := by
+  cases h
+  case receive =>
+    have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
+    have k := (frames_probe_mono frames).trans (apply_generation_probe_mono s _)
+    exact ProbeMono.facts (ProbeMono.trans (receive_probe_mono _ _ _ _ _ _) k) f
+  case send =>
+    have framesValid := ‹∀ f ∈ _, SendFrame s _ _ f›
+    obtain ⟨role, phase, probe, owner⟩ := record_send_probe s _ _ _ _ _
+    refine ⟨fun o => by rw [phase]; exact f.appProbe (probe o), fun o => ?_⟩
+    rcases owner o with old | carried
+    · exact ⟨role.trans (f.done old).1, by rw [phase]; exact (f.done old).2⟩
+    · obtain ⟨server, confirmed, -⟩ := (framesValid _ carried).2.2
+      exact ⟨role.trans server, by rw [phase]; exact .inl confirmed⟩
+  case acked =>
+    exact ProbeMono.facts (s := s) ((acknowledge_probe_mono _ _ _).trans
+      ⟨rfl, id, id, owner_update (by assumption) _ (by rfl) (fun d => .inl d) rfl⟩) f
+  case lost =>
+    obtain ⟨role, phase, probe, table, done⟩ := lose_probe _ _
+    exact ProbeMono.facts (s := s) ⟨role, fun c => by rw [phase]; exact c,
+      fun o => by rw [probe] at o; exact o,
+      owner_update (by assumption) _ (by rfl) done table⟩ f
+  case probe =>
+    have confirmation := ‹_ = Space.application → s.phase = State.confirmed›
+    refine ⟨fun o => ?_, f.done⟩
+    simp only [Option.some.injEq] at o
+    exact .inl (confirmation o)
+  case completeServer =>
+    exact ⟨fun _ => .inl rfl, fun _ => ⟨‹s.role = .server›, .inl rfl⟩⟩
+  case completeClient =>
+    have hs := ‹s.phase = State.handshaking›
+    exact ProbeMono.facts (s := s)
+      ⟨rfl, fun c => absurd c (by rw [hs]; simp [ConfirmedOrDone, Live]), id, id⟩ f
+  case retry =>
+    refine ProbeMono.facts (s := s) ⟨rfl, id, id, fun o => ?_⟩ f
+    rcases o with p | ⟨sp, n, r, e, m⟩
+    · exact .inl p
+    · right
+      by_cases hs : sp = .initial
+      · subst hs; simp at e
+      · exact ⟨sp, n, r, by simpa [setAt_other _ _ _ _ hs] using e, m⟩
+  all_goals refine ProbeMono.facts (s := s) ?_ f
+  all_goals first
+    | exact ⟨rfl, id, id, id⟩
+    | exact ⟨rfl, fun _ => .inr (by simp [Live, closing, draining, silence]), id, id⟩
+    | exact (discard_probe_mono _ _).trans ⟨rfl, id, id, id⟩
+    | exact (discard_probe_mono _ _).trans
+        ⟨rfl, fun _ => .inr (by simp [Live, closing, draining, silence]), id, id⟩
+    | exact (discard_probe_mono _ _).trans ⟨rfl, fun _ => .inl rfl, id, id⟩
+
+/-- `ProbeFacts` holds in every reachable state. -/
+theorem reachable_probe_facts (r : Reachable s) : ProbeFacts s := by
+  induction r with
+  | start =>
+      refine ⟨fun o => by simp [initial] at o, fun o => ?_⟩
+      rcases o with p | ⟨_, _, _, e, _⟩
+      · simp [initial] at p
+      · simp [initial] at e
+  | step _ h ih => exact step_probe_facts h ih
+
+/-! ## Written CRYPTO bytes are held (RFC 9000 sections 7 and 13.3) -/
+
+/-- Every CRYPTO byte TLS has written is held for (re)transmission at its offset. -/
+def SendWritten (s : Machine) : Prop :=
+  ∀ space n, n < s.sendOffset space → ∃ b, s.sendData space n = some b
+
+private def SendKept (s t : Machine) : Prop := t.sendOffset = s.sendOffset ∧ t.sendData = s.sendData
+
+private theorem SendKept.trans {a b c : Machine} (h : SendKept b c) (g : SendKept a b) : SendKept a c :=
+  ⟨h.1.trans g.1, h.2.trans g.2⟩
+
+private theorem SendKept.written {s t : Machine} (k : SendKept s t) (w : SendWritten s) : SendWritten t := by
+  intro space n below
+  rw [k.1] at below
+  rw [k.2]
+  exact w space n below
+
+private theorem frames_send_kept {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (steps : Frames s p frames (.ok out t)) : SendKept s t := by
+  generalize result : Outcome.ok out t = outcome at steps
+  induction steps generalizing out t with
+  | nil => cases result; exact ⟨rfl, rfl⟩
+  | stop => cases result; exact ⟨rfl, rfl⟩
+  | cons _ step _ ih =>
+    cases result
+    refine (ih rfl).trans ?_
+    cases step <;> exact ⟨rfl, rfl⟩
+  | later => cases result
+  | fail => cases result
+
+private theorem acknowledge_send_kept (s : Machine) (space : Space) (frames : List Frame) :
+    SendKept s (acknowledge s space frames) := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons f frames ih =>
+    refine (ih (acknowledgeFrame s space f)).trans ?_
+    cases f <;> exact ⟨rfl, rfl⟩
+
+private theorem lose_send_kept (s : Machine) (record : Sent) : SendKept s (lose s record) := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons f frames ih =>
+    refine (ih (loseFrame s f)).trans ?_
+    cases f <;> exact ⟨rfl, rfl⟩
+
+private theorem record_send_send_kept (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) :
+    SendKept s (recordSend s space number bytes header frames) := by
+  have base : ∀ (address : Address) (s : Machine),
+      SendKept s (frames.foldl (sendFrameState address) s) := by
+    intro address
+    induction frames with
+    | nil => intro s; exact ⟨rfl, rfl⟩
+    | cons f frames ih =>
+      intro s
+      refine (ih (sendFrameState address s f)).trans ?_
+      cases f <;> exact ⟨rfl, rfl⟩
+  simp only [recordSend]
+  split
+  · exact base _ _
+  · exact base _ _
+
+private theorem apply_generation_send_kept (s : Machine) (p : Packet) :
+    SendKept s (applyGeneration s p) := by
+  unfold applyGeneration
+  split
+  · exact ⟨rfl, rfl⟩
+  · split <;> exact ⟨rfl, rfl⟩
+
+private theorem receive_send_kept (s target : Machine) (p : Packet) (v m : Bool) (c : Prop)
+    [Decidable c] :
+    SendKept target (creditNew s p (observePath
+      (if c then discard (recordReceive target p v) .initial else recordReceive target p v) p m)) := by
+  split <;> exact ⟨rfl, rfl⟩
+
+private theorem write_written (s : Machine) (space : Space) (data : List UInt8) (w : SendWritten s) :
+    SendWritten { s with
+      sendOffset := setAt s.sendOffset space (s.sendOffset space + data.length),
+      sendData := setAt s.sendData space (fun n =>
+        if s.sendOffset space ≤ n then data[n - s.sendOffset space]? else s.sendData space n) } := by
+  intro sp n below
+  by_cases same : sp = space
+  · subst same
+    simp only [setAt_same] at below ⊢
+    by_cases old : n < s.sendOffset sp
+    · simp only [show ¬ s.sendOffset sp ≤ n from by omega, ↓reduceIte]
+      exact w sp n old
+    · simp only [show s.sendOffset sp ≤ n from by omega, ↓reduceIte]
+      exact ⟨_, List.getElem?_eq_getElem (by omega)⟩
+  · simp only [setAt_other _ _ _ _ same] at below ⊢
+    exact w sp n below
+
+/-- Every step keeps `SendWritten`: `Step.write` fills every offset it passes,
+and no other step touches the bytes or the offset. -/
+theorem step_send_written {s t : Machine} {ev : Event} {out : List Effect}
+    (h : Step s ev out t) (w : SendWritten s) : SendWritten t := by
+  cases h
+  case write => exact write_written _ _ _ w
+  case receive =>
+    have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
+    exact SendKept.written ((receive_send_kept _ _ _ _ _ _).trans
+      ((frames_send_kept frames).trans (apply_generation_send_kept s _))) w
+  case send => exact SendKept.written (record_send_send_kept _ _ _ _ _ _) w
+  case acked => exact SendKept.written (acknowledge_send_kept _ _ _) w
+  case lost => exact SendKept.written (lose_send_kept _ _) w
+  all_goals exact SendKept.written ⟨rfl, rfl⟩ w
+
+theorem reachable_send_written (r : Reachable s) : SendWritten s := by
+  induction r with
+  | start => intro _ _ below; simp [initial] at below
+  | step _ h ih => exact step_send_written h ih
+
+/-- RFC 9000 section 13.3: CRYPTO bytes below the written offset are held. -/
+theorem send_data_written (r : Reachable s) (below : n < s.sendOffset space) :
+    ∃ b, s.sendData space n = some b :=
+  reachable_send_written r space n below
+
+/-- RFC 9000 sections 17.2.2 and 17.2.5.3: the first Initial packet of a client,
+or its first since a Retry. It "always includes a CRYPTO frame" that "begins at
+an offset of 0". -/
+def FirstOwed (s : Machine) (space : Space) : Prop :=
+  s.role = .client ∧ space = .initial ∧ ∀ k, s.sent .initial k = none
+
+/-- TLS has written the start of the ClientHello (`Step.write` at the Initial
+level). -/
+def HelloWritten (s : Machine) : Prop := 0 < s.sendOffset .initial
+
+/-- RFC 9000 sections 7 and 17.2.2: a written ClientHello gives a legal CRYPTO
+frame at offset 0. -/
+theorem hello_ready (r : Reachable s) (live : Live s.phase) (written : HelloWritten s) (address : Address) :
+    ∃ b, SendFrame s .initial address (.crypto 0 [b]) ∧ WellFormedFrame (.crypto 0 [b]) := by
+  obtain ⟨b, at0⟩ := send_data_written r written
+  refine ⟨b, ⟨trivial, fun ret => ?_, by simp, fun i c e => ?_⟩, by simp [WellFormedFrame]⟩
+  · exact absurd live (retiring_not_live ret)
+  · rcases i with _ | i
+    · simp only [List.getElem?_cons_zero, Option.some.injEq] at e
+      subst e
+      simpa using at0
+    · simp at e
+
 /-! ## Timed theorems -/
 
 /-- RFC 9000 section 13.2.1: an owed acknowledgment is on the wire by its
