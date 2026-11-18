@@ -448,6 +448,31 @@ theorem rust_refused {r : DhcpEngineSpec.Entropy}
   · simp only [obs, reduceCtorEq] at hob
   · exact ⟨hss, hn⟩
 
+/-- The start of `rustClient` under a configuration it supports is the
+client `new` makes, reached with the empty run for every entropy
+source. -/
+theorem start_reached (enc : Dhcp.Interface.Encoder) (hs : Supports OFFERS OUT c) :
+    ∃ s, (rustClient OFFERS OUT enc c).start = some s ∧ ∀ r, Reached readSlice c r s {} [] [] := by
+  obtain ⟨cfg, hc, hsup⟩ := hs
+  obtain ⟨ret, hn, hm⟩ := new_inv_configured (msg := readSlice) OFFERS OUT sliceRef sliceClone
+    cfg hc
+  cases ret with
+  | none => exact absurd hsup hm
+  | some s0 =>
+    have he : ∃ cfg s, Configures OFFERS OUT cfg c ∧
+        Client.new OFFERS OUT sliceRef sliceClone cfg = ok (some s) := ⟨cfg, s0, hc, hn⟩
+    obtain ⟨hc', hn'⟩ := he.choose_spec.choose_spec
+    obtain ⟨ret', hn'', hm'⟩ := new_inv_configured (msg := readSlice) OFFERS OUT sliceRef
+      sliceClone he.choose hc'
+    rw [hn'] at hn''
+    simp only [ok.injEq] at hn''
+    subst hn''
+    obtain ⟨h0, hi0, hsup0⟩ := hm'
+    refine ⟨he.choose_spec.choose, ?_, fun r => ⟨.nil hsup0.1, h0, hi0, settled_start c⟩⟩
+    show startOf OFFERS OUT c = _
+    unfold startOf
+    rw [dite_eq_left_of_eq_true (eq_true he)]
+
 /-- Every reachable state of `rustClient` is a reached client whose view
 is the spec state it stands for. -/
 theorem reachable_reached (enc : Dhcp.Interface.Encoder) (hs : Supports OFFERS OUT c)
@@ -456,27 +481,10 @@ theorem reachable_reached (enc : Dhcp.Interface.Encoder) (hs : Supports OFFERS O
     ∃ s acts os, st = some s ∧ Reached readSlice c r s (viewOf OFFERS OUT c (some s)) acts os := by
   induction h with
   | start =>
-    obtain ⟨cfg, hc, hsup⟩ := hs
-    obtain ⟨ret, hn, hm⟩ := new_inv_configured (msg := readSlice) OFFERS OUT sliceRef sliceClone
-      cfg hc
-    cases ret with
-    | none => exact absurd hsup hm
-    | some s0 =>
-      have he : ∃ cfg s, Configures OFFERS OUT cfg c ∧
-          Client.new OFFERS OUT sliceRef sliceClone cfg = ok (some s) := ⟨cfg, s0, hc, hn⟩
-      obtain ⟨hc', hn'⟩ := he.choose_spec.choose_spec
-      obtain ⟨ret', hn'', hm'⟩ := new_inv_configured (msg := readSlice) OFFERS OUT sliceRef
-        sliceClone he.choose hc'
-      rw [hn'] at hn''
-      simp only [ok.injEq] at hn''
-      subst hn''
-      obtain ⟨h0, hi0, hsup0⟩ := hm'
-      refine ⟨he.choose_spec.choose, [], [], ?_, ?_⟩
-      · show startOf OFFERS OUT c = _
-        unfold startOf
-        rw [dite_eq_left_of_eq_true (eq_true he)]
-      · rw [viewOf_related h0]
-        exact ⟨.nil hsup0.1, h0, hi0, settled_start c⟩
+    obtain ⟨s, hst, hr⟩ := start_reached enc hs
+    refine ⟨s, [], [], hst, ?_⟩
+    rw [viewOf_related (hr r).related]
+    exact hr r
   | step _ hadm hen ih =>
     obtain ⟨s, acts, os, rfl, hr⟩ := ih
     obtain ⟨ob, s', he, -, hr'⟩ := step_taken_fits hr hadm.1 hadm.2 hen

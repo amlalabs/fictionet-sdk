@@ -201,6 +201,9 @@ client, under the supported domain of decision 1. -/
 /-- The choice made after a drain: it waited for room at the tick. -/
 @[default_target] lean_lib DhcpClientWitnessDrain
 
+/-- A lease the client made, saved and booted with: admission from the run. -/
+@[default_target] lean_lib DhcpClientWitnessSaved
+
 /-- A reply type under a request 'op': `Received::new` returns none. -/
 @[default_target] lean_lib DhcpClientMismatch
 
