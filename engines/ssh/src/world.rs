@@ -15,7 +15,8 @@ use crate::types::{ChanReq, ChanType, Ident, KexInit, Method, Msg, Negotiated};
 pub trait Bytes: Clone + AsRef<[u8]> {
     /// No bytes.
     fn empty() -> Self;
-    /// The bytes from `start` up to `end` of these, sharing storage.
+    /// The bytes from `start` up to `until` of these, sharing storage.
+    /// Callers keep `start <= until <= self.as_ref().len()`.
     fn part(&self, start: usize, until: usize) -> Self;
 }
 

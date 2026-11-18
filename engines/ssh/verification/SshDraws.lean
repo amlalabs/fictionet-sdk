@@ -13,10 +13,14 @@ X11 cookie. The spec reads each from `Config.crypto` at the index
   draw source), or moves the counter by one, or (only `receiveDh`, on an f
   outside 1 < f < p-1) closes the connection (`receiveDh_draw`,
   `localRequest_noX11`);
+* every engine step and every transition from `s` reads draws only at
+  `(c.connection, s.randomIndex)`: it is the same under every draw source
+  that agrees there (`step_draws_local`, `transition_draws_local`);
 * so every engine step either may have read a draw (`MayDraw`: it moved the
   counter or closed a live connection), or is the same step under every
   other draw source (`step_draws`, and `transition_draws` for transitions,
-  where a refusal leaves the state);
+  where the one other case is the refusal of an X11 request, which reads the
+  fake cookie at the current counter and leaves the state);
 * every engine step leaves the counter or moves it up by exactly one
   (`step_randomIndex`, `transition_randomIndex`), and a closed connection
   stays closed and reads no draw (`closed_no_draw`, `run_closed_stays`);
@@ -94,11 +98,43 @@ def withDraws (c : Config) (ck : Nat → Nat → Bytes) (ex : Nat → Nat → Na
 def NoDraw (c : Config) (f : Config → State) : Prop :=
   ∀ ck ex fx, f (withDraws c ck ex fx) = f c
 
+/-- The draw sources `ck`, `ex` and `fx` give the same values as those of `c` at
+the one draw `(c.connection, index)`; elsewhere they may differ. -/
+def AgreeAt (c : Config) (index : Nat) (ck : Nat → Nat → Bytes) (ex : Nat → Nat → Nat → Nat)
+    (fx : Nat → Nat → Bytes) : Prop :=
+  ck c.connection index = c.crypto.cookie c.connection index ∧
+    (∀ q, ex c.connection index q = c.crypto.exponent c.connection index q) ∧
+    fx c.connection index = c.crypto.fakeX11Cookie c.connection index
+
+/-- `f c` reads draws only at `(c.connection, index)`: every draw source that
+agrees there gives the same result. -/
+def LocalAt (c : Config) (index : Nat) (f : Config → State) : Prop :=
+  ∀ ck ex fx, AgreeAt c index ck ex fx → f (withDraws c ck ex fx) = f c
+
+theorem NoDraw.localAt {c : Config} {index : Nat} {f : Config → State} (h : NoDraw c f) :
+    LocalAt c index f := fun ck ex fx _ => h ck ex fx
+
+@[simp] theorem withDraws_connection (c : Config) (ck ex fx) :
+    (withDraws c ck ex fx).connection = c.connection := rfl
+
+theorem withDraws_withDraws (c : Config) (ck ex fx ck' ex' fx') :
+    withDraws (withDraws c ck ex fx) ck' ex' fx' = withDraws c ck' ex' fx' := rfl
+
+/-- Putting the original sources back gives the original configuration. -/
+theorem withDraws_self (c : Config) :
+    withDraws c c.crypto.cookie c.crypto.exponent c.crypto.fakeX11Cookie = c := rfl
+
+/-- Agreement is symmetric: `c` agrees with the replaced configuration at the same draw. -/
+theorem AgreeAt.symm {c : Config} {index : Nat} {ck ex fx} (agree : AgreeAt c index ck ex fx) :
+    AgreeAt (withDraws c ck ex fx) index c.crypto.cookie c.crypto.exponent
+      c.crypto.fakeX11Cookie :=
+  ⟨agree.1.symm, fun q => (agree.2.1 q).symm, agree.2.2.symm⟩
+
 /-- RFC 4253 sections 7.1 and 8, RFC 4254 section 6.3.1: `f c`, applied to a
-state whose counter is `index`, moved the counter by one, or ended closed, or
-read no draw. -/
+state whose counter is `index`, reads draws only at `(c.connection, index)`,
+and it moved the counter by one, or ended closed, or read no draw. -/
 def DrawsAt (c : Config) (index : Nat) (f : Config → State) : Prop :=
-  (f c).randomIndex = index + 1 ∨ (f c).closed = true ∨ NoDraw c f
+  LocalAt c index f ∧ ((f c).randomIndex = index + 1 ∨ (f c).closed = true ∨ NoDraw c f)
 
 theorem DrawsAt.congr {c : Config} {index : Nat} {f g : Config → State}
     (same : ∀ c, f c = g c) (h : DrawsAt c index g) : DrawsAt c index f := by
@@ -106,7 +142,62 @@ theorem DrawsAt.congr {c : Config} {index : Nat} {f g : Config → State}
   subst this; exact h
 
 theorem DrawsAt.none {c : Config} {index : Nat} {f : Config → State} (h : NoDraw c f) :
-    DrawsAt c index f := Or.inr (Or.inr h)
+    DrawsAt c index f := ⟨h.localAt, Or.inr (Or.inr h)⟩
+
+/-! ## The three draws are read only at the current counter -/
+
+/-- RFC 4253 section 7.1: the offer reads only the cookie at the current counter. -/
+theorem freshOffer_local {c : Config} {s : State} {ck ex fx}
+    (agree : AgreeAt c s.randomIndex ck ex fx) : freshOffer (withDraws c ck ex fx) s = freshOffer c s := by
+  simp only [freshOffer, withDraws]
+  rw [agree.1]
+
+theorem beginExchange_local {c : Config} {s : State} {ck ex fx}
+    (agree : AgreeAt c s.randomIndex ck ex fx) :
+    beginExchange (withDraws c ck ex fx) s = beginExchange c s := by
+  simp only [beginExchange, freshOffer_local agree]
+
+/-- RFC 4254 section 6.3.1: a local request reads only the fake cookie at the
+current counter. -/
+theorem localRequestValue_local {c : Config} {s : State} {ck ex fx}
+    (agree : AgreeAt c s.randomIndex ck ex fx) (r : ChanReq) :
+    localRequestValue (withDraws c ck ex fx) s r = localRequestValue c s r := by
+  cases r
+  case x11Req => simp only [localRequestValue, withDraws]; rw [agree.2.2]
+  all_goals rfl
+
+theorem localRequest_local {c : Config} {s : State} {ck ex fx}
+    (agree : AgreeAt c s.randomIndex ck ex fx) (ch : Channel) (reply : Bool) (r : ChanReq) :
+    localRequest (withDraws c ck ex fx) s ch reply r = localRequest c s ch reply r := by
+  unfold localRequest
+  rw [localRequestValue_local agree]
+  cases r
+  case x11Req => simp only [withDraws]; rw [agree.2.2]
+  all_goals rfl
+
+/-- RFC 4253 section 8: the reply reads only the exponent at the current counter. -/
+theorem receiveDh_local {c : Config} {s : State} {ck ex fx}
+    (agree : AgreeAt c s.randomIndex ck ex fx) (e : Int) :
+    receiveDh (withDraws c ck ex fx) s e = receiveDh c s e := by
+  have fields : exchangeFields (withDraws c ck ex fx) = exchangeFields c := rfl
+  have extend : ∀ k h n acc, extendKey (withDraws c ck ex fx).crypto k h n acc =
+      extendKey c.crypto k h n acc := by
+    intro k h n
+    induction n with
+    | zero => intro _; rfl
+    | succ n ih => intro acc; simp only [extendKey]; exact ih _
+  have derive : deriveMaterial (withDraws c ck ex fx).crypto = deriveMaterial c.crypto := by
+    funext n k h sid
+    simp only [deriveMaterial, deriveKey, extend]
+    rfl
+  unfold receiveDh
+  rw [fields, derive]
+  simp only [withDraws, agree.2.1]
+
+theorem receiveKexinit_local {c : Config} {s : State} {ck ex fx}
+    (agree : AgreeAt c s.randomIndex ck ex fx) (k : KexInit) (payload : Bytes) :
+    receiveKexinit (withDraws c ck ex fx) s k payload = receiveKexinit c s k payload := by
+  simp only [receiveKexinit, beginExchange_local agree]
 
 /-- RFC 4253 section 8: `receiveDh` either reads no draw (its result is the
 same under every draw source, and the counter stays), or reads the exponent
@@ -538,15 +629,15 @@ theorem receiveDh_drawsAt (c : Config) (s : State) (e : Int) :
     DrawsAt c s.randomIndex (fun c => receiveDh c s e) := by
   rcases receiveDh_draw c s e with ⟨_, same⟩ | ⟨_, closed⟩ | ⟨moved, _⟩
   · exact .none same
-  · exact Or.inr (Or.inl closed)
-  · exact Or.inl moved
+  · exact ⟨fun _ _ _ agree => receiveDh_local agree e, Or.inr (Or.inl closed)⟩
+  · exact ⟨fun _ _ _ agree => receiveDh_local agree e, Or.inl moved⟩
 
 /-- RFC 4253 section 7.1: a KEXINIT that starts an exchange draws the cookie of
 our offer and moves the counter; one that answers our offer reads no draw. -/
 theorem receiveKexinit_drawsAt (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     DrawsAt c s.randomIndex (fun c => receiveKexinit c s k payload) := by
   by_cases h : s.exchange.isNone = true
-  · left
+  · refine ⟨fun _ _ _ agree => receiveKexinit_local agree k payload, Or.inl ?_⟩
     unfold receiveKexinit
     simp only [h, ↓reduceIte, beginExchange]
     repeat' split
@@ -610,13 +701,23 @@ theorem tick_drawsAt (c : Config) (s : State) (elapsed : Nat) :
     DrawsAt c s.randomIndex (fun c => tick c s elapsed) := by
   have timeout : ∀ ck ex fx, (withDraws c ck ex fx).authTimeout = c.authTimeout :=
     fun _ _ _ => rfl
-  simp only [DrawsAt, NoDraw, tick, timeout]
-  split_ifs <;> simp [beginExchange, disconnect_closed]
+  refine ⟨fun ck ex fx agree => ?_, ?_⟩
+  · simp only [tick, timeout, beginExchange_local (s := { s with now := s.now + elapsed }) agree]
+  · simp only [NoDraw, tick, timeout]
+    split_ifs <;> simp [beginExchange, disconnect_closed]
 
 theorem transmitted_drawsAt (c : Config) (s : State) (epoch bytes : Nat) :
     DrawsAt c s.randomIndex (fun c => transmitted c s epoch bytes) := by
-  simp only [DrawsAt, NoDraw, transmitted]
-  split_ifs <;> simp [beginExchange]
+  refine ⟨fun ck ex fx agree => ?_, ?_⟩
+  · unfold transmitted
+    dsimp only
+    split_ifs
+    · exact beginExchange_local agree
+    · rfl
+    · exact beginExchange_local agree
+    · rfl
+  · simp only [NoDraw, transmitted]
+    split_ifs <;> simp [beginExchange]
 
 /-! ## Which steps read a draw -/
 
@@ -636,7 +737,7 @@ theorem DrawsAt.step {c : Config} {s : State} {f : Config → State} {i : Input}
     (h : DrawsAt c s.randomIndex f) (live : s.closed = false)
     (build : ∀ ck ex fx, EngineStep (withDraws c ck ex fx) s i (f (withDraws c ck ex fx))) :
     MayDraw s (f c) ∨ ∀ ck ex fx, EngineStep (withDraws c ck ex fx) s i (f c) := by
-  rcases h with moved | closed | same
+  rcases h.2 with moved | closed | same
   · exact Or.inl (Or.inl moved)
   · exact Or.inl (Or.inr ⟨live, closed⟩)
   · exact Or.inr fun ck ex fx => same ck ex fx ▸ build ck ex fx
@@ -705,21 +806,179 @@ theorem step_draws {c : Config} {s t : State} {i : Input} (step : EngineStep c s
   case outputFailure => no_draw EngineStep.outputFailure
   case transportOutputFailure => no_draw EngineStep.transportOutputFailure
 
-/-- The same for every transition. A refusal leaves the state, so it consumes
-no draw; every other transition may have read a draw, or is the same
-transition under every other valid draw source (`Transition` requires
-`Config.Valid`, which constrains the draws). A refusal is kept apart because
-whether an X11 request fits can depend on the length of its fake cookie. -/
+/-- Turns a step whose result reads draws only at the current counter into the
+same step under a source that agrees there. -/
+macro "local_step " n:ident h:term : tactic =>
+  `(tactic| (have same := $h; beta_reduce at same; rw [← same]; apply $n <;> assumption))
+
+/-- A step whose result reads no draw: the same constructor, its premises unchanged. -/
+macro "same_step " n:ident : tactic => `(tactic| (apply $n <;> assumption))
+
+/-- RFC 4253 sections 7.1 and 8, RFC 4254 section 6.3.1: every engine step from
+`s` reads draws only at `(c.connection, s.randomIndex)`: under every source of
+cookies, exponents and fake X11 cookies that agrees with `c` at that one draw,
+the same step is taken to the same state. -/
+theorem step_draws_local {c : Config} {s t : State} {i : Input} (step : EngineStep c s i t) :
+    ∀ ck ex fx, AgreeAt c s.randomIndex ck ex fx → EngineStep (withDraws c ck ex fx) s i t := by
+  intro ck ex fx agree
+  cases step
+  case receive p _ _ _ _ =>
+    local_step EngineStep.receive ((receive_drawsAt c s p).1 ck ex fx agree)
+  case rekey => local_step EngineStep.rekey (beginExchange_local agree)
+  case flushTransport =>
+    local_step EngineStep.flushTransport ((flushTransport_drawsAt c s).1 ck ex fx agree)
+  case flushService =>
+    local_step EngineStep.flushService ((flushService_drawsAt c s).1 ck ex fx agree)
+  case transmitted epoch bytes _ _ =>
+    local_step EngineStep.transmitted ((transmitted_drawsAt c s epoch bytes).1 ck ex fx agree)
+  case tick elapsed _ =>
+    local_step EngineStep.tick ((tick_drawsAt c s elapsed).1 ck ex fx agree)
+  case channelRequest ch reply request live room notices known allowed confirmed no yes valid fits =>
+    rw [← localRequest_local agree]
+    have value := localRequestValue_local agree request
+    exact .channelRequest s ch reply request live room notices known allowed confirmed no yes
+      (by rw [value]; exact valid) (by rw [value]; exact fits)
+  case sendData ch kind bytes live room known confirmed notClosing window packet valid fits =>
+    cases kind <;>
+      exact .sendData s ch _ bytes live room known confirmed notClosing window packet valid fits
+  case identify => same_step EngineStep.identify
+  case preamble => same_step EngineStep.preamble
+  case peerIdentification => same_step EngineStep.peerIdentification
+  case invalidIdentification => same_step EngineStep.invalidIdentification
+  case transportError => same_step EngineStep.transportError
+  case transportLost => same_step EngineStep.transportLost
+  case transportLostClosed => same_step EngineStep.transportLostClosed
+  case process => same_step EngineStep.process
+  case banner => same_step EngineStep.banner
+  case sendGeneric => same_step EngineStep.sendGeneric
+  case answerOpen => same_step EngineStep.answerOpen
+  case answerGlobal => same_step EngineStep.answerGlobal
+  case answerRequest => same_step EngineStep.answerRequest
+  case openLocal => same_step EngineStep.openLocal
+  case globalRequest => same_step EngineStep.globalRequest
+  case endOutput => same_step EngineStep.endOutput
+  case closeChannel => same_step EngineStep.closeChannel
+  case grantWindow => same_step EngineStep.grantWindow
+  case read => same_step EngineStep.read
+  case deliverEof => same_step EngineStep.deliverEof
+  case programExit => same_step EngineStep.programExit
+  case closeAfterExit => same_step EngineStep.closeAfterExit
+  case retire => same_step EngineStep.retire
+  case disconnect => same_step EngineStep.disconnect
+  case drainTransport => same_step EngineStep.drainTransport
+  case drainNotice => same_step EngineStep.drainNotice
+  case excessError => same_step EngineStep.excessError
+  case splitData => same_step EngineStep.splitData
+  case outputFailure => same_step EngineStep.outputFailure
+  case transportOutputFailure => same_step EngineStep.transportOutputFailure
+
+/-- A step that reads no draw has a step under every source, its premises unchanged. -/
+macro "enabled " n:ident : tactic =>
+  `(tactic| exact ⟨_, by apply $n <;> assumption⟩)
+
+/-- An X11 channel request: the one input whose having a step can depend on a
+draw (whether the request with its fake cookie is valid and fits). -/
+def X11Request : Input → Prop
+  | .channelRequest _ _ (.x11Req ..) => True
+  | _ => False
+
+/-- RFC 4253 sections 7.1 and 8: for every input but an X11 request, whether
+some step is taken does not depend on the draws. -/
+theorem step_enabled {c : Config} {s t : State} {i : Input} (step : EngineStep c s i t)
+    (other : ¬ X11Request i) : ∀ ck ex fx, ∃ t', EngineStep (withDraws c ck ex fx) s i t' := by
+  intro ck ex fx
+  cases step
+  case receive p live identified ours room => exact ⟨_, .receive s p live identified ours room⟩
+  case rekey live ours idle => exact ⟨_, .rekey s live ours idle⟩
+  case flushTransport m tail live room notices accounted head allowed valid fits =>
+    exact ⟨_, .flushTransport s m tail live room notices accounted head allowed valid fits⟩
+  case flushService m tail live room notices accounted head allowed valid fits =>
+    exact ⟨_, .flushService s m tail live room notices accounted head allowed valid fits⟩
+  case transmitted epoch bytes live pending => exact ⟨_, .transmitted s epoch bytes live pending⟩
+  case tick elapsed live => exact ⟨_, .tick s elapsed live⟩
+  case channelRequest ch reply request live room notices known allowed confirmed no yes valid fits =>
+    cases request
+    case x11Req => exact absurd trivial other
+    all_goals exact ⟨_, .channelRequest s ch reply _ live room notices known allowed confirmed
+      no yes valid fits⟩
+  case sendData ch kind bytes live room known confirmed notClosing window packet valid fits =>
+    cases kind <;>
+      exact ⟨_, .sendData s ch _ bytes live room known confirmed notClosing window packet valid fits⟩
+  case identify => enabled EngineStep.identify
+  case preamble => enabled EngineStep.preamble
+  case peerIdentification => enabled EngineStep.peerIdentification
+  case invalidIdentification => enabled EngineStep.invalidIdentification
+  case transportError => enabled EngineStep.transportError
+  case transportLost => enabled EngineStep.transportLost
+  case transportLostClosed => enabled EngineStep.transportLostClosed
+  case process => enabled EngineStep.process
+  case banner => enabled EngineStep.banner
+  case sendGeneric => enabled EngineStep.sendGeneric
+  case answerOpen => enabled EngineStep.answerOpen
+  case answerGlobal => enabled EngineStep.answerGlobal
+  case answerRequest => enabled EngineStep.answerRequest
+  case openLocal => enabled EngineStep.openLocal
+  case globalRequest => enabled EngineStep.globalRequest
+  case endOutput => enabled EngineStep.endOutput
+  case closeChannel => enabled EngineStep.closeChannel
+  case grantWindow => enabled EngineStep.grantWindow
+  case read => enabled EngineStep.read
+  case deliverEof => enabled EngineStep.deliverEof
+  case programExit => enabled EngineStep.programExit
+  case closeAfterExit => enabled EngineStep.closeAfterExit
+  case retire => enabled EngineStep.retire
+  case disconnect => enabled EngineStep.disconnect
+  case drainTransport => enabled EngineStep.drainTransport
+  case drainNotice => enabled EngineStep.drainNotice
+  case excessError => enabled EngineStep.excessError
+  case splitData => enabled EngineStep.splitData
+  case outputFailure => enabled EngineStep.outputFailure
+  case transportOutputFailure => enabled EngineStep.transportOutputFailure
+
+/-- The same for every transition, with no draw source excepted: a transition
+from `s` reads draws only at `(c.connection, s.randomIndex)`. A refusal is
+included: no step is enabled under the replaced sources either. -/
+theorem transition_draws_local {c : Config} {s t : State} {i : Input} {o : Observation}
+    (tr : Transition c s i o t) :
+    ∀ ck ex fx, AgreeAt c s.randomIndex ck ex fx → (withDraws c ck ex fx).Valid →
+      Transition (withDraws c ck ex fx) s i o t := by
+  intro ck ex fx agree valid
+  cases tr with
+  | step _ _ _ h => exact .step _ _ _ valid (step_draws_local h ck ex fx agree)
+  | refused _ _ application disabled =>
+    refine .refused _ _ valid application fun ⟨t', h⟩ => disabled ⟨t', ?_⟩
+    have back := step_draws_local h _ _ _ agree.symm
+    rwa [withDraws_withDraws, withDraws_self] at back
+  | emptyTransport _ empty => exact .emptyTransport _ valid empty
+  | emptyNotice _ empty => exact .emptyNotice _ valid empty
+  | silentFailure _ t packet reason desc lang _ h input closed farewell message notRejection =>
+    exact .silentFailure _ _ t packet reason desc lang valid (step_draws_local h ck ex fx agree)
+      input closed farewell message notRejection
+
+/-- The same for every transition. Every transition may have read a draw, or
+is the same transition under every other valid draw source (`Transition`
+requires `Config.Valid`, which constrains the draws), or is the refusal of an
+X11 request: whether that request is valid and fits can depend on its fake
+cookie, so its refusal reads the draw at the current counter without moving
+the counter, and the next X11 request reads the same index again
+(`transition_draws_local`: the refusal is the same under every source that
+agrees at that index). -/
 theorem transition_draws {c : Config} {s t : State} {i : Input} {o : Observation}
     (tr : Transition c s i o t) :
-    MayDraw s t ∨ (o = .refused ∧ t = s) ∨
+    MayDraw s t ∨ (o = .refused ∧ t = s ∧ X11Request i) ∨
       ∀ ck ex fx, (withDraws c ck ex fx).Valid → Transition (withDraws c ck ex fx) s i o t := by
   cases tr with
   | step _ _ _ h =>
     rcases step_draws h with draws | same
     · exact Or.inl draws
     · exact Or.inr (Or.inr fun ck ex fx valid => .step _ _ _ valid (same ck ex fx))
-  | refused => exact Or.inr (Or.inl ⟨rfl, rfl⟩)
+  | refused _ _ application disabled =>
+    by_cases x11 : X11Request i
+    · exact Or.inr (Or.inl ⟨rfl, rfl, x11⟩)
+    · refine Or.inr (Or.inr fun ck ex fx valid =>
+        .refused _ _ valid application fun ⟨t', h⟩ => disabled ?_)
+      have back := step_enabled h x11 c.crypto.cookie c.crypto.exponent c.crypto.fakeX11Cookie
+      rwa [withDraws_withDraws, withDraws_self] at back
   | emptyTransport _ empty =>
     exact Or.inr (Or.inr fun _ _ _ valid => .emptyTransport _ valid empty)
   | emptyNotice _ empty =>
@@ -757,9 +1016,12 @@ theorem run_closing_last {c : Config} {states : Nat → State} {inputs : Nat →
 /-- RFC 4253 sections 7.1 and 8, RFC 4254 section 6.3.1: the draw indices
 `(connection, counter)` of two steps of two runs (possibly the same run) that
 may have read a draw are equal only when the connections are equal and, in one
-run, only when they are the same step. By `step_draws`, every step that reads
-a draw is such a step. Two live connections of one server are given different
-`Config.connection`. -/
+run, only when they are the same step. Every step from `s` reads only the draw
+at `s.randomIndex` (`step_draws_local`), and every engine step that reads one
+is such a step (`step_draws`). A transition that reads a draw without being
+such a step is the refusal of an X11 request (`transition_draws`): its index is
+read again by the next X11 request, whose fake cookie was never sent. Two live
+connections of one server are given different `Config.connection`. -/
 theorem draws_distinct {c₁ c₂ : Config} {st₁ st₂ : Nat → State} {in₁ in₂ : Nat → Input}
     {ob₁ ob₂ : Nat → Observation} (run₁ : Run c₁ st₁ in₁ ob₁) (run₂ : Run c₂ st₂ in₂ ob₂)
     {n m : Nat} (draws₁ : MayDraw (st₁ n) (st₁ (n + 1))) (draws₂ : MayDraw (st₂ m) (st₂ (m + 1)))
@@ -790,3 +1052,6 @@ end SshSpec.Draws
 #print axioms SshSpec.Draws.step_draws
 #print axioms SshSpec.Draws.transition_draws
 #print axioms SshSpec.Draws.run_closing_last
+#print axioms SshSpec.Draws.step_draws_local
+#print axioms SshSpec.Draws.transition_draws_local
+#print axioms SshSpec.Draws.step_enabled

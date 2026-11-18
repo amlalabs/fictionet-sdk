@@ -315,7 +315,7 @@ theorem laws_worldOf (c : SshSpec.Config) (valid : c.Valid) (supported : Support
     have same : u32 ∘ u32Of = id := funext u32_u32Of
     rw [Option.map_map, same, Option.map_id]
     rfl⟩
-  part := fun _ _ _ => ⟨_, rfl, rfl⟩
+  part := fun _ _ _ _ _ => ⟨_, rfl, rfl⟩
   known := fun _ _ => rfl
   expired := fun _ _ => rfl
   privileged := fun _ _ => rfl

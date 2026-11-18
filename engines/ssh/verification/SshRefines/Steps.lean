@@ -62,8 +62,11 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accou
   -- memory (`bytes_fit`).
   asRef : ∀ b,
     ∃ sl, bi.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok sl ∧ sl.val.map u8 = m.bytes b
-  part : ∀ b (start stop : Std.Usize), ∃ p, bi.part b start stop = ok p ∧
-    m.bytes p = ((m.bytes b).drop start.val).take (stop.val - start.val)
+  -- A range within the bytes (the trait's documented domain): a range-sharing
+  -- byte type need not answer outside it.
+  part : ∀ b (start stop : Std.Usize), start.val ≤ stop.val → stop.val ≤ (m.bytes b).length →
+    ∃ p, bi.part b start stop = ok p ∧
+      m.bytes p = ((m.bytes b).drop start.val).take (stop.val - start.val)
   -- `World`: identification and key exchange (RFC 4253 sections 4.2, 7, 8)
   identification : ∃ v, wi.identification w = ok v ∧ ident m v = c.identification
   identValid : ∀ v, wi.ident_valid w v = ok (c.codec.identificationValid (ident m v))
