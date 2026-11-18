@@ -1,0 +1,114 @@
+module
+public import QuicStreamAdmission
+import Table
+@[expose] public section
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_quic_shape.stream
+open QuicStreamAdmission
+
+namespace QuicStreamNamesWitness
+
+def params : QuicStreamSpec.Parameters := ⟨0, 0, 0, 0, 4, 0⟩
+def start : QuicStreamSpec.Machine := QuicStreamSpec.init false params params
+def first : Names := ⟨0#u64, 4#u64⟩
+def outgoing : Openings := ⟨1#u64, 9#u64⟩
+
+private theorem add_eq (x y z : U64) (sum : x.val + y.val = z.val) : x + y = ok z := by
+  obtain ⟨value, returned, exactValue⟩ := TableProofs.ok_of_spec
+    (U64.add_spec (x := x) (y := y) (by rw [sum]; scalar_tac))
+  rw [returned, UScalar.eq_of_val_eq (exactValue.trans sum)]
+
+theorem start_initial : QuicStreamSpec.Initial start := by
+  have proper : params.Valid := by
+    constructor <;> decide
+  exact ⟨false, params, params, 1000, 65536, proper, proper, by decide, rfl⟩
+
+def choice : QuicStreamSpec.Choice := ⟨false, false, false, false, false, none, true, .protocolViolation⟩
+
+/-- An authenticated decoded STREAM_DATA_BLOCKED naming stream 9 opens
+server streams 1, 5 and 9 at a client, in that order. -/
+theorem peer_open_run :
+    Names.new 4#u64 = ok (some first) ∧
+    Input.peer_name (Input.Receive (Frame.StreamDataBlocked 9#u64 0#u64) : Input Unit) =
+      ok (some (9#u64, false)) ∧
+    Names.prepare first false 9#u64 false = ok (.New outgoing) ∧
+    Names.commit first outgoing = ok (true, ⟨3#u64, 4#u64⟩) ∧
+    Openings.Insts.Fictionet_coreSourceU64.next outgoing = ok (some 1#u64, ⟨5#u64, 9#u64⟩) ∧
+    Openings.Insts.Fictionet_coreSourceU64.next ⟨5#u64, 9#u64⟩ = ok (some 5#u64, ⟨9#u64, 9#u64⟩) ∧
+    Openings.Insts.Fictionet_coreSourceU64.next ⟨9#u64, 9#u64⟩ = ok (some 9#u64, ⟨13#u64, 9#u64⟩) ∧
+    Openings.Insts.Fictionet_coreSourceU64.next ⟨13#u64, 9#u64⟩ = ok (none, ⟨13#u64, 9#u64⟩) ∧
+    NamesRep ⟨3#u64, 4#u64⟩ (QuicStreamSpec.openThrough start 9) 1 ∧
+    QuicStreamSpec.MachineStep start (.receive (.streamDataBlocked 9 0))
+      [.deliver (.opened 1 false), .deliver (.opened 5 false), .deliver (.opened 9 false)]
+      (QuicStreamSpec.openThrough start 9) := by
+  have made : Names.new 4#u64 = ok (some first) := by rw [Names.new, COUNT_LIMIT]; rfl
+  have planned : Names.prepare first false 9#u64 false = ok (.New outgoing) := by
+    simp only [Names.prepare, ID_LIMIT, first, outgoing]
+    have parity : 9#u64 % 2#u64 = ok 1#u64 := by cbv
+    have kind : 9#u64 % 4#u64 = ok 1#u64 := by cbv
+    have number : 9#u64 / 4#u64 = ok 2#u64 := by cbv
+    have base : 4#u64 * 0#u64 = ok 0#u64 := by cbv
+    simp only [parity, kind, number, base, add_eq 0#u64 1#u64 1#u64 (by decide), bind_ok]
+    cbv
+  have committed : Names.commit first outgoing = ok (true, ⟨3#u64, 4#u64⟩) := by
+    simp only [Names.commit, first, outgoing]
+    have kind : 9#u64 % 4#u64 = ok 1#u64 := by cbv
+    have number : 9#u64 / 4#u64 = ok 2#u64 := by cbv
+    have base : 4#u64 * 0#u64 = ok 0#u64 := by cbv
+    simp only [kind, number, base, add_eq 0#u64 1#u64 1#u64 (by decide),
+      add_eq 2#u64 1#u64 3#u64 (by decide), bind_ok]
+    cbv
+  have names := (QuicStreamSpec.initial_machine_bounded start_initial).names
+  have rep : NamesRep first start (9#u64.val % 4) := ⟨rfl, rfl⟩
+  have plan : Prepared start 9#u64 false (.New outgoing) := by
+    have h := prepare_spec first start 9#u64 false names rep
+    change Names.prepare first false 9#u64 false ⦃ result => Prepared start 9#u64 false result ⦄ at h
+    simpa only [planned, WP.spec_ok] using h
+  have advanced := commit_prepared first start 9#u64 false outgoing names rep plan
+  rw [committed, WP.spec_ok] at advanced
+  have prepared := plan.2.2.2.2.2
+  have goodChoice : choice.Valid := by simp [choice, QuicStreamSpec.Choice.Valid]
+  have input : QuicStreamSpec.input choice start (.streamDataBlocked 9 0) =
+      (QuicStreamSpec.openThrough start 9,
+        [.deliver (.opened 1 false), .deliver (.opened 5 false), .deliver (.opened 9 false)]) := by
+    have small : ¬ (0 : Nat) ≥ QuicStreamSpec.bound := by decide
+    have live : start.closed = false := rfl
+    have ignore : choice.ignoreUnopened = false := rfl
+    change QuicStreamSpec.prepare start 9 false =
+      .ok (QuicStreamSpec.openThrough start 9, QuicStreamSpec.initial start 9, _) at prepared
+    simp [QuicStreamSpec.input, QuicStreamSpec.receiveFrame, live, small, ignore, prepared]
+    rfl
+  have step := QuicStreamSpec.MachineStep.receive (m := start)
+    (f := .streamDataBlocked 9 0) goodChoice
+  rw [input] at step
+  refine ⟨made, rfl, planned, committed, ?_, ?_, ?_, rfl, advanced.2, step⟩
+  · simp only [Openings.Insts.Fictionet_coreSourceU64.next, Openings.pull, outgoing,
+      add_eq 1#u64 4#u64 5#u64 (by decide), bind_ok]
+    cbv
+  · simp only [Openings.Insts.Fictionet_coreSourceU64.next, Openings.pull,
+      add_eq 5#u64 4#u64 9#u64 (by decide), bind_ok]
+    cbv
+  · simp only [Openings.Insts.Fictionet_coreSourceU64.next, Openings.pull,
+      add_eq 9#u64 4#u64 13#u64 (by decide), bind_ok]
+    cbv
+
+theorem local_open_run :
+    Names.open first false false .Bidi = ok (.Opened 0#u64, ⟨1#u64, 4#u64⟩) ∧
+    ∃ next, NamesRep ⟨1#u64, 4#u64⟩ next 0 ∧
+      QuicStreamSpec.MachineStep start (.open .bidi) [.deliver (.opened 0 true)] next := by
+  have executed : Names.open first false false .Bidi = ok (.Opened 0#u64, ⟨1#u64, 4#u64⟩) := by
+    have base : 4#u64 * 0#u64 = ok 0#u64 := by cbv
+    simp only [Names.open, first, Bool.false_eq_true, ↓reduceIte, bind_ok, base,
+      add_eq 0#u64 0#u64 0#u64 (by decide), add_eq 0#u64 1#u64 1#u64 (by decide)]
+    cbv
+  have rep : NamesRep first start (localKind start .Bidi) := ⟨rfl, rfl⟩
+  have h := open_step first start .Bidi (QuicStreamSpec.initial_machine_bounded start_initial).names rep
+  change Names.open first false false .Bidi ⦃ _ => _ ⦄ at h
+  refine ⟨executed, ?_⟩
+  simpa [executed, WP.spec_ok, localKind, direction, start, QuicStreamSpec.init] using h
+
+#print axioms peer_open_run
+#print axioms local_open_run
+
+end QuicStreamNamesWitness

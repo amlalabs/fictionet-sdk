@@ -83,3 +83,9 @@ public import FictionetEngineQuicShape.Groups.Connection_write_stream_frame_loop
 public import FictionetEngineQuicShape.Groups.padded_payload_loop
 public import FictionetEngineQuicShape.Groups.Connection_after_send
 public import FictionetEngineQuicShape.Groups.testing_Mask
+public import FictionetEngineQuicShape.Groups.stream_ID_LIMIT
+public import FictionetEngineQuicShape.Groups.stream_COUNT_LIMIT
+public import FictionetEngineQuicShape.Groups.stream_Direction
+public import FictionetEngineQuicShape.Groups.stream_Openings
+public import FictionetEngineQuicShape.Groups.stream_LocalOpen
+public import FictionetEngineQuicShape.Groups.stream_Names
