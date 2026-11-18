@@ -50,6 +50,9 @@ package sshProofs where
 
 @[default_target] lean_lib SshChannelCapacity
 
+-- Check 5: counted engine functions and the whole-step work bound.
+@[default_target] lean_lib SshWork
+
 -- The earlier local WINDOW_ADJUST check, proved equal to the shared grant it
 -- now uses. Nothing imports it.
 @[default_target] lean_lib SshCreditEquivalence
