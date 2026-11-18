@@ -61,7 +61,7 @@ theorem keys_filter_content (t : Table) (A : Chunks) (hs : Slots t) (r : Records
     (hhigh : ∀ s ∈ order t, idOf t s ≤ high) :
     (r.keys high).filter (fun k => P (r k)) =
       ((order t).filter (fun s => P ((octetsOf A (heldOf t s)).map octet))).map (idOf t) := by
-  obtain ⟨⟨m, rfl⟩, hget⟩ := hr
+  obtain ⟨⟨m, rfl, -⟩, hget⟩ := hr
   apply List.Pairwise.eq_of_mem_iff (r := (· < ·))
   · have hk : m.keys.Pairwise (· < ·) :=
       m.ordered_keys.imp (fun h => Nat.compare_eq_lt.mp h)

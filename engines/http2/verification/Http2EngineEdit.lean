@@ -399,7 +399,7 @@ theorem represents_put (bytes : B → List UInt8) (h : Represents bytes x a) (s 
         simp [freeSlots, hrep.free, hrep.freeCount]
       rw [hord, hf, hrep.orderSame]; exact s6
     · rw [hord, hid]; exact s7
-  obtain ⟨⟨m, hmf⟩, hget⟩ := h.records
+  obtain ⟨hfn, hget⟩ := h.records
   refine { h with
     slots := hslots
     counted := by rw [hord]; exact hc
@@ -413,8 +413,8 @@ theorem represents_put (bytes : B → List UInt8) (h : Represents bytes x a) (s 
     contentBytes := by rw [hord, hheld]; exact h.contentBytes
     failedEmpty := ?_ }
   · refine ⟨?_, ?_⟩
-    · show ∃ m', (a.engine.streams.put (idOf x.streams s) (stream v)) = Records.finite m'
-      rw [hmf]; exact ⟨_, rfl⟩
+    · show FiniteNormal (a.engine.streams.put (idOf x.streams s) (stream v))
+      exact hfn.put _ _
     · intro k
       show (a.engine.streams.put (idOf x.streams s) (stream v)) k = _
       rw [Records.get_put, hslot, hget]

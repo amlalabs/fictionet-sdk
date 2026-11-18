@@ -129,7 +129,7 @@ theorem content_same (bytes : B → List UInt8) (h : Represents bytes x a) (s : 
     (hl : ∀ k, Lookup c' k = Lookup a.engine k) :
     ContentIs x.streams x.arena (contentAfter s i c') ∧
       ∀ k, (contentAfter s i c') k = a.content k := by
-  obtain ⟨⟨m, hm⟩, hcon⟩ := h.content
+  obtain ⟨⟨m, hm, -⟩, hcon⟩ := h.content
   have hget : ∀ k, (contentAfter s i c') k = a.content k := by
     intro k
     have hplain : contentAfter s i c' =
@@ -149,8 +149,8 @@ theorem content_same (bytes : B → List UInt8) (h : Represents bytes x a) (s : 
       | exact absurd rfl (hi _ _)
       | exact absurd rfl (hd _ _)
       | rfl
-  rw [hplain, hsc, hm]
-  exact ⟨_, rfl⟩
+  rw [hplain]
+  exact FiniteNormal.change ⟨m, by rw [hsc, hm]⟩ _
 
 theorem state_ext {s t : Interface.State} (e1 : s.engine = t.engine)
     (e2 : s.authorities = t.authorities) (e3 : s.wire = t.wire) (e4 : s.events = t.events)

@@ -59,6 +59,7 @@ Classical.choice, Quot.sound):
   (queued last on the wire, `pings = [key]`), and a second PING is refused
   for want of room: `step` returns `ok (false, x1)`, every option set
   refuses it, `advance` keeps the state.
+- `Http2EngineUnique` (round 7): `Represents.unique`, `view`, `view_eq`.
 - `Http2EngineSteps`/`Drains`/`Fail`/`Fits`/`Find`/`Sweep`/`Table`/`Arena`/
   `Starts`/`Codec` as before.
 
@@ -99,8 +100,8 @@ Verdicts recorded in earlier rounds, unchanged:
   constructor-maxima half is correction 4, open.
 - HTTP2-D3 (HPACK ownership, budget during decode): confirmed as direction
   for step 7; open.
-- HTTP2-D4 / HTTP2-S1 (normal maps before `Represents.unique`): confirmed;
-  brief step 1, open.
+- HTTP2-D4 / HTTP2-S1 (normal maps before `Represents.unique`): confirmed,
+  fixed in round 7 (`FiniteNormal`, `Represents.unique`).
 - HTTP2-S2 (one edit protocol, one admission protocol): done (`edit_put`,
   `of_local`); all four local inputs now use `of_local`, ping included.
 - HTTP2-S3 (open a stream first): brief step 3, next after step 1.
@@ -138,15 +139,13 @@ Corrections:
   `specs/endtoend/H2Release.lean` consumes: coordinate with that lane.
 
 Steps:
-1. `Represents.unique` and `view`. Plan: fold normality into `RecordsAre`
-   and `ContentIs` (`∃ m, r = .finite m ∧ ∀ k v, m[k]? = some v → v ≠
-   default`) rather than two separate fields, so only their construction
-   sites change: `content_failed_same` (Local; `contentAfter` always ends
-   in `Records.change`, which normalizes), `Drains`, `Fail`, `Sweep`,
-   `Starts` (empty maps), `represents_put` (`Records.put` erases a default).
-   `fragments` is already an equality (`fragmentsOf`), so with normal maps
-   and ring-uniqueness (`RingHolds`, `OctetsHold` fix their lists) every
-   field of `Interface.State` is determined.
+1. Done this round. `RecordsAre` and `ContentIs` require `FiniteNormal`
+   (a finite map storing no default value; `FiniteNormal.change`,
+   `FiniteNormal.put`, `FiniteNormal.empty` keep it at every construction
+   site). `Http2EngineUnique`: `ring_unique`, `octets_unique`,
+   `normal_unique`, `Represents.unique`, `view` and `view_eq`
+   (`Represents bytes x a → view bytes x = a`). The `rustEngine` instance
+   uses `view id`.
 2. Done this round (`ping_steps`, `step_refines`).
 3. `sendHeaders` client side (Rust `Input::SendHeaders`, the table's
    `open`, `Establish`, `localReady`), and the run: client `new`,

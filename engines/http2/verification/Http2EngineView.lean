@@ -370,16 +370,57 @@ structure Slots (t : Table) : Prop where
 /-- The slot stored for identifier `k`, if any. -/
 def slotOf (t : Table) (k : Nat) : Option Usize := (order t).find? (fun s => idOf t s = k)
 
+/-- A finite map that stores no default value. `Records.put` erases a
+default and `Records.change` filters them out, so every spec step keeps its
+maps so. Two such maps with the same lookups are equal. -/
+def FiniteNormal {V : Type} [Inhabited V] (r : Records V) : Prop :=
+  ∃ m : Std.ExtTreeMap Nat V, r = .finite m ∧ ∀ (k : Nat) (v : V), m[k]? = some v → v ≠ default
+
+theorem FiniteNormal.change {V : Type} [Inhabited V] [DecidableEq V] {r : Records V}
+    (h : ∃ m, r = .finite m) (f : Nat → V → V) : FiniteNormal (r.change f) := by
+  obtain ⟨m, rfl⟩ := h
+  refine ⟨_, rfl, fun k v hv => ?_⟩
+  rw [Std.ExtTreeMap.getElem?_filterMap'] at hv
+  cases e : m[k]? with
+  | none => rw [e] at hv; cases hv
+  | some w =>
+    rw [e] at hv
+    simp only [Option.bind_some] at hv
+    split at hv
+    · cases hv
+    · rename_i hn; cases hv; exact hn
+
+theorem FiniteNormal.put {V : Type} [Inhabited V] [DecidableEq V] {r : Records V}
+    (h : FiniteNormal r) (id : Nat) (v : V) : FiniteNormal (r.put id v) := by
+  obtain ⟨m, rfl, hn⟩ := h
+  refine ⟨_, rfl, fun k w hw => ?_⟩
+  by_cases e : v = default
+  · simp only [e, ↓reduceIte, Std.ExtTreeMap.getElem?_erase] at hw
+    split at hw
+    · cases hw
+    · exact hn k w hw
+  · simp only [e, ↓reduceIte, Std.ExtTreeMap.getElem?_insert] at hw
+    split at hw
+    · cases hw; exact e
+    · exact hn k w hw
+
+theorem FiniteNormal.empty {V : Type} [Inhabited V] :
+    FiniteNormal (.finite (∅ : Std.ExtTreeMap Nat V) : Records V) :=
+  ⟨∅, rfl, fun k v hv => by simp at hv⟩
+
+theorem FiniteNormal.finite {V : Type} [Inhabited V] {r : Records V} (h : FiniteNormal r) :
+    ∃ m, r = .finite m :=
+  let ⟨m, hm, _⟩ := h; ⟨m, hm⟩
+
 /-- The spec's records, from the table: each identifier's record is the one
-stored for it, or the default one. The spec reads records only through
-`get`, and through `keys` with default records filtered out, so how its
-finite map is normalized is not part of the relation. -/
+stored for it, or the default one, in a finite map that stores no default
+record (`FiniteNormal`), so the records are determined. -/
 def RecordsAre (t : Table) (r : Records Http2Spec.Stream) : Prop :=
-  (∃ m, r = .finite m) ∧ ∀ k : Nat, r k = ((slotOf t k).map (recordOf t)).getD {}
+  FiniteNormal r ∧ ∀ k : Nat, r k = ((slotOf t k).map (recordOf t)).getD {}
 
 /-- The spec's content, from the table and the arena, the same way. -/
 def ContentIs (t : Table) (A : Chunks) (r : Records Bytes) : Prop :=
-  (∃ m, r = .finite m) ∧
+  FiniteNormal r ∧
   ∀ k : Nat, r k = ((slotOf t k).map (fun s => (octetsOf A (heldOf t s)).map octet)).getD []
 
 /-! ## PINGs -/

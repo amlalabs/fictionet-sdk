@@ -65,7 +65,7 @@ theorem content_failed_same (bytes : B → List UInt8) (h : Represents bytes x a
     (hl : ∀ k, (Lookup c' k).failed = (Lookup a.engine k).failed) :
     ContentIs x.streams x.arena (contentAfter s i c') ∧
       ∀ k, (contentAfter s i c') k = a.content k := by
-  obtain ⟨⟨m, hm⟩, hcon⟩ := h.content
+  obtain ⟨⟨m, hm, -⟩, hcon⟩ := h.content
   have hplain : contentAfter s i c' =
       s.content.change (fun id bytes => if (Lookup c' id).failed then [] else bytes) := by
     cases i <;> first
@@ -79,8 +79,8 @@ theorem content_failed_same (bytes : B → List UInt8) (h : Represents bytes x a
     · rename_i hf; exact (h.failedEmpty k hf).symm
     · rfl
   refine ⟨⟨?_, fun k => by rw [hget]; exact hcon k⟩, hget⟩
-  rw [hplain, hsc, hm]
-  exact ⟨_, rfl⟩
+  rw [hplain]
+  exact FiniteNormal.change ⟨m, by rw [hsc, hm]⟩ _
 
 theorem put_failed (c : Connection) (n : Nat) (v : Http2Spec.Stream)
     (hv : v.failed = (Lookup c n).failed) (k : Nat) :
