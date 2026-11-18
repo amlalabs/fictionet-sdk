@@ -717,7 +717,7 @@ its suite is one `ch1` offered. The last clause is what `ch1`'s own checks
 established when it was sent: its interpreted extensions decode. -/
 def RetryFacts (w : Codec) (k : Crypto) (ch1 : ClientHello) (hrr : ServerHello) : Prop :=
   hrr.random = w.retryRandom ∧ Good (extChecks w .hrr hrr.exts (some ch1.exts) true) ∧
-  (Has hrr.exts 51 ∨ ∃ e ∈ hrr.exts, e.etype = 44 ∧ e ∉ ch1.exts) ∧
+  RetryChanges hrr ch1 ∧
   (∀ g, ExtIs w hrr.exts 51 (.selectedGroup g) → grouped w ch1 g ∧ ¬ offered w ch1 g) ∧
   hrr.cipherSuite ∈ ch1.cipherSuites ∧ (k.suite hrr.cipherSuite).isSome ∧
   (∀ e ∈ ch1.exts, interpreted e.etype = true → (w.extension .ch e.etype e.data).isSome)
@@ -2147,7 +2147,7 @@ theorem Running.commit (run : Running w k cfg c tr)
           simp only [handshakeChecks, messageChecks, hr, ite_true]
           exact List.mem_append_right _ (List.mem_append_left _ mem)
         have tail : ∀ x, x ∈ [(c.retry = none, (10 : UInt8)),
-            ((Has sh.exts 51 ∨ ∃ e ∈ sh.exts, e.etype = 44 ∧ e ∉ (helloOf c).exts), 47),
+            (RetryChanges sh (helloOf c), 47),
             ((∀ g, ExtIs w sh.exts 51 (.selectedGroup g) →
               grouped w (helloOf c) g ∧ ¬ offered w (helloOf c) g), 47),
             ((k.suite sh.cipherSuite).isSome, 47)] → x.1 :=

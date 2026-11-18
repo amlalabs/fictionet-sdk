@@ -52,7 +52,7 @@ theorem SentServerHello.helloRetryRequestOk {w : Codec} {k : Crypto} {cfg : Conf
     (w.extension .hrr e.etype e.data).isSome) 50 (by simp [RetryChecks, extChecks])
   have resp := fact (Responses (helloOf c).exts hrr.exts true) 110
     (by simp [RetryChecks, extChecks])
-  have change := fact (Has hrr.exts 51 ∨ ∃ e ∈ hrr.exts, e.etype = 44 ∧ e ∉ (helloOf c).exts) 47
+  have change := fact (RetryChanges hrr (helloOf c)) 47
     (by simp [RetryChecks, extChecks])
   have sel := fact (∀ g, ExtIs w hrr.exts 51 (.selectedGroup g) →
     grouped w (helloOf c) g ∧ ¬ offered w (helloOf c) g) 47 (by simp [RetryChecks, extChecks])
@@ -76,9 +76,11 @@ theorem SentServerHello.helloRetryRequestOk {w : Codec} {k : Crypto} {cfg : Conf
     · exact Or.inl h
     · exact Or.inr h
   · -- the retry asks for a change
-    rcases change with h | h
+    rcases change with (h | h) | h | h
     · exact Or.inl ((has_iff _ _).mp h)
     · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr (Or.inl ((has_iff _ _).mp h)))
+    · exact Or.inr (Or.inr (Or.inr ((has_iff _ _).mp h)))
   · -- the selected group: one the client listed, the server supports, and has no share for
     have eg : ExtIs w hrr.exts 51 (.selectedGroup g) :=
       extIs_of_proto ext decHrr rfl Tls.keyShareHRR_prefixFree ExtValue.selectedGroup
@@ -217,7 +219,7 @@ theorem SentServerHello.retryReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c 
   have opened : RetryOpen w k cfg c := by
     obtain ⟨_, _, retryPart, _⟩ := sent.1
     simp only [isRetry, ↓reduceIte] at retryPart
-    exact retryPart.2
+    exact retryPart.2.1
   refine ⟨noRetry, ok, fun a abort => ?_⟩
   obtain ⟨_, _, _, _, suiteIn, suiteHash, suitePol, _⟩ := ok
   cases abort with
