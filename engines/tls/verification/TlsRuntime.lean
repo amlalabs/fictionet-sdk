@@ -2138,6 +2138,232 @@ theorem runtimeLocal_quiet {fs tc : Bool} {client : Tls.ClientPolicy}
   all_goals intros
   all_goals simp_all [Obs.event]
 
+/-! ## The invariant across one committed message -/
+
+theorem wire_handshake_local {cfg : Config} {s : Side} (m : Body) (mine : s = cfg.side) :
+    (Tls.RuntimeEvent.handshake (messageEvent s m)).wireEvent (fromServerOf cfg) =
+      some (.sendHandshake m.msgType (match m with | .keyUpdate r => some r | _ => none)) := by
+  subst mine
+  unfold Tls.RuntimeEvent.wireEvent messageEvent fromServerOf
+  cases m <;> simp
+
+theorem wire_handshake_peer {cfg : Config} {s : Side} {m : Body} (other : s ≠ cfg.side)
+    {ev : Tls.Ev} (h : (Tls.RuntimeEvent.handshake (messageEvent s m)).wireEvent
+      (fromServerOf cfg) = some ev) :
+    ¬ ev.IsSend ∧ ev ≠ .closeWrite ∧ (∀ r, ev ≠ .deliver r) ∧
+      (∀ n, ev ≠ .sendApplicationData n) ∧ (∀ t r, ev ≠ .sendHandshake t r) := by
+  cases s <;> cases hs : cfg.side <;> simp [hs] at other <;>
+    cases m <;> simp [Tls.RuntimeEvent.wireEvent, messageEvent, fromServerOf, hs] at h <;>
+    (try split at h) <;> (cases h) <;> simp [Tls.Ev.IsSend]
+
+theorem mem_wire_of_mem {cfg : Config} {tr : List Tls.RuntimeStep} {x : Tls.RuntimeStep}
+    {ev : Tls.Ev} (mem : x ∈ tr) (notDeliver : ∀ r, x.event ≠ .deliverApplicationData r)
+    (h : x.event.wireEvent (fromServerOf cfg) = some ev) :
+    ∃ i, i < (wireOfTrace cfg tr).length ∧ (wireOfTrace cfg tr)[i]? = some ev := by
+  have member : ev ∈ wireOfTrace cfg tr := by
+    unfold wireOfTrace Tls.runtimeWireEvents
+    refine List.mem_filterMap.mpr ⟨x, mem, ?_⟩
+    split
+    · rename_i r e; exact absurd e (notDeliver r)
+    · exact h
+  obtain ⟨i, hi⟩ := List.getElem?_of_mem member
+  exact ⟨i, (List.getElem?_eq_some_iff.mp hi).1, hi⟩
+
+theorem finished_in_wire {cfg : Config} {tr : List Tls.RuntimeStep} {v : Bytes}
+    (mem : (⟨fromServerOf cfg, .finished v⟩ : Tls.HandshakeEvent) ∈ hist tr) :
+    ∃ i, i < (wireOfTrace cfg tr).length ∧
+      (wireOfTrace cfg tr)[i]? = some (.sendHandshake 20 none) := by
+  unfold hist Tls.runtimeHistory at mem
+  obtain ⟨x, xmem, hx⟩ := List.mem_filterMap.mp mem
+  have ev : x.event = .handshake ⟨fromServerOf cfg, .finished v⟩ := by
+    revert hx; cases x.event <;> simp
+  apply mem_wire_of_mem xmem (by intro r h; rw [ev] at h; cases h)
+  rw [ev]
+  simp [Tls.RuntimeEvent.wireEvent, Tls.Body.msgType, Tls.HsType.finished]
+
+theorem Agree.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} {s : Side} {m : Body} {phase : Phase}
+    (agree : Agree w k cfg c tr) (running : c.failed = false) (ext : CodecExtensions w)
+    (order : nextPhase w c s m = some phase)
+    (checked : Good (handshakeChecks w k cfg c s m))
+    (sends : s = cfg.side → SenderChecks w k cfg c.nowMs c s m ∧ c.writeClosed = false)
+    (reads : s ≠ cfg.side → c.readClosed = false ∧ c.readCanceled = false)
+    (snap : List Bytes) :
+    Agree w k cfg (commitMessage w k cfg c s m phase)
+      (pushAll snap tr (committedObs w cfg c s m)) := by
+  have run := agree.running running
+  have clean := agree.cleanWire running
+  have noFail := no_fails_of_running agree running
+  have notData : Obs.handshake (messageEvent s m) ≠ .receiveData := by intro h; cases h
+  have notDeliver : ∀ r, (Obs.handshake (messageEvent s m)).event ≠ .deliverApplicationData r := by
+    intro r h; cases h
+  have closureOk : (messageEvent s m).fromServer ≠ fromServerOf cfg → ∀ y ∈ tr, ∀ a,
+      y.event = .receiveAlert a → ¬ Tls.Alert.IsClosure a.description := by
+    intro ne y mem a ev close
+    have notMine : s ≠ cfg.side := by
+      intro same; subst same; exact ne rfl
+    obtain ⟨rc, rcn⟩ := reads notMine
+    rcases agree.closure y mem a ev close with h | h <;> simp_all
+  have eoedOk : messageEvent s m = ⟨false, .endOfEarlyData⟩ →
+      ∃ v, (⟨true, .finished v⟩ : Tls.HandshakeEvent) ∈ Tls.runtimeHistory tr := by
+    intro h
+    cases m <;> simp [messageEvent] at h
+    obtain ⟨_, start, _⟩ := nextPhase_endOfEarlyData order
+    exact run.serverFinished (run.afterServer (Or.inl start))
+  have nstOk : ∀ t, messageEvent s m = ⟨true, .newSessionTicket t⟩ →
+      (∃ v, (⟨true, .finished v⟩ : Tls.HandshakeEvent) ∈ Tls.runtimeHistory tr) ∧
+      (Tls.MainComplete (Tls.runtimeHistory tr) ∨
+        Tls.historyRequests (Tls.runtimeHistory tr) = []) := by
+    intro t h
+    cases m <;> simp [messageEvent] at h
+    obtain ⟨_, _, cond⟩ := nextPhase_newSessionTicket order
+    rcases cond with cf | ⟨sf, ir⟩
+    · exact ⟨run.serverFinished (run.clientAfterServer cf), Or.inl (run.clientFinished cf)⟩
+    · refine ⟨run.serverFinished sf, ?_⟩
+      cases hc : c.clientFinished
+      · exact Or.inr (run.requests hc ir)
+      · exact Or.inl (run.clientFinished hc)
+  have wireOk : ∀ early limit, Tls.Compat early limit (fixedBy w cfg)
+      (tr ++ [⟨(Obs.handshake (messageEvent s m)).event, snap⟩]) →
+      Tls.TraceOk early limit (Tls.runtimeWireEvents (fromServerOf cfg) tr) →
+      ∀ ev, (Obs.handshake (messageEvent s m)).event.wireEvent (fromServerOf cfg) = some ev →
+        Tls.WireAllowed early limit (Tls.runtimeWireEvents (fromServerOf cfg) tr) ev := by
+    intro early limit _ old ev h
+    by_cases mine : s = cfg.side
+    · rw [Obs.event, wire_handshake_local m mine] at h
+      cases h
+      obtain ⟨_, open_⟩ := sends mine
+      apply wireAllowed_sendHandshake old clean (agree.openWire running open_)
+      · intro isKU
+        cases m <;> simp only [Tls.Body.msgType] at isKU <;> try exact absurd isKU (by decide)
+
+        obtain ⟨_, sf, cf⟩ := nextPhase_keyUpdate order
+        have own : TlsEngine.localFinished cfg c = true := by
+          unfold TlsEngine.localFinished
+          cases s with
+          | server => simp [← mine, sf rfl]
+          | client => simp [← mine, (cf rfl).1]
+        obtain ⟨v, mem⟩ := run.ownFinished own
+        exact finished_in_wire mem
+      · intro v hv
+        cases m with
+        | keyUpdate r =>
+          simp only [Option.some.injEq] at hv
+          subst hv
+          exact ⟨rfl, checked (r = 0 ∨ r = 1, 47) (by simp [handshakeChecks, messageChecks])⟩
+        | _ => simp at hv
+      · intro isKU hn
+        cases m <;> simp only [Tls.Body.msgType] at isKU hn <;>
+          first | exact absurd isKU (by decide) | cases hn
+    · obtain ⟨passive, notClose, notDel, quiet, notOwn⟩ := wire_handshake_peer mine h
+      exact wireAllowed_passive old clean passive notClose notDel quiet notOwn
+  have facts1 := agree.facts.pushPlain snap (.handshake (messageEvent s m)) notData notDeliver
+    (fun _ _ => runtimeLocal_handshake noFail closureOk eoedOk nstOk) wireOk
+  have hist1 := hist_push snap tr (.handshake (messageEvent s m)) notData
+  have wire1 := wireOfTrace_push agree.facts snap (.handshake (messageEvent s m)) notData notDeliver
+  have members1 : ∀ x ∈ push snap tr (.handshake (messageEvent s m)),
+      x ∈ tr ∨ x.event = .handshake (messageEvent s m) := by
+    intro x mem
+    rw [push_single snap tr _ notData] at mem
+    rcases List.mem_append.mp mem with mem | mem
+    · exact Or.inl mem
+    · simp at mem; exact Or.inr (by rw [mem]; rfl)
+  have agree1 : Agree w k cfg (commitMessage w k cfg c s m phase)
+      (push snap tr (.handshake (messageEvent s m))) := by
+    refine ⟨facts1, ?_, ?_, ?_, ?_, ?_⟩
+    · intro f; rw [commit_failed, running] at f; cases f
+    · intro x mem f
+      rcases members1 x mem with mem | ev
+      · exact absurd f (noFail x mem)
+      · rw [ev] at f; exact absurd f id
+    · intro x mem a ev close
+      rcases members1 x mem with mem | ev'
+      · rw [commit_writeClosed]; exact agree.closeNotify x mem a ev close
+      · rw [ev'] at ev; cases ev
+    · intro x mem a ev close
+      rcases members1 x mem with mem | ev'
+      · rw [commit_readClosed, commit_readCanceled]; exact agree.closure x mem a ev close
+      · rw [ev'] at ev; cases ev
+    · intro _
+      exact run.commit order checked (fun h => (sends h).1) (by simpa using hist1)
+        (by simpa [Obs.event] using wire1)
+  rw [committedObs, pushAll_cons]
+  unfold messageObs
+  cases m with
+  | finished v =>
+    dsimp only
+    split
+    · rename_i cond
+      obtain ⟨client, conn⟩ := cond
+      subst client
+      have notStart : c.phase ≠ .start := by
+        rcases nextPhase_finished order with ⟨h, _⟩ | ⟨_, ⟨phases, _⟩ | ⟨phases, _⟩⟩
+        · cases h
+        · rcases phases with h | h <;> simp [h]
+        · exact absurd phases conn
+      obtain ⟨ch, hc⟩ := Option.isSome_iff_exists.mp (run.helloPhase notStart)
+      have helloIs : helloOf c = ch := by simp [helloOf, hc]
+      have histSame : hist (push snap tr (.handshake (messageEvent .client (.finished v)))) =
+          hist tr ++ [⟨false, .finished v⟩] := by rw [hist1]; rfl
+      have lastSame : (Tls.historyClientHellos (hist tr ++ [⟨false, .finished v⟩])).getLast? =
+          some ch := by
+        have split_ : Tls.historyClientHellos (hist tr ++ [⟨false, .finished v⟩]) =
+            Tls.historyClientHellos (hist tr) := by
+          unfold Tls.historyClientHellos
+          rw [List.filterMap_append]
+          simp
+        rw [split_, ← run.hello]
+        exact hc
+      have clean1 : ∀ y ∈ push snap tr (.handshake (messageEvent .client (.finished v))),
+          ¬ y.event.Fails := by
+        intro y mem
+        rcases members1 y mem with mem | ev
+        · exact noFail y mem
+        · rw [ev]; exact id
+      have nameLocal := fun tc client => runtimeLocal_quiet (fs := fromServerOf cfg) (tc := tc)
+        (client := client) (snap := snap)
+        (tr := push snap tr (.handshake (messageEvent .client (.finished v))))
+        (o := .serverName (hostName w (helloOf c))) trivial clean1
+        (by intro h; cases h)
+        (by
+          intro n h _
+          cases h
+          refine ⟨ch, ?_, ?_⟩
+          · change (Tls.historyClientHellos (hist _)).getLast? = some ch
+            rw [histSame]
+            exact lastSame
+          · rw [helloIs]; exact serverName_hostName ext ch (run.helloDecodes ch hc))
+        (by intro h; cases h) (by intro _ _ h; cases h)
+      have agree2 := agree1.pushQuiet snap (.serverName (hostName w (helloOf c))) trivial nameLocal
+      split
+      · simp only [List.singleton_append, pushAll_cons, pushAll_nil]
+        refine agree2.pushQuiet snap .peerGroups trivial fun tc client =>
+          runtimeLocal_quiet trivial ?_ (fun _ => ?_) (by intro _ h; cases h) (by intro h; cases h)
+            (by intro _ _ h; cases h)
+        · intro y mem
+          rw [push_single _ _ _ (by intro h; cases h)] at mem
+          rcases List.mem_append.mp mem with mem | mem
+          · exact clean1 y mem
+          · simp at mem; rw [mem]; exact id
+        · change Tls.MainComplete (hist _)
+          rw [Obs.Quiet.hist (o := .serverName (hostName w (helloOf c))) trivial, histSame]
+          exact ⟨⟨false, .finished v⟩, by simp, rfl, rfl⟩
+      · simpa [pushAll] using agree2
+    · exact agree1
+  | newSessionTicket t =>
+    dsimp only
+    split
+    · simp only [pushAll_cons, pushAll_nil]
+      refine agree1.pushQuiet snap (.cacheTicket t 0) trivial fun tc client =>
+        runtimeLocal_quiet trivial ?_ (by intro h; cases h) (by intro _ h; cases h)
+          (by intro h; cases h) (fun _ _ h => by cases h; simp)
+      intro y mem
+      rcases members1 y mem with mem | ev
+      · exact noFail y mem
+      · rw [ev]; exact id
+    · exact agree1
+  | _ => exact agree1
+
 end
 
 end TlsEngine
