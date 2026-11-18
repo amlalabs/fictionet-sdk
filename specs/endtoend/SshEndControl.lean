@@ -323,6 +323,33 @@ def finishWrite (ep : Side) (id : Nat) : Program Unit := do
   note (.stream ep id .transmit out)
   command ep id .close
 
+/-! ## The agent's key exchange -/
+
+/-- RFC 4253 §8: the agent's secret exponent x, 1 < x < q, and its
+e = g^x mod p in diffie-hellman-group14-sha1. -/
+def clientSecret : Nat := 2
+def clientE : Int := ((Ssh.group14.g ^ clientSecret % Ssh.group14.p : Nat) : Int)
+
+/-- The server's first KEXINIT: its offer with the cookie of its first
+draw. -/
+def serverOffer : Ssh.KexInit := SshSpec.freshOffer config (SshSpec.initial config)
+
+/-- The server's public host key, f, and K = f^x mod p as the agent
+computes them from the KEXDH_REPLY it reads (RFC 4253 §8, step 3). -/
+def hostKey : Octets := rsaHostKey
+def serverF : Int := 4
+def sharedSecret : Int := Ssh.ClientSharedSecret Ssh.group14 clientSecret serverF
+
+/-- RFC 4253 §8: H = hash(V_C || V_S || I_C || I_S || K_S || e || f || K). -/
+def exchangeH : Octets :=
+  Ssh.exchangeHash Session.prims.sha1 Runs.clientIdent config.identification
+    (encodeMsg (.kexinit Runs.clientKex)) (encodeMsg (.kexinit serverOffer)) hostKey clientE serverF
+    sharedSecret
+
+/-- The key exchange's output: the negotiated algorithms, K and H, from
+which both directions' keys derive (RFC 4253 §7.2). -/
+def kexOutput : Ssh.KexOutput := ⟨Session.negotiated, sharedSecret, exchangeH⟩
+
 /-! ## The server's SSH engine -/
 
 def setIo (id : Nat) (f : Io → Io) : Program Unit :=
@@ -360,7 +387,7 @@ def take (id : Nat) : Program SshSpec.Input := do
   let io := w.io id
   let s := w.apps id
   let mats := s.receiveMaterial.toList
-  let K := if mats.isEmpty then [] else [Session.kexOutput]
+  let K := if mats.isEmpty then [] else [kexOutput]
   let some k := io.start | failure
   let wire := io.received.drop k
   let pays := (w.agent id).payloads
@@ -434,7 +461,7 @@ def notices (id : Nat) : Nat → Program (List Notice)
 then its packets, in the clear before its NEWKEYS and under the keys of the
 exchange after it. -/
 def agentWire (pays : List Octets) : Octets :=
-  identLine Runs.clientIdent ++ encode (epochAt toyPrims .c2s [Session.kexOutput]) pays
+  identLine Runs.clientIdent ++ encode (epochAt toyPrims .c2s [kexOutput]) pays
 
 /-- The agent writes its next payloads; the server's socket reads them. -/
 def client (id : Nat) (pays : List Octets) : Program Unit := do
@@ -467,7 +494,7 @@ def keyExchange (id : Nat) (port : UInt16) : Program Unit := do
   let _ ← step id .rekey
   flush id .flushTransport
   send id
-  client id [encodeMsg (.kexinit Runs.clientKex), encodeMsg (.kexdhInit Runs.clientE)]
+  client id [encodeMsg (.kexinit Runs.clientKex), encodeMsg (.kexdhInit clientE)]
   identify id
   let _ ← take id
   let _ ← take id
