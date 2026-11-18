@@ -467,6 +467,12 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
     a.fragments.flatMap Layers.fragmentBytes =
       (x.fragments.bytes.val.take x.fragments.len.val).map octet ∧
     x.fragments.len.val ≤ x.fragments.bytes.val.length
+  /- Facts every spec step restores (`contentAfter`, `baseAdvance`): a
+     failed stream holds no content, and no fragments are kept outside an
+     open field block on a live connection. -/
+  failedEmpty : ∀ k, (Lookup a.engine k).failed = true → a.content k = []
+  fragmentsClear : (a.engine.block = none ∨ a.engine.failure.isSome = true ∨
+    a.engine.transportClosed = true) → a.fragments = []
   prefaceDrained : a.prefaceDrained = x.preface_drained
   /- The budgets. -/
   outputLimit : a.outputLimit = x.limits.output.val
