@@ -159,9 +159,16 @@ Witness runs 1 to 4 of the brief come with steps 3 to 5.
 
 ## Open
 
-- Gate: round 8 run at 6a96621ae6 (`gate-r8.log`): see the report. It has
-  failed before on `specs/endtoend/ControlRun.lean:36` (positional
-  `forgetDelivery`, end-to-end lane; not edited here).
+- Gate, round 8 (`gate-r8b.log`, record
+  `engine-ip-target/verify-runs/1795031335495075017.json`, this worktree):
+  `engines/ip/verification`, `engines/link/ip-verification`,
+  `engines/udp/verification`, `engines/dhcp/udp-verification` and
+  `engines/dns/verification/layers` build. `specs/endtoend` fails in
+  `ControlRun.lean:36` and `:55` (positional `forgetDelivery`, approved
+  decision 3) and `:69` (`Transition.send4` now records through
+  `Machine.record`, 0437cac95b). End-to-end lane; not edited here. The first
+  round-8 run failed only because the WIP `IpRustPutOptions.lean` was in the
+  package; it was moved out.
 - Keyed table for routes and paths, item sizes, engine in place,
   benchmarks: after step 7.
 - Strict lints: `rebuild/lints` not in main as of eaa84bddbf.
