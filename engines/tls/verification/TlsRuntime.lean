@@ -942,8 +942,27 @@ structure SameView (c d : State) : Prop where
   earlySent : d.earlySent = c.earlySent
   updatePending : d.updatePending = c.updatePending
 
-theorem Running.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
-    {tr : List Tls.RuntimeStep} (run : Running w k cfg c tr) (v : SameView c d) :
+/-- The engine fields `Running` reads. -/
+structure RunView (c d : State) : Prop where
+  firstHello : d.firstHello = c.firstHello
+  hello : d.hello = c.hello
+  retry : d.retry = c.retry
+  phase : d.phase = c.phase
+  earlyOffered : d.earlyOffered = c.earlyOffered
+  serverFinished : d.serverFinished = c.serverFinished
+  clientFinished : d.clientFinished = c.clientFinished
+  earlyAccepted : d.earlyAccepted = c.earlyAccepted
+  initialRequest : d.initialRequest = c.initialRequest
+  earlyEnded : d.earlyEnded = c.earlyEnded
+  earlySent : d.earlySent = c.earlySent
+  updatePending : d.updatePending = c.updatePending
+
+theorem SameView.run {c d : State} (v : SameView c d) : RunView c d :=
+  ⟨v.firstHello, v.hello, v.retry, v.phase, v.earlyOffered, v.serverFinished, v.clientFinished,
+    v.earlyAccepted, v.initialRequest, v.earlyEnded, v.earlySent, v.updatePending⟩
+
+theorem Running.runView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {tr : List Tls.RuntimeStep} (run : Running w k cfg c tr) (v : RunView c d) :
     Running w k cfg d tr := by
   have lf : TlsEngine.localFinished cfg d = TlsEngine.localFinished cfg c := by
     simp [TlsEngine.localFinished, v.serverFinished, v.clientFinished]
@@ -970,6 +989,11 @@ theorem Running.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     earlyBytes := by rw [lf, v.earlySent]; exact run.earlyBytes
     earlyNone := by rw [v.hello, v.earlySent]; exact run.earlyNone
     keyUpdate := by rw [v.updatePending]; exact run.keyUpdate }
+
+theorem Running.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {tr : List Tls.RuntimeStep} (run : Running w k cfg c tr) (v : SameView c d) :
+    Running w k cfg d tr :=
+  run.runView v.run
 
 theorem Agree.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (v : SameView c d)
@@ -2524,6 +2548,251 @@ theorem Agree.receiveData {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     rw [v.failed] at r
     exact ((agree.running r).sameView v).extend hist2 _ wire2 (by
       intro ev mem; simp at mem; rcases mem with rfl | rfl <;> simp)
+
+/-! ## Received alerts -/
+
+/-- Pushing a received alert. -/
+theorem Agree.alertFacts {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false)
+    (a : Tls.AlertMsg) (snap : List Bytes) (hsnap : Tls.Alert.IsError a.description → snap = []) :
+    Tls.TraceFacts (fromServerOf cfg) (fixedBy w cfg) (push snap tr (.receiveAlert a)) := by
+  have clean := agree.cleanWire running
+  have noFail := no_fails_of_running agree running
+  refine agree.facts.pushPlain snap (.receiveAlert a) (by intro h; cases h) (by intro r h; cases h)
+    (fun _ _ => runtimeLocal_plain (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨a, rfl⟩)))))
+      (fun h => hsnap (fails_snoc_iff noFail h))) ?_
+  intro early limit _ old ev h
+  cases h
+  exact wireAllowed_passive old clean (fun h => h) (by intro h; cases h) (by intro r h; cases h)
+    (by intro n h; cases h) (by intro t r h; cases h)
+
+/-- A received closure alert, with the read side closed or canceled after it. -/
+theorem Agree.peerClosureAlert {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false)
+    (a : Tls.AlertMsg) (closure : Tls.Alert.IsClosure a.description) (snap : List Bytes)
+    (failed : d.failed = false) (writeClosed : d.writeClosed = c.writeClosed)
+    (stops : d.readClosed = true ∨ d.readCanceled = true)
+    (keeps : c.readClosed = true ∨ c.readCanceled = true → d.readClosed = true ∨ d.readCanceled = true)
+    (run : Running w k cfg c tr → Running w k cfg d tr) :
+    Agree w k cfg d (push snap tr (.receiveAlert a)) := by
+  have facts := agree.alertFacts running a snap (fun err => absurd closure err)
+  have noFail := no_fails_of_running agree running
+  have shape := push_single snap tr (.receiveAlert a) (by intro h; cases h)
+  have wireSame := wireOfTrace_push agree.facts snap (.receiveAlert a) (by intro h; cases h)
+    (by intro r h; cases h)
+  have histSame : hist (push snap tr (.receiveAlert a)) = hist tr := by
+    rw [hist_push _ _ _ (by intro h; cases h)]; simp
+  refine ⟨facts, fun f => (by rw [failed] at f; cases f), ?_, ?_, ?_, fun _ => ?_⟩
+  · intro y mem f
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · exact absurd f (noFail y mem)
+    · exact absurd closure f
+  · intro y mem b ev close
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · rw [writeClosed]; exact agree.closeNotify y mem b ev close
+    · cases ev
+  · intro y mem b ev close
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · exact keeps (agree.closure y mem b ev close)
+    · exact stops
+  · exact (run (agree.running running)).extend histSame [.recvAlert a] (by rw [wireSame]; rfl)
+      (by intro ev mem; simp at mem; subst mem; simp)
+
+/-- RFC 8446 section 6.1: a peer's close_notify closes the read side and
+reports the end of data. -/
+theorem Agree.peerClosure {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false)
+    (a : Tls.AlertMsg) (zero : a.description = 0) (snap : List Bytes) :
+    Agree w k cfg { c with readClosed := true, incomingFragment := [] }
+      (pushAll snap tr [.receiveAlert a, .endOfData]) := by
+  have closure : Tls.Alert.IsClosure a.description := Or.inl zero
+  have agree1 := agree.peerClosureAlert (d := { c with readClosed := true, incomingFragment := [] })
+    running a closure snap running rfl (Or.inl rfl) (fun _ => Or.inl rfl)
+    (fun run => run.runView ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+  have noFail := no_fails_of_running agree running
+  have shape := push_single snap tr (.receiveAlert a) (by intro h; cases h)
+  rw [pushAll_cons, pushAll_cons, pushAll_nil]
+  refine agree1.pushQuiet snap .endOfData trivial fun _ _ =>
+    runtimeLocal_quiet trivial ?_ (by intro h; cases h) (by intro _ h; cases h) ?_
+      (by intro _ _ h; cases h)
+  · intro y mem
+    rw [shape] at mem
+    rcases members_snoc mem with mem | rfl
+    · exact noFail y mem
+    · exact fun f => f closure
+  · intro _
+    exact ⟨⟨.receiveAlert a, snap⟩, by rw [shape]; simp [Obs.event], a, rfl, zero⟩
+
+/-- RFC 8446 section 6.1: user_canceled stops delivering application data;
+reading continues so that the close_notify after it can still arrive. -/
+theorem Agree.peerCanceled {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false)
+    (a : Tls.AlertMsg) (ninety : a.description = 90) (snap : List Bytes) :
+    Agree w k cfg { c with readCanceled := true } (pushAll snap tr [.receiveAlert a]) :=
+  agree.peerClosureAlert running a (Or.inr ninety) snap running rfl (Or.inr rfl)
+    (fun h => by rcases h with h | h <;> simp [h])
+    (fun run => run.runView ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+
+/-- RFC 8446 section 6: a received error alert ends the connection. -/
+theorem Agree.peerFatal {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false)
+    (a : Tls.AlertMsg) (error : Tls.Alert.IsError a.description) :
+    Agree w k cfg (TlsEngine.erase c) (pushAll [] tr [.receiveAlert a, .closeWrite]) := by
+  have facts := agree.alertFacts running a [] (fun _ => rfl)
+  have wireSame := wireOfTrace_push agree.facts [] (.receiveAlert a) (by intro h; cases h)
+    (by intro r h; cases h)
+  rw [pushAll_cons, pushAll_cons, pushAll_nil]
+  refine Agree.erase c (facts.pushPlain [] .closeWrite (by intro h; cases h) (by intro r h; cases h)
+    (fun _ _ => runtimeLocal_plain (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
+      (fun _ => rfl)) ?_)
+  intro early limit _ old ev h
+  cases h
+  refine wireAllowed_close old (Or.inr ⟨(wireOfTrace cfg tr).length, a, ?_, Or.inr ⟨?_, error⟩⟩)
+  · change _ < (wireOfTrace cfg _).length
+    rw [wireSame]; simp [Obs.event, Tls.RuntimeEvent.wireEvent]
+  · change (wireOfTrace cfg _)[_]? = _
+    rw [wireSame]; simp [Obs.event, Tls.RuntimeEvent.wireEvent]
+
+/-! ## Records -/
+
+theorem AbortL.agreeAt {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+    {effects : List Effect} {obs : List Obs} {tr : List Tls.RuntimeStep} {snap : List Bytes}
+    (abort : AbortL w k cfg c a d effects obs) (agree : Agree w k cfg c tr)
+    (running : c.failed = false) (code : ErrorCode a) (hsnap : d.failed = true → snap = []) :
+    Agree w k cfg d (pushAll snap tr obs) := by
+  obtain ⟨rfl, result⟩ := AbortL.agree agree running code.isError abort
+  rw [hsnap rfl]
+  exact result
+
+theorem ConsumeL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {bytes : Bytes}
+    {effects : List Effect} {obs : List Obs} (consumed : ConsumeL w k cfg c bytes d effects obs)
+    {tr : List Tls.RuntimeStep} {snap : List Bytes} (agree : Agree w k cfg c tr)
+    (running : c.failed = false) (reading : c.readClosed = false)
+    (uncanceled : c.readCanceled = false) (ext : CodecExtensions w)
+    (hsnap : d.failed = true → snap = []) :
+    Agree w k cfg d (pushAll snap tr obs) := by
+  induction consumed generalizing tr with
+  | empty c => exact agree.otherFields ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
+  | «prefix» c bytes _ _ => exact agree.otherFields ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
+  | message c d e bytes rest m first tail obs _ received _ ih =>
+    cases received with
+    | accept phase order checked _ =>
+      have peer : cfg.side.peer ≠ cfg.side := by cases cfg.side <;> decide
+      have agree1 := agree.commit running ext order checked (fun h => absurd h peer)
+        (fun _ => ⟨reading, uncanceled⟩) snap
+      rw [pushAll_append]
+      exact ih agree1 (by rw [commit_failed]; exact running)
+        (by rw [commit_readClosed]; exact reading) (by rw [commit_readCanceled]; exact uncanceled)
+        hsnap
+  | malformed c d bytes effects obs _ abort =>
+    exact abort.agreeAt agree running (by decide) hsnap
+  | unknown c d bytes effects obs _ abort =>
+    exact abort.agreeAt agree running (by decide) hsnap
+  | rejected c d bytes rest m a effects obs _ faulted abort =>
+    exact abort.agreeAt agree running (fault_errorCode (handshakeChecks_codes _ _ _ _ _ _) faulted) hsnap
+  | boundary c d bytes rest m effects obs _ _ _ abort =>
+    exact abort.agreeAt agree running (by decide) hsnap
+  | optional c d bytes rest m a effects obs _ faulted abort =>
+    obtain ⟨_, rfl, _⟩ := faulted
+    exact abort.agreeAt agree running (by decide) hsnap
+
+/-- What the record layer allows a delivered application record. -/
+def DataAllowed (cfg : Config) (tr : List Tls.RuntimeStep) : Prop :=
+  Tls.MainComplete (hist tr) ∨ (fromServerOf cfg = true ∧ Tls.HistoryEarlyAccepted (hist tr))
+
+theorem Agree.dataAllowed {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false)
+    (reads : ReadsRecords cfg c)
+    (allowed : appAllowed cfg c false ∨ earlyAllowed cfg c false) : DataAllowed cfg tr := by
+  have run := agree.running running
+  unfold appAllowed earlyAllowed at allowed
+  unfold ReadsRecords at reads
+  simp only [Bool.false_eq_true, ite_false] at allowed
+  cases hs : cfg.side with
+  | client =>
+    simp only [hs, ite_true, reduceCtorEq, false_and, or_false] at allowed
+    have cf : c.clientFinished = true := by
+      cases h : c.clientFinished
+      · exact absurd ⟨hs, allowed, h⟩ reads
+      · rfl
+    exact Or.inl (run.clientFinished cf)
+  | server =>
+    simp only [hs, reduceCtorEq, ite_false, true_and] at allowed
+    rcases allowed with ⟨cf, _⟩ | ⟨accepted, _⟩
+    · exact Or.inl (run.clientFinished cf)
+    · exact Or.inr ⟨by simp [fromServerOf, hs], run.earlyAccepted hs accepted⟩
+
+theorem DeliverL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {kind : UInt8}
+    {bytes : Bytes} {effects : List Effect} {obs : List Obs}
+    (delivered : DeliverL w k cfg c kind bytes d effects obs)
+    {tr : List Tls.RuntimeStep} {snap : List Bytes} (agree : Agree w k cfg c tr)
+    (running : c.failed = false) (reading : c.readClosed = false) (reads : ReadsRecords cfg c)
+    (ext : CodecExtensions w) (hsnap : d.failed = true → snap = []) :
+    Agree w k cfg d (pushAll snap tr obs) := by
+  cases delivered with
+  | handshake _ _ _ _ uncanceled _ consumed =>
+    exact consumed.agree agree running reading uncanceled ext hsnap
+  | application _ good uncanceled =>
+    have allowed := good ((23 = 23 → appAllowed cfg c false ∨ earlyAllowed cfg c false), 10)
+      (by simp [contentChecks]) rfl
+    apply agree.receiveData running reading uncanceled
+      (agree.dataAllowed running reads allowed)
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | canceledData => exact agree
+  | closure _ a _ _ zero => exact agree.peerClosure running a zero snap
+  | canceled _ a _ _ ninety => exact agree.peerCanceled running a ninety snap
+  | fatal _ a _ _ notZero notNinety =>
+    rw [hsnap rfl]
+    exact agree.peerFatal running a (ErrorCode.isError ⟨notZero, notNinety⟩)
+  | rejected _ _ _ a _ _ _ faulted abort =>
+    exact abort.agreeAt agree running (fault_errorCode (contentChecks_codes _ _ _ _ _) faulted) hsnap
+
+theorem ReceiveRecordL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {r : TLSPlaintext} {effects : List Effect} {obs : List Obs}
+    (received : ReceiveRecordL w k cfg c r d effects obs)
+    {tr : List Tls.RuntimeStep} {snap : List Bytes} (agree : Agree w k cfg c tr)
+    (running : c.failed = false) (reading : c.readClosed = false) (reads : ReadsRecords cfg c)
+    (ext : CodecExtensions w) (hsnap : d.failed = true → snap = []) :
+    Agree w k cfg d (pushAll snap tr obs) := by
+  have bumped : ∀ c', SameView c c' → Agree w k cfg c' tr := fun c' v => agree.otherFields v running
+  cases received with
+  | ccs => exact agree
+  | plain _ _ _ _ _ _ _ delivered =>
+    exact delivered.agree agree running reading reads ext hsnap
+  | encrypted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
+    have v : SameView c (bumpRead cfg { c with earlySkipEnded := true }) := by
+      unfold bumpRead; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl⟩
+    refine delivered.agree (bumped _ v) (by rw [v.failed]; exact running)
+      (by rw [v.readClosed]; exact reading) ?_ ext hsnap
+    unfold ReadsRecords at *
+    rw [v.serverFinished, v.clientFinished]
+    exact reads
+  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
+    have v : SameView c { c with read := bump c.read } :=
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact delivered.agree (bumped _ v) running reading reads ext hsnap
+  | badHeader _ _ a _ _ faulted _ abort =>
+    exact abort.agreeAt agree running (fault_errorCode (recordChecks_codes _ _ _) faulted) hsnap
+  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
+  | badHandshakeAlert _ _ _ _ a _ _ _ _ _ _ _ which abort =>
+    refine abort.agreeAt agree running ?_ hsnap
+    split at which
+    · rw [which]; decide
+    · rw [which.2]; decide
+  | badInner _ _ _ _ a _ _ _ _ _ _ which abort =>
+    refine abort.agreeAt agree running ?_ hsnap
+    split at which
+    · rw [which]; decide
+    · rw [which.2]; decide
+  | skip =>
+    exact agree.otherFields
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
+  | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
+  | exhausted _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
 
 end
 
