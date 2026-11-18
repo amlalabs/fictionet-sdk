@@ -4497,6 +4497,96 @@ The former direct use of Adapter.limits contradicted our advertised capacity. -/
 def Adapter.encoderLimits (a : Adapter) (c : Config) : Qpack.Limits :=
   a.limits.withStringBudget (30 * (settingsValues c.localSettings).table + 7)
 
+/-- The decoder-stream reader's integers stop at 2^64 - 1. RFC 9204 section
+4.1.1 requires decoding integers of up to 62 bits, and RFC 7541 section 5.1
+makes an integer beyond an implementation's limit a decoding error; on the
+decoder stream that error is QPACK_DECODER_STREAM_ERROR (RFC 9204 section
+6). So an instruction whose integer is 2^64 or more is read as
+`.malformed id ⟨.decoderStream, .connection⟩` (`readNext_inDomain`,
+`decoder_limits_read`), and every decoder instruction the reader delivers is
+in the machine domain (`InDomain`). -/
+def Adapter.decoderLimits (a : Adapter) : Qpack.Limits where
+  maxValue := fun use => min (a.limits.maxValue use) (2 ^ 64 - 1)
+  maxOctets := a.limits.maxOctets
+  maxStringLength := a.limits.maxStringLength
+  value_floor := fun use => Nat.le_min.mpr ⟨a.limits.value_floor use, by decide⟩
+  octets_floor := a.limits.octets_floor
+
+/-- A continued prefixed integer is at most its use's limit. -/
+theorem readIntCont_le (lim : Qpack.Limits) (u : Qpack.IntUse) :
+    ∀ (bs : Bytes) (acc m count v : Nat) (rest : Bytes),
+      Qpack.readIntCont lim u acc m count bs = .ok (v, rest) → v ≤ lim.maxValue u := by
+  intro bs
+  induction bs with
+  | nil => intro acc m count v rest h; simp [Qpack.readIntCont_nil] at h
+  | cons b bs ih =>
+    intro acc m count v rest h
+    rw [Qpack.readIntCont_cons] at h
+    dsimp only at h
+    split at h
+    · cases h
+    · rename_i within
+      split at h
+      · exact ih _ _ _ _ _ h
+      · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        omega
+
+/-- A prefixed integer with a prefix of at most eight bits is at most its
+use's limit. -/
+theorem readInt_le (lim : Qpack.Limits) (u : Qpack.IntUse) {n : Nat} (wide : n ≤ 8) (b0 : UInt8)
+    (rest : Bytes) {v : Nat} {r : Bytes} (h : Qpack.readInt lim u n b0 rest = .ok (v, r)) :
+    v ≤ lim.maxValue u := by
+  unfold Qpack.readInt at h
+  dsimp only at h
+  split at h
+  · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    have power : 2 ^ n ≤ 2 ^ 8 := Nat.pow_le_pow_right (by decide) wide
+    have floor := lim.value_floor u
+    omega
+  · exact readIntCont_le lim u _ _ _ _ _ _ h
+
+/-- The number a decoder instruction carries. -/
+def decoderValue : DecoderInstr → Nat
+  | .sectionAck s | .streamCancel s => s
+  | .insertCountIncrement k => k
+
+/-- Every decoder instruction read with `decoderLimits` carries an integer
+below 2^64. -/
+theorem decoder_limits_value (a : Adapter) {bytes rest : Bytes} {i : DecoderInstr}
+    (h : Qpack.parseDecoderInstr a.decoderLimits bytes = .ok (i, rest)) : decoderValue i < 2 ^ 64 := by
+  cases bytes with
+  | nil => simp [Qpack.parseDecoderInstr] at h
+  | cons b bs =>
+    unfold Qpack.parseDecoderInstr at h
+    dsimp only at h
+    have cap : ∀ u, a.decoderLimits.maxValue u ≤ 2 ^ 64 - 1 := fun u => Nat.min_le_right _ _
+    split at h
+    · split at h
+      · cases h
+      · rename_i v r hr
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, -⟩ := h
+        have := readInt_le _ _ (by decide) _ _ hr
+        have := cap .streamId
+        simp only [decoderValue]; omega
+    · split at h
+      · split at h
+        · cases h
+        · rename_i v r hr
+          simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          have := readInt_le _ _ (by decide) _ _ hr
+          have := cap .streamId
+          simp only [decoderValue]; omega
+      · split at h
+        · cases h
+        · rename_i v r hr
+          simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          have := readInt_le _ _ (by decide) _ _ hr
+          have := cap .increment
+          simp only [decoderValue]; omega
+
 /-- RFC 9204 section 7.4: a decoder sets a limit on string literal length,
 large enough for "the largest individual field the HTTP implementation can be
 configured to accept", and a longer string is QPACK_DECOMPRESSION_FAILED.
@@ -4681,7 +4771,7 @@ def readNext (a : Adapter) (c : Config) (s : Connection) (id : Nat) (bytes : Byt
         | .error .truncated => .more
         | .error _ => .input (.malformed id ⟨.encoderStream, .connection⟩) []
       | .decoder =>
-        match Qpack.parseDecoderInstr a.limits (b :: bs) with
+        match Qpack.parseDecoderInstr a.decoderLimits (b :: bs) with
         | .ok (i, rest) => .input (.decoder id i) rest
         | .error .truncated => .more
         | .error _ => .input (.malformed id ⟨.decoderStream, .connection⟩) []
@@ -5526,6 +5616,57 @@ def InDomain : Event → Prop
   | .decoder _ (.insertCountIncrement increment) => increment < 2 ^ 64
   | _ => True
 
+theorem decoder_inDomain {id : Nat} {i : DecoderInstr} (h : decoderValue i < 2 ^ 64) :
+    InDomain (.decoder id i) := by
+  cases i <;> exact h
+
+theorem fieldInput_inDomain (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream)
+    (f : Frame) (bytes : Bytes) : InDomain (fieldInput a c s id r f bytes) := by
+  unfold fieldInput
+  split
+  · split <;> trivial
+  · trivial
+
+theorem frameInput_inDomain (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream)
+    (raw : Http3Spec.RawFrame) : InDomain (frameInput a c s id r raw) := by
+  unfold frameInput
+  split
+  · trivial
+  · split <;> first | trivial | exact fieldInput_inDomain _ _ _ _ _ _ _
+
+/-- The other side of `InDomain` for decoder instructions: every event the
+reference reader delivers is in the domain. A decoder-stream instruction whose
+integer is 2^64 or more is not delivered as an instruction: `decoderLimits`
+makes it a read failure, which `readNext` delivers as
+`.malformed id ⟨.decoderStream, .connection⟩` (`decoder_limits_read`). -/
+theorem readNext_inDomain {a : Adapter} {c : Config} {s : Connection} {id : Nat} {bytes rest : Bytes}
+    {e : Event} (h : readNext a c s id bytes = .input e rest) : InDomain e := by
+  unfold readNext at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · split at h
+      · cases h
+      · split at h
+        all_goals (repeat' split at h) <;> cases h
+        all_goals first
+          | trivial
+          | exact frameInput_inDomain _ _ _ _ _ _
+          | exact decoder_inDomain (decoder_limits_value a (by assumption))
+
+/-- A decoder-stream instruction is delivered only when its integer is below
+2^64; a complete instruction with a larger integer is a read failure, which
+`readNext` delivers as a connection error of type
+QPACK_DECODER_STREAM_ERROR. -/
+theorem decoder_limits_read {a : Adapter} {c : Config} {s : Connection} {id : Nat} {r : Stream}
+    (found : s.streams id = some r) (reading : r.receivingOpen = true) (typed : r.kind = .decoder)
+    {b : UInt8} {bs : Bytes} {failure : Qpack.Fail}
+    (failed : Qpack.parseDecoderInstr a.decoderLimits (b :: bs) = .error failure)
+    (complete : failure ≠ .truncated) :
+    readNext a c s id (b :: bs) = .input (.malformed id ⟨.decoderStream, .connection⟩) [] := by
+  cases failure <;> simp_all [readNext]
+
 inductive SetupRefusal where
   | unencodableSettings
   deriving DecidableEq, Repr
@@ -6135,6 +6276,8 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
 #print axioms admitted_settings_encodable
 #print axioms Engine.initialized_reachable
 #print axioms Obligations.settings_writer_encodes
+#print axioms Interface.readNext_inDomain
+#print axioms Interface.decoder_limits_read
 
 end Interface
 
