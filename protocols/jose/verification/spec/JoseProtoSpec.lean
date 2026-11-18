@@ -167,6 +167,26 @@ def signingInput (base64url : Bytes → Bytes) (header payload : Bytes) : Bytes 
 def compact (base64url : Bytes → Bytes) (header payload signature : Bytes) : Bytes :=
   signingInput base64url header payload ++ [dot] ++ base64url signature
 
+/-- RFC 7515 §§5.2 and 7.1 recipient validation for a compact JWS.
+`decode64` is unpadded base64url decoding. Its unused-bit policy is the
+recipient's choice under RFC 4648 §3.5. `protectedObject` recognizes a
+complete UTF-8 JSON object and preserves member occurrences until
+duplicate resolution. `validate` checks the required header values,
+processes the listed critical extensions, and verifies the signature or
+MAC with the algorithm identified by `alg` and an appropriate key. The
+signing bytes retain the received spelling of both encoded segments. -/
+def CompactValidation (decode64 : Bytes → Bytes → Prop)
+    (protectedObject : Bytes → Object → Prop) (policy : DuplicatePolicy)
+    (algorithm supports : Bytes → Prop) (validate : Object → Bytes → Bytes → Prop)
+    (wire payload : Bytes) : Prop :=
+  ∃ encodedHeader encodedPayload encodedSignature header signature rawMembers members,
+    dot ∉ encodedHeader ∧ dot ∉ encodedPayload ∧ dot ∉ encodedSignature ∧
+    wire = encodedHeader ++ [dot] ++ encodedPayload ++ [dot] ++ encodedSignature ∧
+    decode64 encodedHeader header ∧ protectedObject header rawMembers ∧
+    resolveMembers policy rawMembers = some members ∧ CompactHeader algorithm supports members ∧
+    decode64 encodedPayload payload ∧ decode64 encodedSignature signature ∧
+    validate members (encodedHeader ++ [dot] ++ encodedPayload) signature
+
 /-- An admissible implementation of core's RFC 8032 §5.1.7 operation.
 The verifier chooses one of the two equations allowed in that section. -/
 inductive Equation where

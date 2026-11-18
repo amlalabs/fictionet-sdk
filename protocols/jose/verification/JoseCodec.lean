@@ -212,6 +212,62 @@ theorem translated_split_iff (wire : Slice U8) (first second : Usize) :
   rw [runs]
   exact ⟨fun h => (accepts _ _).mp (Result.ok_injective h), fun h => congrArg ok ((accepts _ _).mpr h)⟩
 
+/-- The splitter runs each delimiter scan only when the preceding scan
+found a period. The third scan stops at either the slice end or an extra
+period. Each constructor counts the scans that were actually entered. -/
+inductive FramingWork (wire : Slice U8) : Nat → Prop where
+  | firstEnd (scan : DotRun wire 0#usize (Slice.len wire) a) : FramingWork wire a
+  | secondEnd (first : DotRun wire 0#usize f a) (inside : f.val < wire.length)
+      (advance : f + 1#usize = ok next) (second : DotRun wire next (Slice.len wire) b) :
+      FramingWork wire (a + b)
+  | third (first : DotRun wire 0#usize f a) (firstInside : f.val < wire.length)
+      (firstAdvance : f + 1#usize = ok next) (second : DotRun wire next s b)
+      (secondInside : s.val < wire.length) (secondAdvance : s + 1#usize = ok lastStart)
+      (third : DotRun wire lastStart last c) : FramingWork wire (a + b + c)
+
+/-- The translated splitter returns an ordinary Rust result on all wire
+inputs. Its scans make at most one check per byte plus the end check,
+including when the input has too few or too many periods. -/
+theorem translated_split_work (wire : Slice U8) :
+    compact.Compact.split wire ⦃ _ => ∃ checks, FramingWork wire checks ∧
+      checks ≤ wire.val.length + 1 ⦄ := by
+  obtain ⟨f, a, first, foundFirst, aEq⟩ := dot_run_progress wire 0#usize (by simp)
+  have firstFits : f.val ≤ wire.val.length := foundFirst.2.1
+  change a = f.val - 0 + 1 at aEq
+  by_cases firstEnd : f = Slice.len wire
+  · subst f
+    simp only [compact.Compact.split, first.realizes, bind_ok, ↓reduceIte, WP.spec_ok]
+    exact ⟨a, .firstEnd first, by simp [aEq]⟩
+  have firstInside : f.val < wire.val.length := by
+    by_contra outside
+    exact firstEnd (UScalar.eq_of_val_eq (show f.val = wire.val.length by omega))
+  obtain ⟨next, firstAdvance, nextVal⟩ := next_index wire f firstInside
+  obtain ⟨s, b, second, foundSecond, bEq⟩ := dot_run_progress wire next (by
+    change next.val ≤ wire.val.length
+    omega)
+  have secondFits : s.val ≤ wire.val.length := foundSecond.2.1
+  have secondAfter : next.val ≤ s.val := foundSecond.1
+  by_cases secondEnd : s = Slice.len wire
+  · subst s
+    simp only [compact.Compact.split, first.realizes, bind_ok, ite_eq_right firstEnd,
+      firstAdvance, second.realizes, ↓reduceIte, WP.spec_ok]
+    change b = wire.val.length - next.val + 1 at bEq
+    exact ⟨a + b, .secondEnd first firstInside firstAdvance second, by omega⟩
+  have secondInside : s.val < wire.val.length := by
+    by_contra outside
+    exact secondEnd (UScalar.eq_of_val_eq (show s.val = wire.val.length by omega))
+  obtain ⟨lastStart, secondAdvance, lastStartVal⟩ := next_index wire s secondInside
+  obtain ⟨last, c, third, foundThird, cEq⟩ := dot_run_progress wire lastStart (by
+    change lastStart.val ≤ wire.val.length
+    omega)
+  have lastFits : last.val ≤ wire.val.length := foundThird.2.1
+  have lastAfter : lastStart.val ≤ last.val := foundThird.1
+  simp only [compact.Compact.split, first.realizes, bind_ok, ite_eq_right firstEnd,
+    firstAdvance, second.realizes, ite_eq_right secondEnd, secondAdvance, third.realizes]
+  split <;> simp only [WP.spec_ok] <;>
+    exact ⟨a + b + c, .third first firstInside firstAdvance second secondInside secondAdvance third,
+      by omega⟩
+
 theorem translated_framing_work (wire : Slice U8) (first second : Usize)
     (accepted : Framing wire.val first.val second.val) :
     ∃ afterFirst afterSecond : Usize, ∃ a b c : Nat,
