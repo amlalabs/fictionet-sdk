@@ -1,6 +1,39 @@
 # Rust QUIC wave handoff
 
-Branch `rebuild/engine-quic` in this worktree, started from main `46552cffa1`. The latest incorporated main is `3b1fbe3413` and the latest incorporated `rebuild/quic-complete` tip is `d3a36b559f`. Previous merges retained the new connection `QuicTlsFitReceive` target. This implementation extends `engines/quic-shape`. All codec, spec, workspace manifest and lockfile changes on this branch came from the upstream merges.
+Branch `rebuild/engine-quic` in this worktree, started from main `46552cffa1`. The latest incorporated main is `3b1fbe3413` and the latest incorporated `rebuild/quic-complete` tip is `489776c3e0` via merge `3d4cba539f`. Previous merges retained the connection `QuicTlsFitReceive` target. This implementation extends `engines/quic-shape`. All codec, spec, workspace manifest and lockfile changes on this branch came from upstream merges.
+
+## Packet review
+
+| Finding | Independent verdict |
+| --- | --- |
+| Partial packet updates after a fatal receive error | Confirmed and fixed in the packet path. ACK syntax and ECN counts are validated before effects. The packet reader stages mutations and commits after the entire frame sequence succeeds. A sole STREAM frame stages only stream state. A fatal receive stores the error and enters closing. Protected regressions check the sent ring, bytes in flight, proposed credit, opened rows and refusal of further ordinary sends. CONNECTION_CLOSE transmission and closing-period scheduling remain part of the connection engine work. [RFC 9000 §§10.2, 13.1 and 19.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.3) |
+| Empty FIN refusal and data after final size | Confirmed and open in the packet path. The owned row's translated `finish_step` already seals the write cursor and refuses further application writes. The borrowed packet writer needs a final offset and FIN verdicts. [RFC 9000 §§3.1 and 4.5](https://www.rfc-editor.org/rfc/rfc9000.html#section-4.5) |
+| Sequence zero omitted from peer CID accounting | Confirmed and fixed in the packet path. The handshake CID occupies an active slot, admission checks the advertised limit after applying the retirement floor, and headers use a surviving active CID. A repeated sequence already in the retirement queue keeps one obligation. Tests cover limit two and inspect the emitted DCID after retiring sequence zero. Endpoint retirement transmission and acknowledgement remain open. [RFC 9000 §§5.1.1, 5.1.2 and 19.15](https://www.rfc-editor.org/rfc/rfc9000.html#section-5.1.1) |
+| ACK deadline postponement and missing idle restarts | Confirmed and fixed in packet scheduling. Preserve the earliest deadline, expedite for a second outstanding eliciting packet, reordering, gaps or a CE mark, and restart idle timing on every processed receipt and the first subsequent eliciting send. Disabled idle timing stays disabled. Tests check the actual rows. The spike still lacks ACK transmission and a scheduled connection tick. [RFC 9000 §§10.1, 13.2.1 and 13.2.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.2.1) |
+| Rewound send cursor crosses acknowledged ranges | Confirmed and open. The borrowed API records only the first offset of a sent packet. The owned row has ACK bitmaps, but the connection must supply sent offset, length and FIN and retain accessible packet records for late recovery verdicts. Route recovery through the owned row before reusing this path for refinement. [RFC 9000 §13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3) |
+| Authentication failures past receive integrity limit | Confirmed and fixed for the 1-RTT receive path. The constructor now takes the negotiated integrity allowance independently of the send key limit. An excess failure enters closing with AEAD_LIMIT_REACHED and blocks further ordinary packet work. The protected Rust test checks the boundary. The translated run below starts at the failed-open verdict. Other key spaces and a protected translated witness remain open. [RFC 9001 §6.6](https://www.rfc-editor.org/rfc/rfc9001.html#section-6.6) |
+
+| Translated theorem | Statement |
+| --- | --- |
+| `QuicPacketTransitions.frame_error_rollback` | If the translated reader returns a decoded frame error, it returns the original packet space, streams and peer CID inventory. |
+| `QuicPacketTransitions.close_spec` | The translated close records the exact reason and closing phase, preserving all other connection fields. |
+| `QuicPacketTransitions.authentication_failure_spec` | Below the configured allowance, the translated failed-open handler increments the count and discards. At or above the allowance it increments, reports AEAD_LIMIT_REACHED and enters closing. The machine count saturates at the integer ceiling. |
+| `QuicPacketTransitions.closing_receive_spec` | With closing phase, the translated ordinary receive preserves the input packet and the whole connection. |
+| `QuicPacketTransitions.authentication_failure_run` | The translated constructor produces a confirmed connection with limit one and zero failures. Its next failed-open verdict is tolerated, the following one closes the connection, and ordinary receive after closing refuses. |
+
+Packet spike measurements use the release driver in `engines/quic-shape/examples/bench.rs`, pinned to CPU 10. Each workload ran five times at one and two million operations. Instructions are the difference of the two mean user-mode counts divided by one million. Time is the median elapsed time at two million operations, including the driver and its batched ACKs. The interposer reported 17 allocations at both counts for packet modes and 15 at both counts for the ACK workload. Null protection isolates engine work. The checksum mask is a test stand-in.
+
+| Workload | User instructions/op | ns/op | Steady-state allocations/op |
+| --- | ---: | ---: | ---: |
+| Send 1,200-byte STREAM, null protection | 1,302.10 | 53.83 | 0 |
+| Send and receive 1,200-byte STREAM, null protection | 2,202.09 | 84.42 | 0 |
+| Send 1,200-byte STREAM, checksum mask | 40,386.09 | 1,839.99 | 0 |
+| Send and receive 1,200-byte STREAM, checksum mask | 80,343.11 | 3,715.99 | 0 |
+| ACK sixteen ranges across 32 tracked packets | 5,349.00 | 251.75 | 0 |
+
+Raw samples are in `../engine-quic-scratch/packet-perf.log`.
+
+The packet changes passed 31 Rust tests, engine-only Clippy with warnings denied, formatting, rustdoc, Aeneas regeneration and freshness, and the full 7,993-job Lean build with warnings treated as errors. The gate record `../engine-quic-target/verify-runs/1795013225664209153.json` names this worktree and reports zero translation axioms.
 
 ## Owned writes and receive credit
 

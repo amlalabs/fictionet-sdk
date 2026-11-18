@@ -37,6 +37,7 @@ public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams
 public import FictionetEngineQuicShape.Groups.Error
 public import FictionetEngineQuicShape.Groups.skip_ecn
+public import FictionetEngineQuicShape.Groups.validate_ack_ranges_loop
 public import FictionetEngineQuicShape.Groups.PacketSpace_retire_loop
 public import FictionetEngineQuicShape.Groups.Streams_resend_from
 public import FictionetEngineQuicShape.Groups.PacketSpace_lost_by
@@ -50,7 +51,9 @@ public import FictionetEngineQuicShape.Groups.PacketSpace_remove_range_loop
 public import FictionetEngineQuicShape.Groups.PacketSpace_shift_in_loop
 public import FictionetEngineQuicShape.Groups.PacketSpace_make_room
 public import FictionetEngineQuicShape.Groups.PacketSpace_Insts_CoreDefaultDefault_default
+public import FictionetEngineQuicShape.Groups.Error_Insts_CoreCloneClone_clone
 public import FictionetEngineQuicShape.Groups.Discard
+public import FictionetEngineQuicShape.Groups.Streams_Insts_CoreCloneClone_clone
 public import FictionetEngineQuicShape.Groups.Streams_find_loop
 public import FictionetEngineQuicShape.Groups.Streams_free_row_loop
 public import FictionetEngineQuicShape.Groups.Streams_open_row
@@ -76,7 +79,8 @@ public import FictionetEngineQuicShape.Groups.keys
 public import FictionetEngineQuicShape.Groups.Connection_live
 public import FictionetEngineQuicShape.Groups.Connection_loss_delay
 public import FictionetEngineQuicShape.Groups.Connection_pto
-public import FictionetEngineQuicShape.Groups.Connection_discard
+public import FictionetEngineQuicShape.Groups.Connection_arm_ack_before
+public import FictionetEngineQuicShape.Groups.Connection_close
 public import FictionetEngineQuicShape.Groups.Connection_send_check
 public import FictionetEngineQuicShape.Groups.Connection_write_header_loop0
 public import FictionetEngineQuicShape.Groups.Connection_write_stream_frame_loop
