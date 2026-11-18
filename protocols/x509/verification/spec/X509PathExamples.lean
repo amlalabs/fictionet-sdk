@@ -204,14 +204,30 @@ theorem tls_client_authenticated :
 theorem revoked_certificate_rejected :
     let revoked := { config with revocation := .requireGood (fun _ _ _ _ => .revoked) }
     checkCertificate revoked (day 2) (initialState config anchor candidate) leaf true [] =
-      .error .revocation := by
+      .error .revoked := by
   let revoked := { config with revocation := .requireGood (fun _ _ _ _ => .revoked) }
   change checkCertificate revoked (day 2) (initialState config anchor candidate) leaf true [] =
-    .error .revocation
+    .error .revoked
   have syntactic : certificateOk revoked leaf := leafBasic.1
   have issuer : issuedBy revoked (initialState config anchor candidate) leaf := leafBasic.2.1
   have signed : signatureValid revoked (initialState config anchor candidate) leaf := leafBasic.2.2.1
-  simp [checkCertificate, syntactic, issuer, signed, leafBasic.2.2.2.1, revocationOk, revoked]
+  simp [checkCertificate, syntactic, issuer, signed, leafBasic.2.2.2.1, revocationOk,
+    revocationFailure, revoked]
+
+/-- Section 6.1.3(a)(3): a certificate whose status is unknown fails with
+`revocation`, not `revoked`. -/
+theorem unknown_status_rejected :
+    let unknown := { config with revocation := .requireGood (fun _ _ _ _ => .unknown) }
+    checkCertificate unknown (day 2) (initialState config anchor candidate) leaf true [] =
+      .error .revocation := by
+  let unknown := { config with revocation := .requireGood (fun _ _ _ _ => .unknown) }
+  change checkCertificate unknown (day 2) (initialState config anchor candidate) leaf true [] =
+    .error .revocation
+  have syntactic : certificateOk unknown leaf := leafBasic.1
+  have issuer : issuedBy unknown (initialState config anchor candidate) leaf := leafBasic.2.1
+  have signed : signatureValid unknown (initialState config anchor candidate) leaf := leafBasic.2.2.1
+  simp [checkCertificate, syntactic, issuer, signed, leafBasic.2.2.2.1, revocationOk,
+    revocationFailure, unknown]
 
 private def withExtensions (parsed : Parsed) (values : List ExtValue) : Parsed :=
   ⟨{ parsed.cert with tbsCertificate := { parsed.tbs with

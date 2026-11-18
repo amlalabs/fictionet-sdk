@@ -1,6 +1,8 @@
 [workspace]
 members = [
     "xtask",
+    "bench-support",
+    "stack-bench",
     "core",
     "codec",
     "protocols/*",
@@ -15,6 +17,7 @@ members = [
     "engines/http1",
     "engines/tcp-shape",
     "engines/tls-shape",
+    "engines/quic-shape",
 ]
 resolver = "3"
 
