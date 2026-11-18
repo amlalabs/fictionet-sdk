@@ -100,7 +100,7 @@ The IP discovery services still require separate implementations.
 | 5681 §3.1 | Timeout threshold is bounded by half flight, with a two-MSS floor | `lossThreshold`, `chosenThreshold`, `congestionTimeout` |
 | 5681 §3.1 | Timeout window is at most one MSS | `congestionTimeout` |
 | 5681 §3.2 | Limited transmit leaves congestion window unchanged | `limitedTransmit`, `dispatch`, `duplicateAck` |
-| 5681 §3.2 | With SACK, limited transmit requires new information | `receiveAck`, `Tcb.sackHistory` |
+| 5681 §3.2 | With SACK, limited transmit requires new information | `receiveAck`, `ackAdvance`, `newSackInfo`, `Tcb.peerSacks` |
 | 5681 §3.2 | Third duplicate ACK reduces threshold excluding limited transmissions | `duplicateAck`, `Congestion.limitedSent` |
 | 5681 §3.2 | Retransmit the missing head and inflate by three MSS | `duplicateAck`, `receiveAck`, `retransmitHead` |
 | 5681 §3.2 | Further duplicate ACKs inflate by one MSS | `duplicateAck` |
@@ -716,7 +716,7 @@ structure Tcb where
   sackPeer : Bool := false
   sackHistory : List (Int × Int) := []
   sackTrigger : Option Int := none
-  peerSacks : List SackBlock := []
+  peerSacks : List (Int × Int) := []
   diffserv : UInt8 := 0
   ttl : UInt8 := 64
   sourceRoute : Option (List Nat) := none
@@ -1383,22 +1383,56 @@ def retransmitHead (t : Tcb) : Tcb × List Effect :=
 def ackedText (t : Tcb) (ack : Int) : Nat :=
   (min ack (t.finSeq.getD ack) - max t.sndUna (t.iss + 1)).toNat
 
+/-- RFC 2018 section 5 and RFC 6675 section 3 (the scoreboard): record one
+    reported block `[left, right)` in the ranges of octets the peer has
+    selectively acknowledged. The ranges are maximal, in increasing order,
+    with at least one octet not selectively acknowledged between
+    neighbours. A block that touches or overlaps ranges joins them; any
+    other is inserted in order. One pass over the ranges. -/
+def addBlock (b : Int × Int) : List (Int × Int) → List (Int × Int)
+  | [] => [b]
+  | r :: rest =>
+    if b.2 < r.1 then b :: r :: rest
+    else if r.2 < b.1 then r :: addBlock b rest
+    else addBlock (min b.1 r.1, max b.2 r.2) rest
+
+/-- RFC 2018 sections 3 and 4: the blocks of an arrival's SACK options, in
+    lifted sequence space, that report data in flight. A block outside
+    SND.UNA to SND.NXT, or an empty one, says nothing about data in flight. -/
+def peerSackBlocks (t : Tcb) (p : Segment) : List (Int × Int) :=
+  if t.sackEnabled then p.options.flatMap (fun
+    | .sack bs => (bs.map (fun b => (liftSeq t.sndUna b.left, liftSeq t.sndUna b.right))).filter
+        (fun b => decide (t.sndUna ≤ b.1 ∧ b.1 < b.2 ∧ b.2 ≤ t.sndNext))
+    | _ => []) else []
+
+/-- RFC 6675 section 3: the scoreboard ranges about data still in flight. -/
+def currentBoard (t : Tcb) : List (Int × Int) :=
+  t.peerSacks.filter (fun b => decide (t.sndUna < b.2 ∧ b.2 ≤ t.sndNext))
+
+/-- RFC 5681 section 3.2 (RFC 3042 section 2): an arrival reports new SACK
+    information when no scoreboard range covers one of its blocks. The
+    ranges are maximal, so this is: some octet of a block was not yet
+    selectively acknowledged. -/
+def newSackInfo (board sacks : List (Int × Int)) : Bool :=
+  sacks.any (fun b => !board.any (fun old => decide (old.1 ≤ b.1 ∧ b.2 ≤ old.2)))
+
+/-- RFC 6675 section 3: record each reported block in the scoreboard. -/
+def recordSacks (board sacks : List (Int × Int)) : List (Int × Int) :=
+  sacks.foldl (fun acc b => addBlock b acc) board
+
 /-- RFC 9293 section 3.10.7.4, fifth step, and RFC 5681 section 3: if SND.UNA <
     SEG.ACK =< SND.NXT, set SND.UNA to SEG.ACK and remove entries entirely
-    acknowledged; new ACKs grow cwnd and duplicate ACKs are counted. -/
+    acknowledged; new ACKs grow cwnd and duplicate ACKs are counted. The
+    reported SACK blocks are recorded in the scoreboard (RFC 6675 section 3),
+    which then holds at most one range per octet in flight; ranges at or
+    below the new SND.UNA are acknowledged and leave it. -/
 def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
   let advanced := t.sndUna < ack ∧ ack ≤ t.sndNext
-  let sacks := if t.sackEnabled then p.options.flatMap (fun
-    | .sack bs => bs.filter (fun b => decide
-        (t.sndUna ≤ liftSeq t.sndUna b.left ∧
-         liftSeq t.sndUna b.left < liftSeq t.sndUna b.right ∧
-         liftSeq t.sndUna b.right ≤ t.sndNext))
-    | _ => []) else []
-  let covered := mergeBlocks (t.peerSacks.map (fun b =>
-    (liftSeq t.sndUna b.left, liftSeq t.sndUna b.right)))
-  let freshSack := sacks.any (fun b => !covered.any (fun old => decide
-    (old.1 ≤ liftSeq t.sndUna b.left ∧ liftSeq t.sndUna b.right ≤ old.2)))
-  let usingSack := !t.peerSacks.isEmpty || !sacks.isEmpty
+  let sacks := peerSackBlocks t p
+  let board := currentBoard t
+  let freshSack := newSackInfo board sacks
+  let usingSack := !board.isEmpty || !sacks.isEmpty
+  let recorded := recordSacks board sacks
   let c := if advanced then newAck t.congestion choice t.byteCounting (ackedText t ack)
     else if isDuplicateAck t p ack then
       duplicateAck t.congestion choice (t.sndNext - t.sndUna).toNat (!usingSack || freshSack)
@@ -1407,12 +1441,12 @@ def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
     let sampled := takeTimestampSample t p ack
     { sampled with
       sndUna := ack, congestion := c,
-      peerSacks := (sacks ++ t.peerSacks).filter (fun b => decide (ack < liftSeq t.sndUna b.right)),
+      peerSacks := recorded.filter (fun b => decide (ack < b.2)),
       outstanding := (t.outstanding.filter (fun s => decide (ack < s.start + s.length))).map
         (fun s => s.after ack),
       sndUp := t.sndUp.filter (fun up => decide (ack < up)),
       tsHistory := t.tsHistory.filter (fun h => decide (ack < h.2.2)) }
-  else { t with congestion := c, peerSacks := (sacks ++ t.peerSacks).eraseDups }
+  else { t with congestion := c, peerSacks := recorded }
 
 /-- RFC 9293 section 3.10.7.4, fifth step: if SND.UNA =< SEG.ACK =< SND.NXT and
     the segment is not stale, update the send window. The persist timer of
@@ -2609,14 +2643,19 @@ inductive EngineStep (src : IssSource) : Engine → Input → Observation → En
 
 /-- RFC 9293 section 3.10: a public execution begins with fresh protocol
     state and empty output queues. Every later state is produced by the
-    public transition relation, including all intermediate timer work. -/
+    public transition relation, including all intermediate timer work.
+    Fresh state includes the saved TIME-WAIT TCB of `enqueue`: none is
+    saved. A reset or duplicate SYN in SYN-RECEIVED restores a saved TCB
+    (RFC 9293 section 3.6), so one supplied at the start would be protocol
+    state that no transition produced. -/
 structure Run (src : IssSource) where
   pathService : PathMtuService
   state : Nat → Engine
   input : Nat → Input
   observation : Nat → Observation
   initial : (∃ config recovery, (state 0).tcb = TcpSpec.initial config recovery) ∧
-    ValidConfig (state 0).tcb ∧ (state 0).ipQueue = [] ∧ (state 0).userQueue = []
+    ValidConfig (state 0).tcb ∧ (state 0).ipQueue = [] ∧ (state 0).userQueue = [] ∧
+    (state 0).previousTimeWait = none
   follows : ∀ n, EngineStep src (state n) (input n) (observation n) (state (n + 1))
 
 /-- RFC 7323 section 5.7: TCP applies every actual discovery result before
