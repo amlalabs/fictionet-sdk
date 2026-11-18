@@ -63,6 +63,11 @@ theorem cause_iff (k k' : fictionet_engine_http3.CloseCause) : cause k = cause k
 theorem error_iff (e e' : fictionet_engine_http3.Error) : error e = error e' ↔ e = e' := by
   cases e <;> cases e' <;> simp [error, scalar_val_iff]
 
+theorem fault_iff (f f' : fictionet_engine_http3.Fault) : fault f = fault f' ↔ f = f' := by
+  obtain ⟨e, sc⟩ := f
+  obtain ⟨e', sc'⟩ := f'
+  cases sc <;> cases sc' <;> simp [fault, scope, error_iff]
+
 set_option linter.unusedTactic false in
 /-- A spec input names at most one Rust event. -/
 theorem eventRel_unique {ev ev' : fictionet_engine_http3.Event} {e : Http3Engine.Event}
@@ -71,7 +76,8 @@ theorem eventRel_unique {ev ev' : fictionet_engine_http3.Event} {e : Http3Engine
     obtain ⟨b, hb, rfl⟩ := h <;>
     cases ev' <;> simp only [EventRel] at h' <;>
     (first | (obtain ⟨b', hb', h'⟩ := h') | skip) <;>
-    simp_all [scalar_val_iff, critical_iff, direction_iff, failure_iff, request_iff, cause_iff, error_iff]
+    simp_all [scalar_val_iff, critical_iff, direction_iff, failure_iff, request_iff, cause_iff, error_iff,
+      fault_iff]
 
 
 /-- The Rust event a spec input is, when the Rust `Event` can name it. -/

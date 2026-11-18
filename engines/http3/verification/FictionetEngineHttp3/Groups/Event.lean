@@ -38,6 +38,7 @@ inductive Event where
 | PeerOpen : Std.U64 → Event
 | Prefix : Std.U64 → Std.U64 → Bool → Event
 | UnknownData : Std.U64 → Std.U64 → Event
+| Malformed : Std.U64 → Fault → Event
 | Finish : Std.U64 → Event
 | Reset : Std.U64 → Error → Event
 | Stop : Std.U64 → Error → Event

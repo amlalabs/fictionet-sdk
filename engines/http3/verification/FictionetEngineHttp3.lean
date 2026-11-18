@@ -7,6 +7,7 @@ public import FictionetEngineHttp3.Groups.Role
 public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.OpenFailure
 public import FictionetEngineHttp3.Groups.CloseCause
+public import FictionetEngineHttp3.Groups.Scope
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Kind
@@ -38,6 +39,9 @@ public import FictionetEngineHttp3.Groups.is_ignored
 public import FictionetEngineHttp3.Groups.is_request
 public import FictionetEngineHttp3.Groups.is_prefix
 public import FictionetEngineHttp3.Groups.critical_kind
+public import FictionetEngineHttp3.Groups.is_decoder
+public import FictionetEngineHttp3.Groups.is_encoder
+public import FictionetEngineHttp3.Groups.is_control
 public import FictionetEngineHttp3.Groups.quiet_kind
 public import FictionetEngineHttp3.Groups.is_rejected
 public import FictionetEngineHttp3.Groups.peer_code
@@ -89,6 +93,7 @@ public import FictionetEngineHttp3.Groups.Http3_is_server
 public import FictionetEngineHttp3.Groups.Http3_plus_error
 public import FictionetEngineHttp3.Groups.Http3_prepare_abort
 public import FictionetEngineHttp3.Groups.Http3_prepare_cancel
+public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
 public import FictionetEngineHttp3.Groups.Http3_unknown_fits
 public import FictionetEngineHttp3.Groups.Http3_typed
 public import FictionetEngineHttp3.Groups.Http3_absent
