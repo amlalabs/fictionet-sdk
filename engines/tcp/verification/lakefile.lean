@@ -30,3 +30,8 @@ package tcpSpec where
 
 -- The translated engine against TcpEngineSpec.
 @[default_target] lean_lib TcpEngineRefines
+
+-- The sequence arithmetic as it was before it used the shared serial
+-- arithmetic (modulus, half cycle, liftSeq, olderTimestamp), its equivalence
+-- with it, and the bridges at the antipode. Nothing imports it.
+@[default_target] lean_lib TcpEngineSerialEquivalence

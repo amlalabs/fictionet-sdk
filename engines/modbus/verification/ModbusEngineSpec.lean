@@ -1,4 +1,5 @@
 import ModbusEngineSpec.Application
+import Admission.Ids
 
 /-!
 # Modbus TCP engine
@@ -851,6 +852,11 @@ def close (s : State) (conn : Nat) : State :=
     confirmations := s.confirmations ++ active.map (fun p => .negative p.demand .connectionClosed) ++
       idleStreams.map (fun st => .negative st.demand .connectionClosed) }
 
+/-- Closure frees the connection's row and leaves the fresh-handle mark, so a closed
+handle is never fresh again (core's `Admission.Unused`) [TCP 4.2.1.1-2]. -/
+theorem close_nextConnection (s : State) (conn : Nat) :
+    (close s conn).nextConnection = s.nextConnection := rfl
+
 /-- A successful drain hands exactly one ADU to TCP management. Sending a
 server reply releases its context; a client waits for the send result before
 starting its response timer [TCP 4.4.1.1, 4.4.2.5]. -/
@@ -991,8 +997,9 @@ by record update; no transition can replace the rest of the state arbitrarily.
 [TCP 4.4.1 figures 11-13; 4.4.2 figures 15-17]. -/
 inductive Transition (c : Config) : State → Input → Observation → State → Prop where
   /-- TCP management establishes separate flows and assigns a fresh handle
-  [TCP 4.2.1.1]. -/
-  | opened (s conn remote lp rp role) (fresh : s.nextConnection ≤ conn)
+  [TCP 4.2.1.1]: one at or above the mark (core's `Admission.Unused`), which
+  then moves just past it. -/
+  | opened (s conn remote lp rp role) (fresh : Admission.Unused s.nextConnection conn)
       (ports : match role with
         | .client => 1024 < lp.val ∧ rp.val = c.transport.servicePort ∧
             ∀ x ∈ s.connections, x.role = .client → x.isOpen = true → x.localPort ≠ lp
@@ -1382,7 +1389,7 @@ example (c : Config) (port : c.transport.servicePort = 502) :
     match n with
     | 0 =>
       dsimp only [exampleStates, exampleInputs, exampleObservations]
-      exact Transition.opened _ _ _ _ _ _ (by simp [initial])
+      exact Transition.opened _ _ _ _ _ _ (by simp [initial, Admission.Unused])
         ⟨by decide, port.symm, by simp [initial]⟩
         (by simpa [ConnectionRoom, initial] using c.transport.connectionPositive)
     | 1 =>

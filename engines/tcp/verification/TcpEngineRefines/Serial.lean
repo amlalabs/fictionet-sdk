@@ -1,4 +1,6 @@
 import TcpEngineRefines.Basic
+import TcpSerialEquivalence
+import TcpEngineSerialEquivalence
 
 /-! # Serial arithmetic: the engine's 64-bit modular differences are the
 spec's 32-bit wrapping subtraction
@@ -39,7 +41,8 @@ theorem lt32_spec (s t : U32) :
     rw [d_post, masked, i4_post, i2_post, i1_post, i_post, i3_post]
     simp [U64.size, U64.numBits]
   have h5 : i5.val = 2147483648 := by rw [i5_post]; simp [U64.size, U64.numBits]
-  simp only [TcpProtoSpec.lt32, seq, wrap_diff s.val t.val hs ht, ← hd]
+  rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+  simp only [TcpProtoSpec.Before.lt32, seq, wrap_diff s.val t.val hs ht, ← hd]
   simp [UScalar.lt_equiv, h5]
 
 /-- RFC 7323 section 5.2 (`TcpSpec.olderTimestamp`). -/
@@ -53,7 +56,8 @@ theorem older_timestamp_spec (a b : U32) :
     rw [d_post, masked, i4_post, i2_post, i1_post, i_post, i3_post]
     simp [U64.size, U64.numBits]
   have h5 : i5.val = 2147483648 := by rw [i5_post]; simp [U64.size, U64.numBits]
-  simp only [TcpSpec.olderTimestamp, TcpSpec.halfSpace, seq, wrap_diff a.val b.val ha hb, ← hd]
+  rw [← TcpSpec.SerialEquivalence.olderTimestamp_eq]
+  simp only [TcpSpec.Before.olderTimestamp, TcpSpec.Before.halfSpace, seq, wrap_diff a.val b.val ha hb, ← hd]
   simp [UScalar.lt_equiv, h5]
 
 /-- Distinct wire values stay distinct as the spec's `UInt32`. -/
