@@ -268,24 +268,24 @@ theorem same_octets_spec (o : Slice U8) (a0 a1 b0 b1 : Usize) (ha : a0.val ≤ a
     exact hl this
 
 /-- RFC 9113 section 8.1.1: `same_number` decides whether two digit ranges
-stand for the same number (as `decimal` reads them). -/
+stand for the same number (as `decimal` reads them), when the first has no
+leading zero (`content_length` keeps the first value that way). -/
 theorem same_number_spec (o : Slice U8) (a0 a1 b0 b1 : Usize) (ha : a0.val ≤ a1.val)
     (ha1 : a1.val ≤ o.val.length) (hb : b0.val ≤ b1.val) (hb1 : b1.val ≤ o.val.length)
-    (da : (seg o a0.val a1.val).all isDigit = true) (db : (seg o b0.val b1.val).all isDigit = true) :
+    (da : (seg o a0.val a1.val).all isDigit = true) (na : NoLead (seg o a0.val a1.val))
+    (db : (seg o b0.val b1.val).all isDigit = true) :
     fictionet_engine_http2.fields.same_number o (a0, a1) (b0, b1) =
       ok (decide (num 0 (seg o a0.val a1.val) = num 0 (seg o b0.val b1.val))) := by
   unfold fictionet_engine_http2.fields.same_number
-  obtain ⟨s, hs, hs1, hs2, hsn, hsl, hsd⟩ := significant_spec o a0 a1 ha ha1
   obtain ⟨t, ht, ht1, ht2, htn, htl, htd⟩ := significant_spec o b0 b1 hb hb1
-  change (do let x ← fictionet_engine_http2.fields.significant o a0 a1
-             let y ← fictionet_engine_http2.fields.significant o b0 b1
-             fictionet_engine_http2.fields.same_octets o x a1 y b1) = _
-  simp only [hs, ht, bind_tc_ok, same_octets_spec o s a1 t b1 hs2 ha1 ht2 hb1, hsn, htn]
+  change (do let y ← fictionet_engine_http2.fields.significant o b0 b1
+             fictionet_engine_http2.fields.same_octets o a0 a1 y b1) = _
+  simp only [ht, bind_tc_ok, same_octets_spec o a0 a1 t b1 ha ha1 ht2 hb1, htn]
   congr 1
   simp only [decide_eq_decide]
   constructor
   · intro h; rw [h]
-  · exact num_inj _ _ (hsd da) (htd db) hsl htl
+  · exact num_inj _ _ da (htd db) na htl
 
 /-! ## `declared`: the number, or at least 2^64 -/
 
@@ -441,12 +441,14 @@ def LengthIs : Option fictionet_engine_http2.fields.Declared → Option (Option 
   | _, _ => False
 
 /-- What the loop keeps: no content-length value yet, or the first one's
-range (non-empty, digits) with every later value the same number. -/
+range past its leading zeros (digits, possibly empty when the value is all
+zeros), a first value of that number, and every later value the same
+number. -/
 def SeenIs (o : Slice U8) : Bool → Usize → Usize → List Http2Spec.Interface.Bytes → Prop
   | false, _, _, vs => vs = []
-  | true, a, b, vs => a.val < b.val ∧ b.val ≤ o.val.length ∧
-      (seg o a.val b.val).all isDigit = true ∧
-      ∃ r, vs = (seg o a.val b.val).map octet :: r ∧
+  | true, a, b, vs => a.val ≤ b.val ∧ b.val ≤ o.val.length ∧
+      (seg o a.val b.val).all isDigit = true ∧ NoLead (seg o a.val b.val) ∧
+      ∃ v r, vs = v :: r ∧ Http2Spec.Interface.decimal v = some (num 0 (seg o a.val b.val)) ∧
         r.all (fun v => Http2Spec.Interface.decimal v == some (num 0 (seg o a.val b.val))) = true
 
 theorem seg_ne_nil (o : Slice U8) (a b : Nat) (h : a < b) (hb : b ≤ o.val.length) :
@@ -471,12 +473,12 @@ theorem length_end (o : Slice U8) (first last : Usize) (seen : Bool)
     subst hs
     exact ⟨_, rfl, trivial⟩
   | true =>
-    obtain ⟨hab, hb, hd, r, hvs, hr⟩ := hs
-    obtain ⟨d, hdl, hdd⟩ := declared_spec o first last (by omega) hb hd
+    obtain ⟨hab, hb, hd, _, v, r, hvs, hv, hr⟩ := hs
+    obtain ⟨d, hdl, hdd⟩ := declared_spec o first last hab hb hd
     simp only [↓reduceIte, hdl, bind_ok]
     refine ⟨_, rfl, ?_⟩
     rw [hvs]
-    simp only [lengthOf, decimal_seg o _ _ hab hb hd, hr, ↓reduceIte]
+    simp only [lengthOf, hv, hr, ↓reduceIte]
     exact hdd
 
 theorem content_length_loop_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths) :
@@ -554,10 +556,9 @@ theorem content_length_loop_spec (o : Slice U8) (l : Slice fictionet_engine_http
             simp only [List.nil_append, List.singleton_append, lengthOf, hnone]
             trivial
           | true =>
-            obtain ⟨hab, hb', hd, r, hvs, hr⟩ := hseen
+            obtain ⟨hab, hb', hd, _, v, r, hvs, hv, hr⟩ := hseen
             rw [hvs]
-            simp only [List.cons_append, lengthOf,
-              decimal_seg o _ _ hab hb' hd, List.all_append, List.all_cons, hnone]
+            simp only [List.cons_append, lengthOf, hv, List.all_append, List.all_cons, hnone]
             simp
             trivial
         · have hgood : f.name_end.val < f.value_end.val ∧
@@ -573,31 +574,31 @@ theorem content_length_loop_spec (o : Slice U8) (l : Slice fictionet_engine_http
           cases seen with
           | false =>
             simp only [SeenIs] at hseen; subst hseen
-            simp only [hi1, bind_ok]
-            obtain ⟨r, hr, hri⟩ := cont f.name_end f.value_end true
+            obtain ⟨s, hs, _, hs2, hsn, hsl, hsd⟩ := significant_spec o f.name_end f.value_end h2 h3
+            simp only [hs, hi1, bind_ok]
+            obtain ⟨r, hr, hri⟩ := cont s f.value_end true
               [(seg o f.name_end.val f.value_end.val).map octet]
-              ⟨hgood.1, h3, hgood.2, [], rfl, rfl⟩
+              ⟨hs2, h3, hsd hgood.2, hsl, _, [], rfl, by rw [hdec, hsn], rfl⟩
             refine ⟨r, hr, ?_⟩
             simpa using hri
           | true =>
-            obtain ⟨hab, hb', hd, r, hvs, hr⟩ := hseen
-            simp only [↓reduceIte, same_number_spec o first last f.name_end f.value_end (by omega)
-              hb' h2 h3 hd hgood.2, bind_ok]
+            obtain ⟨hab, hb', hd, hnl, v, r, hvs, hv, hr⟩ := hseen
+            simp only [↓reduceIte, same_number_spec o first last f.name_end f.value_end hab
+              hb' h2 h3 hd hnl hgood.2, bind_ok]
             by_cases heq : num 0 (seg o first.val last.val) =
                 num 0 (seg o f.name_end.val f.value_end.val)
             · simp only [heq, decide_true, ↓reduceIte, hi1, bind_ok]
               obtain ⟨r', hr', hri'⟩ := cont first last true
                 (vs ++ [(seg o f.name_end.val f.value_end.val).map octet])
-                ⟨hab, hb', hd, r ++ [(seg o f.name_end.val f.value_end.val).map octet],
-                  by rw [hvs]; rfl,
+                ⟨hab, hb', hd, hnl, v, r ++ [(seg o f.name_end.val f.value_end.val).map octet],
+                  by rw [hvs]; rfl, hv,
                   by rw [List.all_append, hr, Bool.true_and]; simp [hdec, heq]⟩
               refine ⟨r', hr', ?_⟩
               simpa using hri'
             · simp only [heq, decide_false, Bool.false_eq_true, ↓reduceIte]
               refine ⟨_, rfl, ?_⟩
               rw [hvs]
-              simp only [List.cons_append, lengthOf,
-                decimal_seg o _ _ hab hb' hd, List.all_append, List.all_cons, hdec]
+              simp only [List.cons_append, lengthOf, hv, List.all_append, List.all_cons, hdec]
               have : (some (num 0 (seg o f.name_end.val f.value_end.val)) ==
                   some (num 0 (seg o first.val last.val))) = false := by
                 simp only [beq_eq_false_iff_ne, ne_eq, Option.some.injEq]

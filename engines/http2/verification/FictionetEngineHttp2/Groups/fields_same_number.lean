@@ -33,11 +33,10 @@ def fields.same_number
   (b : (Std.Usize × Std.Usize)) :
   Result Bool
   := do
-  let (i, i1) := a
-  let a0 ← fields.significant octets i i1
-  let (i2, i3) := b
-  let b0 ← fields.significant octets i2 i3
-  fields.same_octets octets a0 i1 b0 i3
+  let (i, i1) := b
+  let b0 ← fields.significant octets i i1
+  let (i2, i3) := a
+  fields.same_octets octets i2 i3 b0 i1
 
 /-- [fictionet_engine_http2::fields::content_length]: loop 0:
     Source: 'engines/http2/src/fields.rs' -/
@@ -68,9 +67,10 @@ def fields.content_length_loop
             fields.content_length_loop octets lengths i i1 seen f.value_end i4
           else ok none
         else
-          let i4 ← i2 + 1#usize
-          fields.content_length_loop octets lengths f.name_end f.value_end true
-            f.value_end i4
+          let i4 ← fields.significant octets f.name_end f.value_end
+          let i5 ← i2 + 1#usize
+          fields.content_length_loop octets lengths i4 f.value_end true
+            f.value_end i5
     else
       let i4 ← i2 + 1#usize
       fields.content_length_loop octets lengths i i1 seen f.value_end i4
