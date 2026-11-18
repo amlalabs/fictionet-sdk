@@ -41,11 +41,49 @@ Scratch scripts (not in the repo):
 - `splice.py TARGET START END FILE`: replace lines [START, END) with a file.
 - `cargo bench -p fictionet-engine-ip --bench engine`: divan with `bench-support`.
 
-No Agent tool was available in rounds 7 and 8, so the brief's forks (A: IPv6
+No Agent tool was available in rounds 7 to 9, so the brief's forks (A: IPv6
 Rust, B: receive proofs, C: send proofs) have not started. `Rel` changed in
-round 8 (6a96621ae6, `HandleFresh`); fork from that commit or later.
+round 9 (f0e1020878: `valid`; 1843f5ef1f: `OutgoingIn` body); fork from
+f0e1020878 or later.
 
-## Round 8 (6a96621ae6): what changed
+## Round 9: what changed
+
+- **c4a334bedd, Fable round-8 findings 1 and 3.** `HandlesKept` has the
+  forward direction: a row a handle names before a step it still names
+  after, unless the step emptied that row (`items[row] = some none`).
+  `refl`, `of_same` and release (`names_kept_remove`, through `Removed`)
+  prove it. `HandlesKept.trans` is removed: the forward clause holds per step
+  and is not transitive across a row a later step reuses; nothing used it.
+  `release_refines`'s refusal side also states that no outstanding delivery
+  carries the handle (`names_none_rows`).
+- **1843f5ef1f, IP-D1 and decision 2 (first half).** `Message.emitIcmp` has
+  no arguments; the four sending transitions keep `IcmpEncoded`,
+  `Emits4/6`/`Fragments4/6`, next hop, history and queue delta.
+  `IcmpMessage.body` (spec): the octets after the 8-octet ICMP header as the
+  message carries them. `emitIcmpNoRoute` refuses with
+  `o.request o.message.body`. `OutgoingIn` says the Rust `data` is that body
+  (true of every kind the engine queues: v4 0, 3, 11, 12; v6 1, 3, 4, 129);
+  `request_of_spec` proves `request_of` is the spec's refused request.
+  `specs/endtoend/Connections.lean:143`: `.emitIcmp _ _` became `.emitIcmp`
+  (one token in the end-to-end lane's file, forced by the Message change).
+- **6f3d721c81, Fable 5 floor (rows).** `Config.Valid.fragments` is
+  `70 ≤ fragmentRows` (RFC 791 3.2, RFC 1122 3.3.2: a 576-octet datagram,
+  556 octets in 8-octet fragments). Rust `config::MIN_FRAGMENT_ROWS = 70`.
+  Witness host engine is `Ip 4 2 70 4`; tests and bench use `F = 128`.
+- **f0e1020878, `sourceFor`.** `Rel.valid` (the configuration is valid;
+  `new_related` takes it, `new_starts` supplies it). `IpRustQueries.lean`:
+  `source_for4_refines`, `source_for6_refines` in the `UpperStep` shape.
+
+## Fable check of round 8: verdicts
+
+| # | Finding | Verdict |
+|---|---|---|
+| 1 | Handle statements met by a handle that names nothing | Confirmed. Part 1 fixed (c4a334bedd): forward direction in `HandlesKept`, proved by every step theorem. Part 2 open, a required conjunct of step 6: `packet4_refines` and `packet6_refines` must state that a queued `.Deliver d h` has `Names s' h h.row.val ∧ s'.delivered.items.val[h.row.val]? = some (some d)`. |
+| 2 | Witness run takes no packet, sends nothing | Confirmed, open. Extend `run` with `packet4` delivering, `take_received` giving `.Deliver d h` with `Names`, `release h = ok (true, _)` (`m.delivered` from `[d]` to `[]`), then `release h = ok (false, _)`. Needs step 6 (`packet4_refines`). |
+| 3 | `release_refines` refusal side says nothing about the spec | Confirmed, fixed (c4a334bedd): the `r = false` side states `∀ k row, (rowsOf ..)[k]? = some row → row ≠ handle.row.val ∨ serialOf s row ≠ handle.serial.val`. With finding 1 part 2, refusal means the handle's delivery was released. |
+| risk | `deliver` refuses at `next_serial = u64::MAX`; `Rel` does not bound it | Open, step 6: `packet4_refines` takes `s.next_serial.val < 2^64 - 1` as the decision-1 run hypothesis (a 64-bit delivery count: about 584,000 years at 1M deliveries/s). Check that it hides no drop the spec forbids: past the limit the engine must refuse with state unchanged (decision 1), stated two-sided. |
+
+## Round 8 (6a96621ae6): what changed (for reference)
 
 - **Delivery handles** are `engine::Handle { row, serial }`. Each delivery
   takes `next_serial` (u64) and the engine counts on; `serials[row]` holds the
@@ -87,10 +125,12 @@ round 8 (6a96621ae6, `HandleFresh`); fork from that commit or later.
 | 2 | Header overstates coverage; `UpperStep`/`LowerStep` unused | Fixed (6a96621ae6): header names the five; four theorems are stated as `UpperStep`; both shapes carry `HandlesKept`. Every new step theorem uses them. |
 | 3 | Delivery handle erased; stale handles | Confirmed (the u32 count wraps) and fixed (6a96621ae6): serial handles, `HandleFresh` in `Rel`, `HandlesKept`, take and release statements as above. |
 | 4 | `stamps4_spec` one-sided | Confirmed, open. `stamps4` only decides whether to copy; the missing theorem is the stamped side: receive-side `stamp4` (writes the received header) equals `stampHeader4`, and send-side `put_options4_spec` equals `wireOptions4` (the WIP `IpRustPutOptions.lean`, moved out of the package in round 8 because the gate refuses a `.lean` file no target builds: it is in git at 532ecbc1a5 and in `engine-ip-scratch/wip/`; `loop1_spec` ends at `done`). Both are leaves of step 4 (`packet4_refines`) and step 5 (`send_refines`); prove them there. |
-| 5 | Spec allows more silent drops (`Fits` premise; one row per table) | Confirmed, open. Plan: in `Config.Valid`, the RFC 791 / RFC 1122 3.3.2 floor (every host reassembles a 576-octet datagram: at least 70 fragment rows, ceil(556 / 8), one slot, and budget for it and its delivery), with `Checks`/`config::valid`/`checks_valid` and the witness host (F >= 70) changed together; plus `packet4_least` (step 4), which shows the engine drops only when nothing fits. No RFC floor exists for transmit rows. |
+| 5 | Spec allows more silent drops (`Fits` premise; one row per table) | Confirmed, open. Plan: in `Config.Valid`, the RFC 791 / RFC 1122 3.3.2 floor (every host reassembles a 576-octet datagram: at least 70 fragment rows, ceil(556 / 8), one slot, and budget for it and its delivery), with `Checks`/`config::valid`/`checks_valid` and the witness host (F >= 70) changed together; plus `packet4_least` (step 4), which shows the engine drops only when nothing fits. No RFC floor exists for transmit rows. Round 9: rows half fixed (6f3d721c81, `70 ≤ fragmentRows`); budget half open (next item 2). |
 | 6 | Path MTU history keeps 548/1232 octets and H rows | Quote length: confirmed and fixed (6a96621ae6), the quote is compared on the kept octets. IPv6 deep upper header: with the quote cut to 1232 like the history, a conforming quote (RFC 4443 2.4(c)) matches exactly as it did on main. Row count: rejected, a capacity choice of the engine spec (owner capacity rule); RFC 1191 / 8201 require no history. |
 
 ## Review findings (GPT-6.2-Astra, `reviews-62b/findings/rebuild-engine-ip.md`)
+
+Re-read in round 9: no new findings since round 8.
 
 | Finding | Verdict | Commit |
 |---|---|---|
@@ -99,47 +139,99 @@ round 8 (6a96621ae6, `HandleFresh`); fork from that commit or later.
 | IP-3 Identification exhaustion tested globally | Confirmed, fixed | 14a8026df2 |
 | IP-4 settings theorems allow refuse-everything | Confirmed, fixed | 6d334c788d |
 | IP-5 history keeps the whole backing buffer | Confirmed, fixed | f7a25bc90d |
-| IP-D1 `emitIcmp` arguments; no-route payload free | Confirmed, open (next first). `emitIcmpNoRoute` has no premise on `payload`, yet the refused `o.request payload` is observable; the Rust refuses with `request_of`, whose payload is the message data (`o.message.data`), not an encoded message. Do decision 2: `Message.emitIcmp` with no arguments; add a spec function for the refusal's payload (the data the Rust gives, or require `IcmpEncoded`, then change `request_of`), prove `request_of` matches; keep `IcmpEncoded`, `Emits4/6`, `Fragments4/6`, next hop, history and queue delta for the sends; fix `IpEchoEncoded.lean:587` and `specs/endtoend/Connections.lean:143` (`.emitIcmp _ _` to `.emitIcmp`; one token in the end-to-end lane's file, say so). | |
-| IP-D2 Identification from a global counter; atomic path exposes `next_id4` | Confirmed, open. Decision 2 asks for unpredictable IDs from the entropy source. Design needed: an entropy input to the sans-I/O engine (a caller-supplied draw per send or a keyed per-tuple generator), non-reuse per tuple for one MDL including retries (the `recent` table already checks this), an independent policy for atomic datagrams (RFC 6864 4.1 permits any), bounded cost, collision versus exhaustion. Spec: the RFC 7739 SHOULD in the engine spec with a named source assumption. | |
-| IP-D3 IPv6 branches refused | Confirmed, open: brief step 2 (fork A). Keep the cases in the theorem; the IPv4 shortest-quote argument does not cover IPv6 errors. | |
-| IP-D4 `BufferLaws.fresh` for every usize; spans; Jumbo bound | `fresh`: confirmed, fixed (6a96621ae6, `n ≤ maxDraft`; each call site's bound is proved with its step). Backing buffer accounting: rejected for received buffers (the caller's packet, held as given; the engine charges what it references, and IP-5 copied the history prefix). 2^62 clock: headroom for `now + 2 * mdl` (mdl < 2^33). Jumbo bound: confirmed, recorded under decision 1 above for step 7. | |
+| IP-D1 `emitIcmp` arguments; no-route payload free | Confirmed. Spec part fixed: `emitIcmp` has no arguments, the refusal's payload is `IcmpMessage.body`, `request_of_spec` | 1843f5ef1f |
+| IP-D1 (rest) refusal implies no admissible choice; failed attempt keeps the message | Open: that is `emit_icmp_refines` (step 7). | |
+| IP-D2 Identification from a global counter; atomic path exposes `next_id4` | Confirmed, open. Design below (next item 1); not implemented. | |
+| IP-D3 IPv6 branches refused | Confirmed, open: step 4 (fork A). | |
+| IP-D4 `BufferLaws.fresh` for every usize; spans; Jumbo bound | `fresh`: confirmed, fixed (6a96621ae6). Backing accounting: rejected for received buffers (see round 8). Jumbo bound: under decision 1, step 10. | |
 
 ## Spec inputs (19 `Message` constructors)
 
-- Rust and a two-sided step theorem (5): `setTtl`, `setHopLimit`,
-  `takeReceived`, `takeTransmitted`, `releaseDelivery`.
-- Rust only (14): `packet4`, `packet6` (IPv6 extension headers, fragments,
+- Rust and a two-sided step theorem (6): `setTtl`, `setHopLimit`,
+  `takeReceived`, `takeTransmitted`, `releaseDelivery`, `sourceFor`.
+- Rust only (13): `packet4`, `packet6` (IPv6 extension headers, fragments,
   Jumbo and Too Big with discovery refused), `linkFailure`, `tick`, `send`
   (IPv6 Jumbo and `sendFragments6` missing), `emitIcmp`
   (`emitIcmp6Fragments` missing), `probe` (stub: returns false),
   `portUnreachable4`, `portUnreachable6`, `maxSizes`, `probeSucceeded`,
-  `sourceFor`, `redirect`, `advise`.
+  `redirect`, `advise`.
 - Neither: none.
+
+## IP-D2 design (decision 2, second half): proposal, not implemented
+
+What RFC 6864 and RFC 7739 ask: a non-atomic IPv4 datagram's ID is not
+reused for its (source, destination, protocol) within one MDL (RFC 6864 4.3,
+a MUST: the spec's `FreshId` and `remember` already state it); IDs SHOULD be
+unpredictable (RFC 7739 5; decision 2: stated as that SHOULD in the engine
+spec, the engine chooses to meet it, a counter must not satisfy it). Atomic
+datagrams (DF set, not fragmented) may carry any ID (RFC 6864 4.1).
+
+1. **Source.** core's `entropy::Stream` (ChaCha20), seeded at construction
+   from a new `config.id_seed : [u8; 32]` that the stack draws from its root
+   stream (one fork per engine). No per-send driver input, so sans-I/O and
+   `step_progress` are unaffected. Two forks: one for non-atomic IDs, one for
+   atomic IDs, so atomic traffic reveals nothing about the non-atomic draws
+   (Astra IP-D2). `next_id4` goes away.
+2. **Allocation.** Draw 16 bits. If the (tuple, ID) is live in `recent`,
+   draw again, at most 8 draws; after that, probe upward from the last draw
+   for an ID free for the tuple (at most 65536 probes). The probe finds a
+   free ID or proves true exhaustion (65536 live IDs for the tuple), and
+   only exhaustion refuses: the refusal side of `send_refines` is then
+   exactly "no fitting FreshId". A retry is a new send and draws again; the
+   `recent` entry expires after one MDL and the ID is free again.
+3. **Cost.** Membership in `recent` for a tuple is a scan of `H` rows today,
+   so a draw costs O(H). The keyed table for routes and paths (deferred to
+   after step 10) gives `recent` a keyed lookup too; until then the cost is
+   bounded by 8 scans plus the rare probe.
+4. **Spec.** `Machine` gains the two stream positions (seed and counter, as
+   `EntropySpec` states a stream). `FreshId` gains `IdDrawn`: the ID is the
+   first draw of the non-atomic stream that is free for the tuple, else the
+   probe's result, and the step advances the stream by the draws used.
+   Unpredictability is a named assumption `IdealIdStream`: the observer sees
+   every packet the engine sends and receives, but not the seed; under the
+   generator's PRF assumption each draw is uniform over 0-65535 and
+   independent of all observed traffic (same shape as DNS's `IdealEntropy`).
+   A counter fails `IdDrawn`.
+5. **Proofs touched.** `send_refines`, `emit_icmp_refines` (step 7) and the
+   witness runs; the `FreshId` users in `IpSpecDone`/`IpProgress` gain the
+   stream in their state.
+
+This choice (an engine-held stream, not DNS's `Input.entropy` draw queue)
+is mine; DNS takes draws as inputs because its port and ID binding live in
+the layers package. Fable or the owner may prefer one shape for both.
 
 ## Next, in order
 
-1. IP-D1 and decision 2's first half (above), then IP-D2's design.
-2. Fable 5's `Config.Valid` reassembly floor.
-3. Rest of step 1: `sourceFor` (add `valid : (conf s.config Q S F H).Valid`
-   to `Rel`, from `checks_valid` in `new_related`), `maxSizes` (needs
-   `known_mtu`/`emtu_s4`/`emtu_s6`/`connected4`/`on_link_to6` against the
-   spec; use `emit_spec`), `advise`, `redirect`, `probeSucceeded`; `Links`
-   lemmas `insert_after` and `move_to_back` keep `LinksOk`/`ChainHolds`
-   (same shape as `remove_chain`). Each as `UpperStep`.
+1. IP-D2 per the design above (Rust, spec `IdDrawn`/`IdealIdStream`, the
+   tests: two tuples, true single-tuple exhaustion).
+2. Fable 5 floor, budget half: the state budget admits the reassembly of a
+   576-octet datagram and its delivery. Define the peak charge from the spec
+   storage functions (`Reassembly.storage` with 70 eight-octet fragments
+   plus the zero record, then the delivery and its `deliver` output), add it
+   to `Config.Valid`, `Checks`, `config::valid`, the host. Pairs with
+   `packet4_least`.
+3. Rest of step 1, each as `UpperStep`: `maxSizes` (needs `known_mtu`,
+   `emtu_s4`, `emtu_s6`, `connected4`, `on_link_to6` against the spec; use
+   `emit_spec`), `advise`, `redirect`, `probeSucceeded`; the `Links` lemmas
+   `insert_after` and `move_to_back` keep `LinksOk`/`ChainHolds`. Put them
+   in `IpRustQueries.lean` next to `sourceFor`.
 4. Step 2 (fork A, no Lean): IPv6 Rust in new files (`walk6.rs`,
    `reassembly6.rs`, Packet Too Big in `pmtu.rs`, Jumbo send,
    `sendFragments6`, `emitIcmp6Fragments`, `probe4/6`, `probeRefused`),
    property tests against the spec functions.
 5. Step 3: `tick_refines` with `tick_least`.
 6. Step 4: `packet4_refines` as `LowerStep` (hypothesis
-   `s.next_serial.val < 2^64 - 1`; prove `HandlesKept` and the new delivery's
-   `HandleFresh`), with `stamp4_spec` (Fable 4) and `packet4_least`.
-7. Step 5: `send_refines` with `put_options4_spec` (Fable 4), `emit_icmp_refines`.
+   `s.next_serial.val < 2^64 - 1`; prove `HandlesKept`, the new delivery's
+   `HandleFresh`, and Fable round-8 finding 1 part 2's at-issue conjunct),
+   with `stamp4_spec` (Fable 4) and `packet4_least`. Then witness run 1
+   (Fable round-8 finding 2).
+7. Step 5: `send_refines` with `put_options4_spec` (Fable 4; WIP in
+   `engine-ip-scratch/wip/IpRustPutOptions.lean`), `emit_icmp_refines`
+   (IP-D1 rest).
 8. Step 6: IPv6 proofs.
 9. Step 7 under decision 1: `supports`, input domain (usize lengths, clock
    and serial below 2^64), `Obligations`, `Machines.Refines`, `Starts`, the
    horizon.
-Witness runs 1 to 4 of the brief come with steps 3 to 5.
 
 ## Lean notes
 
@@ -159,16 +251,14 @@ Witness runs 1 to 4 of the brief come with steps 3 to 5.
 
 ## Open
 
-- Gate, round 8 (`gate-r8b.log`, record
-  `engine-ip-target/verify-runs/1795031335495075017.json`, this worktree):
-  `engines/ip/verification`, `engines/link/ip-verification`,
-  `engines/udp/verification`, `engines/dhcp/udp-verification` and
-  `engines/dns/verification/layers` build. `specs/endtoend` fails in
-  `ControlRun.lean:36` and `:55` (positional `forgetDelivery`, approved
-  decision 3) and `:69` (`Transition.send4` now records through
-  `Machine.record`, 0437cac95b). End-to-end lane; not edited here. The first
-  round-8 run failed only because the WIP `IpRustPutOptions.lean` was in the
-  package; it was moved out.
-- Keyed table for routes and paths, item sizes, engine in place,
-  benchmarks: after step 7.
-- Strict lints: `rebuild/lints` not in main as of eaa84bddbf.
+- Gate, round 9 (`engine-ip-scratch/gate-r9.log`, record
+  `engine-ip-target/verify-runs/1795033225809724401.json`, this worktree at
+  f0e1020878): the IP package and the packages that use it build;
+  `specs/endtoend` fails in `ControlRun.lean:36`, `:55`, `:69` and
+  `HttpPhysical.lean:68` (maximum recursion at `ip_send`; the same error is
+  in the round-8 log `gate-r8b.log`, unlisted then). All four are the
+  end-to-end lane's; not edited here. `Connections.lean` (the one-token
+  `emitIcmp` edit) builds.
+- Keyed table for routes, paths and `recent`, item sizes, engine in place,
+  benchmarks: after step 9.
+- Strict lints: `rebuild/lints` not in main as of 64c137f81d.
