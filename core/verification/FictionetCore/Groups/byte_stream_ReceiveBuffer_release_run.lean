@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.byte_stream_WORD_BITS
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer
 public import FictionetCore.Groups.byte_stream_bits
-public import FictionetCore.Groups.byte_stream_chunk
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,55 +25,52 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::release_run]: loop body 0:
-    Source: 'core/src/byte_stream.rs' -/
-@[rust_loop_body]
-def byte_stream.ReceiveBuffer.release_run_loop.body
-  {N : Std.Usize} {WORDS : Std.Usize} (start : Std.Usize) (len : Std.Usize)
-  (self : byte_stream.ReceiveBuffer N WORDS) (k : Std.Usize) :
-  Result (ControlFlow ((byte_stream.ReceiveBuffer N WORDS) × Std.Usize)
-    (byte_stream.ReceiveBuffer N WORDS))
-  := do
-  if k < len
-  then
-    let «at» ← start + k
-    let i ← len - k
-    let n ← byte_stream.chunk «at» i
-    let i1 ← «at» % byte_stream.WORD_BITS
-    let i2 ← byte_stream.bits i1 n
-    let i3 ← lift (~~~ i2)
-    let i4 ← «at» / byte_stream.WORD_BITS
-    let i5 ← Array.index_usize self.held i4
-    let i6 ← lift (i5 &&& i3)
-    let a ← Array.update self.held i4 i6
-    let k1 ← k + n
-    ok (cont ({ self with held := a }, k1))
-  else ok (done self)
-
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::release_run]: loop 0:
-    Source: 'core/src/byte_stream.rs' -/
-@[rust_loop]
-def byte_stream.ReceiveBuffer.release_run_loop
-  {N : Std.Usize} {WORDS : Std.Usize}
-  (self : byte_stream.ReceiveBuffer N WORDS) (start : Std.Usize)
-  (len : Std.Usize) (k : Std.Usize) :
-  Result (byte_stream.ReceiveBuffer N WORDS)
-  := do
-  loop
-    (fun (self1, k1) => byte_stream.ReceiveBuffer.release_run_loop.body start
-      len self1 k1)
-    (self, k)
-
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::release_run]:
     Source: 'core/src/byte_stream.rs' -/
-@[reducible]
 def byte_stream.ReceiveBuffer.release_run
   {N : Std.Usize} {WORDS : Std.Usize}
   (self : byte_stream.ReceiveBuffer N WORDS) (start : Std.Usize)
   (len : Std.Usize) :
   Result (byte_stream.ReceiveBuffer N WORDS)
   := do
-  byte_stream.ReceiveBuffer.release_run_loop self start len 0#usize
+  if len > 0#usize
+  then
+    let «end» ← start + len
+    let first ← start / byte_stream.WORD_BITS
+    let i ← «end» - 1#usize
+    let last ← i / byte_stream.WORD_BITS
+    let lo ← start % byte_stream.WORD_BITS
+    if first = last
+    then
+      let i1 ← byte_stream.bits lo len
+      let i2 ← lift (~~~ i1)
+      let i3 ← Array.index_usize self.held first
+      let i4 ← lift (i3 &&& i2)
+      let a ← Array.update self.held first i4
+      ok { self with held := a }
+    else
+      let i1 ← byte_stream.WORD_BITS - lo
+      let i2 ← byte_stream.bits lo i1
+      let i3 ← lift (~~~ i2)
+      let i4 ← Array.index_usize self.held first
+      let i5 ← lift (i4 &&& i3)
+      let a ← Array.update self.held first i5
+      let i6 ← first + 1#usize
+      let (s, index_mut_back) ←
+        core.array.Array.index_mut (core.ops.index.IndexMutSlice
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U64)) a
+          { start := i6, «end» := last }
+      let s1 ← core.slice.Slice.fill core.clone.CloneU64 s 0#u64
+      let i7 ← last * byte_stream.WORD_BITS
+      let i8 ← «end» - i7
+      let i9 ← byte_stream.bits 0#usize i8
+      let i10 ← lift (~~~ i9)
+      let a1 := index_mut_back s1
+      let i11 ← Array.index_usize a1 last
+      let i12 ← lift (i11 &&& i10)
+      let a2 ← Array.update a1 last i12
+      ok { self with held := a2 }
+  else ok self
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::skip]:
     Source: 'core/src/byte_stream.rs'
