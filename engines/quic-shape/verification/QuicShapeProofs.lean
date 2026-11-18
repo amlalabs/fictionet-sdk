@@ -264,9 +264,9 @@ def Walked (r s : Summary) (count : Nat) : Prop :=
     r.eliciting = s.eliciting ∧ r.stream_bytes = s.stream_bytes ∧ r.lost = s.lost ∧
     r.ranges = s.ranges
 
-theorem slot_spec (s : PacketSpace) (hr : Ring s) (number : U64)
+private theorem slot_value (s : PacketSpace) (hr : Ring s) (number : U64)
     (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val) :
-    s.slot number ⦃ row => row.val < 128 ⦄ := by
+    s.slot number ⦃ row => row.val = (s.head.val + (number.val - s.base.val)) % 128 ⦄ := by
   obtain ⟨h1, h2, h3, h4⟩ := hr
   unfold PacketSpace.slot
   simp only [SENT_SLOTS]
@@ -277,6 +277,14 @@ theorem slot_spec (s : PacketSpace) (hr : Ring s) (number : U64)
     simp only [UScalar.cast_val_eq, UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> simp only [h] <;> omega
   step*
+
+theorem slot_spec (s : PacketSpace) (hr : Ring s) (number : U64)
+    (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val) :
+    s.slot number ⦃ row => row.val < 128 ⦄ := by
+  apply WP.spec_mono (slot_value s hr number lo hi)
+  intro row index
+  rw [index]
+  exact Nat.mod_lt _ (by decide)
 
 attribute [step] slot_spec
 
@@ -306,6 +314,32 @@ theorem acknowledge_spec (s : PacketSpace) (hr : Ring s) (number : U64) (summary
     simp_all [SameShape, Walked]
 
 attribute [step] acknowledge_spec
+
+/-- An ACK of a retained lost packet marks its verdict while preserving its
+STREAM range and FIN. Its bytes have already left flight accounting. -/
+theorem acknowledge_after_loss_spec (s : PacketSpace) (summary : Summary) (number : U64)
+    (ring : Ring s) (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val)
+    (lost : s.sent_outstanding.val[(s.head.val + (number.val - s.base.val)) % 128]? = some false)
+    (visitedFits : summary.visited.val < U64.max) :
+    s.acknowledge number summary ⦃ r =>
+      ∃ row : Usize, row.val = (s.head.val + (number.val - s.base.val)) % 128 ∧
+        r.1 = { s with sent_acknowledged := s.sent_acknowledged.set row true } ∧
+        r.2.acked = summary.acked ∧ r.2.visited.val = summary.visited.val + 1 ⦄ := by
+  unfold PacketSpace.acknowledge
+  step with slot_value s ring number lo hi as ⟨row, index⟩
+  have within : row.val < 128 := index ▸ Nat.mod_lt _ (by decide)
+  step as ⟨outstanding, read⟩
+  have noFlight : outstanding = false := by
+    apply Option.some.inj
+    rw [read, ← List.getElem?_eq_getElem (by simpa using within), index]
+    exact lost
+  split
+  · rename_i inFlight
+    simp [noFlight] at inFlight
+  · simp only [bind_ok]
+    step as ⟨verdict, recorded⟩
+    step as ⟨visited, incremented⟩
+    exact ⟨row, index, by rw [recorded], incremented⟩
 
 theorem mark_range_loop_spec (s : PacketSpace) (hr : Ring s) (summary : Summary)
     (number top : U64) (lo : s.base.val ≤ number.val) (hi : top.val < s.base.val + s.len.val)
@@ -1363,6 +1397,7 @@ end Stand
 #print axioms packet_number_octets_spec
 #print axioms record_packet_spec
 #print axioms record_sent_spec
+#print axioms acknowledge_after_loss_spec
 #print axioms mark_range_spec
 #print axioms read_varint_spec
 #print axioms read_ranges_spec
