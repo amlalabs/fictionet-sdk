@@ -1,0 +1,405 @@
+//! Properties of the client: what each spec transition requires of its
+//! outputs and state, checked on whole exchanges and on random schedules.
+
+use super::*;
+use std::rc::Rc;
+use std::vec::Vec;
+
+#[derive(Clone, Debug)]
+struct Buf(Rc<[u8]>);
+
+impl AsRef<[u8]> for Buf {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+/// Entropy from a seed: a mixing function of the seed and the index.
+struct Mix(u64);
+
+fn mix(mut x: u64) -> u64 {
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+    x ^ (x >> 33)
+}
+
+impl Entropy for Mix {
+    fn word(&self, index: u64) -> u32 {
+        mix(self.0 ^ index) as u32
+    }
+    fn bounded(&self, index: u64, upper: u64) -> u64 {
+        mix(self.0.wrapping_add(index).wrapping_mul(3)) % (upper + 1)
+    }
+}
+
+const HW: [u8; 6] = [2, 0, 0, 0, 0, 1];
+const SERVER: u32 = 0xc000_0201;
+const ADDRESS: u32 = 0xc000_020a;
+
+fn config() -> ClientConfig {
+    ClientConfig {
+        htype: 1,
+        hw_addr: HW.to_vec(),
+        client_id: None,
+        prl: Some(std::vec![1, 3, 6, 51, 58]),
+        vendor_class: None,
+        requested_ip: None,
+        requested_lease: None,
+        known_server: None,
+        maximum_size: 1500,
+        can_receive_unconfigured_unicast: false,
+        fallback: std::vec![
+            Parameter {
+                code: 23,
+                value: Value::U8(64),
+            },
+            Parameter {
+                code: 26,
+                value: Value::U16(1500),
+            },
+        ],
+        recognized_vendors: Vec::new(),
+        acceptable_servers: None,
+        required_offer_parameters: Vec::new(),
+        minimum_offer_lease: Duration::Seconds(0),
+        collect_milliseconds: 0,
+        request_attempts: 4,
+        reboot_fallback: true,
+        transaction_identifiers: XidPolicy::Random,
+        retransmission_identifiers: XidPolicy::Reuse,
+    }
+}
+
+type C = Client<Buf, 4, 16>;
+
+fn client() -> C {
+    match C::new(config()) {
+        Some(c) => c,
+        None => panic!("the test configuration is sound"),
+    }
+}
+
+/// A server message: header fields, then options as (code, value).
+fn server_message(kind: u8, xid: u32, yiaddr: u32, options: &[(u8, &[u8])]) -> Received<Buf> {
+    let mut bytes = std::vec![0u8; dhcp::MIN_MESSAGE];
+    bytes[0] = 2;
+    bytes[1] = 1;
+    bytes[2] = 6;
+    bytes[4..8].copy_from_slice(&xid.to_be_bytes());
+    bytes[16..20].copy_from_slice(&yiaddr.to_be_bytes());
+    bytes[28..34].copy_from_slice(&HW);
+    bytes[dhcp::OPTIONS_AT..dhcp::MIN_MESSAGE].copy_from_slice(&[99, 130, 83, 99]);
+    bytes.extend_from_slice(&[53, 1, kind]);
+    for (code, value) in options {
+        bytes.push(*code);
+        bytes.push(value.len() as u8);
+        bytes.extend_from_slice(value);
+    }
+    bytes.push(255);
+    let reading = match dhcp::decode(&bytes) {
+        Ok(m) => m,
+        Err(e) => panic!("the test message does not decode: {e:?}"),
+    };
+    Received {
+        payload: Buf(Rc::from(bytes)),
+        reading,
+    }
+}
+
+fn lease_options(lease: u32) -> Vec<(u8, Vec<u8>)> {
+    std::vec![
+        (54, SERVER.to_be_bytes().to_vec()),
+        (51, lease.to_be_bytes().to_vec()),
+        (1, std::vec![255, 255, 255, 0]),
+        (3, std::vec![192, 0, 2, 1]),
+    ]
+}
+
+fn message(kind: u8, xid: u32, options: &[(u8, Vec<u8>)]) -> Received<Buf> {
+    let borrowed: Vec<(u8, &[u8])> = options.iter().map(|(c, v)| (*c, v.as_slice())).collect();
+    server_message(kind, xid, ADDRESS, &borrowed)
+}
+
+fn drain_all(c: &mut C, e: &Mix) -> Vec<Output<Buf>> {
+    let mut out = Vec::new();
+    while let Some(o) = c.drain(e) {
+        out.push(o);
+    }
+    out
+}
+
+fn sends(outputs: &[Output<Buf>]) -> Vec<Send> {
+    outputs
+        .iter()
+        .filter_map(|o| match o {
+            Output::Send(s) => Some(*s),
+            _ => None,
+        })
+        .collect()
+}
+
+/// After every public call no timer is due, unless the due timer waits
+/// for output room (`ClientPump` ends only in `done` or `full`).
+fn pump_final(c: &C) -> bool {
+    match c.timer() {
+        None => true,
+        Some(Timer::Expire | Timer::CandidateExpire | Timer::Rebind | Timer::Renew) => false,
+        Some(_) => !c.output_room(),
+    }
+}
+
+/// Boot, discover, take the offer, request, acknowledge and check: the
+/// client ends bound to `ADDRESS` with a lease of `lease` seconds.
+fn bind(c: &mut C, e: &Mix, lease: u32) -> Vec<Output<Buf>> {
+    assert_eq!(c.command(e, Command::Boot(None)), Answer::Consumed);
+    assert!(c.tick(e, 10_000));
+    let discover = sends(&drain_all(c, e));
+    assert_eq!(discover.len(), 1);
+    assert_eq!(discover[0].kind, SendType::Discover);
+    let xid = discover[0].xid;
+    assert!(
+        c.receive(e, message(2, xid, &lease_options(lease)))
+            .is_none()
+    );
+    let request = sends(&drain_all(c, e));
+    assert_eq!(request.len(), 1);
+    assert_eq!(request[0].kind, SendType::Request);
+    assert_eq!(request[0].server_id, Some(SERVER));
+    assert_eq!(request[0].requested_ip, Some(ADDRESS));
+    assert!(
+        c.receive(e, message(5, xid, &lease_options(lease)))
+            .is_none()
+    );
+    let check = drain_all(c, e);
+    assert!(matches!(check[..], [Output::CheckAddress(a)] if a == ADDRESS));
+    assert!(c.probe(e, ADDRESS, ProbeResult::Clear));
+    drain_all(c, e)
+}
+
+#[test]
+fn a_full_exchange_binds_and_announces_the_offered_address() {
+    let e = Mix(7);
+    let mut c = client();
+    let outputs = bind(&mut c, &e, 3600);
+    assert_eq!(c.phase(), Phase::Bound);
+    assert_eq!(c.address(), Some(ADDRESS));
+    assert!(
+        matches!(outputs[0], Output::Notice(Notice::Initialized(ref cfg)) if cfg.address == ADDRESS)
+    );
+    assert!(matches!(outputs[1], Output::AnnounceAddress(a) if a == ADDRESS));
+    let Some(l) = &c.lease else {
+        panic!("bound without a lease")
+    };
+    // RFC 2131 section 4.4.5: T1 before T2 before expiry.
+    assert!(lt_t(l.t1, l.t2) && lt_t(l.t2, l.expires));
+    // The subnet broadcast address is derived from the mask (RFC 1122 3.3.6).
+    assert_eq!(l.configuration.broadcast, Some(ADDRESS | 0xff));
+    // The message's router covers no fallback; both fallbacks stay.
+    assert!(!l.configuration.covered.has(23) && !l.configuration.covered.has(26));
+    assert!(pump_final(&c));
+}
+
+#[test]
+fn renewal_rebinding_and_expiry_follow_the_lease() {
+    let e = Mix(11);
+    let mut c = client();
+    bind(&mut c, &e, 1000);
+    let Some(l) = &c.lease else {
+        panic!("bound without a lease")
+    };
+    let (t1, t2, ends) = (l.t1.unwrap(), l.t2.unwrap(), l.expires.unwrap());
+    assert!(c.tick(&e, t1 - c.now));
+    let renew = sends(&drain_all(&mut c, &e));
+    assert_eq!(c.phase(), Phase::Renewing);
+    assert_eq!(renew.len(), 1);
+    // RFC 2131 section 4.4.5: RENEWING is unicast to the server from the address.
+    assert_eq!((renew[0].destination, renew[0].ciaddr), (SERVER, ADDRESS));
+    assert!(c.tick(&e, t2 - c.now));
+    let rebind = sends(&drain_all(&mut c, &e));
+    assert_eq!(c.phase(), Phase::Rebinding);
+    assert!(
+        rebind
+            .iter()
+            .all(|s| s.destination == BROADCAST && s.link_broadcast)
+    );
+    assert!(c.tick(&e, ends - c.now));
+    let last = drain_all(&mut c, &e);
+    assert!(
+        last.iter()
+            .any(|o| matches!(o, Output::Notice(Notice::StopAddress(a)) if *a == ADDRESS))
+    );
+    assert_eq!(c.address(), None);
+    assert_eq!(c.phase(), Phase::Init);
+    assert!(pump_final(&c));
+}
+
+#[test]
+fn replies_for_another_transaction_or_client_change_nothing() {
+    let e = Mix(3);
+    let mut c = client();
+    assert_eq!(c.command(&e, Command::Boot(None)), Answer::Consumed);
+    assert!(c.tick(&e, 10_000));
+    let xid = sends(&drain_all(&mut c, &e))[0].xid;
+    let wrong_xid = message(2, xid ^ 1, &lease_options(60));
+    assert!(c.receive(&e, wrong_xid).is_none());
+    let mut other = lease_options(60);
+    // RFC 6842 section 3: an identifier that is not ours is discarded.
+    other.push((61, std::vec![1, 9, 9, 9, 9, 9, 9]));
+    assert!(c.receive(&e, message(2, xid, &other)).is_none());
+    assert_eq!(c.offer_count, 0);
+    assert_eq!(c.queued(), 0);
+    assert_eq!(c.phase(), Phase::Selecting);
+}
+
+#[test]
+fn a_conflict_declines_and_waits_ten_seconds() {
+    let e = Mix(5);
+    let mut c = client();
+    assert_eq!(c.command(&e, Command::Boot(None)), Answer::Consumed);
+    assert!(c.tick(&e, 10_000));
+    let xid = sends(&drain_all(&mut c, &e))[0].xid;
+    assert!(
+        c.receive(&e, message(2, xid, &lease_options(600)))
+            .is_none()
+    );
+    drain_all(&mut c, &e);
+    assert!(
+        c.receive(&e, message(5, xid, &lease_options(600)))
+            .is_none()
+    );
+    drain_all(&mut c, &e);
+    let now = c.now;
+    assert!(c.probe(&e, ADDRESS, ProbeResult::InUse));
+    let decline = sends(&drain_all(&mut c, &e));
+    assert_eq!(decline.len(), 1);
+    assert_eq!(decline[0].kind, SendType::Decline);
+    assert_eq!(decline[0].requested_ip, Some(ADDRESS));
+    assert_eq!(decline[0].server_id, Some(SERVER));
+    assert_eq!(c.phase(), Phase::Init);
+    // RFC 2131 section 3.1 step 5: at least ten seconds before restarting.
+    assert!(c.next_at.unwrap() >= now + 10_000);
+}
+
+#[test]
+fn a_nak_while_requesting_restarts_discovery() {
+    let e = Mix(9);
+    let mut c = client();
+    assert_eq!(c.command(&e, Command::Boot(None)), Answer::Consumed);
+    assert!(c.tick(&e, 10_000));
+    let xid = sends(&drain_all(&mut c, &e))[0].xid;
+    assert!(
+        c.receive(&e, message(2, xid, &lease_options(600)))
+            .is_none()
+    );
+    drain_all(&mut c, &e);
+    assert!(
+        c.receive(&e, message(6, xid, &[(54, SERVER.to_be_bytes().to_vec())]))
+            .is_none()
+    );
+    assert_eq!(c.phase(), Phase::Init);
+    assert!(c.chosen.is_none() && c.candidate.is_none() && c.offer_count == 0);
+}
+
+#[test]
+fn inform_before_discover_omits_lease_time_codes() {
+    let e = Mix(13);
+    let mut c = client();
+    assert_eq!(c.command(&e, Command::Inform(ADDRESS)), Answer::Consumed);
+    let inform = sends(&drain_all(&mut c, &e));
+    assert_eq!(inform.len(), 1);
+    assert_eq!(inform[0].kind, SendType::Inform);
+    assert_eq!(inform[0].prl, Prl::Filtered);
+    let filtered = c.prl_filtered.as_ref().unwrap();
+    assert!(!filtered.iter().any(|x| matches!(x, 51 | 58 | 59)));
+    // An unanswered INFORM ends with defaults after a minute (RFC 2131 4.4.3).
+    assert!(c.tick(&e, 60_000));
+    let last = drain_all(&mut c, &e);
+    assert!(last.iter().any(|o| matches!(
+        o,
+        Output::Notice(Notice::DefaultsForInform(cfg)) if cfg.address == ADDRESS
+    )));
+    assert_eq!(c.phase(), Phase::Informed);
+}
+
+#[test]
+fn values_follow_the_option_rules() {
+    assert!(valid(1, &[255, 255, 255, 0]) && !valid(1, &[255, 255, 255]));
+    assert!(valid(19, &[1]) && !valid(19, &[2]));
+    assert!(valid(26, &[5, 220]) && !valid(26, &[0, 67]));
+    assert!(valid(12, b"host-1.example\0\0") && !valid(12, b"a_b"));
+    assert!(!valid(33, &[0, 0, 0, 0, 10, 0, 0, 1]) && valid(33, &[10, 0, 0, 0, 10, 0, 0, 1]));
+    assert!(valid(25, &[0, 68, 1, 0]) && !valid(25, &[1, 0, 0, 68]));
+    assert!(valid(47, b"scope.example") && !valid(47, b"a..b"));
+    assert!(!valid(54, &[1, 2, 3, 4]) && !valid(0, &[]) && !valid(255, &[]));
+    assert!(valid(200, &[]) && !valid(100, &[1]));
+}
+
+#[test]
+fn configuration_codes_match_the_bitset() {
+    for code in 0..=255u8 {
+        assert_eq!(
+            CONFIGURATION.has(code),
+            configuration_code(code),
+            "code {code}"
+        );
+    }
+}
+
+/// Random schedules: the queue never passes its bound, the offer table
+/// never passes its bound, every call ends with the pump done or full,
+/// and an expired lease is never in use.
+#[test]
+fn random_schedules_keep_the_bounds() {
+    for seed in 0..200u64 {
+        let e = Mix(seed);
+        let mut c = client();
+        let mut xid = 0u32;
+        let mut state = mix(seed);
+        for _ in 0..300 {
+            state = mix(state);
+            match state % 9 {
+                0 => {
+                    let _ = c.command(&e, Command::Boot(None));
+                }
+                1 | 2 => {
+                    assert!(c.tick(&e, mix(state) % 40_000));
+                }
+                3 => {
+                    let kind = [2u8, 5, 6][(state / 9 % 3) as usize];
+                    let lease = (mix(state) % 200) as u32 + 1;
+                    let _ = c.receive(&e, message(kind, xid, &lease_options(lease)));
+                }
+                4 => {
+                    let result = if state % 2 == 0 {
+                        ProbeResult::Clear
+                    } else {
+                        ProbeResult::InUse
+                    };
+                    let _ = c.probe(&e, ADDRESS, result);
+                }
+                5 => {
+                    let _ = c.command(&e, Command::RenewEarly);
+                }
+                6 => {
+                    if let Some(Output::Send(s)) = c.drain(&e) {
+                        xid = s.xid;
+                    }
+                }
+                7 => {
+                    let _ = c.command(&e, Command::Release);
+                }
+                _ => {
+                    let _ = c.command(&e, Command::NetworkChanged);
+                }
+            }
+            assert!(c.queued() <= 16);
+            assert!(c.offer_count <= 4);
+            assert!(pump_final(&c), "seed {seed}");
+            if let Some(l) = &c.lease {
+                assert!(!reached(c.now, l.expires), "seed {seed}");
+            }
+        }
+    }
+}

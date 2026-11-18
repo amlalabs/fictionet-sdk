@@ -840,6 +840,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-dhcp"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-proto-dhcp",
+]
+
+[[package]]
 name = "fictionet-engine-http1"
 version = "0.1.0"
 dependencies = [
