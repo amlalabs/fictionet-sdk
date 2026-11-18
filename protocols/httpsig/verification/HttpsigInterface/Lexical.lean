@@ -89,34 +89,52 @@ theorem byte_from_drop (input : Slice U8) (pos : Usize) :
     sf.byte input pos = .ok ((input.val.drop pos.val).head?.getD 0#u8) := by
   rw [byte_at, List.head?_eq_getElem?, List.getElem?_drop, Nat.add_zero]
 
-/-- The induction follows the remaining input. A matching byte advances to the
-    next position. At end of input the sentinel exits the loop. -/
-private theorem scan_suffix
-    (test : Char → Bool) (check : U8 → Result Bool) (loop : Usize → Result Usize)
-    (input : Slice U8) (used : Usize)
-    (classify : ∀ c, check c = .ok (test (charOf c)))
+/-- One charge per loop guard, including the stopping guard at a delimiter
+    or at end of input. Each continuing guard consumes exactly one octet. -/
+def prefixScanWork (test : Char → Bool) : List U8 → Nat
+  | [] => 1
+  | c :: rest => if test (charOf c) then 1 + prefixScanWork test rest else 1
+
+/-- The endpoint, remaining input, and cost of one complete prefix scan. -/
+def PrefixScan (input : Slice U8) (test : Char → Bool) (pos : Usize) (suffix : List U8)
+    (result : Result Usize) : Prop :=
+  ∃ stop, result = .ok stop ∧
+    stop.val = pos.val + (StructuredFields.takeWhile test (suffix.map charOf)).1.length ∧
+    (input.val.drop stop.val).map charOf = (StructuredFields.takeWhile test (suffix.map charOf)).2 ∧
+    prefixScanWork test suffix = stop.val - pos.val + 1 ∧
+    prefixScanWork test suffix ≤ suffix.length + 1
+
+/-- A translated prefix loop returns the RFC prefix endpoint and suffix.
+    Its metered execution performs one test per consumed byte and one
+    stopping test. The proof follows the translated loop equation. -/
+theorem scan_prefix_with_work
+    (test : Char → Bool) (loop : Usize → Result Usize) (input : Slice U8)
     (endStops : test (charOf 0#u8) = false)
     (step : ∀ pos, loop pos = (do
-      let c ← sf.Reader.peek ⟨pos, used⟩ input
-      let matched ← check c
-      if matched then let next ← pos + 1#usize; loop next else .ok pos))
+      let c ← sf.byte input pos
+      if test (charOf c) then let next ← pos + 1#usize; loop next else .ok pos))
     (suffix : List U8) :
-    ∀ pos, input.val.drop pos.val = suffix →
-      ∃ stop, loop pos = .ok stop ∧
-        stop.val = pos.val + (StructuredFields.takeWhile test (suffix.map charOf)).1.length := by
+    ∀ pos, input.val.drop pos.val = suffix → PrefixScan input test pos suffix (loop pos) := by
   induction suffix with
   | nil =>
     intro pos dropEq
+    unfold PrefixScan
     rw [step pos]
-    simp [sf.Reader.peek, byte_from_drop, dropEq, classify, endStops,
-      bind_ok, StructuredFields.takeWhile]
+    refine ⟨pos, ?_, rfl, ?_, by simp [prefixScanWork], by simp [prefixScanWork]⟩
+    · simp [byte_from_drop, dropEq, endStops, bind_ok]
+    · rw [dropEq]
+      rfl
   | cons c rest ih =>
     intro pos dropEq
+    unfold PrefixScan
     rw [step pos]
-    simp only [sf.Reader.peek, byte_from_drop, dropEq, List.head?_cons, Option.getD_some,
-      bind_ok, classify, List.map_cons, StructuredFields.takeWhile]
+    simp only [byte_from_drop, dropEq, List.head?_cons, Option.getD_some,
+      bind_ok, List.map_cons, StructuredFields.takeWhile, prefixScanWork]
     cases matched : test (charOf c) with
-    | false => simp
+    | false =>
+      refine ⟨pos, rfl, rfl, ?_, by simp, by simp⟩
+      rw [dropEq]
+      rfl
     | true =>
       have bound : pos.val < input.val.length := by
         by_contra! empty
@@ -128,9 +146,64 @@ private theorem scan_suffix
       have dropNext : input.val.drop next.val = rest := by
         rw [nextVal]
         exact (List.cons.inj ((List.drop_eq_getElem_cons bound).symm.trans dropEq)).2
-      obtain ⟨stop, run, stopVal⟩ := ih next dropNext
-      simp [inc, bind_ok, run, stopVal, nextVal, Nat.add_assoc, Nat.add_comm]
-      omega
+      obtain ⟨stop, run, stopVal, tail, count, work⟩ := ih next dropNext
+      refine ⟨stop, by simp [inc, bind_ok, run], ?_, ?_, ?_, ?_⟩
+      · change stop.val = pos.val + ((StructuredFields.takeWhile test (rest.map charOf)).1.length + 1)
+        omega
+      · simpa using tail
+      · change 1 + prefixScanWork test rest = stop.val - pos.val + 1
+        omega
+      · change 1 + prefixScanWork test rest ≤ rest.length + 1 + 1
+        omega
+
+private theorem scan_suffix
+    (test : Char → Bool) (check : U8 → Result Bool) (loop : Usize → Result Usize)
+    (input : Slice U8) (used : Usize)
+    (classify : ∀ c, check c = .ok (test (charOf c)))
+    (endStops : test (charOf 0#u8) = false)
+    (step : ∀ pos, loop pos = (do
+      let c ← sf.Reader.peek ⟨pos, used⟩ input
+      let matched ← check c
+      if matched then let next ← pos + 1#usize; loop next else .ok pos))
+    (suffix : List U8) (pos : Usize) (dropEq : input.val.drop pos.val = suffix) :
+    PrefixScan input test pos suffix (loop pos) := by
+  have equation (cursor : Usize) := step cursor
+  simp only [sf.Reader.peek, classify, bind_ok] at equation
+  exact scan_prefix_with_work test loop input endStops equation suffix pos dropEq
+
+theorem key_loop_work (input : Slice U8) (reader : sf.Reader) :
+    PrefixScan input StructuredFields.keyChar reader.at (input.val.drop reader.at.val)
+      (sf.Reader.key_loop reader.at reader.used input) :=
+  scan_suffix _ sf.key_char (fun pos => sf.Reader.key_loop pos reader.used input)
+    input reader.used (fun c => (word_classifiers c).2.1) (by decide)
+    (fun pos => by rw [sf.Reader.key_loop]) _ reader.at rfl
+
+theorem token_loop_work (input : Slice U8) (reader : sf.Reader) :
+    PrefixScan input StructuredFields.tokenChar reader.at (input.val.drop reader.at.val)
+      (sf.Reader.token_loop reader.at reader.used input) :=
+  scan_suffix _ sf.token_char (fun pos => sf.Reader.token_loop pos reader.used input)
+    input reader.used (fun c => (word_classifiers c).2.2.2) (by decide)
+    (fun pos => by rw [sf.Reader.token_loop]) _ reader.at rfl
+
+/-- A charge for each loop visit, following the scanner's translated guard
+    and body. Continuing visits must consume input. A stopping visit may
+    leave the cursor in place or advance it before returning. -/
+inductive ScanWork {State : Type} (step : Usize → State → Result (Option (Usize × State)))
+    (stop : Usize) : Usize → State → Nat → Prop where
+  | done {pos : Usize} {state : State}
+      (halt : step pos state = .ok none) (forward : pos.val ≤ stop.val) :
+    ScanWork step stop pos state 1
+  | more {pos next : Usize} {state state' : State} {work : Nat}
+      (resume : step pos state = .ok (some (next, state')))
+      (forward : pos.val < next.val) (rest : ScanWork step stop next state' work) :
+    ScanWork step stop pos state (work + 1)
+
+theorem scan_work_bound {State : Type} {step : Usize → State → Result (Option (Usize × State))}
+    {stop pos : Usize} {state : State} {work : Nat}
+    (run : ScanWork step stop pos state work) : pos.val ≤ stop.val ∧ work ≤ stop.val - pos.val + 1 := by
+  induction run with
+  | done _ forward => omega
+  | more _ forward _ ih => obtain ⟨_, _⟩ := ih; omega
 
 /-- The Rust transition returns exactly the slice extent prescribed by the
     RFC recognizer. A rejected word leaves the reader untouched. -/
@@ -184,9 +257,10 @@ theorem key_refines (reader : sf.Reader) (input : Slice U8) :
     (by decide)
     (by intro c h; simp [StructuredFields.keyChar, h]) ?_
   intro suffix eq
-  exact scan_suffix _ sf.key_char (fun pos => sf.Reader.key_loop pos reader.used input)
-    input reader.used (fun c => (word_classifiers c).2.1) (by decide)
-    (fun pos => by rw [sf.Reader.key_loop]) suffix reader.at eq
+  have scan := key_loop_work input reader
+  rw [eq] at scan
+  obtain ⟨stop, run, position, _, _, _⟩ := scan
+  exact ⟨stop, run, position⟩
 
 /-- Tokens accepted by the translated reader are exactly the RFC Token prefixes. -/
 theorem token_refines (reader : sf.Reader) (input : Slice U8) :
@@ -203,9 +277,10 @@ theorem token_refines (reader : sf.Reader) (input : Slice U8) :
       · simp [StructuredFields.tokenChar, alpha]
       · decide) ?_
   intro suffix eq
-  exact scan_suffix _ sf.token_char (fun pos => sf.Reader.token_loop pos reader.used input)
-    input reader.used (fun c => (word_classifiers c).2.2.2) (by decide)
-    (fun pos => by rw [sf.Reader.token_loop]) suffix reader.at eq
+  have scan := token_loop_work input reader
+  rw [eq] at scan
+  obtain ⟨stop, run, position, _, _, _⟩ := scan
+  exact ⟨stop, run, position⟩
 
 /-- A successfully recognized word and its suffix reconstruct the original input. -/
 theorem word_parts (start rest : Char → Bool) {input value suffix : List Char}

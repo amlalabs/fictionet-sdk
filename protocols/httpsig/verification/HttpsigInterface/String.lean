@@ -74,21 +74,35 @@ private def StringResult (input : Slice U8) (start stop : Usize)
       finish.val + 1 = stop.val ∧
       stop.val ≤ input.val.length ∧ (input.val.drop stop.val).map charOf = tail
 
+/-- Continue exactly when the translated loop reads a String body byte or
+    escape. Closing quotes and malformed input both stop the loop. -/
+def stringScanStep (input : Slice U8) (pos : Usize) (_ : Unit) :
+    Result (Option (Usize × Unit)) := do
+  let c ← sf.byte input pos
+  if c = 34#u8 then .ok none
+  else
+    let (read, next) ← sf.payload.string_byte input pos
+    match read with
+    | .Err _ => .ok none
+    | .Ok _ => .ok (some (next, ()))
+
 private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
     (fuel : Nat) (remaining : List U8) (suffix : input.val.drop pos.val = remaining)
     (length : remaining.length ≤ fuel) (forward : start.val ≤ pos.val)
     (bounded : pos.val ≤ input.val.length) :
     ∃ result stop, sf.payload.Reader.string_loop pos used input start = .ok (result, stop) ∧
       pos.val ≤ stop.val ∧ stop.val ≤ input.val.length ∧
-      StringResult input start stop (StructuredFields.parseString (remaining.map charOf)) result := by
+      StringResult input start stop (StructuredFields.parseString (remaining.map charOf)) result ∧
+      ∃ work, ScanWork (stringScanStep input) stop pos () work := by
   induction fuel using Nat.strongRecOn generalizing pos remaining with
   | ind fuel ih =>
       cases remaining with
       | nil =>
-        refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, bounded, rfl⟩
-        rw [sf.payload.Reader.string_loop]
-        simp [sf.Reader.peek, sf.payload.string_byte, byte_from_drop, suffix,
-          sf.printable, bind_ok, branch_syntax, residual_syntax]
+        refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, bounded, rfl, 1, .done ?_ (Nat.le_refl _)⟩
+        · rw [sf.payload.Reader.string_loop]
+          simp [sf.Reader.peek, sf.payload.string_byte, byte_from_drop, suffix,
+            sf.printable, bind_ok, branch_syntax, residual_syntax]
+        · simp [stringScanStep, sf.payload.string_byte, byte_from_drop, suffix, sf.printable, bind_ok]
       | cons c rest =>
         have positive : 0 < fuel := by simp at length; omega
         have peek := byte_from_drop input pos
@@ -97,10 +111,12 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
         by_cases quote : c = 34#u8
         · subst c
           obtain ⟨stop, inc, stopVal, drop, bound⟩ := advance_string input pos 34#u8 rest suffix
-          refine ⟨.Ok ⟨start, pos⟩, stop, ?_, by omega, bound, ⟨pos, rfl, forward, stopVal.symm, bound, ?_⟩⟩
+          refine ⟨.Ok ⟨start, pos⟩, stop, ?_, by omega, bound,
+            ⟨pos, rfl, forward, stopVal.symm, bound, ?_⟩, 1, .done ?_ (by omega)⟩
           · rw [sf.payload.Reader.string_loop]
             simp [sf.Reader.peek, peek, bind_ok, inc]
           · simpa [charOf, StructuredFields.parseString] using congrArg (List.map charOf) drop
+          · simp [stringScanStep, peek, bind_ok]
         · have quoteVal : c.val ≠ 34 := by
             intro eq
             apply quote
@@ -114,27 +130,30 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
             rw [dropNext] at nextPeek
             cases rest with
             | nil =>
-              refine ⟨.Err .Syntax, next, ?_, by omega, nextBound, rfl⟩
-              rw [sf.payload.Reader.string_loop]
-              simp [sf.Reader.peek, peek, bind_ok, sf.payload.string_byte, sf.printable,
-                inc, nextPeek, branch_syntax, residual_syntax]
+              refine ⟨.Err .Syntax, next, ?_, by omega, nextBound, rfl, 1, .done ?_ (by omega)⟩
+              · rw [sf.payload.Reader.string_loop]
+                simp [sf.Reader.peek, peek, bind_ok, sf.payload.string_byte, sf.printable,
+                  inc, nextPeek, branch_syntax, residual_syntax]
+              · simp [stringScanStep, peek, bind_ok, sf.payload.string_byte, sf.printable, inc, nextPeek]
             | cons escaped tail =>
               have escapedCls := quoted_classifiers escaped
               by_cases valid : escaped = 34#u8 ∨ escaped = 92#u8
               · obtain ⟨after, incAgain, afterVal, dropAfter, afterBound⟩ :=
                   advance_string input next escaped tail dropNext
-                obtain ⟨result, stop, run, stopForward, stopBound, checked⟩ :=
+                obtain ⟨result, stop, run, stopForward, stopBound, checked, work, trace⟩ :=
                   ih (fuel - 1) (by omega) after tail dropAfter (by simp at length; omega) (by omega) afterBound
-                refine ⟨result, stop, ?_, by omega, stopBound, ?_⟩
+                refine ⟨result, stop, ?_, by omega, stopBound, ?_, work + 1, .more ?_ (by omega) trace⟩
                 · rw [sf.payload.Reader.string_loop]
                   simp [sf.Reader.peek, peek, bind_ok, sf.payload.string_byte, sf.printable,
                     inc, nextPeek, valid, incAgain, branch_ok, run]
                 · rcases valid with rfl | rfl <;>
                     cases parsed : StructuredFields.parseString (tail.map charOf) <;>
                     simpa [charOf, StructuredFields.parseString, parsed, StringResult] using checked
+                · simp [stringScanStep, peek, bind_ok, sf.payload.string_byte, sf.printable,
+                    inc, nextPeek, valid, incAgain]
               · have noQuote : charOf escaped ≠ '"' := fun h => valid (.inl (escapedCls.1.mp h))
                 have noEscape : charOf escaped ≠ '\\' := fun h => valid (.inr (escapedCls.2.1.mp h))
-                refine ⟨.Err .Syntax, next, ?_, by omega, nextBound, ?_⟩
+                refine ⟨.Err .Syntax, next, ?_, by omega, nextBound, ?_, 1, .done ?_ (by omega)⟩
                 · rw [sf.payload.Reader.string_loop]
                   simp [sf.Reader.peek, peek, bind_ok, sf.payload.string_byte, sf.printable,
                     inc, nextPeek, valid, branch_syntax, residual_syntax]
@@ -142,6 +161,8 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
                     (StructuredFields.parseString (charOf 92#u8 :: charOf escaped :: tail.map charOf)) _
                   have slash : charOf 92#u8 = '\\' := rfl
                   simp [slash, StructuredFields.parseString.eq_2, noQuote, noEscape, StringResult]
+                · simp [stringScanStep, peek, bind_ok, sf.payload.string_byte, sf.printable,
+                    inc, nextPeek, valid]
           · have escapeVal : c.val ≠ 92 := by
               intro eq
               apply escape
@@ -150,7 +171,7 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
             have charEscape : charOf c ≠ '\\' := fun h => escape (cls.2.1.mp h)
             cases visible : StructuredFields.visible (charOf c) with
             | false =>
-              refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, bounded, ?_⟩
+              refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, bounded, ?_, 1, .done ?_ (Nat.le_refl _)⟩
               · rw [sf.payload.Reader.string_loop]
                 simp [sf.Reader.peek, peek, bind_ok, quoteVal, sf.payload.string_byte, cls.2.2,
                   visible, branch_syntax, residual_syntax]
@@ -159,11 +180,12 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
                 · exact charQuote
                 · simp [charEscape]
                 · simp [charEscape]
+              · simp [stringScanStep, peek, bind_ok, quote, sf.payload.string_byte, cls.2.2, visible]
             | true =>
               obtain ⟨next, inc, nextVal, dropNext, nextBound⟩ := advance_string input pos c rest suffix
-              obtain ⟨result, stop, run, stopForward, stopBound, checked⟩ :=
+              obtain ⟨result, stop, run, stopForward, stopBound, checked, work, trace⟩ :=
                 ih (fuel - 1) (by omega) next rest dropNext (by simp at length; omega) (by omega) nextBound
-              refine ⟨result, stop, ?_, by omega, stopBound, ?_⟩
+              refine ⟨result, stop, ?_, by omega, stopBound, ?_, work + 1, .more ?_ (by omega) trace⟩
               · rw [sf.payload.Reader.string_loop]
                 simp [sf.Reader.peek, peek, bind_ok, quoteVal, sf.payload.string_byte, cls.2.2,
                   visible, inc, escapeVal, branch_ok, run]
@@ -173,6 +195,19 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
                 · exact charQuote
                 · simp [charEscape]
                 · simp [charEscape]
+              · simp [stringScanStep, peek, bind_ok, quote, sf.payload.string_byte,
+                  cls.2.2, visible, inc, escapeVal]
+
+/-- String body loop visits are bounded by the cursor advance plus one on
+    success and on malformed or truncated escapes. -/
+theorem string_loop_work (input : Slice U8) (used start pos : Usize)
+    (forward : start.val ≤ pos.val) (bounded : pos.val ≤ input.val.length) :
+    ∃ result stop work, sf.payload.Reader.string_loop pos used input start = .ok (result, stop) ∧
+      stop.val ≤ input.val.length ∧ ScanWork (stringScanStep input) stop pos () work ∧
+      work ≤ stop.val - pos.val + 1 := by
+  obtain ⟨result, stop, run, _, bound, _, work, trace⟩ :=
+    string_loop_refines input used start pos _ _ rfl (Nat.le_refl _) forward bounded
+  exact ⟨result, stop, work, run, bound, trace, (scan_work_bound trace).2⟩
 
 private theorem bare_quoted (reader : sf.Reader) (input : Slice U8)
     (opening : sf.byte input reader.at = .ok 34#u8) :
@@ -213,7 +248,7 @@ theorem string_refines_bounded (reader : sf.Reader) (input : Slice U8) (body : L
     simpa using inside
   have take : sf.Reader.take reader input 34#u8 = .ok (.Ok (), { reader with «at» := start }) := by
     simp [sf.Reader.take, atBound, Slice.index_usize, inside, first, bind_ok, inc]
-  obtain ⟨result, stop, run, stopForward, stopBound, checked⟩ :=
+  obtain ⟨result, stop, run, stopForward, stopBound, checked, _⟩ :=
     string_loop_refines input reader.used start start body.length body drop (Nat.le_refl _) (Nat.le_refl _) bound
   have advances : reader.at.val < stop.val := by omega
   have read : sf.payload.Reader.string reader input = .ok (result, { reader with «at» := stop }) := by

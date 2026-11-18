@@ -94,6 +94,8 @@ Branch `rebuild/proto-httpsig` started from SDK `main` at `5d3e2f106991551febc34
 
 Divan and `fictionet-bench-support` reuse caller buffers across iterations. The SDK base exposes `Bench::run`. Its requested `Bench::steady_state` API is absent. The latest 100-sample run reported median 90.62 ns and 2,716 instructions to parse the 104-byte Signature-Input field, 105.6 ns and 3,418 instructions to serialize it, and 280.3 ns and 9,272 instructions to write the 266-byte AAuth base. Divan reported no allocation activity.
 
+The continuation's 100-sample rerun measured medians of 99.74 ns, 170.7 ns, and 280.2 ns in the same order. Instruction counts remained 2,716, 3,418, and 9,272.
+
 ## Continuation proofs
 
 | Theorem | Statement |
@@ -107,10 +109,13 @@ Divan and `fictionet-bench-support` reuse caller buffers across iterations. The 
 | `write_normalized_field_refines`, `combine_normalized_fields_refines` | The represented folded or unfolded occurrences normalize into exact octets and join in wire order, with no conflation of an absent field and an empty occurrence. |
 | `normalized_plain_field_value_writes`, `normalized_binary_field_value_writes`, `normalized_structured_field_value_writes`, `normalized_dictionary_member_value_writes` | Plain, `bs`, `sf`, and `key` writers resolve the represented normalized fields in the selected message and header or trailer block. |
 | `next_query_pair_refines`, `next_query_pair_slices` | The raw query scanner splits on `&` and the first `=` of each chunk and selects the exact raw name and value octets. Percent decoding and UTF-8 are subsequent steps. |
+| `key_loop_work`, `token_loop_work`, `spaces_refines_with_work`, `ows_refines_with_work` | Translated prefix scanners perform one guard per consumed byte and one terminal guard. |
+| `digits_refines_with_work`, `scan_base64_work` | A translated decimal scan costs one guard per consumed digit plus one, including when the digit limit rejects. The two Base64 scans cover disjoint advancing ranges and cost one guard per consumed digit or pad plus two. |
+| `string_loop_work`, `display_loop_work` | Every translated body loop execution follows its metered transitions. Loop visits are bounded by the cursor advance plus one, including syntax, truncated escape, and UTF-8 failure. |
 
 ## Remaining proof and integration work
 
-1. The parser aggregate meters ordered-map work. A whole-codec cost proof still needs lexical and payload charges. The writer measures traversal and uses conservative primitive allowances. Successful termination is proved for represented fields with adequate output space.
+1. The parser aggregate meters ordered-map work. Local lexical and payload scan bounds are proved over the translation. The whole-parser work bound still needs to compose those costs with the number of scanner calls through Parameters, Items, Inner Lists, and collections. The writer measures traversal with conservative primitive allowances and proves termination for represented fields with adequate output space.
 2. Resolve RFC 9421 §2.2.8's space encoding before claiming full canonical `@query-param` agreement. The split proof covers the form parser before percent and UTF-8 decoding. The full `CanonicalSignatureWrites` theorem still takes the component agreement contracts.
 3. Establish the HTTP adapter's whole-context agreement, including raw field framing for RFC 9112 obsolete folds and the selected request's host, port, and scheme. The authority and folded-field proofs start from explicit represented inputs.
 4. Integrate the shared `Bench::steady_state` API and workspace lint configuration. The root lockfile entry is generated when building this crate and belongs to integration.
