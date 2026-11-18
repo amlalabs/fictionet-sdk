@@ -127,6 +127,26 @@ theorem commit_selectedPsk : (commitMessage w k cfg c s m phase).selectedPsk =
         else if (k.suite sh.cipherSuite).isSome then selectedIndex w sh else c.selectedPsk
     | _ => c.selectedPsk := by field (State.selectedPsk)
 
+theorem commit_savedServerHello : (commitMessage w k cfg c s m phase).serverHello =
+    match m with
+    | .serverHello sh => if sh.random = w.retryRandom then c.serverHello
+        else if (k.suite sh.cipherSuite).isSome then some sh else c.serverHello
+    | _ => c.serverHello := by field (State.serverHello)
+
+theorem commit_suite : (commitMessage w k cfg c s m phase).suite =
+    match m with
+    | .serverHello sh => if sh.random = w.retryRandom then c.suite
+        else if (k.suite sh.cipherSuite).isSome then sh.cipherSuite else c.suite
+    | _ => c.suite := by field (State.suite)
+
+theorem commit_psk : (commitMessage w k cfg c s m phase).psk =
+    match m with
+    | .serverHello sh => if sh.random = w.retryRandom then c.psk
+        else if (k.suite sh.cipherSuite).isSome then
+          (selectedPsk w cfg (helloOf c) sh).map fun p => { p with secret := [] }
+        else c.psk
+    | _ => c.psk := by field (State.psk)
+
 theorem commit_requestContexts : (commitMessage w k cfg c s m phase).requestContexts =
     match m with
     | .certificateRequest cr => c.requestContexts ++ [cr.context]
@@ -832,9 +852,12 @@ structure Keeps (c d : State) : Prop where
   requestContexts : d.requestContexts = c.requestContexts
   serverFinished : d.serverFinished = c.serverFinished
   clientFinished : d.clientFinished = c.clientFinished
+  serverHello : d.serverHello = c.serverHello
+  suite : d.suite = c.suite
+  psk : d.psk = c.psk
 
 theorem Keeps.refl (c : State) : Keeps c c :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem Keeps.progress {c d : State} (v : Keeps c d) : progressOf d = progressOf c := by
   simp only [progressOf, stageOf, postOf, helloOf, v.phase, v.retry, v.selectedPsk,
@@ -853,12 +876,13 @@ theorem Keeps.trans {c d e : State} (a : Keeps c d) (b : Keeps d e) : Keeps c e 
     b.earlyAccepted.trans a.earlyAccepted, b.initialRequest.trans a.initialRequest,
     b.hello.trans a.hello, b.response.trans a.response, b.requests.trans a.requests,
     b.requestContexts.trans a.requestContexts, b.serverFinished.trans a.serverFinished,
-    b.clientFinished.trans a.clientFinished⟩
+    b.clientFinished.trans a.clientFinished, b.serverHello.trans a.serverHello,
+    b.suite.trans a.suite, b.psk.trans a.psk⟩
 
 theorem Keeps.write {c d : State} (same : SameButWrite c d) : Keeps c d := by
   unfold SameButWrite at same
   rw [same]
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem commit_keeps {w : Codec} {k : Crypto} {cfg : Config} {c d : State} (s : Side) (m : Body)
     (phase : Phase) (same : SameButWrite c d) :
@@ -868,7 +892,8 @@ theorem commit_keeps {w : Codec} {k : Crypto} {cfg : Config} {c d : State} (s : 
   constructor <;>
     simp only [commitMessage_phase, commit_retry, commit_selectedPsk, commit_earlyAccepted,
       commit_initialRequest, commit_hello, commit_response, commit_requests,
-      commit_requestContexts, commit_serverFinished, commit_clientFinished] <;>
+      commit_requestContexts, commit_serverFinished, commit_clientFinished,
+      commit_savedServerHello, commit_suite, commit_psk] <;>
     cases m <;> simp [startResponse] <;> split_ifs <;> (try split) <;> rfl
 
 /-! ## The handshake events of a trace -/
@@ -892,48 +917,148 @@ theorem committed_events (w : Codec) (cfg : Config) (c : State) (s : Side) (m : 
   cases m <;> simp only [committedObs, messageObs] <;> (try split) <;> (try split) <;>
     simp [obsEvents]
 
+/-! ## The ServerHello held until EncryptedExtensions -/
+
+/-- RFC 8446 sections 4.1.3, 4.2.11 and 7.1: while a connection waits for
+EncryptedExtensions, the state holds the ServerHello that is the log's last
+hello, with no hello after it, and the PSK index, cipher suite and
+secret-erased PSK it selected, as `installHandshake` set them. -/
+def HeldHello (w : Codec) (cfg : Config) (c : State) (history : List Tls.HandshakeEvent) : Prop :=
+  c.phase = .encryptedExtensions →
+    ∃ sh before after, c.serverHello = some sh ∧ sh.random ≠ w.retryRandom ∧
+      history = before ++ ⟨true, .serverHello sh⟩ :: after ∧
+      Tls.historyClientHellos after = [] ∧ Tls.historyServerHellos after = [] ∧
+      c.selectedPsk = selectedIndex w sh ∧ c.suite = sh.cipherSuite ∧
+      c.psk = (selectedPsk w cfg (helloOf c) sh).map fun p => { p with secret := [] }
+
+theorem HeldHello.keep {w : Codec} {cfg : Config} {c d : State} {history : List Tls.HandshakeEvent}
+    (held : HeldHello w cfg c history) (v : Keeps c d) : HeldHello w cfg d history := by
+  intro hp
+  obtain ⟨sh, before, after, saved, notRetry, split, noCh, noSh, sel, suite, psk⟩ :=
+    held (v.phase.symm.trans hp)
+  have hello : helloOf d = helloOf c := by simp only [helloOf, v.hello]
+  exact ⟨sh, before, after, v.serverHello.trans saved, notRetry, split, noCh, noSh,
+    v.selectedPsk.trans sel, v.suite.trans suite, by rw [v.psk, psk, hello]⟩
+
+/-- Section 4: a message that leaves the connection waiting for
+EncryptedExtensions is a ServerHello answering the ClientHello, or a
+message that keeps the phase (KeyUpdate and NewSessionTicket). -/
+theorem nextPhase_toEncryptedExtensions {w : Codec} {c : State} {s : Side} {m : Body}
+    (order : nextPhase w c s m = some .encryptedExtensions) :
+    (∃ sh, m = .serverHello sh ∧ s = .server ∧ c.phase = .answerHello ∧
+      sh.random ≠ w.retryRandom) ∨
+    (c.phase = .encryptedExtensions ∧ ((∃ r, m = .keyUpdate r) ∨ ∃ t, m = .newSessionTicket t)) := by
+  cases m with
+  | clientHello ch => cases (nextPhase_clientHello order).2.2
+  | serverHello sh =>
+    obtain ⟨rfl, hp, _⟩ := nextPhase_serverHello order
+    simp only [nextPhase, hp] at order
+    refine Or.inl ⟨sh, rfl, rfl, hp, fun h => ?_⟩
+    simp [h] at order
+  | encryptedExtensions es => cases (nextPhase_encryptedExtensions order).2.2
+  | certificateRequest cr =>
+    rcases (nextPhase_certificateRequest order).2 with ⟨_, h⟩ | ⟨_, h⟩ <;> cases h
+  | certificate cert =>
+    rcases nextPhase_certificate order with ⟨_, _, h⟩ | ⟨_, _, h | h⟩ | ⟨_, _, h⟩ <;> cases h
+  | certificateVerify cv =>
+    rcases nextPhase_certificateVerify order with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  | finished v =>
+    rcases nextPhase_finished order with ⟨_, _, h⟩ | ⟨_, ⟨_, h⟩ | ⟨_, h⟩⟩ <;> cases h
+  | endOfEarlyData =>
+    rcases (nextPhase_endOfEarlyData order).2.2 with h | h <;> cases h
+  | newSessionTicket t => exact Or.inr ⟨(nextPhase_newSessionTicket order).2.1.symm, Or.inr ⟨t, rfl⟩⟩
+  | keyUpdate r => exact Or.inr ⟨(nextPhase_keyUpdate order).1.symm, Or.inl ⟨r, rfl⟩⟩
+
+/-- One committed message keeps `HeldHello`: a ServerHello sets it, and a
+KeyUpdate or NewSessionTicket changes none of its fields and adds no hello
+to the log. -/
+theorem HeldHello.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s : Side}
+    {m : Body} {phase : Phase} {history : List Tls.HandshakeEvent}
+    (held : HeldHello w cfg c history) (order : nextPhase w c s m = some phase)
+    (checked : Good (handshakeChecks w k cfg c s m)) :
+    HeldHello w cfg (commitMessage w k cfg c s m phase) (history ++ [messageEvent s m]) := by
+  intro hp
+  rw [commitMessage_phase] at hp
+  subst hp
+  rcases nextPhase_toEncryptedExtensions order with ⟨sh, rfl, rfl, _, notRetry⟩ | ⟨hp, kind⟩
+  · have suite : (k.suite sh.cipherSuite).isSome = true :=
+      checked_of checked (p := (k.suite sh.cipherSuite).isSome = true) (a := 47)
+        (by simp [messageChecks, commonHelloChecks])
+    have hello : helloOf (commitMessage w k cfg c .server (.serverHello sh) .encryptedExtensions) =
+        helloOf c := by simp only [helloOf, commit_hello]
+    refine ⟨sh, history, [], ?_, notRetry, by rw [messageEvent_server], rfl, rfl, ?_, ?_, ?_⟩
+    · simp [commit_savedServerHello, notRetry, suite]
+    · simp [commit_selectedPsk, notRetry, suite]
+    · simp [commit_suite, notRetry, suite]
+    · rw [hello]
+      simp [commit_psk, notRetry, suite]
+  · obtain ⟨sh, before, after, saved, notRetry, split, noCh, noSh, sel, suite, psk⟩ := held hp
+    have quiet : Tls.historyClientHellos [messageEvent s m] = [] ∧
+        Tls.historyServerHellos [messageEvent s m] = [] := by
+      rcases kind with ⟨r, rfl⟩ | ⟨t, rfl⟩ <;> cases s <;>
+        simp [messageEvent, Tls.historyClientHellos, Tls.historyServerHellos]
+    have hello : helloOf (commitMessage w k cfg c s m .encryptedExtensions) = helloOf c := by
+      rcases kind with ⟨r, rfl⟩ | ⟨t, rfl⟩ <;> simp only [helloOf, commit_hello]
+    refine ⟨sh, before, after ++ [messageEvent s m], ?_, notRetry, by rw [split]; simp, ?_, ?_,
+      ?_, ?_, ?_⟩
+    · rcases kind with ⟨r, rfl⟩ | ⟨t, rfl⟩ <;> simp only [commit_savedServerHello, saved]
+    · simp only [Tls.historyClientHellos, List.filterMap_append] at noCh quiet ⊢
+      rw [noCh, quiet.1]; rfl
+    · simp only [Tls.historyServerHellos, List.filterMap_append] at noSh quiet ⊢
+      rw [noSh, quiet.2]; rfl
+    · rcases kind with ⟨r, rfl⟩ | ⟨t, rfl⟩ <;> simp only [commit_selectedPsk, sel]
+    · rcases kind with ⟨r, rfl⟩ | ⟨t, rfl⟩ <;> simp only [commit_suite, suite]
+    · rw [hello]
+      rcases kind with ⟨r, rfl⟩ | ⟨t, rfl⟩ <;> simp only [commit_psk, psk]
+
 /-! ## The invariant -/
 
 /-- The handshake log of a trace replays through the protocol's message
 order, and while the connection runs it replays to `progressOf` of the
-state. -/
-def Replays (c : State) (tr : List Tls.RuntimeStep) : Prop :=
+state, and a state waiting for EncryptedExtensions holds the log's last
+ServerHello (`HeldHello`). -/
+def Replays (w : Codec) (cfg : Config) (c : State) (tr : List Tls.RuntimeStep) : Prop :=
   (∃ s, Tls.HandshakeHistory (hist tr) s) ∧
-  (c.failed = false → Tls.HandshakeHistory (hist tr) (progressOf c) ∧ Shape c)
+  (c.failed = false → Tls.HandshakeHistory (hist tr) (progressOf c) ∧ Shape c ∧
+    HeldHello w cfg c (hist tr))
 
-theorem Replays.start (now : Nat) : Replays ({ nowMs := now } : State) [] :=
-  ⟨⟨{}, .start⟩, fun _ => ⟨by rw [progressOf_start]; exact .start, Shape.start now⟩⟩
+theorem Replays.start {w : Codec} {cfg : Config} (now : Nat) :
+    Replays w cfg ({ nowMs := now } : State) [] :=
+  ⟨⟨{}, .start⟩, fun _ => ⟨by rw [progressOf_start]; exact .start, Shape.start now,
+    fun h => by cases h⟩⟩
 
-theorem Replays.quiet {c d : State} {tr : List Tls.RuntimeStep} {obs : List Obs}
-    (rep : Replays c tr) (quiet : obsEvents obs = [])
+theorem Replays.quiet {w : Codec} {cfg : Config} {c d : State} {tr : List Tls.RuntimeStep}
+    {obs : List Obs}
+    (rep : Replays w cfg c tr) (quiet : obsEvents obs = [])
     (keep : d.failed = false → c.failed = false ∧ Keeps c d) (snap : List Bytes) :
-    Replays d (pushAll snap tr obs) := by
+    Replays w cfg d (pushAll snap tr obs) := by
   rw [Replays, hist_pushAll, quiet, List.append_nil]
   refine ⟨rep.1, fun f => ?_⟩
   obtain ⟨cf, v⟩ := keep f
-  obtain ⟨h, sh⟩ := rep.2 cf
-  exact ⟨v.progress ▸ h, v.shape sh⟩
+  obtain ⟨h, sh, held⟩ := rep.2 cf
+  exact ⟨v.progress ▸ h, v.shape sh, held.keep v⟩
 
-theorem Replays.keep {c d : State} {tr : List Tls.RuntimeStep} (rep : Replays c tr)
-    (v : Keeps c d) (failed : d.failed = c.failed) : Replays d tr :=
+theorem Replays.keep {w : Codec} {cfg : Config} {c d : State} {tr : List Tls.RuntimeStep}
+    (rep : Replays w cfg c tr)
+    (v : Keeps c d) (failed : d.failed = c.failed) : Replays w cfg d tr :=
   rep.quiet (obs := []) rfl (fun f => ⟨failed ▸ f, v⟩) []
 
 theorem Replays.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s : Side} {m : Body}
     {phase : Phase} {tr : List Tls.RuntimeStep} (ext : CodecExtensions w)
-    (retryRandom : w.retryRandom = Tls.helloRetryRequestRandom) (rep : Replays c tr)
+    (retryRandom : w.retryRandom = Tls.helloRetryRequestRandom) (rep : Replays w cfg c tr)
     (running : c.failed = false) (order : nextPhase w c s m = some phase)
     (checked : Good (handshakeChecks w k cfg c s m)) (snap : List Bytes) :
-    Replays (commitMessage w k cfg c s m phase) (pushAll snap tr (committedObs w cfg c s m)) := by
-  obtain ⟨h, shape⟩ := rep.2 running
+    Replays w cfg (commitMessage w k cfg c s m phase) (pushAll snap tr (committedObs w cfg c s m)) := by
+  obtain ⟨h, shape, held⟩ := rep.2 running
   obtain ⟨next, shape'⟩ := commit_progress ext retryRandom shape order checked
   have hh := Tls.HandshakeHistory.step _ _ _ _ h next
   rw [Replays, hist_pushAll, committed_events]
-  exact ⟨⟨_, hh⟩, fun _ => ⟨hh, shape'⟩⟩
+  exact ⟨⟨_, hh⟩, fun _ => ⟨hh, shape', held.commit order checked⟩⟩
 
 theorem AbortL.replays {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
     {effects : List Effect} {obs : List Obs} {tr : List Tls.RuntimeStep}
-    (abort : AbortL w k cfg c a d effects obs) (rep : Replays c tr) (snap : List Bytes) :
-    Replays d (pushAll snap tr obs) :=
+    (abort : AbortL w k cfg c a d effects obs) (rep : Replays w cfg c tr) (snap : List Bytes) :
+    Replays w cfg d (pushAll snap tr obs) :=
   rep.quiet (by cases abort <;> rfl) (fun f => by cases abort <;> simp [erase] at f) snap
 
 /-! ## Every labeled step keeps the invariant -/
@@ -945,11 +1070,11 @@ variable {w : Codec} {k : Crypto} {cfg : Config}
 theorem ConsumeL.replays {c d : State} {bytes : Bytes} {effects : List Effect} {obs : List Obs}
     (consumed : ConsumeL w k cfg c bytes d effects obs work) {tr : List Tls.RuntimeStep}
     (ext : CodecExtensions w) (retryRandom : w.retryRandom = Tls.helloRetryRequestRandom)
-    (rep : Replays c tr) (running : c.failed = false) (snap : List Bytes) :
-    Replays d (pushAll snap tr obs) := by
+    (rep : Replays w cfg c tr) (running : c.failed = false) (snap : List Bytes) :
+    Replays w cfg d (pushAll snap tr obs) := by
   induction consumed generalizing tr with
-  | empty c => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | «prefix» c bytes _ _ => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | empty c => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | «prefix» c bytes _ _ => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | message c d e bytes frame rest m first tail obs work _ _ received _ ih =>
     cases received with
     | accept phase order checked _ =>
@@ -966,14 +1091,14 @@ theorem DeliverL.replays {c d : State} {kind : UInt8} {bytes : Bytes} {effects :
     {obs : List Obs} (delivered : DeliverL w k cfg c kind bytes d effects obs)
     {tr : List Tls.RuntimeStep} (ext : CodecExtensions w)
     (retryRandom : w.retryRandom = Tls.helloRetryRequestRandom)
-    (rep : Replays c tr) (running : c.failed = false) (snap : List Bytes) :
-    Replays d (pushAll snap tr obs) := by
+    (rep : Replays w cfg c tr) (running : c.failed = false) (snap : List Bytes) :
+    Replays w cfg d (pushAll snap tr obs) := by
   cases delivered with
   | handshake _ _ _ _ _ _ _ consumed => exact consumed.replays ext retryRandom rep running snap
-  | application => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | canceledData => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | closure => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | canceled => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | application => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | canceledData => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | closure => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | canceled => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | fatal => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => by simp [erase] at f))
   | rejected _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
 
@@ -981,24 +1106,24 @@ theorem ReceiveRecordL.replays {c d : State} {r : TLSPlaintext} {effects : List 
     {obs : List Obs} (received : ReceiveRecordL w k cfg c r d effects obs)
     {tr : List Tls.RuntimeStep} (ext : CodecExtensions w)
     (retryRandom : w.retryRandom = Tls.helloRetryRequestRandom)
-    (rep : Replays c tr) (running : c.failed = false) (snap : List Bytes) :
-    Replays d (pushAll snap tr obs) := by
+    (rep : Replays w cfg c tr) (running : c.failed = false) (snap : List Bytes) :
+    Replays w cfg d (pushAll snap tr obs) := by
   cases received with
-  | ccs => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | ccs => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | plain _ _ _ _ _ _ _ delivered => exact delivered.replays ext retryRandom rep running snap
   | encrypted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
     have v : Keeps c (bumpRead cfg { c with earlySkipEnded := true }) := by
-      unfold bumpRead; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      unfold bumpRead; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have f : (bumpRead cfg { c with earlySkipEnded := true }).failed = c.failed := by
       unfold bumpRead; split <;> rfl
     exact delivered.replays ext retryRandom (rep.keep v f) (f.trans running) snap
   | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
-    exact delivered.replays ext retryRandom (rep.keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl) running snap
+    exact delivered.replays ext retryRandom (rep.keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl) running snap
   | badHeader _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
-  | skip => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | skip => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | exhausted _ _ _ _ _ abort => exact abort.replays rep snap
 
@@ -1006,8 +1131,8 @@ theorem LocalFlightL.replays {c d : State} {messages : List Body} {effects : Lis
     {obs : List Obs} (flight : LocalFlightL w k cfg c messages d effects obs)
     {tr : List Tls.RuntimeStep} (ext : CodecExtensions w)
     (retryRandom : w.retryRandom = Tls.helloRetryRequestRandom)
-    (rep : Replays c tr) (running : c.failed = false) (snap : List Bytes) :
-    Replays d (pushAll snap tr obs) := by
+    (rep : Replays w cfg c tr) (running : c.failed = false) (snap : List Bytes) :
+    Replays w cfg d (pushAll snap tr obs) := by
   induction flight generalizing tr with
   | last c m phase order checked _ _ =>
     exact rep.commit ext retryRandom running order checked snap
@@ -1019,40 +1144,40 @@ theorem LocalFlightL.replays {c d : State} {messages : List Body} {effects : Lis
 theorem StepL.replays {c d : State} {input : Input} {effects : List Effect} {obs : List Obs}
     (step : StepL w k cfg c input d effects obs) {tr : List Tls.RuntimeStep}
     (ext : CodecExtensions w) (retryRandom : w.retryRandom = Tls.helloRetryRequestRandom)
-    (rep : Replays c tr) (snap : List Bytes) :
-    Replays d (pushAll snap tr obs) := by
+    (rep : Replays w cfg c tr) (snap : List Bytes) :
+    Replays w cfg d (pushAll snap tr obs) := by
   cases step with
   | receive _ _ _ _ _ running _ _ _ received =>
     exact received.replays ext retryRandom rep running snap
   | malformedRecord _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
-  | ignored => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | ignored => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | send sent m phase _ running _ _ order checked _ _ chunks =>
     have committed := rep.commit ext retryRandom running order checked snap
     exact committed.keep (commit_keeps _ _ _ chunks.same)
       (by rw [commit_failed, commit_failed, (chunks.sameView).failed])
   | sendFlight planned sent _ _ _ _ running _ _ flight _ =>
-    exact (flight.replays ext retryRandom rep running snap).keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl
+    exact (flight.replays ext retryRandom rep running snap).keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl
   | abortNegotiation _ _ _ _ _ _ abort => exact abort.replays rep snap
   | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
-  | share => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | share => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | application d _ _ _ _ _ _ sent =>
     (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, Keeps.write sent.same⟩))
   | earlyApplication d _ _ _ _ _ _ _ sent =>
-    (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | ccs => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+    (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | ccs => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | close d _ _ _ sent =>
-    (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+    (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | cancel d _ _ _ sent =>
-    (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | cleanEnd => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+    (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | cleanEnd => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | truncatedEnd => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => by simp [erase] at f))
   | transportFailure =>
     (refine rep.quiet ?_ ?_ snap; (split <;> rfl); exact (fun f => by simp [erase] at f))
   | internalFailure _ _ _ _ abort => exact abort.replays rep snap
   | tick =>
-    (refine rep.quiet ?_ ?_ snap; simp [tickObs, obsEvents]; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | exporter => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | earlyExporter => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+    (refine rep.quiet ?_ ?_ snap; simp [tickObs, obsEvents]; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | exporter => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | earlyExporter => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
 
 end Steps
 
@@ -1067,7 +1192,7 @@ theorem Supported.retryRandom {w : Codec} {k : Crypto} {cfg : Config}
   supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 theorem LabeledRun.replays {w : Codec} {k : Crypto} {cfg : Config} (r : LabeledRun w k cfg) :
-    ∀ n, Replays (r.states n) (r.trace n)
+    ∀ n, Replays w cfg (r.states n) (r.trace n)
   | 0 => by
     rw [r.initial]
     exact Replays.start cfg.startTimeMs

@@ -1,4 +1,4 @@
-import TlsServerHello
+import TlsEncryptedExtensions
 import TlsRetryExample
 
 /-! # A server run that answers with a ServerHello
@@ -82,13 +82,36 @@ theorem answeredTickets : serverAnswered.tickets = [] := by
   rw [serverAnswered, commitMessage_proj (fun s => s.tickets) (fun _ _ => rfl) (fun _ _ _ => rfl)]
   simp +decide [applyMessage, sharedIs, serverStart, serverReply]
 
+/-- RFC 8446 sections 4.2.7 and 4.3.1: the server's EncryptedExtensions.
+Its preferred group (23) is not the one the client sent a share for, so it
+tells the client its supported groups, [23, 29]. -/
+def serverExtensions : List Extension := [⟨10, [0, 4, 0, 23, 0, 29]⟩]
+
+/-- The server's EncryptedExtensions record: the first record under its
+handshake key (the example's AEAD returns its input). -/
+def extensionsWire : Bytes :=
+  recordBytes ⟨23, 0x0303, inner 22 (encode (.encryptedExtensions serverExtensions)) 0⟩
+
+/-- The server after sending its EncryptedExtensions. -/
+def serverExtended : State :=
+  commitMessage retryCodec crypto serverConfig (bumpWrite serverConfig serverAnswered 22) .server
+    (.encryptedExtensions serverExtensions) .serverAuth
+
+theorem extendedTickets : serverExtended.tickets = [] := by
+  rw [serverExtended,
+    commitMessage_proj (fun s => s.tickets) (fun _ _ => rfl) (fun _ _ _ => rfl)]
+  simp only [applyMessage, bumpWrite]
+  split <;> exact answeredTickets
+
 def helloStates : Nat → State
-  | 0 => serverStart | 1 => serverHeard | 2 => serverShared | _ => serverAnswered
+  | 0 => serverStart | 1 => serverHeard | 2 => serverShared | 3 => serverAnswered
+  | _ => serverExtended
 
 def helloInputs : Nat → Input
   | 0 => .record (recordBytes helloRecord)
   | 1 => .prepareShare 29
   | 2 => .send (.serverHello serverReply)
+  | 3 => .send (.encryptedExtensions serverExtensions)
   | _ => .tick 0
 
 def helloEffects : Nat → List Effect
@@ -97,6 +120,11 @@ def helloEffects : Nat → List Effect
   | 2 => [.wire (recordBytes ⟨22, 0x0303, encode (.serverHello serverReply)⟩)] ++
       compatibilityEffects retryCodec serverConfig serverShared [.serverHello serverReply] ++
       messageEffects retryCodec crypto serverConfig serverShared .server (.serverHello serverReply)
+  | 3 => [.wire extensionsWire] ++
+      compatibilityEffects retryCodec serverConfig serverAnswered
+        [.encryptedExtensions serverExtensions] ++
+      messageEffects retryCodec crypto serverConfig serverAnswered .server
+        (.encryptedExtensions serverExtensions)
   | _ => []
 
 theorem shareStep :
@@ -144,9 +172,51 @@ theorem replyStep :
     shared.1 shared.2.1 shared.2.2 (by simp +decide)
     replyChecks.1 replyChecks.2 serverReply_encodable chunk
 
-/-- RFC 8446 section 2, Figure 1, the server's side up to its ServerHello:
-the server accepts a ClientHello, generates an X25519 share, and answers
-with a ServerHello; the clock inputs after it change nothing. -/
+/-- What the EncryptedExtensions is checked against: the state after
+the ServerHello waits for it under the handshake key of suite 0x1301. -/
+theorem answeredIs : serverAnswered.failed = false ∧ serverAnswered.writeClosed = false ∧
+    serverAnswered.writeCanceled = false ∧ serverAnswered.phase = .encryptedExtensions ∧
+    serverAnswered.hello = some clientHello ∧ serverAnswered.suite = 0x1301 ∧
+    serverAnswered.write.epoch = .handshake ∧ serverAnswered.write.sequence = 0 := by
+  simp +decide [serverAnswered, commitMessage, applyMessage, installHandshake, sharedIs, serverStart,
+    serverReply, append]
+
+theorem extensionsStep :
+    Step retryCodec crypto serverConfig serverAnswered (helloInputs 3) serverExtended
+      (helloEffects 3) := by
+  obtain ⟨failed, writeClosed, canceled, phase, hello, suite, epoch, sequence⟩ := answeredIs
+  have record : SendRecord retryCodec crypto serverConfig serverAnswered 22
+      (encode (.encryptedExtensions serverExtensions)) (bumpWrite serverConfig serverAnswered 22)
+      extensionsWire := by
+    apply SendRecord.encrypted (padding := 0) (info := info)
+    all_goals simp +decide [SendContentOk, recordTraffic, writeTraffic, trafficSuite, epoch,
+      sequence, suite]
+  have chunk : SendChunks retryCodec crypto serverConfig serverAnswered
+      (encode (.encryptedExtensions serverExtensions)) (bumpWrite serverConfig serverAnswered 22)
+      [.wire extensionsWire] := by
+    simpa only [List.append_nil] using
+      SendChunks.more serverAnswered _ _ (encode (.encryptedExtensions serverExtensions)) []
+        extensionsWire []
+        (by decide +kernel) record (SendChunks.done _)
+  exact Step.send serverAnswered _ (.encryptedExtensions serverExtensions) .serverAuth _ failed
+    writeClosed
+    canceled (by simp [phase, serverConfig]) (by simp +decide [eeChecks, hello, serverExtensions])
+    (by
+      simp +decide [hello, serverConfig, serverExtensions]
+      refine ⟨?_, fun groups h => ?_⟩
+      · unfold Tls.ExtBodyValid
+        repeat (first | exact Or.inl ⟨rfl, Or.inr rfl, [23, 29], serverGroupsParses⟩ | apply Or.inr)
+      · change some (ExtValue.groups [23, 29]) = some (.groups groups) at h
+        cases h
+        rfl)
+    (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.encryptedExtensionsG, Tls.extsG,
+      Tls.listVec, Tls.extensionG, Tls.Bound.Holds, Tls.vec, serverExtensions, Tls.u16, Tls.be])
+    chunk
+
+/-- RFC 8446 section 2, Figure 1, the server's side up to its
+EncryptedExtensions: the server accepts a ClientHello, generates an X25519
+share, answers with a ServerHello, and sends an empty EncryptedExtensions;
+the clock inputs after it change nothing. -/
 def helloRun : Run retryCodec crypto serverConfig where
   states := helloStates
   inputs := helloInputs
@@ -158,9 +228,10 @@ def helloRun : Run retryCodec crypto serverConfig where
     | 0 => exact serverReceiveStep
     | 1 => exact shareStep
     | 2 => exact replyStep
-    | n + 3 =>
-      have h := Step.tick (w := retryCodec) (k := crypto) (cfg := serverConfig) serverAnswered 0
-      rwa [tick_idle serverAnswered _ answeredTickets] at h
+    | 3 => exact extensionsStep
+    | n + 4 =>
+      have h := Step.tick (w := retryCodec) (k := crypto) (cfg := serverConfig) serverExtended 0
+      rwa [tick_idle serverExtended _ extendedTickets] at h
 
 #print axioms helloRun
 
@@ -185,6 +256,28 @@ theorem helloRun_helloReplyOk :
     (fun i h => by rw [noIndex] at h; cases h)⟩
 
 #print axioms helloRun_helloReplyOk
+
+/-- The hypotheses of `LabeledRun.encryptedExtensionsReplyOk` are met: in a
+labeling of the server run, step 3 sends EncryptedExtensions carrying the
+server's supported groups. The theorem then pairs them with the ServerHello
+step 2 sent, as a reply `Tls.ServerReplyOk` allows under the engine's
+server policy at step 2. -/
+theorem helloRun_encryptedExtensionsReplyOk :
+    ∃ r : LabeledRun retryCodec crypto serverConfig,
+      r.toRun = helloRun ∧ r.inputs 3 = .send (.encryptedExtensions serverExtensions) ∧
+      ∃ m sh ch, m < 3 ∧ SendsServerHello (r.inputs m) sh ∧
+        (Tls.historyClientHellos (hist (r.trace 3))).getLast? = some ch ∧
+        (Tls.historyServerHellos (hist (r.trace 3))).getLast? = some sh ∧ ¬ sh.IsRetry ∧
+        Tls.ServerReplyOk (answerPolicy retryCodec crypto serverConfig serverSupported.records
+          (r.states m) (selectedIndex retryCodec sh))
+          (Tls.historyRetry (hist (r.trace 3))) ch (.hello sh serverExtensions) := by
+  obtain ⟨r, hr⟩ := helloRun.labeled
+  have limits : PskLimits serverConfig := fun p m => by simp [serverConfig, config] at m
+  have input : r.inputs 3 = .send (.encryptedExtensions serverExtensions) :=
+    congrArg (fun x => x.inputs 3) hr
+  exact ⟨r, hr, input, r.encryptedExtensionsReplyOk limits (Or.inl input)⟩
+
+#print axioms helloRun_encryptedExtensionsReplyOk
 
 end
 
