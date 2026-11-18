@@ -114,7 +114,9 @@ def conf (c : config.Config) (Q S F H : Usize) : IpSpec.Config where
   outgoingRows := Q.val
   deliveredRows := Q.val
   fragmentRows := F.val
-  recentRows := H.val
+  -- RFC 6864 4.3: at most 65536 identifications are in use for one tuple, and
+  -- the engine keeps that many at most (`recent_full`).
+  recentRows := min H.val 65536
   pathRows := H.val
   routeRows := H.val
   failedRows := H.val

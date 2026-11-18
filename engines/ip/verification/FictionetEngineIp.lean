@@ -96,13 +96,13 @@ public import FictionetEngineIp.Groups.send_Ip_redirect_freeing_loop0
 public import FictionetEngineIp.Groups.types_Held_is_empty
 public import FictionetEngineIp.Groups.types_Fifo_pop
 public import FictionetEngineIp.Groups.types_Fifo_slot
-public import FictionetEngineIp.Groups.types_Fifo_is_full
 public import FictionetEngineIp.Groups.types_Fifo_impl_len
 public import FictionetEngineIp.Groups.types_Rows_push
 public import FictionetEngineIp.Groups.types_Rows_is_full
 public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.send_sent_prefix
 public import FictionetEngineIp.Groups.types_Fifo_get
+public import FictionetEngineIp.Groups.send_Ip_recent_full
 public import FictionetEngineIp.Groups.send_Ip_direct
 public import FictionetEngineIp.Groups.engine_Ip_failed_gateway_loop
 public import FictionetEngineIp.Groups.send_Hop
@@ -199,6 +199,7 @@ public import FictionetEngineIp.Groups.types_Rows_is_empty
 public import FictionetEngineIp.Groups.types_Rows_get_mut
 public import FictionetEngineIp.Groups.types_Rows_move_to_end_loop
 public import FictionetEngineIp.Groups.types_Rows_Insts_CoreDefaultDefault_default
+public import FictionetEngineIp.Groups.types_Fifo_is_full
 public import FictionetEngineIp.Groups.types_Fifo_Insts_CoreDefaultDefault_default
 public import FictionetEngineIp.Groups.types_Chain_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.types_Chain_Insts_CoreMarkerStructuralPartialEq
