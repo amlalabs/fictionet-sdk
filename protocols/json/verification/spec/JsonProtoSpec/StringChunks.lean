@@ -2,9 +2,13 @@ module
 
 public import JsonProtoSpec.StringUtf8Body
 public import JsonProtoSpec.StringShortEscape
+public import JsonProtoSpec.StringSurrogate
 import all JsonProtoSpec.StringUtf8Body
 import all JsonProtoSpec.StringUtf8Literal
 import all JsonProtoSpec.StringShortEscape
+import all JsonProtoSpec.StringSurrogate
+import all JsonProtoSpec.StringUnicodeEscape
+import all JsonProtoSpec.StringHexQuad
 import all JsonProtoSpec.EncoderUtf8
 import all JsonProtoSpec.InterfaceLexical
 import all JsonProtoSpec.Lexical
@@ -100,6 +104,140 @@ theorem StringScalarChunk.short (meaning : ShortEscapeMeaning wire scalar spelli
     omega
   · intro canonical fuel source chars rest allowed suffix
     exact quoted_short_escape meaning allowed suffix
+
+private theorem codeUnit_ascii (decoded : interfaceCodeUnit [a, b, c, d] = some value) :
+    ∀ digit ∈ [a, b, c, d], digit.toNat ≤ 127 := by
+  have ascii {char : Char} {digit : Nat} (hex : generalHex char = some digit) :
+      char.toNat ≤ 127 := by
+    rw [generalHex_value] at hex
+    split at hex
+    · omega
+    · split at hex
+      · omega
+      · split at hex
+        · omega
+        · contradiction
+  obtain ⟨_, _, _, _, first, second, third, fourth, _⟩ := codeUnit_digits decoded
+  intro char member
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl
+  · exact ascii first
+  · exact ascii second
+  · exact ascii third
+  · exact ascii fourth
+
+private theorem ascii_source_octets {wire : List Char}
+    (ascii : ∀ c ∈ wire, c.toNat ≤ 127) :
+    stringSourceOctets wire = wire.map (fun c => Runtime.octet c.toNat) := by
+  induction wire with
+  | nil => rfl
+  | cons c rest ih =>
+    have head := ascii c (by simp)
+    have tail := ih (fun c member => ascii c (List.mem_cons_of_mem _ member))
+    simp [stringSourceOctets, Runtime.utf8Bytes, head] at tail ⊢
+    exact tail
+
+private theorem translated_unicode_chunk {wire : List Char} {scalar : Char} {spelling : Spelling}
+    (ascii : ∀ c ∈ wire, c.toNat ≤ 127)
+    (evaluate : ∀ (input : Slice U8) (start marker quad : Usize) (rest : List Nat),
+      lex.byte input start = ok (.Ok 92#u8) → start + 1#usize = ok marker →
+      lex.byte input marker = ok (.Ok 117#u8) → marker + 1#usize = ok quad →
+      (input.val.drop quad.val).map (·.val) = wire.map Char.toNat ++ rest →
+      WP.spec (lex.scalar_at input start) (fun result =>
+        ∃ ending code, result = .Ok (ending, code, spelling) ∧
+          ending.val = quad.val + wire.length ∧ code.val = scalar.toNat)) :
+    ∀ (input : Slice U8) (start : Usize) (suffix : List U8),
+      input.val.drop start.val = stringSourceOctets ('\\' :: 'u' :: wire) ++ suffix →
+      ∃ byte next code, lex.byte input start = ok (.Ok byte) ∧ byte ≠ 34#u8 ∧
+        lex.scalar_at input start = ok (.Ok (next, code, spelling)) ∧
+        next.val = start.val + (stringSourceOctets ('\\' :: 'u' :: wire)).length ∧
+        code.val = scalar.toNat := by
+  intro input start suffix source
+  have allAscii : ∀ c ∈ '\\' :: 'u' :: wire, c.toNat ≤ 127 := by
+    intro c member
+    simp only [List.mem_cons] at member
+    rcases member with rfl | rfl | member
+    · decide
+    · decide
+    · exact ascii c member
+  have encoded := ascii_source_octets allAscii
+  have mapped := congrArg (List.map (fun byte : U8 => byte.val)) source
+  rw [encoded, List.map_append, List.map_map] at mapped
+  have octets : List.map ((fun byte : U8 => byte.val) ∘ (fun c : Char => Runtime.octet c.toNat))
+      ('\\' :: 'u' :: wire) = ('\\' :: 'u' :: wire).map Char.toNat := by
+    apply List.map_congr_left
+    intro c member
+    exact Runtime.octet_value (show c.toNat < 256 from (allAscii c member).trans_lt (by decide))
+  rw [octets] at mapped
+  obtain ⟨slash, marker, readSlash, slashValue, slashAdvance, markerVal, afterSlash⟩ :=
+    ascii_next (c := '\\') mapped
+  obtain ⟨u, quad, readU, uValue, uAdvance, quadVal, tail⟩ := ascii_next (c := 'u') afterSlash
+  have slashEq : slash = 92#u8 := UScalar.eq_of_val_eq slashValue
+  have uEq : u = 117#u8 := UScalar.eq_of_val_eq uValue
+  have checked := evaluate input start marker quad _ (slashEq ▸ readSlash) slashAdvance
+    (uEq ▸ readU) uAdvance tail
+  cases evaluated : lex.scalar_at input start with
+  | div => simp [evaluated] at checked
+  | vis _ _ => simp [evaluated] at checked
+  | ret result =>
+    rw [evaluated, WP.spec_ok] at checked
+    obtain ⟨ending, code, found, ends, codeVal⟩ := checked
+    refine ⟨92#u8, ending, code, slashEq ▸ readSlash, by decide, ?_, ?_, codeVal⟩
+    · rw [found]
+    · rw [encoded, List.length_map, List.length_cons, List.length_cons]
+      omega
+
+/-- An interoperable Unicode escape for a single BMP unit composes with
+arbitrary neighboring string fragments in either permitted parser mode. -/
+theorem StringScalarChunk.unicode_unit {scalar : Char}
+    (value : interfaceCodeUnit [a, b, c, d] = some scalar.toNat)
+    (interoperable : Rfc.InteroperableScalar scalar) :
+    StringScalarChunk ['\\', 'u', a, b, c, d] scalar
+      (unicodeEscapeSpelling scalar.toNat d) := by
+  constructor
+  · simp
+  · apply translated_unicode_chunk (codeUnit_ascii value)
+    intro input start marker quad rest slash slashAdvance u uAdvance wire
+    exact scalar_at_unicode_unit_refines slash slashAdvance u uAdvance wire value interoperable
+  · intro canonical fuel source chars rest allowed suffix
+    change quoted canonical fuel source = some (chars, rest) at suffix
+    cases canonical
+    · change quoted false (fuel + 1) ('\\' :: 'u' :: a :: b :: c :: d :: source) = _
+      simp [quoted, unicodeEscape_unit (rest := source) value, suffix]
+    · change quoted true (fuel + 1) ('\\' :: 'u' :: a :: b :: c :: d :: source) = _
+      simp [quoted, canonicalUnicodeEscape_unit (rest := source) value (allowed rfl), suffix]
+
+/-- An interoperable UTF-16 surrogate pair is one general-mode fragment. -/
+theorem StringScalarChunk.surrogate_pair {scalar : Char}
+    (highRead : interfaceCodeUnit [a, b, c, d] = some high)
+    (lowRead : interfaceCodeUnit [e, f, g, h] = some low)
+    (highRange : 55296 ≤ high ∧ high < 56320) (lowRange : 56320 ≤ low ∧ low ≤ 57343)
+    (scalarValue : scalar.toNat = surrogateScalar high low)
+    (interoperable : Rfc.InteroperableScalar scalar) :
+    StringScalarChunk ['\\', 'u', a, b, c, d, '\\', 'u', e, f, g, h] scalar .Alternate := by
+  have ascii : ∀ digit ∈ [a, b, c, d, '\\', 'u', e, f, g, h], digit.toNat ≤ 127 := by
+    intro digit member
+    have joined : digit ∈ [a, b, c, d] ++ ['\\', 'u'] ++ [e, f, g, h] := member
+    rcases List.mem_append.mp joined with head | tail
+    · rcases List.mem_append.mp head with highDigit | marker
+      · exact codeUnit_ascii highRead digit highDigit
+      · simp only [List.mem_cons, List.mem_nil_iff, or_false] at marker
+        rcases marker with rfl | rfl <;> decide
+    · exact codeUnit_ascii lowRead digit tail
+  constructor
+  · simp
+  · apply translated_unicode_chunk ascii
+    intro input start marker quad rest slash slashAdvance u uAdvance wire
+    exact scalar_at_surrogate_refines slash slashAdvance u uAdvance wire
+      highRead lowRead highRange lowRange scalarValue interoperable
+  · intro canonical fuel source chars rest allowed suffix
+    cases canonical
+    · change quoted false fuel source = some (chars, rest) at suffix
+      change quoted false (fuel + 1)
+        ('\\' :: 'u' :: a :: b :: c :: d :: '\\' :: 'u' :: e :: f :: g :: h :: source) = _
+      simp [quoted, surrogate_escape_decoded (suffix := source) highRead lowRead
+        highRange lowRange scalarValue, suffix]
+    · cases allowed rfl
 
 /-- A complete body formed by composing certified scalar fragments. -/
 inductive ChunkedStringBody : List Char → List Char → Spelling → Prop where

@@ -290,10 +290,12 @@ of the 70-byte object took 109.7 ns. The raw log is
 
 1. Prove that translated decode succeeds exactly on the independent bounded
    grammar and that its indexed value agrees with the grammar's meaning.
-   Number span soundness and literal UTF-8 body agreement are proved. Open
-   lexical obligations include canonical nonzero number completeness,
-   recovering arbitrary escape spellings from successful translated reads
-   and composing hexadecimal and surrogate chunks in mixed string bodies.
+   Number span soundness and literal UTF-8 body agreement are proved.
+   `StringScalarChunk.unicode_unit` and `StringScalarChunk.surrogate_pair`
+   certify BMP escapes and surrogate pairs for composition with literal
+   UTF-8 and short escapes in `parse_chunked_string`. Open lexical
+   obligations include canonical nonzero number completeness and recovering
+   the source fragments from arbitrary successful translated reads.
 2. Prove that canonical redecoding of the recursive encoder payload succeeds
    and recovers the same semantic value for every successful input when the
    bytes fit. The recursive encoder payload and the concrete empty-array
