@@ -252,12 +252,11 @@ theorem rowsFit_rowRecord (msg : Dns.Bytes) (hmsg : msg.length ≤ 65535) :
       natU16_val_of_lt (be16_lt _ _), natU32_val_of_lt (be32_lt _ _)⟩
 
 /-- Every message the spec admits fits a Rust message holding its octets,
-in any table of at least `maxRecords` rows (`records_le_of_below`), the
-engine's `message::RECORDS` among them (`messageFits_of_below_records`). -/
-theorem messageFits_of_below {dm : Dns.Message} {size : Nat} (R : Usize)
-    (h : DnsEngine.Interface.MessageBelow dm size) (hR : maxRecords ≤ R.val) :
+in any table with a row for each of its records. -/
+theorem messageFits_of_count {dm : Dns.Message} {size : Nat} (R : Usize)
+    (h : DnsEngine.Interface.MessageBelow dm size)
+    (hR : dm.answer.length + dm.authority.length + dm.additional.length ≤ R.val) :
     ∃ m : message.Message (Slice U8) R, MessageFits sliceOctets m dm size := by
-  have hcount := records_le_of_below h
   obtain ⟨b, hlen, hmax, hd⟩ := h
   obtain ⟨p1, p2, p3, hqs, ⟨an, han⟩, ⟨ns, hns⟩, ⟨ar, har⟩⟩ := decodeWith_reads hd
   obtain ⟨hanl, hanp, hanb⟩ := rowsAt_bounds han
@@ -303,6 +302,14 @@ theorem messageFits_of_below {dm : Dns.Message} {size : Nat} (R : Usize)
     · have := hanb row hrow; omega
     · have := hnsb row hrow; omega
     · have := harb row hrow; omega
+
+/-- Every message the spec admits fits a Rust message holding its octets,
+in any table of at least `maxRecords` rows (`records_le_of_below`), the
+engine's `message::RECORDS` among them (`messageFits_of_below_records`). -/
+theorem messageFits_of_below {dm : Dns.Message} {size : Nat} (R : Usize)
+    (h : DnsEngine.Interface.MessageBelow dm size) (hR : maxRecords ≤ R.val) :
+    ∃ m : message.Message (Slice U8) R, MessageFits sliceOctets m dm size :=
+  messageFits_of_count R h (Nat.le_trans (records_le_of_below h) hR)
 
 /-- The engine's table size: every admitted message fits. -/
 theorem messageFits_of_below_records {dm : Dns.Message} {size : Nat}
@@ -497,6 +504,7 @@ theorem replyMsg_fits :
 end DnsEngineRust
 
 #print axioms DnsEngineRust.messageFits_below
+#print axioms DnsEngineRust.messageFits_of_count
 #print axioms DnsEngineRust.messageFits_of_below
 #print axioms DnsEngineRust.records_le_of_below
 #print axioms DnsEngineRust.records_room
