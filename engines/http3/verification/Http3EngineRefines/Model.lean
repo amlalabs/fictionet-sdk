@@ -154,15 +154,15 @@ def settingsWire (ss : List Http3Spec.Setting) : Http3Engine.Bytes :=
   ss.flatMap fun x => Wire.Varint.write x.id ++ Wire.Varint.write x.value
 
 /-- A Rust peer frame is a spec frame. A SETTINGS frame is named by what
-the engine keeps of its entries; the entries are variable-length integers
-and have an encoding whose length is one. An unknown frame is named by its
-length. Only frames some raw frame decodes to are named: their integers are
+the engine keeps of its entries. The entries are variable-length integers,
+and some SETTINGS payload of a length a frame can carry reads back as
+them. An unknown frame is named by its length. Only frames some raw frame decodes to are named: their integers are
 variable-length integers, and an unknown frame has a type with no defined
 payload (`decodePeerFrame`). -/
 def FrameRel : fictionet_engine_http3.PeerFrame → Http3Engine.Frame → Prop
   | .Settings sf, v => ∃ ss, v = .settings ss ∧
       (∀ x ∈ ss, Http3Engine.VarInt x.id ∧ Http3Engine.VarInt x.value) ∧
-      Http3Engine.VarInt (settingsWire ss).length ∧
+      (∃ wire : Http3Engine.Bytes, Http3Spec.settingsParams wire = (ss, true) ∧ Http3Engine.VarInt wire.length) ∧
       settings sf.values = Http3Engine.settingsValues ss ∧
       sf.reserved = ss.any (fun x => Http3Spec.isReservedH2Setting x.id) ∧
       sf.distinct = decide (ss.map Http3Spec.Setting.id).Nodup

@@ -53,32 +53,44 @@ theorem example_server_supported : Supported 110#usize 27#usize 16386#usize serv
   · simp only [Output.receiveCharge, capacity, exampleServerConfig]
     decide
 
-/-- The default configuration starts a running engine `new` returned, and
-that start is reachable under the spec's example setup trust. -/
+/-- The example negotiation (no early data, nothing remembered) is the
+setup `noSetup`, and no other. -/
+theorem setupRel_examples {setup : fictionet_engine_http3.Setup}
+    (h : SetupRel setup Http3Engine.Examples.negotiated) : setup = noSetup := by
+  obtain ⟨ha, hc, hr⟩ := h
+  obtain ⟨attempted, accepted, remembered⟩ := setup
+  have hr' : settings remembered = settings noRemembered := hr.symm.trans examples_remembered
+  simp only [Http3Engine.Examples.negotiated] at ha hc
+  simp only [noSetup, ← ha, ← hc, settings_inj hr']
+
+/-- The default configuration starts the running engine `new` returns for
+`noSetup`, and that start is reachable under the spec's example setup
+trust. -/
 theorem example_start : ∃ (st : State 1030#usize 11#usize 16386#usize) (cfg : fictionet_engine_http3.Config),
     (rustEngine 1030#usize 11#usize 16386#usize).start Http3Engine.Examples.config
       Http3Engine.Examples.negotiated = .running st ∧ ConfigRel cfg Http3Engine.Examples.config ∧
-    (∃ setup, SetupRel setup Http3Engine.Examples.negotiated ∧
-      Http3.new 1030#usize 11#usize 16386#usize cfg setup = ok (some st.s)) ∧
+    Http3.new 1030#usize 11#usize 16386#usize cfg noSetup = ok (some st.s) ∧
     (rustEngine 1030#usize 11#usize 16386#usize).Reachable Http3Engine.Examples.setupTrust
       Http3Engine.Examples.config (.running st) := by
   obtain ⟨st, cfg, setup, hs, _, hc, hsr, hn⟩ := start_supported Http3Engine.Examples.negotiated example_supported
     (by simp [ScalarValid, Http3Engine.Examples.config]) Http3Engine.Satisfiable.negotiated_valid.2.1
-  refine ⟨st, cfg, hs, hc, ⟨setup, hsr, hn⟩, ?_⟩
+  rw [setupRel_examples hsr] at hn
+  refine ⟨st, cfg, hs, hc, hn, ?_⟩
   rw [← hs]
   exact .start _ Http3Engine.Satisfiable.config_valid Http3Engine.Satisfiable.negotiated_valid
     Http3Engine.Satisfiable.setup_evidence example_supported
 
-/-- The example server starts a running engine `new` returned. -/
+/-- The example server starts the running engine `new` returns for
+`noSetup`. -/
 theorem example_server_start : ∃ (st : State 110#usize 27#usize 16386#usize) (cfg : fictionet_engine_http3.Config),
     (rustEngine 110#usize 27#usize 16386#usize).start serverConfig Http3Engine.Examples.negotiated =
       .running st ∧ ConfigRel cfg serverConfig ∧
-    ∃ setup, SetupRel setup Http3Engine.Examples.negotiated ∧
-      Http3.new 110#usize 27#usize 16386#usize cfg setup = ok (some st.s) := by
+    Http3.new 110#usize 27#usize 16386#usize cfg noSetup = ok (some st.s) := by
   obtain ⟨st, cfg, setup, hs, _, hc, hsr, hn⟩ := start_supported Http3Engine.Examples.negotiated
     example_server_supported
     (by simp [ScalarValid, serverConfig, Http3Engine.Examples.config]) Http3Engine.Satisfiable.negotiated_valid.2.1
-  exact ⟨st, cfg, hs, hc, setup, hsr, hn⟩
+  rw [setupRel_examples hsr] at hn
+  exact ⟨st, cfg, hs, hc, hn⟩
 
 /-- A larger build supports every configuration a smaller one does. -/
 theorem supported_mono {ROWS LOWER UPPER ROWS' LOWER' UPPER' : Usize} {c : Http3Engine.Config}

@@ -9,7 +9,7 @@ public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.is_request
 public import FictionetEngineHttp3.Groups.is_control
-public import FictionetEngineHttp3.Groups.reserved_frame
+public import FictionetEngineHttp3.Groups.settings_fit
 public import FictionetEngineHttp3.Groups.early_compatible
 public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3

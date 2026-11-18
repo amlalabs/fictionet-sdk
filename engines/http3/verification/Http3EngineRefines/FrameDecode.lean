@@ -88,11 +88,9 @@ theorem decode_cancel_push {n : Nat} (h : Http3Engine.VarInt n) :
   simp [Http3Engine.decodePeerFrame, Http3Spec.checkPayload, Http3Spec.isReservedH2FrameType,
     Http3Spec.FrameType.data, Http3Spec.FrameType.headers, Http3Spec.FrameType.cancelPush, one_varint h]
 
-theorem decode_settings {ss : List Http3Spec.Setting}
-    (hv : ∀ x ∈ ss, Http3Engine.VarInt x.id ∧ Http3Engine.VarInt x.value) :
-    Http3Engine.decodePeerFrame limits c a r ⟨0x4, settingsWire ss⟩ = .ok (.settings ss) := by
-  have hp : Http3Spec.settingsParams (settingsWire ss) = (ss, true) :=
-    params_wire ss hv _ (settingsWire_length ss)
+theorem decode_settings {ss : List Http3Spec.Setting} {wire : Http3Engine.Bytes}
+    (hp : Http3Spec.settingsParams wire = (ss, true)) :
+    Http3Engine.decodePeerFrame limits c a r ⟨0x4, wire⟩ = .ok (.settings ss) := by
   simp [Http3Engine.decodePeerFrame, Http3Spec.checkPayload, Http3Spec.isReservedH2FrameType,
     Http3Spec.FrameType.data, Http3Spec.FrameType.headers, Http3Spec.FrameType.cancelPush,
     Http3Spec.FrameType.settings, hp]
@@ -140,8 +138,8 @@ theorem frame_raw (c : Http3Engine.Config) (a : Http3Engine.Connection) (r : Htt
     intro n; have := short n; unfold Http3Engine.VarInt Http3Spec.varintMax Wire.Varint.max; omega
   cases f with
   | Settings sf =>
-    obtain ⟨ss, rfl, hv, hl, _⟩ := hf
-    exact ⟨⟨0x4, settingsWire ss⟩, v4, hl, decode_settings _ c a r hv⟩
+    obtain ⟨ss, rfl, _, ⟨wire, hp, hl⟩, _⟩ := hf
+    exact ⟨⟨0x4, wire⟩, v4, hl, decode_settings _ c a r hp⟩
   | Goaway n =>
     obtain ⟨rfl, hn⟩ := hf; exact ⟨⟨0x7, Wire.Varint.write n.val⟩, v7, vs _, decode_goaway _ c a r hn⟩
   | MaxPushId n =>

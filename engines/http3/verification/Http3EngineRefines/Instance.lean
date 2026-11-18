@@ -74,9 +74,29 @@ set_option linter.unusedTactic false in
 /-- A spec input names at most one Rust event. -/
 theorem eventRel_unique {ev ev' : fictionet_engine_http3.Event} {e : Http3Engine.Event}
     (h : EventRel ev e) (h' : EventRel ev' e) : ev = ev' := by
-  cases ev <;> simp only [EventRel] at h <;>
+  -- A frame names one Rust frame (`frameRel_unique`).
+  by_cases hfr : ∃ w f d, ev = .Frame w f d
+  · obtain ⟨w, f, d, rfl⟩ := hfr
+    obtain ⟨v, x, rp, hf, rfl⟩ := h
+    cases ev' with
+    | Frame w' f' d' =>
+      obtain ⟨v', x', rp', hf', he⟩ := h'
+      simp only [Http3Engine.Event.frame.injEq] at he
+      obtain ⟨hw, rfl, rfl, -, -⟩ := he
+      rw [UScalar.eq_of_val_eq hw, frameRel_unique hf hf']
+    | UnknownData _ _ => obtain ⟨_, _, he⟩ := h'; cases he
+    | _ => simp only [EventRel] at h'; cases h'
+  by_cases hfr' : ∃ w f d, ev' = .Frame w f d
+  · obtain ⟨w, f, d, rfl⟩ := hfr'
+    obtain ⟨_, _, _, _, rfl⟩ := h'
+    cases ev <;> simp only [EventRel] at h <;>
+      first
+        | exact absurd ⟨_, _, _, rfl⟩ hfr
+        | (obtain ⟨_, _, h⟩ := h; cases h; done)
+        | cases h
+  cases ev <;> (try exact absurd ⟨_, _, _, rfl⟩ hfr) <;> simp only [EventRel] at h <;>
     obtain ⟨b, hb, rfl⟩ := h <;>
-    cases ev' <;> simp only [EventRel] at h' <;>
+    cases ev' <;> (try exact absurd ⟨_, _, _, rfl⟩ hfr') <;> simp only [EventRel] at h' <;>
     (first | (obtain ⟨b', hb', h'⟩ := h') | skip) <;>
     simp_all [scalar_val_iff, critical_iff, direction_iff, failure_iff, request_iff, cause_iff, error_iff,
       fault_iff]
