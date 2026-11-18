@@ -4,7 +4,8 @@ import all JsonProtoSpec.ParserTotal
 import all JsonProtoSpec.ParserWhitespace
 import all JsonProtoSpec.EncoderValue
 import all JsonProtoSpec.Render
-import JsonProtoSpec.CanonicalWireTrace
+import JsonProtoSpec.IndexedAcceptance
+import all JsonProtoSpec.Grammar
 import all JsonProtoSpec.InterfaceLexical
 import all JsonProtoSpec.Lexical
 
@@ -140,6 +141,25 @@ example : ∃ document : fictionet_proto_json.Document 1#usize,
   have independent : canonicalTokens (String.ofList "[]".toList).toList = some [.leftBracket, .rightBracket] := rfl
   have sameTokens := Option.some.inj (lexed.symm.trans independent)
   exact ⟨document, decoded, sameTokens ▸ trace⟩
+
+example : ∃ document : fictionet_proto_json.Document 1#usize,
+    decode_canonical 1#usize emptyArray limits = ok (.Ok document) ∧
+    Canonical (profileLimits limits 1#usize) (inputByteArray emptyArray) (.array []) ∧
+    IndexedValue emptyArray document.index 0#usize (.array []) := by
+  obtain ⟨document, decoded, _, _⟩ := accepts_empty_array
+  obtain ⟨value, accepted, indexed⟩ := canonical_decode_accepts decoded
+  have evidence := accepted
+  obtain ⟨_, text, tokens, utf8, lexed, grammar, _⟩ := evidence
+  have source : sourceSuffix emptyArray 0#usize = wireBytes "[]".toList := rfl
+  have textEq := Option.some.inj (utf8.symm.trans (source_utf8 source))
+  subst text
+  have independent : canonicalTokens (String.ofList "[]".toList).toList = some [.leftBracket, .rightBracket] := rfl
+  have sameTokens := Option.some.inj (lexed.symm.trans independent)
+  subst tokens
+  have sameValue := document_unique grammar
+    (⟨2, .array .emptyItems⟩ : JsonProtoSpec.Document [.leftBracket, .rightBracket] (.array []))
+  subst value
+  exact ⟨document, decoded, accepted, indexed⟩
 
 /-- The same two-byte array is the exact payload of the translated encoder
 for its decoded semantic tree. -/
