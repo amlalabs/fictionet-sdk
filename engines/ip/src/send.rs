@@ -219,39 +219,17 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// An identification for a non-atomic IPv4 datagram that is not in use
-    /// for the same addresses and protocol (`IpSpec.FreshId`).
-    fn fresh_id(&self, source: u32, destination: u32, protocol: u8) -> Option<u16> {
-        let mut candidate = self.next_id4;
-        let mut tries = 0usize;
-        while tries <= self.recent.len() {
-            let key = Key::V4 {
-                source,
-                destination,
-                protocol,
-                id: candidate,
-            };
-            if !self.in_use(&key) {
-                return Some(candidate);
-            }
-            candidate = candidate.wrapping_add(1);
-            tries += 1;
+    /// for the same addresses and protocol (`IpSpec.FreshId`). Every
+    /// identification kept in `recent` was the counter's value when it was
+    /// given out, and the counter moves on by one each time, so the kept ones
+    /// are the ones just before it: the counter's value is free while fewer
+    /// than 65536 are kept.
+    fn fresh_id(&self) -> Option<u16> {
+        if self.recent.len() < 65536 {
+            Some(self.next_id4)
+        } else {
+            None
         }
-        None
-    }
-
-    fn in_use(&self, key: &Key) -> bool {
-        let mut i = 0;
-        while i < self.recent.len() {
-            if let Some(e) = self.recent.get(i) {
-                if e.key.same(key) {
-                    if e.expires > self.now {
-                        return true;
-                    }
-                }
-            }
-            i += 1;
-        }
-        false
     }
 
     /// A send from the transport (`Message.send`): out whole when it may,
@@ -263,7 +241,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                     let id = if r.dont_fragment {
                         self.next_id4
                     } else {
-                        match self.fresh_id(s, d, r.protocol) {
+                        match self.fresh_id() {
                             Some(id) => id,
                             None => return false,
                         }
@@ -500,7 +478,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 if 20 + size > self.emtu_s4(s, d, o.tos) {
                     return None;
                 }
-                match self.fresh_id(s, d, 1) {
+                match self.fresh_id() {
                     Some(id) => id,
                     None => return None,
                 }

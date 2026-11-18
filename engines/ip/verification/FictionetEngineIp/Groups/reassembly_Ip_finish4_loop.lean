@@ -14,7 +14,7 @@ public import FictionetEngineIp.Groups.types_Rows_is_full
 public import FictionetEngineIp.Groups.types_Fifo_impl_len
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest4
-public import FictionetEngineIp.Groups.reassembly_copy_into_loop
+public import FictionetEngineIp.Groups.reassembly_copy_into
 public import FictionetEngineIp.Groups.reassembly_ecn_at
 public import FictionetEngineIp.Groups.reassembly_First
 public import FictionetEngineIp.Groups.engine_slot_storage

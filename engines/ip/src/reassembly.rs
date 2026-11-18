@@ -155,12 +155,9 @@ fn gather<B: AsRef<[u8]>, const F: usize>(r: &Rows<Fragment<B>, F>, out: &mut al
 
 /// Writes `bytes` into `out` from `at`, as far as `out` reaches.
 fn copy_into(out: &mut alloc::vec::Vec<u8>, at: usize, bytes: &[u8]) {
-    let mut i = 0;
-    while i < bytes.len() {
-        if at + i < out.len() {
-            out[at + i] = bytes[i];
-        }
-        i += 1;
+    let end = at + bytes.len();
+    if end <= out.len() {
+        out[at..end].copy_from_slice(bytes);
     }
 }
 

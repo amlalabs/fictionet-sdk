@@ -25,42 +25,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::reassembly::copy_into]: loop 0:
-    Source: 'engines/ip/src/reassembly.rs' -/
-@[rust_loop]
-def reassembly.copy_into_loop
-  (out : alloc.vec.Vec Std.U8) («at» : Std.Usize) (bytes : Slice Std.U8)
-  (i : Std.Usize) :
-  Result (alloc.vec.Vec Std.U8)
-  := do
-  let i1 := Slice.len bytes
-  if i < i1
-  then
-    let i2 ← «at» + i
-    let i3 := alloc.vec.Vec.len out
-    let out1 ←
-      if i2 < i3
-      then
-        do
-        let i4 ← Slice.index_usize bytes i
-        let (_, index_mut_back) ←
-          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-            Std.U8) out i2
-        ok (index_mut_back i4)
-      else ok out
-    let i4 ← i + 1#usize
-    reassembly.copy_into_loop out1 «at» bytes i4
-  else ok out
-partial_fixpoint
-
 /-- [fictionet_engine_ip::reassembly::copy_into]:
     Source: 'engines/ip/src/reassembly.rs' -/
-@[reducible]
 def reassembly.copy_into
   (out : alloc.vec.Vec Std.U8) («at» : Std.Usize) (bytes : Slice Std.U8) :
   Result (alloc.vec.Vec Std.U8)
   := do
-  reassembly.copy_into_loop out «at» bytes 0#usize
+  let i := Slice.len bytes
+  let «end» ← «at» + i
+  let i1 := alloc.vec.Vec.len out
+  if «end» <= i1
+  then
+    let (s, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) out { start := «at», «end» }
+    let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s bytes
+    ok (index_mut_back s1)
+  else ok out
 
 /-- [fictionet_engine_ip::reassembly::copy_fragment]:
     Source: 'engines/ip/src/reassembly.rs' -/

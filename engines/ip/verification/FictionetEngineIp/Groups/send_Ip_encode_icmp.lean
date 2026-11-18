@@ -17,8 +17,9 @@ public import FictionetEngineIp.Groups.engine_loopback4
 public import FictionetEngineIp.Groups.reassembly_Buffer
 public import FictionetEngineIp.Groups.wire_put16
 public import FictionetEngineIp.Groups.send_Head
-public import FictionetEngineIp.Groups.types_Fifo_get
+public import FictionetEngineIp.Groups.types_Fifo_impl_len
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
+public import FictionetEngineIp.Groups.types_Fifo_get
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -64,7 +65,7 @@ def send.Ip.encode_icmp
         if i2 > i3
         then ok none
         else
-          let o1 ← send.Ip.fresh_id reassemblyBufferInst self s d 1#u8
+          let o1 ← send.Ip.fresh_id reassemblyBufferInst self
           match o1 with
           | none => ok none
           | some id =>

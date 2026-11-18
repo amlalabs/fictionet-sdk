@@ -11,8 +11,8 @@ public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.reassembly_Buffer
 public import FictionetEngineIp.Groups.engine_Ip_fits
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
-public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.types_Fifo_pop
+public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.send_Ip_first_charge
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

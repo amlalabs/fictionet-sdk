@@ -83,7 +83,6 @@ public import FictionetEngineIp.Groups.wire_put16
 public import FictionetEngineIp.Groups.send_Head
 public import FictionetEngineIp.Groups.send_Ip_transmit_loop
 public import FictionetEngineIp.Groups.types_Fifo_impl_len
-public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.wire_be16
@@ -116,7 +115,7 @@ public import FictionetEngineIp.Groups.receive_Ip_echo4
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest4
 public import FictionetEngineIp.Groups.receive_Ip_may_report4
 public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast
-public import FictionetEngineIp.Groups.reassembly_copy_into_loop
+public import FictionetEngineIp.Groups.reassembly_copy_into
 public import FictionetEngineIp.Groups.types_Rows_is_empty
 public import FictionetEngineIp.Groups.reassembly_ecn_at
 public import FictionetEngineIp.Groups.reassembly_First
@@ -137,7 +136,7 @@ public import FictionetEngineIp.Groups.engine_Ip_slot_due
 public import FictionetEngineIp.Groups.engine_Ip_refill
 public import FictionetEngineIp.Groups.engine_Ip_due_reports_loop
 public import FictionetEngineIp.Groups.types_Fifo_pop
-public import FictionetEngineIp.Groups.engine_Ip_sent_expired
+public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.engine_sent_storage
 public import FictionetEngineIp.Groups.engine_Ip_recent_expired
 public import FictionetEngineIp.Groups.engine_recent_storage

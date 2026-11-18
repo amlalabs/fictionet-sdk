@@ -376,7 +376,7 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
 }
 
 /// Times stay below this, so adding a lifetime never overflows.
-pub(crate) const TIME_LIMIT: u64 = 1 << 62;
+pub(crate) const TIME_LIMIT: u64 = 4_611_686_018_427_387_904;
 
 // ---------------------------------------------------------------------------
 // Storage (`IpSpec.Machine.storage`): every retained list cell is one, plus
@@ -1777,7 +1777,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         let invoked = be128(r.invoking.bytes(), 24);
         if self.config.own6(invoked) & !self.config.anycast6(invoked) {
-            if config::usable_source6(&self.config, invoked) {
+            if config::usable_source6(&self.config.anycast6, invoked) {
                 return Some(Address::V6(invoked));
             }
             return None;

@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.config_Local4
-public import FictionetEngineIp.Groups.config_Prefix6
 public import FictionetEngineIp.Groups.config_List
 public import FictionetEngineIp.Groups.config_Set256
 @[expose] public section
@@ -25,7 +24,7 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::config::local4_valid]:
     Source: 'engines/ip/src/config.rs' -/
 def config.local4_valid
-  (host : config.Config) (address : Std.U32) : Result Bool := do
+  (broadcast4 : config.List Std.U32) (address : Std.U32) : Result Bool := do
   let first ← address >>> 24#i32
   if first = 0#u32
   then ok false
@@ -35,66 +34,24 @@ def config.local4_valid
     else
       if first >= 224#u32
       then ok false
-      else let b ← config.ListU32.has host.broadcast4 address
+      else let b ← config.ListU32.has broadcast4 address
            ok (¬ b)
 
 /-- [fictionet_engine_ip::config::locals4_valid]: loop 0:
     Source: 'engines/ip/src/config.rs' -/
 @[rust_loop]
 def config.locals4_valid_loop
-  (l : config.List config.Local4) (l1 : config.List Std.U32)
-  (l2 : config.List Std.U32) (l3 : config.List Std.U128)
-  (l4 : config.List Std.U128) (l5 : config.List Std.U128)
-  (l6 : config.List config.Prefix6) (l7 : config.List Std.U32)
-  (l8 : config.List Std.U128) (s : config.Set256) (s1 : config.Set256)
-  (s2 : config.Set256) (i : Std.U32) (i1 : Std.U32) (i2 : Std.U32)
-  (i3 : Std.U32) (i4 : Std.U32) (i5 : Std.U32) (i6 : Std.U32) (i7 : Std.U8)
-  (i8 : Std.U8) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U32) (b : Bool)
-  (b1 : Bool) (b2 : Bool) (o : Option Std.U32) (i12 : Std.U64) (n : Std.Usize)
-  (i13 : Std.Usize) :
+  (l : config.List config.Local4) (l1 : config.List Std.U32) (n : Std.Usize)
+  (i : Std.Usize) :
   Result Bool
   := do
-  if i13 < n
+  if i < n
   then
-    let l9 ← Array.index_usize l.items i13
-    let b3 ←
-      config.local4_valid
-        {
-          local4 := l,
-          broadcast4 := l1,
-          groups4 := l2,
-          own6 := l3,
-          anycast6 := l4,
-          groups6 := l5,
-          on_link6 := l6,
-          gateways4 := l7,
-          gateways6 := l8,
-          upper4 := s,
-          upper6 := s1,
-          known_option6 := s2,
-          mtu4 := i,
-          mtu6 := i1,
-          emtu4 := i2,
-          emtu6 := i3,
-          timeout4 := i4,
-          slots := i5,
-          mdl_beyond_minute := i6,
-          default_ttl := i7,
-          default_hop_limit := i8,
-          error_rate := i9,
-          error_burst := i10,
-          probe_interval := i11,
-          unreachable6 := b,
-          discover4 := b1,
-          discover6 := b2,
-          pmtu_age := o,
-          state_budget := i12
-        } l9.address
-    if b3
-    then
-      let i14 ← i13 + 1#usize
-      config.locals4_valid_loop l l1 l2 l3 l4 l5 l6 l7 l8 s s1 s2 i i1 i2 i3 i4
-        i5 i6 i7 i8 i9 i10 i11 b b1 b2 o i12 n i14
+    let l2 ← Array.index_usize l.items i
+    let b ← config.local4_valid l1 l2.address
+    if b
+    then let i1 ← i + 1#usize
+         config.locals4_valid_loop l l1 n i1
     else ok false
   else ok true
 partial_fixpoint
@@ -103,12 +60,6 @@ partial_fixpoint
     Source: 'engines/ip/src/config.rs' -/
 def config.locals4_valid (host : config.Config) : Result Bool := do
   let n ← config.List.count config.Local4.Insts.CoreMarkerCopy host.local4
-  config.locals4_valid_loop host.local4 host.broadcast4 host.groups4 
-    host.own6 host.anycast6 host.groups6 host.on_link6 host.gateways4
-    host.gateways6 host.upper4 host.upper6 host.known_option6 host.mtu4
-    host.mtu6 host.emtu4 host.emtu6 host.timeout4 host.slots
-    host.mdl_beyond_minute host.default_ttl host.default_hop_limit
-    host.error_rate host.error_burst host.probe_interval host.unreachable6
-    host.discover4 host.discover6 host.pmtu_age host.state_budget n 0#usize
+  config.locals4_valid_loop host.local4 host.broadcast4 n 0#usize
 
 end fictionet_engine_ip
