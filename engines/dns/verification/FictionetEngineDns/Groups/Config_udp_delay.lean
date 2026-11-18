@@ -23,13 +23,14 @@ namespace fictionet_engine_dns
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 def Config.udp_delay
-  {P : Std.Usize} {X : Std.Usize} (self : Config P X) : Result Std.U64 := do
-  let i ← lift (UScalar.cast .U64 self.no_history)
-  let i1 ← 3#u64 * i
-  let i2 ← i1 + 1#u64
-  let wait ← i2 / 2#u64
-  let i3 ← lift (UScalar.cast .U64 self.udp_minimum)
-  if wait < i3
+  {P : Std.Usize} {X : Std.Usize} (self : Config P X) (predicted : Std.U64) :
+  Result Std.U64
+  := do
+  let i ← predicted + 1#u64
+  let i1 ← i / 2#u64
+  let wait ← predicted + i1
+  let i2 ← lift (UScalar.cast .U64 self.udp_minimum)
+  if wait < i2
   then ok (UScalar.cast .U64 self.udp_minimum)
   else ok wait
 

@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetEngineDns.Groups.Input
 public import FictionetEngineDns.Groups.Output
-public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_retained
 public import FictionetEngineDns.Groups.table_remove_loop
-public import FictionetEngineDns.Groups.Dns_lose_connection_loop
+public import FictionetEngineDns.Groups.table_OnTcp
 public import FictionetEngineDns.Groups.Dns_has_connection
 public import FictionetEngineDns.Groups.Dns_established
 @[expose] public section

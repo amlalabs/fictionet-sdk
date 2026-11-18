@@ -1,6 +1,7 @@
 //! One outstanding lookup (`Pending`): admission, server choice, the record
 //! of a send, and its share of a lost connection.
 
+use crate::slots::Slots;
 use crate::table::{self, OnTcp, SameEndpoint};
 use crate::{Attempt, EdnsMode, Endpoint, Lookup, Name, Pending, Question, Sent};
 
@@ -28,6 +29,8 @@ pub fn empty<const S: usize, const A: usize>() -> Pending<S, A> {
         round_count: 0,
         sent: [Sent::ZERO; A],
         sent_count: 0,
+        udp_sends: [0; S],
+        tcp_sends: [0; S],
         next: 0,
         remaining: 0,
         tcp: false,
@@ -82,57 +85,53 @@ fn servers_valid<const S: usize>(servers: &[Endpoint; S], count: usize) -> bool 
     true
 }
 
-/// `beginLookup`: a fresh clock and work context.
+/// `beginLookup`, in the row's own place: a fresh clock and work context.
+/// The transmission, round and send tables are empty by their counts;
+/// only the per-server send counts are cleared.
 pub fn begin<const S: usize, const A: usize>(
-    request: Lookup<S>,
+    row: &mut Pending<S, A>,
+    request: &Lookup<S>,
     now: u64,
     work_limit: u32,
     udp_receive: u16,
-) -> Pending<S, A> {
+) {
     let edns = match request.edns {
         EdnsMode::Off => false,
         EdnsMode::Optional => true,
         EdnsMode::Required => true,
     };
-    Pending {
-        request,
-        current: request.question.name,
-        attempts: [Attempt::ZERO; A],
-        attempt_count: 0,
-        removed: 0,
-        round: [0; S],
-        round_count: 0,
-        sent: [Sent::ZERO; A],
-        sent_count: 0,
-        next: now,
-        remaining: work_limit,
-        tcp: request.tcp_first,
-        edns,
-        udp_size: udp_receive,
-        middle_size_tried: false,
-        preferred: None,
-    }
+    row.request = *request;
+    row.current = request.question.name;
+    row.attempt_count = 0;
+    row.removed = 0;
+    row.round_count = 0;
+    row.sent_count = 0;
+    row.udp_sends = [0; S];
+    row.tcp_sends = [0; S];
+    row.next = now;
+    row.remaining = work_limit;
+    row.tcp = request.tcp_first;
+    row.edns = edns;
+    row.udp_size = udp_receive;
+    row.middle_size_tried = false;
+    row.preferred = None;
 }
 
 /// The sends to server `server` over TCP (`tcp`) or UDP: the length of
-/// `sentTo.filter (· == (e, tcp))`.
+/// `sentTo.filter (· == (e, tcp))`, kept as a count.
 pub fn sends<const S: usize, const A: usize>(
     pending: &Pending<S, A>,
     server: usize,
     tcp: bool,
 ) -> u32 {
-    let mut count = 0;
-    let mut at = 0;
-    while at < pending.sent_count {
-        if at < A {
-            let entry = pending.sent[at];
-            if (entry.server as usize == server) & (entry.tcp == tcp) {
-                count += 1;
-            }
-        }
-        at += 1;
+    if server >= S {
+        return 0;
     }
-    count
+    if tcp {
+        pending.tcp_sends[server]
+    } else {
+        pending.udp_sends[server]
+    }
 }
 
 /// Whether server `server` was removed after a failure (`removed`).
@@ -254,6 +253,17 @@ fn rotate<const S: usize, const A: usize>(
     }
 }
 
+/// Count one more send to `server` on the lookup's transport.
+fn count_send<const S: usize, const A: usize>(pending: &mut Pending<S, A>, server: usize) {
+    if server < S {
+        if pending.tcp {
+            pending.tcp_sends[server] += 1;
+        } else {
+            pending.udp_sends[server] += 1;
+        }
+    }
+}
+
 /// `sentState` for the lookup: keep the transmission, rotate the round,
 /// log the send, note a send at the middle EDNS size, arm the retry wait
 /// and use one unit of work.
@@ -279,6 +289,7 @@ pub fn record<const S: usize, const A: usize>(
         };
         pending.sent_count = sent + 1;
     }
+    count_send(pending, server);
     if !pending.tcp {
         if pending.edns {
             if (1280 <= pending.udp_size) & (pending.udp_size <= 1410) {
@@ -300,4 +311,22 @@ pub fn lose<const S: usize, const A: usize>(pending: &mut Pending<S, A>, key: u6
     }
     pending.attempt_count = table::remove(&mut pending.attempts, pending.attempt_count, &test);
     pending.next = now;
+}
+
+/// `loseConnection` for every outstanding lookup, in list order.
+pub fn lose_all<const L: usize, const S: usize, const A: usize>(
+    lookups: &mut Slots<Pending<S, A>, L>,
+    key: u64,
+    now: u64,
+) {
+    let mut at = 0;
+    while at < lookups.count {
+        if at < L {
+            let slot = lookups.order[at] as usize;
+            if slot < L {
+                lose(&mut lookups.rows[slot], key, now);
+            }
+        }
+        at += 1;
+    }
 }

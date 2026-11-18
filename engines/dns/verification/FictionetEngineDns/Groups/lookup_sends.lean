@@ -19,41 +19,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::lookup::sends]: loop 0:
-    Source: 'engines/dns/src/lookup.rs'
-    Visibility: public -/
-@[rust_loop]
-def lookup.sends_loop
-  {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)
-  (tcp : Bool) (count : Std.U32) («at» : Std.Usize) :
-  Result Std.U32
-  := do
-  if «at» < pending.sent_count
-  then
-    let count1 ←
-      if «at» < A
-      then
-        do
-        let entry ← Array.index_usize pending.sent «at»
-        let i ← lift (UScalar.cast .Usize entry.server)
-        if (i = server) && (entry.tcp = tcp)
-        then count + 1#u32
-        else ok count
-      else ok count
-    let at1 ← «at» + 1#usize
-    lookup.sends_loop pending server tcp count1 at1
-  else ok count
-partial_fixpoint
-
 /-- [fictionet_engine_dns::lookup::sends]:
     Source: 'engines/dns/src/lookup.rs'
     Visibility: public -/
-@[reducible]
 def lookup.sends
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)
   (tcp : Bool) :
   Result Std.U32
   := do
-  lookup.sends_loop pending server tcp 0#u32 0#usize
+  if server >= S
+  then ok 0#u32
+  else
+    if tcp
+    then Array.index_usize pending.tcp_sends server
+    else Array.index_usize pending.udp_sends server
 
 end fictionet_engine_dns

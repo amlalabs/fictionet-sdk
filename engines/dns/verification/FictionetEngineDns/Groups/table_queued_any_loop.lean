@@ -2,16 +2,21 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
+public import FictionetCore.Groups.queue_Queue_impl_len
+public import FictionetCore.Groups.queue_Queue_pop
+public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Config
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Output
 public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.Rtt
+public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.slots_Slots_find_loop
 public import FictionetEngineDns.Groups.Dns_enqueue
 public import FictionetEngineDns.Groups.table_remove_loop
 public import FictionetEngineDns.Groups.table_Uses
 public import FictionetEngineDns.Groups.table_KeyIs
-public import FictionetEngineDns.Groups.Dns_queued_any_loop
 public import FictionetEngineDns.Groups.table_OnTcp_Insts_Fictionet_engine_dnsTableTestPending_test
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,6 +35,43 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
+/-- [fictionet_engine_dns::table::queued_any]: loop 0:
+    Source: 'engines/dns/src/table.rs'
+    Visibility: public -/
+@[rust_loop]
+def table.queued_any_loop
+  {K : Type _} {Q : Std.Usize} (TestKOutputInst : table.Test K Output)
+  (output : fictionet_core.queue.Queue Output Q) (test : K) (found : Bool)
+  (left : Std.Usize) :
+  Result (Bool × (fictionet_core.queue.Queue Output Q))
+  := do
+  if left > 0#usize
+  then
+    let (o, output1) ← fictionet_core.queue.Queue.pop output
+    let (output2, found1) ←
+      match o with
+      | none => ok (output1, found)
+      | some item =>
+        do
+        let b ← TestKOutputInst.test test item
+        let (_, output3) ← fictionet_core.queue.Queue.push output1 item
+        ok (output3, found || b)
+    let left1 ← left - 1#usize
+    table.queued_any_loop TestKOutputInst output2 test found1 left1
+  else ok (found, output)
+partial_fixpoint
+
+/-- [fictionet_engine_dns::table::queued_any]:
+    Source: 'engines/dns/src/table.rs'
+    Visibility: public -/
+def table.queued_any
+  {K : Type _} {Q : Std.Usize} (TestKOutputInst : table.Test K Output)
+  (output : fictionet_core.queue.Queue Output Q) (test : K) :
+  Result (Bool × (fictionet_core.queue.Queue Output Q))
+  := do
+  let left ← fictionet_core.queue.Queue.impl.len output
+  table.queued_any_loop TestKOutputInst output test false left
+
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::close_if_idle]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.close_if_idle
@@ -57,26 +99,37 @@ def tick.Dns.close_if_idle
       then ok (false, { self with server_idle := o, config := c })
       else
         let b ←
-          table.any (table.OnTcp.Insts.Fictionet_engine_dnsTableTestPending S
-            A) self.lookups self.lookup_count connection.key
+          slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
+            (table.OnTcp.Insts.Fictionet_engine_dnsTableTestPending S A)
+            self.lookups connection.key
         if b
         then ok (false, { self with server_idle := o, config := c })
         else
-          let (b1, self1) ←
-            Dns.queued_any table.Uses.Insts.Fictionet_engine_dnsTableTestOutput
-              { self with server_idle := o, config := c } connection.key
+          let (b1, q) ←
+            table.queued_any
+              table.Uses.Insts.Fictionet_engine_dnsTableTestOutput self.output
+              connection.key
           if b1
-          then ok (false, self1)
+          then
+            ok (false,
+              { self with server_idle := o, output := q, config := c })
           else
             let (i1, a) ←
               table.remove Connection.Insts.CoreMarkerCopy
                 table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection
-                self1.connections self1.connection_count connection.key
-            let self2 ←
+                self.connections self.connection_count connection.key
+            let self1 ←
               Dns.enqueue
-                { self1 with connection_count := i1, connections := a }
-                (Output.Close connection.key)
-            ok (true, self2)
+                {
+                  self
+                    with
+                    connection_count := i1,
+                    server_idle := o,
+                    output := q,
+                    config := c,
+                    connections := a
+                } (Output.Close connection.key)
+            ok (true, self1)
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::close_idle]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/
@@ -85,10 +138,10 @@ def tick.Dns.close_idle_loop
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («at» : Std.Usize) :
-  Result (Std.U64 × Std.Usize × Std.Usize × Std.Usize × Std.U64 × (Option
-    (Std.U16 × Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue
-    Output Q) × (Config P X) × (Array (Pending S A) L) × (Array Connection
-    C) × (Array Open C))
+  Result (Std.U64 × Std.Usize × Std.Usize × Std.U64 × (Option (Std.U16 ×
+    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue Output Q) ×
+    (Config P X) × (slots.Slots (Pending S A) L) × (slots.Slots Rtt
+    1024#usize) × (Array Connection C) × (Array Open C))
   := do
   if «at» < self.connection_count
   then
@@ -98,9 +151,9 @@ def tick.Dns.close_idle_loop
     else let at1 ← «at» + 1#usize
          tick.Dns.close_idle_loop self1 at1
   else
-    ok (self.now, self.lookup_count, self.connection_count, self.opening_count,
+    ok (self.now, self.connection_count, self.opening_count,
       self.client_credits, self.draw, self.server_idle, self.output,
-      self.config, self.lookups, self.connections, self.opening)
+      self.config, self.lookups, self.rtts, self.connections, self.opening)
 partial_fixpoint
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::close_idle]:
@@ -110,22 +163,22 @@ def tick.Dns.close_idle
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X) :
   Result (Dns L S A C Q P X)
   := do
-  let (i, i1, i2, i3, i4, o, o1, q, c, a, a1, a2) ←
+  let (i, i1, i2, i3, o, o1, q, c, s, s1, a, a1) ←
     tick.Dns.close_idle_loop self 0#usize
   ok
     {
       now := i,
-      lookup_count := i1,
-      connection_count := i2,
-      opening_count := i3,
-      client_credits := i4,
+      connection_count := i1,
+      opening_count := i2,
+      client_credits := i3,
       draw := o,
       server_idle := o1,
       output := q,
       config := c,
-      lookups := a,
-      connections := a1,
-      opening := a2
+      lookups := s,
+      rtts := s1,
+      connections := a,
+      opening := a1
     }
 
 end fictionet_engine_dns

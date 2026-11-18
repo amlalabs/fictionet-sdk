@@ -2,9 +2,12 @@
 //! lookup is serviced once (`Service`), and idle connections close
 //! (`closeIdle`). The engine holds no question for its server yet, so
 //! `AnswerAll` has nothing to answer.
+//!
+//! Lookups are visited by list position `at`; their rows live in slot
+//! `self.lookups.slot(at)`.
 
-use crate::table::{self, ClientTo, Expired, HandleIs, KeyIs, OnTcp, OpeningTo, PortTaken};
-use crate::{Attempt, Dns, Endpoint, Failure, Open, Output, Question, Route, lookup};
+use crate::table::{self, ClientTo, Expired, KeyIs, OnTcp, OpeningTo, PortTaken};
+use crate::{Attempt, Dns, Endpoint, Failure, Open, Output, Route, Rtt, lookup};
 
 impl<
     const L: usize,
@@ -30,7 +33,7 @@ impl<
     fn advance(&mut self, elapsed: u64) {
         self.now += elapsed;
         let mut at = 0;
-        while at < self.lookup_count {
+        while at < self.lookups.count {
             if self.expire(at) {
             } else {
                 at += 1;
@@ -40,17 +43,19 @@ impl<
             table::remove(&mut self.opening, self.opening_count, &Expired(self.now));
     }
 
-    /// Finish lookup `at` when its deadline has passed (`timeout`) or its
-    /// work is used up (`exhausted`). True when it left the table.
+    /// Finish the lookup at position `at` when its deadline has passed
+    /// (`timeout`) or its work is used up (`exhausted`). True when it left
+    /// the list.
     fn expire(&mut self, at: usize) -> bool {
-        if at >= L {
+        let slot = self.lookups.slot(at);
+        if slot >= L {
             return false;
         }
-        if self.lookups[at].request.deadline <= self.now {
+        if self.lookups.rows[slot].request.deadline <= self.now {
             self.finish(at, Failure::Timeout);
             return true;
         }
-        if self.lookups[at].remaining == 0 {
+        if self.lookups.rows[slot].remaining == 0 {
             self.finish(at, Failure::Exhausted);
             return true;
         }
@@ -58,18 +63,15 @@ impl<
     }
 
     /// `finish` with a failure: drop the lookup's queued queries
-    /// (`clearQueries`), release it and its credits, and queue its result.
+    /// (`clearQueries`: they are the queries naming its slot), release it
+    /// and its credits, and queue its result.
     fn finish(&mut self, at: usize, why: Failure) {
-        if at < L {
-            let handle = self.lookups[at].request.handle;
-            let credits = 2 * self.lookups[at].remaining as u64 + 1;
-            let queries = table::QueriesOf {
-                attempts: self.lookups[at].attempts,
-                count: self.lookups[at].attempt_count,
-            };
-            self.drop_outputs(&queries);
-            self.lookup_count =
-                table::remove(&mut self.lookups, self.lookup_count, &HandleIs(handle));
+        let slot = self.lookups.slot(at);
+        if slot < L {
+            let handle = self.lookups.rows[slot].request.handle;
+            let credits = 2 * self.lookups.rows[slot].remaining as u64 + 1;
+            table::drop_outputs(&mut self.output, &table::QueryFor(slot as u16));
+            self.lookups.remove_at(at);
             self.client_credits -= credits;
             self.enqueue(Output::Failed { handle, why });
         }
@@ -78,7 +80,7 @@ impl<
     /// `Service`: each lookup once, in order.
     fn service(&mut self) {
         let mut at = 0;
-        while at < self.lookup_count {
+        while at < self.lookups.count {
             if self.service_one(at) {
             } else {
                 at += 1;
@@ -86,26 +88,27 @@ impl<
         }
     }
 
-    /// `ServiceOne` for lookup `at`. True when it finished and left the
-    /// table.
+    /// `ServiceOne` for the lookup at position `at`. True when it finished
+    /// and left the list.
     fn service_one(&mut self, at: usize) -> bool {
-        if at >= L {
+        let slot = self.lookups.slot(at);
+        if slot >= L {
             return false;
         }
-        if self.now < self.lookups[at].next {
+        if self.now < self.lookups.rows[slot].next {
             return false;
         }
         let retry = self.config.retry_limit;
-        let all_in = lookup::all_in_round(&self.lookups[at], retry);
-        let first = lookup::first_next(&self.lookups[at], retry, all_in);
-        if first >= lookup::server_count(&self.lookups[at].request) {
+        let all_in = lookup::all_in_round(&self.lookups.rows[slot], retry);
+        let first = lookup::first_next(&self.lookups.rows[slot], retry, all_in);
+        if first >= lookup::server_count(&self.lookups.rows[slot].request) {
             self.finish(at, Failure::NoServers);
             return true;
         }
-        if self.lookups[at].tcp {
-            self.service_tcp(at, first, all_in)
+        if self.lookups.rows[slot].tcp {
+            self.service_tcp(at, slot, first, all_in)
         } else {
-            self.service_udp(at, all_in)
+            self.service_udp(at, slot, all_in)
         }
     }
 
@@ -113,17 +116,17 @@ impl<
     /// possible: it takes the draw when the draw gives a fresh
     /// transmission, uses the draw up when it cannot, and waits for one
     /// when there is none. Without a source address nothing can be sent.
-    fn service_udp(&mut self, at: usize, all_in: bool) -> bool {
+    fn service_udp(&mut self, at: usize, slot: usize, all_in: bool) -> bool {
         if self.config.source_count == 0 {
             self.finish(at, Failure::Exhausted);
             return true;
         }
         match self.draw {
             None => {}
-            Some((id, port)) => match self.udp_route(at, all_in, id, port) {
+            Some((id, port)) => match self.udp_route(slot, all_in, id, port) {
                 Some((server, route)) => {
-                    let delay = self.config.udp_delay();
-                    self.send(at, server, route, id, delay, all_in);
+                    let delay = self.route_delay(&route);
+                    self.send(slot, server, route, id, delay, all_in);
                 }
                 None => self.draw = None,
             },
@@ -131,25 +134,53 @@ impl<
         false
     }
 
+    /// `RetryDelay` for a UDP route: the remembered RTT of its local
+    /// address and server, or `no_history`.
+    fn route_delay(&self, route: &Route) -> u64 {
+        match route {
+            Route::Udp { local, remote } => {
+                let predicted = self.predicted(local, remote);
+                self.config.udp_delay(predicted)
+            }
+            Route::Tcp { .. } => self.config.tcp_wait,
+        }
+    }
+
+    /// The RTT cache's prediction for `local`'s address and `remote`: the
+    /// newest row for the pair, or `no_history`.
+    fn predicted(&self, local: &Endpoint, remote: &Endpoint) -> u64 {
+        let at = self.rtts.find(&RttFor {
+            local: *local,
+            remote: *remote,
+        });
+        if at < self.rtts.count {
+            let slot = self.rtts.slot(at);
+            if slot < crate::RTT_ROWS {
+                return self.rtts.rows[slot].value;
+            }
+        }
+        self.config.no_history as u64
+    }
+
     /// A next server and source address for which the draw `(id, port)`
     /// is a fresh transmission (`SendAllowed` over UDP).
-    fn udp_route(&self, at: usize, all_in: bool, id: u16, port: u16) -> Option<(usize, Route)> {
+    fn udp_route(&self, slot: usize, all_in: bool, id: u16, port: u16) -> Option<(usize, Route)> {
         if !self.config.usable_port(port) {
             return None;
         }
         let taken = PortTaken {
-            handle: self.lookups[at].request.handle,
+            handle: self.lookups.rows[slot].request.handle,
             port,
         };
-        if table::any(&self.lookups, self.lookup_count, &taken) {
+        if self.lookups.any(&taken) {
             return None;
         }
         let retry = self.config.retry_limit;
-        let count = lookup::server_count(&self.lookups[at].request);
+        let count = lookup::server_count(&self.lookups.rows[slot].request);
         let mut server = 0;
         while server < count {
-            if lookup::is_next(&self.lookups[at], server, retry, all_in) {
-                match self.udp_source(at, server, id, port) {
+            if lookup::is_next(&self.lookups.rows[slot], server, retry, all_in) {
+                match self.udp_source(slot, server, id, port) {
                     Some(route) => return Some((server, route)),
                     None => {}
                 }
@@ -161,8 +192,11 @@ impl<
 
     /// A source address from which `(id, port)` to server `server` is a
     /// fresh transmission.
-    fn udp_source(&self, at: usize, server: usize, id: u16, port: u16) -> Option<Route> {
-        let remote = self.lookups[at].request.servers[server];
+    fn udp_source(&self, slot: usize, server: usize, id: u16, port: u16) -> Option<Route> {
+        if server >= S {
+            return None;
+        }
+        let remote = self.lookups.rows[slot].request.servers[server];
         let mut source = 0;
         while source < self.config.source_count {
             if source < P {
@@ -188,7 +222,7 @@ impl<
     /// no transmission in flight on `route` has ID `id`.
     fn fresh(&self, route: &Route, id: u16) -> bool {
         let test = table::Transmission { route: *route, id };
-        !table::any(&self.lookups, self.lookup_count, &test)
+        !self.lookups.any(&test)
     }
 
     /// A TCP lookup with a next server. A next server with a connection
@@ -196,14 +230,14 @@ impl<
     /// fresh on such a connection, uses the draw up when it is not, and
     /// waits for one when there is none. Otherwise the first next server
     /// gets one shared open, from the first source address.
-    fn service_tcp(&mut self, at: usize, first: usize, all_in: bool) -> bool {
-        if self.tcp_server(at, all_in) {
+    fn service_tcp(&mut self, at: usize, slot: usize, first: usize, all_in: bool) -> bool {
+        if self.tcp_server(slot, all_in) {
             match self.draw {
                 None => {}
-                Some((id, _)) => match self.tcp_route(at, all_in, id) {
+                Some((id, _)) => match self.tcp_route(slot, all_in, id) {
                     Some((server, key)) => {
                         let delay = self.config.tcp_wait;
-                        self.send(at, server, Route::Tcp { key }, id, delay, all_in);
+                        self.send(slot, server, Route::Tcp { key }, id, delay, all_in);
                     }
                     None => self.draw = None,
                 },
@@ -214,23 +248,28 @@ impl<
             self.finish(at, Failure::Exhausted);
             return true;
         }
-        let remote = self.lookups[at].request.servers[first];
+        if first >= S {
+            return false;
+        }
+        let remote = self.lookups.rows[slot].request.servers[first];
         if !table::any(&self.opening, self.opening_count, &OpeningTo(remote)) {
-            self.start_open(at, remote);
+            self.start_open(slot, remote);
         }
         false
     }
 
     /// Whether a next server has a connection this endpoint opened.
-    fn tcp_server(&self, at: usize, all_in: bool) -> bool {
+    fn tcp_server(&self, slot: usize, all_in: bool) -> bool {
         let retry = self.config.retry_limit;
-        let count = lookup::server_count(&self.lookups[at].request);
+        let count = lookup::server_count(&self.lookups.rows[slot].request);
         let mut server = 0;
         while server < count {
-            if lookup::is_next(&self.lookups[at], server, retry, all_in) {
-                let remote = self.lookups[at].request.servers[server];
-                if table::any(&self.connections, self.connection_count, &ClientTo(remote)) {
-                    return true;
+            if server < S {
+                if lookup::is_next(&self.lookups.rows[slot], server, retry, all_in) {
+                    let remote = self.lookups.rows[slot].request.servers[server];
+                    if table::any(&self.connections, self.connection_count, &ClientTo(remote)) {
+                        return true;
+                    }
                 }
             }
             server += 1;
@@ -239,15 +278,17 @@ impl<
     }
 
     /// A next server and connection to it on which ID `id` is fresh.
-    fn tcp_route(&self, at: usize, all_in: bool, id: u16) -> Option<(usize, u64)> {
+    fn tcp_route(&self, slot: usize, all_in: bool, id: u16) -> Option<(usize, u64)> {
         let retry = self.config.retry_limit;
-        let count = lookup::server_count(&self.lookups[at].request);
+        let count = lookup::server_count(&self.lookups.rows[slot].request);
         let mut server = 0;
         while server < count {
-            if lookup::is_next(&self.lookups[at], server, retry, all_in) {
-                match self.tcp_connection(self.lookups[at].request.servers[server], id) {
-                    Some(key) => return Some((server, key)),
-                    None => {}
+            if server < S {
+                if lookup::is_next(&self.lookups.rows[slot], server, retry, all_in) {
+                    match self.tcp_connection(self.lookups.rows[slot].request.servers[server], id) {
+                        Some(key) => return Some((server, key)),
+                        None => {}
+                    }
                 }
             }
             server += 1;
@@ -281,7 +322,7 @@ impl<
 
     /// `startOpen`: one open to `remote` from the first source, waited
     /// for `tcp_wait`, charged one unit of the lookup's work.
-    fn start_open(&mut self, at: usize, remote: Endpoint) {
+    fn start_open(&mut self, slot: usize, remote: Endpoint) {
         let local = self.config.sources[0];
         let count = self.opening_count;
         if count < C {
@@ -292,26 +333,29 @@ impl<
             };
             self.opening_count = count + 1;
         }
-        self.lookups[at].remaining -= 1;
+        self.lookups.rows[slot].remaining -= 1;
         self.client_credits -= 2;
         self.enqueue(Output::Connect { local, remote });
     }
 
-    /// `sentState`: keep the transmission in lookup `at`, mark the
-    /// connection active, use the draw up and queue the query.
-    fn send(&mut self, at: usize, server: usize, route: Route, id: u16, delay: u64, all_in: bool) {
-        if at < L {
+    /// `sentState`: keep the transmission in the lookup in slot `slot`,
+    /// mark the connection active, use the draw up and queue the query.
+    fn send(
+        &mut self,
+        slot: usize,
+        server: usize,
+        route: Route,
+        id: u16,
+        delay: u64,
+        all_in: bool,
+    ) {
+        if slot < L {
             let now = self.now;
             let retry = self.config.retry_limit;
-            let opt = if self.lookups[at].edns {
-                Some(self.lookups[at].udp_size)
+            let opt = if self.lookups.rows[slot].edns {
+                Some(self.lookups.rows[slot].udp_size)
             } else {
                 None
-            };
-            let question = Question {
-                name: self.lookups[at].current,
-                qtype: self.lookups[at].request.question.qtype,
-                qclass: self.lookups[at].request.question.qclass,
             };
             let attempt = Attempt {
                 route,
@@ -319,14 +363,21 @@ impl<
                 opt,
                 sent: now,
             };
-            lookup::record(&mut self.lookups[at], server, attempt, delay, retry, all_in);
+            lookup::record(
+                &mut self.lookups.rows[slot],
+                server,
+                attempt,
+                delay,
+                retry,
+                all_in,
+            );
             self.client_credits -= 2;
             self.touch(route);
             self.draw = None;
             self.enqueue(Output::Query {
                 route,
                 id,
-                question,
+                slot: slot as u16,
                 opt,
             });
         }
@@ -383,10 +434,10 @@ impl<
         if connection.activity > self.now - idle {
             return false;
         }
-        if table::any(&self.lookups, self.lookup_count, &OnTcp(connection.key)) {
+        if self.lookups.any(&OnTcp(connection.key)) {
             return false;
         }
-        if self.queued_any(&table::Uses(connection.key)) {
+        if table::queued_any(&mut self.output, &table::Uses(connection.key)) {
             return false;
         }
         self.connection_count = table::remove(
@@ -398,5 +449,17 @@ impl<
             key: connection.key,
         });
         true
+    }
+}
+
+/// The RTT row for a query from `local`'s address to `remote` (`rttKey`).
+struct RttFor {
+    local: Endpoint,
+    remote: Endpoint,
+}
+
+impl table::Test<Rtt> for RttFor {
+    fn test(&self, row: &Rtt) -> bool {
+        row.is_for(&self.local, &self.remote)
     }
 }

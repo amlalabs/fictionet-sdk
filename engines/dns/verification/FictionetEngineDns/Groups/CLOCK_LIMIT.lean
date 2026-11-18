@@ -22,6 +22,6 @@ namespace fictionet_engine_dns
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def CLOCK_LIMIT : Std.U64 := 9223372036854775808#u64
+def CLOCK_LIMIT : Std.U64 := 4611686018427387904#u64
 
 end fictionet_engine_dns

@@ -43,15 +43,4 @@ def table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending (S : Std.Usize)
   test := table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending.test
 }
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::handle_in_use]:
-    Source: 'engines/dns/src/lib.rs' -/
-def Dns.handle_in_use
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (handle : Std.U64) :
-  Result Bool
-  := do
-  table.any (table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending S A)
-    self.lookups self.lookup_count handle
-
 end fictionet_engine_dns

@@ -5,7 +5,7 @@ public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.Output
-public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.lookup_server_count
 public import FictionetEngineDns.Groups.lookup_begin
 @[expose] public section

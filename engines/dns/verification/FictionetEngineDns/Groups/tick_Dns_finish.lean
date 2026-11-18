@@ -6,12 +6,13 @@ public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Output
 public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.table_HandleIs
+public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_enqueue
-public import FictionetEngineDns.Groups.table_remove_loop
-public import FictionetEngineDns.Groups.Dns_drop_outputs_loop
+public import FictionetEngineDns.Groups.table_drop_outputs_loop
+public import FictionetEngineDns.Groups.slots_Slots_slot
+public import FictionetEngineDns.Groups.slots_Slots_remove_at
 public import FictionetEngineDns.Groups.table_OpeningTo
-public import FictionetEngineDns.Groups.table_QueriesOf
+public import FictionetEngineDns.Groups.table_QueryFor
 public import FictionetEngineDns.Groups.tick_Dns_touch_loop
 public import FictionetEngineDns.Groups.tick_Dns_start_open
 public import FictionetEngineDns.Groups.tick_Dns_fresh
@@ -41,23 +42,23 @@ def tick.Dns.finish
   («at» : Std.Usize) (why : Failure) :
   Result (Dns L S A C Q P X)
   := do
-  if «at» < L
+  let slot ←
+    slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups «at»
+  if slot < L
   then
-    let p ← Array.index_usize self.lookups «at»
+    let p ← Array.index_usize self.lookups.rows slot
     let i ← lift (UScalar.cast .U64 p.remaining)
     let i1 ← 2#u64 * i
     let credits ← i1 + 1#u64
-    let self1 ←
-      Dns.drop_outputs
-        (table.QueriesOf.Insts.Fictionet_engine_dnsTableTestOutput A) self
-        { attempts := p.attempts, count := p.attempt_count }
-    let (i2, a) ←
-      table.remove (Pending.Insts.CoreMarkerCopy S A)
-        (table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending S A)
-        self1.lookups self1.lookup_count p.request.handle
-    let i3 ← self1.client_credits - credits
-    Dns.enqueue
-      { self1 with lookup_count := i2, client_credits := i3, lookups := a }
+    let i2 ← lift (UScalar.cast .U16 slot)
+    let q ←
+      table.drop_outputs
+        table.QueryFor.Insts.Fictionet_engine_dnsTableTestOutput self.output i2
+    let s ←
+      slots.Slots.remove_at (Pending.Insts.CoreMarkerCopy S A) self.lookups
+        «at»
+    let i3 ← self.client_credits - credits
+    Dns.enqueue { self with client_credits := i3, output := q, lookups := s }
       (Output.Failed p.request.handle why)
   else ok self
 
@@ -66,23 +67,23 @@ def tick.Dns.finish
 def tick.Dns.service_tcp
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  («at» : Std.Usize) (first : Std.Usize) (all_in : Bool) :
+  («at» : Std.Usize) (slot : Std.Usize) (first : Std.Usize) (all_in : Bool) :
   Result (Bool × (Dns L S A C Q P X))
   := do
-  let b ← tick.Dns.tcp_server self «at» all_in
+  let b ← tick.Dns.tcp_server self slot all_in
   if b
   then
     match self.draw with
     | none => ok (false, self)
     | some p =>
       let (id, _) := p
-      let o ← tick.Dns.tcp_route self «at» all_in id
+      let o ← tick.Dns.tcp_route self slot all_in id
       match o with
       | none => ok (false, { self with draw := none })
       | some p1 =>
         let (server, key) := p1
         let self1 ←
-          tick.Dns.send self «at» server (Route.Tcp key) id
+          tick.Dns.send self slot server (Route.Tcp key) id
             self.config.tcp_wait all_in
         ok (false, self1)
   else
@@ -91,15 +92,18 @@ def tick.Dns.service_tcp
       let self1 ← tick.Dns.finish self «at» Failure.Exhausted
       ok (true, self1)
     else
-      let p ← Array.index_usize self.lookups «at»
-      let remote ← Array.index_usize p.request.servers first
-      let b1 ←
-        table.any table.OpeningTo.Insts.Fictionet_engine_dnsTableTestOpen
-          self.opening self.opening_count remote
-      if b1
+      if first >= S
       then ok (false, self)
       else
-        let self1 ← tick.Dns.start_open self «at» remote
-        ok (false, self1)
+        let p ← Array.index_usize self.lookups.rows slot
+        let remote ← Array.index_usize p.request.servers first
+        let b1 ←
+          table.any table.OpeningTo.Insts.Fictionet_engine_dnsTableTestOpen
+            self.opening self.opening_count remote
+        if b1
+        then ok (false, self)
+        else
+          let self1 ← tick.Dns.start_open self slot remote
+          ok (false, self1)
 
 end fictionet_engine_dns

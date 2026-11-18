@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.lookup_server_count
 public import FictionetEngineDns.Groups.lookup_in_round_loop
 public import FictionetEngineDns.Groups.table_ClientTo
@@ -30,28 +31,34 @@ namespace fictionet_engine_dns
 def tick.Dns.tcp_server_loop
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
   (i : Std.Usize) (a : Array (Pending S A) L) (a1 : Array Connection C)
-  («at» : Std.Usize) (all_in : Bool) (retry : Std.U32) (count : Std.Usize)
+  (slot : Std.Usize) (all_in : Bool) (retry : Std.U32) (count : Std.Usize)
   (server : Std.Usize) :
   Result Bool
   := do
   if server < count
   then
-    let p ← Array.index_usize a «at»
-    let b ← lookup.is_next p server retry all_in
-    if b
+    if server < S
     then
-      let remote ← Array.index_usize p.request.servers server
-      let b1 ←
-        table.any table.ClientTo.Insts.Fictionet_engine_dnsTableTestConnection
-          a1 i remote
-      if b1
-      then ok true
+      let p ← Array.index_usize a slot
+      let b ← lookup.is_next p server retry all_in
+      if b
+      then
+        let remote ← Array.index_usize p.request.servers server
+        let b1 ←
+          table.any
+            table.ClientTo.Insts.Fictionet_engine_dnsTableTestConnection a1 i
+            remote
+        if b1
+        then ok true
+        else
+          let server1 ← server + 1#usize
+          tick.Dns.tcp_server_loop i a a1 slot all_in retry count server1
       else
         let server1 ← server + 1#usize
-        tick.Dns.tcp_server_loop i a a1 «at» all_in retry count server1
+        tick.Dns.tcp_server_loop i a a1 slot all_in retry count server1
     else
       let server1 ← server + 1#usize
-      tick.Dns.tcp_server_loop i a a1 «at» all_in retry count server1
+      tick.Dns.tcp_server_loop i a a1 slot all_in retry count server1
   else ok false
 partial_fixpoint
 
@@ -60,12 +67,12 @@ partial_fixpoint
 def tick.Dns.tcp_server
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  («at» : Std.Usize) (all_in : Bool) :
+  (slot : Std.Usize) (all_in : Bool) :
   Result Bool
   := do
-  let p ← Array.index_usize self.lookups «at»
+  let p ← Array.index_usize self.lookups.rows slot
   let count ← lookup.server_count p.request
-  tick.Dns.tcp_server_loop self.connection_count self.lookups self.connections
-    «at» all_in self.config.retry_limit count 0#usize
+  tick.Dns.tcp_server_loop self.connection_count self.lookups.rows
+    self.connections slot all_in self.config.retry_limit count 0#usize
 
 end fictionet_engine_dns
