@@ -30,7 +30,7 @@ assumed, not proved.
 | 9000 7.3 | Authenticate matching Initial, original and Retry connection IDs; reject missing or inconsistent values | `IdsMatch`, `ParameterValues`, `Step.badParameters` |
 | 9000 7.4 | Never send a parameter more than once in one transport parameters extension; duplicates received SHOULD be TRANSPORT_PARAMETER_ERROR | `ParameterValues` (`identifiers.Nodup`), a premise of `Step.configure`; `Step.badParameters` |
 | 9000 7.4.2 | Ignore unsupported transport parameters | `Parameters.identifiers`, `ParameterValues` (no condition on unknown identifiers) |
-| 9000 7.5 | Buffer at least four kilobytes of out-of-order CRYPTO; handshake overflow closes unless expanded | `initial`, `BeyondWindow`, `CryptoFull` (the configured buffer, at least 4096 bytes by `LocalValid`), `FrameFail.crypto` |
+| 9000 7.5 | Buffer at least four kilobytes of out-of-order CRYPTO; handshake overflow closes unless expanded | `initial`, `BeyondWindow`, `CryptoRoom` (out-of-order and in-order bytes each within the configured buffer, at least 4096 bytes by `LocalValid`), `CryptoFull`, `FrameFail.crypto`, `crypto_minimum` |
 | 9000 7.5 | Acknowledge packets even when CRYPTO is discarded after completion | `FrameStep.cryptoDiscard`, `Step.receive`, `AckDuty` |
 | 9000 8, 8.1 | Three-times anti-amplification bound; count all uniquely attributed datagram bytes before processing | `Step.datagram`, `SendPermit`, `Step.flush` |
 | 9000 8.1 | Client PTO sends Handshake if keys exist, otherwise a padded Initial | `RecoveryContract.antiDeadlock`, `ProbeDuty`, `Step.probe`, `Step.flush` |
@@ -629,11 +629,26 @@ def AtMost (P : α → Prop) (n : Nat) : Prop :=
 and not yet delivered, in order or not. Delivered bytes are TLS's. -/
 def CryptoHeld (c : Crypto) (i : Nat) : Prop := c.delivered ≤ i ∧ c.bytes i ≠ none
 
-/-- RFC 9000 section 7.5: inserting the frame would make the connection hold
-more than `limit` CRYPTO bytes at this level ("If an endpoint's buffer is
-exceeded"). -/
+/-- The held CRYPTO bytes that are in order: contiguous from the delivery
+cursor, waiting only for TLS to take them (`Step.deliver`, read credit). -/
+def CryptoPending (c : Crypto) (i : Nat) : Prop := c.delivered ≤ i ∧ Frontier c (i + 1)
+
+/-- The held CRYPTO bytes that are out of order: past a gap. RFC 9000 section
+7.5: "Implementations MUST support buffering at least 4096 bytes of data
+received in out-of-order CRYPTO frames." -/
+def CryptoAhead (c : Crypto) (i : Nat) : Prop :=
+  c.delivered ≤ i ∧ c.bytes i ≠ none ∧ ¬ Frontier c (i + 1)
+
+/-- RFC 9000 section 7.5: the buffer limit, counted separately for
+out-of-order bytes (the section's minimum is about these) and for in-order
+bytes TLS has not taken yet. -/
+def CryptoRoom (limit : Nat) (c : Crypto) : Prop :=
+  AtMost (CryptoAhead c) limit ∧ AtMost (CryptoPending c) limit
+
+/-- RFC 9000 section 7.5: inserting the frame would exceed the buffer at this
+level ("If an endpoint's buffer is exceeded"). -/
 def CryptoFull (limit : Nat) (c : Crypto) (offset : Nat) (data : List UInt8) : Prop :=
-  ∀ t, Insert c offset data t → ¬ AtMost (CryptoHeld t) limit
+  ∀ t, Insert c offset data t → ¬ CryptoRoom limit t
 
 /-- RFC 9001 sections 4.1.3 and 4.1.4: only contiguous bytes at the current
 cursor can reach TLS, once, in order, under their original encryption level. -/
@@ -2054,7 +2069,7 @@ inductive FrameStep : Machine → Packet → Frame → List Effect → Machine �
   | ping : FrameStep s p .ping [] s
   | crypto (keep : s.cryptoDiscarding = false)
       (insert : Insert (s.crypto p.space) offset data target)
-      (room : AtMost (CryptoHeld target) s.config.cryptoBuffer)
+      (room : CryptoRoom s.config.cryptoBuffer target)
       (oldLevel : p.space.rank < s.tlsReadLevel.rank → offset + data.length ≤ s.receiveHigh p.space) :
       FrameStep s p (.crypto offset data) []
         { s with
@@ -4431,7 +4446,7 @@ Finished at the Handshake level. Only reads move the receiving level. -/
 theorem server_reads_finished (level : s.tlsReadLevel = .handshake)
     (space : p.space = .handshake) (keep : s.cryptoDiscarding = false)
     (insert : Insert (s.crypto .handshake) offset data target)
-    (room : AtMost (CryptoHeld target) s.config.cryptoBuffer) :
+    (room : CryptoRoom s.config.cryptoBuffer target) :
     ∃ t, FrameStep s p (.crypto offset data) [] t := by
   refine ⟨_, .crypto keep (by rw [space]; exact insert) room ?_⟩
   intro old
