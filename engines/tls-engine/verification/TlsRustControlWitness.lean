@@ -651,6 +651,21 @@ theorem unprotected_application_witness :
       cases none
     | inr early => exact (notEarly early).elim
 
+/-- Exercise the public record intake from the translated constructor. An
+unprotected application record takes the fatal transition before borrowing
+mutable ciphertext storage. -/
+theorem record_for_delivery_unprotected_witness :
+    ∃ (session : HeaderSession) (start next : HeaderMachine) (target : TlsEngine.Endpoint),
+      Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) ∧
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery noInstalledKey
+        sliceRef sliceMut start ⟨applicationWire, 0#usize, 6#usize⟩ = ok (.Taken, next) ∧
+      TlsEngine.Transition codec crypto config (TlsEngine.initial config)
+        (.input (.record (bytes applicationWire))) .silent target := by
+  obtain ⟨session, start, next, target, built, intake, step⟩ := unprotected_application_witness
+  exact ⟨session, start, next, target, built, by simp [
+    read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery,
+    read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open, intake], step⟩
+
 private def skipConfig : TlsEngine.Config := { config with side := .server, earlySkipLimit := 1 }
 
 private def skipping : TlsEngine.State := { phase := .answerHello, earlyOffered := true }
