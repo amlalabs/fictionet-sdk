@@ -14,7 +14,7 @@ the fields of `QuicTlsService`.
 | RFC 9001 | Requirement | Definition |
 | --- | --- | --- |
 | 4.1.3 | Handshake bytes are sent and received per encryption level, in order; a message at the wrong level is rejected. Each fits its 24-bit length. | `messageLevel`, `QuicTlsService.sendLevel`, `QuicTlsService.receiveLevel`, `QuicTlsService.sentFits` |
-| 4.1.4 | Keys become available per level and direction as the handshake advances; no early keys while QUIC has no 0-RTT. | `levelSecret`, `QuicTlsService.secretsAgree`, `QuicTlsService.noEarlyKeys` |
+| 4.1.4 | Keys become available per level and direction as the handshake advances, handshake before 1-RTT; no early keys while QUIC has no 0-RTT. | `levelSecret`, `QuicTlsService.secretsAgree`, `QuicTlsService.secretsOrdered`, `QuicTlsService.noEarlyKeys` |
 | 4.4 | A server MUST NOT use post-handshake client authentication. | `QuicTlsService.noPostHandshakeAuth` |
 | 5.2 | Initial keys come from the client's Destination Connection ID, not from TLS. | `levelSecret` (initial is none) |
 | 4.6.1, 8.3 | 0-RTT uses the early traffic secret; clients MUST NOT send EndOfEarlyData. | `messageLevel` (none), `levelSecret` |
@@ -104,6 +104,13 @@ structure QuicTlsService (w : Codec) where
   mode holds for that level and direction. -/
   secretsAgree : ∀ level fromClient secret, (level, fromClient, secret) ∈ secrets →
     ∃ c ∈ states, levelSecret c level fromClient = some secret
+  /-- Section 4.1.4: keys become available level by level as the handshake
+  advances, so in each direction the handshake secret is handed to QUIC
+  before the 1-RTT secret: no handshake entry follows a 1-RTT entry of the
+  same direction. -/
+  secretsOrdered : ∀ (i j : Nat) fromClient hs ap,
+    secrets[i]? = some (.handshake, fromClient, hs) →
+    secrets[j]? = some (.oneRtt, fromClient, ap) → i < j
   /-- Sections 4.6.1 and 4.9.3: no early traffic keys while QUIC has no
   0-RTT, so no 0-RTT secret is ever reported. -/
   noEarlyKeys : ∀ c ∈ states, c.earlyWrite = none ∧ c.earlyRead = none
@@ -213,17 +220,19 @@ theorem hello_unique {ch : ClientHello} (syn : Tls.clientHelloG.syn ch)
   simp only [Tls.Handshake.mk.injEq, true_and] at body
   exact (Tls.clientHelloG_inj hello_syn syn body).symm
 
-/-- A state holding a client handshake traffic secret. -/
-def state : State := { clientHandshakeSecret := [1] }
+/-- A state holding a client handshake traffic secret and a client
+application traffic secret. -/
+def state : State := { clientHandshakeSecret := [1], clientApplicationSecret := [2] }
 
 /-- A QUIC-mode TLS client that sent `hello` at the Initial level, was
 handed the same ClientHello at the Handshake level (rejected with
-unexpected_message), and reported its client handshake secret. -/
+unexpected_message), and reported its client handshake secret, then its
+client 1-RTT secret. -/
 def service : QuicTlsService HandshakeExample.codec where
   sent := [(.initial, bytes)]
   received := [(.handshake, bytes)]
   states := [state]
-  secrets := [(.handshake, true, [1])]
+  secrets := [(.handshake, true, [1]), (.oneRtt, true, [2])]
   rejects l _ := if l = .initial then none else some 10
   completed := false
   sendLevel := by
@@ -238,9 +247,19 @@ def service : QuicTlsService HandshakeExample.codec where
     simp
   secretsAgree := by
     intro level fromClient secret mem
-    simp only [List.mem_singleton, Prod.mk.injEq] at mem
-    obtain ⟨rfl, rfl, rfl⟩ := mem
-    exact ⟨state, List.mem_singleton_self _, by simp [levelSecret, state]⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false,
+      Prod.mk.injEq] at mem
+    rcases mem with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · exact ⟨state, List.mem_singleton_self _, by simp [levelSecret, state]⟩
+    · exact ⟨state, List.mem_singleton_self _, by simp [levelSecret, state]⟩
+  secretsOrdered := by
+    intro i j fromClient hs ap hi hj
+    match i, j with
+    | 0, 1 => decide
+    | 0, 0 => simp at hj
+    | 1, _ => simp at hi
+    | _, j + 2 => simp at hj
+    | i + 2, _ => simp at hi
   noEarlyKeys := by
     intro c mem
     rw [List.mem_singleton.mp mem]
@@ -293,6 +312,14 @@ theorem service_nonvacuous :
       service.rejects .handshake bytes = some 10 ∧
       (∀ connected, messageLevel connected (.clientHello hello) ≠ some .handshake) := by
   refine ⟨by simp [service], by simp [service], by simp [service], fun _ => by simp [messageLevel]⟩
+
+/-- `secretsOrdered` is met with entries of both levels in one direction:
+the service hands QUIC the client handshake secret, then the client 1-RTT
+secret. -/
+theorem service_secretsOrdered_nonvacuous :
+    service.secrets[0]? = some (.handshake, true, [1]) ∧
+      service.secrets[1]? = some (.oneRtt, true, [2]) := by
+  simp [service]
 
 end QuicExample
 
