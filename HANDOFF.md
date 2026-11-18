@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 11)
+# TCP engine lane: handoff (2026-11-18, round 12)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -702,10 +702,22 @@ Round 12 (the chain's round 10; Fable check of round 11's statements):
    threshold and eventBound carries it (retryBelowWork_le). The Rust half
    (`retry_below_spec`: the translated loop returns retryBelow) is the RTT
    fork's, now against retryBelow instead of retryDuration.
-66. Fable finding 1 (Rel and World have no inhabitant): open, see "What
-   remains" item 1. Not built this round; findings 2 and 3 came first in
-   the order given, and both proofs changed what a witness must satisfy
-   (a reachable state is Stamped).
+66. Fable finding 1 (Rel and World have no inhabitant): partly fixed. The
+   World half is item 67; the two Rel witnesses are open ("What remains"
+   item 1). Findings 2 and 3 came first in the order given.
+67. `TcpEngineRefines/WorldWitness.lean` (3c96f98bb2): `plainWorld :
+   World (Slice U8) Unit`, every law proved (viewed, cloned, iss: the
+   drawn number is `wireSeq ((source.forPair pair).at now)` for a
+   clock-driven source with keyed part 0, buffer: zero-filled of the asked
+   length, options: 0). `world_inhabited`. The source is not keyed, so it
+   does not meet IssSource.Keyed (RFC 6528); World does not ask for that.
+68. Review findings (reviews-62b/findings/rebuild-engine-tcp.md): every
+   finding there already has a verdict from an earlier round (item 5 and
+   the list below the field table); nothing new this round.
+69. Checks at the end of round 12: `lake build --wfail` of the whole
+   package (5168 jobs) passes; `cargo xtask aeneas engine-tcp --check`:
+   unchanged (no Rust change this round, so the cargo checks are as in
+   round 8). Local gate: see the report of this round.
 
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
@@ -847,23 +859,37 @@ Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
 ## What remains, in the brief's order
 
 Round 1B (the machine spec): finished. Round 2 (the relation): written and
-in the build (items 58 to 60). Open from round 2, first thing next round:
-1. The inhabited example: one `Rel` for a hand-written established state
-   with held text, one outstanding entry and one SACK range. Not built this
-   round. It needs a concrete World (B := a buffer type with a view;
-   services drawing from a source), a concrete Tcp (timer table with
-   TimersProofs.Inv: an empty table satisfies inv_of_empty, so set the spec
-   deadlines to none), a window with held bits (WindowWitness's
-   retain_retain_drain builds one through the theorems), ranges with one
-   Short octets slot, one SentRing entry and a scoreboard with one run.
-   This is the test that Rel is satisfiable; do it before any core.
-2. The byte-stream promise (the text given up is the peer's in-order
+in the build (items 58 to 60). Open, first thing next round (Fable round-10
+finding 1, statement level: `Rel` must be shown inhabited before any core):
+1. The two `Rel` witnesses. The World is done (item 67, `plainWorld`).
+   a. The non-empty state: one closed `Rel plainWorld s a` for an
+      established connection with held text, one outstanding entry with a
+      timestamp record, and one SACK range. Plan (not built): define
+      `specOf : control.Tcb → TcpSpec.Tcb` reading each field the way
+      TcbRel relates it (positions: spos the value, rpos the value minus
+      2^32; deadlines none with an empty timer table, which
+      TimersProofs.inv_of_empty covers: len 0, every slot_of = 8), so
+      `TcbRel e (specOf e)` is rfl/decide field by field; the rtt fields:
+      rtt.Tcp {estimate none, rto 1000, backoffs 0, short false},
+      rtt.TcpConfig {granularity 1, initial 1000, minimum 1000, maximum
+      none}, RttRel by decide on Valid/Bounded. Send side: una 100, nxt
+      104, one SentRing entry [100, 104) with ts some (v, sent), the four
+      octets in the gather ring (ranges len 0), spec outstanding one Sent
+      with data the four octets, tsHistory [(seq v, sent, 104)]. Board:
+      peerSacks [(102, 104)], SACK_WORDS 1, bits 38 and 39 set, count 2.
+      Window: WindowWitness's retain_retain_drain window (64 slots, one
+      held run after the drain) with rcvNext and ready set to match
+      WindowView. Queues: QueueProofs.new_spec (empty). fx and deferred
+      all none, releasing 0, owed false.
+   b. The start: for plainWorld, `Tcp.new c services = ok (some s) →
+      Rel plainWorld s (startOf ...) ∧ (shell ...).init (startOf ...)`.
+      This is `starts` (round 3) instantiated; it needs Sized.
+2. Fable finding 3, frozen-file half: waiting on the coordinator (item 65).
+3. The byte-stream promise (the text given up is the peer's in-order
    stream): needs the receive-stream invariant; not stated.
-3. E10 as a spec theorem: `Body.stale` is kept by every event (item 59's
-   argument); prove it as a reachable spec invariant in a new file
-   (tsHistory_keyed in its working form: keys above SND.UNA are entry
-   ends, distinct; a key at or below SND.UNA only while SND.UNA =
-   SND.NXT).
+4. E10 is now a spec theorem (item 64, run_stamps). The cores use it
+   through the top theorem's Inv (`EngineStamped` of every reachable
+   state); nothing more to prove for it.
 Witness runs ("the witness run does nothing" findings): none open. The
 step-8 witness runs over the translation need the event cores.
 Round 3: CROSS-H2's drains are done (item 63: up_rel, down_rel); fit
@@ -873,16 +899,19 @@ written. Starts (with `Sized`, the storage conditions of `valid`, stated to matc
 next_deadline_spec, the time loop against Clock: TCP-S2), Domain.lean
 (default_sized, horizon_years); then the three forks (Receive, Send,
 Board and RTT), each against the views of round 2. The RTT fork's three
-RttRel cases are already proved (item 60); it keeps retry_below_spec.
+RttRel cases are already proved (item 60); it keeps retry_below_spec,
+now against `retryBelow` (item 65): the translated loop
+`control.retry_below_loop` is retryBelowFrom term for term (same early
+exit, same fixed-point answer (bound - sum - 1) / current >= left).
 After that: the trunk (one finalize/enqueue lifting theorem over `Mid`:
 TCP-S3), the handshake, the shell loops and refines_of_cores, the cores,
 the top theorem and the witness runs.
 
-Count at the end of round 11: parts of Machines.Refines proved 0 of 9
+Count at the end of round 12: parts of Machines.Refines proved 0 of 9
 (SourceRefines' two drains are proved against Rel, up_rel and down_rel,
-but not yet assembled into the Refines field); event cores proved 0 of 30; witness runs built 0.
-The relation is written: Rel, Mid, machine, RelOver, startOf; RttRel's
-three cases proved.
+but not yet assembled into the Refines field); event cores proved 0 of 30;
+witness runs built 0. The relation is written: Rel, Mid, machine,
+RelOver, startOf; RttRel's three cases proved; World inhabited.
 
 Do not spend time on (brief): receive-window bitmap work (stopped;
 Retain.lean is committed and builds), benchmarks, receive with no copy,
@@ -890,7 +919,7 @@ performance rewrites, TcpHeldEquivalence, TcpEngineSerialEquivalence,
 host-level theorems, liveness under fairness.
 
 The strict lints (reviews-62b README) apply once main contains
-rebuild/lints; at round 11 it does not.
+rebuild/lints; at round 12 it does not.
 
 ## Not changed (report only)
 
