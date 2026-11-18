@@ -72,6 +72,9 @@ package dhcpEngineSpec where
 /-- The start timer. -/
 @[default_target] lean_lib DhcpClientStartTimer
 
+/-- Choosing an offer. -/
+@[default_target] lean_lib DhcpClientChoose
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
 
