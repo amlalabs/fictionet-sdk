@@ -148,8 +148,8 @@ theorem receive4_pathMtu {cfg : Config} {s after : Machine} {p : Bytes} {b : Lin
     rename_i middle wf clean whole flush addressed dispatch
     rw [dispatch4_pathMtu dispatch]
     rcases flush with same | ⟨_, same⟩ <;> subst same <;> rfl
-  | finish => rename_i dispatch; simpa only [Machine.put] using dispatch4_pathMtu dispatch
-  | _ => simp only [Machine.drop, Machine.put, report_pathMtu]
+  | finish => rename_i dispatch; simpa only [Machine.put_eq] using dispatch4_pathMtu dispatch
+  | _ => simp only [Machine.drop, Machine.put_eq, report_pathMtu]
 
 theorem receive6_pathMtu {cfg : Config} {s after : Machine} {p : Bytes}
     {limit nh position field : Nat} {first lm fragmented : Bool}
@@ -158,7 +158,7 @@ theorem receive6_pathMtu {cfg : Config} {s after : Machine} {p : Bytes}
   induction step with
   | upper => rename_i dispatch; exact dispatch6_pathMtu dispatch
   | atomic | finish => rename_i ih; exact ih
-  | _ => simp only [Machine.drop, Machine.put, report_pathMtu]
+  | _ => simp only [Machine.drop, Machine.put_eq, report_pathMtu]
 
 theorem probeEntry_valid {cfg : Config} (valid : cfg.Valid) {s : Machine}
     (rows : PathMtuRowsValid cfg s) (req : Send) (mtu : Nat) :
