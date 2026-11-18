@@ -12,6 +12,7 @@ abbrev Time := UInt64
 
 structure Formats where
   Json : Type
+  /-- An envelope representation that preserves exact signed JWT identity. -/
   Jose : Type
   Signature : Type
   Bytes : Type
@@ -283,6 +284,7 @@ structure Interface (f : Formats) where
   supportsAlgorithm : ∀ a, Decidable (supports a)
   authenticJwt : Jwt f → Prop
   jwtOK : ∀ j, Decidable (authenticJwt j)
+  joseEq : DecidableEq f.Jose
   authenticHttp : Key → Request f → Prop
   httpOK : ∀ k r, Decidable (authenticHttp k r)
   authenticBody : Request f → Prop

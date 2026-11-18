@@ -175,6 +175,7 @@ private def interface : Interface fixture :=
     supportsAlgorithm := fun _ => inferInstance
     authenticJwt := fun j => j.jose = claimsFields j.claims
     jwtOK := fun _ => inferInstance
+    joseEq := inferInstance
     authenticHttp
     httpOK := fun k r => by unfold authenticHttp; split <;> infer_instance
     authenticBody
@@ -371,9 +372,12 @@ private def retainedPresentation (delivery : Delivery)
   let .result (.executed _) := first | throw .invalidInput
   let token ← selectToken p.grant
   let fresh ← signAgentRequest (config sender) 28 token p.request
-  let (_, reply) := Resource.step draft interface completed ⟨28, 0, 0, 0⟩ fresh
-  let .result result := reply | throw .invalidInput
-  return result
+  let .auth _ ← validateResourceCredential draft interface completed 28 fresh token
+    | throw .invalidJwt
+  match (Resource.step draft interface completed ⟨28, 0, 0, 0⟩ fresh).2 with
+  | .result result => return result
+  | .failed error => throw error
+  | _ => throw .invalidInput
 
 public def retainedReplay (delivery : Delivery) : Except Error Result :=
   retainedPresentation delivery pure
@@ -384,8 +388,8 @@ public theorem held_grant_replay_returns_result : retainedReplay .hold202 = .ok 
 set_option maxRecDepth 4096 in
 public theorem retried_grant_replay_returns_result : retainedReplay .retry401 = .ok (.retained 72) := by rfl
 
-public def retainedWithReusedJti : Except Error Result :=
-  retainedPresentation .hold202 fun original => do
+public def retainedWithReusedJti (delivery : Delivery) : Except Error Result :=
+  retainedPresentation delivery fun original => do
     let .auth claims := original.claims | throw .invalidJwt
     let changed := {claims with common := {claims.common with iat := 25}}
     let second := fixtureToken (.auth changed)
@@ -393,8 +397,10 @@ public def retainedWithReusedJti : Except Error Result :=
     return second
 
 set_option maxRecDepth 4096 in
-public theorem distinct_token_with_same_jti_gets_retained_result :
-    retainedWithReusedJti = .ok (.retained 72) := by rfl
+public theorem distinct_token_with_same_jti_cannot_recover_result :
+    retainedWithReusedJti .hold202 = .error .gone ∧
+    retainedWithReusedJti .retry401 = .error .gone := by
+  exact ⟨rfl, rfl⟩
 
 public def replayAfterRetention : Except Error Unit := do
   let prepared ← prepare .retry401
