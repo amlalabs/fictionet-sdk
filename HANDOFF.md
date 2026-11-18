@@ -81,6 +81,13 @@ round-trip proofs and local parser work lemmas.
   short escapes, ASCII and non-ASCII `\u` escapes, and surrogate pairs.
   An occupied shared member chain transfers to the JOSE snapshot with the
   same indices, links and decoded names.
+- Commit `da5f583d07` passed the standalone JSON and JOSE Lake builds with
+  `--wfail`, all six JOSE and nine JSON Rust tests, strict Clippy, rustfmt,
+  Cargo doc, forced JOSE Aeneas regeneration and the Aeneas check. Gate
+  record `proto-jose-target/verify-runs/1795026455938116450.json` names this
+  worktree and its private Aeneas checkout. Both JOSE packages passed with
+  empty theorem and translation axiom lists. The gate recorded the generated
+  workspace lockfile delta. The handoff restores that out-of-scope file.
 
 ## Theorems
 
@@ -160,24 +167,18 @@ resolution of a duplicate. The AAuth examples exercise its stricter rules.
 
 ## Open
 
-1. Discharge the JOSE interface assumptions against the concrete shared
-   JSON translation. The shared parser must establish the token
-   spellings and values, occupied nodes, complete sibling chains and decoded
-   name distinctness before JOSE can reuse those facts. JOSE's translated
-   object copy preserves the original input and node identities and uses
-   the capacity and root occupancy derived from a successful shared decode.
-   The shared string scanner now provides complete scalar sequences for
-   accepted strings. The general-mode index needs a proof that source spans
-   come from those scans, with complete bounded sibling chains, disjoint
-   member name spans and distinct decoded names. The number scanner needs
-   exact decimal agreement. The concrete header, claims and JWK proofs use
-   the ASCII names actually queried, array traversal on array handles, and
-   copying on canonical base64url key text.
-2. Prove the whole-pipeline work bound. Existing proofs cover delimiter
-   scans, both base64url directions, ASCII comparison, member lookup,
-   capacity, and the string-array traversal. The snapshot work proof counts
-   initialization and loop entries. The shared JSON reader still needs a translated
-   work bound for arbitrary input, including general-mode key insertion.
+1. Derive complete bounded sibling chains, validated source spans, disjoint
+   member spans, distinct decoded names and exact decimal value witnesses
+   from arbitrary successful general-mode JSON document decoding. The JOSE
+   proofs already preserve occupied nodes and supplied chains and establish
+   the byte agreement of successful string reads. The index must connect
+   each stored string span to those reads. The claim grammar uses the
+   decoded decimal value for `NumericDate`.
+2. Prove whole-pipeline termination and work. The shared JSON reader still
+   needs a translated bound for arbitrary input, including general-mode key
+   insertion. JOSE already bounds delimiter scans, both base64url
+   directions, snapshot initialization and copying, ASCII comparison,
+   member lookup and the string-array traversal.
 3. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
    that API. The tracked workspace lockfile entries for JSON and JOSE
@@ -215,3 +216,8 @@ Later runs kept the environment's cache override.
 The main gate resolves proof modules relative to their package roots.
 The RFC model uses its own package under `verification/spec` so that
 the gate checks it from the same root as Lake.
+
+On the current continuation the workstation's user manager was killed at
+10:16 local, interrupting scoped Lean jobs. After restarting the failed user
+manager, the interrupted checks were rerun with the same private checkout
+and memory scopes.
