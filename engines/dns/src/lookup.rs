@@ -1,0 +1,342 @@
+//! One outstanding lookup (`Pending`): admission, server choice, the record
+//! of a send, and its share of a lost connection.
+
+use crate::slots::Slots;
+use crate::table::{self, OnTcp, SameEndpoint};
+use crate::{Attempt, EdnsMode, Endpoint, Lookup, Name, Pending, Question, Sent};
+
+/// A row no lookup holds.
+pub fn empty<const S: usize, const A: usize>() -> Pending<S, A> {
+    Pending {
+        request: Lookup {
+            handle: 0,
+            question: Question {
+                name: Name::ROOT,
+                qtype: 0,
+                qclass: 0,
+            },
+            servers: [Endpoint::ZERO; S],
+            server_count: 0,
+            deadline: 0,
+            tcp_first: false,
+            edns: EdnsMode::Off,
+        },
+        current: Name::ROOT,
+        attempts: [Attempt::ZERO; A],
+        attempt_count: 0,
+        removed: 0,
+        round: [0; S],
+        round_count: 0,
+        sent: [Sent::ZERO; A],
+        sent_count: 0,
+        udp_sends: [0; S],
+        tcp_sends: [0; S],
+        next: 0,
+        remaining: 0,
+        tcp: false,
+        edns: false,
+        udp_size: 0,
+        middle_size_tried: false,
+        preferred: None,
+    }
+}
+
+/// The servers a request gives: at most `S`.
+pub fn server_count<const S: usize>(request: &Lookup<S>) -> usize {
+    if request.server_count < S {
+        request.server_count
+    } else {
+        S
+    }
+}
+
+/// `Lookup.Valid`, but for the handle, which the caller has checked: a
+/// valid name, a nonempty list of distinct valid servers, and not a
+/// transfer QTYPE.
+pub fn valid<const S: usize>(request: &Lookup<S>) -> bool {
+    if !request.question.name.valid() {
+        return false;
+    }
+    if (request.question.qtype == 251) | (request.question.qtype == 252) {
+        return false;
+    }
+    let count = server_count(request);
+    if count == 0 {
+        return false;
+    }
+    servers_valid(&request.servers, count)
+}
+
+/// The first `count` servers are valid and distinct.
+fn servers_valid<const S: usize>(servers: &[Endpoint; S], count: usize) -> bool {
+    let mut at = 0;
+    while at < count {
+        if at < S {
+            let server = servers[at];
+            if !server.valid() {
+                return false;
+            }
+            if table::any(servers, at, &SameEndpoint(server)) {
+                return false;
+            }
+        }
+        at += 1;
+    }
+    true
+}
+
+/// `beginLookup`, in the row's own place: a fresh clock and work context.
+/// The transmission, round and send tables are empty by their counts;
+/// only the per-server send counts are cleared.
+pub fn begin<const S: usize, const A: usize>(
+    row: &mut Pending<S, A>,
+    request: &Lookup<S>,
+    now: u64,
+    work_limit: u32,
+    udp_receive: u16,
+) {
+    let edns = match request.edns {
+        EdnsMode::Off => false,
+        EdnsMode::Optional => true,
+        EdnsMode::Required => true,
+    };
+    row.request = *request;
+    row.current = request.question.name;
+    row.attempt_count = 0;
+    row.removed = 0;
+    row.round_count = 0;
+    row.sent_count = 0;
+    row.udp_sends = [0; S];
+    row.tcp_sends = [0; S];
+    row.next = now;
+    row.remaining = work_limit;
+    row.tcp = request.tcp_first;
+    row.edns = edns;
+    row.udp_size = udp_receive;
+    row.middle_size_tried = false;
+    row.preferred = None;
+}
+
+/// The sends to server `server` over TCP (`tcp`) or UDP: the length of
+/// `sentTo.filter (· == (e, tcp))`, kept as a count.
+pub fn sends<const S: usize, const A: usize>(
+    pending: &Pending<S, A>,
+    server: usize,
+    tcp: bool,
+) -> u32 {
+    if server >= S {
+        return 0;
+    }
+    if tcp {
+        pending.tcp_sends[server]
+    } else {
+        pending.udp_sends[server]
+    }
+}
+
+/// Whether server `server` was removed after a failure (`removed`).
+pub fn removed<const S: usize, const A: usize>(pending: &Pending<S, A>, server: usize) -> bool {
+    if server >= 64 {
+        return false;
+    }
+    (pending.removed >> server) & 1 == 1
+}
+
+/// RFC 1035 section 7.1 (`eligibleServers`): a server not removed and
+/// sent to fewer than `retry_limit` times on the current transport.
+pub fn eligible<const S: usize, const A: usize>(
+    pending: &Pending<S, A>,
+    server: usize,
+    retry_limit: u32,
+) -> bool {
+    if removed(pending, server) {
+        return false;
+    }
+    sends(pending, server, pending.tcp) < retry_limit
+}
+
+/// The position of server `server` in this round, or the round's length
+/// when it was not tried in this round.
+fn round_place<const S: usize, const A: usize>(pending: &Pending<S, A>, server: usize) -> usize {
+    let mut at = 0;
+    while at < pending.round_count {
+        if at < S {
+            if pending.round[at] as usize == server {
+                return at;
+            }
+        }
+        at += 1;
+    }
+    pending.round_count
+}
+
+/// Whether server `server` was tried in this round.
+pub fn in_round<const S: usize, const A: usize>(pending: &Pending<S, A>, server: usize) -> bool {
+    round_place(pending, server) < pending.round_count
+}
+
+/// Whether every eligible server was tried in this round.
+pub fn all_in_round<const S: usize, const A: usize>(
+    pending: &Pending<S, A>,
+    retry_limit: u32,
+) -> bool {
+    let count = server_count(&pending.request);
+    let mut server = 0;
+    while server < count {
+        if eligible(pending, server, retry_limit) {
+            if !in_round(pending, server) {
+                return false;
+            }
+        }
+        server += 1;
+    }
+    true
+}
+
+/// RFC 1035 sections 4.2.1 and 7.2 (`NextServer`): an eligible server,
+/// the one that sent TC when there is one, otherwise one not tried in this
+/// round unless every eligible server was (`all_in`).
+pub fn is_next<const S: usize, const A: usize>(
+    pending: &Pending<S, A>,
+    server: usize,
+    retry_limit: u32,
+    all_in: bool,
+) -> bool {
+    if !eligible(pending, server, retry_limit) {
+        return false;
+    }
+    match pending.preferred {
+        Some(preferred) => preferred as usize == server,
+        None => {
+            if all_in {
+                return true;
+            }
+            !in_round(pending, server)
+        }
+    }
+}
+
+/// The first next server, or the server count when there is none.
+pub fn first_next<const S: usize, const A: usize>(
+    pending: &Pending<S, A>,
+    retry_limit: u32,
+    all_in: bool,
+) -> usize {
+    let count = server_count(&pending.request);
+    let mut server = 0;
+    while server < count {
+        if is_next(pending, server, retry_limit, all_in) {
+            return server;
+        }
+        server += 1;
+    }
+    count
+}
+
+/// `nextRound`: start a new round when every eligible server was tried,
+/// move `server` to the front (a preferred server may already be in the
+/// round), and start again when that completes the round.
+fn rotate<const S: usize, const A: usize>(
+    pending: &mut Pending<S, A>,
+    server: usize,
+    retry_limit: u32,
+    all_in: bool,
+) {
+    if all_in {
+        pending.round_count = 0;
+    }
+    let count = pending.round_count;
+    let place = round_place(pending, server);
+    if place < S {
+        let mut at = place;
+        while at > 0 {
+            pending.round[at] = pending.round[at - 1];
+            at -= 1;
+        }
+        pending.round[0] = server as u8;
+        if place == count {
+            pending.round_count = count + 1;
+        }
+    }
+    if all_in_round(pending, retry_limit) {
+        pending.round_count = 0;
+    }
+}
+
+/// Count one more send to `server` on the lookup's transport.
+fn count_send<const S: usize, const A: usize>(pending: &mut Pending<S, A>, server: usize) {
+    if server < S {
+        if pending.tcp {
+            pending.tcp_sends[server] += 1;
+        } else {
+            pending.udp_sends[server] += 1;
+        }
+    }
+}
+
+/// `sentState` for the lookup: keep the transmission, rotate the round,
+/// log the send, note a send at the middle EDNS size, arm the retry wait
+/// and use one unit of work.
+pub fn record<const S: usize, const A: usize>(
+    pending: &mut Pending<S, A>,
+    server: usize,
+    attempt: Attempt,
+    delay: u64,
+    retry_limit: u32,
+    all_in: bool,
+) {
+    rotate(pending, server, retry_limit, all_in);
+    let attempts = pending.attempt_count;
+    if attempts < A {
+        pending.attempts[attempts] = attempt;
+        pending.attempt_count = attempts + 1;
+    }
+    let sent = pending.sent_count;
+    if sent < A {
+        pending.sent[sent] = Sent {
+            server: server as u8,
+            tcp: pending.tcp,
+        };
+        pending.sent_count = sent + 1;
+    }
+    count_send(pending, server);
+    if !pending.tcp {
+        if pending.edns {
+            if (1280 <= pending.udp_size) & (pending.udp_size <= 1410) {
+                pending.middle_size_tried = true;
+            }
+        }
+    }
+    pending.preferred = None;
+    pending.next = attempt.sent + delay;
+    pending.remaining -= 1;
+}
+
+/// `loseConnection` for one lookup: drop its transmissions on connection
+/// `key` and make it due now, when it had any.
+pub fn lose<const S: usize, const A: usize>(pending: &mut Pending<S, A>, key: u64, now: u64) {
+    let test = OnTcp(key);
+    if !table::any(&pending.attempts, pending.attempt_count, &test) {
+        return;
+    }
+    pending.attempt_count = table::remove(&mut pending.attempts, pending.attempt_count, &test);
+    pending.next = now;
+}
+
+/// `loseConnection` for every outstanding lookup, in list order.
+pub fn lose_all<const L: usize, const S: usize, const A: usize>(
+    lookups: &mut Slots<Pending<S, A>, L>,
+    key: u64,
+    now: u64,
+) {
+    let mut at = 0;
+    while at < lookups.count {
+        if at < L {
+            let slot = lookups.order[at] as usize;
+            if slot < L {
+                lose(&mut lookups.rows[slot], key, now);
+            }
+        }
+        at += 1;
+    }
+}
