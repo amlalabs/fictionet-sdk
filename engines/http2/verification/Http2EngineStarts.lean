@@ -470,16 +470,11 @@ theorem initial_window_val :
 
 /-! ## The constructor -/
 
-/-- RFC 7541 section 5.1: the integer limits the HPACK decoder implements.
-Every integer the codec reads (`protocols/hpack`: indices, string lengths
-and size updates) goes through `fictionet_proto_prefix_int::Integer::new`,
-which accepts any value up to `u64::MAX` in at most `MAX_BYTES` (11) octets,
-the prefix octet included. The engine's configuration states exactly that
-policy, so the spec's decoding verdicts are the decoder's. -/
-def codecLimits : Hpack.Limits := ⟨fun _ => 2 ^ 64 - 1, fun _ => 11⟩
-
-/-- The spec configuration a translated one stands for. -/
-def config (bytes : B → List UInt8) (c : fictionet_engine_http2.Config B) :
+/-- The spec configuration a translated one stands for, with the HPACK
+integer limits `hpack` (RFC 7541 section 5.1). The constructor does not read
+them: they are the decoder's, and only the decoder obligations fix them
+(`Http2EngineCodec.codecLimits`). -/
+def config (hpack : Hpack.Limits) (bytes : B → List UInt8) (c : fictionet_engine_http2.Config B) :
     Interface.Config where
   role := role c.role
   ours := settings c.ours
@@ -493,7 +488,7 @@ def config (bytes : B → List UInt8) (c : fictionet_engine_http2.Config B) :
   storedStreamLimit := c.stored_stream_limit.val
   receiveBufferLimit := c.receive_buffer_limit.val
   queuedOutputByteLimit := c.queued_output_byte_limit.val
-  hpack := codecLimits
+  hpack := hpack
 
 /-- The documented maxima the engine allocates within: record budgets up to
 `MAX_RECORDS` (2^20) and octet budgets up to `MAX_OCTETS` (2^28). -/
@@ -530,9 +525,9 @@ theorem guard_iff (c : fictionet_engine_http2.Config B) :
     unfold fictionet_engine_http2.MAX_OCTETS; rfl
   simp [hrec, hoct, Usable, Addressable, UScalar.lt_equiv, UScalar.le_equiv, and_assoc]
 
-theorem start_eq (bytes : B → List UInt8)
+theorem start_eq (hpack : Hpack.Limits) (bytes : B → List UInt8)
     (c : fictionet_engine_http2.Config B) :
-    (config bytes c).start =
+    (config hpack bytes c).start =
       if Usable c then some {
           engine := { Initial (role c.role) (settings c.ours) with
             rtt := c.rtt_milliseconds.val
@@ -573,13 +568,13 @@ theorem role_server_spec (r : fictionet_engine_http2.Role) :
 exactly when the spec starts (`Config.start`) and the budgets are within the
 documented maxima; that engine is the spec's start state, which meets the
 spec's memory bound. -/
-theorem starts (bytes : B → List UInt8)
+theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
     (c : fictionet_engine_http2.Config B) :
     ∃ r, fictionet_engine_http2.Http2.new c = ok r ∧
-      (r.isSome ↔ ((config bytes c).start.isSome ∧ Addressable c)) ∧
-      ∀ x, r = some x → ∃ a, (config bytes c).start = some a ∧
+      (r.isSome ↔ ((config hpack bytes c).start.isSome ∧ Addressable c)) ∧
+      ∀ x, r = some x → ∃ a, (config hpack bytes c).start = some a ∧
         Represents bytes x a ∧ Memory.Bounded a := by
-  have hstart := start_eq bytes c
+  have hstart := start_eq hpack bytes c
   have hguard := guard_iff c
   by_cases hgood : Usable c ∧ Addressable c
   · obtain ⟨hu, hq, hst, hos, hob, hrb, hfb⟩ := hgood

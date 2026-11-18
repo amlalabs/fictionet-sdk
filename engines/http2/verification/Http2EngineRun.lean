@@ -45,8 +45,8 @@ theorem addressable0 : Addressable config0 := by
 draining the (empty) completed-field-block queue, writing the queued SETTINGS,
 then draining the (empty) notice queue. Every state is related to
 the spec state the spec's own steps reach. -/
-theorem run0 : ∃ x0 a0, fictionet_engine_http2.Http2.new config0 = ok (some x0) ∧
-    (config bytes0 config0).start = some a0 ∧ Represents bytes0 x0 a0 ∧
+theorem run0 (hpack : Hpack.Limits) : ∃ x0 a0, fictionet_engine_http2.Http2.new config0 = ok (some x0) ∧
+    (config hpack bytes0 config0).start = some a0 ∧ Represents bytes0 x0 a0 ∧
     ∃ x1 a1, fictionet_engine_http2.Http2.step x0 (.Tick 250#u64) = ok (true, x1) ∧
       Submission a0 (.tick 250) true a1 ∧ Represents bytes0 x1 a1 ∧
     ∃ x2 a2, fictionet_engine_http2.Http2.step x1 (.RttEstimate 40#u64) = ok (true, x2) ∧
@@ -57,8 +57,8 @@ theorem run0 : ∃ x0 a0, fictionet_engine_http2.Http2.new config0 = ok (some x0
       Submission a3 .drainWire true a4 ∧ Represents bytes0 x4 a4 ∧
     ∃ x5 a5, fictionet_engine_http2.Http2.step x4 .DrainEvent = ok (true, x5) ∧
       Submission a4 .drainEvent true a5 ∧ Represents bytes0 x5 a5 := by
-  obtain ⟨r, hr, hiff, hrep⟩ := starts bytes0 config0
-  have hstart := start_eq bytes0 config0
+  obtain ⟨r, hr, hiff, hrep⟩ := starts hpack bytes0 config0
+  have hstart := start_eq hpack bytes0 config0
   rw [ite_eq_left_of_eq_true _ _ (eq_true usable0)] at hstart
   have hsome : r.isSome := hiff.mpr ⟨by rw [hstart]; rfl, addressable0⟩
   obtain ⟨x0, rfl⟩ := Option.isSome_iff_exists.mp hsome

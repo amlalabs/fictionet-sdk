@@ -28,6 +28,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineRun
 @[default_target] lean_lib Http2EngineDrains
 @[default_target] lean_lib Http2EngineFail
+-- The HPACK integer limits of the translated prefix-integer reader.
+@[default_target] lean_lib Http2EngineCodec
 @[default_target] lean_lib Http2Capacity where
   roots := #[`Http2EngineSpec.Capacity]
 @[default_target] lean_lib Http2Reading where
@@ -98,6 +100,8 @@ package http2Spec where
   roots := #[`Http2EngineSpec.HpackSenderSatisfiable]
 @[default_target] lean_lib Http2HpackEvictionEquiv where
   roots := #[`Http2EngineSpec.HpackEvictionEquiv]
+@[default_target] lean_lib Http2SettingsPending where
+  roots := #[`Http2EngineSpec.SettingsPending]
 @[default_target] lean_lib Http2PingMemory where
   roots := #[`Http2EngineSpec.PingMemory]
 @[default_target] lean_lib Http2HighWaterEngine where
