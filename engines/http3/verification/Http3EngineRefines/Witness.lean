@@ -135,6 +135,35 @@ theorem taken_of_step {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER} {a 
     · rw [unique a' st] at unb
       exact absurd bounded unb
 
+/-- One taken step whose spec successor `a1` is named by the step theorem
+itself (`prepare_live` returned this plan for it), for steps with wire
+choices, where the spec has more than one successor: from a related live
+state, an input `InputReady` admits whose successor is within the
+capacity is taken to a state related to `a1`. -/
+theorem handle_taken {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER} {a a1 : Http3Engine.Connection}
+    {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event} {t : fictionet_engine_http3.Transition}
+    {ch : fictionet_engine_http3.Charge} (h : Rel c s a) (closed : a.closed = false) (he : EventRel ev e)
+    (lv : Live ev) (ready : Http3Engine.InputReady c a e)
+    (hp : Http3.prepare_live s ev = ok (some (t, ch))) (charge : ChargeOf ch a1)
+    (commit : Within ch (capacity s.config) →
+      ∃ s', Http3.commit s t = ok s' ∧ s'.config = s.config ∧ Rel c s' a1)
+    (bounded : Output.Bounded (capacity s.config) a1) :
+    ∃ s', Http3.handle s ev = ok (.Ok (), s') ∧ Rel c s' a1 := by
+  have hc : s.closed = false := by rw [← h.closed]; exact closed
+  obtain ⟨b, hb, hbi⟩ := input_ready_spec h.toCore he
+  have hbt : b = true := hbi.mpr ready
+  subst hbt
+  have hprep : Http3.prepare s ev = ok (some (t, ch)) := by
+    cases ev with
+    | Drain l u => exact absurd lv (by simp [Live])
+    | _ => simp only [Http3.prepare, hc, Bool.false_eq_true, ↓reduceIte, hb, bind_ok, hp]
+  have wi : Within ch (capacity s.config) := (within_iff charge).mpr bounded
+  obtain ⟨s', hs', -, rel⟩ := commit wi
+  obtain ⟨r, hr, hri⟩ := reserve_spec s ch
+  have hrt : r = true := hri.mpr wi
+  subst hrt
+  exact ⟨s', by simp [Http3.handle, hprep, hr, hs'], rel⟩
+
 /-- The witness run: `new`, the startup turn, the provider's drain. Every
 step is taken, and the engine's run is the spec's `Run` from `initial`. -/
 theorem witness_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} (hc : ConfigRel cfg c)

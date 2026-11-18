@@ -109,6 +109,19 @@ def row (r : fictionet_engine_http3.Row) : Http3Engine.Stream :=
     receiving := if r.receiving_abandoned then { phase := .abandoned } else {},
     cancellationNotified := r.cancellation_notified, decodingAbandoned := r.decoding_abandoned }
 
+theorem kind_inj {k k' : fictionet_engine_http3.Kind} (h : kind k = kind k') : k = k' := by
+  cases k <;> cases k' <;> simp_all [kind]
+
+/-- The spec row names the engine row. -/
+theorem row_inj {v v' : fictionet_engine_http3.Row} (h : row v = row v') : v = v' := by
+  obtain ⟨k, l, ro, so, ss, par, ra, cn, da⟩ := v
+  obtain ⟨k', l', ro', so', ss', par', ra', cn', da'⟩ := v'
+  have hk := kind_inj (congrArg Http3Engine.Stream.kind h)
+  have hph := congrArg (fun r => r.receiving.phase) h
+  simp only [row, Http3Engine.Stream.mk.injEq] at h
+  subst hk
+  cases ra <;> cases ra' <;> simp_all
+
 def lower (c : Http3Engine.Config) : fictionet_engine_http3.Lower → Http3Engine.Lower
   | .RequestOpen r => .requestOpen (request r)
   | .Prefix stream k => .prefix stream.val (critical k).type

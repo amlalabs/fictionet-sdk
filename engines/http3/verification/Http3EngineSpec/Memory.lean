@@ -846,8 +846,8 @@ theorem reachable_decoderWithin {σ : Type} {trust : SetupTrust} {impl : Engine 
     (ob : Obligations trust impl) {c : Config} {st : σ} (valid : ConfigValid c)
     (reachable : impl.Reachable trust c st) : DecoderWithin c (impl.view st) := by
   induction reachable with
-  | start n hc hn source sup =>
-    rw [ob.start c n hc hn source sup]
+  | start n hc hn source _ =>
+    rw [ob.start c n hc hn source]
     exact ⟨Nat.zero_le _, initial_decoding_within c n _⟩
   | step event reachable taken ih => exact step_decoderWithin ih (ob.stepSound c _ _ _ valid reachable taken)
 
