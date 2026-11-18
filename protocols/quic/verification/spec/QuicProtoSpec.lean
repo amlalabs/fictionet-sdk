@@ -1,4 +1,5 @@
 import WirePrelude
+import SerialArithmetic
 import WireVarint
 import QuicProtoSpec.Version
 import QuicProtoSpec.Types
@@ -981,15 +982,12 @@ def pnMax : Nat := 2 ^ 62 - 1
 /-- 17.1 and A.3: Figure 47's recovered packet number, before the separate
 packet-number range check. The overflow guard suppresses adding a window;
 it does not subtract a window from an already out-of-range candidate.
-`expected` is the largest successfully processed packet number plus one. -/
+`expected` is the largest successfully processed packet number plus one.
+This is the shared sample reconstruction `SerialArithmetic.Quic.appendixCandidate`
+(core/verification/serial-spec); `QuicSpec.PnEquivalence.pnDecode_eq` proves it
+is the Figure 47 inequalities this spec stated before. -/
 def PnDecode (expected pnLen truncated full : Nat) : Prop :=
-  let win := 2 ^ (8 * pnLen)
-  let candidate := expected / win * win + truncated
-  full = if candidate + win / 2 ≤ expected ∧ candidate + win < 2 ^ 62 then
-    candidate + win
-  else if expected + win / 2 < candidate ∧ win ≤ candidate then
-    candidate - win
-  else candidate
+  full = SerialArithmetic.Quic.appendixCandidate expected pnLen truncated
 
 /-- A.3 example: largest 0xa82f30ea, 16-bit value 0x9b32 decodes to
 0xa82f9b32. -/
