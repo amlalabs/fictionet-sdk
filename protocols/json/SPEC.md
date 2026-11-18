@@ -72,7 +72,7 @@ member limits further bound the size of the indexed container structure.
 | Requirement | Profile rule or proof | Source |
 | --- | --- | --- |
 | Literal names are lowercase and numbers use JSON syntax. Invalid number spellings, including NaN and infinity, are forbidden. | `ReadsOf`, `rfcTokens`, `rfcNumber` | [RFC 8259 §3](https://www.rfc-editor.org/rfc/rfc8259.html#section-3), [§6](https://www.rfc-editor.org/rfc/rfc8259.html#section-6) |
-| Object member names should be unique. | `List.Nodup` is the recommendation for decoded names in an RFC 8259 object. `Rfc.IJsonValue.object` requires it for I-JSON. | [RFC 8259 §4](https://www.rfc-editor.org/rfc/rfc8259.html#section-4), [RFC 7493 §2.3](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.3) |
+| Object member names should be unique. | `Rfc.RecommendedUniqueNames` states the recommendation for RFC 8259. `Rfc.IJsonValue.object` requires distinct decoded names for I-JSON. | [RFC 8259 §4](https://www.rfc-editor.org/rfc/rfc8259.html#section-4), [RFC 7493 §2.3](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.3) |
 | Quotes, backslash and code points U+0000 through U+001F must be escaped in strings. | `rfcQuoted` in `Lexical.lean`. | [RFC 8259 §7](https://www.rfc-editor.org/rfc/rfc8259.html#section-7) |
 | Open-system interchange uses UTF-8. Senders must omit a BOM. Receivers may disregard an initial BOM. | `Rfc.JsonText` gives the UTF-8 grammar and generator rule. `Rfc.AfterIgnoringBom` gives the optional receiver case. This codec refuses a BOM. | [RFC 8259 §8.1](https://www.rfc-editor.org/rfc/rfc8259.html#section-8.1) |
 | Parsers must accept the grammar subject to the permitted implementation limits. Generators must conform to the grammar. | `Rfc.JsonText` gives the unbounded grammar. `General` defines the bounded profile using `Document` and `Within`. `Canonicalizes` requires a complete canonical document with equivalent meaning. | [RFC 8259 §9](https://www.rfc-editor.org/rfc/rfc8259.html#section-9), [§10](https://www.rfc-editor.org/rfc/rfc8259.html#section-10) |
@@ -95,6 +95,9 @@ every document and refuses every other token sequence.
 `within_array_bound` and `within_object_bounds` account for child nodes and
 per-object members. `equivalent_canonical_object_order` proves that
 semantically equivalent canonical objects have identical decoded name order.
+`accepts_refines_ijson` proves that either bounded acceptance mode satisfies
+the RFC wire rules on the same bytes. Its `RfcMeaning` witness preserves
+decoded names and strings, exact decimals, and container source order.
 `Examples.lean` checks a bounded nested document and cases for number
 normalization, exponent bounds, control escapes, surrogates, noncharacters,
 ordering and duplicate names.
@@ -105,13 +108,25 @@ the unpaired escape inside a container and reject duplicate names with
 different escape spellings.
 
 `Runtime.literal_spec` characterizes the translated literal reader's success
-and error results. `translated_quoted_names` connects translated comparison to
-scalar equality and order for names with scalar decoder derivations.
+and error results. `scan_string_iff` characterizes successful translated
+string scans by their decoded body and byte budget. `scan_string_name` derives
+the scalar sequence from a successful scan, and `translated_quoted_names`
+connects translated comparison to scalar equality and order.
 `Runtime.canonical_predecessor_iff` connects that order to the translated
 insertion check. `append_ordered_name` lifts the last-name comparison to the
-ordered prefix of the object.
+ordered prefix of the object. `Runtime.document_node_bound` bounds the node
+count of each successful translated decode. `Runtime.copy_exact` proves the
+translated writer's bounded span copy.
 
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members
 recursively. `RenderExamples.lean` exercises both general-to-canonical
 serialization and canonical idempotence on concrete nested values.
+
+`Base64.decode_alphabet_refines` proves each entry of the translated reverse
+alphabet. `Base64.decode_buffer_refines` gives the exact status and caller
+buffer effects for the translated decoder. When the framing and capacity
+checks pass, `Base64.decode_payload_refines` connects it to the independent
+RFC decoder. `Base64.encode_payload_refines` connects the translated encoder
+to the independent RFC encoder, and `Base64.encode_decode_roundtrip` proves
+the recovery of the input octets from the encoded prefix.
