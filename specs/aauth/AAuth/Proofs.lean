@@ -115,6 +115,12 @@ theorem live_grant_record_survives_tick (r : Resource f p) (now : Time) (job : J
   have beforeParent := Nat.lt_of_lt_of_le live parent
   simp [Resource.tick, Table.keep, List.mem_filter, present, Job.retainedAt, completed, isLive, beforeParent]
 
+/-- The completed row records the issuer-scoped identifier and the expiry
+    of the executed grant, bounded by the associated parent credential. -/
+def RecordedGrant (jobs : Table (Job f) n) (key : TokenRef) (exp : Time) : Prop :=
+  ∃ (job : Job f) (retention : Time) (result : Name), job ∈ jobs.rows ∧
+    job.status = .completed key exp retention result ∧ exp.toNat ≤ job.parentExpiry.toNat
+
 /-- This is the resource-local check for an already authenticated per-call token.
     The retry branch must also match the held proposal's operation and parameters. -/
 def CompletionAllowed (api : Interface f) (a : AuthClaims f) (g : Grant)
@@ -180,8 +186,10 @@ theorem complete_execution_records (p : Profile) (api : Interface f)
     (retry : Option (Call f)) (next : Resource f p) (value : Name)
     (present : job ∈ r.jobs.rows)
     (h : complete p api r s a g job retry = .ok (next, .result (.executed value))) :
-    value = api.execute (retry.getD job.call) ∧ usedGrant next.jobs a.common.ref = true := by
-  obtain ⟨_, activeParent, _⟩ := complete_refines_approved_execution p api r s a g job retry next value h
+    value = api.execute (retry.getD job.call) ∧ usedGrant next.jobs a.common.ref = true ∧
+    RecordedGrant next.jobs a.common.ref a.common.exp ∧ usedGrant r.jobs a.common.ref = false := by
+  obtain ⟨allowed, activeParent, _, _, unused⟩ :=
+    complete_refines_approved_execution p api r s a g job retry next value h
   have consumed : consume p api r s a job retry = .ok (next, .result (.executed value)) := by
     cases check : checkCompletion api a g job retry with
     | error error => simp [complete, completeScanning, check, bind, Except.bind] at h
@@ -189,8 +197,13 @@ theorem complete_execution_records (p : Profile) (api : Interface f)
       cases accepted
       simpa [complete, completeScanning, consume_unmetered, check, checkRevoked, activeParent,
         bind, Except.bind] using h
-  exact ⟨(execution_is_atomic p api r s a job retry next value consumed).2.2.2.1,
-    execution_marks_grant_spent p api r s a job retry next value present consumed⟩
+  obtain ⟨_, _, _, result, retention, jobs⟩ :=
+    execution_is_atomic p api r s a job retry next value consumed
+  let recorded : Job f := {job with status := .completed a.common.ref a.common.exp retention value}
+  refine ⟨result, execution_marks_grant_spent p api r s a job retry next value present consumed,
+    ⟨recorded, retention, value, ?_, rfl, allowed.2.2.2.2.1⟩, unused⟩
+  rw [jobs]
+  exact List.mem_map.mpr ⟨job, present, by simp [recorded]⟩
 
 theorem executed_resource_reply (p : Profile) (api : Interface f)
     (r after : Resource f p) (s : Stamp) (req : Request f) (value : Name)
@@ -218,7 +231,8 @@ theorem held_poll_execution_refines (p : Profile) (api : Interface f)
       job ∈ ready.jobs.rows ∧ job.delivery = .hold202 ∧ job.pending = pending ∧
       CompletionAllowed api a g job none ∧ isRevoked ready.revoked s.now job.base = false ∧
       job.status = .waiting ∧ isLive s.now job.deadline = true ∧
-      value = api.execute job.call ∧ usedGrant after.jobs a.common.ref = true := by
+      value = api.execute job.call ∧ usedGrant after.jobs a.common.ref = true ∧
+      RecordedGrant after.jobs a.common.ref a.common.exp ∧ usedGrant ready.jobs a.common.ref = false := by
   let live := r.tick s.now
   have action := executed_resource_reply p api r after s req value executed
   change resourceAction p api live s req = _ at action
@@ -262,10 +276,10 @@ theorem held_poll_execution_refines (p : Profile) (api : Interface f)
                     simpa using selected
                   obtain ⟨allowed, activeParent, waiting, deadline, _⟩ :=
                     complete_refines_approved_execution p api ready s auth g job none after value completed
-                  obtain ⟨result, spent⟩ :=
+                  obtain ⟨result, spent, recorded, unused⟩ :=
                     complete_execution_records p api ready s auth g job none after value present completed
                   exact ⟨token, auth, g, ready, job, rfl, cred, grantEq, saved, present,
-                    hold, location, allowed, activeParent, waiting, deadline, result, spent⟩
+                    hold, location, allowed, activeParent, waiting, deadline, result, spent, recorded, unused⟩
 
 /-- Sections 9.1 and 10.2 of R3 distinguish a class grant from a stored proposal.
     Here a per-call token is one whose R3 reference differs from the class reference. -/
@@ -281,7 +295,8 @@ theorem retried_call_execution_refines (p : Profile) (api : Interface f)
       job ∈ ready.jobs.rows ∧ job.delivery = .retry401 ∧
       CompletionAllowed api a g job (some call) ∧ isRevoked ready.revoked s.now job.base = false ∧
       job.status = .waiting ∧ isLive s.now job.deadline = true ∧
-      value = api.execute call ∧ usedGrant after.jobs a.common.ref = true := by
+      value = api.execute call ∧ usedGrant after.jobs a.common.ref = true ∧
+      RecordedGrant after.jobs a.common.ref a.common.exp ∧ usedGrant ready.jobs a.common.ref = false := by
   have action := executed_resource_reply p api r after s req value executed
   simp only [resourceAction, resourceActionScanning, unmetered_visit_then, unmetered_except,
     credential_unmetered, subject_unmetered, invoke] at action
@@ -305,10 +320,10 @@ theorem retried_call_execution_refines (p : Profile) (api : Interface f)
               have present := List.mem_of_find?_eq_some lookup
               obtain ⟨allowed, activeParent, waiting, deadline, _⟩ :=
                 complete_refines_approved_execution p api ready s a g job (some call) after value action
-              obtain ⟨result, spent⟩ :=
+              obtain ⟨result, spent, recorded, unused⟩ :=
                 complete_execution_records p api ready s a g job (some call) after value present action
               exact ⟨ready, job, rfl, present, by simpa using delivery, allowed, activeParent,
-                waiting, deadline, result, spent⟩
+                waiting, deadline, result, spent, recorded, unused⟩
           · contradiction
 
 end AAuth
