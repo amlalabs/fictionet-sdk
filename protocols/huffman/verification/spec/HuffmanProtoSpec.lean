@@ -963,6 +963,209 @@ theorem huffmanDecodesTo_iff_encodeHuffman (data s : List Byte) :
     HuffmanDecodesTo data s ↔ encodeHuffman s = data :=
   (huffmanDecodesTo_iff_encodes data s).trans (encodes_iff_encodeHuffman s data)
 
+/-! ## The reference decoder
+
+`huffmanDecode` reads codes greedily and accepts the candidate only if the
+reference encoder writes exactly the data back. Because the code is
+prefix-free and no octet's code is a prefix of valid padding, the greedy
+reading finds the decoded string whenever there is one, so the decoder
+accepts exactly the data `HuffmanDecodesTo` allows (RFC 7541 Section 5.2,
+`huffmanDecode_iff`). HPACK and QPACK decode string literals with it. -/
+
+/-- The code of one octet (symbols 0..255; EOS is never an octet's code). -/
+def octetBits (b : Byte) : Bits := symBits (octetSym b)
+
+/-- One step of reading codes: the octet whose code starts `bits`. -/
+def matchOctet (bits : Bits) : Option (Byte × Bits) :=
+  (List.range 256).findSome? fun s =>
+    match codeTable[s]? with
+    | some (c, l) =>
+      let cb := bitsOf c l
+      if cb.isPrefixOf bits then some (s.toUInt8, bits.drop l) else none
+    | none => none
+
+/-- Reads codes from the front of `bits` for as long as one matches. -/
+def readOctets : Nat → Bits → List Byte
+  | 0, _ => []
+  | f + 1, bits =>
+    match matchOctet bits with
+    | some (b, rest) => b :: readOctets f rest
+    | none => []
+
+/-- Huffman decoding. The candidate is read code by code; it is accepted only
+if its encoding is exactly `d`. -/
+def huffmanDecode (d : List Byte) : Option (List Byte) :=
+  let bits := octetsBits d
+  let s := readOctets bits.length bits
+  if encodeHuffman s = d then some s else none
+
+theorem huffmanDecode_sound (d s : List Byte) (h : huffmanDecode d = some s) :
+    encodeHuffman s = d := by
+  unfold huffmanDecode at h
+  simp only at h
+  split at h
+  · rename_i hc
+    cases h
+    exact hc
+  · cases h
+
+section Decoder
+
+/-- What `matchOctet` tries for one symbol number. -/
+private def tryCode (bits : Bits) (s : Nat) : Option (Byte × Bits) :=
+  match codeTable[s]? with
+  | some (c, l) =>
+    let cb := bitsOf c l
+    if cb.isPrefixOf bits then some (s.toUInt8, bits.drop l) else none
+  | none => none
+
+private theorem matchOctet_tryCode (bits : Bits) :
+    matchOctet bits = (List.range 256).findSome? (tryCode bits) := rfl
+
+private theorem codeTable_get (s : Nat) (h : s < 256) :
+    codeTable[s]? = some ((code ⟨s, by omega⟩).1, (code ⟨s, by omega⟩).2) := by
+  have hl : s < codeTable.length := by
+    rw [codeTable_length]
+    omega
+  simp only [code, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, Option.getD_some]
+
+private theorem tryCode_lt (bits : Bits) (s : Nat) (h : s < 256) :
+    tryCode bits s =
+      if (symBits ⟨s, by omega⟩).isPrefixOf bits then
+        some (s.toUInt8, bits.drop (symBits ⟨s, by omega⟩).length)
+      else none := by
+  unfold tryCode
+  rw [codeTable_get s h, symBits, length_bitsOf]
+
+private theorem octetSym_toUInt8 (s : Nat) (h : s < 256) :
+    octetSym s.toUInt8 = ⟨s, by omega⟩ := by
+  apply Fin.ext
+  simp only [octetSym]
+  exact UInt8.toNat_ofNat_of_lt' h
+
+private theorem octetSym_injective {a b : Byte} (h : octetSym a = octetSym b) : a = b := by
+  have := congrArg Fin.val h
+  exact UInt8.toNat_inj.mp this
+
+/-- What `matchOctet` reports is one octet's code and the bits after it. -/
+private theorem matchOctet_some {bits rest : Bits} {b : Byte}
+    (h : matchOctet bits = some (b, rest)) : octetBits b ++ rest = bits := by
+  rw [matchOctet_tryCode] at h
+  obtain ⟨s, hs, hf⟩ := List.exists_of_findSome?_eq_some h
+  have hs' := List.mem_range.mp hs
+  rw [tryCode_lt bits s hs'] at hf
+  split at hf
+  · rename_i hp
+    simp only [Option.some.injEq, Prod.mk.injEq] at hf
+    obtain ⟨rfl, rfl⟩ := hf
+    have hpre := List.prefix_iff_eq_append.mp (List.isPrefixOf_iff_prefix.mp hp)
+    simp only [octetBits, octetSym_toUInt8 s hs']
+    exact hpre
+  · cases hf
+
+/-- `matchOctet` reports nothing exactly when no octet's code starts the
+bits. -/
+private theorem matchOctet_none (bits : Bits) :
+    matchOctet bits = none ↔ ∀ b : Byte, ¬ octetBits b <+: bits := by
+  rw [matchOctet_tryCode, List.findSome?_eq_none_iff]
+  constructor
+  · intro h b hb
+    have hf := h b.toNat (List.mem_range.mpr b.toNat_lt)
+    rw [tryCode_lt bits b.toNat b.toNat_lt] at hf
+    have hp : (symBits ⟨b.toNat, by have := b.toNat_lt; omega⟩).isPrefixOf bits = true :=
+      List.isPrefixOf_iff_prefix.mpr hb
+    rw [ite_eq_left hp] at hf
+    cases hf
+  · intro h s hs
+    have hs' := List.mem_range.mp hs
+    rw [tryCode_lt bits s hs']
+    apply ite_eq_right
+    intro hp
+    apply h s.toUInt8
+    simp only [octetBits, octetSym_toUInt8 s hs']
+    exact List.isPrefixOf_iff_prefix.mp hp
+
+/-- An octet's code followed by any bits reads as that octet. -/
+theorem matchOctet_code (b : Byte) (rest : Bits) :
+    matchOctet (octetBits b ++ rest) = some (b, rest) := by
+  cases h : matchOctet (octetBits b ++ rest) with
+  | none => exact absurd (List.prefix_append _ _) ((matchOctet_none _).mp h b)
+  | some found =>
+    obtain ⟨b', rest'⟩ := found
+    have he := matchOctet_some h
+    have hsym : octetSym b' = octetSym b := by
+      rcases List.prefix_or_prefix_of_prefix (List.prefix_append (octetBits b') rest')
+          (he ▸ List.prefix_append (octetBits b) rest) with hp | hp
+      · exact prefix_free _ _ hp
+      · exact (prefix_free _ _ hp).symm
+    have hb := octetSym_injective hsym
+    subst hb
+    rw [List.append_cancel_left he]
+
+/-- Valid padding starts with no octet's code. -/
+theorem matchOctet_padding {p : Bits} (hp : ValidPadding p) : matchOctet p = none := by
+  rw [matchOctet_none]
+  intro b hb
+  have he := prefix_free _ _ (hb.trans hp.2)
+  have := congrArg Fin.val he
+  have hb' := b.toNat_lt
+  simp only [octetSym, eos] at this
+  omega
+
+private theorem huffBits_cons (b : Byte) (t : List Byte) :
+    huffBits (b :: t) = octetBits b ++ huffBits t := by
+  simp [huffBits, symsBits, octetBits]
+
+private theorem length_le_huffBits : ∀ s : List Byte, s.length ≤ (huffBits s).length
+  | [] => by simp [huffBits, symsBits]
+  | b :: t => by
+    rw [huffBits_cons, List.length_append, List.length_cons]
+    have := length_le_huffBits t
+    have hc := code_length_ge (octetSym b)
+    simp only [octetBits, symBits, length_bitsOf]
+    omega
+
+/-- The codes of an octet string followed by valid padding read back as the
+string. -/
+theorem readOctets_huffBits : ∀ (s : List Byte) (p : Bits) (fuel : Nat), ValidPadding p →
+    s.length ≤ fuel → readOctets fuel (huffBits s ++ p) = s
+  | [], _, 0, _, _ => rfl
+  | [], p, _ + 1, hp, _ => by
+    simp only [huffBits, symsBits, List.map_nil, List.flatMap_nil, List.nil_append, readOctets,
+      matchOctet_padding hp]
+  | _ :: _, _, 0, _, h => absurd h (by simp)
+  | b :: t, p, fuel + 1, hp, h => by
+    rw [huffBits_cons, List.append_assoc]
+    simp only [readOctets, matchOctet_code]
+    rw [readOctets_huffBits t p fuel hp (by simp only [List.length_cons] at h; omega)]
+
+/-- RFC 7541 Section 5.2: the reference decoder accepts exactly the data the
+relation allows, and returns its decoded octets. -/
+theorem huffmanDecode_iff (d s : List Byte) : huffmanDecode d = some s ↔ HuffmanDecodesTo d s := by
+  constructor
+  · intro h
+    exact (huffmanDecodesTo_iff_encodeHuffman d s).mpr (huffmanDecode_sound d s h)
+  · intro h
+    have henc : encodeHuffman s = d := (huffmanDecodesTo_iff_encodeHuffman d s).mp h
+    obtain ⟨p, hbits, hp⟩ := h
+    have fuel : s.length ≤ (huffBits s ++ p).length := by
+      rw [List.length_append]
+      have := length_le_huffBits s
+      omega
+    unfold huffmanDecode
+    dsimp only
+    rw [hbits, readOctets_huffBits s p _ hp fuel, ite_eq_left henc]
+
+/-- Data decodes to at most one octet string. -/
+theorem huffmanDecodesTo_unique {d s t : List Byte} (hs : HuffmanDecodesTo d s)
+    (ht : HuffmanDecodesTo d t) : s = t := by
+  have a := (huffmanDecode_iff d s).mpr hs
+  have b := (huffmanDecode_iff d t).mpr ht
+  rw [a] at b
+  exact Option.some.inj b
+
+end Decoder
+
 /-! ## The RFC's examples
 
 RFC 7541 Appendix C.1 (integers), C.4.1 to C.4.3 and C.6.1 (Huffman-encoded
