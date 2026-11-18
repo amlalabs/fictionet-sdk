@@ -1,4 +1,4 @@
-import TcpEngineSpec.Room
+import TcpEngineSpec.Shell
 
 /-!
 The reserve for one input (Fable's completion plan, decision 3,
@@ -769,7 +769,78 @@ theorem room_fits (e : Engine) (c : Choice) (ev : Event) (clear : e.previousTime
   · split <;> omega
   · omega
 
+
+
+/-- Ending a batch releases exactly what was deferred and adds nothing:
+no retransmission happens, so `finalize` adds no advice and no report. So
+`finishBatch` before a non-segment input (`TakeBelow`, the Rust
+`below_event`) leaves `Free` as it was, and the input's own reserve still
+holds (review TCP-D1). -/
+theorem finishBatch_bound (t : Tcb) (c : Choice) (time : Tick) :
+    ipCount (step t c time .finishBatch).2 + (step t c time .finishBatch).1.deferredSegments.length ≤
+        t.deferredSegments.length ∧
+      userCount (step t c time .finishBatch).2 = 0 := by
+  have core : stepCore (advance t time) c .finishBatch =
+      holdAcks false (advance t time, [], false) := rfl
+  have blocked : quietBlocked (advance t time) .finishBatch = false := rfl
+  have unsent : resent (advance t time) (holdAcks false (advance t time, [], false)).1 = false := by
+    simp only [resent, holdAcks, Bool.false_eq_true, ↓reduceIte, advance]
+    split
+    · rename_i s s' h h'
+      simp only [h, Option.some.injEq] at h'
+      subst h'
+      simp
+    · rfl
+  have pending := ipCount_map_ip (advance t time).deferredSegments
+    (fun s => Effect.segment { s with header := { s.header with
+      ack := wireSeq (advance t time).rcvNext,
+      window := UInt16.ofNat (if s.syn then min 65535 (advance t time).rcvWindow
+        else advertised (advance t time)) } }) (fun _ => rfl)
+  simp only [step, blocked, Bool.false_eq_true, ↓reduceIte, core]
+  unfold finalize
+  simp only [unsent, Bool.false_and, Bool.false_eq_true, ↓reduceIte, List.append_nil]
+  simp only [holdAcks, Bool.false_eq_true, ↓reduceIte, List.append_nil]
+  have key : ∀ (b x : Tcb) (L : List Effect), x.deferredSegments = [] →
+      ipCount L = t.deferredSegments.length → userCount L = 0 →
+      ipCount (finishEffects b x L).2 + (finishEffects b x L).1.deferredSegments.length ≤
+          t.deferredSegments.length ∧ userCount (finishEffects b x L).2 = 0 := by
+    intro b x L hx hi hu
+    have d := (finishEffects_deferred b x L).1
+    have u := finishEffects_userCount b x L
+    have len := finishEffects_length b x L
+    have c1 := effect_counts (finishEffects b x L).2
+    have c2 := effect_counts L
+    rw [d, hx, List.length_nil]
+    omega
+  exact key _ _ _ rfl pending.1 pending.2
+
+/-- Ending a batch keeps every reserve that held before it. -/
+theorem finishBatch_free {n m : Nat} (e : Engine) (c : Choice) (clear : e.previousTimeWait = none)
+    (free : e.Free n m) : (enqueue e (step e.tcb c e.tcb.now .finishBatch)).Free n m := by
+  have bound := finishBatch_bound e.tcb c e.tcb.now
+  have lengths := enqueue_lengths e (step e.tcb c e.tcb.now .finishBatch)
+  have caps := enqueue_capacity e (step e.tcb c e.tcb.now .finishBatch)
+  have tcb := enqueue_tcb_clear e (step e.tcb c e.tcb.now .finishBatch) clear
+  unfold Engine.Free at free ⊢
+  rw [tcb, lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+  omega
+
+/-- Sound for an input from IP as the machine takes it (`TakeBelow`, the
+Rust `below_event`): with room for one input's result, the batch ended
+first if the input is not a segment, and then the input, fit (TCP-D1). -/
+theorem takeBelow_fits (src : IssSource) (c : Choice) (a a' : Engine) (x : Below)
+    (clear : a.previousTimeWait = none) (off : c.reopenTimeWait = false)
+    (room : a.Free engineReserve.ip engineReserve.user) (take : TakeBelow src c a x a') :
+    a'.Fits := by
+  obtain ⟨iss, -, rfl⟩ := take
+  split
+  · exact room_fits _ c _ (enqueue_noReopen a c a.tcb.now .finishBatch clear off)
+      (finishBatch_free a c clear room)
+  · exact room_fits a c _ clear room
+
 #print axioms effects_bound
 #print axioms room_fits
+#print axioms finishBatch_bound
+#print axioms takeBelow_fits
 
 end TcpSpec
