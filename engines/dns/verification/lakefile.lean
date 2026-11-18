@@ -3,6 +3,7 @@ open Lake DSL
 
 require dnsSpec from "../../../protocols/dns/verification/spec"
 require admissionSpec from "../../../core/verification/admission-spec"
+require timersSpec from "../../../core/verification/timers-spec"
 
 package dnsEngineSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -111,3 +112,8 @@ package dnsEngineSpec where
 -- The definitions the shared admission algebra replaced, kept as they were,
 -- and their equivalence with the shared ones.
 @[default_target] lean_lib DnsAdmissionEquivalence
+
+-- The retry timeout and RTT cache update as they were before they used the
+-- shared TimersSpec.Dns.TimeoutOk and Admission.eraseKey, and their
+-- equivalence with them. Nothing imports it.
+@[default_target] lean_lib DnsTimerEquivalence

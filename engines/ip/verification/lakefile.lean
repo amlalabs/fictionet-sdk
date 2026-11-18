@@ -87,3 +87,8 @@ package ipSpec where
 @[default_target] lean_lib IpAdmissionEquivalence
 
 @[default_target] lean_lib IpAddressView
+
+-- Reassembly slot update and history release as they were before they used
+-- the shared Admission keyed rows, and their equivalence with them. Nothing
+-- imports it.
+@[default_target] lean_lib IpHistoryEquivalence

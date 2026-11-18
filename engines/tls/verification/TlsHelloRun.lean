@@ -165,22 +165,22 @@ theorem handshake_mem_obsEvents {e : Tls.HandshakeEvent} {obs : List Obs}
   List.mem_filterMap.mpr ⟨_, mem, rfl⟩
 
 /-- A step's log events come from the peer, or the step is a local send. -/
-theorem StepL.serverSide_or_sends {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+theorem StepL.peer_or_sends {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {input : Input} {effects : List Effect} {obs : List Obs}
-    (step : StepL w k cfg c input d effects obs) (client : cfg.side = .client) :
-    (∀ o ∈ obs, o.ServerSide) ∨
+    (step : StepL w k cfg c input d effects obs) :
+    (∀ o ∈ obs, o.FromPeer cfg) ∨
     (∃ m, input = .send m ∧ obs = committedObs w cfg c cfg.side m) ∨
     (∃ messages planned semantic, input = .sendFlight messages ∧
       LocalFlightL w k cfg c messages planned semantic obs) := by
   cases step with
-  | receive _ _ _ _ _ _ _ _ _ received => exact Or.inl (received.serverSide client)
-  | malformedRecord _ _ _ _ _ _ _ _ _ abort => exact Or.inl abort.serverSide
+  | receive _ _ _ _ _ _ _ _ _ received => exact Or.inl received.fromPeer
+  | malformedRecord _ _ _ _ _ _ _ _ _ abort => exact Or.inl abort.fromPeer
   | send sent m => exact Or.inr (Or.inl ⟨m, rfl, rfl⟩)
   | sendFlight planned sent messages _ _ _ _ _ _ flight _ =>
     exact Or.inr (Or.inr ⟨messages, planned, _, rfl, flight⟩)
-  | abortNegotiation _ _ _ _ _ _ abort => exact Or.inl abort.serverSide
-  | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact Or.inl abort.serverSide
-  | internalFailure _ _ _ _ abort => exact Or.inl abort.serverSide
+  | abortNegotiation _ _ _ _ _ _ abort => exact Or.inl abort.fromPeer
+  | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact Or.inl abort.fromPeer
+  | internalFailure _ _ _ _ abort => exact Or.inl abort.fromPeer
   | tick =>
     refine Or.inl fun o mem => ?_
     unfold tickObs at mem
@@ -191,7 +191,18 @@ theorem StepL.serverSide_or_sends {w : Codec} {k : Crypto} {cfg : Config} {c d :
     refine Or.inl fun o mem => ?_
     split at mem <;> simp at mem
     rcases mem with rfl | rfl <;> trivial
-  | _ => exact Or.inl (by simp_all [Obs.ServerSide])
+  | _ => exact Or.inl (by simp_all [Obs.FromPeer])
+
+/-- At a client, a step's log events are server messages, or the step is a
+local send. -/
+theorem StepL.serverSide_or_sends {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {input : Input} {effects : List Effect} {obs : List Obs}
+    (step : StepL w k cfg c input d effects obs) (client : cfg.side = .client) :
+    (∀ o ∈ obs, o.ServerSide) ∨
+    (∃ m, input = .send m ∧ obs = committedObs w cfg c cfg.side m) ∨
+    (∃ messages planned semantic, input = .sendFlight messages ∧
+      LocalFlightL w k cfg c messages planned semantic obs) :=
+  step.peer_or_sends.imp_left fun peer o mem => (peer o mem).serverSide client
 
 theorem LocalFlightL.helloMem {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {messages : List Body} {effects : List Effect} {obs : List Obs}

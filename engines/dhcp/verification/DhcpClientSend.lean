@@ -313,7 +313,7 @@ theorem schedule_retry_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT
     have hidx' : i4.val = s.entropy_index.val + 1 := by rw [hi4v]; rfl
     show _ = ({ view msg s xs with nextAt := some i3.val, entropyIndex := i4.val } :
       DhcpEngineSpec.ClientState)
-    simp only [DhcpEngineSpec.scheduleRetry, h.config.retry, DhcpEngineSpec.recommendedBackoff,
+    simp only [DhcpEngineSpec.scheduleRetry, h.config.retry, DhcpEngineSpec.recommendedBackoff_eq,
       hn, hidx']
     rfl
 
