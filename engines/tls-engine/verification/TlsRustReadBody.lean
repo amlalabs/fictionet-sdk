@@ -295,6 +295,251 @@ theorem record_crypto_inputs (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
   rw [← exactWire, ← count]
   simp [aad]
 
+def DecryptFor (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (c : TlsEngine.State)
+    (t : TlsEngine.Traffic) (info : TlsEngine.SuiteInfo) : Decrypt :=
+  k.aeadOpen c.suite (TlsEngine.keyBytes w k c t info)
+
+/-- Agreement of an installed inbound key with the RFC-derived IV, exact
+sequence and primitive AEAD contract. -/
+structure KeyAgreement (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst : Aead A)
+    (c : TlsEngine.State) (t : TlsEngine.Traffic) (info : TlsEngine.SuiteInfo)
+    (traffic : Traffic A) : Prop where
+  suite : k.suite c.suite = some info
+  count : Sequence.count traffic = t.sequence
+  iv : traffic.iv.val.map byte =
+    TlsEngine.expandLabel w k (if t.epoch = .early then c.earlyHash else c.hash)
+      t.secret (TlsEngine.text "iv") [] (max 8 info.nonceMin)
+  expansion : traffic.expansion.val = info.expansion
+  opens : Open.Opens inst traffic.aead traffic.expansion.val (DecryptFor w k c t info)
+
+theorem KeyAgreement.sequence_in_range {w : TlsEngine.Codec} {k : TlsEngine.Crypto} {inst : Aead A}
+    {c : TlsEngine.State} {t : TlsEngine.Traffic} {info : TlsEngine.SuiteInfo} {traffic : Traffic A}
+    (key : KeyAgreement w k inst c t info traffic) (available : traffic.exhausted = false) :
+    t.sequence < 2 ^ 64 := by
+  rw [← key.count]
+  simpa [Sequence.count, available, U64.rMax] using traffic.sequence.lt_succ_max
+
+theorem KeyAgreement.authenticates {w : TlsEngine.Codec} {k : TlsEngine.Crypto} {inst : Aead A}
+    {c : TlsEngine.State} {t : TlsEngine.Traffic} {info : TlsEngine.SuiteInfo} {traffic : Traffic A}
+    (key : KeyAgreement w k inst c t info traffic) (available : traffic.exhausted = false)
+    (services : TlsEngine.RecordServicesOk w k) (wire : Slice U8) (raw : Tls.TLSPlaintext)
+    (decoded : TlsEngine.decodeRecord (bytes wire) = .ok raw) :
+    cleartext traffic (DecryptFor w k c t info) wire =
+      k.aeadOpen c.suite (TlsEngine.keyBytes w k c t info) (TlsEngine.nonce w k c t info)
+        (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment := by
+  obtain ⟨aad, cipher⟩ := record_crypto_inputs w k services wire raw decoded
+  have count : traffic.sequence.val = t.sequence := by simpa [Sequence.count, available] using key.count
+  simp only [cleartext, DecryptFor, TlsEngine.nonce, aad, cipher, key.iv, count]
+
+/-- What remains after opening a regular protected record. The ready case
+supplies the exact content and state seen by `Deliver`. Fatal results take
+the corresponding record abort, and a rejected early record supplies the
+failed trial required to charge the skip budget. -/
+def RegularDelivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
+    (c : TlsEngine.State) (raw : Tls.TLSPlaintext) (wire : Slice U8) (epoch : Epoch)
+    (outcome : BodyCheck × Slice U8) : Prop :=
+  match outcome.1 with
+  | .Ready content =>
+    ∃ payload, Ready .Regular epoch (byte content.kind) payload wire outcome ∧
+      ∀ target effects,
+        TlsEngine.Deliver w k cfg (TlsEngine.bumpRead cfg { c with earlySkipEnded := true })
+          (byte content.kind) payload target effects →
+        TlsEngine.ReceiveRecord w k cfg c raw target effects
+  | .RejectedEarly =>
+    outcome.2 = wire ∧ TlsEngine.Skippable cfg c raw ∧
+    ∀ info, k.suite c.suite = some info →
+      k.aeadOpen c.suite (TlsEngine.keyBytes w k c c.read info) (TlsEngine.nonce w k c c.read info)
+        (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment = none
+  | .Fatal alert => ∀ target effects, TlsEngine.Abort w k cfg c (byte alert) target effects →
+      TlsEngine.ReceiveRecord w k cfg c raw target effects
+
+theorem inspect_regular_record (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
+    (c : TlsEngine.State) (inst : Aead A) (r : Read A S) (epoch : Epoch) (traffic : Traffic A)
+    (key : r.key = .Protected epoch traffic) (info : TlsEngine.SuiteInfo)
+    (agrees : KeyAgreement w k inst c c.read info traffic)
+    (services : TlsEngine.RecordServicesOk w k) (header : Header) (wire : Slice U8)
+    (extent : header.length.val + 5 = wire.length)
+    (raw : Tls.TLSPlaintext) (decoded : TlsEngine.decodeRecord (bytes wire) = .ok raw)
+    (checked : TlsEngine.Good (TlsEngine.recordChecks cfg c raw)) (outer : raw.ctype = 23)
+    (protected_ : c.read.epoch ≠ .plaintext)
+    (regular : ¬ (cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false))
+    (trial : r.early = .TrialAfterServerHello ↔ TlsEngine.Skippable cfg c raw) :
+    Read.inspect_regular inst r header wire ⦃ result => RegularDelivery w k cfg c raw wire epoch result ⦄ := by
+  obtain ⟨⟨verdict, edited⟩, ran, agreesBody⟩ := ok_of_spec
+    (inspect_regular inst r traffic epoch key (DecryptFor w k c c.read info) agrees.opens wire header extent)
+  have selected : TlsEngine.readTraffic cfg c = c.read := by simp [TlsEngine.readTraffic, regular]
+  have fallback : TlsEngine.alertFallback w k cfg c raw = none := by
+    have disabled : ¬ (cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false ∧
+        c.read.epoch = .handshake ∧ c.read.sequence < 2 ^ 64) := fun h => regular ⟨h.1, h.2.1, h.2.2.1⟩
+    simp only [TlsEngine.alertFallback, disabled, ↓reduceIte]
+  rw [ran, WP.spec_ok]
+  cases exhausted : traffic.exhausted
+  case true =>
+    simp only [Primary, exhausted, ↓reduceIte, Prod.mk.injEq] at agreesBody
+    obtain ⟨rfl, _⟩ := agreesBody
+    have count : c.read.sequence = 2 ^ 64 := by simpa [Sequence.count, exhausted] using agrees.count.symm
+    intro target effects abort
+    exact .exhausted _ _ _ _ (by rw [selected, count]) (by simpa [byte] using abort)
+  case false =>
+    have available := agrees.sequence_in_range exhausted
+    have openEq := agrees.authenticates exhausted services wire raw decoded
+    dsimp only [Primary] at agreesBody
+    simp only [exhausted, Bool.false_eq_true, ↓reduceIte] at agreesBody
+    rw [openEq] at agreesBody
+    generalize dec : k.aeadOpen c.suite (TlsEngine.keyBytes w k c c.read info)
+        (TlsEngine.nonce w k c c.read info) (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length)
+        raw.fragment = clear at agreesBody
+    cases clear with
+    | none =>
+      cases mode : r.early
+      case TrialAfterServerHello =>
+        simp only [onRegularFailure, mode, Prod.mk.injEq] at agreesBody
+        obtain ⟨rfl, rfl⟩ := agreesBody
+        refine ⟨rfl, trial.mp mode, fun other lookup => ?_⟩
+        cases Option.some.inj (lookup.symm.trans agrees.suite)
+        exact dec
+      all_goals
+        simp only [onRegularFailure, mode, Prod.mk.injEq] at agreesBody
+        obtain ⟨rfl, _⟩ := agreesBody
+        have notSkip : ¬ TlsEngine.Skippable cfg c raw := fun h => by cases mode.symm.trans (trial.mpr h)
+        intro target effects abort
+        apply TlsEngine.ReceiveRecord.badMac c target raw info effects checked outer agrees.suite
+          (selected ▸ protected_) notSkip _ fallback (by simpa [byte] using abort)
+        rwa [selected]
+    | some clear =>
+      by_cases large : 16385 < clear.length
+      · simp only [large, ↓reduceIte] at agreesBody
+        subst verdict
+        intro target effects abort
+        exact .badInner _ _ _ info clear 22 _ checked outer agrees.suite (by rwa [selected])
+          (by simp [large]) (by simpa [byte] using abort)
+      · simp only [large, ↓reduceIte] at agreesBody
+        cases split : TlsEngine.splitInner clear with
+        | none =>
+          simp only [split] at agreesBody
+          subst verdict
+          intro target effects abort
+          exact .badInner _ _ _ info clear 10 _ checked outer agrees.suite (by rwa [selected])
+            (by simp [large, split]) (by simpa [byte] using abort)
+        | some inner =>
+          rcases inner with ⟨kind, payload⟩
+          simp only [split] at agreesBody
+          obtain ⟨content, rfl, picked, atEpoch, tag, size, oldLen, octets⟩ := agreesBody
+          refine ⟨payload, ⟨content, rfl, picked, atEpoch, rfl, size, oldLen, octets⟩, ?_⟩
+          intro target effects delivers
+          rw [tag] at delivers
+          exact .encrypted _ _ _ info clear payload kind _ checked outer agrees.suite
+            (by rwa [selected]) (by rwa [selected]) (by rwa [selected]) (Nat.le_of_not_gt large) split delivers
+
+section OwnedRegular
+
+open fictionet_core.piece (Piece)
+open ReadHeader (Endpoint ReadRest)
+open EarlySkip (SkipRest countWrite)
+
+variable {B P E : Type} {T N : Usize} {cfg : TlsEngine.Config}
+  {octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes}
+  {rest : Write A (Read A S) → tickets.Tickets P T → TlsEngine.State → Prop}
+  {other : E → TlsEngine.Effect} {rust : Endpoint B A S P E T N} {spec : TlsEngine.Endpoint}
+
+/-- Compose regular record authentication with owned delivery staging. A
+failed handshake trial or fatal record already takes its spec transition.
+A ready result leaves the endpoint unchanged and retains the original
+range for the subsequent `Deliver` operation. -/
+theorem receive_checked_regular (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst : Aead A)
+    (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
+    (rep : Control.Related octets (ReadRest cfg (SkipRest cfg rest)) other cfg rust spec)
+    (keep : ∀ prev cache c value, rest prev cache c →
+      rest (countWrite prev value) cache { c with earlySkipped := value.val })
+    (session : Session (Connection B (Write A (Read A S))) P T) (openRust : rust.read = .Open session)
+    (writeKey : Alerts.WriteKeyRep w k inst session.state.state.key spec.connection)
+    (epoch : Epoch) (traffic : Traffic A) (info : TlsEngine.SuiteInfo)
+    (key : session.state.state.state.key = .Protected epoch traffic)
+    (agrees : KeyAgreement w k inst spec.connection spec.connection.read info traffic)
+    (reader : core.convert.AsRef B (Slice U8)) (writer : core.convert.AsMut B (Slice U8))
+    (wire : Piece B) (held : Owned.RangeBorrow reader writer wire)
+    (raw : Tls.TLSPlaintext) (decoded : TlsEngine.decodeRecord (bytes held.wire) = .ok raw)
+    (header : Header) (extent : header.length.val + 5 = held.wire.length)
+    (size : header.length.val = raw.fragment.length) (outer : raw.ctype = 23)
+    (checked : TlsEngine.Good (TlsEngine.recordChecks cfg spec.connection raw))
+    (active : spec.connection.failed = false) (opened : spec.connection.readClosed = false)
+    (reads : TlsEngine.ReadsRecords cfg spec.connection)
+    (regular : ¬ (cfg.side = .server ∧ spec.connection.earlyAccepted = true ∧ spec.connection.earlyEnded = false))
+    (afterHello : ¬ EarlySkip.BeforeHello cfg spec.connection raw) :
+    ∃ result next,
+      TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body inst reader writer rust header wire =
+        ok (result, next) ∧
+      match result with
+      | .Taken => ∃ target, TlsEngine.Transition w k cfg spec (.input (.record (bytes held.wire))) .silent target ∧
+          Control.Related octets (ReadRest cfg (SkipRest cfg rest)) other cfg next target
+      | .Blocked _ => False
+      | .Ready ready => next = rust ∧
+        ready.content.opened_with = .Regular ∧ ready.content.epoch = epoch ∧
+        ∃ payload part, read.ReadyRecord.into_content reader ready = ok (ready.content, payload) ∧
+          payload.bytes = ready.wire.bytes ∧ payload.start.val = wire.start.val + 5 ∧
+          payload.end.val = payload.start.val + ready.content.content_bytes.val ∧
+          Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader payload = ok part ∧
+          ∀ d effects,
+            TlsEngine.Deliver w k cfg (TlsEngine.bumpRead cfg { spec.connection with earlySkipEnded := true })
+              (byte ready.content.kind) (bytes part) d effects →
+            TlsEngine.ReceiveRecord w k cfg spec.connection raw d effects := by
+  have live := rep.2.2.1.2
+  rw [openRust] at live
+  obtain ⟨_, _, _, _, _, _, _, _, projection, _⟩ := live
+  let rx := session.state.state.state
+  change ReadHeader.ReadProjection cfg rx spec.connection at projection
+  have protected_ : spec.connection.read.epoch ≠ .plaintext := by
+    rw [← projection.regular, key]
+    exact projection.encrypted _ _ key
+  have notAccepted : rx.early ≠ .Accepted := fun h => regular (projection.accepted.mp h)
+  have trial := ReadHeader.trial_iff_skippable projection raw outer afterHello
+  have usesRegular : Read.inspect_body inst rx header held.wire = Read.inspect_regular inst rx header held.wire := by
+    cases mode : rx.early <;> simp_all [Read.inspect_body]
+  obtain ⟨⟨result, edited⟩, ran, meaning⟩ := ok_of_spec
+    (inspect_regular_record w k cfg spec.connection inst rx epoch traffic key info agrees services header held.wire
+      extent raw decoded checked outer protected_ regular trial)
+  have openedBody : Read.inspect_body inst rx header held.wire = ok (result, edited) := usesRegular.trans ran
+  change Read.inspect_body inst session.state.state.state header held.wire = ok (result, edited) at openedBody
+  cases result with
+  | Fatal code =>
+    obtain ⟨erased, effects, abort, aborted, related⟩ :=
+      Alerts.abort_agrees w k services aead inst code rep active (by simpa only [openRust] using writeKey)
+    have move := Receive.received active opened reads decoded (meaning _ _ aborted)
+      (by simpa [TlsEngine.erase] using Control.pending_bound related)
+    refine ⟨.Taken, erased, ?_, ⟨TlsEngine.erase spec.connection, effects⟩, ?_, related⟩
+    · simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body, Transport.read_state,
+        openRust, held.borrowed, openedBody,
+        TransportSessionConnectionBWriteAReadPTOutputN.reject_checked_body, abort, massert]
+    · simpa [TlsEngine.erase] using move
+  | RejectedEarly =>
+    obtain ⟨_, skip, failed⟩ := meaning
+    obtain ⟨next, target, discarded, step, related⟩ := EarlySkip.skip_after_server_hello_step w k services aead inst
+      rep keep (by simpa only [openRust] using writeKey) (bytes held.wire) raw decoded header.length size
+      active opened reads skip failed
+    refine ⟨.Taken, next, ?_, target, step, related⟩
+    simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body, Transport.read_state,
+      openRust, held.borrowed, openedBody, discarded]
+  | Ready content =>
+    obtain ⟨payload, ⟨meta', equal, picked, atEpoch, _, length, kept, octets'⟩, received⟩ := meaning
+    have same : content = meta' := BodyCheck.Ready.inj equal
+    subst meta'
+    have fits : 5 + content.content_bytes.val ≤ held.wire.length := by
+      have measure := congrArg List.length octets'
+      simp [Open.segment, bytes] at measure
+      change edited.val.length = held.wire.length at kept
+      omega
+    obtain ⟨body, view, extract, owns, start, stop, readable, bytesRead⟩ :=
+      Owned.ready_record_content held edited kept content fits
+    refine ⟨.Ready ⟨content, held.commit edited⟩, rust, ?_, rfl, picked, atEpoch, body, view, extract,
+      owns, start, stop, readable, ?_⟩
+    · simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body, Transport.read_state,
+        openRust, held.borrowed, openedBody]
+    · intro d effects step
+      rw [bytesRead, octets'] at step
+      exact received _ _ step
+
+end OwnedRegular
+
 section Witness
 
 private def trialAead : Aead Bool where
@@ -373,4 +618,6 @@ end TlsRust.ReadBody
 #print axioms TlsRust.ReadBody.inspect_regular
 #print axioms TlsRust.ReadBody.inspect_body
 #print axioms TlsRust.ReadBody.record_crypto_inputs
+#print axioms TlsRust.ReadBody.inspect_regular_record
+#print axioms TlsRust.ReadBody.receive_checked_regular
 #print axioms TlsRust.ReadBody.handshake_alert_witness
