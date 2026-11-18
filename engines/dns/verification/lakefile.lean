@@ -1,6 +1,8 @@
 import Lake
 open Lake DSL
 
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
 require dnsSpec from "../../../protocols/dns/verification/spec"
 require admissionSpec from "../../../core/verification/admission-spec"
 
@@ -111,3 +113,10 @@ package dnsEngineSpec where
 -- The definitions the shared admission algebra replaced, kept as they were,
 -- and their equivalence with the shared ones.
 @[default_target] lean_lib DnsAdmissionEquivalence
+
+-- The Aeneas translation of engines/dns/src.
+@[default_target] lean_lib FictionetEngineDns
+
+-- The translated engine refines DnsEngineSpec.
+@[default_target] lean_lib DnsEngineRust where
+  globs := #[.andSubmodules `DnsEngineRust]

@@ -840,6 +840,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-dns"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
+
+[[package]]
 name = "fictionet-engine-http1"
 version = "0.1.0"
 dependencies = [
