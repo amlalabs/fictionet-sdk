@@ -28,4 +28,10 @@ inductive transport.Effect (E : Type _) where
 | Failed : Std.U8 → transport.Effect E
 | CloseWrite : transport.Effect E
 
+/-- [fictionet_engine_tls::transport::SendCursor]
+    Source: 'engines/tls-engine/src/transport.rs' -/
+structure transport.SendCursor (E : Type _) where
+  effects : alloc.vec.Vec (Option (transport.Effect E))
+  next : Std.Usize
+
 end fictionet_engine_tls

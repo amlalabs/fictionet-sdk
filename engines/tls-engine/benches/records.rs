@@ -240,7 +240,6 @@ fn receive_ccs(iterations: u64) {
                 state: Write {
                     key: WriteKey::<NoCipher>::Plaintext,
                     canceled: false,
-                    fragment: Vec::new(),
                     state: (),
                 },
             },

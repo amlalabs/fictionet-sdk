@@ -6,6 +6,7 @@ public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineTls.Groups.transport_Effect
 public import FictionetEngineTls.Groups.transport_ReadState
+public import FictionetEngineTls.Groups.transport_SendCursor_new
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,6 +56,12 @@ def transport.Transport.fail
       80#u8)
   let output3 ←
     transport.Transport.push_terminal self output2 transport.Effect.CloseWrite
-  ok { self with read := transport.ReadState.Failed, output := output3 }
+  let sc ← transport.SendCursor.new E
+  ok
+    {
+      self
+        with
+        read := transport.ReadState.Failed, output := output3, outgoing := sc
+    }
 
 end fictionet_engine_tls

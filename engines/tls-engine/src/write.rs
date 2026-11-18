@@ -1,16 +1,14 @@
 //! Directional TLS alerts and fatal erasure (RFC 8446, section 6).
 
-use alloc::vec::Vec;
 use fictionet_core::{Piece, Queue};
 
 use crate::control::{Connection, FramedRecord, Output};
 use crate::record::{Aead, AlertRecord, HEADER, Header, WriteKey};
-use crate::transport::{Effect, ReadState, Session, Transport};
+use crate::transport::{Effect, ReadState, SendCursor, Session, Transport};
 
 pub struct Write<A, S> {
     pub key: WriteKey<A>,
     pub canceled: bool,
-    pub fragment: Vec<u8>,
     pub state: S,
 }
 
@@ -37,8 +35,6 @@ pub enum RecordIntake<B> {
 }
 
 impl<B, A: Aead, S> Connection<B, Write<A, S>> {
-    // Aeneas exposes the resulting list for Vec::resize.
-    #[allow(clippy::vec_resize_to_zero)]
     fn warning_alert(&mut self, description: u8) -> Option<AlertRecord> {
         if self.progress.write_closed {
             return None;
@@ -48,7 +44,6 @@ impl<B, A: Aead, S> Connection<B, Write<A, S>> {
             None => return None,
         };
         if description == 0 {
-            self.state.fragment.resize(0, 0);
             self.progress.write_closed = true;
         } else {
             self.state.canceled = true;
@@ -71,6 +66,9 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
     Transport<Session<Connection<B, Write<A, S>>, P, T>, Output<E>, N>
 {
     fn warning_alert(&mut self, description: u8, effects: usize) -> bool {
+        if !self.outgoing.is_empty() {
+            return false;
+        }
         if !self.output_room(effects) {
             return false;
         }
@@ -199,6 +197,7 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
             self.push_terminal(&mut output, Effect::CloseWrite);
         }
         self.output = output;
+        self.outgoing = SendCursor::new();
         self.read = ReadState::Failed;
     }
 }

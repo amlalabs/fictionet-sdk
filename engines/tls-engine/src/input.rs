@@ -34,6 +34,8 @@ pub enum Input<B> {
     TransportFailure,
     InternalFailure,
     Tick(u64),
+    /// Move the oldest held handshake effect into the output queue.
+    Flush,
     Exporter {
         label: Octets<B>,
         context: Option<Octets<B>>,

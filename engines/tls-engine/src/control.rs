@@ -113,6 +113,9 @@ impl<B, S, P, E, const T: usize, const N: usize>
     /// A compatibility CCS consumes one queue slot and changes neither
     /// transcript nor traffic sequence. A read half-close is immaterial.
     pub fn change_cipher_spec(&mut self) -> bool {
+        if !self.outgoing.is_empty() {
+            return false;
+        }
         if !self.ccs_allowed() {
             return false;
         }

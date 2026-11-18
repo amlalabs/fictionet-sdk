@@ -16,6 +16,38 @@ def effect (proto : E → TlsEngine.Effect) : Effect E → TlsEngine.Effect
   | .Failed code => .failed (UInt8.ofNat code.val)
   | .CloseWrite => .closeWrite
 
+/-- Consumed positions retain no owners. The remaining slots, in order,
+are exactly the sealed effects held by the endpoint. -/
+def CursorHolds (rust : SendCursor E) (effects : List (Effect E)) : Prop :=
+  rust.effects.val = List.replicate rust.next.val none ++ effects.map some
+
+def CursorRep (proto : E → TlsEngine.Effect) (rust : SendCursor E)
+    (effects : List TlsEngine.Effect) : Prop :=
+  ∃ items, CursorHolds rust items ∧ effects = items.map (effect proto)
+
+theorem cursor_starts (proto : E → TlsEngine.Effect) :
+    CursorRep proto ⟨alloc.vec.Vec.new _, 0#usize⟩ [] := ⟨[], rfl, rfl⟩
+
+theorem cursor_empty (held : CursorRep proto rust effects) :
+    SendCursor.is_empty rust = ok (decide (effects = [])) := by
+  obtain ⟨items, slots, rfl⟩ := held
+  have len := congrArg List.length slots
+  simp only [List.length_append, List.length_replicate, List.length_map] at len
+  change ok (decide (rust.next = alloc.vec.Vec.len rust.effects)) = _
+  congr 1
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq, List.map_eq_nil_iff]
+  have lengths : (alloc.vec.Vec.len rust.effects).val = rust.effects.val.length := rfl
+  constructor
+  · intro eq
+    have := congrArg UScalar.val eq
+    apply List.length_eq_zero_iff.mp
+    omega
+  · intro eq
+    apply UScalar.eq_of_val_eq
+    simp only [eq, List.length_nil, Nat.add_zero] at len
+    omega
+
 /-- The live TLS state is preserved or dropped as a whole. `live` is the
 representation of the owner of that state, to be supplied by the protocol
 engine. The failure case fixes the complete post-erasure state. -/
@@ -30,7 +62,8 @@ def Represents (live : S → TlsEngine.State → Prop) (proto : E → TlsEngine.
     (cfg : TlsEngine.Config) (rust : Transport S E N) (spec : TlsEngine.Endpoint) : Prop :=
   cfg.outputLimit = N.val ∧ 6 ≤ N.val ∧
     ReadRep live rust.now_ms rust.read spec.connection ∧
-    ∃ queue, QueueProofs.Holds rust.output queue ∧ spec.output = queue.map (effect proto)
+    ∃ queue, QueueProofs.Holds rust.output queue ∧ spec.output = queue.map (effect proto) ∧
+      CursorRep proto rust.outgoing spec.connection.outgoing
 
 private def terminal (truncated : Bool) : List (Effect E) :=
   (if truncated then [.TruncatedEnd] else []) ++ [.Failed 80#u8, .CloseWrite]
@@ -45,8 +78,9 @@ theorem transport_starts (live : S → TlsEngine.State → Prop) (proto : E → 
       rust.read = .Open state ∧ Represents live proto cfg rust (TlsEngine.initial cfg) := by
   obtain ⟨q, start, empty⟩ := QueueProofs.new_spec (Effect E) N
   have notSmall : ¬ N < 6#usize := by scalar_tac
-  refine ⟨⟨.Open state, time, q⟩, ?_, rfl, capacity, space, ?_, [], empty, rfl⟩
-  · simp [Transport.new, notSmall, start]
+  refine ⟨⟨.Open state, time, q, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩, ?_, rfl,
+    capacity, space, ?_, [], empty, rfl, cursor_starts proto⟩
+  · simp [Transport.new, SendCursor.new, notSmall, start]
   · exact ⟨clock.symm, rfl, rfl, initial⟩
 
 theorem push_terminal (rust : Transport S E N) (q : fictionet_core.queue.Queue (Effect E) N)
@@ -62,6 +96,7 @@ private theorem empty_queue (rust : Transport S E N) (space : 6 ≤ N.val)
     (truncated : Bool) :
     ∃ next, Transport.fail rust truncated = ok next ∧
       next.now_ms = rust.now_ms ∧ next.read = .Failed ∧
+      next.outgoing = ⟨alloc.vec.Vec.new _, 0#usize⟩ ∧
       QueueProofs.Holds next.output (terminal truncated) := by
   obtain ⟨q, start, empty⟩ := QueueProofs.new_spec (Effect E) N
   have firstQueue : ∃ first, (if truncated then
@@ -78,9 +113,10 @@ private theorem empty_queue (rust : Transport S E N) (space : 6 ≤ N.val)
       ([Effect.Failed 80#u8] : List (Effect E))).length < N.val := by
     cases truncated <;> simp <;> omega
   obtain ⟨q₃, h₃, held₃⟩ := push_terminal rust q₂ _ held₂ .CloseWrite room₂
-  refine ⟨{ rust with read := .Failed, output := q₃ }, ?_, rfl, rfl, ?_⟩
+  refine ⟨{ rust with read := .Failed, output := q₃, outgoing := ⟨alloc.vec.Vec.new _, 0#usize⟩ },
+    ?_, rfl, rfl, rfl, ?_⟩
   · unfold Transport.fail
-    simp only [start, bind_ok, h₁, h₂, h₃]
+    simp only [start, bind_ok, h₁, h₂, h₃, SendCursor.new]
   · simpa [terminal, List.append_assoc] using held₃
 
 private theorem erased (s : TlsEngine.State) :
@@ -92,11 +128,13 @@ private theorem fail_rep {live : S → TlsEngine.State → Prop} {proto : E → 
     ∃ next, Transport.fail rust truncated = ok next ∧
       Represents live proto cfg next
         ⟨TlsEngine.erase spec.connection, (terminal truncated).map (effect proto)⟩ := by
-  obtain ⟨next, run, time, read, queue⟩ := empty_queue rust rep.2.1 truncated
-  refine ⟨next, run, rep.1, rep.2.1, ?_, terminal truncated, queue, rfl⟩
+  obtain ⟨next, run, time, read, outgoing, queue⟩ := empty_queue rust rep.2.1 truncated
+  refine ⟨next, run, rep.1, rep.2.1, ?_, terminal truncated, queue, rfl, ?_⟩
   refine ⟨?_, ?_⟩
   · simpa [time, TlsEngine.erase] using rep.2.2.1.1
   · simp [read, erased]
+  · rw [outgoing]
+    exact cursor_starts proto
 
 /-- The authenticated-end and truncation branches are both total on the
 related states. The output limit is the fixed Rust queue capacity. -/
@@ -125,7 +163,7 @@ theorem transport_end_step (live : S → TlsEngine.State → Prop) (proto : E �
     simp only [status] at hread
     refine ⟨rust, ⟨state, pending⟩, by simp, ?_, rep⟩
     have room := rep.2.2.2
-    obtain ⟨_, held, size⟩ := room
+    obtain ⟨_, held, size, _⟩ := room
     have count : pending.length ≤ cfg.outputLimit := by
       change pending = _ at size
       rw [rep.1, size]
@@ -137,7 +175,7 @@ theorem transport_end_step (live : S → TlsEngine.State → Prop) (proto : E �
     simp only [status] at hread
     have closed : state.readClosed = true := by rw [hread]; rfl
     refine ⟨rust, ⟨state, pending⟩, by simp, ?_, rep⟩
-    obtain ⟨_, held, size⟩ := rep.2.2.2
+    obtain ⟨_, held, size, _⟩ := rep.2.2.2
     have count : pending.length ≤ cfg.outputLimit := by
       change pending = _ at size
       rw [rep.1, size]
@@ -191,7 +229,7 @@ theorem transport_failure_step (live : S → TlsEngine.State → Prop) (proto : 
       simpa [← hread, failed] using (TlsEngine.Step.transportFailure state :
         TlsEngine.Step w k cfg state .transportFailure (TlsEngine.erase state) _)
     refine ⟨rust, ⟨state, pending⟩, by simp, ?_, rep⟩
-    obtain ⟨_, held, size⟩ := rep.2.2.2
+    obtain ⟨_, held, size, _⟩ := rep.2.2.2
     have count : pending.length ≤ cfg.outputLimit := by
       change pending = _ at size
       rw [rep.1, size]
@@ -210,11 +248,11 @@ theorem drain_step (live : S → TlsEngine.State → Prop) (proto : E → TlsEng
       TlsEngine.Transition w k cfg spec .drain (.output (taken.map (effect proto))) s ∧
       Represents live proto cfg next s := by
   rcases spec with ⟨state, pending⟩
-  obtain ⟨cap, room, status, queue, held, view⟩ := rep
+  obtain ⟨cap, room, status, queue, held, view, outgoing⟩ := rep
   obtain ⟨q', pop, tail⟩ := QueueProofs.pop_spec _ _ held
   refine ⟨queue.head?, { rust with output := q' }, ⟨state, queue.tail.map (effect proto)⟩,
     by simp [Transport.Insts.Fictionet_coreSourceEffect.next, pop], ?_,
-    cap, room, status, queue.tail, tail, rfl⟩
+    cap, room, status, queue.tail, tail, rfl, outgoing⟩
   change pending = _ at view
   subst pending
   cases queue with
@@ -228,7 +266,7 @@ theorem holds_agrees {live : S → TlsEngine.State → Prop} {proto : E → TlsE
     {cfg : TlsEngine.Config} {rust : Transport S E N} {spec : TlsEngine.Endpoint}
     (rep : Represents live proto cfg rust spec) :
     Transport.Insts.Fictionet_coreHoldsEffect.holds rust = ok (decide (spec.output ≠ [])) := by
-  obtain ⟨items, held, view⟩ := rep.2.2.2
+  obtain ⟨items, held, view, _⟩ := rep.2.2.2
   unfold Transport.Insts.Fictionet_coreHoldsEffect.holds
   rw [QueueProofs.is_empty_spec _ _ held, view]
   cases items <;> simp
@@ -260,7 +298,7 @@ theorem tick_erased_step {P : Type} {T : Usize}
   | some now =>
     simp only [bound] at added
     rcases spec with ⟨state, pending⟩
-    obtain ⟨cap, space, read, queue, held, view⟩ := rep
+    obtain ⟨cap, space, read, queue, held, view, outgoing⟩ := rep
     unfold ReadRep at read
     rw [failed] at read
     obtain ⟨time, erasedState⟩ := read
@@ -277,7 +315,7 @@ theorem tick_erased_step {P : Type} {T : Usize}
       simpa [target, noTickets] using (TlsEngine.Step.tick state elapsed.val :
         TlsEngine.Step w k cfg state (.tick elapsed.val) _ [])
     refine ⟨{ rust with now_ms := now }, ⟨target, pending⟩,
-      by simp [TransportSessionEN.tick, bound, failed, lift], ?_, cap, space, ?_, queue, held, view⟩
+      by simp [TransportSessionEN.tick, bound, failed, lift], ?_, cap, space, ?_, queue, held, view, outgoing⟩
     · simpa [target, hasFailed] using
         (TlsEngine.Transition.input state target pending [] (.tick elapsed.val) advance
           (by simpa [target, hasFailed] using count) :
@@ -316,7 +354,7 @@ theorem truncation_witness :
     TlsEngine.HandshakeExample.config () 0#u64 rfl rfl (by decide) rfl
   obtain ⟨next, spec, ended, move, _⟩ := transport_end_step startLive fixtureEffect
     TlsEngine.HandshakeExample.codec TlsEngine.HandshakeExample.crypto _ rust _ rep
-  obtain ⟨reset, failure, _, _, held⟩ := empty_queue rust (by decide) true
+  obtain ⟨reset, failure, _, _, _, held⟩ := empty_queue rust (by decide) true
   rw [Transport.transport_end, Transport.is_open, read] at ended
   simp [failure] at ended
   subst next

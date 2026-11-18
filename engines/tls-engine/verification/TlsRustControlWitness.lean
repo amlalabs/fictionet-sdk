@@ -36,9 +36,11 @@ private theorem services : TlsEngine.RecordServicesOk codec crypto :=
 
 private theorem queueStart (sess : LiveSession) :
     ∃ m : Machine, Transport.new (Output Unit) 16#usize sess 0#u64 = ok (some m) ∧
-      m.read = .Open sess ∧ m.now_ms = 0#u64 ∧ QueueProofs.Holds m.output [] := by
+      m.read = .Open sess ∧ m.now_ms = 0#u64 ∧ QueueProofs.Holds m.output [] ∧
+      m.outgoing = ⟨alloc.vec.Vec.new _, 0#usize⟩ := by
   obtain ⟨q, run, held⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
-  exact ⟨⟨.Open sess, 0#u64, q⟩, by simp [Transport.new, run], rfl, rfl, held⟩
+  exact ⟨⟨.Open sess, 0#u64, q, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩,
+    by simp [Transport.new, SendCursor.new, run], rfl, rfl, held, rfl⟩
 
 private def noInstalledKey : record.Aead Empty where
   expansion key := nomatch key
@@ -69,13 +71,12 @@ theorem initial_internal_failure_witness :
       ∃ out, Transport.Insts.Fictionet_coreSourceEffect.next next = ok (some out, drained) ∧
         TransportProofs.effect (output fixtureEffect) out = .wire [21, 3, 3, 0, 2, 2, 80] := by
   let rest : write.Write Empty Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
-    fun out cache c => out.canceled = c.writeCanceled ∧ vecBytes out.fragment = c.outgoingFragment ∧
-      cache.len.val = c.tickets.length
+    fun out cache c => out.canceled = c.writeCanceled ∧ cache.len.val = c.tickets.length
   obtain ⟨cache, ticketStart, empty⟩ := setupTickets
   let sess : WriteSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
-    ⟨.Plaintext, false, alloc.vec.Vec.new U8, ()⟩⟩, cache⟩
+    ⟨.Plaintext, false, ()⟩⟩, cache⟩
   have start : Live view rest config sess (TlsEngine.initial config).connection := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, rfl, rfl, empty⟩
+    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, rfl, empty⟩
     · intro impossible
       cases impossible
     · intro impossible
@@ -138,16 +139,16 @@ theorem initial_ccs_refusal_witness :
   obtain ⟨t, ht, _⟩ := setupTickets
   let p : Progress Own := ⟨.Client, none, false, false, false⟩
   let sess : LiveSession := ⟨⟨p, initialExporters, ()⟩, t⟩
-  obtain ⟨initial, made, read, clock, held⟩ := queueStart sess
+  obtain ⟨initial, made, read, clock, held, cursor⟩ := queueStart sess
   refine ⟨sess, initial, rfl, ht, made, ?_, ?_⟩
   · simp [TransportSessionConnectionPTOutputN.change_cipher_spec,
       TransportSessionConnectionPTOutputN.ccs_allowed, Transport.read_state,
-      Progress.ccs_allowed, Progress.local_finished, read, sess, p]
+      Progress.ccs_allowed, Progress.local_finished, read, sess, p, cursor, SendCursor.is_empty]
   · intro s move
     cases move with
     | input _ _ _ _ _ step _ =>
       cases step with
-      | ccs _ _ window => exact Bool.noConfusion window.1
+      | ccs _ _ window _ => exact Bool.noConfusion window.1
 
 private def holdHello (hello : Tls.ClientHello)
     (size : (TlsEngine.HandshakeExample.encode (.clientHello hello)).length ≤ 16384) :
@@ -179,11 +180,14 @@ theorem ccs_witness :
       (record.decode ccsSlice ⦃ result => frame ccsSlice result = .ok ⟨20, 771, [1]⟩ ⦄) := by
   obtain ⟨t, _, hcache⟩ := setupTickets
   let sess : LiveSession := ⟨⟨⟨.Client, some heldHello, false, false, false⟩, initialExporters, ()⟩, t⟩
-  obtain ⟨initial, _, read, clock, held⟩ := queueStart sess
+  obtain ⟨initial, _, read, clock, held, cursor⟩ := queueStart sess
   let rest : Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun _ cache c => cache.len.val = c.tickets.length
   have rep : Related view rest fixtureEffect config initial ⟨afterHello, []⟩ := by
-    refine ⟨rfl, by decide, ⟨by rw [clock]; rfl, ?_⟩, [], held, rfl⟩
+    refine ⟨rfl, by decide, ⟨by rw [clock]; rfl, ?_⟩, [], held, rfl, ?_⟩
+    swap
+    · rw [cursor]
+      exact TransportProofs.cursor_starts _
     rw [read]
     refine ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, ?_⟩
     · change some (view heldHello) = some _
@@ -201,7 +205,7 @@ theorem ccs_witness :
       (.input .changeCipherSpec) .silent ⟨afterHello, [.wire (CCS_RECORD.val.map byte)]⟩ := by
     rw [wire]
     exact TlsEngine.Transition.input afterHello afterHello [] _ .changeCipherSpec
-      (.ccs afterHello rfl rfl ⟨rfl, rfl⟩) (by decide)
+      (.ccs afterHello rfl rfl ⟨rfl, rfl⟩ rfl) (by decide)
   rcases change_cipher_spec_step codec crypto services rep with ⟨next, target, taken, step, related⟩ |
     ⟨_, noStep⟩
   · have same : target = ⟨afterHello, [.wire (CCS_RECORD.val.map byte)]⟩ := by
@@ -294,15 +298,20 @@ private theorem run_exporter (w : TlsEngine.Codec) (cfg : TlsEngine.Config)
     (supported : TlsEngine.Supported w crypto cfg) (capacity : cfg.outputLimit = 16)
     (c : TlsEngine.State) (progress : Progress Own) (keys : exporter.Exporters) (early : Bool)
     (clock : c.nowMs = 0) (active : c.failed = false) (open_ : c.readClosed = false)
+    (outgoing : c.outgoing = [])
     (related : ∀ t : tickets.Tickets Unit 4#usize,
       Live view (fun _ _ _ => True) cfg ⟨⟨progress, keys, ()⟩, t⟩ c)
     (legal : TlsEngine.Step w crypto cfg c (witnessInput early) c [witnessOutput early]) :
     ExportWitness w cfg c early := by
   obtain ⟨t, _, _⟩ := setupTickets
-  obtain ⟨initial, _, read, time, empty⟩ := queueStart ⟨⟨progress, keys, ()⟩, t⟩
+  obtain ⟨initial, _, read, time, empty, cursor⟩ := queueStart ⟨⟨progress, keys, ()⟩, t⟩
   let rest : Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop := fun _ _ _ => True
   have rep : Related view rest fixtureEffect cfg initial ⟨c, []⟩ := by
-    refine ⟨capacity, by decide, ⟨by rw [time]; exact clock, ?_⟩, [], empty, rfl⟩
+    refine ⟨capacity, by decide, ⟨by rw [time]; exact clock, ?_⟩, [], empty, rfl, ?_⟩
+    swap
+    · change TransportProofs.CursorRep _ _ c.outgoing
+      rw [cursor, outgoing]
+      exact TransportProofs.cursor_starts _
     rw [read]
     exact ⟨active, open_, related t⟩
   have services : TlsEngine.RecordServicesOk w crypto :=
@@ -332,7 +341,7 @@ fixture, with that fixture's hash and HKDF services. -/
 theorem exporter_witness : ExportWitness codec config connected false := by
   let keys : exporter.Exporters := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
   let progress : Progress Own := ⟨.Client, some heldHello, true, true, false⟩
-  apply run_exporter codec config supported rfl connected progress keys false rfl rfl rfl
+  apply run_exporter codec config supported rfl connected progress keys false rfl rfl rfl rfl
   · intro t
     refine ⟨rfl, ?_, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, trivial⟩
     · exact congrArg some hello_view
@@ -359,7 +368,10 @@ theorem early_exporter_witness : ExportWitness ticketCodec pskConfig pskHeard tr
     installed
   let keys : exporter.Exporters := { initialExporters with early := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
   let progress : Progress Own := ⟨.Server, some heldPskHello, false, false, false⟩
-  apply run_exporter ticketCodec pskConfig ticketSupported rfl pskHeard progress keys true clock active open_
+  have vacant : pskHeard.outgoing = [] := by
+    simp only [pskHeard, TlsEngine.commitMessage_outgoing]
+    rfl
+  apply run_exporter ticketCodec pskConfig ticketSupported rfl pskHeard progress keys true clock active open_ vacant
   · intro t
     refine ⟨rfl, ?_, client.symm, server.symm, write.symm,
       ⟨hash.symm, secret.symm, earlyHash.symm, earlySecret.symm, ?_, ?_⟩, trivial⟩
@@ -465,14 +477,15 @@ theorem protected_close_witness :
     refine ⟨TlsEngine.HandshakeExample.info, by decide, rfl, rfl, rfl, rfl, rfl, fixture_seals⟩
   obtain ⟨cache, _, size⟩ := setupTickets
   let sess : Session (Connection Own (write.Write Unit Unit)) Unit 4#usize :=
-    ⟨⟨progress, keys, ⟨.Protected dir, false, alloc.vec.Vec.new U8, ()⟩⟩, cache⟩
+    ⟨⟨progress, keys, ⟨.Protected dir, false, ()⟩⟩, cache⟩
   have live : Live view rel config sess connected := by
     refine ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
-      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩, fits, rfl, rfl, size⟩
+      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩, fits, rfl, size⟩
   obtain ⟨queue, _, empty⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
-  let initial : Alerts.Endpoint Own Unit Unit Unit Unit 4#usize 16#usize := ⟨.Open sess, 0#u64, queue⟩
+  let initial : Alerts.Endpoint Own Unit Unit Unit Unit 4#usize 16#usize :=
+    ⟨.Open sess, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
   have rep : Related view rel fixtureEffect config initial ⟨connected, []⟩ :=
-    ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], empty, rfl⟩
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], empty, rfl, TransportProofs.cursor_starts _⟩
   have aead : TlsEngine.AeadServicesOk crypto :=
     supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   let d := TlsEngine.bumpWrite config connected 21
@@ -481,8 +494,8 @@ theorem protected_close_witness :
     apply TlsEngine.SendRecord.encrypted connected 21 [1, 0] 0 TlsEngine.HandshakeExample.info [1, 0, 21]
     all_goals first | rfl | decide +kernel | simp [TlsEngine.SendContentOk]
   have legal : TlsEngine.Transition codec crypto config ⟨connected, []⟩ (.input .close) .silent
-      ⟨{ d with writeClosed := true, outgoingFragment := [] }, [.wire wire, .closeWrite]⟩ := by
-    exact .input _ _ _ _ .close (.close connected d wire rfl rfl legalRecord) (by decide)
+      ⟨{ d with writeClosed := true }, [.wire wire, .closeWrite]⟩ := by
+    exact .input _ _ _ _ .close (.close connected d wire rfl rfl legalRecord rfl) (by decide)
   rcases Alerts.close_step codec crypto services aead fixtureAead rep with
     ⟨next, final, ran, step, relation⟩ | ⟨_, blocked⟩
   · have result : final.connection.writeClosed = true ∧ final.connection.readClosed = false ∧
@@ -490,7 +503,7 @@ theorem protected_close_witness :
       cases step with
       | input _ _ _ _ _ moved _ =>
         cases moved with
-        | close sent frame _ _ protected_ =>
+        | close sent frame _ _ protected_ _ =>
           cases protected_ <;> exact ⟨rfl, rfl, _, rfl⟩
     obtain ⟨closed, readOpen, recordBytes, fifo⟩ := result
     obtain ⟨value, drained, _, pop, move, _⟩ := TransportProofs.drain_step
@@ -523,15 +536,15 @@ theorem incoming_ccs_witness :
   obtain ⟨cache, _, empty⟩ := setupTickets
   obtain ⟨queue, built, pending⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
   let sess : WriteSession := ⟨⟨⟨.Client, some heldHello, false, false, false⟩, initialExporters,
-    ⟨.Plaintext, false, alloc.vec.Vec.new U8, ()⟩⟩, cache⟩
-  let start : AlertMachine := ⟨.Open sess, 0#u64, queue⟩
+    ⟨.Plaintext, false, ()⟩⟩, cache⟩
+  let start : AlertMachine := ⟨.Open sess, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
   have live : Live view rest config sess afterHello := by
     refine ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
       ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, empty⟩
     · intro impossible; cases impossible
     · intro impossible; exact (impossible rfl).elim
   have rep : Related view rest fixtureEffect config start ⟨afterHello, []⟩ :=
-    ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], pending, rfl⟩
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], pending, rfl, TransportProofs.cursor_starts _⟩
   let input : fictionet_core.piece.Piece Own := ⟨ccsSlice, 0#usize, 6#usize⟩
   have size : Slice.len ccsSlice = 6#usize := by decide +kernel
   have inputRan : fictionet_core.piece.Piece.new sliceRef ccsSlice = ok input := by
@@ -574,7 +587,7 @@ theorem incoming_ccs_witness :
   subst result
   subst next
   have capacity : ¬ 16#usize < 6#usize := by decide
-  exact ⟨sess, start, input, _, by simp [Transport.new, capacity, start, built],
+  exact ⟨sess, start, input, _, by simp [Transport.new, capacity, start, built, SendCursor.new],
     inputRan, taken, checked.choose_spec.1⟩
 
 /-- From the translated constructors, an oversized record takes the fatal
@@ -590,14 +603,13 @@ theorem initial_overflow_record_witness :
       Transport.Insts.Fictionet_coreSourceEffect.next next = ok (some out, drained) ∧
       TransportProofs.effect (output fixtureEffect) out = .wire [21, 3, 3, 0, 2, 2, 22] := by
   let rest : write.Write Empty Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
-    fun out cache c => out.canceled = c.writeCanceled ∧ vecBytes out.fragment = c.outgoingFragment ∧
-      cache.len.val = c.tickets.length
+    fun out cache c => out.canceled = c.writeCanceled ∧ cache.len.val = c.tickets.length
   obtain ⟨cache, _, empty⟩ := setupTickets
   let sess : WriteSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
-    ⟨.Plaintext, false, alloc.vec.Vec.new U8, ()⟩⟩, cache⟩
+    ⟨.Plaintext, false, ()⟩⟩, cache⟩
   let c := (TlsEngine.initial config).connection
   have live : Live view rest config sess c := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, rfl, rfl, empty⟩
+    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, rfl, empty⟩
     · intro impossible; cases impossible
     · intro impossible; exact (impossible rfl).elim
   obtain ⟨initial, built, initialRead, related⟩ := TransportProofs.transport_starts (N := 16#usize)
@@ -611,7 +623,7 @@ theorem initial_overflow_record_witness :
     · have reads : TlsEngine.ReadsRecords config c := by
         intro impossible
         cases impossible.2.1
-      have sent : TlsEngine.SendRecord codec crypto config { c with outgoingFragment := [] } 21
+      have sent : TlsEngine.SendRecord codec crypto config { c with outgoing := [] } 21
             (Tls.alertG.enc ⟨2, 22⟩) c wire :=
         .plain c 21 _ 0x0303 rfl (by decide) (by decide) (Or.inl rfl)
           (by simp [TlsEngine.SendContentOk, Tls.alertG])
