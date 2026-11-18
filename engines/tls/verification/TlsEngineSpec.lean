@@ -1796,7 +1796,11 @@ def agreement (w : Codec) (k : Crypto) (cfg : Config) (c : State)
 def setTraffic (cfg : Config) (c : State) (sender : Side) (t : Traffic) : State :=
   if sender = cfg.side then { c with write := t } else { c with read := t }
 
-/-- Section 7.1: derive all early outputs before erasing the early secret. RFC 8446 sections 7.1. -/
+/-- Section 7.1: derive all early outputs before erasing the early secret. The early
+traffic key is installed only when the hello offers early_data: in section 4.2.10 a
+client that sends 0-RTT data "MUST supply both the \"pre_shared_key\" and \"early_data\"
+extensions", so without early_data no record uses the key. The early exporter secret is
+derived either way. RFC 8446 sections 4.2.10 and 7.1. -/
 def installEarly (w : Codec) (k : Crypto) (cfg : Config) (c : State)
     (ch : ClientHello) : State :=
   match earlyPsk w cfg ch with
@@ -1806,7 +1810,7 @@ def installEarly (w : Codec) (k : Crypto) (cfg : Config) (c : State)
       let traffic := derive w k p.hash early "c e traffic" (w.encode (.clientHello ch))
       let exporter := derive w k p.hash early "e exp master" (w.encode (.clientHello ch))
       let key : Traffic := ⟨.early, traffic, 0⟩
-      { c with earlySuite := p.suite, earlyHash := p.hash, earlyRead := if cfg.side = .server then some key else none, earlyWrite := if cfg.side = .client then some key else none, earlyExporterMaster := exporter }
+      { c with earlySuite := p.suite, earlyHash := p.hash, earlyRead := if cfg.side = .server ∧ Has ch.exts 42 then some key else none, earlyWrite := if cfg.side = .client ∧ Has ch.exts 42 then some key else none, earlyExporterMaster := exporter }
 
 /-- Section 7.1: handshake secrets use the transcript through ServerHello;
 the raw early secret, agreement and local private shares are then erased. RFC 8446 sections 7.1. -/
