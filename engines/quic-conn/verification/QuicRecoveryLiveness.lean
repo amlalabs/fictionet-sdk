@@ -225,10 +225,10 @@ theorem step_sent (h : Step s event out t) (space : Space) (k : Nat) :
   | keysExhausted => exact (isSend ⟨_, _, _, _, _, rfl⟩).elim
   | acked => exact (isAcked ⟨_, _, rfl⟩).elim
   | lost => exact (isLost ⟨_, _, rfl⟩).elim
-  | receive _ _ _ _ _ _ _ _ _ _ _ _ frames =>
+  | receive _ _ _ _ _ _ _ _ _ _ _ _ _ frames =>
       have inner := frames_sent frames space k
       rw [apply_generation_sent] at inner
-      simp only [observePath]
+      simp only [creditNew, observePath]
       split
       · rcases discard_sent (recordReceive _ _ _) .initial space k with same | gone
         · rw [same]
