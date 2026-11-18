@@ -10,7 +10,6 @@ public import FictionetEngineIp.Groups.engine_Config_limit4
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest4
-public import FictionetEngineIp.Groups.receive_Ip_too_big_missing4
 public import FictionetEngineIp.Groups.reassembly_First
 public import FictionetEngineIp.Groups.reassembly_Ip_slot_fragments
 public import FictionetEngineIp.Groups.types_Links_impl_next
@@ -90,154 +89,47 @@ def reassembly.Ip.finish4
       let source ← wire.be32 head 12#usize
       let destination ← wire.be32 head 16#usize
       let protocol ← Array.index_usize header1 9#usize
-      if protocol = 1#u8
-      then
-        let quoted ←
-          types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-            first.invoking
-        let i6 := Slice.len quoted
-        if ihl <= i6
+      let i6 ← Array.index_usize header1 1#usize
+      let i7 ← lift (i6 &&& 252#u8)
+      let i8 ← lift (i7 ||| code)
+      let header2 ← Array.update header1 1#usize i8
+      let i9 ← out_len >>> 8#i32
+      let i10 ← lift (UScalar.cast .U8 i9)
+      let header3 ← Array.update header2 2#usize i10
+      let i11 ← lift (UScalar.cast .U8 out_len)
+      let header4 ← Array.update header3 3#usize i11
+      let i12 ← Array.index_usize header4 6#usize
+      let i13 ← lift (i12 &&& 192#u8)
+      let header5 ← Array.update header4 6#usize i13
+      let (_, index_mut_back) ← Array.index_mut_usize header5 7#usize
+      let draft ← bufferBufferInst.draft out_len
+      let draft1 ←
+        if ihl <= 60#usize
         then
+          do
+          let header6 := index_mut_back 0#u8
           let s1 ←
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) quoted
-              { start := ihl }
-          let b ← receive.Ip.too_big_missing4 bufferBufferInst self s1
-          if b
-          then ok (false, self)
-          else
-            let i7 ← Array.index_usize header1 1#usize
-            let i8 ← lift (i7 &&& 252#u8)
-            let i9 ← lift (i8 ||| code)
-            let header2 ← Array.update header1 1#usize i9
-            let i10 ← out_len >>> 8#i32
-            let i11 ← lift (UScalar.cast .U8 i10)
-            let header3 ← Array.update header2 2#usize i11
-            let i12 ← lift (UScalar.cast .U8 out_len)
-            let header4 ← Array.update header3 3#usize i12
-            let i13 ← Array.index_usize header4 6#usize
-            let i14 ← lift (i13 &&& 192#u8)
-            let header5 ← Array.update header4 6#usize i14
-            let (_, index_mut_back) ← Array.index_mut_usize header5 7#usize
-            let draft ← bufferBufferInst.draft out_len
-            let draft1 ←
-              if ihl <= 60#usize
-              then
-                do
-                let header6 := index_mut_back 0#u8
-                let s2 ←
-                  core.array.Array.index (core.ops.index.IndexSlice
-                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
-                    header6 { «end» := ihl }
-                bufferBufferInst.write draft 0#usize s2
-              else ok draft
-            let chain ←
-              reassembly.Ip.slot_fragments bufferBufferInst self found
-            let draft2 ←
-              reassembly.gather bufferBufferInst self.fragments chain ihl
-                draft1
-            let i15 ← lift (UScalar.cast .Usize piece.start)
-            let i16 ← ihl + i15
-            let s2 ←
-              types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-                piece.data
-            let draft3 ← bufferBufferInst.write draft2 i16 s2
-            let whole ← bufferBufferInst.«seal» draft3
-            let t ← bufferBufferInst.corecloneCloneInst.clone whole
-            let (_, self1) ←
-              receive.Ip.dispatch4 bufferBufferInst self source destination
-                protocol
-                { buf := t, span := { start := 0#usize, «end» := ihl } }
-                { buf := whole, span := { start := ihl, «end» := out_len } }
-                first.invoking first.reportable true found
-            ok (true, self1)
-        else
-          let i7 ← Array.index_usize header1 1#usize
-          let i8 ← lift (i7 &&& 252#u8)
-          let i9 ← lift (i8 ||| code)
-          let header2 ← Array.update header1 1#usize i9
-          let i10 ← out_len >>> 8#i32
-          let i11 ← lift (UScalar.cast .U8 i10)
-          let header3 ← Array.update header2 2#usize i11
-          let i12 ← lift (UScalar.cast .U8 out_len)
-          let header4 ← Array.update header3 3#usize i12
-          let i13 ← Array.index_usize header4 6#usize
-          let i14 ← lift (i13 &&& 192#u8)
-          let header5 ← Array.update header4 6#usize i14
-          let (_, index_mut_back) ← Array.index_mut_usize header5 7#usize
-          let draft ← bufferBufferInst.draft out_len
-          let draft1 ←
-            if ihl <= 60#usize
-            then
-              do
-              let header6 := index_mut_back 0#u8
-              let s1 ←
-                core.array.Array.index (core.ops.index.IndexSlice
-                  (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
-                  header6 { «end» := ihl }
-              bufferBufferInst.write draft 0#usize s1
-            else ok draft
-          let chain ←
-            reassembly.Ip.slot_fragments bufferBufferInst self found
-          let draft2 ←
-            reassembly.gather bufferBufferInst self.fragments chain ihl draft1
-          let i15 ← lift (UScalar.cast .Usize piece.start)
-          let i16 ← ihl + i15
-          let s1 ←
-            types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-              piece.data
-          let draft3 ← bufferBufferInst.write draft2 i16 s1
-          let whole ← bufferBufferInst.«seal» draft3
-          let t ← bufferBufferInst.corecloneCloneInst.clone whole
-          let (_, self1) ←
-            receive.Ip.dispatch4 bufferBufferInst self source destination
-              protocol
-              { buf := t, span := { start := 0#usize, «end» := ihl } }
-              { buf := whole, span := { start := ihl, «end» := out_len } }
-              first.invoking first.reportable true found
-          ok (true, self1)
-      else
-        let i6 ← Array.index_usize header1 1#usize
-        let i7 ← lift (i6 &&& 252#u8)
-        let i8 ← lift (i7 ||| code)
-        let header2 ← Array.update header1 1#usize i8
-        let i9 ← out_len >>> 8#i32
-        let i10 ← lift (UScalar.cast .U8 i9)
-        let header3 ← Array.update header2 2#usize i10
-        let i11 ← lift (UScalar.cast .U8 out_len)
-        let header4 ← Array.update header3 3#usize i11
-        let i12 ← Array.index_usize header4 6#usize
-        let i13 ← lift (i12 &&& 192#u8)
-        let header5 ← Array.update header4 6#usize i13
-        let (_, index_mut_back) ← Array.index_mut_usize header5 7#usize
-        let draft ← bufferBufferInst.draft out_len
-        let draft1 ←
-          if ihl <= 60#usize
-          then
-            do
-            let header6 := index_mut_back 0#u8
-            let s1 ←
-              core.array.Array.index (core.ops.index.IndexSlice
-                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) header6
-                { «end» := ihl }
-            bufferBufferInst.write draft 0#usize s1
-          else ok draft
-        let chain ← reassembly.Ip.slot_fragments bufferBufferInst self found
-        let draft2 ←
-          reassembly.gather bufferBufferInst self.fragments chain ihl draft1
-        let i14 ← lift (UScalar.cast .Usize piece.start)
-        let i15 ← ihl + i14
-        let s1 ←
-          types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-            piece.data
-        let draft3 ← bufferBufferInst.write draft2 i15 s1
-        let whole ← bufferBufferInst.«seal» draft3
-        let t ← bufferBufferInst.corecloneCloneInst.clone whole
-        let (_, self1) ←
-          receive.Ip.dispatch4 bufferBufferInst self source destination
-            protocol { buf := t, span := { start := 0#usize, «end» := ihl } }
-            { buf := whole, span := { start := ihl, «end» := out_len } }
-            first.invoking first.reportable true found
-        ok (true, self1)
+            core.array.Array.index (core.ops.index.IndexSlice
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) header6
+              { «end» := ihl }
+          bufferBufferInst.write draft 0#usize s1
+        else ok draft
+      let chain ← reassembly.Ip.slot_fragments bufferBufferInst self found
+      let draft2 ←
+        reassembly.gather bufferBufferInst self.fragments chain ihl draft1
+      let i14 ← lift (UScalar.cast .Usize piece.start)
+      let i15 ← ihl + i14
+      let s1 ←
+        types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+          piece.data
+      let draft3 ← bufferBufferInst.write draft2 i15 s1
+      let whole ← bufferBufferInst.«seal» draft3
+      let t ← bufferBufferInst.corecloneCloneInst.clone whole
+      let (_, self1) ←
+        receive.Ip.dispatch4 bufferBufferInst self source destination protocol
+          { buf := t, span := { start := 0#usize, «end» := ihl } }
+          { buf := whole, span := { start := ihl, «end» := out_len } }
+          first.invoking first.reportable true found
+      ok (true, self1)
 
 end fictionet_engine_ip

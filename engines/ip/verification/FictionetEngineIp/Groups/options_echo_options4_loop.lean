@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.wire_byte_at
@@ -14,8 +13,6 @@ public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.options_octets
 public import FictionetEngineIp.Groups.engine_Ip_emtu_s4
 public import FictionetEngineIp.Groups.receive_Ip_outgoing
-public import FictionetEngineIp.Groups.receive_quoted_upper_loop
-public import FictionetEngineIp.Groups.receive_Ip_redirect4
 public import FictionetEngineIp.Groups.options_Reflected
 public import FictionetEngineIp.Groups.options_find_option4_loop
 public import FictionetEngineIp.Groups.options_Reflected_copy_loop
@@ -220,35 +217,5 @@ def receive.Ip.echo4
     | types.Address.V6 _ =>
       let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
       ok (true, self1)
-
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::icmp4]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.icmp4
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (c : engine.Control B) (release : Std.Usize) :
-  Result (Bool × (engine.Ip B Q S F H))
-  := do
-  let bytes ←
-    types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst c.bytes
-  let kind ← wire.byte_at bytes 0#usize
-  match kind with
-  | 8#uscalar => receive.Ip.echo4 bufferBufferInst self c release
-  | 0#uscalar =>
-    engine.Ip.emit_freeing bufferBufferInst self (engine.Output.IcmpUser c)
-      release
-  | 14#uscalar =>
-    engine.Ip.emit_freeing bufferBufferInst self (engine.Output.IcmpUser c)
-      release
-  | 3#uscalar =>
-    receive.Ip.transport_error bufferBufferInst self c false release
-  | 11#uscalar =>
-    receive.Ip.transport_error bufferBufferInst self c false release
-  | 12#uscalar =>
-    receive.Ip.transport_error bufferBufferInst self c false release
-  | 5#uscalar => receive.Ip.redirect4 bufferBufferInst self c release
-  | _ =>
-    let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-    ok (true, self1)
 
 end fictionet_engine_ip

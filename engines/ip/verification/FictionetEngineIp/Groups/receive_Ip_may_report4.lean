@@ -8,9 +8,11 @@ public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.engine_multicast4
 public import FictionetEngineIp.Groups.engine_Config_broadcast_to4
 public import FictionetEngineIp.Groups.engine_Config_valid_source4
+public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast_eq
+public import FictionetEngineIp.Groups.receive_Ip_report
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -90,5 +92,36 @@ def receive.Ip.whole4
     { buf := t, span := { start := ihl, «end» := total } }
     { buf := packet, span := { start := 0#usize, «end» := total } }
     reportable false release
+
+/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::refuse4]:
+    Source: 'engines/ip/src/receive.rs' -/
+def receive.Ip.refuse4
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (packet : B) (total : Std.Usize)
+  (ihl : Std.Usize) (link : types.LinkCast) (kind : Std.U8) (code : Std.U8)
+  (pointer : Std.Usize) :
+  Result (Bool × (engine.Ip B Q S F H))
+  := do
+  let s ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
+  let s1 ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
+      Std.U8) s { «end» := total }
+  let reportable ← receive.Ip.may_report4 bufferBufferInst self s1 ihl link
+  if reportable
+  then
+    let i ← lift (UScalar.cast .U32 pointer)
+    let (_, self1) ←
+      receive.Ip.report bufferBufferInst self
+        {
+          ipv6 := false,
+          kind,
+          code,
+          pointer := i,
+          invoking :=
+            { buf := packet, span := { start := 0#usize, «end» := total } }
+        } types.END
+    ok (true, self1)
+  else ok (true, self)
 
 end fictionet_engine_ip
