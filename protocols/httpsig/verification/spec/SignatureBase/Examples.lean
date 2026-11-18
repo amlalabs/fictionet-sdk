@@ -81,6 +81,8 @@ example : signatureBase noStructuredFields
     { components := plainComponents ["@authority"], metadata := [] } =
     .ok "\"@authority\": example.com:08443\n\"@signature-params\": (\"@authority\")" := by cbv
 
+example : authority { method := "GET", host := some "example.com", port := some "443x" } = none := by cbv
+
 /-- RFC 9421 §2.1 canonicalizes leading and trailing whitespace in a covered field. -/
 theorem coveredWhitespace_preservesBase : signatureBase noStructuredFields
     { demoRequest with target := { demoRequest.target with

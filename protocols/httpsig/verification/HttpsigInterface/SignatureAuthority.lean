@@ -332,6 +332,21 @@ private theorem digit_lowercase (wire : List U8)
       intro octet member
       exact digits octet (List.mem_cons_of_mem first member))]
 
+private theorem port_digit_chars (wire : List U8)
+    (digits : ∀ octet ∈ wire, 48 ≤ octet.val ∧ octet.val ≤ 57) :
+    (wire.map charOf).all StructuredFields.digits = true := by
+  let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
+  have checked : ∀ i : Fin 256, 48 ≤ i.val ∧ i.val ≤ 57 →
+      StructuredFields.digits (charOf (octet i)) = true := by decide +kernel
+  rw [List.all_eq_true]
+  intro char member
+  obtain ⟨byte, mem, rfl⟩ := List.mem_map.mp member
+  let i : Fin 256 := ⟨byte.val, by scalar_tac⟩
+  have eq : octet i = byte := by
+    apply UScalar.eq_imp
+    simp [octet, i]
+  simpa only [eq] using checked i (digits byte mem)
+
 private theorem port_omission_chars (scheme : List U8) (rawScheme : Option String) (port : List U8)
     (schemeChars : (rawScheme.getD "").toList = scheme.map charOf) :
     omitAuthorityPort port (defaultPortOctets scheme).val ↔
@@ -410,6 +425,7 @@ theorem authority_representation (authority scheme : List U8) (request : Signatu
   | some port =>
     have raw : authority = host ++ (58#u8 :: port) := bytes
     have portBounds := digits port rfl
+    have validDigits := port_digit_chars port portBounds
     have portPlain : ∀ octet ∈ port, octet ≠ 58#u8 ∧ octet ≠ 93#u8 := by
       intro octet member
       have upper := (portBounds octet member).2
@@ -450,12 +466,14 @@ theorem authority_representation (authority scheme : List U8) (request : Signatu
     · simp only [ite_eq_left dropPort]
       refine ⟨nonempty, authority_visible _ visible, ?_⟩
       simp only [SignatureBase.authority, hostChars, spelled, Option.bind_eq_bind, Option.bind_some,
-        Option.pure_def, String.toList_ofList, ite_eq_left (portCheck.mp dropPort), String.append_empty, lowercase_wire]
+        String.toList_ofList, validDigits, Bool.not_true, Bool.false_eq_true, ite_false,
+        Option.pure_def, ite_eq_left (portCheck.mp dropPort), String.append_empty, lowercase_wire]
     · simp only [ite_eq_right dropPort]
       refine ⟨rawNonempty, authority_visible _ rawVisible, ?_⟩
       have no := fun proof => dropPort (portCheck.mpr proof)
       simp only [SignatureBase.authority, hostChars, spelled, Option.bind_eq_bind, Option.bind_some,
-        Option.pure_def, String.toList_ofList, ite_eq_right no, rawChars]
+        String.toList_ofList, validDigits, Bool.not_true, Bool.false_eq_true, ite_false,
+        Option.pure_def, ite_eq_right no, rawChars]
 
 /-- Resolve and write RFC 9421 `@authority` for either selected request. -/
 theorem request_authority_canonical_writes (input : Slice U8) (component : signature.Component)
