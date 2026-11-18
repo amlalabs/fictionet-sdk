@@ -340,7 +340,7 @@ theorem SentHello.secondClientHelloOk {w : Codec} {k : Crypto} {cfg : Config} {c
       (w.extension .hrr e.etype e.data).isSome :=
     extsOk _ (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
       List.mem_cons_self)))
-  obtain ⟨v, rnd, sid, suites, comp, _, cookie, _, groupShare, _, pskKeep, _, pad⟩ := rr.1
+  obtain ⟨v, rnd, sid, suites, comp, noEarly, cookie, _, groupShare, _, pskKeep, _, pad⟩ := rr.1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, sharesOk, psksOk, _, _, bodies, _⟩ := sent
   have syn2 : Tls.clientHelloG.syn ch2 := by simpa [Tls.Body.syn] using encodable.1
   -- The policy and the PSKs a retry may drop.
@@ -411,12 +411,18 @@ theorem SentHello.secondClientHelloOk {w : Codec} {k : Crypto} {cfg : Config} {c
       exact dropOk o1 eo1 keep drops i identity hi (mask_empty _ keep len empty i identity hi)
     · obtain ⟨fresh, efresh, _⟩ := cond
       exact absurd ((has_iff _ _).mp efresh.has) no2
-  · -- the retry changes the hello
+  · -- the retry changes the hello, or the second hello carries recomputed PSK values
+    by_cases has2 : Has ch2.exts 41
+    · exact Or.inr ((has_iff _ _).mp has2)
+    left
     intro same
     have eq := Tls.clientHelloG_inj syn2 syn1 same
     subst eq
-    rcases change with h51 | ⟨e, he, e44, _⟩
-    swap
+    rcases change with (h51 | ⟨e, he, e44, _⟩) | early | psk1
+    rotate_left 2
+    · exact noEarly early
+    · exact has2 psk1
+    rotate_left 1
     · apply noCookie1
       rw [← has_iff]
       show (findExt _ 44).isSome = true

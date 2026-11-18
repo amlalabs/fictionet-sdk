@@ -229,7 +229,7 @@ theorem firstSendChecks :
 theorem retryReceiveChecks :
     Good (handshakeChecks retryCodec crypto config afterHello .server (.serverHello retryRequest)) := by
   dsimp
-  simp +decide
+  simp +decide [RetryChanges, RetryAsks]
 
 theorem secondSendChecks :
     Good (handshakeChecks retryCodec crypto config afterRetry .client (.clientHello secondHello)) ∧
@@ -366,7 +366,7 @@ theorem retryFirstHelloOk :
 
 /-- What the HelloRetryRequest's checks established about it. -/
 theorem retryFacts : RetryFacts retryCodec crypto clientHello retryRequest := by
-  simp +decide [RetryFacts]
+  simp +decide [RetryFacts, RetryChanges, RetryAsks]
 
 theorem retryEarlyOffer : EarlyOffer retryCodec crypto config clientHello := by
   simp [EarlyOffer]
@@ -492,7 +492,7 @@ theorem serverRetryChecks :
     Good (handshakeChecks retryCodec crypto serverConfig serverAnswering .server
       (.serverHello retryRequest)) ∧
     SentServerHello retryCodec crypto serverConfig serverAnswering retryRequest := by
-  simp +decide [serverConfig, serverAnswering, SentServerHello]
+  simp +decide [serverConfig, serverAnswering, SentServerHello, RetryChanges, RetryAsks]
   exact ⟨retryOpen_of rfl, retryRequest_bodies⟩
 
 /-- The hypotheses of `SentServerHello.helloRetryRequestOk` are met: a
@@ -594,7 +594,7 @@ theorem serverRetryStep :
       SenderChecks retryCodec crypto serverConfig serverHeard.nowMs serverHeard .server
         (.serverHello retryRequest) := by
     simp +decide [serverConfig, serverHeard, serverStart, commitMessage, applyMessage, append,
-      installEarly, earlyPsk, selectedIdentity, SentServerHello]
+      installEarly, earlyPsk, selectedIdentity, SentServerHello, RetryChanges, RetryAsks]
     exact ⟨retryOpen_of rfl, retryRequest_bodies⟩
   have chunk : SendChunks retryCodec crypto serverConfig serverHeard
       (encode (.serverHello retryRequest)) serverHeard
@@ -676,6 +676,49 @@ theorem serverRun_retryReplyOk :
   exact ⟨r, hr, input, r.retryReplyOk limits (Or.inl input) rfl⟩
 
 #print axioms serverRun_retryReplyOk
+
+/-! ## A client receiving a HelloRetryRequest that asks for nothing
+
+RFC 8446 sections 4.1.2 and 4.1.4: a HelloRetryRequest carrying only
+supported_versions changes a ClientHello that offered early data (the
+second hello removes early_data), so the client goes on; the same
+HelloRetryRequest to the same hello without early_data changes nothing,
+and the client aborts with illegal_parameter. -/
+
+/-- A HelloRetryRequest with only supported_versions. -/
+def bareRetry : ServerHello :=
+  ⟨0x0303, Tls.helloRetryRequestRandom, [], 0x1301, 0, some [⟨43, [3, 4]⟩]⟩
+
+/-- The example ClientHello with early_data added. -/
+def earlyHello : ClientHello :=
+  ⟨0x0303, List.replicate 32 0, [], [0x1301], [0], some (clientHello.exts ++ [⟨42, []⟩])⟩
+
+/-- The client that sent `earlyHello`. -/
+def afterEarlyHello : State :=
+  { afterHello with firstHello := some earlyHello, hello := some earlyHello }
+
+/-- Every check a client runs on `bareRetry` passes when its hello offered
+early data. -/
+theorem bareRetry_early :
+    Good (handshakeChecks retryCodec crypto config afterEarlyHello .server
+      (.serverHello bareRetry)) := by
+  simp +decide [bareRetry, earlyHello, afterEarlyHello, RetryChanges, RetryAsks]
+
+/-- Without early data the change check fails, and its alert is
+illegal_parameter (47). -/
+theorem bareRetry_noChange :
+    (RetryChanges bareRetry clientHello, (47 : UInt8)) ∈
+        handshakeChecks retryCodec crypto config afterHello .server (.serverHello bareRetry) ∧
+      ¬ RetryChanges bareRetry clientHello := by
+  have hr : bareRetry.random = retryCodec.retryRandom := rfl
+  have hh : helloOf afterHello = clientHello := rfl
+  refine ⟨?_, ?_⟩
+  · simp only [handshakeChecks, messageChecks, RetryChecks, hr, hh, ite_true, List.mem_append,
+      List.mem_cons, true_or, or_true]
+  · simp +decide [RetryChanges, RetryAsks]
+
+#print axioms bareRetry_early
+#print axioms bareRetry_noChange
 
 end
 
