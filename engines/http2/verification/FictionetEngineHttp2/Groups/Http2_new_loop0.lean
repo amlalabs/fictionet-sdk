@@ -68,16 +68,15 @@ partial_fixpoint
 def Http2.new
   {B : Type _} (config : Config B) : Result (Option (Http2 B)) := do
   let b ← Settings.valid config.ours
-  let i ← MAX_RECORDS
-  let i1 ← MAX_OCTETS
   if ((((b && (0#usize < config.queued_output_limit)) && (65535#u64 <=
     config.receive_buffer_limit)) && (36#u64 <=
     config.queued_output_byte_limit)) && (0#usize <
     config.outstanding_settings_limit)) && ((((((config.queued_output_limit <=
-    i) && (config.stored_stream_limit <= i)) &&
-    (config.outstanding_settings_limit <= i)) &&
-    (config.queued_output_byte_limit <= i1)) && (config.receive_buffer_limit <=
-    i1)) && (config.field_block_limit <= i1))
+    MAX_RECORDS) && (config.stored_stream_limit <= MAX_RECORDS)) &&
+    (config.outstanding_settings_limit <= MAX_RECORDS)) &&
+    (config.queued_output_byte_limit <= MAX_OCTETS)) &&
+    (config.receive_buffer_limit <= MAX_OCTETS)) && (config.field_block_limit
+    <= MAX_OCTETS))
   then
     let queues ←
       queue_capacity config.queued_output_limit config.stored_stream_limit
@@ -88,12 +87,12 @@ def Http2.new
         Unacked)
     let wire ← ring.Ring.with_capacity Transmission queues
     let (_, wire1) ← ring.Ring.push wire (Transmission.Settings config.ours)
-    let i2 ← entry_count config.role config.ours
-    let queued_bytes ← 6#u64 * i2
+    let i ← entry_count config.role config.ours
+    let queued_bytes ← 6#u64 * i
     let ping_order := alloc.vec.Vec.with_capacity Std.Usize PING_LIMIT
     let ping_order1 ← Http2.new_loop0 ping_order
-    let i3 ← PING_LIMIT * config.stored_stream_limit
-    let ping_closed := alloc.vec.Vec.with_capacity Std.U32 i3
+    let i1 ← PING_LIMIT * config.stored_stream_limit
+    let ping_closed := alloc.vec.Vec.with_capacity Std.U32 i1
     let ping_closed1 ←
       Http2.new_loop1 config.stored_stream_limit ping_closed 0#usize
     let s ← Settings.initial

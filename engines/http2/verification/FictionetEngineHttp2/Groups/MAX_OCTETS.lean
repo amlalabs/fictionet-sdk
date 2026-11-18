@@ -22,6 +22,6 @@ namespace fictionet_engine_http2
     Source: 'engines/http2/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def MAX_OCTETS : Result Std.U64 := 1#u64 <<< 60#i32
+def MAX_OCTETS : Std.U64 := 1152921504606846976#u64
 
 end fictionet_engine_http2
