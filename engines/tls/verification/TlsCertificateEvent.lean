@@ -31,7 +31,10 @@ contract on services outside RFC 8446.
   is a SHA-1 scheme (section 4.2.3).
 * `signingAllowed`: a certificate the engine's service allows to sign, or a
   bare SubjectPublicKeyInfo (RFC 7250, which carries no Key Usage), may sign
-  with any scheme (section 4.4.2.2). -/
+  with any scheme (section 4.4.2.2).
+* `oidRecognized`, `matchesFilter`: the engine recognizes every certificate
+  extension OID the facts say the client recognizes, and for a recognized
+  OID its filter matching is the facts' (section 4.2.5). -/
 structure CertificateEnvironment (k : Crypto) (cfg : Config) (env : Tls.HandshakeEnvironment) :
     Prop where
   owns : ∀ cred ∈ cfg.credentials, ∀ leaf rest, cred.chain = leaf :: rest →
@@ -42,6 +45,9 @@ structure CertificateEnvironment (k : Crypto) (cfg : Config) (env : Tls.Handshak
   usesSha1 : ∀ cert, env.facts.usesSha1 cert ↔ ∃ s, k.certScheme cert = some s ∧ sha1 s = true
   signingAllowed : ∀ cert s, (k.signingAllowed cert = true ∨ Tls.DerSubjectPublicKeyInfo cert) →
     env.facts.signingAllowed cert s
+  oidRecognized : ∀ oid, env.facts.oidRecognized oid → k.oidRecognized oid = true
+  matchesFilter : ∀ cert (f : Tls.OidFilter), k.oidRecognized f.oid = true →
+    k.matchesFilter cert f = true → env.facts.matchesFilter cert f
 
 /-- RFC 8446 section 4.2.3: a scheme the engine reads from
 "signature_algorithms_cert", or without it from "signature_algorithms", is
