@@ -17,18 +17,23 @@ def ParameterEntryRepresents (represents : sf.Bare → StructuredFields.Bare →
   KeySpanValid input node.key ∧ parameterKeyChars input node.key = entry.1 ∧
     ∃ wire, node.value = .Item wire ∧ represents wire entry.2
 
-inductive ParameterArenaChain (represents : sf.Bare → StructuredFields.Bare → Prop)
-    (input : Slice U8) (used : Usize) (nodes : Slice sf.Node) :
-    Usize → Usize → List Usize → StructuredFields.Parameters → Prop where
-  | empty : ParameterArenaChain represents input used nodes sf.NONE sf.NONE [] []
+/-- A finite linked chain of distinct live arena slots interpreted as an
+    ordered map. The entry predicate supplies the payload interpretation. -/
+inductive OrderedArenaChain (model : sf.Node → StructuredFields.Key × α → Prop)
+    (used : Usize) (nodes : Slice sf.Node) :
+    Usize → Usize → List Usize → StructuredFields.OrderedMap α → Prop where
+  | empty : OrderedArenaChain model used nodes sf.NONE sf.NONE [] []
   | entry (index : Usize) (node : sf.Node) (last : Usize) (indices : List Usize)
-      (value : StructuredFields.Key × StructuredFields.Bare) (entries : StructuredFields.Parameters)
+      (value : StructuredFields.Key × α) (entries : StructuredFields.OrderedMap α)
       (live : index ≠ sf.NONE) (bound : index.val < used.val) (fresh : index ∉ indices)
       (read : nodes.val[index.val]? = some node)
-      (matchesEntry : ParameterEntryRepresents represents input node value)
-      (rest : ParameterArenaChain represents input used nodes node.next last indices entries) :
-      ParameterArenaChain represents input used nodes index (if node.next = sf.NONE then index else last)
+      (matchesEntry : model node value)
+      (rest : OrderedArenaChain model used nodes node.next last indices entries) :
+      OrderedArenaChain model used nodes index (if node.next = sf.NONE then index else last)
         (index :: indices) (value :: entries)
+
+abbrev ParameterArenaChain (represents : sf.Bare → StructuredFields.Bare → Prop)
+    (input : Slice U8) := OrderedArenaChain (ParameterEntryRepresents represents input)
 
 /-- The arena chain stores RFC Parameters in order in the used slots at or
     above the prefix boundary. The lower arena prefix is preserved verbatim. -/
@@ -59,7 +64,7 @@ theorem byte_char_injective : Function.Injective charOf := by
   apply UScalar.eq_imp
   simpa only [inverse] using congrArg Char.toNat eq
 
-private theorem key_bytes_eq (input : Slice U8) (a b : sf.Span) :
+theorem key_bytes_eq (input : Slice U8) (a b : sf.Span) :
     input.val.slice a.start.val a.end.val = input.val.slice b.start.val b.end.val ↔
       parameterKeyChars input a = parameterKeyChars input b :=
   ⟨congrArg (List.map charOf), fun eq => (List.map_injective_iff.mpr byte_char_injective) eq⟩
@@ -68,8 +73,8 @@ private theorem slot_read {nodes : Slice sf.Node} {i : Usize} {node : sf.Node}
     (found : nodes.val[i.val]? = some node) : Slice.index_usize nodes i = .ok node := by
   simp [Slice.index_usize, found]
 
-private theorem indices_used
-    (walk : ParameterArenaChain represents input used nodes first last indices entries) :
+theorem ordered_indices_used
+    (walk : OrderedArenaChain model used nodes first last indices entries) :
     ∀ i ∈ indices, i.val < used.val := by
   induction walk with
   | empty => simp
@@ -79,8 +84,9 @@ private theorem indices_used
     · exact bound
     · exact ih actual later
 
-private theorem walk_component
-    (walk : ParameterArenaChain represents input used nodes first last indices entries) :
+theorem ordered_components
+    (walk : OrderedArenaChain model used nodes first last indices entries)
+    (valid : ∀ node entry, model node entry → KeySpanValid input node.key) :
     ComponentChain nodes first indices ∧
       ∀ i ∈ indices, ∀ old, Slice.index_usize nodes i = .ok old → KeySpanValid input old.key := by
   induction walk with
@@ -90,20 +96,28 @@ private theorem walk_component
     intro actual member old readOld
     rcases List.mem_cons.mp member with rfl | later
     · have eq : node = old := Result.ok_injective ((slot_read read).symm.trans readOld)
-      exact eq ▸ matchValue.1
+      exact eq ▸ valid node value matchValue
     · exact ih.2 actual later old readOld
+
+theorem ordered_chain_congr
+    (walk : OrderedArenaChain model used nodes first last indices entries)
+    (grows : used.val ≤ nextUsed.val)
+    (equal : ∀ i ∈ indices, out.val[i.val]? = nodes.val[i.val]?)
+    (preserves : ∀ node entry, model node entry → nextModel node entry) :
+    OrderedArenaChain nextModel nextUsed out first last indices entries := by
+  induction walk with
+  | empty => exact .empty
+  | entry i node last indices value entries live bound fresh read matchValue rest ih =>
+    exact .entry i node last indices value entries live (by omega) fresh
+      ((equal i (by simp)).trans read) (preserves node value matchValue)
+      (ih (fun j mem => equal j (List.mem_cons_of_mem _ mem)))
 
 private theorem same_walk
     (walk : ParameterArenaChain represents input used nodes first last indices entries)
     (grows : used.val ≤ nextUsed.val)
     (equal : ∀ i ∈ indices, out.val[i.val]? = nodes.val[i.val]?) :
-    ParameterArenaChain represents input nextUsed out first last indices entries := by
-  induction walk with
-  | empty => exact .empty
-  | entry i node last indices value entries live bound fresh read matchValue rest ih =>
-    exact .entry i node last indices value entries live (by omega) fresh
-      ((equal i (by simp)).trans read) matchValue
-      (ih (fun j mem => equal j (List.mem_cons_of_mem _ mem)))
+    ParameterArenaChain represents input nextUsed out first last indices entries :=
+  ordered_chain_congr walk grows equal fun _ _ value => value
 
 /-- Parameter nodes occupy only the interval from the prefix boundary to the
     used cursor. Reads outside that interval may change between arenas. -/
@@ -116,14 +130,14 @@ theorem concrete_parameter_congr (represents : sf.Bare → StructuredFields.Bare
     ConcreteParameterArena represents input floor (out.val.take floor) used out chain entries := by
   obtain ⟨bound, _, indices, walk, lower⟩ := model
   exact ⟨bound, rfl, indices, same_walk walk (Nat.le_refl _) fun i mem =>
-    agrees i.val (lower i mem) (indices_used walk i mem), lower⟩
+    agrees i.val (lower i mem) (ordered_indices_used walk i mem), lower⟩
 
-private theorem set_other (nodes : Slice sf.Node) (index i : Usize) (node : sf.Node) (different : index ≠ i) :
+theorem set_other (nodes : Slice sf.Node) (index i : Usize) (node : sf.Node) (different : index ≠ i) :
     (nodes.set index node).val[i.val]? = nodes.val[i.val]? := by
   rw [Slice.set_val_eq, List.getElem?_set_ne]
   exact fun equal => different (by apply UScalar.eq_imp; exact equal)
 
-private theorem set_read (nodes : Slice sf.Node) (index : Usize) (node : sf.Node)
+theorem set_read (nodes : Slice sf.Node) (index : Usize) (node : sf.Node)
     (bound : index.val < nodes.val.length) :
     (nodes.set index node).val[index.val]? = some node := by
   rw [Slice.set_val_eq, List.getElem?_set_self bound]
@@ -148,8 +162,8 @@ theorem concrete_parameter_set_prefix (represents : sf.Bare → StructuredFields
   rw [eq] at below
   omega
 
-private theorem walk_last
-    (walk : ParameterArenaChain represents input used nodes first last indices entries)
+theorem ordered_chain_last
+    (walk : OrderedArenaChain model used nodes first last indices entries)
     (nonempty : first ≠ sf.NONE) :
     last ≠ sf.NONE ∧ last ∈ indices ∧ ∃ node, nodes.val[last.val]? = some node ∧ node.next = sf.NONE := by
   induction walk with
@@ -162,7 +176,7 @@ private theorem walk_last
       obtain ⟨liveLast, member, tailNode, tailRead, final⟩ := ih notEnd
       exact ⟨liveLast, List.mem_cons_of_mem _ member, tailNode, tailRead, final⟩
 
-private theorem find_mem (input : Slice U8) (nodes : Slice sf.Node) (span : sf.Span)
+theorem find_mem (input : Slice U8) (nodes : Slice sf.Node) (span : sf.Span)
     (indices : List Usize) {i : Usize} {old : sf.Node}
     (found : firstMatchingKey input nodes span indices = some (i, old)) : i ∈ indices := by
   induction indices with
@@ -176,90 +190,100 @@ private theorem find_mem (input : Slice U8) (nodes : Slice sf.Node) (span : sf.S
       · exact List.mem_cons_of_mem _ (ih found)
     · exact List.mem_cons_of_mem _ (ih found)
 
-private theorem overwrite_walk
-    (walk : ParameterArenaChain represents input used nodes first last indices entries)
-    (freshRep : ParameterEntryRepresents represents input newNode (key, value))
+theorem ordered_chain_overwrite
+    {α : Type} {model outModel : sf.Node → StructuredFields.Key × α → Prop}
+    {newNode old : sf.Node} {key : StructuredFields.Key} {value : α}
+    {entries : StructuredFields.OrderedMap α}
+    (walk : OrderedArenaChain model used nodes first last indices entries)
+    (keyEq : parameterKeyChars input newNode.key = key)
+    (readKey : ∀ node entry, model node entry → parameterKeyChars input node.key = entry.1)
+    (preserves : ∀ node entry, model node entry → outModel node entry)
+    (replaces : ∀ next, outModel { newNode with next := next } (key, value))
     (found : firstMatchingKey input nodes newNode.key indices = some (index, old)) :
-    ParameterArenaChain represents input used (nodes.set index { newNode with next := old.next })
+    OrderedArenaChain outModel used (nodes.set index { newNode with next := old.next })
       first last indices (StructuredFields.put key value entries) := by
   induction walk with
   | empty => simp [firstMatchingKey] at found
   | entry current node last indices entry entries live bound fresh read representation rest ih =>
     simp only [firstMatchingKey, read] at found
-    have keyEq : input.val.slice node.key.start.val node.key.end.val =
+    have sameKey : input.val.slice node.key.start.val node.key.end.val =
         input.val.slice newNode.key.start.val newNode.key.end.val ↔ entry.1 = key := by
-      rw [key_bytes_eq, representation.2.1, freshRep.2.1]
+      rw [key_bytes_eq, readKey node entry representation, keyEq]
     by_cases same : entry.1 = key
-    · rw [ite_eq_left (keyEq.mpr same)] at found
+    · rw [ite_eq_left (sameKey.mpr same)] at found
       simp only [Option.some.injEq, Prod.mk.injEq] at found
       obtain ⟨rfl, rfl⟩ := found
       rw [StructuredFields.put, ite_eq_left same]
       have position := (List.getElem?_eq_some_iff.mp read).choose
       exact .entry current { newNode with next := node.next } last indices (key, value) entries
-        live bound fresh (set_read _ _ _ position) freshRep
-        (same_walk rest (Nat.le_refl _) fun j mem => set_other _ _ _ _ fun eq => fresh (eq ▸ mem))
-    · rw [ite_eq_right (fun equal => same (keyEq.mp equal))] at found
+        live bound fresh (set_read _ _ _ position) (replaces node.next)
+        (ordered_chain_congr rest (Nat.le_refl _)
+          (fun j mem => set_other _ _ _ _ fun eq => fresh (eq ▸ mem)) preserves)
+    · rw [ite_eq_right (fun equal => same (sameKey.mp equal))] at found
       rw [StructuredFields.put, ite_eq_right same]
       have different : index ≠ current := fun eq => fresh (eq ▸ find_mem _ _ _ _ found)
       exact .entry current node last indices entry _ live bound fresh
-        ((set_other _ _ _ _ different).trans read) representation (ih found)
+        ((set_other _ _ _ _ different).trans read) (preserves node entry representation) (ih found)
 
-private theorem put_missing
-    (walk : ParameterArenaChain represents input used nodes first last indices entries)
-    (freshRep : ParameterEntryRepresents represents input freshNode (key, value))
-    (missing : firstMatchingKey input nodes freshNode.key indices = none) :
+theorem ordered_put_missing
+    (walk : OrderedArenaChain model used nodes first last indices entries)
+    (readKey : ∀ node entry, model node entry → parameterKeyChars input node.key = entry.1)
+    (keyEq : parameterKeyChars input span = key)
+    (missing : firstMatchingKey input nodes span indices = none) :
     StructuredFields.put key value entries = entries ++ [(key, value)] := by
   induction walk with
   | empty => rfl
   | entry i node last indices entry entries live bound fresh read matchValue rest ih =>
     simp only [firstMatchingKey, read] at missing
-    have keyEq : input.val.slice node.key.start.val node.key.end.val =
-        input.val.slice freshNode.key.start.val freshNode.key.end.val ↔ entry.1 = key := by
-      rw [key_bytes_eq, matchValue.2.1, freshRep.2.1]
+    have sameKey : input.val.slice node.key.start.val node.key.end.val =
+        input.val.slice span.start.val span.end.val ↔ entry.1 = key := by
+      rw [key_bytes_eq, readKey node entry matchValue, keyEq]
     by_cases same : entry.1 = key
-    · simp [keyEq.mpr same] at missing
-    · rw [ite_eq_right (fun eq => same (keyEq.mp eq))] at missing
+    · simp [sameKey.mpr same] at missing
+    · rw [ite_eq_right (fun eq => same (sameKey.mp eq))] at missing
       simp [StructuredFields.put, same, ih missing]
 
-private theorem walk_empty
-    (walk : ParameterArenaChain represents input used nodes first last indices entries)
+theorem ordered_chain_empty
+    (walk : OrderedArenaChain model used nodes first last indices entries)
     (atEnd : first = sf.NONE) : last = sf.NONE ∧ indices = [] ∧ entries = [] := by
   cases walk with
   | empty => exact ⟨rfl, rfl, rfl⟩
   | entry _ _ _ _ _ _ live _ _ _ _ _ => exact (live atEnd).elim
 
-private theorem append_walk
-    (walk : ParameterArenaChain represents input used nodes first last indices entries)
+theorem ordered_chain_append
+    (walk : OrderedArenaChain model used nodes first last indices entries)
     (newLive : newIndex ≠ sf.NONE) (newBound : newIndex.val < used.val)
     (fresh : newIndex ∉ indices)
     (newRead : out.val[newIndex.val]? = some newNode) (endLink : newNode.next = sf.NONE)
-    (newValue : ParameterEntryRepresents represents input newNode entry)
+    (newValue : outModel newNode entry)
+    (preserves : ∀ node entry, model node entry → outModel node entry)
+    (links : ∀ node entry, model node entry → outModel { node with next := newIndex } entry)
     (unchanged : ∀ i ∈ indices, i ≠ last → out.val[i.val]? = nodes.val[i.val]?)
     (linked : ∀ old, nodes.val[last.val]? = some old →
       out.val[last.val]? = some { old with next := newIndex }) :
-    ParameterArenaChain represents input used out (if first = sf.NONE then newIndex else first)
+    OrderedArenaChain outModel used out (if first = sf.NONE then newIndex else first)
       newIndex (indices ++ [newIndex]) (entries ++ [entry]) := by
-  have singleton : ParameterArenaChain represents input used out newIndex newIndex [newIndex] [entry] := by
-    have item := ParameterArenaChain.entry newIndex newNode sf.NONE [] entry [] newLive newBound (by simp)
-      newRead newValue (show ParameterArenaChain represents input used out newNode.next sf.NONE [] [] from
-        endLink.symm ▸ ParameterArenaChain.empty)
+  have singleton : OrderedArenaChain outModel used out newIndex newIndex [newIndex] [entry] := by
+    have item := OrderedArenaChain.entry newIndex newNode sf.NONE [] entry [] newLive newBound (by simp)
+      newRead newValue (show OrderedArenaChain outModel used out newNode.next sf.NONE [] [] from
+        endLink.symm ▸ OrderedArenaChain.empty)
     simpa only [endLink, ite_true] using item
   induction walk with
   | empty => simpa using singleton
   | entry i node last indices value entries live bound freshTail read matchValue rest ih =>
     by_cases closes : node.next = sf.NONE
-    · obtain ⟨_, indicesEq, entriesEq⟩ := walk_empty rest closes
+    · obtain ⟨_, indicesEq, entriesEq⟩ := ordered_chain_empty rest closes
       subst indices entries
       have lastRead : out.val[i.val]? = some { node with next := newIndex } := by
         simpa only [closes, ite_true] using linked node (by simpa only [closes, ite_true] using read)
       have distinct : i ≠ newIndex := by
         intro eq
         exact fresh (by simp [eq])
-      have item := ParameterArenaChain.entry i { node with next := newIndex } newIndex [newIndex] value [entry]
-        live bound (by simp [distinct]) lastRead matchValue singleton
+      have item := OrderedArenaChain.entry i { node with next := newIndex } newIndex [newIndex] value [entry]
+        live bound (by simp [distinct]) lastRead (links node value matchValue) singleton
       simpa [live, newLive] using item
     · have lastEq : (if node.next = sf.NONE then i else last) = last := ite_eq_right closes
-      have tailLast := walk_last rest closes
+      have tailLast := ordered_chain_last rest closes
       have other : i ≠ last := fun eq => freshTail (eq ▸ tailLast.2.1)
       have found : out.val[i.val]? = some node :=
         (unchanged i (by simp) (lastEq.symm ▸ other)).trans read
@@ -274,8 +298,8 @@ private theorem append_walk
         rcases occurrence with old | eq
         · exact freshTail old
         · exact fresh (by simp [eq])
-      have item := ParameterArenaChain.entry i node newIndex (indices ++ [newIndex]) value (entries ++ [entry])
-        live bound firstFresh found matchValue extension
+      have item := OrderedArenaChain.entry i node newIndex (indices ++ [newIndex]) value (entries ++ [entry])
+        live bound firstFresh found (preserves node value matchValue) extension
       simpa only [closes, live, ite_false, List.cons_append] using item
 
 /-- Fresh allocation preserves the old chain, and the translated overwrite
@@ -289,7 +313,7 @@ theorem concrete_parameter_insertion (represents : sf.Bare → StructuredFields.
   have nextPrefixBound : prefixLength ≤ used.val := by omega
   have outPrefix : out.val.take prefixLength = saved := by
     rw [stored, List.take_set_of_le prefixBound, prefixEq]
-  have fresh : index ∉ indices := fun member => (Nat.lt_irrefl _ (indices_used oldWalk _ member))
+  have fresh : index ∉ indices := fun member => (Nat.lt_irrefl _ (ordered_indices_used oldWalk _ member))
   have walk : ParameterArenaChain represents input used out chain.first chain.last indices entries := by
     apply same_walk oldWalk progress
     intro i member
@@ -299,7 +323,7 @@ theorem concrete_parameter_insertion (represents : sf.Bare → StructuredFields.
   let node := parameterNode keySpan wire
   have newRead : out.val[index.val]? = some node := by rw [stored, List.getElem?_set_self room]
   have newValue : ParameterEntryRepresents represents input node (key, value) := ⟨keyValid, keyEq, wire, rfl, wireValue⟩
-  obtain ⟨components, keysValid⟩ := walk_component walk
+  obtain ⟨components, keysValid⟩ := ordered_components walk (fun _ _ entry => entry.1)
   refine ⟨indices, components, keysValid, ?_⟩
   change ∃ next final, (match firstMatchingKey input out node.key indices with
     | some (pos, old) => Aeneas.Std.Result.ok (chain, out.set pos { node with next := old.next })
@@ -311,7 +335,8 @@ theorem concrete_parameter_insertion (represents : sf.Bare → StructuredFields.
     obtain ⟨pos, old⟩ := pair
     have posBound : prefixLength ≤ pos.val := lowerBound pos (find_mem _ _ _ _ hit)
     refine ⟨chain, out.set pos { node with next := old.next }, rfl, ?_, nextPrefixBound,
-      ?_, indices, overwrite_walk walk newValue hit, lowerBound⟩
+      ?_, indices, ordered_chain_overwrite walk keyEq (fun _ _ entry => entry.2.1)
+        (fun _ _ entry => entry) (fun _ => newValue) hit, lowerBound⟩
     · rw [Slice.set_val_eq, List.length_set, outSize]
     · rw [Slice.set_val_eq, List.take_set_of_le posBound, outPrefix]
   | none =>
@@ -322,10 +347,11 @@ theorem concrete_parameter_insertion (represents : sf.Bare → StructuredFields.
       simp [sf.NONE] at room
       scalar_tac
     have newBound : index.val < used.val := by omega
-    have resultEntries := put_missing walk newValue hit
+    have resultEntries : StructuredFields.put key value entries = entries ++ [(key, value)] :=
+      ordered_put_missing walk (fun _ _ entry => entry.2.1) keyEq hit
     have closes : node.next = sf.NONE := rfl
     by_cases nonempty : chain.first ≠ sf.NONE
-    · obtain ⟨live, member, old, tailRead, _⟩ := walk_last walk nonempty
+    · obtain ⟨live, member, old, tailRead, _⟩ := ordered_chain_last walk nonempty
       have tailBound := (List.getElem?_eq_some_iff.mp tailRead).choose
       let linked := out.set chain.last { old with next := index }
       let next := { chain with last := index }
@@ -345,7 +371,8 @@ theorem concrete_parameter_insertion (represents : sf.Bare → StructuredFields.
           subst entry
           exact set_read _ _ _ tailBound
         simpa only [ite_eq_right nonempty] using
-          append_walk walk newLive newBound fresh readIndex closes newValue unchanged linkedTail
+          ordered_chain_append walk newLive newBound fresh readIndex closes newValue
+            (fun _ _ entry => entry) (fun _ _ entry => entry) unchanged linkedTail
       refine ⟨next, linked, appended, by simp [linked, Slice.set_val_eq, outSize], nextPrefixBound,
         ?_, indices ++ [index], resultEntries.symm ▸ updated, ?_⟩
       · simp only [linked, Slice.set_val_eq, List.take_set_of_le (lowerBound _ member), outPrefix]
@@ -355,13 +382,13 @@ theorem concrete_parameter_insertion (represents : sf.Bare → StructuredFields.
         · exact lowerBound _ earlier
         · exact prefixBound
     · have endOfChain : chain.first = sf.NONE := not_ne_iff.mp nonempty
-      obtain ⟨lastEq, indicesEq, entriesEq⟩ := walk_empty walk endOfChain
+      obtain ⟨lastEq, indicesEq, entriesEq⟩ := ordered_chain_empty walk endOfChain
       subst indices entries
       refine ⟨⟨index, index⟩, out, ?_, outSize, nextPrefixBound, outPrefix, [index], ?_, ?_⟩
       · simp [sf.Chain.append, lastEq]
-      · have item := ParameterArenaChain.entry index node sf.NONE [] (key, value) [] newLive newBound (by simp)
+      · have item := OrderedArenaChain.entry index node sf.NONE [] (key, value) [] newLive newBound (by simp)
           newRead newValue (show ParameterArenaChain represents input used out node.next sf.NONE [] [] from
-            closes.symm ▸ ParameterArenaChain.empty)
+            closes.symm ▸ OrderedArenaChain.empty)
         simpa only [StructuredFields.put, closes, ite_true] using item
       · simpa only [List.mem_singleton, forall_eq] using prefixBound
 
