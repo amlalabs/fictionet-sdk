@@ -280,11 +280,28 @@ structure Rel {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine RO
 
 /-! ## The two sides of a step -/
 
-/-- The charge `prepare` computes is the charge of the queues of `a`. -/
+/-- The charge `prepare` computes is every term of `Output.Bounded` for `a`:
+the three queue charges it counts, and no deferred control frame, QPACK
+feedback or retained section, which the engine keeps no counter for. -/
 def ChargeOf (ch : fictionet_engine_http3.Charge) (a : Http3Engine.Connection) : Prop :=
   ch.application.val = Http3Engine.Interface.Output.applicationCharge a.lower ∧
   ch.mandatory.val = Http3Engine.Interface.Output.mandatoryCharge a.lower ∧
-  ch.upper.val = (a.upper.map Http3Engine.Interface.Output.upper).sum
+  ch.upper.val = (a.upper.map Http3Engine.Interface.Output.upper).sum ∧
+  Http3Engine.Interface.Output.deferred a = 0 ∧
+  Http3Engine.outstandingStorage a.qpack.outstanding = 0
+
+/-- What `reserve` checks: the charge is within the capacity. -/
+def Within (ch : fictionet_engine_http3.Charge) (cap : Http3Engine.Interface.Output.Capacity) : Prop :=
+  ch.application.val ≤ cap.lower ∧ ch.mandatory.val ≤ cap.mandatory ∧ ch.upper.val ≤ cap.upper
+
+/-- For the charge of a state, `reserve`'s check is `Output.Bounded`. -/
+theorem within_iff {ch : fictionet_engine_http3.Charge} {a : Http3Engine.Connection}
+    {cap : Http3Engine.Interface.Output.Capacity} (hc : ChargeOf ch a) :
+    Within ch cap ↔ Http3Engine.Interface.Output.Bounded cap a := by
+  obtain ⟨hA, hM, hU, hD, hO⟩ := hc
+  unfold Within Http3Engine.Interface.Output.Bounded
+  rw [hA, hM, hU, hD, hO]
+  simp only [Nat.add_zero, Nat.zero_le, and_true]
 
 /-- The events whose transitions this engine does not write yet although
 the spec may have one: FIN, RESET_STREAM and STOP_SENDING on a request row
@@ -297,13 +314,15 @@ def RequestEnding (a : Http3Engine.Connection) : Http3Engine.Event → Prop
 /-- What `prepare` decided, on both sides. `none`: the spec has no step for
 the event, except for the transitions named in `RequestEnding`. `some`: the
 spec steps to a connection whose queue charge `prepare` computed, and when
-that charge fits the capacity, `commit` makes the step. -/
+that charge is within the capacity (what `reserve` checks), `commit` makes
+the step to a related state. With `within_iff`, the charge is within the
+capacity exactly when the spec's successor is `Output.Bounded`. -/
 def Prepared {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)
     (a : Http3Engine.Connection) (e : Http3Engine.Event) :
     Option (fictionet_engine_http3.Transition × fictionet_engine_http3.Charge) → Prop
   | none => (¬ ∃ a', Http3Engine.Step c a e a') ∨ RequestEnding a e
   | some (t, ch) => ∃ a', Http3Engine.Step c a e a' ∧ ChargeOf ch a' ∧
-      (Http3Engine.Interface.Output.Bounded (capacity s.config) a' →
+      (Within ch (capacity s.config) →
         ∃ s', fictionet_engine_http3.Http3.commit s t = ok s' ∧ Rel c s' a')
 
 end Http3EngineRefines

@@ -241,6 +241,25 @@ theorem push_spec (inst : core.marker.Copy V) (r : rows.Rows V N) (xs : List (U6
     · rw [Array.set_val_eq, List.getElem?_set_ne (Ne.symm hne), hyi, List.getElem_append_left hk']
     · rw [Array.set_val_eq, List.getElem?_set_ne (Ne.symm hne), hyv, List.getElem_append_left hk']
 
+/-- A full table refuses the row and nothing changes. -/
+theorem push_full_spec (inst : core.marker.Copy V) (r : rows.Rows V N) (xs : List (U64 × V))
+    (h : Holds r xs) (id : U64) (v : V) (full : N.val ≤ xs.length) :
+    rows.Rows.push inst r id v = ok (false, r) := by
+  unfold rows.Rows.push
+  have hn : r.live ≥ N := (UScalar.le_equiv _ _).mpr (by rw [h.1]; exact full)
+  simp [hn]
+
+/-- `push` on both sides: it takes the row exactly when the table has room,
+and a refusal changes nothing. -/
+theorem push_iff (inst : core.marker.Copy V) (r : rows.Rows V N) (xs : List (U64 × V))
+    (h : Holds r xs) (id : U64) (v : V) :
+    ∃ took r', rows.Rows.push inst r id v = ok (took, r') ∧ (took = decide (xs.length < N.val)) ∧
+      Holds r' (if took then xs ++ [(id, v)] else xs) := by
+  by_cases room : xs.length < N.val
+  · obtain ⟨r', hr', hh⟩ := push_spec inst r xs h id v room
+    exact ⟨true, r', hr', by simp [room], by simpa using hh⟩
+  · exact ⟨false, r, push_full_spec inst r xs h id v (by omega), by simp [room], by simpa using h⟩
+
 /-- What `shift_down_loop` leaves: entries `next .. live - 2` move down
 one place; everything else stays. -/
 def shifted (o : List Usize) (next live : Nat) (i : Nat) : Option Usize :=
@@ -361,6 +380,25 @@ theorem remove_spec (inst : core.marker.Copy V) (r : rows.Rows V N) (xs : List (
       split <;> simp_all
     · rw [hyv, List.getElem_eraseIdx]
       split <;> simp_all
+
+/-- A position at or past the live rows: `remove` changes nothing. -/
+theorem remove_past_spec (inst : core.marker.Copy V) (r : rows.Rows V N) (xs : List (U64 × V))
+    (h : Holds r xs) (k : Usize) (hk : xs.length ≤ k.val) :
+    rows.Rows.remove inst r k = ok r := by
+  unfold rows.Rows.remove
+  have hn : k ≥ r.live := (UScalar.le_equiv _ _).mpr (by rw [h.1]; exact hk)
+  simp [hn]
+
+/-- `remove` on both sides: inside the live rows it erases that position,
+past them it changes nothing. -/
+theorem remove_iff (inst : core.marker.Copy V) (r : rows.Rows V N) (xs : List (U64 × V))
+    (h : Holds r xs) (k : Usize) :
+    ∃ r', rows.Rows.remove inst r k = ok r' ∧ Holds r' (xs.eraseIdx k.val) := by
+  by_cases hk : k.val < xs.length
+  · exact remove_spec inst r xs h k hk
+  · refine ⟨r, remove_past_spec inst r xs h k (by omega), ?_⟩
+    rw [List.eraseIdx_of_length_le (by omega)]
+    exact h
 
 theorem clear_spec (inst : core.marker.Copy V) (r : rows.Rows V N) (xs : List (U64 × V))
     (h : Holds r xs) : ∃ r', rows.Rows.clear inst r = ok r' ∧ Holds r' [] :=
