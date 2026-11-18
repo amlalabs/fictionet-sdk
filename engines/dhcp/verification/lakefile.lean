@@ -139,6 +139,9 @@ DHCPRELEASE. -/
 /-- The parts of `configure`: the vendor in effect, the covered fallback codes. -/
 @[default_target] lean_lib DhcpClientConfigure
 
+/-- `configure` is `configured`. -/
+@[default_target] lean_lib DhcpClientConfiguration
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
