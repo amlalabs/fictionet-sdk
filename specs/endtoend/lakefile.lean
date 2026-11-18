@@ -68,3 +68,5 @@ require protoSsh from "../../protocols/ssh/verification"
 @[default_target] lean_lib SshEndEngine
 @[default_target] lean_lib SshEndHistory
 @[default_target] lean_lib SshEndRelease
+@[default_target] lean_lib SshEndAdapter
+@[default_target] lean_lib SshEndControl
