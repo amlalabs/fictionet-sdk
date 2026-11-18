@@ -13,7 +13,10 @@ Counted frame and field-section transitions (RFC 9114 sections 4.1, 4.6,
 are charged the cost of an explicit decision procedure proven to decide
 them: the blocked-stream limit by one scan of the live rows
 (`blocked_scan_decides`), duplicate setting identifiers by one pass with a
-seen set (`nodupScan_value`).
+seen list (`nodupScan_value`), which costs every comparison it makes
+(`scanComparisons_le`, `nodupScan_exact`): quadratic in the parameters of
+the one SETTINGS frame, and only when the receiver uses the optional
+duplicate check of RFC 9114 section 7.2.4.1.
 -/
 
 namespace Http3Engine.Work
@@ -33,46 +36,95 @@ macro "work_close" : tactic =>
 
 /-! ## Decision procedures -/
 
-/-- One pass with a seen set (a row-map style lookup per identifier). -/
-def nodupScan : List Nat → (Nat → Bool) → Bool × Nat
+/-- One pass with a seen set held as a list: each identifier is looked up
+in the identifiers before it (`memW`, one comparison per element visited),
+then added. The `k`-th lookup of distinct identifiers walks `k` elements, so
+the pass is quadratic in the number of identifiers (`nodupScan_exact`). -/
+def nodupScan : List Nat → List Nat → Bool × Nat
   | [], _ => (true, 1)
   | x :: xs, seen =>
-    if seen x then (false, 1)
-    else let rest := nodupScan xs (fun y => y == x || seen y); (rest.1, rest.2 + 1)
+    let m := memW x seen
+    if m.1 then (false, m.2 + 1)
+    else let rest := nodupScan xs (x :: seen); (rest.1, m.2 + rest.2 + 1)
 
-theorem nodupScan_value (ids : List Nat) (seen : Nat → Bool) :
-    (nodupScan ids seen).1 = decide (ids.Nodup ∧ ∀ x ∈ ids, seen x = false) := by
+theorem nodupScan_value (ids seen : List Nat) :
+    (nodupScan ids seen).1 = decide (ids.Nodup ∧ ∀ x ∈ ids, x ∉ seen) := by
   induction ids generalizing seen with
   | nil => simp [nodupScan]
   | cons x xs ih =>
-    simp only [nodupScan]
+    simp only [nodupScan, memW_value]
     split
     · rename_i hit
+      simp only [decide_eq_true_eq] at hit
       simp [hit]
     · rename_i fresh
-      simp only [ih, List.nodup_cons, List.mem_cons, forall_eq_or_imp, Bool.or_eq_false_iff,
-        beq_eq_false_iff_ne, ne_eq]
-      simp only [Bool.not_eq_true] at fresh
+      simp only [decide_eq_true_eq] at fresh
+      simp only [ih, List.nodup_cons, List.mem_cons, forall_eq_or_imp, not_or]
       apply decide_eq_decide.mpr
       constructor
       · rintro ⟨distinct, unseen⟩
-        refine ⟨⟨fun member => (unseen x member).1 rfl, distinct⟩, fresh, fun y member => (unseen y member).2⟩
+        exact ⟨⟨fun member => (unseen x member).1 rfl, distinct⟩, fresh, fun y member => (unseen y member).2⟩
       · rintro ⟨⟨absent, distinct⟩, _, unseen⟩
         exact ⟨distinct, fun y member => ⟨fun same => absent (same ▸ member), unseen y member⟩⟩
 
-theorem nodupScan_work (ids : List Nat) (seen : Nat → Bool) : (nodupScan ids seen).2 ≤ ids.length + 1 := by
+theorem nodupScan_work (ids seen : List Nat) :
+    (nodupScan ids seen).2 ≤ ids.length * (ids.length + seen.length + 1) + 1 := by
   induction ids generalizing seen with
   | nil => simp [nodupScan]
   | cons x xs ih =>
+    have lookup := memW_work x seen
+    have tail := ih (x :: seen)
+    simp only [List.length_cons] at tail
     simp only [nodupScan, List.length_cons]
+    have grow : (xs.length + 1) * (xs.length + 1 + seen.length + 1) + 1 =
+        xs.length * (xs.length + (seen.length + 1) + 1) + xs.length + seen.length + 3 := by
+      ring
     split
     · omega
-    · have := ih (fun y => y == x || seen y)
-      simp only
-      omega
+    · simp only; omega
+
+/-- The cost of the pass on distinct identifiers none of which is already
+seen, exactly: the `k`-th identifier (from 0) walks the `seen.length + k`
+earlier ones and the end, and the pass adds one per identifier and one at
+the end. Twice the cost is `n * (n + 2 * seen.length + 3) + 2`. -/
+theorem nodupScan_exact (ids seen : List Nat) (distinct : ids.Nodup) (unseen : ∀ x ∈ ids, x ∉ seen) :
+    2 * (nodupScan ids seen).2 = ids.length * (ids.length + 2 * seen.length + 3) + 2 := by
+  induction ids generalizing seen with
+  | nil => simp [nodupScan]
+  | cons x xs ih =>
+    rw [List.nodup_cons] at distinct
+    have absent : x ∉ seen := unseen x (by simp)
+    have tail := ih (x :: seen) distinct.2 (by
+      intro y member same
+      simp only [List.mem_cons] at same
+      rcases same with rfl | old
+      · exact distinct.1 member
+      · exact unseen y (by simp [member]) old)
+    simp only [List.length_cons] at tail
+    simp only [nodupScan, memW_value, decide_eq_true_eq, absent, ↓reduceIte, memW_absent x seen absent,
+      List.length_cons]
+    have expand : (xs.length + 1) * (xs.length + 1 + 2 * seen.length + 3) =
+        xs.length * (xs.length + 2 * (seen.length + 1) + 3) + 2 * seen.length + 4 := by
+      ring
+    omega
+
+/-- The comparisons a duplicate check performs with `List.elem` on the
+same seen list: the counted pass charges every one of them. -/
+def scanComparisons : List Nat → List Nat → Nat
+  | [], _ => 0
+  | x :: xs, seen => elemComparisons x seen + if x ∈ seen then 0 else scanComparisons xs (x :: seen)
+
+theorem scanComparisons_le (ids seen : List Nat) : scanComparisons ids seen ≤ (nodupScan ids seen).2 := by
+  induction ids generalizing seen with
+  | nil => simp [scanComparisons]
+  | cons x xs ih =>
+    have lookup := elemComparisons_le_memW x seen
+    have tail := ih (x :: seen)
+    simp only [scanComparisons, nodupScan, memW_value, decide_eq_true_eq]
+    split_ifs <;> simp only <;> omega
 
 theorem nodupScan_decides (ids : List Nat) :
-    (nodupScan ids (fun _ => false)).1 = decide ids.Nodup := by
+    (nodupScan ids []).1 = decide ids.Nodup := by
   rw [nodupScan_value]
   simp
 
@@ -560,6 +612,14 @@ def frameEntries : Frame → Nat
   | .headers sec | .pushPromise _ sec => sec.lines.length
   | _ => 0
 
+/-- The SETTINGS parameters a decoded frame carries; zero for every other
+frame. The optional duplicate-identifier check (RFC 9114 section 7.2.4.1,
+"A receiver MAY treat the presence of duplicate setting identifiers as a
+connection error") is quadratic in it (`nodupScan_exact`). -/
+def settingsEntries : Frame → Nat
+  | .settings ss => ss.length
+  | _ => 0
+
 def goawayStreamW (c : Config) (s : Connection) (bound id : Nat) : Connection × Nat :=
   match s.streams id with
   | none => (s, 1)
@@ -734,7 +794,7 @@ def controlFrameW (c : Config) (s : Connection) (id : Nat) (r : Stream)
     if r.settingsSeen then let x := connectionErrorW s .frameUnexpected; (x.1, x.2 + 2)
     else
       let screen := ss.length + 1 +
-        (if rejectDuplicateSettings then (nodupScan (ss.map Http3Spec.Setting.id) (fun _ => false)).2 else 0)
+        (if rejectDuplicateSettings then (nodupScan (ss.map Http3Spec.Setting.id) []).2 else 0)
       if ¬ SettingsWellFormed ss ∨
         (rejectDuplicateSettings = true ∧ ¬ (ss.map Http3Spec.Setting.id).Nodup) then
         let x := connectionErrorW s .settings; (x.1, x.2 + screen + 2)
@@ -818,21 +878,23 @@ theorem controlFrameW_value (c : Config) (s : Connection) (id : Nat) (r : Stream
 theorem controlFrameW_work (c : Config) (s : Connection) (id : Nat) (r : Stream)
     (f : Frame) (duplicates : Bool) :
     (controlFrameW c s id r f duplicates).2 ≤ 23 * s.streamIds.length + 30 * s.pushIds.length +
-      s.pushPermissions.length + 6 * frameEntries f + 40 := by
+      s.pushPermissions.length + 6 * frameEntries f + settingsEntries f * settingsEntries f + 40 := by
   classical
   unfold controlFrameW
   cases f with
   | settings ss =>
-    simp only [frameEntries]
-    have scan := nodupScan_work (ss.map Http3Spec.Setting.id) (fun _ => false)
-    simp only [List.length_map] at scan
+    simp only [frameEntries, settingsEntries]
+    have scan := nodupScan_work (ss.map Http3Spec.Setting.id) []
+    have square : ss.length * (ss.length + 0 + 1) = ss.length * ss.length + ss.length := by ring
+    simp only [List.length_map, List.length_nil] at scan
+    rw [square] at scan
     split_ifs <;> simp only [putStreamW, connectionErrorW_work] <;> (try split) <;> omega
   | goaway n =>
     have := peerGoawayW_work c s n
-    simp only [frameEntries]
+    simp only [frameEntries, settingsEntries]
     split_ifs <;> simp only [connectionErrorW_work] <;> omega
   | cancelPush push =>
-    simp only [frameEntries, putPushW]
+    simp only [frameEntries, settingsEntries, putPushW]
     split_ifs
     all_goals (try simp only [connectionErrorW_work])
     all_goals (try split)
@@ -843,19 +905,19 @@ theorem controlFrameW_work (c : Config) (s : Connection) (id : Nat) (r : Stream)
          omega)
   | unknown kind bytes =>
     have := receiveUnknownW_work c s bytes.length
-    simp only [frameEntries]
+    simp only [frameEntries, settingsEntries]
     split_ifs <;> simp only [connectionErrorW_work] <;> omega
   | maxPushId push =>
-    simp only [frameEntries]
+    simp only [frameEntries, settingsEntries]
     split_ifs <;> simp only [connectionErrorW_work] <;> omega
   | data bytes =>
-    simp only [frameEntries]
+    simp only [frameEntries, settingsEntries]
     split_ifs <;> simp only [connectionErrorW_work] <;> omega
   | headers sec =>
-    simp only [frameEntries]
+    simp only [frameEntries, settingsEntries]
     split_ifs <;> simp only [connectionErrorW_work] <;> omega
   | pushPromise push sec =>
-    simp only [frameEntries]
+    simp only [frameEntries, settingsEntries]
     split_ifs <;> simp only [connectionErrorW_work] <;> omega
 
 end Http3Engine.Work
@@ -863,6 +925,10 @@ end Http3Engine.Work
 end
 
 #print axioms Http3Engine.Work.nodupScan_decides
+#print axioms Http3Engine.Work.nodupScan_work
+#print axioms Http3Engine.Work.nodupScan_exact
+#print axioms Http3Engine.Work.scanComparisons_le
+#print axioms Http3Engine.Work.controlFrameW_work
 #print axioms Http3Engine.Work.blocked_scan_decides
 #print axioms Http3Engine.Work.blockedScan_putStream
 #print axioms Http3Engine.Work.blockedScan_rows
