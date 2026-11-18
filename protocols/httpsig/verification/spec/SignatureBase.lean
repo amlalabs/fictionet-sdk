@@ -1,6 +1,7 @@
 module
 
 public import StructuredFields
+public import SignatureBase.Query
 
 @[expose] public section
 
@@ -10,10 +11,14 @@ namespace SignatureBase
     by the HTTP/1.1 parser. -/
 abbrev FieldLines := List (String × List UInt8)
 
+inductive QueryFormat where
+  | uninterpreted | form
+  deriving Repr, DecidableEq
+
 /-- Request context from HTTP, including the reconstructed target URI and the
     separately available components. The port contains its original digits,
-    including any leading zeros. Query pairs have undergone form decoding
-    and re-encoding as specified by RFC 9421 §2.2.8. -/
+    including any leading zeros. The query format records whether the query
+    portion uses HTML form parameters under RFC 9421 §2.2.8. -/
 structure Request where
   method : String
   targetUri : Option String := none
@@ -23,7 +28,7 @@ structure Request where
   requestTarget : Option String := none
   path : Option String := none
   query : Option String := none
-  queryParameters : Option (List (String × String)) := none
+  queryFormat : QueryFormat := .uninterpreted
   deriving Repr, DecidableEq
 
 inductive Control where
@@ -216,8 +221,10 @@ def authority (request : Request) : Option String := do
   return lowercase host ++ suffix
 
 def queryValue (request : Request) (c : Component) : Option String := do
+  if request.queryFormat ≠ .form then none else
   let name ← c.params.findSome? (fun p => match p with | .name n => some n | _ => none)
-  let pairs ← request.queryParameters
+  let query ← request.query
+  let pairs := encodedFormPairs query.toUTF8.toList
   match pairs.filter (fun pair => pair.1 == name) with
   | [(_, value)] => some value
   | _ => none
