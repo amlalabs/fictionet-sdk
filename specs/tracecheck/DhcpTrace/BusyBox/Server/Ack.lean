@@ -1,5 +1,10 @@
-import DhcpTrace.Decide
-import DhcpTrace.BusyBox.Packets
+module
+
+public import DhcpTrace.Decide
+import all DhcpTrace.Decide
+public import DhcpTrace.BusyBox.Packets
+
+public section
 
 namespace DhcpTrace.BusyBox
 open Dhcp

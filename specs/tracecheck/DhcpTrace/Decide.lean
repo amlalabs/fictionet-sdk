@@ -1,4 +1,9 @@
-import DhcpTrace.Relation
+module
+
+public import DhcpTrace.Relation
+import all DhcpProtoSpec
+
+public section
 
 namespace DhcpTrace
 open Dhcp
@@ -108,7 +113,7 @@ private def decideClientMustParts (htype : UInt8) (mac : Bytes) (s : ClientSend)
     Decidable (ClientMustParts htype mac s m options) := by
   cases s <;> unfold ClientMustParts <;> infer_instance
 
-instance (htype : UInt8) (mac : Bytes) (s : ClientSend) (m : Message) :
+@[no_expose] instance (htype : UInt8) (mac : Bytes) (s : ClientSend) (m : Message) :
     Decidable (ClientSendMust htype mac s m) :=
   @decideClientMustParts htype mac s m (∀ c, (clientOptionRule s c).mustHold (m.has c))
     (if h : s.declineOrRelease = false then
@@ -145,7 +150,7 @@ private instance (s : ClientSend) (known : Option IPv4) (d : Dest) :
     Decidable (ClientDestination s known d) := by
   cases s <;> unfold ClientDestination <;> infer_instance
 
-instance (s : ClientSend) (known : Option IPv4) (d : Dest) :
+@[no_expose] instance (s : ClientSend) (known : Option IPv4) (d : Dest) :
     Decidable (ClientDestOk s known d) :=
   decidable_of_iff _ (clientDestination_iff s known d).symm
 
@@ -192,7 +197,7 @@ private def decideServerMustParts (ip : IPv4) (s : ServerSend) (m : Message)
     (options : Prop) [Decidable options] : Decidable (ServerMustParts ip s m options) := by
   cases s <;> unfold ServerMustParts <;> infer_instance
 
-instance (ip : IPv4) (s : ServerSend) (m : Message) :
+@[no_expose] instance (ip : IPv4) (s : ServerSend) (m : Message) :
     Decidable (ServerSendMust (· = ip) s m) :=
   letI := @decideServerMustParts ip s m (∀ c, (serverOptionRule s c).mustHold (m.has c))
     (if h : isNak s = false then
@@ -200,7 +205,7 @@ instance (ip : IPv4) (s : ServerSend) (m : Message) :
     else inferInstance)
   decidable_of_iff _ (serverMustParts_iff ip s m).symm
 
-instance (s : ServerSend) (m : Message) (d : Dest) :
+@[no_expose] instance (s : ServerSend) (m : Message) (d : Dest) :
     Decidable (ReplyDestOk (fun _ _ => true) s m d) := by
   cases s <;> unfold ReplyDestOk <;> dsimp only
   all_goals (repeat' split) <;> infer_instance
@@ -222,11 +227,11 @@ private def decideTimes (t1 t2 : Option Duration) :
     decidable_of_iff (∀ a, t1 = some a → ∀ b, t2 = some b → durBefore a b = true)
       ⟨fun h a b ha hb => h a ha b hb, fun h a ha b hb => h a b ha hb⟩
 
-instance (m : Message) : Decidable (ServerTimesMust m) :=
+@[no_expose] instance (m : Message) : Decidable (ServerTimesMust m) :=
   decideTimes ((m.durationOpt 58).map (Duration.scale 8)) ((m.durationOpt 59).map (Duration.scale 8))
     (m.durationOpt 51)
 
-private def replySize (wire : Bytes) : Option UInt16 → Prop
+def replySize (wire : Bytes) : Option UInt16 → Prop
   | some n => wire.length + ipUdpHeaders ≤ n.toNat
   | none => wire.length + ipUdpHeaders ≤ 576
 
@@ -237,7 +242,7 @@ private def MaskBeforeRouter (rd : Reading) : Prop :=
   rd.msg.has 1 = true → rd.msg.has 3 = true →
     rd.instances.findIdx (fun p => p.1 == 1) < rd.instances.findIdx (fun p => p.1 == 3)
 
-private def orderAfterReading : Except Reject Reading → Prop
+def orderAfterReading : Except Reject Reading → Prop
   | .ok rd => MaskBeforeRouter rd
   | .error _ => True
 
@@ -253,7 +258,7 @@ theorem serverBytes_iff (s : ServerSend) (wire : Bytes) :
     implies_true, Except.ok.injEq, forall_eq']
   all_goals rfl
 
-instance (s : ServerSend) (wire : Bytes) : Decidable (ServerBytesMust s wire) :=
+@[no_expose] instance (s : ServerSend) (wire : Bytes) : Decidable (ServerBytesMust s wire) :=
   decidable_of_iff _ (serverBytes_iff s wire).symm
 
 theorem wireReading_iff (wire : Bytes) :
@@ -262,29 +267,29 @@ theorem wireReading_iff (wire : Bytes) :
   cases h : decode wire <;> simp [Dhcp.Conforms, h]
 
 private instance (wire : Bytes) : Decidable (∃ m, Dhcp.Conforms wire m) :=
-  letI := ifRead (fun rd => rd.deviations = []) (decode wire)
-  decidable_of_iff _ (wireReading_iff wire).symm
+  @decidable_of_iff _ _ (wireReading_iff wire).symm
+    (ifRead (fun rd => rd.deviations = []) (decode wire))
 
-instance (wire : Bytes) (dest : Dest) : Decidable (DatagramSizeOk wire dest) := by
+@[no_expose] instance (wire : Bytes) (dest : Dest) : Decidable (DatagramSizeOk wire dest) := by
   unfold DatagramSizeOk
   infer_instance
 
-instance (d : Datagram) : Decidable (WireConforms d) := by
+@[no_expose] instance (d : Datagram) : Decidable (WireConforms d) := by
   unfold WireConforms
   infer_instance
 
-instance (l : Link) (s : ClientSend) (d : Datagram) : Decidable (FromClient l s d) := by
+@[no_expose] instance (l : Link) (s : ClientSend) (d : Datagram) : Decidable (FromClient l s d) := by
   unfold FromClient
   dsimp only
   generalize decode d.wire = result
   split <;> infer_instance
 
-instance (l : Link) (s : ServerSend) (d : Datagram) : Decidable (FromServer l s d) := by
+@[no_expose] instance (l : Link) (s : ServerSend) (d : Datagram) : Decidable (FromServer l s d) := by
   unfold FromServer
   generalize decode d.wire = result
   cases result <;> infer_instance
 
-private def SessionPair (a b : Message) : Prop :=
+def SessionPair (a b : Message) : Prop :=
   (∀ id, a.opts 61 = some id → b.opts 61 = some id) ∧
   (a.msgType = some .discover → ∀ l, a.opts 55 = some l →
     b.msgType = some .discover ∨ b.msgType = some .request ∨ b.msgType = some .inform →
@@ -300,21 +305,21 @@ theorem clientSession_iff (ms : List Message) :
   rw [List.pairwise_iff_getElem]
   exact ⟨fun h i j hi hj lt => h i j lt hi hj, fun h i j lt hi hj => h i j hi hj lt⟩
 
-instance (ms : List Message) : Decidable (ClientSessionMust ms) :=
+@[no_expose] instance (ms : List Message) : Decidable (ClientSessionMust ms) :=
   decidable_of_iff _ (clientSession_iff ms).symm
 
-instance (d : Datagram) (P : Message → Prop) [DecidablePred P] : Decidable (WithMessage d P) :=
+@[no_expose] instance (d : Datagram) (P : Message → Prop) [DecidablePred P] : Decidable (WithMessage d P) :=
   ifRead (fun rd => P rd.msg) (decode d.wire)
 
-instance (l : Link) (c : LeaseCapture) : Decidable (LeaseExchange l c) := by
+@[no_expose] instance (l : Link) (c : LeaseCapture) : Decidable (LeaseExchange l c) := by
   unfold LeaseExchange
   infer_instance
 
-instance (l : Link) (c : LeaseCapture) : Decidable (LeaseConforms l c) := by
+@[no_expose] instance (l : Link) (c : LeaseCapture) : Decidable (LeaseConforms l c) := by
   unfold LeaseConforms
   infer_instance
 
-instance (l : Link) (ip : IPv4) (q r : Datagram) : Decidable (NakConforms l ip q r) := by
+@[no_expose] instance (l : Link) (ip : IPv4) (q r : Datagram) : Decidable (NakConforms l ip q r) := by
   unfold NakConforms
   infer_instance
 
