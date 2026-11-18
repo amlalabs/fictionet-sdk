@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Error
+public import FictionetProtoJson.Groups.Spelling
 public import FictionetProtoJson.Groups.lex_Magnitude
 public import FictionetProtoJson.Groups.lex_Sign
 public import FictionetProtoJson.Groups.lex_Mantissa
-public import FictionetProtoJson.Groups.lex_as_spelling
+public import FictionetProtoJson.Groups.lex_Exp
 public import FictionetProtoJson.Groups.lex_is_digit
 public import FictionetProtoJson.Groups.lex_byte
 public import FictionetProtoJson.Groups.lex_exponent_digits_loop
@@ -158,18 +159,31 @@ def lex.scan_number
         if val1.first = core.num.Usize.MAX
         then
           let i1 ← start + 1#usize
-          let s ← lex.as_spelling (val2.end = i1)
-          ok (core.result.Result.Ok
-            {
-              «end» := val2.end,
-              first := integer,
-              last := integer,
-              point := val1.point,
-              exponent := 0#i16,
-              sign,
-              magnitude := lex.Magnitude.Zero,
-              spelling := s
-            })
+          if val2.end = i1
+          then
+            ok (core.result.Result.Ok
+              {
+                «end» := val2.end,
+                first := integer,
+                last := integer,
+                point := val1.point,
+                exponent := 0#i16,
+                sign,
+                magnitude := lex.Magnitude.Zero,
+                spelling := Spelling.Canonical
+              })
+          else
+            ok (core.result.Result.Ok
+              {
+                «end» := val2.end,
+                first := integer,
+                last := integer,
+                point := val1.point,
+                exponent := 0#i16,
+                sign,
+                magnitude := lex.Magnitude.Zero,
+                spelling := Spelling.Alternate
+              })
         else lex.finish_nonzero bytes integer val1 val2 sign
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

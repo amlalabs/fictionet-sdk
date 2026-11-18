@@ -22,7 +22,6 @@ public import FictionetProtoJson.Groups.lex_compare_significands_loop
 public import FictionetProtoJson.Groups.lex_BINARY64_MAX_DIGITS
 public import FictionetProtoJson.Groups.lex_BINARY64_MIN_DIGITS
 public import FictionetProtoJson.Groups.lex_Exp
-public import FictionetProtoJson.Groups.lex_as_spelling
 public import FictionetProtoJson.Groups.lex_accumulate_exponent
 public import FictionetProtoJson.Groups.lex_is_digit
 public import FictionetProtoJson.Groups.lex_byte
