@@ -1,4 +1,4 @@
-import TlsHelloRun
+import TlsServerRetry
 
 /-! # A retried handshake meets the hypotheses of the second-hello bridge
 
@@ -382,6 +382,88 @@ theorem retryRun_secondClientHelloOk :
   exact ⟨r, hr, input, retried, r.secondClientHelloOk limits input retried⟩
 
 #print axioms retryRun_secondClientHelloOk
+
+/-! ## The server's side: the HelloRetryRequest it sends -/
+
+/-- The example's configuration, as a server. -/
+def serverConfig : Config := { config with side := .server }
+
+theorem serverSupported : Supported retryCodec crypto serverConfig := retrySupported
+
+/-- A server that accepted the example's first ClientHello. -/
+def serverAnswering : State :=
+  { phase := .answerHello, firstHello := some clientHello, hello := some clientHello }
+
+/-- An implementation with the example configuration's suites and groups. -/
+def serverImpl : Tls.Implementation where
+  suites := [0x1301, 0x1302, 0x1303]
+  groups := [23, 29]
+  cvSchemes := [0x0804, 0x0403, 0x0807]
+  certSchemes := [0x0401, 0x0804, 0x0403]
+  mtiSuite := by decide
+  mtiGroup := by decide
+  mtiCv := by decide
+  mtiCert := by decide
+
+/-- A server policy with the example configuration's suites and groups,
+and no PSKs, ALPN or early data. -/
+def serverPolicy : Tls.ServerPolicy where
+  impl := serverImpl
+  suites := [0x1301, 0x1302, 0x1303]
+  groups := [23, 29]
+  sigSchemes := []
+  suitesSupported := fun _ h => h
+  groupsSupported := fun _ h => h
+  sigSchemesSupported := fun _ h => by cases h
+  alpn := []
+  pskHash := fun _ => none
+  binderKey := fun _ => []
+  fns := fun h => ⟨fun _ => List.replicate h.length 0, fun _ _ => List.replicate h.length 0,
+    fun _ _ _ n => List.replicate n 0⟩
+  fnsValid := fun h => ⟨fun _ => by simp, fun _ _ => by simp, fun _ _ _ _ _ => by simp⟩
+  prior := none
+  selectedPsk := none
+  selectedKnown := fun _ h => by cases h
+  usesSni := fun _ => false
+  usesSniSent := fun _ h => by cases h
+  earlyDataParamsMatch := fun _ _ => False
+  earlyDataOrigin := none
+  earlyDataParameters := fun _ _ => by simp
+  pskTicket := fun _ => none
+  ticketAgeToleranceMs := 0
+  ticketAgeChecks := []
+  earlyTicketSource := fun _ _ _ _ _ h => by cases h
+  recognizesName := fun _ => True
+
+theorem versionParses : Tls.supportedVersionsSH.Parses [3, 4] 0x0304 := by
+  simp +decide [Tls.supportedVersionsSH, Tls.Grammar.Parses, Tls.u16G]
+
+/-- RFC 8446 sections 4.1.4 and 4.2: the HelloRetryRequest's two bodies are
+valid HelloRetryRequest bodies. -/
+theorem retryRequest_bodies :
+    Tls.ExtBodyValid .hrr 43 [3, 4] ∧ Tls.ExtBodyValid .hrr 44 cookieBytes := by
+  constructor
+  · unfold Tls.ExtBodyValid
+    repeat (first | exact Or.inl ⟨rfl, Or.inr rfl, 0x0304, versionParses⟩ | apply Or.inr)
+  · unfold Tls.ExtBodyValid
+    repeat (first | exact Or.inl ⟨rfl, Or.inr rfl, [7], cookieParses⟩ | apply Or.inr)
+
+theorem serverRetryChecks :
+    Good (handshakeChecks retryCodec crypto serverConfig serverAnswering .server
+      (.serverHello retryRequest)) ∧
+    SentServerHello retryCodec crypto serverConfig serverAnswering retryRequest := by
+  simp +decide [serverConfig, serverAnswering, SentServerHello]
+  exact retryRequest_bodies
+
+/-- The hypotheses of `SentServerHello.helloRetryRequestOk` are met: a
+server holding the example's first ClientHello sends the cookie
+HelloRetryRequest. -/
+theorem serverHelloRetryRequestOk : Tls.HelloRetryRequestOk serverPolicy clientHello retryRequest :=
+  SentServerHello.helloRetryRequestOk (c := serverAnswering) serverSupported serverPolicy
+    (fun _ h => h) (fun _ h => h) (by simp +decide) rfl serverRetryChecks.1
+    serverRetryChecks.2 retryRequest_encodable
+
+#print axioms serverHelloRetryRequestOk
 
 end
 
