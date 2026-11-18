@@ -171,7 +171,7 @@ theorem certReceiveStep :
     helloWhole helloDecoded accept (Consume.empty _)
   have deliver := Deliver.handshake (w := retryCodec) (k := crypto) (cfg := certConfig)
     serverStart _ (encode (.clientHello clientHello)) _ _ (by rfl)
-    (by simp [contentChecks, encode, Tls.handshakeG, Tls.u8]) consume
+    (by simp [contentChecks, encode, Tls.handshakeG, Tls.u8, serverStart]) consume
   have record := ReceiveRecord.plain (w := retryCodec) (k := crypto) (cfg := certConfig)
     serverStart _ helloRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [helloRecord] using deliver)
@@ -397,7 +397,7 @@ one available chain: the example signature `[1]` verifies under ed25519
 (RFC 8032 is the service's), every key is compatible, the available chain is
 the credential's, and certificate schemes and path starts are read alike. -/
 theorem certEnvironment_signing : SigningEnvironment crypto certConfig certEnvironment where
-  signs cred mem leaf rest chain s sm content := by
+  signs cred mem leaf rest chain s sm _ _ _ content := by
     simp only [certConfig, serverConfig, List.mem_singleton] at mem
     subst mem
     simp only [certCredential, List.mem_singleton] at sm

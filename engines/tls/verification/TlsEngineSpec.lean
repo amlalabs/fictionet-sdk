@@ -1135,7 +1135,9 @@ def helloChecks (w : Codec) (ch : ClientHello) : Checks :=
    ((Has ch.exts 41 → Has ch.exts 45), 109),
    ((Has ch.exts 41 → ch.exts.getLast?.map Tls.Extension.etype = some 41), 47),
    ((∀ o, ExtIs w ch.exts 41 (.offeredPsks o) →
-      o.identities.length = o.binders.length), 47)]
+      o.identities.length = o.binders.length), 47),
+   (ch.legacyVersion ≠ 0x0300, 70),
+   ((∀ ns, ExtIs w ch.exts 0 (.names ns) → (ns.map Tls.ServerName.nameType).Nodup), 47)]
 
 /-- All fields not explicitly permitted to change remain identical, including
 extension order. Only incompatible PSKs may be removed; ages and binders are
@@ -1259,6 +1261,7 @@ def commonHelloChecks (w : Codec) (k : Crypto) (c : State) (sh : ServerHello) : 
   [(sh.legacySessionIdEcho = (helloOf c).legacySessionId, 47),
    (sh.cipherSuite ∈ (helloOf c).cipherSuites, 47),
    (sh.legacyCompressionMethod = 0, 47),
+   (sh.legacyVersion ≠ 0x0300, 70),
    ((Has sh.exts 43 ∨
       (sh.random.drop 24 ≠ [68,79,87,78,71,82,68,1] ∧
        sh.random.drop 24 ≠ [68,79,87,78,71,82,68,0])), 47),
@@ -2046,10 +2049,14 @@ def OptionalPeerFault (w : Codec) (k : Crypto) (cfg : Config)
 def CommonSuite (k : Crypto) (cfg : Config) (c : State) (suite : UInt16) : Prop :=
   suite ∈ cfg.suites ∧ suite ∈ (helloOf c).cipherSuites ∧ (k.suite suite).isSome
 
-/-- Sections 4.1.1 and 4.2.11: a known compatible PSK before binder checking. -/
+/-- Sections 4.1.1, 4.2.11 and 4.6.1: a known compatible PSK before binder
+checking. An expired ticket is not one the server may select (`BinderPsk`,
+`SentServerHello`), so it does not count here either: an offer whose only
+known PSK has expired leaves the server the negotiation aborts. -/
 def KnownPsk (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
   ∃ o identity p suite info, ExtIs w (helloOf c).exts 41 (.offeredPsks o) ∧
     identity ∈ o.identities ∧ pskByIdentity cfg identity.identity = some p ∧
+    (p.external = true ∨ (p.issuedAt ≤ c.nowMs ∧ c.nowMs - p.issuedAt ≤ p.lifetime * 1000)) ∧
     CommonSuite k cfg c suite ∧ k.suite suite = some info ∧ info.hash = p.hash ∧
     (modes w (helloOf c) 0 ∨ (modes w (helloOf c) 1 ∧
       ∃ group ∈ cfg.groups, grouped w (helloOf c) group))
@@ -2160,7 +2167,8 @@ def contentChecks (w : Codec) (cfg : Config) (c : State)
    ((kind = 23 → appAllowed cfg c false ∨ earlyAllowed cfg c false), 10),
    ((kind = 23 → earlyAllowed cfg c false →
       c.earlyReceived + bytes.length ≤ earlyLimit w cfg c), 10),
-   ((kind = 21 → (decodeAlert bytes).isSome), 50)]
+   ((kind = 21 → (decodeAlert bytes).isSome), 50),
+   ((kind = 22 → c.incomingFragment ≠ [] → c.incomingEpoch = (readTraffic cfg c).epoch), 10)]
 
 /-- Section 6.1 closure is directional. user_canceled suppresses further
 application input, but processing continues far enough to distinguish the
@@ -2327,11 +2335,15 @@ inductive LocalFlight (w : Codec) (k : Crypto) (cfg : Config) :
       LocalFlight w k cfg c (m :: rest) d (messageEffects w k cfg c cfg.side m ++ effects)
 
 /-- Preserve the actual record counters unless the final message changed
-the corresponding key, in which case the new key starts at zero. RFC 8446 sections 5.1 and 5.3. -/
+the corresponding key, in which case the new key starts at zero. An early
+write key the flight installs (a first ClientHello offering early data) is
+kept as installed, as a direct send keeps it. RFC 8446 sections 4.2.10, 5.1,
+5.3 and 7.1. -/
 def sentFlight (c planned sent : State) : State :=
   { planned with
     write := if planned.write.epoch = c.write.epoch then sent.write else planned.write
-    earlyWrite := if planned.earlyWrite.isSome then sent.earlyWrite else none }
+    earlyWrite := if planned.earlyWrite.isSome then
+      (if c.earlyWrite.isSome then sent.earlyWrite else planned.earlyWrite) else none }
 
 inductive Input where
   | record (wire : Bytes)
@@ -3203,7 +3215,7 @@ theorem receiveStep (c : State) (m : Body) (phase : Phase)
   · simp [inner, splitInner]
   · apply Deliver.handshake
     · simpa [bumpRead] using ready.2.2.1
-    · simp [contentChecks, framed.2.2.2.2.2]
+    · simp [contentChecks, framed.2.2.2.2.2, bumpRead, ready.2.2.2.1]
     · rw [show (bumpRead config { c with earlySkipEnded := true }).incomingFragment ++ encode m =
           encode m by simp [bumpRead, ready.2.2.2.1]]
       convert Consume.message _ _ _ (encode m) (encode m) [] m _ [] 0 (whole m framed.2.1) framed.2.1
