@@ -395,6 +395,23 @@ structure Config.Valid (cfg : Config) : Prop where
   estimate on a Packet Too Big it can match to a packet it sent. A history of
   no rows matches nothing, so discovery keeps at least one row. -/
   history : (cfg.discover4 = true ∨ cfg.discover6 = true) → 0 < cfg.historyRows
+  /-- RFC 1191 3 and RFC 8201 4: with discovery on, the lowered estimate is
+  kept for the path. A path table of no rows keeps none, and every validated
+  Packet Too Big would be a congested drop. -/
+  paths : (cfg.discover4 = true ∨ cfg.discover6 = true) → 0 < cfg.pathRows
+  /-- RFC 1122 3.2.1.4 and RFC 8200 4.5: every host reassembles. With no
+  fragment row no fragment is kept, and nothing is reassembled. -/
+  fragments : 0 < cfg.fragmentRows
+  /-- RFC 791 3.2 and RFC 6864 4.3: a datagram sent with DF clear takes an
+  Identification that is not reused for its tuple within one MDL
+  (`remember`). With no row for it, every such send is refused. -/
+  recent : 0 < cfg.recentRows
+  /-- RFC 1122 3.3.1.2: the host "MUST keep a 'route cache'" and builds an
+  entry when it picks a default gateway, so a table of no rows refuses every
+  send through a gateway. RFC 1122 3.3.1.4: it "MUST be able to detect the
+  failure of a 'next-hop' gateway ... and to choose an alternate gateway",
+  which needs a row to mark the failed one. -/
+  routes : 0 < cfg.routeRows ∧ 0 < cfg.failedRows
   /-- RFC 6864 1: the MDL "is typically interpreted as two minutes", and RFC
   6864 3.2: "120 seconds is only an estimate on the MDL. It is related to the
   reassembly timeout as a lower bound". The configured positive MDL is at
@@ -4313,7 +4330,8 @@ theorem config_valid : config.Valid := by
     { mtu4 := by decide, mtu6 := by decide
       emtu4 := by decide, emtu6 := by decide
       timeout4 := by decide, slots := by decide, mdl := by decide
-      rows := by decide, history := fun _ => by decide
+      rows := by decide, history := fun _ => by decide, paths := fun _ => by decide
+      fragments := by decide, recent := by decide, routes := by decide
       ttl := by decide, hopLimit := by decide
       errorRate := by decide, errorBurst := by decide
       probeInterval := by decide, pmtuAge := ?_

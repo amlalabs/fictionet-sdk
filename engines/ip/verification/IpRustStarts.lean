@@ -2,7 +2,7 @@ import IpRustSettings
 
 /-! # The constructor starts in the spec's start state
 
-`valid_spec`: the translated `config.valid c S Q H` returns normally, and returns
+`valid_spec`: the translated `config.valid c S Q F H` returns normally, and returns
 `true` exactly when the configuration it describes, `conf c Q S F H`, meets the
 RFC limits `IpSpec.Config.Valid`.
 
@@ -267,7 +267,7 @@ at most `END` rows, the translated constructor gives an engine related to the
 spec's start state. -/
 theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buffer B Draft)
     (Q S F H : Usize) (c : config.Config) (now : U64)
-    (checked : config.valid c S Q H = ok true) (early : now.val < 2 ^ 62)
+    (checked : config.valid c S Q F H = ok true) (early : now.val < 2 ^ 62)
     (small : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow) :
     ∃ s, engine.Ip.new Q S F H inst c now = ok (some s) ∧ s.config = c ∧
       Rel bytes s (IpSpec.Interface.start (conf c Q S F H) now.val) := by

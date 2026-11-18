@@ -10,8 +10,16 @@ addendum, the round-3 header and the cross-engine findings). Scratch scripts
 - `aeneas.sh [--check]`: `cargo xtask aeneas engine-ip` with the pinned translators.
 - `aeneas-all.sh`: one Aeneas run without `-abort-on-error`, every failure listed.
 - `lake.sh [targets]`: `lake build --wfail` of `engines/ip/verification`, 20 GB cap.
-- `bench.sh`: instructions per operation, (I(2R) - I(R)) / R under `perf stat`.
-  Its workload list predates round 3; add `receive4held` and `reassemble8`.
+- `cargo bench -p fictionet-engine-ip --bench engine`: divan with
+  `bench-support` (round 5); instructions per call print after divan's table.
+  `bench.sh` is retired.
+- `lake-iso.sh [targets]`: `lake build --wfail` against this lane's own copy
+  of the Lean backend (`engine-ip-target/lean-backend`, Mathlib copied from
+  `~/tools/aeneas-xcrate`, same revisions). Use it while the shared
+  `gate-aeneas` Mathlib is being rebuilt by other lanes (round 5 saw it
+  rebuilt over and over, `Init.olean` among them, so `lake.sh` failed on
+  missing `.olean` files). It points `lake-manifest.json` at the copy for the
+  build and copies the tracked file back after; never commit it changed.
 - `gate.sh` (run with `bash gate.sh`): `cargo xtask verify engines/ip/verification`.
   About 20 to 30 minutes.
 
