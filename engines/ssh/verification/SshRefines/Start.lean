@@ -228,6 +228,8 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
       spares := fun x hx => by simp [s, ringList_of_holds held6.1] at hx,
       channelRings := fun ch hch => by
         simp [s, slabList_of_holds oheld] at hch
+      disjoint := fun ch hch => by
+        simp [s, slabList_of_holds oheld] at hch
       caps := by
         have sat : ∀ (x y : Usize), x.val + y.val ≤ Usize.max →
             (core.num.Usize.saturating_add x y).val = x.val + y.val := by

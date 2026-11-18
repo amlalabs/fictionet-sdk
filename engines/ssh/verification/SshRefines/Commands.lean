@@ -40,6 +40,7 @@ theorem Wf.written {s : engine.Ssh B W A N M} (wf : Wf s) {key : Nat}
     channels := slabWf_of_holds h'
     channelSlots := by rw [w.slots, List.length_set]; exact wf.channelSlots
     channelKeys := written_keys wf.channelKeys held same w
+    disjoint := by rw [list]; exact disjoint_set wf.disjoint hk (by rw [ex]; exact same)
     caps := wf.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl
     channelRings := fun x mem => ?_ }
   rw [list] at mem

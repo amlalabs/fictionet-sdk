@@ -142,6 +142,8 @@ theorem Wf.removed {s : engine.Ssh B W A N M} (wf : Wf s) {ks : List Nat}
     channelSlots := by rw [slots]; exact wf.channelSlots
     channelKeys := fun key x held => ?_
     caps := wf.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl
+    disjoint := fun x mem o mo => wf.disjoint x (by
+      rw [list] at mem; exact List.mem_of_mem_eraseIdx mem) o mo
     channelRings := fun x mem => wf.channelRings x (by
       rw [list] at mem; exact List.mem_of_mem_eraseIdx mem) }
   have item : slotItem o' key = some x := by simp [slotItem, held]
