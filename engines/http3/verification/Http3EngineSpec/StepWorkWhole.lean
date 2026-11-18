@@ -19,9 +19,8 @@ engine's own function. Transitions that branch or fold over rows or pushes
 (`sendGoaway`, `originInvalid`) are mirrored and proved equal, as for peer input.
 
 The local sending transitions (`request`, `headers`, `data`,
-`finishSending`, `promise`) are not counted here: they run the shared HTTP
-message sender and re-decode the local section against the local encoder
-table. They are trusted local inputs; see the report.
+`finishSending`, `promise`) are counted in `StepWorkSending`, which also
+proves the bound for every core step (`core_step_bound`).
 -/
 
 namespace Http3Engine.Work
@@ -270,7 +269,7 @@ def counted (c : Config) (s : Connection) : Event → List (Connection × Nat)
     [({ s with lower := s.lower.drop lowerCount, upper := s.upper.drop upperCount }, lowerCount + upperCount + 2)]
   | _ => []
 
-/-- The local sending inputs, not counted here (see the module comment). -/
+/-- The local sending inputs, counted in `StepWorkSending`. -/
 def SendingEvent : Event → Prop
   | .request .. | .headers .. | .data .. | .finishSending .. | .promise .. => True
   | _ => False
@@ -566,16 +565,6 @@ theorem counted_bound {c : Config} {s : Connection} (reach : Reach c s) (e : Eve
   | serviceUnavailable => bound_single (by simp [eventBound])
   | drain => bound_single (by simp [eventBound])
 
-/-- Check 5 for the core step: every `CoreStep` from a state reachable by
-`Run` from `initial` that is not a local sending input is a counted
-transition whose work is within its class bound. -/
-theorem core_step_work {c : Config} {n : Negotiated} {events : List Event} {s t : Connection} {e : Event}
-    (valid : ConfigValid c) (run : Run c (initial c n) events s) (step : CoreStep c s e t) :
-    SendingEvent e ∨ ∃ p ∈ counted c s e, p.1 = t ∧ p.2 ≤ eventBound c s e := by
-  rcases core_counted step with sending | ⟨p, member, value⟩
-  · exact Or.inl sending
-  · exact Or.inr ⟨p, member, value, counted_bound (reach_of_run valid run) e p member⟩
-
 /-- Closure notices walk the rows once (RFC 9114 sections 4.1.1 and 5.4). -/
 theorem closeNotifications_work {c : Config} {n : Negotiated} {events : List Event}
     {s : Connection} (valid : ConfigValid c) (run : Run c (initial c n) events s) (before : Connection) :
@@ -590,6 +579,5 @@ end
 
 #print axioms Http3Engine.Work.core_counted
 #print axioms Http3Engine.Work.counted_bound
-#print axioms Http3Engine.Work.core_step_work
 #print axioms Http3Engine.Work.sendGoawayW_work
 #print axioms Http3Engine.Work.closeNotifications_work
