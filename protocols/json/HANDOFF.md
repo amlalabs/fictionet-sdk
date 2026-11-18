@@ -65,6 +65,17 @@
   axioms and zero theorem axioms. The record includes Cargo's generated
   root lockfile change, which was cleaned from the worktree after verification.
 
+- The lexical and scalar-root continuation passed Cargo tests and benchmark
+  smoke cases, strict Clippy, formatting, Cargo doc, forced Aeneas generation
+  and the forced translation check. Both private `lake build --wfail` builds
+  completed. The translated package retained the packages-directory manifest
+  warning. The gate record
+  `proto-json-target/verify-runs/1795037180706156288.json` names this worktree,
+  verified revision `004086219a`, and the private Aeneas Lean library at
+  `6a57732d7c974a91de600b952cc8747c474fccc0`. It reports zero translation
+  axioms and zero theorem axioms. Cargo's generated root lockfile change in
+  the gate record was cleaned after the run.
+
 ## Theorems
 
 | Theorem | Statement |
@@ -315,6 +326,7 @@ Divan reported zero allocations for the Fictionet cases. The raw log is
 | `8368ec14a2`, `9ce4751e51` | Prove uniqueness of the decoded indexed value and exact recursive canonical emission. Check complete translated document examples. |
 | `adfbccd496`, `d72badfdcb`, `6eb947f797` | Prove string-source agreement and completeness for both modes. Check a mixed string that contains all supported escape families. |
 | `b4cbdfddb9` | Prove completeness of the translated canonical number scanner against the independent grammar. |
+| `004086219a` | Verify one-slot public decoding of canonical number and string roots. |
 
 ## Open
 
