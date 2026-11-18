@@ -478,6 +478,20 @@ structure Wf (s : engine.Ssh B W A N M) : Prop where
   spare : RingWf s.spare
   spareSlots : s.spare.slots.val.length = s.settings.channel_limit.val
   spares : ∀ x ∈ ringList s.spare, SpareReady s.settings x
+  /-- RFC 4254 section 5.1: a channel and a pending open never hold the same
+  local number, so the slot an open leaves is free for its channel. -/
+  disjoint : ∀ ch ∈ slabList s.channels, ∀ o ∈ slabList s.openings, ch.id ≠ o.id
+
+/-- Writing a channel with the same number over place `k` keeps the
+channels' numbers apart from the opens'. -/
+theorem disjoint_set {chs : List (engine.Channel B)} {os : List (engine.Opening B)}
+    (d : ∀ ch ∈ chs, ∀ o ∈ os, ch.id ≠ o.id) {k : Nat} (hk : k < chs.length)
+    {ch' : engine.Channel B} (same : ch'.id = chs[k].id) :
+    ∀ ch ∈ chs.set k ch', ∀ o ∈ os, ch.id ≠ o.id := by
+  intro ch mem o mo
+  rcases List.mem_or_eq_of_mem_set mem with old | rfl
+  · exact d ch old o mo
+  · rw [same]; exact d _ (List.getElem_mem hk) o mo
 
 /-- The engine's numeric settings are the configuration's numbers. -/
 structure Agrees (st : engine.Settings) (c : SshSpec.Config) : Prop where
