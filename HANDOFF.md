@@ -47,12 +47,13 @@ Proofs, rebuilt for the new layout (`engines/http3/verification/Http3EngineRefin
 - `Reads.lean`, `Startup.lean`, `Alloc.lean`: `Prepared` for sendOpportunity,
   openQpack, allocate, abandonAllocation. `Core.ticketFloor` (the next ticket
   is at least 3) was added for the application request tickets.
+- `OpenFailed.lean`: `Prepared` for openFailed (critical and application).
 
 ## Not finished, in order
 
 1. `Prepared` for the remaining events of this Rust `Event` type:
-   opened (critical and application),
-   openFailed, peerOpen, prefix, unknownData, finish, reset, stop,
+   opened (critical and application), peerOpen, prefix, unknownData,
+   finish, reset, stop,
    retireStream, earlyOutcome, earlyRestarted, drain. The old proofs of the
    step side (commit `7822ab39ee`, `Http3EngineRefines/{Allocate,Opened,
    Allocation,Peers,Prefix,Terminal,Retire,Early}.lean`) show the reasoning;
