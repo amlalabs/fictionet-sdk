@@ -18,23 +18,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_codec
-/-- [fictionet_codec::checksum::fold_to_16]: loop 0:
+/-- [fictionet_codec::checksum::BLOCK_BYTES]
     Source: 'codec/src/checksum.rs' -/
-@[rust_loop]
-def checksum.fold_to_16_loop (sum : Std.U64) : Result Std.U64 := do
-  let i ← sum >>> 16#i32
-  if i != 0#u64
-  then
-    let i1 ← lift (sum &&& 65535#u64)
-    let sum1 ← i1 + i
-    checksum.fold_to_16_loop sum1
-  else ok sum
-partial_fixpoint
-
-/-- [fictionet_codec::checksum::fold_to_16]:
-    Source: 'codec/src/checksum.rs' -/
-def checksum.fold_to_16 (sum : Std.U64) : Result Std.U16 := do
-  let sum1 ← checksum.fold_to_16_loop sum
-  ok (UScalar.cast .U16 sum1)
+@[global_simps, irreducible]
+def checksum.BLOCK_BYTES : Std.Usize := 1073741824#usize
 
 end fictionet_codec

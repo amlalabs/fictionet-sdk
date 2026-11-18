@@ -24,14 +24,7 @@ zero exactly for the header octets that pass the wire specification. -/
 theorem checksum_verifies (bytes : Slice U8) :
     checksum.internet bytes ⦃ value =>
       value.val = 0 ↔ FictionetSpec.Ip.ChecksumVerifies (octets bytes.val) ⦄ := by
-  let inst := parse.Borrowed.Insts.CoreConvertAsRefSliceU8
-  unfold checksum.internet
-  rw [new_spec, bind_ok]
-  obtain ⟨piece, tick, rest, creates, reads⟩ :=
-    step_buffer id inst (fun _ => rfl) { sum := 0#u16, odd := none } (0#u64 : U64) bytes
-  rw [creates, bind_ok, reads, bind_ok]
-  have sum := holds_foldl bytes.val { sum := 0#u16, odd := none } [] holds_new
-  apply WP.spec_mono (value_holds _ _ (by simpa using sum))
+  apply WP.spec_mono (internet_spec bytes)
   intro value equals
   rw [equals, FictionetSpec.Ip.ChecksumVerifies, toWire_octets]
   unfold Wire.internetChecksum
