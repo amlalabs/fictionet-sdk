@@ -826,6 +826,106 @@ theorem no_hello_stuck : Due noHello (.ack .initial 0) ∧ FirstOwed noHello .in
   exact no_hello_no_initial ⟨by fsimp, rfl, fun k => by fsimp⟩
     (by fsimp) (fun k => by fsimp) h tx
 
+/-! ## `laterOwed`: a later Initial ACK on the last free row
+
+Hourly review 20261118-1441, QUIC-H2. `c3` (`sentLimit := 2`) has sent and
+flushed its ClientHello in Initial 0, which still holds a row. A server
+Initial 0 with a PING arrives (`q1`). The client owes an ACK of it; its next
+Initial is not its first, it holds no Handshake or 1-RTT write key, and one
+row is free. `ack_enabled` sends ACK + PING + PADDING on that row. Under the
+old `initialRoom` (`sentLimit - 2`, the cost of an ACK + PADDING packet) the
+hypothesis was false here. -/
+
+/-- The server's first Initial, to the client's ID, with a PING. -/
+def q1 : Packet :=
+  { source := addr, space := .initial, number := 0, bits := 8, truncated := 0, bytes := 1200,
+    datagramBytes := 1200, version := 1, destinationId := own, leadId := own,
+    sourceId := some retryPeer, token := [], generation := 0, fixedBit := true,
+    reservedZero := true, authenticated := true, frames := [.ping] }
+
+noncomputable def laterOwed : Machine := received c3 q1 c3
+
+/-- `fsimp` with the states of `laterOwed`. -/
+macro "lsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
+  laterOwed, q1, rec0, retryPeer, c3, c2, c1, c0, initial, hdr, chFrames, chCore, hello,
+  cfg, addr, cid, own, recordSend, flushed, received, creditNew, creditBytes, Known, observePath,
+  recordReceive, applyGeneration, discard, Live, Retiring, KeysSpent, Unusable, SendFrame,
+  FrameAllowed, WellFormedFrame, OldLevelFrame, UsableDestination, ActivePeer, PeerCid,
+  NumberEncoding, IdOnPath, Probing, ProbingFrame, FrameBytes, PacketBytes, TagBytes, SampleRoom,
+  VarintBytes, SendPermit, InFlight, CountsInFlight, Eliciting, CloseFrame, ExceedsConfidentiality,
+  SpaceAead, InitialWindow, SentHeld, setAt, usableCid, sendFrameState, Tracked, Space.rank,
+  SpaceFlight, ImmediateAck, Expected, WindowFloor, ackDue, countEcn, Routable, PacketVersionAllowed,
+  AcceptsDestination, DecodeNumber, SerialArithmetic.Quic.appendixCandidate,
+  SerialArithmetic.Quic.window, SerialArithmetic.Quic.quicLimit, FrameCost, Fresh, ClientToken,
+  SmallInitial, OldKeysAfterNew, MigrationAllowed, ReceiveFull, EcnFull, WindowBlocked,
+  CarriesStreamFrame, ChallengeFrames, ChosenId, List.range_succ, List.range_zero] $[$loc]?)
+
+theorem recvQ1 : ∃ out, Step c3 (.packet q1) out laterOwed := by
+  have frames : Frames (applyGeneration c3 q1) q1 q1.frames (.ok [] c3) := by
+    have gen : applyGeneration c3 q1 = c3 := by lsimp
+    rw [gen]
+    exact .cons (by lsimp) .ping .nil
+  exact ⟨_, .receive (validates := false) (migrate := false) (by lsimp)
+    (by lsimp; exact ⟨0, by simp [ActiveLocal, LocalCid, setAt]; rfl⟩) rfl (by lsimp)
+    rfl (by lsimp) (by lsimp) (by lsimp) (by lsimp) (by lsimp)
+    (by lsimp) rfl (by intro full; lsimp at full) frames (fun h => by cases h)
+    (by lsimp)⟩
+
+theorem later_owed_reachable : Reachable laterOwed := by
+  obtain ⟨_, q⟩ := recvQ1
+  exact .step c3_reachable q
+
+/-- Initial 0 is the only held row. -/
+theorem later_owed_held : SentHeld laterOwed (.initial, 0) ∧ AtMost (SentHeld laterOwed) 1 :=
+  ⟨⟨rec0, by lsimp, by lsimp, by lsimp⟩,
+    atMost_single (a := (Space.initial, 0)) fun ⟨sp, k⟩ ⟨r, at_, _, _⟩ => by
+      cases sp <;> by_cases k0 : k = 0 <;> lsimp at at_ ⊢ <;> simp_all⟩
+
+/-- The old hypothesis fails here: no room for zero held rows. -/
+theorem later_owed_old_room_fails : ¬ AtMost (SentHeld laterOwed) (laterOwed.config.sentLimit - 2) := by
+  intro h
+  have one := h [(Space.initial, 0)] (by simp) (by simpa using later_owed_held.1)
+  have limit : laterOwed.config.sentLimit = 2 := by lsimp
+  rw [limit] at one
+  simp at one
+
+theorem later_owed_due : Due laterOwed (.ack .initial 0) ∧ ¬ FirstOwed laterOwed .initial := by
+  refine ⟨⟨by lsimp, 0, by lsimp, by lsimp⟩, ?_⟩
+  rintro ⟨-, -, none_⟩
+  have := none_ 0
+  lsimp at this
+
+/-- The ACK is enabled at `laterOwed`, by `ack_enabled` with every hypothesis
+discharged on the reached state; `initialRoom` holds with the one free row. -/
+theorem later_owed_enabled : Enabled laterOwed (.ack .initial 0) := by
+  obtain ⟨due, nf⟩ := later_owed_due
+  rcases ack_enabled later_owed_reachable due (by lsimp) (by lsimp)
+      ⟨retryPeer, fun _ _ => by simp only [AckPath, AckBytes]; lsimp⟩
+      (by lsimp)
+      (fun _ ne => absurd rfl ne)
+      ⟨fun _ => by lsimp, fun _ acked _ => by lsimp at acked⟩
+      (fun fo => absurd fo nf)
+      (fun _ _ _ => ⟨.inl (by lsimp), by
+        have keys : ¬ (laterOwed.writeKeys .handshake = true ∨
+            laterOwed.writeKeys .application = true) := by lsimp
+        have limit : laterOwed.config.sentLimit = 2 := by lsimp
+        simp only [keys, ↓reduceIte, limit]
+        exact later_owed_held.2⟩) with e | p | spent
+  · exact e
+  · exfalso
+    obtain ⟨_, _, _, h, result, rfl⟩ := p
+    cases h with
+    | streamProcessed _ pending => lsimp at pending
+    | streamError _ pending => lsimp at pending
+  · exfalso
+    obtain ⟨spent, -⟩ := spent
+    lsimp at spent
+
+#print axioms later_owed_reachable
+#print axioms later_owed_held
+#print axioms later_owed_old_room_fails
+#print axioms later_owed_due
+#print axioms later_owed_enabled
 #print axioms retry3
 #print axioms owed_first_reachable
 #print axioms owed_first_due
