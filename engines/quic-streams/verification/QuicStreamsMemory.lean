@@ -314,7 +314,7 @@ theorem openThrough_bounded {m : Machine} {id : Nat} (b : Bounded m) (small : id
     (limit : id / 4 < m.nameLimit (id % 4)) : Bounded (openThrough m id) := by
   refine ⟨b.valid, ⟨?_, ?_, ?_⟩, ?_, ?_, b.receiveMaxBound⟩
   · intro j u hu
-    simp only [openThrough] at hu ⊢
+    simp only [openThrough, Admission.advance] at hu ⊢
     cases old : m.streams j with
     | some v =>
       simp only [old, Option.some.injEq] at hu
@@ -326,6 +326,7 @@ theorem openThrough_bounded {m : Machine} {id : Nat} (b : Bounded m) (small : id
       simp only [old] at hu
       split at hu
       · rename_i cond
+        simp only [Admission.Unused] at cond
         obtain rfl := Option.some.inj hu
         refine ⟨rfl, by omega, ?_⟩
         rw [ite_eq_left cond.1]
@@ -333,14 +334,14 @@ theorem openThrough_bounded {m : Machine} {id : Nat} (b : Bounded m) (small : id
       · cases hu
   · intro kind hk
     have := b.names.limits kind hk
-    simp only [openThrough]
+    simp only [openThrough, Admission.advance]
     split
     · rename_i same
       subst same
       exact ⟨by omega, this.2⟩
     · exact this
   · intro kind n hk hn
-    simp only [openThrough] at hn ⊢
+    simp only [openThrough, Admission.advance] at hn ⊢
     cases old : m.streams (4 * n + kind) with
     | some v => simp
     | none =>
@@ -354,7 +355,7 @@ theorem openThrough_bounded {m : Machine} {id : Nat} (b : Bounded m) (small : id
         have h1 : (4 * n + id % 4) % 4 = id % 4 := by omega
         have h2 : (4 * n + id % 4) / 4 = n := by omega
         simp only [h1, h2, true_and]
-        rw [ite_eq_left ⟨by omega, by omega⟩]
+        rw [ite_eq_left ⟨Admission.unused_iff.mpr (by omega), by omega⟩]
         simp
       · exact absurd hn fresh
   · intro j u hu
@@ -407,7 +408,7 @@ theorem prepare_bounded {m p : Machine} {id : Nat} {sending : Bool} {s : Stream}
       simp [old] at this
     refine ⟨openThrough_bounded b (by omega) (by omega), ?_, rfl⟩
     have least : m.nextNames (id % 4) ≤ id / 4 := by omega
-    simp [openThrough, old, least]
+    simp [openThrough, old, least, Admission.Unused]
 
 theorem commit_bounded {p m' : Machine} {id : Nat} {s : Stream} {events out : List Effect}
     {r : Except Error Stream} (b : Bounded p) (member : p.streams id = some s)

@@ -1,7 +1,9 @@
 import Std.Tactic
+import SerialArithmetic
 import QuicProtoSpec.Version
 import QuicProtoSpec.Types
 import TlsProtoSpec
+import RttSpec.Reference
 
 /-!
 Connection obligations from RFC 9000, RFC 9001, RFC 9002, RFC 9368 and RFC 9369.
@@ -554,15 +556,12 @@ inductive Reserve : Nat → Nat → Nat → Prop where
       Reserve n number (number + 1)
 
 /-- RFC 9000 section 17.1 and Appendix A.3: closest candidate, with the higher
-candidate chosen at the half-window tie, subject to the packet number bound. -/
+candidate chosen at the half-window tie, subject to the packet number bound.
+The shared sample reconstruction `SerialArithmetic.Quic.appendixCandidate`,
+which counts the field in octets; `Routable` admits only whole-octet fields
+of 8, 16, 24 or 32 bits (`QuicConnSpec.SerialEquivalence.routable_iff`). -/
 def DecodeNumber (truncated bits expected : Nat) : Nat :=
-  let window := 2^bits
-  let candidate := expected / window * window + truncated
-  if candidate + window / 2 ≤ expected ∧ candidate + window < 2^62 then
-    candidate + window
-  else if expected + window / 2 < candidate ∧ window ≤ candidate then
-    candidate - window
-  else candidate
+  SerialArithmetic.Quic.appendixCandidate expected (bits / 8) truncated
 
 /-- RFC 9001 section 4.1.3; RFC 9000 section 19.6: per-level CRYPTO data,
 not flow controlled, with no FIN or final size. -/
@@ -1707,15 +1706,41 @@ structure Rtt where
   smoothed : Nat
   variance : Nat
 
+/-- RFC 9002 section 4.1: a packet number space, as the shared RTT
+specification (core's `rtt-spec`) names it. -/
+def Space.shared : Space → RttSpec.Quic.Space
+  | .initial => .initial
+  | .handshake => .handshake
+  | .application => .application
+
+/-- The shared RTT state, `RttSpec.Quic.State`, of these estimates with PTO
+backoff `count`. This engine keeps the backoff apart from the estimates. -/
+def Rtt.shared (rtt : Rtt) (count : Nat) : RttSpec.Quic.State :=
+  { sampled := rtt.sampled, latest := rtt.latest, minimum := rtt.minimum,
+    smoothed := rtt.smoothed, variation := rtt.variance, count }
+
+/-- The estimates of a shared RTT state, without its backoff. -/
+def Rtt.ofShared (state : RttSpec.Quic.State) : Rtt :=
+  ⟨state.sampled, state.latest, state.minimum, state.smoothed, state.variation⟩
+
+/-- RFC 9002 sections 6.1.2 and 6.2.2: the shared RTT configuration this
+engine uses, a 333 ms initial RTT and a 1 ms timer granularity. -/
+def rttConfig : RttSpec.Quic.Config := {}
+
 /-- RFC 9002 sections 5.3 and 6.2.2: "the initial RTT SHOULD be set to 333
-milliseconds", with rttvar half of it rounded up to the millisecond (section 5.3). -/
-def initialRtt : Rtt := ⟨false, 0, 0, 333, 167⟩
+milliseconds", with rttvar half of it rounded up to the millisecond (section
+5.3). It is the shared `RttSpec.Quic.initial`. -/
+def initialRtt : Rtt := Rtt.ofShared (RttSpec.Quic.initial rttConfig)
 
 /-- RFC 9002 sections 6.2.1 and 6.2.2: PTO includes ACK delay only for
-Application data after confirmation, and backs off exponentially. -/
+Application data after confirmation, and backs off exponentially. It is the
+shared `RttSpec.Quic.pto` with this engine's granularity. -/
 def PtoPeriod (rtt : Rtt) (space : Space) (confirmed : Bool) (maxAckDelay count : Nat) : Nat :=
-  (rtt.smoothed + max (4 * rtt.variance) 1 +
-    if space = .application ∧ confirmed = true then maxAckDelay else 0) * 2^count
+  RttSpec.Quic.pto rttConfig (rtt.shared count) space.shared confirmed maxAckDelay
+
+theorem Space.shared_eq_application (space : Space) :
+    space.shared = .application ↔ space = .application := by
+  cases space <;> simp [Space.shared]
 
 /-- RFC 9002 section 6.2.2: the initial RTT "results in handshakes starting
 with a PTO of 1 second" approximately. Millisecond rounding gives 1001 ms.
@@ -4402,8 +4427,9 @@ first sample initializes it. Later samples update the unadjusted minimum; the
 ACK delay MAY be ignored for Initial packets (`ignoreInitial`), is used
 unclamped before confirmation (the SHOULD to ignore max_ack_delay), is clamped
 to max_ack_delay after confirmation, and is never subtracted below min_rtt.
-The order follows the section 5.3 text: smoothed_rtt first, then rttvar from
-the new smoothed_rtt. Before confirmation a sample MAY be ignored when the
+rttvar is computed from the old smoothed_rtt, as in the verified RFC Editor
+correction to section 5.3 and Appendix A.7 (the printed section 5.3 uses the
+new one); this is the shared `RttSpec.Quic.update`. Before confirmation a sample MAY be ignored when the
 adjustment would undercut min_rtt (`skip`): the skip leaves smoothed_rtt and
 rttvar unchanged, but min_rtt still takes the sample.
 DISAGREEMENT between two RFC 9002 sentences, not resolved by the RFC: section
@@ -4812,14 +4838,13 @@ theorem rtt_ignore_initial_only (h : RttUpdate rtt space sample delay maxAckDela
 /-- RFC 9002 section 6.2.1: Initial and Handshake PTOs exclude max_ack_delay. -/
 theorem handshake_pto_ignores_delay (notApplication : space ≠ .application) :
     PtoPeriod rtt space confirmed maxAckDelay count = PtoPeriod rtt space confirmed 0 count := by
-  simp [PtoPeriod, notApplication]
+  simp [PtoPeriod, RttSpec.Quic.pto, Space.shared_eq_application, notApplication]
 
 /-- RFC 9002 section 6.2.1: each additional unacknowledged PTO doubles
 the backoff; packet number spaces do not reset the shared count. -/
 theorem pto_backoff : PtoPeriod rtt space confirmed maxAckDelay (count + 1) =
-    2 * PtoPeriod rtt space confirmed maxAckDelay count := by
-  simp only [PtoPeriod, Nat.pow_succ]
-  ac_rfl
+    2 * PtoPeriod rtt space confirmed maxAckDelay count :=
+  RttSpec.Quic.pto_doubles rttConfig (rtt.shared count) space.shared confirmed maxAckDelay
 
 /-- RFC 9002 section 7.2: the initial window is never below two datagrams. -/
 theorem initial_window_floor (maxDatagram : Nat) : 2 * maxDatagram ≤ InitialWindow maxDatagram := by
@@ -4907,8 +4932,8 @@ theorem step_pto (h : Step s event out t) :
 is at most the Application one after confirmation, which adds max_ack_delay. -/
 theorem pto_period_le (rtt : Rtt) (space : Space) (confirmed : Bool) (maxAckDelay : Nat) :
     PtoPeriod rtt space confirmed maxAckDelay 0 ≤ PtoPeriod rtt .application true maxAckDelay 0 := by
-  simp only [PtoPeriod, Nat.pow_zero, Nat.mul_one]
-  split <;> simp
+  simp only [PtoPeriod, RttSpec.Quic.pto, Rtt.shared, Nat.pow_zero, Nat.mul_one]
+  split <;> simp [Space.shared]
 
 /-- RFC 9000 sections 10.1 and 10.2; RFC 9002 sections 6.2.1 and 6.2.2: the
 current PTO stays bounded when the recovery neighbor meets its contract and

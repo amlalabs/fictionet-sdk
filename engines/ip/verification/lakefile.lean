@@ -98,3 +98,8 @@ package ipSpec where
 @[default_target] lean_lib IpRustView
 @[default_target] lean_lib IpRustSettings
 @[default_target] lean_lib IpRustStarts
+
+-- Reassembly slot update and history release as they were before they used
+-- the shared Admission keyed rows, and their equivalence with them. Nothing
+-- imports it.
+@[default_target] lean_lib IpHistoryEquivalence

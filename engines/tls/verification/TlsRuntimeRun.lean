@@ -1,13 +1,13 @@
-import TlsRuntime
+import TlsSenderPolicy
 
 /-! # Every engine run satisfies `Tls.RuntimeTraceOk`
 
 The theorem `LabeledRun.refines`: for every run of the TLS engine, every
 labeling of its steps, every prefix and both values of the transport-reuse
 flag, the protocol trace of that prefix satisfies the protocol
-specification's `Tls.RuntimeTraceOk`, from the engine's own role. The client
-policy it is stated for records the first offered PSK's origin, which the
-early-data clauses read (`clientPolicy`). The one hypothesis on the
+specification's `Tls.RuntimeTraceOk`, from the engine's own role, for the
+client policy of the engine's configuration (`senderPolicy`, the same
+policy the ClientHello bridges use). The one hypothesis on the
 configuration, `PskLimits`, says configured ticket PSKs keep their
 max_early_data_size within the 32-bit field it came from. -/
 
@@ -17,7 +17,11 @@ noncomputable section
 
 local instance (p : Prop) : Decidable p := Classical.propDecidable p
 
-/-! ## The client's first PSK, as the protocol's client policy -/
+/-! ## The first offered PSK alone, as a client policy
+
+`clientPolicy` lists only the first offered PSK's origin and offers no
+parameters. The refinement no longer uses it (it uses `senderPolicy`); it
+stays with its early-data theorem `ClientEarlyDataOk_of_offer`. -/
 
 /-- The mandatory-to-implement floor of RFC 8446 section 9.1. -/
 def mtiImplementation : Tls.Implementation where
@@ -108,65 +112,80 @@ theorem headHello_pushAll {s : List Bytes} :
       subst here
       cases body <;> rfl
 
-theorem committedObs_serverSide {w : Codec} {cfg : Config} {c : State} {m : Body}
-    (client : cfg.side = .client) : ∀ o ∈ committedObs w cfg c cfg.side.peer m, o.ServerSide := by
+/-- A handshake event the local endpoint did not send: the peer's messages. -/
+def Obs.FromPeer (cfg : Config) : Obs → Prop
+  | .handshake e => e.fromServer = !fromServerOf cfg
+  | _ => True
+
+theorem Obs.FromPeer.serverSide {cfg : Config} {o : Obs} (h : o.FromPeer cfg)
+    (client : cfg.side = .client) : o.ServerSide := by
+  cases o <;> simp_all [Obs.FromPeer, Obs.ServerSide, fromServerOf]
+
+theorem committedObs_fromPeer {w : Codec} {cfg : Config} {c : State} {m : Body} :
+    ∀ o ∈ committedObs w cfg c cfg.side.peer m, o.FromPeer cfg := by
   intro o mem
   unfold committedObs at mem
   rcases List.mem_cons.mp mem with rfl | mem
-  · simp [Obs.ServerSide, messageEvent, client, Side.peer]
+  · cases h : cfg.side <;> simp [Obs.FromPeer, messageEvent, fromServerOf, h, Side.peer]
   · unfold messageObs at mem
-    cases m <;> simp [client, Side.peer] at mem
-    all_goals
-      obtain ⟨_, _, rfl⟩ := mem
-      trivial
+    cases m <;> (repeat' split at mem) <;> simp at mem <;>
+      (try rcases mem with rfl | rfl) <;> trivial
 
-theorem AbortL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+theorem AbortL.fromPeer {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
     {effects : List Effect} {obs : List Obs} (h : AbortL w k cfg c a d effects obs) :
-    ∀ o ∈ obs, o.ServerSide := by
-  cases h <;> simp [Obs.ServerSide]
+    ∀ o ∈ obs, o.FromPeer cfg := by
+  cases h <;> simp [Obs.FromPeer]
 
-theorem ConsumeL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+theorem ConsumeL.fromPeer {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {bytes : Bytes} {effects : List Effect} {obs : List Obs}
-    (h : ConsumeL w k cfg c bytes d effects obs work) (client : cfg.side = .client) :
-    ∀ o ∈ obs, o.ServerSide := by
+    (h : ConsumeL w k cfg c bytes d effects obs work) : ∀ o ∈ obs, o.FromPeer cfg := by
   induction h with
   | empty => simp
   | «prefix» => simp
   | message _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
     intro o mem
     rcases List.mem_append.mp mem with mem | mem
-    · exact committedObs_serverSide client o mem
+    · exact committedObs_fromPeer o mem
     · exact ih o mem
-  | malformed _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | unknown _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | rejected _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | boundary _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | optional _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
+  | malformed _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | unknown _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | rejected _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | boundary _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | optional _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
 
-theorem DeliverL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+theorem DeliverL.fromPeer {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {kind : UInt8} {bytes : Bytes} {effects : List Effect} {obs : List Obs}
-    (h : DeliverL w k cfg c kind bytes d effects obs) (client : cfg.side = .client) :
-    ∀ o ∈ obs, o.ServerSide := by
+    (h : DeliverL w k cfg c kind bytes d effects obs) : ∀ o ∈ obs, o.FromPeer cfg := by
   cases h with
-  | handshake _ _ _ _ _ _ _ consumed => exact consumed.serverSide client
-  | rejected _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | _ => simp [Obs.ServerSide]
+  | handshake _ _ _ _ _ _ _ consumed => exact consumed.fromPeer
+  | rejected _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | _ => simp [Obs.FromPeer]
+
+theorem ReceiveRecordL.fromPeer {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {r : TLSPlaintext} {effects : List Effect} {obs : List Obs}
+    (h : ReceiveRecordL w k cfg c r d effects obs) : ∀ o ∈ obs, o.FromPeer cfg := by
+  cases h with
+  | plain _ _ _ _ _ _ _ delivered => exact delivered.fromPeer
+  | encrypted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.fromPeer
+  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.fromPeer
+  | badHeader _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | exhausted _ _ _ _ _ abort => exact abort.fromPeer
+  | _ => simp [Obs.FromPeer]
+
+theorem AbortL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+    {effects : List Effect} {obs : List Obs} (h : AbortL w k cfg c a d effects obs) :
+    ∀ o ∈ obs, o.ServerSide := by
+  cases h <;> simp [Obs.ServerSide]
 
 theorem ReceiveRecordL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {r : TLSPlaintext} {effects : List Effect} {obs : List Obs}
     (h : ReceiveRecordL w k cfg c r d effects obs) (client : cfg.side = .client) :
-    ∀ o ∈ obs, o.ServerSide := by
-  cases h with
-  | plain _ _ _ _ _ _ _ delivered => exact delivered.serverSide client
-  | encrypted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.serverSide client
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.serverSide client
-  | badHeader _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | exhausted _ _ _ _ _ abort => exact abort.serverSide
-  | _ => simp [Obs.ServerSide]
+    ∀ o ∈ obs, o.ServerSide :=
+  fun o mem => (h.fromPeer o mem).serverSide client
 
 /-- A client step that ends failed, or starts failed, sends no handshake
 message of its own: only local sends carry a client hello, and they never
@@ -250,7 +269,7 @@ theorem ClientEarlyDataOk_of_offer {w : Codec} {k : Crypto} {cfg : Config} {ch :
       alpn ((earlyPsk w cfg ch).bind limitOf) := by
   have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   have services : RecordServicesOk w k := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  obtain ⟨o, p, extIs, first, byId, positive, member, hash⟩ := offer.2 ((has_iff _ _).mpr has)
+  obtain ⟨o, p, extIs, first, byId, positive, member, hash⟩ := offer.2.1 ((has_iff _ _).mpr has)
   have pskIs := earlyPsk_of_offer extIs first byId
   obtain ⟨info, suiteInfo, hashEq⟩ : ∃ info, k.suite p.suite = some info ∧ info.hash = p.hash := by
     cases h : k.suite p.suite with
@@ -301,15 +320,71 @@ theorem ClientEarlyDataOk_of_offer {w : Codec} {k : Crypto} {cfg : Config} {ch :
       exact ⟨(info.hash, some (0, p.ageAdd, UInt32.ofNat p.lifetime)),
         by simp [Tls.PskOrigin.info, suiteHash], by simp [suiteHash]⟩
 
+/-- RFC 8446 section 4.2.10, for the client policy of the configuration: a
+client whose first ClientHello offers early data uses its first PSK's
+stored suite, ALPN and limit. This holds for the policy at every time
+`now`, since a ticket's age does not enter its early-data parameters. -/
+theorem EarlyOffer.earlyData {w : Codec} {k : Crypto} {cfg : Config} {ch : ClientHello}
+    (supported : Supported w k cfg) (offer : EarlyOffer w k cfg ch)
+    (has : Tls.HasExt ch.exts 42) (now : Nat) :
+    ∃ identity suite alpn, Tls.ClientEarlyDataOk
+      (senderPolicy w k cfg supported.records now (some ch)) ch identity suite alpn
+      ((earlyPsk w cfg ch).bind limitOf) := by
+  have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have services := supported.records
+  obtain ⟨o, p, eo, firstId, byId, positive, _, hashS⟩ := offer.2.1 ((has_iff _ _).mpr has)
+  obtain ⟨_, pat⟩ := offeredPsks_of now services eo (offer.2.2 o eo)
+  obtain ⟨first, hfirst, idEq⟩ := Option.map_eq_some_iff.mp firstId
+  have at0 : o.identities[0]? = some first := by
+    rw [List.head?_eq_getElem?] at hfirst; exact hfirst
+  have head : (senderPolicy w k cfg services now (some ch)).pskOrigins.head? =
+      some (originAt now p) := by
+    show ((offeredPsks w cfg now (some ch)).map (originAt now)).head? = _
+    rw [List.head?_eq_getElem?, List.getElem?_map, pat 0, at0, Option.bind_some, idEq, byId]
+    rfl
+  have offered : Tls.OfferedPsksOf ch o := by
+    obtain ⟨d, found, decd⟩ := eo
+    exact ⟨d, found, (ext.sound .ch 41 d (.offeredPsks o) rfl decd).2.2⟩
+  have pskIs := earlyPsk_of_offer eo firstId byId
+  obtain ⟨info, suiteInfo, hashEq⟩ : ∃ info, k.suite p.suite = some info ∧ info.hash = p.hash := by
+    obtain ⟨info, h, e⟩ := Option.map_eq_some_iff.mp hashS
+    exact ⟨info, h, e⟩
+  have suiteHash : Tls.suiteHash p.suite = some p.hash := by
+    rw [services.suiteHash _ _ suiteInfo, hashEq]
+  have infoIs := originAt_info now services.suiteHash (p := p) (fun _ => hashS)
+  cases hx : p.external with
+  | true =>
+    have limitNone : (earlyPsk w cfg ch).bind limitOf = none := by rw [pskIs]; simp [limitOf, hx]
+    rw [limitNone]
+    refine ⟨p.identity, p.suite, p.alpn, has, originAt now p, o, first, head, offered,
+      hfirst, by rw [originAt_identity, idEq], by rw [originAt_identity], ?_, ?_⟩
+    · simp [originAt, hx, Tls.PskOrigin.EarlyParameters, positive]
+    · rw [infoIs]
+      exact ⟨_, rfl, suiteHash⟩
+  | false =>
+    have limitSome : (earlyPsk w cfg ch).bind limitOf = some (UInt32.ofNat p.earlyLimit) := by
+      rw [pskIs]; simp [limitOf, hx]
+    rw [limitSome]
+    refine ⟨p.identity, p.suite, p.alpn, has, originAt now p, o, first, head, offered,
+      hfirst, by rw [originAt_identity, idEq], by rw [originAt_identity], ?_, ?_⟩
+    · simp only [originAt, hx, Bool.false_eq_true, ite_false, Tls.PskOrigin.EarlyParameters]
+      refine ⟨trivial, trivial, UInt32.ofNat p.earlyLimit,
+        ⟨Tls.u32 (UInt32.ofNat p.earlyLimit), ?_, trivial, ?_⟩, rfl⟩
+      · simp [Tls.findExt, Tls.ExtType.earlyData]
+      · simp [Tls.earlyDataNST, Tls.u32G]
+    · rw [infoIs]
+      exact ⟨_, rfl, suiteHash⟩
+
 /-- Spec done check 2, the runtime relation. Every labeled run of the engine,
 at every prefix, satisfies the protocol specification's `RuntimeTraceOk`
-from its own role, with the client's first PSK as its policy. Every run has
-a labeling (`Run.labeled`) and every labeled step is an engine step
-(`StepL.step`). -/
+from its own role, for the client policy of its configuration
+(`senderPolicy`, the policy `SentHello.clientHelloOk` uses) at any time
+`now`. Every run has a labeling (`Run.labeled`) and every labeled step is
+an engine step (`StepL.step`). -/
 theorem LabeledRun.refines {w : Codec} {k : Crypto} {cfg : Config} (r : LabeledRun w k cfg)
-    (pskLimits : PskLimits cfg) (n : Nat) (transportContinues : Bool) :
+    (pskLimits : PskLimits cfg) (n : Nat) (transportContinues : Bool) (now : Nat) :
     Tls.RuntimeTraceOk (fromServerOf cfg) transportContinues
-      (clientPolicy w cfg (Tls.headHello (r.trace n))) (r.trace n) := by
+      (senderPolicy w k cfg r.supported.records now (Tls.headHello (r.trace n))) (r.trace n) := by
   have agree := r.agree pskLimits n
   have offer := r.offer pskLimits n
   rw [Tls.runtimeTraceOk_iff]
@@ -347,7 +422,7 @@ theorem LabeledRun.refines {w : Codec} {k : Crypto} {cfg : Config} (r : LabeledR
       split at early
       · rename_i cond
         obtain ⟨identity, suite, alpn, ok⟩ :=
-          ClientEarlyDataOk_of_offer r.supported (offer ch head cond.1) cond.2
+          EarlyOffer.earlyData r.supported (offer ch head cond.1) cond.2 now
         refine ⟨ch, identity, suite, alpn, by unfold Tls.headHello at head; exact head, ?_⟩
         unfold fixedBy
         simp only [cond, and_self, ite_true]
@@ -363,14 +438,15 @@ and each prefix of its protocol trace satisfies `RuntimeTraceOk`. -/
 theorem HandshakeExample.runtime_refines :
     ∃ r : LabeledRun HandshakeExample.codec HandshakeExample.crypto HandshakeExample.config,
       r.toRun = HandshakeExample.acceptedRun ∧
-      ∀ n transportContinues, Tls.RuntimeTraceOk (fromServerOf HandshakeExample.config)
+      ∀ n transportContinues now, Tls.RuntimeTraceOk (fromServerOf HandshakeExample.config)
         transportContinues
-        (clientPolicy HandshakeExample.codec HandshakeExample.config (Tls.headHello (r.trace n)))
+        (senderPolicy HandshakeExample.codec HandshakeExample.crypto HandshakeExample.config
+          HandshakeExample.supported.records now (Tls.headHello (r.trace n)))
         (r.trace n) := by
   obtain ⟨r, hr⟩ := HandshakeExample.acceptedRun.labeled
   have limits : PskLimits HandshakeExample.config := fun p m => by
     simp [HandshakeExample.config] at m
-  exact ⟨r, hr, fun n tc => r.refines limits n tc⟩
+  exact ⟨r, hr, fun n tc now => r.refines limits n tc now⟩
 
 #print axioms HandshakeExample.runtime_refines
 

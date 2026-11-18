@@ -565,7 +565,7 @@ theorem tracked_of_slots {cfg : Config} {s s' : Machine} (h : s'.slots = s.slots
 theorem tracked_put_none {cfg : Config} {s : Machine} (k : Key) (t : Tracked cfg s) :
     Tracked cfg (s.put k none) := by
   intro e he
-  simp only [Machine.put, List.append_nil, List.mem_filter] at he
+  simp only [Machine.put_eq, List.append_nil, List.mem_filter] at he
   exact t e he.1
 
 theorem tracked_put_some {cfg : Config} {s : Machine} (k : Key) (r : Reassembly)
@@ -573,7 +573,7 @@ theorem tracked_put_some {cfg : Config} {s : Machine} (k : Key) (r : Reassembly)
     (new : ∀ src dst id, k = Key.v6 src dst id → r.abandoned = false → ∃ got, Held cfg k r got) :
     Tracked cfg (s.put k (some r)) := by
   intro e he
-  simp only [Machine.put, List.mem_append, List.mem_filter, List.mem_singleton] at he
+  simp only [Machine.put_eq, List.mem_append, List.mem_filter, List.mem_singleton] at he
   rcases he with ⟨he, _⟩ | rfl
   · exact t e he
   · exact new
@@ -683,11 +683,11 @@ theorem transition_tracked {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {
     rename_i later handled
     refine tracked_of_slots (icmpDrain_slots handled) ?_
     intro e he
-    simp only [Machine.tick, List.mem_filter] at he
+    simp only [Machine.tick_eq, List.mem_filter] at he
     exact t e he.1
   | tickFull =>
     intro e he
-    simp only [Machine.expire, List.mem_filter] at he
+    simp only [Machine.expire_eq, List.mem_filter] at he
     exact t e he.1
   | portUnreachable4 =>
     rename_i handled
@@ -785,7 +785,7 @@ theorem overlap_report (s : Machine) (k : Key) (r : Reassembly) (x : List UInt8)
     Ipv6ReassemblyReport fs .overlap none := by
   refine ⟨rfl, ?_, trivial⟩
   intro e he hk
-  simp only [Machine.drop, Machine.put, List.mem_append, List.mem_filter, List.mem_singleton,
+  simp only [Machine.drop, Machine.put_eq, List.mem_append, List.mem_filter, List.mem_singleton,
     bne_iff_ne, ne_eq] at he
   rcases he with ⟨_, ne⟩ | rfl
   · exact absurd hk ne
