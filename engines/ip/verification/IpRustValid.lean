@@ -2,7 +2,7 @@ import IpRustStarts
 
 /-! # The configuration check is the RFC limits
 
-`valid_spec`: the translated `config.valid c S` returns `true` exactly when
+`valid_spec`: the translated `config.valid c S Q H` returns `true` exactly when
 `conf c Q S F H` meets `IpSpec.Config.Valid`, and `new_starts` puts it together
 with `new_related`: the constructor gives an engine related to the spec's
 start state exactly when the configuration is valid (and the clock is below
@@ -201,8 +201,24 @@ theorem source6_loop (l a : config.List U128) (n : Usize) (hn : n.val ≤ 8) :
         · exact absurd hu good
         · exact ⟨y, hy, hu⟩
 
+/-- The table checks: every queue has a row, and with discovery on the sent
+history has one. -/
+def Tables (c : config.Config) (Q H : Usize) : Prop :=
+  Q.val ≠ 0 ∧ ((c.discover4 = true ∨ c.discover6 = true) → H.val ≠ 0)
+
+instance (c : config.Config) (Q H : Usize) : Decidable (Tables c Q H) := by
+  unfold Tables; infer_instance
+
+theorem tables_spec (c : config.Config) (Q H : Usize) :
+    config.tables_valid c Q H = ok (decide (Tables c Q H)) := by
+  unfold config.tables_valid
+  congr 1
+  rw [Bool.eq_iff_iff, decide_eq_true_iff]
+  unfold Tables
+  cases c.discover4 <;> cases c.discover6 <;> simp [u_eq]
+
 /-- The checks of `config.valid`, read as numbers. -/
-def Checks (c : config.Config) (S : Usize) : Prop :=
+def Checks (c : config.Config) (Q S H : Usize) : Prop :=
   68 ≤ c.mtu4.val ∧ 1280 ≤ c.mtu6.val ∧ 576 ≤ c.emtu4.val ∧ c.mtu4.val ≤ c.emtu4.val ∧
   1500 ≤ c.emtu6.val ∧ c.mtu6.val ≤ c.emtu6.val ∧ c.timeout4.val ≠ 0 ∧ c.slots.val ≠ 0 ∧
   S.val ≠ 0 ∧ c.timeout4.val ≤ 60000 + c.mdl_beyond_minute.val ∧ c.default_ttl.val ≠ 0 ∧
@@ -210,10 +226,10 @@ def Checks (c : config.Config) (S : Usize) : Prop :=
   (∀ age, c.pmtu_age = some age → 300000 ≤ age.val) ∧
   (∀ l ∈ listed c.local4, LocalOk c.broadcast4 l.address) ∧
   (∀ x ∈ listed c.own6, x.val / 1329227995784915872903807060280344576 ≠ 255 ∧ x.val ≠ 0) ∧
-  (∃ x ∈ listed c.own6, Usable c.anycast6 x)
+  (∃ x ∈ listed c.own6, Usable c.anycast6 x) ∧ Tables c Q H
 
-theorem valid_checks (c : config.Config) (S : Usize) :
-    ∃ b, config.valid c S = ok b ∧ (b = true ↔ Checks c S) := by
+theorem valid_checks (c : config.Config) (Q S H : Usize) :
+    ∃ b, config.valid c S Q H = ok b ∧ (b = true ↔ Checks c Q S H) := by
   obtain ⟨n4, hn4, hn4v⟩ := count_spec config.Local4.Insts.CoreMarkerCopy c.local4
   obtain ⟨n6, hn6, hn6v⟩ := count_spec core.marker.CopyU128 c.own6
   have locals := locals_loop c.local4 c.broadcast4 n4 (by omega) _ 0#usize rfl (by simp)
@@ -252,7 +268,7 @@ theorem valid_checks (c : config.Config) (S : Usize) :
       have e : (a ≥ 300000#u32) = (300000 ≤ a.val) := propext (UScalar.le_equiv _ _)
       simp [e]
   unfold config.valid
-  simp only [ht, bind_ok, mdlv, av, lv, ov, sv]
+  simp only [ht, bind_ok, mdlv, av, lv, ov, sv, tables_spec]
   refine ⟨_, rfl, ?_⟩
   unfold Checks
   rw [← sv']
@@ -261,11 +277,11 @@ theorem valid_checks (c : config.Config) (S : Usize) :
   simp only [Bool.and_eq_true, decide_eq_true_eq, ge32, le64, bne_iff_ne, ne_eq, u_eq, htv,
     hmdlv', core.option.Option.is_some, and_assoc]
   constructor
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18⟩
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18⟩ <;>
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18, h19⟩ <;>
       scalar_tac
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18⟩
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18⟩ <;>
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18, h19⟩ <;>
       scalar_tac
 
 /-! ## The checks are the RFC limits -/
@@ -320,10 +336,11 @@ theorem anycast_conf (c : config.Config) (Q S F H : Usize) (x : U128) :
   · rintro ⟨y, hy, e⟩; rw [a16_inj e]; exact hy
   · intro hx; exact ⟨x, hx, rfl⟩
 
-theorem checks_valid (c : config.Config) (Q S F H : Usize) : Checks c S ↔ (conf c Q S F H).Valid := by
+theorem checks_valid (c : config.Config) (Q S F H : Usize) :
+    Checks c Q S H ↔ (conf c Q S F H).Valid := by
   constructor
   · rintro ⟨m4, m6, e4, e4', e6, e6', t, sl, cap, md, ttl, rate, burst, probe, age, locs, owns,
-      src⟩
+      src, rows, hist⟩
     have ttlb := c.default_ttl.hBounds
     have hopb := c.default_hop_limit.hBounds
     refine
@@ -341,7 +358,9 @@ theorem checks_valid (c : config.Config) (Q S F H : Usize) : Checks c S ↔ (con
         pmtuAge := ?_, icmpHeader := by simp [conf], udpHeader := by simp [conf]
         tcpHeader := by simp [conf], local4 := ?_, own6 := ?_, source6 := ?_
         oldMtu := fun current total h low => legacy_ok current total h low
-        allNodes6 := by simp [conf], solicitedNodes6 := ?_ }
+        allNodes6 := by simp [conf], solicitedNodes6 := ?_
+        rows := by simp only [conf]; omega
+        history := fun on => by simp only [conf] at on ⊢; have := hist on; omega }
     · intro interval hi
       simp [conf] at hi
       obtain ⟨x, hx, rfl⟩ := hi
@@ -383,7 +402,13 @@ theorem checks_valid (c : config.Config) (Q S F H : Usize) : Checks c S ↔ (con
     have burst := v.errorBurst
     simp only [conf] at t sl md ttl rate burst
     refine ⟨v.mtu4, v.mtu6, v.emtu4.1, v.emtu4.2, v.emtu6.1, v.emtu6.2, by omega,
-      by omega, by omega, md.2, by omega, by omega, by omega, v.probeInterval, ?_, ?_, ?_, ?_⟩
+      by omega, by omega, md.2, by omega, by omega, by omega, v.probeInterval, ?_, ?_, ?_, ?_,
+      ?_⟩
+    rotate_right
+    · have rows := v.rows.1
+      have hist := v.history
+      simp only [conf] at rows hist
+      exact ⟨by omega, fun on => by have := hist on; omega⟩
     · intro age h
       exact v.pmtuAge age.val (by simp [conf, h])
     · intro l hl
@@ -409,8 +434,8 @@ theorem checks_valid (c : config.Config) (Q S F H : Usize) : Checks c S ↔ (con
 
 /-- The check the constructor makes is exactly `IpSpec.Config.Valid`. -/
 theorem valid_spec (c : config.Config) (Q S F H : Usize) :
-    ∃ b, config.valid c S = ok b ∧ (b = true ↔ (conf c Q S F H).Valid) := by
-  obtain ⟨b, hb, hiff⟩ := valid_checks c S
+    ∃ b, config.valid c S Q H = ok b ∧ (b = true ↔ (conf c Q S F H).Valid) := by
+  obtain ⟨b, hb, hiff⟩ := valid_checks c Q S H
   exact ⟨b, hb, hiff.trans (checks_valid c Q S F H)⟩
 
 /-- The constructor starts in the spec's start state: it returns normally on
