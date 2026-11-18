@@ -84,16 +84,16 @@ impl Bytewise for Internet {
 /// The bytes `total_le` sums at once: 2^30, so under 2^27 words.
 const BLOCK_BYTES: usize = 1_073_741_824;
 
-/// Below this many bytes `total_le` takes `sum_short`, one carry chain of
-/// 8-byte words and a 4- and a 2-byte one. On x86-64 the vectorized loop
-/// takes over at 32 bytes, where it first runs. On aarch64 the widening
-/// loop has nothing to vectorize below 64 bytes and lost to smoltcp at 40
-/// on the M2 Max, so the chain runs up to 48 there; at 64 the chain's
-/// latency lost to the vector loop on the M4.
+/// Below this many bytes `total_le` takes `sum_short`: two carry chains of
+/// 8-byte words side by side, then 8, 4 and 2 bytes. On x86-64-v3 that beat
+/// the vectorized loop, whose main step is 128 bytes, at 40 and 64 bytes
+/// (3.2 against 5.0 ns at 40). On aarch64 the widening loop runs from 64
+/// bytes, and at 64 the vector loop beat the chain on the M4, so the chain
+/// stops at 48 there (40 bytes went from 4.43 to 3.55 ns on the M2 Max).
 const SHORT_BYTES: usize = if cfg!(target_arch = "aarch64") {
     48
 } else {
-    32
+    72
 };
 
 /// The sum of the little-endian 16-bit words of `bytes`, an odd last byte
@@ -112,12 +112,21 @@ fn total_le(bytes: &[u8]) -> u64 {
 }
 
 /// The 8-byte words of a short run, then 4 and 2 bytes, each added with
-/// its carry added back: no vector setup for an IP header.
+/// its carry added back: no vector setup for an IP header. Sixteen bytes
+/// at a time the words go into two sums, two carry chains that run side by
+/// side, so a 40-byte IPv6 header waits on three adds with carry, not five.
 #[inline]
 fn sum_short(bytes: &[u8]) -> u64 {
-    let mut sum = 0u64;
+    let mut even = 0u64;
+    let mut odd = 0u64;
     let mut at = 0usize;
-    while let Some(word) = span_at(bytes, at, 8) {
+    while let Some(pair) = span_at(bytes, at, 16) {
+        even = add_wide(even, le_word_at(pair, 0));
+        odd = add_wide(odd, le_word_at(pair, 8));
+        at += 16;
+    }
+    let mut sum = add_wide(even, odd);
+    if let Some(word) = span_at(bytes, at, 8) {
         sum = add_wide(sum, le_word(word));
         at += 8;
     }
@@ -203,6 +212,16 @@ fn sum_le_halves(bytes: &[u8]) -> u64 {
         sum += u64::from(u16::from_le_bytes([byte_in(pair, 0), byte_in(pair, 1)]));
     }
     sum
+}
+
+/// The eight bytes from `at` as one little-endian 64-bit word, for a span
+/// known to hold them.
+#[inline]
+fn le_word_at(span: &[u8], at: usize) -> u64 {
+    match span_at(span, at, 8) {
+        Some(word) => le_word(word),
+        None => 0,
+    }
 }
 
 /// Eight bytes as one little-endian 64-bit word: a chunk from
