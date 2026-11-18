@@ -100,6 +100,10 @@ example : project noStructuredFields response
     ⟨[⟨"@status", []⟩, ⟨"@method", [.req]⟩, ⟨"content-digest", [.tr, .req]⟩], []⟩ =
     .ok ["200", "POST", "sha-256=:BA==:"] := by cbv
 
+example : derivedValue { control := .response 599 } ⟨"@status", []⟩ = some "599" := by cbv
+
+example : derivedValue { control := .response 600 } ⟨"@status", []⟩ = none := by cbv
+
 example : signatureBase noStructuredFields demoRequest
     ⟨[⟨"content-digest", [.tr, .bs]⟩, ⟨"content-digest", [.bs, .tr]⟩], []⟩ =
     .error .duplicateComponent := by cbv
