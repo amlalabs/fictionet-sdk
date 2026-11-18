@@ -5,14 +5,16 @@ import DhcpDecode
 /-! # The constructor starts in the spec's start state
 
 `new_starts` is `Machines.Starts` for the client, over the translated
-`Client.new` and stated over the spec configuration: for every
-configuration that is a spec configuration (`Configures`) the constructor
-returns; a client it makes stands for the spec's start state `{}` and its
-configuration is sound (`ClientConfig.Sound`, which `ClientRun.nil`
-needs); and it refuses exactly the configurations that are not
-`Supported`: not sound, a collection time past the clock bound `LIMIT`
-(2^62 milliseconds), or more explicit defaults than a `usize` count
-holds with the catalog's eight rows. The last two are machine limits. -/
+`Client.new` and stated over every Rust configuration: the constructor
+returns; a client it makes stands for the spec's start state `{}` of a
+spec configuration the Rust one is (`Configures`, built by `specConfig`),
+and that configuration is sound (`ClientConfig.Sound`, which
+`ClientRun.nil` needs); and it refuses exactly the configurations that
+are no `Supported` spec configuration: a keepalive interval under two
+hours (no spec host context has one), not sound, a collection time past
+the clock bound `LIMIT` (2^62 milliseconds), or more explicit defaults
+than a `usize` count holds with the catalog's eight rows. The last two
+are machine limits. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -241,20 +243,15 @@ theorem lease_request_sound_spec (l : Option Duration) :
     · intro h e; rw [e] at h; simp at h
   · rfl
 
-/-- `fallback_sound` on a configuration that is `c`: its keepalive test
-always passes (the spec's context holds at least two hours), so it is
-the machine limit on the explicit defaults and their configuration
-codes. -/
-theorem fallback_sound_spec {OFFERS OUT : Usize} {cfg : ClientConfig}
-    {c : DhcpEngineSpec.ClientConfig} (hc : Configures OFFERS OUT cfg c) :
-    fallback_sound cfg = ok (decide (c.defaults.length + 8 ≤ Usize.max) &&
-      decide (∀ p ∈ c.defaults, DhcpEngineSpec.configurationCode p.code = true)) := by
-  have hk : 7200 ≤ cfg.host.keepalive_interval_seconds.val := by
-    have h1 := c.hostContext.keepaliveInterval.property
-    rw [hc.host.keepalive] at h1
-    simpa [w32] using h1
-  have hcat : (Array.to_slice CATALOG).val.length = 8 := by
-    simp [catalog_val, catalogU8]
+/-- `fallback_sound` on any configuration: a keepalive interval of at least
+two hours (RFC 1122 section 4.2.3.6), the explicit defaults with the
+catalog's eight rows within a `usize` count, and a configuration code for
+every explicit default. -/
+theorem fallback_sound_val (cfg : ClientConfig) :
+    fallback_sound cfg = ok (decide (7200 ≤ cfg.host.keepalive_interval_seconds.val) &&
+      decide (cfg.defaults.val.length + 8 ≤ Usize.max) &&
+      decide (∀ p ∈ cfg.defaults.val.map parameter,
+        DhcpEngineSpec.configurationCode p.code = true)) := by
   unfold fallback_sound
   obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.sub_spec (x := core.num.Usize.MAX)
     (y := Slice.len (Array.to_slice CATALOG)) (by simp; scalar_tac))
@@ -265,20 +262,41 @@ theorem fallback_sound_spec {OFFERS OUT : Usize} {cfg : ClientConfig}
   simp only [lift, bind_ok, hm, configuration_codes_spec]
   congr 1
   rw [Bool.eq_iff_iff]
-  simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv, hmv', hd, hc.defaults,
-    List.length_map, alloc.vec.Vec.len_val]
-  have hcl : (Slice.len (Array.to_slice CATALOG)).val = 8 := by simp
+  simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv, hmv', hd,
+    alloc.vec.Vec.len_val]
   have hvl : alloc.vec.Vec.length cfg.defaults = cfg.defaults.val.length := rfl
   constructor
-  · rintro ⟨⟨-, h1⟩, h2⟩; exact ⟨by omega, h2⟩
-  · rintro ⟨h1, h2⟩; exact ⟨⟨by simpa using hk, by omega⟩, h2⟩
+  · rintro ⟨⟨h0, h1⟩, h2⟩; exact ⟨⟨by simpa using h0, by omega⟩, h2⟩
+  · rintro ⟨⟨h0, h1⟩, h2⟩; exact ⟨⟨by simpa using h0, by omega⟩, h2⟩
 
-/-- The constructor's check is `Supported`, for a configuration that is
-`c` and at least one offer row. -/
-theorem sound_spec {OFFERS OUT : Usize} {cfg : ClientConfig} {c : DhcpEngineSpec.ClientConfig}
-    (hc : Configures OFFERS OUT cfg c) (h0 : 0 < OFFERS.val) :
-    ∃ b, sound cfg OUT = ok b ∧ (b = true ↔ Supported c) := by
-  obtain ⟨bi, hbi, hbi'⟩ := identity_sound_spec hc.toCorresponds
+/-- The keepalive interval of a configuration that is `c` is at least two
+hours: the spec's host context holds no shorter one. -/
+theorem Configures.keepalive {OFFERS OUT : Usize} {cfg : ClientConfig}
+    {c : DhcpEngineSpec.ClientConfig} (hc : Configures OFFERS OUT cfg c) :
+    7200 ≤ cfg.host.keepalive_interval_seconds.val := by
+  have h1 := c.hostContext.keepaliveInterval.property
+  rw [hc.host.keepalive] at h1
+  simpa [w32] using h1
+
+/-- `fallback_sound` on a configuration that is `c`: its keepalive test
+passes (`Configures.keepalive`), so it is the machine limit on the
+explicit defaults and their configuration codes. -/
+theorem fallback_sound_spec {OFFERS OUT : Usize} {cfg : ClientConfig}
+    {c : DhcpEngineSpec.ClientConfig} (hc : Configures OFFERS OUT cfg c) :
+    fallback_sound cfg = ok (decide (c.defaults.length + 8 ≤ Usize.max) &&
+      decide (∀ p ∈ c.defaults, DhcpEngineSpec.configurationCode p.code = true)) := by
+  rw [fallback_sound_val, hc.defaults, List.length_map]
+  simp [hc.keepalive]
+
+/-- The constructor's check, for a configuration that is `c` in every field
+but the host context and at least one offer row: `Supported c` and a
+keepalive interval of at least two hours. -/
+theorem sound_val {OFFERS OUT : Usize} {cfg : ClientConfig} {c : DhcpEngineSpec.ClientConfig}
+    (hc : Corresponds OFFERS OUT cfg c) (hd : c.defaults = cfg.defaults.val.map parameter)
+    (h0 : 0 < OFFERS.val) :
+    ∃ b, sound cfg OUT = ok b ∧
+      (b = true ↔ Supported c ∧ 7200 ≤ cfg.host.keepalive_interval_seconds.val) := by
+  obtain ⟨bi, hbi, hbi'⟩ := identity_sound_spec hc
   have hm : cfg.maximum_size >= 576#u16 ↔ 576 ≤ c.maximumSize.toNat := by
     rw [hc.maximumSize]
     have : (UInt16.ofNat cfg.maximum_size.val).toNat = cfg.maximum_size.val := by simp
@@ -299,19 +317,110 @@ theorem sound_spec {OFFERS OUT : Usize} {cfg : ClientConfig} {c : DhcpEngineSpec
   have hretry := hc.retry
   have hinit := hc.initialRetry
   unfold sound
-  rw [hbi, fresh_identifiers_spec, limit_eq, lease_request_sound_spec, fallback_sound_spec hc]
+  have hl : cfg.defaults.val.length = c.defaults.length := by rw [hd, List.length_map]
+  rw [hbi, fresh_identifiers_spec, limit_eq, lease_request_sound_spec, fallback_sound_val]
   simp only [bind_ok]
   refine ⟨_, rfl, ?_⟩
-  rw [← hc.transactionIdentifiers, ← hc.requestedLease]
+  rw [← hc.transactionIdentifiers, ← hc.requestedLease, hl, ← hd]
   simp only [Bool.and_eq_true, decide_eq_true_eq, hbi', hm, ha, hcol, ho]
   simp only [Supported, DhcpEngineSpec.ClientConfig.Sound, hretry, hinit]
   constructor
-  · rintro ⟨⟨⟨⟨⟨⟨⟨⟨⟨hhw, hcid, hun⟩, hlen⟩, hmax⟩, hatt⟩, hxid⟩, hc1⟩, hw⟩, hroom, hcodes⟩, hout⟩
-    exact ⟨⟨hhw, hcid, hun, hmax, hatt, DhcpEngineSpec.ClientCapacity.recommended_sound,
+  · rintro ⟨⟨⟨⟨⟨⟨⟨⟨⟨hhw, hcid, hun⟩, hlen⟩, hmax⟩, hatt⟩, hxid⟩, hc1⟩, hw⟩,
+      ⟨hk, hroom⟩, hcodes⟩, hout⟩
+    exact ⟨⟨⟨hhw, hcid, hun, hmax, hatt, DhcpEngineSpec.ClientCapacity.recommended_sound,
       DhcpEngineSpec.ClientCapacity.recommended_interval, hxid, hlen, hcodes, hoff, hout, hw⟩,
-      hc1, hroom⟩
-  · rintro ⟨⟨hhw, hcid, hun, hmax, hatt, -, -, hxid, hlen, hcodes, -, hout, hw⟩, hc1, hroom⟩
-    exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨hhw, hcid, hun⟩, hlen⟩, hmax⟩, hatt⟩, hxid⟩, hc1⟩, hw⟩, hroom, hcodes⟩, hout⟩
+      hc1, hroom⟩, hk⟩
+  · rintro ⟨⟨⟨hhw, hcid, hun, hmax, hatt, -, -, hxid, hlen, hcodes, -, hout, hw⟩, hc1, hroom⟩,
+      hk⟩
+    exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨hhw, hcid, hun⟩, hlen⟩, hmax⟩, hatt⟩, hxid⟩, hc1⟩, hw⟩,
+      ⟨hk, hroom⟩, hcodes⟩, hout⟩
+
+/-- The constructor's check is `Supported`, for a configuration that is
+`c` and at least one offer row. -/
+theorem sound_spec {OFFERS OUT : Usize} {cfg : ClientConfig} {c : DhcpEngineSpec.ClientConfig}
+    (hc : Configures OFFERS OUT cfg c) (h0 : 0 < OFFERS.val) :
+    ∃ b, sound cfg OUT = ok b ∧ (b = true ↔ Supported c) := by
+  obtain ⟨b, hb, hbs⟩ := sound_val hc.toCorresponds hc.defaults h0
+  exact ⟨b, hb, by rw [hbs]; exact and_iff_left hc.keepalive⟩
+
+/-! ## A spec configuration for every Rust configuration -/
+
+/-- The spec configuration a Rust configuration is, with the host context
+`ctx`: every field read from `cfg`, the recommended retransmission. -/
+def specConfig (OFFERS OUT : Usize) (cfg : ClientConfig) (ctx : DhcpHostDefaults.Context) :
+    DhcpEngineSpec.ClientConfig where
+  htype := w8 cfg.htype
+  hwAddr := octs cfg.hw_addr
+  clientId := cfg.client_id.map octs
+  prl := cfg.prl.map octs
+  vendorClass := cfg.vendor_class.map octs
+  requestedIp := cfg.requested_ip.map w32
+  requestedLease := cfg.requested_lease.map dur
+  knownServer := cfg.known_server.map w32
+  maximumSize := w16 cfg.maximum_size
+  canReceiveUnconfiguredUnicast := cfg.can_receive_unconfigured_unicast
+  defaults := cfg.defaults.val.map parameter
+  hostContext := ctx
+  recognizedVendors := cfg.recognized_vendors.val.map octs
+  acceptableServers := cfg.acceptable_servers.map (·.val.map w32)
+  requiredOfferParameters := cfg.required_offer_parameters.val.map w8
+  minimumOfferLease := dur cfg.minimum_offer_lease
+  collectMilliseconds := cfg.collect_milliseconds.val
+  requestAttempts := cfg.request_attempts.val
+  rebootFallback := cfg.reboot_fallback
+  transactionIdentifiers := policy cfg.transaction_identifiers
+  retransmissionIdentifiers := policy cfg.retransmission_identifiers
+  offerCapacity := OFFERS.val
+  outputCapacity := OUT.val
+
+theorem specConfig_corresponds (OFFERS OUT : Usize) (cfg : ClientConfig)
+    (ctx : DhcpHostDefaults.Context) :
+    Corresponds OFFERS OUT cfg (specConfig OFFERS OUT cfg ctx) where
+  htype := rfl
+  hwAddr := rfl
+  clientId := rfl
+  prl := rfl
+  vendorClass := rfl
+  requestedIp := rfl
+  requestedLease := rfl
+  knownServer := rfl
+  maximumSize := rfl
+  unicast := rfl
+  recognizedVendors := rfl
+  acceptableServers := rfl
+  requiredOfferParameters := rfl
+  minimumOfferLease := rfl
+  collectMilliseconds := rfl
+  requestAttempts := rfl
+  rebootFallback := rfl
+  transactionIdentifiers := rfl
+  retransmissionIdentifiers := rfl
+  initialRetry := rfl
+  retry := rfl
+  offerCapacity := rfl
+  outputCapacity := rfl
+
+/-- The Rust host capabilities as the spec's host context, for a keepalive
+interval of at least two hours. -/
+def hostOf (h : HostContext) (hk : 7200 ≤ h.keepalive_interval_seconds.val) :
+    DhcpHostDefaults.Context where
+  ethernet := h.ethernet
+  tcpKeepalive := h.tcp_keepalive
+  routerDiscovery := h.router_discovery
+  multicast := h.multicast
+  keepaliveInterval := ⟨w32 h.keepalive_interval_seconds, by
+    have : h.keepalive_interval_seconds.val < 2 ^ 32 := by scalar_tac
+    simp only [w32, UInt32.toNat_ofNat', Nat.mod_eq_of_lt this]
+    omega⟩
+
+/-- Every Rust configuration with a keepalive interval of at least two
+hours is a spec configuration. -/
+theorem specConfig_configures {OFFERS OUT : Usize} {cfg : ClientConfig}
+    (hk : 7200 ≤ cfg.host.keepalive_interval_seconds.val) :
+    Configures OFFERS OUT cfg (specConfig OFFERS OUT cfg (hostOf cfg.host hk)) where
+  toCorresponds := specConfig_corresponds OFFERS OUT cfg _
+  defaults := rfl
+  host := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `Corresponds` does not look at the explicit defaults. -/
 theorem Corresponds.with_defaults {OFFERS OUT : Usize} {cfg : ClientConfig}
@@ -372,12 +481,11 @@ theorem initial_related {B : Type} {OFFERS OUT : Usize}
     exact ha i (by simpa [a.property] using hi)
   · simp [view, offers, initial, broadcast_val, w32, w16, phase]
 
-/-- `Machines.Starts` for the client: `new` returns for every
-configuration that is `c` (`Configures`); a client it makes stands for
-the start state `{}`, with blank bookkeeping, and `c` is `Supported`, so
-sound (`ClientRun.nil`); it refuses exactly the configurations that are
-not `Supported`. -/
-theorem new_starts {B : Type} (OFFERS OUT : Usize) (inst : core.convert.AsRef B (Slice U8))
+/-- `new` on a configuration that is `c` (`Configures`): it returns; a
+client it makes stands for the start state `{}`, with blank bookkeeping,
+and `c` is `Supported`, so sound (`ClientRun.nil`); it refuses exactly
+when `c` is not `Supported`. `new_starts` covers every configuration. -/
+theorem new_configured {B : Type} (OFFERS OUT : Usize) (inst : core.convert.AsRef B (Slice U8))
     (cl : core.clone.Clone B) (msg : Received B → DhcpEngineSpec.Message)
     (cfg : ClientConfig) (c : DhcpEngineSpec.ClientConfig)
     (hc : Configures OFFERS OUT cfg c) :
@@ -464,6 +572,51 @@ theorem new_starts {B : Type} (OFFERS OUT : Usize) (inst : core.convert.AsRef B 
           rw [hwv]
           simp [alloc.vec.Vec.deref]
 
+/-- `new` refuses a configuration whose keepalive interval is under two
+hours (RFC 1122 section 4.2.3.6): no spec configuration has one. -/
+theorem new_short_keepalive {B : Type} (OFFERS OUT : Usize)
+    (inst : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (cfg : ClientConfig)
+    (hk : ¬ 7200 ≤ cfg.host.keepalive_interval_seconds.val) :
+    Client.new OFFERS OUT inst cl cfg = ok none := by
+  unfold Client.new
+  by_cases h0 : OFFERS = 0#usize
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true h0)]
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false h0)]
+    have h0' : 0 < OFFERS.val := by
+      have : OFFERS.val ≠ 0 := fun h => h0 (by scalar_tac)
+      omega
+    obtain ⟨b, hb, hbs⟩ := sound_val (specConfig_corresponds OFFERS OUT cfg {}) rfl h0'
+    cases b with
+    | false => simp [hb]
+    | true => exact absurd (hbs.mp rfl).2 hk
+
+/-- `Machines.Starts` for the client, over every Rust configuration: `new`
+returns; a client it makes stands for the start state `{}` of a spec
+configuration `c` that `cfg` is, with blank bookkeeping, and `c` is
+`Supported`, so sound (`ClientRun.nil`); it refuses exactly the
+configurations that are no `Supported` spec configuration. -/
+theorem new_starts {B : Type} (OFFERS OUT : Usize) (inst : core.convert.AsRef B (Slice U8))
+    (cl : core.clone.Clone B) (msg : Received B → DhcpEngineSpec.Message)
+    (cfg : ClientConfig) :
+    ∃ r, Client.new OFFERS OUT inst cl cfg = ok r ∧
+      match r with
+      | some s => ∃ c, Configures OFFERS OUT cfg c ∧ Related msg c s {} ∧ Blank s ∧ Supported c
+      | none => ∀ c, Configures OFFERS OUT cfg c → ¬ Supported c := by
+  by_cases hk : 7200 ≤ cfg.host.keepalive_interval_seconds.val
+  · obtain ⟨r, hr, hm⟩ := new_configured OFFERS OUT inst cl msg cfg _ (specConfig_configures hk)
+    refine ⟨r, hr, ?_⟩
+    cases r with
+    | some s => exact ⟨_, specConfig_configures hk, hm⟩
+    | none =>
+      intro c hc
+      obtain ⟨r', hr', hm'⟩ := new_configured OFFERS OUT inst cl msg cfg c hc
+      rw [hr, ok.injEq] at hr'
+      subst hr'
+      exact hm'
+  · exact ⟨none, new_short_keepalive OFFERS OUT inst cl cfg hk,
+      fun _ hc => absurd hc.keepalive hk⟩
+
+#print axioms new_configured
 #print axioms new_starts
 
 end DhcpClient
