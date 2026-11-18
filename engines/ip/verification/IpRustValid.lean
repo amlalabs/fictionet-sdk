@@ -467,7 +467,7 @@ theorem new_starts {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buffe
   | true =>
     by_cases early : now.val < 2 ^ 62
     · by_cases small : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
-      · obtain ⟨s, hs, cfg, rel⟩ := new_related bytes inst Q S F H c now hb early small
+      · obtain ⟨s, hs, cfg, rel⟩ := new_related bytes inst Q S F H c now hb (hiff.mp rfl) early small
         exact ⟨some s, hs, cfg, IpSpec.Interface.start_initial _ (hiff.mp rfl) _, rel⟩
       · refine ⟨none, ?_, fun h => small h.2.2⟩
         unfold engine.Ip.new

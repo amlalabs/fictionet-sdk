@@ -478,6 +478,9 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   onePath : (m.pathMtu.map (fun e => (e.ipv6, e.source, e.destination, e.tos))).Nodup
   /-- The clock stays below `engine.TIME_LIMIT`, 2^62. -/
   clock : m.now < 2 ^ 62
+  /-- The configuration is valid: the constructor checks it
+  (`config::valid`, `checks_valid`) and no step changes it. -/
+  valid : (conf s.config Q S F H).Valid
 
 /-- The largest draft the engine asks for: a reassembled IPv6 packet, its
 40-octet header and at most 65535 octets after it (RFC 8200 4.5). Every
