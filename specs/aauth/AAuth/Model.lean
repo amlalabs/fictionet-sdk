@@ -231,7 +231,7 @@ structure Request (f : Formats) where
 inductive Error where
   | invalidSignature | invalidInput | unsupportedScheme | invalidKey
   | unsupportedAlgorithm | invalidJwt | expiredJwt | clockSkew | revokedJwt
-  | wrongAudience | wrongKey | invalidResourceToken | invalidPresentedToken
+  | wrongAudience | wrongKey | invalidResourceToken | expiredResourceToken | invalidPresentedToken
   | expiredPresentedToken | revokedResourceToken | invalidDocument | missingGrant | badParameters
   | personTokenRequired | denied | gone | pendingExpired | capacity | unsupportedIssuer
   deriving DecidableEq, Repr

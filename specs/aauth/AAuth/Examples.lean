@@ -473,4 +473,30 @@ public def revokedAgentRequest : Except Error Unit := do
 set_option maxRecDepth 4096 in
 public theorem person_server_rejects_revoked_agent : revokedAgentRequest = .error .revokedJwt := by rfl
 
+public def expiredResourceChallenge : Except Error Error := do
+  let (resourceState, _, issue) ← beginPerCall .hold202
+  let delayed ← signAgentRequest (config sender) 320 agentToken issue
+  let (_, .failed error) :=
+    PersonServer.step profile (withResourceFetch resourceState 320) {} {now := 320} delayed
+    | throw .invalidInput
+  return error
+
+public def expiredChallengeAfterApproval : Except Error Error := do
+  let (resourceState, awaitPerson, issue) ← beginPerCall .hold202
+  let (queued, pending) := PersonServer.step profile (withResourceFetch resourceState 21) {}
+    ⟨21, 0, 110, 132⟩ issue
+  let (waiting, none) ← agentPersonReply profile interface (config sender) 22 awaitPerson pending
+    | throw .invalidInput
+  let (_, some (.person poll)) ← agentPoll (config sender) 320 waiting | throw .invalidInput
+  let approved := queued.decide 23 132 .approve
+  let (_, .failed error) := PersonServer.step profile interface approved {now := 320} poll
+    | throw .invalidInput
+  return error
+
+set_option maxRecDepth 4096 in
+public theorem expired_challenge_gets_token_endpoint_error :
+    expiredResourceChallenge = .ok .expiredResourceToken ∧
+      expiredChallengeAfterApproval = .ok .expiredResourceToken := by
+  exact ⟨rfl, rfl⟩
+
 end AAuth.Examples

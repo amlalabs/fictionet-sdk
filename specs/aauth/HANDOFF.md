@@ -20,6 +20,8 @@ The modeled execution path leaves response-release approval (R3 §10.4), authori
 | `jwt_check_exact` | The common JWT checker succeeds exactly for the selected type, metadata name, algorithm, authenticated envelope and issuer, with strict expiry and the applicable lifetime cap. |
 | `challenge_copies_presented_context` | Resource challenges copy the presented PS, subject, mission digest, tenant and token identifier, and use the signing key's thumbprint. |
 | `grant_expiry_never_outlives_either`, `saturated_expiry_respects_duration` | Issued grant expiry is at most either input expiry. Saturating machine time arithmetic is bounded by the mathematical issuance time plus duration. |
+| `issue_auth_refines_claims` | An issued token binds the approved identity, agent key, resource audience, requested scope and account. Its claims expire within one hour and no later than either input expiry. The emitted audit derives from the challenge and the authenticated agent. |
+| `poll_approval_refines_issuance`, `person_poll_issuance_refines` | Successful deferred issuance requires a stored approval for the same agent, a live unrevoked challenge, and the singleton grant of the approved operation. The issuance removes the pending row. |
 | `complete_refines_approved_execution` | Execution from a pending proposal requires the stored reference, identity, key, account, expiry, scope and operation binding. For 401, it checks the actual parameters against the approved proposal. The parent must be unrevoked, the proposal live and the grant unused. |
 | `held_poll_execution_refines` | A fresh result through the public 202 poll entry point requires an authenticated auth token and a live stored proposal selected by the pending location. The value comes from the held call and the post-state marks the grant used. |
 | `retried_call_execution_refines` | With a verified per-call token, a fresh result at the public 401 retry entry point requires a live matching proposal. The value comes from the actual call, with parameters checked against that proposal. The post-state marks the grant used. |
@@ -43,11 +45,12 @@ The modeled execution path leaves response-release approval (R3 §10.4), authori
 - `resource_rejects_revoked_grant` handles a signed revocation and refuses the grant at the resource. `person_server_rejects_revoked_agent` refuses an issuance request after an authenticated agent-provider revocation. `retry_rejects_different_parameters` refuses a 401 retry whose actual parameters have changed.
 - `retry_checks_the_approved_proposal` completes a 401 approval with a digest-valued proposal, accepts the original input and rejects a retry that the fixture's inline equality would accept.
 - `expired_pending_url_retires` returns the terminal timeout on the first late 202 poll and gone on the next poll.
+- `expired_challenge_gets_token_endpoint_error` distinguishes a resource challenge that expired at initial presentation or during consent from a malformed challenge.
 
 The synthetic test adapter binds snapshot fields using ordinary equality. Its proofs make no cryptographic claim. See [Ambiguities.lean](AAuth/Ambiguities.lean) for the other concrete distinguishing proofs, including the 40-character R3 sample digest, and the generic conditional theorem that distinguishes digest equality from exact document identity.
 
 ## Remaining verification boundaries
 
-1. The refinement theorems cover the JWT checker, approval completion kernel and both public per-call completion entry points. The role-exchange witnesses exercise both completions. A protocol-wide refinement theorem over every finite exchange is open.
+1. The refinement theorems cover the JWT checker, issued auth-token claims, approved PS polls, and both public per-call completion entry points. A protocol-wide refinement theorem connecting issuance and execution throughout every finite exchange is open.
 2. The work proofs meter the list primitives. `charged_step_bound` bounds the scheduler's budget annotation. A theorem summing the scans actually taken by each complete role transition is open, as are byte and callback costs. The memory proof likewise counts table rows and abstract retained handles.
 3. Parsed-value adapters must establish valid envelope and request bindings, authenticated consent, correctly matched signed fetch responses, and fresh unguessable pending URLs. The abstract stamp does not enforce historic pending URL non-reuse or issuer-wide `jti` allocation.
