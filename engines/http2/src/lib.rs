@@ -968,21 +968,29 @@ impl<B> Http2<B> {
 
     /// RFC 9113 section 8.5: the CONNECT target answered
     /// (`tunnelConnected`). Only a stored record can have asked.
+    /// The change adds no work and keeps the record stored, so it fits
+    /// exactly when the state before it does; a refusal changes nothing.
     fn tunnel_connected(&mut self, id: u32) -> bool {
-        match self.streams.find(id) {
-            Place::At(at) => {
-                let asked = self.streams.record(self.streams.slot(at)).connect_requested;
-                let due =
-                    self.failure.is_none() & self.role.server() & asked & !self.transport_closed;
-                if due {
-                    let slot = self.edit(at);
-                    self.streams.record_mut(slot).connect_ready = true;
-                    self.streams.finish(at, slot);
-                }
-            }
-            Place::Before(_) => {}
+        if !self.fits(self.output_work(), self.queued_bytes) {
+            return false;
         }
-        self.fits(self.output_work(), self.queued_bytes)
+        self.mark_connected(id);
+        true
+    }
+
+    /// `tunnelConnected` on the record of `id`, when it asked for CONNECT.
+    fn mark_connected(&mut self, id: u32) {
+        let at = match self.streams.find(id) {
+            Place::At(at) => at,
+            Place::Before(_) => return,
+        };
+        let asked = self.streams.record(self.streams.slot(at)).connect_requested;
+        let due = self.failure.is_none() & self.role.server() & asked & !self.transport_closed;
+        if due {
+            let slot = self.edit(at);
+            self.streams.record_mut(slot).connect_ready = true;
+            self.streams.finish(at, slot);
+        }
     }
 
     /// RFC 9113 sections 5.1 and 5.1.1 (`sweep`): erase every record that
