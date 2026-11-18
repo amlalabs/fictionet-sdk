@@ -29,9 +29,12 @@ exactly: the same estimate, and the RTO equal up to core's clock limit
 the RTO to three seconds when data starts after a lost SYN
 (`finishHandshake`, RFC 6298 rule 5.7); the engine does it with core's
 `begin_data` on `short_syn_timeout`, which `RttRel` ties to
-`synRetransmitted` while the handshake is still open. `sample_rtt_rel`
-proves the sample case: one observation keeps `RttRel` with the spec's
-`sampleRtt`.
+`synRetransmitted` while the handshake is still open. The three cases the
+plan's risk 4 names are proved, each exact on both sides:
+`sample_rtt_rel` (one observation is the spec's `sampleRtt`),
+`backoff_rel` (core's `expire` is `poll`'s `boundRto` of twice the RTO,
+with the lost-SYN flag), and `handshake_rel` (core's `begin_data` is
+`finishHandshake`'s three-second floor).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -146,6 +149,89 @@ theorem sample_rtt_rel {r : rtt.Tcp} {cfg : rtt.TcpConfig} {ceiling : Option U64
   · rw [hshort]; exact rel.shortSyn
   · rw [hshort]; exact rel.synPending
 
+
+/-- RFC 6298 section 5.5: a retransmission timeout keeps `RttRel`, with the
+spec's back-off (`poll`: `boundRto` of twice the RTO, and
+`synRetransmitted` set when the head is a SYN). The engine's `timeout`
+calls `expire` with the head's SYN flag. -/
+theorem backoff_rel {r : rtt.Tcp} {cfg : rtt.TcpConfig} {ceiling : Option U64}
+    {a : TcpSpec.Rtt} {syn : Bool} {st : TcpSpec.State}
+    (rel : RttRel r cfg ceiling a syn st) (headSyn : Bool) :
+    ∃ r', rtt.Tcp.expire cfg r headSyn = ok r' ∧
+      RttRel r' cfg ceiling { a with rto := TcpSpec.boundRto a (2 * a.rto) } (syn || headSyn) st := by
+  obtain ⟨r', hr, hv⟩ := TableProofs.ok_of_spec
+    (RttProofs.tcp_expire_spec cfg r headSyn rel.valid rel.bounded)
+  have bounded' : (RttProofs.tcp r').Bounded := by
+    rw [hv]; exact RttSpec.FiniteTcp.expire_bounded _ _ _ rel.bounded
+  rw [RttFacts.expire_eq] at hv
+  have hest : r'.estimate.map RttProofs.estimate = r.estimate.map RttProofs.estimate :=
+    congrArg RttSpec.FiniteTcp.State.estimate hv
+  have hrto := congrArg RttSpec.FiniteTcp.State.rto hv
+  have hshort : r'.short_syn_timeout = (r.short_syn_timeout || headSyn) :=
+    congrArg RttSpec.FiniteTcp.State.shortSynTimeout hv
+  simp only [RttProofs.tcp, RttProofs.config] at hrto
+  refine ⟨r', hr, ⟨rel.valid, bounded', ?_, ?_, rel.granularity, rel.minimum, rel.maximum,
+    rel.ceiling, ?_, ?_⟩⟩
+  · rw [hest, rel.estimate]
+  · rw [hrto]
+    have hr := rel.rto
+    have hmin := rel.minimum
+    have hmax := rel.maximum
+    simp only [TcpSpec.boundRto, RttSpec.clockLimit] at hr ⊢
+    cases hm : cfg.maximum <;> cases hc : a.ceiling <;>
+      simp only [hm, hc, Option.map_none, Option.map_some, reduceCtorEq,
+        Option.some.injEq] at hmax ⊢
+    · rw [hr, hmin]; omega
+    · rw [hr, hmin, hmax]; omega
+  · rw [hshort]
+    intro h
+    cases headSyn with
+    | true => simp
+    | false => simp only [Bool.or_false] at h ⊢; exact rel.shortSyn h
+  · rw [hshort]
+    intro h hst
+    cases headSyn with
+    | true => simp
+    | false => simp only [Bool.or_false] at h ⊢; exact rel.synPending h hst
+
+/-- RFC 6298 rule 5.7: the end of the handshake keeps `RttRel` with the
+spec's `finishHandshake`. After a lost SYN the engine's `finish_handshake`
+calls `begin_data`, which raises the RTO to three seconds as the spec does;
+otherwise it leaves the estimator alone. `st'` is the state after the
+handshake. -/
+theorem handshake_rel {r : rtt.Tcp} {cfg : rtt.TcpConfig} {ceiling : Option U64}
+    {a : TcpSpec.Rtt} {syn : Bool} {st st' : TcpSpec.State}
+    (rel : RttRel r cfg ceiling a syn st) (opening : st = .synSent ∨ st = .synReceived)
+    (opened : ¬ (st' = .synSent ∨ st' = .synReceived)) :
+    if syn then ∃ r', rtt.Tcp.begin_data r = ok r' ∧
+        RttRel r' cfg ceiling { a with rto := max 3000 a.rto } syn st'
+      else RttRel r cfg ceiling a syn st' := by
+  cases syn with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact ⟨rel.valid, rel.bounded, rel.estimate, rel.rto, rel.granularity, rel.minimum,
+      rel.maximum, rel.ceiling, rel.shortSyn, fun h => absurd h (by simp)⟩
+  | true =>
+    simp only [↓reduceIte]
+    have short : r.short_syn_timeout = true := rel.synPending rfl opening
+    obtain ⟨r', hr, hv⟩ := TableProofs.ok_of_spec (RttProofs.tcp_begin_data_spec r)
+    have bounded' : (RttProofs.tcp r').Bounded := by
+      rw [hv]; exact RttSpec.FiniteTcp.beginData_bounded _ rel.bounded
+    have hest : r'.estimate.map RttProofs.estimate = r.estimate.map RttProofs.estimate :=
+      congrArg RttSpec.FiniteTcp.State.estimate hv
+    have hrto := congrArg RttSpec.FiniteTcp.State.rto hv
+    have hshort : r'.short_syn_timeout = false :=
+      congrArg RttSpec.FiniteTcp.State.shortSynTimeout hv
+    simp only [RttProofs.tcp, RttSpec.FiniteTcp.beginData, short, ↓reduceIte] at hrto
+    refine ⟨r', hr, ⟨rel.valid, bounded', ?_, ?_, rel.granularity, rel.minimum, rel.maximum,
+      rel.ceiling, ?_, ?_⟩⟩
+    · rw [hest, rel.estimate]
+    · rw [hrto, rel.rto]
+      simp only [RttSpec.clockLimit]
+      omega
+    · intro _; rfl
+    · intro _ h; exact absurd h opened
+
 /-- Every number and flag of `control.Tcb`, one line per field, against the
 spec's `Tcb`. -/
 structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
@@ -259,5 +345,7 @@ structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
 
 #print axioms stored_due
 #print axioms sample_rtt_rel
+#print axioms backoff_rel
+#print axioms handshake_rel
 
 end TcpEngineRefines
