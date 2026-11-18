@@ -2609,14 +2609,19 @@ inductive EngineStep (src : IssSource) : Engine → Input → Observation → En
 
 /-- RFC 9293 section 3.10: a public execution begins with fresh protocol
     state and empty output queues. Every later state is produced by the
-    public transition relation, including all intermediate timer work. -/
+    public transition relation, including all intermediate timer work.
+    Fresh state includes the saved TIME-WAIT TCB of `enqueue`: none is
+    saved. A reset or duplicate SYN in SYN-RECEIVED restores a saved TCB
+    (RFC 9293 section 3.6), so one supplied at the start would be protocol
+    state that no transition produced. -/
 structure Run (src : IssSource) where
   pathService : PathMtuService
   state : Nat → Engine
   input : Nat → Input
   observation : Nat → Observation
   initial : (∃ config recovery, (state 0).tcb = TcpSpec.initial config recovery) ∧
-    ValidConfig (state 0).tcb ∧ (state 0).ipQueue = [] ∧ (state 0).userQueue = []
+    ValidConfig (state 0).tcb ∧ (state 0).ipQueue = [] ∧ (state 0).userQueue = [] ∧
+    (state 0).previousTimeWait = none
   follows : ∀ n, EngineStep src (state n) (input n) (observation n) (state (n + 1))
 
 /-- RFC 7323 section 5.7: TCP applies every actual discovery result before
