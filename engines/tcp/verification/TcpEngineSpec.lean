@@ -443,11 +443,168 @@ def sampleRtt (r : Rtt) (sample : Tick) : Rtt :=
   let estimate := RttSpec.Precision.update r.estimate sample
   { r with estimate := some estimate, rto := RttSpec.Precision.timeout r.settings estimate }
 
+/-- `omega` over `Tick` terms: unfold the abbreviation first. -/
+local macro "tomega" : tactic => `(tactic| ((try simp only [Tick] at *) <;> omega))
+
+/-- The earlier definition of `retryDuration`: one call per retry, each
+adding the RTO and doubling it within `boundRto`. `retryDuration_eq_old`
+proves `retryDuration` equal to it for every input. -/
+private def retryDurationRecursive (r : Rtt) : Nat → Tick
+  | 0 => 0
+  | n + 1 => r.rto + retryDurationRecursive { r with rto := boundRto r (2 * r.rto) } n
+
 /-- RFC 9293 section 3.8.3 and RFC 6298 section 5.5: elapsed milliseconds
-for a retry count under the successive timeout backoffs. -/
+for a retry count under the successive timeout backoffs. The value is the
+sum of one RTO per retry, each double the last within `boundRto`, as in
+`retryDurationRecursive` (equal by `retryDuration_eq_old`). The recursion
+stops once the backoff no longer changes the RTO (the ceiling is reached),
+or, with no ceiling, once every later RTO is exactly double the last, where
+the sum is geometric. Then the work does not grow with the retry count
+(`retryDurationWork_le`). This is a change to the engine spec for the work
+bound, not to the protocol: the R1 and R2 thresholds of RFC 1122 section
+4.2.3.5 (RFC 9293 section 3.8.3) mean what they meant before. -/
 def retryDuration (r : Rtt) : Nat → Tick
   | 0 => 0
-  | n + 1 => r.rto + retryDuration { r with rto := boundRto r (2 * r.rto) } n
+  | n + 1 =>
+    if boundRto r (2 * r.rto) = r.rto then (n + 1) * r.rto
+    else if r.ceiling = none ∧ 500 ≤ r.rto then r.rto * (2 ^ (n + 1) - 1)
+    else r.rto + retryDuration { r with rto := boundRto r (2 * r.rto) } n
+
+/-- The calls `retryDuration` makes, one unit each. Arithmetic on `Nat`
+counts as one unit, as everywhere in the work model. -/
+def retryDurationWork (r : Rtt) : Nat → Nat
+  | 0 => 1
+  | n + 1 =>
+    if boundRto r (2 * r.rto) = r.rto then 1
+    else if r.ceiling = none ∧ 500 ≤ r.rto then 1
+    else 1 + retryDurationWork { r with rto := boundRto r (2 * r.rto) } n
+
+theorem boundRto_rto (r : Rtt) (y x : Tick) : boundRto { r with rto := y } x = boundRto r x := rfl
+
+theorem boundRto_none {r : Rtt} (h : r.ceiling = none) (x : Tick) : boundRto r x = max 1000 x := by
+  simp [boundRto, h]
+
+theorem boundRto_some {r : Rtt} {cap : Tick} (h : r.ceiling = some cap) (x : Tick) :
+    boundRto r x = min (max 60000 cap) (max 1000 x) := by
+  simp [boundRto, h]
+
+theorem retryDurationRecursive_fixed (r : Rtt) (fixed : boundRto r (2 * r.rto) = r.rto) (n : Nat) :
+    retryDurationRecursive r n = n * r.rto := by
+  induction n with
+  | zero => simp [retryDurationRecursive]
+  | succ n ih =>
+    have e : ({ r with rto := boundRto r (2 * r.rto) } : Rtt) = r := by rw [fixed]
+    show r.rto + retryDurationRecursive { r with rto := boundRto r (2 * r.rto) } n = (n + 1) * r.rto
+    rw [e, ih, Nat.succ_mul, Nat.add_comm]
+
+theorem retryDurationRecursive_doubling (n : Nat) : ∀ (r : Rtt), r.ceiling = none → 500 ≤ r.rto →
+    retryDurationRecursive r n = r.rto * (2 ^ n - 1) := by
+  induction n with
+  | zero => intro r _ _; simp [retryDurationRecursive]
+  | succ n ih =>
+    intro r none half
+    have b : boundRto r (2 * r.rto) = 2 * r.rto := by
+      rw [boundRto_none none]; tomega
+    show r.rto + retryDurationRecursive { r with rto := boundRto r (2 * r.rto) } n = r.rto * (2 ^ (n + 1) - 1)
+    rw [b, ih { r with rto := 2 * r.rto } none (by show 500 ≤ 2 * r.rto; tomega)]
+    show r.rto + 2 * r.rto * (2 ^ n - 1) = r.rto * (2 ^ (n + 1) - 1)
+    obtain ⟨q, hq⟩ : ∃ q, 2 ^ n = q + 1 := ⟨2 ^ n - 1, by have := Nat.one_le_two_pow (n := n); tomega⟩
+    have h2 : 2 ^ (n + 1) - 1 = 2 * q + 1 := by rw [Nat.pow_succ, hq]; tomega
+    rw [h2, hq, Nat.add_sub_cancel, Nat.mul_add, Nat.mul_one, Nat.mul_assoc, Nat.mul_left_comm]
+    tomega
+
+theorem retryDuration_eq_old (n : Nat) : ∀ (r : Rtt), retryDuration r n = retryDurationRecursive r n := by
+  induction n with
+  | zero => intro r; rfl
+  | succ n ih =>
+    intro r
+    unfold retryDuration
+    split
+    · rename_i fixed; rw [retryDurationRecursive_fixed r fixed]
+    · split
+      · rename_i h; rw [retryDurationRecursive_doubling _ r h.1 h.2]
+      · rw [ih]; rfl
+
+/-- With a ceiling: from an RTO of at least 1000 and a ceiling within
+    `2 ^ j` times it, at most `j + 2` calls. -/
+theorem retryDurationWork_capped (cap : Tick) (n : Nat) : ∀ (r : Rtt) (j : Nat), r.ceiling = some cap →
+    1000 ≤ r.rto → max 60000 cap ≤ 2 ^ j * r.rto → retryDurationWork r n ≤ j + 2 := by
+  induction n with
+  | zero => intro r j _ _ _; simp [retryDurationWork]
+  | succ n ih =>
+    intro r j hc low within
+    unfold retryDurationWork
+    split
+    · tomega
+    · rename_i moving
+      split
+      · tomega
+      · rw [boundRto_some hc] at moving ⊢
+        by_cases over : max 60000 cap ≤ 2 * r.rto
+        · -- the next RTO is the ceiling, which is fixed
+          have e : min (max 60000 cap) (max 1000 (2 * r.rto)) = max 60000 cap := by tomega
+          rw [e]
+          cases n with
+          | zero => simp [retryDurationWork]
+          | succ m =>
+            have fix : boundRto { r with rto := max 60000 cap } (2 * max 60000 cap) =
+                max 60000 cap := by
+              rw [boundRto_rto, boundRto_some hc]; tomega
+            unfold retryDurationWork
+            simp only [fix, ↓reduceIte]
+            tomega
+        · have e : min (max 60000 cap) (max 1000 (2 * r.rto)) = 2 * r.rto := by tomega
+          rw [e]
+          cases j with
+          | zero => rw [Nat.pow_zero, Nat.one_mul] at within; tomega
+          | succ j =>
+            have := ih { r with rto := 2 * r.rto } j hc (by show 1000 ≤ 2 * r.rto; tomega)
+              (by show max 60000 cap ≤ 2 ^ j * (2 * r.rto)
+                  rw [Nat.pow_succ, Nat.mul_assoc] at within
+                  exact within)
+            tomega
+
+/-- The work bound. With a ceiling `cap`, at most
+    `log2 (max 60000 cap / 1000) + 4` calls: 1000 is the least RTO and
+    `max 60000 cap` the largest (`boundRto`), so the RTO reaches the ceiling
+    after at most `log2 (max 60000 cap / 1000) + 1` doublings, plus a first
+    call that may raise it to 1000, one that may lower it to the ceiling, and
+    the call that stops. Without a ceiling, at most 2. -/
+theorem retryDurationWork_le (r : Rtt) (n : Nat) :
+    retryDurationWork r n ≤ (match r.ceiling with
+      | none => 2
+      | some cap => Nat.log2 (max 60000 cap / 1000) + 4) := by
+  cases n with
+  | zero => cases r.ceiling <;> simp [retryDurationWork]
+  | succ n =>
+    unfold retryDurationWork
+    split
+    · split <;> tomega
+    · split
+      · split <;> tomega
+      · rename_i _ notDoubling
+        cases hc : r.ceiling with
+        | none =>
+          have b : boundRto r (2 * r.rto) = 1000 := by
+            rw [boundRto_none hc]; rw [hc] at notDoubling; simp at notDoubling; tomega
+          rw [b]
+          cases n with
+          | zero => simp [retryDurationWork]
+          | succ m =>
+            simp [retryDurationWork, boundRto]
+        | some cap =>
+          simp only
+          have low : 1000 ≤ boundRto r (2 * r.rto) := by rw [boundRto_some hc]; tomega
+          have lt := Nat.lt_pow_succ_log_self (b := 2) (by decide) (max 60000 cap / 1000)
+          rw [← Nat.log2_eq_log_two] at lt
+          have within : max 60000 cap ≤ 2 ^ (Nat.log2 (max 60000 cap / 1000) + 1) *
+              boundRto r (2 * r.rto) := by
+            have m2 := Nat.mul_le_mul_left (2 ^ (Nat.log2 (max 60000 cap / 1000) + 1)) low
+            rw [Nat.pow_succ] at lt m2 ⊢
+            tomega
+          have := retryDurationWork_capped cap n { r with rto := boundRto r (2 * r.rto) } _ hc low within
+          rw [hc] at this
+          tomega
 
 /-- RFC 7323 section 2.3: the largest window a peer can advertise, 65535 shifted by 14. -/
 def largestWindow : Nat := 65535 * 2 ^ 14
