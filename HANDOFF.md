@@ -1,8 +1,37 @@
-# engine-ssh handoff (2026-11-18, end of round 16; "round 8" of the 2026-11-18 chain)
+# engine-ssh handoff (2026-11-18, end of round 17; "round 9" of the 2026-11-18 chain)
 
 Branch rebuild/engine-ssh. Work follows crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable,
 2026-11-18) in its order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch
 of the same name (2026-11-15) is kept as rebuild/engine-ssh-20261115.
+
+## Done in round 17
+Main did not move (64c137f81d, already merged). No Rust or spec change. Three more inputs have
+a two-sided step theorem (brief step 3); axioms propext, Classical.choice, Quot.sound:
+- 3ee9c95f20, SshRefines/Global.lean: `globalRequest_refines` (`valid`, `Rel`, `Laws`), with
+  `pending_global_replies_spec` (both counting loops are `SshSpec.pendingGlobalReplies`).
+  New `Wf` field `disjoint`: no channel and no pending open share a number (RFC 4254 5.1);
+  `Wf.written`, `Wf.rewritten`, `Wf.replaced`, `Wf.removed` and `new_builds` re-establish it
+  (`disjoint_set`).
+- 9044855876, SshRefines/Open.lean: `answerOpen_refines` (`valid`, `Rel`, `Laws`), the first
+  proved step that creates a channel. The open leaves its slab (filter by number =
+  `eraseIdx`), the channel is built from `channel_storage` (spare pool or new rings,
+  `channel_storage_spec`, `new_channel_spec`, `fresh_view` = `SshSpec.newChannel`) and inserted
+  at the freed number (`insert_spec`; free by `Wf.disjoint`, room by `nodup_room`). The new
+  state keeps every `Wf` field, `channelRings` and `channelKeys` of the new channel included.
+  Slab lemmas: `own_of_keys`, `keys_of_own`, `own_eraseIdx`, `key_inside`,
+  `slot_of_mem_openings`.
+- e57b6760e8 (statement change, for the next Fable check): `Laws.fakeX11Cookie` no longer
+  has a `Fits` premise; `World.Supported` gained `fakeX11Cookie : ∀ i, (c.crypto.fakeX11Cookie
+  c.connection i).length ≤ Usize.max` (decision 1: configuration values fit in memory),
+  proved for the example configuration (`config_supported`) and used by `laws_worldOf`. Why:
+  the Rust computes the cookie of an X11 request before its send check, so the law must
+  answer every draw, as `Laws.offer` does. The theorems now assume a world that returns every
+  cookie of the configuration; `worldOf c` does so exactly when `Supported c`.
+- e845e1d41d, SshRefines/Request.lean: `channelRequest_refines` (`valid`, `Rel`, `Laws`,
+  `DrawFits`): `request_peer_spec` (= `outgoingRequestAllowed` and `confirmed`,
+  `outgoingRequestAllowed_eq`), `is_notice_spec`, `is_program_spec`, `is_session_spec`,
+  `requestValue_view` (= `SshSpec.localRequestValue`); both the X11 path (notice, draw index)
+  and the others.
 
 ## Done in round 16
 Main did not move (64c137f81d). No Rust or spec change; Lean only. Fable check of round 15:
@@ -75,6 +104,20 @@ Round 12's list: 1-3 fixed (3291eb5d5b, 6a2ec9827f). OPEN:
 Round 13's list: fixed (462b7f51ba, bc4b4f6830). Round 14's list: fixed (330d400a9a).
 Round 15's list (check of the round 14 range): 1, 2, 3 fixed in 78dc4e1387 (above).
 Check of round 15 (before round 16): no findings.
+Check of round 16 (before round 17), one finding, a witness finding, not statement-level:
+- 1 (no witness for the channel-holding branch of sendData, deliverEof, read, programExit,
+  closeChannel, closeAfterExit, retire): OPEN. Part done: `answerOpen_refines` (9044855876)
+  shows, from every related state, that a channel the Rust creates meets `Wf.channelRings`
+  (buffer slots = `buffer_limit`, request slots = `request_limit`) and `Wf.channelKeys`, which
+  the finding listed as unconfirmed. The channel run itself closes with brief steps 5 and 6
+  (receive, process: the peer's CHANNEL_OPEN and CHANNEL_DATA) under "Witness runs, the
+  channel run": open a session, receive CHANNEL_DATA, read a strict prefix then the rest, EOF
+  and deliverEof, programExit, closeAfterExit, receive CLOSE, retire. The interim lemma (an
+  engine state with a buffered channel and `Rel` to a reachable spec state) was not built: `Rel`
+  carries `reach`, the cheapest reachable spec state with a channel is
+  `SshSatisfiable.Session.s37` (after key exchange and authentication), and an engine state
+  whose view is exactly that needs an inverse of `view` for every field; that work is thrown
+  away once the channel run exists.
 
 ## Verdicts on review findings
 - SSH-1, SSH-2, SSH-3 (Astra): confirmed and fixed in round 6 (e9e8bbf7a7); round 7 narrowed
@@ -120,7 +163,22 @@ Check of round 15 (before round 16): no findings.
 - Lints: rebuild/lints is not in main (checked this round); nothing to do yet.
 - channelLimit reconciliation (check5): one definition, `Config.channelLimit`, with this
   lane's `channelRoom` and `TableBounds` (done in round 13's merge; unchanged).
-- Every finding in reviews-62b/findings/rebuild-engine-ssh.md has a verdict above.
+- Every finding in reviews-62b/findings/rebuild-engine-ssh.md has a verdict above (checked
+  again in round 17: the file has no section newer than the 14:41 hourly review).
+- SSH-S1 progress (round 17): slab insert at a freed number lifted to the view
+  (`answerOpen_refines`); Ordered and Ring `push_front` still not done.
+
+## Checks at e845e1d41d (round 17)
+- Rust unchanged. cargo test, clippy -D warnings, fmt and `cargo xtask aeneas --check`: pass.
+- `lake build --wfail` of the whole package: 4338 jobs, pass. `#print axioms` of
+  `globalRequest_refines`, `pending_global_replies_spec`, `answerOpen_refines`,
+  `channelRequest_refines`: propext, Classical.choice, Quot.sound only.
+- No spec file changed; specs/endtoend imports no SshRefines file.
+- Gate (gate.sh, local, private Aeneas of this worktree, at e845e1d41d): FAILED in
+  infrastructure before building anything, as in rounds 13 to 16: "Lake did not complete its
+  protocol; Lake failed", startup.log (engine-ssh-target/lake-workspaces/e05d9acda1ebe5dc) is
+  empty. Record verify-runs/1795045770099313453.json names this worktree's private Aeneas
+  (engine-ssh/gate-aeneas). Needs the coordinator.
 
 ## Checks at 46f0e33b6a
 - Rust: only a doc comment changed. cargo test, clippy -D warnings, fmt, `cargo xtask aeneas`
@@ -152,12 +210,13 @@ Check of round 15 (before round 16): no findings.
   Needs the coordinator.
 
 ## Spec inputs (33)
-- Rust and a two-sided step theorem (23): identify, preamble, peerIdentification,
+- Rust and a two-sided step theorem (26): identify, preamble, peerIdentification,
   invalidIdentification, transportError, transportLost, disconnect, transmitted, rekey, tick,
   sendGeneric, banner, drainTransport, drainNotice, endOutput, grantWindow, sendData,
-  deliverEof, read, programExit, closeChannel, closeAfterExit, retire.
-- Rust only (10): receive, process, flushTransport, flushService, answerOpen, answerGlobal,
-  answerRequest, openLocal, globalRequest, channelRequest.
+  deliverEof, read, programExit, closeChannel, closeAfterExit, retire, globalRequest,
+  answerOpen, channelRequest.
+- Rust only (7): receive, process, flushTransport, flushService, answerGlobal, answerRequest,
+  openLocal.
 - Neither: none.
 
 ## Next, in the brief's order
@@ -165,34 +224,44 @@ Check of round 15 (before round 16): no findings.
    `Fits` premises of `Laws` are discharged in the step proofs (the hash is 20 octets by
    `Config.Valid`; a host key, signature or KEXINIT payload needs a machine-limit run
    hypothesis of decision 1 beside `TickFits`/`ReportFits`/`DrawFits`, or a `Supported`
-   field when it is a configuration constant). The `Laws.part` range is shown at each caller
-   (done for step.rs read, `read_refines`; connection.rs:563 and step.rs split_data remain).
+   field when the configuration computes it, as round 17 did for the fake X11 cookie). The
+   `Laws.part` range is shown at each caller (done for step.rs read, `read_refines`;
+   connection.rs:563 and step.rs split_data remain).
 2. Shared layer leftovers: Ring `push_front_spec` (flushService's split); Ordered `push`,
-   `get`, `get_mut`, `remove` (forwards: globalRequest, answerGlobal); the
-   `spare.len + channels.len ≤ channel_limit` bound in `Wf` (only needed if a proof needs a
-   recycle push to succeed; `recycle_spec` covers both branches, so retire did not); push
-   lemmas per fixed ring from the spec's reachable bound (as `Rel.room`, Bounds.lean:30).
-3. Commands left, cheapest first: globalRequest, channelRequest (`request_peer`,
-   `localRequestValue`, X11 draws: `DrawsAt`), openLocal (`insert_spec`, `allocate_spec`
-   against `Admission.firstFree`), answerGlobal, answerRequest
-   (`put_channel_view_requests`), answerOpen (spare pool, `remove_spec`/`insert_spec`).
-   Pattern: Data.lean's sendData (application command) and deliverEof (`taken`/`not_taken`):
-   `no` lemma by `generalize hi : input = i`; `generalize hs : slotItem ..` before `cases`;
-   `chId ▸ st`. Lessons: a `match` on an `Option` argument in the translation is not
-   rewritten by a lemma stating the same `match` (matchers differ): `cases` the argument
-   inside the `by` that unfolds the step; `first | (simp [..]; done) | exact absurd ..` when
-   an alternative can fail to elaborate; struct-instance updates of `Wf` with a `spare` field
-   need one field per line and no trailing commas.
+   `get`, `get_mut`, `remove` (forwards: answerGlobal; `outgoing_open_allowed`'s loop over
+   local forwards for openLocal); the `spare.len + channels.len ≤ channel_limit` bound in `Wf`
+   (only needed if a proof needs a recycle push to succeed); push lemmas per fixed ring from
+   the spec's reachable bound (as `Rel.room`, Bounds.lean:30).
+3. Commands left: openLocal (`allocate` loop against `Admission.firstFree`,
+   `outgoing_open_allowed` (Ordered get, `listener_matches`), `x11_grant` loop, `channel_at`,
+   openings `insert_spec` at the allocated number: free in both slabs, keep `Wf.disjoint`),
+   answerRequest (requests_in pop through `get_mut`, `request_allowed_at` against
+   `SshSpec.requestAllowed`, `apply_request` against `SshSpec.applyRequest` including the
+   terminal notice, `put_channel_view_requests`), answerGlobal (global_in pop, `forward_result`
+   against `SshSpec.forwardResult`, Ordered push/remove). Pattern: Open.lean (slab insert and
+   remove, `Wf` rebuilt field by field), Request.lean (a `pre` equation of the translated body
+   after the guards, proved by `cases request <;> cases reply <;> simp`, then
+   `simp only [step.Ssh.step]; rw [pre, sd]` before the last `simp`). Lessons from round 17:
+   `simp` with many large hypotheses in context (`simp_all`, `split at hs <;> simp_all`)
+   times out: `clear` the big ones first; `simp` normalizes `p ≥ limit` to the `.val` order,
+   so pass `.val` facts; a record update `{ s with closed := false, .. }` from `simp [hc]` no
+   longer matches a lemma about `{ s with .. }`: state the lemma at the `closed := false`
+   record; `rw` does not close a goal that is only `rfl` up to unfolding `view`: add `rfl`.
 4. Transport: `sent_effects_spec`, `flushTransport_refines`, `flushService_refines` (taken
    side and `outputFailure` now; refusal side after decision 1 / decision 7 option B), then
    receive. Process after that. Then closing (brief step 7), then the adapter (E2E-4).
-5. Open finding items: the rekey-due tick witness, the run_example extensions and the
-   transmitted and banner witnesses, E2E-4, W-4.
-6. Waits on the owner: RFC 4254 erratum 3878 (SSH-D1).
+5. Open finding items: Fable check of round 16 finding 1 (the channel run, see above); the
+   rekey-due tick witness; the run_example extensions and the transmitted and banner
+   witnesses; E2E-4; W-4; the rest of SSH-H1 (14:41: `read_most` derived from the Rust
+   transition, the two-read witness).
+6. Waits on the owner: RFC 4254 erratum 3878 (SSH-D1); the refusal side of flushService
+   (decisions 1 and 7); decision 2 for the closing step.
 7. specs/endtoend should state that composed connections have different
    `Config.connection` (the hypothesis `draws_distinct` leaves to the composition). That
    package belongs to another lane.
-8. Benchmarks unchanged (receive 862, flood 825, send 679 instructions per message).
+8. For the coordinator: the local gate's Lake infrastructure failure (rounds 13 to 17).
+9. Benchmarks unchanged (receive 862, flood 825, send 679 instructions per message).
+
 
 ## Decisions and spec gaps
 - Spec limits for a channel's requestsOut and forwards: none, trusted growth (brief: leave).
