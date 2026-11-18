@@ -3,7 +3,7 @@ use fictionet_engine_tls::control::{
     Connection, FramedRecord, Output, Progress, RecordAdmission, Side,
 };
 use fictionet_engine_tls::handshake::Epoch;
-use fictionet_engine_tls::read::{EarlyReception, Read, ReadKey};
+use fictionet_engine_tls::read::{EarlyReception, OpenedWith, Read, ReadKey, RecordDelivery};
 use fictionet_engine_tls::record::{Aead, AlertRecord, NONCE, Traffic, UsageLimit, WriteKey};
 use fictionet_engine_tls::tickets::Tickets;
 use fictionet_engine_tls::transport::{Effect, ReadState, Session, Transport};
@@ -223,6 +223,140 @@ fn header_endpoint(key: ReadKey<NoCipher>, early: EarlyReception) -> HeaderEndpo
         0,
     )
     .unwrap()
+}
+
+struct KeyTag(u8);
+
+impl Aead for KeyTag {
+    fn expansion(&self) -> usize {
+        1
+    }
+
+    fn seal(&self, _: &[u8; NONCE], wire: &mut [u8], inner: usize) {
+        wire[5 + inner] = self.0;
+    }
+
+    fn open(&self, _: &[u8; NONCE], wire: &mut [u8], inner: usize) -> bool {
+        wire[5 + inner] == self.0
+    }
+}
+
+type ProtectedEndpoint =
+    Transport<Session<Connection<Vec<u8>, Write<KeyTag, Read<KeyTag, ()>>>, (), 0>, Output<u8>, 6>;
+
+fn protected_endpoint(early: EarlyReception, early_key: Option<u8>) -> ProtectedEndpoint {
+    let key = |tag| Traffic::new(KeyTag(tag), [0; NONCE], UsageLimit::SequenceSpace).unwrap();
+    Transport::new(
+        Session {
+            state: Connection {
+                progress: Progress::new(Side::Server),
+                exporters: Default::default(),
+                state: Write {
+                    key: WriteKey::Plaintext,
+                    canceled: false,
+                    state: Read {
+                        key: ReadKey::Protected {
+                            epoch: Epoch::Handshake,
+                            traffic: key(81),
+                        },
+                        early_key: early_key.map(key),
+                        early,
+                        early_skipped_bytes: 0,
+                        early_skip_limit_bytes: 3,
+                        state: (),
+                    },
+                },
+            },
+            tickets: Tickets::new(),
+        },
+        0,
+    )
+    .unwrap()
+}
+
+#[test]
+fn accepted_early_uses_the_handshake_key_only_for_alerts() {
+    let mut tls = protected_endpoint(EarlyReception::Accepted, Some(42));
+    let mut backing = Piece::new(vec![0xfa, 23, 3, 3, 0, 5, 1, 0, 21, 0, 81, 0xfb]);
+    Source::<u8>::skip(&mut backing, 1);
+    backing.truncate(10);
+    let owner = backing.buffer().as_ptr();
+    let RecordDelivery::Ready(ready) = tls.receive_record_for_delivery(backing) else {
+        panic!("the handshake fallback should open the alert");
+    };
+    let (content, payload) = ready.into_content();
+    assert!(matches!(content.opened_with, OpenedWith::HandshakeAlert));
+    assert!(matches!(content.epoch, Epoch::Handshake));
+    assert_eq!(content.kind, 21);
+    assert_eq!(payload.start(), 6);
+    assert_eq!(payload.as_ref(), [1, 0]);
+    assert_eq!(payload.buffer().as_ptr(), owner);
+    assert_eq!(payload.buffer()[0], 0xfa);
+    assert_eq!(payload.buffer()[11], 0xfb);
+    let ReadState::Open(live) = tls.read_state() else {
+        panic!("opening stages the alert before delivery");
+    };
+    let read = &live.state.state.state;
+    let ReadKey::Protected { traffic, .. } = &read.key else {
+        panic!("the regular key is still installed");
+    };
+    assert_eq!(traffic.next_sequence(), Some(0));
+    assert_eq!(read.early_key.as_ref().unwrap().next_sequence(), Some(0));
+
+    let application = Piece::new(vec![23, 3, 3, 0, 3, 7, 23, 42]);
+    let RecordDelivery::Ready(ready) = tls.receive_record_for_delivery(application) else {
+        panic!("the early key should open the application data");
+    };
+    assert!(matches!(ready.content.opened_with, OpenedWith::Early));
+    assert_eq!(ready.into_content().1.as_ref(), [7]);
+
+    let wrong_kind = Piece::new(vec![23, 3, 3, 0, 3, 7, 23, 81]);
+    assert!(matches!(
+        tls.receive_record_for_delivery(wrong_kind),
+        RecordDelivery::Taken
+    ));
+    assert!(matches!(tls.read_state(), ReadState::Failed));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
+            21, 3, 3, 0, 2, 2, 10
+        ]))))
+    ));
+}
+
+#[test]
+fn rejected_early_trials_spend_only_the_budget_for_failed_authentication() {
+    let mut tls = protected_endpoint(EarlyReception::TrialAfterServerHello, None);
+    for n in 0..6 {
+        assert!(tls.emit(Output::Protocol(n)).is_ok());
+    }
+    let rejected = Piece::new(vec![23, 3, 3, 0, 3, 7, 23, 42]);
+    assert!(matches!(
+        tls.receive_record_for_delivery(rejected),
+        RecordDelivery::Taken
+    ));
+    let handshake = Piece::new(vec![23, 3, 3, 0, 3, 7, 22, 81]);
+    let RecordDelivery::Ready(ready) = tls.receive_record_for_delivery(handshake) else {
+        panic!("the handshake key should open the flight even with full output");
+    };
+    assert!(matches!(ready.content.opened_with, OpenedWith::Regular));
+    assert_eq!(ready.into_content().1.as_ref(), [7]);
+    let ReadState::Open(live) = tls.read_state() else {
+        panic!("the failed trial exhausted exactly the skip budget");
+    };
+    assert_eq!(live.state.state.state.early_skipped_bytes, 3);
+    let overflow = Piece::new(vec![23, 3, 3, 0, 1, 42]);
+    assert!(matches!(
+        tls.receive_record_for_delivery(overflow),
+        RecordDelivery::Taken
+    ));
+    assert!(matches!(tls.read_state(), ReadState::Failed));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
+            21, 3, 3, 0, 2, 2, 10
+        ]))))
+    ));
 }
 
 #[test]

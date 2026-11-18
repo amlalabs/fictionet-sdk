@@ -218,13 +218,28 @@ impl<A: Aead> Traffic<A> {
         if header.kind != 23 {
             return Err(ProtectError::RecordType);
         }
+        let opened = match self.inspect_ciphertext(wire, header.length) {
+            Ok(opened) => opened,
+            Err(error) => return Err(error),
+        };
+        self.advance();
+        Ok(opened)
+    }
+
+    /// Open an already framed ciphertext without committing a sequence number.
+    /// The entire original range stays available until delivery can commit.
+    pub(crate) fn inspect_ciphertext(
+        &self,
+        wire: &mut [u8],
+        fragment_bytes: usize,
+    ) -> Result<Opened, ProtectError> {
         if self.exhausted {
             return Err(ProtectError::SequenceLimit);
         }
-        if header.length < self.expansion {
+        if fragment_bytes < self.expansion {
             return Err(ProtectError::BadMac);
         }
-        let inner = header.length - self.expansion;
+        let inner = fragment_bytes - self.expansion;
         if !self.aead.open(&nonce(&self.iv, self.sequence), wire, inner) {
             return Err(ProtectError::BadMac);
         }
@@ -235,12 +250,10 @@ impl<A: Aead> Traffic<A> {
         if end == HEADER {
             return Err(ProtectError::AllZero);
         }
-        let opened = Opened {
+        Ok(Opened {
             kind: wire[end - 1],
             content: end - 1 - HEADER,
-        };
-        self.advance();
-        Ok(opened)
+        })
     }
 
     /// Same operation on an owned range. Successful opening narrows the

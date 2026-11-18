@@ -12,6 +12,39 @@ variable {A B S P E : Type} {T N : Usize}
 def BeforeHello (cfg : TlsEngine.Config) (c : TlsEngine.State) (r : Tls.TLSPlaintext) : Prop :=
   TlsEngine.Skippable cfg c r ∧ c.serverHello = none
 
+/-- The ciphertext budget accepts exactly the additions that fit the engine
+limit. Exceeding it, including machine overflow, preserves the read state. -/
+theorem spend_budget (rx : Read A S) (width : Usize) (n total limit : Nat)
+    (size : width.val = n) (max : width.val ≤ 16640) (count : rx.early_skipped_bytes.val = total)
+    (budget : rx.early_skip_limit_bytes.val = limit) :
+    ∃ result next, Read.spend_skip_budget rx width = ok (result, next) ∧
+      match result with
+      | .ForDelivery => False
+      | .Skipped => total + n ≤ limit ∧ ∃ amount : U64, amount.val = total + n ∧
+          next = { rx with early_skipped_bytes := amount }
+      | .LimitExceeded => next = rx ∧ limit < total + n := by
+  obtain ⟨bytes64, cast, castValue⟩ := ok_of_spec
+    (UScalar.cast_inBounds_spec .U64 width (by scalar_tac))
+  have widthCast : UScalar.cast .U64 width = bytes64 := by
+    simpa only [lift, Result.ok.injEq] using cast
+  have calculated := U64.checked_add_bv_spec rx.early_skipped_bytes bytes64
+  cases sum : U64.checked_add rx.early_skipped_bytes bytes64 with
+  | none =>
+    have maximum : rx.early_skip_limit_bytes.val ≤ U64.max := by scalar_tac
+    simp only [sum, count, castValue, size] at calculated
+    refine ⟨.LimitExceeded, rx, ?_, rfl, by omega⟩
+    simp [Read.spend_skip_budget, widthCast, lift, sum]
+  | some amount =>
+    simp only [sum, count, castValue, size] at calculated
+    by_cases exceeds : rx.early_skip_limit_bytes.val < amount.val
+    · refine ⟨.LimitExceeded, rx, ?_, rfl, ?_⟩
+      · simp [Read.spend_skip_budget, widthCast, lift, sum, exceeds]
+      · rwa [budget, calculated.2.1] at exceeds
+    · refine ⟨.Skipped, { rx with early_skipped_bytes := amount }, ?_, ?_, amount, calculated.2.1, rfl⟩
+      · simp [Read.spend_skip_budget, widthCast, lift, sum, exceeds]
+      · rw [budget, calculated.2.1] at exceeds
+        exact Nat.le_of_not_gt exceeds
+
 private theorem live_skip (cfg : TlsEngine.Config) (c : TlsEngine.State) (rx : Read A S)
     (rep : ReadProjection cfg rx c) (header : Header) (raw : Tls.TLSPlaintext)
     (typed : raw.ctype = byte header.kind) (size : raw.fragment.length = header.length.val)
@@ -35,28 +68,14 @@ private theorem live_skip (cfg : TlsEngine.Config) (c : TlsEngine.State) (rx : R
     tauto
   by_cases early : rx.early = .SkipBeforeServerHello ∧ header.kind = 23#u8
   · have allowed := canSkip.mp early
-    obtain ⟨width, cast, widthEq⟩ := ok_of_spec
-      (UScalar.cast_inBounds_spec .U64 header.length (by scalar_tac))
-    have widthCast : UScalar.cast .U64 header.length = width := by
-      simpa only [lift, Result.ok.injEq] using cast
-    have calculated := U64.checked_add_bv_spec rx.early_skipped_bytes width
-    cases sum : U64.checked_add rx.early_skipped_bytes width with
-    | none =>
-      have maximum : rx.early_skip_limit_bytes.val ≤ U64.max := by scalar_tac
-      simp only [sum, count, widthEq, ← size] at calculated
-      refine ⟨.LimitExceeded, rx, ?_, rfl, allowed, by omega⟩
-      simp [Read.skip_before_server_hello, early.1, early.2, widthCast, lift, sum]
-    | some amount =>
-      simp only [sum, count, widthEq, ← size] at calculated
-      by_cases exceeds : rx.early_skip_limit_bytes.val < amount.val
-      · refine ⟨.LimitExceeded, rx, ?_, rfl, allowed, ?_⟩
-        · simp [Read.skip_before_server_hello, early.1, early.2, widthCast, lift, sum, exceeds]
-        · rw [limit, calculated.2.1] at exceeds
-          exact exceeds
-      · refine ⟨.Skipped, { rx with early_skipped_bytes := amount }, ?_, allowed, ?_, amount, calculated.2.1, rfl⟩
-        · simp [Read.skip_before_server_hello, early.1, early.2, widthCast, lift, sum, exceeds]
-        · rw [limit, calculated.2.1] at exceeds
-          exact Nat.le_of_not_gt exceeds
+    obtain ⟨result, next, ran, agreed⟩ :=
+      spend_budget rx header.length raw.fragment.length c.earlySkipped cfg.earlySkipLimit size.symm max count limit
+    have runs : Read.skip_before_server_hello rx header = ok (result, next) := by
+      simp [Read.skip_before_server_hello, early.1, early.2, ran]
+    cases result with
+    | ForDelivery => exact agreed.elim
+    | Skipped => exact ⟨.Skipped, next, runs, allowed, agreed⟩
+    | LimitExceeded => exact ⟨.LimitExceeded, next, runs, agreed.1, allowed, agreed.2⟩
   · refine ⟨.ForDelivery, rx, ?_, rfl, fun h => early (canSkip.mpr h)⟩
     cases mode : rx.early with
     | Regular | Accepted | TrialAfterServerHello => simp [Read.skip_before_server_hello, mode]
@@ -184,6 +203,68 @@ theorem receive_before_open_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
           openState, inspected, unchanged, abort]
       · simpa [TlsEngine.erase] using move
 
+/-- After the handshake-key trial fails, charge the complete ciphertext to
+the skip budget. Either keep the live connection with the exact new count,
+or take the fatal step and replace its output. -/
+theorem skip_after_server_hello_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
+    (inst : Aead A) (rep : Related (octets := octets) (rest := rest) (other := other)
+      (cfg := cfg) (rust := rust) (spec := spec))
+    (keep : ∀ prev cache c value, rest prev cache c →
+      rest (countWrite prev value) cache { c with earlySkipped := value.val })
+    (keys : match rust.read with
+      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Failed => True)
+    (wire : Tls.Bytes) (raw : Tls.TLSPlaintext) (decoded : TlsEngine.decodeRecord wire = .ok raw)
+    (width : Usize) (size : width.val = raw.fragment.length)
+    (active : spec.connection.failed = false) (opened : spec.connection.readClosed = false)
+    (reads : TlsEngine.ReadsRecords cfg spec.connection)
+    (skip : TlsEngine.Skippable cfg spec.connection raw)
+    (trial : ∀ info, k.suite spec.connection.suite = some info →
+      k.aeadOpen spec.connection.suite (TlsEngine.keyBytes w k spec.connection spec.connection.read info)
+        (TlsEngine.nonce w k spec.connection spec.connection.read info)
+        (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment = none) :
+    ∃ next target,
+      TransportSessionConnectionBWriteAReadPTOutputN.skip_after_server_hello inst rust width = ok (.Taken, next) ∧
+      TlsEngine.Transition w k cfg spec (.input (.record wire)) .silent target ∧
+      Control.Related octets (ReadRest cfg (SkipRest cfg rest)) other cfg next target := by
+  obtain ⟨s, openState, _⟩ := open_projection rep active opened
+  have held := rep.2.2.1.2
+  simp only [openState] at held
+  obtain ⟨_, _, _, _, _, _, _, _, _, count, limit, _⟩ := held
+  have max := (TlsEngine.decodeRecord_sound decoded).2
+  obtain ⟨result, rx, ran, meaning⟩ := spend_budget s.state.state.state width raw.fragment.length
+    spec.connection.earlySkipped cfg.earlySkipLimit size (size ▸ max) count limit
+  have unchanged : { rust with read := .Open s } = rust := by cases rust; simp_all
+  cases result with
+  | ForDelivery => exact meaning.elim
+  | Skipped =>
+    obtain ⟨fits, nextCount, total, rfl⟩ := meaning
+    let after := { spec.connection with earlySkipped := nextCount.val }
+    have discard : TlsEngine.ReceiveRecord w k cfg spec.connection raw after [] := by
+      simpa only [after, total] using TlsEngine.ReceiveRecord.skip (w := w) (k := k) _ _
+        skip max (.inr trial) fits
+    have moved := Receive.received active opened reads decoded discard
+      (by simpa [after, active] using Control.pending_bound rep)
+    refine ⟨_, ⟨after, spec.output⟩, ?_, ?_, accounted rep openState nextCount (fun _ _ _ => keep _ _ _ nextCount)⟩
+    · simp [TransportSessionConnectionBWriteAReadPTOutputN.skip_after_server_hello,
+        Transport.live_mut, openState, ran, countWrite]
+    · simpa [after, active] using moved
+  | LimitExceeded =>
+    obtain ⟨rfl, exceeds⟩ := meaning
+    obtain ⟨erased, effects, abort, aborted, related⟩ := Alerts.abort_agrees w k services aead inst 10#u8
+      rep active (by simpa only [openState] using keys)
+    have rejected : TlsEngine.ReceiveRecord w k cfg spec.connection raw (TlsEngine.erase spec.connection) effects :=
+      .skipExceeded _ _ _ _ skip max (.inr trial) exceeds (by simpa [byte] using aborted)
+    have moved := Receive.received active opened reads decoded rejected
+      (by simpa [TlsEngine.erase] using Control.pending_bound related)
+    refine ⟨erased, ⟨TlsEngine.erase spec.connection, effects⟩, ?_, ?_, related⟩
+    · simp [TransportSessionConnectionBWriteAReadPTOutputN.skip_after_server_hello,
+        TransportSessionConnectionBWriteAReadPTOutputN.reject_checked_body, Transport.live_mut, openState,
+        ran, unchanged, abort, massert]
+    · simpa [TlsEngine.erase] using moved
+
 end TlsRust.EarlySkip
 
 #print axioms TlsRust.EarlySkip.receive_before_open_step
+#print axioms TlsRust.EarlySkip.skip_after_server_hello_step

@@ -21,6 +21,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tls
+/-- [fictionet_engine_tls::read::{fictionet_engine_tls::read::Read<A, S>}::spend_skip_budget]:
+    Source: 'engines/tls-engine/src/read.rs' -/
+def read.Read.spend_skip_budget
+  {A : Type _} {S : Type _} (self : read.Read A S)
+  (ciphertext_bytes : Std.Usize) :
+  Result (read.EarlyRecord × (read.Read A S))
+  := do
+  let i ← lift (UScalar.cast .U64 ciphertext_bytes)
+  let o ← lift (U64.checked_add self.early_skipped_bytes i)
+  match o with
+  | none => ok (read.EarlyRecord.LimitExceeded, self)
+  | some skipped =>
+    if skipped > self.early_skip_limit_bytes
+    then ok (read.EarlyRecord.LimitExceeded, self)
+    else
+      ok (read.EarlyRecord.Skipped,
+        { self with early_skipped_bytes := skipped })
+
 /-- [fictionet_engine_tls::read::{fictionet_engine_tls::read::Read<A, S>}::skip_before_server_hello]:
     Source: 'engines/tls-engine/src/read.rs' -/
 def read.Read.skip_before_server_hello
@@ -34,17 +52,7 @@ def read.Read.skip_before_server_hello
     | read.EarlyReception.SkipBeforeServerHello => ok true
     | read.EarlyReception.TrialAfterServerHello => ok false
   if b && (header.kind = 23#u8)
-  then
-    let i ← lift (UScalar.cast .U64 header.length)
-    let o ← lift (U64.checked_add self.early_skipped_bytes i)
-    match o with
-    | none => ok (read.EarlyRecord.LimitExceeded, self)
-    | some skipped =>
-      if skipped > self.early_skip_limit_bytes
-      then ok (read.EarlyRecord.LimitExceeded, self)
-      else
-        ok (read.EarlyRecord.Skipped,
-          { self with early_skipped_bytes := skipped })
+  then read.Read.spend_skip_budget self header.length
   else ok (read.EarlyRecord.ForDelivery, self)
 
 end fictionet_engine_tls
