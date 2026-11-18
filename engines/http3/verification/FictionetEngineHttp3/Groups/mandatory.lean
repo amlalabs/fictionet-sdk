@@ -32,5 +32,6 @@ def mandatory (out : Lower) : Result Bool := do
   | Lower.Shutdown _ => ok true
   | Lower.Keepalive => ok true
   | Lower.DiscardEarly _ _ => ok true
+  | Lower.StreamCancel _ _ => ok true
 
 end fictionet_engine_http3

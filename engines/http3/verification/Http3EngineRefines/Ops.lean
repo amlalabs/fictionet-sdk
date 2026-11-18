@@ -137,6 +137,26 @@ theorem mandatory_spec (c : Http3Engine.Config) (o : fictionet_engine_http3.Lowe
   | Prefix w k => cases k <;> rfl
   | _ => rfl
 
+/-! ## The deferred duties -/
+
+/-- The deferred duties are the owed feedback. -/
+theorem deferred_feedback (h : Core c s a) : Output.deferred a = a.qpack.feedback.length := by
+  unfold Output.deferred
+  rw [h.unfilled.deferred]
+  simp
+
+theorem deferred_eq {a a' : Http3Engine.Connection}
+    (hd : a'.deferredControl = a.deferredControl) (hq : a'.qpack = a.qpack) :
+    Output.deferred a' = Output.deferred a := by
+  unfold Output.deferred
+  rw [hd, hq]
+
+theorem deferred_putStream (a : Http3Engine.Connection) (w : Nat) (r : Http3Engine.Stream) :
+    Output.deferred (Http3Engine.putStream a w r) = Output.deferred a := rfl
+
+theorem deferred_emit (a : Http3Engine.Connection) (l : List Http3Engine.Lower) (u : List Http3Engine.Upper) :
+    Output.deferred (Http3Engine.emit a l u) = Output.deferred a := rfl
+
 /-! ## The relation on the parts a queue change leaves alone -/
 
 theorem lower_room (h : Core c s a) {l : List Http3Engine.Lower}
@@ -189,7 +209,8 @@ theorem charge_command_spec (h : Core c s a) (o : fictionet_engine_http3.Lower)
 notification. The final queue charge `fit` bounds this one. -/
 theorem command_core (h : Core c s a) (o : fictionet_engine_http3.Lower)
     (fit : Output.applicationCharge (a.lower ++ [lower c o]) ≤ (capacity s.config).lower ∧
-      Output.mandatoryCharge (a.lower ++ [lower c o]) ≤ (capacity s.config).mandatory)
+      Output.mandatoryCharge (a.lower ++ [lower c o]) + Output.deferred a ≤
+        (capacity s.config).mandatory)
     (plain : a.restartPending = none → (lower c o).epochBarrier = false) :
     ∃ s', Http3.command s o = ok s' ∧ s'.config = s.config ∧ Core c s' (Http3Engine.emit a [lower c o] []) := by
   obtain ⟨xs, hxs, hxa⟩ := h.lowerHeld
@@ -209,7 +230,7 @@ theorem command_core (h : Core c s a) (o : fictionet_engine_http3.Lower)
   have cm := h.fits.capacityMandatory
   have e1 : (capacity s.config).lower = s.config.capacity.lower.val := rfl
   have e2 : (capacity s.config).mandatory = s.config.capacity.mandatory.val := rfl
-  have room := lower_room h (xs ++ [o]) (by simp [hxa]) fit
+  have room := lower_room h (xs ++ [o]) (by simp [hxa]) ⟨fit.1, Nat.le_trans (Nat.le_add_right _ _) fit.2⟩
   simp only [List.length_append, List.length_singleton] at room
   obtain ⟨ch, hch, hA, hM, hU⟩ := charge_command_spec h o
     (by rw [h.application]; unfold cost; omega) (by rw [h.mandatory]; unfold cost; omega)
@@ -219,7 +240,9 @@ theorem command_core (h : Core c s a) (o : fictionet_engine_http3.Lower)
   refine ⟨{ s with charge := ch, lower := d }, ?_, rfl, { h with
     lowerHeld := ⟨xs ++ [o], hd', by simp [Http3Engine.emit, hxa]⟩
     application := by simp only [Http3Engine.emit]; rw [hA, fA, h.application]; rfl
-    mandatory := by simp only [Http3Engine.emit]; rw [hM, fM, h.mandatory]; rfl
+    mandatory := by
+      rw [show Output.deferred (Http3Engine.emit a [lower c o] []) = Output.deferred a from deferred_eq rfl rfl]
+      simp only [Http3Engine.emit]; rw [hM, fM, h.mandatory]; unfold cost; omega
     upperHeld := by
       obtain ⟨ys, hy, ha⟩ := h.upperHeld; exact ⟨ys, hy, by simp [Http3Engine.emit, ha]⟩
     upperCharge := by simp only [Http3Engine.emit, List.append_nil, hU]; exact h.upperCharge
@@ -237,7 +260,7 @@ theorem command_core (h : Core c s a) (o : fictionet_engine_http3.Lower)
 /-- A command queued ahead of the others. -/
 theorem command_first_core (h : Core c s a) (o : fictionet_engine_http3.Lower)
     (fit : Output.applicationCharge (lower c o :: a.lower) ≤ (capacity s.config).lower ∧
-      Output.mandatoryCharge (lower c o :: a.lower) ≤ (capacity s.config).mandatory)
+      Output.mandatoryCharge (lower c o :: a.lower) + Output.deferred a ≤ (capacity s.config).mandatory)
     (plain : (lower c o).epochBarrier = false) :
     ∃ s', Http3.command_first s o = ok s' ∧ s'.config = s.config ∧ Core c s' { a with lower := lower c o :: a.lower } := by
   obtain ⟨xs, hxs, hxa⟩ := h.lowerHeld
@@ -247,7 +270,7 @@ theorem command_first_core (h : Core c s a) (o : fictionet_engine_http3.Lower)
   have cm := h.fits.capacityMandatory
   have e1 : (capacity s.config).lower = s.config.capacity.lower.val := rfl
   have e2 : (capacity s.config).mandatory = s.config.capacity.mandatory.val := rfl
-  have room := lower_room h (o :: xs) (by simp [hxa]) fit
+  have room := lower_room h (o :: xs) (by simp [hxa]) ⟨fit.1, Nat.le_trans (Nat.le_add_right _ _) fit.2⟩
   simp only [List.length_cons] at room
   obtain ⟨ch, hch, hA, hM, hU⟩ := charge_command_spec h o
     (by rw [h.application]; unfold cost; omega) (by rw [h.mandatory]; unfold cost; omega)
@@ -257,7 +280,9 @@ theorem command_first_core (h : Core c s a) (o : fictionet_engine_http3.Lower)
   refine ⟨{ s with charge := ch, lower := d }, ?_, rfl, { h with
     lowerHeld := ⟨o :: xs, hd', by simp [hxa]⟩
     application := by rw [hA, fA, h.application]; unfold cost; omega
-    mandatory := by rw [hM, fM, h.mandatory]; unfold cost; omega
+    mandatory := by
+      rw [show Output.deferred { a with lower := lower c o :: a.lower } = Output.deferred a from deferred_eq rfl rfl]
+      rw [hM, fM, h.mandatory]; unfold cost; omega
     upperCharge := by rw [hU]; exact h.upperCharge
     unfilled := by unfilled_of h.unfilled
     barriers := by
@@ -301,18 +326,98 @@ theorem notify_core (h : Core c s a) (u : fictionet_engine_http3.Upper)
   unfold Http3.notify
   simp [hn, hd]
 
+/-- A `usize` widened to `u64` keeps its value. -/
+theorem cast_u64_val (n : Usize) : (UScalar.cast .U64 n).val = n.val := by
+  rw [UScalar.cast_val_eq]
+  apply Nat.mod_eq_of_lt
+  have := n.hmax
+  have : UScalarTy.Usize.numBits ≤ 64 := by
+    simp only [UScalarTy.numBits]
+    rcases System.Platform.numBits_eq with e | e <;> simp [e]
+  calc n.val < 2 ^ UScalarTy.Usize.numBits := by scalar_tac
+    _ ≤ 2 ^ 64 := Nat.pow_le_pow_right (by decide) this
+    _ = 2 ^ UScalarTy.U64.numBits := rfl
+
+/-- The engine's count of owed feedback is the spec's deferred duties. -/
+theorem feedback_len_spec (h : Core c s a) :
+    ∃ n, fictionet_core.deque.Deque.impl.len s.feedback = ok n ∧ (UScalar.cast .U64 n).val = Output.deferred a := by
+  obtain ⟨ids, hids, hfa⟩ := h.feedbackHeld
+  obtain ⟨n, hn, hnv⟩ := DequeProofs.len_spec s.feedback ids hids
+  exact ⟨n, hn, by rw [cast_u64_val, hnv, deferred_feedback h, hfa, List.length_map]⟩
+
 /-- Every queued command dropped. -/
 theorem clear_lower_core (h : Core c s a) :
     ∃ s', Http3.clear_lower s = ok s' ∧ s'.config = s.config ∧ Core c s' { a with lower := [] } := by
   obtain ⟨d, hd, hdh⟩ := DequeProofs.clear_spec s.lower
-  refine ⟨{ s with lower := d, charge := { s.charge with application := 0#u64, mandatory := 0#u64 } },
+  obtain ⟨ids, hids, hfa⟩ := h.feedbackHeld
+  obtain ⟨n, hn, hnv⟩ := DequeProofs.len_spec s.feedback ids hids
+  have hcast := cast_u64_val n
+  refine ⟨{ s with lower := d, charge := { s.charge with application := 0#u64, mandatory := UScalar.cast .U64 n } },
     ?_, rfl, { h with
     lowerHeld := ⟨[], hdh, rfl⟩
     application := rfl
     unfilled := by unfilled_of h.unfilled
-    mandatory := rfl
+    mandatory := by
+      rw [show Output.deferred { a with lower := [] } = Output.deferred a from deferred_eq rfl rfl,
+        deferred_feedback h, hfa, List.length_map, ← hnv]
+      simp [hcast, Output.mandatoryCharge, Admission.charge]
     barriers := by intro _ out hout; cases hout }⟩
   unfold Http3.clear_lower
-  simp [hd]
+  simp [hd, hn, lift]
+
+theorem is_request_spec (k : fictionet_engine_http3.Kind) :
+    fictionet_engine_http3.is_request k = ok (decide (kind k = .request)) := by
+  cases k <;> rfl
+
+
+/-! ## Lookup in the list of rows -/
+
+theorem lookup_cons (p : U64 × fictionet_engine_http3.Row) (rs : Entries) (id : Nat) :
+    lookup (p :: rs) id = if p.1.val = id then some (row p.2) else lookup rs id := by
+  unfold lookup
+  by_cases hp : p.1.val = id <;> simp [List.find?_cons, hp]
+
+theorem lookup_none_of (rs : Entries) (id : Nat) (hn : id ∉ rs.map (·.1.val)) : lookup rs id = none := by
+  induction rs with
+  | nil => rfl
+  | cons p rest ih =>
+    rw [lookup_cons]
+    simp only [List.map_cons, List.mem_cons, not_or] at hn
+    simp only [Ne.symm hn.1, ↓reduceIte]
+    exact ih hn.2
+
+/-- One row's value replaced. -/
+theorem lookup_set (rs : Entries) (k : Nat) (hk : k < rs.length) (v : fictionet_engine_http3.Row)
+    (hnd : (rs.map (·.1.val)).Nodup) (id : Nat) :
+    lookup (rs.set k (rs[k].1, v)) id = if id = rs[k].1.val then some (row v) else lookup rs id := by
+  induction rs generalizing k with
+  | nil => simp at hk
+  | cons p rest ih =>
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    cases k with
+    | zero =>
+      simp only [List.set_cons_zero, List.getElem_cons_zero, lookup_cons]
+      by_cases hid : id = p.1.val
+      · simp [hid]
+      · simp [hid, Ne.symm hid]
+    | succ k =>
+      simp only [List.set_cons_succ, List.getElem_cons_succ, lookup_cons]
+      have hk' : k < rest.length := by simpa using hk
+      rw [ih k hk' hnd.2]
+      by_cases hp : p.1.val = id
+      · have hne : id ≠ rest[k].1.val := by
+          intro e
+          apply hnd.1
+          rw [List.mem_map]
+          exact ⟨rest[k], List.getElem_mem hk', by rw [← e, ← hp]⟩
+        simp [hp, hne]
+      · simp [hp]
+
+theorem lookup_at (rs : Entries) (hnd : (rs.map (·.1.val)).Nodup) (k : Nat) (hk : k < rs.length) :
+    lookup rs rs[k].1.val = some (row rs[k].2) := by
+  have := lookup_set rs k hk rs[k].2 hnd rs[k].1.val
+  have hself : rs.set k (rs[k].1, rs[k].2) = rs := by simp
+  rw [hself] at this
+  rw [this]; simp
 
 end Http3EngineRefines

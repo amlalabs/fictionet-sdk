@@ -38,5 +38,6 @@ def names_request
     | Lower.Shutdown _ => ok false
     | Lower.Keepalive => ok false
     | Lower.DiscardEarly _ _ => ok false
+    | Lower.StreamCancel _ _ => ok false
 
 end fictionet_engine_http3

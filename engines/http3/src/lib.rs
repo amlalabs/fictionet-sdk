@@ -224,6 +224,15 @@ pub struct Row {
     /// The peer asked to close this request with H3_REQUEST_REJECTED
     /// (`peerAskedRejected`, RFC 9114 section 4.1.1).
     pub peer_asked_rejected: bool,
+    /// The peer reset the receiving half before the message completed
+    /// (receiving phase `abandoned`, RFC 9114 section 4.1.2).
+    pub receiving_abandoned: bool,
+    /// The application was told the stream was cancelled
+    /// (`cancellationNotified`).
+    pub cancellation_notified: bool,
+    /// A Stream Cancellation is owed or sent for this stream
+    /// (`decodingAbandoned`, RFC 9204 section 4.4.2).
+    pub decoding_abandoned: bool,
 }
 
 /// A command for the stream provider (`Lower` in the spec).
@@ -254,6 +263,12 @@ pub enum Lower {
         old: u64,
         new: u64,
     },
+    /// A QPACK Stream Cancellation for `stream` on the local decoder
+    /// stream `decoder` (RFC 9204 section 4.4.2).
+    StreamCancel {
+        decoder: u64,
+        stream: u64,
+    },
 }
 
 /// A notification for the application (`Upper` in the spec).
@@ -270,6 +285,15 @@ pub enum Upper {
     Closed(CloseCause),
     Fallback,
     NewConnection,
+    /// The stream was cancelled with `error`; `retry` says the request may
+    /// be retried (RFC 9114 sections 4.1.1 and 5.2).
+    Cancelled {
+        stream: u64,
+        error: Error,
+        retry: bool,
+    },
+    /// The peer reset the request it was sending (RFC 9114 section 4.1.2).
+    RequestAborted(u64),
 }
 
 /// An input from the provider, the application or the clock (`Event` in
@@ -392,6 +416,10 @@ pub struct Config {
     pub maximum_remembered_pushes: u64,
     pub maximum_unknown_bytes: u64,
     pub maximum_local_streams: u64,
+    /// The owner's idempotence policy holds for a request with no fields
+    /// (`c.http.idempotent []`): a cancelled request row with no fields
+    /// may be retried (RFC 9114 section 4.1.1).
+    pub idempotent_empty: bool,
 }
 
 /// What the connection's setup decided about early data.
@@ -420,6 +448,12 @@ enum Transition {
     Nothing,
     /// Ask for a critical stream ahead of queued output (`requestCritical`).
     RequestCritical(Critical),
+    /// A send opportunity: ask for the next critical stream, then send the
+    /// owed decoder feedback (`flushFeedback (requestStartup s)`).
+    RequestStartup(Critical),
+    /// A send opportunity with no critical stream to ask for: send the owed
+    /// decoder feedback, if the decoder stream is open (`flushFeedback`).
+    Flush,
     Allocate(OpenRequest),
     Abandon {
         direction: Direction,
@@ -466,6 +500,26 @@ enum Transition {
         row: Row,
         reset: bool,
         code: Error,
+    },
+    /// FIN on a request row before its HEADERS (`cancelStream`): the row
+    /// becomes `row`; a RESET_STREAM goes out when `reset`, a notice when
+    /// `notify`, and a Stream Cancellation is owed when `abandon`.
+    Cancel {
+        at: usize,
+        stream: u64,
+        row: Row,
+        reset: bool,
+        notify: bool,
+        abandon: bool,
+    },
+    /// RESET_STREAM on a server's request row: the row becomes `row`, the
+    /// application is told, and a Stream Cancellation is owed when
+    /// `abandon`.
+    Abort {
+        at: usize,
+        stream: u64,
+        row: Row,
+        abandon: bool,
     },
     Tick(u64),
     Activity,
@@ -640,6 +694,11 @@ fn mandatory(out: &Lower) -> bool {
         Lower::RequestOpen(request) => request.ticket < 3,
         _ => true,
     }
+}
+
+/// One for a set flag, else zero.
+fn one_if(flag: bool) -> u64 {
+    if flag { 1 } else { 0 }
 }
 
 /// The storage charge of a command (`Output.lower`): one descriptor, and
@@ -841,13 +900,13 @@ fn restart_input(event: &Event) -> bool {
 }
 
 /// `Retirable`: both halves ended, not a critical stream, and on a client a
-/// stream of unknown type (the request rows a client keeps are not this
-/// engine's yet).
+/// cancelled stream or one of unknown type. This engine keeps no complete
+/// received message, so `receiving.complete` is false on every row.
 fn row_retirable(row: Row, server: bool) -> bool {
     !row.receiving_open
         & !row.sending_open
         & !critical_kind(row.kind)
-        & (server | is_ignored(&row.kind))
+        & (server | row.cancellation_notified | is_ignored(&row.kind))
 }
 
 /// The first row, in the spec's order, that may be forgotten
@@ -863,6 +922,44 @@ fn first_retirable<const ROWS: usize>(table: &Rows<Row, ROWS>, server: bool) -> 
         at += 1;
     }
     None
+}
+
+/// Some request row still receiving, or, unless `receiving_only`, still
+/// sending. No row this engine keeps has completed receiving a message, so
+/// a request row still receiving awaits its message.
+fn open_request<const ROWS: usize>(table: &Rows<Row, ROWS>, receiving_only: bool) -> bool {
+    let mut at = 0;
+    let count = table.len();
+    while at < count {
+        let row = table.get(at);
+        let open = row.receiving_open | (!receiving_only & row.sending_open);
+        if is_request(&row.kind) & open {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
+/// Queues a Stream Cancellation on `decoder` for every owed stream, oldest
+/// first, and forgets them. A free function over the two queues, so its
+/// loop carries only them.
+fn move_feedback<const F: usize, const L: usize>(
+    feedback: &mut Deque<u64, F>,
+    lower: &mut Deque<Lower, L>,
+    decoder: u64,
+) {
+    let count = feedback.len();
+    let mut k = 0;
+    while k < count {
+        match feedback.pop_front() {
+            Some(stream) => {
+                let _ = lower.push_back(Lower::StreamCancel { decoder, stream });
+            }
+            None => {}
+        }
+        k += 1;
+    }
 }
 
 /// The smaller of a driver's room and a queue's offer.
@@ -884,14 +981,16 @@ pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
     rows: Rows<Row, ROWS>,
     lower: Deque<Lower, LOWER>,
     upper: Deque<Upper, UPPER>,
-    /// The charge of the queued commands, application and mandatory, and
-    /// of the queued notifications (`Output.Bounded`).
+    /// The streams owed a QPACK Stream Cancellation, oldest first
+    /// (`qpack.feedback`, RFC 9204 section 4.4.2).
+    feedback: Deque<u64, LOWER>,
+    /// The charge of the queued commands, application and mandatory (with
+    /// one for each owed Stream Cancellation, `Output.deferred`), and of the
+    /// queued notifications (`Output.Bounded`).
     charge: Charge,
     // Counts the spec computes from the rows.
     peer_bidi: u64,
     peer_uni: u64,
-    /// Rows of kind `Request`.
-    messages: u64,
     unknown_bytes: u64,
     // Stream startup and allocation.
     epoch: u64,
@@ -940,9 +1039,13 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 sending_open: false,
                 settings_seen: false,
                 peer_asked_rejected: false,
+                receiving_abandoned: false,
+                cancellation_notified: false,
+                decoding_abandoned: false,
             }),
             lower: Deque::new(),
             upper: Deque::new(),
+            feedback: Deque::new(),
             charge: Charge {
                 application: 0,
                 mandatory: 0,
@@ -950,7 +1053,6 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             },
             peer_bidi: 0,
             peer_uni: 0,
-            messages: 0,
             unknown_bytes: 0,
             epoch: 0,
             opening: None,
@@ -1055,8 +1157,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     }
 
     /// The queues after a transition fit the capacity (`Output.reserve`).
-    /// No QPACK feedback is deferred and no section retained, so those
-    /// charges are zero.
+    /// The mandatory charge counts the owed QPACK feedback; no section is
+    /// retained, so that charge is zero.
     fn reserve(&self, charge: &Charge) -> bool {
         let capacity = self.config.capacity;
         (charge.application <= capacity.lower)
@@ -1109,25 +1211,32 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
     }
 
-    /// A service turn: start the control stream, else retire a finished
-    /// row.
+    /// A service turn: ask for a critical stream or send owed decoder
+    /// feedback, else retire a finished row.
     fn service(&self) -> Option<Event> {
         let live = !self.closed;
-        let settled = match self.restart_pending {
-            Some(_) => false,
-            None => true,
-        };
-        let start = holds_any_request(&self.opening) | holds_some(&self.local_control);
-        if live & settled & !start {
+        let restarting = holds_some(&self.restart_pending);
+        if live & !restarting & self.startup_due() {
             return Some(Event::SendOpportunity);
         }
-        if live & settled {
+        if live & !restarting {
             match first_retirable(&self.rows, self.is_server()) {
                 Some(at) => return Some(Event::RetireStream(self.rows.id(at))),
                 None => return None,
             }
         }
         None
+    }
+
+    /// A send opportunity would do something: a critical stream can be
+    /// asked for, or the open decoder stream owes feedback.
+    fn startup_due(&self) -> bool {
+        let start = match self.next_critical() {
+            Some(_) => !holds_any_request(&self.opening),
+            None => false,
+        };
+        let flush = holds_some(&self.local_decoder) & (self.feedback.len() > 0);
+        start | flush
     }
 
     /// The commands the provider may take now (`lowerAllowance`).
@@ -1350,18 +1459,32 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
 
     // Startup (RFC 9114 sections 6.2.1 and 7.2.4.2, RFC 9204 section 4.2).
 
-    /// `CoreStep.startup`: ask for the control stream once nothing else is
-    /// being opened (`requestStartup`). No decoder feedback is owed before
-    /// field sections are taken, so the feedback flush is empty.
+    /// `CoreStep.startup`: ask for the next critical stream once nothing
+    /// else is being opened (`requestStartup`), then send the owed decoder
+    /// feedback (`flushFeedback`). The flush moves each owed Stream
+    /// Cancellation's reservation to the queued command, so the charge
+    /// does not change.
     fn prepare_startup(&self) -> (Transition, Charge) {
         let busy = holds_any_request(&self.opening) | holds_any_request(&self.application_uni);
-        if busy | holds_some(&self.local_control) {
-            return (Transition::Nothing, self.charge);
+        if busy {
+            return (Transition::Flush, self.charge);
         }
-        (
-            Transition::RequestCritical(Critical::Control),
-            self.plus_mandatory(1),
-        )
+        match self.next_critical() {
+            Some(kind) => (Transition::RequestStartup(kind), self.plus_mandatory(1)),
+            None => (Transition::Flush, self.charge),
+        }
+    }
+
+    /// `nextCritical`: the control stream first, then the decoder stream
+    /// when feedback is owed.
+    fn next_critical(&self) -> Option<Critical> {
+        if !holds_some(&self.local_control) {
+            return Some(Critical::Control);
+        }
+        if !holds_some(&self.local_decoder) & (self.feedback.len() > 0) {
+            return Some(Critical::Decoder);
+        }
+        None
     }
 
     /// `CoreStep.openQpack`.
@@ -1687,9 +1810,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         length <= maximum - self.unknown_bytes
     }
 
-    /// `CoreStep.finish` (`receiveFinish`) on the streams this engine
-    /// admits. FIN on a request stream needs message processing and is
-    /// refused.
+    /// `CoreStep.finish` (`receiveFinish`). A request row has taken no
+    /// HEADERS yet, so its FIN is an incomplete request (RFC 9114 section
+    /// 4.1): the stream is cancelled with H3_REQUEST_INCOMPLETE.
     fn prepare_finish(&self, stream: u64) -> Option<(Transition, Charge)> {
         if !((stream <= VARINT_MAX) & receive_direction(self.config.role, stream)) {
             return None;
@@ -1708,10 +1831,69 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if quiet_kind(found.kind) {
             return Some((Transition::StopReceiving(at), self.charge));
         }
-        None
+        Some(self.prepare_cancel(at, stream, found))
     }
 
-    /// `CoreStep.reset` (`receiveReset`) on the streams this engine admits.
+    /// `cancelStream` of a request row whose FIN arrived before its HEADERS
+    /// (`processFinish`, phase `initial`). Only a server has request rows,
+    /// so the code is H3_REQUEST_INCOMPLETE, never H3_REQUEST_REJECTED: the
+    /// row's `peer_asked_rejected` stays. The sending half is reset, the
+    /// application is told once, and the decoder owes a Stream Cancellation
+    /// when the table is in use (`abandon`, RFC 9204 section 4.4.2).
+    fn prepare_cancel(&self, at: usize, stream: u64, found: Row) -> (Transition, Charge) {
+        let abandon = self.config.decoder_required & !found.decoding_abandoned;
+        let notify = !found.cancellation_notified;
+        let row = Row {
+            receiving_open: false,
+            sending_open: false,
+            cancellation_notified: true,
+            decoding_abandoned: found.decoding_abandoned | abandon,
+            ..found
+        };
+        let mandatory = one_if(found.sending_open) + one_if(abandon);
+        let charge = Charge {
+            application: self.charge.application,
+            mandatory: self.charge.mandatory + mandatory,
+            upper: self.charge.upper + one_if(notify),
+        };
+        let transition = Transition::Cancel {
+            at,
+            stream,
+            row,
+            reset: found.sending_open,
+            notify,
+            abandon,
+        };
+        (transition, charge)
+    }
+
+    /// `receiveReset` of a server's request row still receiving: the
+    /// request is abandoned, the decoder owes a Stream Cancellation when the
+    /// table is in use, and the application is told (RFC 9114 section
+    /// 4.1.2). The response half stays open.
+    fn prepare_abort(&self, at: usize, stream: u64, found: Row) -> (Transition, Charge) {
+        let abandon = self.config.decoder_required & !found.decoding_abandoned;
+        let row = Row {
+            receiving_open: false,
+            receiving_abandoned: true,
+            decoding_abandoned: found.decoding_abandoned | abandon,
+            ..found
+        };
+        let charge = Charge {
+            application: self.charge.application,
+            mandatory: self.charge.mandatory + one_if(abandon),
+            upper: self.charge.upper + 1,
+        };
+        let transition = Transition::Abort {
+            at,
+            stream,
+            row,
+            abandon,
+        };
+        (transition, charge)
+    }
+
+    /// `CoreStep.reset` (`receiveReset`).
     fn prepare_reset(&self, stream: u64, error: Error) -> Option<(Transition, Charge)> {
         let valid = (stream <= VARINT_MAX)
             & (error.code() <= VARINT_MAX)
@@ -1730,7 +1912,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if quiet_kind(found.kind) {
             return Some((Transition::StopReceiving(at), self.charge));
         }
-        None
+        // A request row; only a server has one.
+        if !found.receiving_open {
+            return Some((Transition::Nothing, self.charge));
+        }
+        Some(self.prepare_abort(at, stream, found))
     }
 
     /// `CoreStep.stop` (`receiveStop`): a critical stream's is a connection
@@ -1812,21 +1998,29 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     }
 
     /// `CoreStep.keepalive`: a client waiting for a response keeps the
-    /// connection alive near half the idle timeout.
+    /// connection alive near half the idle timeout. A timer event, so it
+    /// may look at every row.
     fn prepare_keepalive(&self) -> Option<(Transition, Charge)> {
-        let valid = client(&self.config.role)
-            & (self.messages > 0)
-            & self.elapsed(self.config.idle_timeout / 2);
-        if !valid {
+        if !client(&self.config.role) {
+            return None;
+        }
+        if !self.elapsed(self.config.idle_timeout / 2) {
+            return None;
+        }
+        if !open_request(&self.rows, true) {
             return None;
         }
         Some((Transition::Keepalive, self.plus_mandatory(1)))
     }
 
-    /// `CoreStep.idleClose`: no message is open and the idle timeout has
-    /// passed (`Drained`).
+    /// `CoreStep.idleClose`: the idle timeout has passed and no request
+    /// has an open half (`Drained`). A timer event, so it may look at every
+    /// row.
     fn prepare_idle(&self) -> Option<(Transition, Charge)> {
-        if !((self.messages == 0) & self.elapsed(self.config.idle_timeout)) {
+        if !self.elapsed(self.config.idle_timeout) {
+            return None;
+        }
+        if open_request(&self.rows, false) {
             return None;
         }
         let notices = if client(&self.config.role) { 2 } else { 1 };
@@ -1857,9 +2051,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if accepted {
             return Some((Transition::EarlyAccepted, self.charge));
         }
+        // The barrier or shutdown replaces the queued commands; the owed
+        // decoder feedback keeps its reservation.
         let charge = Charge {
             application: 0,
-            mandatory: 1,
+            mandatory: 1 + self.feedback.len() as u64,
             upper: self.charge.upper,
         };
         if self.epoch == u64::MAX {
@@ -1902,6 +2098,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         match transition {
             Transition::Nothing => {}
             Transition::RequestCritical(kind) => self.request_critical(kind),
+            Transition::RequestStartup(kind) => {
+                self.request_critical(kind);
+                self.flush_feedback();
+            }
+            Transition::Flush => self.flush_feedback(),
             Transition::Allocate(request) => {
                 self.set_pending(request);
                 self.spend_ticket();
@@ -1915,7 +2116,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 });
             }
             Transition::Retire(at) => self.retire(at),
-            Transition::Startup { critical, stream } => self.startup(critical, stream),
+            Transition::Startup { critical, stream } => {
+                self.startup(critical, stream);
+                self.flush_feedback();
+            }
             Transition::Allocated { request, stream } => {
                 self.complete_allocation(request.direction, stream);
                 self.notify(Upper::Allocated { request, stream });
@@ -1942,6 +2146,20 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 reset,
                 code,
             } => self.request_stop(at, stream, row, reset, code),
+            Transition::Cancel {
+                at,
+                stream,
+                row,
+                reset,
+                notify,
+                abandon,
+            } => self.cancel(at, stream, row, reset, notify, abandon),
+            Transition::Abort {
+                at,
+                stream,
+                row,
+                abandon,
+            } => self.abort(at, stream, row, abandon),
             Transition::Tick(now) => self.now = now,
             Transition::Activity => self.last_activity = self.now,
             Transition::EarlyAccepted => {
@@ -2018,11 +2236,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         let _ = self.upper.push_back(up);
     }
 
-    /// Forgets every queued command.
+    /// Forgets every queued command. Owed feedback keeps its charge.
     fn clear_lower(&mut self) {
         self.lower.clear();
         self.charge.application = 0;
-        self.charge.mandatory = 0;
+        self.charge.mandatory = self.feedback.len() as u64;
     }
 
     /// The provider took the first `lower` commands and the application
@@ -2105,6 +2323,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 sending_open: true,
                 settings_seen,
                 peer_asked_rejected: false,
+                receiving_abandoned: false,
+                cancellation_notified: false,
+                decoding_abandoned: false,
             },
         );
     }
@@ -2181,10 +2402,12 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                     sending_open: true,
                     settings_seen: false,
                     peer_asked_rejected: false,
+                    receiving_abandoned: false,
+                    cancellation_notified: false,
+                    decoding_abandoned: false,
                 },
             );
             self.peer_bidi += 1;
-            self.messages += 1;
         } else {
             let _ = self.rows.push(
                 stream,
@@ -2195,6 +2418,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                     sending_open: false,
                     settings_seen: false,
                     peer_asked_rejected: false,
+                    receiving_abandoned: false,
+                    cancellation_notified: false,
+                    decoding_abandoned: false,
                 },
             );
             self.peer_uni += 1;
@@ -2232,6 +2458,61 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
     }
 
+    /// `cancelStream` of a request row (`Transition::Cancel`).
+    fn cancel(
+        &mut self,
+        at: usize,
+        stream: u64,
+        row: Row,
+        reset: bool,
+        notify: bool,
+        abandon: bool,
+    ) {
+        self.rows.set(at, row);
+        if reset {
+            self.command(Lower::Reset {
+                stream,
+                error: Error::RequestIncomplete,
+            });
+        }
+        if abandon {
+            self.owe_cancellation(stream);
+        }
+        if notify {
+            self.notify(Upper::Cancelled {
+                stream,
+                error: Error::RequestIncomplete,
+                retry: self.config.idempotent_empty,
+            });
+        }
+    }
+
+    /// `receiveReset` of a server's request row (`Transition::Abort`).
+    fn abort(&mut self, at: usize, stream: u64, row: Row, abandon: bool) {
+        self.rows.set(at, row);
+        if abandon {
+            self.owe_cancellation(stream);
+        }
+        self.notify(Upper::RequestAborted(stream));
+    }
+
+    /// `abandon`: the decoder owes a Stream Cancellation for `stream`. It is
+    /// charged to the mandatory budget until it is sent.
+    fn owe_cancellation(&mut self, stream: u64) {
+        self.charge.mandatory += 1;
+        let _ = self.feedback.push_back(stream);
+    }
+
+    /// `flushFeedback`: with the decoder stream open, every owed Stream
+    /// Cancellation is queued in order. Each keeps the reservation it held
+    /// while owed, so the charge does not change.
+    fn flush_feedback(&mut self) {
+        match self.local_decoder {
+            Some(decoder) => move_feedback(&mut self.feedback, &mut self.lower, decoder),
+            None => {}
+        }
+    }
+
     /// The row at `at` stops receiving.
     fn stop_receiving(&mut self, at: usize) {
         let row = self.rows.get(at);
@@ -2247,7 +2528,6 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// Forgets the row at `at` and its counts.
     fn retire(&mut self, at: usize) {
         let stream = self.rows.id(at);
-        let found = self.rows.get(at);
         self.rows.remove(at);
         let peer = stream % 2 == self.peer_parity();
         let bidi = stream % 4 < 2;
@@ -2256,9 +2536,6 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
         if peer & !bidi {
             self.peer_uni -= 1;
-        }
-        if is_request(&found.kind) {
-            self.messages -= 1;
         }
     }
 
@@ -2271,10 +2548,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         self.early_attempted = false;
         self.early_accepted = false;
         self.rows.clear();
+        self.feedback.clear();
         self.clear_lower();
         self.peer_bidi = 0;
         self.peer_uni = 0;
-        self.messages = 0;
         self.unknown_bytes = 0;
         self.opening = None;
         self.application_bidi = None;

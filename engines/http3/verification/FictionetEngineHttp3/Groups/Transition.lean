@@ -30,6 +30,8 @@ namespace fictionet_engine_http3
 inductive Transition where
 | Nothing : Transition
 | RequestCritical : Critical → Transition
+| RequestStartup : Critical → Transition
+| Flush : Transition
 | Allocate : OpenRequest → Transition
 | Abandon : Direction → Std.U64 → Transition
 | Retire : Std.Usize → Transition
@@ -43,6 +45,15 @@ inductive Transition where
 | CountUnknown : Std.U64 → Transition
 | StopReceiving : Std.Usize → Transition
 | RequestStop : Std.Usize → Std.U64 → Row → Bool → Error → Transition
+| Cancel :
+  Std.Usize →
+  Std.U64 →
+  Row →
+  Bool →
+  Bool →
+  Bool →
+  Transition
+| Abort : Std.Usize → Std.U64 → Row → Bool → Transition
 | Tick : Std.U64 → Transition
 | Activity : Transition
 | EarlyAccepted : Transition

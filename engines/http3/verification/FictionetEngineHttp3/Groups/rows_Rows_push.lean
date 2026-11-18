@@ -55,11 +55,13 @@ def Http3.peer_row
           receiving_open := true,
           sending_open := true,
           settings_seen := false,
-          peer_asked_rejected := false
+          peer_asked_rejected := false,
+          receiving_abandoned := false,
+          cancellation_notified := false,
+          decoding_abandoned := false
         }
     let i ← self.peer_bidi + 1#u64
-    let i1 ← self.messages + 1#u64
-    ok { self with rows := r, peer_bidi := i, messages := i1 }
+    ok { self with rows := r, peer_bidi := i }
   else
     let (_, r) ←
       rows.Rows.push Row.Insts.CoreMarkerCopy self.rows stream
@@ -69,7 +71,10 @@ def Http3.peer_row
           receiving_open := true,
           sending_open := false,
           settings_seen := false,
-          peer_asked_rejected := false
+          peer_asked_rejected := false,
+          receiving_abandoned := false,
+          cancellation_notified := false,
+          decoding_abandoned := false
         }
     let i ← self.peer_uni + 1#u64
     ok { self with rows := r, peer_uni := i }

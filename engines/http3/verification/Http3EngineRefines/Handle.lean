@@ -7,8 +7,8 @@ Both sides, for every event of the Rust `Event` type:
 
 * taken: the spec steps to a connection the new engine state is related to;
 * refused: nothing changed, and the refusal is the spec's
-  `Output.refusal`, either because the spec has no step for the event (or it
-  is one of the gaps `RequestEnding` names) or because the spec's successor
+  `Output.refusal`, either because the spec has no step for the event or
+  because the spec's successor
   breaks the capacity bound (`Output.Bounded`). -/
 
 open Aeneas Aeneas.Std Result
@@ -44,7 +44,7 @@ def Handled {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS
     core.result.Result Unit fictionet_engine_http3.Refusal × Engine ROWS LOWER UPPER → Prop
   | (.Ok _, s') => ∃ a', Http3Engine.Step c a e a' ∧ Rel c s' a'
   | (.Err r, s') => s' = s ∧
-      (((¬ ∃ a', Http3Engine.Step c a e a') ∨ RequestEnding a e) ∧ refusal r = Output.refusal e none ∨
+      ((¬ ∃ a', Http3Engine.Step c a e a') ∧ refusal r = Output.refusal e none ∨
        (∃ a', Http3Engine.Step c a e a' ∧ ¬ Output.Bounded (capacity s.config) a') ∧
          ∀ plan, refusal r = Output.refusal e (some plan))
 
@@ -74,7 +74,7 @@ theorem handle_refines (h : Rel c s a) {ev : fictionet_engine_http3.Event} {e : 
           fun plan => by simp [refusal, Output.refusal, hw]⟩⟩
       · exact ⟨(.Err .Busy, s), by simp [hb, world_spec he, hw], rfl, Or.inr ⟨⟨a', st, unb⟩,
           fun plan => by simp [refusal, Output.refusal, hw]⟩⟩
-    · obtain ⟨s', hs', rel⟩ := commit (hbi.mp rfl)
+    · obtain ⟨s', hs', -, rel⟩ := commit (hbi.mp rfl)
       exact ⟨(.Ok (), s'), by simp [hb, hs'], a', st, rel⟩
 
 end Http3EngineRefines

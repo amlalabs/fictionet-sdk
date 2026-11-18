@@ -2,13 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
-public import FictionetEngineHttp3.Groups.OpenFailure
-public import FictionetEngineHttp3.Groups.CloseCause
-public import FictionetEngineHttp3.Groups.Error
-public import FictionetEngineHttp3.Groups.Lower
+public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.Http3_charge_command
+public import FictionetEngineHttp3.Groups.rows_Rows_set
+public import FictionetEngineHttp3.Groups.Http3_owe_cancellation
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,29 +35,19 @@ def Http3.notify
   let (_, d) ← fictionet_core.deque.Deque.push_back self.upper up
   ok { self with upper := d, charge := { self.charge with upper := i } }
 
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::connection_error]:
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::abort]:
     Source: 'engines/http3/src/lib.rs' -/
-def Http3.connection_error
+def Http3.abort
   {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) (error : Error) :
+  (self : Http3 ROWS LOWER UPPER) («at» : Std.Usize) (stream : Std.U64)
+  (row : Row) (abandon : Bool) :
   Result (Http3 ROWS LOWER UPPER)
   := do
-  let self1 ← Http3.command { self with closed := true } (Lower.Close error)
-  let code ← Error.code error
-  Http3.notify self1 (Upper.Closed (CloseCause.Application code))
-
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::startup_failed]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.startup_failed
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) (reason : OpenFailure) :
-  Result (Http3 ROWS LOWER UPPER)
-  := do
-  match reason with
-  | OpenFailure.Closed =>
-    Http3.notify { self with closed := true, opening := none } (Upper.Closed
-      CloseCause.ProviderClosed)
-  | OpenFailure.Exhausted =>
-    Http3.connection_error { self with opening := none } Error.NoError
+  let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
+  let self1 ←
+    if abandon
+    then Http3.owe_cancellation { self with rows := r } stream
+    else ok { self with rows := r }
+  Http3.notify self1 (Upper.RequestAborted stream)
 
 end fictionet_engine_http3

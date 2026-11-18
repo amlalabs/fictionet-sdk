@@ -110,11 +110,10 @@ theorem peer_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).Nod
     (credit : Http3Engine.PeerOpenCredit c a w.val)
     (hv : row v = peerRow (decide (w.val % 4 < 2))) (server : w.val % 4 < 2 → c.role = .server)
     (r' : fictionet_engine_http3.rows.Rows fictionet_engine_http3.Row ROWS)
-    (hh : Http3Rows.Holds r' (rs ++ [(w, v)])) (pb pu m : U64)
+    (hh : Http3Rows.Holds r' (rs ++ [(w, v)])) (pb pu : U64)
     (hpb : pb.val = s.peer_bidi.val + (if w.val % 4 < 2 then 1 else 0))
-    (hpu : pu.val = s.peer_uni.val + (if w.val % 4 < 2 then 0 else 1))
-    (hm : m.val = s.messages.val + (if w.val % 4 < 2 then 1 else 0)) :
-    Core c { s with rows := r', peer_bidi := pb, peer_uni := pu, messages := m }
+    (hpu : pu.val = s.peer_uni.val + (if w.val % 4 < 2 then 0 else 1)) :
+    Core c { s with rows := r', peer_bidi := pb, peer_uni := pu }
       (Http3Engine.putStream a w.val (row v)) := by
   have hw : w.val ∉ rs.map (·.1.val) := by rw [← lookup_none_iff, ← hst]; exact habs
   have hwa : w.val ∉ a.streamIds := by rw [hids]; exact hw
@@ -133,10 +132,6 @@ theorem peer_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).Nod
     rw [hv]; by_cases hd : w.val % 4 < 2 <;> simp [peerRow, hd]
   have hput : ∀ id, (Http3Engine.putStream a w.val (row v)).streams id =
       if id = w.val then some (row v) else a.streams id := fun id => rfl
-  have hreq : ∀ x ∈ a.streamIds, isRequest (Http3Engine.putStream a w.val (row v)) x = isRequest a x := by
-    intro x hx
-    have hxw : x ≠ w.val := fun e => hwa (e ▸ hx)
-    simp [isRequest, hput, hxw]
   have hb := h.peerBound
   rw [peerRowCount_eq, peerRowCount_eq] at hb
   unfold Http3Engine.PeerOpenCredit at credit
@@ -144,7 +139,7 @@ theorem peer_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).Nod
   have hpb0 := h.peerBidi
   have hpu0 := h.peerUni
   rw [peerRowCount_eq] at hpb0 hpu0
-  exact core_rows h r' pb pu m _ _ (rs ++ [(w, v)]) hh
+  exact core_rows h r' pb pu _ _ (rs ++ [(w, v)]) hh
     (by have := List.Nodup.concat hw hnd; simpa [List.concat_eq_append] using this)
     (by simp only [hwa, ↓reduceIte]; rw [hids]; simp)
     (fun id => by
@@ -161,15 +156,6 @@ theorem peer_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).Nod
       rw [hidsP, hcount, hpu, hpu0]
       by_cases hd : w.val % 4 < 2 <;> simp [hd])
     (by
-      show m.val = (Http3Engine.putStream a w.val (row v)).streamIds.countP
-        (isRequest (Http3Engine.putStream a w.val (row v)))
-      rw [hidsP, List.countP_append, count_congr _ hreq, hm, h.messages]
-      by_cases hd : w.val % 4 < 2
-      · have : (row v).kind = .request := hreqv.mpr hd
-        simp [hd, isRequest, hput, this]
-      · have : (row v).kind ≠ .request := fun e => hd (hreqv.mp e)
-        simp [hd, isRequest, hput, this])
-    (by
       show (Http3Engine.putStream a w.val (row v)).streamIds.countP (Http3Engine.localStreamId c) +
         [a.localControl, a.localEncoder, a.localDecoder].countP Option.isNone = 3
       rw [hidsP, hlocalC]
@@ -184,7 +170,7 @@ theorem peer_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).Nod
       by_cases hx : id = w.val
       · simp only [hx, ↓reduceIte, Option.some.injEq] at hs
         subst hs; subst hx
-        refine ⟨?_, hreqv.mp hk, hpeer⟩
+        refine ⟨hreqv.mp hk, hpeer, fun _ => ?_⟩
         have hd := hreqv.mp hk
         rw [hv]; simp [peerRow, hd]
       · simp only [hx, ↓reduceIte] at hs; exact h.requestsOpen id r hs hk)
@@ -212,50 +198,37 @@ theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStrea
   have hb := h.peerBound
   have hpb0 := h.peerBidi
   have hpu0 := h.peerUni
-  have hmsg := h.messages
-  have hle : a.streamIds.countP (isRequest a) ≤ a.streamIds.countP (peerPred c true) := by
-    apply List.countP_mono_left
-    intro x _ hx
-    unfold isRequest at hx
-    cases hs : a.streams x with
-    | none => rw [hs] at hx; cases hx
-    | some r =>
-      rw [hs] at hx
-      have hk : r.kind = .request := by simpa using hx
-      obtain ⟨_, hb2, hl⟩ := h.requestsOpen x r hs hk
-      simp [peerPred, hl, hb2]
   have credit' := credit
   unfold Http3Engine.PeerOpenCredit at credit
   rw [peerRowCount_eq] at credit hpb0 hpu0
   by_cases hd : w.val % 4 < 2
-  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Request, false, true, true, false, false⟩ room
+  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Request, false, true, true, false, false, false, false, false⟩ room
     simp only [hd, decide_true, ↓reduceIte] at credit
     have hmb := u64_val_lt s.config.max_bidirectional
     rw [h.config.maxBidirectional] at credit
     obtain ⟨pb, hpb, hpbv⟩ := u64_add s.peer_bidi 1#u64 (by rw [hpb0]; simp; omega)
-    obtain ⟨m, hm, hmv⟩ := u64_add s.messages 1#u64 (by rw [hmsg]; simp; omega)
-    refine ⟨{ s with rows := r', peer_bidi := pb, peer_uni := s.peer_uni, messages := m }, ?_, rfl, rfl, ?_⟩
+    refine ⟨{ s with rows := r', peer_bidi := pb, peer_uni := s.peer_uni }, ?_, rfl, rfl, ?_⟩
     · simp only [Http3.peer_row, hd, decide_true, ↓reduceIte]
       rw [hr']
-      simp only [bind_ok, hpb, hm]
+      simp only [bind_ok, hpb]
       rfl
-    · have := peer_core h rs hnd hids hst w ⟨.Request, false, true, true, false, false⟩ habs hpeer credit'
-        (by simp [hd, peerRow, row, kind]) server r' hh pb s.peer_uni m
-        (by simp [hd, hpbv]) (by simp [hd]) (by simp [hd, hmv])
+    · have := peer_core h rs hnd hids hst w ⟨.Request, false, true, true, false, false, false, false, false⟩ habs hpeer credit'
+        (by simp [hd, peerRow, row, kind]) server r' hh pb s.peer_uni
+        (by simp [hd, hpbv]) (by simp [hd])
       simpa [hd, peerRow, row, kind] using this
-  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Prefix, false, true, false, false, false⟩ room
+  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Prefix, false, true, false, false, false, false, false, false⟩ room
     simp only [hd, decide_false, ↓reduceIte] at credit
     have hmu := u64_val_lt s.config.max_unidirectional
     rw [h.config.maxUnidirectional] at credit
     obtain ⟨pu, hpu, hpuv⟩ := u64_add s.peer_uni 1#u64 (by rw [hpu0]; simp; omega)
-    refine ⟨{ s with rows := r', peer_bidi := s.peer_bidi, peer_uni := pu, messages := s.messages }, ?_, rfl, rfl, ?_⟩
+    refine ⟨{ s with rows := r', peer_bidi := s.peer_bidi, peer_uni := pu }, ?_, rfl, rfl, ?_⟩
     · simp only [Http3.peer_row, hd, decide_false, Bool.false_eq_true, ↓reduceIte]
       rw [hr']
       simp only [bind_ok, hpu]
       rfl
-    · have := peer_core h rs hnd hids hst w ⟨.Prefix, false, true, false, false, false⟩ habs hpeer credit'
-        (by simp [hd, peerRow, row, kind]) server r' hh s.peer_bidi pu s.messages
-        (by simp [hd]) (by simp [hd, hpuv]) (by simp [hd])
+    · have := peer_core h rs hnd hids hst w ⟨.Prefix, false, true, false, false, false, false, false, false⟩ habs hpeer credit'
+        (by simp [hd, peerRow, row, kind]) server r' hh s.peer_bidi pu
+        (by simp [hd]) (by simp [hd, hpuv])
       simpa [hd, peerRow, row, kind] using this
 
 theorem peer_credit_spec (h : Core c s a) (bidi : Bool) :

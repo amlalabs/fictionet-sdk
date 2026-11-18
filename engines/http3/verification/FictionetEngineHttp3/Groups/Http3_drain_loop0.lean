@@ -13,6 +13,8 @@ public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_clear_lower
 public import FictionetEngineHttp3.Groups.Http3_peer_parity
 public import FictionetEngineHttp3.Groups.rows_Rows_set
+public import FictionetEngineHttp3.Groups.Http3_flush_feedback
+public import FictionetEngineHttp3.Groups.Http3_notify
 public import FictionetEngineHttp3.Groups.Http3_charge_command
 public import FictionetEngineHttp3.Groups.rows_Rows_push
 public import FictionetEngineHttp3.Groups.Http3_complete_allocation
@@ -20,7 +22,7 @@ public import FictionetEngineHttp3.Groups.Http3_clear_pending
 public import FictionetEngineHttp3.Groups.Http3_clear_available
 public import FictionetEngineHttp3.Groups.Http3_spend_ticket
 public import FictionetEngineHttp3.Groups.Http3_set_pending
-public import FictionetEngineHttp3.Groups.Http3_notify
+public import FictionetEngineHttp3.Groups.Http3_connection_error
 public import FictionetEngineHttp3.Groups.Http3_command_first
 public import FictionetEngineHttp3.Groups.Http3_drained_loop
 @[expose] public section
@@ -94,6 +96,10 @@ def Http3.commit
   match transition with
   | Transition.Nothing => ok self
   | Transition.RequestCritical kind => Http3.request_critical self kind
+  | Transition.RequestStartup kind =>
+    let self1 ← Http3.request_critical self kind
+    Http3.flush_feedback self1
+  | Transition.Flush => Http3.flush_feedback self
   | Transition.Allocate request =>
     let self1 ← Http3.set_pending self request
     let self2 ← Http3.spend_ticket self1
@@ -102,7 +108,9 @@ def Http3.commit
     let self1 ← Http3.clear_available self direction
     Http3.command self1 (Lower.Reset stream Error.NoError)
   | Transition.Retire «at» => Http3.retire self «at»
-  | Transition.Startup critical stream => Http3.startup self critical stream
+  | Transition.Startup critical stream =>
+    let self1 ← Http3.startup self critical stream
+    Http3.flush_feedback self1
   | Transition.Allocated request stream =>
     let self1 ← Http3.complete_allocation self request.direction stream
     Http3.notify self1 (Upper.Allocated request stream)
@@ -120,6 +128,10 @@ def Http3.commit
   | Transition.StopReceiving «at» => Http3.stop_receiving self «at»
   | Transition.RequestStop «at» stream row reset code =>
     Http3.request_stop self «at» stream row reset code
+  | Transition.Cancel «at» stream row reset notify abandon =>
+    Http3.cancel self «at» stream row reset notify abandon
+  | Transition.Abort «at» stream row abandon =>
+    Http3.abort self «at» stream row abandon
   | Transition.Tick now => ok { self with now }
   | Transition.Activity => ok { self with last_activity := self.now }
   | Transition.EarlyAccepted =>

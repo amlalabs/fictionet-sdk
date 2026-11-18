@@ -40,6 +40,7 @@ fn config(role: Role) -> Config {
         maximum_remembered_pushes: 16,
         maximum_unknown_bytes: 1000,
         maximum_local_streams: 32,
+        idempotent_empty: false,
     }
 }
 
@@ -475,6 +476,88 @@ fn service_starts_control_then_retires_finished_rows() {
         assert!(engine.take(chosen.unwrap()));
     }
     assert!(engine.drive(Opportunity::Service).is_none());
+}
+
+/// FIN on a request stream before its HEADERS cancels it with
+/// H3_REQUEST_INCOMPLETE; with the dynamic table in use the decoder owes a
+/// Stream Cancellation, so a service turn asks for the decoder stream and
+/// its opening sends the cancellation after the stream type.
+#[test]
+fn request_fin_cancels_and_owes_stream_cancellation() {
+    let mut engine = started(Role::Server, 3);
+    let _ = lower_all(&mut engine);
+    assert!(engine.take(Event::PeerOpen(0)));
+    assert!(engine.take(Event::Finish(0)));
+    let commands = lower_all(&mut engine);
+    assert!(commands.iter().any(|c| matches!(
+        c,
+        Lower::Reset {
+            stream: 0,
+            error: Error::RequestIncomplete
+        }
+    )));
+    let notes = upper_all(&mut engine);
+    assert!(notes.iter().any(|u| matches!(
+        u,
+        Upper::Cancelled {
+            stream: 0,
+            error: Error::RequestIncomplete,
+            ..
+        }
+    )));
+    // A second FIN changes nothing: the receiving half already ended.
+    assert!(engine.take(Event::Finish(0)));
+    assert!(lower_all(&mut engine).is_empty());
+    assert!(upper_all(&mut engine).is_empty());
+    let turn = engine.drive(Opportunity::Service);
+    assert!(matches!(turn, Some(Event::SendOpportunity)));
+    assert!(engine.take(turn.unwrap()));
+    let request = request_in(&lower_all(&mut engine));
+    assert!(engine.take(Event::Opened { request, stream: 7 }));
+    let commands = lower_all(&mut engine);
+    let cancel = commands.iter().position(|c| {
+        matches!(
+            c,
+            Lower::StreamCancel {
+                decoder: 7,
+                stream: 0
+            }
+        )
+    });
+    let prefix = commands
+        .iter()
+        .position(|c| matches!(c, Lower::Prefix { stream: 7, .. }));
+    assert!(prefix.is_some() && cancel.is_some() && prefix < cancel);
+    // The row ended both halves and was told; the service turn retires it.
+    let chosen = engine.drive(Opportunity::Service);
+    assert!(matches!(chosen, Some(Event::RetireStream(0))));
+}
+
+/// RESET_STREAM on a request stream tells the application the request was
+/// aborted and leaves the response half open.
+#[test]
+fn request_reset_aborts_and_keeps_response_half() {
+    let mut engine = started(Role::Server, 3);
+    let _ = lower_all(&mut engine);
+    assert!(engine.take(Event::PeerOpen(4)));
+    assert!(engine.take(Event::Reset {
+        stream: 4,
+        error: Error::RequestCancelled,
+    }));
+    assert!(
+        upper_all(&mut engine)
+            .iter()
+            .any(|u| matches!(u, Upper::RequestAborted(4)))
+    );
+    assert!(engine.take(Event::Stop {
+        stream: 4,
+        error: Error::RequestCancelled,
+    }));
+    assert!(
+        lower_all(&mut engine)
+            .iter()
+            .any(|c| matches!(c, Lower::Reset { stream: 4, .. }))
+    );
 }
 
 /// Before the control stream exists, a lower opportunity offers the

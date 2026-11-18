@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.client
+public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_plus_upper
 @[expose] public section
@@ -43,14 +44,18 @@ def Http3.prepare_idle
   Result (Option (Transition × Charge))
   := do
   let b ← Http3.elapsed self self.config.idle_timeout
-  if (self.messages = 0#u64) && b
+  if b
   then
-    let b1 ← client self.config.role
-    let notices ← if b1
-                    then ok 2#u64
-                    else ok 1#u64
-    let c ← Http3.plus_upper self notices
-    ok (some (Transition.IdleClose, c))
+    let b1 ← open_request self.rows false
+    if b1
+    then ok none
+    else
+      let b2 ← client self.config.role
+      let notices ← if b2
+                      then ok 2#u64
+                      else ok 1#u64
+      let c ← Http3.plus_upper self notices
+      ok (some (Transition.IdleClose, c))
   else ok none
 
 end fictionet_engine_http3

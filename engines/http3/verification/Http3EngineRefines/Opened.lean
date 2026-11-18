@@ -152,7 +152,10 @@ theorem app_opened_rest (h : Rel c s a) (closed : a.closed = false) (r : fiction
         rw [this, hA]; exact h.application
       · have : (Http3Engine.allocationComplete a (request r) w.val).lower = a.lower := by
           cases hd : r.direction <;> simp [Http3Engine.allocationComplete, request_dir, hd, direction, Http3Engine.emit]
-        rw [this, hM]; exact h.mandatory
+        have hdf : Output.deferred (Http3Engine.allocationComplete a (request r) w.val) = Output.deferred a := by
+          cases hd : r.direction <;> simp [Http3Engine.allocationComplete, request_dir, hd, direction,
+            Http3Engine.emit, Output.deferred]
+        rw [this, hdf, hM]; exact h.mandatory
       · have : (Http3Engine.allocationComplete a (request r) w.val).upper = a.upper ++ [upper (.Allocated r w)] := by
           cases hd : r.direction <;> simp [Http3Engine.allocationComplete, request_dir, hd, direction,
             Http3Engine.emit, upper]

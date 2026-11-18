@@ -118,7 +118,7 @@ theorem drain_successor (c : Http3Engine.Config) (n : Http3Engine.Negotiated) {a
 impossible: `handle` takes it. -/
 theorem taken_of_step {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER} {a a1 : Http3Engine.Connection}
     {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event} (h : Rel c s a) (he : EventRel ev e)
-    (gap : ¬ RequestEnding a e) (step : Http3Engine.Step c a e a1)
+    (step : Http3Engine.Step c a e a1)
     (unique : ∀ a', Http3Engine.Step c a e a' → a' = a1)
     (bounded : Output.Bounded (capacity s.config) a1) :
     ∃ s', Http3.handle s ev = ok (.Ok (), s') ∧ Rel c s' a1 := by
@@ -131,9 +131,7 @@ theorem taken_of_step {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER} {a 
     exact ⟨s', ho, rel⟩
   | Err r =>
     obtain ⟨_, ⟨nostep, _⟩ | ⟨⟨a', st, unb⟩, _⟩⟩ := hd
-    · rcases nostep with n | g
-      · exact absurd ⟨a1, step⟩ n
-      · exact absurd g gap
+    · exact absurd ⟨a1, step⟩ nostep
     · rw [unique a' st] at unb
       exact absurd bounded unb
 
@@ -154,9 +152,9 @@ theorem witness_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
   obtain ⟨hcfg, rel, floor, _⟩ := hs
   have b1 : Output.Bounded (capacity s.config) (afterStartup c n) := by
     rw [hcfg]; exact afterStartup_bounded n floor
-  obtain ⟨s1, h1, rel1⟩ := taken_of_step rel (ev := .SendOpportunity) rfl (by simp [RequestEnding])
+  obtain ⟨s1, h1, rel1⟩ := taken_of_step rel (ev := .SendOpportunity) rfl
     (startup_step c n) (fun _ st => Http3Engine.Interface.startup_successor st) b1
-  obtain ⟨s2, h2, rel2⟩ := taken_of_step rel1 (ev := .Drain 1#u64 0#u64) rfl (by simp [RequestEnding])
+  obtain ⟨s2, h2, rel2⟩ := taken_of_step rel1 (ev := .Drain 1#u64 0#u64) rfl
     (drain_step c n) (fun _ st => drain_successor c n st) (afterDrain_bounded n rel1.bounded)
   exact ⟨s1, s2, h1, h2, rel2,
     .cons _ _ _ _ _ (startup_step c n) (.cons _ _ _ _ _ (drain_step c n) (.nil _))⟩
@@ -185,6 +183,7 @@ def exampleConfig : fictionet_engine_http3.Config where
   maximum_remembered_pushes := 1#u64
   maximum_unknown_bytes := 1024#u64
   maximum_local_streams := 1024#u64
+  idempotent_empty := false
 
 theorem exampleConfig_rel : ConfigRel exampleConfig Http3Engine.Examples.config where
   role := rfl
@@ -200,6 +199,7 @@ theorem exampleConfig_rel : ConfigRel exampleConfig Http3Engine.Examples.config 
   rememberedPushes := rfl
   unknownBytes := rfl
   localStreams := rfl
+  idempotent := by simp [Http3Engine.Examples.config, exampleConfig]
 
 /-- `new` returns the example engine at the sizes the configuration needs. -/
 theorem example_new : ∃ s : Engine 1030#usize 11#usize 16386#usize,

@@ -51,23 +51,50 @@ theorem no_barriers (h : Core c s a) (hn : a.restartPending = none) :
     intro out hout
     simp [hall out hout]
 
-/-- No decoder feedback is owed: the flush changes nothing. -/
-theorem flush_same (h : Core c s a) : Http3Engine.flushFeedback a = a := by
-  unfold Http3Engine.flushFeedback
-  split
-  · rfl
-  · simp [h.unfilled.qpack]
-
 theorem flush_of (b : Http3Engine.Connection) (hq : b.qpack = {}) : Http3Engine.flushFeedback b = b := by
   unfold Http3Engine.flushFeedback
   split
   · rfl
   · simp [hq]
 
-theorem next_critical (h : Core c s a) :
-    Http3Engine.nextCritical a = if a.localControl = none then some .control else none := by
-  unfold Http3Engine.nextCritical
-  simp [h.unfilled.qpack]
+/-- `nextCritical`: the control stream first, then the decoder stream when
+feedback is owed (no insert is received unreported in this engine). -/
+theorem next_critical_spec (h : Core c s a) :
+    ∃ o, Http3.next_critical s = ok o ∧ o.map critical = Http3Engine.nextCritical a := by
+  obtain ⟨ids, hids, hfa⟩ := h.feedbackHeld
+  obtain ⟨n, hn, hnv⟩ := DequeProofs.len_spec s.feedback ids hids
+  have hq := h.unfilled.qpack
+  unfold Http3.next_critical Http3Engine.nextCritical
+  simp only [holds_some_spec, bind_ok, hn]
+  have hlc := slot_iff _ _ h.localControl
+  have hld := slot_iff _ _ h.localDecoder
+  have hins : ¬ a.qpack.reportedReceived < a.qpack.decoding.insertCount := by rw [hq]; simp
+  have hemp : (a.qpack.feedback.isEmpty = false) ↔ 0 < n.val := by
+    rw [hfa, hnv]; cases ids <;> simp
+  by_cases c1 : s.local_control.isSome = true
+  · have ac : a.localControl ≠ none := hlc.mp c1
+    simp only [c1, ↓reduceIte, ac]
+    by_cases c2 : s.local_decoder.isSome = true
+    · have ad : a.localDecoder ≠ none := hld.mp c2
+      refine ⟨none, by simp [c2], ?_⟩
+      simp [ad]
+    · have ad : a.localDecoder = none := by
+        by_contra hx; exact c2 (hld.mpr hx)
+      by_cases c3 : 0 < n.val
+      · have hgt : n > 0#usize := (UScalar.lt_equiv _ _).mpr (by simpa using c3)
+        refine ⟨some .Decoder, by simp [c2, hgt], ?_⟩
+        have : a.qpack.feedback.isEmpty = false := hemp.mpr c3
+        simp [ad, this, critical]
+      · have hgt : ¬ n > 0#usize := fun e => c3 (by have := (UScalar.lt_equiv _ _).mp e; simpa using this)
+        refine ⟨none, by simp [c2, hgt], ?_⟩
+        have : a.qpack.feedback.isEmpty = true := by
+          cases he : a.qpack.feedback.isEmpty
+          · exact absurd (hemp.mp he) c3
+          · rfl
+        simp [ad, this, hins]
+  · have ac : a.localControl = none := by by_contra hx; exact c1 (hlc.mpr hx)
+    refine ⟨some .Control, by simp [c1], ?_⟩
+    simp [ac, critical]
 
 theorem ticket_spec (k : fictionet_engine_http3.Critical) :
     ∃ t : U64, fictionet_engine_http3.Critical.ticket k = ok t ∧ t.val = (critical k).ticket := by
@@ -85,7 +112,7 @@ theorem charge_first_mandatory (h : Core c s a) (x : Http3Engine.Lower) (ch : fi
     (hq : a'.qpack = a.qpack) : ChargeOf ch a' := by
   refine ⟨?_, ?_, ?_, quiet_of h hd hq⟩
   · rw [hlo, app_cons, hA, h.application]; simp [hx]
-  · rw [hlo, man_cons, hM, h.mandatory]; simp [hx, hl]; omega
+  · rw [hlo, man_cons, hM, h.mandatory, deferred_eq hd hq]; simp [hx, hl]; omega
   · rw [hup, hU]; exact h.upperCharge
 
 /-- `requestCritical`: ask for a critical stream ahead of queued output. -/
@@ -114,7 +141,7 @@ theorem request_critical_core (h : Core c s a) (hn : a.restartPending = none)
     simp only [hb, hnb, List.nil_append, List.singleton_append]
     simp [r, request, lower, direction, h.epoch, htv]
   rw [e] at fit ⊢
-  obtain ⟨s', hs', hc, hr⟩ := command_first_core h0 (.RequestOpen r) ⟨fit.1, Nat.le_trans (Nat.le_add_right _ _) fit.2.1⟩ rfl
+  obtain ⟨s', hs', hc, hr⟩ := command_first_core h0 (.RequestOpen r) ⟨fit.1, fit.2.1⟩ rfl
   exact ⟨s', by simp only [Http3.request_critical, ht, bind_ok]; exact hs', hc, hr⟩
 
 theorem request_critical_charge (h : Rel c s a) (hn : a.restartPending = none)
@@ -131,6 +158,22 @@ theorem request_critical_charge (h : Rel c s a) (hn : a.restartPending = none)
   unfold Http3Engine.requestCritical
   simp [hb, hnb]
 
+/-- A send opportunity that asks for no critical stream: only the owed
+decoder feedback goes out (`flushFeedback`). -/
+theorem flush_prepared (h : Rel c s a) (closed : a.closed = false)
+    (ready : Http3Engine.InputReady c a .sendOpportunity)
+    (same : Http3Engine.requestStartup a = a) :
+    Prepared c s a .sendOpportunity (some (.Flush, s.charge)) := by
+  have core := Http3Engine.CoreStep.startup (c := c) a
+  rw [same] at core
+  have hq := h.unfilled.qpack
+  obtain ⟨_, _, _, _, fC, fS⟩ := flush_charges a a.qpack.feedback hq
+  refine some_of h closed ready core (Or.inl (by rw [fC]; exact closed))
+    (chargeOf_flush (charge_same h.toCore rfl rfl rfl rfl) hq) fun _ => ?_
+  have b := h.bounded
+  obtain ⟨s', hs', hc, _, hr⟩ := flush_core h.toCore ⟨b.1, b.2.1⟩
+  exact ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩
+
 theorem live_send (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a .sendOpportunity) :
     ∃ o, Http3.prepare_live s .SendOpportunity = ok o ∧ Prepared c s a .sendOpportunity o := by
@@ -139,43 +182,49 @@ theorem live_send (h : Rel c s a) (closed : a.closed = false)
     cases hr : a.restartPending with
     | none => rfl
     | some _ => rw [hr] at ready; exact absurd ready (by simp)
-  have core := Http3Engine.CoreStep.startup (c := c) a
-  simp only [Http3.prepare_live, Http3.prepare_startup, holds_any_request_spec, holds_some_spec, bind_ok]
-  by_cases busy : (s.opening.isSome || s.application_uni.isSome) || s.local_control.isSome
-  · have same : Http3Engine.flushFeedback (Http3Engine.requestStartup a) = a := by
-      suffices hs : Http3Engine.requestStartup a = a by rw [hs, flush_same h.toCore]
+  simp only [Http3.prepare_live, Http3.prepare_startup, holds_any_request_spec, bind_ok]
+  by_cases busy : (s.opening.isSome || s.application_uni.isSome) = true
+  · have same : Http3Engine.requestStartup a = a := by
       unfold Http3Engine.requestStartup
       simp only [Bool.or_eq_true] at busy
-      rcases busy with (b | b) | b
+      rcases busy with b | b
       · have := (req_iff _ _ h.opening).mp b
         simp [Option.isSome_iff_ne_none.mpr this]
       · have := (req_iff _ _ h.applicationUni).mp b
         simp [Option.isSome_iff_ne_none.mpr this]
-      · have := (slot_iff _ _ h.localControl).mp b
-        split
-        · rfl
-        · rw [next_critical h.toCore]; simp [this]
-    rw [same] at core
-    refine ⟨some (.Nothing, s.charge), by simp [busy], some_of h closed ready core (Or.inl closed)
-      (charge_same h.toCore rfl rfl rfl rfl) fun _ => ⟨s, rfl, rfl, h.toCore⟩⟩
-  · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at busy
-    obtain ⟨⟨b1, b2⟩, b3⟩ := busy
-    have e : Http3Engine.flushFeedback (Http3Engine.requestStartup a) =
-        Http3Engine.requestCritical a (critical .Control) := by
-      suffices hs : Http3Engine.requestStartup a = Http3Engine.requestCritical a (critical .Control) by
-        rw [hs, flush_of _ (by simp [Http3Engine.requestCritical, h.unfilled.qpack])]
-      unfold Http3Engine.requestStartup
-      have o1 : a.opening = none := by rw [h.opening]; cases hx : s.opening <;> simp_all
-      have o2 : a.applicationUni = none := by rw [h.applicationUni]; cases hx : s.application_uni <;> simp_all
-      have o3 : a.localControl = none := slot_none _ _ h.localControl b3
-      simp [o1, o2, next_critical h.toCore, o3, critical]
-    rw [e] at core
-    obtain ⟨ch, hch, hcharge⟩ := request_critical_charge h hn .Control
-    refine ⟨some (.RequestCritical .Control, ch), by simp [b1, b2, b3, hch],
-      some_of h closed ready core (Or.inl (by simp [Http3Engine.requestCritical, closed])) hcharge
-        fun b => ?_⟩
-    obtain ⟨s', hs', hc, hr⟩ := request_critical_core h.toCore hn .Control b
-    exact ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩
+    exact ⟨some (.Flush, s.charge), by simp [busy], flush_prepared h closed ready same⟩
+  · simp only [busy, Bool.false_eq_true, ↓reduceIte]
+    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at busy
+    obtain ⟨b1, b2⟩ := busy
+    have o1 : a.opening = none := by rw [h.opening]; cases hx : s.opening <;> simp_all
+    have o2 : a.applicationUni = none := by rw [h.applicationUni]; cases hx : s.application_uni <;> simp_all
+    obtain ⟨o, ho, hov⟩ := next_critical_spec h.toCore
+    rw [ho, bind_ok]
+    cases o with
+    | none =>
+      have same : Http3Engine.requestStartup a = a := by
+        unfold Http3Engine.requestStartup
+        simp [o1, o2, ← hov]
+      exact ⟨some (.Flush, s.charge), by simp, flush_prepared h closed ready same⟩
+    | some k =>
+      have e : Http3Engine.requestStartup a = Http3Engine.requestCritical a (critical k) := by
+        unfold Http3Engine.requestStartup
+        simp [o1, o2, ← hov]
+      have core := Http3Engine.CoreStep.startup (c := c) a
+      rw [e] at core
+      have hq : (Http3Engine.requestCritical a (critical k)).qpack = { feedback := a.qpack.feedback } := by
+        simp only [Http3Engine.requestCritical]; exact h.unfilled.qpack
+      obtain ⟨ch, hch, hcharge⟩ := request_critical_charge h hn k
+      obtain ⟨_, _, _, _, fC, _⟩ := flush_charges _ _ hq
+      refine ⟨some (.RequestStartup k, ch), by simp [hch],
+        some_of h closed ready core (Or.inl (by rw [fC]; simp [Http3Engine.requestCritical, closed]))
+          (chargeOf_flush hcharge hq) fun bnd => ?_⟩
+      obtain ⟨s1, hs1, hc1, h1⟩ := request_critical_core h.toCore hn k (bounded_of_flush hq bnd)
+      have b := bounded_of_flush hq bnd
+      obtain ⟨s2, hs2, hc2, _, h2⟩ := flush_core h1 (by rw [hc1]; exact ⟨b.1, b.2.1⟩)
+      refine ⟨s2, ?_, by rw [hc2, hc1], h2⟩
+      simp only [Http3.commit]
+      rw [hs1, bind_ok]; exact hs2
 
 theorem is_qpack_spec (k : fictionet_engine_http3.Critical) :
     fictionet_engine_http3.is_qpack k = ok (decide (critical k ≠ .control)) := by

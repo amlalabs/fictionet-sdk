@@ -54,6 +54,18 @@ theorem live_early (h : Rel c s a) (closed : a.closed = false) (epoch : U64) (ac
           { h.toCore with early := rfl, earlyAccepted := rfl, unfilled := by unfilled_of h.unfilled }⟩⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨fn, m, hfn, hm, hmv⟩ := one_plus_feedback h
+      simp only [hfn, lift, hm, bind_ok]
+      have hmd : ∀ b : Http3Engine.Connection, b.deferredControl = a.deferredControl →
+          b.qpack = a.qpack → m.val = Output.mandatoryCharge [Http3Engine.Lower.shutdown .localExhaustion] +
+            Output.deferred b := fun b h1 h2 => by
+        rw [hmv, deferred_eq h1 h2]; have : Output.mandatoryCharge [Http3Engine.Lower.shutdown .localExhaustion] = 1 := rfl
+        omega
+      have hmd' : ∀ b : Http3Engine.Connection, b.deferredControl = a.deferredControl →
+          b.qpack = a.qpack → m.val = Output.mandatoryCharge [Http3Engine.Lower.discardEarly a.epoch (a.epoch + 1)] +
+            Output.deferred b := fun b h1 h2 => by
+        rw [hmv, deferred_eq h1 h2]; have : Output.mandatoryCharge [Http3Engine.Lower.discardEarly a.epoch (a.epoch + 1)] = 1 := rfl
+        omega
       have h1 : Core c { s with closed := true, early_pending := false }
           { a with closed := true, earlyPending := false } :=
         { h.toCore with closed := rfl, early := rfl, unfilled := by unfilled_of h.unfilled }
@@ -64,14 +76,14 @@ theorem live_early (h : Rel c s a) (closed : a.closed = false) (epoch : U64) (ac
         have hu := h.upperCharge
         have hlt := (bounded_lt h).2.2
         obtain ⟨n, hn, hnv⟩ := u64_add s.charge.upper 1#u64 (by simp; omega)
-        refine ⟨some (.EarlyExhausted, { application := 0#u64, mandatory := 1#u64, upper := n }),
+        refine ⟨some (.EarlyExhausted, { application := 0#u64, mandatory := m, upper := n }),
           by simp [hmax, hn], some_of h closed ready cstep (Or.inr rfl)
             ⟨by simp [Output.applicationCharge, Admission.charge, Output.Mandatory],
-             rfl,
+             hmd _ rfl rfl,
              by simp [hnv, h.upperCharge, List.map_append], quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
         obtain ⟨s1, hs1, hc1, hr1⟩ := clear_lower_core h1
         obtain ⟨s2, hs2, hc2, hr2⟩ := command_core hr1 (.Shutdown .LocalExhaustion)
-          (by rw [hc1]; exact ⟨b.1, Nat.le_trans (Nat.le_add_right _ _) b.2.1⟩) (fun _ => rfl)
+          (by rw [hc1]; exact ⟨b.1, b.2.1⟩) (fun _ => rfl)
         obtain ⟨s3, hs3, hc3, hr3⟩ := notify_core hr2 (.Closed .LocalExhaustion)
           (by rw [hc2, hc1]; simpa [Http3Engine.emit, upper, cause] using b.2.2.1)
         refine ⟨s3, ?_, by rw [hc3, hc2, hc1], ?_⟩
@@ -87,10 +99,10 @@ theorem live_early (h : Rel c s a) (closed : a.closed = false) (epoch : U64) (ac
         have hnot : ¬ Http3Stream.counterBound ≤ a.epoch + 1 := by
           rw [← hnv']; have := n.hmax; simp [Http3Stream.counterBound]; scalar_tac
         simp only [Http3Engine.earlyOutcome, Bool.false_eq_true, ↓reduceIte, hnot] at cstep
-        refine ⟨some (.EarlyRejected, { s.charge with application := 0#u64, mandatory := 1#u64 }),
+        refine ⟨some (.EarlyRejected, { s.charge with application := 0#u64, mandatory := m }),
           by simp [hmax], some_of h closed ready cstep (Or.inl closed)
             ⟨by simp [Output.applicationCharge, Admission.charge, Output.Mandatory],
-             rfl,
+             hmd' _ rfl rfl,
              h.upperCharge, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
         have h2 : Core c { s with restart_pending := some n, early_pending := false }
             { a with earlyPending := false, restartPending := some (a.epoch + 1) } :=
@@ -102,13 +114,13 @@ theorem live_early (h : Rel c s a) (closed : a.closed = false) (epoch : U64) (ac
             restartClient := fun _ => pending.1 }
         obtain ⟨s1, hs1, hc1, hr1⟩ := clear_lower_core h2
         obtain ⟨s2, hs2, hc2, hr2⟩ := command_core hr1 (.DiscardEarly s.epoch n)
-          (by rw [hc1]; exact ⟨b.1, Nat.le_trans (Nat.le_add_right _ _) b.2.1⟩) (fun hr => by simp at hr)
+          (by rw [hc1]; exact ⟨b.1, b.2.1⟩) (fun hr => by simp at hr)
         refine ⟨s2, ?_, by rw [hc2, hc1], ?_⟩
         · simp only [Http3.commit, hn, bind_ok]
           rw [hs1, bind_ok]
           have he : s1.epoch = s.epoch := by
             obtain ⟨d, hd, _⟩ := DequeProofs.clear_spec s.lower
-            simp only [Http3.clear_lower, hd, bind_ok, ok.injEq] at hs1
+            simp only [Http3.clear_lower, hd, hfn, lift, bind_ok, ok.injEq] at hs1
             rw [← hs1]
           rw [he]
           exact hs2
@@ -133,7 +145,10 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
       Core c s' (Http3Engine.earlyRestarted c a nw.val) := by
   obtain ⟨rs, hrs, _, _, _⟩ := h.rowsHeld
   obtain ⟨r1, hr1, hh1⟩ := Http3Rows.clear_spec fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows rs hrs
+  obtain ⟨f1, hf1, hfh⟩ := DequeProofs.clear_spec s.feedback
   obtain ⟨d, hd, hdh⟩ := DequeProofs.clear_spec s.lower
+  obtain ⟨n, hn, hnv⟩ := DequeProofs.len_spec f1 [] hfh
+  have hz : UScalar.cast .U64 n = 0#u64 := UScalar.eq_of_val_eq (by rw [cast_u64_val, hnv]; rfl)
   have hup : (Http3Engine.earlyRestarted c a nw.val).upper = a.upper := by
     unfold Http3Engine.earlyRestarted
     dsimp only
@@ -150,15 +165,15 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
         rw [client] at this; cases this
       simp [hnr]
   refine ⟨{ s with
-      restart_pending := none, early_pending := false, rows := r1, epoch := nw
+      restart_pending := none, early_pending := false, rows := r1, feedback := f1, epoch := nw
       early_attempted := false, early_accepted := false, lower := d
       charge := { s.charge with application := 0#u64, mandatory := 0#u64 }
-      peer_bidi := 0#u64, peer_uni := 0#u64, messages := 0#u64, unknown_bytes := 0#u64
+      peer_bidi := 0#u64, peer_uni := 0#u64, unknown_bytes := 0#u64
       opening := none, application_bidi := none, application_uni := none
       available_bidi := none, available_uni := none, next_ticket := 3#u64, tickets_spent := false
       local_control := none, local_encoder := none, local_decoder := none
       peer_control := none, peer_encoder := none, peer_decoder := none }, ?_, rfl, rfl, ?_⟩
-  · simp only [Http3.restart, hr1, bind_ok, Http3.clear_lower, hd]
+  · simp only [Http3.restart, hr1, hf1, bind_ok, Http3.clear_lower, hd, hn, lift, hz]
   obtain ⟨ys, hys, hya⟩ := h.upperHeld
   exact {
     config := h.config
@@ -189,13 +204,15 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
     unknownBytes := rfl
     lowerHeld := ⟨[], hdh, rfl⟩
     application := rfl
-    mandatory := rfl
+    mandatory := by
+      simp [Output.deferred, Output.mandatoryCharge, Admission.charge, Http3Engine.earlyRestarted,
+        Http3Engine.initial]
+    feedbackHeld := ⟨[], hfh, by simp [Http3Engine.earlyRestarted, Http3Engine.initial]⟩
     upperHeld := ⟨ys, hys, by rw [hup, hya]⟩
     upperCharge := by rw [hup]; exact h.upperCharge
     rowsHeld := ⟨[], hh1, by simp, rfl, fun id => rfl⟩
     peerBidi := rfl
     peerUni := rfl
-    messages := rfl
     localRows := rfl
     unfilled := {
       pushIds := rfl

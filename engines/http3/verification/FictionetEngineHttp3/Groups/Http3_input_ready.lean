@@ -9,7 +9,7 @@ public import FictionetEngineHttp3.Groups.restart_input
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_prepare_drain
 public import FictionetEngineHttp3.Groups.Http3_is_server
-public import FictionetEngineHttp3.Groups.Http3_prepare_startup
+public import FictionetEngineHttp3.Groups.Http3_next_critical
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

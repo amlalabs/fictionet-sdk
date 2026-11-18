@@ -140,10 +140,12 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
   obtain ⟨_, fl, f⟩ := hb1i.mp rfl
   obtain ⟨r, hr, hrh⟩ := Http3Rows.new_spec ROWS fictionet_engine_http3.Row.Insts.CoreMarkerCopy
     { kind := .Ignored, «local» := false, receiving_open := false, sending_open := false,
-      settings_seen := false, peer_asked_rejected := false }
+      settings_seen := false, peer_asked_rejected := false, receiving_abandoned := false,
+      cancellation_notified := false, decoding_abandoned := false }
   obtain ⟨d, hd, hdh⟩ := DequeProofs.new_spec fictionet_engine_http3.Lower LOWER
   obtain ⟨d1, hd1, hd1h⟩ := DequeProofs.new_spec fictionet_engine_http3.Upper UPPER
-  simp only [↓reduceIte, client_spec, hr, hd, hd1, bind_ok]
+  obtain ⟨d2, hd2, hd2h⟩ := DequeProofs.new_spec U64 LOWER
+  simp only [↓reduceIte, client_spec, hr, hd, hd1, hd2, bind_ok]
   refine ⟨_, rfl, rfl, ?_, fl, hbi.mp rfl⟩
   have hrole := hc.role
   exact {
@@ -177,13 +179,14 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
     unknownBytes := rfl
     lowerHeld := ⟨[], hdh, rfl⟩
     application := by simp [Http3Engine.initial, Output.applicationCharge, Admission.charge]
-    mandatory := by simp [Http3Engine.initial, Output.mandatoryCharge, Admission.charge]
+    mandatory := by
+      simp [Http3Engine.initial, Output.mandatoryCharge, Admission.charge, Output.deferred]
+    feedbackHeld := ⟨[], hd2h, rfl⟩
     upperHeld := ⟨[], hd1h, rfl⟩
     upperCharge := by simp [Http3Engine.initial]
     rowsHeld := ⟨[], hrh, by simp, rfl, fun id => by simp [Http3Engine.initial, lookup]⟩
     peerBidi := by simp [Http3Engine.initial, Http3Engine.peerRowCount]
     peerUni := by simp [Http3Engine.initial, Http3Engine.peerRowCount]
-    messages := by simp [Http3Engine.initial]
     localRows := by simp [Http3Engine.initial, Http3Engine.localRowSlots]
     unfilled := {
       pushIds := rfl

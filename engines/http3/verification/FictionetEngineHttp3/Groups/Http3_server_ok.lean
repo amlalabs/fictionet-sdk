@@ -80,10 +80,14 @@ def Http3.new
             receiving_open := false,
             sending_open := false,
             settings_seen := false,
-            peer_asked_rejected := false
+            peer_asked_rejected := false,
+            receiving_abandoned := false,
+            cancellation_notified := false,
+            decoding_abandoned := false
           }
       let d ← fictionet_core.deque.Deque.new Lower LOWER
       let d1 ← fictionet_core.deque.Deque.new Upper UPPER
+      let d2 ← fictionet_core.deque.Deque.new Std.U64 LOWER
       ok (some
         {
           closed := false,
@@ -96,11 +100,11 @@ def Http3.new
           rows := r,
           lower := d,
           upper := d1,
+          feedback := d2,
           charge :=
             { application := 0#u64, mandatory := 0#u64, upper := 0#u64 },
           peer_bidi := 0#u64,
           peer_uni := 0#u64,
-          messages := 0#u64,
           unknown_bytes := 0#u64,
           epoch := 0#u64,
           opening := none,

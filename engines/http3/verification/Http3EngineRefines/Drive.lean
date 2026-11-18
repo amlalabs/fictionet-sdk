@@ -3,15 +3,17 @@ import Http3EngineRefines.New
 /-! # `drive`: the spec's `Engine.dispatch`
 
 `schedule` is the spec's scheduler `dispatch` for the lower and upper
-drains within the allowance and, on a service turn, the control-stream
-start and the first retirable row in the spec's order (`retireCandidate`).
-The service branches that flush QPACK decoder feedback or retire a push
-never fire in a related state (`serviceCovered_of_rel`): the engine holds no
-QPACK or push state yet. The Rust `Opportunity` has no `Resume` or
-`Expire` until the retained-section and push state exist. `drive`
-offers the scheduled event only when `handle` takes it, as
-`Engine.dispatch` filters by `Engine.ready`, and then `handle` steps as
-the spec does. -/
+drains within the allowance and, on a service turn, a send opportunity when
+a critical stream can be asked for or the open decoder stream owes Stream
+Cancellations, else the first retirable row in the spec's order
+(`retireCandidate`). The owed feedback is a live case split on the engine's
+feedback deque (`startup_due_spec`). The branches for unreported inserts and
+push retirement never fire in a related state (`serviceCovered_of_rel`): the
+engine takes no encoder instruction and no push yet. The Rust `Opportunity`
+has no `Resume` or `Expire` until the retained-section and push state exist.
+`drive` offers the scheduled event only when `handle` takes it, as
+`Engine.dispatch` filters by `Engine.ready`, and then `handle` steps as the
+spec does. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_http3 (Http3)
@@ -90,7 +92,7 @@ theorem lower_allowance_spec (h : Core c s a) :
 abbrev RowRetirable (c : Http3Engine.Config) (v : fictionet_engine_http3.Row) : Prop :=
   v.receiving_open = false ∧ v.sending_open = false ∧
     ¬ (kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder) ∧
-    (c.role = .server ∨ kind v.kind = .ignored)
+    (c.role = .server ∨ v.cancellation_notified = true ∨ kind v.kind = .ignored)
 
 theorem first_retirable_loop_spec (rs : Entries) (r : fictionet_engine_http3.rows.Rows fictionet_engine_http3.Row ROWS)
     (hr : Http3Rows.Holds r rs) (count : Usize) (hc : count.val = rs.length) :
@@ -115,7 +117,8 @@ theorem first_retirable_loop_spec (rs : Entries) (r : fictionet_engine_http3.row
     by_cases hb : RowRetirable c rs[k.val].2
     · have hd : decide (rs[k.val].2.receiving_open = false ∧ rs[k.val].2.sending_open = false ∧
           ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
-            kind rs[k.val].2.kind = .decoder) ∧ (c.role = .server ∨ kind rs[k.val].2.kind = .ignored)) = true :=
+            kind rs[k.val].2.kind = .decoder) ∧
+          (c.role = .server ∨ rs[k.val].2.cancellation_notified = true ∨ kind rs[k.val].2.kind = .ignored)) = true :=
         decide_eq_true hb
       rw [hd]
       simp only [↓reduceIte]
@@ -123,7 +126,8 @@ theorem first_retirable_loop_spec (rs : Entries) (r : fictionet_engine_http3.row
       simp [hb]
     · have hd : decide (rs[k.val].2.receiving_open = false ∧ rs[k.val].2.sending_open = false ∧
           ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
-            kind rs[k.val].2.kind = .decoder) ∧ (c.role = .server ∨ kind rs[k.val].2.kind = .ignored)) = false :=
+            kind rs[k.val].2.kind = .decoder) ∧
+          (c.role = .server ∨ rs[k.val].2.cancellation_notified = true ∨ kind rs[k.val].2.kind = .ignored)) = false :=
         decide_eq_false hb
       rw [hd]
       simp only [Bool.false_eq_true, ↓reduceIte]
@@ -194,36 +198,81 @@ theorem first_retirable_spec (h : Core c s a) :
 
 /-! ## The scheduler -/
 
-/-- In a related state no QPACK decoder feedback is owed (no instruction
-queued and every insert reported) and no push awaits retirement. The engine
-holds no QPACK or push state yet, so `Unfilled` gives this; the feedback
-deque (HANDOFF item 1) and pushes will replace it with a real case split. -/
+/-- In a related state every received insert is reported and no push awaits
+retirement: the engine takes no encoder instruction and no push yet, so
+`Unfilled` gives this. Owed Stream Cancellations are live: `service_spec`
+splits on the engine's feedback deque. -/
 def ServiceCovered (c : Http3Engine.Config) (a : Http3Engine.Connection) : Prop :=
-  a.qpack.feedback = [] ∧ a.qpack.decoding.insertCount ≤ a.qpack.reportedReceived ∧
+  a.qpack.decoding.insertCount ≤ a.qpack.reportedReceived ∧
     Http3Engine.retirePushCandidate c a = none
 
 theorem serviceCovered_of_rel (h : Rel c s a) : ServiceCovered c a := by
   have hq := h.unfilled.qpack
   have hp := h.unfilled.pushIds
-  refine ⟨by rw [hq], by rw [hq], ?_⟩
+  refine ⟨by rw [hq], ?_⟩
   unfold Http3Engine.retirePushCandidate
   simp [hp]
 
-/-- A service turn: start the control stream, else retire the first
-retirable row. -/
+/-- `startup_due`: a send opportunity would ask for a critical stream, or
+send the feedback the open decoder stream owes. -/
+theorem startup_due_spec (h : Core c s a) :
+    Http3.startup_due s = ok (decide ((a.opening = none ∧ Http3Engine.nextCritical a ≠ none) ∨
+      (a.localDecoder ≠ none ∧ a.qpack.feedback ≠ []))) := by
+  obtain ⟨o, ho, hov⟩ := next_critical_spec h
+  obtain ⟨ids, hids, hfa⟩ := h.feedbackHeld
+  obtain ⟨n, hn, hnv⟩ := DequeProofs.len_spec s.feedback ids hids
+  have hop := req_iff _ _ h.opening
+  have hld := slot_iff _ _ h.localDecoder
+  have hfe : a.qpack.feedback ≠ [] ↔ 0 < n.val := by
+    rw [hfa, hnv]; cases ids <;> simp
+  have hgt : n > 0#usize ↔ 0 < n.val := by
+    constructor
+    · intro e; have := (UScalar.lt_equiv _ _).mp e; simpa using this
+    · intro e; exact (UScalar.lt_equiv _ _).mpr (by simpa using e)
+  cases o with
+  | none =>
+    have hnc : Http3Engine.nextCritical a = none := by rw [← hov]; rfl
+    have e : Http3.startup_due s = ok (s.local_decoder.isSome && decide (n > 0#usize)) := by
+      unfold Http3.startup_due; simp [ho, holds_some_spec, hn]
+    rw [e]
+    congr 1
+    rw [Bool.eq_iff_iff]
+    simp only [Bool.false_or, Bool.and_eq_true, decide_eq_true_eq, hnc, ne_eq, not_true_eq_false,
+      and_false, false_or]
+    rw [hld]; simp only [ne_eq] at hfe ⊢; rw [hgt, ← hfe]
+  | some k =>
+    have hnc : Http3Engine.nextCritical a ≠ none := by rw [← hov]; simp
+    have e : Http3.startup_due s =
+        ok (!s.opening.isSome || (s.local_decoder.isSome && decide (n > 0#usize))) := by
+      unfold Http3.startup_due; simp [ho, holds_any_request_spec, holds_some_spec, hn]
+    rw [e]
+    congr 1
+    rw [Bool.eq_iff_iff]
+    simp only [Bool.or_eq_true, Bool.not_eq_true', Bool.and_eq_true, decide_eq_true_eq, ne_eq, hnc,
+      not_false_eq_true, and_true]
+    rw [hld]; simp only [ne_eq] at hfe ⊢; rw [hgt, ← hfe]
+    constructor
+    · rintro (e | e)
+      · left; by_contra hx; have := hop.mpr hx; rw [this] at e; cases e
+      · right; exact e
+    · rintro (e | e)
+      · left; cases hx : s.opening <;> simp_all
+      · right; exact e
+
+/-- A service turn: ask for the next critical stream or send the owed
+decoder feedback, else retire the first retirable row. -/
 theorem service_spec (h : Rel c s a) :
     ∃ r, Http3.service s = ok r ∧ ScheduleRel r (Http3Engine.dispatch c a .service) := by
   classical
-  obtain ⟨hfe, hins, hpush⟩ := serviceCovered_of_rel h
-  have hfb : ¬ (a.localDecoder ≠ none ∧ (a.qpack.feedback ≠ [] ∨
-      a.qpack.reportedReceived < a.qpack.decoding.insertCount)) := by
-    rintro ⟨_, hf | hr⟩
-    · exact hf hfe
-    · omega
-  have hnc : Http3Engine.nextCritical a ≠ none ↔ a.localControl = none := by
-    have hr : ¬ a.qpack.reportedReceived < a.qpack.decoding.insertCount := by omega
-    unfold Http3Engine.nextCritical
-    by_cases hl : a.localControl = none <;> simp [hl, hfe, hr]
+  obtain ⟨hins, hpush⟩ := serviceCovered_of_rel h
+  have hgate : ((a.opening = none ∧ Http3Engine.nextCritical a ≠ none) ∨
+      (a.localDecoder ≠ none ∧ (a.qpack.feedback ≠ [] ∨
+        a.qpack.reportedReceived < a.qpack.decoding.insertCount))) ↔
+      ((a.opening = none ∧ Http3Engine.nextCritical a ≠ none) ∨
+        (a.localDecoder ≠ none ∧ a.qpack.feedback ≠ [])) := by
+    have : ¬ a.qpack.reportedReceived < a.qpack.decoding.insertCount := by omega
+    simp only [this, or_false]
+  have hdue := startup_due_spec h.toCore
   have hserver : ∀ x : Engine ROWS LOWER UPPER, x.config = s.config →
       Http3.is_server x = ok (decide (c.role = .server)) := by
     intro x hx
@@ -233,57 +282,48 @@ theorem service_spec (h : Rel c s a) :
     cases s.config.role <;> simp [role]
   have hcl := h.closed
   have hrp := h.restart
-  have hop := h.opening
-  have hlc := h.localControl
   unfold Http3.service
+  simp only [holds_some_spec, hdue, bind_ok]
   simp only [Http3Engine.dispatch]
   cases hr : s.restart_pending with
   | some x =>
     have hra : a.restartPending = some x.val := by rw [hrp, hr]; rfl
     have nready : ¬ Http3Engine.InputReady c a .sendOpportunity := by
       simp [Http3Engine.InputReady, hra]
-    refine ⟨none, by simp [holds_any_request_spec, holds_some_spec], ?_⟩
+    refine ⟨none, by simp, ?_⟩
     simp [nready, hra, ScheduleRel]
   | none =>
     have hra : a.restartPending = none := by rw [hrp, hr]; rfl
     have ready : Http3Engine.InputReady c a .sendOpportunity := by simp [Http3Engine.InputReady, hra]
-    simp only [bind_ok, holds_any_request_spec, holds_some_spec]
     cases hc : s.closed
     · have hca : a.closed = false := by rw [hcl, hc]
-      by_cases hstart : s.opening = none ∧ s.local_control = none
-      · have hoa : a.opening = none := by rw [hop, hstart.1]; rfl
-        have hla : a.localControl = none := by rw [hlc, hstart.2]; rfl
-        refine ⟨some .SendOpportunity, by simp [hstart.1, hstart.2], ?_⟩
-        simp [hca, ready, hoa, hnc.mpr hla, ScheduleRel, EventRel]
-      · have hnot : ¬ (a.opening = none ∧ Http3Engine.nextCritical a ≠ none) := by
-          rintro ⟨ho, hn⟩
-          apply hstart
-          refine ⟨?_, ?_⟩
-          · rw [hop] at ho; cases hx : s.opening <;> simp_all
-          · have := hnc.mp hn; rw [hlc] at this; cases hx : s.local_control <;> simp_all
-        have hb : (s.opening.map request).isSome || s.local_control.isSome = true := by
-          cases hx : s.opening <;> cases hy : s.local_control <;> simp_all
-        obtain ⟨rs, o, hrs, hfr, hcand, hlt⟩ := first_retirable_spec h.toCore
-        have hgate : ¬ (a.closed = false ∧ Http3Engine.InputReady c a .sendOpportunity ∧
+      by_cases hstart : (a.opening = none ∧ Http3Engine.nextCritical a ≠ none) ∨
+          (a.localDecoder ≠ none ∧ a.qpack.feedback ≠ [])
+      · refine ⟨some .SendOpportunity, by simp [hstart], ?_⟩
+        simp [hca, ready, hgate.mpr hstart, ScheduleRel, EventRel]
+      · obtain ⟨rs, o, hrs, hfr, hcand, hlt⟩ := first_retirable_spec h.toCore
+        have hoff : ¬ (a.closed = false ∧ Http3Engine.InputReady c a .sendOpportunity ∧
             ((a.opening = none ∧ Http3Engine.nextCritical a ≠ none) ∨
               (a.localDecoder ≠ none ∧ (a.qpack.feedback ≠ [] ∨
                 a.qpack.reportedReceived < a.qpack.decoding.insertCount)))) := by
-          rintro ⟨_, _, h1 | h2⟩
-          · exact hnot h1
-          · exact hfb h2
-        simp only [hgate, ↓reduceIte]
+          rintro ⟨_, _, g⟩
+          exact hstart (hgate.mp g)
+        have hdec : decide ((a.opening = none ∧ Http3Engine.nextCritical a ≠ none) ∨
+            (a.localDecoder ≠ none ∧ a.qpack.feedback ≠ [])) = false := by
+          simpa using hstart
+        simp only [hoff, ↓reduceIte]
         simp only [hca, hra, and_self, ↓reduceIte, hcand, hpush]
         cases o with
         | none =>
           refine ⟨none, ?_, by simp [ScheduleRel]⟩
-          simp [hstart, hserver, hfr]
+          simp [hdec, hserver, hfr]
         | some k =>
           have hk := hlt k rfl
           refine ⟨some (.RetireStream rs[k.val].1), ?_, ?_⟩
-          · simp [hstart, hserver, hfr, Http3Rows.id_spec _ s.rows rs hrs k hk]
+          · simp [hdec, hserver, hfr, Http3Rows.id_spec _ s.rows rs hrs k hk]
           · simp [ScheduleRel, EventRel, List.getElem?_eq_getElem hk]
     · have hca : a.closed = true := by rw [hcl, hc]
-      refine ⟨none, by simp [holds_any_request_spec, holds_some_spec], ?_⟩
+      refine ⟨none, by simp, ?_⟩
       simp [hca, ScheduleRel]
 
 /-- `schedule` is the spec's `dispatch`, for every opportunity the engine
@@ -339,7 +379,7 @@ theorem schedule_spec (h : Rel c s a) {op : fictionet_engine_http3.Opportunity} 
 state; when it says no, `handle` refuses with nothing changed, because the
 spec has no step or its successor breaks the capacity bound. -/
 theorem ready_handle (h : Rel c s a) {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event}
-    (he : EventRel ev e) (gap : ¬ RequestEnding a e) :
+    (he : EventRel ev e) :
     ∃ b, Http3.ready s ev = ok b ∧
       (b = true → ∃ s' a', Http3.handle s ev = ok (.Ok (), s') ∧ Http3Engine.Step c a e a' ∧ Rel c s' a') ∧
       (b = false → ∃ r, Http3.handle s ev = ok (.Err r, s) ∧
@@ -350,10 +390,7 @@ theorem ready_handle (h : Rel c s a) {ev : fictionet_engine_http3.Event} {e : Ht
   rw [ho, bind_ok]
   cases o with
   | none =>
-    have reason : ¬ ∃ a', Http3Engine.Step c a e a' := by
-      rcases hp with n | g
-      · exact n
-      · exact absurd g gap
+    have reason : ¬ ∃ a', Http3Engine.Step c a e a' := hp
     refine ⟨false, rfl, by simp, fun _ => ?_⟩
     simp only [world_spec he, bind_ok]
     cases hw : Output.world e
@@ -365,7 +402,7 @@ theorem ready_handle (h : Rel c s a) {ev : fictionet_engine_http3.Event} {e : Ht
     obtain ⟨b, hb, hbi⟩ := reserve_spec s ch
     refine ⟨b, by simp [hb], fun hb' => ?_, fun hb' => ?_⟩
     · subst hb'
-      obtain ⟨s', hs', rel⟩ := commit (hbi.mp rfl)
+      obtain ⟨s', hs', -, rel⟩ := commit (hbi.mp rfl)
       exact ⟨s', a', by simp [hb, hs'], st, rel⟩
     · subst hb'
       have unb : ¬ Output.Bounded (capacity s.config) a' := fun bd => by
@@ -411,33 +448,7 @@ theorem drive_dispatch (h : Rel c s a) {op : fictionet_engine_http3.Opportunity}
     | none => rw [hd] at hrel; cases hrel
     | some e =>
       rw [hd] at hrel
-      have gap : ¬ RequestEnding a e := by
-        intro g
-        cases op with
-        | Lower room =>
-          subst ho
-          simp only [Http3Engine.dispatch] at hd
-          split at hd
-          · cases hd; exact g
-          · cases hd
-        | Upper room =>
-          subst ho
-          simp only [Http3Engine.dispatch] at hd
-          split at hd
-          · cases hd; exact g
-          · cases hd
-        | Service =>
-          subst ho
-          simp only [Http3Engine.dispatch] at hd
-          split at hd
-          · cases hd; exact g
-          · split at hd
-            · split at hd
-              · cases hd; exact g
-              · cases hd; exact g
-              · cases hd
-            · cases hd
-      obtain ⟨b, hb, htrue, hfalse⟩ := ready_handle h hrel gap
+      obtain ⟨b, hb, htrue, hfalse⟩ := ready_handle h hrel
       cases b
       · obtain ⟨rf, hh, why⟩ := hfalse rfl
         exact ⟨none, by simp [hb], Or.inr ⟨e, ev, hd, hrel, rf, hh, why⟩⟩
