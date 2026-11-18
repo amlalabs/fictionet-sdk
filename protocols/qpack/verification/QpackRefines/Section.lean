@@ -23,6 +23,16 @@ open fictionet_proto_qpack
 
 namespace QpackRefines
 
+/-- Section 4.5.1: `bytes` starts with a section prefix that reads to Required
+Insert Count `ric` and Base `base`, its representations from `here`. -/
+def PrefixRead (lim : Qpack.Limits) (st : Qpack.DecoderState) (bytes : Qpack.Bytes)
+    (ric base here : Nat) : Prop :=
+  ∃ b0 r0 enc b1 r2 delta, bytes = b0 :: r0 ∧
+    Qpack.readInt lim .requiredInsertCount 8 b0 r0 = .ok (enc, b1 :: r2) ∧
+    Qpack.decodeRequiredInsertCount st.maxTableCapacity st.table.insertCount enc = some ric ∧
+    Qpack.readInt lim .deltaBase 7 b1 r2 = .ok (delta, bytes.drop here) ∧
+    Qpack.decodeBase ric (b1.toNat ≥ 0x80) delta = some base
+
 /-- What `decode_section` may give for the octets `bytes` on stream `sid`,
 against `Qpack.decodeSection`, with `ls` the arena's lines. -/
 def SectionOutcome (lim : Qpack.Limits) (pol : Qpack.DecoderPolicy) (st : Qpack.DecoderState)
@@ -35,7 +45,7 @@ def SectionOutcome (lim : Qpack.Limits) (pol : Qpack.DecoderPolicy) (st : Qpack.
   | .Failed s => Qpack.decodeSection lim pol st sid bytes = .error (scopeError s)
   | .TooLarge => ∃ ric base here, Qpack.decodeSection lim pol st sid bytes =
       Qpack.decodeBody lim pol st.table ric base (bytes.drop here) (Qpack.isRequestStream sid) ∧
-      Exceeds lim st.table ric base budget (bytes.drop here)
+      Exceeds lim st.table ric base budget (bytes.drop here) ∧ PrefixRead lim st bytes ric base here
   | .Full => (∃ b, Qpack.decodeSection lim pol st sid bytes = .blocked b) ∧
       st.blocked.length = heldMax
 
@@ -94,7 +104,8 @@ theorem rows_push (d : decoder.Decoder) (_h : HeldOk d) (hlt : d.held_count.val 
 /-- Section 2.2.1 and 2.1.2: holding a section on a blocked stream. -/
 theorem hold_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
     (stream : U64) (p : decoder.Prefix) (hp : PrefixOk p) (here : Usize) (rest : Qpack.Bytes) :
-    ∃ o d', decoder.Decoder.hold d stream p here = ok (o, d') ∧
+    ∃ o d', decoder.Decoder.hold d stream p here = ok (o, d') ∧ d'.limits = d.limits ∧
+      d'.excess = d.excess ∧
       let ic := st.table.insertCount
       let ids := Qpack.blockedStreamIds st.blocked ic
       let ids := if p.required.val > ic ∧ stream.val ∉ ids then stream.val :: ids else ids
@@ -161,7 +172,7 @@ theorem hold_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderH
   rw [← hmv]
   by_cases hover : m > d.blocked_streams
   · simp only [hover, ↓reduceIte]
-    refine ⟨_, _, rfl, ?_⟩
+    refine ⟨_, _, rfl, rfl, rfl, ?_⟩
     have := (UScalar.lt_equiv _ _).mp hover
     rw [ite_eq_left (by rw [← hd.blocked]; exact this)]
     exact ⟨rfl, rfl⟩
@@ -170,7 +181,7 @@ theorem hold_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderH
       rw [← hd.blocked]; exact fun x => hover ((UScalar.lt_equiv _ _).mpr x)
     by_cases hfull : d.held_count >= alloc.vec.Vec.len d.held
     · simp only [hfull, ↓reduceIte]
-      refine ⟨_, _, rfl, ?_⟩
+      refine ⟨_, _, rfl, rfl, rfl, ?_⟩
       rw [ite_eq_right hover']
       have := (UScalar.le_equiv _ _).mp hfull
       rw [alloc.vec.Vec.len_val] at this
@@ -189,7 +200,7 @@ theorem hold_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderH
       obtain ⟨c, hc, hcv⟩ := ok_of_spec (Usize.add_spec (x := d.held_count) (y := 1#usize)
         (by scalar_tac))
       simp only [hc, bind_ok]
-      refine ⟨_, _, rfl, ?_⟩
+      refine ⟨_, _, rfl, rfl, rfl, ?_⟩
       rw [ite_eq_right hover', ite_eq_right (by intro heq; rw [← hlen, hcount] at heq; have := hlt; omega)]
       obtain ⟨_, rfl⟩ := hixv
       refine ⟨rfl, by simp, ?_⟩
@@ -274,7 +285,8 @@ theorem decode_section_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
     (hd : DecoderHolds d st) (stream : U64) (sec : Slice U8) (out : decoder.Lines)
     (hb : 2 * sec.val.length ≤ Usize.max) (hs : Storage out) :
     ∃ o d' out', decoder.Decoder.decode_section d stream sec out = ok (o, d', out') ∧
-      out'.budget = out.budget ∧ ∃ ls, LinesHolds out' ls ∧
+      (d'.limits = d.limits ∧ d'.excess = d.excess) ∧ out'.budget = out.budget ∧
+      ∃ ls, LinesHolds out' ls ∧
       SectionOutcome (limsOf d) (policyOf d.excess) st stream.val (octs sec.val) out.budget.val
         d.held.length ls o ∧
       SectionState d st stream.val (octs sec.val) ls o d' := by
@@ -296,7 +308,7 @@ theorem decode_section_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
   | Err f =>
     obtain ⟨s, hs2, hsv⟩ := section_fail_spec f carrier
     simp only [hs2, bind_ok]
-    refine ⟨_, _, _, rfl, hb1, [], ho1, ?_, hd⟩
+    refine ⟨_, _, _, rfl, ⟨rfl, rfl⟩, hb1, [], ho1, ?_, hd⟩
     simp only [SectionOutcome]
     rw [hsv, hcarv]
     cases h : octs sec.val with
@@ -327,7 +339,7 @@ theorem decode_section_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
         req.map (fun v => v.val) := by rw [hreqv, hd.max, hd.inserted]
     cases req with
     | none =>
-      refine ⟨_, _, _, rfl, hb1, [], ho1, ?_, hd⟩
+      refine ⟨_, _, _, rfl, ⟨rfl, rfl⟩, hb1, [], ho1, ?_, hd⟩
       simp only [SectionOutcome, Qpack.decodeSection, hsplit, hread, hdec, Option.map_none]
       rfl
     | some required =>
@@ -339,7 +351,7 @@ theorem decode_section_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
       | Err f =>
         obtain ⟨s, hs2, hsv⟩ := section_fail_spec f carrier
         simp only [hs2, bind_ok]
-        refine ⟨_, _, _, rfl, hb1, [], ho1, ?_, hd⟩
+        refine ⟨_, _, _, rfl, ⟨rfl, rfl⟩, hb1, [], ho1, ?_, hd⟩
         simp only [SectionOutcome, Qpack.decodeSection, hsplit, hread, hdec, Option.map_some]
         rw [hsv, hcarv]
         cases h1 : octs (sec.val.drop i1.val) with
@@ -379,7 +391,7 @@ theorem decode_section_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
         rw [hneg] at hbov
         cases bo with
         | none =>
-          refine ⟨_, _, _, rfl, hb1, [], ho1, ?_, hd⟩
+          refine ⟨_, _, _, rfl, ⟨rfl, rfl⟩, hb1, [], ho1, ?_, hd⟩
           simp only [SectionOutcome, Qpack.decodeSection, hsplit, hread, hdec, Option.map_some, h1, hread1]
           rw [← hbov]
           rfl
@@ -410,14 +422,16 @@ theorem decode_section_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
               ∃ o d' out', (do
                   let (o2, self1) ← decoder.Decoder.hold d stream ⟨required, base⟩ i5
                   ok (o2, self1, o1)) = ok (o, d', out') ∧
-                out'.budget = out.budget ∧ ∃ ls, LinesHolds out' ls ∧
+                (d'.limits = d.limits ∧ d'.excess = d.excess) ∧ out'.budget = out.budget ∧
+                ∃ ls, LinesHolds out' ls ∧
                 SectionOutcome (limsOf d) (policyOf d.excess) st stream.val (octs sec.val)
                   out.budget.val d.held.length ls o ∧
                 SectionState d st stream.val (octs sec.val) ls o d' := by
             intro hcond
-            obtain ⟨o3, d3, hh3, hv3⟩ := hold_spec d st hd stream ⟨required, base⟩ hp i5
+            obtain ⟨o3, d3, hh3, hlim3, hexc3, hv3⟩ := hold_spec d st hd stream ⟨required, base⟩ hp i5
               (octs (sec.val.drop i5.val))
-            refine ⟨o3, d3, o1, by rw [hh3]; simp only [bind_ok, uncurry_apply_pair], hb1, [], ho1, ?_⟩
+            refine ⟨o3, d3, o1, by rw [hh3]; simp only [bind_ok, uncurry_apply_pair], ⟨hlim3, hexc3⟩,
+              hb1, [], ho1, ?_⟩
             dsimp only at hv3
             by_cases hover : (if required.val > st.table.insertCount ∧
                 stream.val ∉ Qpack.blockedStreamIds st.blocked st.table.insertCount
@@ -468,7 +482,7 @@ theorem decode_section_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
               simp only [hbody, bind_ok, uncurry_apply_pair]
               have hso : octs s.val = octs (sec.val.drop i5.val) := by rw [hsv]
               rw [hso, hcarv] at hbo
-              refine ⟨o, d, out2, rfl, by rw [hbud, hb1], ls, hls, ?_⟩
+              refine ⟨o, d, out2, rfl, ⟨rfl, rfl⟩, by rw [hbud, hb1], ls, hls, ?_⟩
               cases o with
               | Decoded r =>
                 obtain ⟨hr, hdb, hfit⟩ := hbo
@@ -477,7 +491,9 @@ theorem decode_section_spec (d : decoder.Decoder) (st : Qpack.DecoderState)
               | Failed sc =>
                 exact ⟨by simp only [SectionOutcome]; rw [hspec, hbo], hd⟩
               | TooLarge =>
-                refine ⟨⟨required.val, base.val, i5.val, by rw [hspec, ← hrest], ?_⟩, rfl⟩
+                refine ⟨⟨required.val, base.val, i5.val, by rw [hspec, ← hrest], ?_, b0, r0, enc.val,
+                  b1, r2, delta.val, hsplit, by rw [hread, h1], by rw [hdec]; rfl,
+                  by rw [hread1, hrest, hsplit], hbase.symm⟩, rfl⟩
                 rw [← hrest, ← hb1]; exact hbo
               | Blocked a b c => exact absurd hbo id
               | Full => exact absurd hbo id

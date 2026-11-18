@@ -46,7 +46,8 @@ theorem decode_law (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decoder
     (stream : U64) (sec : Slice U8) (hb : 2 * sec.val.length ≤ Usize.max)
     (out : decoder.Lines) (hs : Storage out) :
     ∃ o d' out', decoder.Decoder.decode_section d stream sec out = ok (o, d', out') ∧
-      out'.budget = out.budget ∧ ∃ ls, LinesHolds out' ls ∧
+      (d'.limits = d.limits ∧ d'.excess = d.excess) ∧ out'.budget = out.budget ∧
+      ∃ ls, LinesHolds out' ls ∧
       SectionOutcome (limitsOf d.limits) (policyOf d.excess) st stream.val (octs sec.val)
         out.budget.val d.held.length ls o ∧
       SectionState d st stream.val (octs sec.val) ls o d' :=
