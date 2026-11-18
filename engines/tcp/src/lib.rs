@@ -68,8 +68,6 @@ pub use types::{
 pub const IP_RESERVE: usize = 8;
 /// The most notices to the application one input or timer can cause.
 pub const USER_RESERVE: usize = 8;
-/// The most retransmission-queue entries one input or timer adds.
-pub const SENT_RESERVE: usize = 4;
 
 /// The connection's settings (the spec's `ValidConfig` fields and what
 /// `initial` copies), with the engine's capacities and choices.
@@ -302,7 +300,7 @@ fn valid(
         return false;
     }
     // The engine's storage.
-    if (slots < 2) | (sent < 2 * SENT_RESERVE) | (recv_words == 0) | (recv != 64 * recv_words) {
+    if (slots < 2) | (sent == 0) | (recv_words == 0) | (recv != 64 * recv_words) {
         return false;
     }
     if (c.send_capacity >= (1 << 40)) | (c.send_capacity + 2 > sack_bits) {
@@ -559,13 +557,14 @@ impl<
 
     // ---- Room (`TcpSpec.Engine.Fits`, reserved for the largest result).
 
-    /// Whether the queues have room for anything one more transition can
-    /// cause.
+    /// Whether the output queues have room for anything one more transition
+    /// can cause. The retransmission queue is not among them: a send waits
+    /// for a place in it (`TcpSpec.mayDispatch`, `finReady`), so an
+    /// acknowledgment that frees places is always taken.
     fn output_room(&self) -> bool {
         let deferred = self.deferred_len;
         (self.ip.len() + deferred + self.batch_reserve + IP_RESERVE <= IPQ)
             & (self.user.len() + USER_RESERVE <= USERQ)
-            & (self.sent.free() >= SENT_RESERVE)
     }
 
     fn room_below(&self) -> bool {

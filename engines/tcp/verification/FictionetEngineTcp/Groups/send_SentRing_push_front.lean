@@ -9,6 +9,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.rules_Tcp_report_count_loop
 public import FictionetEngineTcp.Groups.send_Sent_length
+public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_Tcp_emit
 public import FictionetEngineTcp.Groups.send_Sent_after
@@ -103,27 +104,35 @@ def rules.Tcp.retransmit_head
     if i5 = 0#u64
     then ok self
     else
+      let spare ←
+        rules.Tcp.sent_spare coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          self
+      let (i6, b, b1) ←
+        if (i5 < i4) && (¬ spare)
+        then ok (s.len, s.fin, s.psh)
+        else ok (i3, s.fin && (i4 <= budget), s.psh && (s.len <= budget))
       let (_, sr) ← send.SentRing.pop_front self.sent
       let sr1 ←
-        if i5 < i4
+        if (i5 < i4) && spare
         then
           do
-          let i6 ← s.start + i5
-          let tail ← send.Sent.after s i6
+          let i7 ← s.start + i5
+          let tail ← send.Sent.after s i7
           let (_, sr2) ← send.SentRing.push_front sr tail
           ok sr2
         else ok sr
-      let i6 ← s.transmissions + 1#u64
+      let i7 ← s.transmissions + 1#u64
       let (_, sr2) ←
         send.SentRing.push_front sr1
           {
             s
               with
-              len := i3,
-              fin := (s.fin && (i4 <= budget)),
-              psh := (s.psh && (s.len <= budget)),
+              len := i6,
+              fin := b,
+              psh := b1,
               sent_at := self.tcb.now,
-              transmissions := i6,
+              transmissions := i7,
               probe_mtu := none
           }
       let part_end ←

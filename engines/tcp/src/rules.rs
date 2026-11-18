@@ -1622,6 +1622,9 @@ impl<
         if (count == 0) | (count > self.unsent) | (count > limit) {
             return false;
         }
+        if !self.sent_spare() {
+            return false;
+        }
         if let Some(d) = t.ecn_blocked_until {
             if d > t.now {
                 return false;
@@ -1657,6 +1660,12 @@ impl<
         }
     }
 
+    /// Whether the retransmission queue has a place for one more entry
+    /// (`t.outstanding.length < t.sentCapacity`).
+    pub(crate) fn sent_spare(&self) -> bool {
+        self.sent.len() < SENT
+    }
+
     /// RFC 9293 section 3.10.4 (`TcpSpec.finReady`).
     pub(crate) fn fin_ready(&self) -> bool {
         let t = &self.tcb;
@@ -1674,6 +1683,7 @@ impl<
             & t.fin_seq.is_none()
             & (t.snd_next < t.snd_una + t.snd_window)
             & state_ok
+            & self.sent_spare()
     }
 
     /// RFC 9293 sections 3.6 and 3.10.4 (`TcpSpec.sendFin`).
@@ -1775,12 +1785,20 @@ impl<
             return;
         }
         let now = self.tcb.now;
+        // A part shorter than its entry splits it when the queue has a
+        // place for the tail; otherwise the entry stays whole.
+        let short = part.length() < s.length();
+        let spare = self.sent_spare();
+        let mut resent = part;
+        if short & !spare {
+            resent = s;
+            resent.probe_mtu = None;
+        }
         let _ = self.sent.pop_front();
-        if part.length() < s.length() {
+        if short & spare {
             let tail = s.after(s.start + part.length());
             let _ = self.sent.push_front(tail);
         }
-        let mut resent = part;
         resent.transmissions = s.transmissions + 1;
         resent.sent_at = now;
         let _ = self.sent.push_front(resent);
@@ -1803,7 +1821,7 @@ impl<
     /// RFC 9293 section 3.8.6.1 (`TcpSpec.zeroWindowProbe`).
     fn zero_window_probe(&mut self) {
         let now = self.tcb.now;
-        if (self.unsent == 0) | (self.payload_limit() == 0) {
+        if (self.unsent == 0) | (self.payload_limit() == 0) | !self.sent_spare() {
             let t = &mut self.tcb;
             let interval = 2 * t.probe_interval;
             t.set_deadline(PROBE, Some(later(now, interval)));

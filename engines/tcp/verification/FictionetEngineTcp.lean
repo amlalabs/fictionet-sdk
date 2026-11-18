@@ -37,7 +37,6 @@ public import FictionetEngineTcp.Groups.control_bound_rto_wide
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.USER_RESERVE
-public import FictionetEngineTcp.Groups.SENT_RESERVE
 public import FictionetEngineTcp.Groups.Config
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_Timestamps
@@ -73,7 +72,7 @@ public import FictionetEngineTcp.Groups.Tcp_rto
 public import FictionetEngineTcp.Groups.Tcp_batch_pending
 public import FictionetEngineTcp.Groups.Tcp_ip_queued
 public import FictionetEngineTcp.Groups.Tcp_user_queued
-public import FictionetEngineTcp.Groups.send_SentRing_free
+public import FictionetEngineTcp.Groups.Tcp_output_room
 public import FictionetEngineTcp.Groups.types_Arrival
 public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.rules_Tcp_keep_alive_eligible
@@ -100,7 +99,7 @@ public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_Tcp_before
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_SentRing_push_back
-public import FictionetEngineTcp.Groups.rules_Tcp_fin_ready
+public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.types_SackBlock_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.send_Sent_text_start
@@ -175,7 +174,6 @@ public import FictionetEngineTcp.Groups.rules_HOLD_DEFER
 public import FictionetEngineTcp.Groups.rules_HOLD_BARE
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 public import FictionetEngineTcp.Groups.rules_Tcp_update_path
-public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.rules_Tcp_mtu_valid
 public import FictionetEngineTcp.Groups.rules_Tcp_probe_path_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_receive_icmp
@@ -216,6 +214,7 @@ public import FictionetEngineTcp.Groups.send_Ranges_impl_base
 public import FictionetEngineTcp.Groups.send_Ranges_Insts_CoreDefaultDefault_default
 public import FictionetEngineTcp.Groups.send_Sent_Insts_CoreMarkerCopy
 public import FictionetEngineTcp.Groups.send_SentRing_is_empty
+public import FictionetEngineTcp.Groups.send_SentRing_free
 public import FictionetEngineTcp.Groups.send_SentRing_Insts_CoreDefaultDefault_default
 public import FictionetEngineTcp.Groups.send_Scoreboard_Insts_CoreDefaultDefault_default
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCloneClone_clone
