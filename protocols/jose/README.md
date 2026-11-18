@@ -42,9 +42,11 @@ critical extensions the codec cannot process. Its header and key refinements
 connect those choices to the RFC grammar. A successful claim parse preserves
 a NumericDate's spelling for the application's exact comparison.
 
-The translated JOSE object reader preserves the shared JSON source and
-occupied nodes. The protected-header and registered-claim proofs consume the
-index's decoded name and value witnesses. Their remaining parser obligation
-is to derive those witnesses, including sibling links and name distinctness,
-from an arbitrary successful shared document decode. The shared string scans
-already agree with JOSE's ASCII comparisons, including escaped Unicode.
+The translated object reader preserves the shared JSON source and occupied
+nodes. Every occupied string and number span retains the corresponding
+lexer read. Each nonroot node has an earlier container parent, and each
+object member name retains its quoted span and exact decoded UTF-8. The
+protected-header theorem derives these lexical facts from a successful
+snapshot. It uses a complete root sibling chain and distinct decoded names
+as premises. The registered-claim proof also uses complete array chains
+and a semantic projection for numeric values.

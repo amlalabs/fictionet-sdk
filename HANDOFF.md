@@ -88,6 +88,17 @@ round-trip proofs and local parser work lemmas.
   worktree and its private Aeneas checkout. Both JOSE packages passed with
   empty theorem and translation axiom lists. The gate recorded the generated
   workspace lockfile delta. The handoff restores that out-of-scope file.
+- This continuation proved that successful translated parsing retains the
+  exact lexer reads for every occupied String and Number span and for every
+  object member name. Each nonroot node has an earlier occupied container
+  parent. The JOSE snapshot transfers these witnesses and obtains exact
+  UTF-8 for string values and member names, including Unicode escapes.
+  The standalone JOSE build with `--wfail`, six JOSE and nine JSON Rust
+  tests, strict Clippy, rustfmt, Cargo doc, Aeneas generation and its check
+  passed. The main gate selected the JOSE codec package and passed with
+  empty theorem and translation axiom lists. Its record
+  `proto-jose-target/verify-runs/1795027398125645329.json` identifies the
+  assigned worktree and private Aeneas checkout.
 
 ## Theorems
 
@@ -130,6 +141,8 @@ round-trip proofs and local parser work lemmas.
 | `JoseCodec.translated_verify_jws_of_checked_header`, `translated_verify_jwt_claims_of_projection` | A successful protected-header check routes the original signing bytes to the core verdict. Given successful JWS verification and the payload projection theorem, the translated JWT entry point succeeds exactly for the registered claim shapes. |
 | `JoseJsonNames.scalar_spelling_at`, `scanned_name_spelling`, `parsed_name_spelling`, `parsed_name_matches_index` | The translated shared scalar reader agrees with the JOSE byte spelling for every supported scalar form. A successful general string read yields a decoded UTF-8 witness. A name span read this way agrees with the shared index's decoded name. |
 | `JoseCodec.snapshot_member_chain` | The translated snapshot preserves the occupied chain supplied by the shared index, including its positions and decoded names. |
+| `JoseJsonLexemes.value_read`, `child_name_read`, `link_origins`, `close_origins`, `decoded_origins` | Successful reads record the original scalar and name spans. Child links and container closes retain those origins. In every successfully decoded document, each nonroot node has an earlier occupied container parent that determines whether it has a name. |
+| `JoseCodec.ScalarText.unique`, `parsed_quoted_span`, `parsed_span_text`, `snapshot_lexemes`, `snapshot_string_values`, `snapshot_member_name`, `snapshot_header` | A validated quoted span has one UTF-8 text derived from the shared scalar read. Successful JOSE snapshots supply the lexer witnesses, including source bounds, for string values and object member names. Given a complete root chain and its distinct names, the translated header checker accepts exactly the profile header grammar for the expected ASCII type. |
 
 ## Examples
 
@@ -167,13 +180,10 @@ resolution of a duplicate. The AAuth examples exercise its stricter rules.
 
 ## Open
 
-1. Derive complete bounded sibling chains, validated source spans, disjoint
-   member spans, distinct decoded names and exact decimal value witnesses
-   from arbitrary successful general-mode JSON document decoding. The JOSE
-   proofs already preserve occupied nodes and supplied chains and establish
-   the byte agreement of successful string reads. The index must connect
-   each stored string span to those reads. The claim grammar uses the
-   decoded decimal value for `NumericDate`.
+1. Derive complete bounded sibling chains, disjoint member spans and
+   distinct decoded names from arbitrary successful general-mode JSON
+   decoding. Prove exact decimal semantics for the preserved number reads
+   so the claim grammar has the decoded value for each `NumericDate`.
 2. Prove whole-pipeline termination and work. The shared JSON reader still
    needs a translated bound for arbitrary input, including general-mode key
    insertion. JOSE already bounds delimiter scans, both base64url
@@ -197,6 +207,10 @@ compact token after the shared reverse-table base64url merge.
 Divan recorded zero allocations in both cases. The prior decoder used
 4,854 instructions on the same fixture. The SDK branch still lacks the
 steady-state allocation assertion API.
+
+The latest 50-sample run measured 209.7 ns and 1.053 GB/s for decode, and
+90.51 ns and 2.441 GB/s for encode. The instruction counts were 4,418 and
+2,748, respectively.
 
 ## Build incident
 
