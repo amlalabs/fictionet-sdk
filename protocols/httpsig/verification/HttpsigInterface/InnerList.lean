@@ -40,7 +40,7 @@ private theorem peek_delimiter (input : Slice U8) (reader : sf.Reader) (c : U8)
   | nil => simp [Ne.symm nonzero]
   | cons first more => simp [byte_char_injective.eq_iff]
 
-private theorem read_slot (nodes : Slice sf.Node) (index : Usize) (node : sf.Node)
+theorem read_slot (nodes : Slice sf.Node) (index : Usize) (node : sf.Node)
     (found : nodes.val[index.val]? = some node) :
     ∃ back, Slice.index_mut_usize nodes index = .ok (node, back) ∧
       ∀ next, back next = nodes.set index next := by
@@ -183,7 +183,7 @@ private theorem inner_close_refines (input : Slice U8) (reader : sf.Reader) (nod
           rfl, rootLive, ?_, rfl, ?_⟩, tailEq, ?_⟩
         · have bound : index.val < beforeLink.val.length := by omega
           simp only [out, Slice.set_val_eq, List.getElem?_set_self bound]
-        · apply item_chain_congr children (Nat.le_refl _)
+        · apply arena_chain_congr children (Nat.le_refl _)
           intro i lo hi
           have different : index.val ≠ i := by omega
           calc
@@ -199,7 +199,7 @@ private theorem inner_close_refines (input : Slice U8) (reader : sf.Reader) (nod
           simp only [List.take_take, min_eq_left (show index.val ≤ floor by omega)] at smaller
           simp [out, attached, List.take_set_of_le, smaller]
 
-private theorem take_eq_of_reads (a b : List sf.Node) (length : Nat)
+theorem take_eq_of_reads (a b : List sf.Node) (length : Nat)
     (reads : ∀ i, i < length → a[i]? = b[i]?) :
     a.take length = b.take length := by
   apply List.ext_getElem?
@@ -209,7 +209,7 @@ private theorem take_eq_of_reads (a b : List sf.Node) (length : Nat)
   · rw [List.getElem?_eq_none (by simp only [List.length_take]; omega),
       List.getElem?_eq_none (by simp only [List.length_take]; omega)]
 
-private theorem take_reads (a b : List sf.Node) (length : Nat) (eq : a.take length = b.take length)
+theorem take_reads (a b : List sf.Node) (length : Nat) (eq : a.take length = b.take length)
     (i : Nat) (below : i < length) : a[i]? = b[i]? := by
   simpa only [List.getElem?_take_of_lt below] using congrArg (fun xs : List sf.Node => xs[i]?) eq
 
@@ -309,10 +309,10 @@ theorem inner_list_loop_refines (input : Slice U8) (index : Usize) (fuel : Nat)
           obtain ⟨item, tail⟩ := pair
           rw [parsed] at outcome
           obtain ⟨rfl, represented, progress, tailEq, preserved⟩ := outcome
-          have model := item_chain_congr children (Nat.le_refl _)
+          have model := arena_chain_congr children (Nat.le_refl _)
             (fun i _ high => take_reads _ _ _ preserved i high)
           obtain ⟨appended, linked, appendRun, linkedSize, nextItems, frame⟩ :=
-            item_chain_append input out reader.used next.used reader.used (index.val + 1) chain
+            arena_chain_append itemArenaValue input out reader.used next.used reader.used (index.val + 1) chain
               acc.reverse item model (by omega) (by rfl) usage represented
           let octet := (input.val.drop next.at.val).head?.getD 0#u8
           have nextByte : sf.byte input next.at = .ok octet := byte_from_drop _ _
@@ -420,11 +420,37 @@ def MemberNodeRepresents (input : Slice U8) (used : Usize) (nodes : Slice sf.Nod
   | .item item => ItemNodeRepresents input used nodes index node item
   | .inner items params => InnerNodeRepresents input used nodes index node items params
 
+theorem member_node_in_bounds
+    (value : MemberNodeRepresents input used nodes index node member) : index.val < used.val := by
+  cases member with
+  | item item => exact item_node_in_bounds value
+  | inner items params =>
+    obtain ⟨_, _, _, _, lo, _, _, hi, _⟩ := value
+    exact lo.trans_le hi
+
+theorem member_node_congr (input : Slice U8) (used : Usize) (nodes out : Slice sf.Node)
+    (index : Usize) (node newNode : sf.Node) (member : StructuredFields.Member)
+    (model : MemberNodeRepresents input used nodes index node member)
+    (value : newNode.value = node.value) (children : newNode.children = node.children)
+    (params : newNode.params = node.params)
+    (agrees : ∀ i, index.val < i → i < used.val → out.val[i]? = nodes.val[i]?) :
+    MemberNodeRepresents input used out index newNode member := by
+  cases member with
+  | item item =>
+    exact item_node_congr _ _ _ _ _ _ _ _ model value children params agrees
+  | inner items parameters =>
+    obtain ⟨itemEnd, last, chain, payload, floor, itemsModel, paramsHead, paramsModel⟩ := model
+    have paramsBound := paramsModel.1
+    refine ⟨itemEnd, last, chain, value.trans payload, floor, ?_, params.trans paramsHead, ?_⟩
+    · rw [children]
+      exact arena_chain_congr itemsModel (Nat.le_refl _) fun i lo hi => agrees i (by omega) (by omega)
+    · exact concrete_parameter_congr _ _ _ _ _ _ _ _ paramsModel fun i lo hi => agrees i (by omega) hi
+
+def memberArenaValue : ArenaValue StructuredFields.Member :=
+  ⟨MemberNodeRepresents, member_node_in_bounds, member_node_congr⟩
+
 /-- A newly read member has no Dictionary key or sibling yet. -/
-def MemberRepresents (input : Slice U8) (used : Usize) (nodes : Slice sf.Node) (index : Usize)
-    (value : StructuredFields.Member) : Prop :=
-  ∃ node, nodes.val[index.val]? = some node ∧ node.key = sf.Span.EMPTY ∧ node.next = sf.NONE ∧
-    MemberNodeRepresents input used nodes index node value
+abbrev MemberRepresents := FreshNodeRepresents memberArenaValue
 
 private theorem member_is_item (chars : List Char) (opening : chars.head? ≠ some '(') :
     StructuredFields.member chars = (do
