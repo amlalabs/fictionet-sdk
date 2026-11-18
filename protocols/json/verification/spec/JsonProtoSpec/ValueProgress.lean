@@ -113,7 +113,8 @@ private theorem value_parts_row {input : Slice U8} {start depth : Usize} {scanne
       | .Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual (Kind × Span)
           (core.convert.FromSame fictionet_proto_json.Error) residual) = ok (.Ok (kind, span))) :
-    span.start = start ∧ parse.value_end input start kind depth limits mode = ok (.Ok span.end) := by
+    kind = scannedKind ∧ span.start = start ∧
+      parse.value_end input start kind depth limits mode = ok (.Ok span.end) := by
   obtain ⟨result, computed, returned⟩ := (bind_returns _ _ _).mp accepted
   cases result with
   | Err _ =>
@@ -126,12 +127,13 @@ private theorem value_parts_row {input : Slice U8} {start depth : Usize} {scanne
     have spans : Span.mk start last = span := congrArg Prod.snd same
     subst kind
     subst span
-    exact ⟨rfl, computed⟩
+    exact ⟨rfl, rfl, computed⟩
 
-private theorem value_parts_progress {input : Slice U8} {start depth : Usize}
+private theorem value_parts_scanned {input : Slice U8} {start depth : Usize}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {kind : Kind} {span : Span}
     (accepted : parse.value_parts input start depth limits mode = ok (.Ok (kind, span))) :
-    span.start = start ∧ start.val < span.end.val ∧ span.end.val ≤ input.length := by
+    span.start = start ∧ parse.value_end input start kind depth limits mode = ok (.Ok span.end) ∧
+      start.val < span.end.val ∧ span.end.val ≤ input.length := by
   by_cases inside : start.val < input.length
   · unfold parse.value_parts at accepted
     obtain ⟨byte, _, accepted⟩ := (bind_returns _ _ _).mp accepted
@@ -141,8 +143,8 @@ private theorem value_parts_progress {input : Slice U8} {start depth : Usize}
       case' isTrue => split at accepted
     all_goals try (solve | simp at accepted)
     all_goals
-      obtain ⟨starts, scanned⟩ := value_parts_row accepted
-      exact ⟨starts, value_end_progress inside scanned⟩
+      obtain ⟨_, starts, scanned⟩ := value_parts_row accepted
+      exact ⟨starts, scanned, value_end_progress inside scanned⟩
   · have outside : input.val.length ≤ start.val := Nat.le_of_not_gt inside
     obtain ⟨byte, read, ⟨⟩⟩ := ok_value (parser_byte_spec input start)
     simp only [List.getElem?_eq_none outside, Option.getD_none] at read
@@ -155,11 +157,11 @@ private theorem value_parts_progress {input : Slice U8} {start depth : Usize}
         ok_injective accepted
     cases impossible
 
-/-- Each accepted scalar or container opener yields a freshly initialized
-node with a nonempty span inside the source. -/
-theorem value_progress {input : Slice U8} {start depth : Usize} {limits : fictionet_proto_json.Limits} {mode : Spelling}
+private theorem value_scanned {input : Slice U8} {start depth : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling}
     {node : Node} (accepted : parse.value input start depth limits mode = ok (.Ok node)) :
     node = { Node.EMPTY with kind := node.kind, span := ⟨start, node.span.end⟩ } ∧
+      parse.value_end input start node.kind depth limits mode = ok (.Ok node.span.end) ∧
       start.val < node.span.end.val ∧ node.span.end.val ≤ input.length := by
   unfold parse.value at accepted
   obtain ⟨parts, read, accepted⟩ := (bind_returns _ _ _).mp accepted
@@ -169,13 +171,60 @@ theorem value_progress {input : Slice U8} {start depth : Usize} {limits : fictio
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
   | Ok parts =>
     obtain ⟨kind, first, ending⟩ := parts
-    obtain ⟨sameStart, bounds⟩ := value_parts_progress read
+    obtain ⟨sameStart, scanned, bounds⟩ := value_parts_scanned read
     have startEq : first = start := sameStart
     subst first
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at accepted
     have same := core.result.Result.Ok.inj (ok_injective accepted)
     subst node
-    exact ⟨rfl, bounds⟩
+    exact ⟨rfl, scanned, bounds⟩
+
+/-- Dispatching to a successful value preserves the selected kind and the
+ending offset returned by that kind's reader. -/
+theorem value_end_read {input : Slice U8} {start depth : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {node : Node}
+    (accepted : parse.value input start depth limits mode = ok (.Ok node)) :
+    parse.value_end input start node.kind depth limits mode = ok (.Ok node.span.end) :=
+  (value_scanned accepted).2.1
+
+/-- Each accepted scalar or container opener yields a freshly initialized
+node with a nonempty span inside the source. -/
+theorem value_progress {input : Slice U8} {start depth : Usize} {limits : fictionet_proto_json.Limits} {mode : Spelling}
+    {node : Node} (accepted : parse.value input start depth limits mode = ok (.Ok node)) :
+    node = { Node.EMPTY with kind := node.kind, span := ⟨start, node.span.end⟩ } ∧
+      start.val < node.span.end.val ∧ node.span.end.val ≤ input.length := by
+  obtain ⟨initialized, _, bounds⟩ := value_scanned accepted
+  exact ⟨initialized, bounds⟩
+
+/-- An accepted container opener has room for one more container depth. -/
+theorem value_depth_room {input : Slice U8} {start depth : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {node : Node}
+    (accepted : parse.value input start depth limits mode = ok (.Ok node))
+    (bounded : depth.val ≤ limits.depth_max.val)
+    (container : node.kind = .Object ∨ node.kind = .Array) : depth.val < limits.depth_max.val := by
+  by_contra! full
+  have same : depth = limits.depth_max := UScalar.eq_of_val_eq (by omega)
+  have completed := value_end_read accepted
+  rw [container_at_depth_limit _ _ _ _ _ _ container same] at completed
+  cases ok_injective completed
+
+theorem number_value_scan {input : Slice U8} {start ending depth : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling}
+    (accepted : parse.value_end input start .Number depth limits mode = ok (.Ok ending)) :
+    ∃ number, lex.scan_number input start = ok (.Ok number) ∧ number.end = ending := by
+  unfold parse.value_end at accepted
+  obtain ⟨scanned, read, accepted⟩ := (bind_returns _ _ _).mp accepted
+  cases scanned with
+  | Err error =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
+  | Ok number =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at accepted
+    obtain ⟨spelling, _, accepted⟩ := (bind_returns _ _ _).mp accepted
+    cases mode <;> cases spelling <;>
+      simp [parse.check_spelling,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
+    all_goals exact ⟨number, read, accepted⟩
 
 /-- Entering a freshly read value, including a container, puts the cursor
 immediately after the source bytes read for that value. -/
