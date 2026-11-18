@@ -148,6 +148,9 @@ last-name check and the fallback comparisons along successful traces.
 
 `scan_canonical_number_span` and `scan_general_number_span` connect exact
 translated number spans to the independent lexical functions.
+`scan_canonical_number_ready` proves the converse for any complete canonical
+number lexeme followed by a delimiter. The translated scanner consumes the
+lexeme and records the same exact decimal.
 `parse_string_source_tokens` proves that a translated string scan consumes
 the same UTF-8 prefix and gives the same scalar sequence as the independent
 string reader. `parse_string_ready` proves the converse under the configured

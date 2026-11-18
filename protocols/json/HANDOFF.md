@@ -117,6 +117,8 @@
 | `Runtime.decode_loop_attempt_bound`, `Runtime.child_predecessor_cost`, `Runtime.document_name_work_bound` | An outer run takes at most one continuation per unread source byte and one final attempt. Counted member-name comparisons on a successful document are bounded by the input size times `(min(node slots, member limit) + 1) * (string-byte limit + 1)`. |
 | `binary64RangeOctets_interoperable`, `finish_nonzero_interoperable`, `scan_number_decimal` | Significant octets and the signed adjusted exponent denote an exact decimal. The translated magnitude check agrees with the independent rational binary64 envelope, and the clipped exponent cannot alter an accepted value. |
 | `scan_canonical_number_span`, `scan_general_number_span` | On the exact consumed interval, a successful translated number scan agrees with the independent general number lexer. A scan marked canonical also agrees with the canonical lexer. Both preserve exact zero or the normalized signed coefficient and scale. |
+| `scan_scientific_number_ready`, `scan_canonical_number_ready` | Any complete canonical lexeme accepted by the independent number lexer is accepted by the translated scanner at a number boundary. The translated endpoint and normalized decimal agree with the independent read. |
+| `StringBody.source_chunks`, `parse_string_source_tokens`, `string_read_chunks`, `parse_string_ready` | The translated and independent readers agree on the wire prefix, decoded scalars and ending in either mode. The converse assumes interoperable scalars and the configured decoded-byte budget. |
 | `StringBody.decoded_bytes`, `parse_general_string_iff`, `parse_string_fits`, `parse_ascii_string_with_escapes_iff` | The two translated parser modes enforce the same decoded UTF-8 byte budget as the interface. Arbitrary mixtures of literal ASCII and short escapes agree with the independent tokenizer and its mode and budget rules. |
 | `hex_quad_refines`, `parse_unicode_unit_string`, `canonical_unicode_unit_refuses` | A translated hexadecimal quad returns the independent lexical code unit or a syntax error. A quoted interoperable BMP escape consumes eight bytes and agrees with the independent token in the allowed mode. The canonical tokenizer rejects alternate escape spellings. |
 | `Runtime.scalar_at_utf8_literal`, `Runtime.scalar_at_utf8_decoded`, `Runtime.scalar_at_raw_source`, `Runtime.scalar_at_raw_decodes` | Independent multibyte UTF-8 decoding determines the translated read and its exact endpoint. Each successful raw translated scalar read consumes its exact independent UTF-8 encoding and yields the same character. |
@@ -152,7 +154,8 @@ the five expected bytes for `A-z_4ME` and preserves the extra output byte.
 digit offsets of `10.020e-03`, its alternate-spelling exponent of minus three,
 and rejection of `1.` by the translated mantissa reader. The translated range
 check accepts the significant digits and adjusted exponent of `1e308` and
-refuses those of `2e308`.
+refuses those of `2e308`. It also checks that the complete translated scanner
+consumes `-1.25e-3` as `-125 × 10⁻⁵` before a closing bracket.
 `DocumentTranslatedExamples.lean` proves that the public translated canonical
 decoder accepts `[]` with exactly one occupied row and full root span,
 that its indexed value is the empty array and the exact encoder payload is
@@ -261,6 +264,25 @@ of the 70-byte object took 109.7 ns. The raw log is
 | 82 B | 56.76 ns | 37.66 ns | 62.41 ns | 47.69 ns |
 | 1,024 B | 640.7 ns | 315.5 ns | 670.7 ns | 450.5 ns |
 
+The lexical-proof continuation used the same release executable, CPU and
+Divan settings. The 1,024-byte Base64url decoder again took 17,851
+instructions. Canonical JSON encode of the 70-byte object took 58.99 ns.
+Divan reported zero allocations for the Fictionet cases. The raw log is
+`proto-json-target/bench-comparison-string-number-proof.log`.
+
+| JSON input | Fictionet general | Fictionet canonical | serde_json | simd-json |
+| ---: | ---: | ---: | ---: | ---: |
+| 70 B | 197.6 ns | 197.6 ns | 188.7 ns | 146.9 ns |
+| 82 B | 209.0 ns | — | 200.3 ns | 153.2 ns |
+| 1,024 B | 2.403 µs | 2.414 µs | 2.823 µs | 1.831 µs |
+
+| Raw bytes | Fictionet encode | Base64 encode | Fictionet decode | Base64 decode |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 B | 19.85 ns | 14.60 ns | 20.46 ns | 17.96 ns |
+| 70 B | 33.62 ns | 22.66 ns | 35.49 ns | 28.29 ns |
+| 82 B | 37.37 ns | 24.38 ns | 40.80 ns | 30.33 ns |
+| 1,024 B | 393.0 ns | 212.6 ns | 423.0 ns | 262.8 ns |
+
 ## Continuation commits
 
 | Commit | Change |
@@ -288,21 +310,19 @@ of the 70-byte object took 109.7 ns. The raw log is
 | `d2aea88042` | Prove canonical number readiness for mantissas, exponents and the complete zero scan. |
 | `37ced8afc0`, `ea8f8eb75d` | Prove that each returned row retains its source reads and supplies its local encoder opening. |
 | `8368ec14a2`, `9ce4751e51` | Prove uniqueness of the decoded indexed value and exact recursive canonical emission. Check complete translated document examples. |
+| `adfbccd496`, `d72badfdcb`, `6eb947f797` | Prove string-source agreement and completeness for both modes. Check a mixed string that contains all supported escape families. |
 
 ## Open
 
 1. Prove that translated decode succeeds exactly on the independent bounded
    grammar and that its indexed value agrees with the grammar's meaning.
-   Number span soundness and literal UTF-8 body agreement are proved.
-   `StringScalarChunk.unicode_unit` and `StringScalarChunk.surrogate_pair`
-   certify BMP escapes and surrogate pairs for composition with literal
-   UTF-8 and short escapes in `parse_chunked_string`.
-   `StringBody.source_chunks` recovers those fragments from every successful
-   translated body. `parse_string_source_tokens` proves that the independent
-   string reader consumes the same prefix and produces the same characters.
-   `string_read_chunks` and `parse_string_ready` establish the converse for
-   strings with interoperable scalars within the configured decoded-byte
-   budget. Canonical nonzero number completeness remains open.
+   The string scanner and canonical number scanner now agree in both
+   directions. General number span soundness is proved. General-mode number
+   completeness and the recursive bridge from parser transitions to the
+   structural grammar remain open. General parsing sorts object members in
+   the index. Its source-order grammar bridge uses `Equivalent` for object
+   permutations per RFC 7493 §2.3. Canonical parsing uses the same member order
+   on the wire and in the index.
 2. Prove that canonical redecoding of the recursive encoder payload succeeds
    and recovers the same semantic value for every successful input when the
    bytes fit. The recursive encoder payload and the concrete empty-array
