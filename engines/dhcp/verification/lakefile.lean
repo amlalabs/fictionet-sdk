@@ -47,3 +47,9 @@ package dhcpEngineSpec where
 
 /-- The Aeneas translation of the client engine in `engines/dhcp/src`. -/
 @[default_target] lean_lib FictionetEngineDhcp
+
+/-- The translated client as the spec client: views and the relation. -/
+@[default_target] lean_lib DhcpClientView
+
+/-- The constructor starts in the spec start state. -/
+@[default_target] lean_lib DhcpClientStart
