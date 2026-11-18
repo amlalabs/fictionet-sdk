@@ -55,7 +55,8 @@ theorem held_clear {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shape w)
   simp
 
 /-- `Window::new`: an empty window with its shape and no runs. -/
-theorem new_spec (N WORDS : Usize) (hN : N.val = 64 * WORDS.val) (hW : 0 < WORDS.val) :
+theorem new_spec (N WORDS : Usize) (hN : N.val = 64 * WORDS.val) (hW : 0 < WORDS.val)
+    (room : 2 * N.val < U64.max) :
     ∃ w, receive.Window.new N WORDS = ok w ∧ Shape w ∧ RunsExact w ∧ w.start.val = 0 ∧
       w.ready.val = 0 ∧ w.held_count.val = 0 := by
   obtain ⟨b, hb, hbv, hbl⟩ := TableProofs.ok_of_spec
@@ -68,8 +69,7 @@ theorem new_spec (N WORDS : Usize) (hN : N.val = 64 * WORDS.val) (hW : 0 < WORDS
   let w : receive.Window N WORDS :=
     { bytes := b, held := h, held_count := 0#u64, runs := 0#u64, start := 0#u64, ready := 0#u64 }
   obtain ⟨r0, b0⟩ := runs_of_clear w clear
-  have nmax : N.val < U64.max := by
-    have := usize_le N; rw [U64.max_eq] at this ⊢; omega
+  have nmax : 2 * N.val < U64.max := room
   refine ⟨w, rfl, ⟨hN, hW, hbl, hhl, by rw [b0]; rfl, by simp [w], fun p h1 h2 => by simp [w] at h2,
     by simpa [w] using nmax⟩, by unfold RunsExact; rw [r0]; rfl, rfl, rfl, rfl⟩
 
@@ -137,7 +137,7 @@ theorem clear_held_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Sha
 
 /-- `reset`: nothing held, the next position at `next`. -/
 theorem reset_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shape w)
-    (re : RunsExact w) (next : U64) (room : next.val + N.val < U64.max) :
+    (re : RunsExact w) (next : U64) (room : next.val + 2 * N.val < U64.max) :
     ∃ w', receive.Window.reset w next = ok w' ∧ Shape w' ∧ RunsExact w' ∧
       w'.start = next ∧ w'.ready.val = 0 ∧ w'.held_count.val = 0 := by
   obtain ⟨w1, h1, sh1, re1, _, _, _, c1, clear1⟩ := clear_held_spec w sh re
