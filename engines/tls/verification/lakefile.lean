@@ -112,3 +112,6 @@ package tlsSpec where
 
 -- A server run that answers with a ServerHello meets Tls.ServerReplyOk.
 @[default_target] lean_lib TlsServerHelloExample
+
+-- A server run whose selected binder fails meets Tls.ServerReplyOk .abort.
+@[default_target] lean_lib TlsBadBinderExample
