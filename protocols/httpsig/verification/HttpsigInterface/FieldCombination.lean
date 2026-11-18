@@ -12,21 +12,21 @@ namespace HttpsigInterface
 
 /-- Select the matching HTTP field occurrences in wire order. Each matching
     name must have a valid value span. Unselected value spans are irrelevant. -/
-inductive UnfoldedFieldValues (identifier bytes : Slice U8) :
+inductive UnfoldedFieldValues (mode : signature.value.ByteMode) (identifier bytes : Slice U8) :
     List signature.Field → List (Slice U8 × Option sf.FieldKind) → Prop where
-  | empty : UnfoldedFieldValues identifier bytes [] []
+  | empty : UnfoldedFieldValues mode identifier bytes [] []
   | skip (field : signature.Field) (spelling : Slice U8)
       (readName : sf.Span.of field.name bytes = .ok (.Ok spelling))
       (otherName : spelling.val.map lowercaseOctet ≠ identifier.val)
-      (tail : UnfoldedFieldValues identifier bytes fields values) :
-      UnfoldedFieldValues identifier bytes (field :: fields) values
+      (tail : UnfoldedFieldValues mode identifier bytes fields values) :
+      UnfoldedFieldValues mode identifier bytes (field :: fields) values
   | select (field : signature.Field) (spelling value : Slice U8)
       (readName : sf.Span.of field.name bytes = .ok (.Ok spelling))
       (nameMatches : spelling.val.map lowercaseOctet = identifier.val)
       (readValue : sf.Span.of field.value bytes = .ok (.Ok value))
-      (allowed : ∀ byte ∈ trimmedFieldValue value.val, AllowedUnfoldedOctet .Ascii byte)
-      (tail : UnfoldedFieldValues identifier bytes fields values) :
-      UnfoldedFieldValues identifier bytes (field :: fields) ((value, field.structured) :: values)
+      (allowed : ∀ byte ∈ trimmedFieldValue value.val, AllowedUnfoldedOctet mode byte)
+      (tail : UnfoldedFieldValues mode identifier bytes fields values) :
+      UnfoldedFieldValues mode identifier bytes (field :: fields) ((value, field.structured) :: values)
 
 def fieldSeparator : Slice U8 := Array.to_slice (Array.make 2#usize [44#u8, 32#u8])
 
@@ -93,7 +93,7 @@ private theorem place_field (value out : Slice U8) (pos : Usize)
 private theorem field_combination_loop
     (identifier bytes : Slice U8) (fields : Slice signature.Field)
     (pending : List signature.Field) (values : List (Slice U8 × Option sf.FieldKind))
-    (model : UnfoldedFieldValues identifier bytes pending values) :
+    (model : UnfoldedFieldValues .Ascii identifier bytes pending values) :
     ∀ (out : Slice U8) (index pos : Usize) (occurrences : signature.value.FieldOccurrences)
       (kind : Option sf.FieldKind),
       index.val ≤ fields.val.length → fields.val.drop index.val = pending →
@@ -169,7 +169,7 @@ private theorem field_combination_loop
     empty occurrence is retained and differs from an absent field. -/
 theorem combine_unfolded_fields_refines (identifier bytes : Slice U8) (fields : Slice signature.Field)
     (values : List (Slice U8 × Option sf.FieldKind))
-    (model : UnfoldedFieldValues identifier bytes fields.val values)
+    (model : UnfoldedFieldValues .Ascii identifier bytes fields.val values)
     (out : Slice U8) (room : (combinedFieldSuffix .Absent values).length ≤ out.val.length) :
     ∃ result encoded, signature.value.combine_fields identifier fields bytes out = .ok (result, encoded) ∧
       OutputAt out encoded 0 (combinedFieldSuffix .Absent values) ∧
@@ -188,7 +188,7 @@ theorem write_plain_field_refines (identifier key : Slice U8) (flags : U8)
     (plain : flags &&& (signature.KEY ||| signature.SF) = 0#u8)
     (noBinary : flags &&& signature.BS = 0#u8)
     (values : List (Slice U8 × Option sf.FieldKind)) (present : values ≠ [])
-    (model : UnfoldedFieldValues identifier context.bytes selected.val values)
+    (model : UnfoldedFieldValues .Ascii identifier context.bytes selected.val values)
     (scratch : signature.Scratch) (out : Slice U8)
     (room : (combinedFieldSuffix .Absent values).length ≤ out.val.length) :
     ∃ written encoded,
@@ -227,7 +227,7 @@ theorem request_plain_field_value_writes (input : Slice U8) (component : signatu
     (plain : component.flags &&& (signature.KEY ||| signature.SF) = 0#u8)
     (noBinary : component.flags &&& signature.BS = 0#u8)
     (values : List (Slice U8 × Option sf.FieldKind)) (present : values ≠ [])
-    (model : UnfoldedFieldValues identifier context.bytes selected.val values)
+    (model : UnfoldedFieldValues .Ascii identifier context.bytes selected.val values)
     (capacity : SignatureScratchCapacity) :
     SignatureValueWrites input component context capacity (combinedFieldSuffix .Absent values) := by
   intro scratch out supplied room
