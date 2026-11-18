@@ -4,19 +4,22 @@ public import Aeneas
 public import FictionetEngineHttp2.Groups.Role
 public import FictionetEngineHttp2.Groups.ErrorCode
 public import FictionetEngineHttp2.Groups.Settings
-public import FictionetEngineHttp2.Groups.Event
+public import FictionetEngineHttp2.Groups.Rejection
+public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.octets_ByteRing
+public import FictionetEngineHttp2.Groups.Fragments
 public import FictionetEngineHttp2.Groups.Unacked
 public import FictionetEngineHttp2.Groups.Ping
 public import FictionetEngineHttp2.Groups.Block
 public import FictionetEngineHttp2.Groups.Limits
-public import FictionetEngineHttp2.Groups.streams_State
-public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.octets_Octets
+public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.ring_Ring_place
 public import FictionetEngineHttp2.Groups.Http2_last_processed
 public import FictionetEngineHttp2.Groups.ring_Ring_impl_len
 public import FictionetEngineHttp2.Groups.Http2_queue
 public import FictionetEngineHttp2.Groups.Http2_notify
-public import FictionetEngineHttp2.Groups.streams_State_active
+public import FictionetEngineHttp2.Groups.streams_Streams_tunnel_active
 public import FictionetEngineHttp2.Groups.ring_Ring_keep_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -72,8 +75,9 @@ def Http2.drop_wire_after_loop
     Std.U64) × Settings × Settings × (ring.Ring Unacked) × (Option
     Settings) × Std.U64 × Std.U64 × Std.U64 × Std.U64 × Std.Usize ×
     (Array Ping 8#usize) × (alloc.vec.Vec Std.Usize) × Std.Usize ×
-    (alloc.vec.Vec Std.U32) × streams.Streams × (ring.Ring Transmission) ×
-    (ring.Ring Event) × Limits × (alloc.vec.Vec (B × B)) × Std.U64)
+    (alloc.vec.Vec Std.U32) × streams.Streams × octets.Arena × (ring.Ring
+    (Transmission B)) × (ring.Ring Event) × Notices × (ring.Ring Std.U64) ×
+    Fragments × Limits × (alloc.vec.Vec (B × B)) × Std.U64)
   := do
   let i ← ring.Ring.impl.len self.wire
   if «at» < i
@@ -91,8 +95,8 @@ def Http2.drop_wire_after_loop
       self.unacked, self.waiting, self.settings_acked, self.rtt,
       self.settings_delay, self.reserved_limit, self.settings_limit,
       self.pings, self.ping_order, self.ping_count, self.ping_closed,
-      self.streams, self.wire, self.events, self.limits, self.authorities,
-      dropped)
+      self.streams, self.arena, self.wire, self.events, self.notices,
+      self.blocks, self.fragments, self.limits, self.authorities, dropped)
 partial_fixpoint
 
 /-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::drop_wire_after]:
@@ -100,11 +104,11 @@ partial_fixpoint
 def Http2.drop_wire_after
   {B : Type _} (self : Http2 B) (keep : Std.Usize) : Result (Http2 B) := do
   let (i, i1, i2, i3, i4, i5, r, o, b, b1, b2, o1, i6, i7, o2, o3, o4, s, s1,
-    r1, o5, i8, i9, i10, i11, i12, a, v, i13, v1, s2, r2, r3, l, v2, dropped)
-    ←
+    r1, o5, i8, i9, i10, i11, i12, a, v, i13, v1, s2, a1, r2, r3, n, r4, f, l,
+    v2, dropped) ←
     Http2.drop_wire_after_loop self keep 0#u64
   let i14 ← i4 - dropped
-  let r4 ← ring.Ring.keep r2 keep
+  let r5 ← ring.Ring.keep r2 keep
   ok
     {
       now := i,
@@ -138,8 +142,12 @@ def Http2.drop_wire_after
       ping_count := i13,
       ping_closed := v1,
       streams := s2,
-      wire := r4,
+      arena := a1,
+      wire := r5,
       events := r3,
+      notices := n,
+      blocks := r4,
+      fragments := f,
       limits := l,
       authorities := v2
     }
@@ -157,27 +165,21 @@ def Http2.fail
   let self3 ← Http2.queue self2 Transmission.CloseTransport
   let self4 ← Http2.notify self3 (Event.Error code)
   let b ← Role.server self4.role
-  if b
-  then
-    let self5 ← Http2.reset_tunnels self4
-    ok
-      {
-        self5
-          with
-          failure := (some code),
-          transport_closed := true,
-          block := none,
-          goaway_sent := (some last)
-      }
-  else
-    ok
-      {
-        self4
-          with
-          failure := (some code),
-          transport_closed := true,
-          block := none,
-          goaway_sent := (some last)
-      }
+  let r ←
+    if b
+    then streams.Streams.tunnel_resets self4.streams self4.events
+    else ok self4.events
+  let f ← Fragments.clear self4.fragments
+  ok
+    {
+      self4
+        with
+        failure := (some code),
+        transport_closed := true,
+        block := none,
+        goaway_sent := (some last),
+        events := r,
+        fragments := f
+    }
 
 end fictionet_engine_http2

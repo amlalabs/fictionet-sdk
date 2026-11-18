@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.streams_State
-public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.Http2_local_id
 public import FictionetEngineHttp2.Groups.streams_Place
 @[expose] public section
@@ -41,12 +41,9 @@ def streams.State.idle (self : streams.State) : Result Bool := do
 def Http2.lookup
   {B : Type _} (self : Http2 B) (id : Std.U32) : Result streams.Stream := do
   let stream ← streams.Streams.get self.streams id
-  let b ← Http2.local_id self id
-  let high ← if b
-               then ok self.local_high
-               else ok self.remote_high
-  let b1 ← streams.State.idle stream.state
-  if b1 && (id <= high)
+  let b ← streams.State.idle stream.state
+  let i ← Http2.high self id
+  if b && (id <= i)
   then ok { stream with state := streams.State.Closed }
   else ok stream
 

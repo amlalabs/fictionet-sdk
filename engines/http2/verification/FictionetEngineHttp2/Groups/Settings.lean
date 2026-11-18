@@ -95,12 +95,19 @@ structure Config (B : Type _) where
     Source: 'engines/http2/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive Transmission where
-| Settings : Settings → Transmission
-| SettingsAck : Transmission
-| Ping : Bool → Array Std.U8 8#usize → Transmission
-| Goaway : Std.U32 → ErrorCode → Transmission
-| CloseTransport : Transmission
+inductive Transmission (B : Type _) where
+| Settings : Settings → Transmission B
+| SettingsAck : Transmission B
+| Ping : Bool → Array Std.U8 8#usize → Transmission B
+| Goaway : Std.U32 → ErrorCode → Transmission B
+| Data :
+  Std.U32 →
+  Bool →
+  Option Std.U8 →
+  B →
+  Std.U64 →
+  Transmission B
+| CloseTransport : Transmission B
 
 /-- [fictionet_engine_http2::entry_count]:
     Source: 'engines/http2/src/lib.rs' -/
@@ -121,16 +128,23 @@ def entry_count (role : Role) (values : Settings) : Result Std.U64 := do
   let i1 ← i + streams
   i1 + list
 
-/-- [fictionet_engine_http2::{fictionet_engine_http2::Transmission}::bytes]:
+/-- [fictionet_engine_http2::{fictionet_engine_http2::Transmission<B>}::bytes]:
     Source: 'engines/http2/src/lib.rs' -/
 def Transmission.bytes
-  (self : Transmission) (role : Role) : Result Std.U64 := do
+  {B : Type _} (self : Transmission B) (role : Role) : Result Std.U64 := do
   match self with
   | Transmission.Settings values => let i ← entry_count role values
                                     6#u64 * i
   | Transmission.SettingsAck => ok 0#u64
   | Transmission.Ping _ _ => ok 8#u64
   | Transmission.Goaway _ _ => ok 8#u64
+  | Transmission.Data _ _ padding _ length =>
+    match padding with
+    | none => ok length
+    | some pad =>
+      let i ← lift (UScalar.cast .U64 pad)
+      let i1 ← length + i
+      i1 + 1#u64
   | Transmission.CloseTransport => ok 0#u64
 
 end fictionet_engine_http2

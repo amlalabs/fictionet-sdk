@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.Settings
-public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.ring_Ring_front
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,7 +25,7 @@ namespace fictionet_engine_http2
     Source: 'engines/http2/src/lib.rs'
     Visibility: public -/
 def Http2.transmission
-  {B : Type _} (self : Http2 B) : Result (Option Transmission) := do
+  {B : Type _} (self : Http2 B) : Result (Option (Transmission B)) := do
   ring.Ring.front self.wire
 
 end fictionet_engine_http2

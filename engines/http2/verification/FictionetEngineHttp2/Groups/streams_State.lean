@@ -44,9 +44,12 @@ structure streams.Stream where
   owed : Std.U64
   sent_content : Std.U64
   closed_at : Std.U64
-  declared : Option Std.U64
-  send_declared : Option Std.U64
-  reset_at : Option Std.U64
+  declared : Std.U64
+  send_declared : Std.U64
+  reset_at : Std.U64
+  has_declared : Bool
+  has_send_declared : Bool
+  has_reset_at : Bool
   state : streams.State
   send_phase : streams.Phase
   recv_phase : streams.Phase
@@ -65,17 +68,5 @@ structure streams.Stream where
   send_no_content : Bool
   connect_ready : Bool
   peer_saw : Bool
-
-/-- [fictionet_engine_http2::streams::Row]
-    Source: 'engines/http2/src/streams.rs' -/
-structure streams.Row where
-  id : Std.U32
-  stream : streams.Stream
-
-/-- [fictionet_engine_http2::streams::Streams]
-    Source: 'engines/http2/src/streams.rs' -/
-structure streams.Streams where
-  rows : alloc.vec.Vec streams.Row
-  count : Std.Usize
 
 end fictionet_engine_http2

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.ErrorCode
 public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.ring_Ring_get
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

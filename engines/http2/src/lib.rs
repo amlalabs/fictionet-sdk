@@ -5,9 +5,17 @@
 //! step. No I/O: the driver steps inputs and takes what the queues hold.
 //!
 //! All storage is allocated by the constructor and sized from the
-//! configuration: the stream table holds `stored_stream_limit` records and
-//! each output queue the spec's bound on pending descriptors
-//! (`Memory.Bounded`), so no step allocates.
+//! configuration, so no step allocates:
+//! - the stream table holds `stored_stream_limit` records;
+//! - each output queue holds the spec's bound on pending descriptors
+//!   (`Memory.Bounded`);
+//! - received content lives in an arena of fixed chunks
+//!   (`receive_buffer_limit` octets, plus two chunks per stored stream for
+//!   the partly used chunks at each end);
+//! - the octets notices carry (content, fields, SETTINGS entries) live in
+//!   one ring of `queued_output_byte_limit` octets, in notice order;
+//! - the fragments of an open field block live in a buffer of
+//!   `field_block_limit` octets.
 //!
 //! Inputs handled so far: the connection's clock, timer and drains,
 //! connection errors from the reader, PING, and the stream notices the
@@ -32,7 +40,9 @@
     clippy::redundant_pattern_matching,
     clippy::bool_comparison,
     clippy::match_like_matches_macro,
-    clippy::single_match
+    clippy::single_match,
+    clippy::manual_div_ceil,
+    clippy::manual_memcpy
 )]
 
 extern crate alloc;
@@ -43,15 +53,19 @@ extern crate std;
 pub mod hpack;
 #[cfg(test)]
 mod hpack_tests;
+mod octets;
 mod ring;
 mod streams;
 #[cfg(test)]
 mod tests;
 
+use alloc::vec;
 use alloc::vec::Vec;
+use octets::{Arena, ByteRing};
 use ring::Ring;
 use streams::{Place, Streams};
 
+pub use octets::CHUNK;
 pub use streams::{INITIAL_WINDOW, Phase, State, Stream};
 
 /// RFC 9113 sections 5.1.1 and 6.9.1: the largest window and stream
@@ -67,10 +81,9 @@ pub const PING_LIMIT: usize = 8;
 /// on a 32-bit target.
 pub const MAX_RECORDS: usize = 16_777_216;
 
-/// The largest octet budgets a configuration may give (2^60): queued output,
-/// receive buffer and field block. Below this, every sum of octets the
-/// engine keeps stays below 2^64.
-pub const MAX_OCTETS: u64 = 1_152_921_504_606_846_976;
+/// The largest octet budgets a configuration may give (2^32): queued
+/// output, receive buffer and field block. Each is allocated at setup.
+pub const MAX_OCTETS: u64 = 4_294_967_296;
 
 /// RFC 9113 section 2.2.
 #[derive(Clone, Copy)]
@@ -176,8 +189,9 @@ pub struct Config<B> {
 }
 
 /// A queued transmission (`Interface.Transmission`). Frames keep their
-/// numbers; content stays in the caller's buffers.
-pub enum Transmission {
+/// numbers; content stays in the caller's buffers, each with the number of
+/// octets it holds.
+pub enum Transmission<B> {
     /// SETTINGS carrying the entries of these values (`Entries`).
     Settings(Settings),
     SettingsAck,
@@ -190,10 +204,19 @@ pub enum Transmission {
         last: u32,
         code: ErrorCode,
     },
+    /// DATA whose content is `data`, `length` octets, and whose padding is
+    /// that many zero octets (RFC 9113 section 6.1).
+    Data {
+        stream: u32,
+        end: bool,
+        padding: Option<u8>,
+        data: B,
+        length: u64,
+    },
     CloseTransport,
 }
 
-impl Transmission {
+impl<B> Transmission<B> {
     /// The payload octets the transmission keeps (`transmissionBytes`).
     fn bytes(&self, role: Role) -> u64 {
         match self {
@@ -201,6 +224,12 @@ impl Transmission {
             Transmission::SettingsAck => 0,
             Transmission::Ping { .. } => 8,
             Transmission::Goaway { .. } => 8,
+            Transmission::Data {
+                padding, length, ..
+            } => match padding {
+                Some(pad) => *length + *pad as u64 + 1,
+                None => *length,
+            },
             Transmission::CloseTransport => 0,
         }
     }
@@ -220,15 +249,169 @@ fn entry_count(role: Role, values: &Settings) -> u64 {
     3 + push + streams + list
 }
 
-/// A notice for the application (`Interface.Notice` with no fields or
-/// content).
+/// RFC 9113 sections 5.4, 6.1, 6.6 and 8.1: why a field block was not
+/// delivered (`FieldRejection`).
+#[derive(Clone, Copy)]
+pub enum Rejection {
+    Malformed,
+    IgnoredAfterGoaway,
+    CompressionError,
+    ResourceLimit,
+}
+
+/// A notice for the application (`Interface.Notice`). What a notice
+/// carries beyond its numbers is in the notice octets, in notice order:
+/// `fields` counts the fields of its list (`None`: no list), each field's
+/// lengths in the field ring and its name and value octets in the octet
+/// ring; `content` counts content octets; SETTINGS entries take six octets
+/// each; the streams of `TransportLost` are in the identifier ring.
 #[derive(Clone, Copy)]
 pub enum Event {
+    Request {
+        stream: u32,
+        fields: Option<u32>,
+    },
+    Opened(u32),
+    Promised {
+        stream: u32,
+        parent: u32,
+        fields: Option<u32>,
+    },
+    Response {
+        stream: u32,
+        fields: Option<u32>,
+    },
+    Informational {
+        stream: u32,
+        status: u32,
+        fields: Option<u32>,
+    },
+    Data {
+        stream: u32,
+        bytes: u64,
+        content: u64,
+    },
     EndStream(u32),
+    Reset {
+        stream: u32,
+        code: ErrorCode,
+    },
     Closed(u32),
+    Goaway {
+        last: u32,
+        code: ErrorCode,
+    },
+    PingAck(u64),
+    Settings {
+        local: Settings,
+        peer: Settings,
+    },
     Error(ErrorCode),
+    Trailers {
+        stream: u32,
+        fields: Option<u32>,
+    },
+    EncoderSettings(u32),
+    DecoderSettings(u32),
+    TransportLost(u32),
+    Malformed {
+        stream: u32,
+        octets: u64,
+        reason: Rejection,
+    },
+    TunnelData {
+        stream: u32,
+        bytes: u64,
+        content: u64,
+    },
     TunnelFin(u32),
     TunnelReset(u32),
+}
+
+/// The lengths of one field a notice carries.
+#[derive(Clone, Copy)]
+pub struct FieldLengths {
+    pub name: u32,
+    pub value: u32,
+}
+
+/// What the queued notices carry beyond their numbers, in notice order.
+struct Notices {
+    octets: ByteRing,
+    fields: Ring<FieldLengths>,
+    ids: Ring<u32>,
+}
+
+impl Notices {
+    /// Drops what `event`, the oldest notice, carries, and returns its
+    /// octets as `noticeBytes` counts them.
+    fn release(&mut self, event: &Event) -> u64 {
+        match event {
+            Event::Request { fields, .. } => self.release_fields(*fields),
+            Event::Promised { fields, .. } => self.release_fields(*fields),
+            Event::Response { fields, .. } => self.release_fields(*fields),
+            Event::Informational { fields, .. } => self.release_fields(*fields),
+            Event::Trailers { fields, .. } => self.release_fields(*fields),
+            Event::Data { content, .. } => self.release_octets(*content),
+            Event::TunnelData { content, .. } => self.release_octets(*content),
+            Event::EncoderSettings(entries) => self.release_octets(6 * *entries as u64),
+            Event::DecoderSettings(entries) => self.release_octets(6 * *entries as u64),
+            Event::TransportLost(streams) => self.release_ids(*streams),
+            _ => 0,
+        }
+    }
+
+    fn release_octets(&mut self, count: u64) -> u64 {
+        self.octets.pop(count as usize);
+        count
+    }
+
+    fn release_ids(&mut self, count: u32) -> u64 {
+        let mut at = 0;
+        while at < count {
+            let _ = self.ids.pop();
+            at += 1;
+        }
+        8 * count as u64
+    }
+
+    /// RFC 9113 section 6.5.2: a field takes its octets plus 32
+    /// (`fieldBytes`).
+    fn release_fields(&mut self, fields: Option<u32>) -> u64 {
+        let count = match fields {
+            Some(count) => count,
+            None => 0,
+        };
+        let mut octets = 0;
+        let mut at = 0;
+        while at < count {
+            match self.fields.pop() {
+                Some(field) => octets += field.name as u64 + field.value as u64,
+                None => {}
+            }
+            at += 1;
+        }
+        self.octets.pop(octets as usize);
+        octets + 32 * count as u64
+    }
+}
+
+/// RFC 9113 sections 4.3 and 6.10: the frames of the field block waiting
+/// for CONTINUATION (`fragments`): how many, their payload octets, and the
+/// field block octets they carry, in order, in `bytes[..len]`.
+struct Fragments {
+    bytes: Vec<u8>,
+    len: usize,
+    frames: usize,
+    payload: u64,
+}
+
+impl Fragments {
+    fn clear(&mut self) {
+        self.len = 0;
+        self.frames = 0;
+        self.payload = 0;
+    }
 }
 
 /// One SETTINGS frame of ours waiting for its acknowledgment: its values
@@ -281,6 +464,18 @@ struct Limits {
     output_bytes: u64,
 }
 
+/// What a record's retirement depends on beyond the record itself
+/// (`retirable`).
+pub(crate) struct Sweep {
+    pub(crate) local_high: u32,
+    pub(crate) remote_high: u32,
+    pub(crate) now: u64,
+    pub(crate) rtt: u64,
+    pub(crate) settings_acked: u64,
+    pub(crate) transport_closed: bool,
+    pub(crate) failed: bool,
+}
+
 /// One HTTP/2 connection. `B` is the world's buffer handle.
 pub struct Http2<B> {
     now: u64,
@@ -319,8 +514,13 @@ pub struct Http2<B> {
     ping_count: usize,
     ping_closed: Vec<u32>,
     streams: Streams,
-    wire: Ring<Transmission>,
+    arena: Arena,
+    wire: Ring<Transmission<B>>,
     events: Ring<Event>,
+    notices: Notices,
+    /// `processFields`: the payload octets of each completed field block.
+    blocks: Ring<u64>,
+    fragments: Fragments,
     limits: Limits,
     authorities: Vec<(B, B)>,
 }
@@ -330,6 +530,12 @@ pub struct Http2<B> {
 /// (`Memory.Bounded`).
 fn queue_capacity(output: usize, streams: usize) -> usize {
     output + 2 * (streams + 4)
+}
+
+/// Arena chunks for `receive` octets of content over `streams` stored
+/// streams: each stream's first and last chunk may be partly used.
+fn arena_chunks(receive: usize, streams: usize) -> usize {
+    (receive + CHUNK - 1) / CHUNK + 2 * streams
 }
 
 impl<B> Http2<B> {
@@ -352,7 +558,9 @@ impl<B> Http2<B> {
         if !(usable & addressable) {
             return None;
         }
-        let queues = queue_capacity(config.queued_output_limit, config.stored_stream_limit);
+        let streams = config.stored_stream_limit;
+        let queues = queue_capacity(config.queued_output_limit, streams);
+        let output_bytes = config.queued_output_byte_limit as usize;
         let mut unacked = Ring::with_capacity(config.outstanding_settings_limit);
         let _ = unacked.push(Unacked {
             values: config.ours,
@@ -361,16 +569,6 @@ impl<B> Http2<B> {
         let mut wire = Ring::with_capacity(queues);
         let _ = wire.push(Transmission::Settings(config.ours));
         let queued_bytes = 6 * entry_count(config.role, &config.ours);
-        let mut ping_order = Vec::with_capacity(PING_LIMIT);
-        while ping_order.len() < PING_LIMIT {
-            ping_order.push(0);
-        }
-        let mut ping_closed = Vec::with_capacity(PING_LIMIT * config.stored_stream_limit);
-        let mut at = 0;
-        while at < PING_LIMIT * config.stored_stream_limit {
-            ping_closed.push(0);
-            at += 1;
-        }
         Some(Http2 {
             now: 0,
             send_window: INITIAL_WINDOW,
@@ -399,16 +597,29 @@ impl<B> Http2<B> {
             reserved_limit: config.reserved_stream_limit,
             settings_limit: config.outstanding_settings_limit,
             pings: [Ping { key: 0, closed: 0 }; PING_LIMIT],
-            ping_order,
+            ping_order: vec![0; PING_LIMIT],
             ping_count: 0,
-            ping_closed,
-            streams: Streams::with_capacity(config.stored_stream_limit),
+            ping_closed: vec![0; PING_LIMIT * streams],
+            streams: Streams::with_capacity(streams, config.role.server()),
+            arena: Arena::with_chunks(arena_chunks(config.receive_buffer_limit as usize, streams)),
             wire,
             events: Ring::with_capacity(queues),
+            notices: Notices {
+                octets: ByteRing::with_capacity(output_bytes),
+                fields: Ring::with_capacity(output_bytes / 32),
+                ids: Ring::with_capacity(streams),
+            },
+            blocks: Ring::with_capacity(queues),
+            fragments: Fragments {
+                bytes: vec![0; config.field_block_limit as usize],
+                len: 0,
+                frames: 0,
+                payload: 0,
+            },
             limits: Limits {
                 output: config.queued_output_limit,
                 block: config.field_block_limit,
-                streams: config.stored_stream_limit,
+                streams,
                 receive: config.receive_buffer_limit,
                 output_bytes: config.queued_output_byte_limit,
             },
@@ -425,19 +636,38 @@ impl<B> Http2<B> {
         }
     }
 
+    /// The high-water mark of the side that initiates `id`.
+    fn high(&self, id: u32) -> u32 {
+        if self.local_id(id) {
+            self.local_high
+        } else {
+            self.remote_high
+        }
+    }
+
     /// RFC 9113 section 5.1.1 (`Lookup`): the record of `id`; a skipped
     /// identifier below its initiator's high-water mark is closed.
     fn lookup(&self, id: u32) -> Stream {
         let mut stream = self.streams.get(id);
-        let high = if self.local_id(id) {
-            self.local_high
-        } else {
-            self.remote_high
-        };
-        if stream.state.idle() & (id <= high) {
+        if stream.state.idle() & (id <= self.high(id)) {
             stream.state = State::Closed;
         }
         stream
+    }
+
+    /// Starts an in-place change of the stored record of `id`, as the
+    /// spec's `Put c id {Lookup c id with ..}`: the record leaves the counts
+    /// and reads as `Lookup` does. Its position and slot, for `finish`.
+    fn edit(&mut self, at: usize) -> usize {
+        let slot = self.streams.slot(at);
+        let id = self.streams.id(slot);
+        let high = self.high(id);
+        self.streams.begin(slot);
+        let record = self.streams.record_mut(slot);
+        if record.state.idle() & (id <= high) {
+            record.state = State::Closed;
+        }
+        slot
     }
 
     /// RFC 9113 section 6.8 (`LastProcessed`).
@@ -456,7 +686,7 @@ impl<B> Http2<B> {
 
     /// Pending output descriptors (`outputWork`).
     fn output_work(&self) -> usize {
-        self.wire.len() + self.events.len()
+        self.wire.len() + self.events.len() + self.blocks.len()
     }
 
     /// `receiveReservation`: stored content and the connection credit the
@@ -475,11 +705,13 @@ impl<B> Http2<B> {
     fn fits(&self, work: usize, bytes: u64) -> bool {
         (work <= self.limits.output)
             & (self.streams.count() <= self.limits.streams)
+            & (self.fragments.frames <= self.limits.output)
+            & (self.fragments.len as u64 <= self.limits.block)
             & (bytes <= self.limits.output_bytes)
             & (self.receive_reservation() <= self.limits.receive)
     }
 
-    fn queue(&mut self, transmission: Transmission) {
+    fn queue(&mut self, transmission: Transmission<B>) {
         self.queued_bytes += transmission.bytes(self.role);
         let _ = self.wire.push(transmission);
     }
@@ -490,7 +722,7 @@ impl<B> Http2<B> {
 
     /// RFC 9113 sections 5.4.1 and 6.8 (`Fail` with `enqueue`): the queue
     /// keeps only a SETTINGS frame not yet started, then GOAWAY and the
-    /// close; tunnels are reset.
+    /// close; tunnels are reset and the open field block is dropped.
     fn fail(&mut self, code: ErrorCode) {
         let last = self.last_processed();
         let keep = if self.preface_drained { 0 } else { 1 };
@@ -499,12 +731,13 @@ impl<B> Http2<B> {
         self.queue(Transmission::CloseTransport);
         self.notify(Event::Error(code));
         if self.role.server() {
-            self.reset_tunnels();
+            self.streams.tunnel_resets(&mut self.events);
         }
         self.failure = Some(code);
         self.goaway_sent = Some(last);
         self.transport_closed = true;
         self.block = None;
+        self.fragments.clear();
     }
 
     fn drop_wire_after(&mut self, keep: usize) {
@@ -523,19 +756,6 @@ impl<B> Http2<B> {
         match self.wire.get(at) {
             Some(transmission) => transmission.bytes(self.role),
             None => 0,
-        }
-    }
-
-    /// RFC 9113 section 8.5: a tunnel reset for every active tunnel, in
-    /// identifier order.
-    fn reset_tunnels(&mut self) {
-        let mut at = 0;
-        while at < self.streams.count() {
-            let row = self.streams.row(at);
-            if row.stream.tunnel & row.stream.state.active() {
-                self.notify(Event::TunnelReset(row.id));
-            }
-            at += 1;
         }
     }
 
@@ -593,7 +813,19 @@ impl<B> Http2<B> {
     }
 
     fn drain_event(&mut self) {
-        let _ = self.events.pop();
+        match self.events.pop() {
+            Some(event) => {
+                self.queued_bytes -= self.notices.release(&event);
+            }
+            None => {}
+        }
+    }
+
+    fn drain_fields(&mut self) {
+        match self.blocks.pop() {
+            Some(payload) => self.queued_bytes -= payload,
+            None => {}
+        }
     }
 
     /// RFC 9113 section 6.7: a PING of ours (`AcceptFrame` on a sent PING):
@@ -624,16 +856,7 @@ impl<B> Http2<B> {
             self.forget_oldest_ping()
         };
         let base = slot * self.limits.streams;
-        let mut closed = 0;
-        let mut at = 0;
-        while at < self.streams.count() {
-            let row = self.streams.row(at);
-            if !row.stream.state.idle() & row.stream.state.closed() {
-                self.ping_closed[base + closed] = row.id;
-                closed += 1;
-            }
-            at += 1;
-        }
+        let closed = self.streams.closed_ids(&mut self.ping_closed, base);
         self.pings[slot] = Ping { key, closed };
     }
 
@@ -650,41 +873,52 @@ impl<B> Http2<B> {
     }
 
     /// The application has taken the content and asks for the end of
-    /// stream `id` (`endStream`).
+    /// stream `id` (`endStream`). Only a stored record can be due.
     fn end_stream(&mut self, id: u32) -> bool {
-        let live = self.failure.is_none();
-        let stream = self.lookup(id);
-        let due = live
+        let at = match self.streams.find(id) {
+            Place::At(at) => at,
+            Place::Before(_) => return self.fits(self.output_work(), self.queued_bytes),
+        };
+        let stream = self.streams.record(self.streams.slot(at));
+        let due = self.failure.is_none()
             & !stream.failed
             & !stream.end_delivered
             & stream.recv_phase.ended()
             & (stream.delivered == stream.received);
+        let tunnel = stream.tunnel;
         if !due {
             return self.fits(self.output_work(), self.queued_bytes);
         }
         if !self.fits(self.output_work() + 1, self.queued_bytes) {
             return false;
         }
-        let event = if self.role.server() & stream.tunnel {
+        let event = if self.role.server() & tunnel {
             Event::TunnelFin(id)
         } else {
             Event::EndStream(id)
         };
         self.notify(event);
-        let mut next = stream;
-        next.end_delivered = true;
-        let _ = self.streams.put(id, next);
+        let slot = self.edit(at);
+        self.streams.record_mut(slot).end_delivered = true;
+        self.streams.finish(at, slot);
         true
     }
 
-    /// The application asks for the close of stream `id` (`closed`).
+    /// The application asks for the close of stream `id` (`closed`). Only
+    /// a stored record can be due.
     fn closed(&mut self, id: u32) -> bool {
-        let live = self.failure.is_none();
-        let stream = self.lookup(id);
-        let due = live
+        let at = match self.streams.find(id) {
+            Place::At(at) => at,
+            Place::Before(_) => return self.fits(self.output_work(), self.queued_bytes),
+        };
+        let high = self.high(id);
+        let stream = self.streams.record(self.streams.slot(at));
+        // `Lookup` reads a skipped idle identifier as closed.
+        let closed = stream.state.same_as_closed() | (stream.state.idle() & (id <= high));
+        let due = self.failure.is_none()
             & !stream.failed
             & !stream.closed_delivered
-            & stream.state.same_as_closed()
+            & closed
             & stream.end_delivered;
         if !due {
             return self.fits(self.output_work(), self.queued_bytes);
@@ -693,74 +927,53 @@ impl<B> Http2<B> {
             return false;
         }
         self.notify(Event::Closed(id));
-        let mut next = stream;
-        next.closed_delivered = true;
-        let _ = self.streams.put(id, next);
+        let slot = self.edit(at);
+        self.streams.record_mut(slot).closed_delivered = true;
+        self.streams.finish(at, slot);
         true
     }
 
     /// RFC 9113 section 8.5: the CONNECT target answered
-    /// (`tunnelConnected`).
+    /// (`tunnelConnected`). Only a stored record can have asked.
     fn tunnel_connected(&mut self, id: u32) -> bool {
-        let stream = self.lookup(id);
-        let due = self.failure.is_none()
-            & self.role.server()
-            & stream.connect_requested
-            & !self.transport_closed;
-        if due {
-            let mut next = stream;
-            next.connect_ready = true;
-            let _ = self.streams.put(id, next);
+        match self.streams.find(id) {
+            Place::At(at) => {
+                let asked = self.streams.record(self.streams.slot(at)).connect_requested;
+                let due =
+                    self.failure.is_none() & self.role.server() & asked & !self.transport_closed;
+                if due {
+                    let slot = self.edit(at);
+                    self.streams.record_mut(slot).connect_ready = true;
+                    self.streams.finish(at, slot);
+                }
+            }
+            Place::Before(_) => {}
         }
         self.fits(self.output_work(), self.queued_bytes)
     }
 
-    /// RFC 9113 sections 5.1 and 5.1.1 (`retirable`), with the queues
-    /// already known to be empty and no field block open.
-    fn retirable(&self, id: u32, stream: &Stream) -> bool {
-        let high = if self.local_id(id) {
-            self.local_high
-        } else {
-            self.remote_high
-        };
-        let named = (0 < id) & (id <= high) & !stream.state.idle();
-        let done = stream.failed | stream.closed_delivered;
-        let lost = self.transport_closed & (self.failure.is_some() | done);
-        let quiet = match stream.reset_at {
-            Some(sent) => self.reset_quiet(sent),
-            None => true,
-        };
-        let seen = stream.peer_saw | (stream.closed_at < self.settings_acked);
-        let finished = stream.state.closed() & seen & done & quiet;
-        named & (lost | finished)
-    }
-
-    /// RFC 9113 section 5.4.2: a reset sent at `sent` is more than a round
-    /// trip old (`sent + rtt < now`).
-    fn reset_quiet(&self, sent: u64) -> bool {
-        if sent < self.now {
-            self.rtt < self.now - sent
-        } else {
-            false
-        }
-    }
-
     /// RFC 9113 sections 5.1 and 5.1.1 (`sweep`): erase every record that
-    /// is retirable once all work has drained.
+    /// is retirable, once all work has drained and no field block is open.
     fn sweep(&mut self) {
-        let idle = (self.wire.len() == 0) & (self.events.len() == 0) & self.block.is_none();
+        let idle = (self.wire.len() == 0)
+            & (self.events.len() == 0)
+            & (self.blocks.len() == 0)
+            & (self.fragments.frames == 0)
+            & self.block.is_none();
         if !idle {
             return;
         }
-        let mut at = 0;
-        while at < self.streams.count() {
-            let row = self.streams.row(at);
-            if self.retirable(row.id, &row.stream) {
-                self.streams.remove(at);
-            } else {
-                at += 1;
-            }
-        }
+        let sweep = Sweep {
+            local_high: self.local_high,
+            remote_high: self.remote_high,
+            now: self.now,
+            rtt: self.rtt,
+            settings_acked: self.settings_acked,
+            transport_closed: self.transport_closed,
+            failed: self.failure.is_some(),
+        };
+        let freed = self.streams.sweep(&mut self.arena, &sweep);
+        self.content_bytes -= freed;
     }
 
     /// One input (`Interface.advance` with the default options). Returns
@@ -790,7 +1003,10 @@ impl<B> Http2<B> {
                 self.drain_event();
                 true
             }
-            Input::DrainFields => true,
+            Input::DrainFields => {
+                self.drain_fields();
+                true
+            }
             Input::DecoderError(code) => {
                 self.decoder_error(code);
                 true
@@ -818,8 +1034,32 @@ impl<B> Http2<B> {
         }
     }
 
+    /// The octets the queued notices carry, in notice order: one
+    /// contiguous run starting `index` octets after the oldest notice's
+    /// first octet. The run ends where storage wraps; read on from its end.
+    pub fn notice_octets(&self, index: usize) -> &[u8] {
+        self.notices.octets.run(index)
+    }
+
+    /// The lengths of the `index`th field the queued notices carry, in
+    /// notice order.
+    pub fn notice_field(&self, index: usize) -> Option<FieldLengths> {
+        match self.notices.fields.get(index) {
+            Some(field) => Some(*field),
+            None => None,
+        }
+    }
+
+    /// The `index`th stream identifier the queued notices carry.
+    pub fn notice_stream(&self, index: usize) -> Option<u32> {
+        match self.notices.ids.get(index) {
+            Some(id) => Some(*id),
+            None => None,
+        }
+    }
+
     /// The transmission at the head of the wire queue.
-    pub fn transmission(&self) -> Option<&Transmission> {
+    pub fn transmission(&self) -> Option<&Transmission<B>> {
         self.wire.front()
     }
 
@@ -861,6 +1101,27 @@ impl<B> Http2<B> {
     /// The number of stored stream records (`stored`).
     pub fn stored(&self) -> usize {
         self.streams.count()
+    }
+
+    /// Stored active streams this endpoint opened (`local`) or the peer
+    /// opened, and stored streams the peer reserved (RFC 9113 sections
+    /// 5.1.2 and 8.4).
+    pub fn counts(&self) -> (usize, usize, usize) {
+        (
+            self.streams.active(true),
+            self.streams.active(false),
+            self.streams.reserved(),
+        )
+    }
+
+    /// The octets of received content stored, undelivered.
+    pub fn content_stored(&self) -> u64 {
+        self.content_bytes
+    }
+
+    /// Arena chunks free for received content.
+    pub fn free_chunks(&self) -> usize {
+        self.arena.free()
     }
 
     /// The connection's flow-control state (RFC 9113 section 6.9): the
@@ -927,9 +1188,10 @@ impl<B> Http2<B> {
         )
     }
 
-    /// The field block waiting for CONTINUATION frames.
-    pub fn block(&self) -> Option<Block> {
-        self.block
+    /// The field block waiting for CONTINUATION frames, and the octets its
+    /// fragments carry so far.
+    pub fn block(&self) -> (Option<Block>, &[u8]) {
+        (self.block, &self.fragments.bytes[..self.fragments.len])
     }
 
     /// Whether the connection has failed, and with which code.
@@ -947,15 +1209,6 @@ impl<B> Http2<B> {
         match self.streams.find(id) {
             Place::At(_) => true,
             Place::Before(_) => false,
-        }
-    }
-}
-
-impl State {
-    fn same_as_closed(self) -> bool {
-        match self {
-            State::Closed => true,
-            _ => false,
         }
     }
 }

@@ -2,11 +2,14 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.Role
-public import FictionetEngineHttp2.Groups.ring_Ring
-public import FictionetEngineHttp2.Groups.streams_State_idle
+public import FictionetEngineHttp2.Groups.octets_Arena
+public import FictionetEngineHttp2.Groups.streams_Place
+public import FictionetEngineHttp2.Groups.streams_Streams_record_mut
+public import FictionetEngineHttp2.Groups.streams_Streams_slot
 public import FictionetEngineHttp2.Groups.ring_Ring_impl_len
 public import FictionetEngineHttp2.Groups.streams_Streams_impl_count
-public import FictionetEngineHttp2.Groups.streams_State_same
+public import FictionetEngineHttp2.Groups.streams_Phase_initial
+public import FictionetEngineHttp2.Groups.streams_Streams_record
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,20 +33,184 @@ def Http2.tunnel_connected
   {B : Type _} (self : Http2 B) (id : Std.U32) :
   Result (Bool × (Http2 B))
   := do
-  let stream ← Http2.lookup self id
-  let b := core.option.Option.is_none self.failure
-  let b1 ← Role.server self.role
-  let s ←
-    if ((b && b1) && stream.connect_requested) && (¬ self.transport_closed)
-    then
+  let p ← streams.Streams.find self.streams id
+  let (i, i1, i2, i3, i4, i5, r, o, b, b1, b2, o1, i6, i7, o2, o3, o4, s, s1,
+    r1, o5, i8, i9, i10, i11, i12, a, v, i13, v1, s2, a1, r2, r3, n, r4, f, l,
+    v2) ←
+    match p with
+    | streams.Place.At «at» =>
       do
-      let (_, s1) ←
-        streams.Streams.put self.streams id
-          { stream with connect_ready := true }
-      ok s1
-    else ok self.streams
-  let i ← Http2.output_work { self with streams := s }
-  let b2 ← Http2.fits { self with streams := s } i self.queued_bytes
-  ok (b2, { self with streams := s })
+      let i14 ← streams.Streams.slot self.streams «at»
+      let s3 ← streams.Streams.record self.streams i14
+      let b3 := core.option.Option.is_none self.failure
+      let b4 ← Role.server self.role
+      if ((b3 && b4) && s3.connect_requested) && (¬ self.transport_closed)
+      then
+        let (slot, self1) ← Http2.edit self «at»
+        let (s4, record_mut_back) ←
+          streams.Streams.record_mut self1.streams slot
+        let s5 := record_mut_back { s4 with connect_ready := true }
+        let s6 ← streams.Streams.finish s5 «at» slot
+        ok (self1.now, self1.send_window, self1.recv_window, self1.owed,
+          self1.queued_bytes, self1.content_bytes, self1.role, self1.failure,
+          self1.transport_closed, self1.preface_received,
+          self1.preface_drained, self1.block, self1.local_high,
+          self1.remote_high, self1.goaway_sent, self1.goaway_received,
+          self1.first_goaway_at, self1.peer, self1.local, self1.unacked,
+          self1.waiting, self1.settings_acked, self1.rtt, self1.settings_delay,
+          self1.reserved_limit, self1.settings_limit, self1.pings,
+          self1.ping_order, self1.ping_count, self1.ping_closed, s6,
+          self1.arena, self1.wire, self1.events, self1.notices, self1.blocks,
+          self1.fragments, self1.limits, self1.authorities)
+      else
+        ok (self.now, self.send_window, self.recv_window, self.owed,
+          self.queued_bytes, self.content_bytes, self.role, self.failure,
+          self.transport_closed, self.preface_received, self.preface_drained,
+          self.block, self.local_high, self.remote_high, self.goaway_sent,
+          self.goaway_received, self.first_goaway_at, self.peer, self.local,
+          self.unacked, self.waiting, self.settings_acked, self.rtt,
+          self.settings_delay, self.reserved_limit, self.settings_limit,
+          self.pings, self.ping_order, self.ping_count, self.ping_closed,
+          self.streams, self.arena, self.wire, self.events, self.notices,
+          self.blocks, self.fragments, self.limits, self.authorities)
+    | streams.Place.Before _ =>
+      ok (self.now, self.send_window, self.recv_window, self.owed,
+        self.queued_bytes, self.content_bytes, self.role, self.failure,
+        self.transport_closed, self.preface_received, self.preface_drained,
+        self.block, self.local_high, self.remote_high, self.goaway_sent,
+        self.goaway_received, self.first_goaway_at, self.peer, self.local,
+        self.unacked, self.waiting, self.settings_acked, self.rtt,
+        self.settings_delay, self.reserved_limit, self.settings_limit,
+        self.pings, self.ping_order, self.ping_count, self.ping_closed,
+        self.streams, self.arena, self.wire, self.events, self.notices,
+        self.blocks, self.fragments, self.limits, self.authorities)
+  let i14 ←
+    Http2.output_work
+      {
+        now := i,
+        send_window := i1,
+        recv_window := i2,
+        owed := i3,
+        queued_bytes := i4,
+        content_bytes := i5,
+        role := r,
+        failure := o,
+        transport_closed := b,
+        preface_received := b1,
+        preface_drained := b2,
+        block := o1,
+        local_high := i6,
+        remote_high := i7,
+        goaway_sent := o2,
+        goaway_received := o3,
+        first_goaway_at := o4,
+        peer := s,
+        «local» := s1,
+        unacked := r1,
+        waiting := o5,
+        settings_acked := i8,
+        rtt := i9,
+        settings_delay := i10,
+        reserved_limit := i11,
+        settings_limit := i12,
+        pings := a,
+        ping_order := v,
+        ping_count := i13,
+        ping_closed := v1,
+        streams := s2,
+        arena := a1,
+        wire := r2,
+        events := r3,
+        notices := n,
+        blocks := r4,
+        fragments := f,
+        limits := l,
+        authorities := v2
+      }
+  let b3 ←
+    Http2.fits
+      {
+        now := i,
+        send_window := i1,
+        recv_window := i2,
+        owed := i3,
+        queued_bytes := i4,
+        content_bytes := i5,
+        role := r,
+        failure := o,
+        transport_closed := b,
+        preface_received := b1,
+        preface_drained := b2,
+        block := o1,
+        local_high := i6,
+        remote_high := i7,
+        goaway_sent := o2,
+        goaway_received := o3,
+        first_goaway_at := o4,
+        peer := s,
+        «local» := s1,
+        unacked := r1,
+        waiting := o5,
+        settings_acked := i8,
+        rtt := i9,
+        settings_delay := i10,
+        reserved_limit := i11,
+        settings_limit := i12,
+        pings := a,
+        ping_order := v,
+        ping_count := i13,
+        ping_closed := v1,
+        streams := s2,
+        arena := a1,
+        wire := r2,
+        events := r3,
+        notices := n,
+        blocks := r4,
+        fragments := f,
+        limits := l,
+        authorities := v2
+      } i14 i4
+  ok (b3,
+    {
+      now := i,
+      send_window := i1,
+      recv_window := i2,
+      owed := i3,
+      queued_bytes := i4,
+      content_bytes := i5,
+      role := r,
+      failure := o,
+      transport_closed := b,
+      preface_received := b1,
+      preface_drained := b2,
+      block := o1,
+      local_high := i6,
+      remote_high := i7,
+      goaway_sent := o2,
+      goaway_received := o3,
+      first_goaway_at := o4,
+      peer := s,
+      «local» := s1,
+      unacked := r1,
+      waiting := o5,
+      settings_acked := i8,
+      rtt := i9,
+      settings_delay := i10,
+      reserved_limit := i11,
+      settings_limit := i12,
+      pings := a,
+      ping_order := v,
+      ping_count := i13,
+      ping_closed := v1,
+      streams := s2,
+      arena := a1,
+      wire := r2,
+      events := r3,
+      notices := n,
+      blocks := r4,
+      fragments := f,
+      limits := l,
+      authorities := v2
+    })
 
 end fictionet_engine_http2

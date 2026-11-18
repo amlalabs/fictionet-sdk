@@ -2,7 +2,13 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.PING_LIMIT
-public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.Settings
+public import FictionetEngineHttp2.Groups.Ping
+public import FictionetEngineHttp2.Groups.octets_Arena
+public import FictionetEngineHttp2.Groups.ring_Ring_impl_len
+public import FictionetEngineHttp2.Groups.streams_Streams_impl_count
+public import FictionetEngineHttp2.Groups.Http2_queue
+public import FictionetEngineHttp2.Groups.streams_Streams_closed_ids_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,5 +62,51 @@ def Http2.forget_oldest_ping
       i
   let v1 := index_mut_back oldest
   ok (oldest, { self with ping_order := v1 })
+
+/-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::remember_ping]:
+    Source: 'engines/http2/src/lib.rs' -/
+def Http2.remember_ping
+  {B : Type _} (self : Http2 B) (key : Std.U64) : Result (Http2 B) := do
+  let (self1, slot) ←
+    if self.ping_count < PING_LIMIT
+    then
+      do
+      let (_, index_mut_back) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+          Std.Usize) self.ping_order self.ping_count
+      let i ← self.ping_count + 1#usize
+      let v := index_mut_back self.ping_count
+      ok ({ self with ping_order := v, ping_count := i }, self.ping_count)
+    else
+      do
+      let (slot1, self2) ← Http2.forget_oldest_ping self
+      ok (self2, slot1)
+  let base ← slot * self1.limits.streams
+  let (closed, v) ←
+    streams.Streams.closed_ids self1.streams self1.ping_closed base
+  let a ← Array.update self1.pings slot ({ key, closed } : Ping)
+  ok { self1 with pings := a, ping_closed := v }
+
+/-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::ping]:
+    Source: 'engines/http2/src/lib.rs' -/
+def Http2.ping
+  {B : Type _} (self : Http2 B) (data : Array Std.U8 8#usize) :
+  Result (Bool × (Http2 B))
+  := do
+  let b := core.option.Option.is_none self.failure
+  if b && (¬ self.transport_closed)
+  then
+    let i ← Http2.output_work self
+    let i1 ← i + 1#usize
+    let i2 ← self.queued_bytes + 8#u64
+    let b1 ← Http2.fits self i1 i2
+    if b1
+    then
+      let self1 ← Http2.queue self (Transmission.Ping false data)
+      let i3 ← lift (core.num.U64.from_be_bytes data)
+      let self2 ← Http2.remember_ping self1 i3
+      ok (true, self2)
+    else ok (false, self)
+  else ok (false, self)
 
 end fictionet_engine_http2

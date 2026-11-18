@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.Settings
-public import FictionetEngineHttp2.Groups.ring_Ring
+public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.ring_Ring_place
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,7 +24,7 @@ namespace fictionet_engine_http2
 /-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::queue]:
     Source: 'engines/http2/src/lib.rs' -/
 def Http2.queue
-  {B : Type _} (self : Http2 B) (transmission : Transmission) :
+  {B : Type _} (self : Http2 B) (transmission : Transmission B) :
   Result (Http2 B)
   := do
   let i ← Transmission.bytes transmission self.role
