@@ -8,7 +8,7 @@ namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
-private theorem colon_prefix_progress {input : Slice U8} {ending start : Usize}
+theorem colon_prefix_progress {input : Slice U8} {ending start : Usize}
     {span parsedSpan : Span} {mode : Spelling}
     (inside : ending.val ≤ input.length)
     (accepted : (do

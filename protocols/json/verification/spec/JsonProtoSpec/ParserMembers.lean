@@ -1,6 +1,6 @@
 module
 
-public import JsonProtoSpec.IndexMembers
+public import JsonProtoSpec.ParserOrigins
 public import JsonProtoSpec.ParserProgress
 
 @[expose] public section
@@ -163,7 +163,8 @@ private theorem link_nonobject {capacity : Usize} {input : Slice U8} {index next
       · have same : slot = added := by simpa using new
         subst slot
         exact ⟨parentBefore, length.symm ▸ addedOccupied, _, inserted, childParent⟩
-  exact before.after_link ownerOccupied length ownerRead updatedRead rfl rfl rfl updatedMembers
+  exact before.after_link ownerOccupied length ownerRead updatedRead rfl rfl rfl
+    ⟨rfl, rfl, fun _ _ => rfl⟩ updatedMembers
     childRead childParent ⟨NO_NODE, inserted⟩ (fun present => ⟨(priorRead present).1, (priorRead present).2.1⟩) otherReads
 
 theorem value_empty_member_links {input : Slice U8} {start depth : Usize}
@@ -181,7 +182,7 @@ def CursorValid {capacity : Usize} (index : parse.Index capacity) (depthMax : Us
 theorem enter_valid {capacity : Usize} {index : parse.Index capacity} {slot depth depthMax : Usize}
     {node : Node} {cursor : parse.Cursor} (entered : parse.enter slot node depth = ok cursor)
     (occupied : slot.val < index.len.val) (path : ParentPath index node.parent depth.val)
-    (stored : ∃ row, readNode index slot = ok row ∧ row.parent = node.parent)
+    (stored : ∃ row, readNode index slot = ok row ∧ row.parent = node.parent ∧ row.kind = node.kind)
     (within : depth.val ≤ depthMax.val)
     (room : node.kind = .Object ∨ node.kind = .Array → depth.val < depthMax.val) :
     CursorValid index depthMax cursor := by
@@ -194,10 +195,11 @@ theorem enter_valid {capacity : Usize} {index : parse.Index capacity} {slot dept
       exact ⟨path, within⟩
     | obtain ⟨ending, advanced, returned⟩ := (bind_returns _ _ _).mp entered
       rw [← ok_injective returned]
-      obtain ⟨row, found, parent⟩ := stored
+      obtain ⟨row, found, parent, sameKind⟩ := stored
       have more := advance_value advanced
       have fits : depth.val < depthMax.val := room (by simp [kind])
-      exact ⟨more.symm ▸ ParentPath.opened occupied found (parent ▸ path), by
+      have container : row.kind = .Object ∨ row.kind = .Array := by rw [sameKind, kind]; simp
+      exact ⟨more.symm ▸ ParentPath.opened occupied found container (parent ▸ path), by
         change ending.val ≤ depthMax.val
         omega⟩
 
@@ -206,7 +208,8 @@ private theorem child_members {capacity : Usize} {input : Slice U8} {index next 
     (before : IndexMembers input index limits.object_members_max.val) (inside : cursor.parent.val < index.len.val)
     (cursorValid : CursorValid index limits.depth_max cursor)
     (added : parse.Index.child index input cursor position limits mode = ok (.Ok following, next)) :
-    IndexMembers input next limits.object_members_max.val ∧ CursorValid next limits.depth_max following := by
+    IndexMembers input next limits.object_members_max.val ∧ CursorValid next limits.depth_max following ∧
+      (IndexOrigins input index limits mode → IndexOrigins input next limits mode) := by
   obtain ⟨parent, start, memberName, node, slot, intermediate, previous,
     read, prefixRead, valueRead, pushed, chosen, linked, entered⟩ := child_stages added
   obtain ⟨emptyFirst, emptyLast, emptyCount, emptyNext, _⟩ := value_empty_member_links valueRead
@@ -240,7 +243,7 @@ private theorem child_members {capacity : Usize} {input : Slice U8} {index next 
       obtain ⟨front, back, split, atSplit, low, high, _⟩ :=
         child_predecessor_split isObject object.chain object.last object.ordered advance decoded chosen
       subst members
-      obtain ⟨updated, predecessor, readOwner, newMembers, readMember, kind, sameName, sameParent,
+      obtain ⟨updated, predecessor, readOwner, newMembers, readMember, kind, span, sameName, sameParent,
         sameNext, prior, others⟩ := object.after_link loaded memberRead rfl absent parentBefore
           occupied atSplit advance decoded low high linked
       have updatedMembers : ContainerMembers input next limits.object_members_max.val cursor.parent updated := by
@@ -251,7 +254,9 @@ private theorem child_members {capacity : Usize} {input : Slice U8} {index next 
           fun same => notFull (UScalar.eq_of_val_eq same)
         simp only [List.length_append, List.length_cons] at count space ⊢
         omega
-      exact staged.after_link insideIntermediate length loaded readOwner sameName sameParent sameNext
+      have opening : SameOpening parent updated :=
+        ⟨kind, congrArg Span.start span, fun _ _ => congrArg Span.end span⟩
+      exact staged.after_link insideIntermediate length loaded readOwner sameName sameParent sameNext opening
         updatedMembers memberRead rfl ⟨_, readMember⟩ prior others
     · have old := (nonobject_members isObject).mp (before.2 cursor.parent parent inside read).2.2
       have count : parent.members.val < slot.val := slotEq.symm ▸ old.1
@@ -267,13 +272,24 @@ private theorem child_members {capacity : Usize} {input : Slice U8} {index next 
   obtain ⟨after, frame⟩ := result
   have pushFrame : MemberFrame index intermediate cursor.parent := ⟨by omega,
     fun current original used found => ⟨original, oldRead current original used found, rfl, rfl,
-      fun _ => rfl, fun _ => .refl _⟩⟩
-  refine ⟨after, enter_valid entered (length.symm ▸ occupied)
-    (cursorValid.1.transport (pushFrame.trans frame)) ?_ cursorValid.2 ?_⟩
-  · obtain ⟨changed, found, _, parent, _, _⟩ := frame.read slot _ occupied memberRead
-    exact ⟨changed, found, parent⟩
-  · intro container
-    exact value_depth_room valueRead cursorValid.2 container
+      fun _ => rfl, fun _ => .refl _, .refl _⟩⟩
+  have changes := pushFrame.trans frame
+  obtain ⟨changed, found, sameName, parent, _, _, opening⟩ := frame.read slot _ occupied memberRead
+  refine ⟨after, enter_valid entered (length.symm ▸ occupied) (cursorValid.1.transport changes)
+    ⟨changed, found, parent, opening.kind⟩ cursorValid.2
+      (fun container => value_depth_room valueRead cursorValid.2 container), ?_⟩
+  intro prior
+  apply prior.after_frame before.1 changes
+  intro new row oldLimit occupiedRow rowRead
+  have position : new = slot := by
+    apply UScalar.eq_of_val_eq
+    rw [slotEq]
+    rw [length] at occupiedRow
+    omega
+  subst new
+  have same := ok_injective (found.symm.trans rowRead)
+  subst row
+  exact (OpeningOrigin.child valueRead prefixRead).transport opening sameName
 
 private theorem close_members {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {cursor following : parse.Cursor} {position : Usize} {node : Node}
@@ -281,8 +297,10 @@ private theorem close_members {capacity : Usize} {input : Slice U8} {index next 
     (cursorValid : CursorValid index depthMax cursor) (openContainer : cursor.parent ≠ NO_NODE)
     (parentRead : readNode index cursor.parent = ok node)
     (closed : parse.Index.close index cursor position = ok (.Ok following, next)) :
-    IndexMembers input next membersMax ∧ CursorValid next depthMax following := by
+    IndexMembers input next membersMax ∧ CursorValid next depthMax following ∧
+      (∀ limits mode, IndexOrigins input index limits mode → IndexOrigins input next limits mode) := by
   have ⟨_, exits⟩ := cursorValid.1.exit openContainer parentRead
+  have container := cursorValid.1.is_container openContainer parentRead
   have changes : ∃ ending, next = { index with
       nodes := Aeneas.Std.Array.set index.nodes cursor.parent {node with span := {node.span with «end» := ending}} } ∧
       following.parent = node.parent ∧ following.depth.val = cursor.depth.val - 1 := by
@@ -311,7 +329,8 @@ private theorem close_members {capacity : Usize} {input : Slice U8} {index next 
   subst next
   let updated := {node with span := {node.span with «end» := ending}}
   let finished := {index with nodes := Aeneas.Std.Array.set index.nodes cursor.parent updated}
-  change IndexMembers input finished membersMax ∧ CursorValid finished depthMax following
+  change IndexMembers input finished membersMax ∧ CursorValid finished depthMax following ∧
+    (∀ limits mode, IndexOrigins input index limits mode → IndexOrigins input finished limits mode)
   have frame : MemberFrame index finished NO_NODE := by
     refine ⟨Nat.le_refl _, ?_⟩
     intro slot original _ read
@@ -319,10 +338,11 @@ private theorem close_members {capacity : Usize} {input : Slice U8} {index next 
     · subst slot
       have same := ok_injective (read.symm.trans parentRead)
       subst original
-      exact ⟨_, lookup_set_same parentRead _, rfl, rfl, fun _ => rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+      exact ⟨_, lookup_set_same parentRead _, rfl, rfl, fun _ => rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩,
+        ⟨rfl, rfl, fun other array => (container.elim other array).elim⟩⟩
     · exact ⟨original, lookup_set_other read (Ne.symm atParent) _, rfl, rfl,
-        fun _ => rfl, fun _ => .refl _⟩
-  constructor
+        fun _ => rfl, fun _ => .refl _, .refl _⟩
+  refine ⟨?_, ?_, ?_⟩
   · apply before.after_frame frame before.1
     intro slot found occupied _ exceptional
     rcases exceptional with sentinel | outside
@@ -331,16 +351,21 @@ private theorem close_members {capacity : Usize} {input : Slice U8} {index next 
   · unfold CursorValid
     rw [parentEq, depthEq]
     exact ⟨exits.transport frame, (Nat.sub_le _ _).trans cursorValid.2⟩
+  · intro limits mode prior
+    apply prior.after_frame before.1 frame
+    intro slot row outside occupied found
+    exact (Nat.not_lt_of_ge outside occupied).elim
 
-/-- Every returning structural step preserves the member invariant and keeps
-the cursor on an occupied container or at the completed-document sentinel. -/
-theorem step_members {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
+/-- Every returning structural step preserves the member and source-read
+invariants and leaves a valid open-container cursor or the completion sentinel. -/
+theorem step_refines {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {cursor following : parse.Cursor} {limits : fictionet_proto_json.Limits} {mode : Spelling}
     (before : IndexMembers input index limits.object_members_max.val)
     (cursorValid : CursorValid index limits.depth_max cursor)
     (openContainer : cursor.parent ≠ NO_NODE)
     (step : parse.Index.step index input cursor limits mode = ok (.Ok following, next)) :
-    IndexMembers input next limits.object_members_max.val ∧ CursorValid next limits.depth_max following := by
+    IndexMembers input next limits.object_members_max.val ∧ CursorValid next limits.depth_max following ∧
+      (IndexOrigins input index limits mode → IndexOrigins input next limits mode) := by
   have inside := cursorValid.1.occupied openContainer
   unfold parse.Index.step at step
   obtain ⟨skipped, _, step⟩ := (bind_returns _ _ _).mp step
@@ -354,7 +379,8 @@ theorem step_members {capacity : Usize} {input : Slice U8} {index next : parse.I
     obtain ⟨delimiter, _, step⟩ := (bind_returns _ _ _).mp step
     obtain ⟨token, _, step⟩ := (bind_returns _ _ _).mp step
     split at step
-    · exact close_members before cursorValid openContainer read step
+    · obtain ⟨bounds, valid, origins⟩ := close_members before cursorValid openContainer read step
+      exact ⟨bounds, valid, origins limits mode⟩
     · cases phase : cursor.phase <;> rw [phase] at step
       · exact child_members before inside cursorValid step
       · exact child_members before inside cursorValid step
@@ -366,7 +392,17 @@ theorem step_members {capacity : Usize} {input : Slice U8} {index next : parse.I
           have sameCursor := core.result.Result.Ok.inj (congrArg Prod.fst (ok_injective returned))
           subst next
           rw [← sameCursor]
-          exact ⟨before, cursorValid⟩
+          exact ⟨before, cursorValid, id⟩
+
+theorem step_members {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
+    {cursor following : parse.Cursor} {limits : fictionet_proto_json.Limits} {mode : Spelling}
+    (before : IndexMembers input index limits.object_members_max.val)
+    (cursorValid : CursorValid index limits.depth_max cursor)
+    (openContainer : cursor.parent ≠ NO_NODE)
+    (step : parse.Index.step index input cursor limits mode = ok (.Ok following, next)) :
+    IndexMembers input next limits.object_members_max.val ∧ CursorValid next limits.depth_max following :=
+  let reached := step_refines before cursorValid openContainer step
+  ⟨reached.1, reached.2.1⟩
 
 theorem ParserSteps.members {capacity : Usize} {input : Slice U8} {index ending : parse.Index capacity}
     {cursor finalCursor : parse.Cursor} {limits : fictionet_proto_json.Limits} {mode : Spelling}
@@ -379,6 +415,18 @@ theorem ParserSteps.members {capacity : Usize} {input : Slice U8} {index ending 
   | continued openContainer step _ ih =>
     obtain ⟨maintained, following⟩ := step_members before cursorIn openContainer step
     exact ih maintained following
+
+theorem ParserSteps.origins {capacity : Usize} {input : Slice U8} {index ending : parse.Index capacity}
+    {cursor finalCursor : parse.Cursor} {limits : fictionet_proto_json.Limits} {mode : Spelling}
+    (trace : ParserSteps input limits mode index cursor count ending finalCursor)
+    (before : IndexMembers input index limits.object_members_max.val)
+    (cursorIn : CursorValid index limits.depth_max cursor)
+    (origins : IndexOrigins input index limits mode) : IndexOrigins input ending limits mode := by
+  induction trace with
+  | stopped => exact origins
+  | continued openContainer step _ ih =>
+    obtain ⟨maintained, following, inherited⟩ := step_refines before cursorIn openContainer step
+    exact ih maintained following (inherited origins)
 
 /-- Installing an accepted root establishes the index and cursor invariants
 and leaves its first unread position within the source. -/
@@ -402,7 +450,7 @@ theorem initialized_parser {capacity : Usize} {input : Slice U8} {index : parse.
     omega
   have initial : ParentPath index root.parent (0#usize).val := parent ▸ .completed
   have withinDepth : (0#usize).val ≤ limits.depth_max.val := Nat.zero_le _
-  have cursorIn := enter_valid entered nonempty initial ⟨root, stored, rfl⟩ withinDepth
+  have cursorIn := enter_valid entered nonempty initial ⟨root, stored, rfl, rfl⟩ withinDepth
     (value_depth_room read withinDepth)
   exact ⟨initialized, cursorIn, enter_position entered ▸ (value_progress read).2.2⟩
 
@@ -419,6 +467,21 @@ theorem document_members {capacity : Usize} {input : Slice U8} {limits : fiction
     decode_loop_trace input limits mode index cursor (.Ok document.index) cursorWithin loop
   rcases stop with ⟨_, finished⟩ | ⟨_, _, _, _, refused⟩
   · exact finish_preserves_index finished ▸ trace.members initialized cursorIn
+  · cases refused
+
+/-- An occupied row returned by either decoder carries the original value
+read and the exact source interval of its member name, when present. -/
+theorem document_opening_origins {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
+    {mode : Spelling} {document : fictionet_proto_json.Document capacity}
+    (decoded : decode_with capacity input limits mode = ok (.Ok document)) :
+    IndexOrigins input document.index limits mode := by
+  obtain ⟨_, _, _, index, cursor, _, read, pushed, entered, loop⟩ :=
+    decode_initial_stages (document_parse_result decoded).2.2
+  obtain ⟨initialized, cursorIn, cursorWithin⟩ := initialized_parser read pushed entered
+  obtain ⟨_, ending, finalCursor, trace, stop⟩ :=
+    decode_loop_trace input limits mode index cursor (.Ok document.index) cursorWithin loop
+  rcases stop with ⟨_, finished⟩ | ⟨_, _, _, _, refused⟩
+  · exact finish_preserves_index finished ▸ trace.origins initialized cursorIn (IndexOrigins.root_push read pushed)
   · cases refused
 
 /-- Every object in a returned Rust document has a finite member chain
