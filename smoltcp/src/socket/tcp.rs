@@ -1,7 +1,8 @@
 use alloc::{vec, vec::Vec};
 use core::fmt::Display;
+use core::ops::ControlFlow;
 
-use core::{fmt, mem};
+use core::fmt;
 
 use crate::iface::Context;
 use crate::socket::PollAt;
@@ -20,13 +21,14 @@ mod tests;
 /// Error returned by [`Socket::listen`]
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum ListenError {
+    /// The socket is open and not already listening on this endpoint.
     InvalidState,
 }
 
 impl Display for ListenError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            ListenError::InvalidState => write!(f, "invalid state"),
+            Self::InvalidState => write!(f, "invalid state"),
         }
     }
 }
@@ -36,15 +38,19 @@ impl core::error::Error for ListenError {}
 /// Error returned by [`Socket::connect`]
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum ConnectError {
+    /// The socket is open, or, for [`Socket::with_options`], has segment
+    /// options set.
     InvalidState,
+    /// An endpoint's address is unspecified, or the two addresses are of
+    /// different IP versions.
     Unaddressable,
 }
 
 impl Display for ConnectError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            ConnectError::InvalidState => write!(f, "invalid state"),
-            ConnectError::Unaddressable => write!(f, "unaddressable destination"),
+            Self::InvalidState => write!(f, "invalid state"),
+            Self::Unaddressable => write!(f, "unaddressable destination"),
         }
     }
 }
@@ -54,13 +60,14 @@ impl core::error::Error for ConnectError {}
 /// Error returned by [`Socket::send_slice`]
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum SendError {
+    /// The connection is not established, or its transmit half is closed.
     InvalidState,
 }
 
 impl Display for SendError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            SendError::InvalidState => write!(f, "invalid state"),
+            Self::InvalidState => write!(f, "invalid state"),
         }
     }
 }
@@ -70,15 +77,17 @@ impl core::error::Error for SendError {}
 /// Error returned by [`Socket::recv`]
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum RecvError {
+    /// The connection is not established and nothing is left to read.
     InvalidState,
+    /// The peer closed its half with a FIN and every byte before it was read.
     Finished,
 }
 
 impl Display for RecvError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            RecvError::InvalidState => write!(f, "invalid state"),
-            RecvError::Finished => write!(f, "operation finished"),
+            Self::InvalidState => write!(f, "invalid state"),
+            Self::Finished => write!(f, "operation finished"),
         }
     }
 }
@@ -98,10 +107,10 @@ pub enum SynOptionsError {
 }
 
 impl Display for SynOptionsError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            SynOptionsError::TooLong => write!(f, "options do not fit in a SYN"),
-            SynOptionsError::Unreadable => write!(f, "an option would not read back as written"),
+            Self::TooLong => write!(f, "options do not fit in a SYN"),
+            Self::Unreadable => write!(f, "an option would not read back as written"),
         }
     }
 }
@@ -111,14 +120,26 @@ impl core::error::Error for SynOptionsError {}
 /// Encodes options for a SYN, SYN-ACK or RST, checking that they fit in
 /// [`SYN_OPTIONS_ROOM`] and read back as themselves: whole options, with
 /// no End of Option List and no padding.
-pub fn encode_options(options: &[TcpOption]) -> Result<Vec<u8>, SynOptionsError> {
+///
+/// # Errors
+///
+/// [`SynOptionsError::TooLong`] if they take more than
+/// [`SYN_OPTIONS_ROOM`] bytes, and [`SynOptionsError::Unreadable`] if one
+/// would not read back as written.
+pub fn encode_options(options: &[TcpOption<'_>]) -> Result<Vec<u8>, SynOptionsError> {
     encode_options_within(options, SYN_OPTIONS_ROOM)
 }
 
 /// Encodes options as [`encode_options`] does, checking that they fit in
 /// `room` bytes, such as [`SEGMENT_OPTIONS_ROOM`].
+///
+/// # Errors
+///
+/// [`SynOptionsError::TooLong`] if they take more than `room` bytes, or
+/// more than 40, and [`SynOptionsError::Unreadable`] if one would not read
+/// back as written.
 pub fn encode_options_within(
-    options: &[TcpOption],
+    options: &[TcpOption<'_>],
     room: usize,
 ) -> Result<Vec<u8>, SynOptionsError> {
     let len = options
@@ -134,7 +155,7 @@ pub fn encode_options_within(
         rest = option.emit(rest);
     }
     if !TcpOptions::new(&encoded)
-        .map(|o| o.ok())
+        .map(Result::ok)
         .eq(options.iter().map(|&o| Some(o)))
     {
         return Err(SynOptionsError::Unreadable);
@@ -143,9 +164,10 @@ pub fn encode_options_within(
 }
 
 /// The option bytes a SYN or SYN-ACK always has room for beside the
-/// socket's own: Maximum Segment Size (4), SACK-Permitted with
-/// Timestamps (12) and Window Scale after a No-Operation (4) leave 20 of
-/// the 40.
+/// socket's own.
+///
+/// Maximum Segment Size (4), SACK-Permitted with Timestamps (12) and
+/// Window Scale after a No-Operation (4) leave 20 of the 40.
 pub const SYN_OPTIONS_ROOM: usize = TCP_OPTIONS_MAX_LEN - 20;
 
 /// A TCP socket ring buffer.
@@ -156,16 +178,27 @@ pub type SocketBuffer<'a> = RingBuffer<'a>;
 /// [RFC 793]: https://tools.ietf.org/html/rfc793
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 pub enum State {
+    /// No connection.
     Closed,
+    /// Waiting for a SYN.
     Listen,
+    /// Sent a SYN, waiting for the SYN-ACK.
     SynSent,
+    /// Received a SYN and answered it, waiting for the ACK.
     SynReceived,
+    /// The handshake is done: data flows both ways.
     Established,
+    /// Closed the transmit half, waiting for the FIN to be acknowledged.
     FinWait1,
+    /// The FIN was acknowledged, waiting for the peer's FIN.
     FinWait2,
+    /// The peer sent its FIN, the transmit half is still open.
     CloseWait,
+    /// Both sides sent a FIN at once, waiting for ours to be acknowledged.
     Closing,
+    /// Closed after the peer's FIN, waiting for our FIN to be acknowledged.
     LastAck,
+    /// Both FINs acknowledged, waiting out stray segments before closing.
     TimeWait,
 }
 
@@ -208,24 +241,40 @@ impl Default for RttEstimator {
 }
 
 impl RttEstimator {
+    /// The estimator with the send time of its timed segment relative to
+    /// `now`, or `None` if that does not fit.
+    fn relative_to(&self, now: Instant) -> Option<Self> {
+        Some(Self {
+            timestamp: match self.timestamp {
+                None => None,
+                Some((at, seq)) => Some((relative_to(at, now)?, seq)),
+            },
+            ..*self
+        })
+    }
+
     fn retransmission_timeout(&self) -> Duration {
         Duration::from_micros(u64::from(self.rto) * 1000)
     }
 
     fn sample(&mut self, new_rtt: u32) {
         if self.have_measurement {
-            let diff = self.srtt.abs_diff(new_rtt) as u64;
-            self.rttvar = (self.rttvar as u64 * 3 + diff).div_ceil(4) as u32;
-            self.srtt = (self.srtt as u64 * 7 + new_rtt as u64).div_ceil(8) as u32;
+            let diff = u64::from(self.srtt.abs_diff(new_rtt));
+            // Each is a weighted mean of two u32 values, so it fits a u32.
+            self.rttvar =
+                u32::try_from((u64::from(self.rttvar) * 3 + diff).div_ceil(4)).unwrap_or(u32::MAX);
+            self.srtt = u32::try_from((u64::from(self.srtt) * 7 + u64::from(new_rtt)).div_ceil(8))
+                .unwrap_or(u32::MAX);
         } else {
             self.have_measurement = true;
             self.srtt = new_rtt;
             self.rttvar = new_rtt / 2;
         }
 
-        let margin = (RTTE_MIN_MARGIN as u64).max(self.rttvar as u64 * RTTE_K as u64);
-        self.rto =
-            (self.srtt as u64 + margin).clamp(RTTE_MIN_RTO as u64, RTTE_MAX_RTO as u64) as u32;
+        let margin = u64::from(RTTE_MIN_MARGIN).max(u64::from(self.rttvar) * u64::from(RTTE_K));
+        self.rto = u32::try_from(u64::from(self.srtt) + margin)
+            .unwrap_or(u32::MAX)
+            .clamp(RTTE_MIN_RTO, RTTE_MAX_RTO);
 
         self.rto_count = 0;
     }
@@ -233,8 +282,7 @@ impl RttEstimator {
     fn on_send(&mut self, timestamp: Instant, seq: TcpSeqNumber) {
         if self
             .max_seq_sent
-            .map(|max_seq_sent| seq > max_seq_sent)
-            .unwrap_or(true)
+            .is_none_or(|max_seq_sent| seq > max_seq_sent)
         {
             self.max_seq_sent = Some(seq);
             if self.timestamp.is_none() {
@@ -264,7 +312,7 @@ impl RttEstimator {
         }
     }
 
-    fn on_retransmit(&mut self) {
+    const fn on_retransmit(&mut self) {
         self.timestamp = None;
     }
 }
@@ -290,15 +338,15 @@ enum Timer {
 const ACK_DELAY_DEFAULT: Duration = Duration::from_micros(10_000);
 
 impl Timer {
-    fn new() -> Timer {
-        Timer::Idle {
+    const fn new() -> Self {
+        Self::Idle {
             keep_alive_at: None,
         }
     }
 
     fn should_keep_alive(&self, timestamp: Instant) -> bool {
         match *self {
-            Timer::Idle {
+            Self::Idle {
                 keep_alive_at: Some(keep_alive_at),
             } if timestamp >= keep_alive_at => true,
             _ => false,
@@ -307,17 +355,17 @@ impl Timer {
 
     fn should_retransmit(&self, timestamp: Instant) -> bool {
         match *self {
-            Timer::Retransmit {
+            Self::Retransmit {
                 expires_at: Some(expires_at),
             } if timestamp >= expires_at => true,
-            Timer::FastRetransmit => true,
+            Self::FastRetransmit => true,
             _ => false,
         }
     }
 
     fn should_close(&self, timestamp: Instant) -> bool {
         match *self {
-            Timer::Close {
+            Self::Close {
                 expires_at: Some(expires_at),
             } if timestamp >= expires_at => true,
             _ => false,
@@ -326,7 +374,7 @@ impl Timer {
 
     fn should_zero_window_probe(&self, timestamp: Instant) -> bool {
         match *self {
-            Timer::ZeroWindowProbe {
+            Self::ZeroWindowProbe {
                 expires_at: Some(expires_at),
                 ..
             } if timestamp >= expires_at => true,
@@ -336,95 +384,107 @@ impl Timer {
 
     fn poll_at(&self) -> PollAt {
         match *self {
-            Timer::Idle {
-                keep_alive_at: Some(keep_alive_at),
-            } => PollAt::Time(keep_alive_at),
-            Timer::Idle {
-                keep_alive_at: None,
-            } => PollAt::Ingress,
-            Timer::ZeroWindowProbe { expires_at, .. } => {
-                expires_at.map_or(PollAt::Ingress, PollAt::Time)
-            }
-            Timer::Retransmit { expires_at, .. } => {
-                expires_at.map_or(PollAt::Ingress, PollAt::Time)
-            }
-            Timer::FastRetransmit => PollAt::Now,
-            Timer::Close { expires_at } => expires_at.map_or(PollAt::Ingress, PollAt::Time),
+            Self::Idle { keep_alive_at: at }
+            | Self::ZeroWindowProbe { expires_at: at, .. }
+            | Self::Retransmit { expires_at: at }
+            | Self::Close { expires_at: at } => at.map_or(PollAt::Ingress, PollAt::Time),
+            Self::FastRetransmit => PollAt::Now,
         }
     }
 
     fn set_for_idle(&mut self, timestamp: Instant, interval: Option<Duration>) {
-        *self = Timer::Idle {
+        *self = Self::Idle {
             keep_alive_at: interval.and_then(|interval| timestamp.checked_add(interval)),
         }
     }
 
-    fn set_keep_alive(&mut self) {
-        if let Timer::Idle { keep_alive_at } = self
+    const fn set_keep_alive(&mut self) {
+        if let Self::Idle { keep_alive_at } = self
             && keep_alive_at.is_none()
         {
-            *keep_alive_at = Some(Instant::ZERO)
+            *keep_alive_at = Some(Instant::ZERO);
         }
     }
 
     fn rewind_keep_alive(&mut self, timestamp: Instant, interval: Option<Duration>) {
-        if let Timer::Idle { keep_alive_at } = self {
-            *keep_alive_at = interval.and_then(|interval| timestamp.checked_add(interval))
+        if let Self::Idle { keep_alive_at } = self {
+            *keep_alive_at = interval.and_then(|interval| timestamp.checked_add(interval));
         }
     }
 
     fn set_for_retransmit(&mut self, timestamp: Instant, delay: Duration) {
         match *self {
-            Timer::Idle { .. }
-            | Timer::FastRetransmit
-            | Timer::Retransmit { .. }
-            | Timer::ZeroWindowProbe { .. } => {
-                *self = Timer::Retransmit {
+            Self::Idle { .. }
+            | Self::FastRetransmit
+            | Self::Retransmit { .. }
+            | Self::ZeroWindowProbe { .. } => {
+                *self = Self::Retransmit {
                     expires_at: timestamp.checked_add(delay),
                 }
             }
-            Timer::Close { .. } => (),
+            Self::Close { .. } => (),
         }
     }
 
-    fn set_for_fast_retransmit(&mut self) {
-        *self = Timer::FastRetransmit
+    const fn set_for_fast_retransmit(&mut self) {
+        *self = Self::FastRetransmit;
     }
 
     fn set_for_close(&mut self, timestamp: Instant, delay: Duration) {
-        *self = Timer::Close {
+        *self = Self::Close {
             expires_at: timestamp.checked_add(delay),
         }
     }
 
     fn set_for_zero_window_probe(&mut self, timestamp: Instant, delay: Duration) {
-        *self = Timer::ZeroWindowProbe {
+        *self = Self::ZeroWindowProbe {
             expires_at: timestamp.checked_add(delay),
             delay,
         }
     }
 
     fn rewind_zero_window_probe(&mut self, timestamp: Instant) {
-        if let Timer::ZeroWindowProbe { mut delay, .. } = *self {
+        if let Self::ZeroWindowProbe { mut delay, .. } = *self {
             let limit = Duration::from_micros(u64::from(RTTE_MAX_RTO) * 1000);
             delay = delay.checked_mul(2).unwrap_or(limit).min(limit);
-            *self = Timer::ZeroWindowProbe {
+            *self = Self::ZeroWindowProbe {
                 expires_at: timestamp.checked_add(delay),
                 delay,
             }
         }
     }
 
-    fn is_idle(&self) -> bool {
-        matches!(self, Timer::Idle { .. })
+    const fn is_idle(&self) -> bool {
+        matches!(self, Self::Idle { .. })
     }
 
-    fn is_zero_window_probe(&self) -> bool {
-        matches!(self, Timer::ZeroWindowProbe { .. })
+    const fn is_zero_window_probe(&self) -> bool {
+        matches!(self, Self::ZeroWindowProbe { .. })
     }
 
-    fn is_retransmit(&self) -> bool {
-        matches!(self, Timer::Retransmit { .. } | Timer::FastRetransmit)
+    const fn is_retransmit(&self) -> bool {
+        matches!(self, Self::Retransmit { .. } | Self::FastRetransmit)
+    }
+
+    /// The timer with its deadline relative to `now`, or `None` if that
+    /// does not fit.
+    fn relative_to(self, now: Instant) -> Option<Self> {
+        Some(match self {
+            Self::Idle { keep_alive_at } => Self::Idle {
+                keep_alive_at: deadline_relative_to(keep_alive_at, now).ok()?,
+            },
+            Self::Retransmit { expires_at } => Self::Retransmit {
+                expires_at: deadline_relative_to(expires_at, now).ok()?,
+            },
+            Self::FastRetransmit => Self::FastRetransmit,
+            Self::ZeroWindowProbe { expires_at, delay } => Self::ZeroWindowProbe {
+                expires_at: deadline_relative_to(expires_at, now).ok()?,
+                delay,
+            },
+            Self::Close { expires_at } => Self::Close {
+                expires_at: deadline_relative_to(expires_at, now).ok()?,
+            },
+        })
     }
 }
 
@@ -435,10 +495,97 @@ enum AckDelayTimer {
     Immediate,
 }
 
+impl AckDelayTimer {
+    /// The timer with its deadline relative to `now`, or `None` if that
+    /// does not fit.
+    fn relative_to(self, now: Instant) -> Option<Self> {
+        Some(match self {
+            Self::Waiting(at) => Self::Waiting(deadline_relative_to(at, now).ok()?),
+            other => other,
+        })
+    }
+}
+
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
 struct Tuple {
     local: IpEndpoint,
     remote: IpEndpoint,
+}
+
+/// A step of [`Socket::process`]: go on with a value, or stop and answer
+/// the segment with this reply, if any.
+type Step<T> = ControlFlow<Option<(IpRepr, TcpRepr<'static>)>, T>;
+
+/// The text of an incoming segment that the socket takes: the part inside
+/// the receive window.
+struct Text<'p> {
+    /// The bytes inside the window.
+    payload: &'p [u8],
+    /// Where they start, counted from the start of the window.
+    offset: usize,
+    /// The segment sent text into a closed window, such as a zero-window
+    /// probe's. The text is dropped and the segment is answered with an ACK.
+    dropped_probe: bool,
+}
+
+/// What an incoming segment's acknowledgment number acknowledges.
+struct Acked {
+    /// Bytes of the transmit buffer, not counting a SYN or FIN.
+    len: usize,
+    /// Whether it acknowledges our FIN.
+    fin: bool,
+    /// Whether it reaches the next sequence number to send.
+    all: bool,
+}
+
+/// A socket that has a segment to send, as [`Socket::dispatch`] finds it.
+struct Due {
+    tuple: Tuple,
+    /// The retransmission timer had expired.
+    retrying: bool,
+    /// The next sequence number to send before the timers ran.
+    previous_frontier: TcpSeqNumber,
+}
+
+/// Which bytes of the transmit buffer a segment sends.
+struct TextToSend {
+    /// The first byte, counted from the start of the buffer.
+    offset: usize,
+    /// How many, at most.
+    size: usize,
+    /// They are a zero-window probe's.
+    zero_window_probe: bool,
+}
+
+/// What [`Socket::dispatch`] remembers of a segment the emitter took.
+struct Sent {
+    seq_number: TcpSeqNumber,
+    segment_len: usize,
+    ack_number: Option<TcpSeqNumber>,
+    window_len: u16,
+    is_zero_window_probe: bool,
+    is_keep_alive: bool,
+}
+
+/// Writes into `extra` the options `options` add to `segment`, or, with no
+/// segment, to a RST the socket sends with none of its own. Options that
+/// overflow their room are dropped.
+fn write_segment_extra<O: SegmentOptions>(
+    options: &mut O,
+    segment: Option<&Outgoing<'_>>,
+    extra: &mut Vec<u8>,
+) {
+    extra.clear();
+    let room = if let Some(segment) = segment {
+        options.sent(segment, extra);
+        options.room().min(SEGMENT_OPTIONS_ROOM)
+    } else {
+        options.reset(extra);
+        TCP_OPTIONS_MAX_LEN
+    };
+    if extra.len() > room {
+        extra.clear();
+    }
 }
 
 /// A Transmission Control Protocol socket.
@@ -448,6 +595,11 @@ struct Tuple {
 /// accept several connections, as many sockets must be allocated, or any new connection
 /// attempts will be reset.
 #[derive(Clone, Debug)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each flag records a separate fact of the connection (FIN seen, peer SACK, \
+              Nagle, timestamps, a pending fast retransmit), so no enum of states covers them"
+)]
 pub struct Socket<'a, O = NoSegments> {
     state: State,
     timer: Timer,
@@ -466,23 +618,23 @@ pub struct Socket<'a, O = NoSegments> {
     syn_mss: SynMss,
     /// The MSS the peer's SYN advertised, if it had the option.
     remote_syn_mss: Option<u16>,
-    /// Address passed to listen(). Listen address is set when listen() is called and
+    /// Address passed to `listen()`. Listen address is set when `listen()` is called and
     /// used every time the socket is reset back to the LISTEN state.
     listen_endpoint: Option<IpListenEndpoint>,
     /// Current 4-tuple (local and remote endpoints).
     tuple: Option<Tuple>,
     /// The sequence number corresponding to the beginning of the transmit buffer.
-    /// I.e. an ACK(local_seq_no+n) packet removes n bytes from the transmit buffer.
+    /// I.e. an `ACK(local_seq_no+n)` packet removes n bytes from the transmit buffer.
     local_seq_no: TcpSeqNumber,
     /// The sequence number corresponding to the beginning of the receive buffer.
-    /// I.e. userspace reading n bytes adds n to remote_seq_no.
+    /// I.e. userspace reading n bytes adds n to `remote_seq_no`.
     remote_seq_no: TcpSeqNumber,
     /// The next sequence number to transmit or retransmit.
     remote_last_seq: TcpSeqNumber,
     /// The highest sequence number sent, including probes and control flags.
     local_seq_max: TcpSeqNumber,
     /// The last acknowledgement number sent.
-    /// I.e. in an idle socket, remote_seq_no+rx_buffer.len().
+    /// I.e. in an idle socket, `remote_seq_no+rx_buffer.len()`.
     remote_last_ack: Option<TcpSeqNumber>,
     /// The last window length sent.
     remote_last_win: u16,
@@ -491,8 +643,8 @@ pub struct Socket<'a, O = NoSegments> {
     /// The sending window scaling factor advertised to remotes which support RFC 1323.
     /// It is zero if the window <= 64KiB and/or the remote does not support it.
     remote_win_shift: u8,
-    /// The remote window size, relative to local_seq_no
-    /// I.e. we're allowed to send octets until local_seq_no+remote_win_len
+    /// The remote window size, relative to `local_seq_no`
+    /// I.e. we're allowed to send octets until `local_seq_no+remote_win_len`
     remote_win_len: usize,
     /// The receive window scaling factor for remotes which support RFC 1323, None if unsupported.
     remote_win_scale: Option<u8>,
@@ -564,6 +716,10 @@ pub struct Socket<'a, O = NoSegments> {
 
 /// Socket state for exploration without callbacks or an absolute timestamp clock.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "it holds the socket's own separate connection flags, one field for each"
+)]
 pub struct SocketState {
     state: State,
     timer: Timer,
@@ -616,11 +772,15 @@ pub struct SocketState {
 }
 
 impl<O: SegmentOptions> Socket<'_, O> {
-    pub fn listener_endpoint(&self) -> Option<IpListenEndpoint> {
+    /// The endpoint the socket listens on, kept from [`listen`](Self::listen)
+    /// until the socket is reset.
+    pub const fn listener_endpoint(&self) -> Option<IpListenEndpoint> {
         self.listen_endpoint
     }
 
-    pub fn timer_at(&self) -> Option<Instant> {
+    /// When the socket's timer next fires: keep-alive, retransmission,
+    /// zero-window probe or close. `None` if it is not set.
+    pub const fn timer_at(&self) -> Option<Instant> {
         match self.timer {
             Timer::Idle { keep_alive_at } => keep_alive_at,
             Timer::Retransmit { expires_at }
@@ -630,62 +790,17 @@ impl<O: SegmentOptions> Socket<'_, O> {
         }
     }
 
-    /// Reads the state without external callback identity.
+    /// Reads the state without external callback identity, its instants
+    /// made relative to `now`. `None` if the socket has a timestamp
+    /// generator or segment options, or an instant does not fit.
     pub fn explore_state(&self, now: Instant) -> Option<SocketState> {
         if self.tsval_generator.is_some() || self.segment_options.is_some() {
             return None;
         }
-        let relative = |at: Instant| {
-            at.total_micros()
-                .checked_sub(now.total_micros())
-                .map(Instant::from_micros)
-        };
-        let deadline = |at: Option<Instant>| -> Option<Option<Instant>> {
-            Some(match at {
-                None => None,
-                Some(at) => Some(relative(at.max(now))?),
-            })
-        };
-        let timer = match self.timer {
-            Timer::Idle { keep_alive_at } => Timer::Idle {
-                keep_alive_at: deadline(keep_alive_at)?,
-            },
-            Timer::Retransmit { expires_at } => Timer::Retransmit {
-                expires_at: deadline(expires_at)?,
-            },
-            Timer::FastRetransmit => Timer::FastRetransmit,
-            Timer::ZeroWindowProbe { expires_at, delay } => Timer::ZeroWindowProbe {
-                expires_at: deadline(expires_at)?,
-                delay,
-            },
-            Timer::Close { expires_at } => Timer::Close {
-                expires_at: deadline(expires_at)?,
-            },
-        };
-        let rtte = RttEstimator {
-            timestamp: match self.rtte.timestamp {
-                None => None,
-                Some((at, seq)) => Some((relative(at)?, seq)),
-            },
-            ..self.rtte
-        };
-        let remote_last_ts = match self.remote_last_ts {
-            None => None,
-            Some(_) if self.timeout.is_none() => Some(Instant::ZERO),
-            Some(at) => {
-                let cutoff = self.timeout.and_then(|timeout| now.checked_sub(timeout));
-                Some(relative(cutoff.map_or(at, |cutoff| at.max(cutoff)))?)
-            }
-        };
-        let ack_delay_timer = match self.ack_delay_timer {
-            AckDelayTimer::Waiting(at) => AckDelayTimer::Waiting(deadline(at)?),
-            other => other,
-        };
-        let challenge_ack_timer = relative(self.challenge_ack_timer.max(now))?;
         Some(SocketState {
             state: self.state,
-            timer,
-            rtte,
+            timer: self.timer.relative_to(now)?,
+            rtte: self.rtte.relative_to(now)?,
             assembler: self.assembler.clone(),
             rx_buffer: self.rx_buffer.state(),
             rx_fin_received: self.rx_fin_received,
@@ -709,15 +824,15 @@ impl<O: SegmentOptions> Socket<'_, O> {
             remote_win_scale: self.remote_win_scale,
             remote_has_sack: self.remote_has_sack,
             remote_mss: self.remote_mss,
-            remote_last_ts,
+            remote_last_ts: self.relative_remote_last_ts(now).ok()?,
             local_rx_last_seq: self.local_rx_last_seq,
             local_rx_last_ack: self.local_rx_last_ack,
             local_rx_dup_acks: self.local_rx_dup_acks,
             pending_fast_retransmit: self.pending_fast_retransmit,
             closed_before_syn_ack: self.closed_before_syn_ack,
             ack_delay: self.ack_delay,
-            ack_delay_timer,
-            challenge_ack_timer,
+            ack_delay_timer: self.ack_delay_timer.relative_to(now)?,
+            challenge_ack_timer: relative_to(self.challenge_ack_timer.max(now), now)?,
             nagle: self.nagle,
             congestion_controller: self.congestion_controller.clone(),
             timestamps_enabled: self.timestamps_enabled,
@@ -733,9 +848,49 @@ impl<O: SegmentOptions> Socket<'_, O> {
             rst_options: self.rst_options.clone(),
         })
     }
+
+    /// When the last segment arrived, relative to `now`, as far as the
+    /// timeout can tell: an arrival before the timeout's span counts as at
+    /// its start, and without a timeout every arrival is alike.
+    fn relative_remote_last_ts(&self, now: Instant) -> Result<Option<Instant>, OutOfRange> {
+        Ok(match self.remote_last_ts {
+            None => None,
+            Some(_) if self.timeout.is_none() => Some(Instant::ZERO),
+            Some(at) => {
+                let cutoff = self.timeout.and_then(|timeout| now.checked_sub(timeout));
+                let at = cutoff.map_or(at, |cutoff| at.max(cutoff));
+                Some(relative_to(at, now).ok_or(OutOfRange)?)
+            }
+        })
+    }
+}
+
+/// An instant that does not fit once made relative to another.
+struct OutOfRange;
+
+/// `at` as a time relative to `now`, or `None` if that does not fit.
+fn relative_to(at: Instant, now: Instant) -> Option<Instant> {
+    at.total_micros()
+        .checked_sub(now.total_micros())
+        .map(Instant::from_micros)
+}
+
+/// A deadline relative to `now`, one already past counting as `now`.
+fn deadline_relative_to(at: Option<Instant>, now: Instant) -> Result<Option<Instant>, OutOfRange> {
+    at.map(|at| relative_to(at.max(now), now).ok_or(OutOfRange))
+        .transpose()
 }
 
 const DEFAULT_MSS: usize = 536;
+
+/// The window scale shift that lets a receive buffer of `capacity` bytes
+/// be advertised whole: the bits it needs beyond 16, at most 14 (RFC 7323
+/// section 2.3).
+fn window_shift_for(capacity: usize) -> u8 {
+    const SHIFT_MAX: u8 = 14;
+    let shift = capacity.bit_width().saturating_sub(16);
+    u8::try_from(shift).map_or(SHIFT_MAX, |shift| shift.min(SHIFT_MAX))
+}
 
 /// Payload on a keep-alive probe, both forms permitted by RFC 1122 section 4.2.3.6.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -802,7 +957,7 @@ impl Default for Settings {
             window_scale: None,
             time_wait: Duration::from_micros(240_000_000),
             repeat_syn_ack: false,
-            minimum_mss: MIN_REMOTE_MSS as u16,
+            minimum_mss: MIN_REMOTE_MSS,
             ack_segments: 2,
             ack_inclusive: true,
             window_update_ratio: 2,
@@ -812,8 +967,9 @@ impl Default for Settings {
     }
 }
 
-/// Enough room for the largest option area and at least one payload byte.
-const MIN_REMOTE_MSS: usize = TCP_OPTIONS_MAX_LEN + 1;
+/// Enough room for the largest option area, 40 bytes, and at least one
+/// payload byte.
+const MIN_REMOTE_MSS: u16 = 41;
 
 /// The most option bytes a [`SegmentOptions`] may add to one segment: what
 /// the 40 bytes of option space leave beside timestamps (10 bytes, padded
@@ -849,9 +1005,10 @@ pub struct Incoming<'a> {
 }
 
 /// Options a connection carries on every segment after its handshake,
-/// beside the socket's own, such as the DSS option of a Multipath TCP
-/// connection (RFC 8684 section 3.3). Set with
-/// [`Socket::set_segment_options`].
+/// beside the socket's own.
+///
+/// One example is the DSS option of a Multipath TCP connection (RFC 8684
+/// section 3.3). Set with [`Socket::set_segment_options`].
 pub trait SegmentOptions: Send {
     /// The most bytes of options [`sent`](SegmentOptions::sent) writes for
     /// one segment, at most [`SEGMENT_OPTIONS_ROOM`]. Every segment with
@@ -886,7 +1043,7 @@ pub trait SegmentOptions: Send {
 
     /// Writes the options for a RST the socket sends with none of its own:
     /// when it is aborted, or must reset for a reason of its own. Whole
-    /// options with no End of Option List, as an MPTCP host puts MP_TCPRST
+    /// options with no End of Option List, as an MPTCP host puts `MP_TCPRST`
     /// on every RST of a subflow (RFC 8684 section 3.6). Default none.
     fn reset(&mut self, out: &mut Vec<u8>) {
         let _ = out;
@@ -899,23 +1056,28 @@ pub enum Verdict {
     /// Goes on as usual.
     Take,
     /// Acknowledges the segment at once, though it may carry no data, as
-    /// an MPTCP host acknowledges a DATA_FIN (RFC 8684 section 3.3.3).
+    /// an MPTCP host acknowledges a `DATA_FIN` (RFC 8684 section 3.3.3).
     Acknowledge,
     /// Resets the connection with a RST that carries these whole options,
-    /// encoded, as an MPTCP host resets a subflow with MP_TCPRST (RFC 8684
+    /// encoded, as an MPTCP host resets a subflow with `MP_TCPRST` (RFC 8684
     /// section 3.6). Nothing more of the segment is taken.
     Reset(Vec<u8>),
 }
 
 impl<'a> Socket<'a> {
     /// Create a socket using the given buffers.
-    pub fn new(rx_buffer: SocketBuffer<'a>, tx_buffer: SocketBuffer<'a>) -> Socket<'a> {
+    ///
+    /// # Panics
+    ///
+    /// Panics if the receive buffer holds more than 1 GiB.
+    #[must_use]
+    pub fn new(rx_buffer: SocketBuffer<'a>, tx_buffer: SocketBuffer<'a>) -> Self {
         let rx_capacity = rx_buffer.capacity();
 
-        if rx_capacity > (1 << 30) {
-            panic!("receiving buffer too large, cannot exceed 1 GiB")
-        }
-        let rx_cap_log2 = mem::size_of::<usize>() * 8 - rx_capacity.leading_zeros() as usize;
+        assert!(
+            rx_capacity <= (1 << 30),
+            "receiving buffer too large, cannot exceed 1 GiB"
+        );
 
         Socket {
             state: State::Closed,
@@ -940,7 +1102,7 @@ impl<'a> Socket<'a> {
             remote_last_win: 0,
             remote_win_end: None,
             remote_win_len: 0,
-            remote_win_shift: rx_cap_log2.saturating_sub(16).min(14) as u8,
+            remote_win_shift: window_shift_for(rx_capacity),
             remote_win_scale: None,
             remote_has_sack: false,
             remote_mss: DEFAULT_MSS,
@@ -980,7 +1142,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     }
 
     /// Sets the MSS its SYN or SYN-ACK advertises.
-    pub fn set_syn_mss(&mut self, mss: SynMss) {
+    pub const fn set_syn_mss(&mut self, mss: SynMss) {
         self.syn_mss = mss;
     }
 
@@ -993,17 +1155,17 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     }
 
     /// Keeps an offset for this connection's timestamp clock.
-    pub fn set_timestamp_offset(&mut self, offset: u32) {
+    pub const fn set_timestamp_offset(&mut self, offset: u32) {
         self.timestamp_offset = offset;
     }
 
     /// Uses a private IPv4 identification counter for this socket.
     /// Passive SYN and TIME-WAIT replies carry identification zero.
-    pub fn set_ipv4_identification(&mut self, initial: u16) {
+    pub const fn set_ipv4_identification(&mut self, initial: u16) {
         self.ipv4_identification = Some(initial);
     }
 
-    fn identify_ipv4(&self, ip: &mut IpRepr) {
+    const fn identify_ipv4(&self, ip: &mut IpRepr) {
         if !matches!(
             self.state,
             State::Listen | State::SynReceived | State::TimeWait
@@ -1013,7 +1175,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         }
     }
 
-    fn advance_ipv4_identification(&mut self, ip: &IpRepr) {
+    const fn advance_ipv4_identification(&mut self, ip: &IpRepr) {
         if !matches!(
             self.state,
             State::Listen | State::SynReceived | State::TimeWait
@@ -1035,11 +1197,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.remote_win_shift = if scale.is_some() {
             self.settings
                 .window_scale
-                .unwrap_or_else(|| {
-                    (usize::BITS - self.rx_buffer.capacity().leading_zeros())
-                        .saturating_sub(16)
-                        .min(14) as u8
-                })
+                .unwrap_or_else(|| window_shift_for(self.rx_buffer.capacity()))
                 .min(14)
         } else {
             0
@@ -1076,6 +1234,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     /// Set IPv4 options on SYN segments, including retransmissions. The optional
     /// destination is the next source-route hop; TCP checksums retain the peer.
+    ///
+    /// # Errors
+    ///
+    /// Fails, changing nothing, if [`encode_ipv4_options`](crate::wire::encode_ipv4_options)
+    /// cannot encode the options.
     pub fn set_syn_ipv4_options(
         &mut self,
         options: &[crate::wire::Ipv4Option],
@@ -1093,9 +1256,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// once a SYN has moved a listening socket to SYN-RECEIVED. The socket
     /// drops them when it forgets the connection.
     ///
+    /// # Errors
+    ///
     /// Fails, changing nothing, if they take more than
     /// [`SYN_OPTIONS_ROOM`] bytes or one would not read back as written.
-    pub fn set_syn_options(&mut self, options: &[TcpOption]) -> Result<(), SynOptionsError> {
+    pub fn set_syn_options(&mut self, options: &[TcpOption<'_>]) -> Result<(), SynOptionsError> {
         self.syn_options = encode_options(options)?;
         Ok(())
     }
@@ -1134,13 +1299,19 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             self.heed(Verdict::Reset(Vec::new()));
             return;
         }
-        let verdict = self.arrived(TcpSeqNumber(seq as i32), data.len());
+        let verdict = self.arrived(TcpSeqNumber::new(seq), data.len());
         self.heed(verdict);
     }
 
     /// Resets the connection, as [`abort`](Socket::abort) does, with a RST
     /// that carries `options`, whole options encoded with
     /// [`encode_options`].
+    ///
+    /// # Errors
+    ///
+    /// Fails, changing nothing, with [`SynOptionsError::TooLong`] if the
+    /// options take more than 40 bytes, and [`SynOptionsError::Unreadable`] if
+    /// they do not read back as whole options with no End of Option List.
     pub fn abort_with(&mut self, options: Vec<u8>) -> Result<(), SynOptionsError> {
         if options.len() > TCP_OPTIONS_MAX_LEN {
             return Err(SynOptionsError::TooLong);
@@ -1183,7 +1354,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         let mut kept = Vec::new();
         let after = self.assembler.iter_data().last().map_or(0, |(_, end)| end);
         let room = self.rx_buffer.window().saturating_sub(after);
-        let verdict = options.arrived(seq.0 as u32, &data, room, &mut kept);
+        let verdict = options.arrived(seq.to_bits(), &data, room, &mut kept);
         if matches!(verdict, Verdict::Reset(_)) {
             return verdict;
         }
@@ -1280,9 +1451,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         now: Instant,
     ) {
         debug_assert_eq!(self.state, State::Listen);
-        let (irs, iss) = (TcpSeqNumber(irs as i32), TcpSeqNumber(iss as i32));
-        self.remote_mss =
-            (remote_mss as usize).max(usize::from(self.settings.minimum_mss).max(MIN_REMOTE_MSS));
+        let (irs, iss) = (TcpSeqNumber::new(irs), TcpSeqNumber::new(iss));
+        self.remote_mss = usize::from(
+            remote_mss
+                .max(self.settings.minimum_mss)
+                .max(MIN_REMOTE_MSS),
+        );
         self.congestion_controller.set_mss(self.remote_mss);
         self.remote_has_sack = false;
         self.remote_win_scale = None;
@@ -1300,8 +1474,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     /// Return the timeout duration.
     ///
-    /// See also the [set_timeout](#method.set_timeout) method.
-    pub fn timeout(&self) -> Option<Duration> {
+    /// See also the [`set_timeout`](#method.set_timeout) method.
+    pub const fn timeout(&self) -> Option<Duration> {
         self.timeout
     }
 
@@ -1353,21 +1527,21 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     ///     endpoint exceeds the specified duration between any two packets it sends;
     ///   * After enabling [keep-alive](#method.set_keep_alive), the remote endpoint exceeds
     ///     the specified duration between any two packets it sends.
-    pub fn set_timeout(&mut self, duration: Option<Duration>) {
-        self.timeout = duration
+    pub const fn set_timeout(&mut self, duration: Option<Duration>) {
+        self.timeout = duration;
     }
 
     /// Set the ACK delay duration.
     ///
     /// By default, the ACK delay is set to 10ms.
-    pub fn set_ack_delay(&mut self, duration: Option<Duration>) {
-        self.ack_delay = duration
+    pub const fn set_ack_delay(&mut self, duration: Option<Duration>) {
+        self.ack_delay = duration;
     }
 
     /// Enable or disable Nagle's Algorithm.
     ///
     /// Also known as "tinygram prevention". By default, it is enabled.
-    /// Disabling it is equivalent to Linux's TCP_NODELAY flag.
+    /// Disabling it is equivalent to Linux's `TCP_NODELAY` flag.
     ///
     /// When enabled, Nagle's Algorithm prevents sending segments smaller than MSS if
     /// there is data in flight (sent but not acknowledged). In other words, it ensures
@@ -1376,8 +1550,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// It ensures better network utilization by preventing sending many very small packets,
     /// at the cost of increased latency in some situations, particularly when the remote peer
     /// has ACK delay enabled.
-    pub fn set_nagle_enabled(&mut self, enabled: bool) {
-        self.nagle = enabled
+    pub const fn set_nagle_enabled(&mut self, enabled: bool) {
+        self.nagle = enabled;
     }
 
     /// Set the keep-alive interval.
@@ -1392,7 +1566,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     ///
     /// The keep-alive functionality together with the timeout functionality allows to react
     /// to these error conditions.
-    pub fn set_keep_alive(&mut self, interval: Option<Duration>) {
+    pub const fn set_keep_alive(&mut self, interval: Option<Duration>) {
         self.keep_alive = interval;
         if self.keep_alive.is_some() {
             // If the connection is idle and we've just set the option, it would not take effect
@@ -1409,8 +1583,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     /// Return the time-to-live (IPv4) or hop limit (IPv6) value used in outgoing packets.
     ///
-    /// See also the [set_hop_limit](#method.set_hop_limit) method
-    pub fn hop_limit(&self) -> Option<u8> {
+    /// See also the [`set_hop_limit`](#method.set_hop_limit) method
+    pub const fn hop_limit(&self) -> Option<u8> {
         self.hop_limit
     }
 
@@ -1427,11 +1601,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// [RFC 1122 § 3.2.1.7]: https://tools.ietf.org/html/rfc1122#section-3.2.1.7
     pub fn set_hop_limit(&mut self, hop_limit: Option<u8>) {
         // A host MUST NOT send a datagram with a hop limit value of 0
-        if let Some(0) = hop_limit {
-            panic!("the time-to-live value of a packet must not be zero")
-        }
+        assert!(
+            hop_limit != Some(0),
+            "the time-to-live value of a packet must not be zero"
+        );
 
-        self.hop_limit = hop_limit
+        self.hop_limit = hop_limit;
     }
 
     /// Return the local endpoint, or None if not connected.
@@ -1448,7 +1623,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     /// Return the connection state, in terms of the TCP state machine.
     #[inline]
-    pub fn state(&self) -> State {
+    pub const fn state(&self) -> State {
         self.state
     }
 
@@ -1462,9 +1637,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// the application has not read, and the peer's FIN after them. Those
     /// bytes were acknowledged, so they stay readable until read.
     fn forget_connection(&mut self) {
-        let rx_cap_log2 =
-            mem::size_of::<usize>() * 8 - self.rx_buffer.capacity().leading_zeros() as usize;
-
         self.state = State::Closed;
         self.timer = Timer::new();
         self.rtte = RttEstimator::default();
@@ -1484,7 +1656,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.remote_win_shift = self
             .settings
             .window_scale
-            .unwrap_or(rx_cap_log2.saturating_sub(16).min(14) as u8)
+            .unwrap_or_else(|| window_shift_for(self.rx_buffer.capacity()))
             .min(14);
         self.remote_mss = DEFAULT_MSS;
         self.remote_syn_mss = None;
@@ -1512,6 +1684,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     ///
     /// Every port is a literal wire port, including zero. An already open
     /// socket must still be listening on this endpoint.
+    ///
+    /// # Errors
+    ///
+    /// [`ListenError::InvalidState`] if the socket is open and not already
+    /// listening on this endpoint.
     pub fn listen<T>(&mut self, local_endpoint: T) -> Result<(), ListenError>
     where
         T: Into<IpListenEndpoint>,
@@ -1521,9 +1698,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             // Listening again on the same endpoint preserves pending connections.
             if matches!(self.state, State::Listen) && self.listen_endpoint == Some(local_endpoint) {
                 return Ok(());
-            } else {
-                return Err(ListenError::InvalidState);
             }
+            return Err(ListenError::InvalidState);
         }
 
         self.reset();
@@ -1559,6 +1735,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// # Ok(())
     /// # }
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectError::InvalidState`] if the socket is open, and
+    /// [`ConnectError::Unaddressable`] if an address is unspecified or the two
+    /// are of different IP versions.
     pub fn connect<T, U>(
         &mut self,
         cx: &mut Context,
@@ -1605,7 +1787,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// Note that there is no corresponding function for the receive half of the full-duplex
     /// connection; only the remote end can close it. If you no longer wish to receive any
     /// data and would like to reuse the socket right away, use [abort](#method.abort).
-    pub fn close(&mut self) {
+    pub const fn close(&mut self) {
         match self.state {
             // In the LISTEN state there is no established connection.
             State::Listen => self.set_state(State::Closed),
@@ -1645,7 +1827,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// to send, which may have been quiet for long, the timeout then counts
     /// from the FIN, as it counts from the first data queued on such a
     /// socket, and not from the last packet received.
-    fn start_talking(&mut self) {
+    const fn start_talking(&mut self) {
         if self.tx_buffer.is_empty() {
             self.remote_last_ts = None;
         }
@@ -1658,12 +1840,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     ///
     /// In terms of the TCP state machine, the socket may be in any state and is moved to
     /// the `CLOSED` state.
-    pub fn abort(&mut self) {
+    pub const fn abort(&mut self) {
         self.set_state(State::Closed);
     }
 
     /// Whether the SYN this socket sent still waits for its acknowledgement.
-    fn syn_unacked(&self) -> bool {
+    const fn syn_unacked(&self) -> bool {
         match self.state {
             State::SynSent | State::SynReceived => true,
             State::FinWait1 | State::Closing => self.closed_before_syn_ack,
@@ -1671,15 +1853,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         }
     }
 
-    fn is_open(&self) -> bool {
+    const fn is_open(&self) -> bool {
         !matches!(self.state, State::Closed | State::TimeWait)
     }
 
-    fn may_send(&self) -> bool {
+    const fn may_send(&self) -> bool {
         matches!(self.state, State::Established | State::CloseWait)
     }
 
-    fn may_recv(&self) -> bool {
+    const fn may_recv(&self) -> bool {
         matches!(
             self.state,
             State::Established | State::FinWait1 | State::FinWait2
@@ -1700,7 +1882,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     /// Check whether the receive buffer is not empty.
     #[inline]
-    pub fn can_recv(&self) -> bool {
+    pub const fn can_recv(&self) -> bool {
         !self.rx_buffer.is_empty()
     }
 
@@ -1717,7 +1899,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         if size > 0 {
             // Start the send timeout when queued data first leaves an idle socket.
             if old_length == 0 {
-                self.remote_last_ts = None
+                self.remote_last_ts = None;
             }
 
             // if remote win is zero and we go from having no data to some data pending to
@@ -1737,6 +1919,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     ///
     /// This function returns the amount of octets actually enqueued, which is limited
     /// by the amount of free space in the transmit buffer; down to zero.
+    ///
+    /// # Errors
+    ///
+    /// [`SendError::InvalidState`] if the connection is not established or its
+    /// transmit half is closed.
     pub fn send_slice(&mut self, data: &[u8]) -> Result<usize, SendError> {
         self.send_impl(|tx_buffer| {
             let size = tx_buffer.enqueue_slice(data);
@@ -1744,7 +1931,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         })
     }
 
-    fn recv_error_check(&mut self) -> Result<(), RecvError> {
+    const fn recv_error_check(&self) -> Result<(), RecvError> {
         // Receive data only after the handshake; TCP Fast Open is not supported.
         if !self.may_recv() {
             if self.rx_fin_received {
@@ -1773,6 +1960,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// Call `f` with the largest contiguous slice of octets in the receive buffer,
     /// and dequeue the amount of elements returned by `f`.
     ///
+    /// # Errors
+    ///
     /// This function errors if the receive half of the connection is not open.
     ///
     /// After FIN and buffered data, returns [`RecvError::Finished`].
@@ -1790,6 +1979,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// by the amount of occupied space in the receive buffer; down to zero.
     ///
     /// See also [recv](#method.recv).
+    ///
+    /// # Errors
+    ///
+    /// As [`recv`](Self::recv) fails.
     pub fn recv_slice(&mut self, data: &mut [u8]) -> Result<usize, RecvError> {
         self.recv_impl(|rx_buffer| {
             let size = rx_buffer.dequeue_slice(data);
@@ -1798,6 +1991,10 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     }
 
     /// Borrows up to size contiguous receive bytes without consuming them.
+    ///
+    /// # Errors
+    ///
+    /// As [`recv`](Self::recv) fails.
     pub fn peek(&mut self, size: usize) -> Result<&[u8], RecvError> {
         self.recv_error_check()?;
         Ok(self.rx_buffer.get_allocated(0, size))
@@ -1806,11 +2003,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// Return the amount of octets queued in the transmit buffer.
     ///
     /// Note that the Berkeley sockets interface does not have an equivalent of this API.
-    pub fn send_queue(&self) -> usize {
+    pub const fn send_queue(&self) -> usize {
         self.tx_buffer.len()
     }
 
-    /// Number of octets transmitted but not yet ACKed.
+    /// Number of octets transmitted but not yet `ACKed`.
     fn flight_size(&self) -> usize {
         self.remote_last_seq - self.local_seq_no
     }
@@ -1822,21 +2019,21 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     }
 
     /// Return all queued receive bytes, including bytes across the ring boundary.
-    pub fn recv_queue(&self) -> usize {
+    pub const fn recv_queue(&self) -> usize {
         self.rx_buffer.len()
     }
 
     /// Whether received data is waiting for a gap to fill before it can be read.
     /// These bytes are not included in [`Self::recv_queue`].
-    pub fn has_pending_recv(&self) -> bool {
+    pub const fn has_pending_recv(&self) -> bool {
         !self.assembler.is_empty()
     }
 
-    fn set_state(&mut self, state: State) {
+    const fn set_state(&mut self, state: State) {
         self.state = state;
     }
 
-    fn reply(ip_repr: &IpRepr, repr: &TcpRepr) -> (IpRepr, TcpRepr<'static>) {
+    fn reply(ip_repr: &IpRepr, repr: &TcpRepr<'_>) -> (IpRepr, TcpRepr<'static>) {
         let reply_repr = TcpRepr {
             src_port: repr.dst_port,
             dst_port: repr.src_port,
@@ -1866,8 +2063,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         (ip_reply_repr, reply_repr)
     }
 
-    pub fn rst_reply(ip_repr: &IpRepr, repr: &TcpRepr) -> (IpRepr, TcpRepr<'static>) {
-        debug_assert!(repr.control != TcpControl::Rst);
+    /// The RST that answers `repr`, a segment that is not a RST. It
+    /// acknowledges a segment that had no ACK.
+    #[must_use]
+    pub fn rst_reply(ip_repr: &IpRepr, repr: &TcpRepr<'_>) -> (IpRepr, TcpRepr<'static>) {
+        debug_assert_ne!(repr.control, TcpControl::Rst);
 
         let (ip_reply_repr, mut reply_repr) = Self::reply(ip_repr, repr);
 
@@ -1882,9 +2082,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     }
 
     /// Forms a reset carrying the listener's encoded options.
+    ///
+    /// # Errors
+    ///
+    /// [`SynOptionsError::TooLong`] if `options` take more than 40 bytes, and
+    /// [`SynOptionsError::Unreadable`] if they do not read back as whole
+    /// options with no End of Option List.
     pub fn rst_reply_with<'b>(
         ip_repr: &IpRepr,
-        repr: &TcpRepr,
+        repr: &TcpRepr<'_>,
         options: &'b [u8],
     ) -> Result<(IpRepr, TcpRepr<'b>), SynOptionsError> {
         if options.len() > TCP_OPTIONS_MAX_LEN {
@@ -1908,9 +2114,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     fn ack_reply(
         &mut self,
-        cx: &mut Context,
+        cx: &Context,
         ip_repr: &IpRepr,
-        repr: &TcpRepr,
+        repr: &TcpRepr<'_>,
     ) -> (IpRepr, TcpRepr<'static>) {
         let (mut ip_reply_repr, mut reply_repr) = Self::reply(ip_repr, repr);
         reply_repr.timestamp = TcpTimestampRepr::generate_reply_with_tsval(
@@ -1954,7 +2160,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                     .iter_data()
                     .map(|(left, right)| (ack + left, ack + right))
                     .find(|&(left, right)| left <= last_seg_seq && right >= last_seg_seq)
-                    .map(|(left, right)| (left.0 as u32, right.0 as u32));
+                    .map(|(left, right)| (left.to_bits(), right.to_bits()));
             }
 
             if reply_repr.sack_ranges[0].is_none() {
@@ -1970,7 +2176,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                     .iter_data()
                     .map(|(left, right)| (ack + left, ack + right))
                     .next()
-                    .map(|(left, right)| (left.0 as u32, right.0 as u32));
+                    .map(|(left, right)| (left.to_bits(), right.to_bits()));
             }
         }
 
@@ -1985,15 +2191,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// the highest one sent, which the peer may already have. An RTO rewinds
     /// `remote_last_seq` for retransmission, and a peer that has the
     /// rewound bytes finds that number behind its window.
-    fn send_next(&self) -> TcpSeqNumber {
+    const fn send_next(&self) -> TcpSeqNumber {
         self.local_seq_max
     }
 
     fn challenge_ack_reply(
         &mut self,
-        cx: &mut Context,
+        cx: &Context,
         ip_repr: &IpRepr,
-        repr: &TcpRepr,
+        repr: &TcpRepr<'_>,
     ) -> Option<(IpRepr, TcpRepr<'static>)> {
         if cx.now() < self.challenge_ack_timer {
             return None;
@@ -2002,12 +2208,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.challenge_ack_timer = cx
             .now()
             .checked_add(self.settings.challenge_ack_interval)
-            .unwrap_or(Instant::from_micros(i64::MAX));
+            .unwrap_or_else(|| Instant::from_micros(i64::MAX));
 
         Some(self.ack_reply(cx, ip_repr, repr))
     }
 
-    pub fn accepts(&self, _cx: &mut Context, ip_repr: &IpRepr, repr: &TcpRepr) -> bool {
+    /// Whether the segment is for this open socket: it matches the connection's
+    /// endpoints, or, while listening, the listen endpoint, with no ACK or
+    /// RST.
+    pub fn accepts(&self, _cx: &mut Context, ip_repr: &IpRepr, repr: &TcpRepr<'_>) -> bool {
         if self.state == State::Closed {
             return false;
         }
@@ -2021,26 +2230,25 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             return false;
         }
 
-        if let Some(tuple) = &self.tuple {
+        match (&self.tuple, self.listen_endpoint) {
             // Reject packets not matching the 4-tuple
-            ip_repr.dst_addr() == tuple.local.addr
-                && repr.dst_port == tuple.local.port
-                && ip_repr.src_addr() == tuple.remote.addr
-                && repr.src_port == tuple.remote.port
-        } else if let Some(endpoint) = self.listen_endpoint {
+            (Some(tuple), _) => {
+                ip_repr.dst_addr() == tuple.local.addr
+                    && repr.dst_port == tuple.local.port
+                    && ip_repr.src_addr() == tuple.remote.addr
+                    && repr.src_port == tuple.remote.port
+            }
             // We're listening, reject packets not matching the listen endpoint.
-            let addr_ok = match endpoint.addr {
-                Some(addr) => ip_repr.dst_addr() == addr,
-                None => true,
-            };
-            addr_ok && repr.dst_port == endpoint.port
-        } else {
-            false
+            (None, Some(endpoint)) => {
+                endpoint.addr.is_none_or(|addr| ip_repr.dst_addr() == addr)
+                    && repr.dst_port == endpoint.port
+            }
+            (None, None) => false,
         }
     }
 
     fn segment_in_window(
-        repr: &TcpRepr,
+        repr: &TcpRepr<'_>,
         window_start: TcpSeqNumber,
         window_end: TcpSeqNumber,
     ) -> bool {
@@ -2049,7 +2257,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             segment_start + repr.payload.len() + usize::from(repr.control == TcpControl::Fin);
         match (segment_start == segment_end, window_start == window_end) {
             (true, _) if segment_end == window_start - 1 => false,
-            (true, true) => window_start == segment_start,
+            // An empty segment in a closed window must sit at its start. So
+            // must one with text, such as a probe: it is acceptable for its
+            // ACK and window, and its text is dropped. RFC 9293 section
+            // 3.10.7.4 asks that valid ACKs be accepted in a zero window.
+            (_, true) => window_start == segment_start,
             (true, false) => {
                 // A peer that filled the window sends its next ACK at the right edge.
                 window_start <= segment_start
@@ -2057,10 +2269,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                         || (segment_start == window_end
                             && repr.control.quash_psh() == TcpControl::None))
             }
-            // A segment at the start of a closed window, such as a probe, is
-            // acceptable for its ACK and window; its text is dropped. RFC 9293
-            // section 3.10.7.4 asks that valid ACKs be accepted in a zero window.
-            (false, true) => segment_start == window_start,
             (false, false) => {
                 (window_start <= segment_start && segment_start < window_end)
                     || (window_start < segment_end && segment_end <= window_end)
@@ -2069,32 +2277,28 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     }
 
     /// Takes a segment: `repr`, whose options are `options` as they
-    /// are on the wire.
+    /// are on the wire. Returns the segment to answer it with, if any.
     pub fn process(
         &mut self,
         cx: &mut Context,
         ip_repr: &IpRepr,
-        repr: &TcpRepr,
+        repr: &TcpRepr<'_>,
         options: &[u8],
     ) -> Option<(IpRepr, TcpRepr<'static>)> {
-        if repr.payload.len() > usize::from(u16::MAX) || !self.accepts(cx, ip_repr, repr) {
-            return None;
+        match self.process_steps(cx, ip_repr, repr, options) {
+            ControlFlow::Break(reply) | ControlFlow::Continue(reply) => reply,
         }
+    }
 
-        if self.settings.repeat_syn_ack
-            && self.state == State::SynReceived
-            && repr.control == TcpControl::Syn
-            && repr.ack_number.is_none()
-            && repr.seq_number + 1 == self.remote_seq_no
-        {
-            self.remote_last_seq = self.local_seq_no;
-            self.timer.set_for_idle(cx.now(), self.keep_alive);
-            return None;
-        }
-        if repr.control == TcpControl::Syn && !matches!(self.state, State::Listen | State::SynSent)
-        {
-            return self.challenge_ack_reply(cx, ip_repr, repr);
-        }
+    /// The steps of [`process`](Self::process), each of which may end it.
+    fn process_steps(
+        &mut self,
+        cx: &mut Context,
+        ip_repr: &IpRepr,
+        repr: &TcpRepr<'_>,
+        options: &[u8],
+    ) -> Step<Option<(IpRepr, TcpRepr<'static>)>> {
+        self.screen(cx, ip_repr, repr)?;
 
         // Consider how much the sequence number space differs from the transmit buffer space.
         // A SYN not yet acknowledged sits before the data.
@@ -2104,35 +2308,109 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             self.state,
             State::FinWait1 | State::LastAck | State::Closing
         );
+        self.check_ack(cx, ip_repr, repr)?;
 
-        // Reject unacceptable acknowledgements.
+        let window_start = self.remote_seq_no + self.rx_buffer.len();
+        let window_end = self.receive_window_end();
+        let text = self.text_in_window(cx, ip_repr, repr, window_start, window_end)?;
+        let acked = self.acknowledged(repr, sent_syn, sent_fin);
+
+        // Disregard control flags we don't care about or shouldn't act on yet.
+        let mut control = repr.control.quash_psh();
+
+        // Ignore a FIN past a gap or outside the receive window.
+        if control == TcpControl::Fin
+            && (window_start < repr.seq_number
+                || repr.seq_number + repr.payload.len() > window_end
+                || self.rx_fin_received)
+        {
+            control = TcpControl::None;
+        }
+        let fin_taken = control == TcpControl::Fin;
+        let state_control = if fin_taken { TcpControl::None } else { control };
+        self.transition(cx, ip_repr, repr, state_control, acked.fin)?;
+
+        // Update remote state.
+        self.remote_last_ts = Some(cx.now());
+
+        if let Some(segment_options) = self.segment_options.as_mut() {
+            let verdict = segment_options.received(&Incoming {
+                seq: repr.seq_number.to_bits(),
+                payload: repr.payload,
+                fin: fin_taken,
+                options,
+            });
+            if self.heed(verdict) {
+                return ControlFlow::Break(None);
+            }
+        }
+        self.take_ack(cx.now(), repr, acked.len, sent_syn);
+
+        // update last remote tsval
+        if let Some(timestamp) = repr.timestamp {
+            self.last_remote_tsval = timestamp.tsval;
+        }
+
+        self.update_ack_timer(cx.now(), acked.len, acked.all);
+        ControlFlow::Continue(self.take_text(cx, ip_repr, repr, &text, fin_taken, window_start))
+    }
+
+    /// Ends processing of a segment the socket does not take, or that
+    /// repeats or challenges its handshake.
+    fn screen(&mut self, cx: &mut Context, ip_repr: &IpRepr, repr: &TcpRepr<'_>) -> Step<()> {
+        if repr.payload.len() > usize::from(u16::MAX) || !self.accepts(cx, ip_repr, repr) {
+            return ControlFlow::Break(None);
+        }
+
+        // A repeated SYN in SYN-RECEIVED sends the SYN-ACK again.
+        if self.settings.repeat_syn_ack
+            && self.state == State::SynReceived
+            && repr.control == TcpControl::Syn
+            && repr.ack_number.is_none()
+            && repr.seq_number + 1 == self.remote_seq_no
+        {
+            self.remote_last_seq = self.local_seq_no;
+            self.timer.set_for_idle(cx.now(), self.keep_alive);
+            return ControlFlow::Break(None);
+        }
+        if repr.control == TcpControl::Syn && !matches!(self.state, State::Listen | State::SynSent)
+        {
+            return ControlFlow::Break(self.challenge_ack_reply(cx, ip_repr, repr));
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// Rejects unacceptable acknowledgements.
+    fn check_ack(&mut self, cx: &Context, ip_repr: &IpRepr, repr: &TcpRepr<'_>) -> Step<()> {
         match (self.state, repr.control, repr.ack_number) {
             // An RST received in response to initial SYN is acceptable if it acknowledges
             // the initial SYN.
             (State::SynSent, TcpControl::Rst, None) => {
-                return None;
+                return ControlFlow::Break(None);
             }
             (State::SynSent, TcpControl::Rst, Some(ack_number)) => {
                 if !self.acknowledges_syn(ack_number) {
-                    return None;
+                    return ControlFlow::Break(None);
                 }
             }
             // Any other RST need only have a valid sequence number.
-            (_, TcpControl::Rst, _) => (),
             // The initial SYN cannot contain an acknowledgement.
-            (State::Listen, _, None) => (),
-            // This case is handled in `accepts()`.
-            (State::Listen, _, Some(_)) => unreachable!(),
-            // SYN|ACK in the SYN-SENT state must have the exact ACK number.
-            (State::SynSent, TcpControl::Syn, Some(ack_number)) => {
-                if !self.acknowledges_syn(ack_number) {
-                    return Some(Self::rst_reply(ip_repr, repr));
-                }
-            }
             // TCP simultaneous open.
             // This is required by RFC 9293, which states "A TCP implementation MUST support
             // simultaneous open attempts (MUST-10)."
-            (State::SynSent, TcpControl::Syn, None) => (),
+            (_, TcpControl::Rst, _)
+            | (State::Listen, _, None)
+            | (State::SynSent, TcpControl::Syn, None) => (),
+            // This case is handled in `accepts()`.
+            (State::Listen, _, Some(_)) => unreachable!(),
+            // SYN|ACK in the SYN-SENT state must have the exact ACK number.
+            // ACK in the SYN-RECEIVED state must have the exact ACK number, or we RST it.
+            (State::SynSent, TcpControl::Syn, Some(ack_number))
+            | (State::SynReceived, _, Some(ack_number)) => {
+                if !self.acknowledges_syn(ack_number) {
+                    return ControlFlow::Break(Some(Self::rst_reply(ip_repr, repr)));
+                }
+            }
             // ACKs in the SYN-SENT state are invalid.
             (
                 State::SynSent,
@@ -2141,24 +2419,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             ) => {
                 // Ignore an ACK of our SYN without the peer's SYN.
                 if self.acknowledges_syn(ack_number) {
-                    return None;
+                    return ControlFlow::Break(None);
                 }
 
-                return Some(Self::rst_reply(ip_repr, repr));
+                return ControlFlow::Break(Some(Self::rst_reply(ip_repr, repr)));
             }
             // Anything else in the SYN-SENT state is invalid.
-            (State::SynSent, _, _) => {
-                return None;
-            }
             // Every packet after the initial SYN must be an acknowledgement.
-            (_, _, None) => {
-                return None;
-            }
-            // ACK in the SYN-RECEIVED state must have the exact ACK number, or we RST it.
-            (State::SynReceived, _, Some(ack_number)) => {
-                if !self.acknowledges_syn(ack_number) {
-                    return Some(Self::rst_reply(ip_repr, repr));
-                }
+            (State::SynSent, _, _) | (_, _, None) => {
+                return ControlFlow::Break(None);
             }
             // Every acknowledgement must be for transmitted but unacknowledged data.
             (_, _, Some(ack_number)) => {
@@ -2166,13 +2435,24 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                     ack_number.partial_cmp(&self.local_seq_max),
                     Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
                 ) {
-                    return self.challenge_ack_reply(cx, ip_repr, repr);
+                    return ControlFlow::Break(self.challenge_ack_reply(cx, ip_repr, repr));
                 }
             }
         }
+        ControlFlow::Continue(())
+    }
 
-        let window_start = self.remote_seq_no + self.rx_buffer.len();
-        let window_end = self.receive_window_end();
+    /// The part of the segment's text inside the receive window, from
+    /// `window_start` to `window_end`. Ends processing of a RST that is not
+    /// at the window's start and of a segment outside the window.
+    fn text_in_window<'p>(
+        &mut self,
+        cx: &Context,
+        ip_repr: &IpRepr,
+        repr: &TcpRepr<'p>,
+        window_start: TcpSeqNumber,
+        window_end: TcpSeqNumber,
+    ) -> Step<Text<'p>> {
         let segment_start = repr.seq_number;
         let segment_end = repr.seq_number + repr.payload.len();
 
@@ -2180,109 +2460,126 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             && self.state != State::SynSent
             && segment_start != window_start
         {
-            return if window_start <= segment_start && segment_start < window_end {
-                self.challenge_ack_reply(cx, ip_repr, repr)
-            } else {
-                None
-            };
+            return ControlFlow::Break(
+                if window_start <= segment_start && segment_start < window_end {
+                    self.challenge_ack_reply(cx, ip_repr, repr)
+                } else {
+                    None
+                },
+            );
         }
 
+        let nothing = Text {
+            payload: &[],
+            offset: 0,
+            dropped_probe: false,
+        };
+        // In LISTEN and SYN-SENT states, we have not yet synchronized with the remote end.
+        if repr.control == TcpControl::Rst || matches!(self.state, State::Listen | State::SynSent) {
+            return ControlFlow::Continue(nothing);
+        }
+        if !Self::segment_in_window(repr, window_start, window_end) {
+            return ControlFlow::Break(self.out_of_window_reply(cx, ip_repr, repr));
+        }
+        let overlap_start = window_start.max(segment_start);
+        let overlap_end = window_end.min(segment_end);
+
+        // the checks done above imply this.
+        debug_assert!(overlap_start <= overlap_end);
+
+        self.local_rx_last_seq = Some(repr.seq_number);
         // Text sent into a closed window, such as a zero-window probe's, is
         // dropped; the segment counts for its ACK and is answered with one.
-        let mut dropped_probe = false;
-        let (payload, payload_offset) = match self.state {
-            _ if repr.control == TcpControl::Rst => (&[][..], 0),
-            // In LISTEN and SYN-SENT states, we have not yet synchronized with the remote end.
-            State::Listen | State::SynSent => (&[][..], 0),
-            _ => {
-                if Self::segment_in_window(repr, window_start, window_end) {
-                    let overlap_start = window_start.max(segment_start);
-                    let overlap_end = window_end.min(segment_end);
+        let dropped_probe = window_start == window_end && !repr.payload.is_empty();
 
-                    // the checks done above imply this.
-                    debug_assert!(overlap_start <= overlap_end);
+        if self.rx_fin_received {
+            // RFC 9293 section 3.10.7.4: the remote sends nothing after its
+            // FIN, so the text of a segment past it is ignored.
+            return ControlFlow::Continue(Text {
+                dropped_probe,
+                ..nothing
+            });
+        }
+        ControlFlow::Continue(Text {
+            payload: &repr.payload[overlap_start - segment_start..overlap_end - segment_start],
+            offset: overlap_start - window_start,
+            dropped_probe,
+        })
+    }
 
-                    self.local_rx_last_seq = Some(repr.seq_number);
-                    dropped_probe = window_start == window_end && !repr.payload.is_empty();
+    /// Answers a segment outside the receive window.
+    fn out_of_window_reply(
+        &mut self,
+        cx: &Context,
+        ip_repr: &IpRepr,
+        repr: &TcpRepr<'_>,
+    ) -> Option<(IpRepr, TcpRepr<'static>)> {
+        // If we're in the TIME-WAIT state, restart the TIME-WAIT timeout, since
+        // the remote end may not have realized we've closed the connection.
+        if self.state == State::TimeWait {
+            self.timer.set_for_close(cx.now(), self.settings.time_wait);
+        }
 
-                    if self.rx_fin_received {
-                        // RFC 9293 section 3.10.7.4: the remote sends nothing after its
-                        // FIN, so the text of a segment past it is ignored.
-                        (&[][..], 0)
-                    } else {
-                        (
-                            &repr.payload
-                                [overlap_start - segment_start..overlap_end - segment_start],
-                            overlap_start - window_start,
-                        )
-                    }
-                } else {
-                    // If we're in the TIME-WAIT state, restart the TIME-WAIT timeout, since
-                    // the remote end may not have realized we've closed the connection.
-                    if self.state == State::TimeWait {
-                        self.timer.set_for_close(cx.now(), self.settings.time_wait);
-                    }
+        // ACK data and FIN retransmissions per RFC 9293 sections 3.10.7.4 and
+        // 3.8.6.1; rate-limit other challenges per RFC 5961 sections 4.2 and 7.
+        if repr.segment_len() > 0
+            && matches!(
+                repr.control,
+                TcpControl::None | TcpControl::Psh | TcpControl::Fin
+            )
+        {
+            return Some(self.ack_reply(cx, ip_repr, repr));
+        }
 
-                    // ACK data and FIN retransmissions per RFC 9293 sections 3.10.7.4 and
-                    // 3.8.6.1; rate-limit other challenges per RFC 5961 sections 4.2 and 7.
-                    if repr.segment_len() > 0
-                        && matches!(
-                            repr.control,
-                            TcpControl::None | TcpControl::Psh | TcpControl::Fin
-                        )
-                    {
-                        return Some(self.ack_reply(cx, ip_repr, repr));
-                    }
+        self.challenge_ack_reply(cx, ip_repr, repr)
+    }
 
-                    return self.challenge_ack_reply(cx, ip_repr, repr);
-                }
-            }
+    /// Computes the amount of acknowledged octets, removing the SYN and FIN
+    /// bits from the sequence space.
+    fn acknowledged(&self, repr: &TcpRepr<'_>, sent_syn: bool, sent_fin: bool) -> Acked {
+        let mut acked = Acked {
+            len: 0,
+            fin: false,
+            all: false,
         };
-
-        // Compute the amount of acknowledged octets, removing the SYN and FIN bits
-        // from the sequence space.
-        let mut ack_len = 0;
-        let mut ack_of_fin = false;
-        let mut ack_all = false;
         if repr.control != TcpControl::Rst
             && let Some(ack_number) = repr.ack_number
         {
             // Sequence number corresponding to the first byte in `tx_buffer`.
             // This normally equals `local_seq_no`, but is 1 higher if we have sent a SYN,
             // as the SYN occupies 1 sequence number "before" the data.
-            let tx_buffer_start_seq = self.local_seq_no + (sent_syn as usize);
+            let tx_buffer_start_seq = self.local_seq_no + usize::from(sent_syn);
 
             if ack_number >= tx_buffer_start_seq {
-                ack_len = ack_number - tx_buffer_start_seq;
+                acked.len = ack_number - tx_buffer_start_seq;
 
                 // We could've sent data before the FIN, so only remove FIN from the sequence
                 // space if all of that data is acknowledged.
-                if sent_fin && self.tx_buffer.len() + 1 == ack_len {
-                    ack_len -= 1;
+                if sent_fin && self.tx_buffer.len() + 1 == acked.len {
+                    acked.len -= 1;
 
-                    ack_of_fin = true;
+                    acked.fin = true;
                 }
 
-                ack_all = self.remote_last_seq <= ack_number;
+                acked.all = self.remote_last_seq <= ack_number;
             }
         }
+        acked
+    }
 
-        // Disregard control flags we don't care about or shouldn't act on yet.
-        let mut control = repr.control;
-        control = control.quash_psh();
-
-        // Ignore a FIN past a gap or outside the receive window.
-        if control == TcpControl::Fin
-            && (window_start < segment_start || segment_end > window_end || self.rx_fin_received)
-        {
-            control = TcpControl::None;
-        }
-        let fin_taken = control == TcpControl::Fin;
-
-        let state_control = if fin_taken { TcpControl::None } else { control };
-        match (self.state, state_control) {
+    /// Moves the state on for the segment's `control` flag, a FIN taken
+    /// aside. Ends processing of a segment the state does not take.
+    fn transition(
+        &mut self,
+        cx: &mut Context,
+        ip_repr: &IpRepr,
+        repr: &TcpRepr<'_>,
+        control: TcpControl,
+        ack_of_fin: bool,
+    ) -> Step<()> {
+        match (self.state, control) {
             // RSTs are not accepted in the LISTEN state.
-            (State::Listen, TcpControl::Rst) => return None,
+            (State::Listen, TcpControl::Rst) => return ControlFlow::Break(None),
 
             // RSTs in SYN-RECEIVED flip the socket back to the LISTEN state.
             // Here we need to additionally check `listen_endpoint`, because we want to make sure
@@ -2294,30 +2591,18 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 self.reset();
                 self.listen_endpoint = listen_endpoint;
                 self.set_state(State::Listen);
-                return None;
+                return ControlFlow::Break(None);
             }
 
             // RSTs in any other state close the socket.
             (_, TcpControl::Rst) => {
                 self.set_state(State::Closed);
                 self.tuple = None;
-                return None;
+                return ControlFlow::Break(None);
             }
 
             // SYN packets in the LISTEN state change it to SYN-RECEIVED.
-            (State::Listen, TcpControl::Syn) => {
-                self.negotiate_options(repr);
-
-                let local = IpEndpoint::new(ip_repr.dst_addr(), repr.dst_port);
-                let remote = IpEndpoint::new(ip_repr.src_addr(), repr.src_port);
-                self.tuple = Some(Tuple { local, remote });
-                self.local_seq_no = cx.initial_seq(local, remote);
-                self.remote_seq_no = repr.seq_number + 1;
-                self.remote_last_seq = self.local_seq_no;
-                self.local_seq_max = self.local_seq_no;
-                self.set_state(State::SynReceived);
-                self.timer.set_for_idle(cx.now(), self.keep_alive);
-            }
+            (State::Listen, TcpControl::Syn) => self.open_from_listen(cx, ip_repr, repr),
 
             // ACK packets in the SYN-RECEIVED state change it to ESTABLISHED.
             (State::SynReceived, TcpControl::None) => {
@@ -2326,27 +2611,12 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
             // SYN|ACK packets in the SYN-SENT state change it to ESTABLISHED.
             // SYN packets in the SYN-SENT state change it to SYN-RECEIVED.
-            (State::SynSent, TcpControl::Syn) => {
-                self.negotiate_options(repr);
+            (State::SynSent, TcpControl::Syn) => self.open_from_syn_sent(repr),
 
-                // Our SYN may not have gone out yet; if not, the SYN|ACK is
-                // still to send. The ACK below moves past a SYN it acknowledges.
-                self.remote_seq_no = repr.seq_number + 1;
-                self.remote_last_ack = Some(repr.seq_number);
-                self.remote_win_end = Some(
-                    self.remote_seq_no
-                        + ((self.remote_last_win as usize) << self.remote_win_shift)
-                            .min(self.rx_buffer.capacity()),
-                );
-
-                if repr.ack_number.is_some() {
-                    self.set_state(State::Established);
-                } else {
-                    self.set_state(State::SynReceived);
-                }
-            }
-
-            (State::Established, TcpControl::None) => {}
+            (
+                State::Established | State::FinWait2 | State::CloseWait | State::TimeWait,
+                TcpControl::None,
+            ) => {}
 
             // ACK packets in FIN-WAIT-1 state change it to FIN-WAIT-2, if we've already
             // sent everything in the transmit buffer. If not, they reset the retransmit timer.
@@ -2356,8 +2626,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 }
             }
 
-            (State::FinWait2, TcpControl::None) => {}
-
             // ACK packets in CLOSING state change it to TIME-WAIT.
             (State::Closing, TcpControl::None) => {
                 if ack_of_fin {
@@ -2365,10 +2633,6 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                     self.timer.set_for_close(cx.now(), self.settings.time_wait);
                 }
             }
-
-            (State::CloseWait, TcpControl::None) => {}
-
-            (State::TimeWait, TcpControl::None) => {}
 
             // ACK packets in LAST-ACK state change it to CLOSED.
             (State::LastAck, TcpControl::None) => {
@@ -2380,25 +2644,52 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             }
 
             _ => {
-                return None;
+                return ControlFlow::Break(None);
             }
         }
+        ControlFlow::Continue(())
+    }
 
-        // Update remote state.
-        self.remote_last_ts = Some(cx.now());
+    /// Takes a SYN in the LISTEN state: the socket moves to SYN-RECEIVED.
+    fn open_from_listen(&mut self, cx: &mut Context, ip_repr: &IpRepr, repr: &TcpRepr<'_>) {
+        self.negotiate_options(repr);
 
-        if let Some(segment_options) = self.segment_options.as_mut() {
-            let verdict = segment_options.received(&Incoming {
-                seq: repr.seq_number.0 as u32,
-                payload: repr.payload,
-                fin: control == TcpControl::Fin,
-                options,
-            });
-            if self.heed(verdict) {
-                return None;
-            }
+        let local = IpEndpoint::new(ip_repr.dst_addr(), repr.dst_port);
+        let remote = IpEndpoint::new(ip_repr.src_addr(), repr.src_port);
+        self.tuple = Some(Tuple { local, remote });
+        self.local_seq_no = cx.initial_seq(local, remote);
+        self.remote_seq_no = repr.seq_number + 1;
+        self.remote_last_seq = self.local_seq_no;
+        self.local_seq_max = self.local_seq_no;
+        self.set_state(State::SynReceived);
+        self.timer.set_for_idle(cx.now(), self.keep_alive);
+    }
+
+    /// Takes a SYN in the SYN-SENT state: a SYN|ACK moves the socket to
+    /// ESTABLISHED, a SYN alone to SYN-RECEIVED.
+    fn open_from_syn_sent(&mut self, repr: &TcpRepr<'_>) {
+        self.negotiate_options(repr);
+
+        // Our SYN may not have gone out yet; if not, the SYN|ACK is
+        // still to send. The ACK below moves past a SYN it acknowledges.
+        self.remote_seq_no = repr.seq_number + 1;
+        self.remote_last_ack = Some(repr.seq_number);
+        self.remote_win_end = Some(
+            self.remote_seq_no
+                + ((self.remote_last_win as usize) << self.remote_win_shift)
+                    .min(self.rx_buffer.capacity()),
+        );
+
+        if repr.ack_number.is_some() {
+            self.set_state(State::Established);
+        } else {
+            self.set_state(State::SynReceived);
         }
+    }
 
+    /// Takes the segment's window and acknowledgment: dequeues the
+    /// `ack_len` acknowledged bytes and counts duplicate ACKs.
+    fn take_ack(&mut self, now: Instant, repr: &TcpRepr<'_>, ack_len: usize, sent_syn: bool) {
         // RFC 1323: The window field (SEG.WND) in the header of every incoming segment, with the
         // exception of SYN segments, is left-shifted by Snd.Wind.Scale bits before updating SND.WND.
         let scale = match repr.control {
@@ -2425,54 +2716,62 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             self.tx_buffer.dequeue_allocated(ack_len);
         }
 
-        if let Some(ack_number) = repr.ack_number.filter(|_| !old_ack) {
-            if is_duplicate_ack {
-                self.local_rx_dup_acks = self.local_rx_dup_acks.saturating_add(1);
-                if self.local_rx_dup_acks == 3 {
-                    self.timer.set_for_fast_retransmit();
-                }
-                self.congestion_controller.on_dup_ack(self.remote_mss);
-            } else {
-                self.local_rx_dup_acks = 0;
-                self.local_rx_last_ack = Some(ack_number);
-                self.rtte.on_ack(cx.now(), ack_number);
-                self.congestion_controller.on_ack(ack_len);
+        let Some(ack_number) = repr.ack_number.filter(|_| !old_ack) else {
+            return;
+        };
+        if is_duplicate_ack {
+            self.local_rx_dup_acks = self.local_rx_dup_acks.saturating_add(1);
+            if self.local_rx_dup_acks == 3 {
+                self.timer.set_for_fast_retransmit();
             }
-
-            if sent_syn && ack_number > self.local_seq_no {
-                self.closed_before_syn_ack = false;
-            }
-            self.local_seq_no = ack_number;
-
-            // Skip retransmissions of bytes already acknowledged.
-            if self.remote_last_seq < self.local_seq_no {
-                self.remote_last_seq = self.local_seq_no
-            }
-
-            // Retry data the peer may have refused when its window closed.
-            // Keep the running retransmission timer and congestion window.
-            if window_reopened
-                && !self.tx_buffer.is_empty()
-                && self.local_seq_no < self.remote_last_seq
-            {
-                self.pending_fast_retransmit = true;
-            }
+            self.congestion_controller.on_dup_ack(self.remote_mss);
+        } else {
+            self.local_rx_dup_acks = 0;
+            self.local_rx_last_ack = Some(ack_number);
+            self.rtte.on_ack(now, ack_number);
+            self.congestion_controller.on_ack(ack_len);
         }
 
-        // update last remote tsval
-        if let Some(timestamp) = repr.timestamp {
-            self.last_remote_tsval = timestamp.tsval;
+        if sent_syn && ack_number > self.local_seq_no {
+            self.closed_before_syn_ack = false;
+        }
+        self.local_seq_no = ack_number;
+
+        // Skip retransmissions of bytes already acknowledged.
+        if self.remote_last_seq < self.local_seq_no {
+            self.remote_last_seq = self.local_seq_no;
         }
 
-        self.update_ack_timer(cx.now(), ack_len, ack_all);
+        // Retry data the peer may have refused when its window closed.
+        // Keep the running retransmission timer and congestion window.
+        if window_reopened && !self.tx_buffer.is_empty() && self.local_seq_no < self.remote_last_seq
+        {
+            self.pending_fast_retransmit = true;
+        }
+    }
 
+    /// Takes the segment's text, which starts `text.offset` bytes past
+    /// `window_start`, and its FIN if `fin_taken`. Returns the ACK to send
+    /// at once, if any.
+    fn take_text(
+        &mut self,
+        cx: &Context,
+        ip_repr: &IpRepr,
+        repr: &TcpRepr<'_>,
+        text: &Text<'_>,
+        fin_taken: bool,
+        window_start: TcpSeqNumber,
+    ) -> Option<(IpRepr, TcpRepr<'static>)> {
+        let (payload, payload_offset) = (text.payload, text.offset);
         let payload_len = payload.len();
         if payload_len == 0 {
-            if control == TcpControl::Fin {
+            if fin_taken {
                 self.assembler = Assembler::new();
                 self.receive_fin(cx.now());
             }
-            return dropped_probe.then(|| self.ack_reply(cx, ip_repr, repr));
+            return text
+                .dropped_probe
+                .then(|| self.ack_reply(cx, ip_repr, repr));
         }
 
         let assembler_was_empty = self.assembler.is_empty();
@@ -2511,23 +2810,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             }
         }
 
-        // Handle delayed acks
-        if let Some(ack_delay) = self.ack_delay
-            && self.ack_to_transmit()
-        {
-            self.ack_delay_timer = match self.ack_delay_timer {
-                AckDelayTimer::Idle => AckDelayTimer::Waiting(cx.now().checked_add(ack_delay)),
-                AckDelayTimer::Waiting(_)
-                    if self.immediate_ack_to_transmit(
-                        ip_repr.payload_len() - TCP_HEADER_LEN - repr.payload.len(),
-                    ) =>
-                {
-                    AckDelayTimer::Immediate
-                }
-                timer @ AckDelayTimer::Waiting(_) => timer,
-                AckDelayTimer::Immediate => AckDelayTimer::Immediate,
-            };
-        }
+        self.delay_ack(cx.now(), ip_repr, repr);
 
         // Per RFC 5681, we should send an immediate ACK when either:
         //  1) an out-of-order segment is received, or
@@ -2539,6 +2822,26 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             Some(self.ack_reply(cx, ip_repr, repr))
         } else {
             None
+        }
+    }
+
+    /// Handles delayed ACKs after text arrived on a segment.
+    fn delay_ack(&mut self, now: Instant, ip_repr: &IpRepr, repr: &TcpRepr<'_>) {
+        if let Some(ack_delay) = self.ack_delay
+            && self.ack_to_transmit()
+        {
+            self.ack_delay_timer = match self.ack_delay_timer {
+                AckDelayTimer::Idle => AckDelayTimer::Waiting(now.checked_add(ack_delay)),
+                AckDelayTimer::Waiting(_)
+                    if self.immediate_ack_to_transmit(
+                        ip_repr.payload_len() - TCP_HEADER_LEN - repr.payload.len(),
+                    ) =>
+                {
+                    AckDelayTimer::Immediate
+                }
+                timer @ AckDelayTimer::Waiting(_) => timer,
+                AckDelayTimer::Immediate => AckDelayTimer::Immediate,
+            };
         }
     }
 
@@ -2583,12 +2886,11 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         self.set_state(state);
     }
 
-    fn negotiate_options(&mut self, repr: &TcpRepr) {
+    fn negotiate_options(&mut self, repr: &TcpRepr<'_>) {
         // A zero MSS leaves the default in place.
         if let Some(mss) = repr.max_seg_size.filter(|&mss| mss != 0) {
             self.remote_syn_mss = Some(mss);
-            self.remote_mss =
-                (mss as usize).max(usize::from(self.settings.minimum_mss).max(MIN_REMOTE_MSS));
+            self.remote_mss = usize::from(mss.max(self.settings.minimum_mss).max(MIN_REMOTE_MSS));
             self.congestion_controller.set_mss(self.remote_mss);
         }
         self.remote_has_sack = repr.sack_permitted;
@@ -2638,7 +2940,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         }
     }
 
-    fn is_duplicate_ack(&self, repr: &TcpRepr, window: usize) -> bool {
+    fn is_duplicate_ack(&self, repr: &TcpRepr<'_>, window: usize) -> bool {
         let Some(ack) = repr.ack_number else {
             return false;
         };
@@ -2657,7 +2959,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// keep-alive. Only then does the timeout run, as
     /// [`set_timeout`](Socket::set_timeout) says. An idle connection
     /// with neither has no unacknowledged data (RFC 9293 section 3.9.1.2).
-    fn waits_for_answer(&self) -> bool {
+    const fn waits_for_answer(&self) -> bool {
         match self.state {
             State::SynSent
             | State::SynReceived
@@ -2684,7 +2986,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         }
     }
 
-    fn seq_to_transmit(&self, cx: &mut Context) -> bool {
+    fn seq_to_transmit(&self, cx: &Context) -> bool {
         // Fast retransmits should always send, even if later congestion checks would disallow
         if self.pending_fast_retransmit && !self.tx_buffer.is_empty() {
             return true;
@@ -2757,18 +3059,15 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
     fn delayed_ack_expired(&self, timestamp: Instant) -> bool {
         match self.ack_delay_timer {
-            AckDelayTimer::Idle => true,
+            AckDelayTimer::Idle | AckDelayTimer::Immediate => true,
             AckDelayTimer::Waiting(t) => t.is_some_and(|at| at <= timestamp),
-            AckDelayTimer::Immediate => true,
         }
     }
 
     fn ack_to_transmit(&self) -> bool {
-        if let Some(remote_last_ack) = self.remote_last_ack {
+        self.remote_last_ack.is_some_and(|remote_last_ack| {
             remote_last_ack < self.remote_seq_no + self.rx_buffer.len()
-        } else {
-            false
-        }
+        })
     }
 
     /// Return whether to send ACK immediately due to the amount of unacknowledged data.
@@ -2778,7 +3077,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     /// segments to be acknowledged, or the default value if not specified) (SHLD-19)."
     ///
     fn immediate_ack_to_transmit(&self, options_len: usize) -> bool {
-        if let Some(remote_last_ack) = self.remote_last_ack {
+        self.remote_last_ack.is_some_and(|remote_last_ack| {
             // Options reduce a full segment's payload (RFC 6691 section 2).
             // Waiting for two unadjusted MSS values can stall a sender after
             // two full segments, contrary to RFC 5681 section 4.2.
@@ -2789,9 +3088,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
                 .saturating_mul(usize::from(self.settings.ack_segments.max(1)));
             let threshold = threshold.saturating_sub(usize::from(self.settings.ack_inclusive));
             remote_last_ack + threshold < self.remote_seq_no + self.rx_buffer.len()
-        } else {
-            false
-        }
+        })
     }
 
     /// Return whether we should send ACK immediately due to significant window updates.
@@ -2806,11 +3103,9 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         match self.state {
             State::Established | State::FinWait1 | State::FinWait2 => {
                 let new_win = self.scaled_window();
-                if let Some(last_win) = self.last_scaled_window() {
+                self.last_scaled_window().is_some_and(|last_win| {
                     new_win > 0 && new_win / self.settings.window_update_ratio.max(1) >= last_win
-                } else {
-                    false
-                }
+                })
             }
             _ => false,
         }
@@ -2844,7 +3139,7 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
     }
 
     /// Makes `repr` our SYN, or our SYN|ACK once the remote's SYN arrived.
-    fn fill_syn(&self, repr: &mut TcpRepr) {
+    fn fill_syn(&self, repr: &mut TcpRepr<'_>) {
         repr.control = TcpControl::Syn;
         repr.seq_number = self.local_seq_no;
         // window len must NOT be scaled in SYNs.
@@ -2866,14 +3161,102 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
         }
     }
 
+    /// Sends the segment the socket owes, if any, by handing it to `emit`.
+    ///
+    /// The socket's send state moves on only once `emit` takes the segment.
+    ///
+    /// # Errors
+    ///
+    /// Returns what `emit` returns when it refuses the segment. A refused
+    /// retransmission is tried again when the retransmission timer next
+    /// expires.
     pub fn dispatch<F, E>(&mut self, cx: &mut Context, emit: F) -> Result<(), E>
     where
-        F: FnOnce(&mut Context, (IpRepr, TcpRepr)) -> Result<(), E>,
+        F: FnOnce(&mut Context, (IpRepr, TcpRepr<'_>)) -> Result<(), E>,
     {
-        let Some(tuple) = self.tuple else {
+        let Some(due) = self.due_to_send(cx) else {
             return Ok(());
         };
+        let now = cx.now();
+        let (mut ip_repr, mut repr) = self.empty_ack(due.tuple, now);
+        let ControlFlow::Continue(text) = self.fill_control(cx, &ip_repr, &mut repr) else {
+            return Ok(());
+        };
+        let mut is_zero_window_probe = false;
+        if let Some(text) = text {
+            if self.pending_fast_retransmit {
+                repr.seq_number = self.local_seq_no;
+            }
+            repr.payload = self.tx_buffer.get_allocated(text.offset, text.size);
+            is_zero_window_probe = text.zero_window_probe;
+            // If we've sent everything we had in the buffer, follow it with the PSH or FIN
+            // flags, depending on whether the transmit half of the connection is open.
+            if text.offset + repr.payload.len() == self.tx_buffer.len() {
+                self.end_text(&mut repr);
+            }
+        }
 
+        // There might be more than one reason to send a packet. E.g. the keep-alive timer
+        // has expired, and we also have data in transmit buffer. Since any packet that occupies
+        // sequence space will elicit an ACK, we only need to send an explicit packet if we
+        // couldn't fill the sequence space with anything.
+        if repr.segment_len() == 0 {
+            repr.seq_number = self.send_next();
+        }
+        let is_keep_alive = self.make_keep_alive(now, &mut repr);
+
+        if repr.control == TcpControl::Syn {
+            self.fill_syn_headers(cx, &mut ip_repr, &mut repr);
+            repr.extra = &self.syn_options;
+        } else if let (TcpControl::Rst, Some(options)) = (repr.control, &self.rst_options) {
+            repr.extra = options;
+        } else if let Some(options) = self.segment_options.as_mut() {
+            let segment = (repr.control != TcpControl::Rst).then(|| Outgoing {
+                seq: repr.seq_number.to_bits(),
+                payload: if is_keep_alive { &[] } else { repr.payload },
+                fin: repr.control == TcpControl::Fin,
+                ack: repr.ack_number.map(TcpSeqNumber::to_bits),
+            });
+            write_segment_extra(options, segment.as_ref(), &mut self.segment_extra);
+            repr.extra = &self.segment_extra;
+        }
+
+        // Advance send state only after the emitter accepts the packet.
+        ip_repr.set_payload_len(repr.buffer_len());
+        self.identify_ipv4(&mut ip_repr);
+        let increment_id = !matches!(
+            self.state,
+            State::Listen | State::SynReceived | State::TimeWait
+        ) && matches!(ip_repr, IpRepr::Ipv4(_));
+        if let Err(error) = emit(cx, (ip_repr, repr)) {
+            if due.retrying {
+                self.remote_last_seq = due.previous_frontier;
+                self.pending_fast_retransmit = false;
+                self.timer
+                    .set_for_retransmit(now, self.rtte.retransmission_timeout());
+            }
+            return Err(error);
+        }
+        if increment_id && let Some(id) = &mut self.ipv4_identification {
+            *id = id.wrapping_add(1);
+        }
+        let sent = Sent {
+            seq_number: repr.seq_number,
+            segment_len: repr.segment_len(),
+            ack_number: repr.ack_number,
+            window_len: repr.window_len,
+            is_zero_window_probe,
+            is_keep_alive,
+        };
+        self.after_send(now, &sent);
+        Ok(())
+    }
+
+    /// Runs the timers and says whether the socket has a segment to send:
+    /// `None` if not.
+    fn due_to_send(&mut self, cx: &Context) -> Option<Due> {
+        let tuple = self.tuple?;
+        let now = cx.now();
         if self.remote_last_ts.is_none() {
             // We get here in exactly two cases:
             //  1) This socket just transitioned into SYN-SENT.
@@ -2882,45 +3265,52 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             // period of time, it isn't anymore, and the local endpoint is talking.
             // So, we start counting the timeout not from the last received packet
             // but from the first transmitted one.
-            self.remote_last_ts = Some(cx.now());
+            self.remote_last_ts = Some(now);
         }
 
-        let retrying = self.timer.should_retransmit(cx.now());
+        let retrying = self.timer.should_retransmit(now);
         let previous_frontier = self.remote_last_seq;
         // Check if any state needs to be changed because of a timer.
-        if self.timed_out(cx.now()) {
+        if self.timed_out(now) {
             // If a timeout expires, we should abort the connection.
             self.set_state(State::Closed);
-        } else if self.timer.should_retransmit(cx.now()) {
-            self.start_retransmit(cx.now());
+        } else if self.timer.should_retransmit(now) {
+            self.start_retransmit(now);
         }
 
         let should_send = self.seq_to_transmit(cx)
-            || self.ack_to_transmit() && self.delayed_ack_expired(cx.now())
+            || self.ack_to_transmit() && self.delayed_ack_expired(now)
             || self.window_to_update()
             || self.ack_asked
             || self.state == State::Closed
-            || self.timer.should_keep_alive(cx.now())
-            || self.timer.should_zero_window_probe(cx.now());
+            || self.timer.should_keep_alive(now)
+            || self.timer.should_zero_window_probe(now);
         if !should_send {
-            if self.timer.should_close(cx.now()) {
+            if self.timer.should_close(now) {
                 self.forget_connection();
             }
-            return Ok(());
+            return None;
         }
+        Some(Due {
+            tuple,
+            retrying,
+            previous_frontier,
+        })
+    }
 
+    /// The IP header for a segment to the peer and the basic TCP
+    /// representation, an empty ACK packet, which the caller adjusts to be
+    /// more specific as needed.
+    fn empty_ack(&self, tuple: Tuple, now: Instant) -> (IpRepr, TcpRepr<'static>) {
         // Construct the lowered IP representation.
         // We might need this to calculate the MSS, so do it early.
-        let mut ip_repr = IpRepr::new(
+        let ip_repr = IpRepr::new(
             tuple.local.addr,
             tuple.remote.addr,
             IpProtocol::Tcp,
             0,
             self.hop_limit.unwrap_or(64),
         );
-
-        // Construct the basic TCP representation, an empty ACK packet.
-        // We'll adjust this to be more specific as needed.
         let mut repr = TcpRepr {
             src_port: tuple.local.port,
             dst_port: tuple.remote.port,
@@ -2933,24 +3323,28 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             sack_permitted: false,
             sack_ranges: [None, None, None],
             extra: &[],
-            layout: crate::wire::OptionLayout {
-                order: crate::wire::OptionOrder::WindowBeforeSack,
-                align: false,
-            },
+            layout: self.settings.layout,
             timestamp: TcpTimestampRepr::generate_reply_with_tsval(
                 self.timestamp_generator(),
                 self.last_remote_tsval,
-                cx.now(),
+                now,
             ),
             payload: &[],
         };
-
-        repr.layout = self.settings.layout;
         if let Some(ts) = &mut repr.timestamp {
             ts.tsval = ts.tsval.wrapping_add(self.timestamp_offset);
         }
-        let mut is_zero_window_probe = false;
+        (ip_repr, repr)
+    }
 
+    /// Sets the control flag the socket's state calls for, and says which
+    /// text to send. `Break` if the state sends nothing.
+    fn fill_control(
+        &self,
+        cx: &Context,
+        ip_repr: &IpRepr,
+        repr: &mut TcpRepr<'_>,
+    ) -> ControlFlow<(), Option<TextToSend>> {
         match self.state {
             // We transmit an RST in the CLOSED state. If we ended up in the CLOSED state
             // with a specified endpoint, it means that the socket was aborted.
@@ -2959,14 +3353,14 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             }
 
             // We never transmit anything in the LISTEN state.
-            State::Listen => return Ok(()),
+            State::Listen => return ControlFlow::Break(()),
 
             // We transmit a SYN in the SYN-SENT state.
             // We transmit a SYN|ACK in the SYN-RECEIVED state, and after a close there
             // until the remote acknowledges it.
-            State::SynSent | State::SynReceived => self.fill_syn(&mut repr),
+            State::SynSent | State::SynReceived => self.fill_syn(repr),
             State::FinWait1 | State::Closing if self.closed_before_syn_ack => {
-                self.fill_syn(&mut repr)
+                self.fill_syn(repr);
             }
 
             // We transmit data in all states where we may have data in the buffer,
@@ -2976,223 +3370,180 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
             | State::Closing
             | State::CloseWait
             | State::LastAck => {
-                // Extract as much data as the remote side can receive in this packet
-                // from the transmit buffer.
-
-                // Maximum size we're allowed to send. This can be limited by 4 factors:
-                // 1. remote window
-                // 2. MSS the remote is willing to accept, probably determined by their MTU
-                // 3. MSS we can send, determined by our MTU.
-                // 4. Our congestion window
-                let room = self
-                    .segment_options
-                    .as_ref()
-                    .map_or(0, |o| o.room().min(SEGMENT_OPTIONS_ROOM));
-                let options_len = repr.header_len() - TCP_HEADER_LEN + room;
-                let local_mss = cx.ip_mtu() - ip_repr.header_len() - TCP_HEADER_LEN;
-                let effective_mss = local_mss.min(self.remote_mss).saturating_sub(options_len);
-
-                let offset = if self.pending_fast_retransmit {
-                    let size = effective_mss.min(self.tx_buffer.len());
-                    repr.seq_number = self.local_seq_no;
-                    repr.payload = self.tx_buffer.get_allocated(0, size);
-
-                    0
-                } else {
-                    // Right edge of window, ie the max sequence number we're allowed to send.
-                    let win_right_edge = self.local_seq_no + self.remote_win_len;
-
-                    // Max amount of octets we're allowed to send according to the remote window.
-                    let mut win_limit = if win_right_edge >= self.remote_last_seq {
-                        win_right_edge - self.remote_last_seq
-                    } else {
-                        // This can happen if we've sent some data and later the remote side
-                        // has shrunk its window so that data is no longer inside the window.
-                        // This should be very rare and is strongly discouraged by the RFCs,
-                        // but it does happen in practice.
-                        // http://www.tcpipguide.com/free/t_TCPWindowManagementIssues.htm
-                        0
-                    };
-
-                    // To send a zero-window-probe, force the window limit to at least 1 byte.
-                    if win_limit == 0 && self.timer.should_zero_window_probe(cx.now()) {
-                        win_limit = 1;
-                        is_zero_window_probe = true;
-                    }
-
-                    let size = if is_zero_window_probe {
-                        // Zero-window probes are exempt from the congestion window: they
-                        // are sent precisely when normal transmission is impossible, and
-                        // an empty segment elicits no reply, so capping the probe to a
-                        // zero length would stall the connection if a window update from
-                        // the remote got lost.
-                        win_limit.min(effective_mss)
-                    } else {
-                        win_limit.min(effective_mss).min(self.cwnd_remaining())
-                    };
-
-                    let offset = self.flight_size();
-                    repr.payload = self.tx_buffer.get_allocated(offset, size);
-
-                    offset
-                };
-
-                // If we've sent everything we had in the buffer, follow it with the PSH or FIN
-                // flags, depending on whether the transmit half of the connection is open.
-                if offset + repr.payload.len() == self.tx_buffer.len() {
-                    match self.state {
-                        State::FinWait1 | State::LastAck | State::Closing => {
-                            repr.control = TcpControl::Fin
-                        }
-                        State::Established | State::CloseWait if !repr.payload.is_empty() => {
-                            repr.control = TcpControl::Psh
-                        }
-                        _ => (),
-                    }
-                }
+                return ControlFlow::Continue(Some(self.text_to_send(cx, ip_repr, repr)));
             }
 
             // In FIN-WAIT-2 and TIME-WAIT states we may only transmit ACKs for incoming data or FIN
             State::FinWait2 | State::TimeWait => {}
         }
+        ControlFlow::Continue(None)
+    }
 
-        // There might be more than one reason to send a packet. E.g. the keep-alive timer
-        // has expired, and we also have data in transmit buffer. Since any packet that occupies
-        // sequence space will elicit an ACK, we only need to send an explicit packet if we
-        // couldn't fill the sequence space with anything.
+    /// Which bytes of the transmit buffer to send: as many as the remote
+    /// side can receive in this packet.
+    fn text_to_send(&self, cx: &Context, ip_repr: &IpRepr, repr: &TcpRepr<'_>) -> TextToSend {
+        // Maximum size we're allowed to send. This can be limited by 4 factors:
+        // 1. remote window
+        // 2. MSS the remote is willing to accept, probably determined by their MTU
+        // 3. MSS we can send, determined by our MTU.
+        // 4. Our congestion window
+        let room = self
+            .segment_options
+            .as_ref()
+            .map_or(0, |o| o.room().min(SEGMENT_OPTIONS_ROOM));
+        let options_len = repr.header_len() - TCP_HEADER_LEN + room;
+        let local_mss = cx.ip_mtu() - ip_repr.header_len() - TCP_HEADER_LEN;
+        let effective_mss = local_mss.min(self.remote_mss).saturating_sub(options_len);
 
-        if repr.segment_len() == 0 {
-            repr.seq_number = self.send_next();
+        if self.pending_fast_retransmit {
+            return TextToSend {
+                offset: 0,
+                size: effective_mss.min(self.tx_buffer.len()),
+                zero_window_probe: false,
+            };
         }
 
-        let is_keep_alive = if self.timer.should_keep_alive(cx.now()) && repr.is_empty() {
-            repr.seq_number = repr.seq_number - 1;
-            repr.payload = match self.settings.keep_alive_payload {
-                KeepAlivePayload::Empty => &[],
-                KeepAlivePayload::OneByte => b"\x00",
-            };
-            true
+        // Right edge of window, ie the max sequence number we're allowed to send.
+        let win_right_edge = self.local_seq_no + self.remote_win_len;
+
+        // Max amount of octets we're allowed to send according to the remote window.
+        let mut win_limit = if win_right_edge >= self.remote_last_seq {
+            win_right_edge - self.remote_last_seq
         } else {
-            false
+            // This can happen if we've sent some data and later the remote side
+            // has shrunk its window so that data is no longer inside the window.
+            // This should be very rare and is strongly discouraged by the RFCs,
+            // but it does happen in practice.
+            // http://www.tcpipguide.com/free/t_TCPWindowManagementIssues.htm
+            0
         };
 
-        if repr.control == TcpControl::Syn {
-            if let IpRepr::Ipv4(ip) = &mut ip_repr {
-                ip.options = self.syn_ipv4_options;
-                ip.wire_dst = self.syn_ipv4_destination;
-            }
-            // Fill the MSS option. See RFC 6691 for an explanation of this calculation.
-            let interface = cx.ip_mtu()
-                - if matches!(ip_repr, IpRepr::Ipv4(_)) {
-                    20
-                } else {
-                    40
-                }
-                - TCP_HEADER_LEN;
-            repr.max_seg_size = Some(match self.syn_mss {
-                SynMss::Interface => interface as u16,
-                SynMss::Fixed(mss) => mss,
-                SynMss::Peer { max } => self.remote_syn_mss.map_or(max, |mss| mss.min(max)),
-            });
-            repr.extra = &self.syn_options;
-        } else if repr.control == TcpControl::Rst {
-            if let Some(options) = &self.rst_options {
-                repr.extra = options;
-            } else if let Some(options) = self.segment_options.as_mut() {
-                self.segment_extra.clear();
-                options.reset(&mut self.segment_extra);
-                if self.segment_extra.len() > TCP_OPTIONS_MAX_LEN {
-                    self.segment_extra.clear();
-                }
-                repr.extra = &self.segment_extra;
-            }
-        } else if let Some(options) = self.segment_options.as_mut() {
-            let segment = Outgoing {
-                seq: repr.seq_number.0 as u32,
-                payload: if is_keep_alive { &[] } else { repr.payload },
-                fin: repr.control == TcpControl::Fin,
-                ack: repr.ack_number.map(|a| a.0 as u32),
-            };
-            self.segment_extra.clear();
-            options.sent(&segment, &mut self.segment_extra);
-            let room = options.room().min(SEGMENT_OPTIONS_ROOM);
-            if self.segment_extra.len() > room {
-                self.segment_extra.clear();
-            }
-            repr.extra = &self.segment_extra;
+        // To send a zero-window-probe, force the window limit to at least 1 byte.
+        let zero_window_probe = win_limit == 0 && self.timer.should_zero_window_probe(cx.now());
+        if zero_window_probe {
+            win_limit = 1;
         }
 
-        // Advance send state only after the emitter accepts the packet.
-        ip_repr.set_payload_len(repr.buffer_len());
-        self.identify_ipv4(&mut ip_repr);
-        let increment_id = !matches!(
-            self.state,
-            State::Listen | State::SynReceived | State::TimeWait
-        ) && matches!(ip_repr, IpRepr::Ipv4(_));
-        if let Err(error) = emit(cx, (ip_repr, repr)) {
-            if retrying {
-                self.remote_last_seq = previous_frontier;
-                self.pending_fast_retransmit = false;
-                self.timer
-                    .set_for_retransmit(cx.now(), self.rtte.retransmission_timeout());
-            }
-            return Err(error);
+        let size = if zero_window_probe {
+            // Zero-window probes are exempt from the congestion window: they
+            // are sent precisely when normal transmission is impossible, and
+            // an empty segment elicits no reply, so capping the probe to a
+            // zero length would stall the connection if a window update from
+            // the remote got lost.
+            win_limit.min(effective_mss)
+        } else {
+            win_limit.min(effective_mss).min(self.cwnd_remaining())
+        };
+        TextToSend {
+            offset: self.flight_size(),
+            size,
+            zero_window_probe,
         }
-        if increment_id && let Some(id) = &mut self.ipv4_identification {
-            *id = id.wrapping_add(1);
-        }
+    }
 
+    /// Marks the segment that sends the last byte of the transmit buffer:
+    /// with a FIN once the transmit half is closed, else with a PSH if it
+    /// carries data.
+    const fn end_text(&self, repr: &mut TcpRepr<'_>) {
+        match self.state {
+            State::FinWait1 | State::LastAck | State::Closing => {
+                repr.control = TcpControl::Fin;
+            }
+            State::Established | State::CloseWait if !repr.payload.is_empty() => {
+                repr.control = TcpControl::Psh;
+            }
+            _ => (),
+        }
+    }
+
+    /// Makes `repr` a keep-alive if the keep-alive timer expired and it
+    /// carries nothing else, and says whether it did.
+    fn make_keep_alive(&self, now: Instant, repr: &mut TcpRepr<'_>) -> bool {
+        if !(self.timer.should_keep_alive(now) && repr.is_empty()) {
+            return false;
+        }
+        repr.seq_number = repr.seq_number - 1;
+        repr.payload = match self.settings.keep_alive_payload {
+            KeepAlivePayload::Empty => &[],
+            KeepAlivePayload::OneByte => b"\x00",
+        };
+        true
+    }
+
+    /// Fills the headers of a SYN or SYN-ACK: the IPv4 options set for it
+    /// and the MSS option.
+    fn fill_syn_headers(&self, cx: &Context, ip_repr: &mut IpRepr, repr: &mut TcpRepr<'_>) {
+        if let IpRepr::Ipv4(ip) = ip_repr {
+            ip.options = self.syn_ipv4_options;
+            ip.wire_dst = self.syn_ipv4_destination;
+        }
+        // Fill the MSS option. See RFC 6691 for an explanation of this calculation.
+        let interface = cx.ip_mtu()
+            - if matches!(ip_repr, IpRepr::Ipv4(_)) {
+                20
+            } else {
+                40
+            }
+            - TCP_HEADER_LEN;
+        repr.max_seg_size = Some(match self.syn_mss {
+            // The option holds 16 bits: a larger interface advertises the most it can.
+            SynMss::Interface => u16::try_from(interface).unwrap_or(u16::MAX),
+            SynMss::Fixed(mss) => mss,
+            SynMss::Peer { max } => self.remote_syn_mss.map_or(max, |mss| mss.min(max)),
+        });
+    }
+
+    /// Moves the send state on once a segment went out.
+    fn after_send(&mut self, now: Instant, sent: &Sent) {
         self.pending_fast_retransmit = false;
-        self.local_seq_max = self.local_seq_max.max(repr.seq_number + repr.segment_len());
+        self.local_seq_max = self.local_seq_max.max(sent.seq_number + sent.segment_len);
 
         // We've sent something, whether useful data or a keep-alive packet, so rewind
         // the keep-alive timer.
-        self.timer.rewind_keep_alive(cx.now(), self.keep_alive);
+        self.timer.rewind_keep_alive(now, self.keep_alive);
 
         self.ack_delay_timer = AckDelayTimer::Idle;
         self.ack_asked = false;
 
         // Leave the rest of the state intact if sending a zero-window probe.
-        if is_zero_window_probe {
-            self.timer.rewind_zero_window_probe(cx.now());
-            return Ok(());
+        if sent.is_zero_window_probe {
+            self.timer.rewind_zero_window_probe(now);
+            return;
         }
 
         // Leave the rest of the state intact if sending a keep-alive packet, since those
         // carry a fake segment.
-        if is_keep_alive {
-            return Ok(());
+        if sent.is_keep_alive {
+            return;
         }
 
         // We've sent a packet successfully, so we can update the internal state now.
         // Use max() so a fast-retransmit segment (whose seq_number is local_seq_no, well
         // behind the current frontier) doesn't rewind the tracked "highest sent" sequence.
         // A segment with no sequence space sits at `send_next()` and moves nothing.
-        let segment_len = repr.segment_len();
-        let segment_end = repr.seq_number + segment_len;
-        self.remember_window(repr.ack_number, repr.window_len);
+        let segment_end = sent.seq_number + sent.segment_len;
+        self.remember_window(sent.ack_number, sent.window_len);
 
-        if segment_len > 0 {
+        if sent.segment_len > 0 {
             self.remote_last_seq = self.remote_last_seq.max(segment_end);
-            self.rtte.on_send(cx.now(), segment_end);
+            self.rtte.on_send(now, segment_end);
         }
 
-        if segment_len > 0 && !self.timer.is_retransmit() {
+        if sent.segment_len > 0 && !self.timer.is_retransmit() {
             // RFC 6298 (5.1) Every time a packet containing data is sent (including a
             // retransmission), if the timer is not running, start it running
             // so that it will expire after RTO seconds.
             let rto = self.rtte.retransmission_timeout();
-            self.timer.set_for_retransmit(cx.now(), rto);
+            self.timer.set_for_retransmit(now, rto);
         }
 
         if self.state == State::Closed {
             // When aborting a connection, forget about it after sending a single RST packet.
             self.tuple = None;
         }
-
-        Ok(())
     }
 
+    /// When [`dispatch`](Self::dispatch) next has something to send.
     #[allow(clippy::if_same_then_else)]
     pub fn poll_at(&self, cx: &mut Context) -> PollAt {
         // The logic here mirrors the beginning of dispatch() closely.
@@ -3219,9 +3570,8 @@ impl<'a, O: SegmentOptions> Socket<'a, O> {
 
             let delayed_ack_poll_at = match (want_ack, self.ack_delay_timer) {
                 (false, _) => PollAt::Ingress,
-                (true, AckDelayTimer::Idle) => PollAt::Now,
+                (true, AckDelayTimer::Idle | AckDelayTimer::Immediate) => PollAt::Now,
                 (true, AckDelayTimer::Waiting(t)) => t.map_or(PollAt::Ingress, PollAt::Time),
-                (true, AckDelayTimer::Immediate) => PollAt::Now,
             };
 
             let timeout_poll_at = match (self.remote_last_ts, self.timeout) {
@@ -3264,6 +3614,10 @@ impl<'a, O> Socket<'a, O> {
     }
 
     /// Changes the option type only while no options are installed.
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectError::InvalidState`] if segment options are set.
     pub fn with_options<P>(self, options: Option<P>) -> Result<Socket<'a, P>, ConnectError> {
         if self.segment_options.is_some() {
             return Err(ConnectError::InvalidState);
@@ -3324,17 +3678,19 @@ impl<'a, O> Socket<'a, O> {
 }
 
 /// The absence of segment options.
+///
+/// Its field is private and this crate never makes one, so a socket of
+/// this type never has segment options set. Were it set, it would add no
+/// options and take every segment as usual.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum NoSegments {}
+pub struct NoSegments(());
 
 impl SegmentOptions for NoSegments {
     fn room(&self) -> usize {
-        match *self {}
+        0
     }
-    fn sent(&mut self, _: &Outgoing<'_>, _: &mut Vec<u8>) {
-        match *self {}
-    }
+    fn sent(&mut self, _: &Outgoing<'_>, _: &mut Vec<u8>) {}
     fn received(&mut self, _: &Incoming<'_>) -> Verdict {
-        match *self {}
+        Verdict::Take
     }
 }

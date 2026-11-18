@@ -1,7 +1,7 @@
 const DEFAULT_MSS: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Reno {
+pub struct Reno {
     cwnd: usize,
     mss: usize,
     ssthresh: usize,
@@ -15,8 +15,8 @@ pub(crate) struct Reno {
 }
 
 impl Reno {
-    pub(crate) fn new() -> Self {
-        Reno {
+    pub(crate) const fn new() -> Self {
+        Self {
             cwnd: DEFAULT_MSS * 2,
             mss: DEFAULT_MSS,
             ssthresh: usize::MAX,
@@ -28,7 +28,7 @@ impl Reno {
 }
 
 impl Reno {
-    pub(crate) fn window(&self) -> usize {
+    pub(crate) const fn window(&self) -> usize {
         self.cwnd
     }
 
@@ -91,11 +91,11 @@ impl Reno {
         self.cwnd = self.mss;
 
         // Major loss has occurred, ensure we move from fast recovery (if in it) to slow start.
-        self.in_fast_recovery = false
+        self.in_fast_recovery = false;
     }
 
     /// Sets the MSS learned during the handshake and the initial window.
-    pub(crate) fn set_mss(&mut self, mss: usize) {
+    pub(crate) const fn set_mss(&mut self, mss: usize) {
         self.mss = mss;
         // RFC 5681 section 3.1 allows two full segments initially. Keeping
         // the pre-handshake byte count can leave less than two segments in
@@ -103,7 +103,7 @@ impl Reno {
         self.cwnd = 2 * mss;
     }
 
-    pub(crate) fn set_remote_window(&mut self, remote_window: usize) {
+    pub(crate) const fn set_remote_window(&mut self, remote_window: usize) {
         if self.rwnd < remote_window {
             self.rwnd = remote_window;
         }
