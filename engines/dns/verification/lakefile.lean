@@ -2,6 +2,7 @@ import Lake
 open Lake DSL
 
 require dnsSpec from "../../../protocols/dns/verification/spec"
+require admissionSpec from "../../../core/verification/admission-spec"
 
 package dnsEngineSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -106,3 +107,7 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsRoutes
 
 @[default_target] lean_lib DnsWorkBound
+
+-- The definitions the shared admission algebra replaced, kept as they were,
+-- and their equivalence with the shared ones.
+@[default_target] lean_lib DnsAdmissionEquivalence

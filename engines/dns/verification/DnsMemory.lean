@@ -39,11 +39,11 @@ theorem Run.reachable {cfg : Config} {s t : State} {is : List Input}
       InputBelow cfg mid i) : Reachable cfg t := by
   induction h with
   | nil => exact hs
-  | cons s mid final i o is os step _ ih =>
-    have hi : InputBelow cfg s i := hb [] i is s [] rfl (Run.nil s)
+  | @cons s mid final i is o os step _ ih =>
+    have hi : InputBelow cfg s i := hb [] i is s [] rfl (Admission.Run.nil s)
     refine ih (Reachable.step hs hi step) ?_
     intro pre j post m pos he hr
-    exact hb (i :: pre) j post m (o :: pos) (by rw [he]; rfl) (Run.cons _ _ _ _ _ _ _ step hr)
+    exact hb (i :: pre) j post m (o :: pos) (by rw [he]; rfl) (Admission.Run.cons step hr)
 
 /-- Every state of an implementation that meets the obligations shows a
 reachable spec state. -/

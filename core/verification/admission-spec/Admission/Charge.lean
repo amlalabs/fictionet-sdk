@@ -97,6 +97,31 @@ theorem charge_le_charge {v : α → Nat} {xs : List α} (le : ∀ x ∈ xs, v x
     simp only [charge_cons]
     omega
 
+/-- Weights that agree on the items charge the same. -/
+theorem charge_congr {v : α → Nat} {xs : List α} (same : ∀ x ∈ xs, v x = w x) :
+    charge v xs = charge w xs := by
+  induction xs with
+  | nil => rfl
+  | cons x rest ih =>
+    simp only [charge_cons, same x (List.mem_cons_self ..),
+      ih (fun y member => same y (List.mem_cons_of_mem x member))]
+
+/-- Charging mapped items is charging the originals by the composed weight. -/
+theorem charge_map {β : Type} (f : β → α) (xs : List β) :
+    charge w (xs.map f) = charge (fun x => w (f x)) xs := by
+  induction xs with
+  | nil => rfl
+  | cons x rest ih => simp only [List.map_cons, charge_cons, ih]
+
+/-- A filter and its complement split the charge. -/
+theorem charge_filter_add_filter_not (p : α → Bool) (xs : List α) :
+    charge w (xs.filter p) + charge w (xs.filter fun x => !p x) = charge w xs := by
+  induction xs with
+  | nil => rfl
+  | cons x rest ih =>
+    cases h : p x <;> simp only [List.filter_cons, h, Bool.not_false, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, charge_cons] <;> omega
+
 end
 
 /-! ## Reserving before a step commits
@@ -128,13 +153,6 @@ theorem reserved_le_iff {retained after : List α} {taken : Nat} {added : List �
     (realizes : after = retained.drop taken ++ added) :
     reserved w retained taken added ≤ budget ↔ charge w after ≤ budget := by
   rw [reserved_eq w realizes]
-
-/-- The same for a counted account: releasing `released` of what it holds
-and adding `added` leaves exactly the reserved count. -/
-theorem release_add_le_iff {before after released added budget : Nat}
-    (realizes : after = before - released + added) :
-    before - released + added ≤ budget ↔ after ≤ budget := by
-  rw [realizes]
 
 end
 
