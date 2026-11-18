@@ -23,6 +23,12 @@ encoder construction proofs, parser totality and member work through
 JOSE uses the shared general string, insertion, parser totality and
 member work lemmas.
 
+Merge `f0f8c6d726` brings the JSON branch through `8368ec14a2`, with
+source origins, exact general number spans, and unique indexed meanings.
+Merge `ef96623d6a` brings it through `bb93587720`, with mixed literal and
+short-escape string chunks and recursive canonical JSON emission. Both
+standalone JSON builds passed with warnings treated as errors.
+
 ## Done
 
 - `fictionet-proto-jose` adds compact Ed25519 JWS encode and decode, exact
@@ -169,6 +175,21 @@ member work lemmas.
   translation axiom lists are empty in all three packages. Record
   `proto-jose-target/verify-runs/1795031885069159455.json` identifies
   the assigned SDK worktree and private Aeneas checkout.
+- Commit `870f6071a6` adds the RFC compact recipient relation and its
+  refinement from typed Ed25519 JWS validation. It also composes the
+  translated delimiter and base64url work for all compact decode results,
+  including malformed framing and early segment refusals.
+- The JOSE snapshot derives the shared parser's unique semantic JSON
+  object. Header, JWK, and claim acceptance use that object. Claims retain
+  the shared general-mode number's exact rational and the JSON array's
+  order. Header acceptance and the complete registered claim projection
+  are invariant under shared JSON equivalence, including member
+  permutations.
+- The composed parser work trace counts initialization slots, structural
+  entries, whitespace scans, quoted-name and value scans, number endpoint
+  comparisons, and member predecessor work through the final return or
+  refusal. The JOSE adapter adds a bounded copy on the successful object
+  branch. Scalar rounds cover fixed-size escape and UTF-8 primitives.
 
 ## Theorems
 
@@ -226,6 +247,14 @@ member work lemmas.
 | `JoseCodec.snapshot_verify_jws`, `snapshot_verify_jwt_claims` | Given successful compact decoding and header object parsing, JWS acceptance depends on the exact protected-header checks and core's verdict on the received signing prefix. Given JWS verification and successful payload object parsing, the JWT helper accepts exactly the registered claim shapes. |
 | `JoseCodec.emitted_jwk_key_scan` | The translated string scanner consumes exactly the symbolic 43-symbol key produced by the public JWK encoder and stops at its closing quote for every key and adequate string budget. |
 | `JoseCodec.translated_public_jwk_roundtrip`, `shared_public_jwk_roundtrip` | The translated writer's initialized 95-byte prefix parses with five node slots, one level of depth, four object members and a 43-byte string limit. The public decoder recovers the original Ed25519 key for every 32-byte key, using the shipped base64url adapter in the second theorem. |
+| `JoseProtoSpec.validJws_refines` | Given canonical base64url agreement and the protected-object parsing contract, the typed Ed25519 profile refines RFC compact JWS recipient validation with duplicate refusal. |
+| `JoseCodec.translated_split_work`, `shared_compact_decode_work` | On every wire input the translated framing and compact decoder return a Rust result. Delimiter scans make at most `input_bytes + 1` loop checks, and the invoked base64url decoders together make at most `input_bytes / 4 + 6` group and tail checks. |
+| `JoseCodec.translated_numeric_date_agreement`, `snapshot_numeric_date_agreement` | The shared general-mode JSON decimal over the exact consumed wire span has the same rational value as the JOSE projection, including number nodes retained by the snapshot. |
+| `JoseCodec.snapshot_json_meaning`, `snapshot_json_header`, `snapshot_json_jwk`, `snapshot_json_claims`, `snapshot_json_verify_jws`, `snapshot_json_verify_jwt` | A successful snapshot yields a unique shared indexed object. Translated protected-header, JWK, and JWT checks agree with its projection, including exact dates and ordered audiences. |
+| `JoseCodec.header_json_grammar_equivalent`, `claim_json_value_equivalent`, `claims_json_grammar_equivalent`, `read_claims_json_equivalent` | Equivalent shared JSON objects give the same header acceptance and the same registered JWT claim result, preserving decoded audience order. |
+| `JoseCodec.JsonChains.literal_read_rounds`, `quoted_rounds`, `scan_number_work`, `parser_string_rounds`, `prefix_rounds`, `value_rounds`, `step_rounds` | Each reachable translated parse operation has a counted, bounded trace, including lexical, capacity, duplicate, and canonical-spelling refusals. |
+| `JsonProtoSpec.Runtime.predecessor_work_after_push` | The actual predecessor call after a successful prefix and slot reservation has at most `(min(capacity, object_members_max) + 1) * (string_bytes_max + 1)` scalar rounds and at most `min(capacity, object_members_max) + 1` fallback entries, including refusals. |
+| `JoseCodec.JsonChains.json_parse_work`, `decode_with_work`, `snapshot_object_work` | Every input and configuration has a bounded translated parser work trace through the final result. The JSON budget is `capacity + input_bytes + 755 + (input_bytes + 1) * (758 + predecessorBudget)`. The JOSE object adapter adds at most `2 * capacity` snapshot work. |
 
 ## Examples
 
@@ -244,6 +273,9 @@ equivalent short and full media type spellings, and last-occurrence
 resolution of a duplicate. The AAuth examples exercise its stricter rules.
 The NumericDate examples evaluate `-10.020e-03` to `-501/50000` exactly
 and reject both a bare decimal point and a missing exponent digit.
+`openssl_compact_validation` also witnesses the RFC compact recipient
+relation using that signed token, the typed protected-header fixture, and
+core's Ed25519 verdict on its received signing prefix.
 
 ## RFC choices
 
@@ -271,28 +303,25 @@ and reject both a bare decimal point and a missing exponent digit.
   time and audience rules, with RFC 3986 URI syntax as a parameter.
 - RFC 4648 §3.5 allows strict checking of unused bits. The shared
   base64url parser selects that rule for the JOSE profile.
+- RFC 7515 §§5.2 and 7.1 leave verification with an appropriate key and
+  validation of algorithm-specific header values to the selected
+  validation operation. `CompactValidation` carries that contract and
+  retains the received signing bytes independently of the recipient's
+  base64url unused-bit policy.
 - RFC 7638 §3.4 leaves the digest function to the application. The RFC
   model takes it as a parameter. The codec uses SHA-256 and emits the
   base64url representation.
 
 ## Open
 
-1. Compose the work of nested JSON string, literal, mantissa, exponent
-   and member-search loops with the structural trace in one all-input
-   bound. The outer loop, whitespace, numeric endpoint comparisons,
-   predecessor search and the JOSE framing, base64url, snapshot, lookup
-   and string-array work have separate bounds. The successful JSON
-   member comparisons have an aggregate bound.
-2. Relate the exact wire NumericDate rational to the shared JSON
-   normalized decimal in general mode. The JOSE proof connects the
-   rational to the original translated numeric scan and span. The
-   shared normalization proof gives the signed exponent, coefficient
-   and representable range and relates canonical output to its token.
-3. Connect arbitrary supported JSON wire bytes to the independent
-   shared JSON grammar. JOSE's header, claims and JWK theorems cover
-   the concrete decoded object, and the emitted public JWK has a
-   separate byte-level round-trip theorem.
-4. Main's bench-support has Divan allocation reporting and lacks
+1. Connect arbitrary supported JSON wire bytes to the independent
+   shared JSON grammar in both directions. The semantic bridge now
+   covers the shared indexed objects used by JOSE. The byte-level
+   proof still needs UTF-8 reconstruction, independent tokenization,
+   and a source-ordered grammar derivation from the translated parser
+   trace, with equivalence to the index's name-ordered object. The
+   emitted public JWK has a separate byte-level round-trip theorem.
+2. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
    that API. The tracked workspace lockfile entries for JSON and JOSE
    are also outside this lane's permitted change scope.
@@ -317,6 +346,11 @@ The latest 50-sample run measured 209.7 ns and 1.053 GB/s for decode, and
 
 The subsequent run measured 209.7 ns and 1.053 GB/s for decode, and
 104.9 ns and 2.105 GB/s for encode. Both retained their instruction counts.
+
+The continuation's 50-sample run measured 119.4 ns and 1.85 GB/s for
+decode, and 69.93 ns and 3.16 GB/s for encode. The instruction counts
+remained 4,418 and 2,748 respectively. Divan reported no allocation
+rows for either operation.
 
 ## Build incident
 

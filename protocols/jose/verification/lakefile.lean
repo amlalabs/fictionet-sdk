@@ -49,3 +49,12 @@ package joseProto where
 @[default_target] lean_lib JoseJsonProgress
 @[default_target] lean_lib JoseJsonTotal
 @[default_target] lean_lib JoseJwkRoundtrip
+@[default_target] lean_lib JoseNumericDateAgreement
+@[default_target] lean_lib JoseJsonWire
+@[default_target] lean_lib JoseJsonWorkLexemes
+@[default_target] lean_lib JoseJsonWorkPrefix
+@[default_target] lean_lib JoseJsonWorkPredecessor
+@[default_target] lean_lib JoseJsonWorkNumber
+@[default_target] lean_lib JoseJsonWorkValue
+@[default_target] lean_lib JoseJsonWorkStep
+@[default_target] lean_lib JoseJsonWorkTotal
