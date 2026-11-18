@@ -5,7 +5,7 @@ public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_impl_fields
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

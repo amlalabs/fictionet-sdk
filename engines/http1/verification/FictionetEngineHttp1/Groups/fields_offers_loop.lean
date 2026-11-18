@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.fields_lower
-public import FictionetEngineHttp1.Groups.fields_member_loop0
+public import FictionetEngineHttp1.Groups.fields_Quoting
 public import FictionetEngineHttp1.Groups.fields_name_length_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,38 +24,43 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::offers]: loop 0:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[rust_loop]
 def fields.offers_loop
   {H : Type _} (HeadInst : fields.Head H) (head : H) (protocol : Slice Std.U8)
   (octets : Slice Std.U8) (count : Std.Usize) (found : Bool) (i : Std.Usize) :
   Result Bool
   := do
-  if (¬ found) && (i < count)
-  then
-    let o ← HeadInst.field head i
-    let found1 ←
-      match o with
-      | none => ok false
-      | some field =>
-        do
-        let s ← fields.part octets field.name.start field.name.end
-        let s1 ←
-          lift (Array.to_slice
-            (Array.make 7#usize [
-              117#u8, 112#u8, 103#u8, 114#u8, 97#u8, 100#u8, 101#u8
-              ]))
-        let b ← fields.same s s1
-        let s2 ← fields.part octets field.value.start field.value.end
-        let b1 ← fields.lists_protocol s2 protocol
-        ok (b && b1)
-    let i1 ← i + 1#usize
-    fields.offers_loop HeadInst head protocol octets count found1 i1
-  else ok found
+  if found
+  then ok found
+  else
+    if i < count
+    then
+      let o ← HeadInst.field head i
+      let found1 ←
+        match o with
+        | none => ok false
+        | some field =>
+          do
+          let s ← fields.part octets field.name.start field.name.end
+          let s1 ←
+            lift (Array.to_slice
+              (Array.make 7#usize [
+                117#u8, 112#u8, 103#u8, 114#u8, 97#u8, 100#u8, 101#u8
+                ]))
+          let b ← fields.same s s1
+          let s2 ← fields.part octets field.value.start field.value.end
+          let b1 ← fields.lists_protocol s2 protocol
+          ok (b && b1)
+      let i1 ← i + 1#usize
+      fields.offers_loop HeadInst head protocol octets count found1 i1
+    else ok found
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::offers]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 def fields.offers
   {H : Type _} (HeadInst : fields.Head H) (head : H) (protocol : Slice Std.U8)
   :
@@ -66,7 +71,8 @@ def fields.offers
   fields.offers_loop HeadInst head protocol octets count false 0#usize
 
 /-- [fictionet_engine_http1::fields::offers_all]: loop 0:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[rust_loop]
 def fields.offers_all_loop
   {H : Type _} (HeadInst : fields.Head H) (head : H) (value : Slice Std.U8)
@@ -84,7 +90,8 @@ def fields.offers_all_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::offers_all]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[reducible]
 def fields.offers_all
   {H : Type _} (HeadInst : fields.Head H) (head : H) (value : Slice Std.U8) :

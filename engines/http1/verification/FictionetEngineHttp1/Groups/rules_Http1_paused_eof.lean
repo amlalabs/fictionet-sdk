@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,6 +37,12 @@ def rules.Http1.paused_eof
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
   ok
-    { self with read := Read.Ended, stop_requests := true, peer_ended := true }
+    {
+      self
+        with
+        read := Read.Ended,
+        connection := { self.connection with peer_ended := true },
+        requests := { self.requests with stop_requests := true }
+    }
 
 end fictionet_engine_http1

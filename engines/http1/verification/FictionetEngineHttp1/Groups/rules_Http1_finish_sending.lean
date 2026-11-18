@@ -5,8 +5,8 @@ public import FictionetCore.Groups.table_Table_get_mut
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Sending
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.SendClose
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_finish_closure
 public import FictionetEngineHttp1.Groups.rules_Http1_half_close
 public import FictionetEngineHttp1.Groups.rules_Http1_active
@@ -63,7 +63,7 @@ def rules.Http1.finish_sending
         ok (get_mut_back (some
           { exchange with info := { exchange.info with received := true } }))
     else ok self1.exchanges
-  if w.closing
+  if w.close.closing
   then
     let self2 ←
       rules.Http1.half_close coreconvertAsRefBSliceU8Inst

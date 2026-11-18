@@ -12,9 +12,9 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_trailers_ok_loop
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Sending
+public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Wire
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_send
 public import FictionetEngineHttp1.Groups.rules_Http1_active
 public import FictionetEngineHttp1.Groups.rules_Http1_finish_sending
@@ -55,182 +55,208 @@ def rules.Http1.send_data
     let length ←
       fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
         bytes
-    if ((¬ w.content_allowed) || (length = 0#usize)) || (length >
-      self.config.piece)
-    then ok (false, self)
-    else
-      match w.left with
-      | none =>
-        let before ← fictionet_core.byte_stream.octets.Short.new
-        let (s, room_back) ←
-          fictionet_core.byte_stream.octets.Short.room before
-        let (r, e, s1) ←
-          fictionet_proto_http1.http1.encoder.Encoder.content
-            fictionet_proto_http1http1sendKnowledgeInst self.encoder length s
-        match r with
-        | core.result.Result.Ok «prefix» =>
-          let self1 ←
-            if «prefix» != 0#usize
-            then
-              do
-              let before1 := room_back s1
-              let before2 ←
-                fictionet_core.byte_stream.octets.Short.keep before1 «prefix»
-              rules.Http1.send coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                fictionet_proto_http1http1sendKnowledgeInst ClockInst
-                { self with encoder := e } (Wire.Octets
-                (fictionet_core.byte_stream.octets.Octets.Short before2) false)
-            else ok { self with encoder := e }
-          let self2 ←
-            rules.Http1.send coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
-              (Wire.Octets bytes true)
-          let i ← self2.wire_octets + length
-          let (s2, room_back1) ←
-            fictionet_core.byte_stream.octets.Short.room before
-          let (r1, e1, s3) ←
-            fictionet_proto_http1.http1.encoder.Encoder.content_end
-              fictionet_proto_http1http1sendKnowledgeInst self2.encoder s2
-          let suffix ←
-            match r1 with
-            | core.result.Result.Ok suffix1 => ok suffix1
-            | core.result.Result.Err _ => ok 0#usize
-          let self3 ←
-            if suffix != 0#usize
-            then
-              do
-              let after := room_back1 s3
-              let after1 ←
-                fictionet_core.byte_stream.octets.Short.keep after suffix
-              rules.Http1.send coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                fictionet_proto_http1http1sendKnowledgeInst ClockInst
-                { self2 with encoder := e1, wire_octets := i } (Wire.Octets
-                (fictionet_core.byte_stream.octets.Octets.Short after1) false)
-            else ok { self2 with encoder := e1, wire_octets := i }
-          let self4 ←
-            rules.Http1.active coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-          ok (true,
-            {
-              self4
-                with
-                write := (Write.Body { w with waiting := none, sent := true })
-            })
-        | core.result.Result.Err _ => ok (false, { self with encoder := e })
-      | some left =>
-        let i ← lift (UScalar.cast .U64 length)
-        if i > left
+    if w.content_allowed
+    then
+      if length = 0#usize
+      then ok (false, self)
+      else
+        if length > self.config.piece
         then ok (false, self)
         else
-          let i1 ← lift (UScalar.cast .U64 length)
-          let i2 ← left - i1
-          let before ← fictionet_core.byte_stream.octets.Short.new
-          let (s, room_back) ←
-            fictionet_core.byte_stream.octets.Short.room before
-          let (r, e, s1) ←
-            fictionet_proto_http1.http1.encoder.Encoder.content
-              fictionet_proto_http1http1sendKnowledgeInst self.encoder length s
-          match r with
-          | core.result.Result.Ok «prefix» =>
-            let self1 ←
-              if «prefix» != 0#usize
-              then
-                do
-                let before1 := room_back s1
-                let before2 ←
-                  fictionet_core.byte_stream.octets.Short.keep before1
-                    «prefix»
-                rules.Http1.send coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst { self with encoder := e } (Wire.Octets
-                  (fictionet_core.byte_stream.octets.Octets.Short before2)
-                  false)
-              else ok { self with encoder := e }
-            let self2 ←
-              rules.Http1.send coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
-                (Wire.Octets bytes true)
-            let i3 ← self2.wire_octets + length
-            let (s2, room_back1) ←
+          match w.left with
+          | none =>
+            let before ← fictionet_core.byte_stream.octets.Short.new
+            let (s, room_back) ←
               fictionet_core.byte_stream.octets.Short.room before
-            let (r1, e1, s3) ←
-              fictionet_proto_http1.http1.encoder.Encoder.content_end
-                fictionet_proto_http1http1sendKnowledgeInst self2.encoder s2
-            let suffix ←
-              match r1 with
-              | core.result.Result.Ok suffix1 => ok suffix1
-              | core.result.Result.Err _ => ok 0#usize
-            let self3 ←
-              if suffix != 0#usize
-              then
-                do
-                let after := room_back1 s3
-                let after1 ←
-                  fictionet_core.byte_stream.octets.Short.keep after suffix
+            let (r, e, s1) ←
+              fictionet_proto_http1.http1.encoder.Encoder.content
+                fictionet_proto_http1http1sendKnowledgeInst self.encoder length
+                s
+            match r with
+            | core.result.Result.Ok «prefix» =>
+              let self1 ←
+                if «prefix» != 0#usize
+                then
+                  do
+                  let before1 := room_back s1
+                  let before2 ←
+                    fictionet_core.byte_stream.octets.Short.keep before1
+                      «prefix»
+                  rules.Http1.send coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                    ClockInst { self with encoder := e } (Wire.Octets
+                    (fictionet_core.byte_stream.octets.Octets.Short before2)
+                    false)
+                else ok { self with encoder := e }
+              let self2 ←
                 rules.Http1.send coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst { self2 with encoder := e1, wire_octets := i3 }
-                  (Wire.Octets (fictionet_core.byte_stream.octets.Octets.Short
-                  after1) false)
-              else ok { self2 with encoder := e1, wire_octets := i3 }
-            let self4 ←
-              rules.Http1.active coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
-            let b ← match i2 with
-                      | 0#uscalar => ok true
-                      | _ => ok false
-            if b
-            then
-              let (s4, _) ←
+                  ClockInst self1 (Wire.Octets bytes true)
+              let i ← self2.wire_octets + length
+              let (s2, room_back1) ←
                 fictionet_core.byte_stream.octets.Short.room before
-              let (r2, e2, _) ←
-                fictionet_proto_http1.http1.encoder.Encoder.finish
-                  fictionet_proto_http1http1sendKnowledgeInst self4.encoder s4
-              let b1 ←
-                match r2 with
-                | core.result.Result.Ok _ => ok self4.overrun
-                | core.result.Result.Err _ => ok true
-              let self5 ←
-                rules.Http1.finish_sending coreconvertAsRefBSliceU8Inst
+              let (r1, e1, s3) ←
+                fictionet_proto_http1.http1.encoder.Encoder.content_end
+                  fictionet_proto_http1http1sendKnowledgeInst self2.encoder s2
+              let self3 ←
+                match r1 with
+                | core.result.Result.Ok suffix =>
+                  if suffix != 0#usize
+                  then
+                    do
+                    let after := room_back1 s3
+                    let after1 ←
+                      fictionet_core.byte_stream.octets.Short.keep after suffix
+                    rules.Http1.send coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                      fieldsHeadInst
+                      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                      { self2 with encoder := e1, wire_octets := i }
+                      (Wire.Octets
+                      (fictionet_core.byte_stream.octets.Octets.Short after1)
+                      false)
+                  else ok { self2 with encoder := e1, wire_octets := i }
+                | core.result.Result.Err _ =>
+                  ok { self2 with encoder := e1, wire_octets := i }
+              let self4 ←
+                rules.Http1.active coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
-                  ClockInst
-                  {
-                    self4
-                      with
-                      encoder := e2,
-                      write :=
-                        (Write.Body
-                          {
-                            w
-                              with
-                              left := (some i2), waiting := none, sent := true
-                          }),
-                      overrun := b1
-                  } { w with left := (some i2), waiting := none, sent := true }
-              ok (true, self5)
-            else
+                  ClockInst self3
               ok (true,
                 {
                   self4
                     with
                     write :=
-                      (Write.Body
-                        {
-                          w
-                            with
-                            left := (some i2), waiting := none, sent := true
-                        })
+                      (Write.Body { w with waiting := none, sent := true })
                 })
-          | core.result.Result.Err _ => ok (false, { self with encoder := e })
+            | core.result.Result.Err _ =>
+              ok (false, { self with encoder := e })
+          | some left =>
+            let i ← lift (UScalar.cast .U64 length)
+            if i > left
+            then ok (false, self)
+            else
+              let i1 ← lift (UScalar.cast .U64 length)
+              let i2 ← left - i1
+              let before ← fictionet_core.byte_stream.octets.Short.new
+              let (s, room_back) ←
+                fictionet_core.byte_stream.octets.Short.room before
+              let (r, e, s1) ←
+                fictionet_proto_http1.http1.encoder.Encoder.content
+                  fictionet_proto_http1http1sendKnowledgeInst self.encoder
+                  length s
+              match r with
+              | core.result.Result.Ok «prefix» =>
+                let self1 ←
+                  if «prefix» != 0#usize
+                  then
+                    do
+                    let before1 := room_back s1
+                    let before2 ←
+                      fictionet_core.byte_stream.octets.Short.keep before1
+                        «prefix»
+                    rules.Http1.send coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                      fieldsHeadInst
+                      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                      { self with encoder := e } (Wire.Octets
+                      (fictionet_core.byte_stream.octets.Octets.Short before2)
+                      false)
+                  else ok { self with encoder := e }
+                let self2 ←
+                  rules.Http1.send coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                    ClockInst self1 (Wire.Octets bytes true)
+                let i3 ← self2.wire_octets + length
+                let (s2, room_back1) ←
+                  fictionet_core.byte_stream.octets.Short.room before
+                let (r1, e1, s3) ←
+                  fictionet_proto_http1.http1.encoder.Encoder.content_end
+                    fictionet_proto_http1http1sendKnowledgeInst self2.encoder
+                    s2
+                let self3 ←
+                  match r1 with
+                  | core.result.Result.Ok suffix =>
+                    if suffix != 0#usize
+                    then
+                      do
+                      let after := room_back1 s3
+                      let after1 ←
+                        fictionet_core.byte_stream.octets.Short.keep after
+                          suffix
+                      rules.Http1.send coreconvertAsRefBSliceU8Inst
+                        coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                        fieldsHeadInst
+                        fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                        { self2 with encoder := e1, wire_octets := i3 }
+                        (Wire.Octets
+                        (fictionet_core.byte_stream.octets.Octets.Short after1)
+                        false)
+                    else ok { self2 with encoder := e1, wire_octets := i3 }
+                  | core.result.Result.Err _ =>
+                    ok { self2 with encoder := e1, wire_octets := i3 }
+                let self4 ←
+                  rules.Http1.active coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                    ClockInst self3
+                let b ← match i2 with
+                          | 0#uscalar => ok true
+                          | _ => ok false
+                if b
+                then
+                  let (s4, _) ←
+                    fictionet_core.byte_stream.octets.Short.room before
+                  let (r2, e2, _) ←
+                    fictionet_proto_http1.http1.encoder.Encoder.finish
+                      fictionet_proto_http1http1sendKnowledgeInst self4.encoder
+                      s4
+                  let finished ← core.result.Result.is_ok r2
+                  let self5 ←
+                    rules.Http1.finish_sending coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                      fieldsHeadInst
+                      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                      {
+                        self4
+                          with
+                          encoder := e2,
+                          write :=
+                            (Write.Body
+                              {
+                                w
+                                  with
+                                  left := (some i2),
+                                  waiting := none,
+                                  sent := true
+                              }),
+                          overrun := (self4.overrun || (¬ finished))
+                      }
+                      { w with left := (some i2), waiting := none, sent := true
+                      }
+                  ok (true, self5)
+                else
+                  ok (true,
+                    {
+                      self4
+                        with
+                        write :=
+                          (Write.Body
+                            {
+                              w
+                                with
+                                left := (some i2),
+                                waiting := none,
+                                sent := true
+                            })
+                    })
+              | core.result.Result.Err _ =>
+                ok (false, { self with encoder := e })
+    else ok (false, self)
   | Write.Ended => ok (false, self)
 
 end fictionet_engine_http1

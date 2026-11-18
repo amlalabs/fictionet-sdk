@@ -5,8 +5,8 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Error
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_fail_body
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,6 +43,12 @@ def rules.Http1.body_eof
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self rd
       Error.Incomplete 400#u16
-  ok { self1 with read := Read.Ended, peer_ended := true }
+  ok
+    {
+      self1
+        with
+        read := Read.Ended,
+        connection := { self1.connection with peer_ended := true }
+    }
 
 end fictionet_engine_http1

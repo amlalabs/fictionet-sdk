@@ -5,9 +5,9 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Sending
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.SendClose
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
 public import FictionetEngineHttp1.Groups.rules_Http1_remove_oldest
 public import FictionetEngineHttp1.Groups.rules_Http1_hand_over
@@ -60,8 +60,13 @@ def rules.Http1.client_upgrade
     rules.Http1.hand_over coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst
-      { self2 with read := Read.Paused, write := w, stop_requests := true }
-      { number := self.first, tunnel := false }
+      {
+        self2
+          with
+          read := Read.Paused,
+          write := w,
+          requests := { self2.requests with stop_requests := true }
+      } { number := self.first, tunnel := false }
   else
     ok
       {
@@ -69,8 +74,8 @@ def rules.Http1.client_upgrade
           with
           read := Read.Paused,
           write := w,
-          stop_requests := true,
-          pending_handoff := (some { number := self.first, tunnel := false })
+          pending_handoff := (some { number := self.first, tunnel := false }),
+          requests := { self2.requests with stop_requests := true }
       }
 
 end fictionet_engine_http1

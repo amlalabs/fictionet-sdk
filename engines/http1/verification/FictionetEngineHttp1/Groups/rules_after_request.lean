@@ -6,8 +6,8 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
 public import FictionetEngineHttp1.Groups.rules_Http1_clear_pending_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_holds
@@ -56,7 +56,7 @@ def rules.Http1.finish_receive
       corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self rd.row
       rd.number
-  let (r, t, b) ←
+  let (r, t, rc, rh, rb) ←
     if self.server
     then
       do
@@ -77,34 +77,45 @@ def rules.Http1.finish_receive
                     {
                       exchange.info
                         with
-                        received := true, continue_due := false
+                        received := true,
+                        expect :=
+                          { exchange.info.expect with continue_due := false }
                     }
               }))
         else ok self.exchanges
-      let r1 ←
-        if self.stop_requests
-        then ok Read.Discard
+      let (r1, rb1) ←
+        if self.requests.stop_requests
+        then ok (Read.Discard, rd.after)
         else
-          if rd.connect && (¬ pending)
-          then ok Read.Head
-          else rules.after_request rd.close rd.connect
-      ok (r1, t1, self.last_complete_closed)
+          do
+          let r2 ←
+            if rd.after.connect
+            then
+              if pending
+              then rules.after_request rd.close rd.after.connect
+              else ok Read.Head
+            else rules.after_request rd.close rd.after.connect
+          ok (r2, rd.after)
+      ok (r1, t1, self.requests, self.history, rb1)
     else
       do
-      let r1 ← if rd.close_after
+      let r1 ← if rd.after.close_after
                  then ok Read.Ended
                  else ok Read.Head
-      ok (r1, self.exchanges, rd.explicit)
+      ok (r1, self.exchanges, self.requests,
+        { self.history with last_complete_closed := rd.after.explicit },
+        rd.after)
   let self1 ←
     if rd.discard
-    then ok { self with read := r, exchanges := t, last_complete_closed := b }
+    then
+      ok { self with read := r, exchanges := t, requests := rc, history := rh }
     else
       rules.Http1.emit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst
-        { self with read := r, exchanges := t, last_complete_closed := b }
+        { self with read := r, exchanges := t, requests := rc, history := rh }
         (Event.EndMessage rd.number trailers)
-  if (¬ self1.server) && rd.close_after
+  if (¬ self1.server) && rb.close_after
   then
     rules.Http1.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst

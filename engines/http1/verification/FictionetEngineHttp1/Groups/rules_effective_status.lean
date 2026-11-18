@@ -7,10 +7,10 @@ public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Error
 public import FictionetEngineHttp1.Groups.Refusal
-public import FictionetEngineHttp1.Groups.Work
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Sending
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.RequestTraits
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.SendClose
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
 public import FictionetEngineHttp1.Groups.rules_Http1_clear_pending_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_active
@@ -38,22 +38,36 @@ namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::effective_status]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.effective_status (status : Std.U16) : Result Std.U16 := do
-  if (status < 100#u16) || (status > 599#u16)
+  if status < 100#u16
   then ok 500#u16
   else
-    let «class» ← status / 100#u16
-    let rest ← status % 100#u16
-    let most ←
-      match «class» with
-      | 1#uscalar => ok 1#u16
-      | 2#uscalar => ok 6#u16
-      | 3#uscalar => ok 8#u16
-      | 4#uscalar => ok 18#u16
-      | _ => ok 5#u16
-    if (rest <= most) || ((«class» = 4#u16) && (((rest = 21#u16) || (rest =
-      22#u16)) || (rest = 26#u16)))
-    then ok status
-    else «class» * 100#u16
+    if status > 599#u16
+    then ok 500#u16
+    else
+      let «class» ← status / 100#u16
+      let rest ← status % 100#u16
+      let most ←
+        match «class» with
+        | 1#uscalar => ok 1#u16
+        | 2#uscalar => ok 6#u16
+        | 3#uscalar => ok 8#u16
+        | 4#uscalar => ok 18#u16
+        | _ => ok 5#u16
+      let known ←
+        if rest <= most
+        then ok true
+        else
+          if «class» = 4#u16
+          then
+            match rest with
+            | 21#uscalar => ok true
+            | 22#uscalar => ok true
+            | 26#uscalar => ok true
+            | _ => ok false
+          else ok false
+      if known
+      then ok status
+      else «class» * 100#u16
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::client_final]:
     Source: 'engines/http1/src/rules.rs' -/
@@ -89,10 +103,26 @@ def rules.Http1.client_final
       {
         self1
           with
-          recovery_gate := false,
-          stop_requests :=
-            (self1.stop_requests || ((exchange.close || closes) || to_close)),
-          peer11 := (self1.peer11 || modern)
+          connection :=
+            {
+              self1.connection
+                with
+                peer11 := (self1.connection.peer11 || modern)
+            },
+          requests :=
+            {
+              self1.requests
+                with
+                stop_requests :=
+                  (self1.requests.stop_requests
+                    ||
+                    ((exchange.close
+                    ||
+                    closes)
+                    ||
+                    to_close)),
+                recovery_gate := false
+            }
       }
   let self3 ←
     if (exchange.close || closes) || to_close
@@ -108,7 +138,7 @@ def rules.Http1.client_final
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
       (Event.ResponseHead self.first status i)
   let self5 ←
-    if (status = 417#u16) && exchange.expects
+    if (status = 417#u16) && exchange.expect.expects
     then
       rules.Http1.emit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
@@ -125,11 +155,14 @@ def rules.Http1.client_final
         number := self.first,
         row := 0#usize,
         close := false,
-        connect := false,
-        close_after := ((exchange.close || closes) || to_close),
         to_close,
         discard := false,
-        explicit
+        after :=
+          {
+            connect := false,
+            close_after := ((exchange.close || closes) || to_close),
+            explicit
+          }
       } 0#usize
   else
     ok
@@ -142,11 +175,14 @@ def rules.Http1.client_final
                 number := self.first,
                 row := 0#usize,
                 close := false,
-                connect := false,
-                close_after := ((exchange.close || closes) || to_close),
                 to_close,
                 discard := false,
-                explicit
+                after :=
+                  {
+                    connect := false,
+                    close_after := ((exchange.close || closes) || to_close),
+                    explicit
+                  }
               })
       }
 
@@ -192,8 +228,18 @@ def rules.Http1.client_interim
       {
         self2
           with
-          stop_requests := (self2.stop_requests || close),
-          peer11 := (self2.peer11 || modern)
+          connection :=
+            {
+              self2.connection
+                with
+                peer11 := (self2.connection.peer11 || modern)
+            },
+          requests :=
+            {
+              self2.requests
+                with
+                stop_requests := (self2.requests.stop_requests || close)
+            }
       } (Event.Interim self.first status i)
   if faulty || close
   then
@@ -201,8 +247,11 @@ def rules.Http1.client_interim
       rules.Http1.emit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst
-        { self3 with last_complete_closed := close } (Event.Error self.first
-        Error.Incomplete)
+        {
+          self3
+            with
+            history := { self3.history with last_complete_closed := close }
+        } (Event.Error self.first Error.Incomplete)
     rules.Http1.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self4

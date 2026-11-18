@@ -6,10 +6,10 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Sending
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Wire
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
 public import FictionetEngineHttp1.Groups.rules_Http1_send
 @[expose] public section
@@ -95,27 +95,40 @@ def rules.Http1.close
         | Read.Ended => ok (Read.Ended, false)
       let b1 := core.option.Option.is_some self2.abandoned
       let «from» ←
-        if (b || b1) && (self2.first != 0#u64)
-        then self2.first - 1#u64
+        if b || b1
+        then
+          if self2.first != 0#u64
+          then self2.first - 1#u64
+          else ok self2.first
         else ok self2.first
       let i ← lift (UScalar.cast .U64 self2.pending)
       let i1 ← lift (core.num.U64.wrapping_add self2.first i)
+      let b2 ←
+        if self2.history.pipelined
+        then ok (¬ self2.history.last_complete_closed)
+        else ok false
       rules.Http1.emit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst
-        { self2 with read := r } (Event.Recovery «from» i1 self2.pipelined
-        (self2.pipelined && (¬ self2.last_complete_closed))
-        self2.last_complete_closed)
+        { self2 with read := r } (Event.Recovery «from» i1
+        self2.history.pipelined b2 self2.history.last_complete_closed)
   let self2 ←
     rules.Http1.clear_pending coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst
-      { self1 with read := Read.Ended, write := Write.Ended, live := false }
+      {
+        self1
+          with
+          read := Read.Ended,
+          write := Write.Ended,
+          connection := { self1.connection with live := false }
+      }
   let self3 ←
     rules.Http1.send coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst
-      { self2 with stop_requests := true } Wire.Close
+      { self2 with requests := { self2.requests with stop_requests := true } }
+      Wire.Close
   rules.Http1.emit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst self3 Event.Closed

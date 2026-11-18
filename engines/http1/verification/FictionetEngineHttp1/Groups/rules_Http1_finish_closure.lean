@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Sending
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.SendClose
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_clear_pending_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,7 +42,7 @@ def rules.Http1.finish_closure
     | Write.Ready => ok (Write.Ready, false)
     | Write.Body _ => ok (self.write, false)
     | Write.Ended => ok (Write.Ended, true)
-  if self.peer_ended && b
+  if self.connection.peer_ended && b
   then
     rules.Http1.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst

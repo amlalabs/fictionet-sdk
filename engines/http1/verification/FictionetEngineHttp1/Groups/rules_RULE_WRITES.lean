@@ -10,11 +10,11 @@ public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.RequestFacts
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Sending
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.Below
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_READ_WRITES
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,8 +34,49 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::RULE_WRITES]
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'engines/http1/src/rules.rs'
+    Visibility: public -/
 @[global_simps, irreducible] def rules.RULE_WRITES : Std.Usize := 4#usize
+
+/-- [fictionet_engine_http1::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::fits]:
+    Source: 'engines/http1/src/lib.rs' -/
+def Http1.fits
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} (HEAD : Std.Usize) (LINES
+  : Std.Usize) (PENDING : Std.Usize) (USER : Std.Usize) (WIRE : Std.Usize)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (config : Config) :
+  Result Bool
+  := do
+  if PENDING < 1#usize
+  then ok false
+  else
+    if USER < 6#usize
+    then ok false
+    else
+      let i ← rules.RULE_WRITES + rules.READ_WRITES
+      if WIRE < i
+      then ok false
+      else
+        let i1 ← USER - 5#usize
+        if i1 < PENDING
+        then ok false
+        else
+          if config.stream_segment < 1#usize
+          then ok false
+          else
+            if config.user_octets < 1#usize
+            then ok false
+            else
+              if config.piece < 1#usize
+              then ok false
+              else
+                if config.transport_octets < config.piece
+                then ok false
+                else ok true
 
 /-- [fictionet_engine_http1::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::new]:
     Source: 'engines/http1/src/lib.rs'
@@ -51,83 +92,75 @@ def Http1.new
   (config : Config) (server : Bool) (knowledge : K) (clock : C) :
   Result (Option (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
-  let i ← rules.RULE_WRITES + rules.READ_WRITES
-  if ((PENDING < 1#usize) || (USER < 6#usize)) || (WIRE < i)
-  then ok none
-  else
-    let i1 ← USER - 5#usize
-    if i1 < PENDING
-    then ok none
-    else
-      if (((config.stream_segment < 1#usize) || (config.user_octets < 1#usize))
-        || (config.piece < 1#usize)) || (config.transport_octets <
-        config.piece)
-      then ok none
+  let b ←
+    Http1.fits HEAD LINES PENDING USER WIRE coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst config
+  if b
+  then
+    let decoder ←
+      if server
+      then
+        fictionet_proto_http1.http1.decoder.Decoder.impl.server HEAD LINES
+          config.decoder
       else
-        let decoder ←
-          if server
-          then
-            fictionet_proto_http1.http1.decoder.Decoder.impl.server HEAD LINES
-              config.decoder
-          else
-            fictionet_proto_http1.http1.decoder.Decoder.client HEAD LINES
-              config.decoder
-        match decoder with
-        | none => ok none
-        | some decoder1 =>
-          let e ←
-            fictionet_proto_http1.http1.encoder.Encoder.new LINES
-              fictionet_proto_http1http1sendKnowledgeInst knowledge
-          let t ← fictionet_core.table.Table.new Std.U64 (Exchange H) PENDING
-          let q ← fictionet_core.queue.Queue.new (Wire B) WIRE
-          let q1 ← fictionet_core.queue.Queue.new (Event B) USER
-          let a := Array.repeat LINES 0#usize
-          ok (some
+        fictionet_proto_http1.http1.decoder.Decoder.client HEAD LINES
+          config.decoder
+    match decoder with
+    | none => ok none
+    | some decoder1 =>
+      let e ←
+        fictionet_proto_http1.http1.encoder.Encoder.new LINES
+          fictionet_proto_http1http1sendKnowledgeInst knowledge
+      let t ← fictionet_core.table.Table.new Std.U64 (Exchange H) PENDING
+      let q ← fictionet_core.queue.Queue.new (Wire B) WIRE
+      let q1 ← fictionet_core.queue.Queue.new (Event B) USER
+      let a := Array.repeat LINES 0#usize
+      ok (some
+        {
+          config,
+          clock,
+          server,
+          decoder := decoder1,
+          encoder := e,
+          read := Read.Head,
+          write := Write.Ready,
+          exchanges := t,
+          pending := 0#usize,
+          oldest := 0#usize,
+          first := 0#u64,
+          next_number := 0#u64,
+          errors := 0#usize,
+          unrepeatable := 0#usize,
+          process_limit := none,
+          handed := false,
+          pending_handoff := none,
+          now := 0#u64,
+          last_activity := 0#u64,
+          wire := q,
+          front := none,
+          wire_octets := 0#usize,
+          user := q1,
+          user_octets := 0#usize,
+          parked := 0#usize,
+          abandoned := none,
+          segment := none,
+          carry := none,
+          head_at := 0#usize,
+          field_rows := a,
+          visible_fields := none,
+          below := Below.Open,
+          overrun := false,
+          connection := { live := true, peer_ended := false, peer11 := false },
+          reading := { started := false, again := false, settled := false },
+          requests :=
             {
-              config,
-              clock,
-              server,
-              decoder := decoder1,
-              encoder := e,
-              read := Read.Head,
-              write := Write.Ready,
-              exchanges := t,
-              pending := 0#usize,
-              oldest := 0#usize,
-              first := 0#u64,
-              recovery_gate := config.failed_pipeline,
-              next_number := 0#u64,
-              errors := 0#usize,
-              unrepeatable := 0#usize,
               stop_requests := false,
-              process_limit := none,
               stop_processing := false,
-              peer11 := false,
-              peer_ended := false,
-              live := true,
-              handed := false,
-              pending_handoff := none,
-              now := 0#u64,
-              last_activity := 0#u64,
-              wire := q,
-              front := none,
-              wire_octets := 0#usize,
-              user := q1,
-              user_octets := 0#usize,
-              parked := 0#usize,
-              abandoned := none,
-              last_complete_closed := false,
-              pipelined := false,
-              segment := none,
-              carry := none,
-              started := false,
-              again := false,
-              head_at := 0#usize,
-              field_rows := a,
-              visible_fields := none,
-              below := Below.Open,
-              settled := false,
-              overrun := false
-            })
+              recovery_gate := config.failed_pipeline
+            },
+          history := { last_complete_closed := false, pipelined := false }
+        })
+  else ok none
 
 end fictionet_engine_http1

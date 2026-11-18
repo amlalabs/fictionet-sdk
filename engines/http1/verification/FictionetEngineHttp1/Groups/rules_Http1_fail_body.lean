@@ -7,8 +7,8 @@ public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Error
 public import FictionetEngineHttp1.Groups.Refusal
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
 public import FictionetEngineHttp1.Groups.rules_Http1_clear_pending_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_holds
@@ -75,8 +75,10 @@ def rules.Http1.fail_body
                           exchange.info
                             with
                             close := true,
-                            continue_due := false,
-                            error := (some (reason, status))
+                            error := (some (reason, status)),
+                            expect :=
+                              { exchange.info.expect with continue_due := false
+                              }
                         }
                   }))
               else
@@ -88,7 +90,10 @@ def rules.Http1.fail_body
                         {
                           exchange.info
                             with
-                            close := true, continue_due := false
+                            close := true,
+                            expect :=
+                              { exchange.info.expect with continue_due := false
+                              }
                         }
                   }))
             ok (t2, b1)
@@ -106,7 +111,7 @@ def rules.Http1.fail_body
           read := Read.Discard,
           exchanges := t,
           errors := i,
-          stop_requests := true
+          requests := { self.requests with stop_requests := true }
       } (Event.Error rd.number reason)
   else
     let b ←
@@ -164,6 +169,7 @@ def rules.Http1.close_body_broken
   rules.Http1.fail_body coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst
-    { self with peer_ended := true } rd Error.Incomplete 400#u16
+    { self with connection := { self.connection with peer_ended := true } } rd
+    Error.Incomplete 400#u16
 
 end fictionet_engine_http1

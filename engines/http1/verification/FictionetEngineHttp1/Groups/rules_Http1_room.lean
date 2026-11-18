@@ -5,7 +5,7 @@ public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,11 +39,16 @@ def rules.Http1.room
   := do
   let held ← fictionet_core.queue.Queue.impl.len self.user
   let queued ← fictionet_core.queue.Queue.impl.len self.wire
-  if (held > USER) || (queued > WIRE)
+  if held > USER
   then ok false
   else
-    let i ← USER - held
-    let i1 ← WIRE - queued
-    ok ((i >= user) && (i1 >= wire))
+    if queued > WIRE
+    then ok false
+    else
+      let i ← USER - held
+      if i >= user
+      then let i1 ← WIRE - queued
+           ok (i1 >= wire)
+      else ok false
 
 end fictionet_engine_http1
