@@ -318,7 +318,7 @@ theorem step_kex {c : Config} {s t : State} {i : Input} (step : EngineStep c s i
   case closeAfterExit => exact (svc_closeChannel _ _).kex h
   case read => exact (svc_readData _ _ _).kex h
   case programExit => exact (svc_reportExit _ _ _).kex h
-  case splitData bytes n tail kind _ _ head _ =>
+  case splitData bytes n tail kind _ _ _ head _ =>
     obtain ⟨hk, hr, hw, hf, hs⟩ := h
     rw [head] at hs
     refine ⟨hk, hr, hw, hf, ?_⟩
