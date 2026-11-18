@@ -3,8 +3,8 @@
 Branch `rebuild/engine-mptcp`, worktree `engine-mptcp`. Main
 `017a3e635c` was merged as `77106773bc` and main `3b1fbe3413`
 as `c1b934cade`. Main `efc79a8126` was merged as `50f3fd3e05`.
-The current base includes main `5d3e2f1069` and its shared checksum
-optimization.
+Main `5d3e2f1069` was merged as `2243c9bd26`, bringing in the shared
+checksum optimization.
 The MPTCP spec branch `rebuild/deepfix-mptcp` is still at ancestor
 `ebdcb0ec0c`.
 
@@ -278,12 +278,25 @@ Clippy passed with `--no-deps -- -D warnings`. Dependency linting fails
 on existing core warnings. Codec test linting with `--no-deps` fails on
 two redundant closures in the shared `codec/tests/drive/mod.rs`.
 The refreshed engine translation and both codec translations passed
-the Aeneas freshness check. The default MPTCP Lean build passed with
-`--wfail`. The ingress theorems and witnesses depend only on Lean's
-foundational axioms.
+the Aeneas freshness check. The DSS and subflow targets passed with
+`--wfail` on main `5d3e2f1069`. The translated ingress, DSS and subflow
+witnesses depend only on Lean's foundational axioms. The full MPTCP
+build passed with `--wfail` in 5,155 jobs using the pinned per-worktree
+Aeneas checkout. The first full build used an isolated, source-identical
+copy to work around mixed compiler artifacts and concurrent writes in
+the shared cache.
+[Full Lean build log](../engine-mptcp-target/tmp/subflow-full-pinned.log)
 
-The current verification gate passed for `engines/mptcp/verification`.
-The record names this worktree and records the ingress changes. It reports
+The package gate passed on `2243c9bd26` with `cand6j-env.sh` and the
+lane's target directory. The record names the `engine-mptcp` worktree.
+The gate checked 1,691 theorems. Zero depend on translation axioms, and
+the engine translation contains zero declarations without bodies. The
+local ignored Lake manifest points to the pinned per-worktree Aeneas
+checkout selected by `cand6j-env.sh`.
+[Verification record](../engine-mptcp-target/verify-runs/1795021029611196152.json)
+
+The gate passed after the ingress change for `engines/mptcp/verification`.
+The record names this worktree and records those changes. It reports
 zero engine translation axioms and zero dependent theorems.
 [Ingress gate record](../engine-mptcp-target/verify-runs/1795013491304002837.json)
 
