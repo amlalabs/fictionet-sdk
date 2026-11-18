@@ -3,8 +3,8 @@ open Lake DSL
 
 require protoQuicSpec from "../../../protocols/quic/verification/spec"
 require protoTlsSpec from "../../../protocols/tls/verification/spec"
-require sharedRttSpec from "../../../core/verification/rtt-spec"
 require tlsSpec from "../../tls/verification"
+require sharedRttSpec from "../../../core/verification/rtt-spec"
 
 package quicConnectionProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -21,6 +21,9 @@ package quicConnectionProofs where
 -- (engines/tls/verification/TlsQuicInterface.lean) and their agreement.
 @[default_target] lean_lib QuicTlsFit
 
+-- RFC 9001 section 4.1.3: runs that receive and deliver a real CRYPTO message.
+@[default_target] lean_lib QuicTlsFitReceive
+
 -- RFC 9001 section 5: packet protection as named contracts, composed with
 -- packet number encoding and core's serial decoder.
 @[default_target] lean_lib QuicProtection
@@ -33,12 +36,6 @@ package quicConnectionProofs where
 -- bridge to the shared checked decoder. Nothing imports it.
 @[default_target] lean_lib QuicConnSerialEquivalence
 
--- The RTT state, initial RTT and PTO period as they were before they used
--- the shared RttSpec.Quic, their equivalence with it, and the bridges from the
--- shared estimator update and key-discard reset to the engine's own relations.
--- Nothing imports it.
-@[default_target] lean_lib QuicConnRttEquivalence
-
 -- Spec done check 1: the whole-connection memory bound.
 @[default_target] lean_lib QuicConnBound
 
@@ -47,3 +44,9 @@ package quicConnectionProofs where
 
 -- The bound admits ordinary traffic.
 @[default_target] lean_lib QuicConnBoundExample
+
+-- The RTT state, initial RTT and PTO period as they were before they used
+-- the shared RttSpec.Quic, their equivalence with it, and the bridges from the
+-- shared estimator update and key-discard reset to the engine's own relations.
+-- Nothing imports it.
+@[default_target] lean_lib QuicConnRttEquivalence
