@@ -34,6 +34,10 @@ protocols/json/verification/spec JsonProtoSpec.scan_string_loop_eq_reference
 protocols/json/verification/spec JsonProtoSpec.scan_string_spec
 protocols/json/verification/spec JsonProtoSpec.scan_string_iff
 protocols/json/verification/spec JsonProtoSpec.Runtime.child_stages
+protocols/json/verification/spec JsonProtoSpec.StringSimd.first_special_spec
+protocols/json/verification/spec JsonProtoSpec.StringSimd.vector_plain_prefix_spec
+protocols/json/verification/spec JsonProtoSpec.reference_advance_plain
+protocols/json/verification/spec JsonProtoSpec.scan_plain_run_eq_loop
 codec/verification CodecInputProofs.pull_refines
 codec/verification/meaning CodecMeaning.Work.chunk_refines
 codec/verification/prelude Wire.beNat_append
