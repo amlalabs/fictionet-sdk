@@ -472,4 +472,465 @@ theorem poll_wf (t : Tcb) (c : Choice) (wf : t.Wf) : (poll t c).1.Wf := by
   simp only [h8, ↓reduceIte]
   exact wf
 
+
+/-! ## The receive path -/
+
+theorem readable_finStates (s : State) (rd : readable s = true) :
+    ∀ s' ∈ finStates s, beforeEstablished s' = false ∧ s' ≠ .synSent := by
+  intro s' mem
+  cases s <;> simp [readable] at rd <;> simp [finStates] at mem <;>
+    rcases mem with rfl | rfl | rfl | rfl <;> simp [beforeEstablished]
+
+theorem textFin_send (q : Tcb) (p : Segment) :
+    (receiveFin (receiveText q p).1 p).1.outstanding = q.outstanding ∧
+      (receiveFin (receiveText q p).1 p).1.sentCapacity = q.sentCapacity ∧
+      (receiveFin (receiveText q p).1 p).1.sndUna = q.sndUna ∧
+      (receiveFin (receiveText q p).1 p).1.sndNext = q.sndNext := by
+  have text : (receiveText q p).1.outstanding = q.outstanding ∧
+      (receiveText q p).1.sentCapacity = q.sentCapacity ∧
+      (receiveText q p).1.sndUna = q.sndUna ∧ (receiveText q p).1.sndNext = q.sndNext := by
+    unfold receiveText
+    repeat' (first | exact ⟨rfl, rfl, rfl, rfl⟩ | split)
+  generalize (receiveText q p).1 = v at text
+  rw [← text.1, ← text.2.1, ← text.2.2.1, ← text.2.2.2]
+  unfold receiveFin takeFin settleFin enterTimeWait
+  dsimp only
+  repeat' (first | exact ⟨rfl, rfl, rfl, rfl⟩ | split)
+
+/-- RFC 9293 section 3.10.7.4, sixth to eighth steps, through the whole
+    invariant. -/
+theorem receiveData_wf (t : Tcb) (p : Segment) (wf : t.Wf) : (receiveData t p).1.Wf := by
+  have window := receiveData_windowWf t p wf.2.2.1
+  have send : (receiveData t p).1.outstanding = t.outstanding ∧
+      (receiveData t p).1.sentCapacity = t.sentCapacity ∧
+      (receiveData t p).1.sndUna = t.sndUna ∧ (receiveData t p).1.sndNext = t.sndNext := by
+    obtain ⟨up, hu⟩ := receiveUrgent_shape t p
+    unfold receiveData
+    dsimp only
+    rw [hu, (textFin_send _ p).1, (textFin_send _ p).2.1, (textFin_send _ p).2.2.1,
+      (textFin_send _ p).2.2.2]
+    repeat' (first | exact ⟨rfl, rfl, rfl, rfl⟩ | split)
+  obtain ⟨⟨cap, len⟩, ⟨una, ends, live⟩, _, phase⟩ := wf
+  refine ⟨⟨?_, ?_⟩, ⟨?_, ?_, ?_⟩, window.1, ?_⟩
+  · rw [send.2.1]; exact cap
+  · rw [send.1, send.2.1]; exact len
+  · rw [send.2.2.1, send.2.2.2]; exact una
+  · rw [send.1, send.2.2.2]; exact ends
+  · rw [send.1, send.2.2.1, send.2.2.2]; exact live
+  by_cases rd : readable t.state = true
+  · have st := readable_finStates t.state rd _ window.2.1
+    exact ⟨fun h => absurd h (by simp [st.1]), fun h => absurd h st.2⟩
+  · have same := window.2.2 (by simpa using rd)
+    unfold Tcb.PhaseWf at *
+    rw [same.1, same.2.1, same.2.2.1, same.2.2.2]
+    exact phase
+
+theorem retainedData_wf (t : Tcb) (ack : Int) (u : Tcb) (wf : u.Wf) :
+    (retainedData t ack u).1.Wf := by
+  unfold retainedData
+  split
+  · split
+    · exact wf
+    · exact receiveData_wf _ _ wf
+  · exact wf
+
+/-- A new state for the connection that is after the handshake, or not
+    SYN-SENT, keeps everything else. -/
+theorem state_wf (t : Tcb) (s : State) (wf : t.Wf)
+    (phase : beforeEstablished s = true → t.ready = [] ∧ t.held = [])
+    (notSynSent : s = .synSent → t.rcvNext = 0) : ({ t with state := s } : Tcb).Wf :=
+  ⟨wf.1, wf.2.1, wf.2.2.1, phase, notSynSent⟩
+
+theorem ackStart_wf (t : Tcb) (c : Choice) (ack : Int) (wf : t.Wf) : (ackStart t c ack).Wf := by
+  have initial : (if t.state = .synReceived then
+      ({ t with state := if t.closeQueued then .finWaitOne else .established } : Tcb) else t).Wf := by
+    split
+    · apply state_wf t _ wf
+      · intro h
+        split at h <;> simp [beforeEstablished] at h
+      · intro h
+        split at h <;> simp at h
+    · exact wf
+  unfold ackStart
+  dsimp only
+  split
+  · exact finishHandshake_wf _ c initial
+  · exact initial
+
+/-- RFC 9293 section 3.10.7.4, fifth to eighth steps for an acceptable ACK. -/
+theorem completeAck_wf (t : Tcb) (c : Choice) (p : Segment) (ack : Int) (wf : t.Wf) :
+    (completeAck t c p ack).1.Wf := by
+  unfold completeAck
+  dsimp only
+  apply acknowledge_wf
+  apply receiveData_wf
+  apply retainedData_wf
+  apply receiveAck_wf
+  split
+  · exact ackStart_wf t c ack wf
+  · exact ackStart_wf t c ack wf
+
+theorem receiveAccepted_wf (t : Tcb) (c : Choice) (p : Segment) (wf : t.Wf) :
+    (receiveAccepted t c p).1.Wf := by
+  unfold receiveAccepted
+  split
+  · exact wf
+  · split
+    · exact wf
+    · exact wf
+    · exact completeAck_wf t c p _ wf
+
+theorem receiveReset_wf (t : Tcb) (wf : t.Wf) : (receiveReset t).1.Wf := by
+  unfold receiveReset
+  split
+  · rename_i h
+    exact returnToListen_wf t wf (wf.2.2.2.1 (by simp [h.1, beforeEstablished])).1
+  · split
+    · exact flush_wf t .closed wf (by simp)
+    · split
+      · exact flush_wf t .closed wf (by simp)
+      · split
+        · exact flush_wf t .closed wf (by simp)
+        · exact flush_wf t .closed wf (by simp)
+
+/-- RFC 9293 section 3.10.7.4: every synchronized state's arrival path. -/
+theorem receiveSynchronized_wf (t : Tcb) (c : Choice) (p : Segment) (ce : Bool) (wf : t.Wf) :
+    (receiveSynchronized t c p ce).1.Wf := by
+  unfold receiveSynchronized
+  split
+  · exact wf
+  split
+  · exact wf
+  split
+  · split
+    · exact receiveReset_wf t wf
+    · split
+      · exact challenge_wf t wf
+      · exact wf
+  split
+  · exact challenge_wf t wf
+  rename_i notChallenged
+  split
+  · exact enterTimeWait_wf _ (updateRecent_wf t p wf)
+  split
+  · exact wf
+  split
+  · rename_i inWin
+    have st : t.state = .synReceived := by
+      by_contra other
+      exact notChallenged ⟨inWin.1, fun h => other h.1⟩
+    exact returnToListen_wf t wf (wf.2.2.2.1 (by simp [st, beforeEstablished])).1
+  · dsimp only
+    split
+    · exact receiveAccepted_wf _ c _ (updateRecent_wf t p wf)
+    · exact receiveAccepted_wf _ c _ (updateRecent_wf t p wf)
+
+/-- The receive window from `negotiate` fits the buffer and the shift. -/
+theorem negotiate_bounds (t : Tcb) (c : Choice) (p : Segment) :
+    (negotiate t c p).receiveScale ≤ 14 ∧ (negotiate t c p).rcvWindow ≤ t.receiveCapacity ∧
+      (negotiate t c p).rcvWindow ≤ largestWindow := by
+  unfold negotiate
+  dsimp only
+  have pow : ∀ k, k ≤ 14 → 65535 * 2 ^ k ≤ largestWindow := fun k h =>
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) h)
+  refine ⟨by split <;> omega, by split <;> omega, ?_⟩
+  split
+  · exact Nat.zero_le _
+  · refine le_trans (min_le_right _ _) (pow _ ?_)
+    split <;> omega
+
+/-- A connection that starts receiving afresh: nothing ready or held, and
+    the window and largest right edge inside the buffer and the shift. -/
+theorem freshWindow_wf (y : Tcb) (ready : y.ready = []) (held : y.held = [])
+    (scale : y.receiveScale ≤ 14) (wcap : y.rcvWindow ≤ y.receiveCapacity)
+    (wlarge : y.rcvWindow ≤ largestWindow)
+    (rcap : (y.maxRcvRight - y.rcvNext).toNat ≤ y.receiveCapacity)
+    (rlarge : (y.maxRcvRight - y.rcvNext).toNat ≤ largestWindow)
+    (syn : y.state = .synSent → y.rcvNext = 0) : y.WindowWf ∧ y.PhaseWf := by
+  refine ⟨⟨scale, ?_, ?_, ?_⟩, fun _ => ⟨ready, held⟩, syn⟩
+  · unfold honoredWindow
+    omega
+  · unfold Tcb.WindowFits honoredWindow
+    rw [ready, List.length_nil]
+    omega
+  · unfold Tcb.HeldWf
+    rw [held]
+    exact ⟨List.nodup_nil, by simp, by simp⟩
+
+/-- RFC 9293 sections 3.10.1 and 3.10.7.2: the SYN or SYN,ACK starts the
+    retransmission queue and the receive window afresh. -/
+theorem startSyn_wf (t : Tcb) (iss : Int) (passive : Bool) (ready : t.ready = [])
+    (held : t.held = []) (scale : t.receiveScale ≤ 14) (wcap : t.rcvWindow ≤ t.receiveCapacity)
+    (wlarge : t.rcvWindow ≤ largestWindow) (cap : 0 < t.sentCapacity) :
+    (startSyn t iss passive).1.Wf := by
+  have pow : ∀ k, k ≤ 14 → 65535 * 2 ^ k ≤ largestWindow := fun k h =>
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) h)
+  unfold startSyn
+  dsimp only
+  have fresh := freshWindow_wf ({ t with
+    state := if passive then .synReceived else .synSent, passive,
+    rcvWindow := if t.holdWindow then 0 else if passive then t.rcvWindow
+      else min t.receiveCapacity (65535 * 2 ^ (if t.scaleEnabled then min 14 t.offeredScale else 0)),
+    receiveScale := if passive then t.receiveScale else 0,
+    maxRcvRight := if passive then t.rcvNext else 0,
+    rcvNext := if passive then t.rcvNext else 0 } : Tcb) ready held
+    (by dsimp only; split <;> omega)
+    (by dsimp only; split; · exact Nat.zero_le _
+        split; · exact wcap
+        exact min_le_left _ _)
+    (by dsimp only; split; · exact Nat.zero_le _
+        split; · exact wlarge
+        exact le_trans (min_le_right _ _) (pow _ (by split <;> omega)))
+    (by dsimp only; split <;> simp)
+    (by dsimp only; split <;> simp)
+    (by dsimp only; split <;> simp)
+  refine ⟨⟨cap, by simp; omega⟩, ⟨by dsimp only; omega, fun s mem => ?_, fun _ => by dsimp only; omega⟩,
+    fresh.1, fresh.2⟩
+  simp only [List.mem_singleton] at mem
+  subst mem
+  simp [Sent.length]
+
+/-- RFC 9293 section 3.10.7.3: a SYN in SYN-SENT moves RCV.NXT past it. In
+    SYN-SENT RCV.NXT is zero, so the largest right edge already announced
+    lies no further from the new RCV.NXT than it did from zero. -/
+theorem synSentSyn_window (t : Tcb) (c : Choice) (p : Segment) (wf : t.Wf)
+    (state : t.state = .synSent) (s : State) (notSynSent : s ≠ .synSent) :
+    ({ (negotiate t c p) with
+        rcvNext := (p.seq.toNat : Int) + 1, sndWindow := p.window, maxWindow := p.window,
+        sndWl1 := p.seq.toNat, retainedSyn := some p, state := s } : Tcb).WindowWf ∧
+    ({ (negotiate t c p) with
+        rcvNext := (p.seq.toNat : Int) + 1, sndWindow := p.window, maxWindow := p.window,
+        sndWl1 := p.seq.toNat, retainedSyn := some p, state := s } : Tcb).PhaseWf := by
+  obtain ⟨_, _, ⟨_, largest, fits, _⟩, phase⟩ := wf
+  have empty := phase.1 (by simp [state, beforeEstablished])
+  have zero := phase.2 state
+  have bounds := negotiate_bounds t c p
+  unfold Tcb.WindowFits at fits
+  unfold honoredWindow at fits largest
+  rw [empty.1, zero, List.length_nil] at fits
+  rw [zero] at largest
+  refine freshWindow_wf _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · exact empty.1
+  · exact empty.2
+  · exact bounds.1
+  · exact bounds.2.1
+  · exact bounds.2.2
+  · dsimp only [negotiate]
+    omega
+  · dsimp only [negotiate]
+    omega
+  · intro h
+    exact absurd h notSynSent
+
+/-- RFC 9293 sections 3.10.7.1 to 3.10.7.4: every arrival path. -/
+theorem receiveSegment_wf (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool)
+    (wf : t.Wf) : (receiveSegment t c p iss ce).1.Wf := by
+  unfold receiveSegment
+  split
+  · split
+    · have flushed := flush_wf t .listen wf (by simp)
+      have bounds := negotiate_bounds (flush t .listen) c p
+      exact startSyn_wf _ iss true rfl rfl bounds.1 bounds.2.1 bounds.2.2 wf.1.1
+    · exact wf
+  split
+  · exact wf
+  · exact wf
+  · rename_i state
+    dsimp only
+    split
+    · exact wf
+    split
+    · exact wf
+    split
+    · have empty := wf.2.2.2.1 (by simp [state, beforeEstablished])
+      have bounds := negotiate_bounds t c p
+      exact startSyn_wf _ iss true empty.1 empty.2 bounds.1 bounds.2.1 bounds.2.2 wf.1.1
+    · exact wf
+  · rename_i state
+    dsimp only
+    split
+    · exact wf
+    rename_i notBad
+    split
+    · split
+      · exact flush_wf t .closed wf (by simp)
+      · exact wf
+    split
+    · split
+      · apply retransmitHead_wf
+        have window := synSentSyn_window t c p wf state .synReceived (by simp)
+        exact ⟨wf.1, wf.2.1, window.1, window.2⟩
+      · rename_i a ha
+        split
+        · rename_i advance
+          apply receiveData_wf
+          apply finishHandshake_wf
+          rw [(takeTimestampSample_shape _ p a).choose_spec.choose_spec]
+          have below : a ≤ t.sndNext := by
+            simp only [ha, Option.any_some, decide_eq_true_eq, not_or] at notBad
+            omega
+          have window := synSentSyn_window t c p wf state
+            (if t.closeQueued then .finWaitOne else .established) (by split <;> simp)
+          obtain ⟨⟨cap, len⟩, ⟨una, ends, live⟩, _, _⟩ := wf
+          refine ⟨⟨cap, ?_⟩, ⟨?_, fun x mem => ?_, fun ne => ?_⟩, window.1, window.2⟩
+          · dsimp only [negotiate]
+            exact le_trans (List.length_filter_le _ _) len
+          · dsimp only [negotiate]
+            omega
+          · dsimp only [negotiate] at mem ⊢
+            exact ends x (List.mem_of_mem_filter mem)
+          · dsimp only [negotiate] at ne ⊢
+            obtain ⟨x, mem⟩ := List.exists_mem_of_ne_nil _ ne
+            have inside := (List.mem_filter.mp mem).2
+            simp only [decide_eq_true_eq] at inside
+            have := ends x (List.mem_of_mem_filter mem)
+            omega
+        · exact wf
+    · exact wf
+  · exact receiveSynchronized_wf t c p ce wf
+
+
+/-! ## Resets, refusals and the remaining events -/
+
+theorem abort_wf (t : Tcb) (wf : t.Wf) : (abort t).1.Wf := by
+  unfold abort reject
+  split <;> first | exact wf | exact flush_wf t .closed wf (by simp)
+
+theorem reject_wf (t : Tcb) (wf : t.Wf) : (reject t).1.Wf :=
+  flush_wf t .closed wf (by simp)
+
+theorem receiveIcmp_wf (t : Tcb) (e : IcmpError) (wf : t.Wf) : (receiveIcmp t e).1.Wf := by
+  unfold receiveIcmp
+  dsimp only
+  repeat' (first | exact wf | exact flush_wf t .closed wf (by simp) | split)
+
+theorem deliver_wf (t : Tcb) (wf : t.Wf) : (deliver t).1.Wf := by
+  have window := deliver_windowWf t wf.2.2.1
+  have send : (deliver t).1.outstanding = t.outstanding ∧
+      (deliver t).1.sentCapacity = t.sentCapacity ∧
+      (deliver t).1.sndUna = t.sndUna ∧ (deliver t).1.sndNext = t.sndNext := by
+    unfold deliver
+    dsimp only
+    repeat' (first | exact ⟨rfl, rfl, rfl, rfl⟩ | split)
+  have shorter := window.2.2.2.2.2
+  obtain ⟨⟨cap, len⟩, ⟨una, ends, live⟩, _, phase⟩ := wf
+  refine ⟨⟨?_, ?_⟩, ⟨?_, ?_, ?_⟩, window.1, ?_, ?_⟩
+  · rw [send.2.1]; exact cap
+  · rw [send.1, send.2.1]; exact len
+  · rw [send.2.2.1, send.2.2.2]; exact una
+  · rw [send.1, send.2.2.2]; exact ends
+  · rw [send.1, send.2.2.1, send.2.2.2]; exact live
+  · intro h
+    rw [window.2.2.2.2.1] at h
+    have empty := phase.1 h
+    refine ⟨?_, by rw [window.2.2.1]; exact empty.2⟩
+    rw [empty.1] at shorter
+    exact List.eq_nil_of_length_eq_zero (Nat.le_zero.mp shorter)
+  · intro h
+    rw [window.2.2.2.2.1] at h
+    rw [window.2.2.2.1]
+    exact phase.2 h
+
+/-! ## Output decoration and the timer bookkeeping -/
+
+/-- RFC 9293 section 3.10.7.4 and RFC 7323 section 2.3: an outgoing ACK
+    carries the current RCV.NXT and a window no larger than RCV.WND. -/
+
+theorem decorate_ack (before w : Tcb) (raw : Segment)
+    (live : (decorate before w raw).rst = false) (a : Seq)
+    (acked : (decorate before w raw).ack = some a) :
+    a = wireSeq w.rcvNext ∧
+      (decorate before w raw).window *
+        2 ^ (if (decorate before w raw).syn then 0 else w.receiveScale) ≤ w.rcvWindow := by
+  unfold decorate at live acked ⊢
+  dsimp only at live acked ⊢
+  by_cases h : (raw.ack.isSome && !raw.rst) = true
+  · simp only [h, ↓reduceIte] at live acked ⊢
+    simp only [Segment.ack, Segment.rst, Segment.window, Segment.syn] at live acked h ⊢
+    simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at h
+    split at acked
+    · simp only [Option.some.injEq] at acked
+      refine ⟨acked.symm, ?_⟩
+      by_cases sy : raw.header.flags.syn = true
+      · simp only [sy, ↓reduceIte]
+        rw [UInt16.toNat_ofNat']
+        simp only [pow_zero, Nat.mul_one]
+        have : min 65535 w.rcvWindow < 65536 := by omega
+        rw [Nat.mod_eq_of_lt this]
+        exact min_le_right _ _
+      · simp only [sy, Bool.false_eq_true, ↓reduceIte]
+        unfold advertised
+        rw [UInt16.toNat_ofNat']
+        have : min 65535 (w.rcvWindow / 2 ^ w.receiveScale) < 65536 := by omega
+        rw [Nat.mod_eq_of_lt this]
+        exact le_trans (Nat.mul_le_mul_right _ (min_le_right _ _)) (Nat.div_mul_le_self _ _)
+    · exact absurd acked (by simp)
+  · simp only [h, Bool.false_eq_true, ↓reduceIte] at live acked ⊢
+    exfalso
+    simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true, not_and] at h
+    simp only [Segment.ack, Segment.rst, Option.isSome] at live acked h
+    split at acked
+    · rename_i flag
+      simp only [flag] at h
+      exact absurd (h rfl) (by simp [live])
+    · exact absurd acked (by simp)
+
+/-- RFC 7323 section 2.4: recording the right edge an ACK announced never
+    moves the honored window, since every ACK announces RCV.NXT and at most
+    RCV.WND (`decorate_ack`). -/
+theorem finishEffects_wf (before t : Tcb) (effects : List Effect) (wf : t.Wf) :
+    (finishEffects before t effects).1.Wf := by
+  unfold finishEffects
+  dsimp only
+  apply foldl_keeps (fun acc : Tcb × List Effect => acc.1.Wf)
+  · intro acc effect wfa
+    cases effect with
+    | segment raw =>
+      dsimp only
+      refine Tcb.Wf.congr wfa rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_
+      have bound : ∀ w : Tcb, w.rcvNext = acc.1.rcvNext → w.rcvWindow = acc.1.rcvWindow →
+          w.receiveScale = acc.1.receiveScale →
+          (decorate before w raw).rst = false → ∀ a, (decorate before w raw).ack = some a →
+          liftSeq acc.1.rcvNext a + ((decorate before w raw).window *
+            2 ^ (if (decorate before w raw).syn then 0 else acc.1.receiveScale) : Nat) ≤
+            acc.1.rcvNext + acc.1.rcvWindow := by
+        intro w hn hw hs live a acked
+        have := decorate_ack before w raw live a acked
+        rw [this.1, hn, (liftSeq_exact _ _).mpr rfl, ← hw, ← hs]
+        have := this.2
+        omega
+      have edge : ∀ w : Tcb, w.rcvNext = acc.1.rcvNext → w.rcvWindow = acc.1.rcvWindow →
+          w.receiveScale = acc.1.receiveScale →
+          honoredWindow { acc.1 with
+            maxRcvRight := if (decorate before w raw).rst then acc.1.maxRcvRight else
+              max acc.1.maxRcvRight
+                (((decorate before w raw).ack.map (liftSeq acc.1.rcvNext)).map (fun a => a +
+                  (((decorate before w raw).window * 2 ^
+                    (if (decorate before w raw).syn then 0 else acc.1.receiveScale) : Nat) : Int))
+                  |>.getD acc.1.maxRcvRight) } = honoredWindow acc.1 := by
+        intro w hn hw hs
+        unfold honoredWindow
+        dsimp only
+        split
+        · rfl
+        · rename_i live
+          simp only [Bool.not_eq_true] at live
+          cases acked : (decorate before w raw).ack with
+          | none => simp
+          | some a =>
+            have := bound w hn hw hs live a acked
+            simp only [Option.map_some, Option.getD_some]
+            omega
+      split
+      · exact edge _ rfl rfl rfl
+      · exact edge _ rfl rfl rfl
+    | _ => exact wfa
+  · exact wf
+
+theorem finalize_wf (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb)
+    (effects : List Effect) (wf : after.Wf) : (finalize before c refresh after effects).1.Wf := by
+  unfold finalize
+  dsimp only
+  exact finishEffects_wf before _ _ wf
+
 end TcpSpec

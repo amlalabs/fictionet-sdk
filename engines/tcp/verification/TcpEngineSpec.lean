@@ -2632,15 +2632,18 @@ inductive EngineStep (src : IssSource) : Engine → Input → Observation → En
       EngineStep src s .drainUser (.user s.userQueue.head?) { s with userQueue := s.userQueue.drop 1 }
 
 /-- RFC 9293 section 3.10: a public execution begins with fresh protocol
-    state and empty output queues. Every later state is produced by the
-    public transition relation, including all intermediate timer work. -/
+    state, empty output queues and no TIME-WAIT incarnation held for reuse
+    (section 3.6 restores one only from an actual earlier connection). Every
+    later state is produced by the public transition relation, including all
+    intermediate timer work. -/
 structure Run (src : IssSource) where
   pathService : PathMtuService
   state : Nat → Engine
   input : Nat → Input
   observation : Nat → Observation
   initial : (∃ config recovery, (state 0).tcb = TcpSpec.initial config recovery) ∧
-    ValidConfig (state 0).tcb ∧ (state 0).ipQueue = [] ∧ (state 0).userQueue = []
+    ValidConfig (state 0).tcb ∧ (state 0).ipQueue = [] ∧ (state 0).userQueue = [] ∧
+    (state 0).previousTimeWait = none
   follows : ∀ n, EngineStep src (state n) (input n) (observation n) (state (n + 1))
 
 /-- RFC 7323 section 5.7: TCP applies every actual discovery result before
