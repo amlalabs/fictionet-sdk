@@ -199,3 +199,6 @@ package tlsSpec where
 
 -- The client Certificate event on real runs.
 @[default_target] lean_lib TlsClientCertificateExample
+
+-- Spec done check 2: sender events by log index, the client policy and the ticket ages of a run.
+@[default_target] lean_lib TlsEventIndex
