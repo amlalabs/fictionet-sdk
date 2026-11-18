@@ -111,6 +111,44 @@ theorem touch_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
     intro c _
     simp only [Function.comp, connView_touch, routeView, h.now]
 
+/-- `Dns::touch` on any engine: only the connections change, and they
+change as the spec's `touch` changes a state that reads them. -/
+theorem touch_any (st : Dns L S A C Q P X) (hc : st.connection_count.val ≤ C.val) (r : Route) :
+    ∃ cs, tick.Dns.touch st r = ok { st with connections := cs } ∧
+      ∀ s : DnsEngine.State, s.now = st.now.val →
+        s.connections = (st.connections.val.take st.connection_count.val).map connView →
+        (DnsEngine.touch s (routeView r)).connections =
+          (cs.val.take st.connection_count.val).map connView := by
+  cases r with
+  | Udp l rm => exact ⟨st.connections, rfl, fun s _ hs => hs⟩
+  | Tcp key =>
+    obtain ⟨cs, run, hcs⟩ := touch_loop_spec key _ st 0#usize hc rfl (by simp)
+    refine ⟨cs, by simp [tick.Dns.touch, run, fieldsOf], ?_⟩
+    intro s hn hs
+    have h0 : (0#usize).val = 0 := rfl
+    show s.connections.map _ = _
+    rw [hcs, hs]
+    simp only [h0, List.take_zero, List.nil_append, List.drop_zero, List.map_map]
+    apply List.map_congr_left
+    intro c _
+    simp only [Function.comp, connView_touch, routeView, hn]
+
+theorem touch_lookups (s : DnsEngine.State) (r : DnsEngine.Route) :
+    (DnsEngine.touch s r).lookups = s.lookups := by cases r <;> rfl
+
+theorem touch_now (s : DnsEngine.State) (r : DnsEngine.Route) :
+    (DnsEngine.touch s r).now = s.now := by cases r <;> rfl
+
+/-- `Rel` survives `touch` when the connections follow it. -/
+theorem rel_touch {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (r : Route)
+    (cs : Array Connection C)
+    (hcs : (DnsEngine.touch s (routeView r)).connections =
+      (cs.val.take st.connection_count.val).map connView) :
+    Rel cfg { st with connections := cs } (DnsEngine.touch s (routeView r)) := by
+  cases r with
+  | Udp l rm => exact { h with connections := hcs }
+  | Tcp key => exact { h with connections := hcs }
+
 /-! ## One lookup row rewritten -/
 
 /-- Writing the row of the live slot at position `at` rewrites that
@@ -208,4 +246,242 @@ theorem map_handle_set (l : List DnsEngine.Pending) (k : Nat) (hk : k < l.length
       exact hi this.symm
     simp [hi, this]
 
+/-! ## `send` -/
+
+/-- `Dns::send` for the live lookup at position `at` (slot `slot`) to its
+next server `j` on route `r` with ID `id`, fresh on that route: the
+engine makes the spec's `sentState` with the transmission `udpAttempt`
+(the route, the ID, the current question, `queryOpt`, sent now), and the
+lookups change at that position only. -/
+theorem send_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
+    (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
+    (hslot : slot.val = (st.lookups.order.val[at'.val]'(by
+      rw [array_length]; have := h.lookupsOk.count; omega)).val)
+    {p : Pending S A} (hp : (live st.lookups)[at'.val]? = some p)
+    (j : Usize) (hj : j.val < serverCount p)
+    (hnext : isNextAt cfg.retryLimit p (allInSpec cfg p) j.val = true)
+    (hwork : 0 < p.remaining.val) (r : Route) (id : U16) (delay : U64)
+    (hdelay : delay.val < 2 ^ 63)
+    (hfresh : ∀ q ∈ s.lookups, ∀ old ∈ q.attempts, routeView r = old.route → fin16 id ≠ old.id) :
+    ∃ st', tick.Dns.send st slot j r id delay (allInSpec cfg p) = ok st' ∧
+      Rel cfg st' (DnsEngine.sentState cfg s (pendView p) (udpAttempt s p r id)
+        (epView (serverRow p j.val)) delay.val) ∧
+      (DnsEngine.sentState cfg s (pendView p) (udpAttempt s p r id)
+        (epView (serverRow p j.val)) delay.val).lookups =
+        s.lookups.set at'.val (sentRow cfg (pendView p) (udpAttempt s p r id)
+          (epView (serverRow p j.val)) s.now delay.val) := by
+  have hag := h.agrees
+  have hlo := h.lookupsOk
+  obtain ⟨hN, _⟩ := hlo.live_drop at'.val hat
+  have hl : at'.val < (liveSlots st.lookups).length := by rw [hlo.liveSlots_length]; exact hat
+  have hget : (liveSlots st.lookups)[at'.val] = st.lookups.order.val[at'.val]'(by
+      rw [array_length]; have := hlo.count; omega) := by simp [liveSlots]
+  have hrowp : st.lookups.rows.val[slot.val]? = some p := by
+    have := live_getElem? hlo at'.val
+    rw [hp, List.getElem?_eq_getElem hl, Option.bind_some, hget, ← hslot] at this
+    exact this.symm
+  have hslotL : slot.val < L.val := by rw [hslot]; exact hN
+  have hslotL' : slot < L := by scalar_tac
+  have hpe : st.lookups.rows.val[slot.val]'(by rw [array_length]; exact hslotL) = p := by
+    rw [List.getElem?_eq_getElem (by rw [array_length]; exact hslotL)] at hrowp
+    exact Option.some.inj hrowp
+  have hplive : p ∈ live st.lookups := List.mem_of_getElem? hp
+  have hrow := h.rows p hplive
+  have hlen : at'.val < s.lookups.length := by rw [← h.lookups_length]; exact hat
+  have hsp : s.lookups[at'.val] = pendView p := by
+    have : s.lookups[at'.val]? = some (pendView p) := by
+      rw [h.lookups, List.getElem?_map, hp]; rfl
+    rw [List.getElem?_eq_getElem hlen] at this
+    exact Option.some.inj this
+  let opt : Option U16 := if p.edns then some p.udp_size else none
+  have hclk := h.clock
+  obtain ⟨p2, hrec, hview, hrow2, hreq, hcur, hatt⟩ := record_spec hag p hrow h.capS h.capA j hj
+    hnext hwork ⟨r, id, opt, st.now⟩ delay (by
+      show st.now.val + delay.val ≤ U64.max
+      unfold clockLimit at hclk; scalar_tac)
+  -- The transmission, as the spec reads it.
+  have ha : attemptView (currentView p) ⟨r, id, opt, st.now⟩ = udpAttempt s p r id := by
+    cases hed : p.edns <;>
+      simp [attemptView, udpAttempt, h.now, opt, pendView, hed, optView, DnsEngine.queryOpt]
+  let R := sentRow cfg (pendView p) (udpAttempt s p r id) (epView (serverRow p j.val)) s.now
+    delay.val
+  have hview' : pendView p2 = R := by rw [hview, ha]; simp only [R, h.now]
+  -- The credits.
+  have hpc : DnsEngine.pendingCredits (pendView p) ≤ st.client_credits.val := by
+    rw [h.credits]
+    exact pending_le_credits s.lookups _ (by rw [← hsp]; exact List.getElem_mem hlen)
+  have hrem : (pendView p).remaining = p.remaining.val := rfl
+  have hcr : 3 ≤ st.client_credits.val := by
+    unfold DnsEngine.pendingCredits at hpc; rw [hrem] at hpc; omega
+  obtain ⟨c', hc', hc'v⟩ := TableProofs.ok_of_spec (U64.sub_spec (x := st.client_credits)
+    (y := 2#u64) (by scalar_tac))
+  have hc'v' : c'.val = st.client_credits.val - 2 := by simp at hc'v; omega
+  let st0 : Dns L S A C Q P X :=
+    { st with client_credits := c', lookups := { st.lookups with rows := st.lookups.rows.set slot p2 } }
+  obtain ⟨cs, htouch, hcs⟩ := touch_any st0 h.connectionCount r
+  let st1 : Dns L S A C Q P X := { st0 with draw := none }
+  let s1 : DnsEngine.State := { s with draws := s.draws.tail, lookups := s.lookups.set at'.val R }
+  have hlive1 : live st1.lookups = (live st.lookups).set at'.val p2 :=
+    live_set_at hlo at'.val hat slot hslot p2
+  have hR : R.attempts = s.lookups[at'.val].attempts ++ [udpAttempt s p r id] := by
+    rw [hsp]; rfl
+  -- The new transmission's key is fresh.
+  have hkey : attemptKey (udpAttempt s p r id) ∉ attemptKeys s.lookups := by
+    intro hm
+    simp only [attemptKeys, List.mem_flatMap, List.mem_map] at hm
+    obtain ⟨q, hq, old, hold, hk⟩ := hm
+    simp only [attemptKey, udpAttempt, Prod.mk.injEq] at hk
+    exact hfresh q hq old hold hk.1.symm hk.2.symm
+  have h1 : Rel cfg st1 s1 :=
+    { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
+      capS := h.capS, ports := h.ports, clock := h.clock, now := h.now, zones := h.zones,
+      asked := h.asked, nextHandle := h.nextHandle, rttsOk := h.rttsOk, rtts := h.rtts,
+      rttValues := h.rttValues, idle := h.idle,
+      draws := by
+        show s.draws.tail = []
+        rw [h.draws]; cases st.draw <;> rfl
+      lookupsOk := ⟨hlo.count, hlo.nodup, hlo.bound⟩
+      lookups := by
+        show s.lookups.set at'.val R = (live st1.lookups).map pendView
+        rw [hlive1, List.map_set, ← h.lookups, hview']
+      lookupCount := by
+        show (s.lookups.set at'.val R).length ≤ _
+        rw [List.length_set]; exact h.lookupCount
+      rows := by
+        intro q hq
+        rw [hlive1] at hq
+        rcases List.mem_or_eq_of_mem_set hq with hq | rfl
+        · exact h.rows q hq
+        · exact hrow2
+      handles := by
+        show ((s.lookups.set at'.val R).map (·.request.handle)).Nodup
+        have : (s.lookups.set at'.val R).map (·.request.handle) =
+            s.lookups.map (·.request.handle) := by
+          rw [List.map_set]
+          have hh : R.request.handle = (s.lookups.map (·.request.handle))[at'.val]'(by
+              simpa using hlen) := by
+            rw [List.getElem_map, hsp]; rfl
+          rw [hh, List.set_getElem_self]
+        rw [this]; exact h.handles
+      credits := by
+        show c'.val = DnsEngine.clientCredits (s.lookups.set at'.val R)
+        have hs := credits_set s.lookups at'.val hlen R
+        rw [hsp] at hs
+        have hRc : DnsEngine.pendingCredits R + 2 = DnsEngine.pendingCredits (pendView p) := by
+          unfold DnsEngine.pendingCredits
+          show 2 * ((pendView p).remaining - 1) + 1 + 2 = _
+          rw [hrem]; omega
+        rw [hc'v', h.credits]; omega
+      connectionCount := h.connectionCount, connections := h.connections,
+      openingCount := h.openingCount, opening := h.opening
+      output := by
+        obtain ⟨xs, hx, hs, hlv⟩ := h.output
+        have hsame : ∀ i ∈ liveSlots st.lookups,
+            ((st.lookups.rows.set slot p2).val[i.val]?).map currentView =
+              (st.lookups.rows.val[i.val]?).map currentView := by
+          intro i _
+          rw [Array.set_val_eq, List.getElem?_set]
+          by_cases hi : slot.val = i.val
+          · rw [← hi, hrowp]
+            simp [array_length, hslotL, currentView, hreq, hcur]
+          · simp [hi]
+        refine ⟨xs, hx, ?_, ?_⟩
+        · show s.output = xs.map (outView (st.lookups.rows.set slot p2))
+          rw [hs, outView_congr hsame xs hlv]
+        · intro o ho
+          have := hlv o ho
+          cases o with
+          | Query r' id' slot' opt' =>
+            obtain ⟨hin, q, hq, hk⟩ := this
+            refine ⟨hin, ?_⟩
+            show ∃ q', (st.lookups.rows.set slot p2).val[slot'.val]? = some q' ∧ _
+            rw [Array.set_val_eq, List.getElem?_set]
+            by_cases hi : slot.val = slot'.val
+            · rw [← hi] at hq
+              rw [hrowp] at hq
+              cases hq
+              refine ⟨p2, by simp [← hi, array_length, hslotL], ?_⟩
+              rw [hview']
+              show _ ∈ R.attempts.map attemptKey
+              rw [hR, hsp, List.map_append]
+              exact List.mem_append_left _ hk
+            · exact ⟨q, by simp [hi, hq], hk⟩
+          | Connect _ _ => trivial
+          | Close _ => trivial
+          | Failed _ _ => trivial
+      keys := by
+        show (attemptKeys (s.lookups.set at'.val R)).Nodup
+        rw [(attemptKeys_set_perm s.lookups at'.val hlen R _ hR).nodup_iff]
+        refine List.nodup_append.mpr ⟨h.keys, List.nodup_singleton _, ?_⟩
+        intro x hx y hy
+        rw [List.mem_singleton.mp hy]
+        intro he; rw [he] at hx; exact hkey hx }
+  have hcs1 := hcs s1 h.now h.connections
+  have h2 := rel_touch h1 r cs hcs1
+  -- The query, queued.
+  have hs16 : (UScalar.cast .U16 slot) = st.lookups.order.val[at'.val]'(by
+      rw [array_length]; have := hlo.count; omega) := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.cast_val_eq, hslot]
+    apply Nat.mod_eq_of_lt
+    have := (st.lookups.order.val[at'.val]'(by
+      rw [array_length]; have := hlo.count; omega)).hBounds
+    simpa using this
+  have hlive2 : QueryLive ({ st1 with connections := cs } : Dns L S A C Q P X).lookups
+      (.Query r id (UScalar.cast .U16 slot) opt) := by
+    refine ⟨by rw [hs16, ← hget]; exact List.getElem_mem hl, p2, ?_, ?_⟩
+    · show (st.lookups.rows.set slot p2).val[(UScalar.cast .U16 slot).val]? = some p2
+      rw [Array.set_val_eq, show (UScalar.cast .U16 slot).val = slot.val by
+        rw [hs16, hslot]]
+      simp [array_length, hslotL]
+    · rw [hview']
+      show _ ∈ R.attempts.map attemptKey
+      exact List.mem_map.mpr ⟨udpAttempt s p r id, by simp [R, sentRow], rfl⟩
+  have room : ∀ xs, QueueProofs.Holds ({ st1 with connections := cs } : Dns L S A C Q P X).output
+      xs → xs.length < Q.val := by
+    intro xs hx
+    have := retained_eq h xs hx
+    have := h.capQ
+    omega
+  obtain ⟨q', runq, hq⟩ := enqueue_spec h2 _ hlive2 room
+  have hout : outView ({ st1 with connections := cs } : Dns L S A C Q P X).lookups.rows
+      (.Query r id (UScalar.cast .U16 slot) opt) =
+      .query (udpAttempt s p r id).route (DnsEngine.queryMessage (udpAttempt s p r id)) := by
+    show DnsEngine.Output.query (routeView r) (DnsEngine.queryMessage ⟨routeView r, fin16 id,
+      slotQuestion (st.lookups.rows.set slot p2) (UScalar.cast .U16 slot), optView opt, 0⟩) = _
+    have hq16 : slotQuestion (st.lookups.rows.set slot p2) (UScalar.cast .U16 slot) =
+        (pendView p).current := by
+      unfold slotQuestion
+      rw [Array.set_val_eq, show (UScalar.cast .U16 slot).val = slot.val by rw [hs16, hslot]]
+      simp [array_length, hslotL, currentView, pendView, hreq, hcur]
+    rw [hq16]
+    simp only [udpAttempt, opt]
+    cases hed : p.edns <;> simp [pendView, hed, optView, DnsEngine.queryOpt, DnsEngine.queryMessage]
+  have hmap : s.lookups.map (fun x => if x.request.handle = (pendView p).request.handle then
+      R else x) = s.lookups.set at'.val R := by
+    have := map_handle_set s.lookups at'.val hlen h.handles R
+    rw [hsp] at this
+    exact this
+  have hsent : DnsEngine.sentState cfg s (pendView p) (udpAttempt s p r id)
+      (epView (serverRow p j.val)) delay.val =
+      DnsEngine.enqueue (DnsEngine.touch s1 (routeView r))
+        (.query (udpAttempt s p r id).route (DnsEngine.queryMessage (udpAttempt s p r id))) := by
+    unfold DnsEngine.sentState
+    simp only [s1]
+    rw [← hmap]
+    rfl
+  refine ⟨{ ({ st1 with connections := cs } : Dns L S A C Q P X) with output := q' }, ?_, ?_, ?_⟩
+  · simp only [st0, st1, opt] at htouch runq hrec
+    cases hed : p.edns <;> simp only [hed, Bool.false_eq_true, ↓reduceIte] at htouch runq hrec <;>
+      simp [tick.Dns.send, hslotL', index_ok _ _ hslotL, hpe, Array.index_mut_usize, hc', hed,
+        hrec, htouch, lift, runq] <;> simp [st0, st1]
+  · rw [hsent, ← hout]; exact hq
+  · rw [hsent]
+    simp only [DnsEngine.enqueue, touch_lookups]
+    rfl
+
 end DnsEngineRust
+
+#print axioms DnsEngineRust.touch_spec
+#print axioms DnsEngineRust.send_spec
