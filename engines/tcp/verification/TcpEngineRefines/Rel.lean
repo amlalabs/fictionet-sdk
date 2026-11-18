@@ -1,0 +1,178 @@
+import TcpEngineRefines.View.Send
+import TcpEngineRefines.View.Board
+import TcpEngineSpec.ShellWitness
+
+/-! # The relation between the engine and the machine spec
+
+`Rel W s a` says the translated engine `s` (`Tcp`) is the spec machine
+state `a` (`TcpSpec.Shell`, `TcpEngineSpec/Shell.lean`) in the world `W`.
+It is the one relation every step theorem of the engine keeps
+(`Machines.Refines`). It is built from the views:
+
+- `TcbRel` (`View/Tcb.lean`): every number and flag of `control.Tcb`;
+- `WindowView` (below): the receive window as `ready`, `rcvNext`, `held`;
+- `RangesView` and `SentView` (`View/Send.lean`): the retained text, the
+  retransmission queue and the timestamp records;
+- `BoardView` (`View/Board.lean`): the SACK scoreboard;
+- the deferred segments, the retained SYN, both output queues, the choices,
+  the capacities, the pair, `owed`, and the world's services.
+
+`Rel` holds no `Wf`, `Fits` or clock bound: those come with the machine's
+`Inv` in each step theorem. `Mid` is the relation in the middle of an
+event: the spec TCB so far, and the effects staged so far in `fx`.
+
+The receive window's held text is the spec's `held` up to order: the spec
+does not fix the order of `held` (`Tcb.HeldWf` keeps its keys distinct),
+and the engine reads it in window order (`heldList`).
+
+The timestamp history (spec issue E10). The engine keeps one record per
+queue entry, keyed by the entry's end. The spec keeps a list and drops
+records at or below SND.UNA only at its next transmission with a found
+entry end (`finishEffects`), so after SYN-SENT takes the ACK of its SYN the
+SYN's record (key ISS + 1) stays until the first data or FIN is sent.
+`SentView` relates the records above SND.UNA; `stale` says a record at or
+below SND.UNA exists only while SND.UNA = SND.NXT, when no ACK can advance
+SND.UNA, so `takeTimestampSample` never reads one.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_tcp fictionet_core
+
+namespace TcpEngineRefines
+
+variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
+
+/-- The receive window holds the spec's `ready`, `rcvNext` and `held`. -/
+structure WindowView {N WORDS : Usize} (w : receive.Window N WORDS) (t : TcpSpec.Tcb) : Prop where
+  shape : Shape w
+  runs : RunsExact w
+  next : nextPos w = t.rcvNext
+  ready : readyList w = t.ready
+  held : t.held.Perm (heldList w)
+
+/-- The spec records the engine keeps: those above SND.UNA. -/
+def liveStamps (t : TcpSpec.Tcb) : List (UInt32 × TcpSpec.Tick × Int) :=
+  t.tsHistory.filter fun h => decide (t.sndUna < h.2.2)
+
+/-- The engine's connection state, less its outputs, is the spec TCB `t`. -/
+structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (t : TcpSpec.Tcb) : Prop where
+  tcb : TcbRel s.tcb t
+  window : WindowView s.window t
+  /-- The retained text from `base`: the outstanding entries' text, then
+  the `unsent` octets at its end. -/
+  send : ∃ (base : Int) (text : List UInt8), RangesView W s.ranges base text ∧
+    SentView s.sent base text t.outstanding (liveStamps t) ∧
+    s.unsent.val = t.unsent.length ∧ t.unsent = text.drop (text.length - s.unsent.val)
+  /-- Spec issue E10: a record at or below SND.UNA exists only while
+  SND.UNA = SND.NXT. -/
+  stale : ∀ h ∈ t.tsHistory, h.2.2 ≤ t.sndUna → t.sndUna = t.sndNext
+  board : BoardView s.peer t
+  deferredLen : s.deferred_len.val ≤ DEFER.val
+  deferredFull : ∀ o ∈ s.deferred.val.take s.deferred_len.val, o.isSome
+  deferred : t.deferredSegments = (taken s.deferred s.deferred_len).map (segment W.view)
+  retained : t.retainedSyn = s.retained_syn.map (segment W.view)
+  /-- RFC 9293 sections 3.7.1 and 3.9.2.1: the world's option costs. -/
+  options : t.ipOptionOctets = W.optionOctets
+  /-- `valid` makes the retransmission queue `SENT` entries long. -/
+  sentCapacity : t.sentCapacity = SENT.val
+
+/-- What does not change within a step: the pair, capacities, choices and
+the world's services. -/
+structure Frame (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (a : TcpSpec.Shell) : Prop where
+  pair : a.engine.pair = W.pair
+  ipCapacity : a.engine.ipCapacity = IPQ.val
+  userCapacity : a.engine.userCapacity = USERQ.val
+  batchReserve : a.engine.batchReserve = s.batch_reserve.val
+  choice : choice s.choice = a.choice
+  serves : W.Serves s.services
+
+/-- The two output queues hold the spec's, oldest first. -/
+structure Outlets (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (a : TcpSpec.Shell) : Prop where
+  ip : ∃ xs, QueueProofs.Holds s.ip xs ∧ a.engine.ipQueue = xs.map (ipOutput W.view W.pair)
+  user : ∃ xs, QueueProofs.Holds s.user xs ∧ a.engine.userQueue = xs.map (notice W.view)
+
+/-- The engine is the machine state `a`, between steps. -/
+structure Rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (a : TcpSpec.Shell) : Prop where
+  body : Body W s a.engine.tcb
+  outlets : Outlets W s a
+  frame : Frame W s a
+  /-- Between steps nothing is staged and no range is being released. -/
+  idle : s.fx_len.val = 0 ∧ s.releasing.val = 0
+  owed : s.owed = a.owed
+
+/-- The middle of a transition: `a` is the machine state before the event,
+`t` the spec TCB so far, `fx` the effects so far (oldest first). The
+queues are still `a`'s; the effects reach them at `enqueue`. -/
+structure Mid (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (a : TcpSpec.Shell) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect) : Prop where
+  body : Body W s t
+  outlets : Outlets W s a
+  frame : Frame W s a
+  staged : s.fx_len.val ≤ 24 ∧ (∀ o ∈ s.fx.val.take s.fx_len.val, o.isSome) ∧
+    fx = (taken s.fx s.fx_len).map (effect W.view)
+  owed : s.owed = a.owed
+
+/-! ## The machine over the engine's items -/
+
+/-- The spec machine started at `start`, over the engine's items. -/
+noncomputable def machine (W : World B S) (start : TcpSpec.Shell) :=
+  (TcpSpec.shell W.source TcpSpec.engineReserve start).over
+    (below W.view) (notice W.view) (command W.view) (ipOutput W.view W.pair)
+
+/-- The relation over `machine`'s states (the spec state and its trace). -/
+def RelOver (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (a : TcpSpec.Shell × Machines.Trace (types.Below B) (types.Notice B) (types.Command B)
+      (types.IpOutput B)) : Prop :=
+  Rel W s a.1
+
+/-! ## The configured start -/
+
+/-- The spec settings a configuration names (`TcpSpec.initial` reads these). -/
+def specConfig (W : World B S) (sent : Nat) (c : Config) : TcpSpec.Tcb :=
+  { nagle := c.nagle, overrideTimeout := c.override_timeout.val, r1 := c.r1.val,
+    r2 := c.r2.map (·.val), r2Syn := c.r2_syn.val, reportDelivery := c.report_delivery,
+    challengeLimit := c.challenge_limit.val, challengeInterval := c.challenge_interval.val,
+    offeredScale := c.offered_scale.val, sendCapacity := c.send_capacity.val,
+    sentCapacity := sent, receiveCapacity := c.receive_capacity.val,
+    deliveryLimit := UInt64.ofNat c.delivery_limit.val, holdWindow := c.hold_window,
+    localMss := c.local_mss.val, mmsR := c.mms_r.val, byteCounting := c.byte_counting,
+    sendFraction := (c.send_fraction.1.val : Rat) / c.send_fraction.2.val,
+    receiveFraction := (c.receive_fraction.1.val : Rat) / c.receive_fraction.2.val,
+    timerSlack := c.timer_slack.val, ipv6 := c.ipv6, pathMtu := c.path_mtu.val,
+    ipOptionOctets := W.optionOctets, timestampsEnabled := c.timestamps_enabled,
+    scaleEnabled := c.scale_enabled, tsOffset := seq c.ts_offset, initialRto := c.initial_rto.val,
+    rtt := { granularity := c.granularity.val, ceiling := c.ceiling.map (·.val) },
+    ecnEnabled := c.ecn_enabled, ackMitigation := c.ack_mitigation,
+    sackEnabled := c.sack_enabled, diffserv := byte c.diffserv, ttl := byte c.ttl,
+    sourceRoute := c.source_route.map route, routeFromUser := c.route_from_user,
+    reportErrors := c.report_errors, keepAlive := c.keep_alive, keepIdle := c.keep_idle.val,
+    keepInterval := c.keep_interval.val, keepLimit := c.keep_limit.val }
+
+/-- The engine's choices for a configuration (`Tcp::new`): the ACK delay
+it was given, every other choice at the bound RFC 5681 allows. -/
+def configChoice (c : Config) : TcpSpec.Choice :=
+  { ackDelay := c.ack_delay.map (·.val) }
+
+/-- The configured machine state: `initial` of the settings, the world's
+pair, the capacities `IPQ` and `USERQ`, the configured batch reserve, and
+the choices. -/
+def startOf (W : World B S) (IPQ USERQ SENT : Usize) (c : Config) : TcpSpec.Shell where
+  engine :=
+    { pair := W.pair
+      tcb := TcpSpec.initial (specConfig W SENT.val c) c.recovery
+      ipCapacity := IPQ.val
+      userCapacity := USERQ.val
+      batchReserve := c.batch_reserve.val }
+  choice := configChoice c
+
+/-- The Rust choices `new` builds are the spec's `configChoice`. -/
+theorem choice_new (c : Config) :
+    choice { ack_delay := c.ack_delay, initial_window := none, loss_threshold := none,
+               one_segment := none, restart_window := none, growth := none,
+               slow_start_at_threshold := false, close_ok := false } = configChoice c := rfl
+
+end TcpEngineRefines
