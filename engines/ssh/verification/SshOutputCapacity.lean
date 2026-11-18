@@ -148,7 +148,7 @@ theorem step_output_bound {c : Config} {s t : State} {i : Input}
     simp only [OutputBounded, List.length_append, List.length_cons, List.length_nil]
     split <;> omega
   case receive live _ _ _ => exact quiet_bound (quiet_receive c s _) (live_bound live)
-  case process live _ _ => exact quiet_bound (grow_process c s requests).out (live_bound live)
+  case process live _ _ _ => exact quiet_bound (grow_process c s requests).out (live_bound live)
   case flushTransport m tail live room _ head _ _ _ =>
     simp only [flushTransport, head]
     apply quiet_bound (quiet_sent c _ m)
@@ -161,8 +161,8 @@ theorem step_output_bound {c : Config} {s t : State} {i : Input}
     exact Nat.succ_le_of_lt room
   case tick live => exact quiet_bound (quiet_tick c s _) (live_bound live)
   case transmitted live _ => exact quiet_bound (quiet_transmitted c s _ _) (live_bound live)
-  case answerGlobal live _ => exact quiet_bound (quiet_answerGlobal c s _ _) (live_bound live)
-  case answerRequest live _ _ _ => exact quiet_bound (quiet_answerRequest c s _ _) (live_bound live)
+  case answerGlobal live _ _ => exact quiet_bound (quiet_answerGlobal c s _ _) (live_bound live)
+  case answerRequest live _ _ _ _ => exact quiet_bound (quiet_answerRequest c s _ _) (live_bound live)
   case answerOpen =>
     unfold answerOpen
     split
@@ -277,7 +277,7 @@ theorem drain_resumes (c : Config) (valid : c.Valid) (s : State)
     ∃ out tail, s.output = out :: tail ∧
       Transition c s .drainTransport (.transport (some out)) { s with output := tail } ∧
       outputRoom c { s with output := tail } := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, positive⟩ := id valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, positive, _⟩ := id valid
   cases head : s.output with
   | nil => simp [head] at full; omega
   | cons out tail =>

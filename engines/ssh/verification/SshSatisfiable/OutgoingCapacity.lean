@@ -362,7 +362,7 @@ theorem step_bound (c : Config) (s : State) (i : Input) (t : State)
   cases step
   case transportLost =>
     exact (stop_le _ _).trans bounded
-  case globalRequest reply request live service replyRoom valid fits =>
+  case globalRequest reply request live room service replyRoom valid fits =>
     exact enqueue_global_bound c s reply request replyRoom
   case sendGeneric m live identified room kind valid fits =>
     simpa only [sendGeneric_count s m kind] using bounded
