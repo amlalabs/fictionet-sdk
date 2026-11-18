@@ -5,7 +5,7 @@ public import FictionetCore.Groups.Time
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.SendRefusal
 public import FictionetEngineQuicShape.Groups.Connection
-public import FictionetEngineQuicShape.Groups.Connection_after_send
+public import FictionetEngineQuicShape.Groups.Connection_stream_fits_flight
 public import FictionetEngineQuicShape.Groups.Connection_short_packet
 public import FictionetEngineQuicShape.Groups.recovery_StreamVerdict
 public import FictionetEngineQuicShape.Groups.recovery_RepairSent

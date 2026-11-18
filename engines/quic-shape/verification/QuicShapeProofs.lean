@@ -215,20 +215,63 @@ theorem record_packet_spec (s : PacketSpace) (time packetBytes : U64) (stream : 
   simp_all [Ring]
   omega
 
-/-- RFC 9000 section 12.3: recording a send takes the next packet number,
-tracks the packet in the ring, and keeps the ring's shape. -/
+/-- All three admission checks for the decoded recording entry point. -/
+def RecordRoom (s : PacketSpace) (bytes : U64) : Prop :=
+  s.len.val < 128 ∧ s.next.val + 1 < 2 ^ 62 ∧ s.in_flight.val + bytes.val ≤ U64.max
+
+/-- The flight charge is checked by subtraction before either recording path mutates. -/
+@[step] theorem fits_flight_spec (s : PacketSpace) (bytes : U64) :
+    s.fits_flight bytes ⦃ b => b = true ↔ s.in_flight.val + bytes.val ≤ U64.max ⦄ := by
+  unfold PacketSpace.fits_flight
+  have ceiling : core.num.U64.MAX.val = U64.max := by
+    simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
+  obtain ⟨room, sub, remaining, _⟩ := TableProofs.ok_of_spec
+    (U64.sub_spec (x := core.num.U64.MAX) (y := s.in_flight) (by rw [ceiling]; scalar_tac))
+  simp only [sub, bind_ok, WP.spec_ok, decide_eq_true_eq]
+  scalar_tac
+
+/-- RFC 9000 section 12.3: admission is exact, and refusal preserves the entire ring. -/
+theorem record_sent_exact (s : PacketSpace) (hr : Ring s) (time bytes stream offset : U64) :
+    s.record_sent time bytes stream offset ⦃ r =>
+      match r.1 with
+      | none => r.2 = s ∧ ¬ RecordRoom s bytes
+      | some number =>
+        RecordRoom s bytes ∧ number = s.next ∧ Ring r.2 ∧
+        r.2.len.val = s.len.val + 1 ∧ r.2.next.val = s.next.val + 1 ∧
+        r.2.base = s.base ∧ r.2.head = s.head ∧
+        r.2.in_flight.val = s.in_flight.val + bytes.val ⦄ := by
+  unfold PacketSpace.record_sent
+  step with can_send_spec s hr as ⟨free, admission⟩
+  cases free
+  · simp_all [RecordRoom, WP.spec_ok]
+  · simp only [↓reduceIte]
+    obtain ⟨room, fresh⟩ := admission.mp rfl
+    step as ⟨fits, charge⟩
+    cases fits
+    · simp_all [RecordRoom, WP.spec_ok]
+    · simp only [↓reduceIte]
+      have fitsFlight := charge.mp rfl
+      obtain ⟨⟨sent, next⟩, run, number, shape, len, issued, base, head, flight, _⟩ :=
+        TableProofs.ok_of_spec (record_packet_spec s time bytes ⟨stream, offset, 0#u64, false⟩
+          hr room fresh fitsFlight (fun h => Bool.noConfusion h))
+      simp only [run, bind_ok]
+      change (ok (some sent, next) : Result (Option U64 × PacketSpace)) ⦃ r => _ ⦄
+      rw [WP.spec_ok]
+      exact ⟨⟨room, fresh, fitsFlight⟩, number, shape, len, issued, base, head, flight⟩
+
+/-- A send with room records its next number and updates its flight charge. -/
 theorem record_sent_spec (s : PacketSpace) (hr : Ring s) (room : s.len.val < 128)
     (fresh : s.next.val + 1 < 2 ^ 62) (time bytes stream offset : U64)
     (hb : s.in_flight.val + bytes.val ≤ U64.max) :
     s.record_sent time bytes stream offset ⦃ r =>
-      r.1 = s.next ∧ Ring r.2 ∧ r.2.len.val = s.len.val + 1 ∧
+      r.1 = some s.next ∧ Ring r.2 ∧ r.2.len.val = s.len.val + 1 ∧
       r.2.next.val = s.next.val + 1 ∧ r.2.base = s.base ∧ r.2.head = s.head ∧
       r.2.in_flight.val = s.in_flight.val + bytes.val ⦄ := by
-  unfold PacketSpace.record_sent
-  apply WP.spec_mono (record_packet_spec s time bytes ⟨stream, offset, 0#u64, false⟩
-    hr room fresh hb (fun h => Bool.noConfusion h))
-  rintro r ⟨number, shape, len, next, base, head, flight, _⟩
-  exact ⟨number, shape, len, next, base, head, flight⟩
+  apply WP.spec_mono (record_sent_exact s hr time bytes stream offset)
+  rintro ⟨r, next⟩ facts
+  cases r with
+  | none => exact False.elim (facts.2 ⟨room, fresh, hb⟩)
+  | some n => exact ⟨congrArg some facts.2.1, facts.2.2⟩
 
 attribute [step] can_send_spec record_sent_spec
 
@@ -1397,6 +1440,7 @@ end Stand
 #print axioms packet_number_octets_spec
 #print axioms record_packet_spec
 #print axioms record_sent_spec
+#print axioms record_sent_exact
 #print axioms acknowledge_after_loss_spec
 #print axioms mark_range_spec
 #print axioms read_varint_spec
