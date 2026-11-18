@@ -60,11 +60,11 @@ theorem o2_step : EngineStep config o1 .process o2 :=
 open fails with reason 4 and nothing is held for it. -/
 theorem open_at_limit :
     s35.channels.length + s35.openings.length = config.channelLimit ∧
-    channelRoom config o1 = false ∧
+    ¬ channelRoom config o1 ∧
     o2.ready = s35.ready ++ [.channelOpenFailure 8 4 [] []] ∧
     o2.openings = [] ∧ o2.channels.map (·.localId) = [0] ∧
     Capacity.Steps config (initial config) o2 := by
-  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+  refine ⟨by decide +kernel, by unfold channelRoom; decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, ?_⟩
   exact (s35_reachable.tail ⟨_, _, .step _ _ _ config_valid o1_step⟩).tail
     ⟨_, _, .step _ _ _ config_valid o2_step⟩
