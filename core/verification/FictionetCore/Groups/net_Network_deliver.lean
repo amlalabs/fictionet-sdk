@@ -39,7 +39,7 @@ def net.Network.deliver
   then ok (none, self)
   else
     let i1 := self.now
-    let now ← lift (UScalar.cast .U128 i1)
+    let now ← lift (core.convert.num.FromU128U64.from i1)
     let (lane, index_mut_back) ←
       alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (net.Lane
         P)) self.lanes port
@@ -55,7 +55,7 @@ def net.Network.deliver
         let v := index_mut_back lane
         ok (none, { self with lanes := v })
       | some first =>
-        if now < first.due
+        if now < first.deadline
         then let v := index_mut_back lane
              ok (none, { self with lanes := v })
         else
@@ -84,7 +84,7 @@ def net.Network.deliver
                 let o3 ←
                   match o2 with
                   | none => ok none
-                  | some first2 => ok (some first2.due)
+                  | some first2 => ok (some first2.deadline)
                 ok (v1, o3)
             let r ←
               match first1 with

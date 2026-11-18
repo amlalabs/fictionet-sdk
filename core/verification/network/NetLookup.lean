@@ -182,6 +182,12 @@ theorem find_spec (nodes : Slice Node) (aligned : U128) (width : U32) (hw : Well
 theorem deref_val {α : Type} (v : alloc.vec.Vec α) : (alloc.vec.Vec.deref v).val = v.val := by
   unfold alloc.vec.Vec.deref; exact Slice.from_val _ _
 
+/-- `u128::from` on a `u32` is the zero-extending cast `as u128`. -/
+theorem from_u32 (x : U32) : core.convert.num.FromU128U32.from x = UScalar.cast .U128 x := rfl
+
+/-- `u32::from` on a `u8` is the zero-extending cast `as u32`. -/
+theorem from_u8 (x : U8) : core.convert.num.FromU32U8.from x = UScalar.cast .U32 x := rfl
+
 /-- An IPv4 address sits in the top 32 bits of the 128-bit value the trees
 read; an IPv6 address fills it. -/
 def aligned : net.header.Address → Nat
@@ -197,7 +203,7 @@ theorem port_for_spec (r : net.lookup.Routing) (wanted : net.header.Address)
   unfold net.lookup.Routing.port_for
   cases wanted with
   | V4 v =>
-    simp only
+    simp only [from_u32]
     step as ⟨i, hi⟩
     step as ⟨i1, hi1, _⟩
     have hv : i1.val = v.val * 2 ^ 96 := by

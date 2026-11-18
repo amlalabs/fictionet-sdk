@@ -13,7 +13,7 @@ fn main() {
 /// One call is one connection: an engine forks one stream per connection
 /// and draws a 64-bit word, a 32-byte random and a port.
 #[divan::bench]
-fn normal(bencher: Bencher) {
+fn normal(bencher: Bencher<'_, '_>) {
     let mut engine = Stream::new([7; 32]);
     let mut random = [0; 32];
     let mut ports = 0u64;
@@ -40,7 +40,7 @@ fn normal(bencher: Bencher) {
 /// rejects almost half of all words, then a fork taken from the previous
 /// child, so fork paths grow without end.
 #[divan::bench]
-fn hostile(bencher: Bencher) {
+fn hostile(bencher: Bencher<'_, '_>) {
     let mut stream = Stream::new([9; 32]);
     let bound = (1 << 63) + 1;
     let mut below = 0u64;
@@ -55,7 +55,7 @@ fn hostile(bencher: Bencher) {
 
 /// Bulk bytes, 4096 a call.
 #[divan::bench]
-fn bulk(bencher: Bencher) {
+fn bulk(bencher: Bencher<'_, '_>) {
     let mut stream = Stream::new([5; 32]);
     let mut out = [0; 4096];
     let mut last = [0u8; 8];

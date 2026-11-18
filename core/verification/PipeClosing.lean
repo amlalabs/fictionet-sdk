@@ -21,7 +21,7 @@ theorem close_first {B : Type} {N : Usize}
     Pipe.take inst pipe false .Close = ok (.Ok (),
       { pipe with ways := pair { first with sealed := true } second
                   closing := pair true secondClosing }) := by
-  simp [Pipe.take, cast_false, lift, subtract_zero, ways, closing,
+  simp [Pipe.take, from_bool, cast_false, lift, subtract_zero, ways, closing,
     pair_mut_first, pair_update_first]
 
 /-- Completion precedes disposal and is impossible on this close path
@@ -38,7 +38,7 @@ theorem closing_finish_first {B : Type} {N : Usize}
     (empty : Buffers.is_empty inst first.writes = ok true) :
     Pipe.give inst pipe false = ok (some .WriteFinished,
       { pipe with ways := pair { first with finished := true } second }) := by
-  simp [Pipe.give, cast_false, lift, subtract_zero, ways, notices, closed,
+  simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, notices, closed,
     closing, live, unreported, empty, pair_index_first, pair_mut_first,
     core.option.Option.take]
 
@@ -57,7 +57,7 @@ theorem closing_empty_first {B : Type} {N : Usize}
     (peerEmpty : Buffers.is_empty inst second.writes = ok true) :
     Pipe.give inst pipe false =
       ok (some .Closed, { pipe with closed := pair true otherClosed }) := by
-  simp [Pipe.give, cast_false, lift, subtract_zero, ways, notices, closed,
+  simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, notices, closed,
     closing, live, reported, ownEmpty, peerEmpty, pair_index_first,
     pair_index_second, pair_mut_first, core.option.Option.take]
 
@@ -87,7 +87,7 @@ theorem closing_unread_first {B : Type} {N : Usize}
     first second firstAfter secondAfter none other true otherClosed ⟨1#u64⟩
     ways notices rfl live clearFirst clearSecond
   simp only [ite_true, ways, notices, closing, live] at failed
-  simp [Pipe.give, cast_false, lift, subtract_zero, ways, notices, closed,
+  simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, notices, closed,
     closing, live, reported, ownEmpty, peerNonempty, pair_index_first,
     pair_index_second, pair_mut_first, core.option.Option.take, failed]
 
@@ -104,7 +104,7 @@ theorem close_second {B : Type} {N : Usize}
     Pipe.take inst pipe true .Close = ok (.Ok (),
       { pipe with ways := pair first { second with sealed := true }
                   closing := pair firstClosing true }) := by
-  simp [Pipe.take, cast_true, lift, subtract_one, ways, closing,
+  simp [Pipe.take, from_bool, cast_true, lift, subtract_one, ways, closing,
     pair_mut_second, pair_update_second]
 
 theorem closing_finish_second {B : Type} {N : Usize}
@@ -119,7 +119,7 @@ theorem closing_finish_second {B : Type} {N : Usize}
     (empty : Buffers.is_empty inst second.writes = ok true) :
     Pipe.give inst pipe true = ok (some .WriteFinished,
       { pipe with ways := pair first { second with finished := true } }) := by
-  simp [Pipe.give, cast_true, lift, subtract_one, ways, notices, closed,
+  simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, notices, closed,
     closing, live, unreported, empty, pair_index_second, pair_mut_second,
     core.option.Option.take]
 
@@ -136,7 +136,7 @@ theorem closing_empty_second {B : Type} {N : Usize}
     (peerEmpty : Buffers.is_empty inst first.writes = ok true) :
     Pipe.give inst pipe true =
       ok (some .Closed, { pipe with closed := pair otherClosed true }) := by
-  simp [Pipe.give, cast_true, lift, subtract_one, ways, notices, closed,
+  simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, notices, closed,
     closing, live, reported, ownEmpty, peerEmpty, pair_index_first,
     pair_index_second, pair_mut_second, core.option.Option.take]
 
@@ -163,7 +163,7 @@ theorem closing_unread_second {B : Type} {N : Usize}
     first second firstAfter secondAfter other none otherClosed true ⟨1#u64⟩
     ways notices rfl live clearFirst clearSecond
   simp only [ite_true, ways, notices, closing, live] at failed
-  simp [Pipe.give, cast_true, lift, subtract_one, ways, notices, closed,
+  simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, notices, closed,
     closing, live, reported, ownEmpty, peerNonempty, pair_index_first,
     pair_index_second, pair_mut_second, core.option.Option.take, failed]
 
@@ -234,13 +234,13 @@ theorem closing_waits_first {B : Type} {N : Usize}
   | some span =>
     refine ⟨some (.Data span), { pipe with ways := pair first { second with writes } }, ?_,
       by simp, by simp, rfl, pair_index_first ..⟩
-    simp [Pipe.give, cast_false, lift, subtract_zero, ways, notices, closed,
+    simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, notices, closed,
       closing, live, pending, popped, pair_index_first, pair_mut_first, pair_mut_second,
       core.option.Option.take]
   | none =>
     cases sealed : second.sealed <;> cases ended : second.ended
     all_goals
-      simp [Pipe.give, cast_false, lift, subtract_zero, ways, notices, closed,
+      simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, notices, closed,
         closing, live, pending, popped, pair_index_first, pair_mut_first, pair_mut_second,
         core.option.Option.take, sealed, ended]
 
@@ -264,13 +264,13 @@ theorem closing_waits_second {B : Type} {N : Usize}
   | some span =>
     refine ⟨some (.Data span), { pipe with ways := pair { first with writes } second }, ?_,
       by simp, by simp, rfl, pair_index_second ..⟩
-    simp [Pipe.give, cast_true, lift, subtract_one, ways, notices, closed,
+    simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, notices, closed,
       closing, live, pending, popped, pair_index_second, pair_mut_first, pair_mut_second,
       core.option.Option.take]
   | none =>
     cases sealed : first.sealed <;> cases ended : first.ended
     all_goals
-      simp [Pipe.give, cast_true, lift, subtract_one, ways, notices, closed,
+      simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, notices, closed,
         closing, live, pending, popped, pair_index_second, pair_mut_first, pair_mut_second,
         core.option.Option.take, sealed, ended]
 

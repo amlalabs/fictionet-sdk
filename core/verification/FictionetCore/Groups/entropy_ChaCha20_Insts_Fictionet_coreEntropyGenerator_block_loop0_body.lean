@@ -38,20 +38,20 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
   then
     let «at» ← 4#usize * i
     let i1 ← Array.index_usize seed «at»
-    let i2 ← lift (UScalar.cast .U32 i1)
+    let i2 ← lift (core.convert.num.FromU32U8.from i1)
     let i3 ← «at» + 1#usize
     let i4 ← Array.index_usize seed i3
-    let i5 ← lift (UScalar.cast .U32 i4)
+    let i5 ← lift (core.convert.num.FromU32U8.from i4)
     let i6 ← i5 * 256#u32
     let i7 ← i2 + i6
     let i8 ← «at» + 2#usize
     let i9 ← Array.index_usize seed i8
-    let i10 ← lift (UScalar.cast .U32 i9)
+    let i10 ← lift (core.convert.num.FromU32U8.from i9)
     let i11 ← i10 * 65536#u32
     let i12 ← i7 + i11
     let i13 ← «at» + 3#usize
     let i14 ← Array.index_usize seed i13
-    let i15 ← lift (UScalar.cast .U32 i14)
+    let i15 ← lift (core.convert.num.FromU32U8.from i14)
     let i16 ← i15 * 16777216#u32
     let i17 ← i12 + i16
     let i18 ← 4#usize + i

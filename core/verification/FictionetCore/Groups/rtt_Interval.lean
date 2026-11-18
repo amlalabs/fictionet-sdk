@@ -52,7 +52,7 @@ def rtt.first (sample : Std.U64) : Result rtt.Estimate := do
     Source: 'core/src/rtt.rs' -/
 def rtt.next
   (before : rtt.Estimate) (sample : Std.U64) : Result rtt.Estimate := do
-  let i ← lift (UScalar.cast .U128 sample)
+  let i ← lift (core.convert.num.FromU128U64.from sample)
   let value ← i * rtt.SCALE
   let i1 ← rtt.subtract before.smoothed.lower value
   let i2 ← rtt.subtract value before.smoothed.upper
@@ -65,19 +65,17 @@ def rtt.next
   let i7 ← i6 / 8#u128
   let i8 ← 7#u128 * before.smoothed.upper
   let i9 ← i8 + value
-  let i10 ← i9 + 7#u128
-  let i11 ← i10 / 8#u128
-  let i12 ← 3#u128 * before.variation.lower
-  let i13 ← i12 + lower
-  let i14 ← i13 / 4#u128
-  let i15 ← 3#u128 * before.variation.upper
-  let i16 ← i15 + upper
-  let i17 ← i16 + 3#u128
-  let i18 ← i17 / 4#u128
+  let i10 ← core.num.U128.div_ceil i9 8#u128
+  let i11 ← 3#u128 * before.variation.lower
+  let i12 ← i11 + lower
+  let i13 ← i12 / 4#u128
+  let i14 ← 3#u128 * before.variation.upper
+  let i15 ← i14 + upper
+  let i16 ← core.num.U128.div_ceil i15 4#u128
   ok
     {
-      smoothed := { lower := i7, upper := i11 },
-      variation := { lower := i14, upper := i18 }
+      smoothed := { lower := i7, upper := i10 },
+      variation := { lower := i13, upper := i16 }
     }
 
 end fictionet_core

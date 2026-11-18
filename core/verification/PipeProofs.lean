@@ -48,6 +48,13 @@ theorem cast_true : UScalar.cast_fromBool .Usize true = 1#usize := by
   change 1 % 2 ^ System.Platform.numBits = 1
   rcases System.Platform.numBits_eq with h | h <;> simp [h]
 
+/-- `usize::from` on a `bool` is the cast `as usize`. -/
+theorem from_bool (b : Bool) :
+    core.convert.num.FromUsizeBool.from b = UScalar.cast_fromBool .Usize b := by
+  cases b with
+  | false => rfl
+  | true => rw [cast_true]; rfl
+
 theorem subtract_zero : 1#usize - 0#usize = ok 1#usize := by
   obtain ⟨v, call, value, _⟩ := TableProofs.ok_of_spec
     (Usize.sub_spec (x := 1#usize) (y := 0#usize) (by simp))
@@ -70,7 +77,7 @@ theorem take_write {B : Type} {N : Usize}
     Pipe.take inst (live first second) false (.Write span) =
       ok ((match result with | .Ok _ => .Ok () | .Err s => .Err (.Write s)),
         live { first with writes := next } second) := by
-  cases result <;> simp [Pipe.take, live, cast_false, lift,
+  cases result <;> simp [Pipe.take, live, from_bool, cast_false, lift,
     subtract_zero, pair_index_second, pair_mut_first, openFirst, pushed]
 
 /-- The symmetric endpoint uses the same queue operation. -/
@@ -82,7 +89,7 @@ theorem take_write_second {B : Type} {N : Usize}
     Pipe.take inst (live first second) true (.Write span) =
       ok ((match result with | .Ok _ => .Ok () | .Err s => .Err (.Write s)),
         live first { second with writes := next }) := by
-  cases result <;> simp [Pipe.take, live, cast_true, lift,
+  cases result <;> simp [Pipe.take, live, from_bool, cast_true, lift,
     subtract_one, pair_index_first, pair_mut_second, openSecond, pushed]
 
 /-- The exact old owner is returned on refusal. Successful writes append
@@ -114,7 +121,7 @@ theorem give_data_second {B : Type} {N : Usize}
     (popped : Buffers.pop inst first.writes = ok (some span, next)) :
     Pipe.give inst (live first second) true =
       ok (some (.Data span), live { first with writes := next } second) := by
-  simp [Pipe.give, live, cast_true, lift, subtract_one,
+  simp [Pipe.give, live, from_bool, cast_true, lift, subtract_one,
     pair_index_second, pair_mut_first, pair_mut_second,
     core.option.Option.take, ownEmpty, popped]
   simpa using settled
@@ -127,7 +134,7 @@ theorem give_data_first {B : Type} {N : Usize}
     (popped : Buffers.pop inst second.writes = ok (some span, next)) :
     Pipe.give inst (live first second) false =
       ok (some (.Data span), live first { second with writes := next }) := by
-  simp [Pipe.give, live, cast_false, lift, subtract_zero, pair_index_first,
+  simp [Pipe.give, live, from_bool, cast_false, lift, subtract_zero, pair_index_first,
     pair_mut_first, pair_mut_second,
     core.option.Option.take, ownEmpty, popped]
   simpa using settled
@@ -160,7 +167,7 @@ theorem room_accepts {B : Type} {N : Usize}
       BuffersProofs.Represents view next (xs ++ [span]) := by
   obtain ⟨r, hr, _⟩ := BuffersProofs.room_spec inst bounded
   have flags : first.sealed = false ∧ r = true := by
-    simpa [Pipe.room, live, cast_false, lift, pair_index_first, hr] using room
+    simpa [Pipe.room, live, from_bool, cast_false, lift, pair_index_first, hr] using room
   obtain ⟨next, pushed, bound⟩ := BuffersProofs.room_accepts inst view law bounded span
     (flags.2 ▸ hr) fits
   exact ⟨next, take_write inst first second span flags.1 _ next pushed, bound⟩
@@ -170,7 +177,7 @@ theorem finish_without_room {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (first second : Way B N) :
     Pipe.take inst (live first second) false .FinishWrite =
       ok (.Ok (), live { first with sealed := true } second) := by
-  simp [Pipe.take, live, cast_false, lift, subtract_zero, pair_mut_first]
+  simp [Pipe.take, live, from_bool, cast_false, lift, subtract_zero, pair_mut_first]
 
 theorem give_end {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
@@ -184,7 +191,7 @@ theorem give_end {B : Type} {N : Usize}
       BuffersProofs.Represents view next [] := by
   obtain ⟨next, popped, bound, _⟩ := BuffersProofs.pop_spec inst firstBound
   refine ⟨next, ?_, bound⟩
-  simp [Pipe.give, live, cast_true, lift, subtract_one,
+  simp [Pipe.give, live, from_bool, cast_true, lift, subtract_one,
     pair_index_second, pair_mut_first, pair_mut_second, core.option.Option.take,
     BuffersProofs.is_empty_spec inst secondBound, popped, sealed, notEnded]
   simpa using settled
@@ -196,7 +203,7 @@ theorem give_finish_second {B : Type} {N : Usize}
     (sealed : second.sealed = true) (unreported : second.finished = false) :
     Pipe.give inst (live first second) true =
       ok (some .WriteFinished, live first { second with finished := true }) := by
-  simp [Pipe.give, live, cast_true, lift, subtract_one, pair_index_second,
+  simp [Pipe.give, live, from_bool, cast_true, lift, subtract_one, pair_index_second,
     pair_mut_second, core.option.Option.take, empty, sealed, unreported]
 
 theorem give_finish_first {B : Type} {N : Usize}
@@ -205,7 +212,7 @@ theorem give_finish_first {B : Type} {N : Usize}
     (sealed : first.sealed = true) (unreported : first.finished = false) :
     Pipe.give inst (live first second) false =
       ok (some .WriteFinished, live { first with finished := true } second) := by
-  simp [Pipe.give, live, cast_false, lift, subtract_zero, pair_index_first,
+  simp [Pipe.give, live, from_bool, cast_false, lift, subtract_zero, pair_index_first,
     pair_mut_first, core.option.Option.take, empty, sealed, unreported]
 
 inductive Gives {B : Type} {N : Usize} (inst : core.convert.AsRef B (Slice U8)) :
@@ -305,7 +312,7 @@ theorem finish_batch_first {B I : Type} {N : Usize}
         ok (.Ok (), live { first with sealed := true } second) := finish_without_room inst first second
     simpa only [same] using h
   have room : Pipe.command_room inst (live first second) false = ok true := by
-    simp [Pipe.command_room, Pipe.room, live, cast_false, lift, pair_index_first,
+    simp [Pipe.command_room, Pipe.room, live, from_bool, cast_false, lift, pair_index_first,
       roomCall, sealed]
   intro n
   induction n with
@@ -375,10 +382,10 @@ theorem finish_batch_second {B I : Type} {N : Usize}
       ok (.Ok (), live first second) := by
     have h : Pipe.take inst (live first second) true .FinishWrite =
         ok (.Ok (), live first { second with sealed := true }) := by
-      simp [Pipe.take, live, cast_true, lift, subtract_one, pair_mut_second]
+      simp [Pipe.take, live, from_bool, cast_true, lift, subtract_one, pair_mut_second]
     simpa only [same] using h
   have room : Pipe.command_room inst (live first second) true = ok true := by
-    simp [Pipe.command_room, Pipe.room, live, cast_true, lift, pair_index_second,
+    simp [Pipe.command_room, Pipe.room, live, from_bool, cast_true, lift, pair_index_second,
       roomCall, sealed]
   intro n
   induction n with

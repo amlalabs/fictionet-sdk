@@ -56,7 +56,7 @@ def byte_stream.pipe.Pipe.give
   Result ((Option (byte_stream.service.Event B)) × (byte_stream.pipe.Pipe B
     N))
   := do
-  let out ← lift (UScalar.cast_fromBool .Usize «end»)
+  let out ← lift (core.convert.num.FromUsizeBool.from «end»)
   let inn ← 1#usize - out
   let b ← Array.index_usize self.closed out
   if b

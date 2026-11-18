@@ -20,7 +20,32 @@ steps, or its arguments become a struct.
 A crate that Aeneas translates may allow, in one block at the top of its
 `lib.rs`, a lint whose fix Aeneas cannot translate (`?` on an `Option`, say,
 which becomes an axiom). Each one says which Aeneas limit it works around.
-Allow nothing else.
+Allow only the ones the crate needs. Its tests and benchmarks are not
+translated, so they fix every lint. These were each checked by translating
+the fix with the pinned Charon and Aeneas:
+
+| Lint | The fix it asks for | What Aeneas does with it |
+|---|---|---|
+| `question_mark` | `?` on an `Option` | the `Try` axioms (`?` on a `Result` translates: fix those) |
+| `option_if_let_else`, `map_unwrap_or` | `Option::map_or`, `map_or_else` | axioms |
+| `manual_unwrap_or_default` | `Option::unwrap_or_default` | an axiom |
+| `manual_ok_err` | `Result::ok` | an axiom |
+| `manual_range_contains` | `RangeInclusive::contains` | an axiom |
+| `manual_abs_diff` | `abs_diff` | an axiom |
+| `manual_bit_width` | `bit_width` | an axiom |
+| `checked_conversions`, `cast_possible_truncation`, `cast_possible_wrap`, `cast_sign_loss` | `TryFrom` between integers | an axiom |
+| `tuple_array_conversions` | `<[T; 2]>::from((a, b))` | an axiom |
+| `cast_lossless` (only `u64` to `i128`) | `From<u64> for i128` | an axiom: allow it on the function that needs it, with this reason; the other integer `From`s that core and codec use translate |
+| `equatable_if_let` (only where it asks for `==` on an `Option`) | `==` on an `Option` | an axiom; where it asks for `==` on an enum, write `matches!` |
+| `redundant_closure`, `redundant_closure_for_method_calls` | a function path in place of a closure | fails: a function item as `FnOnce` is unimplemented |
+| `manual_map` (only where the closure returns a borrow, or maps a borrowed item to its copy or clone) | `Option::map` returning a borrow; then `Option::copied` or `Option::clone` | fails, or axioms; with an owned result it translates: fix those |
+| `needless_bitwise_bool` | `&&` and `\|\|` | before an early return, the rest of the function is copied once per operand |
+
+These fixes translate, so fix them: `const fn`, `#[must_use]`, `Self`,
+`From` between integers (`cast_lossless`; in a `const fn` keep `as`, which
+the lint allows there), `let ... else`, `matches!`, `assert_eq!`,
+`div_ceil`, `is_multiple_of`, `saturating_sub`, let chains, and taking an
+argument by `&` (a shared borrow translates to the value itself).
 
 ## Style
 

@@ -23,7 +23,8 @@ noncomputable section
 
 namespace fictionet_core
 /-- [fictionet_core::heap::Ranked]
-    Source: 'core/src/heap.rs' -/
+    Source: 'core/src/heap.rs'
+    Visibility: public -/
 structure heap.Ranked (K : Type _) where
   order : alloc.vec.Vec Std.Usize
   len : Std.Usize
@@ -138,7 +139,7 @@ def heap.Ranked.earlier
       self.keys i
   match o with
   | none => ok false
-  | some key =>
+  | some first =>
     let i1 ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
         self.order b
@@ -147,7 +148,7 @@ def heap.Ranked.earlier
         self.keys i1
     match o1 with
     | none => ok true
-    | some second => BeforeInst.before key second
+    | some second => BeforeInst.before first second
 
 /-- [fictionet_core::heap::{fictionet_core::heap::Ranked<K>}::down]: loop body 0:
     Source: 'core/src/heap.rs' -/

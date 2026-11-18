@@ -18,6 +18,15 @@ open fictionet_core NetBasic NetSetup NetTimeline NetHeap NetRanked NetModel
 
 namespace NetBasics
 
+/-- `u128::from` on a `u64` is the zero-extending cast `as u128`. -/
+theorem from_u64 (x : U64) : core.convert.num.FromU128U64.from x = UScalar.cast .U128 x := rfl
+
+/-- `step` through `u128::from` on a `u64`: it is the cast `as u128`. -/
+@[step]
+theorem from_u64_spec (x : U64) :
+    lift (core.convert.num.FromU128U64.from x) ⦃ r => r = UScalar.cast .U128 x ⦄ := by
+  simp only [lift, spec_ok, from_u64]
+
 /-- `later` is the later of a due time and the clock. -/
 theorem later_spec (due : U128) (now : Time) :
     net.later due now ⦃ r => r.val = max due.val (tval now) ⦄ := by
@@ -71,12 +80,12 @@ theorem count_spec (c : net.Counts) (reason : net.Reason)
 theorem due_pure : PureB (net.Due.Insts.Fictionet_coreHeapBefore Packet) dueLt := by
   intro a b
   simp only [net.Due.Insts.Fictionet_coreHeapBefore.before, dueLt, UScalar.lt_equiv]
-  by_cases h1 : a.due.val < b.due.val
+  by_cases h1 : a.deadline.val < b.deadline.val
   · simp [h1]
-  · by_cases h2 : b.due.val < a.due.val
-    · have h3 : a.due.val ≠ b.due.val := by omega
+  · by_cases h2 : b.deadline.val < a.deadline.val
+    · have h3 : a.deadline.val ≠ b.deadline.val := by omega
       simp [h1, h2, h3]
-    · have h3 : a.due.val = b.due.val := by omega
+    · have h3 : a.deadline.val = b.deadline.val := by omega
       simp [h3]
 
 theorem due_order : Order dueLt := by
@@ -110,7 +119,7 @@ theorem schedule_spec (m : net.Network Packet) (target : Usize) (row : net.Due P
           (contents (m.lanes.val[target.val]).rows.val (m.lanes.val[target.val]).scheduled.val ++ [row]) ∧
         RInv u128Lt m'.firsts n ∧
         (∀ j, keyOf m'.firsts j =
-          if j = target.val then (get l'.rows.val 0).map (fun d => d.due) else keyOf m.firsts j) ∧
+          if j = target.val then (get l'.rows.val 0).map (fun d => d.deadline) else keyOf m.firsts j) ∧
         m'.config = m.config ∧ m'.holds = m.holds ∧ m'.edges = m.edges ∧
         m'.drops_due = m.drops_due ∧ m'.dropping = m.dropping ∧ m'.«at» = m.«at» ∧
         m'.now = m.now ∧ m'.held = m.held ∧ m'.taken = m.taken ∧
@@ -129,7 +138,7 @@ theorem schedule_spec (m : net.Network Packet) (target : Usize) (row : net.Due P
   subst ho'
   simp only
   step with set_spec core.marker.CopyU128 U128.Insts.Fictionet_coreHeapBefore u128Lt u128_order
-    u128_pure m.firsts n firsts target first.due hn as ⟨r, hr, hkeys⟩
+    u128_pure m.firsts n firsts target first.deadline hn as ⟨r, hr, hkeys⟩
   subst hback
   refine ⟨{ rows := v, scheduled := i, held := _ }, ?_, rfl, hi, hlen, ?_, ?_, hr, ?_⟩
   · simp

@@ -41,6 +41,12 @@ namespace EntropyProofs
 
 open EntropySpec (Generator Seed keystreamLength)
 
+/-- `u32::from` on a `u8` is the zero-extending cast `as u32`. -/
+theorem from_u8 (x : U8) : core.convert.num.FromU32U8.from x = UScalar.cast .U32 x := rfl
+
+/-- `u64::from` on a `u32` is the zero-extending cast `as u64`. -/
+theorem from_u32 (x : U32) : core.convert.num.FromU64U32.from x = UScalar.cast .U64 x := rfl
+
 variable {G : Type}
 
 /-- A 32-byte array as a spec seed. -/
@@ -418,7 +424,7 @@ theorem random_u32_spec (inst : entropy.Generator G) (gen : Generator) (g : G) (
   rw [show (4 : Nat) = 1 + (1 + (1 + (1 + 0))) from rfl]
   apply Advances.bind (next_byte_spec inst gen g hc m hm)
   intro x0 m1 hx0 hm1 hv1
-  simp only [uncurry_apply_pair, lift, bind_ok]
+  simp only [uncurry_apply_pair, lift, from_u8, bind_ok]
   apply Advances.bind (next_byte_spec inst gen g hc m1 hm1)
   intro x1 m2 hx1 hm2 hv2
   simp only [uncurry_apply_pair]
@@ -469,7 +475,7 @@ theorem random_u64_spec (inst : entropy.Generator G) (gen : Generator) (g : G) (
   rw [show (8 : Nat) = 4 + (4 + 0) from rfl]
   apply Advances.bind (random_u32_spec inst gen g hc m hm)
   intro lo m1 hlo hm1 hv1
-  simp only [uncurry_apply_pair, lift, bind_ok]
+  simp only [uncurry_apply_pair, lift, from_u32, bind_ok]
   apply Advances.bind (random_u32_spec inst gen g hc m1 hm1)
   intro hi m2 hhi hm2 hv2
   simp only [uncurry_apply_pair]
@@ -1108,7 +1114,7 @@ theorem chacha20_block_loop0_spec (seed : Std.Array U8 32#usize) :
     · have hbody : entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body seed init i =
           ok (ControlFlow.cont (init.set i18 i17, i19)) := by
         simp only [entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body, hy,
-          ↓reduceIte, h1, r0, r1, r2, r3, ha1, ha2, ha3, lift, bind_ok, e6, e7, e11, e12, e16, e17,
+          ↓reduceIte, h1, r0, r1, r2, r3, ha1, ha2, ha3, lift, from_u8, bind_ok, e6, e7, e11, e12, e16, e17,
           e18, hu, e19]
       unfold entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0
       rw [loop]
