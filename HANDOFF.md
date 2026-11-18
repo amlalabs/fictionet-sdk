@@ -381,6 +381,30 @@ Round 8 (Fable's check of round 7 first, then round 1B of the brief):
    and takeBelow_fits take previousTimeWait = none (and reopenTimeWait =
    false where a step can run), which Inv carries: without it a restored
    TIME-WAIT TCB's deferred segments are unbounded.
+38. ShellClock.lean (acf4796c7b): dispatch_advances and would_advances
+   (outside quiet time, the dispatch of ownCount moves SND.NXT whenever
+   ownWould holds), so Sends ends.
+39. c274532781: Tcb.Calm also keeps now, timerSlack and deliveryLimit
+   (Calm.same proves them by auto-param rfl). step_framed: every step sets
+   now to max now time and keeps timerSlack and deliveryLimit. That is the
+   frame lemma family shell_laws needs for Allowed and the delivery limit.
+   ShellBounds.lean: shell_bounded and shell_bounded_above proved (from
+   Inv, the clock ends below horizon and never moves back), through
+   Clock.now_bounds, Takes/Sends/Delivers/Settle.now and
+   StepWith.now_bounds.
+40. Checks at the end of round 8: cargo fmt, clippy -D warnings
+   (--no-deps, all targets) and cargo test (23 pass) on the Rust change of
+   ffb59abe17; `cargo xtask aeneas engine-tcp` regenerated with no axiom
+   and `--check` unchanged at the tip; `lake build --wfail` of
+   FictionetEngineTcp and TcpEngineRefines (5026 jobs, after the Rust
+   change) and of TcpEngineSpec (3702 jobs, at c274532781); no sorry in any
+   TcpEngineSpec file. The local gate (engine-tcp-target/xtask.sh verify
+   engines/tcp/verification, on dbf308df9a, record
+   verify-runs/1795035239280704907.json) failed at startup, "Lake did not
+   complete its protocol", during mathlib's post-update hooks, with an OOM
+   kill in the build slice that minute: the same infrastructure failure as
+   rounds 5 to 7, before any TCP file was checked. The coordinator needs to
+   gate this tip.
 
 Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
 - TCP-S1 (speed review: prove the reserve per event, then the clock loop
@@ -443,26 +467,33 @@ it when round 2 starts, merge the gated check 5 tip directly. As of round
 ## What remains, in the brief's order
 
 Round 1B (the machine spec), no translation. Done: Room.lean,
-Effects.lean, ShellClock.lean, shell_progress. Left, in order:
-1. Shell.lean: would_advances (ownWould gives a dispatch that grows
-   SND.NXT, or the FIN) and heldBlocks_runs. Settle's loops (Sends,
-   Delivers) need would_advances and a WorkRoom measure to be shown to
-   terminate; shell_sound and the witness runs need that.
+Effects.lean, ShellClock.lean (with would_advances), ShellBounds.lean
+(shell_bounded, both sides), shell_progress. Left, in order:
+1. heldBlocks_runs (Shell.lean or its own file): heldBlocks t is the
+   increasing list of maximal runs of held positions (mergeBlocks of unit
+   intervals over distinct keys). The Receive fork's report_blocks uses
+   it; not on the shell laws' path.
 2. ShellLaws.lean, shell_laws: the trace laws and inv_giveUp/inv_giveDown
    are by definition; inv_init needs initial_wf and Fits of the initial
    engine; inv_takeBelow/inv_takeAbove need (a) Wf through every step
    (stepCore_wf, enqueue_wf exist), (b) Fits (takeBelow_fits, room_fits,
-   work_fits and clock_free give it; TakeAbove is room_fits), (c)
-   batchPending = false and deferred = [] after Settle (finishBatch ends
-   it; Sends/Delivers are calm), (d) previousTimeWait (enqueue_noReopen),
-   (e) a frame lemma family: timerSlack (for Allowed), deliveryLimit and
-   pair never change, (f) "only deliver makes .data" plus
-   delivered_range_bound for GuaranteesUp, and an enqueue lemma that every
-   IP request names before.pair with dontFragment for GuaranteesDown.
-   Then shell_sound, shell_clock, shell_bounded (each needs "a step at
-   t.now keeps now", a now-frame lemma over stepCore), both sides;
-   #print axioms; the brief's two examples (capacities at Sized's minimum
-   with an input taken; Room false, pull, input taken).
+   work_fits, clock_free and clock_keeps_room give it; TakeAbove is
+   room_fits; later inputs of a step need Room again, which Takes checks),
+   (c) batchPending = false and deferred = [] after Settle (finishBatch
+   ends it; Sends/Delivers are calm, step_own_calm), (d) previousTimeWait
+   (enqueue_noReopen), (e) Allowed and the delivery limit (step_framed),
+   the pair (enqueue keeps it), now < horizon (shell_bounded), (f) "only
+   deliver makes .data" (a family like Effects.lean's fx lemmas, simpler:
+   every function but deliver has no .data) plus delivered_range_bound
+   for GuaranteesUp, and an enqueue lemma that every IP request names
+   before.pair with dontFragment = true for GuaranteesDown.
+   Then shell_sound (Steps chain: each Clock poll, take, finishBatch,
+   send and delivery is an EngineStep.event or tick; Allowed from Inv;
+   Fits from the lemmas above; the batch premise from Inv/TakeBelow) and
+   shell_clock (from StepWith.now_bounds and Clock.idle_cases: the clock
+   reaches the target unless a due timer stalled without WorkRoom), both
+   sides; #print axioms; the brief's two examples (capacities at Sized's
+   minimum with an input taken; Room false, pull, input taken).
 Round 2 (after L4; shell_progress is proved): View/Items, View/Tcb
 (TcbRel, stored, RttRel with the sample case), View/Window (exists in
 part), View/Send, View/Board, Rel.lean (Rel carries owed); the field
