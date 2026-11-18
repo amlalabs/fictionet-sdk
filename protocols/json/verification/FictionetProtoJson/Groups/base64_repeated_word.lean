@@ -13,7 +13,6 @@ public import FictionetSimd.Groups.plain_eq_loop
 public import FictionetSimd.Groups.plain_load
 public import FictionetSimd.Groups.plain_lt_loop
 public import FictionetSimd.Groups.plain_or_loop
-public import FictionetSimd.Groups.plain_shl32_loop
 public import FictionetSimd.Groups.plain_shr32_loop
 public import FictionetSimd.Groups.plain_splat
 public import FictionetSimd.Groups.plain_store
@@ -156,32 +155,31 @@ def base64.decode_block
     let underscore ← fictionet_simd.plain.and b7 b8
     let b9 ← fictionet_simd.plain.add block offsets
     let sextets ← fictionet_simd.plain.add b9 underscore
-    let b10 ← base64.repeated_word 63#u32
-    let b11 ← fictionet_simd.plain.and sextets b10
-    let first ← fictionet_simd.plain.shl32 18#u32 b11
-    let b12 ← base64.repeated_word 16128#u32
-    let b13 ← fictionet_simd.plain.and sextets b12
-    let second ← fictionet_simd.plain.shl32 4#u32 b13
-    let b14 ← fictionet_simd.plain.shr32 10#u32 sextets
-    let b15 ← base64.repeated_word 4032#u32
-    let third ← fictionet_simd.plain.and b14 b15
-    let fourth ← fictionet_simd.plain.shr32 24#u32 sextets
-    let b16 ← fictionet_simd.plain.or first second
-    let b17 ← fictionet_simd.plain.or third fourth
-    let groups ← fictionet_simd.plain.or b16 b17
-    let b18 ← fictionet_simd.dispatch.shuffle groups base64.DECODE_GATHER
-    let i1 ← Array.index_usize b18 0#usize
-    let i2 ← Array.index_usize b18 1#usize
-    let i3 ← Array.index_usize b18 2#usize
-    let i4 ← Array.index_usize b18 3#usize
-    let i5 ← Array.index_usize b18 4#usize
-    let i6 ← Array.index_usize b18 5#usize
-    let i7 ← Array.index_usize b18 6#usize
-    let i8 ← Array.index_usize b18 7#usize
-    let i9 ← Array.index_usize b18 8#usize
-    let i10 ← Array.index_usize b18 9#usize
-    let i11 ← Array.index_usize b18 10#usize
-    let i12 ← Array.index_usize b18 11#usize
+    let b10 ← fictionet_simd.dispatch.shl32_16 6#u32 sextets
+    let b11 ← base64.repeated_word 264245184#u32
+    let lead ← fictionet_simd.plain.and b10 b11
+    let b12 ← fictionet_simd.dispatch.shr32_16 8#u32 sextets
+    let b13 ← base64.repeated_word 16711743#u32
+    let trail ← fictionet_simd.plain.and b12 b13
+    let pairs ← fictionet_simd.plain.or lead trail
+    let b14 ← fictionet_simd.dispatch.shl32_16 12#u32 pairs
+    let b15 ← base64.repeated_word 16773120#u32
+    let upper ← fictionet_simd.plain.and b14 b15
+    let b16 ← fictionet_simd.dispatch.shr32_16 16#u32 pairs
+    let groups ← fictionet_simd.plain.or upper b16
+    let b17 ← fictionet_simd.dispatch.shuffle groups base64.DECODE_GATHER
+    let i1 ← Array.index_usize b17 0#usize
+    let i2 ← Array.index_usize b17 1#usize
+    let i3 ← Array.index_usize b17 2#usize
+    let i4 ← Array.index_usize b17 3#usize
+    let i5 ← Array.index_usize b17 4#usize
+    let i6 ← Array.index_usize b17 5#usize
+    let i7 ← Array.index_usize b17 6#usize
+    let i8 ← Array.index_usize b17 7#usize
+    let i9 ← Array.index_usize b17 8#usize
+    let i10 ← Array.index_usize b17 9#usize
+    let i11 ← Array.index_usize b17 10#usize
+    let i12 ← Array.index_usize b17 11#usize
     ok (some
       (Array.make 12#usize [
         i1, i2, i3, i4, i5, i6, i7, i8, i9, i10, i11, i12

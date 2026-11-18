@@ -129,7 +129,9 @@ fn shl32_matches_plain() {
         shl32,
         0,
         4,
+        6,
         10,
+        12,
         18,
         24,
         31,
@@ -147,7 +149,9 @@ fn shr32_matches_plain() {
         shr32,
         0,
         4,
+        8,
         10,
+        16,
         18,
         24,
         31,
@@ -162,4 +166,11 @@ fn shr32_matches_plain() {
 fn shifts_match_plain_for_every_word() {
     for_each_shift_count!(check_all_words, shl32_16, shl32, 10, 24);
     for_each_shift_count!(check_all_words, shr32_16, shr32, 4, 18);
+}
+
+#[test]
+#[ignore = "exhausts every 32-bit word in each position for the decoder's hardware shift counts"]
+fn decode_shifts_match_plain_for_every_word() {
+    for_each_shift_count!(check_all_words, shl32_16, shl32, 6, 12);
+    for_each_shift_count!(check_all_words, shr32_16, shr32, 8, 16);
 }

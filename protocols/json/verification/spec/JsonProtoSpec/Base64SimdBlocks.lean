@@ -36,11 +36,11 @@ def encodeSextets (block : Lanes 16) : Lanes 16 :=
 
 /-- Pack the four decoded sextets into each little-endian word. -/
 def decodePacked (sextets : Lanes 16) : Lanes 16 :=
-  let first := Lanes.shl32 (Lanes.and sextets (repeatedWord 0x3f)) 18
-  let second := Lanes.shl32 (Lanes.and sextets (repeatedWord 0x3f00)) 4
-  let third := Lanes.and (Lanes.shr32 sextets 10) (repeatedWord 0x0fc0)
-  let fourth := Lanes.shr32 sextets 24
-  Lanes.or (Lanes.or first second) (Lanes.or third fourth)
+  let lead := Lanes.and (Lanes.shl32 sextets 6) (repeatedWord 0x0fc0_0fc0)
+  let trail := Lanes.and (Lanes.shr32 sextets 8) (repeatedWord 0x00ff_003f)
+  let pairs := Lanes.or lead trail
+  let upper := Lanes.and (Lanes.shl32 pairs 12) (repeatedWord 0x00ff_f000)
+  Lanes.or upper (Lanes.shr32 pairs 16)
 
 /-- Gather the twelve decoded bytes in output order. -/
 def decodeGathered (sextets : Lanes 16) : Lanes 16 :=
@@ -224,24 +224,24 @@ A valid block returns the first twelve lanes of the packing circuit. -/
     step as ⟨under, hunder⟩
     step as ⟨sum, hsum⟩
     step as ⟨sextets, hsextets⟩
-    step as ⟨m0, hm0⟩
-    step as ⟨a, ha⟩
-    step as ⟨first, hfirst⟩
-    step as ⟨m1, hm1⟩
-    step as ⟨b, hb⟩
-    step as ⟨second, hsecond⟩
-    step as ⟨c, hc⟩
-    step as ⟨m2, hm2⟩
-    step as ⟨third, hthird⟩
-    step as ⟨fourth, hfourth⟩
-    step as ⟨left, hleft⟩
-    step as ⟨right, hright⟩
+    step as ⟨leadShift, hLeadShift⟩
+    step as ⟨leadMask, hLeadMask⟩
+    step as ⟨lead, hLead⟩
+    step as ⟨trailShift, hTrailShift⟩
+    step as ⟨trailMask, hTrailMask⟩
+    step as ⟨trail, hTrail⟩
+    step as ⟨pairs, hPairs⟩
+    step as ⟨upperShift, hUpperShift⟩
+    step as ⟨upperMask, hUpperMask⟩
+    step as ⟨upper, hUpper⟩
+    step as ⟨lower, hLower⟩
     step as ⟨groups, hgroups⟩
     step as ⟨gathered, hgathered⟩
     have hbytes : lanes gathered =
         decodeGathered (candidates (lanes block) (decodeHigh (lanes block))) := by
-      simp only [hgathered, hgroups, hleft, hright, hfirst, hsecond, hthird, hfourth, ha, hb, hc,
-        hm0, hm1, hm2, hsextets, hsum, hoffsets, hunder, hisUnderscore, hunderscore, hunderOffset,
+      simp only [hgathered, hgroups, hUpper, hLower, hUpperShift, hUpperMask, hPairs,
+        hLead, hLeadShift, hLeadMask, hTrail, hTrailShift, hTrailMask,
+        hsextets, hsum, hoffsets, hunder, hisUnderscore, hunderscore, hunderOffset,
         hhigh', decodeGathered, decodePacked, candidates, decodeOffsets_refines, decodeGather_refines]
       rfl
     step as ⟨a0, ha0⟩
