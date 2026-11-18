@@ -456,12 +456,14 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             return Err(self.refuse(Refused::Invalid));
         }
         let bytes = part(out, 0, self.filled);
-        let mut rows = self.rows;
-        let section = field_section(bytes, &mut rows, self.count);
+        // The rows are parsed in place: `field_section` rebuilds every row
+        // it reads from what `field` wrote, so a head refused here parses
+        // the same when it is checked again.
+        let section = field_section(bytes, &mut self.rows, self.count);
         if section.bad | section.ws_colon | section.continuation | section.bare_cr {
             return Err(Refused::Invalid);
         }
-        let headers = Headers::new(bytes, &rows, self.count);
+        let headers = Headers::new(bytes, &self.rows, self.count);
         let facts = self.head_facts(&headers, &section, context, kind);
         if !facts.valid {
             return Err(self.refuse(Refused::Invalid));
@@ -471,7 +473,6 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             None => return Err(self.refuse(Refused::Room)),
         };
         self.accepted = headers;
-        self.rows = rows;
         self.allow_content = facts.allow_content;
         self.need_content = facts.need_content;
         self.saw_content = false;
@@ -635,13 +636,12 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             return Err(Refused::Invalid);
         }
         if matches!(self.state, Sending::Trailers) {
-            let mut rows = self.rows;
             let bytes = part(out, 0, self.filled);
-            let section = field_section(bytes, &mut rows, self.count);
+            let section = field_section(bytes, &mut self.rows, self.count);
             if section.bad | section.ws_colon | section.continuation | section.bare_cr {
                 return Err(Refused::Invalid);
             }
-            let trailers = Headers::new(bytes, &rows, self.count);
+            let trailers = Headers::new(bytes, &self.rows, self.count);
             if !send::trailers_ok(
                 &self.knowledge,
                 &self.accepted,
