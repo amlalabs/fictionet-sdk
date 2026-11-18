@@ -360,6 +360,14 @@ fn is_uni(direction: &Direction) -> bool {
     }
 }
 
+/// What a direction adds to the low two bits of a stream identity.
+fn uni_offset(direction: &Direction) -> u64 {
+    match direction {
+        Direction::Uni => 2,
+        Direction::Bidi => 0,
+    }
+}
+
 /// Whether this end is the client.
 fn client(role: &Role) -> bool {
     match role {
@@ -467,6 +475,14 @@ fn is_qpack(kind: &Critical) -> bool {
 fn is_ignored(kind: &Kind) -> bool {
     match kind {
         Kind::Ignored => true,
+        _ => false,
+    }
+}
+
+/// A row of a request stream.
+fn is_request(kind: &Kind) -> bool {
+    match kind {
+        Kind::Request => true,
         _ => false,
     }
 }
@@ -1013,17 +1029,27 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             ticket: self.next_ticket,
             direction,
         };
-        match direction {
+        self.set_pending(request);
+        self.spend_ticket();
+        self.command(Lower::RequestOpen(request));
+        true
+    }
+
+    /// The application's request waits in its direction's slot.
+    fn set_pending(&mut self, request: OpenRequest) {
+        match request.direction {
             Direction::Bidi => self.application_bidi = Some(request),
             Direction::Uni => self.application_uni = Some(request),
         }
+    }
+
+    /// The next ticket, or every ticket spent after the last one.
+    fn spend_ticket(&mut self) {
         if self.next_ticket == u64::MAX {
             self.tickets_spent = true;
         } else {
             self.next_ticket += 1;
         }
-        self.command(Lower::RequestOpen(request));
-        true
     }
 
     /// `CoreStep.abandonAllocation`.
@@ -1032,10 +1058,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if !(holds_stream(&self.available(direction), stream) & absent) {
             return false;
         }
-        match direction {
-            Direction::Bidi => self.available_bidi = None,
-            Direction::Uni => self.available_uni = None,
-        }
+        self.clear_available(direction);
         self.command(Lower::Reset {
             stream,
             error: Error::NoError,
@@ -1072,10 +1095,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     fn application_opened(&mut self, request: OpenRequest, stream: u64) -> bool {
         let direction = request.direction;
         let base = if client(&self.config.role) { 0 } else { 1 };
-        let offset = match direction {
-            Direction::Uni => 2,
-            Direction::Bidi => 0,
-        };
+        let offset = uni_offset(&direction);
         let absent = self.absent(stream);
         let valid = holds_request(&self.pending(direction), &request)
             & (request.epoch == self.epoch)
@@ -1090,16 +1110,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if !self.dispatched(&request) {
             return false;
         }
-        match direction {
-            Direction::Bidi => {
-                self.application_bidi = None;
-                self.available_bidi = Some(stream);
-            }
-            Direction::Uni => {
-                self.application_uni = None;
-                self.available_uni = Some(stream);
-            }
-        }
+        self.complete_allocation(direction, stream);
         self.notify(Upper::Allocated { request, stream });
         true
     }
@@ -1131,12 +1142,39 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if !self.dispatched(&request) {
             return false;
         }
+        self.clear_pending(direction);
+        self.notify(Upper::AllocationFailed { request, reason });
+        true
+    }
+
+    /// The allocation's result slot is free again.
+    fn clear_available(&mut self, direction: Direction) {
+        match direction {
+            Direction::Bidi => self.available_bidi = None,
+            Direction::Uni => self.available_uni = None,
+        }
+    }
+
+    /// The pending request has an answer.
+    fn clear_pending(&mut self, direction: Direction) {
         match direction {
             Direction::Bidi => self.application_bidi = None,
             Direction::Uni => self.application_uni = None,
         }
-        self.notify(Upper::AllocationFailed { request, reason });
-        true
+    }
+
+    /// The pending request completed with `stream`, which waits unclaimed.
+    fn complete_allocation(&mut self, direction: Direction, stream: u64) {
+        match direction {
+            Direction::Bidi => {
+                self.application_bidi = None;
+                self.available_bidi = Some(stream);
+            }
+            Direction::Uni => {
+                self.application_uni = None;
+                self.available_uni = Some(stream);
+            }
+        }
     }
 
     // Peer streams (RFC 9114 sections 6.1 and 6.2, RFC 9000 section 4.6).
@@ -1417,16 +1455,16 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
 
     /// The counts of a row that left the table.
     fn forget_row(&mut self, stream: u64, found: Row) {
-        if stream % 2 == self.peer_parity() {
-            if stream % 4 < 2 {
-                self.peer_bidi -= 1;
-            } else {
-                self.peer_uni -= 1;
-            }
+        let peer = stream % 2 == self.peer_parity();
+        let bidi = stream % 4 < 2;
+        if peer & bidi {
+            self.peer_bidi -= 1;
         }
-        match found.kind {
-            Kind::Request => self.messages -= 1,
-            _ => {}
+        if peer & !bidi {
+            self.peer_uni -= 1;
+        }
+        if is_request(&found.kind) {
+            self.messages -= 1;
         }
     }
 

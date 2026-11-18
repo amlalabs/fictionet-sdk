@@ -25,6 +25,7 @@ public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.holds_stream
 public import FictionetEngineHttp3.Groups.queued
 public import FictionetEngineHttp3.Groups.is_ignored
+public import FictionetEngineHttp3.Groups.is_request
 public import FictionetEngineHttp3.Groups.critical_kind
 public import FictionetEngineHttp3.Groups.quiet_kind
 public import FictionetEngineHttp3.Groups.cause_valid
@@ -398,31 +399,24 @@ def Http3.forget_row
   := do
   let i ← stream % 2#u64
   let i1 ← Http3.peer_parity self
+  let i2 ← stream % 4#u64
   let self1 ←
-    if i = i1
-    then
-      do
-      let i2 ← stream % 4#u64
-      let (i3, i4) ←
-        if i2 < 2#u64
-        then do
-             let i5 ← self.peer_bidi - 1#u64
-             ok (i5, self.peer_uni)
-        else do
-             let i5 ← self.peer_uni - 1#u64
-             ok (self.peer_bidi, i5)
-      ok { self with peer_bidi := i3, peer_uni := i4 }
+    if (i = i1) && (i2 < 2#u64)
+    then do
+         let i3 ← self.peer_bidi - 1#u64
+         ok { self with peer_bidi := i3 }
     else ok self
-  match found.kind with
-  | Kind.Prefix => ok self1
-  | Kind.Request =>
-    let i2 ← self1.messages - 1#u64
-    ok { self1 with messages := i2 }
-  | Kind.Control => ok self1
-  | Kind.Encoder => ok self1
-  | Kind.Decoder => ok self1
-  | Kind.PushPrefix => ok self1
-  | Kind.Ignored => ok self1
+  let self2 ←
+    if (i = i1) && (¬ (i2 < 2#u64))
+    then do
+         let i3 ← self1.peer_uni - 1#u64
+         ok { self1 with peer_uni := i3 }
+    else ok self1
+  let b ← is_request found.kind
+  if b
+  then let i3 ← self2.messages - 1#u64
+       ok { self2 with messages := i3 }
+  else ok self2
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::is_server]:
     Source: 'engines/http3/src/lib.rs' -/
