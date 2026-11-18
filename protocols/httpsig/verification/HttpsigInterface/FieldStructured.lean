@@ -116,19 +116,18 @@ theorem write_strict_structured_field_refines (identifier key : Slice U8) (flags
   · rw [ite_eq_right trailers] at read
     simp [lift, trailers, read, try_ok, structured, noBinary, noKey, combined, readInput, parsed, readNodes, write]
 
-/-- The `sf` field value write contract applies to both target and originating
-    requests when the HTTP adapter assigns the correct Structured Field type. -/
-theorem request_structured_field_value_writes (input : Slice U8) (component : signature.Component)
-    (context : signature.Context) (request : signature.Request)
-    (target : RequestComponentTarget context component.flags request)
+/-- The `sf` write contract uses the Structured Field type assigned by
+    the HTTP adapter for the selected field block. -/
+theorem structured_field_value_writes (input : Slice U8) (component : signature.Component)
+    (context : signature.Context) (fields : signature.Fields)
     (identifier key : Slice U8)
+    (target : FieldComponentTarget context component.flags identifier fields)
     (readId : signature.span input component.name = .ok identifier)
     (readArgument : signature.span input component.argument = .ok key)
-    (classified : signature.derived identifier = .ok .Field)
     (selected : Slice signature.Field)
     (read : signature.value.selected_fields context.fields
-      (if component.flags &&& signature.TR = 0#u8 then request.fields.headers
-        else request.fields.trailers) = .ok (.Ok selected))
+      (if component.flags &&& signature.TR = 0#u8 then fields.headers
+        else fields.trailers) = .ok (.Ok selected))
     (structured : component.flags &&& (signature.KEY ||| signature.SF) ≠ 0#u8)
     (noKey : component.flags &&& signature.KEY = 0#u8) (noBinary : component.flags &&& signature.BS = 0#u8)
     (values : List (Slice U8 × Option sf.FieldKind))
@@ -144,12 +143,12 @@ theorem request_structured_field_value_writes (input : Slice U8) (component : si
     SignatureValueWrites input component context capacity wire := by
   intro scratch out supplied room
   obtain ⟨written, after, encoded, finish, count, layout, bytesSize, nodeSize⟩ :=
-    write_strict_structured_field_refines identifier key component.flags request.fields context selected read
+    write_strict_structured_field_refines identifier key component.flags fields context selected read
       structured noKey noBinary values model value wire registered grammar serialized scratch out
       (roomBytes.trans supplied.1) (Nat.lt_of_lt_of_le roomNodes supplied.2) room
   refine ⟨written, after, (fun s => s), encoded, ?_, count, layout, ?_⟩
-  · rw [component_writes_from_request input component context request target identifier key readId readArgument scratch out]
-    simp [signature.value.write_request, classified, finish]
+  · rw [component_writes_from_fields input component context fields identifier key target readId readArgument scratch out]
+    exact finish
   · exact ⟨bytesSize ▸ supplied.1, nodeSize ▸ supplied.2⟩
 
 end HttpsigInterface

@@ -182,19 +182,18 @@ theorem write_binary_field_refines (identifier bytes : Slice U8) (fields : Slice
   exact ⟨written, after, encoded, octets, run, size, by simpa using count, by simpa [occurrencesAt] using chars,
     by simpa using layout⟩
 
-/-- The `bs` component uses the selected request's header or trailer block,
-    including the originating request when qualified by `req`. -/
-theorem request_binary_field_value_writes (input : Slice U8) (component : signature.Component)
-    (context : signature.Context) (request : signature.Request)
-    (target : RequestComponentTarget context component.flags request)
+/-- The `bs` component wraps each occurrence in the selected header or
+    trailer block, including an originating request selected by `req`. -/
+theorem binary_field_value_writes (input : Slice U8) (component : signature.Component)
+    (context : signature.Context) (fields : signature.Fields)
     (identifier argument : Slice U8)
+    (target : FieldComponentTarget context component.flags identifier fields)
     (readId : signature.span input component.name = .ok identifier)
     (readArgument : signature.span input component.argument = .ok argument)
-    (classified : signature.derived identifier = .ok .Field)
     (selected : Slice signature.Field)
     (read : signature.value.selected_fields context.fields
-      (if component.flags &&& signature.TR = 0#u8 then request.fields.headers
-        else request.fields.trailers) = .ok (.Ok selected))
+      (if component.flags &&& signature.TR = 0#u8 then fields.headers
+        else fields.trailers) = .ok (.Ok selected))
     (binary : component.flags &&& signature.BS ≠ 0#u8)
     (values : List (Slice U8 × Option sf.FieldKind))
     (model : UnfoldedFieldValues .Binary identifier context.bytes selected.val values) (present : values ≠ [])
@@ -217,9 +216,8 @@ theorem request_binary_field_value_writes (input : Slice U8) (component : signat
     simpa using zero
   refine ⟨written, { scratch with bytes := after }, (fun s => s), encoded, ?_, count, layout,
     ⟨scratchSize ▸ supplied.1, supplied.2⟩⟩
-  rw [component_writes_from_request input component context request target identifier argument
-    readId readArgument scratch out]
-  simp only [signature.value.write_request, classified, bind_ok]
+  rw [component_writes_from_fields input component context fields identifier argument
+    target readId readArgument scratch out]
   unfold signature.value.write_field
   by_cases trailers : component.flags &&& signature.TR = 0#u8
   · rw [ite_eq_left trailers] at read

@@ -211,19 +211,18 @@ theorem write_plain_field_refines (identifier key : Slice U8) (flags : U8)
     · rw [ite_eq_right trailers] at read
       simp [lift, trailers, read, try_ok, plain, noBinary, finish]
 
-/-- A parsed request's ordinary field component uses only its selected
-    header or trailer occurrences, in order. -/
-theorem request_plain_field_value_writes (input : Slice U8) (component : signature.Component)
-    (context : signature.Context) (request : signature.Request)
-    (target : RequestComponentTarget context component.flags request)
+/-- A selected message's ordinary field component uses only its header
+    or trailer occurrences, in order. -/
+theorem plain_field_value_writes (input : Slice U8) (component : signature.Component)
+    (context : signature.Context) (fields : signature.Fields)
     (identifier key : Slice U8)
+    (target : FieldComponentTarget context component.flags identifier fields)
     (readId : signature.span input component.name = .ok identifier)
     (readArgument : signature.span input component.argument = .ok key)
-    (classified : signature.derived identifier = .ok .Field)
     (selected : Slice signature.Field)
     (read : signature.value.selected_fields context.fields
-      (if component.flags &&& signature.TR = 0#u8 then request.fields.headers
-        else request.fields.trailers) = .ok (.Ok selected))
+      (if component.flags &&& signature.TR = 0#u8 then fields.headers
+        else fields.trailers) = .ok (.Ok selected))
     (plain : component.flags &&& (signature.KEY ||| signature.SF) = 0#u8)
     (noBinary : component.flags &&& signature.BS = 0#u8)
     (values : List (Slice U8 × Option sf.FieldKind)) (present : values ≠ [])
@@ -232,11 +231,11 @@ theorem request_plain_field_value_writes (input : Slice U8) (component : signatu
     SignatureValueWrites input component context capacity (combinedFieldSuffix .Absent values) := by
   intro scratch out supplied room
   obtain ⟨written, encoded, finish, count, layout⟩ :=
-    write_plain_field_refines identifier key component.flags request.fields context selected read
+    write_plain_field_refines identifier key component.flags fields context selected read
       plain noBinary values present model scratch out room
   exact ⟨written, scratch, (fun s => s), encoded, by
-    rw [component_writes_from_request input component context request target identifier key readId readArgument scratch out]
-    simp [signature.value.write_request, classified, finish], count, layout, supplied⟩
+    rw [component_writes_from_fields input component context fields identifier key target readId readArgument scratch out]
+    exact finish, count, layout, supplied⟩
 
 
 end HttpsigInterface
