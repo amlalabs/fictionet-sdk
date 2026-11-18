@@ -24,6 +24,7 @@ import DnsEngineRust.ConnectionKeys
 import DnsEngineRust.CloseIdle
 import DnsEngineRust.Step
 import DnsEngineRust.TickRuns
+import DnsEngineRust.PortRun
 import DnsEngineRust.Reduce
 import DnsEngineRust.View
 import DnsEngineRust.Closing

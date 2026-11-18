@@ -114,6 +114,9 @@ package dnsEngineSpec where
 -- A spec run from the start that sends, answers and sends again.
 @[default_target] lean_lib DnsSpecTrace
 
+-- A spec run where a draw's source port is held by another lookup.
+@[default_target] lean_lib DnsPortTrace
+
 -- The definitions the shared admission algebra replaced, kept as they were,
 -- and their equivalence with the shared ones.
 @[default_target] lean_lib DnsAdmissionEquivalence

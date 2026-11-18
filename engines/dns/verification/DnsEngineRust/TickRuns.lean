@@ -30,10 +30,8 @@ driven only through `step_refines`, as in `Witness.lean`.
   returns nothing.
 
 The UDP form of the refusal (a draw whose source port another lookup's
-transmission holds) needs a second lookup in flight at a known retry time.
-The first UDP send's delay is any value `RetryDelay` allows (7500 to 10000
-ms with no RTT row), so the states after it are not concrete until a
-reply writes an RTT row (step 4). -/
+transmission holds) is `PortRun.port_run`, under a configuration with room
+for two lookups at once. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
