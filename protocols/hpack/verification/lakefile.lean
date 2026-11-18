@@ -16,3 +16,6 @@ package protoHpack where
 @[default_target] lean_lib HpackParserWork
 -- The translated decoder refines `Hpack.Reference.decode`.
 @[default_target] lean_lib HpackRefines
+-- RFC 7541 Appendix C on the translated decoder; nothing imports it.
+@[default_target] lean_lib HpackDecoderWitnesses where
+  roots := #[`HpackRefines.Witnesses]
