@@ -10,6 +10,7 @@ public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.same_request
 public import FictionetEngineHttp3.Groups.queued
 public import FictionetEngineHttp3.Groups.Http3
+public import FictionetEngineHttp3.Groups.Http3_clear_pending
 public import FictionetEngineHttp3.Groups.Http3_pending
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -70,15 +71,10 @@ def Http3.open_failed
       let b2 ← Http3.dispatched self request
       if b2
       then
-        let (o1, o2) ←
-          match request.direction with
-          | Direction.Bidi => ok (none, self.application_uni)
-          | Direction.Uni => ok (self.application_bidi, none)
-        let self1 ←
-          Http3.notify
-            { self with application_bidi := o1, application_uni := o2 }
-            (Upper.AllocationFailed request reason)
-        ok (true, self1)
+        let self1 ← Http3.clear_pending self request.direction
+        let self2 ←
+          Http3.notify self1 (Upper.AllocationFailed request reason)
+        ok (true, self2)
       else ok (false, self)
     else ok (false, self)
 

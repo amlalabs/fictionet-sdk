@@ -10,6 +10,9 @@
 //!   type: open, type, two data chunks, FIN, retirement (six events).
 //! - `startup`: a new connection through control, encoder and decoder
 //!   stream startup, with every command and notification taken.
+//! - `allocate`: one local unidirectional stream allocated and returned:
+//!   the request, the provider's answer and the abandonment (three
+//!   events), with the request, the notification and the reset taken.
 //!
 //! The rows table holds `ROWS` rows; a lookup scans it, so the `stream`
 //! and `data` costs are measured with a realistic number of live rows.
@@ -17,7 +20,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use fictionet_engine_http3::{Config, Critical, Event, Http3, Lower, Role, Setup};
+use fictionet_engine_http3::{Config, Critical, Direction, Event, Http3, Lower, Role, Setup};
 
 const ROWS: usize = 128;
 type Engine = Http3<ROWS, 32, 32>;
@@ -146,6 +149,29 @@ fn startup(iterations: u64) -> u64 {
     taken
 }
 
+fn allocate(iterations: u64) -> u64 {
+    let mut engine = running(0);
+    let mut accepted = 0;
+    let mut next = 15;
+    for _ in 0..iterations {
+        let stream = next;
+        next += 4;
+        accepted += engine.handle(black_box(Event::Allocate(Direction::Uni))) as u64;
+        let request = match engine.pop_lower() {
+            Some(Lower::RequestOpen(request)) => request,
+            _ => panic!("no stream request"),
+        };
+        accepted += engine.handle(black_box(Event::Opened { request, stream })) as u64;
+        black_box(engine.pop_upper());
+        accepted += engine.handle(black_box(Event::AbandonAllocation {
+            direction: Direction::Uni,
+            stream,
+        })) as u64;
+        black_box(engine.pop_lower());
+    }
+    accepted
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let workload = args.next().unwrap_or_else(|| "data".into());
@@ -158,6 +184,7 @@ fn main() {
         "data" => data(iterations),
         "stream" => stream(iterations),
         "startup" => startup(iterations),
+        "allocate" => allocate(iterations),
         other => panic!("unknown workload {other}"),
     };
     let elapsed = start.elapsed();

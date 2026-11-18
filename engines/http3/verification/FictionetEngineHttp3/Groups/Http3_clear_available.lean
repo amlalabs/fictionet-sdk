@@ -25,6 +25,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http3
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::clear_available]:
+    Source: 'engines/http3/src/lib.rs' -/
+def Http3.clear_available
+  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
+  (self : Http3 ROWS LOWER UPPER) (direction : Direction) :
+  Result (Http3 ROWS LOWER UPPER)
+  := do
+  match direction with
+  | Direction.Bidi => ok { self with available_bidi := none }
+  | Direction.Uni => ok { self with available_uni := none }
+
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::abandon_allocation]:
     Source: 'engines/http3/src/lib.rs' -/
 def Http3.abandon_allocation
@@ -37,14 +48,9 @@ def Http3.abandon_allocation
   let b ← holds_stream o stream
   if b && absent
   then
-    let (o1, o2) ←
-      match direction with
-      | Direction.Bidi => ok (none, self.available_uni)
-      | Direction.Uni => ok (self.available_bidi, none)
-    let self1 ←
-      Http3.command { self with available_bidi := o1, available_uni := o2 }
-        (Lower.Reset stream Error.NoError)
-    ok (true, self1)
+    let self1 ← Http3.clear_available self direction
+    let self2 ← Http3.command self1 (Lower.Reset stream Error.NoError)
+    ok (true, self2)
   else ok (false, self)
 
 end fictionet_engine_http3

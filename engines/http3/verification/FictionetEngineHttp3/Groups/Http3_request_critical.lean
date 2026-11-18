@@ -14,8 +14,9 @@ public import FictionetEngineHttp3.Groups.Http3_absent
 public import FictionetEngineHttp3.Groups.Http3_dispatched
 public import FictionetEngineHttp3.Groups.Http3_command_first
 public import FictionetEngineHttp3.Groups.Http3_missing
-public import FictionetEngineHttp3.Groups.Http3_abandon_allocation
+public import FictionetEngineHttp3.Groups.Http3_clear_available
 public import FictionetEngineHttp3.Groups.holds_any_request
+public import FictionetEngineHttp3.Groups.Http3_set_pending
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

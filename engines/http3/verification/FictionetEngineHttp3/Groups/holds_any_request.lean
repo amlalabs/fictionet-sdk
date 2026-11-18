@@ -2,12 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Direction
-public import FictionetEngineHttp3.Groups.Lower
-public import FictionetEngineHttp3.Groups.client
-public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.holds_some
-public import FictionetEngineHttp3.Groups.Http3_pending
-public import FictionetEngineHttp3.Groups.Http3_available
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,60 +25,5 @@ def holds_any_request (slot : Option OpenRequest) : Result Bool := do
   match slot with
   | none => ok false
   | some _ => ok true
-
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::allocate]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.allocate
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) (direction : Direction) :
-  Result (Bool × (Http3 ROWS LOWER UPPER))
-  := do
-  let b ← holds_some self.local_control
-  let o ← Http3.pending self direction
-  let b1 ← holds_any_request o
-  let o1 ← Http3.available self direction
-  let b2 ← holds_some o1
-  let by_direction ←
-    match direction with
-    | Direction.Bidi =>
-      do
-      let b3 ← client self.config.role
-      ok (b3 && self.origin_usable)
-    | Direction.Uni =>
-      do
-      let b3 ← holds_any_request self.opening
-      let b4 ← holds_some self.local_decoder
-      ok ((¬ b3) && ((¬ self.config.decoder_required) || b4))
-  if (((b && (¬ self.tickets_spent)) && (¬ b1)) && (¬ b2)) && by_direction
-  then
-    let (o2, o3) ←
-      match direction with
-      | Direction.Bidi =>
-        ok (some
-          ({ epoch := self.epoch, ticket := self.next_ticket, direction } :
-          OpenRequest), self.application_uni)
-      | Direction.Uni =>
-        ok (self.application_bidi, some
-          ({ epoch := self.epoch, ticket := self.next_ticket, direction } :
-          OpenRequest))
-    let (i, b3) ←
-      if self.next_ticket = core.num.U64.MAX
-      then ok (self.next_ticket, true)
-      else do
-           let i1 ← self.next_ticket + 1#u64
-           ok (i1, self.tickets_spent)
-    let self1 ←
-      Http3.command
-        {
-          self
-            with
-            application_bidi := o2,
-            application_uni := o3,
-            next_ticket := i,
-            tickets_spent := b3
-        } (Lower.RequestOpen
-        { epoch := self.epoch, ticket := self.next_ticket, direction })
-    ok (true, self1)
-  else ok (false, self)
 
 end fictionet_engine_http3

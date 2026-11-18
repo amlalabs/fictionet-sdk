@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineHttp3.Groups.VARINT_MAX
 public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.Upper
+public import FictionetEngineHttp3.Groups.uni_offset
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.same_request
 public import FictionetEngineHttp3.Groups.Http3
@@ -11,6 +12,7 @@ public import FictionetEngineHttp3.Groups.holds_some
 public import FictionetEngineHttp3.Groups.Http3_absent
 public import FictionetEngineHttp3.Groups.Http3_pending
 public import FictionetEngineHttp3.Groups.Http3_dispatched
+public import FictionetEngineHttp3.Groups.Http3_complete_allocation
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,14 +52,11 @@ def Http3.application_opened
   let base ← if b
                then ok 0#u64
                else ok 1#u64
-  let (direction, offset) ←
-    match request.direction with
-    | Direction.Bidi => ok (Direction.Bidi, 0#u64)
-    | Direction.Uni => ok (Direction.Uni, 2#u64)
+  let offset ← uni_offset request.direction
   let absent ← Http3.absent self stream
-  let o ← Http3.pending self direction
+  let o ← Http3.pending self request.direction
   let b1 ← holds_request o request
-  let o1 ← Http3.available self direction
+  let o1 ← Http3.available self request.direction
   let b2 ← holds_some o1
   let i ← VARINT_MAX
   let i1 ← stream % 4#u64
@@ -68,23 +67,9 @@ def Http3.application_opened
     let b3 ← Http3.dispatched self request
     if b3
     then
-      let (o2, o3, o4, o5) ←
-        match direction with
-        | Direction.Bidi =>
-          ok (none, self.application_uni, some stream, self.available_uni)
-        | Direction.Uni =>
-          ok (self.application_bidi, none, self.available_bidi, some stream)
-      let self1 ←
-        Http3.notify
-          {
-            self
-              with
-              application_bidi := o2,
-              application_uni := o3,
-              available_bidi := o4,
-              available_uni := o5
-          } (Upper.Allocated request stream)
-      ok (true, self1)
+      let self1 ← Http3.complete_allocation self request.direction stream
+      let self2 ← Http3.notify self1 (Upper.Allocated request stream)
+      ok (true, self2)
     else ok (false, self)
   else ok (false, self)
 

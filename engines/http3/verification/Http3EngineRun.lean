@@ -58,31 +58,55 @@ theorem builds : ∃ s, Http3.new 4#usize 4#usize 4#usize config setup = ok (som
   obtain ⟨q, hq, _⟩ := QueueProofs.new_spec fictionet_engine_http3.Upper 4#usize
   exact ⟨_, by simp only [↓reduceIte, client_spec, ht, hd, hq, bind_ok]; rfl⟩
 
-/-- A concrete run: construction is related to the spec's initial state,
-and the first send opportunity is a step of the spec's `Step` relation to a
-state related to the engine after it. -/
-theorem run :
-    ∃ s s' a', Http3.new 4#usize 4#usize 4#usize config setup = ok (some s) ∧
+/-- The engine built on this configuration is related to the spec's
+initial state. -/
+theorem built :
+    ∃ s, Http3.new 4#usize 4#usize 4#usize config setup = ok (some s) ∧
       Rel Http3Engine.Examples.config s
-        (Http3Engine.initial Http3Engine.Examples.config Http3Engine.Examples.negotiated) ∧
-      Http3.request_startup s = ok s' ∧
-      Http3Engine.Step Http3Engine.Examples.config
-        (Http3Engine.initial Http3Engine.Examples.config Http3Engine.Examples.negotiated)
-        .sendOpportunity a' ∧
-      Rel Http3Engine.Examples.config s' a' := by
+        (Http3Engine.initial Http3Engine.Examples.config Http3Engine.Examples.negotiated) := by
   obtain ⟨s, hs⟩ := builds
   obtain ⟨result, hr, hm⟩ := starts (ROWS := 4#usize) (LOWER := 4#usize) (UPPER := 4#usize)
     config setup Http3Engine.Examples.negotiated config_rel ⟨rfl, rfl⟩
   rw [hs] at hr
   simp only [ok.injEq] at hr
   subst hr
-  have rel : Rel Http3Engine.Examples.config s
-      (Http3Engine.initial Http3Engine.Examples.config Http3Engine.Examples.negotiated) := hm
-  obtain ⟨s', hs', hstep⟩ := send_took rel (by simp [Http3Engine.initial]) rfl
-  obtain ⟨a', core, rel'⟩ := hstep.1 rfl
-  exact ⟨s, s', a', hs, rel, hs',
-    step_of_core rfl (by simp [Http3Engine.InputReady, Http3Engine.initial]) core rel', rel'⟩
+  exact ⟨s, hs, hm⟩
 
+/-- A concrete run meets the hypotheses of `handle_refines`: the built
+engine is related to the spec's initial state, and its first event, a send
+opportunity, is taken by `Http3.handle` (not refused) as a step of the
+spec's `Step` relation to a state related to the engine after it. -/
+theorem run :
+    ∃ s s' a', Http3.new 4#usize 4#usize 4#usize config setup = ok (some s) ∧
+      Rel Http3Engine.Examples.config s
+        (Http3Engine.initial Http3Engine.Examples.config Http3Engine.Examples.negotiated) ∧
+      Http3.handle s .SendOpportunity = ok (true, s') ∧
+      Http3Engine.Step Http3Engine.Examples.config
+        (Http3Engine.initial Http3Engine.Examples.config Http3Engine.Examples.negotiated)
+        .sendOpportunity a' ∧
+      Rel Http3Engine.Examples.config s' a' := by
+  obtain ⟨s, hs, rel⟩ := built
+  obtain ⟨r, hr, hiff⟩ := ready_spec rel .SendOpportunity .sendOpportunity rfl
+  have hready : r = true := hiff.mpr ⟨rfl, by simp [Http3Engine.initial], by simp [Http3Engine.initial],
+    by simp [Http3Engine.InputReady, Http3Engine.initial]⟩
+  obtain ⟨b, s', hh, hstep, -⟩ := handle_refines rel .SendOpportunity .sendOpportunity rfl
+  obtain ⟨s1, hs1, -⟩ := send_took rel (by simp [Http3Engine.initial]) rfl
+  have hb : b = true := by
+    unfold Http3.handle at hh
+    rw [hr, hready] at hh
+    simp only [bind_ok, ↓reduceIte, Http3.dispatch, hs1, ok.injEq, Prod.mk.injEq] at hh
+    exact hh.1.symm
+  subst hb
+  obtain ⟨a', step, rel'⟩ := hstep rfl
+  exact ⟨s, s', a', hs, rel, hh, step, rel'⟩
+
+#print axioms Http3EngineRefines.handle_refines
+#print axioms Http3EngineRefines.ready_spec
+#print axioms Http3EngineRefines.allocate_took
+#print axioms Http3EngineRefines.abandon_took
+#print axioms Http3EngineRefines.application_opened_took
+#print axioms Http3EngineRefines.open_failed_took
+#print axioms Http3EngineRefines.retire_took
 #print axioms run
 #print axioms Http3EngineRefines.starts
 #print axioms Http3EngineRefines.step_of_core
