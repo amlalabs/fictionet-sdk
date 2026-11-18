@@ -21,3 +21,5 @@ public import QpackRefines.Resolve
 public import QpackRefines.Body
 public import QpackRefines.Section
 public import QpackRefines.EncoderStream
+public import QpackRefines.Resume
+public import QpackRefines.Law
