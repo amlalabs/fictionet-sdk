@@ -4,6 +4,7 @@ import EntropySpec
 import Std
 import RttSpec
 import ByteStream.Service
+import ByteStream.Held
 
 /-!
 TCP endpoint behavior from RFC 9293 section 3.
@@ -1137,11 +1138,15 @@ def negotiate (t : Tcb) (c : Choice) (p : Segment) : Tcb :=
     rcvWindow := if t.holdWindow then 0 else min t.receiveCapacity (65535 * 2 ^ receiveScale),
     congestion := { t.congestion with mss, cwnd := iw, initial := iw } }
 
-/-- RFC 9293 section 3.10.7.4: discard duplicate overlap and retain old bytes on conflict. -/
+/-- RFC 9293 section 3.10.7.4: discard duplicate overlap and retain old bytes on conflict.
+    Admission (inside the window, within reassembly capacity) is TCP's own;
+    keeping the first copy at a sequence position is the shared
+    `ByteStream.Held.retain`. -/
 def retainByte (next : Int) (window capacity : Nat) (held : List (Int × UInt8))
     (position : Int) (byte : UInt8) : List (Int × UInt8) :=
-  if inWindow next window position ∧ held.length < capacity ∧
-      ¬held.any (fun e => e.1 == position) then held ++ [(position, byte)] else held
+  if inWindow next window position ∧ held.length < capacity then
+    ByteStream.Held.retain Prod.fst held (position, byte)
+  else held
 
 /-- RFC 9293 sections 3.8 and 3.10.7.4 (SHLD-31): bounded reassembly holds
     in-window text, including text above a gap, for later processing. -/
@@ -3021,7 +3026,7 @@ theorem retain_bounded (next position : Int) (window capacity : Nat)
     (retainByte next window capacity held position byte).length ≤ capacity := by
   unfold retainByte
   split
-  · simp only [List.length_append, List.length_singleton]
+  · have := ByteStream.Held.length_retain_le Prod.fst held (position, byte)
     omega
   · exact bound
 
@@ -3031,7 +3036,10 @@ theorem retain_existing (next position : Int) (window capacity : Nat)
     (held : List (Int × UInt8)) (byte : UInt8)
     (existsAlready : held.any (fun e => e.1 == position) = true) :
     retainByte next window capacity held position byte = held := by
-  simp [retainByte, existsAlready]
+  unfold retainByte
+  split
+  · exact ByteStream.Held.retain_of_has existsAlready
+  · rfl
 
 
 /-- RFC 9293 section 3.10.7.4: advance once per contiguous byte. -/
@@ -3749,11 +3757,10 @@ private theorem rfcRetain_next (next : Int) (window capacity count : Nat)
   have inside : inWindow next window (next + count) := ⟨by omega, by omega⟩
   have room : (rfcRun next count).length < capacity := by rw [rfcRun_length]; exact hc
   unfold retainByte
-  rw [rfcRun_succ]
-  split
-  · rfl
-  · rename_i outside
-    exact absurd ⟨inside, room, fresh⟩ outside
+  have notHeld : ByteStream.Held.Has Prod.fst (rfcRun next count) (next + (count : Int), (0 : UInt8)).1 = false :=
+    Bool.eq_false_iff.mpr fresh
+  rw [ite_eq_left ⟨inside, room⟩, ByteStream.Held.retain_of_not_has notHeld,
+    rfcRun_succ]
 
 /-- Retaining a run of zero bytes from position `next + start` extends the run. -/
 private theorem rfcRetain_run (next : Int) (window capacity : Nat) :

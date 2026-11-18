@@ -1,6 +1,7 @@
 module
 public import Mathlib.Tactic
 public import ByteStream.Service
+public import ByteStream.Held
 public import QuicProtoSpec.Types
 @[expose] public section
 
@@ -502,12 +503,12 @@ def ConsistentSize (s : Stream) (endOffset : Nat) (fin : Bool) : Prop :=
   (fin = true → s.high ≤ endOffset)
 
 /-- RFC 9000 sections 2.2 and 3.2: a byte is received once; duplicates are discarded.
-Conflicting retransmissions need not cause an error at this receiver. -/
+Conflicting retransmissions need not cause an error at this receiver. This is
+the shared first-copy-wins store into sparse storage (`ByteStream.Sparse.store`);
+QUIC stream data is not put in the fixed ring. -/
 def insertBytes (old : Nat → Option UInt8) (offset : Nat) (bytes : List UInt8)
     (i : Nat) : Option UInt8 :=
-  match old i with
-  | some b => some b
-  | none => if offset ≤ i then bytes[i - offset]? else none
+  ByteStream.Sparse.store old ⟨offset, bytes⟩ i
 
 /-- RFC 9000 section 3.2: coverage means every offset below the final size,
 not just seeing the largest offset or receiving the same byte several times. -/
@@ -515,10 +516,10 @@ def Complete (bytes : Nat → Option UInt8) (size : Nat) : Prop :=
   ∀ i, i < size → ∃ b, bytes i = some b
 
 /-- RFC 9000 section 2.2: conflicting duplicates may be rejected, whereas
-ordinary identical duplicates are always harmless. -/
+ordinary identical duplicates are always harmless. The shared check
+`ByteStream.Sparse.Conflicts` on what the stream holds. -/
 def ConflictingData (s : Stream) (offset : Nat) (bytes : List UInt8) : Prop :=
-  ∃ i first later, bytes[i]? = some later ∧
-    s.receiveBytes (offset + i) = some first ∧ first ≠ later
+  ByteStream.Sparse.Conflicts s.receiveBytes ⟨offset, bytes⟩
 
 /-- RFC 9000 sections 2.2 and 3.2: the first byte not yet delivered, bounded
 by the received high-water position. This also tracks completion after the
@@ -1768,8 +1769,8 @@ theorem deliver_ordered (h : StreamStep s (.deliver id span) effects t) :
 
 /-- RFC 9000 section 2.2: duplicate bytes preserve the first received copy. -/
 theorem insert_preserves (h : old i = some byte) :
-    insertBytes old offset bytes i = some byte := by
-  simp [insertBytes, h]
+    insertBytes old offset bytes i = some byte :=
+  ByteStream.Sparse.store_of_some _ h
 
 /-- RFC 9000 section 3.2: a gap prevents entering Data Recvd. -/
 theorem gap_prevents_complete (gap : bytes i = none) (inside : i < size) :

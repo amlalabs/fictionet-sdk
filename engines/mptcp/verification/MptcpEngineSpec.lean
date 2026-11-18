@@ -1,4 +1,5 @@
 import MptcpProtoSpec.EngineWire
+import ByteStream.Held
 import TcpEngineSpec.Refinement
 import MptcpEngineSpec.ProtocolRules
 
@@ -564,15 +565,15 @@ def usable (s : State) (f : FlagsV1) : Bool :=
   f.crypto % 2 == 1 &&
     (!f.checksumRequired || s.config.acceptsChecksums)
 
-/-- RFC 8684 section 3.3.2: contiguous cumulative ACK computed only from held data. -/
+/-- RFC 8684 section 3.3.2: contiguous cumulative ACK computed only from held data:
+the shared run scan `ByteStream.Held.advance` over held DSNs. -/
 def advance (fuel : Nat) (held : List Octet) (start : Nat) : Nat :=
-  match fuel with
-  | 0 => start
-  | n + 1 => if held.any (·.offset == start) then advance n held (start + 1) else start
+  ByteStream.Held.advance (·.offset) (· + 1) fuel held start
 
-/-- RFC 8684 section 3.3.1: retain the first accepted byte at every DSN. -/
+/-- RFC 8684 section 3.3.1: retain the first accepted byte at every DSN: the
+shared first-copy-wins `ByteStream.Held.retain`, keyed by DSN. -/
 def retain (held : List Octet) (o : Octet) : List Octet :=
-  if held.any (·.offset == o.offset) then held else held ++ [o]
+  ByteStream.Held.retain (·.offset) held o
 
 /-- RFC 8684 section 3.3.2: Data ACK needs 64 bits if any newly ACKed DSN had 64 bits. -/
 def ackValue (s : State) : SeqField := .long (wire s.peerKey s.rcvNxt)

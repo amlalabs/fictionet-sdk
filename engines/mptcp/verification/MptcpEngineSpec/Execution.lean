@@ -32,7 +32,8 @@ theorem complete_byte (s : State) (ready : ByteReady s) :
     completeReceive.fallback, completeReceive.reportUrgent, completeReceive.respond,
     commitMapping, byteDeclaration, peerByte,
     oldPath, receivePath, getPath, mapBytes, Declared.covers, Declared.dataLength,
-    retain, advance, congestionEligible, congestionOptionsEligible,
+    retain, advance, ByteStream.Held.retain, ByteStream.Held.advance,
+    ByteStream.Held.Has, congestionEligible, congestionOptionsEligible,
     missingDataAck, release, acknowledge, emit, hp, hb, hh, hf, hd, hr, he,
     hfa, hi, hq, Nat.not_le.mpr hc]
 
@@ -43,7 +44,8 @@ theorem read_byte (s : State) (ready : ByteReady s) :
   rcases ready with ⟨hp, hb, hh, hf, hd, hr, he, hfa, hi, hq, hc⟩
   simp [newOutputs, deliver, finish, closeConnection, retire, Path.ended, commitMapping, byteDeclaration,
     receivePath, getPath, mapBytes, Declared.covers, Declared.dataLength,
-    retain, advance, acknowledge, emit, hp, hb, hh, hf, hd, hr, he, hfa, hi, hq]
+    retain, advance, ByteStream.Held.retain, ByteStream.Held.advance,
+    ByteStream.Held.Has, acknowledge, emit, hp, hb, hh, hf, hd, hr, he, hfa, hi, hq]
 
 set_option maxHeartbeats 2000000 in
 theorem byte_step : stateAfter 8 = afterByte := by
@@ -182,7 +184,8 @@ theorem complete_fin (s : State) (ready : FinReady s) :
   simp [completeReceive, completeReceive.resetPath, completeReceive.fallback,
     completeReceive.reportUrgent, completeReceive.respond, commitMapping, finDeclaration, byteDeclaration,
     peerFin, finPath, receivePath, closingPath, getPath, mapBytes,
-    Declared.covers, Declared.dataLength, retain, advance, congestionEligible,
+    Declared.covers, Declared.dataLength, retain, advance, ByteStream.Held.retain, ByteStream.Held.advance,
+    ByteStream.Held.Has, congestionEligible,
     congestionOptionsEligible, missingDataAck, release, closePaths, putPath,
     acknowledge, emit, hp, hh, hb, hf, hd, hr, he, hfa, hpa, hi, hsi,
     hphase, hq, Nat.not_le.mpr hc]

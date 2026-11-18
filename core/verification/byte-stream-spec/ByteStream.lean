@@ -2,6 +2,7 @@ module
 
 public import ByteStream.ReceiveBuffer
 public import ByteStream.Credit
+public import ByteStream.Held
 public import ByteStream.Examples
 public import ByteStream.ServiceProgress
 public import ByteStream.Runs
@@ -79,6 +80,10 @@ the definition that states it.
 | RFC 8446 5.1 | handshake fragments are joined in order | `ReceiveBuffer.frontier_store_of_start`, `ReceiveBuffer.take_stream` |
 | RFC 4254 5.2 | the window MUST NOT be increased above 2^32-1 | `Credit.grant` |
 | RFC 4254 5.2 | MUST correctly handle window sizes of up to 2^32-1 bytes | `Credit.Obligations.bound_large` |
+| RFC 9000 2.2; RFC 9293 3.10.7.4; RFC 8684 3.3.1, 3.3.6 | in sparse storage too, the first copy of a byte is kept and a repeated copy changes nothing; the fixed ring is that store inside its window | `Sparse.store`, `Sparse.store_of_some`, `Sparse.store_of_not_conflicts`, `Held.retain`, `Held.lookup_retain`, `Held.nodup_retain`, `ReceiveBuffer.get_store_sparse` |
+| RFC 9000 2.2 | data at an offset MUST NOT change; the receiver MAY treat a change as PROTOCOL_VIOLATION, in sparse storage | `Sparse.Conflicts`, `ReceiveBuffer.conflicts_sparse` |
+| RFC 9293 3.10.7.4, seventh step; RFC 8684 3.3.2 | RCV.NXT and the DATA_ACK advance over the contiguous run of held data | `Held.advance`, `Held.advance_spec` |
+| RFC 9113 6.9.1; RFC 4254 5.2 | a protocol that keeps only the window reads it as an account | `Credit.ofWindow`, `Credit.available_ofWindow` |
 
 The examples of RFC 9113 section 6.9.2 (-44 KB), section 6.9.1 (the
 2^31-1 bound), RFC 9000 section 4.1 (a smaller MAX_DATA ignored, data sent

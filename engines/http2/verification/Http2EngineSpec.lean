@@ -9,6 +9,7 @@ import HttpSemantics
 import Http2EngineSpec.Framing
 import Http2EngineSpec.Hpack
 import Http2EngineSpec.HpackSender
+import ByteStream.Credit
 
 namespace Http2Spec
 
@@ -602,40 +603,89 @@ def Fresh (c : Connection) (d : Direction) (id : Nat) : Bool :=
     | .send => Local c id && c.localHigh < id
     | .receive => !Local c id && c.remoteHigh < id)
 
-/- RFC 9113 sections 5.2.1, 6.1 and 6.9.1. The full DATA payload consumes
-   both windows. A zero-length END_STREAM is allowed even with negative credit. -/
+/- Flow-control windows (RFC 9113 section 6.9) are the shared credit
+   account `ByteStream.Credit` (core/verification/byte-stream-spec), with an
+   HTTP/2 window read as `Credit.ofWindow`: the window is what is available.
+   `Http2CreditEquivalence` keeps the earlier local arithmetic and proves it
+   equal to these definitions. -/
+
+/- RFC 9113 sections 5.2.1, 6.1 and 6.9.1. The full DATA payload, padding
+   included, consumes both windows (`Credit.MaySend` on each). A zero-length
+   END_STREAM is allowed even with negative credit
+   (`Credit.EmptyEndStream.allowed`). -/
 def DataAllowed (stream connection : Int) (bytes padding : Nat) (last : Bool) : Bool :=
-  let size := bytes + padding
-  (size == 0 && last) ||
-    (0 ≤ stream && 0 ≤ connection && (size : Int) ≤ stream && (size : Int) ≤ connection)
+  decide ((ByteStream.Credit.ofWindow stream).MaySend .allowed false (bytes + padding) last ∧
+    (ByteStream.Credit.ofWindow connection).MaySend .allowed false (bytes + padding) last)
 
 /-- RFC 9113 sections 6.9.1 and 6.9.2: a held-back positive window is
-    still blocked until WINDOW_UPDATE. The empty END_STREAM exception
+    still blocked until WINDOW_UPDATE (`sendAwaitsPositive`, the shared
+    `Credit.awaitsPositive` state). The empty END_STREAM exception
     applies when no stream-window space is available. -/
 def SendDataAllowed (s : Stream) (connection : Int) (bytes padding : Nat) (last : Bool) : Bool :=
-  DataAllowed s.sendWindow connection bytes padding last &&
-    (!s.sendAwaitsPositive ||
-      (bytes + padding == 0 && last && decide (s.sendWindow ≤ 0)))
+  decide ((ByteStream.Credit.ofWindow s.sendWindow).MaySend .allowed s.sendAwaitsPositive
+      (bytes + padding) last ∧
+    (ByteStream.Credit.ofWindow connection).MaySend .allowed false (bytes + padding) last)
 
-/- RFC 9113 sections 6.1 and 6.9.1. Frame headers consume no flow credit. -/
+/- RFC 9113 sections 6.1 and 6.9.1. Frame headers consume no flow credit;
+   content and padding are charged (`Credit.charge`). -/
 def ReceiveDebit (before after : Int) (bytes padding : Nat) : Prop :=
-  after = before - (bytes + padding : Nat)
+  after = ((ByteStream.Credit.ofWindow before).charge (bytes + padding)).available
 
 /- RFC 9113 sections 6.9 and 6.9.1. A zero increment is PROTOCOL_ERROR;
-   overflowing the upper bound is FLOW_CONTROL_ERROR. Negative windows are valid. -/
+   overflowing the upper bound (`Credit.grant` refused) is FLOW_CONTROL_ERROR.
+   Negative windows are valid. -/
 def WindowError (before : Int) (more : Nat) : Option ErrorCode :=
   if more = 0 || more > MaxWindow then some .protocolError
-  else if before + (more : Int) > (MaxWindow : Int) then some .flowControlError
+  else if ((ByteStream.Credit.ofWindow before).grant more MaxWindow).isNone then
+    some .flowControlError
   else none
 
-/- RFC 9113 sections 6.9 and 6.9.1. -/
+/- RFC 9113 sections 6.9 and 6.9.1: the window after an accepted
+   WINDOW_UPDATE is the granted one. -/
 def WindowIncrease (before after : Int) (more : Nat) : Prop :=
-  0 < more ∧ more ≤ MaxWindow ∧ after = before + more ∧ after ≤ (MaxWindow : Int)
+  0 < more ∧ more ≤ MaxWindow ∧
+    ((ByteStream.Credit.ofWindow before).grant more MaxWindow).map (·.available) = some after
 
 /- RFC 9113 section 6.9.2. A SETTINGS delta applies to every maintained
-   stream window. There is deliberately no lower-bound clamp. -/
+   stream window (`Credit.shift`). There is deliberately no lower-bound
+   clamp. -/
 def InitialWindowChange (before after : Int) (old new : Nat) : Prop :=
-  new ≤ MaxWindow ∧ after = before + (new : Int) - old ∧ after ≤ (MaxWindow : Int)
+  new ≤ MaxWindow ∧
+    ((ByteStream.Credit.ofWindow before).shift old new MaxWindow).map (·.available) = some after
+
+/- The shared account's rules read on a bare window, as window arithmetic. -/
+
+theorem windowGrant_isNone (before : Int) (more : Nat) :
+    ((ByteStream.Credit.ofWindow before).grant more MaxWindow).isNone =
+      decide (before + (more : Int) > (MaxWindow : Int)) := by
+  unfold ByteStream.Credit.grant; split <;> simp_all
+
+theorem windowShift_isSome (before : Int) (old new : Nat) :
+    ((ByteStream.Credit.ofWindow before).shift old new MaxWindow).isSome =
+      decide (before + (new : Int) - old ≤ (MaxWindow : Int)) := by
+  unfold ByteStream.Credit.shift; split <;> simp_all
+  omega
+
+theorem dataAllowed_arith (sw cw : Int) (bytes padding : Nat) (last : Bool) :
+    DataAllowed sw cw bytes padding last = true ↔
+      (bytes + padding = 0 ∧ last = true) ∨
+      (0 ≤ sw ∧ 0 ≤ cw ∧ ((bytes + padding : Nat) : Int) ≤ sw ∧ ((bytes + padding : Nat) : Int) ≤ cw) := by
+  cases last <;>
+    simp [DataAllowed, ByteStream.Credit.MaySend, ByteStream.Credit.Allows,
+      ByteStream.Credit.ofWindow, ByteStream.Credit.available] <;> omega
+
+theorem windowIncrease_arith (before after : Int) (more : Nat) :
+    WindowIncrease before after more ↔
+      0 < more ∧ more ≤ MaxWindow ∧ after = before + more ∧ after ≤ (MaxWindow : Int) := by
+  unfold WindowIncrease ByteStream.Credit.grant
+  split <;> simp_all [ByteStream.Credit.available, ByteStream.Credit.ofWindow]
+  omega
+
+theorem initialWindowChange_arith (before after : Int) (old new : Nat) :
+    InitialWindowChange before after old new ↔
+      new ≤ MaxWindow ∧ after = before + (new : Int) - old ∧ after ≤ (MaxWindow : Int) := by
+  unfold InitialWindowChange ByteStream.Credit.shift
+  split <;> simp_all [ByteStream.Credit.available, ByteStream.Credit.ofWindow] <;> omega
 
 /- RFC 9113 sections 5.2 and 6.9.1. Writable reservations must fit the
    stream buffer, its unconsumed window and the unreserved connection credit.
@@ -1041,11 +1091,13 @@ def SettingsWindow (c : Connection) (new : Nat) : Connection :=
    no maintained window. -/
 def SettingsAllowed (c : Connection) (new : Nat) : Prop :=
   new ≤ MaxWindow ∧ ∀ id, SendMaintained (c.streams id).state = true →
-    (c.streams id).sendWindow + (new : Int) - c.peerSettings.initialWindowSize ≤ (MaxWindow : Int)
+    ((ByteStream.Credit.ofWindow (c.streams id).sendWindow).shift
+      c.peerSettings.initialWindowSize new MaxWindow).isSome = true
 
 noncomputable def settingsAllowedCheck (c : Connection) (new : Nat) : Bool :=
   decide (new ≤ MaxWindow) && c.streams.every (fun _ stream => !SendMaintained stream.state ||
-    decide (stream.sendWindow + (new : Int) - c.peerSettings.initialWindowSize ≤ (MaxWindow : Int)))
+    ((ByteStream.Credit.ofWindow stream.sendWindow).shift
+      c.peerSettings.initialWindowSize new MaxWindow).isSome)
 
 @[simp] theorem settingsAllowedCheck_true (c : Connection) (new : Nat) :
     settingsAllowedCheck c new = true ↔ SettingsAllowed c new := by
@@ -2084,7 +2136,7 @@ theorem skipped_closed (c : Connection) (id : Nat) (idle : (c.streams id).state 
 /- RFC 9113 section 6.9.1. Valid increments preserve the maximum window. -/
 theorem window_increase_bound (h : WindowIncrease before after more) :
     before < after ∧ after ≤ (MaxWindow : Int) := by
-  rcases h with ⟨positive, _, equation, bound⟩
+  rcases (windowIncrease_arith _ _ _).mp h with ⟨positive, _, equation, bound⟩
   constructor
   · omega
   · exact bound
@@ -2101,20 +2153,22 @@ theorem window_check_sound (before : Int) (more : Nat) (h : WindowError before m
     · contradiction
     · rename_i bound
       simp only [Bool.or_eq_true, decide_eq_true_eq] at legal
-      exact ⟨by omega, by omega, rfl, by omega⟩
+      simp only [windowGrant_isNone, decide_eq_true_eq] at bound
+      exact (windowIncrease_arith _ _ _).mpr ⟨by omega, by omega, rfl, by omega⟩
 
 /- RFC 9113 section 6.9.1. Accepted DATA fits both windows, except the
    explicitly permitted empty END_STREAM, which consumes no credit. -/
 theorem data_respects_windows (h : DataAllowed sw cw bytes padding last = true) :
     (bytes + padding = 0 ∧ last = true) ∨
     (0 ≤ sw ∧ 0 ≤ cw ∧ (bytes + padding : Nat) ≤ sw ∧ (bytes + padding : Nat) ≤ cw) := by
-  simpa [DataAllowed, Bool.or_eq_true, Bool.and_eq_true, and_assoc] using h
+  exact (dataAllowed_arith _ _ _ _ _).mp h
 
 /- RFC 9113 section 6.9.1. Sending positive content cannot make a window negative. -/
 theorem debit_nonnegative (before after : Int) (bytes padding : Nat)
     (fits : (bytes + padding : Nat) ≤ before)
     (h : ReceiveDebit before after bytes padding) : 0 ≤ after := by
-  simp only [ReceiveDebit] at h
+  simp only [ReceiveDebit, ByteStream.Credit.available_charge,
+    ByteStream.Credit.available_ofWindow] at h
   omega
 
 /- RFC 9113 section 6.9.2. SETTINGS never changes connection-level credit. -/
@@ -2129,7 +2183,8 @@ theorem settings_delta (c : Connection) (n id : Nat) (allowed : SettingsAllowed 
     InitialWindowChange (c.streams id).sendWindow
       ((SettingsWindow c n).streams id).sendWindow c.peerSettings.initialWindowSize n := by
   have bound := allowed.2 id live
-  refine ⟨allowed.1, ?_, ?_⟩
+  simp only [windowShift_isSome, decide_eq_true_eq] at bound
+  refine (initialWindowChange_arith _ _ _ _).mpr ⟨allowed.1, ?_, ?_⟩
   · simp only [settingsWindow_stream, live, ↓reduceIte]
   · simpa only [settingsWindow_stream, live, ↓reduceIte] using bound
 
@@ -2150,13 +2205,14 @@ theorem settings_can_be_negative (before old new : Nat) (h : before + new < old)
 theorem negative_window_blocks (sw cw : Int) (bytes padding : Nat) (last : Bool)
     (negative : sw < 0) (positive : 0 < bytes + padding) :
     DataAllowed sw cw bytes padding last = false := by
-  simp [DataAllowed, show ¬ 0 ≤ sw by omega]
-  intro hb hp
-  omega
+  cases h : DataAllowed sw cw bytes padding last
+  · rfl
+  · have := (dataAllowed_arith _ _ _ _ _).mp h
+    omega
 
 /- RFC 9113 section 6.9.1. Empty DATA with END_STREAM needs no flow credit. -/
-theorem empty_end_allowed (sw cw : Int) : DataAllowed sw cw 0 0 true = true := by
-  simp [DataAllowed]
+theorem empty_end_allowed (sw cw : Int) : DataAllowed sw cw 0 0 true = true :=
+  (dataAllowed_arith _ _ _ _ _).mpr (Or.inl ⟨rfl, rfl⟩)
 
 /- RFC 9113 sections 5.2 and 6.9.1. A granted reservation cannot overcommit
    any of the three resource constraints it reserves. -/
@@ -3244,7 +3300,7 @@ theorem return_connection_step (c : Connection) (h : Returnable c 0) :
     rw [same]
     omega
   · have ok : WindowError c.recvWindow (ReturnAmount c 0) = none := by
-      simp only [WindowError]
+      simp only [WindowError, windowGrant_isNone]
       have h1 : ¬ (ReturnAmount c 0 = 0 ∨ ReturnAmount c 0 > MaxWindow) := by omega
       have h2 : ¬ (c.recvWindow + (ReturnAmount c 0 : Int) > (MaxWindow : Int)) := by omega
       simp [h1, h2]
@@ -3298,7 +3354,7 @@ theorem return_stream_step (c : Connection) (id : Nat) (nz : id ≠ 0) (h : Retu
     rw [same]
     omega
   · have ok : WindowError (Projected c (Lookup c id)) (ReturnAmount c id) = none := by
-      simp only [WindowError]
+      simp only [WindowError, windowGrant_isNone]
       have h1 : ¬ (ReturnAmount c id = 0 ∨ ReturnAmount c id > MaxWindow) := by omega
       have h2 : ¬ (Projected c (Lookup c id) + (ReturnAmount c id : Int) > (MaxWindow : Int)) := by
         omega
