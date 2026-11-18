@@ -21,6 +21,6 @@ namespace fictionet_engine_http2
 /-- [fictionet_engine_http2::MAX_OCTETS]
     Source: 'engines/http2/src/lib.rs'
     Visibility: public -/
-@[global_simps, irreducible] def MAX_OCTETS : Std.U64 := 4294967296#u64
+@[global_simps, irreducible] def MAX_OCTETS : Std.U64 := 268435456#u64
 
 end fictionet_engine_http2
