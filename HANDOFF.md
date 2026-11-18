@@ -56,7 +56,9 @@ high bits and first-set-bit selection.
   and `psrld_shr32` connect Intel's shift semantics to the same definitions.
   The proof package and the four theorem axiom audits passed. The normal
   Ryzen differential tests exercised single-bit words and random vectors.
-  The complete 32-bit sweeps are available as ignored long tests.
+  The exhaustive 32-bit word sweep passed at x86-64-v3. The native sweep
+  is running. Both sweeps exercise every word position and the encoder's
+  shift counts.
 - The integrated registry and differential tests passed on Ryzen 9 9900X
   with x86-64-v3, native and the plain model build. Baseline, hardware,
   model and Arm cross-target Clippy passed. The Apple M4 hardware runs
@@ -166,14 +168,73 @@ sequence of operations. The slot-write and parent-field proofs discharge
 that statement, including aliased synthetic cursors. The full JSON
 `lake build --wfail` and selected parser and scanner axiom audits passed.
 
+## SIMD JSON string scan
+
+The scan skips complete sixteen-byte blocks of plain ASCII and hands the
+first special byte or partial tail to the scalar path. Quotes, backslashes,
+controls and non-ASCII bytes are special. If the skip would exceed the
+decoded-byte budget, scalar processing resumes from the original position.
+This preserves the scanner's error order, spelling and handling of
+synthetic cursors. The scanner uses the existing grammar from RFC 8259 §7
+and the Unicode restrictions already modeled from RFC 7493 §2.1. No RFC
+ambiguity or deviation required a change to either protocol grammar.
+
+| Lean theorem | Statement |
+| --- | --- |
+| `JsonProtoSpec.StringSimd.special_mask_spec` | Bit `i` is set exactly when byte `i` is special. |
+| `JsonProtoSpec.StringSimd.first_special_spec` | Bytes up to the returned position form a plain prefix. The position is the first marked byte in a full block or the start of the partial tail. |
+| `JsonProtoSpec.StringSimd.vector_plain_prefix_spec` | The prefix advances position and decoded count by the same number of plain bytes within the remaining budget. |
+| `JsonProtoSpec.reference_advance_plain` | The translated reference takes exactly the same continuation after a legal plain run, with its decoded count increased by the run length. |
+| `JsonProtoSpec.scan_plain_run_eq_loop`, `scan_string_loop_eq_reference` | The translated paths agree with their scalar references at every state, including errors and spelling. |
+| `JsonProtoSpec.scan_string_spec`, `scan_string_iff`, `StringBody.unique`, `StringBody.work` | The existing string grammar, acceptance, uniqueness and work statements continue to hold. |
+
+The final JSON `lake build --wfail` passed all 3,962 jobs. The nine
+scanner declarations audited depend only on `propext`, `Classical.choice`
+and `Quot.sound`. The Cargo tests compare every byte value at every
+SIMD lane with the scalar result and spelling, including truncated strings,
+invalid UTF-8 and byte-budget failures. The JSON conformance fixtures and
+the hardware and model release tests passed.
+
+Divan results on Ryzen at x86-64-v3, in ns. Each cell gives the fastest
+sample and median from the same run.
+
+| Input | SDK SIMD | serde_json | simd-json |
+| ---: | ---: | ---: | ---: |
+| 70 B | 121.1 / 126.3 | 168.3 / 178.8 | 144.6 / 147.1 |
+| 82 B | 140.0 / 157.6 | 177.1 / 187.6 | 148.5 / 151.0 |
+| 1,024 B | 1,382 / 1,462 | 2,672 / 2,802 | 1,760 / 1,791 |
+
+SDK instructions for 70, 82 and 1,024 bytes fell from 3,532, 4,163 and
+46,497 with the plain optimization to 3,377, 4,058 and 43,290 with the
+sixteen-byte scan. The 82-byte fastest sample regressed slightly against
+the plain candidate. The follow-up profile collected 4,823 and 4,413
+samples without loss at 70 and 1,024 bytes. Punctuation and whitespace
+together accounted for 1.22% and 2.18% of samples, respectively. The
+optional structural pass was omitted based on that profile.
+
+## Commits
+
+| Commit | Change |
+| --- | --- |
+| `607c0de94e` | Plain lane operations and Aeneas refinement |
+| `736a8a8e97` | Target-specific shuffle and mask |
+| `991fb214a6` | JSON protocol merge before base64url work |
+| `88f8b851d5` | Intel word shifts for base64url encoding |
+| `969ca7b2a7` | Base64url block integration and refinement |
+| `a20b282345` | JSON parser, number and string proof merge |
+| `b0c1fa9248` | Plain JSON parser and string scanning |
+| Branch tip | SIMD JSON string scan and refinement |
+
 ## Open, in order
 
-1. The Mac gate for `736a8a8e97` exited 2 before compilation. Its reused
-   checkout has a stale `protocols/httpsig` directory without a manifest,
-   which Cargo picks up through the workspace glob. A retry of
-   `88f8b851d5` is queued with the runner's stale-directory fix. The Apple
-   M4 hardware tests are assigned to the coordinator.
-2. Verify the base64url commit on the Mac and collect the Apple M4 numbers.
-3. Add the sixteen-byte string scan and measure it against the plain run.
+1. The Mac gate for `736a8a8e97` exited 2 before compilation because the
+   reused checkout had a stale `protocols/httpsig` directory without a
+   manifest. A retry of `88f8b851d5` is queued with the runner's
+   stale-directory fix. The integrated gate covers both SIMD and JSON
+   translations and specs.
+2. The coordinator owns the Apple M4 hardware tests and benchmark runs.
+   Both Arm instruction ledger rows await an M4 result. The Arm Linux
+   cross-build verified compilation and instruction selection only.
 
 The existing checksum worktree owns its plain Rust optimization and proofs.
+This branch adds no checksum model or instruction bodies.

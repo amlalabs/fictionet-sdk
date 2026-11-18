@@ -1,3 +1,5 @@
+use fictionet_simd::{self as simd, Bytes};
+
 use crate::encode::Writer;
 use crate::{Error, Spelling};
 
@@ -17,12 +19,55 @@ const fn plain_string_byte(value: u8) -> bool {
 }
 
 #[inline]
-const fn scan_plain_run(
+fn special_mask(block: Bytes<16>) -> u64 {
+    let escapes = simd::or(
+        simd::eq(block, simd::splat(b'"')),
+        simd::eq(block, simd::splat(b'\\')),
+    );
+    let non_plain = simd::or(simd::lt(block, simd::splat(0x20)), block);
+    simd::mask(simd::or(escapes, non_plain))
+}
+
+#[inline]
+fn first_special(bytes: &[u8], mut at: usize) -> usize {
+    while let Some(block) = simd::load::<16>(bytes, at) {
+        let bits = special_mask(block);
+        if bits != 0 {
+            return at + simd::lowest(bits) as usize;
+        }
+        at += 16;
+    }
+    at
+}
+
+#[inline]
+fn vector_plain_prefix(
+    bytes: &[u8],
+    at: usize,
+    string_bytes_max: usize,
+    decoded_bytes: usize,
+) -> (usize, usize) {
+    if !simd::FAST {
+        return (at, decoded_bytes);
+    }
+    let end = first_special(bytes, at);
+    let count = end - at;
+    if count > string_bytes_max.saturating_sub(decoded_bytes) {
+        return (at, decoded_bytes);
+    }
+    (end, decoded_bytes + count)
+}
+
+#[inline]
+fn scan_plain_run(
     bytes: &[u8],
     mut at: usize,
     string_bytes_max: usize,
     mut decoded_bytes: usize,
 ) -> Result<(usize, usize), Error> {
+    let (end, count) = vector_plain_prefix(bytes, at, string_bytes_max, decoded_bytes);
+    at = end;
+    decoded_bytes = count;
     while at < bytes.len() {
         if !plain_string_byte(bytes[at]) {
             break;
@@ -672,6 +717,21 @@ mod tests {
             for limit in [0, 1, 15, 16, 17, input.len()] {
                 compare(&input[..end], 0, limit);
             }
+        }
+    }
+
+    #[test]
+    fn string_scan_matches_reference_in_every_vector_lane() {
+        let mut input = *b"\"abcdefghijklmnopq abcdefghijklmnopq\"";
+        for position in 1..=16 {
+            let original = input[position];
+            for byte in u8::MIN..=u8::MAX {
+                input[position] = byte;
+                for limit in [position - 1, position, input.len()] {
+                    compare(&input, 0, limit);
+                }
+            }
+            input[position] = original;
         }
     }
 }

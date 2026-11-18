@@ -27,7 +27,7 @@ flags for the Apple M4.
 
 | Constant | Selection | Translation |
 | --- | --- | --- |
-| `FAST` | The sixteen-lane shuffle and mask instruction bodies are enabled on little-endian x86-64 or AArch64. | True, so Aeneas translates the block path with plain lane operations. |
+| `FAST` | The sixteen-lane shuffle and mask are instruction-backed on little-endian x86-64 or AArch64. | True, so Aeneas sees the base64url block path and JSON string scan with plain lane operations. Their proofs consider both values. |
 
 [intel]: https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-2b-manual.pdf
 [arm]: https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab

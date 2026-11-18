@@ -1,7 +1,8 @@
 module
 
 public import JsonProtoSpec.LexerByte
-public import FictionetProtoJson.Groups.lex_plain_string_byte
+public import JsonProtoSpec.StringSimdPrefix
+public import FictionetProtoJson.Groups.lex_scan_plain_run_loop
 public import FictionetProtoJson.Groups.lex_scan_string_reference_body_loop
 
 @[expose] public section
@@ -57,12 +58,6 @@ theorem scan_plain_run_loop_stop (input : Slice U8) (position limit decoded : Us
       bind_ok, plain_string_byte_spec, decide_eq_false (special inside), Bool.false_eq_true, ↓reduceIte]
   · rw [ite_eq_right (mt (below_end input position).mp inside)]
 
-/-- A special initial byte leaves the position and count unchanged. -/
-theorem scan_plain_run_stop (input : Slice U8) (position limit decoded : Usize)
-    (special : ∀ h : position.val < input.length, ¬ PlainStringByte input.val[position.val]) :
-    lex.scan_plain_run input position limit decoded = ok (.Ok (position, decoded)) :=
-  scan_plain_run_loop_stop input position limit decoded special
-
 private theorem scan_plain_run_step (input : Slice U8) (position limit decoded : Usize)
     (inside : position.val < input.length) (plain : PlainStringByte input.val[position.val]) :
     lex.scan_plain_run_loop input position limit decoded = (do
@@ -116,6 +111,109 @@ theorem reference_plain_step (input : Slice U8) (position limit decoded : Usize)
   dsimp only [uncurry]
   simp [hwidth]
 
+private theorem bump (value : Usize) (room : value.val + 1 ≤ Usize.max) :
+    ∃ next, value + 1#usize = ok next ∧ next.val = value.val + 1 := by
+  have checked := Usize.add_spec (x := value) (y := 1#usize) (by simpa using room)
+  cases h : value + 1#usize with
+  | ret next => exact ⟨next, rfl, (WP.spec_ok next).mp (h ▸ checked)⟩
+  | vis _ _ => simp [h] at checked
+  | div => simp [h] at checked
+
+private theorem advance_plain {α : Type} (input : Slice U8) (limit : Usize)
+    (run : Usize → Usize → Result (core.result.Result α fictionet_proto_json.Error))
+    (runStep : ∀ (pos decoded : Usize) (inside : pos.val < input.val.length),
+      PlainStringByte input.val[pos.val] →
+      run pos decoded = (do
+        let count ← decoded + 1#usize
+        if count > limit then ok (.Err Error.StringLimit)
+        else
+          let next ← pos + 1#usize
+          run next count))
+    (start stop decoded updated : Usize) (ordered : start.val ≤ stop.val)
+    (within : stop.val ≤ input.val.length) (fits : updated.val ≤ limit.val)
+    (count : updated.val = decoded.val + (stop.val - start.val))
+    (plain : ∀ i (inside : i < input.val.length), start.val ≤ i → i < stop.val →
+      PlainStringByte input.val[i]) :
+    run start decoded = run stop updated := by
+  induction fuelEq : stop.val - start.val using Nat.strong_induction_on generalizing start decoded with
+  | h fuel ih =>
+    by_cases active : start.val < stop.val
+    · have sourceBound := input.length_ineq
+      have limitBound : limit.val ≤ Usize.max := by scalar_tac
+      have inside : start.val < input.val.length := by omega
+      have here := plain start.val inside (Nat.le_refl _) active
+      obtain ⟨next, advanced, nextVal⟩ := bump start (by omega)
+      obtain ⟨consumed, added, consumedVal⟩ := bump decoded (by omega)
+      have allowed : consumed ≤ limit := (UScalar.le_equiv _ _).mpr (by omega)
+      rw [runStep start decoded inside here, added, bind_ok,
+        ite_eq_right (not_lt_of_ge allowed), advanced, bind_ok]
+      apply ih (stop.val - next.val) (by omega) next consumed
+      · omega
+      · omega
+      · intro i hi lower upper
+        exact plain i hi (by omega) upper
+      · rfl
+    · have sameStart : start = stop := UScalar.eq_of_val_eq (by omega)
+      have sameCount : decoded = updated := UScalar.eq_of_val_eq (by omega)
+      rw [sameStart, sameCount]
+
+/-- A budgeted run of plain bytes can advance the reference scanner while
+preserving its result and incoming spelling. -/
+theorem reference_advance_plain (input : Slice U8) (spelling : Spelling)
+    (start stop limit decoded updated : Usize) (ordered : start.val ≤ stop.val)
+    (within : stop.val ≤ input.val.length) (fits : updated.val ≤ limit.val)
+    (count : updated.val = decoded.val + (stop.val - start.val))
+    (plain : ∀ i (inside : i < input.val.length), start.val ≤ i → i < stop.val →
+      PlainStringByte input.val[i]) :
+    lex.scan_string_reference_body_loop input start limit decoded spelling =
+      lex.scan_string_reference_body_loop input stop limit updated spelling :=
+  advance_plain input limit
+    (fun position size => lex.scan_string_reference_body_loop input position limit size spelling)
+    (fun position size inside byte => reference_plain_step input position limit size spelling inside byte)
+    start stop decoded updated ordered within fits count plain
+
+private theorem plain_bv_iff (byte : U8) : StringSimd.Plain byte.bv ↔ PlainStringByte byte := by
+  constructor
+  · rintro ⟨lo, hi, quote, slash⟩
+    exact ⟨lo, hi, fun h => quote (congrArg UScalar.val h), fun h => slash (congrArg UScalar.val h)⟩
+  · rintro ⟨lo, hi, quote, slash⟩
+    exact ⟨lo, hi, fun h => quote (UScalar.eq_of_val_eq h), fun h => slash (UScalar.eq_of_val_eq h)⟩
+
+/-- The optional SIMD prefix has exactly the effect of the scalar run,
+including its checked additions and first error. -/
+theorem scan_plain_run_eq_loop (input : Slice U8) (position limit decoded : Usize) :
+    lex.scan_plain_run input position limit decoded = lex.scan_plain_run_loop input position limit decoded := by
+  have checked := StringSimd.vector_plain_prefix_spec input position limit decoded
+  cases evaluated : lex.vector_plain_prefix input position limit decoded with
+  | ret pair =>
+    rw [evaluated, WP.spec_ok] at checked
+    rcases pair with ⟨next, count⟩
+    obtain ⟨ordered, counted, bounded, skipped⟩ := checked
+    rw [lex.scan_plain_run, evaluated, bind_ok]
+    by_cases active : position.val < next.val
+    · obtain ⟨within, fits⟩ := bounded active
+      have bytesPlain (i : Nat) (inside : i < input.val.length)
+          (lower : position.val ≤ i) (upper : i < next.val) : PlainStringByte input.val[i] := by
+        have h := skipped i lower upper
+        rw [getElem!_pos input.val i inside] at h
+        exact (plain_bv_iff _).mp h
+      exact (advance_plain input limit (fun atPos size => lex.scan_plain_run_loop input atPos limit size)
+        (fun atPos size inside byte => scan_plain_run_step input atPos limit size inside byte)
+        position next decoded count ordered within fits counted bytesPlain).symm
+    · have samePos : next = position := UScalar.eq_of_val_eq (by omega)
+      have sameCount : count = decoded := UScalar.eq_of_val_eq (by omega)
+      rw [samePos, sameCount]
+      rfl
+  | vis _ _ => simp [evaluated] at checked
+  | div => simp [evaluated] at checked
+
+/-- A special initial byte leaves the position and count unchanged. -/
+theorem scan_plain_run_stop (input : Slice U8) (position limit decoded : Usize)
+    (special : ∀ h : position.val < input.length, ¬ PlainStringByte input.val[position.val]) :
+    lex.scan_plain_run input position limit decoded = ok (.Ok (position, decoded)) := by
+  rw [scan_plain_run_eq_loop]
+  exact scan_plain_run_loop_stop input position limit decoded special
+
 /-- Continue the scalar reference scanner at the end of a successful run. -/
 def afterPlainRun (input : Slice U8) (limit : Usize) (spelling : Spelling)
     (result : core.result.Result (Usize × Usize) fictionet_proto_json.Error) :
@@ -155,8 +253,9 @@ theorem scan_plain_run_loop_reference (input : Slice U8) (position limit decoded
 theorem scan_plain_run_reference (input : Slice U8) (position limit decoded : Usize)
     (spelling : Spelling) :
     Std.bind (lex.scan_plain_run input position limit decoded) (afterPlainRun input limit spelling) =
-      lex.scan_string_reference_body_loop input position limit decoded spelling :=
-  scan_plain_run_loop_reference input position limit decoded spelling
+      lex.scan_string_reference_body_loop input position limit decoded spelling := by
+  rw [scan_plain_run_eq_loop]
+  exact scan_plain_run_loop_reference input position limit decoded spelling
 
 /-- A successful run advanced by plain bytes and stopped before a special
 byte or at the end of the input. -/
@@ -217,7 +316,8 @@ theorem scan_plain_run_loop_prefix (input : Slice U8) (start limit decoded endin
 /-- The plain-run wrapper has the same finite-prefix contract. -/
 theorem scan_plain_run_prefix (input : Slice U8) (start limit decoded ending count : Usize)
     (evaluated : lex.scan_plain_run input start limit decoded = ok (.Ok (ending, count))) :
-    PlainStringRun input start limit decoded ending count :=
-  scan_plain_run_loop_prefix input start limit decoded ending count evaluated
+    PlainStringRun input start limit decoded ending count := by
+  rw [scan_plain_run_eq_loop] at evaluated
+  exact scan_plain_run_loop_prefix input start limit decoded ending count evaluated
 
 end JsonProtoSpec

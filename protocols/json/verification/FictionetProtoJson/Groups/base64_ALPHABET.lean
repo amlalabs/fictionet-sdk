@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
-
 /-- [fictionet_proto_json::base64::ALPHABET]
     Source: 'protocols/json/src/base64.rs' -/
 @[global_simps, irreducible]
