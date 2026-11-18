@@ -409,10 +409,10 @@ theorem reports4_empty {cfg : Config} {s : Machine} (empty : s.errors = []) : Re
   rw [empty] at member
   cases member
 
-theorem deliveries4_forget {cfg : Config} {s : Machine} (old : Deliveries4 cfg s) (d : Delivery) :
-    Deliveries4 cfg (s.forgetDelivery d) := by
+theorem deliveries4_forget {cfg : Config} {s : Machine} (old : Deliveries4 cfg s) (i : Nat) :
+    Deliveries4 cfg (s.forgetDelivery i) := by
   intro x member family
-  exact old x (List.mem_of_mem_erase member) family
+  exact old x (List.mem_of_mem_eraseIdx member) family
 
 theorem drain_causes4 {cfg : Config} {s after : Machine} (step : IcmpDrain cfg s after)
     (reports : Reports4 cfg s) (delivered : Deliveries4 cfg s) (outgoing : OutgoingCauses4 cfg s) :
@@ -447,25 +447,25 @@ theorem transition_causes4 {cfg : Config} (valid : cfg.Valid) {s after : Machine
     exact outgoing o member
   | tick after now later handled =>
     exact drain_causes4 handled (reports4_tick hist held reports now) delivered outgoing
-  | portUnreachable4 after p b d wf context handled =>
+  | portUnreachable4 after p b d i wf context handled =>
     obtain ⟨original, arrivalBroadcast, invoking, ok, addressed, clean, initial, known⟩ :=
-      delivered d context.1 context.2.1
+      delivered d (List.mem_of_getElem? context.1) context.2.1
     have cause : ReportCause4 cfg ⟨false, 3, 3, 0, d.invoking⟩ := by
       rw [invoking]
       exact reportCause4_port cfg original arrivalBroadcast ok addressed clean initial known
     apply drain_causes4 handled
-      (reports4_report (s := s.forgetDelivery d) reports d.reportable
+      (reports4_report (s := s.forgetDelivery i) reports d.reportable
         ⟨false, 3, 3, 0, d.invoking⟩ (fun _ => cause))
-    · simpa only [Deliveries4, report_delivered] using deliveries4_forget delivered d
+    · simpa only [Deliveries4, report_delivered] using deliveries4_forget delivered i
     · simpa only [OutgoingCauses4, Machine.forgetDelivery, report_icmpTransmitted] using outgoing
-  | portUnreachable6 after p lm d wf context handled =>
+  | portUnreachable6 after p lm d i wf context handled =>
     apply drain_causes4 handled
-      (reports4_report (s := s.forgetDelivery d) reports d.reportable
+      (reports4_report (s := s.forgetDelivery i) reports d.reportable
         ⟨true, 1, 4, 0, d.invoking⟩ (fun impossible => by cases impossible))
-    · simpa only [Deliveries4, report_delivered] using deliveries4_forget delivered d
+    · simpa only [Deliveries4, report_delivered] using deliveries4_forget delivered i
     · simpa only [OutgoingCauses4, Machine.forgetDelivery, report_icmpTransmitted] using outgoing
-  | releaseDelivery d context =>
-    exact ⟨deliveries4_forget delivered d, outgoing, clear⟩
+  | releaseDelivery d i context =>
+    exact ⟨deliveries4_forget delivered i, outgoing, clear⟩
   | _ =>
     refine ⟨delivered, ?_, clear⟩
     intro o member

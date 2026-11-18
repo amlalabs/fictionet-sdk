@@ -344,6 +344,27 @@ structure Config where
   admission may drop on exhaustion; upper requests return busy. Trusted
   configuration is stored separately and is not charged to this budget. -/
   stateBudget : Nat := 1048576
+  /-- Row capacities of the engine's tables, checked with the budget when a
+  step is admitted (`Machine.Fits`). An implementation keeps each list in a
+  table of fixed size; a full table is a shortage of resources like a spent
+  budget (RFC 1122 3.2.2.3, "a shortage of reassembly buffers or other
+  resources"), and a packet dropped for it gets no ICMP error (RFC 4443 3.1).
+  Reassembly slots are `slots`; `fragmentRows` counts the fragments of every
+  reassembly together. -/
+  receivedRows : Nat := 1024
+  transmittedRows : Nat := 1024
+  outgoingRows : Nat := 1024
+  deliveredRows : Nat := 1024
+  fragmentRows : Nat := 1024
+  recentRows : Nat := 1024
+  pathRows : Nat := 1024
+  routeRows : Nat := 1024
+  failedRows : Nat := 1024
+  /-- How many sent packets are remembered for Path MTU validation. When the
+  history is full the oldest is forgotten (`Machine.record`): a report about
+  it is then not validated and is ignored, as RFC 8201 4 allows for a report
+  the node cannot check. -/
+  historyRows : Nat := 1024
 
 /-- The limits the RFCs place on the configuration. -/
 structure Config.Valid (cfg : Config) : Prop where
@@ -364,6 +385,33 @@ structure Config.Valid (cfg : Config) : Prop where
   timeout4 : 0 < cfg.timeout4
   /-- RFC 1122 3.2.1.4: every host supports reassembly. -/
   slots : 0 < cfg.slots
+  /-- RFC 1122 3.2.1 and 3.2.2: the IP layer passes datagrams up to the
+  transport, takes the transport's datagrams down and sends ICMP messages.
+  A table with no row would refuse every one of them as a shortage of
+  resources (3.2.2.3), so each of the four queues has a row. -/
+  rows : 0 < cfg.receivedRows ∧ 0 < cfg.transmittedRows ∧ 0 < cfg.outgoingRows ∧
+    0 < cfg.deliveredRows
+  /-- RFC 1191 3 and RFC 8201 4: with discovery on, a node lowers its
+  estimate on a Packet Too Big it can match to a packet it sent. A history of
+  no rows matches nothing, so discovery keeps at least one row. -/
+  history : (cfg.discover4 = true ∨ cfg.discover6 = true) → 0 < cfg.historyRows
+  /-- RFC 1191 3 and RFC 8201 4: with discovery on, the lowered estimate is
+  kept for the path. A path table of no rows keeps none, and every validated
+  Packet Too Big would be a congested drop. -/
+  paths : (cfg.discover4 = true ∨ cfg.discover6 = true) → 0 < cfg.pathRows
+  /-- RFC 1122 3.2.1.4 and RFC 8200 4.5: every host reassembles. With no
+  fragment row no fragment is kept, and nothing is reassembled. -/
+  fragments : 0 < cfg.fragmentRows
+  /-- RFC 791 3.2 and RFC 6864 4.3: a datagram sent with DF clear takes an
+  Identification that is not reused for its tuple within one MDL
+  (`remember`). With no row for it, every such send is refused. -/
+  recent : 0 < cfg.recentRows
+  /-- RFC 1122 3.3.1.2: the host "MUST keep a 'route cache'" and builds an
+  entry when it picks a default gateway, so a table of no rows refuses every
+  send through a gateway. RFC 1122 3.3.1.4: it "MUST be able to detect the
+  failure of a 'next-hop' gateway ... and to choose an alternate gateway",
+  which needs a row to mark the failed one. -/
+  routes : 0 < cfg.routeRows ∧ 0 < cfg.failedRows
   /-- RFC 6864 1: the MDL "is typically interpreted as two minutes", and RFC
   6864 3.2: "120 seconds is only an estimate on the MDL. It is related to the
   reassembly timeout as a lower bound". The configured positive MDL is at
@@ -1343,8 +1391,61 @@ transport either reports an absent listener or releases the delivery. -/
 def Machine.deliver (s : Machine) (d : Delivery) : Machine :=
   { s with received := s.received ++ [.deliver d], delivered := s.delivered ++ [d] }
 
-def Machine.forgetDelivery (s : Machine) (d : Delivery) : Machine :=
-  { s with delivered := s.delivered.erase d }
+/-- Forget the delivery at position `i`. A release or a Port Unreachable names
+one outstanding delivery; when several are equal, any one of them may go. -/
+def Machine.forgetDelivery (s : Machine) (i : Nat) : Machine :=
+  { s with delivered := s.delivered.eraseIdx i }
+
+/-- The most octets of a sent packet an ICMP error can quote. An IPv4 error
+is at most 576 octets with a 20-octet header (RFC 1812 4.3.2.3, the routers
+that send Fragmentation Needed), so its quote is at most 548. An ICMPv6 error
+fits the minimum MTU (RFC 4443 2.4(c)), so its quote is at most
+1280 - 40 - 8 = 1232. -/
+def quoteRoom (ipv6 : Bool) : Nat := if ipv6 then 1232 else 548
+
+/-- The newest `n` entries of a list. -/
+def keepNewest {α : Type} (n : Nat) (xs : List α) : List α := xs.drop (xs.length - n)
+
+/-- The sent history after sending `packets` in one family. Only the octets
+a quote can cover are kept, only while discovery is on for that family (the
+history serves nothing else: `receivedPmtu`, `reportReceived`), and when more
+than `historyRows` are held the oldest are forgotten. -/
+def Machine.record (cfg : Config) (s : Machine) (ipv6 : Bool) (packets : List (List UInt8)) :
+    List SentPacket :=
+  if (if ipv6 then cfg.discover6 else cfg.discover4) then
+    keepNewest cfg.historyRows
+      (s.sent ++ packets.map (fun p => ⟨ipv6, p.take (quoteRoom ipv6), s.now + 2 * cfg.mdl⟩))
+  else s.sent
+
+/-- What `record` keeps: with discovery on for the family, a send of at most
+`historyRows` packets has every one of them in the history, cut to the
+quote room, until two datagram lifetimes from now. -/
+theorem Machine.record_keeps {cfg : Config} {s : Machine} {ipv6 : Bool}
+    {packets : List (List UInt8)}
+    (on : (if ipv6 then cfg.discover6 else cfg.discover4) = true)
+    (few : packets.length ≤ cfg.historyRows) {p : List UInt8} (mem : p ∈ packets) :
+    (⟨ipv6, p.take (quoteRoom ipv6), s.now + 2 * cfg.mdl⟩ : SentPacket) ∈
+      s.record cfg ipv6 packets := by
+  unfold Machine.record keepNewest
+  have short : (s.sent ++ packets.map (fun p => (⟨ipv6, p.take (quoteRoom ipv6),
+      s.now + 2 * cfg.mdl⟩ : SentPacket))).length - cfg.historyRows ≤ s.sent.length := by
+    simp only [List.length_append, List.length_map]
+    omega
+  simp only [on, ↓reduceIte]
+  rw [List.drop_append_of_le_length short]
+  exact List.mem_append_right _ (List.mem_map.mpr ⟨p, mem, rfl⟩)
+
+/-- Room for a result: the storage budget and every table's rows. -/
+def Machine.Fits (cfg : Config) (s : Machine) : Prop :=
+  s.storage ≤ cfg.stateBudget ∧ s.received.length ≤ cfg.receivedRows ∧
+  s.transmitted.length ≤ cfg.transmittedRows ∧ s.icmpTransmitted.length ≤ cfg.outgoingRows ∧
+  s.delivered.length ≤ cfg.deliveredRows ∧
+  (s.slots.map (fun e => e.2.fragments.length)).sum ≤ cfg.fragmentRows ∧
+  s.recent.length ≤ cfg.recentRows ∧ s.pathMtu.length ≤ cfg.pathRows ∧
+  s.routes.length ≤ cfg.routeRows ∧ s.failed.length ≤ cfg.failedRows
+
+instance (cfg : Config) (s : Machine) : Decidable (s.Fits cfg) := by
+  unfold Machine.Fits; infer_instance
 
 /-- Discarding does not retain untrusted packet bytes. Statistics, if
 provided by the caller, need no per-packet history (RFC 1122 section 3.1). -/
@@ -2044,6 +2145,26 @@ theorem expire_storage (cfg : Config) (s : Machine) (now : Nat) :
   simp only [Machine.storage, Machine.expire_eq]
   omega
 
+theorem sum_map_filter_le {α : Type} (f : α → Nat) (keep : α → Bool) (xs : List α) :
+    ((xs.filter keep).map f).sum ≤ (xs.map f).sum := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    by_cases h : keep x = true
+    · simp [h]; omega
+    · simp [h]; omega
+
+/-- Moving the clock without output never needs a table row either. -/
+theorem expire_fits (cfg : Config) (s : Machine) (now : Nat) (fits : s.Fits cfg) :
+    (s.expire cfg now).Fits cfg := by
+  have storage := expire_storage cfg s now
+  have fragments := sum_map_filter_le (fun e : Key × Reassembly => e.2.fragments.length)
+    (fun e => !due cfg now e) s.slots
+  have recent := List.length_filter_le (fun e : Key × Nat => decide (now < e.2)) s.recent
+  unfold Machine.Fits at fits ⊢
+  simp only [Machine.expire_eq] at storage ⊢
+  omega
+
 /-! ## Sending -/
 
 /-- RFC 1122 3.2.1.3 (a), (b): {0, 0} and {0, Host-number} "MUST NOT be sent,
@@ -2511,8 +2632,13 @@ def quotedProtocol6 (q : List UInt8) : Option (Nat × Nat) :=
 /-- RFC 8201 4: validation uses immutable fields and quoted transport data.
 TTL, Hop Limit, header checksum, ECN, mutable options, and atomic IPv4 IDs
 are deliberately not compared. A truncated quote can still validate and
-update IPv6 PMTU even when its upper-layer protocol cannot be recovered. -/
-def quoteMatches (ipv6 : Bool) (q : List UInt8) (sent : SentPacket) : Bool :=
+update IPv6 PMTU even when its upper-layer protocol cannot be recovered.
+The history keeps the first `quoteRoom` octets of each packet (`record`), so
+the quote is compared over those octets too: a quote longer than an error
+should carry (RFC 1812 4.3.2.3, RFC 4443 2.4(c)) is compared on the part the
+history holds, as a conforming one is. -/
+def quoteMatches (ipv6 : Bool) (quote : List UInt8) (sent : SentPacket) : Bool :=
+  let q := quote.take (quoteRoom ipv6)
   sent.ipv6 == ipv6 &&
   if ipv6 then
     40 ≤ q.length && source6 q == source6 sent.bytes && destination6 q == destination6 sent.bytes &&
@@ -2949,7 +3075,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   | tick (s after now) (later : s.now ≤ now) (handled : IcmpDrain cfg (s.tick cfg now) after) :
       Transition cfg s (.tick now) after
   /-- Time is never refused. When no result of the ordinary tick fits the
-  storage budget, the clock still moves and everything due is released, with
+  storage budget and the tables, the clock still moves and everything due is released, with
   no output (`Machine.expire`). Otherwise a full engine could never reach the
   moment at which its held state expires, and would stay full for good. What
   is not queued is a Time Exceeded report, which is never guaranteed ("there
@@ -2958,33 +3084,33 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   3.2.2.3 names "a shortage of reassembly buffers or other resources"), and
   the Path MTU aging notice, a recommendation (RFC 1191 6.3). -/
   | tickFull (s now) (later : s.now ≤ now)
-      (full : ¬ ∃ after, IcmpDrain cfg (s.tick cfg now) after ∧
-        after.storage ≤ cfg.stateBudget) :
+      (full : ¬ ∃ after, IcmpDrain cfg (s.tick cfg now) after ∧ after.Fits cfg) :
       Transition cfg s (.tick now) (s.expire cfg now)
-  | portUnreachable4 (s after p b d) (valid : WellFormed4 p ∧ Addressed4 cfg p b)
-      (context : d ∈ s.delivered ∧ d.ipv6 = false ∧ d.invoking = datagram4 p)
+  | portUnreachable4 (s after p b d i) (valid : WellFormed4 p ∧ Addressed4 cfg p b)
+      (context : s.delivered[i]? = some d ∧ d.ipv6 = false ∧ d.invoking = datagram4 p)
       (handled : IcmpDrain cfg
-        ((s.forgetDelivery d).report d.reportable ⟨false, 3, 3, 0, d.invoking⟩) after) :
+        ((s.forgetDelivery i).report d.reportable ⟨false, 3, 3, 0, d.invoking⟩) after) :
       Transition cfg s (.portUnreachable4 p b) after
-  | portUnreachable6 (s after p lm d) (valid : WellFormed6 p ∧ Addressed6 cfg p)
-      (context : d ∈ s.delivered ∧ d.ipv6 = true ∧ d.invoking = p.take (40 + payloadLength6 p))
+  | portUnreachable6 (s after p lm d i) (valid : WellFormed6 p ∧ Addressed6 cfg p)
+      (context : s.delivered[i]? = some d ∧ d.ipv6 = true ∧
+        d.invoking = p.take (40 + payloadLength6 p))
       (handled : IcmpDrain cfg
-        ((s.forgetDelivery d).report d.reportable ⟨true, 1, 4, 0, d.invoking⟩) after) :
+        ((s.forgetDelivery i).report d.reportable ⟨true, 1, 4, 0, d.invoking⟩) after) :
       Transition cfg s (.portUnreachable6 p lm) after
-  | releaseDelivery (s d) (context : d ∈ s.delivered) :
-      Transition cfg s (.releaseDelivery d) (s.forgetDelivery d)
+  | releaseDelivery (s d i) (context : s.delivered[i]? = some d) :
+      Transition cfg s (.releaseDelivery d) (s.forgetDelivery i)
   | send4 (s req bytes hop routes) (ok : Sendable4 cfg s req) (emits : Emits4 s req bytes)
       (fresh : FreshId s req bytes)
       (route : NextHop cfg s false req.source req.destination req.tos hop routes) :
       Transition cfg s (.send req)
         { s with transmitted := s.transmitted ++ [⟨hop, bytes⟩], recent := remember cfg s req bytes,
-                 routes := routes, sent := s.sent ++ [⟨false, bytes, s.now + 2 * cfg.mdl⟩] }
+                 routes := routes, sent := s.record cfg false [bytes] }
   | send6 (s req bytes hop routes) (ok : Sendable6 cfg s req) (emits : Emits6 s req bytes)
       (route : NextHop cfg s true req.source req.destination req.tos hop routes) :
       Transition cfg s (.send req)
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], routes := routes,
-          sent := s.sent ++ [⟨true, bytes, s.now + 2 * cfg.mdl⟩] }
+          sent := s.record cfg true [bytes] }
   | emitIcmp4 (s o rest payload bytes hop routes)
       (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
       (encoded : IcmpEncoded o payload) (emits : Emits4 s (o.request payload) bytes)
@@ -2995,7 +3121,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], icmpTransmitted := rest
           recent := remember cfg s (o.request payload) bytes, routes := routes
-          sent := s.sent ++ [⟨false, bytes, s.now + 2 * cfg.mdl⟩] }
+          sent := s.record cfg false [bytes] }
   | emitIcmp4Fragments (s o rest payload packets id hop routes)
       (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
       (encoded : IcmpEncoded o payload) (fragment : o.fragment = true)
@@ -3006,7 +3132,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩)
           icmpTransmitted := rest, routes := routes
           recent := s.recent ++ [(Key.v4 o.source o.destination 1 id, s.now + cfg.mdl)]
-          sent := s.sent ++ packets.map (fun p => ⟨false, p, s.now + 2 * cfg.mdl⟩) }
+          sent := s.record cfg false packets }
   | emitIcmp6 (s o rest payload bytes hop routes)
       (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = true)
       (encoded : IcmpEncoded o payload) (emits : Emits6 s (o.request payload) bytes)
@@ -3016,7 +3142,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       Transition cfg s (.emitIcmp payload [bytes])
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], icmpTransmitted := rest
-          routes := routes, sent := s.sent ++ [⟨true, bytes, s.now + 2 * cfg.mdl⟩]
+          routes := routes, sent := s.record cfg true [bytes]
           errorSendCredit := if o.error6 then s.errorSendCredit - 1000 else s.errorSendCredit }
   | emitIcmp6Fragments (s o rest payload packets id hop routes)
       (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = true)
@@ -3029,7 +3155,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩)
           icmpTransmitted := rest, routes := routes
           recent := s.recent ++ [(Key.v6 o.source o.destination id, s.now + max cfg.mdl 60000)]
-          sent := s.sent ++ packets.map (fun p => ⟨true, p, s.now + 2 * cfg.mdl⟩) }
+          sent := s.record cfg true packets }
   | emitIcmpNoRoute (s o rest payload packets)
       (head : s.icmpTransmitted = o :: rest)
       (missing : ¬ ∃ hop routes, IcmpRoute cfg s o hop routes) :
@@ -3042,7 +3168,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       Transition cfg s (.probe req mtu)
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], routes := routes
-          recent := remember cfg s req bytes, sent := s.sent ++ [⟨false, bytes, s.now + 2 * cfg.mdl⟩]
+          recent := remember cfg s req bytes, sent := s.record cfg false [bytes]
           pathMtu := s.putPath (probeEntry cfg s req mtu) }
   | probe6 (s req mtu bytes hop routes) (family : req.ipv6 = true)
       (allowed : ProbeSendable cfg s req mtu) (emits : Emits6 s req bytes)
@@ -3050,7 +3176,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       Transition cfg s (.probe req mtu)
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], routes := routes
-          sent := s.sent ++ [⟨true, bytes, s.now + 2 * cfg.mdl⟩], pathMtu := s.putPath (probeEntry cfg s req mtu) }
+          sent := s.record cfg true [bytes], pathMtu := s.putPath (probeEntry cfg s req mtu) }
   | probeRefused (s req mtu) (bad : ¬ ProbeSendable cfg s req mtu) :
       Transition cfg s (.probe req mtu) (s.emit (.refused req))
   | sendFragments4 (s req id packets hop routes) (family : req.ipv6 = false)
@@ -3062,7 +3188,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
         { s with
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩), routes := routes
           recent := s.recent ++ [(Key.v4 req.source req.destination req.protocol id, s.now + cfg.mdl)]
-          sent := s.sent ++ packets.map (fun p => ⟨false, p, s.now + 2 * cfg.mdl⟩) }
+          sent := s.record cfg false packets }
   | sendFragments6 (s req id packets hop routes) (family : req.ipv6 = true)
       (valid : Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos 65575) req)
       (nd : req.protocol = 58 → ¬ (133 ≤ byteAt req.payload 0 ∧ byteAt req.payload 0 ≤ 137))
@@ -3074,7 +3200,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
         { s with
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩), routes := routes
           recent := s.recent ++ [(Key.v6 req.source req.destination id, s.now + max cfg.mdl 60000)]
-          sent := s.sent ++ packets.map (fun p => ⟨true, p, s.now + 2 * cfg.mdl⟩) }
+          sent := s.record cfg true packets }
   | refuse (s req) (bad : ¬ Sendable4 cfg s req ∧ ¬ Sendable6 cfg s req) :
       Transition cfg s (.send req) (s.emit (.refused req))
   /-- RFC 1122 3.2.1.7: the TTL "MUST be configurable" and never zero. -/
@@ -3155,22 +3281,28 @@ def Message.lower : Message → Prop
   | _ => False
 
 /-- Admission at the packet and API boundaries. A successful ordinary action
-reserves all resulting retained storage. If no result of an enabled lower
+reserves all resulting retained storage and table rows (`Machine.Fits`). If no result of an enabled lower
 input fits, consume and release that input without adding an ICMP response.
 RFC 1122 section 3.2.2.3 permits resource drops; RFC 4443 section 3.1 prohibits
 Destination Unreachable for congestion. Successful protocol actions are the
 unchanged `Transition` relation. -/
 inductive Admitted (cfg : Config) : Machine → Message → Machine → Prop where
   | accept {s message after} (action : Transition cfg s message after)
-      (room : after.storage ≤ cfg.stateBudget) : Admitted cfg s message after
+      (room : after.Fits cfg) : Admitted cfg s message after
   | congested {s message} (lower : message.lower)
       (enabled : ∃ after, Transition cfg s message after)
-      (full : ¬ ∃ after, Transition cfg s message after ∧ after.storage ≤ cfg.stateBudget) :
+      (full : ¬ ∃ after, Transition cfg s message after ∧ after.Fits cfg) :
       Admitted cfg s message s
 
 theorem Admitted.storage {cfg : Config} {s after : Machine} {message : Message}
     (h : Admitted cfg s message after) (bounded : s.storage ≤ cfg.stateBudget) :
     after.storage ≤ cfg.stateBudget := by
+  cases h with
+  | accept _ room => exact room.1
+  | congested => exact bounded
+
+theorem Admitted.fits {cfg : Config} {s after : Machine} {message : Message}
+    (h : Admitted cfg s message after) (bounded : s.Fits cfg) : after.Fits cfg := by
   cases h with
   | accept _ room => exact room
   | congested => exact bounded
@@ -3188,7 +3320,7 @@ theorem admitted_lower {cfg : Config} {s : Machine} {message : Message}
     (lower : message.lower) (enabled : ∃ after, Transition cfg s message after) :
     ∃ after, Admitted cfg s message after := by
   classical
-  by_cases room : ∃ after, Transition cfg s message after ∧ after.storage ≤ cfg.stateBudget
+  by_cases room : ∃ after, Transition cfg s message after ∧ after.Fits cfg
   · obtain ⟨after, action, fits⟩ := room
     exact ⟨after, .accept action fits⟩
   · exact ⟨s, .congested lower enabled room⟩
@@ -3740,15 +3872,15 @@ theorem transition_fresh {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {m 
       rename_i later _
       exact fresh_expire fresh later
   | portUnreachable4 =>
-      rename_i p b d validity context handled
-      have base : Keeps s ((s.forgetDelivery d).report d.reportable
+      rename_i p b d i validity context handled
+      have base : Keeps s ((s.forgetDelivery i).report d.reportable
           ⟨false, 3, 3, 0, d.invoking⟩) :=
         keeps_of_slots (by simp [Machine.forgetDelivery]) (by simp [Machine.forgetDelivery])
       exact fresh_of_keeps valid fresh
         (keeps_trans base (icmpDrain_keeps handled))
   | portUnreachable6 =>
-      rename_i p lm d validity context handled
-      have base : Keeps s ((s.forgetDelivery d).report d.reportable
+      rename_i p lm d i validity context handled
+      have base : Keeps s ((s.forgetDelivery i).report d.reportable
           ⟨true, 1, 4, 0, d.invoking⟩) :=
         keeps_of_slots (by simp [Machine.forgetDelivery]) (by simp [Machine.forgetDelivery])
       exact fresh_of_keeps valid fresh
@@ -3787,6 +3919,127 @@ theorem reassembly_ends (cfg : Config) (valid : cfg.Valid) (σ : Nat → Machine
   refine ⟨max i i0, Nat.le_max_left _ _, fun k hk => ?_⟩
   apply expired_absent (fresh k) e
   exact Nat.le_trans hi0 (mono i0 k (Nat.le_trans (Nat.le_max_right _ _) hk))
+
+/-! ## One reassembly per key (RFC 791 3.2; RFC 8200 4.5)
+
+RFC 791 3.2 keeps one reassembly buffer per buffer identifier, and RFC 8200
+4.5 one per (Source, Destination, Fragment Identification). Slots change only
+by `Machine.put` (erase the key, then append at most one entry under it) and
+by the filters of `Machine.tick` and `Machine.expire`, so no step makes two
+slots with one key. -/
+
+/-- The slot keys are distinct. -/
+def SlotsDistinct (s : Machine) : Prop := (s.slots.map Prod.fst).Nodup
+
+theorem distinct_of_slots {s s' : Machine} (hs : s'.slots = s.slots)
+    (d : SlotsDistinct s) : SlotsDistinct s' := by
+  unfold SlotsDistinct; rw [hs]; exact d
+
+theorem distinct_filter {s s' : Machine} (p : Key × Reassembly → Bool)
+    (hs : s'.slots = s.slots.filter p) (d : SlotsDistinct s) : SlotsDistinct s' := by
+  unfold SlotsDistinct at d ⊢
+  rw [hs]
+  exact d.sublist ((List.filter_sublist).map _)
+
+theorem distinct_put (s : Machine) (k : Key) (v : Option Reassembly)
+    (d : SlotsDistinct s) : SlotsDistinct (s.put k v) := by
+  unfold SlotsDistinct at d ⊢
+  have rest : ((s.slots.filter (fun e => e.1 != k)).map Prod.fst).Nodup :=
+    d.sublist ((List.filter_sublist).map _)
+  rw [Machine.put_eq]
+  cases v with
+  | none => simpa using rest
+  | some r =>
+    simp only [List.map_append, List.map_cons, List.map_nil]
+    refine List.nodup_append.mpr ⟨rest, List.nodup_singleton _, ?_⟩
+    intro a ha b hb
+    simp only [List.mem_map, List.mem_filter, bne_iff_ne, ne_eq] at ha
+    simp only [List.mem_singleton] at hb
+    obtain ⟨e, ⟨_, hk⟩, rfl⟩ := ha
+    rw [hb]; exact hk
+
+theorem icmpDrain_slots {cfg : Config} {s s' : Machine} (h : IcmpDrain cfg s s') :
+    s'.slots = s.slots := by
+  induction h with
+  | done => rfl
+  | control => rename_i ih; exact ih
+  | error => rename_i ih; exact ih
+
+theorem dispatch4_slots {cfg h payload fr rp inv} {s s' : Machine}
+    (d : Dispatch4 cfg h payload fr rp inv s s') : s'.slots = s.slots := by
+  cases d <;> first | rfl | (simp only [Machine.report, Machine.drop]; split <;> rfl)
+
+theorem dispatch6_slots {cfg p limit protocol position fragmented linkGroup} {s s' : Machine}
+    (d : Dispatch6 cfg p limit protocol position fragmented linkGroup s s') :
+    s'.slots = s.slots := by
+  cases d <;> rfl
+
+theorem receive4_distinct {cfg : Config} {s s' : Machine} {p : List UInt8} {b : LinkCast}
+    (h : Receive4 cfg s p b s') (d : SlotsDistinct s) : SlotsDistinct s' := by
+  cases h with
+  | whole =>
+      rename_i dispatch
+      rcases ‹_ = _ ∨ (_ ∧ _ = _)› with h1 | ⟨_, h1⟩
+      · subst h1; exact distinct_of_slots (dispatch4_slots dispatch) d
+      · subst h1
+        exact distinct_of_slots (dispatch4_slots dispatch) (distinct_put _ _ _ d)
+  | finish =>
+      rename_i dispatch
+      exact distinct_of_slots (dispatch4_slots dispatch) (distinct_put _ _ _ d)
+  | keep => exact distinct_put _ _ _ d
+  | irregularAbandon | ecnConflict | finishOversize =>
+      exact distinct_of_slots rfl (distinct_put _ _ _ d)
+  | badOption | sourceRouteFailed =>
+      exact distinct_of_slots (by simp only [Machine.report, Machine.drop]; split <;> rfl) d
+  | _ => exact distinct_of_slots rfl d
+
+theorem receive6_distinct {cfg : Config} {s s' : Machine} {p : List UInt8}
+    {limit nh position field : Nat} {first lm fragmented : Bool}
+    (h : Receive6 cfg s p limit nh position field first lm fragmented s')
+    (d : SlotsDistinct s) : SlotsDistinct s' := by
+  induction h with
+  | upper => rename_i dispatch; exact distinct_of_slots (dispatch6_slots dispatch) d
+  | atomic => rename_i ih; exact ih d
+  | finish => rename_i ih; exact ih (distinct_put _ _ _ d)
+  | keep => exact distinct_put _ _ _ d
+  | overlap | oversizeRemove | inconsistentRemove | ecnConflict | finishTooLong =>
+      exact distinct_of_slots rfl (distinct_put _ _ _ d)
+  | problem | unaligned | tooLong | headless =>
+      exact distinct_of_slots (by simp only [Machine.report, Machine.drop]; split <;> rfl) d
+  | _ => exact d
+
+/-- Every step keeps the slot keys distinct. -/
+theorem transition_distinct {cfg : Config} {s s' : Machine} {m : Message}
+    (h : Transition cfg s m s') (d : SlotsDistinct s) : SlotsDistinct s' := by
+  cases h with
+  | packet4 =>
+      rename_i r handled
+      exact distinct_of_slots (icmpDrain_slots handled) (receive4_distinct r d)
+  | packet6 =>
+      rename_i r handled
+      exact distinct_of_slots (icmpDrain_slots handled) (receive6_distinct r d)
+  | tick =>
+      rename_i handled
+      rw [SlotsDistinct, icmpDrain_slots handled]
+      exact distinct_filter (fun e => !due cfg _ e) rfl d
+  | tickFull => exact distinct_filter (fun e => !due cfg _ e) rfl d
+  | portUnreachable4 =>
+      rename_i handled
+      exact distinct_of_slots ((icmpDrain_slots handled).trans
+        (by simp [Machine.forgetDelivery])) d
+  | portUnreachable6 =>
+      rename_i handled
+      exact distinct_of_slots ((icmpDrain_slots handled).trans
+        (by simp [Machine.forgetDelivery])) d
+  | _ => exact distinct_of_slots rfl d
+
+/-- An admitted step keeps the slot keys distinct; a congested one changes
+nothing. -/
+theorem admitted_distinct {cfg : Config} {s s' : Machine} {m : Message}
+    (h : Admitted cfg s m s') (d : SlotsDistinct s) : SlotsDistinct s' := by
+  cases h with
+  | accept action => exact transition_distinct action d
+  | congested => exact d
 
 /-! ## Identification over a run (RFC 6864 4.3; RFC 8200 4.5)
 
@@ -4082,6 +4335,8 @@ theorem config_valid : config.Valid := by
     { mtu4 := by decide, mtu6 := by decide
       emtu4 := by decide, emtu6 := by decide
       timeout4 := by decide, slots := by decide, mdl := by decide
+      rows := by decide, history := fun _ => by decide, paths := fun _ => by decide
+      fragments := by decide, recent := by decide, routes := by decide
       ttl := by decide, hopLimit := by decide
       errorRate := by decide, errorBurst := by decide
       probeInterval := by decide, pmtuAge := ?_
@@ -4386,6 +4641,9 @@ theorem start_initial (cfg : Config) (valid : cfg.Valid) (now : Nat) :
 theorem start_storage (cfg : Config) (now : Nat) : (start cfg now).storage = 0 := by
   simp [start, Machine.storage, storageList]
 
+theorem start_fits (cfg : Config) (now : Nat) : (start cfg now).Fits cfg := by
+  simp [Machine.Fits, start, Machine.storage, storageList]
+
 theorem storage_receive (s : Machine) (o : Output) (rest : List Output)
     (head : s.received = o :: rest) :
     ({ s with received := rest } : Machine).storage ≤ s.storage := by
@@ -4396,6 +4654,22 @@ theorem storage_transmit (s : Machine) (f : Frame) (rest : List Frame)
     (head : s.transmitted = f :: rest) :
     ({ s with transmitted := rest } : Machine).storage ≤ s.storage := by
   simp only [Machine.storage, head, storageList, Admission.charge_cons]
+  omega
+
+theorem fits_receive {cfg : Config} (s : Machine) (o : Output) (rest : List Output)
+    (head : s.received = o :: rest) (fits : s.Fits cfg) :
+    ({ s with received := rest } : Machine).Fits cfg := by
+  have h := storage_receive s o rest head
+  unfold Machine.Fits at fits ⊢
+  simp only [head, List.length_cons] at fits ⊢
+  omega
+
+theorem fits_transmit {cfg : Config} (s : Machine) (f : Frame) (rest : List Frame)
+    (head : s.transmitted = f :: rest) (fits : s.Fits cfg) :
+    ({ s with transmitted := rest } : Machine).Fits cfg := by
+  have h := storage_transmit s f rest head
+  unfold Machine.Fits at fits ⊢
+  simp only [head, List.length_cons] at fits ⊢
   omega
 
 /-- The security service has its own association state. These are the exact
@@ -4499,7 +4773,7 @@ structure Obligations {State : Type} (e : Engine State) : Prop where
   step_progress : ∀ cfg s message, e.Reachable cfg s →
     (∃ after, Admitted cfg (e.view s) message after) →
     ∃ after, e.step s message = some after
-  capacity : ∀ cfg s, e.Reachable cfg s → (e.view s).storage ≤ cfg.stateBudget
+  capacity : ∀ cfg s, e.Reachable cfg s → (e.view s).Fits cfg
   peekReceived : ∀ cfg s, e.Reachable cfg s → e.peekReceived s = (e.view s).received.head?
   peekTransmitted : ∀ cfg s, e.Reachable cfg s →
     e.peekTransmitted s = (e.view s).transmitted.head?
@@ -4571,7 +4845,7 @@ theorem Obligations.receive {State : Type} {e : Engine State} (o : Obligations e
     obtain ⟨after, stepped⟩ :=
       o.step_progress cfg s .takeReceived r
         ⟨_, .accept (.receive _ output rest head)
-          (Nat.le_trans (storage_receive _ _ _ head) (o.capacity cfg s r))⟩
+          (fits_receive _ _ _ head (o.capacity cfg s r))⟩
     refine ⟨after, by simp [Engine.receive, peek, head, stepped], ?_, .step s after _ r stepped⟩
     have sound : Transition cfg (e.view s) .takeReceived (e.view after) :=
       (o.step_sound cfg s _ after r stepped).upper (by simp [Message.lower])
@@ -4596,7 +4870,7 @@ theorem Obligations.transmit {State : Type} {e : Engine State} (o : Obligations 
     obtain ⟨after, stepped⟩ :=
       o.step_progress cfg s .takeTransmitted r
         ⟨_, .accept (.transmitted _ frame rest head)
-          (Nat.le_trans (storage_transmit _ _ _ head) (o.capacity cfg s r))⟩
+          (fits_transmit _ _ _ head (o.capacity cfg s r))⟩
     refine ⟨after, by simp [Engine.transmit, peek, head, stepped], ?_, .step s after _ r stepped⟩
     have sound : Transition cfg (e.view s) .takeTransmitted (e.view after) :=
       (o.step_sound cfg s _ after r stepped).upper (by simp [Message.lower])
