@@ -122,4 +122,47 @@ theorem run0 (hpack : Hpack.Limits) : ∃ x0 a0, fictionet_engine_http2.Http2.ne
 
 #print axioms run0
 
+/-- A refusal on a real run (owner decision 1, fail closed): from the start,
+a tick to the last millisecond the 64-bit clock holds is taken; one more
+millisecond is outside the supported domain, and the translated `step`
+refuses it with the engine state unchanged, as the spec refuses it under
+every option set (its `advance` leaves the state as it was). -/
+theorem run_refused (hpack : Hpack.Limits) : ∃ x0 a0,
+    fictionet_engine_http2.Http2.new config0 = ok (some x0) ∧
+    (config hpack bytes0 config0).start = some a0 ∧ Represents bytes0 x0 a0 ∧ Memory.Bounded a0 ∧
+    ∃ x1 a1, fictionet_engine_http2.Http2.step x0 (.Tick 18446744073709551615#u64) = ok (true, x1) ∧
+      Taken a0 (.tick 18446744073709551615) a1 ∧ Represents bytes0 x1 a1 ∧ Memory.Bounded a1 ∧
+      a1.engine.now = 18446744073709551615 ∧ a1.engine.failure = none ∧
+      fictionet_engine_http2.Http2.step x1 (.Tick 1#u64) = ok (false, x1) ∧
+      (∀ o, admitted o a1 (.tick 1) = false) ∧ advance engineOptions a1 (.tick 1) = a1 := by
+  obtain ⟨r, hr, hiff, hrep⟩ := starts hpack bytes0 config0
+  have hstart := start_eq hpack bytes0 config0
+  rw [ite_eq_left_of_eq_true _ _ (eq_true usable0)] at hstart
+  have hsome : r.isSome := hiff.mpr ⟨by rw [hstart]; rfl, addressable0⟩
+  obtain ⟨x0, rfl⟩ := Option.isSome_iff_exists.mp hsome
+  obtain ⟨a0, ha0, h0, b0⟩ := hrep x0 rfl
+  rw [hstart] at ha0
+  injection ha0 with ha0
+  subst ha0
+  have hnow0 : x0.now.val = 0 := by rw [← h0.now]; rfl
+  obtain ⟨x1, a1, hs1, ⟨ad1, ha1⟩, h1⟩ := tick_refines bytes0 x0 _ h0 18446744073709551615#u64
+    (by intro _; rw [hnow0]; scalar_tac)
+  have b1 := bounded_taken ⟨ad1, ha1⟩ b0
+  have hfa : a1.engine.failure = none := by rw [← ha1]; decide +kernel
+  have hnowa : a1.engine.now = 18446744073709551615 := by rw [← ha1]; decide +kernel
+  have hf1 : x1.failure = none := by
+    have := h1.failure
+    rw [hfa] at this
+    cases e : x1.failure with
+    | none => rfl
+    | some _ => rw [e] at this; cases this
+  have hnow1 : x1.now.val = 18446744073709551615 := by rw [← h1.now, hnowa]
+  obtain ⟨hs2, no⟩ := tick_refused bytes0 x1 _ h1 1#u64 hf1 (by rw [hnow1]; scalar_tac)
+  refine ⟨x0, _, hr, by rw [hstart], h0, b0, x1, a1, hs1, ⟨ad1, ha1⟩, h1, b1, hnowa, hfa, hs2, no,
+    ?_⟩
+  show advance engineOptions a1 (input (.Tick 1#u64)) = a1
+  simp only [advance, no engineOptions, Bool.false_eq_true, ↓reduceIte]
+
+#print axioms run_refused
+
 end Http2EngineRun
