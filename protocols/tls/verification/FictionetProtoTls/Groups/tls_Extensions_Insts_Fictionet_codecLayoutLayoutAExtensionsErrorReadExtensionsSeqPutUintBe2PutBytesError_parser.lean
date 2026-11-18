@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Be
 public import FictionetCodec.Groups.parse_Uint_new
-public import FictionetProtoTls.Groups.tls_Extension
+public import FictionetProtoTls.Groups.tls_Extension_Insts_Fictionet_codecLayoutLayoutAExtensionFlawRecordExtensionFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw_parser
+public import FictionetProtoTls.Groups.tls_Extensions
 public import FictionetProtoTls.Groups.tls_ReadExtensions
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

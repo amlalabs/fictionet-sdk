@@ -17,6 +17,7 @@ members = [
     "engines/tcp",
     "engines/tcp-shape",
     "engines/tls-shape",
+    "engines/tls-engine",
     "engines/quic-shape",
 ]
 resolver = "3"

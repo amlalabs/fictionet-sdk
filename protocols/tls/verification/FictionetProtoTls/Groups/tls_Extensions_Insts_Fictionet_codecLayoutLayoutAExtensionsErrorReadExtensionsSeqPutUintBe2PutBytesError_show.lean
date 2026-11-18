@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
-public import FictionetProtoTls.Groups.tls_Extension
+public import FictionetProtoTls.Groups.tls_Extensions
 public import FictionetProtoTls.Groups.tls_Extensions_wire_size
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_Extension
+public import FictionetProtoTls.Groups.tls_Extensions
 public import FictionetProtoTls.Groups.tls_ReadExtensions
 public import FictionetProtoTls.Groups.tls_Extensions_wire_size
 public import FictionetProtoTls.Groups.tls_Extensions_Insts_Fictionet_codecLayoutLayoutAExtensionsErrorReadExtensionsSeqPutUintBe2PutBytesError_parser

@@ -45,7 +45,7 @@ public import FictionetCodec.Groups.parse_count_of
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoTls.Groups.tls_Error
-public import FictionetProtoTls.Groups.tls_Extension
+public import FictionetProtoTls.Groups.tls_Extensions
 public import FictionetProtoTls.Groups.tls_ReadExtensions
 public import FictionetProtoTls.Groups.tls_Extensions_Insts_Fictionet_codecLayoutLayoutAExtensionsErrorReadExtensionsSeqPutUintBe2PutBytesError_parser
 public import FictionetProtoTls.Groups.tls_ReadExtensions_Insts_Fictionet_codecParseParseExtensionsError_end
