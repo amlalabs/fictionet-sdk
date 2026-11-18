@@ -661,6 +661,52 @@ below); every older finding already had one.
    as rounds 5 to 10, before any TCP file was checked. The coordinator
    needs to gate this tip.
 
+Round 12 (the chain's round 10; Fable check of round 11's statements):
+64. Fable finding 2 (Rel constrains the spec's timestamp history with no
+   spec theorem that reachable states meet it): fixed in 498c737974,
+   `TcpEngineSpec/Stamps.lean`. `run_stamps` (beside `run_side`): in every
+   state of every run with decoded arrivals, (a) a record at or below
+   SND.UNA exists only while SND.UNA = SND.NXT, (b) every record above
+   SND.UNA is the end of a queue entry: exactly the two statements Fable
+   asked for, which are `Rel.Body.stale` and the left-to-right half of
+   `SentView.stamps`. Proved through every event of stepCore, finalize's
+   finishEffects fold, enqueue's TIME-WAIT restore and the timer service,
+   with a stronger invariant `Stamped` (fields read: history, SND.UNA,
+   SND.NXT, queue, SYN-SENT, fast recovery, send window): every record
+   above SND.UNA (`High`) or SND.UNA = SND.NXT with fast recovery off
+   (`Quiet`); keyed; SYN-SENT has fast recovery off; SND.WND < 2^30. Two
+   facts the round-11 reading argument had missed and the proof needed:
+   (1) an arrival with `more` set defers its data segments past
+   finishEffects, so the stale record survives only because no arrival
+   can send while Quiet (no ACK advances or is a duplicate with SND.UNA =
+   SND.NXT, and fast recovery is off from startSyn through SYN-SENT);
+   (2) the sent segment finds its entry only if its sequence number lifts
+   back, which needs the send window below 2^30 (RFC 7323 section 2.3;
+   offeredWindow is at most 65535 * 2^14). No sorry; axioms propext,
+   Classical.choice, Quot.sound. Still to do: use `run_stamps` where the
+   cores need `Body.stale` for a reachable state (the top theorem's Inv
+   carries `EngineStamped`).
+65. Fable finding 3 (weakened work bound: uncapped retryDuration charged one
+   unit for `2 ^ (n + 1)`): the spec half is done in bee7932370,
+   `TcpEngineSpec/RetryBelow.lean`: `retryBelow` (stops once the partial
+   sum reaches the bound, counts equal terms at once when the backoff
+   stops growing, as control::retry_below does), `retryBelow_eq`
+   (retryBelow r n x = decide (retryDuration r n < x) for every input) and
+   `retryBelowWork_le` (at most log2 (x / 1000) + 3 calls with no ceiling,
+   log2 (max 60000 cap / 1000) + 4 with one). WAITING ON THE COORDINATOR
+   (frozen TcpEngineSpec.lean): replace `retryDuration t.rtt r1 < x` by
+   `retryBelow t.rtt r1 x` in setThresholds and ValidConfig, and
+   `retryDuration t.rtt t.r1 < duration` by `retryBelow t.rtt t.r1 duration`
+   in setSynTimeout (no meaning changes, by retryBelow_eq); then
+   WorkStep.lean's retrySteps charges retryBelowWork with the compared
+   threshold and eventBound carries it (retryBelowWork_le). The Rust half
+   (`retry_below_spec`: the translated loop returns retryBelow) is the RTT
+   fork's, now against retryBelow instead of retryDuration.
+66. Fable finding 1 (Rel and World have no inhabitant): open, see "What
+   remains" item 1. Not built this round; findings 2 and 3 came first in
+   the order given, and both proofs changed what a witness must satisfy
+   (a reachable state is Stamped).
+
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
 
