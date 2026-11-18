@@ -2,6 +2,7 @@ module
 
 import all JsonProtoSpec.Literal
 import all JsonProtoSpec.StringScan
+import all JsonProtoSpec.StringChunkReadiness
 
 namespace JsonProtoSpec.Runtime
 
@@ -54,6 +55,31 @@ open Aeneas Aeneas.Std Result fictionet_proto_json
 
 private def escapedNewline : Slice U8 :=
   Slice.from [34#u8, 92#u8, 110#u8, 34#u8] (by simp; scalar_tac)
+
+private def mixedString : Slice U8 :=
+  Slice.from [34#u8, 195#u8, 169#u8, 92#u8, 110#u8, 92#u8, 117#u8, 48#u8, 48#u8, 52#u8, 49#u8,
+    92#u8, 117#u8, 68#u8, 56#u8, 51#u8, 68#u8, 92#u8, 117#u8, 68#u8, 69#u8, 48#u8, 48#u8,
+    34#u8, 44#u8] (by simp; scalar_tac)
+
+private def mixedSource : List Char := "é\\n\\u0041\\uD83D\\uDE00\",".toList
+
+private def mixedMeaning : List Char := ['é', '\n', 'A', '😀']
+
+private def mixedLimits : fictionet_proto_json.Limits := ⟨25#usize, 1#usize, 1#usize, 8#usize⟩
+
+/-- The translated general parser decodes literal UTF-8, a short escape, a
+BMP escape, and a surrogate pair in one string, leaving the comma unread. -/
+example : ∃ ending first,
+    parse.string mixedString 0#usize mixedLimits .Alternate = ok (.Ok ending) ∧
+    NameScalars mixedString first mixedMeaning ∧
+    (mixedString.val.drop ending.val).map (fun byte => UInt8.ofNat byte.val) = [44] := by
+  have ready := parse_string_ready (canonical := false) (fuel := 24) (source := mixedSource)
+    (chars := mixedMeaning) (rest := [',']) (input := mixedString) (start := 0#usize) (limits := mixedLimits)
+    (extra := []) (by decide +kernel)
+    (by simp [mixedMeaning]; unfold Rfc.InteroperableScalar; decide +kernel) (by decide +kernel)
+    (by decide +kernel)
+  obtain ⟨ending, first, parsed, _, meaning, remaining⟩ := ready
+  exact ⟨ending, first, parsed, meaning, remaining⟩
 
 private theorem advances (position next : Usize) (index : next.val = position.val + 1)
     (room : position.val + (1#usize).val ≤ Usize.max) : position + 1#usize = ok next := by
