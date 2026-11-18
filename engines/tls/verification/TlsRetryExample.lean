@@ -438,6 +438,7 @@ def serverPolicy : Tls.ServerPolicy where
   earlyDataParamsMatch := fun _ _ => False
   earlyDataOrigin := none
   earlyDataParameters := fun _ _ => by simp
+  answeredAt := 0
   pskTicket := fun _ => none
   ticketAgeToleranceMs := 0
   ticketAgeChecks := []

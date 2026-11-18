@@ -88,6 +88,7 @@ def answerPolicy (w : Codec) (k : Crypto) (cfg : Config) (services : RecordServi
     (knownPsk w cfg (helloOf c) 0).map (originAt c.nowMs) = some p ∧ p.EarlyParameters suite alpn limit
   earlyDataOrigin := (knownPsk w cfg (helloOf c) 0).map (originAt c.nowMs)
   earlyDataParameters _ _ := Iff.rfl
+  answeredAt := c.nowMs
   pskTicket i := match (knownPsk w cfg (helloOf c) i).map (originAt c.nowMs) with
     | some (.ticket t age _ _ _) => some (t, age)
     | _ => none
@@ -119,5 +120,33 @@ theorem knownPsk_of {w : Codec} {cfg : Config} {ch : ClientHello} {o : Tls.Offer
   simp only [knownPsk, selectedIdentity, found, Option.bind_some]
   rw [show w.extension .ch 41 d = some (.offeredPsks o) from dec]
   simp [hid]
+
+/-- RFC 8446 sections 4.2.10 and 8.3: the engine server's stored tickets, by
+identity: the ticket of each configured resumption PSK and the time it was
+issued at. External PSKs have none. -/
+def ticketStore (cfg : Config) (identity : Bytes) : Option (NewSessionTicket × Nat) :=
+  (pskByIdentity cfg identity).bind fun p =>
+    match originAt 0 p with
+    | .ticket t _ _ _ _ => some (t, p.issuedAt)
+    | .external .. => none
+
+/-- RFC 8446 sections 4.1.2, 4.2.10, 4.2.11.1 and 8.3: the ticket clause of
+`Tls.ServerPolicy.Bound` for the engine's server policy in any state. The
+policy's ticket at each offered index is the stored one, aged from its
+issue time to the state's clock (`answeredAt`). It holds for a first and a
+second ClientHello alike, each at the time the server answers it. -/
+theorem answerPolicy_pskTicket {w : Codec} {k : Crypto} {cfg : Config}
+    {services : RecordServicesOk w k} {c : State} {sel : Option Nat} {o : Tls.OfferedPsks}
+    (eo : ExtIs w (helloOf c).exts 41 (.offeredPsks o)) {i : Nat} {identity : PskIdentity}
+    (hid : o.identities[i]? = some identity) :
+    (answerPolicy w k cfg services c sel).pskTicket i =
+      (ticketStore cfg identity.identity).map
+        (fun stored => (stored.1, (answerPolicy w k cfg services c sel).answeredAt - stored.2)) := by
+  simp only [answerPolicy, knownPsk_of eo hid, ticketStore]
+  cases pskByIdentity cfg identity.identity with
+  | none => rfl
+  | some p =>
+    simp only [Option.map_some, Option.bind_some, originAt]
+    cases p.external <;> rfl
 
 end TlsEngine

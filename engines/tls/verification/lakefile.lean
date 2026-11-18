@@ -101,8 +101,14 @@ package tlsSpec where
 -- Spec done check 2: the engine's HelloRetryRequest meets Tls.ServerReplyOk.
 @[default_target] lean_lib TlsServerRetry
 
+-- Spec done check 2: the engine's ServerHello answers meet Tls.ServerReplyOk.
+@[default_target] lean_lib TlsServerHello
+
 -- A retried handshake meets the hypotheses of the second-hello bridge.
 @[default_target] lean_lib TlsRetryExample
 
 -- A PSK-only ClientHello answered with a HelloRetryRequest meets Tls.ServerReplyOk.
 @[default_target] lean_lib TlsPskRetryExample
+
+-- A server run that answers with a ServerHello meets Tls.ServerReplyOk.
+@[default_target] lean_lib TlsServerHelloExample
