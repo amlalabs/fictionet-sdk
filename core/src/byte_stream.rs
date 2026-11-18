@@ -99,20 +99,60 @@ const fn chunk(at: usize, left: usize) -> usize {
     if left < room { left } else { room }
 }
 
+/// The words of `words` OR-ed together. The loop has no exit, so the
+/// compiler ORs many words per instruction.
+fn or_words(words: &[u64]) -> u64 {
+    let mut seen = 0;
+    let mut i = 0;
+    while i < words.len() {
+        seen |= words[i];
+        i += 1;
+    }
+    seen
+}
+
+/// How many words from the start of `words` have every bit set.
+fn full_words(words: &[u64]) -> usize {
+    let mut i = 0;
+    while i < words.len() {
+        if words[i] != u64::MAX {
+            return i;
+        }
+        i += 1;
+    }
+    i
+}
+
 /// How many of the low `n` bits of `x` are set before the first clear one.
 const fn low_ones(x: u64, n: usize) -> usize {
     let low = bits(0, n);
     if x & low == low {
         return n;
     }
-    let mut i = 0;
-    while i < n {
-        if (x >> i) & 1 == 0 {
-            return i;
-        }
-        i += 1;
+    // A gap right at the start, as when a segment arrives out of order.
+    if x & 1 == 0 {
+        return 0;
     }
-    n
+    // A bit below `n` is clear: halve the search six times to find the
+    // first one.
+    let (count, rest) = skip_ones(0, x, 32);
+    let (count, rest) = skip_ones(count, rest, 16);
+    let (count, rest) = skip_ones(count, rest, 8);
+    let (count, rest) = skip_ones(count, rest, 4);
+    let (count, rest) = skip_ones(count, rest, 2);
+    let (count, _) = skip_ones(count, rest, 1);
+    count
+}
+
+/// One halving step of `low_ones`: when the low `width` bits of `rest` are
+/// all set, counts them and shifts them out.
+fn skip_ones(count: usize, rest: u64, width: usize) -> (usize, u64) {
+    let ones = bits(0, width);
+    if rest & ones == ones {
+        (count + width, rest >> width)
+    } else {
+        (count, rest)
+    }
 }
 
 impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
@@ -312,9 +352,9 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
     }
 
     /// Puts the bytes of `data` from `from` on into the empty slots among
-    /// `[start, start + len)`, a word at a time; an empty stretch is one
-    /// copy. Held bytes stay.
-    fn store_run(&mut self, data: &[u8], from: usize, start: usize, len: usize) {
+    /// `[start, start + len)`, a word at a time; an empty word's stretch is
+    /// one copy. Held bytes stay, and so do the held bits.
+    fn store_words(&mut self, data: &[u8], from: usize, start: usize, len: usize) {
         let mut k = 0;
         while k < len {
             let at = start + k;
@@ -327,8 +367,54 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
             } else if word & mask != mask {
                 self.store_gaps(data, from + k, at, n, word >> bit);
             }
-            self.held[at / WORD_BITS] = word | mask;
             k += n;
+        }
+    }
+
+    /// The held bits of the slots `[start, start + len)`, for `0 < len`,
+    /// OR-ed over their words: zero exactly when none of them holds a byte.
+    fn held_bits(&self, start: usize, len: usize) -> u64 {
+        let end = start + len;
+        let first = start / WORD_BITS;
+        let last = (end - 1) / WORD_BITS;
+        let lo = start % WORD_BITS;
+        if first == last {
+            self.held[first] & bits(lo, len)
+        } else {
+            let edges = (self.held[first] & bits(lo, WORD_BITS - lo))
+                | (self.held[last] & bits(0, end - last * WORD_BITS));
+            edges | or_words(&self.held[first + 1..last])
+        }
+    }
+
+    /// Marks the slots `[start, start + len)` held, for `0 < len`: the
+    /// partial words at the ends through masks, the words between whole.
+    fn mark(&mut self, start: usize, len: usize) {
+        let end = start + len;
+        let first = start / WORD_BITS;
+        let last = (end - 1) / WORD_BITS;
+        let lo = start % WORD_BITS;
+        if first == last {
+            self.held[first] |= bits(lo, len);
+        } else {
+            self.held[first] |= bits(lo, WORD_BITS - lo);
+            self.held[first + 1..last].fill(u64::MAX);
+            self.held[last] |= bits(0, end - last * WORD_BITS);
+        }
+    }
+
+    /// Puts the bytes of `data` from `from` on into the empty slots among
+    /// `[start, start + len)` and marks them held. Held bytes stay. When
+    /// none is held, which is every in-order segment, the bytes go in one
+    /// copy.
+    fn store_run(&mut self, data: &[u8], from: usize, start: usize, len: usize) {
+        if len > 0 {
+            if self.held_bits(start, len) == 0 {
+                self.bytes[start..start + len].copy_from_slice(&data[from..from + len]);
+            } else {
+                self.store_words(data, from, start, len);
+            }
+            self.mark(start, len);
         }
     }
 
@@ -345,15 +431,41 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
         self.store_run(data, skip + room, 0, count - room);
     }
 
-    /// Moves `readable_len` over the held slots after it, a word at a time.
-    const fn advance(&mut self) {
+    /// The slots from `at`, the first of a word, that are held in whole
+    /// words, up to the end of the ring and to `left` slots.
+    fn full_run(&self, at: usize, left: usize) -> usize {
+        let room = N - at;
+        let span = if left < room { left } else { room };
+        let first = at / WORD_BITS;
+        full_words(&self.held[first..first + span / WORD_BITS]) * WORD_BITS
+    }
+
+    /// Moves `readable_len` over the held slots after it: whole words at a
+    /// time where it can, else up to the first gap in its word.
+    fn advance(&mut self) {
         while self.readable_len < N {
             let at = self.slot(self.readable_len);
-            let n = chunk(at, N - self.readable_len);
-            let ones = low_ones(self.held[at / WORD_BITS] >> (at % WORD_BITS), n);
-            self.readable_len += ones;
-            if ones < n {
-                return;
+            let left = N - self.readable_len;
+            let n = chunk(at, left);
+            let word = self.held[at / WORD_BITS] >> (at % WORD_BITS);
+            // `word` has every bit set only when `at` starts a full word.
+            let whole = if word == u64::MAX {
+                if n == WORD_BITS {
+                    self.full_run(at, left)
+                } else {
+                    0
+                }
+            } else {
+                0
+            };
+            if whole > 0 {
+                self.readable_len += whole;
+            } else {
+                let ones = low_ones(word, n);
+                self.readable_len += ones;
+                if ones < n {
+                    return;
+                }
             }
         }
     }
@@ -402,14 +514,21 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
         (&self.bytes[self.head..N], &self.bytes[0..count - room])
     }
 
-    /// Frees the slots `[start, start + len)`, a word at a time.
-    const fn release_run(&mut self, start: usize, len: usize) {
-        let mut k = 0;
-        while k < len {
-            let at = start + k;
-            let n = chunk(at, len - k);
-            self.held[at / WORD_BITS] &= !bits(at % WORD_BITS, n);
-            k += n;
+    /// Frees the slots `[start, start + len)`: the partial words at the ends
+    /// through masks, the words between whole.
+    fn release_run(&mut self, start: usize, len: usize) {
+        if len > 0 {
+            let end = start + len;
+            let first = start / WORD_BITS;
+            let last = (end - 1) / WORD_BITS;
+            let lo = start % WORD_BITS;
+            if first == last {
+                self.held[first] &= !bits(lo, len);
+            } else {
+                self.held[first] &= !bits(lo, WORD_BITS - lo);
+                self.held[first + 1..last].fill(0);
+                self.held[last] &= !bits(0, end - last * WORD_BITS);
+            }
         }
     }
 

@@ -7,12 +7,13 @@ public import FictionetCore.Groups.byte_stream_Refusal
 public import FictionetCore.Groups.byte_stream_WORD_BITS
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer
 public import FictionetCore.Groups.byte_stream_chunk
-public import FictionetCore.Groups.byte_stream_low_ones_loop_body
+public import FictionetCore.Groups.byte_stream_full_words_loop_body
+public import FictionetCore.Groups.byte_stream_skip_ones
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer_slot
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer_overflows
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer_overlap
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer_matches_loop_body
-public import FictionetCore.Groups.byte_stream_ReceiveBuffer_store_gaps_loop_body
+public import FictionetCore.Groups.byte_stream_ReceiveBuffer_mark
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,6 +34,28 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::full_run]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.full_run
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) («at» : Std.Usize)
+  (left : Std.Usize) :
+  Result Std.Usize
+  := do
+  let room ← N - «at»
+  let span ← if left < room
+               then ok left
+               else ok room
+  let first ← «at» / byte_stream.WORD_BITS
+  let i ← span / byte_stream.WORD_BITS
+  let i1 ← first + i
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U64)) self.held
+      { start := first, «end» := i1 }
+  let i2 ← byte_stream.full_words s
+  i2 * byte_stream.WORD_BITS
+
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::advance]: loop body 0:
     Source: 'core/src/byte_stream.rs' -/
 @[rust_loop_body]
@@ -45,19 +68,31 @@ def byte_stream.ReceiveBuffer.advance_loop.body
   if self.readable_len < N
   then
     let «at» ← byte_stream.ReceiveBuffer.slot self self.readable_len
-    let i ← N - self.readable_len
-    let n ← byte_stream.chunk «at» i
-    let i1 ← «at» / byte_stream.WORD_BITS
-    let i2 ← Array.index_usize self.held i1
-    let i3 ← «at» % byte_stream.WORD_BITS
-    let i4 ← i2 >>> i3
-    let ones ← byte_stream.low_ones i4 n
-    let i5 ← self.readable_len + ones
-    if ones < n
+    let left ← N - self.readable_len
+    let n ← byte_stream.chunk «at» left
+    let i ← «at» / byte_stream.WORD_BITS
+    let i1 ← Array.index_usize self.held i
+    let i2 ← «at» % byte_stream.WORD_BITS
+    let word ← i1 >>> i2
+    let whole ←
+      if word = core.num.U64.MAX
+      then
+        if n = byte_stream.WORD_BITS
+        then byte_stream.ReceiveBuffer.full_run self «at» left
+        else ok 0#usize
+      else ok 0#usize
+    if whole > 0#usize
     then
-      ok (done (self.bytes, self.held, self.head, self.base, self.right_edge,
-        i5))
-    else ok (cont { self with readable_len := i5 })
+      let i3 ← self.readable_len + whole
+      ok (cont { self with readable_len := i3 })
+    else
+      let ones ← byte_stream.low_ones word n
+      let i3 ← self.readable_len + ones
+      if ones < n
+      then
+        ok (done (self.bytes, self.held, self.head, self.base, self.right_edge,
+          i3))
+      else ok (cont { self with readable_len := i3 })
   else
     ok (done (self.bytes, self.held, self.head, self.base, self.right_edge,
       self.readable_len))
