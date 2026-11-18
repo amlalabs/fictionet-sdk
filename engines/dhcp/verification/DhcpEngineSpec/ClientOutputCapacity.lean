@@ -100,7 +100,7 @@ private theorem retry_ready (s : ClientState) (hp : s.phase = .selecting)
       (retryClient discoveryConfig discoveryEntropy s).outputs.length = s.outputs.length + 1 := by
   have positive : 0 < recommendedBackoff s.tries ⟨0, by decide⟩ := by
     have power : 1 ≤ 2 ^ s.tries := Nat.one_le_pow s.tries 2 (by decide)
-    simp only [recommendedBackoff, retryCenter_eq]
+    simp only [recommendedBackoff_eq, retryCenter_eq]
     omega
   simp [Ready, retryClient, hp, hl, hc, ho, scheduleRetry, emitClient, discoveryConfig, discoveryEntropy]
   exact positive

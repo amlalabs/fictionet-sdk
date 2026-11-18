@@ -1074,7 +1074,7 @@ private theorem histories_recordRtt {s : State} (hs : HistoriesBounded s) (p : P
     split
     · refine ⟨hs.1, ?_⟩
       have ht := List.length_take_le 1023
-        (s.rtts.filter fun (a, b, _) => a.addr != l.addr || b != r)
+        (Admission.eraseKey rttKey (l.addr, r) s.rtts)
       exact Nat.add_le_add_right ht 1
     · exact hs
 

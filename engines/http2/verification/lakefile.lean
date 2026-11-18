@@ -100,3 +100,7 @@ package http2Spec where
   roots := #[`Http2EngineSpec.PingMemory]
 @[default_target] lean_lib Http2HighWaterEngine where
   roots := #[`Http2EngineSpec.HighWaterEngine]
+
+-- Recent as it was before it used the shared Admission.keepRecent, and its
+-- equivalence with it. Nothing imports it.
+@[default_target] lean_lib Http2RecentEquivalence
