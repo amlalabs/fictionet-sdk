@@ -300,12 +300,21 @@ def control.Tcb.advance
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
 def control.Tcb.spent (self : control.Tcb) : Result Bool := do
-  let i ← control.CYCLE
-  let i1 ← i * 4#u64
-  let i2 ← control.LIMIT
-  let near ← i2 - i1
-  ok (((((((self.snd_next >= near) || (self.rcv_next >= near)) || (self.now >=
-    near)) || (self.delivered >= near)) || (self.congestion.cwnd >= near)) ||
+  let near ← control.HORIZON
+  ok ((((((self.snd_next >= near) || (self.rcv_next >= near)) ||
+    (self.delivered >= near)) || (self.congestion.cwnd >= near)) ||
     (self.congestion.duplicate_acks >= near)) || (self.probe_interval >= near))
+
+/-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::work_spent]:
+    Source: 'engines/tcp/src/control.rs'
+    Visibility: public -/
+def control.Tcb.work_spent (self : control.Tcb) : Result Bool := do
+  let i ← control.HORIZON
+  let i1 ← control.CYCLE
+  let near ← i - i1
+  let i2 ← i / 2#u64
+  ok ((((((self.snd_next >= near) || (self.rcv_next >= near)) ||
+    (self.delivered >= near)) || (self.congestion.cwnd >= near)) ||
+    (self.congestion.duplicate_acks >= near)) || (self.probe_interval >= i2))
 
 end fictionet_engine_tcp

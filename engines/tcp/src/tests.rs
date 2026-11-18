@@ -732,10 +732,23 @@ fn invalid_settings_are_refused() {
             batch_reserve: 65,
             ..plain()
         },
+        // The IP queue holds the batch reserve and the room for input.
+        Config {
+            batch_reserve: 64 - IP_ROOM + 1,
+            ..plain()
+        },
     ];
     for config in bad {
         assert!(Engine::new(config, World { iss: 1 }).is_none());
     }
+    let edge = Config {
+        batch_reserve: 64 - IP_ROOM,
+        ..plain()
+    };
+    assert!(Engine::new(edge, World { iss: 1 }).is_some());
+    // The notice queue holds the room for input.
+    type Short = Tcp<Buf, World, 8, 160, 1040, 65536, 1024, 64, { USER_ROOM - 1 }, 64>;
+    assert!(Short::new(plain(), World { iss: 1 }).is_none());
     assert!(Engine::new(plain(), World { iss: 1 }).is_some());
     assert!(Engine::new(Config::default(), World { iss: 1 }).is_some());
 }
@@ -941,6 +954,181 @@ fn an_unsplit_retransmission_keeps_its_timestamp() {
         before,
         "the echo is sampled"
     );
+}
+
+// ---- The machine shell against core's laws (`Machines.Spec.Progress` and
+// the last clause of `StepRefines`).
+
+fn room_below<const N: usize>(tcp: &EngineOf<N>) -> bool {
+    fictionet_core::Room::<Up<Below<Buf>>>::room(tcp)
+}
+
+fn step_below<const N: usize>(
+    tcp: &mut EngineOf<N>,
+    now: u64,
+    inputs: Vec<Below<Buf>>,
+) -> Option<Time> {
+    let mut feed = Feed(inputs.into_iter().map(Up).collect());
+    SM::<Up<Below<Buf>>>::step(tcp, Time(now), &mut feed)
+}
+
+/// Fills the queues with placeholders until one more would take the room
+/// for input away: the engine is left with exactly the room it admits
+/// input with.
+fn fill_to_the_edge<const N: usize>(tcp: &mut EngineOf<N>, ip: bool) {
+    assert!(room_below(tcp));
+    while room_below(tcp) {
+        if ip {
+            assert!(tcp.ip.push(IpOutput::NegativeAdvice).is_ok());
+        } else {
+            assert!(tcp.user.push(Notice::Ok).is_ok());
+        }
+    }
+    if ip {
+        assert!(tcp.ip.pop().is_some());
+    } else {
+        assert!(tcp.user.pop().is_some());
+    }
+    assert!(room_below(tcp));
+}
+
+/// `idle`: a step that took nothing and did something had a wake that had
+/// come by its time.
+fn wake_had_come(wake: Option<Time>, now: u64) -> bool {
+    match wake {
+        Some(Time(t)) => t <= now,
+        None => false,
+    }
+}
+
+/// S1, first form: deliveries stopped for room are owed. Once the
+/// application pulls its notices the wake says the work is waiting, and the
+/// next step delivers.
+#[test]
+fn a_pull_makes_an_owed_delivery_due() {
+    let a_config = Config {
+        nagle: false,
+        ..plain()
+    };
+    let b_config = Config {
+        delivery_limit: 1,
+        ..plain()
+    };
+    let mut run = Run::<160>::new(a_config, b_config, CLEAN, 3);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(5);
+    run.a.to_write = data(&mut rng, 400);
+    let now = run.now;
+    run.a.write_some(now, 400);
+    let segments = run.a.outputs();
+    assert_eq!(segments.len(), 1);
+    fill_to_the_edge(&mut run.b.tcp, false);
+    let answer = step_below(
+        &mut run.b.tcp,
+        now,
+        segments.into_iter().map(|s| arrival(s, false)).collect(),
+    );
+    assert_eq!(answer, Some(Time(now)));
+    let waiting = run.b.tcp.ready();
+    assert!(waiting > 0, "the deliveries stopped for room");
+    run.b.drain_notices();
+    let wake = Wake::wake(&*run.b.tcp);
+    let later = now + 1;
+    let answer = step_below(&mut run.b.tcp, later, Vec::new());
+    assert!(run.b.tcp.ready() < waiting, "the next step delivers");
+    assert_eq!(answer, Some(Time(later)));
+    assert!(
+        wake_had_come(wake, later),
+        "the wake announced the delivery: {wake:?}"
+    );
+    // Everything arrives once the application keeps pulling.
+    for _ in 0..1_000 {
+        run.b.drain_notices();
+        if run.b.tcp.ready() == 0 {
+            break;
+        }
+        assert!(wake_had_come(Wake::wake(&*run.b.tcp), later));
+        step_below(&mut run.b.tcp, later, Vec::new());
+    }
+    run.b.drain_notices();
+    assert_eq!(run.b.read, run.a.written);
+}
+
+/// S1, second form: a deadline at or before the engine's clock is work
+/// now, so the wake must have come for a caller whose time is behind the
+/// clock.
+#[test]
+fn an_overdue_deadline_wakes_at_once() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(1_000, Command::SetUserTimeout(0));
+    assert_eq!(a.tcp.now(), 1_000);
+    let wake = Wake::wake(&*a.tcp);
+    let answer = step_below(&mut a.tcp, 999, Vec::new());
+    assert_eq!(answer, Some(Time(999)), "the user timeout is polled");
+    assert!(wake_had_come(wake, 999), "the wake had come: {wake:?}");
+    a.drain_notices();
+    assert!(a.told(|n| matches!(n, Notice::Reset)));
+}
+
+/// S2 and decision 1: a step at any time leaves the clock inside the
+/// domain. A step that did nothing leaves the room as it was.
+#[test]
+fn a_step_past_the_limit_keeps_the_clock_inside_the_domain() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    assert!(room_below(&a.tcp));
+    let answer = step_below(&mut a.tcp, u64::MAX, Vec::new());
+    assert_eq!(answer, Wake::wake(&*a.tcp), "the step did nothing");
+    assert!(room_below(&a.tcp), "a step that did nothing kept the room");
+    assert!(!a.tcp.tcb.spent());
+    assert_eq!(a.tcp.now(), control::LIMIT - 4 * control::CYCLE - 1);
+    // A timer that is due is still serviced at the clock's last value.
+    a.command(u64::MAX, Command::SetUserTimeout(0));
+    let answer = step_below(&mut a.tcp, u64::MAX, Vec::new());
+    assert_eq!(answer, Some(Time(u64::MAX)));
+    a.drain_notices();
+    assert!(a.told(|n| matches!(n, Notice::Reset)));
+    assert_eq!(a.tcp.now(), control::LIMIT - 4 * control::CYCLE - 1);
+}
+
+/// S3: with exactly the room the engine admits input with and a timer due,
+/// the step services the timer and still takes the offered input, at the
+/// caller's time.
+#[test]
+fn a_due_timer_leaves_room_for_the_offered_input() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(
+        0,
+        Command::ActiveOpen {
+            broadcast_remote: false,
+        },
+    );
+    assert_eq!(a.outputs().len(), 1);
+    let due = Wake::wake(&*a.tcp).expect("the SYN's retransmission").0;
+    fill_to_the_edge(&mut a.tcp, true);
+    let queued = a.tcp.ip_queued();
+    let mut feed = Feed(VecDeque::from([Up(Below::PathMtu(1400))]));
+    let answer = SM::<Up<Below<Buf>>>::step(&mut *a.tcp, Time(due), &mut feed);
+    assert_eq!(answer, Some(Time(due)));
+    assert!(feed.0.is_empty(), "the offered input is taken");
+    assert!(a.tcp.ip_queued() > queued, "the SYN is sent again");
+    assert_eq!(a.tcp.now(), due);
+}
+
+/// S4: a deadline stored saturated at `FAR` differs from the spec's exact
+/// sum, but the clock never reaches it, so it never comes, as the spec's
+/// does not.
+#[test]
+fn a_saturated_deadline_never_comes() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(1_000, Command::SetUserTimeout(u64::MAX));
+    let stored = a.tcp.tcb.deadline(control::APPLICATION).expect("armed");
+    assert_eq!(stored, control::FAR);
+    assert!((stored as u128) < 1_000 + u64::MAX as u128);
+    assert_eq!(Wake::wake(&*a.tcp), None, "the deadline never comes");
+    step_below(&mut a.tcp, u64::MAX, Vec::new());
+    a.drain_notices();
+    assert!(!a.told(|n| matches!(n, Notice::Reset)));
 }
 
 /// The window's count of held runs is the number of runs a scan finds, and

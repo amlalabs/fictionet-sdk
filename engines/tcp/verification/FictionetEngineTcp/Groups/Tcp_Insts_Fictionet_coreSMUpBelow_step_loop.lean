@@ -6,7 +6,7 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Up
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.Tcp_output_room
+public import FictionetEngineTcp.Groups.Tcp_free
 public import FictionetEngineTcp.Groups.types_Below
 public import FictionetEngineTcp.Groups.rules_Tcp_finish_batch
 public import FictionetEngineTcp.Groups.Tcp_next_deadline
@@ -43,7 +43,7 @@ def Tcp.Insts.Fictionet_coreSMUpBelow.step_loop
   S B) (fictionet_coreSourceIUpBelowInst : fictionet_core.Source I
   (fictionet_core.stack.Up (types.Below B)))
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (inputs : I) (did : Bool) (going : Bool) :
+  (inputs : I) (going : Bool) (did : Bool) :
   Result ((Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) × I
     × Bool)
   := do
@@ -54,7 +54,7 @@ def Tcp.Insts.Fictionet_coreSMUpBelow.step_loop
     | none =>
       Tcp.Insts.Fictionet_coreSMUpBelow.step_loop coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        fictionet_coreSourceIUpBelowInst self inputs1 did false
+        fictionet_coreSourceIUpBelowInst self inputs1 false did
     | some u =>
       let self1 ←
         Tcp.below_event coreconvertAsRefBSliceU8Inst
@@ -66,7 +66,7 @@ def Tcp.Insts.Fictionet_coreSMUpBelow.step_loop
           self1
       Tcp.Insts.Fictionet_coreSMUpBelow.step_loop coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        fictionet_coreSourceIUpBelowInst self1 inputs1 true going1
+        fictionet_coreSourceIUpBelowInst self1 inputs1 going1 true
   else ok (self, inputs, did)
 partial_fixpoint
 
@@ -87,23 +87,20 @@ def Tcp.Insts.Fictionet_coreSMUpBelow.step
   Result ((Option fictionet_core.Time) × (Tcp B S SLOTS SENT SACK_WORDS RECV
     RECV_WORDS IPQ USERQ DEFER) × I)
   := do
+  let going ←
+    Tcp.room_below coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self
   let (did, self1) ←
     Tcp.time coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst self now
-  let going ←
-    Tcp.room_below coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self1
   let (self2, inputs1, did1) ←
     Tcp.Insts.Fictionet_coreSMUpBelow.step_loop coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      fictionet_coreSourceIUpBelowInst self1 inputs did going
+      fictionet_coreSourceIUpBelowInst self1 inputs going did
   let (b, self3) ←
-    Tcp.settle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self2
-  let did2 ← if b
-               then ok true
-               else ok did1
-  if did2
+    Tcp.finish_step coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self2 did1
+  if b
   then ok (some now, self3, inputs1)
   else
     let o ←

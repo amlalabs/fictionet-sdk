@@ -23,6 +23,12 @@ pub const CYCLE: u64 = 1 << 32;
 pub const HALF: u64 = 1 << 31;
 /// No position, time or counter of a live connection reaches this.
 pub const LIMIT: u64 = 1 << 62;
+/// The machine's horizon (`TcpSpec.horizon`): a position or counter here
+/// spends the connection, and the clock stays below it.
+pub const HORIZON: u64 = LIMIT - 4 * CYCLE;
+/// The clock's last value inside the domain. A step at a later time stops
+/// the clock here (decision 1: fail closed past the machine limits).
+pub const LAST: u64 = HORIZON - 1;
 /// Deadlines stop here. The clock never reaches `LIMIT`, so a deadline this
 /// late never comes, like the later one the spec computes.
 pub const FAR: u64 = 1 << 63;
@@ -598,16 +604,30 @@ impl Tcb {
         self.now = max64(self.now, time);
     }
 
-    /// Whether a position, the clock or a counter has come close enough to
-    /// `2^62` that the connection takes no more input.
+    /// Whether a position or a counter has come close enough to `2^62`
+    /// that the connection takes no more input (`TcpSpec.Engine.Spent`).
+    /// The clock is not among them: it stops at `LAST`.
     pub fn spent(&self) -> bool {
-        let near = LIMIT - CYCLE * 4;
+        let near = HORIZON;
         (self.snd_next >= near)
             | (self.rcv_next >= near)
-            | (self.now >= near)
             | (self.delivered >= near)
             | (self.congestion.cwnd >= near)
             | (self.congestion.duplicate_acks >= near)
             | (self.probe_interval >= near)
+    }
+
+    /// Whether the engine's own work (polls, sends and deliveries) stops:
+    /// one margin before `spent`, so that its own work never spends the
+    /// connection. One poll, send or delivery moves a position or counter
+    /// by less than a `CYCLE`, and at most doubles `probe_interval`.
+    pub fn work_spent(&self) -> bool {
+        let near = HORIZON - CYCLE;
+        (self.snd_next >= near)
+            | (self.rcv_next >= near)
+            | (self.delivered >= near)
+            | (self.congestion.cwnd >= near)
+            | (self.congestion.duplicate_acks >= near)
+            | (self.probe_interval >= HORIZON / 2)
     }
 }
