@@ -48,6 +48,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineLength
 -- The section checks against the shared `HttpSemantics.sectionValid`, part by part.
 @[default_target] lean_lib Http2EngineSection
+-- `fields::classify` against the spec's `classify`, by site.
+@[default_target] lean_lib Http2EngineClassifySpec
 -- The HPACK integer limits of the translated prefix-integer reader.
 @[default_target] lean_lib Http2EngineCodec
 @[default_target] lean_lib Http2Capacity where
