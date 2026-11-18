@@ -8,15 +8,14 @@ applies to every top theorem). Scripts, logs and commit messages are in
 `.fictionet-comp-work/tls-r16-scratch/`:
 - `build.sh` runs lake for engines/tls with the worktree's private Aeneas
   copy (it sources cand6j-env.sh from inside the worktree);
-- `gate.sh` runs the gate the same way;
-- `gate-shared.sh` runs the gate against the shared Aeneas checkout.
+- `gate.sh` runs the gate the same way.
 
-Gate note: `cargo xtask verify` rejects the private Aeneas copy. Its
-`.lake/packages` is a symlink into the shared checkout, and xtask/Lake.lean
-compares the realPath of the aeneas package with `$AENEAS_LEAN`, so the
-check fails ("expected the pinned Aeneas Lean library"). That is why
-`gate-shared.sh` exists. The coordinator should fix either the env script
-or the check.
+Gate note: never override AENEAS, CHARON or AENEAS_LEAN. On the private
+copy, the gate's aggregate workspace finds some shared read-only Mathlib
+oleans stale and stops with "failed to remove output artifacts:
+permission denied" (gate6.log; tls-r3-target/lake-logs/). A plain
+`lake build --wfail` in each package passes. The coordinator has been
+told. 1d875f6bbc is built but not gated, for this reason alone.
 
 ## Done this round
 - a215b54a49: the QUIC client walk through both Finished messages
@@ -24,8 +23,8 @@ or the check.
   lemmas. Built and gated.
 - f8303b79e7: the trace-check items. RFC 8879 is out of scope, with
   theorems, and EOF without close_notify is truncation. Built and gated.
-- S4 and S9: the WIP commit f47c686133, finished and built in the commit
-  after it (see the log). Fixes needed to build: a keyword clash
+- S4 and S9: the WIP commit f47c686133, finished and built in
+  1d875f6bbc. Not gated (see the gate note). Fixes needed to build: a keyword clash
   (`matches`), the three-way failure in `certificateFailure_revoked_sound`,
   a missing flight arm in `Step.encryptedExtensionsChecked`, and
   `StepL.flight_events`. The last one gained the hypothesis
