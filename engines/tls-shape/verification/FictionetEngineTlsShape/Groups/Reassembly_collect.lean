@@ -19,37 +19,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tls_shape
-/-- [fictionet_engine_tls_shape::{fictionet_engine_tls_shape::Reassembly}::collect]: loop 0:
-    Source: 'engines/tls-shape/src/lib.rs'
-    Visibility: public -/
-@[rust_loop]
-def Reassembly.collect_loop
-  (self : Reassembly) (bytes : Slice Std.U8) («end» : Std.Usize)
-  («at» : Std.Usize) :
-  Result (Std.Usize × Reassembly)
-  := do
-  if «at» < «end»
-  then
-    let i := alloc.vec.Vec.len self.body
-    if i >= self.need
-    then ok («at», self)
-    else
-      let i1 ← Slice.index_usize bytes «at»
-      let v ← alloc.vec.Vec.push self.body i1
-      let at1 ← «at» + 1#usize
-      Reassembly.collect_loop { self with body := v } bytes «end» at1
-  else ok («at», self)
-partial_fixpoint
-
 /-- [fictionet_engine_tls_shape::{fictionet_engine_tls_shape::Reassembly}::collect]:
     Source: 'engines/tls-shape/src/lib.rs'
     Visibility: public -/
-@[reducible]
 def Reassembly.collect
   (self : Reassembly) (bytes : Slice Std.U8) («at» : Std.Usize)
   («end» : Std.Usize) :
   Result (Std.Usize × Reassembly)
   := do
-  Reassembly.collect_loop self bytes «end» «at»
+  let i := alloc.vec.Vec.len self.body
+  let wanted ← self.need - i
+  let available ← «end» - «at»
+  let take ← if wanted < available
+               then ok wanted
+               else ok available
+  let i1 ← «at» + take
+  let s ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+      Std.U8) bytes { start := «at», «end» := i1 }
+  let v ← alloc.vec.Vec.extend_from_slice core.clone.CloneU8 self.body s
+  ok (i1, { self with body := v })
 
 end fictionet_engine_tls_shape

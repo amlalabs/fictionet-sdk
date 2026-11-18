@@ -413,48 +413,49 @@ theorem body_length_spec (a b c : U8) :
 
 attribute [step] body_length_spec
 
-/-- Collecting body octets copies each one exactly once, in order, and
-stops at the declared length or at the end of the input. -/
-theorem Reassembly.collect_loop_spec (self : Reassembly) (bytes : Slice U8) (stop pos : Usize)
+/-- Appending a slice of octets to a vector that stays within `Usize`. -/
+theorem extend_spec (v : alloc.vec.Vec U8) (s : Slice U8) (h : v.length + s.length ≤ Usize.max) :
+    alloc.vec.Vec.extend_from_slice core.clone.CloneU8 v s ⦃ w => w.val = v.val ++ s.val ⦄ := by
+  unfold alloc.vec.Vec.extend_from_slice
+  simp only [h, ↓reduceDIte]
+  apply WP.spec_bind (List.clone_spec (l := s.val) (fun x _ => rfl))
+  intro l hl
+  simp [hl.1]
+
+/-- Collecting body octets copies each one exactly once, in order, in one
+copy, and stops at the declared length or at the end of the input. -/
+theorem Reassembly.collect_spec (self : Reassembly) (bytes : Slice U8) (pos stop : Usize)
     (hs : stop.val ≤ bytes.length) (hp : pos.val ≤ stop.val)
-    (hb : self.body.length ≤ self.need.val) :
-    Reassembly.collect_loop self bytes stop pos ⦃ r =>
+    (hb : self.body.length ≤ self.need.val) (hn : self.need.val ≤ 16777215) :
+    Reassembly.collect self bytes pos stop ⦃ r =>
       r.2.header = self.header ∧ r.2.header_len = self.header_len ∧ r.2.need = self.need ∧
       r.2.limit = self.limit ∧ r.2.body.length ≤ self.need.val ∧
       pos.val ≤ r.1.val ∧ r.1.val ≤ stop.val ∧
       r.2.body.length + pos.val = self.body.length + r.1.val ∧
       (r.2.body.length < self.need.val → r.1.val = stop.val) ⦄ := by
-  generalize hk : stop.val - pos.val = k
-  induction k using Nat.strong_induction_on generalizing self pos with
-  | _ k ih =>
-    unfold Reassembly.collect_loop
+  unfold Reassembly.collect
+  step as ⟨wanted, hw⟩
+  step as ⟨available, ha⟩
+  have htake : ∃ take : Usize, (if wanted < available then ok wanted else ok available) =
+      (ok take : Result Usize) ∧ take.val = min wanted.val available.val := by
     split
-    · rename_i hlt
-      have hlt' : pos.val < stop.val := by scalar_tac
-      dsimp only
-      split
-      · rename_i hfull
-        have : self.need.val ≤ self.body.length := by scalar_tac
-        rw [WP.spec_ok]
-        exact ⟨rfl, rfl, rfl, rfl, hb, le_refl _, hp, rfl, fun h => by simp only at h; omega⟩
-      · rename_i hroom
-        have hroom' : self.body.length < self.need.val := by scalar_tac
-        step as ⟨x, hx⟩
-        have hmax : self.body.val.length < Usize.max := by scalar_tac
-        step with alloc.vec.Vec.push_spec self.body x hmax as ⟨v, hv⟩
-        step as ⟨a1, ha1⟩
-        have hvl : v.length = self.body.length + 1 := by simp [hv]
-        apply WP.spec_mono (ih (stop.val - a1.val) (by omega) { self with body := v } a1
-          (by omega) (by simp only [hvl]; omega) rfl)
-        intro r ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩
-        simp only [] at e1 e2 e3 e4 e5 e8 e9 hvl
-        refine ⟨e1, e2, e3, e4, e5, by omega, e7, by omega, e9⟩
-    · rename_i hge
-      have : stop.val ≤ pos.val := by scalar_tac
-      rw [WP.spec_ok]
-      exact ⟨rfl, rfl, rfl, rfl, hb, le_refl _, hp, rfl, fun _ => by simp only; omega⟩
+    · exact ⟨wanted, rfl, by scalar_tac⟩
+    · exact ⟨available, rfl, by scalar_tac⟩
+  obtain ⟨take, htk, htv⟩ := htake
+  rw [htk]
+  simp only [bind_ok]
+  step as ⟨i1, hi1⟩
+  step as ⟨s, hsv, hsl⟩
+  have hmax : self.body.length + s.length ≤ Usize.max := by scalar_tac
+  step with extend_spec self.body s hmax as ⟨v, hv⟩
+  have hvl : v.length = self.body.length + take.val := by
+    have : v.length = self.body.length + s.length := by
+      simp only [alloc.vec.Vec.length, hv, List.length_append]
+    omega
+  simp only [alloc.vec.Vec.len_val] at hw
+  refine ⟨by omega, by omega, by omega, by omega, fun h => by omega⟩
 
-attribute [step] Reassembly.collect_loop_spec
+attribute [step] Reassembly.collect_spec
 
 /-- Handing over a collected message empties the reassembly. -/
 theorem Reassembly.complete_spec {T H : Type} (hashInst : TranscriptHash T)
@@ -562,7 +563,20 @@ theorem Reassembly.fragment_loop_spec {T H : Type} (hashInst : TranscriptHash T)
         rcases f5 hwhole' with e | ⟨e1, e2⟩ <;> omega
       · rename_i hfits
         have hfits' : need.val ≤ self.limit.val := by scalar_tac
-        step with Reassembly.collect_loop_spec { self with need } bytes stop pos hs hp hbody
+        step as ⟨b, hbe⟩
+        obtain ⟨v, hvv, hvl⟩ : ∃ v, (if b then ok (alloc.vec.Vec.with_capacity U8 need)
+            else ok self.body) = (ok v : Result (alloc.vec.Vec U8)) ∧
+            v.length = self.body.length := by
+          split
+          · rename_i hb
+            refine ⟨_, rfl, ?_⟩
+            simp only [alloc.vec.Vec.with_capacity]
+            simp_all
+          · exact ⟨_, rfl, rfl⟩
+        rw [hvv]
+        simp only [bind_ok]
+        step with Reassembly.collect_spec { self with body := v, need } bytes pos stop hs hp
+          (by simp only []; omega) (by simp only []; scalar_tac)
           as ⟨at1, self1, c1, c2, c3, c4, c5, c6, c7, c8, c9⟩
         split
         · rename_i hpart
@@ -923,7 +937,8 @@ end Stand
 #print axioms Reassembly.new_spec
 #print axioms Connection.new_spec
 #print axioms held_bound
-#print axioms Reassembly.collect_loop_spec
+#print axioms extend_spec
+#print axioms Reassembly.collect_spec
 #print axioms Reassembly.complete_spec
 #print axioms Reassembly.fragment_loop_spec
 #print axioms whole_spec

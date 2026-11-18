@@ -7,7 +7,7 @@ public import FictionetEngineTlsShape.Groups.HandshakeError
 public import FictionetEngineTlsShape.Groups.body_length
 public import FictionetEngineTlsShape.Groups.Reassembly
 public import FictionetEngineTlsShape.Groups.Reassembly_complete
-public import FictionetEngineTlsShape.Groups.Reassembly_collect_loop
+public import FictionetEngineTlsShape.Groups.Reassembly_collect
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -59,8 +59,13 @@ def Reassembly.fragment_loop
       ok (core.result.Result.Err HandshakeError.TooLong, self, transcript,
         handler)
     else
+      let b ← alloc.vec.Vec.is_empty self.body
+      let v ←
+        if b
+        then ok (alloc.vec.Vec.with_capacity Std.U8 need)
+        else ok self.body
       let (at1, self1) ←
-        Reassembly.collect { self with need } bytes «at» «end»
+        Reassembly.collect { self with body := v, need } bytes «at» «end»
       let i3 := alloc.vec.Vec.len self1.body
       if i3 < self1.need
       then ok (core.result.Result.Ok at1, self1, transcript, handler)

@@ -46,7 +46,7 @@ public import FictionetEngineTlsShape.Groups.Reassembly_held
 public import FictionetEngineTlsShape.Groups.finish
 public import FictionetEngineTlsShape.Groups.whole
 public import FictionetEngineTlsShape.Groups.Reassembly_complete
-public import FictionetEngineTlsShape.Groups.Reassembly_collect_loop
+public import FictionetEngineTlsShape.Groups.Reassembly_collect
 public import FictionetEngineTlsShape.Groups.Reassembly_fragment_loop
 public import FictionetEngineTlsShape.Groups.Reassembly_one
 public import FictionetEngineTlsShape.Groups.Reassembly_deliver_loop
