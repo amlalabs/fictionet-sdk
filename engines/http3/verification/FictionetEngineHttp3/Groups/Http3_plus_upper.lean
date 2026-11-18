@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.Charge
-public import FictionetEngineHttp3.Groups.Transition
+public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.cause_valid
 public import FictionetEngineHttp3.Groups.is_fallback_code
 public import FictionetEngineHttp3.Groups.Http3

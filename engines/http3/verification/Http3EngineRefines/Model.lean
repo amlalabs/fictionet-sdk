@@ -152,6 +152,7 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .Reset stream err, e => e = .reset stream.val (error err)
   | .Stop stream err, e => e = .stop stream.val (error err)
   | .StopReading stream, e => e = .stopReading stream.val
+  | .CancelRequest stream err, e => e = .cancelRequest stream.val (error err)
   | .Tick now, e => e = .tick now.val
   | .TransportActivity, e => e = .transportActivity
   | .EarlyOutcome epoch accepted, e => e = .earlyOutcome epoch.val accepted

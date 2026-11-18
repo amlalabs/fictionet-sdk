@@ -24,6 +24,35 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http3
+/-- [fictionet_engine_http3::Rejection]
+    Source: 'engines/http3/src/lib.rs' -/
+structure Rejection where
+  reset : Bool
+  stop : Bool
+  abandon : Bool
+  notify : Bool
+
+/-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Rejection}::clone]:
+    Source: 'engines/http3/src/lib.rs'
+    Visibility: public -/
+def Rejection.Insts.CoreCloneClone.clone
+  (self : Rejection) : Result Rejection := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Rejection}]
+    Source: 'engines/http3/src/lib.rs' -/
+@[reducible]
+def Rejection.Insts.CoreCloneClone : core.clone.Clone Rejection := {
+  clone := Rejection.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_http3::{impl core::marker::Copy for fictionet_engine_http3::Rejection}]
+    Source: 'engines/http3/src/lib.rs' -/
+@[reducible]
+def Rejection.Insts.CoreMarkerCopy : core.marker.Copy Rejection := {
+  cloneInst := Rejection.Insts.CoreCloneClone
+}
+
 /-- [fictionet_engine_http3::Transition]
     Source: 'engines/http3/src/lib.rs' -/
 @[discriminant isize]
@@ -54,6 +83,7 @@ inductive Transition where
   Bool →
   Transition
 | Abort : Std.Usize → Std.U64 → Row → Bool → Transition
+| Reject : Std.Usize → Std.U64 → Row → Rejection → Transition
 | StopReading : Std.Usize → Std.U64 → Row → Bool → Transition
 | Tick : Std.U64 → Transition
 | Activity : Transition

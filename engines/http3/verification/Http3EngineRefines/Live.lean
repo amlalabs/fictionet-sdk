@@ -1,5 +1,6 @@
 import Http3EngineRefines.Drain
 import Http3EngineRefines.StopReading
+import Http3EngineRefines.CancelRequest
 
 /-! # Every live event
 
@@ -101,6 +102,7 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | Reset w err => subst he; exact live_reset h closed w err ready
   | Stop w err => subst he; exact live_stop h closed w err ready
   | StopReading w => subst he; exact live_stop_reading h closed w ready
+  | CancelRequest w err => subst he; exact live_cancel_request h closed w err ready
   | Tick now => subst he; exact live_tick h closed now ready
   | TransportActivity => subst he; exact live_activity h closed ready
   | EarlyOutcome epoch accepted => subst he; exact live_early h closed epoch accepted ready

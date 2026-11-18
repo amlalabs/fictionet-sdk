@@ -222,6 +222,7 @@ def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
   | .Reset stream err => some (.reset stream.val (error err))
   | .Stop stream err => some (.stop stream.val (error err))
   | .StopReading stream => some (.stopReading stream.val)
+  | .CancelRequest stream err => some (.cancelRequest stream.val (error err))
   | .Tick now => some (.tick now.val)
   | .TransportActivity => some .transportActivity
   | .EarlyOutcome epoch accepted => some (.earlyOutcome epoch.val accepted)

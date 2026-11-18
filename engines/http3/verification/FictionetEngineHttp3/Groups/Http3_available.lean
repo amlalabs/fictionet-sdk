@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineHttp3.Groups.VARINT_MAX
 public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.Charge
-public import FictionetEngineHttp3.Groups.Transition
+public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.uni_offset
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.same_request

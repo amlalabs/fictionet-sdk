@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Charge
-public import FictionetEngineHttp3.Groups.Transition
+public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.mandatory
 public import FictionetEngineHttp3.Groups.Http3

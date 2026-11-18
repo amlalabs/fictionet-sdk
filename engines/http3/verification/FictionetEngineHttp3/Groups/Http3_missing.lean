@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Charge
-public import FictionetEngineHttp3.Groups.Transition
+public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.is_uni
 public import FictionetEngineHttp3.Groups.same_request
 public import FictionetEngineHttp3.Groups.holds_some

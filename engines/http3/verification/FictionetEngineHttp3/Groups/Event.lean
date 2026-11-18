@@ -43,6 +43,7 @@ inductive Event where
 | Reset : Std.U64 → Error → Event
 | Stop : Std.U64 → Error → Event
 | StopReading : Std.U64 → Event
+| CancelRequest : Std.U64 → Error → Event
 | Tick : Std.U64 → Event
 | TransportActivity : Event
 | EarlyOutcome : Std.U64 → Bool → Event

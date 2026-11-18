@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Charge
-public import FictionetEngineHttp3.Groups.Transition
+public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.is_control
 public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3

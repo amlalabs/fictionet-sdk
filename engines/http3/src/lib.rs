@@ -358,6 +358,13 @@ pub enum Event {
     /// The application stops reading a request it still receives
     /// (`stopReading`, server only).
     StopReading(u64),
+    /// The application cancels a request (`cancelRequest`). Only a server
+    /// keeps request rows, and none is processed yet, so the code is
+    /// H3_REQUEST_REJECTED (RFC 9114 section 4.1.1).
+    CancelRequest {
+        stream: u64,
+        error: Error,
+    },
     Tick(u64),
     TransportActivity,
     EarlyOutcome {
@@ -461,6 +468,17 @@ struct Charge {
     upper: u64,
 }
 
+/// What a rejected request sends (`cancelStream` with H3_REQUEST_REJECTED):
+/// RESET_STREAM for an open sending half, STOP_SENDING for an open
+/// receiving half, a Stream Cancellation owed, and the notice.
+#[derive(Clone, Copy, Debug)]
+struct Rejection {
+    reset: bool,
+    stop: bool,
+    abandon: bool,
+    notify: bool,
+}
+
 /// A transition `prepare` decided and `commit` makes. It carries what the
 /// commit needs, such as the position of the row the event names, so
 /// nothing is looked up twice.
@@ -545,6 +563,14 @@ enum Transition {
     },
     /// A server stops reading the request at `at` (`stopReading`): the row
     /// becomes `row`, and a Stream Cancellation is owed when `abandon`.
+    /// A server rejects the request at `at` (`cancelRequest`): the row
+    /// becomes `row`, and `plan` says what goes out.
+    Reject {
+        at: usize,
+        stream: u64,
+        row: Row,
+        plan: Rejection,
+    },
     StopReading {
         at: usize,
         stream: u64,
@@ -941,6 +967,7 @@ fn world(event: &Event) -> bool {
         Event::AbandonAllocation { .. } => true,
         Event::AbortConnection => true,
         Event::StopReading(_) => true,
+        Event::CancelRequest { .. } => true,
         _ => false,
     }
 }
@@ -1479,6 +1506,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Event::Reset { stream, error } => self.prepare_reset(*stream, *error),
             Event::Stop { stream, error } => self.prepare_stop(*stream, *error),
             Event::StopReading(stream) => self.prepare_stop_reading(*stream),
+            Event::CancelRequest { stream, error } => self.prepare_cancel_request(*stream, *error),
             Event::Tick(now) => {
                 if *now < self.now {
                     return None;
@@ -2099,6 +2127,58 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         Some((transition, charge))
     }
 
+    /// `CoreStep.cancelRequest`: the application cancels a request row
+    /// (`cancelStream`, RFC 9114 sections 4.1.1 and 8). Only a server keeps
+    /// request rows, and this engine processes none yet, so the only code
+    /// `CanCancelRequest` admits is H3_REQUEST_REJECTED. The row ends both
+    /// halves and records the rejection (`peerAskedRejected`), the
+    /// application is told once, and the decoder owes a Stream Cancellation
+    /// when the table is in use.
+    fn prepare_cancel_request(&self, stream: u64, error: Error) -> Option<(Transition, Charge)> {
+        if !self.is_server() {
+            return None;
+        }
+        if !is_rejected(&error) {
+            return None;
+        }
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        let found = self.rows.get(at);
+        if !is_request(&found.kind) {
+            return None;
+        }
+        let abandon = self.config.decoder_required & !found.decoding_abandoned;
+        let plan = Rejection {
+            reset: found.sending_open,
+            stop: found.receiving_open,
+            abandon,
+            notify: !found.cancellation_notified,
+        };
+        let row = Row {
+            receiving_open: false,
+            sending_open: false,
+            peer_asked_rejected: true,
+            cancellation_notified: true,
+            decoding_abandoned: found.decoding_abandoned | abandon,
+            ..found
+        };
+        let mandatory = one_if(plan.reset) + one_if(plan.stop) + one_if(abandon);
+        let charge = Charge {
+            application: self.charge.application,
+            mandatory: self.charge.mandatory + mandatory,
+            upper: self.charge.upper + one_if(plan.notify),
+        };
+        let transition = Transition::Reject {
+            at,
+            stream,
+            row,
+            plan,
+        };
+        Some((transition, charge))
+    }
+
     /// `CoreStep.retireStream`: forget a row both of whose halves ended.
     fn prepare_retire(&self, stream: u64) -> Option<(Transition, Charge)> {
         let at = match self.rows.find(stream) {
@@ -2303,6 +2383,12 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 row,
                 abandon,
             } => self.stop_reading(at, stream, row, abandon),
+            Transition::Reject {
+                at,
+                stream,
+                row,
+                plan,
+            } => self.reject(at, stream, row, plan),
             Transition::Tick(now) => self.now = now,
             Transition::Activity => self.last_activity = self.now,
             Transition::EarlyAccepted => {
@@ -2659,6 +2745,36 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// `stopReading` on the row at `at`: it stops receiving, the decoder owes
     /// a Stream Cancellation when `abandon`, and STOP_SENDING with
     /// H3_NO_ERROR goes out (RFC 9114 section 4.1.1).
+    /// `cancelRequest` on the row at `at` (`cancelStream` with
+    /// H3_REQUEST_REJECTED): RESET_STREAM and STOP_SENDING for the open
+    /// halves, the owed Stream Cancellation when `abandon`, and the notice
+    /// when `notify`; the request was not processed, so it may be retried.
+    fn reject(&mut self, at: usize, stream: u64, row: Row, plan: Rejection) {
+        self.rows.set(at, row);
+        if plan.reset {
+            self.command(Lower::Reset {
+                stream,
+                error: Error::RequestRejected,
+            });
+        }
+        if plan.stop {
+            self.command(Lower::Stop {
+                stream,
+                error: Error::RequestRejected,
+            });
+        }
+        if plan.abandon {
+            self.owe_cancellation(stream);
+        }
+        if plan.notify {
+            self.notify(Upper::Cancelled {
+                stream,
+                error: Error::RequestRejected,
+                retry: true,
+            });
+        }
+    }
+
     fn stop_reading(&mut self, at: usize, stream: u64, row: Row, abandon: bool) {
         self.rows.set(at, row);
         if abandon {

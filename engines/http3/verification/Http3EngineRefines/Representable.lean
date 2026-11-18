@@ -24,7 +24,7 @@ def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
   | .opened _ _ | .openFailed _ _ | .earlyOutcome _ _ | .earlyRestarted _ _ | .transportClosed _
   | .peerOpen _ | .prefix _ _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ | .unknownData _ _
-  | .stopReading _ | .tick _ | .transportActivity
+  | .cancelRequest _ _ | .stopReading _ | .tick _ | .transportActivity
   | .excessive | .keepalive | .idleClose | .abortConnection | .originInvalid
   | .serviceUnavailable | .drain _ _ => True
   | _ => False
@@ -286,6 +286,17 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
         obtain ⟨r, hs, _⟩ := valid
         exact ⟨.UnknownData (u64Of id (stream_lt h.toCore hs)) (u64Of bytes.length (varint_lt lb)),
           bytes, by simp [u64Of_val], by simp [u64Of_val]⟩
+    · rename_i id err
+      cases cs with
+      | cancelRequest _ _ valid =>
+        obtain ⟨r, hs, hc⟩ := valid
+        have herr : err = .requestCancelled ∨ err = .requestRejected := by
+          unfold Http3Engine.CanCancelRequest at hc
+          split_ifs at hc <;> tauto
+        have hid := stream_lt h.toCore hs
+        rcases herr with rfl | rfl
+        · exact ⟨.CancelRequest (u64Of id hid) .RequestCancelled, by simp [EventRel, u64Of_val, error]⟩
+        · exact ⟨.CancelRequest (u64Of id hid) .RequestRejected, by simp [EventRel, u64Of_val, error]⟩
     · rename_i id
       cases cs with
       | stopReading _ _ valid =>
