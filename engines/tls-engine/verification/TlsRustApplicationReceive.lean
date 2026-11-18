@@ -1,0 +1,295 @@
+import TlsRustCloseReceive
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_tls control delivery read record transport write
+open fictionet_core.piece (Piece)
+open TlsRust.Delivery (Endpoint)
+open TlsRust.RecordIntake (deliveryState)
+open TlsEngine (Codec Config Crypto Deliver Good ReceiveRecord State SuiteInfo Transition)
+
+namespace TlsRust.ApplicationReceive
+
+private def regularOpen (w : Codec) (k : Crypto) (c : State) (raw : Tls.TLSPlaintext)
+    (info : SuiteInfo) : Option Tls.Bytes :=
+  k.aeadOpen c.suite (TlsEngine.keyBytes w k c c.read info) (TlsEngine.nonce w k c c.read info)
+    (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment
+
+/-- Facts established by framing and authenticated opening of a regular
+protected record. A skippable regular-key record comes after ServerHello
+and can only be skipped when the same authentication attempt fails. -/
+structure RegularRecord (w : Codec) (k : Crypto) (cfg : Config) (c : State)
+    (raw : Tls.TLSPlaintext) (kind : UInt8) (payload : Tls.Bytes) : Prop where
+  outer : raw.ctype = 23
+  checks : Good (TlsEngine.recordChecks cfg c raw)
+  protected_ : c.read.epoch ≠ .plaintext
+  sequence : c.read.sequence < 2 ^ 64
+  regular : ¬ (cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false)
+  afterHello : TlsEngine.Skippable cfg c raw → c.serverHello ≠ none
+  opened : ∃ info clear, k.suite c.suite = some info ∧ regularOpen w k c raw info = some clear ∧
+    clear.length ≤ 16385 ∧ TlsEngine.splitInner clear = some (kind, payload)
+
+/-- For an authenticated regular record, every possible receive transition
+comes from delivery of those exact authenticated bytes under the advanced
+read state. This also excludes skip, fallback and fatal framing alternatives. -/
+theorem regular_receive_iff (w : Codec) (k : Crypto) (cfg : Config) (c d : State)
+    (raw : Tls.TLSPlaintext) (kind : UInt8) (payload : Tls.Bytes) (out : List TlsEngine.Effect)
+    (checked : RegularRecord w k cfg c raw kind payload) :
+    ReceiveRecord w k cfg c raw d out ↔ Deliver w k cfg (deliveryState cfg c .Regular) kind payload d out := by
+  obtain ⟨info, clear, suite, opened, size, inner⟩ := checked.opened
+  have selected : TlsEngine.readTraffic cfg c = c.read := by
+    simp [TlsEngine.readTraffic, checked.regular]
+  have noFault := (TlsEngine.fault_eq_none _).mpr checked.checks
+  have exactOpen (i : SuiteInfo) (found : k.suite c.suite = some i) :
+      k.aeadOpen c.suite (TlsEngine.keyBytes w k c (TlsEngine.readTraffic cfg c) i)
+        (TlsEngine.nonce w k c (TlsEngine.readTraffic cfg c) i)
+        (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment = some clear := by
+    have same := Option.some.inj (found.symm.trans suite)
+    subst i
+    simpa [selected, regularOpen] using opened
+  have noSkip (skip : TlsEngine.Skippable cfg c raw)
+      (condition : c.serverHello = none ∨ ∀ i, k.suite c.suite = some i →
+        regularOpen w k c raw i = none) : False := by
+    have decrypt := (condition.resolve_left (checked.afterHello skip)) info suite
+    rw [opened] at decrypt
+    contradiction
+  constructor
+  · intro received
+    cases received
+    case ccs => exact ((by decide : (23 : UInt8) ≠ 20) (checked.outer.symm.trans (by assumption))).elim
+    case plain => exact (checked.protected_ (selected ▸ (by assumption))).elim
+    case encrypted i clear' _ _ found _ _ _ inner' _ _ opened' delivered =>
+      have eqClear := Option.some.inj (opened'.symm.trans (exactOpen i found))
+      subst clear'
+      have eqInner := Option.some.inj (inner'.symm.trans inner)
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj eqInner
+      exact delivered
+    case badHeader =>
+      obtain ⟨_, bad⟩ : ∃ a, TlsEngine.fault (TlsEngine.recordChecks cfg c raw) = some a := ⟨_, by assumption⟩
+      rw [noFault] at bad
+      contradiction
+    case badMac i found _ _ _ _ rejected _ _ =>
+      rw [exactOpen i found] at rejected
+      contradiction
+    case handshakeAlert i _ _ found _ _ _ _ rejected _ _ =>
+      rw [exactOpen i found] at rejected
+      contradiction
+    case badHandshakeAlert i _ _ found _ _ _ rejected _ _ =>
+      rw [exactOpen i found] at rejected
+      contradiction
+    case badInner i clear' _ found bad _ _ opened' _ =>
+      have eqClear := Option.some.inj (opened'.symm.trans (exactOpen i found))
+      subst clear'
+      simp [Nat.not_lt_of_ge size, inner] at bad
+    case skip => exact (noSkip (by assumption) (by assumption)).elim
+    case skipExceeded => exact (noSkip (by assumption) (by assumption)).elim
+    case exhausted =>
+      have ended : 2 ^ 64 ≤ (TlsEngine.readTraffic cfg c).sequence := by assumption
+      rw [selected] at ended
+      exact (Nat.not_le_of_gt checked.sequence ended).elim
+  · intro delivery
+    exact .encrypted _ _ _ info clear payload kind _ checked.checks checked.outer suite
+      (by simpa [selected] using checked.protected_) (by simpa [selected] using checked.sequence)
+      (exactOpen info suite) size inner delivery
+
+/-- Successful translated opening supplies the receive facts, including an
+in-range counter, the actual cipher invocation and the authenticated bytes. -/
+theorem regular_record_of_inspection (w : Codec) (k : Crypto) (cfg : Config) (c : State)
+    {A S : Type} (inst : Aead A) (rx : Read A S) (traffic : Traffic A) (epoch : handshake.Epoch)
+    (installed : rx.key = .Protected epoch traffic) (info : SuiteInfo)
+    (key : ReadBody.KeyAgreement w k inst c c.read info traffic)
+    (services : TlsEngine.RecordServicesOk w k) (wire : Slice U8) (header : Header)
+    (extent : header.length.val + 5 = wire.length)
+    (raw : Tls.TLSPlaintext) (decoded : TlsEngine.decodeRecord (bytes wire) = .ok raw)
+    (checks : Good (TlsEngine.recordChecks cfg c raw)) (outer : raw.ctype = 23)
+    (protected_ : c.read.epoch ≠ .plaintext)
+    (regular : ¬ (cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false))
+    (afterHello : TlsEngine.Skippable cfg c raw → c.serverHello ≠ none)
+    (content : RecordContent) (edited : Slice U8)
+    (ran : Read.inspect_regular inst rx header wire = ok (.Ready content, edited)) :
+    ∃ payload, ReadBody.Ready .Regular epoch (byte content.kind) payload wire (.Ready content, edited) ∧
+      RegularRecord w k cfg c raw (byte content.kind) payload := by
+  have inspected := ReadBody.inspect_regular inst rx traffic epoch installed _ key.opens wire header extent
+  rw [ran, WP.spec_ok] at inspected
+  cases exhausted : traffic.exhausted
+  case true => simp [ReadBody.Primary, exhausted] at inspected
+  case false =>
+    have authentic : ReadBody.cleartext traffic (ReadBody.DecryptFor w k c c.read info) wire =
+        regularOpen w k c raw info := key.authenticates exhausted services wire raw decoded
+    simp only [ReadBody.Primary, exhausted, Bool.false_eq_true, ↓reduceIte, authentic] at inspected
+    cases opened : regularOpen w k c raw info with
+    | none =>
+      rw [opened] at inspected
+      change (match rx.early with
+        | .TrialAfterServerHello => (BodyCheck.Ready content, edited) = (.RejectedEarly, wire)
+        | _ => (BodyCheck.Ready content, edited) = (.Fatal 20#u8, wire)) at inspected
+      cases mode : rx.early <;> simp [mode] at inspected
+    | some clear =>
+      rw [opened] at inspected
+      by_cases large : 16385 < clear.length
+      · simp [large] at inspected
+      simp only [large, ↓reduceIte] at inspected
+      cases split : TlsEngine.splitInner clear with
+      | none => simp [split] at inspected
+      | some inner =>
+        rcases inner with ⟨kind, payload⟩
+        simp only [split] at inspected
+        have exactKind := (ReadBody.Ready.narrows (by omega) inspected).2.2.1
+        refine ⟨payload, ?_, outer, checks, protected_, key.sequence_in_range exhausted,
+          regular, afterHello, info, clear, key.suite, opened, Nat.le_of_not_gt large, ?_⟩
+        · simpa only [exactKind] using inspected
+        · simpa only [exactKind] using split
+
+private theorem delivery_state {cfg : Config} {c : State}
+    (other : ¬ (cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false)) :
+    deliveryState cfg c .Regular = { c with read := TlsEngine.bump c.read, earlySkipEnded := true } := by
+  simp [deliveryState, TlsEngine.bumpRead, other]
+
+private theorem application_unique (w : Codec) (k : Crypto) (cfg : Config) (c d : State)
+    (payload : Tls.Bytes) (out : List TlsEngine.Effect) (active : c.readCanceled = false)
+    (normal : ¬ TlsEngine.earlyAllowed cfg c false) (good : Good (TlsEngine.contentChecks w cfg c 23 payload))
+    (delivered : Deliver w k cfg c 23 payload d out) :
+    d = c ∧ out = [.application payload false] := by
+  have noFault := (TlsEngine.fault_eq_none _).mpr good
+  cases delivered
+  case application => simp [normal]
+  case canceledData =>
+    have canceled : c.readCanceled = true := by assumption
+    simp [active] at canceled
+  case rejected =>
+    obtain ⟨_, bad⟩ : ∃ a, TlsEngine.fault (TlsEngine.contentChecks w cfg c 23 payload) = some a :=
+      ⟨_, by assumption⟩
+    rw [noFault] at bad
+    contradiction
+
+private theorem application_no_room (w : Codec) (k : Crypto) (cfg : Config) (spec : TlsEngine.Endpoint)
+    (wire : Tls.Bytes) (raw : Tls.TLSPlaintext) (payload : Tls.Bytes)
+    (decoded : TlsEngine.decodeRecord wire = .ok raw)
+    (opened : RegularRecord w k cfg spec.connection raw 23 payload)
+    (reading : (deliveryState cfg spec.connection .Regular).readCanceled = false)
+    (normal : ¬ TlsEngine.earlyAllowed cfg (deliveryState cfg spec.connection .Regular) false)
+    (good : Good (TlsEngine.contentChecks w cfg (deliveryState cfg spec.connection .Regular) 23 payload))
+    (live : spec.connection.failed = false) (open_ : spec.connection.readClosed = false)
+    (noRoom : ¬ spec.output.length + 1 ≤ cfg.outputLimit) :
+    ∀ target, ¬ Transition w k cfg spec (.input (.record wire)) .silent target := by
+  intro target taken
+  cases taken with
+  | input _ _ _ _ _ moved capacity =>
+    cases moved with
+    | ignored _ h => simp_all
+    | malformedRecord _ _ _ _ _ _ _ failed _ => rw [decoded] at failed; contradiction
+    | receive _ _ r _ _ _ _ decoded' received =>
+      have eq := Except.ok.inj (decoded'.symm.trans decoded)
+      subst r
+      have exactDelivery := (regular_receive_iff w k cfg _ _ raw 23 payload _ opened).mp received
+      obtain ⟨rfl, rfl⟩ := application_unique w k cfg _ _ _ _ reading normal good exactDelivery
+      exact noRoom (by simpa [delivery_state opened.regular, live] using capacity)
+
+variable {A B S P : Type} {T N : Usize}
+  {reader : core.convert.AsRef B (Slice U8)} {writer : core.convert.AsMut B (Slice U8)}
+  {inst : Aead A}
+  {octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes}
+  {rest : Write A (Read A (Receive S)) → tickets.Tickets P T → State → Prop}
+  {view : Piece B → Tls.Bytes} {cfg : Config}
+  {rust : Endpoint B A S P T N} {spec : TlsEngine.Endpoint}
+
+/-- A staged regular application record takes exactly one output slot. On
+success the selected read state is committed and the exact owned plaintext
+appears at the tail. On refusal the original owner and endpoint are returned
+and no spec transition is enabled. The payload view must follow `Piece`'s
+borrowed range, and the receive component updates its own state relation. -/
+theorem regular_application_step (w : Codec) (k : Crypto)
+    (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
+    (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
+    (open_ : rust.read = .Open session) (reading : TlsEngine.ReadsRecords cfg spec.connection)
+    (wire : Piece B) (scratch : RecordScratch) (ready : RecordPreview B)
+    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
+      ok (.Ready ready, rust)) (owner : ready.original = wire)
+    (held : Owned.RangeBorrow reader writer wire) (payload : Slice U8)
+    (peeked : ready.payload = ok payload) (size : payload.length = ready.content.content_bytes.val)
+    (fits : 5 + payload.length ≤ held.wire.length)
+    (payloadView : ∀ p part, Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader p = ok part → view p = bytes part)
+    (classified : Receive.classify session.state.state.state.state session.state.progress
+      ready.content.opened_with ready.content.kind payload = ok .Application)
+    (selected : ready.content.opened_with = .Regular)
+    (raw : Tls.TLSPlaintext) (decoded : TlsEngine.decodeRecord (bytes held.wire) = .ok raw)
+    (authenticated : RegularRecord w k cfg spec.connection raw 23 (bytes payload))
+    (good : Good (TlsEngine.contentChecks w cfg (deliveryState cfg spec.connection .Regular) 23 (bytes payload)))
+    (readingData : (deliveryState cfg spec.connection .Regular).readCanceled = false)
+    (advanced : Read A (Receive S))
+    (committed : ReadAReceive.commit inst session.state.state.state .Regular = ok advanced)
+    (retained : rest session.state.state session.tickets spec.connection →
+      rest { session.state.state with state := advanced } session.tickets (deliveryState cfg spec.connection .Regular)) :
+    ∃ result next,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
+        rust wire scratch = ok (result, next) ∧
+      match result with
+      | .Taken reuse => reuse = ready.scratch ∧
+          Transition w k cfg spec (.input (.record (bytes held.wire))) .silent
+            ⟨deliveryState cfg spec.connection .Regular,
+              spec.output ++ [.application (bytes payload) false]⟩ ∧
+          Control.Related octets rest (CloseReceive.effect view) cfg next
+            ⟨deliveryState cfg spec.connection .Regular,
+              spec.output ++ [.application (bytes payload) false]⟩
+      | .Blocked returned reuse => returned = wire ∧ reuse = ready.scratch ∧ next = rust ∧
+          ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes held.wire))) .silent target
+      | .Handshake _ => False := by
+  subst wire
+  let c := deliveryState cfg spec.connection .Regular
+  have state := delivery_state authenticated.regular
+  have nonEarly : ¬ TlsEngine.earlyAllowed cfg c false := by
+    simp only [c, state, TlsEngine.earlyAllowed, Bool.false_eq_true, ite_false]
+    intro isEarly
+    exact authenticated.regular ⟨isEarly.1, isEarly.2.1, isEarly.2.2.1⟩
+  have appDelivered : Deliver w k cfg c 23 (bytes payload) c [.application (bytes payload) false] :=
+    by simpa [nonEarly] using Deliver.application (k := k) c (bytes payload) good readingData
+  have live := rep.2.2.1.2
+  simp only [open_] at live
+  have outputRoom := Control.output_room rep 1#usize
+  by_cases room : spec.output.length + 1 ≤ cfg.outputLimit
+  · obtain ⟨part, transfer, _, _, _, visible⟩ := RecordPreview.into_content_agrees reader writer ready held
+      payload peeked size fits
+    let updated := { session with state := { session.state with state := { session.state.state with state := advanced } } }
+    let afterCommit : Endpoint B A S P T N := { rust with read := .Open updated }
+    have adjusted : Control.Related octets rest (CloseReceive.effect view) cfg afterCommit ⟨c, spec.output⟩ := by
+      obtain ⟨cap, enough, ⟨time, _⟩, items, queued, order, cursor⟩ := rep
+      obtain ⟨side, first, client, server, closed, exports, other⟩ := live.2.2
+      refine ⟨cap, enough, ⟨?_, ?_⟩, items, queued, order, ?_⟩
+      · simpa only [c, state] using time
+      · refine ⟨by simpa only [c, state] using live.1, by simpa only [c, state] using live.2.1,
+          side, ?_, ?_, ?_, ?_, ?_, retained other⟩
+        · simpa only [c, state, updated] using first
+        · simpa only [c, state, updated] using client
+        · simpa only [c, state, updated] using server
+        · simpa only [c, state, updated] using closed
+        · simpa only [c, state, updated, Control.ExportKeys] using exports
+      · simpa only [c, state] using cursor
+    obtain ⟨next, emitted, final⟩ := (Control.emit adjusted (by simpa only [c, state] using live.1)
+      (.Protocol (.Application part))).1 (by simp; omega)
+    have push : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.push_received reader writer inst
+        afterCommit (.Application part) = ok next := by
+      simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.push_received, emitted]
+    dsimp only [afterCommit, updated] at push
+    have commit : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery reader writer inst
+        rust ready .Application = ok (.Taken ready.scratch, next) := by
+      simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery,
+        Transport.live_mut, open_, RecordPreview.impl.content, selected, committed, transfer, push]
+    refine ⟨.Taken ready.scratch, next, ?_, rfl, ?_, ?_⟩
+    · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed,
+        TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver, Transport.read_state, open_,
+        RecordPreview.impl.content, peeked, classified, delivery.Delivery.slots, room, outputRoom, commit]
+    · have received := (regular_receive_iff w k cfg _ c _ _ _ _ authenticated).mpr appDelivered
+      have step := TlsEngine.Step.receive _ _ (bytes held.wire) raw _ live.1 live.2.1 reading decoded received
+      simpa [c, state, live.1] using (Transition.input _ _ spec.output _ _ step (by simpa [c, state, live.1] using room))
+    · simpa [Control.Related, TransportProofs.effect, Control.output, CloseReceive.effect,
+        payloadView part payload visible] using final
+  · have refused := Delivery.receive_content_defers (writer := writer) ready.original scratch ready previewed rfl
+      session open_ payload peeked .Application classified (by intro h; cases h)
+      1#usize rfl (by simpa [room] using outputRoom)
+    exact ⟨.Blocked ready.original ready.scratch, rust, refused, rfl, rfl, rfl,
+      application_no_room w k cfg spec _ raw _ decoded authenticated readingData nonEarly good live.1 live.2.1 room⟩
+
+#print axioms regular_receive_iff
+#print axioms regular_record_of_inspection
+#print axioms regular_application_step
+
+end TlsRust.ApplicationReceive

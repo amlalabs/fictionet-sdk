@@ -4,6 +4,7 @@ import TlsRustOwned
 import TlsRustEarlySkip
 import TlsRustRecordPreview
 import TlsRustCloseReceive
+import TlsRustApplicationReceive
 import TlsTicketExample
 import Timers
 
@@ -822,6 +823,216 @@ theorem plaintext_close_witness :
     exact (outcome.2.2 _ (.input _ _ [] _ _ legal (by decide +kernel))).elim
 
 #print axioms plaintext_close_witness
+
+private def receivedBytes (p : fictionet_core.piece.Piece Own) : Tls.Bytes :=
+  if p.start.val ≤ p.end.val ∧ p.end.val ≤ p.bytes.length then seePayload p else []
+
+private theorem receivedBytes_agree (p : fictionet_core.piece.Piece Own) (value : Slice U8)
+    (ran : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef p = ok value) :
+    receivedBytes p = bytes value := by
+  by_cases fits : p.start.val ≤ p.end.val ∧ p.end.val ≤ p.bytes.length
+  · have exactRange : value.val = p.bytes.val.slice p.start.val p.end.val := by
+      simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef,
+        core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv,
+        fits.1, fits.2] at ran
+      rw [← ran]
+      exact Slice.from_val ..
+    simp [receivedBytes, fits, seePayload, bytes, exactRange, List.slice]
+  · have empty : value.val = [] := by
+      simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef,
+        core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, fits] at ran
+      rw [← ran]
+      rfl
+    simp [receivedBytes, fits, bytes, empty]
+
+private abbrev AppReader := read.Read Unit (delivery.Receive Unit)
+private abbrev AppSession := Session (Connection Own (write.Write Unit AppReader)) Unit 4#usize
+private abbrev AppMachine := Delivery.Endpoint Own Unit Unit Unit 4#usize 16#usize
+
+/-- The supported connected client fixture receives a protected padded record
+through public receive, advances its installed read sequence and drains the
+exact unpadded application bytes. The wire starts inside an owned backing. -/
+theorem protected_application_receive_witness :
+    let after := RecordIntake.deliveryState config connected .Regular
+    ∃ (session : AppSession) (origin next drained : AppMachine) (scratch reuse : read.RecordScratch)
+      (out : transport.Effect (Output (delivery.Received Own))),
+      Transport.new (Output (delivery.Received Own)) 16#usize session 0#u64 = ok (some origin) ∧
+      read.RecordScratch.new = ok scratch ∧
+      delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content
+        sliceRef sliceMut fixtureAead origin ownedApplication scratch = ok (.Taken reuse, next) ∧
+      TlsEngine.Transition codec crypto config ⟨connected, []⟩ (.input (.record (bytes paddedApplication)))
+        .silent ⟨after, [.application [42, 0] false]⟩ ∧
+      Transport.Insts.Fictionet_coreSourceEffect.next next = ok (some out, drained) ∧
+      TransportProofs.effect (output (CloseReceive.effect receivedBytes)) out = .application [42, 0] false ∧
+      ∃ retained : AppSession, ∃ traffic : record.Traffic Unit,
+        next.read = .Open retained ∧ retained.state.state.state.key = .Protected (.Application false) traffic ∧
+        Sequence.count traffic = 1 ∧ after.read.sequence = connected.read.sequence + 1 := by
+  dsimp only
+  let iv := Array.repeat 12#usize 0#u8
+  let key : record.Traffic Unit := ⟨(), iv, 0#u64, .Records 1024#u64, 0#usize, false⟩
+  let input := ownedApplication
+  let c := connected
+  let after := RecordIntake.deliveryState config c .Regular
+  let raw : Tls.TLSPlaintext := ⟨23, 771, [42, 0, 23, 0, 0]⟩
+  have decoded : TlsEngine.decodeRecord (bytes paddedApplication) = .ok raw := by decide +kernel
+  have authKey : ReadBody.KeyAgreement codec crypto fixtureAead c c.read TlsEngine.HandshakeExample.info key :=
+    ⟨rfl, rfl, rfl, rfl, fixture_opens⟩
+  obtain ⟨cache, _, ticketsEmpty⟩ := setupTickets
+  obtain ⟨fragments, _, fragmentEmpty⟩ := TableProofs.ok_of_spec (Reassembly.starts (alloc.vec.Vec.new U8))
+  let rx : AppReader := ⟨.Protected (.Application false) key, none, .Regular, 0#u64, 0#u64,
+    ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 0#u64, ()⟩⟩
+  let keys : exporter.Exporters := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
+  let session : AppSession := ⟨⟨⟨.Client, some heldHello, true, true, false⟩, keys,
+    ⟨.Plaintext, false, rx⟩⟩, cache⟩
+  let rest : write.Write Unit AppReader → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun direction cache state =>
+      Reassembly.Held direction.state.state.receiver.fragments state.incomingFragment ∧
+      cache.len.val = state.tickets.length ∧
+      ∃ traffic, direction.state.key = .Protected (.Application false) traffic ∧
+        Sequence.count traffic = state.read.sequence
+  have live : Live view rest config session c := by
+    exact ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
+      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩,
+      fragmentEmpty, ticketsEmpty, key, rfl, authKey.count⟩
+  obtain ⟨queue, queueCreated, empty⟩ := QueueProofs.new_spec
+    (transport.Effect (Output (delivery.Received Own))) 16#usize
+  let start : AppMachine := ⟨.Open session, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
+  have built : Transport.new (Output (delivery.Received Own)) 16#usize session 0#u64 = ok (some start) := by
+    simp [Transport.new, SendCursor.new, queueCreated, start]
+  have initial : Related view rest (CloseReceive.effect receivedBytes) config start ⟨c, []⟩ :=
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], empty, rfl, TransportProofs.cursor_starts _⟩
+  let borrow : Owned.BufferBorrow sliceRef sliceMut input.bytes :=
+    ⟨backing, id, rfl, rfl, fun _ _ => rfl⟩
+  obtain ⟨held⟩ := Owned.borrow_range sliceRef sliceMut input borrow (by decide) (by decide +kernel)
+  have visible : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef input =
+      ok paddedApplication := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, input, ownedApplication,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, backing,
+      paddedApplication, List.slice]
+  have range : held.wire = paddedApplication := by simpa only [Result.ok.injEq] using held.viewed.symm.trans visible
+  obtain ⟨header, framed, tag, extent⟩ := padded_header
+  have framedInput : read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open
+      fixtureAead sliceRef start input = ok (.Body header input, start) := by
+    have width : header.length.val = 5 := by have small : paddedApplication.length = 10 := rfl; omega
+    simp [read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_before_server_hello,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_header,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_content_header,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.content_header_fault,
+      write.TransportSessionConnectionBWritePTOutputN.receive_record_prefix,
+      write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
+      write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
+      control.TransportSessionConnectionPTOutputN.frame_record,
+      control.TransportSessionConnectionPTOutputN.admit_record, Progress.reads_records,
+      Transport.read_state, Transport.live_mut, start, session, rx, visible, framed,
+      read.Read.header_fault, read.Read.protection, read.header_fault, read.Read.skip_before_server_hello,
+      record.CIPHERTEXT_LIMIT, tag, UScalar.lt_equiv, width]
+  obtain ⟨⟨verdict, edited⟩, inspected, disposition⟩ := TableProofs.ok_of_spec
+    (ReadBody.inspect_regular fixtureAead rx key (.Application false) rfl _ authKey.opens paddedApplication header extent)
+  have clear : ReadBody.cleartext key (ReadBody.DecryptFor codec crypto c c.read TlsEngine.HandshakeExample.info)
+      paddedApplication = some [42, 0, 23, 0, 0] := rfl
+  have inner : TlsEngine.splitInner [42, 0, 23, 0, 0] = some (23, [42, 0]) := by decide +kernel
+  have successful : ReadBody.Ready .Regular (.Application false) 23 [42, 0] paddedApplication (verdict, edited) := by
+    simpa [ReadBody.Primary, key, clear, inner] using disposition
+  obtain ⟨content, rfl, selected, _, kind, size, editedSize, data⟩ := successful
+  have contentFits : 5 + content.content_bytes.val ≤ edited.length := by
+    change content.content_bytes.val = 2 at size
+    change edited.length = 10 at editedSize
+    omega
+  have inspection : read.Read.inspect_body fixtureAead rx header paddedApplication = ok (.Ready content, edited) := by
+    simpa only [read.Read.inspect_body, rx] using inspected
+  obtain ⟨scratch, created, scratchSize⟩ := TableProofs.ok_of_spec RecordPreview.new_has_room
+  obtain ⟨ready, payload, stage, owner, _, metadata, peek, payloadBytes⟩ := RecordPreview.checked_ready
+    fixtureAead sliceRef start session rfl header input paddedApplication visible scratch
+    (by have width : paddedApplication.length = 10 := rfl; omega) content edited editedSize contentFits inspection
+  rw [data] at payloadBytes
+  have handled : read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record fixtureAead sliceRef
+      start input scratch = ok (.Ready ready, start) := by
+    simp [read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record, framedInput, stage]
+  have original : ready.original = input := by simpa [read.RecordPreview.defer] using owner
+  have nativeKind : content.kind = 23#u8 := by
+    change byte content.kind = byte 23#u8 at kind
+    apply UScalar.eq_of_val_eq
+    simpa only [byte_toNat] using congrArg UInt8.toNat kind
+  have noFragment : (alloc.vec.Vec.deref fragments.buffer).val = [] :=
+    List.map_eq_nil_iff.mp ((Reassembly.pending _ fragmentEmpty).2)
+  have classified : delivery.Receive.classify rx.state session.state.progress ready.content.opened_with
+      ready.content.kind payload = ok .Application := by
+    simp [delivery.Receive.classify, handshake.Receiver.pending, handshake.Reassembly.pending,
+      core.slice.Slice.is_empty, Slice.length, rx, session, metadata, nativeKind, noFragment,
+      selected, delivery.Receive.classify_application, delivery.Receive.application_allowed]
+    rfl
+  have goodHeader : TlsEngine.Good (TlsEngine.recordChecks config c raw) := by
+    simp [TlsEngine.Good, TlsEngine.recordChecks, TlsEngine.readTraffic, config, raw, show c.read.epoch = .application false from rfl]
+  have regular : ¬ (config.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false) := by decide
+  obtain ⟨body, checked, authenticated⟩ := ApplicationReceive.regular_record_of_inspection codec crypto config c
+    fixtureAead rx key (.Application false) rfl _ authKey services paddedApplication header extent raw decoded
+    goodHeader rfl (by decide +kernel) regular (fun h => (by decide : config.side ≠ .server) h.1 |>.elim)
+    content edited inspected
+  have authenticated : ApplicationReceive.RegularRecord codec crypto config c raw 23 [42, 0] := by
+    obtain ⟨_, same, _, _, _, _, _, bytesMatch⟩ := checked
+    cases read.BodyCheck.Ready.inj same
+    simpa only [← bytesMatch, data, kind] using authenticated
+  obtain ⟨advanced, commit, _, count, _, _, _, _⟩ := Delivery.commit_regular fixtureAead rx (.Application false) key rfl rfl
+  let advancedRead := Delivery.endSkip { rx with key := .Protected (.Application false) advanced }
+  have advance : after.read.sequence = c.read.sequence + 1 := rfl
+  have storing : rest session.state.state session.tickets c →
+      rest { session.state.state with state := advancedRead } session.tickets after := by
+    rintro ⟨fragment, cached, _⟩
+    exact ⟨fragment, cached, advanced, rfl, count.trans (by rw [advance, authKey.count])⟩
+  have payloadSize : payload.length = 2 := by simpa [bytes] using congrArg List.length payloadBytes
+  have keySelected : ready.content.opened_with = .Regular := metadata ▸ selected
+  have passing : TlsEngine.Good (TlsEngine.contentChecks codec config after 23 (bytes payload)) := by
+    rw [payloadBytes]
+    simp [TlsEngine.Good, TlsEngine.contentChecks, TlsEngine.appAllowed, TlsEngine.earlyAllowed, config,
+      show after.incomingFragment = [] from rfl, show after.serverFinished = true from rfl]
+  have auth : ApplicationReceive.RegularRecord codec crypto config c raw 23 (bytes payload) := by
+    rwa [payloadBytes]
+  have visibleDecoded : TlsEngine.decodeRecord (bytes held.wire) = .ok raw := range ▸ decoded
+  have reading : TlsEngine.ReadsRecords config c := by
+    simp [TlsEngine.ReadsRecords, show c.clientFinished = true from rfl]
+  obtain ⟨result, next, ran, outcome⟩ := ApplicationReceive.regular_application_step
+    (reader := sliceRef) (writer := sliceMut) (inst := fixtureAead) codec crypto
+    initial session rfl reading input scratch ready handled original held payload peek
+    (by rw [payloadSize, metadata, size]; rfl) (by rw [payloadSize, range]; decide +kernel)
+    receivedBytes_agree classified keySelected raw visibleDecoded auth passing rfl advancedRead commit storing
+  cases result with
+  | Taken reuse =>
+    obtain ⟨_, taken, final⟩ := outcome
+    rw [range, payloadBytes] at taken
+    rw [payloadBytes] at final
+    have chosen : ∃ retained : AppSession, ∃ traffic : record.Traffic Unit,
+        next.read = .Open retained ∧ retained.state.state.state.key = .Protected (.Application false) traffic ∧
+        Sequence.count traffic = 1 ∧ after.read.sequence = connected.read.sequence + 1 := by
+      have invariant := final.2.2.1.2
+      cases status : next.read with
+      | Open retained =>
+        simp only [status] at invariant
+        obtain ⟨_, _, _, _, _, _, tracked⟩ := invariant.2.2
+        obtain ⟨_, _, traffic, installed, counted⟩ := tracked
+        exact ⟨retained, traffic, rfl, installed, counted, advance⟩
+      | Closed =>
+        simp only [status] at invariant
+        exact ((by decide : false ≠ true) invariant.2.1).elim
+      | Failed =>
+        simp only [status] at invariant
+        exact ((by decide : false ≠ true) (congrArg TlsEngine.State.failed invariant)).elim
+    obtain ⟨head, drained, _, drainedCall, move, _⟩ := TransportProofs.drain_step
+      (Live view rest config) (output (CloseReceive.effect receivedBytes)) codec crypto config _ _ final
+    have found := TlsEngine.Observation.output.inj (drain_head move)
+    cases head with
+    | none => cases found
+    | some out => exact ⟨session, start, next, drained, scratch, reuse, out, built, created, ran,
+        taken, drainedCall, Option.some.inj found, chosen⟩
+  | Blocked =>
+    have ordinary : TlsEngine.Deliver codec crypto config after 23 (bytes payload) after [.application (bytes payload) false] := by
+      simpa [TlsEngine.earlyAllowed, config] using TlsEngine.Deliver.application (k := crypto) after (bytes payload) passing rfl
+    have receive := (ApplicationReceive.regular_receive_iff codec crypto config c after raw 23 _ _ auth).mpr ordinary
+    have step := TlsEngine.Step.receive c after (bytes held.wire) raw _ rfl rfl reading visibleDecoded receive
+    exact (outcome.2.2.2 _ (.input _ _ [] _ _ step (by change 1 ≤ 16; decide))).elim
+  | Handshake => exact outcome.elim
+
+#print axioms protected_application_receive_witness
 
 private abbrev TrialSession := Session (Connection Own (write.Write Bool (read.Read Bool Unit))) Unit 4#usize
 private abbrev TrialMachine := ReadHeader.Endpoint Own Bool Unit Unit Unit 4#usize 16#usize
