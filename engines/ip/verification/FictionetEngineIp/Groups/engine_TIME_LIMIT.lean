@@ -21,6 +21,6 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::engine::TIME_LIMIT]
     Source: 'engines/ip/src/engine.rs' -/
 @[global_simps, irreducible]
-def engine.TIME_LIMIT : Result Std.U64 := 1#u64 <<< 62#i32
+def engine.TIME_LIMIT : Std.U64 := 4611686018427387904#u64
 
 end fictionet_engine_ip

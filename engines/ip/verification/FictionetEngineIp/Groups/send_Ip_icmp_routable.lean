@@ -9,8 +9,8 @@ public import FictionetEngineIp.Groups.reassembly_Buffer
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.engine_copy_route
 public import FictionetEngineIp.Groups.send_Ip_transmit_loop
-public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.types_Fifo_pop
+public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.send_Ip_encode_icmp
 public import FictionetEngineIp.Groups.send_request_of
 @[expose] public section

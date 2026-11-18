@@ -51,7 +51,7 @@ def engine.Ip.error_source
     let b1 ← engine.Config.anycast6 self.config invoked
     if b && (¬ b1)
     then
-      let b2 ← config.usable_source6 self.config invoked
+      let b2 ← config.usable_source6 self.config.anycast6 invoked
       if b2
       then ok (some (types.Address.V6 invoked))
       else ok none

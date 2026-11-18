@@ -175,7 +175,7 @@ pub(crate) const LOOPBACK6: u128 = 1;
 /// Whether a listed IPv4 address is one a host may own (`Config.Valid.local4`):
 /// not {0, ..}, not loopback, below the multicast range, and not a listed
 /// broadcast address.
-fn local4_valid(host: &Config, address: u32) -> bool {
+fn local4_valid(broadcast4: &List<u32>, address: u32) -> bool {
     let first = address >> 24;
     if first == 0 {
         return false;
@@ -186,14 +186,14 @@ fn local4_valid(host: &Config, address: u32) -> bool {
     if first >= 224 {
         return false;
     }
-    !host.broadcast4.has(address)
+    !broadcast4.has(address)
 }
 
 fn locals4_valid(host: &Config) -> bool {
     let n = host.local4.count();
     let mut i = 0;
     while i < n {
-        if !local4_valid(host, host.local4.items[i].address) {
+        if !local4_valid(&host.broadcast4, host.local4.items[i].address) {
             return false;
         }
         i += 1;
@@ -219,7 +219,7 @@ fn own6_valid(host: &Config) -> bool {
 }
 
 /// An own IPv6 address that is not multicast, anycast, unspecified or loopback.
-pub(crate) fn usable_source6(host: &Config, a: u128) -> bool {
+pub(crate) fn usable_source6(anycast6: &List<u128>, a: u128) -> bool {
     if a >> 120 == 0xff {
         return false;
     }
@@ -229,7 +229,7 @@ pub(crate) fn usable_source6(host: &Config, a: u128) -> bool {
     if a == LOOPBACK6 {
         return false;
     }
-    !host.anycast6.has(a)
+    !anycast6.has(a)
 }
 
 /// The first own IPv6 address that can be a source (`Config.Valid.source6`).
@@ -238,7 +238,7 @@ pub(crate) fn first_source6(host: &Config) -> Option<u128> {
     let mut i = 0;
     while i < n {
         let a = host.own6.items[i];
-        if usable_source6(host, a) {
+        if usable_source6(&host.anycast6, a) {
             return Some(a);
         }
         i += 1;

@@ -93,3 +93,8 @@ package ipSpec where
 
 -- The translated Rust engine (cargo xtask aeneas engine-ip).
 @[default_target] lean_lib FictionetEngineIp
+
+-- The translated engine against the spec.
+@[default_target] lean_lib IpRustView
+@[default_target] lean_lib IpRustSettings
+@[default_target] lean_lib IpRustStarts

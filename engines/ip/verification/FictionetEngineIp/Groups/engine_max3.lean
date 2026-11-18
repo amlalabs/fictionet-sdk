@@ -262,22 +262,21 @@ def engine.Ip.tick
   if now < self.now
   then ok (false, self)
   else
-    let i ← engine.TIME_LIMIT
-    if now >= i
+    if now >= engine.TIME_LIMIT
     then ok (false, self)
     else
       let (notices, notice_octets) ←
         engine.Ip.aging_due reassemblyBufferInst self now
       let (reports, report_octets, freed) ←
         engine.Ip.due_reports reassemblyBufferInst self now
-      let i1 ← fictionet_core.queue.Queue.impl.len self.received
-      let i2 ← Q - i1
-      if notices > i2
+      let i ← fictionet_core.queue.Queue.impl.len self.received
+      let i1 ← Q - i
+      if notices > i1
       then ok (false, self)
       else
-        let i3 ← types.Fifo.impl.len self.icmp
-        let i4 ← Q - i3
-        if reports > i4
+        let i2 ← types.Fifo.impl.len self.icmp
+        let i3 ← Q - i2
+        if reports > i3
         then ok (false, self)
         else
           let added ← notice_octets + report_octets
@@ -288,21 +287,21 @@ def engine.Ip.tick
           if after > self.config.state_budget
           then ok (false, self)
           else
-            let i5 ← self.config.state_budget - after
-            if added > i5
+            let i4 ← self.config.state_budget - after
+            if added > i4
             then ok (false, self)
             else
               let elapsed ← now - self.now
-              let i6 ←
+              let i5 ←
                 engine.Ip.refill reassemblyBufferInst self self.error_credit
                   elapsed
-              let i7 ←
+              let i6 ←
                 engine.Ip.refill reassemblyBufferInst
-                  { self with error_credit := i6 } self.error_send_credit
+                  { self with error_credit := i5 } self.error_send_credit
                   elapsed
               let self1 ←
                 engine.Ip.expire_recent reassemblyBufferInst
-                  { self with now, error_credit := i6, error_send_credit := i7
+                  { self with now, error_credit := i5, error_send_credit := i6
                   } now
               let self2 ←
                 engine.Ip.expire_sent reassemblyBufferInst self1 now

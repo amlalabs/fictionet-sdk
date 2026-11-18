@@ -22,7 +22,7 @@ public import FictionetEngineIp.Groups.reassembly_Buffer
 public import FictionetEngineIp.Groups.engine_Ip_emit
 public import FictionetEngineIp.Groups.engine_copy_route
 public import FictionetEngineIp.Groups.send_Ip_transmit_loop
-public import FictionetEngineIp.Groups.types_Fifo_get
+public import FictionetEngineIp.Groups.types_Fifo_impl_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -389,7 +389,7 @@ def send.Ip.send
               id := self.next_id4
             } r.payload none
         else
-          let o ← send.Ip.fresh_id reassemblyBufferInst self s d r.protocol
+          let o ← send.Ip.fresh_id reassemblyBufferInst self
           match o with
           | none => ok (false, self)
           | some id =>

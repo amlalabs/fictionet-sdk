@@ -1,0 +1,174 @@
+import IpRustView
+import Table
+
+/-! # Settings: the TTL and the Hop Limit
+
+`set_ttl_refines` and `set_hop_limit_refines`: from any translated state
+related to a spec state, the translated step on any value returns normally.
+When it takes the value, the spec takes the same message from the related
+state (`IpSpec.Admitted`, through `Transition.setTtl` or
+`Transition.setTtlRefused`) to a state related to the translated result.
+When it does not (the upper queue is full or the refusal does not fit the
+storage budget), the engine is exactly as it was. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_ip
+open TableProofs (ok_of_spec)
+
+namespace IpRust
+
+theorem storage_emit (m : IpSpec.Machine) (o : IpSpec.Output) :
+    (m.emit o).storage = m.storage + (1 + o.storage) := by
+  simp only [IpSpec.Machine.emit, IpSpec.Machine.storage, IpSpec.storageList,
+    Admission.charge, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+    List.sum_cons, List.sum_nil]
+  omega
+
+/-- Queueing the refusal of a setting: on success the spec emits the refusal
+from the related state; otherwise nothing changed. -/
+theorem emit_refused {B : Type} {Q S F H : Usize} (bytes : B → List U8)
+    (inst : reassembly.Buffer B) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
+    (rel : Rel bytes s m) (v : U32) :
+    ∃ r s', engine.Ip.emit inst s (.RefusedSetting v) = ok (r, s') ∧ s'.config = s.config ∧
+      if r = true then
+        (m.emit (.refusedSetting v.val)).storage ≤ s.config.state_budget.val ∧
+          Rel bytes s' (m.emit (.refusedSetting v.val))
+      else s' = s := by
+  obtain ⟨xs, held, hm⟩ := rel.received
+  have room := rel.room
+  unfold engine.Ip.emit
+  simp only [engine.output_storage, bind_ok]
+  obtain ⟨charge, hc, hcv⟩ :=
+    ok_of_spec (UScalar.add_spec (x := 1#u64) (y := 0#u64) (by scalar_tac))
+  simp only [hc, bind_ok]
+  have hcv' : charge.val = 1 := by simpa using hcv
+  unfold engine.Ip.fits
+  by_cases over : s.storage > s.config.state_budget
+  · have : s.storage.val > s.config.state_budget.val := (UScalar.lt_equiv _ _).mp over
+    omega
+  simp only [over, ↓reduceIte]
+  obtain ⟨left, hl, hlv⟩ := ok_of_spec
+    (UScalar.sub_spec (x := s.config.state_budget) (y := s.storage) room)
+  simp only [hl, bind_ok]
+  by_cases fits : charge ≤ left
+  · have fitsv : charge.val ≤ left.val := (UScalar.le_equiv _ _).mp fits
+    simp only [fits, decide_true, ↓reduceIte]
+    obtain ⟨r, q', push, cases⟩ := QueueProofs.push_spec s.received xs held (.RefusedSetting v)
+    rw [push, bind_ok]
+    rcases cases with ⟨_, rfl, held'⟩ | ⟨_, rfl, rfl⟩
+    · obtain ⟨total, ht, htv⟩ := ok_of_spec
+        (UScalar.add_spec (x := s.storage) (y := charge) (by scalar_tac))
+      simp only [ht, bind_ok]
+      refine ⟨true, _, rfl, rfl, ?_⟩
+      have storage : (m.emit (.refusedSetting v.val)).storage = total.val := by
+        rw [storage_emit, rel.storage, htv, hcv']
+        simp [IpSpec.Output.storage]
+      simp only [↓reduceIte]
+      refine ⟨by rw [storage, htv]; omega, ?_⟩
+      exact
+        { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
+          errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
+          received := ⟨xs ++ [.RefusedSetting v], held', by simp [IpSpec.Machine.emit, hm, output]⟩
+          transmitted := rel.transmitted, icmp := rel.icmp, delivered := rel.delivered
+          slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
+          routes := rel.routes, failed := rel.failed, controls := rel.controls
+          errors := rel.errors, storage := storage
+          room := by simp only; omega }
+    · refine ⟨false, _, rfl, rfl, ?_⟩
+      simp
+  · simp only [fits, decide_false, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨false, s, rfl, rfl, by simp⟩
+
+/-- RFC 1122 3.2.1.7: the translated `set_ttl` refines `Message.setTtl`. -/
+theorem set_ttl_refines {B : Type} {Q S F H : Usize} (bytes : B → List U8)
+    (inst : reassembly.Buffer B) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
+    (rel : Rel bytes s m) (v : U32) :
+    ∃ r s', engine.Ip.set_ttl inst s v = ok (r, s') ∧ s'.config = s.config ∧
+      if r = true then ∃ m', IpSpec.Admitted (conf s.config S) m (.setTtl v.val) m' ∧
+        Rel bytes s' m'
+      else s' = s := by
+  unfold engine.Ip.set_ttl
+  by_cases inRange : 0 < v.val ∧ v.val ≤ 255
+  · have pos : v > 0#u32 := (UScalar.lt_equiv _ _).mpr (by simpa using inRange.1)
+    have small : v ≤ 255#u32 := (UScalar.le_equiv _ _).mpr (by simpa using inRange.2)
+    obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.cast_inBounds_spec .U8 v (by scalar_tac))
+    simp only [pos, small, ↓reduceIte, hc, bind_ok]
+    refine ⟨true, _, rfl, rfl, ?_⟩
+    simp only [↓reduceIte]
+    refine ⟨{ m with ttl := v.val }, .accept (.setTtl m v.val inRange) ?_, ?_⟩
+    · have := rel.room
+      rw [show (conf s.config S).stateBudget = s.config.state_budget.val from rfl]
+      have hs := rel.storage
+      simp only [IpSpec.Machine.storage] at hs ⊢
+      omega
+    · exact
+        { now := rel.now, ttl := by simp [hcv], hopLimit := rel.hopLimit
+          errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
+          received := rel.received, transmitted := rel.transmitted, icmp := rel.icmp
+          delivered := rel.delivered, slots := rel.slots, recent := rel.recent
+          sent := rel.sent, paths := rel.paths, routes := rel.routes, failed := rel.failed
+          controls := rel.controls, errors := rel.errors, storage := rel.storage
+          room := rel.room }
+  · have refused : ¬ (v > 0#u32 ∧ v ≤ 255#u32) := by
+      intro h
+      exact inRange ⟨(UScalar.lt_equiv _ _).mp h.1, (UScalar.le_equiv _ _).mp h.2⟩
+    obtain ⟨r, s', e, cfg, out⟩ := emit_refused bytes inst s m rel v
+    have conclude : ∃ r s', engine.Ip.emit inst s (.RefusedSetting v) = ok (r, s') ∧
+        s'.config = s.config ∧
+        if r = true then ∃ m', IpSpec.Admitted (conf s.config S) m (.setTtl v.val) m' ∧
+          Rel bytes s' m'
+        else s' = s := by
+      refine ⟨r, s', e, cfg, ?_⟩
+      cases r with
+      | false => simpa using out
+      | true =>
+        simp only [↓reduceIte] at out ⊢
+        exact ⟨_, .accept (.setTtlRefused m v.val inRange) out.1, out.2⟩
+    by_cases h1 : v > 0#u32
+    · have h2 : ¬ v ≤ 255#u32 := fun h2 => refused ⟨h1, h2⟩
+      simp only [h1, h2, ↓reduceIte]
+      exact conclude
+    · simp only [h1, ↓reduceIte]
+      exact conclude
+
+/-- RFC 1122 3.2.1.7 and RFC 8200 3: the translated `set_hop_limit` refines
+`Message.setHopLimit`. -/
+theorem set_hop_limit_refines {B : Type} {Q S F H : Usize} (bytes : B → List U8)
+    (inst : reassembly.Buffer B) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
+    (rel : Rel bytes s m) (v : U32) :
+    ∃ r s', engine.Ip.set_hop_limit inst s v = ok (r, s') ∧ s'.config = s.config ∧
+      if r = true then ∃ m', IpSpec.Admitted (conf s.config S) m (.setHopLimit v.val) m' ∧
+        Rel bytes s' m'
+      else s' = s := by
+  unfold engine.Ip.set_hop_limit
+  by_cases inRange : v.val ≤ 255
+  · have small : v ≤ 255#u32 := (UScalar.le_equiv _ _).mpr (by simpa using inRange)
+    obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.cast_inBounds_spec .U8 v (by scalar_tac))
+    simp only [small, ↓reduceIte, hc, bind_ok]
+    refine ⟨true, _, rfl, rfl, ?_⟩
+    simp only [↓reduceIte]
+    refine ⟨{ m with hopLimit := v.val }, .accept (.setHopLimit m v.val inRange) ?_, ?_⟩
+    · have := rel.room
+      rw [show (conf s.config S).stateBudget = s.config.state_budget.val from rfl]
+      have hs := rel.storage
+      simp only [IpSpec.Machine.storage] at hs ⊢
+      omega
+    · exact
+        { now := rel.now, ttl := rel.ttl, hopLimit := by simp [hcv]
+          errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
+          received := rel.received, transmitted := rel.transmitted, icmp := rel.icmp
+          delivered := rel.delivered, slots := rel.slots, recent := rel.recent
+          sent := rel.sent, paths := rel.paths, routes := rel.routes, failed := rel.failed
+          controls := rel.controls, errors := rel.errors, storage := rel.storage
+          room := rel.room }
+  · have big : ¬ v ≤ 255#u32 := fun h => inRange ((UScalar.le_equiv _ _).mp h)
+    simp only [big, ↓reduceIte]
+    obtain ⟨r, s', e, cfg, out⟩ := emit_refused bytes inst s m rel v
+    refine ⟨r, s', e, cfg, ?_⟩
+    cases r with
+    | false => simpa using out
+    | true =>
+      simp only [↓reduceIte] at out ⊢
+      exact ⟨_, .accept (.setHopLimitRefused m v.val (by omega)) out.1, out.2⟩
+
+end IpRust

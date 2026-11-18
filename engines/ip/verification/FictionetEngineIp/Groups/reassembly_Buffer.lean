@@ -56,12 +56,11 @@ def engine.Ip.new
   let b ← config.valid host S
   if b
   then
-    let i ← engine.TIME_LIMIT
-    if now >= i
+    if now >= engine.TIME_LIMIT
     then ok none
     else
-      let i1 ← lift (UScalar.cast .U64 host.error_burst)
-      let credit ← i1 * 1000#u64
+      let i ← lift (UScalar.cast .U64 host.error_burst)
+      let credit ← i * 1000#u64
       let q ← fictionet_core.queue.Queue.new (engine.Output B) Q
       let q1 ← fictionet_core.queue.Queue.new (engine.Frame B) Q
       let f ← types.Fifo.new (engine.IcmpOutgoing B) Q
