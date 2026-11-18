@@ -1,58 +1,58 @@
-# engine-ssh handoff (2026-11-18, end of round 13; "round 5" of the 2026-11-18 chain)
+# engine-ssh handoff (2026-11-18, end of round 14; "round 6" of the 2026-11-18 chain)
 
 Branch rebuild/engine-ssh. Work follows crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable,
 2026-11-18) in its order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch
 of the same name (2026-11-15) is kept as rebuild/engine-ssh-20261115.
 
-## Done in round 13
-- c7498f7dc0: merged main 64c137f81d (51 commits; round 12's handoff wrongly said it was
-  already merged). Clean merge, nothing under engines/ssh, protocols/ssh or specs/endtoend
-  changed. main's new specs/tracecheck SshTrace (imports the protocol spec) builds on this
-  branch, including the narrowed `dhValueOk`. channelLimit: still one definition
-  (`Config.channelLimit`, check5's, with this lane's `channelRoom` and `TableBounds`).
-- bc4b4f6830, Fable check finding 2 (draws stated over counter moves, not reads):
-  `receiveDh_draw` now has three cases: no exponent read (the result is the same under every
-  exponent source, `withExponent`), read then disconnect on an f outside 1 < f < p-1 (result
-  closed), or read with the counter moved and the reply queued. `localRequest_noX11`: a
-  non-X11 request reads no cookie. `closed_no_draw`, `transition_closed`, `run_closed_stays`:
-  a closed state stays closed and no step from it moves the counter. `MayDraw s t` (counter
-  moved, or a live connection closed); `run_draws_increase` and `draws_distinct` now quantify
-  over `MayDraw` steps (the old hypothesis is its left case), so a closing draw is followed
-  by no draw. The dead-branch option (prove f in range) needs primality of the group primes,
-  so the second fix of the finding was taken.
-- 462b7f51ba, Fable check finding 1 (no run met full_wait_ends' hypotheses together):
-  SshSatisfiable/ReadRun.lean, a run through s37, "world" arriving on the full channel (u1,
-  `process` waits), a read of "hello" (u2), `process` buffering "world" (u3), a read of
-  "world" (u4), seven notice drains, a local disconnect 11, then transport drains.
-  `read_wait_witness`: ConformingRun, NoticesDrain, bufferFull true at index 38 with no
-  process step, the read there taken (not refused), and at index 39 bufferFull false while
-  the connection is open. `read_wait_ends` applies `full_wait_ends` to it. In Schedule.lean,
-  `Executed` requires an observation other than `.refused`, and `mandatory_work_executed` and
-  `session_contracts` include `Executed (.read 0)` (index 37).
-- 5a64fd5ab0, 528f34b6b9, correction 6: `preamble_refines` (SshRefines/Preamble.lean).
-  PreambleScan.lean (no translation import): `lead` (RFC 3629's table by lead byte), `scan`
-  (the Rust loop over the spec's bytes), `scan_eq` (scan = validUtf8 && no LF && no CR).
-  Preamble.lean: `utf8_tail_spec`, `utf8_lead_spec` (the translated utf8_lead is a duplicated
-  if-tree too large for `split`/`simp`; each row follows its path with ite_eq_left/right),
-  `preamble_ok_loop_spec` (strong induction on the bytes left), `starts_ssh_spec`,
-  `preamble_ok_spec`, `preamble_premises` (through `Utf8.validUtf8_iff_fromUTF8`),
-  `preamble_refines` (hypotheses valid, Rel, Laws).
+## Done in round 14
+Main did not move (64c137f81d, already merged). No Rust change this round.
+- 330d400a9a, Fable check of round 13 (three findings):
+  1. `run_draws_increase` has its old statement again (a step that moved the counter reads
+     below every later counter; no hypothesis on the later step). The closed case is its own
+     theorem, `run_closing_last` (a step that closed a live connection is followed by no
+     `MayDraw` step). `draws_distinct` follows from the two.
+  2. `step_draws`: every `EngineStep` is `MayDraw` (moved the counter, or closed a live
+     connection) or is the same step under every other source of cookies, exponents and fake
+     X11 cookies (`withDraws`). `transition_draws`: the same for `Transition`; a refusal is
+     kept apart (state unchanged, no draw consumed; whether an X11 request fits can depend on
+     its fake cookie's length) and the replaced sources must be valid. Function level:
+     `DrawsAt` for receiveDh, receiveKexinit, receive, sentEffects, both flushes, tick and
+     transmitted. `receiveDh_draw`'s first case and `localRequest_noX11` state independence
+     from all three sources (`NoDraw`). The live premise of the closing case comes from the
+     step guards (every drawing step requires `s.closed = false`), not from `receiveDh`,
+     which does not check it.
+  3. `ReadRun.idle_not_conforming`: the read run up to `u1` (index 38: buffer full, read of
+     channel 0 enabled, notice room checked at `u1`), then only transport drains. It is a
+     `Run` and not a `ConformingRun`, so the fairness clause rejects the run that never reads.
+- 5f4f1b23fc, 79e232bf13, correction 4 (the configuration's world), SshRefines/World.lean:
+  `Octets` (byte lists that fit in memory) with `octetsBytes` (no `take`); `worldOf c`, every
+  World method the configuration function its doc comment names (no fixed values);
+  `accountsOf` over `Store := Bytes → Option Account` (set_password = RFC 4252 section 8's
+  update); `modelOf c`; `Supported c` (identification, offers, payload limit: the machine
+  limits of decision 1 for configuration constants). `Laws` (Steps.lean) now takes the
+  accounts instance and has one field per World, Accounts and Bytes method; `groupPrime`,
+  `exponent` and `field` are defined there once. A method that returns a byte string the
+  configuration computes from its arguments states it under `Fits` (fits in memory).
+  `laws_worldOf c valid supported` proves all fields. Run.lean and TickRun.lean run on
+  `worldOf config`; `config_supported` proves the example configuration supported.
+  run_example, refusal_example, tick_example build.
 
 ## Fable check findings (2026-11-18)
 Round 12's list:
 1. ConformingRun weakening: fixed, 3291eb5d5b.
 2. `draw_indices_distinct` vacuous: fixed, 3291eb5d5b.
 3. `tick_example`: fixed for the timeout branch, 6a2ec9827f. OPEN: the rekey-due tick needs a
-   run with send keys; it waits for `flushTransport_refines` (brief step 4) and correction 4.
-4. Witness runs take no peer input: OPEN, placed after correction 4 (the brief requires
-   witness runs from `worldOf config`; `Run.worldInst` returns junk for hash, dh_public,
-   dh_in_range, material). Extend `run_example` after identify with PeerIdentification,
-   SendGeneric (.Ignore) and Rekey, o₂ as `.transport (some (.identification ...))`, o₄ as the
-   DISCONNECT 11 packet. `transmitted` and `banner` witnesses need `flushTransport` (step 4) or
-   a directly built related state with `Rel`.
-Round 13's list (check of e9be7824e5..904c1100cd):
-1. full_wait_ends hypotheses never met together: fixed, 462b7f51ba (above).
-2. draws_distinct about counter moves: fixed, bc4b4f6830 (above).
+   run with send keys; brief step 4 (`flushTransport_refines`) closes it.
+4. Witness runs take no peer input: OPEN. The runs are now on `worldOf config` (correction 4
+   done), so the remaining blocker is the receive and flush proofs. Extend `run_example` after
+   identify with PeerIdentification, SendGeneric (.Ignore) and Rekey, o₂ as
+   `.transport (some (.identification ...))`, o₄ as the DISCONNECT 11 packet; `transmitted`
+   and `banner` witnesses need `flushTransport` (brief step 4) or a directly built related
+   state with `Rel`.
+Round 13's list: 1 and 2 fixed (462b7f51ba, bc4b4f6830).
+Round 14's list (check of the round 13 range): 1, 2 and 3 fixed, 330d400a9a (above). The
+pattern of finding 3 also holds for `Schedule.conforming_session`; `idle_not_conforming` is
+the negative counterpart for the fairness clause both rely on.
 
 ## Verdicts on review findings
 - SSH-1, SSH-2, SSH-3 (Astra): confirmed and fixed in round 6 (e9e8bbf7a7); round 7 narrowed
@@ -66,7 +66,7 @@ Round 13's list (check of e9be7824e5..904c1100cd):
   prove progress with room for one record and after a rekey). RFC 4254 erratum 3878 (window
   debit including the 4-byte length) waits on the owner: protocol spec or an Observed layer.
 - SSH-D2: confirmed and fixed, 483265b8e7. The witness world's always-true `dh_in_range`
-  goes with correction 4.
+  is gone: `worldOf c` computes 1 < x < p - 1 and `Laws.dhInRange` states it (79e232bf13).
 - SSH-D3: confirmed and already fixed (0ff2bd9bb3; sequence numbers are UInt32/u32 modulo
   2^32 across rekeys).
 - SSH-S1 (speed review: prove the channel slot contract before command bodies): confirmed as
@@ -75,25 +75,22 @@ Round 13's list (check of e9be7824e5..904c1100cd):
 - SSH-S2 (one command wrapper, one split lemma): confirmed; `command_returns` exists
   (SshRefines/Returns.lean). `command_refines` is brief step 2; the split lemma belongs to
   decision 7 option B in the flushService step.
-- SSH-S3 (state the world laws, close preamble separately): preamble done this round;
-  the world laws are correction 4, next.
-- Lints: rebuild/lints is not in main (checked with merge-base); nothing to do yet.
+- SSH-S3 (state the world laws, close preamble separately): done. Preamble in round 13;
+  the world laws in round 14 (5f4f1b23fc, 79e232bf13).
+- Lints: rebuild/lints is not in main (merge-base checked again in round 14); nothing to do yet.
+- channelLimit reconciliation (check5): one definition, `Config.channelLimit`, with this
+  lane's `channelRoom` and `TableBounds` (done in round 13's merge; unchanged).
+- Every finding in reviews-62b/findings/rebuild-engine-ssh.md has a verdict above; round 14
+  re-read the file and found none new.
 
-## Checks at 528f34b6b9
-- cargo test, clippy -D warnings, fmt, `cargo xtask aeneas --check` (up to date): pass.
-- `lake build --wfail` of the whole package: 4312 jobs, pass. specs/endtoend SshEndAll and
-  specs/tracecheck SshTrace: pass. `#print axioms` of `preamble_refines`,
-  `preamble_ok_loop_spec`, `utf8_lead_spec`, `draws_distinct`, `run_draws_increase`,
-  `closed_no_draw`, `read_wait_witness`, `read_wait_ends`, `conforming_read`: propext,
-  Classical.choice, Quot.sound only.
-- Gate (gate.sh, local, private Aeneas): FAILED twice in infrastructure, before building
-  anything: "engines/ssh/verification: verification infrastructure: Lake did not complete
-  its protocol; Lake failed" in the gate's own Lake workspace
-  (engine-ssh-target/lake-workspaces/e05d9acda1ebe5dc), right after "mathlib: running
-  post-update hooks". Records verify-runs/1795038619038482486.json and
-  1795038748357243107.json (this worktree). It passed at 483265b8e7, before the merge of
-  main, so the cause is the gate setup that came with main, not this package; not repaired
-  here (the shared library is read-only). Report to the coordinator; rerun once fixed.
+
+## Checks at 79e232bf13
+- No Rust change this round; `cargo xtask aeneas --check`: see the round report.
+- `lake build --wfail` of the whole package: 4314 jobs, pass. specs/endtoend SshEndAll: 7588
+  jobs, pass. `#print axioms` of `step_draws`, `transition_draws`, `run_draws_increase`,
+  `run_closing_last`, `draws_distinct`, `idle_not_conforming`, `laws_worldOf`, `run_example`,
+  `refusal_example`, `tick_example`: propext, Classical.choice, Quot.sound only.
+- Gate: see the round report (round 13's gate failed in Lake startup before building).
 
 ## Spec inputs (33)
 - Rust and a two-sided step theorem (14): identify, preamble, peerIdentification,
@@ -105,33 +102,12 @@ Round 13's list (check of e9be7824e5..904c1100cd):
 - Neither: none.
 
 ## Next, in the brief's order
-1. Correction 4, in one commit before any fork:
-   - `Octets := { l : Ssh.Bytes // l.length ≤ Usize.max }` as the byte type, with a
-     `world.Bytes Octets` instance whose `as_ref` maps without `take`; `modelOf c` reads
-     bytes as `.val`, numbers as Int, materials as `SshSpec.Material`, accounts through
-     `c.accounts` (replaces `Run.model`'s `take Usize.max`).
-   - `worldOf c : world.World Unit Octets Int SshSpec.Material`, every method the
-     configuration's function: identification/ident_valid/ident_body/offer/cookie/host_key/
-     change_prompt/fake_x11_cookie as now; `kex_payload` = `c.codec` encoding of the KEXINIT;
-     `dh_public g draw` = `c.crypto.modPow 2 (c.crypto.exponent c.connection draw q) p`;
-     `dh_shared g draw e` = `c.crypto.modPow e (exponent ...) p`; `dh_in_range g x` =
-     `1 < x < p - 1` (RFC 8268 section 4); `hash` = `c.crypto.sha1` of the fields;
-     `sign`/`verify` = `c.crypto.sign`/`verify`; `material` = `deriveMaterial c.crypto`;
-     `negotiated` = the material's negotiated record; the policy methods (service_available,
-     plans, normalize_*, password_*, hostbased_*, host_*, auth_algorithm,
-     transport_service_permitted, supported_channel, authorize_*, environment_allowed,
-     privileges_dropped, signals_supported, authorize_forward, listener_matches,
-     port_available) = the same-named `Config` fields; send_valid/encoded_size/
-     send_payload_limit/bound_port_data/parse_bound_port = `c.codec`.
-   - `accountsOf c : world.Accounts` over `c.accounts` (known, expired, privileged,
-     password_is, key_authorized, set_password).
-   - `Laws` (Steps.lean:22) gains one field per remaining method, each "returns ok and the
-     model reads the configuration's function of the modeled arguments" (for example
-     `hash : ∀ fs, ∃ b, wi.hash w fs = ok b ∧ m.bytes b = c.crypto.sha1 (fs.map (field m))`,
-     `dhInRange : ∀ g x, wi.dh_in_range w g x = ok (decide (1 < x ∧ x < p g - 1))`), and
-     `laws_worldOf c valid` proves all of them. Re-point `Run.lean`'s witness runs and
-     `TickRun.lean` at `worldOf config`; check every existing `*_refines` still builds.
-   - Then round 12's Fable finding 4 witness runs on `worldOf config`.
+1. Correction 4 leftovers: the Fable round 12 finding 4 witness runs (they need receive and
+   flushTransport, so they land with steps 4 and 5). `Fits` premises of `Laws` are
+   discharged in the step proofs from the values at hand (the hash is 20 octets by
+   `Config.Valid`; a host key, signature or KEXINIT payload needs a machine-limit run
+   hypothesis of decision 1, stated once beside `TickFits`/`ReportFits`/`DrawFits`, or a
+   `Supported` field when it is a configuration constant).
 2. Shared layer (brief step 2): Slab/Ring/Ordered specs (`get`, `get_mut` with write-back,
    `insert`, `remove`, `key_at`, `position`, `front`, `front_mut`, `push_front`, Ordered
    `push/get/get_mut/remove`), `find_channel_spec`, `put_channel_view` (two forms),
