@@ -13,6 +13,7 @@ members = [
     "engines/modbus",
     "engines/http1",
     "engines/tcp-shape",
+    "engines/tls-shape",
 ]
 resolver = "3"
 
