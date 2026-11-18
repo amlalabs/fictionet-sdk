@@ -246,4 +246,12 @@ theorem read_int_spec (L : decoder.Limits) (hL : Valid L) (u : Qpack.IntUse) (bl
           simp only [octs, List.length_map, List.length_drop] at shorter
           omega
 
+
+/-- A `usize` fits 64 bits on every platform Aeneas models. -/
+theorem usize_lt (x : Usize) : x.val < 2 ^ 64 := by
+  have := x.hBounds
+  have : 2 ^ UScalarTy.Usize.numBits ≤ 2 ^ 64 := by
+    cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *]
+  omega
+
 end QpackRefines
