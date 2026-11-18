@@ -1630,7 +1630,8 @@ theorem tcMsg_classify (d : Nat) : classify modelConfig 0 (pendingSent d) tcMsg 
 
 theorem tc_state (d : Nat) :
     retryTcp (recordRtt (afterDrain d) (pendingSent d) queryRoute) (pendingSent d) upstream = afterTc := by
-  simp [retryTcp, recordRtt, clearQueries, afterDrain_eq, afterTc, pendingTc, pendingSent, queryRoute,
+  simp [retryTcp, recordRtt, Admission.eraseKey, clearQueries, afterDrain_eq, afterTc, pendingTc,
+    pendingSent, queryRoute,
     sentAttempt]
 
 /-- A reply that matches exactly one lookup, and that `classify` sends to

@@ -161,7 +161,7 @@ theorem deliveries4_dispatch {cfg : Config} {s after : Machine} {header payload 
     · exact old d prior family
     · subst same
       exact accepted known
-  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put, report_delivered] using old
+  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put_eq, report_delivered] using old
 
 theorem deliveries4_receive {cfg : Config} (valid : cfg.Valid) {s after : Machine}
     {p : Bytes} {b : LinkCast} (step : Receive4 cfg s p b after)
@@ -189,7 +189,7 @@ theorem deliveries4_receive {cfg : Config} (valid : cfg.Valid) {s after : Machin
     rw [proto] at known
     exact ⟨tp.2, .unicast, invoking, wf0, addressed_same_key4 cfg p tp.2 b addressed key0,
       clean0, initial, known⟩
-  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put, report_delivered] using old
+  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put_eq, report_delivered] using old
 
 theorem reports4_receive6 {cfg : Config} {s after : Machine} {p : Bytes}
     {limit nh position field : Nat} {first lm fragmented : Bool}
@@ -218,9 +218,9 @@ theorem deliveries4_receive6 {cfg : Config} {s after : Machine} {p : Bytes}
       rcases member with prior | same
       · exact old d prior family
       · subst same; cases family
-    | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put, report_delivered] using old
+    | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put_eq, report_delivered] using old
   | atomic | finish => rename_i ih; exact ih old
-  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put, report_delivered] using old
+  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put_eq, report_delivered] using old
 
 def ErrorMessage4 : Icmp4Message → Prop
   | .destinationUnreachable .. | .sourceQuench .. | .redirect .. | .timeExceeded .. |
@@ -348,8 +348,8 @@ theorem receive4_outgoing {cfg : Config} {s after : Machine} {p : Bytes} {b : Li
     rename_i middle wf clean whole flush addressed dispatch
     rw [dispatch4_outgoing dispatch]
     rcases flush with same | ⟨_, same⟩ <;> subst same <;> rfl
-  | finish => rename_i dispatch; simpa only [Machine.put] using dispatch4_outgoing dispatch
-  | _ => simp only [Machine.drop, Machine.put, report_icmpTransmitted]
+  | finish => rename_i dispatch; simpa only [Machine.put_eq] using dispatch4_outgoing dispatch
+  | _ => simp only [Machine.drop, Machine.put_eq, report_icmpTransmitted]
 
 theorem receive6_outgoing {cfg : Config} {s after : Machine} {p : Bytes}
     {limit nh position field : Nat} {first lm fragmented : Bool}
@@ -358,13 +358,13 @@ theorem receive6_outgoing {cfg : Config} {s after : Machine} {p : Bytes}
   induction step with
   | upper => rename_i dispatch; exact dispatch6_outgoing dispatch
   | atomic | finish => rename_i ih; exact ih
-  | _ => simp only [Machine.drop, Machine.put, report_icmpTransmitted]
+  | _ => simp only [Machine.drop, Machine.put_eq, report_icmpTransmitted]
 
 theorem reports4_tick {cfg : Config} {s : Machine} (hist : Key → List (Nat × Bytes))
     (held : Reassembly4.Inv s hist) (old : Reports4 cfg s) (now : Nat) :
     Reports4 cfg (s.tick cfg now) := by
   intro report member family
-  simp only [Machine.tick, List.mem_append] at member
+  simp only [Machine.tick_eq, List.mem_append] at member
   rcases member with prior | new
   · exact old report prior family
   · obtain ⟨e, among, made⟩ := List.mem_filterMap.mp new

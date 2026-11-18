@@ -117,7 +117,7 @@ theorem sent_within (limit : Nat) (c : Connection) (opaqueData : Nat)
       Histories.ClosedSnapshot] using Histories.ping_sent_bounded c opaqueData limit h.bounded streams
   · have lengths : c.pingClosed.length = c.pings.length := by
       simpa using congrArg List.length h.aligned
-    simp [Recent, List.map_drop, h.aligned, lengths]
+    simp [Recent, Admission.keepRecent, List.map_drop, h.aligned, lengths]
 
 theorem acknowledged_within (limit : Nat) (c : Connection) (opaqueData : Nat)
     (rows : Records Stream) (h : Within limit c) (present : opaqueData ∈ c.pings) :
