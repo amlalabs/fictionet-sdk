@@ -20,7 +20,7 @@ package tcpSpec where
     `TcpEngineSpec.Progress, `TcpEngineSpec.Clock, `TcpEngineSpec.Extension,
     `TcpEngineSpec.ByteStream, `TcpEngineSpec.OwnedReceive, `TcpEngineSpec.Timers,
     `TcpEngineSpec.Window, `TcpEngineSpec.Invariant, `TcpEngineSpec.Machine,
-    `TcpEngineSpec.Room]
+    `TcpEngineSpec.Room, `TcpEngineSpec.Shell]
 
 -- The earlier local retain, proved equal to the shared first-copy-wins retain
 -- it now uses, and drain's stop proved to be the shared run scan. Nothing
