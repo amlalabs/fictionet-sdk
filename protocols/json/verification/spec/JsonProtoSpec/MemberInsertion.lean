@@ -1,7 +1,7 @@
 module
 
 public import JsonProtoSpec.MemberSearch
-public import JsonProtoSpec.ValueProgress
+public import JsonProtoSpec.ParserProgress
 import all JsonProtoSpec.Interface
 
 @[expose] public section
@@ -149,12 +149,12 @@ theorem child_predecessor_split {capacity : Usize} {input : Slice U8}
 
 /-- A successful object prefix supplies the name derivation used by member
 comparison. Its span records the opening and closing quote boundaries. -/
-theorem child_prefix_name {input : Slice U8} {parent : Node} {position start : Usize}
+theorem child_prefix_read {input : Slice U8} {parent : Node} {position start : Usize}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {span : Span}
     (object : parent.kind = .Object)
     (accepted : parse.child_prefix input parent position limits mode = ok (.Ok (start, span))) :
     span.start = position ∧ parse.string input position limits mode = ok (.Ok span.end) ∧
-      parent.members ≠ limits.object_members_max := by
+      parent.members ≠ limits.object_members_max ∧ span.end.val < start.val := by
   simp only [parse.child_prefix, object, bind_ok, ↓reduceIte] at accepted
   split at accepted
   · simp at accepted
@@ -166,6 +166,7 @@ theorem child_prefix_name {input : Slice U8} {parent : Node} {position start : U
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at tail
   | Ok ending =>
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at tail
+    have consumed := (colon_prefix_progress (span := ⟨position, ending⟩) (string_progress read).2.1 tail).1
     obtain ⟨skipped, _, tail⟩ := (bind_returns _ _ _).mp tail
     cases skipped with
     | Err _ =>
@@ -185,6 +186,15 @@ theorem child_prefix_name {input : Slice U8} {parent : Node} {position start : U
         have same : ({ start := position, «end» := ending } : Span) = span :=
           congrArg Prod.snd (core.result.Result.Ok.inj (ok_injective tail))
         subst span
-        exact ⟨rfl, read, notFull⟩
+        exact ⟨rfl, read, notFull, consumed⟩
+
+theorem child_prefix_name {input : Slice U8} {parent : Node} {position start : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {span : Span}
+    (object : parent.kind = .Object)
+    (accepted : parse.child_prefix input parent position limits mode = ok (.Ok (start, span))) :
+    span.start = position ∧ parse.string input position limits mode = ok (.Ok span.end) ∧
+      parent.members ≠ limits.object_members_max :=
+  let read := child_prefix_read object accepted
+  ⟨read.1, read.2.1, read.2.2.1⟩
 
 end JsonProtoSpec.Runtime
