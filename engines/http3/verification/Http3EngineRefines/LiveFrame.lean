@@ -55,21 +55,38 @@ theorem frame_none_row {w : Nat} {v : Http3Engine.Frame} {d x rp : Bool} {rv : f
     Prepared c s a (.frame w v d x rp) none :=
   frame_none (fun r hr => by rw [hs] at hr; cases hr; exact hn)
 
-/-- Both sides of `prepare_live` for a frame the Rust names. -/
+/-- Both sides of `prepare_live` for a frame the Rust names. Every plan it
+prepares steps to the spec's `receiveFrame`. -/
 theorem live_frame (h : Rel c s a) (closed : a.closed = false) (w : U64)
     (f : fictionet_engine_http3.PeerFrame) (d : Bool) {v : Http3Engine.Frame} {x rp : Bool}
     (hf : FrameRel f v) (ready : Http3Engine.InputReady c a (.frame w.val v d x rp)) :
-    ∃ o, Http3.prepare_live s (.Frame w f d) = ok o ∧ Prepared c s a (.frame w.val v d x rp) o := by
+    ∃ o, Http3.prepare_live s (.Frame w f d) = ok o ∧ Prepared c s a (.frame w.val v d x rp) o ∧
+      ∀ p, o = some p →
+        PreparedTo c s a (.frame w.val v d x rp) p (Http3Engine.receiveFrame c a w.val v d x rp) := by
+  have lift : ∀ (q : Result (fictionet_engine_http3.Transition × fictionet_engine_http3.Charge)),
+      (∃ p, q = ok p ∧
+        PreparedTo c s a (.frame w.val v d x rp) p (Http3Engine.receiveFrame c a w.val v d x rp)) →
+      ∃ o, (do let p ← q; ok (some p)) = ok o ∧ Prepared c s a (.frame w.val v d x rp) o ∧
+        ∀ p, o = some p →
+          PreparedTo c s a (.frame w.val v d x rp) p (Http3Engine.receiveFrame c a w.val v d x rp) := by
+    rintro q ⟨p, rfl, hp⟩
+    exact ⟨some p, by simp only [bind_ok], hp.prepared, fun _ e => by cases e; exact hp⟩
+  have none_ : Prepared c s a (.frame w.val v d x rp) none →
+      ∃ o, (ok none : Result (Option (fictionet_engine_http3.Transition × fictionet_engine_http3.Charge))) = ok o ∧
+        Prepared c s a (.frame w.val v d x rp) o ∧ ∀ p, o = some p →
+          PreparedTo c s a (.frame w.val v d x rp) p (Http3Engine.receiveFrame c a w.val v d x rp) :=
+    fun hn => ⟨none, rfl, hn, fun _ e => by cases e⟩
   obtain ⟨rs, o, hrs, hids, hnd, hst, ho, hm⟩ := find_row h.toCore w
   simp only [Http3.prepare_live, Http3.prepare_frame, ho, bind_ok]
   cases o with
-  | none => exact ⟨none, rfl, frame_none (fun r hr => by rw [hm.1] at hr; cases hr)⟩
+  | none => exact none_ (frame_none (fun r hr => by rw [hm.1] at hr; cases hr))
   | some k =>
   obtain ⟨hk, hw, hs⟩ := hm
   simp only [Http3Rows.get_spec _ s.rows rs hrs k hk, frame_fits_rel hf, bind_ok, Bool.and_true]
   cases hro : rs[k.val].2.receiving_open with
   | false =>
-    refine ⟨none, by simp, frame_none_row hs fun src => ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    refine none_ (frame_none_row hs fun src => ?_)
     have := src.1
     simp [row, hro] at this
   | true =>
@@ -84,13 +101,9 @@ theorem live_frame (h : Rel c s a) (closed : a.closed = false) (w : U64)
     have he := receive_control (c := c) d x rp hf hs ho' hc
     have err : ∀ E, Http3Engine.controlFrame c a w.val (row rs[k.val].2) v d =
         Http3Engine.connectionError a (error E) →
-        ∃ p, Http3.error s E = ok p ∧ Prepared c s a (.frame w.val v d x rp) (some p) :=
+        ∃ p, Http3.error s E = ok p ∧
+          PreparedTo c s a (.frame w.val v d x rp) p (Http3Engine.receiveFrame c a w.val v d x rp) :=
       fun E e => frame_error h closed ready hf hs source E (he.trans e)
-    have lift : ∀ (q : Result (fictionet_engine_http3.Transition × fictionet_engine_http3.Charge)),
-        (∃ p, q = ok p ∧ Prepared c s a (.frame w.val v d x rp) (some p)) →
-        ∃ o, (do let p ← q; ok (some p)) = ok o ∧ Prepared c s a (.frame w.val v d x rp) o := by
-      rintro q ⟨p, rfl, hp⟩
-      exact ⟨some p, by simp only [bind_ok], hp⟩
     apply lift
     unfold Http3.control_frame
     cases hseen : rs[k.val].2.settings_seen with
@@ -136,17 +149,15 @@ theorem live_frame (h : Rel c s a) (closed : a.closed = false) (w : U64)
       have source : Http3Engine.FramedSource (row rs[k.val].2) := ⟨ho', Or.inr (Or.inl hq)⟩
       have he := receive_request (c := c) d x rp hf hs ho' hq
       have err : ∀ E, Http3Engine.receiveFrame c a w.val v d x rp = Http3Engine.connectionError a (error E) →
-          ∃ o, (do let p ← Http3.error s E; ok (some p)) = ok o ∧
-            Prepared c s a (.frame w.val v d x rp) o := by
-        intro E e
-        obtain ⟨p, hp, hpre⟩ := frame_error h closed ready hf hs source E e
-        exact ⟨some p, by simp only [hp, bind_ok], hpre⟩
+          ∃ p, Http3.error s E = ok p ∧
+            PreparedTo c s a (.frame w.val v d x rp) p (Http3Engine.receiveFrame c a w.val v d x rp) :=
+        fun E e => frame_error h closed ready hf hs source E e
+      apply lift
       unfold Http3.request_frame
       cases f with
       | Unknown kind length =>
-        obtain ⟨p, hp, hpre⟩ := unknown_prepared h closed ready hf hs source fun bytes hb => by
+        exact unknown_prepared h closed ready hf hs source fun bytes hb => by
           subst hb; rw [he]
-        exact ⟨some p, by simp only [hp, bind_ok], hpre⟩
       | Settings sf =>
         obtain ⟨ss, rfl, _⟩ := id hf
         exact err _ (by rw [he]; rfl)
@@ -160,7 +171,7 @@ theorem live_frame (h : Rel c s a) (closed : a.closed = false) (w : U64)
         obtain ⟨rfl, _⟩ := id hf
         exact err _ (by rw [he]; rfl)
     · simp only [hq, decide_false, Bool.false_eq_true, ↓reduceIte]
-      refine ⟨none, rfl, frame_none_row hs fun src => ?_⟩
+      refine none_ (frame_none_row hs fun src => ?_)
       rcases src.2 with h1 | h1 | ⟨p, h1⟩
       · exact hc (by simpa [row] using h1)
       · exact hq (by simpa [row] using h1)

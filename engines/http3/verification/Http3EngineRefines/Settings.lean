@@ -51,10 +51,10 @@ theorem settings_prepared {w : Nat} {r : Http3Engine.Stream} {sf : fictionet_eng
     (hids : a.streamIds = rs.map (·.1.val)) (hst : ∀ id, a.streams id = lookup rs id)
     (k : Usize) (hk : k.val < rs.length) (hw : rs[k.val].1.val = w) (hr : r = row rs[k.val].2)
     (hctl : rs[k.val].2.kind = .Control) (seen : r.settingsSeen = false) :
-    ∃ p, Http3.first_settings s k rs[k.val].2 sf d = ok p ∧ Prepared c s a (.frame w v d x rp) (some p) := by
+    ∃ p, Http3.first_settings s k rs[k.val].2 sf d = ok p ∧ PreparedTo c s a (.frame w v d x rp) p (Http3Engine.receiveFrame c a w v d x rp) := by
   have cstep := frame_step (c := c) d x rp hf found source
   obtain ⟨ss, rfl, hv, _, hval, hres, hdis⟩ := hf
-  rw [he] at cstep
+  rw [he] at cstep ⊢
   have wf := settings_wellFormed hv hres
   have hfresh : Http3Engine.settingsValues ss = settings sf.values := hval.symm
   unfold Http3.first_settings
@@ -72,8 +72,8 @@ theorem settings_prepared {w : Nat} {r : Http3Engine.Stream} {sf : fictionet_eng
       simp only [seen, error]
       rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp)), ite_eq_right_of_eq_false _ _ (eq_false (by simp)),
         ite_eq_left_of_eq_true _ _ (eq_true hbad)]
-    rw [e] at cstep
-    exact error_prepared h closed ready .Settings cstep
+    rw [e] at cstep ⊢
+    exact error_to h closed ready .Settings cstep
   rename_i hc0
   have bad : ¬ (sf.reserved = true ∨ (d = true ∧ sf.distinct = false)) := by simpa using hc0
   have hgood : ¬ (¬ Http3Engine.SettingsWellFormed ss ∨
@@ -96,8 +96,8 @@ theorem settings_prepared {w : Nat} {r : Http3Engine.Stream} {sf : fictionet_eng
       simp only [seen, error]
       rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp)), ite_eq_right_of_eq_false _ _ (eq_false (by simp)),
         ite_eq_right_of_eq_false _ _ (eq_false hgood), ite_eq_left_of_eq_true _ _ (eq_true (by rw [hold, hnew]; exact tbad))]
-    rw [e] at cstep
-    exact error_prepared h closed ready .DecoderStream cstep
+    rw [e] at cstep ⊢
+    exact error_to h closed ready .DecoderStream cstep
   rename_i hc1
   have tgood : ¬ (a.peerSettings.table ≠ 0 ∧ (Http3Engine.settingsValues ss).table ≠ a.peerSettings.table) := by
     rw [hold, hnew]
@@ -123,8 +123,8 @@ theorem settings_prepared {w : Nat} {r : Http3Engine.Stream} {sf : fictionet_eng
       rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp)), ite_eq_right_of_eq_false _ _ (eq_false (by simp)),
         ite_eq_right_of_eq_false _ _ (eq_false hgood), ite_eq_right_of_eq_false _ _ (eq_false tgood),
         ite_eq_left_of_eq_true _ _ (eq_true ebad)]
-    rw [e] at cstep
-    exact error_prepared h closed ready .Settings cstep
+    rw [e] at cstep ⊢
+    exact error_to h closed ready .Settings cstep
   rename_i hc2
   have egood : ¬ (c.role = .client ∧ a.negotiated.earlyAccepted = true ∧
       ¬ Http3Engine.EarlyCompatible (a.negotiated.remembered.getD {}) (Http3Engine.settingsValues ss)) :=
@@ -138,14 +138,14 @@ theorem settings_prepared {w : Nat} {r : Http3Engine.Stream} {sf : fictionet_eng
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp)), ite_eq_right_of_eq_false _ _ (eq_false (by simp)),
       ite_eq_right_of_eq_false _ _ (eq_false hgood), ite_eq_right_of_eq_false _ _ (eq_false tgood),
       ite_eq_right_of_eq_false _ _ (eq_false egood)]
-  rw [e] at cstep
+  rw [e] at cstep ⊢
   have hctlk : kind rs[k.val].2.kind = .control := by rw [hctl]; rfl
   obtain ⟨r', hr', hcore⟩ := set_core h.toCore rs hrs hnd hids hst k hk
     { rs[k.val].2 with settings_seen := true } rfl
     (by intro hq; simp only [hctlk] at hq; cases hq)
     (fun _ => Or.inl hctlk)
   rw [row_seen, ← hr, hw] at hcore
-  refine ⟨_, rfl, some_of h closed ready cstep (Or.inl (by simp [Http3Engine.putStream, closed]))
+  refine ⟨_, rfl, some_to h closed ready cstep (Or.inl (by simp [Http3Engine.putStream, closed]))
     (charge_same h.toCore rfl rfl rfl rfl) fun _ => ⟨{ s with rows := r', peer_settings := sf.values, settings_received := true }, by simp only [Http3.commit, hr', bind_ok], rfl, ?_⟩⟩
   exact { hcore with
     peerSettings := hfresh

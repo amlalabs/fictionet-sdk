@@ -403,4 +403,20 @@ def Prepared {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROW
       (Within ch (capacity s.config) →
         ∃ s', fictionet_engine_http3.Http3.commit s t = ok s' ∧ s'.config = s.config ∧ Rel c s' a')
 
+/-- `Prepared` of a plan, with the spec successor named: the spec steps to
+`a'`, the plan's charge is `a'`'s, and within the capacity `commit` makes
+the step to a state related to `a'`. -/
+def PreparedTo {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)
+    (a : Http3Engine.Connection) (e : Http3Engine.Event)
+    (p : fictionet_engine_http3.Transition × fictionet_engine_http3.Charge) (a' : Http3Engine.Connection) : Prop :=
+  Http3Engine.Step c a e a' ∧ ChargeOf p.2 a' ∧
+    (Within p.2 (capacity s.config) →
+      ∃ s', fictionet_engine_http3.Http3.commit s p.1 = ok s' ∧ s'.config = s.config ∧ Rel c s' a')
+
+theorem PreparedTo.prepared {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER}
+    {a : Http3Engine.Connection} {e : Http3Engine.Event}
+    {p : fictionet_engine_http3.Transition × fictionet_engine_http3.Charge} {a' : Http3Engine.Connection}
+    (h : PreparedTo c s a e p a') : Prepared c s a e (some p) :=
+  ⟨a', h⟩
+
 end Http3EngineRefines

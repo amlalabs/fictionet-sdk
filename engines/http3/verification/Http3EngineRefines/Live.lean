@@ -108,7 +108,8 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | CancelRequest w err => subst he; exact live_cancel_request h closed w err ready
   | Frame w f d =>
     obtain ⟨v, x, rp, hf, rfl⟩ := he
-    exact live_frame h closed w f d hf ready
+    obtain ⟨o, ho, hp, _⟩ := live_frame h closed w f d hf ready
+    exact ⟨o, ho, hp⟩
   | Tick now => subst he; exact live_tick h closed now ready
   | TransportActivity => subst he; exact live_activity h closed ready
   | EarlyOutcome epoch accepted => subst he; exact live_early h closed epoch accepted ready

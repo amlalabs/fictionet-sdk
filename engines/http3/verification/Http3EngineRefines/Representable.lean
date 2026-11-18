@@ -1,12 +1,16 @@
 import Http3EngineRefines.Instance
+import Http3EngineRefines.FrameNamed
 
 /-! # Which spec inputs the Rust `Event` names
 
 `step_representable`: from a related state, every input in the machine
 domain (`InDomain`: a clock reading below 2^64) the spec can step on has a
-Rust event, for the constructors `Covered` lists. The other spec
-constructors have no Rust event yet (frames, field sections, DATA, QPACK
-instructions, application sends, GOAWAY and push). -/
+Rust event, for the constructors `Covered` lists. A frame is covered when
+it carries no field section and no content (SETTINGS, GOAWAY, MAX_PUSH_ID,
+CANCEL_PUSH, unknown and reserved types: `frame_named`). The other spec
+constructors and frames have no Rust event yet (DATA and field-section
+frames, field sections, DATA chunks, QPACK instructions, application sends,
+local GOAWAY and push). -/
 
 open Aeneas Aeneas.Std Result
 open Http3Engine.Interface
@@ -27,6 +31,10 @@ def Covered : Http3Engine.Event → Prop
   | .cancelRequest _ _ | .stopReading _ | .tick _ | .transportActivity
   | .excessive | .keepalive | .idleClose | .abortConnection | .originInvalid
   | .serviceUnavailable | .drain _ _ => True
+  /- A frame with no field section and no content: SETTINGS, GOAWAY,
+  MAX_PUSH_ID, CANCEL_PUSH, and unknown or reserved types. DATA and the
+  field-section frames come with the request receive path (brief 3b). -/
+  | .frame _ v _ _ _ => v.sec = none ∧ ∀ b, v ≠ .data b
   | _ => False
 
 theorem varint_lt {n : Nat} (h : Http3Engine.VarInt n) : n < 2 ^ 64 := by
@@ -253,6 +261,12 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
         obtain ⟨r, hs, _⟩ := source
         exact ⟨.Prefix (u64Of id (stream_lt h.toCore hs)) (u64Of kind (varint_lt wire)) stop,
           by simp [EventRel, u64Of_val]⟩
+    · rename_i id v d x rp
+      obtain ⟨hsec, hdata⟩ := cov
+      cases cs with
+      | frame _ raw limits r _ _ _ found source tb lb dec ready =>
+        obtain ⟨f, hf⟩ := frame_named tb lb dec hsec hdata
+        exact ⟨.Frame (u64Of id (stream_lt h.toCore found)) f d, _, x, rp, hf, by simp [u64Of_val]⟩
     · rename_i id flt
       cases cs with
       | malformed _ _ valid _ _ =>

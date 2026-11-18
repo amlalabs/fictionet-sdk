@@ -21,8 +21,9 @@ theorem frame_error {w : Nat} {r : Http3Engine.Stream} {f : fictionet_engine_htt
     (ready : Http3Engine.InputReady c a (.frame w v d x rp)) (hf : FrameRel f v)
     (found : a.streams w = some r) (source : Http3Engine.FramedSource r) (E : fictionet_engine_http3.Error)
     (he : Http3Engine.receiveFrame c a w v d x rp = Http3Engine.connectionError a (error E)) :
-    ∃ p, Http3.error s E = ok p ∧ Prepared c s a (.frame w v d x rp) (some p) :=
-  error_prepared h closed ready E (he ▸ frame_step d x rp hf found source)
+    ∃ p, Http3.error s E = ok p ∧ PreparedTo c s a (.frame w v d x rp) p (Http3Engine.receiveFrame c a w v d x rp) := by
+  rw [he]
+  exact error_to h closed ready E (he ▸ frame_step d x rp hf found source)
 
 open Classical in
 /-- An unknown frame type counts toward H3_EXCESSIVE_LOAD; a reserved one is
@@ -36,33 +37,33 @@ theorem unknown_prepared {w : Nat} {r : Http3Engine.Stream} {kind length : U64} 
       Http3Engine.receiveFrame c a w v d x rp =
         if Http3Engine.UnknownFrame kind.val then Http3Engine.receiveUnknown c a bytes.length
         else Http3Engine.connectionError a .frameUnexpected) :
-    ∃ p, Http3.unknown_frame s kind length = ok p ∧ Prepared c s a (.frame w v d x rp) (some p) := by
+    ∃ p, Http3.unknown_frame s kind length = ok p ∧ PreparedTo c s a (.frame w v d x rp) p (Http3Engine.receiveFrame c a w v d x rp) := by
   classical
   have cstep := frame_step (c := c) d x rp hf found source
   obtain ⟨bytes, hlen, rfl, hk, hl, _⟩ := hf
-  rw [he bytes rfl] at cstep
+  rw [he bytes rfl] at cstep ⊢
   obtain ⟨b, hb, hbi⟩ := unknown_type_spec kind hk
   unfold Http3.unknown_frame
   rw [hb, bind_ok]
   cases b
   · have hu : ¬ Http3Engine.UnknownFrame kind.val := fun u => by simpa using hbi.mpr u
-    simp only [hu, ↓reduceIte] at cstep
-    obtain ⟨p, hp, hpre⟩ := error_prepared h closed ready .FrameUnexpected cstep
+    simp only [hu, ↓reduceIte] at cstep ⊢
+    obtain ⟨p, hp, hpre⟩ := error_to h closed ready .FrameUnexpected cstep
     exact ⟨p, by simpa using hp, hpre⟩
   · have hu : Http3Engine.UnknownFrame kind.val := hbi.mp rfl
-    simp only [hu, ↓reduceIte] at cstep
+    simp only [hu, ↓reduceIte] at cstep ⊢
     simp only [↓reduceIte, unknown_fits_spec, bind_ok]
-    rw [hlen] at cstep
+    rw [hlen] at cstep ⊢
     by_cases hfit : s.unknown_bytes.val + length.val ≤ s.config.maximum_unknown_bytes.val
     · have hfit' : a.unknownBytes + length.val ≤ c.maximumUnknownBytes := by
         rw [h.unknownBytes, h.config.unknownBytes]; exact hfit
       have e : Http3Engine.receiveUnknown c a length.val = { a with unknownBytes := a.unknownBytes + length.val } := by
         simp [Http3Engine.receiveUnknown, hfit']
-      rw [e] at cstep
+      rw [e] at cstep ⊢
       have hmax := u64_val_lt s.config.maximum_unknown_bytes
       obtain ⟨z, hz, hzv⟩ := u64_add s.unknown_bytes length (by omega)
       refine ⟨(.CountUnknown length, s.charge), by simp [hfit],
-        some_of h closed ready cstep (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
+        some_to h closed ready cstep (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
           fun _ => ⟨{ s with unknown_bytes := z }, by simp [Http3.commit, hz], rfl, ?_⟩⟩
       exact { h.toCore with
         unknownBytes := by rw [hzv, h.unknownBytes]
@@ -71,8 +72,8 @@ theorem unknown_prepared {w : Nat} {r : Http3Engine.Stream} {kind length : U64} 
         rw [h.unknownBytes, h.config.unknownBytes]; exact hfit
       have e : Http3Engine.receiveUnknown c a length.val = Http3Engine.connectionError a .excessiveLoad := by
         simp [Http3Engine.receiveUnknown, hfit']
-      rw [e] at cstep
-      obtain ⟨p, hp, hpre⟩ := error_prepared h closed ready .ExcessiveLoad cstep
+      rw [e] at cstep ⊢
+      obtain ⟨p, hp, hpre⟩ := error_to h closed ready .ExcessiveLoad cstep
       exact ⟨p, by simpa [hfit] using hp, hpre⟩
 
 /-- MAX_PUSH_ID on the control stream after SETTINGS. -/
@@ -83,10 +84,10 @@ theorem max_push_prepared {w : Nat} {r : Http3Engine.Stream} {push : U64} {v : H
     (source : Http3Engine.FramedSource r)
     (he : Http3Engine.receiveFrame c a w v d x rp = Http3Engine.controlFrame c a w r v d)
     (seen : r.settingsSeen = true) :
-    ∃ p, Http3.max_push_id s push = ok p ∧ Prepared c s a (.frame w v d x rp) (some p) := by
+    ∃ p, Http3.max_push_id s push = ok p ∧ PreparedTo c s a (.frame w v d x rp) p (Http3Engine.receiveFrame c a w v d x rp) := by
   have cstep := frame_step (c := c) d x rp hf found source
   obtain ⟨rfl, hv⟩ := hf
-  rw [he] at cstep
+  rw [he] at cstep ⊢
   unfold Http3.max_push_id
   rw [client_spec, bind_ok]
   by_cases hcl : role s.config.role = .client
@@ -94,8 +95,8 @@ theorem max_push_prepared {w : Nat} {r : Http3Engine.Stream} {push : U64} {v : H
         Http3Engine.connectionError a (error .FrameUnexpected) := by
       rw [← h.config.role] at hcl
       simp [Http3Engine.controlFrame, seen, hcl, error]
-    rw [e] at cstep
-    obtain ⟨p, hp, hpre⟩ := error_prepared h closed ready .FrameUnexpected cstep
+    rw [e] at cstep ⊢
+    obtain ⟨p, hp, hpre⟩ := error_to h closed ready .FrameUnexpected cstep
     exact ⟨p, by simpa [hcl] using hp, hpre⟩
   have hcl' : c.role ≠ .client := by rw [h.config.role]; exact hcl
   simp only [hcl, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -107,17 +108,17 @@ theorem max_push_prepared {w : Nat} {r : Http3Engine.Stream} {push : U64} {v : H
       have e : Http3Engine.controlFrame c a w r (.maxPushId push.val) d =
           Http3Engine.connectionError a (error .Id) := by
         simp [Http3Engine.controlFrame, seen, hcl', hv, ha, hs', error]
-      rw [e] at cstep
-      obtain ⟨p, hp, hpre⟩ := error_prepared h closed ready .Id cstep
+      rw [e] at cstep ⊢
+      obtain ⟨p, hp, hpre⟩ := error_to h closed ready .Id cstep
       have hs0 : { s with peer_maximum_push := some old } = s := by rw [← hm]
       exact ⟨p, by simp [hs, hs0, hp], hpre⟩
     · have hs' : ¬ push.val < old.val := fun e => hs ((u64_lt _ _).mpr e)
       have e : Http3Engine.controlFrame c a w r (.maxPushId push.val) d =
           { a with peerMaximumPush := some push.val } := by
         simp [Http3Engine.controlFrame, seen, hcl', hv, ha, hs']
-      rw [e] at cstep
+      rw [e] at cstep ⊢
       refine ⟨_, by simp only [hs, ↓reduceIte, bind_ok]; rfl,
-        some_of h closed ready cstep (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
+        some_to h closed ready cstep (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
           fun _ => ⟨{ s with peer_maximum_push := some push }, by simp [Http3.commit], rfl, ?_⟩⟩
       exact { h.toCore with peerMaximumPush := rfl, unfilled := by unfilled_of h.unfilled }
   | none =>
@@ -125,9 +126,9 @@ theorem max_push_prepared {w : Nat} {r : Http3Engine.Stream} {push : U64} {v : H
     have e : Http3Engine.controlFrame c a w r (.maxPushId push.val) d =
         { a with peerMaximumPush := some push.val } := by
       simp [Http3Engine.controlFrame, seen, hcl', hv, ha]
-    rw [e] at cstep
+    rw [e] at cstep ⊢
     refine ⟨_, by simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]; rfl,
-      some_of h closed ready cstep (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
+      some_to h closed ready cstep (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
         fun _ => ⟨{ s with peer_maximum_push := some push }, by simp [Http3.commit], rfl, ?_⟩⟩
     exact { h.toCore with peerMaximumPush := rfl, unfilled := by unfilled_of h.unfilled }
 
@@ -139,10 +140,10 @@ theorem goaway_prepared {w : Nat} {r : Http3Engine.Stream} {b : U64} {v : Http3E
     (source : Http3Engine.FramedSource r)
     (he : Http3Engine.receiveFrame c a w v d x rp = Http3Engine.controlFrame c a w r v d)
     (seen : r.settingsSeen = true) :
-    ∃ p, Http3.goaway s b = ok p ∧ Prepared c s a (.frame w v d x rp) (some p) := by
+    ∃ p, Http3.goaway s b = ok p ∧ PreparedTo c s a (.frame w v d x rp) p (Http3Engine.receiveFrame c a w v d x rp) := by
   have cstep := frame_step (c := c) d x rp hf found source
   obtain ⟨rfl, hv⟩ := hf
-  rw [he] at cstep
+  rw [he] at cstep ⊢
   have hrole := h.config.role
   have hpush := h.unfilled.pushIds
   have bad_iff : ∀ grows : Bool, (grows = true ↔ ∃ old, a.peerGoaway = some old ∧ old < b.val) →
@@ -156,7 +157,7 @@ theorem goaway_prepared {w : Nat} {r : Http3Engine.Stream} {b : U64} {v : Http3E
           Http3.error s .Id else do
             let ch ← Http3.plus_upper s 1#u64
             ok (fictionet_engine_http3.Transition.PeerGoaway b, ch)) = ok p ∧
-        Prepared c s a (.frame w (.goaway b.val) d x rp) (some p) := by
+        PreparedTo c s a (.frame w (.goaway b.val) d x rp) p (Http3Engine.controlFrame c a w r (.goaway b.val) d) := by
     intro grows hg
     by_cases hbad : (c.role = .client ∧ b.val % 4 ≠ 0) ∨ ∃ old, a.peerGoaway = some old ∧ old < b.val
     · have e : Http3Engine.controlFrame c a w r (.goaway b.val) d = Http3Engine.connectionError a (error .Id) := by
@@ -164,8 +165,8 @@ theorem goaway_prepared {w : Nat} {r : Http3Engine.Stream} {b : U64} {v : Http3E
         · obtain ⟨hb1, hb2⟩ := hb
           simp [Http3Engine.controlFrame, seen, hb1, hb2, error]
         · simp [Http3Engine.controlFrame, seen, ho, hl, error]
-      rw [e] at cstep
-      obtain ⟨p, hp, hpre⟩ := error_prepared h closed ready .Id cstep
+      rw [e] at cstep ⊢
+      obtain ⟨p, hp, hpre⟩ := error_to h closed ready .Id cstep
       refine ⟨p, ?_, hpre⟩
       split
       · exact hp
@@ -183,9 +184,9 @@ theorem goaway_prepared {w : Nat} {r : Http3Engine.Stream} {b : U64} {v : Http3E
         have fold := goaway_fold h.toCore b.val
         unfold Http3Engine.controlFrame
         split_ifs <;> simp_all [fold]
-      rw [e] at cstep
+      rw [e] at cstep ⊢
       obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 1#u64 (by simp)
-      refine ⟨(.PeerGoaway b, ch), ?_, some_of h closed ready cstep (Or.inl (by simp [Http3Engine.emit, closed]))
+      refine ⟨(.PeerGoaway b, ch), ?_, some_to h closed ready cstep (Or.inl (by simp [Http3Engine.emit, closed]))
           ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bd => ?_⟩
       · split
         · rename_i hy; exact absurd (by simpa using hy) hnb

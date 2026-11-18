@@ -248,6 +248,20 @@ theorem some_of {e : Http3Engine.Event} {t : fictionet_engine_http3.Transition}
   obtain ⟨s', hs', hc, hr⟩ := commit b
   exact ⟨s', hs', hc, ⟨hr, by rw [hc]; exact b⟩⟩
 
+/-- `some_of` with the successor named. -/
+theorem some_to {e : Http3Engine.Event} {t : fictionet_engine_http3.Transition}
+    {ch : fictionet_engine_http3.Charge} {a' : Http3Engine.Connection} (h : Rel c s a)
+    (closed : a.closed = false) (ready : Http3Engine.InputReady c a e)
+    (core : Http3Engine.CoreStep c a e a') (quiet : a'.closed = false ∨ a'.streams = a.streams)
+    (charge : ChargeOf ch a')
+    (commit : Output.Bounded (capacity s.config) a' →
+      ∃ s', Http3.commit s t = ok s' ∧ s'.config = s.config ∧ Core c s' a') :
+    PreparedTo c s a e (t, ch) a' := by
+  refine ⟨step_core h.toCore closed ready core quiet, charge, fun w => ?_⟩
+  have b := (within_iff charge).mp w
+  obtain ⟨s', hs', hc, hr⟩ := commit b
+  exact ⟨s', hs', hc, ⟨hr, by rw [hc]; exact b⟩⟩
+
 theorem none_of {e : Http3Engine.Event} (none_ : ∀ a', ¬ Http3Engine.CoreStep c a e a')
     (notDrain : ∀ l u, e ≠ .drain l u)
     (notReset : ∀ id err, e = .reset id err → ∀ r, a.streams id = some r → r.kind = .request →
@@ -284,6 +298,17 @@ theorem error_prepared {e : Http3Engine.Event} (h : Rel c s a) (closed : a.close
     ∃ p, Http3.error s err = ok p ∧ Prepared c s a e (some p) := by
   obtain ⟨ch, hch, hA, hM, hU⟩ := plus_error_spec h
   refine ⟨(.ConnectionError err, ch), by unfold Http3.error; rw [hch, bind_ok], some_of h closed ready core (Or.inr rfl)
+    (error_charge h.toCore err ch hA hM hU) fun b => ?_⟩
+  obtain ⟨s', hs', hc, hr⟩ := connection_error_core h.toCore err b
+  exact ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩
+
+/-- `error_prepared` with the successor named: the connection error. -/
+theorem error_to {e : Http3Engine.Event} (h : Rel c s a) (closed : a.closed = false)
+    (ready : Http3Engine.InputReady c a e) (err : fictionet_engine_http3.Error)
+    (core : Http3Engine.CoreStep c a e (Http3Engine.connectionError a (error err))) :
+    ∃ p, Http3.error s err = ok p ∧ PreparedTo c s a e p (Http3Engine.connectionError a (error err)) := by
+  obtain ⟨ch, hch, hA, hM, hU⟩ := plus_error_spec h
+  refine ⟨(.ConnectionError err, ch), by unfold Http3.error; rw [hch, bind_ok], some_to h closed ready core (Or.inr rfl)
     (error_charge h.toCore err ch hA hM hU) fun b => ?_⟩
   obtain ⟨s', hs', hc, hr⟩ := connection_error_core h.toCore err b
   exact ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩
