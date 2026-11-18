@@ -165,3 +165,15 @@ targets), fmt, `cargo xtask aeneas engine-dns` and `--check`, full `lake
 build --wfail` of the package and of `layers` against the private Aeneas
 library, `#print axioms` on every new theorem (only `propext`,
 `Classical.choice`, `Quot.sound`).
+
+The gate (`gate.sh`, records `verify-runs/1795028896077106015.json` and
+`1795029058508038599.json`, both naming this worktree at `4121738c5d`)
+did not reach a proof. Run 1: two generated manifests again pinned the old
+`engine-dns-target/lean-backend` (`engines/dns/verification/lake-manifest.json`
+and the aggregate's); moved to `manifest-backups/engine-dns-r9/`. Run 2:
+"Lake did not complete its protocol" right after Mathlib's post-update
+hooks in the aggregate workspace (`lake-workspaces/c46cf623fa420f5e/
+startup.log`), with no Lean error. That is infrastructure, not a proof
+failure. The local `lake build --wfail` of the package and of `layers`
+both pass. The lane brief says never use the Mac, so `mac-gate.sh` was not
+run.
