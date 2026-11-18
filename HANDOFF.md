@@ -1,3 +1,72 @@
+# QUIC complete: handoff (round 14, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r14-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
+
+## Commits
+
+- `3f99d6bf04` Q2-2, ALPN half: completion carries the ALPN TLS selected.
+- `a5530281ea` Fable's Length-width decision (shortest Length kept).
+- `ab9f299f11` hourly review 1441 QUIC-H1: the sizing lemma builds the packet of the send's own header.
+- `749afeac7c` hourly review 1441 QUIC-H2: a client's later Initial ACK takes one row when it may carry a PING.
+- `e0efc472b1` `laterOwed` witness (1441 QUIC-H2).
+- `0d929dd2fa` `elicitRun`.
+
+Built with `lake build --wfail`: quic-conn (whole package) and quic-streams at `0d929dd2fa`. quic-endpoint does not depend on quic-conn; specs/tracecheck does not import the connection spec. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound`. No `sorry`, `admit`, `axiom` or `native_decide`.
+
+## Gate
+
+Round 13's gate of `8889352265` was running on the Mac at the end of this round (log `force-all/mac-gate-logs/888935226592925e1761c09d18c6866134b8b2de.log`, no result yet). This round's tip is gated once with the four packages; see the CRM note for the result.
+
+## Task 1: Fable's Length-width decision (`crm/ideas/quic-length-width-decision-fable-20261118.md`)
+
+Re-confirmed: `PacketBytes` charges `VarintBytes` for the Length; `ack_to_zero_bytes` gives 39; `exhaust` and `keysExhausted` are refuted at `ampExact`. Done: the `PacketBytes` doc comment (Fable's text); `two_byte_length_no_step` (no step sends the ACK-only Initial charged 40 bytes); `length_gap` (`VarintBytes body + body` is never 65, 16386 or 16387); the round 13 "Rust consequences" line below now states the decision and drops the header-field option.
+
+## Task 2: Q2-2
+
+- **ALPN half: fixed.** `CompletesFrom` now asks for a TLS state with both Finished flags whose `selectedAlpn` is the completion's `protocol` (stronger fit; RFC 9001 4.1.1, 8.1). `service_completes` also concludes `svc.completed = true`. New: `service_protocol`, `other_protocol_unfit` (a second accepted name breaks the fit when every completed state selected another), `established_protocol`. A concrete transcript check waits for `handshakeRun`.
+- **Transport-parameters half: confirmed, not fixed.** Nothing ties the `.parameters p` record (`Step.parameters`) to the extension 57 body TLS took, and QuicProtoSpec has no RFC 9000 section 18 grammar to decode it. Fix: a transport-parameters grammar in the protocol spec, then a fit `ParametersFrom svc run` (each `.parameters p` is the decoding of extension 57 of a ClientHello or EncryptedExtensions in `svc.received`), with a changed-credit witness.
+
+## Hourly review 20261118-1441, re-confirmed
+
+- **QUIC-H1: confirmed, fixed.** `packet_bytes_image` built `.oneRtt false 0 false …` whatever Key Phase `Step.send` required, and took a free version. New `ImagePacket` (RFC 9000 17.2, 17.2.2, 17.2.4, 17.3.1: version, IDs, token, number and width, Key Phase, spin bit, Reserved Bits 0) and `SendPacket`. `packet_bytes_image` takes `keyPhase` and images exactly that packet, for either spin bit. `send_image` takes `named : Version.ofWire? s.version = some v` and concludes `ofWire? header.version = some v`, the 1-RTT Key Phase of the current generation, and the image of `SendPacket`. Witnesses: `odd_phase_image` (Key Phase 1, first byte 0x44), `v2_handshake_image` (Version field 0x6b3343cf). `edge_initial_image`/`over_initial_image` now name their packet. Not done: instantiating `sealed` with the actual seal at the protection boundary.
+- **QUIC-H2: confirmed, fixed for the case it names.** `initialRoom`'s row conjunct is now `sentLimit - (if Handshake or 1-RTT write key then 2 else 1)` (weaker hypothesis). With no higher write key, `ack_enabled` sends ACK + PING + PADDING (RFC 9001 4.9 restricts only previous levels), which takes one row. Witness `laterOwed` (`c3` with `sentLimit 2` receives a server Initial with a PING): `later_owed_reachable`, `later_owed_due`, `later_owed_held`, `later_owed_old_room_fails`, `later_owed_enabled`. Not done: the higher-key case's progress path (needs liveness task 2).
+
+## Task 3: `elicitRun`
+
+`ackOnlyThree` replayed under `ecfg := { cfg with elicitGap := 2 }` (`e0`..`e6`; copied, since `Step` never reads `elicitGap`). `elicit_due` (two numbers used, none acknowledged, nothing ack-eliciting outstanding), `default_gap_not_due` (the same run under `cfg` owes nothing), `elicit_run_enabled` (from `elicit_enabled`, every hypothesis discharged).
+
+## Changed statements
+
+- `CompletesFrom`: stronger (protocol is TLS's selection; RFC 9001 8.1). `service_completes`: stronger conclusion.
+- `packet_bytes_image`: new argument `keyPhase`, conclusion names the packet (stronger). `send_image`: new hypothesis `named` (the version `v` is the connection's), conclusion names the packet and adds the version and Key Phase facts.
+- `ack_enabled.initialRoom`: weaker (one row when no higher write key; RFC 9001 4.9, RFC 9000 14.1).
+- `edge_initial_image`, `over_initial_image`: stronger (concrete packet).
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- No `Step` change. `PacketBytes` doc comment only (Fable's decision: shortest Length).
+- New spec-side definitions (QuicConnProtocol, not engine premises): `ImagePacket`, `SendPacket`. The Rust's wire writer should write the spin bit as it likes, Reserved Bits 0, and the Key Phase `Step.send` fixes.
+- Duty-level: a client's later Initial ACK with no Handshake or 1-RTT write key may carry a PING (ACK + PING + PADDING to 1200).
+
+## Verdicts (re-confirmed this round at the tip)
+
+- Q2-1: the two counterexamples are closed upstream (TLS merge): `FreshState` pins the first state to the engine's initial state (both Finished flags false), and `EventStep.took` needs `Good (handshakeChecks …)`, which checks verify_data (alert 51, TlsEngineSpec 1718). The positive half (a valid exchange establishes) is `handshakeRun`.
+- Q2-2: ALPN fixed; parameters confirmed (above).
+- Q2-5: confirmed. `recordSend` keeps no row for an ACK-only packet; `RttSample` requires the largest's row. Brief: do not spend time on it.
+- Q2-8: confirmed. `SpaceFlight` sums over `List.range (s.next space)`; `ImmediateAck` scans `List.range (Expected s p.space)` from 0 (item A/D).
+- Q2-9: confirmed. Streams `retire` keeps the row; `Names.lower` requires every lower name's row; `createdIds` materializes every implicit open.
+- Q2-10: confirmed. `wire_sendable` concludes a per-frame predicate; no theorem yields a packet carrying a written byte.
+- Q2-11: confirmed. `QuicStreamsHttp3Fit` proves ID ranges only; no ticket correlation.
+- Q2-12: confirmed. A new empty STREAM needs only `offset ≤ s.emitted`.
+- Q2-13: confirmed. `writeBlockedNotified` is cleared only by a new write (QuicStreamsEngineSpec 1050).
+- Q2-14: confirmed. `ReadsInto`/`AlertsOn` quantify over encodings of typed bodies; a framed malformed body is never asked about, though TLS's `RefusedWith` now covers raw bytes with alert 50.
+
+## Not done (order for round 15)
+
+1. Liveness task 2 (RFC 9002 sender state into `Machine`, one commit) not started. Fable sizes it at two rounds, and the brief wants it as one `Step` commit, so it should start at the beginning of a round, not mid-round. Tasks 3 and 4, `quiet_sends_bounded`, the window half of `FirstRoom`, and the 1441 QUIC-H2 higher-key case all wait on it.
+2. `handshakeRun` part 1 (the TLS fit predicate): needs a design choice. `QuicTlsService` is a walk with no clock or output queue, while `Path.drain` is about the `TlsProgress` endpoint's effect queue. "No queued output at a clock-forward step" needs a map from connection steps to walk positions (how many TLS events have happened by step `n`), which neither interface has. **Fable decision**: add that stage map to the fit, or state the predicate over the `TlsProgress` endpoint and relate it to `QuicTlsService`.
+3. S6/S4 witnesses 2 to 4; the S8 liveness brief; Q2-2 parameters (grammar first); the seal at the protection boundary (1441 QUIC-H1).
+
 # QUIC complete: handoff (round 13, 2026-11-18)
 
 Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r13-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
