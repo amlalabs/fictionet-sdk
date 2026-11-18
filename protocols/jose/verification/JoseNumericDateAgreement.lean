@@ -1,10 +1,11 @@
 module
 
 public import JoseNumericDate
-public import JsonProtoSpec.GeneralNumberNormalization
+public import JsonProtoSpec.GeneralNumberReadiness
 import all JoseNumericDate
 import all JsonProtoSpec.GeneralNumberSpan
 import all JsonProtoSpec.CanonicalNumberSpan
+import all JsonProtoSpec.GeneralNumberReadiness
 import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Tactic.NormNum
 
@@ -211,6 +212,22 @@ theorem translated_numeric_date_agreement {source : Slice U8} {start : Usize} {n
     rw [magnitude] at shared
     obtain ⟨_, _, parsed⟩ := shared
     exact ⟨_, parsed, dateAt_eq_generalNumber accepted parsed⟩
+
+/-- An independent general JSON number at a delimiter or slice end reaches
+the translated scanner with the same endpoint and exact NumericDate. -/
+theorem translated_numeric_date_ready {source : Slice U8} {start : Usize} {lexeme : List Char}
+    {tail : List U8} {value : Decimal} (parsed : generalNumber lexeme = some value)
+    (wire : source.val.drop start.val = charOctets lexeme ++ tail)
+    (stopped : ∀ byte, tail.head? = some byte → decimalOctet byte = false)
+    (noPoint : tail.head? ≠ some 46#u8) (noLower : tail.head? ≠ some 101#u8)
+    (noUpper : tail.head? ≠ some 69#u8) :
+    ∃ number, lex.scan_number source start = ok (.Ok number) ∧
+      number.end.val = start.val + lexeme.length ∧
+      dateAt source start.val = some (number.end.val, decimalDate value) := by
+  obtain ⟨_, returned, number, rfl, ending, _⟩ := ok_of_spec
+    (scan_general_number_ready source start lexeme tail parsed wire stopped noPoint noLower noUpper)
+  have span := number_span_read parsed wire ending
+  exact ⟨number, returned, ending, dateAt_eq_generalNumber returned (span.symm ▸ parsed)⟩
 
 /-- For a number node retained by the JOSE object reader, the original
 source span has the shared normalized decimal and its exact rational value. -/

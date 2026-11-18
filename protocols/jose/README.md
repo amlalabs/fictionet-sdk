@@ -68,6 +68,10 @@ as UTF-8 and tokenizes as a single string in the independent JSON lexer.
 It yields the same unescaped UTF-8 used in JOSE field lookup and claims.
 An independently read quoted prefix within the configured string profile
 also produces that same translated span and leaves the same remaining bytes.
+An independent general JSON number at a delimiter or slice end reaches
+the same translated endpoint and exact NumericDate rational. A successful
+object snapshot supplies the source-order token trace and an independent
+JSON structural derivation over those tokens.
 
 Member names occupy disjoint source spans. Translated root lookup uses
 at most one visit or comparator entry per source byte plus its final

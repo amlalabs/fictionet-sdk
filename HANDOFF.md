@@ -40,6 +40,10 @@ decimal and delimiter examples.
 Merge `259e11b462` brings the JSON branch through `26810230bc`, with
 public decoder completeness for canonical scalar roots and a translated
 string-root witness.
+Merge `26ab688010` brings the JSON branch through `7464074d26`, including
+general number scanner completeness, scalar round trips, member comparison
+work on refusals, and the source-order token grammar. The canonical
+decoder also refines the original UTF-8 wire grammar.
 
 ## Done
 
@@ -263,6 +267,11 @@ string-root witness.
   the assigned worktree, commit `545a461abd`, and its private Aeneas
   checkout. All selected packages report empty theorem and translation
   axiom lists. Cargo's generated workspace lockfile delta was restored.
+- The JOSE numeric converse applies the shared general number scanner
+  theorem to an independently parsed lexeme and its delimiter. The scanner
+  reaches the same endpoint and the JOSE projection gives its exact
+  NumericDate rational. Successful JOSE snapshots also supply the
+  independent structural derivation over the observed source-order tokens.
 
 ## Theorems
 
@@ -337,6 +346,7 @@ string-root witness.
 | `JoseCodec.shared_decode_work`, `shared_jose_decode_work`, `shared_compact_decode_work` | The translated segment and compact decoders retain destination capacities for every result, in addition to their group, tail and framing work bounds. |
 | `JoseCodec.translated_verify_jws_returns`, `translated_verify_jwt_returns` | Under the core verifier contract, all wire inputs and workspace configurations yield ordinary Rust results. Both caller buffers and JSON settings retain their bounds. Successful payload sizes fit the returned payload buffer. |
 | `JoseAsciiAgreement.Spelling.copy_returns`, `JoseCodec.translated_jwk_returns` | The copy preserves destination size and charges at most one loop entry per remaining output slot plus one terminal check, including capacity and non-ASCII errors. The public and private JWK entry points return a Rust result on all input bytes and configurations. |
+| `JoseCodec.translated_numeric_date_ready`, `snapshot_document_token_grammar` | At a number boundary, an independent general number lexeme yields the same translated endpoint and exact rational. Every successful JOSE object read supplies an independent structural derivation over the parser's complete source-order token trace. |
 
 ## Examples
 
@@ -357,6 +367,8 @@ equivalent short and full media type spellings, and last-occurrence
 resolution of a duplicate. The AAuth examples exercise its stricter rules.
 The NumericDate examples evaluate `-10.020e-03` to `-501/50000` exactly
 and reject both a bare decimal point and a missing exponent digit.
+The merged JSON general number root examples verify `-12.50E+01` as
+exactly `-125` and `-0.000E+999` as exactly zero.
 `openssl_compact_validation` also witnesses the RFC compact recipient
 relation using that signed token, the typed protected-header fixture, and
 core's Ed25519 verdict on its received signing prefix.
@@ -399,15 +411,12 @@ core's Ed25519 verdict on its received signing prefix.
 ## Open
 
 1. Connect arbitrary supported JSON wire bytes to the independent
-   shared JSON grammar in both directions. The semantic bridge now
-   covers the shared indexed objects used by JOSE. The byte-level
-   proof now reconstructs UTF-8 and independent tokenization for each
-   quoted span in both directions within the string profile.
-   Whole-document tokenization and the source-ordered
-   grammar derivation from the translated parser trace remain, as does
-   the converse for arbitrary supported documents, including general
-   number completeness. The shared JSON lane has now proved the canonical
-   number and string root cases. The emitted public JWK has a separate
+   shared JSON grammar in both directions. The source-order structural
+   derivation, the canonical wire soundness direction, and the general
+   number and string scanner converses are proved. General-mode
+   whole-document UTF-8 and tokenization, semantic equivalence of the
+   source-order and indexed values, and recursive document completeness
+   remain on the shared JSON lane. The emitted public JWK has a separate
    byte-level round-trip theorem.
 2. Main's bench-support has Divan allocation reporting and lacks
    `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
