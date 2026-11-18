@@ -7,6 +7,8 @@ Main `5d3e2f1069` was merged as `2243c9bd26`, bringing in the shared
 checksum optimization. Main `eaa84bddbf` was merged as `185f365adf`,
 bringing in the shared receive buffer changes. `rebuild/lints` is
 still outside main's ancestry.
+Main `64c137f81d` was merged after the MP_CAPABLE change. The MPTCP
+Rust, translation freshness and full Lean checks passed on the merged tree.
 The MPTCP spec branch `rebuild/deepfix-mptcp` is still at ancestor
 `ebdcb0ec0c`.
 
@@ -493,3 +495,5 @@ calloc calls for each process.
   codec round trip, sender guard and finite mapping fit check.
 - `aaddd353be` proves the receive-side infinite mapping defect and the
   differing transmit checksum words on a zero residue.
+- `5817fb18cc` implements and verifies MP_CAPABLE token and IDSN
+  derivation and the translated wire witness.
