@@ -54,12 +54,14 @@ structure Resource (f : Formats) (p : Profile) where
 structure Approval (f : Formats) where
   challenge : ResourceClaims f
   presentedExpiry : Time
-  operation : Operation
+  proposal : Proposal f
   owner : Key
   ownerSubject : Name
   pending : Name
   deadline : Time
   status : Option Decision := none
+
+def Approval.operation (approval : Approval f) : Operation := approval.proposal.call.operation
 
 structure PersonServer (f : Formats) (p : Profile) where
   approvals : Table (Approval f) p.limits.entries := .empty
@@ -454,6 +456,44 @@ def pollApproval (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : 
     let grant : Grant := ⟨reference, ⟨op.vocabulary, [op.id]⟩, none⟩
     return (remaining, ← issueAuth p api s agent challenge approval.presentedExpiry (some grant))
 
+def issueContext (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) (issue : Issue f) :
+    Except Error (AgentClaims × ResourceClaims f × Presented f) := do
+  if req.method ≠ .post ∨ req.target ≠ p.authEndpoint ∨ req.rawBody.isNone then
+    throw .invalidInput
+  let agent ← validatePersonServerAgent p api ps s.now req .mandatory
+  let (c, presented) ← presentedForIssue p api s.now agent issue
+  if isRevoked ps.revoked s.now c.common.ref then throw .revokedResourceToken
+  if c.loginHint ≠ issue.loginHint then throw .invalidResourceToken
+  if let some scope := c.scope then
+    if api.authorizeScope issue scope = .deny then throw .denied
+  return (agent, c, presented)
+
+def personIssue (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) (issue : Issue f) : Except Error (PersonServer f p × PersonReply f) := do
+  let (agent, c, presented) ← issueContext p api ps s req issue
+  let originalExpiry := presented.common.exp
+  let some reference := c.r3 | return (ps, ← issueAuth p api s agent c originalExpiry none)
+  let some doc := api.loadDocument reference | throw .invalidDocument
+  let grant ← makeGrant p api reference doc
+  match doc.description with
+  | .class _ =>
+    if api.consent issue doc = .deny then throw .denied
+    return (ps, ← issueAuth p api s agent c originalExpiry (some grant))
+  | .proposal proposed =>
+    if api.consent issue doc = .deny then throw .denied
+    let .auth auth := presented | throw .invalidPresentedToken
+    let some original := auth.grant | throw .invalidPresentedToken
+    if ¬ grantBound p original ∨ ¬ perCallOperation original proposed.operation ∨
+        !acceptScope api auth.scope proposed.operation then throw .invalidPresentedToken
+    if (ps.approvals.find (fun row => row.pending == s.pending)).isSome then throw .capacity
+    let deadline := expiresAt s.now p.limits.pendingTTL
+    let approvals ← ps.approvals.add
+      ⟨c, originalExpiry, ⟨doc.reference, doc.bytes, proposed⟩, agent.key, agent.sub, s.pending,
+        deadline, none⟩
+    return ({ps with approvals}, .pending ⟨p.personServer, s.pending, p.limits.retryAfter⟩)
+  | .release .. => throw .invalidDocument
+
 def personAction (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
     (req : Request f) : Except Error (PersonServer f p × PersonReply f) := do
   if req.target.authority ≠ p.personServer then throw .invalidInput
@@ -461,35 +501,7 @@ def personAction (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : 
   | .revoke notice =>
     let updated ← receivePersonServerRevocation p api ps s.now req notice
     return (updated, .revoked)
-  | .issue issue =>
-    if req.method ≠ .post ∨ req.target ≠ p.authEndpoint ∨ req.rawBody.isNone then
-      throw .invalidInput
-    let agent ← validatePersonServerAgent p api ps s.now req .mandatory
-    let (c, presented) ← presentedForIssue p api s.now agent issue
-    if isRevoked ps.revoked s.now c.common.ref then throw .revokedResourceToken
-    if c.loginHint ≠ issue.loginHint then throw .invalidResourceToken
-    if let some scope := c.scope then
-      if api.authorizeScope issue scope = .deny then throw .denied
-    let originalExpiry := presented.common.exp
-    let some reference := c.r3 | return (ps, ← issueAuth p api s agent c originalExpiry none)
-    let some doc := api.loadDocument reference | throw .invalidDocument
-    let grant ← makeGrant p api reference doc
-    match doc.description with
-    | .class _ =>
-      if api.consent issue doc = .deny then throw .denied
-      return (ps, ← issueAuth p api s agent c originalExpiry (some grant))
-    | .proposal proposed =>
-      if api.consent issue doc = .deny then throw .denied
-      let .auth auth := presented | throw .invalidPresentedToken
-      let some original := auth.grant | throw .invalidPresentedToken
-      if ¬ grantBound p original ∨ ¬ perCallOperation original proposed.operation ∨
-          !acceptScope api auth.scope proposed.operation then throw .invalidPresentedToken
-      if (ps.approvals.find (fun row => row.pending == s.pending)).isSome then throw .capacity
-      let deadline := expiresAt s.now p.limits.pendingTTL
-      let approvals ← ps.approvals.add
-        ⟨c, originalExpiry, proposed.operation, agent.key, agent.sub, s.pending, deadline, none⟩
-      return ({ps with approvals}, .pending ⟨p.personServer, s.pending, p.limits.retryAfter⟩)
-    | .release .. => throw .invalidDocument
+  | .issue issue => personIssue p api ps s req issue
   | .personPoll pending => pollApproval p api ps s req pending
   | _ => throw .invalidInput
 
