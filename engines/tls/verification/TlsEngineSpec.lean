@@ -506,6 +506,10 @@ structure Crypto where
   supplied by the PKI service. Signature parameters come from the certificate DER. -/
   signerKeyParameters : Bytes → Option Bytes
   beginsPath : Bytes → Bool
+  /-- RFC 8446 sections 4.2.3 and 4.4.2.2: whether the certificate library
+  validates one of this endpoint's own X.509 chains ("no valid certificate
+  chain can be produced without it"), independently of TLS offers. -/
+  ownChainValid : List Bytes → Bool
   /-- Sections 4.2.3 and 4.4.3: enforce the public-key algorithm and
   restrictions, including RSAE versus PSS OIDs, matching hash and MGF1 hash,
   PSS salt equal to digest length, and ECDSA curve and hash compatibility. -/
@@ -1624,6 +1628,7 @@ def SentCertificate (w : Codec) (k : Crypto) (cfg : Config)
        (∃ available ∈ cfg.credentials, ChainSigned w k es available) → ChainSigned w k es cred) ∧
      (sender = .server → cred.certificateType = 0 →
        (∃ available ∈ cfg.credentials, available.certificateType = 0 ∧ available.chain ≠ [] ∧
+         k.ownChainValid available.chain = true ∧
          NoSha1 k available) → NoSha1 k cred) ∧
      /- Sections 4.2 and 4.4.2: entry extensions are ones the section 4.2
      table allows in a Certificate, with a valid body where the protocol
@@ -2202,6 +2207,7 @@ def UsableCredential (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop 
       ChainSigned w k (helloOf c).exts cred) ∧
     (cred.certificateType = 0 →
       (∃ available ∈ cfg.credentials, available.certificateType = 0 ∧ available.chain ≠ [] ∧
+        k.ownChainValid available.chain = true ∧
         NoSha1 k available) → NoSha1 k cred) ∧
     ∃ schemes, sigs w (helloOf c).exts schemes ∧ scheme ∈ schemes
 
@@ -2943,6 +2949,7 @@ noncomputable def crypto : Crypto where
   certScheme _ := none
   signerKeyParameters _ := none
   beginsPath _ := true
+  ownChainValid _ := true
   keyCompatible _ _ := true
   signingAllowed _ := true
   certificateSyntax kind bytes :=

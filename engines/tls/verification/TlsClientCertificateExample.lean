@@ -32,6 +32,7 @@ theorem cvEnvironment_certificates : CertificateEnvironment crypto postConfig cv
     simp only [postConfig, List.mem_singleton] at mem
     subst mem
     simp [cvEnvironment, engineEnvironment, certFacts, certCredential]
+  validChain _ _ _ := by simp [cvEnvironment, engineEnvironment, certFacts, crypto]
   signerKeyParameters _ := by simp [cvEnvironment, engineEnvironment, certFacts, exampleFacts, crypto]
   usesSha1 _ := by simp [cvEnvironment, engineEnvironment, certFacts, exampleFacts, crypto]
   signingAllowed _ _ _ := by simp [cvEnvironment, engineEnvironment, certFacts, exampleFacts]

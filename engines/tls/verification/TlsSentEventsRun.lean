@@ -24,10 +24,10 @@ namespace TlsEngine
 /-! ## The run's key schedule -/
 
 /-- `env.keys` is the key schedule of this run (RFC 8446 section 7.1), at
-each own Finished the log holds before step `n`: the handshake traffic
-secret of a main Finished, and the client application traffic secret of a
-post-handshake Finished, are those the engine held before the step that
-sent it. -/
+each own and each received Finished the log holds before step `n`: the
+handshake traffic secret of a main Finished, and the client application
+traffic secret of a post-handshake Finished, are those the engine held
+before the step that sent or received it. -/
 structure KeysAgree (w : Codec) (k : Crypto) (cfg : Config) (env : Tls.HandshakeEnvironment)
     (r : LabeledRun w k cfg) (n : Nat) : Prop where
   handshake : ∀ m i v, m < n → (hist (r.trace m)).length ≤ i →
@@ -38,6 +38,17 @@ structure KeysAgree (w : Codec) (k : Crypto) (cfg : Config) (env : Tls.Handshake
   application : ∀ m i v, m < n → (hist (r.trace m)).length ≤ i →
     i < (hist (r.trace (m + 1))).length →
     (hist (r.trace n))[i]? = some ⟨fromServerOf cfg, .finished v⟩ →
+    Tls.MainComplete ((hist (r.trace n)).take i) →
+    env.keys.clientApplication (Tls.historyKeyUpdates false ((hist (r.trace n)).take i)) =
+      (r.states m).clientApplicationSecret
+  peerHandshake : ∀ m i v, m < n → (hist (r.trace m)).length ≤ i →
+    i < (hist (r.trace (m + 1))).length →
+    (hist (r.trace n))[i]? = some ⟨!fromServerOf cfg, .finished v⟩ →
+    ¬ Tls.MainComplete ((hist (r.trace n)).take i) →
+    baseHandshakeKey env.keys cfg.side.peer = handshakeSecretOf (r.states m) cfg.side.peer
+  peerApplication : ∀ m i v, m < n → (hist (r.trace m)).length ≤ i →
+    i < (hist (r.trace (m + 1))).length →
+    (hist (r.trace n))[i]? = some ⟨!fromServerOf cfg, .finished v⟩ →
     Tls.MainComplete ((hist (r.trace n)).take i) →
     env.keys.clientApplication (Tls.historyKeyUpdates false ((hist (r.trace n)).take i)) =
       (r.states m).clientApplicationSecret
@@ -218,12 +229,132 @@ theorem LabeledRun.serverApplication (r : LabeledRun w k cfg) (server : cfg.side
   rw [own] at at_
   exact absurd done (r.serverFinished_open at_)
 
-/-- A run that sends no Finished before step `n` meets `KeysAgree` for any
-keys. -/
+/-- A client run meets the `peerApplication` clause of `KeysAgree` for any
+keys: the server sends no Finished once the main handshake is complete. -/
+theorem LabeledRun.clientPeerApplication (r : LabeledRun w k cfg) (client : cfg.side = .client)
+    (env : Tls.HandshakeEnvironment) (n : Nat) :
+    ∀ m i v, m < n → (hist (r.trace m)).length ≤ i →
+      i < (hist (r.trace (m + 1))).length →
+      (hist (r.trace n))[i]? = some ⟨!fromServerOf cfg, .finished v⟩ →
+      Tls.MainComplete ((hist (r.trace n)).take i) →
+      env.keys.clientApplication (Tls.historyKeyUpdates false ((hist (r.trace n)).take i)) =
+        (r.states m).clientApplicationSecret := by
+  intro m i v _ _ _ at_ done
+  have peer : (!fromServerOf cfg) = true := by simp [fromServerOf, client]
+  rw [peer] at at_
+  exact absurd done (r.serverFinished_open at_)
+
+/-- A server Finished event. -/
+def ServerFinishedEvent : Tls.HandshakeEvent → Bool
+  | ⟨true, .finished _⟩ => true
+  | _ => false
+
+/-- The stages after the server's main Finished
+(`Tls.HandshakeProgress.serverFinished`), as a test. -/
+def finishedStage : Tls.HandshakeStage → Bool
+  | .endOfEarlyData | .clientCertificate | .clientVerify | .clientFinished | .connected => true
+  | _ => false
+
+/-- RFC 8446 sections 4 and 4.4.4: a replayed history holds one server
+Finished once the server's Finished is in it, and none before. -/
+theorem _root_.Tls.HandshakeHistory.serverFinishedCount {history : List Tls.HandshakeEvent}
+    {s : Tls.HandshakeProgress} (replay : Tls.HandshakeHistory history s) :
+    (history.filter ServerFinishedEvent).length = if finishedStage s.stage then 1 else 0 := by
+  induction replay with
+  | start => rfl
+  | step history s next e _ step ih =>
+    rw [List.filter_append, List.length_append, ih]
+    cases step with
+    | serverFinished v stage =>
+      have after : finishedStage s.afterServerFinished = true := by
+        unfold Tls.HandshakeProgress.afterServerFinished
+        split <;> (try split) <;> rfl
+      rw [stage, after]; rfl
+    | encryptedExtensions ee early stage _ =>
+      rw [stage]; cases s.psk <;> rfl
+    | endOfEarlyData stage =>
+      rw [stage]; cases s.certRequested <;> rfl
+    | clientCertificate c stage =>
+      rw [stage]
+      by_cases h : c.certificateList = [] <;> simp [h, finishedStage, ServerFinishedEvent]
+    | serverCertificate c stage =>
+      rcases stage with h | h <;> rw [h] <;> rfl
+    | _ => simp_all [ServerFinishedEvent, finishedStage]
+
+#print axioms Tls.HandshakeHistory.serverFinishedCount
+
+/-- The step `m` that logged a server Finished at index `i` starts from a
+state before the server's Finished and ends in one after it. -/
+theorem LabeledRun.serverFinishedStep (r : LabeledRun w k cfg) {n m i : Nat} {v : Bytes}
+    (lt : m < n) (le : (hist (r.trace m)).length ≤ i) (lt' : i < (hist (r.trace (m + 1))).length)
+    (at_ : (hist (r.trace n))[i]? = some ⟨true, .finished v⟩)
+    (running : (r.states m).failed = false) (running' : (r.states (m + 1)).failed = false) :
+    finishedStage (stageOf (r.states m)) = false ∧
+      finishedStage (stageOf (r.states (m + 1))) = true := by
+  obtain ⟨before, after, replay, next⟩ := r.eachEvent n i _ at_
+  have stage : before.stage = .serverFinished := by cases next; assumption
+  have none_ : (((hist (r.trace n)).take i).filter ServerFinishedEvent).length = 0 := by
+    rw [replay.serverFinishedCount, stage]
+    rfl
+  have pre : hist (r.trace m) <+: (hist (r.trace n)).take i := by
+    obtain ⟨t, ht⟩ := r.hist_prefix (Nat.le_of_lt lt) (m := m)
+    rw [← ht, List.take_append, List.take_of_length_le le]
+    exact List.prefix_append _ _
+  have atM1 : (hist (r.trace (m + 1)))[i]? = some ⟨true, .finished v⟩ := by
+    obtain ⟨t, ht⟩ := r.hist_prefix (show m + 1 ≤ n by omega) (m := m + 1)
+    rw [← ht, List.getElem?_append_left lt'] at at_
+    exact at_
+  have some_ : 0 < ((hist (r.trace (m + 1))).filter ServerFinishedEvent).length := by
+    apply List.length_pos_of_mem
+    rw [List.mem_filter]
+    exact ⟨List.mem_of_getElem? atM1, rfl⟩
+  constructor
+  · have := (pre.filter ServerFinishedEvent).length_le
+    rw [r.historyProgress m running |>.serverFinishedCount, none_] at this
+    change (if finishedStage (stageOf (r.states m)) then 1 else 0) ≤ 0 at this
+    cases h : finishedStage (stageOf (r.states m))
+    · rfl
+    · simp [h] at this
+  · have count := (r.historyProgress (m + 1) running').serverFinishedCount
+    rw [count] at some_
+    change 0 < (if finishedStage (stageOf (r.states (m + 1))) then 1 else 0) at some_
+    cases h : finishedStage (stageOf (r.states (m + 1)))
+    · simp [h] at some_
+    · rfl
+
+/-- A run whose state at `n` is running and before the server's Finished
+logs no server Finished before step `n`. -/
+theorem LabeledRun.noServerFinished (r : LabeledRun w k cfg) {n : Nat}
+    (running : (r.states n).failed = false) (before : finishedStage (stageOf (r.states n)) = false)
+    {i : Nat} {v : Bytes} (at_ : (hist (r.trace n))[i]? = some ⟨true, .finished v⟩) : False := by
+  have count := (r.historyProgress n running).serverFinishedCount
+  change _ = (if finishedStage (stageOf (r.states n)) then 1 else 0) at count
+  rw [before] at count
+  have mem : (⟨true, .finished v⟩ : Tls.HandshakeEvent) ∈ (hist (r.trace n)).filter ServerFinishedEvent :=
+    List.mem_filter.mpr ⟨List.mem_of_getElem? at_, rfl⟩
+  rw [List.length_eq_zero_iff.mp count] at mem
+  cases mem
+
+/-- A run whose state at `n` is running and before connection logs no
+client Finished before step `n` (RFC 8446 section 4.4.4). -/
+theorem LabeledRun.noClientFinished (r : LabeledRun w k cfg) {n : Nat}
+    (running : (r.states n).failed = false) (before : (r.states n).phase ≠ .connected)
+    {i : Nat} {v : Bytes} (at_ : (hist (r.trace n))[i]? = some ⟨false, .finished v⟩) : False := by
+  have done : Tls.MainComplete (hist (r.trace n)) :=
+    ⟨_, List.mem_of_getElem? at_, rfl, rfl⟩
+  have conn := (r.historyProgress n running).mainComplete_iff.mp done
+  exact before ((stageOf_connected _).mp conn)
+
+/-- A run that sends no Finished and logs no peer Finished before step `n`
+meets `KeysAgree` for any keys. -/
 theorem LabeledRun.keysAgree_of_noFinished (r : LabeledRun w k cfg) (env : Tls.HandshakeEnvironment)
-    (n : Nat) (none_ : ∀ m v, m < n → ¬ SendsFinished (r.inputs m) v) : KeysAgree w k cfg env r n where
+    (n : Nat) (none_ : ∀ m v, m < n → ¬ SendsFinished (r.inputs m) v)
+    (noPeer : ∀ (i : Nat) (v : Bytes), (hist (r.trace n))[i]? = some (⟨!fromServerOf cfg, .finished v⟩ : Tls.HandshakeEvent) → False) :
+    KeysAgree w k cfg env r n where
   handshake m _ v lt le lt' at_ _ := absurd (r.finishedStep lt le lt' at_).1 (none_ m v lt)
   application m _ v lt le lt' at_ _ := absurd (r.finishedStep lt le lt' at_).1 (none_ m v lt)
+  peerHandshake _ i v _ _ _ at_ _ := (noPeer i v at_).elim
+  peerApplication _ i v _ _ _ at_ _ := (noPeer i v at_).elim
 
 /-- The environment contracts other than `KeysAgree` do not read the keys. -/
 theorem EngineEnvironment.withKeys {env : Tls.HandshakeEnvironment}
@@ -239,7 +370,8 @@ theorem SigningEnvironment.withKeys {env : Tls.HandshakeEnvironment}
 theorem CertificateEnvironment.withKeys {env : Tls.HandshakeEnvironment}
     (h : CertificateEnvironment k cfg env) (keys : Tls.BaseKeys) :
     CertificateEnvironment k cfg { env with keys } :=
-  ⟨h.owns, h.available, h.signerKeyParameters, h.usesSha1, h.signingAllowed, h.oidRecognized,
+  ⟨h.owns, h.available, h.validChain, h.signerKeyParameters, h.usesSha1, h.signingAllowed,
+    h.oidRecognized,
     h.matchesFilter⟩
 
 /-- A step that sends a message other than a ServerHello logs it alone. -/

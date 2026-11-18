@@ -41,6 +41,10 @@ structure CertificateEnvironment (k : Crypto) (cfg : Config) (env : Tls.Handshak
     leaf ∈ env.ownCertificates (fromServerOf cfg)
   available : ∀ cred ∈ cfg.credentials, cred.certificateType = 0 →
     cred.chain ∈ env.facts.availableChains
+  /-- RFC 8446 section 4.2.3: the protocol's chain validity is the engine's
+  certificate library on its own chains. -/
+  validChain : ∀ cred ∈ cfg.credentials, cred.certificateType = 0 →
+    (env.facts.validChain cred.chain ↔ k.ownChainValid cred.chain = true)
   signerKeyParameters : ∀ cert, env.facts.signerKeyParameters cert = k.signerKeyParameters cert
   usesSha1 : ∀ cert, env.facts.usesSha1 cert ↔ ∃ s, k.certScheme cert = some s ∧ sha1 s = true
   signingAllowed : ∀ cert s, (k.signingAllowed cert = true ∨ Tls.DerSubjectPublicKeyInfo cert) →
@@ -207,7 +211,7 @@ theorem LabeledRun.serverCertificateEventOk {w : Codec} {k : Crypto} {cfg : Conf
     rw [zero] at this
     exact (env.facts.x509v3Syntax _).mpr ((services.1 _).mp this)
   · -- no SHA-1 when a valid chain without it exists
-    intro zero ⟨chain, chainMem, _, ne, noSha1⟩ e mem notBegins usesSha1
+    intro zero ⟨chain, chainMem, valid, ne, noSha1⟩ e mem notBegins usesSha1
     obtain ⟨c0, c0Mem, rfl, c0Type⟩ := signing.chains chain chainMem
     have c0None : NoSha1 k c0 := by
       intro x hx bp s hs
@@ -216,7 +220,8 @@ theorem LabeledRun.serverCertificateEventOk {w : Codec} {k : Crypto} {cfg : Conf
       · exfalso
         have nb : ¬ env.facts.beginsPath x := by rw [signing.beginsPath]; simp [bp]
         exact noSha1 x hx nb ((certEnv.usesSha1 x).mpr ⟨s, hs, h1⟩)
-    have credNone := sha1Clause server (typeEq.trans zero) ⟨c0, c0Mem, c0Type, ne, c0None⟩
+    have credNone := sha1Clause server (typeEq.trans zero)
+      ⟨c0, c0Mem, c0Type, ne, (certEnv.validChain c0 c0Mem c0Type).mp valid, c0None⟩
     obtain ⟨s, hs, s1⟩ := (certEnv.usesSha1 _).mp usesSha1
     have := credNone e.certData (certChain e mem) (nbp _ notBegins) s hs
     rw [s1] at this
