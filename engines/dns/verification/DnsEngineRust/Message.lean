@@ -7,7 +7,10 @@ behind the owned handle `B` (`message::Octets`), and positions into them.
 Its view is the decoded message, so each read must be the decoder's read
 of the same octets. These are the header reads: each is the field of
 `Dns.decodeHeader` (RFC 1035 section 4.1.1) of the handle's octets. No law
-about the codec is assumed; only that the handle hands its octets over. -/
+about the codec is assumed; only that the handle hands its octets over.
+
+`label_is_spec` is one label of `name_is`, compared without ASCII case as
+`Dns.foldCase` compares (RFC 1035 section 2.3.3, `foldNat_eq`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
@@ -178,6 +181,185 @@ theorem id_spec {B : Type} {R : Usize} (inst : message.Octets B) (m : message.Me
     show Dns.octet (octetsView bytes) 1 = v1.val from hvv1.symm]
   omega
 
+/-! ## Labels compared without ASCII case -/
+
+/-- An octet value folded as `Dns.foldCase` folds it (RFC 1035 section
+2.3.3). -/
+def foldNat (b : Nat) : Nat := if 65 ≤ b ∧ b ≤ 90 then b + 32 else b
+
+theorem foldNat_eq (x : UInt8) : foldNat x.toNat = (Dns.foldCase x).toNat := by
+  unfold foldNat Dns.foldCase
+  by_cases h : 65 ≤ x.toNat ∧ x.toNat ≤ 90
+  · simp only [h, and_self, ite_true, UInt8.toNat_add]
+    have : x.toNat < 256 := x.toNat_lt
+    simp only [UInt8.reduceToNat]
+    omega
+  · simp only [h, ite_false]
+
+theorem fold_spec (b : U8) : ∃ v : U8, message.fold b = ok v ∧ v.val = foldNat b.val := by
+  unfold message.fold foldNat
+  by_cases h : 65 ≤ b.val ∧ b.val ≤ 90
+  · have h1 : b ≥ 65#u8 := by scalar_tac
+    have h2 : b ≤ 90#u8 := by scalar_tac
+    obtain ⟨v, hv, hvv⟩ := TableProofs.ok_of_spec (U8.add_spec (x := b) (y := 32#u8) (by scalar_tac))
+    refine ⟨v, by simp [h1, h2, hv], ?_⟩
+    simp only [h, and_self, ite_true]
+    simpa using hvv
+  · have hc : ¬ (b ≥ 65#u8 ∧ b ≤ 90#u8) := by
+      intro hc; exact h ⟨by scalar_tac, by scalar_tac⟩
+    refine ⟨b, ?_, by simp [h]⟩
+    by_cases h1 : b ≥ 65#u8
+    · have h2 : ¬ b ≤ 90#u8 := fun h2 => hc ⟨h1, h2⟩
+      simp [h1, h2]
+    · simp [h1]
+
+/-- The engine's name octet at `i`, folded; 0 past the 255-octet wire. -/
+def ourOctet (wire : List U8) (i : Nat) : Nat :=
+  if i < 255 then foldNat (wire.getD i 0#u8).val else 0
+
+/-- The received octet at `i`, folded. -/
+def theirOctet (msg : Dns.Bytes) (i : Nat) : Nat := foldNat (Dns.octet msg i)
+
+/-- The loop of `label_is`: octets `k` to `tag` of the label at `here`
+equal those of the engine's name at `mine`, without ASCII case. -/
+theorem label_is_loop_spec (here mine : Usize) (a : Array U8 255#usize) (bytes : Slice U8)
+    (tag : U8) (hh : here.val + tag.val ≤ Usize.max) (hm : mine.val + tag.val ≤ Usize.max) :
+    ∀ n (k : Usize), tag.val + 1 - k.val = n → k.val ≤ tag.val + 1 →
+    message.Message.label_is_loop here a mine bytes tag k =
+      ok (decide (∀ j, k.val ≤ j → j ≤ tag.val →
+        theirOctet (octetsView bytes) (here.val + j) = ourOctet a.val (mine.val + j))) := by
+  have hcast : (UScalar.cast .Usize tag).val = tag.val := by
+    rw [UScalar.cast_val_eq]
+    exact Nat.mod_eq_of_lt (by have := tag.hBounds; simp [UScalarTy.numBits] at *; scalar_tac)
+  intro n
+  induction n with
+  | zero =>
+    intro k hn hk
+    rw [message.Message.label_is_loop]
+    have hnot : ¬ k ≤ UScalar.cast .Usize tag := by scalar_tac
+    simp only [lift, bind_ok, hnot, ite_false]
+    congr 1
+    symm
+    simp only [decide_eq_true_eq]
+    intro j h1 h2
+    omega
+  | succ n ih =>
+    intro k hn hk
+    rw [message.Message.label_is_loop]
+    have hle : k ≤ UScalar.cast .Usize tag := by scalar_tac
+    simp only [lift, bind_ok, hle, ite_true]
+    obtain ⟨i1, hi1, hi1v⟩ := TableProofs.ok_of_spec
+      (Usize.add_spec (x := here) (y := k) (by scalar_tac))
+    obtain ⟨i2, hi2, hi2v⟩ := octet_spec bytes i1
+    obtain ⟨th, hth, hthv⟩ := fold_spec i2
+    obtain ⟨i3, hi3, hi3v⟩ := TableProofs.ok_of_spec
+      (Usize.add_spec (x := mine) (y := k) (by scalar_tac))
+    simp only [hi1, hi2, hth, hi3, bind_ok]
+    -- The engine's octet.
+    obtain ⟨ou, hou, houv⟩ : ∃ ou : U8, (if i3 < 255#usize then do
+        let i4 ← Array.index_usize a i3
+        message.fold i4 else ok 0#u8) = ok ou ∧ ou.val = ourOctet a.val (mine.val + k.val) := by
+      by_cases h3 : i3 < 255#usize
+      · have h3' : i3.val < 255 := by scalar_tac
+        obtain ⟨i4, hi4, hi4v⟩ := TableProofs.ok_of_spec
+          (Array.index_usize_spec a i3 (by simp; exact h3'))
+        obtain ⟨ou, hou, houv⟩ := fold_spec i4
+        refine ⟨ou, by simp [h3, hi4, hou], ?_⟩
+        rw [houv, hi4v, ourOctet, ← hi3v]; simp only [h3', ↓reduceIte]
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp; exact h3')]
+        rfl
+      · have h3' : ¬ i3.val < 255 := by scalar_tac
+        refine ⟨0#u8, by simp [h3], ?_⟩
+        rw [ourOctet, ← hi3v]; simp only [h3', ↓reduceIte]
+        rfl
+    simp only [hou, bind_ok]
+    have hthe : th.val = theirOctet (octetsView bytes) (here.val + k.val) := by
+      rw [hthv, hi2v, hi1v]; rfl
+    by_cases heq : th = ou
+    · obtain ⟨k1, hk1, hk1v⟩ := TableProofs.ok_of_spec
+        (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
+      simp only [heq, bne_self_eq_false, Bool.false_eq_true, ite_false, hk1, bind_ok]
+      rw [ih k1 (by simp at hk1v; omega) (by simp at hk1v; omega)]
+      congr 1
+      simp only [decide_eq_decide]
+      have hkk : theirOctet (octetsView bytes) (here.val + k.val) =
+          ourOctet a.val (mine.val + k.val) := by
+        rw [← hthe, ← houv, heq]
+      simp at hk1v
+      constructor
+      · intro hall j h1 h2
+        by_cases hj : j = k.val
+        · subst hj; exact hkk
+        · exact hall j (by omega) h2
+      · intro hall j h1 h2
+        exact hall j (by omega) h2
+    · have hne : (th != ou) = true := by simpa using heq
+      simp only [hne, ite_true]
+      congr 1
+      symm
+      simp only [decide_eq_false_iff_not, not_forall]
+      refine ⟨k.val, le_refl _, by omega, ?_⟩
+      intro hall
+      apply heq
+      apply UScalar.eq_of_val_eq
+      rw [hthe, houv, hall]
+
+/-- `label_is`: the label at `here` is the label at `mine` of the engine's
+name: `mine` is inside the name, the length octets are equal, and every
+octet of the label is equal without ASCII case. -/
+theorem label_is_spec {B : Type} {R : Usize} (inst : message.Octets B) (m : message.Message B R)
+    {bytes : Slice U8} (hb : inst.octets m.octets = ok bytes) (here mine : Usize) (nm : names.Name)
+    (hh : here.val + 255 ≤ Usize.max) (hm : mine.val + 255 ≤ Usize.max) :
+    ∃ b, message.Message.label_is inst m here nm mine = ok b ∧
+      (b = true ↔ mine.val < nm.len.val ∧
+        (nm.wire.val.getD mine.val 0#u8).val = Dns.octet (octetsView bytes) here.val ∧
+        ∀ j, 1 ≤ j → j ≤ Dns.octet (octetsView bytes) here.val →
+          theirOctet (octetsView bytes) (here.val + j) = ourOctet nm.wire.val (mine.val + j)) := by
+  unfold message.Message.label_is
+  simp only [hb, bind_ok, lift]
+  have hlen : (UScalar.cast .Usize nm.len).val = nm.len.val := by
+    rw [UScalar.cast_val_eq]
+    exact Nat.mod_eq_of_lt (by have := nm.len.hBounds; simp [UScalarTy.numBits] at *; scalar_tac)
+  by_cases hin : mine ≥ UScalar.cast .Usize nm.len
+  · simp only [hin, ite_true]
+    refine ⟨_, rfl, ?_⟩
+    simp only [Bool.false_eq_true, false_iff, not_and]
+    intro h
+    exfalso
+    scalar_tac
+  · simp only [hin, ite_false]
+    have hlt : mine.val < nm.len.val := by scalar_tac
+    have hl255 : mine.val < 255 := by have := nm.len.hBounds; scalar_tac
+    obtain ⟨tag, htag, htagv⟩ := octet_spec bytes here
+    obtain ⟨w, hw, hwv⟩ := TableProofs.ok_of_spec
+      (Array.index_usize_spec nm.wire mine (by simp; exact hl255))
+    simp only [htag, hw, bind_ok]
+    have hwd : nm.wire.val.getD mine.val 0#u8 = w := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp; exact hl255), hwv]
+      rfl
+    by_cases heq : w = tag
+    · have hne : (w != tag) = false := by simp [heq]
+      simp only [hne, Bool.false_eq_true, ite_false]
+      have htb : tag.val ≤ 255 := by scalar_tac
+      rw [label_is_loop_spec here mine nm.wire bytes tag (by omega) (by omega) _ 1#usize rfl
+        (by simp)]
+      refine ⟨_, rfl, ?_⟩
+      rw [decide_eq_true_iff, hwd, heq, ← htagv]
+      constructor
+      · intro hall
+        exact ⟨hlt, rfl, fun j h1 h2 => hall j (by simpa using h1) h2⟩
+      · intro ⟨_, _, hall⟩ j h1 h2
+        exact hall j (by simpa using h1) h2
+    · have hne : (w != tag) = true := by simpa using heq
+      simp only [hne, ite_true]
+      refine ⟨_, rfl, ?_⟩
+      simp only [Bool.false_eq_true, false_iff, not_and]
+      intro _ hv
+      exfalso
+      apply heq
+      apply UScalar.eq_of_val_eq
+      rw [← hwd, hv, htagv]
+
 end DnsEngineRust
 
 #print axioms DnsEngineRust.octet_spec
@@ -186,3 +368,7 @@ end DnsEngineRust
 #print axioms DnsEngineRust.response_spec
 #print axioms DnsEngineRust.rcode_spec
 #print axioms DnsEngineRust.id_spec
+#print axioms DnsEngineRust.foldNat_eq
+#print axioms DnsEngineRust.fold_spec
+#print axioms DnsEngineRust.label_is_loop_spec
+#print axioms DnsEngineRust.label_is_spec

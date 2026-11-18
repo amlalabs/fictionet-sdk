@@ -281,11 +281,12 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    cleanup: every header read the reply side needs (ID, QR, AA, TC,
    RCODE) is proved the decoder's (`Message.lean`). Next, also
    independent of the cleanup:
-   - `fold` against `Dns.foldCase`, `label_is_loop`/`label_is` (strong
-     induction on `tag + 1 - k`: the result is `decide (∀ j ∈ [k, tag],
-     fold (octet (here + j)) = fold (wire[mine + j]))`, with `here + tag`
-     and `mine + tag` below `Usize.max`), then `name_is_loop` against a
-     Lean walk with fuel.
+   - Done in round 14: `fold_spec`/`foldNat_eq` (against `Dns.foldCase`),
+     `label_is_loop_spec` (induction on `tag + 1 - k`), `label_is_spec`
+     (`b = true ↔` inside the name, equal length octets, equal folded
+     octets). Next: `name_is_loop` against a Lean walk with fuel (define
+     the walk from `label_is_spec`'s condition; a pointer goes to
+     `(tag & 63) * 256 + octet (here + 1)`).
    - The link to decoded names needs a table invariant beside the
      protocol spec's `TableClean` (`DnsProtoSpec.lean:2782`): every table
      entry `(p, n)` is the walk from `p`. It holds for the decoder's table
