@@ -49,7 +49,7 @@ public import FictionetEngineDns.Groups.Dns_impl_opening
 public import FictionetEngineDns.Groups.Dns_credit_room
 public import FictionetEngineDns.Groups.lookup_sends
 public import FictionetEngineDns.Groups.lookup_removed
-public import FictionetEngineDns.Groups.lookup_in_round_loop
+public import FictionetEngineDns.Groups.lookup_round_place_loop
 public import FictionetEngineDns.Groups.lookup_rotate_loop
 public import FictionetEngineDns.Groups.lookup_count_send
 public import FictionetEngineDns.Groups.names_Name_Insts_CoreCloneClone_clone

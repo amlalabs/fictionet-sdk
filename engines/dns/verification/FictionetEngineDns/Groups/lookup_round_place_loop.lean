@@ -23,14 +23,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::lookup::in_round]: loop 0:
-    Source: 'engines/dns/src/lookup.rs'
-    Visibility: public -/
+/-- [fictionet_engine_dns::lookup::round_place]: loop 0:
+    Source: 'engines/dns/src/lookup.rs' -/
 @[rust_loop]
-def lookup.in_round_loop
+def lookup.round_place_loop
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)
   («at» : Std.Usize) :
-  Result Bool
+  Result Std.Usize
   := do
   if «at» < pending.round_count
   then
@@ -39,24 +38,36 @@ def lookup.in_round_loop
       let i ← Array.index_usize pending.round «at»
       let i1 ← lift (UScalar.cast .Usize i)
       if i1 = server
-      then ok true
-      else let at1 ← «at» + 1#usize
-           lookup.in_round_loop pending server at1
-    else let at1 ← «at» + 1#usize
-         lookup.in_round_loop pending server at1
-  else ok false
+      then ok «at»
+      else
+        let at1 ← «at» + 1#usize
+        lookup.round_place_loop pending server at1
+    else
+      let at1 ← «at» + 1#usize
+      lookup.round_place_loop pending server at1
+  else ok pending.round_count
 partial_fixpoint
+
+/-- [fictionet_engine_dns::lookup::round_place]:
+    Source: 'engines/dns/src/lookup.rs' -/
+@[reducible]
+def lookup.round_place
+  {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)
+  :
+  Result Std.Usize
+  := do
+  lookup.round_place_loop pending server 0#usize
 
 /-- [fictionet_engine_dns::lookup::in_round]:
     Source: 'engines/dns/src/lookup.rs'
     Visibility: public -/
-@[reducible]
 def lookup.in_round
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)
   :
   Result Bool
   := do
-  lookup.in_round_loop pending server 0#usize
+  let i ← lookup.round_place pending server
+  ok (i < pending.round_count)
 
 /-- [fictionet_engine_dns::lookup::all_in_round]: loop 0:
     Source: 'engines/dns/src/lookup.rs'

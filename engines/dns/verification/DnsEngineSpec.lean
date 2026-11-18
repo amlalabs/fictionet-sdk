@@ -1013,11 +1013,13 @@ instance (cfg : Config) (p : Pending) (e : Endpoint) : Decidable (NextServer cfg
   infer_instance
 
 /-- RFC 1035 sections 4.2.1 and 7.2: a completed round starts again; an
-exhausted server cannot prevent use of the remaining eligible addresses. -/
+exhausted server cannot prevent use of the remaining eligible addresses.
+The server sent to moves to the front of the round: a preferred (TC)
+server may already be in it, and the round names each server once. -/
 def nextRound (cfg : Config) (p : Pending) (e : Endpoint) : List Endpoint :=
   let live := eligibleServers cfg p
   let old := if live.all (fun r => r ∈ p.round) then [] else p.round
-  let tried := e :: old
+  let tried := e :: old.erase e
   if live.all (fun r => r ∈ tried) then [] else tried
 
 /-- RFC 6891 sections 6.1.1, 6.1.4 and 6.2.3: fresh OPT per transaction,

@@ -174,22 +174,23 @@ theorem removed_spec (p : Pending S A) (i : Usize) :
     simp only [heq, hwv', hlt, true_and, Nat.testBit_eq_decide_div_mod_eq, Nat.shiftRight_eq_div_pow]
     simp
 
-/-- `in_round`: some entry of the round names server `i`. -/
-theorem in_round_loop_spec (p : Pending S A) (i : Usize) (hc : p.round_count.val ≤ S.val) :
+/-- `round_place`'s loop from position `k`: `k` plus the place of server
+`i` in the rest of the round. -/
+theorem round_place_loop_spec (p : Pending S A) (i : Usize) (hc : p.round_count.val ≤ S.val) :
     ∀ (n : Nat) (k : Usize), p.round_count.val - k.val = n → k.val ≤ p.round_count.val →
-      lookup.in_round_loop p i k =
-        ok (((p.round.val.take p.round_count.val).drop k.val).any fun x => x.val == i.val) := by
+      ∃ r, lookup.round_place_loop p i k = ok r ∧ r.val = k.val +
+        ((p.round.val.take p.round_count.val).drop k.val).findIdx fun x => x.val == i.val := by
   intro n
   induction n with
   | zero =>
     intro k hn hle
     have he : k.val = p.round_count.val := by omega
     have hnot : ¬ k < p.round_count := by scalar_tac
-    rw [lookup.in_round_loop]
-    simp only [hnot, ↓reduceIte]
     have : (p.round.val.take p.round_count.val).drop k.val = [] := by
       apply List.drop_eq_nil_of_le; simp [he]
-    rw [this]; rfl
+    refine ⟨p.round_count, ?_, ?_⟩
+    · rw [lookup.round_place_loop]; simp only [hnot, ↓reduceIte]
+    · rw [this]; simp [he]
   | succ n ih =>
     intro k hn hle
     have hlt : k < p.round_count := by scalar_tac
@@ -201,23 +202,42 @@ theorem in_round_loop_spec (p : Pending S A) (i : Usize) (hc : p.round_count.val
         p.round.val[k.val]'(by rw [array_length]; exact hSv) ::
           (p.round.val.take p.round_count.val).drop k1.val := by
       rw [List.drop_eq_getElem_cons hlen, hv]; simp
-    rw [lookup.in_round_loop]
-    simp only [hlt, hS, ↓reduceIte, index_ok p.round k hSv, bind_ok, lift, hdrop, List.any_cons]
+    rw [lookup.round_place_loop]
+    simp only [hlt, hS, ↓reduceIte, index_ok p.round k hSv, bind_ok, lift, hdrop, List.findIdx_cons]
     by_cases hx : UScalar.cast .Usize (p.round.val[k.val]'(by rw [array_length]; exact hSv)) = i
     · have : (p.round.val[k.val]'(by rw [array_length]; exact hSv)).val = i.val := by
         rw [← cast_u8_usize, hx]
-      simp [hx, this]
+      exact ⟨k, by simp [hx], by simp [this]⟩
     · have : (p.round.val[k.val]'(by rw [array_length]; exact hSv)).val ≠ i.val := by
         intro he; apply hx; apply UScalar.eq_of_val_eq; rw [cast_u8_usize, he]
       have hb : ((p.round.val[k.val]'(by rw [array_length]; exact hSv)).val == i.val) = false := by simpa using this
-      simp only [hx, ↓reduceIte, hadd, bind_ok, hb, Bool.false_or]
-      exact ih k1 (by omega) (by omega)
+      obtain ⟨r, hr, hrv⟩ := ih k1 (by omega) (by omega)
+      refine ⟨r, ?_, ?_⟩
+      · simp only [hx, ↓reduceIte, hadd, bind_ok]; exact hr
+      · rw [hrv, hb]; simp only [Bool.false_eq_true, ↓reduceIte]; omega
 
+/-- `round_place`: the place of server `i` in the round, or the round's
+length when it is not there. -/
+theorem round_place_spec (p : Pending S A) (i : Usize) (hc : p.round_count.val ≤ S.val) :
+    ∃ r, lookup.round_place p i = ok r ∧
+      r.val = (p.round.val.take p.round_count.val).findIdx fun x => x.val == i.val := by
+  obtain ⟨r, hr, hrv⟩ := round_place_loop_spec p i hc _ 0#usize rfl (by simp)
+  exact ⟨r, hr, by simpa using hrv⟩
+
+/-- `in_round`: some entry of the round names server `i`. -/
 theorem in_round_spec (p : Pending S A) (i : Usize) (hc : p.round_count.val ≤ S.val) :
     lookup.in_round p i =
       ok ((p.round.val.take p.round_count.val).any fun x => x.val == i.val) := by
-  have := in_round_loop_spec p i hc _ 0#usize rfl (by simp)
-  simpa using this
+  obtain ⟨r, hr, hrv⟩ := round_place_spec p i hc
+  have hlen : (p.round.val.take p.round_count.val).length = p.round_count.val := by
+    simp [array_length]; omega
+  unfold lookup.in_round
+  simp only [hr, bind_ok, ok.injEq]
+  apply Bool.eq_iff_iff.mpr
+  rw [decide_eq_true_iff, List.any_eq_true, ← List.findIdx_lt_length, hlen]
+  constructor
+  · intro h; scalar_tac
+  · intro h; scalar_tac
 
 /-- `sends`: the per-server counter of the lookup's transport. -/
 def sendCount (p : Pending S A) (i : Nat) (tcp : Bool) : Nat :=
