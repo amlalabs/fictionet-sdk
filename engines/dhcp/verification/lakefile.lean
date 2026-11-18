@@ -63,5 +63,8 @@ package dhcpEngineSpec where
 /-- The restart and the expiry timers. -/
 @[default_target] lean_lib DhcpClientExpiry
 
+/-- Sends: the message, its destination, and the timers they set. -/
+@[default_target] lean_lib DhcpClientSend
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
