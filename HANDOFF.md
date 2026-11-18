@@ -17,6 +17,7 @@ No gate has passed this round. `7f38c84f99` and the S6 commit are built by `lake
 - With the shared library (`AENEAS_LEAN=.../deepfix/gate-aeneas/backends/lean`): the gate's aggregate workspace is created from scratch, runs mathlib's post-update hook, and `cache get` fails with "Permission denied" on the now read-only shared mathlib (`lake-workspaces/bfd7d729774abd8f/startup.log`, record `verify-runs/1795018594048560505.json`).
 - With the private checkout from `cand6j-env.sh`: `xtask/Lake.lean:334` refuses: "expected the pinned Aeneas Lean library at .../aeneas-private/.fictionet-comp-work__quic-complete/gate-aeneas/backends/lean", because the packages' `lake-manifest.json` files pin `aeneas` at the shared path (records `verify-runs/1795019835709214213.json`, `1795021301938168719.json`).
 - After the coordinator's manifest fix (re-sourced env, `MATHLIB_NO_CACHE_ON_UPDATE=1`): three runs (records `1795021389777334651`, `1795022831841633638`, `1795023086980858342`) end "Lake did not complete its protocol". Each time the gate's own Lake scope (xtask `scoped(lake, "16G")`, `xtask/src/main.rs:2371`) is OOM-killed at 16G peak (journal: `run-p3758587` 09:26 after 23 min, `run-p4001793` 09:31 after 4 min, one more after 09:33), mostly single-threaded and while `startup.log` still reads "mathlib: running post-update hooks". The workspace load itself seems to exhaust memory; the cause is not in this lane's code (quic-conn and quic-endpoint build with `lake build --wfail` in about the same tree).
+- After the 09:40 Mathlib refresh: one run stopped with no record when the user systemd manager restarted (g11); the next (record `1795025846431073330`) was OOM-killed again in the xtask 16G Lake scope (`run-p360290`, 10:27, 16G peak after 10 min), with `startup.log` empty this time. Stopped here as the coordinator asked; waiting for the xtask cap change.
 Rerun `quic-r7-scratch/gate.sh <log> engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification engine-quic-shape` once the coordinator fixes this.
 
 ## Liveness brief (`crm/ideas/quic-liveness-brief-fable-20261118.md`): claims re-confirmed at `179e092c03`
@@ -25,7 +26,7 @@ Rerun `quic-r7-scratch/gate.sh <log> engines/quic-conn/verification engines/quic
 2. Confirmed: `TimeFair` (`:3677`) asks for a `.clock` past every deadline while the connection is not closed.
 3. Confirmed: `Step.lost` and `Step.probe` (`:2953`, `:2963`) have no timer or threshold premise.
 4. Confirmed: `Step.recovery` (`:2934`) constrains only `window` and `flight`; `deadline` is free (Q2-4).
-5. Confirmed for quic-conn. Also: `QuicStreamsEngineSpec.lean` has its own `EngineDuties` (the streams duties, a separate definition; brief task 6).
+5. Confirmed for quic-conn (the coordinator agrees). Also: `QuicStreamsEngineSpec.lean` has its own `EngineDuties` (the streams duties, a separate definition; brief task 6).
 6. Confirmed: `now` is set only by the three `.clock` steps (`:2574`, `:2577`, `:2580`) and by `initial` (`now := 0`).
 7. Confirmed: `ackOwed` is set by `discard` (`:1407`), `recordReceive` (`:1779`), `recordSend` (`:1865`) and `initial` (`:2034`).
 8. Confirmed: `SendPermit` has no burst term; `RecoveryContract.paced` (`:5211`) is a run property.
