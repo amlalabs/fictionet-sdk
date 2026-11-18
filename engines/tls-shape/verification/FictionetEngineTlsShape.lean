@@ -52,6 +52,7 @@ public import FictionetEngineTlsShape.Groups.Reassembly_one
 public import FictionetEngineTlsShape.Groups.Reassembly_deliver_loop
 public import FictionetEngineTlsShape.Groups.Error
 public import FictionetEngineTlsShape.Groups.Received
+public import FictionetEngineTlsShape.Groups.KeyUpdate
 public import FictionetEngineTlsShape.Groups.Connection
 public import FictionetEngineTlsShape.Groups.Connection_new
 public import FictionetEngineTlsShape.Groups.Connection_queue_record

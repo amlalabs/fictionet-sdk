@@ -1,3 +1,5 @@
+//! Checks record protection, reassembly, and send-queue ownership.
+
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_engine_tls_shape::testing::{Checksum, Mask};
 use fictionet_engine_tls_shape::*;
@@ -6,7 +8,7 @@ use std::sync::Arc;
 type Buffer = Arc<[u8]>;
 type Conn = Connection<Mask, Checksum, Buffer>;
 
-fn key(byte: u8) -> Traffic<Mask> {
+const fn key(byte: u8) -> Traffic<Mask> {
     Traffic::keyed(
         Epoch::Application(false),
         Mask { key: [byte; 16] },
@@ -20,9 +22,8 @@ fn key(byte: u8) -> Traffic<Mask> {
 fn sealed(t: &mut Traffic<Mask>, kind: u8, content: &[u8], padding: usize) -> Vec<u8> {
     let mut record = vec![0u8; HEADER + content.len() + 1 + padding + TAG];
     record[HEADER..HEADER + content.len()].copy_from_slice(content);
-    let total = match t.seal(kind, &mut record, content.len(), padding) {
-        Ok(total) => total,
-        Err(_) => panic!("seal failed"),
+    let Ok(total) = t.seal(kind, &mut record, content.len(), padding) else {
+        panic!("seal failed");
     };
     assert_eq!(total, record.len());
     record
@@ -45,25 +46,28 @@ impl Handshake for Log {
 }
 
 fn message(kind: u8, body: &[u8]) -> Vec<u8> {
-    let n = body.len();
-    let mut out = vec![kind, (n >> 16) as u8, (n >> 8) as u8, n as u8];
+    let [top, high, middle, low] = u32::try_from(body.len())
+        .expect("fixture body length fits in u32")
+        .to_be_bytes();
+    assert_eq!(top, 0, "fixture body length fits in the handshake header");
+    let mut out = vec![kind, high, middle, low];
     out.extend_from_slice(body);
     out
 }
 
 #[test]
 fn sizes() {
-    println!("connection_bytes={}", std::mem::size_of::<Conn>());
-    println!("traffic_bytes={}", std::mem::size_of::<Traffic<Mask>>());
-    println!("schedule_bytes={}", std::mem::size_of::<Schedule>());
-    println!("secret_bytes={}", std::mem::size_of::<Secret>());
-    println!("reassembly_bytes={}", std::mem::size_of::<Reassembly>());
+    println!("connection_bytes={}", size_of::<Conn>());
+    println!("traffic_bytes={}", size_of::<Traffic<Mask>>());
+    println!("schedule_bytes={}", size_of::<Schedule>());
+    println!("secret_bytes={}", size_of::<Secret>());
+    println!("reassembly_bytes={}", size_of::<Reassembly>());
     println!(
         "send_queue_bytes={}",
-        std::mem::size_of::<fictionet_core::byte_stream::Buffers<Buffer, SEND_SLOTS>>()
+        size_of::<fictionet_core::byte_stream::Buffers<Buffer, SEND_SLOTS>>()
     );
-    println!("octets_bytes={}", std::mem::size_of::<Octets<Buffer>>());
-    println!("mask_bytes={}", std::mem::size_of::<Mask>());
+    println!("octets_bytes={}", size_of::<Octets<Buffer>>());
+    println!("mask_bytes={}", size_of::<Mask>());
 }
 
 #[test]
@@ -75,7 +79,7 @@ fn seal_then_open_returns_the_content_type_and_bytes() {
         (16384, 0),
         (100, 16284),
     ] {
-        let content: Vec<u8> = (0..len).map(|i| (i % 251) as u8 + 1).collect();
+        let content: Vec<u8> = (1_u8..=251).cycle().take(len).collect();
         let mut writer = key(3);
         let mut reader = key(3);
         let mut record = sealed(&mut writer, 23, &content, padding);
@@ -85,9 +89,8 @@ fn seal_then_open_returns_the_content_type_and_bytes() {
         let declared = usize::from(record[3]) * 256 + usize::from(record[4]);
         assert_eq!(declared, record.len() - HEADER);
         let n = record.len();
-        let opened = match reader.open(&mut record, n) {
-            Ok(opened) => opened,
-            Err(_) => panic!("open failed"),
+        let Ok(opened) = reader.open(&mut record, n) else {
+            panic!("open failed");
         };
         assert_eq!(opened.kind, 23);
         assert_eq!(opened.content, len);
@@ -179,9 +182,8 @@ fn padding_is_removed_and_all_zero_content_is_refused() {
     // Content that itself ends in zeros keeps them: the type octet marks the end.
     let mut record = sealed(&mut writer, 22, &[7, 0, 0], 40);
     let n = record.len();
-    let opened = match reader.open(&mut record, n) {
-        Ok(opened) => opened,
-        Err(_) => panic!("open failed"),
+    let Ok(opened) = reader.open(&mut record, n) else {
+        panic!("open failed");
     };
     assert_eq!((opened.kind, opened.content), (22, 3));
     // Type zero with zero content and padding: no nonzero octet at all.
@@ -195,7 +197,7 @@ fn padding_is_removed_and_all_zero_content_is_refused() {
 
 #[test]
 fn a_message_split_across_many_records_is_assembled_once() {
-    let body: Vec<u8> = (0..70000u32).map(|i| (i % 253) as u8).collect();
+    let body: Vec<u8> = (0_u8..253).cycle().take(70_000).collect();
     let bytes = message(11, &body);
     let mut r = Reassembly::new(MESSAGE_LIMIT);
     let mut hash = Checksum { sum: 0, count: 0 };
@@ -210,7 +212,7 @@ fn a_message_split_across_many_records_is_assembled_once() {
         at = end;
         if at < bytes.len() {
             assert!(r.held() <= bytes.len());
-            assert!(log.messages.is_empty());
+            assert_eq!(log.messages, [] as [(u8, Vec<u8>); 0]);
         }
     }
     assert_eq!(log.messages.len(), 1);
@@ -274,28 +276,24 @@ fn an_oversize_message_is_refused_from_its_header() {
         r.deliver(&mut hash, &mut log, &header, 2, 4),
         Err(HandshakeError::TooLong)
     ));
-    assert!(r.body.is_empty());
+    assert_eq!(r.body, [] as [u8; 0]);
 }
 
 #[test]
 fn the_send_queue_refuses_when_full_and_keeps_ownership() {
     let mut conn = Conn::new(Side::Client, Checksum { sum: 0, count: 0 }, MESSAGE_LIMIT);
     assert!(conn.take_record().is_none());
-    for i in 0..SEND_SLOTS {
-        let buffer: Buffer = Arc::from(vec![i as u8; 100]);
+    for i in 0..u8::try_from(SEND_SLOTS).expect("fixture tags fit in a byte") {
+        let buffer: Buffer = Arc::from(vec![i; 100]);
         assert!(conn.queue_record(Octets::new(buffer)).is_ok());
     }
     let extra: Buffer = Arc::from(vec![7u8; 100]);
-    let refused = match conn.queue_record(Octets::new(extra.clone())) {
-        Err(back) => back,
-        Ok(()) => panic!("full queue accepted"),
+    let Err(refused) = conn.queue_record(Octets::new(extra.clone())) else {
+        panic!("full queue accepted");
     };
     assert_eq!(refused.bytes(), &extra[..]);
     assert_eq!(Arc::strong_count(&extra), 2);
-    let first = match conn.take_record() {
-        Some(first) => first,
-        None => panic!("empty"),
-    };
+    let first = conn.take_record().expect("first queued record");
     assert_eq!(first.bytes()[0], 0);
 }
 
@@ -304,7 +302,10 @@ fn a_connection_receives_plain_then_protected_records() {
     let mut conn = Conn::new(Side::Client, Checksum { sum: 0, count: 0 }, MESSAGE_LIMIT);
     let mut log = Log::default();
     let hello = message(2, &[5; 40]);
-    let mut plain = vec![22, 3, 3, 0, hello.len() as u8];
+    let [high, low] = u16::try_from(hello.len())
+        .expect("fixture hello fits in a record")
+        .to_be_bytes();
+    let mut plain = vec![22, 3, 3, high, low];
     plain.extend(&hello);
     let n = plain.len();
     assert!(matches!(
