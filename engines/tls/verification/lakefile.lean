@@ -208,3 +208,6 @@ package tlsSpec where
 
 -- LabeledRun.sentEventsOk on cvRun, retryRun, ticketRun and certRun.
 @[default_target] lean_lib TlsSentEventsExample
+
+-- A client Certificate in the main handshake: mainAuthRun.
+@[default_target] lean_lib TlsMainAuthExample
