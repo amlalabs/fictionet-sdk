@@ -310,7 +310,6 @@ theorem represents_sweep (bytes : B → List UInt8) (x : Conn B) (a : Interface.
     queuedBytes := h.queuedBytes
     contentBytes := h.contentBytes
     wireRoom := h.wireRoom
-    eventRoom := h.eventRoom
-    bounded := Memory.bounded_sweep a h.bounded }
+    eventRoom := h.eventRoom }
 
 end Http2EngineSweep
