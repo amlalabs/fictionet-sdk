@@ -129,7 +129,17 @@ Decisions review (round 6 verdicts):
 
 ## Gate
 
-See the end of this file for this round's result.
+`cargo xtask verify engines/http2/verification` (local, `gate.sh verify`,
+the Mac is off limits for this lane) at `b6fb5374da` failed before
+building anything, as in round 5: "Lake did not complete its protocol"
+(`verify-runs/1795035523685373242.json`; workspace log
+`lake-workspaces/86ba850932085fac/startup.log` ends at "mathlib: running
+post-update hooks"). The gate's fresh workspace runs a Lake update over the
+read-only shared packages. Infrastructure, not this lane's proofs:
+`lake build --wfail` of the package, `specs/endtoend`'s H2 libraries,
+`cargo xtask aeneas --check`, cargo test, clippy (`--no-deps`) and fmt all
+pass at the round's tip. Rerun the gate once the coordinator says how it
+runs with the read-only packages.
 
 ## What remains, in the brief's order
 
@@ -149,9 +159,9 @@ Steps:
 1. `Represents.unique` and `view`: add `streamsNormal`/`contentNormal` and
    re-prove the existing steps against them (`represents_put` keeps them:
    `Records.put` erases defaults; the content change filters them).
-2. `ping`, two-sided (the last local input with Rust). Pieces:
-   `core.num.U64.from_be_bytes` against the spec's `pingKey` (Aeneas
-   defines it through `BitVec.fromBEBytes`), `remember_ping` (slot rotation
+2. `ping`, two-sided (the last local input with Rust). Done:
+   `Http2EnginePing.from_be_bytes_key` (the engine's key is the spec's
+   `pingKey` of the same octets). Still to do: `remember_ping` (slot rotation
    in `ping_order`, `pingSlots` perm), `closed_ids` against the spec's
    closed-key filter (keys with state not idle and `RfcState` closed),
    `Recent` and the `pingClosed` drop, `queue_spec` for the 8 octets, and
