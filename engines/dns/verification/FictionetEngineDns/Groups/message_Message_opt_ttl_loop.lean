@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Record
+public import FictionetEngineDns.Groups.message_Message
 public import FictionetEngineDns.Groups.message_Message_rcode
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

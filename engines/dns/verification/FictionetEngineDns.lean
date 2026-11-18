@@ -81,6 +81,8 @@ public import FictionetEngineDns.Groups.Dns_impl_opening
 public import FictionetEngineDns.Groups.Dns_credit_room
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Record
+public import FictionetEngineDns.Groups.message_RECORDS
+public import FictionetEngineDns.Groups.message_Message
 public import FictionetEngineDns.Groups.message_octet
 public import FictionetEngineDns.Groups.message_fold
 public import FictionetEngineDns.Groups.message_Message_id

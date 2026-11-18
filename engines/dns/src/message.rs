@@ -42,6 +42,14 @@ impl Record {
     };
 }
 
+/// Room for every record a message can carry. A message is at most 65,535
+/// octets (RFC 1035 section 4.2.2) with a 12-octet header (4.1.1), and a
+/// record takes at least 11 octets: one for a root or pointer owner name,
+/// ten for TYPE, CLASS, TTL and RDLENGTH (4.1.3). So a message holds at
+/// most (65,535 - 12) / 11 = 5,956 records, and a table of this size fits
+/// every message the codec decodes (`messageFits_of_below`).
+pub const RECORDS: usize = 5956;
+
 /// A decoded message with at most `R` records in its three sections:
 /// the answers first, then the authority records, then the additional
 /// records, as RFC 1035 section 4.1 orders them.
@@ -103,7 +111,9 @@ impl<B: Octets, const R: usize> Message<B, R> {
 
     /// The TTL field of the first OPT row among the additional rows, if
     /// there is one (RFC 6891 section 6.1.1: OPT is TYPE 41 and belongs to
-    /// the additional section).
+    /// the additional section). The `at < R` test keeps the index in
+    /// bounds; it never fails on a decoded message, whose rows all fit a
+    /// table of `RECORDS` rows.
     fn opt_ttl(&self) -> Option<u32> {
         let mut at = self.answers as usize + self.authorities as usize;
         let end = at + self.additionals as usize;

@@ -14,11 +14,15 @@ RDATA starts and ends, and its TYPE, CLASS and TTL as the octets hold them.
 Every position is pinned by the octets (`DnsNameReads`), so the clause
 admits exactly one row table for a message.
 
-The clause excludes no message the spec admits: for every message under
-`MessageBelow` and every table with room for its records, the codec
-adapter can build a Rust message that fits, holding the octets themselves
-(`messageFits_of_below`); and every fitting message is under `MessageBelow`
-(`messageFits_below`).
+The clause excludes no message the spec admits, for the engine's table
+size: a message under `MessageBelow` carries at most `maxRecords` = 5,956
+records (`records_le_of_below`: 12 header octets, then at least 11 per
+record, in at most 65,535), the Rust `message::RECORDS` is that number
+(`records_room`), and for every such message and every table of at least
+that size the codec adapter can build a Rust message that fits, holding
+the octets themselves (`messageFits_of_below`,
+`messageFits_of_below_records`). Every fitting message is under
+`MessageBelow` (`messageFits_below`).
 
 The reads the reply side makes of a fitting message are the decoded
 message's (`answer_row`, `authority_row`, `additional_row`): a row's TYPE,
@@ -79,8 +83,11 @@ theorem bits_val_of_lt {k x : Nat} (h : x < 2 ^ k) : (Dns.bits k x).val = x := b
 
 /-! ## Positions of the decoded rows -/
 
+/-- A record takes at least 11 octets: at least one for its owner name
+field, then ten for TYPE, CLASS, TTL and RDLENGTH (RFC 1035 section
+4.1.3). -/
 theorem recordAt_bounds {msg : Dns.Bytes} {p s e : Nat} {r : Dns.AdditionalRecord}
-    (h : RecordAt msg p s e r) : p < s ∧ 10 ≤ s ∧ s ≤ e ∧ e ≤ msg.length := by
+    (h : RecordAt msg p s e r) : p + 11 ≤ s ∧ 10 ≤ s ∧ s ≤ e ∧ e ≤ msg.length := by
   cases r with
   | rr r =>
     obtain ⟨f, ⟨-, hend⟩, rfl, rfl, hle, -⟩ := h
@@ -93,8 +100,9 @@ theorem recordAt_bounds {msg : Dns.Bytes} {p s e : Nat} {r : Dns.AdditionalRecor
 
 theorem rowsAt_bounds {msg : Dns.Bytes} : ∀ {p e : Nat} {rows : List Row}
     {rs : List Dns.AdditionalRecord}, RowsAt msg p rows rs e →
-    rows.length = rs.length ∧ p + rows.length ≤ e ∧
-      ∀ row ∈ rows, row.1 < row.2.1 ∧ 10 ≤ row.2.1 ∧ row.2.1 ≤ row.2.2 ∧ row.2.2 ≤ msg.length
+    rows.length = rs.length ∧ p + 11 * rows.length ≤ e ∧
+      ∀ row ∈ rows, row.1 + 11 ≤ row.2.1 ∧ 10 ≤ row.2.1 ∧ row.2.1 ≤ row.2.2 ∧
+        row.2.2 ≤ msg.length
   | _, _, [], [], h => ⟨rfl, by simp only [RowsAt] at h; simp [h], by simp⟩
   | _, _, [], _ :: _, h => h.elim
   | _, _, _ :: _, [], h => h.elim
@@ -107,6 +115,41 @@ theorem rowsAt_bounds {msg : Dns.Bytes} : ∀ {p e : Nat} {rows : List Row}
     rcases List.mem_cons.mp hx with rfl | hx
     · exact hb
     · exact hall x hx
+
+theorem questionsAt_le {msg : Dns.Bytes} : ∀ {p e : Nat} {qs : List Dns.Question},
+    QuestionsAt msg p qs e → p ≤ e
+  | _, _, [], h => by simp only [QuestionsAt] at h; omega
+  | _, _, _ :: _, h => by
+    obtain ⟨f, ⟨-, hend⟩, -, -, -, hrest⟩ := h
+    have := hend.bounds
+    have := questionsAt_le hrest
+    omega
+
+/-- The number of records a decoded message of at most 65,535 octets
+(RFC 1035 section 4.2.2) can carry: after the 12-octet header (4.1.1),
+each record takes at least 11 octets, so there are at most
+(65,535 - 12) / 11 = 5,956. -/
+def maxRecords : Nat := 5956
+
+/-- Every message the spec admits has at most `maxRecords` records in its
+three sections. -/
+theorem records_le_of_below {dm : Dns.Message} {size : Nat}
+    (h : DnsEngine.Interface.MessageBelow dm size) :
+    dm.answer.length + dm.authority.length + dm.additional.length ≤ maxRecords := by
+  obtain ⟨b, hlen, hmax, hd⟩ := h
+  obtain ⟨p1, p2, p3, hqs, ⟨an, han⟩, ⟨ns, hns⟩, ⟨ar, har⟩⟩ := decodeWith_reads hd
+  have hq := questionsAt_le hqs
+  obtain ⟨hanl, hanp, -⟩ := rowsAt_bounds han
+  obtain ⟨hnsl, hnsp, -⟩ := rowsAt_bounds hns
+  obtain ⟨harl, harp, -⟩ := rowsAt_bounds har
+  simp only [List.length_map] at hanl hnsl
+  simp only [maxRecords]
+  omega
+
+/-- The Rust table size `message::RECORDS` is `maxRecords`: a table of
+that size has room for every admitted message. -/
+theorem records_room : message.RECORDS.val = maxRecords := by
+  simp [message.RECORDS, maxRecords]
 
 /-! ## The clause -/
 
@@ -209,11 +252,12 @@ theorem rowsFit_rowRecord (msg : Dns.Bytes) (hmsg : msg.length ≤ 65535) :
       natU16_val_of_lt (be16_lt _ _), natU32_val_of_lt (be32_lt _ _)⟩
 
 /-- Every message the spec admits fits a Rust message holding its octets,
-in any table with room for its records. -/
+in any table of at least `maxRecords` rows (`records_le_of_below`), the
+engine's `message::RECORDS` among them (`messageFits_of_below_records`). -/
 theorem messageFits_of_below {dm : Dns.Message} {size : Nat} (R : Usize)
-    (h : DnsEngine.Interface.MessageBelow dm size)
-    (hR : dm.answer.length + dm.authority.length + dm.additional.length ≤ R.val) :
+    (h : DnsEngine.Interface.MessageBelow dm size) (hR : maxRecords ≤ R.val) :
     ∃ m : message.Message (Slice U8) R, MessageFits sliceOctets m dm size := by
+  have hcount := records_le_of_below h
   obtain ⟨b, hlen, hmax, hd⟩ := h
   obtain ⟨p1, p2, p3, hqs, ⟨an, han⟩, ⟨ns, hns⟩, ⟨ar, har⟩⟩ := decodeWith_reads hd
   obtain ⟨hanl, hanp, hanb⟩ := rowsAt_bounds han
@@ -257,6 +301,12 @@ theorem messageFits_of_below {dm : Dns.Message} {size : Nat} (R : Usize)
     · have := hanb row hrow; omega
     · have := hnsb row hrow; omega
     · have := harb row hrow; omega
+
+/-- The engine's table size: every admitted message fits. -/
+theorem messageFits_of_below_records {dm : Dns.Message} {size : Nat}
+    (h : DnsEngine.Interface.MessageBelow dm size) :
+    ∃ m : message.Message (Slice U8) message.RECORDS, MessageFits sliceOctets m dm size :=
+  messageFits_of_below message.RECORDS h (by rw [records_room])
 
 /-! ## The reads, on a fitting message -/
 
@@ -436,15 +486,19 @@ theorem additional_row {B : Type} {R : Usize} {inst : message.Octets B} {m : mes
 
 open DnsEngine.Satisfiable in
 /-- The server's reply of the spec trace (`DnsSpecTrace.reach_answer`)
-fits a Rust message with one row. -/
+fits a Rust message with the engine's table size. -/
 theorem replyMsg_fits :
-    ∃ m : message.Message (Slice U8) 1#usize, MessageFits sliceOctets m replyMsg replyBytes.length :=
-  messageFits_of_below 1#usize ⟨replyBytes, rfl, by decide, replyBytes_decode⟩ (by decide)
+    ∃ m : message.Message (Slice U8) message.RECORDS,
+      MessageFits sliceOctets m replyMsg replyBytes.length :=
+  messageFits_of_below_records ⟨replyBytes, rfl, by decide, replyBytes_decode⟩
 
 end DnsEngineRust
 
 #print axioms DnsEngineRust.messageFits_below
 #print axioms DnsEngineRust.messageFits_of_below
+#print axioms DnsEngineRust.records_le_of_below
+#print axioms DnsEngineRust.records_room
+#print axioms DnsEngineRust.messageFits_of_below_records
 #print axioms DnsEngineRust.answer_row
 #print axioms DnsEngineRust.authority_row
 #print axioms DnsEngineRust.additional_row

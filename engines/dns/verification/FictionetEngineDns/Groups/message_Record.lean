@@ -64,15 +64,4 @@ def message.Record.ZERO : message.Record :=
     data_end := 0#u16
   }
 
-/-- [fictionet_engine_dns::message::Message]
-    Source: 'engines/dns/src/message.rs'
-    Visibility: public -/
-structure message.Message (B : Type _) (R : Std.Usize) where
-  octets : B
-  question_at : Std.U16
-  records : Array message.Record R
-  answers : Std.U16
-  authorities : Std.U16
-  additionals : Std.U16
-
 end fictionet_engine_dns
