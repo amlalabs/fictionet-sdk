@@ -151,3 +151,15 @@ package tlsSpec where
 
 -- A client answers a post-handshake CertificateRequest: LabeledRun.postFinishedEventOk is met.
 @[default_target] lean_lib TlsPostAuthExample
+
+-- RFC 8446 sections 4.2.3, 4.4.2 and 4.4.3: the held hello, PSK choice and own certificate follow the log.
+@[default_target] lean_lib TlsAuthHistory
+
+-- Spec done check 2: the server and client CertificateVerify cases of Tls.SentHandshakeEventOk.
+@[default_target] lean_lib TlsCertificateVerify
+
+-- A server run with an X.509 credential meets LabeledRun.serverVerifyEventOk.
+@[default_target] lean_lib TlsServerCertificateExample
+
+-- A client answers a post-handshake CertificateRequest with a certificate: LabeledRun.clientVerifyEventOk is met.
+@[default_target] lean_lib TlsClientVerifyExample
