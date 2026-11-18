@@ -97,6 +97,9 @@ DHCPRELEASE. -/
 /-- Giving up: INFORM defaults, the remembered-lease fallback, restart. -/
 @[default_target] lean_lib DhcpClientGiveUp
 
+/-- One firing of any due timer, or the pump's stop (`done`, `full`). -/
+@[default_target] lean_lib DhcpClientFire
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
 
