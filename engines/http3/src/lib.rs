@@ -546,13 +546,18 @@ fn holds_any_request(slot: &Option<OpenRequest>) -> bool {
 }
 
 /// A command the provider may take before the control stream exists
-/// (`StartupOutput`).
+/// (`StartupOutput`): stream requests, epoch barriers, closure, and the
+/// QUIC stream frames RESET_STREAM and STOP_SENDING, which carry no HTTP/3
+/// frame (RFC 9000 sections 19.4 and 19.5). Held back, those two would
+/// fill the mandatory budget the control stream's SETTINGS needs.
 fn startup_output(out: &Lower) -> bool {
     match out {
         Lower::RequestOpen(_) => true,
         Lower::DiscardEarly { .. } => true,
         Lower::Shutdown(_) => true,
         Lower::Close(_) => true,
+        Lower::Reset { .. } => true,
+        Lower::Stop { .. } => true,
         _ => false,
     }
 }
@@ -1105,8 +1110,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     }
 
     /// Takes the next provider command, when the provider may take it:
-    /// before the control stream exists only stream requests and closure
-    /// leave a live connection.
+    /// before the control stream of a live connection exists only the
+    /// commands `startup_output` names leave.
     pub fn pop_lower(&mut self) -> Option<Lower> {
         let front = self.lower_at(0);
         match self.handle(Event::Drain { lower: 1, upper: 0 }) {
@@ -1283,7 +1288,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     }
 
     /// `CoreStep.drain`: within both queues, and before the control stream
-    /// of a live connection exists only stream requests and closure leave.
+    /// of a live connection exists only the commands `startup_output`
+    /// names leave.
     fn prepare_drain(&self, lower: u64, upper: u64) -> Option<(Transition, Charge)> {
         let held = (lower <= self.lower.len() as u64) & (upper <= self.upper.len() as u64);
         if !held {

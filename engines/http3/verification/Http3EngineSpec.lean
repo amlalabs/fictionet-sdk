@@ -2286,10 +2286,16 @@ def startupFailed (s : Connection) : Http3Stream.OpenFailure → Connection
   | .exhausted => connectionError { s with opening := none } .noError
   | .closed => emit { s with opening := none, closed := true } [] [.closed .providerClosed]
 
-/-- Before the control stream opens, only allocation and epoch barriers may
-cross the lower boundary. Application bytes remain queued. -/
+/-- Before the control stream opens, only allocation, epoch barriers,
+closure, and the QUIC stream frames RESET_STREAM and STOP_SENDING may cross
+the lower boundary (RFC 9000 sections 19.4 and 19.5: they carry no HTTP/3
+frame, so SETTINGS stays the first frame on the control stream, RFC 9114
+section 6.2.1). Application bytes remain queued. Held back, resets and stops
+filled the mandatory budget the control stream's type and SETTINGS need,
+and the control stream's completion then waited forever (RFC 9114 sections
+6.2 and 6.2.1: a stream of unknown type may be stopped at any time). -/
 def StartupOutput : Lower → Prop
-  | .requestOpen _ | .discardEarly _ _ | .shutdown _ | .close _ => True
+  | .requestOpen _ | .discardEarly _ _ | .shutdown _ | .close _ | .reset _ _ | .stop _ _ => True
   | _ => False
 
 /-- RFC 9114 section 6.2: local unidirectional identities are fresh and
