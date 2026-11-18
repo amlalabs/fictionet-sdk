@@ -1,4 +1,5 @@
 import IpRustSettings
+import Entropy
 
 /-! # The constructor starts in the spec's start state
 
@@ -301,7 +302,9 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
   obtain ⟨r2, hr2, r2h⟩ := rows_new engine.PathMtu H
   obtain ⟨r3, hr3, r3h⟩ := rows_new engine.Route H
   obtain ⟨r4, hr4, r4h⟩ := rows_new types.Address H
-  simp only [hq, hq1, hf, hl, hl1, hl2, hf1, hf2, hr2, hr3, hr4, bind_ok]
+  obtain ⟨st, hst, -⟩ := EntropyProofs.with_generator_spec _ _ _ EntropyProofs.chacha20_computes
+    c.id_seed
+  simp only [EntropyProofs.new_spec, hst, hq, hq1, hf, hl, hl1, hl2, hf1, hf2, hr2, hr3, hr4, bind_ok]
   refine ⟨_, rfl, rfl, ?_⟩
   have cv : credit.val = c.error_burst.val * 1000 := by simpa [hbv] using hcv
   exact

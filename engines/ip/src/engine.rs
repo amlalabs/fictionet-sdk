@@ -3,6 +3,7 @@
 //! Path MTU advice, the clock, and the queue drains.
 
 use fictionet_core::Queue;
+use fictionet_core::Stream;
 
 use crate::buffer::Buffer;
 use crate::config::{self, Config, LOOPBACK6};
@@ -382,7 +383,9 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
     pub(crate) storage: u64,
     pub(crate) ttl: u8,
     pub(crate) hop_limit: u8,
-    pub(crate) next_id4: u16,
+    /// The stream non-atomic IPv4 Identifications are drawn from
+    /// (`Config::id_seed`). It moves on only when a datagram goes out.
+    pub(crate) ids: Stream,
     pub(crate) error_credit: u64,
     pub(crate) error_send_credit: u64,
     pub(crate) received: Queue<Output<B>, Q>,
@@ -791,7 +794,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             storage: 0,
             ttl: host.default_ttl,
             hop_limit: host.default_hop_limit,
-            next_id4: 0,
+            ids: Stream::new(host.id_seed),
             error_credit: credit,
             error_send_credit: credit,
             received: Queue::new(),

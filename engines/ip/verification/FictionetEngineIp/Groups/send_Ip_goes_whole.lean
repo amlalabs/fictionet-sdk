@@ -13,7 +13,7 @@ public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_outgoing_storage
 public import FictionetEngineIp.Groups.engine_loopback4
 public import FictionetEngineIp.Groups.types_Fifo_slot
-public import FictionetEngineIp.Groups.send_Ip_fresh_id
+public import FictionetEngineIp.Groups.send_ID_DRAWS
 public import FictionetEngineIp.Groups.send_Head
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.engine_Ip_emtu_s6
@@ -76,7 +76,7 @@ def send.Ip.encode_icmp
   let ipv6 ← types.Address.is_v6 o.destination
   let whole ← send.Ip.goes_whole bufferBufferInst self o size
   match o.source with
-  | types.Address.V4 _ =>
+  | types.Address.V4 s =>
     match o.destination with
     | types.Address.V4 d =>
       let i1 ← d >>> 24#i32
@@ -87,17 +87,18 @@ def send.Ip.encode_icmp
         if (¬ whole) && (¬ o.fragment)
         then ok none
         else
-          let o1 ← send.Ip.fresh_id bufferBufferInst self
+          let o1 ← send.Ip.fresh_id bufferBufferInst self s d 1#u8
           match o1 with
           | none => ok none
-          | some id =>
+          | some drawn =>
+            let (id, draws) := drawn
             let header ←
               send.icmp_header bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
                 o
-            let s ←
+            let s1 ←
               types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
                 o.options
-            let wanted ← send.options_of s
+            let wanted ← send.options_of s1
             let i2 ← if ipv6
                        then ok 58#u8
                        else ok 1#u8
@@ -118,6 +119,7 @@ def send.Ip.encode_icmp
                  hop_limit := o.hop_limit,
                  dont_fragment := ipv6,
                  id,
+                 draws,
                  options := a,
                  options_len := i3
                }, h, header, i5, (ipv6 && (o.message.kind >= 1#u8)) &&
@@ -162,6 +164,7 @@ def send.Ip.encode_icmp
                hop_limit := o.hop_limit,
                dont_fragment := ipv6,
                id := 0#u16,
+               draws := 0#u32,
                options := a,
                options_len := i4
              }, h, header, i6, (ipv6 && (o.message.kind >= 1#u8)) &&

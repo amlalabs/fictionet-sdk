@@ -109,7 +109,12 @@ public import FictionetEngineIp.Groups.send_copied_options_loop0_loop0
 public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.send_sent_prefix
 public import FictionetEngineIp.Groups.send_Ip_recent_full
-public import FictionetEngineIp.Groups.send_Ip_fresh_id
+public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
+public import FictionetEngineIp.Groups.send_Ip_taken_ids_loop
+public import FictionetEngineIp.Groups.send_Ip_id_taken_loop
+public import FictionetEngineIp.Groups.send_bit
+public import FictionetEngineIp.Groups.send_Drawn
+public import FictionetEngineIp.Groups.send_ID_DRAWS
 public import FictionetEngineIp.Groups.send_Ip_direct
 public import FictionetEngineIp.Groups.engine_Ip_failed_gateway_loop
 public import FictionetEngineIp.Groups.send_Hop

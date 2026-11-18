@@ -160,6 +160,11 @@ pub struct Config {
     pub pmtu_age: Option<u32>,
     /// Engine storage budget, counting retained records and octets.
     pub state_budget: u64,
+    /// The seed of the stream the engine draws the Identification of each
+    /// non-atomic IPv4 datagram from, so that it is unpredictable (RFC 7739
+    /// 5; RFC 6864 4.3 asks only that it not repeat). The stack draws it
+    /// from its own entropy source, a fresh seed for each engine.
+    pub id_seed: [u8; 32],
 }
 
 impl Config {

@@ -24,6 +24,7 @@ public import FictionetEngineIp.Groups.types_Rows_is_full
 public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.send_sent_prefix
 public import FictionetEngineIp.Groups.send_Ip_recent_full
+public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
 public import FictionetEngineIp.Groups.engine_Ip_route_loop
 public import FictionetEngineIp.Groups.send_Head
 public import FictionetEngineIp.Groups.options_put_options4_loop0
@@ -154,7 +155,7 @@ def send.Ip.transmit
           else
             match o1 with
             | none =>
-              let (i14, f) ←
+              let self1 ←
                 if (¬ ipv6) && (¬ head.dont_fragment)
                 then
                   match head.source with
@@ -162,89 +163,74 @@ def send.Ip.transmit
                     match head.destination with
                     | types.Address.V4 d =>
                       do
-                      let i15 ← config.Config.mdl self.config
-                      let i16 ← self.now + i15
-                      let (_, f1) ←
+                      let i14 ← config.Config.mdl self.config
+                      let i15 ← self.now + i14
+                      let (_, f) ←
                         types.Fifo.push self.recent
                           ({
                              key := (engine.Key.V4 s d head.protocol head.id),
-                             expires := i16
+                             expires := i15
                            } : engine.Recent)
-                      let i17 ←
-                        lift (core.num.U16.wrapping_add head.id 1#u16)
-                      ok (i17, f1)
-                    | types.Address.V6 _ => ok (self.next_id4, self.recent)
-                  | types.Address.V6 _ => ok (self.next_id4, self.recent)
-                else ok (self.next_id4, self.recent)
-              let self1 ←
+                      send.Ip.skip_ids bufferBufferInst
+                        { self with recent := f } head.draws
+                    | types.Address.V6 _ => ok self
+                  | types.Address.V6 _ => ok self
+                else ok self
+              let self2 ←
                 match kept with
-                | none => ok { self with next_id4 := i14, recent := f }
+                | none => ok self1
                 | some p =>
                   do
-                  let (_, f1) ← types.Fifo.push_over self.sent p
+                  let (_, f) ← types.Fifo.push_over self1.sent p
                   engine.Ip.release_storage bufferBufferInst
-                    { self with next_id4 := i14, recent := f, sent := f1 }
-                    evicted
+                    { self1 with sent := f } evicted
               let (_, q) ←
-                fictionet_core.queue.Queue.push self1.transmitted
+                fictionet_core.queue.Queue.push self2.transmitted
                   ({ next_hop := hop.next, head := a1, head_len := i4, body } :
                   engine.Frame B)
-              let i15 ← self1.storage + charge
-              ok (true, { self1 with storage := i15, transmitted := q })
+              let i14 ← self2.storage + charge
+              ok (true, { self2 with storage := i14, transmitted := q })
             | some r =>
               let b2 ← types.Rows.is_full self.routes
               if b2
               then ok (false, self)
               else
                 let (_, r1) ← types.Rows.push self.routes r
-                let (i14, f, r2) ←
+                let self1 ←
                   if (¬ ipv6) && (¬ head.dont_fragment)
                   then
                     match head.source with
                     | types.Address.V4 s =>
-                      do
-                      let (i15, f1) ←
-                        match head.destination with
-                        | types.Address.V4 d =>
-                          do
-                          let i16 ← config.Config.mdl self.config
-                          let i17 ← self.now + i16
-                          let (_, f2) ←
-                            types.Fifo.push self.recent
-                              ({
-                                 key :=
-                                   (engine.Key.V4 s d head.protocol head.id),
-                                 expires := i17
-                               } : engine.Recent)
-                          let i18 ←
-                            lift (core.num.U16.wrapping_add head.id 1#u16)
-                          ok (i18, f2)
-                        | types.Address.V6 _ => ok (self.next_id4, self.recent)
-                      ok (i15, f1, r1)
-                    | types.Address.V6 _ => ok (self.next_id4, self.recent, r1)
-                  else ok (self.next_id4, self.recent, r1)
-                let self1 ←
+                      match head.destination with
+                      | types.Address.V4 d =>
+                        do
+                        let i14 ← config.Config.mdl self.config
+                        let i15 ← self.now + i14
+                        let (_, f) ←
+                          types.Fifo.push self.recent
+                            ({
+                               key := (engine.Key.V4 s d head.protocol head.id),
+                               expires := i15
+                             } : engine.Recent)
+                        send.Ip.skip_ids bufferBufferInst
+                          { self with recent := f, routes := r1 } head.draws
+                      | types.Address.V6 _ => ok { self with routes := r1 }
+                    | types.Address.V6 _ => ok { self with routes := r1 }
+                  else ok { self with routes := r1 }
+                let self2 ←
                   match kept with
-                  | none =>
-                    ok { self with next_id4 := i14, recent := f, routes := r2 }
+                  | none => ok self1
                   | some p =>
                     do
-                    let (_, f1) ← types.Fifo.push_over self.sent p
+                    let (_, f) ← types.Fifo.push_over self1.sent p
                     engine.Ip.release_storage bufferBufferInst
-                      {
-                        self
-                          with
-                          next_id4 := i14,
-                          recent := f,
-                          sent := f1,
-                          routes := r2
-                      } evicted
+                      { self1 with sent := f } evicted
                 let (_, q) ←
-                  fictionet_core.queue.Queue.push self1.transmitted
+                  fictionet_core.queue.Queue.push self2.transmitted
                     ({ next_hop := hop.next, head := a1, head_len := i4, body }
                     : engine.Frame B)
-                let i15 ← self1.storage + charge
-                ok (true, { self1 with storage := i15, transmitted := q })
+                let i14 ← self2.storage + charge
+                ok (true, { self2 with storage := i14, transmitted := q })
       else ok (false, self)
     | some header =>
       let a2 ← send.Ip.transmit_loop a1 length header 0#usize
@@ -311,7 +297,7 @@ def send.Ip.transmit
           else
             match hop.added with
             | none =>
-              let (i14, f) ←
+              let self1 ←
                 if (¬ ipv6) && (¬ head.dont_fragment)
                 then
                   match head.source with
@@ -319,89 +305,74 @@ def send.Ip.transmit
                     match head.destination with
                     | types.Address.V4 d =>
                       do
-                      let i15 ← config.Config.mdl self.config
-                      let i16 ← self.now + i15
-                      let (_, f1) ←
+                      let i14 ← config.Config.mdl self.config
+                      let i15 ← self.now + i14
+                      let (_, f) ←
                         types.Fifo.push self.recent
                           ({
                              key := (engine.Key.V4 s d head.protocol head.id),
-                             expires := i16
+                             expires := i15
                            } : engine.Recent)
-                      let i17 ←
-                        lift (core.num.U16.wrapping_add head.id 1#u16)
-                      ok (i17, f1)
-                    | types.Address.V6 _ => ok (self.next_id4, self.recent)
-                  | types.Address.V6 _ => ok (self.next_id4, self.recent)
-                else ok (self.next_id4, self.recent)
-              let self1 ←
+                      send.Ip.skip_ids bufferBufferInst
+                        { self with recent := f } head.draws
+                    | types.Address.V6 _ => ok self
+                  | types.Address.V6 _ => ok self
+                else ok self
+              let self2 ←
                 match kept with
-                | none => ok { self with next_id4 := i14, recent := f }
+                | none => ok self1
                 | some p =>
                   do
-                  let (_, f1) ← types.Fifo.push_over self.sent p
+                  let (_, f) ← types.Fifo.push_over self1.sent p
                   engine.Ip.release_storage bufferBufferInst
-                    { self with next_id4 := i14, recent := f, sent := f1 }
-                    evicted
+                    { self1 with sent := f } evicted
               let (_, q) ←
-                fictionet_core.queue.Queue.push self1.transmitted
+                fictionet_core.queue.Queue.push self2.transmitted
                   ({ next_hop := hop.next, head := a2, head_len := i4, body } :
                   engine.Frame B)
-              let i15 ← self1.storage + charge
-              ok (true, { self1 with storage := i15, transmitted := q })
+              let i14 ← self2.storage + charge
+              ok (true, { self2 with storage := i14, transmitted := q })
             | some r =>
               let b2 ← types.Rows.is_full self.routes
               if b2
               then ok (false, self)
               else
                 let (_, r1) ← types.Rows.push self.routes r
-                let (i14, f, r2) ←
+                let self1 ←
                   if (¬ ipv6) && (¬ head.dont_fragment)
                   then
                     match head.source with
                     | types.Address.V4 s =>
-                      do
-                      let (i15, f1) ←
-                        match head.destination with
-                        | types.Address.V4 d =>
-                          do
-                          let i16 ← config.Config.mdl self.config
-                          let i17 ← self.now + i16
-                          let (_, f2) ←
-                            types.Fifo.push self.recent
-                              ({
-                                 key :=
-                                   (engine.Key.V4 s d head.protocol head.id),
-                                 expires := i17
-                               } : engine.Recent)
-                          let i18 ←
-                            lift (core.num.U16.wrapping_add head.id 1#u16)
-                          ok (i18, f2)
-                        | types.Address.V6 _ => ok (self.next_id4, self.recent)
-                      ok (i15, f1, r1)
-                    | types.Address.V6 _ => ok (self.next_id4, self.recent, r1)
-                  else ok (self.next_id4, self.recent, r1)
-                let self1 ←
+                      match head.destination with
+                      | types.Address.V4 d =>
+                        do
+                        let i14 ← config.Config.mdl self.config
+                        let i15 ← self.now + i14
+                        let (_, f) ←
+                          types.Fifo.push self.recent
+                            ({
+                               key := (engine.Key.V4 s d head.protocol head.id),
+                               expires := i15
+                             } : engine.Recent)
+                        send.Ip.skip_ids bufferBufferInst
+                          { self with recent := f, routes := r1 } head.draws
+                      | types.Address.V6 _ => ok { self with routes := r1 }
+                    | types.Address.V6 _ => ok { self with routes := r1 }
+                  else ok { self with routes := r1 }
+                let self2 ←
                   match kept with
-                  | none =>
-                    ok { self with next_id4 := i14, recent := f, routes := r2 }
+                  | none => ok self1
                   | some p =>
                     do
-                    let (_, f1) ← types.Fifo.push_over self.sent p
+                    let (_, f) ← types.Fifo.push_over self1.sent p
                     engine.Ip.release_storage bufferBufferInst
-                      {
-                        self
-                          with
-                          next_id4 := i14,
-                          recent := f,
-                          sent := f1,
-                          routes := r2
-                      } evicted
+                      { self1 with sent := f } evicted
                 let (_, q) ←
-                  fictionet_core.queue.Queue.push self1.transmitted
+                  fictionet_core.queue.Queue.push self2.transmitted
                     ({ next_hop := hop.next, head := a2, head_len := i4, body }
                     : engine.Frame B)
-                let i15 ← self1.storage + charge
-                ok (true, { self1 with storage := i15, transmitted := q })
+                let i14 ← self2.storage + charge
+                ok (true, { self2 with storage := i14, transmitted := q })
       else ok (false, self)
 
 end fictionet_engine_ip

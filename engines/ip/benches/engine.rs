@@ -140,6 +140,7 @@ fn config(mtu4: u32) -> Config {
         discover6: false,
         pmtu_age: None,
         state_budget: u64::MAX / 2,
+        id_seed: [7; 32],
     }
 }
 
