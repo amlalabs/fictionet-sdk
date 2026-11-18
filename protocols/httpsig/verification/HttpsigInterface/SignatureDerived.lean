@@ -66,6 +66,15 @@ theorem validate_derived_visible (value : Slice U8) (visible : VisibleDerivedVal
         ← lastEq, space])
     simp [signature.value.validate_derived, empty, readFirst, allowedFirst, subtract, readLast, allowedLast, scan]
 
+private theorem write_visible_octets (value out : Slice U8) (visible : VisibleDerivedValue value.val)
+    (room : value.val.length ≤ out.val.length) :
+    ∃ written encoded, signature.value.write_derived value out = .ok (.Ok written, encoded) ∧
+      written.val = value.val.length ∧ OutputAt out encoded 0 value.val := by
+  obtain ⟨encoded, written, append, count, layout⟩ :=
+    signature_append_refines out value 0#usize (by simpa)
+  refine ⟨written, encoded, ?_, by simpa using count, by simpa using layout⟩
+  simp [signature.value.write_derived, validate_derived_visible _ visible, try_ok, append]
+
 /-- These request-derived components copy their span verbatim after RFC
     validity checks. HTTP parsing supplies the span and its meaning. -/
 inductive DirectRequestValue (request : signature.Request) : signature.Derived → sf.Span → Prop where
@@ -90,15 +99,98 @@ theorem direct_request_value_writes (input : Slice U8) (component : signature.Co
     (capacity : SignatureScratchCapacity) :
     SignatureValueWrites input component context capacity value.val := by
   intro scratch out supplied room
-  obtain ⟨encoded, written, append, count, layout⟩ :=
-    signature_append_refines out value 0#usize (by simpa)
-  have emit : signature.value.write_derived value out = .ok (.Ok written, encoded) := by
-    simp [signature.value.write_derived, validate_derived_visible _ visible, try_ok, append]
+  obtain ⟨written, encoded, emit, count, layout⟩ := write_visible_octets value out visible room
   have requestWrite : signature.value.write_request identifier argument component.flags request context scratch out =
       .ok (.Ok written, scratch, (fun s => s), encoded) := by
     cases direct <;>
       simp [signature.value.write_request, classified, readValue, try_ok, nonempty, emit]
-  refine ⟨written, scratch, (fun s => s), encoded, ?_, by simpa using count, by simpa using layout, supplied⟩
+  refine ⟨written, scratch, (fun s => s), encoded, ?_, count, layout, supplied⟩
   simp [signature.value.write_component, readId, readArgument, message, lift, noRelated, requestWrite]
+
+/-- An empty target path contributes one slash. An encoded path contributes its
+    original octets, including any percent escapes. -/
+theorem request_path_value_writes (input : Slice U8) (component : signature.Component)
+    (context : signature.Context) (request : signature.Request) (message : context.message = .Request request)
+    (identifier argument path : Slice U8)
+    (readId : signature.span input component.name = .ok identifier)
+    (readArgument : signature.span input component.argument = .ok argument)
+    (noRelated : component.flags &&& signature.REQ = 0#u8)
+    (classified : signature.derived identifier = .ok .Path)
+    (readPath : sf.Span.of request.path context.bytes = .ok (.Ok path))
+    (visible : VisibleDerivedValue path.val) (capacity : SignatureScratchCapacity) :
+    SignatureValueWrites input component context capacity (if path.val = [] then [47#u8] else path.val) := by
+  let slash := Array.to_slice (Array.make 1#usize [47#u8])
+  have slashByte : slash.val = [47#u8] := by decide
+  have slashVisible : VisibleDerivedValue slash.val := by
+    simp [slashByte, VisibleDerivedValue]
+  intro scratch out supplied room
+  have liftRequest (written : Usize) (encoded : Slice U8)
+      (emit : signature.value.write_path path out = .ok (.Ok written, encoded)) :
+      signature.value.write_component input component context scratch out =
+        .ok (.Ok written, scratch, (fun s => s), encoded) := by
+    simp [signature.value.write_component, readId, readArgument, message, lift, noRelated,
+      signature.value.write_request, classified, readPath, try_ok, emit]
+  by_cases empty : path.val = []
+  · rw [ite_eq_left empty] at room ⊢
+    obtain ⟨written, encoded, run, count, layout⟩ :=
+      write_visible_octets slash out slashVisible (by rwa [slashByte])
+    rw [slashByte] at count layout
+    refine ⟨written, scratch, (fun s => s), encoded, liftRequest _ _ ?_, count, layout, supplied⟩
+    dsimp only [slash] at run
+    simp [signature.value.write_path, empty, lift, run]
+  · rw [ite_eq_right empty] at room ⊢
+    obtain ⟨written, encoded, run, count, layout⟩ := write_visible_octets path out visible room
+    refine ⟨written, scratch, (fun s => s), encoded, liftRequest _ _ ?_, count, layout, supplied⟩
+    simp [signature.value.write_path, empty, run]
+
+/-- A present query keeps its encoded octets after the question mark. An
+    absent query contributes just the question mark. -/
+theorem request_query_value_writes (input : Slice U8) (component : signature.Component)
+    (context : signature.Context) (request : signature.Request) (message : context.message = .Request request)
+    (identifier argument query : Slice U8)
+    (readId : signature.span input component.name = .ok identifier)
+    (readArgument : signature.span input component.argument = .ok argument)
+    (noRelated : component.flags &&& signature.REQ = 0#u8)
+    (classified : signature.derived identifier = .ok .Query)
+    (readQuery : sf.Span.of request.query context.bytes = .ok (.Ok query))
+    (visible : VisibleDerivedValue query.val) (capacity : SignatureScratchCapacity) :
+    SignatureValueWrites input component context capacity (63#u8 :: query.val) := by
+  let mark := Array.to_slice (Array.make 1#usize [63#u8])
+  have markByte : mark.val = [63#u8] := by decide
+  intro scratch out supplied room
+  simp only [List.length_cons] at room
+  have initialRoom : (0#usize).val + mark.val.length ≤ out.val.length := by
+    rw [markByte, List.length_singleton]
+    simp
+    omega
+  obtain ⟨mid, pos, prefixRun, prefixPos, prefixLayout⟩ :=
+    signature_append_refines out mark 0#usize initialRoom
+  rw [markByte] at prefixPos prefixLayout
+  have posVal : pos.val = 1 := by simpa using prefixPos
+  have midRoom : pos.val + query.val.length ≤ mid.val.length := by
+    rw [posVal, prefixLayout.1]
+    simpa [Nat.add_comm] using room
+  obtain ⟨⟨suffix, back⟩, opened, contents, _, restore⟩ := returns
+    (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec ⟨pos⟩ mid (by simp; omega))
+  change suffix.val = mid.val.drop pos.val at contents
+  obtain ⟨written, encoded, run, count, layout⟩ :=
+    write_visible_octets query suffix visible (by rw [contents, List.length_drop]; omega)
+  obtain ⟨stop, add, stopVal⟩ :=
+    returns (Usize.add_spec (x := pos) (y := written) (by
+      have max := Slice.length_ineq mid
+      omega))
+  have emit := signature_suffix_output mid suffix encoded pos back query.val contents restore midRoom layout
+  have output : OutputAt out (back encoded) 0 (63#u8 :: query.val) := by
+    have left : OutputAt out mid 0 [63#u8] := by simpa using prefixLayout
+    exact outputAt_prepend out mid (back encoded) 0 63#u8 query.val left (by simpa [posVal] using emit)
+  have requestWrite : signature.value.write_request identifier argument component.flags request context scratch out =
+      .ok (.Ok stop, scratch, (fun s => s), back encoded) := by
+    dsimp only [mark] at prefixRun
+    simp [signature.value.write_request, classified, lift, prefixRun, try_ok, readQuery, opened, run, add]
+  refine ⟨stop, scratch, (fun s => s), back encoded, ?_, ?_, output, supplied⟩
+  · simp [signature.value.write_component, readId, readArgument, message, lift, noRelated, requestWrite]
+  · simp only [List.length_cons]
+    omega
+
 
 end HttpsigInterface

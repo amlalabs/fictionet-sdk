@@ -231,7 +231,7 @@ def requestValue (request : Request) (c : Component) : Option String :=
 def derivedValue (message : Message) (c : Component) : Option String :=
   match message.control with
   | .request request => requestValue request c
-  | .response status => if c.name == "@status" && 100 ≤ status && status ≤ 999
+  | .response status => if c.name == "@status" && 100 ≤ status && status ≤ 599
       then some (String.ofList (StructuredFields.natDigits status)) else none
 
 def selectMessage (context : Context) (c : Component) : Option Message :=
