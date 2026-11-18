@@ -7,7 +7,28 @@ public import Serial
 
 /-! # First proofs over the translated QUIC packet paths
 
-Theorems over the Aeneas translation of `engines/quic-shape/src/lib.rs`.
+Theorems over the Aeneas translation of `engines/quic-shape/src/lib.rs`. A
+caller's theorem uses its callees' theorems. Every theorem is a total
+correctness statement: the call returns `ok` (no panic, no overflow) and its
+postcondition holds.
+
+- Packet numbers compose with core's serial spec: the receive path decodes
+  exactly as `SerialArithmetic.Quic.decode` (`decode_number_spec`,
+  `open_packet_spec`), and the send path chooses the shortest length
+  `SerialArithmetic.Quic.EncodingAllowed` allows (`packet_number_octets_spec`).
+- Sent-packet tracking stays in its ring (`Ring`, `record_sent_spec`,
+  `can_send_spec`), and ACK processing never changes the ring's shape.
+- The work an ACK frame's ranges cause is bounded by the tracked packets,
+  and their number by the frame's octets, whatever the frame says
+  (`mark_range_spec`, `read_ranges_loop_spec`, `read_ranges_spec`).
+- Stream receive stays within the advertised flow control limits
+  (`receive_at_spec`).
+- Packet protection through the AEAD contract never fails when the packet
+  fits (`seal_packet_spec`, `apply_header_protection_spec`,
+  `remove_header_protection_spec`, `open_packet_spec`); the contract is
+  `SealKeepsLength`, `OpenKeepsLength` and `MaskTotal`, and `Stand` shows the
+  `testing::Mask` stand-in meets it, so no theorem rests on a hypothesis
+  nothing satisfies. Nothing here is about cryptographic strength.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -625,5 +646,455 @@ theorem receive_at_spec (st : Streams) (row : Usize) (offset length : U64) (fin 
         step*
         all_goals simp_all [FlowOk]
     · simp_all [FlowOk]
+
+/-! ## Packet protection through the contract
+
+The AEAD is a parameter. The only facts used about it are the contracts
+below: sealing and opening do not panic and keep the packet's length when
+the packet holds the header, the payload and the tag, and the header
+protection mask is computed for every sample. `Stand` shows the `testing`
+stand-in meets them. Nothing here is about cryptographic strength. -/
+
+def SealKeepsLength {A : Type} (inst : Aead A) : Prop :=
+  ∀ aead nonce packet header payload, header.val + payload.val + 16 ≤ packet.length →
+    inst.seal aead nonce packet header payload ⦃ r => r.length = packet.length ⦄
+
+def OpenKeepsLength {A : Type} (inst : Aead A) : Prop :=
+  ∀ aead nonce packet header payload, header.val + payload.val + 16 ≤ packet.length →
+    inst.open aead nonce packet header payload ⦃ r => r.2.length = packet.length ⦄
+
+def MaskTotal {A : Type} (inst : Aead A) : Prop :=
+  ∀ aead sample, inst.mask aead sample ⦃ _ => True ⦄
+
+theorem nonce_spec (iv : Array U8 12#usize) (number : U64) : nonce iv number ⦃ _ => True ⦄ := by
+  unfold nonce
+  step*
+
+attribute [step] nonce_spec
+
+theorem header_sample_loop_spec (packet : Slice U8) (pnOffset : Usize)
+    (sample : Array U8 16#usize) (i : Usize) (h : pnOffset.val + 20 ≤ packet.length) :
+    header_sample_loop packet pnOffset sample i ⦃ _ => True ⦄ := by
+  generalize hk : 16 - i.val = d
+  induction d using Nat.strong_induction_on generalizing sample i with
+  | _ d ih =>
+    unfold header_sample_loop
+    simp only [SAMPLE]
+    split
+    · rename_i hlt
+      have hlt' : i.val < 16 := by scalar_tac
+      step as ⟨i1, hi1⟩
+      step as ⟨i2, hi2⟩
+      step as ⟨b, _⟩
+      step as ⟨a, _⟩
+      step as ⟨i4, hi4⟩
+      exact ih (16 - i4.val) (by omega) a i4 rfl
+    · simp
+
+theorem header_sample_spec (packet : Slice U8) (pnOffset : Usize)
+    (h : pnOffset.val + 20 ≤ packet.length) : header_sample packet pnOffset ⦃ _ => True ⦄ := by
+  unfold header_sample
+  exact header_sample_loop_spec packet pnOffset _ 0#usize h
+
+attribute [step] header_sample_spec
+
+theorem apply_header_protection_loop_spec (packet : Slice U8) (pnOffset octets : Usize)
+    (mask : Array U8 5#usize) (i : Usize) (ho : octets.val ≤ 4)
+    (h : pnOffset.val + octets.val ≤ packet.length) :
+    apply_header_protection_loop packet pnOffset octets mask i ⦃ r =>
+      r.length = packet.length ⦄ := by
+  generalize hk : octets.val - i.val = d
+  induction d using Nat.strong_induction_on generalizing packet i with
+  | _ d ih =>
+    unfold apply_header_protection_loop
+    split
+    · rename_i hlt
+      have hlt' : i.val < octets.val := by scalar_tac
+      step as ⟨i1, hi1⟩
+      step as ⟨i2, _⟩
+      step as ⟨i3, hi3⟩
+      step as ⟨i4, _⟩
+      simp only [lift, bind_ok]
+      step as ⟨s, hs⟩
+      step as ⟨i6, hi6⟩
+      have hl : s.length = packet.length := by simp [hs]
+      apply WP.spec_mono (ih (octets.val - i6.val) (by omega) s i6 (by omega) rfl)
+      intro r hr
+      omega
+    · simp
+
+/-- RFC 9001 section 5.4.1: header protection of a short header whose
+sample is complete never fails and keeps the packet's length. -/
+theorem apply_header_protection_spec {A : Type} (inst : Aead A) (maskOk : MaskTotal inst)
+    (aead : A) (packet : Slice U8) (pnOffset octets : Usize) (ho : octets.val ≤ 4)
+    (h : pnOffset.val + 20 ≤ packet.length) :
+    apply_header_protection inst aead packet pnOffset octets ⦃ r => r.length = packet.length ⦄ := by
+  unfold apply_header_protection
+  step as ⟨sample⟩
+  step with maskOk aead sample as ⟨mask⟩
+  step as ⟨i, _⟩
+  simp only [lift, bind_ok]
+  step as ⟨i2, _⟩
+  step as ⟨s, hs⟩
+  have hl : s.length = packet.length := by simp [hs]
+  apply WP.spec_mono (apply_header_protection_loop_spec s pnOffset octets mask 0#usize ho
+    (by omega))
+  intro r hr
+  omega
+
+attribute [step] apply_header_protection_spec
+
+/-- RFC 9001 sections 5.3, 5.4 and 6.6: protecting a packet whose header,
+payload and tag fit, with a complete sample, never fails; it keeps the
+packet's length, refuses exactly at the confidentiality limit with the keys
+and packet unchanged, and otherwise counts one more protected packet. -/
+theorem seal_packet_spec {A : Type} (inst : Aead A) (sealOk : SealKeepsLength inst)
+    (maskOk : MaskTotal inst) (keys : Keys A) (packet : Slice U8)
+    (pnOffset octets payload : Usize) (number : U64) (ho : octets.val ≤ 4)
+    (hfit : pnOffset.val + octets.val + payload.val + 16 ≤ packet.length)
+    (hsample : pnOffset.val + 20 ≤ packet.length) :
+    seal_packet inst keys packet pnOffset octets payload number ⦃ r =>
+      r.2.2.length = packet.length ∧ r.2.1.aead = keys.aead ∧ r.2.1.iv = keys.iv ∧
+      r.2.1.limit = keys.limit ∧
+      (r.1 = true ↔ keys.packets.val < keys.limit.val) ∧
+      (r.1 = true → r.2.1.packets.val = keys.packets.val + 1) ∧
+      (r.1 = false → r.2.1 = keys ∧ r.2.2 = packet) ⦄ := by
+  unfold seal_packet
+  split
+  · rename_i hge
+    rw [WP.spec_ok]
+    refine ⟨rfl, rfl, rfl, rfl, ?_, by simp, fun _ => ⟨rfl, rfl⟩⟩
+    constructor
+    · intro h; cases h
+    · intro h; scalar_tac
+  · rename_i hlt
+    have hlt' : keys.packets.val < keys.limit.val := by scalar_tac
+    step as ⟨n⟩
+    step as ⟨i, hi⟩
+    step with sealOk keys.aead n packet i payload (by omega) as ⟨p1, hp1⟩
+    step as ⟨i1, hi1⟩
+    step with apply_header_protection_spec inst maskOk keys.aead p1 pnOffset octets ho
+      (by omega) as ⟨p2, hp2⟩
+    simp_all
+
+theorem remove_header_protection_loop_spec (packet : Slice U8) (pnOffset : Usize)
+    (mask : Array U8 5#usize) (octets : Usize) (truncated : U64) (i : Usize)
+    (ho : octets.val ≤ 4) (h : pnOffset.val + octets.val ≤ packet.length) :
+    remove_header_protection_loop packet pnOffset mask octets truncated i ⦃ r =>
+      r.1.length = packet.length ⦄ := by
+  generalize hk : octets.val - i.val = d
+  induction d using Nat.strong_induction_on generalizing packet truncated i with
+  | _ d ih =>
+    unfold remove_header_protection_loop
+    split
+    · rename_i hlt
+      have hlt' : i.val < octets.val := by scalar_tac
+      step as ⟨i1, hi1⟩
+      step as ⟨i2, _⟩
+      step as ⟨i3, hi3⟩
+      step as ⟨i4, _⟩
+      simp only [lift, bind_ok]
+      step as ⟨p1, hp1⟩
+      step as ⟨i6, _⟩
+      step as ⟨i7, _⟩
+      step as ⟨i9, hi9⟩
+      have hl : p1.length = packet.length := by simp [hp1]
+      apply WP.spec_mono (ih (octets.val - i9.val) (by omega) p1 _ i9 (by omega) rfl)
+      intro r hr
+      omega
+    · simp
+
+/-- RFC 9001 section 5.4.1: removing header protection from a short header
+whose sample is complete never fails, keeps the packet's length, and reads
+a packet number length of one to four octets. -/
+theorem remove_header_protection_spec {A : Type} (inst : Aead A) (maskOk : MaskTotal inst)
+    (aead : A) (packet : Slice U8) (pnOffset : Usize) (h : pnOffset.val + 20 ≤ packet.length) :
+    remove_header_protection inst aead packet pnOffset ⦃ r =>
+      r.2.length = packet.length ∧ 1 ≤ r.1.octets.val ∧ r.1.octets.val ≤ 4 ⦄ := by
+  unfold remove_header_protection
+  step as ⟨sample⟩
+  step with maskOk aead sample as ⟨mask⟩
+  step as ⟨i, _⟩
+  simp only [lift, bind_ok]
+  step as ⟨i2, _⟩
+  step as ⟨p1, hp1⟩
+  have hl : p1.length = packet.length := by simp [hp1]
+  step as ⟨first, _⟩
+  have hc : (UScalar.cast .Usize (first &&& 3#u8)).val ≤ 3 := by
+    simp only [UScalar.cast_val_eq, UScalar.val_and]
+    have : first.val &&& (3#u8).val < 2 ^ 2 := Nat.and_lt_two_pow _ (by simp)
+    have := Nat.mod_le (first.val &&& (3#u8).val) (2 ^ UScalarTy.Usize.numBits)
+    omega
+  step as ⟨octets, hoct⟩
+  step with remove_header_protection_loop_spec p1 pnOffset mask octets 0#u64 0#usize
+    (by omega) (by omega) as ⟨p2, t, hp2⟩
+  refine ⟨by simpa using hp2.trans hl, by omega, by omega⟩
+
+attribute [step] remove_header_protection_spec
+
+/-- RFC 9000 sections 12.3 and 17.1; RFC 9001 sections 5.3 and 5.4: a packet
+the receive path opens has the packet number the shared spec
+`SerialArithmetic.Quic.decode` gives for its packet number field and the
+space's largest processed number, and a payload that ends sixteen octets
+(the tag) before the packet does. The packet keeps its length either way. -/
+theorem open_packet_spec {A : Type} (inst : Aead A) (openOk : OpenKeepsLength inst)
+    (maskOk : MaskTotal inst) (keys : Keys A) (packet : Slice U8) (pnOffset : Usize)
+    (largest : Option U64) (keyPhase : Bool) (h : pnOffset.val + 20 ≤ packet.length) :
+    open_packet inst keys packet pnOffset largest keyPhase ⦃ r =>
+      r.2.length = packet.length ∧
+      ∀ o, r.1 = .Ok o →
+        o.start.val + o.payload.val + 16 = packet.length ∧
+        ∃ octets truncated, 1 ≤ octets ∧ octets ≤ 4 ∧
+          SerialArithmetic.Quic.decode (largest.map (·.val)) octets truncated =
+            some o.number.val ⦄ := by
+  unfold open_packet
+  step as ⟨header, p1, hl1, ho1, ho2⟩
+  split
+  · simp only [WP.spec_ok]
+    exact ⟨hl1, fun o ho => by cases ho⟩
+  · obtain ⟨d, hd, hdv⟩ := decode_number_spec largest header.octets header.truncated
+    rw [hd]
+    simp only [bind_ok]
+    cases d with
+    | none => simp only [WP.spec_ok]; exact ⟨hl1, fun o ho => by cases ho⟩
+    | some n =>
+      simp only []
+      step as ⟨start, hstart⟩
+      step as ⟨i1, hi1⟩
+      step as ⟨payload, hpay⟩
+      · simp only [Slice.length, TAG] at *
+        scalar_tac
+      step as ⟨n1⟩
+      have hopen := openOk keys.aead n1 p1 start payload (by simp only [TAG] at *; scalar_tac)
+      step with hopen as ⟨b, p2, hp2⟩
+      split
+      · simp only [WP.spec_ok]
+        refine ⟨by omega, fun o ho => ?_⟩
+        simp only [core.result.Result.Ok.injEq] at ho
+        subst ho
+        refine ⟨by simp only [TAG] at *; scalar_tac, header.octets.val, header.truncated.val,
+          ho1, ho2, ?_⟩
+        simpa using hdv.symm
+      · simp only [WP.spec_ok]
+        exact ⟨by omega, fun o ho => by cases ho⟩
+
+namespace Stand
+
+open testing
+
+theorem pad_spec (m : Mask) (n : Array U8 12#usize) (i : Usize) :
+    Mask.pad m n i ⦃ _ => True ⦄ := by
+  unfold Mask.pad
+  simp only [NONCE]
+  step*
+
+attribute [step] pad_spec
+
+theorem xor_loop_spec (m : Mask) (n : Array U8 12#usize) (packet : Slice U8)
+    (header payload i : Usize) (h : header.val + payload.val ≤ packet.length) :
+    Mask.Insts.Fictionet_engine_quic_shapeAead.seal_loop0 m n packet header payload i ⦃ r =>
+      r.length = packet.length ⦄ := by
+  generalize hk : payload.val - i.val = k
+  induction k using Nat.strong_induction_on generalizing packet i with
+  | _ k ih =>
+    unfold Mask.Insts.Fictionet_engine_quic_shapeAead.seal_loop0
+    split
+    · rename_i hlt
+      have hlt' : i.val < payload.val := by scalar_tac
+      step as ⟨p⟩
+      step as ⟨i2, hi2⟩
+      step as ⟨b, _⟩
+      simp only [lift, bind_ok]
+      step as ⟨s, hs⟩
+      step as ⟨i5, hi5⟩
+      have hl : s.length = packet.length := by simp [hs]
+      apply WP.spec_mono (ih (payload.val - i5.val) (by omega) s i5 (by omega) rfl)
+      intro r hr
+      omega
+    · simp
+
+theorem unxor_loop_spec (m : Mask) (n : Array U8 12#usize) (packet : Slice U8)
+    (header payload i : Usize) (h : header.val + payload.val ≤ packet.length) :
+    Mask.Insts.Fictionet_engine_quic_shapeAead.open_loop1 m n packet header payload i ⦃ r =>
+      r.length = packet.length ⦄ := by
+  generalize hk : payload.val - i.val = k
+  induction k using Nat.strong_induction_on generalizing packet i with
+  | _ k ih =>
+    unfold Mask.Insts.Fictionet_engine_quic_shapeAead.open_loop1
+    split
+    · rename_i hlt
+      have hlt' : i.val < payload.val := by scalar_tac
+      step as ⟨p⟩
+      step as ⟨i2, hi2⟩
+      step as ⟨b, _⟩
+      simp only [lift, bind_ok]
+      step as ⟨s, hs⟩
+      step as ⟨i5, hi5⟩
+      have hl : s.length = packet.length := by simp [hs]
+      apply WP.spec_mono (ih (payload.val - i5.val) (by omega) s i5 (by omega) rfl)
+      intro r hr
+      omega
+    · simp
+
+theorem tag_loop0_spec (n : Array U8 12#usize) (tag : Array U8 16#usize) (k : Usize) :
+    Mask.tag_loop0 n tag k ⦃ _ => True ⦄ := by
+  generalize hk : 12 - k.val = d
+  induction d using Nat.strong_induction_on generalizing tag k with
+  | _ d ih =>
+    unfold Mask.tag_loop0
+    simp only [NONCE]
+    split
+    · rename_i hlt
+      have hlt' : k.val < 12 := by scalar_tac
+      step as ⟨x, _⟩
+      step as ⟨y, _⟩
+      simp only [lift, bind_ok]
+      step as ⟨a, _⟩
+      step as ⟨k1, hk1⟩
+      exact ih (12 - k1.val) (by omega) a k1 rfl
+    · simp
+
+theorem tag_loop1_spec (packet : Slice U8) (header payload : Usize) (tag : Array U8 16#usize)
+    (i : Usize) (h : header.val + payload.val ≤ packet.length) :
+    Mask.tag_loop1 packet header payload tag i ⦃ _ => True ⦄ := by
+  generalize hk : header.val + payload.val - i.val = d
+  induction d using Nat.strong_induction_on generalizing tag i with
+  | _ d ih =>
+    unfold Mask.tag_loop1
+    simp only [TAG]
+    step as ⟨i1, hi1⟩
+    split
+    · rename_i hlt
+      have hlt' : i.val < header.val + payload.val := by scalar_tac
+      step as ⟨slot, hslot⟩
+      step as ⟨x, _⟩
+      simp only [lift, bind_ok]
+      step as ⟨b, _⟩
+      step as ⟨a, _⟩
+      step as ⟨i6, hi6⟩
+      exact ih (header.val + payload.val - i6.val) (by omega) a i6 rfl
+    · simp
+
+theorem tag_spec (m : Mask) (n : Array U8 12#usize) (packet : Slice U8) (header payload : Usize)
+    (h : header.val + payload.val ≤ packet.length) :
+    Mask.tag m n packet header payload ⦃ _ => True ⦄ := by
+  unfold Mask.tag
+  step with tag_loop0_spec n m.key 0#usize as ⟨t⟩
+  exact tag_loop1_spec packet header payload t 0#usize h
+
+theorem write_tag_loop_spec (packet : Slice U8) (header payload : Usize)
+    (tag : Array U8 16#usize) (j : Usize) (h : header.val + payload.val + 16 ≤ packet.length) :
+    Mask.Insts.Fictionet_engine_quic_shapeAead.seal_loop1 packet header payload tag j ⦃ r =>
+      r.length = packet.length ⦄ := by
+  generalize hk : 16 - j.val = d
+  induction d using Nat.strong_induction_on generalizing packet j with
+  | _ d ih =>
+    unfold Mask.Insts.Fictionet_engine_quic_shapeAead.seal_loop1
+    simp only [TAG]
+    split
+    · rename_i hlt
+      have hlt' : j.val < 16 := by scalar_tac
+      step as ⟨x, _⟩
+      step as ⟨i1, hi1⟩
+      step as ⟨i2, hi2⟩
+      step as ⟨s, hs⟩
+      step as ⟨j1, hj1⟩
+      have hl : s.length = packet.length := by simp [hs]
+      apply WP.spec_mono (ih (16 - j1.val) (by omega) s j1 (by omega) rfl)
+      intro r hr
+      omega
+    · simp
+
+theorem compare_loop_spec (packet : Slice U8) (header payload : Usize)
+    (tag : Array U8 16#usize) (same : Bool) (j : Usize)
+    (h : header.val + payload.val + 16 ≤ packet.length) :
+    Mask.Insts.Fictionet_engine_quic_shapeAead.open_loop0 packet header payload tag same j ⦃
+      _ => True ⦄ := by
+  generalize hk : 16 - j.val = d
+  induction d using Nat.strong_induction_on generalizing same j with
+  | _ d ih =>
+    unfold Mask.Insts.Fictionet_engine_quic_shapeAead.open_loop0
+    simp only [TAG]
+    split
+    · rename_i hlt
+      have hlt' : j.val < 16 := by scalar_tac
+      step as ⟨i, hi⟩
+      step as ⟨i1, hi1⟩
+      step as ⟨x, _⟩
+      step as ⟨y, _⟩
+      step as ⟨j1, hj1⟩
+      exact ih (16 - j1.val) (by omega) _ j1 rfl
+    · simp
+
+theorem mask_loop_spec (m : Mask) (sample : Array U8 16#usize) (out : Array U8 5#usize)
+    (i : Usize) : Mask.Insts.Fictionet_engine_quic_shapeAead.mask_loop m sample out i ⦃ _ => True ⦄ := by
+  generalize hk : 5 - i.val = d
+  induction d using Nat.strong_induction_on generalizing out i with
+  | _ d ih =>
+    unfold Mask.Insts.Fictionet_engine_quic_shapeAead.mask_loop
+    simp only [MASK]
+    split
+    · rename_i hlt
+      have hlt' : i.val < 5 := by scalar_tac
+      step as ⟨x, _⟩
+      step as ⟨y, _⟩
+      simp only [lift, bind_ok]
+      step as ⟨a, _⟩
+      step as ⟨i4, hi4⟩
+      exact ih (5 - i4.val) (by omega) a i4 rfl
+    · simp
+
+/-- The stand-in meets the sealing contract. -/
+theorem mask_seal_keeps_length : SealKeepsLength Mask.Insts.Fictionet_engine_quic_shapeAead := by
+  intro m n packet header payload h
+  simp only [fictionet_engine_quic_shape.testing.Mask.Insts.Fictionet_engine_quic_shapeAead.seal]
+  step with xor_loop_spec m n packet header payload 0#usize (by omega) as ⟨r1, h1⟩
+  step with tag_spec m n r1 header payload (by omega) as ⟨t⟩
+  apply WP.spec_mono (write_tag_loop_spec r1 header payload t 0#usize (by omega))
+  intro r hr
+  omega
+
+/-- The stand-in meets the opening contract. -/
+theorem mask_open_keeps_length : OpenKeepsLength Mask.Insts.Fictionet_engine_quic_shapeAead := by
+  intro m n packet header payload h
+  simp only [fictionet_engine_quic_shape.testing.Mask.Insts.Fictionet_engine_quic_shapeAead.open]
+  step with tag_spec m n packet header payload (by omega) as ⟨t⟩
+  step with compare_loop_spec packet header payload t true 0#usize h as ⟨same⟩
+  split
+  · step with unxor_loop_spec m n packet header payload 0#usize (by omega) as ⟨r1, h1⟩
+    simpa using h1
+  · simp
+
+/-- The stand-in computes a mask for every sample. -/
+theorem mask_total : MaskTotal Mask.Insts.Fictionet_engine_quic_shapeAead := by
+  intro m sample
+  simp only [fictionet_engine_quic_shape.testing.Mask.Insts.Fictionet_engine_quic_shapeAead.mask]
+  exact mask_loop_spec m sample _ 0#usize
+
+/-- So `seal_packet_spec`'s hypotheses are met by a concrete AEAD. -/
+theorem mask_seal_packet (keys : Keys Mask) (packet : Slice U8)
+    (pnOffset octets payload : Usize) (number : U64) (ho : octets.val ≤ 4)
+    (hfit : pnOffset.val + octets.val + payload.val + 16 ≤ packet.length)
+    (hsample : pnOffset.val + 20 ≤ packet.length) :
+    seal_packet Mask.Insts.Fictionet_engine_quic_shapeAead keys packet pnOffset octets payload
+      number ⦃ r => r.2.2.length = packet.length ⦄ :=
+  WP.spec_mono (seal_packet_spec _ mask_seal_keeps_length mask_total keys packet pnOffset octets
+    payload number ho hfit hsample) (fun _ h => h.1)
+
+end Stand
+
+#print axioms decode_number_spec
+#print axioms packet_number_octets_spec
+#print axioms record_sent_spec
+#print axioms mark_range_spec
+#print axioms read_varint_spec
+#print axioms read_ranges_spec
+#print axioms receive_at_spec
+#print axioms seal_packet_spec
+#print axioms open_packet_spec
+#print axioms Stand.mask_seal_keeps_length
+#print axioms Stand.mask_open_keeps_length
+#print axioms Stand.mask_total
+#print axioms Stand.mask_seal_packet
 
 end QuicShapeProofs
