@@ -385,6 +385,44 @@ fn checksums_follow_their_definitions_and_are_independent_of_chunks() {
 }
 
 #[test]
+fn checksum_of_all_ones_folds_every_carry() {
+    // Every word 0xffff: the largest high halves and the most carries.
+    for length in [7, 8, 9, 31, 32, 33, 65535, 65536, 65537] {
+        let bytes = vec![0xffu8; length];
+        let mut byte = Internet::new();
+        byte.step(Time(0), &mut FromIter(bytes.iter().copied()));
+        assert_eq!(checksum::internet(&bytes), byte.value());
+        let mut split = Internet::new();
+        split.step(Time(0), &mut Piece::new(&bytes[..3]));
+        split.step(Time(0), &mut Piece::new(&bytes[3..]));
+        assert_eq!(split.value(), byte.value());
+    }
+}
+
+#[test]
+fn checksum_of_every_short_length_matches_bytes_one_at_a_time() {
+    // Across the short-run threshold and every tail of 8-, 4- and 2-byte
+    // words, from a start with nothing pending and with a byte pending.
+    let mut varied = Varied(53);
+    let bytes = varied.bytes(73);
+    for length in 0..=72 {
+        let data = &bytes[1..=length];
+        let mut byte = Internet::new();
+        byte.step(Time(0), &mut FromIter(data.iter().copied()));
+        assert_eq!(checksum::internet(data), byte.value());
+        let mut run = Internet::new();
+        run.step(Time(0), &mut Piece::new(data));
+        assert_eq!(run.value(), byte.value());
+        let mut odd = Internet::new();
+        odd.step(Time(0), &mut Piece::new(&bytes[..1]));
+        odd.step(Time(0), &mut Piece::new(data));
+        let mut odd_bytes = Internet::new();
+        odd_bytes.step(Time(0), &mut FromIter(bytes[..=length].iter().copied()));
+        assert_eq!(odd.value(), odd_bytes.value());
+    }
+}
+
+#[test]
 fn checksum_runs_and_byte_sources_agree_across_words_and_fold_boundaries() {
     fn crc<const POLY: u32>(bytes: &[u8]) {
         let mut run = Crc::<POLY>::new();
