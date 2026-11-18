@@ -1,5 +1,6 @@
 import QuicShapeProofs
 import QuicConnEngineSpec
+import QuicPacketSize
 import Table
 
 open Aeneas Aeneas.Std Result
@@ -192,3 +193,32 @@ theorem width_boundary_run :
 #print axioms width_boundary_run
 
 end QuicPacketNumber
+
+namespace QuicPacketSize
+
+theorem stream_frame_bytes (id offset : Nat) (data : List UInt8) (fin : Bool) :
+    frameBytes id offset data.length = FrameBytes (.stream id offset data fin) := rfl
+
+/-- A short header and a STREAM frame with the required PADDING give the
+packet charge and sample room of the connection spec. -/
+theorem short_stream_packet_size (destinationId : List UInt8) (numberBytes id offset : Nat)
+    (data : List UInt8) (fin : Bool) :
+    let frame := Frame.stream id offset data fin
+    let bytes := frameBytes id offset data.length
+    let payload := max bytes (4 - numberBytes)
+    let frames := [frame] ++ List.replicate (4 - (numberBytes + bytes)) .padding
+    1 + destinationId.length + numberBytes + payload + 16 =
+      PacketBytes .application destinationId [] [] numberBytes (FramesBytes frames) ∧
+      SampleRoom numberBytes (FramesBytes frames) := by
+  dsimp only
+  rw [frames_bytes_append, frames_bytes_padding]
+  have one : FramesBytes [Frame.stream id offset data fin] = frameBytes id offset data.length := by
+    simp only [FramesBytes, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero,
+      stream_frame_bytes id offset data fin]
+  rw [one]
+  dsimp only [PacketBytes, SampleRoom, TagBytes]
+  omega
+
+#print axioms short_stream_packet_size
+
+end QuicPacketSize

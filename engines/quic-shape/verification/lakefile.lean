@@ -18,6 +18,8 @@ package quicShapeProofs where
 @[default_target] lean_lib QuicPacketRetention
 @[default_target] lean_lib QuicPacketNumber
 @[default_target] lean_lib QuicPacketTimers
+@[default_target] lean_lib QuicPacketSize
+@[default_target] lean_lib QuicPacketSizeWitness
 
 @[default_target] lean_lib QuicStreamNamesFacts
 @[default_target] lean_lib QuicStreamAdmission

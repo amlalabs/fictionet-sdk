@@ -208,7 +208,7 @@ fn protected_send_checks_actual_flight_charge_before_writing() {
     let (mut client, _) = pair();
     let row = client.streams.open_local(0).unwrap();
     let mut packet = [0xabu8; 1452];
-    let packet_bytes = 1 + 8 + 1 + 4 + 1 + TAG;
+    let packet_bytes = 1 + 8 + 1 + 3 + 1 + TAG;
     let flight = u64::MAX - packet_bytes as u64 + 1;
     assert_eq!(
         client.application.record_sent(1, flight, NO_STREAM, 0),
@@ -234,6 +234,36 @@ fn protected_send_checks_actual_flight_charge_before_writing() {
         Some(packet_bytes)
     );
     assert_eq!(client.application.in_flight, u64::MAX);
+}
+
+#[test]
+fn protected_stream_uses_the_shortest_frame_header() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut packet = [0u8; 128];
+    let header_bytes = 1 + 8 + 1;
+    let bytes = [0x31; 64];
+
+    let first = client
+        .send_stream(&mut packet, row, &bytes, false, Time(10))
+        .ok()
+        .unwrap();
+    assert_eq!(first, header_bytes + 4 + bytes.len() + TAG);
+    assert!(server.receive(&mut packet[..first], Time(10)).is_ok());
+    assert_eq!(
+        &packet[header_bytes..header_bytes + 4],
+        &[0x0a, 0, 0x40, 64]
+    );
+    assert_eq!(&packet[header_bytes + 4..first - TAG], &bytes);
+
+    let last = client
+        .send_stream(&mut packet, row, &[], true, Time(11))
+        .ok()
+        .unwrap();
+    assert_eq!(last, header_bytes + 5 + TAG);
+    assert!(server.receive(&mut packet[..last], Time(11)).is_ok());
+    assert_eq!(&packet[header_bytes..last - TAG], &[0x0f, 0, 0x40, 64, 0]);
+    assert_eq!(client.application.in_flight, (first + last) as u64);
 }
 
 struct OwnedRecovery<'a> {

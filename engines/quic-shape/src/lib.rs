@@ -2264,7 +2264,7 @@ impl<A: Aead> Connection<A> {
         pn_offset + octets
     }
 
-    /// RFC 9000 section 19.8: one STREAM frame with offset and length.
+    /// RFC 9000 section 19.8: include Length and omit Offset at zero.
     fn write_stream_frame(
         &self,
         packet: &mut [u8],
@@ -2272,9 +2272,10 @@ impl<A: Aead> Connection<A> {
         stream: &SentStream,
         data: &[u8],
     ) -> usize {
-        packet[at] = if stream.fin { 0x0f } else { 0x0e };
+        let kind = stream_frame_type(stream.offset, stream.fin);
+        packet[at] = kind;
         let at = write_varint(packet, at + 1, self.streams.id[stream.row as usize]);
-        let at = write_varint(packet, at, stream.offset);
+        let at = write_stream_offset(packet, at, stream.offset);
         let at = write_varint(packet, at, stream.length_bytes);
         let take = stream.length_bytes as usize;
         let mut i = 0;
@@ -2400,13 +2401,9 @@ impl<A: Aead> Connection<A> {
         if self.application.fits_flight(capacity_bytes as u64) {
             return true;
         }
-        let id_bytes = varint_len(self.streams.id[stream.row as usize]);
-        let payload_bytes = 1
-            + id_bytes
-            + varint_len(stream.offset)
-            + varint_len(stream.length_bytes)
-            + stream.length_bytes as usize;
-        let payload_bytes = payload_bytes.max(4 - layout.pn_bytes);
+        let id = self.streams.id[stream.row as usize];
+        let payload_bytes =
+            stream_payload_bytes(id, stream.offset, stream.length_bytes, layout.pn_bytes);
         self.application
             .fits_flight((layout.header_bytes + payload_bytes + TAG) as u64)
     }
@@ -2425,6 +2422,25 @@ impl<A: Aead> Connection<A> {
         self.rearm_loss();
         total
     }
+}
+
+fn stream_frame_type(offset: u64, fin: bool) -> u8 {
+    let flags = if fin { 0x0b } else { 0x0a };
+    if offset == 0 { flags } else { flags | 0x04 }
+}
+
+fn write_stream_offset(packet: &mut [u8], at: usize, offset: u64) -> usize {
+    if offset == 0 {
+        return at;
+    }
+    write_varint(packet, at, offset)
+}
+
+fn stream_payload_bytes(id: u64, offset: u64, length_bytes: u64, pn_bytes: usize) -> usize {
+    let offset_bytes = if offset == 0 { 0 } else { varint_len(offset) };
+    let frame_bytes =
+        1 + varint_len(id) + offset_bytes + varint_len(length_bytes) + length_bytes as usize;
+    frame_bytes.max(4 - pn_bytes)
 }
 
 /// RFC 9001 section 5.4.2: PADDING until the packet number and payload

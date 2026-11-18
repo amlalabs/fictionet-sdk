@@ -32,6 +32,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_quic_shape
+/-- [fictionet_engine_quic_shape::stream_payload_bytes]:
+    Source: 'engines/quic-shape/src/lib.rs' -/
+def stream_payload_bytes
+  (id : Std.U64) (offset : Std.U64) (length_bytes : Std.U64)
+  (pn_bytes : Std.Usize) :
+  Result Std.Usize
+  := do
+  let offset_bytes ← if offset = 0#u64
+                       then ok 0#usize
+                       else varint_len offset
+  let i ← varint_len id
+  let i1 ← 1#usize + i
+  let i2 ← i1 + offset_bytes
+  let i3 ← varint_len length_bytes
+  let i4 ← i2 + i3
+  let i5 ← lift (UScalar.cast .Usize length_bytes)
+  let frame_bytes ← i4 + i5
+  let i6 ← 4#usize - pn_bytes
+  ok (core.cmp.impls.OrdUsize.max frame_bytes i6)
+
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::stream_fits_flight]:
     Source: 'engines/quic-shape/src/lib.rs' -/
 def Connection.stream_fits_flight
@@ -45,21 +65,13 @@ def Connection.stream_fits_flight
   then ok true
   else
     let i1 ← lift (UScalar.cast .Usize stream.row)
-    let i2 ← Array.index_usize self.streams.id i1
-    let id_bytes ← varint_len i2
-    let i3 ← 1#usize + id_bytes
-    let i4 ← varint_len stream.offset
-    let i5 ← i3 + i4
-    let i6 ← varint_len stream.length_bytes
-    let i7 ← i5 + i6
-    let i8 ← lift (UScalar.cast .Usize stream.length_bytes)
-    let payload_bytes ← i7 + i8
-    let i9 ← 4#usize - layout.pn_bytes
-    let payload_bytes1 ← lift (core.cmp.impls.OrdUsize.max payload_bytes i9)
-    let i10 ← layout.header_bytes + payload_bytes1
-    let i11 ← i10 + TAG
-    let i12 ← lift (UScalar.cast .U64 i11)
-    PacketSpace.fits_flight self.application i12
+    let id ← Array.index_usize self.streams.id i1
+    let payload_bytes ←
+      stream_payload_bytes id stream.offset stream.length_bytes layout.pn_bytes
+    let i2 ← layout.header_bytes + payload_bytes
+    let i3 ← i2 + TAG
+    let i4 ← lift (UScalar.cast .U64 i3)
+    PacketSpace.fits_flight self.application i4
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::transmit_stream]:
     Source: 'engines/quic-shape/src/lib.rs' -/
