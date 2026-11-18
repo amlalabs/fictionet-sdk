@@ -148,7 +148,7 @@ theorem step_output_bound {c : Config} {s t : State} {i : Input}
     simp only [OutputBounded, List.length_append, List.length_cons, List.length_nil]
     split <;> omega
   case receive live _ _ _ => exact quiet_bound (quiet_receive c s _) (live_bound live)
-  case process live _ _ _ _ => exact quiet_bound (grow_process c s requests).out (live_bound live)
+  case process live _ _ _ _ _ => exact quiet_bound (grow_process c s requests).out (live_bound live)
   case flushTransport m tail live room _ _ head _ _ _ =>
     simp only [flushTransport, head]
     apply quiet_bound (quiet_sent c _ m)

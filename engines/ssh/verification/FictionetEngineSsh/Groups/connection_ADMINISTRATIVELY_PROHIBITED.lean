@@ -30,6 +30,7 @@ public import FictionetEngineSsh.Groups.types_ChanType_Insts_CoreCloneClone_clon
 public import FictionetEngineSsh.Groups.connection_Ssh_open_failure
 public import FictionetEngineSsh.Groups.connection_Ssh_x11_grant_at
 public import FictionetEngineSsh.Groups.engine_Ssh_channel_at
+public import FictionetEngineSsh.Groups.connection_Ssh_channel_room
 public import FictionetEngineSsh.Groups.connection_Ssh_number_used
 public import FictionetEngineSsh.Groups.connection_RESOURCE_SHORTAGE
 public import FictionetEngineSsh.Groups.connection_UNKNOWN_CHANNEL_TYPE
@@ -83,33 +84,41 @@ def connection.Ssh.receive_open
         let b3 ← worldWorldInst.authorize_open self.world self.auth.user kind
         if b3
         then
-          let o ←
-            connection.Ssh.allocate worldBytesInst worldWorldInst
+          let b4 ←
+            connection.Ssh.channel_room worldBytesInst worldWorldInst
               worldAccountsInst self
-          match o with
-          | none =>
+          if b4
+          then
+            let o ←
+              connection.Ssh.allocate worldBytesInst worldWorldInst
+                worldAccountsInst self
+            match o with
+            | none =>
+              connection.Ssh.open_failure worldBytesInst worldWorldInst
+                worldAccountsInst self peer connection.RESOURCE_SHORTAGE
+            | some id =>
+              let self1 ←
+                connection.Ssh.spend_x11 worldBytesInst worldWorldInst
+                  worldAccountsInst self kind true
+              let ct ←
+                types.ChanType.Insts.CoreCloneClone.clone
+                  worldBytesInst.corecloneCloneInst kind
+              let r ←
+                ring.Ring.push self1.notices (types.Notice.OpenRequested id ct)
+              let o1 ←
+                ring.Ordered.push self1.openings
+                  ({
+                     id,
+                     peer := (some peer),
+                     window,
+                     max_packet,
+                     kind,
+                     sent := false
+                   } : engine.Opening B)
+              ok { self1 with notices := r, openings := o1 }
+          else
             connection.Ssh.open_failure worldBytesInst worldWorldInst
               worldAccountsInst self peer connection.RESOURCE_SHORTAGE
-          | some id =>
-            let self1 ←
-              connection.Ssh.spend_x11 worldBytesInst worldWorldInst
-                worldAccountsInst self kind true
-            let ct ←
-              types.ChanType.Insts.CoreCloneClone.clone
-                worldBytesInst.corecloneCloneInst kind
-            let r ←
-              ring.Ring.push self1.notices (types.Notice.OpenRequested id ct)
-            let o1 ←
-              ring.Ordered.push self1.openings
-                ({
-                   id,
-                   peer := (some peer),
-                   window,
-                   max_packet,
-                   kind,
-                   sent := false
-                 } : engine.Opening B)
-            ok { self1 with notices := r, openings := o1 }
         else
           connection.Ssh.open_failure worldBytesInst worldWorldInst
             worldAccountsInst self peer connection.ADMINISTRATIVELY_PROHIBITED

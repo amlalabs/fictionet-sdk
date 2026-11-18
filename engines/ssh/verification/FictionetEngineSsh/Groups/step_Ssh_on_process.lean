@@ -6,6 +6,7 @@ public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.connection_ADMINISTRATIVELY_PROHIBITED
+public import FictionetEngineSsh.Groups.connection_Ssh_buffer_full
 public import FictionetEngineSsh.Groups.ring_Ring_is_empty
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_notice_room
@@ -63,10 +64,16 @@ def step.Ssh.on_process
                 worldAccountsInst self
             if b3
             then
-              let self1 ←
-                auth.Ssh.process worldBytesInst worldWorldInst
+              let b4 ←
+                connection.Ssh.buffer_full worldBytesInst worldWorldInst
                   worldAccountsInst self
-              ok (some step.Observation.None, self1)
+              if b4
+              then ok (none, self)
+              else
+                let self1 ←
+                  auth.Ssh.process worldBytesInst worldWorldInst
+                    worldAccountsInst self
+                ok (some step.Observation.None, self1)
             else ok (none, self)
           else ok (none, self)
         else ok (none, self)

@@ -67,6 +67,8 @@ The protocol table gives each underlying wire requirement in detail.
 | 4254 4 | Respond to global requests appropriately, in request order | `answerGlobal`, `forwardResult`, `flushService`, `ConformingRun` |
 | 4254 4 | Reply in order within each channel | `answerRequest`, `closeChannel`, `State.requestsIn` |
 | 4254 5.1 | Unknown channel type fails with reason three | `receiveOpen` |
+| 4254 5.1 | Resource shortage fails with reason four | `channelRoom`, `Config.channelLimit`, `receiveOpen` |
+| 4254 5.2, 6.6 | Received data waits for the application at a held-segment bound | `bufferFull`, `Config.bufferLimit`, `EngineStep.process` |
 | 4254 5.2 | Support windows through 2^32-1, never increase above it | `windowLimit`, `receiveChannel`, `EngineStep.grantWindow`, `ByteStream.Credit.grant` |
 | 4254 5.2 | Advertised maximum fits receive transport; generated data fits send transport | `Config.Valid`, `Codec.channelAdvertisementFits`, `EngineStep.sendData`, `EngineStep.splitData` |
 | 4254 5.3 | Return CLOSE on receiving CLOSE unless already sent | `receiveClose`, `closeChannel`, `flushService`, `ConformingRun` |
@@ -417,6 +419,16 @@ structure Config where
   /-- RFC 4254 sections 4, 5.4: undecided requests per channel. At
   capacity refuse the oldest decision in order before retaining another. -/
   requestLimit : Nat := 32
+  /-- RFC 4254 section 5.1: channels and pending opens held at once. A peer
+  open past it fails with SSH_OPEN_RESOURCE_SHORTAGE (reason 4); a local
+  open waits. Without it a peer could grow `openings` until every uint32 is
+  held. -/
+  channelLimit : Nat := 32
+  /-- RFC 4254 sections 5.2 and 6.6: received data segments held per
+  channel. The window bounds their bytes, not their count, so one-byte
+  packets could each pin a segment. Processing waits while the oldest
+  packet is data for a channel holding this many; reading frees them. -/
+  bufferLimit : Nat := 32
 
 /-- RFC 4253 sections 6.2-6.6, 7.1, 8 and RFC 4252 sections 4, 7-8. Fresh random cookies are
 16 bytes; random y is in (0,q). The SHA-1 output length is fixed. The source of entropy
@@ -957,6 +969,12 @@ theorem allocate_some (s : State) (room : s.channels.length + s.openings.length 
       · exact List.mem_append_right _ (List.mem_map.mpr ⟨o, mem, same⟩))
   simp [allocate, hn]
 
+/-- RFC 4254 section 5.1: room for one more channel or opening under `channelLimit`.
+A peer open without it fails with reason 4 (SSH_OPEN_RESOURCE_SHORTAGE); a local
+open waits. -/
+def channelRoom (c : Config) (s : State) : Bool :=
+  s.channels.length + s.openings.length < c.channelLimit
+
 /-- RFC 4254 sections 5.1, 5.3: a peer number cannot name two live channels. -/
 def peerFree (s : State) (peer : UInt32) : Bool :=
   !s.channels.any (fun c => c.peer == peer && !(c.sentClose && c.receivedClose)) &&
@@ -992,6 +1010,8 @@ def receiveOpen (c : Config) (s : State) (peer window maxPacket : UInt32) (kind 
     { s with ready := s.ready ++ [.channelOpenFailure peer 3 [] []] }
   else if !incomingOpenAllowed s kind || !c.authorizeOpen s.auth.user kind then
     { s with ready := s.ready ++ [.channelOpenFailure peer 1 [] []] }
+  else if !channelRoom c s then
+    { s with ready := s.ready ++ [.channelOpenFailure peer 4 [] []] }
   else match allocate s with
   | none => { s with ready := s.ready ++ [.channelOpenFailure peer 4 [] []] }
   | some id =>
@@ -1591,6 +1611,18 @@ processed until the previous request's response has been sent. Other transport t
 is always received, including during this pause. -/
 def processEnabled (s : State) : Bool := !s.inbox.isEmpty && !s.auth.busy
 
+/-- RFC 4254 sections 5.2 and 6.6: the oldest packet is data for a channel that
+already holds `bufferLimit` received segments. Processing waits until the
+application reads; the window bounds the bytes, this bounds the entries. -/
+def bufferFull (c : Config) (s : State) : Bool :=
+  match s.inbox with
+  | p :: _ => match p.packet.message with
+    | .channelData id _ | .channelExtendedData id _ _ => match channel s id with
+      | some ch => decide (c.bufferLimit ≤ ch.buffered.length)
+      | none => false
+    | _ => false
+  | [] => false
+
 /-- RFC 4253 sections 4, 6, 11.3 and 11.4: admission happens before the next
 packet is pulled from the ordered stream. The packet may be a DEBUG message
 whose notice `receive` adds at once, so admission needs room for one notice
@@ -1674,7 +1706,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s .transportLost { s with output := [.close], unaccounted := none }
   | process (s) (live : s.closed = false) (enabled : processEnabled s = true)
       (room : transportRoom c s) (serviceRoom : readyBatchRoom c s)
-      (notices : noticeRoom c s) :
+      (notices : noticeRoom c s) (buffers : bufferFull c s = false) :
       EngineStep c s .process (process c s)
   | rekey (s) (live : s.closed = false) (ours : s.identificationSent = true)
       (idle : s.exchange = none) :
@@ -1722,7 +1754,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (notClosing : ch.closing = false) (pending : s.requestsIn ch.localId ≠ []) :
       EngineStep c s (.answerRequest ch.localId accepted) (answerRequest c s ch accepted)
   | openLocal (s kind id) (live : s.closed = false) (serviceRoom : readyRoom c s) (service : connectionActive s = true)
-      (number : allocate s = some id)
+      (capacity : channelRoom c s = true) (number : allocate s = some id)
       (permitted : outgoingOpenAllowed c s kind = true)
       (authorized : c.authorizeOpen s.auth.user kind = true)
       (valid : c.codec.messageSendValid (.channelOpen id c.receiveWindow c.receiveMaxPacket kind) = true)

@@ -82,8 +82,8 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
   obtain ⟨r3, hr3, held3⟩ := new_spec (engine.Inbound B N) st.inbox_limit
   obtain ⟨r4, hr4, held4⟩ := new_spec (types.Notice B)
     (core.num.Usize.saturating_add st.notice_limit 2#usize)
-  obtain ⟨o, ho, oheld⟩ := ordered_new_spec (engine.Channel B) st.channels
-  obtain ⟨o1, ho1, o1held⟩ := ordered_new_spec (engine.Opening B) st.channels
+  obtain ⟨o, ho, oheld⟩ := ordered_new_spec (engine.Channel B) st.channel_limit
+  obtain ⟨o1, ho1, o1held⟩ := ordered_new_spec (engine.Opening B) st.channel_limit
   obtain ⟨o2, ho2, o2held⟩ := ordered_new_spec (world.Forward B) 0#usize
   obtain ⟨r5, hr5, held5⟩ := new_spec (engine.PendingGlobal B) st.global_limit
   obtain ⟨t, ht, htv⟩ := laws.empty

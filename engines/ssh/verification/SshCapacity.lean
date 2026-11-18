@@ -211,6 +211,7 @@ theorem process_resume (c : Config) (valid : c.Valid) :
         simpa [transportRoom, flood, identified, initial, SshSpec.receive, unknown] using transport)
       (by simpa [readyBatchRoom, flood, identified, initial, SshSpec.receive, unknown] using batch)
       (by simpa [noticeRoom, flood, identified, initial, SshSpec.receive, unknown] using positive)
+      (by simp [bufferFull, flood, identified, initial, SshSpec.receive, unknown])
   constructor
   · apply EngineStep.receive
     · rfl

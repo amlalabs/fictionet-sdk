@@ -398,7 +398,8 @@ fn main() {
         ready_limit: 64,
         global_limit: 32,
         request_limit: 32,
-        channels: 8,
+        channel_limit: 32,
+        buffer_limit: 32,
     };
     let stand = Stand {
         plans: vec![vec![Method::Password]],

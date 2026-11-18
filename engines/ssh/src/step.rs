@@ -400,6 +400,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.transport_room() || !self.ready_batch_room() || !self.notice_room() {
             return None;
         }
+        if self.buffer_full() {
+            return None;
+        }
         self.process();
         Some(Observation::None)
     }
@@ -781,6 +784,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     #[inline(never)]
     fn on_open_local(&mut self, kind: Box<ChanType<B>>) -> Observation<B, W::Num, W::Material> {
         if self.closed || !self.ready_room() || !self.connection_active() {
+            return Observation::Refused;
+        }
+        if !self.channel_room() {
             return Observation::Refused;
         }
         let Some(id) = self.allocate() else {

@@ -397,6 +397,8 @@ structure Agrees (st : engine.Settings) (c : SshSpec.Config) : Prop where
   readyLimit : c.readyLimit = st.ready_limit.val
   globalLimit : c.globalLimit = st.global_limit.val
   requestLimit : c.requestLimit = st.request_limit.val
+  channelLimit : c.channelLimit = st.channel_limit.val
+  bufferLimit : c.bufferLimit = st.buffer_limit.val
 
 end View
 

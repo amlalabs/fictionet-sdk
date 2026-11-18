@@ -128,10 +128,11 @@ def settings : engine.Settings :=
   { auth_timeout := 600000#u64, max_failures := 20#u64, receive_window := 65536#u32,
     receive_max_packet := 32755#u32, inbox_limit := 32#usize, notice_limit := 32#usize,
     transport_limit := 32#usize, output_limit := 32#usize, ready_limit := 64#usize,
-    global_limit := 32#usize, request_limit := 32#usize, channels := 4#usize }
+    global_limit := 32#usize, request_limit := 32#usize, channel_limit := 32#usize,
+    buffer_limit := 32#usize }
 
 theorem agrees : Agrees settings config := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem offer_lengths : (config.offer 0).kexAlgs.length ≤ 2 ^ 32 - 1 := by decide
 

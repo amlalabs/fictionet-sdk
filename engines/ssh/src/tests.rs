@@ -337,7 +337,8 @@ fn settings() -> Settings {
         ready_limit: 16,
         global_limit: 4,
         request_limit: 4,
-        channels: 4,
+        channel_limit: 4,
+        buffer_limit: 4,
     }
 }
 
@@ -743,6 +744,73 @@ fn received_data_never_exceeds_the_window() {
         })
         .sum();
     assert_eq!(read, 4);
+}
+
+#[test]
+fn peer_opens_past_the_channel_limit_fail_for_resource_shortage() {
+    let mut e = engine();
+    session(&mut e);
+    let limit = settings().channel_limit;
+    for peer in 0..limit as u32 {
+        receive(
+            &mut e,
+            Msg::ChannelOpen {
+                sender: 100 + peer,
+                window: 1000,
+                max_packet: 500,
+                kind: Box::new(ChanType::Session),
+            },
+        );
+        step(&mut e, Input::Process);
+    }
+    // One channel and limit - 1 pending opens hold every slot; the last
+    // open failed with reason 4 and no opening was added for it.
+    assert_eq!(e.channels.len() + e.openings.len(), limit);
+    let last = e.ready.get(e.ready.len() - 1).expect("a reply");
+    assert!(matches!(
+        last,
+        Msg::ChannelOpenFailure {
+            recipient,
+            reason: 4,
+            ..
+        } if *recipient == 100 + limit as u32 - 1
+    ));
+    // A local open waits for room too.
+    let r = step(&mut e, Input::OpenLocal(Box::new(ChanType::Session)));
+    assert!(matches!(r, Observation::Refused));
+}
+
+#[test]
+fn small_data_waits_at_the_buffer_limit_until_read() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let limit = settings().buffer_limit;
+    let one = |e: &mut Engine| {
+        receive(
+            e,
+            Msg::ChannelData {
+                recipient: id,
+                data: b(b"x"),
+            },
+        )
+    };
+    for _ in 0..limit {
+        one(&mut e);
+        step(&mut e, Input::Process);
+    }
+    one(&mut e);
+    let segments = |e: &Engine| {
+        let pos = e.find_channel(id).expect("channel");
+        e.channels.get(pos).expect("channel").buffered.len()
+    };
+    assert_eq!(segments(&e), limit);
+    assert!(e.step(Input::Process).is_none());
+    assert_eq!(e.inbox.len(), 1);
+    let r = step(&mut e, Input::Read { id, bytes: 1 });
+    assert!(matches!(r, Observation::None));
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert_eq!(segments(&e), limit);
+    assert!(e.inbox.is_empty());
 }
 
 #[test]

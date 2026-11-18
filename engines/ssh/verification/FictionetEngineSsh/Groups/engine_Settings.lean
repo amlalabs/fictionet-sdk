@@ -46,7 +46,8 @@ structure engine.Settings where
   ready_limit : Std.Usize
   global_limit : Std.Usize
   request_limit : Std.Usize
-  channels : Std.Usize
+  channel_limit : Std.Usize
+  buffer_limit : Std.Usize
 
 /-- [fictionet_engine_ssh::engine::Ssh]
     Source: 'engines/ssh/src/engine.rs'
