@@ -11,9 +11,8 @@ public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Part
 public import FictionetProtoDns.Groups.dns_message_Piece
 public import FictionetProtoDns.Groups.dns_message_rdata_names
-public import FictionetProtoDns.Groups.dns_message_rdata_layout
-public import FictionetProtoDns.Groups.dns_message_rdata_size_loop
 public import FictionetProtoDns.Groups.dns_message_Pieces_name
+public import FictionetProtoDns.Groups.dns_message_rdata_layout
 public import FictionetProtoDns.Groups.dns_message_Pieces_finished
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,6 +34,38 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_dns
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry::{closure}]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def dns_message.Pieces.entry.closure := Unit
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_dns::dns_message::Question,), fictionet_proto_dns::dns_message::Record> for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry::{closure}<'_0>}::call_once]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def
+  dns_message.Pieces.entry.closure.Insts.CoreOpsFunctionFnOnceTupleShared0QuestionRecord.call_once
+  (c : dns_message.Pieces.entry.closure) (tupled_args : dns_message.Question) :
+  Result dns_message.Record
+  := do
+  ok
+    {
+      «name» := tupled_args.name,
+      kind := tupled_args.kind,
+      «class» := tupled_args.class,
+      ttl := 0#u32,
+      data := fictionet_codec.parse.Span.EMPTY
+    }
+
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_dns::dns_message::Question,), fictionet_proto_dns::dns_message::Record> for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry::{closure}<'_0>}]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def
+  dns_message.Pieces.entry.closure.Insts.CoreOpsFunctionFnOnceTupleShared0QuestionRecord
+  : core.ops.function.FnOnce dns_message.Pieces.entry.closure
+  dns_message.Question dns_message.Record := {
+  call_once :=
+    dns_message.Pieces.entry.closure.Insts.CoreOpsFunctionFnOnceTupleShared0QuestionRecord.call_once
+}
+
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry]:
     Source: 'protocols/dns/src/dns/message.rs' -/
 def dns_message.Pieces.entry
@@ -48,17 +79,9 @@ def dns_message.Pieces.entry
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
         dns_message.Question) questions self.index
-    match o with
-    | none => ok none
-    | some question =>
-      ok (some
-        {
-          «name» := question.name,
-          kind := question.kind,
-          «class» := question.class,
-          ttl := 0#u32,
-          data := fictionet_codec.parse.Span.EMPTY
-        })
+    core.option.Option.map
+      dns_message.Pieces.entry.closure.Insts.CoreOpsFunctionFnOnceTupleShared0QuestionRecord
+      o ()
   | 1 =>
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
@@ -106,49 +129,7 @@ def dns_message.Pieces.advance
     | dns_message.Part.Owner =>
       dns_message.Pieces.name self bytes chains dns_message.Part.Fixed
     | dns_message.Part.Fixed =>
-      if self.section = 0#usize
-      then
-        let self1 ← dns_message.Pieces.finished self
-        let a ← lift (core.num.U16.to_be_bytes record.kind)
-        let a1 ← Array.index_usize a 0#usize
-        let b ← Array.index_usize a 1#usize
-        let a2 ← lift (core.num.U16.to_be_bytes record.class)
-        let c ← Array.index_usize a2 0#usize
-        let d ← Array.index_usize a2 1#usize
-        ok (core.result.Result.Ok (some (dns_message.Piece.Question
-          (Array.make 4#usize [ a1, b, c, d ]))), self1)
-      else
-        let r ← dns_message.rdata_size record bytes chains
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          if val > 65535#usize
-          then ok (core.result.Result.Err dns_message.Error.Length, self)
-          else
-            let a ← lift (core.num.U16.to_be_bytes record.kind)
-            let a1 ← Array.index_usize a 0#usize
-            let b ← Array.index_usize a 1#usize
-            let a2 ← lift (core.num.U16.to_be_bytes record.class)
-            let c ← Array.index_usize a2 0#usize
-            let d ← Array.index_usize a2 1#usize
-            let a3 ← lift (core.num.U32.to_be_bytes record.ttl)
-            let e ← Array.index_usize a3 0#usize
-            let f ← Array.index_usize a3 1#usize
-            let g ← Array.index_usize a3 2#usize
-            let h ← Array.index_usize a3 3#usize
-            let i ← lift (UScalar.cast .U16 val)
-            let a4 ← lift (core.num.U16.to_be_bytes i)
-            let i1 ← Array.index_usize a4 0#usize
-            let j ← Array.index_usize a4 1#usize
-            ok (core.result.Result.Ok (some (dns_message.Piece.Record
-              (Array.make 10#usize [ a1, b, c, d, e, f, g, h, i1, j ]))),
-              { self with part := dns_message.Part.Prefix })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option dns_message.Piece) (core.convert.FromSame
-              dns_message.Error) residual
-          ok (r1, self)
+      dns_message.Pieces.fixed_piece self record bytes chains
     | dns_message.Part.Prefix =>
       let o1 ← dns_message.rdata_layout record.kind
       match o1 with
@@ -158,8 +139,8 @@ def dns_message.Pieces.advance
           self1)
       | some t =>
         let (skip, count, _) := t
-        let skip1 ← lift (core.convert.num.FromUsizeU8.from skip)
-        let r ← dns_message.rdata_names record.data skip1
+        let i ← lift (core.convert.num.FromUsizeU8.from skip)
+        let r ← dns_message.rdata_names record.data i
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -263,25 +244,28 @@ def dns_message.Pieces.next
     | some error => ok (core.result.Result.Err error, self1)
   | some header =>
     let a ← lift (core.num.U16.to_be_bytes header.id)
-    let a1 ← Array.index_usize a 0#usize
-    let b ← Array.index_usize a 1#usize
-    let a2 ← lift (core.num.U16.to_be_bytes header.flags)
-    let c ← Array.index_usize a2 0#usize
-    let d ← Array.index_usize a2 1#usize
-    let a3 ← lift (core.num.U16.to_be_bytes header.questions)
-    let e ← Array.index_usize a3 0#usize
-    let f ← Array.index_usize a3 1#usize
-    let a4 ← lift (core.num.U16.to_be_bytes header.answers)
-    let g ← Array.index_usize a4 0#usize
-    let h ← Array.index_usize a4 1#usize
-    let a5 ← lift (core.num.U16.to_be_bytes header.authorities)
-    let i ← Array.index_usize a5 0#usize
-    let j ← Array.index_usize a5 1#usize
-    let a6 ← lift (core.num.U16.to_be_bytes header.additionals)
-    let k ← Array.index_usize a6 0#usize
-    let l ← Array.index_usize a6 1#usize
+    let id_hi ← Array.index_usize a 0#usize
+    let id_lo ← Array.index_usize a 1#usize
+    let a1 ← lift (core.num.U16.to_be_bytes header.flags)
+    let flags_hi ← Array.index_usize a1 0#usize
+    let flags_lo ← Array.index_usize a1 1#usize
+    let a2 ← lift (core.num.U16.to_be_bytes header.questions)
+    let questions_hi ← Array.index_usize a2 0#usize
+    let questions_lo ← Array.index_usize a2 1#usize
+    let a3 ← lift (core.num.U16.to_be_bytes header.answers)
+    let answers_hi ← Array.index_usize a3 0#usize
+    let answers_lo ← Array.index_usize a3 1#usize
+    let a4 ← lift (core.num.U16.to_be_bytes header.authorities)
+    let authorities_hi ← Array.index_usize a4 0#usize
+    let authorities_lo ← Array.index_usize a4 1#usize
+    let a5 ← lift (core.num.U16.to_be_bytes header.additionals)
+    let additionals_hi ← Array.index_usize a5 0#usize
+    let additionals_lo ← Array.index_usize a5 1#usize
     ok (core.result.Result.Ok (some (dns_message.Piece.Header
-      (Array.make 12#usize [ a1, b, c, d, e, f, g, h, i, j, k, l ]))),
-      { self with header := o1 })
+      (Array.make 12#usize [
+        id_hi, id_lo, flags_hi, flags_lo, questions_hi, questions_lo,
+        answers_hi, answers_lo, authorities_hi, authorities_lo, additionals_hi,
+        additionals_lo
+        ]))), { self with header := o1 })
 
 end fictionet_proto_dns
