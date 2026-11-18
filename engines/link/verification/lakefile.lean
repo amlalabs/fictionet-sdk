@@ -66,3 +66,8 @@ package linkEngineSpec where
 -- Row removal as it was before it used the shared erasure, and its
 -- equivalence with it. Nothing imports it.
 @[default_target] lean_lib LinkRetirementEquivalence
+
+-- The cooldowns, neighbor update, packet queue and history expiry as they
+-- were before they used the shared Admission.Cooldown and Admission keyed
+-- rows, and their equivalence with them. Nothing imports it.
+@[default_target] lean_lib LinkTimerEquivalence
