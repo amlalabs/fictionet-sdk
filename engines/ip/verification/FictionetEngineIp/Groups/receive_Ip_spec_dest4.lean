@@ -17,6 +17,7 @@ public import FictionetEngineIp.Groups.engine_Ip_handle_of
 public import FictionetEngineIp.Groups.receive_Ip_report
 public import FictionetEngineIp.Groups.receive_valid_icmp4
 public import FictionetEngineIp.Groups.receive_Ip_echo4
+public import FictionetEngineIp.Groups.options_option_end
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -64,6 +65,7 @@ def receive.Ip.dispatch4
   Result (Bool × (engine.Ip B Q S F H))
   := do
   let spec ← receive.Ip.spec_dest4 bufferBufferInst self destination
+  let header1 ← receive.Ip.stamped4 bufferBufferInst self header spec
   if (protocol = 50#u8) || (protocol = 51#u8)
   then
     engine.Ip.emit_freeing bufferBufferInst self (engine.Output.Ipsec
@@ -73,7 +75,7 @@ def receive.Ip.dispatch4
         protocol,
         spec_dest := spec,
         reportable,
-        header,
+        header := header1,
         payload,
         invoking
       }) release
@@ -93,7 +95,7 @@ def receive.Ip.dispatch4
       else
         let s1 ←
           types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-            header
+            header1
         let i1 ← wire.byte_at s1 8#usize
         let b2 ← receive.valid_icmp4 s
         if b2
@@ -105,7 +107,7 @@ def receive.Ip.dispatch4
               hop_limit := i1,
               fragment_header := fragmented,
               spec_dest := spec,
-              header,
+              header := header1,
               bytes := payload
             } release
         else
@@ -122,7 +124,7 @@ def receive.Ip.dispatch4
             protocol,
             spec_dest := spec,
             reportable,
-            header,
+            header := header1,
             payload,
             invoking
           } release

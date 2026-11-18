@@ -135,9 +135,14 @@ public import FictionetEngineIp.Groups.receive_Ip_report
 public import FictionetEngineIp.Groups.receive_valid_icmp4
 public import FictionetEngineIp.Groups.receive_Ip_redirect4
 public import FictionetEngineIp.Groups.receive_Ip_echo4
+public import FictionetEngineIp.Groups.options_write_octet
+public import FictionetEngineIp.Groups.options_octets
+public import FictionetEngineIp.Groups.options_stamped_here
+public import FictionetEngineIp.Groups.options_option_end
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest4
 public import FictionetEngineIp.Groups.receive_Ip_may_report4
 public import FictionetEngineIp.Groups.receive_Ip_too_big_missing4
+public import FictionetEngineIp.Groups.receive_Ip_refuse4
 public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast
 public import FictionetEngineIp.Groups.reassembly_First
 public import FictionetEngineIp.Groups.reassembly_Ip_slot_fragments
@@ -153,6 +158,11 @@ public import FictionetEngineIp.Groups.reassembly_Ip_slot_limit
 public import FictionetEngineIp.Groups.reassembly_Ip_slot_is
 public import FictionetEngineIp.Groups.reassembly_reach_over
 public import FictionetEngineIp.Groups.reassembly_Piece
+public import FictionetEngineIp.Groups.options_open_route
+public import FictionetEngineIp.Groups.options_earlier
+public import FictionetEngineIp.Groups.options_framing_fault
+public import FictionetEngineIp.Groups.options_timestamp_rule
+public import FictionetEngineIp.Groups.options_route_rule
 public import FictionetEngineIp.Groups.engine_expiry_report
 public import FictionetEngineIp.Groups.engine_Ip_slot_due
 public import FictionetEngineIp.Groups.engine_Expiry
