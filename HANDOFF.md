@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 10)
+# TCP engine lane: handoff (2026-11-18, round 11)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -552,6 +552,158 @@ TcpEngineSpec.lean or the protocol spec edited, Rust unchanged.
    9, before any TCP file was checked. The coordinator needs to gate this
    tip.
 
+Round 11 (the coordinator's "round 9" of the chain). Fable check of round 10
+(at 2407956627): one statement finding, fixed first. Astra findings: the
+hourly review of 13:18 added TCP-H1, TCP-H2, CROSS-H1 and CROSS-H2 (verdicts
+below); every older finding already had one.
+56. Fable finding (least_takes narrowed a universal statement to one start),
+   fixed in 9e0cfbd6b8. ShellWitness.lean: `start_room` (every start
+   satisfying `init` has roomBelow and roomAbove: empty queues, no deferred
+   segment, batchPending = false, Sized), `start_takes` (every such start
+   takes its first input from IP, any input and time) and
+   `start_takes_above` (the command form). `least_takes` now follows from
+   `init_least` and `start_takes`; `init_least` stays as the witness that
+   init is inhabited.
+57. Merged rebuild/check5 (667297770f) in 7e343f7bff. Main is still
+   64c137f81d and lacks check 5; the brief says "If main does not have the
+   check 5 tip yet, merge the gated check 5 tip directly", and the
+   coordinator's 10:50 note says to write Rel.lean as soon as the spec
+   files reach this branch. Only conflict: the TcpEngineSpec roots in the
+   lakefile (both kept). TcpEngineSpec.lean is check 5's, byte for byte (no
+   lane edit). Every lane spec file rebuilt unchanged against it. The
+   merge also brings check 5's other packages (byte-stream HeldWork, HTTP/3
+   StepWork, TcpProtoSpec OptionWork), as main candidate 8q has them. When
+   main takes check 5, merging main should be clean.
+58. Round 2, the relation (5d625e4360). Files, all in the build:
+   - View/Items.lean: `World` (asRef, asMut, clone, services, view with
+     BufferView, cloned, pair, source, Serves, iss, buffer, optionOctets,
+     options) and the meanings `octets`, `range`, `payload`, `state`,
+     `error`, `route`, `icmp`, `flags` (fictionet_proto_tcp numbering),
+     `options` (MSS, Window Scale, Timestamps, then SACK-Permitted or one
+     SACK option: the order `render` and `decorate` emit), `segment`
+     (ports, data offset, checksum at the header defaults: the codec's),
+     `arrival`, `below`, `command`, `notice` (`.data` is the buffer's
+     octets with its backing length), `ipOutput` (ports from the pair,
+     dontFragment, as `enqueue`), `effect`, `taken`.
+   - View/Tcb.lean: `spos`, `rpos`, `stored` and `storedRow` (min d 2^63),
+     `row` (TimersProofs.specDeadline), `stored_due` (E5, proved),
+     `timed`, `RttRel`, `TcbRel` (one line per field; table below).
+   - View/Send.lean: `liveSlots`, `rangesText`, `gatherText`,
+     `RangesView`; `sentLength`, `sentEnd`, `textStart`, `ringEntries`,
+     `SentRel` (start, flags, text read from the retained text, times,
+     transmissions, probe), `SentView` (entries pointwise, the text count,
+     timestamp records keyed by entry end, keys distinct).
+   - View/Board.lean: `BoardView` over `currentBoard` (a position in
+     flight is marked exactly when a current range covers it, no other bit
+     set, count = set bits, next - una <= 64 W, which valid's
+     send_capacity + 2 <= 64 SACK_WORDS gives).
+   - Rel.lean: `WindowView` (Shape, RunsExact, nextPos, readyList, held a
+     permutation of heldList: the spec does not fix held's order),
+     `liveStamps`, `Body` (TCB-level: tcb, window, send, stale, board,
+     deferred, retained, options, sentCapacity), `Frame` (pair,
+     capacities, batch reserve, choice, serves), `Outlets` (both queues
+     through QueueProofs.Holds), `Rel` (Body of a.engine.tcb, Outlets,
+     Frame, idle: fx_len = 0 and releasing = 0, owed), `Mid` (Body of the
+     TCB so far, a's Outlets and Frame, staged effects = fx), `machine`,
+     `RelOver`, `specConfig`, `configChoice`, `startOf`, `choice_new`.
+   Differences from the plan's text: the views take the spec TCB, not
+   separate fields; the timer rows read `TimersProofs.specDeadline` and
+   `TcbRel.table` is core's `TimersProofs.Inv`; sackHistory carries its
+   length bound; `rttInitial` ties rtt_config.initial_rto to initialRto
+   (startSyn restarts the estimator there); `Sized` (the storage
+   conditions of `valid`) is not written yet: it belongs with `starts`
+   (round 3), which must match `valid` exactly.
+59. E10 (item 53) settled for the relation, by reading the spec, not yet
+   proved: after SYN-SENT takes the ACK of its SYN, SND.UNA = SND.NXT =
+   ISS + 1, and the SYN's record (key ISS + 1) is the only stale one. No ACK
+   can advance SND.UNA until SND.NXT moves, and SND.NXT moves only by a
+   transmission with text or FIN, whose finishEffects finds the new
+   entry's end and drops every key at or below SND.UNA. So
+   takeTimestampSample never reads a stale record. Rel says this as
+   `Body.stale` (a record at or below SND.UNA only while SND.UNA =
+   SND.NXT) and relates only `liveStamps` (keys above SND.UNA) to the
+   engine's entries. Not a spec finding. Every event core must keep
+   `stale`; the proof is the argument above.
+60. RTT (plan risk 4; Astra TCP-H1), bf19627f8a, all in View/Tcb.lean and
+   exact on both sides: `RttRel` holds core's rtt.Tcp against the spec's
+   Rtt (same estimate; rto = min 2^64 spec rto; config granularity = max 1
+   granularity, minimum 1000, maximum = ceiling.map (max 60000); Tcb
+   ceiling = spec ceiling; short_syn_timeout implies synRetransmitted, and
+   synRetransmitted in SYN-SENT or SYN-RECEIVED implies
+   short_syn_timeout). Proved: `sample_rtt_rel` (core observe of (0,
+   sample) is sampleRtt), `backoff_rel` (core expire with the head's SYN
+   flag is poll's boundRto (2 rto) with synRetransmitted set; ceiling and
+   no ceiling), `handshake_rel` (with a lost SYN, core begin_data is
+   finishHandshake's max 3000; without one, the estimator is unchanged; the
+   state after the handshake is no longer SYN-SENT or SYN-RECEIVED).
+   Plan risk 4 is closed: the two RTOs are equal at every case, so no Rust
+   change.
+61. #print axioms: start_takes, start_takes_above, stored_due,
+   sample_rtt_rel, backoff_rel, handshake_rel: propext, Classical.choice,
+   Quot.sound at most.
+62. Checks at the end of round 11: `lake build --wfail` of the whole TCP
+   verification package (5160 jobs) passes after each commit; Rust and the
+   translation unchanged since round 8 (`cargo xtask aeneas` not rerun:
+   no Rust change).
+
+Field table (round 2's "Done when"): every field of `control.Tcb` and of
+`Tcp`, and the line of `Rel` that covers it.
+
+control.Tcb (all in `Rel.body.tcb : TcbRel`, field of the same name unless
+stated): snd_una sndUna; snd_next sndNext; rcv_next rcvNext (also
+`body.window.next`); now now; snd_window sndWindow; rcv_window rcvWindow;
+max_rcv_right maxRcvRight; last_ack_sent lastAckSent; snd_wl1 sndWl1;
+snd_wl2 sndWl2; congestion congestion; state state; passive passive;
+scaling scaling; timestamps_active timestampsActive; sack_peer sackPeer;
+ecn_active ecnActive; batch_pending batchPending; peer_fin peerFin;
+end_sent endSent; close_queued closeQueued; syn_retransmitted
+synRetransmitted; send_scale sendScale; receive_scale receiveScale; iss
+iss; max_window maxWindow; peer_mss peerMss; snd_up sndUp; rcv_up rcvUp;
+held_fin heldFin; fin_seq finSeq; delivered delivered; last_sent_at
+lastSentAt; user_deadline userDeadline; timers table, pending,
+application, timeWait, retransmit, ackDue, probe, override, keep;
+probe_interval probeInterval; unacked_bytes unackedBytes;
+unacked_segments unackedSegments; timing timing; challenge_start
+challengeStart; challenge_count challengeCount; rtt rtt (RttRel);
+rtt_config rtt (RttRel: valid, granularity, minimum, maximum) and
+rttInitial; ceiling rtt (RttRel.ceiling); ts_recent tsRecent;
+last_peer_timestamp lastPeerTimestamp; ts_last_sent tsLastSent;
+ts_clock_start tsClockStart; echo_ce echoCe; cwr_pending cwrPending;
+congestion_end congestionEnd; ecn_blocked_until ecnBlocked; sack_trigger
+sackTrigger; sack_history and sack_history_len sackHistory,
+sackHistoryLen; keep_probes keepProbes; last_received lastReceived;
+quiet_until quietUntil; source_route sourceRoute; nagle; hold_window
+holdWindow; keep_alive keepAlive; report_errors reportErrors;
+report_delivery reportDelivery; route_from_user routeFromUser;
+byte_counting byteCounting; ipv6; scale_enabled scaleEnabled;
+timestamps_enabled timestampsEnabled; ecn_enabled ecnEnabled;
+sack_enabled sackEnabled; ack_mitigation ackMitigation; diffserv; ttl;
+offered_scale offeredScale; override_timeout overrideTimeout; r1; r2;
+r2_syn r2Syn; challenge_limit challengeLimit; challenge_interval
+challengeInterval; send_capacity sendCapacity; receive_capacity
+receiveCapacity; delivery_limit deliveryLimit; local_mss localMss; mms_r
+mmsR; send_fraction sendFraction; receive_fraction receiveFraction;
+timer_slack timerSlack; initial_rto initialRto; path_mtu pathMtu;
+ts_offset tsOffset; keep_idle keepIdle; keep_interval keepInterval;
+keep_limit keepLimit.
+Not related, on purpose: rtt.backoffs (the spec has no back-off count;
+it is read only by core's `clear`, and the engine's clearRtt choice is
+fixed false, E12).
+
+Tcp: tcb `body.tcb`; unsent `body.send` (count and the text's tail);
+sent `body.send` (SentView); ranges `body.send` (RangesView); window
+`body.window`; peer `body.board`; ip `outlets.ip`; user `outlets.user`;
+fx and fx_len `idle` (Rel) and `staged` (Mid); deferred and deferred_len
+`body.deferred`, `body.deferredLen`, `body.deferredFull`; releasing
+`idle`; retained_syn `body.retained`; services `frame.serves`; choice
+`frame.choice`; batch_reserve `frame.batchReserve`; owed `owed`.
+Spec fields with no engine field: sentCapacity `body.sentCapacity` (=
+SENT); ipOptionOctets `body.options`; tsHistory `body.send` (liveStamps)
+and `body.stale`; peerSacks `body.board`; held and ready `body.window`;
+outstanding `body.send`; Engine.pair `frame.pair`; ipCapacity,
+userCapacity, batchReserve `frame`; previousTimeWait: none by `Inv`
+(enqueue_noReopen), not in Rel.
+
 Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
 - TCP-S1 (speed review: prove the reserve per event, then the clock loop
   by induction): confirmed as guidance and done this round: effects_bound
@@ -589,6 +741,27 @@ Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
   machine's init and Inv in Shell.lean.
 - Byte-stream audit, challenge ACKs: rejected (round 6); the plan's E13
   agrees.
+- TCP-H1 (hourly review 13:18; RTT against core's finite model):
+  confirmed and done in round 11 (item 60). RttRel uses core's equalities
+  (tcp_observe_spec, tcp_expire_spec, tcp_begin_data_spec); the two SYN
+  bits agree while the handshake is open (RttRel.shortSyn, synPending),
+  and handshake_rel discharges the phase change when begin_data clears
+  core's bit. The 2^64 clamp is in RttRel.rto, the 2^63 clamp of
+  Tcb::rto() in `stored`, and stored_due shows a stored deadline is due
+  exactly when the spec's is below the horizon. The uncapped ceiling is a
+  case of backoff_rel. Still to do, in the cores: every other place that
+  compares the RTO (retry_below, the probe interval set to the RTO) must
+  give the spec's answer below the horizon; each event core states it.
+- TCP-H2 (move to the finite RTT and stored deadlines): confirmed as
+  guidance and done in round 11 (items 58 and 60).
+- CROSS-H1 (coverage premises in closing theorems): confirmed as
+  guidance. TCP has no closing theorem yet; Rel and the machine's Inv
+  carry no coverage premise. Keep it so when the reachable-run theorem
+  is written (step 8).
+- CROSS-H2 (prove one observation through a state-changing step early):
+  confirmed as guidance; scheduled first in round 3 (SourceRefines: lift
+  Outlets.lean's drains to Rel, naming the new head and the room after
+  the pull).
 
 ## Owner decisions (made 2026-11-18, crm/ideas/lane-decisions-20261118.md)
 
@@ -598,57 +771,56 @@ Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
 - Decision 1 (machine limits as an explicit hypothesis on the run, fail
   closed past them): the clock stops at LAST; Spent refuses input;
   shell_clock and shell_bounded state it. Shape.room (start + 2N < 2^64)
-  is a relation invariant for Rel.
+  is a relation invariant for Rel (in WindowView.shape).
 - Decision 4 (receive with no copy): after the top theorem.
 - Decision 12 (lints): new code within 70 lines and seven arguments;
   strict lints after the top theorem.
 
 ## Waiting on the coordinator
 
-Landing L1 to L5 of the plan: check 5's tip (with the retryDuration
-rewrite 08f1e24818 and the work bound 667297770f) lands on main; then this
-branch merges main and takes main's TcpEngineSpec.lean whole. Rel.lean
-waits for that (BoardView needs check 5's peerSacks). If main still lacks
-it when round 2 starts, merge the gated check 5 tip directly. As of round
-7 (main 64c137f81d) it has not landed.
+- Check 5 on main (L4). This branch already merged the check 5 tip
+  667297770f (item 57); when main takes it, merge main.
+- A gate of this tip. The lane may not use the Mac; local gates have been
+  OOM-killed at Lake startup since round 5.
 
 ## What remains, in the brief's order
 
-Round 1B (the machine spec), no translation: finished. Room.lean,
-Effects.lean, ShellClock.lean (with would_advances), ShellBounds.lean,
-Promises.lean, ShellInv.lean, ShellLaws.lean (shell_progress and
-shell_laws), ShellSound.lean (shell_sound with the run stated,
-shell_clock with no caller hypothesis, both sides), ShellEnabled.lean
-(input taken with room, refused without, both sides), ShellWitness.lean
-(init inhabited at the least capacities, a reachable full state, the two
-examples over them), HeldBlocks.lean (heldBlocks_runs).
-Still open from it:
-1. The stronger byte-stream promise (the text given up is the peer's
-   in-order stream) is not stated: it needs the receive-stream invariant;
-   for the relation rounds.
-2. E10 (item 53): settle the keyed form of tsHistory before the Send
-   fork's SentView lemmas.
+Round 1B (the machine spec): finished. Round 2 (the relation): written and
+in the build (items 58 to 60). Open from round 2, first thing next round:
+1. The inhabited example: one `Rel` for a hand-written established state
+   with held text, one outstanding entry and one SACK range. Not built this
+   round. It needs a concrete World (B := a buffer type with a view;
+   services drawing from a source), a concrete Tcp (timer table with
+   TimersProofs.Inv: an empty table satisfies inv_of_empty, so set the spec
+   deadlines to none), a window with held bits (WindowWitness's
+   retain_retain_drain builds one through the theorems), ranges with one
+   Short octets slot, one SentRing entry and a scoreboard with one run.
+   This is the test that Rel is satisfiable; do it before any core.
+2. The byte-stream promise (the text given up is the peer's in-order
+   stream): needs the receive-stream invariant; not stated.
+3. E10 as a spec theorem: `Body.stale` is kept by every event (item 59's
+   argument); prove it as a reachable spec invariant in a new file
+   (tsHistory_keyed in its working form: keys above SND.UNA are entry
+   ends, distinct; a key at or below SND.UNA only while SND.UNA =
+   SND.NXT).
 Witness runs ("the witness run does nothing" findings): none open. The
-step-8 witness runs over the translation need Rel and the event cores.
-Round 2 (after L4; shell_progress is proved): View/Items, View/Tcb
-(TcbRel, stored, RttRel with the sample case), View/Window (exists in
-part), View/Send, View/Board, Rel.lean (Rel carries owed); the field
-table; the inhabited example. If main still lacks check 5, the brief says
-to merge the gated check 5 tip directly; the coordinator's note says wait
-for it to land.
-Round 3: Starts, Reads (RoomRefines, HoldsRefines, SourceRefines,
-WakeRefines, next_deadline_spec, the time loop against Clock: TCP-S2),
-Domain.lean; then the three forks.
-After that: the trunk (one finalize/enqueue lifting theorem: TCP-S3), the
-handshake, the shell loops and refines_of_cores, the cores, the top
-theorem and the witness runs.
+step-8 witness runs over the translation need the event cores.
+Round 3: CROSS-H2 first (SourceRefines from Outlets.lean against Rel);
+Starts (with `Sized`, the storage conditions of `valid`, stated to match
+`valid` exactly), Reads (RoomRefines, HoldsRefines, WakeRefines,
+next_deadline_spec, the time loop against Clock: TCP-S2), Domain.lean
+(default_sized, horizon_years); then the three forks (Receive, Send,
+Board and RTT), each against the views of round 2. The RTT fork's three
+RttRel cases are already proved (item 60); it keeps retry_below_spec.
+After that: the trunk (one finalize/enqueue lifting theorem over `Mid`:
+TCP-S3), the handshake, the shell loops and refines_of_cores, the cores,
+the top theorem and the witness runs.
 
-Count at the end of round 10: parts of Machines.Refines proved 0 of 9
-(SourceRefines' two drains exist as Outlets.lean's drain theorems but are
-not yet stated against the machine); event cores proved 0 of 30; witness
-runs built 0 (step 8 of the plan; they need Rel and the event cores). The
-machine spec is complete: Laws and Progress proved, shell_sound and
-shell_clock proved with the run and the clock stated, input taken with room and refused without on both sides, init inhabited, heldBlocks_runs proved.
+Count at the end of round 11: parts of Machines.Refines proved 0 of 9
+(SourceRefines' two drains exist as Outlets.lean's theorems but are not
+yet stated against Rel); event cores proved 0 of 30; witness runs built 0.
+The relation is written: Rel, Mid, machine, RelOver, startOf; RttRel's
+three cases proved.
 
 Do not spend time on (brief): receive-window bitmap work (stopped;
 Retain.lean is committed and builds), benchmarks, receive with no copy,
@@ -656,7 +828,7 @@ performance rewrites, TcpHeldEquivalence, TcpEngineSerialEquivalence,
 host-level theorems, liveness under fairness.
 
 The strict lints (reviews-62b README) apply once main contains
-rebuild/lints; at round 8 it does not.
+rebuild/lints; at round 11 it does not.
 
 ## Not changed (report only)
 
@@ -676,6 +848,9 @@ DNS decision 6 (the draw slot) is not ours.
 - if_pos/if_neg are deprecated here (--wfail): use `simp only [h, ↓reduceIte]`.
 - An Engine literal in an example: `Engine.mk pair {} [] [] none ip user reserve`
   (the `{ pair, tcb := {}, ... }` form did not parse across lines).
+- A structure instance split across lines needs every continuation line indented past
+  the column of its `{`; otherwise "unexpected identifier; expected '}'". Put one field per
+  line under the brace, or bind the inner value with `let` first.
 
 ## Known engine limits
 - Timer polls run only with work room and short of work_spent; otherwise
