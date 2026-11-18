@@ -122,8 +122,8 @@ def rules.Tcp.hold_acks_loop0
   (a1 : Array (Option (rules.Fx B)) 24#usize) (i48 : Std.Usize)
   (a2 : Array (Option (types.Segment B)) DEFER) (i49 : Std.Usize)
   (i50 : Std.Usize) (o15 : Option (types.Segment B)) (t1 : S)
-  (c1 : control.Choice) (i51 : Std.Usize) (bare : Bool) (kept : Std.Usize)
-  (i52 : Std.Usize) :
+  (c1 : control.Choice) (i51 : Std.Usize) (b24 : Bool) (bare : Bool)
+  (kept : Std.Usize) (i52 : Std.Usize) :
   Result ((Array (Option (rules.Fx B)) 24#usize) × (Array (Option
     (types.Segment B)) DEFER) × Std.Usize × Bool × Std.Usize)
   := do
@@ -246,7 +246,8 @@ def rules.Tcp.hold_acks_loop0
           retained_syn := o15,
           services := t1,
           choice := c1,
-          batch_reserve := i51
+          batch_reserve := i51,
+          owed := b24
         } i52
     let (o16, index_mut_back) ← Array.index_mut_usize a1 i52
     let (item, o17) := core.option.Option.take o16
@@ -263,7 +264,7 @@ def rules.Tcp.hold_acks_loop0
         ok (a7, a2, i49, bare, kept2)
       else
         do
-        let (a5, i54, b24, o18) ←
+        let (a5, i54, b25, o18) ←
           if «class» = rules.HOLD_BARE
           then ok (a2, i49, true, o17)
           else
@@ -294,7 +295,7 @@ def rules.Tcp.hold_acks_loop0
               else ok (a2, i49, o17)
             ok (a6, i55, bare, o19)
         let a6 := index_mut_back o18
-        ok (a6, a5, i54, b24, kept)
+        ok (a6, a5, i54, b25, kept)
     let i54 ← i52 + 1#usize
     rules.Tcp.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst i i1 i2
@@ -303,7 +304,7 @@ def rules.Tcp.hold_acks_loop0
       b10 i23 o10 o11 a i24 i25 i26 o12 o13 b11 b12 b13 b14 b15 b16 b17 b18 b19
       b20 b21 b22 b23 i27 i28 i29 i30 i31 o14 i32 i33 i34 i35 i36 i37 i38 i39 p
       p1 i40 i41 i42 i43 i44 i45 i46 i47 sr r w s1 q q1 a3 i48 a4 i53 i50 o15
-      t1 c1 i51 bare1 kept1 i54
+      t1 c1 i51 b24 bare1 kept1 i54
   else ok (a1, a2, i49, bare, kept)
 partial_fixpoint
 
@@ -387,7 +388,7 @@ def rules.Tcp.hold_acks
         self.tcb.keep_limit self.unsent self.sent self.ranges self.window
         self.peer self.ip self.user self.fx self.fx_len self.deferred
         self.deferred_len self.releasing self.retained_syn self.services
-        self.choice self.batch_reserve false 0#usize 0#usize
+        self.choice self.batch_reserve self.owed false 0#usize 0#usize
     if bare
     then
       let t ←

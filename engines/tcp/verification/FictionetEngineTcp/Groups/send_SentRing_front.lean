@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Services
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,24 +30,5 @@ def send.SentRing.front
   then let s ← Array.index_usize self.entries self.head
        ok (some s)
   else ok none
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::r2_for]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.r2_for
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-  Result (Option Std.U64)
-  := do
-  let o ← send.SentRing.front self.sent
-  match o with
-  | none => ok self.tcb.r2
-  | some s => if s.syn
-              then ok (some self.tcb.r2_syn)
-              else ok self.tcb.r2
 
 end fictionet_engine_tcp

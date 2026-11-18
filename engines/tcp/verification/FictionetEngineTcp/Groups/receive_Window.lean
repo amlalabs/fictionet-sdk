@@ -61,5 +61,6 @@ structure Tcp (B : Type _) (S : Type _) (SLOTS : Std.Usize) (SENT : Std.Usize)
   services : S
   choice : control.Choice
   batch_reserve : Std.Usize
+  owed : Bool
 
 end fictionet_engine_tcp

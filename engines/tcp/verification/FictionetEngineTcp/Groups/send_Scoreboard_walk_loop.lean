@@ -131,17 +131,6 @@ def send.Scoreboard.walk
       send.Scoreboard.walk_loop self.words self.count right op bits true left
     ok (b, { words := v, count := i1 })
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::remove]:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-def send.Scoreboard.remove
-  {W : Std.Usize} (self : send.Scoreboard W) (left : Std.U64) (right : Std.U64)
-  :
-  Result (send.Scoreboard W)
-  := do
-  let (_, self1) ← send.Scoreboard.walk self left right 2#u8
-  ok self1
-
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::add]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
@@ -152,15 +141,5 @@ def send.Scoreboard.add
   := do
   let (_, self1) ← send.Scoreboard.walk self left right 1#u8
   ok self1
-
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::covers]:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-def send.Scoreboard.covers
-  {W : Std.Usize} (self : send.Scoreboard W) (left : Std.U64) (right : Std.U64)
-  :
-  Result (Bool × (send.Scoreboard W))
-  := do
-  send.Scoreboard.walk self left right 0#u8
 
 end fictionet_engine_tcp

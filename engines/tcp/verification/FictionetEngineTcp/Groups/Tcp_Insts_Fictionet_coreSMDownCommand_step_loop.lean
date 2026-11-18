@@ -6,9 +6,9 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Down
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.Tcp_output_room
+public import FictionetEngineTcp.Groups.Tcp_free
 public import FictionetEngineTcp.Groups.types_Arrival
-public import FictionetEngineTcp.Groups.rules_valid_envelope
+public import FictionetEngineTcp.Groups.rules_Tcp_abort
 public import FictionetEngineTcp.Groups.Tcp_next_deadline
 public import FictionetEngineTcp.Groups.Tcp_settle_loop0
 public import FictionetEngineTcp.Groups.Tcp_wake_at
@@ -43,7 +43,7 @@ def Tcp.Insts.Fictionet_coreSMDownCommand.step_loop
   S B) (fictionet_coreSourceIDownCommandInst : fictionet_core.Source I
   (fictionet_core.stack.Down (types.Command B)))
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (inputs : I) (did : Bool) (going : Bool) :
+  (inputs : I) (going : Bool) (did : Bool) :
   Result ((Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) × I
     × Bool)
   := do
@@ -55,7 +55,7 @@ def Tcp.Insts.Fictionet_coreSMDownCommand.step_loop
       Tcp.Insts.Fictionet_coreSMDownCommand.step_loop
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst typesServicesInst
-        fictionet_coreSourceIDownCommandInst self inputs1 did false
+        fictionet_coreSourceIDownCommandInst self inputs1 false did
     | some d =>
       let self1 ←
         Tcp.command_event coreconvertAsRefBSliceU8Inst
@@ -68,7 +68,7 @@ def Tcp.Insts.Fictionet_coreSMDownCommand.step_loop
       Tcp.Insts.Fictionet_coreSMDownCommand.step_loop
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst typesServicesInst
-        fictionet_coreSourceIDownCommandInst self1 inputs1 true going1
+        fictionet_coreSourceIDownCommandInst self1 inputs1 going1 true
   else ok (self, inputs, did)
 partial_fixpoint
 
@@ -89,36 +89,27 @@ def Tcp.Insts.Fictionet_coreSMDownCommand.step
   Result ((Option fictionet_core.Time) × (Tcp B S SLOTS SENT SACK_WORDS RECV
     RECV_WORDS IPQ USERQ DEFER) × I)
   := do
+  let going ←
+    Tcp.room_above coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self
   let (did, self1) ←
     Tcp.time coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst self now
-  let (b, self2) ←
-    Tcp.settle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self1
-  let did1 ← if b
-               then ok true
-               else ok did
-  let going ←
-    Tcp.room_above coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self2
-  let (self3, inputs1, did2) ←
+  let (self2, inputs1, did1) ←
     Tcp.Insts.Fictionet_coreSMDownCommand.step_loop
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst fictionet_coreSourceIDownCommandInst
-      self2 inputs did1 going
-  let (b1, self4) ←
-    Tcp.settle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self3
-  let did3 ← if b1
-               then ok true
-               else ok did2
-  if did3
-  then ok (some now, self4, inputs1)
+      self1 inputs going did
+  let (b, self3) ←
+    Tcp.finish_step coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self2 did1
+  if b
+  then ok (some now, self3, inputs1)
   else
     let o ←
       Tcp.wake_at coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst typesServicesInst self4
-    ok (o, self4, inputs1)
+        corecloneCloneInst typesServicesInst self3
+    ok (o, self3, inputs1)
 
 /-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_engine_tcp::types::Command<B>>> for fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/
