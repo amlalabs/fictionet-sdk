@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoJson.Groups.Error
 public import FictionetProtoJson.Groups.Spelling
-public import FictionetProtoJson.Groups.lex_as_spelling
 public import FictionetProtoJson.Groups.lex_byte
 public import FictionetProtoJson.Groups.lex_utf8_width
 @[expose] public section
@@ -29,7 +28,7 @@ namespace fictionet_proto_json
 @[rust_loop]
 def lex.scan_string_loop
   (bytes : Slice Std.U8) (string_bytes_max : Std.Usize) («at» : Std.Usize)
-  (decoded_bytes : Std.Usize) (canonical : Bool) :
+  (decoded_bytes : Std.Usize) (spelling : Spelling) :
   Result (core.result.Result (Std.Usize × Spelling) Error)
   := do
   let r ← lex.byte bytes «at»
@@ -37,27 +36,30 @@ def lex.scan_string_loop
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     if val = 34#u8
-    then
-      let i ← «at» + 1#usize
-      let s ← lex.as_spelling canonical
-      ok (core.result.Result.Ok (i, s))
+    then let i ← «at» + 1#usize
+         ok (core.result.Result.Ok (i, spelling))
     else
       let r1 ← lex.scalar_at bytes «at»
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let («end», scalar, spelling) := val1
+        let («end», scalar, scalar_spelling) := val1
         let i ← lex.utf8_width scalar
         let decoded_bytes1 ← decoded_bytes + i
         if decoded_bytes1 > string_bytes_max
         then ok (core.result.Result.Err Error.StringLimit)
         else
           let b ←
-            match spelling with
-            | Spelling.Canonical => ok true
-            | Spelling.Alternate => ok false
-          lex.scan_string_loop bytes string_bytes_max «end» decoded_bytes1
-            (canonical && b)
+            match scalar_spelling with
+            | Spelling.Canonical => ok false
+            | Spelling.Alternate => ok true
+          if b
+          then
+            lex.scan_string_loop bytes string_bytes_max «end» decoded_bytes1
+              Spelling.Alternate
+          else
+            lex.scan_string_loop bytes string_bytes_max «end» decoded_bytes1
+              spelling
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (Std.Usize × Spelling) (core.convert.FromSame Error) residual
@@ -81,7 +83,8 @@ def lex.scan_string
     then ok (core.result.Result.Err Error.Syntax)
     else
       let «at» ← start + 1#usize
-      lex.scan_string_loop bytes string_bytes_max «at» 0#usize true
+      lex.scan_string_loop bytes string_bytes_max «at» 0#usize
+        Spelling.Canonical
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (Std.Usize × Spelling) (core.convert.FromSame Error) residual

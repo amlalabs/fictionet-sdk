@@ -7,6 +7,8 @@
   owned spans and links. The parser and encoder walk nested values without
   recursive Rust calls or per-value allocation. Object traversal follows
   decoded Unicode scalar name order. Both decoders refuse duplicate names.
+  The string scanner carries the named `Spelling` enum through its loop and
+  returns the accumulated case at the closing quote.
 - The base64url encoder and strict unpadded decoder use caller-owned output
   buffers. The decoder checks the alphabet, final group size and unused tail
   bits.
@@ -26,12 +28,11 @@
   private Lean library. The old local Lake manifests still named the shared
   Aeneas checkout after sourcing the new environment. Both worktree manifests
   were corrected to name the private library.
-- The pinned `lake build --wfail` passed with the corrected manifests. Cargo
-  test, strict Clippy, formatting and Cargo doc also passed. Pinned Aeneas
-  regeneration produced the tracked translation byte for byte, and the
-  translation check passed.
+- The pinned `lake build --wfail` passed for both the specification and full
+  translation. Cargo test, strict Clippy, formatting and Cargo doc also
+  passed, as did pinned Aeneas regeneration and the translation check.
 - `cargo xtask verify protocols/json/verification/spec` passed. Record
-  `proto-json-target/verify-runs/1795020734553849947.json` names this worktree
+  `proto-json-target/verify-runs/1795021096254938661.json` names this worktree
   and its private Aeneas library. It reports zero translation axioms.
 
 ## Theorems
@@ -104,13 +105,13 @@ reported no allocations. The pinned branch exposes `Bench::run` and lacks
 
 | Case | Median |
 | --- | ---: |
-| Base64url encode, 32 B | 24.62 ns |
-| Base64url decode, 32 B decoded | 59.73 ns |
-| Base64url encode, 1,024 B | 618.4 ns |
-| Base64url decode, 1,024 B decoded | 1.181 µs |
-| JSON decode, 82 B | 299.7 ns |
-| Canonical JSON decode, 70 B | 310.7 ns |
-| JSON canonical encode, 70 B output | 130.7 ns |
+| Base64url encode, 32 B | 19.14 ns |
+| Base64url decode, 32 B decoded | 49.73 ns |
+| Base64url encode, 1,024 B | 605.7 ns |
+| Base64url decode, 1,024 B decoded | 1.122 µs |
+| JSON decode, 82 B | 320.7 ns |
+| Canonical JSON decode, 70 B | 280.7 ns |
+| JSON canonical encode, 70 B output | 110.2 ns |
 
 ## Open
 
