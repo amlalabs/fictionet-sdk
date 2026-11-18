@@ -407,7 +407,7 @@ theorem retryRun_secondClientHelloOk :
       r.toRun = retryRun ∧
       SendsHello (r.inputs 3) secondHello ∧
       Tls.historyRetry (hist (r.trace 3)) = some retryRequest ∧
-      ∃ m ch1, m < 3 ∧ SendsHello (r.inputs m) ch1 ∧
+      ∃ m ch1, m < 3 ∧ SendsHello (r.inputs m) ch1 ∧ Tls.headHello (r.trace m) = none ∧
         (Tls.historyClientHellos (hist (r.trace 3))).head? = some ch1 ∧
         Tls.SecondClientHelloOk
           (senderPolicy retryCodec crypto config r.supported.records (r.states m).nowMs (some ch1))

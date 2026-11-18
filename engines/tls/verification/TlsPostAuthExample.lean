@@ -565,7 +565,8 @@ def postEnvironment : Tls.HandshakeEnvironment :=
     keys := ⟨[], [], fun _ => finishedBytes⟩ }
 
 theorem postEnvironment_agrees : EngineEnvironment postCodec crypto postConfig postEnvironment :=
-  ⟨rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, engineEnvironment_clientPskHash (w := postCodec) (k := crypto)
+    (services := postSupported.records) (base := exampleBase)⟩
 
 /-- The hypotheses of `LabeledRun.postFinishedEventOk` are met, and its
 conclusion holds in `postEnvironment`: in a labeling of `postRun`, the log
