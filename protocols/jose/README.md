@@ -58,8 +58,10 @@ translated parser supplies complete occupied sibling chains, orders
 object names by decoded Unicode scalar values, and preserves the parse
 order of array children. The protected-header, registered-claim and JWK
 acceptance theorems derive their sibling and name witnesses from the
-successful snapshot. The claims projection combines the original
-decimal digits and exponent into an exact rational value.
+successful snapshot and agree with the shared parser's unique indexed
+JSON value. The exact rational from the original decimal digits and
+exponent agrees with the shared parser's normalized decimal on the
+same source span.
 
 Member names occupy disjoint source spans. Translated root lookup uses
 at most one visit or comparator entry per source byte plus its final
@@ -73,6 +75,14 @@ unread byte plus its terminal entry. A predecessor search takes at most
 after the member name is parsed. The member comparisons in a successful
 object parse take at most `input_bytes * (min(capacity, object_members_max) + 1)
 * (string_bytes_max + 1)` rounds in total.
+
+The JSON parser also has a composed work trace for every input and
+configuration, including terminal refusals. For `N` wire bytes and `C`
+node slots, its work is at most `C + N + 755 + (N + 1) * (758 + B)`, where
+`B = (min(C, object_members_max) + 1) * (string_bytes_max + 2)` bounds one
+predecessor search. The trace counts initialized slots, structural loop
+entries, string and number scanner entries, and comparison rounds. The
+JOSE object snapshot adds at most `2 * C` slots and loop checks.
 
 The translated compact decoder returns a Rust result for every wire input
 and pair of destination buffers. For `input_bytes` wire bytes, delimiter
