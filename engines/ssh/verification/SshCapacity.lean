@@ -68,7 +68,7 @@ theorem identified_reachable (c : Config) (valid : c.Valid) :
       { initial c with
         identificationSent := true
         output := [.identification c.identification] } :=
-    .identify _ rfl rfl
+    .identify _ rfl rfl (initial_output_room c valid)
   have second := EngineStep.peerIdentification
     { initial c with
       identificationSent := true
@@ -203,7 +203,7 @@ theorem process_resume (c : Config) (valid : c.Valid) :
     EngineStep c s .process (process c s) ∧
     EngineStep c (process c s) (.receive unknown) (SshSpec.receive c (process c s) unknown) ∧
     (process c s).receiveSequence = s.receiveSequence := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positiveInbox, positive, transport⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positiveInbox, positive, transport, _⟩ := valid
   dsimp only
   constructor
   · exact .process _ rfl (by simp [processEnabled, flood, identified, initial,
