@@ -61,15 +61,19 @@ structure SameOpening (before after : Node) : Prop where
   kind : after.kind = before.kind
   start : after.span.start = before.span.start
   ending : before.kind ≠ .Object → before.kind ≠ .Array → after.span.end = before.span.end
+  first : before.kind ≠ .Object → before.kind ≠ .Array → after.first = before.first
 
-theorem SameOpening.refl (node : Node) : SameOpening node node := ⟨rfl, rfl, fun _ _ => rfl⟩
+theorem SameOpening.refl (node : Node) : SameOpening node node := ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
 theorem SameOpening.trans {first middle last : Node}
     (left : SameOpening first middle) (right : SameOpening middle last) : SameOpening first last := by
-  refine ⟨right.kind.trans left.kind, right.start.trans left.start, ?_⟩
-  intro notObject notArray
-  exact (right.ending (left.kind.symm ▸ notObject) (left.kind.symm ▸ notArray)).trans
-    (left.ending notObject notArray)
+  refine ⟨right.kind.trans left.kind, right.start.trans left.start, ?_, ?_⟩
+  · intro notObject notArray
+    exact (right.ending (left.kind.symm ▸ notObject) (left.kind.symm ▸ notArray)).trans
+      (left.ending notObject notArray)
+  · intro notObject notArray
+    exact (right.first (left.kind.symm ▸ notObject) (left.kind.symm ▸ notArray)).trans
+      (left.first notObject notArray)
 
 /-- One container may gain a member. Existing slots retain their names
 and owners. A changed sibling pointer must belong to the edited container. -/
@@ -284,14 +288,14 @@ theorem IndexMembers.after_link {capacity : Usize} {input : Slice U8} {index nex
       subst node
       obtain ⟨successor, child⟩ := inserted
       exact ⟨_, child, rfl, rfl, fun different => (childOwner childParent different).elim,
-        fun _ => ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, fun _ _ => rfl⟩⟩
+        fun _ => ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl⟩⟩
     have stays := others slot node atOwner atAdded read
     by_cases atPrevious : previous ≠ NO_NODE ∧ slot = previous
     · rw [ite_eq_left atPrevious] at stays
       have same := ok_injective (read.symm.trans (atPrevious.2 ▸ (predInfo atPrevious.1).1))
       subst node
       exact ⟨_, stays, rfl, rfl, fun different => (childOwner (predInfo atPrevious.1).2 different).elim,
-        fun _ => ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, fun _ _ => rfl⟩⟩
+        fun _ => ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl⟩⟩
     · rw [ite_eq_right atPrevious] at stays
       exact ⟨node, stays, rfl, rfl, fun _ => rfl, fun _ => .refl _, .refl _⟩
   refine ⟨before.after_frame frame (length.symm ▸ before.1) ?_, frame⟩

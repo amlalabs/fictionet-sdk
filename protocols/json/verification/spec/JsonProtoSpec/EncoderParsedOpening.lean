@@ -2,9 +2,11 @@ module
 
 public import JsonProtoSpec.EncoderRoots
 public import JsonProtoSpec.EncoderIndexedForest
+public import JsonProtoSpec.IndexedMeaning
 public import JsonProtoSpec.ParserOrigins
 public import JsonProtoSpec.ParserProgress
 import all JsonProtoSpec.EncoderRoots
+import all JsonProtoSpec.EncoderNumberRender
 import all JsonProtoSpec.ParserProgress
 import all JsonProtoSpec.Render
 
@@ -37,6 +39,13 @@ def ValueOpening.render : ValueOpening → List Char
   | .number value => renderDecimal value
   | .null => renderValue .null
   | .boolean value => renderValue (.boolean value)
+
+def ValueOpening.scalar : ValueOpening → Option Value
+  | .object | .array => none
+  | .string chars => some (.string chars)
+  | .number decimal => some (.number decimal)
+  | .null => some .null
+  | .boolean value => some (.boolean value)
 
 def renderMemberPrefix : Option (List Char) → List Char
   | none => []
@@ -117,9 +126,63 @@ private def valueOctets (input : Slice U8) (node : Node) (strings numbers : List
   | .Number => numbers
   | _ => spanBytes input node.span
 
+private theorem significand_unique {source : Slice U8} {point last cursor : Usize}
+    {first second : List U8} (one : SignificandDigits source point last cursor first)
+    (two : SignificandDigits source point last cursor second) : first = second := by
+  induction one generalizing second with
+  | exhausted past =>
+    cases two with
+    | exhausted => rfl
+    | digit inside _ _ _ _ => omega
+  | @digit cursor slot following octet digits inside located read advance tail ih =>
+    cases two with
+    | exhausted past => omega
+    | @digit _ otherSlot otherFollowing otherOctet otherDigits otherInside otherLocated otherRead otherAdvance otherTail =>
+      have sameSlot : slot = otherSlot := UScalar.eq_of_val_eq (located.trans otherLocated.symm)
+      subst otherSlot
+      have sameFollowing : following = otherFollowing := UScalar.eq_of_val_eq (advance.trans otherAdvance.symm)
+      subst otherFollowing
+      have sameOctet : octet = otherOctet := Option.some.inj (read.symm.trans otherRead)
+      subst otherOctet
+      exact congrArg (octet :: ·) (ih otherTail)
+
+private theorem emit_number_meaning {input : Slice U8} {start : Usize} {number : lex.Number}
+    (scanned : lex.scan_number input start = ok (.Ok number)) :
+    ∃ (value : Decimal) (bytes : List U8),
+      generalNumber (numberSpanChars input start.val number.end.val) = some value ∧
+      Emits (lex.emit_number number input) bytes ∧
+      octets bytes = (renderDecimal value).flatMap String.utf8EncodeChar := by
+  have parsed := scan_general_number_span scanned
+  have measured := scan_number_decimal scanned
+  cases magnitude : number.magnitude <;> rw [magnitude] at parsed measured
+  · exact ⟨.zero, [48#u8], parsed, emit_zero number input magnitude, rfl⟩
+  · obtain ⟨digits, run, parsed⟩ := parsed
+    obtain ⟨checked, trace, firstNotPoint, lastNotPoint, lower, upper, normalized, _⟩ := measured
+    have same := significand_unique trace run
+    subst checked
+    cases digits with
+    | nil => obtain ⟨head, missing, _⟩ := normalized.first; simp at missing
+    | cons first rest =>
+      have firstBound : 48 < first.val ∧ first.val ≤ 57 := by
+        obtain ⟨head, same, positive⟩ := normalized.first
+        simp at same
+        subst head
+        exact ⟨positive, (normalized.decimal first (by simp)).2⟩
+      have tailBounds : ∀ byte ∈ rest, 48 ≤ byte.val ∧ byte.val ≤ 57 :=
+        fun byte inside => normalized.decimal byte (List.mem_cons_of_mem _ inside)
+      refine ⟨.nonzero (numberNegative number.sign) (decimalDigits (first :: rest))
+          (number.exponent.val - (rest.length : Int)),
+        nonzeroNumberBytes number.sign first rest number.exponent.val, ?_, ?_, ?_⟩
+      · simpa using parsed
+      · exact emit_nonzero_number number input magnitude firstNotPoint (Ne.symm lastNotPoint)
+          run (by omega) (by omega)
+      · exact nonzero_render number.sign first rest number.exponent.val firstBound tailBounds
+          (by omega) (by omega)
+
 private structure LocalValueEmission (input : Slice U8) (node : Node) (value : ValueOpening)
     (strings numbers : List U8) : Prop where
   kind : value.kind = node.kind
+  scalarMeaning : ∀ scalar, value.scalar = some scalar → ScalarMeaning input node scalar
   stringWriter : node.kind = .String → Emits (encode.string input node.span) strings
   numberWriter : node.kind = .Number → ∃ number,
     lex.scan_number input node.span.start = ok (.Ok number) ∧ Emits (lex.emit_number number input) numbers
@@ -139,12 +202,14 @@ private theorem value_payload {input : Slice U8} {limits : fictionet_proto_json.
   rw [← storedStart] at valueEnd progress
   by_cases object : node.kind = .Object
   · refine ⟨.object, [], [], ?_⟩
-    refine ⟨by simp [ValueOpening.kind, object], by simp [object], by simp [object], by simp [object], ?_⟩
+    refine ⟨by simp [ValueOpening.kind, object], by simp [ValueOpening.scalar],
+      by simp [object], by simp [object], by simp [object], ?_⟩
     simp [valueOctets, object, ValueOpening.render]
     rfl
   by_cases array : node.kind = .Array
   · refine ⟨.array, [], [], ?_⟩
-    refine ⟨by simp [ValueOpening.kind, array], by simp [array], by simp [array], by simp [array], ?_⟩
+    refine ⟨by simp [ValueOpening.kind, array], by simp [ValueOpening.scalar],
+      by simp [array], by simp [array], by simp [array], ?_⟩
     simp [valueOctets, array, ValueOpening.render]
     rfl
   have ending := source.scalarEnd object array
@@ -155,39 +220,60 @@ private theorem value_payload {input : Slice U8} {limits : fictionet_proto_json.
   case String =>
     have string : parse.string input node.span.start limits mode = ok (.Ok node.span.end) := by
       simpa [kind, parse.value_end] using valueEnd
-    obtain ⟨chars, bytes, _, _, _, emitted, rendered⟩ := quoted_payload string
-    exact ⟨.string chars, bytes, [], ⟨by simp [kind, ValueOpening.kind], fun _ => emitted,
+    obtain ⟨chars, bytes, _, advanced, decoded, emitted, rendered⟩ := quoted_payload string
+    refine ⟨.string chars, bytes, [], ⟨by simp [kind, ValueOpening.kind], ?_, fun _ => emitted,
       by simp [kind], fun _ => span, by simpa [kind, valueOctets, ValueOpening.render] using rendered⟩⟩
+    intro scalar exactValue
+    simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
+    subst scalar
+    exact .string kind advanced decoded
   case Number =>
     rw [kind] at valueEnd
-    obtain ⟨number, scanned, _⟩ := number_value_scan valueEnd
-    obtain ⟨decimal, bytes, _, emitted, rendered⟩ := emit_scanned_decimal scanned
-    exact ⟨.number decimal, [], bytes, ⟨by simp [kind, ValueOpening.kind], by simp [kind],
+    obtain ⟨number, scanned, numberEnd⟩ := number_value_scan valueEnd
+    obtain ⟨decimal, bytes, accepted, emitted, rendered⟩ := emit_number_meaning scanned
+    refine ⟨.number decimal, [], bytes, ⟨by simp [kind, ValueOpening.kind], ?_, by simp [kind],
       fun _ => ⟨number, scanned, emitted⟩, fun _ => span,
       by simpa [kind, valueOctets, ValueOpening.render, octets] using rendered⟩⟩
+    intro scalar exactValue
+    simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
+    subst scalar
+    exact .number kind (by simpa [numberEnd] using accepted)
   all_goals
     have expected : ∃ (value : ValueOpening) (wire : Slice U8), value.kind = node.kind ∧
+        (∀ scalar, value.scalar = some scalar → ScalarMeaning input node scalar) ∧
         parse.literal input node.span.start wire = ok (.Ok node.span.end) ∧
         octets wire.val = value.render.flatMap String.utf8EncodeChar := by
       first
       | refine ⟨.null, Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 4#usize
-          [110#u8, 117#u8, 108#u8, 108#u8]), by simp [kind, ValueOpening.kind], ?_, ?_⟩
+          [110#u8, 117#u8, 108#u8, 108#u8]), by simp [kind, ValueOpening.kind], ?_, ?_, ?_⟩
+        · intro scalar exactValue
+          simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
+          subst scalar
+          exact .null kind
         · simpa [parse.value_end, kind, lift] using valueEnd
         · simp only [ValueOpening.render, renderValue]
           rfl
       | refine ⟨.boolean false, Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 5#usize
-          [102#u8, 97#u8, 108#u8, 115#u8, 101#u8]), by simp [kind, ValueOpening.kind], ?_, ?_⟩
+          [102#u8, 97#u8, 108#u8, 115#u8, 101#u8]), by simp [kind, ValueOpening.kind], ?_, ?_, ?_⟩
+        · intro scalar exactValue
+          simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
+          subst scalar
+          exact .false kind
         · simpa [parse.value_end, kind, lift] using valueEnd
         · simp only [ValueOpening.render, renderValue]
           rfl
       | refine ⟨.boolean true, Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 4#usize
-          [116#u8, 114#u8, 117#u8, 101#u8]), by simp [kind, ValueOpening.kind], ?_, ?_⟩
+          [116#u8, 114#u8, 117#u8, 101#u8]), by simp [kind, ValueOpening.kind], ?_, ?_, ?_⟩
+        · intro scalar exactValue
+          simp only [ValueOpening.scalar, Option.some.injEq] at exactValue
+          subst scalar
+          exact .true kind
         · simpa [parse.value_end, kind, lift] using valueEnd
         · simp only [ValueOpening.render, renderValue]
           rfl
-    obtain ⟨value, wire, matching, parsedLiteral, rendered⟩ := expected
+    obtain ⟨value, wire, matching, scalarMeaning, parsedLiteral, rendered⟩ := expected
     have exactSpan := read_literal_span input wire node.span (by omega) parsedLiteral
-    exact ⟨value, [], [], ⟨matching, by simp [kind], by simp [kind], fun _ => span,
+    exact ⟨value, [], [], ⟨matching, scalarMeaning, by simp [kind], by simp [kind], fun _ => span,
       by simpa [valueOctets, kind, exactSpan] using rendered⟩⟩
 
 /-- The bytes written on node entry agree with the independent rendering
@@ -195,12 +281,35 @@ of the decoded name and the node's value prefix. -/
 structure NodeOpening (input : Slice U8) (node : Node) (label : Option (List Char))
     (value : ValueOpening) (payload : List U8) : Prop where
   kind : value.kind = node.kind
+  scalarMeaning : ∀ scalar, value.scalar = some scalar → ScalarMeaning input node scalar
   nameless : label = none ↔ node.name.end = node.name.start
   decodedName : ∀ chars, label = some chars →
     ∃ first, node.name.start + 1#usize = ok first ∧ NameScalars input first chars
   writes : OpensWith input node payload
   rendered : payload.map (fun byte => UInt8.ofNat byte.val) =
     (renderMemberPrefix label ++ value.render).flatMap String.utf8EncodeChar
+
+/-- A scalar opening uses the same value as the indexed semantic tree. -/
+theorem NodeOpening.scalar_agrees {input : Slice U8} {node : Node} {label : Option (List Char)}
+    {value : ValueOpening} {payload : List U8} {actual : Value}
+    (opened : NodeOpening input node label value payload) (meaning : ScalarMeaning input node actual) :
+    value.scalar = some actual := by
+  have kind := opened.kind
+  cases value <;> first
+    | exact congrArg some ((opened.scalarMeaning _ rfl).unique meaning)
+    | cases meaning <;> simp_all [ValueOpening.kind]
+
+private theorem ValueOpening.render_eq_scalar {value : ValueOpening} {actual : Value}
+    (same : value.scalar = some actual) : value.render = renderValue actual := by
+  cases value <;> simp only [ValueOpening.scalar, Option.some.injEq, reduceCtorEq] at same
+  all_goals subst actual; simp [ValueOpening.render, renderValue]
+
+theorem NodeOpening.scalar_rendered {input : Slice U8} {node : Node} {label : Option (List Char)}
+    {value : ValueOpening} {payload : List U8} {actual : Value}
+    (opened : NodeOpening input node label value payload) (meaning : ScalarMeaning input node actual) :
+    payload.map (fun byte => UInt8.ofNat byte.val) =
+      (renderMemberPrefix label ++ renderValue actual).flatMap String.utf8EncodeChar := by
+  rw [opened.rendered, ValueOpening.render_eq_scalar (opened.scalar_agrees meaning)]
 
 /-- A value read and its optional parsed name determine the exact
 bytes written when the translated encoder opens that node. The decoded
@@ -228,7 +337,7 @@ theorem open_value_source {input : Slice U8} {limits : fictionet_proto_json.Limi
     (fun existsName => by simpa [strings, distinct existsName] using (named existsName).2)
     (fun kind => by simpa [strings] using meaning.stringWriter kind)
     meaning.numberWriter meaning.literalBounds
-  refine ⟨label, value, _, ⟨meaning.kind, present, decoded, emitted, ?_⟩⟩
+  refine ⟨label, value, _, ⟨meaning.kind, meaning.scalarMeaning, present, decoded, emitted, ?_⟩⟩
   have exactPayload : openingBytes input strings numbers node =
       (if node.name.end = node.name.start then [] else namedBytes ++ [58#u8]) ++
         valueOctets input node valueString valueNumber := by
@@ -291,7 +400,7 @@ private theorem encode_document_with_origins {capacity : Usize} {input : Slice U
   have describe (node : Node) (used : occupied node) :
       ∃ opening : OpeningDescription, NodeOpening input node opening.label opening.value opening.bytes := by
     obtain ⟨slot, used, read⟩ := used
-    obtain ⟨label, value, bytes, exactOpening⟩ := open_value_origin (origins slot node used read)
+    obtain ⟨label, value, bytes, exactOpening⟩ := open_value_origin (origins slot node used read).1
     exact ⟨⟨label, value, bytes⟩, exactOpening⟩
   let opening (node : Node) : OpeningDescription :=
     if used : occupied node then Classical.choose (describe node used) else ⟨none, .null, []⟩
