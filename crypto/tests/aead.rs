@@ -1,3 +1,7 @@
+//! The AEAD ciphers and their QUIC header masks against published vectors
+//! (RFC 8439, the GCM specification, NIST SP 800-38A and RFC 9001), with
+//! their tag checks and clones.
+
 use fictionet_crypto::{Aead, Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, Error};
 
 #[test]
