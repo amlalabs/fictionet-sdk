@@ -1,4 +1,5 @@
 import X509PathProofs
+import X509TlsPeer
 import DomainNames
 
 /-!
@@ -10,16 +11,6 @@ a separate proof of possession of the returned key.
 -/
 
 namespace X509Spec.Path.TlsCertificate
-
-inductive Peer where
-  | serverDns (reference : Bytes)
-  | serverIp (reference : Bytes)
-  | client
-  deriving Repr
-
-def Peer.purpose : Peer → Oid
-  | .serverDns .. | .serverIp .. => oidKpServerAuth
-  | .client => oidKpClientAuth
 
 def dnsBytes (bytes : Bytes) : Wire.Bytes :=
   bytes.map fun byte => Wire.byte byte.toNat
@@ -39,11 +30,6 @@ def signingAllowed (peer : Peer) (cert : Parsed) : Prop :=
   KeyUsageAllows cert .digitalSignature ∧
     ∀ purposes, cert.HasV (.extKeyUsage purposes) →
       peer.purpose ∈ purposes ∨ oidAnyExtendedKeyUsage ∈ purposes
-
-structure TrustStore where
-  anchors : List TrustAnchor
-  /-- Optional locally available intermediate certificate bytes. -/
-  intermediates : List Bytes := []
 
 /-- The TLS boundary relates the exact DER received on the wire to its
 decoded target. Intermediates can only come from the wire or local store.
