@@ -23,7 +23,7 @@ namespace Http2EngineView
 open Http2Spec Http2Spec.Interface
 
 abbrev Conn := fictionet_engine_http2.Http2
-abbrev Ring := fictionet_engine_http2.ring.Ring
+abbrev Fifo := fictionet_engine_http2.ring.Ring
 abbrev Table := fictionet_engine_http2.streams.Streams
 abbrev Row := fictionet_engine_http2.streams.Row
 abbrev RecordOf := fictionet_engine_http2.streams.Stream
@@ -131,7 +131,7 @@ def notice : fictionet_engine_http2.Event → Notice
 
 /-- The ring holds `xs`, oldest first: item `i` is in slot `(head + i) mod
 capacity`, the head is a slot, and no more items than slots. -/
-structure RingHolds {T : Type} (r : Ring T) (xs : List T) : Prop where
+structure RingHolds {T : Type} (r : Fifo T) (xs : List T) : Prop where
   len : r.len.val = xs.length
   fits : xs.length ≤ r.slots.val.length
   head : r.head.val < r.slots.val.length ∨ (r.slots.val.length = 0 ∧ r.head.val = 0)
@@ -157,7 +157,8 @@ structure TableHolds (t : Table) (m : Std.ExtTreeMap Nat Http2Spec.Stream) : Pro
 (`Memory.Bounded`) sizes every ring. -/
 def queueCapacity (x : Conn B) : Nat := x.limits.output.val + 2 * (x.limits.streams.val + 4)
 
-/-- The translated engine `x` is the spec state `a`. Fields not yet carried
+/-- The translated engine `x` is the spec state `a`. Reached states also
+meet the spec's memory bound (`Memory.Bounded`, see `Http2EngineSteps`). Fields not yet carried
 by any input the engine takes (field blocks, content) are empty on both
 sides. -/
 structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.State) : Prop where
@@ -209,6 +210,5 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
   contentBytes : x.content_bytes.val = 0
   wireRoom : x.wire.slots.val.length = queueCapacity x
   eventRoom : x.events.slots.val.length = queueCapacity x
-  bounded : Memory.Bounded a
 
 end Http2EngineView
