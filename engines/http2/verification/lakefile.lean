@@ -30,6 +30,10 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineFail
 -- The budget test `fits` reads the spec quantities.
 @[default_target] lean_lib Http2EngineFits
+-- Every proved input in the one two-sided shape (`StepRefines`).
+@[default_target] lean_lib Http2EngineStep
+-- The stream table's binary search (`find`).
+@[default_target] lean_lib Http2EngineFind
 -- The HPACK integer limits of the translated prefix-integer reader.
 @[default_target] lean_lib Http2EngineCodec
 @[default_target] lean_lib Http2Capacity where
