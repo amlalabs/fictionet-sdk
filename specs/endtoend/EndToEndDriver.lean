@@ -51,9 +51,13 @@ def IpCall (s : IpSpec.Machine) (e : IpSpec.Message × List IpSpec.Output × Lis
   IpSpec.Transition ipConfig s e.1 t ∧ e.2 =
     (t.received.drop s.received.length, t.transmitted.drop s.transmitted.length)
 
+/-- An observed UDP call: the action it takes, what it returned, and, for a
+`set_ip` call, the IP law of the new value for the view it gives
+(`UdpMachine.Call.Lawful`), which the host owes. -/
 def UdpCall (s : UdpRuntime) (e : UdpSpec.Action × UdpSpec.Observation) (t : UdpRuntime) : Prop :=
   UdpMachine.actionsOf bytesOf (callOf e.1) = [e.1] ∧
-    UdpMachine.run1 bytesOf ipI asRef s (callOf e.1) = .ok (t, [e.2])
+    UdpMachine.run1 bytesOf ipI asRef s (callOf e.1) = .ok (t, [e.2]) ∧
+    (callOf e.1).Lawful ipI
 
 /-- These obligations concern initial values and individual observed calls.
 Construction fixes the UDP host, storage, and source. Its call conversions
@@ -97,11 +101,16 @@ private theorem udp_path (run : Path UdpCall s events t) :
     UdpMachine.run bytesOf ipI asRef s ((events.map Prod.fst).map callOf) =
       .ok (t, events.map Prod.snd) ∧
     (((events.map Prod.fst).map callOf).flatMap (UdpMachine.actionsOf bytesOf)) =
-      events.map Prod.fst := by
+      events.map Prod.fst ∧
+    ∀ c ∈ (events.map Prod.fst).map callOf, c.Lawful ipI := by
   induction run with
-  | nil => exact ⟨rfl, rfl⟩
+  | nil => exact ⟨rfl, rfl, fun _ hc => by cases hc⟩
   | cons one _ ih =>
-    exact ⟨by simp [UdpMachine.run, one.2, -List.map_map, ih.1], by simp [one.1, -List.map_map, ih.2]⟩
+    refine ⟨by simp [UdpMachine.run, one.2.1, -List.map_map, ih.1],
+      by simp [one.1, -List.map_map, ih.2.1], fun c hc => ?_⟩
+    rcases List.mem_cons.mp hc with rfl | later
+    · exact one.2.2
+    · exact ih.2.2 c later
 
 private theorem dns_path (run : Path (fun x (p : DnsEngine.Input × Option DnsEngine.Output) y =>
     DnsEngine.Transition DnsEngine.Satisfiable.modelConfig x p.1 p.2 y) s events t) :
@@ -114,10 +123,10 @@ private theorem dns_path (run : Path (fun x (p : DnsEngine.Input × Option DnsEn
 theorem DriverLayers.conforms {d : Driver S} (layers : DriverLayers d) (exec : d.executes h) :
     Conforms h := by
   obtain ⟨s, run, _⟩ := exec
-  obtain ⟨calls, actions⟩ := udp_path (project_calls layers.udpCall run)
+  obtain ⟨calls, actions, lawful⟩ := udp_path (project_calls layers.udpCall run)
   have good := (start_inv udpConfig [serverAddress] services _ layers.newUdp).2.2.2
   obtain ⟨_, _, a, eq, _, meaning⟩ := UdpMachine.machine_refines bytesOf ipI asRef asRef_law
-    _ _ _ good.rel good.law
+    _ _ _ good.rel good.law lawful
   rw [calls] at eq
   simp only [Result.ok.injEq, Prod.mk.injEq] at eq
   obtain ⟨rfl, rfl⟩ := eq

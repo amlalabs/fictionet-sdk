@@ -38,14 +38,18 @@ theorem controls : Controls history := by
 The IP provider supplies the source choice. Each input gets its specific
 destination from the converted delivery on this same trace. -/
 theorem udp_wire : ∀ o ∈ (udpCalls history).map Prod.snd,
-    o.OnWire [serverAddress] udpConfig.requireChecksum := by
+    o.OnWireAt [serverAddress] udpConfig.requireChecksum := by
   obtain ⟨_, _, _, _, run, _⟩ := UdpControl.persistent
-  apply (UdpSpec.run_refines_protocol udpConfig [serverAddress] services Reply.ip_below run ?_).1
-  intro i hi
-  simp only [UdpControl.actions, UdpControl.sampleActions, UdpControl.sendAction,
-    Ingress.listen, Ingress.incoming, List.mem_append, List.mem_cons, List.not_mem_nil,
-    UdpSpec.Action.ipStep.injEq, Option.some.injEq, reduceCtorEq, false_or, or_false] at hi
-  rcases hi with (rfl | rfl) | rfl <;> exact (rfl : serverAddress = serverAddress)
+  apply (UdpSpec.run_refines_protocol_fixed udpConfig [serverAddress] services Reply.ip_below
+    run ?_ ?_).1
+  · intro i hi
+    simp only [UdpControl.actions, UdpControl.sampleActions, UdpControl.sendAction,
+      Ingress.listen, Ingress.incoming, List.mem_append, List.mem_cons, List.not_mem_nil,
+      UdpSpec.Action.ipStep.injEq, Option.some.injEq, reduceCtorEq, false_or, or_false] at hi
+    rcases hi with (rfl | rfl) | rfl <;> exact (rfl : serverAddress = serverAddress)
+  · intro v hv
+    simp [UdpControl.actions, UdpControl.sampleActions, UdpControl.sendAction,
+      Ingress.listen, Ingress.incoming] at hv
 
 /-- Data returned by the actual translated UDP calls, including acknowledgements
 and all three reads, agree with the chronological world transcript. The same
