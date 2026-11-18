@@ -9,7 +9,8 @@ public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.is_fallback_code
-public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3
+public import FictionetEngineHttp3.Groups.Http3_clear_lower
 public import FictionetEngineHttp3.Groups.Http3_peer_parity
 public import FictionetEngineHttp3.Groups.rows_Rows_set
 public import FictionetEngineHttp3.Groups.Http3_charge_command

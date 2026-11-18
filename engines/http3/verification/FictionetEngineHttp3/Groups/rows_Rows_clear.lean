@@ -19,14 +19,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http3
-/-- [fictionet_engine_http3::rows::{fictionet_engine_http3::rows::Rows<V, N>}::len]:
+/-- [fictionet_engine_http3::rows::{fictionet_engine_http3::rows::Rows<V, N>}::clear]:
     Source: 'engines/http3/src/rows.rs'
     Visibility: public -/
-def rows.Rows.len
+def rows.Rows.clear
   {V : Type _} {N : Std.Usize} (coremarkerCopyInst : core.marker.Copy V)
   (self : rows.Rows V N) :
-  Result Std.Usize
+  Result (rows.Rows V N)
   := do
-  ok self.live
+  ok { self with live := 0#usize }
 
 end fictionet_engine_http3

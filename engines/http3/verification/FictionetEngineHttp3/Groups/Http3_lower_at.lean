@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.queued
-public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

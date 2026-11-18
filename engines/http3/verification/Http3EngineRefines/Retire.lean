@@ -43,14 +43,19 @@ theorem countP_filter_ne (p : Nat → Bool) (w : Nat) :
       simp [List.filter_cons, hx, List.countP_cons]
       omega
 
-theorem retirable_spec (h : Core c s a) (v : fictionet_engine_http3.Row) :
-    Http3.retirable s v = ok (decide (v.receiving_open = false ∧ v.sending_open = false ∧
-      ¬ (kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder) ∧
-      (c.role = .server ∨ kind v.kind = .ignored))) := by
-  unfold Http3.retirable Http3.is_server
-  rw [critical_kind_spec, is_ignored_spec, h.config.role]
-  cases s.config.role <;> cases hr : v.receiving_open <;> cases hs : v.sending_open <;>
-    cases hk : v.kind <;> simp [role, kind, client_spec]
+theorem is_server_spec (h : Core c s a) : Http3.is_server s = ok (decide (c.role = .server)) := by
+  unfold Http3.is_server
+  rw [client_spec, h.config.role]
+  cases s.config.role <;> simp [role]
+
+theorem retirable_spec (v : fictionet_engine_http3.Row) (server : Prop) [Decidable server] :
+    fictionet_engine_http3.row_retirable v (decide server) = ok (decide (v.receiving_open = false ∧
+      v.sending_open = false ∧ ¬ (kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder) ∧
+      (server ∨ kind v.kind = .ignored))) := by
+  unfold fictionet_engine_http3.row_retirable
+  rw [critical_kind_spec, is_ignored_spec]
+  by_cases hsv : server <;> cases hr : v.receiving_open <;> cases hs : v.sending_open <;>
+    cases hk : v.kind <;> simp [kind, hsv]
 
 /-- `Retirable`, for a row of the engine. -/
 theorem retirable_iff (h : Core c s a) (w : Nat) (v : fictionet_engine_http3.Row)
@@ -235,7 +240,7 @@ theorem live_retire (h : Rel c s a) (closed : a.closed = false) (w : U64)
       rw [hm.1] at hr; cases hr
   | some k =>
     obtain ⟨hk, hw, hs⟩ := hm
-    simp only [Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok, retirable_spec h.toCore]
+    simp only [Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok, is_server_spec h.toCore, retirable_spec]
     have hiff := retirable_iff h.toCore w.val rs[k.val].2 hs
     by_cases hgo : rs[k.val].2.receiving_open = false ∧ rs[k.val].2.sending_open = false ∧
         ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨

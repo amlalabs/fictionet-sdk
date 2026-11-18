@@ -797,6 +797,31 @@ fn restart_input(event: &Event) -> bool {
     }
 }
 
+/// `Retirable`: both halves ended, not a critical stream, and on a client a
+/// stream of unknown type (the request rows a client keeps are not this
+/// engine's yet).
+fn row_retirable(row: Row, server: bool) -> bool {
+    !row.receiving_open
+        & !row.sending_open
+        & !critical_kind(row.kind)
+        & (server | is_ignored(&row.kind))
+}
+
+/// The first row, in the spec's order, that may be forgotten
+/// (`retireCandidate`). A free function over the rows alone, so its loop
+/// carries only the rows.
+fn first_retirable<const ROWS: usize>(table: &Rows<Row, ROWS>, server: bool) -> Option<usize> {
+    let mut at = 0;
+    let count = table.len();
+    while at < count {
+        if row_retirable(table.get(at), server) {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
+}
+
 /// The smaller of a driver's room and a queue's offer.
 fn least(room: u64, offer: usize) -> u64 {
     let offer = offer as u64;
@@ -1056,7 +1081,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             return Some(Event::SendOpportunity);
         }
         if live & settled {
-            match self.retire_candidate() {
+            match first_retirable(&self.rows, self.is_server()) {
                 Some(at) => return Some(Event::RetireStream(self.rows.id(at))),
                 None => return None,
             }
@@ -1070,30 +1095,6 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             return startup_prefix(&self.lower);
         }
         self.lower.len()
-    }
-
-    /// The first row, in the spec's order, that may be forgotten
-    /// (`retireCandidate`).
-    fn retire_candidate(&self) -> Option<usize> {
-        let mut at = 0;
-        let count = self.rows.len();
-        while at < count {
-            if self.retirable(self.rows.get(at)) {
-                return Some(at);
-            }
-            at += 1;
-        }
-        None
-    }
-
-    /// `Retirable`: both halves ended, not a critical stream, and on a
-    /// client a stream of unknown type (the request rows a client keeps
-    /// are not this engine's yet).
-    fn retirable(&self, row: Row) -> bool {
-        !row.receiving_open
-            & !row.sending_open
-            & !critical_kind(row.kind)
-            & (self.is_server() | is_ignored(&row.kind))
     }
 
     /// The command `k` places from the front, when there is one.
@@ -1721,7 +1722,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Some(at) => at,
             None => return None,
         };
-        if !self.retirable(self.rows.get(at)) {
+        if !row_retirable(self.rows.get(at), self.is_server()) {
             return None;
         }
         Some((Transition::Retire(at), self.charge))

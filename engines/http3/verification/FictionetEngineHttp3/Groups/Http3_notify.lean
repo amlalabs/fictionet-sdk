@@ -7,7 +7,7 @@ public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
-public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_charge_command
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

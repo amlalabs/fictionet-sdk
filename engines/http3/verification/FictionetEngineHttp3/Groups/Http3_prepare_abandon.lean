@@ -5,7 +5,7 @@ public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.holds_stream
-public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_plus_mandatory
 public import FictionetEngineHttp3.Groups.Http3_absent
 public import FictionetEngineHttp3.Groups.Http3_available

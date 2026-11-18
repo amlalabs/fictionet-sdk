@@ -5,7 +5,7 @@ public import FictionetEngineHttp3.Groups.VARINT_MAX
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Transition
-public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_peer_parity
 public import FictionetEngineHttp3.Groups.Http3_plus_error
 public import FictionetEngineHttp3.Groups.Http3_absent

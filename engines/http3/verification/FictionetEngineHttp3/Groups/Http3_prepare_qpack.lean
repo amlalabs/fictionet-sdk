@@ -7,7 +7,7 @@ public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.holds_some
 public import FictionetEngineHttp3.Groups.holds_any_request
 public import FictionetEngineHttp3.Groups.is_qpack
-public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_plus_mandatory
 public import FictionetEngineHttp3.Groups.Http3_missing
 @[expose] public section

@@ -7,7 +7,7 @@ public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.holds_some
 public import FictionetEngineHttp3.Groups.holds_any_request
-public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_pending
 public import FictionetEngineHttp3.Groups.Http3_available
 @[expose] public section
