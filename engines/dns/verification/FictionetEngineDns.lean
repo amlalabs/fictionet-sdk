@@ -57,6 +57,9 @@ public import FictionetEngineDns.Groups.tick_Dns_expire
 public import FictionetEngineDns.Groups.table_Expired
 public import FictionetEngineDns.Groups.tick_Dns_advance_loop
 public import FictionetEngineDns.Groups.table_HandleIs
+public import FictionetEngineDns.Groups.lookup_reduce_allowed
+public import FictionetEngineDns.Groups.Dns_reduce_row
+public import FictionetEngineDns.Groups.Dns_handle_in_use
 public import FictionetEngineDns.Groups.names_valid_from_loop
 public import FictionetEngineDns.Groups.table_SameEndpoint
 public import FictionetEngineDns.Groups.slots_Slots_take_free

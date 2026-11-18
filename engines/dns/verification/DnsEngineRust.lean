@@ -24,3 +24,4 @@ import DnsEngineRust.ConnectionKeys
 import DnsEngineRust.CloseIdle
 import DnsEngineRust.Step
 import DnsEngineRust.TickRuns
+import DnsEngineRust.Reduce

@@ -35,6 +35,7 @@ inductive Input (S : Std.Usize) where
 | Entropy : Std.U16 → Std.U16 → Input S
 | Drain : Input S
 | Tick : Std.U64 → Input S
+| ReduceUdp : Std.U64 → Std.U16 → Input S
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Input<S>}::clone]:
     Source: 'engines/dns/src/lib.rs'
