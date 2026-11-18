@@ -64,13 +64,13 @@ theorem slotPrefixes6_put_v4 {cfg : Config} {s : Machine}
 theorem slotPrefixes6_tick {cfg : Config} {s : Machine} (now : Nat)
     (saved : SlotPrefixes6 cfg s) : SlotPrefixes6 cfg (s.tick cfg now) := by
   intro k r member ipv6 z present
-  simp only [Machine.tick, List.mem_filter] at member
+  simp only [Machine.tick_eq, List.mem_filter] at member
   exact saved k r member.1 ipv6 z present
 
 theorem slotPrefixes6_expire {cfg : Config} {s : Machine} (now : Nat)
     (saved : SlotPrefixes6 cfg s) : SlotPrefixes6 cfg (s.expire cfg now) := by
   intro k r member ipv6 z present
-  simp only [Machine.expire, List.mem_filter] at member
+  simp only [Machine.expire_eq, List.mem_filter] at member
   exact saved k r member.1 ipv6 z present
 
 theorem slotPrefixes6_report {cfg : Config} {s : Machine} (allowed : Bool) (report : Report)

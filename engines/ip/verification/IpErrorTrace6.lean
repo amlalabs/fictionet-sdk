@@ -41,7 +41,7 @@ theorem reports6_tick_of_saved {cfg : Config} {s : Machine} (old : Reports6 cfg 
       ∀ z, r.zero = some z → ReportCause6 cfg (timeExceeded (.v6 source destination ident) z))
     (now : Nat) : Reports6 cfg (s.tick cfg now) := by
   intro report member family
-  simp only [Machine.tick, List.mem_append] at member
+  simp only [Machine.tick_eq, List.mem_append] at member
   rcases member with prior | new
   · exact old report prior family
   · obtain ⟨e, among, made⟩ := List.mem_filterMap.mp new
