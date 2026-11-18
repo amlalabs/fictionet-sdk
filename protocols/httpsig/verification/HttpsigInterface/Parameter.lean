@@ -76,7 +76,8 @@ def ParameterRefines (represents : sf.Bare → StructuredFields.Bare → Prop)
         (input.val.drop next.at.val).map charOf = tail ∧
         if reader.used.val < nodes.val.length then
           ∃ keySpan wire,
-            keySpan.start.val < keySpan.end.val ∧ keySpan.end.val ≤ next.at.val ∧
+            reader.at.val < keySpan.start.val ∧ keySpan.start.val < keySpan.end.val ∧
+            keySpan.end.val ≤ next.at.val ∧
             (input.val.slice keySpan.start.val keySpan.end.val).map charOf = key ∧
             represents wire value ∧
             result = .Ok reader.used ∧ next.used.val = reader.used.val + 1 ∧
@@ -163,7 +164,7 @@ theorem parameter_refines (represents : sf.Bare → StructuredFields.Bare → Pr
         · simpa only [atEq] using bound
         · simpa only [atEq] using tailEq
         · rw [ite_eq_left room]
-          refine ⟨keySpan, wire, keyNonempty, ?_, keySlice, represented, rfl, allocated, replaced⟩
+          refine ⟨keySpan, wire, spacedProgress, keyNonempty, ?_, keySlice, represented, rfl, allocated, replaced⟩
           simpa only [atEq] using forward
       · rw [ite_eq_right room] at insertion
         refine ⟨.Err .Capacity, finished, nodes, run.trans insertion, by omega, bound,
