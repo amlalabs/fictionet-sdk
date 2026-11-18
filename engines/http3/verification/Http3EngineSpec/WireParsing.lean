@@ -11,44 +11,11 @@ RFC 9114 sections 7.1 and 7.2.4; RFC 9000 section 16.
 
 namespace Http3Spec
 
-private theorem beValue_cons (first : UInt8) (rest : Bytes) :
-    beValue (first :: rest) = first.toNat * 256 ^ rest.length + beValue rest := by
-  simp only [beValue, List.map_cons, Wire.beNat_cons, List.length_map]
-  rfl
-
-private theorem beValue_lt (bytes : Bytes) : beValue bytes < 256 ^ bytes.length := by
-  simpa [beValue] using Wire.beNat_lt (bytes.map fun b => ⟨b.toBitVec⟩)
-
 /-- Every permitted varint encoding reads back with exactly its suffix. -/
 theorem varint_encoding_reads {value : Nat} {bytes : Bytes}
     (encoded : VarintEncoding value bytes) (rest : Bytes) :
-    decodeVarint (bytes ++ rest) = some (value, rest) := by
-  obtain ⟨tag, tagBound, length, fits, meaning⟩ := encoded
-  cases bytes with
-  | nil => simp at length
-  | cons first tail =>
-    have tailBound := beValue_lt tail
-    rw [beValue_cons] at meaning
-    have width : varintLength first = (first :: tail).length := by
-      have tailLength : tail.length = 2 ^ tag - 1 := by
-        simp only [List.length_cons] at length
-        omega
-      suffices high : first.toNat / 64 = tag by simp only [varintLength, high, length]
-      rw [tailLength] at tailBound meaning
-      have tags : tag = 0 ∨ tag = 1 ∨ tag = 2 ∨ tag = 3 := by omega
-      rcases tags with rfl | rfl | rfl | rfl
-      all_goals norm_num at fits meaning tailBound
-      all_goals omega
-    have whole : decodeVarint (first :: tail) = some (value, []) := by
-      simp only [decodeVarint, width, Nat.lt_irrefl, ite_false,
-        List.take_length, List.drop_length]
-      rw [length]
-      have original : beValue (first :: tail) =
-          tag * 2 ^ (8 * 2 ^ tag - 2) + value := by
-        rw [beValue_cons]
-        exact meaning
-      simp [original, Nat.add_mod, Nat.mod_eq_of_lt fits]
-    simpa using Streaming.decodeVarint_append whole rest
+    decodeVarint (bytes ++ rest) = some (value, rest) :=
+  Wire.Varint.encodes_decode encoded rest
 
 theorem settings_encoding_reads {settings : List Setting} {bytes : Bytes}
     (encoded : SettingsEncoding settings bytes) : settingsParams bytes = (settings, true) := by
@@ -56,8 +23,8 @@ theorem settings_encoding_reads {settings : List Setting} {bytes : Bytes}
     induction encoded with
     | nil => simp
     | @cons setting settings identifier value tail idEncoding _ _ ih =>
-      obtain ⟨tag, _, length, _⟩ := idEncoding
-      have positive := Nat.two_pow_pos tag
+      obtain ⟨tag, length, _⟩ := idEncoding
+      have positive := Nat.two_pow_pos tag.val
       simp only [List.length_cons, List.length_append]
       omega
   have aux : ∀ fuel, settings.length ≤ fuel → settingsParamsAux fuel bytes = (settings, true) := by
@@ -70,7 +37,7 @@ theorem settings_encoding_reads {settings : List Setting} {bytes : Bytes}
       | zero => simp at enough
       | succ fuel =>
         have nonempty : identifier ≠ [] := by
-          obtain ⟨k, _, length, _⟩ := idEncoding
+          obtain ⟨⟨k, _⟩, length, _⟩ := idEncoding
           intro empty
           simp [empty] at length
         cases identifier with

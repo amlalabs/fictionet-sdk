@@ -9,86 +9,50 @@ encoding; refusal is distinct from output backpressure.
 
 namespace Http3Spec.Writing
 
-def widthTag (value : Nat) : Nat :=
-  if value < 2 ^ 6 then 0 else if value < 2 ^ 14 then 1
-  else if value < 2 ^ 30 then 2 else 3
+/-- The base-2 logarithm of the shortest width (RFC 9000 section 16,
+Table 4): the shared `Wire.Varint.minTag`. -/
+abbrev widthTag (value : Nat) : Nat := Wire.Varint.minTag value
 
-def integer (value : Nat) : Bytes :=
-  let tag := widthTag value
-  protocolBytes (Wire.beBytes (2 ^ tag) (tag * 2 ^ (8 * 2 ^ tag - 2) + value))
+/-- The shortest encoding: the shared writer `Wire.Varint.write`. -/
+abbrev integer (value : Nat) : Bytes := Wire.Varint.write value
 
-theorem widthTag_bound (value : Nat) : widthTag value < 4 := by
-  unfold widthTag
-  split <;> try decide
-  split <;> try decide
-  split <;> decide
+theorem widthTag_bound (value : Nat) : widthTag value < 4 :=
+  Wire.Varint.minTag_lt value
 
-theorem integer_length (value : Nat) : (integer value).length = 2 ^ widthTag value := by
-  simp [integer, protocolBytes]
+theorem integer_length (value : Nat) : (integer value).length = 2 ^ widthTag value :=
+  Wire.Varint.write_length value
 
 theorem integer_fits (value : Nat) (bound : value < 2 ^ 62) :
-    value < 2 ^ (8 * 2 ^ widthTag value - 2) := by
-  unfold widthTag
-  split <;> try assumption
-  split <;> try assumption
-  split <;> assumption
-
-private theorem beValue_protocolBytes (bytes : Wire.Bytes) :
-    beValue (protocolBytes bytes) = Wire.beNat bytes := by
-  change Wire.beNat (semanticsBytes (protocolBytes bytes)) = Wire.beNat bytes
-  rw [semantics_protocol_bytes]
+    value < 2 ^ (8 * 2 ^ widthTag value - 2) :=
+  Wire.Varint.write_fits value bound
 
 /-- Every admitted value has an actual finite encoding. This derives the
 encoding from the shared integer writer, rather than assuming its existence. -/
 theorem integer_encoding (value : Nat) (bound : value < 2 ^ 62) :
-    VarintEncoding value (integer value) := by
-  have tag := widthTag_bound value
-  have fits := integer_fits value bound
-  refine ⟨widthTag value, tag, integer_length value, fits, ?_⟩
-  rw [integer, beValue_protocolBytes, Wire.beNat_beBytes]
-  apply Nat.mod_eq_of_lt
-  have cases : widthTag value = 0 ∨ widthTag value = 1 ∨
-      widthTag value = 2 ∨ widthTag value = 3 := by omega
-  rcases cases with h | h | h | h <;> rw [h] at fits ⊢ <;> norm_num at fits ⊢ <;> omega
+    VarintEncoding value (integer value) :=
+  Wire.Varint.write_encodes value bound
 
 /-- Minimal width is needed for exact frame refusal: a wider chosen integer
 must not make a representable payload appear too long. -/
 theorem integer_shortest {value : Nat} {bytes : Bytes} (encoded : VarintEncoding value bytes) :
-    (integer value).length ≤ bytes.length := by
-  obtain ⟨tag, tagBound, length, fits, _⟩ := encoded
-  rw [integer_length, length]
-  unfold widthTag
-  have cases : tag = 0 ∨ tag = 1 ∨ tag = 2 ∨ tag = 3 := by omega
-  rcases cases with rfl | rfl | rfl | rfl <;> norm_num at fits ⊢
-  all_goals repeat' split
-  all_goals norm_num at *
+    (integer value).length ≤ bytes.length :=
+  Wire.Varint.write_shortest encoded
 
-def writeInteger (value : Nat) : Option Bytes :=
-  if value < 2 ^ 62 then some (integer value) else none
+/-- The writer that refuses exactly the values without an encoding: the
+shared `Wire.Varint.writeChecked`. -/
+abbrev writeInteger (value : Nat) : Option Bytes := Wire.Varint.writeChecked value
 
 theorem writeInteger_sound {value : Nat} {bytes : Bytes}
-    (written : writeInteger value = some bytes) : VarintEncoding value bytes := by
-  unfold writeInteger at written
-  split at written
-  · cases written
-    exact integer_encoding _ (by assumption)
-  · cases written
+    (written : writeInteger value = some bytes) : VarintEncoding value bytes :=
+  Wire.Varint.writeChecked_sound written
 
 theorem writeInteger_complete {value : Nat} {bytes : Bytes} (encoded : VarintEncoding value bytes) :
-    writeInteger value = some (integer value) := by
-  exact ite_eq_left (varintEncoding_bound encoded)
+    writeInteger value = some (integer value) :=
+  Wire.Varint.writeChecked_complete encoded
 
 theorem writeInteger_refuses (value : Nat) :
-    writeInteger value = none ↔ ¬∃ bytes, VarintEncoding value bytes := by
-  constructor
-  · intro refused ⟨bytes, encoded⟩
-    rw [writeInteger_complete encoded] at refused
-    cases refused
-  · intro impossible
-    unfold writeInteger
-    split
-    · exact False.elim (impossible ⟨integer value, integer_encoding _ (by assumption)⟩)
-    · rfl
+    writeInteger value = none ↔ ¬∃ bytes, VarintEncoding value bytes :=
+  Wire.Varint.writeChecked_refuses value
 
 /-- RFC 9114 section 7.2.4: the whole-output meaning of SETTINGS writing.
 The runtime iterates the caller's admitted setting span. It need not copy this
@@ -418,10 +382,7 @@ example : writeInteger 37 = some [0x25] ∧
 example : writeInteger (2 ^ 62 - 1) = some [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff] ∧
     writeInteger (2 ^ 62) = none := by decide +kernel
 
-example : ¬VarintEncoding 64 [0x40] := by
-  intro ⟨tag, bound, length, fits, _⟩
-  have cases : tag = 0 ∨ tag = 1 ∨ tag = 2 ∨ tag = 3 := by omega
-  rcases cases with rfl | rfl | rfl | rfl <;> norm_num at *
+example : ¬VarintEncoding 64 [0x40] := by decide
 
 #print axioms integer_encoding
 #print axioms integer_shortest
