@@ -1445,18 +1445,23 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if !self.dispatched(&request) {
             return None;
         }
-        let added = match kind {
-            Critical::Control => 3 + self.settings(),
-            Critical::Encoder => 1,
-            Critical::Decoder => 1,
-        };
         Some((
             Transition::Startup {
                 critical: kind,
                 stream,
             },
-            self.plus_mandatory(added),
+            self.plus_mandatory(self.startup_cost(kind)),
         ))
+    }
+
+    /// The mandatory charge `startup` queues for a critical stream: its
+    /// type, and for the control stream SETTINGS with each local setting.
+    fn startup_cost(&self, kind: Critical) -> u64 {
+        match kind {
+            Critical::Control => 3 + self.settings(),
+            Critical::Encoder => 1,
+            Critical::Decoder => 1,
+        }
     }
 
     fn prepare_application_opened(
