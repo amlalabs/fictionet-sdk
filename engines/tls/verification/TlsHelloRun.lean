@@ -128,6 +128,7 @@ theorem Later.step {w : Codec} {k : Crypto} {cfg : Config}
     exact (h.localFlight flight).same same
   case abortNegotiation => exact Later.abort (by assumption) h
   case invalidSelectedBinder => exact Later.abort (by assumption) h
+  case invalidSelectedBinderFlight => exact Later.abort (by assumption) h
   case application =>
     rename_i record
     exact h.same record.same
@@ -180,6 +181,7 @@ theorem StepL.peer_or_sends {w : Codec} {k : Crypto} {cfg : Config} {c d : State
     exact Or.inr (Or.inr ⟨messages, planned, _, rfl, flight⟩)
   | abortNegotiation _ _ _ _ _ _ abort => exact Or.inl abort.fromPeer
   | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact Or.inl abort.fromPeer
+  | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact Or.inl abort.fromPeer
   | internalFailure _ _ _ _ abort => exact Or.inl abort.fromPeer
   | tick =>
     refine Or.inl fun o mem => ?_

@@ -880,6 +880,7 @@ theorem StepL.transcriptHeld {c d : State} {input : Input} {effects : List Effec
     exact held.keep (d := sentFlight c planned sent) (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)
   | abortNegotiation _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
   | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
+  | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
   | share => exact inv.quiet rfl (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap
   | application d _ _ _ _ _ _ sent =>
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f, TKeeps.write sent.same⟩) snap

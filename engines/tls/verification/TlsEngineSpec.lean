@@ -2467,6 +2467,18 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       ¬ SelectedBinder w k cfg c.nowMs c (helloOf c) sh →
       Abort w k cfg c 51 d effects →
       Step w k cfg c (.send (.serverHello sh)) d effects
+  /-- The same request as a flight of one (a server's ServerHello is
+  always alone in its flight): the same fatal outcome. RFC 8446 section
+  4.2.11. -/
+  | invalidSelectedBinderFlight (c d : State) (sh : ServerHello) (effects : List Effect) :
+      c.failed = false → c.writeClosed = false → cfg.side = .server →
+      c.phase = .answerHello → sh.random ≠ w.retryRandom →
+      (selectedIndex w sh).isSome →
+      Good (commonHelloChecks w k c sh ++ ServerChecks w k cfg c sh) →
+      SenderChecks w k cfg c.nowMs c .server (.serverHello sh) →
+      ¬ SelectedBinder w k cfg c.nowMs c (helloOf c) sh →
+      Abort w k cfg c 51 d effects →
+      Step w k cfg c (.sendFlight [.serverHello sh]) d effects
   | share (c : State) (group : UInt16) :
       c.failed = false → c.phase = .start ∨ c.phase = .retryHello ∨ c.phase = .answerHello →
       group ∈ cfg.groups →
@@ -2758,14 +2770,29 @@ def x509Config : X509Spec.Path.Config where
 def trustStore : X509Spec.Path.TlsCertificate.TrustStore := ⟨[], []⟩
 
 open Classical in
-/-- A path validation service that returns a validated path's result
-whenever one exists. It meets `ServiceOk` for any policy and trust store. -/
+/-- A path validation service that reports the path algorithm's own failure.
+It returns a validated path's result when one authenticates the peer. When
+none does, it reports `revoked` if some selectable path fails with it (RFC
+8446 section 6.2 names certificate_revoked for that case), else the failure
+of some selectable path, else `identity` (a selectable path validates but
+its target fails the peer's identity or usage), and `pathInput` only when
+no path can be selected. It meets `ServiceOk` for any policy and trust
+store. -/
 noncomputable def x509Service (policy : X509Spec.Path.Config)
     (store : X509Spec.Path.TlsCertificate.TrustStore) (time : X509Spec.DateTime)
     (peer : X509Spec.Path.TlsCertificate.Peer) (entries : List Bytes) :
     Except X509Spec.Path.Failure X509Spec.Path.Result :=
   if found : ∃ result, X509Spec.Path.TlsCertificate.Authenticated policy store time peer entries result
-  then .ok found.choose else .error .pathInput
+  then .ok found.choose
+  else if ∃ anchor path, X509Spec.Path.TlsCertificate.SelectedPath store entries anchor path ∧
+      X509Spec.Path.validate policy anchor time path = .error .revoked
+  then .error .revoked
+  else if failed : ∃ failure anchor path, X509Spec.Path.TlsCertificate.SelectedPath store entries
+      anchor path ∧ X509Spec.Path.validate policy anchor time path = .error failure
+  then .error failed.choose
+  else if ∃ anchor path, X509Spec.Path.TlsCertificate.SelectedPath store entries anchor path
+  then .error .identity
+  else .error .pathInput
 
 theorem x509Service_ok (policy : X509Spec.Path.Config)
     (store : X509Spec.Path.TlsCertificate.TrustStore) :
@@ -2776,18 +2803,43 @@ theorem x509Service_ok (policy : X509Spec.Path.Config)
     · rename_i found
       cases checked
       exact found.choose_spec
-    · cases checked
+    · split at checked
+      · cases checked
+      · split at checked
+        · cases checked
+        · split at checked <;> cases checked
   complete time peer entries found := by
     unfold x509Service
-    split
-    · exact ⟨_, rfl⟩
-    · contradiction
+    rw [dite_eq_left found]
+    exact ⟨_, rfl⟩
   failure time peer entries f checked := by
     unfold x509Service at checked
     split at checked
     · cases checked
-    · cases checked
-      exact Or.inl rfl
+    · rename_i notFound
+      split at checked
+      · rename_i revoked
+        cases checked
+        exact Or.inr (Or.inl revoked)
+      · split at checked
+        · rename_i failed
+          cases checked
+          exact Or.inr (Or.inl failed.choose_spec)
+        · rename_i noFailure
+          split at checked
+          · rename_i selectable
+            cases checked
+            obtain ⟨anchor, path, selected⟩ := selectable
+            cases valid : X509Spec.Path.validate policy anchor time path with
+            | error e => exact absurd ⟨e, anchor, path, selected, valid⟩ noFailure
+            | ok result =>
+              refine Or.inr (Or.inr ⟨rfl, anchor, path, result, selected,
+                X509Spec.Path.validate_ok_iff.mp valid, fun ⟨matches, allowed⟩ => ?_⟩)
+              exact notFound ⟨result, anchor, path, selected,
+                X509Spec.Path.validate_ok_iff.mp valid, matches, allowed⟩
+          · rename_i none_
+            cases checked
+            exact Or.inl ⟨rfl, none_⟩
 
 open scoped Classical in
 noncomputable def crypto : Crypto where

@@ -1159,6 +1159,7 @@ theorem StepL.replays {c d : State} {input : Input} {effects : List Effect} {obs
     exact (flight.replays ext retryRandom rep running snap).keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl
   | abortNegotiation _ _ _ _ _ _ abort => exact abort.replays rep snap
   | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
+  | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | share => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | application d _ _ _ _ _ _ sent =>
     (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, Keeps.write sent.same⟩))
