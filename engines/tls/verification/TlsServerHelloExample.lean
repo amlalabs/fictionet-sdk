@@ -266,6 +266,8 @@ theorem helloRun_encryptedExtensionsReplyOk :
     ∃ r : LabeledRun retryCodec crypto serverConfig,
       r.toRun = helloRun ∧ r.inputs 3 = .send (.encryptedExtensions serverExtensions) ∧
       ∃ m sh ch, m < 3 ∧ SendsServerHello (r.inputs m) sh ∧
+        (⟨true, .serverHello sh⟩ : Tls.HandshakeEvent) ∈ obsEvents (r.labels m) ∧
+        (Tls.historyClientHellos (hist (r.trace m))).getLast? = some ch ∧
         (Tls.historyClientHellos (hist (r.trace 3))).getLast? = some ch ∧
         (Tls.historyServerHellos (hist (r.trace 3))).getLast? = some sh ∧ ¬ sh.IsRetry ∧
         (∀ env, EngineEnvironment retryCodec crypto serverConfig env →

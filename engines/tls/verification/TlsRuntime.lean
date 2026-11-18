@@ -710,13 +710,14 @@ def EarlyOffer (w : Codec) (k : Crypto) (cfg : Config) (ch : ClientHello) : Prop
 /-- RFC 8446 sections 4.1.4 and 4.2.8: what the checks of a
 HelloRetryRequest `hrr` established when it answered the first ClientHello
 `ch1` (`RetryChecks` and `commonHelloChecks`): its fixed random, its
-extensions decode and answer `ch1`, it asks for a change (a cookie or a
-group), a requested group is one `ch1` listed and gave no share for, and
+extensions decode and answer `ch1`, it asks for a change (a group, or a
+cookie `ch1` did not carry), a requested group is one `ch1` listed and gave
+no share for, and
 its suite is one `ch1` offered. The last clause is what `ch1`'s own checks
 established when it was sent: its interpreted extensions decode. -/
 def RetryFacts (w : Codec) (k : Crypto) (ch1 : ClientHello) (hrr : ServerHello) : Prop :=
   hrr.random = w.retryRandom ∧ Good (extChecks w .hrr hrr.exts (some ch1.exts) true) ∧
-  (Has hrr.exts 44 ∨ Has hrr.exts 51) ∧
+  (Has hrr.exts 51 ∨ ∃ e ∈ hrr.exts, e.etype = 44 ∧ e ∉ ch1.exts) ∧
   (∀ g, ExtIs w hrr.exts 51 (.selectedGroup g) → grouped w ch1 g ∧ ¬ offered w ch1 g) ∧
   hrr.cipherSuite ∈ ch1.cipherSuites ∧ (k.suite hrr.cipherSuite).isSome ∧
   (∀ e ∈ ch1.exts, interpreted e.etype = true → (w.extension .ch e.etype e.data).isSome)
@@ -765,6 +766,11 @@ structure Running (w : Codec) (k : Crypto) (cfg : Config) (c : State)
     ∃ j, i < j ∧ j < (wireOfTrace cfg tr).length ∧
       (wireOfTrace cfg tr)[j]? = some (.sendHandshake 24 (some 0))
   noFinished : TlsEngine.localFinished cfg c = false → ¬ FinishedIn (wireOfTrace cfg tr)
+  /-- RFC 8446 section 4.1.2: once the retry is answered, the hello held is
+  the second ClientHello, which kept the first hello's fields except those
+  the retry may change (`RetryHello`). -/
+  retriedHello : ∀ hrr ch1 ch2, c.retry = some hrr → c.firstHello = some ch1 →
+    c.phase ≠ .retryHello → c.hello = some ch2 → RetryHello w k cfg ch1 hrr ch2
 
 /-- The invariant of a labeled run: the protocol facts of its trace, and
 what the engine state says about that trace. -/
@@ -796,6 +802,7 @@ theorem Agree.start (w : Codec) (k : Crypto) (cfg : Config) (now : Nat) :
       retryPhase := fun h => by cases h
       noRetry := fun _ _ h => by simp [hist, Tls.runtimeHistory] at h
       retryOk := fun _ h => by cases h
+      retriedHello := fun _ _ _ h => by cases h
       helloDecodes := fun _ h => by cases h
       firstOffer := fun _ h => by cases h
       earlyOffered := fun h => by cases h
@@ -1004,6 +1011,7 @@ theorem Running.runView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     retryPhase := by rw [v.phase, v.retry]; exact run.retryPhase
     noRetry := by rw [v.retry]; exact run.noRetry
     retryOk := by rw [v.retry, v.firstHello]; exact run.retryOk
+    retriedHello := by rw [v.retry, v.firstHello, v.phase, v.hello]; exact run.retriedHello
     helloDecodes := by rw [v.hello]; exact run.helloDecodes
     firstOffer := by rw [v.firstHello]; exact run.firstOffer
     earlyOffered := by rw [v.earlyOffered, v.hello]; exact run.earlyOffered
@@ -1062,6 +1070,7 @@ theorem Running.extend {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     retryPhase := run.retryPhase
     noRetry := same ▸ run.noRetry
     retryOk := same ▸ run.retryOk
+    retriedHello := run.retriedHello
     helloDecodes := run.helloDecodes
     firstOffer := run.firstOffer
     earlyOffered := run.earlyOffered
@@ -1669,7 +1678,8 @@ theorem Running.commit (run : Running w k cfg c tr)
     noRetry := ?_, helloDecodes := ?_, firstOffer := ?_, earlyOffered := ?_,
     ownFinished := ?_, clientFinished := ?_, serverFinished := ?_, clientAfterServer := ?_,
     afterServer := ?_, helloPhase := ?_, connected := ?_, earlyAccepted := ?_, requests := ?_,
-    earlyEnded := ?_, earlyBytes := ?_, earlyNone := ?_, keyUpdate := ?_, noFinished := ?_, retryOk := ?_ }
+    earlyEnded := ?_, earlyBytes := ?_, earlyNone := ?_, keyUpdate := ?_, noFinished := ?_, retryOk := ?_,
+    retriedHello := ?_ }
   case refine_1 =>
     rw [head, ← run.firstHello, commit_firstHello]
     cases m <;> simp [bodyHello]
@@ -2113,7 +2123,8 @@ theorem Running.commit (run : Running w k cfg c tr)
           apply checked x
           simp only [handshakeChecks, messageChecks, hr, ite_true]
           exact List.mem_append_right _ (List.mem_append_left _ mem)
-        have tail : ∀ x, x ∈ [(c.retry = none, (10 : UInt8)), ((Has sh.exts 44 ∨ Has sh.exts 51), 47),
+        have tail : ∀ x, x ∈ [(c.retry = none, (10 : UInt8)),
+            ((Has sh.exts 51 ∨ ∃ e ∈ sh.exts, e.etype = 44 ∧ e ∉ (helloOf c).exts), 47),
             ((∀ g, ExtIs w sh.exts 51 (.selectedGroup g) →
               grouped w (helloOf c) g ∧ ¬ offered w (helloOf c) g), 47),
             ((k.suite sh.cipherSuite).isSome, 47)] → x.1 :=
@@ -2140,7 +2151,8 @@ theorem Running.commit (run : Running w k cfg c tr)
           simp [none_, hr]
         · rw [← helloIs] at mem
           exact msgGood x (List.mem_append_right _ (List.mem_append_left _ mem))
-        · exact tail _ (List.mem_cons_of_mem _ List.mem_cons_self)
+        · rw [← helloIs]
+          exact tail _ (List.mem_cons_of_mem _ List.mem_cons_self)
         · rw [← helloIs]
           exact tail _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))
         · rw [← helloIs]
@@ -2153,6 +2165,43 @@ theorem Running.commit (run : Running w k cfg c tr)
       dsimp only at h ⊢
       exact kept h _ _ (fun f hf => by rw [hf]; rfl)
     | _ => exact kept h _ _ (fun f hf => hf)
+  case refine_25 =>
+    intro hrr ch1 ch2 hRetry hFirst hPhase hHello
+    rw [commit_retry] at hRetry
+    rw [commit_firstHello] at hFirst
+    rw [commitMessage_phase] at hPhase
+    rw [commit_hello] at hHello
+    cases m with
+    | clientHello ch =>
+      dsimp only at hRetry hFirst hHello
+      have e2 : ch = ch2 := Option.some.inj hHello
+      subst e2
+      obtain ⟨_, phases, _⟩ := nextPhase_clientHello order
+      obtain ⟨_, ch0, f0, _⟩ := run.retryOk hrr hRetry
+      rcases phases with start | retryP
+      · rw [run.startPhase start] at f0
+        cases f0
+      · rw [f0] at hFirst
+        have e1 : ch0 = ch1 := Option.some.inj hFirst
+        subst e1
+        exact (checked (RetryHello w k cfg ch0 hrr ch ∧ RetryOrder ch0 ch, 47) (by
+          simp only [handshakeChecks, messageChecks, f0, hRetry]
+          exact List.mem_append_right _ (List.mem_append_right _ List.mem_cons_self))).1
+    | serverHello sh =>
+      dsimp only at hRetry hFirst hHello
+      obtain ⟨server, answer, _⟩ := nextPhase_serverHello order
+      subst server
+      by_cases hr : sh.random = w.retryRandom
+      · simp only [nextPhase, answer, hr, ite_true, Option.some.injEq] at order
+        exact absurd order.symm hPhase
+      · simp only [hr, ite_false] at hRetry
+        exact run.retriedHello hrr ch1 ch2 hRetry hFirst (by rw [answer]; exact fun h => by cases h)
+          hHello
+    | _ =>
+      dsimp only at hRetry hFirst hHello
+      refine run.retriedHello hrr ch1 ch2 hRetry hFirst (fun retryP => ?_) hHello
+      simp only [nextPhase, retryP] at order
+      (repeat' split at order) <;> simp_all
 
 end Commit
 
@@ -3019,6 +3068,7 @@ theorem Running.extendData {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     retryPhase := by rw [v.phase, v.retry]; exact run.retryPhase
     noRetry := by rw [v.retry, same]; exact run.noRetry
     retryOk := by rw [v.retry, v.firstHello, same]; exact run.retryOk
+    retriedHello := by rw [v.retry, v.firstHello, v.phase, v.hello]; exact run.retriedHello
     helloDecodes := by rw [v.hello]; exact run.helloDecodes
     firstOffer := by rw [v.firstHello]; exact run.firstOffer
     earlyOffered := by rw [v.earlyOffered, v.hello]; exact run.earlyOffered

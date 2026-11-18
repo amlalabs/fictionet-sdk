@@ -612,7 +612,8 @@ theorem LabeledRun.serverHelloBound {w : Codec} {k : Crypto} {cfg : Config}
 7301 sections 3.1 and 3.2): when step `n` of a run sends EncryptedExtensions
 `ee` (alone or in a flight), the history's last ClientHello `ch` and last
 ServerHello `sh` are the ones the protocol pairs it with: `sh` is not a
-HelloRetryRequest, an earlier step `m` sent it, and `sh` with `ee` is a
+HelloRetryRequest, an earlier step `m` sent and logged it while holding
+`ch` as its last ClientHello, and `sh` with `ee` is a
 reply `Tls.ServerReplyOk` allows to `ch`, for the history's retry and the
 engine's server policy at step `m` selecting `sh`'s PSK. That is the policy
 `LabeledRun.helloReplyOk` uses for the ServerHello event. In every
@@ -623,6 +624,8 @@ theorem LabeledRun.encryptedExtensionsReplyOk {w : Codec} {k : Crypto} {cfg : Co
     (r : LabeledRun w k cfg) (pskLimits : PskLimits cfg) {n : Nat} {ee : List Extension}
     (input : SendsEncryptedExtensions (r.inputs n) ee) :
     ∃ m sh ch, m < n ∧ SendsServerHello (r.inputs m) sh ∧
+      (⟨true, .serverHello sh⟩ : Tls.HandshakeEvent) ∈ obsEvents (r.labels m) ∧
+      (Tls.historyClientHellos (hist (r.trace m))).getLast? = some ch ∧
       (Tls.historyClientHellos (hist (r.trace n))).getLast? = some ch ∧
       (Tls.historyServerHellos (hist (r.trace n))).getLast? = some sh ∧ ¬ sh.IsRetry ∧
       (∀ env, EngineEnvironment w k cfg env →
@@ -705,7 +708,8 @@ theorem LabeledRun.encryptedExtensionsReplyOk {w : Codec} {k : Crypto} {cfg : Co
     (by rw [helloIs]; exact runM.helloDecodes ch helloM) retryDecodes generated notRetry
     checkedM sentM encodableM _ _ ee eeOk
   rw [retryEq, helloIs] at reply
-  refine ⟨m, sh, ch, lt, sendsM, ?_, by rw [shEq]; simp, notRetry', fun env agrees => ?_, reply⟩
+  refine ⟨m, sh, ch, lt, sendsM, by rw [onlyM]; exact List.mem_singleton_self _,
+    runM.hello.symm.trans helloM, ?_, by rw [shEq]; simp, notRetry', fun env agrees => ?_, reply⟩
   · rw [chEq, ← runM.hello]
     exact helloM
   · have bound := runM.answerBound r.supported agrees (by rw [helloM]; rfl) (selectedIndex w sh)
