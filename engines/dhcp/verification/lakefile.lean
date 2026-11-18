@@ -133,6 +133,9 @@ DHCPRELEASE. -/
 /-- Whose reply it is (`replyMatches`). -/
 @[default_target] lean_lib DhcpClientIdentified
 
+/-- A lease's server and timers (`leaseFrom`), and `ackFor`. -/
+@[default_target] lean_lib DhcpClientTimes
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
