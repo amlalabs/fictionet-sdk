@@ -217,7 +217,11 @@ theorem core_rows (h : Core c s a) (r' : fictionet_engine_http3.rows.Rows fictio
     (hlocal : Http3Engine.localRowSlots c { a with streams := st, streamIds := ids } = 3)
     (hcr : ∀ id r, st id = some r → r.kind = .request → c.role = .server)
     (hro : ∀ id r, st id = some r → r.kind = .request →
-      r.receivingOpen = true ∧ id % 4 < 2 ∧ Http3Engine.localStreamId c id = false) :
+      r.receivingOpen = true ∧ id % 4 < 2 ∧ Http3Engine.localStreamId c id = false)
+    (hlc : ∀ id r, st id = some r → Http3Engine.localStreamId c id = true →
+      r.kind = .control ∨ r.kind = .encoder ∨ r.kind = .decoder)
+    (hbound : Http3Engine.peerRowCount c { a with streams := st, streamIds := ids } true ≤ c.maxBidirectional ∧
+      Http3Engine.peerRowCount c { a with streams := st, streamIds := ids } false ≤ c.maxUnidirectional) :
     Core c { s with rows := r', peer_bidi := pb, peer_uni := pu, messages := m }
       { a with streams := st, streamIds := ids } := by
   exact { h with
@@ -228,7 +232,16 @@ theorem core_rows (h : Core c s a) (r' : fictionet_engine_http3.rows.Rows fictio
     localRows := hlocal
     unfilled := by unfilled_of h.unfilled
     clientRequests := hcr
-    requestsOpen := hro }
+    requestsOpen := hro
+    localCritical := hlc
+    peerBound := hbound }
+
+theorem lookup_at (rs : Entries) (hnd : (rs.map (·.1.val)).Nodup) (k : Nat) (hk : k < rs.length) :
+    lookup rs rs[k].1.val = some (row rs[k].2) := by
+  have := lookup_set rs k hk rs[k].2 hnd rs[k].1.val
+  have hself : rs.set k (rs[k].1, rs[k].2) = rs := by simp
+  rw [hself] at this
+  rw [this]; simp
 
 /-- A held row written in place (`Rows.set`) is `putStream` of that row.
 Whether it is a request row does not change. -/
@@ -237,7 +250,9 @@ theorem set_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.rows r
     (hst : ∀ id, a.streams id = lookup rs id) (k : Usize) (hk : k.val < rs.length)
     (v : fictionet_engine_http3.Row)
     (hkind : (kind v.kind == .request) = (kind rs[k.val].2.kind == .request))
-    (hopen : kind v.kind = .request → v.receiving_open = true) :
+    (hopen : kind v.kind = .request → v.receiving_open = true)
+    (hloc : Http3Engine.localStreamId c rs[k.val].1.val = true →
+      kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder) :
     ∃ r', fictionet_engine_http3.rows.Rows.set fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows k v = ok r' ∧
       Core c { s with rows := r' } (Http3Engine.putStream a rs[k.val].1.val (row v)) := by
   obtain ⟨r', hr', hh⟩ := Http3Rows.set_spec _ s.rows rs hrs k hk v
@@ -289,5 +304,12 @@ theorem set_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.rows r
         subst hx
         exact ⟨hopen (by simpa [row] using hk'), hb, hl⟩
       · simp only [hx, ↓reduceIte] at hs; exact h.requestsOpen id r hs hk')
+    (fun id r hs hl => by
+      by_cases hx : id = rs[k.val].1.val
+      · simp only [hx, ↓reduceIte, Option.some.injEq] at hs
+        subst hs; subst hx
+        simpa [row] using hloc hl
+      · simp only [hx, ↓reduceIte] at hs; exact h.localCritical id r hs hl)
+    h.peerBound
 
 end Http3EngineRefines

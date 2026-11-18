@@ -31,6 +31,9 @@ theorem stop_receiving_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Hol
       Core c s' (Http3Engine.putStream a rs[k.val].1.val { row rs[k.val].2 with receivingOpen := false }) := by
   obtain ⟨r', hr', hc⟩ := set_core h rs hrs hnd hids hst k hk { rs[k.val].2 with receiving_open := false }
     rfl (fun hk' => absurd hk' hq)
+    (fun hl => by
+      have := h.localCritical _ _ (by rw [hst]; exact lookup_at rs hnd k.val hk) hl
+      simpa [row] using this)
   refine ⟨{ s with rows := r' }, ?_, rfl, rfl, hc⟩
   unfold Http3.stop_receiving
   rw [Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok, hr', bind_ok]
