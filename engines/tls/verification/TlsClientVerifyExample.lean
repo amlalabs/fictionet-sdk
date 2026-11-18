@@ -206,7 +206,7 @@ theorem cvAnswerStep :
           encode (.finished finishedBytes)) []
         cvAnswerWire [] (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.sendFlight pRequested _ bumped _ [.wire cvAnswerWire] [] (by rfl) (by rfl)
-    (by rfl) flight chunk
+    (by rfl) flight chunk (by rfl) _ _ (Emit.all _ _)
   convert step using 1
   · rfl
   · rw [pVerifiedIs]

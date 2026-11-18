@@ -122,6 +122,30 @@ theorem SendChunks.same {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
   | done => exact SameButWrite.refl _
   | more _ _ _ _ _ _ _ _ record _ ih => exact record.same.trans ih
 
+/-! ## Held effects (RFC 8446 section 5.1) -/
+
+/-- A property that does not read the held effects survives holding them. -/
+theorem Emit.preserve {d d' : State} {effects emitted : List Effect} (P : State → Prop)
+    (held : ∀ (s : State) (later : List Effect), P s → P { s with outgoing := later })
+    (emit : Emit d effects d' emitted) (p : P d) : P d' := by
+  cases emit
+  · exact p
+  · exact held _ _ p
+
+/-- An emit hands over a prefix of the effects and holds exactly the rest. -/
+theorem Emit.split {d d' : State} {effects emitted : List Effect}
+    (emit : Emit d effects d' emitted) :
+    ∃ later, effects = emitted ++ later ∧ d' = { d with outgoing := d'.outgoing } ∧
+      (later = [] ∧ d'.outgoing = d.outgoing ∨ d'.outgoing = later) := by
+  cases emit
+  · exact ⟨[], by simp, rfl, Or.inl ⟨rfl, rfl⟩⟩
+  · exact ⟨_, rfl, rfl, Or.inr rfl⟩
+
+/-- Holding effects leaves the failure flag alone. -/
+theorem Emit.failed {d d' : State} {effects emitted : List Effect}
+    (emit : Emit d effects d' emitted) : d'.failed = d.failed := by
+  cases emit <;> rfl
+
 /-! ## A fatal alert always ends in the erased state -/
 
 theorem Abort.erased {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
@@ -144,7 +168,7 @@ theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
   have open_ : c.writeClosed = false := by simpa using closed
   have two : (Tls.alertG.enc ⟨2, a⟩).length = 2 := rfl
   by_cases plain : (recordTraffic cfg c 21).epoch = .plaintext
-  · refine ⟨_, Abort.alert c { c with outgoingFragment := [] } a _ open_
+  · refine ⟨_, Abort.alert c { c with outgoing := [] } a _ open_
       (SendRecord.plain _ 21 _ 0x0303
         (by simpa [recordTraffic] using plain) (by decide) (by omega) (by simp)
         (by simp [SendContentOk, two]))⟩
@@ -161,13 +185,13 @@ theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
       cases found
       exact limit
     · obtain ⟨expansion, sealed⟩ := aead _ info known
-      have same : recordTraffic cfg { c with outgoingFragment := [] } 21 = recordTraffic cfg c 21 := rfl
-      have suite : trafficSuite { c with outgoingFragment := [] } (recordTraffic cfg c 21) =
+      have same : recordTraffic cfg { c with outgoing := [] } 21 = recordTraffic cfg c 21 := rfl
+      have suite : trafficSuite { c with outgoing := [] } (recordTraffic cfg c 21) =
           trafficSuite c (recordTraffic cfg c 21) := rfl
       have innerLength : (inner 21 (Tls.alertG.enc ⟨2, a⟩) 0).length = 3 := by
         simp [inner, two]
       refine ⟨_, Abort.alert c _ a _ open_
-        (SendRecord.encrypted { c with outgoingFragment := [] } 21 (Tls.alertG.enc ⟨2, a⟩) 0 info _
+        (SendRecord.encrypted { c with outgoing := [] } 21 (Tls.alertG.enc ⟨2, a⟩) 0 info _
           (by rw [same, suite]; exact known) (by rw [same]; exact plain) (by decide)
           (by rw [same]; omega) (by rw [same]; omega) (by intro h; cases h)
           (by rw [innerLength]; omega) ?_ rfl ?_
