@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.ProbeResult
+public import FictionetEngineDhcp.Groups.Answer
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.Client_within
@@ -35,43 +36,36 @@ def Client.probe
   (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
   (self : Client B OFFERS OUT) (entropy : E) (address : Std.U32)
   (result : ProbeResult) :
-  Result (Bool × (Client B OFFERS OUT))
+  Result (Answer × (Client B OFFERS OUT))
   := do
   let b ← Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst self
   if b
   then
-    let self1 ←
-      Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy
     let (o, checking) ←
-      match self1.candidate with
+      match self.candidate with
       | none => ok (none, false)
-      | some l => ok (self1.candidate, l.configuration.address = address)
+      | some l => ok (self.candidate, l.configuration.address = address)
     if checking
     then
       let b1 ←
         Client.output_room coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          { self1 with candidate := o }
+          { self with candidate := o }
       if b1
       then
-        let self2 ←
+        let self1 ←
           match result with
           | ProbeResult.Clear =>
             Client.bind coreconvertAsRefBSliceU8Inst corecloneCloneInst
-              { self1 with candidate := o }
+              { self with candidate := o }
           | ProbeResult.InUse =>
             Client.decline coreconvertAsRefBSliceU8Inst corecloneCloneInst
-              EntropyInst { self1 with candidate := o } entropy
-        let self3 ←
+              EntropyInst { self with candidate := o } entropy
+        let self2 ←
           Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            EntropyInst self2 entropy
-        ok (true, self3)
-      else ok (false, { self1 with candidate := o })
-    else
-      let self2 ←
-        Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-          { self1 with candidate := o } entropy
-      ok (true, self2)
-  else ok (false, self)
+            EntropyInst self1 entropy
+        ok (Answer.Consumed, self2)
+      else ok (Answer.Busy, { self with candidate := o })
+    else ok (Answer.Consumed, { self with candidate := o })
+  else ok (Answer.Refused, self)
 
 end fictionet_engine_dhcp

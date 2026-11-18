@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Client
-public import FictionetEngineDhcp.Groups.values_be16
-public import FictionetEngineDhcp.Groups.Client_read
+public import FictionetEngineDhcp.Groups.Client_locate
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,17 +32,11 @@ def Client.duration_option
   Result ((Option Duration) × (Client B OFFERS OUT))
   := do
   let (o, self1) ←
-    Client.read coreconvertAsRefBSliceU8Inst corecloneCloneInst self message
+    Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst self message
       code
   match o with
   | none => ok (none, self1)
-  | some i =>
-    match i.val with
-    | 4 =>
-      let s := alloc.vec.Vec.deref self1.scratch
-      let i1 ← values.be32 s 0#usize
-      let d ← duration_of i1
-      ok (some d, self1)
-    | _ => ok (none, self1)
+  | some w => let d ← duration_of w
+              ok (some d, self1)
 
 end fictionet_engine_dhcp

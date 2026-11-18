@@ -5,8 +5,7 @@ public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.Client_push
-public import FictionetEngineDhcp.Groups.Client_read
-public import FictionetEngineDhcp.Groups.Client_vendor_recognized
+public import FictionetEngineDhcp.Groups.Client_locate
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -73,7 +73,7 @@ theorem output_room_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientSta
   have hle := hq.2.1
   obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.add_spec (x := n) (y := 6#usize) (by scalar_tac))
   simp only [Client.output_room, hn, hm, bind_ok, DhcpEngineSpec.ClientOutputRoom, view,
-    List.length_map, h.config.outputCapacity, ← hnv, ok.injEq]
+    List.length_map, h.fixed.config.outputCapacity, ← hnv, ok.injEq]
   apply decide_eq_decide.mpr
   rw [UScalar.le_equiv, hmv]
   rfl
@@ -91,7 +91,7 @@ theorem room_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
   by_cases hr : DhcpEngineSpec.ClientOutputRoom c (view msg s xs)
   · simp only [hr, decide_true, ↓reduceIte, true_and]
     cases hp : s.phase <;>
-      simp [view, phase, hp, h.config.offerCapacity, hlen, UScalar.lt_equiv]
+      simp [view, phase, hp, h.fixed.config.offerCapacity, hlen, UScalar.lt_equiv]
   · simp [hr]
 
 /-- The count of held outputs is the spec queue's length, so the client
@@ -113,7 +113,7 @@ theorem timer_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     ∃ t, Client.timer inst cl s = ok t ∧ t.map timerKind = DhcpEngineSpec.timerKind c a := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   have hlen := offers_length h.rows
-  have hatt := h.config.requestAttempts
+  have hatt := h.fixed.config.requestAttempts
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.started_at) (y := 60000#u64)
     (by unfold limit at hstart; scalar_tac))
   have hempty : ((offers s).map fun o => msg o.message).isEmpty =

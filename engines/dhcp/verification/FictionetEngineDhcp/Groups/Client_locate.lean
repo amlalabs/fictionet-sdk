@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
+public import FictionetProtoDhcp.Groups.dhcp_Index
+public import FictionetProtoDhcp.Groups.dhcp_Located
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.reached
 public import FictionetEngineDhcp.Groups.Codes
@@ -14,12 +16,12 @@ public import FictionetEngineDhcp.Groups.XidPolicy
 public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.listed_loop
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
-public import FictionetEngineDhcp.Groups.Client_fallback_row_loop
-public import FictionetEngineDhcp.Groups.Client_read
-public import FictionetEngineDhcp.Groups.Client_fallback_has
-public import FictionetEngineDhcp.Groups.Client_vendor_recognized
+public import FictionetEngineDhcp.Groups.values_be16
+public import FictionetEngineDhcp.Groups.values_Kind
+public import FictionetEngineDhcp.Groups.values_configuration_code
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,6 +39,152 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::locate]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.locate
+  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
+  (message : Received B) (code : Std.U8) :
+  Result (fictionet_proto_dhcp.dhcp.Located × (Client B OFFERS OUT))
+  := do
+  let bytes ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
+  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.scratch)
+  let (l, s1) ←
+    fictionet_proto_dhcp.dhcp.locate bytes message.reading.overload self.index
+      code s
+  let v := deref_mut_back s1
+  ok (l, { self with scratch := v })
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::parameter]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.parameter
+  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
+  (message : Received B) (code : Std.U8) :
+  Result (Bool × (Client B OFFERS OUT))
+  := do
+  let b ← values.configuration_code code
+  if b
+  then
+    let (l, self1) ←
+      Client.locate coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+        message code
+    match l with
+    | fictionet_proto_dhcp.dhcp.Located.Absent => ok (false, self1)
+    | fictionet_proto_dhcp.dhcp.Located.At «at» n =>
+      let s ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
+      let i ← «at» + n
+      let s1 ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
+          { start := «at», «end» := i }
+      let b1 ← values.valid code s1
+      ok (b1, self1)
+    | fictionet_proto_dhcp.dhcp.Located.Held n =>
+      let s ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexRangeToUsizeSlice
+          Std.U8) self1.scratch { «end» := n }
+      let b1 ← values.valid code s
+      ok (b1, self1)
+    | fictionet_proto_dhcp.dhcp.Located.NoRoom => ok (false, self1)
+  else ok (false, self)
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::word]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.word
+  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
+  (message : Received B) (code : Std.U8) :
+  Result ((Option Std.U32) × (Client B OFFERS OUT))
+  := do
+  let (l, self1) ←
+    Client.locate coreconvertAsRefBSliceU8Inst corecloneCloneInst self message
+      code
+  match l with
+  | fictionet_proto_dhcp.dhcp.Located.Absent => ok (none, self1)
+  | fictionet_proto_dhcp.dhcp.Located.At «at» i =>
+    match i.val with
+    | 4 =>
+      let s ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
+      let i1 ← values.be32 s «at»
+      ok (some i1, self1)
+    | _ => ok (none, self1)
+  | fictionet_proto_dhcp.dhcp.Located.Held i =>
+    match i.val with
+    | 4 =>
+      let s := alloc.vec.Vec.deref self1.scratch
+      let i1 ← values.be32 s 0#usize
+      ok (some i1, self1)
+    | _ => ok (none, self1)
+  | fictionet_proto_dhcp.dhcp.Located.NoRoom => ok (none, self1)
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::mask]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.mask
+  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
+  (message : Received B) :
+  Result ((Option Std.U32) × (Client B OFFERS OUT))
+  := do
+  let (b, self1) ←
+    Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+      message 1#u8
+  if b
+  then
+    Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst self1 message
+      1#u8
+  else ok (self1.fallback_mask, self1)
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::vendor_recognized]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.vendor_recognized
+  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
+  (message : Received B) :
+  Result (Bool × (Client B OFFERS OUT))
+  := do
+  let (l, self1) ←
+    Client.locate coreconvertAsRefBSliceU8Inst corecloneCloneInst self message
+      60#u8
+  match l with
+  | fictionet_proto_dhcp.dhcp.Located.Absent =>
+    match self1.config.vendor_class with
+    | none => ok (false, self1)
+    | some v =>
+      let s := alloc.vec.Vec.deref self1.config.recognized_vendors
+      let s1 := alloc.vec.Vec.deref v
+      let b ← listed s s1
+      ok (b, self1)
+  | fictionet_proto_dhcp.dhcp.Located.At «at» n =>
+    let s := alloc.vec.Vec.deref self1.config.recognized_vendors
+    let s1 ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
+    let i ← «at» + n
+    let s2 ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) s1 { start := «at», «end» := i }
+    let b ← listed s s2
+    ok (b, self1)
+  | fictionet_proto_dhcp.dhcp.Located.Held n =>
+    let s := alloc.vec.Vec.deref self1.config.recognized_vendors
+    let s1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
+        self1.scratch { «end» := n }
+    let b ← listed s s1
+    ok (b, self1)
+  | fictionet_proto_dhcp.dhcp.Located.NoRoom =>
+    match self1.config.vendor_class with
+    | none => ok (false, self1)
+    | some v =>
+      let s := alloc.vec.Vec.deref self1.config.recognized_vendors
+      let s1 := alloc.vec.Vec.deref v
+      let b ← listed s s1
+      ok (b, self1)
+
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::configure]: loop 0:
     Source: 'engines/dhcp/src/lib.rs' -/
 @[rust_loop]
@@ -44,7 +192,7 @@ def Client.configure_loop
   {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (m : Received B) (selected : Codes) (covered : Codes) (i : Std.Usize) :
+  (m : Received B) (vendor : Bool) (covered : Codes) (i : Std.Usize) :
   Result (Std.U64 × (Option Std.U64) × (Option Std.U64) × Phase × Std.U32
     × (Option Std.U32) × Std.U64 × Std.U64 × Std.U64 × Std.U64 × Std.U16
     × Std.U32 × Bool × Bool × Bool × (Option Std.U32) × (Option Std.U32)
@@ -57,7 +205,8 @@ def Client.configure_loop
     (alloc.vec.Vec Parameter) × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) ×
     (Option (alloc.vec.Vec Std.U32)) × (alloc.vec.Vec Std.U8) × Duration ×
     Std.U64 × Std.U64 × Bool × XidPolicy × XidPolicy × (Option
-    (alloc.vec.Vec Std.U8)) × (alloc.vec.Vec Std.U8) × Codes)
+    (alloc.vec.Vec Std.U8)) × Bool × (Option Std.U32) ×
+    fictionet_proto_dhcp.dhcp.Index × (alloc.vec.Vec Std.U8) × Codes)
   := do
   let i1 := alloc.vec.Vec.len self.config.fallback
   if i < i1
@@ -65,22 +214,21 @@ def Client.configure_loop
     let p ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Parameter)
         self.config.fallback i
-    let b ← Codes.has selected p.code
     let (self1, covered1) ←
-      if b
+      if (p.code != 43#u8) || vendor
       then
         do
-        let (b1, self2) ←
+        let (b, self2) ←
           Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst self
             m p.code
-        let c ← if b1
+        let c ← if b
                   then Codes.add covered p.code
                   else ok covered
         ok (self2, c)
       else ok (self, covered)
     let i2 ← i + 1#usize
     Client.configure_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
-      m selected covered1 i2
+      m vendor covered1 i2
   else
     ok (self.now, self.next_at, self.choose_at, self.phase, self.xid,
       self.last_xid, self.entropy_index, self.tries, self.started_at,
@@ -97,7 +245,8 @@ def Client.configure_loop
       self.config.required_offer_parameters, self.config.minimum_offer_lease,
       self.config.collect_milliseconds, self.config.request_attempts,
       self.config.reboot_fallback, self.config.transaction_identifiers,
-      self.config.retransmission_identifiers, self.prl_filtered, self.scratch,
+      self.config.retransmission_identifiers, self.prl_filtered,
+      self.fallback_broadcast, self.fallback_mask, self.index, self.scratch,
       covered)
 partial_fixpoint
 
@@ -112,44 +261,35 @@ def Client.configure
   := do
   match source with
   | none =>
-    let b ←
-      Client.fallback_has coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-        28#u8
-    let broadcast ←
-      if b
-      then ok none
+    let (o, broadcast) ←
+      if self.fallback_broadcast
+      then ok (self.fallback_mask, none)
       else
-        do
-        let o ←
-          Client.fallback_mask coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            self
-        match o with
-        | none => ok none
+        match self.fallback_mask with
+        | none => ok (none, none)
         | some mask =>
+          do
           let i ← lift (~~~ mask)
           let i1 ← lift (address ||| i)
-          ok (some i1)
+          ok (self.fallback_mask, some i1)
     ok
       ({
          address,
          source := none,
-         selected := CONFIGURATION,
+         vendor := false,
          covered := Codes.NONE,
          broadcast
-       }, self)
+       }, { self with fallback_mask := o })
   | some m =>
-    let (b, self1) ←
+    let (vendor, self1) ←
       Client.vendor_recognized coreconvertAsRefBSliceU8Inst corecloneCloneInst
         self m
-    let selected ←
-      if b
-      then ok CONFIGURATION
-      else Codes.remove CONFIGURATION 43#u8
-    let (i, o, o1, p, i1, o2, i2, i3, i4, i5, i6, i7, b1, b2, b3, o3, o4, i8,
-      o5, o6, o7, o8, o9, a, q, i9, v, o10, o11, o12, o13, o14, o15, i10, b4,
-      v1, v2, o16, v3, d, i11, i12, b5, xp, xp1, o17, v4, covered) ←
+    let (i, o, o1, p, i1, o2, i2, i3, i4, i5, i6, i7, b, b1, b2, o3, o4, i8,
+      o5, o6, o7, o8, o9, a, q, i9, v, o10, o11, o12, o13, o14, o15, i10, b3,
+      v1, v2, o16, v3, d, i11, i12, b4, xp, xp1, o17, b5, o18, i13, v4,
+      covered) ←
       Client.configure_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        self1 m selected Codes.NONE 0#usize
+        self1 m vendor Codes.NONE 0#usize
     let (b6, self2) ←
       Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst
         {
@@ -165,9 +305,9 @@ def Client.configure
           request_at := i5,
           discover_secs := i6,
           discover_destination := i7,
-          known_tried := b1,
-          discover_sent := b2,
-          reboot_rejected := b3,
+          known_tried := b,
+          discover_sent := b1,
+          reboot_rejected := b2,
           inform_address := o3,
           previous_address := o4,
           offer_count := i8,
@@ -189,7 +329,7 @@ def Client.configure
               requested_lease := o14,
               known_server := o15,
               maximum_size := i10,
-              can_receive_unconfigured_unicast := b4,
+              can_receive_unconfigured_unicast := b3,
               fallback := v1,
               recognized_vendors := v2,
               acceptable_servers := o16,
@@ -197,34 +337,37 @@ def Client.configure
               minimum_offer_lease := d,
               collect_milliseconds := i11,
               request_attempts := i12,
-              reboot_fallback := b5,
+              reboot_fallback := b4,
               transaction_identifiers := xp,
               retransmission_identifiers := xp1
             },
           prl_filtered := o17,
+          fallback_broadcast := b5,
+          fallback_mask := o18,
+          index := i13,
           scratch := v4
         } m 28#u8
-    let b7 ←
-      Client.fallback_has coreconvertAsRefBSliceU8Inst corecloneCloneInst self2
-        28#u8
     let (self3, broadcast) ←
-      if b6 || b7
+      if b6
       then ok (self2, none)
       else
-        do
-        let (o18, self4) ←
-          Client.mask coreconvertAsRefBSliceU8Inst corecloneCloneInst self2 m
-        let o19 ←
-          match o18 with
-          | none => ok none
-          | some mask =>
-            do
-            let i13 ← lift (~~~ mask)
-            let i14 ← lift (address ||| i13)
-            ok (some i14)
-        ok (self4, o19)
+        if self2.fallback_broadcast
+        then ok (self2, none)
+        else
+          do
+          let (o19, self4) ←
+            Client.mask coreconvertAsRefBSliceU8Inst corecloneCloneInst self2 m
+          let o20 ←
+            match o19 with
+            | none => ok none
+            | some mask =>
+              do
+              let i14 ← lift (~~~ mask)
+              let i15 ← lift (address ||| i14)
+              ok (some i15)
+          ok (self4, o20)
     let r ← Received.Insts.CoreCloneClone.clone corecloneCloneInst m
-    ok ({ address, source := (some r), selected, covered, broadcast }, self3)
+    ok ({ address, source := (some r), vendor, covered, broadcast }, self3)
 
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::defaults_configuration]:
     Source: 'engines/dhcp/src/lib.rs' -/

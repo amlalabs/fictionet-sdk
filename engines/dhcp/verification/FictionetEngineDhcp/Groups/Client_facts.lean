@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Facts
 public import FictionetEngineDhcp.Groups.Client
-public import FictionetEngineDhcp.Groups.Client_addr_option
+public import FictionetEngineDhcp.Groups.Client_locate
 public import FictionetEngineDhcp.Groups.Client_duration_option
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,8 +33,8 @@ def Client.facts
   Result (Facts × (Client B OFFERS OUT))
   := do
   let (o, self1) ←
-    Client.addr_option coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-      message 54#u8
+    Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst self message
+      54#u8
   let (o1, self2) ←
     Client.duration_option coreconvertAsRefBSliceU8Inst corecloneCloneInst
       self1 message 51#u8

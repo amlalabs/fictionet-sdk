@@ -38,21 +38,17 @@ def Client.receive
   let b ← Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst self
   if b
   then
-    let self1 ←
-      Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy
-    let b1 ←
-      Client.room coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
+    let b1 ← Client.room coreconvertAsRefBSliceU8Inst corecloneCloneInst self
     if b1
     then
-      let self2 ←
+      let self1 ←
         Client.input coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self1 entropy message
-      let self3 ←
+          EntropyInst self entropy message
+      let self2 ←
         Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-          self2 entropy
-      ok (none, self3)
-    else ok (some message, self1)
+          self1 entropy
+      ok (none, self2)
+    else ok (some message, self)
   else ok (some message, self)
 
 end fictionet_engine_dhcp

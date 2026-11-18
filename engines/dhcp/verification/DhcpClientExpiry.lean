@@ -59,7 +59,7 @@ theorem restart_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       known_tried := false, inform_address := none }, ?_, ?_, rfl⟩
   · unfold Client.restart
     simp only [hj, hi, hi1, hi2, hi3, bind_ok, hclear]
-  · refine ⟨h.config, h.filtered, h.scratch, ⟨by simp, fun k hk => ⟨fun h => by simp at h,
+  · refine ⟨h.fixed, ⟨by simp, fun k hk => ⟨fun h => by simp at h,
       fun _ => hnone k hk⟩⟩, xs, hq, ?_⟩
     simp only [view, DhcpEngineSpec.restartClient, offers,
       Option.map_none, Option.map_some]
@@ -77,7 +77,7 @@ theorem expire_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
                  outputs := a.outputs ++ [.notice (.stopAddress (w32 address))] } 0) := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   have hlen : xs.length < OUT.val := by
-    simpa [view, h.config.outputCapacity] using hroom
+    simpa [view, h.fixed.config.outputCapacity] using hroom
   obtain ⟨q, hpush, hq'⟩ := push_spec (inst := inst) (cl := cl)
     { s with previous_address := some address } xs hq hlen
     (Output.Notice (Notice.StopAddress address))
@@ -87,7 +87,7 @@ theorem expire_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       { view msg s xs with
         previousAddress := some (w32 address)
         outputs := (view msg s xs).outputs ++ [.notice (.stopAddress (w32 address))] } := by
-    refine ⟨h.config, h.filtered, h.scratch, h.rows,
+    refine ⟨h.fixed, h.rows,
       xs ++ [Output.Notice (Notice.StopAddress address)], hq', ?_⟩
     simp [s1, view, output, notice, offers]
   have hw1 : Within

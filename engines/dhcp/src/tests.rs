@@ -174,7 +174,7 @@ fn bind(c: &mut C, e: &Mix, lease: u32) -> Vec<Output<Buf>> {
     );
     let check = drain_all(c, e);
     assert!(matches!(check[..], [Output::CheckAddress(a)] if a == ADDRESS));
-    assert!(c.probe(e, ADDRESS, ProbeResult::Clear));
+    assert_eq!(c.probe(e, ADDRESS, ProbeResult::Clear), Answer::Consumed);
     drain_all(c, e)
 }
 
@@ -198,6 +198,7 @@ fn a_full_exchange_binds_and_announces_the_offered_address() {
     assert_eq!(l.configuration.broadcast, Some(ADDRESS | 0xff));
     // The message's router covers no fallback; both fallbacks stay.
     assert!(!l.configuration.covered.has(23) && !l.configuration.covered.has(26));
+    assert!(!l.configuration.vendor);
     assert!(pump_final(&c));
 }
 
@@ -271,7 +272,7 @@ fn a_conflict_declines_and_waits_ten_seconds() {
     );
     drain_all(&mut c, &e);
     let now = c.now;
-    assert!(c.probe(&e, ADDRESS, ProbeResult::InUse));
+    assert_eq!(c.probe(&e, ADDRESS, ProbeResult::InUse), Answer::Consumed);
     let decline = sends(&drain_all(&mut c, &e));
     assert_eq!(decline.len(), 1);
     assert_eq!(decline[0].kind, SendType::Decline);
@@ -336,17 +337,6 @@ fn values_follow_the_option_rules() {
     assert!(valid(200, &[]) && !valid(100, &[1]));
 }
 
-#[test]
-fn configuration_codes_match_the_bitset() {
-    for code in 0..=255u8 {
-        assert_eq!(
-            CONFIGURATION.has(code),
-            configuration_code(code),
-            "code {code}"
-        );
-    }
-}
-
 /// Random schedules: the queue never passes its bound, the offer table
 /// never passes its bound, every call ends with the pump done or full,
 /// and an expired lease is never in use.
@@ -361,15 +351,21 @@ fn random_schedules_keep_the_bounds() {
             state = mix(state);
             match state % 9 {
                 0 => {
-                    let _ = c.command(&e, Command::Boot(None));
+                    let _ = c.step(&e, Action::Command(Command::Boot(None)));
                 }
                 1 | 2 => {
-                    assert!(c.tick(&e, mix(state) % 40_000));
+                    assert!(matches!(
+                        c.step(&e, Action::Tick(mix(state) % 40_000)),
+                        Observation::Consumed
+                    ));
                 }
                 3 => {
                     let kind = [2u8, 5, 6][(state / 9 % 3) as usize];
                     let lease = (mix(state) % 200) as u32 + 1;
-                    let _ = c.receive(&e, message(kind, xid, &lease_options(lease)));
+                    let _ = c.step(
+                        &e,
+                        Action::Receive(message(kind, xid, &lease_options(lease))),
+                    );
                 }
                 4 => {
                     let result = if state % 2 == 0 {
@@ -377,21 +373,21 @@ fn random_schedules_keep_the_bounds() {
                     } else {
                         ProbeResult::InUse
                     };
-                    let _ = c.probe(&e, ADDRESS, result);
+                    let _ = c.step(&e, Action::Probe(ADDRESS, result));
                 }
                 5 => {
-                    let _ = c.command(&e, Command::RenewEarly);
+                    let _ = c.step(&e, Action::Command(Command::RenewEarly));
                 }
                 6 => {
-                    if let Some(Output::Send(s)) = c.drain(&e) {
+                    if let Observation::Output(Some(Output::Send(s))) = c.step(&e, Action::Drain) {
                         xid = s.xid;
                     }
                 }
                 7 => {
-                    let _ = c.command(&e, Command::Release);
+                    let _ = c.step(&e, Action::Command(Command::Release));
                 }
                 _ => {
-                    let _ = c.command(&e, Command::NetworkChanged);
+                    let _ = c.step(&e, Action::Command(Command::NetworkChanged));
                 }
             }
             assert!(c.queued() <= 16);

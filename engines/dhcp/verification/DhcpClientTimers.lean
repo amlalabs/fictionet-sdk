@@ -73,7 +73,7 @@ theorem begin_renewal_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       startedAt := if rebinding && (view msg s xs).phase == .renewing then
         (view msg s xs).startedAt else (view msg s xs).now }
   have h0 : Related msg c (renewalStart s rebinding) a0 := by
-    refine ⟨h.config, h.filtered, h.scratch, h.rows, xs, hq, ?_⟩
+    refine ⟨h.fixed, h.rows, xs, hq, ?_⟩
     have hph : ((view msg s xs).phase == .renewing) = renewingP s.phase := phase_renewing _
     simp only [a0, renewalStart, hph]
     cases rebinding <;> cases renewingP s.phase <;> rfl

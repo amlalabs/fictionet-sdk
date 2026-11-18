@@ -30,19 +30,6 @@ def values.be16
   let i5 ← lift (UScalar.cast .U16 i4)
   i2 + i5
 
-/-- [fictionet_engine_dhcp::values::be32]:
-    Source: 'engines/dhcp/src/values.rs'
-    Visibility: public -/
-def values.be32
-  (value : Slice Std.U8) («at» : Std.Usize) : Result Std.U32 := do
-  let i ← values.be16 value «at»
-  let i1 ← lift (UScalar.cast .U32 i)
-  let i2 ← i1 * 65536#u32
-  let i3 ← «at» + 2#usize
-  let i4 ← values.be16 value i3
-  let i5 ← lift (UScalar.cast .U32 i4)
-  i2 + i5
-
 /-- [fictionet_engine_dhcp::values::plateau]: loop 0:
     Source: 'engines/dhcp/src/values.rs' -/
 @[rust_loop]
@@ -66,6 +53,19 @@ partial_fixpoint
 @[reducible]
 def values.plateau (value : Slice Std.U8) : Result Bool := do
   values.plateau_loop value true 0#u16 0#usize
+
+/-- [fictionet_engine_dhcp::values::be32]:
+    Source: 'engines/dhcp/src/values.rs'
+    Visibility: public -/
+def values.be32
+  (value : Slice Std.U8) («at» : Std.Usize) : Result Std.U32 := do
+  let i ← values.be16 value «at»
+  let i1 ← lift (UScalar.cast .U32 i)
+  let i2 ← i1 * 65536#u32
+  let i3 ← «at» + 2#usize
+  let i4 ← values.be16 value i3
+  let i5 ← lift (UScalar.cast .U32 i4)
+  i2 + i5
 
 /-- [fictionet_engine_dhcp::values::routes]: loop 0:
     Source: 'engines/dhcp/src/values.rs' -/

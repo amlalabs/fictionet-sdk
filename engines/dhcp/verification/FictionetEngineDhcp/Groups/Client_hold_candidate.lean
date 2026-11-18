@@ -13,7 +13,7 @@ public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 public import FictionetEngineDhcp.Groups.Client_expire
-public import FictionetEngineDhcp.Groups.Client_configure_loop
+public import FictionetEngineDhcp.Groups.Client_locate
 public import FictionetEngineDhcp.Groups.Client_vendor_notices
 public import FictionetEngineDhcp.Groups.Client_fuzz
 @[expose] public section
