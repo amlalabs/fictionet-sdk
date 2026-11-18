@@ -82,15 +82,16 @@ pub const MAX_WINDOW: u32 = 0x7fff_ffff;
 /// RFC 9113 sections 6.7 and 10.5: PINGs of ours kept outstanding.
 pub const PING_LIMIT: usize = 8;
 
-/// The largest storage budgets a configuration may give (2^24): stored
+/// The largest storage budgets a configuration may give (2^20): stored
 /// stream records, queued output descriptors and outstanding SETTINGS frames.
-/// Every table is allocated at setup, so these keep its size addressable
-/// on a 32-bit target.
-pub const MAX_RECORDS: usize = 16_777_216;
+pub const MAX_RECORDS: usize = 1_048_576;
 
-/// The largest octet budgets a configuration may give (2^32): queued
-/// output, receive buffer and field block. Each is allocated at setup.
-pub const MAX_OCTETS: u64 = 4_294_967_296;
+/// The largest octet budgets a configuration may give (2^28): queued
+/// output, receive buffer and field block. Every buffer is allocated at
+/// setup; with these two bounds the largest, the content arena (the
+/// receive buffer plus two 256-octet chunks per stored stream), stays below
+/// 2^31 octets, addressable on a 32-bit target.
+pub const MAX_OCTETS: u64 = 268_435_456;
 
 /// RFC 9113 section 2.2.
 #[derive(Clone, Copy)]
