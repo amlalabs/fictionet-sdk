@@ -138,25 +138,23 @@ def tls.max_fragment_length.Parser.Insts.Fictionet_codecParseBytewise.byte
   if b
   then ok self
   else
-    if byte >= 1#u8
+    let b1 ←
+      if 1#u8 <= byte
+      then if byte <= 4#u8
+           then ok true
+           else ok false
+      else ok false
+    if b1
     then
-      if byte <= 4#u8
-      then
-        ok
-          {
-            done := true,
-            out :=
-              (some
-                (core.result.Result.Ok
-                (fictionet_codec.parse.Fed.Last
-                { code := byte })))
-          }
-      else
-        ok
-          {
-            done := true,
-            out := (some (core.result.Result.Err tls.Error.Value))
-          }
+      ok
+        {
+          done := true,
+          out :=
+            (some
+              (core.result.Result.Ok
+              (fictionet_codec.parse.Fed.Last
+              { code := byte })))
+        }
     else
       ok
         { done := true, out := (some (core.result.Result.Err tls.Error.Value))

@@ -1,15 +1,17 @@
-//! TLS record headers, alerts, ChangeCipherSpec, ClientHello, ServerHello
-//! (including HelloRetryRequest), HelloRequest, EncryptedExtensions,
-//! Certificate, ServerKeyExchange, CertificateRequest, ServerHelloDone,
-//! ClientKeyExchange, CertificateVerify, Finished, NewSessionTicket,
-//! EndOfEarlyData, KeyUpdate, CertificateStatus, CertificateURL,
-//! CompressedCertificate, SupplementalData and the synthetic MessageHash.
+//! TLS record, handshake, and extension wire layouts.
+//!
+//! TLS record headers, alerts, `ChangeCipherSpec`, `ClientHello`, `ServerHello`
+//! (including `HelloRetryRequest`), `HelloRequest`, `EncryptedExtensions`,
+//! Certificate, `ServerKeyExchange`, `CertificateRequest`, `ServerHelloDone`,
+//! `ClientKeyExchange`, `CertificateVerify`, Finished, `NewSessionTicket`,
+//! `EndOfEarlyData`, `KeyUpdate`, `CertificateStatus`, `CertificateURL`,
+//! `CompressedCertificate`, `SupplementalData` and the synthetic `MessageHash`.
 //! The wire specifications are RFC 8446 and RFC 5246. Extension structures
 //! also follow RFC 6066, 5077, 5746, 7301, 4492, 7919, 7627, 7366,
 //! 7685, 6962, 7250, 6520, 5764, 8449 and 8879.
 //! PSK key exchanges follow RFC 4279 and 5489; status request lists,
 //! delegated credentials and ECH follow RFC 6961, 9345 and 9849.
-//! SupplementalData follows RFC 4680.
+//! `SupplementalData` follows RFC 4680.
 //!
 //! Read a record header before its fragment, and a handshake envelope
 //! before its body. Body codecs are selected using the negotiated version
@@ -276,7 +278,7 @@ impl<'a, T: Layout<'static, Error = Error>> Layout<'a> for List24<T> {
     }
 }
 impl<T: Layout<'static, Error = Error>> List24<T> {
-    fn wire_size(value: &List<T>) -> usize {
+    const fn wire_size(value: &List<T>) -> usize {
         value.span.len().saturating_add(3)
     }
     fn show_fields<V: View>(value: &List<T>, name: Name, at: usize, bytes: &[u8], view: &mut V) {
@@ -301,8 +303,11 @@ layout! {
     /// A record header, including the TLS 1.2 ciphertext size ceiling.
     /// Plaintext is limited to 16384 bytes; TLS 1.3 ciphertext to 16640.
     pub struct RecordHeader else Error {
+        /// Record content type as carried on the wire.
         content_type: u8 where (20..=24, else Error::Value),
+        /// Legacy version field from the wire.
         legacy_version: u16 be where (0x0301..=0x0303, else Error::Version),
+        /// Declared byte length of the following data.
         length: u16 be where (0..=18432, else Error::Length)
             where { length != 0 || content_type == 23, else Error::Length },
     }
@@ -311,10 +316,14 @@ layout! {
 layout! {
     /// A plaintext record. The initial ClientHello may use version 0301.
     pub struct PlaintextRecord else Error {
+        /// Record content type as carried on the wire.
         content_type: u8 where (20..=24, else Error::Value),
+        /// Legacy version field from the wire.
         legacy_version: u16 be where (0x0301..=0x0303, else Error::Version),
+        /// Declared byte length of the following data.
         length: u16 be where (0..=16384, else Error::Length)
             where { length != 0 || content_type == 23, else Error::Length } covers {
+            /// Span of the plaintext record fragment.
             fragment: bytes,
         },
     }
@@ -323,9 +332,13 @@ layout! {
 layout! {
     /// A TLS 1.3 protected record, including its authentication tag.
     pub struct Ciphertext13 else Error {
+        /// Outer content type of a protected TLS 1.3 record.
         opaque_type: u8 where (23, else Error::Value),
+        /// Legacy version field from the wire.
         legacy_version: u16 be where (0x0303, else Error::Version),
+        /// Declared byte length of the following data.
         length: u16 be where (1..=16640, else Error::Length) covers {
+            /// Span of the protected record, including its authentication tag.
             encrypted_record: bytes,
         },
     }
@@ -335,7 +348,9 @@ layout! {
     /// A handshake envelope. Its body is read with the corresponding
     /// message layout and negotiated TLS version, independently of records.
     pub struct Handshake {
+        /// Handshake message type.
         kind: u8,
+        /// Span of the complete handshake message body.
         body: bytes(Uint24),
     }
 }
@@ -343,7 +358,9 @@ layout! {
 layout! {
     /// A handshake header for a caller that streams its body separately.
     pub struct HandshakeHeader {
+        /// Handshake message type.
         kind: u8,
+        /// Length of the handshake message body in bytes.
         length: Uint24,
     }
 }
@@ -351,7 +368,9 @@ layout! {
 layout! {
     /// An alert. Unknown description codes remain visible to packet views.
     pub struct Alert else Error {
+        /// Alert severity.
         level: u8 where (1 | 2, else Error::Value),
+        /// Alert description code.
         description: u8,
     }
 }
@@ -359,11 +378,15 @@ layout! {
 /// The TLS 1.2 change and TLS 1.3 compatibility message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChangeCipherSpec {
+    /// Compatibility marker, whose value must be one.
     pub value: u8,
 }
 
 mod change_cipher_spec {
-    use super::*;
+    use super::{
+        Be, Bytewise, ChangeCipherSpec, Error, Fed, Flaw, Layout, Name, Parse, Place, PutUint, SM,
+        Source, Time, Value, View, span_at,
+    };
     pub struct Parser {
         done: bool,
         out: Option<Result<Fed<ChangeCipherSpec>, Error>>,
@@ -426,11 +449,11 @@ mod change_cipher_spec {
     }
 
     impl<'a> Layout<'a> for ChangeCipherSpec {
-        type Value = ChangeCipherSpec;
+        type Value = Self;
         type Error = Error;
         type Parser = Parser;
         type Emitter = PutUint<1, Be>;
-        const EMPTY: ChangeCipherSpec = ChangeCipherSpec { value: 0 };
+        const EMPTY: Self = Self { value: 0 };
 
         fn parser() -> Parser {
             Parser {
@@ -439,7 +462,7 @@ mod change_cipher_spec {
             }
         }
 
-        fn emitter(value: &ChangeCipherSpec, _: &'a [u8]) -> Result<Self::Emitter, Error> {
+        fn emitter(value: &Self, _: &'a [u8]) -> Result<Self::Emitter, Error> {
             if value.value == 1 {
                 Ok(PutUint::new(u64::from(value.value)))
             } else {
@@ -447,15 +470,15 @@ mod change_cipher_spec {
             }
         }
 
-        fn size(_: &ChangeCipherSpec) -> usize {
+        fn size(_: &Self) -> usize {
             1
         }
 
-        fn shifted(value: ChangeCipherSpec, _: usize) -> Result<ChangeCipherSpec, Flaw> {
+        fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
             Ok(value)
         }
 
-        fn show<V: View>(value: &ChangeCipherSpec, name: Name, at: usize, _: &[u8], view: &mut V) {
+        fn show<V: View>(value: &Self, name: Name, at: usize, _: &[u8], view: &mut V) {
             view.open(name, span_at(at, 1));
             view.field(
                 Name::Is("value"),
@@ -471,7 +494,9 @@ layout! {
     /// One extension, including unknown and GREASE types. Read its data
     /// with the body layout selected by its kind and enclosing message.
     pub struct Extension {
+        /// Extension type number.
         kind: u16 be,
+        /// Span of the extension body.
         data: bytes(u16 be),
     }
 }
@@ -488,18 +513,12 @@ pub struct Extensions {
 fn mark_extension(seen: &mut [u64; 1024], kind: u16) -> Result<(), Error> {
     let index = usize::from(kind / 64);
     let bit = 1u64 << u32::from(kind % 64);
-    match seen.get(index) {
-        Some(word) => {
-            let word = *word;
-            if word & bit != 0 {
-                Err(Error::DuplicateExtension)
-            } else {
-                seen[index] = word | bit;
-                Ok(())
-            }
-        }
-        None => Err(Error::Value),
+    let word = *seen.get(index).ok_or(Error::Value)?;
+    if word & bit != 0 {
+        return Err(Error::DuplicateExtension);
     }
+    seen[index] = word | bit;
+    Ok(())
 }
 
 /// The state machine for an ordered extension vector.
@@ -717,7 +736,7 @@ impl<'a> Layout<'a> for Extensions {
     }
 }
 impl Extensions {
-    fn wire_size(value: &Self) -> usize {
+    const fn wire_size(value: &Self) -> usize {
         value.entries.span.len().saturating_add(2)
     }
     fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
@@ -741,18 +760,27 @@ impl Extensions {
 layout! {
     /// A TLS 1.2 ClientHello, including the legal absence of extensions.
     pub struct ClientHello12 else Error {
+        /// Protocol version selected or advertised by this message.
         version: u16 be where (0x0303, else Error::Version),
+        /// Random bytes sent by the peer.
         random: [u8; 32],
+        /// Byte length of the vector it prefixes.
         session_length: u8 where (0..=32, else Error::Length) covers {
+            /// Span of the session identifier.
             session_id: bytes,
         },
+        /// Byte length of the vector it prefixes.
         cipher_length: u16 be where (2..=65534, else Error::Length)
             where { cipher_length.is_multiple_of(2), else Error::Length } covers {
+            /// Cipher suites listed in preference order.
             cipher_suites: list(u16 be),
         },
+        /// Length of the legacy compression methods vector.
         compression_length: u8 where (1..=255, else Error::Length) covers {
+            /// Compression methods offered by the client.
             compression_methods: list(u8),
         },
+        /// Optional extension vector, represented as zero or one entry.
         extensions: list(Extensions) where { extensions.count <= 1, else Error::Count },
     }
 }
@@ -761,17 +789,26 @@ layout! {
     /// A TLS 1.3 ClientHello. The legacy compression vector is exactly
     /// one null method, and the extensions vector is mandatory.
     pub struct ClientHello13 else Error {
+        /// Legacy version field from the wire.
         legacy_version: u16 be where (0x0303, else Error::Version),
+        /// Random bytes sent by the peer.
         random: [u8; 32],
+        /// Byte length of the vector it prefixes.
         session_length: u8 where (0..=32, else Error::Length) covers {
+            /// Session identifier carried for compatibility with earlier peers.
             legacy_session_id: bytes,
         },
+        /// Byte length of the vector it prefixes.
         cipher_length: u16 be where (2..=65534, else Error::Length)
             where { cipher_length.is_multiple_of(2), else Error::Length } covers {
+            /// Cipher suites listed in preference order.
             cipher_suites: list(u16 be),
         },
+        /// Length of the legacy compression methods vector.
         compression_length: u8 where (1, else Error::Compression),
+        /// Compression method from the wire.
         compression_method: u8 where (0, else Error::Compression),
+        /// Extensions in the order sent by the peer.
         extensions: Extensions
             where { extensions.entries.span.len() >= 8, else Error::Length },
     }
@@ -780,13 +817,20 @@ layout! {
 layout! {
     /// A TLS 1.2 ServerHello with an optional extension vector.
     pub struct ServerHello12 else Error {
+        /// Protocol version selected or advertised by this message.
         version: u16 be where (0x0303, else Error::Version),
+        /// Random bytes sent by the peer.
         random: [u8; 32],
+        /// Byte length of the vector it prefixes.
         session_length: u8 where (0..=32, else Error::Length) covers {
+            /// Span of the session identifier.
             session_id: bytes,
         },
+        /// Cipher suite selected by the server.
         cipher_suite: u16 be,
+        /// Compression method from the wire.
         compression_method: u8,
+        /// Optional extension vector, represented as zero or one entry.
         extensions: list(Extensions) where { extensions.count <= 1, else Error::Count },
     }
 }
@@ -795,19 +839,27 @@ layout! {
     /// A TLS 1.3 ServerHello or HelloRetryRequest. The latter uses the
     /// distinguished random specified in RFC 8446 section 4.1.3.
     pub struct ServerHello13 else Error {
+        /// Legacy version field from the wire.
         legacy_version: u16 be where (0x0303, else Error::Version),
+        /// Random bytes sent by the peer.
         random: [u8; 32],
+        /// Byte length of the vector it prefixes.
         session_length: u8 where (0..=32, else Error::Length) covers {
+            /// Echo of the client's legacy session identifier.
             legacy_session_id_echo: bytes,
         },
+        /// Cipher suite selected by the server.
         cipher_suite: u16 be,
+        /// Legacy compression method, which must be null.
         legacy_compression_method: u8 where (0, else Error::Compression),
+        /// Extensions in the order sent by the peer.
         extensions: Extensions,
     }
 }
 
 impl ServerHello13 {
-    /// Whether this is the HelloRetryRequest encoding of ServerHello.
+    /// Whether this is the `HelloRetryRequest` encoding of `ServerHello`.
+    #[must_use]
     pub fn is_retry(&self) -> bool {
         self.random
             == [
@@ -820,22 +872,37 @@ impl ServerHello13 {
 
 layout! {
     /// The empty TLS 1.2 HelloRequest body.
-    pub struct HelloRequest { empty: [u8; 0], }
+    #[repr(transparent)]
+    pub struct HelloRequest {
+        /// Zero-byte marker for an empty body.
+        empty: [u8; 0],
+    }
 }
 
 layout! {
     /// The empty TLS 1.2 ServerHelloDone body.
-    pub struct ServerHelloDone { empty: [u8; 0], }
+    #[repr(transparent)]
+    pub struct ServerHelloDone {
+        /// Zero-byte marker for an empty body.
+        empty: [u8; 0],
+    }
 }
 
 layout! {
     /// The empty TLS 1.3 EndOfEarlyData body.
-    pub struct EndOfEarlyData { empty: [u8; 0], }
+    #[repr(transparent)]
+    pub struct EndOfEarlyData {
+        /// Zero-byte marker for an empty body.
+        empty: [u8; 0],
+    }
 }
 
 layout! {
     /// TLS 1.3 EncryptedExtensions.
-    pub struct EncryptedExtensions else Error { extensions: Extensions, }
+    pub struct EncryptedExtensions else Error {
+        /// Extensions in the order sent by the peer.
+        extensions: Extensions,
+    }
 }
 
 layout! {
@@ -844,6 +911,7 @@ layout! {
     /// rather than a chain prefix followed by entry prefixes. DER
     /// validation is performed separately.
     pub struct CertificateEntry12 else Error {
+        /// Span of the encoded certificate.
         certificate: bytes(Uint24)
             where { !certificate.is_empty(), else Error::Length },
     }
@@ -852,8 +920,10 @@ layout! {
 layout! {
     /// One TLS 1.3 certificate or raw public key, followed by its extensions.
     pub struct CertificateEntry13 else Error {
+        /// Span of the encoded certificate.
         certificate: bytes(Uint24)
             where { !certificate.is_empty(), else Error::Length },
+        /// Extensions associated with this certificate.
         extensions: Extensions,
     }
 }
@@ -861,6 +931,7 @@ layout! {
 layout! {
     /// A TLS 1.2 certificate chain. An empty client chain is legal.
     pub struct Certificate12 else Error {
+        /// Certificate list in wire order.
         certificates: List24<CertificateEntry12>,
     }
 }
@@ -868,7 +939,9 @@ layout! {
 layout! {
     /// A TLS 1.3 certificate chain and its request context.
     pub struct Certificate13 else Error {
+        /// Opaque context that identifies a certificate request.
         request_context: bytes(u8),
+        /// Certificate list in wire order.
         certificates: List24<CertificateEntry13>,
     }
 }
@@ -876,6 +949,7 @@ layout! {
 layout! {
     /// A nonempty encoded distinguished name.
     pub struct DistinguishedName else Error {
+        /// Span of the DER-encoded distinguished name.
         name: bytes(u16 be) where { !name.is_empty(), else Error::Length },
     }
 }
@@ -883,14 +957,20 @@ layout! {
 layout! {
     /// A TLS 1.2 CertificateRequest.
     pub struct CertificateRequest12 else Error {
+        /// Byte length of the vector it prefixes.
         type_length: u8 where (1..=255, else Error::Length) covers {
+            /// Certificate types accepted by the server.
             certificate_types: list(u8),
         },
+        /// Byte length of the vector it prefixes.
         algorithm_length: u16 be where (2..=65534, else Error::Length)
             where { algorithm_length.is_multiple_of(2), else Error::Length } covers {
+            /// Signature algorithms accepted by the server.
             signature_algorithms: list(u16 be),
         },
+        /// Byte length of the vector it prefixes.
         authority_length: u16 be covers {
+            /// Accepted certificate authorities in wire order.
             authorities: list(DistinguishedName),
         },
     }
@@ -900,7 +980,9 @@ layout! {
     /// A TLS 1.3 CertificateRequest. Its signature algorithms extension
     /// is required by negotiation and is not interpreted as TLS 1.2 data.
     pub struct CertificateRequest13 else Error {
+        /// Opaque context that identifies a certificate request.
         request_context: bytes(u8),
+        /// Extensions in the order sent by the peer.
         extensions: Extensions
             where { extensions.entries.span.len() >= 2, else Error::Length },
     }
@@ -910,7 +992,9 @@ layout! {
     /// The TLS 1.2 DigitallySigned and TLS 1.3 CertificateVerify encoding.
     /// TLS 1.2 interprets the two algorithm bytes as hash and signature.
     pub struct CertificateVerify {
+        /// Numeric identifier of the algorithm in use.
         algorithm: u16 be,
+        /// Span of the signature bytes.
         signature: bytes(u16 be),
     }
 }
@@ -918,8 +1002,11 @@ layout! {
 layout! {
     /// Finite field DH parameters in a TLS 1.2 ServerKeyExchange.
     pub struct ServerDhParameters else Error {
+        /// Span of the Diffie–Hellman modulus.
         prime: bytes(u16 be) where { !prime.is_empty(), else Error::Length },
+        /// Span of the Diffie–Hellman generator.
         generator: bytes(u16 be) where { !generator.is_empty(), else Error::Length },
+        /// Span of the peer's encoded public key.
         public_key: bytes(u16 be) where { !public_key.is_empty(), else Error::Length },
     }
 }
@@ -927,21 +1014,29 @@ layout! {
 layout! {
     /// Authenticated finite field DH ServerKeyExchange in TLS 1.2.
     pub struct ServerDhKeyExchange else Error {
+        /// Public key exchange parameters.
         parameters: ServerDhParameters,
+        /// Signature algorithm and signature for the parameters.
         signed: CertificateVerify,
     }
 }
 
 layout! {
     /// Anonymous finite field DH ServerKeyExchange in TLS 1.2.
-    pub struct ServerAnonymousDhKeyExchange else Error { parameters: ServerDhParameters, }
+    pub struct ServerAnonymousDhKeyExchange else Error {
+        /// Public key exchange parameters.
+        parameters: ServerDhParameters,
+    }
 }
 
 layout! {
     /// Named curve ECDH ServerKeyExchange parameters from RFC 4492.
     pub struct ServerEcdhParameters else Error {
+        /// Elliptic curve parameter representation.
         curve_type: u8 where (3, else Error::Value),
+        /// Selected named group.
         named_group: u16 be,
+        /// Span of the peer's encoded public key.
         public_key: bytes(u8) where { !public_key.is_empty(), else Error::Length },
     }
 }
@@ -949,7 +1044,9 @@ layout! {
 layout! {
     /// Authenticated named curve ECDH ServerKeyExchange in TLS 1.2.
     pub struct ServerEcdhKeyExchange else Error {
+        /// Public key exchange parameters.
         parameters: ServerEcdhParameters,
+        /// Signature algorithm and signature for the parameters.
         signed: CertificateVerify,
     }
 }
@@ -957,18 +1054,23 @@ layout! {
 layout! {
     /// Anonymous named curve ECDH ServerKeyExchange in TLS 1.2.
     pub struct ServerAnonymousEcdhKeyExchange else Error {
+        /// Public key exchange parameters.
         parameters: ServerEcdhParameters,
     }
 }
 
 layout! {
     /// RSA ClientKeyExchange, whose encrypted premaster secret is opaque.
-    pub struct ClientRsaKeyExchange { encrypted_premaster_secret: bytes(u16 be), }
+    pub struct ClientRsaKeyExchange {
+        /// Span of the encrypted premaster secret.
+        encrypted_premaster_secret: bytes(u16 be),
+    }
 }
 
 layout! {
     /// Explicit finite field DH ClientKeyExchange.
     pub struct ClientDhKeyExchange else Error {
+        /// Span of the peer's encoded public key.
         public_key: bytes(u16 be) where { !public_key.is_empty(), else Error::Length },
     }
 }
@@ -976,6 +1078,7 @@ layout! {
 layout! {
     /// Explicit ECDH ClientKeyExchange from RFC 4492.
     pub struct ClientEcdhKeyExchange else Error {
+        /// Span of the peer's encoded public key.
         public_key: bytes(u8) where { !public_key.is_empty(), else Error::Length },
     }
 }
@@ -983,24 +1086,36 @@ layout! {
 layout! {
     /// A fixed DH or ECDH client certificate supplies the public key,
     /// leaving an empty ClientKeyExchange body.
-    pub struct ClientImplicitKeyExchange { empty: [u8; 0], }
+    #[repr(transparent)]
+    pub struct ClientImplicitKeyExchange {
+        /// Zero-byte marker for an empty body.
+        empty: [u8; 0],
+    }
 }
 
 layout! {
     /// Finished. The engine checks verify_data against the negotiated
     /// PRF length in TLS 1.2 or transcript hash length in TLS 1.3.
-    pub struct Finished { verify_data: bytes, }
+    pub struct Finished {
+        /// Span of the verification data computed over the handshake transcript.
+        verify_data: bytes,
+    }
 }
 
 layout! {
     /// The synthetic transcript MessageHash from RFC 8446 section 4.4.1.
-    pub struct MessageHash { hash: bytes, }
+    pub struct MessageHash {
+        /// Span of the stored transcript hash.
+        hash: bytes,
+    }
 }
 
 layout! {
     /// TLS 1.2 NewSessionTicket from RFC 5077 section 3.3.
     pub struct NewSessionTicket12 {
+        /// Suggested ticket lifetime in seconds.
         lifetime_hint: u32 be,
+        /// Span of the opaque session ticket.
         ticket: bytes(u16 be),
     }
 }
@@ -1008,23 +1123,32 @@ layout! {
 layout! {
     /// TLS 1.3 NewSessionTicket. Its lifetime cannot exceed seven days.
     pub struct NewSessionTicket13 else Error {
-        lifetime: u32 be where (0..=604800, else Error::Value),
+        /// Ticket lifetime in seconds.
+        lifetime: u32 be where (0..=604_800, else Error::Value),
+        /// Random value added to the reported ticket age.
         age_add: u32 be,
+        /// Ticket-specific nonce used to derive its resumption secret.
         nonce: bytes(u8),
+        /// Span of the opaque session ticket.
         ticket: bytes(u16 be) where { !ticket.is_empty(), else Error::Length },
+        /// Extensions in the order sent by the peer.
         extensions: Extensions
             where { extensions.entries.span.len() <= 65534, else Error::Length },
     }
 }
 
-/// TLS 1.3 KeyUpdate, including the peer update request.
+/// TLS 1.3 `KeyUpdate`, including the peer update request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyUpdate {
+    /// Whether the sender asks the peer to update its keys too.
     pub request_update: u8,
 }
 
 mod key_update {
-    use super::*;
+    use super::{
+        Be, Bytewise, Error, Fed, Flaw, KeyUpdate, Layout, Name, Parse, Place, PutUint, SM, Source,
+        Time, Value, View, span_at,
+    };
     pub struct Parser {
         done: bool,
         out: Option<Result<Fed<KeyUpdate>, Error>>,
@@ -1089,11 +1213,11 @@ mod key_update {
     }
 
     impl<'a> Layout<'a> for KeyUpdate {
-        type Value = KeyUpdate;
+        type Value = Self;
         type Error = Error;
         type Parser = Parser;
         type Emitter = PutUint<1, Be>;
-        const EMPTY: KeyUpdate = KeyUpdate { request_update: 0 };
+        const EMPTY: Self = Self { request_update: 0 };
 
         fn parser() -> Parser {
             Parser {
@@ -1102,7 +1226,7 @@ mod key_update {
             }
         }
 
-        fn emitter(value: &KeyUpdate, _: &'a [u8]) -> Result<Self::Emitter, Error> {
+        fn emitter(value: &Self, _: &'a [u8]) -> Result<Self::Emitter, Error> {
             if value.request_update <= 1 {
                 Ok(PutUint::new(u64::from(value.request_update)))
             } else {
@@ -1110,15 +1234,15 @@ mod key_update {
             }
         }
 
-        fn size(_: &KeyUpdate) -> usize {
+        fn size(_: &Self) -> usize {
             1
         }
 
-        fn shifted(value: KeyUpdate, _: usize) -> Result<KeyUpdate, Flaw> {
+        fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
             Ok(value)
         }
 
-        fn show<V: View>(value: &KeyUpdate, name: Name, at: usize, _: &[u8], view: &mut V) {
+        fn show<V: View>(value: &Self, name: Name, at: usize, _: &[u8], view: &mut V) {
             view.open(name, span_at(at, 1));
             view.field(
                 Name::Is("request_update"),
@@ -1134,12 +1258,17 @@ layout! {
     /// Empty extension data: server acknowledgements, truncated HMAC,
     /// encrypt then MAC, extended master secret, early data in hellos,
     /// client certificate URLs, and post handshake authentication.
-    pub struct EmptyExtension { empty: [u8; 0], }
+    #[repr(transparent)]
+    pub struct EmptyExtension {
+        /// Zero-byte marker for an empty body.
+        empty: [u8; 0],
+    }
 }
 
 layout! {
     /// The host_name entry of server_name, from RFC 6066 section 3.
     pub enum ServerName: u8 else Error {
+        /// A server name expressed as a host name.
         HostName(HostName) = 0,
     }
 }
@@ -1147,6 +1276,7 @@ layout! {
 layout! {
     /// A nonempty server name. DNS name policy is applied by the engine.
     pub struct HostName else Error {
+        /// Span of the server's host name.
         name: bytes(u16 be) where { !name.is_empty(), else Error::Length },
     }
 }
@@ -1155,20 +1285,26 @@ layout! {
     /// Client server_name extension data. RFC 6066 defines one name type
     /// and prohibits repeating a name type, so this list has one entry.
     pub struct ServerNames else Error {
+        /// Declared byte length of the following data.
         length: u16 be where (1..=65535, else Error::Length) covers {
+            /// Server names listed by the peer.
             names: list(ServerName) where { names.count == 1, else Error::Count },
         },
     }
 }
 
-/// max_fragment_length data from RFC 6066 section 4.
+/// `max_fragment_length` data from RFC 6066 section 4.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MaxFragmentLength {
+    /// Code selecting the negotiated fragment length limit.
     pub code: u8,
 }
 
 mod max_fragment_length {
-    use super::*;
+    use super::{
+        Be, Bytewise, Error, Fed, Flaw, Layout, MaxFragmentLength, Name, Parse, Place, PutUint, SM,
+        Source, Time, Value, View, span_at,
+    };
     pub struct Parser {
         done: bool,
         out: Option<Result<Fed<MaxFragmentLength>, Error>>,
@@ -1184,7 +1320,7 @@ mod max_fragment_length {
                 return;
             }
 
-            self.out = Some(if byte >= 1 && byte <= 4 {
+            self.out = Some(if matches!(byte, 1..=4) {
                 Ok(Fed::Last(MaxFragmentLength { code: byte }))
             } else {
                 Err(Error::Value)
@@ -1227,11 +1363,11 @@ mod max_fragment_length {
     }
 
     impl<'a> Layout<'a> for MaxFragmentLength {
-        type Value = MaxFragmentLength;
+        type Value = Self;
         type Error = Error;
         type Parser = Parser;
         type Emitter = PutUint<1, Be>;
-        const EMPTY: MaxFragmentLength = MaxFragmentLength { code: 0 };
+        const EMPTY: Self = Self { code: 0 };
 
         fn parser() -> Parser {
             Parser {
@@ -1240,7 +1376,7 @@ mod max_fragment_length {
             }
         }
 
-        fn emitter(value: &MaxFragmentLength, _: &'a [u8]) -> Result<Self::Emitter, Error> {
+        fn emitter(value: &Self, _: &'a [u8]) -> Result<Self::Emitter, Error> {
             if value.code >= 1 && value.code <= 4 {
                 Ok(PutUint::new(u64::from(value.code)))
             } else {
@@ -1248,15 +1384,15 @@ mod max_fragment_length {
             }
         }
 
-        fn size(_: &MaxFragmentLength) -> usize {
+        fn size(_: &Self) -> usize {
             1
         }
 
-        fn shifted(value: MaxFragmentLength, _: usize) -> Result<MaxFragmentLength, Flaw> {
+        fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
             Ok(value)
         }
 
-        fn show<V: View>(value: &MaxFragmentLength, name: Name, at: usize, _: &[u8], view: &mut V) {
+        fn show<V: View>(value: &Self, name: Name, at: usize, _: &[u8], view: &mut V) {
             view.open(name, span_at(at, 1));
             view.field(
                 Name::Is("code"),
@@ -1271,9 +1407,13 @@ mod max_fragment_length {
 layout! {
     /// A trusted_ca_keys authority identifier, RFC 6066 section 6.
     pub enum TrustedAuthority: u8 else Error {
+        /// Use a trust anchor already agreed with the peer.
         PreAgreed(EmptyExtension) = 0,
+        /// Identify the authority by a SHA-1 hash of its public key.
         KeyHash([u8; 20]) = 1,
+        /// Identify the authority by its distinguished name.
         Name(DistinguishedName) = 2,
+        /// Identify the authority by a SHA-1 hash of its certificate.
         CertificateHash([u8; 20]) = 3,
     }
 }
@@ -1281,7 +1421,9 @@ layout! {
 layout! {
     /// trusted_ca_keys data, in preference order.
     pub struct TrustedAuthorities else Error {
+        /// Declared byte length of the following data.
         length: u16 be covers {
+            /// Accepted certificate authorities in wire order.
             authorities: list(TrustedAuthority),
         },
     }
@@ -1290,6 +1432,7 @@ layout! {
 layout! {
     /// A DER OCSP responder identifier, RFC 6066 section 8.
     pub struct ResponderId else Error {
+        /// Span of the encoded responder identifier.
         id: bytes(u16 be) where { !id.is_empty(), else Error::Length },
     }
 }
@@ -1298,9 +1441,12 @@ layout! {
     /// The OCSP request inside status_request. Its request_extensions
     /// bytes are a DER encoding, rather than a TLS extension vector.
     pub struct OcspRequest else Error {
+        /// Byte length of the vector it prefixes.
         responder_length: u16 be covers {
+            /// Responder identifiers acceptable to the client.
             responders: list(ResponderId),
         },
+        /// Span of the encoded OCSP request extensions.
         request_extensions: bytes(u16 be),
     }
 }
@@ -1308,6 +1454,7 @@ layout! {
 layout! {
     /// Client status_request data. Unknown status types stay opaque.
     pub enum StatusRequest: u8 else Error {
+        /// Requests OCSP status information.
         Ocsp(OcspRequest) = 1,
         _ => Other(bytes),
     }
@@ -1316,6 +1463,7 @@ layout! {
 layout! {
     /// A stapled OCSP response from RFC 6066 section 8.
     pub struct OcspResponse else Error {
+        /// Span of the encoded OCSP response.
         response: bytes(Uint24) where { !response.is_empty(), else Error::Length },
     }
 }
@@ -1324,7 +1472,9 @@ layout! {
     /// The TLS 1.2 CertificateStatus body and TLS 1.3 certificate entry
     /// status_request data. Only OCSP is defined by RFC 6066.
     pub enum CertificateStatus: u8 else Error {
+        /// One encoded OCSP response.
         Ocsp(OcspResponse) = 1,
+        /// OCSP responses for multiple certificates.
         OcspMulti(MultipleOcspResponses) = 2,
         _ => Other(bytes),
     }
@@ -1335,8 +1485,10 @@ layout! {
     /// and delegated_credentials each carry an ordered vector of two
     /// byte identifiers. Unknown and GREASE identifiers are retained.
     pub struct Algorithms else Error {
+        /// Declared byte length of the following data.
         length: u16 be where (2..=65534, else Error::Length)
             where { length.is_multiple_of(2), else Error::Length } covers {
+            /// Algorithm identifiers in wire order.
             algorithms: list(u16 be),
         },
     }
@@ -1346,7 +1498,9 @@ layout! {
     /// ec_point_formats, RFC 4492 section 5.1.2. Unknown formats are
     /// retained so the engine can ignore them as the specification says.
     pub struct PointFormats else Error {
+        /// Declared byte length of the following data.
         length: u8 where (1..=255, else Error::Length) covers {
+            /// Point formats accepted by the peer.
             formats: list(u8),
         },
     }
@@ -1355,6 +1509,7 @@ layout! {
 layout! {
     /// An opaque nonempty ALPN protocol name.
     pub struct ProtocolName else Error {
+        /// Span of the advertised application protocol name.
         name: bytes(u8) where { !name.is_empty(), else Error::Length },
     }
 }
@@ -1363,7 +1518,9 @@ layout! {
     /// Client ALPN data, RFC 7301 section 3. The protocol names stay in
     /// descending order of preference. ALPS client offers use this shape.
     pub struct ProtocolNames else Error {
+        /// Declared byte length of the following data.
         length: u16 be where (2..=65535, else Error::Length) covers {
+            /// Application protocol names in wire order.
             protocols: list(ProtocolName),
         },
     }
@@ -1372,7 +1529,9 @@ layout! {
 layout! {
     /// Server ALPN data contains exactly one selected protocol.
     pub struct SelectedProtocol else Error {
+        /// Declared byte length of the following data.
         length: u16 be where (2..=65535, else Error::Length) covers {
+            /// Application protocol names in wire order.
             protocols: list(ProtocolName) where { protocols.count == 1, else Error::Count },
         },
     }
@@ -1381,10 +1540,13 @@ layout! {
 layout! {
     /// use_srtp data from RFC 5764 section 4.1.1.
     pub struct UseSrtp else Error {
+        /// Byte length of the vector it prefixes.
         profile_length: u16 be where (2..=65534, else Error::Length)
             where { profile_length.is_multiple_of(2), else Error::Length } covers {
+            /// SRTP protection profiles in wire order.
             profiles: list(u16 be),
         },
+        /// Span of the SRTP master key identifier.
         mki: bytes(u8),
     }
 }
@@ -1392,11 +1554,15 @@ layout! {
 /// heartbeat mode, RFC 6520 section 2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HeartbeatMode {
+    /// Code indicating whether the peer may send heartbeat requests.
     pub mode: u8,
 }
 
 mod heartbeat_mode {
-    use super::*;
+    use super::{
+        Be, Bytewise, Error, Fed, Flaw, HeartbeatMode, Layout, Name, Parse, Place, PutUint, SM,
+        Source, Time, Value, View, span_at,
+    };
     pub struct Parser {
         done: bool,
         out: Option<Result<Fed<HeartbeatMode>, Error>>,
@@ -1455,11 +1621,11 @@ mod heartbeat_mode {
     }
 
     impl<'a> Layout<'a> for HeartbeatMode {
-        type Value = HeartbeatMode;
+        type Value = Self;
         type Error = Error;
         type Parser = Parser;
         type Emitter = PutUint<1, Be>;
-        const EMPTY: HeartbeatMode = HeartbeatMode { mode: 0 };
+        const EMPTY: Self = Self { mode: 0 };
 
         fn parser() -> Parser {
             Parser {
@@ -1468,7 +1634,7 @@ mod heartbeat_mode {
             }
         }
 
-        fn emitter(value: &HeartbeatMode, _: &'a [u8]) -> Result<Self::Emitter, Error> {
+        fn emitter(value: &Self, _: &'a [u8]) -> Result<Self::Emitter, Error> {
             if value.mode == 1 || value.mode == 2 {
                 Ok(PutUint::new(u64::from(value.mode)))
             } else {
@@ -1476,15 +1642,15 @@ mod heartbeat_mode {
             }
         }
 
-        fn size(_: &HeartbeatMode) -> usize {
+        fn size(_: &Self) -> usize {
             1
         }
 
-        fn shifted(value: HeartbeatMode, _: usize) -> Result<HeartbeatMode, Flaw> {
+        fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
             Ok(value)
         }
 
-        fn show<V: View>(value: &HeartbeatMode, name: Name, at: usize, _: &[u8], view: &mut V) {
+        fn show<V: View>(value: &Self, name: Name, at: usize, _: &[u8], view: &mut V) {
             view.open(name, span_at(at, 1));
             view.field(
                 Name::Is("mode"),
@@ -1500,7 +1666,9 @@ layout! {
     /// Client offers for client_certificate_type and
     /// server_certificate_type, RFC 7250 section 4.1.
     pub struct CertificateTypes else Error {
+        /// Declared byte length of the following data.
         length: u8 where (1..=255, else Error::Length) covers {
+            /// Type identifiers listed by the sender.
             types: list(u8),
         },
     }
@@ -1508,17 +1676,24 @@ layout! {
 
 layout! {
     /// The server's selected certificate type, RFC 7250 section 4.2.
-    pub struct SelectedCertificateType { certificate_type: u8, }
+    pub struct SelectedCertificateType {
+        /// Selected certificate encoding type.
+        certificate_type: u8,
+    }
 }
 
 /// A zero byte in padding, RFC 7685 section 3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PaddingByte {
+    /// Padding byte, which must be zero.
     pub zero: u8,
 }
 
 mod padding_byte {
-    use super::*;
+    use super::{
+        Be, Bytewise, Error, Fed, Flaw, Layout, Name, PaddingByte, Parse, Place, PutUint, SM,
+        Source, Time, Value, View, span_at,
+    };
     pub struct Parser {
         done: bool,
         out: Option<Result<Fed<PaddingByte>, Error>>,
@@ -1577,11 +1752,11 @@ mod padding_byte {
     }
 
     impl<'a> Layout<'a> for PaddingByte {
-        type Value = PaddingByte;
+        type Value = Self;
         type Error = Error;
         type Parser = Parser;
         type Emitter = PutUint<1, Be>;
-        const EMPTY: PaddingByte = PaddingByte { zero: 0 };
+        const EMPTY: Self = Self { zero: 0 };
 
         fn parser() -> Parser {
             Parser {
@@ -1590,7 +1765,7 @@ mod padding_byte {
             }
         }
 
-        fn emitter(value: &PaddingByte, _: &'a [u8]) -> Result<Self::Emitter, Error> {
+        fn emitter(value: &Self, _: &'a [u8]) -> Result<Self::Emitter, Error> {
             if value.zero == 0 {
                 Ok(PutUint::new(u64::from(value.zero)))
             } else {
@@ -1598,15 +1773,15 @@ mod padding_byte {
             }
         }
 
-        fn size(_: &PaddingByte) -> usize {
+        fn size(_: &Self) -> usize {
             1
         }
 
-        fn shifted(value: PaddingByte, _: usize) -> Result<PaddingByte, Flaw> {
+        fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
             Ok(value)
         }
 
-        fn show<V: View>(value: &PaddingByte, name: Name, at: usize, _: &[u8], view: &mut V) {
+        fn show<V: View>(value: &Self, name: Name, at: usize, _: &[u8], view: &mut V) {
             view.open(name, span_at(at, 1));
             view.field(
                 Name::Is("zero"),
@@ -1620,20 +1795,28 @@ mod padding_byte {
 
 layout! {
     /// padding data. Every padding byte must be zero.
-    pub struct Padding else Error { zeros: list(PaddingByte), }
+    pub struct Padding else Error {
+        /// Count and span of the zero-valued padding bytes.
+        zeros: list(PaddingByte),
+    }
 }
 
 layout! {
     /// session_ticket data, RFC 5077 section 3.2. Empty data requests a
     /// new ticket; nonempty data is an opaque previously issued ticket.
-    pub struct SessionTicket { ticket: bytes, }
+    pub struct SessionTicket {
+        /// Span of the opaque session ticket.
+        ticket: bytes,
+    }
 }
 
 layout! {
     /// Client supported_versions data, RFC 8446 section 4.2.1.
     pub struct SupportedVersions else Error {
+        /// Declared byte length of the following data.
         length: u8 where (2..=254, else Error::Length)
             where { length.is_multiple_of(2), else Error::Length } covers {
+            /// Supported protocol versions in order of preference.
             versions: list(u16 be),
         },
     }
@@ -1642,6 +1825,7 @@ layout! {
 layout! {
     /// Server and retry supported_versions data in TLS 1.3.
     pub struct SelectedVersion else Error {
+        /// Protocol version selected or advertised by this message.
         version: u16 be where (0x0304, else Error::Version),
     }
 }
@@ -1649,6 +1833,7 @@ layout! {
 layout! {
     /// cookie data, RFC 8446 section 4.2.2.
     pub struct Cookie else Error {
+        /// Span of the server's retry cookie.
         cookie: bytes(u16 be) where { !cookie.is_empty(), else Error::Length },
     }
 }
@@ -1657,7 +1842,9 @@ layout! {
     /// psk_key_exchange_modes. Unknown modes are ignored by negotiation,
     /// rather than making the whole ClientHello unparsable.
     pub struct PskModes else Error {
+        /// Declared byte length of the following data.
         length: u8 where (1..=255, else Error::Length) covers {
+            /// Pre-shared key exchange modes offered by the client.
             modes: list(u8),
         },
     }
@@ -1667,7 +1854,9 @@ layout! {
     /// One key_share entry, RFC 8446 section 4.2.8. A ServerHello's
     /// key_share extension contains this entry without a vector prefix.
     pub struct KeyShare else Error {
+        /// Named group identifying the key exchange format.
         group: u16 be,
+        /// Span of the encoded key share.
         key_exchange: bytes(u16 be) where { !key_exchange.is_empty(), else Error::Length },
     }
 }
@@ -1675,19 +1864,28 @@ layout! {
 layout! {
     /// Client key_share data; an empty offer explicitly requests a retry.
     pub struct KeyShares else Error {
-        length: u16 be covers { shares: list(KeyShare), },
+        /// Declared byte length of the following data.
+        length: u16 be covers {
+            /// Key shares offered by the client.
+            shares: list(KeyShare),
+        },
     }
 }
 
 layout! {
     /// HelloRetryRequest key_share data has no key_exchange vector.
-    pub struct RetryKeyShare { selected_group: u16 be, }
+    pub struct RetryKeyShare {
+        /// Group requested by the server for the next client hello.
+        selected_group: u16 be,
+    }
 }
 
 layout! {
     /// A pre_shared_key identity and its obfuscated ticket age.
     pub struct PskIdentity else Error {
+        /// Span of the opaque pre-shared key identity.
         identity: bytes(u16 be) where { !identity.is_empty(), else Error::Length },
+        /// Ticket age in milliseconds plus the ticket's age addition value.
         obfuscated_ticket_age: u32 be,
     }
 }
@@ -1695,6 +1893,7 @@ layout! {
 layout! {
     /// A pre_shared_key binder is at least 32 bytes long.
     pub struct PskBinder else Error {
+        /// Span of the handshake binder bytes.
         binder: bytes(u8) where { binder.len() >= 32, else Error::Length },
     }
 }
@@ -1703,10 +1902,14 @@ layout! {
     /// Client pre_shared_key data, RFC 8446 section 4.2.11. Identities
     /// and binders are paired by their places, never sorted by identity.
     pub struct OfferedPsks else Error {
+        /// Byte length of the vector it prefixes.
         identity_length: u16 be where (7..=65535, else Error::Length) covers {
+            /// Offered pre-shared key identities in wire order.
             identities: list(PskIdentity),
         },
+        /// Byte length of the vector it prefixes.
         binder_length: u16 be where (33..=65535, else Error::Length) covers {
+            /// Binder for each offered identity, in the same order.
             binders: list(PskBinder)
                 where { binders.count == identities.count, else Error::Count },
         },
@@ -1715,18 +1918,26 @@ layout! {
 
 layout! {
     /// Server pre_shared_key data identifies one of the offered identities.
-    pub struct SelectedPsk { identity: u16 be, }
+    pub struct SelectedPsk {
+        /// Index of the selected identity in the client's offer.
+        identity: u16 be,
+    }
 }
 
 layout! {
     /// NewSessionTicket early_data data, RFC 8446 section 4.2.10.
-    pub struct EarlyDataLimit { max_early_data_size: u32 be, }
+    pub struct EarlyDataLimit {
+        /// Maximum early application data in bytes.
+        max_early_data_size: u32 be,
+    }
 }
 
 layout! {
     /// certificate_authorities data, RFC 8446 section 4.2.4.
     pub struct CertificateAuthorities else Error {
+        /// Declared byte length of the following data.
         length: u16 be where (3..=65535, else Error::Length) covers {
+            /// Accepted certificate authorities in wire order.
             authorities: list(DistinguishedName),
         },
     }
@@ -1735,7 +1946,9 @@ layout! {
 layout! {
     /// One oid_filters entry, RFC 8446 section 4.2.5.
     pub struct OidFilter else Error {
+        /// Span of the DER-encoded object identifier.
         oid: bytes(u8) where { !oid.is_empty(), else Error::Length },
+        /// Span of the encoded extension values matched by the filter.
         values: bytes(u16 be),
     }
 }
@@ -1743,19 +1956,27 @@ layout! {
 layout! {
     /// Ordered oid_filters data.
     pub struct OidFilters else Error {
-        length: u16 be covers { filters: list(OidFilter), },
+        /// Declared byte length of the following data.
+        length: u16 be covers {
+            /// Certificate extension filters in wire order.
+            filters: list(OidFilter),
+        },
     }
 }
 
 layout! {
     /// renegotiation_info, RFC 5746 section 3.2. The engine verifies the
     /// concatenated Finished values against its prior handshake.
-    pub struct RenegotiationInfo { renegotiated_connection: bytes(u8), }
+    pub struct RenegotiationInfo {
+        /// Span of the verification data binding the renegotiation.
+        renegotiated_connection: bytes(u8),
+    }
 }
 
 layout! {
     /// One encoded signed certificate timestamp, RFC 6962 section 3.3.
     pub struct EncodedTimestamp else Error {
+        /// Span of the encoded signed certificate timestamp.
         timestamp: bytes(u16 be) where { !timestamp.is_empty(), else Error::Length },
     }
 }
@@ -1764,7 +1985,9 @@ layout! {
     /// signed_certificate_timestamp data. The client request is empty;
     /// the server response and certificate entry carry this list.
     pub struct SignedCertificateTimestamps else Error {
+        /// Declared byte length of the following data.
         length: u16 be where (1..=65535, else Error::Length) covers {
+            /// Signed certificate timestamp entries in wire order.
             timestamps: list(EncodedTimestamp),
         },
     }
@@ -1773,10 +1996,15 @@ layout! {
 layout! {
     /// The decoded version one signed certificate timestamp.
     pub struct SignedCertificateTimestamp else Error {
+        /// Version of the signed certificate timestamp format.
         version: u8 where (0, else Error::Version),
+        /// Identifier of the certificate transparency log.
         log_id: [u8; 32],
+        /// Timestamp in milliseconds since the Unix epoch.
         timestamp: u64 be,
+        /// Extensions in the order sent by the peer.
         extensions: bytes(u16 be),
+        /// Signature algorithm and signature for the parameters.
         signed: CertificateVerify,
     }
 }
@@ -1784,8 +2012,10 @@ layout! {
 layout! {
     /// compress_certificate data, RFC 8879 section 3.
     pub struct CertificateCompressionAlgorithms else Error {
+        /// Declared byte length of the following data.
         length: u8 where (2..=254, else Error::Length)
             where { length.is_multiple_of(2), else Error::Length } covers {
+            /// Algorithm identifiers in wire order.
             algorithms: list(u16 be),
         },
     }
@@ -1795,8 +2025,11 @@ layout! {
     /// CompressedCertificate from RFC 8879 section 4. Decompression and
     /// verification of the declared decompressed size are engine work.
     pub struct CompressedCertificate else Error {
+        /// Numeric identifier of the algorithm in use.
         algorithm: u16 be,
+        /// Length of the certificate message after decompression, in bytes.
         uncompressed_length: Uint24,
+        /// Span of the compressed certificate message.
         compressed: bytes(Uint24) where { !compressed.is_empty(), else Error::Length },
     }
 }
@@ -1805,19 +2038,25 @@ layout! {
     /// record_size_limit data, RFC 8449 section 4. Values above 16385
     /// are reserved for future versions and are retained by the codec.
     pub struct RecordSizeLimit else Error {
+        /// Maximum protected record plaintext size in bytes.
         limit: u16 be where (64..=65535, else Error::Value),
     }
 }
 
 layout! {
     /// PSK and RSA PSK ServerKeyExchange, RFC 4279 section 2.
-    pub struct ServerPskKeyExchange { identity_hint: bytes(u16 be), }
+    pub struct ServerPskKeyExchange {
+        /// Span of the pre-shared key identity hint.
+        identity_hint: bytes(u16 be),
+    }
 }
 
 layout! {
     /// DHE PSK ServerKeyExchange, RFC 4279 section 3.
     pub struct ServerDhePskKeyExchange else Error {
+        /// Span of the pre-shared key identity hint.
         identity_hint: bytes(u16 be),
+        /// Public key exchange parameters.
         parameters: ServerDhParameters,
     }
 }
@@ -1825,20 +2064,27 @@ layout! {
 layout! {
     /// ECDHE PSK ServerKeyExchange, RFC 5489 section 2.
     pub struct ServerEcdhePskKeyExchange else Error {
+        /// Span of the pre-shared key identity hint.
         identity_hint: bytes(u16 be),
+        /// Public key exchange parameters.
         parameters: ServerEcdhParameters,
     }
 }
 
 layout! {
     /// PSK ClientKeyExchange, RFC 4279 section 2.
-    pub struct ClientPskKeyExchange { identity: bytes(u16 be), }
+    pub struct ClientPskKeyExchange {
+        /// Pre-shared key identity from the wire.
+        identity: bytes(u16 be),
+    }
 }
 
 layout! {
     /// DHE PSK ClientKeyExchange, RFC 4279 section 3.
     pub struct ClientDhePskKeyExchange else Error {
+        /// Pre-shared key identity from the wire.
         identity: bytes(u16 be),
+        /// Span of the peer's encoded public key.
         public_key: bytes(u16 be) where { !public_key.is_empty(), else Error::Length },
     }
 }
@@ -1846,7 +2092,9 @@ layout! {
 layout! {
     /// RSA PSK ClientKeyExchange, RFC 4279 section 4.
     pub struct ClientRsaPskKeyExchange {
+        /// Pre-shared key identity from the wire.
         identity: bytes(u16 be),
+        /// Span of the encrypted premaster secret.
         encrypted_premaster_secret: bytes(u16 be),
     }
 }
@@ -1854,7 +2102,9 @@ layout! {
 layout! {
     /// ECDHE PSK ClientKeyExchange, RFC 5489 section 2.
     pub struct ClientEcdhePskKeyExchange else Error {
+        /// Pre-shared key identity from the wire.
         identity: bytes(u16 be),
+        /// Span of the peer's encoded public key.
         public_key: bytes(u8) where { !public_key.is_empty(), else Error::Length },
     }
 }
@@ -1863,7 +2113,9 @@ layout! {
     /// One status_request_v2 method, RFC 6961 section 2.2. The request
     /// for the defined OCSP methods is decoded with OcspRequest.
     pub struct StatusRequestItem {
+        /// Requested certificate status format.
         status_type: u8,
+        /// Opaque request body for the indicated status type.
         request: bytes(u16 be),
     }
 }
@@ -1871,7 +2123,9 @@ layout! {
 layout! {
     /// Client status_request_v2 data, in descending preference order.
     pub struct StatusRequests else Error {
+        /// Declared byte length of the following data.
         length: u16 be where (1..=65535, else Error::Length) covers {
+            /// Certificate status requests in wire order.
             requests: list(StatusRequestItem),
         },
     }
@@ -1880,8 +2134,11 @@ layout! {
 layout! {
     /// One certificate URL and hash, RFC 6066 section 5.
     pub struct UrlAndHash else Error {
+        /// Span of the URL for the certificate or certificate chain.
         url: bytes(u16 be) where { !url.is_empty(), else Error::Length },
+        /// Fixed padding byte from the wire.
         padding: u8 where (1, else Error::Value),
+        /// SHA-1 hash of the referenced certificate or chain.
         sha1_hash: [u8; 20],
     }
 }
@@ -1889,8 +2146,11 @@ layout! {
 layout! {
     /// CertificateURL, RFC 6066 section 5. A PkiPath uses a single URL.
     pub struct CertificateUrl else Error {
+        /// Whether the URLs identify individual certificates or a packed chain.
         chain_type: u8 where (0 | 1, else Error::Value),
+        /// Declared byte length of the following data.
         length: u16 be where (1..=65535, else Error::Length) covers {
+            /// Certificate or chain locations in wire order.
             urls: list(UrlAndHash)
                 where { chain_type == 0 || urls.count == 1, else Error::Count },
         },
@@ -1901,11 +2161,16 @@ layout! {
     /// Certificate entry delegated_credential data, RFC 9345 section 4.
     /// Signature and certificate validity checks belong to the engine.
     pub struct DelegatedCredential else Error {
+        /// Credential validity time in seconds relative to the certificate's start.
         valid_time: u32 be,
+        /// Expected signature scheme for the delegated credential's use.
         certificate_verify_algorithm: u16 be,
+        /// Span of the encoded delegated public key.
         subject_public_key_info: bytes(Uint24)
             where { !subject_public_key_info.is_empty(), else Error::Length },
+        /// Numeric identifier of the algorithm in use.
         algorithm: u16 be,
+        /// Span of the signature bytes.
         signature: bytes(u16 be) where { !signature.is_empty(), else Error::Length },
     }
 }
@@ -1913,10 +2178,15 @@ layout! {
 layout! {
     /// The outer encrypted_client_hello data, RFC 9849 section 5.
     pub struct EchOuter else Error {
+        /// Key derivation function identifier for the selected cipher suite.
         kdf_id: u16 be,
+        /// Authenticated encryption algorithm identifier.
         aead_id: u16 be,
+        /// Identifier of the server encryption configuration.
         config_id: u8,
+        /// Span of the encapsulated key from the client.
         encapsulated_key: bytes(u16 be),
+        /// Span of the encrypted client hello payload.
         payload: bytes(u16 be) where { !payload.is_empty(), else Error::Length },
     }
 }
@@ -1924,21 +2194,28 @@ layout! {
 layout! {
     /// Client encrypted_client_hello data. The inner form is empty.
     pub enum EncryptedClientHello: u8 else Error {
+        /// Outer client hello carrying an encrypted inner message.
         Outer(EchOuter) = 0,
+        /// Marker sent within the encrypted inner client hello.
         Inner(EmptyExtension) = 1,
     }
 }
 
 layout! {
     /// HelloRetryRequest ECH acceptance confirmation, RFC 9849 section 5.
-    pub struct EchConfirmation { confirmation: [u8; 8], }
+    pub struct EchConfirmation {
+        /// Confirmation bytes returned by the server.
+        confirmation: [u8; 8],
+    }
 }
 
 layout! {
     /// One ECH configuration, RFC 9849 section 4. Configuration versions
     /// determine the interpretation of their contents.
     pub struct EchConfig {
+        /// Version of the encrypted client hello configuration format.
         version: u16 be,
+        /// Span of the version-specific encryption configuration.
         contents: bytes(u16 be),
     }
 }
@@ -1946,7 +2223,9 @@ layout! {
 layout! {
     /// ECH retry configurations carried in EncryptedExtensions.
     pub struct EchRetryConfigs else Error {
+        /// Declared byte length of the following data.
         length: u16 be where (1..=65535, else Error::Length) covers {
+            /// Server encryption configurations in wire order.
             configs: list(EchConfig),
         },
     }
@@ -1955,8 +2234,10 @@ layout! {
 layout! {
     /// ech_outer_extensions data in an encoded ClientHelloInner.
     pub struct EchOuterExtensions else Error {
+        /// Declared byte length of the following data.
         length: u8 where (2..=254, else Error::Length)
             where { length.is_multiple_of(2), else Error::Length } covers {
+            /// Extension types copied from the outer client hello.
             types: list(u16 be),
         },
     }
@@ -1965,12 +2246,16 @@ layout! {
 layout! {
     /// A response in an OCSP multi list may be empty for a certificate
     /// without a response, RFC 6961 section 2.2.
-    pub struct OptionalOcspResponse else Error { response: bytes(Uint24), }
+    pub struct OptionalOcspResponse else Error {
+        /// Span of the encoded OCSP response.
+        response: bytes(Uint24),
+    }
 }
 
 layout! {
     /// The OCSP multi CertificateStatus body after its status type.
     pub struct MultipleOcspResponses else Error {
+        /// Per-certificate OCSP responses in wire order.
         responses: List24<OptionalOcspResponse>
             where { !responses.span.is_empty(), else Error::Length },
     }
@@ -1979,7 +2264,9 @@ layout! {
 layout! {
     /// One supplemental_data item, RFC 4680 section 2.
     pub struct SupplementalDataEntry else Error {
+        /// Numeric identifier of the supplemental data format.
         data_type: u16 be,
+        /// Span of the opaque wire data.
         data: bytes(u16 be),
     }
 }
@@ -1987,6 +2274,7 @@ layout! {
 layout! {
     /// SupplementalData, RFC 4680 section 2.
     pub struct SupplementalData else Error {
+        /// Supplemental data records in wire order.
         entries: List24<SupplementalDataEntry>
             where { !entries.span.is_empty(), else Error::Length },
     }
@@ -2001,7 +2289,7 @@ mod tests {
 
     #[test]
     fn byte_parsers_stay_stopped() {
-        fn stopped<P: super::Parse + super::Bytewise>(mut parser: P, first: u8, later: u8) {
+        fn stopped<P: Parse + Bytewise>(mut parser: P, first: u8, later: u8) {
             parser.byte(first);
             assert!(parser.full());
             assert!(parser.next().is_some());
@@ -2011,11 +2299,11 @@ mod tests {
         }
         for first in 0..=u8::MAX {
             for later in 0..=u8::MAX {
-                stopped(super::ChangeCipherSpec::parser(), first, later);
-                stopped(super::KeyUpdate::parser(), first, later);
-                stopped(super::MaxFragmentLength::parser(), first, later);
-                stopped(super::HeartbeatMode::parser(), first, later);
-                stopped(super::PaddingByte::parser(), first, later);
+                stopped(ChangeCipherSpec::parser(), first, later);
+                stopped(KeyUpdate::parser(), first, later);
+                stopped(MaxFragmentLength::parser(), first, later);
+                stopped(HeartbeatMode::parser(), first, later);
+                stopped(PaddingByte::parser(), first, later);
             }
         }
     }
@@ -2097,10 +2385,7 @@ mod tests {
         if room == 0 {
             return Err(Error::Length);
         }
-        Ok(emit_in(
-            L::emitter(value, bytes).map_err(|error| Into::into(error))?,
-            room,
-        ))
+        Ok(emit_in(L::emitter(value, bytes).map_err(Into::into)?, room))
     }
 
     fn fields<'wire, L: Layout<'wire>>(value: &L::Value, bytes: &[u8]) -> Vec<(Vec<Name>, Kept)> {
@@ -2262,10 +2547,7 @@ mod tests {
         leaves_next_message::<HandshakeHeader>(&wire)
     }
 
-    fn error_leaves_source<'wire, L: Layout<'wire>>(
-        malformed: &[u8],
-        valid: &[u8],
-    ) -> Result<(), Error>
+    fn error_leaves_source<'wire, L: Layout<'wire>>(malformed: &[u8], valid: &[u8])
     where
         L::Error: Into<Error>,
     {
@@ -2282,7 +2564,6 @@ mod tests {
         parser.step(Time(7), &mut next);
         assert!(next.is_empty());
         assert!(matches!(parser.next(), Some(Ok(Fed::Last(_)))));
-        Ok(())
     }
 
     #[test]
@@ -2301,9 +2582,10 @@ mod tests {
             &entry,
             7,
         )?;
-        error_leaves_source::<Extensions>(&duplicate, &valid)?;
+        error_leaves_source::<Extensions>(&duplicate, &valid);
         let valid = write::<List24<CertificateEntry12>>(&List::EMPTY, &[], 7)?;
-        error_leaves_source::<List24<CertificateEntry12>>(&[0, 0, 1, 0], &valid)
+        error_leaves_source::<List24<CertificateEntry12>>(&[0, 0, 1, 0], &valid);
+        Ok(())
     }
 
     #[test]
@@ -2355,7 +2637,7 @@ mod tests {
                 end: 16385,
             },
         };
-        assert!(PlaintextRecord::emitter(&record, &[0; 16385]).is_err());
+        assert!(PlaintextRecord::emitter(&record, &vec![0; 16_385]).is_err());
         for kind in [0, 19, 25, 255] {
             assert!(
                 RecordHeader::emitter(
@@ -2434,7 +2716,7 @@ mod tests {
             let wire = handshake(kind, &[])?;
             let (tail, _) =
                 tls_parser::parse_tls_message_handshake(&wire).map_err(|_| Error::Value)?;
-            assert!(tail.is_empty());
+            assert_eq!(tail, []);
         }
         Ok(())
     }
@@ -2469,10 +2751,12 @@ mod tests {
             .leaves
             .iter()
             .filter_map(|leaf| match (leaf.path.last(), &leaf.value) {
-                (Some(Name::Is("kind")), Kept::Number(kind)) => Some(*kind as u16),
+                (Some(Name::Is("kind")), Kept::Number(kind)) => {
+                    Some(u16::try_from(*kind).map_err(|_| Error::Value))
+                }
                 _ => None,
             })
-            .collect();
+            .collect::<Result<_, _>>()?;
         assert_eq!(shown, kinds);
         Ok(())
     }
@@ -2489,7 +2773,10 @@ mod tests {
                 Extensions::emitter(&value, &duplicate),
                 Err(Error::DuplicateExtension)
             ));
-            let mut bytes = (duplicate.len() as u16).to_be_bytes().to_vec();
+            let mut bytes = u16::try_from(duplicate.len())
+                .map_err(|_| Error::Length)?
+                .to_be_bytes()
+                .to_vec();
             bytes.extend(duplicate);
             for cut in 0..=bytes.len() {
                 assert_eq!(
@@ -2519,9 +2806,9 @@ mod tests {
 
     #[test]
     fn hellos_roundtrip_with_optional_and_required_extensions() -> Result<(), Error> {
-        for session_length in [0, 1, 32] {
+        for session_length in [0_u8, 1, 32] {
             let mut source = Vec::new();
-            let session_id = put(&mut source, &vec![0x59; session_length]);
+            let session_id = put(&mut source, &vec![0x59; usize::from(session_length)]);
             let ciphers = put(&mut source, &[0x13, 1, 0x13, 2, 0xaa, 0xaa]);
             let compression = put(&mut source, &[0]);
             let extension_data = extensions()?;
@@ -2533,44 +2820,13 @@ mod tests {
             let block_span = put(&mut source, &block);
             let common = ClientHello12 {
                 version: 0x0303,
-                random: [session_length as u8; 32],
+                random: [session_length; 32],
                 session_id,
                 cipher_suites: List::new(ciphers, 3),
                 compression_methods: List::new(compression, 1),
                 extensions: List::new(block_span, 1),
             };
-            for value in [
-                common,
-                ClientHello12 {
-                    extensions: List::EMPTY,
-                    ..common
-                },
-            ] {
-                let (bytes, parsed) = check::<ClientHello12, _, _>(value, &source)?;
-                let wire = handshake(1, &bytes)?;
-                let (_, other) =
-                    tls_parser::parse_tls_message_handshake(&wire).map_err(|_| Error::Value)?;
-                let tls_parser::TlsMessage::Handshake(
-                    tls_parser::TlsMessageHandshake::ClientHello(other),
-                ) = other
-                else {
-                    return Err(Error::Value);
-                };
-                assert_eq!(parsed.version, other.version.0);
-                assert_eq!(parsed.random.as_slice(), other.random);
-                assert_eq!(
-                    parsed.session_id.len(),
-                    other.session_id.map_or(0, |id| id.len())
-                );
-                let own: Vec<_> = parsed.cipher_suites.items(&bytes).collect();
-                let theirs: Vec<_> = other.ciphers.iter().map(|suite| suite.0).collect();
-                assert_eq!(own, theirs);
-                assert_eq!(
-                    number(&bytes[35 + session_length..37 + session_length])?,
-                    own.len() * 2
-                );
-                assert_eq!(usize::from(bytes[34]), parsed.session_id.len());
-            }
+            agree_client_hello12(common, &source, usize::from(session_length))?;
             let hello = ClientHello13 {
                 legacy_version: 0x0303,
                 random: common.random,
@@ -2581,35 +2837,7 @@ mod tests {
                 extensions: extension_value,
             };
             check::<ClientHello13, _, _>(hello, &source)?;
-            let server12 = ServerHello12 {
-                version: 0x0303,
-                random: common.random,
-                session_id,
-                cipher_suite: 0xc02f,
-                compression_method: 0,
-                extensions: List::new(block_span, 1),
-            };
-            for server in [
-                server12,
-                ServerHello12 {
-                    extensions: List::EMPTY,
-                    ..server12
-                },
-            ] {
-                let (bytes, own) = check::<ServerHello12, _, _>(server, &source)?;
-                let wire = handshake(2, &bytes)?;
-                let (_, other) =
-                    tls_parser::parse_tls_message_handshake(&wire).map_err(|_| Error::Value)?;
-                let tls_parser::TlsMessage::Handshake(
-                    tls_parser::TlsMessageHandshake::ServerHello(other),
-                ) = other
-                else {
-                    return Err(Error::Value);
-                };
-                assert_eq!(own.cipher_suite, other.cipher.0);
-                assert_eq!(own.random.as_slice(), other.random);
-                assert_eq!(own.compression_method, other.compression.0);
-            }
+            agree_server_hello12(common.random, session_id, block_span, &source)?;
             check::<ServerHello13, _, _>(
                 ServerHello13 {
                     legacy_version: 0x0303,
@@ -2621,6 +2849,84 @@ mod tests {
                 },
                 &source,
             )?;
+        }
+        Ok(())
+    }
+
+    fn agree_client_hello12(
+        common: ClientHello12,
+        source: &[u8],
+        session_length: usize,
+    ) -> Result<(), Error> {
+        for value in [
+            common,
+            ClientHello12 {
+                extensions: List::EMPTY,
+                ..common
+            },
+        ] {
+            let (bytes, parsed) = check::<ClientHello12, _, _>(value, source)?;
+            let wire = handshake(1, &bytes)?;
+            let (_, other) =
+                tls_parser::parse_tls_message_handshake(&wire).map_err(|_| Error::Value)?;
+            let tls_parser::TlsMessage::Handshake(tls_parser::TlsMessageHandshake::ClientHello(
+                other,
+            )) = other
+            else {
+                return Err(Error::Value);
+            };
+            assert_eq!(parsed.version, other.version.0);
+            assert_eq!(parsed.random.as_slice(), other.random);
+            assert_eq!(
+                parsed.session_id.len(),
+                other.session_id.map_or(0, <[u8]>::len)
+            );
+            let own: Vec<_> = parsed.cipher_suites.items(&bytes).collect();
+            let theirs: Vec<_> = other.ciphers.iter().map(|suite| suite.0).collect();
+            assert_eq!(own, theirs);
+            assert_eq!(
+                number(&bytes[35 + session_length..37 + session_length])?,
+                own.len() * 2
+            );
+            assert_eq!(usize::from(bytes[34]), parsed.session_id.len());
+        }
+        Ok(())
+    }
+
+    fn agree_server_hello12(
+        random: [u8; 32],
+        session_id: Span,
+        block_span: Span,
+        source: &[u8],
+    ) -> Result<(), Error> {
+        let server12 = ServerHello12 {
+            version: 0x0303,
+            random,
+            session_id,
+            cipher_suite: 0xc02f,
+            compression_method: 0,
+            extensions: List::new(block_span, 1),
+        };
+        for server in [
+            server12,
+            ServerHello12 {
+                extensions: List::EMPTY,
+                ..server12
+            },
+        ] {
+            let (bytes, own) = check::<ServerHello12, _, _>(server, source)?;
+            let wire = handshake(2, &bytes)?;
+            let (_, other) =
+                tls_parser::parse_tls_message_handshake(&wire).map_err(|_| Error::Value)?;
+            let tls_parser::TlsMessage::Handshake(tls_parser::TlsMessageHandshake::ServerHello(
+                other,
+            )) = other
+            else {
+                return Err(Error::Value);
+            };
+            assert_eq!(own.cipher_suite, other.cipher.0);
+            assert_eq!(own.random.as_slice(), other.random);
+            assert_eq!(own.compression_method, other.compression.0);
         }
         Ok(())
     }
@@ -2747,7 +3053,7 @@ mod tests {
     }
 
     #[test]
-    fn signatures_finished_hashes_tickets_and_updates_roundtrip() -> Result<(), Error> {
+    fn signatures_finished_hashes_and_tickets_roundtrip() -> Result<(), Error> {
         for length in [1, 12, 32, 48, 64] {
             let source = vec![0x6b; length];
             let bytes_span = span(&source);
@@ -2782,7 +3088,7 @@ mod tests {
                 &source,
             )?;
             let ticket = NewSessionTicket13 {
-                lifetime: 604800,
+                lifetime: 604_800,
                 age_add: u32::MAX,
                 nonce: bytes_span,
                 ticket: bytes_span,
@@ -2792,7 +3098,7 @@ mod tests {
             assert!(
                 NewSessionTicket13::emitter(
                     &NewSessionTicket13 {
-                        lifetime: 604801,
+                        lifetime: 604_801,
                         ..ticket
                     },
                     &source
@@ -2810,6 +3116,11 @@ mod tests {
                 .is_err()
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn key_updates_roundtrip() -> Result<(), Error> {
         for request_update in [0, 1] {
             let (body, own) = check::<KeyUpdate, _, _>(KeyUpdate { request_update }, &[])?;
             let wire = handshake(24, &body)?;
@@ -2841,7 +3152,7 @@ mod tests {
             };
             let (bytes, own) = check::<ServerDhParameters, _, _>(dh, &source)?;
             let (tail, other) = tls_parser::parse_dh_params(&bytes).map_err(|_| Error::Value)?;
-            assert!(tail.is_empty());
+            assert_eq!(tail, []);
             assert_eq!(own.prime.of(&bytes), Some(other.dh_p));
             assert_eq!(own.generator.of(&bytes), Some(other.dh_g));
             assert_eq!(own.public_key.of(&bytes), Some(other.dh_ys));
@@ -2888,48 +3199,7 @@ mod tests {
                 ClientEcdhKeyExchange { public_key: data },
                 &source,
             )?;
-            check::<ServerPskKeyExchange, _, _>(
-                ServerPskKeyExchange {
-                    identity_hint: data,
-                },
-                &source,
-            )?;
-            check::<ServerDhePskKeyExchange, _, _>(
-                ServerDhePskKeyExchange {
-                    identity_hint: data,
-                    parameters: dh,
-                },
-                &source,
-            )?;
-            check::<ServerEcdhePskKeyExchange, _, _>(
-                ServerEcdhePskKeyExchange {
-                    identity_hint: data,
-                    parameters: ecdh,
-                },
-                &source,
-            )?;
-            check::<ClientPskKeyExchange, _, _>(ClientPskKeyExchange { identity: data }, &source)?;
-            check::<ClientDhePskKeyExchange, _, _>(
-                ClientDhePskKeyExchange {
-                    identity: data,
-                    public_key: data,
-                },
-                &source,
-            )?;
-            check::<ClientRsaPskKeyExchange, _, _>(
-                ClientRsaPskKeyExchange {
-                    identity: data,
-                    encrypted_premaster_secret: data,
-                },
-                &source,
-            )?;
-            check::<ClientEcdhePskKeyExchange, _, _>(
-                ClientEcdhePskKeyExchange {
-                    identity: data,
-                    public_key: data,
-                },
-                &source,
-            )?;
+            check_psk_key_exchange(dh, ecdh, data, &source)?;
         }
         assert!(one::<ServerDhParameters>(&[0, 0]).is_err());
         assert!(one::<ClientDhKeyExchange>(&[0, 0]).is_err());
@@ -2937,6 +3207,57 @@ mod tests {
         for curve_type in [0, 1, 2, 4, 255] {
             assert!(one::<ServerEcdhParameters>(&[curve_type, 0, 29, 1, 4]).is_err());
         }
+        Ok(())
+    }
+
+    fn check_psk_key_exchange(
+        dh: ServerDhParameters,
+        ecdh: ServerEcdhParameters,
+        data: Span,
+        source: &[u8],
+    ) -> Result<(), Error> {
+        check::<ServerPskKeyExchange, _, _>(
+            ServerPskKeyExchange {
+                identity_hint: data,
+            },
+            source,
+        )?;
+        check::<ServerDhePskKeyExchange, _, _>(
+            ServerDhePskKeyExchange {
+                identity_hint: data,
+                parameters: dh,
+            },
+            source,
+        )?;
+        check::<ServerEcdhePskKeyExchange, _, _>(
+            ServerEcdhePskKeyExchange {
+                identity_hint: data,
+                parameters: ecdh,
+            },
+            source,
+        )?;
+        check::<ClientPskKeyExchange, _, _>(ClientPskKeyExchange { identity: data }, source)?;
+        check::<ClientDhePskKeyExchange, _, _>(
+            ClientDhePskKeyExchange {
+                identity: data,
+                public_key: data,
+            },
+            source,
+        )?;
+        check::<ClientRsaPskKeyExchange, _, _>(
+            ClientRsaPskKeyExchange {
+                identity: data,
+                encrypted_premaster_secret: data,
+            },
+            source,
+        )?;
+        check::<ClientEcdhePskKeyExchange, _, _>(
+            ClientEcdhePskKeyExchange {
+                identity: data,
+                public_key: data,
+            },
+            source,
+        )?;
         Ok(())
     }
 
@@ -2962,7 +3283,7 @@ mod tests {
             let (bytes, own) = check::<CertificateRequest12, _, _>(request, &source)?;
             let (tail, independent) = tls_parser::parse_tls_handshake_certificaterequest(&bytes)
                 .map_err(|_| Error::Value)?;
-            assert!(tail.is_empty());
+            assert_eq!(tail, []);
             assert_eq!(
                 own.certificate_types.span.of(&bytes),
                 Some(independent.cert_types.as_slice())
@@ -3008,7 +3329,7 @@ mod tests {
         use tls_parser::TlsExtension as Other;
         let wire = extension(kind, body)?;
         let (tail, other) = tls_parser::parse_tls_extension(&wire).map_err(|_| Error::Value)?;
-        assert!(tail.is_empty());
+        assert_eq!(tail, []);
         match &other {
             Other::Grease(tag, data) | Other::Unknown(tls_parser::TlsExtensionType(tag), data) => {
                 assert_eq!(*tag, kind);
@@ -3033,7 +3354,7 @@ mod tests {
                 assert_eq!(names_here, names);
             }
             Other::MaxFragmentLength(code) => {
-                assert_eq!(one::<MaxFragmentLength>(body)?.code, code)
+                assert_eq!(one::<MaxFragmentLength>(body)?.code, code);
             }
             Other::StatusRequest(Some((status, request))) => {
                 let own = one::<StatusRequest>(body)?;
@@ -3068,12 +3389,24 @@ mod tests {
             }
             Other::RecordSizeLimit(limit) => assert_eq!(one::<RecordSizeLimit>(body)?.limit, limit),
             Other::Heartbeat(mode) => assert_eq!(one::<HeartbeatMode>(body)?.mode, mode),
+            remaining => agree_other_extension(remaining, body)?,
+        }
+        Ok(())
+    }
+
+    fn agree_other_extension(
+        other: tls_parser::TlsExtension<'_>,
+        body: &[u8],
+    ) -> Result<(), Error> {
+        use tls_parser::TlsExtension as Other;
+
+        match other {
             Other::SessionTicket(ticket) => {
-                assert_eq!(one::<SessionTicket>(body)?.ticket.of(body), Some(ticket))
+                assert_eq!(one::<SessionTicket>(body)?.ticket.of(body), Some(ticket));
             }
             Other::KeyShare(data) | Other::PreSharedKey(data) => assert_eq!(data, body),
             Other::EarlyData(Some(limit)) => {
-                assert_eq!(one::<EarlyDataLimit>(body)?.max_early_data_size, limit)
+                assert_eq!(one::<EarlyDataLimit>(body)?.max_early_data_size, limit);
             }
             Other::SupportedVersions(versions) if body.len() == 2 => {
                 let own = one::<SelectedVersion>(body)?;
@@ -3102,7 +3435,7 @@ mod tests {
                 );
             }
             Other::Padding(data) => {
-                assert_eq!(one::<Padding>(body)?.zeros.span.of(body), Some(data))
+                assert_eq!(one::<Padding>(body)?.zeros.span.of(body), Some(data));
             }
             Other::EncryptThenMac
             | Other::ExtendedMasterSecret
@@ -3110,7 +3443,7 @@ mod tests {
             | Other::EarlyData(None)
             | Other::StatusRequest(None)
             | Other::SignedCertificateTimestamp(None) => {
-                assert!(body.is_empty());
+                assert_eq!(body, []);
             }
             _ => {}
         }
@@ -3118,9 +3451,9 @@ mod tests {
     }
 
     #[test]
-    fn hello_extension_bodies_roundtrip_and_agree_independently() -> Result<(), Error> {
-        for length in [1, 7, 17] {
-            let mut source = vec![b'a'; length];
+    fn name_ticket_and_cookie_extensions_roundtrip() -> Result<(), Error> {
+        for length in [1_u8, 7, 17] {
+            let mut source = vec![b'a'; usize::from(length)];
             let name = span(&source);
             let host = ServerName::HostName(HostName { name });
             check::<HostName, _, _>(HostName { name }, &source)?;
@@ -3168,11 +3501,16 @@ mod tests {
             check::<Cookie, _, _>(Cookie { cookie: name }, &source)?;
             check::<SelectedCertificateType, _, _>(
                 SelectedCertificateType {
-                    certificate_type: length as u8,
+                    certificate_type: length,
                 },
                 &[],
             )?;
         }
+        Ok(())
+    }
+
+    #[test]
+    fn algorithm_format_and_limit_extensions_roundtrip() -> Result<(), Error> {
         let raw = [0, 23, 0, 29, 0xaa, 0xaa];
         let (body, _) = check::<Algorithms, _, _>(
             Algorithms {
@@ -3221,7 +3559,7 @@ mod tests {
     }
 
     #[test]
-    fn version_key_share_and_psk_vectors_keep_their_pairing() -> Result<(), Error> {
+    fn version_mode_and_key_share_vectors_roundtrip() -> Result<(), Error> {
         for count in [1, 2, 3] {
             let mut source = vec![3, 4, 3, 3, 0x7a, 0x7a];
             let versions = Span {
@@ -3272,6 +3610,15 @@ mod tests {
                 &[],
             )?;
             check::<RetryKeyShare, _, _>(RetryKeyShare { selected_group: 29 }, &[])?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn psk_vectors_keep_their_pairing() -> Result<(), Error> {
+        for count in [1, 2, 3] {
+            let mut source = vec![4; 32];
+            let data = span(&source);
             let identity = PskIdentity {
                 identity: data,
                 obfuscated_ticket_age: u32::MAX,
@@ -3304,13 +3651,13 @@ mod tests {
             );
             check::<SelectedPsk, _, _>(
                 SelectedPsk {
-                    identity: (count - 1) as u16,
+                    identity: u16::try_from(count - 1).map_err(|_| Error::Length)?,
                 },
                 &[],
             )?;
             let (body, _) = check::<EarlyDataLimit, _, _>(
                 EarlyDataLimit {
-                    max_early_data_size: count as u32 * 1024,
+                    max_early_data_size: u32::try_from(count).map_err(|_| Error::Length)? * 1024,
                 },
                 &[],
             )?;
@@ -3320,7 +3667,7 @@ mod tests {
     }
 
     #[test]
-    fn certificate_extension_lists_preserve_names_filters_and_status() -> Result<(), Error> {
+    fn certificate_extension_lists_preserve_names_and_filters() -> Result<(), Error> {
         for count in [1, 2, 3] {
             let mut source = vec![0x30, 0];
             let data = span(&source);
@@ -3335,11 +3682,12 @@ mod tests {
             )?;
             prefixed(&body, 2)?;
             agree_extension(47, &body)?;
+            let hash_byte = u8::try_from(count).map_err(|_| Error::Length)?;
             for authority in [
                 TrustedAuthority::PreAgreed(EmptyExtension { empty: [] }),
-                TrustedAuthority::KeyHash([count as u8; 20]),
+                TrustedAuthority::KeyHash([hash_byte; 20]),
                 TrustedAuthority::Name(name),
-                TrustedAuthority::CertificateHash([count as u8; 20]),
+                TrustedAuthority::CertificateHash([hash_byte; 20]),
             ] {
                 check::<TrustedAuthority, _, _>(authority, &source)?;
                 let raw = list::<TrustedAuthority>(&vec![authority; count], &source)?;
@@ -3382,6 +3730,15 @@ mod tests {
                 .map(|filter| (Some(filter.cert_ext_oid), Some(filter.cert_ext_val)))
                 .collect();
             assert_eq!(ours, theirs);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn status_extensions_preserve_requests_and_responses() -> Result<(), Error> {
+        for count in [1, 2, 3] {
+            let mut source = vec![0x30, 0];
+            let data = span(&source);
             let responder = ResponderId { id: data };
             check::<ResponderId, _, _>(responder, &source)?;
             let raw = list::<ResponderId>(&vec![responder; count], &source)?;
@@ -3443,8 +3800,8 @@ mod tests {
 
     #[test]
     fn timestamp_compression_and_delegation_fields_roundtrip() -> Result<(), Error> {
-        for length in [1, 7, 31] {
-            let mut source = vec![0x53; length];
+        for length in [1_u8, 7, 31] {
+            let mut source = vec![0x53; usize::from(length)];
             let data = span(&source);
             let signed = CertificateVerify {
                 algorithm: 0x0403,
@@ -3452,7 +3809,7 @@ mod tests {
             };
             let timestamp = SignedCertificateTimestamp {
                 version: 0,
-                log_id: [length as u8; 32],
+                log_id: [length; 32],
                 timestamp: u64::MAX,
                 extensions: Span::EMPTY,
                 signed,
@@ -3495,7 +3852,7 @@ mod tests {
             prefixed(&body[5..], 3)?;
             assert_eq!(number(&body[2..5])?, own.uncompressed_length as usize);
             let credential = DelegatedCredential {
-                valid_time: 604800,
+                valid_time: 604_800,
                 certificate_verify_algorithm: 0x0403,
                 subject_public_key_info: data,
                 algorithm: 0x0804,
@@ -3508,14 +3865,14 @@ mod tests {
     }
 
     #[test]
-    fn ech_and_url_bodies_preserve_their_ordered_data() -> Result<(), Error> {
-        for length in [1, 7, 32] {
-            let mut source = vec![0x5c; length];
+    fn ech_bodies_preserve_their_ordered_data() -> Result<(), Error> {
+        for length in [1_u8, 7, 32] {
+            let mut source = vec![0x5c; usize::from(length)];
             let data = span(&source);
             let outer = EchOuter {
                 kdf_id: 1,
                 aead_id: 1,
-                config_id: length as u8,
+                config_id: length,
                 encapsulated_key: data,
                 payload: data,
             };
@@ -3529,7 +3886,7 @@ mod tests {
             )?;
             check::<EchConfirmation, _, _>(
                 EchConfirmation {
-                    confirmation: [length as u8; 8],
+                    confirmation: [length; 8],
                 },
                 &[],
             )?;
@@ -3556,11 +3913,20 @@ mod tests {
             )?;
             prefixed(&body, 1)?;
             agree_extension(0xfd00, &body)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn url_and_supplemental_bodies_preserve_their_ordered_data() -> Result<(), Error> {
+        for length in [1_u8, 7, 32] {
+            let mut source = vec![0x5c; usize::from(length)];
+            let data = span(&source);
             let url = put(&mut source, b"https://example.test/chain");
             let entry = UrlAndHash {
                 url,
                 padding: 1,
-                sha1_hash: [length as u8; 20],
+                sha1_hash: [length; 20],
             };
             check::<UrlAndHash, _, _>(entry, &source)?;
             let raw = list::<UrlAndHash>(&[entry], &source)?;
@@ -3851,13 +4217,12 @@ mod tests {
     }
 
     #[test]
-    fn psk_binders_are_at_least_the_smallest_hash_length() -> Result<(), Error> {
+    fn psk_binders_are_at_least_the_smallest_hash_length() {
         for length in 0u8..=64 {
             let mut bytes = vec![length];
             bytes.extend(vec![0x53; usize::from(length)]);
             assert_eq!(one::<PskBinder>(&bytes).is_ok(), length >= 32);
         }
-        Ok(())
     }
 
     #[test]
