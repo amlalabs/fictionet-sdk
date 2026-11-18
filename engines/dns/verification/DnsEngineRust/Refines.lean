@@ -65,7 +65,7 @@ theorem begin_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
   obtain ⟨j, hfree, hj, hjL, hjout⟩ := free_spec (Pending.Insts.CoreMarkerCopy S A) st.lookups
     h.lookupsOk hlt
   have hjL' : j < L := by scalar_tac
-  obtain ⟨p, hp, hp0, hpr, hps, hpround, hpreq, hpu, hpt, hpv⟩ := begin_spec
+  obtain ⟨p, hp, hp0, hpr, hps, hpround, hpreq, hpu, hpt, hpnp, hpv⟩ := begin_spec
     (st.lookups.rows.val[j.val]'(by rw [array_length]; exact hjL)) l st.now st.config.work_limit
     st.config.udp_receive
   obtain ⟨sl', htake, hok', hc', hls', hlive', hsame⟩ := take_free_spec
@@ -106,7 +106,8 @@ theorem begin_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
               roundNodup := by rw [hpround]; simp
               sentIndex := by rw [hps]; simp
               udpSends := by intro i hi; rw [hpu, hps]; simp [sendsTo, Array.repeat, hi]
-              tcpSends := by intro i hi; rw [hpt, hps]; simp [sendsTo, Array.repeat, hi] }
+              tcpSends := by intro i hi; rw [hpt, hps]; simp [sendsTo, Array.repeat, hi]
+              noPreferred := hpnp }
   · simp only [DnsEngine.beginLookup, List.map_append, List.map_cons, List.map_nil]
     refine List.nodup_append.mpr ⟨h.handles, List.nodup_singleton _, ?_⟩
     intro a ha b hb
