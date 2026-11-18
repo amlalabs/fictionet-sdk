@@ -1171,6 +1171,211 @@ theorem connect_authority_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.v
       show (if (decide (p > b) || decide (h = a)) = true then ok false else _) = _
       simp only [hgt, decide_true, Bool.true_or, ↓reduceIte]
 
+/-! ## scheme, path and the http authority (RFC 3986 sections 3.1 and 3.3, RFC 9113 section 8.3.1) -/
+
+theorem marks_scheme : HttpSemantics.ascii "+-." = [43#u8, 45#u8, 46#u8] := by decide +kernel
+
+theorem ascii_star : HttpSemantics.ascii "*" = [42#u8] := by decide +kernel
+
+/-- The octet test after the first octet of a scheme. -/
+def schemeOctet (c : U8) : Bool :=
+  HttpSemantics.alpha c || HttpSemantics.digit c || (HttpSemantics.ascii "+-.").contains c
+
+theorem scheme_octet_eq (c : U8) :
+    (HttpSemantics.alpha c || HttpSemantics.digit c || decide (c = 43#u8) || decide (c = 45#u8) ||
+      decide (c = 46#u8)) = schemeOctet c := by
+  rw [schemeOctet, marks_scheme]
+  simp [Bool.or_assoc]
+
+/-- RFC 3986 section 3.1: `scheme` is the shared `scheme`. -/
+theorem scheme_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb : b.val ≤ o.val.length) :
+    fictionet_engine_http2.fields.scheme o a b = ok (HttpSemantics.scheme (seg o a.val b.val)) := by
+  unfold fictionet_engine_http2.fields.scheme
+  by_cases hab' : a = b
+  · have hv : a.val = b.val := by rw [hab']
+    simp only [hab', ↓reduceIte]
+    rw [← hv, seg_nil o _ _ le_rfl]; rfl
+  · have hlt : a.val < b.val := by
+      have : a.val ≠ b.val := fun h => hab' (UScalar.eq_of_val_eq h)
+      omega
+    rw [seg_cons o _ _ hlt hb]
+    simp only [hab', ↓reduceIte, sindex_ok o a (by omega), bind_ok, alpha_sem, HttpSemantics.scheme]
+    by_cases ha : HttpSemantics.alpha (o.val[a.val]'(by omega)) = true
+    · obtain ⟨a1, ha1, ha1v⟩ := usize_add a 1#usize (by scalar_tac)
+      have ha1v' : a1.val = a.val + 1 := by rw [ha1v]; simp
+      simp only [ha, ↓reduceIte, ha1, bind_ok, Bool.true_and]
+      have hloop := all_inline_spec o b (fun x => HttpSemantics.alpha x || HttpSemantics.digit x ||
+          decide (x = 43#u8) || decide (x = 45#u8) || decide (x = 46#u8))
+        (fictionet_engine_http2.fields.scheme_loop o b) hb
+        (fun at0 => by
+          rw [fictionet_engine_http2.fields.scheme_loop]
+          simp only [alpha_sem, digit_sem, bind_ok]) _ a1 le_rfl
+      rw [hloop, ha1v']
+      congr 1
+      exact congrArg _ (funext scheme_octet_eq)
+    · simp only [Bool.not_eq_true] at ha
+      simp only [ha, Bool.false_eq_true, ↓reduceIte, Bool.false_and]
+
+/-- RFC 9113 section 8.3.1: `request_path` is the shared `requestPath
+.http2`. -/
+theorem request_path_spec (o : Slice U8) (p0 p1 m0 m1 : Usize) (http : Bool)
+    (hp : p0.val ≤ p1.val) (hp1 : p1.val ≤ o.val.length) (hm : m0.val ≤ m1.val)
+    (hm1 : m1.val ≤ o.val.length) :
+    fictionet_engine_http2.fields.request_path o (p0, p1) (m0, m1) http =
+      ok (HttpSemantics.requestPath .http2 http (seg o m0.val m1.val) (seg o p0.val p1.val)) := by
+  unfold fictionet_engine_http2.fields.request_path
+  show (if p0 = p1 then ok (decide ¬(http = true)) else do
+      let i ← p1 - p0
+      let i1 ← Slice.index_usize o p0
+      if (i = 1#usize) && (i1 = 42#u8)
+      then fictionet_engine_http2.fields.is o m0 m1 fictionet_engine_http2.fields.Word.Options
+      else do
+        let question ← fictionet_engine_http2.fields.find o p0 p1 63#u8
+        if i1 != 47#u8 then ok false
+        else do
+          let b ← fictionet_engine_http2.fields.uri_chars o p0 question
+            fictionet_engine_http2.fields.Class.Path
+          if b then
+            if question = p1 then ok true
+            else do
+              let i2 ← question + 1#usize
+              fictionet_engine_http2.fields.uri_chars o i2 p1 fictionet_engine_http2.fields.Class.Query
+          else ok false) = _
+  unfold HttpSemantics.requestPath
+  by_cases hpe : p0 = p1
+  · have hv : p0.val = p1.val := by rw [hpe]
+    simp only [hpe]
+    rw [← hv, seg_nil o _ _ le_rfl]
+    simp [ascii_star]
+  · have hlt : p0.val < p1.val := by
+      have : p0.val ≠ p1.val := fun h => hpe (UScalar.eq_of_val_eq h)
+      omega
+    obtain ⟨i, hi, hiv⟩ := usize_sub p1 p0 hp
+    have hcons := seg_cons o _ _ hlt hp1
+    simp only [hpe, ↓reduceIte, hi, bind_ok, sindex_ok o p0 (by omega)]
+    by_cases hstar : p1.val - p0.val = 1 ∧ o.val[p0.val]'(by omega) = 42#u8
+    · have hc : (decide (i = 1#usize) && decide (o.val[p0.val]'(by omega) = 42#u8)) = true := by
+        have : i = 1#usize := UScalar.eq_of_val_eq (by rw [hiv, hstar.1]; rfl)
+        simp [this, hstar.2]
+      have hseg : seg o p0.val p1.val = [42#u8] := by
+        rw [hcons, seg_nil o (p0.val + 1) p1.val (by omega), hstar.2]
+      have hs1 : (seg o p0.val p1.val == HttpSemantics.ascii "*") = true := by rw [hseg, ascii_star]; rfl
+      simp only [hc, ↓reduceIte, hs1]
+      rw [is_sem o m0 m1 .Options hm hm1]
+      simp [wordText]
+    · have hc : (decide (i = 1#usize) && decide (o.val[p0.val]'(by omega) = 42#u8)) = false := by
+        have : decide (i = 1#usize) = decide (p1.val - p0.val = 1) := by
+          rw [decide_eq_decide]; constructor
+          · intro h; rw [← hiv, h]; rfl
+          · intro h; exact UScalar.eq_of_val_eq (by rw [hiv, h]; rfl)
+        rw [this]; exact and_false_of _ _ hstar
+      have hnstar : (seg o p0.val p1.val == HttpSemantics.ascii "*") = false := by
+        rw [ascii_star, hcons]
+        simp only [beq_eq_false_iff_ne, ne_eq, List.cons.injEq, not_and]
+        intro h0 h1
+        apply hstar
+        refine ⟨?_, h0⟩
+        have := congrArg List.length h1
+        rw [seg_length o _ _ hp1] at this; simp at this; omega
+      have hne : (seg o p0.val p1.val).isEmpty = false := by rw [hcons]; rfl
+      obtain ⟨q, hq, hfq⟩ := find_spec o p0 p1 63#u8 hp hp1
+      have hfq' := hfq
+      obtain ⟨hpq, hqp, _, hsep⟩ := hfq
+      simp only [hc, Bool.false_eq_true, ↓reduceIte, hnstar, hne, hq, bind_ok, byte63,
+        splitFirst_seg o 63#u8 p1.val hp1 _ p0.val q.val le_rfl hfq', byte47]
+      by_cases h47 : o.val[p0.val]'(by omega) = 47#u8
+      · have hq0 : p0.val < q.val := by
+          by_contra hh
+          have hqe : q.val = p0.val := by omega
+          have := hsep (by omega) (by omega)
+          simp only [hqe] at this
+          rw [this] at h47; revert h47; decide
+        have hhead : (seg o p0.val q.val).head? = some 47#u8 := by
+          rw [seg_cons o _ _ hq0 (by omega), h47]; rfl
+        simp only [h47, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hhead, beq_self_eq_true,
+          Bool.true_and, uri_chars_spec o p0 q .Path hpq (by omega)]
+        have hv3 : ((HttpSemantics.Version.http2 != HttpSemantics.Version.http3) = true) := by decide
+        simp only [hv3, Bool.true_or, Bool.true_and]
+        by_cases hu : HttpSemantics.uriChars (classOf .Path) (seg o p0.val q.val) = true
+        · have hu' : HttpSemantics.uriChars (fun b => HttpSemantics.pchar b || b.val == 47)
+              (seg o p0.val q.val) = true := hu
+          simp only [hu, bind_ok, hu', Bool.true_and]
+          by_cases hqe : q = p1
+          · have hqv : q.val = p1.val := by rw [hqe]
+            simp only [hqe, ↓reduceIte, lt_irrefl, Option.all_none]
+          · have hqlt : q.val < p1.val := by
+              have : q.val ≠ p1.val := fun h => hqe (UScalar.eq_of_val_eq h)
+              omega
+            obtain ⟨q1, hq1, hq1v⟩ := usize_add q 1#usize (by scalar_tac)
+            have hq1v' : q1.val = q.val + 1 := by rw [hq1v]; simp
+            simp only [hqe, ↓reduceIte, hqlt, hq1, bind_ok, Option.all_some,
+              uri_chars_spec o q1 p1 .Query (by omega) hp1, hq1v']
+            rfl
+        · simp only [Bool.not_eq_true] at hu
+          have hu' : HttpSemantics.uriChars (fun b => HttpSemantics.pchar b || b.val == 47)
+              (seg o p0.val q.val) = false := hu
+          simp only [hu, bind_ok, Bool.false_eq_true, ↓reduceIte, hu', Bool.false_and]
+      · have hne47 : (o.val[p0.val]'(by omega) != 47#u8) = true := by simpa using h47
+        have hhead : ((seg o p0.val q.val).head? == some 47#u8) = false := by
+          by_cases hq0 : p0.val < q.val
+          · rw [seg_cons o _ _ hq0 (by omega)]; simp [h47]
+          · rw [seg_nil o _ _ (by omega)]; rfl
+        simp only [hne47, ↓reduceIte, hhead, Bool.false_and]
+
+/-- RFC 9113 section 8.3.1: `http_authority` is the test `requestPseudo`
+makes of an http or https ":authority": no "@" and a nonempty host. -/
+theorem http_authority_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
+    (hb : b.val ≤ o.val.length) (hmax : o.val.length < Usize.max) :
+    fictionet_engine_http2.fields.http_authority o a b =
+      ok (!(seg o a.val b.val).contains (Wire.byte 64) &&
+        (HttpSemantics.hostPort (seg o a.val b.val)).any (fun hp => !hp.1.isEmpty)) := by
+  unfold fictionet_engine_http2.fields.http_authority
+  obtain ⟨t, ht, hft⟩ := find_spec o a b 64#u8 hab hb
+  have hft' := hft
+  obtain ⟨hat, htb, hno, hsep⟩ := hft
+  rw [byte64]
+  simp only [ht, bind_ok]
+  by_cases hte : t = b
+  · have htv : t.val = b.val := by rw [hte]
+    have hnc : (seg o a.val b.val).contains 64#u8 = false := by
+      have := seg_no_sep o a.val t.val b.val 64#u8 hft' hb
+      rw [htv] at this
+      rw [Bool.eq_false_iff]
+      intro hc
+      rw [List.contains_iff_mem] at hc
+      have := this _ hc
+      simp at this
+    simp only [hte, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hnc, Bool.not_false,
+      Bool.true_and]
+    obtain ⟨r, hr, hri⟩ := host_port_spec o a b hab hb hmax
+    rw [hr, bind_ok]
+    generalize HttpSemantics.hostPort (seg o a.val b.val) = q at hri ⊢
+    rcases r with _ | ⟨h, p⟩ <;> rcases q with _ | ⟨hs, ps⟩
+    · rfl
+    · exact (hri : False).elim
+    · exact (hri : False).elim
+    · obtain ⟨hah, _, hhs, _⟩ := hri
+      subst hhs
+      show ok (h != a) = ok (!(seg o a.val h.val).isEmpty)
+      by_cases hha : h = a
+      · have hv : h.val = a.val := by rw [hha]
+        simp only [hha, bne_self_eq_false]
+        rw [seg_nil o _ _ le_rfl]; rfl
+      · have hv : h.val ≠ a.val := fun hh => hha (UScalar.eq_of_val_eq hh)
+        have hne : (seg o a.val h.val).isEmpty = false := by
+          rw [seg_cons o _ _ (by omega) (by omega)]; rfl
+        rw [hne]
+        simp [hha]
+  · have htlt : t.val < b.val := by
+      have : t.val ≠ b.val := fun h => hte (UScalar.eq_of_val_eq h)
+      omega
+    have hc : (seg o a.val b.val).contains 64#u8 = true := by
+      rw [List.contains_iff_mem, seg_split o a.val t.val b.val hat htb, seg_cons o _ _ htlt hb,
+        hsep htlt (by omega)]
+      simp
+    have hne : (t != b) = true := by simpa using hte
+    simp only [hne, ↓reduceIte, hc, Bool.not_true, Bool.false_and]
+
 #print axioms allowed_spec
 #print axioms uri_chars_spec
 #print axioms all_in_spec
@@ -1186,5 +1391,8 @@ theorem connect_authority_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.v
 #print axioms host_port_spec
 #print axioms authority_spec
 #print axioms connect_authority_spec
+#print axioms scheme_spec
+#print axioms request_path_spec
+#print axioms http_authority_spec
 
 end Http2EngineUri
