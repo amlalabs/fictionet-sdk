@@ -133,3 +133,9 @@ package tlsSpec where
 
 -- A client run that sends a KeyUpdate meets LabeledRun.keyUpdateEventOk.
 @[default_target] lean_lib TlsKeyUpdateExample
+
+-- A PSK-only server run that sends a NewSessionTicket meets LabeledRun.newSessionTicketEventOk.
+@[default_target] lean_lib TlsTicketExample
+
+-- RFC 8446 section 4.4.1: the engine transcript is the protocol transcript of its log.
+@[default_target] lean_lib TlsTranscriptHistory
