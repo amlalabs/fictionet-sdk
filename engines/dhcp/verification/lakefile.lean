@@ -174,6 +174,9 @@ counters grow with the number of actions. -/
 client, under the supported domain of decision 1. -/
 @[default_target] lean_lib DhcpClientObligations
 
+/-- A reply type under a request 'op': `Received::new` returns none. -/
+@[default_target] lean_lib DhcpClientMismatch
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
