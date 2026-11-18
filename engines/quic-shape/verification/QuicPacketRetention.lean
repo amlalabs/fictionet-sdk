@@ -238,6 +238,64 @@ theorem retire_spec (s : PacketSpace) (ring : Ring s) (count : FinCount s) :
 
 #print axioms retire_spec
 
+/-- The batched loss walk may skip eight visits only when all eight rows
+are retained, precede the largest ACK, and already carry no flight charge. -/
+theorem settled_loss_group_spec (s : PacketSpace) (position row : Usize) (number : U64)
+    (fits : number.val + 8 ≤ U64.max) (present : position.val ≤ s.len.val)
+    (first : s.sent_outstanding.val.getD row.val false = false) :
+    s.settled_loss_group position number row ⦃ skip => skip = true →
+      number.val + 8 ≤ s.largest_acked.val ∧ position.val + 8 ≤ s.len.val ∧
+      row.val + 8 ≤ 128 ∧ ∀ i, i < 8 → s.sent_outstanding.val.getD (row.val + i) false = false ⦄ := by
+  unfold PacketSpace.settled_loss_group
+  simp only [lift, bind_ok, RECOVERY_GROUP, SENT_SLOTS]
+  step as ⟨firstPast, endEq⟩
+  split
+  · simp
+  · rename_i beforeAck
+    have numbers : number.val + 8 ≤ s.largest_acked.val := by scalar_tac
+    step as ⟨left, leftEq⟩
+    split
+    · simp
+    · rename_i sufficient
+      have count : position.val + 8 ≤ s.len.val := by scalar_tac
+      step as ⟨last, lastEq⟩
+      split
+      · simp
+      · rename_i contiguous
+        have rowFits : row.val + 8 ≤ 128 := by scalar_tac
+        step as ⟨r1, pos1⟩
+        step as ⟨b1, at1⟩
+        step as ⟨r2, pos2⟩
+        step as ⟨b2, at2⟩
+        step as ⟨r3, pos3⟩
+        step as ⟨b3, at3⟩
+        step as ⟨r4, pos4⟩
+        step as ⟨b4, at4⟩
+        step as ⟨r5, pos5⟩
+        step as ⟨b5, at5⟩
+        step as ⟨r6, pos6⟩
+        step as ⟨b6, at6⟩
+        step as ⟨r7, pos7⟩
+        step as ⟨b7, at7⟩
+        split
+        · simp
+        · rename_i noActive
+          simp only [Bool.or_eq_true, not_or] at noActive
+          obtain ⟨⟨⟨⟨⟨⟨z1, z2⟩, z3⟩, z4⟩, z5⟩, z6⟩, z7⟩ := noActive
+          simp only [WP.spec_ok, forall_const]
+          refine ⟨numbers, count, rowFits, fun i hi => ?_⟩
+          interval_cases i
+          · simpa using first
+          · rw [← pos1, getD_read _ _ false _ (by omega) at1]; simp_all
+          · rw [← pos2, getD_read _ _ false _ (by omega) at2]; simp_all
+          · rw [← pos3, getD_read _ _ false _ (by omega) at3]; simp_all
+          · rw [← pos4, getD_read _ _ false _ (by omega) at4]; simp_all
+          · rw [← pos5, getD_read _ _ false _ (by omega) at5]; simp_all
+          · rw [← pos6, getD_read _ _ false _ (by omega) at6]; simp_all
+          · rw [← pos7, getD_read _ _ false _ (by omega) at7]; simp_all
+
+#print axioms settled_loss_group_spec
+
 namespace Witness
 
 open QuicPacketRecovery (Event snapshot)

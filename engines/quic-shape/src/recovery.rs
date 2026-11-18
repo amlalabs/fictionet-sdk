@@ -2,8 +2,8 @@
 
 use crate::stream::send::SendBuffer;
 use crate::{
-    Aead, Connection, PacketSpace, ReceiveError, Received, SENT_SLOTS, STREAMS, SendRefusal,
-    SentStream, Streams, Time,
+    Aead, Connection, PacketSpace, RECOVERY_GROUP, ReceiveError, Received, SENT_SLOTS, STREAMS,
+    SendRefusal, SentStream, Streams, Time,
 };
 
 /// The final verdict observed for a sent packet during one receive call.
@@ -161,6 +161,31 @@ impl SentStatuses {
         None
     }
 
+    fn same_status(&self, space: &PacketSpace, row: usize) -> bool {
+        (self.acknowledged[row] == space.sent_acknowledged[row])
+            & (self.outstanding[row] == space.sent_outstanding[row])
+    }
+
+    /// Compare adjacent status bytes before decoding individual verdicts.
+    /// The scalar path handles changes and the end of each ring span.
+    fn unchanged_group(&self, space: &PacketSpace, position: usize) -> bool {
+        if self.len - position < RECOVERY_GROUP {
+            return false;
+        }
+        let row = (self.head + position) % SENT_SLOTS;
+        if row > SENT_SLOTS - RECOVERY_GROUP {
+            return false;
+        }
+        self.same_status(space, row)
+            & self.same_status(space, row + 1)
+            & self.same_status(space, row + 2)
+            & self.same_status(space, row + 3)
+            & self.same_status(space, row + 4)
+            & self.same_status(space, row + 5)
+            & self.same_status(space, row + 6)
+            & self.same_status(space, row + 7)
+    }
+
     fn event(&self, space: &PacketSpace, position: usize) -> Option<StreamRecovery> {
         let row = (self.head + position) % SENT_SLOTS;
         let verdict = match self.change(space, row) {
@@ -184,6 +209,10 @@ impl SentStatuses {
     fn deliver<R: StreamRecoverySink>(&self, space: &PacketSpace, sink: &mut R) {
         let mut position = 0;
         while position < self.len {
+            if self.unchanged_group(space, position) {
+                position += RECOVERY_GROUP;
+                continue;
+            }
             match self.event(space, position) {
                 Some(event) => sink.stream_recovery(event),
                 None => {}

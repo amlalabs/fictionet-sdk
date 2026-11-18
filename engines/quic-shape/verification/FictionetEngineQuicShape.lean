@@ -7,6 +7,7 @@ public import FictionetEngineQuicShape.Groups.MASK
 public import FictionetEngineQuicShape.Groups.CID
 public import FictionetEngineQuicShape.Groups.RESET_TOKEN
 public import FictionetEngineQuicShape.Groups.SENT_SLOTS
+public import FictionetEngineQuicShape.Groups.RECOVERY_GROUP
 public import FictionetEngineQuicShape.Groups.ACK_RANGES
 public import FictionetEngineQuicShape.Groups.STREAMS
 public import FictionetEngineQuicShape.Groups.CIDS
@@ -44,6 +45,7 @@ public import FictionetEngineQuicShape.Groups.skip_ecn
 public import FictionetEngineQuicShape.Groups.validate_ack_ranges_loop
 public import FictionetEngineQuicShape.Groups.Streams_lose_fin
 public import FictionetEngineQuicShape.Groups.PacketSpace_lost_by
+public import FictionetEngineQuicShape.Groups.PacketSpace_settled_loss_group
 public import FictionetEngineQuicShape.Groups.PacketSpace_note_largest_acked
 public import FictionetEngineQuicShape.Groups.PacketSpace_read_ranges_loop
 public import FictionetEngineQuicShape.Groups.Streams_acknowledge_fin
