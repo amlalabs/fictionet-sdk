@@ -7,7 +7,7 @@ public import JoseJsonWire
 namespace JoseCodec
 
 open Aeneas Aeneas.Std Result Wire fictionet_proto_json fictionet_proto_jose
-open JsonProtoSpec.Runtime (IndexedValue bind_returns index_lookup_value)
+open JsonProtoSpec.Runtime (IndexedValue bind_returns)
 open JoseProtoSpec (Equation HeaderGrammar base64url compact signingInput)
 
 private theorem successful_jws_stages {V : Type} {impl : jwt.VerifyEd25519 V} {capacity : Usize}
@@ -66,18 +66,6 @@ private theorem written_prefix {before after : Slice U8} {n : Usize} {raw : Byte
   change part.val = after.val.slice 0 n.val at view
   refine ⟨part, retrieved, ?_⟩
   simp [view, written, length, List.slice]
-
-private theorem object_from_meaning {capacity : Usize} {source : Slice U8} {limits : Limits}
-    {document : Document capacity} {members}
-    (decoded : fictionet_proto_json.decode capacity source limits = ok (.Ok document))
-    (meaning : IndexedValue source document.index 0#usize (.object members)) :
-    ∃ doc, indexed.object capacity source limits = ok (.Ok doc) := by
-  obtain ⟨_, _, root, read, stored⟩ := translated_json_root decoded
-  cases meaning with
-  | scalar _ scalar => cases scalar
-  | object found kind _ _ _ _ =>
-    have same : root = _ := Option.some.inj (stored.symm.trans (index_lookup_value found))
-    exact (translated_object_acceptance capacity source limits).mpr ⟨document, root, decoded, read, same ▸ kind⟩
 
 /-- The configured JSON layer returns an object whose protected members
 meet the typed Ed25519 rules. -/
@@ -144,15 +132,10 @@ theorem shared_typed_jws_acceptance {V : Type} (impl : jwt.VerifyEd25519 V) (equ
     obtain ⟨exactHeader, prefixRead, headerVal⟩ := written_prefix hLen hBytes
     have sameHeader : exactHeader = header := Slice.ext _ _ headerVal
     subst exactHeader
-    obtain ⟨doc, parsedObject⟩ := object_from_meaning parsed meaning
+    obtain ⟨doc, parsedObject⟩ := translated_object_of_meaning parsed meaning
     obtain ⟨document', members', parsed', meaning', agreement⟩ :=
       snapshot_json_verify_jws impl equation verifier accepted prefixRead parsedObject ascii
-    have sameDocument : document' = document := core.result.Result.Ok.inj (ok_injective (parsed'.symm.trans parsed))
-    subst document'
-    have sameMembers : members' = members := by
-      have equal := meaning'.unique meaning
-      cases equal
-      rfl
+    have sameMembers := decoded_object_members_unique parsed' parsed meaning' meaning
     subst members'
     obtain ⟨final, restore, verified⟩ := agreement.mpr ⟨grammar, by rw [signed, sig]; exact valid⟩
     obtain ⟨again, h, p, _, _, againRun, _, _, _, finalShape⟩ := successful_jws_stages verified
@@ -277,15 +260,9 @@ theorem shared_typed_jwt_acceptance {V : Type} (impl : jwt.VerifyEd25519 V) (equ
       ⟨typed, length⟩
     have read := prefix_of_take length output
     rw [← returned_limits jwsRun] at decoded
-    obtain ⟨doc, parsed⟩ := object_from_meaning decoded meaning
+    obtain ⟨doc, parsed⟩ := translated_object_of_meaning decoded meaning
     obtain ⟨document', members', decoded', meaning', grammar⟩ := snapshot_json_verify_jwt impl jwsRun read parsed
-    have sameDocument : document' = document :=
-      core.result.Result.Ok.inj (ok_injective (decoded'.symm.trans decoded))
-    subst document'
-    have sameMembers : members' = members := by
-      have same := meaning'.unique meaning
-      cases same
-      rfl
+    have sameMembers := decoded_object_members_unique decoded' decoded meaning' meaning
     subst members'
     obtain ⟨spans, final, restore, verified⟩ := grammar.mpr ⟨claims, valid⟩
     obtain ⟨again, _, _, _, sameJws, _, _, finalShape⟩ := successful_jwt_stages verified

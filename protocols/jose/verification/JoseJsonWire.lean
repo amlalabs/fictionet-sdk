@@ -13,6 +13,8 @@ namespace JoseCodec
 open Aeneas Aeneas.Std Result fictionet_proto_json fictionet_proto_jose
 open JsonProtoSpec.Runtime
 open JoseIndexedAgreement (nodeAt isString SiblingChain)
+open Wire (Bytes)
+open JoseProtoSpec (base64url)
 
 /-- JOSE header and JWK checks distinguish string values from all other JSON values. -/
 def headerJsonValue : JsonProtoSpec.Value → JoseProtoSpec.Value
@@ -280,6 +282,120 @@ theorem snapshot_json_jwk {capacity : Usize} {source : Slice U8} {limits : Limit
   obtain ⟨_, rootChildren, grammar⟩ := snapshot_jwk_acceptance_complete parsed raw seed
   rw [snapshot_project_json decoded meaning copied indexed_header_value rootChildren] at grammar
   exact ⟨document, members, decoded, meaning, grammar⟩
+
+/-- A successful JSON object read fixes the index and its full semantic
+member list, including exact decimals and ordered arrays. -/
+theorem decoded_object_members_unique {capacity : Usize} {source : Slice U8} {limits : Limits}
+    {first second : Document capacity} {left right}
+    (firstRead : fictionet_proto_json.decode capacity source limits = ok (.Ok first))
+    (secondRead : fictionet_proto_json.decode capacity source limits = ok (.Ok second))
+    (leftValue : IndexedValue source first.index 0#usize (.object left))
+    (rightValue : IndexedValue source second.index 0#usize (.object right)) : left = right := by
+  have same := core.result.Result.Ok.inj (ok_injective (firstRead.symm.trans secondRead))
+  subst second
+  cases leftValue.unique rightValue
+  rfl
+
+/-- The indexed meaning of a decoded object supplies the translated JOSE snapshot. -/
+theorem translated_object_of_meaning {capacity : Usize} {source : Slice U8} {limits : Limits}
+    {document : Document capacity} {members}
+    (decoded : fictionet_proto_json.decode capacity source limits = ok (.Ok document))
+    (meaning : IndexedValue source document.index 0#usize (.object members)) :
+    ∃ doc, indexed.object capacity source limits = ok (.Ok doc) := by
+  obtain ⟨_, _, root, read, stored⟩ := translated_json_root decoded
+  cases meaning with
+  | scalar _ scalar => cases scalar
+  | object found kind _ _ _ _ =>
+    have same : root = _ := Option.some.inj (stored.symm.trans (index_lookup_value found))
+    exact (translated_object_acceptance capacity source limits).mpr ⟨document, root, decoded, read, same ▸ kind⟩
+
+/-- The translated JWK decoder accepts exactly a shared JSON object with
+the typed OKP fields and returns its specified public key and optional seed. -/
+theorem shared_typed_jwk_acceptance {capacity : Usize} {source : Slice U8} {limits : Limits}
+    {raw : Bytes} {seed : Option Bytes} :
+    (∃ key, jwk.decode_jwk capacity source limits = ok (.Ok key) ∧ key.public.x.val = raw ∧
+      key.d.map Array.val = seed) ↔
+    ∃ document : Document capacity, ∃ members,
+      fictionet_proto_json.decode capacity source limits = ok (.Ok document) ∧
+      IndexedValue source document.index 0#usize (.object members) ∧
+      JoseProtoSpec.JwkGrammar base64url (headerJsonMembers members) raw seed := by
+  constructor
+  · rintro ⟨key, decoded, exactKey, exactSeed⟩
+    have ⟨result, parsed, followed⟩ := (bind_returns _ _ _).mp
+      (show jwk.decode_jwk capacity source limits = ok (.Ok key) by exact decoded)
+    cases result with
+    | Err error => simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at followed
+    | Ok doc =>
+      obtain ⟨document, members, read, meaning, grammar⟩ := snapshot_json_jwk parsed raw seed
+      exact ⟨document, members, read, meaning, grammar.mp ⟨key, decoded, exactKey, exactSeed⟩⟩
+  · rintro ⟨document, members, decoded, meaning, grammar⟩
+    obtain ⟨doc, parsed⟩ := translated_object_of_meaning decoded meaning
+    obtain ⟨document', members', decoded', meaning', agreement⟩ := snapshot_json_jwk parsed raw seed
+    have sameMembers := decoded_object_members_unique decoded' decoded meaning' meaning
+    subst members'
+    exact agreement.mpr grammar
+
+private theorem public_jwk_agrees (capacity : Usize) (source : Slice U8) (limits : Limits) (raw : Bytes) :
+    (∃ key, jwk.decode_public_jwk capacity source limits = ok (.Ok key) ∧ key.x.val = raw) ↔
+    ∃ key, jwk.decode_jwk capacity source limits = ok (.Ok key) ∧ key.public.x.val = raw ∧
+      key.d.map Array.val = none := by
+  constructor
+  · rintro ⟨key, decoded, rawKey⟩
+    unfold jwk.decode_public_jwk at decoded
+    obtain ⟨object, parsed, decoded⟩ := (bind_returns _ _ _).mp decoded
+    cases object with
+    | Err error => simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at decoded
+    | Ok doc =>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift] at decoded
+      obtain ⟨seed, seedRead, decoded⟩ := (bind_returns _ _ _).mp decoded
+      cases seed with
+      | some handle => cases ok_injective decoded
+      | none =>
+        refine ⟨⟨key, none⟩, ?_, rawKey, rfl⟩
+        simp [jwk.decode_jwk, parsed, decoded, seedRead, lift,
+          core.result.Result.Insts.CoreOpsTry.branch]
+  · rintro ⟨key, decoded, rawKey, absent⟩
+    unfold jwk.decode_jwk at decoded
+    obtain ⟨object, parsed, decoded⟩ := (bind_returns _ _ _).mp decoded
+    cases object with
+    | Err error => simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at decoded
+    | Ok doc =>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at decoded
+      obtain ⟨publicResult, publicRead, decoded⟩ := (bind_returns _ _ _).mp decoded
+      cases publicResult with
+      | Err error => simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at decoded
+      | Ok publicKey =>
+        simp only [bind_ok, lift] at decoded
+        obtain ⟨seed, seedRead, decoded⟩ := (bind_returns _ _ _).mp decoded
+        cases seed with
+        | none =>
+          have exactKey := core.result.Result.Ok.inj (ok_injective decoded)
+          subst key
+          exact ⟨publicKey, by simp [jwk.decode_public_jwk, parsed, publicRead, seedRead, lift,
+            core.result.Result.Insts.CoreOpsTry.branch], rawKey⟩
+        | some handle =>
+          obtain ⟨seedResult, _, decoded⟩ := (bind_returns _ _ _).mp decoded
+          cases seedResult with
+          | Err error => simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at decoded
+          | Ok seed =>
+            simp only [bind_ok] at decoded
+            have exactKey := core.result.Result.Ok.inj (ok_injective decoded)
+            subst key
+            cases absent
+
+/-- The public-only translated decoder accepts the same grammar with an
+absent private member and returns the exact public key bytes. -/
+theorem shared_typed_public_jwk_acceptance {capacity : Usize} {source : Slice U8} {limits : Limits}
+    {raw : Bytes} :
+    (∃ key, jwk.decode_public_jwk capacity source limits = ok (.Ok key) ∧ key.x.val = raw) ↔
+    ∃ document : Document capacity, ∃ members,
+      fictionet_proto_json.decode capacity source limits = ok (.Ok document) ∧
+      IndexedValue source document.index 0#usize (.object members) ∧
+      JoseProtoSpec.JwkGrammar base64url (headerJsonMembers members) raw none :=
+  (public_jwk_agrees capacity source limits raw).trans shared_typed_jwk_acceptance
 
 /-- JWS acceptance uses the shared semantic header and the verifier's
 verdict on the received signing prefix. -/
