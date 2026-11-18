@@ -239,13 +239,10 @@ private theorem candidateInputs : InputsOk anchor (day 2) candidate :=
   ⟨timeValid 2 (by decide) (by decide), by decide,
     by simp [Candidate.certificates, candidate, anchor, TrustAnchor.encoding]⟩
 
-/-- Section 6.1.3(a)(3) on a whole path: the leaf, sent alone, is a path a
-TLS service could select from the example store, and path validation fails
-it with `revoked` once the status source reports it revoked. -/
-theorem revoked_path_rejected :
-    ∃ path, TlsCertificate.SelectedPath ⟨[anchor], []⟩ [leaf.encode] anchor path ∧
-      validate revokedConfig anchor (day 2) path = .error .revoked := by
-  refine ⟨candidate, ⟨List.mem_singleton_self _, [], rfl, rfl, by simp [candidate]⟩, ?_⟩
+/-- The leaf alone, from the example anchor, fails path validation with
+`revoked` under `revokedConfig`. -/
+private theorem candidate_revoked :
+    validate revokedConfig anchor (day 2) candidate = .error .revoked := by
   have recognition : revokedConfig.recognition = config.recognition := rfl
   have names : revokedConfig.nameMatching = config.nameMatching := rfl
   have signatures : revokedConfig.signature = config.signature := rfl
@@ -275,6 +272,110 @@ theorem revoked_path_rejected :
     _) = _
   simp [checkCertificate, syntactic, issuer, signed, valid, notGood, failure, bind,
     Except.bind]
+
+/-- Section 6.1.3(a)(3) on a whole path: the leaf, sent alone, is a path a
+TLS service could select from the example store, and path validation fails
+it with `revoked` once the status source reports it revoked. -/
+theorem revoked_path_rejected :
+    ∃ path, TlsCertificate.SelectedPath ⟨[anchor], []⟩ [leaf.encode] anchor path ∧
+      validate revokedConfig anchor (day 2) path = .error .revoked :=
+  ⟨candidate, ⟨List.mem_singleton_self _, [], rfl, rfl, by simp [candidate]⟩, candidate_revoked⟩
+
+/-- The leaf alone, as a path, fails with `revoked`. -/
+theorem candidate_leaf_revoked :
+    validate revokedConfig anchor (day 2) ⟨[], leaf⟩ = .error .revoked := candidate_revoked
+
+/-- Every path a TLS service can select for the leaf alone from the example
+store starts at the example anchor, has no intermediates, has the leaf's
+encoding as its target, and passes the input checks. -/
+theorem leaf_selected {anchor' : TrustAnchor} {path : Candidate}
+    (selected : TlsCertificate.SelectedPath ⟨[anchor], []⟩ [leaf.encode] anchor' path) :
+    anchor' = anchor ∧ path.intermediates = [] ∧ path.target.encode = leaf.encode ∧
+      InputsOk anchor' (day 2) path := by
+  obtain ⟨mem, rest, entries, _, inStore⟩ := selected
+  obtain ⟨same, restNil⟩ := List.cons.inj entries
+  subst restNil
+  have isAnchor : anchor' = anchor := List.mem_singleton.mp mem
+  subst isAnchor
+  obtain ⟨intermediates, target⟩ := path
+  cases intermediates with
+  | cons ca _ =>
+    rcases inStore ca (List.mem_cons_self ..) with absent | absent <;> simp at absent
+  | nil =>
+    refine ⟨rfl, rfl, same.symm, candidateInputs.1, by simp [Candidate.certificates], ?_⟩
+    intro cert mem'
+    simp only [Candidate.certificates, List.nil_append, List.mem_singleton] at mem'
+    subst mem'
+    have leafOk := candidateInputs.2.2 leaf (by simp [Candidate.certificates, candidate])
+    simp only at same ⊢
+    rw [← same]
+    exact leafOk
+
+/-- The last step of a walk never reports `pathInput`: that failure is only
+the input check's. -/
+theorem checkCertificate_not_pathInput (cfg : Config) (time : DateTime) (state : State)
+    (cert : Parsed) (final : Bool) (policies : PolicyLevel) :
+    checkCertificate cfg time state cert final policies ≠ .error .pathInput := by
+  unfold checkCertificate revocationFailure
+  repeat' split
+  all_goals simp_all
+
+theorem walk_target_not_pathInput (cfg : Config) (time : DateTime) (target : Parsed)
+    (state : State) : walk cfg time target state [] ≠ .error .pathInput := by
+  simp only [walk, bind, Except.bind]
+  cases h : checkCertificate cfg time state target true (certificatePolicies cfg state target true) with
+  | error e =>
+    intro same
+    simp only [Except.error.injEq] at same
+    subst same
+    exact checkCertificate_not_pathInput _ _ _ _ _ _ h
+  | ok _ =>
+    simp only
+    split <;> simp
+
+/-- Review finding S9 on the revoked fixture: a service meeting `ServiceOk`
+never reports `pathInput` (unknown_ca in TLS) for the leaf alone. A path
+can be selected, so "no trusted chain" does not apply, and every selectable
+path passes the input checks, so no path fails with `pathInput`. -/
+theorem revoked_fixture_not_pathInput
+    (check : DateTime → TlsCertificate.Peer → List Bytes → Except Failure Result)
+    (ok : TlsCertificate.ServiceOk revokedConfig ⟨[anchor], []⟩ check) (peer : TlsCertificate.Peer) :
+    check (day 2) peer [leaf.encode] ≠ .error .pathInput := by
+  intro reported
+  rcases ok.failure _ _ _ _ reported with ⟨_, none⟩ | ⟨a, path, selected, failed⟩ | ⟨bad, _⟩
+  · obtain ⟨path, selected, _⟩ := revoked_path_rejected
+    exact none ⟨anchor, path, selected⟩
+  · obtain ⟨_, inter, _, inputs⟩ := leaf_selected selected
+    unfold validate at failed
+    rw [ite_eq_left inputs] at failed
+    obtain ⟨intermediates, target⟩ := path
+    simp only at inter
+    subst inter
+    exact walk_target_not_pathInput _ _ _ _ failed
+  · cases bad
+
+/-- The only other failure TLS reports as unknown_ca is `issuer`. On the
+fixture a conforming service reports it only for a selectable path whose
+target has the leaf's exact encoding but is not the leaf: the leaf itself
+fails with `revoked`. -/
+theorem revoked_fixture_issuer
+    (check : DateTime → TlsCertificate.Peer → List Bytes → Except Failure Result)
+    (ok : TlsCertificate.ServiceOk revokedConfig ⟨[anchor], []⟩ check) (peer : TlsCertificate.Peer)
+    (reported : check (day 2) peer [leaf.encode] = .error .issuer) :
+    ∃ path, TlsCertificate.SelectedPath ⟨[anchor], []⟩ [leaf.encode] anchor path ∧
+      path.target.encode = leaf.encode ∧ path.target ≠ leaf ∧
+      validate revokedConfig anchor (day 2) path = .error .issuer := by
+  rcases ok.failure _ _ _ _ reported with ⟨bad, _⟩ | ⟨a, path, selected, failed⟩ | ⟨bad, _⟩
+  · cases bad
+  · obtain ⟨isAnchor, inter, enc, _⟩ := leaf_selected selected
+    subst isAnchor
+    refine ⟨path, selected, enc, fun same => ?_, failed⟩
+    obtain ⟨intermediates, target⟩ := path
+    simp only at inter same
+    subst inter same
+    rw [candidate_leaf_revoked] at failed
+    cases failed
+  · cases bad
 
 /-- No path built from the leaf alone authenticates under `revokedConfig`,
 for any peer and at any time: every such path ends at a target whose
@@ -387,5 +488,196 @@ theorem tls_client_leaf_authenticated :
     simp [candidate, leaf, Parsed.HasV, Parsed.Has, Parsed.pairs, Parsed.extensions, Parsed.tbs] at has
   · intro purposes has
     simp [candidate, leaf, Parsed.HasV, Parsed.Has, Parsed.pairs, Parsed.extensions, Parsed.tbs] at has
+
+
+/-! ## A TLS server leaf (RFC 8446 section 4.4.2.4, RFC 5280 sections 4.2.1.6 and 6, RFC 6125)
+
+The example leaf with one subjectAltName naming the server's IPv4 address,
+192.0.2.1 (RFC 5737's documentation range). The extension is not critical:
+4.2.1.6 requires criticality only when the subject field is empty. A client
+that connected to that address authenticates the leaf, sent alone, against
+the example anchor. -/
+
+/-- The server's IPv4 address. -/
+def serverAddress : Bytes := [192, 0, 2, 1]
+
+/-- The leaf's subjectAltName. -/
+def serverAltName : ExtValue := .subjectAltName [.iPAddress serverAddress]
+
+/-- The example leaf with the server's subjectAltName. -/
+def serverLeaf : Parsed := withExtensions leaf [serverAltName]
+
+/-- The example policy, with its signature and status fixtures bound to
+`serverLeaf` instead of `leaf`. -/
+def serverConfig : Config :=
+  { config with
+    signature := fun alg key tbs signature =>
+      alg.algorithm = algorithm.algorithm ∧
+      alg.der.encode = algorithm.der.encode ∧ key.der.encode = issuerKey.der.encode ∧
+      tbs = serverLeaf.tbs.der.encode ∧ signature = serverLeaf.cert.signatureValue
+    revocation := .requireGood fun time _ key cert =>
+      if time == day 2 && key.der.encode == issuerKey.der.encode &&
+          cert.der.encode == serverLeaf.encode
+        then .good else .unknown }
+
+private def serverCandidate : Candidate := ⟨[], serverLeaf⟩
+
+/-- The subjectAltName's encoding is one well-formed DER value. -/
+private theorem serverAltName_wf : serverAltName.der.WF := by
+  change (seqDer [.prim (tC 7) serverAddress]).WF
+  refine Der.WF.cons (by unfold LengthEncodable; decide +kernel) ?_ (by simp [ConsOk, tU, universalConstructed])
+  simp only [List.mem_singleton, forall_eq]
+  exact Der.WF.prim (by unfold LengthEncodable; decide +kernel) (fun h => by simp [tC] at h)
+
+/-- The leaf's extension block, `[3] { SEQUENCE { the subjectAltName } }`. -/
+private theorem serverExtensions_wf :
+    (Der.cons (tC 3) [seqDer ([serverAltName].map fun value =>
+      Extension.der ⟨value.oid, false, value.der.encode⟩)]).WF := by
+  have oidWF : (oidDer oidSubjectAltName).WF :=
+    Der.WF.prim (Or.inl (by decide +kernel)) (fun _ => ⟨oidSubjectAltName, by
+      simp [oidSubjectAltName, idCe, OidValid], rfl⟩)
+  have octetsWF : (octetsDer serverAltName.der.encode).WF := by
+    refine Der.WF.prim (by unfold LengthEncodable; decide +kernel) (fun _ => ?_)
+    simp [UniversalPrimOk, universalConstructed, StrKind.ofTagNum, tU]
+  have extWF : (Extension.der ⟨serverAltName.oid, false, serverAltName.der.encode⟩).WF := by
+    refine Der.WF.cons (by unfold LengthEncodable; decide +kernel) ?_
+      (by simp [ConsOk, tU, universalConstructed])
+    intro d member
+    simp only [Bool.false_eq_true, ↓reduceIte, List.append_nil, List.cons_append, List.nil_append,
+      List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl
+    · exact oidWF
+    · exact octetsWF
+  refine Der.WF.cons (by unfold LengthEncodable; decide +kernel) ?_ (by simp [ConsOk, tC])
+  simp only [List.mem_singleton, forall_eq]
+  refine Der.WF.cons (by unfold LengthEncodable; decide +kernel) ?_
+    (by simp [ConsOk, tU, universalConstructed])
+  simp only [List.map_cons, List.map_nil, List.mem_singleton, forall_eq]
+  exact extWF
+
+theorem serverLeafSyntax : serverLeaf.cert.Syntax := by
+  have base := leafSyntax
+  obtain ⟨o1, o2, o3, n1, n2, t1, t2, _, wf⟩ := base
+  refine ⟨o1, o2, o3, n1, n2, t1, t2, ?_, ?_⟩
+  · intro es same
+    simp only [serverLeaf, withExtensions, Parsed.tbs, Option.some.injEq] at same
+    subst same
+    simp [serverAltName, ExtValue.oid, oidSubjectAltName, idCe, OidValid]
+  · change (seqDer [leaf.tbs.der, algorithm.der, bitsDer [true, false]]).WF at wf
+    rcases wf with _ | ⟨_, kids, _⟩
+    have tbsWF := kids leaf.tbs.der (by simp)
+    have algWF := kids algorithm.der (by simp)
+    have bitsWF := kids (bitsDer [true, false]) (by simp)
+    change (seqDer [Der.cons (tC 0) [intDer 2], intDer 1, algorithm.der, rootName.der,
+      (Validity.der ⟨.utc (day 1), .utc (day 2)⟩), leafName.der, leafKey.der]).WF at tbsWF
+    rcases tbsWF with _ | ⟨_, fields, _⟩
+    change (seqDer [seqDer [Der.cons (tC 0) [intDer 2], intDer 1, algorithm.der, rootName.der,
+      (Validity.der ⟨.utc (day 1), .utc (day 2)⟩), leafName.der, leafKey.der,
+      Der.cons (tC 3) [seqDer ([serverAltName].map fun value =>
+        Extension.der ⟨value.oid, false, value.der.encode⟩)]],
+      algorithm.der, bitsDer [true, false]]).WF
+    refine Der.WF.cons (by unfold LengthEncodable; decide +kernel) ?_
+      (by simp [ConsOk, tU, universalConstructed])
+    intro d member
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl
+    · refine Der.WF.cons (by unfold LengthEncodable; decide +kernel) ?_
+        (by simp [ConsOk, tU, universalConstructed])
+      intro d member
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      all_goals first
+        | exact serverExtensions_wf
+        | exact fields _ (by simp)
+    · exact algWF
+    · exact bitsWF
+
+private theorem serverPairs :
+    serverLeaf.pairs = [(⟨oidSubjectAltName, false, serverAltName.der.encode⟩, .known serverAltName)] :=
+  rfl
+
+/-- Only the subjectAltName is present. -/
+private theorem serverHasV {v : ExtValue} (has : serverLeaf.HasV v) : v = serverAltName := by
+  obtain ⟨_, _, member, _⟩ := has
+  rw [serverPairs] at member
+  simp only [List.mem_singleton, Prod.mk.injEq, ExtnContent.known.injEq] at member
+  exact member.2
+
+private theorem serverBasic :
+    BasicOk serverConfig (day 2) (initialState serverConfig anchor serverCandidate) serverLeaf true []
+      := by
+  refine ⟨⟨⟨serverLeafSyntax, ?_⟩, by simp [Parsed.extensions, serverLeaf,
+      withExtensions, Parsed.tbs], ?_⟩, ?_, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_, ?_,
+      Or.inl (by decide)⟩
+  · simp only [serverLeaf, withExtensions, Parsed.extensions, Parsed.tbs, List.map_cons,
+      List.map_nil, Option.getD_some, ContentsMatch]
+    refine ⟨?_, trivial⟩
+    split
+    · exact ⟨serverAltName, rfl, rfl, ⟨by simp, by simp [GeneralName.Syntax]⟩, serverAltName_wf,
+        rfl⟩
+    · rename_i unknown
+      exact absurd (by simp [serverConfig, config, Recognition.full, knownExtensionOids,
+        serverAltName, ExtValue.oid]) unknown
+  · intro rule
+    cases rule <;> simp [Parsed.Must, Parsed.Has, Parsed.NameAt, serverPairs, serverConfig, config,
+      Recognition.full, serverAltName]
+    rename_i site
+    cases site <;> simp
+  · change DnMatch matching rootName rootName
+    refine ⟨rfl, ?_⟩
+    intro index within
+    change index < 1 at within
+    have zero : index = 0 := by omega
+    subst index
+    refine ⟨rfl, ?_⟩
+    intro attributeValue hmem
+    change attributeValue ∈ [⟨oidDomainComponent, Str.der ⟨.ia5, [114]⟩⟩] at hmem
+    obtain rfl := List.mem_singleton.mp hmem
+    refine ⟨_, List.mem_singleton_self _, rfl, ?_⟩
+    unfold NameMatching.valueMatch
+    rw [ite_eq_left (Or.inl rfl)]
+    exact ⟨[114], [114], rfl, rfl, rfl⟩
+  · simp [validAt, Parsed.InValidityPeriod, DateTime.Le, DateTime.key, lexLe, serverLeaf,
+      withExtensions, leaf, Parsed.tbs, day, Time.dateTime]
+  · change (if _ then RevocationStatus.good else .unknown) = .good
+    decide +kernel
+  · right
+    simp [initialNamesAllow, serverConfig, config, SubtreesMustReject, initialState]
+
+theorem server_accepts :
+    ∃ result, validate serverConfig anchor (day 2) serverCandidate = .ok result := by
+  refine ⟨targetResult serverConfig (initialState serverConfig anchor serverCandidate) serverLeaf [],
+    ?_⟩
+  apply validate_ok_iff.mpr
+  refine ⟨⟨timeValid 2 (by decide) (by decide), by decide, ?_⟩, ?_⟩
+  · simp [Candidate.certificates, serverCandidate, anchor, TrustAnchor.encoding]
+  · apply Processes.target serverBasic
+    left
+    have none_ : ¬ ∃ mapping, serverLeaf.HasV (.policyConstraints (some 0) mapping) := by
+      rintro ⟨_, has⟩
+      cases serverHasV has
+    simp [targetExplicit, none_, initialState, serverConfig, config, serverCandidate,
+      Candidate.certificates]
+
+/-- RFC 8446 section 4.4.2.4 with RFC 5280 section 6 and RFC 6125: the
+server leaf, sent alone, authenticates as the TLS server at 192.0.2.1 when
+the example anchor is in the trust store: a valid path from the anchor, a
+subjectAltName with that address, and no key usage or extended key usage
+that forbids signing for server authentication. -/
+theorem tls_server_leaf_authenticated :
+    ∃ result, TlsCertificate.Authenticated serverConfig ⟨[anchor], []⟩ (day 2)
+      (.serverIp serverAddress) [serverLeaf.encode] result := by
+  obtain ⟨result, validated⟩ := server_accepts
+  refine ⟨result, anchor, serverCandidate, ⟨List.mem_singleton_self _, [], rfl, rfl, ?_⟩,
+    validate_ok_iff.mp validated, ⟨Or.inl rfl, [.iPAddress serverAddress],
+      ⟨false, ⟨oidSubjectAltName, false, serverAltName.der.encode⟩,
+        by change _ ∈ serverLeaf.pairs; rw [serverPairs]; exact List.mem_singleton_self _, rfl⟩,
+      List.mem_singleton_self _⟩, ?_, ?_⟩
+  · intro ca member
+    simp [serverCandidate] at member
+  · intro bs has
+    cases serverHasV has
+  · intro purposes has
+    cases serverHasV has
 
 end X509Spec.Path.Examples
