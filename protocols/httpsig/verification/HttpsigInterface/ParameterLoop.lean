@@ -143,6 +143,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
       reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
       reader.used.val ≤ next.used.val ∧ next.used.val ≤ out.val.length ∧
       out.val.length = nodes.val.length ∧
+      next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
       (result = .Err .Capacity ∧ next.used.val = nodes.val.length ∨
         match StructuredFields.parameters fuel entries ((input.val.drop reader.at.val).map charOf) with
         | none => result = .Err .Syntax
@@ -175,7 +176,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
         rw [rfc] at agreement
         obtain ⟨rfl, used, unchanged⟩ := agreement
         subst out
-        refine ⟨.Err .Syntax, next, nodes, ?_, by omega, bounded, by simp [used], usedBound, rfl, ?_⟩
+        refine ⟨.Err .Syntax, next, nodes, ?_, by omega, bounded, by simp [used], usedBound, rfl, by rw [used]; omega, ?_⟩
         · rw [sf.Reader.params_loop]
           simp [sf.Reader.peek, peekSemi, read, branch_error, residual_error]
         · exact .inr rfl
@@ -193,10 +194,10 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
               rep room used updated valid keyEq wireValue
           have inserted := parameter_insert_exec input chain out reader.used (parameterNode keySpan wire)
             indices walk slot valid keys linked final update
-          obtain ⟨res, after, resultNodes, run, forward, endBound, usedForward, usage, length, outcome⟩ :=
+          obtain ⟨res, after, resultNodes, run, forward, endBound, usedForward, usage, length, credit, outcome⟩ :=
             ih next final linked (StructuredFields.put key value entries)
               bounded (by omega) modelNext remaining
-          refine ⟨res, after, resultNodes, ?_, by omega, endBound, by omega, usage, by omega, ?_⟩
+          refine ⟨res, after, resultNodes, ?_, by omega, endBound, by omega, usage, by omega, by omega, ?_⟩
           · rw [sf.Reader.params_loop]
             simp [sf.Reader.peek, peekSemi, read, branch_ok, inserted, run]
           · rw [tailEq, finalSize] at outcome
@@ -204,7 +205,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
         · rw [ite_eq_right room] at alloc
           obtain ⟨rfl, used, unchanged⟩ := alloc
           subst out
-          refine ⟨.Err .Capacity, next, nodes, ?_, by omega, bounded, by simp [used], usedBound, rfl, ?_⟩
+          refine ⟨.Err .Capacity, next, nodes, ?_, by omega, bounded, by simp [used], usedBound, rfl, by rw [used]; omega, ?_⟩
           · rw [sf.Reader.params_loop]
             simp [sf.Reader.peek, peekSemi, read, branch_error, residual_error]
           · exact .inl ⟨rfl, by rw [used]; omega⟩
@@ -224,7 +225,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
           apply opening
           have isSemi : first = 59#u8 := (parameter_marker first).mp (by simpa using eq)
           exact isSemi ▸ shape
-      refine ⟨.Ok chain.first, reader, nodes, ?_, Nat.le_refl _, cursor, Nat.le_refl _, arena, rfl, ?_⟩
+      refine ⟨.Ok chain.first, reader, nodes, ?_, Nat.le_refl _, cursor, Nat.le_refl _, arena, rfl, by rfl, ?_⟩
       · rw [sf.Reader.params_loop]
         simp only [sf.Reader.peek, peek, bind_ok, show (input.val.drop reader.at.val).head?.getD 0#u8 ≠
           59#u8 from nonSemi, ite_false]
@@ -245,6 +246,7 @@ theorem params_refines (represents : sf.Bare → StructuredFields.Bare → Prop)
       reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
       reader.used.val ≤ next.used.val ∧ next.used.val ≤ out.val.length ∧
       out.val.length = nodes.val.length ∧
+      next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
       (result = .Err .Capacity ∧ next.used.val = nodes.val.length ∨
         match StructuredFields.parameters (chars.length + 1) [] chars with
         | none => result = .Err .Syntax
@@ -254,10 +256,10 @@ theorem params_refines (represents : sf.Bare → StructuredFields.Bare → Prop)
   let chars := (input.val.drop reader.at.val).map charOf
   have enough : input.val.length - reader.at.val < chars.length + 1 := by
     simp [chars]
-  obtain ⟨result, next, out, run, lower, upper, used, cap, size, outcome⟩ :=
+  obtain ⟨result, next, out, run, lower, upper, used, cap, size, credit, outcome⟩ :=
     params_loop_refines represents model input bare implicitTrue insertion (chars.length + 1)
       reader nodes ⟨sf.NONE, sf.NONE⟩ [] cursor arena empty enough
-  refine ⟨result, next, out, ?_, lower, upper, used, cap, size, outcome⟩
+  refine ⟨result, next, out, ?_, lower, upper, used, cap, size, credit, outcome⟩
   simp [sf.Reader.params, sf.Chain.new, bind_ok, run]
 
 end HttpsigInterface
