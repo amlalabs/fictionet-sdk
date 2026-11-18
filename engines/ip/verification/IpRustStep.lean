@@ -556,6 +556,106 @@ theorem holds_eraseIdx {T : Type} {N : Usize} {l l' : types.Links T N} {c c' : t
     rw [List.length_eraseIdx_of_lt (by rw [← hl]; exact hk)]
     omega
 
+/-! ## Calls of a run
+
+`engine.Ip.step` runs the entry point of its message (`src/engine.rs`
+`step`), so a step theorem stated on the entry point is a step theorem of
+the call. Each constructor below turns the taken side of a step theorem into
+a `CallStep`, so a `CallRun` is built from the step theorems of the calls it
+makes. -/
+
+theorem step_release {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (handle : engine.Handle) :
+    engine.Ip.step inst s (.ReleaseDelivery handle) = engine.Ip.release inst s handle := rfl
+
+theorem step_set_ttl {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (v : U32) :
+    engine.Ip.step inst s (.SetTtl v) = engine.Ip.set_ttl inst s v := rfl
+
+theorem step_set_hop_limit {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (v : U32) :
+    engine.Ip.step inst s (.SetHopLimit v) = engine.Ip.set_hop_limit inst s v := rfl
+
+theorem step_source_for4 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (remote : U32) (tos : U8) :
+    engine.Ip.step inst s (.SourceFor4 remote tos) = engine.Ip.source_for4 inst s remote tos := rfl
+
+theorem step_source_for6 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (remote : U128) (tos : U8) :
+    engine.Ip.step inst s (.SourceFor6 remote tos) = engine.Ip.source_for6 inst s remote tos := rfl
+
+/-- A message the engine took through `step`. -/
+theorem Call.next_step {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s s' : engine.Ip B Q S F H} {message : engine.Message B} {r : Bool}
+    (runs : engine.Ip.step inst s message = ok (r, s')) : (Call.step message).next inst s = ok s' := by
+  simp [Call.next, runs]
+
+/-- The taken side of an upper step theorem is a call of a run. -/
+theorem CallStep.of_upper {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine} {call : Call B} {message : IpSpec.Message}
+    (rel : Rel bytes s m) (runs : call.next inst s = ok s')
+    (up : UpperStep bytes s m message true s') :
+    ∃ m', CallStep bytes inst call message s m s' m' := by
+  obtain ⟨cfg, hs, out⟩ := up
+  simp only [↓reduceIte] at out
+  obtain ⟨m', adm, rel'⟩ := out
+  exact ⟨m', runs, cfg, rel, rel', adm, hs⟩
+
+/-- `take_received` handing up `o` is a call of a run: the spec's
+`takeReceived`, whose head is `o`'s view, and `o`'s handle (for a delivery)
+is fresh. -/
+theorem CallStep.of_take_received {Draft : Type} {Q S F H : Usize} {draft : Draft → List U8}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine} (rel : Rel bytes s m)
+    {o : engine.Output B} (runs : engine.Ip.take_received inst s = ok (some o, s')) :
+    ∃ m', CallStep bytes inst .takeReceived .takeReceived s m s' m' ∧
+      m.received.head? = some (output bytes o) ∧ HandleFresh s o := by
+  obtain ⟨r, s2, go, up, head⟩ := take_received_refines bytes laws s m rel
+  rw [runs] at go
+  simp only [ok.injEq, Prod.mk.injEq] at go
+  obtain ⟨hr, hs⟩ := go
+  subst hr hs
+  obtain ⟨m', st⟩ := CallStep.of_upper bytes (inst := inst) (call := .takeReceived) rel (by simp [Call.next, runs]) up
+  exact ⟨m', st, head o rfl⟩
+
+/-- `take_transmitted` handing up `f` is a call of a run: the spec's
+`takeTransmitted`, whose head is `f`'s view. -/
+theorem CallStep.of_take_transmitted {Draft : Type} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine}
+    (rel : Rel bytes s m) {f : engine.Frame B}
+    (runs : engine.Ip.take_transmitted inst s = ok (some f, s')) :
+    ∃ m', CallStep bytes inst .takeTransmitted .takeTransmitted s m s' m' ∧
+      m.transmitted.head? = some (frame bytes f) := by
+  obtain ⟨r, s2, go, up, head⟩ := take_transmitted_refines bytes (inst := inst) s m rel
+  rw [runs] at go
+  simp only [ok.injEq, Prod.mk.injEq] at go
+  obtain ⟨hr, hs⟩ := go
+  subst hr hs
+  obtain ⟨m', st⟩ := CallStep.of_upper bytes (inst := inst) (call := .takeTransmitted) rel (by simp [Call.next, runs]) up
+  exact ⟨m', st, head f rfl⟩
+
+/-- A release the engine took is a call of a run: the spec's release of the
+delivery in the row the handle names, at its position `k` in the spec's
+list, forgetting exactly that entry; the handle names nothing after. -/
+theorem CallStep.of_release {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine} (rel : Rel bytes s m)
+    {handle : engine.Handle} (runs : engine.Ip.release inst s handle = ok (true, s')) :
+    ∃ k e, Names s handle handle.row.val ∧ s.delivered.items.val[handle.row.val]? = some (some e) ∧
+      m.delivered[k]? = some (delivery bytes e) ∧
+      CallStep bytes inst (.step (.ReleaseDelivery handle)) (.releaseDelivery (delivery bytes e))
+        s m s' (m.forgetDelivery k) ∧ ∀ row', ¬ Names s' handle row' := by
+  obtain ⟨r, s2, go, cfg, hs, out⟩ := release_refines bytes (inst := inst) s m rel handle
+  rw [runs] at go
+  simp only [ok.injEq, Prod.mk.injEq] at go
+  obtain ⟨hr, he⟩ := go
+  subst hr he
+  simp only [↓reduceIte] at out
+  obtain ⟨k, row, e, -, n, item, mk, adm, rel', gone⟩ := out
+  have rowe : row = handle.row.val := n.2.1
+  subst rowe
+  exact ⟨k, e, n, item, mk,
+    ⟨Call.next_step (by rw [step_release]; exact runs), cfg, rel, rel', adm, hs⟩, gone⟩
+
 /-- The call that empties a delivery's row forgets that delivery in the
 spec: the spec message is the release of an outstanding delivery equal to
 it, or the Port Unreachable for the packet it came in, and the spec forgets

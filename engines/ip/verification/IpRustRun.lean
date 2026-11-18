@@ -18,7 +18,11 @@ that refusal, the spec queue's head, as the spec's `takeReceived`. Then
 `source_for4` for 8.8.8.8 queues the host's IPv4 address as the spec's
 `sourceFor`, and `take_received` hands it up; `source_for6` does the same
 with the host's IPv6 address. Each call goes through its step theorem, and
-`Rel` holds at every state reached; `run` states the whole chain.
+`Rel` holds at every state reached; `run` states the whole chain, and states
+it again as a `CallRun` from the constructor: seven `CallStep`s, each the
+translated `step` (through its dispatch lemma, `step_set_ttl`,
+`step_source_for4/6`) or `take_received`, so the run hypothesis of
+`release_issued` is met by a run that is not `refl`.
 
 Closed messages of every kind the engine queues meet `OutgoingIn`
 (`waiting_in`), and for one of them, an IPv4 Echo Reply, `request_of` hands
@@ -194,10 +198,11 @@ theorem run_settings : ∃ (s s1 s2 s3 : engine.Ip (Slice U8) 4#usize 2#usize 70
       engine.Ip.take_received sliceBuffer s2 = ok (some o, s3) ∧
       output Slice.val o = .refusedSetting 0 ∧ m2.received.head? = some (output Slice.val o) ∧
       IpSpec.Admitted cfg0 m2 .takeReceived m3 ∧ Rel Slice.val s3 m3 ∧ m3.received = [] ∧
-      m3 = { start0 with ttl := 7 } ∧ s3.config = host := by
+      m3 = { start0 with ttl := 7 } ∧ s3.config = host ∧
+      CallRun Slice.val sliceBuffer s start0 s3 m3 := by
   obtain ⟨s, hs, hcfg, _, rel⟩ := started
   -- `set_ttl 7`.
-  obtain ⟨r1, s1, step1, cfg1, -, out1⟩ := set_ttl_refines Slice.val sliceBuffer s _ rel 7#u32
+  obtain ⟨r1, s1, step1, cfg1, hs1, out1⟩ := set_ttl_refines Slice.val sliceBuffer s _ rel 7#u32
   obtain ⟨c7, hc7, hc7v⟩ :=
     ok_of_spec (UScalar.cast_inBounds_spec .U8 (7#u32) (by scalar_tac))
   have direct : engine.Ip.set_ttl sliceBuffer s 7#u32 = ok (true, { s with ttl := c7 }) := by
@@ -217,7 +222,7 @@ theorem run_settings : ∃ (s s1 s2 s3 : engine.Ip (Slice U8) 4#usize 2#usize 70
     admitted_setTtl (by decide) (by simpa using adm1)
   have ttl1 : m1.ttl = 7 := by rw [m1e]
   -- `set_ttl 0`: refused, the refusal queued.
-  obtain ⟨r2, s2, step2, cfg2, -, out2⟩ := set_ttl_refines Slice.val sliceBuffer s1 _ rel1 0#u32
+  obtain ⟨r2, s2, step2, cfg2, hs2, out2⟩ := set_ttl_refines Slice.val sliceBuffer s1 _ rel1 0#u32
   have c1 : s1.config = host := by rw [cfg1, hcfg]
   rw [c1] at out2
   have bad : ¬ (0 < (0#u32).val ∧ (0#u32).val ≤ 255) := by simp
@@ -240,7 +245,7 @@ theorem run_settings : ∃ (s s1 s2 s3 : engine.Ip (Slice U8) 4#usize 2#usize 70
   have recv2 : m2.received = [.refusedSetting 0] := by
     rw [m2e, m1e]; simp [IpSpec.Machine.emit, IpSpec.Interface.start]
   -- `take_received`: hands up the refusal.
-  obtain ⟨r3, s3, step3, ⟨cfg3, -, out3⟩, head3⟩ :=
+  obtain ⟨r3, s3, step3, ⟨cfg3, hs3, out3⟩, head3⟩ :=
     take_received_refines Slice.val slice_laws s2 m2 rel2
   have c2 : s2.config = host := by rw [cfg2, c1]
   rw [c2] at out3
@@ -264,9 +269,17 @@ theorem run_settings : ∃ (s s1 s2 s3 : engine.Ip (Slice U8) 4#usize 2#usize 70
     have oe : output Slice.val o = .refusedSetting 0 := by
       rw [recv2] at hd; simp only [List.head?_cons, Option.some.injEq] at hd; exact hd.symm
     have m3e : m3 = { m2 with received := [] } := admitted_take recv2 adm3
+    have cs1 : CallStep Slice.val sliceBuffer (.step (.SetTtl 7#u32)) (.setTtl 7) s start0 s1 m1 :=
+      ⟨Call.next_step (by rw [step_set_ttl]; exact direct.trans step1), cfg1, rel, rel1,
+        by rw [hcfg]; exact adm1, hs1⟩
+    have cs2 : CallStep Slice.val sliceBuffer (.step (.SetTtl 0#u32)) (.setTtl 0) s1 m1 s2 m2 :=
+      ⟨Call.next_step (by rw [step_set_ttl]; simpa using step2), cfg2, rel1, rel2,
+        by rw [c1]; simpa using adm2, hs2⟩
+    have cs3 : CallStep Slice.val sliceBuffer .takeReceived .takeReceived s2 m2 s3 m3 :=
+      ⟨by simp [Call.next, step3], cfg3, rel2, rel3, by rw [c2]; exact adm3, hs3⟩
     refine ⟨s, s1, s2, s3, m1, m2, m3, o, hs, rel, direct.trans step1, adm1, rel1, ttl1, ?_,
       by simpa using adm2, rel2, recv2, step3, oe, hd, adm3, rel3, by rw [m3e], ?_,
-      by rw [cfg3, c2]⟩
+      by rw [cfg3, c2], .step _ _ cs1 (.step _ _ cs2 (.step _ _ cs3 (.refl _ _ rel3)))⟩
     · simpa using step2
     · rw [m3e, m2e, m1e]
       simp [IpSpec.Machine.emit, IpSpec.Interface.start]
@@ -335,7 +348,7 @@ theorem source_then_take {Q S F H : Usize} (s : engine.Ip (Slice U8) Q S F H)
       Rel Slice.val s1 (m.emit (.source (some (addr a)))) ∧ s1.config = s.config ∧
       engine.Ip.take_received sliceBuffer s1 = ok (some (.Source (some a)), s2) ∧
       IpSpec.Admitted (conf s.config Q S F H) (m.emit (.source (some (addr a)))) .takeReceived m ∧
-      Rel Slice.val s2 m ∧ s2.config = s.config := by
+      Rel Slice.val s2 m ∧ s2.config = s.config ∧ HandlesStep s s1 ∧ HandlesStep s1 s2 := by
   obtain ⟨o, ho, choice⟩ := source_spec sliceBuffer s rel.valid remote tos
   rw [src] at ho
   simp only [ok.injEq] at ho
@@ -361,7 +374,7 @@ theorem source_then_take {Q S F H : Usize} (s : engine.Ip (Slice U8) Q S F H)
   have small : c.val < 2 ^ 32 := by
     rw [hcv]
     cases a <;> simp [optAddr, addr, IpSpec.storageAddress, length_a4, length_a16]
-  obtain ⟨r', s1', run', -, -, out'⟩ := emit_spec Slice.val sliceBuffer s m rel (.Source (some a)) c
+  obtain ⟨r', s1', run', -, hs1, out'⟩ := emit_spec Slice.val sliceBuffer s m rel (.Source (some a)) c
     charge (by simp only [output, IpSpec.Output.storage]; exact hcv) small trivial trivial
   rw [src, bind_ok, run'] at run
   simp only [ok.injEq, Prod.mk.injEq] at run
@@ -374,7 +387,7 @@ theorem source_then_take {Q S F H : Usize} (s : engine.Ip (Slice U8) Q S F H)
     simp [IpSpec.Machine.emit, empty]
   have back : ({ m.emit (.source (some (addr a))) with received := [] } : IpSpec.Machine) = m := by
     simp only [IpSpec.Machine.emit]; rw [← empty]
-  obtain ⟨r2, s2, step2, ⟨cfg2, -, out2⟩, head2⟩ :=
+  obtain ⟨r2, s2, step2, ⟨cfg2, hs2, out2⟩, head2⟩ :=
     take_received_refines Slice.val slice_laws s1' _ rel1
   cases r2 with
   | none =>
@@ -393,7 +406,7 @@ theorem source_then_take {Q S F H : Usize} (s : engine.Ip (Slice U8) Q S F H)
     have m2e : m2 = m := (admitted_take recv1 adm2).trans back
     subst m2e
     refine ⟨s1', s2, by rw [src, bind_ok]; exact run', adm, rel1, cfg1, step2, ?_, rel2,
-      by rw [cfg2, cfg1]⟩
+      by rw [cfg2, cfg1], hs1, hs2⟩
     rw [cfg1] at adm2
     exact adm2
 
@@ -441,9 +454,11 @@ theorem run : ∃ (s s1 s2 s3 s4 s5 s6 s7 : engine.Ip (Slice U8) 4#usize 2#usize
       Rel Slice.val s6 (m3.emit (.source (some (a16 own)))) ∧
       engine.Ip.take_received sliceBuffer s6 = ok (some (.Source (some (.V6 own))), s7) ∧
       IpSpec.Admitted cfg0 (m3.emit (.source (some (a16 own)))) .takeReceived m3 ∧
-      Rel Slice.val s7 m3 := by
+      Rel Slice.val s7 m3 ∧
+      -- The whole chain as a run of engine calls (`CallRun`), from the constructor.
+      CallRun Slice.val sliceBuffer s start0 s7 m3 := by
   obtain ⟨s, s1, s2, s3, m1, m2, m3, o, hs, rel, step1, adm1, rel1, ttl1, step2, adm2, rel2,
-    recv2, step3, oe, hd, adm3, rel3, empty3, m3e, c3⟩ := run_settings
+    recv2, step3, oe, hd, adm3, rel3, empty3, m3e, c3, runA⟩ := run_settings
   have room : ∀ x : List UInt8, x.length ≤ 16 →
       (m3.emit (.source (some x))).Fits (conf s3.config 4#usize 2#usize 70#usize 4#usize) := by
     intro x hx
@@ -452,19 +467,34 @@ theorem run : ∃ (s s1 s2 s3 s4 s5 s6 s7 : engine.Ip (Slice U8) 4#usize 2#usize
       IpSpec.Machine.storage, IpSpec.storageList, Admission.charge, IpSpec.Output.storage,
       IpSpec.storageAddress, conf, host]
     omega
-  obtain ⟨s4, s5, run4, adm4, rel4, c4, take4, adm5, rel5, c5⟩ :=
+  obtain ⟨s4, s5, run4, adm4, rel4, c4, take4, adm5, rel5, c5, hs4, hs5⟩ :=
     source_then_take s3 m3 rel3 empty3 (.V4 134744072#u32) 0#u8 _
       (source_host4 s3 c3 _ _) (room _ (by simp [addr, length_a4]))
-  obtain ⟨s6, s7, run6, adm6, rel6, c6, take6, adm7, rel7, -⟩ :=
+  obtain ⟨s6, s7, run6, adm6, rel6, c6, take6, adm7, rel7, c7, hs6, hs7⟩ :=
     source_then_take s5 m3 rel5 empty3 (.V6 42540766411282592856903984951653826562#u128) 0#u8 _
       (source_host6 s5 (by rw [c5, c3]) _ _) (by rw [c5]; exact room _ (by simp [addr, length_a16]))
+  have for4 : engine.Ip.source_for4 sliceBuffer s3 134744072#u32 0#u8 = ok (true, s4) := by
+    unfold engine.Ip.source_for4; exact run4
+  have for6 : engine.Ip.source_for6 sliceBuffer s5 42540766411282592856903984951653826562#u128
+      0#u8 = ok (true, s6) := by
+    unfold engine.Ip.source_for6; exact run6
+  -- The four source calls as calls of the run.
+  have cs4 : CallStep Slice.val sliceBuffer (.step (.SourceFor4 134744072#u32 0#u8)) _ s3 m3 s4 _ :=
+    ⟨Call.next_step (by rw [step_source_for4]; exact for4), c4, rel3, rel4, adm4, hs4⟩
+  have cs5 : CallStep Slice.val sliceBuffer .takeReceived .takeReceived s4 _ s5 m3 :=
+    ⟨by simp [Call.next, take4], by rw [c5, c4], rel4, rel5, by rw [c4]; exact adm5, hs5⟩
+  have cs6 : CallStep Slice.val sliceBuffer
+      (.step (.SourceFor6 42540766411282592856903984951653826562#u128 0#u8)) _ s5 m3 s6 _ :=
+    ⟨Call.next_step (by rw [step_source_for6]; exact for6), c6, rel5, rel6, adm6, hs6⟩
+  have cs7 : CallStep Slice.val sliceBuffer .takeReceived .takeReceived s6 _ s7 m3 :=
+    ⟨by simp [Call.next, take6], by rw [c7, c6], rel6, rel7, by rw [c6]; exact adm7, hs7⟩
+  have runB : CallRun Slice.val sliceBuffer s3 m3 s7 m3 :=
+    .step _ _ cs4 (.step _ _ cs5 (.step _ _ cs6 (.step _ _ cs7 (.refl _ _ rel7))))
   rw [c3] at adm4 adm5
   rw [c5, c3] at adm6 adm7
-  refine ⟨s, s1, s2, s3, s4, s5, s6, s7, m1, m2, m3, o, hs, rel, step1, adm1, rel1, ttl1,
-    step2, adm2, rel2, recv2, step3, oe, hd, adm3, rel3, m3e, empty3, c3, ?_, adm4, rel4, take4,
-    adm5, rel5, ?_, adm6, rel6, take6, adm7, rel7⟩
-  · unfold engine.Ip.source_for4; exact run4
-  · unfold engine.Ip.source_for6; exact run6
+  exact ⟨s, s1, s2, s3, s4, s5, s6, s7, m1, m2, m3, o, hs, rel, step1, adm1, rel1, ttl1,
+    step2, adm2, rel2, recv2, step3, oe, hd, adm3, rel3, m3e, empty3, c3, for4, adm4, rel4, take4,
+    adm5, rel5, for6, adm6, rel6, take6, adm7, rel7, runA.trans Slice.val runB⟩
 
 /-! ## Waiting ICMP messages of every kind the engine queues
 
