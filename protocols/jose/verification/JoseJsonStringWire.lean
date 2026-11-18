@@ -1,6 +1,7 @@
 module
 
 public import JoseDecodedIndex
+public import JsonProtoSpec.StringChunkReadiness
 public import JsonProtoSpec.StringChunkSource
 import all JsonProtoSpec.StringChunks
 import all JsonProtoSpec.InterfaceLexical
@@ -49,6 +50,26 @@ theorem translated_general_string_utf8 {input : Slice U8} {start ending : Usize}
       (JsonProtoSpec.readToken (fun suffix => JsonProtoSpec.quoted false suffix.length suffix)
         JsonProtoSpec.generalNumber) _ raw = _
     simp [raw, JsonProtoSpec.lexWithFuel, JsonProtoSpec.whitespace, JsonProtoSpec.readToken, parsed]
+
+/-- An independently read quoted prefix within the configured I-JSON string
+profile is accepted by the translated reader. Its span projects to the
+unescaped UTF-8, and its end leaves exactly the independent lexer remainder. -/
+theorem translated_general_string_ready {input : Slice U8} {start : Usize}
+    {limits : fictionet_proto_json.Limits} {fuel : Nat} {source chars rest : List Char}
+    {extra : List U8}
+    (tokenized : JsonProtoSpec.readStringBody false fuel source = some (chars, rest))
+    (interop : ∀ c ∈ chars, JsonProtoSpec.Rfc.InteroperableScalar c)
+    (wire : (input.val.drop start.val).map (fun byte => UInt8.ofNat byte.val) =
+      ('"' :: source).flatMap String.utf8EncodeChar ++ extra.map (fun byte => UInt8.ofNat byte.val))
+    (room : JsonProtoSpec.stringBytes chars ≤ limits.string_bytes_max.val) :
+    ∃ ending,
+      parse.string input start limits .Alternate = ok (.Ok ending) ∧
+      spanText input ⟨start, ending⟩ = JoseJsonNames.nameBytes chars ∧
+      (input.val.drop ending.val).map (fun byte => UInt8.ofNat byte.val) =
+        rest.flatMap String.utf8EncodeChar ++ extra.map (fun byte => UInt8.ofNat byte.val) := by
+  obtain ⟨ending, first, accepted, advance, names, restWire⟩ :=
+    JsonProtoSpec.parse_string_ready (canonical := false) tokenized interop wire room
+  exact ⟨ending, accepted, span_text_of_scalars ⟨first, chars, advance, names, rfl⟩, restWire⟩
 
 /-- Each String node in a successful JOSE object has a byte-exact span whose
 independent JSON token gives the same decoded UTF-8 as the JOSE projection. -/
