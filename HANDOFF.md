@@ -20,7 +20,7 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 16, unchanged since
+Input count against the spec's 15 (end of round 17, unchanged since
 round 11): 11 with Rust and a two-sided step theorem (`lookup`,
 `partialRead`, `established`, `closed`, `connectFailed`,
 `abortConnection`, `serverIdlePolicy`, `entropy`, `drain`, `tick`,
@@ -36,6 +36,30 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 17 (main had not moved, `64c137f81d`):
+
+- `a51e687e35`, Fable round-16 finding 1 (verdict below): a record takes
+  at least 11 octets (`recordAt_bounds`, `rowsAt_bounds`), so a message
+  under `MessageBelow` carries at most `maxRecords` = 5,956 records
+  (`records_le_of_below`). Rust `message::RECORDS = 5956`
+  (`records_room`). `messageFits_of_below` takes `maxRecords ≤ R` in
+  place of the per-message count; `messageFits_of_below_records` is the
+  engine's size; `replyMsg_fits` uses it.
+- `da57e5fd91`, step 4, `ReplyMatches` both sides: `src/reply.rs`
+  (`Dns::reply_lookup`: the position of the first lookup a message
+  answers, or the count), `src/message.rs` (`question_end`, `opcode`,
+  `question_count`, `size`, `question_is`, `be16`).
+  `DnsEngineRust/Reply.lean`: `reply_lookup_spec` (for `Rel`, spec
+  `Reachable` and `MessageFits`: a result below the count names a lookup
+  with `ReplyMatches`; the count means no lookup has it), through
+  `opcode_spec`, `be16_spec`, `question_count_spec`, `size_spec`,
+  `question_is_spec`, `answers_test`, `question_fits_spec`,
+  `answered_spec`, `first_answered_loop_spec`, `replyMatches_iff`,
+  `reachable_pendingNames` and `suffixAt_of_valid` (a reachable lookup's
+  current name is valid, so its wire form is the name). `MessageFits`
+  pins `question_end` to the end of the decoded question section. Rust
+  test `a_reply_matches_its_route_id_question_and_offered_size`.
 
 Round 16 (main had not moved, `64c137f81d`):
 
@@ -214,6 +238,25 @@ Round 11 (main had not moved, `64c137f81d`):
   `rel_iff : Rel cfg st s ↔ Inv cfg st ∧ s = viewOf st`.
 
 ## Verdicts
+
+Fable round-16 check (`MessageFits.lean`):
+1. `messageFits_of_below` held only under `hR` (record count ≤ `R`), so a
+   message with more than `R` records fit no `Message B R`, and
+   `opt_ttl`'s `at < R` skip had no theorem: confirmed. Fixed in
+   `a51e687e35` by the first proposed fix: the octet bound is proved
+   (`records_le_of_below`, 5,956), `messageFits_of_below` takes
+   `maxRecords ≤ R.val`, and the Rust table size `message::RECORDS` is
+   5,956 (`records_room`, `messageFits_of_below_records`). Every message
+   the spec admits fits the engine's size, so the `at < R` skip never
+   fails on an admitted message. The engine type gains `R` in the design
+   commit, which must use `RECORDS`. Size note for that commit: a
+   `Record` is 16 octets, so the table is 95,296 octets per held message;
+   if results keep their message until drained (design point below),
+   consider rows in caller storage behind the handle.
+
+Astra (`reviews-62b/findings/rebuild-engine-dns.md`): rechecked this
+round, no finding without a verdict (the file's last section is the
+13:18 hourly review, verdicts below).
 
 Fable round-15 check (`DnsNameReads.lean`), both fixed in `6feedc1107`:
 1. Record positions unconstrained (`RowsAt`, `decodeRecords_reads`
@@ -412,10 +455,17 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    OPT's extended RCODE), OPT present (`has_opt_spec`), the answer rows'
    name/type/class/TTL and the authority rows' types (`answer_row`,
    `authority_row`), AA, and a CNAME target (`name_is_cname`).
+   Since round 17 `ReplyMatches` is done, both sides (`reply_lookup_spec`,
+   `Reply.lean`); `message_step` uses its position for the spec's `p`.
    What is left of step 4 before the design commit, independent of the
-   cleanup: `ReplyMatches` on that type (ID, route and the attempt's
-   question through `name_is_question`, size ≤ the attempt's limit),
-   then `recordRtt` into the `Rtt` slots. `classify` itself needs
+   cleanup: `recordRtt` into the `Rtt` slots. Plan: `Dns::record_rtt(at,
+   route)` on UDP counts the lookup's attempts on the route (the spec's
+   `filter`, exactly one gives the sample `now - sent`), then erases every
+   row with the key (`eraseKey` is a filter; a Slots `remove_where` that
+   compacts `order` keeps it exact without a key-uniqueness invariant),
+   drops the 1024th row if the table is still full, and puts the new row
+   first (a Slots `push_front`: first free slot, order shifted down one).
+   Mean `(old + sample) / 2` stays below `clockLimit` (`Rel.rttValues`). `classify` itself needs
    `chase` over the answer rows with the lookup's `aliases`/`seen`,
    which are the per-lookup alias area of the design commit.
    Then the design commit (`Output::Respond`, the `Asked` row, real
@@ -512,6 +562,26 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 17
+
+cargo test (26 pass), clippy `-D warnings` (`--no-deps`, all targets),
+fmt, `cargo xtask aeneas engine-dns` then `--check` (unchanged), no
+`^axiom` in the translation, full `lake build --wfail` of the package
+(4816 jobs), `#print axioms` on every new theorem (`records_le_of_below`,
+`records_room`, `messageFits_of_below`, `messageFits_of_below_records`,
+`replyMsg_fits`, and the twelve of `Reply.lean` through
+`reply_lookup_spec`): at most `propext`, `Classical.choice`,
+`Quot.sound`. Gate (`gate.sh`, once, record
+`verify-runs/1795041817149575960.json`, path of this worktree, commit
+`da57e5fd91`, translations passed): the same pin-check refusal as rounds
+12 to 16 (`expected the pinned Aeneas Lean library at
+aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`),
+no Lean error. For infrastructure.
+
+Process note: one command this round used an empty heredoc by mistake; it
+created and at once deleted an empty file under the target's `tmp/`.
+Nothing in the repository was affected.
 
 ## Checks at the end of round 16
 
