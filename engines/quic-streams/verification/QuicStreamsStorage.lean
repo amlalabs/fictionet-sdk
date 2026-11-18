@@ -1,4 +1,5 @@
 import QuicStreamsOwned
+import QuicStreamsCapacity
 
 /-!
 Bounded live ownership for a QUIC sender. Logical byte histories stay in the
@@ -34,10 +35,10 @@ instance (c : Limits) (s : State) : Decidable (room c s) := by
   unfold room ByteStream.Ownership.room
   infer_instance
 
-/-- Admission checks local storage only. Reaching the RFC offset ceiling
-accepts ownership and terminates the write direction, releasing its owners.
-The caller must expose a write failure and request the protocol reset.
-This terminal case does not wrap the machine counter or silently truncate. -/
+/-- Admission is core `offer` over the live owners, as `StreamStep.write`'s
+`WriteRoom`. A write that would reach the RFC offset ceiling 2^62 is refused
+like one without room: ownership stays with the caller and the store is
+unchanged. `exhausted` is set only by `abandon`. -/
 def write (c : Limits) (s : State) (span : Range) : Option State :=
   if s.sealed = true ∨ s.exhausted = true then none
   else
@@ -49,7 +50,7 @@ def write (c : Limits) (s : State) (span : Range) : Option State :=
         s with
         next := UInt64.ofNat next
         entries := s.entries ++ [⟨s.next, span, List.replicate span.bytes.length false⟩] }
-      else some { s with entries := [], exhausted := true }
+      else none
 
 /-- Finish is a fixed flag and never needs another data descriptor. -/
 def finish (s : State) : State := { s with sealed := true }
@@ -89,12 +90,14 @@ theorem initial_valid (c : Limits) : Valid c {} := by
   · simp
 
 theorem room_accepts {c : Limits} {s : State} {span : Range}
-    (available : room c s) (fits : span.footprint.Fits c) :
+    (available : room c s) (fits : span.footprint.Fits c)
+    (range : s.next.toNat + span.bytes.length < bound) :
     ∃ next, write c s span = some next := by
   obtain ⟨unsealed, healthy, free⟩ := available
   have offered := ByteStream.Ownership.room_accepts free fits
-  simp only [write, unsealed, healthy, Bool.false_eq_true, or_self, ite_false, offered]
-  split <;> exact ⟨_, rfl⟩
+  simp only [write, unsealed, healthy, Bool.false_eq_true, or_self, ite_false, offered, range,
+    ite_true]
+  exact ⟨_, rfl⟩
 
 theorem mark_length (offset lower upper : Nat) (bits : List Bool) :
     (mark offset lower upper bits).length = bits.length := by
@@ -124,13 +127,6 @@ theorem acknowledge_sublist (lower upper : Nat) (entries : List Entry) :
     | some next =>
       have same := (footprint_acknowledgeEntry kept).1
       simpa [List.filterMap_cons, kept, same] using ih.cons_cons entry.span.footprint
-
-theorem fits_sublist {c : Limits} {xs ys : List Footprint} (sub : xs.Sublist ys)
-    (bounded : Fits c ys) : Fits c xs := by
-  refine ⟨sub.length_le.trans bounded.1, ?_, ?_⟩
-  · exact (List.Sublist.sum_le_sum (sub.map Footprint.size) (by intros; omega)).trans bounded.2.1
-  · intro f member
-    exact bounded.2.2 f (sub.subset member)
 
 theorem acknowledge_valid {c : Limits} {s : State} (valid : Valid c s)
     (offset length : UInt64) : Valid c (acknowledge s offset length) := by
@@ -189,8 +185,7 @@ theorem write_valid {c : Limits} {s next : State} {span : Range}
         · simp only
           intro exhausted
           exact False.elim (live (Or.inr exhausted))
-      · cases taken
-        exact abandon_valid valid
+      · contradiction
 
 /-- Retained payload/backing and bitmap bits are bounded separately.
 Bitmap storage is bounded by the configured visible-byte budget, never by
@@ -274,15 +269,18 @@ theorem acknowledged_retires (e : Entry) (lower upper : Nat)
     simpa only [Bool.or_eq_true, decide_eq_true_eq] using yes
   simp [all]
 
-/-- A successful nonterminal write has the protocol's exact next offset.
-This relates bounded live ownership to the reference write transition. -/
+/-- A successful write is the protocol's write, at its exact next offset. Its
+room is the store's own admission, read on the reference through the owners
+the store holds (`owners`, `Represents.owners`). -/
 theorem write_refines {c : Limits} {s next : State} {span : Range} {reference : Stream}
-    (taken : write c s span = some next) (healthy : next.exhausted = false)
+    (taken : write c s span = some next)
     (offset : s.next.toNat = reference.sendBytes.length)
     (live : reference.send = .ready ∨ reference.send = .send)
-    (unsealed : reference.sendFinal = none) :
+    (unsealed : reference.sendFinal = none)
+    (limits : reference.sendLimits = c) (owners : footprints s = sendFootprints reference) :
     let updated := { reference with
-      sendBytes := reference.sendBytes ++ span.bytes, writeBlockedNotified := false }
+      sendBytes := reference.sendBytes ++ span.bytes, writes := reference.writes ++ [span.footprint],
+      writeBlockedNotified := false }
     StreamStep reference (.write reference.id span) [] updated ∧
       next.next.toNat = updated.sendBytes.length ∧
       next.entries = s.entries ++ [⟨s.next, span, List.replicate span.bytes.length false⟩] := by
@@ -297,7 +295,14 @@ theorem write_refines {c : Limits} {s next : State} {span : Range} {reference : 
       split at taken
       · rename_i range
         cases taken
-        refine ⟨.write live unsealed (by simpa only [offset] using range), ?_, rfl⟩
+        have room : WriteRoom reference span.footprint := by
+          unfold offer at offered
+          split at offered
+          · rename_i admitted
+            rw [owners, ← limits] at admitted
+            exact admitted
+          · contradiction
+        refine ⟨.write live unsealed (by simpa only [offset] using range) room, ?_, rfl⟩
         have exactNext :
             (UInt64.ofNat (s.next.toNat + span.bytes.length)).toNat =
               s.next.toNat + span.bytes.length := by
@@ -308,8 +313,7 @@ theorem write_refines {c : Limits} {s next : State} {span : Range} {reference : 
         change (UInt64.ofNat (s.next.toNat + span.bytes.length)).toNat =
           (reference.sendBytes ++ span.bytes).length
         rw [exactNext, List.length_append, offset]
-      · cases taken
-        contradiction
+      · contradiction
 
 inductive Reachable (c : Limits) : State → Prop where
   | initial : Reachable c {}
