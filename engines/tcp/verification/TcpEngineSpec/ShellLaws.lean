@@ -1,4 +1,4 @@
-import TcpEngineSpec.Shell
+import TcpEngineSpec.ShellInv
 
 /-!
 The TCP machine against core's machine laws (Fable's completion plan, "The
@@ -7,8 +7,10 @@ whole shell design. It holds for every reserve whose step polls at least
 once, with no hypothesis on the state beyond `Inv` where core's law gives
 it.
 
-`shell_laws`, `shell_sound`, `shell_clock` and `shell_bounded` are open;
-see HANDOFF.md.
+`shell_laws` (`Machines.Spec.Laws`) holds for the Rust reserve
+(`engineReserve`): `effects_bound` and `work_bound` are proved for its
+numbers, so the invariant's `Fits` is kept (ShellInv.lean).
+`shell_bounded` is in ShellBounds.lean.
 -/
 
 namespace TcpSpec
@@ -294,5 +296,172 @@ theorem shell_progress (src : IssSource) (k : Reserve) (start : Shell) (polls : 
     decide
 
 #print axioms shell_progress
+
+/-! ## Laws -/
+
+section Laws
+
+variable {src : IssSource} {start : Shell}
+
+/-- The invariant gives `Mid` for the start's pair and delivery limit, and
+a clear batch. -/
+theorem inv_mid {s : Shell} (inv : (shell src engineReserve start).Inv s) :
+    Mid start.engine.pair start.engine.tcb.deliveryLimit s.choice s.engine ∧
+      s.engine.tcb.Clear ∧ s.choice.reopenTimeWait = false := by
+  obtain ⟨wf, fits, sized, allowed, off, prev, batch, deferred, -, pair, limit, down, up⟩ := inv
+  exact ⟨⟨wf, fits, sized, allowed, prev, pair, limit,
+    fun o m => down o (List.mem_append_left _ m), fun u m => up u (List.mem_append_left _ m),
+    fun _ => deferred⟩, ⟨batch, deferred⟩, off⟩
+
+/-- `Mid` after a step, with a clear batch, the same choice, the clock
+inside the domain and the traces toward the neighbors unchanged, gives the
+invariant back. -/
+theorem inv_of_mid {s s' : Shell} (inv : (shell src engineReserve start).Inv s)
+    (mid : Mid start.engine.pair start.engine.tcb.deliveryLimit s.choice s'.engine)
+    (clear : s'.engine.tcb.Clear) (choice : s'.choice = s.choice)
+    (now : s'.engine.tcb.now < horizon) (down : s'.trace.down = s.trace.down)
+    (up : s'.trace.up = s.trace.up) : (shell src engineReserve start).Inv s' := by
+  obtain ⟨-, -, -, -, off, -, -, -, -, -, -, downs, ups⟩ := inv
+  refine ⟨mid.wf, mid.fits, mid.sized, by rw [choice]; exact mid.allowed, by rw [choice]; exact off,
+    mid.clear, clear.1, clear.2, now, mid.pair, mid.limit, ?_, ?_⟩
+  · intro o m
+    rcases List.mem_append.mp m with m | m
+    · exact mid.down o m
+    · rw [down] at m
+      exact downs o (List.mem_append_right _ m)
+  · intro u m
+    rcases List.mem_append.mp m with m | m
+    · exact mid.up u m
+    · rw [up] at m
+      exact ups u (List.mem_append_right _ m)
+
+/-- A step keeps `Mid` and ends with a clear batch, given that its inputs
+keep `Mid` when the first is taken with room for one input. -/
+theorem StepWith.mid {X : Type} {room : Shell → Prop} {T : Engine → X → Engine → Prop}
+    {P : SocketPair} {L : UInt64} {s s₁ : Shell} {now : U64} {xs : List X} {did : Bool}
+    (h : StepWith engineReserve room T s now xs did s₁) (off : s.choice.reopenTimeWait = false)
+    (mid : Mid P L s.choice s.engine) (clear : s.engine.tcb.Clear)
+    (roomOf : room s → s.engine.Room engineReserve)
+    (takes : ∀ {e₁ e₂ : Engine} {x : X} {rest : List X}, Mid P L s.choice e₁ → e₁.tcb.Clear →
+      e₁.Free engineReserve.ip engineReserve.user →
+      (∃ m, T e₁ x m ∧ Takes engineReserve T m rest e₂) → Mid P L s.choice e₂) :
+    Mid P L s.choice s₁.engine ∧ s₁.engine.tcb.Clear ∧ s₁.choice = s.choice ∧
+      s₁.trace = s.trace := by
+  obtain ⟨ticked, e₁, e₂, clock, taken, yes, no⟩ := h
+  obtain ⟨m₁, c₁⟩ := clock.mid off mid clear
+  have m₂ : Mid P L s.choice e₂ ∧ (xs = [] → e₂.tcb.Clear) := by
+    cases xs with
+    | nil =>
+      simp only at taken
+      rw [taken]
+      exact ⟨m₁, fun _ => c₁⟩
+    | cons x rest =>
+      obtain ⟨r, more⟩ := taken
+      exact ⟨takes m₁ c₁ (clock_keeps_room mid.clear off (roomOf r) clock) more,
+        fun e => by cases e⟩
+  by_cases ran : ticked = true ∨ xs ≠ [] ∨ (s.owed = true ∧ e₂.WorkRoom engineReserve)
+  · exact ((yes ran).2).mid off m₂.1
+  · obtain ⟨-, rfl⟩ := no ran
+    simp only [not_or, ne_eq, Decidable.not_not] at ran
+    exact ⟨m₂.1, m₂.2 ran.2.1, rfl, rfl⟩
+
+theorem mem_pull {α : Type} {q tr : List α} {x : α}
+    (h : x ∈ q.drop 1 ++ (tr ++ q.head?.toList)) : x ∈ q ++ tr := by
+  cases q with
+  | nil => simpa using h
+  | cons y ys =>
+    simp only [List.drop_succ_cons, List.drop_zero, List.head?_cons, Option.toList_some,
+      List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at h ⊢
+    tauto
+
+end Laws
+
+/-- `Machines.Spec.Laws` for the TCP machine with the Rust reserve: the
+trace records exactly what each step took and each pull gave, and the
+invariant holds from the start and through every step and pull. So every
+request given to IP names the connection and forbids fragmentation, and
+every range of text given to the application is nonempty, within the
+delivery limit and owns exactly its octets. -/
+theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve start).Laws where
+  init_trace := by
+    rintro s ⟨-, -, -, -, -, -, -, -, -, -, trace⟩
+    exact trace
+  takeBelow := by
+    rintro s now xs did s' ⟨s₁, -, rfl⟩
+    rfl
+  takeAbove := by
+    rintro s now ws did s' ⟨s₁, -, rfl⟩
+    rfl
+  giveUp := by
+    rintro s o s' ⟨-, rfl⟩
+    rfl
+  giveDown := by
+    rintro s o s' ⟨-, rfl⟩
+    rfl
+  inv_init := by
+    rintro s ⟨rfl, ⟨cfg, recovery, tcb⟩, valid, allowed, off, sized, ip, user, prev, -, trace⟩
+    have wf : s.engine.tcb.Wf := by
+      rw [tcb]
+      exact initial_wf cfg recovery (tcb ▸ valid)
+    refine ⟨⟨wf, fun old h => by rw [prev] at h; cases h⟩, ?_, sized, allowed, off, prev, ?_, ?_,
+      ?_, rfl, rfl, ?_, ?_⟩
+    · unfold Engine.Fits
+      rw [ip, user, tcb]
+      simp [initial]
+    · rw [tcb]
+      rfl
+    · rw [tcb]
+      rfl
+    · rw [tcb]
+      simp [initial, horizon]
+    · rw [ip, trace]
+      simp
+    · rw [user, trace]
+      simp
+  inv_takeBelow := by
+    intro s now xs did s' inv h
+    have bounded := shell_bounded inv h
+    obtain ⟨s₁, step, rfl⟩ := h
+    obtain ⟨mid, clear, off⟩ := inv_mid inv
+    obtain ⟨m, c₁, choice, -⟩ := step.mid off mid clear (fun r => r.2)
+      (fun m₁ _ free ⟨_, take, more⟩ => more.midBelow off (take.mid off m₁ free))
+    exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl
+  inv_takeAbove := by
+    intro s now ws did s' inv h
+    have bounded := shell_bounded_above inv h
+    obtain ⟨s₁, step, rfl⟩ := h
+    obtain ⟨mid, clear, off⟩ := inv_mid inv
+    obtain ⟨m, c₁, choice, -⟩ := step.mid off mid clear (fun r => r.2.2)
+      (fun m₁ c₁ free ⟨_, take, more⟩ =>
+        (more.midAbove off (take.mid off m₁ c₁ free).1 (take.mid off m₁ c₁ free).2).1)
+    exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl
+  inv_giveUp := by
+    rintro ⟨e, c, owed, tr⟩ o s'
+      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up⟩ ⟨rfl, rfl⟩
+    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, ?_⟩
+    · unfold Engine.Fits at fits ⊢
+      dsimp only at fits ⊢
+      simp only [List.length_drop] at fits ⊢
+      omega
+    · intro u m
+      dsimp only at m
+      exact up u (mem_pull m)
+  inv_giveDown := by
+    rintro ⟨e, c, owed, tr⟩ o s'
+      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up⟩ ⟨rfl, rfl⟩
+    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, ?_, up⟩
+    · unfold Engine.Fits at fits ⊢
+      dsimp only at fits ⊢
+      simp only [List.length_drop] at fits ⊢
+      omega
+    · intro d m
+      dsimp only at m
+      exact down d (mem_pull m)
+  guarantees := by
+    rintro s ⟨-, -, -, -, -, -, -, -, -, -, -, down, up⟩
+    exact ⟨fun u m => up u (List.mem_append_right _ m),
+      fun d m => down d (List.mem_append_right _ m)⟩
+
+#print axioms shell_laws
 
 end TcpSpec
