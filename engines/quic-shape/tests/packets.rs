@@ -1,4 +1,5 @@
-use fictionet_core::Time;
+use fictionet_core::{Piece, Time};
+use fictionet_engine_quic_shape::stream::{control::SendLimits, send::SendBuffer};
 use fictionet_engine_quic_shape::testing::Mask;
 use fictionet_engine_quic_shape::*;
 
@@ -96,6 +97,117 @@ fn protected_frames(sender: &mut Conn, number: u8, frames: &[u8]) -> Vec<u8> {
         u64::from(number),
     ));
     packet
+}
+
+struct OwnedRecovery<'a> {
+    sends: SendBuffer<&'a [u8]>,
+    row: usize,
+    verdicts: Vec<StreamRecovery>,
+}
+
+impl<'a> OwnedRecovery<'a> {
+    fn new(row: usize, bytes: &'a [u8]) -> Self {
+        let mut sends = SendBuffer::new(SendLimits {
+            slots: 1,
+            bytes: bytes.len(),
+            segment: bytes.len(),
+            backing: bytes.len(),
+        })
+        .unwrap();
+        sends.write(Piece::new(bytes)).unwrap();
+        Self {
+            sends,
+            row,
+            verdicts: Vec::new(),
+        }
+    }
+}
+
+impl StreamRecoverySink for OwnedRecovery<'_> {
+    fn stream_recovery(&mut self, verdict: StreamRecovery) {
+        assert_eq!(verdict.stream_row, self.row);
+        if verdict.verdict == StreamVerdict::Acknowledged {
+            self.sends
+                .acknowledge(verdict.offset_bytes, verdict.length_bytes);
+        }
+        self.verdicts.push(verdict);
+    }
+}
+
+#[test]
+fn protected_ack_settles_owned_bytes_before_repair_selection() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let bytes = &[17_u8, 34, 51, 68];
+    let mut recovery = OwnedRecovery::new(row, bytes);
+    let _ = send(&mut client, row, &bytes[..2]);
+    let _ = send(&mut client, row, &bytes[2..]);
+
+    let mut packet = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));
+    let Ok(received) = client.receive_with_recovery(&mut packet, Time(1000), &mut recovery) else {
+        panic!("protected ACK refused");
+    };
+    assert_eq!(received.summary.acked, 1);
+    assert_eq!(received.summary.lost, 1);
+    // Both original records were retired during reception.
+    assert_eq!(client.application.len, 0);
+    assert_eq!(
+        recovery.verdicts,
+        [
+            StreamRecovery {
+                packet_number: 0,
+                stream_row: row,
+                offset_bytes: 0,
+                length_bytes: 2,
+                fin: false,
+                verdict: StreamVerdict::Lost,
+            },
+            StreamRecovery {
+                packet_number: 1,
+                stream_row: row,
+                offset_bytes: 2,
+                length_bytes: 2,
+                fin: false,
+                verdict: StreamVerdict::Acknowledged,
+            },
+        ]
+    );
+    let (offset, repair) = recovery.sends.repair_next(0, 4, 4).unwrap();
+    assert_eq!(offset, 0);
+    assert_eq!(repair, &bytes[..2]);
+    assert_eq!(repair.as_ptr(), bytes.as_ptr());
+
+    let mut packet = [0_u8; 1452];
+    let Ok(written) = client.send_stream(&mut packet, row, repair, false, Time(1000)) else {
+        panic!("repair send refused");
+    };
+    let Ok(repaired) = server.receive(&mut packet[..written], Time(1001)) else {
+        panic!("protected repair refused");
+    };
+    assert_eq!(repaired.summary.stream_bytes, 2);
+    let slot = client.application.slot(2);
+    assert_eq!(client.application.sent_offset[slot], 0);
+    assert_eq!(client.application.sent_stream_bytes[slot], 2);
+}
+
+#[test]
+fn protected_ack_in_rejected_packet_does_not_reach_send_owners() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let bytes = &[17_u8, 34, 51, 68];
+    let mut recovery = OwnedRecovery::new(row, bytes);
+    let _ = send(&mut client, row, bytes);
+
+    let mut frames = ack_frame(0, 0, &[]);
+    frames.push(0xff);
+    let mut packet = protected_frames(&mut server, 0, &frames);
+    assert!(matches!(
+        client.receive_with_recovery(&mut packet, Time(20), &mut recovery),
+        Err(ReceiveError::Close(Error::Unsupported))
+    ));
+    assert!(recovery.verdicts.is_empty());
+    assert_eq!(recovery.sends.repair(0, 4, 4), bytes);
+    assert!(client.application.sent_outstanding[0]);
 }
 
 #[test]

@@ -42,7 +42,10 @@ extern crate alloc;
 use fictionet_core::rtt::quic::{Config as RttConfig, Quic as Rtt};
 use fictionet_core::{Time, TimerTable, serial};
 
+mod recovery;
 pub mod stream;
+
+pub use recovery::{StreamRecovery, StreamRecoverySink, StreamVerdict};
 
 /// RFC 9001 section 5.3: the tag of AES-GCM and ChaCha20-Poly1305.
 pub const TAG: usize = 16;
