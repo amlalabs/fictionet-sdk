@@ -160,10 +160,9 @@ theorem nak_restart (enc : Dhcp.Interface.Encoder) :
       (impl enc).view (some s5') = wn ∧
       wn.phase = .init ∧ wn.nextAt = some (w5.now + 1000) ∧ wn.outputs = [] ∧
       wn.lease = none ∧ wn.candidate = none := by
-  have hs := (Examples.example_supported enc).2
   obtain ⟨s5, acts, os, hreach5, hr5⟩ := at_w5 enc
   obtain ⟨hconf, hwire⟩ := nak_conforms
-  obtain ⟨o, s', he, ht, -, hreach'⟩ := advance hs hr5 hreach5 (x := .receive nakMessage)
+  obtain ⟨o, s', he, ht, -, hreach'⟩ := advance hr5 hreach5 (x := .receive nakMessage)
     (within_of (by decide))
     ⟨nakPayload, nakWire, DhcpEngineSpec.Interface.Deliverable.of_conforms hconf, hwire⟩
     ⟨_, _, nak_enabled⟩
@@ -262,19 +261,18 @@ theorem decline_restart (enc : Dhcp.Interface.Encoder) :
         (some .consumed, some s7''') ∧
       (impl enc).Reachable exampleClient exampleEntropy (some s7''') ∧
       (impl enc).view (some s7''') = wd3 ∧ wd3.phase = .selecting := by
-  have hs := (Examples.example_supported enc).2
   obtain ⟨s7, acts, os, hreach7, hr7⟩ := at_w7 enc
-  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hs hr7 hreach7 (x := .probe offered .inUse)
+  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hr7 hreach7 (x := .probe offered .inUse)
     (within_of (by decide)) trivial ⟨_, _, conflict_enabled⟩
   obtain ⟨rfl, hv1⟩ := conflict_only ht1
   rw [hv1] at hr1
   obtain ⟨d, hd, hdk, hdip, hq⟩ := wd_drain
   have hd2 := drain_gen (r := exampleEntropy) hd hq
-  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hs hr1 hreach1 (x := .drain)
+  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hr1 hreach1 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hd2.1⟩
   obtain ⟨rfl, hv2⟩ := hd2.2 _ _ ht2
   rw [hv2] at hr2
-  obtain ⟨o3, s3, he3, ht3, -, hreach3⟩ := advance hs hr2 hreach2 (x := .tick 11000)
+  obtain ⟨o3, s3, he3, ht3, -, hreach3⟩ := advance hr2 hreach2 (x := .tick 11000)
     (within_of (show wd2.now + 11000 ≤ limit ∧ wd2.entropyIndex ≤ limit ∧ wd2.tries ≤ limit
       by decide)) trivial ⟨_, _, restart_tick.1⟩
   obtain ⟨rfl, hv3⟩ := restart_tick.2 _ _ ht3
@@ -325,9 +323,8 @@ theorem stale_probe (enc : Dhcp.Interface.Encoder) :
         (some .consumed, some s7') ∧
       (impl enc).Reachable exampleClient exampleEntropy (some s7') ∧
       (impl enc).view (some s7') = w7 := by
-  have hs := (Examples.example_supported enc).2
   obtain ⟨s7, acts, os, hreach7, hr7⟩ := at_w7 enc
-  obtain ⟨o1, s1, he1, ht1, -, hreach1⟩ := advance hs hr7 hreach7 (x := .probe other .clear)
+  obtain ⟨o1, s1, he1, ht1, -, hreach1⟩ := advance hr7 hreach7 (x := .probe other .clear)
     (within_of (by decide)) trivial ⟨_, _, stale_enabled⟩
   obtain ⟨rfl, hv1⟩ := stale_only ht1
   exact ⟨s7, s1, hreach7, viewOf_related hr7.related, he1, hreach1, hv1⟩
@@ -440,20 +437,19 @@ theorem inform_run (enc : Dhcp.Interface.Encoder) :
         (some (.output (some (.notice n))), some s4) ∧
       (impl enc).Reachable exampleClient exampleEntropy (some s4) ∧
       (impl enc).view (some s4) = wi4 := by
-  have hs := (Examples.example_supported enc).2
   obtain ⟨s13, acts, os, hreach13, hr13⟩ := at_w13 enc
-  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hs hr13 hreach13
+  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hr13 hreach13
     (x := .command (.inform offered)) (within_of (by decide)) trivial ⟨_, _, inform_enabled⟩
   obtain ⟨rfl, hv1⟩ := inform_only ht1
   rw [hv1] at hr1
   obtain ⟨d, hd, hdk, hdc, hq2⟩ := wi1_drain
   have hd2 := drain_gen (r := exampleEntropy) hd hq2
-  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hs hr1 hreach1 (x := .drain)
+  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hr1 hreach1 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hd2.1⟩
   obtain ⟨rfl, hv2⟩ := hd2.2 _ _ ht2
   rw [hv2] at hr2
   obtain ⟨hconf, hwire⟩ := ack_conforms
-  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hs hr2 hreach2
+  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hr2 hreach2
     (x := .receive DhcpEngineSpec.Satisfiable.ackMessage)
     (within_of (show wi2.now + 0 ≤ limit ∧ wi2.entropyIndex ≤ limit ∧ wi2.tries ≤ limit
       by decide))
@@ -467,7 +463,7 @@ theorem inform_run (enc : Dhcp.Interface.Encoder) :
     exact receive_conforming _ _ _ (fits_usize (decode_length hrd).2) hconf hwire
   obtain ⟨n, hn, hq4⟩ := wi3_drain
   have hd4 := drain_gen (r := exampleEntropy) hn hq4
-  obtain ⟨o4, s4, he4, ht4, -, hreach4⟩ := advance hs hr3 hreach3 (x := .drain)
+  obtain ⟨o4, s4, he4, ht4, -, hreach4⟩ := advance hr3 hreach3 (x := .drain)
     (within_of (show wi3.now + 0 ≤ limit ∧ wi3.entropyIndex ≤ limit ∧ wi3.tries ≤ limit
       by decide)) trivial ⟨_, _, hd4.1⟩
   obtain ⟨rfl, hv4⟩ := hd4.2 _ _ ht4
@@ -661,10 +657,9 @@ theorem renew_then_expire (enc : Dhcp.Interface.Encoder) :
       (impl enc).Reachable exampleClient exampleEntropy (some s8) ∧
       (impl enc).view (some s8) = wr8 ∧
       wr8.phase = .init ∧ wr8.lease = none ∧ wr8.addresses = [] := by
-  have hs := (Examples.example_supported enc).2
   obtain ⟨s0, acts, os, hreach0, hr0⟩ := at_w10 enc
   -- T1.
-  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hs hr0 hreach0
+  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hr0 hreach0
     (x := .tick ((l10.t1.getD 0) - w10.now)) (within_of (by decide)) trivial
     ⟨_, _, renew_tick.1⟩
   obtain ⟨rfl, hv1⟩ := renew_tick.2 _ _ ht1
@@ -672,13 +667,13 @@ theorem renew_then_expire (enc : Dhcp.Interface.Encoder) :
   -- The renewing DHCPREQUEST.
   obtain ⟨d1, hd1, hdk1, hdc1, hq2⟩ := wr1_drain
   have hd2 := drain_gen (r := exampleEntropy) hd1 hq2
-  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hs hr1 hreach1 (x := .drain)
+  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hr1 hreach1 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hd2.1⟩
   obtain ⟨rfl, hv2⟩ := hd2.2 _ _ ht2
   rw [hv2] at hr2
   -- The DHCPACK.
   obtain ⟨hconf, hwire⟩ := ack_conforms
-  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hs hr2 hreach2
+  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hr2 hreach2
     (x := .receive DhcpEngineSpec.Satisfiable.ackMessage)
     (within_of (show wr2.now + 0 ≤ limit ∧ wr2.entropyIndex ≤ limit ∧ wr2.tries ≤ limit
       by decide))
@@ -689,13 +684,13 @@ theorem renew_then_expire (enc : Dhcp.Interface.Encoder) :
   -- Its notice.
   obtain ⟨n3, hn3, hq4⟩ := wr3_drain
   have hd4 := drain_gen (r := exampleEntropy) hn3 hq4
-  obtain ⟨o4, s4, he4, ht4, hr4, hreach4⟩ := advance hs hr3 hreach3 (x := .drain)
+  obtain ⟨o4, s4, he4, ht4, hr4, hreach4⟩ := advance hr3 hreach3 (x := .drain)
     (within_of (show wr3.now + 0 ≤ limit ∧ wr3.entropyIndex ≤ limit ∧ wr3.tries ≤ limit
       by decide)) trivial ⟨_, _, hd4.1⟩
   obtain ⟨rfl, hv4⟩ := hd4.2 _ _ ht4
   rw [hv4] at hr4
   -- The new T1.
-  obtain ⟨o5, s5, he5, ht5, hr5, hreach5⟩ := advance hs hr4 hreach4
+  obtain ⟨o5, s5, he5, ht5, hr5, hreach5⟩ := advance hr4 hreach4
     (x := .tick ((l4.t1.getD 0) - wr4.now))
     (within_of (show wr4.now + ((l4.t1.getD 0) - wr4.now) ≤ limit ∧ wr4.entropyIndex ≤ limit ∧
       wr4.tries ≤ limit by decide)) trivial ⟨_, _, renew_tick'.1⟩
@@ -704,13 +699,13 @@ theorem renew_then_expire (enc : Dhcp.Interface.Encoder) :
   -- The second DHCPREQUEST; no answer.
   obtain ⟨d5, hd5, hdk5, hq6⟩ := wr5_drain
   have hd6 := drain_gen (r := exampleEntropy) hd5 hq6
-  obtain ⟨o6, s6, he6, ht6, hr6, hreach6⟩ := advance hs hr5 hreach5 (x := .drain)
+  obtain ⟨o6, s6, he6, ht6, hr6, hreach6⟩ := advance hr5 hreach5 (x := .drain)
     (within_of (show wr5.now + 0 ≤ limit ∧ wr5.entropyIndex ≤ limit ∧ wr5.tries ≤ limit
       by decide)) trivial ⟨_, _, hd6.1⟩
   obtain ⟨rfl, hv6⟩ := hd6.2 _ _ ht6
   rw [hv6] at hr6
   -- Expiry.
-  obtain ⟨o7, s7, he7, ht7, hr7, hreach7⟩ := advance hs hr6 hreach6
+  obtain ⟨o7, s7, he7, ht7, hr7, hreach7⟩ := advance hr6 hreach6
     (x := .tick ((l4.expires.getD 0) - wr6.now))
     (within_of (show wr6.now + ((l4.expires.getD 0) - wr6.now) ≤ limit ∧
       wr6.entropyIndex ≤ limit ∧ wr6.tries ≤ limit by decide)) trivial ⟨_, _, expire_tick.1⟩
@@ -719,7 +714,7 @@ theorem renew_then_expire (enc : Dhcp.Interface.Encoder) :
   -- The stop notice.
   obtain ⟨hn7, hq8⟩ := wr7_drain
   have hd8 := drain_gen (r := exampleEntropy) hn7 hq8
-  obtain ⟨o8, s8, he8, ht8, -, hreach8⟩ := advance hs hr7 hreach7 (x := .drain)
+  obtain ⟨o8, s8, he8, ht8, -, hreach8⟩ := advance hr7 hreach7 (x := .drain)
     (within_of (show wr7.now + 0 ≤ limit ∧ wr7.entropyIndex ≤ limit ∧ wr7.tries ≤ limit
       by decide)) trivial ⟨_, _, hd8.1⟩
   obtain ⟨rfl, hv8⟩ := hd8.2 _ _ ht8
@@ -752,7 +747,6 @@ theorem refused_then_inform (enc : Dhcp.Interface.Encoder) :
           (.command (.inform offered)) = (some .consumed, some s1) ∧
       (impl enc).Reachable exampleClient exampleEntropy (some s1) ∧
       (impl enc).view (some s1) = wi1 ∧ wi1.phase = .informing := by
-  have hs := (Examples.example_supported enc).2
   obtain ⟨s13, hreach13, hv13, hadm, hdis, -, -, hstep⟩ := renew_refused enc
   have hrefused : (impl enc).Reachable exampleClient exampleEntropy
       ((impl enc).step exampleEntropy (some s13) (.command .renewEarly)).2 :=
@@ -763,7 +757,7 @@ theorem refused_then_inform (enc : Dhcp.Interface.Encoder) :
     hafter ▸ hrefused
   obtain ⟨s, acts, os, hss, hr⟩ := reached_of enc hreachR hv13
   cases hss
-  obtain ⟨o1, s1, he1, ht1, -, hreach1⟩ := advance hs hr hreachR
+  obtain ⟨o1, s1, he1, ht1, -, hreach1⟩ := advance hr hreachR
     (x := .command (.inform offered)) (within_of (by decide)) trivial ⟨_, _, inform_enabled⟩
   obtain ⟨rfl, hv1⟩ := inform_only ht1
   refine ⟨s13, s1, hreach13, hv13, hstep, hrefused, ?_, hreach1, hv1, wi1_phase⟩

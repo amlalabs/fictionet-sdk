@@ -49,7 +49,7 @@ theorem Inv.pop {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
 (`drainEmpty`); otherwise the spec's drain then the pump, ending settled;
 past `LIMIT` it refuses with the state unchanged. -/
 theorem drain_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
     ∃ o s', Client.drain inst cl einst s e = ok (o, s') ∧
       ((o = none ∧ a.outputs = [] ∧ Related msg c s' a ∧ Inv msg c s' a ∧ Settled c a ∧
@@ -108,7 +108,7 @@ theorem drain_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
         outputs := (view msg s (x :: rest)).outputs.tail } :=
       budget_of_limit (by simpa [view] using hn) (by simpa [view] using hix)
         (by simpa [view] using ht)
-    obtain ⟨s', hs', a', hp, h', hi'⟩ := pump_spec (inst := inst) he hf hOUT h1 hi1' hb
+    obtain ⟨s', hs', a', hp, h', hi'⟩ := pump_spec (inst := inst) he hf h1 hi1' hb
     refine ⟨some x, s', by simp [hs'], Or.inr (Or.inl ⟨x, rfl, by simp [view], a', ?_, h', hi',
       settled_of_pump hp⟩)⟩
     refine .step (.drain _ (output msg s.config s.fallback s.prl_filtered x)
@@ -120,7 +120,7 @@ none` exactly for an empty queue (`drainEmpty`), `Output (some x)` for
 the oldest output followed by the pump, ending settled, and `Refused`,
 with the state unchanged, only past `LIMIT`. -/
 theorem drain_step_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
     ∃ obs s', Client.drain_step inst cl einst s e = ok (obs, s') ∧
       ((obs = .Output none ∧ a.outputs = [] ∧ Related msg c s' a ∧ Inv msg c s' a ∧
@@ -148,7 +148,7 @@ theorem drain_step_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     omega
   obtain ⟨hn, hix, ht⟩ := hw
   simp only [hn, hix, ht, decide_true, Bool.and_self, ↓reduceIte]
-  obtain ⟨o, s', hd, hres⟩ := drain_spec (inst := inst) he hf hOUT h hi hset
+  obtain ⟨o, s', hd, hres⟩ := drain_spec (inst := inst) he hf h hi hset
   rw [hd]
   simp only [bind_ok]
   rcases hres with ⟨rfl, he', h', hi', hs', ht'⟩ | ⟨x, rfl, hh, a', ht', h', hi', hs'⟩ |
@@ -168,7 +168,7 @@ theorem step_drain (s : Client B OFFERS OUT) :
 /-- The `Drain` case of `step`: the statement of `drain_step_spec`, over
 `Client.step`. -/
 theorem step_drain_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
     ∃ obs s', Client.step inst cl einst s e .Drain = ok (obs, s') ∧
       ((obs = .Output none ∧ a.outputs = [] ∧ Related msg c s' a ∧ Inv msg c s' a ∧
@@ -180,7 +180,7 @@ theorem step_drain_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
           Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
         (obs = .Refused ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries))) := by
   rw [step_drain]
-  exact drain_step_spec he hf hOUT h hi hset
+  exact drain_step_spec he hf h hi hset
 
 end Client
 

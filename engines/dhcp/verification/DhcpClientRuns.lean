@@ -40,8 +40,6 @@ theorem slice_bytes : AsBytes sliceRef id := fun _ => rfl
 
 theorem slice_faithful : Faithful sliceClone readSlice := fun m => ⟨m.payload, rfl, rfl⟩
 
-theorem out_fits : (16#usize).val + 6 ≤ Usize.max := by scalar_tac
-
 theorem room_start : DhcpEngineSpec.ClientOutputRoom spec {} := by
   simp [DhcpEngineSpec.ClientOutputRoom, spec]
 
@@ -84,7 +82,7 @@ theorem boot_discover :
   obtain ⟨h0, hi0, -⟩ := hm0
   -- The boot.
   obtain ⟨ans, s1, hc1, hres1⟩ := command_boot_spec (inst := sliceRef) entropy_rel slice_faithful
-    out_fits h0 hi0 (settled_start spec) none
+    h0 hi0 (settled_start spec) none
   have hop : DhcpEngineSpec.ClientOperation spec source {} (.command (.boot none)) .consumed
       booted := .boot ((settled_start spec).pump source) rfl room_start
   rcases hres1 with ⟨rfl, a1, ht1, h1, hi1, -⟩ | ⟨rfl, -, ht⟩ | ⟨rfl, -, hno | hno⟩
@@ -112,7 +110,7 @@ theorem boot_discover :
     | none => cases hwv
     | some v => simp only [Option.map_some, Option.some.injEq] at hwv; congr; scalar_tac
   -- The tick.
-  obtain ⟨b, s2, hc2, hres2⟩ := tick_spec (inst := sliceRef) entropy_rel slice_faithful out_fits
+  obtain ⟨b, s2, hc2, hres2⟩ := tick_spec (inst := sliceRef) entropy_rel slice_faithful
     h1 hi1 1000#u64
   rcases hres2 with ⟨rfl, a2, hadv, -, h2, hi2, -⟩ | ⟨-, -, hno⟩
   swap
@@ -135,7 +133,7 @@ theorem boot_discover :
           | (rename_i hk _ _ _ _; rw [booted_due] at hk; cases hk)
   subst ha2
   -- The drain.
-  obtain ⟨o, s3, hc3, hres3⟩ := drain_spec (inst := sliceRef) entropy_rel slice_faithful out_fits
+  obtain ⟨o, s3, hc3, hres3⟩ := drain_spec (inst := sliceRef) entropy_rel slice_faithful
     h2 hi2 (Or.inl started_kind)
   obtain ⟨d, hd, hdk⟩ := started_outputs
   rcases hres3 with ⟨-, hnil, -⟩ | ⟨x, rfl, hhead, -⟩ | ⟨-, -, hno⟩

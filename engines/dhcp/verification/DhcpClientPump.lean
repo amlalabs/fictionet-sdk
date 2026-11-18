@@ -76,8 +76,7 @@ theorem pump_loop_zero (s : Client B OFFERS OUT) :
   simp
 
 /-- `rounds` rounds of `fire`: the whole pump, or `rounds` timer steps. -/
-theorem pump_loop_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) :
+theorem pump_loop_spec (he : EntropyRel einst e r) (hf : Faithful cl msg) :
     ∀ (k : Nat) (s : Client B OFFERS OUT) (a : DhcpEngineSpec.ClientState) (rounds : U8),
       rounds.val = k → Related msg c s a → Inv msg c s a → Budget k a →
       ∃ s', Client.pump_loop inst cl einst s e rounds = ok s' ∧
@@ -96,7 +95,7 @@ theorem pump_loop_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     intro s a rounds hr h hi hb
     have hpos : rounds > 0#u8 := by
       rw [gt_iff_lt, UScalar.lt_equiv]; simp; omega
-    obtain ⟨b, s1, hs1, hres⟩ := fire_spec (inst := inst) (cl := cl) he hf h hi hb hOUT
+    obtain ⟨b, s1, hs1, hres⟩ := fire_spec (inst := inst) (cl := cl) he hf h hi hb
     rcases hres with ⟨rfl, hss, hpump⟩ | ⟨rfl, a1, hstep, h1, hi1, hb1⟩
     · refine ⟨s, ?_, a, h, hi, Or.inl hpump⟩
       rw [Client.pump_loop]
@@ -116,12 +115,12 @@ theorem pump_loop_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
 
 /-- `pump` is the whole `ClientPump`, keeping the invariant. -/
 theorem pump_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hb : Budget 3 a) :
     ∃ s', Client.pump inst cl einst s e = ok s' ∧
       ∃ a', DhcpEngineSpec.ClientPump c r a a' ∧ Related msg c s' a' ∧ Inv msg c s' a' := by
   obtain ⟨s', hs', a', h', hi', hres⟩ :=
-    pump_loop_spec (inst := inst) he hf hOUT 3 s a 3#u8 rfl h hi hb
+    pump_loop_spec (inst := inst) he hf 3 s a 3#u8 rfl h hi hb
   refine ⟨s', hs', a', ?_, h', hi'⟩
   rcases hres with hp | hs
   · exact hp
@@ -156,7 +155,7 @@ theorem Inv.advance {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
 `ClientTransition` (the pump after a settled advance goes nowhere), ending
 settled; or a refusal past `LIMIT` with the state unchanged. -/
 theorem tick_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (ms : U64) :
     ∃ b s', Client.tick inst cl einst s e ms = ok (b, s') ∧
       ((b = true ∧ ∃ a', DhcpEngineSpec.ClientAdvance c r ms.val a a' ∧
@@ -195,7 +194,7 @@ theorem tick_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
         hi.advance t ms.val hle
       have hb1 : Budget 3 { view msg s xs with now := s.now.val + ms.val } :=
         budget_of_limit hle (by simpa [view] using hix) (by simpa [view] using ht)
-      obtain ⟨s', hs', a', hp, h', hi'⟩ := pump_spec (inst := inst) he hf hOUT h1 hi1 hb1
+      obtain ⟨s', hs', a', hp, h', hi'⟩ := pump_spec (inst := inst) he hf h1 hi1 hb1
       have hset := settled_of_pump hp
       refine ⟨true, s', by simp [hs'], Or.inl ⟨rfl, a', .current hp,
         .step (.tick (.current hp)) (hset.pump r), h', hi', hset⟩⟩

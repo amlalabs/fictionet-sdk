@@ -149,7 +149,7 @@ theorem release_inv {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
 release then the pump; busy exactly when the spec's `busy` applies;
 refused past `LIMIT` or when the spec has no operation (no lease). -/
 theorem command_release_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
     ∃ ans s', Client.command inst cl einst s e Command.Release = ok (ans, s') ∧
       ((ans = .Consumed ∧ ∃ a', DhcpEngineSpec.ClientTransition c r a (.command .release)
@@ -167,7 +167,7 @@ theorem command_release_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
   by_cases hw : s.now.val ≤ limit ∧ s.entropy_index.val ≤ limit ∧ s.tries.val ≤ limit
   · obtain ⟨hn, hix, ht⟩ := hw
     simp only [hn, hix, ht, decide_true, Bool.and_self, ↓reduceIte]
-    rw [output_room_spec h hOUT]
+    rw [output_room_spec h]
     simp only [bind_ok]
     by_cases hroom : DhcpEngineSpec.ClientOutputRoom c a
     · simp only [hroom, decide_true, ↓reduceIte]
@@ -189,7 +189,7 @@ theorem command_release_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
             hv.1] using hn) (by simpa [DhcpEngineSpec.releaseClient, DhcpEngineSpec.emitClient,
             hv.2.1] using hix) (by simpa [DhcpEngineSpec.releaseClient, DhcpEngineSpec.emitClient,
             hv.2.2] using ht)
-        obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf hOUT h1 hi1 hb
+        obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf h1 hi1 hb
         refine ⟨_, _, by simp [hs1, hs2], Or.inl ⟨rfl, a2, ?_, h2, hi2, settled_of_pump hp⟩⟩
         have hal : a.lease = some (lease msg (s.fallback.val.map parameter) L) := by
           obtain ⟨xs, -, rfl⟩ := h.queue; simp [view, hL]

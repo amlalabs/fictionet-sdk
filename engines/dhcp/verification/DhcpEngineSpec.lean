@@ -2491,9 +2491,9 @@ def DurationFits : Duration → Prop
 fits (`ListFits`, `Value.Fits`, `DurationFits`), the explicit defaults
 leave room for the catalog's eight rows, the collection window is at
 most 2^62 ms (about 146 million years), the request attempts are a 64-bit
-count, and the capacities are 32-bit counts with room for the six
-reserved outputs. The retransmission schedule is the recommended one
-(RFC 2131 section 4.1, `recommendedBackoff` from 4 s): a schedule is a
+count, and the capacities are 32-bit counts. The retransmission schedule
+is the recommended one (RFC 2131 section 4.1, `recommendedBackoff` from
+4 s): a schedule is a
 function, which an implementation holds as code, not as configuration
 data. -/
 def _root_.DhcpEngineSpec.ClientConfig.Fits (c : ClientConfig) : Prop :=
@@ -2504,7 +2504,7 @@ def _root_.DhcpEngineSpec.ClientConfig.Fits (c : ClientConfig) : Prop :=
   (∀ l ∈ c.acceptableServers, ListFits l) ∧ ListFits c.requiredOfferParameters ∧
   DurationFits c.minimumOfferLease ∧ c.collectMilliseconds ≤ 2 ^ 62 ∧
   c.requestAttempts < 2 ^ 64 ∧ c.initialRetryMilliseconds = 4000 ∧
-  c.retry = recommendedBackoff ∧ c.offerCapacity < 2 ^ 32 ∧ c.outputCapacity + 6 < 2 ^ 32
+  c.retry = recommendedBackoff ∧ c.offerCapacity < 2 ^ 32 ∧ c.outputCapacity < 2 ^ 32
 
 /-- A client implementation over its own state `σ`. `view` is the spec
 state it stands for. Rust: the client engine with its `step` over the

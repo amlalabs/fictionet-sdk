@@ -199,7 +199,7 @@ candidate for, it is `staleProbe` with the state unchanged; for the
 candidate's address without room it is `fullProbe` (`Busy`, the state
 unchanged); `Refused`, the state unchanged, only past `LIMIT`. -/
 theorem probe_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a)
     (address : U32) (result : fictionet_engine_dhcp.ProbeResult) :
     ∃ ans s', Client.probe inst cl einst s e address result = ok (ans, s') ∧
@@ -248,7 +248,7 @@ theorem probe_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
         have hcand : a.candidate = some ⟨lease msg c.fallback L⟩ := by rw [hca, hL]; rfl
         have haddr : (lease msg c.fallback L).configuration.address = w32 address := by
           rw [lease_address, hadr]
-        rw [output_room_spec h hOUT]
+        rw [output_room_spec h]
         simp only [bind_ok]
         by_cases hroom : DhcpEngineSpec.ClientOutputRoom c a
         · rw [decide_eq_true hroom]; simp only [↓reduceIte]
@@ -265,7 +265,7 @@ theorem probe_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
             obtain ⟨hi1, hb1⟩ := Inv.effects hi hn' hix' ht' (bind_effects c a _) hfr
               (DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge)
               (candidatePhase_none rfl)
-            obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf hOUT h1 hi1 hb1
+            obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf h1 hi1 hb1
             exact ⟨.Consumed, s2, by simp [hs1, hs2], Or.inl ⟨rfl, hc, hroom, a2, .step hop hp,
               h2, hi2, settled_of_pump hp⟩⟩
           | InUse =>
@@ -277,7 +277,7 @@ theorem probe_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
             obtain ⟨hi1, hb1⟩ := Inv.effects hi hn' hix' ht' (decline_effects c r a _) hfr
               (DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge)
               (candidatePhase_restart r _ _)
-            obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf hOUT h1 hi1 hb1
+            obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf h1 hi1 hb1
             exact ⟨.Consumed, s2, by simp [hs1, hs2], Or.inl ⟨rfl, hc, hroom, a2, .step hop hp,
               h2, hi2, settled_of_pump hp⟩⟩
         · rw [decide_eq_false hroom]; simp only [Bool.false_eq_true, ↓reduceIte]

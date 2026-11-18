@@ -125,7 +125,7 @@ the spec's inform then the pump; busy exactly when the spec's `busy`
 applies; refused past `LIMIT` or when the spec has no operation (not
 STOPPED, or the address is 0). -/
 theorem command_inform_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) (x : U32) :
     ∃ ans s', Client.command inst cl einst s e (Command.Inform x) = ok (ans, s') ∧
       ((ans = .Consumed ∧ ∃ a', DhcpEngineSpec.ClientTransition c r a
@@ -146,7 +146,7 @@ theorem command_inform_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
   by_cases hw : s.now.val ≤ limit ∧ s.entropy_index.val ≤ limit ∧ s.tries.val ≤ limit
   · obtain ⟨hn, hix, ht⟩ := hw
     simp only [hn, hix, ht, decide_true, Bool.and_self, ↓reduceIte]
-    rw [output_room_spec h hOUT]
+    rw [output_room_spec h]
     simp only [bind_ok]
     by_cases hroom : DhcpEngineSpec.ClientOutputRoom c a
     · simp only [hroom, decide_true, ↓reduceIte]
@@ -169,7 +169,7 @@ theorem command_inform_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
               simp [DhcpEngineSpec.startInform, DhcpEngineSpec.scheduleRetry,
                 DhcpEngineSpec.emitClient, DhcpEngineSpec.newTransaction] <;>
               unfold limit at * <;> omega
-          obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf hOUT h1 hi1 hb
+          obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf h1 hi1 hb
           refine ⟨_, _, by simp [hs1, hs2], Or.inl ⟨rfl, a2, ?_, h2, hi2, settled_of_pump hp⟩⟩
           exact .step (.inform (hset.pump r) hst' (w32_ne_zero.mpr hx) hroom) hp
       · have hrefuse : ∀ o t, ¬ DhcpEngineSpec.ClientOperation c r a

@@ -241,7 +241,7 @@ variable {OFFERS OUT : Usize} {enc : Dhcp.Interface.Encoder} {c : DhcpEngineSpec
 /-- One admitted, enabled step from a reachable, reached client: the
 Interface step is the Rust step, a spec transition, and the new client is
 reachable and reached. -/
-theorem advance (hs : Supports OFFERS OUT c) {s : Client (Slice U8) OFFERS OUT}
+theorem advance {s : Client (Slice U8) OFFERS OUT}
     {a : ClientState} {acts : List ClientAction} {os : List ClientObservation}
     (hr : Reached Examples.readSlice c r s a acts os)
     (hreach : (rustClient OFFERS OUT enc c).Reachable c r (some s)) {x : ClientAction}
@@ -251,7 +251,7 @@ theorem advance (hs : Supports OFFERS OUT c) {s : Client (Slice U8) OFFERS OUT}
       Reached Examples.readSlice c r s' (viewOf OFFERS OUT c (some s')) (acts ++ [x])
         (os ++ [ob]) ∧
       (rustClient OFFERS OUT enc c).Reachable c r (some s') := by
-  obtain ⟨ob, s', he, ht, hr'⟩ := step_taken_fits hs.1 hr hw hf hen
+  obtain ⟨ob, s', he, ht, hr'⟩ := step_taken_fits hr hw hf hen
   have hstep : (rustClient OFFERS OUT enc c).step r (some s) x = (some ob, some s') := he
   have hv : (rustClient OFFERS OUT enc c).view (some s) = a := viewOf_related hr.related
   have hreach' := DhcpEngineSpec.Interface.Client.Reachable.step hreach (a := x)
@@ -297,24 +297,24 @@ theorem discover_offer (enc : Dhcp.Interface.Encoder) :
   rw [hv0] at hr0
   rw [hst0] at h0
   -- 1. The boot.
-  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hs hr0 h0 (x := .command (.boot none))
+  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hr0 h0 (x := .command (.boot none))
     (within_of (by decide)) trivial ⟨_, _, boot_enabled⟩
   obtain ⟨rfl, hv1⟩ := boot_only ht1
   rw [hv1] at hr1
   -- 2. The tick.
-  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hs hr1 hreach1 (x := .tick 1000)
+  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hr1 hreach1 (x := .tick 1000)
     (within_of (by decide)) trivial ⟨_, _, tick_enabled⟩
   obtain ⟨rfl, hv2⟩ := tick_only ht2
   rw [hv2] at hr2
   -- 3. The drain.
   obtain ⟨x, -, -, hd⟩ := drain_enabled
-  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hs hr2 hreach2 (x := .drain)
+  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hr2 hreach2 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hd⟩
   obtain ⟨⟨x', rfl, hx'⟩, hv3⟩ := drain_only ht3
   rw [hv3] at hr3
   -- 4. The OFFER.
   obtain ⟨hconf, hwire⟩ := offer_conforms
-  obtain ⟨o4, s4, he4, ht4, hr4, hreach4⟩ := advance hs hr3 hreach3 (x := .receive offerMessage)
+  obtain ⟨o4, s4, he4, ht4, hr4, hreach4⟩ := advance hr3 hreach3 (x := .receive offerMessage)
     (within_of (by decide))
     ⟨offerPayload, offerWire, DhcpEngineSpec.Interface.Deliverable.of_conforms hconf, hwire⟩
     ⟨_, _, receive_enabled⟩
@@ -504,19 +504,18 @@ theorem lease_bound (enc : Dhcp.Interface.Encoder) :
       w10.phase = .bound ∧ w10.lease = some x7.lease ∧ w10.outputs = [] ∧
       ∃ s10 acts os, st10 = some s10 ∧
         Reached Examples.readSlice exampleClient exampleEntropy s10 w10 acts os := by
-  have hs := (Examples.example_supported enc).2
   obtain ⟨-, -, -, st4, -, -, -, -, -, -, -, -, -, -, -, -, -, hreach4, hv4, s4, acts4, os4, rfl,
     hr4⟩ := discover_offer enc
   -- 5. The DHCPREQUEST.
   obtain ⟨y, hy, hyk, hq5⟩ := w4_drain
   have hd5 := drain_gen (r := exampleEntropy) hy hq5
-  obtain ⟨o5, s5, he5, ht5, hr5, hreach5⟩ := advance hs hr4 hreach4 (x := .drain)
+  obtain ⟨o5, s5, he5, ht5, hr5, hreach5⟩ := advance hr4 hreach4 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hd5.1⟩
   obtain ⟨rfl, hv5⟩ := hd5.2 _ _ ht5
   rw [hv5] at hr5
   -- 6. The DHCPACK.
   obtain ⟨hconf, hwire⟩ := ack_conforms
-  obtain ⟨o6, s6, he6, ht6, hr6, hreach6⟩ := advance hs hr5 hreach5
+  obtain ⟨o6, s6, he6, ht6, hr6, hreach6⟩ := advance hr5 hreach5
     (x := .receive DhcpEngineSpec.Satisfiable.ackMessage) (within_of (by decide))
     ⟨_, ackWire, DhcpEngineSpec.Interface.Deliverable.of_conforms hconf, hwire⟩
     ⟨_, _, ack_enabled⟩
@@ -529,25 +528,25 @@ theorem lease_bound (enc : Dhcp.Interface.Encoder) :
   -- 7. The address check.
   obtain ⟨sa, ha, hc7, hq7⟩ := w6_drain
   have hd7 := drain_gen (r := exampleEntropy) hc7 hq7
-  obtain ⟨o7, s7, he7, ht7, hr7, hreach7⟩ := advance hs hr6 hreach6 (x := .drain)
+  obtain ⟨o7, s7, he7, ht7, hr7, hreach7⟩ := advance hr6 hreach6 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hd7.1⟩
   obtain ⟨rfl, hv7⟩ := hd7.2 _ _ ht7
   rw [hv7] at hr7
   -- 8. The probe.
-  obtain ⟨o8, s8, he8, ht8, hr8, hreach8⟩ := advance hs hr7 hreach7 (x := .probe offered .clear)
+  obtain ⟨o8, s8, he8, ht8, hr8, hreach8⟩ := advance hr7 hreach7 (x := .probe offered .clear)
     (within_of (by decide)) trivial ⟨_, _, probe_enabled⟩
   obtain ⟨rfl, hv8⟩ := probe_only ht8
   rw [hv8] at hr8
   -- 9 and 10. The notice and the announcement.
   obtain ⟨n, h', hn8, hq9, hq10⟩ := w8_drain
   have hd9 := drain_gen (r := exampleEntropy) hn8 hq9
-  obtain ⟨o9, s9, he9, ht9, hr9, hreach9⟩ := advance hs hr8 hreach8 (x := .drain)
+  obtain ⟨o9, s9, he9, ht9, hr9, hreach9⟩ := advance hr8 hreach8 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hd9.1⟩
   obtain ⟨rfl, hv9⟩ := hd9.2 _ _ ht9
   rw [hv9] at hr9
   have hd10 := drain_gen (r := exampleEntropy) (s := { w8 with outputs := [.announceAddress offered h'] })
     rfl hq10
-  obtain ⟨o10, s10, he10, ht10, hr10, hreach10⟩ := advance hs hr9 hreach9 (x := .drain)
+  obtain ⟨o10, s10, he10, ht10, hr10, hreach10⟩ := advance hr9 hreach9 (x := .drain)
     (within_of (show w8.now + 0 ≤ limit ∧ w8.entropyIndex ≤ limit ∧ w8.tries ≤ limit by decide))
     trivial ⟨_, _, hd10.1⟩
   obtain ⟨rfl, hv10⟩ := hd10.2 _ _ ht10
@@ -664,23 +663,22 @@ theorem release_after_bound (enc : Dhcp.Interface.Encoder) :
       w11.phase = .stopped ∧ w11.lease = none ∧ w11.addresses = [offered] ∧
       w13.addresses = [] ∧
       ∃ acts os, Reached Examples.readSlice exampleClient exampleEntropy s13 w13 acts os := by
-  have hs := (Examples.example_supported enc).2
   obtain ⟨-, -, -, -, -, -, st10, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, hreach10, hv10, -, -, -, s10, acts10, os10, rfl, hr10⟩ := lease_bound enc
-  obtain ⟨o11, s11, he11, ht11, hr11, hreach11⟩ := advance hs hr10 hreach10
+  obtain ⟨o11, s11, he11, ht11, hr11, hreach11⟩ := advance hr10 hreach10
     (x := .command .release) (within_of (by decide)) trivial ⟨_, _, release_enabled⟩
   obtain ⟨rfl, hv11⟩ := release_only ht11
   rw [hv11] at hr11
   obtain ⟨d, n, hd, hdk, hq12, hq13⟩ := w11_drain
   have hd12 := drain_gen (r := exampleEntropy) hd hq12
-  obtain ⟨o12, s12, he12, ht12, hr12, hreach12⟩ := advance hs hr11 hreach11 (x := .drain)
+  obtain ⟨o12, s12, he12, ht12, hr12, hreach12⟩ := advance hr11 hreach11 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hd12.1⟩
   obtain ⟨rfl, hv12⟩ := hd12.2 _ _ ht12
   have hw12 : ({ w11 with outputs := [.notice n] } : ClientState) = w12 := by
     simp only [w12, hd, List.drop_succ_cons, List.drop_zero]
   rw [hv12] at hr12
   have hd13 := drain_gen (r := exampleEntropy) (s := { w11 with outputs := [.notice n] }) rfl hq13
-  obtain ⟨o13, s13, he13, ht13, hr13, hreach13⟩ := advance hs hr12 hreach12 (x := .drain)
+  obtain ⟨o13, s13, he13, ht13, hr13, hreach13⟩ := advance hr12 hreach12 (x := .drain)
     (within_of (show w11.now + 0 ≤ limit ∧ w11.entropyIndex ≤ limit ∧ w11.tries ≤ limit
       by decide)) trivial ⟨_, _, hd13.1⟩
   obtain ⟨rfl, hv13⟩ := hd13.2 _ _ ht13
@@ -754,10 +752,9 @@ theorem renew_refused (enc : Dhcp.Interface.Encoder) :
       Client.step Examples.sliceRef Examples.sliceClone (specEntropy exampleEntropy) s13 ()
         (.Command .RenewEarly) = ok (.Refused, s13) ∧
       (impl enc).step exampleEntropy (some s13) (.command .renewEarly) = (none, some s13) := by
-  have hs := (Examples.example_supported enc).2
   obtain ⟨-, -, -, -, -, -, -, s13, -, rfl, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     hreach13, hv13, -, -, -, -, acts, os, hr13⟩ := release_after_bound enc
-  obtain ⟨he, hcall⟩ := step_refused hs.1 hr13 (x := .command .renewEarly)
+  obtain ⟨he, hcall⟩ := step_refused hr13 (x := .command .renewEarly)
     (Or.inr (Or.inr renew_stopped_none))
   have hy : ∃ y, act Examples.readSlice s13 y = .command .renewEarly ∧
       ∀ m, y = .Receive m → Decoded id m := ⟨.Command .RenewEarly, rfl, fun _ h => by cases h⟩
