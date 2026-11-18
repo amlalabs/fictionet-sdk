@@ -1,4 +1,5 @@
 import Std.Tactic
+import SerialArithmetic
 import QuicProtoSpec.Version
 import QuicProtoSpec.Types
 import TlsProtoSpec
@@ -554,15 +555,12 @@ inductive Reserve : Nat → Nat → Nat → Prop where
       Reserve n number (number + 1)
 
 /-- RFC 9000 section 17.1 and Appendix A.3: closest candidate, with the higher
-candidate chosen at the half-window tie, subject to the packet number bound. -/
+candidate chosen at the half-window tie, subject to the packet number bound.
+The shared sample reconstruction `SerialArithmetic.Quic.appendixCandidate`,
+which counts the field in octets; `Routable` admits only whole-octet fields
+of 8, 16, 24 or 32 bits (`QuicConnSpec.SerialEquivalence.routable_iff`). -/
 def DecodeNumber (truncated bits expected : Nat) : Nat :=
-  let window := 2^bits
-  let candidate := expected / window * window + truncated
-  if candidate + window / 2 ≤ expected ∧ candidate + window < 2^62 then
-    candidate + window
-  else if expected + window / 2 < candidate ∧ window ≤ candidate then
-    candidate - window
-  else candidate
+  SerialArithmetic.Quic.appendixCandidate expected (bits / 8) truncated
 
 /-- RFC 9001 section 4.1.3; RFC 9000 section 19.6: per-level CRYPTO data,
 not flow controlled, with no FIN or final size. -/
