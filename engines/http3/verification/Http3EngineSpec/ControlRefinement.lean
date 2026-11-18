@@ -18,8 +18,10 @@ def controlMeaning (c : Config) (state : Connection) : Http3Spec.ConnState :=
 emits the same connection error that the protocol verdict permits. -/
 def ControlRefines (before after : Connection) (verdict : Http3Spec.Verdict) : Prop :=
   (Http3Spec.Allowed verdict .ok ∧ after.closed = before.closed) ∨
-  ∃ error protocolError, Http3Spec.Allowed verdict (.connError protocolError) ∧
-    error.code = protocolError.code ∧ after = connectionError before error
+  (∃ error protocolError, Http3Spec.Allowed verdict (.connError protocolError) ∧
+    error.code = protocolError.code ∧ after = connectionError before error) ∨
+  (Http3Spec.ResourceLimitClose verdict .excessiveLoad ∧
+    after = connectionError before .excessiveLoad)
 
 theorem abandon_closed (c : Config) (state : Connection) (id : Nat) :
     (abandon c state id).closed = state.closed := by
@@ -89,7 +91,7 @@ theorem goaway_protocol (c : Config) (state : Connection) (id : Nat) (row : Stre
   classical
   cases seen : row.settingsSeen with
   | false =>
-    apply Or.inr
+    refine Or.inr (Or.inl ?_)
     refine ⟨.missingSettings, .missingSettings, ?_, rfl, ?_⟩
     · simp [Http3Spec.Allowed, Http3Spec.controlFrame, payload, type,
         controlMeaning, Http3Spec.FrameType.goaway, Http3Spec.FrameType.settings,
@@ -99,7 +101,7 @@ theorem goaway_protocol (c : Config) (state : Connection) (id : Nat) (row : Stre
   | true =>
     by_cases invalid : (c.role = .client ∧ value % 4 ≠ 0) ∨
         ∃ old, state.peerGoaway = some old ∧ old < value
-    · apply Or.inr
+    · refine Or.inr (Or.inl ?_)
       refine ⟨.id, .idError, ?_, rfl, ?_⟩
       · cases role : c.role <;> cases old : state.peerGoaway <;>
           simp_all [Http3Spec.Allowed, Http3Spec.controlFrame, 
@@ -131,7 +133,7 @@ theorem max_push_protocol (c : Config) (state : Connection) (id : Nat) (row : St
   classical
   cases seen : row.settingsSeen with
   | false =>
-    apply Or.inr
+    refine Or.inr (Or.inl ?_)
     refine ⟨.missingSettings, .missingSettings, ?_, rfl, ?_⟩
     · simp [Http3Spec.Allowed, Http3Spec.controlFrame, payload, type,
         controlMeaning, Http3Spec.FrameType.settings,
@@ -141,7 +143,7 @@ theorem max_push_protocol (c : Config) (state : Connection) (id : Nat) (row : St
   | true =>
     cases role : c.role with
     | client =>
-      apply Or.inr
+      refine Or.inr (Or.inl ?_)
       refine ⟨.frameUnexpected, .frameUnexpected, ?_, rfl, ?_⟩
       · simp [Http3Spec.Allowed, Http3Spec.controlFrame, payload, type,
           controlMeaning, role, Http3Spec.FrameType.settings,
@@ -150,7 +152,7 @@ theorem max_push_protocol (c : Config) (state : Connection) (id : Nat) (row : St
       · simp [controlFrame, seen, role]
     | server =>
       by_cases invalid : ∃ old, state.peerMaximumPush = some old ∧ value < old
-      · apply Or.inr
+      · refine Or.inr (Or.inl ?_)
         refine ⟨.id, .idError, ?_, rfl, ?_⟩
         · cases maximum : state.peerMaximumPush <;>
             simp_all [Http3Spec.Allowed, Http3Spec.controlFrame, 
@@ -176,7 +178,7 @@ theorem cancel_push_protocol (c : Config) (state : Connection) (id : Nat) (row :
   classical
   cases seen : row.settingsSeen with
   | false =>
-    apply Or.inr
+    refine Or.inr (Or.inl ?_)
     refine ⟨.missingSettings, .missingSettings, ?_, rfl, ?_⟩
     · simp [Http3Spec.Allowed, Http3Spec.controlFrame, payload, type,
         controlMeaning, Http3Spec.FrameType.cancelPush, Http3Spec.FrameType.settings,
@@ -189,7 +191,7 @@ theorem cancel_push_protocol (c : Config) (state : Connection) (id : Nat) (row :
     · have beyond := (maximum_push_allows maximum value).mp permitted
       dsimp [maximum] at permitted beyond
       by_cases unpromised : c.role = .server ∧ state.pushCount ≤ value
-      · apply Or.inr
+      · refine Or.inr (Or.inl ?_)
         refine ⟨.id, .idError, ?_, rfl, ?_⟩
         · simp [Http3Spec.Allowed, Http3Spec.controlFrame, payload, type,
             controlMeaning, unpromised.1, unpromised.2,
@@ -218,7 +220,7 @@ theorem cancel_push_protocol (c : Config) (state : Connection) (id : Nat) (row :
           fun no => permitted ((maximum_push_allows maximum value).mpr no)
         exact Bool.eq_true_of_not_eq_false notFalse
       dsimp [maximum] at permitted
-      apply Or.inr
+      refine Or.inr (Or.inl ?_)
       refine ⟨.id, .idError, ?_, rfl, ?_⟩
       · simp [Http3Spec.Allowed, Http3Spec.controlFrame, payload, type,
           controlMeaning, show Http3Spec.beyondMaxPushId

@@ -21,7 +21,7 @@ inductive WaitingPushProtocolRefines (limits : Qpack.Limits) (c : Config) (state
   | limit (required : Qpack.BlockedLimitError
       (sectionContext c (putStream state id { row with pending := [.frame (.headers sec)] })) Qpack.dfConnection) :
       WaitingPushProtocolRefines limits c state id push row raw sec excess
-        (connectionError (putStream state id { row with pending := [.frame (.headers sec)] }) .decompression)
+        (connectionError state .decompression)
   | buffered (bytes rest : Bytes) (pfx : Qpack.Interface.Prefix)
       (payload : FieldPayload raw (.headers sec) bytes)
       (read : Qpack.Interface.readPrefix limits bytes = .ok (pfx, rest))

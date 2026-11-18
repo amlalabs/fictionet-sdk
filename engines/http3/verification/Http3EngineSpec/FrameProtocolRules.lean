@@ -31,15 +31,20 @@ def ControlProtocolRefines (c : Config) (state next : Connection) (row : Stream)
   (∃ settings, (Http3Spec.checkPayload raw).frame = some (.settings settings) ∧
     ¬ Qpack.zeroRttSettingOk state.peerSettings.table (Http3Spec.lookupSetting settings 1) ∧
     Error.decoderStream.code = Qpack.zeroRttSettingError.code.value ∧
-    next = connectionError state .decoderStream)
+    next = connectionError state .decoderStream) ∨
+  (Http3Spec.ResourceLimitClose
+      (Http3Spec.step (settingsMeaning c state) (.control row.settingsSeen) (.frame raw [])) .excessiveLoad ∧
+    next = connectionError state .excessiveLoad)
 
 theorem control_protocol_refines {c : Config} {state next : Connection} {row : Stream}
     {raw : Http3Spec.RawFrame} (joined : ControlDispatchRefines c state next row raw) :
     ControlProtocolRefines c state next row raw := by
-  rcases joined with (⟨allowed, closed⟩ | ⟨error, code, allowed, same, effect⟩) | qpack
+  rcases joined with (⟨allowed, closed⟩ | ⟨error, code, allowed, same, effect⟩ |
+    ⟨⟨allowed, _⟩, effect⟩) | qpack
   · exact Or.inl ⟨control_full_ok _ _ _ allowed, closed⟩
   · exact Or.inr (Or.inl ⟨error, code, control_full_error _ _ _ _ allowed, same, effect⟩)
-  · exact Or.inr (Or.inr qpack)
+  · exact Or.inr (Or.inr (Or.inr ⟨⟨control_full_ok _ _ _ allowed, rfl⟩, effect⟩))
+  · exact Or.inr (Or.inr (Or.inl qpack))
 
 theorem run_message_placement_allowed {c : Config} (configuration : ConfigValid c)
     {negotiated : Negotiated} {events : List Event} {state : Connection}

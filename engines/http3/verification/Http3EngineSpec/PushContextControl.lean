@@ -1,4 +1,5 @@
 import Http3EngineSpec.PushContextFields
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -93,7 +94,7 @@ theorem PushContext.controlFrame {c : Config} {state : Connection} (valid : Push
   case unknown kind bytes =>
     split
     · exact valid
-    · split <;> exact valid
+    · split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
   case data | headers | pushPromise => split <;> exact valid
 
 #print axioms PushContext.goawayStream

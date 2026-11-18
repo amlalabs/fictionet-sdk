@@ -30,7 +30,7 @@ inductive PromiseArrivalProtocolRefines (limits : Qpack.Limits) (c : Config) (st
       PromiseArrivalProtocolRefines limits c state id push row raw sec excess recover
         (if BlockedLimitExceeded (settingsValues c.localSettings).blocked
           (Blocked (putStream state id { row with pending := [.frame (.pushPromise push sec)] })) then
-          connectionError (putStream state id { row with pending := [.frame (.pushPromise push sec)] }) .decompression
+          connectionError state .decompression
          else putStream state id { row with pending := [.frame (.pushPromise push sec)] })
   | interpreted (bytes rest : Bytes) (pfx : Qpack.Interface.Prefix)
       (payload : FieldPayload raw (.pushPromise push sec) bytes)

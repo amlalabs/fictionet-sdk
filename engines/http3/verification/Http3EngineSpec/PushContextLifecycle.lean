@@ -34,7 +34,7 @@ theorem PushContext.retirePush {c : Config} {state : Connection} (valid : PushCo
       rw [pFound] at found
       cases found
       simp only [client, ite_true] at consumed
-      obtain ⟨_, sid, stream, absent, _⟩ := consumed
+      obtain ⟨_, sid, stream, absent⟩ := consumed
       have same : id = sid := by simpa using linked.symm.trans stream
       change state.streams id = some row at located
       rw [same, absent] at located

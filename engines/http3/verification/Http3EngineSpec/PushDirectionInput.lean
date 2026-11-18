@@ -1,4 +1,5 @@
 import Http3EngineSpec.PushDirectionControl
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -32,7 +33,7 @@ theorem PushDirection.processFrame {c : Config} {state : Connection} (valid : Pu
   case control => exact valid.controlFrame id row frame duplicates direction
   case request | push =>
     cases frame with
-    | unknown kind bytes => dsimp only; split <;> exact valid
+    | unknown kind bytes => dsimp only; split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
     | data bytes => exact valid.messageData id row bytes direction
     | headers sec => exact valid.decodeFrameSection id row (.headers sec) sec excess repair direction
     | pushPromise pid sec =>
@@ -66,7 +67,9 @@ theorem PushDirection.receiveFrame {c : Config} {state : Connection} (valid : Pu
             · exact valid.oversizedHeaders id row
             · split
               · dsimp only
-                split <;> exact valid.putStream _ _ direction
+                split
+                · exact valid
+                exact valid.putStream _ _ direction
               · exact valid.processFrame id row frame duplicates excess repair direction
 
 theorem PushDirection.receiveSectionRequired {c : Config} {state : Connection} (valid : PushDirection c state)
@@ -85,7 +88,9 @@ theorem PushDirection.receiveSectionRequired {c : Config} {state : Connection} (
       · exact valid
       · split
         · exact valid
-        · split <;> exact valid.putStream _ _ direction
+        · split
+          · exact valid
+          exact valid.putStream _ _ direction
 
 theorem PushDirection.receiveSectionPrefix {c : Config} {state : Connection} (valid : PushDirection c state)
     (id : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix) :

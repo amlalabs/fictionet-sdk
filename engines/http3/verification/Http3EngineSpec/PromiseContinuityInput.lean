@@ -13,7 +13,9 @@ theorem PromiseContinuity.processFrame (c : Config) (state : Connection)
     cases frame with
     | unknown kind bytes =>
       dsimp only
-      split <;> exact .keep rfl rfl rfl rfl
+      simp only [receiveUnknown]
+      repeat' split
+      all_goals exact .keep rfl rfl rfl rfl
     | data bytes => exact .messageData c state id row bytes
     | headers sec => exact .decodeFrameSection c state id row (.headers sec) sec excess repair
     | pushPromise pid sec =>

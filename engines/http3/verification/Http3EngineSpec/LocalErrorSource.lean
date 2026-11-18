@@ -97,7 +97,7 @@ theorem core_escalation_source {c : Config} {before after : Connection} {event :
     apply impossible
     intro target code ordinary
     simp [Http3Engine.emit, abortCount]
-  case unknownStream stream tag bytes code allowed => exact impossible (.unknown c before stream tag bytes code allowed)
+  case unknownStream stream tag bytes code allowed _ => exact impossible (.unknown c before stream tag bytes code allowed)
   case tick => exact impossible (.lower rfl)
   case activity => exact impossible (.lower rfl)
   case earlyOutcome epoch accepted _ _ =>

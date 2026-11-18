@@ -36,7 +36,7 @@ inductive HeadersArrivalProtocolRefines (limits : Qpack.Limits) (c : Config) (st
       HeadersArrivalProtocolRefines limits c state id row raw sec excess recover interim
         (if BlockedLimitExceeded (settingsValues c.localSettings).blocked
           (Blocked (putStream state id { row with pending := [.frame (.headers sec)] })) then
-          connectionError (putStream state id { row with pending := [.frame (.headers sec)] }) .decompression
+          connectionError state .decompression
          else putStream state id { row with pending := [.frame (.headers sec)] })
   | interpreted (bytes rest : Bytes) (pfx : Qpack.Interface.Prefix)
       (payload : FieldPayload raw (.headers sec) bytes)
@@ -62,7 +62,7 @@ theorem ready_headers_dispatch (c : Config) (state : Connection) (id : Nat) (row
       else if state.qpack.decoding.insertCount < sec.required then
         if BlockedLimitExceeded (settingsValues c.localSettings).blocked
             (Blocked (putStream state id { row with pending := [.frame (.headers sec)] })) then
-          connectionError (putStream state id { row with pending := [.frame (.headers sec)] }) .decompression
+          connectionError state .decompression
         else putStream state id { row with pending := [.frame (.headers sec)] }
       else decodeFrameSection c state id row (.headers sec) sec excess recover := by
   rcases message with request | ⟨push, pushed⟩
