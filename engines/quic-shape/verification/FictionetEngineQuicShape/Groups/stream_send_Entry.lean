@@ -32,27 +32,4 @@ structure stream.send.Slot (B : Type _) where
   entry : Option (stream.send.Entry B)
   acknowledged : alloc.vec.Vec Std.U64
 
-/-- [fictionet_engine_quic_shape::stream::send::{fictionet_engine_quic_shape::stream::send::Slot<B>}::new]: loop 0:
-    Source: 'engines/quic-shape/src/stream/send.rs' -/
-@[rust_loop]
-def stream.send.Slot.new_loop
-  (words : Std.Usize) (acknowledged : alloc.vec.Vec Std.U64) (i : Std.Usize) :
-  Result (alloc.vec.Vec Std.U64)
-  := do
-  if i < words
-  then
-    let acknowledged1 ← alloc.vec.Vec.push acknowledged 0#u64
-    let i1 ← i + 1#usize
-    stream.send.Slot.new_loop words acknowledged1 i1
-  else ok acknowledged
-partial_fixpoint
-
-/-- [fictionet_engine_quic_shape::stream::send::{fictionet_engine_quic_shape::stream::send::Slot<B>}::new]:
-    Source: 'engines/quic-shape/src/stream/send.rs' -/
-def stream.send.Slot.new
-  (B : Type _) (words : Std.Usize) : Result (stream.send.Slot B) := do
-  let acknowledged := alloc.vec.Vec.with_capacity Std.U64 words
-  let acknowledged1 ← stream.send.Slot.new_loop words acknowledged 0#usize
-  ok { entry := none, acknowledged := acknowledged1 }
-
 end fictionet_engine_quic_shape

@@ -47,14 +47,20 @@ def PacketSpace.lose
   let i ← lift (UScalar.cast .U64 STREAMS)
   if stream < i
   then
-    let i1 ← lift (UScalar.cast .Usize stream)
-    let i2 ← Array.index_usize self1.sent_offset row
-    let streams1 ← Streams.resend_from streams i1 i2
+    let i1 ← Array.index_usize self1.sent_stream_bytes row
+    let streams1 ←
+      if i1 != 0#u64
+      then
+        do
+        let i2 ← lift (UScalar.cast .Usize stream)
+        let i3 ← Array.index_usize self1.sent_offset row
+        Streams.resend_from streams i2 i3
+      else ok streams
     let b ← Array.index_usize self1.sent_fin row
     if b
     then
-      let i3 ← lift (UScalar.cast .Usize stream)
-      let streams2 ← Streams.lose_fin streams1 i3
+      let i2 ← lift (UScalar.cast .Usize stream)
+      let streams2 ← Streams.lose_fin streams1 i2
       ok (self1, streams2)
     else ok (self1, streams1)
   else ok (self1, streams)

@@ -1,6 +1,8 @@
 module
 public import QuicStreamSend
+import QuicStreamRepair
 import Table
+import all Aeneas.Std.Scalar.SaturatingOps
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -250,5 +252,410 @@ theorem offset_room_run :
 #print axioms constructed
 #print axioms one_slot_run
 #print axioms offset_room_run
+
+def partiallyAcknowledgedEntry : Entry Unit := ⟨0#u64, payload, 2#usize⟩
+
+def partiallyAcknowledgedSlot : Slot Unit :=
+  ⟨some partiallyAcknowledgedEntry, Vec.from [12#u64] (by simp; scalar_tac)⟩
+
+/-- The owner is retained while its leading two bytes remain outstanding. -/
+def partiallyAcknowledged : SendBuffer Unit :=
+  { fresh with
+    slots := Vec.from [partiallyAcknowledgedSlot] (by simp; scalar_tac)
+    live := 1#usize
+    charged := 4#usize
+    next := 4#u64 }
+
+private theorem first_write :
+    QuicStreamRepair.entryAtIndex partiallyAcknowledged 0 = some partiallyAcknowledgedEntry := by
+  rfl
+
+private theorem repair_layout : QuicStreamRepair.SearchLayout partiallyAcknowledged := by
+  refine ⟨⟨rfl, ?_, by simp [partiallyAcknowledged, fresh], ?_, ?_⟩, by decide, ?_, ?_⟩
+  · intro i here
+    change i ∈ [0#usize] at here
+    rw [List.mem_singleton] at here
+    subst i
+    decide
+  · decide
+  · decide
+  · intro i available
+    have atZero : i = 0 := by
+      change i < 1 at available
+      omega
+    subst i
+    exact ⟨_, first_write⟩
+  · intro i j a b ordered available
+    change j < 1 at available
+    omega
+
+/-- A retained four-byte write whose last two bytes are ACKed can lend only
+its leading two bytes. This invokes the translated public selector. -/
+theorem repair_boundary_run :
+    SendBuffer.repair buffer partiallyAcknowledged 0#u64 4#u64 4#usize
+      ⦃ bytes => bytes.val = [17#u8, 34#u8] ⦄ := by
+  have valid : ∀ slot ∈ partiallyAcknowledged.slots.val, ∀ entry,
+      slot.entry = some entry → QuicStreamRepair.ValidEntry (fun _ => sourceBytes) slot entry := by
+    intro slot member entry present
+    change slot ∈ [partiallyAcknowledgedSlot] at member
+    rw [List.mem_singleton] at member
+    subst slot
+    change some partiallyAcknowledgedEntry = some entry at present
+    have eq := Option.some.inj present
+    subst entry
+    exact ⟨piece_valid, by decide⟩
+  step with QuicStreamRepair.repair_spec buffer (fun _ => sourceBytes) buffer_law
+    partiallyAcknowledged repair_layout 0#u64 4#u64 4#usize valid as ⟨bytes, post⟩
+  rcases post with ⟨none, _⟩ | ⟨i, slot, entry, _, _, _, _, member, present, repaired⟩
+  · exact False.elim (none 0 (by decide) ⟨_, first_write, by decide⟩)
+  · change slot ∈ [partiallyAcknowledgedSlot] at member
+    rw [List.mem_singleton] at member
+    subst slot
+    change some partiallyAcknowledgedEntry = some entry at present
+    have eq := Option.some.inj present
+    subst entry
+    change ∃ stop : Nat, 0 ≤ stop ∧ stop ≤ 4 ∧
+      (∀ i, 0 ≤ i → i < stop → QuicStreamRepair.markedAt partiallyAcknowledgedSlot i = false) ∧
+      (stop < 4 → QuicStreamRepair.markedAt partiallyAcknowledgedSlot stop = true) ∧
+      bytes.val = (sourceBytes.val.slice 0 4).slice 0 stop at repaired
+    obtain ⟨stop, _, _, clearPrefix, marked, selected⟩ := repaired
+    have hit : QuicStreamRepair.markedAt partiallyAcknowledgedSlot 2 = true := by decide
+    have firstClear : QuicStreamRepair.markedAt partiallyAcknowledgedSlot 0 = false := by decide
+    have secondClear : QuicStreamRepair.markedAt partiallyAcknowledgedSlot 1 = false := by decide
+    have exactEnd : stop = 2 := by
+      by_contra different
+      by_cases smaller : stop < 2
+      · have bad := marked (by omega)
+        have offsets : stop = 0 ∨ stop = 1 := by omega
+        rcases offsets with rfl | rfl
+        · rw [firstClear] at bad
+          contradiction
+        · rw [secondClear] at bad
+          contradiction
+      · have skipped := clearPrefix 2 (by decide) (by omega)
+        rw [hit] at skipped
+        contradiction
+    subst stop
+    simpa [sourceBytes] using selected
+
+#print axioms repair_boundary_run
+
+def splitAcknowledgedSlot : Slot Unit :=
+  { partiallyAcknowledgedSlot with acknowledged := Vec.from [5#u64] (by simp; scalar_tac) }
+
+def splitAcknowledged : SendBuffer Unit :=
+  { partiallyAcknowledged with slots := Vec.from [splitAcknowledgedSlot] (by simp; scalar_tac) }
+
+private theorem splitRepairLayout : QuicStreamRepair.SearchLayout splitAcknowledged := by
+  refine ⟨⟨rfl, repair_layout.slots.indices, repair_layout.slots.distinct,
+    repair_layout.slots.charge, repair_layout.slots.cursor⟩, repair_layout.liveBound, ?_, ?_⟩
+  · intro i available
+    have atZero : i = 0 := by
+      change i < 1 at available
+      omega
+    subst i
+    exact ⟨partiallyAcknowledgedEntry, rfl⟩
+  · intro i j a b ordered available
+    change j < 1 at available
+    omega
+
+/-- An ACKed starting byte does not suppress a later eligible byte in the
+lost range. The following ACKed byte stops this repair after one byte. -/
+theorem repair_next_run :
+    SendBuffer.repair_next buffer splitAcknowledged 0#u64 4#u64 4#usize ⦃ out =>
+      ∃ bytes, out = some (1#u64, bytes) ∧ bytes.val = [34#u8] ⦄ := by
+  have disjoint : QuicStreamRepair.Disjoint splitAcknowledged := by
+    intro i j a b before live
+    change j < 1 at live
+    omega
+  have valid : ∀ slot ∈ splitAcknowledged.slots.val, ∀ entry,
+      slot.entry = some entry → QuicStreamRepair.ValidEntry (fun _ => sourceBytes) slot entry := by
+    intro slot member entry present
+    change slot ∈ [splitAcknowledgedSlot] at member
+    rw [List.mem_singleton] at member
+    subst slot
+    change some partiallyAcknowledgedEntry = some entry at present
+    have eq := Option.some.inj present
+    subst entry
+    exact ⟨piece_valid, by decide⟩
+  have atSlot : QuicStreamRepair.SlotAt splitAcknowledged 0 0#usize splitAcknowledgedSlot :=
+    ⟨rfl, rfl⟩
+  have pending : QuicStreamRepair.PendingAt splitAcknowledged 0 0 4 1 :=
+    ⟨0#usize, splitAcknowledgedSlot, partiallyAcknowledgedEntry, atSlot, rfl,
+      by unfold QuicStreamRepair.Pending; decide⟩
+  step with QuicStreamRepair.repair_next_spec buffer (fun _ => sourceBytes) buffer_law
+    splitAcknowledged splitRepairLayout disjoint valid 0#u64 4#u64 4#usize as ⟨out, spec⟩
+  cases out with
+  | none =>
+    rcases spec with zero | absent
+    · exact False.elim (by scalar_tac)
+    · exact False.elim (absent 0 (by decide) 1 pending)
+  | some pair =>
+    obtain ⟨pos, bytes⟩ := pair
+    obtain ⟨⟨index, slot, entry, i, live, actual, stored, candidate, repaired⟩, first, nonempty⟩ := spec
+    have iZero : i = 0 := by change i < 1 at live; omega
+    subst i
+    have idx : index = 0#usize := Option.some.inj (actual.1.symm.trans atSlot.1)
+    subst index
+    have row : slot = splitAcknowledgedSlot := Option.some.inj (actual.2.symm.trans atSlot.2)
+    subst slot
+    have entryEq : entry = partiallyAcknowledgedEntry := Option.some.inj stored.symm
+    subst entry
+    have atMost : pos.val ≤ 1 := by
+      by_contra large
+      exact first 0 1 (by decide) (by omega) pending
+    have notZero : pos.val ≠ 0 := by
+      intro zero
+      have eq : pos = 0#u64 := UScalar.eq_of_val_eq zero
+      subst pos
+      exact (by unfold QuicStreamRepair.Pending; decide : ¬ QuicStreamRepair.Pending splitAcknowledgedSlot
+        partiallyAcknowledgedEntry 0 4 0) candidate
+    have one : pos = 1#u64 := by apply UScalar.eq_of_val_eq; scalar_tac
+    subst pos
+    refine ⟨bytes, rfl, ?_⟩
+    change ∃ stop : Nat, 1 ≤ stop ∧ stop ≤ 4 ∧
+      (∀ i, 1 ≤ i → i < stop → QuicStreamRepair.markedAt splitAcknowledgedSlot i = false) ∧
+      (stop < 4 → QuicStreamRepair.markedAt splitAcknowledgedSlot stop = true) ∧
+      bytes.val = (sourceBytes.val.slice 0 4).slice 1 stop at repaired
+    obtain ⟨stop, lo, _, clear, marked, lend⟩ := repaired
+    have stopAtTwo : stop = 2 := by
+      by_contra different
+      by_cases small : stop < 2
+      · have one : stop = 1 := by omega
+        subst stop
+        exact (by decide : QuicStreamRepair.markedAt splitAcknowledgedSlot 1 ≠ true)
+          (marked (by decide))
+      · exact (by decide : QuicStreamRepair.markedAt splitAcknowledgedSlot 2 ≠ false)
+          (clear 2 (by decide) (by omega))
+    subst stop
+    exact lend
+
+#print axioms repair_next_run
+
+private theorem exact_result {A : Type} {result : Result A} {expected : A}
+    (run : result ⦃ out => out = expected ⦄) : result = ok expected := by
+  obtain ⟨_, ran, rfl⟩ := TableProofs.ok_of_spec run
+  exact ran
+
+private theorem index_first_mut {A : Type} (v : Vec A) (x : A) (one : v.val = [x]) :
+    Vec.index_mut_usize v 0#usize = ok (x, Vec.set v 0#usize) := by
+  have inside : (0#usize : Usize).val < v.val.length := by simp [one]
+  obtain ⟨⟨value, set⟩, ran, read, rfl⟩ :=
+    TableProofs.ok_of_spec (Vec.index_mut_usize_spec v 0#usize inside)
+  have exactValue : value = x := by simpa [one] using read
+  simpa only [exactValue] using ran
+
+private def wholeSlot : Slot Unit := ⟨some ⟨0#u64, payload, 4#usize⟩, zeros⟩
+
+private def written : SendBuffer Unit :=
+  { partiallyAcknowledged with slots := Vec.from [wholeSlot] (by simp; scalar_tac) }
+
+private theorem payload_size : core.num.Usize.saturating_sub payload.end payload.start = 4#usize := by
+  apply UScalar.eq_of_val_eq
+  rw [saturatingSize]
+  rfl
+
+private theorem write_from_fresh : SendBuffer.write buffer fresh payload = ok (.Ok (), written) := by
+  apply exact_result
+  unfold SendBuffer.write
+  simp only [OctetsProofs.piece_len_spec, payload_size, bind_ok]
+  step with Usize.sub_spec (x := fresh.limits.bytes) (y := fresh.charged) (by decide)
+    as ⟨free, budget, _⟩
+  have fullBudget : free = 8#usize := UScalar.eq_of_val_eq (by simpa [fresh, settings] using budget)
+  subst free
+  simp only [fresh, settings, show ¬ (1#usize : Usize) ≤ 0#usize by decide,
+    show (4#usize : Usize) ≠ 0#usize by decide, lt_irrefl,
+    show ¬ (8#usize : Usize) < 4#usize by decide, Bool.false_or, decide_false, Bool.false_eq_true,
+    ↓reduceIte, lift, bind_ok, fictionet_engine_quic_shape.stream.ID_LIMIT]
+  step with U64.sub_spec (x := 4611686018427387904#u64) (y := 0#u64) (by decide)
+    as ⟨limit, room, _⟩
+  have within : ¬ limit ≤ UScalar.cast .U64 4#usize := by
+    rw [UScalar.le_equiv, usize_u64, room]
+    decide
+  simp only [within, ↓reduceIte, OctetsProofs.piece_buffer_spec, bind_ok, buffer]
+  have length : Slice.len sourceBytes = 4#usize := UScalar.eq_of_val_eq rfl
+  simp only [length, lt_irrefl, ↓reduceIte]
+  change (do
+    let index ← Vec.index_usize fresh.order 0#usize
+    let (previous, setSlot) ← Vec.index_mut_usize fresh.slots index
+    let live ← (0#usize : Usize) + 1#usize
+    let charged ← (0#usize : Usize) + 4#usize
+    let next ← (0#u64 : U64) + UScalar.cast .U64 4#usize
+    ok (core.result.Result.Ok (), { fresh with
+      slots := setSlot { previous with entry := some ⟨0#u64, payload, 4#usize⟩ },
+      live, charged, next })) ⦃ out => out = (core.result.Result.Ok (), written) ⦄
+  have readIndex : Vec.index_usize fresh.order 0#usize = ok 0#usize := rfl
+  have readSlot : Vec.index_mut_usize fresh.slots 0#usize =
+      ok (vacant, Vec.set fresh.slots 0#usize) := index_first_mut _ _ rfl
+  simp only [readIndex, readSlot, bind_ok, advance]
+  step as ⟨charge, charged⟩
+  step as ⟨next, offset⟩
+  have exactCharge : charge = 4#usize := UScalar.eq_of_val_eq (by simpa using charged)
+  have exactOffset : next = 4#u64 := UScalar.eq_of_val_eq (by simpa [usize_u64] using offset)
+  subst charge next
+  rfl
+
+private theorem count_two : count_bits 12#u64 = ok 2#usize := by
+  have narrow : UScalar.cast .Usize 2#u64 = 2#usize := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by scalar_tac)]
+    rfl
+  rw [← narrow]
+  apply exact_result
+  unfold count_bits
+  step* <;> (simp_all [UScalar.val_and, Nat.shiftRight_eq_div_pow]; try scalar_tac)
+
+private theorem mark_final_bytes :
+    Slot.impl.acknowledged_loop zeros 4#usize 2#usize 4#usize =
+      ok (partiallyAcknowledgedSlot.acknowledged, 2#usize) := by
+  have bitmapMask : mask 2#usize 4#usize = ok 12#u64 := by
+    rw [mask]
+    have bits : (64#usize : Usize) - 4#usize = ok 60#usize := by
+      apply exact_result
+      step as ⟨out, value, _⟩
+      apply UScalar.eq_of_val_eq
+      simpa using value
+    simp only [bits, bind_ok]
+    apply exact_result
+    step as ⟨left, leftValue, _⟩
+    step as ⟨right, rightValue, _⟩
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.val_and, leftValue, rightValue]
+    rw [U64.rMax, U64.size, U64.numBits]
+    decide
+  have index : Vec.index_usize zeros 0#usize = ok 0#u64 := rfl
+  have indexMut : Vec.index_mut_usize zeros 0#usize =
+      ok (0#u64, Vec.set zeros 0#usize) := index_first_mut _ _ rfl
+  have inside : (2#usize : Usize) < 4#usize := by decide
+  rw [Slot.impl.acknowledged_loop.eq_1, ite_eq_left inside]
+  apply exact_result
+  step as ⟨word, w⟩
+  step as ⟨bit, b⟩
+  step as ⟨left, l, _⟩
+  step as ⟨room, r, _⟩
+  have wordZero : word = 0#usize := UScalar.eq_of_val_eq (by simpa using w)
+  have bitTwo : bit = 2#usize := UScalar.eq_of_val_eq (by simpa using b)
+  have leftTwo : left = 2#usize := UScalar.eq_of_val_eq (by simpa using l)
+  have roomLeft : room = 62#usize := UScalar.eq_of_val_eq (by simpa [b] using r)
+  subst word bit left room
+  have count : core.cmp.impls.OrdUsize.min 2#usize 62#usize = 2#usize := by rfl
+  simp only [lift, bind_ok, count]
+  step as ⟨stop, s⟩
+  have stopFour : stop = 4#usize := UScalar.eq_of_val_eq (by simpa using s)
+  subst stop
+  change (do
+    let wanted ← mask 2#usize 4#usize
+    let old ← Vec.index_usize zeros 0#usize
+    let (_, setWord) ← Vec.index_mut_usize zeros 0#usize
+    let actual ← count_bits (wanted &&& ~~~old)
+    let left ← (4#usize : Usize) - actual
+    let next ← (2#usize : Usize) + 2#usize
+    Slot.impl.acknowledged_loop (setWord (old ||| wanted)) 4#usize next left) ⦃ out =>
+      out = (partiallyAcknowledgedSlot.acknowledged, 2#usize) ⦄
+  have newMarks : (12#u64 : U64) &&& ~~~(0#u64 : U64) = 12#u64 := by decide
+  have updated : (0#u64 : U64) ||| 12#u64 = 12#u64 := by decide
+  simp only [bitmapMask, index, indexMut, bind_ok, newMarks, updated, count_two]
+  step as ⟨left, l, _⟩
+  step as ⟨next, n⟩
+  have leftTwo : left = 2#usize := UScalar.eq_of_val_eq (by simpa using l)
+  have nextFour : next = 4#usize := UScalar.eq_of_val_eq (by simpa using n)
+  subst left next
+  rw [Slot.impl.acknowledged_loop.eq_1, ite_eq_right (lt_irrefl _), WP.spec_ok]
+  rfl
+
+private theorem acknowledge_slot : Slot.impl.acknowledged buffer wholeSlot 2#u64 4#u64 =
+    ok (0#usize, partiallyAcknowledgedSlot) := by
+  unfold Slot.impl.acknowledged
+  simp only [wholeSlot, OctetsProofs.piece_len_spec, payload_size, bind_ok, lift]
+  have castFour : UScalar.cast .U64 4#usize = 4#u64 := UScalar.eq_of_val_eq (usize_u64 _)
+  have endFour : (0#u64 : U64) + 4#u64 = ok 4#u64 := by
+    apply exact_result
+    step as ⟨out, value⟩
+    exact UScalar.eq_of_val_eq (by simpa using value)
+  have startTwo : UScalar.cast .Usize (core.num.U64.saturating_sub 2#u64 0#u64) = 2#usize := by
+    have start : core.num.U64.saturating_sub 2#u64 0#u64 = 2#u64 := by
+      apply UScalar.eq_of_val_eq
+      unfold core.num.U64.saturating_sub
+      simp only [UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat, Nat.zero_max]
+      decide
+    rw [start]
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by scalar_tac)]
+    rfl
+  have minEnd : core.cmp.impls.OrdU64.min 4#u64 4#u64 = 4#u64 := rfl
+  have endBytes : (4#u64 : U64) - 0#u64 = ok 4#u64 := rfl
+  have stopFour : UScalar.cast .Usize 4#u64 = 4#usize := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by scalar_tac)]
+    rfl
+  have overlaps : ¬ ((4#u64 : U64) ≤ 0#u64 ∨ (4#u64 : U64) ≤ 2#u64) := by decide
+  have incomplete : ¬ ((2#u64 : U64) ≤ 0#u64 ∧ (4#u64 : U64) ≤ 4#u64) := by decide
+  have remains : (2#usize : Usize) ≠ 0#usize := by decide
+  simp only [castFour, endFour, bind_ok, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+    overlaps, incomplete, ↓reduceIte, startTwo, minEnd, endBytes, stopFour, mark_final_bytes]
+  change (if (2#usize : Usize) = 0#usize then _ else _) = _
+  rw [ite_eq_right remains]
+  rfl
+
+private theorem acknowledge_store : SendBuffer.acknowledge buffer written 2#u64 2#u64 =
+    ok partiallyAcknowledged := by
+  have nonzero : (2#u64 : U64) ≠ 0#u64 := by decide
+  have endFour : core.num.U64.saturating_add 2#u64 2#u64 = 4#u64 := by
+    apply UScalar.eq_of_val_eq
+    rw [core.num.U64.saturating_add_val_eq]
+    scalar_tac
+  simp only [SendBuffer.acknowledge, nonzero, ↓reduceIte, lift, bind_ok, endFour]
+  rw [SendBuffer.acknowledge_loop.eq_1]
+  have live : (0#usize : Usize) < written.live := by decide
+  simp only [live, ↓reduceIte]
+  have idx : Vec.index_usize written.order 0#usize = ok 0#usize := rfl
+  have readSlot : Vec.index_mut_usize written.slots 0#usize =
+      ok (wholeSlot, Vec.set written.slots 0#usize) := index_first_mut _ _ rfl
+  simp only [Vec.index_slice_index, Vec.index_mut_slice_index, idx, readSlot,
+    bind_ok, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, advance]
+  change Aeneas.Std.bind (Aeneas.Std.bind (Slot.impl.acknowledged buffer wholeSlot 2#u64 4#u64)
+    (fun (released, slot) => Aeneas.Std.bind
+      (if released = 0#usize then
+        ok (Vec.set written.slots 0#usize slot, written.order, written.charged, 1#usize)
+      else do
+        let charged ← written.charged - released
+        ok (Vec.set written.slots 0#usize slot, written.order, charged, 0#usize))
+      (fun (slots, order, charged, kept) =>
+        SendBuffer.acknowledge_loop buffer { written with slots, order, charged }
+          2#u64 4#u64 1#usize kept)))
+    (fun (slots, order, charged, next, limits, sealed, abandoned, live) =>
+      ok (⟨slots, order, live, charged, next, limits, sealed, abandoned⟩ : SendBuffer Unit)) = _
+  rw [acknowledge_slot, bind_ok]
+  change Aeneas.Std.bind
+    (Aeneas.Std.bind (if (0#usize : Usize) = 0#usize then _ else _) _) _ = _
+  rw [ite_eq_left rfl, bind_ok]
+  change (do
+    let (slots, order, charged, next, limits, sealed, abandoned, live) ←
+      SendBuffer.acknowledge_loop buffer { written with
+        slots := Vec.set written.slots 0#usize partiallyAcknowledgedSlot }
+        2#u64 4#u64 1#usize 1#usize
+    ok (⟨slots, order, live, charged, next, limits, sealed, abandoned⟩ : SendBuffer Unit)) = _
+  have updated : ({ written with
+      slots := Vec.set written.slots 0#usize partiallyAcknowledgedSlot } : SendBuffer Unit) =
+      partiallyAcknowledged := rfl
+  rw [updated, SendBuffer.acknowledge_loop.eq_1]
+  simp only [show ¬ (1#usize : Usize) < partiallyAcknowledged.live by decide, ↓reduceIte]
+  change Aeneas.Std.bind (ok _) _ = _
+  rw [bind_ok]
+  rfl
+
+/-- Construct an owned send store, write four bytes, acknowledge the later
+range and lend only the earlier range for recovery. -/
+theorem acknowledge_then_repair_run :
+    ∃ initial sent acknowledged,
+      SendBuffer.new buffer settings = ok (some initial) ∧
+      SendBuffer.write buffer initial payload = ok (.Ok (), sent) ∧
+      SendBuffer.acknowledge buffer sent 2#u64 2#u64 = ok acknowledged ∧
+      SendBuffer.repair buffer acknowledged 0#u64 4#u64 4#usize
+        ⦃ bytes => bytes.val = [17#u8, 34#u8] ⦄ := by
+  exact ⟨fresh, written, partiallyAcknowledged, constructed, write_from_fresh, acknowledge_store,
+    repair_boundary_run⟩
+
+#print axioms acknowledge_then_repair_run
 
 end QuicStreamSendWitness

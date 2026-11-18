@@ -96,3 +96,65 @@ fn reordered_ack_ranges_release_whole_owners_across_bitmap_words() {
     assert_eq!(send.end(), 520);
     assert!(send.room());
 }
+
+#[test]
+fn repair_stops_at_acknowledged_bytes_and_owner_boundaries() {
+    let mut send = SendBuffer::new(limits(3, 390, 130, 132)).unwrap();
+    let backing = [42; 132];
+    let mut first = Piece::new(backing.as_slice());
+    first.skip(2);
+    send.write(first).unwrap();
+    send.write(Piece::new(&[13; 130][..])).unwrap();
+    send.write(Piece::new(&[17; 130][..])).unwrap();
+
+    // Two adjacent transmissions in the first owner. The latter is ACKed
+    // before recovery asks to resend starting at the former's offset.
+    send.acknowledge(65, 65);
+    let repair = send.repair(0, 130, 130);
+    assert_eq!(repair, &[42; 65]);
+    assert_eq!(repair.as_ptr(), backing[2..].as_ptr());
+    assert_eq!(send.repair(63, 130, 130), &[42; 2]);
+    assert_eq!(send.repair(0, 61, 130), &[42; 61]);
+    assert_eq!(send.repair(0, 130, 60), &[42; 60]);
+    assert!(send.repair(65, 130, 130).is_empty());
+    assert!(send.repair(0, 130, 0).is_empty());
+    assert!(send.repair(1, 1, 130).is_empty());
+
+    // Complete the first owner with a late ACK. The adjacent writes do not
+    // take its place in the repair and cannot be combined with one another.
+    send.acknowledge(0, 65);
+    assert!(send.repair(0, 260, 260).is_empty());
+    assert_eq!(send.repair(130, 390, 390), &[13; 130]);
+    send.write(Piece::new(&[19; 130][..])).unwrap();
+    assert_eq!(send.repair(390, 520, 130), &[19; 130]);
+}
+
+#[test]
+fn repair_next_skips_acked_prefixes_and_released_owners() {
+    let first = [11; 130];
+    let middle = [22; 130];
+    let last = [33; 130];
+    let mut send = SendBuffer::new(limits(3, 390, 130, 130)).unwrap();
+    for backing in [&first, &middle, &last] {
+        send.write(Piece::new(backing.as_slice())).unwrap();
+    }
+    send.acknowledge(0, 65);
+    send.acknowledge(67, 193);
+
+    let (offset, bytes) = send.repair_next(0, 390, 130).unwrap();
+    assert_eq!(offset, 65);
+    assert_eq!(bytes, &[11; 2]);
+    assert_eq!(bytes.as_ptr(), first[65..].as_ptr());
+    assert_eq!(send.repair_next(0, 390, 1), Some((65, &first[65..66])));
+    assert_eq!(send.repair_next(0, 66, 130), Some((65, &first[65..66])));
+    assert_eq!(send.repair_next(67, 263, 130), Some((260, &last[..3])));
+    assert_eq!(send.repair_next(67, 260, 130), None);
+    assert_eq!(send.repair_next(0, 65, 130), None);
+    assert_eq!(send.repair_next(0, 390, 0), None);
+
+    send.acknowledge(65, 2);
+    send.write(Piece::new(middle.as_slice())).unwrap();
+    assert_eq!(send.repair_next(0, 390, 130), Some((260, &last[..])));
+    assert_eq!(send.repair_next(389, 520, 130), Some((389, &last[129..])));
+    assert_eq!(send.repair_next(390, 520, 130), Some((390, &middle[..])));
+}

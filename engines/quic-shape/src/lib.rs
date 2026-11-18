@@ -325,6 +325,14 @@ impl Default for Summary {
     }
 }
 
+/// The STREAM range and FIN carried by one packet, before packet overhead.
+struct SentStream {
+    row: u64,
+    offset: u64,
+    length_bytes: u64,
+    fin: bool,
+}
+
 /// RFC 9000 section 12.3 and RFC 9002 section 2: one packet number space.
 /// Sent packets live in a ring in packet number order: the packet numbered
 /// `base + i` is in row `(head + i) % SENT_SLOTS` for `i < len`, and
@@ -347,6 +355,8 @@ pub struct PacketSpace {
     /// The stream row whose data the packet carried, or `NO_STREAM`.
     pub sent_stream: [u64; SENT_SLOTS],
     pub sent_offset: [u64; SENT_SLOTS],
+    /// STREAM payload lengths, excluding frame headers, packet headers and padding.
+    pub sent_stream_bytes: [u64; SENT_SLOTS],
     pub in_flight: u64,
     pub largest_received: u64,
     pub received_any: bool,
@@ -378,6 +388,7 @@ impl PacketSpace {
             sent_eliciting: [false; SENT_SLOTS],
             sent_stream: [0; SENT_SLOTS],
             sent_offset: [0; SENT_SLOTS],
+            sent_stream_bytes: [0; SENT_SLOTS],
             in_flight: 0,
             largest_received: 0,
             received_any: false,
@@ -416,31 +427,40 @@ impl PacketSpace {
     }
 
     /// RFC 9000 section 12.3: takes the next packet number and tracks the
-    /// packet. The caller has checked `can_send`.
+    /// packet. The caller has checked `can_send`. The raw record has no
+    /// STREAM payload or FIN. `send_stream` records both when present.
     pub fn record_sent(&mut self, time: u64, bytes: u64, stream: u64, offset: u64) -> u64 {
+        self.record_packet(
+            time,
+            bytes,
+            &SentStream {
+                row: stream,
+                offset,
+                length_bytes: 0,
+                fin: false,
+            },
+        )
+    }
+
+    fn record_packet(&mut self, time: u64, packet_bytes: u64, stream: &SentStream) -> u64 {
         let row = (self.head + self.len) % SENT_SLOTS;
         self.sent_time[row] = time;
-        self.sent_bytes[row] = bytes;
+        self.sent_bytes[row] = packet_bytes;
         self.sent_outstanding[row] = true;
         self.sent_eliciting[row] = true;
-        self.sent_stream[row] = stream;
-        self.sent_offset[row] = offset;
-        self.sent_fin[row] = false;
+        self.sent_stream[row] = stream.row;
+        self.sent_offset[row] = stream.offset;
+        self.sent_stream_bytes[row] = stream.length_bytes;
+        self.sent_fin[row] = stream.fin;
         self.sent_acknowledged[row] = false;
+        if stream.fin {
+            self.fin_packets += 1;
+        }
         self.len += 1;
         let number = self.next;
         self.next = number + 1;
-        self.in_flight += bytes;
+        self.in_flight += packet_bytes;
         number
-    }
-
-    fn record_stream(&mut self, time: u64, bytes: u64, stream: usize, offset: u64, fin: bool) {
-        let number = self.record_sent(time, bytes, stream as u64, offset);
-        if fin {
-            let row = self.slot(number);
-            self.sent_fin[row] = true;
-            self.fin_packets += 1;
-        }
     }
 
     fn release(&mut self, bytes: u64) {
@@ -654,7 +674,9 @@ impl PacketSpace {
         self.release(bytes);
         let stream = self.sent_stream[row];
         if stream < STREAMS as u64 {
-            streams.resend_from(stream as usize, self.sent_offset[row]);
+            if self.sent_stream_bytes[row] != 0 {
+                streams.resend_from(stream as usize, self.sent_offset[row]);
+            }
             if self.sent_fin[row] {
                 streams.lose_fin(stream as usize);
             }
@@ -2140,24 +2162,24 @@ impl<A: Aead> Connection<A> {
             None => Err(SendRefusal::NoKeys),
         };
         match sealed {
-            Ok(()) => Ok(self.after_send(row, offset, take, header + payload + TAG, now, ends)),
+            Ok(()) => {
+                let stream = SentStream {
+                    row: row as u64,
+                    offset,
+                    length_bytes: take,
+                    fin: ends,
+                };
+                Ok(self.after_send(&stream, header + payload + TAG, now))
+            }
             Err(r) => Err(r),
         }
     }
 
-    fn after_send(
-        &mut self,
-        row: usize,
-        offset: u64,
-        take: u64,
-        total: usize,
-        now: Time,
-        fin: bool,
-    ) -> usize {
-        self.application
-            .record_stream(now.0, total as u64, row, offset, fin);
-        self.streams.advance(row, take);
-        if fin {
+    fn after_send(&mut self, stream: &SentStream, total: usize, now: Time) -> usize {
+        self.application.record_packet(now.0, total as u64, stream);
+        let row = stream.row as usize;
+        self.streams.advance(row, stream.length_bytes);
+        if stream.fin {
             self.streams.sent_fin(row);
         }
         let deadline = Time(now.0.saturating_add(self.pto()));

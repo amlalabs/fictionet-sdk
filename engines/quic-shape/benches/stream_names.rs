@@ -29,7 +29,20 @@ fn main() {
         Receive::Opened(_)
     ));
     let control = black_box(control);
-    let send = populated_send();
+    let mut send = populated_send();
+    if mode == "repair" {
+        for i in 0..WRITES {
+            send.acknowledge((i * SEGMENT + SEGMENT / 2) as u64, (SEGMENT / 2) as u64);
+        }
+    } else if mode == "repair-next" {
+        for i in 0..WRITES {
+            send.acknowledge((i * SEGMENT) as u64, (SEGMENT / 2) as u64);
+        }
+        assert_eq!(
+            send.repair_next(0, SEGMENT as u64, SEGMENT),
+            Some(((SEGMENT / 2) as u64, &PAYLOAD[SEGMENT / 2..]))
+        );
+    }
     let start = Instant::now();
     match mode.as_str() {
         "driver" => driver(iterations),
@@ -40,6 +53,9 @@ fn main() {
         "send-driver" => send_driver(iterations),
         "send-cycle" => send_cycle(send, iterations, false),
         "send-fragmented" => send_cycle(send, iterations, true),
+        "repair-driver" => repair_driver(iterations),
+        "repair" => repair(&send, iterations),
+        "repair-next" => repair_next(&send, iterations),
         _ => {
             panic!("unknown stream benchmark mode")
         }
@@ -159,6 +175,30 @@ fn send_cycle(mut send: SendBuffer<&'static [u8]>, iterations: u64, fragmented: 
     }
     assert_eq!(send.end(), (iterations + WRITES as u64) * SEGMENT as u64);
     black_box(send);
+}
+
+fn repair_driver(iterations: u64) {
+    for i in 0..iterations {
+        let offset = black_box((i % WRITES as u64) * SEGMENT as u64);
+        black_box(offset + SEGMENT as u64);
+        black_box(&PAYLOAD[..SEGMENT / 2]);
+    }
+}
+
+fn repair(send: &SendBuffer<&[u8]>, iterations: u64) {
+    for i in 0..iterations {
+        let offset = black_box((i % WRITES as u64) * SEGMENT as u64);
+        let sent_end = black_box(offset + SEGMENT as u64);
+        black_box(send.repair(offset, sent_end, SEGMENT));
+    }
+}
+
+fn repair_next(send: &SendBuffer<&[u8]>, iterations: u64) {
+    for i in 0..iterations {
+        let offset = black_box((i % WRITES as u64) * SEGMENT as u64);
+        let sent_end = black_box(offset + SEGMENT as u64);
+        black_box(send.repair_next(offset, sent_end, SEGMENT));
+    }
 }
 
 fn config(receive_window: u64) -> Config {

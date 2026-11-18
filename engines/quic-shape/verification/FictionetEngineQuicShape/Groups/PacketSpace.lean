@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineQuicShape.Groups.SENT_SLOTS
 public import FictionetEngineQuicShape.Groups.PN_LIMIT
 public import FictionetEngineQuicShape.Groups.Summary
+public import FictionetEngineQuicShape.Groups.SentStream
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,6 +38,7 @@ structure PacketSpace where
   sent_eliciting : Array Bool 128#usize
   sent_stream : Array Std.U64 128#usize
   sent_offset : Array Std.U64 128#usize
+  sent_stream_bytes : Array Std.U64 128#usize
   in_flight : Std.U64
   largest_received : Std.U64
   received_any : Bool
@@ -81,10 +83,11 @@ def PacketSpace.new : Result PacketSpace := do
   let a3 := Array.repeat 128#usize false
   let a4 := Array.repeat 128#usize 0#u64
   let a5 := Array.repeat 128#usize 0#u64
-  let a6 := Array.repeat 32#usize 0#u64
+  let a6 := Array.repeat 128#usize 0#u64
   let a7 := Array.repeat 32#usize 0#u64
-  let a8 := Array.repeat 128#usize false
+  let a8 := Array.repeat 32#usize 0#u64
   let a9 := Array.repeat 128#usize false
+  let a10 := Array.repeat 128#usize false
   ok
     {
       next := 0#u64,
@@ -99,17 +102,18 @@ def PacketSpace.new : Result PacketSpace := do
       sent_eliciting := a3,
       sent_stream := a4,
       sent_offset := a5,
+      sent_stream_bytes := a6,
       in_flight := 0#u64,
       largest_received := 0#u64,
       received_any := false,
       receive_floor := 0#u64,
-      range_low := a6,
-      range_high := a7,
+      range_low := a7,
+      range_high := a8,
       ranges := 0#usize,
       ack_owed := false,
       largest_eliciting := PN_LIMIT,
-      sent_fin := a8,
-      sent_acknowledged := a9,
+      sent_fin := a9,
+      sent_acknowledged := a10,
       fin_packets := 0#usize
     }
 
@@ -140,6 +144,50 @@ def PacketSpace.can_send (self : PacketSpace) : Result Bool := do
   else let i ← self.next + 1#u64
        ok (i < PN_LIMIT)
 
+/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::record_packet]:
+    Source: 'engines/quic-shape/src/lib.rs' -/
+def PacketSpace.record_packet
+  (self : PacketSpace) (time : Std.U64) (packet_bytes : Std.U64)
+  (stream : SentStream) :
+  Result (Std.U64 × PacketSpace)
+  := do
+  let i ← self.head + self.len
+  let row ← i % SENT_SLOTS
+  let a ← Array.update self.sent_time row time
+  let a1 ← Array.update self.sent_bytes row packet_bytes
+  let a2 ← Array.update self.sent_outstanding row true
+  let a3 ← Array.update self.sent_eliciting row true
+  let a4 ← Array.update self.sent_stream row stream.row
+  let a5 ← Array.update self.sent_offset row stream.offset
+  let a6 ← Array.update self.sent_stream_bytes row stream.length_bytes
+  let a7 ← Array.update self.sent_fin row stream.fin
+  let a8 ← Array.update self.sent_acknowledged row false
+  let i1 ←
+    if stream.fin
+    then self.fin_packets + 1#usize
+    else ok self.fin_packets
+  let i2 ← self.len + 1#usize
+  let i3 ← self.next + 1#u64
+  let i4 ← self.in_flight + packet_bytes
+  ok (self.next,
+    {
+      self
+        with
+        next := i3,
+        len := i2,
+        sent_time := a,
+        sent_bytes := a1,
+        sent_outstanding := a2,
+        sent_eliciting := a3,
+        sent_stream := a4,
+        sent_offset := a5,
+        sent_stream_bytes := a6,
+        in_flight := i4,
+        sent_fin := a7,
+        sent_acknowledged := a8,
+        fin_packets := i1
+    })
+
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::record_sent]:
     Source: 'engines/quic-shape/src/lib.rs'
     Visibility: public -/
@@ -148,52 +196,8 @@ def PacketSpace.record_sent
   (offset : Std.U64) :
   Result (Std.U64 × PacketSpace)
   := do
-  let i ← self.head + self.len
-  let row ← i % SENT_SLOTS
-  let a ← Array.update self.sent_time row time
-  let a1 ← Array.update self.sent_bytes row bytes
-  let a2 ← Array.update self.sent_outstanding row true
-  let a3 ← Array.update self.sent_eliciting row true
-  let a4 ← Array.update self.sent_stream row stream
-  let a5 ← Array.update self.sent_offset row offset
-  let a6 ← Array.update self.sent_fin row false
-  let a7 ← Array.update self.sent_acknowledged row false
-  let i1 ← self.len + 1#usize
-  let i2 ← self.next + 1#u64
-  let i3 ← self.in_flight + bytes
-  ok (self.next,
-    {
-      self
-        with
-        next := i2,
-        len := i1,
-        sent_time := a,
-        sent_bytes := a1,
-        sent_outstanding := a2,
-        sent_eliciting := a3,
-        sent_stream := a4,
-        sent_offset := a5,
-        in_flight := i3,
-        sent_fin := a6,
-        sent_acknowledged := a7
-    })
-
-/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::record_stream]:
-    Source: 'engines/quic-shape/src/lib.rs' -/
-def PacketSpace.record_stream
-  (self : PacketSpace) (time : Std.U64) (bytes : Std.U64) (stream : Std.Usize)
-  (offset : Std.U64) (fin : Bool) :
-  Result PacketSpace
-  := do
-  let i ← lift (UScalar.cast .U64 stream)
-  let (number, self1) ← PacketSpace.record_sent self time bytes i offset
-  if fin
-  then
-    let row ← PacketSpace.slot self1 number
-    let a ← Array.update self1.sent_fin row true
-    let i1 ← self1.fin_packets + 1#usize
-    ok { self1 with sent_fin := a, fin_packets := i1 }
-  else ok self1
+  PacketSpace.record_packet self time bytes
+    { row := stream, offset, length_bytes := 0#u64, fin := false }
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::release]:
     Source: 'engines/quic-shape/src/lib.rs' -/
