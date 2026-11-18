@@ -641,10 +641,25 @@ below); every older finding already had one.
 61. #print axioms: start_takes, start_takes_above, stored_due,
    sample_rtt_rel, backoff_rel, handshake_rel: propext, Classical.choice,
    Quot.sound at most.
+63. CROSS-H2 (Sources.lean): `up_rel` and `down_rel`. From any `Rel`, one
+   translated pull of the notices (of the IP requests) returns, is the
+   machine's `upOut.give` (`downOut.give`) of the spec queue's head, and
+   keeps `Rel` with the state after the give (queue less its head, item
+   in the trace). Both sides: an empty queue gives none and the state is
+   unchanged. These are the two outlet parts of SourceRefines, now over the
+   real relation and the real meaning functions (closing Fable round 6
+   finding 4's "parametric m" for the drains).
 62. Checks at the end of round 11: `lake build --wfail` of the whole TCP
    verification package (5160 jobs) passes after each commit; Rust and the
-   translation unchanged since round 8 (`cargo xtask aeneas` not rerun:
-   no Rust change).
+   translation unchanged since round 8 (the gate's translation step
+   reports fictionet-engine-tcp unchanged). The local gate
+   (engine-tcp-target/xtask.sh verify engines/tcp/verification on
+   ed016303ef, record verify-runs/1795039062635306384.json naming this
+   worktree and commit) failed at Lake startup ("Lake did not complete its
+   protocol", during mathlib's post-update hooks), with the kernel OOM
+   killer in the build slice at 14:22:21: the same infrastructure failure
+   as rounds 5 to 10, before any TCP file was checked. The coordinator
+   needs to gate this tip.
 
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
@@ -759,8 +774,8 @@ Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
   carry no coverage premise. Keep it so when the reachable-run theorem
   is written (step 8).
 - CROSS-H2 (prove one observation through a state-changing step early):
-  confirmed as guidance; scheduled first in round 3 (SourceRefines: lift
-  Outlets.lean's drains to Rel, naming the new head and the room after
+  confirmed and done in round 11 (item 63: up_rel and down_rel lift
+  Outlets.lean's drains to Rel, naming the new head and the state after
   the pull).
 
 ## Owner decisions (made 2026-11-18, crm/ideas/lane-decisions-20261118.md)
@@ -805,8 +820,9 @@ in the build (items 58 to 60). Open from round 2, first thing next round:
    SND.NXT).
 Witness runs ("the witness run does nothing" findings): none open. The
 step-8 witness runs over the translation need the event cores.
-Round 3: CROSS-H2 first (SourceRefines from Outlets.lean against Rel);
-Starts (with `Sized`, the storage conditions of `valid`, stated to match
+Round 3: CROSS-H2's drains are done (item 63: up_rel, down_rel); fit
+them into Machines.Refines' SourceRefines field when the assembly is
+written. Starts (with `Sized`, the storage conditions of `valid`, stated to match
 `valid` exactly), Reads (RoomRefines, HoldsRefines, WakeRefines,
 next_deadline_spec, the time loop against Clock: TCP-S2), Domain.lean
 (default_sized, horizon_years); then the three forks (Receive, Send,
@@ -817,8 +833,8 @@ TCP-S3), the handshake, the shell loops and refines_of_cores, the cores,
 the top theorem and the witness runs.
 
 Count at the end of round 11: parts of Machines.Refines proved 0 of 9
-(SourceRefines' two drains exist as Outlets.lean's theorems but are not
-yet stated against Rel); event cores proved 0 of 30; witness runs built 0.
+(SourceRefines' two drains are proved against Rel, up_rel and down_rel,
+but not yet assembled into the Refines field); event cores proved 0 of 30; witness runs built 0.
 The relation is written: Rel, Mid, machine, RelOver, startOf; RttRel's
 three cases proved.
 
