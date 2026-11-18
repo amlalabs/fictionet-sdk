@@ -264,6 +264,61 @@ theorem noteLedger_bounded {b : Binding} {capacity : Nat} {p : Peer} {r s : Nat}
         simp only [List.length_map] at this
         omega
 
+/-- Erasing an entry the search skips leaves the search's result. -/
+theorem find?_eraseIdx_skip {α : Type} {l : List α} {p : α → Bool} {i : Nat} (h : i < l.length)
+    (skip : p l[i] = false) : (l.eraseIdx i).find? p = l.find? p := by
+  rw [List.eraseIdx_eq_take_drop_succ]
+  have e : l.find? p = (l.take i ++ l[i] :: l.drop (i + 1)).find? p := by
+    congr 1
+    conv_lhs => rw [← List.take_append_drop i l, List.drop_eq_getElem_cons h]
+  rw [e]
+  simp only [List.find?_append, List.find?_cons, skip]
+
+/-- RFC 9000 8.1: counting bytes for one address never changes the counts of
+another address a route sends to. A route address is never displaced, so
+the anti-amplification budget of an address the connection sends on is
+always its full history. -/
+theorem note_keeps_route {b : Binding} {capacity : Nat} {p q : Peer} {r s : Nat}
+    (route : ∃ x ∈ b.routes, x.path.remote = q) (other : q ≠ p) :
+    (b.note capacity p r s).received q = b.received q ∧
+      (b.note capacity p r s).sent q = b.sent q := by
+  have same : (b.note capacity p r s).ledger.find? (fun e => decide (e.1 = q)) =
+      b.ledger.find? (fun e => decide (e.1 = q)) := by
+    simp only [Binding.note, Binding.noteLedger]
+    split
+    · rw [List.find?_map]
+      have keys : ((fun e : Peer × Nat × Nat => decide (e.1 = q)) ∘
+          (fun e : Peer × Nat × Nat => if e.1 = p then (e.1, e.2.1 + r, e.2.2 + s) else e)) =
+          (fun e => decide (e.1 = q)) := by
+        funext e
+        simp only [Function.comp]
+        split <;> rfl
+      rw [keys]
+      cases found : b.ledger.find? (fun e => decide (e.1 = q)) with
+      | none => rfl
+      | some e =>
+        have key := List.find?_some found
+        simp only [decide_eq_true_eq] at key
+        simp [key, other]
+    · rw [List.find?_append]
+      have last : [(p, r, s)].find? (fun e : Peer × Nat × Nat => decide (e.1 = q)) = none := by
+        simp [Ne.symm other]
+      rw [last, Option.or_none]
+      split
+      · rfl
+      · split
+        · rename_i i found
+          obtain ⟨below, evict, _⟩ := List.findIdx?_eq_some_iff_getElem.mp found
+          apply find?_eraseIdx_skip below
+          simp only [Binding.evictable, Bool.not_eq_true', List.any_eq_false,
+            decide_eq_true_eq] at evict
+          obtain ⟨x, xMem, xSame⟩ := route
+          simp only [decide_eq_false_iff_not]
+          intro key
+          exact evict x xMem (xSame.trans key.symm)
+        · rfl
+  simp [Binding.received, Binding.sent, same]
+
 /-- Counting bytes for any address keeps a connection's storage bounds. -/
 theorem BindingBounded.note {config : Config} {b : Binding} (h : BindingBounded config b)
     (paths : 1 ≤ config.pathMemory) (p : Peer) (r s : Nat) :
@@ -786,6 +841,7 @@ theorem reachable_bounded {crypto : Crypto} {port : ConnectionPort} {s : State}
   | step _ step ih => exact step_bounded step ih
 
 #print axioms reachable_bounded
+#print axioms note_keeps_route
 
 /-- Saturating the optional token cache is permanent, including after a
 Retry or socket closure. `initialState` takes this bit from persistent state. -/
