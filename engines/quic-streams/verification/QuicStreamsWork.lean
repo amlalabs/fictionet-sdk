@@ -391,8 +391,9 @@ def idleRun : Run where
   action _ := .tick 0 0
   effects _ := []
   step _ := .tick
-  start := ⟨true, emptyParameters, emptyParameters, 1000, 65536, emptyParameters_valid,
-    emptyParameters_valid, by omega, rfl⟩
+  start := ⟨true, emptyParameters, emptyParameters, 1000, 65536, 65536, ⟨16, 65536, 16384, 65536⟩,
+    emptyParameters_valid, emptyParameters_valid, by omega,
+    by simp [Configured, emptyParameters, ByteStream.Ownership.Limits.Valid], rfl⟩
 
 #print axioms step_work
 #print axioms run_work_bound

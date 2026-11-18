@@ -136,14 +136,16 @@ theorem record_send_sent (s : Machine) (sp : Space) (number bytes : Nat) (header
       (recordSend s sp number bytes header frames).sent space k = none ∨ (space = sp ∧ k = number) := by
   by_cases here : space = sp ∧ k = number
   · exact .inr (.inr here)
-  · have inner : (setAt s.sent sp (setAt (s.sent sp) number
-        (some ⟨bytes, s.now, s.generation, s.pathEpoch, frames, false, false, header.address⟩))) space k =
-        s.sent space k := by
-      by_cases sameSpace : space = sp
-      · subst sameSpace
-        have : k ≠ number := fun e => here ⟨rfl, e⟩
-        simp [setAt_other _ _ _ _ this]
-      · simp [setAt_other _ _ _ _ sameSpace]
+  · have inner : (if Live s.phase then setAt s.sent sp (setAt (s.sent sp) number
+        (some ⟨bytes, s.now, s.generation, s.pathEpoch, frames, false, false, header.address⟩))
+        else s.sent) space k = s.sent space k := by
+      split
+      · by_cases sameSpace : space = sp
+        · subst sameSpace
+          have : k ≠ number := fun e => here ⟨rfl, e⟩
+          simp [setAt_other _ _ _ _ this]
+        · simp [setAt_other _ _ _ _ sameSpace]
+      · rfl
     simp only [recordSend]
     split
     · by_cases initialSpace : space = .initial

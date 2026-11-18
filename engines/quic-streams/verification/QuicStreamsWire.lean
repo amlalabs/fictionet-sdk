@@ -369,7 +369,7 @@ theorem wireFields_step {m n : Machine} {a : Action} {out : List Effect}
 theorem reachable_wireFields {m : Machine} (r : Reachable m) : WireFieldsHeld m := by
   induction r with
   | start initial =>
-    obtain ⟨server, lp, pp, period, window, lv, pv, positive, rfl⟩ := initial
+    obtain ⟨server, lp, pp, period, window, cw, sl, lv, pv, positive, -, rfl⟩ := initial
     intro id s impossible
     cases impossible
   | step r step ih => exact wireFields_step ih (reachable_bounded r) step
@@ -527,7 +527,7 @@ theorem step_peerMaxData {m n : Machine} {a : Action} {out : List Effect}
 theorem reachable_peerMaxData {m : Machine} (r : Reachable m) : m.peerMaxData < bound := by
   induction r with
   | start initial =>
-    obtain ⟨server, lp, pp, period, window, lv, pv, positive, rfl⟩ := initial
+    obtain ⟨server, lp, pp, period, window, cw, sl, lv, pv, positive, -, rfl⟩ := initial
     exact pv.maxData
   | step r step ih => exact step_peerMaxData ih step
 
