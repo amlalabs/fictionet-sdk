@@ -22,3 +22,11 @@ package mptcpProofs where
 -- Path retirement as it was before it used the shared erasure, and its
 -- equivalence with it. Nothing imports it.
 @[default_target] lean_lib MptcpRetirementEquivalence
+
+-- The path-id mark as it was before it used the shared Admission.Unused and
+-- Admission.advance, and its equivalence with them. Nothing imports it.
+@[default_target] lean_lib MptcpIdsEquivalence
+
+-- Where MPTCP's own promotion and wire residue agree with the shared serial
+-- arithmetic, and where (the antipode) they do not. Nothing imports it.
+@[default_target] lean_lib MptcpSerialEquivalence
