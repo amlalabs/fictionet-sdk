@@ -392,6 +392,28 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         Observation::None
     }
 
+    /// `Input::Process` until it waits: received packets are processed, the
+    /// oldest first, while there is room for what each one adds. Returns
+    /// the count taken; each is one `EngineStep.process` (or its
+    /// excess-data error), and when it returns the spec has no `process`
+    /// step. Each step removes one received packet, so this ends.
+    ///
+    /// Only `process` drains here. A flush waits for the adapter's report
+    /// of the last packet's size (`EngineStep.flushTransport` and
+    /// `flushService` need `unaccounted = none`), so flushes alternate with
+    /// `Input::Transmitted` in the adapter.
+    pub fn process_all(&mut self) -> usize {
+        let mut taken = 0;
+        let mut more = true;
+        while more {
+            more = self.on_process().is_some();
+            if more {
+                taken += 1;
+            }
+        }
+        taken
+    }
+
     /// `EngineStep.process`.
     fn on_process(&mut self) -> Option<Observation<B, W::Num, W::Material>> {
         if self.closed || self.inbox.is_empty() || self.auth.busy {

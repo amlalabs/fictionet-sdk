@@ -10,6 +10,8 @@
 //! channel:
 //! - `receive-<n>`: CHANNEL_DATA received, processed, read in full and the
 //!   data notice drained.
+//! - `flood-<n>`: sixteen CHANNEL_DATA messages received, processed by one
+//!   `process_all`, each read in full and its notice drained.
 //! - `send-<n>`: data sent, flushed, the packet drained and its transmitted
 //!   size reported.
 //!
@@ -469,6 +471,31 @@ fn main() {
                 go(&mut e, Input::Process);
                 go(&mut e, Input::Read { id, bytes: size });
                 black_box(go(&mut e, Input::DrainNotice));
+            }
+        }
+        "flood" => {
+            // Sixteen messages received back to back, processed in one
+            // `process_all`, then read and their notices drained;
+            // `iterations` counts messages.
+            const BATCH: u64 = 16;
+            for _ in 0..iterations / BATCH {
+                for _ in 0..BATCH {
+                    go(
+                        &mut e,
+                        Input::Receive {
+                            message: Msg::ChannelData {
+                                recipient: id,
+                                data: data.clone(),
+                            },
+                            payload: data.clone(),
+                        },
+                    );
+                }
+                assert_eq!(e.process_all() as u64, BATCH);
+                for _ in 0..BATCH {
+                    go(&mut e, Input::Read { id, bytes: size });
+                    black_box(go(&mut e, Input::DrainNotice));
+                }
             }
         }
         "send" => {
