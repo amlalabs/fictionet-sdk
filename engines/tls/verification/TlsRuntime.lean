@@ -1486,7 +1486,7 @@ theorem helloChecks_decode {w : Codec} {k : Crypto} {cfg : Config} {c : State} {
 
 theorem SentHello.earlyOffer {w : Codec} {k : Crypto} {cfg : Config} {now : Nat} {c : State}
     {ch : ClientHello} (sent : SentHello w k cfg now c ch) : EarlyOffer w k cfg ch := by
-  obtain ⟨_, _, _, _, suites, _, _, _, _, _, _, _, _, _, _, early⟩ := sent
+  obtain ⟨_, _, _, _, suites, _, _, _, _, _, _, _, _, _, _, _, early⟩ := sent
   refine ⟨suites, fun has => ?_⟩
   obtain ⟨o, p, ext, first, byId, positive, member, hash, _⟩ := early has
   exact ⟨o, p, ext, first, byId, positive, member, hash⟩
