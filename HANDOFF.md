@@ -433,16 +433,16 @@ draws)` (core `random_u32_spec` with `chacha20_computes`), and use
 
 ## Open
 
-- Gate, round 11 (`engine-ip-scratch/gate-r11.log`, record
-  `engine-ip-target/verify-runs/1795038172528238479.json`, this worktree at
-  a636f96342): translations pass; `engines/ip/verification`,
+- Gate, round 12 (`engine-ip-scratch/gate-r12.log`, record
+  `engine-ip-target/verify-runs/1795039621439573877.json`, this worktree at
+  0fcfe49955): translations pass; `engines/ip/verification`,
   `engines/link/ip-verification`, `engines/udp/verification`,
   `engines/dhcp/udp-verification` and `engines/dns/verification/layers`
   build. `specs/endtoend` fails in `ControlRun.lean:36`, `:55`, `:69` and
-  `HttpPhysical.lean:68`, the same four as in rounds 8 to 10 (`forgetDelivery`
+  `HttpPhysical.lean:68`, the same four as in rounds 8 to 11 (`forgetDelivery`
   by value, `send4` shape, maximum recursion at `ip_send`). All four belong
   to the end-to-end lane and were not edited here.
-- No Agent tool in round 11 either, so forks A to C have not started.
+- No Agent tool in round 12 either, so forks A to C have not started.
 - Keyed table for routes, paths and `recent` (the ID check is an O(H) scan
   per send), item sizes, engine in place, benchmarks: after step 9.
 - Strict lints: `rebuild/lints` not in main as of 64c137f81d.
