@@ -179,6 +179,11 @@ instructions and measured 121.9 ns median at 1,024 bytes in the full
 base64 benchmark. Raw timings and checks are in
 `../simd-layer-scratch/decode-perf/`.
 
+A 12-byte slice copy directly from the 16-byte gather result raised the
+1,024-byte decode instruction count to 5,956 in the same source bundle
+and release configuration. The paired decoder stays at 5,445. The
+comparison logs are in `../simd-layer-scratch/prefix-store-probe/`.
+
 The JSON, SIMD and codec meaning `lake build --wfail` runs passed. The
 word, block and buffer refinements and round trip depend on `propext`,
 `Classical.choice` and `Quot.sound`. The translation check, release
@@ -206,14 +211,7 @@ public benchmark uses 16 slots.
 ## Plain JSON
 
 Merged `b1a78e6d67` at `a20b282345` for the protocol lane's added member,
-decimal and string proofs. The merge had no file conflicts. The open
-overlap is with the protocol lane's raw parser continuations and value
-progress work. This branch preserves the old result and state equations
-for callers of those proofs. A dry-run merge with the later JSON tip
-`8368ec14a2` reports textual conflicts in `ParserMembers.lean` and
-`ValueProgress.lean`. The former needs the `parse.enter_parts` unfold
-in the lane's extended cursor proofs. The latter needs the lane's
-value-end dispatch facts carried through `parse.value_parts`.
+decimal and string proofs. The merge had no file conflicts.
 
 The parser reads only the parent fields needed across a child insertion
 and writes parsed fields into the reserved slot. It uses a scalar inner
@@ -291,6 +289,39 @@ optional structural pass was omitted based on that profile.
 The final branch rerun measured 1,442 ns median at 1,024 bytes, compared
 with 2,923 ns for `serde_json` and 1,800 ns for `simd-json` in the same run.
 
+## JSON proof integration
+
+Merged JSON lane tip `6d2d2136bf` at `dbebfe73ce`. The conflicts in
+`ParserMembers.lean` and `ValueProgress.lean` involved the cursor and
+value proofs. The merge recovers the selected reader and the source bounds
+from the same translated `parse.value_parts` result. The totality,
+refusal and wire proofs now follow `parse.enter_parts`, `parse.value_parts`
+and the translated slot writes.
+
+| Lean theorem in `JsonProtoSpec.Runtime` | Statement |
+| --- | --- |
+| `value_end_read`, `value_progress` | An accepted node carries the selected reader's end and its nonempty in-bounds source span. |
+| `value_parts_total`, `child_total`, `decode_total` | Field reads, child insertion under its invariants, and the public decoder return typed results. |
+| `document_refusal_name_work_bound` | A Rust refusal has a trace with member-name work bounded by capacity and the configured limits. |
+| `canonical_decode_wire_grammar`, `general_decode_wire_grammar` | A successful public decode provides the independent grammar for its input bytes in the selected mode. |
+| `indexed_root_fits` | The indexed root satisfies the recursive depth, string, member and node bounds. |
+
+The merge preserves the incoming theorem statements. The JSON lane's
+revised invariants change the existing signatures of `IndexMembers.after_frame`,
+`IndexMembers.after_link`, `IndexMembers.after_push`, `SameContainer.refl`,
+`ObjectMembers.after_link`, `ParserSteps.members` and `step_members`.
+The SIMD, base64url and string-scan statements from the prior SIMD tip
+compare identically. The merge changes no Rust or generated translation.
+The JSON `lake build --wfail` passed 4,086 jobs, including the translated
+empty-array round trip, unmatched opener refusal and scalar wire examples.
+The SIMD and codec meaning builds passed 3,665 and 4,332 jobs.
+Formatting, strict SIMD and JSON Clippy, baseline and x86-64-v3
+differential tests, rustdoc and the translation check passed.
+The axiom audit covered the base64 round trip, string scanner equality,
+and the value-end, child totality, decoder totality, refusal work, wire
+and index bounds theorems. Each depends on `propext`, `Classical.choice`
+and `Quot.sound`. The build and audit logs are in `../simd-layer-scratch/`.
+
 ## Commits
 
 | Commit | Change |
@@ -309,6 +340,8 @@ with 2,923 ns for `serde_json` and 1,800 ns for `simd-json` in the same run.
 | `f2f19a59d4` | Shared-layer checksum measurements and checks |
 | `3dc198cabb` | M2 checksum results and the first Rust 1.95 bundle |
 | `331c66c274` | Paired base64url packing and proof of word equality |
+| `3828857455` | Paired decoder measurements and the updated MacBook bundle |
+| `dbebfe73ce` | JSON wire and bounds proof integration |
 
 ## Plain checksum measurements
 
@@ -467,19 +500,22 @@ proto-json` and all three private-library `lake build --wfail` runs.
 
 ## Open, in order
 
-1. The Mac gate is running on `331c66c274` in slot 2 for `codec`,
+1. The Mac gate was queued for `dbebfe73ce` for `codec`,
    `codec/verification/meaning`, `simd`, `simd/verification/spec`,
    `proto-json` and `protocols/json/verification/spec`. The local log is
-   `../force-all/mac-gate-logs/331c66c27452316d31afb1fa20820f9bba495d02.log`.
-   The 8q and 8r candidates lack this SIMD branch and its verification
-   targets. The coordinator's queue includes `3dc198cabb`.
+   `../force-all/mac-gate-logs/dbebfe73ce3f0b726dd21b4098e596fe5734c485.log`.
+   The gate is waiting for the slot 1 lock. The previous log for
+   `331c66c274` ends at slot assignment. The 8q and
+   8r candidates lack the SIMD verification targets. The coordinator
+   queued the earlier `3828857455` tip at 14:44.
 2. The Rust 1.95.0 bundle for base64url and JSON is ready for the
    coordinator. The Arm checksum and instruction runs above used Rust
    1.99.0. The new Apple measurements are pending.
 3. A dry merge with checksum lane tip `59da6cc692` merges the Rust
    source cleanly. The conflicts are in `Cargo.lock`, the two lane
    handoffs at the root, `xtask/src/main.rs` and generated codec groups.
-   The JSON lane tip `26810230bc` still overlaps `ParserMembers.lean`
-   and `ValueProgress.lean` as described above. A dry merge directly
-   with `main` at `64c137f81d` reports conflicts only in `Cargo.lock`
+   The JSON proof overlap through `6d2d2136bf` is resolved. A dry merge
+   directly with `main` at `64c137f81d` reports conflicts in `Cargo.lock`
    and the obsolete per-crate `protocols/json/HANDOFF.md`.
+   The JSON lane's later local work touches three of the reconciled
+   modules in different theorem bodies.
