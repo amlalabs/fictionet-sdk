@@ -37,18 +37,21 @@ def asn1.Check.time_digits_finish
   if self.time_digits > full
   then ok (core.result.Result.Err asn1.Error.Time)
   else
-    let i ← self.time_digits % 2#usize
-    if i != 0#usize
-    then ok (core.result.Result.Err asn1.Error.Time)
-    else
+    let b ← core.num.Usize.is_multiple_of self.time_digits 2#usize
+    if b
+    then
       if self.time_digits < 10#usize
       then ok (core.result.Result.Err asn1.Error.Time)
       else
-        let b ←
+        let b1 ←
           asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Der
-        if b && (self.time_digits != full)
-        then ok (core.result.Result.Err asn1.Error.Time)
+        if b1
+        then
+          if self.time_digits != full
+          then ok (core.result.Result.Err asn1.Error.Time)
+          else ok (core.result.Result.Ok ())
         else ok (core.result.Result.Ok ())
+    else ok (core.result.Result.Err asn1.Error.Time)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_finish]:
     Source: 'protocols/asn1/src/asn1.rs' -/
@@ -89,8 +92,11 @@ def asn1.Check.time_finish
               let i ← self.offset / 100#u32
               let i1 ← self.offset % 100#u32
               ok (i, i1)
-          if (hours <= 23#u32) && (minutes <= 59#u32)
-          then ok (core.result.Result.Ok ())
+          if hours <= 23#u32
+          then
+            if minutes <= 59#u32
+            then ok (core.result.Result.Ok ())
+            else ok (core.result.Result.Err asn1.Error.Time)
           else ok (core.result.Result.Err asn1.Error.Time)
         else ok (core.result.Result.Err asn1.Error.Time)
       | _ => ok (core.result.Result.Err asn1.Error.Time)

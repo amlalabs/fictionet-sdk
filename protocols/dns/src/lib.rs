@@ -3,6 +3,15 @@
 //! DNS on the wire: the messages, with their parsers and
 //! encoders, and no I/O.
 
+// Aeneas leaves integer TryFrom opaque, including checked conversions
+// from the wire lengths and bounded offsets.
+#![allow(clippy::cast_possible_truncation, clippy::checked_conversions)]
+// The boxed slice proposed for the compression index calls
+// Vec::into_boxed_slice, which Aeneas emits without a definition.
+#![allow(clippy::large_stack_arrays)]
+// Aeneas emits opaque Try operations for ? on Option in pointer decoding.
+#![allow(clippy::question_mark)]
+
 #[cfg(test)]
 #[macro_use]
 extern crate std;

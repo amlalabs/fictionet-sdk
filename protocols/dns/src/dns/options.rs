@@ -9,14 +9,21 @@ use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
 use fictionet_core::{SM, Source, Time};
 
+/// EDNS option code for Extended DNS Errors.
 pub const EDE: u16 = 15;
+/// EDNS option code for Padding.
 pub const PADDING: u16 = 12;
+/// EDNS option code for the Name Server Identifier.
 pub const NSID: u16 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// EDNS option wire parsing or emission error.
 pub enum Error {
+    /// The option exceeds its allowed wire length.
     Length,
+    /// The extended error text is invalid UTF-8.
     Text,
+    /// A layout error in the option wire fields.
     Shape(Flaw),
 }
 
@@ -29,7 +36,9 @@ impl From<Flaw> for Error {
 layout! {
     /// One option, including unknown codes, with its data length.
     pub struct EdnsOption {
+        /// EDNS option code.
         code: u16 be,
+        /// Span of the option payload.
         data: bytes(u16 be),
     }
 }
@@ -37,6 +46,7 @@ layout! {
 layout! {
     /// Opaque server identifier data, under RFC 5001.
     pub struct Nsid else Error {
+        /// Span of the opaque server identifier.
         data: bytes where { data.len() <= usize::from(u16::MAX), else Error::Length },
     }
 }
@@ -44,17 +54,23 @@ layout! {
 layout! {
     /// Padding, under RFC 7830. Receivers allow nonzero octets.
     pub struct Padding else Error {
+        /// Span of the padding octets.
         data: bytes where { data.len() <= usize::from(u16::MAX), else Error::Length },
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Extended DNS Error code and its optional text span.
 pub struct Ede {
+    /// The extended error information code.
     pub code: EdeCode,
+    /// Span of the text in the caller's option bytes. It can be empty.
     pub text: Span,
 }
 
 impl Ede {
+    /// Creates an incremental parser for Extended DNS Error option data.
+    #[must_use]
     pub const fn parser() -> ReadEde {
         ReadEde {
             code: 0,
@@ -68,6 +84,12 @@ impl Ede {
         }
     }
 
+    /// Prepares the extended error code and text for emission.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the text span is outside the input, exceeds the option
+    /// length limit, or contains invalid UTF-8.
     pub fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<impl Emit + 'a, Error> {
         let text = value.text.of(bytes).ok_or(Flaw::Span)?;
         if text.len() > usize::from(u16::MAX).saturating_sub(2) {
@@ -153,7 +175,6 @@ impl Bytewise for ReadEde {
         if let Err(error) = self.advance_byte(byte) {
             self.out = Some(Err(error));
             self.done = true;
-            return;
         }
     }
 }
@@ -219,8 +240,14 @@ pub struct EdeCode(pub u16);
 macro_rules! ede_codes {
     ($($name:ident = $code:literal, $purpose:literal;)*) => {
         impl EdeCode {
-            $(pub const $name: EdeCode = EdeCode($code);)*
-            pub fn purpose(self) -> Option<&'static str> {
+            $(
+                #[doc = concat!("Extended DNS Error code for `", $purpose, "`.")]
+                pub const $name: EdeCode = EdeCode($code);
+            )*
+
+            /// Description of a registered code, if this crate recognizes it.
+            #[must_use]
+            pub const fn purpose(self) -> Option<&'static str> {
                 match self.0 { $($code => Some($purpose),)* _ => None }
             }
         }

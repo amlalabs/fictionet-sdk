@@ -41,11 +41,7 @@ def http2.HeaderParser.Insts.Fictionet_codecParseBytewise.byte
   let b ← http2.HeaderParser.Insts.Fictionet_codecParseBytewise.full self
   if b
   then ok self
-  else
-    let self1 ← http2.HeaderParser.advance_byte self byte
-    if self1.given
-    then ok self1
-    else ok self1
+  else http2.HeaderParser.advance_byte self byte
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::HeaderParser}]
     Source: 'protocols/http2/src/http2.rs' -/

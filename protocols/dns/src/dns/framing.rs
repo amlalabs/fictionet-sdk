@@ -6,6 +6,7 @@ use fictionet_codec::layout;
 layout! {
     /// A DNS datagram, ending when its transport ends the input.
     pub struct Datagram {
+        /// Span of the entire DNS datagram.
         message: bytes,
     }
 }
@@ -13,6 +14,7 @@ layout! {
 layout! {
     /// A DNS stream message, including its network order length.
     pub struct StreamMessage {
+        /// Span of the message after the two-octet length.
         message: bytes(u16 be),
     }
 }

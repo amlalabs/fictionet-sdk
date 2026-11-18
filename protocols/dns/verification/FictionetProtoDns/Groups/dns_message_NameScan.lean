@@ -32,7 +32,6 @@ structure dns_message.NameScan where
   literal : Std.U8
   left : Std.U8
   pointer : Option Std.U8
-  labels : Array (Std.U16 × Std.U8) 128#usize
   «have» : Std.Usize
 
 /-- [fictionet_proto_dns::dns_message::ReadName]
@@ -41,6 +40,7 @@ structure dns_message.NameScan where
 structure dns_message.ReadName where
   lengths : Array Std.U8 16384#usize
   scan : dns_message.NameScan
+  labels : Array (Std.U16 × Std.U8) 128#usize
   offset : Std.Usize
   done : Bool
   out : Option (core.result.Result (fictionet_codec.parse.Fed dns_message.Name)
@@ -50,7 +50,6 @@ structure dns_message.ReadName where
     Source: 'protocols/dns/src/dns/message.rs' -/
 def dns_message.NameScan.new
   (start : Std.Usize) : Result dns_message.NameScan := do
-  let a := Array.repeat 128#usize (0#u16, 0#u8)
   ok
     {
       result := (core.result.Result.Ok false),
@@ -58,7 +57,6 @@ def dns_message.NameScan.new
       literal := 0#u8,
       left := 0#u8,
       pointer := none,
-      labels := a,
       «have» := 0#usize
     }
 
