@@ -148,6 +148,9 @@ DHCPRELEASE. -/
 /-- Accepting an ACK: `vendorNotices`, `acceptAck`, `informAck`. -/
 @[default_target] lean_lib DhcpClientAck
 
+/-- A received message in a state with room: `ClientInputStep`. -/
+@[default_target] lean_lib DhcpClientInput
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
