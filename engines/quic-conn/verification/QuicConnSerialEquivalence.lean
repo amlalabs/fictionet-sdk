@@ -46,7 +46,8 @@ def DecodeNumber (truncated bits expected : Nat) : Nat :=
     candidate - window
   else candidate
 
-/-- `Routable` as it read with the old `DecodeNumber`. -/
+/-- `Routable` with the old `DecodeNumber`, otherwise as it reads now (including
+the later frame-size check). -/
 def Routable (s : Machine) (p : Packet) : Prop :=
   (s.role = .client → p.source = s.peerAddress ∨ s.preferredTarget = some p.source) ∧
   (s.config.smallPackets = true → p.bytes ≤ 2^11) ∧
@@ -64,7 +65,8 @@ def Routable (s : Machine) (p : Packet) : Prop :=
   p.controlledReceiveTime ≤ s.now ∧
   (p.space = .application → s.phase ≠ .handshaking) ∧
   (p.space = .application → s.generation ≤ p.generation + 1 ∧ p.generation ≤ s.generation + 1 ∧
-    (p.generation + 1 = s.generation → s.previousKeys = true))
+    (p.generation + 1 = s.generation → s.previousKeys = true)) ∧
+  (p.frames.map FrameCost).sum ≤ p.bytes
 
 end QuicConnSpec.Before
 

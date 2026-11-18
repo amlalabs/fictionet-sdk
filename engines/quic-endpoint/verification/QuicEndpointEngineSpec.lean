@@ -31,7 +31,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 7.2 | Initial client destination ID unpredictable and at least eight bytes; update only on first valid Initial or Retry | Eight to twenty bytes, an output `Crypto.destinationId s.next` of the source, updated only on first valid Initial or Retry: `Operation.open`, `Operation.negotiateClient`, `Operation.processed`, `Operation.retryClient`. Unpredictable: assumed external contract on the source `Crypto.destinationId`, not stated in Lean |
 | 9000 7.2 | Reject changed source ID after first processed Initial | `acceptable`, `ResultOrder`, `Operation.processed` |
 | 9000 7.3 | Match authenticated initial, original and Retry IDs; missing or inconsistent fields are transport parameter errors | `sentIds`, `IdError`, `IdsValid`, `Operation.badParameters` |
-| 9000 8, 8.1 | Limit each unvalidated address to three times received bytes; count all attributable datagrams, even discarded packets | `account`, `beforeInput`, `CanSend`, `SendAllowed`, `Operation.network` |
+| 9000 8, 8.1 | Limit each unvalidated address to three times received bytes; count all attributable datagrams, even discarded packets | `account`, `Binding.note`, `beforeInput`, `CanSend`, `SendAllowed`, `Operation.network` |
 | 9000 8.1.1 | Tokens integrity protected; Retry tokens authenticate original destination ID | Retry tokens carry and are checked against the original destination ID: `retryState`, `tokenValid`; issued tokens decode to their claims: `Crypto.issuedClaims`. Integrity protected: assumed external contract on the source `Crypto.tokenClaims`, not stated in Lean |
 | 9000 8.1.1 | Distinguish Retry tokens from NEW_TOKEN tokens | `TokenKind`, `Crypto.tokenKind`, `Crypto.tokenKindCorrect` |
 | 9000 8.1.2 | Invalid Retry token refuses with INVALID_TOKEN; one Retry response per datagram | `Operation.invalidRetry`, `Operation.retry`, `Operation.retryPull`, `RefusalResponse` |
@@ -584,8 +584,9 @@ structure Binding where
   parametersChecked : Bool
   deadline : Nat
   pto : Nat
-  received : Peer → Nat
-  sent : Peer → Nat
+  /- RFC 9000 8.1: per remote address, the bytes received from it and sent
+  to it (`Binding.received`, `Binding.sent`, `Binding.note`). -/
+  ledger : List (Peer × Nat × Nat)
   inflight : Option Receipt
   retirePriorTo : Nat
   supplyNeeded : Bool
@@ -603,6 +604,44 @@ structure Binding where
   resetAddresses : List Peer
   closingResponse : Option Datagram
   closingNext : Nat
+
+/- RFC 9000 8.1: cumulative bytes received from a remote address; an address
+with no ledger entry has none. -/
+def Binding.received (b : Binding) (p : Peer) : Nat :=
+  ((b.ledger.find? (fun e => decide (e.1 = p))).map (fun e => e.2.1)).getD 0
+
+/- RFC 9000 8.1: cumulative bytes sent to a remote address. -/
+def Binding.sent (b : Binding) (p : Peer) : Nat :=
+  ((b.ledger.find? (fun e => decide (e.1 = p))).map (fun e => e.2.2)).getD 0
+
+/- RFC 9000 8.1: whether a ledger entry may be forgotten: its address is not
+the remote address of a route the connection sends on. -/
+def Binding.evictable (b : Binding) (e : Peer × Nat × Nat) : Bool :=
+  !(b.routes.any (fun r => decide (r.path.remote = e.1)))
+
+/- RFC 9000 8.1 and 9: count `received` and `sent` bytes for remote address
+`p`. A source address the peer can choose freely gets an entry only by
+displacing the oldest entry of an address no route uses; the received and
+sent counts of that address are forgotten together. That only shrinks the
+budget: "an endpoint MUST limit the amount of data it sends to the
+unvalidated address to three times the amount of data received from that
+address" holds over the address's whole history, because an unvalidated
+address's forgotten sends were within three times its forgotten receipts
+(sends happen only on routes, `CanSend`), and a returning address starts
+again at zero. -/
+def Binding.noteLedger (capacity : Nat) (b : Binding) (p : Peer) (received sent : Nat) :
+    List (Peer × Nat × Nat) :=
+  if b.ledger.any (fun e => decide (e.1 = p)) then
+    b.ledger.map (fun e => if e.1 = p then (e.1, e.2.1 + received, e.2.2 + sent) else e)
+  else
+    let kept := if b.ledger.length < capacity then b.ledger
+      else match b.ledger.findIdx? (b.evictable ·) with
+        | some i => b.ledger.eraseIdx i
+        | none => b.ledger
+    kept ++ [(p, received, sent)]
+
+def Binding.note (capacity : Nat) (b : Binding) (p : Peer) (received sent : Nat) : Binding :=
+  { b with ledger := b.noteLedger capacity p received sent }
 
 /- RFC 9000 8.1.2 and 17.2.5: one reserved Retry response. -/
 structure RetryState where
@@ -695,6 +734,11 @@ structure Config where
   /- RFC 9000 9.5: authenticated (path, Destination Connection ID) pairs
   kept per connection for NAT rebinding; the oldest goes first. -/
   pathMemory : Nat
+
+/- RFC 9000 8.1: how many remote addresses a connection keeps amplification
+counts for: its authenticated path memory plus room for the remote addresses
+of its routes, of which there are at most two. -/
+def ledgerCapacity (config : Config) : Nat := config.pathMemory + 2
 
 /- RFC 9000 5 through 10: socket state and pending endpoint work. -/
 structure State where
@@ -795,7 +839,7 @@ noncomputable def account (s : State) (d : Datagram) : State :=
   { s with
     connections := s.connections.map (fun b =>
       if matched s d b ∧ (∃ p, d.header = .known p) then
-        { b with received := add b.received d.path.remote d.bytes.length }
+        b.note (ledgerCapacity s.config) d.path.remote d.bytes.length 0
       else b) }
 
 
@@ -1170,7 +1214,7 @@ def binding (s : State) (conn : Nat) (localAddress peer : Peer) (server : Bytes)
     authenticated := false, negotiated := false, retried := retryId.isSome,
     parametersChecked := false,
     deadline := s.now + s.config.admissionLifetime, pto,
-    received := fun _ => 0, sent := fun _ => 0, inflight := none,
+    ledger := [], inflight := none,
     retirePriorTo := 0, supplyNeeded := !id.isEmpty, peerLimit := 2,
     resetAddresses := [],
     usedPeerPaths := [], pendingFrames := [], authenticatedPaths := [], peerRetirePriorTo := 0, retirePending := [],
@@ -1500,8 +1544,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       Operation crypto port s (.datagram d) .consumed
         { s with
           connections := s.connections ++
-            [{ b with
-                received := add b.received d.path.remote d.bytes.length,
+            [{ b.note (ledgerCapacity s.config) d.path.remote d.bytes.length 0 with
                 inflight := some ⟨s.next, d,
                   d.routedPackets.filter (fun p => decide (acceptable b d p))⟩ }],
           issued := record s id s.next, next := s.next + 1,
@@ -1650,7 +1693,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
         peerInitial := destination, token := [], negotiated := true, retried := false,
         retryId := none, peerIds := [⟨0, destination, none, false⟩],
         routes := [⟨⟨b.localAddress, b.peer⟩, destination, true⟩],
-        received := fun _ => 0, sent := fun _ => 0 }) →
+        ledger := [] }) →
       Operation crypto port s (.datagram d) .consumed
         { after with
           next := s.next + 1, issued := record s localId b.conn,
@@ -1960,8 +2003,9 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       (handoff : UdpSendOk crypto s.config.canSetFlowLabel pending.datagram.path pending.datagram.bytes
         pending.datagram.header.dcid send) :
       Operation crypto port s .networkPull (.network pending.datagram send)
-        (replace { s with network := rest } { b with
-          sent := add b.sent pending.datagram.path.remote pending.datagram.bytes.length,
+        (replace { s with network := rest } 
+          { b.note (ledgerCapacity s.config) pending.datagram.path.remote 0
+              pending.datagram.bytes.length with
           closeSent := b.closeSent || pending.closing,
           deadline := if pending.closing && !b.closeSent then
             max b.deadline (s.now + 3 * port.currentPto b.conn) else b.deadline,
@@ -2139,8 +2183,7 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
       (packetsExact : packets = d.routedPackets.filter (fun p => decide (acceptable b d p)))
       (nonempty : packets ≠ []) :
       Operation crypto port s (.bufferedPull b.conn index) .consumed
-        { (replace s { b with
-            received := add b.received d.path.remote d.bytes.length,
+        { (replace s { b.note (ledgerCapacity s.config) d.path.remote d.bytes.length 0 with
             inflight := some ⟨s.next, d, packets⟩ }) with
           early := s.early.eraseIdx index, next := s.next + 1,
           notices := s.notices ++ [.receive b.conn ⟨s.next, d, packets⟩] }
