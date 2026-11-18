@@ -19,4 +19,5 @@ import TcpEngineRefines.View.Send
 import TcpEngineRefines.View.Board
 import TcpEngineRefines.Rel
 import TcpEngineRefines.Sources
+import TcpEngineRefines.WorldWitness
 import TcpEngineRefines.Examples
