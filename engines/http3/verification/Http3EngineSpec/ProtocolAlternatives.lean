@@ -3,6 +3,7 @@ import Http3EngineSpec.ResponseOutputRefinement
 import Http3EngineSpec.FieldErrorRefinement
 import Http3EngineSpec.FieldOutputRefinement
 import Http3EngineSpec.LocalErrorSource
+import Http3EngineSpec.LocalControlRefinement
 
 namespace Http3Engine.Refinement
 
@@ -13,6 +14,7 @@ structure ProtocolDispatchRefines (c : Config) (before : Connection) (event : Ev
   peer : PeerDispatchRefines c before event after
   sender : LocalMessageRefines c before event after
   fields : LocalFieldOutputRefines before event
+  control : LocalControlRefines c before event after
 
 theorem run_protocol_dispatch_refines {c : Config} (configuration : ConfigValid c)
     {negotiated : Negotiated} (negotiation : NegotiatedValid c negotiated)
@@ -20,7 +22,8 @@ theorem run_protocol_dispatch_refines {c : Config} (configuration : ConfigValid 
     (execution : Run c (initial c negotiated) events before)
     (step : CoreStep c before event after) : ProtocolDispatchRefines c before event after :=
   ⟨run_core_peer_dispatch_refines configuration negotiation execution step,
-    core_local_message_refines step, core_field_output_refines configuration step⟩
+    core_local_message_refines step, core_field_output_refines configuration step,
+    core_local_control_refines step⟩
 
 /-- RFC 9114 4.1.1: after the peer resets its request, a server may
 cancel its response. H3_REQUEST_REJECTED requires that processing never began. -/
