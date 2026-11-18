@@ -188,6 +188,7 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st sent ∧ Reach sent ∧
       nextHandle := rfl
       rttsOk := hok
       rtts := ?_
+      rttValues := by rw [hlive]; intro r hr; rw [List.mem_singleton] at hr; subst hr; simp [rttRow, clockLimit]
       idle := rfl
       draws := rfl
       lookupsOk := lookupSlots_ok

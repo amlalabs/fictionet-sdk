@@ -190,6 +190,9 @@ structure Rel (cfg : DnsEngine.Config) (st : Dns L S A C Q P X) (s : DnsEngine.S
   nextHandle : s.nextHandle = 0
   rttsOk : SlotsOk st.rtts
   rtts : s.rtts = (live st.rtts).map rttView
+  /-- Every remembered RTT is below the clock limit, so the retry delay
+  `p + (p + 1) / 2` of `Config::udp_delay` does not overflow. -/
+  rttValues : ∀ r ∈ live st.rtts, r.value.val < clockLimit
   idle : s.serverIdleOverride = st.server_idle.map (fun x => x.val)
   draws : s.draws = (st.draw.map drawView).toList
   lookupsOk : SlotsOk st.lookups
