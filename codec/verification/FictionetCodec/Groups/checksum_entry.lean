@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_byte_in
-public import FictionetCodec.Groups.checksum_Crc
 public import FictionetCodec.Groups.checksum_span_at
+public import FictionetCodec.Groups.checksum_Crc
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
