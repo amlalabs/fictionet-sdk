@@ -1,3 +1,49 @@
+# QUIC complete: handoff (round 9, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r9-scratch/` (`lean.sh <pkg> <abs log>`). `handshakeRun` (task 5) is on hold until the coordinator says TLS's checked walk (round 18, TLS-D1) has landed: `handshakeService` at a215b54a49 is not a real handshake.
+
+## Commits
+
+- `9f270bb7b3` the Step hole round 8 found (RFC 9000 12.2, 14.1). Changes `Step` (new premise `Step.send.padded`, new constructor `Step.dropDatagram`, new event `Event.dropDatagram`, `silence` clears the datagram): the engine lane must rebase on it.
+
+## Gate
+
+- Tip `2bdcf9e82b` (four packages): exit 2 after 1297 s, the same stale `protocols/httpsig` (no `Cargo.toml`) in the Mac slot-1 workspace. Log `force-all/mac-gate-logs/2bdcf9e82bd753df8b4682c30900fa349c262a16.log`, Mac log `mac-build/logs/verify.2bdcf9e82b….QKgR4RfyUI.log`.
+- Retry after 15 minutes, on `9f270bb7b3` (it contains `2bdcf9e82b`): no result. Three background runs here ended with exit 144 while still waiting for the Mac slot lock, before anything ran on the Mac (`mac-gate-logs/9f270bb7b3….log` is empty). Something outside this lane stopped them; rerun `mac-gate.sh 9f270bb7b3 engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
+
+Local `lake build --wfail` passes for quic-conn (whole package), quic-endpoint and quic-streams at `9f270bb7b3`. specs/tracecheck does not import the connection spec. New theorems print only `propext`, `Classical.choice`, `Quot.sound`.
+
+## The Step hole (`9f270bb7b3`)
+
+- `FlushOk s`: `Step.flush`'s rules (not closed, draining sends one packet, one address, the three 1200-byte rules) for the datagram as built.
+- `Coalescable s`: a packet `Step.send` accepts now, in a space the datagram does not hold, after which the datagram meets `FlushOk`. Its conjuncts are `Step.send`'s premises, written out (a premise mentioning `Step` itself is not a legal inductive).
+- `Step.send.padded : FlushOk t ∨ Coalescable t` for `t = recordSend …`: PADDING in that packet, or a later coalesced packet the state allows. It covers all three size rules: the server's ack-eliciting Initial and the path validation frames had the same hole.
+- `Step.dropDatagram (retained) (built) (unsized : ¬ FlushOk s) (alone : ¬ Coalescable s)`: the datagram is not sent, its packets stay recorded and RFC 9002 6 declares them lost. Why it is needed: `padded` holds when the packet is built, but an input taken before the next packet can break `Coalescable` (a `.recovery` report that shrinks the window, a received packet that retires the destination ID or replaces the server's ID, a close or a reset). Inputs cannot be refused mid-datagram, since `reachable_progress` keeps every input enabled. `send_no_drop`: the drop is never enabled right after the connection's own send.
+- `silence` clears the datagram (RFC 9000 10.1, 12.3: a closed connection sends nothing).
+- Theorems (`QuicConnDuties.lean`): `apply_generation_phase`, `frame_open`, `frames_open`, `acknowledge_phase`, `lose_phase`, `record_send_datagram`, `step_closed_empty`, `reachable_open`, `send_flushable`, `send_no_drop`, `flush_ok_step`, `coalescable_step`, `flush_enabled (r : Reachable s) (due : Due s .flush) : Enabled s .flush` (the design's statement; round 8's six hypotheses are gone), `no_stuck_datagram (r) (built)`: a flush, a coalescing send then a flush, or a drop empties it, with no input and at one clock value.
+- Witness (`QuicConnDutiesWitness.lean`): `small_not_flushable`, `small_not_coalescable`, `send_small_if_padded` (every other premise of the 100-byte send holds, so the old rule took it), `send_small_refused`, `small_initial_stuck` (the old rule's state: flush due, no flush, no completing send).
+
+### Changed statements
+
+- `Meets s .flush` (design: `∃ bytes, e = .flush bytes`) also counts `.dropDatagram` and a send with `¬ FlushOk s` after which `FlushOk` holds. RFC 9000 12.2 and 14.1: the coalescing send is how the datagram becomes sendable.
+- `flush_enabled`: hypotheses `retained`, `single`, `to`, `clientInitial`, `serverInitial`, `pathFrames` replaced by `Reachable s` (stronger).
+- `small_initial_stuck` restated as the old rule's failure; `small_reachable` deleted (the state is no longer reachable).
+- `ack_send_ignores_table` gains `ready : FlushOk (recordSend {s with sent := table} …)` (weaker; RFC 9000 14.1: a send that leaves its datagram to a later coalesced packet depends on that packet, which is tracked and so reads the table).
+- `Step.send` gains `padded` (fewer behaviors: no short datagram that cannot be completed). `silence` clears `datagram`, `datagramProbe`.
+
+## Escapes `ack_enabled` and `probe_enabled` would need that the design does not list
+
+Read from `Step.send`; not yet proved or witnessed.
+1. `NumberEncoding`: a packet number more than 2^31 above the largest the peer acknowledged (or 2^32 with none acknowledged) cannot be encoded, so no packet of that space can be sent. The connection's own sends move `next`; the peer's acknowledgments move the other end.
+2. `2^62 - 1 ≤ next`: `Step.exhaust` (RFC 9000 12.3), no transmit.
+3. `negotiated`: a Handshake or 1-RTT send needs `versionKnown`; a client can hold Handshake keys (`writeSecret` does not need `versionKnown`) and owe a probe there.
+4. A client's Initial ACK: `padded` plus the 1200-byte rule make it carry PADDING once S5 ties `bytes` to the frames, so it is in flight and needs the window and a sent-table row (RFC 9000 14.1, RFC 9002 7). Today `bytes` is free (S5), so a 1200-byte ACK-only packet is not in flight.
+5. `pathTooSmall` and `pathMtu`: a path below `MinPacketBytes` takes only a close.
+
+## Not done
+
+S6/S4 witnesses 2 to 4; `ack_enabled`, `probe_enabled` (escapes above first need a decision); S8, task 2 and the rest of the order. Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14 not re-confirmed.
+
 # QUIC complete: handoff (round 8, 2026-11-18)
 
 Branch `rebuild/quic-complete`, worktree `.fictionet-comp-work/quic-complete`. Nothing pushed. Work list: Fable's liveness design and brief (`crm/ideas/quic-liveness-design-fable-20261118.md`, `quic-liveness-brief-fable-20261118.md`); its table places every remaining `quic.md` item. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r8-scratch/` (`lean.sh` takes an absolute log path).
