@@ -106,10 +106,10 @@ theorem account_step (s before : State) (m : Message) (live : s.closed = false)
     (unique_enabled hs (fun _ h => by cases h; rfl) (by simp) (by simp) stillLive)
 
 theorem process_plain_step (s : State) (p : Inbound) (tail : List Inbound)
-    (live : s.closed = false) (enabled : processEnabled s = true) (room : transportRoom config s) (serviceRoom : readyBatchRoom config s) (head : s.inbox = p :: tail)
+    (live : s.closed = false) (enabled : processEnabled s = true) (room : transportRoom config s) (serviceRoom : readyBatchRoom config s) (notices : noticeRoom config s) (head : s.inbox = p :: tail)
     (notData : isDataMsg p.packet.message = false) (stillLive : (process config s).closed = false) :
     impl.step (config, s) .process = some (.none, (config, process config s)) := by
-  have hs := EngineStep.process (c := config) s live enabled room serviceRoom
+  have hs := EngineStep.process (c := config) s live enabled room serviceRoom notices
   apply step_eq config_valid hs
   apply unique_enabled hs ?_ (by simp) (by simp) stillLive
   intro t ht
@@ -121,12 +121,12 @@ theorem process_plain_step (s : State) (p : Inbound) (tail : List Inbound)
     cases kind <;> simp_all [isDataMsg]
 
 theorem flush_service_step (s : State) (m : Message) (tail : List Message)
-    (live : s.closed = false) (room : outputRoom config s) (accounted : s.unaccounted = none)
+    (live : s.closed = false) (room : outputRoom config s) (notices : noticeRoom config s) (accounted : s.unaccounted = none)
     (head : s.ready = m :: tail) (allowed : maySendService s = true)
     (valid : config.codec.messageSendValid m = true) (fits : config.codec.sendFits s.sendMaterial m = true)
     (notData : isDataMsg m = false) (stillLive : (SshSpec.flushService config s).closed = false) :
     impl.step (config, s) .flushService = some (.none, (config, SshSpec.flushService config s)) := by
-  have hs := EngineStep.flushService s m tail live room accounted head allowed valid fits
+  have hs := EngineStep.flushService s m tail live room notices accounted head allowed valid fits
   apply step_eq config_valid hs
   apply unique_enabled hs ?_ (by simp) (by simp) stillLive
   intro t ht
@@ -155,11 +155,11 @@ theorem step13 : impl.step (config, s12) (.receive (incoming (.serviceRequest se
 
 theorem step14 : impl.step (config, s13) .process = some (.none, (config, s14)) :=
   process_plain_step _ ⟨incoming (.serviceRequest serviceUserauth), 3, true⟩ []
-    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) rfl rfl (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
 
 theorem step15 : impl.step (config, s14) .flushService = some (.none, (config, s15)) :=
   flush_service_step _ (.serviceAccept serviceUserauth) []
-    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -174,11 +174,11 @@ theorem step17 : impl.step (config, s16) (.receive (incoming login)) = some (.no
 
 theorem step18 : impl.step (config, s17) .process = some (.none, (config, s18)) :=
   process_plain_step _ ⟨incoming login, 4, true⟩ []
-    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) rfl rfl (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
 
 theorem step19 : impl.step (config, s18) .flushService = some (.none, (config, s19)) :=
   flush_service_step _ .userauthSuccess []
-    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -193,7 +193,7 @@ theorem step21 : impl.step (config, s20) (.receive (incoming (.globalRequest tru
 
 theorem step22 : impl.step (config, s21) .process = some (.none, (config, s22)) :=
   process_plain_step _ ⟨incoming (.globalRequest true global), 5, true⟩ []
-    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) rfl rfl (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
 
 theorem step23 : impl.step (config, s22) (.answerGlobal false 0) = some (.none, (config, s23)) := by
   have hs := EngineStep.answerGlobal (c := config) s22 false 0 (by decide +kernel) (by unfold readyRoom; decide +kernel) (by decide +kernel)
@@ -202,7 +202,7 @@ theorem step23 : impl.step (config, s22) (.answerGlobal false 0) = some (.none, 
 
 theorem step24 : impl.step (config, s23) .flushService = some (.none, (config, s24)) :=
   flush_service_step _ .requestFailure []
-    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -217,7 +217,7 @@ theorem step26 : impl.step (config, s25) (.receive (incoming (.channelOpen 7 655
 
 theorem step27 : impl.step (config, s26) .process = some (.none, (config, s27)) :=
   process_plain_step _ ⟨incoming (.channelOpen 7 65536 32768 .session), 6, true⟩ []
-    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) rfl rfl (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
 
 theorem answerOpen_det (s : State) (o : Opening) (single : s.openings = [o])
     (id : UInt32) (accepted : Bool) (reason : UInt32) :
@@ -240,7 +240,7 @@ theorem step28 : impl.step (config, s27) (.answerOpen 0 true 1) = some (.none, (
 
 theorem step29 : impl.step (config, s28) .flushService = some (.none, (config, s29)) :=
   flush_service_step _ (.channelOpenConfirmation 7 0 65536 32755 []) []
-    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -256,7 +256,7 @@ theorem step31 : impl.step (config, s30) (.receive (incoming (.channelRequest 0 
 
 theorem step32 : impl.step (config, s31) .process = some (.none, (config, s32)) :=
   process_plain_step _ ⟨incoming (.channelRequest 0 true .shell), 7, true⟩ []
-    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) rfl rfl (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
 
 theorem single_channel {s : State} (single : s.channels = [ch s]) {other : Channel}
     (known : channel s other.localId = some other) : other = ch s := by
@@ -267,7 +267,7 @@ theorem answerRequest_det (s : State) (single : s.channels = [ch s]) (id : UInt3
     ∀ t, EngineStep config s (.answerRequest id accepted) t → t = answerRequest config s (ch s) accepted := by
   intro t ht
   cases ht with
-  | answerRequest other _ _ _ known =>
+  | answerRequest other _ _ _ _ known =>
     have eq := single_channel single known
     subst other
     rfl
@@ -276,7 +276,7 @@ theorem read_det (s : State) (single : s.channels = [ch s]) (id : UInt32) (n : N
     ∀ t, EngineStep config s (.read id n) t → t = readData s (ch s) n := by
   intro t ht
   cases ht with
-  | read other _ _ _ _ known =>
+  | read other _ _ _ _ _ known =>
     have eq := single_channel single known
     subst other
     rfl
@@ -286,7 +286,7 @@ theorem eof_det (s : State) (single : s.channels = [ch s]) (id : UInt32) :
       t = { putChannel s { ch s with eofDelivered := true } with notices := s.notices ++ [.eof (ch s).localId] } := by
   intro t ht
   cases ht with
-  | deliverEof other known =>
+  | deliverEof other _ known =>
     have eq := single_channel single known
     subst other
     rfl
@@ -318,19 +318,19 @@ theorem retire_det (s : State) (single : s.channels = [ch s]) (id : UInt32) :
         notices := s.notices ++ [.closed (ch s).localId] } := by
   intro t ht
   cases ht with
-  | retire other known =>
+  | retire other _ known =>
     have eq := single_channel single known
     subst other
     rfl
 
 theorem step33 : impl.step (config, s32) (.answerRequest 0 true) = some (.none, (config, s33)) := by
-  have hs := EngineStep.answerRequest (c := config) s32 (ch s32) true (by decide +kernel) (by unfold readyRoom; decide +kernel) rfl rfl (by decide +kernel)
+  have hs := EngineStep.answerRequest (c := config) s32 (ch s32) true (by decide +kernel) (by unfold readyRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
   apply step_eq config_valid hs
   exact unique_enabled hs (answerRequest_det _ rfl 0 true) (by simp) (by simp) (by decide +kernel)
 
 theorem step34 : impl.step (config, s33) .flushService = some (.none, (config, s34)) :=
   flush_service_step _ (.channelSuccess 7) []
-    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -344,7 +344,7 @@ theorem step36 : impl.step (config, s35) (.receive (incoming (.channelData 0 dat
     (by unfold receiveRoom; decide +kernel) (by decide +kernel)
 
 theorem step37 : impl.step (config, s36) .process = some (.none, (config, s37)) := by
-  have hs := EngineStep.process (c := config) s36 (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel)
+  have hs := EngineStep.process (c := config) s36 (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel)
   apply step_eq config_valid hs
   apply unique_enabled hs ?_ (by simp) (by simp) (by decide +kernel)
   intro t ht
@@ -365,7 +365,7 @@ theorem step37 : impl.step (config, s36) .process = some (.none, (config, s37)) 
     | some k => cases message
 
 theorem step38 : impl.step (config, s37) (.read 0 data.length) = some (.none, (config, s38)) := by
-  have hs := EngineStep.read (c := config) s37 (ch s37) data.length none data [] rfl rfl
+  have hs := EngineStep.read (c := config) s37 (ch s37) data.length none data [] (by unfold noticeRoom; decide +kernel) rfl rfl
     ⟨by decide +kernel, le_refl _⟩
   apply step_eq config_valid hs
   exact unique_enabled hs (read_det _ rfl 0 data.length) (by simp) (by simp) (by decide +kernel)
@@ -377,10 +377,10 @@ theorem step39 : impl.step (config, s38) (.receive (incoming (.channelEof 0))) =
 
 theorem step40 : impl.step (config, s39) .process = some (.none, (config, s40)) :=
   process_plain_step _ ⟨incoming (.channelEof 0), 9, true⟩ []
-    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) rfl rfl (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
 
 theorem step41 : impl.step (config, s40) (.deliverEof 0) = some (.none, (config, s41)) := by
-  have hs := EngineStep.deliverEof (c := config) s40 (ch s40) rfl rfl rfl rfl
+  have hs := EngineStep.deliverEof (c := config) s40 (ch s40) (by unfold noticeRoom; decide +kernel) rfl rfl rfl rfl
   apply step_eq config_valid hs
   exact unique_enabled hs (eof_det _ rfl 0) (by simp) (by simp) (by decide +kernel)
 
@@ -395,7 +395,7 @@ theorem step42 : impl.step (config, s41) (.programExit 0 (.exitStatus 0)) =
 
 theorem step43 : impl.step (config, s42) .flushService = some (.none, (config, s43)) :=
   flush_service_step _ (.channelRequest 7 false (.exitStatus 0)) []
-    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid ChanReq.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -411,7 +411,7 @@ theorem step45 : impl.step (config, s44) (.closeAfterExit 0) = some (.none, (con
 
 theorem step46 : impl.step (config, s45) .flushService = some (.none, (config, s46)) :=
   flush_service_step _ (.channelClose 7) []
-    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) rfl (by decide +kernel)
     (cdecide_iff.mpr (by unfold MaySend Msg.SendValid; decide +kernel))
     (by decide +kernel) rfl (by decide +kernel)
 
@@ -426,10 +426,10 @@ theorem step48 : impl.step (config, s47) (.receive (incoming (.channelClose 0)))
 
 theorem step49 : impl.step (config, s48) .process = some (.none, (config, s49)) :=
   process_plain_step _ ⟨incoming (.channelClose 0), 10, true⟩ []
-    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) rfl rfl (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
 
 theorem step50 : impl.step (config, s49) (.retire 0) = some (.none, (config, s50)) := by
-  have hs := EngineStep.retire (c := config) s49 (ch s49) rfl ⟨rfl, rfl⟩ rfl (by intros; rfl)
+  have hs := EngineStep.retire (c := config) s49 (ch s49) (by unfold noticeRoom; decide +kernel) rfl ⟨rfl, rfl⟩ rfl (by intros; rfl)
   apply step_eq config_valid hs
   exact unique_enabled hs (retire_det _ rfl 0) (by simp) (by simp) (by decide +kernel)
 

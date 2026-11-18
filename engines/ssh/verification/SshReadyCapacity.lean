@@ -130,11 +130,11 @@ theorem step_ready_bound {c : Config} {s t : State} {i : Input}
       t.ready.length ≤ c.readyLimit := by unfold readyRoom at room; omega
   cases step
   case receive => exact (receive_ready c s _).trans bounded
-  case process room => exact (grow_process c s requests).ready.trans room
-  case flushTransport m tail _ _ _ head _ _ _ =>
+  case process room _ => exact (grow_process c s requests).ready.trans room
+  case flushTransport m tail _ _ _ _ head _ _ _ =>
     simp only [flushTransport, head]
     exact (sent_ready c _ m).trans bounded
-  case flushService m tail _ _ _ head _ _ _ =>
+  case flushService m tail _ _ _ _ head _ _ _ =>
     simp only [flushService, head]
     apply (sent_ready c _ m).trans
     rw [head, List.length_cons] at bounded
@@ -143,7 +143,7 @@ theorem step_ready_bound {c : Config} {s t : State} {i : Input}
   case tick => exact (tick_ready c s _).trans bounded
   case transmitted => exact (transmitted_ready c s _ _).trans bounded
   case answerGlobal room _ => exact single room (answerGlobal_ready c s _ _)
-  case answerRequest room _ _ _ => exact single room (answerRequest_ready c s _ _)
+  case answerRequest room _ _ _ _ => exact single room (answerRequest_ready c s _ _)
   case closeChannel ch _ room _ _ =>
     have growth := (grow_closeChannel s ch).ready
     have req := requests ch.localId

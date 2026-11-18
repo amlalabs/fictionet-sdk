@@ -148,13 +148,13 @@ theorem step_output_bound {c : Config} {s t : State} {i : Input}
     simp only [OutputBounded, List.length_append, List.length_cons, List.length_nil]
     split <;> omega
   case receive live _ _ _ => exact quiet_bound (quiet_receive c s _) (live_bound live)
-  case process live _ _ _ => exact quiet_bound (grow_process c s requests).out (live_bound live)
-  case flushTransport m tail live room _ head _ _ _ =>
+  case process live _ _ _ _ => exact quiet_bound (grow_process c s requests).out (live_bound live)
+  case flushTransport m tail live room _ _ head _ _ _ =>
     simp only [flushTransport, head]
     apply quiet_bound (quiet_sent c _ m)
     simp only [emit_output, List.length_append, List.length_cons, List.length_nil]
     exact Nat.succ_le_of_lt room
-  case flushService m tail live room _ head _ _ _ =>
+  case flushService m tail live room _ _ head _ _ _ =>
     simp only [flushService, head]
     apply quiet_bound (quiet_sent c _ m)
     simp only [emit_output, List.length_append, List.length_cons, List.length_nil]
@@ -162,7 +162,7 @@ theorem step_output_bound {c : Config} {s t : State} {i : Input}
   case tick live => exact quiet_bound (quiet_tick c s _) (live_bound live)
   case transmitted live _ => exact quiet_bound (quiet_transmitted c s _ _) (live_bound live)
   case answerGlobal live _ _ => exact quiet_bound (quiet_answerGlobal c s _ _) (live_bound live)
-  case answerRequest live _ _ _ _ => exact quiet_bound (quiet_answerRequest c s _ _) (live_bound live)
+  case answerRequest live _ _ _ _ _ => exact quiet_bound (quiet_answerRequest c s _ _) (live_bound live)
   case answerOpen =>
     unfold answerOpen
     split

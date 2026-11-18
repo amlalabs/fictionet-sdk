@@ -1580,6 +1580,11 @@ one operation. Reserve that whole batch before processing any packet. -/
 def readyBatchRoom (c : Config) (s : State) : Prop :=
   s.ready.length + (c.requestLimit + 1) ≤ c.readyLimit
 
+/-- Ordinary work reserves notice space before it starts. One additional
+entry covers a two-notice process result, and one terminal entry remains
+available for failure even when ordinary notice admission is blocked. -/
+def noticeRoom (c : Config) (s : State) : Prop := s.notices.length < c.noticeLimit
+
 /-- Global calls queued for transmission, including no-reply calls. -/
 def globalRequests (messages : List Message) : List GlobalReq :=
   messages.filterMap (fun m => match m with | .globalRequest _ r => some r | _ => none)
@@ -1627,13 +1632,15 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | transportLostClosed (s) (closed : s.closed = true) :
       EngineStep c s .transportLost { s with output := [.close], unaccounted := none }
   | process (s) (live : s.closed = false) (enabled : processEnabled s = true)
-      (room : transportRoom c s) (serviceRoom : readyBatchRoom c s) :
+      (room : transportRoom c s) (serviceRoom : readyBatchRoom c s)
+      (notices : noticeRoom c s) :
       EngineStep c s .process (process c s)
   | rekey (s) (live : s.closed = false) (ours : s.identificationSent = true)
       (idle : s.exchange = none) :
       EngineStep c s .rekey (beginExchange c s)
   | flushTransport (s m tail) (live : s.closed = false)
       (room : outputRoom c s)
+      (notices : noticeRoom c s)
       (accounted : s.unaccounted = none)
       (head : s.transportReady = m :: tail)
       (allowed : transportSendAllowed s m = true)
@@ -1642,6 +1649,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s .flushTransport (flushTransport c s)
   | flushService (s m tail) (live : s.closed = false)
       (room : outputRoom c s)
+      (notices : noticeRoom c s)
       (accounted : s.unaccounted = none)
       (head : s.ready = m :: tail) (allowed : maySendService s = true)
       (valid : c.codec.messageSendValid m = true)
@@ -1669,7 +1677,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s (.answerOpen o.localId accepted reason) (answerOpen c s o accepted reason)
   | answerGlobal (s accepted allocated) (live : s.closed = false) (serviceRoom : readyRoom c s) (pending : s.globalIn ≠ []) :
       EngineStep c s (.answerGlobal accepted allocated) (answerGlobal c s accepted allocated)
-  | answerRequest (s ch accepted) (live : s.closed = false) (serviceRoom : readyRoom c s) (known : channel s ch.localId = some ch)
+  | answerRequest (s ch accepted) (live : s.closed = false) (serviceRoom : readyRoom c s) (notices : noticeRoom c s) (known : channel s ch.localId = some ch)
       (notClosing : ch.closing = false) (pending : s.requestsIn ch.localId ≠ []) :
       EngineStep c s (.answerRequest ch.localId accepted) (answerRequest c s ch accepted)
   | openLocal (s kind id) (live : s.closed = false) (serviceRoom : readyRoom c s) (service : connectionActive s = true)
@@ -1686,7 +1694,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s (.globalRequest reply request)
         { s with ready := s.ready ++ [.globalRequest reply request] }
   | channelRequest (s ch reply request) (live : s.closed = false) (serviceRoom : readyRoom c s)
-      (known : channel s ch.localId = some ch) (allowed : outgoingRequestAllowed ch request = true)
+      (notices : noticeRoom c s) (known : channel s ch.localId = some ch) (allowed : outgoingRequestAllowed ch request = true)
       (confirmed : ch.confirmed = true)
       (noReply : isNotice request = true → reply = false)
       (startReply : Ssh.isProgramReq request = true → reply = true)
@@ -1716,10 +1724,10 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s (.grantWindow ch.localId bytes)
         { putChannel s { ch with receiveWindow := ch.receiveWindow + bytes.toNat } with
           ready := s.ready ++ [.channelWindowAdjust ch.peer bytes] }
-  | read (s ch n kind bytes tail) (known : channel s ch.localId = some ch)
+  | read (s ch n kind bytes tail) (notices : noticeRoom c s) (known : channel s ch.localId = some ch)
       (head : ch.buffered = (kind, bytes) :: tail) (length : 0 < n ∧ n ≤ bytes.length) :
       EngineStep c s (.read ch.localId n) (readData s ch n)
-  | deliverEof (s ch) (known : channel s ch.localId = some ch)
+  | deliverEof (s ch) (notices : noticeRoom c s) (known : channel s ch.localId = some ch)
       (eof : ch.receivedEof = true) (once : ch.eofDelivered = false) (empty : ch.buffered = []) :
       EngineStep c s (.deliverEof ch.localId)
         { putChannel s { ch with eofDelivered := true } with notices := s.notices ++ [.eof ch.localId] }
@@ -1733,7 +1741,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | closeAfterExit (s ch) (live : s.closed = false) (serviceRoom : readyBatchRoom c s) (known : channel s ch.localId = some ch)
       (owed : ch.exitReported = true) (notClosing : ch.closing = false) :
       EngineStep c s (.closeAfterExit ch.localId) (closeChannel s ch)
-  | retire (s ch) (known : channel s ch.localId = some ch)
+  | retire (s ch) (notices : noticeRoom c s) (known : channel s ch.localId = some ch)
       (closed : ch.sentClose = true ∧ ch.receivedClose = true) (drained : ch.buffered = [])
       (eofFirst : ch.receivedEof = true → ch.eofDelivered = true) :
       EngineStep c s (.retire ch.localId) { s with
