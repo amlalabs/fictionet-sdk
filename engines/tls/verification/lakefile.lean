@@ -50,3 +50,5 @@ package tlsSpec where
 
 -- Spec done check 2: every run satisfies the protocol connection rules.
 @[default_target] lean_lib TlsRuntime
+
+@[default_target] lean_lib TlsAlertCodes
