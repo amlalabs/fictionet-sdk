@@ -82,6 +82,27 @@ theorem claimed_and_conservative_revocation_expiry :
     unfold eligibleAfterRevocation
     decide
 
+theorem conservative_revocation_covers_older_issuance
+    (claimedExpiry receipt issuedAt expiry maxLifetime tolerance : Nat)
+    (issuedByReceipt : issuedAt ≤ receipt + tolerance)
+    (lifetime : expiry ≤ issuedAt + maxLifetime) :
+    expiry ≤ conservativeRevocationEnd claimedExpiry receipt maxLifetime tolerance := by
+  have horizon := Nat.le_max_right claimedExpiry (receipt + maxLifetime)
+  unfold conservativeRevocationEnd
+  omega
+
+theorem conservative_revocation_can_lapse_with_future_issuance :
+    let receipt := 120
+    let issuedAt := 170
+    let lifetime := 90
+    let tolerance := 2
+    let token := {firstToken with expiry := 260}
+    token.expiry ≤ issuedAt + lifetime ∧
+      ¬ withIssueTimeBound receipt issuedAt token.expiry tolerance ∧
+      eligibleAfterRevocation 220 token (some (conservativeRevocationEnd 130 receipt lifetime tolerance)) := by
+  unfold withIssueTimeBound expiryInFuture eligibleAfterRevocation
+  decide
+
 structure Request where
   method : String
   authority : String
