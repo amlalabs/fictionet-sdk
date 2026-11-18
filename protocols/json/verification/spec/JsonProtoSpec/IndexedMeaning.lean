@@ -236,4 +236,51 @@ theorem canonical_decoder_unambiguous {capacity : Usize} {input : Slice U8}
   subst second
   exact leftValue.unique rightValue
 
+/-- A complete scalar read produces its exact indexed value through the
+public decoder. Only one slot is used, in either parser mode. -/
+theorem decode_scalar_root {capacity : Usize} {input : Slice U8}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {start : Usize} {node : Node}
+    (inputRoom : input.length ≤ limits.input_bytes_max.val) (nodeRoom : 0 < capacity.val)
+    (leading : parse.skip input 0#usize mode = ok (.Ok start))
+    (parsed : parse.value input start 0#usize limits mode = ok (.Ok node))
+    (trailing : parse.skip input node.span.end mode = ok (.Ok (Slice.len input)))
+    (meaning : ScalarMeaning input node value) :
+    ∃ document : fictionet_proto_json.Document capacity,
+      decode_with capacity input limits mode = ok (.Ok document) ∧
+      document.index.len.val = 1 ∧ IndexedValue input document.index 0#usize value := by
+  let initial : parse.Index capacity := ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩
+  obtain ⟨index, pushed, _, _, _⟩ := push_room initial node nodeRoom
+  have reservation : parse.Index.push initial node = ok (.Ok 0#usize, index) := pushed
+  obtain ⟨_, count, _, stored, _⟩ := push_reads reservation
+  have within : ¬ Slice.len input > limits.input_bytes_max := by
+    simpa only [UScalar.lt_equiv, Slice.len_val, not_lt] using inputRoom
+  obtain ⟨noObject, noArray⟩ := meaning.noncontainer
+  have parent := (value_empty_member_links parsed).2.2.2.2
+  let terminal : parse.Cursor := ⟨NO_NODE, node.span.end, 0#usize, .After⟩
+  have enters : parse.enter 0#usize node 0#usize = ok terminal := by
+    cases kind : node.kind <;> simp_all [parse.enter, terminal]
+  have loop : parse.decode_loop input limits.input_bytes_max limits.depth_max
+      limits.object_members_max limits.string_bytes_max mode index terminal = ok (.Ok index) := by
+    rw [parse.decode_loop]
+    simp [terminal, parse.finish, trailing, core.result.Result.Insts.CoreOpsTry.branch]
+  have completed : parse.decode capacity input limits mode = ok (.Ok index) := by
+    unfold parse.decode
+    simp only [within, ↓reduceIte, leading, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, parsed]
+    change (do
+      let (result, saved) ← parse.Index.push initial node
+      let branch ← core.result.Result.Insts.CoreOpsTry.branch result
+      match branch with
+      | .Continue _ => do
+        let cursor ← parse.enter 0#usize node 0#usize
+        parse.decode_loop input limits.input_bytes_max limits.depth_max limits.object_members_max
+          limits.string_bytes_max mode saved cursor
+      | .Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (parse.Index capacity) (core.convert.FromSame fictionet_proto_json.Error) residual) =
+        ok (.Ok index)
+    rw [reservation, bind_ok]
+    simp [uncurry, enters, loop, core.result.Result.Insts.CoreOpsTry.branch]
+  refine ⟨⟨input, index, limits⟩, ?_, count, .scalar stored meaning⟩
+  simp [decode_with, completed, core.result.Result.Insts.CoreOpsTry.branch]
+
 end JsonProtoSpec.Runtime
