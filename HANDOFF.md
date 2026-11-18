@@ -42,12 +42,68 @@ Scratch scripts (not in the repo):
 - `splice.py TARGET START END FILE`: replace lines [START, END) with a file.
 - `cargo bench -p fictionet-engine-ip --bench engine`: divan with `bench-support`.
 
-No Agent tool was available in rounds 7 to 12, so the brief's forks (A: IPv6
+No Agent tool was available in rounds 7 to 13, so the brief's forks (A: IPv6
 Rust, B: receive proofs, C: send proofs) have not started. `Rel` changed in
 round 11 (d4e170b67f: `Rel.issued`; step shapes conclude `HandlesStep`), and
 the `Ip` fields in a636f96342 (`ids` replaces `next_id4`), and `Rel` and
 `HandlesStep` again in round 12 (`Rel.ids`, `ChainStep`); fork from
-dd4cfce0cc or later.
+4001df2e9e or later.
+
+## Round 13: what changed
+
+- **bfb325d898, Fable round-12 finding 1.** Dispatch lemmas
+  `step_release`, `step_set_ttl`, `step_set_hop_limit`, `step_source_for4`,
+  `step_source_for6` (`engine.Ip.step` runs its message's entry point, by
+  `rfl`); `Call.next_step`; constructors `CallStep.of_upper`,
+  `CallStep.of_take_received` (with the spec head and `HandleFresh`),
+  `CallStep.of_take_transmitted` (with the head), `CallStep.of_release`
+  (position `k`, the delivery `e` in the handle's row, the spec's
+  `forgetDelivery k`, the handle names nothing after) in `IpRustStep.lean`.
+  `IpRustRun.run` now also concludes `CallRun Slice.val sliceBuffer s start0
+  s7 m3` from the constructor through its seven calls (`run_settings` and
+  `source_then_take` expose the `HandlesStep`s they proved), so
+  `release_issued`'s run hypothesis is met by a run that is not `refl`.
+  Witness (b) still needs `packet4_refines` (step 5 below).
+- **cedf0c8446, Fable round-12 findings 2 and 3** (`IpIdentification.lean`).
+  The choice is `choiceOf` over a draw function; `idChoice G ids =
+  choiceOf (idDraw G ids)`. Finding 3: `idDraw_seeds` (the RFC 8439 zero
+  seed and `oneSeed` draw different first IDs, `decide +kernel`) and
+  `seedless_fails` (for a tuple with no live ID, any non-atomic datagram
+  fails `IdDrawn` for some seed: a counter, or any seedless rule, fails it).
+  Finding 2: `IdealIdStream` deleted. `idChoice_model` (the engine's choice
+  is the model's at its first eight draws; `choiceOf_congr`),
+  `modelWeight` (draw sequences, over all 65536^8, whose choice is `id`),
+  `modelWeight_le`: at most `8 * 65536^7 + t^8` (`t` live IDs of the tuple),
+  a guessing chance of at most 8/65536 + (t/65536)^8 in the ideal model.
+  `idSpace` is an irreducible 65536: `Finset` over `Fin 8 → Fin 65536`
+  with the literal hits the recursion limit (even `Finset.mem_univ`).
+- **245972afd7, Astra IP-H2 and IP-H3.** Test
+  `a_refused_send_leaves_the_identification_stream` (refused send, drain,
+  retry gives the ID a same-seed run without the refusal sends).
+  `refuse_first` checks the upper queue before `request_of`.
+- **4001df2e9e, step 1 groundwork.** `IpRustRoutes.lean`: `rows_get_spec`,
+  `same_spec`, `is_v6_spec`, `route_on_spec`, `route_loop_spec`,
+  `route_spec` (under `Rel`, `engine.Ip.route` is `m.route`). `advise`,
+  `link_failure` and `next_hop` read it.
+
+## Fable check of round 12: verdicts
+
+| # | Finding | Verdict |
+|---|---|---|
+| 1 | `CallStep` never constructed; `CallRun` only `refl` | Confirmed, fixed (bfb325d898) as asked: dispatch lemmas, `CallStep.of_upper/of_take_received/of_take_transmitted/of_release`, `run` as a `CallRun` from `new`. Still open: `HandleIssued` from `packet4_refines` and witness run (b) (next step 5). |
+| 2 | `IdealIdStream` says nothing about the engine | Confirmed, fixed (cedf0c8446): deleted; replaced by `modelWeight` computed from the engine's choice function, `idChoice_model`, and the bound `modelWeight_le`. |
+| 3 | "a counter fails it" not proved | Confirmed, fixed (cedf0c8446): `idDraw_seeds`, `seedless_fails`. |
+| 4 | `IdDrawn` not tied to the Rust; stream position free | Confirmed, open: next step 6 (`send_refines`, `emit_icmp_refines` conclude `IdDrawn .chacha20 (view s.ids) ..` and `view s'.ids = (view s.ids).skip (4 * draws)`; refusal for want of an ID concludes `idChoice .. = none` for `idChoice_none`). |
+
+## Astra hourly review 20261118-1318: verdicts
+
+| Finding | Verdict |
+|---|---|
+| IP-H1 allocator in `Machine`/`FreshId`; separate refinement; exhaustion vs full table | Confirmed as a design rule; already the design since dd4cfce0cc: `Machine` and `FreshId` unchanged, the allocator is the engine-spec `IdDrawn`/`idChoice`, `idDrawn_fresh` (choice meets `FreshId`), `idChoice_none` (none only when all 65536 are live for the tuple). The Rust never refuses an ID for a full history table: `fresh_id` reads only live rows; table room is the separate `fits` check. The bias of the upward search after eight collisions is now bounded (`modelWeight_le`, the `(t/65536)^8` term). Open: the Rust link (Fable round-12 finding 4, step 6). |
+| IP-H2 a consuming allocator would break the refusal equality | Confirmed as a risk; already avoided (a636f96342: `fresh_id` reads a clone, `skip_ids` only at the commit points). Test added (245972afd7). |
+| IP-H3 `refuse_first` builds the request before the queue check | Confirmed, fixed in part (245972afd7): the queue check comes first. The fits-before-materialize half (charge from `8 + payload` before `request_of`) is not done; it is a speed change on a refusal path and waits until `emit_icmp_refines` (step 6) so it is proved once. |
+| CROSS-H1 coverage as a premise of the exported reachable-state predicate | Confirmed as a rule for step 8; IP has no coverage premise anywhere yet. `Supports`/input domain under decision 1 only. |
+| CROSS-H2 prove one observation through a state-changing step early | Already met: `take_received_refines`/`CallStep.of_take_received` give the head and the new queue for a non-empty queue in `run` (refusal and both source answers). |
 
 ## Round 12: what changed
 
@@ -301,7 +357,7 @@ dd4cfce0cc or later.
 
 ## Review findings (GPT-6.2-Astra, `reviews-62b/findings/rebuild-engine-ip.md`)
 
-Re-read in round 12: no new findings since round 8; every finding below already had a verdict.
+Re-read in round 13: the new section is the hourly review 20261118-1318 (verdicts above, under round 13); every other finding below already had a verdict.
 
 | Finding | Verdict | Commit |
 |---|---|---|
@@ -332,7 +388,11 @@ Re-read in round 12: no new findings since round 8; every finding below already 
   `redirect`, `advise`.
 - Neither: none.
 
-Rounds 10 to 12 added none to the first list. Round 12 went to the Fable
+Rounds 10 to 13 added none to the first list. Round 13 went, in the order
+the round rules set, to the four Fable round-12 statement findings (1 to 3
+fixed, 4 open at step 6), the Astra hourly findings IP-H1 to IP-H3, and
+then the route lookup (`route_spec`) that `advise`, `linkFailure` and every
+next hop wait for. Round 12 went to the Fable
 round-11 statement findings 2 and 5 (a run of engine calls with spec steps,
 a spec theorem on how deliveries leave, a reachable 0.0.0.0 head,
 `Rel.icmpReady`) and to the spec half of the Astra must-fix IP-D2, which
@@ -365,7 +425,13 @@ draws)` (core `random_u32_spec` with `chacha20_computes`), and use
    `connected4` with `same_net4`/`broadcast_to4`, `on_link_to6`,
    `max_message6`, `limit4` against the spec; use `emit_spec` as
    `source_choice_refines` does, one theorem per Rust message `MaxSizes4`
-   and `MaxSizes6`), `advise`, `redirect`, `probeSucceeded`; the `Links`
+   and `MaxSizes6`), `advise`, `redirect`, `probeSucceeded`. For `advise`
+   the lookup is done (`route_spec`, `IpRustRoutes.lean`): its no-route arm
+   is `adviseDirect` with the state unchanged; still needed are `unfail`
+   (a `Rows` filter against `failed.filter (· != (v, g))`) and
+   `gateway_failed` against `adviseNegative`/`Rerouted`. Each new step
+   theorem also gives a `CallStep` through the constructors in
+   `IpRustStep.lean` (add a dispatch lemma per message). The `Links`
    lemmas `insert_after` and `move_to_back` keep `LinksOk`/`ChainHolds` and
    state the rows after (as `remove_chain` now does), so steps that touch
    the delivery chain can prove `ChainStep` (Astra IP-S1). Put them in
@@ -433,6 +499,13 @@ draws)` (core `random_u32_spec` with `chacha20_computes`), and use
 
 ## Open
 
+- Gate, round 13 (`engine-ip-scratch/gate-r13.log`, record
+  `engine-ip-target/verify-runs/1795040959637476483.json`, this worktree at
+  4001df2e9e): translations pass; `engines/ip/verification`,
+  `engines/link/ip-verification`, `engines/udp/verification`,
+  `engines/dhcp/udp-verification`, `engines/dns/verification/layers` build;
+  `specs/endtoend` fails in the same four places as round 12 (below), all
+  in the end-to-end lane's files, not edited here.
 - Gate, round 12 (`engine-ip-scratch/gate-r12.log`, record
   `engine-ip-target/verify-runs/1795039621439573877.json`, this worktree at
   0fcfe49955): translations pass; `engines/ip/verification`,
@@ -442,7 +515,7 @@ draws)` (core `random_u32_spec` with `chacha20_computes`), and use
   `HttpPhysical.lean:68`, the same four as in rounds 8 to 11 (`forgetDelivery`
   by value, `send4` shape, maximum recursion at `ip_send`). All four belong
   to the end-to-end lane and were not edited here.
-- No Agent tool in round 12 either, so forks A to C have not started.
+- No Agent tool in round 13 either, so forks A to C have not started.
 - Keyed table for routes, paths and `recent` (the ID check is an O(H) scan
   per send), item sizes, engine in place, benchmarks: after step 9.
 - Strict lints: `rebuild/lints` not in main as of 64c137f81d.
