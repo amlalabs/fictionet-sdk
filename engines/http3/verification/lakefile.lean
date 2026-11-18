@@ -41,6 +41,11 @@ package httpThreeSpec where
 @[default_target] lean_lib Http3EngineRetirement where
   roots := #[`Http3EngineSpec.Retirement]
 
+-- Spec done check 5: work per input byte or event, and the reachable row
+-- bound it uses.
+@[default_target] lean_lib Http3EngineWork where
+  roots := #[`Http3EngineSpec.TableWork, `Http3EngineSpec.RowBudget, `Http3EngineSpec.RowBudgetRun]
+
 @[default_target] lean_lib Http3EngineRefinement where
   roots := #[`Http3EngineSpec.WireParsing, `Http3EngineSpec.QpackRefinement,
     `Http3EngineSpec.MessageRefinement, `Http3EngineSpec.InputRefinement,
