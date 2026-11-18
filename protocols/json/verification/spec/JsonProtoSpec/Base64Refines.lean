@@ -724,7 +724,8 @@ def writeOctets (output : List Nat) (position : Nat) : List Nat → List Nat
   | [] => output
   | byte :: rest => writeOctets (output.set position byte) (position + 1) rest
 
-private theorem writeOctets_append (output : List Nat) (position : Nat) (first rest : List Nat) :
+/-- Writing concatenated octets equals writing each list at its consecutive offset. -/
+theorem writeOctets_append (output : List Nat) (position : Nat) (first rest : List Nat) :
     writeOctets output position (first ++ rest) =
       writeOctets (writeOctets output position first) (position + first.length) rest := by
   induction first generalizing output position with
