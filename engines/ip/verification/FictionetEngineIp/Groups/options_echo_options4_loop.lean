@@ -11,7 +11,7 @@ public import FictionetEngineIp.Groups.engine_Config_valid_source4
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.options_octets
-public import FictionetEngineIp.Groups.engine_Ip_emtu_s4
+public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.receive_Ip_outgoing
 public import FictionetEngineIp.Groups.options_Reflected
 public import FictionetEngineIp.Groups.options_find_option4_loop

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Rows
-public import FictionetEngineIp.Groups.types_Fifo_get
+public import FictionetEngineIp.Groups.types_Fifo_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

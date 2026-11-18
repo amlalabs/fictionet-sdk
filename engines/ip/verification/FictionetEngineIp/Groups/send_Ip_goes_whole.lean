@@ -15,12 +15,12 @@ public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_outgoing_storage
 public import FictionetEngineIp.Groups.engine_loopback4
-public import FictionetEngineIp.Groups.types_Fifo_get
-public import FictionetEngineIp.Groups.wire_put16
-public import FictionetEngineIp.Groups.send_Head
+public import FictionetEngineIp.Groups.types_Fifo_slot
 public import FictionetEngineIp.Groups.send_Ip_fresh_id
+public import FictionetEngineIp.Groups.wire_put32
+public import FictionetEngineIp.Groups.send_Head
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
-public import FictionetEngineIp.Groups.engine_Ip_emtu_s4
+public import FictionetEngineIp.Groups.engine_Ip_emtu_s6
 public import FictionetEngineIp.Groups.send_options_of_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,6 +39,30 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::goes_whole]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.goes_whole
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (o : engine.IcmpOutgoing B) (size : Std.U64) :
+  Result Bool
+  := do
+  match o.source with
+  | types.Address.V4 s =>
+    match o.destination with
+    | types.Address.V4 d =>
+      let i ←
+        types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+          o.options
+      let words ← core.num.U64.div_ceil i 4#u64
+      let i1 ← 4#u64 * words
+      let i2 ← 20#u64 + i1
+      let i3 ← i2 + size
+      let i4 ← engine.Ip.emtu_s4 bufferBufferInst self s d o.tos
+      ok (i3 <= i4)
+    | types.Address.V6 _ => ok true
+  | types.Address.V6 _ => ok true
+
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::encode_icmp]:
     Source: 'engines/ip/src/send.rs' -/
 def send.Ip.encode_icmp
@@ -46,15 +70,16 @@ def send.Ip.encode_icmp
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (self : engine.Ip B Q S F H) (o : engine.IcmpOutgoing B) :
   Result (Option (send.Head × (types.Held B) × (Array Std.U8 8#usize) ×
-    Std.U64 × Bool))
+    Std.U64 × Bool × Bool))
   := do
   let i ←
     types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
       o.message.data
   let size ← 8#u64 + i
   let ipv6 ← types.Address.is_v6 o.destination
+  let whole ← send.Ip.goes_whole bufferBufferInst self o size
   match o.source with
-  | types.Address.V4 s =>
+  | types.Address.V4 _ =>
     match o.destination with
     | types.Address.V4 d =>
       let i1 ← d >>> 24#i32
@@ -62,15 +87,7 @@ def send.Ip.encode_icmp
       if (i1 = 0#u32) || b
       then ok none
       else
-        let i2 ←
-          types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-            o.options
-        let words ← core.num.U64.div_ceil i2 4#u64
-        let i3 ← 4#u64 * words
-        let i4 ← 20#u64 + i3
-        let i5 ← i4 + size
-        let i6 ← engine.Ip.emtu_s4 bufferBufferInst self s d o.tos
-        if i5 > i6
+        if (¬ whole) && (¬ o.fragment)
         then ok none
         else
           let o1 ← send.Ip.fresh_id bufferBufferInst self
@@ -80,84 +97,84 @@ def send.Ip.encode_icmp
             let header := Array.repeat 8#usize 0#u8
             let header1 ← Array.update header 0#usize o.message.kind
             let header2 ← Array.update header1 1#usize o.message.code
-            let i7 ← o.message.rest >>> 24#i32
-            let i8 ← lift (UScalar.cast .U8 i7)
-            let header3 ← Array.update header2 4#usize i8
-            let i9 ← o.message.rest >>> 16#i32
-            let i10 ← lift (UScalar.cast .U8 i9)
-            let header4 ← Array.update header3 5#usize i10
-            let i11 ← o.message.rest >>> 8#i32
-            let i12 ← lift (UScalar.cast .U8 i11)
-            let header5 ← Array.update header4 6#usize i12
-            let i13 ← lift (UScalar.cast .U8 o.message.rest)
-            let header6 ← Array.update header5 7#usize i13
+            let i2 ← o.message.rest >>> 24#i32
+            let i3 ← lift (UScalar.cast .U8 i2)
+            let header3 ← Array.update header2 4#usize i3
+            let i4 ← o.message.rest >>> 16#i32
+            let i5 ← lift (UScalar.cast .U8 i4)
+            let header4 ← Array.update header3 5#usize i5
+            let i6 ← o.message.rest >>> 8#i32
+            let i7 ← lift (UScalar.cast .U8 i6)
+            let header5 ← Array.update header4 6#usize i7
+            let i8 ← lift (UScalar.cast .U8 o.message.rest)
+            let header6 ← Array.update header5 7#usize i8
             let sum ← fictionet_codec.checksum.Internet.new
             let sum1 ←
               match o.source with
               | types.Address.V4 _ => ok sum
-              | types.Address.V6 s1 =>
+              | types.Address.V6 s =>
                 match o.destination with
                 | types.Address.V4 _ => ok sum
                 | types.Address.V6 d1 =>
                   do
                   let pseudo := Array.repeat 72#usize 0#u8
-                  let pseudo1 ← wire.put128 pseudo 0#usize s1
+                  let pseudo1 ← wire.put128 pseudo 0#usize s
                   let pseudo2 ← wire.put128 pseudo1 16#usize d1
-                  let i14 ← lift (UScalar.cast .U32 size)
-                  let pseudo3 ← wire.put32 pseudo2 32#usize i14
+                  let i9 ← lift (UScalar.cast .U32 size)
+                  let pseudo3 ← wire.put32 pseudo2 32#usize i9
                   let pseudo4 ← Array.update pseudo3 39#usize 58#u8
-                  let s2 ←
+                  let s1 ←
                     core.array.Array.index (core.ops.index.IndexSlice
                       (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
                       pseudo4 { «end» := 40#usize }
                   let (_, sum2) ←
                     fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-                      sum s2
+                      sum s1
                   ok sum2
-            let s1 ← lift (Array.to_slice header6)
+            let s ← lift (Array.to_slice header6)
             let (_, sum2) ←
               fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-                sum1 s1
-            let s2 ←
+                sum1 s
+            let s1 ←
               types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
                 o.message.data
             let (_, sum3) ←
               fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-                sum2 s2
+                sum2 s1
             let value ← fictionet_codec.checksum.Internet.value sum3
-            let i14 ← value >>> 8#i32
-            let i15 ← lift (UScalar.cast .U8 i14)
-            let header7 ← Array.update header6 2#usize i15
-            let i16 ← lift (UScalar.cast .U8 value)
-            let header8 ← Array.update header7 3#usize i16
-            let s3 ←
+            let i9 ← value >>> 8#i32
+            let i10 ← lift (UScalar.cast .U8 i9)
+            let header7 ← Array.update header6 2#usize i10
+            let i11 ← lift (UScalar.cast .U8 value)
+            let header8 ← Array.update header7 3#usize i11
+            let s2 ←
               types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
                 o.options
-            let wanted ← send.options_of s3
-            let i17 ← if ipv6
+            let wanted ← send.options_of s2
+            let i12 ← if ipv6
                         then ok 58#u8
                         else ok 1#u8
-            let (a, i18) := wanted
+            let (a, i13) := wanted
             let h ←
               types.Held.Insts.CoreCloneClone.clone
                 bufferBufferInst.corecloneCloneInst o.message.data
-            let i19 ←
+            let i14 ←
               engine.outgoing_storage
                 bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o
-            let i20 ← 1#u64 + i19
+            let i15 ← 1#u64 + i14
             ok (some
               ({
                  source := o.source,
                  destination := o.destination,
-                 protocol := i17,
+                 protocol := i12,
                  tos := o.tos,
                  hop_limit := o.hop_limit,
                  dont_fragment := ipv6,
                  id,
                  options := a,
-                 options_len := i18
-               }, h, header8, i20, (ipv6 && (o.message.kind >= 1#u8)) &&
-              (o.message.kind <= 4#u8)))
+                 options_len := i13
+               }, h, header8, i15, (ipv6 && (o.message.kind >= 1#u8)) &&
+              (o.message.kind <= 4#u8), whole))
     | types.Address.V6 _ => ok none
   | types.Address.V6 s =>
     match o.destination with
@@ -252,7 +269,7 @@ def send.Ip.encode_icmp
                options := a,
                options_len := i14
              }, h, header8, i16, (ipv6 && (o.message.kind >= 1#u8)) &&
-            (o.message.kind <= 4#u8)))
+            (o.message.kind <= 4#u8), whole))
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::encode_first]:
     Source: 'engines/ip/src/send.rs' -/
@@ -261,7 +278,7 @@ def send.Ip.encode_first
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (self : engine.Ip B Q S F H) :
   Result (Option (send.Head × (types.Held B) × (Array Std.U8 8#usize) ×
-    Std.U64 × Bool))
+    Std.U64 × Bool × Bool))
   := do
   let o ← types.Fifo.get self.icmp 0#usize
   match o with

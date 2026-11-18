@@ -49,9 +49,9 @@ fn options_of(bytes: &[u8]) -> ([u8; 40], usize) {
 }
 
 /// An ICMP message ready to go: its IP header fields, its data, its ICMP
-/// header, the storage it frees from the queue, and whether it spends the
-/// IPv6 error send credit.
-type Encoded<B> = (Head, Held<B>, [u8; 8], u64, bool);
+/// header, the storage it frees from the queue, whether it spends the IPv6
+/// error send credit, and whether it goes whole (else in IPv4 fragments).
+type Encoded<B> = (Head, Held<B>, [u8; 8], u64, bool, bool);
 
 /// Writes the IPv4 header with its options and checksum (`IpSpec.Emits4`:
 /// the options padded to IHL and stamped at `now`, `wireOptions4`) or the
@@ -181,8 +181,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         Some(end)
     }
 
-    /// Whether an IPv4 send may go out whole (`IpSpec.Sendable4`).
-    fn sendable4(&self, r: &Send<B>, source: u32, destination: u32) -> bool {
+    /// Whether an IPv4 send may go out whole (`IpSpec.Sendable4`), or with
+    /// `whole` false, whether it may go in fragments: `Sendable4` with the
+    /// path's estimate at 65535 (`Transition.sendFragments4`).
+    fn sendable4(&self, r: &Send<B>, source: u32, destination: u32, whole: bool) -> bool {
         let local = self.config.local4(source) | (r.initializing & (source >> 24 == 0));
         if !local {
             return false;
@@ -210,7 +212,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             None => return false,
         };
         let length = end as u64 + r.payload.len();
-        let emtu = self.emtu_s4(source, destination, r.tos);
+        let emtu = if whole {
+            self.emtu_s4(source, destination, r.tos)
+        } else {
+            65535
+        };
         let cap = if emtu < 65535 { emtu } else { 65535 };
         if length > cap {
             return false;
@@ -290,7 +296,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let wanted = options_of(r.options.bytes());
         match (r.source, r.destination) {
             (Address::V4(s), Address::V4(d)) => {
-                if self.sendable4(&r, s, d) {
+                if self.sendable4(&r, s, d, true) {
                     let id = if r.dont_fragment {
                         self.next_id4
                     } else {
@@ -314,6 +320,29 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                         options_len: wanted.1,
                     };
                     return self.transmit(head, r.payload, None, 0);
+                }
+                // `Transition.sendFragments4`: Don't Fragment clear, too
+                // large for EMTU_S whole. When the fragments do not fit,
+                // the send is refused (`Transition.refuse`: it is not
+                // `Sendable4` as it stands).
+                if !r.dont_fragment & self.sendable4(&r, s, d, false) {
+                    let head = Head {
+                        source: r.source,
+                        destination: r.destination,
+                        protocol: r.protocol,
+                        tos: r.tos,
+                        hop_limit: match r.hop_limit {
+                            Some(v) => v,
+                            None => self.ttl,
+                        },
+                        dont_fragment: false,
+                        id: 0,
+                        options: wanted.0,
+                        options_len: wanted.1,
+                    };
+                    if self.transmit_fragments(head, r.payload.clone(), None, 0) {
+                        return true;
+                    }
                 }
             }
             (Address::V6(s), Address::V6(d)) => {
@@ -478,7 +507,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let header = encoded.2;
         let charge = encoded.3;
         let error6 = encoded.4;
-        if !self.transmit(head, data, Some(header), charge) {
+        let whole = encoded.5;
+        let sent = if whole {
+            self.transmit(head, data, Some(header), charge)
+        } else {
+            // `Transition.emitIcmp4Fragments`.
+            self.transmit_fragments(head, data, Some(header), charge)
+        };
+        if !sent {
             return false;
         }
         let _ = self.icmp.pop();
@@ -571,18 +607,32 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// The headers and data of the waiting message `o` as one packet, its
     /// storage, and whether it spends the IPv6 error send credit; none when
     /// it does not go out as one packet now.
+    /// Whether the IPv4 message `o` of `size` ICMP octets fits EMTU_S whole
+    /// with its padded options (`Transition.emitIcmp4`); IPv6 messages are
+    /// checked where they are encoded.
+    fn goes_whole(&self, o: &IcmpOutgoing<B>, size: u64) -> bool {
+        match (o.source, o.destination) {
+            (Address::V4(s), Address::V4(d)) => {
+                let words = o.options.len().div_ceil(4);
+                20 + 4 * words + size <= self.emtu_s4(s, d, o.tos)
+            }
+            _ => true,
+        }
+    }
+
     fn encode_icmp(&self, o: &IcmpOutgoing<B>) -> Option<Encoded<B>> {
         let size = 8 + o.message.data.len();
         let ipv6 = o.destination.is_v6();
         let error6 = ipv6 & (o.message.kind >= 1) & (o.message.kind <= 4);
+        let whole = self.goes_whole(o, size);
         let id = match (o.source, o.destination) {
-            (Address::V4(s), Address::V4(d)) => {
+            (Address::V4(_), Address::V4(d)) => {
                 // `IpSpec.IcmpRoute`: never to {0, ..} or loopback.
                 if (d >> 24 == 0) | loopback4(d) {
                     return None;
                 }
-                let words = o.options.len().div_ceil(4);
-                if 20 + 4 * words + size > self.emtu_s4(s, d, o.tos) {
+                // Too large to go whole: in fragments only when marked so.
+                if !whole & !o.fragment {
                     return None;
                 }
                 match self.fresh_id() {
@@ -640,6 +690,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             header,
             1 + outgoing_storage(o),
             error6,
+            whole,
         ))
     }
 
@@ -810,4 +861,320 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let _ = (request, mtu);
         false
     }
+}
+
+/// The options a later fragment carries (RFC 791 3.2; `IpSpec.Fragments4`):
+/// those of the first fragment's header `first` (ending at `end`) whose
+/// copied flag is set, in order, without padding.
+fn copied_options(first: &[u8; 72], end: usize) -> ([u8; 40], usize) {
+    let mut out = [0u8; 40];
+    let mut n = 0;
+    let mut at = 20;
+    while at < end {
+        let kind = first[at];
+        if kind == 0 {
+            at = end;
+        } else if kind == 1 {
+            at += 1;
+        } else {
+            let len = first[at + 1] as usize;
+            let stop = if (len < 2) | (at + len > end) {
+                end
+            } else {
+                at + len
+            };
+            if kind >= 128 {
+                let mut k = at;
+                while k < stop {
+                    if n < 40 {
+                        out[n] = first[k];
+                        n += 1;
+                    }
+                    k += 1;
+                }
+            }
+            at = stop;
+        }
+    }
+    (out, n)
+}
+
+/// The most data a fragment of `header` octets carries within `emtu`: a
+/// multiple of eight.
+fn fragment_room(emtu: u64, header: usize) -> u64 {
+    if emtu > header as u64 {
+        (emtu - header as u64) / 8 * 8
+    } else {
+        0
+    }
+}
+
+/// Sets Total Length, More Fragments and the offset (in octets) of the IPv4
+/// header in `out` ending at `end`, and its checksum.
+fn place_fragment(out: &mut [u8; 72], end: usize, data: u64, more: bool, offset: u64) {
+    put16(out, 2, (end as u64 + data) as u16);
+    let flags = if more { 0x2000u16 } else { 0 };
+    put16(out, 6, flags | (offset / 8) as u16);
+    out[10] = 0;
+    out[11] = 0;
+    let sum = checksum::internet(&out[..end]);
+    put16(out, 10, sum);
+}
+
+/// A plan of fragments for `length` octets of data: the first carries
+/// `first` octets, every later one `later`, the last the rest.
+#[derive(Clone, Copy)]
+struct Plan {
+    length: u64,
+    first: u64,
+    later: u64,
+}
+
+impl Plan {
+    /// How many fragments the plan makes.
+    fn count(&self) -> u64 {
+        if self.length <= self.first {
+            1
+        } else {
+            1 + (self.length - self.first).div_ceil(self.later)
+        }
+    }
+
+    /// Where fragment `k` starts in the data.
+    fn start(&self, k: u64) -> u64 {
+        if k == 0 {
+            0
+        } else {
+            self.first + (k - 1) * self.later
+        }
+    }
+
+    /// Where fragment `k` ends in the data.
+    fn end(&self, k: u64) -> u64 {
+        let size = if k == 0 { self.first } else { self.later };
+        let end = self.start(k) + size;
+        if end < self.length { end } else { self.length }
+    }
+}
+
+impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> Ip<B, Q, S, F, H> {
+    /// Frame `k` of `plan` for the datagram whose first header is `first`
+    /// (ending at `first_end`), later headers `later` (ending at
+    /// `later_end`), the eight octets `icmp` (if any) leading its data, then
+    /// `body`.
+    #[allow(clippy::too_many_arguments)]
+    fn fragment_frame(
+        &self,
+        next: Address,
+        first: &[u8; 72],
+        first_end: usize,
+        later: &[u8; 72],
+        later_end: usize,
+        icmp: Option<[u8; 8]>,
+        body: &Held<B>,
+        plan: Plan,
+        k: u64,
+    ) -> Frame<B> {
+        let start = plan.start(k);
+        let end = plan.end(k);
+        let more = k + 1 < plan.count();
+        let mut head = if k == 0 { *first } else { *later };
+        let header = if k == 0 { first_end } else { later_end };
+        place_fragment(&mut head, header, end - start, more, start);
+        let lead = match icmp {
+            Some(_) => 8u64,
+            None => 0,
+        };
+        let mut head_len = header;
+        if let Some(bytes) = icmp {
+            // The ICMP header is the first eight octets of the data, in the
+            // first fragment (every fragment carries at least eight).
+            if k == 0 {
+                let mut i = 0;
+                while i < 8 {
+                    head[header + i] = bytes[i];
+                    i += 1;
+                }
+                head_len = header + 8;
+            }
+        }
+        let from = if start > lead { start - lead } else { 0 };
+        let to = if end > lead { end - lead } else { 0 };
+        Frame {
+            next_hop: next,
+            head,
+            head_len: head_len as u8,
+            body: Held {
+                buf: body.buf.clone(),
+                span: Span {
+                    start: body.span.start + from as usize,
+                    end: body.span.start + to as usize,
+                },
+            },
+        }
+    }
+
+    /// `Transition.sendFragments4`, `emitIcmp4Fragments` (RFC 791 3.2;
+    /// RFC 1122 3.3.3; RFC 6864 4.3): the datagram of `head`, the eight
+    /// octets `icmp` (if any) and `body` goes out in fragments within EMTU_S,
+    /// each but the last carrying a multiple of eight data octets, the first
+    /// with every option and later ones with the copied ones, under one
+    /// fresh Identification held for one MDL. Every fragment is kept in the
+    /// sent history as one packet. `freed` is the storage the caller
+    /// releases in the same step. Changes nothing and refuses when there is
+    /// no next hop, no Identification, no plan within EMTU_S, or no room.
+    fn transmit_fragments(
+        &mut self,
+        head: Head,
+        body: Held<B>,
+        icmp: Option<[u8; 8]>,
+        freed: u64,
+    ) -> bool {
+        let (source, destination) = match (head.source, head.destination) {
+            (Address::V4(s), Address::V4(d)) => (s, d),
+            _ => return false,
+        };
+        let hop = match self.next_hop(&head.source, &head.destination, head.tos) {
+            Some(hop) => hop,
+            None => return false,
+        };
+        let id = match self.fresh_id() {
+            Some(id) => id,
+            None => return false,
+        };
+        let lead = match icmp {
+            Some(_) => 8u64,
+            None => 0,
+        };
+        let length = lead + body.len();
+        let fragmented = Head {
+            source: head.source,
+            destination: head.destination,
+            protocol: head.protocol,
+            tos: head.tos,
+            hop_limit: head.hop_limit,
+            dont_fragment: false,
+            id,
+            options: head.options,
+            options_len: head.options_len,
+        };
+        let mut first = [0u8; 72];
+        let first_end = write_head(&mut first, &fragmented, 0, self.now);
+        let copied = copied_options(&first, first_end);
+        let later_head = Head {
+            source: head.source,
+            destination: head.destination,
+            protocol: head.protocol,
+            tos: head.tos,
+            hop_limit: head.hop_limit,
+            dont_fragment: false,
+            id,
+            options: copied.0,
+            options_len: copied.1,
+        };
+        let mut later = [0u8; 72];
+        let later_end = write_head(&mut later, &later_head, 0, self.now);
+        let emtu = self.emtu_s4(source, destination, head.tos);
+        let plan = Plan {
+            length,
+            first: fragment_room(emtu, first_end),
+            later: fragment_room(emtu, later_end),
+        };
+        // The first fragment holds the ICMP header; every one holds data.
+        if (plan.first < 8) | (plan.later < 8) | (length == 0) {
+            return false;
+        }
+        let count = plan.count();
+        if count > (Q - self.transmitted.len()) as u64 {
+            return false;
+        }
+        // `IpSpec.Machine.record`: with discovery on, the history keeps the
+        // newest H of its packets and the fragments. Old rows pushed out are
+        // released; fragments pushed out by later ones are never charged.
+        let history = self.config.discover4;
+        let held = self.sent.len() as u64;
+        let removed = if history & (held + count > H as u64) {
+            held + count - H as u64
+        } else {
+            0
+        };
+        let old_removed = if removed < held { removed } else { held };
+        let new_removed = removed - old_removed;
+        let mut evicted = 0;
+        let mut i = 0;
+        while (i as u64) < old_removed {
+            if let Some(p) = self.sent.get(i) {
+                evicted += sent_storage(p);
+            }
+            i += 1;
+        }
+        let expires = self.now + 2 * self.config.mdl();
+        let mut charge = 1 + 8;
+        let mut k = 0;
+        while k < count {
+            let frame = self.fragment_frame(
+                hop.next, &first, first_end, &later, later_end, icmp, &body, plan, k,
+            );
+            charge += 1 + frame_storage(&frame);
+            if history & (k >= new_removed) {
+                charge += kept_charge(&frame, false);
+            }
+            k += 1;
+        }
+        if let Some(r) = hop.added {
+            charge += 1 + r.destination.octets() + r.gateway.octets();
+        }
+        if !self.fits_after(charge, evicted + freed) {
+            return false;
+        }
+        if self.recent_full() {
+            return false;
+        }
+        if let Some(r) = hop.added {
+            if self.routes.is_full() {
+                return false;
+            }
+            let _ = self.routes.push(r);
+        }
+        let _ = self.recent.push(Recent {
+            key: Key::V4 {
+                source,
+                destination,
+                protocol: head.protocol,
+                id,
+            },
+            expires: self.now + self.config.mdl(),
+        });
+        self.next_id4 = id.wrapping_add(1);
+        let mut k = 0;
+        while k < count {
+            let frame = self.fragment_frame(
+                hop.next, &first, first_end, &later, later_end, icmp, &body, plan, k,
+            );
+            if history & (k >= new_removed) {
+                let kept = sent_prefix(&frame, false, expires);
+                let _ = self.sent.push_over(kept);
+            }
+            let _ = self.transmitted.push(frame);
+            k += 1;
+        }
+        self.release_storage(evicted);
+        self.storage += charge;
+        true
+    }
+}
+
+/// `sent_storage` of what the history keeps of `frame` (`sent_prefix`),
+/// without making it.
+fn kept_charge<B: AsRef<[u8]>>(frame: &Frame<B>, ipv6: bool) -> u64 {
+    let room = if ipv6 { 1232u64 } else { 548 };
+    let head = frame.head_len as u64;
+    let body_room = if room > head { room - head } else { 0 };
+    let length = frame.body.len();
+    let kept = if length < body_room {
+        length
+    } else {
+        body_room
+    };
+    1 + head + kept
 }

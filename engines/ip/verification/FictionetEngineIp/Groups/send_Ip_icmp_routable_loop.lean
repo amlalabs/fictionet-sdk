@@ -10,12 +10,13 @@ public import FictionetEngineIp.Groups.engine_loopback4
 public import FictionetEngineIp.Groups.engine_Config_same_net4
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.types_Fifo_pop
-public import FictionetEngineIp.Groups.types_Fifo_get
+public import FictionetEngineIp.Groups.types_Fifo_slot
 public import FictionetEngineIp.Groups.engine_Ip_route_loop
+public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
 public import FictionetEngineIp.Groups.send_Ip_transmit_loop
 public import FictionetEngineIp.Groups.options_strict_route4_loop
 public import FictionetEngineIp.Groups.send_options_of_loop
-public import FictionetEngineIp.Groups.send_Ip_encode_icmp
+public import FictionetEngineIp.Groups.send_Ip_goes_whole
 public import FictionetEngineIp.Groups.send_request_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -130,10 +131,22 @@ def send.Ip.emit_icmp
       match o1 with
       | none => ok (false, self)
       | some encoded =>
-        let (head, data, header, charge, error6) := encoded
-        let (b1, self1) ←
-          send.Ip.transmit bufferBufferInst self head data (some header) charge
-        if b1
+        let (head, data, header, charge, error6, whole) := encoded
+        let (self1, sent) ←
+          if whole
+          then
+            do
+            let (sent1, self2) ←
+              send.Ip.transmit bufferBufferInst self head data (some header)
+                charge
+            ok (self2, sent1)
+          else
+            do
+            let (sent1, self2) ←
+              send.Ip.transmit_fragments bufferBufferInst self head data (some
+                header) charge
+            ok (self2, sent1)
+        if sent
         then
           let (_, f) ← types.Fifo.pop self1.icmp
           let self2 ←
