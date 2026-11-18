@@ -56,6 +56,74 @@ the Interface section; `Satisfiable` and `TranslatedCodec` prove the field
 by `trivial` (their `supports` is everything). The `LeaseFits` docstring
 and the domain comment now say that a saved lease made under another
 configuration is outside the domain (Fable finding 4, second option).
+Round 13 (Fable check of round 12), Interface section of
+`DhcpEngineSpec.lean`: `Interface.Client.step` returns `Option
+ClientObservation × σ` (`none` is a refusal, fail closed); new structure
+`ClientLaws` (every obligation but `supportsRealistic`), and
+`ClientObligations extends ClientLaws` with `supportsRealistic`; `step`
+now concludes `∃ o, (impl.step r st a).1 = some o ∧ ClientTransition …
+o …`; new field `refuse` (admitted, reachable, no spec transition →
+`none` and the view unchanged); `of_correct` wraps the model step in
+`some`. Users updated: `Satisfiable` (`clientReport`, the Interface step
+of the spec model: `some` of `clientStep` when enabled, `(none, s)`
+otherwise; `clientReport_enabled`, `_refused`, `_spec`, `_of_step`),
+`TranslatedCodec`, `ClientLifecycle`, `ClientProgress`,
+`ClientUniversal`, `ClientReacquire`, `ClientInvalidAck` (each example
+step is now `some o`), `AdapterPreservation` (`clientReceive` and
+`clientEncode` over `Option`; new `client_receive_refused`).
+`ServerObligations` and `Interface.Server` are unchanged (server lane).
+
+## Round 13 verdicts (Fable check of round 12, Astra findings)
+
+Fable check of round 12, five findings, each re-confirmed against the
+code first (all confirmed), fixed in 274708fcfe:
+
+1. `rustAction` read `x.Fits c` back, so the "data does not fit" side of
+   the refusal was true by definition: confirmed (the translated
+   `Client.step` takes any lease `Boot` holds; `step_spec` has no `Fits`
+   premise). Fixed as Fable said: `rustAction` is the pre-round-12
+   definition without `Fits` (and without `c`); `Fits` is only in
+   `admits`. `refused_iff`: `(rustStep … (some s) x).1 = none ↔ ¬
+   (SpecWithin a x ∧ (∃ y, act readSlice s y = x ∧ …) ∧ ∃ o t,
+   ClientTransition c r a x o t)`, client unchanged; `convert` is the
+   lemma from `x.Fits c ∧ SpecWithin a x` to the middle conjunct;
+   `step_taken` takes the middle conjunct, `step_taken_fits` takes `Fits`.
+2. "Refused" stated only as `rustStep … = (none, some s)`: confirmed.
+   `step_refused` and `refused_iff` now also conclude `∀ y, rustAction …
+   s x = some y → Client.step sliceRef sliceClone (specEntropy r) s () y =
+   ok (.Refused, s)`. `renew_refused` states `rustAction … =
+   some (.Command .RenewEarly)` (`act_renew`) and that call `= ok
+   (.Refused, s13)`.
+3. Interface one-sided: confirmed. Fixed in the spec as Fable said (see
+   Spec changes): `step` type `Option`, field `refuse`, `step` concludes
+   `some o`. `rustClient.step` is `rustStep` (`stepOf` deleted);
+   `rust_refuse` proves the field. `engine_receive_refused` (accepted,
+   admitted, not enabled → `none`, view unchanged) next to
+   `engine_receive_preserves`, from the generic `client_receive_refused`.
+4. `release_after_bound` dropped Rust-level facts: confirmed. It now
+   states, for `st11 = some s11` and `st13 = some s13`: `Client.addresses
+   … s11 = ok ad` with `ad.bound = none` and `ad.releasing.map w32 = some
+   offered`, `s11.release_ahead.val = 1`; on `s13` `ad.bound = none`,
+   `ad.releasing = none`, `release_ahead.val = 0` (`addresses_spec`,
+   `Inv.ahead`, `ahead_one`, `ahead_zero`).
+5. `client_obligations` narrower than before: confirmed. `rust_laws`:
+   `ClientLaws c (rustClient OFFERS OUT enc c)` for every `OFFERS`, `OUT`
+   and `c` (`step`/`refuse` hold whenever `Supports`, so capacities in
+   `[2^32, Usize.max]` on 64-bit are covered); `client_obligations` for
+   `engine enc c` is `rust_laws` plus `supportsRealistic`.
+
+No "witness run does nothing" finding this round.
+
+Astra file `reviews-62b/findings/rebuild-engine-dhcp.md`, re-read in
+full: every finding (DHCP-1 to 3, D1 to D3, S1 to S3, the speed review)
+already has a verdict below; nothing new. D2's run part and S3's chained
+run are now closed: witness runs 1 to 8 are all through the Interface
+from `new`, with mismatched-op (`DhcpClientMismatch`), stale probe and
+expiry after a renewal attempt among them.
+
+Rule slip, round 13: one Bash call ran `python3 -` with an empty
+heredoc (`<<'EOF' … EOF`, nothing inside). It read empty input, ran
+nothing and wrote nothing.
 
 ## Round 12 verdicts (Fable check of round 11, Astra findings)
 
@@ -581,39 +649,72 @@ this round), `lake build --wfail` of every target, and the gate
 worktree and its private Aeneas library). Main had not moved
 (64c137f81d).
 
+Round 13, each over the translation, standard axioms only:
+- Fable fixes (above, 274708fcfe): `DhcpClientObligations` (`rustAction`
+  without `Fits`, `rustStep` as the Interface step, `rustAction_some`,
+  `_exists`, `_none`, `step_taken`, `step_taken_fits`, `step_refused`,
+  `refused_iff`, `rust_refused`, `rust_step`, `rust_refuse`, `rust_laws`,
+  `client_obligations`); `DhcpClientAdapterPreservation`
+  (`engine_receive_refused`); `DhcpClientWitness` (`release_after_bound`
+  with the Rust facts, `renew_refused` with the Rust call, `ahead_one`,
+  `ahead_zero`, `act_renew`).
+- Witness runs, all through the Interface from the client's start, each
+  step through `advance` with an `_only` inversion and a named spec state
+  computed by `decide`, payloads decoded from concrete bytes:
+  - `DhcpClientWitnessRuns`: `renew_then_expire` (run 2: T1 renewal,
+    DHCPACK, BOUND with a different lease; renewal at the new T1 with no
+    ACK; expiry: INIT, no lease, no address), `nak_restart` (run 3: a
+    DHCPNAK from `nakPayload` while REQUESTING, INIT with the restart at
+    `w5.now + 1000`), `decline_restart` (run 4: probe InUse, DHCPDECLINE
+    for 192.0.2.10 drained, `nextAt = w7.now + 11000` = 10 s + the 1 s
+    start delay + draw 0, a tick of 11 s starts discovery: SELECTING with
+    a DHCPDISCOVER), `inform_run` (run 5: from `w13`, INFORM with ciaddr
+    192.0.2.10, the DHCPACK, INFORMED, notice drained), `stale_probe`
+    (run 8: a Clear for 192.0.2.11 at the address check, consumed, view
+    unchanged). Helpers `reached_of` (a reachable client with view `w` is
+    reached at `w`), `tick_gen`, `at_w5`, `at_w7`, `at_w10`, `at_w13`,
+    `timer_expire_only`.
+  - `DhcpClientWitnessFull` (run 8, full queue): `engine enc smallClient`
+    (output capacity 6, the least `Sound` allows; `smallClient_fits`,
+    `small_supported`): boot, tick (DHCPDISCOVER queued, no room), then
+    `command networkChanged` is Busy and the DHCPOFFER from `offerPayload`
+    is Blocked, each with the view unchanged (`full_queue`).
+  - `DhcpClientWitnessReboot` (run 6): `engine enc fallbackClient`
+    (`rebootFallback` on; supported); `saved_fits` (run 1's `x7.lease`
+    has `LeaseFits` here); `reboot_fallback`: boot with it (REBOOTING,
+    INIT-REBOOT DHCPREQUEST for 192.0.2.10), it and three retransmissions
+    drained with no answer, then the fallback: BOUND with `x7.lease`,
+    address in use, notice drained.
+  Run 6 uses the fallback configuration because `exampleClient` has
+  `rebootFallback := false` (its no-answer case restarts discovery,
+  RFC 2131 section 3.2 makes the fallback a MAY).
+
+Round 13 checks at 8a7e7e5ad4: fmt, clippy -D warnings, tests (13
+pass), `xtask aeneas` and `--check` (every crate unchanged; no Rust
+change this round), `lake build --wfail` of every target, and the gate
+(`engines/dhcp/verification` and `udp-verification` build; record
+`engine-dhcp-target/verify-runs/1795040262499650344.json` names this
+worktree and its private Aeneas library). Main had not moved
+(64c137f81d).
+
 ## Remaining, in the brief's order
 
-1. Witness runs 2 to 6 and the rest of run 8, each continuing the runs in
-   `DhcpClientWitness` with the same pattern (`advance`, a named spec
-   state per step computed by `decide`, an `_only` inversion per step,
-   `drain_gen` for drains). `lease_bound`, `release_after_bound` and
-   `discover_offer` return the reached client at their end so a run can
-   continue; `lease_bound` would need to return the reached client at
-   `w7` (the address check) for runs 4 and 8's stale probe.
-   - Run 2: from `w10`, tick to T1 (`l6.t1 = 1801000`), drain the
-     renewing REQUEST, receive an ACK (payload as `ackPayload` with the
-     new xid), BOUND again; then tick past expiry with no ACK, INIT.
-   - Run 3: a NAK while REQUESTING (from `w5`), INIT with the restart.
-   - Run 4: probe InUse at `w7`: `declineClient` (INIT, one DHCPDECLINE
-     queued, timer quiet). The ten-second restart: at `now + 10000` the
-     state with an empty queue still has `timerKind = none`, so find the
-     field `declineClient` sets (likely a restart moment plus the start
-     delay draw) before stating the restart.
-   - Run 5: Inform, its ACK, Informed.
-   - Run 6: Boot with run 1's lease as `saved` (it has `LeaseFits` by
-     construction), no ACK, fallback to the remembered lease.
-   - Run 8, rest: a full output queue (Busy for a command, Blocked for a
-     receive; needs 58 queued outputs at capacity 64, or a smaller-OUT
-     configuration), a stale probe at `w7` (consumed, state unchanged).
-2. Fable round-11 finding 4, first option (optional now that the comment
-   is corrected): closure, for a run whose actions all have `Fits c` and
-   are realistic, every lease in `s.lease`, `s.remembered` and the
+Every step of the brief is done: steps 1 to 7, corrections 1 to 6, and
+witness runs 1 to 8. What remains:
+
+1. Fable round-11 finding 4, first option (optional; the docstring
+   already says the domain leaves out saved leases made under another
+   configuration): closure, for a run whose actions all have `Fits c`
+   and are realistic, every lease in `s.lease`, `s.remembered` and the
    candidate has `LeaseFits c`.
-2. `ServerObligations` gets the same decision-1 change when the server
-   lane starts (decision 9: after the client closes).
+2. `ServerObligations` and `Interface.Server` get the decision-1 change
+   and the round-13 two-sided shape (`Option` observation, `refuse`)
+   when the server lane starts (decision 9: after the client closes).
 3. `sendSound` and `sendComplete` rest on the encoder parameter
    (`Dhcp.Interface.CodecObligations dec enc`) until the encoder lane's
    Rust encoder exists (decision 9).
+4. Benchmarks: not touched; move to divan with the shared bench-support
+   crate once `rebuild/benches` is in main.
 
 Proof-writing notes (round 10): Aeneas `Result` here is a coinductive
 tree, so `match … with | .ok x => …` is not a pattern; name the value by
