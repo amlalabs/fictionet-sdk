@@ -52,6 +52,37 @@ theorem transport_end_is_not_authenticated {w : Codec} {k : Crypto} {cfg : Confi
     (step : Step w k cfg c .transportEnd d effects) : .cleanEnd ∉ effects := by
   cases step <;> simp
 
+/-- RFC 8446 section 6.1: a transport that ends before the peer's
+close_notify was processed is truncation. The step reports `truncatedEnd`,
+fails the connection (no alert can follow the peer's end), and closes the
+write side; it never reports a clean end. -/
+theorem transport_end_truncated {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {effects : List Effect}
+    (step : Step w k cfg c .transportEnd d effects) (open_ : c.readClosed = false) :
+    effects = [.truncatedEnd, .failed 80, .closeWrite] ∧ d = erase c ∧ d.failed = true := by
+  cases step with
+  | cleanEnd closed => simp [open_] at closed
+  | truncatedEnd => exact ⟨rfl, rfl, rfl⟩
+
+/-- The step exists in a live state: the trace-check capture's case (a
+connected client whose peer closes its write side after application data,
+with no close_notify) has a truncation step and no other. -/
+theorem connected_transport_end_truncated :
+    Step HandshakeExample.codec HandshakeExample.crypto HandshakeExample.config
+        HandshakeExample.connected .transportEnd (erase HandshakeExample.connected)
+        [.truncatedEnd, .failed 80, .closeWrite] ∧
+      HandshakeExample.connected.phase = .connected ∧
+      ∀ d effects, Step HandshakeExample.codec HandshakeExample.crypto HandshakeExample.config
+        HandshakeExample.connected .transportEnd d effects →
+        effects = [.truncatedEnd, .failed 80, .closeWrite] := by
+  have open_ : HandshakeExample.connected.readClosed = false := by
+    simp [HandshakeExample.connected, HandshakeExample.afterFinished]
+    rfl
+  refine ⟨.truncatedEnd _ open_ ?_, rfl, fun d effects step =>
+    (transport_end_truncated step open_).1⟩
+  simp [HandshakeExample.connected, HandshakeExample.afterFinished]
+  rfl
+
 theorem read_failure_preserves_closed_read {w : Codec} {k : Crypto} {cfg : Config}
     (c : State) (closed : c.readClosed = true) (cause : Failure) :
     controlInput (.readFailed cause) = some .transportEnd ∧
@@ -85,5 +116,7 @@ theorem local_completion_is_not_eof :
 #print axioms transport_end_is_not_authenticated
 #print axioms write_failure_terminates
 #print axioms authenticated_end_not_revoked
+#print axioms transport_end_truncated
+#print axioms connected_transport_end_truncated
 
 end TlsEngine.ByteStream
