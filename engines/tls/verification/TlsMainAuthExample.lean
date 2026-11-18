@@ -248,12 +248,34 @@ theorem mainAuthRun_clientCertificateEventOk :
 application traffic secrets when it sends its Finished. -/
 def mainKeysEnvironment : Tls.HandshakeEnvironment :=
   { cvEnvironment with
-    keys := ⟨mFinished.clientHandshakeSecret, [], fun _ => mFinished.clientApplicationSecret⟩ }
+    keys := ⟨mFinished.clientHandshakeSecret, mVerified.serverHandshakeSecret,
+      fun _ => mFinished.clientApplicationSecret⟩ }
 
 /-- `LabeledRun.sentEventsOk` on `mainAuthRun`: in `mainKeysEnvironment`,
 which meets every hypothesis, every message the client logged by step 9
 (its ClientHello, its main-handshake empty Certificate and its main
 Finished) meets `Tls.SentHandshakeEventOk`. -/
+theorem mRecv_failed (c : State) (m : Body) (p : Phase) : (mRecv c m p).failed = c.failed := by
+  show (commitMessage postCodec crypto postConfig
+    (bumpRead postConfig { c with earlySkipEnded := true }) .server m p).failed = _
+  rw [commit_failed]
+  unfold bumpRead
+  split <;> rfl
+
+theorem mainStates_failed (j : Nat) : (mainStates j).failed = false := by
+  have finished : mFinished.failed = false := by
+    simp only [mFinished, mVerified, mCertified, mRequested, mRecv_failed]; rfl
+  unfold mainStates
+  split
+  all_goals first
+    | rfl
+    | exact finished
+    | (simp only [mVerified, mCertified, mRequested, mRecv_failed]; rfl)
+    | (show mPlanned.failed = false
+       unfold mPlanned mResponding
+       rw [commit_failed, commit_failed]
+       exact finished)
+
 theorem mainAuthRun_sentEventsOk :
     ∃ r : LabeledRun postCodec crypto postConfig, r.toRun = mainAuthRun ∧
       KeysAgree postCodec crypto postConfig mainKeysEnvironment r 9 ∧
@@ -281,6 +303,29 @@ theorem mainAuthRun_sentEventsOk :
       rcases m with _ | _ | _ | _ | _ | _ | _ | _ | _ | m
       all_goals try (simp [SendsFinished, mainInputs, postInputs] at sends; done)
       rfl
+    · -- the server's Finished, received at step 7
+      intro m i v lt le lt' at_ _
+      have running : ∀ j, (r.states j).failed = false := fun j => by
+        rw [states]; exact mainStates_failed j
+      obtain ⟨before, after⟩ :=
+        r.serverFinishedStep (v := v) lt le lt' at_ (running m) (running (m + 1))
+      simp only [states] at before after ⊢
+      rcases m with _ | _ | _ | _ | _ | _ | _ | _ | m
+      all_goals try (exact absurd after (by decide))
+      · simp [baseHandshakeKey, handshakeSecretOf, mainKeysEnvironment, mainStates, Side.peer]
+      · exfalso
+        rcases m with _ | m
+        · -- mFinished is past the server's Finished, whatever its flight
+          have past : finishedStage (stageOf mFinished) = true := by
+            unfold stageOf
+            rw [show mFinished.phase = .clientStart from rfl]
+            dsimp only
+            split <;> (try split) <;> rfl
+          change finishedStage (stageOf mFinished) = false at before
+          rw [past] at before
+          cases before
+        · omega
+    · exact r.clientPeerApplication rfl _ 9
   have step := r.labeled 8
   rw [input] at step
   have events := step.flight_events (fun _ h => by simp at h)
@@ -288,11 +333,14 @@ theorem mainAuthRun_sentEventsOk :
     rw [r.trace_succ, hist_pushAll, events]
     simp [messageEvent]
   have agrees := cvEnvironment_agrees.withKeys
-    ⟨mFinished.clientHandshakeSecret, [], fun _ => mFinished.clientApplicationSecret⟩
+    ⟨mFinished.clientHandshakeSecret, mVerified.serverHandshakeSecret,
+      fun _ => mFinished.clientApplicationSecret⟩
   have signing := cvEnvironment_signing.withKeys
-    ⟨mFinished.clientHandshakeSecret, [], fun _ => mFinished.clientApplicationSecret⟩
+    ⟨mFinished.clientHandshakeSecret, mVerified.serverHandshakeSecret,
+      fun _ => mFinished.clientApplicationSecret⟩
   have certs := cvEnvironment_certificates.withKeys
-    ⟨mFinished.clientHandshakeSecret, [], fun _ => mFinished.clientApplicationSecret⟩
+    ⟨mFinished.clientHandshakeSecret, mVerified.serverHandshakeSecret,
+      fun _ => mFinished.clientApplicationSecret⟩
   exact ⟨r, hr, keys, mem, fun i e at_ own =>
     r.sentEventsOk limits mainKeysEnvironment agrees signing certs keys at_ own⟩
 
