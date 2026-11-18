@@ -249,25 +249,29 @@ theorem room_or_eliciting (r : Reachable s) :
 /-- An ACK-only send does not read the sent table: the same send is a step from
 any state that differs only in its table, provided the client's first-Initial
 condition (`Step.send`'s `firstCrypto`, the one premise that reads the table)
-is the same in both. -/
+is the same in both, and the datagram it leaves is ready to flush. A send that
+leaves its datagram to a later coalesced packet (`Step.send`'s `padded`, RFC
+9000 section 14.1) depends on that packet, which is tracked and so reads the
+table. -/
 theorem ack_send_ignores_table {sp : Space} {n b : Nat} {hdr : Header} {fr : List Frame}
     (h : Step s (.send sp n b hdr fr) out t) (pure : CountsInFlight fr = false)
     (table : Space → Nat → Option Sent)
     (firstSame : s.role = .client → sp = .initial →
-      ((∀ k, table .initial k = none) ↔ (∀ k, s.sent .initial k = none))) :
+      ((∀ k, table .initial k = none) ↔ (∀ k, s.sent .initial k = none)))
+    (ready : FlushOk (recordSend { s with sent := table } sp n b hdr fr)) :
     ∃ out' t', Step { s with sent := table } (.send sp n b hdr fr) out' t' := by
   match h with
   | .send sending keys reserve applicationReady fresh usable nonempty version negotiated
       framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly
       ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
-      _ responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit =>
+      _ responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit _ =>
     exact ⟨_, _, .send sending keys reserve applicationReady fresh usable nonempty version
       negotiated framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop
       ackOnly ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate
       challengeRoom (fun _ inFlight => absurd inFlight (by simp [InFlight, pure]))
       responseCount doneFirst
       (fun client initial none live => firstCrypto client initial ((firstSame client initial).mp none) live)
-      lastShort onePerLevel sameId packetSize permit⟩
+      lastShort onePerLevel sameId packetSize permit (.inl ready)⟩
   | .exhaust live exhausted => exact ⟨_, _, .exhaust live exhausted⟩
   | .keysExhausted retained spent => exact ⟨_, _, .keysExhausted retained spent⟩
 

@@ -538,7 +538,12 @@ def Sends (space : Space) (ok : List Frame → Header → Prop) (e : Event) (out
 
 /-- RFC (per constructor, see `Duty`): the steps that meet each duty. -/
 def Meets (s : Machine) : Duty → Event → List Effect → Prop
-  | .flush, e, _ => ∃ bytes, e = .flush bytes
+  -- RFC 9000 sections 12.2 and 14.1: the datagram is emitted; or a datagram
+  -- that is not yet ready is completed by a coalesced packet; or one that no
+  -- packet can complete is not sent (`Step.dropDatagram`).
+  | .flush, e, _ => (∃ bytes, e = .flush bytes) ∨ e = .dropDatagram ∨
+      ∃ space number bytes header frames, e = .send space number bytes header frames ∧
+        ¬ FlushOk s ∧ FlushOk (recordSend s space number bytes header frames)
   | .ack space number, e, out => Sends space (fun fr _ => ∃ f ∈ fr, f.ackCovers number = true) e out
   | .probe space, e, out => Sends space (fun fr _ => fr.any Eliciting = true) e out
   | .verdict space number, e, _ => e = .acked space number
@@ -798,24 +803,161 @@ theorem verdict_enabled (due : Due s (.verdict space number)) : Enabled s (.verd
   obtain ⟨live, record, sent, observed, first⟩ := due
   exact ⟨_, _, _, .acked live sent observed first, rfl⟩
 
-/-- RFC 9000 section 12.2: a built datagram can be emitted whenever its size
-and address meet `Step.flush`'s rules. Those rules are about packets the
-connection itself built, so this lemma cannot drop them: see
-`QuicConnDutiesWitness.small_initial_stuck` for a reachable client that built
-an Initial datagram it can never flush. -/
-theorem flush_enabled (due : Due s .flush) (retained : s.phase ≠ .closed)
-    (single : s.phase = .draining → s.datagram.length = 1)
-    (to : ∀ q ∈ s.datagram, q.address = address)
-    (clientInitial : s.role = .client → (∃ q ∈ s.datagram, q.space = .initial) →
-      1200 ≤ (s.datagram.map (·.bytes)).sum)
-    (serverInitial : s.role = .server →
-      (∃ q ∈ s.datagram, q.space = .initial ∧ q.eliciting = true) →
-        1200 ≤ (s.datagram.map (·.bytes)).sum)
-    (pathFrames : (∃ q ∈ s.datagram, q.pathResponse = true ∨ q.challenges ≠ []) →
-      1200 ≤ (s.datagram.map (·.bytes)).sum ∨
-        ExpansionBlocked s address (s.datagram.map (·.bytes)).sum) :
-    Enabled s .flush :=
-  ⟨_, _, _, .flush retained due single rfl to clientInitial serverInitial pathFrames, _, rfl⟩
+/-! ## Built datagrams (RFC 9000 sections 12.2 and 14.1) -/
+
+theorem apply_generation_phase (s : Machine) (p : Packet) : (applyGeneration s p).phase = s.phase := by
+  unfold applyGeneration
+  split
+  · rfl
+  · split <;> rfl
+
+set_option linter.unusedSimpArgs false in
+theorem frame_open (h : FrameStep s p frame out t) (open_ : s.phase ≠ .closed) : t.phase ≠ .closed := by
+  cases h <;> first
+    | exact open_
+    | (simp [draining, closing, discard, acknowledge, addPeerId] ; done)
+    | (simp_all [draining, closing, discard, addPeerId]; done)
+    | (intro c; simp_all [draining, closing, discard, addPeerId]; done)
+
+theorem frames_open (h : Frames s p frames (.ok out t)) (open_ : s.phase ≠ .closed) :
+    t.phase ≠ .closed := by
+  generalize result : Outcome.ok out t = outcome at h
+  induction h generalizing out t with
+  | nil => cases result; exact open_
+  | stop => cases result; exact open_
+  | cons _ frame _ ih =>
+      cases result
+      exact ih (frame_open frame open_) rfl
+  | later => cases result
+  | fail => cases result
+
+theorem acknowledge_phase (x : Machine) (sp : Space) (fs : List Frame) :
+    (acknowledge x sp fs).phase = x.phase :=
+  congrArg (fun w : Nat × (Space → Nat → Bool) × (Space → Nat → Option Nat) × (Space → Bool) ×
+    State × Option Space => w.2.2.2.2.1) (acknowledge_watched x sp fs)
+
+theorem lose_phase (x : Machine) (record : Sent) : (lose x record).phase = x.phase :=
+  congrArg (fun w : Nat × (Space → Nat → Bool) × (Space → Nat → Option Nat) × (Space → Bool) ×
+    State × Option Space => w.2.2.2.2.1) (lose_watched x record)
+
+/-- A send appends one packet to the datagram. -/
+theorem record_send_datagram : ∃ q, (recordSend s space number bytes header frames).datagram =
+    s.datagram ++ [q] := by
+  by_cases c : s.role = .client ∧ space = .handshake
+  · simp only [recordSend, c, and_self, ↓reduceIte]; exact ⟨_, rfl⟩
+  · simp only [recordSend, c, ↓reduceIte]; exact ⟨_, rfl⟩
+
+set_option linter.unusedSimpArgs false in
+/-- RFC 9000 sections 10.1 and 12.3: the only way into `closed` is `silence`,
+which holds no datagram. -/
+theorem step_closed_empty (h : Step s e out t) (closed : t.phase = .closed) : t.datagram = [] := by
+  have open_ : s.phase ≠ .closed := fun c => closed_no_step h c
+  cases h
+  case send => exact absurd (record_send_phase.symm.trans closed) open_
+  case receive frames _ _ =>
+    exfalso
+    have inner := frames_open frames (by rw [apply_generation_phase]; exact open_)
+    simp only [creditNew, observePath] at closed
+    split at closed <;> simp_all [discard, recordReceive]
+  case acked =>
+    rw [acknowledge_phase] at closed
+    exact absurd closed open_
+  case lost =>
+    rw [lose_phase] at closed
+    exact absurd closed open_
+  all_goals first
+    | rfl
+    | exact absurd closed open_
+    | (exfalso; simp_all [draining, closing, discard, silence]; done)
+    | (simp_all [silence]; done)
+
+/-- RFC 9000 sections 10.1 and 12.3: a reachable connection that holds a
+built datagram is not closed. -/
+theorem reachable_open (r : Reachable s) (built : s.datagram ≠ []) : s.phase ≠ .closed := by
+  cases r with
+  | step _ h => exact fun c => built (step_closed_empty h c)
+  | _ => simp_all [initial]
+
+/-- RFC 9000 sections 12.2 and 14.1: the connection's own sends never leave a
+datagram that can neither be flushed nor completed. -/
+theorem send_flushable (h : Step s (.send space number bytes header frames) out t) :
+    t.datagram = [] ∨ FlushOk t ∨ Coalescable t := by
+  cases h
+  case send padded => exact .inr padded
+  all_goals exact .inl rfl
+
+/-- So `Step.dropDatagram` is never enabled right after a send. -/
+theorem send_no_drop (h : Step s (.send space number bytes header frames) out t) :
+    ¬ ∃ u, Step t .dropDatagram [] u := by
+  rintro ⟨u, drop⟩
+  cases drop with
+  | dropDatagram _ built unsized alone =>
+      rcases send_flushable h with empty | ok | more
+      · exact built empty
+      · exact unsized ok
+      · exact alone more
+
+/-- RFC 9000 section 12.2: a datagram that meets `FlushOk` is flushed. -/
+theorem flush_ok_step (built : s.datagram ≠ []) (ok : FlushOk s) :
+    ∃ bytes out t, Step s (.flush bytes) out t ∧ t.datagram = [] := by
+  obtain ⟨sending, single, ⟨address, to, pathFrames⟩, clientInitial, serverInitial⟩ := ok
+  exact ⟨_, _, _, .flush sending built single rfl to clientInitial serverInitial pathFrames, rfl⟩
+
+/-- RFC 9000 sections 12.2 and 14.1: a coalescable datagram is completed by a
+send after which it meets `FlushOk`. -/
+theorem coalescable_step (co : Coalescable s) :
+    ∃ space number bytes header frames out t,
+      Step s (.send space number bytes header frames) out t ∧ FlushOk t ∧
+        t = recordSend s space number bytes header frames := by
+  obtain ⟨space, number, after, bytes, header, frames, sending, keys, reserve, applicationReady,
+    fresh, usable, nonempty, version, negotiated, framesValid, encoded, oldLevel, headerOk, path,
+    preferredId, closingRate, noAckLoop, ackOnly, ackPiggyback, closeContents, closeLevel,
+    pathUsable, oneChallenge, challengeRate, challengeRoom, room, responseCount, doneFirst,
+    firstCrypto, lastShort, onePerLevel, sameId, packetSize, permit, done⟩ := co
+  exact ⟨space, number, bytes, header, frames, _, _,
+    .send sending keys reserve applicationReady fresh usable nonempty version negotiated
+      framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly
+      ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
+      room responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit
+      (.inl done), done, rfl⟩
+
+/-- RFC 9000 section 12.2: a built datagram can always leave the connection.
+It is flushed as built, completed by a coalesced packet (RFC 9000 section
+14.1), or, when an input taken between its packets left it with neither, not
+sent (`Step.dropDatagram`). -/
+theorem flush_enabled (r : Reachable s) (due : Due s .flush) : Enabled s .flush := by
+  have open_ := reachable_open r due
+  by_cases ok : FlushOk s
+  · obtain ⟨bytes, out, t, h, _⟩ := flush_ok_step due ok
+    exact ⟨_, _, _, h, .inl ⟨bytes, rfl⟩⟩
+  · by_cases co : Coalescable s
+    · obtain ⟨space, number, bytes, header, frames, out, t, h, done, rfl⟩ := coalescable_step co
+      exact ⟨_, _, _, h, .inr (.inr ⟨space, number, bytes, header, frames, rfl, ok, done⟩)⟩
+    · exact ⟨_, _, _, .dropDatagram open_ due ok co, .inr (.inl rfl)⟩
+
+/-- RFC 9000 sections 12.2 and 14.1: no reachable state holds a built datagram
+that no step sequence can flush or discard. At most two of the connection's
+own steps, with no input and at one clock value, empty it: a flush, a
+coalescing send and a flush, or a drop. `send_no_drop` says the drop is never
+needed after the connection's own send. -/
+theorem no_stuck_datagram (r : Reachable s) (built : s.datagram ≠ []) :
+    (∃ bytes out t, Step s (.flush bytes) out t ∧ t.datagram = []) ∨
+    (∃ space number bytes header frames out t bytes' out' u,
+      Step s (.send space number bytes header frames) out t ∧
+      Step t (.flush bytes') out' u ∧ u.datagram = []) ∨
+    (∃ t, Step s .dropDatagram [] t ∧ t.datagram = []) := by
+  have open_ := reachable_open r built
+  by_cases ok : FlushOk s
+  · exact .inl (flush_ok_step built ok)
+  · by_cases co : Coalescable s
+    · obtain ⟨space, number, bytes, header, frames, out, t, h, done, rfl⟩ := coalescable_step co
+      have grown : (recordSend s space number bytes header frames).datagram ≠ [] := by
+        obtain ⟨q, eq⟩ := record_send_datagram (s := s) (space := space) (number := number)
+          (bytes := bytes) (header := header) (frames := frames)
+        rw [eq]; simp
+      obtain ⟨bytes', out', u, flush, empty⟩ := flush_ok_step grown done
+      exact .inr (.inl ⟨space, number, bytes, header, frames, out, _, bytes', out', u, h, flush, empty⟩)
+    · exact .inr (.inr ⟨_, .dropDatagram open_ built ok co, rfl⟩)
 
 /-! ## Conformance entry points -/
 
@@ -872,5 +1014,9 @@ structure EndpointExecution where
 #print axioms probe_sent
 #print axioms verdict_enabled
 #print axioms flush_enabled
+#print axioms step_closed_empty
+#print axioms send_flushable
+#print axioms send_no_drop
+#print axioms no_stuck_datagram
 
 end QuicConnSpec
