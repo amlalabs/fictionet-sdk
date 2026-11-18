@@ -31,20 +31,4 @@ def checksum.span_at
     core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
       bytes { start := «at», «end» }
 
-/-- [fictionet_codec::checksum::word_at]:
-    Source: 'codec/src/checksum.rs' -/
-def checksum.word_at
-  (bytes : Slice Std.U8) («at» : Std.Usize) :
-  Result (Option (Array Std.U8 4#usize))
-  := do
-  let o ← checksum.span_at bytes «at» 4#usize
-  match o with
-  | none => ok none
-  | some part =>
-    let word := Array.repeat 4#usize 0#u8
-    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut word)
-    let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s part
-    let word1 := to_slice_mut_back s1
-    ok (some word1)
-
 end fictionet_codec
