@@ -124,61 +124,6 @@ theorem scheduling_never_rewinds (p : Profile) (api : Interface f) (servers next
     | deliver message =>
       cases message <;> simp at h <;> rw [← h.1] <;> exact clock
 
-/-- The number of operation identifiers in untrusted parsed input. Other atomic
-    fields are bounded handles. Opaque adapter work is accounted separately. -/
-def grantUnits (g : Grant) : Nat :=
-  g.granted.operations.length + (g.perCall.map fun ops => ops.operations.length).getD 0
-
-def jwtUnits (token : Jwt f) : Nat :=
-  match token.claims with
-  | .auth a => (a.grant.map grantUnits).getD 0
-  | _ => 0
-
-def requestUnits (req : Request f) : Nat :=
-  let signature := req.signature.map fun s =>
-    s.covered.length + match s.key with
-      | .jwt token => jwtUnits token
-      | _ => 0
-  let body := match req.body with
-    | .issue e => jwtUnits e.challenge + jwtUnits e.presented
-    | .authorizeOperations operations .. => operations.operations.length
-    | _ => 0
-  signature.getD 0 + body
-
-def eventUnits : ServerEvent f → Nat
-  | .deliver (.resource request) | .deliver (.person request) => requestUnits request
-  | _ => 0
-
-/-- Structural scan allowance per scheduled event. A unit is a local row or list
-    inspection. The fixed allowance covers scalar checks; nested membership checks
-    can scan one bounded operation set per candidate or the HTTP input per component.
-    Callbacks and the physical wire representation have their own bounds. -/
-def Servers.work (servers : Servers f p) (event : ServerEvent f) : Nat :=
-  32 + 8 * servers.slots + (p.limits.components + 12) * eventUnits event +
-    8 * (p.limits.operations + 1) * (p.limits.operations + 1)
-
-/-- Annotated entry point for a scheduled transition. The annotation is an
-    upper charge, independent of early exit, for local structural processing. -/
-def Servers.stepWithWork (p : Profile) (api : Interface f) (servers : Servers f p)
-    (s : Stamp) (event : ServerEvent f) :
-    Except Error (Servers f p × Option (ServerReply f)) × Nat :=
-  (servers.step p api s event, servers.work event)
-
-theorem work_bound (servers : Servers f p) (event : ServerEvent f) :
-    servers.work event ≤ 32 + 40 * p.limits.entries +
-      (p.limits.components + 12) * eventUnits event +
-      8 * (p.limits.operations + 1) * (p.limits.operations + 1) := by
-  have h := Nat.mul_le_mul_left 8 (server_slot_bound servers)
-  unfold Servers.work
-  omega
-
-theorem charged_step_bound (p : Profile) (api : Interface f) (servers : Servers f p)
-    (s : Stamp) (event : ServerEvent f) :
-    (servers.stepWithWork p api s event).2 ≤ 32 + 40 * p.limits.entries +
-      (p.limits.components + 12) * eventUnits event +
-      8 * (p.limits.operations + 1) * (p.limits.operations + 1) :=
-  work_bound servers event
-
 /-- Count the predicates inspected by the table find used by both server roles. -/
 def findWithWork (predicate : α → Bool) : List α → Option α × Nat
   | [] => (none, 0)

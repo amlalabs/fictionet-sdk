@@ -114,6 +114,31 @@ theorem contains_work_refines {α : Type} [BEq α] [LawfulBEq α] (rows : List �
 def coverageWithWork (actual required : List Component) : Bool × Nat :=
   allWithWork (containsWithWork actual) required
 
+def appendWithWork : List α → List α → List α × Nat
+  | [], suffix => (suffix, 0)
+  | entry :: rest, suffix =>
+    let (result, visited) := appendWithWork rest suffix
+    (entry :: result, visited + 1)
+
+private theorem append_work_refines (left suffix : List α) :
+    appendWithWork left suffix = (left ++ suffix, left.length) := by
+  induction left with
+  | nil => rfl
+  | cons entry rest ih => simp [appendWithWork, ih]
+
+/-- Required coverage constructs the same list as the HTTP validator and walks
+    the fixed prefix and the configured extras once each. -/
+theorem http_component_construction_work (p : Profile) (extra : List Component) (body : BodyCoverage)
+    (admitted : listFits p.limits.components extra = true) :
+    let (inner, innerVisits) := appendWithWork extra
+      (if body = .mandatory then [.contentDigest, .contentType] else [])
+    let (required, outerVisits) := appendWithWork requiredComponents inner
+    required = httpRequiredComponents extra body ∧
+      innerVisits + outerVisits ≤ p.limits.components + 4 := by
+  have bound := (list_fits_exact _ _).mp admitted
+  simp only [append_work_refines]
+  exact ⟨rfl, Nat.add_le_add_right bound 4⟩
+
 theorem coverage_work_bound (p : Profile) (actual extra : List Component) (body : BodyCoverage)
     (actualFits : listFits p.limits.components actual = true)
     (extraFits : listFits p.limits.components extra = true) :
@@ -183,9 +208,6 @@ def validateHttpWithWork (p : Profile) (api : Interface f) (now : Time) (r : Req
             | .optional =>
               let (hasDigest, visits) := containsWithWork s.covered .contentDigest
               (if hasDigest then validateHttpBody api r else .ok (), work + visits)
-
-def httpListWorkBound (cap : Nat) : Nat :=
-  2 * (cap + 1) + (cap + 6) * (cap + 1) + cap
 
 /-- The metered validation agrees even on malformed or over-cap inputs. The
     list work depends on the configured cap alone, including when the input

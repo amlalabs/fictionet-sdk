@@ -1,6 +1,6 @@
 module
 
-public import AAuth.Model
+public import AAuth.Scan
 
 @[expose] public section
 
@@ -123,24 +123,38 @@ def isRevoked (rows : Table Revoked n) (now : Time) (token : TokenRef) : Bool :=
 def checkRevoked (r : Resource f p) (now : Time) (token : TokenRef) : Except Error Unit :=
   if isRevoked r.revoked now token then .error .revokedJwt else .ok ()
 
-def recordRevocation (p : Profile) (api : Interface f) (rows : Table Revoked p.limits.entries)
+def recordRevocationScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (rows : Table Revoked p.limits.entries)
     (now : Time) (req : Request f) (notice : Revocation) (target : Target)
-    (issuer : Name) (metadata : Metadata) : Except Error (Table Revoked p.limits.entries) := do
+    (issuer : Name) (metadata : Metadata) : m (Table Revoked p.limits.entries) := do
   if req.method ≠ .post ∨ req.target ≠ target ∨ req.rawBody.isNone then
     throw .invalidInput
-  let caller ← checkServer p api now req metadata .mandatory
+  Scan.visits fun _ => httpRequestVisitBound p.limits.components
+  let caller ← fromExcept (checkServer p api now req metadata .mandatory)
   if caller ≠ issuer then throw .unsupportedIssuer
   let token : TokenRef := ⟨caller, notice.jti⟩
   let matchToken := fun row : Revoked => row.token == token
   let bound := notice.exp.toNat + p.revokeSkew
+  Scan.visits fun _ => rows.rows.length
   if (rows.find matchToken).isSome then return rows
-  rows.add ⟨token, bound⟩
+  Scan.visits fun _ => rows.rows.length
+  fromExcept (rows.add ⟨token, bound⟩)
 
-def receiveRevocation (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
-    (req : Request f) (notice : Revocation) : Except Error (Resource f p) := do
-  let revoked ← recordRevocation p api r.revoked s.now req notice p.revokeEndpoint
+def recordRevocation (p : Profile) (api : Interface f) (rows : Table Revoked p.limits.entries)
+    (now : Time) (req : Request f) (notice : Revocation) (target : Target)
+    (issuer : Name) (metadata : Metadata) : Except Error (Table Revoked p.limits.entries) :=
+  recordRevocationScanning p api rows now req notice target issuer metadata
+
+def receiveRevocationScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+    (req : Request f) (notice : Revocation) : m (Resource f p) := do
+  let revoked ← recordRevocationScanning p api r.revoked s.now req notice p.revokeEndpoint
     p.personServer .person
   return { r with revoked }
+
+def receiveRevocation (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+    (req : Request f) (notice : Revocation) : Except Error (Resource f p) :=
+  receiveRevocationScanning p api r s req notice
 
 def makeChallenge (p : Profile) (api : Interface f) (s : Stamp) (presented : Presented f)
     (r3 : Option R3Ref) (scope : Option f.Scope) (account : Option Name) : Jwt f :=
@@ -157,23 +171,36 @@ def makeChallenge (p : Profile) (api : Interface f) (s : Stamp) (presented : Pre
       r3 }
   ⟨.resource claims, api.signedResource claims⟩
 
-def validateResourceCredential (p : Profile) (api : Interface f) (r : Resource f p)
-    (now : Time) (req : Request f) (token : Jwt f) : Except Error (Presented f) := do
+def validateResourceCredentialScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (r : Resource f p)
+    (now : Time) (req : Request f) (token : Jwt f) : m (Presented f) := do
   let key ← match token.claims with
     | .person c => pure c.bound.key
     | .auth c => pure c.bound.key
     | _ => throw .personTokenRequired
-  let presented ← validatePresented api now p.resource key token
+  let presented ← fromExcept (validatePresented api now p.resource key token)
   if presented.bound.identity.ps ≠ p.personServer then throw .unsupportedIssuer
-  checkRevoked r now presented.common.ref
-  validateHttp p api now req key p.additional .optional
+  Scan.visits fun _ => r.revoked.rows.length
+  fromExcept (checkRevoked r now presented.common.ref)
+  Scan.visits fun _ => httpRequestVisitBound p.limits.components
+  fromExcept (validateHttp p api now req key p.additional .optional)
   return presented
 
-def rememberSubject (r : Resource f p) (identity : Identity) : Except Error (Resource f p) := do
+def validateResourceCredential (p : Profile) (api : Interface f) (r : Resource f p)
+    (now : Time) (req : Request f) (token : Jwt f) : Except Error (Presented f) :=
+  validateResourceCredentialScanning p api r now req token
+
+def rememberSubjectScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (r : Resource f p) (identity : Identity) : m (Resource f p) := do
   let subject := identity.subject
+  Scan.visits fun _ => r.subjects.rows.length
   if (r.subjects.find (· == subject)).isSome then return r
-  let subjects ← r.subjects.add subject
+  Scan.visits fun _ => r.subjects.rows.length
+  let subjects ← fromExcept (r.subjects.add subject)
   return {r with subjects}
+
+def rememberSubject (r : Resource f p) (identity : Identity) : Except Error (Resource f p) :=
+  rememberSubjectScanning r identity
 
 def acceptScope (api : Interface f) (scope : Option f.Scope) (op : Operation) : Bool :=
   match scope with
@@ -185,17 +212,19 @@ def checkDocument (api : Interface f) (reference : R3Ref)
   if document.reference ≠ reference ∨ !(api.documentOK document).decide then throw .invalidDocument
   return ()
 
-def addProposal (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+def addProposalScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
     (a : AuthClaims f) (call : Call f) (delivery : Delivery) :
-    Except Error (Resource f p × ResourceReply f) := do
+    m (Resource f p × ResourceReply f) := do
   let some document := api.createProposal call | throw .invalidDocument
-  checkDocument api document.reference document
+  fromExcept (checkDocument api document.reference document)
   let .proposal stored := document.description | throw .invalidDocument
   if call.operation ≠ stored.operation ∨ !(api.parametersOK call stored).decide then
     throw .invalidDocument
   if (p.classReference.map (fun ref =>
       ref.digest == document.reference.digest || ref.uri == document.reference.uri)).getD false then
     throw .invalidDocument
+  Scan.visits fun _ => r.jobs.rows.length
   if (r.jobs.find fun job => job.document.reference.digest == document.reference.digest ||
       job.document.reference.uri == document.reference.uri ||
       (delivery == .hold202 && job.delivery == .hold202 && job.pending == s.pending)).isSome then
@@ -204,12 +233,18 @@ def addProposal (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
   let proposal := ⟨document.reference, document.bytes, stored⟩
   let job : Job f := ⟨proposal, call, delivery, s.pending, deadline, a.common.exp, a.common.ref,
     a.bound.identity, a.bound.key, a.account, .waiting⟩
-  let jobs ← r.jobs.add job
+  Scan.visits fun _ => r.jobs.rows.length
+  let jobs ← fromExcept (r.jobs.add job)
   let pending := match delivery with
     | .retry401 => none
     | .hold202 => some (⟨p.resource, s.pending, p.limits.retryAfter⟩ : Pending)
   return ({r with jobs}, .challenge
     (makeChallenge p api s (.auth a) (some document.reference) a.scope a.account) pending)
+
+def addProposal (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+    (a : AuthClaims f) (call : Call f) (delivery : Delivery) :
+    Except Error (Resource f p × ResourceReply f) :=
+  addProposalScanning p api r s a call delivery
 
 def checkCompletion (api : Interface f) (a : AuthClaims f) (g : Grant) (job : Job f)
     (retry : Option (Call f)) : Except Error Unit :=
@@ -232,115 +267,158 @@ def usedGrant (rows : Table (Job f) n) (key : TokenRef) : Bool :=
     | .waiting | .expired => false
     | .completed token _ _ _ => token == key).isSome
 
-def consume (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+def consumeScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
     (a : AuthClaims f) (job : Job f) (retry : Option (Call f)) :
-    Except Error (Resource f p × ResourceReply f) :=
+    m (Resource f p × ResourceReply f) := do
   let key := a.common.ref
   match job.status with
   | .waiting =>
     if !isLive s.now job.deadline then
+      Scan.visits fun _ => r.jobs.rows.length
       let jobs := r.jobs.change (fun row => row.document.reference == job.document.reference)
         {job with status := .expired}
-      .ok ({r with jobs}, .failed .pendingExpired)
-    else if usedGrant r.jobs key then .error .gone
+      return ({r with jobs}, .failed .pendingExpired)
     else
+      Scan.visits fun _ => r.jobs.rows.length
+      if usedGrant r.jobs key then throw .gone
       let result := api.execute (retry.getD job.call)
       let configured := expiresAt s.now p.limits.resultTTL
       let hold := match job.delivery with
         | .retry401 => configured
         | .hold202 => max a.common.exp configured
       let completed := { job with status := .completed key a.common.exp hold result }
+      Scan.visits fun _ => r.jobs.rows.length
       let jobs := r.jobs.change (fun row => row.document.reference == job.document.reference) completed
-      .ok ({r with jobs}, .result (.executed result))
-  | .expired => .error .gone
+      return ({r with jobs}, .result (.executed result))
+  | .expired => throw .gone
   | .completed used _ retention result =>
     if p.retry ≠ .retainedResult ∨ key ≠ used ∨ retention.toNat < s.now.toNat then
-      .error .gone
-    else .ok (r, .result (.retained result))
+      throw .gone
+    else return (r, .result (.retained result))
+
+def consume (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+    (a : AuthClaims f) (job : Job f) (retry : Option (Call f)) :
+    Except Error (Resource f p × ResourceReply f) :=
+  consumeScanning p api r s a job retry
+
+def completeScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+    (a : AuthClaims f) (g : Grant) (job : Job f) (retry : Option (Call f)) :
+    m (Resource f p × ResourceReply f) := do
+  Scan.visits fun _ => g.granted.operations.length
+  fromExcept (checkCompletion api a g job retry)
+  Scan.visits fun _ => r.revoked.rows.length
+  fromExcept (checkRevoked r s.now job.base)
+  consumeScanning p api r s a job retry
 
 def complete (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
     (a : AuthClaims f) (g : Grant) (job : Job f) (retry : Option (Call f)) :
-    Except Error (Resource f p × ResourceReply f) := do
-  checkCompletion api a g job retry
-  checkRevoked r s.now job.base
-  consume p api r s a job retry
+    Except Error (Resource f p × ResourceReply f) :=
+  completeScanning p api r s a g job retry
+
+def checkRequestedOperationsScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (ops : OperationSet) : m Unit := do
+  Scan.visits fun _ => p.limits.operations + 1
+  if ¬ setBound p ops then throw .capacity
+  let some reference := p.classReference | throw .invalidDocument
+  let some doc := api.loadDocument reference | throw .invalidDocument
+  fromExcept (checkDocument api reference doc)
+  let .class source := doc.description | throw .invalidDocument
+  Scan.visits fun _ => p.limits.operations + 1
+  if ¬ setBound p source then throw .capacity
+  Scan.visits fun _ => 2 * narrowingVisitBound p.limits.operations
+  if !narrows ops source || !narrows source ops then throw .missingGrant
+
+def authorizeResourceScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+    (req : Request f) (requested : Option OperationSet) (scope : Option f.Scope)
+    (account : Option Name) : m (Resource f p × ResourceReply f) := do
+  if req.method ≠ .post ∨ req.target ≠ p.authorizationEndpoint then throw .invalidInput
+  let token ← fromExcept (jwtKey req)
+  let .person person ← validateResourceCredentialScanning p api r s.now req token
+    | throw .personTokenRequired
+  if let some ops := requested then
+    checkRequestedOperationsScanning p api ops
+  if scope.isNone ∧ p.classReference.isNone then throw .invalidInput
+  let r ← rememberSubjectScanning r person.bound.identity
+  return (r, .challenge (makeChallenge p api s (.person person) p.classReference scope account) none)
 
 def authorizeResource (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
     (req : Request f) (requested : Option OperationSet) (scope : Option f.Scope)
-    (account : Option Name) : Except Error (Resource f p × ResourceReply f) := do
-  if req.method ≠ .post ∨ req.target ≠ p.authorizationEndpoint then throw .invalidInput
-  let token ← jwtKey req
-  let .person person ← validateResourceCredential p api r s.now req token
-    | throw .personTokenRequired
-  if let some ops := requested then
-    if ¬ setBound p ops then throw .capacity
-    let some reference := p.classReference | throw .invalidDocument
-    let some doc := api.loadDocument reference | throw .invalidDocument
-    checkDocument api reference doc
-    let .class source := doc.description | throw .invalidDocument
-    if ¬ setBound p source then throw .capacity
-    if !narrows ops source || !narrows source ops then throw .missingGrant
-  if scope.isNone ∧ p.classReference.isNone then throw .invalidInput
-  let r ← rememberSubject r person.bound.identity
-  return (r, .challenge (makeChallenge p api s (.person person) p.classReference scope account) none)
+    (account : Option Name) : Except Error (Resource f p × ResourceReply f) :=
+  authorizeResourceScanning p api r s req requested scope account
 
-def resourceAction (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
-    (req : Request f) : Except Error (Resource f p × ResourceReply f) := do
+def resourceActionScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+    (req : Request f) : m (Resource f p × ResourceReply f) := do
   if req.target.authority ≠ p.resource then throw .invalidInput
   match req.body with
   | .revoke notice =>
-    let updated ← receiveRevocation p api r s req notice
+    let updated ← receiveRevocationScanning p api r s req notice
     return (updated, .revoked)
   | .fetch uri =>
     if req.method ≠ .get ∨ req.target.path ≠ uri ∨ req.rawBody.isSome then throw .invalidInput
-    let issuer ← checkServer p api s.now req .person .optional
+    Scan.visits fun _ => httpRequestVisitBound p.limits.components
+    let issuer ← fromExcept (checkServer p api s.now req .person .optional)
     if issuer ≠ p.personServer then throw .unsupportedIssuer
+    Scan.visits fun _ => r.jobs.rows.length
     if let some job := r.jobs.find (fun row => row.document.reference.uri == uri) then
       return (r, .document job.document.toDocument)
     let some reference := p.classReference | throw .gone
     if reference.uri ≠ uri then throw .gone
     let some doc := api.loadDocument reference | throw .gone
-    checkDocument api reference doc
+    fromExcept (checkDocument api reference doc)
     return (r, .document doc)
   | .authorize scope account =>
-    authorizeResource p api r s req none scope account
+    authorizeResourceScanning p api r s req none scope account
   | .authorizeOperations ops scope account =>
-    authorizeResource p api r s req (some ops) scope account
+    authorizeResourceScanning p api r s req (some ops) scope account
   | .invoke call =>
-    let token ← jwtKey req
-    let presented ← validateResourceCredential p api r s.now req token
+    let token ← fromExcept (jwtKey req)
+    let presented ← validateResourceCredentialScanning p api r s.now req token
     let .auth a := presented | do
       let some reference := p.classReference | throw .missingGrant
-      let r ← rememberSubject r presented.bound.identity
+      let r ← rememberSubjectScanning r presented.bound.identity
       return (r, .challenge (makeChallenge p api s presented (some reference) none none) none)
-    let r ← rememberSubject r a.bound.identity
+    let r ← rememberSubjectScanning r a.bound.identity
     if !acceptScope api a.scope call.operation then throw .missingGrant
     match a.grant with
     | none =>
       if a.scope.isNone ∨ p.classReference.isSome then throw .missingGrant
       return (r, .result (.executed (api.execute call)))
     | some g =>
+      Scan.visits fun _ => 2 * (p.limits.operations + 1)
       if ¬ grantBound p g then throw .capacity
       if p.classReference = some g.reference then
+        Scan.visits fun _ => p.limits.operations
         if approvedOperation g call.operation then return (r, .result (.executed (api.execute call)))
+        Scan.visits fun _ => p.limits.operations
         if ¬ perCallOperation g call.operation then throw .missingGrant
-        addProposal p api r s a call (api.chooseDelivery call)
+        addProposalScanning p api r s a call (api.chooseDelivery call)
       else
+        Scan.visits fun _ => r.jobs.rows.length
         let some job := r.jobs.find fun row => row.document.reference.digest == g.reference.digest
           | throw .gone
         if job.delivery ≠ .retry401 then throw .gone
-        complete p api r s a g job (some call)
+        completeScanning p api r s a g job (some call)
   | .resourcePoll pending =>
     if req.method ≠ .get ∨ req.rawBody.isSome ∨ req.target.path ≠ pending then throw .invalidInput
-    let token ← jwtKey req
-    let .auth a ← validateResourceCredential p api r s.now req token | throw .missingGrant
-    let r ← rememberSubject r a.bound.identity
+    let token ← fromExcept (jwtKey req)
+    let .auth a ← validateResourceCredentialScanning p api r s.now req token | throw .missingGrant
+    let r ← rememberSubjectScanning r a.bound.identity
     let some g := a.grant | throw .missingGrant
+    Scan.visits fun _ => 2 * (p.limits.operations + 1)
     if ¬ grantBound p g then throw .capacity
+    Scan.visits fun _ => r.jobs.rows.length
     let some job := r.jobs.find fun row => row.delivery == .hold202 && row.pending == pending
       | throw .gone
-    complete p api r s a g job none
+    completeScanning p api r s a g job none
   | _ => throw .invalidInput
+
+def resourceAction (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+    (req : Request f) : Except Error (Resource f p × ResourceReply f) :=
+  resourceActionScanning p api r s req
 
 def Resource.step (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
     (request : Request f) : Resource f p × ResourceReply f :=
@@ -360,14 +438,22 @@ def checkAgentCredential (p : Profile) (api : Interface f) (now : Time)
   validateHttp p api now req a.key [] bodyCoverage
   return a
 
-def validatePersonServerAgent (p : Profile) (api : Interface f) (ps : PersonServer f p)
-    (now : Time) (req : Request f) (bodyCoverage : BodyCoverage) : Except Error AgentClaims := do
-  let agent ← checkAgentCredential p api now req bodyCoverage
+def validatePersonServerAgentScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (ps : PersonServer f p)
+    (now : Time) (req : Request f) (bodyCoverage : BodyCoverage) : m AgentClaims := do
+  Scan.visits fun _ => httpRequestVisitBound p.limits.components
+  let agent ← fromExcept (checkAgentCredential p api now req bodyCoverage)
+  Scan.visits fun _ => ps.revoked.rows.length
   if isRevoked ps.revoked now agent.common.ref then throw .revokedJwt
   return agent
 
-def receivePersonServerRevocation (p : Profile) (api : Interface f) (ps : PersonServer f p)
-    (now : Time) (req : Request f) (notice : Revocation) : Except Error (PersonServer f p) := do
+def validatePersonServerAgent (p : Profile) (api : Interface f) (ps : PersonServer f p)
+    (now : Time) (req : Request f) (bodyCoverage : BodyCoverage) : Except Error AgentClaims :=
+  validatePersonServerAgentScanning p api ps now req bodyCoverage
+
+def receivePersonServerRevocationScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (ps : PersonServer f p)
+    (now : Time) (req : Request f) (notice : Revocation) : m (PersonServer f p) := do
   let some endpoint := p.personRevokeEndpoint | throw .invalidInput
   let some input := req.signature | throw .invalidSignature
   let .server _ metadata _ := input.key | throw .unsupportedScheme
@@ -375,8 +461,12 @@ def receivePersonServerRevocation (p : Profile) (api : Interface f) (ps : Person
     | .agent => pure p.agentProvider
     | .resource => pure p.resource
     | _ => throw .unsupportedIssuer
-  let revoked ← recordRevocation p api ps.revoked now req notice endpoint issuer metadata
+  let revoked ← recordRevocationScanning p api ps.revoked now req notice endpoint issuer metadata
   return { ps with revoked }
+
+def receivePersonServerRevocation (p : Profile) (api : Interface f) (ps : PersonServer f p)
+    (now : Time) (req : Request f) (notice : Revocation) : Except Error (PersonServer f p) :=
+  receivePersonServerRevocationScanning p api ps now req notice
 
 def presentedForIssue (p : Profile) (api : Interface f) (now : Time) (agent : AgentClaims)
     (envelope : Issue f) : Except Error (ResourceClaims f × Presented f) := do
@@ -397,22 +487,30 @@ def presentedForIssue (p : Profile) (api : Interface f) (now : Time) (agent : Ag
   if c.scope.isNone ∧ c.r3.isNone then throw .invalidResourceToken
   return (c, presented)
 
-def makeGrant (p : Profile) (api : Interface f) (reference : R3Ref)
-    (d : Document f) : Except Error Grant := do
-  checkDocument api reference d
+def makeGrantScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (reference : R3Ref) (d : Document f) : m Grant := do
+  fromExcept (checkDocument api reference d)
   match d.description with
   | .class source =>
+    Scan.visits fun _ => p.limits.operations + 1
     if ¬ setBound p source then throw .capacity
     let g := {api.classGrant source with reference}
+    Scan.visits fun _ => 2 * (p.limits.operations + 1)
     if ¬ grantBound p g then throw .capacity
+    Scan.visits fun _ => 2 * narrowingVisitBound p.limits.operations
     if !narrows g.granted source ||
         !(g.perCall.map (fun ops => narrows ops source)).getD true then throw .missingGrant
     return g
   | .proposal call =>
     let g : Grant := ⟨reference, ⟨call.operation.vocabulary, [call.operation.id]⟩, none⟩
+    Scan.visits fun _ => 1
     if ¬ grantBound p g then throw .capacity
     return g
   | .release .. => throw .invalidDocument
+
+def makeGrant (p : Profile) (api : Interface f) (reference : R3Ref)
+    (d : Document f) : Except Error Grant :=
+  makeGrantScanning p api reference d
 
 def grantExpiry (s : Stamp) (agent : AgentClaims) (presentedExpiry : Time) : Time :=
   min (expiresAt s.now 3600) (min agent.common.exp presentedExpiry)
@@ -432,13 +530,17 @@ def issueAuth (p : Profile) (api : Interface f) (s : Stamp) (agent : AgentClaims
     (⟨r, s.now, c.identity.ps, c.identity.sub, c.agentJkt, agent.sub⟩ : Audit)
   return .issued ⟨.auth claims, api.signedAuth claims⟩ (exp.toNat - s.now.toNat) audit
 
-def pollApproval (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
-    (req : Request f) (pending : Name) : Except Error (PersonServer f p × PersonReply f) := do
+def pollApprovalScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) (pending : Name) : m (PersonServer f p × PersonReply f) := do
   if req.method ≠ .get ∨ req.rawBody.isSome ∨ req.target.path ≠ pending then throw .invalidInput
-  let agent ← validatePersonServerAgent p api ps s.now req .optional
+  let agent ← validatePersonServerAgentScanning p api ps s.now req .optional
+  Scan.visits fun _ => ps.approvals.rows.length
   let some approval := ps.approvals.find (fun row => row.pending == pending) | throw .gone
   if approval.owner ≠ agent.key ∨ approval.ownerSubject ≠ agent.sub then throw .wrongKey
+  Scan.visits fun _ => ps.approvals.rows.length
   let remaining := {ps with approvals := ps.approvals.keep fun row => row.pending != pending}
+  Scan.visits fun _ => ps.revoked.rows.length
   if isRevoked ps.revoked s.now approval.challenge.common.ref then
     return (remaining, .failed .revokedResourceToken)
   let some decision := approval.status |
@@ -454,56 +556,81 @@ def pollApproval (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : 
     let some reference := challenge.r3 | throw .invalidResourceToken
     let op := approval.operation
     let grant : Grant := ⟨reference, ⟨op.vocabulary, [op.id]⟩, none⟩
-    return (remaining, ← issueAuth p api s agent challenge approval.presentedExpiry (some grant))
+    return (remaining, ← fromExcept
+      (issueAuth p api s agent challenge approval.presentedExpiry (some grant)))
 
-def issueContext (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+def pollApproval (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) (pending : Name) : Except Error (PersonServer f p × PersonReply f) :=
+  pollApprovalScanning p api ps s req pending
+
+def issueContextScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
     (req : Request f) (issue : Issue f) :
-    Except Error (AgentClaims × ResourceClaims f × Presented f) := do
+    m (AgentClaims × ResourceClaims f × Presented f) := do
   if req.method ≠ .post ∨ req.target ≠ p.authEndpoint ∨ req.rawBody.isNone then
     throw .invalidInput
-  let agent ← validatePersonServerAgent p api ps s.now req .mandatory
-  let (c, presented) ← presentedForIssue p api s.now agent issue
+  let agent ← validatePersonServerAgentScanning p api ps s.now req .mandatory
+  let (c, presented) ← fromExcept (presentedForIssue p api s.now agent issue)
+  Scan.visits fun _ => ps.revoked.rows.length
   if isRevoked ps.revoked s.now c.common.ref then throw .revokedResourceToken
   if c.loginHint ≠ issue.loginHint then throw .invalidResourceToken
   if let some scope := c.scope then
     if api.authorizeScope issue scope = .deny then throw .denied
   return (agent, c, presented)
 
-def personIssue (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
-    (req : Request f) (issue : Issue f) : Except Error (PersonServer f p × PersonReply f) := do
-  let (agent, c, presented) ← issueContext p api ps s req issue
+def issueContext (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) (issue : Issue f) :
+    Except Error (AgentClaims × ResourceClaims f × Presented f) :=
+  issueContextScanning p api ps s req issue
+
+def personIssueScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) (issue : Issue f) : m (PersonServer f p × PersonReply f) := do
+  let (agent, c, presented) ← issueContextScanning p api ps s req issue
   let originalExpiry := presented.common.exp
-  let some reference := c.r3 | return (ps, ← issueAuth p api s agent c originalExpiry none)
+  let some reference := c.r3 | return (ps, ← fromExcept (issueAuth p api s agent c originalExpiry none))
   let some doc := api.loadDocument reference | throw .invalidDocument
-  let grant ← makeGrant p api reference doc
+  let grant ← makeGrantScanning p api reference doc
   match doc.description with
   | .class _ =>
     if api.consent issue doc = .deny then throw .denied
-    return (ps, ← issueAuth p api s agent c originalExpiry (some grant))
+    return (ps, ← fromExcept (issueAuth p api s agent c originalExpiry (some grant)))
   | .proposal proposed =>
     if api.consent issue doc = .deny then throw .denied
     let .auth auth := presented | throw .invalidPresentedToken
     let some original := auth.grant | throw .invalidPresentedToken
+    Scan.visits fun _ => 2 * (p.limits.operations + 1) + p.limits.operations
     if ¬ grantBound p original ∨ ¬ perCallOperation original proposed.operation ∨
         !acceptScope api auth.scope proposed.operation then throw .invalidPresentedToken
+    Scan.visits fun _ => ps.approvals.rows.length
     if (ps.approvals.find (fun row => row.pending == s.pending)).isSome then throw .capacity
     let deadline := expiresAt s.now p.limits.pendingTTL
-    let approvals ← ps.approvals.add
+    Scan.visits fun _ => ps.approvals.rows.length
+    let approvals ← fromExcept (ps.approvals.add
       ⟨c, originalExpiry, ⟨doc.reference, doc.bytes, proposed⟩, agent.key, agent.sub, s.pending,
-        deadline, none⟩
+        deadline, none⟩)
     return ({ps with approvals}, .pending ⟨p.personServer, s.pending, p.limits.retryAfter⟩)
   | .release .. => throw .invalidDocument
 
-def personAction (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
-    (req : Request f) : Except Error (PersonServer f p × PersonReply f) := do
+def personIssue (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) (issue : Issue f) : Except Error (PersonServer f p × PersonReply f) :=
+  personIssueScanning p api ps s req issue
+
+def personActionScanning [Monad m] [MonadExceptOf Error m] [Scan m]
+    (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) : m (PersonServer f p × PersonReply f) := do
   if req.target.authority ≠ p.personServer then throw .invalidInput
   match req.body with
   | .revoke notice =>
-    let updated ← receivePersonServerRevocation p api ps s.now req notice
+    let updated ← receivePersonServerRevocationScanning p api ps s.now req notice
     return (updated, .revoked)
-  | .issue issue => personIssue p api ps s req issue
-  | .personPoll pending => pollApproval p api ps s req pending
+  | .issue issue => personIssueScanning p api ps s req issue
+  | .personPoll pending => pollApprovalScanning p api ps s req pending
   | _ => throw .invalidInput
+
+def personAction (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) : Except Error (PersonServer f p × PersonReply f) :=
+  personActionScanning p api ps s req
 
 def PersonServer.step (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
     (request : Request f) : PersonServer f p × PersonReply f :=
@@ -522,5 +649,53 @@ def PersonServer.decide (ps : PersonServer f p) (now : Time) (pending : Name)
     else {live with approvals :=
       live.approvals.change (fun row => row.pending == pending) {a with status := some decision}}
   | none => live
+
+/-- The ordinary transition is the interpretation with erased scan charges. -/
+theorem credential_unmetered (p : Profile) (api : Interface f) (r : Resource f p)
+    (now : Time) (req : Request f) (token : Jwt f) :
+    validateResourceCredentialScanning p api r now req token =
+      validateResourceCredential p api r now req token := rfl
+
+theorem subject_unmetered (r : Resource f p) (identity : Identity) :
+    rememberSubjectScanning r identity = rememberSubject r identity := rfl
+
+theorem consume_unmetered (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+    (a : AuthClaims f) (job : Job f) (retry : Option (Call f)) :
+    consumeScanning p api r s a job retry = consume p api r s a job retry := rfl
+
+theorem complete_unmetered (p : Profile) (api : Interface f) (r : Resource f p) (s : Stamp)
+    (a : AuthClaims f) (g : Grant) (job : Job f) (retry : Option (Call f)) :
+    completeScanning p api r s a g job retry = complete p api r s a g job retry := rfl
+
+theorem agent_credential_unmetered (p : Profile) (api : Interface f) (ps : PersonServer f p)
+    (now : Time) (req : Request f) (bodyCoverage : BodyCoverage) :
+    validatePersonServerAgentScanning p api ps now req bodyCoverage =
+      validatePersonServerAgent p api ps now req bodyCoverage := rfl
+
+theorem revocation_unmetered (p : Profile) (api : Interface f) (rows : Table Revoked p.limits.entries)
+    (now : Time) (req : Request f) (notice : Revocation) (target : Target)
+    (issuer : Name) (metadata : Metadata) :
+    recordRevocationScanning p api rows now req notice target issuer metadata =
+      recordRevocation p api rows now req notice target issuer metadata := rfl
+
+theorem person_revocation_unmetered (p : Profile) (api : Interface f) (ps : PersonServer f p)
+    (now : Time) (req : Request f) (notice : Revocation) :
+    receivePersonServerRevocationScanning p api ps now req notice =
+      receivePersonServerRevocation p api ps now req notice := rfl
+
+theorem grant_unmetered (p : Profile) (api : Interface f) (reference : R3Ref) (d : Document f) :
+    makeGrantScanning p api reference d = makeGrant p api reference d := rfl
+
+theorem context_unmetered (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) (issue : Issue f) :
+    issueContextScanning p api ps s req issue = issueContext p api ps s req issue := rfl
+
+theorem issue_unmetered (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) (issue : Issue f) :
+    personIssueScanning p api ps s req issue = personIssue p api ps s req issue := rfl
+
+theorem poll_unmetered (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) (pending : Name) :
+    pollApprovalScanning p api ps s req pending = pollApproval p api ps s req pending := rfl
 
 end AAuth

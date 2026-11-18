@@ -16,7 +16,7 @@ def Approval.Loaded (api : Interface f) (approval : Approval f) : Prop :=
 theorem make_grant_checks_document (p : Profile) (api : Interface f) (ref : R3Ref)
     (doc : Document f) (grant : Grant) (valid : makeGrant p api ref doc = .ok grant) :
     doc.reference = ref ∧ api.validDocument doc := by
-  simp only [makeGrant, bind, Except.bind] at valid
+  simp only [makeGrant, makeGrantScanning, unmetered_except, bind, Except.bind] at valid
   have checked : checkDocument api ref doc = .ok () := by
     cases h : checkDocument api ref doc with
     | error reason => simp [h] at valid
@@ -39,7 +39,8 @@ private theorem person_issue_approval_effect (p : Profile) (api : Interface f)
     (after.approvals.rows = live.approvals.rows ∧ ∀ poll, reply ≠ .pending poll) ∨
     (∃ approval poll, reply = .pending poll ∧ after.approvals.rows = approval :: live.approvals.rows ∧
       approval.pending = poll.location ∧ approval.status = none ∧ approval.Loaded api) := by
-  simp only [personIssue, bind, Except.bind] at accepted
+  simp only [personIssue, personIssueScanning, unmetered_visits, unmetered_except,
+    context_unmetered, grant_unmetered, bind, Except.bind] at accepted
   cases context : issueContext p api live s req issue with
   | error reason => simp [context] at accepted
   | ok values =>
@@ -130,7 +131,7 @@ theorem person_issue_stores_loaded_proposal (p : Profile) (api : Interface f)
     cases action : personAction p api live s req with
     | error reason => simp [action] at pending
     | ok result => exact congrArg Except.ok (by simpa only [action] using pending)
-  simp only [personAction, body] at accepted
+  simp only [personAction, personActionScanning, issue_unmetered, body] at accepted
   split at accepted
   · contradiction
   cases person_issue_approval_effect p api live after s req issue (.pending poll) accepted with
@@ -175,7 +176,8 @@ private theorem poll_keeps_approval_rows (p : Profile) (api : Interface f)
     intro row present
     rw [rows] at present
     exact (List.mem_filter.mp present).1
-  simp only [pollApproval, bind, Except.bind] at accepted
+  simp only [pollApproval, pollApprovalScanning, unmetered_visits, unmetered_except,
+    agent_credential_unmetered, bind, Except.bind] at accepted
   split at accepted
   · contradiction
   cases authenticated : validatePersonServerAgent p api before s.now req .optional with
@@ -224,7 +226,8 @@ private theorem revocation_keeps_approval_rows (p : Profile) (api : Interface f)
     (before after : PersonServer f p) (now : Time) (req : Request f) (notice : Revocation)
     (accepted : receivePersonServerRevocation p api before now req notice = .ok after) :
     after.approvals = before.approvals := by
-  simp only [receivePersonServerRevocation, bind, Except.bind] at accepted
+  simp only [receivePersonServerRevocation, receivePersonServerRevocationScanning,
+    revocation_unmetered, bind, Except.bind] at accepted
   cases endpoint : p.personRevokeEndpoint with
   | none => simp [endpoint, throw, throwThe, MonadExceptOf.throw] at accepted
   | some target =>
@@ -256,7 +259,8 @@ theorem person_step_keeps_loaded_proposals (p : Profile) (api : Interface f)
   | error reason => exact liveLoaded
   | ok transitioned =>
     obtain ⟨after, reply⟩ := transitioned
-    simp only [personAction] at action
+    simp only [personAction, personActionScanning, poll_unmetered, issue_unmetered,
+    person_revocation_unmetered] at action
     split at action
     · contradiction
     cases body : req.body <;> simp only [body, bind, Except.bind] at action
