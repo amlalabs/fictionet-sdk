@@ -1793,6 +1793,40 @@ theorem example_receive_level : ReceiveLevelOk exampleRun := by
   simp at at_
 
 end Example
+
+/-! ## Setup evidence for HTTP/3 (RFC 9114 sections 3.1 to 3.3)
+
+The "Required QUIC fit" of the HTTP/3 lane asks the connection to supply,
+at establishment, the negotiated application protocol, the TLS version and
+the authenticated server. `setup_evidence` gathers them for every
+`Effect.established` of a run whose TLS meets `TlsContract`. -/
+
+/-- RFC 9001 sections 4.2, 4.4 and 8.1 with RFC 9114 section 3.1: when a run
+reports the handshake complete, the connection had the peer's transport
+parameters, TLS had negotiated an application protocol this endpoint offers
+or accepts, a ServerHello earlier in the run negotiated TLS 1.3 or later,
+and, at a client, TLS had received the server's certificate and
+CertificateVerify or accepted a pre-shared key. -/
+theorem setup_evidence (run : Run) (tls : TlsContract run) {n : Nat}
+    (established : Effect.established ∈ run.output n) :
+    (∃ q, (run.state n).parameters = some q) ∧
+    (∃ protocol alpn, run.event n = .complete true true protocol ∧ protocol = some alpn ∧
+      alpn ∈ (run.state 0).config.protocols) ∧
+    (∃ j sh v, j < n ∧ ServerHelloAt run j sh ∧ TlsNegotiates sh v ∧ Tls.Version.tls13 ≤ v) ∧
+    ((run.state 0).role = .client →
+      (∃ j k m cert, j < n ∧ TlsDelivered run .handshake j k m ∧
+          m.msgType = Tls.HsType.certificate ∧ Tls.certificateG.Parses m.body cert ∧
+          cert.certificateList ≠ [] ∧
+        ∃ j' k' m', j' < n ∧ TlsDelivered run .handshake j' k' m' ∧
+          m'.msgType = Tls.HsType.certificateVerify) ∨
+      ∃ j sh, j < n ∧ ServerHelloAt run j sh ∧ Tls.HasExt sh.exts Tls.ExtType.preSharedKey) := by
+  have open_ := run_output_open run established
+  obtain ⟨parameters, _, protocol, alpn, event, some_, offered⟩ :=
+    established_has_parameters (run_step run open_) established
+  refine ⟨parameters, ⟨protocol, alpn, event, some_, ?_⟩, tls.completeVersion n established,
+    fun client => tls.serverAuthenticated client n established⟩
+  rw [← run_config run n]
+  exact offered
 #print axioms run_send_stream
 #print axioms crypto_frames_carry_tls
 #print axioms run_receive_stream
@@ -1833,5 +1867,6 @@ end Example
 #print axioms example_no_compatibility
 #print axioms example_message
 #print axioms example_receive_level
+#print axioms setup_evidence
 
 end QuicConnSpec.TlsFit
