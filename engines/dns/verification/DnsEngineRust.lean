@@ -26,3 +26,5 @@ import DnsEngineRust.Step
 import DnsEngineRust.TickRuns
 import DnsEngineRust.Reduce
 import DnsEngineRust.View
+import DnsEngineRust.Closing
+import DnsEngineRust.ClosingRun
