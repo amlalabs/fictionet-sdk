@@ -51,7 +51,8 @@ def ApprovedPoll (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : 
     (∀ row ∈ after.approvals.rows, row.pending ≠ pending) ∧
     token.claims = .auth a ∧ token.jose = api.signedAuth a ∧
     IssuedClaimsAllowed p s agent approval.challenge approval.presentedExpiry
-      (some ⟨ref, ⟨approval.operation.vocabulary, [approval.operation.id]⟩, none⟩) a expiresIn audit
+      (some ⟨ref, ⟨approval.operation.vocabulary, [approval.operation.id]⟩, none⟩) a expiresIn audit ∧
+    approval.withdrawal = none
 
 theorem poll_approval_refines_issuance (p : Profile) (api : Interface f)
     (ps after : PersonServer f p) (s : Stamp) (req : Request f) (pending : Name)
@@ -76,6 +77,11 @@ theorem poll_approval_refines_issuance (p : Profile) (api : Interface f)
         · simp only [wrongOwner, ite_false] at issued
           obtain ⟨key, subject⟩ : approval.owner = agent.key ∧ approval.ownerSubject = agent.sub := by
             simpa using wrongOwner
+          have withdrawal : approval.withdrawal = none := by
+            cases h : approval.withdrawal with
+            | none => rfl
+            | some cause => simp [h, pure, Except.pure] at issued
+          simp only [withdrawal] at issued
           cases revoked : isRevoked ps.revoked s.now approval.challenge.common.ref with
           | true => simp [revoked, pure, Except.pure] at issued
           | false =>
@@ -102,7 +108,8 @@ theorem poll_approval_refines_issuance (p : Profile) (api : Interface f)
                       issue_auth_refines_claims p api s agent approval.challenge _ _ token expiresIn audit claim
                     refine ⟨agent, approval, ref, a, authenticated, List.mem_of_find?_eq_some found,
                       by simpa using List.find?_some found, key, subject, decided, referenced,
-                      revoked, by simpa [isLive, future] using challengeLive, ?_, claims, envelope, allowed⟩
+                      revoked, by simpa [isLive, future] using challengeLive, ?_, claims, envelope, allowed,
+                      withdrawal⟩
                     intro row retained
                     simpa using (List.mem_filter.mp retained).2
 
@@ -138,16 +145,9 @@ theorem authorized_claims_are_presented (p : Profile) (api : Interface f) (r : R
   | ok presented =>
     have same : presented = .auth issued := by
       simp only [validatePresented, claims, bind, Except.bind] at accepted
-      cases jwtCheck : validateJwt api now .auth .person token with
-      | error error => simp [jwtCheck] at accepted
-      | ok checkedJwt =>
-        cases binding : validateBinding api p.resource issued.bound.key issued.bound with
-        | error error => simp [binding, jwtCheck] at accepted
-        | ok bound =>
-          simp only [jwtCheck, binding] at accepted
-          split at accepted
-          · contradiction
-          · simpa [pure, Except.pure] using accepted.symm
+      cases checked : validateBoundJwt api now p.resource issued.bound.key .auth token issued.bound
+      · simp [checked] at accepted
+      · simpa [checked, pure, Except.pure] using accepted.symm
     subst presented
     simp only [accepted, Presented.common, Presented.bound] at verified
     by_cases issuer : issued.bound.identity.ps ≠ p.personServer
@@ -174,7 +174,7 @@ theorem approval_binds_completed_call (p : Profile) (api : Interface f)
       approval.challenge.r3 = some job.document.reference ∧ approval.operation = job.call.operation ∧
       a.common.exp ≤ approval.presentedExpiry ∧
       ∀ actual ∈ retry, api.sameParameters actual job.document.call := by
-  obtain ⟨agent, approval, ref, issued, _, present, _, _, _, approved, reference, _, _, _, claims, _, bound⟩ := issued
+  obtain ⟨agent, approval, ref, issued, _, present, _, _, _, approved, reference, _, _, _, claims, _, bound, _⟩ := issued
   have same := authorized_claims_are_presented p api resource now request token issued a claims accepted
   subst a
   obtain ⟨_, _, _, _, _, _, allowedGrant, _, _, _, expiry, _, _⟩ := bound
