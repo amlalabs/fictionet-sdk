@@ -1,0 +1,19 @@
+[package]
+name = "fictionet-proto-httpsig"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "HTTP Structured Fields and HTTP Message Signature bases."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "deny"
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+
+[[bench]]
+name = "structured"
+harness = false
