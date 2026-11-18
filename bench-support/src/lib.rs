@@ -383,7 +383,7 @@ mod allocations {
     use std::cell::Cell;
 
     thread_local! {
-        /// The allocations this thread has made, growing reallocations
+        /// The allocations this thread has made, reallocations
         /// included. A const-initialized cell needs no allocation itself.
         static MADE: Cell<u64> = const { Cell::new(0) };
     }
@@ -436,9 +436,8 @@ mod allocations {
         }
 
         unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-            if new_size > layout.size() {
-                tally();
-            }
+            // Growing or shrinking, a reallocation may move the storage.
+            tally();
             // SAFETY: the caller's contract for `realloc` is passed on.
             unsafe { System.realloc(ptr, layout, new_size) }
         }
@@ -459,6 +458,15 @@ mod tests {
             black_box(bytes);
         });
         assert_eq!(made, 2, "one allocation, then one growing reallocation");
+    }
+
+    #[test]
+    fn counts_shrinking_reallocations() {
+        let mut bytes = Vec::<u8>::with_capacity(64);
+        bytes.push(1);
+        let made = during(|| bytes.shrink_to_fit());
+        assert_eq!(made, 1, "one shrinking reallocation");
+        assert_eq!(bytes.capacity(), 1);
     }
 
     #[test]
