@@ -521,27 +521,29 @@ impl Streams {
     /// to a connection error; then the pass is skipped. Returns the content
     /// octets freed.
     pub(crate) fn sweep(&mut self, arena: &mut Arena, sweep: &Sweep) -> u64 {
-        if self.ending == 0 {
-            if !(sweep.transport_closed & sweep.failed) {
-                return 0;
-            }
-            if self.live == 0 {
-                return 0;
-            }
+        if self.settled(sweep) {
+            0
+        } else {
+            self.retire_all(arena, sweep)
         }
+    }
+
+    /// No stored record can be retirable: none is ending, and the
+    /// transport is not lost to a connection error or no record is live.
+    fn settled(&self, sweep: &Sweep) -> bool {
+        let lost = sweep.transport_closed & sweep.failed;
+        (self.ending == 0) & (!lost | (self.live == 0))
+    }
+
+    /// The sweep's pass: erases every retirable record in order.
+    fn retire_all(&mut self, arena: &mut Arena, sweep: &Sweep) -> u64 {
         let mut freed = 0;
         let mut kept = 0;
         let mut at = 0;
         while at < self.count {
             let slot = self.order[at];
             if self.retirable(slot, sweep) {
-                self.tally(slot, false);
-                let mut content = self.content[slot];
-                freed += content.len() as u64;
-                arena.clear(&mut content);
-                self.content[slot] = content;
-                self.free[self.free_count] = slot;
-                self.free_count += 1;
+                freed += self.retire(arena, slot);
             } else {
                 self.order[kept] = slot;
                 kept += 1;
@@ -549,6 +551,20 @@ impl Streams {
             at += 1;
         }
         self.count = kept;
+        freed
+    }
+
+    /// Erases the record in `slot`, already out of the order: it leaves
+    /// the counts, its content returns to the arena and the slot to the
+    /// free list. Returns the content octets freed.
+    fn retire(&mut self, arena: &mut Arena, slot: usize) -> u64 {
+        self.tally(slot, false);
+        let mut content = self.content[slot];
+        let freed = content.len() as u64;
+        arena.clear(&mut content);
+        self.content[slot] = content;
+        self.free[self.free_count] = slot;
+        self.free_count += 1;
         freed
     }
 

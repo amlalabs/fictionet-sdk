@@ -20,6 +20,7 @@ package http2Spec where
 @[default_target] lean_lib FictionetEngineHttp2
 -- The translated engine against the spec: the relation, the table and the steps.
 @[default_target] lean_lib Http2EngineView
+@[default_target] lean_lib Http2EngineArena
 @[default_target] lean_lib Http2EngineTable
 @[default_target] lean_lib Http2EngineSweep
 @[default_target] lean_lib Http2EngineSteps

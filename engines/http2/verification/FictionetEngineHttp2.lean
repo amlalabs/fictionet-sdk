@@ -87,8 +87,9 @@ public import FictionetEngineHttp2.Groups.streams_Streams_record
 public import FictionetEngineHttp2.Groups.streams_Phase_ended
 public import FictionetEngineHttp2.Groups.streams_State_same_as_closed
 public import FictionetEngineHttp2.Groups.Http2_tunnel_connected
-public import FictionetEngineHttp2.Groups.octets_Octets_impl_len
 public import FictionetEngineHttp2.Groups.octets_Octets_chunks
+public import FictionetEngineHttp2.Groups.octets_Octets_impl_len
+public import FictionetEngineHttp2.Groups.streams_Streams_settled
 public import FictionetEngineHttp2.Groups.Http2_event
 public import FictionetEngineHttp2.Groups.octets_ByteRing_run
 public import FictionetEngineHttp2.Groups.Http2_notice_field
