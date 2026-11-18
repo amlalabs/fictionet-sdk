@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetEngineTcp.Groups.control_LIMIT
-public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.Tcp_free
@@ -38,13 +37,11 @@ def Tcp.wake_at
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
   Result (Option fictionet_core.Time)
   := do
-  let b ← control.Tcb.spent self.tcb
-  let b1 ←
+  let b ←
     Tcp.work_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst self
-  if b || (¬ b1)
-  then ok none
-  else
+  if b
+  then
     if self.owed
     then ok (some 0#u64)
     else
@@ -62,5 +59,6 @@ def Tcp.wake_at
           if deadline < i
           then ok (some deadline)
           else ok none
+  else ok none
 
 end fictionet_engine_tcp

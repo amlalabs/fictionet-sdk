@@ -220,13 +220,14 @@ def StepWith {X : Type} (k : Reserve) (room : Shell → Prop) (T : Engine → X 
     let ran := ticked = true ∨ xs ≠ [] ∨ (s.owed = true ∧ e₂.WorkRoom k)
     (ran → did = true ∧ Settle k mid s') ∧ (¬ ran → did = false ∧ s' = mid)
 
-/-- The machine's wake, as the Rust `wake_at` answers it: none when spent
-or without room for its own work; now when a settle is owed or a deadline
+/-- The machine's wake, as the Rust `wake_at` answers it: none without
+room for its own work (which includes a spent machine); now when a settle
+is owed or a deadline
 is at or before the clock; the deadline when it is inside the domain;
 none for a deadline that never comes. -/
 noncomputable def wake (k : Reserve) (s : Shell) : Option U64 := by
   classical
-  exact if s.engine.Spent ∨ ¬ s.engine.WorkRoom k then none
+  exact if ¬ s.engine.WorkRoom k then none
     else if s.owed = true then some 0#u64
     else match nextDeadline s.engine.tcb with
       | none => none
@@ -283,17 +284,54 @@ def downOut : Outlet Shell IpOutput where
     | nil => simp
     | cons y ys => simp at h
 
+/-- The socket pair a request for IP names. -/
+def IpOutput.pairOf : IpOutput → SocketPair
+  | .send p => p.pair
+  | .negativeAdvice pair => pair
+  | .discoverPath pair => pair
+  | .pathAck pair _ => pair
+
+/-- What the machine promises of each request it gives IP: it names the
+connection's socket pair, and a send forbids fragmentation (RFC 9293
+section 3.9.2, RFC 7323 section 5.7, RFC 1191 section 3; the spec's
+`enqueue` sets both). -/
+def IpOutput.Promised (pair : SocketPair) (o : IpOutput) : Prop :=
+  o.pairOf = pair ∧ ∀ p, o = .send p → p.dontFragment = true
+
+/-- What the machine promises of each result it gives the application: a
+range of received text is nonempty, at most the delivery limit, and owns
+exactly its octets (RFC 9293 section 3.9.1.3, the shared byte-stream
+ownership limits; `Owned.delivered_range_bound` is the per-delivery form).
+Other results carry no octets. -/
+def Effect.Promised (limit : UInt64) : Effect → Prop
+  | .data span => 0 < span.bytes.length ∧ span.bytes.length ≤ limit.toNat ∧
+      span.backing = span.bytes.length
+  | _ => True
+
 /-- The TCP machine. `start` is the configured engine a run begins from.
-Every step records what it took in the ghost trace. -/
+Every step records what it took in the ghost trace.
+
+`GuaranteesDown`: every request given to IP names the connection's pair
+and, for a send, forbids fragmentation. `GuaranteesUp`: every range of
+text given to the application fits the delivery limit it was configured
+with. The stronger byte-stream promise (the text given up is the peer's
+stream in order) needs the receive-stream invariant and is not stated
+here yet; see HANDOFF.md. -/
 noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     Machines.Spec Shell Below Effect Command IpOutput where
   init s := s = start ∧ (∃ cfg recovery, s.engine.tcb = initial cfg recovery) ∧
-    ValidConfig s.engine.tcb ∧ Allowed s.engine.tcb s.choice ∧ s.engine.Sized k ∧
+    ValidConfig s.engine.tcb ∧ Allowed s.engine.tcb s.choice ∧
+    s.choice.reopenTimeWait = false ∧ s.engine.Sized k ∧
     s.engine.ipQueue = [] ∧ s.engine.userQueue = [] ∧ s.engine.previousTimeWait = none ∧
     s.owed = false ∧ s.trace = ⟨[], [], [], []⟩
   Inv s := s.engine.Wf ∧ s.engine.Fits ∧ s.engine.Sized k ∧ Allowed s.engine.tcb s.choice ∧
+    s.choice.reopenTimeWait = false ∧
     s.engine.previousTimeWait = none ∧ s.engine.tcb.batchPending = false ∧
-    s.engine.tcb.deferredSegments = [] ∧ s.engine.tcb.now < horizon
+    s.engine.tcb.deferredSegments = [] ∧ s.engine.tcb.now < horizon ∧
+    s.engine.pair = start.engine.pair ∧
+    s.engine.tcb.deliveryLimit = start.engine.tcb.deliveryLimit ∧
+    (∀ o ∈ s.engine.ipQueue ++ s.trace.down, o.Promised start.engine.pair) ∧
+    (∀ u ∈ s.engine.userQueue ++ s.trace.up, u.Promised start.engine.tcb.deliveryLimit)
   takeBelow s now xs did s' :=
     ∃ s₁, StepWith k (fun s => ¬ s.engine.Spent ∧ s.engine.Room k) (TakeBelow src s.choice)
       s now xs did s₁ ∧ s' = { s₁ with trace := { s.trace with below := s.trace.below ++ xs } }
@@ -310,7 +348,7 @@ noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
   trace s := s.trace
   AssumesBelow _ := True
   AssumesAbove _ := True
-  GuaranteesUp _ := True
-  GuaranteesDown _ := True
+  GuaranteesUp us := ∀ u ∈ us, u.Promised start.engine.tcb.deliveryLimit
+  GuaranteesDown ds := ∀ d ∈ ds, d.Promised start.engine.pair
 
 end TcpSpec

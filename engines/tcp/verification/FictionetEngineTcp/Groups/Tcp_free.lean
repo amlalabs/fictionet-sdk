@@ -58,7 +58,7 @@ def Tcp.work_room
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
   Result Bool
   := do
-  let b ← control.Tcb.work_spent self.tcb
+  let b ← control.Tcb.spent self.tcb
   let b1 ←
     Tcp.free coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst self IP_WORK USER_WORK

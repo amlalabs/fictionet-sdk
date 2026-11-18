@@ -604,24 +604,18 @@ impl Tcb {
         self.now = max64(self.now, time);
     }
 
-    /// Whether a position or a counter has come close enough to `2^62`
-    /// that the connection takes no more input (`TcpSpec.Engine.Spent`).
-    /// The clock is not among them: it stops at `LAST`.
+    /// Whether a position or a counter has come within a `CYCLE` of
+    /// `HORIZON`, or `probe_interval` within a factor of two: the
+    /// connection then takes no more input and does no more work of its own
+    /// (`TcpSpec.Engine.Spent`). One limit for both, so a connection that
+    /// stops working also stops taking input and reports it.
+    ///
+    /// The margin is room for the step that crosses the limit: its polls,
+    /// its first input and its settle each move a position or counter by
+    /// less than a `CYCLE` and at most double `probe_interval`, and each
+    /// later one runs only while this is false. The clock is not here: it
+    /// stops at `LAST`.
     pub fn spent(&self) -> bool {
-        let near = HORIZON;
-        (self.snd_next >= near)
-            | (self.rcv_next >= near)
-            | (self.delivered >= near)
-            | (self.congestion.cwnd >= near)
-            | (self.congestion.duplicate_acks >= near)
-            | (self.probe_interval >= near)
-    }
-
-    /// Whether the engine's own work (polls, sends and deliveries) stops:
-    /// one margin before `spent`, so that its own work never spends the
-    /// connection. One poll, send or delivery moves a position or counter
-    /// by less than a `CYCLE`, and at most doubles `probe_interval`.
-    pub fn work_spent(&self) -> bool {
         let near = HORIZON - CYCLE;
         (self.snd_next >= near)
             | (self.rcv_next >= near)

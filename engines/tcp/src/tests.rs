@@ -1131,6 +1131,30 @@ fn a_saturated_deadline_never_comes() {
     assert!(!a.told(|n| matches!(n, Notice::Reset)));
 }
 
+/// One limit (Fable's check of round 7, finding 3): the engine stops its
+/// own work exactly where it stops taking input. Short of the limit a due
+/// timer wakes the engine; at the limit the engine takes no input and has
+/// no wake, so a neighbor sees a spent machine, never one that takes input
+/// while its timers wait for good.
+#[test]
+fn work_stops_where_input_stops() {
+    let near = control::HORIZON - control::CYCLE;
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(1_000, Command::SetUserTimeout(0));
+    a.drain_notices();
+    a.tcp.tcb.delivered = near - 1;
+    assert!(room_below(&a.tcp), "short of the limit input is taken");
+    assert_eq!(Wake::wake(&*a.tcp), Some(Time(0)), "the due timer wakes");
+    a.tcp.tcb.delivered = near;
+    assert!(a.tcp.tcb.spent());
+    assert!(!room_below(&a.tcp), "at the limit no input is taken");
+    assert_eq!(Wake::wake(&*a.tcp), None, "and no work of its own runs");
+    let answer = step_below(&mut a.tcp, 2_000, vec![Below::PathMtu(1400)]);
+    assert_eq!(answer, None, "the step does nothing");
+    a.drain_notices();
+    assert!(!a.told(|n| matches!(n, Notice::Reset)), "the timer stays");
+}
+
 /// The window's count of held runs is the number of runs a scan finds, and
 /// each run's last position finds the whole run.
 fn check_window(window: &receive::Window<65536, 1024>) {
