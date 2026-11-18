@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.Dns_enqueue
 public import FictionetEngineDns.Groups.table_KeyIs
-public import FictionetEngineDns.Groups.table_OnTcp
+public import FictionetEngineDns.Groups.Dns_enqueue
+public import FictionetEngineDns.Groups.lookup_lose
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

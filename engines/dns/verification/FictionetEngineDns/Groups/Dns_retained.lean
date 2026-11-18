@@ -6,8 +6,8 @@ public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.Output
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.slots_Slots_find_loop
-public import FictionetEngineDns.Groups.Dns_enqueue
+public import FictionetEngineDns.Groups.table_HandleIs
+public import FictionetEngineDns.Groups.lookup_begin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

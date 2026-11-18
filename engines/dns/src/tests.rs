@@ -401,14 +401,14 @@ fn two_sends() -> Engine {
 fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
     let mut engine = two_sends();
     engine.step(Input::Lookup(request(1, 100_000)));
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(engine.queued(), 0);
     assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].remaining, 2);
     engine.step(Input::Entropy {
         id: 77,
         port: 40000,
     });
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(engine.draw.is_none());
     let out = drain(&mut engine);
     let source = config().sources[0];
@@ -438,10 +438,10 @@ fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
         id: 78,
         port: 40001,
     });
-    engine.tick(10);
+    engine.step(Input::Tick { elapsed_ms: 10 });
     assert_eq!(engine.queued(), 0);
     // Due: the other server is next in the round.
-    engine.tick(7500);
+    engine.step(Input::Tick { elapsed_ms: 7500 });
     match drain(&mut engine).as_slice() {
         [Output::Query { route, id: 78, .. }] => match route {
             Route::Udp { remote, .. } => assert!(remote.same(&request(1, 0).servers[1])),
@@ -458,18 +458,18 @@ fn an_unusable_or_taken_draw_is_used_up_unsent() {
     // Port 5000 is excluded, port 80 is below 1024.
     for port in [5000, 80] {
         engine.step(Input::Entropy { id: 1, port });
-        engine.tick(0);
+        engine.step(Input::Tick { elapsed_ms: 0 });
         assert!(engine.draw.is_none());
         assert_eq!(engine.queued(), 0);
         assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].remaining, 2);
     }
     // A port another lookup has in flight is taken.
     engine.step(Input::Entropy { id: 1, port: 2000 });
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
     engine.step(Input::Lookup(request(2, 100_000)));
     engine.step(Input::Entropy { id: 2, port: 2000 });
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(engine.draw.is_none());
     assert_eq!(engine.queued(), 0);
 }
@@ -481,10 +481,10 @@ fn deadlines_and_used_up_work_finish_lookups() {
     engine.step(Input::Lookup(request(2, 1000)));
     engine.step(Input::Entropy { id: 5, port: 3000 });
     // Lookup 1 sends its one unit of work; lookup 2 waits for a draw.
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
     // Lookup 1 has no work left: the next tick finishes it.
-    engine.tick(200);
+    engine.step(Input::Tick { elapsed_ms: 200 });
     let out = drain(&mut engine);
     assert!(matches!(
         out.as_slice(),
@@ -493,7 +493,9 @@ fn deadlines_and_used_up_work_finish_lookups() {
             why: Failure::Exhausted
         }]
     ));
-    engine.tick(200_000);
+    engine.step(Input::Tick {
+        elapsed_ms: 200_000,
+    });
     let out = drain(&mut engine);
     assert!(matches!(
         out.as_slice(),
@@ -516,7 +518,7 @@ fn tcp_lookups_share_one_open_and_send_on_the_connection() {
     second.server_count = 1;
     engine.step(Input::Lookup(first));
     engine.step(Input::Lookup(second));
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     let out = drain(&mut engine);
     assert!(matches!(out.as_slice(), [Output::Connect { .. }]));
     assert_eq!(engine.opening(), 1);
@@ -533,7 +535,7 @@ fn tcp_lookups_share_one_open_and_send_on_the_connection() {
     }));
     assert_eq!(engine.opening(), 0);
     engine.step(Input::Entropy { id: 3, port: 0 });
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
         [Output::Query {
@@ -544,7 +546,7 @@ fn tcp_lookups_share_one_open_and_send_on_the_connection() {
     ));
     // Lookup 1 used its two units of work (the open and the send), so the
     // next tick finishes it, and then its connection is idle.
-    engine.tick(1);
+    engine.step(Input::Tick { elapsed_ms: 1 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
         [
@@ -574,13 +576,13 @@ fn idle_client_connections_close_on_the_next_tick() {
         client: true,
         activity: 0,
     }));
-    engine.tick(1);
+    engine.step(Input::Tick { elapsed_ms: 1 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
         [Output::Close { key: 5 }]
     ));
     // The server connection waits out its idle time.
-    engine.tick(5000);
+    engine.step(Input::Tick { elapsed_ms: 5000 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
         [Output::Close { key: 4 }]
@@ -596,12 +598,12 @@ fn a_drained_query_keeps_its_question_after_its_slot_is_reused() {
     engine.step(Input::Lookup(request(1, 100)));
     let slot = engine.lookups.slot(0);
     engine.step(Input::Entropy { id: 7, port: 40000 });
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     let held = match drain(&mut engine).as_slice() {
         [query @ Output::Query { .. }] => *query,
         _ => panic!("one query"),
     };
-    engine.tick(100);
+    engine.step(Input::Tick { elapsed_ms: 100 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
         [Output::Failed {
@@ -615,7 +617,7 @@ fn a_drained_query_keeps_its_question_after_its_slot_is_reused() {
     engine.step(Input::Lookup(other));
     assert_eq!(engine.lookups.slot(0), slot);
     engine.step(Input::Entropy { id: 8, port: 40001 });
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     match drain(&mut engine).as_slice() {
         [Output::Query { question, .. }] => {
             assert_eq!(question.name.bytes(), other.question.name.bytes());
@@ -679,7 +681,7 @@ fn a_udp_query_goes_from_a_source_of_the_servers_family() {
         let mut engine = two_sources(first, second);
         engine.step(Input::Lookup(request6(1, false)));
         engine.step(Input::Entropy { id: 9, port: 40000 });
-        engine.tick(0);
+        engine.step(Input::Tick { elapsed_ms: 0 });
         match drain(&mut engine).as_slice() {
             [
                 Output::Query {
@@ -707,7 +709,7 @@ fn a_tcp_open_goes_from_a_source_of_the_servers_family() {
     ] {
         let mut engine = two_sources(first, second);
         engine.step(Input::Lookup(request6(1, true)));
-        engine.tick(0);
+        engine.step(Input::Tick { elapsed_ms: 0 });
         match drain(&mut engine).as_slice() {
             [Output::Connect { local, remote }] => {
                 assert!(local.same(&endpoint6(1, 50000)));
@@ -730,7 +732,7 @@ fn no_source_of_the_servers_family_exhausts_the_lookup() {
             if draw {
                 engine.step(Input::Entropy { id: 9, port: 40000 });
             }
-            engine.tick(0);
+            engine.step(Input::Tick { elapsed_ms: 0 });
             assert!(matches!(
                 drain(&mut engine).as_slice(),
                 [Output::Failed {
@@ -742,4 +744,28 @@ fn no_source_of_the_servers_family_exhausts_the_lookup() {
             assert_eq!(engine.retained(), 0);
         }
     }
+}
+
+#[test]
+fn a_tick_past_the_clock_limit_is_refused_and_changes_nothing() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Tick { elapsed_ms: 10 });
+    assert_eq!(engine.now(), 10);
+    let queued = engine.queued();
+    assert!(
+        engine
+            .step(Input::Tick {
+                elapsed_ms: CLOCK_LIMIT - 10
+            })
+            .is_none()
+    );
+    assert_eq!(engine.now(), 10);
+    assert_eq!(engine.lookups(), 1);
+    assert_eq!(engine.queued(), queued);
+    engine.step(Input::Tick {
+        elapsed_ms: CLOCK_LIMIT - 11,
+    });
+    assert_eq!(engine.now(), CLOCK_LIMIT - 1);
+    assert_eq!(engine.lookups(), 0);
 }

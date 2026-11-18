@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.lookup_sends
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,19 +33,5 @@ def lookup.removed
     let i ← pending.removed >>> server
     let i1 ← lift (i &&& 1#u64)
     ok (i1 = 1#u64)
-
-/-- [fictionet_engine_dns::lookup::eligible]:
-    Source: 'engines/dns/src/lookup.rs'
-    Visibility: public -/
-def lookup.eligible
-  {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)
-  (retry_limit : Std.U32) :
-  Result Bool
-  := do
-  let b ← lookup.removed pending server
-  if b
-  then ok false
-  else let i ← lookup.sends pending server pending.tcp
-       ok (i < retry_limit)
 
 end fictionet_engine_dns

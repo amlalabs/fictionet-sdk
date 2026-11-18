@@ -19,9 +19,8 @@ impl<
     const X: usize,
 > Dns<L, S, A, C, Q, P, X>
 {
-    /// `Transition.tick`. It becomes `Input::Tick` once its refinement
-    /// proof is done; until then only the tests call it.
-    #[allow(dead_code, reason = "Input::Tick waits for its refinement proof")]
+    /// `Transition.tick`, for an elapsed time that keeps the clock below
+    /// `CLOCK_LIMIT` (`Input::Tick` checks it).
     pub(crate) fn tick(&mut self, elapsed: u64) {
         self.advance(elapsed);
         self.service();

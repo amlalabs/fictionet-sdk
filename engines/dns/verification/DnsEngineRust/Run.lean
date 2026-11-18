@@ -1,4 +1,4 @@
-import DnsEngineRust.Refines
+import DnsEngineRust.Step
 
 /-! # A concrete run meets the refinement's hypotheses
 
@@ -68,7 +68,7 @@ theorem demo_run : ∃ (st0 st1 st2 : DemoEngine) (o : Output),
     emitView o = .result 7 (.failed .badRequest) := by
   obtain ⟨st0, hnew, _, h0⟩ := demo_start
   obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=
-    step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup noServers) trivial
+    step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup noServers) trivial trivial
   have hv := noServers_view
   -- The only transition the spec allows from the start on this lookup is
   -- `badLookup`: it has no server, no handle is in use, and there is room.
@@ -94,7 +94,7 @@ theorem demo_run : ∃ (st0 st1 st2 : DemoEngine) (o : Output),
     | none => rfl
     | some x => simp at hs1
   subst ho1
-  obtain ⟨o2, st2, s2, run2, t2, _, _⟩ := step_refines h1 r1 .Drain trivial
+  obtain ⟨o2, st2, s2, run2, t2, _, _⟩ := step_refines h1 r1 .Drain trivial trivial
   have key2 : ∀ s i o t, DnsEngine.Transition demoCfg s i o t → s = s1 → i = .drain →
       o = some (.result 7 (.failed .badRequest)) := by
     intro s i o t ht hs hi
@@ -211,20 +211,20 @@ theorem demo_admit : ∃ (st0 st1 st2 st3 : DemoEngine) (s1 s3 : DnsEngine.State
     s3.lookups = s1.lookups ∧ st3.lookups.count.val = 1 := by
   obtain ⟨st0, hnew, _, h0⟩ := demo_start
   obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=
-    step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup oneServer) trivial
+    step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup oneServer) trivial trivial
   obtain ⟨ho1, hs1⟩ := demo_begin_forced _ _ _ _ t1 rfl rfl
   have ho1' := output_none ho1
   subst ho1'
   have hl1 : s1.lookups = [fresh (lookupView oneServer) 0 1 512] := by
     rw [hs1]; rfl
   have hc1 : st1.lookups.count.val = 1 := by rw [h1.lookups_length, hl1]; rfl
-  obtain ⟨o2, st2, s2, run2, t2, h2, r2⟩ := step_refines h1 r1 (.Lookup oneServer) trivial
+  obtain ⟨o2, st2, s2, run2, t2, h2, r2⟩ := step_refines h1 r1 (.Lookup oneServer) trivial trivial
   obtain ⟨ho2, hs2⟩ := demo_duplicate_forced s1 ⟨_, by rw [hl1]; exact List.mem_singleton_self _, rfl⟩
     _ _ _ t2 rfl
   have ho2' := output_none ho2
   subst ho2' hs2
   have hc2 : st2.lookups.count.val = 1 := by rw [h2.lookups_length, hl1]; rfl
-  obtain ⟨o3, st3, s3, run3, t3, h3, _⟩ := step_refines h2 r2 (.Closed 5#u64) trivial
+  obtain ⟨o3, st3, s3, run3, t3, h3, _⟩ := step_refines h2 r2 (.Closed 5#u64) trivial trivial
   obtain ⟨ho3, hs3⟩ := closed_forced _ _ _ _ t3 rfl
   have ho3 := output_none ho3
   subst ho3

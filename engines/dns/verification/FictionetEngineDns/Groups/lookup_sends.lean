@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.lookup_round_place_loop
+public import FictionetEngineDns.Groups.lookup_removed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,5 +35,41 @@ def lookup.sends
     if tcp
     then Array.index_usize pending.tcp_sends server
     else Array.index_usize pending.udp_sends server
+
+/-- [fictionet_engine_dns::lookup::eligible]:
+    Source: 'engines/dns/src/lookup.rs'
+    Visibility: public -/
+def lookup.eligible
+  {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)
+  (retry_limit : Std.U32) :
+  Result Bool
+  := do
+  let b ← lookup.removed pending server
+  if b
+  then ok false
+  else let i ← lookup.sends pending server pending.tcp
+       ok (i < retry_limit)
+
+/-- [fictionet_engine_dns::lookup::is_next]:
+    Source: 'engines/dns/src/lookup.rs'
+    Visibility: public -/
+def lookup.is_next
+  {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)
+  (retry_limit : Std.U32) (all_in : Bool) :
+  Result Bool
+  := do
+  let b ← lookup.eligible pending server retry_limit
+  if b
+  then
+    match pending.preferred with
+    | none =>
+      if all_in
+      then ok true
+      else let b1 ← lookup.in_round pending server
+           ok (¬ b1)
+    | some preferred =>
+      let i ← lift (UScalar.cast .Usize preferred)
+      ok (i = server)
+  else ok false
 
 end fictionet_engine_dns
