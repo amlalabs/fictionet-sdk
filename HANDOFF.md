@@ -2,7 +2,8 @@
 
 ## Done
 
-- The continuation merged main at `e186a5e884` in `d9002ea1d6`, at `9be173b9e7` in `99784990dc`, at `0a52c6c621` in `43c994bc26`, and at `017a3e635c` in `0fdf098012`. It merged the TLS spec at `f0b30e3162` in `a5f47b1e70`, at `c2078668f1` in `b35e375398`, and at `fc2fde7bed` in `f284b944bb`.
+- The continuation merged main at `e186a5e884`, `9be173b9e7`, `0a52c6c621`, `017a3e635c` and `3b1fbe3413`. It merged the TLS spec at `f0b30e3162`, `c2078668f1`, `fc2fde7bed` and `dd957ffaed`. The last main and TLS spec merges are `dd914885cd` and `e76d6618a4`.
+- Continuation implementation commits are `94cfb21412` (compatibility CCS and record admission), `a41d9f4d53` (normal and early exporters), `7069bb72b8` (reassembly storage and retained ranges) and `3a88fffe79` (the full framing entry point and split-header witness).
 - TLS control now shares the live ticket session and FIFO with the transport. It retains the first ClientHello as owned octets, checks the role-specific Finished flag for outgoing compatibility CCS, and preserves a refused record owner across the client's 0.5-RTT window. The read-closed and erased cases discard the record without parsing.
 - The normal and early exporters use separate inline master secrets and hashes. Rust checks availability, label syntax, output length and queue capacity before calling the HKDF contract. The two hash calls and expansions are checked against the spec under primitive service laws. The Rust tests compare SHA-384 and SHA-256 results to the SDK's TLS exporter and exercise label and capacity boundaries.
 - Handshake reassembly retains only octets that arrived, reuses backing storage, and accepts the full 24-bit length range. Complete messages in one record stay in place. The first partial record with a complete header measures the header once and copies one contiguous range. Key-change alignment is checked by tag after decoding.
@@ -13,8 +14,8 @@
 - Added a bounded transport effect queue with authenticated read end, truncation, transport failure, FIFO drain, and output availability. The cold owner of live protocol state is generic and is dropped on fatal transport failure.
 - The session clock uses core `TimerTable` for resumption ticket deadlines. Tickets stay in stable slots, and one compaction of slot indices preserves the logical order after expiry. A tick with no due timer checks the heap head. `Wake` reads its next deadline.
 - Thirteen Rust tests, package formatting, docs, Aeneas generation and check, and `lake build --wfail` passed. The first run's unfiltered Clippy invocation reported existing `fictionet-core` warnings. `cargo clippy -p fictionet-engine-tls --all-targets --no-deps -- -D warnings` passed for the TLS crate.
-- `cargo xtask verify engine-tls` passed after each implementation step. Records `../engine-tls-target/verify-runs/1795004030332048203.json` and `../engine-tls-target/verify-runs/1795005202802385230.json` name this worktree. The package's axiom report is empty.
-- Cargo generated an entry in the workspace lockfile when adding the crate. The tracked workspace edit is limited to the allowed members line, so the generated lockfile entry is left out of the commit.
+- `cargo xtask verify engine-tls` passed after each implementation step and after merging the client retry spec. The gate records in `../engine-tls-target/verify-runs` name this worktree, including `1795010574347415832.json` for the merged spec. The package's axiom report is empty.
+- Cargo regenerates the crate's workspace lockfile entry during builds. The committed workspace edit is limited to the allowed members line.
 
 ## Proved over Aeneas output
 
@@ -55,6 +56,8 @@ The two terminal methods and drain are total on the stated relation. `ReadRep` d
 Witnesses `TlsRust.application_witness` and `TlsRust.overflow_witness` execute the translated raw decoder on a one-byte record and an oversized header. `TlsRust.TransportProofs.truncation_witness` uses the translated constructor, transport-end method and FIFO pop at the spec's supported client fixture and observes `TruncatedEnd`. `TlsRust.Sequence.last_nonce_witness` checks application refusal, control availability and exhaustion at the last nonce. `TlsRust.TicketProofs.deadline_witness` computes the first invalid millisecond of a concrete ticket. Complete translated client and server handshake runs remain open.
 
 ## Open, in order
+
+The implemented input theorems cover `TransportEnd`, `TransportFailure`, `ChangeCipherSpec`, `Exporter` and `EarlyExporter` over the stated transport and live-state projections. `Record` and `Tick` have partial proofs.
 
 1. Connect full endpoint state, transport and input dispatch. Implement the admitted `Record` path and prove it with the existing admission and framing lemmas. Relate the buffered fragment's epoch to the read traffic epoch before accepting a continuation. Implement and prove `Application`, `EarlyApplication`, `Close`, `Cancel` and `InternalFailure`. CCS and both exporter entry points have two-sided local proofs.
 2. Implement and prove `Send`, `SendFlight`, `AbortNegotiation` and `PrepareShare`. Prove `Tick` on live states by relating the stable ticket slots, expiry heap and logical order to the spec's filter. Supply the concrete live-state relation and checked crypto and codec contracts.
