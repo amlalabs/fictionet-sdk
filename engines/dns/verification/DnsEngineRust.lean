@@ -19,3 +19,4 @@ import DnsEngineRust.Send
 import DnsEngineRust.ServiceUdp
 import DnsEngineRust.Tcp
 import DnsEngineRust.ServiceTcp
+import DnsEngineRust.ServiceOne
