@@ -21,6 +21,50 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
+/-- [fictionet_engine_dhcp::HostContext]
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+structure HostContext where
+  ethernet : Bool
+  tcp_keepalive : Bool
+  router_discovery : Bool
+  multicast : Bool
+  keepalive_interval_seconds : Std.U32
+
+/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::HostContext}::clone]:
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+def HostContext.Insts.CoreCloneClone.clone
+  (self : HostContext) : Result HostContext := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::HostContext}]
+    Source: 'engines/dhcp/src/lib.rs' -/
+@[reducible]
+def HostContext.Insts.CoreCloneClone : core.clone.Clone HostContext := {
+  clone := HostContext.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::HostContext}]
+    Source: 'engines/dhcp/src/lib.rs' -/
+@[reducible]
+def HostContext.Insts.CoreMarkerCopy : core.marker.Copy HostContext := {
+  cloneInst := HostContext.Insts.CoreCloneClone
+}
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::HostContext}::STANDARD]
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def HostContext.STANDARD : HostContext :=
+  {
+    ethernet := true,
+    tcp_keepalive := true,
+    router_discovery := true,
+    multicast := true,
+    keepalive_interval_seconds := 7200#u32
+  }
+
 /-- [fictionet_engine_dhcp::ClientConfig]
     Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
@@ -35,7 +79,8 @@ structure ClientConfig where
   known_server : Option Std.U32
   maximum_size : Std.U16
   can_receive_unconfigured_unicast : Bool
-  fallback : alloc.vec.Vec Parameter
+  defaults : alloc.vec.Vec Parameter
+  host : HostContext
   recognized_vendors : alloc.vec.Vec (alloc.vec.Vec Std.U8)
   acceptable_servers : Option (alloc.vec.Vec Std.U32)
   required_offer_parameters : alloc.vec.Vec Std.U8

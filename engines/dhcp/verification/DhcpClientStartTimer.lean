@@ -160,7 +160,7 @@ theorem start_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
   obtain ⟨xs2, hq2, rfl⟩ := h2.queue
   have hph : s2.phase = s.phase := by rw [hs2v]; rfl
   have hrem : s2.remembered = s.remembered := by rw [hs2v]; rfl
-  have hfb : s2.config.fallback = s.config.fallback := by rw [hs2v]; rfl
+  have hfb : s2.fallback = s.fallback := by rw [hs2v]; rfl
   have hch : s2.chosen = s.chosen := by rw [hs2v]; rfl
   have hf2 : Frame msg c s s2 := by
     refine Frame.of_empty (by rw [hs2v]; rfl) ?_ (Or.inl hch)
@@ -198,7 +198,7 @@ theorem start_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
   rw [hstart]
   have vp : (view msg s xs).phase = phase s.phase := rfl
   have vr : (view msg s xs).remembered =
-      s.remembered.map (lease msg (s.config.fallback.val.map parameter)) := rfl
+      s.remembered.map (lease msg (s.fallback.val.map parameter)) := rfl
   have hra : rebootAddress s2 = rebootAddress s := by
     simp only [rebootAddress, hph, hrem]
   rw [hra]
@@ -212,7 +212,7 @@ theorem start_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
         ⟨h2.fixed, h2.rows, xs2, hq2, rfl⟩
       obtain ⟨s4, hs4, h4, ks4⟩ := emit_spec (inst := inst) (cl := cl) h3 hroom2
         (k := Kind.Reboot L.configuration.address)
-        (ks := .reboot (lease msg (s.config.fallback.val.map parameter) L).configuration.address)
+        (ks := .reboot (lease msg (s.fallback.val.map parameter) L).configuration.address)
         (lease_address msg _ L)
       obtain ⟨s5, hs5, h5, -, ks5⟩ := schedule_retry_spec (inst := inst) (cl := cl) he h4 hw2
       refine ⟨s5, ?_, by simpa [phase] using h5,

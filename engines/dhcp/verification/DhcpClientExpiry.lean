@@ -163,7 +163,7 @@ theorem fire_expiry (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
         | some l => exact ⟨l, rfl⟩
       obtain ⟨xs, hq, rfl⟩ := h.queue
       obtain ⟨L, hL, rfl⟩ : ∃ L, s.lease = some L ∧
-          l = lease msg (s.config.fallback.val.map parameter) L := by
+          l = lease msg (s.fallback.val.map parameter) L := by
         cases hsl : s.lease with
         | none => simp [view, hsl] at hl
         | some L => exact ⟨L, rfl, by simpa [view, hsl] using hl.symm⟩

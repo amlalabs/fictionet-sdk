@@ -47,13 +47,13 @@ theorem release_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (hL : s.lease = some L) :
     ∃ s', Client.release inst cl s = ok s' ∧
       Related msg c s' (DhcpEngineSpec.releaseClient c a
-        (lease msg (s.config.fallback.val.map parameter) L)) ∧
+        (lease msg (s.fallback.val.map parameter) L)) ∧
       s'.release_ahead.val = a.outputs.length + 1 ∧
       s'.offers = s.offers ∧ s'.chosen = s.chosen := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   have hlen : xs.length + 6 ≤ OUT.val := by
     simpa [view, h.fixed.config.outputCapacity, DhcpEngineSpec.ClientOutputRoom] using hroom
-  let fb := s.config.fallback.val.map parameter
+  let fb := s.fallback.val.map parameter
   have h0 : Related msg c { s with lease := none } { view msg s xs with lease := none } :=
     ⟨h.fixed, h.rows, xs, hq, by simp [view, offers]⟩
   obtain ⟨s1, hs1, h1, ks1⟩ := emit_spec (inst := inst) (cl := cl) h0
@@ -98,8 +98,8 @@ theorem release_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     exact hpush
   · have e1 : view msg s1 xs1 = DhcpEngineSpec.emitClient c { view msg s xs with lease := none }
         (.release (lease msg fb L)) := hv1.symm
-    have hfb : s1.config.fallback.val.map parameter = fb :=
-      h1.fixed.config.fallback.symm.trans h.fixed.config.fallback
+    have hfb : s1.fallback.val.map parameter = fb :=
+      h1.fixed.fallback.symm.trans h.fixed.fallback
     have hL2 : view msg { s2 with outputs := q }
         (xs1 ++ [Output.Notice (Notice.StopAddress L.configuration.address)]) =
         { view msg s1 xs1 with
@@ -123,11 +123,11 @@ theorem release_inv {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     {L : Lease B} (hL : s.lease = some L) :
     ∃ s', Client.release inst cl s = ok s' ∧
       Related msg c s' (DhcpEngineSpec.releaseClient c a
-        (lease msg (s.config.fallback.val.map parameter) L)) ∧
+        (lease msg (s.fallback.val.map parameter) L)) ∧
       Inv msg c s' (DhcpEngineSpec.releaseClient c a
-        (lease msg (s.config.fallback.val.map parameter) L)) := by
+        (lease msg (s.fallback.val.map parameter) L)) := by
   obtain ⟨s', hs', h', hk, hoff, hch⟩ := release_spec (inst := inst) (cl := cl) h hroom hL
-  refine ⟨s', hs', h', ⟨hi.within, hi.started, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨s', hs', h', ⟨hi.within, hi.started, ?_, ?_, ?_, ?_, candidatePhase_none rfl⟩⟩
   · have := hi.charge
     simp only [DhcpEngineSpec.ClientOutputBound.charge, DhcpEngineSpec.ClientOutputBound.reserved,
       DhcpEngineSpec.releaseClient, DhcpEngineSpec.emitClient, List.length_append,
@@ -138,9 +138,9 @@ theorem release_inv {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
   · exact fun o ho => hi.chosen o (hch ▸ ho)
   · simp only [DhcpEngineSpec.releaseClient, DhcpEngineSpec.emitClient]
     rw [hk, show a.outputs.length + 1 = (a.outputs ++ [DhcpEngineSpec.ClientOutput.send
-      ⟨DhcpEngineSpec.clientMessage c a (.release (lease msg (s.config.fallback.val.map parameter) L)),
+      ⟨DhcpEngineSpec.clientMessage c a (.release (lease msg (s.fallback.val.map parameter) L)),
         DhcpEngineSpec.clientDestination c a
-          (.release (lease msg (s.config.fallback.val.map parameter) L))⟩]).length by simp]
+          (.release (lease msg (s.fallback.val.map parameter) L))⟩]).length by simp]
     exact ReleaseAhead.release (by simp [releaseFor, DhcpEngineSpec.clientMessage])
       (by simp [releaseFor])
 
@@ -174,7 +174,7 @@ theorem command_release_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
       cases hL : s.lease with
       | none =>
         simp only [bind_ok]
-        refine ⟨_, _, rfl, Or.inr (Or.inr ⟨rfl, rfl, Or.inr ?_⟩)⟩
+        refine ⟨.Refused, s, rfl, Or.inr (Or.inr ⟨rfl, rfl, Or.inr ?_⟩)⟩
         intro o t hop
         have hal : a.lease = none := by obtain ⟨xs, -, rfl⟩ := h.queue; simp [view, hL]
         cases hop with
@@ -183,25 +183,25 @@ theorem command_release_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
       | some L =>
         obtain ⟨s1, hs1, h1, hi1⟩ := release_inv (inst := inst) (cl := cl) h hi hroom hL
         have hb : Budget 3 (DhcpEngineSpec.releaseClient c a
-            (lease msg (s.config.fallback.val.map parameter) L)) :=
+            (lease msg (s.fallback.val.map parameter) L)) :=
           budget_of_limit (by simpa [DhcpEngineSpec.releaseClient, DhcpEngineSpec.emitClient,
             hv.1] using hn) (by simpa [DhcpEngineSpec.releaseClient, DhcpEngineSpec.emitClient,
             hv.2.1] using hix) (by simpa [DhcpEngineSpec.releaseClient, DhcpEngineSpec.emitClient,
             hv.2.2] using ht)
         obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf hOUT h1 hi1 hb
         refine ⟨_, _, by simp [hs1, hs2], Or.inl ⟨rfl, a2, ?_, h2, hi2, settled_of_pump hp⟩⟩
-        have hal : a.lease = some (lease msg (s.config.fallback.val.map parameter) L) := by
+        have hal : a.lease = some (lease msg (s.fallback.val.map parameter) L) := by
           obtain ⟨xs, -, rfl⟩ := h.queue; simp [view, hL]
         exact .step (.release (hset.pump r) hal hroom) hp
     · simp only [hroom, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨_, _, rfl, Or.inr (Or.inl ⟨rfl, rfl, .step (.busy (hset.pump r) hroom)
+      exact ⟨.Busy, s, rfl, Or.inr (Or.inl ⟨rfl, rfl, .step (.busy (hset.pump r) hroom)
         (hset.pump r)⟩)⟩
   · have hf' : (decide (s.now.val ≤ limit) && decide (s.entropy_index.val ≤ limit) &&
         decide (s.tries.val ≤ limit)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
       omega
     simp only [hf', Bool.false_eq_true, ↓reduceIte]
-    refine ⟨_, _, rfl, Or.inr (Or.inr ⟨rfl, rfl, Or.inl ?_⟩)⟩
+    refine ⟨.Refused, s, rfl, Or.inr (Or.inr ⟨rfl, rfl, Or.inl ?_⟩)⟩
     rw [hv.1, hv.2.1, hv.2.2]
     omega
 

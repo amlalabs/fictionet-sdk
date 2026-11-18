@@ -50,7 +50,7 @@ fn config() -> ClientConfig {
         known_server: None,
         maximum_size: 1500,
         can_receive_unconfigured_unicast: false,
-        fallback: std::vec![
+        defaults: std::vec![
             Parameter {
                 code: 23,
                 value: Value::U8(64),
@@ -60,6 +60,7 @@ fn config() -> ClientConfig {
                 value: Value::U16(1500),
             },
         ],
+        host: HostContext::STANDARD,
         recognized_vendors: Vec::new(),
         acceptable_servers: None,
         required_offer_parameters: Vec::new(),
@@ -79,6 +80,58 @@ fn client() -> C {
         Some(c) => c,
         None => panic!("the test configuration is sound"),
     }
+}
+
+#[test]
+fn the_fallback_is_the_defaults_then_the_host_defaults_they_lack() {
+    let mut cfg = config();
+    // An explicit setting overrides the Host Requirements default (RFC 2131
+    // section 3.5): "be a router" (19) on.
+    cfg.defaults.push(Parameter {
+        code: 19,
+        value: Value::Flag(true),
+    });
+    let explicit: Vec<u8> = cfg.defaults.iter().map(|p| p.code).collect();
+    let Some(c) = C::new(cfg) else {
+        panic!("the configuration is sound")
+    };
+    let codes: Vec<u8> = c.fallback().iter().map(|p| p.code).collect();
+    assert!(codes.starts_with(&explicit));
+    assert!(c.config().defaults.is_empty());
+    for code in CATALOG {
+        let rows: Vec<&Parameter> = c.fallback().iter().filter(|p| p.code == code).collect();
+        assert_eq!(rows.len(), 1, "code {code}");
+    }
+    let router = c.fallback().iter().find(|p| p.code == 19);
+    assert!(matches!(
+        router,
+        Some(Parameter {
+            value: Value::Flag(true),
+            ..
+        })
+    ));
+    // Without router discovery, options 31 and 32 have no default.
+    let mut quiet = config();
+    quiet.host.router_discovery = false;
+    let Some(q) = C::new(quiet) else {
+        panic!("the configuration is sound")
+    };
+    assert!(q.fallback().iter().all(|p| (p.code != 31) & (p.code != 32)));
+}
+
+#[test]
+fn new_refuses_control_codes_and_short_keepalives() {
+    for code in [0, 50, 53, 61, 255] {
+        let mut cfg = config();
+        cfg.defaults.push(Parameter {
+            code,
+            value: Value::U8(1),
+        });
+        assert!(C::new(cfg).is_none(), "code {code}");
+    }
+    let mut cfg = config();
+    cfg.host.keepalive_interval_seconds = 7199;
+    assert!(C::new(cfg).is_none());
 }
 
 /// A server message: header fields, then options as (code, value).

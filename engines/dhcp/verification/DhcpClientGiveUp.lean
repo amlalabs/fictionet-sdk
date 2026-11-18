@@ -55,9 +55,9 @@ variable {B : Type} {OFFERS OUT : Usize} {inst : core.convert.AsRef B (Slice U8)
 /-- `defaults_configuration` is `informDefaults`. -/
 theorem defaults_spec {s : Client B OFFERS OUT} (hfix : Fixed c s) (address : U32) :
     ∃ x, Client.defaults_configuration inst cl s address = ok x ∧
-      configuration msg (s.config.fallback.val.map parameter) x =
+      configuration msg (s.fallback.val.map parameter) x =
         DhcpEngineSpec.informDefaults c (w32 address) := by
-  have hfb := hfix.config.fallback
+  have hfb := hfix.fallback
   have hbc := hfix.fallbackBroadcast
   have hmk := hfix.fallbackMask
   rw [← hfb]
@@ -207,13 +207,13 @@ theorem fall_back_spec (hf : Faithful cl msg) {s : Client B OFFERS OUT}
   have hlen : xs.length < OUT.val := by
     simpa [view, h.fixed.config.outputCapacity] using hroom
   obtain ⟨L, hL, rfl⟩ : ∃ L, s.remembered = some L ∧
-      l = lease msg (s.config.fallback.val.map parameter) L := by
+      l = lease msg (s.fallback.val.map parameter) L := by
     cases hsr : s.remembered with
     | none => simp [view, hsr] at hl
     | some L => exact ⟨L, rfl, by simpa [view, hsr] using hl.symm⟩
-  obtain ⟨L', hL', hL'v⟩ := lease_clone (msg := msg) hf (s.config.fallback.val.map parameter) L
+  obtain ⟨L', hL', hL'v⟩ := lease_clone (msg := msg) hf (s.fallback.val.map parameter) L
   obtain ⟨x, hx, hxv⟩ := configuration_clone (msg := msg) hf
-    (s.config.fallback.val.map parameter) L'.configuration
+    (s.fallback.val.map parameter) L'.configuration
   let s0 : Client B OFFERS OUT := { s with next_at := none, phase := Phase.Bound }
   obtain ⟨q, hpush, hq'⟩ := push_spec (inst := inst) (cl := cl) s0 xs hq hlen
     (Output.Notice (Notice.Initialized x))
@@ -228,8 +228,8 @@ theorem fall_back_spec (hf : Faithful cl msg) {s : Client B OFFERS OUT}
     simp only [s0] at hpush
     simp only [hcopy, hx, hpush, bind_ok]
     rfl
-  · have hc : (lease msg (s.config.fallback.val.map parameter) L).configuration =
-        configuration msg (s.config.fallback.val.map parameter) x := by
+  · have hc : (lease msg (s.fallback.val.map parameter) L).configuration =
+        configuration msg (s.fallback.val.map parameter) x := by
       rw [hxv, ← hL'v]
       rfl
     rw [hc, ← hL'v]
@@ -260,11 +260,11 @@ theorem give_up_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
       simpa [view, hp, phase, hrem] using hfail
     | some L =>
       have hl : (view msg s xs).remembered =
-          some (lease msg (s.config.fallback.val.map parameter) L) := by
+          some (lease msg (s.fallback.val.map parameter) L) := by
         simp [view, hrem]
       by_cases hc : (c.rebootFallback &&
           !DhcpEngineSpec.reached (view msg s xs).now
-            (lease msg (s.config.fallback.val.map parameter) L).expires &&
+            (lease msg (s.fallback.val.map parameter) L).expires &&
           !(view msg s xs).rebootRejected) = true
       · obtain ⟨s', hs', hr', hfr⟩ := fall_back_spec (inst := inst) hf h hroom hl
         refine ⟨s', ?_, ?_, hfr⟩

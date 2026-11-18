@@ -87,9 +87,18 @@ def has (codes : Codes) (code : UInt8) : Bool :=
 def withoutLeaseCodes (l : List UInt8) : List UInt8 :=
   l.filter fun p => p != 51 && p != 58 && p != 59
 
-/-- The Rust configuration `cfg`, with the request list `filtered` the
-constructor derives from it, is the spec configuration `c`, with `OFFERS` offers
-and `OUT` outputs. Retransmission is the recommended backoff. -/
+/-- The Rust host capabilities are the spec's host context. -/
+structure HostCorresponds (h : HostContext) (ctx : DhcpHostDefaults.Context) : Prop where
+  ethernet : ctx.ethernet = h.ethernet
+  tcpKeepalive : ctx.tcpKeepalive = h.tcp_keepalive
+  routerDiscovery : ctx.routerDiscovery = h.router_discovery
+  multicast : ctx.multicast = h.multicast
+  keepalive : ctx.keepaliveInterval.val = w32 h.keepalive_interval_seconds
+
+/-- The Rust configuration `cfg`, as a client keeps it, is the spec
+configuration `c`, with `OFFERS` offers and `OUT` outputs, in every field
+but the fallback parameters (the client keeps those apart, `FixedParts`).
+Retransmission is the recommended backoff. -/
 structure Corresponds (OFFERS OUT : Usize) (cfg : ClientConfig)
     (c : DhcpEngineSpec.ClientConfig) : Prop where
   htype : c.htype = w8 cfg.htype
@@ -102,7 +111,6 @@ structure Corresponds (OFFERS OUT : Usize) (cfg : ClientConfig)
   knownServer : c.knownServer = cfg.known_server.map w32
   maximumSize : c.maximumSize = w16 cfg.maximum_size
   unicast : c.canReceiveUnconfiguredUnicast = cfg.can_receive_unconfigured_unicast
-  fallback : c.fallback = cfg.fallback.val.map parameter
   recognizedVendors : c.recognizedVendors = cfg.recognized_vendors.val.map octs
   acceptableServers : c.acceptableServers = cfg.acceptable_servers.map (·.val.map w32)
   requiredOfferParameters : c.requiredOfferParameters = cfg.required_offer_parameters.val.map w8
@@ -116,6 +124,14 @@ structure Corresponds (OFFERS OUT : Usize) (cfg : ClientConfig)
   retry : c.retry = DhcpEngineSpec.recommendedBackoff
   offerCapacity : c.offerCapacity = OFFERS.val
   outputCapacity : c.outputCapacity = OUT.val
+
+/-- The configuration handed to `Client::new` is `c`: `Corresponds`, the
+explicit defaults are `c.defaults`, and the host capabilities are
+`c.hostContext`. -/
+structure Configures (OFFERS OUT : Usize) (cfg : ClientConfig)
+    (c : DhcpEngineSpec.ClientConfig) : Prop extends Corresponds OFFERS OUT cfg c where
+  defaults : c.defaults = cfg.defaults.val.map parameter
+  host : HostCorresponds cfg.host c.hostContext
 
 /-! ## State -/
 
@@ -208,12 +224,13 @@ def notice (fallback : List DhcpEngineSpec.Parameter) :
   | .AddressChanged a b => .addressChanged (w32 a) (w32 b)
   | .VendorUnavailable => .vendorUnavailable
 
-def output (cfg : ClientConfig) (filtered : Option (alloc.vec.Vec U8)) :
+def output (cfg : ClientConfig) (fallback : alloc.vec.Vec Parameter)
+    (filtered : Option (alloc.vec.Vec U8)) :
     Output B → DhcpEngineSpec.ClientOutput
   | .Send s => .send (send cfg filtered s)
   | .CheckAddress a => .checkAddress (w32 a) 0 (octs cfg.hw_addr)
   | .AnnounceAddress a => .announceAddress (w32 a) (octs cfg.hw_addr)
-  | .Notice n => .notice (notice msg (cfg.fallback.val.map parameter) n)
+  | .Notice n => .notice (notice msg (fallback.val.map parameter) n)
 
 /-- The collected offers: the first `offer_count` rows. -/
 def offers {OFFERS OUT : Usize} (s : Client B OFFERS OUT) : List (Offer B) :=
@@ -223,7 +240,7 @@ def offers {OFFERS OUT : Usize} (s : Client B OFFERS OUT) : List (Offer B) :=
 its queue holds, oldest first. -/
 def view {OFFERS OUT : Usize} (s : Client B OFFERS OUT) (xs : List (Output B)) :
     DhcpEngineSpec.ClientState :=
-  let fb := s.config.fallback.val.map parameter
+  let fb := s.fallback.val.map parameter
   { now := s.now.val
     phase := phase s.phase
     xid := w32 s.xid
@@ -247,7 +264,7 @@ def view {OFFERS OUT : Usize} (s : Client B OFFERS OUT) (xs : List (Output B)) :
     previousAddress := s.previous_address.map w32
     rebootRejected := s.reboot_rejected
     releasing := s.releasing.map (lease msg fb)
-    outputs := xs.map (output msg s.config s.prl_filtered) }
+    outputs := xs.map (output msg s.config s.fallback s.prl_filtered) }
 
 /-- The offer table holds its first `offer_count` rows and nothing after. -/
 def OfferRows {OFFERS OUT : Usize} (s : Client B OFFERS OUT) : Prop :=
@@ -264,22 +281,29 @@ def fallbackMask (fallback : List DhcpEngineSpec.Parameter) : Option UInt32 :=
   | _ => none
 
 /-- What the constructor fixes for good, as its parts: the configuration,
-the request list derived from it, what it says about the fallback
+the fallback parameters (`ClientConfig.fallback`), the request list
+derived from the configuration, what it says about the fallback
 parameters, and the buffer split option values are joined in. -/
 structure FixedParts (OFFERS OUT : Usize) (c : DhcpEngineSpec.ClientConfig)
-    (config : ClientConfig) (filtered : Option (alloc.vec.Vec U8))
+    (cfg : ClientConfig) (fallback : alloc.vec.Vec Parameter)
+    (filtered : Option (alloc.vec.Vec U8))
     (scratch : alloc.vec.Vec U8) (broadcast : Bool) (mask : Option U32) : Prop where
-  config : Corresponds OFFERS OUT config c
+  config : Corresponds OFFERS OUT cfg c
+  fallback : c.fallback = fallback.val.map parameter
   filtered : filtered.map octs = c.prl.map withoutLeaseCodes
   scratch : scratch.val.length = 65507
   fallbackBroadcast : broadcast = c.fallback.any (fun p => p.code == 28)
   fallbackMask : mask.map w32 = fallbackMask c.fallback
+  /-- `new` refuses a collection time past `LIMIT`, so the end of a
+  collection window fits the clock. -/
+  collect : cfg.collect_milliseconds.val ≤ 4611686018427387904
 
 /-- What the constructor fixes for good. No call changes these fields, so
 a state built from `s` by updating others has `Fixed` by `h.fixed`. -/
 abbrev Fixed {OFFERS OUT : Usize} (c : DhcpEngineSpec.ClientConfig)
     (s : Client B OFFERS OUT) : Prop :=
-  FixedParts OFFERS OUT c s.config s.prl_filtered s.scratch s.fallback_broadcast s.fallback_mask
+  FixedParts OFFERS OUT c s.config s.fallback s.prl_filtered s.scratch s.fallback_broadcast
+    s.fallback_mask
 
 /-- The translated state `s` stands for the spec state `a` under the
 spec configuration `c`. -/

@@ -219,7 +219,7 @@ theorem fire_frame (he : EntropyRel einst e r) (hf : Faithful cl msg)
           ∃ a', DhcpEngineSpec.ClientTimer c r a a' ∧ Related msg c s' a' := by
       intro rebinding L hL hkr
       obtain ⟨xs, hq, rfl⟩ := h.queue
-      have hl : (view msg s xs).lease = some (lease msg (s.config.fallback.val.map parameter) L) := by
+      have hl : (view msg s xs).lease = some (lease msg (s.fallback.val.map parameter) L) := by
         simp [view, hL]
       obtain ⟨s', hs', hr', hk1⟩ := begin_renewal_spec (inst := inst) (cl := cl) he h hw
         (by omega) (room_of_charge hl hcharge) hL rebinding

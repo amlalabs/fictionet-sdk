@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetProtoDhcp.Groups.dhcp_Index
+public import FictionetEngineDhcp.Groups.Value
 public import FictionetEngineDhcp.Groups.Configuration
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
-public import FictionetEngineDhcp.Groups.ClientConfig
+public import FictionetEngineDhcp.Groups.HostContext
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,6 +57,7 @@ structure Client (B : Type _) (OFFERS : Std.Usize) (OUT : Std.Usize) where
   offers : Array (Option (Offer B)) OFFERS
   outputs : fictionet_core.queue.Queue (Output B) OUT
   config : ClientConfig
+  fallback : alloc.vec.Vec Parameter
   prl_filtered : Option (alloc.vec.Vec Std.U8)
   fallback_broadcast : Bool
   fallback_mask : Option Std.U32

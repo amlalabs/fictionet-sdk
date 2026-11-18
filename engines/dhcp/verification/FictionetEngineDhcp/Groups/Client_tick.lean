@@ -10,7 +10,7 @@ public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.Client_within
 public import FictionetEngineDhcp.Groups.Client_fire_ordinary
 public import FictionetEngineDhcp.Groups.Client_drain
-public import FictionetEngineDhcp.Groups.Client_apply
+public import FictionetEngineDhcp.Groups.Client_renewable
 public import FictionetEngineDhcp.Groups.Client_probe
 public import FictionetEngineDhcp.Groups.Client_receive
 @[expose] public section

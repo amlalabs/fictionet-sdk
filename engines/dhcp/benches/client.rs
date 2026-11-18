@@ -5,8 +5,8 @@
 //!   DHCPREQUEST, its drain, the DHCPACK received, and the drain of the
 //!   notice it gives (four calls, one received message).
 //! - `renew_large`: the same with a 1,400-octet DHCPACK of 31 options and a
-//!   client with 30 fallback parameters, so `configure` reads an option per
-//!   fallback row.
+//!   client with 30 explicit defaults and the eight Host Requirements
+//!   defaults, so `configure` reads an option per fallback row.
 //! - `exchange`: a whole lease from boot: DHCPDISCOVER, DHCPOFFER,
 //!   DHCPREQUEST, DHCPACK, the address check and its clear result, then
 //!   DHCPRELEASE, with every output drained (two received messages).
@@ -21,8 +21,8 @@ use std::rc::Rc;
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_engine_dhcp::{
-    Answer, Client, ClientConfig, Command, Configuration, Duration, Entropy, Lease, Offer, Output,
-    Parameter, Phase, ProbeResult, Received, Value, XidPolicy,
+    Answer, Client, ClientConfig, Command, Configuration, Duration, Entropy, HostContext, Lease,
+    Offer, Output, Parameter, Phase, ProbeResult, Received, Value, XidPolicy,
 };
 use fictionet_proto_dhcp::dhcp;
 
@@ -66,7 +66,7 @@ fn config() -> ClientConfig {
         known_server: None,
         maximum_size: 1500,
         can_receive_unconfigured_unicast: false,
-        fallback: vec![
+        defaults: vec![
             Parameter {
                 code: 23,
                 value: Value::U8(64),
@@ -80,6 +80,7 @@ fn config() -> ClientConfig {
                 value: Value::U8(64),
             },
         ],
+        host: HostContext::STANDARD,
         recognized_vendors: Vec::new(),
         acceptable_servers: None,
         required_offer_parameters: vec![1, 3],
@@ -140,13 +141,14 @@ fn exchange(c: &mut C, e: &Fixed, offer: &Received<Buf>, ack: &Received<Buf>) {
     drain(c, e);
 }
 
-/// The bench configuration with `rows` fallback parameters: the three of
-/// `config`, then flags with codes from 64 on.
+/// The bench configuration with `rows` explicit defaults: the three of
+/// `config`, then flags with codes from 64 on. The client adds the eight
+/// Host Requirements defaults of `HostContext::STANDARD`.
 fn config_with(rows: usize) -> ClientConfig {
     let mut config = config();
     let mut code = 64u8;
-    while config.fallback.len() < rows {
-        config.fallback.push(Parameter {
+    while config.defaults.len() < rows {
+        config.defaults.push(Parameter {
             code,
             value: Value::Flag(true),
         });
@@ -225,7 +227,7 @@ fn renew_large(bencher: Bencher) {
     let mut c = C::new(config_with(30)).expect("the bench configuration is sound");
     exchange(&mut c, &e, &offer, &ack);
     let calls = Bench::new(bencher)
-        .case("1400 octets, 30 fallback rows")
+        .case("1400 octets, 38 fallback rows")
         .bytes(1400)
         .run(|| renew(&mut c, &e, &ack));
     assert!(calls > 0);

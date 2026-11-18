@@ -35,6 +35,34 @@ theorem recommended_pos (k : Nat) (w : Fin 2001) : 0 < DhcpEngineSpec.recommende
   have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
   omega
 
+/-- No timer step is enabled: none is due, or the due one waits for room.
+Then `ClientPump c r a a` for every entropy source. Every call that ends
+with the pump leaves a settled state (`settled_of_pump`), and a call that
+does not pump first starts the spec's transition from there. -/
+def Settled (c : DhcpEngineSpec.ClientConfig) (a : DhcpEngineSpec.ClientState) : Prop :=
+  DhcpEngineSpec.timerKind c a = none ∨
+    (¬ DhcpEngineSpec.ClientOutputRoom c a ∧
+      DhcpEngineSpec.timerKind c a ≠ some .expire ∧
+      DhcpEngineSpec.timerKind c a ≠ some .candidateExpire ∧
+      DhcpEngineSpec.timerKind c a ≠ some .renew ∧ DhcpEngineSpec.timerKind c a ≠ some .rebind)
+
+theorem Settled.pump {c : DhcpEngineSpec.ClientConfig} {a : DhcpEngineSpec.ClientState}
+    (h : Settled c a) (r : DhcpEngineSpec.Entropy) : DhcpEngineSpec.ClientPump c r a a := by
+  rcases h with h | ⟨h1, h2, h3, h4, h5⟩
+  · exact .done _ h
+  · exact .full _ h1 h2 h3 h4 h5
+
+theorem settled_of_pump {c : DhcpEngineSpec.ClientConfig} {r : DhcpEngineSpec.Entropy}
+    {a b : DhcpEngineSpec.ClientState} (h : DhcpEngineSpec.ClientPump c r a b) : Settled c b := by
+  induction h with
+  | done _ h => exact Or.inl h
+  | full _ h1 h2 h3 h4 h5 => exact Or.inr ⟨h1, h2, h3, h4, h5⟩
+  | step _ _ ih => exact ih
+
+/-- The start state is settled. -/
+theorem settled_start (c : DhcpEngineSpec.ClientConfig) : Settled c {} :=
+  Or.inl (by simp [DhcpEngineSpec.timerKind, DhcpEngineSpec.reached])
+
 section Client
 
 variable {B : Type} {OFFERS OUT : Usize} {inst : core.convert.AsRef B (Slice U8)}
@@ -121,15 +149,18 @@ theorem Inv.advance {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
   facts := hi.facts
   chosen := hi.chosen
   ahead := hi.ahead
+  candidate := hi.candidate
 
-/-- `tick`: `ClientAdvance` keeping the invariant, or a refusal past
-`LIMIT` with the state unchanged. -/
+/-- `tick`: `ClientAdvance` keeping the invariant, and with it the whole
+`ClientTransition` (the pump after a settled advance goes nowhere), ending
+settled; or a refusal past `LIMIT` with the state unchanged. -/
 theorem tick_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (ms : U64) :
     ∃ b s', Client.tick inst cl einst s e ms = ok (b, s') ∧
-      ((b = true ∧ ∃ a', DhcpEngineSpec.ClientAdvance c r ms.val a a' ∧ Related msg c s' a' ∧
-          Inv msg c s' a') ∨
+      ((b = true ∧ ∃ a', DhcpEngineSpec.ClientAdvance c r ms.val a a' ∧
+          DhcpEngineSpec.ClientTransition c r a (.tick ms.val) .consumed a' ∧
+          Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
         (b = false ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries ∨
           limit < a.now + ms.val))) := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
@@ -164,7 +195,9 @@ theorem tick_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
       have hb1 : Budget 3 { view msg s xs with now := s.now.val + ms.val } :=
         budget_of_limit hle (by simpa [view] using hix) (by simpa [view] using ht)
       obtain ⟨s', hs', a', hp, h', hi'⟩ := pump_spec (inst := inst) he hf hOUT h1 hi1 hb1
-      refine ⟨true, s', by simp [hs'], Or.inl ⟨rfl, a', .current hp, h', hi'⟩⟩
+      have hset := settled_of_pump hp
+      refine ⟨true, s', by simp [hs'], Or.inl ⟨rfl, a', .current hp,
+        .step (.tick (.current hp)) (hset.pump r), h', hi', hset⟩⟩
   · have hf' : (decide (s.now.val ≤ limit) && decide (s.entropy_index.val ≤ limit) &&
         decide (s.tries.val ≤ limit)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
