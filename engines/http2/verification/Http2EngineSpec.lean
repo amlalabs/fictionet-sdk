@@ -11,6 +11,7 @@ import Http2EngineSpec.Hpack
 import Http2EngineSpec.HpackSender
 import ByteStream.Credit
 import Admission.Ids
+import Admission.Keyed
 
 namespace Http2Spec
 
@@ -446,8 +447,9 @@ def PingLimit : Nat := 8
 def SettingsLimit : Nat := 4
 
 /- RFC 9113 sections 6.7 and 10.5. The newest PingLimit outstanding PINGs;
-   an older one is forgotten, and its late ACK matches nothing. -/
-def Recent (pings : List Nat) : List Nat := pings.drop (pings.length - PingLimit)
+   an older one is forgotten, and its late ACK matches nothing. This is
+   core's bounded recent suffix, `Admission.keepRecent`. -/
+def Recent (pings : List Nat) : List Nat := Admission.keepRecent PingLimit pings
 
 /- RFC 9113 section 5.1.1. Zero is reserved for connection control. -/
 def ValidId (id : Nat) : Prop := 0 < id ∧ id ≤ MaxWindow
@@ -2550,17 +2552,15 @@ theorem ping_sent_outstanding (c : Connection) (x : Nat) :
 
 /- RFC 9113 section 10.5. At most PingLimit PINGs are outstanding; below
    the limit nothing is forgotten, and the newest PING is always kept. -/
-theorem recent_bounded (pings : List Nat) : (Recent pings).length ≤ PingLimit := by
-  simp [Recent]; omega
+theorem recent_bounded (pings : List Nat) : (Recent pings).length ≤ PingLimit :=
+  Admission.length_keepRecent_le PingLimit pings
 
 theorem recent_keeps_all (pings : List Nat) (room : pings.length ≤ PingLimit) :
-    Recent pings = pings := by
-  simp [Recent, Nat.sub_eq_zero_of_le room]
+    Recent pings = pings :=
+  Admission.keepRecent_of_length_le room
 
-theorem recent_keeps_newest (pings : List Nat) (x : Nat) : x ∈ Recent (pings ++ [x]) := by
-  unfold Recent
-  rw [List.drop_append_of_le_length (by simp [PingLimit])]
-  simp
+theorem recent_keeps_newest (pings : List Nat) (x : Nat) : x ∈ Recent (pings ++ [x]) :=
+  Admission.mem_keepRecent_append (by decide) pings x
 
 /- RFC 9113 section 6.7. An ACK matching an outstanding PING answers it
    once; an ACK that matches none changes nothing. -/
