@@ -46,6 +46,28 @@ theorem indexed_claim_shapes {capacity : Usize} (doc : indexed.IndexedObject cap
 
 /-- The concrete indexed claim reader accepts exactly the registered claim
 shapes for the unique decoded names and projected values in its root. -/
+theorem translated_indexed_claims_result {capacity : Usize} (doc : indexed.IndexedObject capacity)
+    (countFits : doc.count.val ≤ capacity.val) (source : Slice U8)
+    (decoded : Node → Bytes) (value : Usize → Value) {root cursor children}
+    (found : nodeAt doc 0#usize = some root) (first : Node.first_child root = ok cursor)
+    (chain : SiblingChain doc cursor children)
+    (nameSpans : ∀ entry ∈ children,
+      entry.2.name.start.val + 2 ≤ entry.2.name.end.val ∧ entry.2.name.end.val ≤ source.val.length)
+    (nameSpellings : ∀ entry ∈ children, DecodedSpelling (quotedInterior source entry.2.name) (decoded entry.2))
+    (unique : (children.map fun entry => decoded entry.2).Nodup)
+    (values : IndexedClaimValues doc value) :
+    (∃ outcome, jwt.parse_claims (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
+      doc source = ok outcome) ∧
+    ((∃ spans, jwt.parse_claims (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
+      doc source = ok (.Ok spans)) ↔
+      ∃ claims, ClaimsGrammar (children.map fun entry => (decoded entry.2, value entry.1)) claims) := by
+  apply translated_parse_claims_result _ doc source _ value (indexedClaimRange doc)
+  · simpa [NamesUnique, List.map_map, Function.comp_def] using unique
+  · intro fieldName ascii
+    exact member_lookup doc countFits source fieldName decoded value found first chain
+      (MemberNames.of_decoded ascii nameSpans nameSpellings)
+  · exact indexed_claim_shapes doc countFits value values
+
 theorem translated_indexed_claims {capacity : Usize} (doc : indexed.IndexedObject capacity)
     (countFits : doc.count.val ≤ capacity.val) (source : Slice U8)
     (decoded : Node → Bytes) (value : Usize → Value) {root cursor children}
@@ -58,12 +80,8 @@ theorem translated_indexed_claims {capacity : Usize} (doc : indexed.IndexedObjec
     (values : IndexedClaimValues doc value) :
     (∃ spans, jwt.parse_claims (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
       doc source = ok (.Ok spans)) ↔
-      ∃ claims, ClaimsGrammar (children.map fun entry => (decoded entry.2, value entry.1)) claims := by
-  apply translated_parse_claims_of_ascii_names _ doc source _ value (indexedClaimRange doc)
-  · simpa [NamesUnique, List.map_map, Function.comp_def] using unique
-  · intro fieldName ascii
-    exact member_lookup doc countFits source fieldName decoded value found first chain
-      (MemberNames.of_decoded ascii nameSpans nameSpellings)
-  · exact indexed_claim_shapes doc countFits value values
+      ∃ claims, ClaimsGrammar (children.map fun entry => (decoded entry.2, value entry.1)) claims :=
+  (translated_indexed_claims_result doc countFits source decoded value found first chain
+    nameSpans nameSpellings unique values).2
 
 end JoseCodec

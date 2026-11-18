@@ -61,7 +61,8 @@ invoked in signature, header, payload order, stopping at the first
 refusal or a signature of the wrong size. Its total group and tail
 checks are bounded by the number of complete quartets plus six. -/
 theorem shared_compact_decode_work (wire header payload : Slice U8) :
-    compact.decode_jws sharedBase64 wire header payload ⦃ _ =>
+    compact.decode_jws sharedBase64 wire header payload ⦃ result =>
+      result.2.1.val.length = header.val.length ∧ result.2.2.val.length = payload.val.length ∧
       ∃ (framingChecks : Nat) (calls : List SegmentDecodeWork), FramingWork wire framingChecks ∧
         framingChecks ≤ wire.val.length + 1 ∧ calls.length ≤ 3 ∧
         (calls.map fun call : SegmentDecodeWork => call.input.val.length).sum ≤ wire.val.length ∧
@@ -72,7 +73,7 @@ theorem shared_compact_decode_work (wire header payload : Slice U8) :
     rw [show compact.decode_jws sharedBase64 wire header payload = ok (.Err error, header, payload) by
       simp [compact.decode_jws, frameRun, core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual], WP.spec_ok]
-    exact ⟨checks, [], frameTrace, frameBound, by simp⟩
+    exact ⟨rfl, rfl, checks, [], frameTrace, frameBound, by simp⟩
   | Ok layout =>
     obtain ⟨first, second⟩ := layout
     have framing := (translated_split_iff wire first second).mp frameRun
@@ -113,7 +114,7 @@ theorem shared_compact_decode_work (wire header payload : Slice U8) :
       simp [payloadView, payloadStartVal, List.slice, Nat.min_eq_left (by omega :
         second.val - (first.val + 1) ≤ wire.val.length - (first.val + 1))]
     let signature : Array U8 64#usize := Array.repeat 64#usize 0#u8
-    obtain ⟨⟨sigResult, outSig⟩, sigRun, sigChecks, sigTrace, sigBound⟩ :=
+    obtain ⟨⟨sigResult, outSig⟩, sigRun, _, sigChecks, sigTrace, sigBound⟩ :=
       ok_of_spec (shared_jose_decode_work sigText (Array.to_slice signature))
     let sigCall : SegmentDecodeWork := ⟨_, _, sigChecks, sigTrace, sigBound⟩
     have stopAtSignature : sigCall.input.val.length ≤ wire.val.length ∧
@@ -129,15 +130,15 @@ theorem shared_compact_decode_work (wire header payload : Slice U8) :
     cases sigResult with
     | Err error =>
       simp only [bind_ok, compact_refusal, WP.spec_ok]
-      exact ⟨checks, [sigCall], frameTrace, frameBound, by simpa using stopAtSignature⟩
+      exact ⟨True.intro, True.intro, checks, [sigCall], frameTrace, frameBound, by simpa using stopAtSignature⟩
     | Ok n =>
       simp only [bind_ok]
       by_cases correct : n = compact.SIGNATURE_BYTES
       swap
       · have wrong : (n != compact.SIGNATURE_BYTES) = true := by simpa using correct
         simp only [wrong, ↓reduceIte, WP.spec_ok]
-        exact ⟨checks, [sigCall], frameTrace, frameBound, by simpa using stopAtSignature⟩
-      obtain ⟨⟨headerResult, outHeader⟩, headerRun, headerChecks, headerTrace, headerBound⟩ :=
+        exact ⟨True.intro, True.intro, checks, [sigCall], frameTrace, frameBound, by simpa using stopAtSignature⟩
+      obtain ⟨⟨headerResult, outHeader⟩, headerRun, headerLength, headerChecks, headerTrace, headerBound⟩ :=
         ok_of_spec (shared_jose_decode_work headerText header)
       let headerCall : SegmentDecodeWork := ⟨_, _, headerChecks, headerTrace, headerBound⟩
       simp only [correct, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, headerRead, bind_ok]
@@ -146,11 +147,11 @@ theorem shared_compact_decode_work (wire header payload : Slice U8) :
       cases headerResult with
       | Err error =>
         simp only [bind_ok, compact_refusal, WP.spec_ok]
-        refine ⟨checks, [sigCall, headerCall], frameTrace, frameBound, by simp, ?_, ?_⟩ <;>
+        refine ⟨headerLength, True.intro, checks, [sigCall, headerCall], frameTrace, frameBound, by simp, ?_, ?_⟩ <;>
           simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero,
             sigCall, headerCall] <;> omega
       | Ok headerWritten =>
-        obtain ⟨⟨payloadResult, outPayload⟩, payloadRun, payloadChecks, payloadTrace, payloadBound⟩ :=
+        obtain ⟨⟨payloadResult, outPayload⟩, payloadRun, payloadLength, payloadChecks, payloadTrace, payloadBound⟩ :=
           ok_of_spec (shared_jose_decode_work payloadText payload)
         let payloadCall : SegmentDecodeWork := ⟨_, _, payloadChecks, payloadTrace, payloadBound⟩
         simp only [bind_ok, payloadAdvance, payloadRead]
@@ -158,7 +159,7 @@ theorem shared_compact_decode_work (wire header payload : Slice U8) :
         simp only [payloadRun, bind_ok, uncurry_apply_pair]
         cases payloadResult <;>
           simp only [bind_ok, compact_refusal, WP.spec_ok] <;>
-          refine ⟨checks, [sigCall, headerCall, payloadCall], frameTrace, frameBound, by simp, ?_, ?_⟩ <;>
+          refine ⟨headerLength, payloadLength, checks, [sigCall, headerCall, payloadCall], frameTrace, frameBound, by simp, ?_, ?_⟩ <;>
           simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero,
             sigCall, headerCall, payloadCall] <;> omega
 

@@ -58,6 +58,29 @@ theorem snapshot_claim_values {capacity : Usize} {source : Slice U8} {limits : L
 /-- The translated registered-claims reader accepts exactly the RFC claim
 shapes over values from the original payload when the supplied sibling
 chains describe the occupied object and arrays. -/
+theorem snapshot_claims_result {capacity : Usize} {source : Slice U8} {limits : Limits}
+    {doc : indexed.IndexedObject capacity} {root cursor children}
+    {arrayChildren : Usize → List (Usize × Node)}
+    (parsed : indexed.object capacity source limits = ok (.Ok doc))
+    (rootFound : nodeAt doc 0#usize = some root) (object : root.kind = .Object)
+    (first : Node.first_child root = ok cursor) (chain : SiblingChain doc cursor children)
+    (childrenAtRoot : ∀ entry ∈ children, entry.1.val ≠ 0 ∧ nodeAt doc entry.1 = some entry.2 ∧
+      entry.2.parent = 0#usize)
+    (unique : (children.map fun entry => spanText source entry.2.name).Nodup)
+    (arrays : ArrayChildren doc arrayChildren) :
+    (∃ outcome, jwt.parse_claims (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
+      doc source = ok outcome) ∧
+    ((∃ spans, jwt.parse_claims (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
+      doc source = ok (.Ok spans)) ↔
+      ∃ claims, JoseProtoSpec.ClaimsGrammar
+        (children.map fun entry => (spanText source entry.2.name, claimValue doc source arrayChildren entry.1))
+        claims) := by
+  have names := snapshot_member_spans parsed rootFound object childrenAtRoot
+  exact translated_indexed_claims_result doc (snapshot_lexemes parsed).1 source
+    (fun node => spanText source node.name) (claimValue doc source arrayChildren) rootFound first chain
+    (fun entry present => ⟨(names entry present).1, (names entry present).2.1⟩)
+    (fun entry present => (names entry present).2.2) unique (snapshot_claim_values parsed arrays)
+
 theorem snapshot_claims {capacity : Usize} {source : Slice U8} {limits : Limits}
     {doc : indexed.IndexedObject capacity} {root cursor children}
     {arrayChildren : Usize → List (Usize × Node)}
@@ -72,11 +95,7 @@ theorem snapshot_claims {capacity : Usize} {source : Slice U8} {limits : Limits}
       doc source = ok (.Ok spans)) ↔
       ∃ claims, JoseProtoSpec.ClaimsGrammar
         (children.map fun entry => (spanText source entry.2.name, claimValue doc source arrayChildren entry.1))
-        claims := by
-  have names := snapshot_member_spans parsed rootFound object childrenAtRoot
-  exact translated_indexed_claims doc (snapshot_lexemes parsed).1 source
-    (fun node => spanText source node.name) (claimValue doc source arrayChildren) rootFound first chain
-    (fun entry present => ⟨(names entry present).1, (names entry present).2.1⟩)
-    (fun entry present => (names entry present).2.2) unique (snapshot_claim_values parsed arrays)
+        claims :=
+  (snapshot_claims_result parsed rootFound object first chain childrenAtRoot unique arrays).2
 
 end JoseCodec

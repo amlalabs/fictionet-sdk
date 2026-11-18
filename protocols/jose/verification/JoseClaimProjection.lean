@@ -35,14 +35,15 @@ private theorem all_claims_iff (members : Object) (unique : NamesUnique members)
 /-- The entire translated registered-claim reader succeeds exactly when
 each present registered claim has its RFC 7519 shape. Only ASCII names
 are looked up. -/
-theorem translated_parse_claims_of_ascii_names {J : Type} (impl : json.JsonObject J) (doc : J)
+theorem translated_parse_claims_result {J : Type} (impl : json.JsonObject J) (doc : J)
     (source : Slice U8) (members : Object) (value : Usize → Value)
     (range : Usize → json.Span) (unique : NamesUnique members)
     (member : ∀ fieldName : Slice U8, IsAscii fieldName.val → ∃ found : Option Usize,
       impl.member doc source fieldName = ok found ∧ found.map value = lookup fieldName.val members)
     (agrees : ClaimShapeAgreement impl doc value range) :
-    (∃ spans, jwt.parse_claims impl doc source = ok (.Ok spans)) ↔
-      ∃ claims, ClaimsGrammar members claims := by
+    (∃ outcome, jwt.parse_claims impl doc source = ok outcome) ∧
+      ((∃ spans, jwt.parse_claims impl doc source = ok (.Ok spans)) ↔
+        ∃ claims, ClaimsGrammar members claims) := by
   let issName := claimName 105#u8 115#u8 115#u8
   let subName := claimName 115#u8 117#u8 98#u8
   let expName := claimName 101#u8 120#u8 112#u8
@@ -92,6 +93,16 @@ theorem translated_parse_claims_of_ascii_names {J : Type} (impl : json.JsonObjec
   cases readNotBefore <;> simp
   cases readIssued <;> simp
   cases readIdentifier <;> simp
+
+theorem translated_parse_claims_of_ascii_names {J : Type} (impl : json.JsonObject J) (doc : J)
+    (source : Slice U8) (members : Object) (value : Usize → Value)
+    (range : Usize → json.Span) (unique : NamesUnique members)
+    (member : ∀ fieldName : Slice U8, IsAscii fieldName.val → ∃ found : Option Usize,
+      impl.member doc source fieldName = ok found ∧ found.map value = lookup fieldName.val members)
+    (agrees : ClaimShapeAgreement impl doc value range) :
+    (∃ spans, jwt.parse_claims impl doc source = ok (.Ok spans)) ↔
+      ∃ claims, ClaimsGrammar members claims :=
+  (translated_parse_claims_result impl doc source members value range unique member agrees).2
 
 theorem translated_parse_claims_iff {J : Type} (impl : json.JsonObject J) (doc : J)
     (source : Slice U8) (members : Object) (value : Usize → Value)

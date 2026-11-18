@@ -687,8 +687,8 @@ inductive DecodeWork (input output : Slice U8) : Nat → Prop where
 /-- The translated shared decoder executes at most one group check per
 complete quartet, one loop stop check and at most one tail. -/
 theorem shared_decode_work (input output : Slice U8) :
-    base64.decode input output ⦃ _ =>
-      ∃ checks, DecodeWork input output checks ∧ checks ≤ input.val.length / 4 + 2 ⦄ := by
+    base64.decode input output ⦃ result =>
+      result.2.val.length = output.val.length ∧ ∃ checks, DecodeWork input output checks ∧ checks ≤ input.val.length / 4 + 2 ⦄ := by
   unfold base64.decode
   have inBound := input.length_ineq
   have outBound := output.length_ineq
@@ -698,7 +698,7 @@ theorem shared_decode_work (input output : Slice U8) :
   have tailCount : remainder.val = input.val.length % 4 := by simpa using hRemainder
   by_cases one : remainder = 1#usize
   · simp only [one, ↓reduceIte, WP.spec_ok]
-    exact ⟨0, .invalidLength (by scalar_tac), by omega⟩
+    exact ⟨True.intro, 0, .invalidLength (by scalar_tac), by omega⟩
   · simp only [ite_eq_right one]
     have remainderNotOne : input.val.length % 4 ≠ 1 := by
       intro h
@@ -720,7 +720,7 @@ theorem shared_decode_work (input output : Slice U8) :
       swap
       · have tooSmall : written > Slice.len output := by scalar_tac
         simp only [ite_eq_left tooSmall, WP.spec_ok]
-        exact ⟨0, .smallOutput (by omega), by omega⟩
+        exact ⟨True.intro, 0, .smallOutput (by omega), by omega⟩
       have enough : ¬written > Slice.len output := by scalar_tac
       simp only [ite_eq_right enough, base64.decode_groups]
       have readRoom : groups.val * 4 ≤ input.val.length := by omega
@@ -731,27 +731,39 @@ theorem shared_decode_work (input output : Slice U8) :
       | Err error =>
         simp [core.result.Result.Insts.CoreOpsTry.branch,
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-        exact ⟨checks, .groupsOnly groupCount run (.inl ⟨error, rfl⟩), by omega⟩
+        exact ⟨updatedLength, checks, .groupsOnly groupCount run (.inl ⟨error, rfl⟩), by omega⟩
       | Ok succeeded =>
         cases succeeded
         change updated.val.length = output.val.length at updatedLength
         simp only [core.result.Result.Insts.CoreOpsTry.branch]
         by_cases zero : remainder = 0#usize
         · simp [zero]
-          exact ⟨checks, .groupsOnly groupCount run (.inr (by scalar_tac)), by omega⟩
+          exact ⟨updatedLength, checks, .groupsOnly groupCount run (.inr (by scalar_tac)), by omega⟩
         · have zeroVal : input.val.length % 4 ≠ 0 := by scalar_tac
           have nonzero : (remainder != 0#usize) = true := by simpa using zero
           simp only [nonzero, ↓reduceIte]
           step as ⟨read, hRead⟩
           have restSize : read.val + 2 = input.val.length ∨ read.val + 3 = input.val.length := by omega
           have tailFits : full.val + (input.val.length - read.val - 1) ≤ updated.val.length := by omega
-          obtain ⟨⟨tailStatus, final⟩, decoded, _⟩ := ok_of_spec
+          obtain ⟨⟨tailStatus, final⟩, decoded, tailResult⟩ := ok_of_spec
             (shared_decode_tail input updated read full restSize tailFits)
           have execution := DecodeWork.withTail groupCount run hRead hFull decoded
+          have finalLength : final.val.length = output.val.length := by
+            cases digits : tailDigits input read.val restSize with
+            | error error =>
+              rw [digits] at tailResult
+              exact (congrArg (fun result => result.2.val.length) tailResult).trans updatedLength
+            | ok raw =>
+              rw [digits] at tailResult
+              have rawLength := tailDigits_length _ _ _ digits
+              have startFits : full.val ≤ updated.val.length := by omega
+              simp [tailResult.2, List.length_append, List.length_take, List.length_drop,
+                Nat.min_eq_left startFits]
+              omega
           cases tailStatus <;>
             simp [decoded,
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] <;>
-            exact ⟨checks + 1, execution, by omega⟩
+            exact ⟨finalLength, checks + 1, execution, by omega⟩
 
 private def grammarDecode (text : List U8) : Option (List U8) :=
   (JsonProtoSpec.Base64.decode (text.map UScalar.val)).map (List.map byte)
@@ -929,8 +941,8 @@ open fictionet_proto_jose
 /-- The JOSE adapter forwards decoding to the shared implementation and
 retains its group and tail work bound when it maps the result. -/
 theorem shared_jose_decode_work (input output : Slice U8) :
-    indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url.decode input output ⦃ _ =>
-      ∃ checks, DecodeWork input output checks ∧ checks ≤ input.val.length / 4 + 2 ⦄ := by
+    indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url.decode input output ⦃ result =>
+      result.2.val.length = output.val.length ∧ ∃ checks, DecodeWork input output checks ∧ checks ≤ input.val.length / 4 + 2 ⦄ := by
   unfold indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url.decode
   apply WP.spec_bind (shared_decode_work input output)
   rintro ⟨status, _⟩ work
