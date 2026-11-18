@@ -114,6 +114,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustEncode
 @[default_target] lean_lib IpRustIds
 @[default_target] lean_lib IpRustProbe
+@[default_target] lean_lib IpRustSizes
 
 -- Reassembly slot update and history release as they were before they used
 -- the shared Admission keyed rows, and their equivalence with them. Nothing
