@@ -9,7 +9,7 @@
 use crate::message::{Message, Octets};
 use crate::slots::Slots;
 use crate::table::{self, Test};
-use crate::{Attempt, Dns, Pending, Route};
+use crate::{Attempt, Dns, EdnsMode, Pending, Route};
 
 /// The UDP payload size a transmission offered: its OPT's size, a size
 /// below 512 counting as 512, or 512 without OPT (`Opt.payloadSize`).
@@ -118,6 +118,77 @@ impl<
         };
         first_answered(&self.lookups, self.now, route, msg, &test)
     }
+}
+
+/// What an accepted reply's header decides before its answer section is
+/// read (`classify`): truncation (RFC 2181 section 9), a failed extension
+/// (RFC 6891 sections 6.1.3 and 6.2.2), or another error RCODE.
+#[derive(Clone, Copy)]
+pub enum HeaderAction {
+    /// Truncated with no larger transport left: the lookup fails.
+    Truncated,
+    /// Truncated over UDP: the lookup moves to TCP.
+    Tcp,
+    /// BADVERS, or the extension refused or missing where it is needed.
+    EdnsFailure,
+    /// An RCODE other than NOERROR and NXDOMAIN.
+    ServerFault,
+    /// NOERROR or NXDOMAIN: the answer section decides.
+    Answer,
+}
+
+/// A truncated reply: TCP already, or EDNS at the largest size, leaves no
+/// larger transport.
+fn truncation<const S: usize, const A: usize>(p: &Pending<S, A>) -> HeaderAction {
+    if p.tcp {
+        return HeaderAction::Truncated;
+    }
+    if p.edns & (p.udp_size == 65535) {
+        return HeaderAction::Truncated;
+    }
+    HeaderAction::Tcp
+}
+
+/// An EDNS query answered without OPT, with FORMERR or NOTIMP or for a
+/// lookup that requires EDNS (RFC 6891 section 6.2.2).
+fn edns_refused<B: Octets, const R: usize, const S: usize, const A: usize>(
+    p: &Pending<S, A>,
+    msg: &Message<B, R>,
+    rcode: u16,
+) -> bool {
+    if !p.edns {
+        return false;
+    }
+    if msg.has_opt() {
+        return false;
+    }
+    let mode = p.request.edns;
+    (rcode == 1) | (rcode == 4) | matches!(mode, EdnsMode::Required)
+}
+
+/// `classify` up to the answer section: what the reply's header decides
+/// for lookup `p`.
+// The reply step (`Input::Message`, brief step 4) is its caller; until it
+// lands only the tests call it.
+#[allow(dead_code)]
+pub(crate) fn classify_header<B: Octets, const R: usize, const S: usize, const A: usize>(
+    p: &Pending<S, A>,
+    msg: &Message<B, R>,
+) -> HeaderAction {
+    if msg.truncated() {
+        return truncation(p);
+    }
+    let rcode = msg.full_rcode();
+    if rcode == 16 {
+        return HeaderAction::EdnsFailure;
+    }
+    if edns_refused(p, msg, rcode) {
+        return HeaderAction::EdnsFailure;
+    }
+    if (rcode != 0) & (rcode != 3) {
+        return HeaderAction::ServerFault;
+    }
+    HeaderAction::Answer
 }
 
 /// Lookup `p` is within its deadline at clock `now`, has a transmission
