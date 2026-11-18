@@ -91,14 +91,6 @@ theorem client_step (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
   · exact absurd hw hn
   · exact Or.inr ⟨ho, hss, hn⟩
 
-/-- The spec state a translated client stands for is unique. -/
-theorem related_unique {msg : Received B → DhcpEngineSpec.Message} {s : Client B OFFERS OUT}
-    {a a' : DhcpEngineSpec.ClientState} (h : Related msg c s a) (h' : Related msg c s a') :
-    a = a' := by
-  obtain ⟨xs, hq, rfl⟩ := h.queue
-  obtain ⟨ys, hq', rfl⟩ := h'.queue
-  rw [QueueProofs.holds_unique s.outputs xs ys hq hq']
-
 end Client
 
 /-- The translated entropy source made from a spec one: each draw is the

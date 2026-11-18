@@ -75,18 +75,25 @@ theorem pump_loop_zero (s : Client B OFFERS OUT) :
   rw [Client.pump_loop]
   simp
 
-/-- `rounds` rounds of `fire`: the whole pump, or `rounds` timer steps. -/
+/-- `rounds` rounds of `fire`: the whole pump, or `rounds` timer steps.
+When the choice timer is due with room, the first round is the choice of
+the first acceptable offer (`FirstChoice`), and the rest goes on from it. -/
 theorem pump_loop_spec (he : EntropyRel einst e r) (hf : Faithful cl msg) :
     ∀ (k : Nat) (s : Client B OFFERS OUT) (a : DhcpEngineSpec.ClientState) (rounds : U8),
       rounds.val = k → Related msg c s a → Inv msg c s a → Budget k a →
       ∃ s', Client.pump_loop inst cl einst s e rounds = ok s' ∧
         ∃ a', Related msg c s' a' ∧ Inv msg c s' a' ∧
-          (DhcpEngineSpec.ClientPump c r a a' ∨ TimerSteps c r k a a') := by
+          (DhcpEngineSpec.ClientPump c r a a' ∨ TimerSteps c r k a a') ∧
+          (DhcpEngineSpec.timerKind c a = some .choose → DhcpEngineSpec.ClientOutputRoom c a →
+            0 < k → ∀ m, a.offers.find? (DhcpEngineSpec.acceptableOffer c) = some m →
+            DhcpEngineSpec.ClientTimer c r a (DhcpEngineSpec.chooseOffer c r a m) ∧
+            (DhcpEngineSpec.ClientPump c r (DhcpEngineSpec.chooseOffer c r a m) a' ∨
+              TimerSteps c r (k - 1) (DhcpEngineSpec.chooseOffer c r a m) a')) := by
   intro k
   induction k with
   | zero =>
     intro s a rounds hr h hi _
-    refine ⟨s, ?_, a, h, hi, Or.inr (.zero a)⟩
+    refine ⟨s, ?_, a, h, hi, Or.inr (.zero a), fun _ _ h0 => absurd h0 (by omega)⟩
     rw [Client.pump_loop]
     have : ¬ rounds > 0#u8 := by
       intro hg; have := (UScalar.lt_equiv _ _).mp hg; simp at this; omega
@@ -96,22 +103,28 @@ theorem pump_loop_spec (he : EntropyRel einst e r) (hf : Faithful cl msg) :
     have hpos : rounds > 0#u8 := by
       rw [gt_iff_lt, UScalar.lt_equiv]; simp; omega
     obtain ⟨b, s1, hs1, hres⟩ := fire_spec (inst := inst) (cl := cl) he hf h hi hb
-    rcases hres with ⟨rfl, hss, hpump⟩ | ⟨rfl, a1, hstep, h1, hi1, hb1⟩
-    · refine ⟨s, ?_, a, h, hi, Or.inl hpump⟩
-      rw [Client.pump_loop]
-      rw [hss] at hs1
-      simp only [hpos, ↓reduceIte, hs1, bind_ok]
-      exact pump_loop_zero s
+    rcases hres with ⟨rfl, hss, hpump, hnot⟩ | ⟨rfl, a1, hstep, hfc, h1, hi1, hb1⟩
+    · refine ⟨s, ?_, a, h, hi, Or.inl hpump, fun hk hroom _ _ _ => ?_⟩
+      · rw [Client.pump_loop]
+        rw [hss] at hs1
+        simp only [hpos, ↓reduceIte, hs1, bind_ok]
+        exact pump_loop_zero s
+      · rcases hnot with hn | hn
+        · rw [hk] at hn; cases hn
+        · exact absurd hroom hn
     · obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (U8.sub_spec (x := rounds) (y := 1#u8)
         (by simp; omega))
-      obtain ⟨s', hs', a', h', hi', hres'⟩ := ih s1 a1 r1 (by rw [hr1v.1]; simp; omega) h1 hi1 hb1
-      refine ⟨s', ?_, a', h', hi', ?_⟩
+      obtain ⟨s', hs', a', h', hi', hres', -⟩ :=
+        ih s1 a1 r1 (by rw [hr1v.1]; simp; omega) h1 hi1 hb1
+      refine ⟨s', ?_, a', h', hi', ?_, fun hk _ _ m hm => ?_⟩
       · rw [Client.pump_loop]
         simp only [hpos, ↓reduceIte, hs1, bind_ok, hr1]
         exact hs'
       · rcases hres' with hp | hs
         · exact Or.inl (.step hstep hp)
         · exact Or.inr (.succ hstep hs)
+      · rw [hfc hk m hm] at hstep hres'
+        exact ⟨hstep, hres'⟩
 
 /-- `pump` is the whole `ClientPump`, keeping the invariant. -/
 theorem pump_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
@@ -119,7 +132,7 @@ theorem pump_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     (h : Related msg c s a) (hi : Inv msg c s a) (hb : Budget 3 a) :
     ∃ s', Client.pump inst cl einst s e = ok s' ∧
       ∃ a', DhcpEngineSpec.ClientPump c r a a' ∧ Related msg c s' a' ∧ Inv msg c s' a' := by
-  obtain ⟨s', hs', a', h', hi', hres⟩ :=
+  obtain ⟨s', hs', a', h', hi', hres, -⟩ :=
     pump_loop_spec (inst := inst) he hf 3 s a 3#u8 rfl h hi hb
   refine ⟨s', hs', a', ?_, h', hi'⟩
   rcases hres with hp | hs
@@ -129,6 +142,30 @@ theorem pump_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
       intro k w; rw [h.fixed.config.retry]; exact recommended_pos k w
     rcases hs with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, -⟩⟩⟩
     exact no_three_timers hpos h1 h2 h3
+
+/-- `pump` from a state whose choice timer is due, with room: the pump is
+the choice of the first acceptable collected offer (the Rust's
+`first_acceptable`), then the whole `ClientPump` from there. -/
+theorem pump_chooses (he : EntropyRel einst e r) (hf : Faithful cl msg)
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    (h : Related msg c s a) (hi : Inv msg c s a) (hb : Budget 3 a)
+    (hk : DhcpEngineSpec.timerKind c a = some .choose)
+    (hroom : DhcpEngineSpec.ClientOutputRoom c a) {m : DhcpEngineSpec.Message}
+    (hm : a.offers.find? (DhcpEngineSpec.acceptableOffer c) = some m) :
+    ∃ s', Client.pump inst cl einst s e = ok s' ∧
+      ∃ a', DhcpEngineSpec.ClientPump c r (DhcpEngineSpec.chooseOffer c r a m) a' ∧
+        Related msg c s' a' ∧ Inv msg c s' a' := by
+  obtain ⟨s', hs', a', h', hi', -, hch⟩ :=
+    pump_loop_spec (inst := inst) he hf 3 s a 3#u8 rfl h hi hb
+  refine ⟨s', hs', a', ?_, h', hi'⟩
+  obtain ⟨h0, hres⟩ := hch hk hroom (by omega) m hm
+  rcases hres with hp | hs
+  · exact hp
+  · exfalso
+    have hpos : ∀ k w, 0 < c.retry k w := by
+      intro k w; rw [h.fixed.config.retry]; exact recommended_pos k w
+    rcases hs with _ | ⟨h1, _ | ⟨h2, -⟩⟩
+    exact no_three_timers hpos h0 h1 h2
 
 /-- `within`: every counter is within `LIMIT`. -/
 theorem within_spec (s : Client B OFFERS OUT) :
@@ -160,7 +197,12 @@ theorem tick_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     ∃ b s', Client.tick inst cl einst s e ms = ok (b, s') ∧
       ((b = true ∧ ∃ a', DhcpEngineSpec.ClientAdvance c r ms.val a a' ∧
           DhcpEngineSpec.ClientTransition c r a (.tick ms.val) .consumed a' ∧
-          Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
+          Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a' ∧
+          ∀ m, DhcpEngineSpec.timerKind c { a with now := a.now + ms.val } = some .choose →
+            DhcpEngineSpec.ClientOutputRoom c { a with now := a.now + ms.val } →
+            a.offers.find? (DhcpEngineSpec.acceptableOffer c) = some m →
+            DhcpEngineSpec.ClientPump c r
+              (DhcpEngineSpec.chooseOffer c r { a with now := a.now + ms.val } m) a') ∨
         (b = false ∧ s' = s ∧ (limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries ∨
           limit < a.now + ms.val))) := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
@@ -196,8 +238,21 @@ theorem tick_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
         budget_of_limit hle (by simpa [view] using hix) (by simpa [view] using ht)
       obtain ⟨s', hs', a', hp, h', hi'⟩ := pump_spec (inst := inst) he hf h1 hi1 hb1
       have hset := settled_of_pump hp
+      have hch : ∀ m, DhcpEngineSpec.timerKind c { view msg s xs with now := s.now.val + ms.val } =
+            some .choose →
+          DhcpEngineSpec.ClientOutputRoom c { view msg s xs with now := s.now.val + ms.val } →
+          (view msg s xs).offers.find? (DhcpEngineSpec.acceptableOffer c) = some m →
+          DhcpEngineSpec.ClientPump c r (DhcpEngineSpec.chooseOffer c r
+            { view msg s xs with now := s.now.val + ms.val } m) a' := by
+        intro m hk hroom hm
+        obtain ⟨s2, hs2, a2, hp2, h2, -⟩ := pump_chooses (inst := inst) he hf h1 hi1 hb1 hk hroom hm
+        rw [hs'] at hs2
+        simp only [ok.injEq] at hs2
+        subst hs2
+        rw [related_unique h' h2]
+        exact hp2
       refine ⟨true, s', by simp [hs'], Or.inl ⟨rfl, a', .current hp,
-        .step (.tick (.current hp)) (hset.pump r), h', hi', hset⟩⟩
+        .step (.tick (.current hp)) (hset.pump r), h', hi', hset, hch⟩⟩
   · have hf' : (decide (s.now.val ≤ limit) && decide (s.entropy_index.val ≤ limit) &&
         decide (s.tries.val ≤ limit)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
@@ -212,4 +267,5 @@ end Client
 end DhcpClient
 
 #print axioms DhcpClient.pump_spec
+#print axioms DhcpClient.pump_chooses
 #print axioms DhcpClient.tick_spec
