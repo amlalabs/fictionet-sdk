@@ -119,7 +119,7 @@ Verdicts recorded in earlier rounds, unchanged:
 
 The gate was not run this round. The Mac gate is paused for the main
 candidate, and local `cargo xtask verify` is OOM-killed in xtask's own
-16G scope (coordinator note, 2026-11-18). At `253b6ee538`: `lake build
+16G scope (coordinator note, 2026-11-18). At `7f2a19043d`: `lake build
 --wfail` of the package, `specs/endtoend`'s H2 libraries, `cargo xtask
 aeneas --check` (translation unchanged), cargo test (26 passed), clippy
 (`--no-deps`, `-D warnings`) and fmt all pass. Gate the branch on the Mac
