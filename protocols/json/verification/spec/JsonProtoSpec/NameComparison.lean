@@ -30,7 +30,7 @@ def scalarNameOrder : List Char → List Char → lex.NameOrder
     else if b.toNat < a.toNat then .After
     else scalarNameOrder left right
 
-private theorem scalarNameOrder_equal (left right : List Char) :
+theorem scalarNameOrder_equal (left right : List Char) :
     scalarNameOrder left right = .Equal ↔ left = right := by
   induction left generalizing right with
   | nil => cases right <;> simp [scalarNameOrder]
@@ -48,7 +48,7 @@ private theorem scalarNameOrder_equal (left right : List Char) :
         · simp [scalarNameOrder, low, h]
         · simp [scalarNameOrder, high, Nat.not_lt_of_ge (Nat.le_of_lt high), h]
 
-private theorem scalarNameOrder_before (left right : List Char) :
+theorem scalarNameOrder_before (left right : List Char) :
     scalarNameOrder left right = .Before ↔ NameBefore left right := by
   induction left generalizing right with
   | nil => cases right <;> simp [scalarNameOrder, NameBefore]
