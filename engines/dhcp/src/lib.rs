@@ -591,15 +591,6 @@ fn sound(config: &ClientConfig, out: usize) -> bool {
     if config.hw_addr.len() > 16 {
         return false;
     }
-    let mut codes = true;
-    let mut i = 0;
-    while i < config.fallback.len() {
-        codes &= configuration_code(config.fallback[i].code);
-        i += 1;
-    }
-    if !codes {
-        return false;
-    }
     if config.hw_addr.len() == 0 {
         if config.can_receive_unconfigured_unicast {
             return false;

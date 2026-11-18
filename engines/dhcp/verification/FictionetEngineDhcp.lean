@@ -34,7 +34,7 @@ public import FictionetEngineDhcp.Groups.listed_loop
 public import FictionetEngineDhcp.Groups.without_lease_codes_loop
 public import FictionetEngineDhcp.Groups.retry_center
 public import FictionetEngineDhcp.Groups.draw
-public import FictionetEngineDhcp.Groups.values_configuration_code
+public import FictionetEngineDhcp.Groups.sound
 public import FictionetEngineDhcp.Groups.Client_new_closure
 public import FictionetEngineDhcp.Groups.Client_impl_phase
 public import FictionetEngineDhcp.Groups.Client_impl_now
@@ -65,6 +65,7 @@ public import FictionetEngineDhcp.Groups.values_netbios_loop
 public import FictionetEngineDhcp.Groups.values_ascii_loop
 public import FictionetEngineDhcp.Groups.values_stripped_loop
 public import FictionetEngineDhcp.Groups.values_Kind
+public import FictionetEngineDhcp.Groups.values_configuration_code
 public import FictionetEngineDhcp.Groups.Client_read
 public import FictionetEngineDhcp.Groups.Client_fallback_has
 public import FictionetEngineDhcp.Groups.Client_vendor_recognized

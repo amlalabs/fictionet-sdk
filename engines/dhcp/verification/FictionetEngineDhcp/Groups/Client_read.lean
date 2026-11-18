@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Value
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Client
-public import FictionetEngineDhcp.Groups.values_configuration_code
 public import FictionetEngineDhcp.Groups.Client_fallback_row_loop
 public import FictionetEngineDhcp.Groups.values_be16
 public import FictionetEngineDhcp.Groups.values_Kind
+public import FictionetEngineDhcp.Groups.values_configuration_code
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

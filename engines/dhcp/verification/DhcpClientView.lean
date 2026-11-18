@@ -1,0 +1,264 @@
+import FictionetEngineDhcp
+import DhcpEngineSpec
+import DhcpEngineSpec.ClientCapacity
+import Queue
+import DhcpRead
+
+/-! # The translated DHCP client as the spec's client state
+
+What a state of the Aeneas translation of `engines/dhcp/src/lib.rs`
+(`fictionet_engine_dhcp.Client`) stands for in `DhcpEngineSpec`: its
+configuration as a `ClientConfig` (`Corresponds`), and its state, with the
+output queue's contents, as a `ClientState` (`view`).
+
+Every view is a projection: numbers as numbers, octet vectors as octet
+lists, and a received message through `msg`, the spec's reading of its
+payload (`DhcpClientMessages`). A configuration's parameters are the
+source message's parameters whose codes the Rust selected, then the
+fallback parameters whose codes the Rust found covered, then the broadcast
+address the Rust derived: the decisions are the Rust's, made by the
+translated `configure`. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_dhcp
+
+namespace DhcpClient
+
+/-! ## Numbers, octets and enumerations -/
+
+def w8 (x : U8) : UInt8 := DhcpRead.ofW x
+def w16 (x : U16) : UInt16 := UInt16.ofNat x.val
+def w32 (x : U32) : UInt32 := UInt32.ofNat x.val
+def octs (v : alloc.vec.Vec U8) : List UInt8 := v.val.map w8
+
+def dur : fictionet_engine_dhcp.Duration → Dhcp.Duration
+  | .Seconds n => .seconds n.val
+  | .Infinity => .infinity
+
+def policy : XidPolicy → DhcpEngineSpec.XidPolicy
+  | .Random => .random
+  | .Sequential => .sequential
+  | .Reuse => .reuse
+
+def phase : fictionet_engine_dhcp.Phase → DhcpEngineSpec.Phase
+  | .Init => .init
+  | .InitReboot => .initReboot
+  | .Selecting => .selecting
+  | .Requesting => .requesting
+  | .Bound => .bound
+  | .Renewing => .renewing
+  | .Rebinding => .rebinding
+  | .Rebooting => .rebooting
+  | .Informing => .informing
+  | .Informed => .informed
+  | .Stopped => .stopped
+
+/-- RFC 2132 section 8.7: 1, 2, 4 and 8. Other octets have no node type;
+the client never reads this value. -/
+def nodeType (n : U8) : Dhcp.NodeType :=
+  if n.val = 2 then .p else if n.val = 4 then .m else if n.val = 8 then .h else .b
+
+def value : fictionet_engine_dhcp.Value → DhcpEngineSpec.Value
+  | .Addr a => .addr (w32 a)
+  | .Addrs l => .addrs (l.val.map w32)
+  | .AddrPairs l => .addrPairs (l.val.map fun p => (w32 p.1, w32 p.2))
+  | .I32 n => .i32 n.val
+  | .U32 n => .u32 (w32 n)
+  | .U16 n => .u16 (w16 n)
+  | .U8 n => .u8 (w8 n)
+  | .Flag b => .flag b
+  | .Text s => .text (octs s)
+  | .Opaque s => .opaque (octs s)
+  | .U16s l => .u16s (l.val.map w16)
+  | .NodeType n => .nodeType (nodeType n)
+
+def parameter (p : fictionet_engine_dhcp.Parameter) : DhcpEngineSpec.Parameter :=
+  ⟨w8 p.code, value p.value⟩
+
+/-- Whether a code set has `code`: bit `code mod 64` of word `code / 64`. -/
+def has (codes : Codes) (code : UInt8) : Bool :=
+  (codes.val.getD (code.toNat / 64) 0#u64).val.testBit (code.toNat % 64)
+
+/-! ## Configuration -/
+
+/-- The parameter request list an INFORM carries before any DISCOVER
+(RFC 2131 section 4.4.3). -/
+def withoutLeaseCodes (l : List UInt8) : List UInt8 :=
+  l.filter fun p => p != 51 && p != 58 && p != 59
+
+/-- The Rust configuration `cfg`, with the request list `filtered` the
+constructor derives from it, is the spec configuration `c`, with `OFFERS` offers
+and `OUT` outputs. Retransmission is the recommended backoff. -/
+structure Corresponds (OFFERS OUT : Usize) (cfg : ClientConfig)
+    (c : DhcpEngineSpec.ClientConfig) : Prop where
+  htype : c.htype = w8 cfg.htype
+  hwAddr : c.hwAddr = octs cfg.hw_addr
+  clientId : c.clientId = cfg.client_id.map octs
+  prl : c.prl = cfg.prl.map octs
+  vendorClass : c.vendorClass = cfg.vendor_class.map octs
+  requestedIp : c.requestedIp = cfg.requested_ip.map w32
+  requestedLease : c.requestedLease = cfg.requested_lease.map dur
+  knownServer : c.knownServer = cfg.known_server.map w32
+  maximumSize : c.maximumSize = w16 cfg.maximum_size
+  unicast : c.canReceiveUnconfiguredUnicast = cfg.can_receive_unconfigured_unicast
+  fallback : c.fallback = cfg.fallback.val.map parameter
+  recognizedVendors : c.recognizedVendors = cfg.recognized_vendors.val.map octs
+  acceptableServers : c.acceptableServers = cfg.acceptable_servers.map (·.val.map w32)
+  requiredOfferParameters : c.requiredOfferParameters = cfg.required_offer_parameters.val.map w8
+  minimumOfferLease : c.minimumOfferLease = dur cfg.minimum_offer_lease
+  collectMilliseconds : c.collectMilliseconds = cfg.collect_milliseconds.val
+  requestAttempts : c.requestAttempts = cfg.request_attempts.val
+  rebootFallback : c.rebootFallback = cfg.reboot_fallback
+  transactionIdentifiers : c.transactionIdentifiers = policy cfg.transaction_identifiers
+  retransmissionIdentifiers : c.retransmissionIdentifiers = policy cfg.retransmission_identifiers
+  initialRetry : c.initialRetryMilliseconds = 4000
+  retry : c.retry = DhcpEngineSpec.recommendedBackoff
+  offerCapacity : c.offerCapacity = OFFERS.val
+  outputCapacity : c.outputCapacity = OUT.val
+
+/-! ## State -/
+
+section View
+
+variable {B : Type} (msg : Received B → DhcpEngineSpec.Message)
+
+/-- A configuration: the selected parameters of its source message, the
+uncovered fallback parameters, and the derived broadcast address. -/
+def configuration (fallback : List DhcpEngineSpec.Parameter) (c : Configuration B) :
+    DhcpEngineSpec.Configuration :=
+  match c.source with
+  | some m =>
+    { address := w32 c.address
+      parameters := ((msg m).parameters.filter fun p => has c.selected p.code) ++
+        (fallback.filter fun p => !has c.covered p.code) ++
+        (c.broadcast.map fun b => (⟨28, .addr (w32 b)⟩ : DhcpEngineSpec.Parameter)).toList
+      bootServer := (msg m).siaddr
+      serverName := (msg m).serverName
+      bootFile := (msg m).bootFile }
+  | none =>
+    { address := w32 c.address
+      parameters := (fallback.filter fun p => !has c.covered p.code) ++
+        (c.broadcast.map fun b => (⟨28, .addr (w32 b)⟩ : DhcpEngineSpec.Parameter)).toList
+      bootServer := 0
+      serverName := []
+      bootFile := [] }
+
+def lease (fallback : List DhcpEngineSpec.Parameter) (l : Lease B) : DhcpEngineSpec.Lease where
+  configuration := configuration msg fallback l.configuration
+  server := w32 l.server
+  origin := l.origin.val
+  t1 := l.t1.map (·.val)
+  t2 := l.t2.map (·.val)
+  expires := l.expires.map (·.val)
+
+/-- The 'message' option of DECLINE and RELEASE. -/
+def diagnostic : Diagnostic → Option (List UInt8)
+  | .None => none
+  | .InUse => some [65, 100, 100, 114, 101, 115, 115, 32, 105, 110, 32, 117, 115, 101]
+  | .Released => some [82, 101, 108, 101, 97, 115, 101, 100]
+
+def sendType : SendType → Dhcp.MessageType
+  | .Discover => .discover
+  | .Request => .request
+  | .Decline => .decline
+  | .Release => .release
+  | .Inform => .inform
+
+/-- A send: its own fields, and the interface's constant ones. -/
+def send (cfg : ClientConfig) (filtered : Option (alloc.vec.Vec U8))
+    (s : fictionet_engine_dhcp.Send) : DhcpEngineSpec.Send where
+  message := {
+    msgType := sendType s.kind
+    htype := w8 cfg.htype
+    hwAddr := octs cfg.hw_addr
+    xid := w32 s.xid
+    secs := w16 s.secs
+    broadcast := s.broadcast
+    ciaddr := w32 s.ciaddr
+    serverId := s.server_id.map w32
+    requestedIp := s.requested_ip.map w32
+    leaseTime := s.lease_time.map dur
+    clientId := cfg.client_id.map octs
+    prl := match s.prl with
+      | .Omitted => none
+      | .Configured => cfg.prl.map octs
+      | .Filtered => filtered.map octs
+    maximumSize := if s.extras then some (w16 cfg.maximum_size) else none
+    vendorClass := if s.extras then cfg.vendor_class.map octs else none
+    diagnostic := diagnostic s.diagnostic }
+  dest := {
+    srcIp := some (w32 s.source)
+    dstIp := w32 s.destination
+    dstPort := 67
+    linkBroadcast := s.link_broadcast }
+
+def notice (fallback : List DhcpEngineSpec.Parameter) :
+    Notice B → DhcpEngineSpec.ClientNotice
+  | .Initialized c => .initialized (configuration msg fallback c)
+  | .StopAddress a => .stopAddress (w32 a)
+  | .FailedAndRestarting => .failedAndRestarting
+  | .DefaultsForInform c => .defaultsForInform (configuration msg fallback c)
+  | .AddressChanged a b => .addressChanged (w32 a) (w32 b)
+  | .VendorUnavailable => .vendorUnavailable
+
+def output (cfg : ClientConfig) (filtered : Option (alloc.vec.Vec U8)) :
+    Output B → DhcpEngineSpec.ClientOutput
+  | .Send s => .send (send cfg filtered s)
+  | .CheckAddress a => .checkAddress (w32 a) 0 (octs cfg.hw_addr)
+  | .AnnounceAddress a => .announceAddress (w32 a) (octs cfg.hw_addr)
+  | .Notice n => .notice (notice msg (cfg.fallback.val.map parameter) n)
+
+/-- The collected offers: the first `offer_count` rows. -/
+def offers {OFFERS OUT : Usize} (s : Client B OFFERS OUT) : List (Offer B) :=
+  (s.offers.val.take s.offer_count.val).filterMap id
+
+/-- The spec state a translated state stands for, with `xs` the outputs
+its queue holds, oldest first. -/
+def view {OFFERS OUT : Usize} (s : Client B OFFERS OUT) (xs : List (Output B)) :
+    DhcpEngineSpec.ClientState :=
+  let fb := s.config.fallback.val.map parameter
+  { now := s.now.val
+    phase := phase s.phase
+    xid := w32 s.xid
+    lastXid := s.last_xid.map w32
+    entropyIndex := s.entropy_index.val
+    startedAt := s.started_at.val
+    requestAt := s.request_at.val
+    discoverSecs := w16 s.discover_secs
+    discoverDestination := w32 s.discover_destination
+    knownTried := s.known_tried
+    tries := s.tries.val
+    nextAt := s.next_at.map (·.val)
+    chooseAt := s.choose_at.map (·.val)
+    offers := (offers s).map fun o => msg o.message
+    chosen := s.chosen.map fun o => msg o.message
+    lease := s.lease.map (lease msg fb)
+    remembered := s.remembered.map (lease msg fb)
+    candidate := s.candidate.map fun l => ⟨lease msg fb l⟩
+    informAddress := s.inform_address.map w32
+    discoverSent := s.discover_sent
+    previousAddress := s.previous_address.map w32
+    rebootRejected := s.reboot_rejected
+    releasing := s.releasing.map (lease msg fb)
+    outputs := xs.map (output msg s.config s.prl_filtered) }
+
+/-- The offer table holds its first `offer_count` rows and nothing after. -/
+def OfferRows {OFFERS OUT : Usize} (s : Client B OFFERS OUT) : Prop :=
+  s.offer_count.val ≤ OFFERS.val ∧
+    ∀ i (h : i < OFFERS.val),
+      (i < s.offer_count.val → (s.offers.val[i]'(by simp [s.offers.property, h])).isSome) ∧
+      (s.offer_count.val ≤ i → s.offers.val[i]'(by simp [s.offers.property, h]) = none)
+
+/-- The translated state `s` stands for the spec state `a` under the
+spec configuration `c`. -/
+structure Related {OFFERS OUT : Usize} (c : DhcpEngineSpec.ClientConfig)
+    (s : Client B OFFERS OUT) (a : DhcpEngineSpec.ClientState) : Prop where
+  config : Corresponds OFFERS OUT s.config c
+  filtered : s.prl_filtered.map octs = c.prl.map withoutLeaseCodes
+  scratch : s.scratch.val.length = 65507
+  rows : OfferRows s
+  queue : ∃ xs, QueueProofs.Holds s.outputs xs ∧ a = view msg s xs
+
+end View
+
+end DhcpClient

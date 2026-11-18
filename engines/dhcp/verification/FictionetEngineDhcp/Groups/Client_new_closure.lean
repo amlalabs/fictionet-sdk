@@ -10,7 +10,7 @@ public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.ClientConfig
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.without_lease_codes_loop
-public import FictionetEngineDhcp.Groups.values_configuration_code
+public import FictionetEngineDhcp.Groups.sound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
