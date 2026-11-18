@@ -115,7 +115,7 @@ public import FictionetEngineDhcp.Groups.Client_start_inform
 public import FictionetEngineDhcp.Groups.Client_release
 public import FictionetEngineDhcp.Groups.Client_renewable
 public import FictionetEngineDhcp.Groups.Client_probe
-public import FictionetEngineDhcp.Groups.Client_receive
 public import FictionetEngineDhcp.Groups.Client_tick
+public import FictionetEngineDhcp.Groups.Client_receive
 public import FictionetEngineDhcp.Groups.Client_drain
 public import FictionetEngineDhcp.Groups.values_Kind_Insts_CoreCloneClone_clone

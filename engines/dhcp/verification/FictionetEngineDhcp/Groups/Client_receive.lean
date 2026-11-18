@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
+public import FictionetEngineDhcp.Groups.Observation
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.Client_within
@@ -50,5 +51,25 @@ def Client.receive
       ok (none, self2)
     else ok (some message, self)
   else ok (some message, self)
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::receive_step]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.receive_step
+  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
+  (self : Client B OFFERS OUT) (entropy : E) (message : Received B) :
+  Result ((Observation B) × (Client B OFFERS OUT))
+  := do
+  let b ← Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+  if b
+  then
+    let (o, self1) ←
+      Client.receive coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        EntropyInst self entropy message
+    match o with
+    | none => ok (Observation.Consumed, self1)
+    | some _ => ok (Observation.Blocked o, self1)
+  else ok (Observation.Refused, self)
 
 end fictionet_engine_dhcp
