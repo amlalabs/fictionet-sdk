@@ -90,7 +90,7 @@ assumed, not proved.
 | 9000 19.17 | Echo PATH_CHALLENGE data | `FrameStep.pathChallenge`, `SendFrame`, `PathResponseDuty` |
 | 9000 19.20; 9001 4.1.2 | Server sends HANDSHAKE_DONE only after completion and retransmits; server rejects receipt | `FrameAllowed`, `Step.completeServer`, `DoneDuty`, `PromptDuty` |
 | 9001 4, 4.1.3 | CRYPTO retransmits at original encryption level with the same keys; reject extension of an old receive level and unconsumed old data on level change | `OldLevelFrame`, `FrameFail.oldLevel`, `Step.unreadRead`, `Step.unreadWrite` |
-| 9001 4.8 | Every TLS alert is fatal | `Step.alert` |
+| 9001 4.8, 8.1, 8.2 | Every TLS alert is fatal; the close carries the alert or handshake_failure (40), never a substitute for missing_extension (0x016d) or no_application_protocol (0x0178) | `Step.alert`, `CloseFrame` |
 | 9001 4.9 | New CRYPTO at highest available level; old level only ACK, PADDING and CRYPTO retransmission | `OldLevelFrame`, `Step.write`, `Step.send` |
 | 9001 4.9.1 | Client discards Initial keys on first Handshake send; server on Handshake success; no later Initial sends; a later Retry cannot restore them | `recordSend`, `recordReceive`, `discard`, `Step.retry` (`initialKept`); proved: `TlsFit.run_discarded_keys` (QuicTlsFit.lean) |
 | 9001 4.9.2 | Discard Handshake keys on confirmation | `Step.completeServer`, `FrameStep.handshakeDone`, `FrameStep.ackConfirms` |
@@ -1545,13 +1545,18 @@ def AckDelay (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (delay :
 /-- RFC 9000 sections 10.2.3 and 19.19: the CONNECTION_CLOSE frames that carry
 a close. Outside 1-RTT an application close "MUST be replaced by a
 CONNECTION_CLOSE of type 0x1c" with a cleared reason phrase; APPLICATION_ERROR is
-the code it SHOULD use, and any transport code is permitted. -/
+the code it SHOULD use, and any transport code is permitted. A transport error
+may also go out as PROTOCOL_VIOLATION or INTERNAL_ERROR, except the two codes
+RFC 9001 fixes: a missing quic_transport_parameters "MUST close the connection
+with an error of type 0x016d" (section 8.2, alert 109), and a failed ALPN
+negotiation MUST use 0x0178 (section 8.1, alert 120). -/
 def CloseFrame (space : Space) (error : Error) (reason : List UInt8) : Frame → Prop
   | .connectionCloseApp code phrase =>
       space = .application ∧ error = .application code ∧ ∃ tail, reason = phrase ++ tail
   | .connectionCloseQuic code _ phrase =>
       ((error.Transport ∧
-        (code = error.code ∨ code = Error.protocolViolation.code ∨ code = Error.internal.code) ∧
+        (code = error.code ∨ ((code = Error.protocolViolation.code ∨ code = Error.internal.code) ∧
+          error ≠ .crypto 109 ∧ error ≠ .crypto 120)) ∧
         (∃ tail, reason = phrase ++ tail)) ∨
        (∃ app, error = .application app ∧ space ≠ .application ∧
           code = Error.applicationError.code ∧ phrase = []))
@@ -2577,9 +2582,14 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       (lasting : 3 * s.pto ≤ period) :
       Step s (.close error reason) [.closed error, .streamClosed] (closing s error reason period)
   -- RFC 9001 section 4.8: every alert is fatal. Endpoints MAY replace "any
-  -- alert with a generic alert, such as handshake_failure"; the RFC does not
-  -- list the generic alerts, so any alert code may be sent in its place.
-  | alert (live : Live s.phase) (valid : alert < 256) (generic : sent < 256)
+  -- alert with a generic alert, such as handshake_failure (0x0128 in QUIC)";
+  -- handshake_failure (40) is the one generic alert the RFC names, so the
+  -- close carries the alert TLS raised or 40. Sections 8.2 and 8.1 fix the
+  -- codes for missing_extension (109, "MUST close the connection with an
+  -- error of type 0x016d") and no_application_protocol (120, 0x0178), so
+  -- those two are never replaced.
+  | alert (live : Live s.phase) (valid : alert < 256)
+      (generic : sent = alert ∨ (sent = 40 ∧ alert ≠ 109 ∧ alert ≠ 120))
       (lasting : 3 * s.pto ≤ period) :
       Step s (.alert alert) [.closed (.crypto sent), .streamClosed] (closing s (.crypto sent) [] period)
   | parameters (live : Live s.phase) (once : s.parameters = none)
