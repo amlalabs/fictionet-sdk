@@ -45,3 +45,5 @@ package tlsRustProofs where
 @[default_target] lean_lib TlsRustEarlySkip
 
 @[default_target] lean_lib TlsRustReadBody
+
+@[default_target] lean_lib TlsRustRecordIntake
