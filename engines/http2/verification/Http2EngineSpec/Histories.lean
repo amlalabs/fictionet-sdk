@@ -61,7 +61,10 @@ theorem ping_ack_bounded (c : Connection) (x limit : Nat) (bound : PingsBounded 
     exact bound
 
 /-- SETTINGS state includes the ordered wire entries and their timestamps,
-    not only the fixed-size value snapshots. -/
+    not only the fixed-size value snapshots. A frame is stamped when the
+    transport takes it, so this memory bound allows fewer stamps than
+    frames; `SettingsPending.reachable_timed` proves the unstamped ones are
+    still queued. -/
 structure SettingsBounded (c : Connection) : Prop where
   settings : c.unacked.length ≤ c.settingsLimit
   timestamps : c.settingsSentAt.length ≤ c.unacked.length
