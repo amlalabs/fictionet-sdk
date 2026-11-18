@@ -37,6 +37,8 @@
 //! (section 4.1). Sent-packet tracking is local: a send is refused while
 //! `SENT_SLOTS` packets are outstanding.
 
+extern crate alloc;
+
 use fictionet_core::rtt::quic::{Config as RttConfig, Quic as Rtt};
 use fictionet_core::{Time, TimerTable, serial};
 

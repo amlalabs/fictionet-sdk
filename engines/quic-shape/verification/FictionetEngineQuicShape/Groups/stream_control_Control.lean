@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineQuicShape.Groups.stream_control_Parameters
 public import FictionetEngineQuicShape.Groups.stream_ID_LIMIT
+public import FictionetEngineQuicShape.Groups.stream_control_SendLimits
 public import FictionetEngineQuicShape.Groups.stream_Direction
 public import FictionetEngineQuicShape.Groups.stream_Names
 public import FictionetEngineQuicShape.Groups.stream_control_StreamLimits
@@ -39,7 +40,7 @@ structure stream.control.Control where
   now_ms : Std.U64
   in_flight : Std.U64
   blocked_period_ms : Std.U64
-  receive_window : Std.U64
+  config : stream.control.Config
 
 /-- [fictionet_engine_quic_shape::stream::control::{fictionet_engine_quic_shape::stream::control::Control}::new]:
     Source: 'engines/quic-shape/src/stream/control.rs'
@@ -47,7 +48,7 @@ structure stream.control.Control where
 def stream.control.Control.new
   (server : Bool) («local» : stream.control.Parameters)
   (peer : stream.control.Parameters) (blocked_period_ms : Std.U64)
-  (receive_window : Std.U64) :
+  (config : stream.control.Config) :
   Result (Option stream.control.Control)
   := do
   let b ← stream.control.Parameters.valid «local»
@@ -59,41 +60,45 @@ def stream.control.Control.new
       if blocked_period_ms = 0#u64
       then ok none
       else
-        let lanes ←
-          if server
-          then
-            do
-            let l ← stream.control.Lane.initial «local».streams_bidi
-            let l1 ← stream.control.Lane.initial peer.streams_bidi
-            let l2 ← stream.control.Lane.initial «local».streams_uni
-            let l3 ← stream.control.Lane.initial peer.streams_uni
-            ok (Array.make 4#usize [ l, l1, l2, l3 ] : Array
-              stream.control.Lane 4#usize)
-          else
-            do
-            let l ← stream.control.Lane.initial peer.streams_bidi
-            let l1 ← stream.control.Lane.initial «local».streams_bidi
-            let l2 ← stream.control.Lane.initial peer.streams_uni
-            let l3 ← stream.control.Lane.initial «local».streams_uni
-            ok (Array.make 4#usize [ l, l1, l2, l3 ] : Array
-              stream.control.Lane 4#usize)
-        let a := Array.repeat 2#usize false
-        ok (some
-          {
-            lanes,
-            open_demand := a,
-            server,
-            closed := false,
-            «local»,
-            peer,
-            peer_max_data := peer.max_data,
-            receive_max_data := «local».max_data,
-            max_data_known := «local».max_data,
-            now_ms := 0#u64,
-            in_flight := 0#u64,
-            blocked_period_ms,
-            receive_window
-          })
+        let b2 ← stream.control.Parameters.fits «local» config
+        if b2
+        then
+          let lanes ←
+            if server
+            then
+              do
+              let l ← stream.control.Lane.initial «local».streams_bidi
+              let l1 ← stream.control.Lane.initial peer.streams_bidi
+              let l2 ← stream.control.Lane.initial «local».streams_uni
+              let l3 ← stream.control.Lane.initial peer.streams_uni
+              ok (Array.make 4#usize [ l, l1, l2, l3 ] : Array
+                stream.control.Lane 4#usize)
+            else
+              do
+              let l ← stream.control.Lane.initial peer.streams_bidi
+              let l1 ← stream.control.Lane.initial «local».streams_bidi
+              let l2 ← stream.control.Lane.initial peer.streams_uni
+              let l3 ← stream.control.Lane.initial «local».streams_uni
+              ok (Array.make 4#usize [ l, l1, l2, l3 ] : Array
+                stream.control.Lane 4#usize)
+          let a := Array.repeat 2#usize false
+          ok (some
+            {
+              lanes,
+              open_demand := a,
+              server,
+              closed := false,
+              «local»,
+              peer,
+              peer_max_data := peer.max_data,
+              receive_max_data := «local».max_data,
+              max_data_known := «local».max_data,
+              now_ms := 0#u64,
+              in_flight := 0#u64,
+              blocked_period_ms,
+              config
+            })
+        else ok none
     else ok none
   else ok none
 
@@ -126,14 +131,14 @@ def stream.control.Control.initial_limits
         {
           send := self.peer.uni,
           receive := 0#u64,
-          window := self.receive_window
+          window := self.config.receive_window
         }
     else
       ok
         {
           send := 0#u64,
           receive := self.local.uni,
-          window := self.receive_window
+          window := self.config.receive_window
         }
   else
     if (i = 1#u64) = self.server
@@ -142,14 +147,14 @@ def stream.control.Control.initial_limits
         {
           send := self.peer.bidi_remote,
           receive := self.local.bidi_local,
-          window := self.receive_window
+          window := self.config.receive_window
         }
     else
       ok
         {
           send := self.peer.bidi_local,
           receive := self.local.bidi_remote,
-          window := self.receive_window
+          window := self.config.receive_window
         }
 
 /-- [fictionet_engine_quic_shape::stream::control::{fictionet_engine_quic_shape::stream::control::Control}::blocked_period_ms]:

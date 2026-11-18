@@ -21,6 +21,34 @@ impl Parameters {
             & (self.streams_bidi <= COUNT_LIMIT)
             & (self.streams_uni <= COUNT_LIMIT)
     }
+
+    fn fits(&self, config: &Config) -> bool {
+        (self.bidi_local <= config.receive_window)
+            & (self.bidi_remote <= config.receive_window)
+            & (self.uni <= config.receive_window)
+            & (self.max_data <= config.connection_window)
+            & config.send.valid()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct SendLimits {
+    pub slots: usize,
+    pub bytes: usize,
+    pub segment: usize,
+    pub backing: usize,
+}
+
+impl SendLimits {
+    pub fn valid(&self) -> bool {
+        (self.slots > 0) & (self.segment > 0) & (self.segment <= self.bytes)
+    }
+}
+
+pub struct Config {
+    pub receive_window: u64,
+    pub connection_window: u64,
+    pub send: SendLimits,
 }
 
 impl Direction {
@@ -81,7 +109,7 @@ pub struct Control {
     now_ms: u64,
     in_flight: u64,
     blocked_period_ms: u64,
-    receive_window: u64,
+    config: Config,
 }
 
 impl Control {
@@ -90,7 +118,7 @@ impl Control {
         local: Parameters,
         peer: Parameters,
         blocked_period_ms: u64,
-        receive_window: u64,
+        config: Config,
     ) -> Option<Self> {
         if !local.valid() {
             return None;
@@ -99,6 +127,9 @@ impl Control {
             return None;
         }
         if blocked_period_ms == 0 {
+            return None;
+        }
+        if !local.fits(&config) {
             return None;
         }
         let lanes = if server {
@@ -129,7 +160,7 @@ impl Control {
             now_ms: 0,
             in_flight: 0,
             blocked_period_ms,
-            receive_window,
+            config,
         })
     }
 
@@ -141,7 +172,7 @@ impl Control {
     /// Flow-control settings for a newly created stream (RFC 9000 §18.2).
     pub fn initial_limits(&self, id: u64) -> StreamLimits {
         let local = (id % 2 == 1) == self.server;
-        let window = self.receive_window;
+        let window = self.config.receive_window;
         if id % 4 >= 2 {
             if local {
                 return StreamLimits {
@@ -220,13 +251,22 @@ impl Control {
         true
     }
 
-    /// Authorize and account for transmitting MAX_DATA.
-    pub fn transmit_max_data(&mut self, maximum: u64) -> bool {
+    /// Authorize and account for transmitting MAX_DATA. The row owner
+    /// supplies its running total of released receive offsets.
+    pub fn transmit_max_data(&mut self, maximum: u64, released: u64) -> bool {
         if self.closed | (maximum >= ID_LIMIT) {
+            return false;
+        }
+        if maximum.saturating_sub(self.config.connection_window) > released {
             return false;
         }
         raise(&mut self.receive_max_data, maximum);
         true
+    }
+
+    /// The most credit that can be advertised with the current release total.
+    pub fn max_data_cap(&self, released: u64) -> u64 {
+        (ID_LIMIT - 1).min(released.saturating_add(self.config.connection_window))
     }
 
     /// Authorize and account for transmitting MAX_STREAMS.

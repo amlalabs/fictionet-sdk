@@ -53,25 +53,18 @@ private theorem total_replace_preserved {m : Machine} {s t : Stream}
     simp [replace, member, same]
   · simp [replace, Function.update_of_ne hit]
 
-/-- A local write remains enabled even when both advertised send limits
-are exhausted. The reference transition has no local ownership capacity. -/
-theorem write_enabled_without_storage {m : Machine} {s : Stream} {span : ByteStream.Service.Range}
-    (live : m.closed = false) (member : m.streams s.id = some s)
-    (phase : s.send = .ready ∨ s.send = .send) (notFinished : s.sendFinal = none)
-    (range : s.sendBytes.length + span.bytes.length < bound) (flow : FlowControl m) :
-    ∃ next, MachineStep m (.write s.id span) [] next := by
-  let t := { s with sendBytes := s.sendBytes ++ span.bytes, writeBlockedNotified := false }
-  have unchanged (f : Stream → Nat) (same : f t = f s) :
-      total (replace m s.id t) f = total m f := total_replace_preserved member f same
-  refine ⟨replace m s.id t, .stream live member (.write phase notFinished range) ?_ ?_ ?_⟩
-  · intro _ _ _ eq
-    cases eq
-  · unfold emitted
-    rw [unchanged _ rfl]
-    exact flow.emittedLimit
-  · unfold claimed
-    rw [unchanged _ rfl]
-    exact flow.claimedLimit
+def written (s : Stream) (span : ByteStream.Service.Range) : Stream :=
+  { s with sendBytes := s.sendBytes ++ span.bytes,
+           writes := s.writes ++ [span.footprint], writeBlockedNotified := false }
+
+theorem write_absent {m : Machine} {id : Nat} {span : ByteStream.Service.Range}
+    (absent : m.streams id = none) :
+    ¬ ∃ effects next, MachineStep m (.write id span) effects next := by
+  rintro ⟨_, _, step⟩
+  cases step with
+  | stream _ found action _ _ _ =>
+    cases action
+    simp [absent] at found
 
 /-- A retired row still participates in ordinary stream actions. Its
 priority can change despite both halves having reached their terminal states. -/

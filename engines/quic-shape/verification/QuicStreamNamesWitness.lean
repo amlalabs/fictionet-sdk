@@ -22,7 +22,9 @@ private theorem add_eq (x y z : U64) (sum : x.val + y.val = z.val) : x + y = ok 
 theorem start_initial : QuicStreamSpec.Initial start := by
   have proper : params.Valid := by
     constructor <;> decide
-  exact ⟨false, params, params, 1000, 65536, proper, proper, by decide, rfl⟩
+  refine ⟨false, params, params, 1000, 65536, 65536, _, proper, proper, by decide, ?_, rfl⟩
+  unfold QuicStreamSpec.Configured ByteStream.Ownership.Limits.Valid
+  exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 def choice : QuicStreamSpec.Choice := ⟨false, false, false, false, false, none, true, .protocolViolation⟩
 
@@ -108,7 +110,47 @@ theorem local_open_run :
   refine ⟨executed, ?_⟩
   simpa [executed, WP.spec_ok, localKind, direction, start, QuicStreamSpec.init] using h
 
+def moreThanRows : QuicStreamSpec.Parameters := ⟨0, 0, 0, 0, 17, 0⟩
+def wideStart : QuicStreamSpec.Machine := QuicStreamSpec.init false moreThanRows params
+
+/-- A valid first frame can make all seventeen peer streams live. The
+spike reserves sixteen rows. This step uses no data-buffer capacity. -/
+theorem seventeen_peer_rows :
+    QuicStreamSpec.Initial wideStart ∧
+    ∃ effects,
+      QuicStreamSpec.MachineStep wideStart (.receive (.streamDataBlocked 65 0)) effects
+        (QuicStreamSpec.openThrough wideStart 65) ∧
+      ∀ n ≤ 16, ((QuicStreamSpec.openThrough wideStart 65).streams (4 * n + 1)).isSome := by
+  have localValid : moreThanRows.Valid := by
+    constructor <;> decide
+  have peerValid : params.Valid := by
+    constructor <;> decide
+  have configured : QuicStreamSpec.Configured moreThanRows 65536 65536 ⟨16, 65536, 16384, 65536⟩ := by
+    unfold QuicStreamSpec.Configured ByteStream.Ownership.Limits.Valid
+    exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+  have goodChoice : choice.Valid := by simp [choice, QuicStreamSpec.Choice.Valid]
+  have prepared : QuicStreamSpec.prepare wideStart 65 false =
+      .ok (QuicStreamSpec.openThrough wideStart 65, QuicStreamSpec.initial wideStart 65,
+        QuicStreamSpec.opened wideStart 65) := by
+    simp [QuicStreamSpec.prepare, wideStart, QuicStreamSpec.init,
+      QuicStreamSpec.Local, QuicStreamSpec.initialNameLimit, QuicStreamSpec.bound, moreThanRows]
+  have live : wideStart.closed = false := rfl
+  have ignore : choice.ignoreUnopened = false := rfl
+  have small : ¬ (0 : Nat) ≥ QuicStreamSpec.bound := by decide
+  have outcome : (QuicStreamSpec.input choice wideStart (.streamDataBlocked 65 0)).1 =
+      QuicStreamSpec.openThrough wideStart 65 := by
+    simp [QuicStreamSpec.input, QuicStreamSpec.receiveFrame, live, small, ignore, prepared]
+  refine ⟨⟨false, _, _, _, _, _, _, localValid, peerValid, by decide, configured, rfl⟩,
+    (QuicStreamSpec.input choice wideStart (.streamDataBlocked 65 0)).2, ?_, ?_⟩
+  · have taken := QuicStreamSpec.MachineStep.receive (m := wideStart)
+      (f := .streamDataBlocked 65 0) goodChoice
+    rwa [outcome] at taken
+  · intro n through
+    exact QuicStreamSpec.open_covers (show wideStart.nextNames (65 % 4) ≤ n from Nat.zero_le _)
+      through
+
 #print axioms peer_open_run
 #print axioms local_open_run
+#print axioms seventeen_peer_rows
 
 end QuicStreamNamesWitness

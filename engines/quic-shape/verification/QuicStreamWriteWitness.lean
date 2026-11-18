@@ -1,0 +1,121 @@
+import QuicStreamWrite
+import QuicStreamSendWitness
+import Table
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_quic_shape.stream.send
+open QuicStreamControl (sendLimits Enabled)
+open QuicStreamAdmission (owned)
+open QuicStreamSpec QuicStreamSend QuicStreamWrite
+open QuicStreamSendWitness (sourceBytes buffer payload settings fresh)
+
+namespace QuicStreamWriteWitness
+
+def parameters : Parameters := ⟨0, 0, 0, 0, 1, 0⟩
+def start : Machine := init false parameters parameters 10 4 8 (sendLimits settings)
+def row : Stream := initial start 0
+def opened : Machine :=
+  { openThrough start 0 with openDemand := Function.update start.openDemand .bidi false }
+def span := owned (backingBytes (fun _ : Unit => sourceBytes)) payload
+def after : Machine := replace opened row.id (written row span)
+
+private theorem opening : MachineStep start (.open .bidi) [.deliver (.opened 0 true)] opened :=
+  .open rfl (show (0 : Nat) = _ from rfl) (show 0 < 1 ∧ 0 < streamBound from ⟨by decide, by decide⟩) rfl
+
+private theorem lookup (id : Nat) : opened.streams id = if id = 0 then some row else none := by
+  have kind : id % 4 = 0 ∧ id < 4 ↔ id = 0 := by omega
+  simp [opened, openThrough, start, init, Admission.Unused, kind, row]
+  split <;> simp_all
+
+private theorem start_valid : Initial start := by
+  have valid : parameters.Valid := by constructor <;> decide
+  refine ⟨false, parameters, parameters, 10, 4, 8, sendLimits settings, valid, valid, by decide, ?_, rfl⟩
+  unfold Configured ByteStream.Ownership.Limits.Valid
+  refine ⟨by decide, by decide, by decide, by decide, ?_, ?_, ?_⟩ <;>
+    simp [sendLimits, settings]
+
+private theorem start_rep : WriteView (fun _ => sourceBytes) fresh row := by
+  have empty : sendOwners row = [] := by
+    rw [sendOwners_live]
+    · rfl
+    · simp [SendReset, row, initial]
+  have footprints : sendFootprints row = [] := by simp [sendFootprints, empty]
+  refine ⟨QuicStreamSendWitness.usable, rfl, rfl, ?_, ?_, ?_, ?_, ?_, rfl⟩
+  · simp [owners, entries, fresh, empty]
+  · simp [fresh, footprints]
+  · simp [fresh, footprints, ByteStream.Ownership.visible]
+  · simp [fresh, row, initial]
+  · simp [entries, fresh]
+
+private theorem after_lookup (id : Nat) :
+    after.streams id = if id = 0 then some (written row span) else none := by
+  by_cases h : id = 0 <;>
+    simp [after, replace, lookup, show row.id = 0 from rfl, Function.update_of_ne, h]
+
+private theorem flow_of_row (m : Machine) (s : Stream)
+    (lookup : ∀ id, m.streams id = if id = 0 then some s else none)
+    (safe : StreamSafe s) (empty : s.emitted = 0 ∧ charge s = 0 ∧ s.high = 0) :
+    FlowControl m := by
+  have sum (f : Stream → Nat) (zero : f s = 0) : total m f = 0 := by
+    unfold total
+    apply Finset.sum_eq_zero
+    intro id _
+    rw [lookup]
+    split <;> simp [zero]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · unfold emitted
+    rw [sum _ empty.1]
+    exact Nat.zero_le _
+  · unfold claimed
+    rw [sum _ empty.2.1]
+    exact Nat.zero_le _
+  · unfold received
+    rw [sum _ empty.2.2]
+    exact Nat.zero_le _
+  · intro id s1 member
+    rw [lookup] at member
+    split at member
+    · simpa [← Option.some.inj member] using safe
+    · contradiction
+
+private theorem row_safe : StreamSafe row := by
+  constructor <;> simp [row, initial, SendReset, initialSendLimit, initialReceiveLimit,
+    Local, start, init, parameters, bound]
+
+private theorem written_safe : StreamSafe (written row span) := by
+  constructor <;> simp [written, row, initial, SendReset, initialSendLimit, initialReceiveLimit,
+    Local, start, init, parameters, bound, span, owned, backingBytes, payload, sourceBytes]
+
+/-- The translated constructor and two owned writes. The first takes a
+reference write with zero peer credit. The second preserves the exact
+owner and state, and the reference admits no result at slot exhaustion. -/
+theorem write_slot_run :
+    SendBuffer.new buffer settings = ok (some fresh) ∧
+    ∃ full, SendBuffer.write buffer fresh payload = ok (.Ok (), full) ∧
+      MachineStep opened (.write row.id span) [] after ∧
+      WriteView (fun _ => sourceBytes) full (written row span) ∧
+      SendBuffer.write buffer full payload = ok (.Err payload, full) ∧
+      ¬ Enabled after (.write row.id span) := by
+  obtain ⟨constructed, full, gave, _, refused, _⟩ := QuicStreamSendWitness.one_slot_run
+  have member : opened.streams row.id = some row := by
+    simp [show row.id = 0 from rfl, lookup]
+  have safe : FlowControl opened :=
+    flow_of_row opened row lookup row_safe ⟨rfl, by simp [charge, row, initial, SendReset], rfl⟩
+  have reached : Reachable opened := .step (.start start_valid) opening
+  have took := write_step buffer QuicStreamSendWitness.buffer_law start_rep
+    reached member rfl safe payload QuicStreamSendWitness.piece_valid
+  rw [gave, WP.spec_ok] at took
+  obtain ⟨transition, related⟩ := took
+  have memberAfter : after.streams (written row span).id = some (written row span) := by
+    simp [show (written row span).id = 0 from rfl, after_lookup]
+  have safeAfter : FlowControl after :=
+    flow_of_row after (written row span) after_lookup written_safe
+      ⟨rfl, by simp [charge, written, row, initial, SendReset], rfl⟩
+  have denied := write_step buffer QuicStreamSendWitness.buffer_law related
+    (reached.step transition) memberAfter rfl safeAfter payload QuicStreamSendWitness.piece_valid
+  rw [refused, WP.spec_ok] at denied
+  exact ⟨constructed, full, gave, transition, related, refused, denied.2.2⟩
+
+#print axioms write_slot_run
+
+end QuicStreamWriteWitness
