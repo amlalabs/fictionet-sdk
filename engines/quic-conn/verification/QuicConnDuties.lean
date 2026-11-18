@@ -1617,10 +1617,10 @@ def AckBytes (s : Machine) (space : Space) (cid : List UInt8) : Nat :=
   if s.role = .client ∧ space = .initial then 1200 else MinPacketBytes space cid s.localId s.token
 
 /-- RFC 9000 sections 9.3, 9.5 and 8.1: a connection ID the connection may use
-toward its peer for a packet of `bytes` bytes: active, at most 20 bytes, not
+toward its peer for a packet of `bytes` bytes: active (so at most 20 bytes, `usable_short`), not
 used toward another address, and with room under the anti-amplification limit. -/
 def AckPath (s : Machine) (cid : List UInt8) (bytes : Nat) : Prop :=
-  UsableDestination s cid ∧ cid.length ≤ 20 ∧ IdOnPath s cid s.peerAddress ∧
+  UsableDestination s cid ∧ IdOnPath s cid s.peerAddress ∧
   (s.role = .client → s.preferredTarget = some s.peerAddress →
     ∀ other, (cid, other) ∈ s.sentPaths → other = s.peerAddress) ∧
   (s.validated s.peerAddress = false →
@@ -1723,7 +1723,7 @@ theorem eliciting_send (r : Reachable s) (live : Live s.phase) (empty : s.datagr
       Effect.transmit space (s.next space) bytes header frames ∈ out := by
   classical
   have facts := reachable_ack_facts r
-  obtain ⟨usable, -, onPath, preferred, amp⟩ := cidPath
+  obtain ⟨usable, onPath, preferred, amp⟩ := cidPath
   obtain ⟨bits, truncated, enc⟩ := encodable_iff.mp encodable
   have shape := shape_facts (fun f m => (framesOk f m).2.2.2)
   have notRetiring := live_not_retiring live
@@ -1843,7 +1843,8 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
   obtain ⟨top, delay, firstRange, ranges, ecn, sendFrame, wellFormed, covers⟩ :=
     ack_frame_exists r live owed pending s.peerAddress
   let ack := Frame.ack top delay firstRange ranges ecn
-  obtain ⟨c, usable, cidLen, onPath, preferred, amp⟩ := cid
+  obtain ⟨c, usable, onPath, preferred, amp⟩ := cid
+  have cidLen := usable_short r usable
   have fits : MinPacketBytes space c s.localId s.token ≤ 1200 := by
     cases role : s.role with
     | client =>
@@ -1875,7 +1876,7 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
     have size : AckBytes s .initial c = 1200 := by simp [AckBytes, client]
     rw [size] at amp bytesGe
     obtain ⟨header, out, t, step, tx⟩ := eliciting_send (frames := [ack, .crypto 0 [b]]) r live empty
-      keys ⟨usable, cidLen, onPath, preferred, amp⟩ path
+      keys ⟨usable, onPath, preferred, amp⟩ path
       ⟨fun ne => absurd rfl ne, fun server => by rw [client] at server; cases server⟩
       encodable room bytesGe (Nat.le_refl _) (fun _ => Nat.le_refl _) window row
       (fun h => by cases h)
@@ -2001,7 +2002,7 @@ theorem probe_enabled (r : Reachable s) (due : Due s (.probe space)) (empty : s.
   obtain ⟨-, keys, fresh, usableKeys, -, window, -, row⟩ := can
   obtain ⟨c, cidPath⟩ := cid
   have fits : MinPacketBytes space c s.localId s.token ≤ 1200 := by
-    have cidLen := cidPath.2.1
+    have cidLen := usable_short r cidPath.1
     cases role : s.role with
     | client =>
         have := (initial_token_fits_iff _ _).1 (token_fits r role)
