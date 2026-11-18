@@ -142,7 +142,7 @@ theorem ObjectMembers.after_link {capacity : Usize} {input : Slice U8}
       readNode next owner = ok updated ∧
       ObjectMembers input next owner updated (front ++ (added, key) :: back) ∧
       readNode next added = ok { member with next := firstMemberSlot back } ∧
-      updated.kind = container.kind ∧ updated.name = container.name ∧
+      updated.kind = container.kind ∧ updated.span = container.span ∧ updated.name = container.name ∧
       updated.parent = container.parent ∧ updated.next = container.next ∧
       (previous ≠ NO_NODE → readNode index previous = ok predecessor ∧ predecessor.parent = owner) ∧
       ∀ other original, other ≠ owner → other ≠ added → readNode index other = ok original →
@@ -232,7 +232,7 @@ theorem ObjectMembers.after_link {capacity : Usize} {input : Slice U8}
     exact ⟨changed, read, sameName, atSplit ▸ tail⟩)
   have length := link_preserves_length linked
   refine ⟨updated, predecessor, parentRead, ⟨parentFirst ▸ chain, ?_, ?_,
-    ordered_member_insertion object.ordered low high, ?_⟩, newRead, rfl, rfl, rfl, rfl, ?_, ?_⟩
+    ordered_member_insertion object.ordered low high, ?_⟩, newRead, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
   · have suffixPresent : ∀ entry ∈ back, entry.1 ≠ NO_NODE := fun entry inside =>
       (object.chain.lookup (List.mem_append_right _ inside)).1
     simp [updated, firstMemberSlot_is_sentinel suffixPresent, lastMemberSlot_insert, object.last]

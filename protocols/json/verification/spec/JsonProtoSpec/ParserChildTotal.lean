@@ -63,7 +63,7 @@ private theorem predecessor_after_push {capacity : Usize} {input : Slice U8}
       (∀ previous, result = .Ok previous → previous ≠ NO_NODE →
         owner.val < previous.val ∧ previous.val < slot.val ∧ ∃ node, readNode intermediate previous = ok node) := by
   obtain ⟨slotEq, _, _, _, previousReads⟩ := push_reads pushed
-  have prior := (before.2 owner parent occupied parentRead).2
+  have prior := (before.2 owner parent occupied parentRead).2.2
   by_cases isObject : parent.kind = .Object
   · simp only [ContainerMembers, isObject] at prior
     obtain ⟨members, object, _⟩ := prior
@@ -104,7 +104,7 @@ private theorem predecessor_after_push {capacity : Usize} {input : Slice U8}
     intro previous chosen present
     have equality : parent.last = previous := core.result.Result.Ok.inj chosen
     subst previous
-    have tail := array.2
+    have tail := array.terminal
     rw [ite_eq_right present] at tail
     obtain ⟨after, used, node, read, _⟩ := tail.1
     exact ⟨after, slotEq.symm ▸ used, node, previousReads parent.last node used read⟩
