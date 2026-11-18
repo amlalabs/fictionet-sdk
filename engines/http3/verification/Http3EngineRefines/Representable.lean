@@ -1,0 +1,218 @@
+import Http3EngineRefines.Instance
+
+/-! # Which spec inputs the Rust `Event` names
+
+`step_representable`: from a related state, every input the spec can step on
+has a Rust event, for the constructors `Covered` lists. The other spec
+constructors have no Rust event yet (the engine cannot take a frame, a field
+section, a DATA chunk, a QPACK instruction or an application send), or carry
+a natural number the spec does not bound (`tick`). -/
+
+open Aeneas Aeneas.Std Result
+open Http3Engine.Interface
+
+set_option linter.unusedSimpArgs false
+set_option maxHeartbeats 4000000
+
+namespace Http3EngineRefines
+
+variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER}
+  {a : Http3Engine.Connection}
+
+/-- The spec constructors `step_representable` covers. -/
+def Covered : Http3Engine.Event → Prop
+  | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
+  | .peerOpen _ | .prefix _ _ _ | .finish _ | .reset _ _ | .stop _ _ | .unknownData _ _ | .transportActivity
+  | .excessive | .keepalive | .idleClose | .abortConnection | .originInvalid
+  | .serviceUnavailable | .drain _ _ => True
+  | _ => False
+
+theorem varint_lt {n : Nat} (h : Http3Engine.VarInt n) : n < 2 ^ 64 := by
+  unfold Http3Engine.VarInt at h
+  have : Http3Spec.varintMax < 2 ^ 64 := by
+    simp [Http3Spec.varintMax, Wire.Varint.max]
+  omega
+
+def u64Of (n : Nat) (h : n < 2 ^ 64) : U64 := UScalar.ofNatCore n h
+
+theorem u64Of_val (n : Nat) (h : n < 2 ^ 64) : (u64Of n h).val = n := by
+  simp [u64Of, UScalar.ofNatCore_val_eq]
+
+def rustCritical : Http3Engine.Critical → fictionet_engine_http3.Critical
+  | .control => .Control
+  | .encoder => .Encoder
+  | .decoder => .Decoder
+
+theorem critical_rust (k : Http3Engine.Critical) : critical (rustCritical k) = k := by
+  cases k <;> rfl
+
+def rustDirection : Http3Stream.Direction → fictionet_engine_http3.Direction
+  | .bidi => .Bidi
+  | .uni => .Uni
+
+theorem direction_rust (d : Http3Stream.Direction) : direction (rustDirection d) = d := by
+  cases d <;> rfl
+
+/-- Every error a provider can report has a Rust error. -/
+theorem error_rust (err : Http3Engine.Error) (h : Http3Engine.ProviderApplicationError err) :
+    ∃ e, error e = err := by
+  cases err with
+  | noError => exact ⟨.NoError, rfl⟩
+  | general => exact ⟨.General, rfl⟩
+  | internal => exact ⟨.Internal, rfl⟩
+  | streamCreation => exact ⟨.StreamCreation, rfl⟩
+  | closedCritical => exact ⟨.ClosedCritical, rfl⟩
+  | frameUnexpected => exact ⟨.FrameUnexpected, rfl⟩
+  | frame => exact ⟨.Frame, rfl⟩
+  | excessiveLoad => exact ⟨.ExcessiveLoad, rfl⟩
+  | id => exact ⟨.Id, rfl⟩
+  | settings => exact ⟨.Settings, rfl⟩
+  | missingSettings => exact ⟨.MissingSettings, rfl⟩
+  | requestRejected => exact ⟨.RequestRejected, rfl⟩
+  | requestCancelled => exact ⟨.RequestCancelled, rfl⟩
+  | requestIncomplete => exact ⟨.RequestIncomplete, rfl⟩
+  | message => exact ⟨.Message, rfl⟩
+  | connect => exact ⟨.Connect, rfl⟩
+  | versionFallback => exact ⟨.VersionFallback, rfl⟩
+  | decompression => exact ⟨.Decompression, rfl⟩
+  | encoderStream => exact ⟨.EncoderStream, rfl⟩
+  | decoderStream => exact ⟨.DecoderStream, rfl⟩
+  | unknown code =>
+    have hc : code < 2 ^ 64 := varint_lt (by simpa [Http3Engine.ProviderApplicationError, Http3Engine.Error.code] using h)
+    exact ⟨.Unknown (u64Of code hc), by simp [error, u64Of_val]⟩
+
+/-- A stream a related state names has a 64-bit identity. -/
+theorem stream_lt (h : Core c s a) {id : Nat} {r : Http3Engine.Stream} (hs : a.streams id = some r) :
+    id < 2 ^ 64 := by
+  obtain ⟨rs, _, _, _, hst⟩ := h.rowsHeld
+  rw [hst] at hs
+  unfold lookup at hs
+  cases hf : rs.find? (fun p => p.1.val == id) with
+  | none => rw [hf] at hs; cases hs
+  | some p =>
+    have := List.find?_some hf
+    simp only [beq_iff_eq] at this
+    rw [← this]
+    exact p.1.hBounds
+
+/-- What a spec step is: a drain, a core result, or a reset's cancellation
+alternative. -/
+theorem step_cases {c : Http3Engine.Config} {a a' : Http3Engine.Connection} {e : Http3Engine.Event}
+    (st : Http3Engine.Step c a e a') :
+    (∃ l u, e = .drain l u ∧ l ≤ a.lower.length ∧ u ≤ a.upper.length) ∨
+    (∃ a'', Http3Engine.CoreStep c a e a'') ∨
+    (∃ id err, e = .reset id err ∧ Http3Engine.ProviderStreamId id ∧ Http3Engine.ProviderApplicationError err) := by
+  rcases st with ⟨_, _, mid, _, result, _, _⟩ | ⟨l, u, he, hl, hu, _⟩
+  · cases result with
+    | core _ v => exact Or.inr (Or.inl ⟨_, v⟩)
+    | escalate _ _ _ v => exact Or.inr (Or.inl ⟨_, v⟩)
+    | errorResponse _ _ _ _ _ _ _ v => exact Or.inr (Or.inl ⟨_, v⟩)
+    | finalInsteadOfContinue _ _ _ _ _ _ _ v => exact Or.inr (Or.inl ⟨_, v⟩)
+    | otherOversizedStatus _ _ _ _ _ _ _ v => exact Or.inr (Or.inl ⟨_, v⟩)
+    | cancelAfterReset id r err input server found request openHalf provider wire direction =>
+      exact Or.inr (Or.inr ⟨id, err, input, provider, wire⟩)
+  · exact Or.inl ⟨l, u, he, hl, hu⟩
+
+/-- Every covered input the spec steps on from a related state has a Rust
+event. -/
+theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3Engine.Connection}
+    (st : Http3Engine.Step c a e a') (cov : Covered e) : Representable e := by
+  rw [representable_iff]
+  have hlow : a.lower.length < 2 ^ 64 := by
+    obtain ⟨xs, hxs, hxa⟩ := h.lowerHeld
+    obtain ⟨n, _, hnv⟩ := DequeProofs.len_spec s.lower xs hxs
+    have := n.hBounds
+    rw [hxa, List.length_map, ← hnv]
+    rcases System.Platform.numBits_eq with e | e <;> simp [e] at this ⊢ <;> omega
+  have hup : a.upper.length < 2 ^ 64 := by
+    obtain ⟨ys, hys, hya⟩ := h.upperHeld
+    obtain ⟨n, _, hnv⟩ := DequeProofs.len_spec s.upper ys hys
+    have := n.hBounds
+    rw [hya, List.length_map, ← hnv]
+    rcases System.Platform.numBits_eq with e | e <;> simp [e] at this ⊢ <;> omega
+  rcases step_cases st with ⟨l, u, rfl, hl, hu⟩ | ⟨a'', cs⟩ | ⟨id, err, rfl, hp, hw⟩
+  · exact ⟨.Drain (u64Of l (by omega)) (u64Of u (by omega)), by simp [EventRel, u64Of_val]⟩
+  · cases e <;> simp only [Covered] at cov
+    · exact ⟨.SendOpportunity, rfl⟩
+    · rename_i k; exact ⟨.OpenQpack (rustCritical k), by simp [EventRel, critical_rust]⟩
+    · rename_i d; exact ⟨.Allocate (rustDirection d), by simp [EventRel, direction_rust]⟩
+    · rename_i d id
+      cases cs with
+      | abandonAllocation _ _ valid =>
+        obtain ⟨hav, _⟩ := valid
+        have hlt : id < 2 ^ 64 := by
+          cases d
+          · have e := h.availableBidi
+            simp only [Http3Engine.availableStream] at hav
+            rw [e] at hav
+            cases hx : s.available_bidi with
+            | none => rw [hx] at hav; cases hav
+            | some v => rw [hx] at hav; simp at hav; rw [← hav]; exact v.hBounds
+          · have e := h.availableUni
+            simp only [Http3Engine.availableStream] at hav
+            rw [e] at hav
+            cases hx : s.available_uni with
+            | none => rw [hx] at hav; cases hav
+            | some v => rw [hx] at hav; simp at hav; rw [← hav]; exact v.hBounds
+        exact ⟨.AbandonAllocation (rustDirection d) (u64Of id hlt), by simp [EventRel, direction_rust, u64Of_val]⟩
+    · rename_i id
+      cases cs with
+      | retireStream _ ready =>
+        obtain ⟨r, hs, _⟩ := ready
+        exact ⟨.RetireStream (u64Of id (stream_lt h.toCore hs)), by simp [EventRel, u64Of_val]⟩
+    · rename_i id
+      cases cs with
+      | peerOpen _ provider _ _ =>
+        exact ⟨.PeerOpen (u64Of id (varint_lt provider.1)), by simp [EventRel, u64Of_val]⟩
+    · rename_i id kind stop
+      cases cs with
+      | «prefix» _ _ _ wire source =>
+        obtain ⟨r, hs, _⟩ := source
+        exact ⟨.Prefix (u64Of id (stream_lt h.toCore hs)) (u64Of kind (varint_lt wire)) stop,
+          by simp [EventRel, u64Of_val]⟩
+    · rename_i id
+      cases cs with
+      | finish _ provider _ =>
+        exact ⟨.Finish (u64Of id (varint_lt provider)), by simp [EventRel, u64Of_val]⟩
+    · rename_i id err
+      cases cs with
+      | reset _ _ provider wire _ =>
+        obtain ⟨e', he'⟩ := error_rust err wire
+        exact ⟨.Reset (u64Of id (varint_lt provider)) e', by simp [EventRel, u64Of_val, he']⟩
+    · rename_i id err
+      cases cs with
+      | stop _ _ provider wire _ =>
+        obtain ⟨e', he'⟩ := error_rust err wire
+        exact ⟨.Stop (u64Of id (varint_lt provider)) e', by simp [EventRel, u64Of_val, he']⟩
+    · rename_i id bytes
+      cases cs with
+      | ignored _ _ valid lb =>
+        obtain ⟨r, hs, _⟩ := valid
+        exact ⟨.UnknownData (u64Of id (stream_lt h.toCore hs)) (u64Of bytes.length (varint_lt lb)),
+          bytes, by simp [u64Of_val], by simp [u64Of_val]⟩
+    · exact ⟨.TransportActivity, rfl⟩
+    · exact ⟨.Excessive, rfl⟩
+    · exact ⟨.Keepalive, rfl⟩
+    · exact ⟨.IdleClose, rfl⟩
+    · exact ⟨.AbortConnection, rfl⟩
+    · exact ⟨.OriginInvalid, rfl⟩
+    · exact ⟨.ServiceUnavailable, rfl⟩
+    · rename_i l u
+      cases cs with
+      | drain _ _ lb ub _ =>
+        exact ⟨.Drain (u64Of l (by omega)) (u64Of u (by omega)), by simp [EventRel, u64Of_val]⟩
+  · obtain ⟨e', he'⟩ := error_rust err hw
+    exact ⟨.Reset (u64Of id (varint_lt hp)) e', by simp [EventRel, u64Of_val, he']⟩
+
+/-- `Obligations.prepareComplete` for every covered input. -/
+theorem rust_prepareComplete_covered {trust : Http3Engine.SetupTrust} (sup : Supports trust ROWS LOWER UPPER)
+    (config : Http3Engine.Config) (x : Inst ROWS LOWER UPPER) (e : Http3Engine.Event)
+    (after : Http3Engine.Connection) (cov : Covered e)
+    (reach : (rustEngine ROWS LOWER UPPER).Reachable trust config x)
+    (step : Http3Engine.Step config ((rustEngine ROWS LOWER UPPER).view x) e after) :
+    ((rustEngine ROWS LOWER UPPER).prepare x e).isSome = true := by
+  obtain ⟨st, rfl, hc⟩ := reachable_running sup reach
+  have step' : Http3Engine.Step st.c st.a e after := by rw [hc]; exact step
+  exact rust_prepareComplete sup config _ e after (step_representable st.rel step' cov) reach step
+
+end Http3EngineRefines
