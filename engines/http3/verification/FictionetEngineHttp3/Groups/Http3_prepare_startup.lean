@@ -20,7 +20,7 @@ public import FictionetEngineHttp3.Groups.Http3_unknown_fits
 public import FictionetEngineHttp3.Groups.Http3_typed
 public import FictionetEngineHttp3.Groups.Http3_peer_credit
 public import FictionetEngineHttp3.Groups.Http3_dispatched
-public import FictionetEngineHttp3.Groups.Http3_settings
+public import FictionetEngineHttp3.Groups.Http3_missing
 public import FictionetEngineHttp3.Groups.Http3_prepare_abandon
 public import FictionetEngineHttp3.Groups.Http3_plus_application
 public import FictionetEngineHttp3.Groups.Http3_prepare_qpack
