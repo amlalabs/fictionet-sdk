@@ -269,6 +269,31 @@ theorem credits_lose (key now : Nat) (ps : List DnsEngine.Pending) :
 theorem loseConnection_lookups (s : DnsEngine.State) (k : Nat) :
     (DnsEngine.loseConnection s k).lookups = s.lookups.map (loseView k s.now) := rfl
 
+/-- Losing a connection keeps a subsequence of the transmissions. -/
+theorem attemptKeys_lose (key now : Nat) (ps : List DnsEngine.Pending) :
+    (attemptKeys (ps.map (loseView key now))).Sublist (attemptKeys ps) := by
+  induction ps with
+  | nil => exact List.Sublist.refl _
+  | cons p ps ih =>
+    simp only [attemptKeys, List.map_cons, List.flatMap_cons] at ih ⊢
+    refine List.Sublist.append ?_ ih
+    unfold loseView
+    split
+    · exact List.Sublist.map _ List.filter_sublist
+    · exact List.Sublist.refl _
+
+/-- A transmission not on the lost connection stays. -/
+theorem loseView_keeps (key now : Nat) (p : DnsEngine.Pending) {r : DnsEngine.Route}
+    {id : Fin (2^16)} (h : (r, id) ∈ p.attempts.map attemptKey) (hr : r ≠ .tcp key) :
+    (r, id) ∈ (loseView key now p).attempts.map attemptKey := by
+  unfold loseView
+  split
+  · obtain ⟨a, ha, he⟩ := List.mem_map.mp h
+    simp only [attemptKey, Prod.mk.injEq] at he
+    refine List.mem_map.mpr ⟨a, List.mem_filter.mpr ⟨ha, ?_⟩, by simp [attemptKey, he]⟩
+    simp [he.1, hr]
+  · exact h
+
 theorem closed_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (key : U64) :
     ∃ st', Dns.lose_connection st key = ok st' ∧ Rel cfg st' (DnsEngine.loseConnection s key.val) := by
   obtain ⟨xs, hx, hs, hlive⟩ := h.output
@@ -300,7 +325,8 @@ theorem closed_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
       credits := ?_
       connectionCount := hk.trans h.connectionCount
       connections := ?_
-      output := ?_ }
+      output := ?_
+      keys := ?_ }
     · show s.asked.filter _ = []
       rw [h.asked]
       rfl
@@ -341,7 +367,18 @@ theorem closed_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
             exact congrArg some ((hf p (mem_live_of_slot hi hr)).2.2.2.2)
         · intro o ho; exact hlive o (List.mem_of_mem_filter ho)
       · intro o ho
-        have := hlive o (List.mem_of_mem_filter ho)
-        cases o <;> simp_all [QueryLive]
+        have hl := hlive o (List.mem_of_mem_filter ho)
+        have hu := (List.mem_filter.mp ho).2
+        cases o with
+        | Query r id slot opt =>
+          obtain ⟨hi, p, hp, ha⟩ := hl
+          refine ⟨by rw [hls']; exact hi, f p, by rw [hrows' slot hi, hp]; rfl, ?_⟩
+          rw [(hf p (mem_live_of_slot hi hp)).2.1]
+          refine loseView_keeps key.val _ _ ha ?_
+          intro e
+          simp [outView, DnsEngine.Output.uses, e] at hu
+        | _ => trivial
+    · rw [loseConnection_lookups]
+      exact h.keys.sublist (attemptKeys_lose _ _ _)
 
 end DnsEngineRust
