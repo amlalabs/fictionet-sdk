@@ -9,3 +9,5 @@ package quicShapeProofs where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetEngineQuicShape
+
+@[default_target] lean_lib QuicShapeProofs
