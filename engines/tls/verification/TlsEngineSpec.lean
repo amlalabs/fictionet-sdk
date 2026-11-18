@@ -2720,6 +2720,12 @@ theorem x509Service_ok (policy : X509Spec.Path.Config)
     split
     · exact ⟨_, rfl⟩
     · contradiction
+  failure time peer entries f checked := by
+    unfold x509Service at checked
+    split at checked
+    · cases checked
+    · cases checked
+      exact Or.inl rfl
 
 open scoped Classical in
 noncomputable def crypto : Crypto where
