@@ -377,6 +377,7 @@ def presentedForIssue (p : Profile) (api : Interface f) (now : Time) (agent : Ag
     (envelope : Issue f) : Except Error (ResourceClaims f × Presented f) := do
   let .resource c := envelope.challenge.claims | throw .invalidResourceToken
   match validateJwt api now .resource .resource envelope.challenge with
+  | .error .expiredJwt => throw .expiredResourceToken
   | .error _ => throw .invalidResourceToken
   | .ok () => pure ()
   if c.aud ≠ p.personServer ∨ c.identity.ps ≠ p.personServer ∨
@@ -426,6 +427,30 @@ def issueAuth (p : Profile) (api : Interface f) (s : Stamp) (agent : AgentClaims
     (⟨r, s.now, c.identity.ps, c.identity.sub, c.agentJkt, agent.sub⟩ : Audit)
   return .issued ⟨.auth claims, api.signedAuth claims⟩ (exp.toNat - s.now.toNat) audit
 
+def pollApproval (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
+    (req : Request f) (pending : Name) : Except Error (PersonServer f p × PersonReply f) := do
+  if req.method ≠ .get ∨ req.rawBody.isSome ∨ req.target.path ≠ pending then throw .invalidInput
+  let agent ← validatePersonServerAgent p api ps s.now req .optional
+  let some approval := ps.approvals.find (fun row => row.pending == pending) | throw .gone
+  if approval.owner ≠ agent.key ∨ approval.ownerSubject ≠ agent.sub then throw .wrongKey
+  let remaining := {ps with approvals := ps.approvals.keep fun row => row.pending != pending}
+  if isRevoked ps.revoked s.now approval.challenge.common.ref then
+    return (remaining, .failed .revokedResourceToken)
+  let some decision := approval.status |
+    return (ps, .pending ⟨p.personServer, pending, p.limits.retryAfter⟩)
+  match decision with
+  | .deny => return (remaining, .failed .denied)
+  | .approve =>
+    if !isLive s.now approval.presentedExpiry then
+      return (remaining, .failed .expiredPresentedToken)
+    let challenge := approval.challenge
+    if !isLive s.now challenge.common.exp then
+      return (remaining, .failed .expiredResourceToken)
+    let some reference := challenge.r3 | throw .invalidResourceToken
+    let op := approval.operation
+    let grant : Grant := ⟨reference, ⟨op.vocabulary, [op.id]⟩, none⟩
+    return (remaining, ← issueAuth p api s agent challenge approval.presentedExpiry (some grant))
+
 def personAction (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)
     (req : Request f) : Except Error (PersonServer f p × PersonReply f) := do
   if req.target.authority ≠ p.personServer then throw .invalidInput
@@ -462,28 +487,7 @@ def personAction (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : 
         ⟨c, originalExpiry, proposed.operation, agent.key, agent.sub, s.pending, deadline, none⟩
       return ({ps with approvals}, .pending ⟨p.personServer, s.pending, p.limits.retryAfter⟩)
     | .release .. => throw .invalidDocument
-  | .personPoll pending =>
-    if req.method ≠ .get ∨ req.rawBody.isSome ∨ req.target.path ≠ pending then throw .invalidInput
-    let agent ← validatePersonServerAgent p api ps s.now req .optional
-    let some approval := ps.approvals.find (fun row => row.pending == pending) | throw .gone
-    if approval.owner ≠ agent.key ∨ approval.ownerSubject ≠ agent.sub then throw .wrongKey
-    let remaining := {ps with approvals := ps.approvals.keep fun row => row.pending != pending}
-    if isRevoked ps.revoked s.now approval.challenge.common.ref then
-      return (remaining, .failed .revokedResourceToken)
-    let some decision := approval.status |
-      return (ps, .pending ⟨p.personServer, pending, p.limits.retryAfter⟩)
-    match decision with
-    | .deny => return (remaining, .failed .denied)
-    | .approve =>
-      if !isLive s.now approval.presentedExpiry then
-        return (remaining, .failed .expiredPresentedToken)
-      let challenge := approval.challenge
-      if !isLive s.now challenge.common.exp then
-        return (remaining, .failed .invalidResourceToken)
-      let some reference := challenge.r3 | throw .invalidResourceToken
-      let op := approval.operation
-      let grant : Grant := ⟨reference, ⟨op.vocabulary, [op.id]⟩, none⟩
-      return (remaining, ← issueAuth p api s agent challenge approval.presentedExpiry (some grant))
+  | .personPoll pending => pollApproval p api ps s req pending
   | _ => throw .invalidInput
 
 def PersonServer.step (p : Profile) (api : Interface f) (ps : PersonServer f p) (s : Stamp)

@@ -1,5 +1,5 @@
 module
 
 public import AAuth.Ambiguities
-public import AAuth.Proofs
+public import AAuth.Issuance
 public import AAuth.Work
