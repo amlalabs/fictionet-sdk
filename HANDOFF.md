@@ -2,6 +2,7 @@
 
 ## Done
 
+- This continuation connected the translated regular write key to `SendRecord`. `Close`, `Cancel` and `InternalFailure` now have two-sided step theorems for plaintext, protected, write-closed, exhausted and erased cases, including full-queue behavior. The proof checks the transmitted header and nonce and invokes an AEAD contract on the exact header and inner plaintext. The key relation for the current cipher profile uses 12-octet IVs.
 - `d2599c6203` fixes cipher expansion and zero-lifetime ticket admission. The review gate passed with an empty package axiom report. `89caea1269` merges TLS spec `1787c0a564` and its transport-specific negotiation rules. Both gate records identify this worktree.
 - `6dbe474ad3` merges main `efc79a8126`. `bafa82efbb` and `0bce17654d` merge TLS history at `a215b54a49` and `f8303b79e7`.
 - `dac0b71f5f` merges main `5d3e2f1069`. The gate on this tree and the TLS engine changes passed with an empty axiom report in `../engine-tls-target/verify-runs/1795017957262346105.json`. The record names this worktree. The gate used isolated checkouts of the pinned revisions and byte-identical copies of the pinned binaries after the supplied shared cache failed in `1795016848355788908.json`.
@@ -52,6 +53,10 @@
 | `TlsRust.Reassembly.alignment_after_body_decode` | A complete frame's malformed and unknown decoder outcomes give alerts 50 and 10 respectively. The alignment test can reject only a successfully decoded body. |
 | `TlsRust.Alerts.plaintext_wire` | The inline alert record is the spec codec's plaintext serialization for every level and description. |
 | `TlsRust.Alerts.internal_failure_step_plain_or_closed` | On plaintext-write or write-closed states, the translated InternalFailure step erases the connection and replaces the FIFO with exactly the spec's fatal effects. After erasure it refuses without mutation and no spec step exists. |
+| `TlsRust.Seal.nonce_agrees`, `header_agrees` | The translated IV XOR and header writer agree byte-for-byte with the RFC nonce and header encodings for a 12-octet IV. The header writer preserves the remaining octets. |
+| `TlsRust.Seal.unpadded`, `protected_alert` | Unpadded protected sealing advances the nonce once and emits the exact header and installed AEAD result on the correct inner plaintext. Protected alert writes run that same path on the two alert octets. |
+| `TlsRust.Alerts.close_step`, `cancel_step` | A taken warning alert maintains the write-key, fragment and cancellation relation, preserves the read direction and appends the exact FIFO effects in order. A refusal keeps the Rust endpoint unchanged and excludes all spec steps for that input. |
+| `TlsRust.Alerts.internal_failure_step` | With the regular write-key representation, fatal termination uses the current key or the appropriate closed/exhausted case, erases the connection, and replaces the FIFO with the spec effects. Refusal preserves the exact Rust state and excludes a spec step. |
 | `TlsRust.Sequence.write_available_agrees` | The translated write check accepts exactly within the spec's protected-record sequence budget, reserving the last permitted record for control. |
 | `TlsRust.Sequence.advance_agrees` | An unexhausted direction increments the mathematical sequence, including from the last `u64` nonce to exhaustion, and preserves the installed cipher, IV and limits. |
 | `TlsRust.Sequence.seal_limit_refuses` | Outside that write budget, `seal` reports `SequenceLimit` and returns the exact original traffic state and buffer. |
@@ -76,13 +81,15 @@ The two terminal methods and drain are total on the stated relation. `ReadRep` d
 
 `TlsRust.Control.initial_internal_failure_witness` starts the translated progress, exporters, ticket cache and transport on the supported client fixture. It takes InternalFailure through the two-sided theorem and drains the exact fatal plaintext record `[21, 3, 3, 0, 2, 2, 80]`.
 
+`TlsRust.Control.protected_close_witness` stages the supported spec fixture's connected client state. It installs that fixture's verified AEAD model through the translated key constructor, runs the translated close through `close_step`, and drains the protected wire effect ahead of the close marker. The final state preserves the read half. The fixture models framing and queue behavior with identity encryption.
+
 Witnesses `TlsRust.application_witness` and `TlsRust.overflow_witness` execute the translated raw decoder on a one-byte record and an oversized header. `TlsRust.TransportProofs.truncation_witness` uses the translated constructor, transport-end method and FIFO pop at the spec's supported client fixture and observes `TruncatedEnd`. `TlsRust.Sequence.last_nonce_witness` checks application refusal, control availability and exhaustion at the last nonce. `TlsRust.TicketProofs.deadline_witness` computes the first invalid millisecond of a concrete ticket. Complete translated client and server handshake runs remain open.
 
 ## Open, in order
 
-The implemented input theorems cover `TransportEnd`, `TransportFailure`, `ChangeCipherSpec`, `Exporter` and `EarlyExporter` over the stated transport and live-state projections. `Record`, `Tick` and `InternalFailure` have partial proofs. `Close` and `Cancel` have Rust implementations and tests with no endpoint theorems yet.
+The implemented input theorems cover `TransportEnd`, `TransportFailure`, `ChangeCipherSpec`, `Close`, `Cancel`, `InternalFailure`, `Exporter` and `EarlyExporter` over the stated transport and live-state projections. `Record` and `Tick` have partial proofs. `Send`, `SendFlight`, `AbortNegotiation`, `Application`, `EarlyApplication` and `PrepareShare` have input representations and need implementation and step theorems.
 
-1. Connect full endpoint state, transport and input dispatch. Continue admitted `Record` after `frame_record` with record checks, key selection, trial decryption, and content delivery. Connect the epoch-checked `Receiver` to handshake consumption and the fatal output path. Implement and prove `Application` and `EarlyApplication`. Prove `Close`, `Cancel`, and the protected-write part of `InternalFailure`.
+1. Connect full endpoint state, transport and input dispatch. Continue admitted `Record` after `frame_record` with record checks, key selection, trial decryption, and content delivery. Connect the epoch-checked `Receiver` to handshake consumption and the fatal output path. Implement and prove `Application` and `EarlyApplication` using the unpadded sealing proof.
 2. Implement and prove `Send`, `SendFlight`, `AbortNegotiation` and `PrepareShare`. Prove `Tick` on live states by relating the stable ticket slots, expiry heap and logical order to the spec's filter. Supply the concrete live-state relation and checked crypto and codec contracts.
 3. Prove full Starts, Holds, Room, Wake and the machine-level theorem. Exercise it with translated client and server runs.
 4. Benchmark the resulting endpoint with populated tables and real handshake and record paths.
@@ -113,6 +120,17 @@ The current control benchmark keeps 15 of 16 effect slots occupied and drains on
 The contiguous ClientHello syntax path measured 408 instructions and 25.48 ns for a direct 112-byte frame, and 634 instructions and 47.80 ns when the header spans two records. The receiver is 40 bytes plus reusable scratch. Both paths measured zero allocations per operation. The initial streaming-layout measurement was 28,204 and 28,438 instructions, respectively. Raw measurements are in `../engine-tls-contiguous-bench.log` and `../engine-tls-current-bench.log`.
 
 After binding the expansion to the AEAD provider, the 1,460-byte framing round trip measured 95 instructions and 4.28 ns, the AES-GCM round trip measured 10,806 instructions and 1,010.84 ns, and full-cache ticket expiry and replacement measured 1,023 instructions and 47.15 ns. All three had zero allocations.
+
+The latest release run used the same pinned CPU and two-count subtraction. Each row had zero allocations per operation. The real cipher is AES-128-GCM. The ClientHello rows exercise only the syntax and staging path.
+
+| Operation | Instructions/op | ns/op |
+| --- | ---: | ---: |
+| Driver | 5 | 0.26 |
+| Record framing round trip, 1,460 bytes | 95 | 3.70 |
+| AES-128-GCM round trip, 1,460 bytes | 10,794 | 936.81 |
+| ClientHello syntax, 112 bytes | 408 | 20.79 |
+| ClientHello syntax with split header | 634 | 40.91 |
+| Expire and replace one of 32 live tickets | 1,023 | 47.68 |
 
 ## Spec integration findings
 
