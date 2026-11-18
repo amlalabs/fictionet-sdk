@@ -25,3 +25,6 @@ package quicConnectionProofs where
 
 -- Spec done check 5: the work bound.
 @[default_target] lean_lib QuicConnWork
+
+-- The bound admits ordinary traffic.
+@[default_target] lean_lib QuicConnBoundExample
