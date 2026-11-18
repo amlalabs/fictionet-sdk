@@ -24,19 +24,9 @@ def gg01QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg01ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg01ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 52455⟩
 
-theorem gg01_query : ¬ QueryConforms gg01Query := by decide +kernel
+theorem gg01_query : QueryConforms gg01Query := by decide +kernel
 
-theorem gg01_query_clauses : queryFailures gg01Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg01_query_without_ad_cd : QueryConforms (clearAdCd gg01Query) := by decide +kernel
-
-theorem gg01_reply : ¬ UdpAnswerConforms gg01Query gg01Reply := by decide +kernel
-
-theorem gg01_reply_clauses : udpAnswerFailures gg01Query gg01Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg01_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg01Query) (clearAdCd gg01Reply) := by decide +kernel
+theorem gg01_reply : UdpAnswerConforms gg01Query gg01Reply := by decide +kernel
 
 theorem gg01_match : UdpReplyMatches gg01Query gg01Reply gg01QuerySrc gg01QueryDst gg01ReplySrc gg01ReplyDst := by decide +kernel
 
@@ -60,19 +50,9 @@ def gg02QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg02ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg02ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 52532⟩
 
-theorem gg02_query : ¬ QueryConforms gg02Query := by decide +kernel
+theorem gg02_query : QueryConforms gg02Query := by decide +kernel
 
-theorem gg02_query_clauses : queryFailures gg02Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg02_query_without_ad_cd : QueryConforms (clearAdCd gg02Query) := by decide +kernel
-
-theorem gg02_reply : ¬ UdpAnswerConforms gg02Query gg02Reply := by decide +kernel
-
-theorem gg02_reply_clauses : udpAnswerFailures gg02Query gg02Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg02_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg02Query) (clearAdCd gg02Reply) := by decide +kernel
+theorem gg02_reply : UdpAnswerConforms gg02Query gg02Reply := by decide +kernel
 
 theorem gg02_match : UdpReplyMatches gg02Query gg02Reply gg02QuerySrc gg02QueryDst gg02ReplySrc gg02ReplyDst := by decide +kernel
 
@@ -95,19 +75,9 @@ def gg03QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg03ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg03ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 33280⟩
 
-theorem gg03_query : ¬ QueryConforms gg03Query := by decide +kernel
+theorem gg03_query : QueryConforms gg03Query := by decide +kernel
 
-theorem gg03_query_clauses : queryFailures gg03Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg03_query_without_ad_cd : QueryConforms (clearAdCd gg03Query) := by decide +kernel
-
-theorem gg03_reply : ¬ UdpAnswerConforms gg03Query gg03Reply := by decide +kernel
-
-theorem gg03_reply_clauses : udpAnswerFailures gg03Query gg03Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg03_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg03Query) (clearAdCd gg03Reply) := by decide +kernel
+theorem gg03_reply : UdpAnswerConforms gg03Query gg03Reply := by decide +kernel
 
 theorem gg03_match : UdpReplyMatches gg03Query gg03Reply gg03QuerySrc gg03QueryDst gg03ReplySrc gg03ReplyDst := by decide +kernel
 
@@ -129,19 +99,9 @@ def gg04QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg04ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg04ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 41267⟩
 
-theorem gg04_query : ¬ QueryConforms gg04Query := by decide +kernel
+theorem gg04_query : QueryConforms gg04Query := by decide +kernel
 
-theorem gg04_query_clauses : queryFailures gg04Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg04_query_without_ad_cd : QueryConforms (clearAdCd gg04Query) := by decide +kernel
-
-theorem gg04_reply : ¬ UdpAnswerConforms gg04Query gg04Reply := by decide +kernel
-
-theorem gg04_reply_clauses : udpAnswerFailures gg04Query gg04Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg04_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg04Query) (clearAdCd gg04Reply) := by decide +kernel
+theorem gg04_reply : UdpAnswerConforms gg04Query gg04Reply := by decide +kernel
 
 theorem gg04_match : UdpReplyMatches gg04Query gg04Reply gg04QuerySrc gg04QueryDst gg04ReplySrc gg04ReplyDst := by decide +kernel
 
@@ -166,19 +126,9 @@ def gg05QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg05ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg05ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 40579⟩
 
-theorem gg05_query : ¬ QueryConforms gg05Query := by decide +kernel
+theorem gg05_query : QueryConforms gg05Query := by decide +kernel
 
-theorem gg05_query_clauses : queryFailures gg05Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg05_query_without_ad_cd : QueryConforms (clearAdCd gg05Query) := by decide +kernel
-
-theorem gg05_reply : ¬ UdpAnswerConforms gg05Query gg05Reply := by decide +kernel
-
-theorem gg05_reply_clauses : udpAnswerFailures gg05Query gg05Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg05_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg05Query) (clearAdCd gg05Reply) := by decide +kernel
+theorem gg05_reply : UdpAnswerConforms gg05Query gg05Reply := by decide +kernel
 
 theorem gg05_match : UdpReplyMatches gg05Query gg05Reply gg05QuerySrc gg05QueryDst gg05ReplySrc gg05ReplyDst := by decide +kernel
 
@@ -202,19 +152,9 @@ def gg06QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg06ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg06ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 35955⟩
 
-theorem gg06_query : ¬ QueryConforms gg06Query := by decide +kernel
+theorem gg06_query : QueryConforms gg06Query := by decide +kernel
 
-theorem gg06_query_clauses : queryFailures gg06Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg06_query_without_ad_cd : QueryConforms (clearAdCd gg06Query) := by decide +kernel
-
-theorem gg06_reply : ¬ UdpAnswerConforms gg06Query gg06Reply := by decide +kernel
-
-theorem gg06_reply_clauses : udpAnswerFailures gg06Query gg06Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg06_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg06Query) (clearAdCd gg06Reply) := by decide +kernel
+theorem gg06_reply : UdpAnswerConforms gg06Query gg06Reply := by decide +kernel
 
 theorem gg06_match : UdpReplyMatches gg06Query gg06Reply gg06QuerySrc gg06QueryDst gg06ReplySrc gg06ReplyDst := by decide +kernel
 
@@ -239,19 +179,9 @@ def gg07QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg07ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg07ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 37883⟩
 
-theorem gg07_query : ¬ QueryConforms gg07Query := by decide +kernel
+theorem gg07_query : QueryConforms gg07Query := by decide +kernel
 
-theorem gg07_query_clauses : queryFailures gg07Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg07_query_without_ad_cd : QueryConforms (clearAdCd gg07Query) := by decide +kernel
-
-theorem gg07_reply : ¬ UdpAnswerConforms gg07Query gg07Reply := by decide +kernel
-
-theorem gg07_reply_clauses : udpAnswerFailures gg07Query gg07Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg07_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg07Query) (clearAdCd gg07Reply) := by decide +kernel
+theorem gg07_reply : UdpAnswerConforms gg07Query gg07Reply := by decide +kernel
 
 theorem gg07_match : UdpReplyMatches gg07Query gg07Reply gg07QuerySrc gg07QueryDst gg07ReplySrc gg07ReplyDst := by decide +kernel
 
@@ -278,19 +208,9 @@ def gg08QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg08ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg08ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 57534⟩
 
-theorem gg08_query : ¬ QueryConforms gg08Query := by decide +kernel
+theorem gg08_query : QueryConforms gg08Query := by decide +kernel
 
-theorem gg08_query_clauses : queryFailures gg08Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg08_query_without_ad_cd : QueryConforms (clearAdCd gg08Query) := by decide +kernel
-
-theorem gg08_reply : ¬ UdpAnswerConforms gg08Query gg08Reply := by decide +kernel
-
-theorem gg08_reply_clauses : udpAnswerFailures gg08Query gg08Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg08_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg08Query) (clearAdCd gg08Reply) := by decide +kernel
+theorem gg08_reply : UdpAnswerConforms gg08Query gg08Reply := by decide +kernel
 
 theorem gg08_match : UdpReplyMatches gg08Query gg08Reply gg08QuerySrc gg08QueryDst gg08ReplySrc gg08ReplyDst := by decide +kernel
 
@@ -318,12 +238,7 @@ def gg09QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg09ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg09ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 47152⟩
 
-theorem gg09_query : ¬ QueryConforms gg09Query := by decide +kernel
-
-theorem gg09_query_clauses : queryFailures gg09Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg09_query_without_ad_cd : QueryConforms (clearAdCd gg09Query) := by decide +kernel
+theorem gg09_query : QueryConforms gg09Query := by decide +kernel
 
 theorem gg09_reply : UdpAnswerConforms gg09Query gg09Reply := by decide +kernel
 
@@ -351,19 +266,9 @@ def gg10QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg10ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg10ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 38976⟩
 
-theorem gg10_query : ¬ QueryConforms gg10Query := by decide +kernel
+theorem gg10_query : QueryConforms gg10Query := by decide +kernel
 
-theorem gg10_query_clauses : queryFailures gg10Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg10_query_without_ad_cd : QueryConforms (clearAdCd gg10Query) := by decide +kernel
-
-theorem gg10_reply : ¬ UdpAnswerConforms gg10Query gg10Reply := by decide +kernel
-
-theorem gg10_reply_clauses : udpAnswerFailures gg10Query gg10Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg10_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg10Query) (clearAdCd gg10Reply) := by decide +kernel
+theorem gg10_reply : UdpAnswerConforms gg10Query gg10Reply := by decide +kernel
 
 theorem gg10_match : UdpReplyMatches gg10Query gg10Reply gg10QuerySrc gg10QueryDst gg10ReplySrc gg10ReplyDst := by decide +kernel
 
@@ -386,12 +291,7 @@ def gg11QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg11ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg11ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 41342⟩
 
-theorem gg11_query : ¬ QueryConforms gg11Query := by decide +kernel
-
-theorem gg11_query_clauses : queryFailures gg11Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg11_query_without_ad_cd : QueryConforms (clearAdCd gg11Query) := by decide +kernel
+theorem gg11_query : QueryConforms gg11Query := by decide +kernel
 
 theorem gg11_reply : UdpAnswerConforms gg11Query gg11Reply := by decide +kernel
 
@@ -417,12 +317,7 @@ def gg12QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg12ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg12ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 54638⟩
 
-theorem gg12_query : ¬ QueryConforms gg12Query := by decide +kernel
-
-theorem gg12_query_clauses : queryFailures gg12Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg12_query_without_ad_cd : QueryConforms (clearAdCd gg12Query) := by decide +kernel
+theorem gg12_query : QueryConforms gg12Query := by decide +kernel
 
 theorem gg12_reply : UdpAnswerConforms gg12Query gg12Reply := by decide +kernel
 
@@ -447,12 +342,7 @@ def gg13QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg13ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg13ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 58004⟩
 
-theorem gg13_query : ¬ QueryConforms gg13Query := by decide +kernel
-
-theorem gg13_query_clauses : queryFailures gg13Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg13_query_without_ad_cd : QueryConforms (clearAdCd gg13Query) := by decide +kernel
+theorem gg13_query : QueryConforms gg13Query := by decide +kernel
 
 theorem gg13_reply : UdpAnswerConforms gg13Query gg13Reply := by decide +kernel
 
@@ -484,19 +374,9 @@ def gg14QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg14ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg14ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 33295⟩
 
-theorem gg14_query : ¬ QueryConforms gg14Query := by decide +kernel
+theorem gg14_query : QueryConforms gg14Query := by decide +kernel
 
-theorem gg14_query_clauses : queryFailures gg14Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg14_query_without_ad_cd : QueryConforms (clearAdCd gg14Query) := by decide +kernel
-
-theorem gg14_reply : ¬ UdpAnswerConforms gg14Query gg14Reply := by decide +kernel
-
-theorem gg14_reply_clauses : udpAnswerFailures gg14Query gg14Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg14_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg14Query) (clearAdCd gg14Reply) := by decide +kernel
+theorem gg14_reply : UdpAnswerConforms gg14Query gg14Reply := by decide +kernel
 
 theorem gg14_match : UdpReplyMatches gg14Query gg14Reply gg14QuerySrc gg14QueryDst gg14ReplySrc gg14ReplyDst := by decide +kernel
 
@@ -516,19 +396,9 @@ def gg15QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg15ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg15ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 47949⟩
 
-theorem gg15_query : ¬ QueryConforms gg15Query := by decide +kernel
+theorem gg15_query : QueryConforms gg15Query := by decide +kernel
 
-theorem gg15_query_clauses : queryFailures gg15Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg15_query_without_ad_cd : QueryConforms (clearAdCd gg15Query) := by decide +kernel
-
-theorem gg15_reply : ¬ UdpAnswerConforms gg15Query gg15Reply := by decide +kernel
-
-theorem gg15_reply_clauses : udpAnswerFailures gg15Query gg15Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg15_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg15Query) (clearAdCd gg15Reply) := by decide +kernel
+theorem gg15_reply : UdpAnswerConforms gg15Query gg15Reply := by decide +kernel
 
 theorem gg15_match : UdpReplyMatches gg15Query gg15Reply gg15QuerySrc gg15QueryDst gg15ReplySrc gg15ReplyDst := by decide +kernel
 
@@ -549,12 +419,7 @@ def gg16QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg16ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg16ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 52311⟩
 
-theorem gg16_query : ¬ QueryConforms gg16Query := by decide +kernel
-
-theorem gg16_query_clauses : queryFailures gg16Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg16_query_without_ad_cd : QueryConforms (clearAdCd gg16Query) := by decide +kernel
+theorem gg16_query : QueryConforms gg16Query := by decide +kernel
 
 theorem gg16_reply : UdpAnswerConforms gg16Query gg16Reply := by decide +kernel
 
@@ -580,9 +445,7 @@ def gg17ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 57229⟩
 theorem gg17_query : ¬ QueryConforms gg17Query := by decide +kernel
 
 theorem gg17_query_clauses : queryFailures gg17Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z), DnsTrace.Clause.queryVersion] := by decide +kernel
-
-theorem gg17_query_without_ad_cd : ¬ QueryConforms (clearAdCd gg17Query) := by decide +kernel
+    [DnsTrace.Clause.queryVersion] := by decide +kernel
 
 theorem gg17_reply : UdpAnswerConforms gg17Query gg17Reply := by decide +kernel
 
@@ -607,19 +470,9 @@ def gg18QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg18ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg18ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 57594⟩
 
-theorem gg18_query : ¬ QueryConforms gg18Query := by decide +kernel
+theorem gg18_query : QueryConforms gg18Query := by decide +kernel
 
-theorem gg18_query_clauses : queryFailures gg18Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg18_query_without_ad_cd : QueryConforms (clearAdCd gg18Query) := by decide +kernel
-
-theorem gg18_reply : ¬ UdpAnswerConforms gg18Query gg18Reply := by decide +kernel
-
-theorem gg18_reply_clauses : udpAnswerFailures gg18Query gg18Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg18_reply_without_ad_cd : UdpAnswerConforms (clearAdCd gg18Query) (clearAdCd gg18Reply) := by decide +kernel
+theorem gg18_reply : UdpAnswerConforms gg18Query gg18Reply := by decide +kernel
 
 theorem gg18_match : UdpReplyMatches gg18Query gg18Reply gg18QuerySrc gg18QueryDst gg18ReplySrc gg18ReplyDst := by decide +kernel
 
@@ -635,15 +488,9 @@ def gg19Chunks : List (Dir × Bytes) := [
   0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2b, 0x00, 0x04, 0x68, 0x14, 0x17, 0x9a, 0x00,
   0x00, 0x29, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])]
 
-theorem gg19_client : ¬ TcpClientConforms gg19Chunks := by decide +kernel
+theorem gg19_client : TcpClientConforms gg19Chunks := by decide +kernel
 
-theorem gg19_client_clauses : tcpClientFailures gg19Chunks =
-    [(0, DnsTrace.Clause.querySender (DnsTrace.SenderClause.z))] := by decide +kernel
-
-theorem gg19_server : ¬ TcpServerConforms gg19Chunks := by decide +kernel
-
-theorem gg19_server_clauses : tcpServerFailures gg19Chunks =
-    [(1, DnsTrace.Clause.replySender (DnsTrace.SenderClause.z))] := by decide +kernel
+theorem gg19_server : TcpServerConforms gg19Chunks := by decide +kernel
 
 /-- dig 9.20.29 to Google 8.8.8.8 over UDP (record 20 by arrival): query `google.com. TXT`, flags rd ad, header rcode 0; reply `google.com. TXT`, flags qr tc rd ra, header rcode 0. -/
 def gg20Query : Bytes :=
@@ -662,12 +509,7 @@ def gg20QueryDst : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg20ReplySrc : Endpoint := ⟨[0x08, 0x08, 0x08, 0x08], 53⟩
 def gg20ReplyDst : Endpoint := ⟨[0xc0, 0xa8, 0x01, 0xe8], 54247⟩
 
-theorem gg20_query : ¬ QueryConforms gg20Query := by decide +kernel
-
-theorem gg20_query_clauses : queryFailures gg20Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem gg20_query_without_ad_cd : QueryConforms (clearAdCd gg20Query) := by decide +kernel
+theorem gg20_query : QueryConforms gg20Query := by decide +kernel
 
 theorem gg20_reply : UdpAnswerConforms gg20Query gg20Reply := by decide +kernel
 
@@ -755,10 +597,7 @@ def gg21Chunks : List (Dir × Bytes) := [
   0x61, 0x37, 0x38, 0x32, 0x36, 0x30, 0x33, 0x35, 0x63, 0x63, 0x00, 0x00, 0x29, 0x02, 0x00, 0x00,
   0x00, 0x00, 0x00, 0x00, 0x00])]
 
-theorem gg21_client : ¬ TcpClientConforms gg21Chunks := by decide +kernel
-
-theorem gg21_client_clauses : tcpClientFailures gg21Chunks =
-    [(0, DnsTrace.Clause.querySender (DnsTrace.SenderClause.z))] := by decide +kernel
+theorem gg21_client : TcpClientConforms gg21Chunks := by decide +kernel
 
 theorem gg21_server : TcpServerConforms gg21Chunks := by decide +kernel
 
