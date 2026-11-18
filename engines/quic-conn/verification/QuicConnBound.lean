@@ -46,6 +46,18 @@ The limits sit at the protocol's own refusal points:
   keeps at most `3 * active_connection_id_limit + 1` peer IDs
   (`reachable_peer_ids`), and one frame changes at most the limit plus two
   (`new_connection_id_work`).
+* Send side, which the peer drives too (`SendBounded`): at most `sentLimit`
+  outstanding sent packets, the sender's own refusal (`reachable_sent_held`;
+  a closing connection's close packets are not tracked, RFC 9000 section
+  10.2.1); connection ID and address pairs only for usable IDs
+  (`reachable_sent_paths`, RFC 9000 section 9.5); at most `responseLimit`
+  remembered PATH_CHALLENGE data, forgotten when its address is validated,
+  expires, is abandoned or forgotten (`reachable_challenges`, section 8.2.1);
+  only HANDSHAKE_DONE's acknowledgment recorded, with NEW_CONNECTION_ID and
+  NEW_TOKEN tracked while unacknowledged (`reachable_control_acked`, section
+  13.3); at most `pathLimit` NEW_TOKEN tokens (`reachable_tokens`); retired
+  local connection IDs forgotten, at most the peer's
+  active_connection_id_limit stored (`reachable_local_ids`).
 -/
 
 namespace QuicConnSpec
@@ -849,6 +861,12 @@ private theorem send_frames_sv (address : Address) (s : Machine) (frames : List 
     refine (ih _).trans ?_
     cases f <;> rfl
 
+private theorem known_sent_path {s : Machine} {a : Address} {cid : List UInt8}
+    (h : (cid, a) ∈ s.sentPaths) : Known s a := by
+  unfold Known
+  right; right; right; right; right; right; right; right; right; left
+  exact ⟨cid, h⟩
+
 private theorem record_send_known (s : Machine) (space : Space) (number bytes : Nat)
     (header : Header) (frames : List Frame) :
     KnownWithin s (recordSend s space number bytes header frames) (· = header.address) := by
@@ -856,7 +874,7 @@ private theorem record_send_known (s : Machine) (space : Space) (number bytes : 
   simp only [SV, Prod.mk.injEq] at sv
   obtain ⟨v1, v2, v3, v4, v5⟩ := sv
   apply known_within
-  · intro a _ hy
+  · intro a unknown hy
     obtain ⟨av, _⟩ := send_frames_av header.address s frames hy
     simp only [AV, Prod.mk.injEq] at av
     obtain ⟨b1, _, b3, b4, b5, b6, b7, b8, b9, b10, b11, _, b13, b14, b15, _⟩ := av
@@ -868,7 +886,10 @@ private theorem record_send_known (s : Machine) (space : Space) (number bytes : 
       · simp [setAt, hy]
       · have hy' : ¬ header.address = a := fun e => hy e.symm
         simp [hy']
-      · simp [hy]
+      · simp only [hy, List.mem_cons, List.mem_filter, Prod.mk.injEq, and_false,
+          false_or, eq_iff_iff]
+        exact ⟨fun ⟨cid, m, _⟩ => ⟨cid, m⟩,
+          fun ⟨cid, m⟩ => absurd (known_sent_path m) unknown⟩
   · intro b hb
     left
     apply scalar_known
@@ -1712,6 +1733,638 @@ theorem initial_peer (valid : LocalValid config) :
 
 #print axioms step_peer
 
+/-! ## Send-side histories -/
+
+/-- At most `n - 1` once a member of an `AtMost P n` set is gone. -/
+theorem AtMost.remove {P Q : α → Prop} {n : Nat} {x : α} (h : AtMost P n) (held : P x)
+    (within : ∀ b, Q b → P b ∧ b ≠ x) : AtMost Q (n - 1) := by
+  intro items distinct members
+  have outside : x ∉ items := fun mem => (within x (members x mem)).2 rfl
+  have := h (x :: items) (List.nodup_cons.mpr ⟨outside, distinct⟩) (fun b mem => by
+    rcases List.mem_cons.mp mem with e | mem
+    · exact e ▸ held
+    · exact (within b (members b mem)).1)
+  simp at this
+  omega
+
+
+/-- At most `n` things satisfy `Q` when each is the image under `f` of
+something satisfying `P`, and at most `n` things satisfy `P`. -/
+theorem AtMost.image {P : β → Prop} {Q : α → Prop} {n : Nat} (f : β → Option α)
+    (h : AtMost P n) (cover : ∀ a, Q a → ∃ b, P b ∧ f b = some a) : AtMost Q n := by
+  intro items distinct members
+  have lift : ∀ items : List α, items.Nodup → (∀ x ∈ items, Q x) →
+      ∃ bs : List β, bs.length = items.length ∧ bs.Nodup ∧
+        ∀ b ∈ bs, P b ∧ ∃ a ∈ items, f b = some a := by
+    intro items
+    induction items with
+    | nil => exact fun _ _ => ⟨[], rfl, List.nodup_nil, fun b mem => by simp at mem⟩
+    | cons x xs ih =>
+      intro distinct members
+      obtain ⟨outside, rest⟩ := List.nodup_cons.mp distinct
+      obtain ⟨bs, length, nodup, inside⟩ := ih rest (fun y mem => members y (by simp [mem]))
+      obtain ⟨b, pb, fb⟩ := cover x (members x (by simp))
+      refine ⟨b :: bs, by simp [length], List.nodup_cons.mpr ⟨fun mem => ?_, nodup⟩, ?_⟩
+      · obtain ⟨_, a, ina, fa⟩ := inside b mem
+        rw [fb] at fa
+        cases fa
+        exact outside ina
+      · intro c mem
+        rcases List.mem_cons.mp mem with e | mem
+        · subst e; exact ⟨pb, x, by simp, fb⟩
+        · obtain ⟨pc, a, ina, fa⟩ := inside c mem
+          exact ⟨pc, a, by simp [ina], fa⟩
+  obtain ⟨bs, length, nodup, inside⟩ := lift items distinct members
+  rw [← length]
+  exact h bs nodup (fun b mem => (inside b mem).1)
+
+/-- A list of distinct pairs whose first components take at most `A` values and
+second components at most `P` values has at most `A * P` members. -/
+theorem pairs_le {L : List (α × β)} (distinct : L.Nodup) {A P : Nat}
+    (fst : AtMost (fun c => ∃ b, (c, b) ∈ L) A) (snd : AtMost (fun b => ∃ c, (c, b) ∈ L) P) :
+    L.length ≤ A * P := by
+  classical
+  induction A generalizing L with
+  | zero =>
+    cases L with
+    | nil => simp
+    | cons x xs =>
+      have := fst [x.1] (by simp) (fun c mem => ⟨x.2, by simp at mem; simp [mem]⟩)
+      simp at this
+  | succ A ih =>
+    cases L with
+    | nil => simp
+    | cons x xs =>
+      let L := x :: xs
+      have split : L.length = (L.filter (fun e => decide (e.1 = x.1))).length +
+          (L.filter (fun e => !decide (e.1 = x.1))).length := by
+        clear ih fst snd distinct
+        generalize L = l
+        induction l with
+        | nil => rfl
+        | cons y ys ih =>
+          by_cases p : y.1 = x.1
+          · simp [p, ih]; omega
+          · simp [p, ih]; omega
+      have first : (L.filter (fun e => decide (e.1 = x.1))).length ≤ P := by
+        have one : AtMost (fun e => e ∈ L.filter (fun e => decide (e.1 = x.1))) P :=
+          AtMost.image (fun b => some (x.1, b)) snd (fun e mem => by
+            obtain ⟨inside, same⟩ := List.mem_filter.mp mem
+            simp only [decide_eq_true_eq] at same
+            refine ⟨e.2, ⟨e.1, inside⟩, ?_⟩
+            rw [← same])
+        exact one _ (distinct.filter _) (fun e mem => mem)
+      have second : (L.filter (fun e => !decide (e.1 = x.1))).length ≤ A * P := by
+        apply ih (distinct.filter _)
+        · have held : ∃ b, (x.1, b) ∈ x :: xs := ⟨x.2, by simp⟩
+          have : AtMost (fun c => ∃ b, (c, b) ∈ L.filter (fun e => !decide (e.1 = x.1)))
+              (A + 1 - 1) := AtMost.remove fst held (fun c ⟨b, mem⟩ => by
+            obtain ⟨inside, other⟩ := List.mem_filter.mp mem
+            simp only [Bool.not_eq_true', decide_eq_false_iff_not] at other
+            exact ⟨⟨b, inside⟩, other⟩)
+          exact this
+        · exact AtMost.mono (fun b ⟨c, mem⟩ => ⟨c, (List.mem_filter.mp mem).1⟩) snd
+      have total := split
+      simp only [L] at total first second
+      rw [total, Nat.succ_mul]
+      omega
+
+/-- The send-side part of the bound (see `Bounded`).
+
+* `held`: outstanding sent packets (`SentHeld`), at most `sentLimit`.
+* `pathsNodup`, `pathIds`: the connection ID and address pairs used to send,
+  distinct, with at most active_connection_id_limit plus one connection IDs:
+  only usable ones are kept (`recordSend`).
+* `challenges`, `smallNodup`, `smallKept`: PATH_CHALLENGE data remembered, at
+  most `responseLimit`, and the small-datagram marks only of those, once each.
+* `control`: only HANDSHAKE_DONE's acknowledgment is recorded.
+* `tokens`: NEW_TOKEN tokens queued or unacknowledged, at most `pathLimit`.
+* `issued`, `localStored`, `localIds`: stored local connection IDs are issued,
+  nonzero and at most the peer's active_connection_id_limit (`Step.issue`'s
+  `limit`); retired ones are forgotten. -/
+structure SendBounded (s : Machine) : Prop where
+  held : AtMost (SentHeld s) s.config.sentLimit
+  pathsNodup : s.sentPaths.Nodup
+  pathIds : AtMost (fun cid => ∃ a, (cid, a) ∈ s.sentPaths) (s.config.activeIdLimit + 1)
+  challenges : s.challenges.length ≤ s.config.responseLimit
+  smallNodup : s.smallChallenges.Nodup
+  smallKept : ∀ d ∈ s.smallChallenges, ∃ a, (a, d) ∈ s.challenges
+  control : s.controlAcked = [] ∨ s.controlAcked = [.handshakeDone]
+  tokens : s.tokenQueue.length + s.tokensInFlight.length ≤ s.config.pathLimit
+  issued : 1 ≤ s.localIssued
+  localStored : ∀ n, (s.localIds n).isSome = true → 1 ≤ n ∧ n < s.localIssued
+  localIds : AtMost (fun n => (s.localIds n).isSome = true)
+    ((s.parameters.map (·.activeIdLimit)).getD 0)
+
+/-- The bound carries over to a state whose fields are no larger. -/
+private theorem SendBounded.of {s t : Machine} (h : SendBounded s)
+    (config : t.config = s.config) (paths : t.sentPaths.Sublist s.sentPaths)
+    (sent : ∀ k, SentHeld t k → SentHeld s k)
+    (challenges : t.challenges.length ≤ s.challenges.length)
+    (smallNodup : t.smallChallenges.Nodup)
+    (smallKept : ∀ d ∈ t.smallChallenges, ∃ a, (a, d) ∈ t.challenges)
+    (control : t.controlAcked = [] ∨ t.controlAcked = [.handshakeDone])
+    (tokens : t.tokenQueue.length + t.tokensInFlight.length ≤
+      s.tokenQueue.length + s.tokensInFlight.length)
+    (localIds : ∀ n, (t.localIds n).isSome = true → (s.localIds n).isSome = true)
+    (issued : t.localIssued = s.localIssued) (parameters : t.parameters = s.parameters) :
+    SendBounded t := by
+  refine ⟨?_, ?_, ?_, ?_, smallNodup, smallKept, control, ?_, ?_, ?_, ?_⟩
+  · rw [config]; exact AtMost.mono sent h.held
+  · exact h.pathsNodup.sublist paths
+  · rw [config]
+    exact AtMost.mono (fun cid ⟨a, mem⟩ => ⟨a, paths.subset mem⟩) h.pathIds
+  · rw [config]; exact Nat.le_trans challenges h.challenges
+  · rw [config]; exact Nat.le_trans tokens h.tokens
+  · rw [issued]; exact h.issued
+  · intro n stored; rw [issued]; exact h.localStored n (localIds n stored)
+  · rw [parameters]; exact AtMost.mono (fun n stored => localIds n stored) h.localIds
+
+/-- Every field the send-side bound reads. -/
+private def SView (s : Machine) :=
+  (s.sent, s.sentPaths, s.challenges, s.smallChallenges, s.controlAcked, s.tokenQueue,
+    s.tokensInFlight, s.localIds, s.localIssued, s.parameters, s.config)
+
+private theorem SendBounded.view {s t : Machine} (h : SendBounded s) (view : SView t = SView s) :
+    SendBounded t := by
+  simp only [SView, Prod.mk.injEq] at view
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ := view
+  refine h.of e11 (e2 ▸ .refl _) (fun k held => by simpa [SentHeld, e1] using held)
+    (by rw [e3]; exact Nat.le_refl _)
+    (by rw [e4]; exact h.smallNodup) (by rw [e4, e3]; exact h.smallKept) (by rw [e5]; exact h.control)
+    (by rw [e6, e7]; exact Nat.le_refl _) (fun n stored => by rwa [e8] at stored) e9 e10
+
+/-- Clearing a number space's sent records keeps the bound. -/
+private theorem SendBounded.discarded {s : Machine} (h : SendBounded s) (space : Space) :
+    SendBounded (QuicConnSpec.discard s space) := by
+  refine h.of rfl (.refl _) (fun k held => ?_) (Nat.le_refl _) h.smallNodup h.smallKept h.control
+    (Nat.le_refl _) (fun _ stored => stored) rfl rfl
+  obtain ⟨r, at_, rest⟩ := held
+  by_cases same : k.1 = space
+  · simp [QuicConnSpec.discard, setAt, same] at at_
+  · exact ⟨r, by simpa [QuicConnSpec.discard, setAt, same] using at_, rest⟩
+
+private theorem keep_small_nodup (C : List (Address × List UInt8)) {small : List (List UInt8)}
+    (h : small.Nodup) : (keepSmall C small).Nodup := h.filter _
+
+private theorem keep_small_kept (C : List (Address × List UInt8)) (small : List (List UInt8)) :
+    ∀ d ∈ keepSmall C small, ∃ a, (a, d) ∈ C := by
+  intro d mem
+  obtain ⟨_, found⟩ := List.mem_filter.mp mem
+  obtain ⟨e, inside, same⟩ := List.any_eq_true.mp found
+  have : e.2 = d := by simpa using same
+  exact ⟨e.1, by rw [← this]; exact inside⟩
+
+/-- Forgetting some challenges, and the small-datagram marks of those, keeps the bound. -/
+private theorem SendBounded.filter {s t : Machine} (h : SendBounded s) (q : Address × List UInt8 → Bool)
+    (config : t.config = s.config) (paths : t.sentPaths.Sublist s.sentPaths)
+    (sent : t.sent = s.sent) (challenges : t.challenges = s.challenges.filter q)
+    (small : t.smallChallenges = keepSmall (s.challenges.filter q) s.smallChallenges)
+    (control : t.controlAcked = s.controlAcked) (queue : t.tokenQueue = s.tokenQueue)
+    (flight : t.tokensInFlight = s.tokensInFlight) (localIds : t.localIds = s.localIds)
+    (issued : t.localIssued = s.localIssued) (parameters : t.parameters = s.parameters) :
+    SendBounded t := by
+  refine h.of config paths (fun k held => by simpa [SentHeld, sent] using held)
+    (by rw [challenges]; exact List.length_filter_le _ _)
+    (by rw [small]; exact keep_small_nodup _ h.smallNodup)
+    (by rw [small, challenges]; exact keep_small_kept _ _) (by rw [control]; exact h.control)
+    (by rw [queue, flight]; exact Nat.le_refl _) (fun n stored => by rwa [localIds] at stored)
+    issued parameters
+
+private theorem add_small_facts (C : List (Address × List UInt8)) (new : List (List UInt8)) :
+    ∀ small : List (List UInt8), small.Nodup →
+      (addSmall C small new).Nodup ∧
+        ∀ d ∈ addSmall C small new, d ∈ small ∨ ∃ a, (a, d) ∈ C := by
+  induction new with
+  | nil => exact fun small h => ⟨h, fun d mem => .inl mem⟩
+  | cons x xs ih =>
+    intro small h
+    simp only [addSmall, List.foldl_cons] at ih ⊢
+    split
+    · rename_i found
+      have nodup : (small.insert x).Nodup := by
+        by_cases present : x ∈ small
+        · simpa [List.insert_of_mem present] using h
+        · simpa [List.insert_of_not_mem present] using List.nodup_cons.mpr ⟨present, h⟩
+      obtain ⟨nd, mem⟩ := ih (small.insert x) nodup
+      refine ⟨nd, fun d inside => ?_⟩
+      rcases mem d inside with old | new
+      · rcases List.mem_insert_iff.mp old with e | old
+        · subst e
+          obtain ⟨e, inside, same⟩ := List.any_eq_true.mp found
+          have : e.2 = d := by simpa using same
+          exact .inr ⟨e.1, by rw [← this]; exact inside⟩
+        · exact .inl old
+      · exact .inr new
+    · exact ih small h
+
+/-- `sendFrameState` keeps the fields of the send-side bound it does not grow. -/
+private theorem send_frames_send (address : Address) (frames : List Frame) :
+    ∀ s : Machine,
+      let t := frames.foldl (sendFrameState address) s
+      t.sent = s.sent ∧ t.sentPaths = s.sentPaths ∧ t.smallChallenges = s.smallChallenges ∧
+      t.controlAcked = s.controlAcked ∧ t.localIds = s.localIds ∧
+      t.localIssued = s.localIssued ∧ t.parameters = s.parameters ∧ t.config = s.config ∧
+      t.tokenQueue.length + t.tokensInFlight.length ≤ s.tokenQueue.length + s.tokensInFlight.length ∧
+      (∀ x ∈ s.challenges, x ∈ t.challenges) ∧
+      t.challenges.length ≤ s.challenges.length + ChallengeFrames frames := by
+  induction frames with
+  | nil => intro s; simp
+  | cons f frames ih =>
+    intro s
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := ih (sendFrameState address s f)
+    simp only [List.foldl_cons]
+    have one : (sendFrameState address s f).sent = s.sent ∧
+        (sendFrameState address s f).sentPaths = s.sentPaths ∧
+        (sendFrameState address s f).smallChallenges = s.smallChallenges ∧
+        (sendFrameState address s f).controlAcked = s.controlAcked ∧
+        (sendFrameState address s f).localIds = s.localIds ∧
+        (sendFrameState address s f).localIssued = s.localIssued ∧
+        (sendFrameState address s f).parameters = s.parameters ∧
+        (sendFrameState address s f).config = s.config := by
+      cases f <;> simp [sendFrameState]
+    obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8⟩ := one
+    have tokens : (sendFrameState address s f).tokenQueue.length +
+        (sendFrameState address s f).tokensInFlight.length ≤
+        s.tokenQueue.length + s.tokensInFlight.length := by
+      cases f <;> simp [sendFrameState]
+      rename_i token
+      split
+      · rename_i present
+        rw [List.length_erase_of_mem present]
+        have : (s.tokensInFlight.insert token).length ≤ s.tokensInFlight.length + 1 := by
+          by_cases inside : token ∈ s.tokensInFlight
+          · rw [List.insert_of_mem inside]; omega
+          · rw [List.insert_of_not_mem inside]; simp
+        have : 0 < s.tokenQueue.length := List.length_pos_of_mem present
+        omega
+      · rename_i absent
+        rw [List.erase_of_not_mem absent]
+        exact Nat.le_refl _
+    have keep : ∀ x ∈ s.challenges, x ∈ (sendFrameState address s f).challenges := by
+      intro x mem
+      cases f <;> simp [sendFrameState, mem]
+    have count : (sendFrameState address s f).challenges.length + ChallengeFrames frames ≤
+        s.challenges.length + ChallengeFrames (f :: frames) := by
+      cases f <;> simp [sendFrameState, ChallengeFrames] <;> omega
+    refine ⟨a1.trans b1, a2.trans b2, a3.trans b3, a4.trans b4, a5.trans b5, a6.trans b6,
+      a7.trans b7, a8.trans b8, Nat.le_trans a9 tokens, fun x mem => a10 x (keep x mem), ?_⟩
+    omega
+
+/-- A packet with a PATH_CHALLENGE frame carries one. -/
+private theorem challenge_of_frames {frames : List Frame} (h : ChallengeFrames frames ≠ 0) :
+    ∃ data, Frame.pathChallenge data ∈ frames := by
+  induction frames with
+  | nil => simp [ChallengeFrames] at h
+  | cons f fs ih =>
+    cases f
+    case pathChallenge d => exact ⟨d, by simp⟩
+    all_goals
+      obtain ⟨d, m⟩ := ih (by simpa [ChallengeFrames] using h)
+      exact ⟨d, by simp [m]⟩
+
+/-- What `recordSend` does to the fields of the send-side bound. -/
+private theorem record_send_fields (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) :
+    let t := recordSend s space number bytes header frames
+    let b := frames.foldl (sendFrameState header.address) s
+    t.sentPaths = (header.destinationId, header.address) ::
+        s.sentPaths.filter (fun e => usableCid s e.1 && e != (header.destinationId, header.address)) ∧
+      t.challenges = b.challenges ∧ t.smallChallenges = b.smallChallenges ∧
+      t.controlAcked = b.controlAcked ∧ t.tokenQueue = b.tokenQueue ∧
+      t.tokensInFlight = b.tokensInFlight ∧ t.localIds = b.localIds ∧
+      t.localIssued = b.localIssued ∧ t.parameters = b.parameters ∧ t.config = b.config ∧
+      ∀ k, SentHeld t k → SentHeld s k ∨ (Live s.phase ∧ k = (space, number)) := by
+  intro t b
+  have fields : t.sentPaths = (header.destinationId, header.address) ::
+        s.sentPaths.filter (fun e => usableCid s e.1 && e != (header.destinationId, header.address)) ∧
+      t.challenges = b.challenges ∧ t.smallChallenges = b.smallChallenges ∧
+      t.controlAcked = b.controlAcked ∧ t.tokenQueue = b.tokenQueue ∧
+      t.tokensInFlight = b.tokensInFlight ∧ t.localIds = b.localIds ∧
+      t.localIssued = b.localIssued ∧ t.parameters = b.parameters ∧ t.config = b.config := by
+    simp only [t, b, recordSend]
+    split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨fields.1, fields.2.1, fields.2.2.1, fields.2.2.2.1, fields.2.2.2.2.1,
+    fields.2.2.2.2.2.1, fields.2.2.2.2.2.2.1, fields.2.2.2.2.2.2.2.1, fields.2.2.2.2.2.2.2.2.1,
+    fields.2.2.2.2.2.2.2.2.2, ?_⟩
+  intro k ⟨r, at_, rest⟩
+  have inner : (if Live s.phase then setAt s.sent space (setAt (s.sent space) number
+      (some ⟨bytes, s.now, s.generation, s.pathEpoch, frames, false, false, header.address⟩))
+      else s.sent) k.1 k.2 = some r := by
+    simp only [t, recordSend] at at_
+    split at at_
+    · simp only [QuicConnSpec.discard, setAt] at at_
+      split at at_
+      · cases at_
+      · exact at_
+    · exact at_
+  split at inner
+  · rename_i live
+    by_cases same : k = (space, number)
+    · exact .inr ⟨live, same⟩
+    · left
+      refine ⟨r, ?_, rest⟩
+      by_cases sp : k.1 = space
+      · have : k.2 ≠ number := fun e => same (Prod.ext sp e)
+        simpa [setAt, sp, this] using inner
+      · simpa [setAt, sp] using inner
+  · exact .inl ⟨r, inner, rest⟩
+
+/-- Sending keeps the bound: an outstanding packet is added only with room,
+a challenge only below `responseLimit`, and the connection IDs kept for paths
+are usable ones. -/
+private theorem send_send_bounded (h : SendBounded s) (peers : PeerBounded s)
+    (valid : LocalValid s.config)
+    (step : Step s (.send space number bytes header frames) out t) : SendBounded t := by
+  cases step with
+  | exhaust => exact h.view rfl
+  | keysExhausted => exact h.view rfl
+  | send sending keys reserve applicationReady fresh usable nonempty version negotiated framesValid
+      encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly ackPiggyback
+      closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom room =>
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ :=
+      send_frames_send header.address frames s
+    obtain ⟨paths, challenges, small, control, queue, flight, localIds, issued, parameters, config,
+      sent⟩ := record_send_fields s space number bytes header frames
+    have usableIds : ∀ cid, (∃ a, (cid, a) ∈ (recordSend s space number bytes header frames).sentPaths) →
+        UsableDestination s cid := by
+      intro cid ⟨a, mem⟩
+      rw [paths] at mem
+      rcases List.mem_cons.mp mem with e | mem
+      · have : cid = header.destinationId := congrArg Prod.fst e
+        rw [this]; exact headerOk.1
+      · obtain ⟨_, both⟩ := List.mem_filter.mp mem
+        simp only [Bool.and_eq_true] at both
+        obtain ⟨seq, _, found⟩ := List.any_eq_true.mp both.1
+        simp only [Bool.and_eq_true, beq_iff_eq] at found
+        exact ⟨seq, found.1, found.2⟩
+    have ids : AtMost (UsableDestination s) (s.config.activeIdLimit + 1) := by
+      have extra : PeerExtra s ≤ 1 := by unfold PeerExtra; split <;> omega
+      exact AtMost.image (PeerCid s) (peers.active.le (by omega))
+        (fun cid ⟨seq, a, c⟩ => ⟨seq, a, c⟩)
+    have two : 2 ≤ s.config.sentLimit := valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have oneMost : ChallengeFrames frames ≤ 1 := oneChallenge
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [config, a8]
+      by_cases live : Live s.phase
+      · have more := AtMost.insert (x := (space, number)) (fun k held => by
+          rcases sent k held with old | ⟨_, e⟩
+          · exact .inl old
+          · exact .inr e) (room live)
+        rwa [Nat.sub_add_cancel (by omega)] at more
+      · exact AtMost.mono (fun k held => by
+          rcases sent k held with old | ⟨l, _⟩
+          · exact old
+          · exact absurd l live) h.held
+    · rw [paths]
+      refine List.nodup_cons.mpr ⟨fun mem => ?_, h.pathsNodup.filter _⟩
+      obtain ⟨_, both⟩ := List.mem_filter.mp mem
+      simp at both
+    · rw [config, a8]
+      exact AtMost.mono usableIds ids
+    · rw [config, a8, challenges]
+      by_cases none : ChallengeFrames frames = 0
+      · have := h.challenges; omega
+      · have := challengeRoom (challenge_of_frames none)
+        omega
+    · rw [small, a3]; exact h.smallNodup
+    · intro d mem
+      rw [small, a3] at mem
+      obtain ⟨a, inside⟩ := h.smallKept d mem
+      exact ⟨a, by rw [challenges]; exact a10 _ inside⟩
+    · rw [control, a4]; exact h.control
+    · rw [config, a8, queue, flight]; exact Nat.le_trans a9 h.tokens
+    · rw [issued, a6]; exact h.issued
+    · rw [localIds, a5, issued, a6]; exact h.localStored
+    · rw [localIds, a5, parameters, a7]; exact h.localIds
+
+/-- Processing one frame keeps the send-side bound: a retirement forgets its
+local ID, a validated path forgets its challenges, and confirmation clears the
+Handshake space's sent records. -/
+private theorem frame_send {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) (h : SendBounded s) : SendBounded t := by
+  cases step with
+  | ackConfirms => apply SendBounded.discarded; exact h.view rfl
+  | handshakeDone => apply SendBounded.discarded; exact h.view rfl
+  | pathValidated => exact h.filter _ rfl (.refl _) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  | retireConnectionId nonzero issued =>
+    refine h.of rfl (.refl _) (fun k held => held) (Nat.le_refl _) h.smallNodup h.smallKept h.control
+      (Nat.le_refl _) (fun n stored => ?_) rfl rfl
+    rename_i seq
+    simp only at stored
+    split at stored
+    · exact stored
+    · simp only [setAt] at stored
+      split at stored
+      · simp at stored
+      · exact stored
+  | _ => exact h.view rfl
+
+private theorem frames_send {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}
+    (step : Frames s p frames (.ok out t)) (h : SendBounded s) : SendBounded t :=
+  frames_preserve (fun s t => SendBounded s → SendBounded t) (fun _ h => h)
+    (fun _ _ _ ab bc h => bc (ab h)) (fun step h => frame_send step h) step h
+
+private theorem apply_generation_send (s : Machine) (p : Packet) :
+    SView (applyGeneration s p) = SView s := by
+  unfold applyGeneration
+  split
+  · rfl
+  · split <;> rfl
+
+/-- Acknowledging a packet's frames keeps the send-side bound. -/
+private theorem acknowledge_send (space : Space) (frames : List Frame) :
+    ∀ s : Machine, SendBounded s → SendBounded (acknowledge s space frames) := by
+  induction frames with
+  | nil => exact fun _ h => h
+  | cons f frames ih =>
+    intro s h
+    apply ih
+    cases f
+    case handshakeDone =>
+      refine h.of rfl (.refl _) (fun k held => held) (Nat.le_refl _) h.smallNodup h.smallKept ?_
+        (Nat.le_refl _) (fun _ stored => stored) rfl rfl
+      right
+      rcases h.control with e | e <;> simp [acknowledgeFrame, e, List.insert]
+    case newToken token =>
+      refine h.of rfl (.refl _) (fun k held => held) (Nat.le_refl _) h.smallNodup h.smallKept h.control
+        ?_ (fun _ stored => stored) rfl rfl
+      have := List.length_filter_le (fun x => x != token) s.tokenQueue
+      have := List.length_filter_le (fun x => x != token) s.tokensInFlight
+      simp only [acknowledgeFrame]
+      omega
+    all_goals exact h.view rfl
+
+/-- Requeueing a lost packet's frames keeps the send-side bound: a lost
+NEW_TOKEN token moves from the unacknowledged list back to the queue. -/
+private theorem lose_send (s : Machine) (record : Sent) (h : SendBounded s) :
+    SendBounded (lose s record) := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => exact h
+  | cons f frames ih =>
+    apply ih
+    cases f
+    case newToken token =>
+      refine h.of rfl (.refl _) (fun k held => held) (Nat.le_refl _) h.smallNodup h.smallKept h.control
+        ?_ (fun _ stored => stored) rfl rfl
+      simp only [loseFrame]
+      split
+      · rename_i inside
+        rw [List.length_append, List.length_erase_of_mem inside]
+        have : 0 < s.tokensInFlight.length := List.length_pos_of_mem inside
+        simp
+        omega
+      · rename_i outside
+        rw [List.erase_of_not_mem outside]
+        exact Nat.le_refl _
+    all_goals exact h.view rfl
+
+/-- Marking a sent record acknowledged or lost frees it. -/
+private theorem held_marked {s t : Machine} {space : Space} {number : Nat} {r' : Sent}
+    (sent : t.sent = setAt s.sent space (setAt (s.sent space) number (some r')))
+    (marked : r'.acknowledged = true ∨ r'.lost = true) : ∀ k, SentHeld t k → SentHeld s k := by
+  intro k ⟨r, at_, ack, lost⟩
+  rw [sent] at at_
+  simp only [setAt] at at_
+  split at at_
+  · rename_i sp
+    unfold setAt at at_
+    split at at_
+    · cases at_
+      rcases marked with m | m
+      · rw [m] at ack; cases ack
+      · rw [m] at lost; cases lost
+    · exact ⟨r, by rw [sp]; exact at_, ack, lost⟩
+  · exact ⟨r, at_, ack, lost⟩
+
+private theorem credit_send {s t : Machine} (p : Packet) (h : SendBounded t) :
+    SendBounded (creditNew s p t) := h.view rfl
+
+private theorem observe_send {s : Machine} (p : Packet) (m : Bool) (h : SendBounded s) :
+    SendBounded (observePath s p m) := h.view rfl
+
+/-- A stored local connection ID is an active one. -/
+private theorem stored_active (h : SendBounded s) (stored : (s.localIds n).isSome = true) :
+    ActiveLocal s n = true := by
+  have bounds := h.localStored n stored
+  have ne : n ≠ 0 := by omega
+  simp [ActiveLocal, LocalCid, Machine.localRetired, ne]
+  cases e : s.localIds n
+  · simp [e] at stored
+  · simp
+
+/-- An active local connection ID has an issued sequence number. -/
+private theorem active_issued (h : SendBounded s) (active : ActiveLocal s n = true) :
+    n < s.localIssued := by
+  by_cases zero : n = 0
+  · have := h.issued; omega
+  · simp only [ActiveLocal, LocalCid, zero, ite_false, Bool.and_eq_true, Option.isSome_map] at active
+    exact (h.localStored n active.1).2
+
+/-- Every step keeps the send-side bound. -/
+theorem step_send_bounded {s t : Machine} {event : Event} {out : List Effect}
+    (step : Step s event out t) (h : SendBounded s) (peers : PeerBounded s)
+    (valid : LocalValid s.config) : SendBounded t := by
+  by_cases isSend : ∃ sp n b hd fs, event = .send sp n b hd fs
+  · obtain ⟨sp, n, b, hd, fs, rfl⟩ := isSend
+    exact send_send_bounded h peers valid step
+  cases step
+  case send => exact absurd ⟨_, _, _, _, _, rfl⟩ isSend
+  case exhaust => exact absurd ⟨_, _, _, _, _, rfl⟩ isSend
+  case keysExhausted => exact absurd ⟨_, _, _, _, _, rfl⟩ isSend
+  case receive =>
+    have target := frames_send (by assumption) (h.view (apply_generation_send s _))
+    apply credit_send
+    apply observe_send
+    split
+    · apply SendBounded.discarded; exact target.view rfl
+    · exact target.view rfl
+  case acked =>
+    apply acknowledge_send
+    exact h.of rfl (.refl _) (held_marked rfl (.inl rfl)) (Nat.le_refl _) h.smallNodup
+      h.smallKept h.control (Nat.le_refl _) (fun _ stored => stored) rfl rfl
+  case lost =>
+    apply lose_send
+    exact h.of rfl (.refl _) (held_marked rfl (.inr rfl)) (Nat.le_refl _) h.smallNodup
+      h.smallKept h.control (Nat.le_refl _) (fun _ stored => stored) rfl rfl
+  case retry =>
+    refine h.of rfl (.refl _) (fun k held => ?_) (Nat.le_refl _) h.smallNodup h.smallKept h.control
+      (Nat.le_refl _) (fun _ stored => stored) rfl rfl
+    obtain ⟨r, at_, rest⟩ := held
+    refine ⟨r, ?_, rest⟩
+    by_cases sp : k.1 = .initial
+    · simp [setAt, sp] at at_
+    · simpa [setAt, sp] using at_
+  case flush =>
+    obtain ⟨nodup, mem⟩ := add_small_facts s.challenges
+      (s.datagram.map (·.challenges)).flatten s.smallChallenges h.smallNodup
+    refine h.of rfl (.refl _) (fun k held => held) (Nat.le_refl _) ?_ ?_ h.control
+      (Nat.le_refl _) (fun _ stored => stored) rfl rfl
+    · simp only
+      split
+      · exact nodup
+      · exact h.smallNodup
+    · intro d inside
+      simp only at inside ⊢
+      split at inside
+      · rcases mem d inside with old | new
+        · exact h.smallKept d old
+        · exact new
+      · exact h.smallKept d inside
+  case clock => exact h.filter _ rfl (.refl _) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  case abandon => exact h.filter _ rfl (.refl _) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  case forgetAddress => exact h.filter _ rfl List.filter_sublist rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  case completeServer => apply SendBounded.discarded; exact h.view rfl
+  case newToken room =>
+    refine ⟨h.held, h.pathsNodup, h.pathIds, h.challenges, h.smallNodup, h.smallKept, h.control,
+      ?_, h.issued, h.localStored, h.localIds⟩
+    simp only [List.length_append, List.length_singleton]
+    omega
+  case parameters p live once values versions ids =>
+    refine ⟨h.held, h.pathsNodup, h.pathIds, h.challenges, h.smallNodup, h.smallKept, h.control,
+      h.tokens, h.issued, h.localStored, ?_⟩
+    have none := h.localIds
+    rw [once] at none
+    exact none.le (Nat.zero_le _)
+  case issue =>
+    rename_i p _ _ _ _ _ _ parameters _ _ _ _ limit
+    have count : AtMost (fun n => ActiveLocal s n = true) (ActiveLocalCount s) :=
+      AtMost.of_range (fun n active => active_issued h active) (Nat.le_refl _)
+    have room : AtMost (fun n => (s.localIds n).isSome = true) (ActiveLocalCount s) :=
+      count.mono (fun n stored => stored_active h stored)
+    refine ⟨h.held, h.pathsNodup, h.pathIds, h.challenges, h.smallNodup, h.smallKept, h.control,
+      h.tokens, by simp, ?_, ?_⟩
+    · intro n stored
+      simp only [setAt] at stored ⊢
+      split at stored
+      · rename_i e; have := h.issued; omega
+      · have := h.localStored n stored; omega
+    · show AtMost _ ((s.parameters.map (·.activeIdLimit)).getD 0)
+      rw [parameters]
+      show AtMost _ (Parameters.activeIdLimit _)
+      refine AtMost.le limit (AtMost.insert (x := s.localIssued) (fun n stored => ?_) room)
+      simp only [setAt] at stored
+      split at stored
+      · exact .inr ‹_›
+      · exact .inl stored
+  all_goals exact h.view rfl
+
+/-- The send-side bound holds at the start. -/
+theorem initial_send (role : Role) (aead : Aead) (config : Local)
+    (localId original peer token : List UInt8) (address : Address) (validatedToken : Bool) :
+    SendBounded (initial role aead config localId original peer token address validatedToken) := by
+  refine ⟨AtMost.le (Nat.zero_le _) (AtMost.none (fun k held => ?_)), by simp [initial],
+    AtMost.le (Nat.zero_le _) (AtMost.none (fun c ⟨_, mem⟩ => by simp [initial] at mem)),
+    by simp [initial], by simp [initial], by simp [initial], by simp [initial],
+    by simp [initial], by simp [initial], by simp [initial],
+    AtMost.le (Nat.zero_le _) (AtMost.none (fun n stored => by simp [initial] at stored))⟩
+  obtain ⟨r, at_, _⟩ := held
+  simp [initial] at at_
+
+#print axioms step_send_bounded
+
 /-! ## The whole bound -/
 
 /-- Spec done check 1: the peer-driven storage of a connection, each part within
@@ -1727,20 +2380,25 @@ a limit of its configuration.
 * `paths`: the connection IDs that arrived from each address, one per address.
 * `peers` (`PeerBounded`): the peer's connection IDs and their retirements
   (`peerIds`, `retireQueue`, `retireInFlight`).
+* `send` (`SendBounded`): the send-side state the peer drives, since it makes
+  the connection send ACK, PATH_RESPONSE, PATH_CHALLENGE on an address change
+  and NEW_CONNECTION_ID on each retirement: outstanding sent packets (at most
+  `sentLimit`), the connection ID and address pairs used to send, the
+  PATH_CHALLENGE data remembered and its small-datagram marks, acknowledged
+  control frames, NEW_TOKEN tokens and the local connection IDs.
 
-Not yet bounded here: the send-side histories (`sent`, `peerAcked`,
-`sentPaths`, `challenges`, `smallChallenges`, `controlAcked`, `tokenQueue`,
-`localIds`). The peer drives them too: it makes the connection send ACK,
-PATH_RESPONSE, PATH_CHALLENGE on an address change, and NEW_CONNECTION_ID on
-each retirement. The rest is scalars, per-space values, or storage only
-trusted inputs grow: TLS's handshake bytes (`sendData`), the application's
-stream frames (`streamQueue`), TLS's transport parameters and the
-configuration. -/
+`sent` and `peerAcked` also keep the records of acknowledged and lost packets,
+like `received`, as a history: an implementation forgets them, and only the
+outstanding ones (`SentHeld`) are bounded. The rest is scalars, per-space
+values, or storage only trusted inputs grow: TLS's handshake bytes
+(`sendData`), the application's stream frames (`streamQueue`), TLS's transport
+parameters and the configuration. -/
 structure Bounded (s : Machine) : Prop where
   receive : RecvBounded s
   addresses : AtMost (Known s) s.config.pathLimit
   paths : (s.receivedPaths.map Prod.snd).Nodup
   peers : PeerBounded s
+  send : SendBounded s
 /-- At most `n` after a step whose one possible new member came with room. -/
 theorem AtMost.extend [DecidableEq α] {P Q : α → Prop} {n : Nat} {x : α}
     (within : ∀ a, Q a → P a ∨ (a = x ∧ (P x ∨ AtMost P (n - 1)))) (h : AtMost P n)
@@ -1760,7 +2418,8 @@ theorem step_bounded {s t : Machine} {event : Event} {out : List Effect}
   have config := step_config step
   have positive : 1 ≤ s.config.pathLimit := bounded.receive.valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   refine ⟨step_recv_bounded step bounded.receive, ?_, step_paths step bounded.paths,
-    step_peer step bounded.peers⟩
+    step_peer step bounded.peers,
+    step_send_bounded step bounded.send bounded.peers bounded.receive.valid⟩
   have within := step_known step
   rw [config]
   by_cases preferred : ∃ a, event = .preferred a
@@ -1804,7 +2463,8 @@ within the limits of its configuration, whatever the peer and the network send. 
 theorem reachable_bounded {s : Machine} (reachable : Reachable s) : Bounded s := by
   induction reachable with
   | start valid choice =>
-    refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, valid⟩, ?_, ?_, initial_peer valid⟩
+    refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, valid⟩, ?_, ?_, initial_peer valid,
+      initial_send _ _ _ _ _ _ _ _ _⟩
     · intro sp; simp [Expected, initial]
     · intro sp n h; simp [initial] at h
     · intro sp
@@ -1836,6 +2496,60 @@ theorem reachable_bounded {s : Machine} (reachable : Reachable s) : Bounded s :=
 
 #print axioms step_bounded
 #print axioms reachable_bounded
+
+/-- RFC 9002 section 2: in every reachable state the connection tracks at most
+`sentLimit` outstanding sent packets. -/
+theorem reachable_sent_held (r : Reachable s) : AtMost (SentHeld s) s.config.sentLimit :=
+  (reachable_bounded r).send.held
+
+/-- RFC 9000 section 9.5: in every reachable state the connection keeps at most
+`(active_connection_id_limit + 1) * pathLimit` connection ID and address pairs
+it sent with. -/
+theorem reachable_sent_paths (r : Reachable s) :
+    s.sentPaths.length ≤ (s.config.activeIdLimit + 1) * s.config.pathLimit := by
+  have b := reachable_bounded r
+  exact pairs_le b.send.pathsNodup b.send.pathIds
+    (AtMost.mono (fun a ⟨cid, mem⟩ => known_sent_path mem) b.addresses)
+
+/-- RFC 9000 section 8.2.1: in every reachable state the connection remembers at
+most `responseLimit` PATH_CHALLENGE data, and at most that many small-datagram
+marks. -/
+theorem reachable_challenges (r : Reachable s) :
+    s.challenges.length ≤ s.config.responseLimit ∧
+      s.smallChallenges.length ≤ s.config.responseLimit := by
+  have b := (reachable_bounded r).send
+  refine ⟨b.challenges, Nat.le_trans ?_ b.challenges⟩
+  have sub : s.smallChallenges ⊆ s.challenges.map Prod.snd := fun d mem => by
+    obtain ⟨a, inside⟩ := b.smallKept d mem
+    exact List.mem_map.mpr ⟨(a, d), inside, rfl⟩
+  simpa using List.Nodup.length_le_of_subset b.smallNodup sub
+
+/-- RFC 9000 section 13.3: in every reachable state at most one acknowledged
+control frame is recorded, HANDSHAKE_DONE's. -/
+theorem reachable_control_acked (r : Reachable s) : s.controlAcked.length ≤ 1 := by
+  rcases (reachable_bounded r).send.control with e | e <;> simp [e]
+
+/-- RFC 9000 sections 8.1.3 and 13.3: in every reachable state at most
+`pathLimit` NEW_TOKEN tokens are queued or unacknowledged. -/
+theorem reachable_tokens (r : Reachable s) :
+    s.tokenQueue.length + s.tokensInFlight.length ≤ s.config.pathLimit :=
+  (reachable_bounded r).send.tokens
+
+/-- RFC 9000 sections 5.1.1 and 19.16: in every reachable state the connection
+stores at most the peer's active_connection_id_limit local connection IDs
+besides the handshake one, and none before the peer's transport parameters.
+`Step.issue` comes from the endpoint, which caps it again by its own
+`localIdLimit`. -/
+theorem reachable_local_ids (r : Reachable s) :
+    AtMost (fun n => (s.localIds n).isSome = true) ((s.parameters.map (·.activeIdLimit)).getD 0) :=
+  (reachable_bounded r).send.localIds
+
+#print axioms reachable_sent_held
+#print axioms reachable_sent_paths
+#print axioms reachable_challenges
+#print axioms reachable_control_acked
+#print axioms reachable_tokens
+#print axioms reachable_local_ids
 
 /-- RFC 9000 sections 5.1.1 and 5.1.2: in every reachable state the
 connection keeps at most `3 * active_connection_id_limit + 1` peer connection
@@ -1921,18 +2635,6 @@ theorem forget_unknown (h : Step s (.forgetAddress a) out t) : ¬ Known t a := b
     · exact .inr (.inr (.inr (.inr (.inr (.inl h)))))
     · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl h))))))
     all_goals simp [forgetAddress] at h
-
-/-- At most `n - 1` once a member of an `AtMost P n` set is gone. -/
-theorem AtMost.remove {P Q : α → Prop} {n : Nat} {x : α} (h : AtMost P n) (held : P x)
-    (within : ∀ b, Q b → P b ∧ b ≠ x) : AtMost Q (n - 1) := by
-  intro items distinct members
-  have outside : x ∉ items := fun mem => (within x (members x mem)).2 rfl
-  have := h (x :: items) (List.nodup_cons.mpr ⟨outside, distinct⟩) (fun b mem => by
-    rcases List.mem_cons.mp mem with e | mem
-    · exact e ▸ held
-    · exact (within b (members b mem)).1)
-  simp at this
-  omega
 
 /-- Forgetting an address makes room for another: a reachable connection then
 holds state for at most `pathLimit - 1` addresses. -/
