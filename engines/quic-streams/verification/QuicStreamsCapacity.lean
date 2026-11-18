@@ -1080,13 +1080,26 @@ theorem connection_held_bound (r : Reachable m) :
   have connection := f.connection
   omega
 
-/-- RFC 9000 section 4.1, the receive refusal point: a STREAM frame reaching
-past the window closes the connection (FLOW_CONTROL_ERROR is applicable). -/
-theorem beyond_window_closes {c : Choice} {offset : Nat} {bytes : List UInt8} {fin : Bool}
-    (r : Reachable m) (live : m.closed = false) (member : m.streams id = some s)
+/-- No write step without room: the application keeps its range. -/
+theorem write_refused {span : ByteStream.Service.Range} (member : m.streams id = some s)
+    (full : ¬ WriteRoom s span.footprint) : ¬ ∃ e m', MachineStep m (.write id span) e m' := by
+  rintro ⟨e, m', step⟩
+  cases step with
+  | stream live member' step _ _ _ =>
+    cases step with
+    | write l n rg room =>
+      rw [member] at member'
+      obtain rfl := Option.some.inj member'
+      exact full room
+
+/-- How a STREAM frame past the window fails: the frame is an error, and
+FLOW_CONTROL_ERROR is among its violations (RFC 9000 section 4.1). -/
+theorem beyond_window_fails {c : Choice} {offset : Nat} {bytes : List UInt8} {fin : Bool}
+    (r : Reachable m) (member : m.streams id = some s)
     (receiving : ¬ (id % 4 ≥ 2 ∧ Local m id = true))
     (beyond : s.read + m.receiveWindow.toNat < offset + bytes.length) :
-    (input c m (.stream id offset bytes fin)).1.closed = true := by
+    (∃ e, receiveFrame c m (.stream id offset bytes fin) = .error e) ∧
+      Violation m (.stream id offset bytes fin) .flowControl := by
   have fs := (reachable_fitted r).streams id s member
   have key := (reachable_bounded r).names.keyed id s member
   have excess : s.receiveLimit < offset + bytes.length := by
@@ -1108,7 +1121,16 @@ theorem beyond_window_closes {c : Choice} {offset : Nat} {bytes : List UInt8} {f
     simp only [receiveFrame, prepared]
     unfold receiveData
     split_ifs <;> exact ⟨_, rfl⟩
-  obtain ⟨e, he⟩ := failed
+  exact ⟨failed, violation⟩
+
+/-- RFC 9000 section 4.1, the receive refusal point: a STREAM frame reaching
+past the window closes the connection (FLOW_CONTROL_ERROR is applicable). -/
+theorem beyond_window_closes {c : Choice} {offset : Nat} {bytes : List UInt8} {fin : Bool}
+    (r : Reachable m) (live : m.closed = false) (member : m.streams id = some s)
+    (receiving : ¬ (id % 4 ≥ 2 ∧ Local m id = true))
+    (beyond : s.read + m.receiveWindow.toNat < offset + bytes.length) :
+    (input c m (.stream id offset bytes fin)).1.closed = true := by
+  obtain ⟨⟨e, he⟩, violation⟩ := beyond_window_fails (c := c) (fin := fin) r member receiving beyond
   exact must_errors_close live he violation (by decide)
 
 /-- A step that changes no stream's emitted offset or charge keeps the
