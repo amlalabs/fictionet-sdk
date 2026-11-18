@@ -205,3 +205,6 @@ package tlsSpec where
 
 -- Spec done check 2: every own message of a run meets Tls.SentHandshakeEventOk.
 @[default_target] lean_lib TlsSentEventsRun
+
+-- LabeledRun.sentEventsOk on cvRun, retryRun, ticketRun and certRun.
+@[default_target] lean_lib TlsSentEventsExample

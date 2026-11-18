@@ -21,30 +21,6 @@ is one of the event theorems.
 
 namespace TlsEngine
 
-/-! ## The main handshake is complete only once connected -/
-
-/-- RFC 8446 sections 4 and 4.4.4: a replayed history that holds the
-client's Finished has reached the connected stage. -/
-theorem _root_.Tls.HandshakeHistory.connected_of_mainComplete {history : List Tls.HandshakeEvent}
-    {s : Tls.HandshakeProgress} (replay : Tls.HandshakeHistory history s)
-    (done : Tls.MainComplete history) : s.stage = .connected := by
-  induction replay with
-  | start =>
-    obtain ⟨e, he, _⟩ := done
-    cases he
-  | step history s next e _ step ih =>
-    obtain ⟨x, hx, fs, ty⟩ := done
-    rcases List.mem_append.mp hx with old | new
-    · have conn := ih ⟨x, old, fs, ty⟩
-      cases step <;> simp_all
-    · rw [List.mem_singleton] at new
-      subst new
-      cases step <;> simp_all [Tls.Body.msgType, Tls.HsType.finished, Tls.HsType.clientHello,
-        Tls.HsType.endOfEarlyData, Tls.HsType.certificate, Tls.HsType.certificateVerify,
-        Tls.HsType.keyUpdate]
-
-#print axioms Tls.HandshakeHistory.connected_of_mainComplete
-
 /-! ## The run's key schedule -/
 
 /-- `env.keys` is the key schedule of this run (RFC 8446 section 7.1), at
@@ -150,7 +126,7 @@ theorem LabeledRun.sentEventsOk {w : Codec} {k : Crypto} {cfg : Config}
     | finished v =>
       have main : ¬ Tls.MainComplete ((hist (r.trace n)).take i) := by
         intro done
-        have conn := replay.connected_of_mainComplete done
+        have conn := replay.mainComplete_iff.mp done
         cases next with
         | serverFinished _ stage => rw [conn] at stage; cases stage
       rw [own] at at_
@@ -223,7 +199,7 @@ theorem LabeledRun.serverFinished_open (r : LabeledRun w k cfg) {n i : Nat} {v :
     ¬ Tls.MainComplete ((hist (r.trace n)).take i) := by
   obtain ⟨before, after, replay, next⟩ := r.eachEvent n i _ at_
   intro done
-  have conn := replay.connected_of_mainComplete done
+  have conn := replay.mainComplete_iff.mp done
   cases next with
   | serverFinished _ stage => rw [conn] at stage; cases stage
 
@@ -241,6 +217,38 @@ theorem LabeledRun.serverApplication (r : LabeledRun w k cfg) (server : cfg.side
   have own : fromServerOf cfg = true := by simp [fromServerOf, server]
   rw [own] at at_
   exact absurd done (r.serverFinished_open at_)
+
+/-- A run that sends no Finished before step `n` meets `KeysAgree` for any
+keys. -/
+theorem LabeledRun.keysAgree_of_noFinished (r : LabeledRun w k cfg) (env : Tls.HandshakeEnvironment)
+    (n : Nat) (none_ : ∀ m v, m < n → ¬ SendsFinished (r.inputs m) v) : KeysAgree w k cfg env r n where
+  handshake m _ v lt le lt' at_ _ := absurd (r.finishedStep lt le lt' at_).1 (none_ m v lt)
+  application m _ v lt le lt' at_ _ := absurd (r.finishedStep lt le lt' at_).1 (none_ m v lt)
+
+/-- The environment contracts other than `KeysAgree` do not read the keys. -/
+theorem EngineEnvironment.withKeys {env : Tls.HandshakeEnvironment}
+    (h : EngineEnvironment w k cfg env) (keys : Tls.BaseKeys) :
+    EngineEnvironment w k cfg { env with keys } :=
+  ⟨h.hashFns, h.knownPskHash, h.knownPskTicket, h.binderKey, h.clientPskHash⟩
+
+theorem SigningEnvironment.withKeys {env : Tls.HandshakeEnvironment}
+    (h : SigningEnvironment k cfg env) (keys : Tls.BaseKeys) :
+    SigningEnvironment k cfg { env with keys } :=
+  ⟨h.signs, h.keyCompatible, h.chains, h.sigScheme, h.beginsPath⟩
+
+theorem CertificateEnvironment.withKeys {env : Tls.HandshakeEnvironment}
+    (h : CertificateEnvironment k cfg env) (keys : Tls.BaseKeys) :
+    CertificateEnvironment k cfg { env with keys } :=
+  ⟨h.owns, h.available, h.signerKeyParameters, h.usesSha1, h.signingAllowed, h.oidRecognized,
+    h.matchesFilter⟩
+
+/-- A step that sends a message other than a ServerHello logs it alone. -/
+theorem StepL.sent_events {c d : State} {m : Body} {effects : List Effect} {obs : List Obs}
+    (step : StepL w k cfg c (.send m) d effects obs) (notHello : ∀ sh, m ≠ .serverHello sh) :
+    obsEvents obs = [messageEvent cfg.side m] := by
+  cases step with
+  | send => exact committed_events _ _ _ _ _
+  | invalidSelectedBinder => exact absurd rfl (notHello _)
 
 end Keys
 
