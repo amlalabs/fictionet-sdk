@@ -35,6 +35,11 @@ theorem dictTrueExample : read .dictionary "a=?0, b, c; foo=bar" = some (.dictio
 theorem parameterTrueExample : read .item "1; a; b=?0" =
     some (.item ⟨.integer 1, [param "a" (.boolean true), param "b" (.boolean false)]⟩) := by decide +kernel
 
+theorem minimumKeyLength :
+    let name := List.replicate 64 'a'
+    parse .item ('1' :: ';' :: name) = some (.item ⟨.integer 1, [(name, .boolean true)]⟩) ∧
+    parse .dictionary name = some (.dictionary [(name, .item (plain (.boolean true)))]) := by decide +kernel
+
 theorem bareExamples :
     read .item "42" = some (.item (plain (.integer 42))) ∧
     read .item "4.5" = some (.item (plain (.decimal 4500))) ∧
