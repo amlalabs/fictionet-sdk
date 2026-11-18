@@ -31,3 +31,12 @@ package quicConnectionProofs where
 -- SerialArithmetic.Quic.appendixCandidate, its equivalence with it, and the
 -- bridge to the shared checked decoder. Nothing imports it.
 @[default_target] lean_lib QuicConnSerialEquivalence
+
+-- Spec done check 1: the whole-connection memory bound.
+@[default_target] lean_lib QuicConnBound
+
+-- Spec done check 5: the work bound.
+@[default_target] lean_lib QuicConnWork
+
+-- The bound admits ordinary traffic.
+@[default_target] lean_lib QuicConnBoundExample
