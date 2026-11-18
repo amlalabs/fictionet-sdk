@@ -1,12 +1,167 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(64c137f81d) is merged in; main had not moved at the start of round 9. The
+(64c137f81d) is merged in; main had not moved at the start of round 10. The
 brief is `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable,
 2026-11-18), with the header rules of
 `crm/ideas/rust-engines-review-fable-20261118.md` and the owner decisions in
-`crm/ideas/lane-decisions-20261118.md`. Round 9 ended at the commit that
+`crm/ideas/lane-decisions-20261118.md`. Round 10 ended at the commit that
 adds this text.
+
+## Round 10
+
+Commits:
+- f84354ed61: Fable findings 2 and 3 on round 9 (below).
+- bfc0079df5: the `feedback` constructor, two-sided (`FeedbackOne.lean`).
+- 1541b36de2: its witness run (`FeedbackRuns.lean`).
+
+### Inputs (spec `Event`: 56 constructors)
+
+Rust and a two-sided step theorem over `Rel` (33): sendOpportunity,
+openQpack, allocate, abandonAllocation, retireStream, opened, openFailed,
+peerOpen, prefix, frame, unknownData, decoder, malformed, finish, reset,
+stop, stopReading, cancelRequest, sendGoaway, feedback, tick,
+transportActivity, earlyOutcome, earlyRestarted, excessive, keepalive,
+idleClose, gracefulClose, abortConnection, transportClosed, originInvalid,
+serviceUnavailable, drain. `frame` as in round 7 (no DATA, HEADERS,
+PUSH_PROMISE). Rust only: none. Neither (23): retirePush, dataChunk,
+pushId, sectionPrefix, sectionRequired, sectionComplete, sectionTooLarge,
+encoder, resume, request, headers, data, finishSending, promise, openPush,
+increasePush, cancelPush, cancelReceivedPush, encode, sendUnknown,
+openUnknown, expirePush, tunnelFailure.
+
+`step_representable` (`Covered`): the 33 above, `frame` restricted as in
+round 7.
+
+### Fable check of round 9: how each finding was handled
+
+1. `live_decoder` rests on `Unfilled.qpack` (pinned invariant): open, as
+   Fable's fix says (it needs the encoder, step 3d). The `Decoder.lean`
+   header now says what is covered: the instruction refused or taken as a
+   no-op from the initial QPACK state, not the whole of RFC 9204 section
+   4.4. When 3d lands: drop `Unfilled.qpack`, relate `a.qpack.outstanding`,
+   `knownReceived` and `encoding.insertCount` to engine fields, make the
+   Rust `prepare_decoder` run `applyDecoder` on them, and re-prove
+   `receive_decoder_named` as `match applyDecoder a.qpack (decoderInstr i)`.
+2. The decoder witness changed nothing: fixed in f84354ed61.
+   `live_decoder` now names the successor of every plan
+   (`receiveDecoder a w (decoderInstr i)`); `decoder_taken`;
+   `decoder_error_run` continues `decoder_run` from the state after the
+   Stream Cancellation: Section Acknowledgment 0 and Insert Count
+   Increment 1 are each taken through `handle` to `clientDecoderClosed`
+   (closed, `lower = [.close .decoderStream]`), each with the spec's `Run`
+   from `initial`; `example_decoder_error_run` on the supported example
+   client. Still unwitnessed and recorded as open (step 3d's run): an
+   instruction that changes the QPACK state. Fable's related note is
+   confirmed against the spec: `peerPrefix` closes with
+   H3_STREAM_CREATION_ERROR when `peerDecoder ≠ none` (spec line 2051),
+   and only `peerPrefix` types a peer row `.decoder`, so the
+   H3_FRAME_UNEXPECTED branch of `live_decoder` has no reachable run. This
+   is an argument from the spec, not a proved invariant; the branch stays
+   because the spec's `receiveDecoder` has it.
+3. `InDomain` narrowed with no other side: fixed in f84354ed61 by Fable's
+   first option (engine spec only). `Adapter.decoderLimits` caps the
+   decoder-stream reader's integers at 2^64 - 1 (RFC 9204 section 4.1.1
+   requires 62 bits; RFC 7541 section 5.1 makes a larger integer a
+   decoding error; RFC 9204 section 6 QPACK_DECODER_STREAM_ERROR).
+   `readNext` and `Instructions.start` use it. New: `readIntCont_le`,
+   `readInt_le`, `decoderValue`, `decoder_limits_value`,
+   `decoder_inDomain`, `readNext_inDomain` (every event the reference
+   reader delivers is in the domain), `decoder_limits_read` (a failed
+   read is `.malformed id ⟨.decoderStream, .connection⟩`),
+   `Instructions.decoder_read_inDomain` (the incremental reader's decoder
+   instructions are in the domain). Witness: with reader limits of 2^70,
+   Section Acknowledgment 2^64 is read as malformed and 2^64 - 1 is
+   delivered. `decoder_read` now takes `adapter.decoderLimits`; the rest of
+   the spec package builds unchanged.
+4. `rust_supported` needs `12 ≤ LOWER`: not changed. The 12 slots follow
+   from the stronger floor (a request open must fit), and no caller needs
+   an 11-slot build; Fable marked the fix optional.
+
+### Astra findings
+
+Earlier verdicts stand (rounds 3 to 8). The hourly review 20261118-1441
+had none:
+- **HTTP3-H1 (1441, constant-time lookup)**: confirmed as a constraint on
+  brief step 2, not a defect today. `Rows::find` returns a position in
+  arrival order and `get`/`set`/`remove` take positions; `remove` shifts
+  later positions down (`rows.rs` 42-94), so an identity-to-slot index
+  swapped in for `find` would read the wrong row after a retirement. When
+  step 2 adds the constant-time lookup: keep lookup by identity separate
+  from iteration by position (or maintain the inverse permutation across
+  the shift), prove the first against `Core`'s stream function and the
+  second against `streamIds`, and run three arrivals, retire the middle,
+  reuse its slot, reject two survivors and check their notice order.
+
+### The feedback constructor (RFC 9204 section 4.4, `feedbackOne`)
+
+- Rust: `Event::Feedback(DecoderInstruction)`, an application event.
+  `prepare_feedback`: with the decoder stream open, `owed_position` finds
+  the first owed Stream Cancellation for the stream;
+  `Transition::Feedback` forgets it (`erase_owed`, one turn of the owed
+  deque) and queues `Lower::StreamCancel` with the charge unchanged. A
+  Section Acknowledgment, an Insert Count Increment, a stream owed
+  nothing and a closed decoder stream have no step. `clippy::collapsible_match`
+  is allowed (an `if` in a match arm instead of a guard, which Charon
+  copies). Test `owed_feedback_goes_one_at_a_time`.
+- Lean: `owed_position_spec`, `erase_owed_spec`, `erase_first`,
+  `find_owed`, `erase_map_owed`, `sentOne`, `sent_charges`,
+  `sent_chargeOf`, `feedback_commit`, `live_feedback` (both sides, every
+  plan names `feedbackOne`'s successor), `feedback_one_some`, the
+  `EventRel`, `fromRust`, `Live` and `step_representable` cases.
+- Open: the Insert Count Increment refusal rests on `Unfilled.qpack` (the
+  decoding table is the initial one: the engine reads no encoder
+  instruction). Step 3d (the `encoder` constructor) relates
+  `qpack.decoding` and `reportedReceived` and re-proves it. The Section
+  Acknowledgment refusal is exact: `Core.feedbackHeld` relates the whole
+  owed list, which holds only cancellations until 3b decodes sections.
+- Witness: `feedback_run`/`example_feedback_run` (the table server opens
+  its decoder stream with `OpenQpack Decoder`, stops reading request 0,
+  sends the owed cancellation through `handle`, and the repeat is refused
+  `Invalid` with the engine unchanged).
+
+### Why `increasePush` did not go in
+
+It carries no octets, but it is not separable from push records. Once
+`sentMaximumPush` is set, a client's CANCEL_PUSH frame for a permitted
+push creates a push record (`controlFrame`, `.cancelPush`, spec lines
+1675-1686), so `Unfilled.pushes`/`pushIds` stop holding and
+`retirePushCandidate`, `retirePush` and the client GOAWAY fold become
+live. It belongs with 3e.
+
+### Gates (at 1541b36de2)
+
+`lake build --wfail` of the whole package (5561 jobs); cargo test (31),
+clippy -D warnings, fmt, `cargo xtask aeneas core engine-http3` and
+`--check`; main's gate `cargo xtask verify engines/http3/verification`
+(`engine-http3-target/gate.sh`), record
+`engine-http3-target/verify-runs/1795046166654603066.json` names this
+worktree and 1541b36de2 with no changes (the record for bfc0079df5 is
+`1795045906603248255.json`). Only the axioms propext, Classical.choice and
+Quot.sound; no `axiom` in the translation.
+
+### Rule slips
+
+Two no-ops, nothing run or written: `python3 -I` on a script path that
+does not exist (stderr discarded), and `cat >> /dev/null < /dev/null`.
+
+### Next (round 10 update to the list below)
+
+Step 2's octet storage is still blocked: the HTTP/2 arena is not in core
+or main (64c137f81d); the coordinator must move it. The order stays:
+1. Rest of step 2: split `lib.rs` into modules with `Transition`
+   sub-enums; constant-time lookup with the HTTP3-H1 (1441) shape above;
+   the `Rel` fields for the remaining constructors (HTTP3-S1);
+   `rel_unique`.
+2. 3b once octets land (closes the GOAWAY-floor pins and Astra HTTP3-H2),
+   then 3c, 3d (`encoder`, `encode`, `resume`; closes Fable round-9
+   finding 1 and the `feedback` increment pin), 3e (`increasePush` and
+   the rest of push, together).
+3. Step 4, step 5 as below.
+
+Open, unchanged: correction 6 (`idempotent_empty`), round 5 item 3
+(`clientRequests`, `processed`), the stronger `supports`, no witness of a
+client's GOAWAY or of a GOAWAY that rejects nothing.
 
 ## Round 9
 
