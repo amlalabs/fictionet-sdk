@@ -278,6 +278,7 @@ theorem edit_spec (bytes : B → List UInt8) (h : Represents bytes x a) (pos : U
     (hf : Found x.streams id (.At pos)) :
     ∃ s pre post t1, ∃ hs : s.val < x.streams.records.val.length,
       order x.streams = pre ++ s :: post ∧ s ∈ order x.streams ∧ idOf x.streams s = id ∧
+      fictionet_engine_http2.streams.Streams.slot x.streams pos = ok s ∧ s ∉ pre ++ post ∧
       fictionet_engine_http2.Http2.edit x pos = ok (s, { x with streams := t1 }) ∧
       Replaced x.streams t1 s (lookupR (highOf x id) id x.streams.records.val[s.val]) ∧
       CountedOver t1 (pre ++ post) := by
@@ -308,7 +309,7 @@ theorem edit_spec (bytes : B → List UInt8) (h : Represents bytes x a) (pos : U
   have hat' : x.streams.order.val[pos.val] = s := (List.getElem?_eq_some_iff.mp hos).2
   refine ⟨s, pre, post,
     { t0 with records := (alloc.vec.Vec.set t0.records s (lookupR (highOf x id) id x.streams.records.val[s.val])) },
-    hs, hord, hm, hid, ?_,
+    hs, hord, hm, hid, by unfold fictionet_engine_http2.streams.Streams.slot; simp [index_ok _ _ hat, hat'], hnd, ?_,
     hv0.trans (replaced_set t0 s _), counted_set (replaced_set t0 s _) rfl rfl rfl rfl rfl hc0 hnd⟩
   unfold fictionet_engine_http2.Http2.edit fictionet_engine_http2.streams.Streams.slot
     fictionet_engine_http2.streams.Streams.id fictionet_engine_http2.streams.Streams.begin
@@ -448,5 +449,78 @@ theorem represents_put (bytes : B → List UInt8) (h : Represents bytes x a) (s 
     split at hk
     · rename_i e; subst e; exact hfail hk
     · exact h.failedEmpty k (by rw [lookup_failed]; exact hk)
+
+
+/-! ## One field change, end to end -/
+
+/-- The stored records fit far inside `usize`. -/
+theorem order_room (bytes : B → List UInt8) (h : Represents bytes x a) :
+    (order x.streams).length ≤ 2 ^ 20 := by
+  have hc := Http2EngineFind.count_le x.streams h.slots
+  have := h.tableRoom
+  have := h.limitsRoom.2
+  simp only [order, List.length_take]
+  omega
+
+/-- RFC 9113 section 5.1.1 (`Put c id {Lookup c id with ..}`): the record
+stored for `id`, read as `Lookup` reads it, changed by `f` (the spec's
+`g`), a change that keeps the stream's failure and leaves a record the
+table keeps. `edit`, `record_mut` and `finish` return, and the relation
+holds after them with the spec's `Put`. -/
+theorem edit_put (bytes : B → List UInt8) (h : Represents bytes x a) (pos : Usize) (id : Nat)
+    (hf : Found x.streams id (.At pos)) (f : RecordOf → RecordOf)
+    (g : Http2Spec.Stream → Http2Spec.Stream) (hfg : ∀ r, stream (f r) = g (stream r))
+    (hfail : ∀ r, (f r).failed = r.failed) (hnd : ∀ r, stream (f r) ≠ {}) :
+    ∃ s r t1 r1 back t3,
+      fictionet_engine_http2.streams.Streams.slot x.streams pos = ok s ∧
+      fictionet_engine_http2.streams.Streams.record x.streams s = ok r ∧
+      Lookup a.engine id = stream (lookupR (highOf x id) id r) ∧
+      fictionet_engine_http2.Http2.edit x pos = ok (s, { x with streams := t1 }) ∧
+      fictionet_engine_http2.streams.Streams.record_mut t1 s = ok (r1, back) ∧
+      fictionet_engine_http2.streams.Streams.finish (back (f r1)) pos s = ok t3 ∧
+      t3.count = x.streams.count ∧
+      Represents bytes { x with streams := t3 }
+        { a with engine := Put a.engine id (g (Lookup a.engine id)) } := by
+  obtain ⟨s, pre, post, t1, hs, hord, hm, hid, hslot, hnd', hedit, hrep1, hc1⟩ :=
+    edit_spec bytes h pos id hf
+  have hlook := lookup_at bytes h s hm hs
+  rw [hid] at hlook
+  have hlen := order_mem_lt x.streams h.slots s hm
+  have hi : s.val < x.streams.ids.val.length := by rw [h.slots.ids]; exact hlen
+  have hs1 : s.val < t1.records.val.length := by rw [hrep1.records, List.length_set]; exact hs
+  have hi1 : s.val < t1.ids.val.length := by rw [hrep1.ids]; exact hi
+  let v := lookupR (highOf x id) id x.streams.records.val[s.val]
+  have hr1 : t1.records.val[s.val] = v := by simp [hrep1.records, v]
+  let t2 := { t1 with records := alloc.vec.Vec.set t1.records s (f v) }
+  have hrep2 : Replaced x.streams t2 s (f v) := hrep1.trans (replaced_set t1 s (f v))
+  have hc2 : CountedOver t2 (pre ++ post) :=
+    counted_set (replaced_set t1 s (f v)) rfl rfl rfl rfl rfl hc1 hnd'
+  have hs2 : s.val < t2.records.val.length := by rw [hrep2.records, List.length_set]; exact hs
+  have hi2 : s.val < t2.ids.val.length := by rw [hrep2.ids]; exact hi
+  have hv2 : t2.records.val[s.val] = f v := by simp [t2, alloc.vec.Vec.set_val_eq]
+  have hroom := order_room bytes h
+  rw [hord] at hroom
+  have hmax := usize_max_ge
+  obtain ⟨t3, hfin, hco3, hc3⟩ := finish_spec t2 pos s pre post hs2 hi2 (by rw [hv2]; exact hnd _)
+    hc2 (by simp at hroom ⊢; omega)
+  have hrep3 : Replaced x.streams t3 s (f v) := by
+    have := hrep2.trans (replaced_of_counts hco3 s hs2)
+    rwa [hv2] at this
+  have hput := represents_put bytes h s hm t3 (f v) hrep3 (by rw [hord]; exact hc3) (hnd v)
+    (by
+      intro hfv
+      rw [hfail] at hfv
+      apply h.failedEmpty
+      rw [hid, hlook, lookupR_stream]
+      have : (stream v).failed = true := by simpa [stream] using hfv
+      simp only [v, lookupR_stream] at this
+      exact this)
+  refine ⟨s, x.streams.records.val[s.val], t1, v,
+    fun w => { t1 with records := alloc.vec.Vec.set t1.records s w }, t3, hslot,
+    by unfold fictionet_engine_http2.streams.Streams.record; simp [index_ok _ _ hs],
+    hlook, hedit, by rw [record_mut_spec t1 s hs1, hr1], hfin, hrep3.count, ?_⟩
+  rw [hid] at hput
+  rw [hlook, ← hfg]
+  exact hput
 
 end Http2EngineEdit
