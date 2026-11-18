@@ -23,7 +23,7 @@ private theorem ordinary_charge {s t : ClientState}
   unfold charge
   omega
 
-private theorem timer_charge {c : ClientConfig} {r : Entropy} {s t : ClientState}
+theorem timer_charge {c : ClientConfig} {r : Entropy} {s t : ClientState}
     (h : ClientTimer c r s t) (hs : charge s ≤ c.outputCapacity) :
     charge t ≤ c.outputCapacity := by
   cases h
@@ -134,7 +134,7 @@ private theorem release_charge (c : ClientConfig) (s : ClientState) (l : Lease) 
   apply ordinary_charge
   simp [releaseClient, emitClient]
 
-private theorem operation_charge {c : ClientConfig} {r : Entropy} {s t : ClientState}
+theorem operation_charge {c : ClientConfig} {r : Entropy} {s t : ClientState}
     {a : ClientAction} {o : ClientObservation} (h : ClientOperation c r s a o t)
     (hs : charge s ≤ c.outputCapacity) : charge t ≤ c.outputCapacity := by
   cases h with

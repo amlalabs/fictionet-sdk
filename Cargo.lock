@@ -904,10 +904,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "fictionet-engine-dns"
+name = "fictionet-engine-dhcp"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-core",
+ "fictionet-proto-dhcp",
 ]
 
 [[package]]
@@ -919,15 +922,6 @@ dependencies = [
  "fictionet-codec",
  "fictionet-core",
  "fictionet-proto-http1",
-]
-
-[[package]]
-name = "fictionet-engine-http3"
-version = "0.1.0"
-dependencies = [
- "divan",
- "fictionet-bench-support",
- "fictionet-core",
 ]
 
 [[package]]
@@ -951,13 +945,6 @@ dependencies = [
 
 [[package]]
 name = "fictionet-engine-quic-shape"
-version = "0.1.0"
-dependencies = [
- "fictionet-core",
-]
-
-[[package]]
-name = "fictionet-engine-ssh"
 version = "0.1.0"
 dependencies = [
  "fictionet-core",
