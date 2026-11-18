@@ -185,8 +185,12 @@ impl<B: AsRef<[u8]>> SendBuffer<B> {
     }
 
     /// Seal the send half without losing the owners needed for retransmission.
-    pub fn finish(&mut self) {
+    pub fn finish(&mut self) -> bool {
+        if self.sealed | self.abandoned {
+            return false;
+        }
         self.sealed = true;
+        true
     }
 
     /// Mark the interval and release exactly the newly completed owners.

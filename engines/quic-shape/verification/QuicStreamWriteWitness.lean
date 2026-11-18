@@ -118,4 +118,55 @@ theorem write_slot_run :
 
 #print axioms write_slot_run
 
+private theorem finished_safe : StreamSafe (finished (written row span)) := by
+  constructor <;> simp [finished, written, row, initial, SendReset, initialSendLimit,
+    initialReceiveLimit, Local, start, init, parameters, bound, span, owned, backingBytes,
+    payload, sourceBytes]
+
+/-- Finishing a row with an outstanding owner fixes the four-byte final
+size. A repeated finish produces no step and preserves the sealed row. -/
+theorem finish_after_write_run :
+    let ending := finished (written row span)
+    let finalMachine := replace after row.id ending
+    ∃ full sealed,
+      SendBuffer.write buffer fresh payload = ok (.Ok (), full) ∧
+      SendBuffer.finish buffer full = ok (true, sealed) ∧
+      MachineStep after (.finish row.id) [] finalMachine ∧
+      ending.sendFinal = some 4 ∧ entries sealed = entries full ∧
+      SendBuffer.finish buffer sealed = ok (false, sealed) ∧
+      ¬ Enabled finalMachine (.finish row.id) := by
+  dsimp only
+  obtain ⟨_, full, wrote, _, related, _, _⟩ := write_slot_run
+  let writtenRow := written row span
+  let ending := finished writtenRow
+  let sealed := { full with sealed := true }
+  let finalMachine := replace after row.id ending
+  have flags := related.writable.mpr ⟨.inl rfl, rfl⟩
+  have executed : SendBuffer.finish buffer full = ok (true, sealed) := by
+    simp [SendBuffer.finish, flags.1, flags.2, sealed]
+  have member : after.streams writtenRow.id = some writtenRow := by
+    simp [show writtenRow.id = 0 from rfl, after_lookup, writtenRow]
+  have safe : FlowControl after :=
+    flow_of_row after writtenRow after_lookup written_safe
+      ⟨rfl, by simp [charge, writtenRow, written, row, initial, SendReset], rfl⟩
+  have transition := finish_step buffer related member rfl safe
+  rw [executed, WP.spec_ok] at transition
+  have refused : SendBuffer.finish buffer sealed = ok (false, sealed) := by
+    simp [SendBuffer.finish, sealed]
+  have lookup : ∀ id, finalMachine.streams id = if id = 0 then some ending else none := by
+    intro id
+    by_cases h : id = 0 <;>
+      simp [finalMachine, replace, after_lookup, show row.id = 0 from rfl, Function.update_of_ne, h]
+  have finalMember : finalMachine.streams ending.id = some ending := by
+    simp [show ending.id = 0 from rfl, lookup]
+  have finalSafe : FlowControl finalMachine :=
+    flow_of_row finalMachine ending lookup finished_safe
+      ⟨rfl, by simp [charge, ending, writtenRow, finished, written, row, initial, SendReset], rfl⟩
+  have disabled := finish_step buffer transition.2.1 finalMember rfl finalSafe
+  rw [refused, WP.spec_ok] at disabled
+  refine ⟨full, sealed, wrote, executed, transition.1, ?_, transition.2.2, refused, disabled.2⟩
+  simp [finished, written, row, initial, span, owned, backingBytes, payload, sourceBytes]
+
+#print axioms finish_after_write_run
+
 end QuicStreamWriteWitness

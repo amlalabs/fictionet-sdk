@@ -43,7 +43,7 @@ theorem closed_no_open {m next : Machine} {effects : List Effect} {dir : Dir}
   | «open» live _ _ _ => simp [closed] at live
   | blocked live _ _ => simp [closed] at live
 
-private theorem total_replace_preserved {m : Machine} {s t : Stream}
+theorem total_replace_preserved {m : Machine} {s t : Stream}
     (member : m.streams s.id = some s) (f : Stream → Nat) (same : f t = f s) :
     total (replace m s.id t) f = total m f := by
   apply total_congr
