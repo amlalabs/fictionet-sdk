@@ -20,14 +20,15 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 14, unchanged since
+Input count against the spec's 15 (end of round 15, unchanged since
 round 11): 11 with Rust and a two-sided step theorem (`lookup`,
 `partialRead`, `established`, `closed`, `connectFailed`,
 `abortConnection`, `serverIdlePolicy`, `entropy`, `drain`, `tick`,
 `reduceUdp`). Missing (no Rust, no theorem): `message`, `malformed`,
 `answer`, `replaceZones`. The closing theorems (`rust_start`,
 `rust_refines`) cover exactly the 11, named by `Covered`: the
-query-sending side only, no run with a reply.
+query-sending side only, no run with a reply. Since round 15 every lookup
+name is in the closing domain (`normName`, Astra DNS-H1).
 
 ## Done
 
@@ -35,6 +36,38 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 15 (main had not moved, `64c137f81d`):
+
+- `eb292ba49b`, Fable round-14 finding 1: `port_run` states lookup 7's
+  drained query in full (`questionView q1 = wwwQuestion`, `opt1 = none`,
+  `emitView … = queryOut`).
+- `899947f488`, step 4: `DnsEngineRust/NameWalk.lean`. `walk` (a Lean
+  walk with fuel, the label test is `LabelMatch`, the condition of
+  `label_is_spec`), `pointer_val` (the Rust pointer target is the
+  decoder's `(b - 192) * 256 + next`), `name_is_loop_spec`, `name_is_spec`
+  (fuel = message length; message under 2^16 octets, start at most 2^14
+  past its end).
+- `4b6ec0cb12`, step 4, the table invariant: `DnsNameReads.lean` (spec
+  only, new lake lib). `Reads msg p n k` (following the octets from `p`
+  reads `n` in `k` steps, pointers through the octets), `TableReads msg
+  tbl b` (every entry reads within `b` steps, `b` at most the field being
+  decoded), carried through the whole decoder: `readLabels_reads`,
+  `decodeName_reads`, `decodeQuestion(s)_reads`, `decodeRDataNames_reads`,
+  `decodeExtension_reads`, `decodeRData_reads` (`RDataReads`: single-name
+  RDATA and MX), `decodeRecord(s)_reads` (`RecordAt`, `RowsAt`),
+  `plainRRs_map`, `decodeWith_reads`. Every bound is `k ≤ msg.length`, so
+  the fuel bound is proved from decoding and is not a layers item.
+- `1ef69ab381` + `327715a0aa`, step 4: `DnsEngineRust/NameMatch.lean`.
+  `walk_reads` (where the octets read `n`, the walk is `decide (canon n =
+  canon m)`, the engine's name `m` held as `SuffixAt`), `name_is_reads`
+  (any such position), `name_is_question` (offset 12 of a decoded
+  message), `suffixAt_encodeName` (every valid lookup name meets
+  `SuffixAt`).
+- `f4663b30b7`, Astra DNS-H1 (verdict below): `normName`, `normLookup`,
+  `transition_normLookup`, `normInput`, `transition_normInput`,
+  `inputBelow_normInput` (`Closing.lean`); `LookupFits` has no name
+  clause; `encode_view` gives `normInput i`; `rust_step` transports.
 
 Round 14 (main had not moved, `64c137f81d`):
 
@@ -144,6 +177,32 @@ Round 11 (main had not moved, `64c137f81d`):
 
 ## Verdicts
 
+Fable round-14 check (cc84ad68b3..92c6011399):
+1. `port_run` left `q1`, `opt1` of lookup 7's drained query free:
+   confirmed, fixed in `eb292ba49b` (the conjuncts `send_run` states).
+
+Astra hourly review 20261118-1318:
+- DNS-H1 (must-fix): confirmed. `InputFits` admitted only valid names and
+  `badName`, so other invalid names fell out of `Runs`, and the spec gives
+  them `badLookup`, `duplicateHandle` and `busyLookup`. Those read only the
+  handle, so the normalization holds. Fixed in `f4663b30b7` as the finding
+  proposes: the Rust gets `normLookup l`, `transition_normLookup` carries
+  the spec step back to `l`. The valid-name round trip is unchanged
+  (`normLookup_of_valid`).
+- DNS-H2 (speedup): confirmed (`table.rs` `Transmission` and `PortTaken`
+  answer different questions; a port-owner index can narrow only the UDP
+  check). Open, part of the Rust cleanup item (the `fresh` and `PortTaken`
+  scans), which waits on the build-in-place choice: a 65,536-entry owner
+  table adds to the 2.07 MiB engine. Its proof needs exclusivity across
+  handles and the reservation kept until a lookup's last attempt is gone.
+- CROSS-H1: confirmed for `Covered`, which step 6 deletes (it is named and
+  kept separate, as asked). Rejected for `InputFits`: owner decision 1
+  makes machine limits an explicit hypothesis on the run, which is what
+  `Runs` carries, with `default_fits` and the runs as non-vacuity. DNS-H1
+  removed its one non-machine clause.
+- CROSS-H2: confirmed as direction, open: Holds, Room and wake are step 6;
+  prove one observation through a state-changing step when they land.
+
 Fable round-13 check (5d36ab19c9..cc84ad68b3):
 1. `witness_steps` dropped the drain's `Reach`: confirmed, fixed in
    `e1ed238aca` (`Reach { sent d with output := [] }` from the drain's
@@ -243,8 +302,9 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
 1. Step 3 is done but for the Rust cleanup commit the brief lists before
    step 4 (engine built in place, names out of `Input::Lookup`, the
    320-byte `Output`, the `fresh` and `PortTaken` scans). Still waiting,
-   round 14: the build-in-place choice below has no answer from Fable, and
-   the brief makes the four one commit. Not started:
+   rounds 14 and 15: the build-in-place choice below has no answer from
+   Fable, and the brief makes the four one commit. Astra DNS-H2 (the port
+   owner index) joins the scans part. Not started:
    it is one redesign that changes `Lookup`, `Attempt` and `Output`, so
    `lookupView`, `encodeLookup`, the Tick proofs (`Udp.lean`,
    `Ports.lean`, `Send.lean`) and the runs all move with it. Design
@@ -282,23 +342,27 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
 2. Step 4: messages and Malformed (design in this file and a translation
    spike first; DNS-S3). Done on the spike's type, independent of the
    cleanup: every header read the reply side needs (ID, QR, AA, TC,
-   RCODE) is proved the decoder's (`Message.lean`). Next, also
-   independent of the cleanup:
-   - Done in round 14: `fold_spec`/`foldNat_eq` (against `Dns.foldCase`),
-     `label_is_loop_spec` (induction on `tag + 1 - k`), `label_is_spec`
-     (`b = true ↔` inside the name, equal length octets, equal folded
-     octets). Next: `name_is_loop` against a Lean walk with fuel (define
-     the walk from `label_is_spec`'s condition; a pointer goes to
-     `(tag & 63) * 256 + octet (here + 1)`).
-   - The link to decoded names needs a table invariant beside the
-     protocol spec's `TableClean` (`DnsProtoSpec.lean:2782`): every table
-     entry `(p, n)` is the walk from `p`. It holds for the decoder's table
-     the same way `TableClean` does (`readLabels_clean`,
-     `decodeName_clean`, ...), which are private in the protocol spec; a
-     public twin belongs in the protocol spec or in this package. The fuel
-     bound (the message length suffices) is the pointer-chain work bound
-     the brief gives to the layers; state it as part of `MessageFits`.
-   - Row reads (`be16`/`be32` at the decoder's positions) as `id_spec`.
+   RCODE) is the decoder's (`Message.lean`), and since round 15 `name_is`
+   is the comparison of a decoded name without case, at offset 12 or at
+   any position `RowsAt`/`RDataReads` gives (`NameWalk.lean`,
+   `DnsNameReads.lean`, `NameMatch.lean`). The fuel bound is proved from
+   decoding (`k ≤ msg.length`); it is no longer a layers item. Row reads
+   need no octet proof: `message::Record` holds type, class and TTL as
+   values, so `MessageFits` states them equal to the decoded record's.
+   Next, also independent of the cleanup:
+   - `MessageFits` (the `InputFits` clause for `message`, owner decision
+     1), on the spike's type: the handle returns its octets, under 2^16
+     octets, that decode (`Dns.decodeWith` with the receiver profile) to
+     the input's message; `question_at = 12`; the rows are a `RowsAt`
+     witness with `kind`, `class`, `ttl` the decoded record's and
+     `data_start`/`data_end` its RDATA bounds; at most `R` rows; the three
+     counts. Prove it satisfiable for a concrete encoded reply (the
+     `queryOut` answer of `DnsSpecTrace.lean`), so it is not empty.
+   - `classify`'s reads on that type (`src/reply.rs`, brief step 4 list):
+     OPT present (a row of type 41 among the additional rows), the answer
+     rows' name (`name_is_reads`), type, class, TTL, the authority types,
+     and a CNAME row's target (`name_is_reads` at `data_start`,
+     `RDataReads`).
    Then the design commit (`Output::Respond`, the `Asked` row, real
    `Rel.asked`/`Rel.nextHandle`, the engine type gains `B` and `R`) after
    the cleanup. The closing shape is in place: when `message`
@@ -393,6 +457,20 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 15
+
+No Rust change this round. cargo test (24 pass), clippy `-D warnings`
+(`--no-deps`, all targets), fmt, `cargo xtask aeneas --check engine-dns`
+(unchanged), full `lake build --wfail` of the package (4792 jobs),
+`#print axioms` on `port_run`, `pointer_val`, `name_is_loop_spec`,
+`name_is_spec`, `readLabels_reads`, `decodeName_reads`,
+`decodeRData_reads`, `decodeWith_reads`, `walk_reads`, `name_is_reads`,
+`name_is_question`, `suffixAt_encodeName`, `engine_send_run`: only
+`propext`, `Classical.choice`, `Quot.sound`. Gate (`gate.sh`, once, record
+`verify-runs/1795039245679986518.json`, commit `327715a0aa` of this
+worktree): the same pin-check refusal as rounds 12 to 14, no Lean error.
+For infrastructure.
 
 ## Checks at the end of round 14
 
