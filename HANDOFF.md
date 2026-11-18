@@ -20,11 +20,12 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 11): 11 with Rust and a
+Input count against the spec's 15 (end of round 12): 11 with Rust and a
 two-sided step theorem (`lookup`, `partialRead`, `established`, `closed`,
 `connectFailed`, `abortConnection`, `serverIdlePolicy`, `entropy`, `drain`,
 `tick`, `reduceUdp`). Missing (no Rust, no theorem): `message`,
-`malformed`, `answer`, `replaceZones`.
+`malformed`, `answer`, `replaceZones`. The closing theorems
+(`rust_start`, `rust_refines`) cover exactly the 11, named by `Covered`.
 
 ## Done
 
@@ -32,6 +33,40 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 12 (main had not moved, `64c137f81d`):
+
+- `48f6bd5fd2`, Fable round-11 findings 1-3 (verdicts below).
+- `1c0ebfd03f`, brief step 3 items 2 and 3 (`DnsEngineRust/Closing.lean`):
+  - `Covered` (the 11 inputs) and `InputFits S s i` (owner decision 1:
+    numbers below 2^64, at most `S` servers, 4- or 16-octet addresses, a
+    lookup name that is `Dns.Name.Valid` or `badName`, so the spec's
+    `badLookup` refusal stays covered; tick keeps the clock below 2^62 ms,
+    about 146 million years). `clockFits_of_inputFits`: it subsumes
+    `ClockFits`.
+  - `encode S i (hc : Covered i)` and `encode_view` (`inputView (encode
+    S i hc) = i` under `InputFits`), through `nameWire`/`encodeName`
+    (`labels_nameWire`, `nameView_encode`), `encodeEp`, `encodeLookup`,
+    `encodeConn`. Encoders are total (numbers taken mod 2^n).
+  - `rustEngine L S A C Q c : Interface.Engine (Option (Dns …))`, `view :=
+    viewOf`, start/step through `startOf`/`stepOf` (Aeneas `Result` is
+    coinductive here, so its value is read by choice; `startOf_eq`,
+    `stepOf_eq`). Inputs outside `Covered`/`InputFits` change nothing.
+  - `Fits` (`Agrees` and `Accepts`), `Runs` (reachability through inputs
+    with `InputBelow`, `Covered`, `InputFits`), `runs_rel`, `rust_step`.
+  - `rust_start`: `Obligations.start` under `Fits`. `rust_refines`:
+    `Obligations.refines` over `Runs`, `Covered`, `InputFits`. Partial.
+  - `default_fits`: the spec's default configuration fits `L = 256`,
+    `A = 128`, `C = Q = 65536`.
+  - `ClosingRun.lean`, `engine_send_run`: `rustEngine` itself from its
+    start under `creditConfig`: lookup, entropy, tick 0, drain; every state
+    in `Runs`, the drain returns `queryOut`, the views are `afterSend d`,
+    `afterDrain d`. So `Runs` and `rust_refines` are met by a run that
+    sends.
+- `242382efbe`, correction 7: `DnsAttemptsCurrent.lean` (spec only, no
+  translation import), `reachable_attemptsCurrent`; `Rel.attemptsCurrent`
+  (`View.lean`). `Rel` already implies the fact (`pendView` gives every
+  attempt the row's current question), so it is a theorem, not a field.
 
 Round 11 (main had not moved, `64c137f81d`):
 
@@ -70,6 +105,20 @@ Round 11 (main had not moved, `64c137f81d`):
 
 ## Verdicts
 
+Fable round-11 check (a4da25b968..5117f2a7ff), all fixed in `48f6bd5fd2`:
+1. `witness`/`witness_steps` deleted (the only `Rel` state with an RTT
+   row): restored in `Witness.lean`, retargeted at the current `Rel`,
+   beside the runs. Delete them only when a run from `Dns::new` writes an
+   RTT row through `Message` and sends a second lookup with the RTT-based
+   delay (brief Checks 3, after step 4).
+2. `discard_run` did not start from `Dns::new`: now `discard_steps` is
+   universal (every `st7` with `Rel` and spec reachability of the
+   `tcp_run` end state), and `discard_run` states `Dns.new` and
+   `tcp_run`'s seven steps before the six of `discard_steps`.
+3. Refusal side of `reduceUdp` half stated: `reduceUdp_enabled_iff`
+   (a spec transition on `.reduceUdp` exists iff `ReduceAllowed`), and
+   `reduceUdp_refused` now also concludes `¬ ∃ o t, Transition …`.
+
 Fable round-10 check:
 1. Tick case with a send never met by a run: fixed, `send_run`
    (`9f6330b132`); hand-built witness deleted, stale header gone.
@@ -100,37 +149,53 @@ Astra (`reviews-62b/findings/rebuild-engine-dns.md`):
   for reply updates. Open.
 - DNS-S3 (new): agrees with brief step 4 (one parsed-message view, split
   by QR, count `message` only when both sides land). Open.
+- Speed review, cross-engine item 1 ("write the last call site first"):
+  confirmed and done for DNS: `rust_refines` is the composition over the
+  production `Dns::step`, with each case's step theorem as the argument.
+  Items 2-5 are cross-engine; nothing DNS-specific to fix now.
 
 ## Open, in the brief's order
 
 1. Step 1 item 9 remainder: the UDP form of the port refusal (a draw
-   whose source port another lookup holds). It needs a second lookup in
-   flight at a known retry time; the first UDP send's delay is any value
-   in 7500..10000 (`RetryDelay`, no RTT row), so the states after it are
-   symbolic. Either prove the steps for symbolic `d`, or do it after step
-   4 (a reply writes an RTT row of 0 and makes the delay exactly 2000).
-   An unusable draw port (80, or an excluded one) on a fresh UDP lookup
-   is concrete and cheap if wanted now.
-2. Step 3, the closing shape:
-   - item 1 done (`viewOf`, `Inv`, `rel_iff`).
-   - item 2: `InputFits` (subsumes `ClockFits`), `encode : (i : Input) →
-     InputFits i → Input S` with `encode_view` (needs a name encoder
-     `Dns.Name → names.Name` with `nameView (encode n) = n` for names of
-     at most 255 octets, and a spec-config to Rust-config map), and
-     `rustEngine : Interface.Engine (Option (Dns ...))` with `view :=
-     viewOf`.
-   - item 3: `Obligations.start` and `refines` for the covered inputs over
-     a named `Covered` predicate (11 constructors), reported as partial.
-     Owner decision 1 is made: machine limits as an explicit run
-     hypothesis, fail closed past them.
-   - Then the one Rust commit the brief lists (engine in place, names out
-     of `Input::Lookup`, the 320-byte `Output`, the `fresh` and
-     `PortTaken` scans) before step 4.
+   whose source port another lookup holds). Shortest shape: lookup A sent
+   on port 50001 at time 0 (next = d, d ≥ 7500), then lookup B with a draw
+   on port 50001 at time 0: B is due, A is not, the port is taken, so the
+   draw is discarded; a fresh draw sends B. It needs no retry of A, but
+   the spec states carry A's symbolic `d` (`send_run` gives only `∃ d ≤
+   10000`; the Rust's delay is always 7500 with no RTT row, `no_history`
+   5000 × 1.5, but the refinement does not expose it), so every
+   `by decide` on those states needs a hand proof. Or do it after step 4,
+   when a reply writes an RTT row of 0 and the delay is exactly 2000.
+2. Step 3 is done but for the Rust cleanup commit the brief lists before
+   step 4 (engine built in place, names out of `Input::Lookup`, the
+   320-byte `Output`, the `fresh` and `PortTaken` scans). Not started:
+   it is one redesign that changes `Lookup`, `Attempt` and `Output`, so
+   `lookupView`, `encodeLookup`, the Tick proofs (`Udp.lean`,
+   `Ports.lean`, `Send.lean`) and the runs all move with it. Design
+   points to settle first:
+   - Names out of `Output::Query` conflicts with Astra DNS-3, fixed by
+     materializing the question in the output. Options: keep the
+     materialized question (DNS-3) and accept the size, or return the
+     output borrowing the engine (`Output<'_>`) so the slot cannot be
+     reused while it is held; check the borrow shape translates first.
+   - Building in place: safe Rust has no placement; `Dns::new` builds the
+     arrays inline (`L` slots of `Pending`, `C` connections, a 1024-row
+     RTT table). An `init(&mut self, config)` on an engine the caller
+     allocates once (for example in a `Box`) keeps `new_initial`'s shape.
+   - `fresh` and `PortTaken`: a per-port owner table (65,536 entries)
+     makes the UDP check constant time; `Rel` then needs that table as a
+     view of the attempts' local ports.
+   Measure `size_of` for `Pending`, `Output`, `Input` and `Dns`, and the
+   send, tick and expiry costs at `L = 255`, `A = 128`, `S = 4`, before
+   and after.
 3. Step 4: messages and Malformed (design in this file and a translation
-   spike first; DNS-S3). Step 5: zones and Answer (DNS-S2, correction 6).
-   Step 6: full `Obligations` over 15 inputs, `wake`, Holds/Room.
-4. Correction 7 (`Reachable → attempts' question = current`, spec side)
-   stands, before the reply side.
+   spike first; DNS-S3). The closing shape is in place: when `message`
+   lands, add its Rust input, its `encode` case and `InputFits` clause
+   (message size, route endpoints), drop it from `Covered`, and extend
+   `rust_step`'s case analysis (none: it goes through `step_refines`).
+   `reachable_attemptsCurrent` is ready for the reply side. Step 5: zones
+   and Answer (DNS-S2, correction 6). Step 6: full `Obligations` over 15
+   inputs (`Covered` removed), `wake`, Holds/Room.
 
 ## For the layers owner
 
@@ -150,10 +215,12 @@ Astra (`reviews-62b/findings/rebuild-engine-dns.md`):
 
 ## Owner decisions (crm/ideas/lane-decisions-20261118.md, all made)
 
-- Decision 1: machine limits as an explicit run hypothesis (`ClockFits`
-  now; `InputFits` in step 3), fail closed past them (`tick_refused`,
-  `reduceUdp_refused` for inputs outside `InputBelow`). The DNS engine
-  spec's `InputBelow` is unchanged; the clock limit is 2^62 ms.
+- Decision 1: machine limits as an explicit run hypothesis (`InputFits`
+  and `Runs` in `Closing.lean`), fail closed past them (`tick_refused`;
+  `rustEngine` leaves the state unchanged on an input outside `InputFits`;
+  `reduceUdp_refused` for inputs outside `InputBelow`). Non-vacuous:
+  `default_fits` and `engine_send_run`. The DNS engine spec's `InputBelow`
+  is unchanged; the clock limit is 2^62 ms.
 - Decision 11: per-query port binding in the layers package; RFC 5452 9.2
   MUSTs in the DNS protocol spec (Astra DNS-D1).
 
@@ -162,19 +229,20 @@ unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
 
-## Checks at the end of round 11
+## Checks at the end of round 12
 
 cargo test (23 pass), clippy `-D warnings` (`--no-deps`, all targets),
-fmt, `cargo xtask aeneas engine-dns` and `--check` (unchanged after the
-regeneration), no `^axiom` in the translation, full `lake build --wfail`
-of the package (4751 jobs) and of `layers` (3784 jobs), `#print axioms`
-on every new theorem and run (only `propext`, `Classical.choice`,
+fmt, `cargo xtask aeneas --check engine-dns` (unchanged; no Rust change
+this round), no `^axiom` in the translation, full `lake build --wfail` of
+the package (4758 jobs) and of `layers` (3784 jobs), `#print axioms` on
+every new theorem and run (only `propext`, `Classical.choice`,
 `Quot.sound`).
 
-Gate (`gate.sh`, record `verify-runs/1795034586554006869.json`, commit
-`272aad5a21` of this worktree): did not reach a proof, same infrastructure
-failure as round 10: Lake startup expects the pinned Aeneas Lean library
-at `aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`,
-which does not exist (the env script's private copy is
-`aeneas-private/engine-dns`). Not a Lean error; the Mac gate is not used
-in this lane.
+Gate (`gate.sh`, record `verify-runs/1795035380155971087.json`, commit
+`1c0ebfd03f` of this worktree, translations passed): did not reach a
+proof. Lake startup in `engine-dns-target/lean-backend` still says it
+expects the pinned Aeneas Lean library at
+`aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`.
+That path exists now and is the one the record names (commit
+`6a57732d7c`), so the refusal is the gate's own pin check, not a Lean
+error. For infrastructure. The Mac gate is not used in this lane.
