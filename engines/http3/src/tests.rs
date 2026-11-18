@@ -841,6 +841,28 @@ fn capacity_must_fit_and_meet_the_floor() {
     let mut few = config(Role::Server);
     few.capacity.upper_items = 1;
     assert!(Engine::new(few, ESTABLISHED).is_none());
+    // The floor holds one request open: no application room is refused.
+    let mut closed = config(Role::Client);
+    closed.capacity.lower = 0;
+    assert!(Engine::new(closed, ESTABLISHED).is_none());
+    let mut closed = config(Role::Client);
+    closed.capacity.lower_items = 0;
+    assert!(Engine::new(closed, ESTABLISHED).is_none());
+    let mut least = config(Role::Client);
+    least.capacity.lower = 1;
+    least.capacity.lower_items = 1;
+    let mut engine = Engine::new(least, ESTABLISHED).unwrap();
+    assert!(engine.take(Event::SendOpportunity));
+    let request = request_in(&lower_all(&mut engine));
+    assert!(engine.take(Event::Opened { request, stream: 2 }));
+    assert!(engine.take(Event::OpenQpack(Critical::Decoder)));
+    let request = request_in(&lower_all(&mut engine));
+    assert!(engine.take(Event::Opened { request, stream: 6 }));
+    assert!(engine.take(Event::Allocate(Direction::Bidi)));
+    assert_eq!(
+        engine.handle(Event::Allocate(Direction::Uni)),
+        Err(Refusal::Busy)
+    );
     let mut octets = config(Role::Server);
     octets.field_max = 16384;
     octets.capacity.lower = 1 << 20;

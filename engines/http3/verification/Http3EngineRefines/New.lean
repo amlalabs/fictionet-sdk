@@ -86,13 +86,15 @@ theorem fits_spec {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config}
     simp only [Bool.and_eq_true, decide_eq_true_eq, u64_le, usize_to_u64, hiv, hi1v, hrv, hi3v, hi2v,
       hi4v, n2]
     have hf : (Http3Engine.settingsValues c.localSettings).fields.getD 0 = cfg.field_max.val := hc.fieldMax
-    simp only [Output.Floor, Output.startupCharge, Output.receiveCharge, Output.receiveItems, capacity,
-      hc.settings, hf]
+    have n1 : (1#u64 : U64).val = 1 := rfl
+    simp only [Output.Floor, Output.startupCharge, Output.receiveCharge, Output.receiveItems,
+      Output.openCharge, capacity, hc.settings, hf, n1]
     constructor
-    · rintro ⟨⟨⟨m, u⟩, ui⟩, ⟨l, up⟩, rw⟩
-      refine ⟨⟨h5, h6, h7, h8⟩, ⟨by omega, by omega, ui⟩, ⟨by omega, l, up, h1, h2, h3, h1i, h3i, h4⟩⟩
-    · rintro ⟨_, ⟨m, u, ui⟩, f⟩
-      refine ⟨⟨⟨by omega, by omega⟩, ui⟩, ⟨f.lower, f.upper⟩, by have := f.rows; omega⟩
+    · rintro ⟨⟨⟨⟨⟨m, u⟩, ui⟩, lo⟩, li⟩, ⟨l, up⟩, rw⟩
+      refine ⟨⟨h5, h6, h7, h8⟩, ⟨by omega, by omega, ui, lo, li⟩,
+        ⟨by omega, l, up, h1, h2, h3, h1i, h3i, h4⟩⟩
+    · rintro ⟨_, ⟨m, u, ui, lo, li⟩, f⟩
+      refine ⟨⟨⟨⟨⟨by omega, by omega⟩, ui⟩, lo⟩, li⟩, ⟨f.lower, f.upper⟩, by have := f.rows; omega⟩
   · have hcond : ((((((((((cfg.capacity.lower <= fictionet_engine_http3.VARINT_MAX) &&
         (cfg.capacity.mandatory <= fictionet_engine_http3.VARINT_MAX)) &&
         (cfg.capacity.upper <= fictionet_engine_http3.VARINT_MAX)) &&

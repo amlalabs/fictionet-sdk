@@ -118,7 +118,7 @@ theorem goaway_sent_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiated
   have up : ([Http3Engine.Upper.cancelled 0 .requestRejected true].map Output.upper).sum = 1 := rfl
   have fl := floor.1
   have fu := floor.2.1
-  have fi := floor.2.2
+  have fi := floor.2.2.1
   unfold Output.startupCharge at fl
   unfold Output.receiveCharge at fu
   unfold Output.receiveItems at fi
@@ -189,7 +189,7 @@ theorem late_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiated) (d : 
       Output.upper).sum = 2 := rfl
   have fl := floor.1
   have fu := floor.2.1
-  have fi := floor.2.2
+  have fi := floor.2.2.1
   unfold Output.startupCharge at fl
   unfold Output.receiveCharge at fu
   unfold Output.receiveItems at fi
@@ -383,7 +383,7 @@ theorem goaway_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
         rw [ho]; simp [Http3Engine.outstandingStorage]
       · simp [Http3Engine.connectionError, Http3Engine.emit, goawayDrained, Output.applicationItems,
           Output.Mandatory]
-      · have fi := rel4.floor.2.2
+      · have fi := rel4.floor.2.2.1
         unfold Output.receiveItems at fi
         simp [Http3Engine.connectionError, Http3Engine.emit, goawayDrained]
         omega
