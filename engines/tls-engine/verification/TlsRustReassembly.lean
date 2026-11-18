@@ -254,6 +254,191 @@ theorem collect_body (rust : handshake.Reassembly) (record : Slice U8) (start : 
       simp only [input, List.drop_drop, position]
     rw [remainder, List.take_append_drop]
 
+def Frames (rust : handshake.Reassembly) (staged : Tls.Bytes) (record : Slice U8)
+    (start : Usize) (out : core.result.Result Fragment handshake.Error × handshake.Reassembly) : Prop :=
+  let input := (bytes record).drop start.val
+  let whole := staged ++ input
+  match out.1 with
+  | .Ok .Pending => Held out.2 whole ∧ TlsEngine.Incomplete whole
+  | .Ok (.Assembled end_) =>
+    start.val ≤ end_.val ∧ end_.val ≤ record.val.length ∧
+    TlsEngine.Frame whole (Control.vecBytes out.2.buffer) ((bytes record).drop end_.val)
+  | .Ok (.Direct end_) =>
+    out.2 = rust ∧ staged = [] ∧ start.val ≤ end_.val ∧ end_.val ≤ record.val.length ∧
+    TlsEngine.Frame whole (input.take (end_.val - start.val)) ((bytes record).drop end_.val)
+  | .Err _ => False
+
+private theorem collect_body_frames (rust : handshake.Reassembly) (record : Slice U8) (start : Usize)
+    (inside : start.val ≤ record.val.length)
+    (header : 4 ≤ rust.buffer.length) (leTarget : rust.buffer.length ≤ rust.target.val)
+    (measured : TlsEngine.frameLength (Control.vecBytes rust.buffer) = some rust.target.val) :
+    handshake.Reassembly.collect_body rust record start
+      ⦃ out => Frames rust (Control.vecBytes rust.buffer) record start out ⦄ := by
+  apply WP.spec_mono (collect_body rust record start inside header leTarget measured)
+  rintro ⟨out, next⟩ proof
+  cases out with
+  | Err _ => exact proof.2
+  | Ok f =>
+    cases f with
+    | Pending => exact proof.2
+    | Assembled _ => exact proof.2
+    | Direct _ => exact proof.2.elim
+
+private theorem short_incomplete (staged : Tls.Bytes) (short : staged.length < 4) :
+    TlsEngine.Incomplete staged := by
+  intro n found
+  match staged, short with
+  | [], _ | [_], _ | [_, _], _ | [_, _, _], _ => simp [TlsEngine.frameLength] at found
+
+private theorem collect (rust : handshake.Reassembly) (record : Slice U8) (start : Usize)
+    (inside : start.val ≤ record.val.length) (held : Held rust staged) :
+    handshake.Reassembly.collect rust record start ⦃ out => Frames rust staged record start out ⦄ := by
+  have heldLength : staged.length = rust.buffer.length := by
+    rw [← held.1]
+    simp [Control.vecBytes]
+  unfold handshake.Reassembly.collect
+  dsimp only
+  split
+  · rename_i short
+    have shortVal : rust.buffer.length < 4 := by simpa [handshake.HEADER] using short
+    have oldTarget : rust.target.val = 0 := by
+      simpa only [heldLength, shortVal, ite_true] using held.2
+    step as ⟨wanted, hwant⟩
+    step as ⟨available, havail⟩
+    simp only [lift, bind_ok]
+    let count := core.cmp.impls.OrdUsize.min wanted available
+    have countVal : count.val = min wanted.val available.val := by simp [count]
+    have want : wanted.val = 4 - rust.buffer.length := by simpa [handshake.HEADER] using hwant
+    have availableVal : available.val = record.val.length - start.val := havail
+    step as ⟨end_, endVal⟩
+    step as ⟨selected, selection, selectedLength⟩
+    have bound : rust.buffer.length + selected.length ≤ Usize.max := by scalar_tac
+    step with append_octets rust.buffer selected bound as ⟨v, appended⟩
+    let input := (bytes record).drop start.val
+    have inputLen : input.length = available.val := by simp [input, bytes, availableVal]
+    have endAt : end_.val = start.val + count.val := endVal
+    have used : end_.val - start.val = count.val := by
+      rw [endAt]
+      omega
+    have stop : end_.val ≤ record.val.length := by omega
+    have stored : Control.vecBytes v = staged ++ input.take count.val := by
+      rw [← held.1]
+      simp [Control.vecBytes, appended, selection, List.slice, used, input, bytes]
+    have buffered : v.length = staged.length + count.val := by
+      have size := congrArg List.length stored
+      simp only [Control.vecBytes, List.length_map, List.length_append,
+        List.length_take_of_le (show count.val ≤ input.length by omega)] at size
+      exact size
+    split
+    · rename_i shortHeader
+      apply (WP.spec_ok _).mpr
+      have shortLen : v.length < 4 := by simpa [handshake.HEADER] using shortHeader
+      have tookAll : count.val = input.length := by omega
+      have totalShort : (staged ++ input).length < 4 := by
+        simp only [List.length_append]
+        omega
+      have all : Control.vecBytes v = staged ++ input := by rw [stored, tookAll, List.take_length]
+      refine ⟨⟨all, ?_⟩, short_incomplete _ totalShort⟩
+      change (if (staged ++ input).length < 4 then rust.target.val = 0 else _)
+      rw [ite_eq_left totalShort]
+      exact oldTarget
+    · rename_i header
+      have fullHeader : v.length = 4 := by
+        have lower : 4 ≤ v.length := by simpa [handshake.HEADER] using header
+        omega
+      have enough : (0#usize : Usize).val + 4 ≤ (alloc.vec.Vec.deref v).val.length := by
+        simp only [alloc.vec.Vec.deref, Slice.from_val]
+        exact Nat.le_of_eq fullHeader.symm
+      step with wire_length (alloc.vec.Vec.deref v) 0#usize enough as ⟨target, exactSize⟩
+      have measured : TlsEngine.frameLength (Control.vecBytes v) = some target.val := by
+        simpa [bytes, alloc.vec.Vec.deref, Control.vecBytes] using exactSize
+      have leTarget : v.length ≤ target.val := fullHeader ▸ (TlsEngine.frameLength_four measured).1
+      have remainder : (bytes record).drop end_.val = input.drop count.val := by
+        simp only [input, List.drop_drop, endAt]
+      have whole : Control.vecBytes v ++ (bytes record).drop end_.val = staged ++ input := by
+        rw [stored, remainder, List.append_assoc, List.take_append_drop]
+      apply WP.spec_mono (collect_body ⟨v, target⟩ record end_ stop
+        (Nat.le_of_eq fullHeader.symm) leTarget measured)
+      rintro ⟨out, next⟩ proof
+      cases out with
+      | Err _ => exact proof.2
+      | Ok fragment =>
+        cases fragment with
+        | Direct _ => exact proof.2.elim
+        | Pending =>
+          have retained := proof.2
+          rw [whole] at retained
+          exact retained
+        | Assembled endOf =>
+          obtain ⟨lower, upper, frame⟩ := proof.2
+          rw [whole] at frame
+          exact ⟨by omega, upper, frame⟩
+  · rename_i full
+    have four : 4 ≤ rust.buffer.length := by simpa [handshake.HEADER] using full
+    have related : TlsEngine.frameLength staged = some rust.target.val ∧
+        staged.length < rust.target.val := by
+      have h : ¬ staged.length < 4 := by omega
+      simpa only [h, ↓reduceIte] using held.2
+    rw [← held.1]
+    exact collect_body_frames rust record start inside four
+      (by omega) (by rw [held.1]; exact related.1)
+
+/-- Every in-range record offset and related staging state returns a
+specification frame or the exact incomplete prefix. A complete frame in
+the input range keeps scratch unchanged. -/
+theorem next (rust : handshake.Reassembly) (record : Slice U8) (start : Usize)
+    (inside : start.val ≤ record.val.length) (held : Held rust staged) :
+    handshake.Reassembly.next rust record start ⦃ out => Frames rust staged record start out ⦄ := by
+  have heldLength : staged.length = rust.buffer.length := by
+    rw [← held.1]
+    simp [Control.vecBytes]
+  obtain ⟨available, sub, amount⟩ :=
+    ok_of_spec (Usize.sub_spec (x := Slice.len record) (y := start) (by scalar_tac))
+  have availableVal : available.val = record.val.length - start.val := amount.1
+  have logicalLength : ((bytes record).drop start.val).length = available.val := by
+    simp [bytes, availableVal]
+  by_cases empty : staged = []
+  · subst staged
+    have noBytes : alloc.vec.Vec.len rust.buffer = 0#usize := by simp at heldLength; scalar_tac
+    by_cases haveHeader : 4 ≤ available.val
+    · have headRoom : 4 ≤ ((bytes record).drop start.val).length := by omega
+      obtain ⟨target, _, measure⟩ := ok_of_spec (wire_length record start (by omega))
+      by_cases whole : target.val ≤ ((bytes record).drop start.val).length
+      · obtain ⟨end_, read, pos, frame⟩ := direct rust record start held target.val measure whole
+        rw [read]
+        apply (WP.spec_ok _).mpr
+        refine ⟨rfl, rfl, by omega, by omega, ?_⟩
+        simpa only [List.nil_append, pos, Nat.add_sub_cancel_left] using frame
+      · obtain ⟨after, read, kept⟩ :=
+          first_partial rust record start held (by omega) target.val measure (by omega)
+        rw [read]
+        apply (WP.spec_ok _).mpr
+        refine ⟨kept, ?_⟩
+        intro n found
+        change TlsEngine.frameLength ((bytes record).drop start.val) = some n at found
+        rw [measure] at found
+        cases found
+        simpa only [List.nil_append] using Nat.lt_of_not_ge whole
+    · have small : available.val < handshake.HEADER.val := by simp [handshake.HEADER]; omega
+      simpa [handshake.Reassembly.next, Nat.not_lt.mpr inside, sub, noBytes, Nat.not_le.mpr small] using
+        collect rust record start inside held
+  · have noZero : alloc.vec.Vec.len rust.buffer ≠ 0#usize := by
+      have len : 0 < rust.buffer.length := by
+        rw [← heldLength]
+        exact List.length_pos_iff.mpr empty
+      scalar_tac
+    have notReady : alloc.vec.Vec.len rust.buffer ≠ rust.target := by
+      intro same
+      have hv := congrArg UScalar.val same
+      have lenEq : rust.buffer.length = rust.target.val := hv
+      by_cases short : staged.length < 4
+      · have zero := (ite_eq_left short) ▸ held.2
+        exact empty (List.length_eq_zero_iff.mp (by omega))
+      · have below := ((ite_eq_right short) ▸ held.2).2
+        omega
+    simpa [handshake.Reassembly.next, Nat.not_lt.mpr inside, sub, noZero, notReady] using
+      collect rust record start inside held
+
 private def malformedHello : Slice U8 :=
   Slice.from [2#u8, 0#u8, 0#u8, 1#u8, 7#u8, 8#u8] (by scalar_tac)
 
@@ -271,5 +456,70 @@ theorem direct_witness :
   refine ⟨rust, end_, built, framed, endVal, ?_⟩
   rw [endVal] at related
   exact related
+
+private def headerPrefix : Slice U8 := Slice.from [11#u8, 0#u8] (by scalar_tac)
+
+private def completion : Slice U8 := Slice.from [0#u8, 1#u8, 7#u8, 8#u8] (by scalar_tac)
+
+/-- Pass a partial header, then the remaining header and body bytes through
+the translated framer. The final byte stays outside the assembled frame. -/
+theorem split_header_witness :
+    ∃ (initial staging assembled : handshake.Reassembly) (end_ : Usize),
+      handshake.Reassembly.new (alloc.vec.Vec.new U8) = ok initial ∧
+      handshake.Reassembly.next initial headerPrefix 0#usize = ok (.Ok .Pending, staging) ∧
+      handshake.Reassembly.next staging completion 0#usize = ok (.Ok (.Assembled end_), assembled) ∧
+      Control.vecBytes assembled.buffer = [11, 0, 0, 1, 7] ∧ end_.val = 3 := by
+  obtain ⟨initial, created, empty⟩ := ok_of_spec (starts (alloc.vec.Vec.new U8))
+  obtain ⟨⟨status, staging⟩, first, proof⟩ :=
+    ok_of_spec (next initial headerPrefix 0#usize (by scalar_tac) empty)
+  have tooShort (frame tail : Tls.Bytes) (framed : TlsEngine.Frame (bytes headerPrefix) frame tail) :
+      False := by
+    have := (TlsEngine.Frame.four framed).2
+    have size : (bytes headerPrefix).length = 2 := by decide +kernel
+    omega
+  have firstRun : handshake.Reassembly.next initial headerPrefix 0#usize =
+      ok (.Ok .Pending, staging) ∧ Held staging (bytes headerPrefix) := by
+    cases status with
+    | Err _ => exact proof.elim
+    | Ok fragment =>
+      cases fragment with
+      | Direct _ => exact (tooShort _ _ proof.2.2.2.2).elim
+      | Assembled _ => exact (tooShort _ _ proof.2.2).elim
+      | Pending => exact ⟨first, proof.1⟩
+  obtain ⟨⟨status, assembled⟩, second, proof⟩ :=
+    ok_of_spec (next staging completion 0#usize (by scalar_tac) firstRun.2)
+  have headerSize : TlsEngine.frameLength (bytes headerPrefix ++ bytes completion) = some 5 := by
+    decide +kernel
+  have wholeSize : (bytes headerPrefix ++ bytes completion).length = 6 := by decide +kernel
+  cases status with
+  | Err _ => exact proof.elim
+  | Ok fragment =>
+    cases fragment with
+    | Direct _ =>
+      have nonempty : bytes headerPrefix ≠ [] := by decide +kernel
+      exact (nonempty proof.2.1).elim
+    | Pending =>
+      have short : (bytes headerPrefix ++ bytes completion).length < 5 := proof.2 5 headerSize
+      omega
+    | Assembled end_ =>
+      have framed : TlsEngine.Frame (bytes headerPrefix ++ bytes completion)
+          (Control.vecBytes assembled.buffer) ((bytes completion).drop end_.val) := proof.2.2
+      obtain ⟨joined, measured⟩ := framed
+      have cover := keep_header (Control.vecBytes assembled.buffer) ((bytes completion).drop end_.val)
+        (TlsEngine.frameLength_four measured).1
+      rw [← joined, headerSize, measured] at cover
+      have size := Option.some.inj cover
+      have endBound : end_.val ≤ (bytes completion).length := proof.2.1
+      have width : (bytes completion).length = 4 := by decide +kernel
+      have lengths := congrArg List.length joined
+      simp only [List.length_append, List.length_drop] at lengths
+      rw [← List.length_append, wholeSize] at lengths
+      have position : end_.val = 3 := by omega
+      have extracted := congrArg (List.take 5) joined
+      have reduced : (bytes headerPrefix ++ bytes completion).take 5 = [11, 0, 0, 1, 7] := by
+        decide +kernel
+      have fits : 5 ≤ (Control.vecBytes assembled.buffer).length := Nat.le_of_eq size
+      rw [reduced, List.take_append_of_le_length fits, size, List.take_length] at extracted
+      exact ⟨initial, staging, assembled, end_, created, firstRun.1, second, extracted.symm, position⟩
 
 end TlsRust.Reassembly
