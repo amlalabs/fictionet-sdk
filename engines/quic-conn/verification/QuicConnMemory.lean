@@ -906,7 +906,7 @@ theorem step_peer_short {s t : Machine} {ev : Event} {out : List Effect}
 
 /-- RFC 9000 sections 17.2, 18.2 and 19.15: every peer connection ID the
 connection holds is at most 20 bytes. -/
-theorem reachable_peer_ids {s : Machine} (r : Reachable s) :
+theorem reachable_peer_ids_short {s : Machine} (r : Reachable s) :
     ∀ seq cid, PeerCid s seq = some cid → cid.length ≤ 20 := by
   have short : PeerShort s := by
     induction r with
@@ -928,11 +928,11 @@ theorem reachable_peer_ids {s : Machine} (r : Reachable s) :
 theorem usable_short {s : Machine} (r : Reachable s) (usable : UsableDestination s c) :
     c.length ≤ 20 := by
   obtain ⟨seq, -, at_⟩ := usable
-  exact reachable_peer_ids r seq c at_
+  exact reachable_peer_ids_short r seq c at_
 
 #print axioms reachable_ack_facts
 #print axioms reachable_local_id
-#print axioms reachable_peer_ids
+#print axioms reachable_peer_ids_short
 #print axioms usable_short
 #print axioms server_keys_negotiated
 #print axioms server_configured_negotiated
