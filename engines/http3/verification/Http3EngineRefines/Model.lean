@@ -224,6 +224,9 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
     (a : Http3Engine.Connection) : Prop where
   config : ConfigRel s.config c
   fits : Fits ROWS LOWER UPPER s.config
+  /-- The capacity meets the spec's floor (`new` checked it; the
+  configuration never changes). -/
+  floor : Http3Engine.Interface.Output.Floor c (capacity s.config)
   closed : a.closed = s.closed
   restart : a.restartPending = s.restart_pending.map (·.val)
   early : a.earlyPending = s.early_pending

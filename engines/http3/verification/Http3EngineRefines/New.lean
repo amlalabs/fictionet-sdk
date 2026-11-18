@@ -113,10 +113,13 @@ theorem fits_spec {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config}
     exact hs ⟨f.capacityLower, f.capacityMandatory, f.capacityUpper, f.settings, sm.fieldMax,
       sm.maxBidirectional, sm.maxUnidirectional, sm.localStreams⟩
 
-/-- What `new` decided, on both sides. -/
+/-- What `new` decided, on both sides: an engine related to `initial`, with
+its configuration's capacity at the floor and its scalars valid, or none
+because one of those checks fails. -/
 def Started {ROWS LOWER UPPER : Usize} (cfg : fictionet_engine_http3.Config) (c : Http3Engine.Config)
     (n : Http3Engine.Negotiated) : Option (Engine ROWS LOWER UPPER) → Prop
-  | some s => s.config = cfg ∧ Rel c s (Http3Engine.initial c n) ∧ Output.Floor c (capacity cfg)
+  | some s => s.config = cfg ∧ Rel c s (Http3Engine.initial c n) ∧ Output.Floor c (capacity cfg) ∧
+      ScalarValid c
   | none => ¬ (ScalarValid c ∧ Small cfg ∧ Output.Floor c (capacity cfg) ∧ Fits ROWS LOWER UPPER cfg)
 
 /-- `new` against the spec's `initial`. The setup's early-data facts are
@@ -141,11 +144,12 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
   obtain ⟨d, hd, hdh⟩ := DequeProofs.new_spec fictionet_engine_http3.Lower LOWER
   obtain ⟨d1, hd1, hd1h⟩ := DequeProofs.new_spec fictionet_engine_http3.Upper UPPER
   simp only [↓reduceIte, client_spec, hr, hd, hd1, bind_ok]
-  refine ⟨_, rfl, rfl, ?_, fl⟩
+  refine ⟨_, rfl, rfl, ?_, fl, hbi.mp rfl⟩
   have hrole := hc.role
   exact {
     config := hc
     fits := f
+    floor := fl
     closed := rfl
     restart := rfl
     early := by
