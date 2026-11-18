@@ -32,7 +32,7 @@ assumed, not proved.
 | 9000 7.4.2 | Ignore unsupported transport parameters | `Parameters.identifiers`, `ParameterValues` (no condition on unknown identifiers) |
 | 9000 7.5 | Buffer at least four kilobytes of out-of-order CRYPTO; handshake overflow closes unless expanded | `initial`, `BeyondWindow`, `CryptoRoom` (out-of-order and in-order bytes each within the configured buffer, at least 4096 bytes by `LocalValid`), `CryptoFull`, `FrameFail.crypto`, `crypto_minimum` |
 | 9000 7.5 | Acknowledge packets even when CRYPTO is discarded after completion | `FrameStep.cryptoDiscard`, `Step.receive`, `AckDuty` |
-| 9000 8, 8.1 | Three-times anti-amplification bound; count all uniquely attributed datagram bytes before processing | `Step.datagram`, `SendPermit`, `Step.flush` |
+| 9000 8, 8.1 | Three-times anti-amplification bound; count all uniquely attributed datagram bytes before processing | `Step.datagram`, `SendPermit`, `Step.flush`; across forgetting an address: `forgetAddress`, `Step.forgetAddress` |
 | 9000 8.1 | Client PTO sends Handshake if keys exist, otherwise a padded Initial | `RecoveryContract.antiDeadlock`, `ProbeDuty`, `Step.probe`, `Step.flush` |
 | 9000 8.2.1 | Unpredictable challenge bytes; pad challenge datagrams unless allowance prevents it | Padding: `ExpansionBlocked`, `Step.flush`; challenge data never used before on any address: `SendFrame`. Unpredictable: assumed external contract on the data the sender chooses, not stated in Lean; entropy spec `pathChallengeData` (core/verification/entropy-spec/EntropySpec.lean) states the draw |
 | 9000 8.2.1 | Do not discard a valid PATH_CHALLENGE or PATH_RESPONSE because its datagram is small | `SmallInitial`, `MayDiscard`, `Step.receive` |
@@ -46,7 +46,7 @@ assumed, not proved.
 | 9000 9.3.3 | Revalidate the previously active path on apparent migration | `observePath`, `ChallengeDuty` |
 | 9000 9.4 | Old-path packets do not affect new congestion accounting; reset congestion and RTT except allowed same-IP port changes | `CurrentBytes`, `ResetChoice`, `validatePath`, `RecoveryContract.reset` |
 | 9000 9.4 | Path-validation timers no more aggressive than PTO | `SendFrame`, `ChallengeDuty`, `expirePaths` |
-| 9000 9.5 | Never reuse destination ID across paths except authenticated NAT rebinding | `IdOnPath`, `SendFrame`, `Step.send` |
+| 9000 9.5 | Never reuse destination ID across paths except authenticated NAT rebinding | `IdOnPath`, `SendFrame`, `Step.send`; an address is forgotten only when no ID sent to it is usable: `Evictable` |
 | 9000 9.6.1, 9.6.2; 21.5.3 | Validate preferred address before non-probing migration; retain original path on failure | `Step.preferred`, `validatePath`, `expirePaths`, `SendFrame` |
 | 9000 9.6.3 | Successful preferred-path validation supersedes original-address validation | `validatePath` |
 | 9000 9.7 | Apply an IPv6 flow label unless the local API cannot set one (SHOULD, required); flow label generation minimizes linkability with previously used labels | On IPv6 paths with endpoint `QuicEndpointSpec.Config.canSetFlowLabel`, every datagram carries the endpoint source `QuicEndpointSpec.Crypto.flowLabel` for the path and Destination Connection ID, a nonzero label (RFC 6437 2: zero marks an unlabeled packet; endpoint `QuicEndpointSpec.Crypto.flowLabelNonzero`), and any label applied is that one: endpoint `QuicEndpointSpec.UdpSendOk` (premise of endpoint `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`). Minimal linkability: assumed external contract on that source, not stated in Lean |
@@ -1333,6 +1333,7 @@ inductive Event where
   | retire (sequence : Nat)
   | newToken (token : List UInt8)
   | abandon (address : Address)
+  | forgetAddress (address : Address)
   | buffer
   | preferred (address : Address)
   | mtu (address : Address) (payload : Nat) (quotedNumber : Nat) (space : Space)
@@ -2298,6 +2299,47 @@ def Known (s : Machine) (a : Address) : Prop :=
   s.validationDeadline a ≠ none ∨ s.routeMtuKnown a = true ∨ s.pathMtu a ≠ 1200 ∨
   s.pathTooSmall a = true
 
+/-- RFC 9000 sections 8, 9 and 10.2: an address the connection cannot forget:
+the current, last validated or handshake address, the preferred address being
+probed, the address of a cached close, of the datagram under construction or
+of a queued PATH_RESPONSE, or one under path validation. -/
+def Pinned (s : Machine) (a : Address) : Prop :=
+  a = s.peerAddress ∨ a = s.lastValidated ∨ a = s.handshakePeer ∨ s.preferredTarget = some a ∨
+  (∃ bytes, s.closeDatagram = some (bytes, a)) ∨ (∃ q ∈ s.datagram, q.address = a) ∨
+  (∃ data, (a, data) ∈ s.pathResponses) ∨ s.validating a = true
+
+/-- RFC 9000 sections 8 and 9.5: an address the connection may forget: it
+holds state for it, the address is not pinned, and no connection ID it sent
+to the address is still usable, so forgetting the pairing cannot let that ID
+reach a second address ("an endpoint MUST NOT reuse a connection ID when
+sending to more than one destination address", section 9.5). -/
+def Evictable (s : Machine) (a : Address) : Prop :=
+  Known s a ∧ ¬ Pinned s a ∧ ∀ cid, (cid, a) ∈ s.sentPaths → ¬ UsableDestination s cid
+
+/-- RFC 9000 sections 8.1, 8.2 and 14.2.1: forget address `a`: every
+per-address value returns to its initial one and the address leaves the
+challenge and connection ID lists. Forgetting is safe:
+* section 8.1: an unvalidated address's forgotten sends were within three
+  times its forgotten receipts, and both counts restart at zero;
+* section 8.2: forgetting that the address was validated only means it is
+  validated again before more than three times the bytes received go to it;
+* section 14.2.1: its path MTU returns to the 1200-byte minimum. -/
+def forgetAddress (s : Machine) (a : Address) : Machine :=
+  { s with receivedBytes := setAt s.receivedBytes a 0,
+           sentBytes := setAt s.sentBytes a 0,
+           validated := setAt s.validated a false,
+           mtuValidated := setAt s.mtuValidated a false,
+           validating := setAt s.validating a false,
+           challengeAt := setAt s.challengeAt a none,
+           challengeCount := setAt s.challengeCount a 0,
+           validationDeadline := setAt s.validationDeadline a none,
+           routeMtuKnown := setAt s.routeMtuKnown a false,
+           pathMtu := setAt s.pathMtu a 1200,
+           pathTooSmall := setAt s.pathTooSmall a false,
+           challenges := s.challenges.filter (fun entry => entry.1 != a),
+           receivedPaths := s.receivedPaths.filter (fun entry => entry.2 != a),
+           sentPaths := s.sentPaths.filter (fun entry => entry.2 != a) }
+
 /-- RFC 9000 section 8.1: count the bytes of a datagram whose first packet is
 the first processed from a new address (no datagram event credited that
 address before), so the amplification limit for that address counts them
@@ -2845,6 +2887,12 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
         { s with validating := setAt s.validating address false,
                  peerAddress := if s.peerAddress = address then s.lastValidated else s.peerAddress,
                  preferredTarget := s.preferredTarget.filter (· != address) }
+  -- RFC 9000 sections 8, 8.1, 8.2, 9.5 and 14.2.1: forget an address the
+  -- connection no longer needs, so a client that rebinds its NAT more than
+  -- `pathLimit` times, or spoofed sources that took slots, cannot exhaust the
+  -- address state (see `forgetAddress`).
+  | forgetAddress (live : Live s.phase) (evictable : Evictable s address) :
+      Step s (.forgetAddress address) [] (forgetAddress s address)
   -- RFC 9000 section 12.3: "maintaining a minimum packet number below which
   -- all packets are immediately dropped", never above the next expected number.
   | forget (live : Live s.phase) (raise : s.receiveFloor space ≤ floor)
@@ -2900,7 +2948,10 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       (parameters : s.parameters = some p) (offered : address ∈ p.preferredAddresses)
       (once : s.preferredAttempted = false)
       (unused : ∃ seq cid, ActivePeer s seq = true ∧ PeerCid s seq = some cid ∧
-        ∀ other, (cid, other) ∉ s.sentPaths) :
+        ∀ other, (cid, other) ∉ s.sentPaths)
+      -- The address state has room for the preferred address (see
+      -- `forgetAddress` for making room).
+      (room : Known s address ∨ AtMost (Known s) (s.config.pathLimit - 1)) :
       Step s (.preferred address) [.pmtud address]
         { s with preferredTarget := some address,
                  preferredAttempted := true,
@@ -3871,6 +3922,8 @@ def EndpointDuty (run : Run) : Prop :=
     (run.state n).preferredAttempted = false →
     (∃ seq cid, ActivePeer (run.state n) seq = true ∧ PeerCid (run.state n) seq = some cid ∧
       ∀ other, (cid, other) ∉ (run.state n).sentPaths) →
+    (∃ address ∈ p.preferredAddresses, Known (run.state n) address ∨
+      AtMost (Known (run.state n)) ((run.state n).config.pathLimit - 1)) →
     ∃ m address, n ≤ m ∧ (run.state m).now = (run.state n).now ∧
       run.event m = .preferred address)
 
