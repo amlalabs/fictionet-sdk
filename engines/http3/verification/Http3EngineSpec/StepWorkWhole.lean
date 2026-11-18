@@ -376,10 +376,10 @@ def queueSize (s : Connection) : Nat :=
 def eventBound (c : Config) (s : Connection) : Event → Nat
   | .sendOpportunity | .openQpack _ | .opened _ _ | .feedback _ => queueSize s + 14
   | .retireStream _ => rowLimit c + 2
-  | .retirePush _ | .excessive => s.pushIds.length + s.pushPermissions.length + 6
+  | .retirePush _ | .excessive => s.pushIds.length + c.maximumRememberedPushes + 6
   | .peerOpen _ => 29
   | .prefix _ _ _ => 8
-  | .pushId _ _ => s.pushPermissions.length + 36
+  | .pushId _ _ => c.maximumRememberedPushes + 36
   | .frame _ f _ _ _ => stateBound c s + 7 * frameEntries f
   | .sectionPrefix _ _ _ => 14
   | .sectionRequired _ _ _ => 4 * rowLimit c + 20
@@ -392,7 +392,7 @@ def eventBound (c : Config) (s : Connection) : Event → Nat
   | .finish _ | .stop _ _ => 40
   | .reset _ _ => 36
   | .unknownData _ _ => 6
-  | .increasePush push => s.pushPermissions.length + (push + 1 - grantedPushes s) + 4
+  | .increasePush push => c.maximumRememberedPushes + (push + 1 - grantedPushes s) + 4
   | .cancelPush _ | .expirePush _ => 25
   | .cancelReceivedPush _ => 28
   | .sendGoaway _ => 30 * s.pushIds.length + 23 * rowLimit c + 5
@@ -412,6 +412,7 @@ theorem counted_bound {c : Config} {s : Connection} (reach : Reach c s) (e : Eve
     (p : Connection × Nat) (member : p ∈ counted c s e) : p.2 ≤ eventBound c s e := by
   classical
   have rows := reach.rows
+  have permissions := reach.permissions
   cases e with
   | sendOpportunity =>
     simp only [counted, List.mem_singleton] at member; subst member
@@ -434,7 +435,7 @@ theorem counted_bound {c : Config} {s : Connection} (reach : Reach c s) (e : Eve
     rcases member with rfl | rfl | h <;> simp_all [eventBound]
   | peerOpen => bound_single (peerOpenW_work _ _ _)
   | «prefix» => bound_single (peerPrefixW_work _ _ _ _ _)
-  | pushId => bound_single (peerPushIdW_work _ _ _ _)
+  | pushId id push => bound_single (by have := peerPushIdW_work c s id push; simp only [eventBound]; omega)
   | frame id f d x r =>
     simp only [counted, List.mem_singleton] at member; subst member
     have work := receiveFrameW_work c s id f d x r c.fieldMax
@@ -492,7 +493,7 @@ theorem counted_bound {c : Config} {s : Connection} (reach : Reach c s) (e : Eve
     omega
   | request | headers | data | finishSending | promise => simp [counted] at member
   | openPush => bound_single (by simp [eventBound])
-  | increasePush => bound_single (by simp [increasePushW, eventBound])
+  | increasePush => bound_single (by simp only [increasePushW, eventBound]; omega)
   | cancelPush push =>
     simp only [counted, putPushW, emitW] at member
     split at member
