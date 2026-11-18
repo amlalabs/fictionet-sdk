@@ -55,6 +55,9 @@ private theorem sextet_error {b : Nat} {e : base64.Error}
 private theorem byte_eq {b : U8} {n : Nat} (h : b.val = n) : b = byte n := by
   rw [← h, byte_val_self]
 
+private theorem bytes_of_values (bytes : List U8) : (bytes.map fun b => b.val).map byte = bytes := by
+  simp [List.map_map, Function.comp_def, byte_val_self]
+
 def groupDigits (input : Slice U8) (read : Nat) (room : read + 4 ≤ input.val.length) :
     Option (List U8) := do
   let p ← digit input.val[read].val
@@ -73,65 +76,31 @@ theorem shared_decode_group (input output : Slice U8) (read write : Usize)
       | none => result = (.Err .InvalidCharacter, output)
       | some raw => result.1 = .Ok () ∧
         result.2.val = output.val.take write.val ++ raw ++ output.val.drop (write.val + 3) ⦄ := by
-  unfold base64.decode_group
-  have inBound := input.length_ineq
-  have outBound := output.length_ineq
-  unfold groupDigits
-  step as ⟨b, hB⟩
-  step with JsonProtoSpec.Base64.sextet_refines as ⟨first, hFirst⟩
-  rw [hB] at hFirst
-  cases first with
-  | Err err =>
-    obtain ⟨rfl, invalid⟩ := sextet_error hFirst
-    simp [invalid, WP.spec_ok, core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  | Ok p =>
-    obtain ⟨firstDigit, pBound⟩ := sextet_ok p hFirst
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, firstDigit]
-    step as ⟨i, hi⟩
-    step as ⟨b, hB⟩
-    step with JsonProtoSpec.Base64.sextet_refines as ⟨second, hSecond⟩
-    rw [hB, digit_at input _ (read.val + 1) _ (by omega) hi] at hSecond
-    cases second with
-    | Err err =>
-      obtain ⟨rfl, invalid⟩ := sextet_error hSecond
-      simp [invalid, WP.spec_ok,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-    | Ok q =>
-      obtain ⟨secondDigit, qBound⟩ := sextet_ok q hSecond
-      simp only [bind_ok, secondDigit]
-      step as ⟨i, hi⟩
-      step as ⟨b, hB⟩
-      step with JsonProtoSpec.Base64.sextet_refines as ⟨third, hThird⟩
-      rw [hB, digit_at input _ (read.val + 2) _ (by omega) hi] at hThird
-      cases third with
-      | Err err =>
-        obtain ⟨rfl, invalid⟩ := sextet_error hThird
-        simp [invalid, WP.spec_ok,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-      | Ok r =>
-        obtain ⟨thirdDigit, rBound⟩ := sextet_ok r hThird
-        simp only [bind_ok, thirdDigit]
-        step as ⟨i, hi⟩
-        step as ⟨b, hB⟩
-        step with JsonProtoSpec.Base64.sextet_refines as ⟨fourth, hFourth⟩
-        rw [hB, digit_at input _ (read.val + 3) _ (by omega) hi] at hFourth
-        cases fourth with
-        | Err err =>
-          obtain ⟨rfl, invalid⟩ := sextet_error hFourth
-          simp [invalid, WP.spec_ok,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-        | Ok s =>
-          obtain ⟨fourthDigit, sBound⟩ := sextet_ok s hFourth
-          simp only [bind_ok, fourthDigit]
-          step* by scalar_tac
-          change output3.val = output.val.take write.val ++ _ ++ output.val.drop (write.val + 3)
-          rw [output3_post, output2_post, output1_post]
-          simp only [Slice.set_val_eq, i14_post, i18_post]
-          rw [byte_eq (i9_post.trans (by rw [i7_post, i8_post])),
-            byte_eq (i13_post.trans (by rw [i11_post, i10_post, i12_post])),
-            byte_eq (i17_post.trans (by rw [i16_post, i15_post]))]
-          exact set_three _ _ _ _ _ writeRoom
+  apply WP.spec_mono (JsonProtoSpec.Base64.decode_group_refines input output read write readRoom writeRoom)
+  rintro ⟨status, result⟩ effect
+  have first : read.val < input.val.length := by omega
+  have second : read.val + 1 < input.val.length := by omega
+  have third : read.val + 2 < input.val.length := by omega
+  have fourth : read.val + 3 < input.val.length := by omega
+  simp only [groupDigits, JsonProtoSpec.Base64.groupDigits, List.getElem?_eq_getElem first,
+    List.getElem?_eq_getElem second, List.getElem?_eq_getElem third, List.getElem?_eq_getElem fourth,
+    Option.bind_some] at effect ⊢
+  cases pValue : digit input.val[read.val].val with
+  | none => simpa [pValue] using effect
+  | some p =>
+    cases qValue : digit input.val[read.val + 1].val with
+    | none => simpa [pValue, qValue] using effect
+    | some q =>
+      cases rValue : digit input.val[read.val + 2].val with
+      | none => simpa [pValue, qValue, rValue] using effect
+      | some r =>
+        cases sValue : digit input.val[read.val + 3].val with
+        | none => simpa [pValue, qValue, rValue, sValue] using effect
+        | some s =>
+          simp only [pValue, qValue, rValue, sValue] at effect
+          refine ⟨effect.1, ?_⟩
+          simpa only [JsonProtoSpec.Base64.decodeGroupBytes, List.map_set, bytes_of_values,
+            set_three _ _ _ _ _ writeRoom] using congrArg (List.map byte) effect.2
 
 def tailDigits (input : Slice U8) (read : Nat)
     (size : read + 2 = input.val.length ∨ read + 3 = input.val.length) :

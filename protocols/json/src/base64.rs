@@ -1,6 +1,18 @@
 //! Canonical unpadded base64url (RFC 4648 §5 and RFC 7515 §2).
 
 const ALPHABET: [u8; 64] = *b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const INVALID_SEXTET: u8 = 255;
+const DECODE_ALPHABET: [u8; 256] = decode_alphabet();
+
+const fn decode_alphabet() -> [u8; 256] {
+    let mut table = [INVALID_SEXTET; 256];
+    let mut digit = 0;
+    while digit < ALPHABET.len() {
+        table[ALPHABET[digit] as usize] = digit as u8;
+        digit += 1;
+    }
+    table
+}
 
 /// A base64url operation failed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -73,11 +85,19 @@ const fn sextet(byte: u8) -> Result<u8, Error> {
     }
 }
 
-fn decode_group(input: &[u8], output: &mut [u8], read: usize, write: usize) -> Result<(), Error> {
-    let first = sextet(input[read])?;
-    let second = sextet(input[read + 1])?;
-    let third = sextet(input[read + 2])?;
-    let fourth = sextet(input[read + 3])?;
+const fn decode_group(
+    input: &[u8],
+    output: &mut [u8],
+    read: usize,
+    write: usize,
+) -> Result<(), Error> {
+    let first = DECODE_ALPHABET[input[read] as usize];
+    let second = DECODE_ALPHABET[input[read + 1] as usize];
+    let third = DECODE_ALPHABET[input[read + 2] as usize];
+    let fourth = DECODE_ALPHABET[input[read + 3] as usize];
+    if (first | second | third | fourth) >= 64 {
+        return Err(Error::InvalidCharacter);
+    }
     output[write] = first * 4 + second / 16;
     output[write + 1] = second % 16 * 16 + third / 4;
     output[write + 2] = third % 4 * 64 + fourth;
