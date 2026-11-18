@@ -53,6 +53,39 @@
   `proto-json-target/verify-runs/1795028092997000509.json`, names this worktree,
   proof commit `0b027dfc3e` and the private Aeneas library. It reports zero
   translation axioms and zero theorem axioms.
+- The proof continuation passed Cargo tests and benchmark smoke cases,
+  strict Clippy, rustfmt and Cargo doc, plus forced Aeneas generation and
+  its forced check. Both private `lake build --wfail` invocations completed.
+  The full translation build reported an out-of-date packages-directory
+  manifest warning. The gate `cargo xtask verify protocols/json/verification/spec`
+  passed after the recursive encoder proof. Record
+  `proto-json-target/verify-runs/1795033720776378317.json` names this worktree,
+  verified revision `288ed837fa`, and its private Aeneas library at
+  `6a57732d7c974a91de600b952cc8747c474fccc0`. It reports zero translation
+  axioms and zero theorem axioms. The record includes Cargo's generated
+  root lockfile change, which was cleaned from the worktree after verification.
+
+- The lexical and scalar-root continuation passed Cargo tests and benchmark
+  smoke cases, strict Clippy, formatting, Cargo doc, forced Aeneas generation
+  and the forced translation check. Both private `lake build --wfail` builds
+  completed. The translated package retained the packages-directory manifest
+  warning. The gate record
+  `proto-json-target/verify-runs/1795037180706156288.json` names this worktree,
+  verified revision `004086219a`, and the private Aeneas Lean library at
+  `6a57732d7c974a91de600b952cc8747c474fccc0`. It reports zero translation
+  axioms and zero theorem axioms. Cargo's generated root lockfile change in
+  the gate record was cleaned after the run.
+- The wire-grammar continuation passed all nine Rust tests and benchmark
+  smoke cases, strict Clippy, formatting, Cargo doc, and pinned forced Aeneas
+  regeneration and check. The translated package passed the private
+  `lake build --wfail` with the existing packages-directory manifest warning.
+  The Rust check log is `proto-json-target/checks-canonical-trace.log`.
+  The full private specification build passed 3,962 jobs. The gate record
+  `proto-json-target/verify-runs/1795040721645032389.json` names this worktree,
+  verified proof revision `8a0dc5036d`, and its private Aeneas Lean library
+  at `6a57732d7c974a91de600b952cc8747c474fccc0`. It reports zero translation
+  axioms and zero theorem axioms. Cargo refreshed the root lockfile during the
+  checks. That generated change was removed after the gate.
 
 ## Theorems
 
@@ -101,6 +134,33 @@
 | `Runtime.memberSearch_split`, `Runtime.child_predecessor_split`, `Runtime.ordered_member_insertion` | A successful predecessor lookup chooses the end of a prefix whose names precede the candidate. Every remaining name follows the candidate. Canonical insertion puts the candidate at the end. |
 | `Runtime.link_reads`, `Runtime.MemberChain.splice`, `Runtime.ObjectMembers.after_link` | The translated splice changes exactly the parent, child and optional predecessor rows. Applied at the selected position, it preserves the finite, ordered chain of occupied children, last slot and member count. |
 | `Runtime.step_members`, `Runtime.document_members`, `Runtime.document_object_names_distinct` | The outer translated parser preserves the member invariant from root installation onward. Every occupied object of a returned document has distinct decoded member names, and its linked chain length equals its recorded member count and stays within the configured limit. |
+| `Runtime.SiblingChain.append`, `Runtime.document_array_children_ordered`, `Runtime.IndexMembers.children`, `Runtime.IndexMembers.root_links` | An array append preserves allocation order. Every occupied row has a finite child chain whose slots were allocated after their parent. The root has both parent and sibling sentinels. |
+| `Runtime.scan_number_total`, `Runtime.value_total`, `Runtime.child_prefix_total`, `Runtime.step_total`, `Runtime.decode_total` | The public translated decoder returns a Rust document or Rust error for every input, mode and configuration. On reachable cursors, depth arithmetic and array accesses are defined. |
+| `Runtime.decode_loop_attempt_bound`, `Runtime.child_predecessor_cost`, `Runtime.document_name_work_bound` | An outer run takes at most one continuation per unread source byte and one final attempt. Counted member-name comparisons on a successful document are bounded by the input size times `(min(node slots, member limit) + 1) * (string-byte limit + 1)`. |
+| `binary64RangeOctets_interoperable`, `finish_nonzero_interoperable`, `scan_number_decimal` | Significant octets and the signed adjusted exponent denote an exact decimal. The translated magnitude check agrees with the independent rational binary64 envelope, and the clipped exponent cannot alter an accepted value. |
+| `scan_canonical_number_span`, `scan_general_number_span` | On the exact consumed interval, a successful translated number scan agrees with the independent general number lexer. A scan marked canonical also agrees with the canonical lexer. Both preserve exact zero or the normalized signed coefficient and scale. |
+| `scan_scientific_number_ready`, `scan_canonical_number_ready` | Any complete canonical lexeme accepted by the independent number lexer is accepted by the translated scanner at a number boundary. The translated endpoint and normalized decimal agree with the independent read. |
+| `StringBody.source_chunks`, `parse_string_source_tokens`, `string_read_chunks`, `parse_string_ready` | The translated and independent readers agree on the wire prefix, decoded scalars and ending in either mode. The converse assumes interoperable scalars and the configured decoded-byte budget. |
+| `Runtime.decode_scalar_root`, `Runtime.decode_canonical_number_root`, `Runtime.decode_canonical_string_root` | A complete scalar scan occupies one public decoder slot. A complete canonical number or string, accepted by the independent reader and within the configured limits, decodes to the same scalar value through the public canonical decoder. |
+| `StringBody.decoded_bytes`, `parse_general_string_iff`, `parse_string_fits`, `parse_ascii_string_with_escapes_iff` | The two translated parser modes enforce the same decoded UTF-8 byte budget as the interface. Arbitrary mixtures of literal ASCII and short escapes agree with the independent tokenizer and its mode and budget rules. |
+| `hex_quad_refines`, `parse_unicode_unit_string`, `canonical_unicode_unit_refuses` | A translated hexadecimal quad returns the independent lexical code unit or a syntax error. A quoted interoperable BMP escape consumes eight bytes and agrees with the independent token in the allowed mode. The canonical tokenizer rejects alternate escape spellings. |
+| `Runtime.scalar_at_utf8_literal`, `Runtime.scalar_at_utf8_decoded`, `Runtime.scalar_at_raw_source`, `Runtime.scalar_at_raw_decodes` | Independent multibyte UTF-8 decoding determines the translated read and its exact endpoint. Each successful raw translated scalar read consumes its exact independent UTF-8 encoding and yields the same character. |
+| `Runtime.emit_scanned_decimal`, `Runtime.emit_scanned_string_render` | The translated emitters produce the independent renderer's exact number or quoted-string bytes from a successful scan, within the writer and output bounds. |
+| `Runtime.encoder_walk_of_document`, `Runtime.encode_decoded_document` | Every successfully decoded index supplies a finite encoder walk. With local openings and capacity for the resulting payload, the translated public encoder writes that payload, returns its length and preserves the suffix. |
+| `Runtime.encode_decoded_number_root`, `Runtime.encode_decoded_string_root`, `Runtime.encode_decoded_literal_root`, `Runtime.encode_empty_container_root` | Decoded scalar roots emit the independent canonical renderer's bytes. A childless indexed array or object emits its two delimiters. |
+| `parse_literal_utf8_string`, `StringBody.literal_tokens_source`, `scalar_at_surrogate_refines`, `parse_chunked_string` | Literal UTF-8 bodies agree with the independent tokenizer in both directions. Valid interoperable surrogate pairs yield the independent supplementary scalar and alternate spelling. Certified mixtures of UTF-8 literals and short escapes agree in both permitted modes. |
+| `scan_omitted_exponent_ready`, `scan_written_exponent_ready`, `scan_canonical_mantissa_ready`, `scan_canonical_zero_ready` | The translated scanner consumes and interprets the indicated canonical number components at their exact boundaries. The zero theorem runs the entire number reader when the next byte cannot extend zero. |
+| `Runtime.document_opening_origins`, `Runtime.NamePlacement`, `Runtime.encode_decoded_document_openings` | Every returned row retains its original input read. Scalar spans and their childless shape are preserved. Exactly object children have name spans. The encoder's local openings are derived from those reads on every accepted document. |
+| `Runtime.decoded_value_unique`, `Runtime.canonical_decoder_unambiguous` | Each returned index has precisely one finite semantic tree of exact decimals, decoded strings, and ordered descendants. Two interpretations of one successful canonical input under the same configuration give the same tree. |
+| `render_object_ordered`, `Runtime.NodeOpening.scalar_agrees`, `Runtime.encode_decoded_value` | The independent renderer retains the already sorted order of object members. The translated encoder writes its exact full recursive rendering for the unique indexed value when the output fits both limits, and preserves the caller-buffer suffix. |
+| `scan_general_number_ready`, `Runtime.decode_general_number_root` | A complete general lexeme at a number boundary yields the same exact decimal in the translated scanner. A whole-input lexeme within the configured budgets decodes to that decimal in one occupied slot. |
+| `Runtime.decode_canonical_literal_root`, `render_string_readable`, `render_scanned_number_readable`, `Runtime.encode_decode_scalar_roundtrip` | Null and both Boolean literals reach the public decoder. The canonical string and number readers accept rendered scalar payloads. For either source mode, canonical decoding of the actual encoder prefix recovers the same scalar, and encoding preserves the output suffix. |
+| `Runtime.child_prefix_stages`, `Runtime.document_token_grammar`, `Runtime.DocumentTokens.canonical_words`, `Runtime.DocumentTokens.general_words` | The translated read positions account for each punctuation byte, name, value opener and whitespace interval. The complete execution produces a structural derivation and an exact partition of the source into independent lexeme spellings in both modes. |
+| `canonical_tokens_of_words`, `general_tokens_of_words`, `Runtime.canonical_decode_wire_grammar`, `Runtime.general_decode_wire_grammar` | Independent lexers recover the observed source-order tokens. Every successful translated document has valid UTF-8 and a complete independent lexical and structural derivation on the original bytes. |
+| `Runtime.canonical_decode_wire_unambiguous`, `Runtime.canonical_decode_rfc_text`, `Runtime.general_decode_rfc_text` | All independent canonical derivations for a successfully decoded canonical wire have one source-order value. Both successful modes refine RFC 8259 JSON text on the same bytes. |
+| `Runtime.child_refusal_name_work`, `Runtime.step_refusal_name_work`, `Runtime.document_refusal_name_work_bound` | Terminal comparison work follows the actual predecessor lookup. Including continuations, a refused input requires at most `(input bytes + 1) * (min(node slots, member limit) + 1) * (string-byte limit + 1)` scalar comparison rounds. |
+| `Runtime.document_index_depth`, `Runtime.indexed_root_fits`, `Runtime.indexed_root_within` | Each returned container's actual ancestry stays inside the configured depth. Every indexed value satisfies the bounded profile, including decoded name and string budgets, member count and sorted names. Disjoint sibling footprints bound the recursive node count by the fixed capacity. |
+| `Runtime.DocumentTokens.scalar_value` | For either mode, a scalar meaning of the actual input token trace equals the value in the returned root slot. |
 
 The independent spec examples cover a nested canonical object, escaped and
 literal Unicode, disallowed scalar values, duplicate names, exponent
@@ -116,13 +176,26 @@ examples include `9.007199254740993e15`, whose exact value is proven in Lean.
 `TranslatedExamples.lean` proves that the translated literal reader consumes
 `null` and returns position four, refuses truncated `nul`, and consumes a
 canonical short escape within a one-byte decoded budget.
+It also checks a mixed string that decodes to `é`, newline, `A` and `😀`
+from raw UTF-8, a short escape, a BMP escape and a surrogate pair. The
+translated parser leaves the following comma unread.
+The public canonical decoder accepts the complete short-escape newline
+token as one indexed string row.
 `Base64TranslatedExamples.lean` proves that the translated decoder returns
 the five expected bytes for `A-z_4ME` and preserves the extra output byte.
 `NumberTranslatedExamples.lean` checks the mantissa bounds and significant
 digit offsets of `10.020e-03`, its alternate-spelling exponent of minus three,
 and rejection of `1.` by the translated mantissa reader. The translated range
 check accepts the significant digits and adjusted exponent of `1e308` and
-refuses those of `2e308`.
+refuses those of `2e308`. It also checks that the complete translated scanner
+consumes `-1.25e-3` as `-125 × 10⁻⁵` before a closing bracket.
+`DocumentTranslatedExamples.lean` proves that the public translated canonical
+decoder accepts `[]` with exactly one occupied row and full root span,
+that its indexed value is the empty array and the exact encoder payload is
+`[]`, and that the same decoder refuses `[` with `Syntax`. Its source trace
+contains exactly the opening and closing bracket tokens.
+`GeneralNumberRootExamples.lean` proves that the public general decoder reads
+`-12.50E+01` as exact −125 and `-0.000E+999` as zero, each in one occupied slot.
 
 ## Profile decisions
 
@@ -208,6 +281,74 @@ The raw log is `proto-json-target/bench-comparison-continuation.log`.
 | 82 B | 52.94 ns | 35.74 ns | 64.85 ns | 45.13 ns |
 | 1,024 B | 591.2 ns | 330.4 ns | 725.7 ns | 407.9 ns |
 
+The proof continuation reran the same release binary, pinned CPU and Divan
+settings. Divan again reported zero allocations for the Fictionet cases. Its
+1,024-byte Base64url decoder took 17,851 instructions. Canonical JSON encode
+of the 70-byte object took 109.7 ns. The raw log is
+`proto-json-target/bench-comparison-proof-continuation.log`.
+
+| JSON input | Fictionet general | Fictionet canonical | serde_json | simd-json |
+| ---: | ---: | ---: | ---: | ---: |
+| 70 B | 290.5 ns | 295.2 ns | 299.3 ns | 189.4 ns |
+| 82 B | 330.5 ns | — | 298.2 ns | 210.7 ns |
+| 1,024 B | 4.347 µs | 4.217 µs | 4.422 µs | 2.412 µs |
+
+| Raw bytes | Fictionet encode | Base64 encode | Fictionet decode | Base64 decode |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 B | 29.37 ns | 22.80 ns | 32.35 ns | 26.73 ns |
+| 70 B | 52.38 ns | 36.44 ns | 56.79 ns | 42.69 ns |
+| 82 B | 56.76 ns | 37.66 ns | 62.41 ns | 47.69 ns |
+| 1,024 B | 640.7 ns | 315.5 ns | 670.7 ns | 450.5 ns |
+
+The lexical-proof continuation used the same release executable, CPU and
+Divan settings. The 1,024-byte Base64url decoder again took 17,851
+instructions. Canonical JSON encode of the 70-byte object took 58.99 ns.
+Divan reported zero allocations for the Fictionet cases. The raw log is
+`proto-json-target/bench-comparison-string-number-proof.log`.
+
+| JSON input | Fictionet general | Fictionet canonical | serde_json | simd-json |
+| ---: | ---: | ---: | ---: | ---: |
+| 70 B | 197.6 ns | 197.6 ns | 188.7 ns | 146.9 ns |
+| 82 B | 209.0 ns | — | 200.3 ns | 153.2 ns |
+| 1,024 B | 2.403 µs | 2.414 µs | 2.823 µs | 1.831 µs |
+
+| Raw bytes | Fictionet encode | Base64 encode | Fictionet decode | Base64 decode |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 B | 19.85 ns | 14.60 ns | 20.46 ns | 17.96 ns |
+| 70 B | 33.62 ns | 22.66 ns | 35.49 ns | 28.29 ns |
+| 82 B | 37.37 ns | 24.38 ns | 40.80 ns | 30.33 ns |
+| 1,024 B | 393.0 ns | 212.6 ns | 423.0 ns | 262.8 ns |
+
+The wire-grammar continuation repeated the head-to-head comparison on the
+same machine. The following JSON medians are from the repeat because the
+first 1 KiB canonical result was noisy. Canonical encoding of the 70-byte
+document took 59.3 ns. Divan showed zero Fictionet allocations in both runs.
+
+| JSON input | Fictionet general | Fictionet canonical | serde_json | simd-json |
+| ---: | ---: | ---: | ---: | ---: |
+| 70 B | 198.9 ns | 201.4 ns | 178.1 ns | 150.4 ns |
+| 82 B | 208.9 ns | — | 187.5 ns | 155.5 ns |
+| 1,024 B | 2.414 µs | 2.423 µs | 2.729 µs | 1.868 µs |
+
+The Base64url table uses first-run medians. The repeat's 1 KiB decode
+medians were 726.3 ns and 435.5 ns, with fastest samples of 430.3 ns and
+265.3 ns. The first-run fastest samples were 420.5 ns and 262.8 ns. The
+instruction counts were 17,851 and 9,890 in both runs.
+
+| Raw bytes | Fictionet encode | Base64 encode | Fictionet decode | Base64 decode |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 B | 25.47 ns | 15.44 ns | 20.94 ns | 18.43 ns |
+| 70 B | 47.71 ns | 23.13 ns | 37.05 ns | 28.77 ns |
+| 82 B | 38.61 ns | 24.85 ns | 41.77 ns | 30.65 ns |
+| 1,024 B | 398.0 ns | 217.8 ns | 428.3 ns | 267.8 ns |
+
+The four-symbol kernel uses four scalar reverse-table loads per group in
+both x86-64 and cross-compiled AArch64 assembly. A native x86-64 LLVM remark
+attributes the missed vectorization to early exit and output stores. The
+existing scalar kernel retains its verified partial-output behavior. The
+repeat logs, both Linux assembly targets and LLVM remarks are under
+`proto-json-target/codegen-review`.
+
 ## Continuation commits
 
 | Commit | Change |
@@ -222,19 +363,42 @@ The raw log is `proto-json-target/bench-comparison-continuation.log`.
 | `4c7dd4917c` | Prove mantissa and exponent scanning, outer parser progress, and concrete translated number examples. |
 | `2af05d4de3` | Verify member splicing, duplicate refusal under the occupied-chain invariant, and local fallback search bounds. |
 | `0b027dfc3e` | Verify the binary64 endpoint comparison against the translated digit arrays and check upper-edge examples. |
+| `aa4c372808` | Prove reachable object order, decoded-name uniqueness and configured member limits. |
+| `dbbb5cb7b4` | Prove exact decimal magnitude and canonical number span agreement. |
+| `b1a78e6d67`, `3ffc5bdfdb` | Prove decoded string sizes, lexical escape families and multibyte UTF-8 reads. |
+| `f20327fe3e` | Prove exact scalar emission and the translated encoder's traversal effects. |
+| `e8c9f329bf` | Prove public decoder totality and bound member comparison work. |
+| `136177d06e` | Prove full array and object child chains and the returned root's links. |
+| `79fbb3cf8f` | Recover raw source octets and the independent scalar from a translated UTF-8 read. |
+| `955cad3d63`, `21caefd88e` | Prove independent general number agreement on exact consumed spans. |
+| `5c3f564216` | Connect every decoded index to a finite encoder walk and prove canonical scalar-root output. |
+| `2586b98821`, `93e5362c64` | Prove literal UTF-8 bodies, surrogate scalars and mixed literal and short escape chunks. |
+| `d2aea88042` | Prove canonical number readiness for mantissas, exponents and the complete zero scan. |
+| `37ced8afc0`, `ea8f8eb75d` | Prove that each returned row retains its source reads and supplies its local encoder opening. |
+| `8368ec14a2`, `9ce4751e51` | Prove uniqueness of the decoded indexed value and exact recursive canonical emission. Check complete translated document examples. |
+| `adfbccd496`, `d72badfdcb`, `6eb947f797` | Prove string-source agreement and completeness for both modes. Check a mixed string that contains all supported escape families. |
+| `b4cbdfddb9` | Prove completeness of the translated canonical number scanner against the independent grammar. |
+| `004086219a` | Verify one-slot public decoding of canonical number and string roots. |
+| `d12777c1b4` | Verify scalar round trips, general number completeness and refusal comparison bounds. |
+| `7464074d26` | Verify that canonical execution supplies the independent wire grammar. |
+| `d755de0c29` | Verify the general wire grammar and rerun the reference benchmarks. |
+| `e7c303b7ef` | Prove depth, string, member and distinct-node bounds on the returned value. |
+| `8a0dc5036d` | Connect the grammar's scalar value to the returned index and check an exact array token trace. |
 
 ## Open
 
-1. Connect the normalized signed exponent, coefficient and octet comparison
-   to the interface's exact decimal value and rational magnitude test.
-   Prove the translated token reader and index traversal
-   refine the bounded interface in both directions and lift `canonical_unique`
-   to Rust document results.
-2. Prove the translated encoder preserves the independent value semantics and
-   that canonically encoded bytes read back to the same semantic value.
-3. Prove totality and the whole-document work bound by composing the outer
-   step bound with local scanner and member-search bounds under the reachable
-   index invariant.
+1. Connect wire-derived container values to the same values in the returned
+   index. For general mode, prove recursive agreement up to `Equivalent`
+   object permutations per RFC 7493 §2.3. The original-wire lexer and
+   structural grammar soundness in both modes, wire-to-index agreement for
+   scalar roots, decoded-name distinctness and recursive indexed-value bounds
+   are proved.
+2. Prove public decoder completeness for all accepted inputs in the
+   independent bounded grammar. Then compose with exact recursive encoder
+   emission to prove nested canonical redecoding when the bytes fit. The
+   scalar round trip and concrete empty-array round trip are proved.
+3. Complete end-to-end scanner operation accounting. Outer attempt counts and
+   member-name comparison work, including terminal refusals, are proved.
 4. The workspace glob includes the crate without a members edit. Cargo
    generates a lockfile entry for the new member. The root lockfile is outside
    this lane's permitted change scope.

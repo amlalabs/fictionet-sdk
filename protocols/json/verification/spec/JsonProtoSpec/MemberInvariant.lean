@@ -99,6 +99,30 @@ private theorem lastMemberSlot_insert (front back : List (Usize × List Char)) (
     have last := List.getLast?_eq_some_getLast (List.cons_ne_nil first rest)
     simp [lastMemberSlot, last]
 
+/-- The occupied owner slot leaves strictly fewer member nodes than the
+number of occupied slots in the whole index. -/
+theorem ObjectMembers.count_lt {capacity : Usize} {input : Slice U8}
+    {index : parse.Index capacity} {owner : Usize} {container : Node}
+    {members : List (Usize × List Char)} (object : ObjectMembers input index owner container members)
+    (occupied : owner.val < index.len.val) : members.length < index.len.val := by
+  let slots := (members.map Prod.fst).map UScalar.val
+  have distinct : slots.Nodup :=
+    object.chain.distinct_slots.map (fun _ _ same => UScalar.eq_of_val_eq same)
+  have included : slots ⊆ (List.range index.len.val).erase owner.val := by
+    intro value contains
+    obtain ⟨slot, listed, same⟩ := List.mem_map.mp contains
+    obtain ⟨entry, member, slotEq⟩ := List.mem_map.mp listed
+    have ⟨afterOwner, within, _⟩ := object.owned entry member
+    subst slot value
+    apply (List.mem_erase_of_ne (by omega)).mpr
+    exact List.mem_range.mpr within
+  have length := distinct.length_le_of_subset included
+  have ownerIn := List.mem_range.mpr occupied
+  have erased := List.length_erase_of_mem ownerIn
+  simp only [slots, List.length_map] at length
+  simp only [List.length_range] at erased
+  omega
+
 /-- The selected predecessor and successor describe the same split as the
 name search. A successful translated link preserves count, order and ownership. -/
 theorem ObjectMembers.after_link {capacity : Usize} {input : Slice U8}
@@ -118,30 +142,13 @@ theorem ObjectMembers.after_link {capacity : Usize} {input : Slice U8}
       readNode next owner = ok updated ∧
       ObjectMembers input next owner updated (front ++ (added, key) :: back) ∧
       readNode next added = ok { member with next := firstMemberSlot back } ∧
-      updated.kind = container.kind ∧ updated.name = container.name ∧
+      updated.kind = container.kind ∧ updated.span = container.span ∧ updated.name = container.name ∧
       updated.parent = container.parent ∧ updated.next = container.next ∧
       (previous ≠ NO_NODE → readNode index previous = ok predecessor ∧ predecessor.parent = owner) ∧
       ∀ other original, other ≠ owner → other ≠ added → readNode index other = ok original →
         readNode next other = ok (if previous ≠ NO_NODE ∧ other = previous then
           { original with next := added } else original) := by
-  have beforeLength : (front ++ back).length < index.len.val := by
-    let slots := ((front ++ back).map Prod.fst).map UScalar.val
-    have distinct : slots.Nodup :=
-      object.chain.distinct_slots.map (fun _ _ same => UScalar.eq_of_val_eq same)
-    have included : slots ⊆ (List.range index.len.val).erase owner.val := by
-      intro value contains
-      obtain ⟨slot, listed, same⟩ := List.mem_map.mp contains
-      obtain ⟨entry, member, slotEq⟩ := List.mem_map.mp listed
-      have ⟨afterOwner, within, _⟩ := object.owned entry member
-      subst slot value
-      apply (List.mem_erase_of_ne (by omega)).mpr
-      exact List.mem_range.mpr within
-    have length := distinct.length_le_of_subset included
-    have ownerIn : owner.val ∈ List.range index.len.val := List.mem_range.mpr (by omega)
-    have erased := List.length_erase_of_mem ownerIn
-    simp only [slots, List.length_map] at length
-    simp only [List.length_range] at erased
-    omega
+  have beforeLength := object.count_lt (parentBefore.trans addedOccupied)
   have countFits : container.members.val + (1#usize).val ≤ Usize.max := by
     have bounded : index.len.val ≤ Usize.max := by scalar_tac
     have count := object.count
@@ -225,7 +232,7 @@ theorem ObjectMembers.after_link {capacity : Usize} {input : Slice U8}
     exact ⟨changed, read, sameName, atSplit ▸ tail⟩)
   have length := link_preserves_length linked
   refine ⟨updated, predecessor, parentRead, ⟨parentFirst ▸ chain, ?_, ?_,
-    ordered_member_insertion object.ordered low high, ?_⟩, newRead, rfl, rfl, rfl, rfl, ?_, ?_⟩
+    ordered_member_insertion object.ordered low high, ?_⟩, newRead, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
   · have suffixPresent : ∀ entry ∈ back, entry.1 ≠ NO_NODE := fun entry inside =>
       (object.chain.lookup (List.mem_append_right _ inside)).1
     simp [updated, firstMemberSlot_is_sentinel suffixPresent, lastMemberSlot_insert, object.last]
