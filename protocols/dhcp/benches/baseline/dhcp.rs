@@ -195,7 +195,7 @@ impl Options {
         }
     }
 
-    fn end(&self) -> Result<(), Error> {
+    const fn end(&self) -> Result<(), Error> {
         if self.left != 0 || self.length_next {
             Err(Error::OptionLength)
         } else if !self.ended {
@@ -321,7 +321,6 @@ impl Bytewise for ReadMessage {
         if let Err(error) = self.advance_byte(byte) {
             self.done = true;
             self.out = Some(Err(error));
-            return;
         }
     }
 
@@ -353,7 +352,8 @@ impl Bytewise for ReadMessage {
         let skipped = before.len();
         self.have = self.have.saturating_add(skipped);
         if self.have >= MIN_MESSAGE {
-            self.options.left = self.options.left.saturating_sub(skipped as u8);
+            let skipped = u8::try_from(skipped).expect("skip is bounded by the option length");
+            self.options.left = self.options.left.saturating_sub(skipped);
         }
         self.byte(*last);
         count
@@ -484,7 +484,7 @@ impl SM<u8> for Options {
                     }
                 } else if self.left != 0 {
                     self.left = self.left.saturating_sub(1);
-                    if self.code == opt::MESSAGE_TYPE && (byte < DISCOVER || byte > INFORM) {
+                    if self.code == opt::MESSAGE_TYPE && !(DISCOVER..=INFORM).contains(&byte) {
                         return Err(Error::MessageType);
                     }
                 } else {
