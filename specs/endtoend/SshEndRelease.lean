@@ -117,6 +117,22 @@ structure Buffers where
   written : Bytes := []
   sent : Nat := 0
   closing : Bool := false
+  serialized : Nat := 0
+  report : Option (Nat × Nat) := none
+
+def packetOf : TransportOutput → Option Packet
+  | .packet p => some p
+  | _ => none
+
+/-- RFC 4253 §6.4, §9: after a write, the epoch and extent of the one packet
+it serialized, which the next `transmitted` report must name; a write that
+serializes no packet keeps the report owed, and one that serializes more
+than one leaves none to report. -/
+def reportAfter (b : Buffers) (outs : List TransportOutput) (bs : Bytes) : Option (Nat × Nat) :=
+  match (outs.drop b.serialized).filterMap packetOf with
+  | [] => b.report
+  | [p] => some (p.epoch, bs.length - b.written.length)
+  | _ => none
 
 /-- The inputs only the peer's octets can supply: its identification line
 and its packets. -/
@@ -135,12 +151,16 @@ from the stream reach the reader in order. The identification reader reads
 from the first octet, and the packet reader reads everything after the
 identification line, its payloads one at a time and in order. Each payload
 is delivered once, and each peer input (the identification's, or a
-payload's) is stepped once, in order; the engine takes no peer input
-otherwise. Drained transport outputs reach the writer in order, the
-writer's octets only grow, and the stream takes them in order. The write
-side finishes only after the engine closes the transport with nothing left
-unwritten. The agent writes octets of its own choosing, and may finish its
-write side. A result of none is a call these laws forbid. -/
+payload's) is accepted once, in order: a refused step keeps it pending for a
+retry, and the engine takes no peer input otherwise. Drained transport
+outputs reach the writer in order, and the writer's octets only grow. A
+write that serializes one packet owes one `transmitted` report naming that
+packet's epoch and octet count (RFC 4253 §6.4, §9). The stream takes the
+written octets in order. The write side finishes only after the engine
+closes the transport, every drained output (the close included) has been
+through the writer, and the stream has taken every written octet (§11.1).
+The agent writes octets of its own choosing, and may finish its write side.
+A result of none is a call these laws forbid. -/
 def codecNext (ep : Side) (b : Buffers) : Call → Option Buffers
   | .stream _ _ .pull (.event (some (.data r))) => some { b with inbox := b.inbox ++ r.bytes }
   | .ssh _ (.identify bs r) =>
@@ -160,21 +180,57 @@ def codecNext (ep : Side) (b : Buffers) : Call → Option Buffers
     else none
   | .ssh _ (.step input r) =>
     if peerInput input then
-      if b.pending = some input then some { b with pending := none } else none
+      if b.pending = some input then
+        some { b with pending := if r.isSome then none else b.pending }
+      else none
     else match input, r with
       | .drainTransport, some (.transport (some out)) =>
         some { b with outputs := b.outputs ++ [out], closing := b.closing || out matches .close }
+      | .transmitted e n, _ =>
+        if b.report = some (e, n) then
+          some { b with report := if r.isSome then none else b.report }
+        else none
       | _, _ => some b
   | .ssh _ (.write outs bs) =>
-    if outs = b.outputs ∧ b.written <+: bs then some { b with written := bs } else none
+    if outs = b.outputs ∧ b.written <+: bs then
+      some { b with written := bs, serialized := outs.length, report := reportAfter b outs bs }
+    else none
   | .stream _ _ (.submit (.write range)) (.submitted accepted) =>
     if ep = .agent then some b
     else if range.bytes <+: b.written.drop b.sent then
       some { b with sent := if accepted then b.sent + range.bytes.length else b.sent }
     else none
   | .stream _ _ (.submit .finishWrite) _ =>
-    if ep = .agent ∨ (b.closing = true ∧ b.sent = b.written.length) then some b else none
+    if ep = .agent ∨ (b.closing = true ∧ b.serialized = b.outputs.length ∧ b.sent = b.written.length)
+    then some b else none
   | _ => some b
+
+/-! ### The laws, checked on the cases a review raised -/
+
+/-- A refused peer input stays pending: the same input can be stepped again
+when there is room, exactly once, and only then can the next payload be
+taken. -/
+theorem refusal_retained (n : Nat) (b : Buffers) (i : Input) (peer : peerInput i = true)
+    (held : b.pending = some i) :
+    codecNext .server b (.ssh n (.step i none)) = some b ∧
+    codecNext .server b (.ssh n (.step i (some .none))) = some { b with pending := none } := by
+  refine ⟨?_, by simp [codecNext, peer, held]⟩
+  cases b
+  simp_all [codecNext]
+
+/-- The write side cannot finish while a drained output (a DISCONNECT, a
+close) has not been through the writer. -/
+theorem finish_after_serialization (b : Buffers) (unwritten : b.serialized ≠ b.outputs.length)
+    (n : Nat) (r : ByteStream.Service.Output) :
+    codecNext .server b (.stream .server n (.submit .finishWrite) r) = none := by
+  cases r <;> simp [codecNext, unwritten]
+
+/-- A transmitted report must name the epoch and extent of the one packet
+the last write serialized. -/
+theorem report_checked (b : Buffers) (e k : Nat) (wrong : b.report ≠ some (e, k)) (n : Nat)
+    (r : Option Observation) :
+    codecNext .server b (.ssh n (.step (.transmitted e k) r)) = none := by
+  cases r <;> simp [codecNext, peerInput, wrong]
 
 /-- A call on another socket, or on none, leaves these buffers alone. -/
 def codecStep (ep : Side) (id : Nat) (b : Buffers) (c : Call) (z : Buffers) : Prop :=

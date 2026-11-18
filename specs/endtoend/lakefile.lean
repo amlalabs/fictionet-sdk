@@ -70,3 +70,10 @@ require protoSsh from "../../protocols/ssh/verification"
 @[default_target] lean_lib SshEndRelease
 @[default_target] lean_lib SshEndAdapter
 @[default_target] lean_lib SshEndControl
+@[default_target] lean_lib SshEndWitness
+@[default_target] lean_lib SshEndCoupled
+@[default_target] lean_lib SshEndControls
+@[default_target] lean_lib SshEndChecks
+@[default_target] lean_lib SshEndCodec
+@[default_target] lean_lib SshEndToEnd
+@[default_target] lean_lib SshEndAll
