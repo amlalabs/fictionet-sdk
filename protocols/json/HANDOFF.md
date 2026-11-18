@@ -53,6 +53,17 @@
   `proto-json-target/verify-runs/1795028092997000509.json`, names this worktree,
   proof commit `0b027dfc3e` and the private Aeneas library. It reports zero
   translation axioms and zero theorem axioms.
+- The proof continuation passed Cargo tests and benchmark smoke cases,
+  strict Clippy, rustfmt and Cargo doc, plus forced Aeneas generation and
+  its forced check. Both private `lake build --wfail` invocations completed.
+  The full translation build reported an out-of-date packages-directory
+  manifest warning. The gate `cargo xtask verify protocols/json/verification/spec`
+  passed after the recursive encoder proof. Record
+  `proto-json-target/verify-runs/1795033720776378317.json` names this worktree,
+  verified revision `288ed837fa`, and its private Aeneas library at
+  `6a57732d7c974a91de600b952cc8747c474fccc0`. It reports zero translation
+  axioms and zero theorem axioms. The record includes Cargo's generated
+  root lockfile change, which was cleaned from the worktree after verification.
 
 ## Theorems
 
