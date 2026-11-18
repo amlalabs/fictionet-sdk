@@ -278,6 +278,7 @@ def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
   | .ServiceUnavailable => some .serviceUnavailable
   | .SendGoaway bound => some (.sendGoaway bound.val)
   | .GracefulClose => some .gracefulClose
+  | .Feedback i => some (.feedback (decoderInstr i))
   | .Drain l u => some (.drain l.val u.val)
 
 /-- Every Rust event but `UnknownData` is exactly the spec input `fromRust`

@@ -32,9 +32,12 @@
 //! the provider.
 
 // The shapes Aeneas translates without axioms: `&` and `|` in place of the
-// short-circuit forms, `match` in place of `?` and the `Option` helpers.
+// short-circuit forms, `match` in place of `?` and the `Option` helpers,
+// and an `if` inside a `match` arm in place of a guard (Charon copies the
+// rest of the function at each guarded arm).
 #![allow(
     clippy::collapsible_if,
+    clippy::collapsible_match,
     clippy::manual_map,
     clippy::question_mark,
     clippy::len_without_is_empty,
@@ -451,6 +454,9 @@ pub enum Event {
     /// every request has ended (`gracefulClose`, RFC 9114 sections 5.2 and
     /// 8).
     GracefulClose,
+    /// The application sends one owed decoder instruction on the local
+    /// decoder stream (`feedback`, RFC 9204 section 4.4).
+    Feedback(DecoderInstruction),
     Tick(u64),
     TransportActivity,
     EarlyOutcome {
@@ -710,6 +716,14 @@ enum Transition {
     Drain {
         lower: usize,
         upper: usize,
+    },
+    /// The owed Stream Cancellation for `stream` at position `at` of the
+    /// owed feedback leaves it and is queued on the decoder stream
+    /// `decoder` (`feedbackOne`).
+    Feedback {
+        at: usize,
+        decoder: u64,
+        stream: u64,
     },
 }
 
@@ -1089,6 +1103,7 @@ fn world(event: &Event) -> bool {
         Event::CancelRequest { .. } => true,
         Event::SendGoaway(_) => true,
         Event::GracefulClose => true,
+        Event::Feedback(_) => true,
         _ => false,
     }
 }
@@ -1305,6 +1320,43 @@ fn move_feedback<const F: usize, const L: usize>(
         match feedback.pop_front() {
             Some(stream) => {
                 let _ = lower.push_back(Lower::StreamCancel { decoder, stream });
+            }
+            None => {}
+        }
+        k += 1;
+    }
+}
+
+/// The position of the first owed Stream Cancellation for `stream`, or the
+/// number owed when there is none.
+fn owed_position<const F: usize>(feedback: &Deque<u64, F>, stream: u64) -> usize {
+    let count = feedback.len();
+    let mut k = 0;
+    while k < count {
+        match feedback.get(k) {
+            Some(owed) => {
+                if *owed == stream {
+                    return k;
+                }
+            }
+            None => {}
+        }
+        k += 1;
+    }
+    count
+}
+
+/// Forgets the owed Stream Cancellation at position `at`, keeping the
+/// others in order: one turn of the queue that requeues every other entry.
+fn erase_owed<const F: usize>(feedback: &mut Deque<u64, F>, at: usize) {
+    let count = feedback.len();
+    let mut k = 0;
+    while k < count {
+        match feedback.pop_front() {
+            Some(stream) => {
+                if k != at {
+                    let _ = feedback.push_back(stream);
+                }
             }
             None => {}
         }
@@ -1817,6 +1869,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Event::CancelRequest { stream, error } => self.prepare_cancel_request(*stream, *error),
             Event::SendGoaway(bound) => self.prepare_send_goaway(*bound),
             Event::GracefulClose => self.prepare_graceful(),
+            Event::Feedback(instruction) => self.prepare_feedback(*instruction),
             Event::Tick(now) => {
                 if *now < self.now {
                     return None;
@@ -2273,6 +2326,40 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             DecoderInstruction::StreamCancel(_) => Some((Transition::Nothing, self.charge)),
             DecoderInstruction::SectionAck(_) => Some(self.error(Error::DecoderStream)),
             DecoderInstruction::InsertCountIncrement(_) => Some(self.error(Error::DecoderStream)),
+        }
+    }
+
+    /// `feedbackOne` (RFC 9204 section 4.4): with the decoder stream open,
+    /// the first owed Stream Cancellation for the stream leaves the owed
+    /// feedback and is queued; its reservation moves with it, so the charge
+    /// does not change. Only Stream Cancellations are owed (`abandon`,
+    /// section 4.4.2): no Section Acknowledgment is owed, and an Insert
+    /// Count Increment (section 4.4.3) needs an insertion the decoder has
+    /// not reported, which it cannot have before it reads encoder
+    /// instructions.
+    fn prepare_feedback(&self, instruction: DecoderInstruction) -> Option<(Transition, Charge)> {
+        let decoder = match self.local_decoder {
+            Some(decoder) => decoder,
+            None => return None,
+        };
+        match instruction {
+            DecoderInstruction::StreamCancel(stream) => {
+                let at = owed_position(&self.feedback, stream);
+                if at < self.feedback.len() {
+                    Some((
+                        Transition::Feedback {
+                            at,
+                            decoder,
+                            stream,
+                        },
+                        self.charge,
+                    ))
+                } else {
+                    None
+                }
+            }
+            DecoderInstruction::SectionAck(_) => None,
+            DecoderInstruction::InsertCountIncrement(_) => None,
         }
     }
 
@@ -2948,6 +3035,16 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 let at = self.rows.len() - 1;
                 let (row, plan) = rejection(self.rows.get(at), self.config.decoder_required);
                 self.reject(at, stream, row, plan);
+            }
+            Transition::Feedback {
+                at,
+                decoder,
+                stream,
+            } => {
+                erase_owed(&mut self.feedback, at);
+                let _ = self
+                    .lower
+                    .push_back(Lower::StreamCancel { decoder, stream });
             }
             Transition::Goaway { stream, bound } => {
                 self.sent_goaway = Some(bound);

@@ -43,6 +43,7 @@ def restart_input (event : Event) : Result Bool := do
   | Event.CancelRequest _ _ => ok false
   | Event.SendGoaway _ => ok false
   | Event.GracefulClose => ok false
+  | Event.Feedback _ => ok false
   | Event.Tick _ => ok false
   | Event.TransportActivity => ok false
   | Event.EarlyOutcome _ _ => ok false

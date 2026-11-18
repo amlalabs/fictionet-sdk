@@ -10,7 +10,7 @@ it carries no field section and no content (SETTINGS, GOAWAY, MAX_PUSH_ID,
 CANCEL_PUSH, unknown and reserved types: `frame_named`). The other spec
 constructors and frames have no Rust event yet (DATA and field-section
 frames, field sections, DATA chunks, QPACK encoder instructions, application sends
-other than GOAWAY and graceful closure, and push). -/
+other than GOAWAY, graceful closure and owed decoder feedback, and push). -/
 
 open Aeneas Aeneas.Std Result
 open Http3Engine.Interface
@@ -29,7 +29,8 @@ def Covered : Http3Engine.Event → Prop
   | .opened _ _ | .openFailed _ _ | .earlyOutcome _ _ | .earlyRestarted _ _ | .transportClosed _
   | .peerOpen _ | .prefix _ _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _
   | .unknownData _ _
-  | .cancelRequest _ _ | .stopReading _ | .sendGoaway _ | .gracefulClose | .tick _ | .transportActivity
+  | .cancelRequest _ _ | .stopReading _ | .sendGoaway _ | .feedback _ | .gracefulClose | .tick _
+  | .transportActivity
   | .excessive | .keepalive | .idleClose | .abortConnection | .originInvalid
   | .serviceUnavailable | .drain _ _ => True
   /- A frame with no field section and no content: SETTINGS, GOAWAY,
@@ -341,6 +342,11 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
       cases cs with
       | goaway _ valid =>
         exact ⟨.SendGoaway (u64Of bound (varint_lt valid.2.1)), by simp [EventRel, u64Of_val]⟩
+    · rename_i i
+      cases cs with
+      | feedbackOne _ _ valid =>
+        obtain ⟨x, rfl⟩ := feedback_one_some h.toCore valid
+        exact ⟨.Feedback (.StreamCancel x), rfl⟩
     · rename_i ms
       exact ⟨.Tick (u64Of ms (by simpa [Http3Engine.Interface.InDomain] using dom)), by simp [EventRel, u64Of_val]⟩
     · exact ⟨.TransportActivity, rfl⟩

@@ -3,6 +3,7 @@ import Http3EngineRefines.StopReading
 import Http3EngineRefines.Goaway
 import Http3EngineRefines.LiveFrame
 import Http3EngineRefines.Decoder
+import Http3EngineRefines.FeedbackOne
 
 /-! # Every live event
 
@@ -121,6 +122,10 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | GracefulClose =>
     subst he
     obtain ⟨o, ho, hp, _⟩ := live_graceful h closed ready
+    exact ⟨o, ho, hp⟩
+  | Feedback i =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_feedback h closed i ready
     exact ⟨o, ho, hp⟩
   | Frame w f d =>
     obtain ⟨v, x, rp, hf, rfl⟩ := he

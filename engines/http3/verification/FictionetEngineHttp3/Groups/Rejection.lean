@@ -103,6 +103,7 @@ inductive Transition where
 | OriginInvalid : Transition
 | Fallback : Transition
 | Drain : Std.Usize → Std.Usize → Transition
+| Feedback : Std.Usize → Std.U64 → Std.U64 → Transition
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Transition}::clone]:
     Source: 'engines/http3/src/lib.rs'
