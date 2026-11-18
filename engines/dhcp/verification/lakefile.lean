@@ -167,6 +167,9 @@ DHCPRELEASE. -/
 counters grow with the number of actions. -/
 @[default_target] lean_lib DhcpClientCounters
 
+/-- The receive obligations over `Received::new`. -/
+@[default_target] lean_lib DhcpClientAdapter
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
