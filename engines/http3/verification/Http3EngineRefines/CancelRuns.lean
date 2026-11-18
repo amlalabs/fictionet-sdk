@@ -132,7 +132,8 @@ theorem server_open_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.C
     ∃ s1, Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
         .Drain 2#u64 0#u64, .PeerOpen 0#u64] s1 ∧ Rel c s1 (serverOpened c n) ∧
       Http3Engine.Run c (Http3Engine.initial c n)
-        [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 3, .drain 2 0, .peerOpen 0] (serverOpened c n) := by
+        [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 3, .drain 2 0, .peerOpen 0] (serverOpened c n) ∧
+      100 ≤ c.maxBidirectional := by
   obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted remembered
   rw [started] at ho
   simp only [ok.injEq] at ho
@@ -155,7 +156,8 @@ theorem server_open_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.C
   have uno : ∀ a', Http3Engine.Step c (controlSent c n 3) (.peerOpen 0) a' → a' = serverOpened c n := by
     rw [← server_request_eq n server]; exact peer_unique q4 (by rw [server_request_eq n server]; exact qo)
   obtain ⟨so, hso, relo⟩ := take rel4 (ev := .PeerOpen 0#u64) rfl sto uno (fun _ => quiet_bounded qo _)
-  exact ⟨so, takes_append t4 (.cons _ _ _ _ _ hso (.nil _)), relo, run_append run4 (.cons _ _ _ _ _ sto (.nil _))⟩
+  exact ⟨so, takes_append t4 (.cons _ _ _ _ _ hso (.nil _)), relo, run_append run4 (.cons _ _ _ _ _ sto (.nil _)),
+    (scalar.2.2.1 server).1⟩
 
 /-- The server stops reading request `0`, then rejects it. Every event is
 taken by `handle`; each engine state is related to the named spec state; and
@@ -175,7 +177,7 @@ theorem cancel_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
       Http3Engine.Run c (Http3Engine.initial c n)
         [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 3, .drain 2 0, .peerOpen 0, .stopReading 0,
           .cancelRequest 0 .requestRejected] (requestRejected c n (decide (Http3Engine.DecoderRequired c))) := by
-  obtain ⟨so, t5, relo, run5⟩ := server_open_run hc n setup attempted accepted remembered server s started
+  obtain ⟨so, t5, relo, run5, _⟩ := server_open_run hc n setup attempted accepted remembered server s started
   have qo : Quiet (serverOpened c n) := quiet_put (quiet_sent c n 3) 0 requestRow
   -- the server stops reading it
   have hs0 : (serverOpened c n).streams (0#u64).val = some (row engineRequestRow) := by

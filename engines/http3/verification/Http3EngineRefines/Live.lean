@@ -95,7 +95,10 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | RetireStream w => subst he; exact live_retire h closed w ready
   | Opened r w => subst he; exact live_opened h closed r w ready
   | OpenFailed r k => subst he; exact live_open_failed h closed r k ready
-  | PeerOpen w => subst he; exact live_peer_open h closed w ready
+  | PeerOpen w =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_peer_open h closed w ready
+    exact ⟨o, ho, hp⟩
   | Prefix w kd stop => subst he; exact live_prefix h closed w kd stop ready
   | UnknownData w n =>
     obtain ⟨bytes, hlen, he⟩ := he

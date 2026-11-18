@@ -697,7 +697,8 @@ theorem peer_rejected_commit (h : Core c s a) (w : U64) (server : c.role = .serv
 
 theorem live_peer_open (h : Rel c s a) (closed : a.closed = false) (w : U64)
     (ready : Http3Engine.InputReady c a (.peerOpen w.val)) :
-    ∃ o, Http3.prepare_live s (.PeerOpen w) = ok o ∧ Prepared c s a (.peerOpen w.val) o := by
+    ∃ o, Http3.prepare_live s (.PeerOpen w) = ok o ∧ Prepared c s a (.peerOpen w.val) o ∧
+      ∀ p, o = some p → PreparedTo c s a (.peerOpen w.val) p (Http3Engine.peerOpen c a w.val) := by
   obtain ⟨p, hp, hpv⟩ := peer_parity_spec h.toCore
   obtain ⟨m4, hm4, hm4v⟩ := u64_rem4 w
   obtain ⟨m2, hm2, hm2v⟩ := u64_rem2 w
@@ -739,8 +740,8 @@ theorem live_peer_open (h : Rel c s a) (closed : a.closed = false) (w : U64)
         simp only [hfirst, ↓reduceIte, h1v]
         rfl
       rw [e] at cstep
-      obtain ⟨q, hq, hpre⟩ := error_prepared h closed ready .StreamCreation cstep
-      exact ⟨some q, by simp [h1, hq], hpre⟩
+      obtain ⟨q, hq, hpre⟩ := error_to h closed ready .StreamCreation cstep
+      exact ⟨some q, by simp [h1, hq], hpre.prepared, fun q' hq' => by cases hq'; rw [e]; exact hpre⟩
     · have h1v : w.val % 4 ≠ 1 := by intro e; apply h1; rw [u64_eq, hm4v, e]; rfl
       have server : w.val % 4 < 2 → c.role = .server := by
         intro hd
@@ -787,9 +788,10 @@ theorem live_peer_open (h : Rel c s a) (closed : a.closed = false) (w : U64)
           { s.charge with mandatory := i3, upper := i4 } (by rw [hch1])
           (by rw [hch1, hi3v, hi2v]; cases ab <;> simp [engineRequestRow])
           (by rw [hch1, hi4v]; simp [engineRequestRow])
-        refine ⟨_, by simp only [hi2, hi3, hi4, bind_ok], some_of h closed ready cstep
+        have pt := some_to h closed ready cstep
           (Or.inl (by rw [(rejected_parts _ _ _ _).2.2.2.2]; simpa [a1, Http3Engine.putStream] using closed))
-          chg fun b => peer_rejected_commit h.toCore w srv hpeer habs credit hd b⟩
+          chg fun b => peer_rejected_commit h.toCore w srv hpeer habs credit hd b
+        exact ⟨_, by simp only [hi2, hi3, hi4, bind_ok], pt.prepared, fun q hq => by cases hq; rw [e]; exact pt⟩
       · have hxb : (decide (m4 < 2#u64) && decide (∃ n, a.sentGoaway = some n ∧ n ≤ w.val)) = false := by
           rw [Bool.eq_false_iff]; intro e'
           simp only [Bool.and_eq_true, decide_eq_true_eq] at e'
@@ -808,10 +810,12 @@ theorem live_peer_open (h : Rel c s a) (closed : a.closed = false) (w : U64)
         rw [e] at cstep
         obtain ⟨s', hs', hc, hch, hr⟩ := peer_row_core h.toCore w hpeer habs credit server
         have hb : decide (m4 < 2#u64) = decide (w.val % 4 < 2) := by simp [hlt2]
-        refine ⟨some (.PeerRow w (decide (m4 < 2#u64)), s.charge), rfl, ?_⟩
-        rw [hb]
-        exact some_of h closed ready cstep (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
+        have pt := some_to (t := .PeerRow w (decide (w.val % 4 < 2))) (ch := s.charge) h closed ready cstep
+          (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
           fun _ => ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩
+        refine ⟨some (.PeerRow w (decide (m4 < 2#u64)), s.charge), rfl, ?_, fun q hq => ?_⟩
+        · rw [hb]; exact pt.prepared
+        · cases hq; rw [hb, e]; exact pt
   · have hcond : (decide (w ≤ fictionet_engine_http3.VARINT_MAX) && decide (m2 = p) &&
         decide (a.streams w.val = none) &&
         decide (Http3Engine.peerRowCount c a (decide (m4 < 2#u64)) <
@@ -820,7 +824,7 @@ theorem live_peer_open (h : Rel c s a) (closed : a.closed = false) (w : U64)
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       exact ⟨(varint_le w).mp hc.1.1.1, hpar.mp hc.1.1.2, hc.1.2, hcredit.mp hc.2⟩
     rw [hcond]
-    refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp)⟩
+    refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp), fun _ e => by cases e⟩
     cases hc with
     | peerOpen _ provider fresh credit => exact hgo ⟨provider.1, provider.2, fresh.1, credit⟩
 
