@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_total_blocks_loop
-public import FictionetCodec.Groups.checksum_le_word_at
+public import FictionetCodec.Groups.checksum_le_pair
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

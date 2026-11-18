@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_fold_to_16
 public import FictionetCodec.Groups.checksum_swapped
+public import FictionetCodec.Groups.checksum_total_blocks_loop
 public import FictionetCodec.Groups.checksum_add_wide
+public import FictionetCodec.Groups.checksum_le_pair
 public import FictionetCodec.Groups.checksum_SHORT_BYTES
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,11 +24,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_codec
-/-- [fictionet_codec::checksum::internet]:
-    Source: 'codec/src/checksum.rs'
-    Visibility: public -/
-def checksum.internet (bytes : Slice Std.U8) : Result Std.U16 := do
-  let total ← checksum.total_le bytes
+/-- [fictionet_codec::checksum::complement]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.complement
+  (bytes : Slice Std.U8) (total : Std.U64) : Result Std.U16 := do
   let i := Slice.len bytes
   let i1 := Slice.len bytes
   let i2 ← i1 % 2#usize
@@ -44,5 +45,21 @@ def checksum.internet (bytes : Slice Std.U8) : Result Std.U16 := do
   let i4 ← checksum.fold_to_16 total1
   let i5 ← checksum.swapped i4
   ok (~~~ i5)
+
+/-- [fictionet_codec::checksum::internet_long]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.internet_long (bytes : Slice Std.U8) : Result Std.U16 := do
+  let i ← checksum.total_blocks bytes
+  checksum.complement bytes i
+
+/-- [fictionet_codec::checksum::internet]:
+    Source: 'codec/src/checksum.rs'
+    Visibility: public -/
+def checksum.internet (bytes : Slice Std.U8) : Result Std.U16 := do
+  let i := Slice.len bytes
+  if i < checksum.SHORT_BYTES
+  then let i1 ← checksum.sum_short bytes
+       checksum.complement bytes i1
+  else checksum.internet_long bytes
 
 end fictionet_codec
