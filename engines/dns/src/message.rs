@@ -101,6 +101,40 @@ impl<B: Octets, const R: usize> Message<B, R> {
         octet(bytes, 3) & 15
     }
 
+    /// The TTL field of the first OPT row among the additional rows, if
+    /// there is one (RFC 6891 section 6.1.1: OPT is TYPE 41 and belongs to
+    /// the additional section).
+    fn opt_ttl(&self) -> Option<u32> {
+        let mut at = self.answers as usize + self.authorities as usize;
+        let end = at + self.additionals as usize;
+        while at < end {
+            if at < R {
+                let row = self.records[at];
+                if row.kind == 41 {
+                    return Some(row.ttl);
+                }
+            }
+            at += 1;
+        }
+        None
+    }
+
+    /// The message carries OPT (RFC 6891 section 6.1.1).
+    pub fn has_opt(&self) -> bool {
+        self.opt_ttl().is_some()
+    }
+
+    /// RFC 6891 section 6.1.3: the 12-bit RCODE, the high octet of OPT's
+    /// TTL above the header's four bits; without OPT, the header's four
+    /// bits.
+    pub fn full_rcode(&self) -> u16 {
+        let low = self.rcode() as u16;
+        match self.opt_ttl() {
+            Some(ttl) => ((ttl >> 24) as u16) * 16 + low,
+            None => low,
+        }
+    }
+
     /// The name at `at` is `name` without regard to ASCII case (RFC 1035
     /// sections 2.3.3 and 4.1.4). A pointer goes to an earlier name field
     /// (the decoder's table holds only prior occurrences), so the walk

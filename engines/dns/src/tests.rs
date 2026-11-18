@@ -847,3 +847,38 @@ fn a_received_name_matches_through_pointers_and_without_case() {
     assert!(!held.name_is(25, &name(&[b"web", b"example"])));
     assert!(!held.name_is(12, &name(&[b"www"])));
 }
+
+#[test]
+fn the_extended_rcode_comes_from_the_opt_row_only() {
+    // RFC 6891 6.1.3: the 12-bit RCODE is OPT's TTL high octet above the
+    // header's four bits. The scan looks only at the additional rows.
+    let low = 4u8;
+    let high = 1u32;
+    let mut octets = std::vec![0u8; 12];
+    octets[3] = low;
+    let opt = message::Record {
+        kind: 41,
+        ttl: high << 24,
+        ..message::Record::ZERO
+    };
+    let plain = message::Record {
+        kind: 1,
+        ttl: 0x0700_0000,
+        ..message::Record::ZERO
+    };
+    let held = |records: [message::Record; 2], answers: u16, additionals: u16| message::Message {
+        octets: Received(octets.clone()),
+        question_at: 12,
+        records,
+        answers,
+        authorities: 0,
+        additionals,
+    };
+    let with_opt = held([plain, opt], 1, 1);
+    assert!(with_opt.has_opt());
+    assert_eq!(with_opt.full_rcode(), (high as u16) * 16 + low as u16);
+    // The same OPT row counted as an answer is not OPT.
+    let opt_as_answer = held([opt, plain], 1, 1);
+    assert!(!opt_as_answer.has_opt());
+    assert_eq!(opt_as_answer.full_rcode(), low as u16);
+}
