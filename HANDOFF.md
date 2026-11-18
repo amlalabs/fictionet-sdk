@@ -2,6 +2,8 @@
 
 ## Done
 
+- The continuation merged main at `e186a5e884` in `d9002ea1d6` and the TLS spec at `f0b30e3162` in `a5f47b1e70`.
+- TLS control now shares the live ticket session and FIFO with the transport. It retains the first ClientHello as owned octets, checks the role-specific Finished flag for outgoing compatibility CCS, and preserves a refused record owner across the client's 0.5-RTT window. The read-closed and erased cases discard the record without parsing.
 - Fast-forwarded `rebuild/engine-tls` to main `46552cffa1`. Merged TLS history `dd43e28e6e` in `ba4ad33472`, `8bf53422c4` in `ab8a13d87d`, `38c3ccde71` in `f5480d7fe2`, `971748a8bb` in `9fd59aa465`, and `ce08484815` in `a9133b783b`.
 - Started the Rust crate in `engines/tls-engine` so its Aeneas output and Lake manifest can be built without touching the concurrently edited spec package in `engines/tls/verification`.
 - Ported the spike's nonce and in-place record protection, added the raw record envelope decoder and generalized the AEAD expansion and sequence budget. Handshake framing exposes direct or assembled bytes for validation prior to transcript updates.
@@ -22,6 +24,10 @@
 | `TlsRust.TransportProofs.transport_failure_step` | Every related state takes transport failure and gives a related result of `TlsEngine.Transition`. An authenticated read end suppresses truncation. Repeated failure preserves the remaining queue. |
 | `TlsRust.TransportProofs.drain_step` | Every related state takes a drain with the same optional head and related tail. |
 | `TlsRust.TransportProofs.holds_agrees` | The translated output port holds an effect exactly when the spec output queue is nonempty. |
+| `TlsRust.Control.output_room` | For any machine-representable append count, the translated output-room query is true exactly if the spec queue plus that count fits. |
+| `TlsRust.Control.ccs_wire` | The translated constant is the protocol codec's serialization of a plaintext compatibility CCS record. |
+| `TlsRust.Control.change_cipher_spec_step` | Taken appends the compatibility CCS wire event and preserves the whole related live state. Refusal means no enabled spec transition and leaves the exact Rust state unchanged. |
+| `TlsRust.Control.admit_record` | A closed read half or erased connection takes the unchanged ignored-record step. A client waiting to send its own Finished returns the same owner with no enabled record transition. Remaining records enter the processor with the original owner. |
 | `TlsRust.Sequence.write_available_agrees` | The translated write check accepts exactly within the spec's protected-record sequence budget, reserving the last permitted record for control. |
 | `TlsRust.Sequence.advance_agrees` | An unexhausted direction increments the mathematical sequence, including from the last `u64` nonce to exhaustion, and preserves the installed cipher, IV and limits. |
 | `TlsRust.Sequence.seal_limit_refuses` | Outside that write budget, `seal` reports `SequenceLimit` and returns the exact original traffic state and buffer. |
@@ -32,11 +38,13 @@
 
 The two terminal methods and drain are total on the stated relation. `ReadRep` delegates the running connection fields to a live-state relation, and fixes the full post-erasure state. A concrete full-state relation for a running client or server is open.
 
+`TlsRust.Control.initial_ccs_refusal_witness` runs the translated progress, ticket and transport constructors and observes a CCS refusal. `TlsRust.Control.ccs_witness` stages the supported spec fixture's actual encoded ClientHello in the Rust connection, executes the translated CCS step and drain through their theorems, and decodes the emitted wire bytes with the translated record decoder. The send of the first ClientHello has yet to be connected to this fixture.
+
 Witnesses `TlsRust.application_witness` and `TlsRust.overflow_witness` execute the translated raw decoder on a one-byte record and an oversized header. `TlsRust.TransportProofs.truncation_witness` uses the translated constructor, transport-end method and FIFO pop at the spec's supported client fixture and observes `TruncatedEnd`. `TlsRust.Sequence.last_nonce_witness` checks application refusal, control availability and exhaustion at the last nonce. `TlsRust.TicketProofs.deadline_witness` computes the first invalid millisecond of a concrete ticket. Complete translated client and server handshake runs remain open.
 
 ## Open, in order
 
-1. Connect full endpoint state, transport and input dispatch. Implement and prove `Record`, `Application`, `EarlyApplication`, `Close`, `Cancel`, `ChangeCipherSpec`, `InternalFailure`, `Exporter` and `EarlyExporter`.
+1. Connect full endpoint state, transport and input dispatch. Implement the admitted `Record` path and prove it with the existing admission lemma. Implement and prove `Application`, `EarlyApplication`, `Close`, `Cancel`, `InternalFailure`, `Exporter` and `EarlyExporter`. The CCS entry point and two-sided local proof are in place.
 2. Implement and prove `Send`, `SendFlight`, `AbortNegotiation` and `PrepareShare`. Prove `Tick` on live states by relating the stable ticket slots, expiry heap and logical order to the spec's filter. Supply the concrete live-state relation and checked crypto and codec contracts.
 3. Prove full Starts, Holds, Room, Wake and the machine-level theorem. Exercise it with translated client and server runs.
 4. Benchmark the resulting endpoint with populated tables and real handshake and record paths.
@@ -57,6 +65,8 @@ Release build on AMD Ryzen 9 9900X, one pinned CPU. Two `perf stat` runs at 300,
 | Expire and replace one of 32 live tickets | 1,020 | 52.10 | 0 |
 
 `Traffic` is 48 bytes with the no-op cipher and 896 bytes with AES-128-GCM. `Reassembly<Vec<u8>>` is 40 bytes plus its scratch backing. The 32-slot ticket cache with 64-byte values is 3,120 bytes including the heap and order array. The replacement workload advances the clock by one millisecond each time and has a full cache after each replacement. Raw logs are in `../engine-tls-bench.log` and `../engine-tls-ticket-bench.log`.
+
+The continuation's CCS benchmark kept 15 of 16 effect slots occupied, appending one compatibility record and draining one effect per iteration. The release build measured 59 instructions, 2.29 ns and 0 allocations per pair. The driver measured 5 instructions and 0.32 ns. The control endpoint measured 560 bytes with four ticket slots and unit protocol state. Pinned CPU 5, 3 and 6 million iterations. Raw measurements are in `../engine-tls-control-bench.log`.
 
 ## Spec integration findings
 
