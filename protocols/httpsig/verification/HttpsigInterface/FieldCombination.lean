@@ -215,11 +215,10 @@ theorem write_plain_field_refines (identifier key : Slice U8) (flags : U8)
     header or trailer occurrences, in order. -/
 theorem request_plain_field_value_writes (input : Slice U8) (component : signature.Component)
     (context : signature.Context) (request : signature.Request)
-    (message : context.message = .Request request)
+    (target : RequestComponentTarget context component.flags request)
     (identifier key : Slice U8)
     (readId : signature.span input component.name = .ok identifier)
     (readArgument : signature.span input component.argument = .ok key)
-    (noRelated : component.flags &&& signature.REQ = 0#u8)
     (classified : signature.derived identifier = .ok .Field)
     (selected : Slice signature.Field)
     (read : signature.value.selected_fields context.fields
@@ -236,8 +235,8 @@ theorem request_plain_field_value_writes (input : Slice U8) (component : signatu
     write_plain_field_refines identifier key component.flags request.fields context selected read
       plain noBinary values present model scratch out room
   exact ⟨written, scratch, (fun s => s), encoded, by
-    simp [signature.value.write_component, readId, readArgument, message, lift, noRelated,
-      signature.value.write_request, classified, finish], count, layout, supplied⟩
+    rw [component_writes_from_request input component context request target identifier key readId readArgument scratch out]
+    simp [signature.value.write_request, classified, finish], count, layout, supplied⟩
 
 
 end HttpsigInterface
