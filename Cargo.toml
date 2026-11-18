@@ -15,6 +15,7 @@ members = [
     "engines/ssh",
     "engines/tcp-shape",
     "engines/tls-shape",
+    "engines/quic-shape",
 ]
 resolver = "3"
 
