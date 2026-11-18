@@ -35,13 +35,11 @@ theorem fits0 : Fits 2#usize 1#usize 128#usize 257#usize 257#usize c0 creditConf
   ⟨config_agrees, config_accepts⟩
 
 theorem lookupReq_fits : InputFits (1#usize).val {} (.lookup lookupReq) := by
-  refine ⟨by decide, by decide, by decide, ?_, Or.inl ?_⟩
-  · intro e he
-    simp only [DnsEngine.Satisfiable.lookupReq, List.mem_singleton] at he
-    subst he
-    left; decide
-  · unfold Dns.Name.Valid Dns.Label.Valid
-    decide
+  refine ⟨by decide, by decide, by decide, ?_⟩
+  intro e he
+  simp only [DnsEngine.Satisfiable.lookupReq, List.mem_singleton] at he
+  subst he
+  left; decide
 
 /-- One step of the closing engine from a run state: the next state is in
 `Runs`, related, reachable, and the step is a spec transition. -/
