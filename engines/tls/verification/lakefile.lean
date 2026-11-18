@@ -73,3 +73,9 @@ package tlsSpec where
 
 -- Spec done check 1: the transcripts are bounded by handshake rank.
 @[default_target] lean_lib TlsTranscript
+
+-- RFC 8446 section 3: the presentation-language grammars are prefix-free.
+@[default_target] lean_lib TlsGrammarPrefix
+
+-- Spec done check 2: the engine's first ClientHello meets Tls.ClientHelloOk.
+@[default_target] lean_lib TlsClientHello

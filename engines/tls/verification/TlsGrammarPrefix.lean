@@ -1,0 +1,209 @@
+import TlsProtoSpec
+
+/-! # The TLS presentation-language grammars are prefix-free
+
+RFC 8446 section 3 builds every structure from fixed-width numbers,
+length-prefixed vectors and concatenation. Such encodings are prefix-free:
+no valid encoding is a proper prefix of another valid encoding of the same
+type. `Grammar.PrefixFree` states this, and `Grammar.PrefixFree.unique`
+draws the consequence that a byte string parses to at most one value.
+
+The extension grammars a ClientHello, ServerHello and EncryptedExtensions
+carry are proved prefix-free here, so a decoder's value for an extension
+is the protocol's only value for it.
+-/
+
+namespace Tls
+
+/-- No valid encoding is a prefix of a different valid encoding, and the
+rest after a valid encoding is determined. -/
+def Grammar.PrefixFree {α : Type} (g : Grammar α) : Prop :=
+  ∀ x y s t, g.syn x → g.syn y → g.enc x ++ s = g.enc y ++ t → x = y ∧ s = t
+
+/-- A prefix-free grammar parses a byte string to at most one value. -/
+theorem Grammar.PrefixFree.unique {α : Type} {g : Grammar α} (pf : g.PrefixFree)
+    {b : Bytes} {x y : α} (hx : g.Parses b x) (hy : g.Parses b y) : x = y :=
+  (pf x y [] [] hx.1 hy.1 (by rw [List.append_nil, List.append_nil, hx.2, hy.2])).1
+
+/-! ## Numbers -/
+
+theorem length_be (w n : Nat) : (be w n).length = w := by simp [be]
+
+theorem be_digits {w n m : Nat} (h : be w n = be w m) :
+    ∀ i < w, n / 256 ^ i % 256 = m / 256 ^ i % 256 := by
+  intro i hi
+  have h' := congrArg List.reverse h
+  simp only [be, List.map_reverse, List.reverse_reverse] at h'
+  have h'' := congrArg (fun l => l[i]?) h'
+  simp only [List.getElem?_map, List.getElem?_range hi, Option.map_some, Option.some.injEq] at h''
+  have h3 := congrArg UInt8.toNat h''
+  simpa [UInt8.toNat_ofNat, Nat.mod_mod] using h3
+
+theorem mod_of_digits {w n m : Nat} (h : ∀ i < w, n / 256 ^ i % 256 = m / 256 ^ i % 256) :
+    n % 256 ^ w = m % 256 ^ w := by
+  induction w with
+  | zero => simp [Nat.mod_one]
+  | succ w ih =>
+    rw [Nat.pow_succ, Nat.mod_mul, Nat.mod_mul, ih (fun i hi => h i (by omega)), h w (by omega)]
+
+theorem be_inj {w n m : Nat} (hn : n < 256 ^ w) (hm : m < 256 ^ w) (h : be w n = be w m) :
+    n = m := by
+  have := mod_of_digits (be_digits h)
+  rwa [Nat.mod_eq_of_lt hn, Nat.mod_eq_of_lt hm] at this
+
+theorem u8_prefix {x y : UInt8} {s t : Bytes} (h : u8 x ++ s = u8 y ++ t) : x = y ∧ s = t := by
+  simpa [u8] using h
+
+theorem u16_prefix {x y : UInt16} {s t : Bytes} (h : u16 x ++ s = u16 y ++ t) :
+    x = y ∧ s = t := by
+  obtain ⟨hl, hr⟩ := List.append_inj h (by simp [u16, length_be])
+  refine ⟨?_, hr⟩
+  have hx := x.toNat_lt
+  have hy := y.toNat_lt
+  exact UInt16.toNat_inj.mp (be_inj (w := 2) (by simpa using hx) (by simpa using hy) hl)
+
+theorem u32_prefix {x y : UInt32} {s t : Bytes} (h : u32 x ++ s = u32 y ++ t) :
+    x = y ∧ s = t := by
+  obtain ⟨hl, hr⟩ := List.append_inj h (by simp [u32, length_be])
+  refine ⟨?_, hr⟩
+  have hx := x.toNat_lt
+  have hy := y.toNat_lt
+  exact UInt32.toNat_inj.mp (be_inj (w := 4) (by simpa using hx) (by simpa using hy) hl)
+
+/-! ## Vectors -/
+
+/-- The length field has room for the ceiling (RFC 8446 section 3.4). -/
+abbrev Bound.Fits (r : Bound) : Prop := r.ceiling < 256 ^ lenWidth r.ceiling
+
+theorem vec_prefix {r : Bound} (cap : r.Fits) {a b s t : Bytes}
+    (ha : r.Holds a) (hb : r.Holds b) (h : vec r a ++ s = vec r b ++ t) : a = b ∧ s = t := by
+  simp only [vec, List.append_assoc] at h
+  obtain ⟨hl, rest⟩ := List.append_inj h (by simp [length_be])
+  have len : a.length = b.length :=
+    be_inj (by have := ha.2; unfold Bound.Fits at cap; omega)
+      (by have := hb.2; unfold Bound.Fits at cap; omega) hl
+  exact List.append_inj rest len
+
+theorem flatMap_inj {α : Type} {g : Grammar α} (pf : g.PrefixFree)
+    (ne : ∀ x, g.syn x → g.enc x ≠ []) :
+    ∀ {xs ys : List α}, (∀ x ∈ xs, g.syn x) → (∀ y ∈ ys, g.syn y) →
+      xs.flatMap g.enc = ys.flatMap g.enc → xs = ys
+  | [], [], _, _, _ => rfl
+  | [], y :: _, _, hy, h => by
+    simp only [List.flatMap_nil, List.flatMap_cons] at h
+    exact absurd (List.append_eq_nil_iff.mp h.symm).1 (ne y (hy y (by simp)))
+  | x :: _, [], hx, _, h => by
+    simp only [List.flatMap_nil, List.flatMap_cons] at h
+    exact absurd (List.append_eq_nil_iff.mp h).1 (ne x (hx x (by simp)))
+  | x :: xs, y :: ys, hx, hy, h => by
+    simp only [List.flatMap_cons] at h
+    obtain ⟨hxy, rest⟩ := pf x y _ _ (hx x (by simp)) (hy y (by simp)) h
+    rw [hxy, flatMap_inj pf ne (fun z hz => hx z (by simp [hz]))
+      (fun z hz => hy z (by simp [hz])) rest]
+
+theorem listVec_prefixFree {α : Type} {r : Bound} {g : Grammar α} (cap : r.Fits)
+    (pf : g.PrefixFree) (ne : ∀ x, g.syn x → g.enc x ≠ []) : (listVec r g).PrefixFree := by
+  intro xs ys s t hx hy h
+  obtain ⟨body, rest⟩ := vec_prefix cap hx.2 hy.2 h
+  exact ⟨flatMap_inj pf ne hx.1 hy.1 body, rest⟩
+
+theorem opaqueVec_prefixFree {r : Bound} (cap : r.Fits) : (opaqueVec r).PrefixFree :=
+  fun _ _ _ _ hx hy h => vec_prefix cap hx hy h
+
+theorem u8Vec_prefixFree {r : Bound} (cap : r.Fits) : (u8Vec r).PrefixFree :=
+  fun _ _ _ _ hx hy h => vec_prefix cap hx hy h
+
+theorem u16G_prefixFree : u16G.PrefixFree := fun _ _ _ _ _ _ h => u16_prefix h
+
+theorem u16Vec_prefixFree {r : Bound} (cap : r.Fits) : (u16Vec r).PrefixFree := by
+  intro xs ys s t hx hy h
+  obtain ⟨body, rest⟩ := vec_prefix cap hx hy h
+  refine ⟨flatMap_inj (g := u16G) u16G_prefixFree
+    (fun x _ h => by simp [u16G, u16, be] at h) (fun _ _ => trivial) (fun _ _ => trivial) body, rest⟩
+
+theorem opaqueVec_ne {r : Bound} (cap : 0 < lenWidth r.ceiling) (x : Bytes) :
+    (opaqueVec r).enc x ≠ [] := by
+  simp only [opaqueVec, vec]
+  intro h
+  have := congrArg List.length (List.append_eq_nil_iff.mp h).1
+  simp [length_be] at this
+  omega
+
+/-! ## Structures -/
+
+theorem keyShareEntryG_prefixFree : keyShareEntryG.PrefixFree := by
+  intro x y s t hx hy h
+  simp only [keyShareEntryG, List.append_assoc] at h
+  obtain ⟨hg, rest⟩ := u16_prefix h
+  obtain ⟨hk, st⟩ := vec_prefix (by decide) hx hy rest
+  cases x; cases y
+  simp_all
+
+theorem pskIdentityG_prefixFree : pskIdentityG.PrefixFree := by
+  intro x y s t hx hy h
+  simp only [pskIdentityG, List.append_assoc] at h
+  obtain ⟨hi, rest⟩ := vec_prefix (by decide) hx hy h
+  obtain ⟨ha, st⟩ := u32_prefix rest
+  cases x; cases y
+  simp_all
+
+theorem serverNameG_prefixFree : serverNameG.PrefixFree := by
+  intro x y s t hx hy h
+  simp only [serverNameG, List.append_assoc] at h
+  obtain ⟨ht, rest⟩ := u8_prefix h
+  obtain ⟨hn, st⟩ := vec_prefix (by decide) hx.1 hy.1 rest
+  cases x; cases y
+  simp_all
+
+theorem identitiesG_prefixFree : identitiesG.PrefixFree :=
+  listVec_prefixFree (by decide) pskIdentityG_prefixFree
+    (fun x _ h => by simp [pskIdentityG, u32, be] at h)
+
+theorem bindersG_prefixFree : bindersG.PrefixFree :=
+  listVec_prefixFree (by decide) (opaqueVec_prefixFree (by decide))
+    (fun x _ => opaqueVec_ne (by decide) x)
+
+theorem offeredPsksG_prefixFree : offeredPsksG.PrefixFree := by
+  intro x y s t hx hy h
+  simp only [offeredPsksG, List.append_assoc] at h
+  obtain ⟨hi, rest⟩ := identitiesG_prefixFree _ _ _ _ hx.1 hy.1 h
+  obtain ⟨hb, st⟩ := bindersG_prefixFree _ _ _ _ hx.2 hy.2 rest
+  cases x; cases y
+  simp_all
+
+/-! ## The extension grammars -/
+
+theorem supportedVersionsCH_prefixFree : supportedVersionsCH.PrefixFree :=
+  u16Vec_prefixFree (by decide)
+
+theorem signatureSchemeListG_prefixFree : signatureSchemeListG.PrefixFree :=
+  u16Vec_prefixFree (by decide)
+
+theorem namedGroupListG_prefixFree : namedGroupListG.PrefixFree :=
+  u16Vec_prefixFree (by decide)
+
+theorem keyShareCH_prefixFree : keyShareCH.PrefixFree :=
+  listVec_prefixFree (by decide) keyShareEntryG_prefixFree
+    (fun x _ h => by simp [keyShareEntryG, u16, be] at h)
+
+theorem pskModesG_prefixFree : pskModesG.PrefixFree := u8Vec_prefixFree (by decide)
+
+theorem certificateTypesG_prefixFree : certificateTypesG.PrefixFree := u8Vec_prefixFree (by decide)
+
+theorem serverNameListG_prefixFree : serverNameListG.PrefixFree :=
+  listVec_prefixFree (by decide) serverNameG_prefixFree
+    (fun x _ h => by simp [serverNameG, u8] at h)
+
+theorem protocolNameListG_prefixFree : protocolNameListG.PrefixFree :=
+  listVec_prefixFree (by decide) (opaqueVec_prefixFree (by decide))
+    (fun x _ => opaqueVec_ne (by decide) x)
+
+theorem keyShareSH_prefixFree : keyShareSH.PrefixFree := keyShareEntryG_prefixFree
+
+theorem supportedVersionsSH_prefixFree : supportedVersionsSH.PrefixFree := u16G_prefixFree
+
+theorem preSharedKeySH_prefixFree : preSharedKeySH.PrefixFree := u16G_prefixFree
+
+theorem keyShareHRR_prefixFree : keyShareHRR.PrefixFree := u16G_prefixFree
+
+end Tls
