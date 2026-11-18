@@ -5,4 +5,6 @@ import TcpEngineRefines.Serial
 import TcpEngineRefines.Acks
 import TcpEngineRefines.Lift
 import TcpEngineRefines.Bits
+import TcpEngineRefines.Popcount
+import TcpEngineRefines.Runs
 import TcpEngineRefines.Examples
