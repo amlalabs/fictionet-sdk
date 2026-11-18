@@ -27,6 +27,7 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineStarts
 @[default_target] lean_lib Http2EngineRun
 @[default_target] lean_lib Http2EngineDrains
+@[default_target] lean_lib Http2EngineFail
 @[default_target] lean_lib Http2Capacity where
   roots := #[`Http2EngineSpec.Capacity]
 @[default_target] lean_lib Http2Reading where
