@@ -114,7 +114,7 @@ theorem request_rejected_bounded {c : Http3Engine.Config} (n : Http3Engine.Negot
   have up : ([Http3Engine.Upper.cancelled 0 .requestRejected true].map Output.upper).sum = 1 := rfl
   have fl := floor.1
   have fu := floor.2.1
-  have fi := floor.2.2
+  have fi := floor.2.2.1
   unfold Output.startupCharge at fl
   unfold Output.receiveCharge at fu
   unfold Output.receiveItems at fi
@@ -274,7 +274,7 @@ theorem example_table_server_new : ∃ s : Engine 110#usize 27#usize 16#usize,
     refine ⟨?_, ?_, ?_, ?_⟩
     · simp [ScalarValid, tableServerConfig, serverConfig, Http3Engine.Examples.config]
     · exact ⟨by decide, by decide, by decide, by decide⟩
-    · refine ⟨?_, ?_, ?_⟩
+    · refine ⟨?_, ?_, ?_, by decide, by decide⟩
       · simp [Output.startupCharge, capacity, exampleTableServerConfig, exampleServerConfig, tableServerConfig]
       · simp only [Output.receiveCharge, capacity, exampleTableServerConfig, exampleServerConfig]
         decide

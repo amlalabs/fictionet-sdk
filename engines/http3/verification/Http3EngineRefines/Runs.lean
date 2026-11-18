@@ -759,8 +759,8 @@ theorem server_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
 /-! ## Concrete engines -/
 
 /-- The client run on the example client engine of `Witness`. -/
-theorem example_client_run : ∃ (s s' : Engine 1030#usize 11#usize 16#usize),
-    Http3.new 1030#usize 11#usize 16#usize exampleConfig noSetup = ok (some s) ∧
+theorem example_client_run : ∃ (s s' : Engine 1030#usize 12#usize 16#usize),
+    Http3.new 1030#usize 12#usize 16#usize exampleConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
       .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s' ∧
     Rel Http3Engine.Examples.config s' (clientTyped Http3Engine.Examples.config Http3Engine.Examples.negotiated) ∧
@@ -825,7 +825,7 @@ theorem example_server_new : ∃ s : Engine 110#usize 27#usize 16#usize,
     refine ⟨?_, ?_, ?_, ?_⟩
     · simp [ScalarValid, serverConfig, Http3Engine.Examples.config]
     · exact ⟨by decide, by decide, by decide, by decide⟩
-    · refine ⟨?_, ?_, ?_⟩
+    · refine ⟨?_, ?_, ?_, by decide, by decide⟩
       · simp [Output.startupCharge, capacity, exampleServerConfig, serverConfig, Http3Engine.Examples.config]
       · simp only [Output.receiveCharge, capacity, exampleServerConfig]
         decide

@@ -1456,7 +1456,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// The types hold every row and queued item the configuration admits,
     /// and the capacity meets the spec's floor (`Output.Floor`): the
     /// startup duties with one decoder instruction, and one advertised
-    /// field delivery with a tunnel notice, in charge and in items. The
+    /// field delivery with a tunnel notice, in charge and in items, and one
+    /// request open in application charge and application items. The
     /// command queue holds the application items and the mandatory
     /// commands, each of which charges at least one; the notification
     /// queue holds the notification items. The counts stay below 2^62 so
@@ -1478,7 +1479,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
         let floor = (config.settings_count + 9 <= capacity.mandatory)
             & (config.field_max + 2 <= capacity.upper)
-            & (2 <= capacity.upper_items);
+            & (2 <= capacity.upper_items)
+            & (1 <= capacity.lower)
+            & (1 <= capacity.lower_items);
         let rows =
             config.max_bidirectional + config.max_unidirectional + config.maximum_local_streams + 3;
         let held = (capacity.lower_items + capacity.mandatory <= LOWER as u64)

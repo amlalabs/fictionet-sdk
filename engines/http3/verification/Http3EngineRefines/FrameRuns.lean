@@ -166,7 +166,7 @@ theorem client_goaway_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiat
     simp [clientGoaway, Http3Engine.emit, q.outstanding]
   have up : ([Http3Engine.Upper.goaway 0].map Output.upper).sum = 1 := rfl
   have fu := floor.2.1
-  have fi := floor.2.2
+  have fi := floor.2.2.1
   unfold Output.receiveCharge at fu
   unfold Output.receiveItems at fi
   refine ⟨?_, ?_, ?_, ?_⟩
@@ -196,7 +196,7 @@ theorem client_missing_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotia
   have ap : Output.applicationCharge [Http3Engine.Lower.close .missingSettings] = 0 := rfl
   have fl := floor.1
   have fu := floor.2.1
-  have fi := floor.2.2
+  have fi := floor.2.2.1
   unfold Output.startupCharge at fl
   unfold Output.receiveCharge at fu
   unfold Output.receiveItems at fi
@@ -542,8 +542,8 @@ theorem server_unknown_run {cfg : fictionet_engine_http3.Config} {c : Http3Engin
 /-! ## Concrete engines -/
 
 /-- The example client takes the server's SETTINGS, then GOAWAY. -/
-theorem example_client_frames_run : ∃ (s s6 s7 s8 : Engine 1030#usize 11#usize 16#usize),
-    Http3.new 1030#usize 11#usize 16#usize exampleConfig noSetup = ok (some s) ∧
+theorem example_client_frames_run : ∃ (s s6 s7 s8 : Engine 1030#usize 12#usize 16#usize),
+    Http3.new 1030#usize 12#usize 16#usize exampleConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
       .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s6 ∧
     Http3.handle s6 (.Frame 3#u64 (.Settings exampleSettings) true) = ok (.Ok (), s7) ∧
@@ -557,8 +557,8 @@ theorem example_client_frames_run : ∃ (s s6 s7 s8 : Engine 1030#usize 11#usize
 
 /-- The example client closes with H3_MISSING_SETTINGS on a GOAWAY before
 SETTINGS. -/
-theorem example_client_missing_run : ∃ (s s6 s7 : Engine 1030#usize 11#usize 16#usize),
-    Http3.new 1030#usize 11#usize 16#usize exampleConfig noSetup = ok (some s) ∧
+theorem example_client_missing_run : ∃ (s s6 s7 : Engine 1030#usize 12#usize 16#usize),
+    Http3.new 1030#usize 12#usize 16#usize exampleConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
       .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s6 ∧
     Http3.handle s6 (.Frame 3#u64 (.Goaway 0#u64) true) = ok (.Ok (), s7) ∧

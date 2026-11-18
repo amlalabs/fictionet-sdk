@@ -5162,39 +5162,55 @@ def receiveCharge (c : Config) : Nat := (settingsValues c.localSettings).fields.
 notification (owner decision 6). -/
 def receiveItems : Nat := 2
 
+/-- RFC 9114 sections 4.1 and 6.1: the least application command, one
+request stream open (`lower (.requestOpen _) = 1`), in charge and in
+descriptors. -/
+def openCharge : Nat := 1
+
 /-- The capacity lower bound. The mandatory budget holds the whole startup
-queue plus one owed decoder instruction, and the upper budget holds the
+queue plus one owed decoder instruction, the upper budget holds the
 advertised field delivery and a possible tunnel notification, in charge and
-in descriptors. Without it an engine with capacity
+in descriptors, and the application budget holds one request stream open.
+Without it an engine with capacity
 ⟨0, 0, 0, 0, 0, 0⟩ met every obligation while never opening its control stream,
 sending SETTINGS or acknowledging a section (RFC 9114 sections 6.2.1 and
 7.2.4.2; RFC 9204 section 2.2.2.1): every input was legally pending. The
-startup duties are all mandatory, so they need no application descriptor. -/
+startup duties are all mandatory, so they need no application descriptor.
+Without the application part an engine whose `lower` or `lowerItems` was 0
+met the floor while `allocate` was busy in every state, so it never opened
+a request stream (RFC 9114 section 4.1). -/
 def Floor (c : Config) (capacity : Capacity) : Prop :=
   startupCharge c + 1 ≤ capacity.mandatory ∧ receiveCharge c ≤ capacity.upper ∧
-    receiveItems ≤ capacity.upperItems
+    receiveItems ≤ capacity.upperItems ∧ openCharge ≤ capacity.lower ∧
+    openCharge ≤ capacity.lowerItems
 
 /-- Raise a chosen capacity to the floor of a configuration. -/
 def Capacity.withFloor (capacity : Capacity) (c : Config) : Capacity :=
   { capacity with
+    lower := max capacity.lower openCharge
     mandatory := max capacity.mandatory (startupCharge c + 1)
     upper := max capacity.upper (receiveCharge c)
+    lowerItems := max capacity.lowerItems openCharge
     upperItems := max capacity.upperItems receiveItems }
 
 theorem Capacity.withFloor_floor (capacity : Capacity) (c : Config) :
-    Floor c (capacity.withFloor c) := ⟨Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _⟩
+    Floor c (capacity.withFloor c) :=
+  ⟨Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _,
+    Nat.le_max_right _ _⟩
 
 theorem Capacity.withFloor_of_floor {capacity : Capacity} {c : Config} (floor : Floor c capacity) :
     capacity.withFloor c = capacity := by
   unfold withFloor
-  rw [Nat.max_eq_left floor.1, Nat.max_eq_left floor.2.1, Nat.max_eq_left floor.2.2]
+  rw [Nat.max_eq_left floor.1, Nat.max_eq_left floor.2.1, Nat.max_eq_left floor.2.2.1,
+    Nat.max_eq_left floor.2.2.2.1, Nat.max_eq_left floor.2.2.2.2]
 
 /-- Raising setup provision never invalidates the existing, stronger bounds
 on a concrete execution's small queues. -/
 theorem Capacity.withFloor_bounded {capacity : Capacity} {state : Connection}
     (bounded : Bounded capacity state) (c : Config) : Bounded (capacity.withFloor c) state :=
-  ⟨bounded.1, bounded.2.1.trans (Nat.le_max_left _ _),
-    bounded.2.2.1.trans (Nat.le_max_left _ _), bounded.2.2.2.1, bounded.2.2.2.2.1,
+  ⟨bounded.1.trans (Nat.le_max_left _ _), bounded.2.1.trans (Nat.le_max_left _ _),
+    bounded.2.2.1.trans (Nat.le_max_left _ _), bounded.2.2.2.1,
+    bounded.2.2.2.2.1.trans (Nat.le_max_left _ _),
     bounded.2.2.2.2.2.trans (Nat.le_max_left _ _)⟩
 
 /-- The preview records queue transfers, including all closure notifications.
@@ -5273,7 +5289,7 @@ theorem advertised_delivery_fits {c : Config} {capacity : Capacity} {state : Con
     (within : fieldSize fields ≤ maximum) :
     reserve capacity state { upperAdded := [.response id status fields, .tunnel id] } = true := by
   have room := floor.2.1
-  have items := floor.2.2
+  have items := floor.2.2.1
   simp only [receiveCharge, advertised, Option.getD_some] at room
   have delivered : 1 + fieldSize fields + 1 ≤ capacity.upper := by omega
   simp only [reserve, List.drop_zero, applicationCharge, mandatoryCharge, Admission.charge,
@@ -5351,8 +5367,12 @@ example : refusal (.data 0 [1]) (some {}) = .busy := rfl
 example : refusal (.data 0 [1]) none = .invalid := rfl
 example : reserve ⟨0, 1, 0, 0, 1, 1⟩ { Examples.fresh with upper := [.complete 0] }
     { upperTaken := 1, upperAdded := [.complete 4] } = true := by decide
-example : reserve ⟨0, 1, 0, 0, 1, 1⟩ { Examples.fresh with upper := [.complete 0] }
+/-- Two notification slots, so only the charge refuses the second notice;
+one more unit of charge takes it. -/
+example : reserve ⟨0, 1, 0, 0, 1, 2⟩ { Examples.fresh with upper := [.complete 0] }
     { upperAdded := [.complete 4] } = false := by decide
+example : reserve ⟨0, 2, 0, 0, 1, 2⟩ { Examples.fresh with upper := [.complete 0] }
+    { upperAdded := [.complete 4] } = true := by decide
 
 def awaitingAck : Connection := { Examples.fresh with
   qpack := { encoding := Examples.dynamicTable, outstanding := [⟨4, 2, [0, 1], false⟩] } }
@@ -5398,7 +5418,11 @@ Further DATA is busy, yet the owed Section Acknowledgment still fits: the
 self-inflicted deadlock of a shared budget is gone. -/
 def dataQueued : Connection := { feedbackFull with lower := [.frame 0 (.data [1])] }
 
-example : reserve ⟨3, 0, 0, 1, 1, 1⟩ dataQueued { lowerAdded := [.frame 0 (.data [2])] } = false := by
+example : reserve ⟨3, 0, 0, 1, 2, 1⟩ dataQueued { lowerAdded := [.frame 0 (.data [2])] } = false := by
+  decide
+/-- Two application slots, so only the charge refused the second DATA above;
+with room for both DATA charges it is taken. -/
+example : reserve ⟨6, 0, 0, 1, 2, 1⟩ dataQueued { lowerAdded := [.frame 0 (.data [2])] } = true := by
   decide
 example : reserve ⟨3, 0, 0, 1, 1, 1⟩ dataQueued (feedbackTransfer dataQueued 10) = true := by decide
 /-- The same holds for descriptors: the one application slot holds the
@@ -5425,19 +5449,45 @@ theorem drained_feedback_fits {c : Config} {capacity : Capacity} {state : Connec
     by simpa using up, by simpa using sections, by simpa [applicationItems] using lowerItems,
     by simpa using upperItems⟩
 
+/-- Once the application commands have drained, one request stream open
+always fits under the floor, whatever the mandatory and upper queues hold
+(RFC 9114 section 4.1): a supported engine is never busy for every
+allocation. -/
+theorem request_open_fits {c : Config} {capacity : Capacity} {state : Connection}
+    (floor : Floor c capacity) (bounded : Bounded capacity state)
+    (drained : state.lower.filter (fun out => !Mandatory out) = [])
+    (request : Http3Stream.OpenRequest) (application : 3 ≤ request.ticket) :
+    reserve capacity state { lowerAdded := [.requestOpen request] } = true := by
+  rcases floor with ⟨_, _, _, room, items⟩
+  rcases bounded with ⟨_, mand, up, sections, _, upperItems⟩
+  have m : Mandatory (.requestOpen request) = false := by
+    simp only [Mandatory, decide_eq_false_iff_not]; omega
+  simp only [openCharge] at room items
+  simp only [reserve, List.drop_zero, decide_eq_true_eq, Nat.sub_zero, applicationCharge,
+    mandatoryCharge, applicationItems, drained, List.filter_cons, m, Bool.not_false,
+    ↓reduceIte, List.filter_nil, Admission.charge, List.map_nil, List.map_cons,
+    List.sum_nil, List.sum_cons, lower, List.length_nil, List.length_cons]
+  exact ⟨by omega, by simpa [mandatoryCharge, Admission.charge] using mand, by simpa using up,
+    by simpa using sections, by omega, by simpa using upperItems⟩
+
 /-- The example client needs eleven mandatory units, sixteen kilobytes plus
-two of upper charge, and two upper descriptors for its advertised field
-delivery. Sixteen kilobytes of descriptors are not needed. -/
+two of upper charge, two upper descriptors for its advertised field
+delivery, and one unit and one descriptor of application room for a request
+open. Sixteen kilobytes of descriptors are not needed. -/
 example : ¬ Floor Examples.config ⟨0, 0, 0, 0, 0, 0⟩ := by unfold Floor startupCharge; decide
-example : ¬ Floor Examples.config ⟨0, 16386, 0, 10, 0, 2⟩ := by
+example : ¬ Floor Examples.config ⟨1, 16386, 0, 10, 1, 2⟩ := by
   unfold Floor startupCharge receiveCharge; decide
-example : ¬ Floor Examples.config ⟨0, 0, 0, 11, 0, 2⟩ := by unfold Floor startupCharge receiveCharge; decide
-example : ¬ Floor Examples.config ⟨0, 16385, 0, 11, 0, 2⟩ := by
+example : ¬ Floor Examples.config ⟨1, 0, 0, 11, 1, 2⟩ := by unfold Floor startupCharge receiveCharge; decide
+example : ¬ Floor Examples.config ⟨1, 16385, 0, 11, 1, 2⟩ := by
   unfold Floor startupCharge receiveCharge; decide
-example : ¬ Floor Examples.config ⟨0, 16386, 0, 11, 0, 1⟩ := by
+example : ¬ Floor Examples.config ⟨1, 16386, 0, 11, 1, 1⟩ := by
   unfold Floor startupCharge receiveCharge receiveItems; decide
-example : Floor Examples.config ⟨0, 16386, 0, 11, 0, 2⟩ := by
-  unfold Floor startupCharge receiveCharge receiveItems; decide
+example : ¬ Floor Examples.config ⟨0, 16386, 0, 11, 1, 2⟩ := by
+  unfold Floor startupCharge receiveCharge receiveItems openCharge; decide
+example : ¬ Floor Examples.config ⟨1, 16386, 0, 11, 0, 2⟩ := by
+  unfold Floor startupCharge receiveCharge receiveItems openCharge; decide
+example : Floor Examples.config ⟨1, 16386, 0, 11, 1, 2⟩ := by
+  unfold Floor startupCharge receiveCharge receiveItems openCharge; decide
 
 end Output
 
@@ -6071,6 +6121,7 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
 #print axioms retirePush_ready
 #print axioms Output.reserve_iff_bounded
 #print axioms Output.drained_feedback_fits
+#print axioms Output.request_open_fits
 #print axioms Output.advertised_delivery_fits
 #print axioms Output.Capacity.withFloor_bounded
 #print axioms admitted_headers_encodable

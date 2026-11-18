@@ -204,7 +204,7 @@ def exampleConfig : fictionet_engine_http3.Config where
   decoder_required := false
   settings_count := 2#u64
   field_max := 16384#u64
-  capacity := { lower := 0#u64, upper := 16386#u64, outstanding := 0#u64, mandatory := 11#u64, lower_items := 0#u64, upper_items := 16#u64 }
+  capacity := { lower := 1#u64, upper := 16386#u64, outstanding := 0#u64, mandatory := 11#u64, lower_items := 1#u64, upper_items := 16#u64 }
   max_bidirectional := 0#u64
   bidirectional_credit := 0#u64
   max_unidirectional := 3#u64
@@ -233,9 +233,9 @@ theorem exampleConfig_rel : ConfigRel exampleConfig Http3Engine.Examples.config 
   idempotent := by simp [Http3Engine.Examples.config, exampleConfig]
 
 /-- `new` returns the example engine at the sizes the configuration needs. -/
-theorem example_new : ∃ s : Engine 1030#usize 11#usize 16#usize,
-    Http3.new 1030#usize 11#usize 16#usize exampleConfig noSetup = ok (some s) := by
-  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := 1030#usize) (LOWER := 11#usize) (UPPER := 16#usize)
+theorem example_new : ∃ s : Engine 1030#usize 12#usize 16#usize,
+    Http3.new 1030#usize 12#usize 16#usize exampleConfig noSetup = ok (some s) := by
+  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := 1030#usize) (LOWER := 12#usize) (UPPER := 16#usize)
     exampleConfig_rel Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered
   cases o with
   | some s => exact ⟨s, ho⟩
@@ -245,7 +245,7 @@ theorem example_new : ∃ s : Engine 1030#usize 11#usize 16#usize,
     refine ⟨?_, ?_, ?_, ?_⟩
     · simp [ScalarValid, Http3Engine.Examples.config]
     · exact ⟨by decide, by decide, by decide, by decide⟩
-    · refine ⟨?_, ?_, ?_⟩
+    · refine ⟨?_, ?_, ?_, by decide, by decide⟩
       · simp [Output.startupCharge, capacity, exampleConfig, Http3Engine.Examples.config]
       · simp only [Output.receiveCharge, capacity, exampleConfig]
         decide
@@ -254,8 +254,8 @@ theorem example_new : ∃ s : Engine 1030#usize 11#usize 16#usize,
     · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 /-- The witness run on the example engine. -/
-theorem example_run : ∃ (s s1 s2 : Engine 1030#usize 11#usize 16#usize),
-    Http3.new 1030#usize 11#usize 16#usize exampleConfig noSetup = ok (some s) ∧
+theorem example_run : ∃ (s s1 s2 : Engine 1030#usize 12#usize 16#usize),
+    Http3.new 1030#usize 12#usize 16#usize exampleConfig noSetup = ok (some s) ∧
     Http3.handle s .SendOpportunity = ok (.Ok (), s1) ∧
     Http3.handle s1 (.Drain 1#u64 0#u64) = ok (.Ok (), s2) ∧
     Http3Engine.Run Http3Engine.Examples.config
