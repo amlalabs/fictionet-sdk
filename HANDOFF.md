@@ -49,3 +49,29 @@ main 5d3e2f1069. Owner decision 9 of 2026-11-18
   integer and Huffman readers through the prefix-int and Huffman proofs).
 - Bounds, witnesses on translated code, and the decode law.
 - QPACK (see the QPACK section once it starts).
+
+## QPACK (branch `rebuild/proof-hpack-qpack-qpack`, worktree `.fictionet-comp-work/proof-qpack`)
+
+Build with `proof-qpack-run.sh <dir> <command>` (env in `proof-qpack-env.sh`).
+
+Done:
+
+- `protocols/qpack/src/decoder.rs`: `Decoder` on the shared ring table
+  (`encoder_stream`, `decode_section`, `decode_lines`, `resume`, `abandon`,
+  `read_feedback`), `Lines` (decoded lines with a size budget). Tests:
+  `protocols/qpack/tests/decoder.rs` (Appendix B.1 to B.5, rejected inputs).
+- The decoder-state spec (`QpackTable`, `QpackState`, `QpackStreams`) moved
+  from `engines/http3/verification/Http3EngineSpec/` to
+  `protocols/qpack/verification/spec/QpackDecodeSpec/{Table,State,Streams}.lean`,
+  names and statements unchanged; the engine files only import them.
+  `QpackProtoSpec` is a Lean module (its helpers `se`, `bit`,
+  `smallStrings` are no longer private).
+- `QpackRefines/ReadInt.lean`: `readIntAt_of_must` (Qpack.readInt from the
+  prefix-int decoder rule, with one extra continuation octet);
+  `Integer.lean`: `read_int_spec`; `Budget.lean`: `Exceeds`,
+  `exceeds_size`, `fits_not_exceeds`; `TableView.lean`: DynTable as the
+  ring entry list; `HeldView.lean`: held rows as the held sections.
+
+Next: strings and readers, prefix arithmetic, static table, held loops
+(helpers), then the arena, the table relation (needs the table branch),
+sections, the encoder stream, bounds, witnesses and the decode law.
