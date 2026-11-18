@@ -81,6 +81,7 @@
 | `Runtime.literal_spec` | The translated literal reader at an in-bounds start terminates. Success is exactly an in-bounds byte-for-byte match and returns the next position. Failure is a syntax refusal. |
 | `scan_digits_spec`, `scan_mantissa_spec`, `MantissaScanResult.progress` | The translated mantissa consumes the RFC integer and optional fraction runs, records the exact first and last nonzero offsets, and refuses a missing run. A successful mantissa advances and stays inside the source. |
 | `exponent_digits_spec`, `scan_exponent_spec`, `ExponentResult.end_bound` | The translated exponent reads the optional marker and sign and the required digit run, records the capped signed value, and distinguishes canonical spelling. An absent exponent contributes zero without consuming input. |
+| `SignificandDigits.of_span`, `MantissaScanResult.significant_digits`, `compare_significands_refines`, `check_range_refines` | A successful nonzero mantissa supplies a finite significant-octet run that skips the point. The translated range check compares that run lexicographically with the relevant binary64 endpoint array and refuses exponents outside the envelope. |
 | `scan_number_progress`, `Runtime.string_progress`, `Runtime.value_progress` | Successful translated reads consume a nonempty span within the source. The string proof includes the quoted-body derivation and spelling. The value proof characterizes the fields of the fresh node. |
 | `Runtime.MemberChain.lookup`, `Runtime.child_predecessor_rejects_duplicate` | In an ordered linked member chain with a recorded last member, any candidate equal after unescaping to a stored name is refused. General mode returns `DuplicateName`. Canonical mode returns `DuplicateName` for a repeat of the last name and `NonCanonical` for a repeat of an earlier name. |
 | `Runtime.child_stages`, `Runtime.decode_initial_stages`, `Runtime.document_parse_result` | A successful child step exposes its prefix and value reads, reservation, predecessor search, link and cursor transition. The decoder exposes the root installation before starting the loop and returns the original source, configuration and parsed index. |
@@ -107,7 +108,9 @@ canonical short escape within a one-byte decoded budget.
 the five expected bytes for `A-z_4ME` and preserves the extra output byte.
 `NumberTranslatedExamples.lean` checks the mantissa bounds and significant
 digit offsets of `10.020e-03`, its alternate-spelling exponent of minus three,
-and rejection of `1.` by the translated mantissa reader.
+and rejection of `1.` by the translated mantissa reader. The translated range
+check accepts the significant digits and adjusted exponent of `1e308` and
+refuses those of `2e308`.
 
 ## Profile decisions
 
@@ -186,11 +189,13 @@ target used Rust 1.99.1.
 | `7952a28288` | Prove translated whitespace, exponent and member search behavior. |
 | `2b4d453be0` | Put the RFC requirements in the Lean modules and check the RFC member-name recommendation. |
 | `4c7dd4917c` | Prove mantissa and exponent scanning, outer parser progress, and concrete translated number examples. |
+| `2af05d4de3` | Verify member splicing, duplicate refusal under the occupied-chain invariant, and local fallback search bounds. |
 
 ## Open
 
-1. Connect number normalization and endpoint acceptance to the interface's
-   exact decimal value. Prove the translated token reader and index traversal
+1. Connect the normalized signed exponent, coefficient and octet comparison
+   to the interface's exact decimal value and rational magnitude test.
+   Prove the translated token reader and index traversal
    refine the bounded interface in both directions. Establish the ordered,
    occupied member-chain invariant at every reachable container and lift
    `canonical_unique` to Rust document results.
