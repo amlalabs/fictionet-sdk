@@ -115,8 +115,8 @@ def rustFrame (f : Http2.Frame) : Result (Option (http2.Frame × Bytes)) := do
     ok (some (⟨stream, flags, .GoAway l c s⟩, dbg))
   | _ => ok none
 
-/-- The octets the translated emitter writes for a spec frame, into a buffer
-of exactly the frame's size; `none` if it refuses or does not finish. -/
+/-- The octets the translated emitter writes for a spec frame into a
+512-octet buffer; `none` if it refuses or does not finish. -/
 def writeFrame (f : Http2.Frame) : Result (Option Bytes) := do
   let made ← rustFrame f
   match made with
@@ -127,7 +127,7 @@ def writeFrame (f : Http2.Frame) : Result (Option Bytes) := do
     match emitter with
     | .Err _ => ok none
     | .Ok put =>
-      let out ← slice (List.replicate (9 + f.payload.length) 0)
+      let out ← slice (List.replicate 512 0)
       let ((n, done), _, out) ← http2.PutFrame.Insts.Fictionet_codecEmitEmit.emit put out
       if done then ok (some ((out.val.take n.val).map octet)) else ok none
 
@@ -202,10 +202,10 @@ def rustRep : Hpack.Rep → Result (Option (hpack.Representation × Bytes))
       ok (some (.Literal (.Literal ⟨n, false⟩) ⟨s, false⟩ indexing, nm ++ v))
 
 /-- The octets the translated emitter writes for each representation in
-turn, each into a buffer of the size the spec writer uses. -/
-def writeBlock : List (Hpack.Rep × Nat) → Result (Option Bytes)
+turn, each into a 256-octet buffer. -/
+def writeBlock : List Hpack.Rep → Result (Option Bytes)
   | [] => ok (some [])
-  | (r, size) :: rest => do
+  | r :: rest => do
     let made ← rustRep r
     match made with
     | none => ok none
@@ -215,7 +215,7 @@ def writeBlock : List (Hpack.Rep × Nat) → Result (Option Bytes)
       match emitter with
       | .Err _ => ok none
       | .Ok put =>
-        let out ← slice (List.replicate size 0)
+        let out ← slice (List.replicate 256 0)
         let ((n, done), _, out) ← hpack.Put.Insts.Fictionet_codecEmitEmit.emit put out
         if done then
           let more ← writeBlock rest

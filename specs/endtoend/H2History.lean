@@ -29,6 +29,7 @@ inductive H2Call where
   | step (input : Input) (accepted : Bool)
   | write (out : Outgoing) (accepted : Bool)
   | event (notice : Option Notice)
+  deriving DecidableEq
 
 inductive Call where
   | ingress (frames : List Bytes)
