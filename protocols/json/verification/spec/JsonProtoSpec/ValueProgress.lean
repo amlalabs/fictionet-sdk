@@ -126,6 +126,35 @@ private theorem value_row {input : Slice U8} {start depth : Usize} {kind : Kind}
     subst node
     exact ⟨rfl, computed⟩
 
+/-- Dispatching to a successful value preserves the selected kind and the
+ending offset returned by that kind's reader. -/
+theorem value_end_read {input : Slice U8} {start depth : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {node : Node}
+    (accepted : parse.value input start depth limits mode = ok (.Ok node)) :
+    parse.value_end input start node.kind depth limits mode = ok (.Ok node.span.end) := by
+  unfold parse.value at accepted
+  obtain ⟨byte, _, accepted⟩ := (bind_returns _ _ _).mp accepted
+  split at accepted
+  case' h_8 =>
+    split at accepted
+    case' isTrue => split at accepted
+  all_goals try (solve | simp at accepted)
+  all_goals
+    obtain ⟨row, scanned⟩ := value_row accepted
+    simpa only [congrArg Node.kind row] using scanned
+
+/-- An accepted container opener has room for one more container depth. -/
+theorem value_depth_room {input : Slice U8} {start depth : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {node : Node}
+    (accepted : parse.value input start depth limits mode = ok (.Ok node))
+    (bounded : depth.val ≤ limits.depth_max.val)
+    (container : node.kind = .Object ∨ node.kind = .Array) : depth.val < limits.depth_max.val := by
+  by_contra! full
+  have same : depth = limits.depth_max := UScalar.eq_of_val_eq (by omega)
+  have completed := value_end_read accepted
+  rw [container_at_depth_limit _ _ _ _ _ _ container same] at completed
+  cases ok_injective completed
+
 /-- Each accepted scalar or container opener yields a freshly initialized
 node with a nonempty span inside the source. -/
 theorem value_progress {input : Slice U8} {start depth : Usize} {limits : fictionet_proto_json.Limits} {mode : Spelling}
