@@ -283,33 +283,91 @@ theorem answerPolicy_ticketAgeOk {w : Codec} {k : Crypto} {cfg : Config}
 
 /-! ## The ServerHello -/
 
-/-- RFC 8446 section 4.3.1, RFC 6066 section 3, RFC 7301 section 3: an
-empty EncryptedExtensions, selecting no application protocol and declining
-early data, meets `Tls.EncryptedExtensionsOk` for any ServerHello choice
-under the engine's server policy (it does not use the server name). -/
-theorem emptyEncryptedExtensionsOk {w : Codec} {k : Crypto} {cfg : Config}
+/-- RFC 8446 section 4.3.1 and RFC 9001 section 8.2: the smallest
+EncryptedExtensions a server may send. Over a byte stream it is empty; over
+QUIC it carries only quic_transport_parameters, whose contents QUIC
+supplies (empty here; TLS states no grammar for them). -/
+def minimalEncryptedExtensions (cfg : Config) : List Extension :=
+  if cfg.transport = .quic then [⟨57, []⟩] else []
+
+/-- RFC 8446 section 4.3.1, RFC 6066 section 3, RFC 7301 section 3, RFC
+9001 section 8.2: the minimal EncryptedExtensions, selecting no application
+protocol and declining early data, meets `Tls.EncryptedExtensionsOk` for
+any ServerHello choice under the engine's server policy (it does not use the
+server name), when over QUIC the held ClientHello carries
+quic_transport_parameters (which the engine's receive checks require). -/
+theorem minimalEncryptedExtensionsOk {w : Codec} {k : Crypto} {cfg : Config}
     {services : RecordServicesOk w k} {c : State} {sel : Option Nat} (suite : UInt16)
-    (kc : Tls.KeyChoice) :
+    (kc : Tls.KeyChoice) (quicHello : cfg.transport = .quic → Has (helloOf c).exts 57) :
     Tls.EncryptedExtensionsOk (answerPolicy w k cfg services c sel) (helloOf c) suite kc none false
-      [] := by
-  refine ⟨?_, List.nodup_nil, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [Tls.encryptedExtensionsG, Tls.extsG, Tls.listVec, Tls.Bound.Holds, Tls.vec]
-  · intro _ _ _ h
-    obtain ⟨_, h, _⟩ := h
-    simp [Tls.findExt] at h
-  · intro h
-    simp [answerPolicy] at h
-  · intro _ h
-    cases h
-  · rintro ⟨_, h, _⟩
-    cases h
-  · constructor
+      (minimalEncryptedExtensions cfg) := by
+  have transport : (answerPolicy w k cfg services c sel).transport = cfg.transport := rfl
+  unfold minimalEncryptedExtensions
+  by_cases quic : cfg.transport = .quic
+  · simp only [quic, ↓reduceIte]
+    refine ⟨?_, by simp [Tls.NoDupExts], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp +decide [Tls.encryptedExtensionsG, Tls.extsG, Tls.listVec, Tls.Bound.Holds, Tls.vec,
+        Tls.extensionG]
+    · intro ext _ h hx
+      obtain ⟨_, found, _⟩ := hx
+      rcases h with rfl | rfl <;> simp +decide [Tls.findExt, Tls.ExtType.clientCertificateType,
+        Tls.ExtType.serverCertificateType] at found
+    · intro h
+      simp [answerPolicy] at h
+    · intro e he
+      rw [List.mem_singleton] at he
+      subst he
+      obtain ⟨x, hx, xt⟩ := (has_iff _ _).mp (quicHello quic)
+      exact ⟨List.mem_map.mpr ⟨x, hx, xt⟩, Or.inl ⟨transport.trans quic, rfl, Or.inr rfl⟩⟩
+    · rw [transport]
+      exact ⟨fun _ => ⟨⟨57, []⟩, List.mem_singleton_self _, rfl⟩, fun _ => quic⟩
+    · rintro ⟨_, h, e⟩
+      rw [List.mem_singleton] at h
+      subst h
+      simp [Tls.ExtType.alpn] at e
+    · constructor
+      · intro h
+        cases h
+      · rintro ⟨_, h, e⟩
+        rw [List.mem_singleton] at h
+        subst h
+        simp [Tls.ExtType.earlyData] at e
     · intro h
       cases h
+  · simp only [quic, ↓reduceIte]
+    refine ⟨?_, List.nodup_nil, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [Tls.encryptedExtensionsG, Tls.extsG, Tls.listVec, Tls.Bound.Holds, Tls.vec]
+    · intro _ _ _ h
+      obtain ⟨_, h, _⟩ := h
+      simp [Tls.findExt] at h
+    · intro h
+      simp [answerPolicy] at h
+    · intro _ h
+      cases h
+    · rw [transport]
+      exact ⟨fun h => absurd h quic, fun ⟨_, h, _⟩ => by cases h⟩
     · rintro ⟨_, h, _⟩
       cases h
-  · intro h
-    cases h
+    · constructor
+      · intro h
+        cases h
+      · rintro ⟨_, h, _⟩
+        cases h
+    · intro h
+      cases h
+
+/-- Over a byte stream the minimal EncryptedExtensions is empty, and an
+empty EncryptedExtensions meets `Tls.EncryptedExtensionsOk` (RFC 9001
+section 8.2 makes an empty one wrong over QUIC). -/
+theorem emptyEncryptedExtensionsOk {w : Codec} {k : Crypto} {cfg : Config}
+    {services : RecordServicesOk w k} {c : State} {sel : Option Nat} (suite : UInt16)
+    (kc : Tls.KeyChoice) (stream : cfg.transport = .stream) :
+    Tls.EncryptedExtensionsOk (answerPolicy w k cfg services c sel) (helloOf c) suite kc none false
+      [] := by
+  have := minimalEncryptedExtensionsOk (w := w) (k := k) (cfg := cfg) (c := c)
+    (services := services) (sel := sel) suite kc
+    (fun h => absurd (stream.symm.trans h) (by decide))
+  simpa [minimalEncryptedExtensions, stream] using this
 
 /-- Spec done check 2, sender side: RFC 8446 sections 4.1.1, 4.1.3, 4.1.4,
 4.2, 4.2.1, 4.2.3, 4.2.8, 4.2.8.1, 4.2.8.2, 4.2.9, 4.2.10, 4.2.11 and
@@ -546,7 +604,8 @@ theorem SentServerHello.helloReplyWith {w : Codec} {k : Crypto} {cfg : Config} {
 #print axioms SentServerHello.helloReplyWith
 
 /-- Spec done check 2, sender side: `SentServerHello.helloReplyWith` with
-the EncryptedExtensions not yet sent taken as empty. -/
+the EncryptedExtensions not yet sent taken as the minimal one
+(`minimalEncryptedExtensions`: empty over a byte stream). -/
 theorem SentServerHello.helloReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     {sh : ServerHello} (supported : Supported w k cfg) (server : cfg.side = .server)
     (decodes : ∀ e ∈ (helloOf c).exts, interpreted e.etype = true →
@@ -557,11 +616,12 @@ theorem SentServerHello.helloReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c 
     (notRetry : sh.random ≠ w.retryRandom)
     (checked : Good (handshakeChecks w k cfg c .server (.serverHello sh)))
     (sent : SenderChecks w k cfg c.nowMs c .server (.serverHello sh))
-    (encodable : w.encodable (.serverHello sh)) :
+    (encodable : w.encodable (.serverHello sh))
+    (quicHello : cfg.transport = .quic → Has (helloOf c).exts 57) :
     Tls.ServerReplyOk (answerPolicy w k cfg supported.records c (selectedIndex w sh)) c.retry
-      (helloOf c) (.hello sh []) :=
+      (helloOf c) (.hello sh (minimalEncryptedExtensions cfg)) :=
   SentServerHello.helloReplyWith supported server decodes retryDecodes generated notRetry checked
-    sent encodable none false [] (emptyEncryptedExtensionsOk _ _)
+    sent encodable none false _ (minimalEncryptedExtensionsOk _ _ quicHello)
 
 #print axioms SentServerHello.helloReplyOk
 
@@ -597,7 +657,8 @@ HelloRetryRequest (alone or as a flight of one) and its selected binder
 validates, it answers the history's last ClientHello with a reply
 `Tls.ServerReplyOk` allows, for the history's retry and the engine's server
 policy at step `n` selecting the ServerHello's PSK, with the
-EncryptedExtensions not yet sent taken as empty. Nothing about the state is
+EncryptedExtensions not yet sent taken as the minimal one (empty over a byte
+stream). Nothing about the state is
 assumed. When the selected binder fails, the step aborts instead
 (`LabeledRun.badBinderReplyOk`). -/
 theorem LabeledRun.helloReplyOk {w : Codec} {k : Crypto} {cfg : Config}
@@ -607,7 +668,7 @@ theorem LabeledRun.helloReplyOk {w : Codec} {k : Crypto} {cfg : Config}
     (sb : SelectedBinder w k cfg (r.states n).nowMs (r.states n) (helloOf (r.states n)) sh) :
     ∃ ch, (Tls.historyClientHellos (hist (r.trace n))).getLast? = some ch ∧
       Tls.ServerReplyOk (answerPolicy w k cfg r.supported.records (r.states n) (selectedIndex w sh))
-        (Tls.historyRetry (hist (r.trace n))) ch (.hello sh []) := by
+        (Tls.historyRetry (hist (r.trace n))) ch (.hello sh (minimalEncryptedExtensions cfg)) := by
   obtain ⟨running, ⟨_, order⟩, checked, sent, encodable⟩ := (r.step n).serverHelloChecked input sb
   obtain ⟨server, answer, _⟩ := nextPhase_serverHello order
   rw [server] at checked sent
@@ -625,7 +686,7 @@ theorem LabeledRun.helloReplyOk {w : Codec} {k : Crypto} {cfg : Config}
   rw [← run.retry_eq r.supported.retryRandom, ← helloIs]
   exact SentServerHello.helloReplyOk r.supported server
     (by rw [helloIs]; exact run.helloDecodes ch hello) retryDecodes generated notRetry checked sent
-    encodable
+    encodable (by rw [helloIs]; exact run.helloQuic ch hello)
 
 #print axioms LabeledRun.helloReplyOk
 

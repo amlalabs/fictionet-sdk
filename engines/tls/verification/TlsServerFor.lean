@@ -27,18 +27,25 @@ theorem mem_of_findExt {es : List Extension} {t : UInt16} {d : Bytes}
 
 /-- RFC 8446 sections 4.1.2 and 4.1.4: a ClientHello that passed
 `RetryHello` against the first ClientHello `ch1` and a HelloRetryRequest
-`hrr` whose checks held against `ch1` (`RetryFacts`) is not `ch1`. If `hrr`
-selects a group, `ch1` gave no share for it and the second hello gives one;
-otherwise `hrr` carries a cookie `ch1` did not, and the second hello echoes
-it. -/
+`hrr` whose checks held against `ch1` (`RetryFacts`) is not `ch1`, when
+`hrr` asks for a change itself (`RetryAsks`, which every HelloRetryRequest
+a server engine sends meets) or `ch1` offered early data. If `hrr` selects
+a group, `ch1` gave no share for it and the second hello gives one; if it
+carries a cookie `ch1` did not, the second hello echoes it; and the second
+hello drops early_data. A pre_shared_key alone is not enough: section
+4.1.2 has the client recompute its binders, but an external PSK's binder
+and age may come out the same. -/
 theorem RetryFacts.changes {w : Codec} {k : Crypto} {cfg : Config} {ch1 ch2 : ClientHello}
     {hrr : ServerHello} (ext : CodecExtensions w) (facts : RetryFacts w k ch1 hrr)
+    (asks : RetryAsks hrr ch1 ∨ Has ch1.exts 42)
     (rh : RetryHello w k cfg ch1 hrr ch2) : ch2 ≠ ch1 := by
   intro same
   subst same
-  obtain ⟨_, extsOk, change, groupsNew, _⟩ := facts
-  obtain ⟨_, _, _, _, _, _, cookie, _, groupShare, _⟩ := rh
-  rcases change with h51 | ⟨e, he, e44, notIn⟩
+  obtain ⟨_, extsOk, _, groupsNew, _⟩ := facts
+  obtain ⟨_, _, _, _, _, noEarly, cookie, _, groupShare, _⟩ := rh
+  rcases asks with (h51 | ⟨e, he, e44, notIn⟩) | early
+  rotate_left 2
+  · exact noEarly early
   · have decHrr : ∀ e ∈ hrr.exts, interpreted e.etype = true →
         (w.extension .hrr e.etype e.data).isSome :=
       extsOk.fact (a := 50) (by simp [extChecks])
@@ -59,10 +66,12 @@ theorem RetryFacts.changes {w : Codec} {k : Crypto} {cfg : Config} {ch1 ch2 : Cl
     exact notIn (this ▸ hx)
 
 /-- The ClientHello a running state holds after its retry was answered is
-not the first one. -/
+not the first one, when the retry asked for a change itself or the first
+hello offered early data (`RetryFacts.changes`). -/
 theorem Running.retriedChanges {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     {tr : List Tls.RuntimeStep} (run : Running w k cfg c tr) (ext : CodecExtensions w)
     {hrr : ServerHello} {ch : ClientHello} (retry : c.retry = some hrr)
+    (asks : ∀ ch1, c.firstHello = some ch1 → RetryAsks hrr ch1 ∨ Has ch1.exts 42)
     (phase : c.phase ≠ .retryHello) (hello : c.hello = some ch) :
     c.firstHello ≠ some ch := by
   obtain ⟨_, ch1, first, facts⟩ := run.retryOk hrr retry
@@ -70,7 +79,30 @@ theorem Running.retriedChanges {w : Codec} {k : Crypto} {cfg : Config} {c : Stat
   intro same
   have e : ch1 = ch := Option.some.inj same
   subst e
-  exact facts.changes ext (run.retriedHello hrr ch1 ch1 retry first phase hello) rfl
+  exact facts.changes ext (asks ch1 first) (run.retriedHello hrr ch1 ch1 retry first phase hello) rfl
+
+/-- The first HelloRetryRequest of a log that had none before `sh`. -/
+theorem find_retry_after {w : Codec} {pre post : List Tls.HandshakeEvent} {sh : ServerHello}
+    (none_ : ∀ x, (⟨true, .serverHello x⟩ : Tls.HandshakeEvent) ∈ pre → x.random ≠ w.retryRandom)
+    (hr : sh.random = w.retryRandom) :
+    (Tls.historyServerHellos (pre ++ ⟨true, .serverHello sh⟩ :: post)).find?
+      (fun x => x.random == w.retryRandom) = some sh := by
+  have first : (Tls.historyServerHellos pre).find? (fun x => x.random == w.retryRandom) = none := by
+    rw [List.find?_eq_none]
+    intro x mem
+    have inPre : (⟨true, .serverHello x⟩ : Tls.HandshakeEvent) ∈ pre := by
+      unfold Tls.historyServerHellos at mem
+      obtain ⟨e, he, ex⟩ := List.mem_filterMap.mp mem
+      obtain ⟨fs, body⟩ := e
+      cases fs <;> cases body <;> simp at ex
+      subst ex; exact he
+    simpa using none_ x inPre
+  have split : Tls.historyServerHellos (pre ++ ⟨true, .serverHello sh⟩ :: post) =
+      Tls.historyServerHellos pre ++ sh :: Tls.historyServerHellos post := by
+    unfold Tls.historyServerHellos
+    rw [List.filterMap_append, List.filterMap_cons]
+  rw [split, List.find?_append, first]
+  simp [hr]
 
 /-! ## The protocol's hello stages end at a ServerHello -/
 
@@ -153,7 +185,7 @@ theorem LabeledRun.answer_unique {w : Codec} {k : Crypto} {cfg : Config}
       (Tls.historyClientHellos (hist (r.trace m1))).getLast? = some ch →
       (Tls.historyClientHellos (hist (r.trace m2))).getLast? = some ch → ¬ m1 < m2 := by
     intro m1 m2 sh1 sh2 a1 a2 l1 l2 lt
-    obtain ⟨_, only1, running1, ⟨_, order1⟩, checked1, _, _⟩ :=
+    obtain ⟨_, only1, running1, ⟨_, order1⟩, checked1, ⟨sent1, _⟩, _⟩ :=
       (r.labeled m1).serverHelloSent server (shapeAt m1) a1
     obtain ⟨_, _, running2, ⟨_, order2⟩, _, _, _⟩ :=
       (r.labeled m2).serverHelloSent server (shapeAt m2) a2
@@ -176,10 +208,29 @@ theorem LabeledRun.answer_unique {w : Codec} {k : Crypto} {cfg : Config}
         rw [run2.firstHello]
         exact headHello_prefix ((r.hist_prefix (Nat.le_succ m1)).trans pre)
           (run1.firstHello ▸ first1)
+      -- the server asked for a change itself (`SentServerHello`)
+      have helloIs : helloOf (r.states m1) = ch := by
+        simp [helloOf, (run1.sameHello none1).trans first1]
+      have asks1 : RetryAsks sh1 ch := by
+        have := sent1.2.2.1
+        simp only [hr, ↓reduceIte] at this
+        exact helloIs ▸ this.2.2
       cases hret : (r.states m2).retry with
       | none => exact run2.noRetry hret sh1 mem2 hr
       | some hrr =>
+        -- the saved retry is `sh1`, the first in the log
+        have isSh1 : hrr = sh1 := by
+          obtain ⟨found, _⟩ := run2.retryOk hrr hret
+          obtain ⟨t, ht⟩ := pre
+          rw [← ht, succ1, List.append_assoc, List.singleton_append,
+            find_retry_after (fun x mem => run1.noRetry none1 x mem) hr] at found
+          exact (Option.some.inj found).symm
+        subst isSh1
         exact run2.retriedChanges r.supported.codecExtensions hret
+          (fun ch1 f => by
+            rw [head2] at f
+            cases Option.some.inj f
+            exact Or.inl asks1)
           (by rw [answer2]; exact fun h => by cases h) (run2.hello.trans l2) head2
     · -- not a retry: the hello stages are over by `m2`
       have replay := r.historyProgress m2 running2
@@ -273,7 +324,8 @@ theorem LabeledRun.serverHelloEventOk {w : Codec} {k : Crypto} {cfg : Config}
     obtain ⟨ch', last', reply⟩ := r.helloReplyOk pskLimits sends hr sb
     rw [last] at last'
     cases last'
-    refine Or.inr ⟨by rw [Tls.ServerHello.IsRetry, ← r.supported.retryRandom]; exact hr, [], ?_⟩
+    refine Or.inr ⟨by rw [Tls.ServerHello.IsRetry, ← r.supported.retryRandom]; exact hr,
+      minimalEncryptedExtensions cfg, ?_⟩
     rw [eq]
     simpa [answerSel, hr] using reply
 

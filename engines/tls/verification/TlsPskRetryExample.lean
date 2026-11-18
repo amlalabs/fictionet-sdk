@@ -108,7 +108,7 @@ attribute [local simp] pskCodec pskExtension pskConfig pskHello pskAnswering ext
 attribute [local simp] crypto info retryRequest cookieBytes Tls.ClientHello.exts
   Tls.ServerHello.exts retryCodec retryExtension extension findExt Has ExtIs offered grouped modes
   helloOf Tls.HashAlg.length Tls.suiteHash
-attribute [local simp] goodNil goodCons handshakeChecks messageChecks commonHelloChecks
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt commonHelloChecks
   RetryChecks extChecks extTypes placements interpreted Responses
 
 /-- RFC 8446 sections 4.2.9, 4.2.11 and 4.2.11.2: the offered PSK at index 0
@@ -139,7 +139,7 @@ theorem pskRetryChecks :
     Good (handshakeChecks pskCodec crypto pskConfig pskAnswering .server
       (.serverHello retryRequest)) ∧
     SentServerHello pskCodec crypto pskConfig pskAnswering retryRequest := by
-  simp +decide [serverConfig, SentServerHello]
+  simp +decide [serverConfig, SentServerHello, RetryChanges, RetryAsks]
   exact ⟨Or.inr ⟨0, pskBinder⟩, retryRequest_bodies⟩
 
 /-- The hypotheses of `SentServerHello.retryReplyOk` are met through its PSK
