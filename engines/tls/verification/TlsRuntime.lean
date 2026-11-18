@@ -717,7 +717,7 @@ its suite is one `ch1` offered. The last clause is what `ch1`'s own checks
 established when it was sent: its interpreted extensions decode. -/
 def RetryFacts (w : Codec) (k : Crypto) (ch1 : ClientHello) (hrr : ServerHello) : Prop :=
   hrr.random = w.retryRandom ∧ Good (extChecks w .hrr hrr.exts (some ch1.exts) true) ∧
-  (Has hrr.exts 51 ∨ ∃ e ∈ hrr.exts, e.etype = 44 ∧ e ∉ ch1.exts) ∧
+  RetryChanges hrr ch1 ∧
   (∀ g, ExtIs w hrr.exts 51 (.selectedGroup g) → grouped w ch1 g ∧ ¬ offered w ch1 g) ∧
   hrr.cipherSuite ∈ ch1.cipherSuites ∧ (k.suite hrr.cipherSuite).isSome ∧
   (∀ e ∈ ch1.exts, interpreted e.etype = true → (w.extension .ch e.etype e.data).isSome)
@@ -783,6 +783,9 @@ structure Running (w : Codec) (k : Crypto) (cfg : Config) (c : State)
   connection". -/
   serverNonces : cfg.side = .server →
     ticketNoncesOf (hist tr) = c.ticketNonces ∧ c.ticketNonces.Nodup
+  /-- RFC 9001 section 8.2: over QUIC the hello held carries
+  quic_transport_parameters (`quicChecks`). -/
+  helloQuic : ∀ ch, c.hello = some ch → cfg.transport = .quic → Has ch.exts 57
 
 /-- The invariant of a labeled run: the protocol facts of its trace, and
 what the engine state says about that trace. -/
@@ -816,6 +819,7 @@ theorem Agree.start (w : Codec) (k : Crypto) (cfg : Config) (now : Nat) :
       retryOk := fun _ h => by cases h
       retriedHello := fun _ _ _ h => by cases h
       serverNonces := fun _ => ⟨rfl, List.nodup_nil⟩
+      helloQuic := fun _ h => by cases h
       helloDecodes := fun _ h => by cases h
       firstOffer := fun _ h => by cases h
       earlyOffered := fun h => by cases h
@@ -1029,6 +1033,7 @@ theorem Running.runView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     retriedHello := by rw [v.retry, v.firstHello, v.phase, v.hello]; exact run.retriedHello
     serverNonces := by rw [v.ticketNonces]; exact run.serverNonces
     helloDecodes := by rw [v.hello]; exact run.helloDecodes
+    helloQuic := by rw [v.hello]; exact run.helloQuic
     firstOffer := by rw [v.firstHello]; exact run.firstOffer
     earlyOffered := by rw [v.earlyOffered, v.hello]; exact run.earlyOffered
     ownFinished := by rw [lf]; exact run.ownFinished
@@ -1089,6 +1094,7 @@ theorem Running.extend {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     retriedHello := run.retriedHello
     serverNonces := same ▸ run.serverNonces
     helloDecodes := run.helloDecodes
+    helloQuic := run.helloQuic
     firstOffer := run.firstOffer
     earlyOffered := run.earlyOffered
     ownFinished := same ▸ run.ownFinished
@@ -1545,7 +1551,7 @@ theorem helloChecks_decode {w : Codec} {k : Crypto} {cfg : Config} {c : State} {
 
 theorem SentHello.earlyOffer {w : Codec} {k : Crypto} {cfg : Config} {now : Nat} {c : State}
     {ch : ClientHello} (sent : SentHello w k cfg now c ch) : EarlyOffer w k cfg ch := by
-  obtain ⟨_, _, _, _, suites, _, _, _, _, _, _, _, psksOk, _, _, _, early⟩ := sent
+  obtain ⟨_, _, _, _, suites, _, _, _, _, _, _, _, psksOk, _, _, _, _, early⟩ := sent
   refine ⟨suites, fun has => ?_, fun o eo i identity hi => ?_⟩
   · obtain ⟨o, p, ext, first, byId, positive, member, hash, _⟩ := early has
     exact ⟨o, p, ext, first, byId, positive, member, hash⟩
@@ -1702,7 +1708,7 @@ theorem Running.commit (run : Running w k cfg c tr)
     ownFinished := ?_, clientFinished := ?_, serverFinished := ?_, clientAfterServer := ?_,
     afterServer := ?_, helloPhase := ?_, connected := ?_, earlyAccepted := ?_, requests := ?_,
     earlyEnded := ?_, earlyBytes := ?_, earlyNone := ?_, keyUpdate := ?_, noFinished := ?_, retryOk := ?_,
-    retriedHello := ?_, serverNonces := ?_ }
+    retriedHello := ?_, serverNonces := ?_, helloQuic := ?_ }
   case refine_1 =>
     rw [head, ← run.firstHello, commit_firstHello]
     cases m <;> simp [bodyHello]
@@ -2147,7 +2153,7 @@ theorem Running.commit (run : Running w k cfg c tr)
           simp only [handshakeChecks, messageChecks, hr, ite_true]
           exact List.mem_append_right _ (List.mem_append_left _ mem)
         have tail : ∀ x, x ∈ [(c.retry = none, (10 : UInt8)),
-            ((Has sh.exts 51 ∨ ∃ e ∈ sh.exts, e.etype = 44 ∧ e ∉ (helloOf c).exts), 47),
+            (RetryChanges sh (helloOf c), 47),
             ((∀ g, ExtIs w sh.exts 51 (.selectedGroup g) →
               grouped w (helloOf c) g ∧ ¬ offered w (helloOf c) g), 47),
             ((k.suite sh.cipherSuite).isSome, 47)] → x.1 :=
@@ -2209,7 +2215,7 @@ theorem Running.commit (run : Running w k cfg c tr)
         subst e1
         exact (checked (RetryHello w k cfg ch0 hrr ch ∧ RetryOrder ch0 ch, 47) (by
           simp only [handshakeChecks, messageChecks, f0, hRetry]
-          exact List.mem_append_right _ (List.mem_append_right _ List.mem_cons_self))).1
+          exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self)))).1
     | serverHello sh =>
       dsimp only at hRetry hFirst hHello
       obtain ⟨server, answer, _⟩ := nextPhase_serverHello order
@@ -2243,6 +2249,16 @@ theorem Running.commit (run : Running w k cfg c tr)
       rw [List.mem_singleton] at hb
       exact fresh (hb ▸ same ▸ ha)
     | _ => simpa [messageEvent] using nd
+  case refine_27 =>
+    rw [commit_hello]
+    cases m with
+    | clientHello ch =>
+      intro ch' h quic
+      simp only [Option.some.injEq] at h
+      subst h
+      exact checked ((cfg.transport = .quic → Has ch.exts 57), 109)
+        (by simp [handshakeChecks, messageChecks, quicChecks]) quic
+    | _ => exact run.helloQuic
 
 end Commit
 
@@ -3112,6 +3128,7 @@ theorem Running.extendData {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     retriedHello := by rw [v.retry, v.firstHello, v.phase, v.hello]; exact run.retriedHello
     serverNonces := by rw [v.ticketNonces, same]; exact run.serverNonces
     helloDecodes := by rw [v.hello]; exact run.helloDecodes
+    helloQuic := by rw [v.hello]; exact run.helloQuic
     firstOffer := by rw [v.firstHello]; exact run.firstOffer
     earlyOffered := by rw [v.earlyOffered, v.hello]; exact run.earlyOffered
     ownFinished := by rw [lf, same]; exact run.ownFinished
