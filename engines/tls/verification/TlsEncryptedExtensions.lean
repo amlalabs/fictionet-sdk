@@ -432,7 +432,8 @@ theorem SentEncryptedExtensions.ok {w : Codec} {k : Crypto} {cfg : Config}
       subst same
       exact ⟨ExtIs.proto ext ev rfl (fun _ pv => pv.2.2),
         ⟨offeredNames, ExtIs.proto ext eo rfl (fun _ pv => pv.2.2), mem⟩,
-        alpnCfg [n] ev n (List.mem_singleton_self _)⟩
+        alpnCfg [n] ev n (List.mem_singleton_self _),
+        supported.greaseFree.2.2 n (alpnCfg [n] ev n (List.mem_singleton_self _))⟩
     | none =>
       intro has
       obtain ⟨d, found⟩ := Option.isSome_iff_exists.mp ((has_iff _ _).mpr has)
@@ -507,8 +508,12 @@ structure EngineEnvironment (w : Codec) (k : Crypto) (cfg : Config)
   knownPskTicket : env.knownPskTicket = ticketStore cfg
   binderKey : env.binderKey =
     fun identity => ((pskByIdentity cfg identity).map (binderKeyOf w k)).getD []
+  /-- Section 4.2.11.2: the hash a client binds to a PSK it offers is the
+  configured PSK's. -/
+  clientPskHash : ∀ identity p, pskByIdentity cfg identity = some p →
+    env.clientPskHash identity = p.hash
 
-/-- The protocol handshake environment of an engine server: `base` with the
+/-- The protocol handshake environment of an engine: `base` with the
 engine's hash functions and PSK knowledge. Its other fields (certificates,
 signatures, recognition, early-data traffic) are `base`'s. -/
 def engineEnvironment (w : Codec) (k : Crypto) (cfg : Config) (services : RecordServicesOk w k)
@@ -519,14 +524,25 @@ def engineEnvironment (w : Codec) (k : Crypto) (cfg : Config) (services : Record
       fun _ _ _ _ _ => services.expandLength _ _ _ _⟩
     knownPskHash := fun identity => (pskByIdentity cfg identity).map Psk.hash
     knownPskTicket := ticketStore cfg
-    binderKey := fun identity => ((pskByIdentity cfg identity).map (binderKeyOf w k)).getD [] 
+    binderKey := fun identity => ((pskByIdentity cfg identity).map (binderKeyOf w k)).getD []
+    clientPskHash := fun identity => ((pskByIdentity cfg identity).map Psk.hash).getD
+      (base.clientPskHash identity)
     transport := cfg.transport
     quicCapable := cfg.quicCapable }
+
+/-- The client PSK hash of `engineEnvironment`. -/
+theorem engineEnvironment_clientPskHash {w : Codec} {k : Crypto} {cfg : Config}
+    {services : RecordServicesOk w k} {base : Tls.HandshakeEnvironment} (identity : Bytes)
+    (p : Psk) (h : pskByIdentity cfg identity = some p) :
+    (engineEnvironment w k cfg services base).clientPskHash identity = p.hash := by
+  show ((pskByIdentity cfg identity).map Psk.hash).getD _ = p.hash
+  rw [h]
+  rfl
 
 theorem engineEnvironment_agrees (w : Codec) (k : Crypto) (cfg : Config)
     (services : RecordServicesOk w k) (base : Tls.HandshakeEnvironment) :
     EngineEnvironment w k cfg (engineEnvironment w k cfg services base) :=
-  ⟨rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, engineEnvironment_clientPskHash⟩
 
 /-- Spec done check 2: RFC 8446 sections 4.1.2, 4.2.10, 4.2.11.1,
 4.2.11.2 and 8.3. The engine's server policy for the ClientHello a running

@@ -150,7 +150,8 @@ theorem LabeledRun.certificateRequestEventOk {w : Codec} {k : Crypto} {cfg : Con
     (Tls.historyRequests H).map (·.context)⟩,
     ⟨rfl, rfl, lastCh, ?_, decide_eq_true_iff, rfl⟩, ?_⟩
   · by_cases conn : c'.phase = .connected <;> simp [conn, mainIff]
-  refine ⟨cp.encodable.1, nodup, ?_, ?_, ?_, ?_, (has_iff _ _).mp has13, allowed, ?_, filters⟩
+  refine ⟨cp.encodable.1, nodup, ?_, ?_, ?_, ?_, (has_iff _ _).mp has13,
+    fun e he => Or.inl (allowed e he), ?_, filters⟩
   · intro main
     have notConn : c'.phase ≠ .connected := fun conn => by simp [conn] at main
     exact empty notConn

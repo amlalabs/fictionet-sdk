@@ -1189,7 +1189,19 @@ end Steps
 
 theorem Supported.codecExtensions {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) : CodecExtensions w :=
-  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+theorem Supported.greaseFree {w : Codec} {k : Crypto} {cfg : Config}
+    (supported : Supported w k cfg) : GreaseFree cfg :=
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+
+/-- `GreaseFree` for a configuration with the same groups and ALPN list and
+other credentials. -/
+theorem GreaseFree.withCredentials {cfg cfg' : Config} (g : GreaseFree cfg)
+    (groups : cfg'.groups = cfg.groups) (alpn : cfg'.alpn = cfg.alpn)
+    (creds : ∀ cred ∈ cfg'.credentials, ∀ s ∈ cred.schemes, ¬ Tls.IsGrease s) :
+    GreaseFree cfg' :=
+  ⟨groups ▸ g.1, creds, alpn ▸ g.2.2⟩
 
 theorem Supported.retryRandom {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) : w.retryRandom = Tls.helloRetryRequestRandom :=
