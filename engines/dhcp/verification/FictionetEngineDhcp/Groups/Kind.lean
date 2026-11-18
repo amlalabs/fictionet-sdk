@@ -51,4 +51,32 @@ def Kind.Insts.CoreMarkerCopy : core.marker.Copy Kind := {
   cloneInst := Kind.Insts.CoreCloneClone
 }
 
+/-- [fictionet_engine_dhcp::Resend]
+    Source: 'engines/dhcp/src/lib.rs' -/
+@[discriminant isize]
+inductive Resend where
+| Backoff : Kind → Resend
+| Renewal : Kind → Option Std.U64 → Resend
+| Nothing : Resend
+
+/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Resend}::clone]:
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+def Resend.Insts.CoreCloneClone.clone (self : Resend) : Result Resend := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Resend}]
+    Source: 'engines/dhcp/src/lib.rs' -/
+@[reducible]
+def Resend.Insts.CoreCloneClone : core.clone.Clone Resend := {
+  clone := Resend.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::Resend}]
+    Source: 'engines/dhcp/src/lib.rs' -/
+@[reducible]
+def Resend.Insts.CoreMarkerCopy : core.marker.Copy Resend := {
+  cloneInst := Resend.Insts.CoreCloneClone
+}
+
 end fictionet_engine_dhcp
