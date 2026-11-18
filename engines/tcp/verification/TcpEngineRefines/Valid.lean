@@ -56,7 +56,8 @@ configuration, with room for the reserves of input and of its own work. -/
 def StorageOk (c : Config) (s : Storage) : Prop :=
   2 ≤ s.slots.val ∧ 0 < s.sent.val ∧ 0 < s.recv_words.val ∧ s.recv.val = 64 * s.recv_words.val ∧
     s.recv.val < 2 ^ 32 ∧
-    c.send_capacity.val < 2 ^ 40 ∧ c.send_capacity.val + 2 ≤ 64 * s.sack_words.val ∧
+    c.send_capacity.val < 2 ^ 40 ∧ c.send_capacity.val ≤ Usize.max ∧
+    c.send_capacity.val + 2 ≤ 64 * s.sack_words.val ∧
     c.receive_capacity.val ≤ s.recv.val ∧ c.receive_capacity.val < 2 ^ 32 ∧
     c.batch_reserve.val < s.ipq.val ∧ 24 ≤ s.ipq.val - c.batch_reserve.val ∧
     24 ≤ s.userq.val ∧ s.ipq.val ≤ s.defer.val
@@ -74,7 +75,7 @@ theorem valid_storage_spec (c : Config) (s : Storage) :
   unfold valid_storage IP_ROOM USER_ROOM control.CYCLE
   simp only [POLLS, IP_WORK, IP_RESERVE, USER_WORK, USER_RESERVE]
   step* by scalar_tac
-  all_goals (simp_all [StorageOk, U64.size, U64.numBits, ceil64_lt]; try (intros; scalar_tac))
+  all_goals (simp_all [StorageOk, U64.size, U64.numBits, ceil64_lt, core.num.Usize.MAX]; try (intros; scalar_tac))
 
 theorem valid_segments_spec (c : Config) (o : U64) :
     valid_segments c o ⦃ b => (b = true ↔ SegmentsOk c o.val) ⦄ := by

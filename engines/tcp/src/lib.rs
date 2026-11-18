@@ -357,6 +357,11 @@ fn valid_storage(c: &Config, s: &Storage) -> bool {
     if c.send_capacity >= (1 << 40) {
         return false;
     }
+    // The gather ring holds the whole send buffer (`Ranges::new`), so its
+    // length must not truncate where `usize` is narrower than 40 bits.
+    if c.send_capacity > usize::MAX as u64 {
+        return false;
+    }
     // Every position in flight has its own scoreboard bit. Counted in
     // words, so a large `SACK_WORDS` cannot overflow.
     if (c.send_capacity + 2).div_ceil(64) > s.sack_words as u64 {
