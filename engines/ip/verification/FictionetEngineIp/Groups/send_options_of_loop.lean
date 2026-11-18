@@ -11,7 +11,7 @@ public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.types_Held_is_empty
-public import FictionetEngineIp.Groups.send_Ip_fresh_id
+public import FictionetEngineIp.Groups.send_ID_DRAWS
 public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
 public import FictionetEngineIp.Groups.send_Ip_transmit_loop
 public import FictionetEngineIp.Groups.engine_Ip_emtu_s6
@@ -82,12 +82,12 @@ def send.Ip.send
       then
         if r.dont_fragment
         then
-          let i ←
+          let (self1, i) ←
             match r.hop_limit with
-            | none => ok self.ttl
-            | some v => ok v
+            | none => ok (self, self.ttl)
+            | some v => ok (self, v)
           let (a, i1) := wanted
-          send.Ip.transmit bufferBufferInst self
+          send.Ip.transmit bufferBufferInst self1
             {
               source := r.source,
               destination := r.destination,
@@ -95,15 +95,17 @@ def send.Ip.send
               tos := r.tos,
               hop_limit := i,
               dont_fragment := r.dont_fragment,
-              id := self.next_id4,
+              id := 0#u16,
+              draws := 0#u32,
               options := a,
               options_len := i1
             } r.payload none 0#u64
         else
-          let o ← send.Ip.fresh_id bufferBufferInst self
+          let o ← send.Ip.fresh_id bufferBufferInst self s1 d r.protocol
           match o with
           | none => ok (false, self)
-          | some id =>
+          | some drawn =>
+            let (id, draws) := drawn
             let (self1, i) ←
               match r.hop_limit with
               | none => ok (self, self.ttl)
@@ -118,6 +120,7 @@ def send.Ip.send
                 hop_limit := i,
                 dont_fragment := r.dont_fragment,
                 id,
+                draws,
                 options := a,
                 options_len := i1
               } r.payload none 0#u64
@@ -143,6 +146,7 @@ def send.Ip.send
                 hop_limit := i,
                 dont_fragment := false,
                 id := 0#u16,
+                draws := 0#u32,
                 options := a,
                 options_len := i1
               } h none 0#u64
@@ -185,6 +189,7 @@ def send.Ip.send
               hop_limit := i1,
               dont_fragment := true,
               id := 0#u16,
+              draws := 0#u32,
               options := a,
               options_len := 0#usize
             } r.payload none 0#u64

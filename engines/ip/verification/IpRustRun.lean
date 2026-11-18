@@ -101,6 +101,7 @@ def host : config.Config where
   discover6 := false
   pmtu_age := none
   state_budget := 1000000#u64
+  id_seed := Array.make 32#usize (List.replicate 32 7#u8)
 
 /-- Each number check of the concrete host, read off its fields. -/
 macro "num" : term => `(by simp [host, own])

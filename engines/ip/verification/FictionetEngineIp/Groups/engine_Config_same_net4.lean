@@ -61,8 +61,8 @@ def engine.Config.on_local_net4_loop
   (s2 : config.Set256) (i : Std.U32) (i1 : Std.U32) (i2 : Std.U32)
   (i3 : Std.U32) (i4 : Std.U32) (i5 : Std.U32) (i6 : Std.U32) (i7 : Std.U8)
   (i8 : Std.U8) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U32) (b : Bool)
-  (b1 : Bool) (b2 : Bool) (o : Option Std.U32) (i12 : Std.U64) (g : Std.U32)
-  (n : Std.Usize) (i13 : Std.Usize) :
+  (b1 : Bool) (b2 : Bool) (o : Option Std.U32) (i12 : Std.U64)
+  (a : Array Std.U8 32#usize) (g : Std.U32) (n : Std.Usize) (i13 : Std.Usize) :
   Result Bool
   := do
   if i13 < n
@@ -99,14 +99,15 @@ def engine.Config.on_local_net4_loop
           discover4 := b1,
           discover6 := b2,
           pmtu_age := o,
-          state_budget := i12
+          state_budget := i12,
+          id_seed := a
         } l9.address g
     if b3
     then ok true
     else
       let i14 ← i13 + 1#usize
       engine.Config.on_local_net4_loop l l1 l2 l3 l4 l5 l6 l7 l8 s s1 s2 i i1
-        i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 b b1 b2 o i12 g n i14
+        i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 b b1 b2 o i12 a g n i14
   else ok false
 partial_fixpoint
 
@@ -121,6 +122,7 @@ def engine.Config.on_local_net4
     self.mtu6 self.emtu4 self.emtu6 self.timeout4 self.slots
     self.mdl_beyond_minute self.default_ttl self.default_hop_limit
     self.error_rate self.error_burst self.probe_interval self.unreachable6
-    self.discover4 self.discover6 self.pmtu_age self.state_budget g n 0#usize
+    self.discover4 self.discover6 self.pmtu_age self.state_budget self.id_seed
+    g n 0#usize
 
 end fictionet_engine_ip

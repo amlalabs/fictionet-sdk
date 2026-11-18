@@ -15,8 +15,8 @@ use crate::engine::{
 };
 use crate::send::sent_storage;
 use crate::{
-    Address, Buffer, Chain, Config, END, Handle, Held, Ip, LinkCast, Links, List, Local4, Message,
-    Output, Send, Set256,
+    Address, Buffer, Chain, Config, END, Handle, Held, Ip, Key, LinkCast, Links, List, Local4,
+    Message, Output, Recent, Send, Set256,
 };
 
 #[derive(Clone, Debug)]
@@ -129,6 +129,7 @@ fn config() -> Config {
         discover6: false,
         pmtu_age: Some(600000),
         state_budget: 1 << 30,
+        id_seed: [7; 32],
     }
 }
 
@@ -1715,4 +1716,103 @@ fn every_table_has_a_row() {
         assert!(Ip::<Buf, 64, 8, 0, 4>::new(cfg, 0).is_none());
         assert!(Ip::<Buf, 64, 8, 128, 0>::new(cfg, 0).is_none());
     }
+}
+
+/// A non-atomic UDP send of `payload` from the host to `destination`.
+fn udp_send(destination: [u8; 4], dont_fragment: bool, payload: &[u8]) -> Send<Buf> {
+    Send {
+        source: Address::V4(u32::from_be_bytes(HOST4)),
+        destination: Address::V4(u32::from_be_bytes(destination)),
+        protocol: 17,
+        tos: 0,
+        hop_limit: Some(9),
+        dont_fragment,
+        options: empty(),
+        payload: Held {
+            buf: buf(payload.to_vec()),
+            span: fictionet_codec::parse::Span {
+                start: 0,
+                end: payload.len(),
+            },
+        },
+        receiver_limit: None,
+        initializing: false,
+    }
+}
+
+/// The Identification of the next frame out.
+fn sent_id<const H: usize>(e: &mut Ip<Buf, 64, 8, 128, H>) -> u16 {
+    let frame = e.take_transmitted().unwrap();
+    let bytes = frame_bytes(&frame);
+    Ipv4Slice::from_slice(&bytes)
+        .unwrap()
+        .header()
+        .identification()
+}
+
+/// RFC 7739 5: non-atomic Identifications are drawn from the engine's
+/// stream, not counted. The same seed gives the same draws; another seed
+/// gives others; and no Identification is the one before it plus one, as a
+/// counter's would be. Atomic datagrams carry zero (RFC 6864 4.1).
+#[test]
+fn identifications_are_drawn_from_the_seed() {
+    let ids = |seed: u8| {
+        let mut cfg = config();
+        cfg.id_seed = [seed; 32];
+        let mut e = Engine::new(cfg, 0).unwrap();
+        let mut out = Vec::new();
+        for k in 0..40u8 {
+            assert!(e.step(Message::Send(udp_send([192, 0, 2, 9], false, &[k]))));
+            out.push(sent_id(&mut e));
+        }
+        assert!(e.step(Message::Send(udp_send([192, 0, 2, 9], true, &[1]))));
+        assert_eq!(sent_id(&mut e), 0);
+        out
+    };
+    let first = ids(1);
+    assert_eq!(first, ids(1));
+    assert_ne!(first, ids(2));
+    assert!(first.windows(2).all(|w| w[1] != w[0].wrapping_add(1)));
+}
+
+/// RFC 6864 4.3, per tuple: with every Identification but one in use for a
+/// tuple, a send on that tuple gets the one left, and a send on another
+/// tuple gets one too. The history holds all 65536 rows the spec allows.
+#[test]
+fn the_last_free_identification_of_a_tuple_is_found() {
+    let run = std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(last_free_identification)
+        .unwrap();
+    run.join().unwrap();
+}
+
+fn last_free_identification() {
+    let host = u32::from_be_bytes(HOST4);
+    let peer = [192, 0, 2, 9];
+    let free = 12345u16;
+    let fill = || {
+        let mut e: Ip<Buf, 64, 8, 128, 65536> = Ip::new(config(), 0).unwrap();
+        for id in 0..=u16::MAX {
+            if id != free {
+                let kept = Recent {
+                    key: Key::V4 {
+                        source: host,
+                        destination: u32::from_be_bytes(peer),
+                        protocol: 17,
+                        id,
+                    },
+                    expires: 1000,
+                };
+                assert!(e.recent.push(kept).is_ok());
+            }
+        }
+        e
+    };
+    let mut e = fill();
+    assert!(e.step(Message::Send(udp_send(peer, false, &[1]))));
+    assert_eq!(sent_id(&mut e), free);
+    let mut e = fill();
+    assert!(e.step(Message::Send(udp_send([192, 0, 2, 10], false, &[1]))));
+    let _ = sent_id(&mut e);
 }

@@ -4,6 +4,7 @@
 
 use fictionet_codec::checksum;
 use fictionet_codec::parse::{Bytewise, Span};
+use fictionet_core::Stream;
 
 use crate::buffer::Buffer;
 use crate::config::LOOPBACK6;
@@ -30,10 +31,67 @@ struct Head {
     hop_limit: u8,
     dont_fragment: bool,
     id: u16,
+    /// How many draws of the identification stream `id` took (`fresh_id`):
+    /// the stream moves on by that many once the datagram goes out.
+    draws: u32,
     /// The IPv4 options as asked (at most 40 octets), before padding and
     /// the originating host's stamps.
     options: [u8; 40],
     options_len: usize,
+}
+
+/// Draws of the identification stream before `fresh_id` searches upward
+/// from the last one.
+const ID_DRAWS: u32 = 8;
+
+/// Whether bit `id` of `taken` is set.
+fn bit(taken: &[u64; 1024], id: u16) -> bool {
+    (taken[(id >> 6) as usize] >> (id & 63) as u32) & 1 == 1
+}
+
+/// The result of `redraw`: the last value drawn, how many draws there were
+/// in all, and whether that value is free.
+struct Drawn {
+    id: u16,
+    draws: u32,
+    free: bool,
+}
+
+/// Draws again after a first draw `first` that was in use, until a value is
+/// free in `taken` or `ID_DRAWS` draws are made.
+fn redraw(ids: &mut Stream, taken: &[u64; 1024], first: u16) -> Drawn {
+    let mut draws = 1;
+    let mut id = first;
+    while draws < ID_DRAWS {
+        id = ids.random_u32() as u16;
+        draws += 1;
+        if !bit(taken, id) {
+            return Drawn {
+                id,
+                draws,
+                free: true,
+            };
+        }
+    }
+    Drawn {
+        id,
+        draws,
+        free: false,
+    }
+}
+
+/// The first value after `id`, going round, that is free in `taken`; none
+/// when all 65536 are taken.
+fn first_free_after(taken: &[u64; 1024], id: u16) -> Option<u16> {
+    let mut step: u32 = 1;
+    while step < 65536 {
+        let next = id.wrapping_add(step as u16);
+        if !bit(taken, next) {
+            return Some(next);
+        }
+        step += 1;
+    }
+    None
 }
 
 /// The first 40 octets of `bytes` and how many there are (at most 40).
@@ -267,24 +325,96 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         self.next_hop(&r.source, &r.destination, r.tos).is_some()
     }
 
-    /// An identification for a non-atomic IPv4 datagram that is not in use
-    /// for the same addresses and protocol (`IpSpec.FreshId`). Every
-    /// identification kept in `recent` was the counter's value when it was
-    /// given out, and the counter moves on by one each time, so the kept ones
-    /// are the ones just before it: the counter's value is free while fewer
-    /// than 65536 are kept.
-    fn fresh_id(&self) -> Option<u16> {
-        if self.recent.len() < 65536 {
-            Some(self.next_id4)
-        } else {
-            None
+    /// Whether `id` is in use for the tuple: `recent` keeps it for the same
+    /// addresses and protocol and its lifetime is not over (`IpSpec.FreshId`).
+    fn id_taken(&self, source: u32, destination: u32, protocol: u8, id: u16) -> bool {
+        let mut k = 0;
+        while k < self.recent.len() {
+            if let Some(e) = self.recent.get(k) {
+                if let Key::V4 {
+                    source: s,
+                    destination: d,
+                    protocol: p,
+                    id: i,
+                } = e.key
+                {
+                    if (s == source) & (d == destination) & (p == protocol) & (i == id) {
+                        if e.expires > self.now {
+                            return true;
+                        }
+                    }
+                }
+            }
+            k += 1;
+        }
+        false
+    }
+
+    /// The identifications in use for the tuple, one bit each.
+    fn taken_ids(&self, source: u32, destination: u32, protocol: u8) -> [u64; 1024] {
+        let mut taken = [0u64; 1024];
+        let mut k = 0;
+        while k < self.recent.len() {
+            if let Some(e) = self.recent.get(k) {
+                if let Key::V4 {
+                    source: s,
+                    destination: d,
+                    protocol: p,
+                    id: i,
+                } = e.key
+                {
+                    if (s == source) & (d == destination) & (p == protocol) {
+                        if e.expires > self.now {
+                            let word = (i >> 6) as usize;
+                            taken[word] |= 1u64 << (i & 63) as u32;
+                        }
+                    }
+                }
+            }
+            k += 1;
+        }
+        taken
+    }
+
+    /// An identification for a non-atomic IPv4 datagram not in use for its
+    /// addresses and protocol (`IpSpec.FreshId`, RFC 6864 4.3), drawn from
+    /// the identification stream so that it is unpredictable (RFC 7739 5),
+    /// with the number of draws it took. Draws a value; when it is in use,
+    /// draws again, up to `ID_DRAWS` draws, then takes the first value after
+    /// the last draw not in use. None only when all 65536 are in use for the
+    /// tuple. The stream itself moves on only when the datagram goes out
+    /// (`skip_ids`), so a refused send changes nothing.
+    fn fresh_id(&self, source: u32, destination: u32, protocol: u8) -> Option<(u16, u32)> {
+        let mut ids = self.ids.clone();
+        let first = ids.random_u32() as u16;
+        if !self.id_taken(source, destination, protocol, first) {
+            return Some((first, 1));
+        }
+        let taken = self.taken_ids(source, destination, protocol);
+        let drawn = redraw(&mut ids, &taken, first);
+        if drawn.free {
+            return Some((drawn.id, drawn.draws));
+        }
+        match first_free_after(&taken, drawn.id) {
+            Some(id) => Some((id, drawn.draws)),
+            None => None,
+        }
+    }
+
+    /// Moves the identification stream on by `draws` draws: the ones
+    /// `fresh_id` took for a datagram that went out.
+    fn skip_ids(&mut self, draws: u32) {
+        let mut k = 0;
+        while k < draws {
+            let _ = self.ids.random_u32();
+            k += 1;
         }
     }
 
     /// Whether the identification history has no free row. It holds
-    /// `min(H, 65536)` rows (the spec's `recentRows`): with at most 65536
-    /// kept, the counter's value is always free (`fresh_id`), so every
-    /// non-atomic send that fits gets an identification.
+    /// `min(H, 65536)` rows (the spec's `recentRows`). Apart from that,
+    /// a non-atomic send that fits gets an identification unless all 65536
+    /// are in use for its tuple (`fresh_id`).
     fn recent_full(&self) -> bool {
         let held = self.recent.len();
         (held >= H) | (held >= 65536)
@@ -297,14 +427,19 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         match (r.source, r.destination) {
             (Address::V4(s), Address::V4(d)) => {
                 if self.sendable4(&r, s, d, true) {
-                    let id = if r.dont_fragment {
-                        self.next_id4
+                    // An atomic datagram's identification means nothing and
+                    // may be any value (RFC 6864 4.1): zero, which says
+                    // nothing about the stream non-atomic ones come from.
+                    let drawn = if r.dont_fragment {
+                        (0, 0)
                     } else {
-                        match self.fresh_id() {
-                            Some(id) => id,
+                        match self.fresh_id(s, d, r.protocol) {
+                            Some(drawn) => drawn,
                             None => return false,
                         }
                     };
+                    let id = drawn.0;
+                    let draws = drawn.1;
                     let head = Head {
                         source: r.source,
                         destination: r.destination,
@@ -316,6 +451,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                         },
                         dont_fragment: r.dont_fragment,
                         id,
+                        draws,
                         options: wanted.0,
                         options_len: wanted.1,
                     };
@@ -337,6 +473,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                         },
                         dont_fragment: false,
                         id: 0,
+                        draws: 0,
                         options: wanted.0,
                         options_len: wanted.1,
                     };
@@ -363,6 +500,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                         },
                         dont_fragment: true,
                         id: 0,
+                        draws: 0,
                         options: [0u8; 40],
                         options_len: 0,
                     };
@@ -468,7 +606,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                     },
                     expires: self.now + self.config.mdl(),
                 });
-                self.next_id4 = head.id.wrapping_add(1);
+                self.skip_ids(head.draws);
             }
         }
         if let Some(p) = kept {
@@ -625,8 +763,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let ipv6 = o.destination.is_v6();
         let error6 = ipv6 & (o.message.kind >= 1) & (o.message.kind <= 4);
         let whole = self.goes_whole(o, size);
-        let id = match (o.source, o.destination) {
-            (Address::V4(_), Address::V4(d)) => {
+        let drawn = match (o.source, o.destination) {
+            (Address::V4(s), Address::V4(d)) => {
                 // `IpSpec.IcmpRoute`: never to {0, ..} or loopback.
                 if (d >> 24 == 0) | loopback4(d) {
                     return None;
@@ -635,8 +773,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 if !whole & !o.fragment {
                     return None;
                 }
-                match self.fresh_id() {
-                    Some(id) => id,
+                match self.fresh_id(s, d, 1) {
+                    Some(drawn) => drawn,
                     None => return None,
                 }
             }
@@ -647,10 +785,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 if error6 & (self.error_send_credit < 1000) {
                     return None;
                 }
-                0
+                (0, 0)
             }
             _ => return None,
         };
+        let id = drawn.0;
+        let draws = drawn.1;
         let header = icmp_header(o);
         let wanted = options_of(o.options.bytes());
         let head = Head {
@@ -661,6 +801,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             hop_limit: o.hop_limit,
             dont_fragment: ipv6,
             id,
+            draws,
             options: wanted.0,
             options_len: wanted.1,
         };
@@ -1061,10 +1202,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Some(hop) => hop,
             None => return false,
         };
-        let id = match self.fresh_id() {
-            Some(id) => id,
+        let drawn = match self.fresh_id(source, destination, head.protocol) {
+            Some(drawn) => drawn,
             None => return false,
         };
+        let id = drawn.0;
+        let draws = drawn.1;
         let lead = match icmp {
             Some(_) => 8u64,
             None => 0,
@@ -1078,6 +1221,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             hop_limit: head.hop_limit,
             dont_fragment: false,
             id,
+            draws: 0,
             options: head.options,
             options_len: head.options_len,
         };
@@ -1092,6 +1236,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             hop_limit: head.hop_limit,
             dont_fragment: false,
             id,
+            draws: 0,
             options: copied.0,
             options_len: copied.1,
         };
@@ -1168,7 +1313,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             },
             expires: self.now + self.config.mdl(),
         });
-        self.next_id4 = id.wrapping_add(1);
+        self.skip_ids(draws);
         let mut k = 0;
         while k < count {
             let frame = self.fragment_frame(

@@ -156,6 +156,7 @@ structure config.Config where
   discover6 : Bool
   pmtu_age : Option Std.U32
   state_budget : Std.U64
+  id_seed : Array Std.U8 32#usize
 
 /-- [fictionet_engine_ip::config::{impl core::clone::Clone for fictionet_engine_ip::config::Config}::clone]:
     Source: 'engines/ip/src/config.rs'
