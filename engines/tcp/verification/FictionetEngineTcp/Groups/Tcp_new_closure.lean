@@ -134,15 +134,13 @@ def Tcp.new
   := do
   let i ← typesServicesInst.option_octets services config.source_route
   let i1 ← lift (UScalar.cast .U64 i)
-  let i2 ← lift (UScalar.cast .U64 SACK_WORDS)
-  let i3 ← 64#u64 * i2
   let b ←
     valid config
       {
         option_octets := i1,
         slots := SLOTS,
         sent := SENT,
-        sack_bits := i3,
+        sack_words := SACK_WORDS,
         recv := RECV,
         recv_words := RECV_WORDS,
         ipq := IPQ,
@@ -159,13 +157,13 @@ def Tcp.new
     | some rtt_config =>
       let tcb ← initial_tcb config rtt_config
       let window ← receive.Window.new RECV RECV_WORDS
-      let i4 ← control.RECEIVE_BASE
-      let window1 ← receive.Window.reset window i4
+      let i2 ← control.RECEIVE_BASE
+      let window1 ← receive.Window.reset window i2
       let sr ← send.SentRing.new SENT
-      let i5 ← lift (UScalar.cast .Usize config.send_capacity)
+      let i3 ← lift (UScalar.cast .Usize config.send_capacity)
       let r ←
         send.Ranges.new SLOTS coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst i5
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst i3
       let s ← send.Scoreboard.new SACK_WORDS
       let q ← fictionet_core.queue.Queue.new (types.IpOutput B) IPQ
       let q1 ← fictionet_core.queue.Queue.new (types.Notice B) USERQ

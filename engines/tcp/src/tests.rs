@@ -749,6 +749,20 @@ fn invalid_settings_are_refused() {
     // The notice queue holds the room for input.
     type Short = Tcp<Buf, World, 8, 160, 1040, 65536, 1024, 64, { USER_ROOM - 1 }, 64>;
     assert!(Short::new(plain(), World { iss: 1 }).is_none());
+    // A window of 2^32 octets is refused before anything is allocated.
+    type Huge = Tcp<Buf, World, 8, 160, 1040, 4_294_967_296, 67_108_864, 64, 64, 64>;
+    assert!(Huge::new(plain(), World { iss: 1 }).is_none());
+    // The scoreboard holds every position in flight, and one word less does not.
+    let fits = Config {
+        send_capacity: 64 * 1040 - 2,
+        ..plain()
+    };
+    assert!(Engine::new(fits, World { iss: 1 }).is_some());
+    let over = Config {
+        send_capacity: 64 * 1040 - 1,
+        ..plain()
+    };
+    assert!(Engine::new(over, World { iss: 1 }).is_none());
     assert!(Engine::new(plain(), World { iss: 1 }).is_some());
     assert!(Engine::new(Config::default(), World { iss: 1 }).is_some());
 }

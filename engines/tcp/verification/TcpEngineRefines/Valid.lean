@@ -55,17 +55,26 @@ def SegmentsOk (c : Config) (o : Nat) : Prop :=
 configuration, with room for the reserves of input and of its own work. -/
 def StorageOk (c : Config) (s : Storage) : Prop :=
   2 ≤ s.slots.val ∧ 0 < s.sent.val ∧ 0 < s.recv_words.val ∧ s.recv.val = 64 * s.recv_words.val ∧
-    c.send_capacity.val < 2 ^ 40 ∧ c.send_capacity.val + 2 ≤ s.sack_bits.val ∧
+    s.recv.val < 2 ^ 32 ∧
+    c.send_capacity.val < 2 ^ 40 ∧ c.send_capacity.val + 2 ≤ 64 * s.sack_words.val ∧
     c.receive_capacity.val ≤ s.recv.val ∧ c.receive_capacity.val < 2 ^ 32 ∧
     c.batch_reserve.val < s.ipq.val ∧ 24 ≤ s.ipq.val - c.batch_reserve.val ∧
     24 ≤ s.userq.val ∧ s.ipq.val ≤ s.defer.val
+
+/-- Counting the scoreboard in words: `x` positions fit `w` words of 64 bits
+exactly when their ceiling in words is at most `w`. -/
+theorem ceil64 (x w : Nat) : x ⌈/⌉ 64 ≤ w ↔ x ≤ 64 * w := by
+  rw [ceilDiv_le_iff_le_mul (by norm_num : 0 < 64)]
+
+theorem ceil64_lt (x w : Nat) : w < x ⌈/⌉ 64 ↔ 64 * w < x := by
+  rw [← Nat.not_le, ceil64, Nat.not_le]
 
 theorem valid_storage_spec (c : Config) (s : Storage) :
     valid_storage c s ⦃ b => (b = true ↔ StorageOk c s) ⦄ := by
   unfold valid_storage IP_ROOM USER_ROOM control.CYCLE
   simp only [POLLS, IP_WORK, IP_RESERVE, USER_WORK, USER_RESERVE]
   step* by scalar_tac
-  all_goals (simp_all [StorageOk, U64.size, U64.numBits]; try (intros; scalar_tac))
+  all_goals (simp_all [StorageOk, U64.size, U64.numBits, ceil64_lt]; try (intros; scalar_tac))
 
 theorem valid_segments_spec (c : Config) (o : U64) :
     valid_segments c o ⦃ b => (b = true ↔ SegmentsOk c o.val) ⦄ := by
