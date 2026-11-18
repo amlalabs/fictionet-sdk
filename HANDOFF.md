@@ -61,8 +61,10 @@ high bits and first-set-bit selection.
   position and the encoder's shift counts.
 - The integrated registry and differential tests passed on Ryzen 9 9900X
   with x86-64-v3, native and the plain model build. Baseline, hardware,
-  model and Arm cross-target Clippy passed. The Apple M4 hardware runs
-  are pending with the coordinator.
+  model and Arm cross-target Clippy passed. The coordinator ran the
+  Apple M2 Max differential tests on baseline Arm with Rust 1.99.0.
+  All four ordinary tests passed and the exhaustive x86 shift sweep
+  was skipped. Arm uses hardware shuffle and mask and plain word shifts.
 - A split-crate code-generation probe using the implemented wrappers emitted
   a seven-vector-instruction x86 string-scan loop. The Arm cross-build
   emitted `TBL`, `USHR`, `USHL` and `ADDV`. The classifier with the shared
@@ -369,11 +371,46 @@ The shared-layer loop uses two byte shuffles, masks and shifts per
 16-byte vector on x86-64-v3. The plain path uses wider loads and defers
 byte swapping to the final fold.
 
-The coordinator's source bundle is
-`../simd-layer-checksum-bench.tar.gz`. It includes the benchmark, the
-checksum differential test and the shared instruction tests. The same
-comparison runs on the M4 with `cargo bench -p fictionet-codec --bench
-against -- fictionet_`, repeated ten times with the default target flags.
+The coordinator ran the source bundle `../simd-layer-checksum-bench.tar.gz`
+on the M2 Max at baseline Arm with Rust 1.99.0. Both checksum differential
+tests passed. These are the medians of 10 Divan medians, in ns. The raw
+logs and per-case ranges are in `../simd-layer-scratch/mbp-results/`.
+
+| Bytes | Plain aligned | Shared layer aligned | Plain odd | Shared layer odd |
+| ---: | ---: | ---: | ---: | ---: |
+| 20 | 2.37 | 4.79 | 2.37 | 4.79 |
+| 40 | 3.25 | 7.02 | 3.23 | 7.00 |
+| 64 | 3.53 | 11.43 | 3.53 | 11.46 |
+| 576 | 8.09 | 62.52 | 8.13 | 62.20 |
+| 1,460 | 16.96 | 153.95 | 32.59 | 153.30 |
+| 9,000 | 90.20 | 952.80 | 90.20 | 942.30 |
+| 65,536 | 609.00 | 6,833.00 | 614.30 | 6,833.00 |
+
+The plain checksum wins every Arm case and remains the default. The
+shared-layer path is 2.0× slower at 20 bytes and 11.2× slower at 64 KiB
+with aligned input.
+
+## MBP bundle
+
+`../simd-layer-mbp-rust-1.95.tar.gz` is the source-only workspace for the
+coordinator's M2 Max run. Extract it and run `bash run.sh` from the
+extracted `simd-layer-mbp-rust-1.95` directory. The command selects Rust
+1.95.0, tests the instruction bodies and JSON codec, and records the
+base64url and JSON comparisons in `results/`. The same fixtures run on
+the SIMD branch and the SDK baseline `991fb214a6`. The dependencies
+provide the `base64`, `serde_json` and `simd-json` comparison cases.
+Both runs use the checksum lane's benchmark support and check the SDK
+codec and base64url benchmarks with `Bench::steady_state()`.
+`bash run.sh --checksum` also runs the checksum differential tests and
+repeats the prior publication comparison ten times.
+The local x86-64-v3 run passed the tests and both codec benchmark suites
+with Rust 1.95.0. The optional checksum tests and ten benchmark runs
+passed locally as well. The extracted archive passed a locked
+`aarch64-apple-darwin` check of all workspace targets.
+
+The final SDK checkout passed formatting and strict Clippy for SIMD and
+JSON, their release model tests, `cargo xtask aeneas --check codec simd
+proto-json` and all three private-library `lake build --wfail` runs.
 
 ## Open, in order
 
@@ -382,13 +419,13 @@ against -- fictionet_`, repeated ten times with the default target flags.
    `simd/verification/spec`, `proto-json` and
    `protocols/json/verification/spec` when it reopens. The checked 8q tip
    `34e024c98b` lacks this SIMD branch and its SIMD verification targets.
-2. The coordinator owns Apple M4 hardware tests and the timing runs for
-   base64url, JSON and both checksum paths. The two Arm instruction rows
-   still await hardware results. The cross-builds checked compilation
-   and the earlier assembly check verified instruction selection.
-3. A dry merge with checksum lane commit `b6ce787ca8` merges the Rust
-   source cleanly. The shared conflicts are in `Cargo.lock`,
-   `xtask/src/main.rs` and generated codec groups. Keep both manifests'
-   dependencies and regenerate the codec translation after reconciling
-   xtask. The JSON lane tip `bb93587720` still overlaps
-   `ParserMembers.lean` and `ValueProgress.lean` as described above.
+2. The Rust 1.95.0 bundle for base64url and JSON is ready for the
+   coordinator. The Arm checksum and instruction runs above used Rust
+   1.99.0. The new Apple measurements are pending.
+3. A dry merge with checksum lane tip `8660d9ce17` merges the Rust
+   source cleanly. The conflicts are in `Cargo.lock`, the two lane
+   handoffs at the root, `xtask/src/main.rs` and generated codec groups.
+   The JSON lane tip `adfbccd496` still overlaps `ParserMembers.lean`
+   and `ValueProgress.lean` as described above. A dry merge directly
+   with `main` at `64c137f81d` reports conflicts only in `Cargo.lock`
+   and the obsolete per-crate `protocols/json/HANDOFF.md`.
