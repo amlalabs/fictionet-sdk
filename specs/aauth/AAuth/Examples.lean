@@ -216,14 +216,8 @@ public def config (key : Key := sender) : AgentConfig fixture :=
 
 private def withResourceFetch (state : Resource fixture profile) (now : Time)
     (api : Interface fixture := interface) : Interface fixture :=
-  { api with loadDocument := fun reference =>
-    let request : Request fixture :=
-      ⟨.get, ⟨resource, reference.uri⟩, none, none, none, .fetch reference.uri⟩
-    let signature := signed serverKey now (.server personServer .person serverKey.id) request
-    match (Resource.step profile api state ⟨now, 0, 0, 0⟩
-      {request with signature := some signature}).2 with
-    | .document document => some document
-    | _ => none }
+  api.withResourceFetch profile state now fun created request =>
+    some (signed serverKey created (.server personServer .person serverKey.id) request)
 
 private def classAuthorization (person : Jwt fixture := personToken resource) :
     Except Error (AgentState fixture × Jwt fixture) := do
@@ -279,6 +273,18 @@ private def beginPerCall (delivery : Delivery) (api : Interface fixture := inter
     agentResourceReply profile interface (config sender) 21 awaitResource challenge
       | throw .invalidInput
   return (resourceState, awaitPerson, issue)
+
+public def unsignedProposalFetch : Except Error Error := do
+  let (resourceState, _, issue) ← beginPerCall .hold202
+  let api := interface.withResourceFetch profile resourceState 21 (fun _ _ => none)
+  let (after, .failed reason) := PersonServer.step profile api {} ⟨21, 0, 110, 132⟩ issue
+    | throw .invalidInput
+  if !after.approvals.rows.isEmpty then throw .invalidInput
+  return reason
+
+set_option maxRecDepth 4096 in
+public theorem unsigned_proposal_fetch_does_not_queue_approval :
+    unsignedProposalFetch = .ok .invalidDocument := by rfl
 
 public def repeatResourceTokenRequest : Except Error (Name × Name) := do
   let (resourceState, awaitPerson, issue) ← beginPerCall .hold202
