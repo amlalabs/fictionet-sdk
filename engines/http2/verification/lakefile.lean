@@ -3,6 +3,7 @@ open Lake DSL
 
 require protoHttp2Spec from "../../../protocols/http2/verification/spec"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
+require admissionSpec from "../../../core/verification/admission-spec"
 require httpSemanticsSpec from "../../../specs/http-semantics"
 
 package http2Spec where
