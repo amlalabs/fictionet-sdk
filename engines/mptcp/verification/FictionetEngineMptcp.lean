@@ -6,3 +6,4 @@ public import FictionetEngineMptcp.Groups.dss_resolve
 public import FictionetEngineMptcp.Groups.dss_add_word
 public import FictionetEngineMptcp.Groups.dss_checksum
 public import FictionetEngineMptcp.Groups.dss_checksum_valid
+public import FictionetEngineMptcp.Groups.dss_check_mapping

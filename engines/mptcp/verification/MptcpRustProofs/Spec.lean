@@ -1,4 +1,5 @@
 import MptcpEngineSpec
+import FictionetEngineMptcp.Groups.dss_check_mapping
 import MptcpRustProofs.Checksum
 import MptcpRustProofs.Dsn
 
@@ -68,8 +69,38 @@ theorem checksum_valid_spec (dsn : U64) (ssn : U32) (length : U16)
   rw [checksum_bridge]
   exact Checksum.checksum_valid_words dsn ssn length payload value
 
+/-- Checking a parsed mapping returns its offset from the key's IDSN and
+the spec checksum verdict for the corresponding full wire residue. An absent
+field stays absent so the caller can enforce checksum negotiation. -/
+theorem check_mapping_spec (key : UInt64) (reference : U64)
+    (mapping : fictionet_proto_mptcp.mptcp.Mapping) (payload : Slice U8) :
+    let offset := MptcpEngine.resolve key reference.val (seqField mapping.data_sequence_number)
+    dss.check_mapping ⟨(MptcpSpec.idsn key).toBitVec⟩ reference mapping payload ⦃ out =>
+      out.1.val = offset ∧ out.2 = mapping.checksum.map (fun field =>
+        MptcpEngine.checksumValid (MptcpEngine.wire key offset)
+          ⟨mapping.subflow_sequence_number.bv⟩ ⟨mapping.data_level_length.bv⟩
+          (payload.val.map fun b => ⟨b.bv⟩) ⟨field.bv⟩) ⦄ := by
+  dsimp only
+  unfold dss.check_mapping
+  obtain ⟨offset, resolved, position⟩ := TableProofs.ok_of_spec
+    (resolve_spec key reference mapping.data_sequence_number)
+  rw [resolved, bind_ok, ← position]
+  cases field : mapping.checksum with
+  | none => simp only [WP.spec_ok, Option.map_none, true_and]
+  | some fieldValue =>
+    have residue :
+        core.num.U64.wrapping_add ⟨(MptcpSpec.idsn key).toBitVec⟩ (UScalar.cast .U64 offset) =
+          ⟨(MptcpEngine.wire key offset.val).toBitVec⟩ := by
+      apply UScalar.eq_of_val_eq
+      rw [core.num.U64.wrapping_add_val_eq, UScalar.cast_val_eq, UScalar.size_def]
+      change ((MptcpSpec.idsn key).toNat + offset.val % 2 ^ 64) % 2 ^ 64 =
+        (MptcpEngine.wire key offset.val).toNat
+      rw [MptcpEngine.wire, UInt64.toNat_add, UInt64.toNat_ofNat']
+    simp only [lift, bind_ok, residue, checksum_valid_spec, Option.map_some, WP.spec_ok, true_and]
+
 #print axioms resolve_spec
 #print axioms checksum_spec
 #print axioms checksum_valid_spec
+#print axioms check_mapping_spec
 
 end MptcpRustProofs

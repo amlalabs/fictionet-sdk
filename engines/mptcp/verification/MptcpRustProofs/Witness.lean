@@ -8,6 +8,7 @@ import all Aeneas.Std.Scalar.Ops.Add
 import all Aeneas.Std.Scalar.Ops.Sub
 import all Aeneas.Std.Scalar.SaturatingOps
 import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_coreSourceResultFedMptcpOptionError_next
+import FictionetEngineMptcp.Groups.dss_check_mapping
 public import MptcpRustProofs.Checksum
 public import MptcpRustProofs.Dsn
 
@@ -48,41 +49,37 @@ private theorem decode_dss :
 def payload (last : U8) : Slice U8 :=
   Slice.from [0xcd#u8, 0xef#u8, last] (by change 3 ≤ Usize.max; scalar_tac)
 
-noncomputable def receiveMapping (bytes : Slice U8) : Result (Option (U128 × Bool)) := do
+noncomputable def receiveMapping (bytes : Slice U8) : Result (Option (U128 × Option Bool)) := do
   let out ← decode
   match out with
-  | some (.Ok (.Last (.Dss ⟨_, some ⟨raw, ssn, length, some field⟩, _⟩))) =>
-    let idsn : U64 := 81985531201716208#u64
-    let lifted ← dss.resolve idsn 15#u64 raw
-    let residue := UScalar.cast .U64 lifted
-    let dsn ← idsn + residue
-    let verified ← dss.checksum_valid dsn ssn length bytes field
-    ok (some (lifted, verified))
+  | some (.Ok (.Last (.Dss ⟨_, some mapping, _⟩))) =>
+    let checked ← dss.check_mapping 81985531201716208#u64 15#u64 mapping bytes
+    ok (some checked)
   | _ => ok none
 
 private theorem mapping_checked (bytes : Slice U8) :
     receiveMapping bytes = (do
       let verified ← dss.checksum_valid 81985531201716227#u64 1#u32 4#u16 bytes 55676#u16
-      ok (some (19#u128, verified))) := by
+      ok (some (19#u128, some verified))) := by
   rw [receiveMapping, decode_dss]
+  simp only [bind_ok]
+  unfold dss.check_mapping
   obtain ⟨lifted, resolved, position⟩ := TableProofs.ok_of_spec
     (Dsn.resolve_words 81985531201716208#u64 15#u64 (.Short 3#u32))
   have offset : lifted = 19#u128 := UScalar.eq_of_val_eq (by rw [position]; decide +kernel)
   rw [offset] at resolved
-  obtain ⟨wire, added, sequence⟩ := TableProofs.ok_of_spec
-    (U64.add_spec (x := 81985531201716208#u64) (y := UScalar.cast .U64 19#u128) (by scalar_tac))
-  have dsn : wire = 81985531201716227#u64 := UScalar.eq_of_val_eq (by rw [sequence]; decide)
-  rw [dsn] at added
-  simp only [bind_ok, resolved, added]
+  have dsn : core.num.U64.wrapping_add 81985531201716208#u64 (UScalar.cast .U64 19#u128) =
+      81985531201716227#u64 := UScalar.eq_of_val_eq (by decide +kernel)
+  simp only [bind_ok, resolved, lift, dsn, Aeneas.Std.bind_assoc]
 
 /-- A wire DSS mapping straddles the short DSN wrap and carries DATA_FIN. -/
-theorem short_mapping_received : receiveMapping (payload 0x12#u8) = ok (some (19#u128, true)) := by
+theorem short_mapping_received : receiveMapping (payload 0x12#u8) = ok (some (19#u128, some true)) := by
   rw [mapping_checked, Checksum.checksum_valid_words]
   simp only [bind_ok]
   rfl
 
 /-- The same packet metadata with one altered byte fails the checksum. -/
-theorem corrupt_mapping_rejected : receiveMapping (payload 0x13#u8) = ok (some (19#u128, false)) := by
+theorem corrupt_mapping_rejected : receiveMapping (payload 0x13#u8) = ok (some (19#u128, some false)) := by
   rw [mapping_checked, Checksum.checksum_valid_words]
   simp only [bind_ok]
   rfl

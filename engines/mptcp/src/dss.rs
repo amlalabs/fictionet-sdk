@@ -2,7 +2,7 @@
 
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::Bytewise;
-use fictionet_proto_mptcp::mptcp::Sequence;
+use fictionet_proto_mptcp::mptcp::{Mapping, Sequence};
 
 #[inline]
 fn promote(reference: u128, raw: u128, modulus: u128) -> u128 {
@@ -78,6 +78,34 @@ pub fn checksum_valid(dsn: u64, ssn: u32, length: u16, payload: &[u8], value: u1
     expected == u16::MAX && value == 0
 }
 
+/// Lifts a decoded mapping and checks its optional checksum.
+///
+/// `payload` is the complete TCP data covered by the declaration, assembled
+/// in mapping order. The wire length includes DATA_FIN when present, while
+/// the data slice excludes it. The caller applies the negotiated policy to
+/// a missing checksum, represented by `None`.
+#[inline]
+pub fn check_mapping(
+    idsn: u64,
+    reference: u64,
+    mapping: &Mapping,
+    payload: &[u8],
+) -> (u128, Option<bool>) {
+    let offset = resolve(idsn, reference, mapping.data_sequence_number);
+    let field = match mapping.checksum {
+        Some(field) => field,
+        None => return (offset, None),
+    };
+    let valid = checksum_valid(
+        idsn.wrapping_add(offset as u64),
+        mapping.subflow_sequence_number,
+        mapping.data_level_length,
+        payload,
+        field,
+    );
+    (offset, Some(valid))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,5 +150,26 @@ mod tests {
         assert!(checksum_valid(0, 0, 2, &[0xff, 0xfd], 0));
         assert!(checksum_valid(0, 0, 2, &[0xff, 0xfd], u16::MAX));
         assert!(!checksum_valid(0, 0, 2, &[0xff, 0xfd], 1));
+    }
+
+    #[test]
+    fn mapping_uses_the_64_bit_wire_residue_after_wrap() {
+        let payload = [0xab, 0xcd, 0xef];
+        let mut mapping = Mapping {
+            data_sequence_number: Sequence::Short(3),
+            subflow_sequence_number: 1,
+            data_level_length: 4,
+            checksum: Some(checksum(3, 1, 4, &payload)),
+        };
+        assert_eq!(
+            check_mapping(u64::MAX, 3, &mapping, &payload),
+            (4, Some(true))
+        );
+        assert_eq!(
+            check_mapping(u64::MAX, 3, &mapping, &[0xab, 0xcd, 0xf0]),
+            (4, Some(false))
+        );
+        mapping.checksum = None;
+        assert_eq!(check_mapping(u64::MAX, 3, &mapping, &payload), (4, None));
     }
 }
