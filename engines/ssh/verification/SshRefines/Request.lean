@@ -76,19 +76,26 @@ def requestValue (x : types.ChanReq B) (fake : B) : types.ChanReq B :=
   | .X11Req single protocol _ screen => .X11Req single protocol fake screen
   | other => other
 
+/-- An X11 request (RFC 4254 section 6.3.1): the only request that draws. -/
+def IsX11 (x : types.ChanReq B) : Prop :=
+  ∃ single protocol cookie screen, x = .X11Req single protocol cookie screen
+
 theorem requestValue_view (m : Model B N M A) (c : SshSpec.Config) (a : SshSpec.State)
     (x : types.ChanReq B) (fake : B)
-    (hf : m.bytes fake = c.crypto.fakeX11Cookie c.connection a.randomIndex) :
+    (hf : IsX11 x → m.bytes fake = c.crypto.fakeX11Cookie c.connection a.randomIndex) :
     chanReq m (requestValue x fake) = SshSpec.localRequestValue c a (chanReq m x) := by
-  cases x <;> simp [requestValue, chanReq, SshSpec.localRequestValue, hf]
+  cases x <;> simp [requestValue, chanReq, SshSpec.localRequestValue]
+  exact hf ⟨_, _, _, _, rfl⟩
 
 /-- RFC 4254 sections 5.4, 6.2-6.10: `channelRequest` queues CHANNEL_REQUEST
 for the peer; an X11 request also tells the X11 service its cookies. -/
 theorem channelRequest_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi ai m c s.world) (draw : DrawFits a) (id : Std.U32) (reply : Bool)
-    (request : types.ChanReq B) :
+    (laws : Laws bi wi ai m c s.world) (id : Std.U32) (reply : Bool)
+    (request : types.ChanReq B)
+    (draw : IsX11 request → DrawFits a)
+    (cookieFits : IsX11 request → Fits (c.crypto.fakeX11Cookie c.connection a.randomIndex)) :
     StepRefines bi wi ai m c (.ChannelRequest id reply request)
       (.channelRequest (u32 id) reply (chanReq m request)) s a := by
   have hv := r.view
@@ -96,7 +103,16 @@ theorem channelRequest_refines (bi : world.Bytes B) (wi : world.World W B N M)
   have wf := r.wf
   have ag := r.agrees
   have chv := channel_view (m := m) (c := c) wf id
-  obtain ⟨fake, hfake, hfv⟩ := laws.fakeX11Cookie s.random_index
+  -- The world is asked for a fake cookie only for an X11 request; any other
+  -- request carries no cookie, so `fake` is then an unused placeholder.
+  obtain ⟨fake, hfake, hfv⟩ : ∃ fake : B,
+      (IsX11 request → wi.fake_x11_cookie s.world s.random_index = ok fake) ∧
+      (IsX11 request → m.bytes fake = c.crypto.fakeX11Cookie c.connection s.random_index.val) := by
+    by_cases x : IsX11 request
+    · obtain ⟨b, hb, hbv⟩ := laws.fakeX11Cookie s.random_index (by simpa [view] using cookieFits x)
+      exact ⟨b, fun _ => hb, fun _ => hbv⟩
+    · obtain ⟨e, _, _⟩ := laws.empty
+      exact ⟨e, fun h => absurd h x, fun h => absurd h x⟩
   have value := requestValue_view m c (view m c s) request fake (by simpa [view] using hfv)
   -- Every reason the spec has no step.
   have no : (s.closed = true ∨ ¬ (ringList s.ready).length < c.readyLimit ∨
@@ -200,7 +216,7 @@ theorem channelRequest_refines (bi : world.Bytes B) (wi : world.World W B N M)
       have hP : Ssh.isProgramReq (chanReq m request) = true → reply = true := fun h => by
         cases reply <;> simp_all
       have hc' : s.closed = false := by simpa using hc
-      cases request <;> cases reply <;>
+      cases request <;> cases reply <;> (try have hfake := hfake ⟨_, _, _, _, rfl⟩) <;>
         (try simp only [chanReq, SshSpec.isNotice, Ssh.isProgramReq, Bool.false_eq_true,
           Bool.true_eq_false, imp_false, not_true_eq_false, forall_const] at hN hP) <;>
         simp [step.Ssh.on_channel_request, hc', room_eq, room, nroom_eq, nroom, find, peerOf, isN,
@@ -242,14 +258,16 @@ theorem channelRequest_refines (bi : world.Bytes B) (wi : world.World W B N M)
     rw [chId] at stepped
     have target := SshSpec.Transition.step _ _ _ valid stepped
     simp only [SshSpec.observe] at target
-    by_cases x11 : ∃ single protocol cookie screen, request = .X11Req single protocol cookie screen
-    · obtain ⟨single, protocol, cookie, screen, rfl⟩ := x11
+    by_cases x11 : IsX11 request
+    · have x := x11
+      obtain ⟨single, protocol, cookie, screen, rfl⟩ := x
+      have hfv := hfv x11
       have nfits : (ringList s.notices).length < s.notices.slots.val.length := by
         have := wf.caps.notices; rw [← ag.noticeLimit] at this; omega
       obtain ⟨r1, hpush1, hheld1, hlen1⟩ := push_spec s.notices (ringList s.notices) wf.notices
         (types.Notice.X11Cookie id protocol fake cookie) nfits
       obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.random_index) (y := 1#u64)
-        (by have : (view m c s).randomIndex + 1 < 2 ^ 64 := draw
+        (by have : (view m c s).randomIndex + 1 < 2 ^ 64 := draw x11
             simp only [view] at this
             scalar_tac))
       refine taken (s' := { s with random_index := i, ready := r', notices := r1 }) (obs := .None) r
