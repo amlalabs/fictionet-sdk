@@ -25,6 +25,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 5.2 | Provisional failures roll back or close | `Operation.failedAdmission`, `Operation.failedReset`, `ConnectionPort` |
 | 9000 5.2.1; 9369 4.1 | Drop wrong versions except retained original-version Initial and zero-RTT | `VersionAccept`, `acceptable` |
 | 9000 5.2.2 | Drop small unsupported-version packets and other unmatched traffic | `InitialRequest`, `Operation.retainNegotiation`, `Enabled`, `Step.ignore` |
+| 9000 17.2; 9369 3 | Drop a long-header Initial with a connection ID over 20 bytes before admission | `InitialRequest`, `oversized_not_request`, `Step.ignore` |
 | 9000 5.2.3, 21.11 | Avoid reset oracle across all instances sharing static reset key | `ConnectionPort.resetOwner`, `Fresh`, `Operation.retainReset`, `Operation.resetOutput` |
 | 9000 6.1; 9368 2.1 | Clients never send VN; servers ignore VN; never respond to VN with VN | `Operation.retainNegotiation`, `NegotiationResponse`, `Step.ignore` |
 | 9000 6.2; 9368 4 | Ignore VN after processed traffic or acted-on VN, or containing original version; otherwise select fresh attempt or abandon | `CanNegotiate`, `NegotiationValid`, `Operation.negotiateClient`, `Operation.abandon` |
@@ -1403,11 +1404,22 @@ def LocalView (crypto : Crypto) (b : Binding) (ids : TransportIds)
 
 /- RFC 9000 5.2.2 and 8.1: admission begins only for a conforming Initial,
 at least 1200 bytes. The codec and connection retain responsibility for its
-public integrity protection; source ID changes are provisional until success. -/
+public integrity protection; source ID changes are provisional until success.
+RFC 9000 17.2: in version 1 neither connection ID exceeds 20 bytes, and
+"Endpoints that receive a version 1 long header with a value larger than 20
+MUST drop the packet" (RFC 9369 section 3 keeps the long header for version 2);
+such a datagram is not admitted, retried or refused, so it is ignored. -/
 def InitialRequest (d : Datagram) (v : Version) (dcid scid token : Bytes) : Prop :=
-  1200 ≤ d.bytes.length ∧
+  1200 ≤ d.bytes.length ∧ dcid.length ≤ 20 ∧ scid.length ≤ 20 ∧
   ∃ reserved pnLen pn payload,
     d.header = .known (.initial v reserved dcid scid token pnLen pn payload)
+
+/-- RFC 9000 17.2 (review Q2-6): an Initial with a 21-byte connection ID in
+either field is no admission request. -/
+theorem oversized_not_request (d : Datagram) (v : Version) (dcid scid token : Bytes)
+    (long : 20 < dcid.length ∨ 20 < scid.length) : ¬ InitialRequest d v dcid scid token := by
+  rintro ⟨_, short, short', _⟩
+  omega
 
 /- RFC 9000 8.1.2 and 17.2.5: generate one Retry for a triggering datagram.
 This helper retains the original ID, token and lifetime required to validate
