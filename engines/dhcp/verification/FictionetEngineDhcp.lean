@@ -103,7 +103,7 @@ public import FictionetEngineDhcp.Groups.Client_vendor_notices
 public import FictionetEngineDhcp.Groups.Client_fuzz
 public import FictionetEngineDhcp.Groups.Client_hold_candidate
 public import FictionetEngineDhcp.Groups.Client_inform_ack
-public import FictionetEngineDhcp.Groups.Client_nak
+public import FictionetEngineDhcp.Groups.Client_rebooting
 public import FictionetEngineDhcp.Groups.Client_collect
 public import FictionetEngineDhcp.Groups.Client_answer
 public import FictionetEngineDhcp.Groups.Client_bind

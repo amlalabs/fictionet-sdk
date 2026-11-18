@@ -142,6 +142,9 @@ DHCPRELEASE. -/
 /-- `configure` is `configured`. -/
 @[default_target] lean_lib DhcpClientConfiguration
 
+/-- The parts of an answer to a request: `fuzz`, `nak`. -/
+@[default_target] lean_lib DhcpClientAnswer
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 

@@ -15,7 +15,7 @@ public import FictionetEngineDhcp.Groups.Client_times
 public import FictionetEngineDhcp.Groups.is
 public import FictionetEngineDhcp.Groups.Client_hold_candidate
 public import FictionetEngineDhcp.Groups.Client_inform_ack
-public import FictionetEngineDhcp.Groups.Client_nak
+public import FictionetEngineDhcp.Groups.Client_rebooting
 public import FictionetEngineDhcp.Groups.Client_collect
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
