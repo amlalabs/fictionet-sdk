@@ -39,6 +39,9 @@ package quicConnectionProofs where
 -- Spec done check 1: the whole-connection memory bound.
 @[default_target] lean_lib QuicConnBound
 
+-- RFC 9002 sections 2 and 7: which sent packets get a row.
+@[default_target] lean_lib QuicConnTracked
+
 -- Spec done check 5: the work bound.
 @[default_target] lean_lib QuicConnWork
 

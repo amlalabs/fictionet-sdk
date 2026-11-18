@@ -1814,6 +1814,11 @@ def sendFrameState (address : Address) (s : Machine) (frame : Frame) : Machine :
       { s with streamQueue := s.streamQueue.erase frame }
   | _ => s
 
+/-- RFC 9002 sections 2, 6.1 and 7; RFC 9000 section 10.2.1: a packet the
+connection keeps a row for: an in-flight packet of a live connection. -/
+def Tracked (s : Machine) (frames : List Frame) : Bool :=
+  decide (Live s.phase) && CountsInFlight frames
+
 /-- RFC 9000 sections 10.1, 12.2, 12.3 and 13; RFC 9001 sections 4.9.1, 6.1
 and 6.2: recording a sent packet. The client's first Handshake packet discards
 Initial keys. An owed acknowledgment is met only for the packet numbers an ACK
@@ -1824,6 +1829,11 @@ RFC 9000 section 10.2.1: a closing or draining endpoint "retains only enough
 information to generate a packet containing a CONNECTION_CLOSE frame", and
 loss recovery is "not expected to be relevant for a closed connection", so
 its close packets are not tracked as sent packets.
+RFC 9002 section 7: "packets containing only ACK frames do not count toward
+bytes in flight and are not congestion controlled"; section 6.1 declares loss
+only for packets in flight, and RFC 9000 section 13.3 never retransmits an ACK
+frame. So an ACK-only packet gets no row either. The row, the bytes in flight
+and the recovery credit all follow `Tracked`.
 RFC 9000 section 9.5: the connection ID and address pairs kept are this one
 and those whose connection ID is still usable (`usableCid`); a retired ID can
 never be sent again, so its pairings no longer constrain anything. -/
@@ -1843,10 +1853,10 @@ def recordSend (s : Machine) (space : Space) (number bytes : Nat) (header : Head
     sentBytes := setAt s.sentBytes header.address (s.sentBytes header.address + bytes),
     sentPaths := (header.destinationId, header.address) ::
       s.sentPaths.filter (fun e => usableCid s e.1 && e != (header.destinationId, header.address)),
-    sent := if Live s.phase then setAt s.sent space (setAt (s.sent space) number
+    sent := if Tracked s frames then setAt s.sent space (setAt (s.sent space) number
       (some ⟨bytes, s.now, s.generation, s.pathEpoch, frames, false, false, header.address⟩))
       else s.sent,
-    inFlight := if CountsInFlight frames then s.inFlight + bytes else s.inFlight,
+    inFlight := if Tracked s frames then s.inFlight + bytes else s.inFlight,
     ackOwed := setAt s.ackOwed space (fun n => if covered n then none else s.ackOwed space n),
     closePending := if s.phase = .draining then false else s.closePending,
     phaseFirstSent := if space = .application ∧ s.phaseFirstSent = none then some number
@@ -1855,7 +1865,7 @@ def recordSend (s : Machine) (space : Space) (number bytes : Nat) (header : Head
     idleStart := if eliciting ∧ s.idleArmed = false then s.now else s.idleStart,
     idleArmed := s.idleArmed || eliciting,
     probeOwed := if s.probeOwed = some space ∧ eliciting then none else s.probeOwed,
-    recoveryCredit := if CountsInFlight frames then false else s.recoveryCredit,
+    recoveryCredit := if Tracked s frames then false else s.recoveryCredit,
     datagram := s.datagram ++
       [⟨space, bytes, eliciting, frames.any (fun f => match f with | .pathResponse _ => true | _ => false),
         frames.filterMap (fun f => match f with | .pathChallenge data => some data | _ => none),
@@ -2194,17 +2204,22 @@ inductive FrameStep : Machine → Packet → Frame → List Effect → Machine �
         CryptoFull s.config.cryptoBuffer (s.crypto p.space) offset data)
       (oldLevel : p.space.rank < s.tlsReadLevel.rank → offset + data.length ≤ s.receiveHigh p.space) :
       FrameStep s p (.crypto offset data) [] { s with cryptoDiscarding := true }
+  /- RFC 9000 section 13.1 and RFC 9002 sections 5.1 and 6.1: an ACK may cover
+  any number below the next one to send, also an ACK-only packet that has no
+  row. Such a number counts as acknowledged (`peerAcked`), as Appendix A.7's
+  largest_acked_packet does; it gives no RTT sample, since `RttSample` needs a
+  row, and RFC 9002 5.1 only forbids samples. -/
   | ack (expanded : ranges = AckIntervals largest first encodedRanges) (valid : AckRanges ranges)
-      (sent : ∀ n, Covers ranges n → (s.sent p.space n).isSome = true) :
+      (sent : ∀ n, Covers ranges n → n < s.next p.space) :
       FrameStep s p (.ack largest delay first encodedRanges ecn)
         [.recoveryAck p.space ranges
           (delay * 2^((s.parameters.map (·.ackDelayExponent)).getD 3) / 1000) ecn]
         { s with peerAcked := setAt s.peerAcked p.space (fun n => s.peerAcked p.space n ||
             (ranges.any (fun range => decide (range.1 ≤ n ∧ n ≤ range.2)) &&
-              (s.sent p.space n).isSome)),
+              decide (n < s.next p.space))),
                  updateAcknowledgedAt := updateAckTime s p.space ranges }
   | ackConfirms (expanded : ranges = AckIntervals largest first encodedRanges) (valid : AckRanges ranges)
-      (sent : ∀ n, Covers ranges n → (s.sent p.space n).isSome = true) (client : s.role = .client)
+      (sent : ∀ n, Covers ranges n → n < s.next p.space) (client : s.role = .client)
       (active : s.phase = .active) (level : p.space = .application)
       (oneRtt : ∃ n record, Covers ranges n ∧ s.sent .application n = some record) :
       FrameStep s p (.ack largest delay first encodedRanges ecn)
@@ -2217,7 +2232,7 @@ inductive FrameStep : Machine → Packet → Frame → List Effect → Machine �
             updateAcknowledgedAt := updateAckTime s p.space ranges,
             peerAcked := setAt s.peerAcked p.space (fun n => s.peerAcked p.space n ||
               (ranges.any (fun range => decide (range.1 ≤ n ∧ n ≤ range.2)) &&
-                (s.sent p.space n).isSome)) } .handshake)
+                decide (n < s.next p.space))) } .handshake)
   | newToken (client : s.role = .client) (nonempty : token ≠ []) :
       FrameStep s p (.newToken token) [.token token] s
   | newConnectionId (nonzero : s.peerId ≠ [])
@@ -2257,9 +2272,13 @@ sections 4.1.3 and 6.2: errors found while processing a frame. Errors marked
 "MAY" in the RFC have a FrameStep alternative; the others do not. -/
 inductive FrameFail : Machine → Packet → Frame → Error → Prop where
   /- RFC 9000 section 13.1: an ACK for an unsent packet SHOULD be
-  PROTOCOL_VIOLATION "if it is able to detect the condition". -/
+  PROTOCOL_VIOLATION "if it is able to detect the condition". ACK-only
+  packets have no row (`Tracked`), so the test is against the next number to
+  send; an ACK for a number that was reserved but never sent (a gap in
+  `Reserve`, a failed seal) is not detected, which the conditional SHOULD
+  allows. -/
   | ackUnsent (expanded : ranges = AckIntervals largest first encodedRanges) (valid : AckRanges ranges)
-      (unsent : ∃ n, Covers ranges n ∧ s.sent p.space n = none) :
+      (unsent : ∃ n, Covers ranges n ∧ s.next p.space ≤ n) :
       FrameFail s p (.ack largest delay first encodedRanges ecn) .protocolViolation
   /- RFC 9001 section 6.2: MAY treat an ACK under old keys for newer-key packets
   as KEY_UPDATE_ERROR. -/
@@ -2832,9 +2851,13 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       (challengeRoom : (∃ data, Frame.pathChallenge data ∈ frames) →
         s.challenges.length < s.config.responseLimit)
       -- RFC 9002 section 2: a live connection tracks at most `sentLimit`
-      -- outstanding packets and sends no further one without room. Close
-      -- packets are not tracked (`recordSend`).
-      (room : Live s.phase → AtMost (SentHeld s) (s.config.sentLimit - 1))
+      -- outstanding packets and sends no further in-flight one without room.
+      -- Close and ACK-only packets are not tracked (`recordSend`, `Tracked`).
+      -- An in-flight packet that is not ack-eliciting (ACK and PADDING) leaves
+      -- one row free, so a full table always holds an ack-eliciting packet
+      -- whose PTO is armed.
+      (room : Live s.phase → InFlight frames →
+        AtMost (SentHeld s) (s.config.sentLimit - (if frames.any Eliciting then 1 else 2)))
       (responseCount : ∀ data, (frames.filter (· == .pathResponse data)).length ≤
         (s.pathResponses.filter (· == (header.address, data))).length)
       -- RFC 9001 section 4.1.2: HANDSHAKE_DONE is sent "as soon as the
@@ -3916,10 +3939,9 @@ least once within" the advertised max_ack_delay, Initial and Handshake ones
 immediately: for each owed packet number, an ACK frame whose ranges cover that
 number is sent before time passes its deadline, unless the keys are gone, the
 connection ends, or the amplification allowance for the peer address is smaller
-than the smallest packet that could carry the ACK, or the connection already
-tracks `sentLimit` outstanding packets. An ACK that covers only other
-packets does not meet the duty. An ACK-only packet needs no congestion window
-(RFC 9002 section 7). -/
+than the smallest packet that could carry the ACK. An ACK that covers only
+other packets does not meet the duty. An ACK-only packet needs no congestion
+window and no sent row (RFC 9002 section 7). -/
 def AckDuty (run : Run) : Prop :=
   ∀ n space owed deadline, Live (run.state n).phase →
     (run.state n).ackOwed space owed = some deadline →
@@ -3932,8 +3954,7 @@ def AckDuty (run : Run) : Prop :=
           ∀ cid, UsableDestination (run.state m) cid →
             3 * (run.state m).receivedBytes (run.state m).peerAddress <
               (run.state m).sentBytes (run.state m).peerAddress +
-                MinPacketBytes space cid (run.state m).localId (run.state m).token) ∨
-        ¬ AtMost (SentHeld (run.state m)) ((run.state m).config.sentLimit - 1))
+                MinPacketBytes space cid (run.state m).localId (run.state m).token))
 
 /-- RFC 9000 section 8.2.2: "An endpoint MUST NOT delay transmission of a
 packet containing a PATH_RESPONSE frame unless constrained by congestion
@@ -5056,6 +5077,11 @@ structure RecoveryContract (run : Run) (estimates : Nat → Rtt) : Prop where
         (decide ((run.state n).phase = .confirmed)) (estimates (n + 1))
   probe : ∀ n space, run.event n = .probe space →
     ∃ deadline, (run.state n).recoveryDeadline = some deadline ∧ deadline ≤ (run.state n).now
+  /- RFC 9002 section 6.2.4: a probe is owed only when its packet can be
+  tracked. With the table full the expired timer is discharged by the loss
+  alternative ("the sender MAY mark any packets still in flight as lost"). -/
+  probeRoom : ∀ n space, run.event n = .probe space →
+    AtMost (SentHeld (run.state n)) ((run.state n).config.sentLimit - 1)
   ptoAmplification : ∀ n space, run.event n = .probe space →
     (run.state n).validated (run.state n).peerAddress = false →
       (run.state n).sentBytes (run.state n).peerAddress <
