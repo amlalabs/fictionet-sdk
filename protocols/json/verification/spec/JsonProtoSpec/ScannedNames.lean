@@ -54,6 +54,17 @@ theorem scan_string_name
   obtain ⟨chars, names, _, allowed⟩ := body.name_scalars
   exact ⟨chars, names, allowed⟩
 
+/-- The decoded string budget also bounds the number of rounds that can
+advance through the candidate's Unicode scalars during a name comparison. -/
+theorem QuotedBody.name_budget (quoted : QuotedBody input start ending limit spelling) :
+    ∃ first chars, start + 1#usize = ok first ∧ NameScalars input first chars ∧
+      chars.length ≤ limit.val := by
+  obtain ⟨first, codes, bytes, _, advance, body, fits⟩ := quoted
+  obtain ⟨chars, names, agreement, _⟩ := body.name_scalars
+  have sameLength : chars.length = codes.length := by
+    simpa using congrArg List.length agreement
+  exact ⟨first, chars, advance, names, sameLength ▸ body.scalar_count_le_bytes.trans fits⟩
+
 /-- The string entry point used for canonical member names and values
 accepts exactly the scanner's canonical quoted bodies. -/
 theorem parse_canonical_string_iff (input : Slice U8) (start ending : Usize)
