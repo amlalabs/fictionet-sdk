@@ -1,26 +1,28 @@
-//! What the DHCP client costs per operation: `client <workload> <iterations>`.
-//! It prints wall time; the instruction count comes from running it under
-//! `perf stat -e instructions:u` at two iteration counts and taking the
-//! difference, which leaves out start-up and the messages built once.
-//!
-//! Workloads, each iteration one unit:
-//! - `renew`: one renewal exchange of a bound client: the tick to T1 that
-//!   queues the DHCPREQUEST, its drain, the DHCPACK received, and the drain
-//!   of the notice it gives (four calls, one received message).
+//! What the DHCP client costs per operation, on divan and bench-support:
+//! `cargo bench -p fictionet-engine-dhcp --bench client`. One call is one
+//! operation:
+//! - `renew`: one renewal of a bound client: the tick to T1 that queues the
+//!   DHCPREQUEST, its drain, the DHCPACK received, and the drain of the
+//!   notice it gives (four calls, one received message).
+//! - `renew_large`: the same with a 1,400-octet DHCPACK of 31 options and a
+//!   client with 30 fallback parameters, so `configure` reads an option per
+//!   fallback row.
 //! - `exchange`: a whole lease from boot: DHCPDISCOVER, DHCPOFFER,
 //!   DHCPREQUEST, DHCPACK, the address check and its clear result, then
 //!   DHCPRELEASE, with every output drained (two received messages).
 //! - `discard`: one reply for another transaction, read and dropped.
 //!
-//! The counts include this driver: the loop and a reference count taken per
-//! received message. Every message is built before the loop.
+//! The counts include the driver's reference count taken per received
+//! message. Every message is built before timing. The sizes of the client
+//! and of each item it stores are printed first.
 
 use std::rc::Rc;
-use std::time::Instant;
 
+use divan::Bencher;
+use fictionet_bench_support::Bench;
 use fictionet_engine_dhcp::{
-    Answer, Client, ClientConfig, Command, Duration, Entropy, Output, Parameter, Phase,
-    ProbeResult, Received, Value, XidPolicy,
+    Answer, Client, ClientConfig, Command, Configuration, Duration, Entropy, Lease, Offer, Output,
+    Parameter, Phase, ProbeResult, Received, Value, XidPolicy,
 };
 use fictionet_proto_dhcp::dhcp;
 
@@ -142,50 +144,123 @@ fn exchange(c: &mut C, e: &Fixed, offer: &Received<Buf>, ack: &Received<Buf>) {
     drain(c, e);
 }
 
+/// The bench configuration with `rows` fallback parameters: the three of
+/// `config`, then flags with codes from 64 on.
+fn config_with(rows: usize) -> ClientConfig {
+    let mut config = config();
+    let mut code = 64u8;
+    while config.fallback.len() < rows {
+        config.fallback.push(Parameter {
+            code,
+            value: Value::Flag(true),
+        });
+        code += 1;
+    }
+    config
+}
+
+/// A DHCPACK of `length` octets: the typical options of `server_message`,
+/// then one option for each of the first 25 fallback codes from 64 on, then
+/// opaque site-specific options (RFC 2132 section 2) up to the length.
+fn large_ack(xid: u32, length: usize) -> Received<Buf> {
+    let typical = server_message(5, xid);
+    let mut bytes = typical.payload.0.to_vec();
+    bytes.pop();
+    for code in 64u8..89 {
+        bytes.extend_from_slice(&[code, 1, 1]);
+    }
+    let mut code = 224u8;
+    while bytes.len() + 3 < length {
+        let room = length - bytes.len() - 3;
+        let n = room.min(255);
+        bytes.extend_from_slice(&[code, n as u8]);
+        bytes.extend(std::iter::repeat_n(7u8, n));
+        code += 1;
+    }
+    bytes.push(255);
+    let reading = dhcp::decode(&bytes).expect("the large ACK decodes");
+    Received {
+        payload: Buf(Rc::from(bytes)),
+        reading,
+    }
+}
+
+/// One renewal of a bound client; gives back the outputs drained.
+fn renew(c: &mut C, e: &Fixed, ack: &Received<Buf>) -> usize {
+    // T1 is the client's next deadline.
+    let t1 = c.wake().expect("a bound client has T1");
+    assert!(c.tick(e, t1 - c.now()));
+    assert_eq!(c.phase(), Phase::Renewing);
+    let mut n = drain(c, e);
+    assert!(c.receive(e, ack.clone()).is_none());
+    assert_eq!(c.phase(), Phase::Bound);
+    n += drain(c, e);
+    n
+}
+
 fn main() {
-    let mut args = std::env::args().skip(1);
-    let workload = args.next().unwrap_or_else(|| "renew".to_owned());
-    let iterations: u64 = args.next().and_then(|n| n.parse().ok()).unwrap_or(100_000);
+    println!("size_of Client<Buf, 8, 32>: {}", size_of::<C>());
+    println!("size_of Output<Buf>: {}", size_of::<Output<Buf>>());
+    println!("size_of Offer<Buf>: {}", size_of::<Offer<Buf>>());
+    println!("size_of Lease<Buf>: {}", size_of::<Lease<Buf>>());
+    println!(
+        "size_of Configuration<Buf>: {}",
+        size_of::<Configuration<Buf>>()
+    );
+    println!("size_of Received<Buf>: {}", size_of::<Received<Buf>>());
+    fictionet_bench_support::main();
+}
+
+#[divan::bench]
+fn renew_typical(bencher: Bencher) {
+    let e = Fixed;
+    let offer = server_message(2, XID);
+    let ack = server_message(5, XID);
+    let mut c = C::new(config()).expect("the bench configuration is sound");
+    exchange(&mut c, &e, &offer, &ack);
+    let calls = Bench::new(bencher)
+        .case("typical")
+        .run(|| renew(&mut c, &e, &ack));
+    assert!(calls > 0);
+}
+
+#[divan::bench]
+fn renew_large(bencher: Bencher) {
+    let e = Fixed;
+    let offer = server_message(2, XID);
+    let ack = large_ack(XID, 1400);
+    assert_eq!(ack.payload.0.len(), 1400);
+    let mut c = C::new(config_with(30)).expect("the bench configuration is sound");
+    exchange(&mut c, &e, &offer, &ack);
+    let calls = Bench::new(bencher)
+        .case("1400 octets, 30 fallback rows")
+        .bytes(1400)
+        .run(|| renew(&mut c, &e, &ack));
+    assert!(calls > 0);
+}
+
+#[divan::bench]
+fn exchange_and_release(bencher: Bencher) {
+    let e = Fixed;
+    let offer = server_message(2, XID);
+    let ack = server_message(5, XID);
+    let mut c = C::new(config()).expect("the bench configuration is sound");
+    Bench::new(bencher).case("typical").run(|| {
+        exchange(&mut c, &e, &offer, &ack);
+        assert_eq!(c.command(&e, Command::Release), Answer::Consumed);
+        drain(&mut c, &e)
+    });
+}
+
+#[divan::bench]
+fn discard(bencher: Bencher) {
     let e = Fixed;
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
     let other = server_message(5, XID ^ 1);
     let mut c = C::new(config()).expect("the bench configuration is sound");
-    let start = Instant::now();
-    match workload.as_str() {
-        "renew" => {
-            exchange(&mut c, &e, &offer, &ack);
-            for _ in 0..iterations {
-                // T1 is the client's next deadline.
-                let t1 = c.wake().expect("a bound client has T1");
-                assert!(c.tick(&e, t1 - c.now()));
-                assert_eq!(c.phase(), Phase::Renewing);
-                drain(&mut c, &e);
-                assert!(c.receive(&e, ack.clone()).is_none());
-                assert_eq!(c.phase(), Phase::Bound);
-                drain(&mut c, &e);
-            }
-        }
-        "exchange" => {
-            for _ in 0..iterations {
-                exchange(&mut c, &e, &offer, &ack);
-                assert_eq!(c.command(&e, Command::Release), Answer::Consumed);
-                drain(&mut c, &e);
-            }
-        }
-        "discard" => {
-            exchange(&mut c, &e, &offer, &ack);
-            for _ in 0..iterations {
-                assert!(c.receive(&e, other.clone()).is_none());
-            }
-        }
-        _ => panic!("unknown workload {workload}"),
-    }
-    let output: Option<Output<Buf>> = c.drain(&e);
-    std::hint::black_box(output);
-    let elapsed = start.elapsed();
-    println!(
-        "{workload}: {iterations} iterations, {:.1} ns each",
-        elapsed.as_nanos() as f64 / iterations as f64
-    );
+    exchange(&mut c, &e, &offer, &ack);
+    Bench::new(bencher)
+        .case("other transaction")
+        .run(|| c.receive(&e, other.clone()).is_none());
 }
