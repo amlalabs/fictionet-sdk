@@ -86,6 +86,7 @@ required by this existing endpoint profile remain so.
 | 9.2 | Implement mandatory extensions; signatures/groups accompany non-PSK hellos; groups and shares occur together; server rejects missing requirements. | `Tls.MandatoryExt`, `Tls.Recognition`, `helloChecks`, `extChecks` |
 | 9.3 | Support advertised parameters and ignore unknown offers and ticket extensions. | `Supported`, `SentHello`, `ServerChecks`, `extChecks`, `interpreted` |
 | Appendix D.3, D.5 | Reject older versions, SSL3 and downgrade sentinels; never send obsolete hellos, algorithms or record formats. | `commonHelloChecks`, `SentHello`, `SentServerHello`, `Supported`, `SendRecord` |
+| RFC 9001 section 8.2 | Send quic_transport_parameters in ClientHello and EncryptedExtensions exactly over QUIC; require it on receive over QUIC (109); refuse it over a stream when supported (110). | `Config.transport`, `Config.quicCapable`, `SentHello`, `SenderChecks`, `quicChecks` |
 | Appendix D.4 | Server emits compatibility CCS for a nonempty client session ID. | `compatibilityEffects` |
 | RFC 6066 sections 3, 8 | SNI names and acknowledgements and OCSP request/status bodies use the protocol grammar; verify OCSP responses. | `SentHello`, `Tls.DnsHostName`, `Tls.serverNameEE`, `Tls.OcspRequestExtensions`, `Tls.certificateStatusG`, `certificateChecks` |
 | RFC 7301 section 3 | ALPN selects exactly one offered supported protocol or aborts for no common protocol. | `eeChecks`, `SenderChecks`, `LocalAbortAllowed`, `Tls.protocolNameListG` |
@@ -636,6 +637,14 @@ structure Config where
   /-- RFC 6125: the binary IP address a client checks the server certificate
   against, when it connects by address. Otherwise it checks `serverName`. -/
   serverAddress : Option Bytes := none
+  /-- RFC 9001 section 8.2: what carries the handshake. Over QUIC the
+  ClientHello and EncryptedExtensions carry quic_transport_parameters (57);
+  over a byte stream they do not. -/
+  transport : Tls.Transport := .stream
+  /-- RFC 9001 section 8.2: this endpoint implements
+  quic_transport_parameters, so over a byte stream it refuses the extension
+  with unsupported_extension. -/
+  quicCapable : Bool := false
 
 /-- RFC 8446 sections 7.4.1 and 7.4.2: shared secrets preserve their
 group's full width, including leading zeros; X25519 and X448 all-zero
@@ -1112,7 +1121,8 @@ def SentHello (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       kind ∈ cfg.certificateTypes ∧ (kind = 0 ∨ kind = 2)) ∧
   (∀ ns, ExtIs w ch.exts 0 (.names ns) → (ns.map Tls.ServerName.nameType).Nodup ∧
     ∀ n ∈ ns, n.nameType = 0 → Tls.DnsHostName n.name) ∧
-  (∀ e ∈ ch.exts, Tls.ExtBodyValid .ch e.etype e.data) ∧
+  (∀ e ∈ ch.exts, Tls.QuicExt cfg.transport .ch e.etype ∨ Tls.ExtBodyValid .ch e.etype e.data) ∧
+  (cfg.transport = .quic ↔ Has ch.exts 57) ∧
   (Has ch.exts 42 → ∃ o p, ExtIs w ch.exts 41 (.offeredPsks o) ∧
     o.identities.head?.map Tls.PskIdentity.identity = some p.identity ∧
     pskByIdentity cfg p.identity = some p ∧
@@ -1391,6 +1401,17 @@ def EarlyParameters (w : Codec) (cfg : Config) (now : Nat)
         actual ≤ apparent + cfg.ticketAgeTolerance ∧
         apparent ≤ actual + cfg.ticketAgeTolerance)
 
+/-- RFC 9001 section 8.2 on a received ClientHello or EncryptedExtensions
+block `es`: over QUIC, quic_transport_parameters is required ("MUST close
+the connection with an error of type 0x016d (equivalent to a fatal TLS
+missing_extension alert"); over a byte stream, an endpoint that implements
+it refuses it ("A fatal unsupported_extension alert MUST be sent by an
+implementation that supports this extension if the extension is received
+when the transport is not QUIC"). -/
+def quicChecks (cfg : Config) (es : List Extension) : Checks :=
+  [((cfg.transport = .quic → Has es 57), 109),
+   ((cfg.transport = .stream → cfg.quicCapable = true → ¬ Has es 57), 110)]
+
 /-- RFC 8446 sections 4.3.1 and 4.2.10. -/
 def eeChecks (w : Codec) (cfg : Config) (now : Nat) (c : State)
     (es : List Extension) : Checks :=
@@ -1400,7 +1421,8 @@ def eeChecks (w : Codec) (cfg : Config) (now : Nat) (c : State)
       (kind = 0 ∨ kind = 2) ∧ ∃ kinds,
         ExtIs w (helloOf c).exts t (.certificateTypes kinds) ∧ kind ∈ kinds), 47),
    ((∀ ns, ExtIs w es 16 (.protocols ns) → ∃ n offeredNames,
-      ns = [n] ∧ ExtIs w (helloOf c).exts 16 (.protocols offeredNames) ∧ n ∈ offeredNames), 47)]
+      ns = [n] ∧ ExtIs w (helloOf c).exts 16 (.protocols offeredNames) ∧ n ∈ offeredNames), 47)] ++
+  quicChecks cfg es
 
 /-- RFC 8446 sections 4.3.2 and 4.6.2. -/
 def requestChecks (w : Codec) (cfg : Config) (c : State) (cr : CertificateRequest) : Checks :=
@@ -1632,7 +1654,8 @@ def messageChecks (w : Codec) (k : Crypto) (cfg : Config)
   | .clientHello ch => helloChecks w ch ++
       (match c.firstHello, c.retry with
        | some first, some retry => [(RetryHello w k cfg first retry ch ∧ RetryOrder first ch, 47)]
-       | _, _ => [])
+       | _, _ => []) ++
+      quicChecks cfg ch.exts
   | .serverHello sh => commonHelloChecks w k c sh ++
       (if sh.random = w.retryRandom then RetryChecks w k c sh else ServerChecks w k cfg c sh) ++
       (if cfg.side = .server ∧ sh.random ≠ w.retryRandom then
@@ -1705,7 +1728,8 @@ def SenderChecks (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
   EncryptedExtensions body (the EE column of the section 4.2 table). The
   receive checks let an unknown type the client sent pass. -/
   | .encryptedExtensions es =>
-      (∀ e ∈ es, Tls.ExtBodyValid .ee e.etype e.data) ∧
+      (∀ e ∈ es, Tls.QuicExt cfg.transport .ee e.etype ∨ Tls.ExtBodyValid .ee e.etype e.data) ∧
+      (cfg.transport = .quic ↔ Has es 57) ∧
       (∀ ns, ExtIs w es 16 (.protocols ns) → ∀ n ∈ ns, n ∈ cfg.alpn) ∧
       (Has (helloOf c).exts 10 → ∀ group, cfg.groups.head? = some group →
         ¬ offered w (helloOf c) group → ExtIs w es 10 (.groups cfg.groups)) ∧
@@ -3090,7 +3114,7 @@ attribute [local simp] placeVersions placeGroups placeSchemes placeShares
   placeCertificateTypes placeVersion placeShare placeCertificateType
 attribute [local simp] goodNil goodCons
 attribute [local simp] handshakeChecks
-attribute [local simp] messageChecks
+attribute [local simp] messageChecks quicChecks Tls.QuicExt
 attribute [local simp] helloChecks
 attribute [local simp] commonHelloChecks
 attribute [local simp] ServerChecks

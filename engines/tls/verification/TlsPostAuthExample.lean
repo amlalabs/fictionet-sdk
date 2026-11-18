@@ -259,7 +259,7 @@ attribute [local simp]
 attribute [local simp] Tls.HashAlg.length Tls.suiteHash
 attribute [local simp] placeVersions placeGroups placeSchemes placeShares
   placeCertificateTypes placeVersion placeShare placeCertificateType
-attribute [local simp] goodNil goodCons handshakeChecks messageChecks helloChecks
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt helloChecks
   commonHelloChecks ServerChecks eeChecks certificateChecks cvChecks requestChecks
 attribute [local simp] extChecks extTypes placements interpreted
 attribute [local simp]
