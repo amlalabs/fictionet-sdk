@@ -2054,19 +2054,29 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         };
         self.entropy_index += 1;
         self.vendor_notices(&message);
-        match self.phase {
-            Phase::Requesting => self.hold_candidate(lease),
-            Phase::Rebooting => self.hold_candidate(lease),
-            _ => {
-                let configuration = lease.configuration.clone();
-                self.phase = Phase::Bound;
-                self.lease = Some(lease);
-                self.candidate = None;
-                self.next_at = None;
-                self.reboot_rejected = false;
-                self.notice(Notice::Initialized(configuration));
-            }
+        if self.awaits_check() {
+            self.hold_candidate(lease);
+        } else {
+            self.bind_ack(lease);
         }
+    }
+
+    /// Whether an accepted lease waits for its address check: the initial
+    /// ACK in REQUESTING or REBOOTING (RFC 2131 sections 3.1 and 4.4.1).
+    fn awaits_check(&self) -> bool {
+        matches!(self.phase, Phase::Requesting | Phase::Rebooting)
+    }
+
+    /// A renewing or rebinding ACK applies the lease at once (RFC 2131
+    /// section 4.4.5).
+    fn bind_ack(&mut self, lease: Lease<B>) {
+        let configuration = lease.configuration.clone();
+        self.phase = Phase::Bound;
+        self.lease = Some(lease);
+        self.candidate = None;
+        self.next_at = None;
+        self.reboot_rejected = false;
+        self.notice(Notice::Initialized(configuration));
     }
 
     /// The candidate lease waits for its address check.

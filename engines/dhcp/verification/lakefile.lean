@@ -145,6 +145,9 @@ DHCPRELEASE. -/
 /-- The parts of an answer to a request: `fuzz`, `nak`. -/
 @[default_target] lean_lib DhcpClientAnswer
 
+/-- Accepting an ACK: `vendorNotices`, `acceptAck`, `informAck`. -/
+@[default_target] lean_lib DhcpClientAck
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
