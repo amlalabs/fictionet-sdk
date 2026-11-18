@@ -9,7 +9,7 @@ public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.is_request
 public import FictionetEngineHttp3.Groups.rows_Rows
-public import FictionetEngineHttp3.Groups.rejection
+public import FictionetEngineHttp3.Groups.rejection_plan
 public import FictionetEngineHttp3.Groups.rows_Rows_id
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_set

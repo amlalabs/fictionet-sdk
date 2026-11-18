@@ -59,8 +59,9 @@ public import FictionetEngineHttp3.Groups.early_compatible
 public import FictionetEngineHttp3.Groups.restart_input
 public import FictionetEngineHttp3.Groups.row_retirable
 public import FictionetEngineHttp3.Groups.rows_Rows
-public import FictionetEngineHttp3.Groups.rejection
+public import FictionetEngineHttp3.Groups.rejection_plan
 public import FictionetEngineHttp3.Groups.rows_Rows_id
+public import FictionetEngineHttp3.Groups.plan_mandatory
 public import FictionetEngineHttp3.Groups.move_feedback_loop
 public import FictionetEngineHttp3.Groups.least
 public import FictionetEngineHttp3.Groups.Http3

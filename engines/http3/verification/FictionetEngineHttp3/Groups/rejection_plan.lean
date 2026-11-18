@@ -20,10 +20,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http3
+/-- [fictionet_engine_http3::rejection_plan]:
+    Source: 'engines/http3/src/lib.rs' -/
+def rejection_plan
+  (found : Row) (decoder_required : Bool) : Result Rejection := do
+  ok
+    {
+      reset := found.sending_open,
+      stop := found.receiving_open,
+      abandon := (decoder_required && (¬ found.decoding_abandoned)),
+      notify := (¬ found.cancellation_notified)
+    }
+
 /-- [fictionet_engine_http3::rejection]:
     Source: 'engines/http3/src/lib.rs' -/
 def rejection
   (found : Row) (decoder_required : Bool) : Result (Row × Rejection) := do
+  let plan ← rejection_plan found decoder_required
   ok
     ({
        found
@@ -32,19 +45,7 @@ def rejection
          sending_open := false,
          peer_asked_rejected := true,
          cancellation_notified := true,
-         decoding_abandoned :=
-           (found.decoding_abandoned
-             ||
-             (decoder_required
-             &&
-             (¬
-             found.decoding_abandoned)))
-     },
-    {
-      reset := found.sending_open,
-      stop := found.receiving_open,
-      abandon := (decoder_required && (¬ found.decoding_abandoned)),
-      notify := (¬ found.cancellation_notified)
-    })
+         decoding_abandoned := (found.decoding_abandoned || plan.abandon)
+     }, plan)
 
 end fictionet_engine_http3
