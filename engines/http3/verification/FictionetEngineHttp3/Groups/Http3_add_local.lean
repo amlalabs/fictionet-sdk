@@ -36,7 +36,8 @@ def Http3.add_local
         «local» := true,
         receiving_open := false,
         sending_open := true,
-        settings_seen
+        settings_seen,
+        peer_asked_rejected := false
       }
   ok { self with rows := r }
 

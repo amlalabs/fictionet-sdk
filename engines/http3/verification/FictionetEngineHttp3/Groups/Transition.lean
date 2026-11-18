@@ -42,6 +42,7 @@ inductive Transition where
 | Typed : Std.Usize → Std.U64 → Kind → Bool → Transition
 | CountUnknown : Std.U64 → Transition
 | StopReceiving : Std.Usize → Transition
+| RequestStop : Std.Usize → Std.U64 → Row → Bool → Error → Transition
 | Tick : Std.U64 → Transition
 | Activity : Transition
 | EarlyAccepted : Transition

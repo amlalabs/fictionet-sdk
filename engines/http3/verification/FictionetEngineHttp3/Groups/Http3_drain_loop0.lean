@@ -118,6 +118,8 @@ def Http3.commit
     let i ← self.unknown_bytes + length
     ok { self with unknown_bytes := i }
   | Transition.StopReceiving «at» => Http3.stop_receiving self «at»
+  | Transition.RequestStop «at» stream row reset code =>
+    Http3.request_stop self «at» stream row reset code
   | Transition.Tick now => ok { self with now }
   | Transition.Activity => ok { self with last_activity := self.now }
   | Transition.EarlyAccepted =>

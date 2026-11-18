@@ -228,7 +228,7 @@ theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStrea
   unfold Http3Engine.PeerOpenCredit at credit
   rw [peerRowCount_eq] at credit hpb0 hpu0
   by_cases hd : w.val % 4 < 2
-  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Request, false, true, true, false⟩ room
+  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Request, false, true, true, false, false⟩ room
     simp only [hd, decide_true, ↓reduceIte] at credit
     have hmb := u64_val_lt s.config.max_bidirectional
     rw [h.config.maxBidirectional] at credit
@@ -239,11 +239,11 @@ theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStrea
       rw [hr']
       simp only [bind_ok, hpb, hm]
       rfl
-    · have := peer_core h rs hnd hids hst w ⟨.Request, false, true, true, false⟩ habs hpeer credit'
+    · have := peer_core h rs hnd hids hst w ⟨.Request, false, true, true, false, false⟩ habs hpeer credit'
         (by simp [hd, peerRow, row, kind]) server r' hh pb s.peer_uni m
         (by simp [hd, hpbv]) (by simp [hd]) (by simp [hd, hmv])
       simpa [hd, peerRow, row, kind] using this
-  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Prefix, false, true, false, false⟩ room
+  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Prefix, false, true, false, false, false⟩ room
     simp only [hd, decide_false, ↓reduceIte] at credit
     have hmu := u64_val_lt s.config.max_unidirectional
     rw [h.config.maxUnidirectional] at credit
@@ -253,7 +253,7 @@ theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStrea
       rw [hr']
       simp only [bind_ok, hpu]
       rfl
-    · have := peer_core h rs hnd hids hst w ⟨.Prefix, false, true, false, false⟩ habs hpeer credit'
+    · have := peer_core h rs hnd hids hst w ⟨.Prefix, false, true, false, false, false⟩ habs hpeer credit'
         (by simp [hd, peerRow, row, kind]) server r' hh s.peer_bidi pu s.messages
         (by simp [hd]) (by simp [hd, hpuv]) (by simp [hd])
       simpa [hd, peerRow, row, kind] using this

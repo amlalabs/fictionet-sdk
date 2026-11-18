@@ -79,7 +79,8 @@ def Http3.new
             «local» := false,
             receiving_open := false,
             sending_open := false,
-            settings_seen := false
+            settings_seen := false,
+            peer_asked_rejected := false
           }
       let d ← fictionet_core.deque.Deque.new Lower LOWER
       let d1 ← fictionet_core.deque.Deque.new Upper UPPER

@@ -96,7 +96,8 @@ def kind : fictionet_engine_http3.Kind → Http3Engine.Kind
 /-- A row: the fields the engine keeps, every other field initial. -/
 def row (r : fictionet_engine_http3.Row) : Http3Engine.Stream :=
   { kind := kind r.kind, isLocal := r.«local», receivingOpen := r.receiving_open,
-    sendingOpen := r.sending_open, settingsSeen := r.settings_seen }
+    sendingOpen := r.sending_open, settingsSeen := r.settings_seen,
+    peerAskedRejected := r.peer_asked_rejected }
 
 def lower (c : Http3Engine.Config) : fictionet_engine_http3.Lower → Http3Engine.Lower
   | .RequestOpen r => .requestOpen (request r)
@@ -312,10 +313,11 @@ theorem within_iff {ch : fictionet_engine_http3.Charge} {a : Http3Engine.Connect
   simp only [Nat.add_zero, Nat.zero_le, and_true]
 
 /-- The events whose transitions this engine does not write yet although
-the spec may have one: FIN, RESET_STREAM and STOP_SENDING on a request row
-(RFC 9114 sections 4.1 and 4.1.2), which need message processing. -/
+the spec may have one: FIN and RESET_STREAM on a request row (RFC 9114
+sections 4.1 and 4.1.2), which need the QPACK Stream Cancellation (RFC 9204
+section 4.4.2) and the cancellation notices. -/
 def RequestEnding (a : Http3Engine.Connection) : Http3Engine.Event → Prop
-  | .finish id | .reset id _ | .stop id _ =>
+  | .finish id | .reset id _ =>
     ∃ r, a.streams id = some r ∧ r.kind = .request
   | _ => False
 

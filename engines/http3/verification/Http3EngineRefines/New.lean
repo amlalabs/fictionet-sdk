@@ -140,7 +140,7 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
   obtain ⟨_, fl, f⟩ := hb1i.mp rfl
   obtain ⟨r, hr, hrh⟩ := Http3Rows.new_spec ROWS fictionet_engine_http3.Row.Insts.CoreMarkerCopy
     { kind := .Ignored, «local» := false, receiving_open := false, sending_open := false,
-      settings_seen := false }
+      settings_seen := false, peer_asked_rejected := false }
   obtain ⟨d, hd, hdh⟩ := DequeProofs.new_spec fictionet_engine_http3.Lower LOWER
   obtain ⟨d1, hd1, hd1h⟩ := DequeProofs.new_spec fictionet_engine_http3.Upper UPPER
   simp only [↓reduceIte, client_spec, hr, hd, hd1, bind_ok]

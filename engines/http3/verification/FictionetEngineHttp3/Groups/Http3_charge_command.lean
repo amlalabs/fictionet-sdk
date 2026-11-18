@@ -55,6 +55,19 @@ def Http3.command
   let (_, d) ← fictionet_core.deque.Deque.push_back self1.lower out
   ok { self1 with lower := d }
 
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::request_stop]:
+    Source: 'engines/http3/src/lib.rs' -/
+def Http3.request_stop
+  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
+  (self : Http3 ROWS LOWER UPPER) («at» : Std.Usize) (stream : Std.U64)
+  (row : Row) (reset : Bool) (code : Error) :
+  Result (Http3 ROWS LOWER UPPER)
+  := do
+  let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
+  if reset
+  then Http3.command { self with rows := r } (Lower.Reset stream code)
+  else ok { self with rows := r }
+
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::set_type]:
     Source: 'engines/http3/src/lib.rs' -/
 def Http3.set_type

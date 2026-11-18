@@ -143,9 +143,9 @@ theorem local_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).No
 
 /-- The row of a local critical stream. -/
 def criticalRow : fictionet_engine_http3.Critical → fictionet_engine_http3.Row
-  | .Control => ⟨.Control, true, false, true, true⟩
-  | .Encoder => ⟨.Encoder, true, false, true, false⟩
-  | .Decoder => ⟨.Decoder, true, false, true, false⟩
+  | .Control => ⟨.Control, true, false, true, true, false⟩
+  | .Encoder => ⟨.Encoder, true, false, true, false, false⟩
+  | .Decoder => ⟨.Decoder, true, false, true, false, false⟩
 
 /-- `startup` of the control stream: its row, then its type and SETTINGS
 ahead of everything queued. -/

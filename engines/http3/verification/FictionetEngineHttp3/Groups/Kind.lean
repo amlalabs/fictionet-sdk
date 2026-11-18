@@ -60,6 +60,7 @@ structure Row where
   receiving_open : Bool
   sending_open : Bool
   settings_seen : Bool
+  peer_asked_rejected : Bool
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Row}::clone]:
     Source: 'engines/http3/src/lib.rs'

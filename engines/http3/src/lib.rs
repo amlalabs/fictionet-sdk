@@ -221,6 +221,9 @@ pub struct Row {
     pub receiving_open: bool,
     pub sending_open: bool,
     pub settings_seen: bool,
+    /// The peer asked to close this request with H3_REQUEST_REJECTED
+    /// (`peerAskedRejected`, RFC 9114 section 4.1.1).
+    pub peer_asked_rejected: bool,
 }
 
 /// A command for the stream provider (`Lower` in the spec).
@@ -455,6 +458,15 @@ enum Transition {
     CountUnknown(u64),
     /// The row at this position stops receiving.
     StopReceiving(usize),
+    /// A peer STOP_SENDING on a request row: the row becomes `row`, and when
+    /// its sending half was open a RESET_STREAM with `code` is queued.
+    RequestStop {
+        at: usize,
+        stream: u64,
+        row: Row,
+        reset: bool,
+        code: Error,
+    },
     Tick(u64),
     Activity,
     EarlyAccepted,
@@ -693,6 +705,45 @@ fn quiet_kind(kind: Kind) -> bool {
     }
 }
 
+/// H3_REQUEST_REJECTED.
+fn is_rejected(error: &Error) -> bool {
+    match error {
+        Error::RequestRejected => true,
+        _ => false,
+    }
+}
+
+/// What a server makes of the code on a peer STOP_SENDING for a request
+/// stream whose request fields have not arrived (`peerCode`, RFC 9114
+/// sections 4.1.1 and 8). QPACK_DECOMPRESSION_FAILED keeps its meaning; so
+/// does a code the RFC uses on a request stream received by a server; any
+/// other code, unknown or out of context, means H3_NO_ERROR. A server takes
+/// H3_REQUEST_REJECTED only after it asked to close the stream with it.
+fn peer_code(code: u64, asked_rejected: bool) -> Error {
+    if code == 0x200 {
+        return Error::Decompression;
+    }
+    if code == 0x101 {
+        return Error::General;
+    }
+    if code == 0x102 {
+        return Error::Internal;
+    }
+    if code == 0x107 {
+        return Error::ExcessiveLoad;
+    }
+    if code == 0x10c {
+        return Error::RequestCancelled;
+    }
+    if code == 0x10e {
+        return Error::Message;
+    }
+    if (code == 0x10b) & asked_rejected {
+        return Error::RequestRejected;
+    }
+    Error::NoError
+}
+
 /// The critical stream a request ticket names.
 fn critical_of_ticket(ticket: u64) -> Option<Critical> {
     if ticket == 0 {
@@ -888,6 +939,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 receiving_open: false,
                 sending_open: false,
                 settings_seen: false,
+                peer_asked_rejected: false,
             }),
             lower: Deque::new(),
             upper: Deque::new(),
@@ -1681,7 +1733,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         None
     }
 
-    /// `CoreStep.stop` (`receiveStop`) on the streams this engine admits.
+    /// `CoreStep.stop` (`receiveStop`): a critical stream's is a connection
+    /// error, a stream before or after an unused type ignores it, and a
+    /// request row ends its sending half (RFC 9114 sections 4.1.1 and 6.2.1).
     fn prepare_stop(&self, stream: u64, error: Error) -> Option<(Transition, Charge)> {
         let valid = (stream <= VARINT_MAX)
             & (error.code() <= VARINT_MAX)
@@ -1700,7 +1754,26 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if quiet_kind(found.kind) {
             return Some((Transition::Nothing, self.charge));
         }
-        None
+        // A request row; only a server has one (RFC 9114 section 4.1.1).
+        let code = peer_code(error.code(), found.peer_asked_rejected);
+        let row = Row {
+            sending_open: false,
+            peer_asked_rejected: found.peer_asked_rejected | is_rejected(&code),
+            ..found
+        };
+        let charge = if found.sending_open {
+            self.plus_mandatory(1)
+        } else {
+            self.charge
+        };
+        let transition = Transition::RequestStop {
+            at,
+            stream,
+            row,
+            reset: found.sending_open,
+            code,
+        };
+        Some((transition, charge))
     }
 
     /// `CoreStep.retireStream`: forget a row both of whose halves ended.
@@ -1862,6 +1935,13 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             } => self.set_type(at, stream, kind, stop),
             Transition::CountUnknown(length) => self.unknown_bytes += length,
             Transition::StopReceiving(at) => self.stop_receiving(at),
+            Transition::RequestStop {
+                at,
+                stream,
+                row,
+                reset,
+                code,
+            } => self.request_stop(at, stream, row, reset, code),
             Transition::Tick(now) => self.now = now,
             Transition::Activity => self.last_activity = self.now,
             Transition::EarlyAccepted => {
@@ -2024,6 +2104,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 receiving_open: false,
                 sending_open: true,
                 settings_seen,
+                peer_asked_rejected: false,
             },
         );
     }
@@ -2099,6 +2180,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                     receiving_open: true,
                     sending_open: true,
                     settings_seen: false,
+                    peer_asked_rejected: false,
                 },
             );
             self.peer_bidi += 1;
@@ -2112,6 +2194,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                     receiving_open: true,
                     sending_open: false,
                     settings_seen: false,
+                    peer_asked_rejected: false,
                 },
             );
             self.peer_uni += 1;
@@ -2133,6 +2216,18 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             self.command(Lower::Stop {
                 stream,
                 error: Error::StreamCreation,
+            });
+        }
+    }
+
+    /// `receiveStop` on a request row: the row's sending half ends, and a
+    /// RESET_STREAM goes out when it was open.
+    fn request_stop(&mut self, at: usize, stream: u64, row: Row, reset: bool, code: Error) {
+        self.rows.set(at, row);
+        if reset {
+            self.command(Lower::Reset {
+                stream,
+                error: code,
             });
         }
     }
