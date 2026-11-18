@@ -55,7 +55,7 @@ attribute [local simp]
   certCredential
 attribute [local simp] findExt Has ExtIs extension sigs certSigs encode_eq
 attribute [local simp] Tls.HashAlg.length Tls.suiteHash
-attribute [local simp] goodNil goodCons handshakeChecks messageChecks certificateChecks cvChecks
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt certificateChecks cvChecks
 attribute [local simp] extChecks extTypes placements interpreted
 attribute [local simp]
   nextPhase SenderChecks SentCertificate SentVerify ChainFits legacySignature

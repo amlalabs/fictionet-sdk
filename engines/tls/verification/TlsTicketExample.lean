@@ -148,7 +148,7 @@ attribute [local simp] crypto info Tls.ClientHello.exts Tls.ServerHello.exts ret
   Tls.suiteHash Side.peer recordTraffic writeTraffic trafficSuite
 attribute [local simp] placeVersions placeGroups placeSchemes placeShares placeCertificateTypes
   placeVersion placeShare placeCertificateType placeOffered placeModes placeSelected
-attribute [local simp] goodNil goodCons handshakeChecks messageChecks helloChecks
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt helloChecks
   commonHelloChecks ServerChecks extChecks extTypes placements interpreted Responses nextPhase
   SenderChecks selectedIndex selectedShare selectedPsk selectedIdentity SelectedBinder
   recordChecks contentChecks boundaryMessage
