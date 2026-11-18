@@ -563,6 +563,26 @@ theorem icmpEncoded_unique {o : IcmpOutgoing} {p q : List UInt8} (queued : Queue
 
 /-! ## The refusal of a message with no route is determined -/
 
+/-- In every state where `IcmpReady` holds, the head of the ICMP queue has
+exactly one encoding. -/
+theorem ready_head_encoding {s : Machine} (ready : IcmpReady s) {o : IcmpOutgoing}
+    {rest : List IcmpOutgoing} (head : s.icmpTransmitted = o :: rest) :
+    ∃ payload, IcmpEncoded o payload ∧ ∀ other, IcmpEncoded o other → other = payload := by
+  have mem : o ∈ s.icmpTransmitted := by simp [head]
+  obtain ⟨queued, payload, enc⟩ := ready.encodable o mem
+  exact ⟨payload, enc, fun other h => icmpEncoded_unique queued h enc⟩
+
+/-- `no_route_refused` for every state where `IcmpReady` holds (every state
+related to an engine state, `IpRust.Rel.icmpReady`). -/
+theorem ready_no_route_refused {cfg : Config} {s : Machine} (ready : IcmpReady s)
+    (o : IcmpOutgoing) (rest : List IcmpOutgoing)
+    (head : s.icmpTransmitted = o :: rest) (missing : ¬ ∃ hop routes, IcmpRoute cfg s o hop routes) :
+    ∃ payload, IcmpEncoded o payload ∧
+      Transition cfg s .emitIcmp ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload))) ∧
+      ∀ other, IcmpEncoded o other → other = payload := by
+  obtain ⟨payload, enc, unique⟩ := ready_head_encoding ready head
+  exact ⟨payload, enc, .emitIcmpNoRoute s o rest payload head enc missing, unique⟩
+
 /-- In every state the engine reaches from its start, the head of the ICMP
 queue has exactly one encoding. So the no-route refusal
 (`Transition.emitIcmpNoRoute`) is always available when no route exists, and
@@ -570,10 +590,8 @@ the request it hands up is fixed by the spec. -/
 theorem reachable_head_encoding {cfg : Config} {now : Nat} {s : Machine}
     (run : Run cfg (start cfg now) s) {o : IcmpOutgoing} {rest : List IcmpOutgoing}
     (head : s.icmpTransmitted = o :: rest) :
-    ∃ payload, IcmpEncoded o payload ∧ ∀ other, IcmpEncoded o other → other = payload := by
-  have mem : o ∈ s.icmpTransmitted := by simp [head]
-  obtain ⟨payload, enc⟩ := reachable_encodable run o mem
-  exact ⟨payload, enc, fun other h => icmpEncoded_unique (reachable_queued run o mem) h enc⟩
+    ∃ payload, IcmpEncoded o payload ∧ ∀ other, IcmpEncoded o other → other = payload :=
+  ready_head_encoding (run_ready run (start_ready cfg now)) head
 
 /-- No route for the head of a reachable state's queue: `emitIcmp` refuses
 it with the request whose payload is its one encoding, and every admitted
@@ -583,9 +601,8 @@ theorem no_route_refused {cfg : Config} {now : Nat} {s : Machine}
     (head : s.icmpTransmitted = o :: rest) (missing : ¬ ∃ hop routes, IcmpRoute cfg s o hop routes) :
     ∃ payload, IcmpEncoded o payload ∧
       Transition cfg s .emitIcmp ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload))) ∧
-      ∀ other, IcmpEncoded o other → other = payload := by
-  obtain ⟨payload, enc, unique⟩ := reachable_head_encoding run head
-  exact ⟨payload, enc, .emitIcmpNoRoute s o rest payload head enc missing, unique⟩
+      ∀ other, IcmpEncoded o other → other = payload :=
+  ready_no_route_refused (run_ready run (start_ready cfg now)) o rest head missing
 
 #print axioms reachable_encodable
 #print axioms reachable_queued
