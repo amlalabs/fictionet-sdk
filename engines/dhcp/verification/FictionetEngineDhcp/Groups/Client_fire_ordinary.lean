@@ -7,7 +7,7 @@ public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.Client_output_room
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 public import FictionetEngineDhcp.Groups.Client_expire
-public import FictionetEngineDhcp.Groups.Client_start
+public import FictionetEngineDhcp.Groups.Client_reboot_address
 public import FictionetEngineDhcp.Groups.Client_choose
 public import FictionetEngineDhcp.Groups.Client_first_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_begin_renewal

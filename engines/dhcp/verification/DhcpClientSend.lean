@@ -216,12 +216,17 @@ theorem emit_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
         List.map_nil, offers]
       simp
 
+/-- `s'` is `s` with a new transaction: only the identifiers, the entropy
+index, the try count and the request time differ. -/
+def Fresh (s s' : Client B OFFERS OUT) : Prop :=
+  ∃ x lx i ra, s' = { s with xid := x, last_xid := lx, entropy_index := i, tries := 1#u64, request_at := ra }
+
 /-- `newTransaction`: a fresh identifier, from the entropy source or the
 previous one plus one (RFC 2131 section 4.1). -/
 theorem new_transaction_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     {a : DhcpEngineSpec.ClientState} (h : Related msg c s a) (hw : Within a) :
     ∃ s', Client.new_transaction inst cl einst s e = ok s' ∧
-      Related msg c s' (DhcpEngineSpec.newTransaction c r a) ∧ s'.outputs = s.outputs := by
+      Related msg c s' (DhcpEngineSpec.newTransaction c r a) ∧ Fresh s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   obtain ⟨-, hidx, -⟩ := within_view hw
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.entropy_index) (y := 1#u64)
@@ -234,15 +239,15 @@ theorem new_transaction_spec (he : EntropyRel einst e r) {s : Client B OFFERS OU
     cases hl : s.last_xid with
     | none =>
       refine ⟨{ s with xid := x, last_xid := some x, entropy_index := i, tries := 1#u64, request_at := s.now }, by simp [hx, hi], ⟨h.fixed, h.rows,
-        xs, hq, ?_⟩, rfl⟩
+        xs, hq, ?_⟩, _, _, _, _, rfl⟩
       simp [view, DhcpEngineSpec.newTransaction, hpol, hp, policy, hl, hxv, hiv, offers]
     | some p =>
       refine ⟨{ s with xid := core.num.U32.wrapping_add p 1#u32, last_xid := some (core.num.U32.wrapping_add p 1#u32), entropy_index := i, tries := 1#u64, request_at := s.now }, by simp [hi, lift], ⟨h.fixed, h.rows,
-        xs, hq, ?_⟩, rfl⟩
+        xs, hq, ?_⟩, _, _, _, _, rfl⟩
       simp [view, DhcpEngineSpec.newTransaction, hpol, hp, policy, hl, hiv, w32_succ, offers]
   all_goals
     refine ⟨{ s with xid := x, last_xid := some x, entropy_index := i, tries := 1#u64, request_at := s.now }, by simp [hx, hi], ⟨h.fixed, h.rows,
-      xs, hq, ?_⟩, rfl⟩
+      xs, hq, ?_⟩, _, _, _, _, rfl⟩
     simp [view, DhcpEngineSpec.newTransaction, hpol, hp, policy, hxv, hiv, offers]
 
 theorem retry_center_spec (x : U64) :
