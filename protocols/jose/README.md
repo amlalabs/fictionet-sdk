@@ -74,8 +74,10 @@ the same translated endpoint and exact NumericDate rational. For every
 successful object snapshot, the original bytes satisfy the independent
 UTF-8 lexer and give a unique source-order object derivation. The returned
 index's semantic tree stays within the configured node, depth, string and
-member bounds. Recursive agreement between the source-order and indexed
-container values remains an open obligation in the shared JSON proofs.
+member bounds. The shared JSON proof relates the source-order and indexed
+values recursively. Arrays retain their order, and object members may be
+permuted. Public decoder completeness for the entire bounded JSON grammar
+remains open in the shared JSON proof.
 
 Member names occupy disjoint source spans. Translated root lookup uses
 at most one visit or comparator entry per source byte plus its final
@@ -112,9 +114,11 @@ the original signing prefix. It returns the exact payload bytes and byte
 count. The JWT entry point additionally requires a JSON object with the
 registered claim shapes. Each returned span selects the value with the
 decoded claim name in that payload. An absent claim returns no span.
-`typed_jwt_refines` composes verification with the RFC's direct signed
-JWT relation when the caller supplies JSON boundary agreement, nested
-dispatch and claims policy.
+`typed_compact_wire_refines` derives the protected object from the
+independent JSON grammar for RFC 7515 recipient validation.
+`shared_verified_jwt_wire_refines` derives both source objects and the
+registered claim values from the verified token. The RFC 7519 direct
+recipient result uses the application's dispatch decision and claims policy.
 
 The translated JWS and JWT entry points return a Rust result for every
 wire input under the verifier contract. Success and refusal both preserve
@@ -125,6 +129,8 @@ A successful key copy preserves the decoded ASCII spelling. The shared
 base64url decoder relates that spelling to the 32 returned bytes of the
 public key or optional seed. The translated JWK entry points accept exactly
 the typed OKP grammar over the configured JSON object's semantic members.
+`shared_decoded_jwk_wire_refines` proves the RFC 8037 grammar directly
+over the source bytes with the same public key and optional seed.
 The public-only entry point requires the private member to be absent.
 Both entry points return a Rust result for every input and JSON capacity,
 including oversized and malformed key strings. Each key-string copy
