@@ -620,4 +620,142 @@ theorem over_initial_image :
 #print axioms initial_duty_frames_valid
 #print axioms edge_initial_image
 #print axioms over_initial_image
+
+/-! ## `firstRun`: after a Retry, the owed Initial ACK rides with the ClientHello
+
+Fable's started decision, witness. The client `c0` writes its ClientHello,
+sends its first Initial (`send0`, 1200 bytes), flushes it, takes a Retry with
+a 16-byte token (its Initial table is emptied, `Step.retry`), and then
+receives a server Initial numbered 0 carrying a PING. In that state
+(`owedFirst`) the client owes an ACK of Initial 0 and its next Initial is its
+first since the Retry (`FirstOwed`). -/
+
+/-- The state after `Step.retry` on `c3`. -/
+def r4 : Machine :=
+  { c3 with
+    peerId := retryPeer, initialId := retryPeer, retryId := some retryPeer, token := shortToken,
+    readKeys := setAt c3.readKeys .initial true, writeKeys := setAt c3.writeKeys .initial true,
+    sealed := setAt c3.sealed .initial 0, sent := setAt c3.sent .initial (fun _ => none),
+    initialSealed := setAt c3.initialSealed c3.config.startVersion 0,
+    initialFailures := setAt c3.initialFailures c3.config.startVersion 0,
+    inFlight := c3.inFlight - SpaceFlight c3 .initial, recoveryDeadline := none }
+
+/-- The server's Initial 0 after the Retry: from the Retry's connection ID, to
+the client's ID, with a PING. -/
+def q0 : Packet :=
+  { source := addr, space := .initial, number := 0, bits := 8, truncated := 0, bytes := 1200,
+    datagramBytes := 1200, version := 1, destinationId := own, leadId := own,
+    sourceId := some retryPeer, token := [], generation := 0, fixedBit := true,
+    reservedZero := true, authenticated := true, frames := [.ping] }
+
+noncomputable def owedFirst : Machine := received r4 q0 r4
+/-- `noHello`: the same server Initial reaches `c0` before TLS has written the
+ClientHello. -/
+noncomputable def noHello : Machine := received c0 q0 c0
+
+/-- Evaluates the premises on the states of `firstRun`. -/
+macro "fsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
+  owedFirst, noHello, r4, q0, retryPeer, shortToken, c3, c2, c1, c0, initial, hdr, chFrames, chCore, hello,
+  cfg, addr, cid, own, recordSend, flushed, received, creditNew, creditBytes, Known, observePath,
+  recordReceive, applyGeneration, discard, Live, Retiring, KeysSpent, Unusable, SendFrame,
+  FrameAllowed, WellFormedFrame, OldLevelFrame, UsableDestination, ActivePeer, PeerCid,
+  NumberEncoding, IdOnPath, Probing, ProbingFrame, FrameBytes, PacketBytes, TagBytes, SampleRoom,
+  VarintBytes, SendPermit, InFlight, CountsInFlight, Eliciting, CloseFrame, ExceedsConfidentiality,
+  SpaceAead, InitialWindow, SentHeld, setAt, usableCid, sendFrameState, Tracked, Space.rank,
+  SpaceFlight, ImmediateAck, Expected, WindowFloor, ackDue, countEcn, Routable, PacketVersionAllowed,
+  AcceptsDestination, DecodeNumber, SerialArithmetic.Quic.appendixCandidate,
+  SerialArithmetic.Quic.window, SerialArithmetic.Quic.quicLimit, FrameCost, Fresh, ClientToken,
+  SmallInitial, OldKeysAfterNew, MigrationAllowed, ReceiveFull, EcnFull, WindowBlocked,
+  CarriesStreamFrame, ChallengeFrames, ChosenId, List.range_succ, List.range_zero] $[$loc]?)
+
+theorem retry3 : Step c3 (.retry retryPeer shortToken) [.recoveryDiscard .initial] r4 :=
+  .retry (by wsimp) (by wsimp) (by wsimp) (by wsimp) (by simp [shortToken]) (by simp [retryPeer])
+    (by wsimp; decide) (by rw [show c3.localId = own by wsimp]; decide) (by wsimp)
+
+theorem recvQ0 : ∃ out, Step r4 (.packet q0) out owedFirst := by
+  have frames : Frames (applyGeneration r4 q0) q0 q0.frames (.ok [] r4) := by
+    have gen : applyGeneration r4 q0 = r4 := by fsimp
+    rw [gen]
+    exact .cons (by fsimp) .ping .nil
+  exact ⟨_, .receive (validates := false) (migrate := false) (by fsimp) (by fsimp; exact ⟨0, by simp [ActiveLocal, LocalCid, setAt]; rfl⟩) rfl (by fsimp)
+    rfl (by fsimp) (by fsimp) (by fsimp) (by fsimp) (by fsimp) (by fsimp) rfl
+    (by intro full; fsimp at full) frames (fun h => by cases h) (by fsimp)⟩
+
+theorem c3_reachable : Reachable c3 :=
+  .step (.step (.step c0_reachable write0) send0) flush0
+
+theorem owed_first_reachable : Reachable owedFirst := by
+  obtain ⟨_, q⟩ := recvQ0
+  exact .step (.step c3_reachable retry3) q
+
+theorem owed_first_due : Due owedFirst (.ack .initial 0) ∧ FirstOwed owedFirst .initial := by
+  refine ⟨⟨by fsimp, 0, by fsimp, by fsimp⟩, by fsimp, rfl, fun k => by fsimp⟩
+
+/-- The ACK is enabled at `owedFirst`, by `ack_enabled` itself: every one of its
+hypotheses holds in this state. The packet it sends is the client's first
+Initial since the Retry, with the ACK, the start of the ClientHello and
+PADDING to 1200 bytes. -/
+theorem owed_first_enabled : Enabled owedFirst (.ack .initial 0) := by
+  obtain ⟨due, fo⟩ := owed_first_due
+  rcases ack_enabled owed_first_reachable due (by fsimp) (by fsimp)
+      ⟨retryPeer, fun _ _ => by simp only [AckPath, AckBytes]; fsimp⟩ (by fsimp)
+      (fun _ ne => absurd rfl ne)
+      ⟨fun _ => by fsimp, fun _ acked _ => by fsimp at acked⟩
+      (fun _ => ⟨by simp only [HelloWritten]; fsimp,
+        ⟨.inl (by fsimp; omega), atMost_empty _ (fun sp k => by cases sp <;> fsimp)⟩⟩)
+      (fun _ _ nf => absurd fo nf) with e | p | spent
+  · exact e
+  · exfalso
+    obtain ⟨_, _, _, h, result, rfl⟩ := p
+    cases h with
+    | streamProcessed _ pending => fsimp at pending
+    | streamError _ pending => fsimp at pending
+  · exfalso
+    obtain ⟨spent, -⟩ := spent
+    fsimp at spent
+
+/-- The reason the hypothesis is needed: no ACK-only Initial packet is
+transmitted at `owedFirst`. Its next Initial is its first since the Retry,
+which must carry CRYPTO at offset 0 (RFC 9000 sections 17.2.2, 17.2.5.3). -/
+theorem first_ack_only_refused (h : Step owedFirst (.send .initial n bytes header
+    [.ack largest delay first ranges ecn]) out t) :
+    Effect.transmit .initial n bytes header [.ack largest delay first ranges ecn] ∉ out := by
+  intro tx
+  obtain ⟨data, mem, -⟩ := first_needs_crypto owed_first_due.2 (by fsimp) h tx
+  simp at mem
+
+
+theorem recvNoHello : ∃ out, Step c0 (.packet q0) out noHello := by
+  have frames : Frames (applyGeneration c0 q0) q0 q0.frames (.ok [] c0) := by
+    have gen : applyGeneration c0 q0 = c0 := by fsimp
+    rw [gen]
+    exact .cons (by fsimp) .ping .nil
+  exact ⟨_, .receive (validates := false) (migrate := false) (by fsimp)
+    (by fsimp; exact ⟨0, by simp [ActiveLocal, LocalCid, setAt]; rfl⟩) rfl (by fsimp)
+    rfl (by fsimp) (by fsimp) (by fsimp) (by fsimp) (by fsimp) (by fsimp) rfl
+    (by intro full; fsimp at full) frames (fun h => by cases h) (by fsimp)⟩
+
+theorem no_hello_reachable : Reachable noHello := by
+  obtain ⟨_, q⟩ := recvNoHello
+  exact .step c0_reachable q
+
+/-- The failure case: at `noHello` the ACK is due, and no step meets it. Every
+Initial send needs a nonempty CRYPTO frame at offset 0 and `sendData` is empty
+(`no_hello_no_initial`). The hypothesis `ack_enabled` lacks here is
+`HelloWritten`, which is TLS's. -/
+theorem no_hello_stuck : Due noHello (.ack .initial 0) ∧ FirstOwed noHello .initial ∧
+    ¬ HelloWritten noHello ∧ ¬ Enabled noHello (.ack .initial 0) := by
+  refine ⟨⟨by fsimp, 0, by fsimp, by fsimp⟩, ⟨by fsimp, rfl,
+    fun k => by fsimp⟩, by simp only [HelloWritten, noHello]; fsimp, ?_⟩
+  rintro ⟨_, _, _, h, n, b, hd, fr, rfl, tx, -⟩
+  exact no_hello_no_initial ⟨by fsimp, rfl, fun k => by fsimp⟩
+    (by fsimp) (fun k => by fsimp) h tx
+
+#print axioms retry3
+#print axioms owed_first_reachable
+#print axioms owed_first_due
+#print axioms owed_first_enabled
+#print axioms first_ack_only_refused
+#print axioms no_hello_reachable
+#print axioms no_hello_stuck
 end QuicConnSpec.DutiesWitness
