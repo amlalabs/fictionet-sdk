@@ -180,12 +180,17 @@ private theorem next_tcp {hosts : Side → TcpSpec.Host} {c : Call} {t : TcpSpec
 def boundary (p : Cursor) (apps : Side → Nat → Socket) : BoundaryState :=
   ⟨p.queues, p.codec, p.hosts, apps⟩
 
+/-- The control's codec buffers, TCP hosts and model engine calls joined into
+one path. Each model call is a spec move under the codec laws, which bind
+every read's result to the next submission on the socket. -/
 theorem join_paths {p last : Cursor} {h : List Event} (phy : Path PhysicalStep p h last)
-    (apps : Side → Nat → Socket)
+    (apps : Side → Nat → Model) (g : Side → Nat → Option (Input × Hpack.Ctx))
+    (reach : ∀ ep id, model.Reachable (config ep) (apps ep id))
+    (agrees : ∀ ep id, HeldAgrees model (apps ep id) (p.codec ep id).held (g ep id))
     (tcp : ∀ ep, ∃ t, Path (TcpCalled (iss ep)) (p.hosts ep) (project h (tcpObs ep)) t)
-    (moves : ∀ ep id, ∃ t, Path (H2Move (config ep)) (apps ep id) (project h (h2Obs ep id)) t) :
-    ∃ t, Path (Joined iss config) (boundary p apps) h t := by
-  induction phy generalizing apps with
+    (engines : ∀ ep id, ∃ t, Path (EngineCall model) (apps ep id) (project h (h2Obs ep id)) t) :
+    ∃ t, Path (Joined iss config) (boundary p (fun ep id => socketAt model (apps ep id) (g ep id))) h t := by
+  induction phy generalizing apps g with
   | nil => exact ⟨_, .nil⟩
   | @cons p e q rest last step tail ih =>
     have onTcp (ep : Side) := projected_head (tcp ep)
@@ -194,34 +199,55 @@ theorem join_paths {p last : Cursor} {h : List Event} (phy : Path PhysicalStep p
       rw [step.1]
       apply next_tcp (ep := ep) (hosts := p.hosts) (c := e.call)
       cases obs : tcpObs ep e.call <;> simpa only [obs] using hostStep ep
-    have onApp (ep : Side) (id : Nat) := projected_head (moves ep id)
+    have onApp (ep : Side) (id : Nat) := projected_head (engines ep id)
     choose next appStep appRest using onApp
-    obtain ⟨finish, path⟩ := ih next (fun ep => by rw [same ep]; exact hostRest ep) appRest
-    refine ⟨finish, .cons (t := boundary q next) ⟨step.2.1, fun ep => ⟨?_, fun id => ⟨step.2.2 ep id, ?_⟩⟩⟩ path⟩
+    have track (ep : Side) (id : Nat) :
+        CallOrStay model (apps ep id) (h2Obs ep id e.call) (next ep id) := by
+      have called := appStep ep id
+      cases obs : h2Obs ep id e.call <;> simp only [obs] at called <;> exact called
+    have each (ep : Side) (id : Nat) := socket_step model_obligations (reach ep id) (agrees ep id)
+      (step.2.2 ep id) (track ep id)
+    choose g' moved agrees' reach' using each
+    obtain ⟨finish, path⟩ := ih next g' reach' agrees' (fun ep => by rw [same ep]; exact hostRest ep)
+      appRest
+    refine ⟨finish, .cons (t := boundary q (fun ep id => socketAt model (next ep id) (g' ep id)))
+      ⟨step.2.1, fun ep => ⟨?_, fun id => ⟨step.2.2 ep id, ?_⟩⟩⟩ path⟩
     · change match tcpObs ep e.call with
         | none => q.hosts ep = p.hosts ep | some c => TcpCalled (iss ep) (p.hosts ep) c (q.hosts ep)
       rw [same ep]
       cases obs : tcpObs ep e.call <;> simpa only [obs] using hostStep ep
-    · change match h2Obs ep id e.call with
-        | none => next ep id = apps ep id | some c => H2Move (config ep) (apps ep id) c (next ep id)
-      cases obs : h2Obs ep id e.call <;> simpa only [obs] using appStep ep id
+    · have move := moved ep id
+      change match h2Obs ep id e.call with
+        | none => socketAt model (next ep id) (g' ep id) = socketAt model (apps ep id) (g ep id)
+        | some c => H2Move (config ep) (socketAt model (apps ep id) (g ep id)) c
+            (socketAt model (next ep id) (g' ep id))
+      cases obs : h2Obs ep id e.call with
+      | none => rw [obs] at move; exact move
+      | some c => rw [obs] at move; exact move
 
 theorem coupled : Coupled iss config history := by
   obtain ⟨last, physical⟩ := control_fifos
-  let apps (ep : Side) (_ : Nat) : Socket := Socket.start (config ep) (start ep).view
   have tcp (ep : Side) : ∃ t, Path (TcpCalled (iss ep)) (host ep) (project history (tcpObs ep)) t := by
     refine ⟨run.2.hosts ep, ?_⟩
     have := run.2.valid ep
     rwa [tcpView_lower] at this
-  have moves (ep : Side) (id : Nat) :
-      ∃ t, Path (H2Move (config ep)) (apps ep id) (project history (h2Obs ep id)) t := by
-    refine ⟨socketOf model (run.2.apps ep id), ?_⟩
-    rw [show apps ep id = socketOf model (start ep) from (start_socket ep).symm]
-    exact engine_path model_obligations (.start _ (start_made ep)) (run.2.engines ep id)
-  obtain ⟨finish, path⟩ := join_paths physical apps tcp moves
-  exact ⟨boundary startCursor apps, finish, rfl, fun _ _ => rfl, fun ep => ⟨rfl,rfl,rfl,rfl,rfl,source_sound ep,.inl rfl⟩,
-    fun ep => ⟨_, start_view ep, fun _ => rfl⟩, path⟩
+  obtain ⟨finish, path⟩ := join_paths physical (fun ep _ => start ep) (fun _ _ => none)
+    (fun ep _ => .start _ (start_made ep)) (fun _ _ => heldAgrees_none) tcp
+    (fun ep id => ⟨run.2.apps ep id, run.2.engines ep id⟩)
+  exact ⟨_, finish, rfl, fun _ _ => rfl, fun ep => ⟨rfl,rfl,rfl,rfl,rfl,source_sound ep,.inl rfl⟩,
+    fun ep => ⟨_, start_view ep, fun _ => start_socket ep⟩, path⟩
 
 #print axioms coupled
 
 end EndToEnd.Http2.Control.Fifo
+
+namespace EndToEnd.Http2.Control
+open Http.Transport
+open Http (Side)
+
+/-- The control's paths at each endpoint, its HTTP/2 moves from the coupled
+history. -/
+theorem endpoints (ep : Side) : EndpointRun ep (Http.ipCfg ep) (iss ep) (config ep) history :=
+  endpoints_of ep (Fifo.coupled.moves ep)
+
+end EndToEnd.Http2.Control
