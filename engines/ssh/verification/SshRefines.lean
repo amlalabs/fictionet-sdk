@@ -14,4 +14,6 @@ import SshRefines.TickRun
 import SshRefines.Sending
 import SshRefines.Sends
 import SshRefines.Utf8
+import SshRefines.PreambleScan
+import SshRefines.Preamble
 import SshRefines.Returns
