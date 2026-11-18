@@ -13,7 +13,7 @@ Branch `rebuild/quic-complete`, worktree `.fictionet-comp-work/quic-complete`. N
 
 ## Gate status
 
-Gates passed for commits up to `3ab1167bc0` (records `verify-runs/1795013225078841079.json`, `1795013873840351525.json`, `1795014072498829662.json`). `7f38c84f99` was committed while its gate was running: log `quic-r6-scratch/g4.log`. If it failed, fix and amend in a new commit. The S11 streams edits have not been built yet except by that gate.
+Gates passed for commits up to `3ab1167bc0` (records `verify-runs/1795013225078841079.json`, `1795013873840351525.json`, `1795014072498829662.json`). `7f38c84f99` is NOT yet verified. Its gate (`quic-r6-scratch/g4.log`, record `verify-runs/1795015709874357211.json`) failed only because another lane was rebuilding the shared Aeneas backend, so Mathlib oleans were missing. Rerun the gate once that backend is idle, and fix forward if `QuicStreamsStorage.lean`, `QuicStreamsCapacity.lean` or the `BoundaryContract` change fails.
 
 ## Next, in order
 
