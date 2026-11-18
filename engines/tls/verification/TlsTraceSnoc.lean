@@ -198,9 +198,9 @@ def RuntimeLocal (fromServer transportContinues : Bool) (client : ClientPolicy)
       client.pskOrigins.head? = some p ∧
       ClientEarlyDataOk client ch p.identity suite alpn limit ∧
       ⟨true, .encryptedExtensions es⟩ ∈ history ∧ NegotiatedAlpn es alpn) ∧
-  (∀ name, step.event = .reportServerName name →
+  (∀ reported, step.event = .reportServerName reported →
     (∃ sh ∈ historyServerHellos history, ¬ sh.IsRetry ∧ HasExt sh.exts ExtType.preSharedKey) →
-    ∃ ch, (historyClientHellos history).getLast? = some ch ∧ ch.ServerName name) ∧
+    ∃ ch, (historyClientHellos history).getLast? = some ch ∧ ch.ServerName reported) ∧
   (step.event = .indicateEndOfData → transportContinues = true →
     ∃ prior ∈ tr.take i, ∃ a, prior.event = .receiveAlert a ∧ a.description = Alert.closeNotify) ∧
   (∀ ticket age, step.event = .cacheTicket ticket age →

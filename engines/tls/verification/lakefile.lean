@@ -61,3 +61,15 @@ package tlsSpec where
 
 -- The interface TLS provides to QUIC (RFC 9001).
 @[default_target] lean_lib TlsQuicInterface
+
+-- Spec done check 2: the message log replays through the protocol message order.
+@[default_target] lean_lib TlsHistory
+
+-- The X.509 wiring accepts a valid type-0 path.
+@[default_target] lean_lib TlsX509Example
+
+-- X.509 certificates are accepted only through path validation (RFC 8446 section 4.4.2.4).
+@[default_target] lean_lib TlsCertificateX509
+
+-- Spec done check 1: the transcripts are bounded by handshake rank.
+@[default_target] lean_lib TlsTranscript
