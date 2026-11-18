@@ -372,7 +372,13 @@ theorem largeSender : SenderChecks retryCodec crypto largeConfig largeExtended.n
     rw [es']
     exact ⟨fun h => (by cases h), fun _ => ⟨certLeaf, _, [0x0807], 0x0807, chain, helloSigs,
       List.mem_singleton_self _, List.mem_singleton_self _, rfl⟩, fun _ => fits,
-      fun _ x hx bp => (path x hx bp).elim, fun _ x hx bp => (path x hx bp).elim⟩
+      fun _ x hx bp => (path x hx bp).elim, fun _ x hx bp => (path x hx bp).elim,
+      fun _ _ _ => ⟨rfl, by rw [chain]; exact List.cons_ne_nil _ _,
+        fun x hx bp => (path x hx bp).elim⟩,
+      fun _ _ _ x hx bp => (path x hx bp).elim,
+      fun entry mem e emem => by
+        rw [largeEntry_mem mem] at emem
+        cases emem⟩
   · intro leaf rest _
     refine ⟨fun _ => rfl, fun h => by simp at h, ?_⟩
     intro _ fs _ f _ recognized

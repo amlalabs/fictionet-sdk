@@ -299,7 +299,13 @@ theorem certCertificateStep :
         rw [es]
         exact ⟨fun h => (by cases h), fun _ => ⟨certLeaf, [], [0x0807], 0x0807, rfl, helloSigs,
           List.mem_singleton_self _, List.mem_singleton_self _, rfl⟩, fun _ => fits,
-          fun _ x hx bp => (path x hx bp).elim, fun _ x hx bp => (path x hx bp).elim⟩
+          fun _ x hx bp => (path x hx bp).elim, fun _ x hx bp => (path x hx bp).elim,
+          fun _ _ _ => ⟨rfl, by simp [certCredential], fun x hx bp => (path x hx bp).elim⟩,
+          fun _ _ _ x hx bp => (path x hx bp).elim,
+          fun entry mem e emem => by
+            simp only [certCertificate, List.mem_singleton] at mem
+            subst mem
+            cases emem⟩
       · intro leaf rest _
         refine ⟨fun _ => rfl, fun h => by simp [certConfig, serverConfig] at h, ?_⟩
         intro _ fs _ f _ recognized
@@ -384,10 +390,11 @@ def certFacts : Tls.CertFacts := { exampleFacts with
   validChain := fun _ => True }
 
 /-- The protocol environment of `certRun`: the example base with
-`certFacts`, and the engine's hash functions and PSK knowledge. -/
+`certFacts`, the credential's leaf as the endpoint's own certificate, and
+the engine's hash functions and PSK knowledge. -/
 def certEnvironment : Tls.HandshakeEnvironment :=
   engineEnvironment retryCodec crypto certConfig certSupported.records
-    { exampleBase with facts := certFacts }
+    { exampleBase with facts := certFacts, ownCertificates := fun _ => [certLeaf] }
 
 theorem certEnvironment_agrees : EngineEnvironment retryCodec crypto certConfig certEnvironment :=
   engineEnvironment_agrees _ _ _ _ _
