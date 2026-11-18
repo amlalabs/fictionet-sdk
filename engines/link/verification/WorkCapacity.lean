@@ -92,15 +92,15 @@ theorem removeRouter_below (s : State) (a : Ip6) : Below (removeRouter s a) s :=
   constructor <;> simp only [removeRouter]
   all_goals first
   | rfl
-  | exact List.length_filter_le _ _
+  | exact Admission.length_eraseKey_le _ _ _
 
 theorem removeNeighbor_below (s : State) (a : Ip6) : Below (removeNeighbor s a) s := by
   constructor <;> simp only [removeNeighbor]
   all_goals first
   | rfl
-  | exact List.length_filter_le _ _
+  | exact Admission.length_eraseKey_le _ _ _
   | (intro key member; simp only [nsReservations, List.mem_eraseDups, List.mem_append,
-        List.mem_map, List.mem_filter] at member ⊢; aesop)
+        List.mem_map] at member ⊢; aesop)
 
 theorem failNeighbor_below (s : State) (a : Ip6) : Below (failNeighbor s a) s := by
   exact (removeNeighbor_below _ _).trans (fold_below _ (fun s p => emit_below s (.addressUnreachable p 3)) _ _)

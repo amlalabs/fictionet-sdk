@@ -1,5 +1,6 @@
 import MptcpProtoSpec.EngineWire
 import ByteStream.Held
+import Admission.Erase
 import TcpEngineSpec.Refinement
 import MptcpEngineSpec.ProtocolRules
 
@@ -1752,11 +1753,12 @@ the RFC keeps for the connection's lifetime stays: the endpoint of a failed
 JOIN this host sent (`failedEndpoints`, set when the path failed) and a path
 the peer reset with T = 0 (`noRetry`). Path ids are never reused
 (`State.nextPath`), so transmissions and mappings recorded for a retired path
-name no later one. -/
+name no later one. The ended paths and the rows they alone own are erased
+with core's `Admission.eraseWhere`. -/
 def retire (s : State) : State :=
   let gone := s.paths.filter (·.ended)
   if gone.isEmpty then s else
-  let kept := s.paths.filter (fun p => !p.ended)
+  let kept := Admission.eraseWhere Path.ended s.paths
   let left := fun (id : Nat) => gone.any (·.id == id)
   { s with
     paths := kept
@@ -1765,10 +1767,10 @@ def retire (s : State) : State :=
     remoteAddresses := s.remoteAddresses.map (fun a =>
       { a with observed := a.observed.filter (fun e =>
           kept.any (fun p => p.remoteId == a.id && p.tuple.remoteEnd == e)) })
-    subHeld := s.subHeld.filter (fun o => !left o.path)
-    fallbackHeld := s.fallbackHeld.filter (fun o => !left o.path)
-    pendingSignals := s.pendingSignals.filter (fun r => !left r.path)
-    signalCounts := s.signalCounts.filter (fun c => !left c.1) }
+    subHeld := Admission.eraseWhere (fun o => left o.path) s.subHeld
+    fallbackHeld := Admission.eraseWhere (fun o => left o.path) s.fallbackHeld
+    pendingSignals := Admission.eraseWhere (fun r => left r.path) s.pendingSignals
+    signalCounts := Admission.eraseWhere (fun c => left c.1) s.signalCounts }
 
 /-- The paths left after retirement are the ones that have not ended. -/
 theorem retire_paths (s : State) : (retire s).paths = s.paths.filter (fun p => !p.ended) := by
@@ -1777,16 +1779,15 @@ theorem retire_paths (s : State) : (retire s).paths = s.paths.filter (fun p => !
   split
   · next h =>
     have h' : s.paths.filter (·.ended) = [] := by simpa using h
-    exact (List.filter_eq_self.mpr fun p hp => by
-      have := List.filter_eq_nil_iff.mp h' p hp
-      simpa using this).symm
+    exact (Admission.eraseWhere_of_none fun p hp => by
+      simpa using List.filter_eq_nil_iff.mp h' p hp).symm
   · rfl
 
 /-- RFC 8684 section 3.2: no ended path survives retirement. -/
 theorem retire_live (s : State) : ∀ p ∈ (retire s).paths, p.ended = false := by
   intro p hp
   rw [retire_paths] at hp
-  simpa using (List.mem_filter.mp hp).2
+  exact Admission.gone_eraseWhere hp
 
 /-- A state with no ended path is unchanged. -/
 theorem retire_of_live {s : State} (h : ∀ p ∈ s.paths, p.ended = false) : retire s = s := by

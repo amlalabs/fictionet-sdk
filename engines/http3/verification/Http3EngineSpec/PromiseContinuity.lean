@@ -136,7 +136,7 @@ theorem PromiseContinuity.retirePush {c : Config} {state : Connection}
     (retirable : PushRetirable c state id) : PromiseContinuity state (Http3Engine.retirePush state id) := by
   refine ⟨le_refl _, ?_, ?_, fun valid => valid.retirePush id, .retirePush bounded client id retirable⟩
   · intro _ push discarded
-    exact ⟨discarded.1, by simpa only [Http3Engine.retirePush, List.mem_filter, not_and] using fun member _ => discarded.2 member⟩
+    exact ⟨discarded.1, fun member => discarded.2 (Admission.eraseKey_subset _ _ _ member)⟩
   · intro _ push previous found known attached
     by_cases equal : push = id
     · subst push

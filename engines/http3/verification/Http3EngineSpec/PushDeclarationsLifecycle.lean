@@ -6,10 +6,7 @@ theorem PushDeclarations.retirePush {c : Config} {state : Connection}
     (valid : PushDeclarations c state) (push : Nat) :
     PushDeclarations c (Http3Engine.retirePush state push) := by
   intro client other previous found
-  simp only [Http3Engine.retirePush] at found
-  split at found
-  · cases found
-  · exact valid client other previous found
+  exact valid client other previous (Admission.of_clearAt_eq_some found).2
 
 theorem PushDeclarations.afterSendSection {c : Config} {state : Connection}
     (valid : PushDeclarations c state) (id : Nat) (sec : Section) :
