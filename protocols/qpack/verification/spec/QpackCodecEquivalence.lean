@@ -296,13 +296,18 @@ theorem readSymbols_eq : ∀ (fuel : Nat) (bits : List Bool),
     Before.readSymbols fuel bits = readSymbols fuel bits
   | 0, _ => rfl
   | fuel + 1, bits => by
-    rw [Before.readSymbols, readSymbols, matchSymbol_eq]
-    rcases matchSymbol bits with _ | ⟨b, rest⟩
-    · rfl
-    · exact congrArg (b :: ·) (readSymbols_eq fuel rest)
+    rw [Before.readSymbols, matchSymbol_eq, matchSymbol]
+    show _ = Fictionet.Spec.Huffman.readOctets (fuel + 1) bits
+    rw [Fictionet.Spec.Huffman.readOctets]
+    cases Fictionet.Spec.Huffman.matchOctet bits with
+    | none => rfl
+    | some p =>
+      obtain ⟨b, rest⟩ := p
+      exact congrArg (b :: ·) (readSymbols_eq fuel rest)
 
 theorem huffmanDecode_eq (d : Bytes) : Before.huffmanDecode d = huffmanDecode d := by
-  simp only [Before.huffmanDecode, huffmanDecode, bytesBits_eq, readSymbols_eq, huffmanEncode_eq]
+  simp only [Before.huffmanDecode, bytesBits_eq, readSymbols_eq, huffmanEncode_eq]
+  rfl
 
 /-! ## Prefixed integers -/
 

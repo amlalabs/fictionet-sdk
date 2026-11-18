@@ -96,9 +96,9 @@ theorem symbols_bound (fuel : Nat) (bits : List Bool) :
 theorem decoded_symbols_length (fuel : Nat) (bits : List Bool) :
     (readSymbols fuel bits).length ≤ fuel := by
   induction fuel generalizing bits with
-  | zero => simp [readSymbols]
+  | zero => simp [readSymbols, Fictionet.Spec.Huffman.readOctets]
   | succ fuel ih =>
-      simp only [readSymbols]
+      simp only [readSymbols, Fictionet.Spec.Huffman.readOctets]
       split
       · simp only [List.length_cons]; exact Nat.succ_le_succ (ih _)
       · simp
