@@ -130,3 +130,6 @@ package tlsSpec where
 
 -- Spec done check 2: the NewSessionTicket and KeyUpdate cases of Tls.SentHandshakeEventOk.
 @[default_target] lean_lib TlsSentEvents
+
+-- A client run that sends a KeyUpdate meets LabeledRun.keyUpdateEventOk.
+@[default_target] lean_lib TlsKeyUpdateExample
