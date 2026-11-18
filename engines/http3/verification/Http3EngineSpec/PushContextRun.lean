@@ -1,4 +1,5 @@
 import Http3EngineSpec.PushContextSending
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -32,7 +33,7 @@ theorem PushContext.core {c : Config} {before after : Connection} {event : Event
   | finish id _ => exact valid.receiveFinish id
   | reset id error _ _ => exact valid.receiveReset id error
   | stop id error _ _ => exact valid.receiveStop id error
-  | ignored => exact valid
+  | ignored => exact receiveUnknown_preserves _ _ _ valid valid
   | resume id duplicates excess repair => exact valid.resume id duplicates excess repair
   | request id target fields sec _ allowed =>
       exact valid.sendRequest id target fields sec allowed.2.2.2.2.2.1

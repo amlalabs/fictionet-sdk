@@ -1,4 +1,5 @@
 import Http3EngineSpec.CriticalRoutingControl
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -37,7 +38,7 @@ theorem CriticalRouting.processFrame {state : Connection} (valid : CriticalRouti
     cases frame with
     | unknown kind bytes =>
       dsimp only
-      split <;> exact valid
+      split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
     | data bytes => exact valid.messageData c id row bytes routing
     | headers sec => exact valid.decodeFrameSection c id row (.headers sec) sec excess repair routing
     | pushPromise pid sec =>
@@ -71,7 +72,9 @@ theorem CriticalRouting.receiveFrame {state : Connection} (valid : CriticalRouti
             · exact valid.oversizedHeaders c id row
             · split
               · dsimp only
-                split <;> apply valid.putStream <;> exact routing
+                split
+                · exact valid.connectionError _
+                apply valid.putStream; exact routing
               · exact valid.processFrame c id row frame duplicates excess repair routing
 
 theorem CriticalRouting.receiveSectionRequired {state : Connection} (valid : CriticalRouting state)
@@ -90,7 +93,9 @@ theorem CriticalRouting.receiveSectionRequired {state : Connection} (valid : Cri
       · exact valid
       · split
         · exact valid
-        · split <;> apply valid.putStream <;> exact routing
+        · split
+          · exact valid.connectionError _
+          apply valid.putStream; exact routing
 
 theorem CriticalRouting.receiveSectionPrefix {state : Connection} (valid : CriticalRouting state)
     (c : Config) (id : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix) :

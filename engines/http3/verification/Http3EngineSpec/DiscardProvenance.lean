@@ -42,7 +42,7 @@ theorem core_discard_source {c : Config} {before after : Connection} {event : Ev
   | finish => exact Or.inl (same (grants_receive_finish ..) discarded)
   | reset => exact Or.inl (same (grants_receive_reset ..) discarded)
   | stop => exact Or.inl (same (grants_receive_stop ..) discarded)
-  | ignored => exact Or.inl discarded
+  | ignored => exact Or.inl (same (grants_receive_unknown ..) discarded)
   | resume => exact Or.inl (same (grants_resume ..) discarded)
   | request => exact Or.inl (same (grants_send_request ..) discarded)
   | headers _ _ _ _ _ allowed => exact Or.inl (same (grants_send_headers c allowed) discarded)

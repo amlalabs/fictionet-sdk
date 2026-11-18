@@ -1,4 +1,5 @@
 import Http3EngineSpec.DiscardProvenance
+import Http3EngineSpec.UnknownInput
 import Http3EngineSpec.EncoderTableOrder
 
 namespace Http3Engine.Refinement
@@ -33,7 +34,7 @@ theorem encoder_order_core {c : Config} {before after : Connection} {event : Eve
   | finish => exact same (grants_receive_finish ..)
   | reset => exact same (grants_receive_reset ..)
   | stop => exact same (grants_receive_stop ..)
-  | ignored => exact valid
+  | ignored => exact receiveUnknown_preserves (P := fun s => TableOrder s.qpack.encoding) _ _ _ valid valid
   | resume => exact same (grants_resume ..)
   | request => exact same (grants_send_request ..)
   | headers _ _ _ _ _ allowed => exact same (grants_send_headers c allowed)

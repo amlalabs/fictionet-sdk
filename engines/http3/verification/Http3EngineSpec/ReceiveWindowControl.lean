@@ -1,4 +1,5 @@
 import Http3EngineSpec.ReceiveWindowPromise
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -133,7 +134,7 @@ theorem ReceiveWindow.controlFrame {c : Config} {state : Connection}
               exact outside.cancelStream updatedContext .requestCancelled
   case unknown kind bytes =>
     repeat' split
-    all_goals exact valid
+    all_goals first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
   case data | headers | pushPromise => split <;> exact valid
 
 #print axioms ReceiveWindow.rejectPush

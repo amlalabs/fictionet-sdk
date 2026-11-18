@@ -49,7 +49,7 @@ theorem DeliveryPersistence.retirePush {c : Config} {state : Connection}
     rw [found] at present
     cases present
     simp only [client, ite_true] at ready
-    obtain ⟨_, id, linked, _, _⟩ := ready
+    obtain ⟨_, id, linked, _⟩ := ready
     exact Or.inl ⟨bounded client push previous found (by simp [linked]), by simp [Http3Engine.retirePush]⟩
   · exact Or.inr ⟨previous, by simpa [Http3Engine.retirePush, same] using found, delivered⟩
 

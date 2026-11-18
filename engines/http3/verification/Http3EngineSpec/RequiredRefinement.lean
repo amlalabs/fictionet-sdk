@@ -29,8 +29,7 @@ inductive RequiredReceptionRefines (c : Config) (state : Connection) (id : Nat)
         (Qpack.blockedStreamIds (dependencyCounts (putStream state id
           { row with pending := [.required ⟨encoded, required, state.qpack.decoding.insertCount, push⟩] }))
             state.qpack.decoding.insertCount).length) :
-      RequiredReceptionRefines c state id row push encoded (connectionError (putStream state id
-        { row with pending := [.required ⟨encoded, required, state.qpack.decoding.insertCount, push⟩] }) .decompression)
+      RequiredReceptionRefines c state id row push encoded (connectionError state .decompression)
 
 theorem receive_required_refines {c : Config} {state : Connection} (valid : EncodingState state)
     {id : Nat} {row : Stream} (found : state.streams id = some row)

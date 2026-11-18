@@ -33,7 +33,7 @@ inductive WaitingPushRefines (limits : Qpack.Limits) (c : Config) (state : Conne
       (sectionContext c (putStream state id { row with pending := [.frame (.headers sec)] }))
       Qpack.dfConnection) :
       WaitingPushRefines limits c state id push row raw sec excess recover interim
-        (connectionError (putStream state id { row with pending := [.frame (.headers sec)] }) .decompression)
+        (connectionError state .decompression)
   | buffered (bytes rest : Bytes) (pfx : Qpack.Interface.Prefix)
       (payload : FieldPayload raw (.headers sec) bytes)
       (read : Qpack.Interface.readPrefix limits bytes = .ok (pfx, rest))
@@ -60,7 +60,7 @@ theorem waiting_push_headers_dispatch (c : Config) (state : Connection) (id push
         oversizedHeaders c state id row
       else if BlockedLimitExceeded (settingsValues c.localSettings).blocked
           (Blocked (putStream state id { row with pending := [.frame (.headers sec)] })) then
-        connectionError (putStream state id { row with pending := [.frame (.headers sec)] }) .decompression
+        connectionError state .decompression
       else putStream state id { row with pending := [.frame (.headers sec)] } := by
   simp [receiveFrame, found, reading, pushed, empty, placed, Frame.sec, Frame.unknownType, waiting]
 

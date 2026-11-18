@@ -1,4 +1,5 @@
 import Http3EngineSpec.PushDirection
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -90,7 +91,7 @@ theorem PushDirection.controlFrame {c : Config} {state : Connection} (valid : Pu
   case unknown kind bytes =>
     split
     · exact valid
-    · split <;> exact valid
+    · split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
   case data | headers | pushPromise => split <;> exact valid
 
 theorem PushDirection.attachPushFields {c : Config} {state : Connection} (valid : PushDirection c state)

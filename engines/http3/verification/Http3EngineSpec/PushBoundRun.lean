@@ -1,4 +1,5 @@
 import Http3EngineSpec.PushBoundPeers
+import Http3EngineSpec.UnknownInput
 import Http3EngineSpec.PushBoundSending
 
 namespace Http3Engine.Refinement
@@ -34,7 +35,7 @@ theorem PushBound.core {c : Config} {before after : Connection} {event : Event}
   | finish id _ => exact valid.receiveFinish id
   | reset id error _ _ => exact valid.receiveReset id error
   | stop id error _ _ => exact valid.receiveStop id error
-  | ignored => exact valid
+  | ignored => exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
   | resume id duplicates excess repair => exact valid.resume id duplicates excess repair
   | request id target fields sec _ _ => exact valid.sendRequest id target fields sec
   | headers _ _ _ _ _ allowed => exact valid.sendHeaders allowed

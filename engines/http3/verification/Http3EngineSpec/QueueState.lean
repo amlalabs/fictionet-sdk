@@ -1,4 +1,5 @@
 import Http3EngineSpec.QueueEncoding
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine
 
@@ -498,7 +499,8 @@ theorem EncodingState.controlFrame {state : Connection} (valid : EncodingState s
       · exact missingError
       rename_i received
       split
-      · exact { valid with }
+      · exact receiveUnknown_preserves (P := EncodingState) _ _ _ { valid with }
+          (valid.connectionError .excessiveLoad (by unfold VarInt Error.code Http3Spec.H3Error.code; decide))
       · exact valid.connectionError .frameUnexpected (by
           unfold VarInt Error.code Http3Spec.H3Error.code; decide)
   case data | headers | pushPromise =>

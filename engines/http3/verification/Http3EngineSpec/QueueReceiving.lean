@@ -1,4 +1,5 @@
 import Http3EngineSpec.QueueState
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine
 
@@ -45,7 +46,8 @@ theorem EncodingState.processFrame {state : Connection} (valid : EncodingState s
     | unknown kind bytes =>
       dsimp only
       split
-      · exact { valid with }
+      · exact receiveUnknown_preserves (P := EncodingState) _ _ _ { valid with }
+          (valid.connectionError .excessiveLoad (by unfold VarInt Error.code Http3Spec.H3Error.code; decide))
       · exact valid.connectionError .frameUnexpected (by unfold VarInt Error.code Http3Spec.H3Error.code; decide)
     | data bytes => exact valid.messageData c id row bytes stream
     | headers sec =>
@@ -102,7 +104,7 @@ theorem EncodingState.receiveFrame {state : Connection} (valid : EncodingState s
             · split
               · dsimp only
                 split
-                · exact (valid.putStream id _ stream).connectionError .decompression
+                · exact valid.connectionError .decompression
                     (by unfold VarInt Error.code; decide)
                 · exact valid.putStream id _ stream
               · exact valid.processFrame c id row frame duplicates excess repair stream
@@ -125,7 +127,7 @@ theorem EncodingState.receiveSectionRequired {state : Connection} (valid : Encod
       · split
         · exact valid.connectionError .decompression (by unfold VarInt Error.code; decide)
         · split
-          · exact (valid.putStream id _ stream).connectionError .decompression
+          · exact valid.connectionError .decompression
               (by unfold VarInt Error.code; decide)
           · exact valid.putStream id _ stream
 

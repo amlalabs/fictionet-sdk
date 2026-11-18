@@ -9,6 +9,7 @@ namespace Http3Engine.Refinement
   repeat' first
     | rfl
     | simp only [grants_control_frame]
+    | simp only [grants_receive_unknown]
     | simp only [grants_message_data]
     | simp only [grants_decode_frame_section]
     | split

@@ -1,4 +1,5 @@
 import Http3EngineSpec.PendingState
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -102,7 +103,7 @@ theorem PendingState.controlFrame {state : Connection} (valid : PendingState sta
   case unknown kind bytes =>
     split
     · exact valid
-    · split <;> exact valid
+    · split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
   case data | headers | pushPromise => split <;> exact valid
 
 theorem PendingState.attachPushFields {state : Connection} (valid : PendingState state)

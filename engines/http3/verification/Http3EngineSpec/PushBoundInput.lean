@@ -1,4 +1,5 @@
 import Http3EngineSpec.PushBound
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -51,7 +52,7 @@ theorem PushBound.controlFrame {c : Config} {state : Connection} (valid : PushBo
   case unknown kind bytes =>
     split
     · exact valid
-    · split <;> exact valid
+    · split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
   case data | headers | pushPromise => split <;> exact valid
 
 theorem PushBound.processFrame {c : Config} {state : Connection} (valid : PushBound c state)
@@ -65,7 +66,7 @@ theorem PushBound.processFrame {c : Config} {state : Connection} (valid : PushBo
     cases frame with
     | unknown kind bytes =>
       dsimp only
-      split <;> exact valid
+      split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
     | data bytes => exact valid.messageData id row bytes
     | headers sec => exact valid.decodeFrameSection id row (.headers sec) sec excess repair
     | pushPromise pid sec =>

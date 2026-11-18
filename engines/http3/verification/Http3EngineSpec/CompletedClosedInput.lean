@@ -1,4 +1,5 @@
 import Http3EngineSpec.CompletedClosedControl
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -12,7 +13,7 @@ theorem CompletedClosed.processFrame {c : Config} {state : Connection} (valid : 
   case control => exact valid.controlFrame found frame duplicates
   case request | push =>
     cases frame with
-    | unknown kind bytes => dsimp only; split <;> exact valid
+    | unknown kind bytes => dsimp only; split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
     | data bytes => exact valid.messageData found bytes
     | headers sec => exact valid.decodeFrameSection found (.headers sec) sec excess repair
     | pushPromise pid sec =>
@@ -45,7 +46,9 @@ theorem CompletedClosed.receiveFrame {c : Config} {state : Connection} (valid : 
             · exact valid.oversizedHeaders id row
             · split
               · dsimp only
-                split <;> exact valid.keep found _ (fun opened => opened)
+                split
+                · exact valid
+                exact valid.keep found _ (fun opened => opened)
               · exact valid.processFrame found frame duplicates excess repair
 
 theorem CompletedClosed.receiveSectionRequired {c : Config} {state : Connection} (valid : CompletedClosed c state)
@@ -63,7 +66,9 @@ theorem CompletedClosed.receiveSectionRequired {c : Config} {state : Connection}
       · exact valid
       · split
         · exact valid
-        · split <;> exact valid.keep found _ (fun opened => opened)
+        · split
+          · exact valid
+          exact valid.keep found _ (fun opened => opened)
 
 theorem CompletedClosed.receiveSectionPrefix {c : Config} {state : Connection} (valid : CompletedClosed c state)
     (id : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix) :
