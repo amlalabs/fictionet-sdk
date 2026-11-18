@@ -1,0 +1,367 @@
+import TlsSecondHello
+
+/-! # A retried handshake meets the hypotheses of the second-hello bridge
+
+`SentHello.secondClientHelloOk` (TlsSecondHello) has many hypotheses. This
+file shows they can all be met at once, by a concrete client: the client of
+`HandshakeExample` sends its first ClientHello, the server answers with a
+HelloRetryRequest that carries a cookie (RFC 8446 sections 4.1.4 and 4.2.2),
+and the client sends a second ClientHello that echoes the cookie
+(section 4.1.2). The codec is the example's codec, extended to decode the
+HelloRetryRequest and the cookie extension, with its own `Supported` proof.
+-/
+
+namespace TlsEngine
+
+namespace HandshakeExample
+
+noncomputable section
+
+/-- RFC 8446 section 4.2.2: a cookie of one octet, as its two-octet length
+and its value. -/
+def cookieBytes : Bytes := [0, 1, 7]
+
+/-- RFC 8446 section 4.1.4: a HelloRetryRequest for the example's first
+ClientHello. It selects TLS 1.3 and the hello's one suite, and asks only
+for the cookie to be echoed. -/
+def retryRequest : ServerHello :=
+  ⟨0x0303, Tls.helloRetryRequestRandom, [], 0x1301, 0, some [⟨43, [3, 4]⟩, ⟨44, cookieBytes⟩]⟩
+
+/-- RFC 8446 section 4.1.2: the second ClientHello is the first with the
+cookie added. -/
+def secondHello : ClientHello :=
+  ⟨0x0303, List.replicate 32 0, [], [0x1301], [0], some (clientHello.exts ++ [⟨44, cookieBytes⟩])⟩
+
+/-- The example's extension decoder, extended with the cookie (in a
+ClientHello and a HelloRetryRequest) and supported_versions in a
+HelloRetryRequest. -/
+def retryExtension (place : Place) (kind : UInt16) (bytes : Bytes) : Option ExtValue :=
+  match place, kind with
+  | .ch, 44 => if bytes = cookieBytes then some (.cookie [7]) else none
+  | .hrr, 44 => if bytes = cookieBytes then some (.cookie [7]) else none
+  | .hrr, 43 => if bytes = [3, 4] then some (.version 0x0304) else none
+  | _, _ => extension place kind bytes
+
+/-- The example's message decoder, extended with the HelloRetryRequest. -/
+def retryMessage (bytes : Bytes) : Decode :=
+  if bytes = encode (.serverHello retryRequest) then .message (.serverHello retryRequest) []
+  else peerMessage bytes
+
+def retryCodec : Codec := { codec with decode := retryMessage, extension := retryExtension }
+
+theorem retryExtension_cases {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
+    (h : retryExtension p t b = some v) :
+    (p = .ch ∧ t = 44 ∧ b = cookieBytes ∧ v = .cookie [7]) ∨
+    (p = .hrr ∧ t = 44 ∧ b = cookieBytes ∧ v = .cookie [7]) ∨
+    (p = .hrr ∧ t = 43 ∧ b = [3, 4] ∧ v = .version 0x0304) ∨
+    extension p t b = some v := by
+  unfold retryExtension at h
+  split at h
+  · split at h
+    · cases h; exact Or.inl ⟨rfl, rfl, by assumption, rfl⟩
+    · cases h
+  · split at h
+    · cases h; exact Or.inr (Or.inl ⟨rfl, rfl, by assumption, rfl⟩)
+    · cases h
+  · split at h
+    · cases h; exact Or.inr (Or.inr (Or.inl ⟨rfl, rfl, by assumption, rfl⟩))
+    · cases h
+  · exact Or.inr (Or.inr (Or.inr h))
+
+theorem retryExtension_old {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
+    (h : extension p t b = some v) : retryExtension p t b = some v := by
+  unfold retryExtension
+  split
+  · simp [extension] at h
+  · simp [extension] at h
+  · simp [extension] at h
+  · exact h
+
+theorem cookieParses : Tls.cookieG.Parses cookieBytes [7] := by
+  simp +decide [Tls.cookieG, Tls.opaqueVec, Tls.Grammar.Parses, Tls.Bound.Holds]
+
+theorem retryCodec_extensions : CodecExtensions retryCodec := by
+  have old := codec_extensions
+  constructor
+  · intro p t b v inter dec
+    rcases retryExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ |
+      ⟨rfl, rfl, rfl, rfl⟩ | h
+    · refine ⟨rfl, Or.inl rfl, ?_⟩
+      exact cookieParses
+    · refine ⟨rfl, Or.inr rfl, ?_⟩
+      exact cookieParses
+    · refine ⟨rfl, Or.inr rfl, ?_⟩
+      simp +decide [Tls.supportedVersionsSH, Tls.Grammar.Parses, Tls.u16G]
+    · exact old.sound p t b v inter h
+  · intro p t b v inter dec
+    rcases retryExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ |
+      ⟨rfl, rfl, rfl, rfl⟩ | h
+    · rfl
+    · rfl
+    · rfl
+    · exact retryExtension_old (old.context p t b v inter h)
+
+theorem retryRequest_encodable : retryCodec.encodable (.serverHello retryRequest) := by
+  simp +decide [Codec.encodable, Tls.Body.syn, Tls.serverHelloG, retryRequest, cookieBytes,
+    Tls.helloRetryRequestRandom, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds,
+    Tls.vec, Tls.u16, Tls.u8, Tls.be]
+
+theorem retryFraming : CodecFraming retryCodec := by
+  refine ⟨fun bytes m rest decoded => ?_, fun frame len => ?_⟩
+  · simp only [retryCodec, retryMessage] at decoded
+    split_ifs at decoded with h
+    · injection decoded with hm hr
+      subst hm hr
+      exact ⟨by simp only [List.append_nil]; exact h, retryRequest_encodable⟩
+    · exact framing.1 bytes m rest decoded
+  · simp only [retryCodec, retryMessage]
+    split_ifs
+    · simp
+    · exact framing.2 frame len
+
+/-- The extended codec, with the example's crypto and configuration,
+meets `Supported`. -/
+theorem retrySupported : Supported retryCodec crypto config := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, _, a19,
+    a20, a21, _⟩ := supported
+  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+    retryFraming, a19, a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩, retryCodec_extensions⟩
+
+/-! ## The retried run's states -/
+
+/-- After the HelloRetryRequest: the transcript restarts from the
+message_hash of the first ClientHello (RFC 8446 section 4.4.1). -/
+def afterRetry : State :=
+  { afterHello with
+    retry := some retryRequest, phase := .retryHello, randomCounter := 4,
+    firstServerMessage := true,
+    transcript := Tls.messageHash (List.replicate 32 0) ++ encode (.serverHello retryRequest) }
+
+/-- After the second ClientHello. -/
+def afterSecond : State :=
+  { afterRetry with
+    hello := some secondHello, phase := .answerHello, randomCounter := 6,
+    transcript := afterRetry.transcript ++ encode (.clientHello secondHello) }
+
+@[local simp] theorem encode_eq (w : Codec) (m : Body) : w.encode m = encode m := rfl
+
+attribute [local simp] config start shared afterHello afterRetry afterSecond readTraffic
+  writeTraffic recordTraffic trafficSuite helloOf
+attribute [local simp] crypto info clientHello secondHello retryRequest cookieBytes
+  Tls.ClientHello.exts Tls.ServerHello.exts Side.peer
+attribute [local simp] retryCodec retryExtension extension findExt Has ExtIs sigs certSigs
+  offered grouped modes
+attribute [local simp] Tls.HashAlg.length Tls.suiteHash
+attribute [local simp] placeVersions placeGroups placeSchemes placeShares
+  placeCertificateTypes placeVersion placeShare placeCertificateType
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks helloChecks
+  commonHelloChecks RetryChecks extChecks extTypes placements interpreted Responses nextPhase
+  SenderChecks SentHello legacySignature unallocatedSignature sha1 RetryHello RetryOrder
+  recordChecks contentChecks boundaryMessage
+
+/-- RFC 8446 section 4.2.2: the cookie is a valid ClientHello body. -/
+theorem cookieBody : Tls.ExtBodyValid .ch 44 cookieBytes := by
+  unfold Tls.ExtBodyValid
+  repeat (first | exact Or.inl ⟨rfl, Or.inl rfl, [7], cookieParses⟩ | apply Or.inr)
+
+/-- The example's one signature scheme, 0x0807, is not a SHA-1 scheme, so the
+SHA-1-last ordering rule holds vacuously. -/
+theorem schemeOrder : ∀ (i j : Nat) (a b : UInt16), i < j → [(2055 : UInt16)][i]? = some a →
+    [(2055 : UInt16)][j]? = some b → a = 513 ∨ a = 515 → b = 513 ∨ b = 515 := by
+  intro i j a b lt _ hj _
+  cases j with
+  | zero => omega
+  | succ j => simp at hj
+
+/-- The second ClientHello's six extension bodies are valid ClientHello
+bodies (RFC 8446 section 4.2): the first hello's five and the cookie. -/
+theorem secondHello_bodies :
+    ∀ e ∈ secondHello.exts, Tls.ExtBodyValid .ch e.etype e.data := by
+  intro e he
+  simp only [secondHello, Tls.ClientHello.exts, Option.getD_some, List.mem_append,
+    List.mem_singleton] at he
+  rcases he with he | rfl
+  · exact clientHello_bodies e he
+  · exact cookieBody
+
+theorem firstSendChecks :
+    Good (handshakeChecks retryCodec crypto config shared .client (.clientHello clientHello)) ∧
+    SenderChecks retryCodec crypto config shared.nowMs shared .client (.clientHello clientHello) := by
+  dsimp
+  simp [publicValid]
+  have body := clientHello_bodies
+  simp only [clientHello, Tls.ClientHello.exts, Option.getD_some, List.mem_cons, List.not_mem_nil,
+    or_false, forall_eq_or_imp, forall_eq] at body
+  exact ⟨schemeOrder, body⟩
+
+theorem retryReceiveChecks :
+    Good (handshakeChecks retryCodec crypto config afterHello .server (.serverHello retryRequest)) := by
+  dsimp
+  simp +decide
+
+theorem secondSendChecks :
+    Good (handshakeChecks retryCodec crypto config afterRetry .client (.clientHello secondHello)) ∧
+    SenderChecks retryCodec crypto config afterRetry.nowMs afterRetry .client
+      (.clientHello secondHello) := by
+  dsimp
+  simp [publicValid]
+  have body := secondHello_bodies
+  simp only [secondHello, clientHello, Tls.ClientHello.exts, Option.getD_some, List.cons_append,
+    List.nil_append, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at body
+  exact ⟨schemeOrder, body⟩
+
+theorem firstEncodable : retryCodec.encodable (.clientHello clientHello) := by
+  dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
+    Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
+  simp +decide [publicValue]
+
+theorem secondEncodable : retryCodec.encodable (.clientHello secondHello) := by
+  dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
+    Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
+  simp +decide [publicValue]
+
+/-! ## The retried run -/
+
+def retryStates : Nat → State
+  | 0 => start | 1 => shared | 2 => afterHello | 3 => afterRetry | _ => afterSecond
+
+/-- The server's HelloRetryRequest arrives in one plaintext record. -/
+def retryRecord : TLSPlaintext := ⟨22, 0x0303, encode (.serverHello retryRequest)⟩
+
+def retryInputs : Nat → Input
+  | 0 => .prepareShare 29
+  | 1 => .send (.clientHello clientHello)
+  | 2 => .record (recordBytes retryRecord)
+  | 3 => .send (.clientHello secondHello)
+  | _ => .tick 0
+
+def retryEffects : Nat → List Effect
+  | 1 => [.wire (recordBytes ⟨22, 0x0301, encode (.clientHello clientHello)⟩)]
+  | 3 => [.wire (recordBytes ⟨22, 0x0303, encode (.clientHello secondHello)⟩)]
+  | _ => []
+
+theorem firstHelloStep :
+    Step retryCodec crypto config shared (retryInputs 1) afterHello (retryEffects 1) := by
+  have chunk : SendChunks retryCodec crypto config shared (encode (.clientHello clientHello))
+      shared [.wire (recordBytes ⟨22, 0x0301, encode (.clientHello clientHello)⟩)] := by
+    simpa only [List.append_nil] using
+      SendChunks.more shared shared shared (encode (.clientHello clientHello)) []
+        (recordBytes ⟨22, 0x0301, encode (.clientHello clientHello)⟩) []
+        (by decide +kernel)
+        (SendRecord.plain (w := retryCodec) shared 22 (encode (.clientHello clientHello)) 0x0301
+          (by simp) (by decide) (by decide +kernel) (by simp)
+          (by simp [SendContentOk, encode, Tls.handshakeG, Tls.u8, Tls.be]))
+        (SendChunks.done shared)
+  have step := Step.send shared shared (.clientHello clientHello) .answerHello
+    [.wire (recordBytes ⟨22, 0x0301, encode (.clientHello clientHello)⟩)]
+    (by rfl) (by rfl) (by rfl) (by simp) firstSendChecks.1 firstSendChecks.2 firstEncodable chunk
+  simpa [retryInputs, retryEffects, commitMessage, applyMessage, append, installEarly, earlyPsk,
+    selectedIdentity, selectedIndex, selectedPsk,
+    compatibilityEffects, messageEffects] using step
+
+theorem retryDecoded :
+    retryCodec.decode (encode (.serverHello retryRequest)) = .message (.serverHello retryRequest) [] := by
+  simp [retryCodec, retryMessage]
+
+theorem retryWhole : Frame (encode (.serverHello retryRequest)) (encode (.serverHello retryRequest)) [] := by
+  have valid := (retryFraming.1 _ _ [] retryDecoded).2
+  exact ⟨by simp, by simpa using frameLength_encode retryCodec _ valid.2 []⟩
+
+theorem retryStep :
+    Step retryCodec crypto config afterHello (retryInputs 2) afterRetry (retryEffects 2) := by
+  have accept := ReceiveHandshake.accept (w := retryCodec) (k := crypto) (cfg := config)
+    afterHello (.serverHello retryRequest) [] .retryHello
+    (by simp +decide) retryReceiveChecks (by simp)
+  have consume := Consume.message afterHello _ _ (encode (.serverHello retryRequest))
+    (encode (.serverHello retryRequest)) [] (.serverHello retryRequest) [] [] 0
+    retryWhole retryDecoded accept (Consume.empty _)
+  have deliver := Deliver.handshake (w := retryCodec) (k := crypto) (cfg := config)
+    afterHello _ (encode (.serverHello retryRequest)) [] _ (by rfl) (by simp +decide) consume
+  have record := ReceiveRecord.plain (w := retryCodec) (k := crypto) (cfg := config)
+    afterHello _ retryRecord [] (by decide +kernel) (by simp +decide) (by rfl)
+    (by simpa [retryRecord] using deliver)
+  have step := Step.receive afterHello _ (recordBytes retryRecord) retryRecord []
+    (by rfl) (by rfl) (by simp +decide [ReadsRecords]) (by decide +kernel) record
+  simpa +decide [retryInputs, retryEffects, commitMessage, applyMessage, append] using step
+
+theorem secondHelloStep :
+    Step retryCodec crypto config afterRetry (retryInputs 3) afterSecond (retryEffects 3) := by
+  have chunk : SendChunks retryCodec crypto config afterRetry (encode (.clientHello secondHello))
+      afterRetry [.wire (recordBytes ⟨22, 0x0303, encode (.clientHello secondHello)⟩)] := by
+    simpa only [List.append_nil] using
+      SendChunks.more afterRetry afterRetry afterRetry (encode (.clientHello secondHello)) []
+        (recordBytes ⟨22, 0x0303, encode (.clientHello secondHello)⟩) []
+        (by decide +kernel)
+        (SendRecord.plain (w := retryCodec) afterRetry 22 (encode (.clientHello secondHello)) 0x0303
+          (by simp) (by decide) (by decide +kernel) (Or.inl rfl)
+          (by simp [SendContentOk, encode, Tls.handshakeG, Tls.u8, Tls.be]))
+        (SendChunks.done afterRetry)
+  have step := Step.send afterRetry afterRetry (.clientHello secondHello) .answerHello
+    [.wire (recordBytes ⟨22, 0x0303, encode (.clientHello secondHello)⟩)]
+    (by rfl) (by rfl) (by rfl) (by simp) secondSendChecks.1 secondSendChecks.2 secondEncodable chunk
+  simpa [retryInputs, retryEffects, commitMessage, applyMessage, append,
+    compatibilityEffects, messageEffects] using step
+
+/-- RFC 8446 section 2, Figure 2 (its first two flights): the client sends
+a ClientHello, receives a HelloRetryRequest that asks for a cookie, and
+sends its second ClientHello; the clock inputs after it change nothing. -/
+def retryRun : Run retryCodec crypto config where
+  states := retryStates
+  inputs := retryInputs
+  effects := retryEffects
+  supported := retrySupported
+  initial := rfl
+  step n := by
+    match n with
+    | 0 => exact Step.share start 29 rfl (Or.inl rfl) (by decide)
+    | 1 => exact firstHelloStep
+    | 2 => exact retryStep
+    | 3 => exact secondHelloStep
+    | n + 4 => simpa [retryStates, retryInputs, retryEffects] using
+        Step.tick (w := retryCodec) (k := crypto) (cfg := config) afterSecond 0
+
+#print axioms retryRun
+
+/-! ## The hypotheses of the second-hello bridge, met by the run -/
+
+/-- The retried run's first ClientHello (step 1, at time 0) meets
+`Tls.ClientHelloOk`. -/
+theorem retryFirstHelloOk :
+    Tls.ClientHelloOk (senderPolicy retryCodec crypto config retrySupported.records
+      (retryRun.states 1).nowMs (some clientHello)) clientHello :=
+  SentHello.clientHelloOk retrySupported (retryRun.sharesGenerated 1) rfl rfl
+    firstSendChecks.1 firstSendChecks.2 firstEncodable
+
+/-- What the HelloRetryRequest's checks established about it. -/
+theorem retryFacts : RetryFacts retryCodec crypto clientHello retryRequest := by
+  simp +decide [RetryFacts]
+
+theorem retryEarlyOffer : EarlyOffer retryCodec crypto config clientHello := by
+  simp [EarlyOffer]
+
+theorem firstDecodes : ∀ e ∈ clientHello.exts, interpreted e.etype = true →
+    (retryCodec.extension .ch e.etype e.data).isSome := by
+  simp +decide
+
+/-- Every hypothesis of `SentHello.secondClientHelloOk` is met by the
+retried run: the state is the one the run reaches after the
+HelloRetryRequest (step 3), the hello is the one that step sends, and the
+first hello's time is that of step 1. -/
+theorem secondClientHelloOk :
+    retryRun.inputs 3 = .send (.clientHello secondHello) ∧
+    Tls.SecondClientHelloOk
+      (senderPolicy retryCodec crypto config retrySupported.records
+        (retryRun.states 1).nowMs (some clientHello))
+      (retryAges retryCodec config (retryRun.states 1).nowMs (retryRun.states 3).nowMs clientHello)
+      clientHello retryRequest secondHello :=
+  ⟨rfl, SentHello.secondClientHelloOk (c := retryRun.states 3) retrySupported
+    (retryRun.sharesGenerated 3) rfl rfl retryFacts retryEarlyOffer firstDecodes
+    retryFirstHelloOk (Nat.le_refl _) secondSendChecks.1 secondSendChecks.2 secondEncodable⟩
+
+#print axioms secondClientHelloOk
+
+end
+
+end HandshakeExample
+
+end TlsEngine
