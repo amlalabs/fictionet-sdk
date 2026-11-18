@@ -118,3 +118,6 @@ package tlsSpec where
 
 -- Spec done check 2: the engine's EncryptedExtensions meet Tls.ServerReplyOk.
 @[default_target] lean_lib TlsEncryptedExtensions
+
+-- A concrete handshake environment that agrees with the example servers.
+@[default_target] lean_lib TlsEnvironmentExample
