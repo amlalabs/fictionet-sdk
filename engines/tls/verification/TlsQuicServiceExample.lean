@@ -1,4 +1,5 @@
 import TlsQuicHelloExample
+import TlsServerCertificateExample
 import TlsTicketExample
 import TlsQuicInterface
 
@@ -9,7 +10,11 @@ ServerHello at Initial, and reports the server's and then the client's
 handshake secret, each from the state that holds it. A server walk: a
 PSK-only server takes a ClientHello at Initial, sends its ServerHello at
 Initial, its EncryptedExtensions and Finished at Handshake, and a
-NewSessionTicket at 1-RTT. Both meet every obligation of `QuicTlsService`.
+NewSessionTicket at 1-RTT. A full client walk (`handshakeService`): the
+first client walk, then the server's EncryptedExtensions, Certificate,
+CertificateVerify and Finished at Handshake, the server's 1-RTT secret, the
+client's Finished at Handshake and its 1-RTT secret, handshake complete.
+All three meet every obligation of `QuicTlsService`.
 -/
 
 namespace TlsEngine
@@ -611,6 +616,380 @@ theorem ticketServices_send :
 #print axioms plainService
 #print axioms sentinelService
 #print axioms ticketServices_send
+
+/-! ## The client walk through both Finished messages (RFC 9001 sections 4.1.1 to 4.1.4)
+
+The client walk above, continued: it takes the server's EncryptedExtensions
+(with quic_transport_parameters), Certificate, CertificateVerify and
+Finished at Handshake, reports the server's 1-RTT secret, sends its own
+Finished at Handshake, reports its 1-RTT secret, and reports the handshake
+complete. -/
+
+/-- Two encodings of well-formed messages, the second short, agree only for
+the same message. -/
+theorem encode_inj {w : Codec} {b m : Body} (hb : ∃ h, Tls.Body.syn h b)
+    (hm : ∃ h, Tls.Body.syn h m) (short : m.enc.length < 2 ^ 24)
+    (same : w.encode b = w.encode m) : b = m := by
+  obtain ⟨h, hb⟩ := hb
+  obtain ⟨h', hm⟩ := hm
+  obtain ⟨ty, enc⟩ := encode_frame short same
+  exact Tls.body_inj hb hm ty enc
+
+/-- Two encodings agree only for messages of the same type. -/
+theorem encode_type {w : Codec} {b m : Body} (same : w.encode b = w.encode m) :
+    b.msgType = m.msgType := by
+  have first := congrArg List.head? same
+  simpa [Codec.encode, encode, Tls.handshakeG, Tls.u8] using first
+
+/-- The client's Finished. -/
+def clientFin : Bytes := List.replicate 32 1
+
+def clientState3 : State :=
+  commitMessage retryCodec crypto quicConfig clientState2 .server (.encryptedExtensions quicEE)
+    .serverAuth
+
+def clientState4 : State :=
+  commitMessage retryCodec crypto quicConfig clientState3 .server (.certificate certCertificate)
+    .serverVerify
+
+def clientState5 : State :=
+  commitMessage retryCodec crypto quicConfig clientState4 .server (.certificateVerify certVerify)
+    .serverFinished
+
+def clientState6 : State :=
+  commitMessage retryCodec crypto quicConfig clientState5 .server (.finished serverFin) .clientStart
+
+def clientState7 : State :=
+  commitMessage retryCodec crypto quicConfig clientState6 .client (.finished clientFin) .connected
+
+theorem serverHello_selected : selectedIndex retryCodec serverHello = none := by
+  simp +decide [selectedIndex, findExt, serverHello]
+
+theorem clientState2_is : clientState2.phase = .encryptedExtensions ∧
+    clientState2.selectedPsk = none ∧ clientState2.earlyWrite = none ∧
+    clientState2.earlyRead = none ∧ clientState2.initialRequest = none ∧
+    clientState2.clientFinished = false ∧ clientState2.serverFinished = false := by
+  simp [clientState2, clientState1, clientState0, shared, start, commitMessage, applyMessage,
+    installEarly, quicHello_noPsk, serverHello_notRetry, serverHello_suite, installHandshake, append,
+    serverHello_selected]
+
+theorem clientState3_is : clientState3.phase = .serverAuth ∧
+    clientState3.selectedPsk = none ∧ clientState3.earlyWrite = none ∧
+    clientState3.earlyRead = none ∧ clientState3.initialRequest = none ∧
+    clientState3.earlyAccepted = false ∧
+    clientState3.clientFinished = false ∧ clientState3.serverFinished = false := by
+  simp +decide [clientState3, commitMessage, applyMessage, append, clientState2_is, quicEE, Has,
+    findExt]
+
+theorem clientState4_is : clientState4.phase = .serverVerify ∧
+    clientState4.earlyWrite = none ∧
+    clientState4.earlyRead = none ∧ clientState4.initialRequest = none ∧
+    clientState4.earlyAccepted = false ∧
+    clientState4.clientFinished = false ∧ clientState4.serverFinished = false := by
+  simp [clientState4, commitMessage, applyMessage, append, clientState3_is, quicConfig, config]
+
+theorem clientState5_is : clientState5.phase = .serverFinished ∧
+    clientState5.earlyWrite = none ∧
+    clientState5.earlyRead = none ∧ clientState5.initialRequest = none ∧
+    clientState5.earlyAccepted = false ∧
+    clientState5.clientFinished = false ∧ clientState5.serverFinished = false := by
+  simp [clientState5, commitMessage, applyMessage, append, clientState4_is]
+
+theorem clientState6_is : clientState6.phase = .clientStart ∧
+    clientState6.earlyWrite = none ∧
+    clientState6.earlyRead = none ∧ clientState6.initialRequest = none ∧
+    clientState6.earlyAccepted = false ∧
+    clientState6.clientFinished = false ∧ clientState6.serverFinished = true ∧
+    clientState6.serverApplicationSecret ≠ [] ∧ clientState6.clientApplicationSecret ≠ [] := by
+  simp only [clientState6, commitMessage, applyMessage, append, clientState5_is, installApplication,
+    setTraffic]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [clientState5_is, quicConfig, config, derive_ne retrySupported.records]
+
+theorem clientState7_is : clientState7.phase = .connected ∧
+    clientState7.earlyWrite = none ∧ clientState7.earlyRead = none ∧
+    clientState7.clientFinished = true ∧ clientState7.serverFinished = true ∧
+    clientState7.clientApplicationSecret ≠ [] := by
+  simp [clientState7, commitMessage, applyMessage, append, clientState6_is, setTraffic, quicConfig,
+    config]
+
+def handshakeEvents : List QuicEvent :=
+  [QuicEvent.sent .initial (.clientHello quicHello), QuicEvent.took .initial (.serverHello serverHello),
+   QuicEvent.secret .handshake false clientState2.serverHandshakeSecret,
+   QuicEvent.secret .handshake true clientState2.clientHandshakeSecret,
+   QuicEvent.took .handshake (.encryptedExtensions quicEE),
+   QuicEvent.took .handshake (.certificate certCertificate),
+   QuicEvent.took .handshake (.certificateVerify certVerify),
+   QuicEvent.took .handshake (.finished serverFin),
+   QuicEvent.secret .oneRtt false clientState6.serverApplicationSecret,
+   QuicEvent.sent .handshake (.finished clientFin),
+   QuicEvent.secret .oneRtt true clientState7.clientApplicationSecret]
+
+def handshakeStates : List State :=
+  [clientState0, clientState1, clientState2, clientState2, clientState2, clientState3, clientState4,
+   clientState5, clientState6, clientState6, clientState7, clientState7]
+
+theorem quicEE_syn : Tls.encryptedExtensionsG.syn quicEE := by
+  simp [Tls.encryptedExtensionsG, quicEE, serverParams, Tls.Bound.Holds, Tls.extsG,
+    Tls.listVec, Tls.extensionG, Tls.vec, Tls.u16, Tls.be, Tls.lenWidth]
+
+theorem certCertificate_syn : Tls.certificateG.syn certCertificate := by
+  simp [Tls.certificateG, certCertificate, Tls.Bound.Holds, Tls.listVec, Tls.certificateEntryG,
+    Tls.extsG, Tls.extensionG, Tls.vec, Tls.be, Tls.lenWidth, leaf_length]
+
+theorem certVerify_syn : Tls.certificateVerifyG.syn certVerify := by
+  simp [Tls.certificateVerifyG, certVerify, Tls.Bound.Holds]
+
+/-- Every message the walk takes is well-formed and short. -/
+theorem took_syn (m : Body) (mem : m ∈ [Tls.Body.serverHello serverHello, .encryptedExtensions quicEE,
+    .certificate certCertificate, .certificateVerify certVerify, .finished serverFin]) :
+    (∃ h, Tls.Body.syn h m) ∧ m.enc.length < 2 ^ 24 := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+  rcases mem with rfl | rfl | rfl | rfl | rfl
+  · exact ⟨⟨.sha256, serverHello_syn⟩, serverHello_short⟩
+  · refine ⟨⟨.sha256, quicEE_syn⟩, ?_⟩
+    simp [Tls.Body.enc, Tls.encryptedExtensionsG, quicEE, serverParams, Tls.extsG, Tls.listVec,
+      Tls.extensionG, Tls.vec, Tls.u16, Tls.be, Tls.lenWidth]
+  · refine ⟨⟨.sha256, certCertificate_syn⟩, ?_⟩
+    simp [Tls.Body.enc, Tls.certificateG, certCertificate, Tls.listVec, Tls.certificateEntryG,
+      Tls.extsG, Tls.extensionG, Tls.vec, Tls.be, Tls.lenWidth, leaf_length]
+  · refine ⟨⟨.sha256, certVerify_syn⟩, ?_⟩
+    simp [Tls.Body.enc, Tls.certificateVerifyG, certVerify, Tls.u16, Tls.vec, Tls.be, Tls.lenWidth]
+  · exact ⟨⟨.sha256, by simp [Tls.Body.syn, Tls.finishedG, serverFin, Tls.HashAlg.length]⟩,
+      by simp [Tls.Body.enc, serverFin]⟩
+
+/-- The client walk through both Finished messages, as a service. -/
+def handshakeService : QuicTlsService retryCodec where
+  k := crypto
+  cfg := quicConfig
+  states := handshakeStates
+  events := handshakeEvents
+  walk := by
+    refine ⟨rfl, fun i e h => ?_⟩
+    match i, h with
+    | 0, h =>
+      simp only [handshakeEvents, List.getElem?_cons_zero, Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.sent (by simp [nextPhase, clientState0, shared, start,
+        quicConfig, config]) (by simp [stateLevel, messageLevel])
+        (by simpa [Tls.Body.enc] using quicHello_short)⟩
+    | 1, h =>
+      simp only [handshakeEvents, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.took (by simp +decide [nextPhase, clientState1,
+        commitMessage, quicConfig, config, Side.peer, serverHello, retryCodec, codec])
+        (by simp [stateLevel, messageLevel])⟩
+    | 2, h =>
+      simp only [handshakeEvents, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.secret (by simp [levelSecret, clientState2_secrets.1])⟩
+    | 3, h =>
+      simp only [handshakeEvents, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.secret (by simp [levelSecret, clientState2_secrets.2])⟩
+    | 4, h =>
+      simp only [handshakeEvents, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.took (by simp [nextPhase, clientState2_is, quicConfig,
+        config, Side.peer]) (by simp [stateLevel, messageLevel])⟩
+    | 5, h =>
+      simp only [handshakeEvents, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.took (by simp [nextPhase, clientState3_is, quicConfig,
+        config, Side.peer]) (by simp [stateLevel, messageLevel, clientState3_is])⟩
+    | 6, h =>
+      simp only [handshakeEvents, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.took (by simp [nextPhase, clientState4_is, quicConfig,
+        config, Side.peer]) (by simp [stateLevel, messageLevel, clientState4_is])⟩
+    | 7, h =>
+      simp only [handshakeEvents, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.took (by simp [nextPhase, clientState5_is, quicConfig,
+        config, Side.peer]) (by simp [stateLevel, messageLevel, clientState5_is])⟩
+    | 8, h =>
+      simp only [handshakeEvents, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.secret (by simp [levelSecret, clientState6_is.2.2.2.2.2.2.2.1])⟩
+    | 9, h =>
+      simp only [handshakeEvents, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.sent (by simp [nextPhase, clientState6_is, quicConfig,
+        config]) (by simp [stateLevel, messageLevel, clientState6_is])
+        (by simp [Tls.Body.enc, clientFin])⟩
+    | 10, h =>
+      simp only [handshakeEvents, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.secret (by simp [levelSecret, clientState7_is.2.2.2.2.2])⟩
+    | i + 11, h => simp [handshakeEvents] at h
+  fresh := ⟨clientState0, rfl, by simp [clientState0, shared, start]⟩
+  completed := true
+  receiveLevel := by
+    intro level b syn mem notTook
+    exfalso
+    apply notTook
+    simp only [eventsReceived, handshakeEvents, List.filterMap_cons, List.filterMap_nil,
+      List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
+    rcases mem with ⟨rfl, same⟩ | ⟨rfl, same⟩ | ⟨rfl, same⟩ | ⟨rfl, same⟩ | ⟨rfl, same⟩ <;>
+    · rw [encode_inj syn (took_syn _ (by simp)).1 (took_syn _ (by simp)).2 same]
+      simp [handshakeEvents]
+  keysFirst := by
+    intro i level m ne
+    constructor <;> intro h <;>
+      rcases i with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | i <;>
+      simp [handshakeEvents] at h
+    · exact absurd h.1.symm ne
+    · obtain ⟨rfl, -⟩ := h
+      exact ⟨3, clientState2.clientHandshakeSecret, by omega, by simp [handshakeEvents, quicConfig,
+        config]⟩
+    · exact absurd h.1.symm ne
+    all_goals
+      obtain ⟨rfl, -⟩ := h
+      exact ⟨2, clientState2.serverHandshakeSecret, by omega, by simp [handshakeEvents, quicConfig,
+        config]⟩
+  handshakeFirst := by
+    intro j fromClient ap h
+    rcases j with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | j <;> simp [handshakeEvents] at h
+    · obtain ⟨rfl, -⟩ := h
+      exact ⟨2, clientState2.serverHandshakeSecret, by omega, by simp [handshakeEvents]⟩
+    · obtain ⟨rfl, -⟩ := h
+      exact ⟨3, clientState2.clientHandshakeSecret, by omega, by simp [handshakeEvents]⟩
+  secretOnce := by
+    intro i j level fromClient s s' hi hj
+    rcases i with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | i <;>
+      simp [handshakeEvents] at hi <;>
+      rcases j with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | j <;>
+      simp [handshakeEvents] at hj <;>
+      first | (simp_all; done) | (obtain ⟨rfl, -⟩ := hi; obtain ⟨h1, -⟩ := hj; cases h1)
+  zeroRtt := false
+  ticketEarlyData := by
+    intro l b t mem encoded _
+    simp only [eventsSent, handshakeEvents, List.filterMap_cons, List.filterMap_nil,
+      List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
+    rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      have ty := encode_type encoded <;>
+      simp [Tls.Body.msgType, Tls.HsType.clientHello, Tls.HsType.finished,
+        Tls.HsType.newSessionTicket] at ty
+  noEarlyKeys := by
+    intro _ c mem
+    simp only [handshakeStates, List.mem_cons, List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals first
+      | exact ⟨clientState2_is.2.2.1, clientState2_is.2.2.2.1⟩
+      | exact ⟨clientState3_is.2.2.1, clientState3_is.2.2.2.1⟩
+      | exact ⟨clientState4_is.2.1, clientState4_is.2.2.1⟩
+      | exact ⟨clientState5_is.2.1, clientState5_is.2.2.1⟩
+      | exact ⟨clientState6_is.2.1, clientState6_is.2.2.1⟩
+      | exact ⟨clientState7_is.2.1, clientState7_is.2.2.1⟩
+      | simp [clientState0, clientState1, shared, start, commitMessage, applyMessage, installEarly,
+          quicHello_noPsk, append]
+  noCompatibility := by
+    intro l b ch mem encoded syn
+    simp only [eventsSent, handshakeEvents, List.filterMap_cons, List.filterMap_nil,
+      List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
+    rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · rw [quicHello_unique syn encoded.symm]
+      rfl
+    · have ty := encode_type encoded
+      simp [Tls.Body.msgType, Tls.HsType.clientHello, Tls.HsType.finished] at ty
+  noPostHandshakeAuth := by
+    intro level b cr mem encoded
+    simp only [eventsSent, handshakeEvents, List.filterMap_cons, List.filterMap_nil,
+      List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
+    rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      have ty := encode_type encoded <;>
+      simp [Tls.Body.msgType, Tls.HsType.clientHello, Tls.HsType.finished,
+        Tls.HsType.certificateRequest] at ty
+  transportParameters := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro l b ch mem encoded syn
+      simp only [eventsSent, handshakeEvents, List.filterMap_cons, List.filterMap_nil,
+        List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
+      rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · rw [quicHello_unique syn encoded.symm]
+        simp +decide [quicHello, clientHello, Tls.ClientHello.exts, Has, findExt,
+          transportParametersType]
+      · have ty := encode_type encoded
+        simp [Tls.Body.msgType, Tls.HsType.clientHello, Tls.HsType.finished] at ty
+    · intro l b ee mem encoded _
+      simp only [eventsSent, handshakeEvents, List.filterMap_cons, List.filterMap_nil,
+        List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
+      rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+        have ty := encode_type encoded <;>
+        simp [Tls.Body.msgType, Tls.HsType.clientHello, Tls.HsType.finished,
+          Tls.HsType.encryptedExtensions] at ty
+    · intro l ch mem _ _
+      simp only [eventsReceived, handshakeEvents, List.filterMap_cons, List.filterMap_nil,
+        List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
+      rcases mem with ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, same⟩ <;>
+        have ty := encode_type same <;>
+        simp [Tls.Body.msgType, Tls.HsType.clientHello, Tls.HsType.serverHello,
+          Tls.HsType.encryptedExtensions, Tls.HsType.certificate, Tls.HsType.certificateVerify,
+          Tls.HsType.finished] at ty
+    · intro l ee mem eesyn missing
+      simp only [eventsReceived, handshakeEvents, List.filterMap_cons, List.filterMap_nil,
+        List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
+      rcases mem with ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, same⟩
+      · have ty := encode_type same
+        simp [Tls.Body.msgType, Tls.HsType.serverHello, Tls.HsType.encryptedExtensions] at ty
+      · have := encode_inj (b := .encryptedExtensions ee) ⟨.sha256, eesyn⟩ (took_syn _ (by simp)).1 (took_syn _ (by simp)).2 same
+        simp only [Tls.Body.encryptedExtensions.injEq] at this
+        subst this
+        exact absurd (by simp +decide [quicEE, Has, findExt, transportParametersType]) missing
+      all_goals
+        have ty := encode_type same
+        simp [Tls.Body.msgType, Tls.HsType.encryptedExtensions, Tls.HsType.certificate,
+          Tls.HsType.certificateVerify, Tls.HsType.finished] at ty
+  complete := by
+    simp only [true_iff]
+    exact ⟨clientState7, by simp [handshakeStates], clientState7_is.2.2.2.2.1,
+      clientState7_is.2.2.2.1⟩
+
+#print axioms handshakeService
+
+/-- The walk is not vacuous: it hands QUIC the ClientHello at Initial and
+its Finished at Handshake, takes the server's flight at Initial and
+Handshake, reports both handshake and both 1-RTT secrets, and reports the
+handshake complete. -/
+theorem handshakeService_nonvacuous :
+    handshakeService.sent = [(Level.initial, retryCodec.encode (.clientHello quicHello)),
+        (Level.handshake, retryCodec.encode (.finished clientFin))] ∧
+      handshakeService.received = [(Level.initial, retryCodec.encode (.serverHello serverHello)),
+        (Level.handshake, retryCodec.encode (.encryptedExtensions quicEE)),
+        (Level.handshake, retryCodec.encode (.certificate certCertificate)),
+        (Level.handshake, retryCodec.encode (.certificateVerify certVerify)),
+        (Level.handshake, retryCodec.encode (.finished serverFin))] ∧
+      handshakeService.secrets = [(.handshake, false, clientState2.serverHandshakeSecret),
+        (.handshake, true, clientState2.clientHandshakeSecret),
+        (.oneRtt, false, clientState6.serverApplicationSecret),
+        (.oneRtt, true, clientState7.clientApplicationSecret)] ∧
+      handshakeService.completed = true := by
+  simp [handshakeService, QuicTlsService.sent, QuicTlsService.received, QuicTlsService.secrets,
+    eventsSent, eventsReceived, eventsSecrets, handshakeEvents]
+
+/-- RFC 9001 section 4.1.3: both main-handshake Finished messages travel at
+Handshake. -/
+theorem handshakeService_finished_levels :
+    (∃ c, handshakeService.states[7]? = some c ∧
+      stateLevel c (.finished serverFin) = some .handshake) ∧
+    (∃ c, handshakeService.states[9]? = some c ∧
+      stateLevel c (.finished clientFin) = some .handshake) :=
+  ⟨handshakeService.walk_level_took (i := 7) (by simp [handshakeService, handshakeEvents]),
+   (handshakeService.walk_level_sent (i := 9) (by simp [handshakeService, handshakeEvents])).imp
+     fun _ h => ⟨h.1, h.2.1⟩⟩
+
+#print axioms handshakeService_nonvacuous
+#print axioms handshakeService_finished_levels
 
 end
 

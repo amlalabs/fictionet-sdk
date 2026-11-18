@@ -319,4 +319,83 @@ theorem newSessionTicketG_inj {x y : NewSessionTicket} (hx : newSessionTicketG.s
   subst hl ha hn ht he
   rfl
 
+/-! ## The other message bodies -/
+
+/-- RFC 8446 section 4.3.1: an EncryptedExtensions encoding names one list. -/
+theorem encryptedExtensionsG_inj {x y : List Extension} (hx : encryptedExtensionsG.syn x)
+    (hy : encryptedExtensionsG.syn y) (h : encryptedExtensionsG.enc x = encryptedExtensionsG.enc y) :
+    x = y :=
+  (extsG_prefixFree x y [] [] hx hy (by simpa [encryptedExtensionsG] using h)).1
+
+/-- RFC 8446 section 4.3.2: a CertificateRequest encoding names one request. -/
+theorem certificateRequestG_inj {x y : CertificateRequest} (hx : certificateRequestG.syn x)
+    (hy : certificateRequestG.syn y) (h : certificateRequestG.enc x = certificateRequestG.enc y) :
+    x = y := by
+  obtain ⟨c1, e1⟩ := x
+  obtain ⟨c2, e2⟩ := y
+  simp only [certificateRequestG] at h hx hy
+  obtain ⟨hc, r⟩ := vec_prefix (by decide) hx.1 hy.1 h
+  have he := (listVec_prefixFree (r := ⟨2, 2 ^ 16 - 1⟩) (by decide) extensionG_prefixFree
+    (fun x _ h => by simp [extensionG, u16, be] at h) e1 e2 [] [] hx.2 hy.2
+    (by simpa [extsG] using r)).1
+  subst hc he
+  rfl
+
+/-- RFC 8446 section 4.4.2: certificate entries are prefix-free. -/
+theorem certificateEntryG_prefixFree : certificateEntryG.PrefixFree := by
+  intro x y s t hx hy h
+  obtain ⟨d1, e1⟩ := x
+  obtain ⟨d2, e2⟩ := y
+  simp only [certificateEntryG, List.append_assoc] at h hx hy
+  obtain ⟨hd, r⟩ := vec_prefix (by decide) hx.1 hy.1 h
+  obtain ⟨he, st⟩ := extsG_prefixFree e1 e2 s t hx.2 hy.2 (by simpa [extsG] using r)
+  subst hd he
+  exact ⟨rfl, st⟩
+
+/-- RFC 8446 section 4.4.2: a Certificate encoding names one Certificate. -/
+theorem certificateG_inj {x y : Certificate} (hx : certificateG.syn x) (hy : certificateG.syn y)
+    (h : certificateG.enc x = certificateG.enc y) : x = y := by
+  obtain ⟨c1, l1⟩ := x
+  obtain ⟨c2, l2⟩ := y
+  simp only [certificateG] at h hx hy
+  obtain ⟨hc, r⟩ := vec_prefix (by decide) hx.1 hy.1 h
+  have hl := (listVec_prefixFree (r := ⟨0, 2 ^ 24 - 1⟩) (by decide) certificateEntryG_prefixFree
+    (fun x _ h => by simp [certificateEntryG, vec, be, lenWidth] at h) l1 l2 [] [] hx.2 hy.2
+    (by simpa using r)).1
+  subst hc hl
+  rfl
+
+/-- RFC 8446 section 4.4.3: a CertificateVerify encoding names one message. -/
+theorem certificateVerifyG_inj {x y : CertificateVerify} (hx : certificateVerifyG.syn x)
+    (hy : certificateVerifyG.syn y) (h : certificateVerifyG.enc x = certificateVerifyG.enc y) :
+    x = y := by
+  obtain ⟨a1, s1⟩ := x
+  obtain ⟨a2, s2⟩ := y
+  simp only [certificateVerifyG] at h hx hy
+  obtain ⟨ha, r⟩ := u16_prefix h
+  obtain ⟨hs, _⟩ := vec_prefix (s := []) (t := []) (by decide) hx hy (by simpa using r)
+  subst ha hs
+  rfl
+
+/-- RFC 8446 section 4: a well-formed handshake body is determined by its
+type and its encoding. Every body grammar of section 4 is injective on
+well-formed values (Finished under any hash, since its encoding is the
+verify_data itself). -/
+theorem body_inj {h h' : HashAlg} {b m : Body} (hb : Body.syn h b) (hm : Body.syn h' m)
+    (ty : b.msgType = m.msgType) (enc : b.enc = m.enc) : b = m := by
+  cases b <;> cases m <;>
+    simp [Body.msgType, HsType.clientHello, HsType.serverHello, HsType.endOfEarlyData,
+      HsType.encryptedExtensions, HsType.certificateRequest, HsType.certificate,
+      HsType.certificateVerify, HsType.finished, HsType.newSessionTicket, HsType.keyUpdate] at ty <;>
+    simp only [Body.syn, Body.enc] at hb hm enc ⊢
+  · exact congrArg _ (clientHelloG_inj hb hm enc)
+  · exact congrArg _ (serverHelloG_inj hb hm enc)
+  · exact congrArg _ (encryptedExtensionsG_inj hb hm enc)
+  · exact congrArg _ (certificateRequestG_inj hb hm enc)
+  · exact congrArg _ (certificateG_inj hb hm enc)
+  · exact congrArg _ (certificateVerifyG_inj hb hm enc)
+  · exact congrArg _ enc
+  · exact congrArg _ (newSessionTicketG_inj hb hm enc)
+  · simpa [keyUpdateG, u8] using enc
+
 end Tls
