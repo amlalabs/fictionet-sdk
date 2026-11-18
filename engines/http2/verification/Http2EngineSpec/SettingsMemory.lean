@@ -181,7 +181,7 @@ theorem reachable_settings_notices_within {σ : Type} (e : Engine σ) (ob : Obli
 theorem reachable_settings_counts {σ : Type} (e : Engine σ) (ob : Obligations e)
     (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) :
     (e.view s).engine.unacked.length ≤ (e.view s).engine.settingsLimit ∧
-    (e.view s).engine.settingsSentAt.length = (e.view s).engine.unacked.length ∧
+    (e.view s).engine.settingsSentAt.length ≤ (e.view s).engine.unacked.length ∧
     (e.view s).engine.unackedEntries.length = (e.view s).engine.unacked.length ∧
     (∀ entries ∈ (e.view s).engine.unackedEntries, 6 * entries.length ≤ MaxFrame) := by
   have bound := (reachable_settings_state_within e ob cfg s reachable).1.metadata

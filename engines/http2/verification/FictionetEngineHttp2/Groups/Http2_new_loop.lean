@@ -8,7 +8,6 @@ public import FictionetEngineHttp2.Groups.Role
 public import FictionetEngineHttp2.Groups.Settings
 public import FictionetEngineHttp2.Groups.Rejection
 public import FictionetEngineHttp2.Groups.FieldLengths
-public import FictionetEngineHttp2.Groups.Unacked
 public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.queue_capacity
 public import FictionetEngineHttp2.Groups.octets_CHUNK
@@ -72,10 +71,8 @@ def Http2.new
     let output_bytes ←
       lift (UScalar.cast .Usize config.queued_output_byte_limit)
     let unacked ←
-      ring.Ring.with_capacity Unacked config.outstanding_settings_limit
-    let (_, unacked1) ←
-      ring.Ring.push unacked ({ values := config.ours, sent_at := 0#u64 } :
-        Unacked)
+      ring.Ring.with_capacity Settings config.outstanding_settings_limit
+    let (_, unacked1) ← ring.Ring.push unacked config.ours
     let wire ← ring.Ring.with_capacity (Transmission B) queues
     let (_, wire1) ← ring.Ring.push wire (Transmission.Settings config.ours)
     let i ← entry_count config.role config.ours
@@ -83,6 +80,7 @@ def Http2.new
     let ping_order := alloc.vec.Vec.with_capacity Std.Usize PING_LIMIT
     let ping_order1 ← Http2.new_loop ping_order 0#usize
     let s ← Settings.initial
+    let r ← ring.Ring.with_capacity Std.U64 config.outstanding_settings_limit
     let a := Array.repeat 8#usize { key := 0#u64, closed := 0#usize }
     let i1 ← PING_LIMIT * config.stored_stream_limit
     let v ← alloc.vec.from_elem core.clone.CloneU32 0#u32 i1
@@ -91,12 +89,12 @@ def Http2.new
     let i2 ← lift (UScalar.cast .Usize config.receive_buffer_limit)
     let i3 ← arena_chunks i2 config.stored_stream_limit
     let a1 ← octets.Arena.with_chunks i3
-    let r ← ring.Ring.with_capacity Event queues
+    let r1 ← ring.Ring.with_capacity Event queues
     let br ← octets.ByteRing.with_capacity output_bytes
     let i4 ← output_bytes / 32#usize
-    let r1 ← ring.Ring.with_capacity FieldLengths i4
-    let r2 ← ring.Ring.with_capacity Std.U32 config.stored_stream_limit
-    let r3 ← ring.Ring.with_capacity Std.U64 queues
+    let r2 ← ring.Ring.with_capacity FieldLengths i4
+    let r3 ← ring.Ring.with_capacity Std.U32 config.stored_stream_limit
+    let r4 ← ring.Ring.with_capacity Std.U64 queues
     let i5 ← lift (UScalar.cast .Usize config.field_block_limit)
     let v1 ← alloc.vec.from_elem core.clone.CloneU8 0#u8 i5
     ok (some
@@ -121,6 +119,7 @@ def Http2.new
         peer := s,
         «local» := s,
         unacked := unacked1,
+        stamps := r,
         waiting := none,
         settings_acked := 0#u64,
         rtt := config.rtt_milliseconds,
@@ -134,9 +133,9 @@ def Http2.new
         streams := s1,
         arena := a1,
         wire := wire1,
-        events := r,
-        notices := { octets := br, fields := r1, ids := r2 },
-        blocks := r3,
+        events := r1,
+        notices := { octets := br, fields := r2, ids := r3 },
+        blocks := r4,
         fragments :=
           { bytes := v1, len := 0#usize, frames := 0#usize, payload := 0#u64 },
         limits :=

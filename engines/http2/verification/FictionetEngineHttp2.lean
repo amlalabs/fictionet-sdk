@@ -36,7 +36,6 @@ public import FictionetEngineHttp2.Groups.Notices_release_fields_loop
 public import FictionetEngineHttp2.Groups.Notices_release_ids_loop
 public import FictionetEngineHttp2.Groups.Notices_release_octets
 public import FictionetEngineHttp2.Groups.Fragments
-public import FictionetEngineHttp2.Groups.Unacked
 public import FictionetEngineHttp2.Groups.Ping
 public import FictionetEngineHttp2.Groups.Block
 public import FictionetEngineHttp2.Groups.Input
@@ -76,7 +75,7 @@ public import FictionetEngineHttp2.Groups.ring_Ring_keep_loop
 public import FictionetEngineHttp2.Groups.ring_Ring_get
 public import FictionetEngineHttp2.Groups.ring_Ring_front
 public import FictionetEngineHttp2.Groups.Http2_decoder_error
-public import FictionetEngineHttp2.Groups.Http2_drain_wire
+public import FictionetEngineHttp2.Groups.Http2_stamp_written
 public import FictionetEngineHttp2.Groups.Http2_drain_event
 public import FictionetEngineHttp2.Groups.Http2_drain_fields
 public import FictionetEngineHttp2.Groups.streams_Streams_closed_ids_loop

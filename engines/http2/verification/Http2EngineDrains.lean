@@ -86,44 +86,113 @@ theorem queued_le (a : Interface.State) (t : Interface.Transmission) (rest : Lis
 
 /-! ## The wire -/
 
-/-- RFC 9113 sections 3.4 and 4: the driver wrote the transmission at the
-head of the wire queue; the connection preface has been written. -/
+/-- The stamps after the transport took `t` (`writtenStamps`): a SETTINGS
+frame of ours starts the oldest timer not yet started. -/
+def stampedAfter (now : U64) (us : List fictionet_engine_http2.Settings) (ts : List U64) :
+    fictionet_engine_http2.Transmission B → List U64
+  | .Settings _ => if ts.length < us.length then ts ++ [now] else ts
+  | _ => ts
+
+/-- RFC 9113 section 6.5.3 (`stampWritten`): `Http2::stamp_written`. The
+stamp ring has the unacknowledged ring's room, so the push succeeds. -/
+theorem stamp_written_spec (x : Conn B) (t : fictionet_engine_http2.Transmission B)
+    (us : List fictionet_engine_http2.Settings) (ts : List U64)
+    (hus : RingHolds x.unacked us) (hts : RingHolds x.stamps ts)
+    (room : x.stamps.slots.val.length = x.unacked.slots.val.length) :
+    ∃ st, fictionet_engine_http2.Http2.stamp_written x t = ok { x with stamps := st } ∧
+      RingHolds st (stampedAfter x.now us ts t) ∧
+      st.slots.val.length = x.stamps.slots.val.length := by
+  cases t with
+  | Settings v =>
+    simp only [fictionet_engine_http2.Http2.stamp_written, fictionet_engine_http2.ring.Ring.impl.len,
+      bind_ok, stampedAfter]
+    by_cases hlt : x.stamps.len < x.unacked.len
+    · have hv := (UScalar.lt_equiv _ _).mp hlt
+      rw [hts.len, hus.len] at hv
+      obtain ⟨r, hr, hrh, hrl, -⟩ := push_spec x.stamps ts x.now hts
+        (by rw [room]; have := hus.fits; omega)
+      refine ⟨r, by simp [hlt, hr], ?_, hrl⟩
+      simpa [hv] using hrh
+    · have hv := (UScalar.lt_equiv x.stamps.len x.unacked.len).not.mp hlt
+      rw [hts.len, hus.len] at hv
+      exact ⟨x.stamps, by simp [hlt], by simpa [hv] using hts, rfl⟩
+  | SettingsAck => exact ⟨x.stamps, rfl, hts, rfl⟩
+  | Ping _ _ => exact ⟨x.stamps, rfl, hts, rfl⟩
+  | Goaway _ _ => exact ⟨x.stamps, rfl, hts, rfl⟩
+  | Data _ _ _ _ _ => exact ⟨x.stamps, rfl, hts, rfl⟩
+  | CloseTransport => exact ⟨x.stamps, rfl, hts, rfl⟩
+
+/-- The engine's stamps are the spec's `writtenStamps` for the transmission
+at the head of the wire queue. -/
+theorem stampedAfter_spec (bytes : B → List UInt8) (h : Represents bytes x a)
+    (us : List fictionet_engine_http2.Settings) (ts : List U64)
+    (hau : a.engine.unacked = us.map settings)
+    (hat : a.engine.settingsSentAt = ts.map (·.val))
+    (t : fictionet_engine_http2.Transmission B) (rest : List Interface.Transmission)
+    (hw : a.wire = Http2EngineView.transmission bytes x.role t :: rest) :
+    (stampedAfter x.now us ts t).map (·.val) = writtenStamps a a.engine := by
+  have hlen : (a.engine.settingsSentAt.length < a.engine.unacked.length) =
+      (ts.length < us.length) := by rw [hat, hau]; simp
+  cases t <;> simp [stampedAfter, writtenStamps, hw, Http2EngineView.transmission, hat, hau,
+    h.now]
+  split <;> simp_all
+
+/-- RFC 9113 sections 3.4, 4 and 6.5.3: the driver wrote the transmission at
+the head of the wire queue; the connection preface has been written, and a
+SETTINGS frame of ours starts its acknowledgment timer. -/
 theorem drain_wire_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     (h : Represents bytes x a) :
     ∃ x' a', fictionet_engine_http2.Http2.step x .DrainWire = ok (true, x') ∧
       Submission a (input .DrainWire) true a' ∧ Represents bytes x' a' := by
   obtain ⟨ws, hws, haw, hagree⟩ := h.wire
+  obtain ⟨us, hus, hau, haue⟩ := h.unacked
+  obtain ⟨ts, hts, hat⟩ := h.stamps
   obtain ⟨r', hpop, hr', hlen⟩ := pop_spec x.wire ws hws
-  have hl : ∀ k, Lookup a.engine k = Lookup a.engine k := fun _ => rfl
-  obtain ⟨hcont, hget⟩ := content_same bytes h a rfl .drainWire a.engine
+  let c' : Connection := stampWritten a a.engine
+  have hl : ∀ k, Lookup c' k = Lookup a.engine k := lookup_same a c' rfl rfl rfl rfl
+  obtain ⟨hcont, hget⟩ := content_same bytes h a rfl .drainWire c'
     (by intro f d e; cases e) (by intro _ _ e; cases e) hl
-  let a1 : Interface.State := { a with wire := a.wire.drop 1, prefaceDrained := true, content := contentAfter a .drainWire a.engine }
+  let a1 : Interface.State := { a with
+    engine := c', wire := a.wire.drop 1, prefaceDrained := true,
+    content := contentAfter a .drainWire c' }
   have hatt : attempted {} a .drainWire = a1 := by
-    apply state_ext <;> simp [attempted, baseAdvance, enqueue, a1]
+    apply state_ext <;> simp [attempted, baseAdvance, enqueue, a1, c']
     · intro h1 h2; rw [h2] at h1; simp at h1
     · intro hc; apply h.fragmentsClear; rcases hc with (e | e) | e <;> simp [e]
   have hq := queued_drop_wire a
   have hqa1 : queuedBytes a1 = queuedBytes { a with wire := a.wire.drop 1 } := rfl
-  obtain ⟨q, hdrain, hqv⟩ : ∃ q : U64, fictionet_engine_http2.Http2.drain_wire x =
-      ok { x with queued_bytes := q, preface_drained := true, wire := r' } ∧
-      q.val = queuedBytes a1 := by
+  obtain ⟨q, st, tsn, hdrain, hqv, hst, hstl, htsn⟩ : ∃ (q : U64) (st : Fifo U64) (tsn : List U64),
+      fictionet_engine_http2.Http2.drain_wire x =
+        ok { x with queued_bytes := q, preface_drained := true, wire := r', stamps := st } ∧
+      q.val = queuedBytes a1 ∧ RingHolds st tsn ∧
+      st.slots.val.length = x.stamps.slots.val.length ∧
+      tsn.map (·.val) = writtenStamps a a.engine := by
     unfold fictionet_engine_http2.Http2.drain_wire
     cases ws with
     | nil =>
-      refine ⟨x.queued_bytes, by simp [hpop], ?_⟩
-      rw [h.queuedBytes, hqa1, hq, haw]; simp
+      refine ⟨x.queued_bytes, x.stamps, ts, by simp [hpop], ?_, hts, rfl, ?_⟩
+      · rw [h.queuedBytes, hqa1, hq, haw]; simp
+      · simp [writtenStamps, haw, hat]
     | cons t rest =>
       have htle := queued_le a _ _ (by rw [haw]; rfl)
       obtain ⟨n, hn, hnv⟩ := bytes_spec bytes x.role t (hagree t (by simp))
         (by have := x.queued_bytes.hBounds; rw [h.queuedBytes] at this; scalar_tac)
       have hle : n.val ≤ x.queued_bytes.val := by rw [h.queuedBytes, hnv]; exact htle
       obtain ⟨q, hqr, hqv⟩ := ok_of_spec (UScalar.sub_spec (x := x.queued_bytes) (y := n) hle)
-      refine ⟨q, by simp [hpop, hn, hqr], ?_⟩
+      obtain ⟨st, hsw, hsth, hstl⟩ := stamp_written_spec
+        { x with queued_bytes := q, wire := r' } t us ts hus hts h.stampRoom
+      refine ⟨q, st, _, by simp [hpop, hn, hqr, hsw], ?_, hsth, hstl,
+        stampedAfter_spec bytes h us ts hau hat t _ (by rw [haw]; rfl)⟩
       rw [hqv.1, h.queuedBytes, hqa1, hnv, hq, haw]; simp
-  have hrep : Represents bytes { x with queued_bytes := q, preface_drained := true, wire := r' } a1 :=
+  have hrep : Represents bytes
+      { x with queued_bytes := q, preface_drained := true, wire := r', stamps := st } a1 :=
     { h with
+      unacked := ⟨us, hus, hau, haue⟩
+      stamps := ⟨tsn, hst, htsn.symm⟩
+      stampRoom := by rw [hstl]; exact h.stampRoom
       content := hcont
-      failedEmpty := quiet_failedEmpty bytes h a.engine _ hl hget
+      failedEmpty := quiet_failedEmpty bytes h c' _ hl hget
+      fragmentsClear := h.fragmentsClear
       wire := ⟨ws.tail, hr', by simp [a1, haw, List.map_tail],
         fun w hw => hagree w (List.mem_of_mem_tail hw)⟩
       prefaceDrained := rfl

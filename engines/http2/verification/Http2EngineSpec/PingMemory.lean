@@ -620,7 +620,7 @@ theorem reachable_settings_counts {σ : Type} (engine : Engine σ)
     (obligations : Obligations engine) (cfg : Config) (state : σ)
     (reachable : engine.Reachable cfg state) :
     (engine.view state).engine.unacked.length ≤ cfg.outstandingSettingsLimit ∧
-    (engine.view state).engine.settingsSentAt.length = (engine.view state).engine.unacked.length ∧
+    (engine.view state).engine.settingsSentAt.length ≤ (engine.view state).engine.unacked.length ∧
     (engine.view state).engine.unackedEntries.length = (engine.view state).engine.unacked.length ∧
     (∀ entries ∈ (engine.view state).engine.unackedEntries, 6 * entries.length ≤ MaxFrame) := by
   obtain ⟨frames, times, entries, sizes⟩ :=

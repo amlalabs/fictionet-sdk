@@ -470,9 +470,16 @@ theorem initial_window_val :
 
 /-! ## The constructor -/
 
-/-- The spec configuration a translated one stands for; the HPACK limits
-belong to the field block decoder and are not the engine's. -/
-def config (bytes : B → List UInt8) (hpack : Hpack.Limits) (c : fictionet_engine_http2.Config B) :
+/-- RFC 7541 section 5.1: the integer limits the HPACK decoder implements.
+Every integer the codec reads (`protocols/hpack`: indices, string lengths
+and size updates) goes through `fictionet_proto_prefix_int::Integer::new`,
+which accepts any value up to `u64::MAX` in at most `MAX_BYTES` (11) octets,
+the prefix octet included. The engine's configuration states exactly that
+policy, so the spec's decoding verdicts are the decoder's. -/
+def codecLimits : Hpack.Limits := ⟨fun _ => 2 ^ 64 - 1, fun _ => 11⟩
+
+/-- The spec configuration a translated one stands for. -/
+def config (bytes : B → List UInt8) (c : fictionet_engine_http2.Config B) :
     Interface.Config where
   role := role c.role
   ours := settings c.ours
@@ -486,7 +493,7 @@ def config (bytes : B → List UInt8) (hpack : Hpack.Limits) (c : fictionet_engi
   storedStreamLimit := c.stored_stream_limit.val
   receiveBufferLimit := c.receive_buffer_limit.val
   queuedOutputByteLimit := c.queued_output_byte_limit.val
-  hpack := hpack
+  hpack := codecLimits
 
 /-- The documented maxima the engine allocates within: record budgets up to
 `MAX_RECORDS` (2^20) and octet budgets up to `MAX_OCTETS` (2^28). -/
@@ -523,9 +530,9 @@ theorem guard_iff (c : fictionet_engine_http2.Config B) :
     unfold fictionet_engine_http2.MAX_OCTETS; rfl
   simp [hrec, hoct, Usable, Addressable, UScalar.lt_equiv, UScalar.le_equiv, and_assoc]
 
-theorem start_eq (bytes : B → List UInt8) (hpack : Hpack.Limits)
+theorem start_eq (bytes : B → List UInt8)
     (c : fictionet_engine_http2.Config B) :
-    (config bytes hpack c).start =
+    (config bytes c).start =
       if Usable c then some {
           engine := { Initial (role c.role) (settings c.ours) with
             rtt := c.rtt_milliseconds.val
@@ -566,13 +573,13 @@ theorem role_server_spec (r : fictionet_engine_http2.Role) :
 exactly when the spec starts (`Config.start`) and the budgets are within the
 documented maxima; that engine is the spec's start state, which meets the
 spec's memory bound. -/
-theorem starts (bytes : B → List UInt8) (hpack : Hpack.Limits)
+theorem starts (bytes : B → List UInt8)
     (c : fictionet_engine_http2.Config B) :
     ∃ r, fictionet_engine_http2.Http2.new c = ok r ∧
-      (r.isSome ↔ ((config bytes hpack c).start.isSome ∧ Addressable c)) ∧
-      ∀ x, r = some x → ∃ a, (config bytes hpack c).start = some a ∧
+      (r.isSome ↔ ((config bytes c).start.isSome ∧ Addressable c)) ∧
+      ∀ x, r = some x → ∃ a, (config bytes c).start = some a ∧
         Represents bytes x a ∧ Memory.Bounded a := by
-  have hstart := start_eq bytes hpack c
+  have hstart := start_eq bytes c
   have hguard := guard_iff c
   by_cases hgood : Usable c ∧ Addressable c
   · obtain ⟨hu, hq, hst, hos, hob, hrb, hfb⟩ := hgood
@@ -595,11 +602,12 @@ theorem starts (bytes : B → List UInt8) (hpack : Hpack.Limits)
     have hobc := cast_usize c.queued_output_byte_limit hob
     have hrbc := cast_usize c.receive_buffer_limit hrb
     have hfbc := cast_usize c.field_block_limit hfb
-    obtain ⟨u, hu0, huh, hul⟩ := with_capacity_spec (T := fictionet_engine_http2.Unacked)
+    obtain ⟨u, hu0, huh, hul⟩ := with_capacity_spec (T := fictionet_engine_http2.Settings)
       c.outstanding_settings_limit
     obtain ⟨u1, hu1, hu1h, hu1l, -⟩ :=
-      push_spec u [] ({ values := c.ours, sent_at := 0#u64 } : fictionet_engine_http2.Unacked)
+      push_spec u [] c.ours
         huh (by simp [hul]; omega)
+    obtain ⟨sr, hsr, hsrh, hsrl⟩ := with_capacity_spec (T := U64) c.outstanding_settings_limit
     obtain ⟨w, hw, hwh, hwl⟩ := with_capacity_spec (T := fictionet_engine_http2.Transmission B) q
     obtain ⟨w1, hw1, hw1h, hw1l, -⟩ :=
       push_spec w [] (fictionet_engine_http2.Transmission.Settings c.ours) hwh
@@ -637,7 +645,7 @@ theorem starts (bytes : B → List UInt8) (hpack : Hpack.Limits)
     rotate_left
     · rename_i hc
       exact absurd (hguard.mpr ⟨hu, hq, hst, hos, hob, hrb, hfb⟩) hc
-    simp only [hqc, lift, hu0, hu1, hw, hw1, hk, hqb, hpo, hs0i, hi1, hpc, role_server_spec, ht,
+    simp only [hqc, lift, hu0, hu1, hsr, hw, hw1, hk, hqb, hpo, hs0i, hi1, hpc, role_server_spec, ht,
       hch, hA, hev, hbr, hd32, hfl, hids, hbl, hfbv, bind_ok]
     refine ⟨_, rfl, ?_, fun x' hx' => ?_⟩
     · rw [hstart]
@@ -660,7 +668,9 @@ theorem starts (bytes : B → List UInt8) (hpack : Hpack.Limits)
       remoteHigh := rfl
       peerSettings := hs0v.symm
       localSettings := hs0v.symm
-      unacked := ⟨_, hu1h, rfl, rfl, rfl⟩
+      unacked := ⟨_, hu1h, rfl, rfl⟩
+      stamps := ⟨[], hsrh, rfl⟩
+      stampRoom := by rw [hsrl, hu1l, hul]
       waiting := rfl
       sendWindow := initial_window_val.symm
       recvWindow := initial_window_val.symm

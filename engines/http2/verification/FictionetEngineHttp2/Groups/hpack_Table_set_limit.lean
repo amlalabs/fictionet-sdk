@@ -23,15 +23,19 @@ namespace fictionet_engine_http2
     Source: 'engines/http2/src/hpack.rs'
     Visibility: public -/
 def hpack.Table.set_limit
-  (self : hpack.Table) (limit : Std.Usize) : Result hpack.Table := do
-  if limit < self.max_size
-  then
-    match self.pending_min with
-    | none => ok { self with limit, pending_min := (some limit) }
-    | some least =>
-      if limit < least
-      then ok { self with limit, pending_min := (some limit) }
-      else ok { self with limit }
-  else ok { self with limit }
+  (self : hpack.Table) (limit : Std.Usize) : Result (Bool × hpack.Table) := do
+  let i := alloc.vec.Vec.len self.octets
+  if limit > i
+  then ok (false, self)
+  else
+    if limit < self.max_size
+    then
+      match self.pending_min with
+      | none => ok (true, { self with limit, pending_min := (some limit) })
+      | some least =>
+        if limit < least
+        then ok (true, { self with limit, pending_min := (some limit) })
+        else ok (true, { self with limit })
+    else ok (true, { self with limit })
 
 end fictionet_engine_http2

@@ -23,36 +23,29 @@ namespace fictionet_engine_http2
 /-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::until_overdue]:
     Source: 'engines/http2/src/lib.rs' -/
 def Http2.until_overdue
-  {B : Type _} (self : Http2 B) (sent : Std.U64) : Result Std.U64 := do
-  if self.now < sent
-  then
-    let i ← sent - self.now
-    let i1 ← i + self.rtt
-    i1 + self.settings_delay
-  else
-    let since ← self.now - sent
-    if since < self.rtt
-    then let i ← self.rtt - since
-         i + self.settings_delay
-    else
-      let i ← since - self.rtt
-      if i < self.settings_delay
-      then self.settings_delay - i
-      else ok 0#u64
+  {B : Type _} (self : Http2 B) (sent : Std.U64) : Result Std.U128 := do
+  let i ← lift (UScalar.cast .U128 sent)
+  let i1 ← lift (UScalar.cast .U128 self.rtt)
+  let i2 ← i + i1
+  let i3 ← lift (UScalar.cast .U128 self.settings_delay)
+  let due ← i2 + i3
+  let now ← lift (UScalar.cast .U128 self.now)
+  if due <= now
+  then ok 0#u128
+  else due - now
 
 /-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::timer]:
     Source: 'engines/http2/src/lib.rs'
     Visibility: public -/
-def Http2.timer {B : Type _} (self : Http2 B) : Result (Option Std.U64) := do
+def Http2.timer {B : Type _} (self : Http2 B) : Result (Option Std.U128) := do
   let b := core.option.Option.is_some self.failure
   if self.transport_closed || b
   then ok none
   else
-    let o ← ring.Ring.front self.unacked
+    let o ← ring.Ring.front self.stamps
     match o with
     | none => ok none
-    | some oldest =>
-      let i ← Http2.until_overdue self oldest.sent_at
-      ok (some i)
+    | some oldest => let i ← Http2.until_overdue self oldest
+                     ok (some i)
 
 end fictionet_engine_http2

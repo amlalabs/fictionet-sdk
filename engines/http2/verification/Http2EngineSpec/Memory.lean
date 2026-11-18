@@ -407,8 +407,11 @@ theorem step_bounded (o : Options) (s : State) (i : Input) (b : Bounded s) :
   case drainWire =>
     rw [(drainWire_step o s).2]
     apply bounded_sweep
-    exact bounded_drained s _ b rfl (by simp) (Nat.le_refl _) (Nat.le_refl _)
-      (settled_fragments s) rfl rfl rfl
+    -- The SETTINGS stamps are not part of the bound.
+    have drained := bounded_drained s
+      { settled s with wire := s.wire.drop 1, prefaceDrained := true } b rfl (by simp)
+      (Nat.le_refl _) (Nat.le_refl _) (settled_fragments s) rfl rfl rfl
+    exact ⟨drained.streams, drained.output, drained.fragments, drained.octets⟩
   case drainEvent =>
     rw [(drainEvent_step o s).2]
     apply bounded_sweep

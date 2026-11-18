@@ -9,7 +9,7 @@ public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.ring_Ring_impl_len
 public import FictionetEngineHttp2.Groups.ring_Ring_front
 public import FictionetEngineHttp2.Groups.Http2_decoder_error
-public import FictionetEngineHttp2.Groups.Http2_drain_wire
+public import FictionetEngineHttp2.Groups.Http2_stamp_written
 public import FictionetEngineHttp2.Groups.Http2_drain_event
 public import FictionetEngineHttp2.Groups.Http2_drain_fields
 public import FictionetEngineHttp2.Groups.Http2_forget_oldest_ping_loop
