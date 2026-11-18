@@ -135,30 +135,35 @@ def Dns.new
                     if i11 >= HIGH_PORTS
                     then ok none
                     else
-                      let q ← fictionet_core.queue.Queue.new Queued Q
-                      let p ← lookup.empty S A
-                      let s ←
-                        slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A) p
-                      let s1 ←
-                        slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy
-                          Rtt.ZERO
-                      let a := Array.repeat C Connection.ZERO
-                      let a1 := Array.repeat C Open.ZERO
-                      ok (some
-                        {
-                          now := 0#u64,
-                          connection_count := 0#usize,
-                          opening_count := 0#usize,
-                          client_credits := 0#u64,
-                          draw := none,
-                          server_idle := none,
-                          output := q,
-                          config,
-                          lookups := s,
-                          rtts := s1,
-                          connections := a,
-                          opening := a1
-                        })
+                      let b ← Config.portless_source config
+                      if b
+                      then ok none
+                      else
+                        let q ← fictionet_core.queue.Queue.new Queued Q
+                        let p ← lookup.empty S A
+                        let s ←
+                          slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A)
+                            p
+                        let s1 ←
+                          slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy
+                            Rtt.ZERO
+                        let a := Array.repeat C Connection.ZERO
+                        let a1 := Array.repeat C Open.ZERO
+                        ok (some
+                          {
+                            now := 0#u64,
+                            connection_count := 0#usize,
+                            opening_count := 0#usize,
+                            client_credits := 0#u64,
+                            draw := none,
+                            server_idle := none,
+                            output := q,
+                            config,
+                            lookups := s,
+                            rtts := s1,
+                            connections := a,
+                            opening := a1
+                          })
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::question]:
     Source: 'engines/dns/src/lib.rs' -/
