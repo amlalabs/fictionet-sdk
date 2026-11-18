@@ -85,6 +85,34 @@ fn names_are_valid_exactly_when_labels_fit() {
     assert!(!Name::from_wire(&[]).expect("fits").valid());
 }
 
+/// Each lookup holds at least one credit and needs `2 * work_limit + 1`
+/// free to start, so eight credits with one unit of work admit at most six
+/// lookups: a table of six fits, one of five does not.
+#[test]
+fn the_lookup_table_holds_every_lookup_the_credits_admit() {
+    assert!(Dns::<6, 2, 4, 8, 8, 2, 2>::new(config()).is_some());
+    assert!(Dns::<5, 2, 4, 8, 8, 2, 2>::new(config()).is_none());
+    let mut engine = Dns::<6, 2, 4, 8, 8, 2, 2>::new(config()).expect("valid config");
+    for handle in 0..8 {
+        let room = engine.lookup_room();
+        let before = engine.lookups();
+        let answer = engine.step(Input::Lookup(request(handle, 1000)));
+        if room {
+            assert!(answer.is_none());
+            assert_eq!(engine.lookups(), before + 1);
+        } else {
+            assert!(matches!(
+                answer,
+                Some(Output::Failed {
+                    why: Failure::Busy,
+                    ..
+                })
+            ));
+            assert_eq!(engine.lookups(), before);
+        }
+    }
+}
+
 #[test]
 fn a_new_engine_holds_nothing() {
     let engine = Engine::new(config()).expect("valid config");

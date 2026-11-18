@@ -78,7 +78,8 @@ theorem attempts_filter (l : List Attempt) (key : U64) (q : Dns.Question) :
 
 theorem lose_spec (p : Pending S A) (key now : U64) (hc : p.attempt_count.val ≤ A.val) :
     ∃ p', lookup.lose p key now = ok p' ∧ pendView p' = loseView key.val now.val (pendView p) ∧
-      (RowOk cfg p → RowOk cfg p') ∧ p'.remaining = p.remaining := by
+      (RowOk cfg p → RowOk cfg p') ∧ p'.remaining = p.remaining ∧
+      currentView p' = currentView p := by
   have hany := any_spec table.OnTcp.Insts.Fictionet_engine_dnsTableTestAttempt key
     (fun row => decide (routeView row.route = .tcp key.val)) (onTcp_test key) p.attempts
     p.attempt_count hc
@@ -88,7 +89,7 @@ theorem lose_spec (p : Pending S A) (key now : U64) (hc : p.attempt_count.val �
   cases hb : (p.attempts.val.take p.attempt_count.val).any
       (fun row => decide (routeView row.route = .tcp key.val)) with
   | false =>
-    refine ⟨p, by simp, ?_, id, rfl⟩
+    refine ⟨p, by simp, ?_, id, rfl, rfl⟩
     have hcond : ¬ ((pendView p).attempts.any (fun a => a.route == .tcp key.val) = true) := by
       simp only [pendView]
       rw [attempts_any, hb]
@@ -101,7 +102,7 @@ theorem lose_spec (p : Pending S A) (key now : U64) (hc : p.attempt_count.val �
       (fun row => decide (routeView row.route = .tcp key.val)) (onTcp_test key) p.attempts
       p.attempt_count hc
     refine ⟨{ p with attempts := rows', attempt_count := k, next := now }, by simp [run], ?_,
-      fun r => { r with attempts := Nat.le_trans hk r.attempts }, rfl⟩
+      fun r => { r with attempts := Nat.le_trans hk r.attempts }, rfl, rfl⟩
     have hcond : (pendView p).attempts.any (fun a => a.route == .tcp key.val) = true := by
       simp only [pendView]
       rw [attempts_any, hb]
@@ -109,86 +110,129 @@ theorem lose_spec (p : Pending S A) (key now : U64) (hc : p.attempt_count.val �
     simp only [hcond, ↓reduceIte]
     simp only [pendView]
     rw [ht, attempts_filter]
+    rfl
 
-theorem set_take_succ {α : Type} (l : List α) (k : Nat) (x : α) (hk : k < l.length) :
-    (l.take (k + 1)).set k x = l.take k ++ [x] := by
-  rw [← List.take_set, take_set_succ _ _ _ hk]
-
-/-- The loop over the lookups applies `f` to each live row it has not yet
-visited. -/
-theorem lose_connection_loop_spec (key : U64) (f : Pending S A → Pending S A) :
-    ∀ (n : Nat) (self : Dns L S A C Q P X) (at' : Usize),
-      self.lookup_count.val - at'.val = n → at'.val ≤ self.lookup_count.val →
-      self.lookup_count.val ≤ L.val →
-      (∀ j (hj : j < L.val), at'.val ≤ j → j < self.lookup_count.val →
-        lookup.lose (self.lookups.val[j]'(by rw [array_length]; exact hj)) key self.now =
-          ok (f (self.lookups.val[j]'(by rw [array_length]; exact hj)))) →
-      ∃ lk : Array (Pending S A) L, Dns.lose_connection_loop self key at' =
-        ok (self.now, self.lookup_count, self.connection_count, self.opening_count,
-          self.client_credits, self.draw, self.server_idle, self.output, self.config, lk,
-          self.connections, self.opening) ∧
-        lk.val.take self.lookup_count.val = self.lookups.val.take at'.val ++
-          ((self.lookups.val.take self.lookup_count.val).drop at'.val).map f := by
+/-- The loop over the live lookups applies `f` to the row of each live
+slot from position `at` on, and leaves every other row as it was. -/
+theorem lose_all_loop_spec (key now : U64) (f : Pending S A → Pending S A) :
+    ∀ (n : Nat) (sl : slots.Slots (Pending S A) L) (at' : Usize),
+      sl.count.val - at'.val = n → at'.val ≤ sl.count.val → SlotsOk sl →
+      (∀ i ∈ (liveSlots sl).drop at'.val, ∀ p, sl.rows.val[i.val]? = some p →
+        lookup.lose p key now = ok (f p)) →
+      ∃ rows' : Array (Pending S A) L,
+        lookup.lose_all_loop sl key now at' = ok (rows', sl.order, sl.count) ∧
+        (∀ i ∈ (liveSlots sl).drop at'.val, rows'.val[i.val]? = (sl.rows.val[i.val]?).map f) ∧
+        (∀ i : U16, i ∉ (liveSlots sl).drop at'.val → rows'.val[i.val]? = sl.rows.val[i.val]?) := by
   intro n
   induction n with
   | zero =>
-    intro self at' hn hle hc hf
-    have hnot : ¬ at' < self.lookup_count := by scalar_tac
-    refine ⟨self.lookups, by rw [Dns.lose_connection_loop]; simp [hnot], ?_⟩
-    have he : at'.val = self.lookup_count.val := by omega
-    have : (self.lookups.val.take self.lookup_count.val).drop at'.val = [] := by
-      apply List.drop_eq_nil_of_le; simp; omega
-    rw [this, he]
-    simp
+    intro sl at' hn hle hok hf
+    have hnot : ¬ at' < sl.count := by scalar_tac
+    have hd : (liveSlots sl).drop at'.val = [] := by
+      apply List.drop_eq_nil_of_le; rw [hok.liveSlots_length]; omega
+    refine ⟨sl.rows, by rw [lookup.lose_all_loop]; simp [hnot], ?_, fun _ _ => rfl⟩
+    rw [hd]; simp
   | succ n ih =>
-    intro self at' hn hle hc hf
-    have hlt : at' < self.lookup_count := by scalar_tac
-    have hL : at' < L := by scalar_tac
-    have hLv : at'.val < L.val := by scalar_tac
+    intro sl at' hn hle hok hf
+    have hlt : at' < sl.count := by scalar_tac
+    have hltv : at'.val < sl.count.val := by omega
+    have hNv : at'.val < L.val := by have := hok.count; omega
+    have hN : at' < L := by scalar_tac
     obtain ⟨at1, hadd, hv⟩ := add_one_ok at' (by scalar_tac)
-    have hrun := hf at'.val hLv (Nat.le_refl _) (by scalar_tac)
-    have hlen1 : self.lookups.val.length = L.val := array_length _
-    let p := self.lookups.val[at'.val]'(by rw [array_length]; exact hLv)
-    let self1 : Dns L S A C Q P X := { self with lookups := self.lookups.set at' (f p) }
-    obtain ⟨lk, run, ht⟩ := ih self1 at1 (by simp [self1]; omega) (by simp [self1]; omega)
-      (by simpa [self1] using hc) (by
-        intro j hj hj1 hjc
-        have hne : at'.val ≠ j := by omega
-        have := hf j hj (by omega) (by simpa [self1] using hjc)
-        simpa [self1, Array.set_val_eq, List.getElem_set_ne hne] using this)
-    refine ⟨lk, ?_, ?_⟩
-    · rw [Dns.lose_connection_loop]
-      simp only [hlt, hL, ↓reduceIte, Array.index_mut_usize, index_ok _ _ hLv, bind_ok]
-      simpa [hrun, hadd, self1, p] using run
-    · rw [ht]
-      simp only [self1, Array.set_val_eq, hv]
-      have hl1 : at'.val < (self.lookups.val.take self.lookup_count.val).length := by
-        simp; omega
-      have h2 : ((self.lookups.val.set at'.val (f p)).take self.lookup_count.val).drop (at'.val + 1) =
-          (self.lookups.val.take self.lookup_count.val).drop (at'.val + 1) := by
-        rw [List.take_set, List.drop_set_of_lt (by omega)]
-      rw [take_set_succ _ _ _ (by omega), h2, List.drop_eq_getElem_cons hl1]
-      simp [p]
+    have hl : at'.val < (liveSlots sl).length := by rw [hok.liveSlots_length]; exact hltv
+    obtain ⟨i, hi⟩ : ∃ i, i = sl.order.val[at'.val]'(by rw [array_length]; exact hNv) := ⟨_, rfl⟩
+    have hget : (liveSlots sl)[at'.val]'hl = i := by simp [liveSlots, hi]
+    have hdrop : (liveSlots sl).drop at'.val = i :: (liveSlots sl).drop (at'.val + 1) := by
+      rw [List.drop_eq_getElem_cons hl, hget]
+    have hiN : i.val < L.val := hok.mem_bound (by rw [← hget]; exact List.getElem_mem hl)
+    have hnot : i ∉ (liveSlots sl).drop (at'.val + 1) := by
+      have := (hok.liveSlots_nodup.sublist (List.drop_sublist at'.val _))
+      rw [hdrop] at this
+      exact (List.nodup_cons.mp this).1
+    have hcast : (UScalar.cast .Usize i).val = i.val := cast_u16_usize i
+    have hsN : UScalar.cast .Usize i < L := by scalar_tac
+    have hsNv : (UScalar.cast .Usize i).val < L.val := by rw [hcast]; exact hiN
+    obtain ⟨p, hp⟩ : ∃ p, p = sl.rows.val[i.val]'(by rw [array_length]; exact hiN) := ⟨_, rfl⟩
+    have hp? : sl.rows.val[i.val]? = some p := by rw [hp, List.getElem?_eq_getElem]
+    have hrun := hf i (by rw [hdrop]; exact List.mem_cons_self) p hp?
+    let sl1 : slots.Slots (Pending S A) L :=
+      { sl with rows := sl.rows.set (UScalar.cast .Usize i) (f p) }
+    have hset : ∀ j : U16, j ≠ i → sl1.rows.val[j.val]? = sl.rows.val[j.val]? := by
+      intro j hj
+      simp only [sl1, Array.set_val_eq]
+      rw [List.getElem?_set_ne]
+      intro e; apply hj; apply UScalar.eq_of_val_eq; rw [← e, hcast]
+    have hself : sl1.rows.val[i.val]? = some (f p) := by
+      simp only [sl1, Array.set_val_eq]
+      rw [← hcast, List.getElem?_set_self (by rw [array_length]; exact hsNv)]
+    obtain ⟨rows', run, hin, hout⟩ := ih sl1 at1 (by simp [sl1]; omega) (by simp [sl1]; omega)
+      ⟨hok.count, hok.nodup, hok.bound⟩ (by
+        intro j hj q hq
+        have hji : j ≠ i := fun e => hnot (by rw [← e]; simpa [hv, sl1, liveSlots] using hj)
+        rw [hset j hji] at hq
+        exact hf j (by rw [hdrop]; exact List.mem_cons_of_mem _ (by simpa [hv, sl1, liveSlots] using hj))
+          q hq)
+    have hls1 : liveSlots sl1 = liveSlots sl := rfl
+    refine ⟨rows', ?_, ?_, ?_⟩
+    · rw [lookup.lose_all_loop]
+      have hidx : Array.index_usize sl.order at' = ok i := by rw [index_ok _ _ hNv, hi]
+      simp only [hlt, hN, ↓reduceIte, hidx, bind_ok, lift, hsN, Array.index_mut_usize,
+        index_ok _ _ hsNv, hadd]
+      simpa [← hp, hrun, sl1] using run
+    · intro j hj
+      rw [hdrop] at hj
+      rcases List.mem_cons.mp hj with rfl | hj
+      · rw [hout j (by rw [hls1, hv]; exact hnot), hself, hp?]; rfl
+      · have hji : j ≠ i := fun e => hnot (e ▸ hj)
+        rw [hin j (by rw [hls1, hv]; exact hj), hset j hji]
+    · intro j hj
+      have hji : j ≠ i := fun e => hj (by rw [e, hdrop]; exact List.mem_cons_self)
+      have hj1 : j ∉ (liveSlots sl1).drop at1.val := by
+        rw [hls1, hv]; intro hm; exact hj (by rw [hdrop]; exact List.mem_cons_of_mem _ hm)
+      rw [hout j hj1, hset j hji]
 
 /-- Every live row loses its transmissions on the connection, by one
 function. -/
 theorem lose_rows {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (key : U64) :
     ∃ f : Pending S A → Pending S A,
-      (∀ p ∈ st.lookups.val.take st.lookup_count.val, lookup.lose p key st.now = ok (f p) ∧
+      (∀ p ∈ live st.lookups, lookup.lose p key st.now = ok (f p) ∧
         pendView (f p) = loseView key.val st.now.val (pendView p) ∧
-        RowOk cfg (f p) ∧ (f p).remaining = p.remaining) := by
+        RowOk cfg (f p) ∧ (f p).remaining = p.remaining ∧ currentView (f p) = currentView p) := by
   classical
   refine ⟨fun p => if hp : p.attempt_count.val ≤ A.val then
     (lose_spec (cfg := cfg) p key st.now hp).choose else p, ?_⟩
   intro p hm
   have hp := h.attemptsBound p hm
   simp only [hp, ↓reduceDIte]
-  obtain ⟨a, b, c, d⟩ := (lose_spec (cfg := cfg) p key st.now hp).choose_spec
-  exact ⟨a, b, c (h.rows p hm), d⟩
+  obtain ⟨a, b, c, d, e⟩ := (lose_spec (cfg := cfg) p key st.now hp).choose_spec
+  exact ⟨a, b, c (h.rows p hm), d, e⟩
+
+/-- A live slot's row is a live row. -/
+theorem mem_live_of_slot {sl : slots.Slots (Pending S A) L} {i : U16} (hi : i ∈ liveSlots sl)
+    {p : Pending S A} (hp : sl.rows.val[i.val]? = some p) : p ∈ live sl := by
+  unfold live
+  exact List.mem_filterMap.mpr ⟨i, hi, hp⟩
+
+theorem lose_all_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (key : U64)
+    (f : Pending S A → Pending S A)
+    (hf : ∀ p ∈ live st.lookups, lookup.lose p key st.now = ok (f p)) :
+    ∃ sl', lookup.lose_all st.lookups key st.now = ok sl' ∧ SlotsOk sl' ∧
+      liveSlots sl' = liveSlots st.lookups ∧ live sl' = (live st.lookups).map f ∧
+      (∀ i ∈ liveSlots st.lookups, sl'.rows.val[i.val]? = (st.lookups.rows.val[i.val]?).map f) := by
+  obtain ⟨rows', run, hin, _⟩ := lose_all_loop_spec key st.now f (st.lookups.count.val - 0)
+    st.lookups 0#usize (by simp) (by simp) h.lookupsOk (by
+      intro i hi p hp
+      exact hf p (mem_live_of_slot (by simpa using hi) hp))
+  have hin' : ∀ i ∈ liveSlots st.lookups,
+      rows'.val[i.val]? = (st.lookups.rows.val[i.val]?).map f := fun i hi => hin i (by simpa using hi)
+  refine ⟨{ rows := rows', order := st.lookups.order, count := st.lookups.count }, ?_,
+    ⟨h.lookupsOk.count, h.lookupsOk.nodup, h.lookupsOk.bound⟩, rfl, ?_, hin'⟩
+  · simp [lookup.lose_all, run]
+  · exact live_congr f rfl hin'
 
 /-- `Output::uses` is the spec's `Output.uses` of the output's view. -/
-theorem uses_spec (o : Output) (key : U64) :
-    Output.uses o key = ok ((outView o).uses key.val) := by
+theorem uses_spec (rows : Array (Pending S A) L) (o : Output) (key : U64) :
+    Output.uses o key = ok ((outView rows o).uses key.val) := by
   cases o with
   | Query r id q opt =>
     cases r with
@@ -201,13 +245,13 @@ theorem uses_spec (o : Output) (key : U64) :
   | Close k => rfl
   | Failed h w => rfl
 
-theorem uses_test (key : U64) (o : Output) :
+theorem uses_test (rows : Array (Pending S A) L) (key : U64) (o : Output) :
     table.Uses.Insts.Fictionet_engine_dnsTableTestOutput.test key o =
-      ok ((outView o).uses key.val) := uses_spec o key
+      ok ((outView rows o).uses key.val) := uses_spec rows o key
 
 /-- The spec's filter of the queued outputs, read through `outView`. -/
-theorem filter_outView (xs : List Output) (p : DnsEngine.Output → Bool) :
-    (xs.map outView).filter p = (xs.filter (fun o => p (outView o))).map outView := by
+theorem filter_outView (rows : Array (Pending S A) L) (xs : List Output) (p : DnsEngine.Output → Bool) :
+    (xs.map (outView rows)).filter p = (xs.filter (fun o => p (outView rows o))).map (outView rows) := by
   rw [List.filter_map]
   rfl
 
@@ -227,37 +271,29 @@ theorem loseConnection_lookups (s : DnsEngine.State) (k : Nat) :
 
 theorem closed_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (key : U64) :
     ∃ st', Dns.lose_connection st key = ok st' ∧ Rel cfg st' (DnsEngine.loseConnection s key.val) := by
-  obtain ⟨xs, hx, hs⟩ := h.output
+  obtain ⟨xs, hx, hs, hlive⟩ := h.output
   obtain ⟨k, rows', runc, hk, htc⟩ := remove_spec Connection.Insts.CoreMarkerCopy
     table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection key
     (fun row => decide (row.key = key)) (keyIs_test key) st.connections st.connection_count
     h.connectionCount
   obtain ⟨q', rund, hq⟩ := drop_outputs_spec table.Uses.Insts.Fictionet_engine_dnsTableTestOutput key
-    { st with connection_count := k, connections := rows' } (fun o => (outView o).uses key.val)
-    (uses_test key) xs hx
+    st.output (fun o => (outView st.lookups.rows o).uses key.val) (uses_test st.lookups.rows key) xs hx
   obtain ⟨f, hf⟩ := lose_rows h key
-  let st2 : Dns L S A C Q P X := { st with connection_count := k, connections := rows', output := q' }
-  obtain ⟨lk, runl, htl⟩ := lose_connection_loop_spec key f (st.lookup_count.val - 0) st2 0#usize
-    (by simp [st2]) (by simp) h.lookupCount (by
-      intro j hj _ hjc
-      simp only [st2] at hjc ⊢
-      exact (hf _ (List.mem_iff_getElem.mpr ⟨j, by simp; omega, by simp⟩)).1)
-  refine ⟨{ st2 with lookups := lk }, ?_, ?_⟩
+  obtain ⟨sl', runl, hok', hls', hlive', hrows'⟩ := lose_all_spec h key f (fun p hp => (hf p hp).1)
+  refine ⟨{ st with connection_count := k, connections := rows', output := q', lookups := sl' }, ?_, ?_⟩
   · simp only [Dns.lose_connection]
     simp only [show table.remove Connection.Insts.CoreMarkerCopy
       table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection st.connections
-      st.connection_count key = ok (k, rows') from runc, bind_ok]
-    simp [rund, st2, runl]
-  · have hrows : (lk.val.take st.lookup_count.val).map pendView =
-        (s.lookups).map (loseView key.val s.now) := by
-      rw [htl, h.lookups, h.now]
-      simp only [st2, show (0#usize).val = 0 from rfl, List.take_zero, List.nil_append,
-        List.drop_zero, List.map_map]
+      st.connection_count key = ok (k, rows') from runc, bind_ok, rund, runl]
+    rfl
+  · have hrows : (live sl').map pendView = (s.lookups).map (loseView key.val s.now) := by
+      rw [hlive', h.lookups, h.now, List.map_map, List.map_map]
       apply List.map_congr_left
       intro p hm
       exact (hf p hm).2.1
     refine { h with
       asked := ?_
+      lookupsOk := hok'
       lookups := ?_
       rows := ?_
       handles := ?_
@@ -271,11 +307,8 @@ theorem closed_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
     · rw [loseConnection_lookups]
       exact hrows.symm
     · intro p hm
-      simp only [st2] at hm
-      rw [htl] at hm
-      simp only [show (0#usize).val = 0 from rfl, List.take_zero, List.nil_append,
-        List.drop_zero, List.mem_map] at hm
-      obtain ⟨q, hq, rfl⟩ := hm
+      rw [hlive'] at hm
+      obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hm
       exact (hf q hq).2.2.1
     · rw [loseConnection_lookups, List.map_map]
       have : (fun p : DnsEngine.Pending => p.request.handle) ∘ loseView key.val s.now =
@@ -294,8 +327,21 @@ theorem closed_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
       · simp [e]
       · have hv : row.key.val ≠ key.val := fun v => e (UScalar.eq_of_val_eq v)
         simp [e, hv]
-    · refine ⟨_, by simpa [st2] using hq, ?_⟩
-      show s.output.filter (fun o => !o.uses key.val) = _
-      rw [hs, filter_outView]
+    · refine ⟨_, hq, ?_, ?_⟩
+      · show s.output.filter (fun o => !o.uses key.val) = _
+        rw [hs, filter_outView]
+        simp only
+        refine (outView_congr (sl := st.lookups) ?_ _ ?_).symm
+        · intro i hi
+          rw [hrows' i hi, Option.map_map]
+          cases hr : st.lookups.rows.val[i.val]? with
+          | none => rfl
+          | some p =>
+            simp only [Option.map_some, Function.comp]
+            exact congrArg some ((hf p (mem_live_of_slot hi hr)).2.2.2.2)
+        · intro o ho; exact hlive o (List.mem_of_mem_filter ho)
+      · intro o ho
+        have := hlive o (List.mem_of_mem_filter ho)
+        cases o <;> simp_all [QueryLive]
 
 end DnsEngineRust

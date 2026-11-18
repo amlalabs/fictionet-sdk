@@ -115,14 +115,19 @@ theorem credit_room_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
 /-! ## The output queue -/
 
 theorem enqueue_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (o : Output)
+    (live : QueryLive st.lookups o)
     (room : ∀ xs, QueueProofs.Holds st.output xs → xs.length < Q.val) :
     ∃ q', Dns.enqueue st o = ok { st with output := q' } ∧
-      Rel cfg { st with output := q' } (DnsEngine.enqueue s (outView o)) := by
-  obtain ⟨xs, hx, hs⟩ := h.output
+      Rel cfg { st with output := q' } (DnsEngine.enqueue s (outView st.lookups.rows o)) := by
+  obtain ⟨xs, hx, hs, hl⟩ := h.output
   obtain ⟨r, q', hpush, hres⟩ := QueueProofs.push_spec st.output xs hx o
   rcases hres with ⟨_, _, hq⟩ | ⟨full, _, _⟩
-  · refine ⟨q', by simp [Dns.enqueue, hpush], { h with output := ⟨xs ++ [o], hq, ?_⟩ }⟩
-    simp [DnsEngine.enqueue, hs]
+  · refine ⟨q', by simp [Dns.enqueue, hpush], { h with output := ⟨xs ++ [o], hq, ?_, ?_⟩ }⟩
+    · simp [DnsEngine.enqueue, hs]
+    · intro x hx'
+      rcases List.mem_append.mp hx' with hm | hm
+      · exact hl x hm
+      · rw [List.mem_singleton.mp hm]; exact live
   · exact absurd (room xs hx) (by omega)
 
 /-! ## Abort -/
@@ -159,8 +164,8 @@ theorem abort_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
       | succ n => omega
     have room : ∀ xs, QueueProofs.Holds st1.output xs → xs.length < Q.val := by
       intro xs hx
-      obtain ⟨ys, hy, hys⟩ := h.output
-      obtain ⟨zs, hz, hzs⟩ := h1.output
+      obtain ⟨ys, hy, hys, _⟩ := h.output
+      obtain ⟨zs, hz, hzs, _⟩ := h1.output
       have := QueueProofs.holds_unique st1.output xs zs hx hz
       subst this
       have hlen : xs.length ≤ ys.length := by
@@ -171,7 +176,7 @@ theorem abort_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
       have hr := retained_eq h ys hy
       have := h.capQ
       omega
-    obtain ⟨q', runq, hq⟩ := enqueue_spec h1 (.Close key) room
+    obtain ⟨q', runq, hq⟩ := enqueue_spec h1 (.Close key) trivial room
     refine ⟨_, _, ?_, ?_, hq⟩
     · simp [Dns.step, Dns.abort_connection, Dns.has_connection, hany, hb, run1, runq]
     · have := DnsEngine.Transition.abortConnection (cfg := cfg) s key.val

@@ -98,10 +98,9 @@ def Dns.new
     if (config.max_retained > i) || (config.max_retained > i1)
     then ok none
     else
-      let i2 ← lift (UScalar.cast .U64 L)
-      let i3 ← lift (UScalar.cast .U64 config.work_limit)
-      let i4 ← lift (UScalar.cast .U64 A)
-      if ((config.max_retained > i2) || (S > 64#usize)) || (i3 > i4)
+      let i2 ← lift (UScalar.cast .U64 config.work_limit)
+      let i3 ← lift (UScalar.cast .U64 A)
+      if (S > 64#usize) || (i2 > i3)
       then ok none
       else
         if (config.udp_minimum < 2000#u32) || (config.udp_minimum > 5000#u32)
@@ -117,47 +116,55 @@ def Dns.new
               if (config.source_count > P) || (config.excluded_count > X)
               then ok none
               else
-                let i5 ← lift (UScalar.cast .U64 L)
-                let i6 ← lift (UScalar.cast .U64 A)
-                if (i5 >= HIGH_PORTS) || (i6 >= HIGH_PORTS)
+                let i4 ← lift (UScalar.cast .U64 L)
+                let i5 ← lift (UScalar.cast .U64 A)
+                if (i4 >= HIGH_PORTS) || (i5 >= HIGH_PORTS)
                 then ok none
                 else
-                  let i7 ← lift (UScalar.cast .U64 config.excluded_count)
-                  if i7 >= HIGH_PORTS
+                  let i6 ← lift (UScalar.cast .U64 config.excluded_count)
+                  if i6 >= HIGH_PORTS
                   then ok none
                   else
-                    let i8 ← lift (UScalar.cast .U64 L)
-                    let i9 ← lift (UScalar.cast .U64 A)
-                    let i10 ← i8 * i9
-                    let i11 ← lift (UScalar.cast .U64 config.excluded_count)
-                    let i12 ← i10 + i11
-                    if i12 >= HIGH_PORTS
+                    let i7 ← lift (UScalar.cast .U64 L)
+                    let i8 ← lift (UScalar.cast .U64 A)
+                    let i9 ← i7 * i8
+                    let i10 ← lift (UScalar.cast .U64 config.excluded_count)
+                    let i11 ← i9 + i10
+                    if i11 >= HIGH_PORTS
                     then ok none
                     else
-                      let q ← fictionet_core.queue.Queue.new Output Q
-                      let p ← lookup.empty S A
-                      let s ←
-                        slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A) p
-                      let s1 ←
-                        slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy
-                          Rtt.ZERO
-                      let a := Array.repeat C Connection.ZERO
-                      let a1 := Array.repeat C Open.ZERO
-                      ok (some
-                        {
-                          now := 0#u64,
-                          connection_count := 0#usize,
-                          opening_count := 0#usize,
-                          client_credits := 0#u64,
-                          draw := none,
-                          server_idle := none,
-                          output := q,
-                          config,
-                          lookups := s,
-                          rtts := s1,
-                          connections := a,
-                          opening := a1
-                        })
+                      let i12 ← lift (UScalar.cast .U64 L)
+                      let i13 ← lift (UScalar.cast .U64 config.work_limit)
+                      let i14 ← 2#u64 * i13
+                      let i15 ← i12 + i14
+                      if config.max_retained > i15
+                      then ok none
+                      else
+                        let q ← fictionet_core.queue.Queue.new Output Q
+                        let p ← lookup.empty S A
+                        let s ←
+                          slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A)
+                            p
+                        let s1 ←
+                          slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy
+                            Rtt.ZERO
+                        let a := Array.repeat C Connection.ZERO
+                        let a1 := Array.repeat C Open.ZERO
+                        ok (some
+                          {
+                            now := 0#u64,
+                            connection_count := 0#usize,
+                            opening_count := 0#usize,
+                            client_credits := 0#u64,
+                            draw := none,
+                            server_idle := none,
+                            output := q,
+                            config,
+                            lookups := s,
+                            rtts := s1,
+                            connections := a,
+                            opening := a1
+                          })
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::question]:
     Source: 'engines/dns/src/lib.rs'
