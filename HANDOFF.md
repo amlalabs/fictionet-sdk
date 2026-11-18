@@ -101,7 +101,9 @@ round-trip proofs and local parser work lemmas.
   assigned worktree and private Aeneas checkout.
 - Merge `d9bdc8dfde` brings the JSON number scanner and parser progress
   through `4c7dd4917c`. Merge `4df42a1183` brings the JSON member splice
-  and fallback-search work proofs through `2af05d4de3`.
+  and fallback-search work proofs through `2af05d4de3`. Merge `7c18297363`
+  brings the JSON decimal endpoint proofs and their verification report
+  through `0aa04649b7`.
 - The successful JSON trace now proves disjoint member-name spans in
   source order. JOSE lookup over a complete chain uses the resulting
   linear source-byte bound. The shared ordered-name witness also implies
@@ -116,6 +118,15 @@ round-trip proofs and local parser work lemmas.
   packages and recorded empty theorem and translation axiom lists in
   `proto-jose-target/verify-runs/1795028600541641715.json`. The record names
   the assigned worktree and its private Aeneas checkout.
+- The last proof checks the converse JWK path. A successful copy returns
+  the exact unescaped ASCII spelling. A successful key decode implies
+  that spelling is canonical base64url for its returned 32 octets. The
+  entry-point theorem combines this with the required object fields and
+  the earlier completeness result. Full JOSE and standalone JSON Lake
+  builds passed with `--wfail`. Both JOSE packages passed the translation
+  and Lean gate with empty theorem and translation axiom lists in
+  `proto-jose-target/verify-runs/1795029030407375389.json`. The gate names
+  the assigned worktree and private Aeneas checkout.
 
 ## Theorems
 
@@ -164,6 +175,7 @@ round-trip proofs and local parser work lemmas.
 | `JoseCodec.snapshot_member_loop_work`, `snapshot_parse_step_bound` | The actual source spans of a complete object member chain are disjoint, so member visits and ASCII comparator entries cost at most the source length plus one. A successful JSON parse makes fewer outer continuations than source bytes. |
 | `JoseCodec.translated_numeric_date_source`, `snapshot_numeric_date`, `snapshot_claim_values`, `snapshot_claims` | A successfully scanned number has an exact rational interpretation with the same end offset. A JOSE number handle retains that interpretation. The concrete claim reader accepts exactly the RFC claim shapes over the projected values given complete root and array chains and distinct root names. |
 | `JoseCodec.snapshot_member_spans`, `snapshot_jwk_complete` | Given the occupied root chain, the member-name spans and key strings agree with the actual source. A JWK in the interface grammar decodes to the public key bytes and optional seed through the shared base64url decoder. |
+| `JoseAsciiAgreement.DecodedSpelling.copy_sound`, `JoseCodec.translated_indexed_jwk_key_sound`, `snapshot_ascii_agreement`, `snapshot_jwk_acceptance` | A successful key-string copy has exactly the decoded text and leaves the unused suffix intact. The translated key reader accepts only the canonical base64url of its 32 output octets. Given the occupied root chain with distinct names, the JWK decoder returns the public bytes and optional seed exactly for the Ed25519 JWK grammar. |
 
 ## Examples
 
@@ -206,7 +218,7 @@ and reject both a bare decimal point and a missing exponent digit.
 1. Derive complete occupied sibling chains and sorted object names from
    arbitrary successful general-mode JSON decoding. That shared index
    invariant still supplies the root and array premises of the protected
-   header, claims and lookup work proofs. The numeric span interpretation
+   header, claims, key and lookup work proofs. The numeric span interpretation
    uses the exact wire digits. Its agreement with the independent JSON
    normalization and binary64 profile remains open in the shared proofs.
 2. Prove whole-pipeline termination and work across all inputs. The shared
