@@ -268,6 +268,9 @@ theorem helloRun_encryptedExtensionsReplyOk :
       ∃ m sh ch, m < 3 ∧ SendsServerHello (r.inputs m) sh ∧
         (Tls.historyClientHellos (hist (r.trace 3))).getLast? = some ch ∧
         (Tls.historyServerHellos (hist (r.trace 3))).getLast? = some sh ∧ ¬ sh.IsRetry ∧
+        (∀ env, EngineEnvironment retryCodec crypto serverConfig env →
+          (answerPolicy retryCodec crypto serverConfig serverSupported.records (r.states m)
+            (selectedIndex retryCodec sh)).Bound env (hist (r.trace 3)) ch) ∧
         Tls.ServerReplyOk (answerPolicy retryCodec crypto serverConfig serverSupported.records
           (r.states m) (selectedIndex retryCodec sh))
           (Tls.historyRetry (hist (r.trace 3))) ch (.hello sh serverExtensions) := by
@@ -278,6 +281,23 @@ theorem helloRun_encryptedExtensionsReplyOk :
   exact ⟨r, hr, input, r.encryptedExtensionsReplyOk limits (Or.inl input)⟩
 
 #print axioms helloRun_encryptedExtensionsReplyOk
+
+/-- The hypotheses of `LabeledRun.serverHelloBound` are met: step 2 of a
+labeling of the server run sends its ServerHello. -/
+theorem helloRun_serverHelloBound :
+    ∃ r : LabeledRun retryCodec crypto serverConfig,
+      r.toRun = helloRun ∧ SendsServerHello (r.inputs 2) serverReply ∧
+      ∃ ch, (Tls.historyClientHellos (hist (r.trace 2))).getLast? = some ch ∧
+        ∀ env, EngineEnvironment retryCodec crypto serverConfig env →
+          (answerPolicy retryCodec crypto serverConfig serverSupported.records (r.states 2)
+            (selectedIndex retryCodec serverReply)).Bound env (hist (r.trace 2)) ch := by
+  obtain ⟨r, hr⟩ := helloRun.labeled
+  have limits : PskLimits serverConfig := fun p m => by simp [serverConfig, config] at m
+  have input : SendsServerHello (r.inputs 2) serverReply :=
+    Or.inl (congrArg (fun x => x.inputs 2) hr)
+  exact ⟨r, hr, input, r.serverHelloBound limits input _⟩
+
+#print axioms helloRun_serverHelloBound
 
 end
 
