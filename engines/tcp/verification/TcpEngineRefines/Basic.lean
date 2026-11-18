@@ -57,17 +57,17 @@ theorem sub0_spec (a b : U64) : control.sub0 a b ⦃ r => r.val = a.val - b.val 
     rw [hr]
     simpa only [spec_ok] using hv
 
-attribute [local step] min64_spec max64_spec sub0_spec
+attribute [step] min64_spec max64_spec sub0_spec
 
 /-- RFC 5681 section 3.1 (`TcpSpec.pick`). -/
 theorem pick_spec (c : Option U64) (low high : U64) :
-    control.pick c low high ⦃ r => r.val = TcpSpec.pick (c.map (·.val)) low.val high.val ⦄ := by
+    control.pick c low high ⦃ r => r.val = TcpSpec.pick (c.map (·.val)) low.val high.val ∧ r.val ≤ high.val ⦄ := by
   unfold control.pick
   cases c with
   | none => simp [TcpSpec.pick]
   | some x => step* ; simp_all [TcpSpec.pick]
 
-attribute [local step] pick_spec
+attribute [step] pick_spec
 
 /-- RFC 5681 section 3.1 (`TcpSpec.initialWindow`), for an MSS below `2^62`. -/
 theorem initial_window_spec (mss : U64) (small : mss.val < 2 ^ 62) :
@@ -92,15 +92,17 @@ theorem loss_threshold_spec (flight mss : U64) (small : mss.val < 2 ^ 62) :
   step* by scalar_tac
   simp_all [TcpSpec.lossThreshold]
 
-attribute [local step] loss_threshold_spec
+attribute [step] loss_threshold_spec
 
 /-- RFC 5681 section 3.1 (`TcpSpec.chosenThreshold`). -/
 theorem chosen_threshold_spec (c : control.Choice) (flight mss : U64) (small : mss.val < 2 ^ 62) :
     control.chosen_threshold c flight mss ⦃ r =>
-      r.val = TcpSpec.chosenThreshold (choice c) flight.val mss.val ⦄ := by
+      r.val = TcpSpec.chosenThreshold (choice c) flight.val mss.val ∧ r.val ≤ max (flight.val / 2) (2 * mss.val) ⦄ := by
   unfold control.chosen_threshold
   step* by scalar_tac
-  simp_all [TcpSpec.chosenThreshold, choice]
+  simp_all [TcpSpec.chosenThreshold, choice, TcpSpec.lossThreshold]
+
+attribute [step] chosen_threshold_spec
 
 /-- RFC 5681 section 3.2 step 1 (`TcpSpec.limitedTransmit`). -/
 theorem limited_transmit_spec (c : control.Congestion) :
