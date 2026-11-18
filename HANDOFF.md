@@ -69,9 +69,48 @@ a helper taking the slice); an `Option` local built by `if .. Some(..) else
 None` then matched fails to elaborate (`none` pattern with metavariables): use
 a flag.
 
-Proofs: none of the step 3 paths is proved yet. Existing proofs still build:
-`IpRustView.Rel`, `IpRustSettings` (both sides), `IpRustStarts`,
-`IpRustValid`, `IpRustRun` (constructor and `set_ttl` on a concrete host).
+Proofs: existing proofs still build: `IpRustView.Rel`, `IpRustSettings`
+(both sides), `IpRustStarts`, `IpRustValid`, `IpRustRun` (constructor and
+`set_ttl` on a concrete host).
+
+Round 4 (this session): main merged (3b1fbe3413, no IP changes).
+`IpRustOptions.lean`: `options_fault4_spec`, the translated
+`options_fault4` equals `IpSpec.optionsFault4` on any received header of
+IHL*4 octets (at least 20, all present); step lemmas for `byte_at`,
+`framing_fault`, `option_end`, `timestamp_rule`, `route_rule`,
+`option_rule`, `earlier`; spec side `faultFrom` (the loop's meaning from an
+offset), `rule_spec` (option_rule is the head of `ipv4OptionErrors`),
+`errors_pt`, area lemmas. Commit b81c987c94. The machinery (`area`,
+`faultFrom`, `interp_single`/`interp_tlv`, the loop shape) carries over to
+`stamps4` and `sendable_options4`, which walk the same way. Then
+`route_open4_spec`: on options with no fault, the translated `route_open4`
+is `IpSpec.routeOpen4` (`openFrom`, `incomplete_spec`, `all_single`).
+Gate (`cargo xtask verify engines/ip/verification`, record names this
+worktree at b81c987c94): `engines/ip/verification` passed;
+`specs/endtoend` failed in `ControlRun.lean` (the known `forgetDelivery`
+by position item, end-to-end lane) and `HttpPhysical.lean:68` (maximum
+recursion; not an IP file). Review findings IP-1 to IP-5: verdicts were
+recorded in round 3 (table above); nothing new.
+
+## Fable finding from round 3 (witness runs), status
+
+Finding: the only witness run (`IpRust.run`, `IpRustRun.lean:108`) is the
+constructor then `set_ttl 7`; nothing sends, receives or emits, so no
+witness exercises the unpinned `options` fields or the step-3 paths. Asked
+fix: witness runs on `host`/`sliceBuffer` of (a) a send with IPv4 options
+ending with the frame's octets equal to the spec's, (b) an Echo Request
+with options answered with options, (c) a send above `mtu4` giving two or
+more frames, each ending in `Rel`. Not resolved yet: each run goes through
+the two-sided `send_refines` / `packet4_refines` step theorems (cross-engine
+finding 11), which do not exist. Round 4 proved the first two leaves on that path
+(`options_fault4`, `route_open4`). Chain still needed for (a): `sendable4` (needs
+`sendable_options4`, `strict_route4`, `header_end4` against `Sendable4`),
+`put_options4` against `wireOptions4`, `write_head` against `Emits4`,
+`fresh_id`, `transmit` and the queue push, then `send_refines` (both
+sides), then the run. For (b): `stamps4`/`stamp4`,
+`echo_options4`, `whole4`, `emit_icmp`/`encode_icmp`. For (c):
+`transmit_fragments`/`fragment_frame` against `sendFragments4`. Nothing
+was weakened; `IpRust.run` stands as it was.
 
 ## Not taken yet (return false, state unchanged)
 
@@ -99,9 +138,11 @@ IPv6 message still stalls `emit_icmp`). Probes (`Message::Probe`,
    giving its least storage (addendum correction 1). Then `Obligations`, then
    `Machines.Refines` and `Starts` (Holds, Room, Wake on core's
    `TimerTable`). The option code in `options.rs` is small pure functions over
-   the header: prove each equal to its spec function (`optionsFault4`,
-   `routeOpen4`, `stampHeader4`, `wireOptions4`, `SendOptions4`,
-   `echoOptions4`) first; they are the leaves of the packet proofs.
+   the header: prove each equal to its spec function (`optionsFault4` and
+   `routeOpen4` done in round 4; then `stampHeader4`, `wireOptions4`,
+   `SendOptions4`, `echoOptions4`) first; they are the leaves of the packet
+   proofs. Then the witness runs the round-3 Fable check asked for (see
+   "Fable finding from round 3" above) as soon as `send_refines` exists.
 3. Main has every benchmark on divan with `bench-support`; move
    `benches/engine.rs` to that pattern, then step 6 (add receive with
    options, fragmented sends, Too Big against a full history).

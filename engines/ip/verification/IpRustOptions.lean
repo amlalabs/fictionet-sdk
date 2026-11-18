@@ -476,4 +476,191 @@ theorem options_fault4_spec (h : Slice U8) (ihl : Usize)
 
 end Loop
 
+/-! ## Incomplete source routes (`route_open4` is `routeOpen4`) -/
+
+section Route
+
+open FictionetSpec.Ip (byteAt frameIpv4Options interpretAll ipv4OptionErrors decodeIpv4Option)
+
+@[step]
+theorem open_route_step (h : Slice U8) (o : Usize) (hat : o.val ≤ 60) :
+    options.open_route h o ⦃ b => b = decide ((byteAt (octets h.val) o.val = 131 ∨
+      byteAt (octets h.val) o.val = 137) ∧
+      byteAt (octets h.val) (o.val + 2) ≤ byteAt (octets h.val) (o.val + 1)) ⦄ := by
+  unfold options.open_route
+  step*
+
+/-- Whether an incomplete source route is among the options from offset `o`. -/
+def openFrom (p : List UInt8) (L o : Nat) : Bool :=
+  match interpretAll (frameIpv4Options o (area p L o)).items with
+  | .ok opts => opts.any (fun x => x.2.incompleteRoute)
+  | .error _ => false
+
+/-- A route option that breaks no rule is incomplete exactly when its
+pointer is at most its length (RFC 791 3.1). -/
+theorem incomplete_spec (q t len : Nat) (d : List UInt8) (hd : d.length = len - 2)
+    (herr : ipv4OptionErrors q (.tlv t len d) false = []) :
+    (decodeIpv4Option (.tlv t len d)).incompleteRoute =
+      decide ((t = 131 ∨ t = 137) ∧ byteAt d 0 ≤ len) := by
+  by_cases r : t = 131 ∨ t = 137
+  · have ok3 : 3 ≤ len ∧ (len - 3) % 4 = 0 := by
+      have : t ≠ 68 := by omega
+      simp only [ipv4OptionErrors, this, ↓reduceIte] at herr
+      split_ifs at herr with a b <;> simp_all
+    have rl : FictionetSpec.Ip.routeLen (FictionetSpec.Ip.addrList d.tail) = len := by
+      simp [FictionetSpec.Ip.routeLen, FictionetSpec.Ip.addrList, hd]; omega
+    rcases r with r | r <;> subst r <;>
+      simp [decodeIpv4Option, FictionetSpec.Ip.Ipv4Option.incompleteRoute, rl]
+  · have : ¬(t = 131 ∨ t = 137) := r
+    simp only [decodeIpv4Option]
+    split_ifs <;> simp_all [FictionetSpec.Ip.Ipv4Option.incompleteRoute]
+
+theorem all_single (q t : Nat) (rest : List (Nat × FictionetSpec.Ip.RawOption)) :
+    interpretAll ((q, .single t) :: rest) false =
+      (interpretAll rest false).map (fun os => (q, decodeIpv4Option (.single t)) :: os) := by
+  simp only [interpretAll, FictionetSpec.Ip.interpretIpv4Option, ipv4OptionErrors]
+  cases interpretAll rest false <;> rfl
+
+theorem openFrom_end (p : List UInt8) (L o : Nat) (ho : L ≤ o) : openFrom p L o = false := by
+  unfold openFrom
+  rw [area_nil p L o ho]
+  simp [frameIpv4Options, interpretAll]
+
+/-- On options with no fault from `o` on, the loop of `route_open4` from `o`
+finds an incomplete source route exactly when the spec does. -/
+theorem open_loop_spec (h : Slice U8) (ihl : Usize) (hL : ihl.val ≤ 60)
+    (hlen : ihl.val ≤ h.val.length) :
+    ∀ n (o : Usize) (op : Bool), ihl.val - o.val = n → o.val ≤ ihl.val → 20 ≤ o.val →
+      faultFrom (octets h.val) ihl.val o.val 0 = none →
+      options.route_open4_loop h ihl o op ⦃ b => b = (op || openFrom (octets h.val) ihl.val o.val) ⦄ := by
+  have hp : (octets h.val).length = h.val.length := by simp [octets]
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+  intro o op hn ho h20 clean
+  unfold options.route_open4_loop
+  by_cases lt : o.val < ihl.val
+  · have go : o < ihl := (UScalar.lt_equiv _ _).mpr lt
+    simp only [go, ↓reduceIte]
+    obtain ⟨b, hb, hbv⟩ := ok_of_spec (open_route_step h o (by omega))
+    obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (option_end_step h ihl o (by omega))
+    simp only [hb, ha1, bind_ok]
+    have harea := area_cons (octets h.val) ihl.val o.val lt (by omega)
+    have ht := byteAt_head (octets h.val) o.val (by omega)
+    unfold faultFrom at clean
+    unfold openFrom
+    rw [harea, frameIpv4Options.eq_def] at clean ⊢
+    simp only at clean ⊢
+    rw [ht] at clean ⊢
+    by_cases t0 : byteAt (octets h.val) o.val = 0
+    · have e : a1.val = ihl.val := by rw [ha1v]; simp [endNat, t0]
+      obtain ⟨r, hr, hrv⟩ := ok_of_spec
+        (ih 0 (by omega) a1 (op || b) (by omega) (by omega) (by omega)
+          (by rw [e, faultFrom_end _ _ _ _ (le_refl _)]; simp))
+      rw [hr, WP.spec_ok, hrv, e, openFrom_end _ _ _ (le_refl _), hbv]
+      simp [t0, interpretAll, FictionetSpec.Ip.interpretIpv4Option, ipv4OptionErrors,
+        decodeIpv4Option, FictionetSpec.Ip.Ipv4Option.incompleteRoute, Bind.bind, Except.bind,
+        Pure.pure, Except.pure]
+    by_cases t1 : byteAt (octets h.val) o.val = 1
+    · have e : a1.val = o.val + 1 := by rw [ha1v]; simp [endNat, t1]
+      simp only [t1, ↓reduceIte] at clean
+      cases hE : (frameIpv4Options (o.val + 1) (area (octets h.val) ihl.val (o.val + 1))).error with
+      | some _ => simp [hE] at clean
+      | none =>
+      simp only [hE] at clean
+      have tail : interpErr (frameIpv4Options (o.val + 1)
+          (area (octets h.val) ihl.val (o.val + 1))).items = none := by
+        rw [← interp_single o.val 1]; simpa using clean
+      obtain ⟨r, hr, hrv⟩ := ok_of_spec
+        (ih (ihl.val - a1.val) (by omega) a1 (op || b) rfl (by omega) (by omega)
+          (by rw [e]; unfold faultFrom; simp [hE, tail]))
+      rw [hr, WP.spec_ok, hrv, e, hbv]
+      unfold openFrom
+      simp only [t1, Nat.one_ne_zero, ↓reduceIte]
+      rw [all_single]
+      cases hi : interpretAll (frameIpv4Options (o.val + 1) (area (octets h.val) ihl.val (o.val + 1))).items
+        false with
+      | error _ => simp [interpErr, hi] at tail
+      | ok _ => simp [Except.map, decodeIpv4Option, FictionetSpec.Ip.Ipv4Option.incompleteRoute]
+    · -- A framed option; no fault from here on means none in it and none after it.
+      simp only [t0, t1, ↓reduceIte] at clean ⊢
+      by_cases more : o.val + 1 < ihl.val
+      · have harea1 := area_cons (octets h.val) ihl.val (o.val + 1) more (by omega)
+        have hl := byteAt_head (octets h.val) (o.val + 1) (by omega)
+        have dlen := area_length (octets h.val) ihl.val (o.val + 1 + 1) (by omega)
+        rw [harea1] at clean ⊢
+        simp only at clean ⊢
+        rw [hl, dlen] at clean ⊢
+        by_cases framed : byteAt (octets h.val) (o.val + 1) < 2 ∨
+            byteAt (octets h.val) (o.val + 1) - 2 > ihl.val - (o.val + 1 + 1)
+        · simp only [framed, ↓reduceIte] at clean; simp at clean
+        simp only [framed, ↓reduceIte] at clean ⊢
+        have e : a1.val = o.val + byteAt (octets h.val) (o.val + 1) := by
+          rw [ha1v]; unfold endNat; split_ifs <;> omega
+        rw [area_drop, show o.val + 1 + 1 + (byteAt (octets h.val) (o.val + 1) - 2) = a1.val by omega,
+          show o.val + byteAt (octets h.val) (o.val + 1) = a1.val from e.symm] at clean ⊢
+        rw [interp_tlv] at clean
+        generalize herr : ipv4OptionErrors o.val (.tlv (byteAt (octets h.val) o.val)
+          (byteAt (octets h.val) (o.val + 1)) (List.take (byteAt (octets h.val) (o.val + 1) - 2)
+            (area (octets h.val) ihl.val (o.val + 1 + 1)))) false = errs at clean
+        cases errs with
+        | cons _ _ => split at clean <;> simp at clean
+        | nil =>
+        have next : faultFrom (octets h.val) ihl.val a1.val 0 = none := by
+          unfold faultFrom; simpa using clean
+        obtain ⟨r, hr, hrv⟩ := ok_of_spec
+          (ih (ihl.val - a1.val) (by omega) a1 (op || b) rfl (by omega) (by omega) next)
+        rw [hr, WP.spec_ok, hrv, hbv]
+        have inc := incomplete_spec o.val (byteAt (octets h.val) o.val) (byteAt (octets h.val) (o.val + 1))
+          (List.take (byteAt (octets h.val) (o.val + 1) - 2) (area (octets h.val) ihl.val (o.val + 1 + 1)))
+          (by simp [dlen]; omega) herr
+        unfold openFrom
+        simp only [interpretAll, FictionetSpec.Ip.interpretIpv4Option, herr]
+        unfold interpErr at clean
+        cases hi : interpretAll (frameIpv4Options a1.val (area (octets h.val) ihl.val a1.val)).items false with
+        | error _ =>
+          split at clean <;> simp [hi] at clean
+        | ok _ =>
+          simp only [Bind.bind, Except.bind, Pure.pure, Except.pure, List.any_cons, inc]
+          by_cases r : byteAt (octets h.val) o.val = 131 ∨ byteAt (octets h.val) o.val = 137
+          · by_cases three : 3 ≤ byteAt (octets h.val) (o.val + 1)
+            · rw [byteAt_area (octets h.val) ihl.val (o.val + 1 + 1) (byteAt (octets h.val) (o.val + 1) - 2) 0
+                (by omega) (by omega)]
+              cases op <;> simp [r]
+            · -- A route option shorter than 3 breaks a rule: no such option here.
+              exfalso
+              have : byteAt (octets h.val) o.val ≠ 68 := by omega
+              simp only [ipv4OptionErrors, this, ↓reduceIte] at herr
+              split_ifs at herr <;> simp_all
+          · simp [r]
+      · have last : ihl.val ≤ o.val + 1 := by omega
+        rw [area_nil _ _ _ last] at clean
+        simp at clean
+  · have stop : ¬ o < ihl := fun h => lt ((UScalar.lt_equiv _ _).mp h)
+    simp only [stop, ↓reduceIte, WP.spec_ok]
+    rw [openFrom_end _ _ _ (by omega)]
+    simp
+
+/-- `route_open4` on a header whose options have no fault
+(`optionsFault4` none) is `IpSpec.routeOpen4`. -/
+theorem route_open4_spec (h : Slice U8) (ihl : Usize)
+    (hihl : ihl.val = FictionetSpec.Ip.v4Ihl (octets h.val) * 4) (h20 : 20 ≤ ihl.val)
+    (hlen : ihl.val ≤ h.val.length) (clean : IpSpec.optionsFault4 (octets h.val) = none) :
+    options.route_open4 h ihl = ok (IpSpec.routeOpen4 (octets h.val)) := by
+  have small : FictionetSpec.Ip.v4Ihl (octets h.val) < 16 := by
+    unfold FictionetSpec.Ip.v4Ihl; omega
+  unfold options.route_open4
+  have none : faultFrom (octets h.val) ihl.val 20 0 = none := by
+    rw [hihl, faultFrom_spec]; exact clean
+  obtain ⟨r, hr, hrv⟩ := ok_of_spec
+    (open_loop_spec h ihl (by omega) hlen (ihl.val - 20) 20#usize false (by simp) (by simp; omega)
+      (by simp) (by simpa using none))
+  rw [hr, hrv]
+  simp only [Bool.false_or]
+  unfold openFrom IpSpec.routeOpen4 IpSpec.header4 area
+  rw [hihl]
+  rfl
+
+end Route
+
 end IpRust
