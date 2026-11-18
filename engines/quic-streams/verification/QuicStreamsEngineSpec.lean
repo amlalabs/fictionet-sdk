@@ -28,7 +28,8 @@ through four; optional final-size reporting remains optional.
 | 9000 3.5 | STOP_SENDING in Ready or Send sends RESET_STREAM; deferred Data Sent reset follows loss | `EntersReset`, `StreamStep`, `EngineDuties` |
 | 9000 4.1 | Excess received stream or connection data closes with FLOW_CONTROL_ERROR | `DataError`, `Violation`, `Applicable`, `MachineStep` |
 | 9000 4.1 | Ignore non-increasing MAX_DATA and MAX_STREAM_DATA | `StreamStep`, `MachineStep` |
-| 9000 4.2 | Never wait for DATA_BLOCKED or STREAM_DATA_BLOCKED before issuing credit | `StreamStarved`, `ConnectionStarved`, `EngineDuties` |
+| 9000 4.1 | Advertise no more credit than the receiver can buffer: per stream `read` plus its window, per connection the released offsets plus the connection window | `released`, `StreamStep.advertiseStreamData` (`window`), `MachineStep.maxData` (`window`) |
+| 9000 4.2 | Never wait for DATA_BLOCKED or STREAM_DATA_BLOCKED before issuing credit | `StreamStarved`, `ConnectionStarved`, `released`, `EngineDuties` |
 | 9000 4.4 | Reset of one direction preserves opposite direction's flow-control state | `resetSend`, `resetStream`, `StreamSafe`, `FlowControl` |
 | 9000 4.5 | Account every stream's final size at connection level | `charge`, `replace`, `resetStream`, `FlowControl` |
 | 9000 4.5 | Never send data at or beyond final size; established final size immutable | `StreamStep`, `ConsistentSize`, `StreamSafe` |
@@ -48,6 +49,7 @@ through four; optional final-size reporting remains optional.
 | 9000 19.11 | Count overflow is FRAME_ENCODING_ERROR; ignore smaller limits; no excess stream creation and close on peer excess | `Violation`, `prepare`, `MachineStep` |
 | 9000 19.13 | STREAM_DATA_BLOCKED on send-only stream closes with STREAM_STATE_ERROR | `IdError`, `Violation`, `MachineStep` |
 | 9000 19.14 | STREAMS_BLOCKED above two to the sixtieth closes with STREAM_LIMIT_ERROR or FRAME_ENCODING_ERROR | `Violation`, `MachineStep` |
+| 9000 21.7 | A peer withholding acknowledgements cannot make the sender store more than its send limits; receive windows stay within capacity | `WriteRoom`, `sendOwners`, `released`, the two `window` premises |
 
 ## INTERFACE
 
@@ -146,6 +148,10 @@ def streamBound : Nat := 2 ^ 60
 
 /-- RFC 9000 sections 2.1 and 19.11: corresponds to `QuicSpec.Dir`. -/
 abbrev Dir := QuicSpec.Dir
+
+/-- Core's owned-range storage limits and the footprint of one owned range. -/
+abbrev Limits := ByteStream.Ownership.Limits
+abbrev Footprint := ByteStream.Ownership.Footprint
 
 /-- RFC 9000 section 3.1, Figure 2. Disabled is an absent unidirectional half. -/
 inductive SendState where
@@ -294,6 +300,9 @@ structure Stream where
   send : SendState
   receive : ReceiveState
   sendBytes : List UInt8
+  /-- The footprint of every accepted write, oldest first. History, like
+  `sendBytes`. -/
+  writes : List Footprint := []
   emitted : Nat
   sent : Nat → Prop
   acknowledged : Nat → Prop
@@ -309,8 +318,12 @@ structure Stream where
   high : Nat
   finalSize : Option Nat
   read : Nat
-  /-- Configured receive-window replenishment target, not a read grant. -/
+  /-- Configured receive capacity past `read` (RFC 9000 section 4.1), and the
+  replenishment target; not a read grant. -/
   receiveWindow : UInt64
+  /-- Local send storage limits: trusted configuration, the same on every
+  stream. -/
+  sendLimits : Limits
   receiveLimit : Nat
   limitKnown : Nat
   stopped : Bool
@@ -363,8 +376,12 @@ structure Machine where
   blockedPeriodMs : Nat := 1000
   /-- RFC 9000 sections 4.6 and 13.3: a failed open still awaiting credit. -/
   openDemand : Dir → Bool := fun _ => false
-  /-- Local receive-window target used as consumed storage becomes available. -/
+  /-- Per-stream receive capacity past `read`, and its replenishment target. -/
   receiveWindow : UInt64 := 65536
+  /-- Local send storage limits for every stream. -/
+  sendLimits : Limits
+  /-- Connection receive capacity (RFC 9000 section 4.1). -/
+  connectionWindow : UInt64
 
 /-- RFC 9000 section 2.1: the initiator bit is relative to the local endpoint. -/
 def Local (m : Machine) (id : Nat) : Bool := (id % 2 == 1) == m.server
@@ -396,7 +413,8 @@ def initial (m : Machine) (id : Nat) : Stream :=
     finAcknowledged := false, resetRequested := none,
     peerLimit := initialSendLimit m id,
     receiveBytes := fun _ => none, high := 0, finalSize := none,
-    read := 0, receiveWindow := m.receiveWindow, receiveLimit := initialReceiveLimit m id,
+    read := 0, receiveWindow := m.receiveWindow, sendLimits := m.sendLimits,
+    receiveLimit := initialReceiveLimit m id,
     limitKnown := initialReceiveLimit m id, stopped := false,
     stopAcknowledged := false, sendError := 0, receiveError := 0 }
 
@@ -413,8 +431,11 @@ before any stream exists. initial_max_data is equivalent to a
 MAX_DATA frame, and initial_max_streams to a MAX_STREAMS frame, that the peer
 has already received. -/
 def init (server : Bool) (lp pp : Parameters) (periodMs : Nat := 1000)
-    (window : UInt64 := 65536) : Machine where
+    (window : UInt64 := 65536) (connectionWindow : UInt64 := 65536)
+    (sendLimits : Limits := ⟨16, 65536, 16384, 65536⟩) : Machine where
   receiveWindow := window
+  connectionWindow := connectionWindow
+  sendLimits := sendLimits
   blockedPeriodMs := periodMs
   server
   localParameters := lp
@@ -973,6 +994,39 @@ inductive Action where
   | retire (id : Nat)
   deriving DecidableEq
 
+/-- RFC 9000 sections 2.4 and 21.7: the write starting at `offset` still has a
+byte the peer has not acknowledged, so the sender still stores it. -/
+def Owed (s : Stream) (offset : Nat) (f : Footprint) : Prop :=
+  ∃ i, offset ≤ i ∧ i < offset + f.size ∧ ¬ s.acknowledged i
+
+/-- The writes from `offset` on that are still owed, with their offsets. -/
+noncomputable def ownedFrom (s : Stream) : Nat → List Footprint → List (Nat × Footprint)
+  | _, [] => []
+  | offset, f :: rest =>
+      if Owed s offset f then (offset, f) :: ownedFrom s (offset + f.size) rest
+      else ownedFrom s (offset + f.size) rest
+
+/-- RFC 9000 sections 3.3 and 21.7: writes the sender still stores, with their
+offsets. A reset releases all of them. -/
+noncomputable def sendOwners (s : Stream) : List (Nat × Footprint) :=
+  if SendReset s.send then [] else ownedFrom s 0 s.writes
+
+noncomputable def sendFootprints (s : Stream) : List Footprint := (sendOwners s).map (·.2)
+
+/-- RFC 9000 section 21.7: core `ByteStream.Ownership.offer`'s admission test
+over the live owners: the range fits the limits, a slot is free, and its bytes
+fit beside the visible ones. A peer that withholds acknowledgements keeps
+owners alive, and then no further write is admitted. -/
+def WriteRoom (s : Stream) (f : Footprint) : Prop :=
+  f.Fits s.sendLimits ∧ (sendFootprints s).length < s.sendLimits.slots ∧
+    ByteStream.Ownership.visible (sendFootprints s) + f.size ≤ s.sendLimits.bytes
+
+/-- RFC 9000 section 4.1: offsets the receiver no longer stores: the read
+prefix, or everything received once the application aborted reading or took
+the reset. -/
+def released (s : Stream) : Nat :=
+  if s.stopped = true ∨ s.receive = .resetRead then s.high else s.read
+
 /-- RFC 9000 sections 2.4, 3 and 4: local stream operations, their exact effects,
 and the corresponding state changes. No edge silently authorizes an invalid send. -/
 inductive StreamStep : Stream → Action → List Effect → Stream → Prop where
@@ -983,13 +1037,17 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
   /-- 2.3: the application supplies relative priorities. Allocation among
   enabled streams may use any algorithm informed by these values. -/
   | priority : StreamStep s (.priority s.id value) [] { s with priority := value }
-  /-- 2.4: an owned write joins the logical history. Admission reserves local
-  storage at the service boundary; peer credit constrains transmission.
-  The history is specification state, not a retained runtime byte buffer. -/
+  /-- 2.4 and 21.7: an owned write joins the logical history when local
+  storage admits it (`WriteRoom`); peer credit constrains transmission. The
+  history is specification state, not a retained runtime byte buffer. A write
+  without room, or one that would reach 2^62, has no step: the application
+  keeps its range and the stream is unchanged. -/
   | write (live : s.send = .ready ∨ s.send = .send) (notFinished : s.sendFinal = none)
-      (range : s.sendBytes.length + span.bytes.length < bound) :
+      (range : s.sendBytes.length + span.bytes.length < bound)
+      (room : WriteRoom s span.footprint) :
       StreamStep s (.write s.id span) []
-        { s with sendBytes := s.sendBytes ++ span.bytes, writeBlockedNotified := false }
+        { s with sendBytes := s.sendBytes ++ span.bytes,
+                 writes := s.writes ++ [span.footprint], writeBlockedNotified := false }
   /-- 2.4 and 3.1: the application ends the stream; the final size is fixed. -/
   | finish (live : s.send = .ready ∨ s.send = .send) (first : s.sendFinal = none) :
       StreamStep s (.finish s.id) []
@@ -1116,9 +1174,12 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
           receiveError := error
           read := if s.receive = .dataReceived then s.high else s.read
           receive := if s.receive = .dataReceived then .dataRead else s.receive }
-  /-- 3.2, 3.3, 4.1, 4.2 and 19.10: MAX_STREAM_DATA only in Recv; any value may
-  be sent, and one that is not larger has no effect (4.1). -/
-  | advertiseStreamData (phase : s.receive = .receive) (range : maximum < bound) :
+  /-- 3.2, 3.3, 4.1, 4.2 and 19.10: MAX_STREAM_DATA only in Recv, at most the
+  receive window past `read`, so every offset the peer may send lies in
+  `[read, read + window)` (4.1, 21.7); one that is not larger has no effect
+  (4.1). -/
+  | advertiseStreamData (phase : s.receive = .receive) (range : maximum < bound)
+      (window : maximum ≤ s.read + s.receiveWindow.toNat) :
       StreamStep s (.transmit (.maxStreamData s.id maximum)) [.wire (.maxStreamData s.id maximum)]
         { s with receiveLimit := max s.receiveLimit maximum }
 
@@ -1199,8 +1260,10 @@ inductive MachineStep : Machine → Action → List Effect → Machine → Prop 
       (kind : k = (if m.server then 0 else 1) + (if dir = .uni then 2 else 0)) :
       MachineStep m (.accept dir count) []
         { m with acceptLimit := fun j => if j = k then max (m.acceptLimit k) count else m.acceptLimit j }
-  /-- 4.1, 4.2 and 19.9: any MAX_DATA value may be sent; a smaller one has no effect. -/
-  | maxData (live : m.closed = false) (range : maximum < bound) :
+  /-- 4.1, 4.2 and 19.9: MAX_DATA up to the released offsets of every stream
+  plus the connection window (4.1, 21.7); a smaller one has no effect. -/
+  | maxData (live : m.closed = false) (range : maximum < bound)
+      (window : maximum ≤ total m released + m.connectionWindow.toNat) :
       MachineStep m (.transmit (.maxData maximum)) [.wire (.maxData maximum)]
         { m with receiveMaxData := max m.receiveMaxData maximum }
   /-- 4.6 and 19.11: MAX_STREAMS for a type the peer opens; a smaller one has no effect. -/
@@ -1291,11 +1354,20 @@ def Inv (m : Machine) : Prop := Valid m ∧ Names m ∧ FlowControl m
 
 /-! ## Runs, engine duties and environment assumptions -/
 
+/-- RFC 9000 sections 4.1 and 18.2; RFC 9000 section 21.7: trusted
+configuration. This endpoint's initial stream limits fit the per-stream receive
+window, its initial_max_data fits the connection window, and the send limits are
+valid core limits. -/
+def Configured (lp : Parameters) (window connectionWindow : UInt64) (send : Limits) : Prop :=
+  lp.bidiLocal ≤ window.toNat ∧ lp.bidiRemote ≤ window.toNat ∧ lp.uni ≤ window.toNat ∧
+  lp.maxData ≤ connectionWindow.toNat ∧ send.Valid
+
 /-- RFC 9000 sections 7.4 and 18.2: a machine with usable, validated initial stream
-parameters. -/
+parameters and a configuration they fit (`Configured`). -/
 def Initial (m : Machine) : Prop :=
-  ∃ server lp pp periodMs window, lp.Valid ∧ pp.Valid ∧ 0 < periodMs ∧
-    m = init server lp pp periodMs window
+  ∃ server lp pp periodMs window connectionWindow sendLimits,
+    lp.Valid ∧ pp.Valid ∧ 0 < periodMs ∧ Configured lp window connectionWindow sendLimits ∧
+    m = init server lp pp periodMs window connectionWindow sendLimits
 
 /-- RFC 9000 sections 2.2 and 3: an infinite execution from the start of the
 connection, with its actual inputs, outputs and states. -/
@@ -1516,31 +1588,18 @@ def Readable (m : Machine) (id i : Nat) : Prop :=
     (s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived) ∧
     ¬ s.delivered i ∧ ∃ b, s.receiveBytes i = some b
 
-/-- RFC 9000 sections 2.2, 3.2 and 4.2: consumed bytes free receive storage beyond
-the advertised stream credit. Updates can start before credit is exhausted;
-they never depend on receiving STREAM_DATA_BLOCKED. -/
+/-- RFC 9000 sections 2.2, 3.2 and 4.2: read bytes free receive storage beyond
+the advertised stream credit, up to the window past `read`. Updates can start
+before credit is exhausted; they never depend on receiving
+STREAM_DATA_BLOCKED. -/
 def StreamStarved (id : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ s.receive = .receive ∧ s.stopped = false ∧
-    s.receiveLimit < min (bound - 1) (s.deliveredCount + s.receiveWindow.toNat)
+    s.receiveLimit < min (bound - 1) (s.read + s.receiveWindow.toNat)
 
-/-- RFC 9000 section 4.1: data a stream has used that the application has
-consumed or discarded (after reset or abort the whole final size). -/
-def consumed (s : Stream) : Nat :=
-  if s.stopped = true ∨ s.receive = .resetReceived ∨ s.receive = .resetRead then s.high else s.read
-
-/-- RFC 9000 sections 2.4 and 4.2: the configured window target replenishes
-receive capacity after consumption. Known final sizes cap that target. Terminated
-and aborted directions retain their high-water charge without demanding
-more bytes. This quantity is independent of BLOCKED reception. -/
-def receiveDemand (s : Stream) : Nat :=
-  if s.stopped = false ∧ (s.receive = .receive ∨ s.receive = .sizeKnown) then
-    max s.high (min (s.finalSize.getD (bound - 1)) (s.deliveredCount + s.receiveWindow.toNat))
-  else s.high
-
-/-- RFC 9000 sections 4.1 and 4.2: pending receive demand exceeds connection
-credit, including when only part of another stream has been consumed. -/
+/-- RFC 9000 sections 4.1 and 4.2: released offsets free connection receive
+storage beyond the advertised connection credit, up to the connection window. -/
 def ConnectionStarved (m : Machine) : Prop :=
-  m.closed = false ∧ m.receiveMaxData < min (bound - 1) (total m receiveDemand)
+  m.closed = false ∧ m.receiveMaxData < min (bound - 1) (total m released + m.connectionWindow.toNat)
 
 /-- RFC 9000 sections 2.4 and 4.6: the application is ready to accept more
 streams than advertised. This is independent of STREAMS_BLOCKED reception
@@ -1892,14 +1951,6 @@ is always an encoding error. -/
 theorem excessive_stream_count_rejected (tooMany : streamBound < maximum) :
     receiveFrame c m (.maxStreams dir maximum) = .error .encoding := by
   simp [receiveFrame, tooMany]
-
-/-- RFC 9000 sections 4.1 and 4.2: partial consumption can justify increasing
-credit before every buffered byte has been consumed. -/
-example (s : Stream) :
-    receiveDemand { s with
-      receive := .receive, stopped := false,
-      high := 10, read := 5, deliveredCount := 5, receiveWindow := 10, finalSize := none } = 15 := by
-  norm_num [receiveDemand, bound]
 
 /-- RFC 9000 sections 4.2 and 4.6: BLOCKED inputs grant no credit. -/
 theorem blocked_frames_inert (range : maximum < bound)
