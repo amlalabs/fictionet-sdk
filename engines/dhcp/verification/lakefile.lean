@@ -192,6 +192,9 @@ client, under the supported domain of decision 1. -/
 /-- Reboot with a saved lease, no answer, fallback, through the Interface. -/
 @[default_target] lean_lib DhcpClientWitnessReboot
 
+/-- Two acceptable offers: the Rust takes the first, one allowed successor. -/
+@[default_target] lean_lib DhcpClientWitnessTwo
+
 /-- A reply type under a request 'op': `Received::new` returns none. -/
 @[default_target] lean_lib DhcpClientMismatch
 
