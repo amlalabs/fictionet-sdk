@@ -1101,6 +1101,7 @@ dependencies = [
  "base64",
  "divan",
  "fictionet-bench-support",
+ "fictionet-simd",
  "serde_json",
  "simd-json",
 ]
