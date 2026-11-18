@@ -194,6 +194,9 @@ structure Rel (cfg : DnsEngine.Config) (st : Dns L S A C Q P X) (s : DnsEngine.S
   draws : s.draws = (st.draw.map drawView).toList
   lookupsOk : SlotsOk st.lookups
   lookups : s.lookups = (live st.lookups).map pendView
+  /-- At most `maxLookups` lookups are outstanding (the spec's `LookupRoom`;
+  `reachable_lookups`). With `ports`, a UDP send always finds a free port. -/
+  lookupCount : s.lookups.length ≤ cfg.maxLookups
   rows : ∀ p ∈ live st.lookups, RowOk cfg p
   handles : (s.lookups.map (·.request.handle)).Nodup
   credits : st.client_credits.val = DnsEngine.clientCredits s.lookups
