@@ -227,7 +227,7 @@ theorem frame_total (s : Machine) (p : Packet) (f : Frame) (live : Live s.phase)
         · have room : ¬ CryptoFull s.config.cryptoBuffer (s.crypto p.space) offset data :=
             fun h => full (.inr h)
           obtain ⟨target, insert, fits⟩ : ∃ t, Insert (s.crypto p.space) offset data t ∧
-              AtMost (CryptoHeld t) s.config.cryptoBuffer := by
+              CryptoRoom s.config.cryptoBuffer t := by
             apply Classical.byContradiction
             intro none
             exact room (fun t insert fits => none ⟨t, insert, fits⟩)

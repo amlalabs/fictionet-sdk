@@ -1,5 +1,5 @@
 import QuicTlsFit
-import QuicConnProgress
+import QuicConnBound
 
 /-!
 # Runs that receive and deliver a CRYPTO message (RFC 9001 section 4.1.3)
@@ -29,7 +29,8 @@ section Receive
 
 def rxConfig : Local :=
   { maxIdleTimeout := 10000, maxAckDelay := 25, activeIdLimit := 2,
-    protocols := [[104, 51]], largeConfidentiality := false, smallPackets := false }
+    protocols := [[104, 51]], largeConfidentiality := false, smallPackets := false,
+    cryptoBuffer := 4096 }
 
 def rxAddress : Address := ⟨[192, 0, 2, 1], 443⟩
 
@@ -139,10 +140,18 @@ theorem rx_frames (bytes : List UInt8) (short : bytes.length ≤ 1197) :
     rw [rx_generation]
     refine ⟨by omega, rfl, fun i => ?_⟩
     simp [rxServer, initial, rxCrypto]
-  have room : AtMost (CryptoHeld (rxCrypto bytes 0))
-      (applyGeneration rxServer (rxPacket bytes)).config.cryptoBuffer := by
+  have room : CryptoRoom (applyGeneration rxServer (rxPacket bytes)).config.cryptoBuffer
+      (rxCrypto bytes 0) := by
     rw [rx_generation]
-    exact fun items d m => Nat.le_trans (rx_held bytes items d m) (by simp [rxServer, initial, rxConfig]; omega)
+    refine ⟨AtMost.le (Nat.zero_le _) (AtMost.none fun i ⟨_, present, notFront⟩ => notFront
+        ⟨Nat.zero_le _, fun j _ hj => ?_⟩), fun items d m => Nat.le_trans
+        (rx_held bytes items d fun i mem => ⟨(m i mem).1, (m i mem).2.2 i (m i mem).1 (by omega)⟩)
+        (by simp [rxServer, initial, rxConfig]; omega)⟩
+    have : i < bytes.length := by
+      apply Classical.byContradiction
+      intro ge
+      exact present (by simp [rxCrypto]; omega)
+    simp [rxCrypto]; omega
   have oldLevel : (rxPacket bytes).space.rank <
       (applyGeneration rxServer (rxPacket bytes)).tlsReadLevel.rank →
       0 + bytes.length ≤ (applyGeneration rxServer (rxPacket bytes)).receiveHigh (rxPacket bytes).space := by
@@ -440,6 +449,31 @@ theorem finished_ends : ∃ j, 2 < j ∧ (finishedRun.state j).now = (finishedRu
     ¬ Live (finishedRun.state j).phase :=
   wrong_level_ends finishedRun finished_receive_level (b := finishedBody) finished_delivered
     finished_wrong_level
+
+/-- RFC 9000 section 7.5 on a reachable state: a server with the minimum
+4096-byte buffer has received 100 in-order Initial CRYPTO bytes TLS has not
+read (no read credit yet). A further CRYPTO frame of 4096 bytes after a gap
+is accepted, during the handshake, and it is no CRYPTO_BUFFER_EXCEEDED
+error. -/
+theorem crypto_counterexample_reached (p : Packet) (space : p.space = .initial)
+    (data : List UInt8) (size : data.length = 4096) :
+    (∃ out t, FrameStep (rxReceived (List.replicate 100 0)) p (.crypto 200 data) out t) ∧
+    ¬ FrameFail (rxReceived (List.replicate 100 0)) p (.crypto 200 data) .cryptoBuffer := by
+  have r0 : Reachable rxServer := .start rxConfig_valid (by simp [InitialChoice])
+  have reached := Reachable.step r0 (rx_receive (List.replicate 100 0) (by simp))
+  obtain ⟨-, -, level, crypto⟩ := rxReceived_fields (List.replicate 100 0)
+  refine crypto_counterexample (sp := .initial) reached ?_ ?_ space ?_ ?_ ?_ data size
+  · simp only [rxReceived, creditNew, observePath, recordReceive, rxFramed, rx_generation]
+    simp [rxServer, initial, rxPacket]
+  · simp only [rxReceived, creditNew, observePath, recordReceive, rxFramed, rx_generation]
+    simp [rxServer, initial, rxPacket, rxConfig]
+  · rw [crypto]; rfl
+  · intro i
+    rw [crypto]
+    simp only [rxCrypto, List.getElem?_replicate]
+  · rw [level]; simp
+
+#print axioms crypto_counterexample_reached
 
 end Receive
 
