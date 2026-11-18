@@ -44,10 +44,10 @@ namespace Runs
 the close indication leaves no further output (RFC 9113 sections 5.4.1 and 6.8). -/
 theorem client_closes_transport :
     let failed := (model.step client1 .settingsTimeout).2
-    model.poll (drainWire failed) =
+    model.poll failed =
       .octets (Http2.encode (.goaway 0 .settingsTimeout [])) ∧
-    model.poll (drainWire (drainWire failed)) = .close ∧
-    model.poll (drainWire (drainWire (drainWire failed))) = .idle := by
+    model.poll (drainWire failed) = .close ∧
+    model.poll (drainWire (drainWire failed)) = .idle := by
   decide +kernel
 
 end Runs

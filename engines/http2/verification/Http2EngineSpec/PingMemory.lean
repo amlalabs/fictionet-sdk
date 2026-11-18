@@ -1,5 +1,6 @@
 import Http2EngineSpec.Histories
 import Http2EngineSpec.SettingsMemory
+import Http2EngineSpec.SettingsPending
 
 namespace Http2Spec.Interface.PingMemory
 
@@ -615,18 +616,26 @@ theorem reachable_settings_limit {σ : Type} (engine : Engine σ)
   (reachable_pings_within engine obligations cfg state reachable).configured
 
 /-- Project the native SETTINGS theorem into configuration terms while
-    retaining timestamp and original-entry-list alignment. -/
+    retaining timestamp and original-entry-list alignment. RFC 9113 section
+    6.5.3: there is at most one timer per unacknowledged frame, and on an
+    open connection every unacknowledged frame without one is still queued
+    for the transport (`SettingsPending.reachable_timed`). -/
 theorem reachable_settings_counts {σ : Type} (engine : Engine σ)
     (obligations : Obligations engine) (cfg : Config) (state : σ)
     (reachable : engine.Reachable cfg state) :
     (engine.view state).engine.unacked.length ≤ cfg.outstandingSettingsLimit ∧
-    (engine.view state).engine.settingsSentAt.length = (engine.view state).engine.unacked.length ∧
+    (engine.view state).engine.settingsSentAt.length ≤ (engine.view state).engine.unacked.length ∧
+    ((engine.view state).engine.failure = none →
+      (engine.view state).engine.transportClosed = false →
+      (engine.view state).engine.unacked.length - (engine.view state).engine.settingsSentAt.length ≤
+        ((engine.view state).wire.filter SettingsPending.ownSettings).length) ∧
     (engine.view state).engine.unackedEntries.length = (engine.view state).engine.unacked.length ∧
     (∀ entries ∈ (engine.view state).engine.unackedEntries, 6 * entries.length ≤ MaxFrame) := by
   obtain ⟨frames, times, entries, sizes⟩ :=
     SettingsMemory.reachable_settings_counts engine obligations cfg state reachable
   rw [reachable_settings_limit engine obligations cfg state reachable] at frames
-  exact ⟨frames, times, entries, sizes⟩
+  exact ⟨frames, times, SettingsPending.reachable_timed engine obligations cfg state reachable,
+    entries, sizes⟩
 
 theorem snapshot_sum_le (limit : Nat) (snapshots : List (Nat × List Nat))
     (bound : ∀ snapshot ∈ snapshots, snapshot.2.length ≤ limit) :

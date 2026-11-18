@@ -1,6 +1,11 @@
 import Lake
 open Lake DSL
 
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
+require codecProofs from "../../../codec/verification"
+require protoHuffman from "../../../protocols/huffman/verification"
+require protoHpack from "../../../protocols/hpack/verification"
 require protoHttp2Spec from "../../../protocols/http2/verification/spec"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
@@ -11,6 +16,26 @@ package http2Spec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Http2EngineSpec
+-- The Aeneas translation of engines/http2/src.
+@[default_target] lean_lib FictionetEngineHttp2
+-- The translated engine against the spec: the relation, the table and the steps.
+@[default_target] lean_lib Http2EngineView
+@[default_target] lean_lib Http2EngineArena
+@[default_target] lean_lib Http2EngineTable
+@[default_target] lean_lib Http2EngineSweep
+@[default_target] lean_lib Http2EngineSteps
+@[default_target] lean_lib Http2EngineStarts
+@[default_target] lean_lib Http2EngineRun
+@[default_target] lean_lib Http2EngineDrains
+@[default_target] lean_lib Http2EngineFail
+-- The budget test `fits` reads the spec quantities.
+@[default_target] lean_lib Http2EngineFits
+-- Every proved input in the one two-sided shape (`StepRefines`).
+@[default_target] lean_lib Http2EngineStep
+-- The stream table's binary search (`find`).
+@[default_target] lean_lib Http2EngineFind
+-- The HPACK integer limits of the translated prefix-integer reader.
+@[default_target] lean_lib Http2EngineCodec
 @[default_target] lean_lib Http2Capacity where
   roots := #[`Http2EngineSpec.Capacity]
 @[default_target] lean_lib Http2Reading where
@@ -81,6 +106,8 @@ package http2Spec where
   roots := #[`Http2EngineSpec.HpackSenderSatisfiable]
 @[default_target] lean_lib Http2HpackEvictionEquiv where
   roots := #[`Http2EngineSpec.HpackEvictionEquiv]
+@[default_target] lean_lib Http2SettingsPending where
+  roots := #[`Http2EngineSpec.SettingsPending]
 @[default_target] lean_lib Http2PingMemory where
   roots := #[`Http2EngineSpec.PingMemory]
 @[default_target] lean_lib Http2HighWaterEngine where
