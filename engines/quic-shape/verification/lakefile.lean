@@ -3,6 +3,7 @@ open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
+require quicStreamProofs from "../../quic-streams/verification"
 
 package quicShapeProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -11,3 +12,17 @@ package quicShapeProofs where
 @[default_target] lean_lib FictionetEngineQuicShape
 
 @[default_target] lean_lib QuicShapeProofs
+@[default_target] lean_lib QuicPacketTransitions
+@[default_target] lean_lib QuicPacketRecovery
+
+@[default_target] lean_lib QuicStreamNamesFacts
+@[default_target] lean_lib QuicStreamAdmission
+@[default_target] lean_lib QuicStreamNamesWitness
+@[default_target] lean_lib QuicStreamControl
+@[default_target] lean_lib QuicStreamControlWitness
+
+@[default_target] lean_lib QuicStreamSend
+@[default_target] lean_lib QuicStreamRepair
+@[default_target] lean_lib QuicStreamWrite
+@[default_target] lean_lib QuicStreamSendWitness
+@[default_target] lean_lib QuicStreamWriteWitness

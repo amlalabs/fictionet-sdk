@@ -183,6 +183,38 @@ theorem can_send_spec (s : PacketSpace) (hr : Ring s) :
     · intro h; scalar_tac
   · step*
 
+/-- The payload range retained for recovery is exactly what the sender
+recorded. Packet overhead contributes to bytes in flight alone. -/
+theorem record_packet_spec (s : PacketSpace) (time packetBytes : U64) (stream : SentStream)
+    (hr : Ring s) (room : s.len.val < 128) (fresh : s.next.val + 1 < 2 ^ 62)
+    (flight : s.in_flight.val + packetBytes.val ≤ U64.max)
+    (finFits : stream.fin = true → s.fin_packets.val < Usize.max) :
+    s.record_packet time packetBytes stream ⦃ r =>
+      let i := (s.head.val + s.len.val) % 128
+      r.1 = s.next ∧ Ring r.2 ∧ r.2.len.val = s.len.val + 1 ∧
+      r.2.next.val = s.next.val + 1 ∧ r.2.base = s.base ∧ r.2.head = s.head ∧
+      r.2.in_flight.val = s.in_flight.val + packetBytes.val ∧
+      r.2.sent_bytes.val[i]? = some packetBytes ∧ r.2.sent_stream.val[i]? = some stream.row ∧
+      r.2.sent_offset.val[i]? = some stream.offset ∧
+      r.2.sent_stream_bytes.val[i]? = some stream.length_bytes ∧
+      r.2.sent_fin.val[i]? = some stream.fin ∧ r.2.sent_acknowledged.val[i]? = some false ⦄ := by
+  obtain ⟨h1, h2, h3, h4⟩ := hr
+  unfold PacketSpace.record_packet
+  simp only [SENT_SLOTS]
+  step as ⟨tail, sum⟩
+  step as ⟨row, modulo⟩
+  have inside : row.val < 128 := by omega
+  have finCount : (if stream.fin then s.fin_packets + 1#usize else ok s.fin_packets)
+      ⦃ n => n.val = s.fin_packets.val + if stream.fin then 1 else 0 ⦄ := by
+    split
+    · rename_i fin
+      have fits := finFits fin
+      step*
+    · simp_all [WP.spec_ok]
+  step*
+  simp_all [Ring]
+  omega
+
 /-- RFC 9000 section 12.3: recording a send takes the next packet number,
 tracks the packet in the ring, and keeps the ring's shape. -/
 theorem record_sent_spec (s : PacketSpace) (hr : Ring s) (room : s.len.val < 128)
@@ -192,12 +224,11 @@ theorem record_sent_spec (s : PacketSpace) (hr : Ring s) (room : s.len.val < 128
       r.1 = s.next ∧ Ring r.2 ∧ r.2.len.val = s.len.val + 1 ∧
       r.2.next.val = s.next.val + 1 ∧ r.2.base = s.base ∧ r.2.head = s.head ∧
       r.2.in_flight.val = s.in_flight.val + bytes.val ⦄ := by
-  obtain ⟨h1, h2, h3, h4⟩ := hr
   unfold PacketSpace.record_sent
-  simp only [SENT_SLOTS]
-  step*
-  simp_all [Ring]
-  omega
+  apply WP.spec_mono (record_packet_spec s time bytes ⟨stream, offset, 0#u64, false⟩
+    hr room fresh hb (fun h => Bool.noConfusion h))
+  rintro r ⟨number, shape, len, next, base, head, flight, _⟩
+  exact ⟨number, shape, len, next, base, head, flight⟩
 
 attribute [step] can_send_spec record_sent_spec
 
@@ -233,9 +264,9 @@ def Walked (r s : Summary) (count : Nat) : Prop :=
     r.eliciting = s.eliciting ∧ r.stream_bytes = s.stream_bytes ∧ r.lost = s.lost ∧
     r.ranges = s.ranges
 
-theorem slot_spec (s : PacketSpace) (hr : Ring s) (number : U64)
+private theorem slot_value (s : PacketSpace) (hr : Ring s) (number : U64)
     (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val) :
-    s.slot number ⦃ row => row.val < 128 ⦄ := by
+    s.slot number ⦃ row => row.val = (s.head.val + (number.val - s.base.val)) % 128 ⦄ := by
   obtain ⟨h1, h2, h3, h4⟩ := hr
   unfold PacketSpace.slot
   simp only [SENT_SLOTS]
@@ -246,6 +277,14 @@ theorem slot_spec (s : PacketSpace) (hr : Ring s) (number : U64)
     simp only [UScalar.cast_val_eq, UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> simp only [h] <;> omega
   step*
+
+theorem slot_spec (s : PacketSpace) (hr : Ring s) (number : U64)
+    (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val) :
+    s.slot number ⦃ row => row.val < 128 ⦄ := by
+  apply WP.spec_mono (slot_value s hr number lo hi)
+  intro row index
+  rw [index]
+  exact Nat.mod_lt _ (by decide)
 
 attribute [step] slot_spec
 
@@ -275,6 +314,32 @@ theorem acknowledge_spec (s : PacketSpace) (hr : Ring s) (number : U64) (summary
     simp_all [SameShape, Walked]
 
 attribute [step] acknowledge_spec
+
+/-- An ACK of a retained lost packet marks its verdict while preserving its
+STREAM range and FIN. Its bytes have already left flight accounting. -/
+theorem acknowledge_after_loss_spec (s : PacketSpace) (summary : Summary) (number : U64)
+    (ring : Ring s) (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val)
+    (lost : s.sent_outstanding.val[(s.head.val + (number.val - s.base.val)) % 128]? = some false)
+    (visitedFits : summary.visited.val < U64.max) :
+    s.acknowledge number summary ⦃ r =>
+      ∃ row : Usize, row.val = (s.head.val + (number.val - s.base.val)) % 128 ∧
+        r.1 = { s with sent_acknowledged := s.sent_acknowledged.set row true } ∧
+        r.2.acked = summary.acked ∧ r.2.visited.val = summary.visited.val + 1 ⦄ := by
+  unfold PacketSpace.acknowledge
+  step with slot_value s ring number lo hi as ⟨row, index⟩
+  have within : row.val < 128 := index ▸ Nat.mod_lt _ (by decide)
+  step as ⟨outstanding, read⟩
+  have noFlight : outstanding = false := by
+    apply Option.some.inj
+    rw [read, ← List.getElem?_eq_getElem (by simpa using within), index]
+    exact lost
+  split
+  · rename_i inFlight
+    simp [noFlight] at inFlight
+  · simp only [bind_ok]
+    step as ⟨verdict, recorded⟩
+    step as ⟨visited, incremented⟩
+    exact ⟨row, index, by rw [recorded], incremented⟩
 
 theorem mark_range_loop_spec (s : PacketSpace) (hr : Ring s) (summary : Summary)
     (number top : U64) (lo : s.base.val ≤ number.val) (hi : top.val < s.base.val + s.len.val)
@@ -671,7 +736,7 @@ theorem joins_below_spec (s : PacketSpace) (hs : RangesOk s) (at_ : Usize) (numb
 theorem remove_range_loop_spec (s : PacketSpace) (hs : RangesOk s) (i : Usize)
     (hi : i.val ≤ 32) :
     s.remove_range_loop i ⦃ r => match r with
-      | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rl, rh, rg, _⟩ =>
+      | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rl, rh, rg, _, _, _, _, _⟩ =>
         Below62 rl ∧ Below62 rh ∧ rg = s.ranges ⦄ := by
   generalize hk : 32 - i.val = d
   induction d using Nat.strong_induction_on generalizing s i with
@@ -700,7 +765,7 @@ theorem remove_range_spec (s : PacketSpace) (hs : RangesOk s) (at_ : Usize)
   have h32 := hs.1
   unfold PacketSpace.remove_range
   step with remove_range_loop_spec s hs at_ (by omega) as
-    ⟨c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, rl, rh, rg, c19, hr⟩
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rl, rh, rg, _, _, _, _, _, hr⟩
   obtain ⟨h1, h2, h3⟩ := hr
   subst h3
   step*
@@ -1330,7 +1395,9 @@ end Stand
 
 #print axioms decode_number_spec
 #print axioms packet_number_octets_spec
+#print axioms record_packet_spec
 #print axioms record_sent_spec
+#print axioms acknowledge_after_loss_spec
 #print axioms mark_range_spec
 #print axioms read_varint_spec
 #print axioms read_ranges_spec

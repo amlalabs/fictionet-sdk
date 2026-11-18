@@ -23,8 +23,12 @@
 //! - `ack-loss-32`: 32 tracked packets; one ACK frame of one range
 //!   acknowledges the last four and the other 28 are declared lost by the
 //!   packet threshold (each queues its stream data again).
+//! - `recovery-owned` and `recovery-driver`: send four 1,200-byte packets and
+//!   process their protected ACK. The owned mode keeps and settles four
+//!   backing ranges. The driver measures the packet work alone.
 
-use fictionet_core::Time;
+use fictionet_core::{Piece, Time};
+use fictionet_engine_quic_shape::stream::{control::SendLimits, send::SendBuffer};
 use fictionet_engine_quic_shape::testing::Mask;
 use fictionet_engine_quic_shape::*;
 use std::hint::black_box;
@@ -59,6 +63,7 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
         max_stream_data_local: 1 << 61,
         max_stream_data_peer: 1 << 61,
         key_limit: u64::MAX,
+        integrity_limit: u64::MAX,
     }
 }
 
@@ -225,6 +230,70 @@ fn acks(shape: &str, r: u64) {
     }
 }
 
+struct AckOwners<'a>(SendBuffer<&'a [u8]>);
+
+impl StreamRecoverySink for AckOwners<'_> {
+    fn stream_recovery(&mut self, event: StreamRecovery) {
+        if event.verdict == StreamVerdict::Acknowledged {
+            self.0.acknowledge(event.offset_bytes, event.length_bytes);
+        }
+    }
+}
+
+fn recovery(owned: bool, iterations: u64) {
+    const PAYLOAD_BYTES: usize = 1200;
+    const PACKETS: usize = 4;
+    let (mut client, _) = pair(null);
+    let row = client.streams.open_local(0).unwrap();
+    let data = [7_u8; PAYLOAD_BYTES];
+    let mut owners = AckOwners(
+        SendBuffer::new(SendLimits {
+            slots: PACKETS,
+            bytes: PAYLOAD_BYTES * PACKETS,
+            segment: PAYLOAD_BYTES,
+            backing: PAYLOAD_BYTES,
+        })
+        .unwrap(),
+    );
+    let mut outgoing = [0_u8; 1452];
+    let mut incoming = [0_u8; 64];
+    const HEADER_BYTES: usize = 13;
+    incoming[0] = 0x43;
+    incoming[1..9].fill(1);
+    for receipt in 0..iterations {
+        for _ in 0..PACKETS {
+            if owned {
+                owners.0.write(Piece::new(data.as_slice())).unwrap();
+            }
+            let Ok(written) = client.send_stream(&mut outgoing, row, &data, false, Time(1)) else {
+                panic!("send refused");
+            };
+            black_box(&outgoing[..written]);
+        }
+        incoming[9..HEADER_BYTES].copy_from_slice(&(receipt as u32).to_be_bytes());
+        let top = client.application.next - 1;
+        let end = HEADER_BYTES + ack_frame(&mut incoming[HEADER_BYTES..], top, 3, &[]) + TAG;
+        let wire = black_box(&mut incoming[..end]);
+        let result = if owned {
+            client.receive_with_recovery(wire, Time(2), &mut owners)
+        } else {
+            client.receive(wire, Time(2))
+        };
+        let Ok(received) = result else {
+            panic!("receive refused");
+        };
+        assert_eq!(received.summary.acked, PACKETS as u64);
+        black_box(received.summary);
+    }
+    eprintln!(
+        "connection_bytes={} packet_space_bytes={} send_buffer_bytes={} verdict_bytes={}",
+        size_of::<Connection<Null>>(),
+        size_of::<PacketSpace>(),
+        size_of::<SendBuffer<&[u8]>>(),
+        size_of::<StreamRecovery>()
+    );
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let workload = args[1].as_str();
@@ -246,6 +315,7 @@ fn main() {
                 _ => panic!("aead"),
             }
         }
+        "recovery" => recovery(workload == "recovery-owned", r),
         _ => acks(workload, r),
     }
 }

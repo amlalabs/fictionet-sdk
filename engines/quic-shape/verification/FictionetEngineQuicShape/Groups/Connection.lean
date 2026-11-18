@@ -8,6 +8,7 @@ public import FictionetEngineQuicShape.Groups.Role
 public import FictionetEngineQuicShape.Groups.Keys
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams
+public import FictionetEngineQuicShape.Groups.Error
 public import FictionetEngineQuicShape.Groups.PeerIds
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,14 +45,15 @@ structure Connection (A : Type _) where
   key_phase : Bool
   local_cid : Array Std.U8 20#usize
   local_cid_len : Std.Usize
-  peer_cid : Array Std.U8 20#usize
-  peer_cid_len : Std.Usize
   peer_ids : PeerIds
   streams : Streams
   timers : fictionet_core.timers.TimerTable 3#usize 3#usize
   rtt : fictionet_core.rtt.quic.Quic
   auth_failures : Std.U64
+  integrity_limit : Std.U64
+  close_error : Option Error
   max_ack_delay : Std.U64
   idle_timeout : Std.U64
+  idle_armed_by_send : Bool
 
 end fictionet_engine_quic_shape
