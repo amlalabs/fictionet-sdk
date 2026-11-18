@@ -293,9 +293,12 @@ of the 70-byte object took 109.7 ns. The raw log is
    Number span soundness and literal UTF-8 body agreement are proved.
    `StringScalarChunk.unicode_unit` and `StringScalarChunk.surrogate_pair`
    certify BMP escapes and surrogate pairs for composition with literal
-   UTF-8 and short escapes in `parse_chunked_string`. Open lexical
-   obligations include canonical nonzero number completeness and recovering
-   the source fragments from arbitrary successful translated reads.
+   UTF-8 and short escapes in `parse_chunked_string`.
+   `StringBody.source_chunks` recovers those fragments from every successful
+   translated body. `parse_string_source_tokens` proves that the independent
+   string reader consumes the same prefix and produces the same characters.
+   Open lexical obligations include completeness for canonical nonzero
+   numbers and deriving the string fragments from independent lexical reads.
 2. Prove that canonical redecoding of the recursive encoder payload succeeds
    and recovers the same semantic value for every successful input when the
    bytes fit. The recursive encoder payload and the concrete empty-array
