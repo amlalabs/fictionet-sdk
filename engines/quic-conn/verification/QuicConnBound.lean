@@ -26,8 +26,11 @@ The limits sit at the protocol's own refusal points:
   PATH_RESPONSE data each stay within their configured limits; a packet that
   would exceed one is dropped before processing (`ReceiveFull`).
 * RFC 9000 sections 8, 8.1, 9 and 9.6: the connection holds state for at most
-  `pathLimit` peer addresses (`Known`), plus the one a client probes as the
-  server's preferred address. A server counts a datagram from a new address
+  `pathLimit` peer addresses (`Known`); a client probes the server's
+  preferred address only with room for it (`Step.preferred`). An address the
+  connection no longer needs is forgotten (`Step.forgetAddress`), which makes
+  room (`forget_room`), and the anti-amplification limit holds across
+  forgetting (`reachable_amplification`). A server counts a datagram from a new address
   while it has room for one (`Step.datagramNew`, section 8.1's "MUST count");
   with no room the datagram, and a packet from a further new address, is
   dropped before processing, and ICMP reports and route failures about such
@@ -1120,6 +1123,14 @@ theorem step_known {s t : Machine} {event : Event} {out : List Effect}
     · intro a ne
       simp [AV, setAt, ne]
     · rfl
+  case forgetAddress =>
+    rename_i a live evictable
+    apply known_within
+    · intro x unknown _
+      have ne : x ≠ a := fun e => unknown (e ▸ evictable.1)
+      simp [AV, forgetAddress, setAt, ne]
+    · intro b hb
+      exact .inl (scalar_known hb)
   all_goals exact fun _ k => .inl k
 
 
@@ -1241,6 +1252,7 @@ theorem step_paths {s t : Machine} {event : Event} {out : List Effect}
   case lost =>
     rw [(lose_paths _ _).1]
     exact distinct
+  case forgetAddress => exact distinct.sublist (List.Sublist.map _ List.filter_sublist)
   all_goals exact distinct
 
 theorem step_attempted {s t : Machine} {event : Event} {out : List Effect}
@@ -1711,8 +1723,7 @@ a limit of its configuration.
 * `addresses`: the peer addresses the connection holds any state for (`Known`):
   every per-address count, flag, timer and path value, the PATH_CHALLENGE data
   sent to it, the connection IDs used with it and the datagram and cached close
-  addressed to it. At most `pathLimit`, plus the one address a client probes
-  as the server's preferred address.
+  addressed to it. At most `pathLimit`.
 * `paths`: the connection IDs that arrived from each address, one per address.
 * `peers` (`PeerBounded`): the peer's connection IDs and their retirements
   (`peerIds`, `retireQueue`, `retireInFlight`).
@@ -1727,7 +1738,7 @@ stream frames (`streamQueue`), TLS's transport parameters and the
 configuration. -/
 structure Bounded (s : Machine) : Prop where
   receive : RecvBounded s
-  addresses : AtMost (Known s) (s.config.pathLimit + if s.preferredAttempted then 1 else 0)
+  addresses : AtMost (Known s) s.config.pathLimit
   paths : (s.receivedPaths.map Prod.snd).Nodup
   peers : PeerBounded s
 /-- At most `n` after a step whose one possible new member came with room. -/
@@ -1754,51 +1765,39 @@ theorem step_bounded {s t : Machine} {event : Event} {out : List Effect}
   rw [config]
   by_cases preferred : ∃ a, event = .preferred a
   · obtain ⟨a, rfl⟩ := preferred
-    cases step
-    have once : s.preferredAttempted = false := by assumption
-    have before : AtMost (Known s) s.config.pathLimit := by
-      have := bounded.addresses
-      rw [once] at this
-      simpa using this
-    refine AtMost.le (n := s.config.pathLimit + 1) (by simp) ?_
-    refine AtMost.add_one (x := a) (fun b known => ?_) (.inr (by simpa using before))
-      (AtMost.le (by omega) before) (by omega)
+    have room : Known s a ∨ AtMost (Known s) (s.config.pathLimit - 1) := by
+      cases step
+      assumption
+    refine AtMost.extend (x := a) (fun b known => ?_) bounded.addresses positive
     rcases within b known with old | ⟨_, e, _⟩ | ⟨_, e, _⟩ | e
     · exact .inl old
     · cases e
     · cases e
-    · cases e; exact .inr rfl
-  · have same := (step_attempted step).resolve_right preferred
-    rw [same]
-    have room : 1 ≤ s.config.pathLimit + if s.preferredAttempted then 1 else 0 := by
-      split <;> omega
-    by_cases packet : ∃ p, event = .packet p
-    · obtain ⟨p, rfl⟩ := packet
-      refine AtMost.extend (x := p.source) (fun b known => ?_) bounded.addresses room
-      rcases within b known with old | ⟨p', e, source, _, fits⟩ | ⟨_, e, _⟩ | e
-      · exact .inl old
-      · cases e
-        refine .inr ⟨source, ?_⟩
-        rcases fits with k | k
-        · exact .inl (source ▸ k)
-        · exact .inr (AtMost.le (by split <;> omega) k)
-      · cases e
-      · cases e
-    by_cases datagram : ∃ bytes a, event = .datagram bytes a
-    · obtain ⟨bytes, a, rfl⟩ := datagram
-      refine AtMost.extend (x := a) (fun b known => ?_) bounded.addresses room
-      rcases within b known with old | ⟨_, e, _⟩ | ⟨_, e, _, fits⟩ | e
-      · exact .inl old
-      · cases e
-      · cases e
-        exact .inr ⟨rfl, .inr (AtMost.le (by split <;> omega) fits)⟩
-      · cases e
-    · refine AtMost.mono (fun b known => ?_) bounded.addresses
-      rcases within b known with old | ⟨p, e, _⟩ | ⟨bytes, e, _⟩ | e
-      · exact old
-      · exact absurd ⟨p, e⟩ packet
-      · exact absurd ⟨bytes, b, e⟩ datagram
-      · exact absurd ⟨b, e⟩ preferred
+    · cases e; exact .inr ⟨rfl, room⟩
+  by_cases packet : ∃ p, event = .packet p
+  · obtain ⟨p, rfl⟩ := packet
+    refine AtMost.extend (x := p.source) (fun b known => ?_) bounded.addresses positive
+    rcases within b known with old | ⟨p', e, source, _, fits⟩ | ⟨_, e, _⟩ | e
+    · exact .inl old
+    · cases e
+      exact .inr ⟨source, source ▸ fits⟩
+    · cases e
+    · cases e
+  by_cases datagram : ∃ bytes a, event = .datagram bytes a
+  · obtain ⟨bytes, a, rfl⟩ := datagram
+    refine AtMost.extend (x := a) (fun b known => ?_) bounded.addresses positive
+    rcases within b known with old | ⟨_, e, _⟩ | ⟨_, e, _, fits⟩ | e
+    · exact .inl old
+    · cases e
+    · cases e
+      exact .inr ⟨rfl, .inr fits⟩
+    · cases e
+  · refine AtMost.mono (fun b known => ?_) bounded.addresses
+    rcases within b known with old | ⟨p, e, _⟩ | ⟨bytes, e, _⟩ | e
+    · exact old
+    · exact absurd ⟨p, e⟩ packet
+    · exact absurd ⟨bytes, b, e⟩ datagram
+    · exact absurd ⟨b, e⟩ preferred
 
 /-- Spec done check 1: every reachable state keeps its peer-driven storage
 within the limits of its configuration, whatever the peer and the network send. -/
@@ -1904,6 +1903,255 @@ theorem new_connection_id_work (r : Reachable s)
 
 #print axioms reachable_peer_ids
 #print axioms new_connection_id_work
+
+/-! ## Forgetting an address (RFC 9000 sections 8, 8.1, 8.2, 9.5 and 14.2.1) -/
+
+/-- After `forgetAddress`, the connection holds no state for the address. -/
+theorem forget_unknown (h : Step s (.forgetAddress a) out t) : ¬ Known t a := by
+  cases h with
+  | forgetAddress live evictable =>
+    intro k
+    apply evictable.2.1
+    rcases k with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+    · exact .inl h
+    · exact .inr (.inl h)
+    · exact .inr (.inr (.inl h))
+    · exact .inr (.inr (.inr (.inl h)))
+    · exact .inr (.inr (.inr (.inr (.inl h))))
+    · exact .inr (.inr (.inr (.inr (.inr (.inl h)))))
+    · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl h))))))
+    all_goals simp [forgetAddress] at h
+
+/-- At most `n - 1` once a member of an `AtMost P n` set is gone. -/
+theorem AtMost.remove {P Q : α → Prop} {n : Nat} {x : α} (h : AtMost P n) (held : P x)
+    (within : ∀ b, Q b → P b ∧ b ≠ x) : AtMost Q (n - 1) := by
+  intro items distinct members
+  have outside : x ∉ items := fun mem => (within x (members x mem)).2 rfl
+  have := h (x :: items) (List.nodup_cons.mpr ⟨outside, distinct⟩) (fun b mem => by
+    rcases List.mem_cons.mp mem with e | mem
+    · exact e ▸ held
+    · exact (within b (members b mem)).1)
+  simp at this
+  omega
+
+/-- Forgetting an address makes room for another: a reachable connection then
+holds state for at most `pathLimit - 1` addresses. -/
+theorem forget_room (r : Reachable s) (h : Step s (.forgetAddress a) out t) :
+    AtMost (Known t) (t.config.pathLimit - 1) := by
+  have bounded := reachable_bounded r
+  have within := step_known h
+  have gone := forget_unknown h
+  have config := step_config h
+  rw [config]
+  cases h with
+  | forgetAddress live evictable =>
+    refine AtMost.remove bounded.addresses evictable.1 (fun b k => ⟨?_, fun e => gone (e ▸ k)⟩)
+    rcases within b k with old | new
+    · exact old
+    · simp at new
+
+/-- The amplification counts of every unvalidated address are within the
+limit (RFC 9000 section 8.1). -/
+def AmpOk (s : Machine) : Prop :=
+  ∀ a, s.validated a = false → s.sentBytes a ≤ 3 * s.receivedBytes a
+
+/-- A transition that sends nothing, receives no less and validates no less. -/
+private def AmpMono (s t : Machine) : Prop :=
+  ∀ a, t.sentBytes a ≤ s.sentBytes a ∧ s.receivedBytes a ≤ t.receivedBytes a ∧
+    (t.validated a = false → s.validated a = false)
+
+private def AmpView (s : Machine) := (s.sentBytes, s.receivedBytes, s.validated)
+
+private theorem amp_view {s t : Machine} (same : AmpView t = AmpView s) : AmpMono s t := by
+  simp only [AmpView, Prod.mk.injEq] at same
+  obtain ⟨sent, received, validated⟩ := same
+  intro a
+  rw [sent, received, validated]
+  exact ⟨Nat.le_refl _, Nat.le_refl _, id⟩
+
+private theorem amp_trans {s u t : Machine} (first : AmpMono s u) (second : AmpMono u t) :
+    AmpMono s t := by
+  intro a
+  obtain ⟨s1, r1, v1⟩ := first a
+  obtain ⟨s2, r2, v2⟩ := second a
+  exact ⟨Nat.le_trans s2 s1, Nat.le_trans r1 r2, fun v => v1 (v2 v)⟩
+
+private theorem amp_ok {s t : Machine} (h : AmpOk s) (mono : AmpMono s t) : AmpOk t := by
+  intro a v
+  obtain ⟨sent, received, validated⟩ := mono a
+  have := h a (validated v)
+  omega
+
+private theorem amp_validates {s t : Machine} {x : Address} (sent : t.sentBytes = s.sentBytes)
+    (received : t.receivedBytes = s.receivedBytes) (validated : t.validated = setAt s.validated x true) :
+    AmpMono s t := by
+  intro a
+  rw [sent, received, validated]
+  refine ⟨Nat.le_refl _, Nat.le_refl _, fun v => ?_⟩
+  simp only [setAt] at v
+  split at v
+  · cases v
+  · exact v
+
+private theorem frame_amp {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (h : FrameStep s p f out t) : AmpMono s t := by
+  cases h
+  case pathValidated => exact amp_validates rfl rfl rfl
+  all_goals exact amp_view rfl
+
+private theorem frames_amp {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}
+    (h : Frames s p frames (.ok out t)) : AmpMono s t :=
+  frames_preserve AmpMono (fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _, id⟩)
+    (fun _ _ _ ab bc => amp_trans ab bc) frame_amp h
+
+private theorem apply_generation_amp (s : Machine) (p : Packet) :
+    AmpView (applyGeneration s p) = AmpView s := by
+  unfold applyGeneration
+  split
+  · rfl
+  · split <;> rfl
+
+private theorem record_receive_amp (s : Machine) (p : Packet) (v : Bool) :
+    AmpMono s (recordReceive s p v) := by
+  cases v
+  · exact amp_view rfl
+  · exact amp_validates rfl rfl rfl
+
+private theorem credit_amp (s : Machine) (p : Packet) (t : Machine) : AmpMono t (creditNew s p t) := by
+  intro a
+  refine ⟨Nat.le_refl _, ?_, id⟩
+  show t.receivedBytes a ≤ creditBytes s p t a
+  unfold creditBytes
+  split
+  · exact Nat.le_refl _
+  · simp only [setAt]
+    split
+    · rename_i e
+      subst e
+      omega
+    · exact Nat.le_refl _
+
+private theorem amp_credit {s t : Machine} {x : Address} {k : Nat}
+    (sent : t.sentBytes = s.sentBytes) (validated : t.validated = s.validated)
+    (received : t.receivedBytes = setAt s.receivedBytes x (s.receivedBytes x + k)) :
+    AmpMono s t := by
+  intro a
+  rw [sent, validated, received]
+  refine ⟨Nat.le_refl _, ?_, id⟩
+  simp only [setAt]
+  split
+  · rename_i e
+    subst e
+    omega
+  · exact Nat.le_refl _
+
+private theorem send_frames_amp (address : Address) (s : Machine) (frames : List Frame) :
+    AmpView (frames.foldl (sendFrameState address) s) = AmpView s := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih =>
+    refine (ih _).trans ?_
+    cases f <;> rfl
+
+private theorem acknowledge_amp (s : Machine) (space : Space) (frames : List Frame) :
+    AmpView (acknowledge s space frames) = AmpView s := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih =>
+    refine (ih _).trans ?_
+    cases f <;> rfl
+
+private theorem lose_amp (s : Machine) (record : Sent) : AmpView (lose s record) = AmpView s := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih =>
+    refine (ih _).trans ?_
+    cases f <;> rfl
+
+private theorem record_send_amp (h : AmpOk s) (permit : SendPermit s header.address bytes frames) :
+    AmpOk (recordSend s space number bytes header frames) := by
+  have base := send_frames_amp header.address s frames
+  simp only [AmpView, Prod.mk.injEq] at base
+  have fields : (recordSend s space number bytes header frames).sentBytes =
+        setAt s.sentBytes header.address (s.sentBytes header.address + bytes) ∧
+      (recordSend s space number bytes header frames).receivedBytes = s.receivedBytes ∧
+      (recordSend s space number bytes header frames).validated = s.validated := by
+    simp only [recordSend]
+    split
+    all_goals exact ⟨rfl, base.2.1, base.2.2⟩
+  obtain ⟨sent, received, validated⟩ := fields
+  intro a v
+  rw [validated] at v
+  rw [sent, received]
+  simp only [setAt]
+  split
+  · rename_i e
+    subst e
+    have := permit.1 v
+    omega
+  · exact h a v
+
+/-- Every step keeps the amplification counts of unvalidated addresses within
+the limit. -/
+theorem step_amp {s t : Machine} {event : Event} {out : List Effect}
+    (step : Step s event out t) (h : AmpOk s) : AmpOk t := by
+  cases step
+  case receive =>
+    rename_i p _ target v m _ _ _ _ _ _ _ _ _ _ _ _ _ frames _ _
+    have middle := amp_trans (amp_view (apply_generation_amp s p)) (frames_amp frames)
+    refine amp_ok h (amp_trans ?_ (credit_amp s p _))
+    show AmpMono s (observePath (if s.role = .server ∧ p.space = .handshake
+      then discard (recordReceive target p v) .initial else recordReceive target p v) p m)
+    split
+    all_goals exact amp_trans (amp_trans middle (record_receive_amp target p v)) (amp_view rfl)
+  case send => exact record_send_amp h (by assumption)
+  case replayClose =>
+    rename_i bytes address _ _ _ _ amplification
+    intro a v
+    show setAt s.sentBytes address (s.sentBytes address + bytes) a ≤ 3 * s.receivedBytes a
+    simp only [setAt]
+    split
+    · rename_i e
+      subst e
+      have := amplification v
+      omega
+    · exact h a v
+  case forgetAddress =>
+    rename_i address _ _
+    intro a v
+    show setAt s.sentBytes address 0 a ≤ 3 * setAt s.receivedBytes address 0 a
+    simp only [setAt]
+    split
+    · omega
+    · exact h a (by simpa [forgetAddress, setAt, *] using v)
+  case datagram => exact amp_ok h (amp_credit rfl rfl rfl)
+  case datagramNew => exact amp_ok h (amp_credit rfl rfl rfl)
+  case completeServer => exact amp_ok h (amp_validates rfl rfl rfl)
+  case preferred => exact amp_ok h (amp_validates rfl rfl rfl)
+  case acked => exact amp_ok h (amp_view (acknowledge_amp _ _ _))
+  case lost => exact amp_ok h (amp_view (lose_amp _ _))
+  all_goals exact amp_ok h (amp_view rfl)
+
+theorem reachable_amp_ok (r : Reachable s) : AmpOk s := by
+  induction r with
+  | start => intro a _; simp [initial]
+  | step _ step ih => exact step_amp step ih
+
+/-- RFC 9000 section 8.1: "Prior to validating the client address, servers MUST
+NOT send more than three times as many bytes as the number of bytes they have
+received." In every reachable state, every address not validated has been
+sent at most three times what it sent, across forgetting: a forgotten address
+restarts both counts at zero (`forgetAddress`). -/
+theorem reachable_amplification (r : Reachable s) (a : Address) (unvalidated : s.validated a = false) :
+    s.sentBytes a ≤ 3 * s.receivedBytes a :=
+  reachable_amp_ok r a unvalidated
+
+#print axioms forget_unknown
+#print axioms forget_room
+#print axioms step_amp
+#print axioms reachable_amplification
 
 /-! ## The CRYPTO minimum (RFC 9000 section 7.5) -/
 
@@ -2035,13 +2283,12 @@ theorem crypto_counterexample (r : Reachable s) (keep : s.cryptoDiscarding = fal
 
 /-! ## A client's addresses
 
-The address bound allows one address over `pathLimit` once a client probes
-the server's preferred address (`Step.preferred`). RFC 9000 section 9.6.1:
-"Once the handshake is confirmed, the client SHOULD select one of the two
-addresses provided by the server and initiate path validation", and section
-9.6.3 has a client validate "both the original and preferred server
-address" concurrently. The RFC gives no refusal point there, so the step does
-not refuse for room. The extra address is the only way a client's address
+A client probes the server's preferred address (`Step.preferred`) when the
+address state has room for it. RFC 9000 section 9.6.1: "Once the handshake
+is confirmed, the client SHOULD select one of the two addresses provided by
+the server and initiate path validation", and section 9.6.3 has a client
+validate "both the original and preferred server address" concurrently. The
+preferred address is the only way a client's address
 state grows: a client counts no datagram from an unknown address (section
 8.1, `Step.datagramUnknown`), and it processes packets only from the server
 address it uses or the preferred one (`Routable`, section 9.6: it "SHOULD
