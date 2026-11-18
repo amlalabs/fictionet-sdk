@@ -93,14 +93,16 @@ def formUnescaped (byte : UInt8) : Bool :=
   (48 ≤ n && n ≤ 57) || (65 ≤ n && n ≤ 90) || (97 ≤ n && n ≤ 122) ||
     ([42, 45, 46, 95] : List Nat).contains n
 
-def upperHex (n : Nat) : Char := Char.ofNat (if n < 10 then 48 + n else 65 + (n - 10))
+def upperHexValue (n : Nat) : Nat := if n < 10 then 48 + n else 65 + (n - 10)
+
+def encodeFormByte (byte : UInt8) : List UInt8 :=
+  if formUnescaped byte then [byte]
+  else [37, UInt8.ofNat (upperHexValue (byte.toNat / 16)), UInt8.ofNat (upperHexValue (byte.toNat % 16))]
 
 /-- RFC 9421 §2.2.8 applies the form percent-encode set to a UTF-8 name or
     value. The referenced 2024 operation defaults to percent-encoding spaces. -/
 def encodeFormText (text : List Char) : String :=
-  String.ofList ((String.ofList text).toUTF8.toList.flatMap fun byte =>
-    if formUnescaped byte then [Char.ofNat byte.toNat]
-    else ['%', upperHex (byte.toNat / 16), upperHex (byte.toNat % 16)])
+  String.ofList (((String.ofList text).toUTF8.toList.flatMap encodeFormByte).map fun byte => Char.ofNat byte.toNat)
 
 /-- Parse the raw query octets in wire order. Empty chunks are discarded,
     and the first equals sign separates a name from its possibly empty value. -/
