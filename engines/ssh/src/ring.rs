@@ -1,15 +1,20 @@
 //! The engine's containers: storage allocated once, at setup.
 //!
-//! `Ring` is a first-in, first-out queue and `Ordered` a list kept in
-//! insertion order. Both hold their items in a `Vec<Option<T>>` made with
-//! the configured size when the engine is built. Within that size no
-//! operation allocates. The spec bounds the queues in every reachable state
-//! (`SshSpec.Memory`, `SshChannelCapacity`), and the engine is built with
-//! those bounds, so a `Ring` refuses a push only when the bound is broken.
-//! A few lists only the application can lengthen have no spec limit: a
-//! channel's requests awaiting the peer's reply (`Ring::push_growing`) and
-//! the forwardings (`Ordered`). Those grow past their setup size instead of
-//! refusing a step the spec allows.
+//! `Ring` is a first-in, first-out queue, `Slab` a list of keyed items in
+//! insertion order, and `Ordered` a list kept in insertion order. Each holds
+//! its items in a `Vec<Option<T>>` made with the configured size when the
+//! engine is built. Within that size no operation allocates. The spec bounds
+//! the queues and the channels in every reachable state (`SshSpec.Memory`,
+//! `SshChannelCapacity`), and the engine is built with those bounds, so a
+//! `Ring` or `Slab` refuses only when the bound is broken.
+//!
+//! Three lists grow only by the application's own choice, so the spec gives
+//! them no limit (trusted growth is not bounded; only the peer's is): a
+//! channel's requests awaiting the peer's reply (`Ring::push_growing`, one
+//! per want-reply request the application sends), the forwardings the
+//! application asked the peer for, and the forwardings the application
+//! accepted from the peer (`Ordered`). Those grow past their setup size
+//! instead of refusing a step the spec allows.
 
 use alloc::vec::Vec;
 
@@ -176,6 +181,120 @@ impl<T> Ring<T> {
             let _ = self.pop();
         }
         self.head = 0;
+    }
+}
+
+/// Items stored at their own key, a number below the capacity, and listed
+/// in the order they were added. Finding an item by key is one index;
+/// removing one shifts only the keys after it in `order`, never an item.
+/// Storage is allocated once and never grows.
+///
+/// The channels and the pending opens are held this way, each at its local
+/// channel number. The spec allocates the least free number among one more
+/// than the count held, and only while the count is below `channelLimit`
+/// (`SshSpec.allocate`, `channelRoom`), so every number is below the limit
+/// and names one item.
+pub struct Slab<T> {
+    /// `slots[k]` holds the item keyed `k`.
+    slots: Vec<Option<T>>,
+    /// The keys of the items held, oldest first, in `order[..len]`.
+    order: Vec<usize>,
+    len: usize,
+}
+
+impl<T> Slab<T> {
+    /// An empty slab for the keys below `capacity`.
+    pub fn new(capacity: usize) -> Self {
+        let mut order = Vec::with_capacity(capacity);
+        let mut made = 0;
+        while made < capacity {
+            order.push(0);
+            made += 1;
+        }
+        Self {
+            slots: slots(capacity),
+            order,
+            len: 0,
+        }
+    }
+
+    /// The count of items held.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// The key of the item at place `pos` in the order of adding.
+    pub fn key_at(&self, pos: usize) -> Option<usize> {
+        if pos >= self.len {
+            return None;
+        }
+        match self.order.get(pos) {
+            Some(key) => Some(*key),
+            None => None,
+        }
+    }
+
+    /// The item keyed `key`.
+    pub fn get(&self, key: usize) -> Option<&T> {
+        match self.slots.get(key) {
+            Some(Some(item)) => Some(item),
+            _ => None,
+        }
+    }
+
+    /// The item keyed `key`, to change in place.
+    pub fn get_mut(&mut self, key: usize) -> Option<&mut T> {
+        match self.slots.get_mut(key) {
+            Some(Some(item)) => Some(item),
+            _ => None,
+        }
+    }
+
+    /// Adds `item` at `key`, after the newest. Refuses, leaving the slab as
+    /// it was, when `key` is not below the capacity or already holds an
+    /// item.
+    pub fn insert(&mut self, key: usize, item: T) -> bool {
+        if self.len >= self.order.len() {
+            return false;
+        }
+        match self.slots.get(key) {
+            Some(None) => {}
+            _ => return false,
+        }
+        self.slots[key] = Some(item);
+        self.order[self.len] = key;
+        self.len += 1;
+        true
+    }
+
+    /// Takes the item keyed `key` out, keeping the order of the rest.
+    pub fn remove(&mut self, key: usize) -> Option<T> {
+        let pos = self.position(key);
+        if pos >= self.len {
+            return None;
+        }
+        let mut dest = pos;
+        while dest + 1 < self.len {
+            self.order[dest] = self.order[dest + 1];
+            dest += 1;
+        }
+        self.len -= 1;
+        match self.slots.get_mut(key) {
+            Some(slot) => slot.take(),
+            None => None,
+        }
+    }
+
+    /// The place of `key` in the order, or `len` when it is not listed.
+    fn position(&self, key: usize) -> usize {
+        let mut pos = 0;
+        while pos < self.len {
+            if self.order[pos] == key {
+                return pos;
+            }
+            pos += 1;
+        }
+        self.len
     }
 }
 

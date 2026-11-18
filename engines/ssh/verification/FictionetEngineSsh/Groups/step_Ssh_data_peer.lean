@@ -7,8 +7,8 @@ public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.ring_Ordered_get
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_ready_room
 public import FictionetEngineSsh.Groups.step_Ssh_fits
@@ -40,7 +40,7 @@ def step.Ssh.data_peer
   (pos : Std.Usize) (length : Std.Usize) :
   Result (Option Std.U32)
   := do
-  let o ← ring.Ordered.get self.channels pos
+  let o ← ring.Slab.get self.channels pos
   match o with
   | none => ok none
   | some ch =>
@@ -91,8 +91,8 @@ def step.Ssh.on_send_data
               self m
           if b1
           then
-            let (o2, get_mut_back) ← ring.Ordered.get_mut self.channels pos
-            let o3 ←
+            let (o2, get_mut_back) ← ring.Slab.get_mut self.channels pos
+            let s1 ←
               match o2 with
               | none => ok (get_mut_back none)
               | some ch =>
@@ -102,7 +102,7 @@ def step.Ssh.on_send_data
                 ok (get_mut_back (some { ch with send_window := i1 }))
             let (_, r) ← ring.Ring.push self.ready m
             ok (step.Observation.None,
-              { self with ready := r, channels := o3 })
+              { self with ready := r, channels := s1 })
           else ok (step.Observation.Refused, self)
     else ok (step.Observation.Refused, self)
 

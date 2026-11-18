@@ -129,18 +129,13 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.find_opening(id).is_some()
     }
 
-    /// The place of the first open numbered `local`.
+    /// The key of the open numbered `id`: an open is held at its own number.
     pub(crate) fn find_opening(&self, id: u32) -> Option<usize> {
-        let mut pos = 0;
-        while pos < self.openings.len() {
-            if let Some(o) = self.openings.get(pos) {
-                if o.id == id {
-                    return Some(pos);
-                }
-            }
-            pos += 1;
+        let key = id as usize;
+        match self.openings.get(key) {
+            Some(_) => Some(key),
+            None => None,
         }
-        None
     }
 
     /// RFC 4254 sections 5.1, 5.3 (`SshSpec.peerFree`).
@@ -150,9 +145,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
         let mut pos = 0;
         while pos < self.openings.len() {
-            if let Some(o) = self.openings.get(pos) {
-                if crate::engine::holds_u32(o.peer, peer) {
-                    return false;
+            if let Some(key) = self.openings.key_at(pos) {
+                if let Some(o) = self.openings.get(key) {
+                    if crate::engine::holds_u32(o.peer, peer) {
+                        return false;
+                    }
                 }
             }
             pos += 1;
@@ -160,23 +157,26 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         true
     }
 
-    /// RFC 4254 section 6.3 (`SshSpec.x11Grant`): the first session of the
-    /// given side with an unspent X11 forwarding.
+    /// RFC 4254 section 6.3 (`SshSpec.x11Grant`): the key of the first
+    /// session, in the order of opening, of the given side with an unspent
+    /// X11 forwarding.
     pub(crate) fn x11_grant(&self, local_session: bool) -> Option<usize> {
         let mut pos = 0;
         while pos < self.channels.len() {
-            if self.x11_grant_at(pos, local_session) {
-                return Some(pos);
+            if let Some(key) = self.channels.key_at(pos) {
+                if self.x11_grant_at(key, local_session) {
+                    return Some(key);
+                }
             }
             pos += 1;
         }
         None
     }
 
-    /// Whether the channel at `at` is a session of the given side, open,
-    /// with an X11 forwarding not yet spent.
-    fn x11_grant_at(&self, pos: usize, local_session: bool) -> bool {
-        let Some(ch) = self.channels.get(pos) else {
+    /// Whether the channel keyed `key` is a session of the given side,
+    /// open, with an X11 forwarding not yet spent.
+    fn x11_grant_at(&self, key: usize, local_session: bool) -> bool {
+        let Some(ch) = self.channels.get(key) else {
             return false;
         };
         let session = is_session(&ch.kind);
@@ -193,17 +193,17 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             & !spent
     }
 
-    /// Whether the channel at `at` reported its program's exit.
-    pub(crate) fn exit_reported_at(&self, pos: usize) -> bool {
-        let Some(ch) = self.channels.get(pos) else {
+    /// Whether the channel keyed `key` reported its program's exit.
+    pub(crate) fn exit_reported_at(&self, key: usize) -> bool {
+        let Some(ch) = self.channels.get(key) else {
             return false;
         };
         ch.exit_reported
     }
 
-    /// `SshSpec.requestAllowed` for the channel at `at`.
-    pub(crate) fn request_allowed_at(&self, pos: usize, r: &ChanReq<B>) -> bool {
-        let Some(ch) = self.channels.get(pos) else {
+    /// `SshSpec.requestAllowed` for the channel keyed `key`.
+    pub(crate) fn request_allowed_at(&self, key: usize, r: &ChanReq<B>) -> bool {
+        let Some(ch) = self.channels.get(key) else {
             return false;
         };
         self.request_allowed(ch, r)
@@ -268,14 +268,17 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                         id,
                         kind: kind.clone(),
                     });
-                    self.openings.push(Opening {
-                        id,
-                        peer: Some(peer),
-                        window,
-                        max_packet,
-                        kind,
-                        sent: false,
-                    });
+                    let _ = self.openings.insert(
+                        id as usize,
+                        Opening {
+                            id,
+                            peer: Some(peer),
+                            window,
+                            max_packet,
+                            kind,
+                            sent: false,
+                        },
+                    );
                 }
             }
         }
@@ -660,7 +663,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4254 sections 5.1-5.2 (`SshSpec.receiveConfirmation`).
     #[inline(never)]
     fn receive_confirmation(&mut self, id: u32, peer: u32, window: u32, max_packet: u32, data: B) {
-        let Some(pos) = self.sent_local_open(id) else {
+        let Some(key) = self.sent_local_open(id) else {
             self.disconnect(PROTOCOL_ERROR);
             return;
         };
@@ -668,34 +671,32 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             self.disconnect(PROTOCOL_ERROR);
             return;
         }
-        let Some(o) = self.openings.remove(pos) else {
+        // Numbers are unique across opens and channels, so this removes
+        // every open numbered `id` (`Admission.eraseKey`).
+        let Some(o) = self.openings.remove(key) else {
             return;
         };
-        self.drop_openings(id);
         let ch = self.new_channel(o, peer, window, max_packet);
-        self.channels.push(ch);
+        let _ = self.channels.insert(key, ch);
         let _ = self.notices.push(Notice::Opened { id });
     }
 
-    /// The place of our sent, unanswered open numbered `local`.
+    /// The key of our sent, unanswered open numbered `id`.
     fn sent_local_open(&self, id: u32) -> Option<usize> {
-        let mut pos = 0;
-        while pos < self.openings.len() {
-            if let Some(o) = self.openings.get(pos) {
-                if o.id == id && o.peer.is_none() && o.sent {
-                    return Some(pos);
-                }
-            }
-            pos += 1;
+        let key = id as usize;
+        let Some(o) = self.openings.get(key) else {
+            return None;
+        };
+        if o.peer.is_none() && o.sent {
+            Some(key)
+        } else {
+            None
         }
-        None
     }
 
-    /// Removes every open numbered `local`.
+    /// Removes the open numbered `id`, the only one: numbers are unique.
     pub(crate) fn drop_openings(&mut self, id: u32) {
-        while let Some(pos) = self.find_opening(id) {
-            let _ = self.openings.remove(pos);
-        }
+        let _ = self.openings.remove(id as usize);
     }
 
     /// RFC 4254 sections 5.1, 5.3 (`SshSpec.receiveOpenFailure`).

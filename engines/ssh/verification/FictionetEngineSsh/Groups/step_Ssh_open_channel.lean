@@ -9,9 +9,8 @@ public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.ring_Ordered_get
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.connection_Ssh_close_channel_loop
 public import FictionetEngineSsh.Groups.connection_Ssh_exit_reported_at
 public import FictionetEngineSsh.Groups.step_Observation
@@ -52,7 +51,7 @@ def step.Ssh.open_channel
   match o with
   | none => ok none
   | some pos =>
-    let o1 ← ring.Ordered.get self.channels pos
+    let o1 ← ring.Slab.get self.channels pos
     match o1 with
     | none => ok none
     | some ch => if ch.closing
@@ -123,7 +122,7 @@ def step.Ssh.on_program_exit
         match o with
         | none => ok (step.Observation.Refused, self)
         | some pos =>
-          let o1 ← ring.Ordered.get self.channels pos
+          let o1 ← ring.Slab.get self.channels pos
           match o1 with
           | none => ok (step.Observation.Refused, self)
           | some ch =>
@@ -149,8 +148,8 @@ def step.Ssh.on_program_exit
                   if b2
                   then
                     let (o2, get_mut_back) ←
-                      ring.Ordered.get_mut self.channels pos
-                    let o3 ←
+                      ring.Slab.get_mut self.channels pos
+                    let s ←
                       match o2 with
                       | none => ok (get_mut_back none)
                       | some ch1 =>
@@ -160,7 +159,7 @@ def step.Ssh.on_program_exit
                       ring.Ring.push self.ready (types.Msg.ChannelRequest
                         ch.peer false exit)
                     ok (step.Observation.None,
-                      { self with ready := r, channels := o3 })
+                      { self with ready := r, channels := s })
                   else ok (step.Observation.Refused, self)
             else ok (step.Observation.Refused, self)
       else ok (step.Observation.Refused, self)

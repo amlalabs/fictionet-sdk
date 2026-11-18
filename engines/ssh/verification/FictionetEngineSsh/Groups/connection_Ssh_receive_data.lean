@@ -9,7 +9,7 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,31 +37,31 @@ def connection.Ssh.receive_data
   (pos : Std.Usize) (code : Option Std.U32) (data : B) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let (o, get_mut_back) ← ring.Ordered.get_mut self.channels pos
+  let (o, get_mut_back) ← ring.Slab.get_mut self.channels pos
   match o with
-  | none => let o1 := get_mut_back none
-            ok { self with channels := o1 }
+  | none => let s := get_mut_back none
+            ok { self with channels := s }
   | some ch =>
     let s ← worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref data
     let length := Slice.len s
     if ch.received_eof
     then
-      let o1 := get_mut_back o
+      let s1 := get_mut_back o
       engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-        { self with channels := o1 } engine.PROTOCOL_ERROR
+        { self with channels := s1 } engine.PROTOCOL_ERROR
     else
       if ch.received_close
       then
-        let o1 := get_mut_back o
+        let s1 := get_mut_back o
         engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-          { self with channels := o1 } engine.PROTOCOL_ERROR
+          { self with channels := s1 } engine.PROTOCOL_ERROR
       else
         let i ← lift (UScalar.cast .Usize ch.own_max)
         if length > i
         then
-          let o1 := get_mut_back o
+          let s1 := get_mut_back o
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            { self with channels := o1 } engine.PROTOCOL_ERROR
+            { self with channels := s1 } engine.PROTOCOL_ERROR
         else
           let window ← lift (UScalar.cast .Usize ch.receive_window)
           let taken ← if length <= window
@@ -77,12 +77,12 @@ def connection.Ssh.receive_data
               else ok data
             let (_, r) ←
               ring.Ring.push ch.buffered ({ code, bytes } : engine.Segment B)
-            let o1 :=
+            let s1 :=
               get_mut_back (some
                 { ch with receive_window := i2, buffered := r })
-            ok { self with channels := o1 }
+            ok { self with channels := s1 }
           else
-            let o1 := get_mut_back (some { ch with receive_window := i2 })
-            ok { self with channels := o1 }
+            let s1 := get_mut_back (some { ch with receive_window := i2 })
+            ok { self with channels := s1 }
 
 end fictionet_engine_ssh

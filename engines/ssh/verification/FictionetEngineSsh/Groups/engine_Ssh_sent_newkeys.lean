@@ -9,8 +9,8 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.engine_Ssh_material_copy
 public import FictionetEngineSsh.Groups.ring_Ring_pop
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
-public import FictionetEngineSsh.Groups.engine_Ssh_live_by_peer_loop
+public import FictionetEngineSsh.Groups.ring_Slab_get
+public import FictionetEngineSsh.Groups.ring_Slab_impl_len
 public import FictionetEngineSsh.Groups.engine_Ssh_channel_at
 public import FictionetEngineSsh.Groups.engine_NO_MORE_AUTH_METHODS
 public import FictionetEngineSsh.Groups.engine_Sent
@@ -18,7 +18,7 @@ public import FictionetEngineSsh.Groups.engine_sent_of
 public import FictionetEngineSsh.Groups.engine_Ssh_session_or
 public import FictionetEngineSsh.Groups.engine_Ssh_exchange_material
 public import FictionetEngineSsh.Groups.engine_Ssh_finish_exchange
-public import FictionetEngineSsh.Groups.engine_Ssh_mark_open_sent_loop
+public import FictionetEngineSsh.Groups.engine_Ssh_mark_open_sent
 public import FictionetEngineSsh.Groups.ring_Ring_push_growing
 public import FictionetEngineSsh.Groups.engine_Ssh_sent_global
 @[expose] public section

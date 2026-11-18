@@ -10,6 +10,7 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.types_Packet
 public import FictionetEngineSsh.Groups.ring_Ordered
+public import FictionetEngineSsh.Groups.ring_Slab
 public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_Inbound
 public import FictionetEngineSsh.Groups.engine_Opening
@@ -22,10 +23,10 @@ public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.names_same
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
-public import FictionetEngineSsh.Groups.ring_Ordered_get
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
-public import FictionetEngineSsh.Groups.ring_Ordered_remove_loop
 public import FictionetEngineSsh.Groups.ring_Ordered_push
+public import FictionetEngineSsh.Groups.ring_Ordered_remove_loop
+public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
+public import FictionetEngineSsh.Groups.ring_Ordered_get
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -88,10 +89,10 @@ def connection.Ssh.drop_remote_forwards_loop
     (types.TransportOutput B Clause1_Num Clause1_Material)) × (ring.Ring
     (types.Msg B Clause1_Num)) × (ring.Ring (types.Msg B Clause1_Num)) ×
     (ring.Ring (engine.Inbound B Clause1_Num)) × (ring.Ring (types.Notice B))
-    × (ring.Ordered (engine.Channel B)) × (Option Clause1_Material) ×
-    (Option Clause1_Material) × (Option (engine.Exchange B Clause1_Num
+    × (ring.Slab (engine.Channel B)) × (Option Clause1_Material) × (Option
+    Clause1_Material) × (Option (engine.Exchange B Clause1_Num
     Clause1_Material)) × (Option B) × (Option (types.Ident B)) × (Option B)
-    × (engine.Authentication B) × (ring.Ordered (engine.Opening B)) ×
+    × (engine.Authentication B) × (ring.Slab (engine.Opening B)) ×
     (ring.Ordered (world.Forward B)) × (ring.Ordered (world.Forward B)) ×
     (ring.Ring (engine.PendingGlobal B)) × (ring.Ring (engine.PendingGlobal
     B)) × engine.Settings × W × A)
@@ -133,8 +134,8 @@ def connection.Ssh.drop_remote_forwards
   (address : B) (port : Std.U32) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let (b, b1, i, i1, o, i2, i3, i4, i5, i6, i7, r, r1, r2, r3, r4, o1, o2, o3,
-    o4, o5, o6, o7, a, o8, o9, o10, r5, r6, s, t, t1) ←
+  let (b, b1, i, i1, o, i2, i3, i4, i5, i6, i7, r, r1, r2, r3, r4, s, o1, o2,
+    o3, o4, o5, o6, a, s1, o7, o8, r5, r6, s2, t, t1) ←
     connection.Ssh.drop_remote_forwards_loop worldBytesInst worldWorldInst
       worldAccountsInst self address port 0#usize
   ok
@@ -155,20 +156,20 @@ def connection.Ssh.drop_remote_forwards
       transport_ready := r2,
       inbox := r3,
       notices := r4,
-      channels := o1,
-      send_material := o2,
-      receive_material := o3,
-      exchange := o4,
-      session_id := o5,
-      peer_identification := o6,
-      service := o7,
+      channels := s,
+      send_material := o1,
+      receive_material := o2,
+      exchange := o3,
+      session_id := o4,
+      peer_identification := o5,
+      service := o6,
       auth := a,
-      openings := o8,
-      local_forwards := o9,
-      remote_forwards := o10,
+      openings := s1,
+      local_forwards := o7,
+      remote_forwards := o8,
       global_in := r5,
       global_out := r6,
-      settings := s,
+      settings := s2,
       world := t,
       accounts := t1
     }

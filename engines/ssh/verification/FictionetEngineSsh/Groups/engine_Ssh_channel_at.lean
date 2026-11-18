@@ -7,7 +7,7 @@ public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_PendingRequest
 public import FictionetEngineSsh.Groups.engine_Settings
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.connection_Ssh_x11_grant_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,18 +33,17 @@ def engine.Ssh.channel_at
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (pos : Option Std.Usize) :
+  (key : Option Std.Usize) :
   Result ((Option (engine.Channel B)) × (Option (engine.Channel B) →
     engine.Ssh B W A Clause1_Num Clause1_Material))
   := do
-  match pos with
+  match key with
   | none => let back := fun o => self
             ok (none, back)
-  | some pos1 =>
-    let (o, get_mut_back) ← ring.Ordered.get_mut self.channels pos1
-    let back :=
-      fun o1 => let o2 := get_mut_back o1
-                { self with channels := o2 }
+  | some key1 =>
+    let (o, get_mut_back) ← ring.Slab.get_mut self.channels key1
+    let back := fun o1 => let s := get_mut_back o1
+                          { self with channels := s }
     ok (o, back)
 
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::spend_x11]:

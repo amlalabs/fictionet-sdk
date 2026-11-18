@@ -17,6 +17,7 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.types_Packet
 public import FictionetEngineSsh.Groups.ring_Ordered
+public import FictionetEngineSsh.Groups.ring_Slab
 public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_Inbound
 public import FictionetEngineSsh.Groups.engine_Opening
@@ -75,11 +76,10 @@ public import FictionetEngineSsh.Groups.types_number_DISCONNECT
 public import FictionetEngineSsh.Groups.engine_Ssh_active_is_none
 public import FictionetEngineSsh.Groups.names_SSH_CONNECTION
 public import FictionetEngineSsh.Groups.engine_Ssh_active_service
-public import FictionetEngineSsh.Groups.ring_Ordered_get
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
+public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.types_GlobalReq_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.ring_Ring_impl_len
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.types_ChanReq_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.types_dimension
 public import FictionetEngineSsh.Groups.connection_is_program
@@ -91,13 +91,18 @@ public import FictionetEngineSsh.Groups.connection_owed_to
 public import FictionetEngineSsh.Groups.connection_Ssh_receive_data
 public import FictionetEngineSsh.Groups.connection_is_notice
 public import FictionetEngineSsh.Groups.connection_WINDOW_LIMIT
-public import FictionetEngineSsh.Groups.ring_Ordered_remove_loop
-public import FictionetEngineSsh.Groups.connection_Ssh_find_opening_loop
-public import FictionetEngineSsh.Groups.connection_Ssh_sent_local_open_loop
-public import FictionetEngineSsh.Groups.ring_Ordered_push
+public import FictionetEngineSsh.Groups.ring_Slab_position_loop
+public import FictionetEngineSsh.Groups.ring_Slab_remove_loop
+public import FictionetEngineSsh.Groups.connection_Ssh_sent_local_open
+public import FictionetEngineSsh.Groups.ring_Slab_insert
 public import FictionetEngineSsh.Groups.ring_slots_loop
-public import FictionetEngineSsh.Groups.engine_Ssh_live_by_peer_loop
+public import FictionetEngineSsh.Groups.ring_Slab_key_at
+public import FictionetEngineSsh.Groups.ring_Slab_impl_len
 public import FictionetEngineSsh.Groups.engine_holds_u32
+public import FictionetEngineSsh.Groups.ring_Ordered_push
+public import FictionetEngineSsh.Groups.ring_Ordered_remove_loop
+public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
+public import FictionetEngineSsh.Groups.ring_Ordered_get
 public import FictionetEngineSsh.Groups.connection_same_forward
 public import FictionetEngineSsh.Groups.types_ChanType_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.connection_Ssh_open_failure
@@ -105,7 +110,7 @@ public import FictionetEngineSsh.Groups.connection_Ssh_remote_port_loop
 public import FictionetEngineSsh.Groups.connection_Ssh_x11_grant_at
 public import FictionetEngineSsh.Groups.engine_Ssh_channel_at
 public import FictionetEngineSsh.Groups.connection_Ssh_channel_room
-public import FictionetEngineSsh.Groups.connection_Ssh_number_used
+public import FictionetEngineSsh.Groups.connection_Ssh_find_opening
 public import FictionetEngineSsh.Groups.connection_RESOURCE_SHORTAGE
 public import FictionetEngineSsh.Groups.connection_UNKNOWN_CHANNEL_TYPE
 public import FictionetEngineSsh.Groups.connection_ADMINISTRATIVELY_PROHIBITED
@@ -140,6 +145,7 @@ public import FictionetEngineSsh.Groups.engine_chosen
 public import FictionetEngineSsh.Groups.engine_first_is
 public import FictionetEngineSsh.Groups.names_is_group1
 public import FictionetEngineSsh.Groups.ring_Ordered_new
+public import FictionetEngineSsh.Groups.ring_Slab_new_loop
 public import FictionetEngineSsh.Groups.engine_Ssh_fresh_offer
 public import FictionetEngineSsh.Groups.types_KexInit_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.engine_Ssh_rekey_due
@@ -149,7 +155,7 @@ public import FictionetEngineSsh.Groups.engine_Ssh_accept_kexinit
 public import FictionetEngineSsh.Groups.engine_Ssh_session_or
 public import FictionetEngineSsh.Groups.engine_Ssh_exchange_material
 public import FictionetEngineSsh.Groups.engine_Ssh_finish_exchange
-public import FictionetEngineSsh.Groups.engine_Ssh_mark_open_sent_loop
+public import FictionetEngineSsh.Groups.engine_Ssh_mark_open_sent
 public import FictionetEngineSsh.Groups.ring_Ring_push_growing
 public import FictionetEngineSsh.Groups.engine_Ssh_sent_global
 public import FictionetEngineSsh.Groups.engine_Ssh_sent_newkeys
@@ -164,6 +170,7 @@ public import FictionetEngineSsh.Groups.ring_Ring_is_empty
 public import FictionetEngineSsh.Groups.ring_Ring_front_mut
 public import FictionetEngineSsh.Groups.ring_Ring_push_front
 public import FictionetEngineSsh.Groups.ring_Ring_get
+public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
 public import FictionetEngineSsh.Groups.step_Input
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_reason_sendable
@@ -179,7 +186,7 @@ public import FictionetEngineSsh.Groups.step_Ssh_ready_batch_room
 public import FictionetEngineSsh.Groups.step_Ssh_transport_room
 public import FictionetEngineSsh.Groups.step_Ssh_fits
 public import FictionetEngineSsh.Groups.step_Ssh_on_disconnect
-public import FictionetEngineSsh.Groups.step_Ssh_on_retire_loop
+public import FictionetEngineSsh.Groups.step_Ssh_on_retire
 public import FictionetEngineSsh.Groups.step_Ssh_open_channel
 public import FictionetEngineSsh.Groups.step_Ssh_on_deliver_eof
 public import FictionetEngineSsh.Groups.step_Ssh_on_read
@@ -192,7 +199,7 @@ public import FictionetEngineSsh.Groups.step_Ssh_pending_global_replies_loop0
 public import FictionetEngineSsh.Groups.step_Ssh_outgoing_open_allowed_loop
 public import FictionetEngineSsh.Groups.step_Ssh_on_answer_request
 public import FictionetEngineSsh.Groups.step_Ssh_on_answer_global
-public import FictionetEngineSsh.Groups.step_Ssh_remote_open_loop
+public import FictionetEngineSsh.Groups.step_Ssh_remote_open
 public import FictionetEngineSsh.Groups.step_Ssh_on_send_generic
 public import FictionetEngineSsh.Groups.step_Ssh_success_waiting_loop
 public import FictionetEngineSsh.Groups.step_Ssh_on_tick

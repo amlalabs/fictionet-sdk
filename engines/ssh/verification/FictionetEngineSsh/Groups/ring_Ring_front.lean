@@ -11,8 +11,8 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
-public import FictionetEngineSsh.Groups.ring_Ordered_get
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.types_ChanReq_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.connection_is_program
 @[expose] public section
@@ -59,7 +59,7 @@ def connection.Ssh.receive_request_reply
   (pos : Std.Usize) (accepted : Bool) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let o ← ring.Ordered.get self.channels pos
+  let o ← ring.Slab.get self.channels pos
   match o with
   | none => ok self
   | some ch =>
@@ -81,23 +81,23 @@ def connection.Ssh.receive_request_reply
       engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
         self engine.PROTOCOL_ERROR
     else
-      let (o2, get_mut_back) ← ring.Ordered.get_mut self.channels pos
-      let (o3, taken) ←
+      let (o2, get_mut_back) ← ring.Slab.get_mut self.channels pos
+      let (s, taken) ←
         match o2 with
-        | none => let o4 := get_mut_back none
-                  ok (o4, none)
+        | none => let s1 := get_mut_back none
+                  ok (s1, none)
         | some ch1 =>
           do
-          let (o4, r) ← ring.Ring.pop ch1.requests_out
-          match o4 with
+          let (o3, r) ← ring.Ring.pop ch1.requests_out
+          match o3 with
           | none =>
-            let o5 := get_mut_back (some { ch1 with requests_out := r })
-            ok (o5, none)
+            let s1 := get_mut_back (some { ch1 with requests_out := r })
+            ok (s1, none)
           | some q =>
-            let o5 := get_mut_back (some { ch1 with requests_out := r })
-            ok (o5, some (ch1.id, q.request))
+            let s1 := get_mut_back (some { ch1 with requests_out := r })
+            ok (s1, some (ch1.id, q.request))
       match taken with
-      | none => ok { self with channels := o3 }
+      | none => ok { self with channels := s }
       | some p =>
         let (id, request) := p
         let cr ←
@@ -109,7 +109,7 @@ def connection.Ssh.receive_request_reply
         if accepted
         then
           connection.Ssh.apply_request worldBytesInst worldWorldInst
-            worldAccountsInst { self with notices := r, channels := o3 } pos
+            worldAccountsInst { self with notices := r, channels := s } pos
             request
         else
           let x11 ←
@@ -128,14 +128,14 @@ def connection.Ssh.receive_request_reply
             | types.ChanReq.Other _ _ => ok false
           if x11
           then
-            let (o4, get_mut_back1) ← ring.Ordered.get_mut o3 pos
-            match o4 with
+            let (o3, get_mut_back1) ← ring.Slab.get_mut s pos
+            match o3 with
             | none =>
-              let o5 := get_mut_back1 none
-              ok { self with notices := r, channels := o5 }
+              let s1 := get_mut_back1 none
+              ok { self with notices := r, channels := s1 }
             | some ch1 =>
-              let o5 := get_mut_back1 (some { ch1 with x11 := none })
-              ok { self with notices := r, channels := o5 }
-          else ok { self with notices := r, channels := o3 }
+              let s1 := get_mut_back1 (some { ch1 with x11 := none })
+              ok { self with notices := r, channels := s1 }
+          else ok { self with notices := r, channels := s }
 
 end fictionet_engine_ssh

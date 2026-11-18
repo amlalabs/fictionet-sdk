@@ -7,6 +7,7 @@ public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.types_Packet
 public import FictionetEngineSsh.Groups.ring_Ordered
+public import FictionetEngineSsh.Groups.ring_Slab
 public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_Inbound
 public import FictionetEngineSsh.Groups.engine_Opening
@@ -70,7 +71,7 @@ structure engine.Ssh (B : Type _) (W : Type _) (A : Type _) (Clause0_Num :
   transport_ready : ring.Ring (types.Msg B Clause0_Num)
   inbox : ring.Ring (engine.Inbound B Clause0_Num)
   notices : ring.Ring (types.Notice B)
-  channels : ring.Ordered (engine.Channel B)
+  channels : ring.Slab (engine.Channel B)
   send_material : Option Clause0_Material
   receive_material : Option Clause0_Material
   exchange : Option (engine.Exchange B Clause0_Num Clause0_Material)
@@ -78,7 +79,7 @@ structure engine.Ssh (B : Type _) (W : Type _) (A : Type _) (Clause0_Num :
   peer_identification : Option (types.Ident B)
   service : Option B
   auth : engine.Authentication B
-  openings : ring.Ordered (engine.Opening B)
+  openings : ring.Slab (engine.Opening B)
   local_forwards : ring.Ordered (world.Forward B)
   remote_forwards : ring.Ordered (world.Forward B)
   global_in : ring.Ring (engine.PendingGlobal B)

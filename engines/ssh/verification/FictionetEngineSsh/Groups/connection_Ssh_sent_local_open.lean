@@ -9,9 +9,8 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
-public import FictionetEngineSsh.Groups.ring_Ordered_get
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
-public import FictionetEngineSsh.Groups.connection_Ssh_find_opening_loop
+public import FictionetEngineSsh.Groups.ring_Slab_get
+public import FictionetEngineSsh.Groups.ring_Slab_remove_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,47 +28,8 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ssh
-/-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::sent_local_open]: loop 0:
-    Source: 'engines/ssh/src/connection.rs' -/
-@[rust_loop]
-def connection.Ssh.sent_local_open_loop
-  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
-  {Clause1_Material : Type _}
-  (self : engine.Ssh B W A Clause1_Num Clause1_Material) (id : Std.U32)
-  (pos : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  let i ← ring.Ordered.impl.len self.openings
-  if pos < i
-  then
-    let o ← ring.Ordered.get self.openings pos
-    match o with
-    | none =>
-      let pos1 ← pos + 1#usize
-      connection.Ssh.sent_local_open_loop self id pos1
-    | some o1 =>
-      if o1.id = id
-      then
-        let b := core.option.Option.is_none o1.peer
-        if b
-        then
-          if o1.sent
-          then ok (some pos)
-          else
-            let pos1 ← pos + 1#usize
-            connection.Ssh.sent_local_open_loop self id pos1
-        else
-          let pos1 ← pos + 1#usize
-          connection.Ssh.sent_local_open_loop self id pos1
-      else
-        let pos1 ← pos + 1#usize
-        connection.Ssh.sent_local_open_loop self id pos1
-  else ok none
-partial_fixpoint
-
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::sent_local_open]:
     Source: 'engines/ssh/src/connection.rs' -/
-@[reducible]
 def connection.Ssh.sent_local_open
   {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
@@ -78,7 +38,17 @@ def connection.Ssh.sent_local_open
   (id : Std.U32) :
   Result (Option Std.Usize)
   := do
-  connection.Ssh.sent_local_open_loop self id 0#usize
+  let key ← lift (UScalar.cast .Usize id)
+  let o ← ring.Slab.get self.openings key
+  match o with
+  | none => ok none
+  | some o1 =>
+    let b := core.option.Option.is_none o1.peer
+    if b
+    then if o1.sent
+         then ok (some key)
+         else ok none
+    else ok none
 
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::receive_open_failure]:
     Source: 'engines/ssh/src/connection.rs' -/

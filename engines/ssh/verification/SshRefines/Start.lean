@@ -54,6 +54,58 @@ theorem ordered_new_spec (T : Type) (count : Usize) :
   rw [hvv] at hk ⊢
   simp [show k < count.val by simpa using hk]
 
+theorem slab_new_loop_spec (count : Usize) :
+    ∀ (n : Nat) (order : alloc.vec.Vec Usize) (made : Usize),
+      order.val = List.replicate made.val 0#usize → made.val ≤ count.val →
+      count.val - made.val = n →
+      ∃ v, ring.Slab.new_loop count order made = ok v ∧
+        v.val = List.replicate count.val 0#usize := by
+  intro n
+  induction n with
+  | zero =>
+    intro order made ho hle hn
+    have heq : made.val = count.val := by omega
+    refine ⟨order, ?_, by rw [ho, heq]⟩
+    rw [ring.Slab.new_loop]
+    have : ¬ made < count := by scalar_tac
+    simp [this]
+  | succ n ih =>
+    intro order made ho hle hn
+    have hlt : made < count := by scalar_tac
+    have hlen : order.val.length < Usize.max := by
+      rw [ho, List.length_replicate]; scalar_tac
+    obtain ⟨v1, hv1, hv1v⟩ := ok_of_spec (alloc.vec.Vec.push_spec order 0#usize hlen)
+    obtain ⟨m1, hm1, hm1v⟩ := ok_of_spec (Usize.add_spec (x := made) (y := 1#usize) (by scalar_tac))
+    have one : (1#usize).val = 1 := rfl
+    rw [one] at hm1v
+    obtain ⟨v, hv, hvv⟩ := ih v1 m1 (by rw [hv1v, ho, hm1v, List.replicate_succ']) (by omega)
+      (by omega)
+    refine ⟨v, ?_, hvv⟩
+    rw [ring.Slab.new_loop]
+    simp only [hlt, ↓reduceIte, hv1, hm1, bind_ok]
+    exact hv
+
+theorem slab_new_spec (T : Type) (count : Usize) :
+    ∃ o, ring.Slab.new T count = ok o ∧ SlabHolds o [] [] ∧
+      o.slots.val.length = count.val := by
+  obtain ⟨order, ho, hov⟩ := slab_new_loop_spec count count.val (alloc.vec.Vec.with_capacity Usize count) 0#usize
+    (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new]) (by scalar_tac) (by scalar_tac)
+  obtain ⟨v, hv, hvv⟩ := slots_spec (T := T) count
+  refine ⟨{ slots := v, order := order, len := 0#usize }, by simp [ring.Slab.new, ho, hv], ?_,
+    by simp [hvv]⟩
+  refine ⟨rfl, rfl, by simp, by simp [hov, hvv], List.nodup_nil, fun k hk => by simp at hk,
+    fun key hk _ => ?_⟩
+  simp only at hk ⊢
+  rw [hvv] at hk ⊢
+  simp [show key < count.val by simpa using hk]
+
+/-- An empty slab holds nothing at any key. -/
+theorem slab_empty {T : Type} {o : ring.Slab T} (h : SlabHolds o [] []) (key : Nat) (x : T)
+    (at_key : o.slots.val[key]? = some (some x)) : False := by
+  have hlt : key < o.slots.val.length := (List.getElem?_eq_some_iff.mp at_key).1
+  rw [h.2.2.2.2.2.2 key hlt (by simp)] at at_key
+  cases at_key
+
 theorem ordWf_of_holds {T : Type} {o : ring.Ordered T} {xs : List T} (h : OrdHolds o xs) :
     OrdWf o := by
   unfold OrdWf
@@ -128,8 +180,8 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
   obtain ⟨r3, hr3, held3⟩ := new_spec (engine.Inbound B N) st.inbox_limit
   obtain ⟨r4, hr4, held4⟩ := new_spec (types.Notice B)
     (core.num.Usize.saturating_add st.notice_limit 2#usize)
-  obtain ⟨o, ho, oheld⟩ := ordered_new_spec (engine.Channel B) st.channel_limit
-  obtain ⟨o1, ho1, o1held⟩ := ordered_new_spec (engine.Opening B) st.channel_limit
+  obtain ⟨o, ho, oheld, oslots⟩ := slab_new_spec (engine.Channel B) st.channel_limit
+  obtain ⟨o1, ho1, o1held, o1slots⟩ := slab_new_spec (engine.Opening B) st.channel_limit
   obtain ⟨o2, ho2, o2held⟩ := ordered_new_spec (world.Forward B) 0#usize
   obtain ⟨r5, hr5, held5⟩ := new_spec (engine.PendingGlobal B) st.global_limit
   obtain ⟨t, ht, htv⟩ := laws.empty
@@ -153,11 +205,14 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
     { output := ringWf_of_holds held.1, ready := ringWf_of_holds held1.1,
       transportReady := ringWf_of_holds held2.1, inbox := ringWf_of_holds held3.1,
       notices := ringWf_of_holds held4.1, globalIn := ringWf_of_holds held5.1,
-      globalOut := ringWf_of_holds held5.1, channels := ordWf_of_holds oheld,
-      openings := ordWf_of_holds o1held, localForwards := ordWf_of_holds o2held,
+      globalOut := ringWf_of_holds held5.1, channels := slabWf_of_holds oheld,
+      openings := slabWf_of_holds o1held, channelSlots := oslots, openingSlots := o1slots,
+      channelKeys := fun key _ h => (slab_empty oheld key _ h).elim,
+      openingKeys := fun key _ h => (slab_empty o1held key _ h).elim,
+      localForwards := ordWf_of_holds o2held,
       remoteForwards := ordWf_of_holds o2held,
       channelRings := fun ch hch => by
-        simp [s, orderedList_of_holds oheld] at hch
+        simp [s, slabList_of_holds oheld] at hch
       caps := by
         have sat : ∀ (x y : Usize), x.val + y.val ≤ Usize.max →
             (core.num.Usize.saturating_add x y).val = x.val + y.val := by
@@ -169,14 +224,14 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
         · rw [held4.2]; exact sat _ _ (by have := limits.notices; simp; omega)
         · rw [held2.2]; exact sat _ _ (by have := limits.transport; simp; omega) }
   refine ⟨wf, ag, limits, Relation.ReflTransGen.refl, ?_⟩
-  have rin : requestsIn m (orderedList s.channels) = fun _ => [] := by
-    funext id; simp [requestsIn, s, orderedList_of_holds oheld]
-  have rout : requestsOut m (orderedList s.channels) = fun _ => [] := by
-    funext id; simp [requestsOut, s, orderedList_of_holds oheld]
+  have rin : requestsIn m (slabList s.channels) = fun _ => [] := by
+    funext id; simp [requestsIn, s, slabList_of_holds oheld]
+  have rout : requestsOut m (slabList s.channels) = fun _ => [] := by
+    funext id; simp [requestsOut, s, slabList_of_holds oheld]
   simp only [view, rin, rout]
   simp [s, au, SshSpec.initial, ringList_of_holds held.1, ringList_of_holds held1.1,
     ringList_of_holds held2.1, ringList_of_holds held3.1, ringList_of_holds held4.1,
-    ringList_of_holds held5.1, orderedList_of_holds oheld, orderedList_of_holds o1held,
+    ringList_of_holds held5.1, slabList_of_holds oheld, slabList_of_holds o1held,
     orderedList_of_holds o2held, authentication, htv, accounts, u32]
 
 /-- Under a valid configuration the constructor always builds. -/

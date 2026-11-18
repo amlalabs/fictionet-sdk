@@ -8,8 +8,8 @@ public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.ring_Ring_front
 public import FictionetEngineSsh.Groups.ring_Ring_front_mut
 public import FictionetEngineSsh.Groups.step_Observation
@@ -52,30 +52,30 @@ def step.Ssh.on_read
     match o with
     | none => ok (step.Observation.Refused, self)
     | some pos =>
-      let (o1, get_mut_back) ← ring.Ordered.get_mut self.channels pos
+      let (o1, get_mut_back) ← ring.Slab.get_mut self.channels pos
       match o1 with
       | none =>
-        let o2 := get_mut_back none
-        ok (step.Observation.Refused, { self with channels := o2 })
+        let s := get_mut_back none
+        ok (step.Observation.Refused, { self with channels := s })
       | some ch =>
         let o2 ← ring.Ring.front ch.buffered
         match o2 with
         | none =>
-          let o3 := get_mut_back o1
-          ok (step.Observation.Refused, { self with channels := o3 })
+          let s := get_mut_back o1
+          ok (step.Observation.Refused, { self with channels := s })
         | some segment =>
           let s ←
             worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref segment.bytes
           let length := Slice.len s
           if n = 0#usize
           then
-            let o3 := get_mut_back o1
-            ok (step.Observation.Refused, { self with channels := o3 })
+            let s1 := get_mut_back o1
+            ok (step.Observation.Refused, { self with channels := s1 })
           else
             if n > length
             then
-              let o3 := get_mut_back o1
-              ok (step.Observation.Refused, { self with channels := o3 })
+              let s1 := get_mut_back o1
+              ok (step.Observation.Refused, { self with channels := s1 })
             else
               let (taken, r) ←
                 if n = length
@@ -102,15 +102,15 @@ def step.Ssh.on_read
                     ok (some (segment1.code, first), r1)
               match taken with
               | none =>
-                let o3 := get_mut_back (some { ch with buffered := r })
-                ok (step.Observation.Refused, { self with channels := o3 })
+                let s1 := get_mut_back (some { ch with buffered := r })
+                ok (step.Observation.Refused, { self with channels := s1 })
               | some p =>
                 let (code, bytes) := p
                 let (_, r1) ←
                   ring.Ring.push self.notices (types.Notice.Data id code bytes)
-                let o3 := get_mut_back (some { ch with buffered := r })
+                let s1 := get_mut_back (some { ch with buffered := r })
                 ok (step.Observation.None,
-                  { self with notices := r1, channels := o3 })
+                  { self with notices := r1, channels := s1 })
   else ok (step.Observation.Refused, self)
 
 end fictionet_engine_ssh

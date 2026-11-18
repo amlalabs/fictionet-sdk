@@ -9,6 +9,7 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.types_Packet
 public import FictionetEngineSsh.Groups.ring_Ordered
+public import FictionetEngineSsh.Groups.ring_Slab
 public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_Inbound
 public import FictionetEngineSsh.Groups.engine_Opening
@@ -17,8 +18,8 @@ public import FictionetEngineSsh.Groups.engine_PendingGlobal
 public import FictionetEngineSsh.Groups.engine_Authentication
 public import FictionetEngineSsh.Groups.engine_Exchange
 public import FictionetEngineSsh.Groups.engine_Settings
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
-public import FictionetEngineSsh.Groups.connection_Ssh_find_opening_loop
+public import FictionetEngineSsh.Groups.ring_Slab_get
+public import FictionetEngineSsh.Groups.ring_Slab_impl_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,6 +37,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ssh
+/-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::find_opening]:
+    Source: 'engines/ssh/src/connection.rs' -/
+def connection.Ssh.find_opening
+  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
+  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
+  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
+  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
+  (id : Std.U32) :
+  Result (Option Std.Usize)
+  := do
+  let key ← lift (UScalar.cast .Usize id)
+  let o ← ring.Slab.get self.openings key
+  match o with
+  | none => ok none
+  | some _ => ok (some key)
+
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::number_used]:
     Source: 'engines/ssh/src/connection.rs' -/
 def connection.Ssh.number_used
@@ -72,14 +89,14 @@ def connection.Ssh.allocate_loop
   (r1 : ring.Ring (types.Msg B Clause1_Num))
   (r2 : ring.Ring (types.Msg B Clause1_Num))
   (r3 : ring.Ring (engine.Inbound B Clause1_Num))
-  (r4 : ring.Ring (types.Notice B)) (o1 : ring.Ordered (engine.Channel B))
-  (o2 : Option Clause1_Material) (o3 : Option Clause1_Material)
-  (o4 : Option (engine.Exchange B Clause1_Num Clause1_Material))
-  (o5 : Option B) (o6 : Option (types.Ident B)) (o7 : Option B)
-  (a : engine.Authentication B) (o8 : ring.Ordered (engine.Opening B))
-  (o9 : ring.Ordered (world.Forward B)) (o10 : ring.Ordered (world.Forward B))
+  (r4 : ring.Ring (types.Notice B)) (s : ring.Slab (engine.Channel B))
+  (o1 : Option Clause1_Material) (o2 : Option Clause1_Material)
+  (o3 : Option (engine.Exchange B Clause1_Num Clause1_Material))
+  (o4 : Option B) (o5 : Option (types.Ident B)) (o6 : Option B)
+  (a : engine.Authentication B) (s1 : ring.Slab (engine.Opening B))
+  (o7 : ring.Ordered (world.Forward B)) (o8 : ring.Ordered (world.Forward B))
   (r5 : ring.Ring (engine.PendingGlobal B))
-  (r6 : ring.Ring (engine.PendingGlobal B)) (s : engine.Settings) (t : W)
+  (r6 : ring.Ring (engine.PendingGlobal B)) (s2 : engine.Settings) (t : W)
   (t1 : A) (count : Std.U64) (n : Std.U64) :
   Result (Option Std.U32)
   := do
@@ -109,20 +126,20 @@ def connection.Ssh.allocate_loop
             transport_ready := r2,
             inbox := r3,
             notices := r4,
-            channels := o1,
-            send_material := o2,
-            receive_material := o3,
-            exchange := o4,
-            session_id := o5,
-            peer_identification := o6,
-            service := o7,
+            channels := s,
+            send_material := o1,
+            receive_material := o2,
+            exchange := o3,
+            session_id := o4,
+            peer_identification := o5,
+            service := o6,
             auth := a,
-            openings := o8,
-            local_forwards := o9,
-            remote_forwards := o10,
+            openings := s1,
+            local_forwards := o7,
+            remote_forwards := o8,
             global_in := r5,
             global_out := r6,
-            settings := s,
+            settings := s2,
             world := t,
             accounts := t1
           } id
@@ -130,14 +147,14 @@ def connection.Ssh.allocate_loop
       then
         let n1 ← n + 1#u64
         connection.Ssh.allocate_loop worldBytesInst worldWorldInst
-          worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 r r1 r2 r3 r4 o1 o2
-          o3 o4 o5 o6 o7 a o8 o9 o10 r5 r6 s t t1 count n1
+          worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 r r1 r2 r3 r4 s o1 o2
+          o3 o4 o5 o6 a s1 o7 o8 r5 r6 s2 t t1 count n1
       else ok (some id)
     else
       let n1 ← n + 1#u64
       connection.Ssh.allocate_loop worldBytesInst worldWorldInst
-        worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 r r1 r2 r3 r4 o1 o2 o3
-        o4 o5 o6 o7 a o8 o9 o10 r5 r6 s t t1 count n1
+        worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 r r1 r2 r3 r4 s o1 o2
+        o3 o4 o5 o6 a s1 o7 o8 r5 r6 s2 t t1 count n1
   else ok none
 partial_fixpoint
 
@@ -150,9 +167,9 @@ def connection.Ssh.allocate
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material) :
   Result (Option Std.U32)
   := do
-  let i ← ring.Ordered.impl.len self.channels
+  let i ← ring.Slab.impl.len self.channels
   let i1 ← lift (UScalar.cast .U64 i)
-  let i2 ← ring.Ordered.impl.len self.openings
+  let i2 ← ring.Slab.impl.len self.openings
   let i3 ← lift (UScalar.cast .U64 i2)
   let count ← i1 + i3
   connection.Ssh.allocate_loop worldBytesInst worldWorldInst worldAccountsInst

@@ -9,8 +9,7 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.ring_Ordered_get
-public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
+public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.connection_is_program
 public import FictionetEngineSsh.Groups.connection_is_session
 public import FictionetEngineSsh.Groups.connection_is_notice
@@ -46,7 +45,7 @@ def step.Ssh.request_peer
   (pos : Std.Usize) (r : types.ChanReq B) :
   Result (Option Std.U32)
   := do
-  let o ← ring.Ordered.get self.channels pos
+  let o ← ring.Slab.get self.channels pos
   match o with
   | none => ok none
   | some ch =>

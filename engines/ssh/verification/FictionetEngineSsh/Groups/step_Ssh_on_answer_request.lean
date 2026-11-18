@@ -8,7 +8,7 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
-public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.connection_is_program
 public import FictionetEngineSsh.Groups.connection_Ssh_request_allowed_at
 public import FictionetEngineSsh.Groups.step_Observation
@@ -61,28 +61,28 @@ def step.Ssh.on_answer_request
         match o with
         | none => ok (step.Observation.Refused, self)
         | some pos =>
-          let (o1, get_mut_back) ← ring.Ordered.get_mut self.channels pos
-          let (o2, pending) ←
+          let (o1, get_mut_back) ← ring.Slab.get_mut self.channels pos
+          let (s, pending) ←
             match o1 with
-            | none => let o3 := get_mut_back none
-                      ok (o3, none)
+            | none => let s1 := get_mut_back none
+                      ok (s1, none)
             | some ch =>
               do
-              let (o3, r) ← ring.Ring.pop ch.requests_in
-              match o3 with
+              let (o2, r) ← ring.Ring.pop ch.requests_in
+              match o2 with
               | none =>
-                let o4 := get_mut_back (some { ch with requests_in := r })
-                ok (o4, none)
+                let s1 := get_mut_back (some { ch with requests_in := r })
+                ok (s1, none)
               | some q =>
-                let o4 := get_mut_back (some { ch with requests_in := r })
-                ok (o4, some (ch.peer, q))
+                let s1 := get_mut_back (some { ch with requests_in := r })
+                ok (s1, some (ch.peer, q))
           match pending with
-          | none => ok (step.Observation.Refused, { self with channels := o2 })
+          | none => ok (step.Observation.Refused, { self with channels := s })
           | some p =>
             let (peer, q) := p
             let allowed ←
               connection.Ssh.request_allowed_at worldBytesInst worldWorldInst
-                worldAccountsInst { self with channels := o2 } pos q.request
+                worldAccountsInst { self with channels := s } pos q.request
             let (a, ok1) ←
               if accepted
               then
@@ -99,9 +99,9 @@ def step.Ssh.on_answer_request
               if ok1
               then
                 connection.Ssh.apply_request worldBytesInst worldWorldInst
-                  worldAccountsInst { self with channels := o2, auth := a } pos
+                  worldAccountsInst { self with channels := s, auth := a } pos
                   q.request
-              else ok { self with channels := o2, auth := a }
+              else ok { self with channels := s, auth := a }
             if q.want_reply
             then
               if ok1

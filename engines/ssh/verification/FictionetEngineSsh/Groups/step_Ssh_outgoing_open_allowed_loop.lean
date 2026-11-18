@@ -10,14 +10,14 @@ public import FictionetEngineSsh.Groups.engine_Opening
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.names_SSH_CONNECTION
-public import FictionetEngineSsh.Groups.ring_Ordered_get
+public import FictionetEngineSsh.Groups.ring_Slab_insert
 public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
-public import FictionetEngineSsh.Groups.ring_Ordered_push
+public import FictionetEngineSsh.Groups.ring_Ordered_get
 public import FictionetEngineSsh.Groups.types_ChanType_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.connection_Ssh_x11_grant_at
 public import FictionetEngineSsh.Groups.engine_Ssh_channel_at
 public import FictionetEngineSsh.Groups.connection_Ssh_channel_room
-public import FictionetEngineSsh.Groups.connection_Ssh_number_used
+public import FictionetEngineSsh.Groups.connection_Ssh_find_opening
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_ready_room
 public import FictionetEngineSsh.Groups.step_Ssh_fits
@@ -171,11 +171,12 @@ def step.Ssh.on_open_local
                         ok (channel_at_back (some
                           { ch with x11_used := true }))
                     else ok self
+                  let i ← lift (UScalar.cast .Usize id)
                   let ct ←
                     types.ChanType.Insts.CoreCloneClone.clone
                       worldBytesInst.corecloneCloneInst kind
-                  let o1 ←
-                    ring.Ordered.push self1.openings
+                  let (_, s) ←
+                    ring.Slab.insert self1.openings i
                       ({
                          id,
                          peer := none,
@@ -189,7 +190,7 @@ def step.Ssh.on_open_local
                       self.settings.receive_window
                       self.settings.receive_max_packet kind)
                   ok (step.Observation.None,
-                    { self1 with ready := r, openings := o1 })
+                    { self1 with ready := r, openings := s })
                 else ok (step.Observation.Refused, self)
               else ok (step.Observation.Refused, self)
             else ok (step.Observation.Refused, self)
