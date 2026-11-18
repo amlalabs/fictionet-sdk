@@ -497,7 +497,7 @@ theorem witness_steps : ∃ (st st1 st2 : WEngine) (d : Nat) (r : Route) (id : U
     Dns.step st (.Tick 0#u64) = ok (none, st1) ∧ Rel creditConfig st1 (sent d) ∧ Reach (sent d) ∧
       4500 ≤ d ∧ d ≤ 6000 ∧ (∃ p ∈ live st1.lookups, p.next.val = 3000 + d) ∧
     Dns.step st1 .Drain = ok (some (.Query r id q opt), st2) ∧
-      Rel creditConfig st2 { sent d with output := [] } ∧
+      Rel creditConfig st2 { sent d with output := [] } ∧ Reach { sent d with output := [] } ∧
     routeView r = queryRoute ∧ fin16 id = drawId ∧ questionView q = wwwQuestion ∧ opt = none ∧
     emitView (.Query r id q opt) = againOut := by
   obtain ⟨st, h, hr, -, -, -, -, hrt, -⟩ := witness
@@ -526,7 +526,7 @@ theorem witness_steps : ∃ (st st1 st2 : WEngine) (d : Nat) (r : Route) (id : U
     have := congrArg DnsEngine.Pending.next hpv
     simpa [pendView, pendingSentA] using this
   -- Drain: the queued query comes out.
-  obtain ⟨o2, st2, s2, run2, t2, h2, -⟩ := step_refines h1 r1 .Drain trivial trivial
+  obtain ⟨o2, st2, s2, run2, t2, h2, r2⟩ := step_refines h1 r1 .Drain trivial trivial
   obtain ⟨ho2, hs2⟩ := drain_inv (x := againOut) (rest := []) (by rw [sent_eq]) t2
   subst hs2
   cases o2 with
@@ -548,7 +548,7 @@ theorem witness_steps : ∃ (st st1 st2 : WEngine) (d : Nat) (r : Route) (id : U
         | some v => simp [optView] at hadd
       simp only [List.cons.injEq, and_true] at hques
       exact ⟨st, st1, st2, d, r, id, q, opt, h, hrt, rfl, run1, h1, r1, hd1, hd2, hnext, run2, h2,
-        hr', hid, hques, hopt, ho2⟩
+        r2, hr', hid, hques, hopt, ho2⟩
     | Connect l r => simp [emitView, againOut] at ho2
     | Close k => simp [emitView, againOut] at ho2
     | Failed h w => simp [emitView, againOut] at ho2
