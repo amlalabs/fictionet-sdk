@@ -41,9 +41,9 @@ theorem fresh_offer_spec (bi : world.Bytes B) (wi : world.World W B N M)
   simp only [kex, htv]
   rfl
 
-/-- The draw counter stays below 2^64: one draw per key exchange. The spec
-counts draws without bound, so this is a named hypothesis of the steps that
-begin an exchange. -/
+/-- The draw counter stays below 2^64: one draw per key exchange and one per
+X11 request sent (RFC 4254 section 6.3.1). The spec counts draws without
+bound, so this is a named hypothesis of the steps that draw. -/
 def DrawFits (a : SshSpec.State) : Prop := a.randomIndex + 1 < 2 ^ 64
 
 /-- A new exchange, with room for its KEXINIT (`Rel.kexRoom`) and its draw. -/

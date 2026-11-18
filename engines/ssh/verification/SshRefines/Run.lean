@@ -49,8 +49,7 @@ theorem config_supported : World.Supported config := by
   refine ⟨⟨small _ (by decide +kernel), small _ (by decide +kernel), fun x hx => by
       simp [config, SshSpec.Satisfiable.config] at hx⟩, fun e l member => ?_,
     fun _ => small _ (by change SshSpec.Satisfiable.offer.cookie.length ≤ 2 ^ 32 - 1; decide),
-    fun _ => by change (32768 : Nat) < 2 ^ 64 - 1; decide,
-    fun _ => small _ (by change (SshSpec.Satisfiable.crypto.fakeX11Cookie 0 0).length ≤ 2 ^ 32 - 1; decide)⟩
+    fun _ => by change (32768 : Nat) < 2 ^ 64 - 1; decide⟩
   obtain ⟨length, each⟩ := lists l member
   exact ⟨small _ length, fun x hx => small _ (each x hx)⟩
 

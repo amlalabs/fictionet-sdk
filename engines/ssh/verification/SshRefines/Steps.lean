@@ -120,9 +120,9 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accou
   authAlgorithm : ∀ alg, wi.auth_algorithm w alg = ok (decide (m.bytes alg ∈ c.authAlgorithms))
   changePrompt : Fits c.changePrompt → ∃ b, wi.change_prompt w = ok b ∧ m.bytes b = c.changePrompt
   -- `World`: connection protocol (RFC 4254)
-  -- RFC 4254 section 6.3.1: a fake cookie of the configuration's draw. The
-  -- configuration's cookies fit in memory (`World.Supported`), as its offers do.
-  fakeX11Cookie : ∀ i : Std.U64, ∃ b,
+  -- RFC 4254 section 6.3.1: a fake cookie of the configuration's draw, when
+  -- it fits in memory.
+  fakeX11Cookie : ∀ i : Std.U64, Fits (c.crypto.fakeX11Cookie c.connection i.val) → ∃ b,
     wi.fake_x11_cookie w i = ok b ∧ m.bytes b = c.crypto.fakeX11Cookie c.connection i.val
   transportServicePermitted : ∀ s, wi.transport_service_permitted w s =
     ok (c.transportServicePermitted (m.bytes s))

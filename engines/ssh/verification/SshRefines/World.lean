@@ -229,9 +229,6 @@ structure Supported (c : SshSpec.Config) : Prop where
     l.length ≤ Usize.max ∧ ∀ x ∈ l, x.length ≤ Usize.max
   offerCookie : ∀ e, (c.offer e).cookie.length ≤ Usize.max
   payloadLimit : ∀ k, c.codec.sendPayloadLimit k < 2 ^ 64 - 1
-  /-- RFC 4254 section 6.3.1: every fake X11 cookie the configuration draws
-  fits in memory. -/
-  fakeX11Cookie : ∀ i, (c.crypto.fakeX11Cookie c.connection i).length ≤ Usize.max
 
 theorem kex_kexOf {c : SshSpec.Config} (supported : Supported c) (e : Nat) :
     kex (modelOf c) (kexOf (c.offer e)) = c.offer e := by
@@ -302,7 +299,7 @@ theorem laws_worldOf (c : SshSpec.Config) (valid : c.Valid) (supported : Support
   hostAddressCheckPossible := rfl
   authAlgorithm := fun _ => rfl
   changePrompt := fun fits => ⟨_, rfl, Octets.of_val fits⟩
-  fakeX11Cookie := fun i => ⟨_, rfl, Octets.of_val (supported.fakeX11Cookie i.val)⟩
+  fakeX11Cookie := fun _ fits => ⟨_, rfl, Octets.of_val fits⟩
   transportServicePermitted := fun _ => rfl
   supportedChannel := fun _ => rfl
   authorizeOpen := fun _ _ => rfl
