@@ -15,9 +15,10 @@ the 16-bit one's complement of the one's-complement sum of their big-endian
 
 The state holds the one's-complement sum of the whole words so far (`sum`,
 every carry folded back in) and the high byte of a word still waiting for
-its low byte (`odd`). `run` adds 32-bit words in a 64-bit accumulator and
-folds the carries back once at the end; folding to 33 bits every `BLOCK`
-bytes keeps the accumulator's additions exact. -/
+its low byte (`odd`). `run` adds eight bytes at a time as one 64-bit word,
+adding each carry out of 64 bits back in (2^64 is 1 more than a multiple of
+2^16 - 1, so this sum folds as the 16-bit words' sum does), and folds the
+carries back to 16 bits once at the end. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec CodecInputProofs Library Wire
@@ -28,22 +29,6 @@ namespace CodecMeaning
 
 theorem land_65535 (n : Nat) : n &&& 65535 = n % 65536 :=
   Nat.and_two_pow_sub_one_eq_mod n 16
-
-theorem land_4294967295 (n : Nat) : n &&& 4294967295 = n % 4294967296 :=
-  Nat.and_two_pow_sub_one_eq_mod n 32
-
-/-- `fold_to_33` adds the bits above the low 32 back into them. -/
-theorem fold_to_33_spec (x : U64) :
-    checksum.fold_to_33 x ⦃ y => y.val = x.val % 4294967296 + x.val / 4294967296 ⦄ := by
-  unfold checksum.fold_to_33
-  step*
-  have hx : x.val < 2 ^ 64 := by scalar_tac
-  rw [core.num.U64.saturating_add_val_eq, i_post, i1_post, UScalar.val_and,
-    Nat.shiftRight_eq_div_pow]
-  have hk : (4294967295#u64 : U64).val = 4294967295 := by simp
-  rw [hk, land_4294967295, show UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 by scalar_tac,
-    show (2 : Nat) ^ 32 = 4294967296 from rfl]
-  omega
 
 /-- `fold_to_16`'s loop folds the carries back as RFC 1071 section 4.1 does. -/
 theorem fold_to_16_loop_spec (x : U64) :
@@ -92,6 +77,32 @@ theorem add_spec (a w : U16) :
     simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
     rw [foldCarries_eq]
     split <;> omega
+
+/-- A carry out of the low 64 bits weighs one too. -/
+theorem foldCarries_carry64 (a x : Nat) :
+    foldCarries (a + x * 18446744073709551616) = foldCarries (a + x) := by
+  rw [show x * 18446744073709551616 = (x * 4294967296) * 4294967296 by ring,
+    foldCarries_carry32, foldCarries_carry32]
+
+/-- `add_wide` is one's-complement addition of 64-bit words: the sum with
+its carry added back, which folds to what the plain sum folds to. -/
+theorem add_wide_spec (a w : U64) :
+    checksum.add_wide a w ⦃ r => foldCarries r.val = foldCarries (a.val + w.val) ⦄ := by
+  unfold checksum.add_wide
+  step
+  have hm : UScalar.max UScalarTy.U64 = 18446744073709551615 := by scalar_tac
+  have hs : U64.size = 18446744073709551616 := by scalar_tac
+  split_ifs at total_post with hc
+  · obtain ⟨ht, rfl⟩ := total_post
+    simp only [↓reduceIte]
+    step*
+    rw [r_post, show a.val + w.val = (total.val + 1) + (1 : Nat) * 18446744073709551616 - 1 by
+      omega]
+    rw [show (total.val + 1) + (1 : Nat) * 18446744073709551616 - 1 =
+      total.val + 1 * 18446744073709551616 by omega, foldCarries_carry64]
+  · obtain ⟨ht, rfl⟩ := total_post
+    simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+    rw [ht]
 
 /-! ## Numbers from bytes -/
 
@@ -143,6 +154,14 @@ theorem u32_from_be_bytes (a : Array U8 4#usize) :
     (core.num.U32.from_be_bytes a).val = beNat a.val := by
   rw [← UScalar.bv_toNat]
   unfold core.num.U32.from_be_bytes
+  dsimp only
+  rw [BitVec.toNat_cast, fromBEBytes_toNat]
+
+/-- A 64-bit number read big-endian from eight bytes. -/
+theorem u64_from_be_bytes (a : Array U8 8#usize) :
+    (core.num.U64.from_be_bytes a).val = beNat a.val := by
+  rw [← UScalar.bv_toNat]
+  unfold core.num.U64.from_be_bytes
   dsimp only
   rw [BitVec.toNat_cast, fromBEBytes_toNat]
 
@@ -244,21 +263,135 @@ theorem span_at_spec (bytes : Slice U8) (i count : Usize) :
       simp only [hcond, ↓reduceIte, WP.spec_ok]
       omega
 
-/-- `word_at` gives the four bytes from `i`, when there are four. -/
-theorem word_at_spec (bytes : Slice U8) (i : Usize) :
-    checksum.word_at bytes i ⦃ o => match o with
-      | none => bytes.val.length < i.val + 4
-      | some w => i.val + 4 ≤ bytes.val.length ∧ w.val = (bytes.val.drop i.val).take 4 ⦄ := by
-  unfold checksum.word_at
-  step with span_at_spec
-  rcases o with _ | p
-  · simpa using o_post
-  · obtain ⟨hr, hp⟩ := o_post
-    simp only at hr hp ⊢
-    step*
-    refine ⟨by simpa using hr, ?_⟩
-    rw [to_slice_mut_back_post, s1_post, Array.from_slice_val, hp]
-    rw [hp]; simp; omega
+/-- `byte_in` gives the byte at `i` of a span that long. -/
+theorem byte_in_spec (span : Slice U8) (i : Usize) (h : i.val < span.val.length) :
+    checksum.byte_in span i = ok span.val[i.val] := by
+  unfold checksum.byte_in
+  rw [get_usize, List.getElem?_eq_getElem h]
+  simp only [bind_ok]
+
+/-- `wide_word` reads eight bytes as one big-endian 64-bit number. -/
+theorem wide_word_spec (word : Slice U8) (h : word.val.length = 8) :
+    checksum.wide_word word ⦃ x => x.val = beNat word.val ⦄ := by
+  unfold checksum.wide_word
+  have hk : ∀ k : Nat, k < 8 → ∀ hk : k < word.val.length,
+      checksum.byte_in word (UScalar.ofNat k (by scalar_tac)) = ok word.val[k] := by
+    intro k hk8 hk
+    exact byte_in_spec word _ (by simp; omega)
+  simp only [hk 0 (by omega) (by omega), hk 1 (by omega) (by omega), hk 2 (by omega) (by omega),
+    hk 3 (by omega) (by omega), hk 4 (by omega) (by omega), hk 5 (by omega) (by omega),
+    hk 6 (by omega) (by omega), hk 7 (by omega) (by omega), bind_ok, WP.spec_ok]
+  rw [u64_from_be_bytes]
+  congr 1
+  apply List.ext_getElem (by simp [Array.make, h])
+  intro n h1 h2
+  simp only [Array.make] at h1 ⊢
+  match n, h1 with
+  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => rfl
+
+/-- Eight bytes read as one big-endian 64-bit number add to a sum as their
+four 16-bit words do. -/
+theorem foldCarries_beNat_eight (a : Nat) (l : Bytes) (h : l.length = 8) :
+    foldCarries (a + beNat l) = foldCarries (a + (words16 l).sum) := by
+  match l, h with
+  | [b0, b1, b2, b3, b4, b5, b6, b7], _ =>
+    simp only [beNat, List.foldl_cons, List.foldl_nil, words16, List.sum_cons, List.sum_nil]
+    rw [show a + ((((((((0 * 256 + b0.val) * 256 + b1.val) * 256 + b2.val) * 256 + b3.val) * 256 +
+          b4.val) * 256 + b5.val) * 256 + b6.val) * 256 + b7.val) =
+        (a + (b6.val * 256 + b7.val)) + ((b4.val * 256 + b5.val) +
+          ((b2.val * 256 + b3.val) + (b0.val * 256 + b1.val) * 65536) * 65536) * 65536 by ring,
+      foldCarries_carry,
+      show a + (b6.val * 256 + b7.val) + ((b4.val * 256 + b5.val) +
+          ((b2.val * 256 + b3.val) + (b0.val * 256 + b1.val) * 65536) * 65536) =
+        (a + (b6.val * 256 + b7.val) + (b4.val * 256 + b5.val)) +
+          ((b2.val * 256 + b3.val) + (b0.val * 256 + b1.val) * 65536) * 65536 by ring,
+      foldCarries_carry,
+      show a + (b6.val * 256 + b7.val) + (b4.val * 256 + b5.val) +
+          ((b2.val * 256 + b3.val) + (b0.val * 256 + b1.val) * 65536) =
+        (a + (b6.val * 256 + b7.val) + (b4.val * 256 + b5.val) + (b2.val * 256 + b3.val)) +
+          (b0.val * 256 + b1.val) * 65536 by ring,
+      foldCarries_carry]
+    congr 1
+    ring
+
+/-! ## Eight bytes at a time -/
+
+/-- `toChunksExact` cuts a list into whole chunks of `n` and a shorter rest. -/
+theorem toChunksExact_parts {α : Type} (n : Nat) (hn : 0 < n) (l : List α) :
+    (List.toChunksExact n hn l).1.flatten ++ (List.toChunksExact n hn l).2 = l ∧
+      (∀ c ∈ (List.toChunksExact n hn l).1, c.length = n) ∧
+      (List.toChunksExact n hn l).2.length < n := by
+  induction hk : l.length using Nat.strong_induction_on generalizing l with
+  | _ k ih =>
+    unfold List.toChunksExact
+    by_cases hl : l.length < n
+    · simp [hl]
+    · simp only [hl, ↓reduceDIte]
+      obtain ⟨h1, h2, h3⟩ := ih (l.drop n).length (by simp; omega) (l.drop n) rfl
+      refine ⟨?_, ?_, h3⟩
+      · rw [List.flatten_cons, List.append_assoc, h1, List.take_append_drop]
+      · intro c hc
+        rcases List.mem_cons.mp hc with rfl | hc
+        · simp; omega
+        · exact h2 c hc
+
+/-- `chunks_exact` with chunks of eight: whole chunks of eight bytes, then
+fewer than eight left over, together the whole slice. -/
+theorem chunks_exact_spec (s : Slice U8) :
+    core.slice.Slice.chunks_exact s 8#usize ⦃ c =>
+      (c.chunks.map Slice.val).flatten ++ c.remainder.val = s.val ∧
+        (∀ x ∈ c.chunks, x.val.length = 8) ∧ c.remainder.val.length < 8 ⦄ := by
+  unfold core.slice.Slice.chunks_exact
+  have h8 : (8#usize : Usize).val = 8 := by simp
+  have hpos : (8#usize : Usize).val > 0 := by simp
+  simp only [hpos, ↓reduceDIte, WP.spec_ok, Slice.from_val]
+  obtain ⟨h1, h2, h3⟩ := toChunksExact_parts (8#usize : Usize).val hpos s.val
+  have hmap : ((List.toChunksExact (8#usize : Usize).val hpos s.val).1.attach.map
+      (fun x => match x with
+        | ⟨c, hc⟩ => Slice.from c (by
+            have := List.toChunksExact_chunk_length hpos s.val c hc
+            scalar_tac))).map Slice.val =
+      (List.toChunksExact (8#usize : Usize).val hpos s.val).1 := by
+    rw [List.map_map]
+    conv_rhs => rw [← List.attach_map_subtype_val (List.toChunksExact _ hpos s.val).1]
+    apply List.map_congr_left
+    intro x _
+    simp
+  refine ⟨by rw [hmap, h1], ?_, lt_of_lt_of_eq h3 h8⟩
+  intro x hx
+  obtain ⟨⟨c, hc⟩, _, rfl⟩ := List.mem_map.mp hx
+  simp only [Slice.from_val]
+  rw [h2 c hc, h8]
+
+/-- `run`'s word loop: it takes every chunk, leaves the remainder as it was,
+and its sum folds as the sum it started with plus the 16-bit words of the
+chunks. -/
+theorem run_loop0_spec (chunks : List (Slice U8)) (rem : Slice U8) (acc : U64)
+    (h : ∀ x ∈ chunks, x.val.length = 8) :
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0
+        { chunks := chunks, remainder := rem } acc ⦃ p =>
+      p.1.remainder = rem ∧
+        foldCarries p.2.val = foldCarries (acc.val + (words16 (chunks.map Slice.val).flatten).sum) ⦄ := by
+  induction chunks generalizing acc with
+  | nil =>
+    rw [checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0]
+    simp [core.slice.iter.IteratorChunksExact.next, words16]
+  | cons c cs ih =>
+    rw [checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0]
+    simp only [core.slice.iter.IteratorChunksExact.next, bind_ok]
+    have hc : c.val.length = 8 := h c (by simp)
+    step with wide_word_spec c hc as ⟨w, hw⟩
+    step with add_wide_spec as ⟨sum1, hsum1⟩
+    apply WP.spec_mono (ih sum1 (fun x hx => h x (by simp [hx])))
+    rintro ⟨words, total⟩ ⟨hr, ht⟩
+    refine ⟨hr, ?_⟩
+    rw [ht, ← foldCarries_add_left, hsum1, foldCarries_add_left, hw,
+      show acc.val + beNat c.val + (words16 (cs.map Slice.val).flatten).sum =
+        (acc.val + (words16 (cs.map Slice.val).flatten).sum) + beNat c.val by ring,
+      foldCarries_beNat_eight _ _ hc, List.map_cons, List.flatten_cons,
+      words16_sum_append _ _ (by rw [hc])]
+    congr 1
+    ring
 
 /-- `byte` keeps a byte with nothing pending as the high byte of the next
 word, and adds a word made with the pending high byte to the sum. -/
@@ -343,15 +476,6 @@ theorem foldl_words : ∀ (l : List U8) (s : checksum.Internet), s.odd = none �
 
 /-! ## Run at a time -/
 
-/-- `BLOCK` is 2^20 bytes: 2^18 words of under 2^32 each keep the
-accumulator under 2^33 + 2^50, far from overflowing 64 bits. -/
-theorem block_spec : checksum.BLOCK ⦃ b => b.val = 1048576 ⦄ := by
-  rw [checksum.BLOCK]
-  step*
-  · rcases System.Platform.numBits_eq with h | h <;> simp [h]
-  · rw [b_post, Nat.one_shiftLeft]
-    rcases System.Platform.numBits_eq with h | h <;> simp [Usize.size, Usize.numBits, h]
-
 /-- `run`'s byte loop takes every byte from `i` with `byte`. -/
 theorem run_loop1_spec (i : Usize) (s : checksum.Internet) (bytes : Slice U8) :
     checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 i s bytes ⦃ t =>
@@ -374,132 +498,83 @@ theorem run_loop1_spec (i : Usize) (s : checksum.Internet) (bytes : Slice U8) :
       rw [List.drop_eq_nil_of_le (by omega)]
       rfl
 
-/-- `run`'s word loop, from position `i` with `block` bytes added since the
-last fold to 33 bits: it stops at the last position `j` with fewer than four
-bytes after it, a whole number of 32-bit words after `i`, and its sum has
-grown by the 16-bit words from `i` to `j`. The bound on `acc` holds at every
-iteration because `BLOCK` caps `block`; it keeps every `saturating_add`
-exact. -/
-theorem run_loop0_spec (bytes : Slice U8) (i block : Usize) (acc : U64)
-    (hi : i.val ≤ bytes.val.length) (hb : block.val < 1048576)
-    (hacc : acc.val < 8589934592 + block.val * 1073741824) :
-    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 i bytes block acc ⦃ p =>
-      i.val ≤ p.1.val ∧ p.1.val ≤ bytes.val.length ∧ bytes.val.length < p.1.val + 4 ∧
-        (p.1.val - i.val) % 4 = 0 ∧
-        foldCarries p.2.val =
-          foldCarries (acc.val + (words16 ((bytes.val.drop i.val).take (p.1.val - i.val))).sum) ⦄ := by
-  induction hk : bytes.val.length - i.val using Nat.strong_induction_on
-    generalizing i block acc with
-  | _ k ih =>
-    rw [checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0]
-    step with word_at_spec
-    rcases o with _ | w
-    · simp only [WP.spec_ok]
-      refine ⟨le_rfl, hi, o_post, by simp, ?_⟩
-      simp [words16]
-    · obtain ⟨hw4, hw⟩ := o_post
-      have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
-      have hW : (core.convert.num.FromU64U32.from (core.num.U32.from_be_bytes w)).val =
-          beNat w.val := by
-        rw [core.convert.num.FromU64U32.from_val_eq, u32_from_be_bytes]
-      have hWlt : beNat w.val < 4294967296 := by
-        have := beNat_lt w.val
-        rw [w.property] at this
-        simpa using this
-      have hsum : (core.num.U64.saturating_add acc
-          (core.convert.num.FromU64U32.from (core.num.U32.from_be_bytes w))).val =
-          acc.val + beNat w.val := by
-        rw [core.num.U64.saturating_add_val_eq, hW]
-        have : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by scalar_tac
-        rw [this]
-        omega
-      have hat : (core.num.Usize.saturating_add i 4#usize).val = i.val + 4 := by
-        have := usize_sat_add_val i 4#usize
-        scalar_tac
-      have hblk : (core.num.Usize.saturating_add block 4#usize).val = block.val + 4 := by
-        have := usize_sat_add_val block 4#usize
-        scalar_tac
-      have hlist : ∀ j : Nat, i.val + 4 ≤ j →
-          (bytes.val.drop i.val).take (j - i.val) =
-            w.val ++ (bytes.val.drop (i.val + 4)).take (j - (i.val + 4)) := by
-        intro j hj
-        rw [hw, show j - i.val = 4 + (j - (i.val + 4)) by omega, List.take_add, List.drop_drop]
-      have hwl : w.val.length = 4 := w.property
-      simp only [lift, bind_ok]
-      step with block_spec
-      split
-      · rename_i hge
-        step with fold_to_33_spec
-        apply WP.spec_mono (ih (bytes.val.length - (i.val + 4)) (by omega) _ 0#usize _
-          (by rw [hat]; exact hw4) (by simp) (by simp; rw [sum2_post, hsum]; omega) (by rw [hat]))
-        rintro ⟨j, acc1⟩ ⟨hj1, hj2, hj3, hj4, hj5⟩
-        rw [hat] at hj1 hj4 hj5
-        refine ⟨by omega, hj2, hj3, by omega, ?_⟩
-        rw [hj5, sum2_post, foldCarries_fold32, hsum, hlist j hj1,
-          words16_sum_append _ _ (by rw [hwl]), show ∀ a b c : Nat, a + b + c = (a + c) + b by
-            intros; ring, foldCarries_beNat_four _ _ hwl]
-        congr 1
-        ring
-      · rename_i hlt
-        have hb' : block.val + 4 < 1048576 := by
-          rw [← hblk]; scalar_tac
-        apply WP.spec_mono (ih (bytes.val.length - (i.val + 4)) (by omega) _ _ _
-          (by rw [hat]; exact hw4) (by rw [hblk]; exact hb') (by rw [hblk, hsum]; omega) (by rw [hat]))
-        rintro ⟨j, acc1⟩ ⟨hj1, hj2, hj3, hj4, hj5⟩
-        rw [hat] at hj1 hj4 hj5
-        refine ⟨by omega, hj2, hj3, by omega, ?_⟩
-        rw [hj5, hsum, hlist j hj1, words16_sum_append _ _ (by rw [hwl]),
-          show ∀ a b c : Nat, a + b + c = (a + c) + b by intros; ring,
-          foldCarries_beNat_four _ _ hwl]
-        congr 1
-        ring
-
-/-- What `run` does after pairing a pending byte: the word loop from `i`,
-the carries folded, then the byte loop. It takes every byte from `i` as
-`byte` would, provided nothing is pending or no byte is left. -/
+/-- What `run` does after pairing a pending byte: the bytes from `i` cut in
+chunks of eight, the word loop over the chunks, the carries folded, then the
+byte loop over the remainder. It takes every byte from `i` as `byte` would,
+provided nothing is pending or no byte is left. -/
 theorem run_rest (s1 : checksum.Internet) (bytes : Slice U8) (i : Usize)
     (hi : i.val ≤ bytes.val.length) (hs : s1.odd = none ∨ bytes.val.length ≤ i.val) :
     (do
+      let s ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeFromUsizeSlice U8) bytes { start := i }
+      let words ← core.slice.Slice.chunks_exact s 8#usize
       let sum ← lift (core.convert.num.FromU64U16.from s1.sum)
-      let (at1, sum1) ←
-        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 i bytes 0#usize sum
+      let (words1, sum1) ←
+        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 words sum
       let i2 ← checksum.fold_to_16 sum1
+      let rest ← core.slice.iter.ChunksExact.getRemainder words1
       let self2 ←
-        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 at1
-          { s1 with sum := i2 } bytes
+        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 0#usize
+          { s1 with sum := i2 } rest
       let i1 := Slice.len bytes
       ok (i1, self2)) ⦃ p =>
         p.1.val = bytes.val.length ∧ p.2 = (bytes.val.drop i.val).foldl ibyte s1 ⦄ := by
   have hsum : (core.convert.num.FromU64U16.from s1.sum).val = s1.sum.val :=
     core.convert.num.FromU64U16.from_val_eq _
   have h16 : s1.sum.val < 65536 := by scalar_tac
-  simp only [lift, bind_ok]
-  step with run_loop0_spec
-  step with fold_to_16_spec
-  step with run_loop1_spec
-  rw [hsum] at at1_post4
+  have hindex : core.slice.index.Slice.index
+      (core.slice.index.SliceIndexRangeFromUsizeSlice U8) bytes { start := i } =
+      ok (bytes.drop i) := by
+    simp only [core.slice.index.Slice.index, core.slice.index.SliceIndexRangeFromUsizeSlice.index]
+    split
+    · rfl
+    · rename_i hn
+      exact absurd (by simpa using hi) hn
+  have hdrop : (bytes.drop i).val = bytes.val.drop i.val := by simp [Slice.drop]
+  simp only [hindex, lift, bind_ok]
+  obtain ⟨words, hwords, hflat, hlen8, hrem⟩ := ok_of_spec (chunks_exact_spec (bytes.drop i))
+  rcases words with ⟨chunks, rem⟩
+  simp only at hflat hlen8 hrem
+  rw [hwords, bind_ok]
+  step with run_loop0_spec chunks rem _ hlen8 as ⟨words1, sum1, hr, hfold⟩
+  step with fold_to_16_spec as ⟨i2, i2_post⟩
+  simp only [core.slice.iter.ChunksExact.getRemainder, bind_ok, hr]
+  step with run_loop1_spec as ⟨self2, self2_post⟩
   refine ⟨by simp [Slice.len], ?_⟩
-  have hsplit : bytes.val.drop i.val =
-      (bytes.val.drop i.val).take (at1.val - i.val) ++ bytes.val.drop at1.val := by
-    conv_lhs => rw [← List.take_append_drop (at1.val - i.val) (bytes.val.drop i.val)]
-    rw [List.drop_drop, show i.val + (at1.val - i.val) = at1.val by omega]
-  have hmid : ((bytes.val.drop i.val).take (at1.val - i.val)).foldl ibyte s1 =
-      { s1 with sum := i2 } := by
+  rw [hsum] at hfold
+  have hsplit : bytes.val.drop i.val = (chunks.map Slice.val).flatten ++ rem.val := by
+    rw [← hdrop, hflat]
+  have hmid : ((chunks.map Slice.val).flatten).foldl ibyte s1 = { s1 with sum := i2 } := by
     rcases hs with hs | hs
-    · have hlen : ((bytes.val.drop i.val).take (at1.val - i.val)).length % 2 = 0 := by
-        simp only [List.length_take, List.length_drop]
-        omega
+    · have hlen : ((chunks.map Slice.val).flatten).length % 2 = 0 := by
+        rw [List.length_flatten, List.map_map]
+        have hsum8 : ∀ l : List (Slice U8), (∀ x ∈ l, x.val.length = 8) →
+            ((l.map (List.length ∘ Slice.val)).sum) % 2 = 0 := by
+          intro l hl
+          induction l with
+          | nil => simp
+          | cons x l ihl =>
+            simp only [List.map_cons, List.sum_cons, Function.comp_apply]
+            have hx := hl x (by simp)
+            have := ihl (fun y hy => hl y (by simp [hy]))
+            omega
+        exact hsum8 chunks hlen8
       obtain ⟨ho, hv⟩ := foldl_words _ s1 hs hlen
       apply internet_ext
-      · rw [hv, i2_post, at1_post4]
+      · rw [hv, i2_post, hfold]
       · rw [ho, hs]
-    · have h0 : at1.val - i.val = 0 := by omega
-      rw [h0] at at1_post4 ⊢
+    · have hnil : bytes.val.drop i.val = [] := List.drop_eq_nil_of_le hs
+      have hflat0 : (chunks.map Slice.val).flatten = [] := by
+        rw [hsplit] at hnil
+        exact (List.append_eq_nil_iff.mp hnil).1
+      rw [hflat0] at hfold ⊢
       apply internet_ext
-      · simp only [List.take_zero, List.foldl_nil, words16, List.sum_nil, Nat.add_zero] at at1_post4 ⊢
-        rw [i2_post, at1_post4, foldCarries_of_lt h16]
+      · simp only [List.foldl_nil, words16, List.sum_nil, Nat.add_zero] at hfold ⊢
+        rw [i2_post, hfold, foldCarries_of_lt h16]
       · rfl
   rw [self2_post, hsplit, List.foldl_append, hmid]
+  simp
 
 /-- `run` takes every byte it is given, and leaves the state that `byte`
 leaves taking them one at a time. -/
@@ -735,7 +810,7 @@ theorem calls_checksum (cs : List Call) :
   rw [ht, bind_ok, he]
   exact value_holds _ _ (by simpa using holds_foldl (cs.flatMap Call.bytes) _ [] holds_new)
 
-#print axioms fold_to_33_spec
+#print axioms add_wide_spec
 #print axioms fold_to_16_loop_spec
 #print axioms fold_to_16_spec
 #print axioms add_spec
@@ -746,9 +821,9 @@ theorem calls_checksum (cs : List Call) :
 #print axioms default_spec
 #print axioms full_spec
 #print axioms value_spec
-#print axioms word_at_spec
+#print axioms wide_word_spec
+#print axioms chunks_exact_spec
 #print axioms byte_spec
-#print axioms block_spec
 #print axioms run_loop0_spec
 #print axioms run_loop1_spec
 #print axioms run_spec
