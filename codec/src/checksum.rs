@@ -125,7 +125,7 @@ fn wide_word(word: &[u8]) -> u64 {
 /// The one's-complement sum of two 64-bit words: their sum with the carry
 /// added back.
 #[inline]
-fn add_wide(sum: u64, word: u64) -> u64 {
+const fn add_wide(sum: u64, word: u64) -> u64 {
     let (total, carry) = sum.overflowing_add(word);
     if carry { total + 1 } else { total }
 }
