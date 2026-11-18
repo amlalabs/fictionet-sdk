@@ -1,0 +1,79 @@
+module
+
+public import QpackRefines.Fill
+public import QpackRefines.TableView
+
+@[expose] public section
+
+set_option autoImplicit false
+
+/-! # Dynamic entries on the ring
+
+`ring_pair t newer` names the octets of the entry `newer` places before the
+newest (RFC 9204 sections 3.2.4 to 3.2.6 count from the newest), through the
+ring table's own specs (`HpackRefines.table_len_spec`, `table_row_spec`,
+`table_value_start_spec`). -/
+
+open Aeneas Aeneas.Std Aeneas.Std.WP Result
+open Library
+open fictionet_proto_qpack
+
+namespace QpackRefines
+
+theorem name_le_of_mem {t : fictionet_proto_hpack.table.Table} {es : List Hpack.Field}
+    {e : Hpack.Field} (h : HpackRefines.TableHolds t es) (he : e ∈ es) :
+    e.name.length ≤ t.octets.length ∧ e.value.length ≤ t.octets.length := by
+  have hs := HpackRefines.entrySize_le_of_mem he
+  have hf := h.fits
+  simp only [Hpack.entrySize] at hs
+  constructor <;> omega
+
+theorem ring_pair_spec (wire : List U8) (t : fictionet_proto_hpack.table.Table)
+    (es : List Hpack.Field) (h : HpackRefines.TableHolds t es) (newer : U64) :
+    ∃ r, decoder.ring_pair t newer = ok r ∧
+      match r with
+      | none => es.length ≤ newer.val
+      | some p => ∃ e, es[newer.val]? = some e ∧ PieceHolds wire t p.name e.name ∧
+          PieceHolds wire t p.value e.value := by
+  unfold decoder.ring_pair
+  obtain ⟨n, hn, hnv⟩ := ok_of_spec (HpackRefines.table_len_spec h)
+  simp only [hn, bind_ok]
+  have hc : (UScalar.cast .U64 n).val = n.val := by
+    simp only [UScalar.cast_val_eq]
+    apply Nat.mod_eq_of_lt
+    have := usize_lt n
+    simp only [UScalarTy.numBits]; omega
+  simp only [lift, bind_ok]
+  by_cases big : newer >= UScalar.cast .U64 n
+  · simp only [big, ↓reduceIte]
+    refine ⟨none, rfl, ?_⟩
+    have := (UScalar.le_equiv _ _).mp big
+    omega
+  · simp only [big, ↓reduceIte]
+    have small : newer.val < n.val := by
+      have : ¬ (UScalar.cast .U64 n).val ≤ newer.val := fun x => big ((UScalar.le_equiv _ _).mpr x)
+      omega
+    have hi : (UScalar.cast .Usize newer).val = newer.val := by
+      simp only [UScalar.cast_val_eq]
+      apply Nat.mod_eq_of_lt
+      have := n.hmax
+      scalar_tac
+    obtain ⟨o, ho, hov⟩ := ok_of_spec (HpackRefines.table_row_spec h (UScalar.cast .Usize newer))
+    simp only [ho, bind_ok]
+    rw [hi] at hov
+    rcases hov with ⟨hle, rfl⟩ | ⟨row, e, rfl, he, hr⟩
+    · omega
+    · have hmem : e ∈ es := List.mem_of_getElem? he
+      obtain ⟨s, hs, hsv⟩ := ok_of_spec (HpackRefines.table_value_start_spec h hr hmem)
+      simp only [hs, bind_ok]
+      obtain ⟨hlen1, hlen2⟩ := name_le_of_mem h hmem
+      have pos : 0 < t.octets.length := by
+        have := HpackRefines.entrySize_le_of_mem hmem
+        have := h.fits
+        simp only [Hpack.entrySize] at *
+        omega
+      refine ⟨_, rfl, e, he, ⟨hr.2.2.1 pos, ?_, hsv.2.1⟩, ⟨hsv.1 pos, ?_, hsv.2.2⟩⟩
+      · rw [hr.1]; exact hlen1
+      · rw [hr.2.1]; exact hlen2
+
+end QpackRefines

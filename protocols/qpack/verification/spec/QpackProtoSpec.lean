@@ -1,4 +1,8 @@
-import HuffmanProtoSpec
+module
+
+public import HuffmanProtoSpec
+
+@[expose] public section
 
 /-
 QPACK (RFC 9204), written from the RFC text alone.
@@ -244,7 +248,7 @@ structure Entry where
 length of its value plus 32, without Huffman encoding. -/
 def Entry.size (e : Entry) : Nat := e.name.length + e.value.length + 32
 
-private def se (n v : String) : Entry := ⟨ascii n, ascii v⟩
+def se (n v : String) : Entry := ⟨ascii n, ascii v⟩
 
 /-- Appendix A, indexed from 0 (Section 3.1). -/
 def staticTable : List Entry := [
@@ -812,7 +816,7 @@ inductive Rep where
   | literal (never : Bool) (name value : Bytes)
   deriving DecidableEq, Repr
 
-private def bit (b : Bool) (w : Nat) : Nat := if b then w else 0
+def bit (b : Bool) (w : Nat) : Nat := if b then w else 0
 
 /-- Sections 4.1 and 4.5: a representation with shortest integers and either
 Huffman choice. `RepOctets` describes every permitted form. -/
@@ -2871,7 +2875,7 @@ example : ¬ (emit [0x3f, 0xbd, 0x01] 1).1 = [0x3f, 0xbd] := by decide
 example : Encoding (.encoder (.setCapacity 220)) [0x3f, 0xbd, 0x01] :=
   ⟨floorLimits, by decide⟩
 
-private def smallStrings : Limits := { floorLimits with maxStringLength := 3 }
+def smallStrings : Limits := { floorLimits with maxStringLength := 3 }
 
 /-- RFC 9204 Appendix B.2 starts with capacity 220, encoded as 3f bd 01.
 The second input contains the start of the next instruction, retained exactly. -/
