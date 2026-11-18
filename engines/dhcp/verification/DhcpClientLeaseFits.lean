@@ -21,9 +21,13 @@ the domain:
   `ClientTransition` keeps it, given a clock within 2^61 ms;
 * `run_leases_fit`: every state a realistic run (`ClientRealistic`) of
   fitting actions reaches has `LeasesFit`; `run_boot_fits`: booting with
-  any of those leases is a fitting action.
+  any of those leases is a fitting action;
+* `reached_boot_rust`: the translated side. A Rust lease in any slot of a
+  translated client reached by such a run, saved by the host, is booted
+  with by any reached translated client of the same configuration: the
+  Rust step is the spec transition the Rust takes.
 
-Spec only: nothing here reads the translation. -/
+Everything but `reached_boot_rust` is spec only. -/
 
 namespace DhcpClient
 
@@ -380,24 +384,53 @@ theorem run_boot_fits {c : ClientConfig} {r : Entropy} {acts : List ClientAction
   · exact h.candidate l hl
   · exact h.releasing l hl
 
-/-- The Rust side: a translated client reached by a realistic run of
-fitting actions holds only leases that a Rust `Lease` of the client
-stands for (`lease_of_fits`), so the lease a host saves from it is one
-the translated `boot` can take back. -/
-theorem reached_lease_rust {OFFERS OUT : Aeneas.Std.Usize} {c : ClientConfig} {r : Entropy}
+/-- The Rust side of a saved lease. A translated client `s` reached by a
+realistic run of fitting actions holds a Rust lease `L` in one of its
+four slots (bound, remembered, candidate or released); a host saves the
+spec lease it stands for, `leaseOf s L`. Any reached translated client
+`s2` of the same configuration (the same client later, or a new one after
+a reboot), with any entropy, takes the boot with that lease whenever the
+spec has a transition for it: the Rust step is a `ClientTransitionFirst`
+to the view of the new client, which is reached again. The boot's
+admission (`Fits`) comes from the first run through `run_boot_fits`. -/
+theorem reached_boot_rust {OFFERS OUT OFFERS2 OUT2 : Aeneas.Std.Usize} {c : ClientConfig}
+    {r r2 : Entropy}
     {s : fictionet_engine_dhcp.Client (Aeneas.Std.Slice Aeneas.Std.U8) OFFERS OUT}
     {a : ClientState} {acts : List ClientAction} {os : List ClientObservation}
     (hr : Reached Examples.readSlice c r s a acts os) (hf : ∀ x ∈ acts, x.Fits c)
-    (hreal : ClientRealistic acts) {l : Lease}
-    (hl : a.lease = some l ∨ a.remembered = some l ∨ a.candidate.map (·.lease) = some l ∨
-      a.releasing = some l) :
-    ∃ rl : fictionet_engine_dhcp.Lease (Aeneas.Std.Slice Aeneas.Std.U8),
-      leaseOf Examples.readSlice s rl = l :=
-  lease_of_fits hr.related (run_boot_fits hr.run hf hreal hl)
+    (hreal : ClientRealistic acts)
+    {L : fictionet_engine_dhcp.Lease (Aeneas.Std.Slice Aeneas.Std.U8)}
+    (hL : s.lease = some L ∨ s.remembered = some L ∨ s.candidate = some L ∨
+      s.releasing = some L)
+    {s2 : fictionet_engine_dhcp.Client (Aeneas.Std.Slice Aeneas.Std.U8) OFFERS2 OUT2}
+    {a2 : ClientState} {acts2 : List ClientAction} {os2 : List ClientObservation}
+    (hr2 : Reached Examples.readSlice c r2 s2 a2 acts2 os2)
+    (hw : SpecWithin a2 (.command (.boot (some (leaseOf Examples.readSlice s L)))))
+    (hen : ∃ o t,
+      ClientTransition c r2 a2 (.command (.boot (some (leaseOf Examples.readSlice s L)))) o t) :
+    ∃ ob s', rustStep OFFERS2 OUT2 r2 (some s2)
+        (.command (.boot (some (leaseOf Examples.readSlice s L)))) = (some ob, some s') ∧
+      ClientTransitionFirst c r2 a2 (.command (.boot (some (leaseOf Examples.readSlice s L)))) ob
+        (viewOf OFFERS2 OUT2 c (some s')) ∧
+      Reached Examples.readSlice c r2 s' (viewOf OFFERS2 OUT2 c (some s'))
+        (acts2 ++ [.command (.boot (some (leaseOf Examples.readSlice s L)))]) (os2 ++ [ob]) := by
+  have hl : a.lease = some (leaseOf Examples.readSlice s L) ∨
+      a.remembered = some (leaseOf Examples.readSlice s L) ∨
+      a.candidate.map (·.lease) = some (leaseOf Examples.readSlice s L) ∨
+      a.releasing = some (leaseOf Examples.readSlice s L) := by
+    obtain ⟨xs, -, hv⟩ := hr.related.queue
+    subst hv
+    rcases hL with h | h | h | h
+    · exact Or.inl (by simp only [view, h, Option.map_some])
+    · exact Or.inr (Or.inl (by simp only [view, h, Option.map_some]))
+    · exact Or.inr (Or.inr (Or.inl (by simp only [view, h, Option.map_some])))
+    · exact Or.inr (Or.inr (Or.inr (by simp only [view, h, Option.map_some])))
+  obtain ⟨ob, s', he, -, hr'⟩ := step_taken_fits hr2 hw (run_boot_fits hr.run hf hreal hl) hen
+  exact ⟨ob, s', he, step_first hr2 he, hr'⟩
 
 end DhcpClient
 
 #print axioms DhcpClient.ack_lease_fits
 #print axioms DhcpClient.run_leases_fit
 #print axioms DhcpClient.run_boot_fits
-#print axioms DhcpClient.reached_lease_rust
+#print axioms DhcpClient.reached_boot_rust

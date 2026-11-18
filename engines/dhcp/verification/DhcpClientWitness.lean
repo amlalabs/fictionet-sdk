@@ -268,9 +268,14 @@ theorem within_of {a : ClientState} {x : ClientAction}
     (h : a.now + DhcpEngineSpec.Interface.tickOf x ≤ limit ∧ a.entropyIndex ≤ limit ∧
       a.tries ≤ limit) : SpecWithin a x := h
 
+/-- The actions of `discover_offer`, from the client's start. -/
+def offerActs : List ClientAction :=
+  [.command (.boot none), .tick 1000, .drain, .receive offerMessage]
+
 /-- The witness run: boot, tick to the start timer, drain the DISCOVER,
 receive a concrete OFFER payload. Every state is reachable, with the
-named view; the drain returns the DISCOVER and the OFFER is consumed. -/
+named view; the drain returns the DISCOVER and the OFFER is consumed.
+The translated client at the end is reached by exactly `offerActs`. -/
 theorem discover_offer (enc : Dhcp.Interface.Encoder) :
     ∃ st1 st2 st3 st4 x,
       (impl enc).step exampleEntropy (impl enc).start (.command (.boot none)) = (some .consumed, st1) ∧
@@ -283,18 +288,14 @@ theorem discover_offer (enc : Dhcp.Interface.Encoder) :
       (impl enc).receive offerPayload = some offerMessage ∧
       (impl enc).step exampleEntropy st3 (.receive offerMessage) = (some .consumed, st4) ∧
       (impl enc).Reachable exampleClient exampleEntropy st4 ∧ (impl enc).view st4 = w4 ∧
-      ∃ s4 acts os, st4 = some s4 ∧ Reached Examples.readSlice exampleClient exampleEntropy s4 w4
-        acts os := by
+      ∃ s4 os, st4 = some s4 ∧ Reached Examples.readSlice exampleClient exampleEntropy s4 w4
+        offerActs os := by
   have hs := (Examples.example_supported enc).2
   have h0 := DhcpEngineSpec.Interface.Client.Reachable.start (impl := impl enc)
     (c := exampleClient) (r := exampleEntropy)
-  obtain ⟨s0, acts0, os0, hst0, hr0⟩ := reachable_reached enc hs h0
-  have hv0 : viewOf _ _ exampleClient (some s0) = ({} : ClientState) := by
-    have := rust_start (OFFERS := usizeOf exampleClient.offerCapacity)
-      (OUT := usizeOf exampleClient.outputCapacity) (c := exampleClient) enc
-    rw [← this]
-    exact congrArg _ hst0.symm
-  rw [hv0] at hr0
+  obtain ⟨s0, hst0, hr0⟩ := start_reached enc hs
+  replace hr0 := hr0 exampleEntropy
+  replace hst0 : (impl enc).start = some s0 := hst0
   rw [hst0] at h0
   -- 1. The boot.
   obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hr0 h0 (x := .command (.boot none))
@@ -324,7 +325,7 @@ theorem discover_offer (enc : Dhcp.Interface.Encoder) :
     exact receive_conforming _ _ _ (fits_usize (decode_length hrd).2) hconf hwire
   rw [hst0]
   exact ⟨some s1, some s2, some s3, some s4, x', he1, hreach1, hv1, he2, hreach2, hv2, he3, hx',
-    hreach3, hv3, hrecv, he4, hreach4, hv4, s4, _, _, rfl, hv4 ▸ hr4⟩
+    hreach3, hv3, hrecv, he4, hreach4, hv4, s4, _, rfl, hv4 ▸ hr4⟩
 
 /-! ## On to BOUND (brief witness run 1)
 
@@ -475,11 +476,17 @@ theorem probe_only {o : ClientObservation} {t : ClientState}
     rw [pump_quiet w7_quiet hp0] at hall
     exact absurd x7_address (hall x7 w7_candidate)
 
+/-- The actions of run 1, from the client's start to BOUND. -/
+def boundActs : List ClientAction :=
+  offerActs ++ [.drain, .receive DhcpEngineSpec.Satisfiable.ackMessage, .drain,
+    .probe offered .clear, .drain, .drain]
+
 /-- Witness run 1: from a new client to BOUND. After `discover_offer`,
 drain the DHCPREQUEST, receive the server's DHCPACK from its payload,
 drain the address check, probe the address Clear, and drain the notice
 and the ARP announcement. Every state is reachable with its named view;
-the end state is BOUND with the lease and an empty queue. -/
+the end state is BOUND with the lease and an empty queue, reached by
+exactly `boundActs`. -/
 theorem lease_bound (enc : Dhcp.Interface.Encoder) :
     ∃ st4 st5 st6 st7 st8 st9 st10 y s h n h',
       (impl enc).Reachable exampleClient exampleEntropy st4 ∧ (impl enc).view st4 = w4 ∧
@@ -502,9 +509,9 @@ theorem lease_bound (enc : Dhcp.Interface.Encoder) :
         (some (.output (some (.announceAddress offered h'))), st10) ∧
       (impl enc).Reachable exampleClient exampleEntropy st10 ∧ (impl enc).view st10 = w10 ∧
       w10.phase = .bound ∧ w10.lease = some x7.lease ∧ w10.outputs = [] ∧
-      ∃ s10 acts os, st10 = some s10 ∧
-        Reached Examples.readSlice exampleClient exampleEntropy s10 w10 acts os := by
-  obtain ⟨-, -, -, st4, -, -, -, -, -, -, -, -, -, -, -, -, -, hreach4, hv4, s4, acts4, os4, rfl,
+      ∃ s10 os, st10 = some s10 ∧
+        Reached Examples.readSlice exampleClient exampleEntropy s10 w10 boundActs os := by
+  obtain ⟨-, -, -, st4, -, -, -, -, -, -, -, -, -, -, -, -, -, hreach4, hv4, s4, os4, rfl,
     hr4⟩ := discover_offer enc
   -- 5. The DHCPREQUEST.
   obtain ⟨y, hy, hyk, hq5⟩ := w4_drain
@@ -552,7 +559,7 @@ theorem lease_bound (enc : Dhcp.Interface.Encoder) :
   obtain ⟨rfl, hv10⟩ := hd10.2 _ _ ht10
   exact ⟨some s4, some s5, some s6, some s7, some s8, some s9, some s10, y, sa, ha, n, h',
     hreach4, hv4, he5, hyk, hreach5, hv5, hrecv, he6, hreach6, hv6, he7, hreach7, hv7, he8,
-    hreach8, hv8, he9, hreach9, he10, hreach10, hv10, w8_phase.1, w8_phase.2, rfl, s10, _, _, rfl,
+    hreach8, hv8, he9, hreach9, he10, hreach10, hv10, w8_phase.1, w8_phase.2, rfl, s10, _, rfl,
     hv10 ▸ hr10⟩
 
 /-! ## Releasing the lease (brief witness run 7, replacing `release_run`)
@@ -664,7 +671,7 @@ theorem release_after_bound (enc : Dhcp.Interface.Encoder) :
       w13.addresses = [] ∧
       ∃ acts os, Reached Examples.readSlice exampleClient exampleEntropy s13 w13 acts os := by
   obtain ⟨-, -, -, -, -, -, st10, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, hreach10, hv10, -, -, -, s10, acts10, os10, rfl, hr10⟩ := lease_bound enc
+    -, -, -, -, hreach10, hv10, -, -, -, s10, os10, rfl, hr10⟩ := lease_bound enc
   obtain ⟨o11, s11, he11, ht11, hr11, hreach11⟩ := advance hr10 hreach10
     (x := .command .release) (within_of (by decide)) trivial ⟨_, _, release_enabled⟩
   obtain ⟨rfl, hv11⟩ := release_only ht11
