@@ -301,6 +301,9 @@ theorem finish_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
     refine { h with
       lookupsOk := hok'
       lookups := hfl
+      lookupCount := by
+        show (s.lookups.filter _).length ≤ _
+        exact Nat.le_trans (List.length_filter_le _ _) h.lookupCount
       rows := ?_
       handles := ?_
       credits := ?_

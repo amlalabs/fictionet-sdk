@@ -70,6 +70,8 @@ theorem begin_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
   refine ⟨{ st with client_credits := cr, lookups := sl' }, ?_, { h with
     lookupsOk := hok'
     lookups := ?_
+    lookupCount := by
+      simp only [DnsEngine.beginLookup, List.length_append, List.length_singleton]; omega
     rows := ?_
     handles := ?_
     credits := ?_
@@ -344,7 +346,7 @@ theorem new_starts (c : Config P X) :
         (by rw [← hag.retained]; exact h7), (by rw [← hag.work]; exact h9), h8,
         (by rw [hex, ← hag.lookups, ← hag.work]; exact h21), (by simp), rfl, rfl, rfl, rfl,
         hrtok, (by simp [hrtl]), rfl, rfl,
-        hslok, (by simp [hsll]), (by intro p hp; simp [hsll] at hp), (by simp),
+        hslok, (by simp [hsll]), (by simp), (by intro p hp; simp [hsll] at hp), (by simp),
         (by simp [DnsEngine.clientCredits]), (by simp), (by simp), (by simp), (by simp),
         ⟨[], hqh, rfl, by simp⟩, by simp [attemptKeys]⟩
   · refine ⟨none, ?_, hacc⟩

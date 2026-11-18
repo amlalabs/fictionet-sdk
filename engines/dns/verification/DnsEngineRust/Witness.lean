@@ -291,6 +291,7 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st sent ∧ Reach sent ∧
       draws := rfl
       lookupsOk := lookupSlots_ok
       lookups := ?_
+      lookupCount := by simp [hcfg]
       rows := ?_
       handles := by decide
       credits := by show (255#u64).val = DnsEngine.clientCredits [pendingSent 2000]; rfl

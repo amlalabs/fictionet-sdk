@@ -320,6 +320,7 @@ theorem closed_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
       asked := ?_
       lookupsOk := hok'
       lookups := ?_
+      lookupCount := by rw [loseConnection_lookups, List.length_map]; exact h.lookupCount
       rows := ?_
       handles := ?_
       credits := ?_

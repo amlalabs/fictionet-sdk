@@ -23,6 +23,13 @@ Down, every output goes somewhere (`destination`, total on `Output`):
 * `udp_takes_send`: UDP has a step for every send, consuming it when it has
   room for a command and holding it off when it has not.
   `udp_send_answer` names UDP's answer.
+* `reachable_query_sendable` (`udpSend_result`): a UDP query is sent from
+  the DNS source's address; UDP's `sendResult` never refuses it for its
+  family, and sends it when the binding is bound, the address is UDP's and
+  the datagram fits.
+* `reachable_connect_opens`: a connect is an active OPEN whose local
+  address and remote are of one family; TCP's OPEN makes the connection
+  record whenever the name, address and pair are free.
 * `tcp_takes_call`: TCP's host has a step for every call.
 
 Up, every output of the layers below is handled (`fromUdp` and `tcpSignal`
@@ -295,18 +302,143 @@ theorem udpSend_sameFamily {l r : Endpoint} (hl : Endpoint.Valid l) (hfam : Same
     subst hc
     exact ⟨_, rfl, rfl⟩
 
+/-- UDP's own answer to the send of a DNS query between endpoints of one
+family (RFC 1122 sections 4.1.3.5-4.1.3.6). The send names no source of its
+own and asks for a checksum, so UDP's `sendResult` takes the binding's
+address `a` (the DNS source endpoint's address). From every UDP state it is
+not refused with `familyMismatch`. When the binding is bound, `a` is one of
+UDP's addresses and the datagram fits, UDP sends it from `a`, and with room
+for a command UDP's step for the send is that send. -/
+theorem udpSend_result {l r : Endpoint} (hl : Endpoint.Valid l) (hfam : SameFamily l r)
+    (out : Bytes) {c : UdpSpec.Send} (hc : udpSend l r out = some c) :
+    ∃ a, c.binding.address = some a ∧ dnsAddress a = l.addr ∧
+      (∀ u : UdpSpec.State, UdpSpec.sendResult u c ≠ .error .familyMismatch) ∧
+      (∀ u : UdpSpec.State, c.binding ∈ u.bound → a ∈ u.addresses → UdpSpec.fits u c a = true →
+        UdpSpec.sendResult u c = .ok a ∧
+        (UdpSpec.userRoom u = true →
+          UdpSpec.Transition u (.userStep (some (.send c))) (.stepped true)
+            (UdpSpec.send u c (.ok a)))) := by
+  obtain ⟨a, ha, hsame⟩ := udpSend_sameFamily hl hfam out hc
+  have hsrc : c.source = none ∧ c.checksum = true := by
+    unfold udpSend at hc
+    split at hc
+    · rw [← Option.some.inj hc]; exact ⟨rfl, rfl⟩
+    · cases hc
+  have hla : dnsAddress a = l.addr := by
+    unfold udpSend at hc
+    split at hc
+    · rename_i la ra hla _
+      rw [← Option.some.inj hc] at ha
+      cases (Option.some.inj ha)
+      obtain ⟨x, hx, hx'⟩ := udpAddress_some hl.1
+      rw [hla] at hx
+      cases hx
+      exact hx'
+    · cases hc
+  have hchoose : ∀ u : UdpSpec.State, UdpSpec.chooseSource u c =
+      if a ∉ u.addresses then .error .sourceNotLocal else .ok a := by
+    intro u
+    simp only [UdpSpec.chooseSource, UdpSpec.namedSource, ha, hsrc.1, hsame,
+      Bool.true_eq_false, ↓reduceIte]
+  have hres : ∀ u : UdpSpec.State, UdpSpec.sendResult u c =
+      if c.binding ∉ u.bound then .error .notBound
+      else if a ∉ u.addresses then .error .sourceNotLocal
+      else if UdpSpec.fits u c a then .ok a else .error .tooLong := by
+    intro u
+    simp only [UdpSpec.sendResult, hchoose, hsrc.2, Bool.true_eq_false, false_and, ↓reduceIte]
+    by_cases hb : c.binding ∈ u.bound <;> by_cases hm : a ∈ u.addresses <;> simp [hb, hm]
+  refine ⟨a, ha, hla, ?_, ?_⟩
+  · intro u
+    rw [hres u]
+    split
+    · simp
+    · split
+      · simp
+      · split <;> simp
+  · intro u hb hm hfits
+    have hok : UdpSpec.sendResult u c = .ok a := by
+      rw [hres u]
+      simp [hb, hm, hfits]
+    refine ⟨hok, fun room => ?_⟩
+    rw [← hok]
+    exact .userSend u c _ room rfl
+
 /-- Every UDP query the engine emits from a reachable state is a send UDP
-can make: it has a UDP command whose bound source address is of the
-destination's family. -/
+makes: it has a UDP command from the DNS source endpoint's address, which
+UDP never refuses for its family and sends from that address whenever the
+binding is bound, the address is UDP's and the datagram fits
+(`udpSend_result`). -/
 theorem reachable_query_sendable {cfg : Config} (hc : cfg.Valid) (hu : UnicastValid cfg)
     {s t : State} (hs : Reachable cfg s) {i : Input} {l r : Endpoint} {m : Dns.Message}
     (h : Transition cfg s i (some (.query (.udp l r) m)) t) (out : Bytes) :
-    ∃ c a, udpSend l r out = some c ∧ c.binding.address = some a ∧
-      UdpSpec.sameFamily a c.destination = true := by
+    ∃ c a, udpSend l r out = some c ∧ c.binding.address = some a ∧ dnsAddress a = l.addr ∧
+      (∀ u : UdpSpec.State, UdpSpec.sendResult u c ≠ .error .familyMismatch) ∧
+      (∀ u : UdpSpec.State, c.binding ∈ u.bound → a ∈ u.addresses → UdpSpec.fits u c a = true →
+        UdpSpec.sendResult u c = .ok a ∧
+        (UdpSpec.userRoom u = true →
+          UdpSpec.Transition u (.userStep (some (.send c))) (.stepped true)
+            (UdpSpec.send u c (.ok a)))) := by
   obtain ⟨⟨hl, hr⟩, hfam⟩ := reachable_emitted_valid hc hu hs h
   obtain ⟨c, hcs, _⟩ := udpSend_some hl hr out
-  obtain ⟨a, ha, hsame⟩ := udpSend_sameFamily hl hfam out hcs
-  exact ⟨c, a, hcs, ha, hsame⟩
+  obtain ⟨a, ha, hla, hnot, hsends⟩ := udpSend_result hl hfam out hcs
+  exact ⟨c, a, hcs, ha, hla, hnot, hsends⟩
+
+theorem tcpAddress_isV6 {a : Bytes} {x : TcpSpec.Address} (h : tcpAddress a = some x) :
+    x.isV6 = decide (a.length = 16) := by
+  unfold tcpAddress at h
+  by_cases h4 : a.length = 4
+  · rw [ifPos h4] at h
+    cases Option.some.inj h
+    simp [TcpSpec.Address.isV6, h4]
+  · rw [ifNeg h4] at h
+    by_cases h16 : a.length = 16
+    · rw [ifPos h16] at h
+      cases Option.some.inj h
+      simp [TcpSpec.Address.isV6, h16]
+    · rw [ifNeg h16] at h
+      cases h
+
+/-- Every connect the engine emits from a reachable state is an active OPEN
+TCP makes (RFC 9293 section 3.9.1.1). Its local address and remote socket
+are of one family, so TCP's check `localAddress.isV6 ≠ remote.address.isV6`
+never refuses it. When the name is free, the host is not quiet, the local
+address is one of TCP's own unicast addresses, the remote is not a group or
+directed broadcast and no connection has the pair, TCP's OPEN makes a
+connection record under the name instead of answering an error. -/
+theorem reachable_connect_opens {cfg : Config} (hc : cfg.Valid) (hu : UnicastValid cfg)
+    {s t : State} (hs : Reachable cfg s) {i : Input} {l r : Endpoint}
+    (h : Transition cfg s i (some (.connect l r)) t) (out : Bytes) :
+    ∃ la rs, destination (.connect l r) out =
+        some (.tcp (.connect ⟨some la, UInt16.ofNat l.port.val, some rs⟩)) ∧
+      la.isV6 = rs.address.isV6 ∧
+      ∀ (host : TcpSpec.Host) (key : Nat) (config : TcpSpec.Tcb) (src : TcpSpec.IssSource)
+        (choice : TcpSpec.Choice), host.nameUsed key = false →
+        host.quietUntil.any (fun d => decide (host.now < d)) = false →
+        la ∈ host.addresses → la.group = false → rs.address.group = false →
+        host.ip.directedBroadcast rs.address = false →
+        host.connections.any (fun c => c.engine.pair ==
+          TcpSpec.SocketPair.mk ⟨la, UInt16.ofNat l.port.val⟩ rs) = false →
+        ∃ e, host.open key ⟨some la, UInt16.ofNat l.port.val, some rs⟩ true config src choice =
+          host.collect ⟨key, e, none⟩ := by
+  obtain ⟨hl, hr, hfam⟩ := reachable_emitted_valid hc hu hs h
+  obtain ⟨la, hla⟩ := tcpAddress_some hl.1
+  obtain ⟨ra, hra⟩ := tcpAddress_some hr.1
+  have hsame : la.isV6 = ra.isV6 := by
+    rw [tcpAddress_isV6 hla, tcpAddress_isV6 hra]
+    unfold SameFamily at hfam
+    rw [hfam]
+  refine ⟨la, ⟨ra, UInt16.ofNat r.port.val⟩, ?_, hsame, ?_⟩
+  · simp only [destination, tcpSocket, hla, hra, Option.map_some]
+  · intro host key config src choice hname hquiet hmem hgroup hrgroup hbcast hpair
+    simp only at hrgroup hbcast
+    have hbind : (some la).any (fun a => decide (a ∉ host.addresses) || a.group) = false := by
+      simp [hmem, hgroup]
+    have hloc : ¬ (la ∉ host.addresses ∨ la.group = true ∨ la.isV6 ≠ ra.isV6) := by
+      simp [hmem, hgroup, hsame]
+    unfold TcpSpec.Host.open
+    simp only [hname, hquiet, Bool.true_and, Bool.false_eq_true, ↓reduceIte, hbind,
+      Bool.not_true, hrgroup, hbcast, Bool.or_false, Option.some_or, hloc, hpair]
+    exact ⟨_, rfl⟩
 
 /-- UDP takes every send: with room for a command it consumes it and
 answers; without, it holds the command off and the host offers it again. -/
@@ -1706,6 +1838,9 @@ theorem reservation_returned (cfg : Config) (host : Host) (s : State) (reserved 
       (k.step cfg host s reserved (.effect e)).2.1 = [] := by
   rcases he with rfl | rfl <;> simp [Link.step, Link.finish, Link.lost, hk, hup, hc]
 
+#print axioms udpSend_result
+#print axioms reachable_query_sendable
+#print axioms reachable_connect_opens
 #print axioms step_inputs_below
 #print axioms step_inputs_length
 #print axioms dns_accepts_tcp
