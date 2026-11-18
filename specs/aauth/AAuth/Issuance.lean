@@ -145,16 +145,9 @@ theorem authorized_claims_are_presented (p : Profile) (api : Interface f) (r : R
   | ok presented =>
     have same : presented = .auth issued := by
       simp only [validatePresented, claims, bind, Except.bind] at accepted
-      cases jwtCheck : validateJwt api now .auth .person token with
-      | error error => simp [jwtCheck] at accepted
-      | ok checkedJwt =>
-        cases binding : validateBinding api p.resource issued.bound.key issued.bound with
-        | error error => simp [binding, jwtCheck] at accepted
-        | ok bound =>
-          simp only [jwtCheck, binding] at accepted
-          split at accepted
-          · contradiction
-          · simpa [pure, Except.pure] using accepted.symm
+      cases checked : validateBoundJwt api now p.resource issued.bound.key .auth token issued.bound
+      · simp [checked] at accepted
+      · simpa [checked, pure, Except.pure] using accepted.symm
     subst presented
     simp only [accepted, Presented.common, Presented.bound] at verified
     by_cases issuer : issued.bound.identity.ps ≠ p.personServer

@@ -599,4 +599,24 @@ public theorem expired_challenge_gets_token_endpoint_error :
       expiredChallengeAfterApproval = .ok .expiredResourceToken := by
   exact ⟨rfl, rfl⟩
 
+public def expiredPresentedAtIssue (audience : Name) : Except Error Error := do
+  let (_, _, request) ← beginPerCall .hold202
+  let .issue original := request.body | throw .invalidInput
+  let .auth claims := original.presented.claims | throw .invalidPresentedToken
+  let presented := fixtureToken (.auth { claims with
+    common := { claims.common with exp := 22 }
+    bound := { claims.bound with aud := audience } })
+  let issue := {original with presented}
+  let request ← signAgentRequest (config sender) 22 agentToken
+    { request with body := .issue issue, rawBody := some (issueFields issue) }
+  let (_, .failed error) := PersonServer.step profile interface {} {now := 22} request
+    | throw .invalidInput
+  return error
+
+set_option maxRecDepth 4096 in
+public theorem expired_presented_token_requires_other_checks_to_pass :
+    expiredPresentedAtIssue resource = .ok .expiredPresentedToken ∧
+      expiredPresentedAtIssue 31 = .ok .invalidPresentedToken := by
+  exact ⟨rfl, rfl⟩
+
 end AAuth.Examples

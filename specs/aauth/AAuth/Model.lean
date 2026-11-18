@@ -328,16 +328,23 @@ def lifetime (limit : Nat) (c : Common) : Prop :=
 
 def future (now exp : Time) : Prop := now.toNat < exp.toNat
 
-def validateJwt (api : Interface f) (now : Time) (kind : TokenKind)
+def validateJwtClaims (api : Interface f) (kind : TokenKind)
     (metadata : Metadata) (token : Jwt f) : Except Error Unit :=
   let c := token.claims.common
   if c.typ ≠ kind ∨ c.dwk ≠ metadata ∨ ¬ permittedAlgorithm c.alg then
     .error .invalidJwt
   else if !(api.issuerOK c.iss).decide || !(api.jwtOK token).decide then .error .invalidJwt
-  else if ¬ (now.toNat < c.exp.toNat) then .error .expiredJwt
   else if (kind = .person ∨ kind = .auth) ∧ ¬ (c.exp.toNat ≤ c.iat.toNat + 3600) then
     .error .invalidJwt
   else .ok ()
+
+def validateExpiry (now exp : Time) : Except Error Unit :=
+  if now.toNat < exp.toNat then .ok () else .error .expiredJwt
+
+def validateJwt (api : Interface f) (now : Time) (kind : TokenKind)
+    (metadata : Metadata) (token : Jwt f) : Except Error Unit := do
+  validateJwtClaims api kind metadata token
+  validateExpiry now token.claims.common.exp
 
 def validateBinding (api : Interface f) (aud : Name) (key : Key) (b : Bound) :
     Except Error Unit := do
@@ -358,18 +365,23 @@ def Presented.bound : Presented f → Bound
   | .person c => c.bound
   | .auth c => c.bound
 
+/-- Protocol §6.7.2 distinguishes expiry alone from an invalid presented token. -/
+def validateBoundJwt (api : Interface f) (now : Time) (aud : Name) (key : Key)
+    (kind : TokenKind) (token : Jwt f) (bound : Bound) : Except Error Unit := do
+  validateJwtClaims api kind .person token
+  validateBinding api aud key bound
+  let common := token.claims.common
+  if common.iss ≠ bound.identity.ps then throw .invalidJwt
+  validateExpiry now common.exp
+
 def validatePresented (api : Interface f) (now : Time) (aud : Name) (key : Key)
     (token : Jwt f) : Except Error (Presented f) := do
   match token.claims with
   | .person c =>
-    validateJwt api now .person .person token
-    validateBinding api aud key c.bound
-    if c.common.iss ≠ c.bound.identity.ps then throw .invalidJwt
+    validateBoundJwt api now aud key .person token c.bound
     return .person c
   | .auth c =>
-    validateJwt api now .auth .person token
-    validateBinding api aud key c.bound
-    if c.common.iss ≠ c.bound.identity.ps then throw .invalidJwt
+    validateBoundJwt api now aud key .auth token c.bound
     return .auth c
   | _ => throw .invalidJwt
 

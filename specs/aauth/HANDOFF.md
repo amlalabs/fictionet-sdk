@@ -68,6 +68,7 @@ The modeled execution path leaves response-release approval (R3 §10.4), authori
 - `retry_checks_the_approved_proposal` completes a 401 approval with a digest-valued proposal, accepts the original input and rejects a retry that the fixture's inline equality would accept.
 - `expired_pending_url_retires` returns the terminal timeout on the first late 202 poll and gone on the next poll.
 - `expired_challenge_gets_token_endpoint_error` distinguishes a resource challenge that expired at initial presentation or during consent from a malformed challenge.
+- `expired_presented_token_requires_other_checks_to_pass` submits two expired presented JWTs at the PS token endpoint. The bound token gives `expired_presented_token`. A second token with the wrong audience gives `invalid_presented_token`.
 
 The synthetic test adapter binds snapshot fields using ordinary equality. The twelve separating examples are indexed in [AMBIGUITIES.md](AMBIGUITIES.md). [Ambiguities.lean](AAuth/Ambiguities.lean) also proves `r3_same_uri_new_version` (URI-wide stability and versioned stability diverge), `r3_grant_overlap_precedence` (an overlapping operation is served or challenged according to precedence), and `deferred_cache_at_token_expiry` (a same-token repeat can be refused or served from a still-retained result at expiry). `conservative_revocation_covers_older_issuance` proves a retention horizon covers tokens issued by receipt plus tolerance. `conservative_revocation_can_lapse_with_future_issuance` exhibits a later-issued token valid past that horizon.
 
