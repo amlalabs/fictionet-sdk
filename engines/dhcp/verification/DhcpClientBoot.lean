@@ -47,10 +47,12 @@ bound that starts its transaction no later than now and whose charge fits. -/
 theorem Inv.of_frame {s s' : Client B OFFERS OUT} {a a' : DhcpEngineSpec.ClientState}
     (hi : Inv msg c s a) (hf : Frame msg c s s') (ho : a'.outputs = a.outputs)
     (hr : a'.releasing = a.releasing) (hw : Within a') (hs : a'.startedAt ≤ a'.now)
+    (hq : a'.requestAt ≤ a'.now)
     (hc : DhcpEngineSpec.ClientOutputBound.charge a' ≤ c.outputCapacity)
     (hcp : CandidatePhase a') : Inv msg c s' a' where
   within := hw
   started := hs
+  requested := hq
   charge := hc
   facts := hf.facts hi.facts
   chosen := hf.chosen hi.chosen
@@ -129,6 +131,15 @@ theorem boot_fields (r : DhcpEngineSpec.Entropy) (a : DhcpEngineSpec.ClientState
   | none => simp
   | some l => simp only; split <;> simp
 
+/-- `bootClient` keeps the time of the last request. -/
+theorem boot_request_at (r : DhcpEngineSpec.Entropy) (a : DhcpEngineSpec.ClientState)
+    (saved : Option DhcpEngineSpec.Lease) :
+    (DhcpEngineSpec.bootClient r a saved).requestAt = a.requestAt := by
+  unfold DhcpEngineSpec.bootClient DhcpEngineSpec.restartClient
+  cases saved with
+  | none => simp
+  | some l => simp only; split <;> simp
+
 /-- `boot` keeps the invariant, from a state within `LIMIT`. -/
 theorem boot_inv (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     {a : DhcpEngineSpec.ClientState} (h : Related msg c s a) (hi : Inv msg c s a)
@@ -140,11 +151,12 @@ theorem boot_inv (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       Inv msg c s' (DhcpEngineSpec.bootClient r a (saved.map (leaseOf msg s))) := by
   obtain ⟨s', hs', h', hout, hfr⟩ := boot_spec (inst := inst) (cl := cl) he h hi.within saved
   obtain ⟨fo, fr, fn, fi, ft, fs⟩ := boot_fields r a (saved.map (leaseOf msg s))
-  refine ⟨s', hs', h', Inv.of_frame hi hfr fo fr ?_ ?_ ?_ (candidatePhase_boot r a _)⟩
+  refine ⟨s', hs', h', Inv.of_frame hi hfr fo fr ?_ ?_ ?_ ?_ (candidatePhase_boot r a _)⟩
   · have := hi.within.2.2
     refine ⟨?_, ?_, ?_⟩ <;> (try rw [fn]) <;> (try rw [fi]) <;> (try rw [ft]) <;> unfold limit at * <;>
       omega
   · rw [fs, fn]
+  · rw [boot_request_at, fn]; exact hi.requested
   · exact DhcpEngineSpec.ClientOutputBound.operation_charge
       (.boot (r := r) (saved := saved.map (leaseOf msg s)) (hset.pump r) hst hroom) hi.charge
 

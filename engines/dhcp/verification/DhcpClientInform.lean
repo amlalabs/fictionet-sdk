@@ -95,12 +95,14 @@ theorem inform_inv (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       (DhcpEngineSpec.startInform c r a (w32 x)) :=
     .inform (hset.pump r) hst hx hroom
   have hfr : Frame msg c s s' := hk.frame
-  refine ⟨s', hs', h', ⟨?_, ?_, DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge,
+  refine ⟨s', hs', h', ⟨?_, ?_, ?_, DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge,
     hfr.facts hi.facts, hfr.chosen hi.chosen, ?_, candidatePhase_operation hi.candidate hop⟩⟩
   · have := hi.within.2.2
     refine ⟨?_, ?_, ?_⟩ <;>
       simp [DhcpEngineSpec.startInform, DhcpEngineSpec.scheduleRetry,
         DhcpEngineSpec.emitClient, DhcpEngineSpec.newTransaction] <;> unfold limit at * <;> omega
+  · simp [DhcpEngineSpec.startInform, DhcpEngineSpec.scheduleRetry,
+      DhcpEngineSpec.emitClient, DhcpEngineSpec.newTransaction]
   · simp [DhcpEngineSpec.startInform, DhcpEngineSpec.scheduleRetry,
       DhcpEngineSpec.emitClient, DhcpEngineSpec.newTransaction]
   · rw [hfr.ahead]

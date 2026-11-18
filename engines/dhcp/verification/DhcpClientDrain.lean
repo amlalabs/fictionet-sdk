@@ -30,6 +30,7 @@ theorem Inv.pop {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     Inv msg c { s with release_ahead := i, outputs := q } { a with outputs := a.outputs.tail } where
   within := hi.within
   started := hi.started
+  requested := hi.requested
   charge := by
     have := hi.charge
     simp only [DhcpEngineSpec.ClientOutputBound.charge, DhcpEngineSpec.ClientOutputBound.reserved,
@@ -82,7 +83,7 @@ theorem drain_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
   | nil =>
     refine ⟨none, { s with outputs := q }, rfl, Or.inl ⟨rfl, by simp [view], ?_, ?_, hset, ?_⟩⟩
     · exact ⟨h.fixed, h.rows, [], hq', by simp [view, offers]⟩
-    · exact ⟨hi.within, hi.started, hi.charge, hi.facts, hi.chosen, hi.ahead, hi.candidate⟩
+    · exact ⟨hi.within, hi.started, hi.requested, hi.charge, hi.facts, hi.chosen, hi.ahead, hi.candidate⟩
     · exact .step (.drainEmpty _ (by simp [view])) (hset.pump r)
   | cons x rest =>
     simp only [List.head?_cons]

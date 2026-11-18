@@ -127,7 +127,8 @@ theorem release_inv {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
       Inv msg c s' (DhcpEngineSpec.releaseClient c a
         (lease msg (s.fallback.val.map parameter) L)) := by
   obtain ⟨s', hs', h', hk, hoff, hch⟩ := release_spec (inst := inst) (cl := cl) h hroom hL
-  refine ⟨s', hs', h', ⟨hi.within, hi.started, ?_, ?_, ?_, ?_, candidatePhase_none rfl⟩⟩
+  refine ⟨s', hs', h', ⟨hi.within, hi.started, hi.requested, ?_, ?_, ?_, ?_,
+    candidatePhase_none rfl⟩⟩
   · have := hi.charge
     simp only [DhcpEngineSpec.ClientOutputBound.charge, DhcpEngineSpec.ClientOutputBound.reserved,
       DhcpEngineSpec.releaseClient, DhcpEngineSpec.emitClient, List.length_append,

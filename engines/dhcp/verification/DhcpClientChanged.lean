@@ -37,7 +37,7 @@ theorem changed_inv {s s' : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState
     (hfr : Frame msg c s s') : Inv msg c s' (changedState r a) := by
   have hop : DhcpEngineSpec.ClientOperation c r a (.command .networkChanged) .consumed
       (changedState r a) := .changed (hset.pump r) hroom
-  refine ⟨?_, ?_, DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge,
+  refine ⟨?_, ?_, ?_, DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge,
     hfr.facts hi.facts, hfr.chosen hi.chosen, ?_, candidatePhase_operation hi.candidate hop⟩
   · obtain ⟨-, -, fn, fi, ft, -⟩ := boot_fields r { a with lease := none, outputs := a.outputs ++
       (a.lease.toList.map fun l => .notice (.stopAddress l.configuration.address)) } a.lease
@@ -49,6 +49,10 @@ theorem changed_inv {s s' : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState
   · obtain ⟨-, -, fn, -, -, fs⟩ := boot_fields r { a with lease := none, outputs := a.outputs ++
       (a.lease.toList.map fun l => .notice (.stopAddress l.configuration.address)) } a.lease
     rw [fs, fn]
+  · obtain ⟨-, -, fn, -⟩ := boot_fields r { a with lease := none, outputs := a.outputs ++
+      (a.lease.toList.map fun l => .notice (.stopAddress l.configuration.address)) } a.lease
+    rw [boot_request_at, fn]
+    exact hi.requested
   · obtain ⟨ho, hr, -⟩ := boot_fields r { a with lease := none, outputs := a.outputs ++
       (a.lease.toList.map fun l => .notice (.stopAddress l.configuration.address)) } a.lease
     rw [hfr.ahead, ho, hr]

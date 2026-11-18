@@ -145,6 +145,7 @@ theorem Inv.advance {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     Inv msg c { s with now := t } { a with now := a.now + ms } where
   within := ⟨hn, hi.within.2.1, hi.within.2.2⟩
   started := by have := hi.started; simp only; omega
+  requested := by have := hi.requested; simp only; omega
   charge := hi.charge
   facts := hi.facts
   chosen := hi.chosen
