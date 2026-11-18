@@ -164,12 +164,53 @@ impl Codes {
     }
 }
 
+/// The addresses the host may use now ([`Client::addresses`]), in the
+/// order of `ClientState.addresses`.
+#[derive(Clone, Copy, Debug)]
+pub struct Addresses {
+    /// The bound lease's address.
+    pub bound: Option<u32>,
+    /// A released address whose DHCPRELEASE is still queued.
+    pub releasing: Option<u32>,
+}
+
 /// A received DHCP message: the caller's buffer and the codec's reading
-/// of it (`dhcp::decode`).
+/// of it. Made only by [`Received::new`], so the reading is
+/// `dhcp::decode` of the payload and its 'op' agrees with its type.
 #[derive(Clone, Debug)]
 pub struct Received<B> {
-    pub payload: B,
-    pub reading: dhcp::Message,
+    payload: B,
+    reading: dhcp::Message,
+}
+
+impl<B: AsRef<[u8]>> Received<B> {
+    /// The payload as a message the engine may take (`Deliverable`): it
+    /// decodes, and its 'op' is BOOTREQUEST exactly when its type is one a
+    /// client sends (RFC 2131 section 3.1, `Dhcp.Deviation.opMismatch`).
+    /// `None` otherwise.
+    pub fn new(payload: B) -> Option<Self> {
+        let reading = match dhcp::decode(payload.as_ref()) {
+            Ok(m) => m,
+            Err(_) => return None,
+        };
+        if reading.direction_ok() {
+            Some(Received { payload, reading })
+        } else {
+            None
+        }
+    }
+}
+
+impl<B> Received<B> {
+    /// The caller's buffer.
+    pub fn payload(&self) -> &B {
+        &self.payload
+    }
+
+    /// The codec's reading of the payload.
+    pub fn reading(&self) -> &dhcp::Message {
+        &self.reading
+    }
 }
 
 /// RFC 2132 sections 3 to 9: a configured parameter value.
@@ -542,6 +583,12 @@ pub struct Client<B, const OFFERS: usize, const OUT: usize> {
     chosen: Option<Offer<B>>,
     remembered: Option<Lease<B>>,
     releasing: Option<Lease<B>>,
+    /// The count of queued outputs up to and including the newest
+    /// DHCPRELEASE, 0 when none is queued. The newest is for the
+    /// `releasing` address and the queue is first in, first out, so a
+    /// DHCPRELEASE for that address is queued exactly when this is not 0
+    /// (`releaseQueued`, RFC 2131 section 4.4.6).
+    release_ahead: usize,
     offers: [Option<Offer<B>>; OFFERS],
     outputs: Queue<Output<B>, OUT>,
     config: ClientConfig,
@@ -738,6 +785,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
             chosen: None,
             remembered: None,
             releasing: None,
+            release_ahead: 0,
             offers: core::array::from_fn(|_| None),
             outputs: Queue::new(),
             config,
@@ -767,33 +815,84 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         }
     }
 
+    /// The addresses the host may use now (`ClientState.addresses`, RFC
+    /// 2131 sections 4.4.5 and 4.4.6): the bound lease's, and a released
+    /// address while its DHCPRELEASE is still queued and its lease has not
+    /// expired, so the host can still send that DHCPRELEASE from it.
+    pub fn addresses(&self) -> Addresses {
+        let releasing = match &self.releasing {
+            Some(l) => {
+                if (self.release_ahead > 0) & !reached(self.now, l.expires) {
+                    Some(l.configuration.address)
+                } else {
+                    None
+                }
+            }
+            None => None,
+        };
+        Addresses {
+            bound: self.address(),
+            releasing,
+        }
+    }
+
     /// The count of queued outputs.
     pub fn queued(&self) -> usize {
         self.outputs.len()
     }
 
     /// The earliest moment, on the client's clock, at which a timer is due
-    /// with no new input. `None` when no timer is set.
+    /// with no new input (`timerKind` has a value). `None` when no timer
+    /// can become due. Each deadline counts only under the guard `timerKind`
+    /// puts on it: T1 only while BOUND, T2 only while BOUND or RENEWING
+    /// (RFC 2131 section 4.4.5), the retransmission and choice moments only
+    /// with no candidate lease being checked.
     pub fn wake(&self) -> Option<u64> {
-        let mut w = self.next_at;
-        w = earliest(w, self.choose_at);
-        match &self.lease {
-            Some(l) => {
-                w = earliest(w, l.expires);
-                w = earliest(w, l.t2);
-                w = earliest(w, l.t1);
-            }
-            None => {}
-        }
+        let w = earliest(self.lease_wake(), self.inform_wake());
         match &self.candidate {
-            Some(l) => w = earliest(w, l.expires),
-            None => {}
+            Some(l) => earliest(w, l.expires),
+            None => earliest(w, self.idle_wake()),
         }
+    }
+
+    /// The lease's deadlines `timerKind` acts on in the current phase:
+    /// expiry always, T2 while BOUND or RENEWING, T1 while BOUND.
+    fn lease_wake(&self) -> Option<u64> {
+        match &self.lease {
+            Some(l) => match self.phase {
+                Phase::Bound => earliest(earliest(l.expires, l.t2), l.t1),
+                Phase::Renewing => earliest(l.expires, l.t2),
+                _ => l.expires,
+            },
+            None => None,
+        }
+    }
+
+    /// The moment an INFORM exchange gives up, while INFORMING.
+    fn inform_wake(&self) -> Option<u64> {
         match self.phase {
-            Phase::Informing => w = earliest(w, Some(self.started_at + 60000)),
-            _ => {}
+            Phase::Informing => Some(self.started_at + 60000),
+            _ => None,
         }
-        w
+    }
+
+    /// The choice and retransmission moments `timerKind` acts on with no
+    /// candidate lease: the choice only while SELECTING with an offer, the
+    /// retransmission moment in every phase that has a timer for it.
+    fn idle_wake(&self) -> Option<u64> {
+        match self.phase {
+            Phase::Selecting => {
+                if self.offer_count > 0 {
+                    earliest(self.choose_at, self.next_at)
+                } else {
+                    self.next_at
+                }
+            }
+            Phase::Bound => None,
+            Phase::Informed => None,
+            Phase::Stopped => None,
+            _ => self.next_at,
+        }
     }
 
     /// The configuration in use.
@@ -2005,6 +2104,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         };
         let address = lease.configuration.address;
         self.emit(Kind::Release(address, lease.server));
+        self.release_ahead = self.outputs.len();
         self.phase = Phase::Stopped;
         self.remembered = None;
         self.candidate = None;
@@ -2183,6 +2283,9 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         let output = self.outputs.pop();
         match &output {
             Some(_) => {
+                if self.release_ahead > 0 {
+                    self.release_ahead -= 1;
+                }
                 if self.within() {
                     self.pump(entropy);
                 }

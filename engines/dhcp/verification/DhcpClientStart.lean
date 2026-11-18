@@ -380,7 +380,8 @@ def initial {B : Type} {OFFERS OUT : Usize} (cfg : ClientConfig)
     request_at := 0#u64, discover_secs := 0#u16, discover_destination := BROADCAST,
     known_tried := false, discover_sent := false, reboot_rejected := false,
     inform_address := none, previous_address := none, offer_count := 0#usize, lease := none,
-    candidate := none, chosen := none, remembered := none, releasing := none, offers := a,
+    candidate := none, chosen := none, remembered := none, releasing := none, release_ahead := 0#usize,
+    offers := a,
     outputs := q, config := { cfg with prl := pr }, prl_filtered := fl,
     fallback_broadcast := fb, fallback_mask := fm, index := ix, scratch := v }
 

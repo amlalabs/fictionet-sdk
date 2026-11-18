@@ -38,15 +38,19 @@ def Client.drain
   match output with
   | none => ok (none, { self with outputs := q })
   | some _ =>
+    let i ←
+      if self.release_ahead > 0#usize
+      then self.release_ahead - 1#usize
+      else ok self.release_ahead
     let b ←
       Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        { self with outputs := q }
+        { self with release_ahead := i, outputs := q }
     if b
     then
       let self1 ←
         Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-          { self with outputs := q } entropy
+          { self with release_ahead := i, outputs := q } entropy
       ok (output, self1)
-    else ok (output, { self with outputs := q })
+    else ok (output, { self with release_ahead := i, outputs := q })
 
 end fictionet_engine_dhcp

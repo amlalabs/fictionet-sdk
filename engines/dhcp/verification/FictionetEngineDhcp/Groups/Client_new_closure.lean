@@ -153,6 +153,7 @@ def Client.new
           chosen := none,
           remembered := none,
           releasing := none,
+          release_ahead := 0#usize,
           offers := a,
           outputs := q,
           config := { config with prl := o },

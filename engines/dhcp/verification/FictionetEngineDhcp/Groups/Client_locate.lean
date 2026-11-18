@@ -197,14 +197,14 @@ def Client.configure_loop
     × (Option Std.U32) × Std.U64 × Std.U64 × Std.U64 × Std.U64 × Std.U16
     × Std.U32 × Bool × Bool × Bool × (Option Std.U32) × (Option Std.U32)
     × Std.Usize × (Option (Lease B)) × (Option (Lease B)) × (Option (Offer
-    B)) × (Option (Lease B)) × (Option (Lease B)) × (Array (Option (Offer
-    B)) OFFERS) × (fictionet_core.queue.Queue (Output B) OUT) × Std.U8 ×
-    (alloc.vec.Vec Std.U8) × (Option (alloc.vec.Vec Std.U8)) × (Option
-    (alloc.vec.Vec Std.U8)) × (Option (alloc.vec.Vec Std.U8)) × (Option
-    Std.U32) × (Option Duration) × (Option Std.U32) × Std.U16 × Bool ×
-    (alloc.vec.Vec Parameter) × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) ×
-    (Option (alloc.vec.Vec Std.U32)) × (alloc.vec.Vec Std.U8) × Duration ×
-    Std.U64 × Std.U64 × Bool × XidPolicy × XidPolicy × (Option
+    B)) × (Option (Lease B)) × (Option (Lease B)) × Std.Usize × (Array
+    (Option (Offer B)) OFFERS) × (fictionet_core.queue.Queue (Output B) OUT)
+    × Std.U8 × (alloc.vec.Vec Std.U8) × (Option (alloc.vec.Vec Std.U8)) ×
+    (Option (alloc.vec.Vec Std.U8)) × (Option (alloc.vec.Vec Std.U8)) ×
+    (Option Std.U32) × (Option Duration) × (Option Std.U32) × Std.U16 ×
+    Bool × (alloc.vec.Vec Parameter) × (alloc.vec.Vec (alloc.vec.Vec Std.U8))
+    × (Option (alloc.vec.Vec Std.U32)) × (alloc.vec.Vec Std.U8) × Duration
+    × Std.U64 × Std.U64 × Bool × XidPolicy × XidPolicy × (Option
     (alloc.vec.Vec Std.U8)) × Bool × (Option Std.U32) ×
     fictionet_proto_dhcp.dhcp.Index × (alloc.vec.Vec Std.U8) × Codes)
   := do
@@ -236,15 +236,16 @@ def Client.configure_loop
       self.known_tried, self.discover_sent, self.reboot_rejected,
       self.inform_address, self.previous_address, self.offer_count, self.lease,
       self.candidate, self.chosen, self.remembered, self.releasing,
-      self.offers, self.outputs, self.config.htype, self.config.hw_addr,
-      self.config.client_id, self.config.prl, self.config.vendor_class,
-      self.config.requested_ip, self.config.requested_lease,
-      self.config.known_server, self.config.maximum_size,
-      self.config.can_receive_unconfigured_unicast, self.config.fallback,
-      self.config.recognized_vendors, self.config.acceptable_servers,
-      self.config.required_offer_parameters, self.config.minimum_offer_lease,
-      self.config.collect_milliseconds, self.config.request_attempts,
-      self.config.reboot_fallback, self.config.transaction_identifiers,
+      self.release_ahead, self.offers, self.outputs, self.config.htype,
+      self.config.hw_addr, self.config.client_id, self.config.prl,
+      self.config.vendor_class, self.config.requested_ip,
+      self.config.requested_lease, self.config.known_server,
+      self.config.maximum_size, self.config.can_receive_unconfigured_unicast,
+      self.config.fallback, self.config.recognized_vendors,
+      self.config.acceptable_servers, self.config.required_offer_parameters,
+      self.config.minimum_offer_lease, self.config.collect_milliseconds,
+      self.config.request_attempts, self.config.reboot_fallback,
+      self.config.transaction_identifiers,
       self.config.retransmission_identifiers, self.prl_filtered,
       self.fallback_broadcast, self.fallback_mask, self.index, self.scratch,
       covered)
@@ -285,8 +286,8 @@ def Client.configure
       Client.vendor_recognized coreconvertAsRefBSliceU8Inst corecloneCloneInst
         self m
     let (i, o, o1, p, i1, o2, i2, i3, i4, i5, i6, i7, b, b1, b2, o3, o4, i8,
-      o5, o6, o7, o8, o9, a, q, i9, v, o10, o11, o12, o13, o14, o15, i10, b3,
-      v1, v2, o16, v3, d, i11, i12, b4, xp, xp1, o17, b5, o18, i13, v4,
+      o5, o6, o7, o8, o9, i9, a, q, i10, v, o10, o11, o12, o13, o14, o15, i11,
+      b3, v1, v2, o16, v3, d, i12, i13, b4, xp, xp1, o17, b5, o18, i14, v4,
       covered) ←
       Client.configure_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
         self1 m vendor Codes.NONE 0#usize
@@ -316,11 +317,12 @@ def Client.configure
           chosen := o7,
           remembered := o8,
           releasing := o9,
+          release_ahead := i9,
           offers := a,
           outputs := q,
           config :=
             {
-              htype := i9,
+              htype := i10,
               hw_addr := v,
               client_id := o10,
               prl := o11,
@@ -328,15 +330,15 @@ def Client.configure
               requested_ip := o13,
               requested_lease := o14,
               known_server := o15,
-              maximum_size := i10,
+              maximum_size := i11,
               can_receive_unconfigured_unicast := b3,
               fallback := v1,
               recognized_vendors := v2,
               acceptable_servers := o16,
               required_offer_parameters := v3,
               minimum_offer_lease := d,
-              collect_milliseconds := i11,
-              request_attempts := i12,
+              collect_milliseconds := i12,
+              request_attempts := i13,
               reboot_fallback := b4,
               transaction_identifiers := xp,
               retransmission_identifiers := xp1
@@ -344,7 +346,7 @@ def Client.configure
           prl_filtered := o17,
           fallback_broadcast := b5,
           fallback_mask := o18,
-          index := i13,
+          index := i14,
           scratch := v4
         } m 28#u8
     let (self3, broadcast) ←
@@ -362,9 +364,9 @@ def Client.configure
             | none => ok none
             | some mask =>
               do
-              let i14 ← lift (~~~ mask)
-              let i15 ← lift (address ||| i14)
-              ok (some i15)
+              let i15 ← lift (~~~ mask)
+              let i16 ← lift (address ||| i15)
+              ok (some i16)
           ok (self4, o20)
     let r ← Received.Insts.CoreCloneClone.clone corecloneCloneInst m
     ok ({ address, source := (some r), vendor, covered, broadcast }, self3)

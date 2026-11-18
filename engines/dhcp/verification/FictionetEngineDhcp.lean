@@ -8,6 +8,7 @@ public import FictionetEngineDhcp.Groups.reached
 public import FictionetEngineDhcp.Groups.deadline
 public import FictionetEngineDhcp.Groups.after
 public import FictionetEngineDhcp.Groups.Codes
+public import FictionetEngineDhcp.Groups.Addresses
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Value
 public import FictionetEngineDhcp.Groups.Configuration
@@ -44,6 +45,8 @@ public import FictionetEngineDhcp.Groups.Client_impl_now
 public import FictionetEngineDhcp.Groups.Client_address
 public import FictionetEngineDhcp.Groups.Client_queued
 public import FictionetEngineDhcp.Groups.earliest
+public import FictionetEngineDhcp.Groups.Client_inform_wake
+public import FictionetEngineDhcp.Groups.Client_lease_wake
 public import FictionetEngineDhcp.Groups.Client_impl_config
 public import FictionetEngineDhcp.Groups.Client_filtered_prl
 public import FictionetEngineDhcp.Groups.Client_within

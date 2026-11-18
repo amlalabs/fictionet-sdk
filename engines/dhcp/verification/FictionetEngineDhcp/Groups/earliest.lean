@@ -33,41 +33,28 @@ def earliest
                 then ok b
                 else ok a
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::wake]:
-    Source: 'engines/dhcp/src/lib.rs'
-    Visibility: public -/
-def Client.wake
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::idle_wake]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.idle_wake
   {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
   Result (Option Std.U64)
   := do
-  let w ← earliest self.next_at self.choose_at
-  let w1 ←
-    match self.lease with
-    | none => ok w
-    | some l =>
-      do
-      let w2 ← earliest w l.expires
-      let w3 ← earliest w2 l.t2
-      earliest w3 l.t1
-  let w2 ←
-    match self.candidate with
-    | none => ok w1
-    | some l => earliest w1 l.expires
   match self.phase with
-  | Phase.Init => ok w2
-  | Phase.InitReboot => ok w2
-  | Phase.Selecting => ok w2
-  | Phase.Requesting => ok w2
-  | Phase.Bound => ok w2
-  | Phase.Renewing => ok w2
-  | Phase.Rebinding => ok w2
-  | Phase.Rebooting => ok w2
-  | Phase.Informing =>
-    let i ← self.started_at + 60000#u64
-    earliest w2 (some i)
-  | Phase.Informed => ok w2
-  | Phase.Stopped => ok w2
+  | Phase.Init => ok self.next_at
+  | Phase.InitReboot => ok self.next_at
+  | Phase.Selecting =>
+    if self.offer_count > 0#usize
+    then earliest self.choose_at self.next_at
+    else ok self.next_at
+  | Phase.Requesting => ok self.next_at
+  | Phase.Bound => ok none
+  | Phase.Renewing => ok self.next_at
+  | Phase.Rebinding => ok self.next_at
+  | Phase.Rebooting => ok self.next_at
+  | Phase.Informing => ok self.next_at
+  | Phase.Informed => ok none
+  | Phase.Stopped => ok none
 
 end fictionet_engine_dhcp
