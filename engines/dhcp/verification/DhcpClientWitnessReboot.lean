@@ -254,7 +254,7 @@ theorem reboot_fallback (enc : Dhcp.Interface.Encoder) :
   rw [hv0] at hr0
   rw [hst0] at h0
   -- The boot with the saved lease.
-  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hs hr0 h0
+  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hr0 h0
     (x := .command (.boot (some x7.lease))) (within_of (by decide)) saved_fits
     ⟨_, _, fb_boot_enabled⟩
   obtain ⟨rfl, hv1⟩ := fb_boot_only ht1
@@ -262,55 +262,55 @@ theorem reboot_fallback (enc : Dhcp.Interface.Encoder) :
   -- The INIT-REBOOT DHCPREQUEST.
   obtain ⟨d1, hd1, hdk1, hdip1, hq1⟩ := u1_drain
   have hdr1 := drain_gen (r := exampleEntropy) hd1 hq1
-  obtain ⟨o1d, s1d, he1d, ht1d, hr1d, hreach1d⟩ := advance hs hr1 hreach1 (x := .drain)
+  obtain ⟨o1d, s1d, he1d, ht1d, hr1d, hreach1d⟩ := advance hr1 hreach1 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hdr1.1⟩
   obtain ⟨rfl, hv1d⟩ := hdr1.2 _ _ ht1d
   rw [hv1d] at hr1d
   -- First retransmission.
-  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hs hr1d hreach1d
+  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hr1d hreach1d
     (x := .tick ((u1d.nextAt.getD 0) - u1d.now)) (within_of (by decide)) trivial
     ⟨_, _, retry1.1⟩
   obtain ⟨rfl, hv2⟩ := retry1.2 _ _ ht2
   rw [hv2] at hr2
   obtain ⟨d2, hd2, hdk2, hq2⟩ := u2_drain
   have hdr2 := drain_gen (r := exampleEntropy) hd2 hq2
-  obtain ⟨o2d, s2d, he2d, ht2d, hr2d, hreach2d⟩ := advance hs hr2 hreach2 (x := .drain)
+  obtain ⟨o2d, s2d, he2d, ht2d, hr2d, hreach2d⟩ := advance hr2 hreach2 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hdr2.1⟩
   obtain ⟨rfl, hv2d⟩ := hdr2.2 _ _ ht2d
   rw [hv2d] at hr2d
   -- Second retransmission.
-  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hs hr2d hreach2d
+  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hr2d hreach2d
     (x := .tick ((u2d.nextAt.getD 0) - u2d.now)) (within_of (by decide)) trivial
     ⟨_, _, retry2.1⟩
   obtain ⟨rfl, hv3⟩ := retry2.2 _ _ ht3
   rw [hv3] at hr3
   obtain ⟨d3, hd3, hdk3, hq3⟩ := u3_drain
   have hdr3 := drain_gen (r := exampleEntropy) hd3 hq3
-  obtain ⟨o3d, s3d, he3d, ht3d, hr3d, hreach3d⟩ := advance hs hr3 hreach3 (x := .drain)
+  obtain ⟨o3d, s3d, he3d, ht3d, hr3d, hreach3d⟩ := advance hr3 hreach3 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hdr3.1⟩
   obtain ⟨rfl, hv3d⟩ := hdr3.2 _ _ ht3d
   rw [hv3d] at hr3d
   -- Third retransmission.
-  obtain ⟨o4, s4, he4, ht4, hr4, hreach4⟩ := advance hs hr3d hreach3d
+  obtain ⟨o4, s4, he4, ht4, hr4, hreach4⟩ := advance hr3d hreach3d
     (x := .tick ((u3d.nextAt.getD 0) - u3d.now)) (within_of (by decide)) trivial
     ⟨_, _, retry3.1⟩
   obtain ⟨rfl, hv4⟩ := retry3.2 _ _ ht4
   rw [hv4] at hr4
   obtain ⟨d4, hd4, hdk4, hq4⟩ := u4_drain
   have hdr4 := drain_gen (r := exampleEntropy) hd4 hq4
-  obtain ⟨o4d, s4d, he4d, ht4d, hr4d, hreach4d⟩ := advance hs hr4 hreach4 (x := .drain)
+  obtain ⟨o4d, s4d, he4d, ht4d, hr4d, hreach4d⟩ := advance hr4 hreach4 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hdr4.1⟩
   obtain ⟨rfl, hv4d⟩ := hdr4.2 _ _ ht4d
   rw [hv4d] at hr4d
   -- No answer: fall back to the remembered lease.
-  obtain ⟨o5, s5, he5, ht5, hr5, hreach5⟩ := advance hs hr4d hreach4d
+  obtain ⟨o5, s5, he5, ht5, hr5, hreach5⟩ := advance hr4d hreach4d
     (x := .tick ((u4d.nextAt.getD 0) - u4d.now)) (within_of (by decide)) trivial
     ⟨_, _, giveUp4.1⟩
   obtain ⟨rfl, hv5⟩ := giveUp4.2 _ _ ht5
   rw [hv5] at hr5
   obtain ⟨n5, hn5, hq5⟩ := u5_drain
   have hdr5 := drain_gen (r := exampleEntropy) hn5 hq5
-  obtain ⟨o6, s6, he6, ht6, -, hreach6⟩ := advance hs hr5 hreach5 (x := .drain)
+  obtain ⟨o6, s6, he6, ht6, -, hreach6⟩ := advance hr5 hreach5 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hdr5.1⟩
   obtain ⟨rfl, hv6⟩ := hdr5.2 _ _ ht6
   obtain ⟨h51, h52, h53⟩ := u5_state

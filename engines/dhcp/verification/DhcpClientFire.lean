@@ -62,7 +62,7 @@ bookkeeping (`Frame`), or a refusal for room. -/
 theorem fire_ordinary_frame (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState} (h : Related msg c s a)
     (hw : Within a) (hidx : a.entropyIndex + 2 ≤ 2 * limit)
-    (htries : a.tries + 1 ≤ 2 * limit) (hOUT : OUT.val + 6 ≤ Usize.max)
+    (htries : a.tries + 1 ≤ 2 * limit)
     (hfacts : OfferFacts msg c s) (hch : ∀ o, s.chosen = some o → OfferFact msg c o)
     (t : Timer) (ht : t = .Choose ∨ t = .Start ∨ t = .Retry ∨ t = .GiveUp)
     (hk : DhcpEngineSpec.timerKind c a = some (timerKind t)) :
@@ -71,7 +71,7 @@ theorem fire_ordinary_frame (he : EntropyRel einst e r) (hf : Faithful cl msg)
         (b = true ∧ Frame msg c s s' ∧
           ∃ a', DhcpEngineSpec.ClientTimer c r a a' ∧ Related msg c s' a')) := by
   unfold Client.fire_ordinary
-  rw [output_room_spec h hOUT]
+  rw [output_room_spec h]
   simp only [bind_ok]
   by_cases hroom : DhcpEngineSpec.ClientOutputRoom c a
   swap
@@ -168,7 +168,6 @@ theorem fire_frame (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState} (h : Related msg c s a)
     (hw : Within a) (hstart : s.started_at.val ≤ limit)
     (hidx : a.entropyIndex + 2 ≤ 2 * limit) (htries : a.tries + 1 ≤ 2 * limit)
-    (hOUT : OUT.val + 6 ≤ Usize.max)
     (hcharge : DhcpEngineSpec.ClientOutputBound.charge a ≤ c.outputCapacity)
     (hfacts : OfferFacts msg c s) (hch : ∀ o, s.chosen = some o → OfferFact msg c o) :
     ∃ b s', Client.fire inst cl einst s e = ok (b, s') ∧
@@ -205,7 +204,7 @@ theorem fire_frame (he : EntropyRel einst e r) (hf : Faithful cl msg)
             ∃ a', DhcpEngineSpec.ClientTimer c r a a' ∧ Related msg c s' a')) := by
       intro k' hk' hkk
       obtain ⟨b, s', hs', hr⟩ := fire_ordinary_frame (inst := inst) (cl := cl) he hf h hw hidx
-        htries hOUT hfacts hch k' hk' hkk
+        htries hfacts hch k' hk' hkk
       refine ⟨b, s', hs', ?_⟩
       rcases hr with ⟨hb, hs, hnr⟩ | hstep
       · refine Or.inl ⟨hb, hs, DhcpEngineSpec.ClientPump.full _ hnr ?_ ?_ ?_ ?_⟩ <;>
@@ -286,7 +285,7 @@ to a related state that again has `Inv`, with one step of the budget
 used, or a refusal for room with the state unchanged. -/
 theorem fire_ordinary_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState} (h : Related msg c s a)
-    (hi : Inv msg c s a) {n : Nat} (hb : Budget (n + 1) a) (hOUT : OUT.val + 6 ≤ Usize.max)
+    (hi : Inv msg c s a) {n : Nat} (hb : Budget (n + 1) a)
     (t : Timer) (ht : t = .Choose ∨ t = .Start ∨ t = .Retry ∨ t = .GiveUp)
     (hk : DhcpEngineSpec.timerKind c a = some (timerKind t)) :
     ∃ b s', Client.fire_ordinary inst cl einst s e t = ok (b, s') ∧
@@ -294,7 +293,7 @@ theorem fire_ordinary_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
         (b = true ∧ ∃ a', DhcpEngineSpec.ClientTimer c r a a' ∧ Related msg c s' a' ∧
           Inv msg c s' a' ∧ Budget n a')) := by
   obtain ⟨b, s', hs', hr⟩ := fire_ordinary_frame (inst := inst) (cl := cl) he hf h hb.within
-    (by have := hb.2.1; omega) (by have := hb.2.2; omega) hOUT hi.facts hi.chosen t ht hk
+    (by have := hb.2.1; omega) (by have := hb.2.2; omega) hi.facts hi.chosen t ht hk
   refine ⟨b, s', hs', ?_⟩
   rcases hr with hno | ⟨hb', hfr, a', hstep, hr'⟩
   · exact Or.inl hno
@@ -307,13 +306,13 @@ with no timer due, `full` when the due timer waits for room). So `fire`
 applies again to its own output while the budget lasts. -/
 theorem fire_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState} (h : Related msg c s a)
-    (hi : Inv msg c s a) {n : Nat} (hb : Budget (n + 1) a) (hOUT : OUT.val + 6 ≤ Usize.max) :
+    (hi : Inv msg c s a) {n : Nat} (hb : Budget (n + 1) a) :
     ∃ b s', Client.fire inst cl einst s e = ok (b, s') ∧
       ((b = false ∧ s' = s ∧ DhcpEngineSpec.ClientPump c r a a) ∨
         (b = true ∧ ∃ a', DhcpEngineSpec.ClientTimer c r a a' ∧ Related msg c s' a' ∧
           Inv msg c s' a' ∧ Budget n a')) := by
   obtain ⟨b, s', hs', hr⟩ := fire_frame (inst := inst) (cl := cl) he hf h hb.within
-    (hi.started_at h) (by have := hb.2.1; omega) (by have := hb.2.2; omega) hOUT hi.charge
+    (hi.started_at h) (by have := hb.2.1; omega) (by have := hb.2.2; omega) hi.charge
     hi.facts hi.chosen
   refine ⟨b, s', hs', ?_⟩
   rcases hr with hno | ⟨hb', hfr, a', hstep, hr'⟩

@@ -28,7 +28,7 @@ variable {B : Type} {OFFERS OUT : Usize} {inst : core.convert.AsRef B (Slice U8)
 
 /-- `command`, two-sided, for every command. -/
 theorem command_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) (k : Command B) :
     ∃ ans s', Client.command inst cl einst s e k = ok (ans, s') ∧
       ((ans = .Consumed ∧ ∃ a', DhcpEngineSpec.ClientTransition c r a
@@ -40,16 +40,16 @@ theorem command_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
           ((limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries) ∨
             ∀ o t, ¬ DhcpEngineSpec.ClientOperation c r a (.command (command msg s k)) o t))) := by
   cases k with
-  | Boot saved => exact command_boot_spec he hf hOUT h hi hset saved
+  | Boot saved => exact command_boot_spec he hf h hi hset saved
   | NetworkChanged =>
     obtain ⟨ans, s', hs, hc | hb | ⟨ha, hss, hl⟩⟩ := command_changed_spec (inst := inst)
-      he hf hOUT h hi hset
+      he hf h hi hset
     · exact ⟨ans, s', hs, Or.inl hc⟩
     · exact ⟨ans, s', hs, Or.inr (Or.inl hb)⟩
     · exact ⟨ans, s', hs, Or.inr (Or.inr ⟨ha, hss, Or.inl hl⟩)⟩
-  | Inform x => exact command_inform_spec he hf hOUT h hi hset x
-  | RenewEarly => exact command_renew_spec he hf hOUT h hi hset
-  | Release => exact command_release_spec he hf hOUT h hi hset
+  | Inform x => exact command_inform_spec he hf h hi hset x
+  | RenewEarly => exact command_renew_spec he hf h hi hset
+  | Release => exact command_release_spec he hf h hi hset
 
 end Client
 

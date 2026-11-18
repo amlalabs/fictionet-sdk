@@ -228,7 +228,7 @@ theorem retry_only {o : ClientObservation} {t : ClientState}
 `Action::Receive` of a message, and the translated `Client.step` hands
 that same message back (`Blocked (Some m)`, the caller owns it again). -/
 theorem blocked_owner {OFFERS OUT : Usize} {c : DhcpEngineSpec.ClientConfig}
-    (hs : Supports OFFERS OUT c) {r : DhcpEngineSpec.Entropy}
+    {r : DhcpEngineSpec.Entropy}
     {s s' : Client (Slice U8) OFFERS OUT} {a : ClientState} {acts : List ClientAction}
     {os : List ClientObservation} (hr : Reached Examples.readSlice c r s a acts os)
     {m : DhcpEngineSpec.Message}
@@ -243,7 +243,7 @@ theorem blocked_owner {OFFERS OUT : Usize} {c : DhcpEngineSpec.ClientConfig}
     obtain ⟨hy, hyd⟩ := rustAction_some hra
     obtain ⟨o, s'', hcall, hback, -, -⟩ := step_spec (inst := Examples.sliceRef)
       (cl := Examples.sliceClone) Examples.slice_bytes Examples.slice_faithful
-      (specEntropy_rel r) hs.1 hr.related hr.inv hr.settled y hyd
+      (specEntropy_rel r) hr.related hr.inv hr.settled y hyd
     simp only [rustStep, hra, valueOf_ok hcall, Prod.mk.injEq, Option.some.injEq] at he
     obtain ⟨hob, rfl⟩ := he
     cases y with
@@ -308,36 +308,36 @@ theorem full_queue (enc : Dhcp.Interface.Encoder) :
     exact congrArg _ hst0.symm
   rw [hv0] at hr0
   rw [hst0] at h0
-  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hs hr0 h0 (x := .command (.boot none))
+  obtain ⟨o1, s1, he1, ht1, hr1, hreach1⟩ := advance hr0 h0 (x := .command (.boot none))
     (within_of (by decide)) trivial ⟨_, _, small_boot_enabled⟩
   obtain ⟨rfl, hv1⟩ := small_boot_only ht1
   rw [hv1] at hr1
-  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hs hr1 hreach1 (x := .tick 1000)
+  obtain ⟨o2, s2, he2, ht2, hr2, hreach2⟩ := advance hr1 hreach1 (x := .tick 1000)
     (within_of (by decide)) trivial ⟨_, _, small_tick_enabled⟩
   obtain ⟨rfl, hv2⟩ := small_tick_only ht2
   rw [hv2] at hr2
-  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hs hr2 hreach2
+  obtain ⟨o3, s3, he3, ht3, hr3, hreach3⟩ := advance hr2 hreach2
     (x := .command .networkChanged) (within_of (by decide)) trivial ⟨_, _, busy_enabled⟩
   obtain ⟨rfl, hv3⟩ := busy_only ht3
   rw [hv3] at hr3
   obtain ⟨hconf, hwire⟩ := offer_conforms
   have hfit : (ClientAction.receive offerMessage).Fits smallClient :=
     ⟨offerPayload, offerWire, DhcpEngineSpec.Interface.Deliverable.of_conforms hconf, hwire⟩
-  obtain ⟨o4, s4, he4, ht4, hr4, hreach4⟩ := advance hs hr3 hreach3 (x := .receive offerMessage)
+  obtain ⟨o4, s4, he4, ht4, hr4, hreach4⟩ := advance hr3 hreach3 (x := .receive offerMessage)
     (within_of (by decide)) hfit ⟨_, _, blocked_enabled⟩
   obtain ⟨rfl, hv4⟩ := blocked_only ht4
   rw [hv4] at hr4
-  obtain ⟨mr, hra, hmr, hcall⟩ := blocked_owner hs hr3 he4
+  obtain ⟨mr, hra, hmr, hcall⟩ := blocked_owner hr3 he4
   have hrecv : (small enc).receive offerPayload = some offerMessage := by
     obtain ⟨rd, hrd, -, -⟩ := id hconf
     exact receive_conforming _ _ _ (fits_usize (decode_length hrd).2) hconf hwire
   obtain ⟨d, hd, hdk⟩ := v2_state.2
   have hd5 := drain_gen (c := smallClient) (r := exampleEntropy) hd v3_quiet
-  obtain ⟨o5, s5, he5, ht5, hr5, hreach5⟩ := advance hs hr4 hreach4 (x := .drain)
+  obtain ⟨o5, s5, he5, ht5, hr5, hreach5⟩ := advance hr4 hreach4 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, hd5.1⟩
   obtain ⟨rfl, hv5⟩ := hd5.2 _ _ ht5
   rw [hv5] at hr5
-  obtain ⟨o6, s6, he6, ht6, -, hreach6⟩ := advance hs hr5 hreach5 (x := .receive offerMessage)
+  obtain ⟨o6, s6, he6, ht6, -, hreach6⟩ := advance hr5 hreach5 (x := .receive offerMessage)
     (within_of (by decide)) hfit ⟨_, _, retry_enabled⟩
   obtain ⟨rfl, hv6⟩ := retry_only ht6
   rw [hst0]

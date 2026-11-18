@@ -68,7 +68,7 @@ theorem no_transition {a : DhcpEngineSpec.ClientState} {x : DhcpEngineSpec.Clien
 `LIMIT`; otherwise `receive_spec`, with the message itself coming back
 exactly when there is no room. -/
 theorem receive_step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
-    (he : EntropyRel einst e r) (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT}
+    (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     {a : DhcpEngineSpec.ClientState} (h : Related (msgOf bytes) c s a)
     (hi : Inv (msgOf bytes) c s a) (hset : Settled c a) (m : Received B) (hd : Decoded bytes m) :
     ∃ o s', Client.receive_step inst cl einst s e m = ok (o, s') ∧
@@ -86,7 +86,7 @@ theorem receive_step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf byt
   by_cases hw : s.now.val ≤ limit ∧ s.entropy_index.val ≤ limit ∧ s.tries.val ≤ limit
   · obtain ⟨hn, hix, ht⟩ := hw
     simp only [hn, hix, ht, decide_true, Bool.and_self, ↓reduceIte]
-    obtain ⟨ret, s', hs, hres⟩ := receive_spec (inst := inst) (cl := cl) hb hf he hOUT h hi hset
+    obtain ⟨ret, s', hs, hres⟩ := receive_spec (inst := inst) (cl := cl) hb hf he h hi hset
       m hd
     rw [hs, bind_ok]
     rcases hres with ⟨rfl, hc⟩ | ⟨rfl, rfl, hroom, ht'⟩ | ⟨-, -, hl⟩
@@ -106,7 +106,7 @@ theorem receive_step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf byt
 
 /-- `step`, for every action, from a settled state with the invariant. -/
 theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
-    (he : EntropyRel einst e r) (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT}
+    (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     {a : DhcpEngineSpec.ClientState} (h : Related (msgOf bytes) c s a)
     (hi : Inv (msgOf bytes) c s a) (hset : Settled c a) (x : Action B)
     (hx : ∀ m, x = .Receive m → Decoded bytes m) :
@@ -122,7 +122,7 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
             ∀ o' t, ¬ DhcpEngineSpec.ClientTransition c r a (act (msgOf bytes) s x) o' t))) := by
   cases x with
   | Tick ms =>
-    obtain ⟨b, s', hs, hres⟩ := tick_spec (inst := inst) (cl := cl) he hf hOUT h hi ms
+    obtain ⟨b, s', hs, hres⟩ := tick_spec (inst := inst) (cl := cl) he hf h hi ms
     have hstep : Client.step inst cl einst s e (.Tick ms) =
         ok (if b then Observation.Consumed else Observation.Refused, s') := by
       unfold Client.step
@@ -137,7 +137,7 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       simp only [ClientWithin]
       omega
   | Receive m =>
-    obtain ⟨o, s', hs, hres⟩ := receive_step_spec hb hf he hOUT h hi hset m (hx m rfl)
+    obtain ⟨o, s', hs, hres⟩ := receive_step_spec hb hf he h hi hset m (hx m rfl)
     have hstep : Client.step inst cl einst s e (.Receive m) =
         Client.receive_step inst cl einst s e m := by
       unfold Client.step
@@ -156,7 +156,7 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
     · exact ⟨_, _, rfl, fun _ _ _ hb => (by cases hb), fun _ hb => (by cases hb),
         Or.inr ⟨rfl, rfl, Or.inl (not_within_of hl)⟩⟩
   | Probe address result =>
-    obtain ⟨ans, s', hs, hres⟩ := probe_spec (inst := inst) (cl := cl) he hf hOUT h hi hset
+    obtain ⟨ans, s', hs, hres⟩ := probe_spec (inst := inst) (cl := cl) he hf h hi hset
       address result
     have hstep : Client.step inst cl einst s e (.Probe address result) =
         ok (match ans with
@@ -182,7 +182,7 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
     · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
         Or.inr ⟨rfl, rfl, Or.inl (not_within_of hl)⟩⟩
   | Command k =>
-    obtain ⟨ans, s', hs, hres⟩ := command_spec (inst := inst) (cl := cl) he hf hOUT h hi hset k
+    obtain ⟨ans, s', hs, hres⟩ := command_spec (inst := inst) (cl := cl) he hf h hi hset k
     have hstep : Client.step inst cl einst s e (.Command k) =
         ok (match ans with
           | .Consumed => Observation.Consumed
@@ -203,7 +203,7 @@ theorem step_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
     · exact ⟨_, _, rfl, fun m h => (hm m h).elim, fun _ hb => (by cases hb),
         Or.inr ⟨rfl, rfl, Or.inr (no_transition hl)⟩⟩
   | Drain =>
-    obtain ⟨o, s', hs, hres⟩ := step_drain_spec (inst := inst) (cl := cl) he hf hOUT h hi hset
+    obtain ⟨o, s', hs, hres⟩ := step_drain_spec (inst := inst) (cl := cl) he hf h hi hset
     rw [hs]
     have hm : ∀ m, (Action.Drain : Action B) = .Receive m → False := fun _ h => by cases h
     rcases hres with ⟨rfl, -, h', hi', hs', ht⟩ | ⟨y, a', rfl, -, ht, h', hi', hs'⟩ |

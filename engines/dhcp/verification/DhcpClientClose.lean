@@ -71,7 +71,7 @@ theorem client_start (OFFERS OUT : Usize) (inst : core.convert.AsRef B (Slice U8
 
 /-- One call of `step` from a reached state, in the machine domain. -/
 theorem client_step (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
-    (he : EntropyRel einst e r) (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT}
+    (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     {a : DhcpEngineSpec.ClientState} {acts : List DhcpEngineSpec.ClientAction}
     {os : List DhcpEngineSpec.ClientObservation} (hr : Reached (msgOf bytes) c r s a acts os)
     (x : Action B) (hx : ∀ m, x = .Receive m → Decoded bytes m) (hw : ClientWithin a x) :
@@ -84,7 +84,7 @@ theorem client_step (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
         (o = .Refused ∧ s' = s ∧
           ∀ o' t, ¬ DhcpEngineSpec.ClientTransition c r a (act (msgOf bytes) s x) o' t)) := by
   obtain ⟨o, s', hs, hback, hblocked, hres⟩ := step_spec (inst := inst) (cl := cl) hb hf he
-    hOUT hr.related hr.inv hr.settled x hx
+    hr.related hr.inv hr.settled x hx
   refine ⟨o, s', hs, hback, hblocked, ?_⟩
   rcases hres with ⟨ob, a', hob, ht, h', hi', hs'⟩ | ⟨ho, hss, hn | hn⟩
   · exact Or.inl ⟨ob, a', hob, ⟨.append hr.run ht, h', hi', hs'⟩⟩

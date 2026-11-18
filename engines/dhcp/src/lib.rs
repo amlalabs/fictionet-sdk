@@ -1060,9 +1060,10 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         (self.now <= LIMIT) & (self.entropy_index <= LIMIT) & (self.tries <= LIMIT)
     }
 
-    /// `ClientOutputRoom`: room for one action and the reserved slots.
+    /// `ClientOutputRoom`: room for one action and the reserved slots
+    /// (`len + 6 <= OUT`, tested without an addition that could overflow).
     fn output_room(&self) -> bool {
-        self.outputs.len() + 6 <= OUT
+        OUT >= 6 && self.outputs.len() <= OUT - 6
     }
 
     /// `ClientRoom`: output room, and room for an offer while selecting.

@@ -116,7 +116,7 @@ the pump; it is handed back with the state unchanged exactly when there is
 no room (`fullReceive`, observed as `blocked`) or a counter is past
 `LIMIT`. -/
 theorem receive_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
-    (he : EntropyRel einst e r) (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT}
+    (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     {a : DhcpEngineSpec.ClientState} (h : Related (msgOf bytes) c s a)
     (hi : Inv (msgOf bytes) c s a) (hset : Settled c a) (m : Received B) (hd : Decoded bytes m) :
     ∃ ret s', Client.receive inst cl einst s e m = ok (ret, s') ∧
@@ -134,7 +134,7 @@ theorem receive_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
   by_cases hw : s.now.val ≤ limit ∧ s.entropy_index.val ≤ limit ∧ s.tries.val ≤ limit
   · obtain ⟨hn, hix, ht⟩ := hw
     simp only [hn, hix, ht, decide_true, Bool.and_self, ↓reduceIte]
-    rw [room_spec h hOUT]
+    rw [room_spec h]
     by_cases hroom : DhcpEngineSpec.ClientRoom c a
     · rw [decide_eq_true hroom]
       simp only [bind_ok, ↓reduceIte]
@@ -144,7 +144,7 @@ theorem receive_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
         .receive (hset.pump r) hroom hstep
       obtain ⟨hi1, hb1⟩ := Inv.input hi (hv.1 ▸ hn) (hv.2.1 ▸ hix) (hv.2.2 ▸ ht) hstep hfr
         (DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge)
-      obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf hOUT h1 hi1 hb1
+      obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf h1 hi1 hb1
       exact ⟨none, s2, by simp [hs1, hs2], Or.inl ⟨rfl, a2, .step hop hp, h2, hi2,
         settled_of_pump hp⟩⟩
     · rw [decide_eq_false hroom]
