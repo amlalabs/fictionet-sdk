@@ -1,8 +1,9 @@
 module
 
-import all JsonProtoSpec.Profile
+import all JsonProtoSpec.Interface
 import all JsonProtoSpec.Grammar
 import all JsonProtoSpec.Lexical
+import all JsonProtoSpec.InterfaceLexical
 
 namespace JsonProtoSpec
 set_option exponentiation.threshold 1200
@@ -19,14 +20,14 @@ private def tokens : List Token :=
 
 example : Canonical limits payload.toByteArray tree := by
   refine ⟨by decide +kernel, payload, tokens, by decide +kernel, by rfl, ?_, 3, ?_, ?_⟩
-  · exact ⟨_, Reads.object (.firstMember (.array (.firstItem .boolean .closeItems)) .closeMembers)⟩
+  · exact ⟨_, ReadsOf.object (.firstMember (.array (.firstItem .boolean .closeItems)) .closeMembers)⟩
   · decide
   · apply Fits.object (by decide) (by decide) (by simp)
       (fun _ => by simp)
     apply FitsMembers.cons (count := 2) (rest := 0)
     · constructor
       · decide +kernel
-      · simp [interoperableScalar]
+      · simp [interoperableScalar, Rfc.InteroperableScalar]
     · exact .array (by decide) (.cons .boolean .nil)
     · exact .nil
 
@@ -43,6 +44,8 @@ example : canonicalTokens "4e-324".toList = none := by rfl
 example : canonicalTokens "5e-324".toList = some [.number (.nonzero false 5 (-324))] := by
   rfl
 example : canonicalTokens "1.8e308".toList = none := by rfl
+example : canonicalTokens "9.007199254740993e15".toList =
+    some [.number (.nonzero false 9007199254740993 0)] := by rfl
 example : canonicalTokens "\"\\u000f\"".toList = some [.string [Char.ofNat 15]] := by
   rfl
 example : canonicalTokens "\"\\u000F\"".toList = none := by rfl
@@ -51,8 +54,12 @@ example : canonicalTokens "\"\\n\"".toList = some [.string ['\n']] := by rfl
 example : generalTokens "\"\\uD83D\\uDE00\"".toList = some [.string ['😀']] := by
   rfl
 example : generalTokens "\"\\uDE00\"".toList = none := by rfl
-example : ¬ interoperableScalar (Char.ofNat 0x10ffff) := by unfold interoperableScalar; decide
-example : ¬ interoperableScalar (Char.ofNat 0xfdd0) := by unfold interoperableScalar; decide
+example : ¬ interoperableScalar (Char.ofNat 0x10ffff) := by
+  unfold interoperableScalar Rfc.InteroperableScalar
+  decide
+example : ¬ interoperableScalar (Char.ofNat 0xfdd0) := by
+  unfold interoperableScalar Rfc.InteroperableScalar
+  decide
 example : NameBefore [Char.ofNat 0xe000] [Char.ofNat 0x10000] :=
   List.Lex.rel (by decide)
 

@@ -1,6 +1,6 @@
 module
 
-public import JsonProtoSpec.Profile
+public import JsonProtoSpec.Interface
 
 public section
 

@@ -1,7 +1,7 @@
 module
 
-public import JsonProtoSpec.Profile
-import all JsonProtoSpec.Profile
+public import JsonProtoSpec.Interface
+import all JsonProtoSpec.Interface
 public import FictionetProtoJson.Groups.lex_byte
 public import FictionetProtoJson.Groups.lex_is_digit
 public import FictionetProtoJson.Groups.lex_is_surrogate
@@ -57,7 +57,7 @@ accepts exactly the interoperable characters in the I-JSON profile. -/
 theorem lexerScalarInteroperable (scalar : U32) (value : Char) (h : scalar.val = value.toNat) :
     lex.validate_scalar scalar = .ok (.Ok ()) ↔ interoperableScalar value := by
   have valid : value.toNat.isValidChar := value.valid
-  rw [lexerScalarAccepted, h, interoperableScalar]
+  rw [lexerScalarAccepted, h, interoperableScalar, Rfc.InteroperableScalar]
   have range : value.toNat ≤ 0x10ffff := by
     rcases valid with hsmall | ⟨_, hlarge⟩ <;> omega
   have noSurrogate : ¬ (0xd800 ≤ value.toNat ∧ value.toNat ≤ 0xdfff) := by
@@ -124,25 +124,24 @@ theorem lexerExponentDigit (value : I128) (digit : U8)
 /-- At a closing quote the scanner ends exactly one byte later, within the
 source, and reports the spelling accumulated over the string contents. -/
 theorem lexerStringClosingQuote (bytes : Slice U8) (position limit decoded : Usize)
-    (canonical : Bool) (inBounds : position.val < bytes.length)
+    (spelling : Spelling) (inBounds : position.val < bytes.length)
     (quote : bytes.val[position.val] = 34#u8) :
-    WP.spec (lex.scan_string_loop bytes limit position decoded canonical)
+    WP.spec (lex.scan_string_loop bytes limit position decoded spelling)
       (fun outcome =>
-        ∃ ending, outcome = .Ok (ending, if canonical then .Canonical else .Alternate) ∧
+        ∃ ending, outcome = .Ok (ending, spelling) ∧
           ending.val = position.val + 1 ∧ ending.val ≤ bytes.length) := by
   rw [lex.scan_string_loop, lexerByteInBounds bytes position inBounds, quote]
   simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch, ↓reduceIte]
   have bound := bytes.length_ineq
   apply WP.spec_bind (Usize.add_spec (x := position) (y := 1#usize) (by scalar_tac))
   intro ending hEnding
-  cases canonical <;> simp only [lex.as_spelling, Bool.false_eq_true, ↓reduceIte,
-    bind_ok, WP.spec_ok] <;>
-    exact ⟨ending, rfl, by scalar_tac, by scalar_tac⟩
+  simp only [WP.spec_ok]
+  exact ⟨ending, rfl, by scalar_tac, by scalar_tac⟩
 
 /-- Reaching the end of the source inside a string is a syntax error. -/
 theorem lexerStringMissingClosingQuote (bytes : Slice U8) (position limit decoded : Usize)
-    (canonical : Bool) (atEnd : bytes.length ≤ position.val) :
-    lex.scan_string_loop bytes limit position decoded canonical = .ok (.Err Error.Syntax) := by
+    (spelling : Spelling) (atEnd : bytes.length ≤ position.val) :
+    lex.scan_string_loop bytes limit position decoded spelling = .ok (.Err Error.Syntax) := by
   rw [lex.scan_string_loop, lexerByteOutOfBounds bytes position atEnd]
   simp [bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
