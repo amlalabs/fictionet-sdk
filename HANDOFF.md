@@ -1,14 +1,177 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(64c137f81d) is merged in; main had not moved at the start of round 6. The
+(64c137f81d) is merged in; main had not moved at the start of round 7. The
 brief is `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable,
 2026-11-18), with the header rules of
 `crm/ideas/rust-engines-review-fable-20261118.md` and the owner decisions in
-`crm/ideas/lane-decisions-20261118.md`. Round 6 ended at the commit that
+`crm/ideas/lane-decisions-20261118.md`. Round 7 ended at the commit that
 adds this text.
 
-## Round 6
+## Round 7
+
+Commits:
+- 0d65b9bbe7: Fable finding on round 6 (below): `prepare_unfit`,
+  `handle_unfit`, `handle_frame`, `goaway_unfit` (`Handle.lean`).
+- ce352864cb: `sendGoaway` and `gracefulClose`, two-sided, and `peerOpen`
+  after a GOAWAY sent (`Goaway.lean`).
+- 629901fb18, 0a3e7e4b15: the GOAWAY witness run (`GoawayRuns.lean`);
+  `live_send_goaway`, `live_graceful` and `live_peer_open` name the
+  successor of every plan (`PreparedTo`).
+
+### Inputs (spec `Event`: 56 constructors)
+
+Rust and a two-sided step theorem over `Rel` (31): sendOpportunity,
+openQpack, allocate, abandonAllocation, retireStream, opened, openFailed,
+peerOpen, prefix, frame, unknownData, malformed, finish, reset, stop,
+stopReading, cancelRequest, sendGoaway, tick, transportActivity,
+earlyOutcome, earlyRestarted, excessive, keepalive, idleClose,
+gracefulClose, abortConnection, transportClosed, originInvalid,
+serviceUnavailable, drain.
+
+`frame`: every frame with no content and no field section (SETTINGS,
+GOAWAY, MAX_PUSH_ID, CANCEL_PUSH, unknown and HTTP/2-reserved types), on
+every row; a Rust `Frame` naming no spec frame is refused with the state
+unchanged (`handle_frame`). DATA, HEADERS, PUSH_PROMISE have no Rust event
+(3b, 3e).
+
+Rust only: none.
+
+Neither (25): retirePush, dataChunk, pushId, sectionPrefix,
+sectionRequired, sectionComplete, sectionTooLarge, encoder, decoder,
+resume, request, headers, data, finishSending, promise, openPush,
+increasePush, cancelPush, cancelReceivedPush, encode, feedback,
+sendUnknown, openUnknown, expirePush, tunnelFailure.
+
+`step_representable` (the `Covered` constructors): the 31 above, `frame`
+restricted as stated.
+
+### What sendGoaway, gracefulClose and the GOAWAY peerOpen are
+
+- Rust: `Event::SendGoaway(u64)`, `Event::GracefulClose` (application
+  events, `world`), `Lower::Goaway { stream, bound }` (charge 2, mandatory),
+  `sent_goaway` (cleared by an early-data restart, as `earlyRestarted`'s
+  `initial` does). `prepare_send_goaway` checks `CanGoaway`: control open,
+  bound a varint, a server's bound a multiple of 4, no larger than a GOAWAY
+  already sent; no row is processed and the floor is 0, so the rest holds
+  (`canGoaway_iff`). A server's charge adds `rejection_cost` (a loop over
+  the rows); `commit` queues GOAWAY, then `reject_from` rejects every
+  request row at or above the bound with the shared `rejection` helper (the
+  same row and plan `cancelRequest` uses). A client cancels nothing (no push
+  IDs, `Unfilled.pushIds`). `prepare_peer_open`: a request stream at or
+  above a GOAWAY sent is added and rejected at once
+  (`Transition::PeerRejected`, RFC 9114 section 5.2). `prepare_graceful`:
+  GOAWAY sent and no request row open (`Drained`; its push half is empty).
+- Lean (`Goaway.lean`): `goawayStep` is the step of the spec's fold;
+  `fold_charges` gives the charge of the fold over any list of rows, each
+  the row of its identity (rows later in the list are untouched by earlier
+  rejections, `rejected_streams_other`). `rejection_cost_loop_spec` and
+  `reject_from_loop_spec` prove the two loops against the fold, with the
+  overflow bound from `Small.maxBidirectional` (now `Core.small`) and
+  `req_count_le` (request rows are peer bidirectional rows). Intermediate
+  states fit because the fold only adds (`bounded_of_fold`).
+  `live_send_goaway`, `live_peer_open` (moved from `Peers.lean`),
+  `live_graceful`: both sides, and every plan names its successor.
+- `Core.sentGoaway` replaces `Unfilled.sentGoaway` (`unfilled_of` now takes
+  8 fields).
+- Rust tests: `local_goaway_bounds`, `server_goaway_rejects_then_closes`.
+
+### Witness runs (`GoawayRuns.lean`)
+
+`goaway_run`, from `new` through `handle`, each state related to a named
+spec state, and the spec's `Run` from `initial`: a server with request 0
+open sends GOAWAY 0 (the frame on control stream 3; request 0 rejected
+with RESET_STREAM and STOP_SENDING H3_REQUEST_REJECTED and a retry notice);
+the client opens request 4, which is rejected at once; `Drain 5 2`;
+`GracefulClose` closes with H3_NO_ERROR. Concrete on the example server
+(no table) and the table server (each rejection owes a Stream
+Cancellation): `example_goaway_run`, `example_table_goaway_run`. The
+prefix is `server_open_run`, now shared with `cancel_run`.
+
+Not witnessed: a client's GOAWAY (proved, no run), and a GOAWAY that rejects
+nothing (a bound above every request row). Both are one-step additions to
+`goaway_run`'s pattern.
+
+### Fable finding on round 6: how it was handled
+
+1. `frame_unfit_none` one-sided (no statement about `prepare` or `handle`
+   for a Rust frame that names no spec frame): confirmed and fixed in
+   0d65b9bbe7. `prepare_unfit` (`prepare` gives `none`) and `handle_unfit`
+   (`handle s (.Frame w f d) = ok (.Err .Pending, s)`, stronger than the
+   asked `∃ r`) hold on every `Core` state, through the closed branch, the
+   totality of `input_ready` on a `Frame` (`input_ready_frame`) and
+   `world`. `handle_frame` is the total case split over every Rust `Frame`
+   event: `handle_refines` for every spec frame it names, or `handle_unfit`
+   with `¬ ∃ v, FrameRel f v`. `goaway_unfit` reaches the refusal side
+   (GOAWAY ID 2^62). The headers of `FrameFits`, `LiveFrame` and `Handle`
+   cite these; `handle_refines`' docstring now says "every Rust event that
+   names a spec event".
+
+### Astra findings
+
+Every finding in `reviews-62b/findings/rebuild-engine-http3.md` already had
+a verdict from rounds 3 to 6 (below). New this round:
+- **H3-S2's last part** (local server GOAWAY as a fold over the rows with a
+  processed prefix, reusing `reject_commit`): done (`reject_from_loop_spec`,
+  `fold_charges`).
+- **Cross-engine 4** (prefix/suffix loop invariants; HTTP/3 GOAWAY named):
+  done as above; the prepare and commit loops are separate (prepare sums,
+  commit mutates), both proved against one fold lemma.
+- **Cross-engine 1, 3**: confirmed as direction; the instance and its
+  composition exist (`Instance.lean`); storage frames belong to step 2.
+- **Cross-engine 2** (shared proof kit): not adopted; no second HTTP/3
+  caller would use it yet.
+- **Cross-engine 5** (`decide +kernel` in `SatisfiableRuns.lean`): not
+  measured, not touched; the gate takes about 25 s locally.
+
+### Gates
+
+At 0a3e7e4b15: `lake build --wfail` of the whole package, main's gate
+`cargo xtask verify engines/http3/verification` locally (record
+`engine-http3-target/verify-runs/1795038916470962310.json`, names this
+worktree and 0a3e7e4b15). Rust at ce352864cb (no Rust change since): cargo
+test (29 tests), clippy -D warnings, fmt, `cargo xtask aeneas core
+engine-http3` and `--check`. Only the axioms propext, Classical.choice and
+Quot.sound.
+
+### Rule slips
+
+Two no-ops, each removed at once, nothing run or written by them: an inline
+`python3 -c "print(1)"` chained before a grep, and an empty heredoc
+(`cat > file <<'EOF'` with nothing in it, the file deleted in the same
+command).
+
+## Next, in the brief's order
+
+1. **Step 2, storage and layout** (decision 6: item counts in
+   `Output.Capacity`, `lowerItems`/`upperItems`, in `Bounded` and
+   `reserve`; deques of descriptors; octets in provider ranges and one
+   fields arena; read `engines/http2/src/octets.rs` first and ask for it to
+   move to core). Split `src/lib.rs` into `control.rs`, `receive.rs`,
+   `send.rs`, `qpack.rs`, `push.rs`, `close.rs` with `Transition`
+   sub-enums; constant-time row lookup (`find` is a scan today, and
+   `reject_from`/`rejection_cost`/`open_request` are scans by design: they
+   are the spec's folds); every field the missing constructors need in
+   `Row`, `Http3`, `Rel`, shrinking `Unfilled` (HTTP3-S1: one frame lemma
+   per component). `rel_unique` from here on. The split renames every
+   translated function, so do it in one commit with the proof renames.
+2. 3b request receive (DATA, HEADERS, sections; FIN with an incomplete
+   message; the DATA-first control run), 3c application sends, 3d QPACK
+   dynamic table, 3e push. When 3b stores fields, `processed` becomes a row
+   field: then `canGoaway_iff`'s processed-row clause, `goawayStep`'s
+   `processed = false` and the GOAWAY floor stop being vacuous and must be
+   re-proved against the real flag (`processed_false` goes).
+3. Step 4: `write` against `WriteAllowed`; delete `Unfilled`; drop
+   `Representable`; progress from reachable pre-control states (H3-1);
+   then `rust_obligations`.
+4. Step 5: `StreamingObligations`, with the SETTINGS size cap (below).
+
+Open, unchanged: brief correction 6 (`idempotent_empty`) until 3b stores
+request fields; open item 3 of round 5 (`clientRequests`, `processed`)
+until 3b/3c; the stronger `supports` (declared machine limits) with step
+2's item counts.
+
+## Round 6 (record)
 
 Commits:
 - e798ad1ad2: the 3a frame step left WIP at 8918ae6a1b, finished; the
@@ -135,7 +298,7 @@ I used an empty heredoc twice this round (a no-op `python3 /dev/stdin`
 and a no-op `cat > file`, both removed at once). Nothing was run or written
 by them.
 
-## Next, in the brief's order
+### Round 6 next list (record; item 1 done in round 7)
 
 1. **`sendGoaway` and `gracefulClose`** (3a's last part).
    - Rust: `Lower::Goaway { stream, bound }` (spec `.frame stream (.goaway
@@ -413,3 +576,15 @@ Not rerun. The brief's DATA, HEADERS and `size_of` benchmarks at
   `u3 : (3#u64 : U64).val = 3` lemma before an equation about `3`.
 - A `first | (obtain …; cases h) | …` alternative that destructures an `∃`
   succeeds with a goal left over; end each alternative with `done`.
+- A translated `let (a, b) ← f x` leaves a pair `match` that `simp only`
+  and `dsimp only` do not reduce after rewriting `f x`; state the reduced
+  body with `show (do …) = _`, then rewrite. Binds written in that `show`
+  need `bind_tc_ok`, not `bind_ok`.
+- `rw [h] at x` with `h : a.streamIds = …` also rewrites `a.streamIds`
+  inside a record `{ a with … }`; rewrite a fold's list with
+  `congrArg (fun L => List.foldl f x L) h`.
+- `scalar_tac` hits the recursion limit with a `Core` in context:
+  `(by clear * - hlt; scalar_tac)`.
+- `Output.deferred X = Output.deferred Y` by `rfl` can time out unfolding a
+  named state; `deferred_eq rfl rfl` compares the two fields only.
+- `subst` on `h : s0 = s` removes `s`, not `s0`.
