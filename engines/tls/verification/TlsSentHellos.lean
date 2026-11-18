@@ -66,7 +66,7 @@ theorem _root_.Tls.HandshakeHistory.retried {history : List Tls.HandshakeEvent}
 
 /-- A running engine whose history holds no HelloRetryRequest has no saved
 retry. -/
-theorem Replays.noRetry {c : State} {tr : List Tls.RuntimeStep} (rep : Replays c tr)
+theorem Replays.noRetry {w : Codec} {cfg : Config} {c : State} {tr : List Tls.RuntimeStep} (rep : Replays w cfg c tr)
     (running : c.failed = false) (none_ : Tls.historyRetry (hist tr) = none) : c.retry = none := by
   have := ((rep.2 running).1).retried
   rw [none_] at this
