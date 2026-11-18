@@ -1243,7 +1243,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
         // Numbers are unique, so this removes every channel numbered `id`
         // (`Admission.eraseKey`).
-        let _ = self.channels.remove(key);
+        if let Some(ch) = self.channels.remove(key) {
+            self.recycle(ch);
+        }
         let _ = self.notices.push(Notice::Closed { id });
         Some(Observation::None)
     }

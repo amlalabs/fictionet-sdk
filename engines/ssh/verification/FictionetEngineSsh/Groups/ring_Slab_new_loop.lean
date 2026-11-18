@@ -124,6 +124,8 @@ def engine.Ssh.new
                   let r5 ←
                     ring.Ring.new (engine.PendingGlobal B)
                       settings.global_limit
+                  let r6 ←
+                    ring.Ring.new (engine.Spare B) settings.channel_limit
                   ok (some
                     {
                       closed := false,
@@ -164,6 +166,7 @@ def engine.Ssh.new
                       remote_forwards := o,
                       global_in := r5,
                       global_out := r5,
+                      spare := r6,
                       settings,
                       world := services,
                       accounts := store

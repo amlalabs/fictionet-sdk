@@ -95,7 +95,7 @@ def connection.Ssh.drop_remote_forwards_loop
     × (engine.Authentication B) × (ring.Slab (engine.Opening B)) ×
     (ring.Ordered (world.Forward B)) × (ring.Ordered (world.Forward B)) ×
     (ring.Ring (engine.PendingGlobal B)) × (ring.Ring (engine.PendingGlobal
-    B)) × engine.Settings × W × A)
+    B)) × (ring.Ring (engine.Spare B)) × engine.Settings × W × A)
   := do
   let i ← ring.Ordered.impl.len self.remote_forwards
   if pos < i
@@ -121,7 +121,7 @@ def connection.Ssh.drop_remote_forwards_loop
       self.receive_material, self.exchange, self.session_id,
       self.peer_identification, self.service, self.auth, self.openings,
       self.local_forwards, self.remote_forwards, self.global_in,
-      self.global_out, self.settings, self.world, self.accounts)
+      self.global_out, self.spare, self.settings, self.world, self.accounts)
 partial_fixpoint
 
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::drop_remote_forwards]:
@@ -135,7 +135,7 @@ def connection.Ssh.drop_remote_forwards
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
   let (b, b1, i, i1, o, i2, i3, i4, i5, i6, i7, r, r1, r2, r3, r4, s, o1, o2,
-    o3, o4, o5, o6, a, s1, o7, o8, r5, r6, s2, t, t1) ←
+    o3, o4, o5, o6, a, s1, o7, o8, r5, r6, r7, s2, t, t1) ←
     connection.Ssh.drop_remote_forwards_loop worldBytesInst worldWorldInst
       worldAccountsInst self address port 0#usize
   ok
@@ -169,6 +169,7 @@ def connection.Ssh.drop_remote_forwards
       remote_forwards := o8,
       global_in := r5,
       global_out := r6,
+      spare := r7,
       settings := s2,
       world := t,
       accounts := t1

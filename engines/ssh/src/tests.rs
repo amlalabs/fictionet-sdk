@@ -1045,6 +1045,30 @@ fn closing_both_ways_and_retiring_frees_the_number() {
     step(&mut e, Input::Retire { id });
     assert!(e.find_channel(id).is_none());
     assert_eq!(e.allocate(), Some(id));
+    // The retired channel's storage is kept, and the next channel takes it.
+    assert_eq!(e.spare.len(), 1);
+    notices(&mut e);
+    receive(
+        &mut e,
+        Msg::ChannelOpen {
+            sender: 9,
+            window: 1000,
+            max_packet: 500,
+            kind: Box::new(ChanType::Session),
+        },
+    );
+    step(&mut e, Input::Process);
+    let r = step(
+        &mut e,
+        Input::AnswerOpen {
+            id,
+            accepted: true,
+            reason: 1,
+        },
+    );
+    assert!(matches!(r, Observation::None));
+    assert!(e.find_channel(id).is_some());
+    assert!(e.spare.is_empty());
 }
 
 #[test]

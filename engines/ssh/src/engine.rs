@@ -143,6 +143,15 @@ pub struct Channel<B> {
     pub requests_out: Ring<PendingRequest<B>>,
 }
 
+/// A retired channel's storage, emptied and kept for the next channel, so
+/// opening a channel allocates nothing once that many channels have been
+/// retired.
+pub struct Spare<B> {
+    pub buffered: Ring<Segment<B>>,
+    pub requests_in: Ring<PendingRequest<B>>,
+    pub requests_out: Ring<PendingRequest<B>>,
+}
+
 /// RFC 4254 sections 5.1, 7.2: an open in either direction.
 pub struct Opening<B> {
     pub id: u32,
@@ -194,6 +203,10 @@ pub struct Ssh<B, W: World<B>, A> {
     pub remote_forwards: Ordered<Forward<B>>,
     pub global_in: Ring<PendingGlobal<B>>,
     pub global_out: Ring<PendingGlobal<B>>,
+    /// Storage of retired channels. Each `Spare` is either here or in a
+    /// live channel, and no more than `channel_limit` channels are ever
+    /// live at once, so this never holds more than `channel_limit`.
+    pub spare: Ring<Spare<B>>,
     pub settings: Settings,
     pub world: W,
     pub accounts: A,
@@ -523,6 +536,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             remote_forwards: Ordered::new(0),
             global_in: Ring::new(settings.global_limit),
             global_out: Ring::new(settings.global_limit),
+            spare: Ring::new(settings.channel_limit),
             settings,
             world: services,
             accounts: store,

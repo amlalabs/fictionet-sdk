@@ -9,6 +9,7 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.ring_Slab_remove_loop
+public import FictionetEngineSsh.Groups.connection_Ssh_recycle
 public import FictionetEngineSsh.Groups.ring_Ring_is_empty
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_notice_room
@@ -68,11 +69,16 @@ def step.Ssh.on_retire
           then
             if eof_first
             then
-              let (_, s) ← ring.Slab.remove self.channels key
+              let (o2, s) ← ring.Slab.remove self.channels key
+              let self1 ←
+                match o2 with
+                | none => ok { self with channels := s }
+                | some ch1 =>
+                  connection.Ssh.recycle worldBytesInst worldWorldInst
+                    worldAccountsInst { self with channels := s } ch1
               let (_, r) ←
-                ring.Ring.push self.notices (types.Notice.Closed id)
-              ok (some step.Observation.None,
-                { self with notices := r, channels := s })
+                ring.Ring.push self1.notices (types.Notice.Closed id)
+              ok (some step.Observation.None, { self1 with notices := r })
             else ok (none, self)
           else ok (none, self)
         else ok (none, self)

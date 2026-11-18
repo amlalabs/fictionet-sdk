@@ -29,6 +29,14 @@ structure engine.PendingRequest (B : Type _) where
   want_reply : Bool
   request : types.ChanReq B
 
+/-- [fictionet_engine_ssh::engine::Spare]
+    Source: 'engines/ssh/src/engine.rs'
+    Visibility: public -/
+structure engine.Spare (B : Type _) where
+  buffered : ring.Ring (engine.Segment B)
+  requests_in : ring.Ring (engine.PendingRequest B)
+  requests_out : ring.Ring (engine.PendingRequest B)
+
 /-- [fictionet_engine_ssh::engine::Channel]
     Source: 'engines/ssh/src/engine.rs'
     Visibility: public -/

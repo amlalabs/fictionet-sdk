@@ -9,6 +9,7 @@ public import FictionetEngineSsh.Groups.engine_Opening
 public import FictionetEngineSsh.Groups.engine_Segment
 public import FictionetEngineSsh.Groups.engine_PendingRequest
 public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.ring_Ring_pop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,6 +58,26 @@ def ring.Ring.new
   let v ← ring.slots T capacity
   ok { slots := v, head := 0#usize, len := 0#usize }
 
+/-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::channel_storage]:
+    Source: 'engines/ssh/src/connection.rs' -/
+def connection.Ssh.channel_storage
+  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
+  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
+  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
+  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material) :
+  Result ((engine.Spare B) × (engine.Ssh B W A Clause1_Num Clause1_Material))
+  := do
+  let (o, r) ← ring.Ring.pop self.spare
+  match o with
+  | none =>
+    let r1 ← ring.Ring.new (engine.Segment B) self.settings.buffer_limit
+    let r2 ←
+      ring.Ring.new (engine.PendingRequest B) self.settings.request_limit
+    let r3 ← ring.Ring.new (engine.PendingRequest B) 0#usize
+    ok ({ buffered := r1, requests_in := r2, requests_out := r3 },
+      { self with spare := r })
+  | some storage => ok (storage, { self with spare := r })
+
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::new_channel]:
     Source: 'engines/ssh/src/connection.rs' -/
 def connection.Ssh.new_channel
@@ -66,38 +87,38 @@ def connection.Ssh.new_channel
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
   (o : engine.Opening B) (peer : Std.U32) (window : Std.U32)
   (max_packet : Std.U32) :
-  Result (engine.Channel B)
+  Result ((engine.Channel B) × (engine.Ssh B W A Clause1_Num
+    Clause1_Material))
   := do
+  let (storage, self1) ←
+    connection.Ssh.channel_storage worldBytesInst worldWorldInst
+      worldAccountsInst self
   let local_session := core.option.Option.is_none o.peer
-  let r ← ring.Ring.new (engine.Segment B) self.settings.buffer_limit
-  let r1 ←
-    ring.Ring.new (engine.PendingRequest B) self.settings.request_limit
-  let r2 ← ring.Ring.new (engine.PendingRequest B) 0#usize
   ok
-    {
-      id := o.id,
-      peer,
-      send_window := window,
-      receive_window := self.settings.receive_window,
-      peer_max := max_packet,
-      own_max := self.settings.receive_max_packet,
-      local_session,
-      confirmed := local_session,
-      sent_eof := false,
-      received_eof := false,
-      sent_close := false,
-      received_close := false,
-      closing := false,
-      eof_delivered := false,
-      started := false,
-      x11_used := false,
-      exit_reported := false,
-      local_flow := false,
-      x11 := none,
-      buffered := r,
-      kind := o.kind,
-      requests_in := r1,
-      requests_out := r2
-    }
+    ({
+       id := o.id,
+       peer,
+       send_window := window,
+       receive_window := self1.settings.receive_window,
+       peer_max := max_packet,
+       own_max := self1.settings.receive_max_packet,
+       local_session,
+       confirmed := local_session,
+       sent_eof := false,
+       received_eof := false,
+       sent_close := false,
+       received_close := false,
+       closing := false,
+       eof_delivered := false,
+       started := false,
+       x11_used := false,
+       exit_reported := false,
+       local_flow := false,
+       x11 := none,
+       buffered := storage.buffered,
+       kind := o.kind,
+       requests_in := storage.requests_in,
+       requests_out := storage.requests_out
+     }, self1)
 
 end fictionet_engine_ssh

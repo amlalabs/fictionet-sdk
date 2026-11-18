@@ -182,6 +182,7 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
   obtain ⟨o1, ho1, o1held, o1slots⟩ := slab_new_spec (engine.Opening B) st.channel_limit
   obtain ⟨o2, ho2, o2held⟩ := ordered_new_spec (world.Forward B) 0#usize
   obtain ⟨r5, hr5, held5⟩ := new_spec (engine.PendingGlobal B) st.global_limit
+  obtain ⟨r6, hr6, held6⟩ := new_spec (engine.Spare B) st.channel_limit
   obtain ⟨t, ht, htv⟩ := laws.empty
   let au : engine.Authentication B :=
     { user := t, service := t, completed := alloc.vec.Vec.new types.Method, busy := false,
@@ -195,10 +196,10 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
       exchange := none, session_id := none, peer_identification := none, service := none,
       auth := au,
       openings := o1, local_forwards := o2, remote_forwards := o2, global_in := r5,
-      global_out := r5, settings := st, world := w, accounts := store }
+      global_out := r5, spare := r6, settings := st, world := w, accounts := store }
   refine ⟨some s, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7, had, lift,
     hr, hr1, hr2, hr3, hr4,
-    ho, ho1, ho2, hr5, ht, s, au], sv, ?_, rfl⟩
+    ho, ho1, ho2, hr5, hr6, ht, s, au], sv, ?_, rfl⟩
   have wf : Wf s :=
     { output := ringWf_of_holds held.1, ready := ringWf_of_holds held1.1,
       transportReady := ringWf_of_holds held2.1, inbox := ringWf_of_holds held3.1,
@@ -209,6 +210,8 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
       openingKeys := fun key _ h => (slab_empty o1held key _ h).elim,
       localForwards := ordWf_of_holds o2held,
       remoteForwards := ordWf_of_holds o2held,
+      spare := ringWf_of_holds held6.1, spareSlots := held6.2,
+      spares := fun x hx => by simp [s, ringList_of_holds held6.1] at hx,
       channelRings := fun ch hch => by
         simp [s, slabList_of_holds oheld] at hch
       caps := by

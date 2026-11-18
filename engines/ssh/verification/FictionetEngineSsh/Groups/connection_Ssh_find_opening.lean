@@ -96,8 +96,8 @@ def connection.Ssh.allocate_loop
   (a : engine.Authentication B) (s1 : ring.Slab (engine.Opening B))
   (o7 : ring.Ordered (world.Forward B)) (o8 : ring.Ordered (world.Forward B))
   (r5 : ring.Ring (engine.PendingGlobal B))
-  (r6 : ring.Ring (engine.PendingGlobal B)) (s2 : engine.Settings) (t : W)
-  (t1 : A) (count : Std.U64) (n : Std.U64) :
+  (r6 : ring.Ring (engine.PendingGlobal B)) (r7 : ring.Ring (engine.Spare B))
+  (s2 : engine.Settings) (t : W) (t1 : A) (count : Std.U64) (n : Std.U64) :
   Result (Option Std.U32)
   := do
   if n <= count
@@ -139,6 +139,7 @@ def connection.Ssh.allocate_loop
             remote_forwards := o8,
             global_in := r5,
             global_out := r6,
+            spare := r7,
             settings := s2,
             world := t,
             accounts := t1
@@ -148,13 +149,13 @@ def connection.Ssh.allocate_loop
         let n1 ← n + 1#u64
         connection.Ssh.allocate_loop worldBytesInst worldWorldInst
           worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 r r1 r2 r3 r4 s o1 o2
-          o3 o4 o5 o6 a s1 o7 o8 r5 r6 s2 t t1 count n1
+          o3 o4 o5 o6 a s1 o7 o8 r5 r6 r7 s2 t t1 count n1
       else ok (some id)
     else
       let n1 ← n + 1#u64
       connection.Ssh.allocate_loop worldBytesInst worldWorldInst
         worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 r r1 r2 r3 r4 s o1 o2
-        o3 o4 o5 o6 a s1 o7 o8 r5 r6 s2 t t1 count n1
+        o3 o4 o5 o6 a s1 o7 o8 r5 r6 r7 s2 t t1 count n1
   else ok none
 partial_fixpoint
 
@@ -180,6 +181,6 @@ def connection.Ssh.allocate
     self.send_material self.receive_material self.exchange self.session_id
     self.peer_identification self.service self.auth self.openings
     self.local_forwards self.remote_forwards self.global_in self.global_out
-    self.settings self.world self.accounts count 0#u64
+    self.spare self.settings self.world self.accounts count 0#u64
 
 end fictionet_engine_ssh

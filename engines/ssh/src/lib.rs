@@ -31,7 +31,7 @@ mod world;
 
 pub use engine::{
     Authentication, Channel, Exchange, Inbound, Opening, PendingGlobal, PendingRequest, Segment,
-    Settings, Ssh,
+    Settings, Spare, Ssh,
 };
 pub use ring::{Ordered, Ring, Slab};
 pub use step::{Input, Observation, preamble_ok, reason_sendable};
