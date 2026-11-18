@@ -67,34 +67,4 @@ def Config.Insts.CoreMarkerCopy (P : Std.Usize) (X : Std.Usize) :
   cloneInst := Config.Insts.CoreCloneClone P X
 }
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Config<P, X>}::portless_source]: loop 0:
-    Source: 'engines/dns/src/lib.rs' -/
-@[rust_loop]
-def Config.portless_source_loop
-  {P : Std.Usize} {X : Std.Usize} (self : Config P X) (source : Std.Usize) :
-  Result Bool
-  := do
-  if source < self.source_count
-  then
-    if source < P
-    then
-      let e ← Array.index_usize self.sources source
-      if e.port = 0#u16
-      then ok true
-      else
-        let source1 ← source + 1#usize
-        Config.portless_source_loop self source1
-    else
-      let source1 ← source + 1#usize
-      Config.portless_source_loop self source1
-  else ok false
-partial_fixpoint
-
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Config<P, X>}::portless_source]:
-    Source: 'engines/dns/src/lib.rs' -/
-@[reducible]
-def Config.portless_source
-  {P : Std.Usize} {X : Std.Usize} (self : Config P X) : Result Bool := do
-  Config.portless_source_loop self 0#usize
-
 end fictionet_engine_dns

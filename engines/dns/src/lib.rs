@@ -293,19 +293,32 @@ pub struct Config<const P: usize, const X: usize> {
 }
 
 impl<const P: usize, const X: usize> Config<P, X> {
-    /// Whether a source row has port 0. A source is a bound endpoint
-    /// (`Config.Valid`, `Endpoint.Valid`), and no endpoint has port 0.
-    fn portless_source(&self) -> bool {
-        let mut source = 0;
-        while source < self.source_count {
-            if source < P {
-                if self.sources[source].port == 0 {
-                    return true;
-                }
-            }
-            source += 1;
+    /// `Config.Valid` and `ReplySources` on the tables (RFC 1035 section
+    /// 4.2, RFC 2181 section 4.1): every source is a bound endpoint (no
+    /// port 0) on one of the host's unicast addresses, no listener has
+    /// port 0, and when anything listens, one listener is on port 53 and
+    /// the host has a unicast address to answer from.
+    fn tables_valid(&self) -> bool {
+        if table::any(&self.sources, self.source_count, &table::OnPort(0)) {
+            return false;
         }
-        false
+        let foreign = table::Foreign {
+            unicast: self.unicast,
+            count: self.unicast_count,
+        };
+        if table::any(&self.sources, self.source_count, &foreign) {
+            return false;
+        }
+        if table::any(&self.listeners, self.listener_count, &table::OnPort(0)) {
+            return false;
+        }
+        if self.listener_count == 0 {
+            return true;
+        }
+        if self.unicast_count == 0 {
+            return false;
+        }
+        table::any(&self.listeners, self.listener_count, &table::OnPort(53))
     }
 
     /// Whether `local` is a listener (`cfg.listeners`).
@@ -324,13 +337,6 @@ impl<const P: usize, const X: usize> Config<P, X> {
             self.unicast_count,
             &table::AddressOf(*endpoint),
         )
-    }
-
-    /// `ReplySources`: every listener has a unicast reply address, its own
-    /// or another of the host's. With no unicast address that holds only
-    /// when nothing listens.
-    fn reply_sources(&self) -> bool {
-        (self.unicast_count > 0) | (self.listener_count == 0)
     }
 
     /// A unicast address to answer `remote` from when the listener's own
@@ -657,9 +663,9 @@ impl<
     /// `A` rows hold its `work_limit` sends, and the excluded ports and
     /// the source ports of `max_lookups * work_limit` in-flight
     /// transmissions fit the ports from 1024 up, so a usable port is always
-    /// free for a UDP send. Every source is a bound endpoint, so none has
-    /// port 0. The listener and unicast tables hold their counts, and
-    /// every listener has a unicast reply address (`ReplySources`).
+    /// free for a UDP send. The listener and unicast tables hold their
+    /// counts, and the tables meet `Config.Valid` and `ReplySources`
+    /// (`tables_valid`).
     pub fn new(config: Config<P, X>) -> Option<Self> {
         if (config.work_limit == 0) | (config.max_retained == 0) | (config.udp_receive < 512) {
             return None;
@@ -692,10 +698,10 @@ impl<
         if in_flight + config.excluded_count as u64 >= HIGH_PORTS {
             return None;
         }
-        if config.portless_source() {
+        if (config.listener_count > P) | (config.unicast_count > P) {
             return None;
         }
-        if (config.listener_count > P) | (config.unicast_count > P) | !config.reply_sources() {
+        if !config.tables_valid() {
             return None;
         }
         Some(Dns {

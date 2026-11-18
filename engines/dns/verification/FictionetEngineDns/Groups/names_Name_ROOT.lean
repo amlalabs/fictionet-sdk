@@ -8,7 +8,7 @@ public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.Config_reply_sources
+public import FictionetEngineDns.Groups.table_OnPort
 public import FictionetEngineDns.Groups.Origin
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
@@ -138,15 +138,13 @@ def Dns.new
                     if i11 >= HIGH_PORTS
                     then ok none
                     else
-                      let b ← Config.portless_source config
-                      if b
+                      if (config.listener_count > P) || (config.unicast_count >
+                        P)
                       then ok none
                       else
-                        let b1 ← Config.reply_sources config
-                        if ((config.listener_count > P) ||
-                          (config.unicast_count > P)) || (¬ b1)
-                        then ok none
-                        else
+                        let b ← Config.tables_valid config
+                        if b
+                        then
                           let q ← fictionet_core.queue.Queue.new (Queued B) Q
                           let p ← lookup.empty S A
                           let s ←
@@ -172,6 +170,7 @@ def Dns.new
                               connections := a,
                               opening := a1
                             })
+                        else ok none
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::question]:
     Source: 'engines/dns/src/lib.rs' -/

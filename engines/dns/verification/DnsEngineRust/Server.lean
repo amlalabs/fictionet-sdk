@@ -42,14 +42,6 @@ theorem listens_spec (c : Config P X) (hc : c.listener_count.val ≤ P.val) (l :
   congr 1
   simp only [List.any_eq, List.mem_map, decide_eq_decide, decide_eq_true_eq]
 
-theorem addressOf_test (e : Endpoint) (row : Address) :
-    table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress.test e row =
-      ok (decide (addressView row = addrView e)) := by
-  show Address.is_of row e = _
-  unfold Address.is_of
-  rw [same_addr_spec]
-  rfl
-
 theorem is_unicast_spec (c : Config P X) (hc : c.unicast_count.val ≤ P.val) (e : Endpoint) :
     Config.is_unicast c e =
       ok (decide (addrView e ∈ (c.unicast.val.take c.unicast_count.val).map addressView)) := by

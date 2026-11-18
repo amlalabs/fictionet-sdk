@@ -36,6 +36,13 @@ fn address(last: u8) -> Address {
     Address { addr, wide: false }
 }
 
+fn address_of(endpoint: Endpoint) -> Address {
+    Address {
+        addr: endpoint.addr,
+        wide: endpoint.wide,
+    }
+}
+
 fn endpoint(last: u8, port: u16) -> Endpoint {
     let mut addr = [0; 16];
     addr[0] = 192;
@@ -150,6 +157,47 @@ fn new_refuses_a_source_with_port_zero() {
         ..config()
     };
     assert!(Engine::new(unused).is_some());
+}
+
+/// `Config.Valid` on the other tables: `new` refuses a source whose
+/// address is not one of the host's unicast addresses, a listener on port
+/// 0, listeners none of which is on port 53, and listeners with no unicast
+/// address to answer from; it takes a listener on another port beside one
+/// on 53.
+#[test]
+fn new_refuses_tables_outside_config_valid() {
+    let foreign = Config {
+        sources: [endpoint(3, 50000), endpoint(2, 50000)],
+        ..config()
+    };
+    assert!(Engine::new(foreign).is_none());
+    let portless = Config {
+        listeners: [endpoint(1, 53), endpoint(1, 0)],
+        listener_count: 2,
+        ..config()
+    };
+    assert!(Engine::new(portless).is_none());
+    let no_53 = Config {
+        listeners: [endpoint(1, 5353), endpoint(1, 53)],
+        listener_count: 1,
+        ..config()
+    };
+    assert!(Engine::new(no_53).is_none());
+    let no_unicast = Config {
+        sources: [endpoint(1, 50000), endpoint(2, 50000)],
+        source_count: 0,
+        listeners: [endpoint(1, 53), endpoint(1, 5353)],
+        listener_count: 1,
+        unicast_count: 0,
+        ..config()
+    };
+    assert!(Engine::new(no_unicast).is_none());
+    let both = Config {
+        listeners: [endpoint(1, 5353), endpoint(1, 53)],
+        listener_count: 2,
+        ..config()
+    };
+    assert!(Engine::new(both).is_some());
 }
 
 /// Runs `body` on a thread with room on its stack for an engine at the
@@ -668,6 +716,7 @@ fn two_sources(first: Endpoint, second: Endpoint) -> Engine {
         work_limit: 2,
         sources: [first, second],
         source_count: 2,
+        unicast: [address_of(first), address_of(second)],
         ..config()
     })
     .expect("valid config")

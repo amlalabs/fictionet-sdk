@@ -136,8 +136,10 @@ theorem config_agrees : Agrees config creditConfig := by
     rfl
 
 theorem config_accepts : Accepts 2#usize 1#usize 128#usize 257#usize 257#usize config := by
-  unfold Accepts config
-  simp [clockLimit, Array.repeat_val, clientEp]
+  unfold Accepts TablesValid config
+  simp [clockLimit, Array.repeat_val, clientEp, serverEp]
+  right
+  rfl
 
 /-- `Dns::new` starts in the spec's start state. -/
 theorem run_start : ∃ st : WEngine,

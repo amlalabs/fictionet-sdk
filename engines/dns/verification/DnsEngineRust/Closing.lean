@@ -668,7 +668,7 @@ theorem default_fits :
     · simp [defaultRust, defaultConfig]
     · simp [defaultRust, defaultConfig]
     · simp [defaultRust, defaultConfig]
-  · unfold Accepts defaultRust
+  · unfold Accepts TablesValid defaultRust
     simp [clockLimit]
 
 end DnsEngineRust

@@ -9,10 +9,13 @@ public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.table_SameEndpoint
-public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.table_AddressOf
-public import FictionetEngineDns.Groups.Config_reply_sources
+public import FictionetEngineDns.Groups.table_Test
+public import FictionetEngineDns.Groups.table_Foreign
+public import FictionetEngineDns.Groups.table_any_loop
+public import FictionetEngineDns.Groups.table_OnPort
+public import FictionetEngineDns.Groups.table_SameEndpoint
+public import FictionetEngineDns.Groups.Config_is_unicast
 public import FictionetEngineDns.Groups.Config_reply_address_loop
 public import FictionetEngineDns.Groups.table_PortIs
 public import FictionetEngineDns.Groups.Config_udp_delay

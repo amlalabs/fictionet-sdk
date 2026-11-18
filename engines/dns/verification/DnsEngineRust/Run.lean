@@ -38,7 +38,7 @@ theorem demo_agrees : Agrees demoConfig demoCfg :=
 abbrev DemoEngine := Dns (Slice U8) 3#usize 1#usize 1#usize 3#usize 3#usize 1#usize 1#usize
 
 theorem demo_accepts : Accepts 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig := by
-  unfold Accepts demoConfig
+  unfold Accepts TablesValid demoConfig
   simp [clockLimit]
 
 /-- The demo configuration is one an engine may be started with: no
