@@ -2,7 +2,7 @@
 
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::Bytewise;
-use fictionet_proto_mptcp::mptcp::{Mapping, Sequence};
+use fictionet_proto_mptcp::mptcp::{Dss, Mapping, Sequence};
 
 #[inline]
 fn relative(origin: u128, candidate: u128) -> Option<u128> {
@@ -90,6 +90,36 @@ pub fn checksum_valid(dsn: u64, ssn: u32, length: u16, payload: &[u8], value: u1
     expected == u16::MAX && value == 0
 }
 
+/// Whether MP_CAPABLE enabled mapping checksums on the connection.
+pub enum ChecksumMode {
+    /// Omit the mapping checksum field.
+    Disabled,
+    /// Include the mapping checksum field.
+    Negotiated,
+}
+
+/// Constructs the DSS option for a standalone DATA_FIN (RFC 8684 §3.3.3).
+///
+/// The connection supplies the full wire DSN and any Data ACK it owes.
+/// The DSS mapping has SSN zero even when the TCP header's SEQ is nonzero.
+#[inline]
+pub fn standalone_fin(dsn: u64, data_ack: Option<Sequence>, mode: ChecksumMode) -> Dss {
+    let field = match mode {
+        ChecksumMode::Disabled => None,
+        ChecksumMode::Negotiated => Some(checksum(dsn, 0, 1, &[])),
+    };
+    Dss {
+        data_ack,
+        mapping: Some(Mapping {
+            data_sequence_number: Sequence::Long(dsn),
+            subflow_sequence_number: 0,
+            data_level_length: 1,
+            checksum: field,
+        }),
+        data_fin: true,
+    }
+}
+
 /// Result of lifting a decoded mapping and checking its DSS checksum.
 pub enum CheckedMapping {
     /// The lifted sequence precedes the connection's IDSN.
@@ -155,6 +185,15 @@ pub struct Declaration {
     pub wide: bool,
 }
 
+/// A TCP segment's payload interval in lifted subflow coordinates.
+#[derive(Clone, Copy)]
+pub struct SegmentRange {
+    /// Sequence position of the first payload octet.
+    pub first_ssn: u128,
+    /// Number of TCP payload octets, excluding TCP flags.
+    pub len_bytes: usize,
+}
+
 impl Declaration {
     #[inline]
     fn data_length(&self) -> u128 {
@@ -162,6 +201,26 @@ impl Declaration {
             return self.data_level_length.saturating_sub(1) as u128;
         }
         self.data_level_length as u128
+    }
+
+    /// Checks that a finite mapping applies to its carrying segment.
+    ///
+    /// Data mappings must cover a common payload octet. With no TCP data,
+    /// only standalone DATA_FIN is allowed, with the original wire SSN zero
+    /// and Data-Level Length one (RFC 8684 §§3.3.1 and 3.3.3).
+    #[inline]
+    pub fn fits_segment(&self, segment: SegmentRange, wire_ssn: u32) -> bool {
+        if segment.len_bytes == 0 {
+            return self.data_fin & (wire_ssn == 0) & (self.data_level_length == 1);
+        }
+        let data_len_bytes = self.data_length();
+        if data_len_bytes == 0 {
+            return false;
+        }
+        if segment.first_ssn < self.ssn {
+            return self.ssn - segment.first_ssn < segment.len_bytes as u128;
+        }
+        segment.first_ssn - self.ssn < data_len_bytes
     }
 
     /// Checks immutable subflow bindings as specified by RFC 8684 §3.3.1.
@@ -202,6 +261,75 @@ impl Declaration {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fictionet_codec::emit::Emit;
+    use fictionet_proto_mptcp::mptcp::MptcpOption;
+
+    #[test]
+    fn standalone_fin_writes_only_the_mapping_pseudo_header_checksum() {
+        let mut bytes = [0; 20];
+        let fin = standalone_fin(1, None, ChecksumMode::Negotiated);
+        let mut encoder = MptcpOption::Dss(fin).emitter(&[]).unwrap();
+        assert_eq!(encoder.emit(&mut bytes), (20, true));
+        assert_eq!(
+            bytes,
+            [
+                30, 20, 0x20, 0x1c, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0xff, 0xfd
+            ]
+        );
+
+        let ack = Some(Sequence::Short(7));
+        let fin = standalone_fin(u64::MAX, ack, ChecksumMode::Disabled);
+        assert_eq!(fin.data_ack, ack);
+        assert_eq!(fin.mapping.unwrap().checksum, None);
+    }
+
+    #[test]
+    fn empty_segment_requires_standalone_fin_with_the_wire_ssn_zero() {
+        let mut mapping = Declaration {
+            dsn: 1,
+            ssn: 0,
+            path: 0,
+            data_level_length: 1,
+            checksum: None,
+            data_fin: true,
+            wide: true,
+        };
+        let segment = SegmentRange {
+            first_ssn: 2,
+            len_bytes: 0,
+        };
+        assert!(mapping.fits_segment(segment, 0));
+        assert!(!mapping.fits_segment(segment, 7));
+        mapping.data_level_length = 4;
+        assert!(!mapping.fits_segment(segment, 0));
+        mapping.data_fin = false;
+        assert!(!mapping.fits_segment(segment, 0));
+    }
+
+    #[test]
+    fn finite_mapping_checks_both_overlap_edges_without_endpoint_overflow() {
+        let mapping = Declaration {
+            dsn: 1,
+            ssn: u128::MAX - 1,
+            path: 0,
+            data_level_length: 2,
+            checksum: None,
+            data_fin: true,
+            wide: true,
+        };
+        for (start, len_bytes, fits) in [
+            (u128::MAX - 2, 1, false),
+            (u128::MAX - 2, 2, true),
+            (u128::MAX - 1, 2, true),
+            (u128::MAX, 2, false),
+        ] {
+            let segment = SegmentRange {
+                first_ssn: start,
+                len_bytes,
+            };
+            assert_eq!(mapping.fits_segment(segment, u32::MAX - 1), fits);
+        }
+    }
 
     #[test]
     fn short_dsn_lifts_across_wrap_with_reordering() {

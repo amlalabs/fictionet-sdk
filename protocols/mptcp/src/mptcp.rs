@@ -181,6 +181,19 @@ pub struct Dss {
     pub data_fin: bool,
 }
 
+impl Dss {
+    fn valid_fin(&self) -> bool {
+        if self.data_fin {
+            match self.mapping {
+                Some(mapping) => mapping.data_level_length != 0,
+                None => false,
+            }
+        } else {
+            true
+        }
+    }
+}
+
 /// Network order address octets, whose family is determined by Length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Address {
@@ -305,7 +318,7 @@ impl MptcpOption {
                 out.put(&hmac)?;
             }
             Self::Dss(d) => {
-                if d.data_fin && d.mapping.is_none() {
+                if !d.valid_fin() {
                     return Err(Error::Value);
                 }
                 let mut flags = if d.data_fin { DSS_DATA_FIN } else { 0 };
@@ -1008,7 +1021,8 @@ impl Encoder {
             return Err(Error::Length);
         };
         target.copy_from_slice(bytes);
-        self.length = u8::try_from(end).map_err(|_| Error::Length)?;
+        // The successful range check bounds end by the 40-byte array.
+        self.length = end as u8;
         Ok(())
     }
 
@@ -1175,7 +1189,11 @@ mod tests {
                                     mapping: Some(Mapping {
                                         data_sequence_number: dsn,
                                         subflow_sequence_number: !n as u32,
-                                        data_level_length: n as u16,
+                                        data_level_length: if data_fin {
+                                            (n as u16).max(1)
+                                        } else {
+                                            n as u16
+                                        },
                                         checksum,
                                     }),
                                 }),
@@ -1329,6 +1347,18 @@ mod tests {
             data_fin: true,
         });
         assert!(value.emitter(&[]).is_err());
+        let infinite = Mapping {
+            data_sequence_number: Sequence::Long(1),
+            subflow_sequence_number: 1,
+            data_level_length: 0,
+            checksum: None,
+        };
+        let value = MptcpOption::Dss(Dss {
+            data_ack: None,
+            mapping: Some(infinite),
+            data_fin: true,
+        });
+        assert!(matches!(value.emitter(&[]), Err(Error::Value)));
         assert!(same_however_cut(MptcpOption::parser, &[KIND, 4, 0x20, DSS_DATA_FIN]).is_err());
         for flags in [DSS_LONG_ACK, DSS_LONG_DSN, DSS_LONG_ACK | DSS_LONG_DSN] {
             assert!(same_however_cut(MptcpOption::parser, &[KIND, 4, 0x20, flags]).is_ok());

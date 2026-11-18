@@ -2,10 +2,12 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use fictionet_codec::parse::Span;
-use fictionet_engine_mptcp::dss::{Declaration, check_mapping, checksum, resolve};
+use fictionet_engine_mptcp::dss::{
+    ChecksumMode, Declaration, SegmentRange, check_mapping, checksum, resolve, standalone_fin,
+};
 use fictionet_engine_mptcp::ingress::ignore_segment;
 use fictionet_engine_mptcp::subflow::{Coordinates, Counters, Frame, Progress, progress, project};
-use fictionet_proto_mptcp::mptcp::{Mapping, Sequence};
+use fictionet_proto_mptcp::mptcp::{Dss, Mapping, Sequence};
 use fictionet_proto_tcp::tcp::{Header, TcpOption, flags};
 
 fn measure(name: &str, iterations: u32, mut operation: impl FnMut(u32)) {
@@ -30,6 +32,8 @@ fn main() {
             | "mapping"
             | "infinite"
             | "compatible"
+            | "standalone-fin"
+            | "mapping-fit"
             | "ingress-ack"
             | "ingress-syn"
             | "subflow-project"
@@ -121,6 +125,19 @@ fn main() {
             },
         );
     }
+    if matches!(workload.as_str(), "all" | "standalone-fin") {
+        measure("DSS standalone DATA_FIN", iterations, |index| {
+            let (dsn, ack, mode) = black_box((
+                idsn.wrapping_add(u64::from(index)),
+                Some(Sequence::Long(u64::from(index))),
+                ChecksumMode::Negotiated,
+            ));
+            black_box(standalone_fin(dsn, ack, mode));
+        });
+    }
+    if matches!(workload.as_str(), "all" | "mapping-fit") {
+        measure_mapping_fit(iterations);
+    }
     let options = [
         TcpOption::MaximumSegmentSize(1460),
         TcpOption::Nop,
@@ -157,7 +174,9 @@ fn main() {
     }
     println!("wire sequence: {} bytes", size_of::<Sequence>());
     println!("wire mapping: {} bytes", size_of::<Mapping>());
+    println!("wire DSS value: {} bytes", size_of::<Dss>());
     println!("DSS declaration: {} bytes", size_of::<Declaration>());
+    println!("TCP payload range: {} bytes", size_of::<SegmentRange>());
     println!("TCP option descriptor: {} bytes", size_of::<TcpOption>());
     println!("TCP decoded header: {} bytes", size_of::<Header>());
     println!("MPTCP arrival frame: {} bytes", size_of::<Frame>());
@@ -167,6 +186,31 @@ fn main() {
     );
     println!("TCP progress counters: {} bytes", size_of::<Counters>());
     println!("MPTCP progress report: {} bytes", size_of::<Progress>());
+}
+
+fn measure_mapping_fit(iterations: u32) {
+    let rows: [(Declaration, SegmentRange, u32); 32] = std::array::from_fn(|row| {
+        let ssn = 1 + 1460 * row as u128;
+        let declaration = Declaration {
+            dsn: 8192 + ssn,
+            ssn,
+            path: 0,
+            data_level_length: 1460,
+            checksum: None,
+            data_fin: false,
+            wide: true,
+        };
+        let segment = SegmentRange {
+            first_ssn: if row % 2 == 0 { ssn - 1 } else { ssn + 730 },
+            len_bytes: if row % 16 == 15 { 0 } else { 1460 },
+        };
+        (declaration, segment, ssn as u32)
+    });
+    measure("DSS mapping fit", iterations, |index| {
+        let (declaration, segment, wire_ssn) = &rows[index as usize % rows.len()];
+        let (declaration, segment, wire_ssn) = black_box((declaration, *segment, *wire_ssn));
+        black_box(declaration.fits_segment(segment, wire_ssn));
+    });
 }
 
 fn measure_projection(iterations: u32) {

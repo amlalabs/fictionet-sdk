@@ -1,5 +1,6 @@
 import MptcpEngineSpec
 import FictionetEngineMptcp.Groups.dss_Declaration_compatible
+import FictionetEngineMptcp.Groups.dss_Declaration_fits_segment
 import Aeneas.Std.Scalar.SaturatingOps
 
 open Aeneas Aeneas.Std Result
@@ -28,6 +29,89 @@ private theorem data_length_spec (d : dss.Declaration) :
   unfold dss.Declaration.data_length
   cases fin : d.data_fin <;>
     simp [fin, widen, minusOne, view, Declared.dataLength, lift]
+
+/-- RFC 8684 §§3.3.1 and 3.3.3: a finite mapping covers at least one
+carried octet, or it is a standalone DATA_FIN with wire SSN zero. -/
+def FitsSegment (d : Declared) (first length : Nat) (wireSsn : UInt32) : Prop :=
+  if length = 0 then d.dataFin = true ∧ wireSsn = 0 ∧ d.dataLevelLength = 1
+  else 0 < d.dataLength ∧ d.ssn < first + length ∧ first < d.ssn + d.dataLength
+
+/-- Both outcomes agree with the wire requirement for all lifted positions.
+The computation does not need to represent either interval's right edge. -/
+theorem fits_segment_spec (d : dss.Declaration) (segment : dss.SegmentRange) (wireSsn : U32) :
+    d.fits_segment segment wireSsn ⦃ fits => fits = true ↔
+      FitsSegment (view d) segment.first_ssn.val segment.len_bytes.val ⟨wireSsn.bv⟩ ⦄ := by
+  have zeroLen : segment.len_bytes.val = 0 ↔ segment.len_bytes = 0#usize := by
+    constructor
+    · intro h
+      exact UScalar.eq_of_val_eq (by simpa using h)
+    · intro h
+      simp [h]
+  have zeroSsn : (⟨wireSsn.bv⟩ : UInt32) = 0 ↔ wireSsn = 0#u32 := by
+    constructor
+    · intro h
+      exact UScalar.eq_of_val_eq (congrArg UInt32.toNat h)
+    · intro h
+      subst h
+      rfl
+  have oneLen : d.data_level_length.val = 1 ↔ d.data_level_length = 1#u16 := by
+    constructor
+    · intro h
+      exact UScalar.eq_of_val_eq (by simpa using h)
+    · intro h
+      simp [h]
+  unfold dss.Declaration.fits_segment FitsSegment
+  by_cases empty : segment.len_bytes = 0#usize
+  · simp [empty, view, zeroSsn, oneLen]
+  · have lenNonzero := fun h => empty (zeroLen.mp h)
+    simp only [empty, ↓reduceIte]
+    step with data_length_spec d as ⟨len, lenVal⟩
+    change len.val = (view d).dataLength at lenVal
+    rw [← lenVal]
+    change (if len = 0#u128 then _ else _) ⦃ _ => _ ⦄
+    split
+    · rename_i zero
+      simp [zero]
+    · rename_i positive
+      have lenPos : 0 < len.val := by
+        apply Nat.pos_of_ne_zero
+        intro zero
+        exact positive (UScalar.eq_of_val_eq (by simpa using zero))
+      have segmentPos := Nat.pos_of_ne_zero lenNonzero
+      change (if segment.first_ssn < d.ssn then _ else _) ⦃ _ => _ ⦄
+      split
+      · rename_i before
+        have ordered : segment.first_ssn.val < d.ssn.val := by scalar_tac
+        step as ⟨distance, distanceVal⟩
+        have hfit : segment.len_bytes.val ≤ UScalar.max .U128 := by
+          have hmax := segment.len_bytes.hmax
+          simp only [UScalar.max, UScalarTy.numBits] at hmax ⊢
+          rcases System.Platform.numBits_eq with h | h <;> simp [h] at hmax ⊢ <;> omega
+        step with UScalar.cast_inBounds_spec .U128 segment.len_bytes hfit as ⟨wide, widened⟩
+        simp only [decide_eq_true_eq, UScalar.lt_equiv, view]
+        omega
+      · rename_i after
+        have ordered : d.ssn.val ≤ segment.first_ssn.val := by scalar_tac
+        step as ⟨distance, distanceVal⟩
+        simp only [decide_eq_true_eq, UScalar.lt_equiv, view]
+        omega
+
+/-- On data-carrying segments the fit check agrees with the existing engine
+rule. On empty segments `FitsSegment` uses the original wire SSN. -/
+theorem fits_segment_nonempty (d : dss.Declaration) (segment : dss.SegmentRange) (wireSsn : U32)
+    (r : Segment) (start : segment.first_ssn.val = r.seq)
+    (length : segment.len_bytes.val = r.data.length) (nonempty : r.data ≠ []) :
+    d.fits_segment segment wireSsn ⦃ fits => fits = mappingFits r (view d) ⦄ := by
+  have positive : 0 < r.data.length := List.length_pos_iff.mpr nonempty
+  have noEmpty : r.data.isEmpty = false := by simp [nonempty]
+  apply WP.spec_mono (fits_segment_spec d segment wireSsn)
+  intro fits h
+  simp only [FitsSegment, start, length, Nat.ne_of_gt positive, ↓reduceIte] at h
+  have compat : mappingFits r (view d) = true ↔
+      0 < (view d).dataLength ∧ (view d).ssn < r.seq + r.data.length ∧
+        r.seq < (view d).ssn + (view d).dataLength := by
+    simp [mappingFits, noEmpty, and_assoc]
+  exact Bool.eq_iff_iff.mpr (h.trans compat.symm)
 
 private theorem covers_iff (d : Declared) (i : Nat) :
     d.covers i = true ↔ d.ssn ≤ i ∧ i < d.ssn + d.dataLength := by
@@ -135,6 +219,8 @@ theorem empty_segment_mapping_fits (tuple : Tuple) :
         dataFin := false, checksum := none, wide := true } = true := rfl
 
 #print axioms compatible_spec
+#print axioms fits_segment_spec
+#print axioms fits_segment_nonempty
 #print axioms empty_segment_mapping_fits
 
 end MptcpRustProofs.Mapping

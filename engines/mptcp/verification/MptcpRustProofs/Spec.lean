@@ -1,6 +1,7 @@
 import MptcpEngineSpec
 import FictionetEngineMptcp.Groups.dss_check_mapping
 import MptcpRustProofs.Checksum
+import MptcpRustProofs.DataFin
 import MptcpRustProofs.Dsn
 
 open Aeneas Aeneas.Std Result
@@ -68,6 +69,45 @@ theorem checksum_valid_spec (dsn : U64) (ssn : U32) (length : U16)
   unfold MptcpEngine.checksumValid
   rw [checksum_bridge]
   exact Checksum.checksum_valid_words dsn ssn length payload value
+
+private theorem standalone_fin_checksum_bridge (dsn : U64) :
+    (MptcpEngine.checksum ⟨dsn.bv⟩ 0 1 []).toNat = DataFin.finChecksum dsn := by
+  have checked := checksum_bridge dsn 0#u32 1#u16 (Slice.from [] (by simp))
+  change (MptcpEngine.checksum ⟨dsn.bv⟩ 0 1 []).toNat =
+    65535 - (words16 (Checksum.header dsn.val 0 1 ++ [])).sum % 65535 at checked
+  simpa only [DataFin.finChecksum, List.append_nil] using checked
+
+private theorem standalone_fin_checksum_field (word : UInt64) :
+    (DataFin.checksumField .Negotiated ⟨word.toBitVec⟩).map (fun field => (⟨field.bv⟩ : UInt16)) =
+      some (MptcpEngine.checksum word 0 1 []) := by
+  simp only [DataFin.checksumField, Option.map_some, Option.some.injEq]
+  apply UInt16.toNat.inj
+  let dsn : U64 := ⟨word.toBitVec⟩
+  change DataFin.finChecksum dsn % 65536 = (MptcpEngine.checksum ⟨dsn.bv⟩ 0 1 []).toNat
+  rw [Nat.mod_eq_of_lt (by unfold DataFin.finChecksum; omega)]
+  exact (standalone_fin_checksum_bridge dsn).symm
+
+section
+
+attribute [local irreducible] MptcpEngine.wire
+
+/-- The standalone DATA_FIN builder writes the dispatch declaration's
+checksum, using only the pseudo-header even when queued bytes exist. -/
+theorem standalone_fin_dispatch_checksum (s : MptcpEngine.State) (d : MptcpEngine.Dispatch)
+    (ssn : d.ssn = 0) (length : d.mappingLength = 1) (fin : d.dataFin = true) :
+    let dsn : U64 := ⟨(MptcpEngine.wire s.localKey d.dsn).toBitVec⟩
+    let mode : dss.ChecksumMode := if s.checksums then .Negotiated else .Disabled
+    (MptcpEngine.sendingDeclaration s d).checksum =
+      (DataFin.checksumField mode dsn).map fun field => ⟨field.bv⟩ := by
+  cases h : s.checksums with
+  | false =>
+    simp [MptcpEngine.sendingDeclaration, h, DataFin.checksumField]
+  | true =>
+    simp only [MptcpEngine.sendingDeclaration, h, ssn, length, fin, ↓reduceIte, Nat.sub_self,
+      List.take_zero]
+    exact (standalone_fin_checksum_field (MptcpEngine.wire s.localKey d.dsn)).symm
+
+end
 
 /-- Offset supplied by checked lifting, when a mapping is at or after the IDSN. -/
 theorem checked_offset_eq_resolve (key : UInt64) (reference : U64)
@@ -175,6 +215,7 @@ theorem check_mapping_spec (key : UInt64) (reference : U64)
 #print axioms resolve_spec
 #print axioms checksum_spec
 #print axioms checksum_valid_spec
+#print axioms standalone_fin_dispatch_checksum
 #print axioms mapping_wire_residue
 #print axioms check_mapping_spec
 
