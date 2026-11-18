@@ -19,18 +19,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http2
-/-- [fictionet_engine_http2::ring::{fictionet_engine_http2::ring::Ring<T>}::place]:
-    Source: 'engines/http2/src/ring.rs' -/
-def ring.Ring.place
-  {T : Type _} (self : ring.Ring T) (index : Std.Usize) :
-  Result Std.Usize
-  := do
-  let i := alloc.vec.Vec.len self.slots
-  let room ← i - self.head
-  if index < room
-  then self.head + index
-  else index - room
-
 /-- [fictionet_engine_http2::ring::{fictionet_engine_http2::ring::Ring<T>}::push]:
     Source: 'engines/http2/src/ring.rs' -/
 def ring.Ring.push

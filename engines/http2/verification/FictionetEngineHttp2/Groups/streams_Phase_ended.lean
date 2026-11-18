@@ -8,7 +8,7 @@ public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.streams_Place
 public import FictionetEngineHttp2.Groups.streams_Streams_record_mut
 public import FictionetEngineHttp2.Groups.streams_Streams_slot
-public import FictionetEngineHttp2.Groups.ring_Ring_impl_len
+public import FictionetEngineHttp2.Groups.Http2_output_work
 public import FictionetEngineHttp2.Groups.streams_Streams_impl_count
 public import FictionetEngineHttp2.Groups.Http2_notify
 public import FictionetEngineHttp2.Groups.streams_Phase_initial
