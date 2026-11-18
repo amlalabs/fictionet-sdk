@@ -45,14 +45,17 @@ fn normal(bencher: Bencher) {
     let mut buffer: Box<Buffer> = Box::new(ReceiveBuffer::new(0));
     let mut taken = 0;
     let mut i = 0u64;
-    let calls = Bench::new(bencher).bytes(2 * SEGMENT).run(|| {
-        let (first, second) = if i % 8 == 0 { (i + 1, i) } else { (i, i + 1) };
-        let _ = black_box(buffer.insert(KEEP, first * SEGMENT as u64, &data));
-        taken += drain(&mut buffer);
-        let _ = black_box(buffer.insert(KEEP, second * SEGMENT as u64, &data));
-        taken += drain(&mut buffer);
-        i += 2;
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .bytes(2 * SEGMENT)
+        .run(|| {
+            let (first, second) = if i % 8 == 0 { (i + 1, i) } else { (i, i + 1) };
+            let _ = black_box(buffer.insert(KEEP, first * SEGMENT as u64, &data));
+            taken += drain(&mut buffer);
+            let _ = black_box(buffer.insert(KEEP, second * SEGMENT as u64, &data));
+            taken += drain(&mut buffer);
+            i += 2;
+        });
     assert_eq!(taken, calls * 2 * SEGMENT as u64, "every byte was read");
 }
 
@@ -66,7 +69,7 @@ fn hostile(bencher: Bencher) {
     let window = [9u8; N];
     let mut buffer: Box<Buffer> = Box::new(ReceiveBuffer::new(0));
     let mut taken = 0;
-    let calls = Bench::new(bencher).bytes(2 * N).run(|| {
+    let calls = Bench::new(bencher).steady_state().bytes(2 * N).run(|| {
         let base = buffer.frontier();
         let mut j = N as u64;
         while j > 0 {
@@ -93,7 +96,7 @@ fn retransmit(bencher: Bencher) {
     let mut buffer: Box<Buffer> = Box::new(ReceiveBuffer::new(0));
     assert!(buffer.insert(STRICT, 0, &window[..N - 1]).is_ok());
     let mut accepted = 0u64;
-    let calls = Bench::new(bencher).bytes(N - 1).run(|| {
+    let calls = Bench::new(bencher).steady_state().bytes(N - 1).run(|| {
         if black_box(buffer.insert(STRICT, 0, &window[..N - 1])).is_ok() {
             accepted += 1;
         }
@@ -115,7 +118,7 @@ fn credit(bencher: Bencher) {
     let mut stream = Credit::new(65_535);
     let mut sent = 0u64;
     let mut i = 0u64;
-    Bench::new(bencher).run(|| {
+    Bench::new(bencher).steady_state().run(|| {
         let n = black_box(1 + (i % 16_384));
         let held = stream.awaits_positive(false, false);
         if stream.may_send(EmptyEndStream::Blocked, held, n, false) & conn.allows(n) {

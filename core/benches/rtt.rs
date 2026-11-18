@@ -21,7 +21,7 @@ fn tcp(bencher: Bencher, samples: &str) {
     // The estimators move through each call; the Option holds one between.
     let mut current = Some(Tcp::new(&cfg));
     let mut position = 0u64;
-    Bench::new(bencher).case(samples).run(|| {
+    Bench::new(bencher).steady_state().case(samples).run(|| {
         let value = if hostile {
             if position & 1 == 0 { 0 } else { u64::MAX }
         } else {
@@ -59,7 +59,7 @@ fn quic_normal(bencher: Bencher) {
     };
     let mut state = Some(Quic::new(&cfg));
     let mut number = 0u64;
-    Bench::new(bencher).run(|| {
+    Bench::new(bencher).steady_state().run(|| {
         let sent_at = number * 10000;
         let mut newly = Table::<u64, Packet, 1>::new();
         assert!(
@@ -116,7 +116,7 @@ fn quic_hostile<const N: usize>(bencher: Bencher) {
     };
     let mut state = Some(Quic::new(&cfg));
     let mut round = 0u64;
-    Bench::new(bencher).items(N).run(|| {
+    Bench::new(bencher).steady_state().items(N).run(|| {
         let first = round * N as u64;
         let newly = Table::from_rows(std::array::from_fn::<_, N, _>(|at| {
             Some((

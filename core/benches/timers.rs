@@ -66,7 +66,7 @@ fn normal<const N: usize>(bencher: Bencher) {
     }
     assert!(check.fired > 0, "the workload fires timers");
     let mut work = Normal::<N>::new();
-    Bench::new(bencher).run(|| work.step());
+    Bench::new(bencher).steady_state().run(|| work.step());
 }
 
 #[divan::bench(consts = [64, 256, 1024, 4096])]
@@ -77,7 +77,7 @@ fn fall<const N: usize>(bencher: Bencher) {
         timers.arm(row as usize, Time(row)).unwrap();
     }
     let mut step = 0u64;
-    Bench::new(bencher).run(|| {
+    Bench::new(bencher).steady_state().run(|| {
         let _ = timers.arm((step % rows) as usize, Time(1_000_000 + step));
         black_box(timers.next_deadline());
         step += 1;
@@ -100,7 +100,7 @@ fn rise<const N: usize>(bencher: Bencher) {
         timers.arm(row as usize, Time((1 << 40) + row)).unwrap();
     }
     let mut step = 0u64;
-    Bench::new(bencher).run(|| {
+    Bench::new(bencher).steady_state().run(|| {
         let row = (rows - 1 - step % rows) as usize;
         let _ = timers.arm(row, Time((1 << 40) - 1 - step));
         black_box(timers.next_deadline());

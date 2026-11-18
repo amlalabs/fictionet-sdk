@@ -40,6 +40,7 @@ fn host(bencher: Bencher, case: &str) {
         assert!(http_host(bytes), "a valid Host field");
     }
     Bench::new(bencher)
+        .steady_state()
         .case(case)
         .bytes(bytes.len())
         .run(|| (http_host(black_box(bytes)), http_uri_host(black_box(bytes))));
@@ -75,6 +76,7 @@ fn identity(bencher: Bencher, case: &str) {
         supported_application_id: false,
     };
     Bench::new(bencher)
+        .steady_state()
         .case(case)
         .bytes(left.len() + right.len())
         .run(|| {
@@ -95,12 +97,16 @@ fn reg(bencher: Bencher, case: &str) {
         _ => &hostile,
     };
     assert_eq!(reg_name(bytes), case == "normal");
-    Bench::new(bencher).case(case).bytes(bytes.len()).run(|| {
-        (
-            reg_name(black_box(bytes)),
-            same_reg_name(black_box(bytes), black_box(bytes)),
-        )
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .bytes(bytes.len())
+        .run(|| {
+            (
+                reg_name(black_box(bytes)),
+                same_reg_name(black_box(bytes), black_box(bytes)),
+            )
+        });
 }
 
 /// SNI list checks: one name, 256 entries, 257 entries.
@@ -123,6 +129,7 @@ fn sni(bencher: Bencher, case: &str) {
         assert!(sni_list_valid(names));
     }
     Bench::new(bencher)
+        .steady_state()
         .case(case)
         .items(names.len())
         .run(|| sni_list_valid(black_box(names)));
@@ -147,6 +154,7 @@ fn encode(bencher: Bencher, case: &str) {
         assert_eq!(&wire[..length], b"\x03WWW\x07Example\x03Com\x00");
     }
     Bench::new(bencher)
+        .steady_state()
         .case(case)
         .items(labels.len())
         .run(|| uncompressed(black_box(labels)));
@@ -168,14 +176,18 @@ fn text(bencher: Bencher, case: &str) {
     if case == "normal" {
         assert!(host_name(bytes) && preferred_name(bytes) && sni_host_name(bytes));
     }
-    Bench::new(bencher).case(case).bytes(bytes.len()).run(|| {
-        (
-            preferred_name(black_box(bytes)),
-            host_name(black_box(bytes)),
-            absolute_host_name(black_box(bytes)),
-            sni_host_name(black_box(bytes)),
-        )
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .bytes(bytes.len())
+        .run(|| {
+            (
+                preferred_name(black_box(bytes)),
+                host_name(black_box(bytes)),
+                absolute_host_name(black_box(bytes)),
+                sni_host_name(black_box(bytes)),
+            )
+        });
 }
 
 /// Label validation and comparison: two labels, or 128.
@@ -191,12 +203,16 @@ fn name(bencher: Bencher, case: &str) {
     if case == "normal" {
         assert!(name_valid(left) && same_name(left, right));
     }
-    Bench::new(bencher).case(case).items(left.len()).run(|| {
-        (
-            name_valid(black_box(left)),
-            same_name(black_box(left), black_box(right)),
-        )
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .items(left.len())
+        .run(|| {
+            (
+                name_valid(black_box(left)),
+                same_name(black_box(left), black_box(right)),
+            )
+        });
 }
 
 /// Case-insensitive equality: a short name, 253 octets differing only in
@@ -216,6 +232,7 @@ fn equal(bencher: Bencher, case: &str) {
     };
     assert_eq!(case_equal(left, right), case != "hostile");
     Bench::new(bencher)
+        .steady_state()
         .case(case)
         .bytes(left.len())
         .run(|| case_equal(black_box(left), black_box(right)));

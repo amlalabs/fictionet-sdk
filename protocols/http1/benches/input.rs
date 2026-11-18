@@ -337,10 +337,14 @@ fn read(bencher: Bencher, case: &Case) {
     let mut decoder = Box::new(Server::server(CONFIG).expect("limits that fit the decoder"));
     assert_eq!(parse(&mut decoder, &bytes), expected, "{case}");
     let mut wrong = 0u64;
-    Bench::new(bencher).case(case).bytes(bytes.len()).run(|| {
-        if parse(&mut decoder, black_box(&bytes)) != expected {
-            wrong += 1;
-        }
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .bytes(bytes.len())
+        .run(|| {
+            if parse(&mut decoder, black_box(&bytes)) != expected {
+                wrong += 1;
+            }
+        });
     assert_eq!(wrong, 0, "{case}: every call saw the same requests");
 }

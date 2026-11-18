@@ -42,11 +42,15 @@ fn arp_decode(bencher: Bencher, case: &str) {
         _ => assert!(!valid, "{case} is refused"),
     }
     let mut agreed = 0u64;
-    let calls = Bench::new(bencher).case(case).bytes(bytes.len()).run(|| {
-        if black_box(arp::decode(black_box(&bytes))).is_ok() == valid {
-            agreed += 1;
-        }
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .bytes(bytes.len())
+        .run(|| {
+            if black_box(arp::decode(black_box(&bytes))).is_ok() == valid {
+                agreed += 1;
+            }
+        });
     assert_eq!(agreed, calls, "every decode gave the same answer");
 }
 
@@ -82,11 +86,15 @@ fn arp_encode(bencher: Bencher, case: &str) {
         length
     };
     let mut written = 0usize;
-    let calls = Bench::new(bencher).case(case).bytes(length).run(|| {
-        if let Some(mut emitter) = arp::encode(black_box(&request)) {
-            written += black_box(emitter.emit(black_box(&mut bytes))).0;
-        }
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .bytes(length)
+        .run(|| {
+            if let Some(mut emitter) = arp::encode(black_box(&request)) {
+                written += black_box(emitter.emit(black_box(&mut bytes))).0;
+            }
+        });
     assert_eq!(written, calls as usize * expected);
 }
 
@@ -118,11 +126,15 @@ fn eth_decode(bencher: Bencher, case: &str) {
         _ => assert!(!valid, "{case} is refused"),
     }
     let mut agreed = 0u64;
-    let calls = Bench::new(bencher).case(case).bytes(bytes.len()).run(|| {
-        if black_box(ethernet::decode(black_box(&bytes))).is_ok() == valid {
-            agreed += 1;
-        }
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .bytes(bytes.len())
+        .run(|| {
+            if black_box(ethernet::decode(black_box(&bytes))).is_ok() == valid {
+                agreed += 1;
+            }
+        });
     assert_eq!(agreed, calls, "every decode gave the same answer");
 }
 
@@ -160,6 +172,7 @@ fn eth_encode(bencher: Bencher, case: &str) {
     };
     let mut written = 0usize;
     let calls = Bench::new(bencher)
+        .steady_state()
         .case(case)
         .bytes(request.data.len())
         .run(|| {
@@ -264,11 +277,15 @@ fn nd_decode(bencher: Bencher, case: &str) {
     let refused = nd_read(&bytes);
     assert_eq!(refused, case == "zero" || case == "truncated", "{case}");
     let mut agreed = 0u64;
-    let calls = Bench::new(bencher).case(case).bytes(bytes.len()).run(|| {
-        if nd_read(&bytes) == refused {
-            agreed += 1;
-        }
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .bytes(bytes.len())
+        .run(|| {
+            if nd_read(&bytes) == refused {
+                agreed += 1;
+            }
+        });
     assert_eq!(agreed, calls, "every read gave the same answer");
 }
 
@@ -283,10 +300,14 @@ fn nd_encode(bencher: Bencher, case: &str) {
         assert_eq!(expected, bytes.len(), "the whole message is written");
     }
     let mut written = 0usize;
-    let calls = Bench::new(bencher).case(case).bytes(bytes.len()).run(|| {
-        if let Ok(mut emitter) = ndp::PutMessage::new(ENVELOPE, HEADER, black_box(&options)) {
-            written += black_box(emitter.emit(black_box(&mut bytes))).0;
-        }
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .bytes(bytes.len())
+        .run(|| {
+            if let Ok(mut emitter) = ndp::PutMessage::new(ENVELOPE, HEADER, black_box(&options)) {
+                written += black_box(emitter.emit(black_box(&mut bytes))).0;
+            }
+        });
     assert_eq!(written, calls as usize * expected);
 }

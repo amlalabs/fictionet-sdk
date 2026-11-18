@@ -111,6 +111,7 @@ fn records<A: Aead, const OPEN: bool>(bencher: Bencher, name: &str, aead: (A, A)
     let mut record = vec![1u8; RECORD_LIMIT];
     let (mut sealed, mut opened) = (0u64, 0u64);
     let calls = Bench::new(bencher)
+        .steady_state()
         .case(format!("{name} {size}"))
         .items(RECORDS)
         .run(|| {
@@ -192,13 +193,17 @@ fn whole(bencher: Bencher, messages: usize) {
     let mut reassembly = Reassembly::new(MESSAGE_LIMIT);
     let mut hash = NoHash;
     let mut count = Count(0);
-    let calls = Bench::new(bencher).case(messages).items(messages).run(|| {
-        if reassembly
-            .deliver(&mut hash, &mut count, black_box(&record), 0, record.len())
-            .is_err()
-        {
-            panic!("reassembly");
-        }
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(messages)
+        .items(messages)
+        .run(|| {
+            if reassembly
+                .deliver(&mut hash, &mut count, black_box(&record), 0, record.len())
+                .is_err()
+            {
+                panic!("reassembly");
+            }
+        });
     assert_eq!(count.0 as u64, 100 * messages as u64 * calls);
 }
