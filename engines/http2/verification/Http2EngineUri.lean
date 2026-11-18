@@ -1040,6 +1040,137 @@ theorem host_port_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
         unfold HostPortIs
         exact ⟨hac, by omega, rfl, Or.inl ⟨by omega, by omega, by rw [hc1v']⟩⟩
 
+theorem digit_fun : HttpSemantics.digit = isDigit := funext digit_isDigit
+
+/-- The host-and-port test that `authority` makes after the userinfo. -/
+theorem authority_tail (o : Slice U8) (a e : Usize) (_hae : a.val ≤ e.val) (he : e.val ≤ o.val.length)
+    (hroom : 2 * o.val.length + 2 ≤ Usize.max) (h : Usize) (p : Usize)
+    (hs : List U8) (ps : Option (List U8))
+    (hr : HostPortIs o a.val e.val (some (h, p)) (some (hs, ps))) :
+    (do
+      let port_ok ← if p ≤ e then fictionet_engine_http2.fields.digits o p e else ok true
+      let b ← fictionet_engine_http2.fields.host o a h
+      ok (b && port_ok)) =
+    ok (HttpSemantics.host hs && ps.all (fun v => v.all HttpSemantics.digit)) := by
+  obtain ⟨hah, hhe, hhs, hp⟩ := hr
+  rw [hhs, digit_fun]
+  rcases hp with ⟨hhp, hpe, hps⟩ | ⟨hpe, hps⟩
+  · have hle : p ≤ e := (UScalar.le_equiv _ _).mpr hpe
+    simp only [hle, ↓reduceIte, digits_spec o p e he, bind_ok, host_spec o a h hah (by omega) hroom,
+      hps, Option.all_some]
+  · have hle : ¬ p ≤ e := by intro hh; have := (UScalar.le_equiv _ _).mp hh; omega
+    simp only [hle, ↓reduceIte, bind_ok, host_spec o a h hah (by omega) hroom, hps,
+      Option.all_none, Bool.and_true]
+
+/-- RFC 3986 section 3.2: `authority` is the shared `authority`. -/
+theorem authority_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
+    (hb : b.val ≤ o.val.length) (hroom : 2 * o.val.length + 2 ≤ Usize.max) :
+    fictionet_engine_http2.fields.authority o a b =
+      ok (HttpSemantics.authority (seg o a.val b.val)) := by
+  have hmax : o.val.length < Usize.max := by omega
+  unfold fictionet_engine_http2.fields.authority HttpSemantics.authority
+  obtain ⟨t, ht, hft⟩ := find_spec o a b 64#u8 hab hb
+  have hft' := hft
+  obtain ⟨hat, htb, _, _⟩ := hft
+  rw [byte64, splitFirst_seg o 64#u8 b.val hb _ a.val t.val le_rfl hft']
+  simp only [ht, bind_ok]
+  by_cases hte : t = b
+  · simp only [hte, ↓reduceIte, lt_irrefl, Bool.true_and]
+    obtain ⟨r, hr, hri⟩ := host_port_spec o a b hab hb hmax
+    rw [hr, bind_ok]
+    generalize HttpSemantics.hostPort (seg o a.val b.val) = q at hri ⊢
+    rcases r with _ | ⟨h, p⟩ <;> rcases q with _ | ⟨hs, ps⟩
+    · rfl
+    · exact (hri : False).elim
+    · exact (hri : False).elim
+    · exact authority_tail o a b hab hb hroom h p hs ps hri
+  · have htlt : t.val < b.val := by
+      have : t.val ≠ b.val := fun h => hte (UScalar.eq_of_val_eq h)
+      omega
+    simp only [hte, ↓reduceIte, htlt, uri_chars_spec o a t .User hat (by omega)]
+    have hu' : HttpSemantics.uriChars
+        (fun b => HttpSemantics.unreserved b || HttpSemantics.subdelim b || b.val == 58)
+        (seg o a.val t.val) = HttpSemantics.uriChars (classOf .User) (seg o a.val t.val) := rfl
+    rw [hu']
+    by_cases hu : HttpSemantics.uriChars (classOf .User) (seg o a.val t.val) = true
+    · obtain ⟨f, hf, hfv⟩ := usize_add t 1#usize (by scalar_tac)
+      have hfv' : f.val = t.val + 1 := by rw [hfv]; simp
+      simp only [hu, ↓reduceIte, hf, bind_ok, Bool.true_and]
+      obtain ⟨r, hr, hri⟩ := host_port_spec o f b (by omega) hb hmax
+      rw [hr, bind_ok, ← hfv']
+      generalize HttpSemantics.hostPort (seg o f.val b.val) = q at hri ⊢
+      rcases r with _ | ⟨h, p⟩ <;> rcases q with _ | ⟨hs, ps⟩
+      · rfl
+      · exact (hri : False).elim
+      · exact (hri : False).elim
+      · exact authority_tail o f b (by omega) hb hroom h p hs ps hri
+    · simp only [Bool.not_eq_true] at hu
+      simp only [hu, bind_ok, Bool.false_eq_true, ↓reduceIte, Bool.false_and]
+
+/-- RFC 9110 section 9.3.6: `connect_authority` is the shared
+`connectAuthority` (a nonempty host and an explicit port below 65536). -/
+theorem connect_authority_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
+    (hb : b.val ≤ o.val.length) (hroom : 2 * o.val.length + 2 ≤ Usize.max) :
+    fictionet_engine_http2.fields.connect_authority o a b =
+      ok (HttpSemantics.connectAuthority (seg o a.val b.val)) := by
+  have hmax : o.val.length < Usize.max := by omega
+  unfold fictionet_engine_http2.fields.connect_authority HttpSemantics.connectAuthority
+  obtain ⟨r, hr, hri⟩ := host_port_spec o a b hab hb hmax
+  rw [hr, bind_ok]
+  generalize HttpSemantics.hostPort (seg o a.val b.val) = q at hri ⊢
+  rcases r with _ | ⟨h, p⟩ <;> rcases q with _ | ⟨hs, ps⟩
+  · rfl
+  · exact (hri : False).elim
+  · exact (hri : False).elim
+  · obtain ⟨hah, hhb, hhs, hp⟩ := hri
+    rcases hp with ⟨hhp, hpb, hps⟩ | ⟨hpe, hps⟩
+    · have hgt : ¬ p > b := by intro hh; have := (UScalar.lt_equiv _ _).mp hh; omega
+      subst hps hhs
+      show (if (decide (p > b) || decide (h = a)) = true then ok false else _) = _
+      by_cases hha : h = a
+      · have hv : h.val = a.val := by rw [hha]
+        simp only [hha, decide_true, Bool.or_true, ↓reduceIte]
+        rw [seg_nil o _ _ le_rfl]; rfl
+      · have hv : h.val ≠ a.val := fun hh => hha (UScalar.eq_of_val_eq hh)
+        have hne : (seg o a.val h.val).isEmpty = false := by
+          rw [seg_cons o _ _ (by omega) (by omega)]; rfl
+        simp only [hgt, hha, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
+          digits_spec o p b hb, bind_ok]
+        show _ = ok (!(seg o a.val h.val).isEmpty && HttpSemantics.host (seg o a.val h.val) &&
+          (HttpSemantics.decimal (seg o p.val b.val)).any (fun n => decide (n < 65536)))
+        rw [hne, sem_decimal_seg]
+        by_cases hbad : p = b ∨ (seg o p.val b.val).all isDigit = false
+        · have hc : (decide (p = b) || decide ¬((seg o p.val b.val).all isDigit = true)) = true := by
+            rcases hbad with hh | hh <;> simp [hh]
+          have hnone : ((seg o p.val b.val).isEmpty || !(seg o p.val b.val).all isDigit) = true := by
+            rcases hbad with hh | hh
+            · have : p.val = b.val := by rw [hh]
+              rw [this, seg_nil o _ _ le_rfl]; rfl
+            · simp [hh]
+          simp only [hc, ↓reduceIte, hnone, Option.any_none, Bool.and_false]
+        · simp only [not_or, Bool.not_eq_false] at hbad
+          have hpv : p.val ≠ b.val := fun hh => hbad.1 (UScalar.eq_of_val_eq hh)
+          have hc : (decide (p = b) || decide ¬((seg o p.val b.val).all isDigit = true)) = false := by
+            simp [hbad.1, hbad.2]
+          have hnone : ((seg o p.val b.val).isEmpty || !(seg o p.val b.val).all isDigit) = false := by
+            rw [seg_cons o _ _ (by omega) hb] at *
+            simp [hbad.2]
+          obtain ⟨d, hd, hdv⟩ := decimal_below_spec o p b 65536#u64 (by omega) hb (by simp) hbad.2
+          simp only [hc, Bool.false_eq_true, ↓reduceIte, hnone, hd, bind_ok,
+            host_spec o a h hah (by omega) hroom, Option.any_some, Bool.not_false, Bool.true_and]
+          rw [show (65536#u64 : U64).val = 65536 from rfl] at hdv
+          rcases d with _ | v
+          · simp only [Option.isSome_none] at hdv
+            simp only [← hdv, bind_ok, Bool.false_and, Bool.and_false]
+          · simp only [Option.isSome_some] at hdv
+            simp only [← hdv, bind_ok, Bool.true_and, Bool.and_true]
+    · have hgt : p > b := by
+        show b < p
+        exact (UScalar.lt_equiv _ _).mpr (by omega)
+      subst hps
+      show (if (decide (p > b) || decide (h = a)) = true then ok false else _) = _
+      simp only [hgt, decide_true, Bool.true_or, ↓reduceIte]
+
 #print axioms allowed_spec
 #print axioms uri_chars_spec
 #print axioms all_in_spec
@@ -1053,5 +1184,7 @@ theorem host_port_spec (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
 #print axioms ipv_future_spec
 #print axioms host_spec
 #print axioms host_port_spec
+#print axioms authority_spec
+#print axioms connect_authority_spec
 
 end Http2EngineUri
