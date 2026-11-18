@@ -3,6 +3,7 @@ open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
+require admissionSpec from "../../../core/verification/admission-spec"
 require protoQuicSpec from "../../../protocols/quic/verification/spec"
 require quicConnectionProofs from "../../quic-conn/verification"
 
@@ -32,3 +33,7 @@ package quicStreamProofs where
 -- The earlier local storage definitions, proved equal to the shared sparse
 -- store they now use. Nothing imports it.
 @[default_target] lean_lib QuicStreamsHeldEquivalence
+
+-- Stream-name creation as it was before it used the shared Admission.Unused and
+-- Admission.advance, and its equivalence with them. Nothing imports it.
+@[default_target] lean_lib QuicStreamsIdsEquivalence

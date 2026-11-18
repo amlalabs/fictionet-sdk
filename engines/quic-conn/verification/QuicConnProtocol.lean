@@ -46,7 +46,8 @@ theorem frame_permitted {sender : QuicSpec.Role} {space : Space} {frame : Frame}
 
 theorem decode_number_refines (expected pnLen truncated : Nat) :
     QuicSpec.PnDecode expected pnLen truncated (DecodeNumber truncated (8 * pnLen) expected) := by
-  rfl
+  unfold QuicSpec.PnDecode DecodeNumber
+  rw [Nat.mul_div_cancel_left pnLen (by decide)]
 
 namespace WireEncoding
 

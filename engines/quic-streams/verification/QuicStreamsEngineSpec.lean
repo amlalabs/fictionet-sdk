@@ -3,6 +3,7 @@ public import Mathlib.Tactic
 public import ByteStream.Service
 public import ByteStream.Held
 public import QuicProtoSpec.Types
+public import Admission.Ids
 @[expose] public section
 
 /-!
@@ -437,15 +438,17 @@ def createdIds (m : Machine) (id : Nat) : List Nat :=
 
 /-- RFC 9000 sections 2.1 and 3.2 ("Before a stream is created, all streams of
 the same type with lower-numbered stream IDs MUST be created"): opening a name
-creates every preceding missing name of the same type. -/
+creates every preceding missing name of the same type. `nextNames k` is the
+type's mark (core's `Admission.Unused` and `Admission.advance`); unlike HTTP/2,
+the names an advance passes over are opened, not closed. -/
 def openThrough (m : Machine) (id : Nat) : Machine :=
   { m with
     streams := fun j => match m.streams j with
       | some s => some s
       | none =>
-          if j % 4 = id % 4 ∧ m.nextNames (id % 4) ≤ j / 4 ∧ j / 4 ≤ id / 4
+          if j % 4 = id % 4 ∧ Admission.Unused (m.nextNames (id % 4)) (j / 4) ∧ j / 4 ≤ id / 4
           then some (initial m j) else none,
-    nextNames := fun k => if k = id % 4 then max (m.nextNames k) (id / 4 + 1) else m.nextNames k }
+    nextNames := fun k => if k = id % 4 then Admission.advance (m.nextNames k) (id / 4) else m.nextNames k }
 
 /-- RFC 9000 sections 2.1, 2.4 and 3.2: implicit creation is observable for
 each name, in creation order. -/
@@ -1866,7 +1869,7 @@ theorem open_covers (lower : m.nextNames (id % 4) ≤ n) (upper : n ≤ id / 4) 
     ((openThrough m id).streams (4 * n + id % 4)).isSome := by
   have kind : (4 * n + id % 4) % 4 = id % 4 := by omega
   have index : (4 * n + id % 4) / 4 = n := by omega
-  simp only [openThrough]
+  simp only [openThrough, Admission.Unused]
   cases h : m.streams (4 * n + id % 4) with
   | some stream => simp
   | none => simp [kind, index, lower, upper]
@@ -1874,7 +1877,9 @@ theorem open_covers (lower : m.nextNames (id % 4) ≤ n) (upper : n ≤ id / 4) 
 /-- RFC 9000 section 2.1: cumulative name counters never decrease. -/
 theorem open_monotone : m.nextNames kind ≤ (openThrough m id).nextNames kind := by
   simp only [openThrough]
-  split_ifs <;> omega
+  split_ifs
+  · exact Admission.le_advance _ _
+  · exact Nat.le_refl _
 
 /-- RFC 9000 section 4.1: a smaller MAX_DATA is ignored. -/
 theorem lower_max_data_ignored (range : maximum < bound)
