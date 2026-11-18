@@ -109,6 +109,56 @@ theorem refused {bi : world.Bytes B} {wi : world.World W B N M} {ai : world.Acco
     StepRefines bi wi ai m c i si s a :=
   ⟨some .Refused, s, h, a, SshSpec.Transition.refused _ _ valid application no, r, rfl⟩
 
+/-- When the spec has no step for a peer or protocol input (not an
+application command, not a drain), a refining step returns no observation
+and leaves the state as it was. -/
+theorem waits {bi : world.Bytes B} {wi : world.World W B N M} {ai : world.Accounts A B}
+    {m : Model B N M A} {c : SshSpec.Config} {i : step.Input B N} {si : SshSpec.Input}
+    {s : engine.Ssh B W A N M} {a : SshSpec.State} (h : StepRefines bi wi ai m c i si s a)
+    (no : ¬ ∃ t, SshSpec.EngineStep c a si t)
+    (notApplication : SshSpec.applicationCommand si = false)
+    (notTransport : si ≠ .drainTransport) (notNotice : si ≠ .drainNotice) :
+    step.Ssh.step bi wi ai s i = ok (none, s) := by
+  obtain ⟨o, s', hs, ho⟩ := h
+  cases o with
+  | none => obtain ⟨rfl, _⟩ := ho; exact hs
+  | some obs =>
+    obtain ⟨a', tr, _⟩ := ho
+    exfalso
+    generalize observation m c obs = ob at tr
+    cases tr with
+    | step => exact no ⟨_, by assumption⟩
+    | refused => simp_all
+    | emptyTransport => exact notTransport rfl
+    | emptyNotice => exact notNotice rfl
+    | silentFailure => exact no ⟨_, by assumption⟩
+
+/-- When the spec has no step for an application command, a refining step
+that returns an observation returns `Refused`, through the spec's refusal
+transition, and the spec state is unchanged. -/
+theorem refuses {bi : world.Bytes B} {wi : world.World W B N M} {ai : world.Accounts A B}
+    {m : Model B N M A} {c : SshSpec.Config} {i : step.Input B N} {si : SshSpec.Input}
+    {s : engine.Ssh B W A N M} {a : SshSpec.State} (h : StepRefines bi wi ai m c i si s a)
+    (no : ¬ ∃ t, SshSpec.EngineStep c a si t) (application : SshSpec.applicationCommand si = true)
+    (returns : ∀ o s', step.Ssh.step bi wi ai s i = ok (o, s') → o.isSome) :
+    ∃ s', step.Ssh.step bi wi ai s i = ok (some .Refused, s') ∧
+      SshSpec.Transition c a si .refused a ∧ Rel m c s' a := by
+  obtain ⟨o, s', hs, ho⟩ := h
+  cases o with
+  | none => exact absurd (returns _ _ hs) (by simp)
+  | some obs =>
+    obtain ⟨a', tr, r', _⟩ := ho
+    have tr' := tr
+    generalize hob : observation m c obs = ob at tr
+    cases tr with
+    | step => exact absurd ⟨_, by assumption⟩ no
+    | silentFailure => exact absurd ⟨_, by assumption⟩ no
+    | emptyTransport => simp [SshSpec.applicationCommand] at application
+    | emptyNotice => simp [SshSpec.applicationCommand] at application
+    | refused =>
+      cases obs <;> simp [observation] at hob
+      exact ⟨s', hs, tr', r'⟩
+
 
 /-! ## Draining -/
 

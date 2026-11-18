@@ -5,6 +5,7 @@ import SshSatisfiable.Closing
 import SshSatisfiable.Schedule
 import SshSatisfiable.Responses
 import SshSatisfiable.ApiConflict
+import SshSatisfiable.Limits
 
 /-! # SSH interfaces, retained global capacity and executable sessions
 

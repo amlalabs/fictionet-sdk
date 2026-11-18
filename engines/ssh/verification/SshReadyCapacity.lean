@@ -234,7 +234,7 @@ theorem close_batch_exact (s : State) (ch : Channel) (n : Nat)
 
 theorem empty_batch_room (c : Config) (valid : c.Valid) (s : State) (empty : s.ready = []) :
     readyBatchRoom c s := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, batch⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, batch, _⟩ := valid
   simpa only [readyBatchRoom, empty, List.length_nil, Nat.zero_add] using batch
 
 /-- Even a zero-length application write spends a queue entry; a zero

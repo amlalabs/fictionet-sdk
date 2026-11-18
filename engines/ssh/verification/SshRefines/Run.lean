@@ -132,8 +132,8 @@ def settings : engine.Settings :=
   { auth_timeout := 600000#u64, max_failures := 20#u64, receive_window := 65536#u32,
     receive_max_packet := 32755#u32, inbox_limit := 32#usize, notice_limit := 32#usize,
     transport_limit := 32#usize, output_limit := 32#usize, ready_limit := 64#usize,
-    global_limit := 32#usize, request_limit := 32#usize, channel_limit := 32#usize,
-    buffer_limit := 32#usize }
+    global_limit := 32#usize, request_limit := 32#usize, channel_limit := 1#usize,
+    buffer_limit := 1#usize }
 
 theorem agrees : Agrees settings config := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -288,5 +288,98 @@ theorem run_example :
     by rw [init]; simpa [observation] using tr₁, tr₂, by rw [show u32 11#u32 = 11 from rfl] at tr₃; exact tr₃, tr₄, tr₅⟩
 
 #print axioms run_example
+
+/-- A concrete run through both sides of `StepRefines`. A second Identify
+finds the spec with no identify step and returns no observation, leaving
+the state as it was. After a disconnect, a second Disconnect finds the spec
+with no step for that application command and returns `Refused`, through
+`Transition.refused`. -/
+theorem refusal_example :
+    ∃ (s₀ s₁ s₂ s₃ : engine.Ssh Bt Unit Unit Int SshSpec.Material)
+      (o₂ : step.Observation Bt Int SshSpec.Material),
+      engine.Ssh.new bytesInst worldInst accountsInst settings () () = ok (some s₀) ∧
+      step.Ssh.step bytesInst worldInst accountsInst s₀ .Identify = ok (some .None, s₁) ∧
+      step.Ssh.step bytesInst worldInst accountsInst s₁ .Identify = ok (none, s₁) ∧
+      ¬ (∃ t, SshSpec.EngineStep config (view model config s₁) .identify t) ∧
+      step.Ssh.step bytesInst worldInst accountsInst s₁ (.Disconnect 11#u32) = ok (some o₂, s₂) ∧
+      step.Ssh.step bytesInst worldInst accountsInst s₂ (.Disconnect 11#u32) =
+        ok (some .Refused, s₃) ∧
+      view model config s₀ = SshSpec.initial config ∧
+      SshSpec.Transition config (view model config s₀) .identify .none (view model config s₁) ∧
+      SshSpec.Transition config (view model config s₁) (.disconnect 11)
+        (SshRefines.observation model config o₂) (view model config s₂) ∧
+      ¬ (∃ t, SshSpec.EngineStep config (view model config s₂) (.disconnect 11) t) ∧
+      SshSpec.Transition config (view model config s₂) (.disconnect 11) .refused
+        (view model config s₂) ∧
+      view model config s₃ = view model config s₂ := by
+  obtain ⟨s₀, hnew, r₀, _⟩ := new_builds bytesInst worldInst accountsInst model config config_valid
+    settings () () laws agrees limits rfl
+  have init := r₀.view
+  obtain ⟨s₁', hid⟩ := identify_enabled bytesInst worldInst accountsInst model config s₀ r₀.wf
+    r₀.agrees laws
+    (by have := congrArg SshSpec.State.closed init; simpa [view, SshSpec.initial] using this)
+    (by have := congrArg SshSpec.State.identificationSent init
+        simpa [view, SshSpec.initial] using this)
+    (by have := congrArg (fun a => a.output.length) init
+        simp [view, SshSpec.initial] at this
+        rw [this]; decide)
+  obtain ⟨o₁, s₁, h₁, tr₁, r₁⟩ := advance
+    (identify_refines bytesInst worldInst accountsInst model config config_valid s₀ _ r₀ laws)
+    (fun o s' h => by rw [hid] at h; simp at h; rw [← h.1]; rfl)
+  have e₁ := hid.symm.trans h₁
+  simp only [ok.injEq, Prod.mk.injEq, Option.some.injEq] at e₁
+  obtain ⟨rfl, rfl⟩ := e₁
+  -- the second Identify: the identification is already sent
+  have after₁ : (view model config s₁').identificationSent = true ∧
+      (view model config s₁').closed = false := by
+    have tr := tr₁
+    generalize view model config s₁' = v at tr ⊢
+    generalize SshRefines.observation model config step.Observation.None = ob at tr
+    cases tr with
+    | step => rename_i st; cases st; exact ⟨rfl, rfl⟩
+    | refused => simp_all [SshSpec.applicationCommand]
+    | silentFailure => simp_all
+  have noIdentify : ¬ ∃ t, SshSpec.EngineStep config (view model config s₁') .identify t := by
+    rintro ⟨t, st⟩
+    cases st
+    simp_all
+  have again := waits
+    (identify_refines bytesInst worldInst accountsInst model config config_valid s₁' _ r₁ laws)
+    noIdentify rfl (by simp) (by simp)
+  -- the application disconnects
+  obtain ⟨o₂, s₂, h₂, tr₂, r₂⟩ := advance
+    (disconnect_refines bytesInst worldInst accountsInst model config config_valid s₁' _ r₁ laws
+      11#u32)
+    (disconnect_returns s₁' 11#u32)
+  rw [show u32 11#u32 = 11 from rfl] at tr₂
+  -- and again: the spec state is closed, so the command is refused
+  have closed : (view model config s₂).closed = true := by
+    have tr := tr₂
+    have live := after₁.2
+    generalize view model config s₂ = v at tr ⊢
+    generalize view model config s₁' = u at tr live
+    generalize observation model config o₂ = ob at tr
+    cases tr with
+    | step =>
+      rename_i st
+      cases st
+      unfold SshSpec.disconnect SshSpec.stop
+      split <;> rfl
+    | refused =>
+      rename_i disabled
+      exact absurd ⟨_, SshSpec.EngineStep.disconnect _ 11 live (fun _ => by decide)⟩ disabled
+    | silentFailure => simp_all
+  have noDisconnect : ¬ ∃ t, SshSpec.EngineStep config (view model config s₂) (.disconnect 11) t := by
+    rintro ⟨t, st⟩
+    cases st
+    simp_all
+  have twice := disconnect_refines bytesInst worldInst accountsInst model config config_valid s₂ _
+    r₂ laws 11#u32
+  rw [show u32 11#u32 = 11 from rfl] at twice
+  obtain ⟨s₃, h₃, tr₃, r₃⟩ := refuses twice noDisconnect rfl (disconnect_returns s₂ 11#u32)
+  exact ⟨s₀, s₁', s₂, s₃, o₂, hnew, hid, again, noIdentify, h₂, h₃, init,
+    by rw [init]; simpa [observation] using tr₁, tr₂, noDisconnect, tr₃, r₃.view⟩
+
+#print axioms refusal_example
 
 end SshRefines.Run

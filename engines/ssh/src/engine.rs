@@ -428,7 +428,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4253 sections 4.2, 6.4 (`SshSpec.initial`): nothing sent or
     /// received, no keys. Refuses settings the spec's `Config.Valid` rules
     /// out: a zero limit, or room for fewer replies than a channel close
-    /// can owe.
+    /// can owe. Also refuses an output, notice or transport limit within
+    /// four of `usize::MAX`, whose reserved entries could not be counted.
     pub fn new(settings: Settings, services: W, store: A) -> Option<Self> {
         if settings.inbox_limit == 0 {
             return None;
@@ -443,6 +444,23 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return None;
         }
         if settings.request_limit >= settings.ready_limit {
+            return None;
+        }
+        if settings.channel_limit == 0 {
+            return None;
+        }
+        if settings.buffer_limit == 0 {
+            return None;
+        }
+        // A queue holds at most its limit plus the entries the spec reserves
+        // past it, and the count must stay below `usize::MAX`.
+        if settings.output_limit >= usize::MAX - 4 {
+            return None;
+        }
+        if settings.notice_limit >= usize::MAX - 4 {
+            return None;
+        }
+        if settings.transport_limit >= usize::MAX - 4 {
             return None;
         }
         // The reachable bounds of `SshSpec.Memory`: output and notices keep

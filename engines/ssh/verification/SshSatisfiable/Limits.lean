@@ -1,0 +1,138 @@
+import SshSatisfiable.Session
+import SshChannelCapacity
+
+/-! # The session reaches the channel and buffer limits
+
+The example configuration holds one channel and one received segment
+(`channelLimit = bufferLimit = 1`). Two runs continue the session:
+
+* `open_at_limit`: with channel 0 open, a peer CHANNEL_OPEN is processed
+  and fails with SSH_OPEN_RESOURCE_SHORTAGE (reason 4), and no opening is
+  held (RFC 4254 section 5.1).
+* `full_waits` and `read_releases`: with "hello" held on channel 0, a second
+  data packet waits; `process` has no step. Reading "hello" releases it:
+  `process` is enabled again and buffers "world" (RFC 4254 sections 5.2,
+  6.6).
+
+Every state is reached from `initial config` through the spec's
+transitions, so the limits proved in `SshChannelCapacity` apply to it. -/
+
+namespace SshSpec.Satisfiable.Session
+
+open Ssh SshSpec SshSpec.Interface SshSpec.Satisfiable SshSpec.Satisfiable.Runs
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 2000000
+
+/-- A reachable state of the example engine is reachable in the spec. -/
+theorem steps_of_reachable {cs : Config × State} (h : Engine.Reachable impl config cs) :
+    Capacity.Steps config (initial config) cs.2 := by
+  induction h with
+  | start => exact Relation.ReflTransGen.refl
+  | step hr hs ih =>
+    have spec := stepOf_spec hs
+    rw [reachable_config hr] at spec
+    exact ih.tail ⟨_, _, spec.1⟩
+
+theorem s35_reachable : Capacity.Steps config (initial config) s35 :=
+  steps_of_reachable (reachable 35 (by omega))
+
+theorem s37_reachable : Capacity.Steps config (initial config) s37 :=
+  steps_of_reachable (reachable 37 (by omega))
+
+/-! ## A peer open at the channel limit -/
+
+def secondOpen : Message := .channelOpen 8 65536 32768 .session
+
+noncomputable def o1 : State := SshSpec.receive config s35 (incoming secondOpen)
+noncomputable def o2 : State := process config o1
+
+theorem o1_step : EngineStep config s35 (.receive (incoming secondOpen)) o1 :=
+  .receive _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by unfold receiveRoom; decide +kernel)
+
+theorem o2_step : EngineStep config o1 .process o2 :=
+  .process _ (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel)
+    (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel)
+    (by decide +kernel)
+
+/-- RFC 4254 section 5.1: channel 0 fills the limit, so the peer's second
+open fails with reason 4 and nothing is held for it. -/
+theorem open_at_limit :
+    s35.channels.length + s35.openings.length = config.channelLimit ∧
+    channelRoom config o1 = false ∧
+    o2.ready = s35.ready ++ [.channelOpenFailure 8 4 [] []] ∧
+    o2.openings = [] ∧ o2.channels.map (·.localId) = [0] ∧
+    Capacity.Steps config (initial config) o2 := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, ?_⟩
+  exact (s35_reachable.tail ⟨_, _, .step _ _ _ config_valid o1_step⟩).tail
+    ⟨_, _, .step _ _ _ config_valid o2_step⟩
+
+/-! ## Data waits on a full buffer until the application reads -/
+
+def more : Bytes := nm "world"
+
+noncomputable def u1 : State := SshSpec.receive config s37 (incoming (.channelData 0 more))
+noncomputable def u2 : State := readData u1 (ch u1) data.length
+noncomputable def u3 : State := process config u2
+
+theorem u1_step : EngineStep config s37 (.receive (incoming (.channelData 0 more))) u1 :=
+  .receive _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by unfold receiveRoom; decide +kernel)
+
+theorem u1_reachable : Capacity.Steps config (initial config) u1 :=
+  s37_reachable.tail ⟨_, _, .step _ _ _ config_valid u1_step⟩
+
+/-- RFC 4254 sections 5.2, 6.6: "hello" fills channel 0's one segment, so
+the queued "world" waits: no `process` step is enabled. -/
+theorem full_waits :
+    (ch u1).buffered = [(none, data)] ∧ bufferFull config u1 = true ∧
+    ¬ ∃ t, EngineStep config u1 .process t := by
+  refine ⟨by decide +kernel, by decide +kernel, ?_⟩
+  rintro ⟨t, st⟩
+  cases st with
+  | process _ _ _ _ _ buffers =>
+    have full : bufferFull config u1 = true := by decide +kernel
+    rw [full] at buffers
+    cases buffers
+  | excessError p tail other bytes kind _ _ head _ _ known message excess =>
+    have msgs : u1.inbox.map (fun q => q.packet.message) = [.channelData 0 more] := by
+      decide +kernel
+    rw [head] at msgs
+    simp only [List.map_cons, List.cons.injEq] at msgs
+    have eq := single_channel (s := u1) rfl known
+    subst other
+    rw [msgs.1] at message
+    cases kind with
+    | none =>
+      have eq : more = bytes := (Msg.channelData.inj message).2
+      subst bytes
+      have small : more.length ≤ (ch u1).receiveWindow := by decide +kernel
+      exact False.elim (Nat.not_lt_of_ge small excess)
+    | some k => cases message
+
+theorem u2_step : EngineStep config u1 (.read 0 data.length) u2 :=
+  .read _ (ch u1) data.length none data [] (by unfold noticeRoom; decide +kernel)
+    rfl rfl ⟨by decide +kernel, le_refl _⟩
+
+theorem u3_step : EngineStep config u2 .process u3 :=
+  .process _ (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel)
+    (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel)
+    (by decide +kernel)
+
+/-- RFC 4254 sections 5.2, 6.6: reading "hello" frees the segment; `process`
+then takes "world" into the buffer. -/
+theorem read_releases :
+    (ch u2).buffered = [] ∧ bufferFull config u2 = false ∧
+    (ch u3).buffered = [(none, more)] ∧
+    Capacity.Steps config (initial config) u3 := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
+  exact (u1_reachable.tail ⟨_, _, .step _ _ _ config_valid u2_step⟩).tail
+    ⟨_, _, .step _ _ _ config_valid u3_step⟩
+
+#print axioms open_at_limit
+#print axioms full_waits
+#print axioms read_releases
+
+end SshSpec.Satisfiable.Session

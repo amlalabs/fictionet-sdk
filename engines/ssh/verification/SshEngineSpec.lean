@@ -450,7 +450,8 @@ def offerValid (c : Config) (epoch : Nat) : Prop :=
 a valid allowed offer; algorithms and host keys may change at rekey, while receive
 advertisements remain valid for live channels. The normalization functions implement RFC
 4252 section 8's conversion to the local password encoding and RFC 4013 normalization at
-the storage boundary. -/
+the storage boundary. RFC 4254 sections 5.1, 5.2 and 6.6: room for at least one channel and
+one received segment, so a local open and a data packet can each be taken. -/
 def Config.Valid (c : Config) : Prop :=
   c.algorithms.Valid ∧ c.codec.identificationValid c.identification = true ∧
   c.identification.proto = «name» "2.0" ∧ (∀ epoch, offerValid c epoch) ∧
@@ -469,7 +470,8 @@ def Config.Valid (c : Config) : Prop :=
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
   0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit ∧ 0 < c.outputLimit ∧
-  c.requestLimit + 1 ≤ c.readyLimit
+  c.requestLimit + 1 ≤ c.readyLimit ∧
+  0 < c.channelLimit ∧ 0 < c.bufferLimit
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
