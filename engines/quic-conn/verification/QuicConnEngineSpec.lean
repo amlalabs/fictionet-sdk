@@ -21,7 +21,7 @@ assumed, not proved.
 | 9000 5.1 | Never issue a connection ID twice; issued IDs carry nothing an observer can correlate | Never twice: `Step.issue` (`unique`). Uncorrelated: assumed external contract on the ID supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.connectionId`, whose contract is assumed there too |
 | 9000 5.1.1 | Increment issued sequence; retain routing until retirement; respect peer active limit | `Step.issue`, `AcceptsDestination`, `SendFrame` |
 | 9000 5.1.1 | Excess active peer IDs closes with CONNECTION_ID_LIMIT_ERROR | `FrameFail.idLimit`, `FrameStep.newConnectionId` |
-| 9000 5.1.2 | Stop using IDs below cutoff; retain and transmit retirement obligations; limit their backlog to twice the active ID limit | `addPeerId`, `UsableDestination`, `QueueDuty`, `FrameStep.newConnectionId`, `FrameFail.retireBacklog`, `Step.retire` |
+| 9000 5.1.2 | Stop using IDs below cutoff; retain and transmit retirement obligations; limit their backlog to twice the active ID limit; never forget an ID without retiring it | `addPeerId`, `retirePeer`, `preferredPeer`, `UsableDestination`, `QueueDuty`, `FrameStep.newConnectionId`, `FrameFail.retireBacklog`, `Step.retire` |
 | 9000 5.2 | Failed provisional Initial processing either rolls back or closes | `Step.discardPacket`, `Step.badPacket` |
 | 9000 5.2.1; 9369 4.1 | Discard wrong-version packets with the negotiated original-Initial exception | `PacketVersionAllowed`, `Routable` |
 | 9000 6.2; 9368 2.1, 4 | Ignore VN after processed traffic or containing original version; otherwise restart or abandon | `VersionIgnored`, `Step.versionAbandon`, `Restart` |
@@ -85,7 +85,7 @@ assumed, not proved.
 | 9000 19.3.1 | Reject ACK arithmetic underflow | `AckTailValid`, `WellFormedFrame`, `PacketError.encoding` |
 | 9000 19.6 | Reject CRYPTO extent overflow | `WellFormedFrame`, `PacketError.encoding`, `FrameFail.cryptoLimit` |
 | 9000 19.7 | Clients never send NEW_TOKEN; reject empty tokens and server reception | `FrameAllowed`, `SendFrame`, `FrameFail.emptyToken` |
-| 9000 19.15 | Reject zero-ID NEW_CONNECTION_ID, invalid cutoff and excessive active IDs; ignore stale cutoff | `WellFormedFrame`, `FrameFail.idZero`, `FrameFail.idLimit`, `addPeerId` |
+| 9000 19.15 | Reject zero-ID NEW_CONNECTION_ID, invalid cutoff and excessive active IDs; ignore stale cutoff; retire a late or below-cutoff ID unless its retirement is in flight | `WellFormedFrame`, `FrameFail.idZero`, `FrameFail.idLimit`, `addPeerId` |
 | 9000 19.16 | Reject retirement of unsent sequence or zero-length local ID; do not retire current packet's destination | `FrameFail.retireUnsent`, `FrameFail.retireZero`, `SendFrame` |
 | 9000 19.17 | Echo PATH_CHALLENGE data | `FrameStep.pathChallenge`, `SendFrame`, `PathResponseDuty` |
 | 9000 19.20; 9001 4.1.2 | Server sends HANDSHAKE_DONE only after completion and retransmits; server rejects receipt | `FrameAllowed`, `Step.completeServer`, `DoneDuty`, `PromptDuty` |
@@ -955,7 +955,6 @@ structure Machine where
   peerIds : Nat → Option (List UInt8 × List UInt8)
   peerSeqBound : Nat
   retirePriorTo : Nat
-  peerRetired : Nat → Bool
   retireQueue : Nat → Bool
   retireInFlight : Nat → Bool
   localIds : Nat → Option (List UInt8 × List UInt8)
@@ -1118,9 +1117,13 @@ def PeerToken (s : Machine) (seq : Nat) : Option (List UInt8) :=
   if seq = 0 then s.parameters.bind (·.resetToken) else (s.peerIds seq).map Prod.snd
 
 /-- RFC 9000 sections 5.1.1 and 5.1.2: a peer connection ID is active when it
-is known, not below the largest Retire Prior To, and not retired locally. -/
+is known and not below `retirePriorTo`. As at the endpoint
+(`QuicEndpointSpec.PeerUpdate`), retirement works by prefix: `retirePriorTo`
+is the larger of the peer's largest Retire Prior To and one past the largest
+sequence number this endpoint retired itself (`Step.retire`), and an ID below
+it is forgotten together with its queued retirement. -/
 def ActivePeer (s : Machine) (seq : Nat) : Bool :=
-  (PeerCid s seq).isSome && decide (s.retirePriorTo ≤ seq) && !s.peerRetired seq
+  (PeerCid s seq).isSome && decide (s.retirePriorTo ≤ seq)
 
 /-- RFC 9000 section 5.1.1: the number of active peer connection IDs. -/
 def ActivePeerCount (s : Machine) : Nat :=
@@ -1549,7 +1552,7 @@ def SendFrame (s : Machine) (space : Space) (address : Address) (frame : Frame) 
   | .newConnectionId sequence retire cid token =>
       1 ≤ sequence ∧ s.localIds sequence = some (cid, token) ∧ retire = 0 ∧
       s.localQueue sequence = true ∧ s.localRetired sequence = false
-  | .retireConnectionId sequence => s.peerId ≠ [] ∧ s.peerRetired sequence = true ∧
+  | .retireConnectionId sequence => s.peerId ≠ [] ∧ sequence < s.retirePriorTo ∧
       s.retireQueue sequence = true
   | .pathResponse data => (address, data) ∈ s.pathResponses
   | .pathChallenge data => s.validating address = true ∧ ∀ a, (a, data) ∉ s.challenges
@@ -1590,8 +1593,7 @@ def acknowledgeFrame (s : Machine) (space : Space) : Frame → Machine
   | .handshakeDone => { s with donePending := false, controlAcked := s.controlAcked.insert .handshakeDone }
   | .retireConnectionId sequence =>
       { s with retireQueue := setAt s.retireQueue sequence false,
-               retireInFlight := setAt s.retireInFlight sequence false,
-               controlAcked := s.controlAcked.insert (.retireConnectionId sequence) }
+               retireInFlight := setAt s.retireInFlight sequence false }
   | .newConnectionId sequence retire cid token =>
       { s with localQueue := setAt s.localQueue sequence false,
                controlAcked := s.controlAcked.insert (.newConnectionId sequence retire cid token) }
@@ -1607,13 +1609,14 @@ def acknowledge (s : Machine) (space : Space) (frames : List Frame) : Machine :=
 
 /-- RFC 9000 section 13.3: lost information is queued again: HANDSHAKE_DONE
 "MUST be retransmitted until it is acknowledged"; NEW_CONNECTION_ID,
-RETIRE_CONNECTION_ID and NEW_TOKEN are retransmitted when lost; PATH_RESPONSE
+RETIRE_CONNECTION_ID and NEW_TOKEN are retransmitted when lost (a retirement
+while it is unacknowledged, `retireInFlight`); PATH_RESPONSE
 is "sent just once"; CRYPTO bytes stay at their offsets and level. -/
 def loseFrame (s : Machine) : Frame → Machine
   | .handshakeDone => { s with donePending := decide (.handshakeDone ∉ s.controlAcked) }
   | .retireConnectionId sequence =>
       { s with retireQueue := setAt s.retireQueue sequence
-                 (decide (.retireConnectionId sequence ∉ s.controlAcked)) }
+                 (s.retireQueue sequence || s.retireInFlight sequence) }
   | .newConnectionId sequence retire cid token =>
       { s with localQueue := setAt s.localQueue sequence
                  (!s.localRetired sequence &&
@@ -1867,21 +1870,60 @@ sender's maximum datagram size. -/
 def InitialWindow (maxDatagram : Nat) : Nat :=
   min (10 * maxDatagram) (max (2 * maxDatagram) 14720)
 
-/-- RFC 9000 section 5.1.2 and section 19.15: add a peer connection ID. A
-repeated or conflicting sequence number keeps the first value. An increased
-Retire Prior To retires every known ID below it, and a new ID below the largest
-Retire Prior To is retired at once; each such retirement is queued once. -/
+/-- RFC 9000 sections 5.1.2 and 19.15: add a peer connection ID, with the
+endpoint's prefix semantics (`QuicEndpointSpec.PeerUpdate`, `Retirements`).
+`floor` is the larger of `retirePriorTo` and the frame's Retire Prior To.
+* A new sequence number at or above `floor` is stored; a repeated or
+  conflicting one keeps the first value.
+* Every stored ID below `floor` is forgotten and its retirement queued, and so
+  is the handshake ID (sequence 0) when `floor` first passes it. Section 5.1.2:
+  "An endpoint MUST NOT forget a connection ID without retiring it".
+* A frame whose own sequence number is below `floor` is a late copy, or an ID
+  retired before it arrived. Section 19.15: the endpoint "MUST send a
+  corresponding RETIRE_CONNECTION_ID frame that retires the newly received
+  connection ID, unless it has already done so"; it queues one unless one is
+  already in flight. -/
 def addPeerId (s : Machine) (seq retire : Nat) (cid token : List UInt8) : Machine :=
-  let limit := max s.retirePriorTo retire
-  let fresh := seq ≠ 0 ∧ s.peerIds seq = none
-  let peerIds := if fresh then setAt s.peerIds seq (some (cid, token)) else s.peerIds
-  let known : Nat → Bool := fun n => n == 0 || (peerIds n).isSome
-  { s with peerIds := peerIds,
+  let floor := max s.retirePriorTo retire
+  let store := decide (floor ≤ seq) && seq != 0 && (s.peerIds seq).isNone
+  { s with peerIds := fun n =>
+             if n < floor then none
+             else if store && n == seq then some (cid, token) else s.peerIds n,
            peerSeqBound := max s.peerSeqBound (seq + 1),
-           retirePriorTo := limit,
-           peerRetired := fun n => s.peerRetired n || (decide (n < limit) && known n),
+           retirePriorTo := floor,
            retireQueue := fun n => s.retireQueue n ||
-             (decide (n < limit) && known n && !s.peerRetired n) }
+             (decide (n < floor) && (s.peerIds n).isSome) ||
+             (n == 0 && decide (s.retirePriorTo = 0) && decide (0 < floor)) ||
+             (n == seq && decide (seq < floor) && !s.retireInFlight seq) }
+
+/-- RFC 9000 sections 5.1.1 and 18.2: the connection ID in the server's
+preferred_address parameter has sequence number 1. It joins the peer's IDs as
+a NEW_CONNECTION_ID frame with that number and no Retire Prior To would: kept
+only if sequence 1 is new and not yet below `retirePriorTo`, and otherwise
+retired (section 19.15). -/
+def preferredPeer (s : Machine) (p : Parameters) : Machine :=
+  match p.preferredAddress with
+  | some (cid, token) => addPeerId s 1 0 cid token
+  | none => s
+
+/-- RFC 9000 sections 7.4, 14 and 18.2: take the peer's transport parameters,
+its preferred-address connection ID, and its maximum UDP payload size. Only
+the peer ID fields come from `preferredPeer`. -/
+def takeParameters (s : Machine) (p : Parameters) : Machine :=
+  { s with parameters := some p,
+           maxDatagram := min (s.pathMtu s.peerAddress) p.maxUdpPayload,
+           peerIds := (preferredPeer s p).peerIds,
+           peerSeqBound := (preferredPeer s p).peerSeqBound,
+           retirePriorTo := (preferredPeer s p).retirePriorTo,
+           retireQueue := (preferredPeer s p).retireQueue }
+
+/-- RFC 9000 section 5.1.2: retire every active peer connection ID at or
+below `seq` (`Step.retire`): each one's retirement is queued and the ID
+forgotten, and `retirePriorTo` moves past `seq`. -/
+def retirePeer (s : Machine) (seq : Nat) : Machine :=
+  { s with peerIds := fun n => if n ≤ seq then none else s.peerIds n,
+           retirePriorTo := seq + 1,
+           retireQueue := fun n => s.retireQueue n || (decide (n ≤ seq) && ActivePeer s n) }
 
 /-- RFC 9000 section 19.15: a NEW_CONNECTION_ID frame that conflicts with an
 earlier one; the receiver MAY treat this as PROTOCOL_VIOLATION. -/
@@ -1927,7 +1969,7 @@ def initial (role : Role) (aead : Aead) (config : Local) (localId original peer 
     peerAcked := fun _ _ => false,
     ackOwed := fun _ _ => none,
     peerIds := fun _ => none, peerSeqBound := 1, retirePriorTo := 0,
-    peerRetired := fun _ => false, retireQueue := fun _ => false,
+    retireQueue := fun _ => false,
     retireInFlight := fun _ => false,
     localIds := fun _ => none, localIssued := 1, localSentBound := 1,
     localQueue := fun _ => false, localRetired := fun _ => false,
@@ -2412,12 +2454,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       Step s (.parameters p)
         ([.streamParameters p] ++ if s.localId ≠ [] ∧ ActiveLocalCount s < p.activeIdLimit
           then [.requestConnectionId] else [])
-        { s with parameters := some p,
-                 maxDatagram := min (s.pathMtu s.peerAddress) p.maxUdpPayload,
-                 peerIds := match p.preferredAddress with
-                   | some address => setAt s.peerIds 1 (some address)
-                   | none => s.peerIds,
-                 peerSeqBound := if p.preferredAddress.isSome then max s.peerSeqBound 2 else s.peerSeqBound }
+        (takeParameters s p)
   -- RFC 9000 sections 7.3, 7.4 and 18.2: invalid values are
   -- TRANSPORT_PARAMETER_ERROR, including "the absence of the
   -- initial_source_connection_id transport parameter from either endpoint or
@@ -2845,16 +2882,14 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
         { s with localIds := setAt s.localIds s.localIssued (some (cid, token)),
                  localQueue := setAt s.localQueue s.localIssued true,
                  localIssued := s.localIssued + 1 }
-  -- RFC 9000 section 5.1.2: retiring a peer connection ID; another stays active.
+  -- RFC 9000 section 5.1.2: retiring peer connection IDs by prefix, as the
+  -- endpoint does (`QuicEndpointSpec.Operation.retirePeerId`): every active
+  -- ID at or below `seq` is forgotten with its retirement queued, and an
+  -- active ID above `seq` stays.
   | retire (live : Live s.phase) (nonzero : s.peerId ≠ []) (active : ActivePeer s seq = true)
-      (other : ∃ seq', seq' ≠ seq ∧ ActivePeer s seq' = true)
-      (room : RetireBacklog
-        { s with
-          peerRetired := setAt s.peerRetired seq true,
-          retireQueue := setAt s.retireQueue seq true } ≤ 2 * s.config.activeIdLimit) :
-      Step s (.retire seq) []
-        { s with peerRetired := setAt s.peerRetired seq true,
-                 retireQueue := setAt s.retireQueue seq true }
+      (other : ∃ seq', seq < seq' ∧ ActivePeer s seq' = true)
+      (room : RetireBacklog (retirePeer s seq) ≤ 2 * s.config.activeIdLimit) :
+      Step s (.retire seq) [] (retirePeer s seq)
   -- RFC 9000 sections 8.1.3 and 19.7: a server MAY give tokens for later connections.
   | newToken (live : Live s.phase) (server : s.role = .server) (nonempty : token ≠ []) :
       Step s (.newToken token) [] { s with tokenQueue := s.tokenQueue ++ [token] }
