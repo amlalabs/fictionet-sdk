@@ -1,4 +1,5 @@
 import Http3EngineSpec.PromiseContinuityPeers
+import Http3EngineSpec.UnknownInput
 import Http3EngineSpec.PromiseContinuitySending
 
 namespace Http3Engine.Refinement
@@ -35,7 +36,7 @@ theorem PromiseContinuity.core {c : Config} {before after : Connection} {event :
   | finish id _ => exact .receiveFinish c before id
   | reset id error _ _ => exact .receiveReset c before id error
   | stop id error _ _ => exact .receiveStop c before id error
-  | ignored => exact .keep rfl rfl rfl rfl
+  | ignored => exact receiveUnknown_preserves (P := PromiseContinuity before) _ _ _ (.keep rfl rfl rfl rfl) (.keep rfl rfl rfl rfl)
   | resume id duplicates excess repair => exact .resume c before id duplicates excess repair
   | request id target fields sec _ _ => exact .sendRequest c before id target fields sec
   | headers _ _ _ _ _ allowed => exact .sendHeaders c allowed
@@ -67,7 +68,7 @@ theorem PromiseContinuity.core {c : Config} {before after : Connection} {event :
       split
       · exact .keep rfl rfl rfl rfl
       · exact (PromiseContinuity.putPush before push { row with cancelled := true }
-          (by simp [found]) (by simp [found])).trans (PromiseContinuity.cancelStream c _ _ .requestCancelled)
+          (by simp [found]) (by simp [found]) (by simp [found])).trans (PromiseContinuity.cancelStream c _ _ .requestCancelled)
   | excessive | keepalive | idleClose | gracefulClose | abortConnection => exact .keep rfl rfl rfl rfl
   | transportClosed cause _ => exact .keep rfl rfl rfl rfl
   | tunnelFailure id _ => exact .cancelStream c before id .connect
@@ -163,9 +164,16 @@ theorem PromiseContinuity.run {c : Config} {before after : Connection} {events :
     exact (PromiseContinuity.step client direction bounded transition).trans
       (ih (direction.step transition) (bounded.step transition))
 
+theorem run_linked_permission {c : Config} {negotiated : Negotiated} {events : List Event} {state : Connection}
+    (execution : Run c (initial c negotiated) events state) (client : c.role = .client) :
+    LinkedPermission state :=
+  (PromiseContinuity.run client (initial_push_direction c negotiated)
+    (initial_push_bound c negotiated) execution).permissions (initial_linked_permission c negotiated)
+
 #print axioms PromiseContinuity.core
 #print axioms PromiseContinuity.result
 #print axioms PromiseContinuity.step
 #print axioms PromiseContinuity.run
+#print axioms run_linked_permission
 
 end Http3Engine.Refinement

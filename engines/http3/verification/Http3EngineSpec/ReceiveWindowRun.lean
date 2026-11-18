@@ -1,4 +1,5 @@
 import Http3EngineSpec.ReceiveWindowGoaway
+import Http3EngineSpec.UnknownInput
 import Http3EngineSpec.PushDeclarationsRun
 
 namespace Http3Engine.Refinement
@@ -34,7 +35,7 @@ theorem ReceiveWindow.core {c : Config} {before after : Connection} {event : Eve
   | finish id _ => exact valid.receiveFinish context id
   | reset id error _ _ => exact valid.receiveReset context id error
   | stop id error _ _ => exact valid.receiveStop context id error
-  | ignored => exact valid
+  | ignored => exact receiveUnknown_preserves _ _ _ valid valid
   | resume id duplicates excess repair => exact valid.resume context id duplicates excess repair
   | request id target fields sec _ allowed => exact valid.sendRequest id target fields sec allowed.1
   | headers _ _ _ _ _ accepted => exact valid.sendHeaders accepted

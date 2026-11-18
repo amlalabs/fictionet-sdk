@@ -136,7 +136,7 @@ theorem settings_protocol (c : Config) (state : Connection) (id : Nat) (row : St
   have wellFormed := settings_well_formed settings bounds
   cases seen : row.settingsSeen with
   | true =>
-    apply Or.inl ∘ Or.inr
+    apply Or.inl ∘ Or.inr ∘ Or.inl
     refine ⟨.frameUnexpected, .frameUnexpected, ?_, rfl, ?_⟩
     · simp [Http3Spec.Allowed, Http3Spec.controlFrame, settings_payload raw settings type parsed,
         seen, type, Http3Spec.errIf, Http3Spec.FrameType.settings]
@@ -144,7 +144,7 @@ theorem settings_protocol (c : Config) (state : Connection) (id : Nat) (row : St
   | false =>
     by_cases bad : ¬ SettingsWellFormed settings ∨
         (duplicates = true ∧ ¬ (settings.map Http3Spec.Setting.id).Nodup)
-    · apply Or.inl ∘ Or.inr
+    · apply Or.inl ∘ Or.inr ∘ Or.inl
       refine ⟨.settings, .settingsError, ?_, rfl, ?_⟩
       · apply settings_control_error _ _ raw settings type parsed
         rcases bad with reserved | duplicate
@@ -160,7 +160,7 @@ theorem settings_protocol (c : Config) (state : Connection) (id : Nat) (row : St
         simp [controlFrame, seen, bad, capacity]
       · by_cases early : c.role = .client ∧ state.negotiated.earlyAccepted = true ∧
             ¬ EarlyCompatible (state.negotiated.remembered.getD {}) (settingsValues settings)
-        · apply Or.inl ∘ Or.inr
+        · apply Or.inl ∘ Or.inr ∘ Or.inl
           refine ⟨.settings, .settingsError, ?_, rfl, ?_⟩
           · apply settings_control_error _ _ raw settings type parsed
             apply Or.inr ∘ Or.inr

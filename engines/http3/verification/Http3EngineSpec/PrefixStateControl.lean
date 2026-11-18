@@ -1,4 +1,5 @@
 import Http3EngineSpec.PrefixState
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -102,7 +103,7 @@ theorem PrefixState.controlFrame {state : Connection} (valid : PrefixState c sta
   case unknown kind bytes =>
     split
     · exact valid
-    · split <;> exact valid
+    · split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
   case data | headers | pushPromise => split <;> exact valid
 
 theorem PrefixState.attachPushFields {state : Connection} (valid : PrefixState c state)

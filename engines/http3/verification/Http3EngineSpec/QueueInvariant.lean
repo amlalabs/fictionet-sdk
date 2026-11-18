@@ -1,4 +1,5 @@
 import Http3EngineSpec.QueueSending
+import Http3EngineSpec.UnknownInput
 import Http3EngineSpec.QueueLifecycle
 import Http3EngineSpec.QueueReceiving
 
@@ -49,7 +50,7 @@ theorem EncodingState.core {c : Config} (configuration : ConfigValid c)
   | finish id _ => exact valid.receiveFinish c id
   | reset id error _ _ => exact valid.receiveReset c id error
   | stop id error _ _ => exact valid.receiveStop c id error
-  | ignored => exact valid
+  | ignored => exact receiveUnknown_preserves (P := EncodingState) _ _ _ { valid with } (valid.connectionError .excessiveLoad (by unfold VarInt Error.code Http3Spec.H3Error.code; decide))
   | resume id duplicates excess repair => exact valid.resume c id duplicates excess repair
   | request _ _ _ _ _ allowed => exact valid.sendRequest allowed
   | headers _ _ _ _ _ allowed => exact valid.sendHeaders allowed

@@ -71,11 +71,13 @@ private theorem data_within {c : Config} {s : Connection} (id : Nat) (r : Stream
     (within : DecoderWithin c s) : DecoderWithin c (messageData c s id r bytes) := by
   unfold messageData
   split
-  · exact within
-  · dsimp only
-    split
-    · exact cancel_within _ _ _ within
-    · exact within
+  · exact emit_within _ _ within
+  · split
+    · exact error_within _ within
+    · dsimp only
+      split
+      · exact cancel_within _ _ _ within
+      · exact within
 
 private theorem headers_within {c : Config} {s : Connection} (id : Nat) (r : Stream)
     (fs : List FieldLine) (repair : Bool) (within : DecoderWithin c s) :

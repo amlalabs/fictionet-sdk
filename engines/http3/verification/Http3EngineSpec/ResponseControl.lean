@@ -1,4 +1,5 @@
 import Http3EngineSpec.ResponseInvariant
+import Http3EngineSpec.UnknownInput
 
 namespace Http3Engine.Refinement
 
@@ -103,7 +104,7 @@ theorem ResponseState.controlFrame {state : Connection} (valid : ResponseState s
   case unknown kind bytes =>
     split
     · exact valid
-    · split <;> exact valid
+    · split <;> first | exact valid | exact receiveUnknown_preserves _ _ _ valid valid
   case data | headers | pushPromise => split <;> exact valid
 
 theorem ResponseState.attachPushFields {state : Connection} (valid : ResponseState state)

@@ -76,7 +76,7 @@ theorem used_retirePush {c : Config} {state : Connection} (valid : PushBound c s
   · subst push
     obtain ⟨previous, found, consumed, _⟩ := retirable
     simp only [client, ite_true] at consumed
-    obtain ⟨_, stream, linked, _, _⟩ := consumed
+    obtain ⟨_, stream, linked, _⟩ := consumed
     have live : previous.stream ≠ none := by simp [linked]
     have below := valid client id previous found live
     have old : PushStreamUsed state id := Or.inr (by simpa [found] using live)

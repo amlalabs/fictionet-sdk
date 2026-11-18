@@ -30,7 +30,10 @@ theorem close_notifications_protocol_state (c : Config) (before after : Connecti
     | cons id rest ih =>
       intro state
       rw [List.foldl_cons, ih]
-      split <;> simp [withoutNotifications, emit]
+      split
+      · rfl
+      · split_ifs <;> simp [withoutNotifications, emit, acceptedFloor,
+          List.filterMap_cons, acceptedIdentifier]
   · rfl
 
 structure PeerInputHasOctets (c : Config) (before : Connection) (event : Event) : Prop where

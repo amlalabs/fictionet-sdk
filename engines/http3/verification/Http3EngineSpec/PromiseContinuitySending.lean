@@ -99,7 +99,7 @@ theorem PromiseContinuity.increasePush (state : Connection) (maximum : Nat)
     cases old : state.sentMaximumPush with
     | none => simp [grantedPushes, old]
     | some value => have := monotone value old; simp [grantedPushes, old]; omega
-  refine ⟨le_refl _, ?_, ?_⟩
+  refine ⟨le_refl _, ?_, ?_, fun valid => valid.increasePush maximum, .keep rfl⟩
   · intro _ push discarded
     change push < maximum + 1 ∧ push ∉ state.pushPermissions ++
       List.range' (grantedPushes state) (maximum + 1 - grantedPushes state)
@@ -120,6 +120,7 @@ theorem PromiseContinuity.cancelPush (c : Config) (state : Connection) (push : N
   have updated := PromiseContinuity.putPush state push
     { (state.pushes push).getD {} with cancelled := true }
     (by cases state.pushes push <;> rfl) (by cases state.pushes push <;> rfl)
+    (by cases state.pushes push <;> simp)
   split
   · exact updated.trans (PromiseContinuity.emit _ _ _)
   · apply PromiseContinuity.trans ?_ (PromiseContinuity.cancelStream c _ _ _)

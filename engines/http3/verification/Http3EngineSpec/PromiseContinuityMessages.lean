@@ -94,7 +94,7 @@ theorem PromiseContinuity.processFinish (c : Config) (state : Connection) (id : 
           · exact .keep rfl rfl rfl rfl
           · rename_i previous found
             apply (PromiseContinuity.putStream state id _).trans
-            exact PromiseContinuity.putPush _ _ _ (by simp [found]) (by simp [found])
+            exact PromiseContinuity.putPush _ _ _ (by simp [found]) (by simp [found]) (by simp)
 
 theorem PromiseContinuity.fold (state : Connection) (step : Connection → Nat → Connection) (ids : List Nat)
     (preserved : ∀ next id, PromiseContinuity next (step next id)) :

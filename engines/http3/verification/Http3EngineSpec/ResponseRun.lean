@@ -1,4 +1,5 @@
 import Http3EngineSpec.ResponseInput
+import Http3EngineSpec.UnknownInput
 import Http3EngineSpec.ResponseSending
 import Http3EngineSpec.PushContextRun
 import Http3EngineSpec.ResponsePeers
@@ -36,7 +37,7 @@ theorem ResponseState.core {c : Config} {before after : Connection} {event : Eve
   | finish id _ => exact valid.receiveFinish c id
   | reset id error _ _ => exact valid.receiveReset c id error
   | stop id error _ _ => exact valid.receiveStop c id error
-  | ignored => exact valid
+  | ignored => exact receiveUnknown_preserves _ _ _ valid (valid.connectionError _)
   | resume id duplicates excess repair => exact valid.resume c id duplicates excess repair context
   | request id target fields sec _ _ => exact valid.sendRequest c id target fields sec
   | headers _ _ _ _ _ allowed => exact valid.sendHeaders allowed
