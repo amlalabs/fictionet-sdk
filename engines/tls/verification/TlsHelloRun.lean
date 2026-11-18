@@ -120,27 +120,28 @@ theorem Later.step {w : Codec} {k : Crypto} {cfg : Config}
     exact h.receiveRecord received
   case malformedRecord => exact Later.abort (by assumption) h
   case send =>
-    rename_i chunks
-    exact (h.same chunks.same).commit
+    rename_i chunks _ emit
+    exact emit.preserve _ (fun _ _ h => h) (h.same chunks.same).commit
   case sendFlight =>
-    rename_i planned sent _ _ _ _ _ _ flight _
+    rename_i planned sent _ _ _ _ _ _ flight _ _ emit
     have same : SameButWrite planned (sentFlight c planned sent) := rfl
-    exact (h.localFlight flight).same same
+    exact emit.preserve _ (fun _ _ h => h) ((h.localFlight flight).same same)
   case abortNegotiation => exact Later.abort (by assumption) h
   case invalidSelectedBinder => exact Later.abort (by assumption) h
+  case invalidSelectedBinderFlight => exact Later.abort (by assumption) h
   case application =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     exact h.same record.same
   case earlyApplication =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := h.same record.same
     exact after
   case close =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := h.same record.same
     exact after
   case cancel =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := h.same record.same
     exact after
   case truncatedEnd => exact h.erase
@@ -180,6 +181,7 @@ theorem StepL.peer_or_sends {w : Codec} {k : Crypto} {cfg : Config} {c d : State
     exact Or.inr (Or.inr ⟨messages, planned, _, rfl, flight⟩)
   | abortNegotiation _ _ _ _ _ _ abort => exact Or.inl abort.fromPeer
   | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact Or.inl abort.fromPeer
+  | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact Or.inl abort.fromPeer
   | internalFailure _ _ _ _ abort => exact Or.inl abort.fromPeer
   | tick =>
     refine Or.inl fun o mem => ?_

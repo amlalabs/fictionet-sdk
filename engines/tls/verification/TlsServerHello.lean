@@ -96,28 +96,44 @@ theorem SentServerHello.badBinderReplyOk {w : Codec} {k : Crypto} {cfg : Config}
 
 /-- What a step asked to send a ServerHello that is not a HelloRetryRequest
 does when the ServerHello's selected binder fails: it aborts with
-decrypt_error (`Step.invalidSelectedBinder`), after the checks that the
+decrypt_error (`Step.invalidSelectedBinder`, or `invalidSelectedBinderFlight`
+for a flight of one), after the checks that the
 ServerHello is otherwise one the server may send. A normal send is ruled
 out, since its message checks include the selected binder. -/
 theorem Step.badBinder {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {i : Input}
     {effects : List Effect} {sh : ServerHello} (step : Step w k cfg c i d effects)
-    (sends : i = .send (.serverHello sh)) (notRetry : sh.random ≠ w.retryRandom)
+    (sends : i = .send (.serverHello sh) ∨ i = .sendFlight [.serverHello sh])
+    (notRetry : sh.random ≠ w.retryRandom)
     (bad : ¬ SelectedBinder w k cfg c.nowMs c (helloOf c) sh) :
     c.failed = false ∧ c.phase = .answerHello ∧ (selectedIndex w sh).isSome ∧
     Good (commonHelloChecks w k c sh ++ ServerChecks w k cfg c sh) ∧
     SenderChecks w k cfg c.nowMs c .server (.serverHello sh) ∧ Abort w k cfg c 51 d effects := by
-  rw [sends] at step
-  cases step with
-  | send _ _ _ _ _ _ _ order checked _ _ _ =>
-    exfalso
-    apply bad
-    obtain ⟨server, _, _⟩ := nextPhase_serverHello order
-    exact checked.fact (a := 51) (by
-      simp only [handshakeChecks, messageChecks, server, notRetry, ne_eq, not_false_eq_true,
-        and_self, ↓reduceIte]
-      simp)
-  | invalidSelectedBinder _ _ _ running _ _ phase _ isSome checked sent _ abort =>
-    exact ⟨running, phase, isSome, checked, sent, abort⟩
+  rcases sends with sends | sends <;> rw [sends] at step
+  · cases step with
+    | send _ _ _ _ _ _ _ order checked _ _ _ =>
+      exfalso
+      apply bad
+      obtain ⟨server, _, _⟩ := nextPhase_serverHello order
+      exact checked.fact (a := 51) (by
+        simp only [handshakeChecks, messageChecks, server, notRetry, ne_eq, not_false_eq_true,
+          and_self, ↓reduceIte]
+        simp)
+    | invalidSelectedBinder _ _ _ running _ _ phase _ isSome checked sent _ abort =>
+      exact ⟨running, phase, isSome, checked, sent, abort⟩
+  · cases step with
+    | sendFlight _ _ _ _ _ _ _ _ flight _ =>
+      exfalso
+      cases flight with
+      | last _ _ _ order checked _ _ =>
+        apply bad
+        obtain ⟨server, _, _⟩ := nextPhase_serverHello order
+        exact checked.fact (a := 51) (by
+          simp only [handshakeChecks, messageChecks, server, notRetry, ne_eq, not_false_eq_true,
+            and_self, ↓reduceIte]
+          simp)
+      | more _ _ _ _ _ _ _ _ _ _ _ rest => cases rest
+    | invalidSelectedBinderFlight _ _ _ running _ _ phase _ isSome checked sent _ abort =>
+      exact ⟨running, phase, isSome, checked, sent, abort⟩
 
 /-- Spec done check 2, the bad-binder abort at run level (RFC 8446 sections
 4.2.11, 4.2.11.2 and 6.2): when step `n` of a run is asked to send a
@@ -128,7 +144,8 @@ retry and the engine's server policy at step `n` selecting the
 ServerHello's PSK. Nothing about the state is assumed. -/
 theorem LabeledRun.badBinderReplyOk {w : Codec} {k : Crypto} {cfg : Config}
     (r : LabeledRun w k cfg) (pskLimits : PskLimits cfg) {n : Nat} {sh : ServerHello}
-    (input : r.inputs n = .send (.serverHello sh)) (notRetry : sh.random ≠ w.retryRandom)
+    (input : r.inputs n = .send (.serverHello sh) ∨ r.inputs n = .sendFlight [.serverHello sh])
+    (notRetry : sh.random ≠ w.retryRandom)
     (bad : ¬ SelectedBinder w k cfg (r.states n).nowMs (r.states n) (helloOf (r.states n)) sh) :
     Abort w k cfg (r.states n) 51 (r.states (n + 1)) (r.effects n) ∧
     ∃ ch, (Tls.historyClientHellos (hist (r.trace n))).getLast? = some ch ∧
@@ -648,6 +665,7 @@ theorem Step.serverHelloChecked {w : Codec} {k : Crypto} {cfg : Config} {c d : S
       cases flight with
       | last _ _ _ order checked sent encodable => exact ⟨running, ⟨_, order⟩, checked, sent, encodable⟩
       | more _ _ _ _ _ _ _ _ _ _ _ rest => cases rest
+    | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ bad _ => exact absurd sb bad
 
 /-- Spec done check 2, the ServerHello case of `Tls.ServerReplyOk` at run
 level (RFC 8446 sections 4.1.1, 4.1.3, 4.1.4, 4.2, 4.2.1, 4.2.3, 4.2.8,

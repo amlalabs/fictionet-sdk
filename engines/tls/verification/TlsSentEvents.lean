@@ -54,19 +54,21 @@ theorem StepL.localChecked {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
   rcases step.peer_or_sends with peer | ⟨m, rfl, rfl⟩ | ⟨messages, planned, semantic, rfl, flight⟩
   · exact absurd mem (notPeer obs peer)
   · cases step with
-    | send _ _ _ _ running _ _ _ checked senderOk encodable chunks =>
+    | send _ _ _ _ running _ _ _ checked senderOk encodable chunks _ _ _ emit =>
       rw [committed_events, List.mem_singleton] at mem
       subst mem
-      refine ⟨by rw [commit_failed, chunks.sameView.failed, running], rfl, c, checked, senderOk,
-        encodable⟩
+      refine ⟨emit.failed.trans (by rw [commit_failed, chunks.sameView.failed, running]), rfl, c,
+        checked, senderOk, encodable⟩
     | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort =>
       exact absurd mem (notPeer _ abort.fromPeer)
   · cases step with
-    | sendFlight _ _ _ _ _ _ running _ _ flight' _ =>
+    | sendFlight _ _ _ _ _ _ running _ _ flight' _ _ _ _ emit =>
       obtain ⟨isMsg, c', checked, senderOk, encodable⟩ := flight.checked mem
-      refine ⟨?_, isMsg, c', checked, senderOk, encodable⟩
+      refine ⟨emit.failed.trans ?_, isMsg, c', checked, senderOk, encodable⟩
       simp only [sentFlight]
       rw [flight'.notFailed, running]
+    | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort =>
+      exact absurd mem (notPeer _ abort.fromPeer)
 
 /-- A message at index `i` of a run's log that is this endpoint's own was
 logged by an earlier step `m`, whose state after it is running, and its

@@ -113,7 +113,7 @@ section 4: a 24-bit length). Request contexts and tickets have the counts
 `Config` sets. Key shares are one per configured group. The bytes of
 rejected early data skipped so far stay within `earlySkipLimit`. -/
 def StateBounded (cfg : Config) (c : State) : Prop :=
-  c.incomingFragment.length < 4 + 2 ^ 24 ∧ c.outgoingFragment = [] ∧
+  c.incomingFragment.length < 4 + 2 ^ 24 ∧
   c.requestContexts.length ≤ cfg.requestLimit ∧
   c.requests.length ≤ c.requestContexts.length ∧
   c.ticketNonces.length ≤ cfg.ticketLimit ∧ c.tickets.length ≤ c.ticketNonces.length ∧
@@ -125,47 +125,47 @@ theorem applyMessage_bounded (w : Codec) (k : Crypto) (cfg : Config) (c : State)
     (s : Side) (m : Body) (bounded : StateBounded cfg c) (facts : CommitFacts k cfg c m) :
     StateBounded cfg (applyMessage w k cfg c s m) := by
   unfold StateBounded at *
-  obtain ⟨incoming, outgoing, contexts, requests, nonces, tickets, distinct, known, skipped⟩ :=
+  obtain ⟨incoming, contexts, requests, nonces, tickets, distinct, known, skipped⟩ :=
     bounded
   cases m with
   | certificateRequest cr =>
     have room := facts.2 cr rfl
     simp only [applyMessage]
     split
-    · refine ⟨incoming, outgoing, ?_, ?_, nonces, tickets, distinct, known, skipped⟩
+    · refine ⟨incoming, ?_, ?_, nonces, tickets, distinct, known, skipped⟩
       · simp only [List.length_append, List.length_cons, List.length_nil]; omega
       · simp only [List.length_append, List.length_cons, List.length_nil]; omega
-    · refine ⟨incoming, outgoing, ?_, ?_, nonces, tickets, distinct, known, skipped⟩
+    · refine ⟨incoming, ?_, ?_, nonces, tickets, distinct, known, skipped⟩
       · simp only [List.length_append, List.length_cons, List.length_nil]; omega
       · simp only [List.length_append, List.length_cons, List.length_nil]; omega
   | certificate cert =>
     simp only [applyMessage, startResponse]
     (repeat' split) <;>
       first
-      | exact ⟨incoming, outgoing, contexts, requests, nonces, tickets, distinct, known, skipped⟩
-      | exact ⟨incoming, outgoing, contexts,
+      | exact ⟨incoming, contexts, requests, nonces, tickets, distinct, known, skipped⟩
+      | exact ⟨incoming, contexts,
           Nat.le_trans (List.length_filter_le _ _) requests, nonces, tickets, distinct, known,
           skipped⟩
   | newSessionTicket t =>
     simp only [applyMessage]
     split
     next room =>
-      refine ⟨incoming, outgoing, contexts, requests, ?_, ?_, distinct, known, skipped⟩
+      refine ⟨incoming, contexts, requests, ?_, ?_, distinct, known, skipped⟩
       · simp only [List.length_append, List.length_cons, List.length_nil]; omega
       · split <;> simp only [List.length_append, List.length_cons, List.length_nil] <;> omega
     next =>
-      exact ⟨incoming, outgoing, contexts, requests, nonces, tickets, distinct, known, skipped⟩
+      exact ⟨incoming, contexts, requests, nonces, tickets, distinct, known, skipped⟩
   | serverHello sh =>
     simp only [applyMessage, installHandshake]
     (repeat' split) <;>
       first
-      | exact ⟨incoming, outgoing, contexts, requests, nonces, tickets, distinct, known, skipped⟩
-      | exact ⟨incoming, outgoing, contexts, requests, nonces, tickets, List.nodup_nil,
+      | exact ⟨incoming, contexts, requests, nonces, tickets, distinct, known, skipped⟩
+      | exact ⟨incoming, contexts, requests, nonces, tickets, List.nodup_nil,
           List.forall_mem_nil _, skipped⟩
   | _ =>
     simp only [applyMessage, installEarly, installApplication, setTraffic]
     (repeat' split) <;>
-      exact ⟨incoming, outgoing, contexts, requests, nonces, tickets, distinct, known, skipped⟩
+      exact ⟨incoming, contexts, requests, nonces, tickets, distinct, known, skipped⟩
 
 theorem commitMessage_bounded (w : Codec) (k : Crypto) (cfg : Config) (c : State)
     (s : Side) (m : Body) (phase : Phase) (bounded : StateBounded cfg c)
@@ -206,12 +206,12 @@ theorem Inv.start (k : Crypto) (cfg : Config) (now : Nat) :
   refine ⟨Or.inl ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_⟩
   · intro failed
     cases failed
-  · exact ⟨by simp, rfl, Nat.zero_le _, Nat.le_refl _, Nat.zero_le _, Nat.le_refl _,
+  · exact ⟨by simp, Nat.zero_le _, Nat.le_refl _, Nat.zero_le _, Nat.le_refl _,
       List.nodup_nil, List.forall_mem_nil _, Nat.zero_le _⟩
 
 theorem Inv.erase (k : Crypto) (cfg : Config) (c : State) : Inv k cfg (erase c) := by
   refine ⟨Or.inl ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl⟩, fun _ => rfl, ?_⟩
-  exact ⟨by simp [TlsEngine.erase], rfl, Nat.zero_le _, Nat.le_refl _, Nat.zero_le _,
+  exact ⟨by simp [TlsEngine.erase], Nat.zero_le _, Nat.le_refl _, Nat.zero_le _,
     Nat.le_refl _, List.nodup_nil, List.forall_mem_nil _, Nat.zero_le _⟩
 
 theorem Inv.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s : Side} {m : Body}
@@ -313,8 +313,8 @@ theorem Inv.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
   case badInner => exact Inv.abort (by assumption)
   case skip =>
     rename_i fits
-    obtain ⟨known, closed, i, o, x, q, n, t, sd, sk, _⟩ := inv
-    exact ⟨known, closed, i, o, x, q, n, t, sd, sk, fits⟩
+    obtain ⟨known, closed, i, x, q, n, t, sd, sk, _⟩ := inv
+    exact ⟨known, closed, i, x, q, n, t, sd, sk, fits⟩
   case skipExceeded => exact Inv.abort (by assumption)
   case exhausted => exact Inv.abort (by assumption)
 
@@ -336,6 +336,11 @@ theorem Inv.localFlight {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
   | more _ _ _ _ _ _ _ order checked _ _ _ ih =>
     exact ih (inv.commit order (commitFacts_of_checks checked))
 
+/-- The invariant does not read the held effects. -/
+theorem Emit.inv {k : Crypto} {cfg : Config} {d d' : State} {effects emitted : List Effect}
+    (emit : Emit d effects d' emitted) (inv : Inv k cfg d) : Inv k cfg d' :=
+  emit.preserve _ (fun _ _ h => h) inv
+
 /-- Every engine step keeps the invariant. -/
 theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config}
     {c d : State} {input : Input} {effects : List Effect} (inv : Inv k cfg c)
@@ -347,21 +352,22 @@ theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config}
   case malformedRecord => exact Inv.abort (by assumption)
   case ignored => exact inv
   case send =>
-    rename_i sent _ _ _ _ order checked _ _ chunks
+    rename_i sent _ _ _ _ order checked _ _ chunks _ emit
     have same := chunks.same
-    exact Inv.commit (inv.same same) ((nextPhase_same same _ _).trans order)
-      ((commitFacts_of_checks checked).same same)
+    exact emit.inv (Inv.commit (inv.same same) ((nextPhase_same same _ _).trans order)
+      ((commitFacts_of_checks checked).same same))
   case sendFlight =>
-    rename_i planned sent _ _ _ _ _ _ flight _
+    rename_i planned sent _ _ _ _ _ _ flight _ _ emit
     have after := inv.localFlight flight
     have same : SameButWrite planned (sentFlight c planned sent) := rfl
-    exact after.same same
+    exact emit.inv (after.same same)
   case abortNegotiation => exact Inv.abort (by assumption)
   case invalidSelectedBinder => exact Inv.abort (by assumption)
+  case invalidSelectedBinderFlight => exact Inv.abort (by assumption)
   case share =>
     rename_i group _ _ member
-    obtain ⟨known, closed, i, o, x, q, n, t, distinct, groups, sk⟩ := inv
-    refine ⟨known, closed, i, o, x, q, n, t, ?_, ?_, sk⟩
+    obtain ⟨known, closed, i, x, q, n, t, distinct, groups, sk⟩ := inv
+    refine ⟨known, closed, i, x, q, n, t, ?_, ?_, sk⟩
     · rw [List.map_append, List.nodup_append]
       refine ⟨(distinct.sublist (List.filter_sublist.map _)), by simp, ?_⟩
       intro a inKept b inNew
@@ -377,19 +383,19 @@ theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config}
         subst new
         exact member
   case application =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     exact inv.same record.same
   case earlyApplication =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := inv.same record.same
     exact after
   case ccs => exact inv
   case close =>
-    rename_i record
-    obtain ⟨known, closed, i, _, rest⟩ := inv.same record.same
-    exact ⟨known, closed, i, rfl, rest⟩
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    obtain ⟨known, closed, rest⟩ := inv.same record.same
+    exact ⟨known, closed, rest⟩
   case cancel =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := inv.same record.same
     exact after
   case cleanEnd => exact inv
@@ -397,10 +403,11 @@ theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config}
   case transportFailure => exact Inv.erase k cfg c
   case internalFailure => exact Inv.abort (by assumption)
   case tick =>
-    obtain ⟨known, closed, i, o, x, q, n, t, rest⟩ := inv
-    exact ⟨known, closed, i, o, x, q, n, Nat.le_trans (List.length_filter_le _ _) t, rest⟩
+    obtain ⟨known, closed, i, x, q, n, t, rest⟩ := inv
+    exact ⟨known, closed, i, x, q, n, Nat.le_trans (List.length_filter_le _ _) t, rest⟩
   case exporter => exact inv
   case earlyExporter => exact inv
+  case flush => exact inv
 
 /-- Every reachable endpoint keeps the invariant, and its effect queue
 holds at most `Config.outputLimit` effects. -/
@@ -416,6 +423,196 @@ theorem Reachable.inv {w : Codec} {k : Crypto} {cfg : Config}
     case drain =>
       exact ⟨ih.1, Nat.le_trans (Nat.le_succ _) ih.2⟩
     case empty => exact ih
+
+/-! ## The held effects (RFC 8446 section 5.1)
+
+Only a send holds effects and only `.flush` releases them. Every other step
+keeps the held list or, failing, erases it. -/
+
+theorem applyMessage_outgoing (w : Codec) (k : Crypto) (cfg : Config) (c : State) (s : Side)
+    (m : Body) : (applyMessage w k cfg c s m).outgoing = c.outgoing := by
+  cases m <;>
+    simp only [applyMessage, installEarly, installHandshake, installApplication, setTraffic,
+      startResponse] <;>
+    (repeat' split) <;> rfl
+
+theorem commitMessage_outgoing (w : Codec) (k : Crypto) (cfg : Config) (c : State) (s : Side)
+    (m : Body) (phase : Phase) : (commitMessage w k cfg c s m phase).outgoing = c.outgoing := by
+  rw [commitMessage_proj State.outgoing (fun _ _ => rfl) (fun _ _ _ => rfl)]
+  exact applyMessage_outgoing w k cfg c s m
+
+/-- The held list after a step that neither sends nor flushes: kept, or erased. -/
+def OutgoingKept (c d : State) : Prop := d.outgoing = c.outgoing ∨ d.outgoing = []
+
+theorem OutgoingKept.abort {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+    {effects : List Effect} (abort : Abort w k cfg c a d effects) : OutgoingKept c d := by
+  rw [abort.erased]
+  exact Or.inr rfl
+
+theorem OutgoingKept.trans {a b c : State} (first : OutgoingKept a b) (second : OutgoingKept b c) :
+    OutgoingKept a c := by
+  unfold OutgoingKept at *
+  rcases second with h | h
+  · rw [h]; exact first
+  · exact Or.inr h
+
+theorem OutgoingKept.consume {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {bytes : Bytes} {effects : List Effect}
+    (consumed : Consume w k cfg c bytes d effects work) : OutgoingKept c d := by
+  induction consumed with
+  | empty => exact Or.inl rfl
+  | «prefix» => exact Or.inl rfl
+  | message _ _ _ _ _ _ _ _ _ _ _ _ received _ ih =>
+    cases received
+    exact OutgoingKept.trans (Or.inl (commitMessage_outgoing _ _ _ _ _ _ _)) ih
+  | malformed _ _ _ _ _ _ _ _ abort => exact OutgoingKept.abort abort
+  | unknown _ _ _ _ _ _ _ _ abort => exact OutgoingKept.abort abort
+  | rejected _ _ _ _ _ _ _ _ _ _ _ abort => exact OutgoingKept.abort abort
+  | boundary _ _ _ _ _ _ _ _ _ _ _ abort => exact OutgoingKept.abort abort
+  | optional _ _ _ _ _ _ _ _ _ _ _ abort => exact OutgoingKept.abort abort
+
+theorem OutgoingKept.deliver {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {kind : UInt8} {bytes : Bytes} {effects : List Effect}
+    (delivered : Deliver w k cfg c kind bytes d effects) : OutgoingKept c d := by
+  cases delivered
+  case handshake =>
+    rename_i consumed
+    exact OutgoingKept.consume consumed
+  case fatal => exact Or.inr rfl
+  case rejected => exact OutgoingKept.abort (by assumption)
+  all_goals exact Or.inl rfl
+
+theorem bumpRead_outgoing (cfg : Config) (c : State) : (bumpRead cfg c).outgoing = c.outgoing := by
+  unfold bumpRead
+  split <;> rfl
+
+theorem bumpWrite_outgoing (cfg : Config) (c : State) (kind : UInt8) :
+    (bumpWrite cfg c kind).outgoing = c.outgoing := by
+  unfold bumpWrite
+  split <;> rfl
+
+theorem OutgoingKept.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {r : TLSPlaintext} {effects : List Effect}
+    (received : ReceiveRecord w k cfg c r d effects) : OutgoingKept c d := by
+  cases received
+  case plain =>
+    rename_i delivered
+    exact OutgoingKept.deliver delivered
+  case encrypted =>
+    have delivered := OutgoingKept.deliver ‹Deliver _ _ _ _ _ _ _ _›
+    unfold OutgoingKept at delivered ⊢
+    rw [bumpRead_outgoing] at delivered
+    exact delivered
+  case handshakeAlert =>
+    have delivered := OutgoingKept.deliver ‹Deliver _ _ _ _ _ _ _ _›
+    exact OutgoingKept.trans (Or.inl rfl) delivered
+  case ccs => exact Or.inl rfl
+  case skip => exact Or.inl rfl
+  all_goals exact OutgoingKept.abort (by assumption)
+
+theorem SendChunks.outgoing {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {bytes : Bytes} {effects : List Effect} (sent : SendChunks w k cfg c bytes d effects) :
+    d.outgoing = c.outgoing := by
+  have same := sent.same
+  unfold SameButWrite at same
+  rw [same]
+
+theorem LocalFlight.outgoing {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {messages : List Body} {effects : List Effect}
+    (flight : LocalFlight w k cfg c messages d effects) : d.outgoing = c.outgoing := by
+  induction flight with
+  | last => exact commitMessage_outgoing _ _ _ _ _ _ _
+  | more _ _ _ _ _ _ _ _ _ _ _ _ ih => exact ih.trans (commitMessage_outgoing _ _ _ _ _ _ _)
+
+/-- From an empty held list, an emit splits its effects into what it hands
+over now and what it holds. -/
+theorem Emit.whole {d d' : State} {all emitted : List Effect} (emit : Emit d all d' emitted)
+    (quiet : d.outgoing = []) : all = emitted ++ d'.outgoing := by
+  cases emit
+  · rw [quiet, List.append_nil]
+  · rfl
+
+/-- What a send hands over and holds is exactly its whole effect list. -/
+theorem Step.send_whole {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {m : Body} {effects : List Effect}
+    (step : Step w k cfg c (.send m) d effects) :
+    (∃ sent chunks, SendChunks w k cfg c (w.encode m) sent chunks ∧
+      chunks ++ compatibilityEffects w cfg c [m] ++ messageEffects w k cfg c cfg.side m =
+        effects ++ d.outgoing) ∨
+    d.outgoing = [] := by
+  cases step
+  case send =>
+    have sending := ‹SendChunks _ _ _ _ _ _ _›
+    refine Or.inl ⟨_, _, sending, (‹Emit _ _ _ _›).whole ?_⟩
+    rw [commitMessage_outgoing, sending.outgoing, ‹c.outgoing = []›]
+  case invalidSelectedBinder =>
+    have erased := (‹Abort _ _ _ _ _ _ _›).erased
+    rw [erased]; exact Or.inr rfl
+
+theorem Step.sendFlight_whole {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {messages : List Body} {effects : List Effect}
+    (step : Step w k cfg c (.sendFlight messages) d effects) :
+    (∃ planned sent wireEffects semanticEffects,
+      LocalFlight w k cfg c messages planned semanticEffects ∧
+      SendChunks w k cfg c (messages.flatMap w.encode) sent wireEffects ∧
+      wireEffects ++ compatibilityEffects w cfg c messages ++ semanticEffects =
+        effects ++ d.outgoing) ∨
+    d.outgoing = [] := by
+  cases step
+  case sendFlight =>
+    have flight := ‹LocalFlight _ _ _ _ _ _ _›
+    refine Or.inl ⟨_, _, _, _, flight, ‹SendChunks _ _ _ _ _ _ _›, (‹Emit _ _ _ _›).whole ?_⟩
+    exact flight.outgoing.trans ‹c.outgoing = []›
+  case invalidSelectedBinderFlight =>
+    have erased := (‹Abort _ _ _ _ _ _ _›).erased
+    rw [erased]; exact Or.inr rfl
+
+/-- How a step changes the held effects: a send holds a suffix of its own
+effects (only from an empty list), a flush releases a prefix, and every other
+step keeps or erases them. -/
+theorem Step.outgoing {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {input : Input} {effects : List Effect}
+    (step : Step w k cfg c input d effects) :
+    OutgoingKept c d ∨
+    (c.outgoing = [] ∧ ((∃ m, input = .send m) ∨ ∃ ms, input = .sendFlight ms)) ∨
+    (input = .flush ∧ c.outgoing = effects ++ d.outgoing) := by
+  cases step
+  case receive =>
+    rename_i received
+    exact Or.inl (OutgoingKept.receiveRecord received)
+  case send =>
+    rename_i quiet _
+    exact Or.inr (Or.inl ⟨quiet, Or.inl ⟨_, rfl⟩⟩)
+  case sendFlight =>
+    rename_i quiet _
+    exact Or.inr (Or.inl ⟨quiet, Or.inr ⟨_, rfl⟩⟩)
+  case flush =>
+    rename_i split
+    exact Or.inr (Or.inr ⟨rfl, split⟩)
+  case application =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    rw [record.same]
+    exact Or.inl (Or.inl rfl)
+  case earlyApplication =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    rw [record.same]
+    exact Or.inl (Or.inl rfl)
+  case close =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    rw [record.same]
+    exact Or.inl (Or.inl rfl)
+  case cancel =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    rw [record.same]
+    exact Or.inl (Or.inl rfl)
+  case truncatedEnd => exact Or.inl (Or.inr rfl)
+  case transportFailure => exact Or.inl (Or.inr rfl)
+  case malformedRecord => exact Or.inl (OutgoingKept.abort (by assumption))
+  case abortNegotiation => exact Or.inl (OutgoingKept.abort (by assumption))
+  case invalidSelectedBinder => exact Or.inl (OutgoingKept.abort (by assumption))
+  case invalidSelectedBinderFlight => exact Or.inl (OutgoingKept.abort (by assumption))
+  case internalFailure => exact Or.inl (OutgoingKept.abort (by assumption))
+  all_goals exact Or.inl (Or.inl rfl)
 
 end
 
