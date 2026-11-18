@@ -749,10 +749,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return Err(PROTOCOL_ERROR);
         };
         let group = group_of(n.kex.as_ref());
-        let f = self.world.dh_public(group, self.random_index);
+        // RFC 4253 section 8: the peer's e is checked before any
+        // exponentiation (`SshSpec.receiveDh`).
         if !self.world.dh_in_range(group, &e) {
             return Err(KEY_EXCHANGE_FAILED);
         }
+        let f = self.world.dh_public(group, self.random_index);
         if !self.world.dh_in_range(group, &f) {
             return Err(KEY_EXCHANGE_FAILED);
         }

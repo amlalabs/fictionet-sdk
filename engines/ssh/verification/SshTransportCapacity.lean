@@ -32,7 +32,9 @@ theorem dh_nonKex (c : Config) (s : State) (e : Int) :
           · dsimp only
             split
             · simp
-            · simp [List.countP_append, nonKex, isKex, isReply, isNewkeys]
+            · split
+              · simp
+              · simp [List.countP_append, nonKex, isKex, isReply, isNewkeys]
 
 theorem kexinit_nonKex (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     (receiveKexinit c s k payload).transportReady.countP nonKex ≤ s.transportReady.countP nonKex := by

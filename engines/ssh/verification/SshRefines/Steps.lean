@@ -25,7 +25,7 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (m : Model B N M 
   identification : ∃ v, wi.identification w = ok v ∧ ident m v = c.identification
   identValid : ∀ v, wi.ident_valid w v = ok (c.codec.identificationValid (ident m v))
   offer : ∀ e : Std.U64, ∃ k, wi.offer w e = ok k ∧ kex m k = c.offer e.val
-  cookie : ∀ i : Std.U64, ∃ b, wi.cookie w i = ok b ∧ m.bytes b = c.crypto.cookie i.val
+  cookie : ∀ i : Std.U64, ∃ b, wi.cookie w i = ok b ∧ m.bytes b = c.crypto.cookie c.connection i.val
   -- A clone is a second handle to the same value.
   cloneMaterial : ∀ x, wi.clone_material w x = ok x
   cloneBytes : ∀ b, bi.corecloneCloneInst.clone b = ok b

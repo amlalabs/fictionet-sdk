@@ -76,7 +76,7 @@ noncomputable def worldInst : world.World Unit Bt Int SshSpec.Material where
   ident_valid := fun _ v => ok (config.codec.identificationValid (ident model v))
   ident_body := fun _ v => ok (config.codec.identificationBody (ident model v))
   offer := fun _ e => ok (kexOf (config.offer e.val))
-  cookie := fun _ i => ok (config.crypto.cookie i.val)
+  cookie := fun _ i => ok (config.crypto.cookie config.connection i.val)
   kex_payload := fun _ _ => ok []
   host_key := fun _ e alg => ok (config.hostKey e.val alg)
   dh_public := fun _ _ _ => ok 2
@@ -102,7 +102,7 @@ noncomputable def worldInst : world.World Unit Bt Int SshSpec.Material where
   host_address_check_possible := fun _ => ok false
   auth_algorithm := fun _ _ => ok false
   change_prompt := fun _ => ok config.changePrompt
-  fake_x11_cookie := fun _ i => ok (config.crypto.fakeX11Cookie i.val)
+  fake_x11_cookie := fun _ i => ok (config.crypto.fakeX11Cookie config.connection i.val)
   transport_service_permitted := fun _ _ => ok false
   supported_channel := fun _ _ => ok false
   authorize_open := fun _ _ _ => ok true
@@ -141,7 +141,8 @@ theorem agrees : Agrees settings config := by
 theorem offer_lengths : (config.offer 0).kexAlgs.length ≤ 2 ^ 32 - 1 := by decide
 
 theorem laws : Laws bytesInst worldInst model config () := by
-  have cookie : ∀ i, (config.crypto.cookie i).length = 16 := config_valid.2.2.2.2.1
+  have cookie : ∀ i, (config.crypto.cookie config.connection i).length = 16 :=
+    config_valid.2.2.2.2.1
   refine ⟨⟨[], rfl, by simp [model]⟩, ⟨_, rfl, ?_⟩, fun v => by simp [worldInst],
     fun e => ⟨_, rfl, ?_⟩, fun i => ⟨_, rfl, take_max (by rw [cookie]; decide)⟩, fun x => rfl,
     fun b => rfl, fun b => ?_, fun x => rfl, fun x => ⟨_, rfl, saturate_val _⟩,
