@@ -228,6 +228,10 @@ const fn utf8_unit(bytes: &[u8]) -> Utf8Unit {
             };
         }
     };
+    utf8_tail(bytes, first, expected)
+}
+
+const fn utf8_tail(bytes: &[u8], first: u8, expected: usize) -> Utf8Unit {
     let mut len_bytes = 1;
     loop {
         if len_bytes == expected {
