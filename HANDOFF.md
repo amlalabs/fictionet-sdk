@@ -1,24 +1,40 @@
-# QUIC complete: handoff (round 6, 2026-11-18)
+# QUIC complete: handoff (round 7, 2026-11-18)
 
-Branch `rebuild/quic-complete`, worktree `.fictionet-comp-work/quic-complete`. Nothing pushed. Full notes: `crm/ideas/quic-complete-opus-20261118.md` (Round 6 section). Scripts, logs, commit messages: `.fictionet-comp-work/quic-r6-scratch/` (`lean.sh`, `gate.sh`, `sgate.sh`).
+Branch `rebuild/quic-complete`, worktree `.fictionet-comp-work/quic-complete`. Nothing pushed. Full notes: `crm/ideas/quic-complete-opus-20261118.md` (Round 7 section). Scripts, logs, commit messages: `.fictionet-comp-work/quic-r7-scratch/` (`lean.sh`, `gate.sh`, `sgate.sh`, `eplean.sh`, `errs.sh`). The order of work is Fable's brief `crm/ideas/lane-briefs-fable-20261118/quic.md`, with the owner's decisions in `crm/ideas/lane-decisions-20261118.md` (decision 10: row capacity tied to advertised credit, close effect with its source; decision 1 for the top theorems).
 
 ## Done this round
 
-- `489776c3e0` merge of main `3b1fbe3413`.
-- `5bfc92aaf8` S1 finished: `room_or_eliciting`, `ack_send_ignores_table`, witnesses (`QuicConnTrackedWitness.lean`).
-- `be14085e42` merge of TLS `0c9076543a` (shared items S2, S12, S11).
-- `0a7c9732a5` QUIC fit of TLS S2, S12, S11 (all three done): `example_send_ok`, `service_ticket_ok`, `ReceiveLevelOk svc run` (walk form), `service_receive_level`, walk services `refusalService`, `hello_receive_level` on `plainService`.
-- `3ab1167bc0` S9 (alert substitution) and S10 (`write_level`, `handshake_write_after_application`).
-- `7f38c84f99` S11 (streams `room` offset reserve, `ceiling_refuses`, `room_admits_step`, witnesses) and the connection half of S6/S4 (`BoundaryContract.issueFresh`, `issued_once`).
+- `aa317b9712` merge of main `5d3e2f1069` (clean).
+- `e3e4825842` S6/S4 endpoint half (Fable's round-5 decision), built with `lake build --wfail` (quic-endpoint and quic-conn):
+  - Spec: `Crypto.idSpace`, `idsDistinct`, `tokensDistinct`; `State.issued` and `record` deleted; `RetryState.index`; `Fresh`, `Operation.retry`, `issueId`, `preferred` use `s.next < crypto.idSpace`; `initialState`/`Reachable.start` lose `issued`.
+  - `QuicEndpointIssue.lean`: `draw_advances`, `fresh_never_repeats`, `issued_differ`, `issue_fresh_discharge` (discharges the connection's `BoundaryContract.issueFresh`), `exhausted_no_issue`, `exhausted_no_preferred`, `restart_fresh`.
+  - `QuicEndpointIssueWitness.lean`: witness 1 `source` (every `Crypto` field), `constant_source_fails`, witness 5 `exhausted`.
+  - quic-conn header rows 9000 5.1 and 10.3.2 cite `issue_fresh_discharge`.
 
-## Gate status
+## Gate status: blocked by infrastructure
 
-Gates passed for commits up to `3ab1167bc0` (records `verify-runs/1795013225078841079.json`, `1795013873840351525.json`, `1795014072498829662.json`). `7f38c84f99` is NOT yet verified. Its gate (`quic-r6-scratch/g4.log`, record `verify-runs/1795015709874357211.json`) failed only because another lane was rebuilding the shared Aeneas backend, so Mathlib oleans were missing. Rerun the gate once that backend is idle, and fix forward if `QuicStreamsStorage.lean`, `QuicStreamsCapacity.lean` or the `BoundaryContract` change fails.
+No gate has passed this round. `7f38c84f99` and the S6 commit are built by `lake build --wfail` only.
+- With the shared library (`AENEAS_LEAN=.../deepfix/gate-aeneas/backends/lean`): the gate's aggregate workspace is created from scratch, runs mathlib's post-update hook, and `cache get` fails with "Permission denied" on the now read-only shared mathlib (`lake-workspaces/bfd7d729774abd8f/startup.log`, record `verify-runs/1795018594048560505.json`).
+- With the private checkout from `cand6j-env.sh`: `xtask/Lake.lean:334` refuses: "expected the pinned Aeneas Lean library at .../aeneas-private/.fictionet-comp-work__quic-complete/gate-aeneas/backends/lean", because the packages' `lake-manifest.json` files pin `aeneas` at the shared path (records `verify-runs/1795019835709214213.json`, `1795021301938168719.json`).
+Rerun `quic-r7-scratch/gate.sh <log> engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification engine-quic-shape` once the coordinator fixes this.
 
-## Next, in order
+## Not done (S6/S4)
 
-1. Check `g4.log`; fix `7f38c84f99` if needed.
-2. S6/S4 endpoint half (Fable's decision file): `Crypto.idSpace`, `idsDistinct`, `tokensDistinct`; delete `State.issued` and `record`; `Fresh`, `retry`, `issueId`, `issuePreferred`, restart use `s.next < crypto.idSpace`; `RetryState.index`; `draw_advances`, `fresh_never_repeats` (needs a run invariant: every drawn index is below `next`, each retry index used once), `exhausted_no_issue`, `restart_fresh`; witnesses 1 to 5.
-3. S7, then S3 (1A, 1B, `lossyRun`, `silentRun`, `handshakeRun`). For `handshakeRun`, TLS's client walk stops after the handshake secrets; it must be extended to the client Finished (ask the coordinator).
-4. Review findings S2, S5 (with Fable's padded client Initial ACK note), S8, S13.
-5. Round 2 items 7 to 10.
+- Witness 2 (two `.issueId` on a reachable binding): needs a concrete `ConnectionPort` and a client run through `receive`/`processed` (for `authenticated`) and `peerParameters`. Not built.
+- Witnesses 3 and 4 at the connection (issue, retire, issue; the failure reissue): need a connection run that reaches `parameters = some p`. Not built.
+- `IssueRun` lists one ID per issuing step; a lemma that a step issues at most one ID is not proved (no operation queues two issuing notices).
+
+## Next (brief order, minus liveness)
+
+The coordinator holds S3 and all recovery liveness (TimeFair, TlsFair, ConfirmationFair, CryptoDuty, QuicRecoveryLiveness.lean) until Fable's new design arrives. Do not start it.
+1. Gate once infrastructure works.
+2. S6/S4 witnesses 2 to 4.
+3. Statement-level must-fixes from the reviews (re-confirm first): the second Astra review Q2-1 to Q2-15 in `reviews-62b/findings/rebuild-quic-complete.md` (not yet re-confirmed; no verdicts yet), S2, S5, S8, S13.
+4. Memory items: brief items A (forgetting), B (stream rows, decision 10), S7 (endpoint, includes the notice queue admission bound the second review raises).
+5. Brief items E, F (close source per decision 10), G.
+
+## Review verdicts this round
+
+- S4: confirmed; fixed at the endpoint (`fresh_never_repeats`, `issue_fresh_discharge`); connection-side witnesses 3 and 4 open.
+- S6: confirmed; the contract is inhabited (`IssueWitness.source`) and has a failing instance (`constant_source_fails`).
+- Q2-1 to Q2-15: not yet re-confirmed.
