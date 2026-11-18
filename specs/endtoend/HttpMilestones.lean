@@ -8,7 +8,7 @@ private inductive Milestone where
   | frame (ep : Side) (b : Bytes)
   | packet (ep : Side) (b : Bytes) (d : IpSpec.Delivery)
   | segment (ep : Side) (src dst : TcpSpec.Address) (arrival : TcpSpec.Arrival) (ch : TcpSpec.Choice)
-  | read (ep : Side) (id : Nat) (b : Bytes)
+  | read (ep : Side) (id : Nat) (b : ByteStream.Service.Range)
   | stream (ep : Side) (id : Nat) (i : ByteStream.Service.Input) (o : ByteStream.Service.Output)
   | http (ep : Side) (id : Nat) (i : HttpSpec.Input) (o : HttpSpec.Observation)
   deriving DecidableEq

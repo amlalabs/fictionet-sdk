@@ -40,16 +40,16 @@ theorem open_step (side : Side) (id : Nat) (port : UInt16) (h : Host) :
     HostStep (iss side) h (openAt side id port h) :=
   .open _ _ _ _ _ _ valid_settings (by intro _ impossible; cases impossible)
 
+/-- Application calls on a connection. A write hands TCP an owned range;
+TCP delivers owned ranges without read grants. -/
 inductive UserOp where
-  | write (bytes : Bytes)
-  | read (n : Nat)
+  | write (span : ByteStream.Service.Range)
   | dispatch (n : Nat)
   | deliver
   | close
 
 def UserOp.event : UserOp → TcpSpec.Event
-  | .write bs => .write bs false
-  | .read n => .read n
+  | .write span => .write span false
   | .dispatch n => .dispatch n
   | .deliver => .deliver
   | .close => .close
