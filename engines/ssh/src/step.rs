@@ -176,6 +176,15 @@ pub fn preamble_ok(text: &[u8]) -> bool {
     left == 0
 }
 
+/// RFC 4253 sections 11.2, 11.3 (`SshSpec.genericSend`): IGNORE or DEBUG.
+fn is_generic<B, N>(m: &Msg<B, N>) -> bool {
+    match m {
+        Msg::Ignore { .. } => true,
+        Msg::Debug { .. } => true,
+        _ => false,
+    }
+}
+
 /// Whether a message is channel data, ordinary or extended.
 fn is_data<B, N>(m: &Msg<B, N>) -> bool {
     match m {
@@ -632,12 +641,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if self.closed || !self.identification_sent || !self.transport_room() {
             return Observation::Refused;
         }
-        let generic = match &m {
-            Msg::Ignore { .. } => true,
-            Msg::Debug { .. } => true,
-            _ => false,
-        };
-        if !generic || !self.sendable(&m) {
+        if !is_generic(&m) || !self.sendable(&m) {
             return Observation::Refused;
         }
         let _ = self.transport_ready.push(m);
