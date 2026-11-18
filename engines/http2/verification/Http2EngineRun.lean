@@ -192,7 +192,7 @@ def pingData : Std.Array U8 8#usize := Array.repeat 8#usize 7#u8
 /-- A refusal for want of room on a real run: the start state holds the
 preface SETTINGS, one of the two descriptors the configuration allows. A
 PING of ours fits and is taken: it is queued, and remembered with its
-key. A second PING would be a third descriptor: the translated `step`
+key and the streams closed when it was sent (none on this run). A second PING would be a third descriptor: the translated `step`
 refuses it with the engine state unchanged, and the spec refuses it under
 every option set (RFC 9113 sections 5.2 and 10.5, `admitted`). -/
 theorem run_room (hpack : Hpack.Limits) : ∃ x0 a0,
@@ -204,6 +204,7 @@ theorem run_room (hpack : Hpack.Limits) : ∃ x0 a0,
       Memory.Bounded a1 ∧
       a1.wire.getLast? = some (.frame (.ping false (pingData.val.map octet))) ∧
       a1.engine.pings = [Interface.pingKey (pingData.val.map octet)] ∧
+      a1.engine.pingClosed = [(Interface.pingKey (pingData.val.map octet), [])] ∧
       outputWork a1 = a1.outputLimit ∧
       fictionet_engine_http2.Http2.step x1 (.Ping pingData) = ok (false, x1) ∧
       (∀ o, admitted o a1 (.ping (pingData.val.map octet)) = false) ∧
@@ -227,7 +228,7 @@ theorem run_room (hpack : Hpack.Limits) : ∃ x0 a0,
   obtain ⟨hx, no⟩ := no2 rfl
   rw [hx] at hs2
   refine ⟨x0, _, hr, by rw [hstart], h0, b0, by decide +kernel, x1, _, hs1, ⟨ad1, rfl⟩, h1, b1,
-    by decide +kernel, by decide +kernel, by decide +kernel, hs2, no, ?_⟩
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, hs2, no, ?_⟩
   exact advance_refused (no engineOptions)
 
 #print axioms run_room
