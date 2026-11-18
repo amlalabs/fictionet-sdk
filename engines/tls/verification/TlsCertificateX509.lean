@@ -45,6 +45,38 @@ theorem certificateFailure_x509_sound {k : Crypto} {cfg : Config} {c : State} {s
       rw [ite_eq_left typed, validated]
 
 open X509Spec.Path in
+/-- RFC 8446 section 6.2 and RFC 5280 section 6.1.3(a)(3): the engine
+refuses a peer's X.509 certificate with certificate_revoked (44) only when
+path validation of a path the service could have selected fails with
+`revoked`. -/
+theorem certificateFailure_revoked_sound {k : Crypto} {cfg : Config} {c : State} {sender : Side}
+    {cert : Certificate} (services : CertificateServicesOk k cfg)
+    (typed : certificateType cfg c sender = 0)
+    (refused : certificateFailure k cfg c sender cert = some 44) :
+    ∃ anchor path, TlsCertificate.SelectedPath cfg.trustStore
+        (cert.certificateList.map Tls.CertificateEntry.certData) anchor path ∧
+      validate cfg.x509 anchor (cfg.utc c.nowMs) path = .error .revoked := by
+  unfold certificateFailure at refused
+  have notMine : ¬ (sender = cfg.side ∨ (sender = .client ∧ cert.certificateList = [])) := by
+    intro h
+    rw [ite_eq_left h] at refused
+    cases refused
+  rw [ite_eq_right notMine, ite_eq_left typed] at refused
+  cases validated : x509Validation k cfg c sender cert with
+  | ok result => rw [validated] at refused; cases refused
+  | error failure =>
+    rw [validated] at refused
+    simp only at refused
+    split at refused
+    · cases refused
+    have alert : x509Alert failure = 44 := by simpa using refused
+    have revoked : failure = .revoked := by cases failure <;> first | rfl | (simp [x509Alert] at alert)
+    subst revoked
+    rcases services.2.2.2.1.failure _ _ _ _ validated with h | found
+    · cases h
+    · exact found
+
+open X509Spec.Path in
 /-- A server whose X.509 service validates a client's path accepts that
 client Certificate, with the validated key for the CertificateVerify. -/
 theorem certificateFailure_x509_complete {k : Crypto} {cfg : Config} {c : State}
@@ -110,5 +142,6 @@ theorem x509_client_certificate_accepted :
 #print axioms certificateFailure_x509_sound
 #print axioms certificateFailure_x509_complete
 #print axioms x509_client_certificate_accepted
+#print axioms certificateFailure_revoked_sound
 
 end TlsEngine
