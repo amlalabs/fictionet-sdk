@@ -9,17 +9,17 @@ ordinary send needs the queue at most one long). Witness run 10, through
 the Interface, from the client's start:
 
 1. `command (boot none)`, `tick 1000`: SELECTING, the DHCPDISCOVER queued
-   and not drained (`u2`), the first retransmission due at 4000 ms;
+   and not drainEngine (`dw2`), the first retransmission due at 4000 ms;
 2. `receive` of the DHCPOFFERs from 192.0.2.1 and 192.0.2.2 (`offerPayload`,
-   `offerPayloadB`): both collected, the choice due at 6000 ms (`u4`);
-3. `tick 3000`: the retransmission, a second DHCPDISCOVER queued (`u5`);
+   `offerPayloadB`): both collected, the choice due at 6000 ms (`dw4`);
+3. `tick 3000`: the retransmission, a second DHCPDISCOVER queued (`dw5`);
 4. `tick 2000`: the choice is due, but two sends are queued and the
    choice waits for room (`ClientPump.full`): the state does not change
-   but for the clock (`u6`). No choice is made at a tick here;
+   but for the clock (`dw6`). No choice is made at a tick here;
 5. `drain`: the first DHCPDISCOVER comes back, which makes room, so the
    pump after the drain makes the choice. The spec allows two successors
-   (`drain_first` to `u7`, `drain_second` to `u7b`, which differ). The
-   translated client takes `u7`, the first acceptable offer
+   (`drain_first` to `dw7`, `drain_second` to `dw7b`, which differ). The
+   translated client takes `dw7`, the first acceptable offer
    (`rust_drain_chooses`, from `step_first`): REQUESTING with the offer
    from 192.0.2.1 chosen and its DHCPREQUEST to 192.0.2.1 queued behind
    the second DHCPDISCOVER. -/
@@ -58,89 +58,89 @@ theorem drainClient_fits : drainClient.Fits := by
       DhcpEngineSpec.Interface.DurationFits]
 
 /-- The translated client with the capacities of `drainClient`. -/
-noncomputable abbrev drained (enc : Dhcp.Interface.Encoder) := engine enc drainClient
+noncomputable abbrev drainEngine (enc : Dhcp.Interface.Encoder) := engine enc drainClient
 
-theorem drained_supported (enc : Dhcp.Interface.Encoder) : (drained enc).supports drainClient :=
+theorem drainEngine_supported (enc : Dhcp.Interface.Encoder) : (drainEngine enc).supports drainClient :=
   engine_supports drainClient_sound drainClient_fits
 
 /-! ## The spec states -/
 
 /-- After the boot. -/
-def u1 : ClientState := DhcpEngineSpec.bootClient exampleEntropy {} none
+def dw1 : ClientState := DhcpEngineSpec.bootClient exampleEntropy {} none
 /-- After the start timer: SELECTING, the DHCPDISCOVER queued. -/
-def u2 : ClientState := DhcpEngineSpec.startClient drainClient exampleEntropy
-  { u1 with now := u1.now + 1000 }
+def dw2 : ClientState := DhcpEngineSpec.startClient drainClient exampleEntropy
+  { dw1 with now := dw1.now + 1000 }
 /-- The first offer collected, the choice due at 6000 ms. -/
-def u3 : ClientState := DhcpEngineSpec.collectOffer drainClient u2 offerMessage
+def dw3 : ClientState := DhcpEngineSpec.collectOffer drainClient dw2 offerMessage
 /-- Both offers collected. -/
-def u4 : ClientState := DhcpEngineSpec.collectOffer drainClient u3 offerMessageB
+def dw4 : ClientState := DhcpEngineSpec.collectOffer drainClient dw3 offerMessageB
 /-- At the first retransmission. -/
-def u4' : ClientState := { u4 with now := u4.now + 3000 }
+def dw4' : ClientState := { dw4 with now := dw4.now + 3000 }
 /-- After it: a second DHCPDISCOVER queued. -/
-def u5 : ClientState := DhcpEngineSpec.retryClient drainClient exampleEntropy u4'
+def dw5 : ClientState := DhcpEngineSpec.retryClient drainClient exampleEntropy dw4'
 /-- At the end of the window: the choice due, no room. -/
-def u6 : ClientState := { u5 with now := u5.now + 2000 }
-/-- After the first DHCPDISCOVER is drained. -/
-def u6r : ClientState := { u6 with outputs := u6.outputs.tail }
+def dw6 : ClientState := { dw5 with now := dw5.now + 2000 }
+/-- After the first DHCPDISCOVER is drainEngine. -/
+def dw6r : ClientState := { dw6 with outputs := dw6.outputs.tail }
 /-- The Rust's successor: the first offer chosen, REQUESTING. -/
-def u7 : ClientState := DhcpEngineSpec.chooseOffer drainClient exampleEntropy u6r offerMessage
+def dw7 : ClientState := DhcpEngineSpec.chooseOffer drainClient exampleEntropy dw6r offerMessage
 /-- The other allowed successor: the second offer chosen. -/
-def u7b : ClientState := DhcpEngineSpec.chooseOffer drainClient exampleEntropy u6r offerMessageB
+def dw7b : ClientState := DhcpEngineSpec.chooseOffer drainClient exampleEntropy dw6r offerMessageB
 
-theorem u0_quiet : DhcpEngineSpec.timerKind drainClient {} = none := by decide
-theorem u0_room : DhcpEngineSpec.ClientOutputRoom drainClient {} := by decide
-theorem u1_quiet : DhcpEngineSpec.timerKind drainClient u1 = none := by decide
-theorem u1_due : DhcpEngineSpec.timerKind drainClient { u1 with now := u1.now + 1000 } =
+theorem dw0_quiet : DhcpEngineSpec.timerKind drainClient {} = none := by decide
+theorem dw0_room : DhcpEngineSpec.ClientOutputRoom drainClient {} := by decide
+theorem dw1_quiet : DhcpEngineSpec.timerKind drainClient dw1 = none := by decide
+theorem dw1_due : DhcpEngineSpec.timerKind drainClient { dw1 with now := dw1.now + 1000 } =
     some .start := by decide
-theorem u1_room : DhcpEngineSpec.ClientOutputRoom drainClient { u1 with now := u1.now + 1000 } := by
+theorem dw1_room : DhcpEngineSpec.ClientOutputRoom drainClient { dw1 with now := dw1.now + 1000 } := by
   decide
-theorem u2_quiet : DhcpEngineSpec.timerKind drainClient u2 = none := by decide
-theorem u2_room : DhcpEngineSpec.ClientRoom drainClient u2 := by decide
-theorem u3_quiet : DhcpEngineSpec.timerKind drainClient u3 = none := by decide
-theorem u3_room : DhcpEngineSpec.ClientRoom drainClient u3 := by decide
-theorem u4_quiet : DhcpEngineSpec.timerKind drainClient u4 = none := by decide
-theorem u4'_due : DhcpEngineSpec.timerKind drainClient u4' = some .retry := by decide
-theorem u4'_room : DhcpEngineSpec.ClientOutputRoom drainClient u4' := by decide
-theorem u5_quiet : DhcpEngineSpec.timerKind drainClient u5 = none := by decide
-theorem u6_due : DhcpEngineSpec.timerKind drainClient u6 = some .choose := by decide
-theorem u6_full : ¬ DhcpEngineSpec.ClientOutputRoom drainClient u6 := by decide
-theorem u6r_due : DhcpEngineSpec.timerKind drainClient u6r = some .choose := by decide
-theorem u6r_room : DhcpEngineSpec.ClientOutputRoom drainClient u6r := by decide
-theorem u6_first : u6.offers.find? (DhcpEngineSpec.acceptableOffer drainClient) =
+theorem dw2_quiet : DhcpEngineSpec.timerKind drainClient dw2 = none := by decide
+theorem dw2_room : DhcpEngineSpec.ClientRoom drainClient dw2 := by decide
+theorem dw3_quiet : DhcpEngineSpec.timerKind drainClient dw3 = none := by decide
+theorem dw3_room : DhcpEngineSpec.ClientRoom drainClient dw3 := by decide
+theorem dw4_quiet : DhcpEngineSpec.timerKind drainClient dw4 = none := by decide
+theorem dw4'_due : DhcpEngineSpec.timerKind drainClient dw4' = some .retry := by decide
+theorem dw4'_room : DhcpEngineSpec.ClientOutputRoom drainClient dw4' := by decide
+theorem dw5_quiet : DhcpEngineSpec.timerKind drainClient dw5 = none := by decide
+theorem dw6_due : DhcpEngineSpec.timerKind drainClient dw6 = some .choose := by decide
+theorem dw6_full : ¬ DhcpEngineSpec.ClientOutputRoom drainClient dw6 := by decide
+theorem dw6r_due : DhcpEngineSpec.timerKind drainClient dw6r = some .choose := by decide
+theorem dw6r_room : DhcpEngineSpec.ClientOutputRoom drainClient dw6r := by decide
+theorem dw6_first : dw6.offers.find? (DhcpEngineSpec.acceptableOffer drainClient) =
     some offerMessage := by decide
-theorem u7_quiet : DhcpEngineSpec.timerKind drainClient u7 = none := by decide
-theorem u7b_quiet : DhcpEngineSpec.timerKind drainClient u7b = none := by decide
-theorem u7_differ : u7 ≠ u7b := by decide
+theorem dw7_quiet : DhcpEngineSpec.timerKind drainClient dw7 = none := by decide
+theorem dw7b_quiet : DhcpEngineSpec.timerKind drainClient dw7b = none := by decide
+theorem dw7_differ : dw7 ≠ dw7b := by decide
 
-/-- One DHCPDISCOVER queued after the start, not drained. -/
-theorem u2_outputs : ∃ d, u2.outputs = [.send d] ∧ d.message.msgType = .discover :=
+/-- One DHCPDISCOVER queued after the start, not drainEngine. -/
+theorem dw2_outputs : ∃ d, dw2.outputs = [.send d] ∧ d.message.msgType = .discover :=
   ⟨_, rfl, by decide⟩
 
 /-- Both DHCPOFFERs collected, in the order received. -/
-theorem u4_offers : u4.offers = [offerMessage, offerMessageB] := by decide
+theorem dw4_offers : dw4.offers = [offerMessage, offerMessageB] := by decide
 
 /-- Two DHCPDISCOVERs queued when the choice falls due. -/
-theorem u6_outputs : ∃ d d', u6.outputs = [.send d, .send d'] ∧
+theorem dw6_outputs : ∃ d d', dw6.outputs = [.send d, .send d'] ∧
     d.message.msgType = .discover ∧ d'.message.msgType = .discover :=
   ⟨_, _, rfl, by decide, by decide⟩
 
 /-- The first queued DHCPDISCOVER at the head of the queue. -/
-theorem u6_head : ∃ d, u6.outputs = .send d :: u6.outputs.tail ∧ d.message.msgType = .discover :=
+theorem dw6_head : ∃ d, dw6.outputs = .send d :: dw6.outputs.tail ∧ d.message.msgType = .discover :=
   ⟨_, rfl, by decide⟩
 
 /-- The Rust's successor: REQUESTING with the first offer chosen, the
 second DHCPDISCOVER still queued, then the DHCPREQUEST to 192.0.2.1 for
 192.0.2.10. -/
-theorem u7_state : u7.phase = .requesting ∧ u7.chosen = some offerMessage ∧
-    ∃ d d', u7.outputs = [.send d, .send d'] ∧ d.message.msgType = .discover ∧
+theorem dw7_state : dw7.phase = .requesting ∧ dw7.chosen = some offerMessage ∧
+    ∃ d d', dw7.outputs = [.send d, .send d'] ∧ d.message.msgType = .discover ∧
       d'.message.msgType = .request ∧ d'.message.serverId = some 0xc0000201 ∧
       d'.message.requestedIp = some 0xc000020a :=
   ⟨by decide, by decide, _, _, rfl, by decide, by decide, by decide, by decide⟩
 
 /-- The other successor: the second offer chosen, its DHCPREQUEST to
 192.0.2.2 for 192.0.2.11 queued. -/
-theorem u7b_state : u7b.phase = .requesting ∧ u7b.chosen = some offerMessageB ∧
-    ∃ d d', u7b.outputs = [.send d, .send d'] ∧ d'.message.msgType = .request ∧
+theorem dw7b_state : dw7b.phase = .requesting ∧ dw7b.chosen = some offerMessageB ∧
+    ∃ d d', dw7b.outputs = [.send d, .send d'] ∧ d'.message.msgType = .request ∧
       d'.message.serverId = some 0xc0000202 ∧ d'.message.requestedIp = some 0xc000020b :=
   ⟨by decide, by decide, _, _, rfl, by decide, by decide, by decide⟩
 
@@ -162,103 +162,103 @@ theorem blocked_pump {c : DhcpEngineSpec.ClientConfig} {r : DhcpEngineSpec.Entro
   | step ht _ => exfalso; cases ht <;> simp_all
 
 theorem drain_boot_enabled : ClientTransition drainClient exampleEntropy {}
-    (.command (.boot none)) .consumed u1 :=
-  .step (.boot (.done _ u0_quiet) rfl u0_room) (.done _ u1_quiet)
+    (.command (.boot none)) .consumed dw1 :=
+  .step (.boot (.done _ dw0_quiet) rfl dw0_room) (.done _ dw1_quiet)
 
 theorem drain_boot_only {o : ClientObservation} {t : ClientState}
     (h : ClientTransition drainClient exampleEntropy {} (.command (.boot none)) o t) :
-    o = .consumed ∧ t = u1 := by
+    o = .consumed ∧ t = dw1 := by
   obtain ⟨op, hp⟩ := h
   cases op with
   | boot hp0 _ _ =>
-    rw [Settled.pump_eq (Or.inl u0_quiet) hp0] at hp
-    exact ⟨rfl, Settled.pump_eq (Or.inl u1_quiet) hp⟩
+    rw [Settled.pump_eq (Or.inl dw0_quiet) hp0] at hp
+    exact ⟨rfl, Settled.pump_eq (Or.inl dw1_quiet) hp⟩
   | busy hp0 hnr =>
-    rw [Settled.pump_eq (Or.inl u0_quiet) hp0] at hnr
-    exact absurd u0_room hnr
+    rw [Settled.pump_eq (Or.inl dw0_quiet) hp0] at hnr
+    exact absurd dw0_room hnr
 
-theorem drain_start_enabled : ClientTransition drainClient exampleEntropy u1 (.tick 1000)
-    .consumed u2 :=
-  .step (.tick (.current (.step (.start _ u1_due u1_room) (.done _ u2_quiet)))) (.done _ u2_quiet)
+theorem drain_start_enabled : ClientTransition drainClient exampleEntropy dw1 (.tick 1000)
+    .consumed dw2 :=
+  .step (.tick (.current (.step (.start _ dw1_due dw1_room) (.done _ dw2_quiet)))) (.done _ dw2_quiet)
 
 theorem drain_start_only {o : ClientObservation} {t : ClientState}
-    (h : ClientTransition drainClient exampleEntropy u1 (.tick 1000) o t) :
-    o = .consumed ∧ t = u2 := by
+    (h : ClientTransition drainClient exampleEntropy dw1 (.tick 1000) o t) :
+    o = .consumed ∧ t = dw2 := by
   obtain ⟨op, hp⟩ := h
   cases op with
   | tick hadv =>
     obtain ⟨hp0⟩ := hadv
     cases hp0 with
-    | done _ hk => rw [u1_due] at hk; cases hk
-    | full _ hnr => exact absurd u1_room hnr
+    | done _ hk => rw [dw1_due] at hk; cases hk
+    | full _ hnr => exact absurd dw1_room hnr
     | step ht hp' =>
-      rw [(DhcpEngineSpec.Satisfiable.timer_start u1_due u1_room).1 ht] at hp'
-      rw [Settled.pump_eq (Or.inl u2_quiet) hp'] at hp
-      exact ⟨rfl, Settled.pump_eq (Or.inl u2_quiet) hp⟩
+      rw [(DhcpEngineSpec.Satisfiable.timer_start dw1_due dw1_room).1 ht] at hp'
+      rw [Settled.pump_eq (Or.inl dw2_quiet) hp'] at hp
+      exact ⟨rfl, Settled.pump_eq (Or.inl dw2_quiet) hp⟩
 
-theorem drain_recvA_enabled : ClientTransition drainClient exampleEntropy u2
-    (.receive offerMessage) .consumed u3 :=
-  .step (.receive (.done _ u2_quiet) u2_room (.offer _ _ (by decide) (by decide)))
-    (.done _ u3_quiet)
+theorem drain_recvA_enabled : ClientTransition drainClient exampleEntropy dw2
+    (.receive offerMessage) .consumed dw3 :=
+  .step (.receive (.done _ dw2_quiet) dw2_room (.offer _ _ (by decide) (by decide)))
+    (.done _ dw3_quiet)
 
-theorem drain_recvB_enabled : ClientTransition drainClient exampleEntropy u3
-    (.receive offerMessageB) .consumed u4 :=
-  .step (.receive (.done _ u3_quiet) u3_room (.offer _ _ (by decide) (by decide)))
-    (.done _ u4_quiet)
+theorem drain_recvB_enabled : ClientTransition drainClient exampleEntropy dw3
+    (.receive offerMessageB) .consumed dw4 :=
+  .step (.receive (.done _ dw3_quiet) dw3_room (.offer _ _ (by decide) (by decide)))
+    (.done _ dw4_quiet)
 
-theorem drain_retry_enabled : ClientTransition drainClient exampleEntropy u4 (.tick 3000)
-    .consumed u5 :=
-  .step (.tick (.current (.step (.retry _ u4'_due u4'_room) (.done _ u5_quiet)))) (.done _ u5_quiet)
+theorem drain_retry_enabled : ClientTransition drainClient exampleEntropy dw4 (.tick 3000)
+    .consumed dw5 :=
+  .step (.tick (.current (.step (.retry _ dw4'_due dw4'_room) (.done _ dw5_quiet)))) (.done _ dw5_quiet)
 
 theorem drain_retry_only {o : ClientObservation} {t : ClientState}
-    (h : ClientTransition drainClient exampleEntropy u4 (.tick 3000) o t) :
-    o = .consumed ∧ t = u5 := by
+    (h : ClientTransition drainClient exampleEntropy dw4 (.tick 3000) o t) :
+    o = .consumed ∧ t = dw5 := by
   obtain ⟨op, hp⟩ := h
   cases op with
   | tick hadv =>
     obtain ⟨hp0⟩ := hadv
     cases hp0 with
-    | done _ hk => rw [show ({ u4 with now := u4.now + 3000 } : ClientState) = u4' from rfl,
-        u4'_due] at hk; cases hk
-    | full _ hnr => exact absurd u4'_room hnr
+    | done _ hk => rw [show ({ dw4 with now := dw4.now + 3000 } : ClientState) = dw4' from rfl,
+        dw4'_due] at hk; cases hk
+    | full _ hnr => exact absurd dw4'_room hnr
     | step ht hp' =>
-      rw [timer_retry u4'_due ht] at hp'
-      rw [Settled.pump_eq (Or.inl u5_quiet) hp'] at hp
-      exact ⟨rfl, Settled.pump_eq (Or.inl u5_quiet) hp⟩
+      rw [timer_retry dw4'_due ht] at hp'
+      rw [Settled.pump_eq (Or.inl dw5_quiet) hp'] at hp
+      exact ⟨rfl, Settled.pump_eq (Or.inl dw5_quiet) hp⟩
 
 /-- The tick to the end of the window: the choice is due, but it waits for
 room, so only the clock moves. -/
-theorem drain_wait_enabled : ClientTransition drainClient exampleEntropy u5 (.tick 2000)
-    .consumed u6 :=
-  .step (.tick (.current (.full _ u6_full (by decide) (by decide)
+theorem drain_wait_enabled : ClientTransition drainClient exampleEntropy dw5 (.tick 2000)
+    .consumed dw6 :=
+  .step (.tick (.current (.full _ dw6_full (by decide) (by decide)
     (by decide) (by decide))))
-    (.full _ u6_full (by decide) (by decide)
+    (.full _ dw6_full (by decide) (by decide)
       (by decide) (by decide))
 
 theorem drain_wait_only {o : ClientObservation} {t : ClientState}
-    (h : ClientTransition drainClient exampleEntropy u5 (.tick 2000) o t) :
-    o = .consumed ∧ t = u6 := by
+    (h : ClientTransition drainClient exampleEntropy dw5 (.tick 2000) o t) :
+    o = .consumed ∧ t = dw6 := by
   obtain ⟨op, hp⟩ := h
   cases op with
   | tick hadv =>
     obtain ⟨hp0⟩ := hadv
-    have h0 := blocked_pump u6_due u6_full hp0
+    have h0 := blocked_pump dw6_due dw6_full hp0
     subst h0
-    exact ⟨rfl, blocked_pump u6_due u6_full hp⟩
+    exact ⟨rfl, blocked_pump dw6_due dw6_full hp⟩
 
 /-- The drain may be followed by the choice of the first offer. -/
-theorem drain_first {d : DhcpEngineSpec.Send} (hd : u6.outputs = .send d :: u6.outputs.tail) :
-    ClientTransition drainClient exampleEntropy u6 .drain (.output (some (.send d))) u7 :=
-  .step (.drain _ _ _ hd) (.step (.choose _ offerMessage u6r_due (by decide) (by decide)
-    (by decide) u6r_room) (.done _ u7_quiet))
+theorem drain_first {d : DhcpEngineSpec.Send} (hd : dw6.outputs = .send d :: dw6.outputs.tail) :
+    ClientTransition drainClient exampleEntropy dw6 .drain (.output (some (.send d))) dw7 :=
+  .step (.drain _ _ _ hd) (.step (.choose _ offerMessage dw6r_due (by decide) (by decide)
+    (by decide) dw6r_room) (.done _ dw7_quiet))
 
 /-- The same drain may be followed by the choice of the second offer: the
 spec leaves the choice open. -/
 theorem drain_second {d : DhcpEngineSpec.Send}
-    (hd : u6.outputs = .send d :: u6.outputs.tail) :
-    ClientTransition drainClient exampleEntropy u6 .drain (.output (some (.send d))) u7b :=
-  .step (.drain _ _ _ hd) (.step (.choose _ offerMessageB u6r_due (by decide) (by decide)
-    (by decide) u6r_room) (.done _ u7b_quiet))
+    (hd : dw6.outputs = .send d :: dw6.outputs.tail) :
+    ClientTransition drainClient exampleEntropy dw6 .drain (.output (some (.send d))) dw7b :=
+  .step (.drain _ _ _ hd) (.step (.choose _ offerMessageB dw6r_due (by decide) (by decide)
+    (by decide) dw6r_room) (.done _ dw7b_quiet))
 
 /-! ## The run through the Interface -/
 
@@ -266,43 +266,43 @@ theorem drain_second {d : DhcpEngineSpec.Send}
 the DHCPDISCOVER left queued, receive the DHCPOFFERs of 192.0.2.1 and
 192.0.2.2 from their payloads, the retransmission queues a second
 DHCPDISCOVER, and the tick to the end of the collection window leaves
-the choice waiting for room (the state after it is `u6`, the offers still
+the choice waiting for room (the state after it is `dw6`, the offers still
 collected, nothing chosen). The drain returns the first DHCPDISCOVER and
-has two allowed successors, `u7` and `u7b`, which differ; the translated
-client takes `u7`, the first acceptable offer: REQUESTING with the
+has two allowed successors, `dw7` and `dw7b`, which differ; the translated
+client takes `dw7`, the first acceptable offer: REQUESTING with the
 DHCPREQUEST to 192.0.2.1. -/
 theorem drain_chooses (enc : Dhcp.Interface.Encoder) :
     ∃ s1 s2 s3 s4 s5 s6 s7 d,
-      (drained enc).step exampleEntropy (drained enc).start (.command (.boot none)) =
+      (drainEngine enc).step exampleEntropy (drainEngine enc).start (.command (.boot none)) =
         (some .consumed, some s1) ∧
-      (drained enc).step exampleEntropy (some s1) (.tick 1000) = (some .consumed, some s2) ∧
-      (drained enc).view (some s2) = u2 ∧
-      (drained enc).receive offerPayload = some offerMessage ∧
-      (drained enc).step exampleEntropy (some s2) (.receive offerMessage) =
+      (drainEngine enc).step exampleEntropy (some s1) (.tick 1000) = (some .consumed, some s2) ∧
+      (drainEngine enc).view (some s2) = dw2 ∧
+      (drainEngine enc).receive offerPayload = some offerMessage ∧
+      (drainEngine enc).step exampleEntropy (some s2) (.receive offerMessage) =
         (some .consumed, some s3) ∧
-      (drained enc).receive offerPayloadB = some offerMessageB ∧
-      (drained enc).step exampleEntropy (some s3) (.receive offerMessageB) =
+      (drainEngine enc).receive offerPayloadB = some offerMessageB ∧
+      (drainEngine enc).step exampleEntropy (some s3) (.receive offerMessageB) =
         (some .consumed, some s4) ∧
-      (drained enc).view (some s4) = u4 ∧ u4.offers = [offerMessage, offerMessageB] ∧
-      (drained enc).step exampleEntropy (some s4) (.tick 3000) = (some .consumed, some s5) ∧
-      (drained enc).step exampleEntropy (some s5) (.tick 2000) = (some .consumed, some s6) ∧
-      (drained enc).view (some s6) = u6 ∧
-      DhcpEngineSpec.timerKind drainClient u6 = some .choose ∧
-      ¬ DhcpEngineSpec.ClientOutputRoom drainClient u6 ∧ u6.chosen = none ∧
-      u6.phase = .selecting ∧
+      (drainEngine enc).view (some s4) = dw4 ∧ dw4.offers = [offerMessage, offerMessageB] ∧
+      (drainEngine enc).step exampleEntropy (some s4) (.tick 3000) = (some .consumed, some s5) ∧
+      (drainEngine enc).step exampleEntropy (some s5) (.tick 2000) = (some .consumed, some s6) ∧
+      (drainEngine enc).view (some s6) = dw6 ∧
+      DhcpEngineSpec.timerKind drainClient dw6 = some .choose ∧
+      ¬ DhcpEngineSpec.ClientOutputRoom drainClient dw6 ∧ dw6.chosen = none ∧
+      dw6.phase = .selecting ∧
       d.message.msgType = .discover ∧
-      ClientTransition drainClient exampleEntropy u6 .drain (.output (some (.send d))) u7 ∧
-      ClientTransition drainClient exampleEntropy u6 .drain (.output (some (.send d))) u7b ∧
-      u7 ≠ u7b ∧
-      (drained enc).step exampleEntropy (some s6) .drain =
+      ClientTransition drainClient exampleEntropy dw6 .drain (.output (some (.send d))) dw7 ∧
+      ClientTransition drainClient exampleEntropy dw6 .drain (.output (some (.send d))) dw7b ∧
+      dw7 ≠ dw7b ∧
+      (drainEngine enc).step exampleEntropy (some s6) .drain =
         (some (.output (some (.send d))), some s7) ∧
-      (drained enc).Reachable drainClient exampleEntropy (some s7) ∧
-      (drained enc).view (some s7) = u7 ∧
-      u7 = DhcpEngineSpec.chooseOffer drainClient exampleEntropy
-        { u6 with outputs := u6.outputs.tail } offerMessage ∧
-      u7.phase = .requesting ∧ u7.chosen = some offerMessage := by
-  have hs := drained_supported enc
-  have h0 := DhcpEngineSpec.Interface.Client.Reachable.start (impl := drained enc)
+      (drainEngine enc).Reachable drainClient exampleEntropy (some s7) ∧
+      (drainEngine enc).view (some s7) = dw7 ∧
+      dw7 = DhcpEngineSpec.chooseOffer drainClient exampleEntropy
+        { dw6 with outputs := dw6.outputs.tail } offerMessage ∧
+      dw7.phase = .requesting ∧ dw7.chosen = some offerMessage := by
+  have hs := drainEngine_supported enc
+  have h0 := DhcpEngineSpec.Interface.Client.Reachable.start (impl := drainEngine enc)
     (c := drainClient) (r := exampleEntropy)
   obtain ⟨s0, acts0, os0, hst0, hr0⟩ := reachable_reached enc hs h0
   have hv0 : viewOf _ _ drainClient (some s0) = ({} : ClientState) := by
@@ -327,19 +327,19 @@ theorem drain_chooses (enc : Dhcp.Interface.Encoder) :
     (within_of (by decide))
     ⟨offerPayload, offerWire, DhcpEngineSpec.Interface.Deliverable.of_conforms hconf, hwire⟩
     ⟨_, _, drain_recvA_enabled⟩
-  obtain ⟨rfl, hv3⟩ := collect_only u2_quiet u2_room (by decide) (by decide) u3_quiet ht3
+  obtain ⟨rfl, hv3⟩ := collect_only dw2_quiet dw2_room (by decide) (by decide) dw3_quiet ht3
   rw [hv3] at hr3
   obtain ⟨hconfB, hwireB⟩ := offerB_conforms
   obtain ⟨o4, s4, he4, ht4, hr4, hreach4⟩ := advance hr3 hreach3 (x := .receive offerMessageB)
     (within_of (by decide))
     ⟨offerPayloadB, offerWireB, DhcpEngineSpec.Interface.Deliverable.of_conforms hconfB, hwireB⟩
     ⟨_, _, drain_recvB_enabled⟩
-  obtain ⟨rfl, hv4⟩ := collect_only u3_quiet u3_room (by decide) (by decide) u4_quiet ht4
+  obtain ⟨rfl, hv4⟩ := collect_only dw3_quiet dw3_room (by decide) (by decide) dw4_quiet ht4
   rw [hv4] at hr4
-  have hrecvA : (drained enc).receive offerPayload = some offerMessage := by
+  have hrecvA : (drainEngine enc).receive offerPayload = some offerMessage := by
     obtain ⟨rd, hrd, -, -⟩ := id hconf
     exact receive_conforming _ _ _ (fits_usize (decode_length hrd).2) hconf hwire
-  have hrecvB : (drained enc).receive offerPayloadB = some offerMessageB := by
+  have hrecvB : (drainEngine enc).receive offerPayloadB = some offerMessageB := by
     obtain ⟨rd, hrd, -, -⟩ := id hconfB
     exact receive_conforming _ _ _ (fits_usize (decode_length hrd).2) hconfB hwireB
   -- 3. The retransmission.
@@ -353,16 +353,16 @@ theorem drain_chooses (enc : Dhcp.Interface.Encoder) :
   obtain ⟨rfl, hv6⟩ := drain_wait_only ht6
   rw [hv6] at hr6
   -- 5. The drain makes room; the Rust takes the first offer.
-  obtain ⟨d, hd, hdk⟩ := u6_head
+  obtain ⟨d, hd, hdk⟩ := dw6_head
   obtain ⟨o7, s7, he7, -, -, hreach7⟩ := advance hr6 hreach6 (x := .drain)
     (within_of (by decide)) trivial ⟨_, _, drain_first hd⟩
-  obtain ⟨rfl, hp7⟩ := rust_drain_chooses hr6 hd he7 u6r_due u6r_room u6_first
-  have hv7 : viewOf _ _ drainClient (some s7) = u7 :=
-    Settled.pump_eq (Or.inl u7_quiet) hp7.pump
+  obtain ⟨rfl, hp7⟩ := rust_drain_chooses hr6 hd he7 dw6r_due dw6r_room dw6_first
+  have hv7 : viewOf _ _ drainClient (some s7) = dw7 :=
+    Settled.pump_eq (Or.inl dw7_quiet) hp7.pump
   rw [hst0]
-  exact ⟨s1, s2, s3, s4, s5, s6, s7, d, he1, he2, hv2, hrecvA, he3, hrecvB, he4, hv4, u4_offers,
-    he5, he6, hv6, u6_due, u6_full, by decide, by decide, hdk, drain_first hd, drain_second hd,
-    u7_differ, he7, hreach7, hv7, rfl, u7_state.1, u7_state.2.1⟩
+  exact ⟨s1, s2, s3, s4, s5, s6, s7, d, he1, he2, hv2, hrecvA, he3, hrecvB, he4, hv4, dw4_offers,
+    he5, he6, hv6, dw6_due, dw6_full, by decide, by decide, hdk, drain_first hd, drain_second hd,
+    dw7_differ, he7, hreach7, hv7, rfl, dw7_state.1, dw7_state.2.1⟩
 
 end Witness
 
