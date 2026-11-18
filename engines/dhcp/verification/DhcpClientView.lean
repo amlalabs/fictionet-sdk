@@ -14,7 +14,8 @@ output queue's contents, as a `ClientState` (`view`).
 Every view is a projection: numbers as numbers, octet vectors as octet
 lists, and a received message through `msg`, the spec's reading of its
 payload (`msgOf` in `DhcpClientExamples`). A configuration's parameters are the
-source message's parameters whose codes the Rust selected, then the
+source message's configuration parameters (vendor information only when
+the Rust found the vendor recognized), then the
 fallback parameters whose codes the Rust found covered, then the broadcast
 address the Rust derived: the decisions are the Rust's, made by the
 translated `configure`. -/
@@ -122,14 +123,20 @@ section View
 
 variable {B : Type} (msg : Received B → DhcpEngineSpec.Message)
 
-/-- A configuration: the selected parameters of its source message, the
+/-- The parameters of a source message a configuration keeps: those with a
+configuration code, and vendor-specific information (option 43) only
+when the vendor class in effect is recognized (RFC 2132 section 8.4). -/
+def kept (vendor : Bool) (p : DhcpEngineSpec.Parameter) : Bool :=
+  DhcpEngineSpec.configurationCode p.code && (p.code != 43 || vendor)
+
+/-- A configuration: the kept parameters of its source message, the
 uncovered fallback parameters, and the derived broadcast address. -/
 def configuration (fallback : List DhcpEngineSpec.Parameter) (c : Configuration B) :
     DhcpEngineSpec.Configuration :=
   match c.source with
   | some m =>
     { address := w32 c.address
-      parameters := ((msg m).parameters.filter fun p => has c.selected p.code) ++
+      parameters := ((msg m).parameters.filter (kept c.vendor)) ++
         (fallback.filter fun p => !has c.covered p.code) ++
         (c.broadcast.map fun b => (⟨28, .addr (w32 b)⟩ : DhcpEngineSpec.Parameter)).toList
       bootServer := (msg m).siaddr
@@ -249,13 +256,36 @@ def OfferRows {OFFERS OUT : Usize} (s : Client B OFFERS OUT) : Prop :=
       (i < s.offer_count.val → (s.offers.val[i]'(by simp [s.offers.property, h])).isSome) ∧
       (s.offer_count.val ≤ i → s.offers.val[i]'(by simp [s.offers.property, h]) = none)
 
+/-- The subnet mask among the fallback parameters: the first with code 1,
+when it is an address (the fallback half of `broadcastDefault`). -/
+def fallbackMask (fallback : List DhcpEngineSpec.Parameter) : Option UInt32 :=
+  match fallback.find? (fun p => p.code == 1) with
+  | some ⟨_, .addr mask⟩ => some mask
+  | _ => none
+
+/-- What the constructor fixes for good, as its parts: the configuration,
+the request list derived from it, what it says about the fallback
+parameters, and the buffer split option values are joined in. -/
+structure FixedParts (OFFERS OUT : Usize) (c : DhcpEngineSpec.ClientConfig)
+    (config : ClientConfig) (filtered : Option (alloc.vec.Vec U8))
+    (scratch : alloc.vec.Vec U8) (broadcast : Bool) (mask : Option U32) : Prop where
+  config : Corresponds OFFERS OUT config c
+  filtered : filtered.map octs = c.prl.map withoutLeaseCodes
+  scratch : scratch.val.length = 65507
+  fallbackBroadcast : broadcast = c.fallback.any (fun p => p.code == 28)
+  fallbackMask : mask.map w32 = fallbackMask c.fallback
+
+/-- What the constructor fixes for good. No call changes these fields, so
+a state built from `s` by updating others has `Fixed` by `h.fixed`. -/
+abbrev Fixed {OFFERS OUT : Usize} (c : DhcpEngineSpec.ClientConfig)
+    (s : Client B OFFERS OUT) : Prop :=
+  FixedParts OFFERS OUT c s.config s.prl_filtered s.scratch s.fallback_broadcast s.fallback_mask
+
 /-- The translated state `s` stands for the spec state `a` under the
 spec configuration `c`. -/
 structure Related {OFFERS OUT : Usize} (c : DhcpEngineSpec.ClientConfig)
     (s : Client B OFFERS OUT) (a : DhcpEngineSpec.ClientState) : Prop where
-  config : Corresponds OFFERS OUT s.config c
-  filtered : s.prl_filtered.map octs = c.prl.map withoutLeaseCodes
-  scratch : s.scratch.val.length = 65507
+  fixed : Fixed c s
   rows : OfferRows s
   queue : ∃ xs, QueueProofs.Holds s.outputs xs ∧ a = view msg s xs
 

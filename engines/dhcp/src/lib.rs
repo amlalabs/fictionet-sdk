@@ -162,20 +162,7 @@ impl Codes {
         let word = (code / 64) as usize;
         self.0[word] |= 1u64 << (code % 64) as u32;
     }
-
-    fn remove(&mut self, code: u8) {
-        let word = (code / 64) as usize;
-        self.0[word] &= !(1u64 << (code % 64) as u32);
-    }
 }
-
-/// Every configuration code (`configurationCode`): 1 to 49 and 62 to 254.
-const CONFIGURATION: Codes = Codes([
-    0xc003_ffff_ffff_fffe,
-    0xffff_ffff_ffff_ffff,
-    0xffff_ffff_ffff_ffff,
-    0x7fff_ffff_ffff_ffff,
-]);
 
 /// A received DHCP message: the caller's buffer and the codec's reading
 /// of it (`dhcp::decode`).
@@ -211,16 +198,20 @@ pub struct Parameter {
 }
 
 /// RFC 2131 sections 3.5 and 4.4.1: configuration from a server message.
-/// Its parameters are the source message's parameters whose codes are in
-/// `selected`, then the client's fallback parameters whose codes are not
-/// in `covered`, then a subnet broadcast address (option 28) when one is
-/// derived (`configured`, `broadcastDefault`).
+/// Its parameters are the source message's configuration parameters
+/// (options with a configuration code and a valid value), leaving out
+/// vendor-specific information (option 43) unless `vendor`; then the
+/// client's fallback parameters whose codes are not in `covered`; then a
+/// subnet broadcast address (option 28) when one is derived (`configured`,
+/// `broadcastDefault`).
 #[derive(Debug)]
 pub struct Configuration<B> {
     pub address: u32,
     /// The message the parameters, 'siaddr', 'sname' and 'file' come from.
     pub source: Option<Received<B>>,
-    pub selected: Codes,
+    /// The vendor class in effect is one the client recognizes, so the
+    /// source's vendor-specific information applies (RFC 2132 section 8.4).
+    pub vendor: bool,
     pub covered: Codes,
     pub broadcast: Option<u32>,
 }
@@ -233,7 +224,7 @@ impl<B: Clone> Clone for Configuration<B> {
                 Some(m) => Some(m.clone()),
                 None => None,
             },
-            selected: self.selected,
+            vendor: self.vendor,
             covered: self.covered,
             broadcast: self.broadcast,
         }
@@ -391,14 +382,43 @@ pub enum Command<B> {
     Release,
 }
 
-/// What a command call did.
+/// What a command or probe call did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answer {
     Consumed,
-    /// No room for the command's output: try again after a drain.
+    /// No room for the call's output: try again after a drain.
     Busy,
-    /// Not allowed in this state, or past [`LIMIT`].
+    /// Not allowed in this state, or past [`LIMIT`]. Nothing changed.
     Refused,
+}
+
+/// One input to the client (`ClientAction`).
+#[derive(Debug)]
+pub enum Action<B> {
+    /// Milliseconds that have passed.
+    Tick(u64),
+    /// A server message.
+    Receive(Received<B>),
+    /// The outcome of the check of an address.
+    Probe(u32, ProbeResult),
+    Command(Command<B>),
+    /// Take the oldest output.
+    Drain,
+}
+
+/// What [`Client::step`] did (`ClientObservation`).
+#[derive(Debug)]
+pub enum Observation<B> {
+    Consumed,
+    /// No room: a received message comes back to the caller, a probe
+    /// result waits. Try again after a drain.
+    Blocked(Option<Received<B>>),
+    /// No room for a command's output.
+    Busy,
+    /// Not allowed in this state, or past [`LIMIT`]. Nothing changed.
+    Refused,
+    /// The oldest output, if any.
+    Output(Option<Output<B>>),
 }
 
 /// Entropy by index (`Entropy` in the spec): independent uniform words,
@@ -486,8 +506,9 @@ struct Times {
     expires: Option<u64>,
 }
 
-/// The client of one interface. Hot fields first; the configuration and
-/// the scratch buffer option values are read into come last.
+/// The client of one interface. Hot fields first; the configuration, the
+/// index of the message in hand and the buffer split option values are
+/// joined in come last.
 pub struct Client<B, const OFFERS: usize, const OUT: usize> {
     now: u64,
     next_at: Option<u64>,
@@ -516,6 +537,11 @@ pub struct Client<B, const OFFERS: usize, const OUT: usize> {
     outputs: Queue<Output<B>, OUT>,
     config: ClientConfig,
     prl_filtered: Option<Vec<u8>>,
+    /// A fallback parameter is a broadcast address (option 28).
+    fallback_broadcast: bool,
+    /// The first fallback parameter with code 1, when it is an address.
+    fallback_mask: Option<u32>,
+    index: dhcp::Index,
     scratch: Vec<u8>,
 }
 
@@ -567,6 +593,35 @@ fn without_lease_codes(prl: &[u8]) -> Vec<u8> {
         i += 1;
     }
     kept
+}
+
+/// The row of the first fallback parameter with code `code`, or the count
+/// of fallback parameters when none has it.
+fn fallback_row(fallback: &[Parameter], code: u8) -> usize {
+    let count = fallback.len();
+    let mut found = count;
+    let mut i = 0;
+    while i < count {
+        if fallback[i].code == code {
+            found = i;
+            i = count;
+        } else {
+            i += 1;
+        }
+    }
+    found
+}
+
+/// The first fallback parameter with code 1, when it is an address.
+fn first_mask(fallback: &[Parameter]) -> Option<u32> {
+    let row = fallback_row(fallback, 1);
+    if row >= fallback.len() {
+        return None;
+    }
+    match &fallback[row].value {
+        Value::Addr(mask) => Some(*mask),
+        _ => None,
+    }
 }
 
 /// `retryCenter`: 4, 8, 16, 32 and then 64 seconds.
@@ -648,6 +703,8 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
             None => None,
             Some(list) => Some(without_lease_codes(list)),
         };
+        let fallback_broadcast = fallback_row(&config.fallback, 28) < config.fallback.len();
+        let fallback_mask = first_mask(&config.fallback);
         Some(Self {
             now: 0,
             next_at: None,
@@ -676,6 +733,9 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
             outputs: Queue::new(),
             config,
             prl_filtered,
+            fallback_broadcast,
+            fallback_mask,
+            index: dhcp::Index::new(),
             scratch: vec![0; dhcp::MAX_MESSAGE],
         })
     }
@@ -1383,30 +1443,29 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         }
     }
 
-    /// Option `code` of `message`, read into the scratch buffer: its
-    /// length, or `None` when it is absent.
-    fn read(&mut self, message: &Received<B>, code: u8) -> Option<usize> {
+    /// Where option `code` of `message` is, `message` being the one the
+    /// index was built from. A value split over several instances is
+    /// joined into the scratch buffer.
+    fn locate(&mut self, message: &Received<B>, code: u8) -> dhcp::Located {
         let bytes = message.payload.as_ref();
-        match dhcp::option(bytes, message.reading.overload, code, &mut self.scratch) {
-            dhcp::Value::Held(n) => Some(n),
-            dhcp::Value::Absent => None,
-            dhcp::Value::NoRoom => None,
-        }
+        let overload = message.reading.overload;
+        dhcp::locate(bytes, overload, &self.index, code, &mut self.scratch)
     }
 
-    /// An address option (`Message.addrOpt`).
-    fn addr_option(&mut self, message: &Received<B>, code: u8) -> Option<u32> {
-        match self.read(message, code) {
-            Some(4) => Some(values::be32(&self.scratch, 0)),
+    /// A four-octet option as a number (`Message.addrOpt`).
+    fn word(&mut self, message: &Received<B>, code: u8) -> Option<u32> {
+        match self.locate(message, code) {
+            dhcp::Located::At(at, 4) => Some(values::be32(message.payload.as_ref(), at)),
+            dhcp::Located::Held(4) => Some(values::be32(&self.scratch, 0)),
             _ => None,
         }
     }
 
     /// A duration option (`Message.durationOpt`).
     fn duration_option(&mut self, message: &Received<B>, code: u8) -> Option<Duration> {
-        match self.read(message, code) {
-            Some(4) => Some(duration_of(values::be32(&self.scratch, 0))),
-            _ => None,
+        match self.word(message, code) {
+            Some(w) => Some(duration_of(w)),
+            None => None,
         }
     }
 
@@ -1416,36 +1475,43 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         if !configuration_code(code) {
             return false;
         }
-        match self.read(message, code) {
-            Some(n) => values::valid(code, &self.scratch[..n]),
-            None => false,
+        match self.locate(message, code) {
+            dhcp::Located::At(at, n) => values::valid(code, &message.payload.as_ref()[at..at + n]),
+            dhcp::Located::Held(n) => values::valid(code, &self.scratch[..n]),
+            _ => false,
         }
     }
 
     /// The vendor class in effect (`m.vendorClass.orElse c.vendorClass`) is
     /// one the client recognizes.
     fn vendor_recognized(&mut self, message: &Received<B>) -> bool {
-        match self.read(message, 60) {
-            Some(n) => listed(&self.config.recognized_vendors, &self.scratch[..n]),
-            None => match &self.config.vendor_class {
+        match self.locate(message, 60) {
+            dhcp::Located::At(at, n) => listed(
+                &self.config.recognized_vendors,
+                &message.payload.as_ref()[at..at + n],
+            ),
+            dhcp::Located::Held(n) => listed(&self.config.recognized_vendors, &self.scratch[..n]),
+            _ => match &self.config.vendor_class {
                 Some(v) => listed(&self.config.recognized_vendors, v),
                 None => false,
             },
         }
     }
 
-    /// `replyMatches`: the transaction, and the client identifier when the
-    /// reply has one (RFC 6842 section 3), otherwise the hardware address.
-    fn matches(&mut self, message: &Received<B>) -> bool {
-        if message.reading.header.xid != self.xid {
-            return false;
-        }
-        match self.read(message, 61) {
-            Some(n) => match &self.config.client_id {
+    /// `replyMatches` after its transaction test: the client identifier
+    /// when the reply has one (RFC 6842 section 3), otherwise the hardware
+    /// address.
+    fn identified(&mut self, message: &Received<B>) -> bool {
+        match self.locate(message, 61) {
+            dhcp::Located::At(at, n) => match &self.config.client_id {
+                Some(id) => same(id, &message.payload.as_ref()[at..at + n]),
+                None => false,
+            },
+            dhcp::Located::Held(n) => match &self.config.client_id {
                 Some(id) => same(id, &self.scratch[..n]),
                 None => false,
             },
-            None => {
+            _ => {
                 let header = message.reading.header;
                 if header.htype != self.config.htype {
                     return false;
@@ -1491,7 +1557,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// The option values the client acts on.
     fn facts(&mut self, message: &Received<B>) -> Facts {
         Facts {
-            server_id: self.addr_option(message, 54),
+            server_id: self.word(message, 54),
             lease_time: self.duration_option(message, 51),
             renewal: self.duration_option(message, 58),
             rebinding: self.duration_option(message, 59),
@@ -1566,35 +1632,34 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// `configured` for a message with address `address`, or for no
     /// message (`informDefaults`).
     fn configure(&mut self, source: Option<&Received<B>>, address: u32) -> Configuration<B> {
-        let mut selected = CONFIGURATION;
+        let mut vendor = false;
         let mut covered = Codes::NONE;
         let mut broadcast = None;
         match source {
             Some(m) => {
-                if !self.vendor_recognized(m) {
-                    selected.remove(43);
-                }
+                vendor = self.vendor_recognized(m);
                 let mut i = 0;
                 while i < self.config.fallback.len() {
                     let code = self.config.fallback[i].code;
-                    if selected.has(code) {
+                    if (code != 43) | vendor {
                         if self.parameter(m, code) {
                             covered.add(code);
                         }
                     }
                     i += 1;
                 }
-                let has28 = self.parameter(m, 28) | self.fallback_has(28);
-                if !has28 {
-                    broadcast = match self.mask(m) {
-                        Some(mask) => Some(address | !mask),
-                        None => None,
-                    };
+                if !self.parameter(m, 28) {
+                    if !self.fallback_broadcast {
+                        broadcast = match self.mask(m) {
+                            Some(mask) => Some(address | !mask),
+                            None => None,
+                        };
+                    }
                 }
             }
             None => {
-                if !self.fallback_has(28) {
-                    broadcast = match self.fallback_mask() {
+                if !self.fallback_broadcast {
+                    broadcast = match self.fallback_mask {
                         Some(mask) => Some(address | !mask),
                         None => None,
                     };
@@ -1607,53 +1672,19 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
                 Some(m) => Some(m.clone()),
                 None => None,
             },
-            selected,
+            vendor,
             covered,
             broadcast,
         }
-    }
-
-    /// Whether a fallback parameter has code `code`.
-    fn fallback_has(&self, code: u8) -> bool {
-        self.fallback_row(code) < self.config.fallback.len()
-    }
-
-    /// The row of the first fallback parameter with code `code`, or the
-    /// count of fallback parameters when none has it.
-    fn fallback_row(&self, code: u8) -> usize {
-        let count = self.config.fallback.len();
-        let mut found = count;
-        let mut i = 0;
-        while i < count {
-            if self.config.fallback[i].code == code {
-                found = i;
-                i = count;
-            } else {
-                i += 1;
-            }
-        }
-        found
     }
 
     /// The subnet mask in effect: the message's option 1, else the first
     /// fallback parameter with code 1 when it is an address.
     fn mask(&mut self, message: &Received<B>) -> Option<u32> {
         if self.parameter(message, 1) {
-            return Some(values::be32(&self.scratch, 0));
+            return self.word(message, 1);
         }
-        self.fallback_mask()
-    }
-
-    /// The first fallback parameter with code 1, when it is an address.
-    fn fallback_mask(&self) -> Option<u32> {
-        let row = self.fallback_row(1);
-        if row >= self.config.fallback.len() {
-            return None;
-        }
-        match &self.config.fallback[row].value {
-            Value::Addr(mask) => Some(*mask),
-            _ => None,
-        }
+        self.fallback_mask
     }
 
     /// `informDefaults`.
@@ -1815,7 +1846,14 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
 
     /// `ClientInputStep`, in a state with room.
     fn input<E: Entropy>(&mut self, entropy: &E, message: Received<B>) {
-        if !self.matches(&message) {
+        // `replyMatches` begins with the transaction; only a message of
+        // this transaction is indexed and read.
+        if message.reading.header.xid != self.xid {
+            return;
+        }
+        self.index
+            .build(message.payload.as_ref(), message.reading.overload);
+        if !self.identified(&message) {
             return;
         }
         let kind = message.reading.kind;
@@ -1828,7 +1866,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
                 if message.reading.header.yiaddr == 0 {
                     return;
                 }
-                let server = match self.addr_option(&message, 54) {
+                let server = match self.word(&message, 54) {
                     Some(s) => s,
                     None => return,
                 };
@@ -1957,6 +1995,39 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         self.notice(Notice::StopAddress(address));
     }
 
+    /// One input (`ClientTransition`): the call the action names.
+    pub fn step<E: Entropy>(&mut self, entropy: &E, action: Action<B>) -> Observation<B> {
+        match action {
+            Action::Tick(elapsed) => {
+                if self.tick(entropy, elapsed) {
+                    Observation::Consumed
+                } else {
+                    Observation::Refused
+                }
+            }
+            Action::Receive(message) => match self.receive(entropy, message) {
+                None => Observation::Consumed,
+                Some(back) => Observation::Blocked(Some(back)),
+            },
+            Action::Probe(address, result) => match self.probe(entropy, address, result) {
+                Answer::Consumed => Observation::Consumed,
+                Answer::Busy => Observation::Blocked(None),
+                Answer::Refused => Observation::Refused,
+            },
+            Action::Command(command) => match self.command(entropy, command) {
+                Answer::Consumed => Observation::Consumed,
+                Answer::Busy => Observation::Busy,
+                Answer::Refused => Observation::Refused,
+            },
+            Action::Drain => Observation::Output(self.drain(entropy)),
+        }
+    }
+
+    // Every call ends by running the timers that are due until none is or
+    // the next waits for room, so between calls no timer step is enabled
+    // (`ClientPump` from the state is the state itself). A call therefore
+    // starts with the spec's leading `ClientPump` already done.
+
     /// `ClientAdvance` then `ClientPump`: `elapsed` milliseconds pass.
     /// Refused (`false`) only when the clock would pass [`LIMIT`].
     pub fn tick<E: Entropy>(&mut self, entropy: &E, elapsed: u64) -> bool {
@@ -1982,7 +2053,6 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         if !self.within() {
             return Some(message);
         }
-        self.pump(entropy);
         if !self.room() {
             return Some(message);
         }
@@ -1992,41 +2062,45 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     }
 
     /// The result of the address check of `address`
-    /// (`ClientOperation.clear`, `conflict`, `staleProbe`). `false` when
-    /// there is no room for its output (`fullProbe`), or past [`LIMIT`].
-    pub fn probe<E: Entropy>(&mut self, entropy: &E, address: u32, result: ProbeResult) -> bool {
+    /// (`ClientOperation.clear`, `conflict`, `staleProbe`). Busy when there
+    /// is no room for its output (`fullProbe`); refused past [`LIMIT`].
+    pub fn probe<E: Entropy>(&mut self, entropy: &E, address: u32, result: ProbeResult) -> Answer {
         if !self.within() {
-            return false;
+            return Answer::Refused;
         }
-        self.pump(entropy);
         let checking = match &self.candidate {
             Some(l) => l.configuration.address == address,
             None => false,
         };
-        if checking {
-            if !self.output_room() {
-                return false;
-            }
-            match result {
-                ProbeResult::Clear => self.bind(),
-                ProbeResult::InUse => self.decline(entropy),
-            }
+        if !checking {
+            return Answer::Consumed;
+        }
+        if !self.output_room() {
+            return Answer::Busy;
+        }
+        match result {
+            ProbeResult::Clear => self.bind(),
+            ProbeResult::InUse => self.decline(entropy),
         }
         self.pump(entropy);
-        true
+        Answer::Consumed
     }
 
-    /// An upper-layer command.
+    /// An upper-layer command. Busy when there is no room for its output;
+    /// refused when the spec has no transition for it, or past [`LIMIT`].
     pub fn command<E: Entropy>(&mut self, entropy: &E, command: Command<B>) -> Answer {
         if !self.within() {
             return Answer::Refused;
         }
-        self.pump(entropy);
         if !self.output_room() {
             return Answer::Busy;
         }
         let answer = self.apply(entropy, command);
-        self.pump(entropy);
+        match answer {
+            Answer::Consumed => self.pump(entropy),
+            Answer::Busy => {}
+            Answer::Refused => {}
+        }
         answer
     }
 

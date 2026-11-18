@@ -194,14 +194,14 @@ theorem emit_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
       Related msg c s' (DhcpEngineSpec.emitClient c a ks) := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   have hlen : xs.length < OUT.val := by
-    simpa [view, h.config.outputCapacity] using hroom
+    simpa [view, h.fixed.config.outputCapacity] using hroom
   obtain ⟨snd, hm, hsv⟩ := message_spec (inst := inst) (cl := cl) (msg := msg) (xs := xs)
-    h.config h.filtered hk
+    h.fixed.config h.fixed.filtered hk
   cases k <;> cases ks <;> simp only [KindRel] at hk
   case Discover.discover =>
     obtain ⟨q, hpush, hq'⟩ := push_spec (inst := inst) (cl := cl)
       { s with discover_sent := true } xs hq hlen (Output.Send snd)
-    refine ⟨{ s with discover_sent := true, outputs := q }, ?_, h.config, h.filtered, h.scratch, h.rows, _, hq', ?_⟩
+    refine ⟨{ s with discover_sent := true, outputs := q }, ?_, h.fixed, h.rows, _, hq', ?_⟩
     · simp only [Client.emit, hm, bind_ok]
       exact hpush
     · simp only [view, output, hsv, DhcpEngineSpec.emitClient, List.map_append, List.map_cons,
@@ -209,7 +209,7 @@ theorem emit_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
       simp
   all_goals
     obtain ⟨q, hpush, hq'⟩ := push_spec (inst := inst) (cl := cl) s xs hq hlen (Output.Send snd)
-    refine ⟨{ s with outputs := q }, ?_, h.config, h.filtered, h.scratch, h.rows, _, hq', ?_⟩
+    refine ⟨{ s with outputs := q }, ?_, h.fixed, h.rows, _, hq', ?_⟩
     · simp only [Client.emit, hm, bind_ok]
       exact hpush
     · simp only [view, output, hsv, DhcpEngineSpec.emitClient, List.map_append, List.map_cons,
@@ -226,22 +226,22 @@ theorem new_transaction_spec (he : EntropyRel einst e r) {s : Client B OFFERS OU
   obtain ⟨-, hidx, -⟩ := within_view hw
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.entropy_index) (y := 1#u64)
     (by unfold limit at hidx; scalar_tac))
-  have hpol := h.config.transactionIdentifiers
+  have hpol := h.fixed.config.transactionIdentifiers
   obtain ⟨x, hx, hxv⟩ := he.word s.entropy_index
   unfold Client.new_transaction Client.transaction_sequence
   cases hp : s.config.transaction_identifiers
   case Sequential =>
     cases hl : s.last_xid with
     | none =>
-      refine ⟨{ s with xid := x, last_xid := some x, entropy_index := i, tries := 1#u64, request_at := s.now }, by simp [hx, hi], ⟨h.config, h.filtered, h.scratch, h.rows,
+      refine ⟨{ s with xid := x, last_xid := some x, entropy_index := i, tries := 1#u64, request_at := s.now }, by simp [hx, hi], ⟨h.fixed, h.rows,
         xs, hq, ?_⟩, rfl⟩
       simp [view, DhcpEngineSpec.newTransaction, hpol, hp, policy, hl, hxv, hiv, offers]
     | some p =>
-      refine ⟨{ s with xid := core.num.U32.wrapping_add p 1#u32, last_xid := some (core.num.U32.wrapping_add p 1#u32), entropy_index := i, tries := 1#u64, request_at := s.now }, by simp [hi, lift], ⟨h.config, h.filtered, h.scratch, h.rows,
+      refine ⟨{ s with xid := core.num.U32.wrapping_add p 1#u32, last_xid := some (core.num.U32.wrapping_add p 1#u32), entropy_index := i, tries := 1#u64, request_at := s.now }, by simp [hi, lift], ⟨h.fixed, h.rows,
         xs, hq, ?_⟩, rfl⟩
       simp [view, DhcpEngineSpec.newTransaction, hpol, hp, policy, hl, hiv, w32_succ, offers]
   all_goals
-    refine ⟨{ s with xid := x, last_xid := some x, entropy_index := i, tries := 1#u64, request_at := s.now }, by simp [hx, hi], ⟨h.config, h.filtered, h.scratch, h.rows,
+    refine ⟨{ s with xid := x, last_xid := some x, entropy_index := i, tries := 1#u64, request_at := s.now }, by simp [hx, hi], ⟨h.fixed, h.rows,
       xs, hq, ?_⟩, rfl⟩
     simp [view, DhcpEngineSpec.newTransaction, hpol, hp, policy, hxv, hiv, offers]
 
@@ -302,7 +302,7 @@ theorem schedule_retry_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT
   obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (U64.add_spec (x := s.entropy_index) (y := 1#u64)
     (by scalar_tac))
   refine ⟨{ s with next_at := some i3, entropy_index := i4 }, ?_,
-    ⟨h.config, h.filtered, h.scratch, h.rows, xs, hq, ?_⟩, rfl⟩
+    ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl⟩
   · unfold Client.schedule_retry
     simp only [hat, hj, hcen, hi1, hi2, hi3, hi4, bind_ok]
   · have hn : i3.val = s.now.val + (DhcpEngineSpec.retryCenter (s.tries.val - 1) - 1000 +
@@ -313,7 +313,7 @@ theorem schedule_retry_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT
     have hidx' : i4.val = s.entropy_index.val + 1 := by rw [hi4v]; rfl
     show _ = ({ view msg s xs with nextAt := some i3.val, entropyIndex := i4.val } :
       DhcpEngineSpec.ClientState)
-    simp only [DhcpEngineSpec.scheduleRetry, h.config.retry, DhcpEngineSpec.recommendedBackoff_eq,
+    simp only [DhcpEngineSpec.scheduleRetry, h.fixed.config.retry, DhcpEngineSpec.recommendedBackoff_eq,
       hn, hidx']
     rfl
 
@@ -330,7 +330,7 @@ theorem schedule_renewal_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.Clie
   unfold Client.schedule_renewal
   cases target with
   | none =>
-    refine ⟨_, rfl, ⟨h.config, h.filtered, h.scratch, h.rows, xs, hq, ?_⟩, rfl⟩
+    refine ⟨_, rfl, ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl⟩
     simp [view, DhcpEngineSpec.scheduleRenewal, offers]
   | some t =>
     obtain ⟨hf, hh, hhv⟩ : ∃ half, (if t >= s.now then (do let i ← t - s.now; i / 2#u64)
@@ -351,7 +351,7 @@ theorem schedule_renewal_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.Clie
       · have : ¬ hf >= 60000#u64 := fun e => hge ((UScalar.le_equiv _ _).mp e)
         exact ⟨60000#u64, by simp [this], by simp; omega⟩
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.now) (y := w) (by scalar_tac))
-    refine ⟨{ s with next_at := some i }, by simp only [hh, hw', hi, bind_ok], ⟨h.config, h.filtered, h.scratch, h.rows,
+    refine ⟨{ s with next_at := some i }, by simp only [hh, hw', hi, bind_ok], ⟨h.fixed, h.rows,
       xs, hq, ?_⟩, rfl⟩
     simp [view, DhcpEngineSpec.scheduleRenewal, offers, hiv, hwv, hhv]
 

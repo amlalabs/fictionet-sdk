@@ -113,27 +113,4 @@ def Codes.add (self : Codes) (code : Std.U8) : Result Codes := do
   let a ← Array.update self word i5
   ok a
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Codes}::remove]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def Codes.remove (self : Codes) (code : Std.U8) : Result Codes := do
-  let i ← code / 64#u8
-  let word ← lift (UScalar.cast .Usize i)
-  let i1 ← code % 64#u8
-  let i2 ← lift (UScalar.cast .U32 i1)
-  let i3 ← 1#u64 <<< i2
-  let i4 ← lift (~~~ i3)
-  let i5 ← Array.index_usize self word
-  let i6 ← lift (i5 &&& i4)
-  let a ← Array.update self word i6
-  ok a
-
-/-- [fictionet_engine_dhcp::CONFIGURATION]
-    Source: 'engines/dhcp/src/lib.rs' -/
-@[global_simps, irreducible]
-def CONFIGURATION : Codes :=
-  Array.make 4#usize [
-    13836183955189006334#u64, 18446744073709551615#u64,
-    18446744073709551615#u64, 9223372036854775807#u64
-    ]
-
 end fictionet_engine_dhcp

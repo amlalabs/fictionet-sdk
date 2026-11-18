@@ -114,6 +114,137 @@ theorem without_lease_codes_spec (prl : Slice U8) :
     (by simp) (by simp)
   exact ⟨v, hv, by simpa using hvv⟩
 
+/-! ## The fallback parameters -/
+
+/-- The row of the first fallback parameter with code `code`, as a list
+position: the count when none has it. -/
+def rowOf (l : List Parameter) (code : U8) : Nat := l.findIdx fun q => q.code == code
+
+/-- The loop of `fallback_row` from row `i`, nothing found yet, finds the
+first row from `i` on with the code. -/
+theorem fallback_row_loop_spec (fb : Slice Parameter) (code : U8) :
+    ∀ (k : Nat) (i : Usize), fb.val.length - i.val ≤ k → i.val ≤ fb.val.length →
+      ∃ r, fallback_row_loop fb code (Slice.len fb) (Slice.len fb) i = ok r ∧
+        r.val = i.val + (fb.val.drop i.val).findIdx (fun q => q.code == code) := by
+  have hlen : (Slice.len fb).val = fb.val.length := by simp
+  intro k
+  induction k with
+  | zero =>
+    intro i hk hle
+    have hge : ¬ i < Slice.len fb := by rw [UScalar.lt_equiv, hlen]; omega
+    refine ⟨Slice.len fb, by rw [fallback_row_loop]; simp only [hge, ↓reduceIte], ?_⟩
+    have : fb.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
+    rw [this, hlen]; simp; omega
+  | succ k ih =>
+    intro i hk hle
+    have hp := fb.property
+    by_cases hi : i.val < fb.val.length
+    · have hlt : i < Slice.len fb := by rw [UScalar.lt_equiv, hlen]; exact hi
+      obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec fb i hi)
+      have hdrop : fb.val.drop i.val = x :: fb.val.drop (i.val + 1) := by
+        rw [List.drop_eq_getElem_cons hi, ← hxv]
+      by_cases hc : x.code = code
+      · refine ⟨i, ?_, ?_⟩
+        · rw [fallback_row_loop]
+          simp only [hlt, ↓reduceIte, hx, bind_ok, hc]
+          rw [fallback_row_loop]
+          simp
+        · rw [hdrop, List.findIdx_cons]; simp [hc]
+      · obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+          (by scalar_tac))
+        have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
+        obtain ⟨r, hr, hrv⟩ := ih i2 (by omega) (by omega)
+        refine ⟨r, ?_, ?_⟩
+        · rw [fallback_row_loop]
+          simp only [hlt, ↓reduceIte, hx, bind_ok, hc, hi2]
+          exact hr
+        · rw [hrv, hdrop, List.findIdx_cons, hi2']; simp [hc]; omega
+    · have hge : ¬ i < Slice.len fb := by rw [UScalar.lt_equiv, hlen]; omega
+      refine ⟨Slice.len fb, by rw [fallback_row_loop]; simp only [hge, ↓reduceIte], ?_⟩
+      have : fb.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
+      rw [this, hlen]; simp; omega
+
+theorem fallback_row_spec (fb : Slice Parameter) (code : U8) :
+    ∃ r, fallback_row fb code = ok r ∧ r.val = rowOf fb.val code := by
+  obtain ⟨r, hr, hrv⟩ := fallback_row_loop_spec fb code fb.val.length 0#usize (by simp) (by simp)
+  exact ⟨r, by unfold fallback_row; exact hr, by simpa [rowOf] using hrv⟩
+
+/-- The spec's test of a code on a fallback parameter is the Rust's. -/
+theorem code_w8 (q : Parameter) (n : UInt8) :
+    ((parameter q).code == n) = (q.code == DhcpRead.toW n) := by
+  rw [Bool.eq_iff_iff]
+  simp only [beq_iff_eq, parameter]
+  exact w8_lit q.code n
+
+/-- A row before the count is the first with the code; at the count, no
+row has it. -/
+theorem find_rowOf (l : List Parameter) (code : U8) :
+    (rowOf l code < l.length → ∃ h : rowOf l code < l.length,
+        l.find? (fun q => q.code == code) = some (l[rowOf l code]'h)) ∧
+      (l.length ≤ rowOf l code → l.find? (fun q => q.code == code) = none) := by
+  induction l with
+  | nil => simp [rowOf]
+  | cons x xs ih =>
+    unfold rowOf at ih ⊢
+    rw [List.findIdx_cons]
+    by_cases hc : (x.code == code) = true
+    · simp [hc]
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte, List.length_cons, List.find?_cons]
+      obtain ⟨ih1, ih2⟩ := ih
+      refine ⟨fun h => ?_, fun h => ih2 (by omega)⟩
+      obtain ⟨h', e⟩ := ih1 (by omega)
+      exact ⟨by omega, by simpa using e⟩
+
+/-- `fallback_broadcast`: a fallback parameter is a broadcast address. -/
+theorem broadcast_fallback (l : List Parameter) :
+    decide (rowOf l 28#u8 < l.length) = (l.map parameter).any (fun p => p.code == 28) := by
+  rw [List.any_map]
+  have hf : ((fun p : DhcpEngineSpec.Parameter => p.code == 28) ∘ parameter) =
+      fun q => q.code == 28#u8 := by
+    funext q; exact code_w8 q 28
+  rw [hf]
+  rcases Nat.lt_or_ge (rowOf l 28#u8) l.length with h | h
+  · obtain ⟨h', e⟩ := (find_rowOf l 28#u8).1 h
+    simp only [h, decide_true]
+    exact (List.any_eq_true.mpr ⟨_, List.mem_of_find?_eq_some e, List.find?_some e⟩).symm
+  · have e := (find_rowOf l 28#u8).2 h
+    simp only [show ¬ rowOf l 28#u8 < l.length by omega, decide_false]
+    rw [List.find?_eq_none] at e
+    cases ha : l.any (fun q => q.code == 28#u8) with
+    | false => rfl
+    | true =>
+      obtain ⟨x, hx, hp⟩ := List.any_eq_true.mp ha
+      exact absurd hp (e x hx)
+
+/-- `first_mask` is the subnet mask among the fallback parameters. -/
+theorem first_mask_spec (fb : Slice Parameter) :
+    ∃ m, first_mask fb = ok m ∧ m.map w32 = fallbackMask (fb.val.map parameter) := by
+  obtain ⟨r, hr, hrv⟩ := fallback_row_spec fb 1#u8
+  have hlen : (Slice.len fb).val = fb.val.length := by simp
+  have hf : ((fun p : DhcpEngineSpec.Parameter => p.code == 1) ∘ parameter) =
+      fun q => q.code == 1#u8 := by
+    funext q; exact code_w8 q 1
+  unfold first_mask fallbackMask
+  simp only [hr, bind_ok]
+  rw [List.find?_map, hf]
+  by_cases hge : r ≥ Slice.len fb
+  · simp only [hge, ↓reduceIte]
+    have hge' : fb.val.length ≤ rowOf fb.val 1#u8 := by
+      rw [← hrv, ← hlen]; exact (UScalar.le_equiv _ _).mp hge
+    rw [(find_rowOf fb.val 1#u8).2 hge']
+    exact ⟨none, rfl, rfl⟩
+  · simp only [hge, ↓reduceIte]
+    have hlt : r.val < fb.val.length := by
+      have := (UScalar.le_equiv _ _).not.mp hge; rw [hlen] at this; omega
+    obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec fb r hlt)
+    simp only [hx, bind_ok]
+    obtain ⟨h', e⟩ := (find_rowOf fb.val 1#u8).1 (by rw [← hrv]; exact hlt)
+    rw [e]
+    have hxr : fb.val[rowOf fb.val 1#u8]'h' = x := by
+      rw [hxv]; simp [← hrv]
+    rw [hxr]
+    cases hv : x.value <;> simp [parameter, value, hv]
+
 /-- A sound configuration within the clock bound passes the constructor's
 check. -/
 theorem sound_true {OFFERS OUT : Usize} {cfg : ClientConfig}
@@ -236,11 +367,13 @@ theorem sound_returns (cfg : ClientConfig) (OUT : Usize) : ∃ b, sound cfg OUT 
   repeat' (first | exact ⟨_, rfl⟩ | split)
 
 /-- The client `new` builds from its configuration (with the request list
-`pr` it hands back), offer rows, queue, scratch buffer and derived request
-list. -/
+`pr` it hands back), offer rows, queue, scratch buffer, derived request
+list, what it found in the fallback parameters (`fb`, `fm`) and the empty
+option index `ix`. -/
 def initial {B : Type} {OFFERS OUT : Usize} (cfg : ClientConfig)
     (pr fl : Option (alloc.vec.Vec U8)) (a : Array (Option (Offer B)) OFFERS)
-    (q : fictionet_core.queue.Queue (Output B) OUT) (v : alloc.vec.Vec U8) :
+    (q : fictionet_core.queue.Queue (Output B) OUT) (v : alloc.vec.Vec U8)
+    (fb : Bool) (fm : Option U32) (ix : fictionet_proto_dhcp.dhcp.Index) :
     Client B OFFERS OUT :=
   { now := 0#u64, next_at := none, choose_at := none, phase := .Stopped, xid := 0#u32,
     last_xid := none, entropy_index := 0#u64, tries := 0#u64, started_at := 0#u64,
@@ -248,7 +381,8 @@ def initial {B : Type} {OFFERS OUT : Usize} (cfg : ClientConfig)
     known_tried := false, discover_sent := false, reboot_rejected := false,
     inform_address := none, previous_address := none, offer_count := 0#usize, lease := none,
     candidate := none, chosen := none, remembered := none, releasing := none, offers := a,
-    outputs := q, config := { cfg with prl := pr }, prl_filtered := fl, scratch := v }
+    outputs := q, config := { cfg with prl := pr }, prl_filtered := fl,
+    fallback_broadcast := fb, fallback_mask := fm, index := ix, scratch := v }
 
 theorem initial_related {B : Type} {OFFERS OUT : Usize}
     (msg : Received B → DhcpEngineSpec.Message) {cfg : ClientConfig}
@@ -257,10 +391,16 @@ theorem initial_related {B : Type} {OFFERS OUT : Usize}
     (hfl : fl.map octs = c.prl.map withoutLeaseCodes)
     {a : Array (Option (Offer B)) OFFERS} (ha : ∀ j (hj : j < a.val.length), a.val[j] = none)
     {q : fictionet_core.queue.Queue (Output B) OUT} (hq : QueueProofs.Holds q [])
-    {v : alloc.vec.Vec U8} (hv : v.val.length = 65507) :
-    Related msg c (initial cfg pr fl a q v) {} := by
+    {v : alloc.vec.Vec U8} (hv : v.val.length = 65507)
+    {fb : Bool} (hfb : fb = decide (rowOf cfg.fallback.val 28#u8 < cfg.fallback.val.length))
+    {fm : Option U32} (hfm : fm.map w32 = fallbackMask (cfg.fallback.val.map parameter))
+    (ix : fictionet_proto_dhcp.dhcp.Index) :
+    Related msg c (initial cfg pr fl a q v fb fm ix) {} := by
   subst hpr
-  refine ⟨hc, hfl, hv, ?_, [], hq, ?_⟩
+  have hf := hc.fallback
+  refine ⟨⟨hc, hfl, hv, ?_, ?_⟩, ?_, [], hq, ?_⟩
+  · simp only [initial]; rw [hfb, hf]; exact broadcast_fallback _
+  · simp only [initial]; rw [hfm, hf]
   · refine ⟨by simp [initial], fun i hi => ⟨fun h => by simp [initial] at h, fun _ => ?_⟩⟩
     exact ha i (by simpa [a.property] using hi)
   · simp [view, offers, initial, broadcast_val, w32, w16, phase]
@@ -305,18 +445,30 @@ theorem new_starts {B : Type} (OFFERS OUT : Usize) (inst : core.convert.AsRef B 
         fictionet_proto_dhcp.dhcp.MAX_MESSAGE (by rfl))
       have hmax : v.val.length = 65507 := by
         rw [hvv.1, List.length_replicate, DhcpDecode.max_val]
+      obtain ⟨r, hr, hrv⟩ := fallback_row_spec (alloc.vec.Vec.deref cfg.fallback) 28#u8
+      obtain ⟨m, hm, hmv⟩ := first_mask_spec (alloc.vec.Vec.deref cfg.fallback)
+      have hfb : decide (r < alloc.vec.Vec.len cfg.fallback) =
+          decide (rowOf cfg.fallback.val 28#u8 < cfg.fallback.val.length) := by
+        rw [decide_eq_decide, UScalar.lt_equiv]
+        simp only [alloc.vec.Vec.len_val, hrv, alloc.vec.Vec.deref]
+        simp only [Slice.from_val, alloc.vec.Vec.length]
       cases hp : cfg.prl with
       | none =>
-        refine ⟨some (initial cfg none none a q v), ?_, ?_⟩
-        · simp only [hb, ↓reduceIte, bind_ok, ha, hq, hv]
+        refine ⟨some (initial cfg none none a q v (decide (r < alloc.vec.Vec.len cfg.fallback))
+          m (fictionet_proto_dhcp.dhcp.Index.mk (Array.repeat 256#usize 0#u8)
+            (Array.repeat 256#usize 0#u16) (Array.repeat 256#usize 0#u8))), ?_, ?_⟩
+        · simp only [hb, ↓reduceIte, bind_ok, ha, hq, hv, hr, hm, fictionet_proto_dhcp.dhcp.Index.new]
           rfl
-        · exact initial_related msg hc hp.symm (by rw [hc.prl, hp]; rfl) hnone hqh hmax
+        · exact initial_related msg hc hp.symm (by rw [hc.prl, hp]; rfl) hnone hqh hmax hfb (by simpa [alloc.vec.Vec.deref] using hmv) _
       | some list =>
         obtain ⟨w, hw, hwv⟩ := without_lease_codes_spec (alloc.vec.Vec.deref list)
-        refine ⟨some (initial cfg (some list) (some w) a q v), ?_, ?_⟩
-        · simp only [hb, ↓reduceIte, bind_ok, hw, ha, hq, hv]
+        refine ⟨some (initial cfg (some list) (some w) a q v
+          (decide (r < alloc.vec.Vec.len cfg.fallback))
+          m (fictionet_proto_dhcp.dhcp.Index.mk (Array.repeat 256#usize 0#u8)
+            (Array.repeat 256#usize 0#u16) (Array.repeat 256#usize 0#u8))), ?_, ?_⟩
+        · simp only [hb, ↓reduceIte, bind_ok, hw, ha, hq, hv, hr, hm, fictionet_proto_dhcp.dhcp.Index.new]
           rfl
-        · refine initial_related msg hc hp.symm ?_ hnone hqh hmax
+        · refine initial_related msg hc hp.symm ?_ hnone hqh hmax hfb (by simpa [alloc.vec.Vec.deref] using hmv) _
           rw [hc.prl, hp]
           simp only [Option.map_some, octs, Option.some.injEq]
           rw [hwv]

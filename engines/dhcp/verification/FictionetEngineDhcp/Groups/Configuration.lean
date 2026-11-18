@@ -26,7 +26,7 @@ namespace fictionet_engine_dhcp
 structure Configuration (B : Type _) where
   address : Std.U32
   source : Option (Received B)
-  selected : Codes
+  vendor : Bool
   covered : Codes
   broadcast : Option Std.U32
 

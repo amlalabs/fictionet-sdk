@@ -143,21 +143,22 @@ def Client.command
   let b ← Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst self
   if b
   then
-    let self1 ←
-      Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy
     let b1 ←
-      Client.output_room coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
+      Client.output_room coreconvertAsRefBSliceU8Inst corecloneCloneInst self
     if b1
     then
-      let (answer, self2) ←
+      let (answer, self1) ←
         Client.apply coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self1 entropy command
-      let self3 ←
-        Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-          self2 entropy
-      ok (answer, self3)
-    else ok (Answer.Busy, self1)
+          EntropyInst self entropy command
+      match answer with
+      | Answer.Consumed =>
+        let self2 ←
+          Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst
+            EntropyInst self1 entropy
+        ok (Answer.Consumed, self2)
+      | Answer.Busy => ok (Answer.Busy, self1)
+      | Answer.Refused => ok (Answer.Refused, self1)
+    else ok (Answer.Busy, self)
   else ok (Answer.Refused, self)
 
 end fictionet_engine_dhcp

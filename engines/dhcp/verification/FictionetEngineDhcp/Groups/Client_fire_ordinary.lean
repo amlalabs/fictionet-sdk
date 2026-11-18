@@ -12,7 +12,7 @@ public import FictionetEngineDhcp.Groups.Client_choose
 public import FictionetEngineDhcp.Groups.Client_first_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_begin_renewal
 public import FictionetEngineDhcp.Groups.Client_retry_send
-public import FictionetEngineDhcp.Groups.Client_configure_loop
+public import FictionetEngineDhcp.Groups.Client_locate
 public import FictionetEngineDhcp.Groups.Client_retry_or_give_up
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

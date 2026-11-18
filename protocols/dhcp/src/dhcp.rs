@@ -785,6 +785,129 @@ pub fn option(bytes: &[u8], overload: Overload, code: u8, out: &mut [u8]) -> Val
     Value::Held(sname.len)
 }
 
+/// Where every option's value is in one payload, from one pass over its
+/// option areas (RFC 2131 §4.1, RFC 3396 §5): for each code, its instances
+/// counted up to two, and the position and length of the first. A value of
+/// one instance is read where it is; only a value split over several
+/// instances (RFC 3396 §7) is gathered, by `option`.
+#[derive(Clone, Debug)]
+pub struct Index {
+    count: [u8; 256],
+    at: [u16; 256],
+    len: [u8; 256],
+}
+
+impl Default for Index {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Index {
+    /// An index of no instances.
+    pub const fn new() -> Self {
+        Self {
+            count: [0; 256],
+            at: [0; 256],
+            len: [0; 256],
+        }
+    }
+
+    /// One more instance of `code`, its value the `len` octets from `at`.
+    /// `at` is below 65536 and `len` below 256.
+    fn note(&mut self, code: u8, at: usize, len: usize) {
+        let i = code as usize;
+        if self.count[i] == 0 {
+            self.count[i] = 1;
+            self.at[i] = at as u16;
+            self.len[i] = len as u8;
+        } else {
+            self.count[i] = 2;
+        }
+    }
+
+    /// The instances of the area `bytes[start..end]`, in the order they
+    /// come. `end` is at most `bytes.len()`.
+    fn area(&mut self, bytes: &[u8], start: usize, end: usize) {
+        let mut at = start;
+        let mut going = true;
+        while going {
+            match next(bytes, at, end) {
+                Next::Stop => going = false,
+                Next::Pad => at += 1,
+                Next::Instance {
+                    code,
+                    at: value,
+                    len,
+                } => {
+                    self.note(code, value, len);
+                    at = value + len;
+                }
+            }
+        }
+    }
+
+    /// Indexes a payload `decode` read with `overload`: the options field,
+    /// then 'file', then 'sname' when they hold options. A payload `decode`
+    /// rejects for its size indexes as no instances.
+    pub fn build(&mut self, bytes: &[u8], overload: Overload) {
+        self.count = [0; 256];
+        if bytes.len() < MIN_MESSAGE {
+            return;
+        }
+        if bytes.len() > MAX_MESSAGE {
+            return;
+        }
+        self.area(bytes, MIN_MESSAGE, bytes.len());
+        if overload.file() {
+            self.area(bytes, FILE_AT, OPTIONS_AT);
+        }
+        if overload.sname() {
+            self.area(bytes, SNAME_AT, FILE_AT);
+        }
+    }
+}
+
+/// Where `locate` finds a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Located {
+    /// No instance of the option is in the message.
+    Absent,
+    /// One instance: the value is the payload's octets from the first
+    /// position, the second many.
+    At(usize, usize),
+    /// Several instances: the value, joined, is this many octets at the
+    /// front of the output.
+    Held(usize),
+    /// Several instances, and the output is shorter than their value.
+    NoRoom,
+}
+
+/// The value of option `code` in a payload that `index` indexes and
+/// `decode` read with `overload` (RFC 3396 §7): in place when one instance
+/// holds it, else gathered to the front of `out` by `option`.
+pub fn locate(
+    bytes: &[u8],
+    overload: Overload,
+    index: &Index,
+    code: u8,
+    out: &mut [u8],
+) -> Located {
+    let i = code as usize;
+    let count = index.count[i];
+    if count == 0 {
+        return Located::Absent;
+    }
+    if count == 1 {
+        return Located::At(index.at[i] as usize, index.len[i] as usize);
+    }
+    match option(bytes, overload, code, out) {
+        Value::Held(n) => Located::Held(n),
+        Value::Absent => Located::Absent,
+        Value::NoRoom => Located::NoRoom,
+    }
+}
+
 /// Every octet but NUL: the text of 'sname' and 'file' ends at the first
 /// NUL (RFC 2131 Table 1, "null terminated string").
 struct Text;
@@ -1004,6 +1127,39 @@ mod tests {
         assert_eq!(first[..n], second[..m]);
         assert_eq!(option(&split, b.overload, 0, &mut second), Value::Absent);
         assert_eq!(option(&split, b.overload, 255, &mut second), Value::Absent);
+    }
+
+    #[test]
+    fn located_values_are_the_gathered_values() {
+        // Every code of a payload with whole values and one with a value
+        // split over the three areas: `locate` finds what `option` gathers.
+        let whole = fixture(&[53, 1, 5, 224, 5, 1, 2, 3, 4, 5, 0, 54, 4, 10, 0, 0, 1, 255]);
+        let mut split = fixture(&[53, 1, 5, 52, 1, 3, 224, 2, 1, 2, 51, 0, 255]);
+        split[FILE_AT..FILE_AT + 5].copy_from_slice(&[224, 2, 3, 4, 255]);
+        split[SNAME_AT..SNAME_AT + 5].copy_from_slice(&[0, 224, 1, 5, 255]);
+        for wire in [whole, split] {
+            let Ok(reading) = decode(&wire) else {
+                panic!("a payload has no reading")
+            };
+            let mut index = Index::new();
+            index.build(&wire, reading.overload);
+            let mut gathered = vec![0; wire.len()];
+            let mut out = vec![0; wire.len()];
+            for code in 0..=255u8 {
+                let expected = match option(&wire, reading.overload, code, &mut gathered) {
+                    Value::Held(n) => Some(gathered[..n].to_vec()),
+                    Value::Absent => None,
+                    Value::NoRoom => panic!("the output is as long as the payload"),
+                };
+                let found = match locate(&wire, reading.overload, &index, code, &mut out) {
+                    Located::At(at, n) => Some(wire[at..at + n].to_vec()),
+                    Located::Held(n) => Some(out[..n].to_vec()),
+                    Located::Absent => None,
+                    Located::NoRoom => panic!("the output is as long as the payload"),
+                };
+                assert_eq!(found, expected, "option {code}");
+            }
+        }
     }
 
     #[test]

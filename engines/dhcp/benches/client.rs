@@ -138,7 +138,7 @@ fn exchange(c: &mut C, e: &Fixed, offer: &Received<Buf>, ack: &Received<Buf>) {
     drain(c, e);
     assert!(c.receive(e, ack.clone()).is_none());
     drain(c, e);
-    assert!(c.probe(e, ADDRESS, ProbeResult::Clear));
+    assert_eq!(c.probe(e, ADDRESS, ProbeResult::Clear), Answer::Consumed);
     drain(c, e);
 }
 

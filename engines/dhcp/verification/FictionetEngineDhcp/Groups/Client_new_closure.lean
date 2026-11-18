@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_new_closure
+public import FictionetProtoDhcp.Groups.dhcp_Index
 public import FictionetProtoDhcp.Groups.dhcp_MAX_MESSAGE
 public import FictionetEngineDhcp.Groups.BROADCAST
 public import FictionetEngineDhcp.Groups.Offer
@@ -10,6 +11,7 @@ public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.ClientConfig
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.without_lease_codes_loop
+public import FictionetEngineDhcp.Groups.fallback_row_loop
 public import FictionetEngineDhcp.Groups.sound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -112,11 +114,17 @@ def Client.new
           let s := alloc.vec.Vec.deref list
           let v ← without_lease_codes s
           ok (config.prl, some v)
+      let s := alloc.vec.Vec.deref config.fallback
+      let i ← fallback_row s 28#u8
+      let i1 := alloc.vec.Vec.len config.fallback
+      let s1 := alloc.vec.Vec.deref config.fallback
+      let fallback_mask ← first_mask s1
       let a ←
         core.array.from_fn OFFERS
           (Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer
           OFFERS OUT coreconvertAsRefBSliceU8Inst corecloneCloneInst) ()
       let q ← fictionet_core.queue.Queue.new (Output B) OUT
+      let i2 ← fictionet_proto_dhcp.dhcp.Index.new
       let v ←
         alloc.vec.from_elem core.clone.CloneU8 0#u8
           fictionet_proto_dhcp.dhcp.MAX_MESSAGE
@@ -149,6 +157,9 @@ def Client.new
           outputs := q,
           config := { config with prl := o },
           prl_filtered,
+          fallback_broadcast := (i < i1),
+          fallback_mask,
+          index := i2,
           scratch := v
         })
     else ok none
