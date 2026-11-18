@@ -5,7 +5,7 @@ pub(super) struct Writer {
 }
 
 impl Writer {
-    pub(super) fn push(&mut self, out: &mut [u8], c: u8) -> Result<(), Error> {
+    pub(super) const fn push(&mut self, out: &mut [u8], c: u8) -> Result<(), Error> {
         if self.at >= out.len() {
             return Err(Error::Capacity);
         }
@@ -14,7 +14,7 @@ impl Writer {
         Ok(())
     }
 
-    pub(super) fn copy(&mut self, out: &mut [u8], bytes: &[u8]) -> Result<(), Error> {
+    pub(super) const fn copy(&mut self, out: &mut [u8], bytes: &[u8]) -> Result<(), Error> {
         if bytes.len() > out.len() - self.at {
             return Err(Error::Capacity);
         }
@@ -66,7 +66,7 @@ impl Reader {
     }
 }
 
-fn string_byte(input: &[u8], at: &mut usize) -> Result<u8, Error> {
+const fn string_byte(input: &[u8], at: &mut usize) -> Result<u8, Error> {
     let c = super::byte(input, *at);
     if !printable(c) {
         return Err(Error::Syntax);
@@ -86,7 +86,7 @@ fn string_byte(input: &[u8], at: &mut usize) -> Result<u8, Error> {
     Ok(escaped)
 }
 
-fn hex_value(c: u8) -> Result<u8, Error> {
+const fn hex_value(c: u8) -> Result<u8, Error> {
     if super::digit(c) {
         return Ok(c - b'0');
     }
@@ -124,7 +124,7 @@ struct Utf8 {
 }
 
 impl Utf8 {
-    fn new() -> Self {
+    const fn new() -> Self {
         Self {
             remaining: 0,
             first: 0x80,
@@ -132,7 +132,7 @@ impl Utf8 {
         }
     }
 
-    fn advance(&mut self, c: u8) -> Result<(), Error> {
+    const fn advance(&mut self, c: u8) -> Result<(), Error> {
         if self.remaining == 0 {
             return self.leading(c);
         }
@@ -145,7 +145,7 @@ impl Utf8 {
         Ok(())
     }
 
-    fn leading(&mut self, c: u8) -> Result<(), Error> {
+    const fn leading(&mut self, c: u8) -> Result<(), Error> {
         if c < 0x80 {
             return Ok(());
         }
@@ -156,7 +156,7 @@ impl Utf8 {
         Ok(())
     }
 
-    fn set_leading(&mut self, c: u8) {
+    const fn set_leading(&mut self, c: u8) {
         let (remaining, first, last) = match c {
             0xe0 => (2, 0xa0, 0xbf),
             0xed => (2, 0x80, 0x9f),
@@ -172,7 +172,7 @@ impl Utf8 {
         self.last = last;
     }
 
-    fn finish(&self) -> Result<(), Error> {
+    const fn finish(&self) -> Result<(), Error> {
         if self.remaining == 0 {
             Ok(())
         } else {
@@ -181,7 +181,7 @@ impl Utf8 {
     }
 }
 
-fn sextet(c: u8) -> u8 {
+const fn sextet(c: u8) -> u8 {
     if (c >= b'A') & (c <= b'Z') {
         return c - b'A';
     }
@@ -198,7 +198,7 @@ fn sextet(c: u8) -> u8 {
     }
 }
 
-fn scan_base64(input: &[u8], at: &mut usize) -> usize {
+const fn scan_base64(input: &[u8], at: &mut usize) -> usize {
     while sextet(super::byte(input, *at)) < 64 {
         *at += 1;
     }
@@ -209,7 +209,7 @@ fn scan_base64(input: &[u8], at: &mut usize) -> usize {
     end
 }
 
-fn check_padding(digits: usize, padding: usize) -> Result<(), Error> {
+const fn check_padding(digits: usize, padding: usize) -> Result<(), Error> {
     let rest = digits % 4;
     if rest == 1 {
         return Err(Error::Syntax);
@@ -406,8 +406,8 @@ pub(super) fn emit_base64(writer: &mut Writer, out: &mut [u8], wire: &[u8]) -> R
         at += 1;
         if at == end {
             c = match rest {
-                2 => BASE64[(sextet(c) & 48) as usize],
-                3 => BASE64[(sextet(c) & 60) as usize],
+                2 => BASE64[(sextet(c) & 0x30) as usize],
+                3 => BASE64[(sextet(c) & 0x3c) as usize],
                 _ => c,
             };
         }
@@ -416,7 +416,7 @@ pub(super) fn emit_base64(writer: &mut Writer, out: &mut [u8], wire: &[u8]) -> R
     finish_base64(writer, out, rest)
 }
 
-fn finish_base64(writer: &mut Writer, out: &mut [u8], rest: usize) -> Result<(), Error> {
+const fn finish_base64(writer: &mut Writer, out: &mut [u8], rest: usize) -> Result<(), Error> {
     match rest {
         0 => writer.push(out, b':'),
         2 => writer.copy(out, b"==:"),

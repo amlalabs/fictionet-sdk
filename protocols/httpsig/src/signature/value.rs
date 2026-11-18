@@ -110,7 +110,7 @@ fn write_path(path: &[u8], out: &mut [u8]) -> Result<usize, Error> {
     write_derived(path, out)
 }
 
-fn validate_derived(value: &[u8]) -> Result<(), Error> {
+const fn validate_derived(value: &[u8]) -> Result<(), Error> {
     if value.is_empty() {
         return Ok(());
     }
@@ -186,7 +186,7 @@ fn write_authority(authority: &[u8], scheme: &[u8], out: &mut [u8]) -> Result<us
     write_lowercase(authority, out)
 }
 
-fn write_status(status: u16, out: &mut [u8]) -> Result<usize, Error> {
+const fn write_status(status: u16, out: &mut [u8]) -> Result<usize, Error> {
     if !matches!(status, 100..=599) {
         return Err(Error::Invalid);
     }
@@ -231,10 +231,11 @@ fn write_field(
     let input = &scratch.bytes[..combined.len_bytes];
     let count = sf::parse(input, kind, scratch.nodes)?;
     let nodes = &scratch.nodes[..count];
-    let mut index = 0;
-    if flags & KEY != 0 {
-        index = super::lookup(input, nodes, key)?;
-    }
+    let index = if flags & KEY != 0 {
+        super::lookup(input, nodes, key)?
+    } else {
+        0
+    };
     Ok(sf::write_node(input, nodes, index, out)?)
 }
 
@@ -330,6 +331,7 @@ fn write_binary_field(
     }
 }
 
+#[derive(Clone, Copy)]
 enum ByteMode {
     Ascii,
     Binary,
@@ -352,7 +354,7 @@ fn write_normalized(value: &[u8], mode: ByteMode, out: &mut [u8]) -> Result<usiz
             append(out, &mut pos, b" ")?;
             run = index;
         } else {
-            if !field_byte(byte, &mode) {
+            if !field_byte(byte, mode) {
                 return Err(Error::Invalid);
             }
             index += 1;
@@ -360,7 +362,7 @@ fn write_normalized(value: &[u8], mode: ByteMode, out: &mut [u8]) -> Result<usiz
     }
 }
 
-fn field_byte(byte: u8, mode: &ByteMode) -> bool {
+const fn field_byte(byte: u8, mode: ByteMode) -> bool {
     match byte {
         b'\t' | b' '..=b'~' => true,
         0x80..=0xff => matches!(mode, ByteMode::Binary),
@@ -368,7 +370,7 @@ fn field_byte(byte: u8, mode: &ByteMode) -> bool {
     }
 }
 
-fn obs_fold_end(value: &[u8], index: usize) -> Result<usize, Error> {
+const fn obs_fold_end(value: &[u8], index: usize) -> Result<usize, Error> {
     if value.len() - index < 3 {
         return Err(Error::Invalid);
     }
@@ -401,7 +403,7 @@ const fn ows(value: u8) -> bool {
     matches!(value, b' ' | b'\t')
 }
 
-fn equal_ci(left: &[u8], right: &[u8]) -> bool {
+const fn equal_ci(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
         return false;
     }

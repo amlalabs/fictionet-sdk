@@ -149,14 +149,14 @@ struct Chain {
 }
 
 impl Chain {
-    fn new() -> Self {
+    const fn new() -> Self {
         Self {
             first: NONE,
             last: NONE,
         }
     }
 
-    fn append(&mut self, nodes: &mut [Node], index: usize) {
+    const fn append(&mut self, nodes: &mut [Node], index: usize) {
         if self.last == NONE {
             self.first = index;
         } else {
@@ -165,7 +165,7 @@ impl Chain {
         self.last = index;
     }
 
-    fn insert(
+    const fn insert(
         &mut self,
         input: &[u8],
         nodes: &mut [Node],
@@ -194,7 +194,7 @@ impl Chain {
     }
 }
 
-fn key_eq(input: &[u8], a: Span, b: Span) -> bool {
+const fn key_eq(input: &[u8], a: Span, b: Span) -> bool {
     if a.end - a.start != b.end - b.start {
         return false;
     }
@@ -267,39 +267,39 @@ fn parse_field(
     Ok(reader.used)
 }
 
-fn byte(input: &[u8], at: usize) -> u8 {
+const fn byte(input: &[u8], at: usize) -> u8 {
     if at < input.len() { input[at] } else { 0 }
 }
 
-fn digit(c: u8) -> bool {
+const fn digit(c: u8) -> bool {
     (c >= b'0') & (c <= b'9')
 }
 
-fn lower(c: u8) -> bool {
+const fn lower(c: u8) -> bool {
     (c >= b'a') & (c <= b'z')
 }
 
-fn alpha(c: u8) -> bool {
+const fn alpha(c: u8) -> bool {
     lower(c) | ((c >= b'A') & (c <= b'Z'))
 }
 
-fn printable(c: u8) -> bool {
+const fn printable(c: u8) -> bool {
     (c >= 32) & (c <= 126)
 }
 
-fn key_start(c: u8) -> bool {
+const fn key_start(c: u8) -> bool {
     lower(c) | (c == b'*')
 }
 
-fn key_char(c: u8) -> bool {
+const fn key_char(c: u8) -> bool {
     key_start(c) | digit(c) | (c == b'_') | (c == b'-') | (c == b'.')
 }
 
-fn token_start(c: u8) -> bool {
+const fn token_start(c: u8) -> bool {
     alpha(c) | (c == b'*')
 }
 
-fn token_char(c: u8) -> bool {
+const fn token_char(c: u8) -> bool {
     if alpha(c) | digit(c) {
         return true;
     }
@@ -325,7 +325,7 @@ fn token_char(c: u8) -> bool {
 }
 
 impl Reader {
-    fn push(&mut self, nodes: &mut [Node], node: Node) -> Result<usize, Error> {
+    const fn push(&mut self, nodes: &mut [Node], node: Node) -> Result<usize, Error> {
         let index = self.used;
         if index >= nodes.len() {
             return Err(Error::Capacity);
@@ -335,11 +335,11 @@ impl Reader {
         Ok(index)
     }
 
-    fn peek(&self, input: &[u8]) -> u8 {
+    const fn peek(&self, input: &[u8]) -> u8 {
         byte(input, self.at)
     }
 
-    fn take(&mut self, input: &[u8], expected: u8) -> Result<(), Error> {
+    const fn take(&mut self, input: &[u8], expected: u8) -> Result<(), Error> {
         if self.at >= input.len() {
             return Err(Error::Syntax);
         }
@@ -350,13 +350,13 @@ impl Reader {
         Ok(())
     }
 
-    fn spaces(&mut self, input: &[u8]) {
+    const fn spaces(&mut self, input: &[u8]) {
         while self.peek(input) == b' ' {
             self.at += 1;
         }
     }
 
-    fn ows(&mut self, input: &[u8]) {
+    const fn ows(&mut self, input: &[u8]) {
         let mut c = self.peek(input);
         while (c == b' ') | (c == b'\t') {
             self.at += 1;
@@ -364,7 +364,7 @@ impl Reader {
         }
     }
 
-    fn key(&mut self, input: &[u8]) -> Result<Span, Error> {
+    const fn key(&mut self, input: &[u8]) -> Result<Span, Error> {
         let start = self.at;
         if !key_start(self.peek(input)) {
             return Err(Error::Syntax);
@@ -521,7 +521,7 @@ impl Reader {
         }
     }
 
-    fn digits(&mut self, input: &[u8], limit: usize) -> Result<(i64, usize), Error> {
+    const fn digits(&mut self, input: &[u8], limit: usize) -> Result<(i64, usize), Error> {
         let start = self.at;
         let mut value = 0;
         let mut c = self.peek(input);
@@ -562,7 +562,7 @@ impl Reader {
         Ok(Bare::Decimal(sign * (whole * 1000 + fraction * scale)))
     }
 
-    fn token(&mut self, input: &[u8]) -> Result<Span, Error> {
+    const fn token(&mut self, input: &[u8]) -> Result<Span, Error> {
         let start = self.at;
         if !token_start(self.peek(input)) {
             return Err(Error::Syntax);
@@ -576,7 +576,7 @@ impl Reader {
         })
     }
 
-    fn boolean(&mut self, input: &[u8]) -> Result<Bare, Error> {
+    const fn boolean(&mut self, input: &[u8]) -> Result<Bare, Error> {
         self.at += 1;
         let value = match self.peek(input) {
             b'0' => Truth::False,
@@ -596,7 +596,7 @@ impl Reader {
     }
 }
 
-fn finish_digits(start: usize, end: usize, value: i64) -> Result<(i64, usize), Error> {
+const fn finish_digits(start: usize, end: usize, value: i64) -> Result<(i64, usize), Error> {
     if start == end {
         return Err(Error::Syntax);
     }

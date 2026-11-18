@@ -1,3 +1,5 @@
+//! Signature field validation and canonical signature bases.
+
 use fictionet_proto_httpsig::sf::{FieldKind, Node, Span};
 use fictionet_proto_httpsig::signature::{
     AAuthProfile, Context, Error, Field, Fields, Message, Request, Response, parse_signature,

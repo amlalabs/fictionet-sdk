@@ -21,8 +21,7 @@ pub fn write_node(
     let value = node_at(nodes, index)?;
     let mut writer = Writer { at: 0 };
     match value.value {
-        Value::List => emit_collection(input, nodes, &mut writer, out, value)?,
-        Value::Dictionary => emit_collection(input, nodes, &mut writer, out, value)?,
+        Value::List | Value::Dictionary => emit_collection(input, nodes, &mut writer, out, value)?,
         _ => emit_member(input, nodes, &mut writer, out, value)?,
     }
     Ok(writer.at)
@@ -44,7 +43,7 @@ pub fn write_bare(input: &[u8], bare: Bare, out: &mut [u8]) -> Result<usize, Err
     Ok(writer.at)
 }
 
-fn node_at(nodes: &[Node], index: usize) -> Result<Node, Error> {
+const fn node_at(nodes: &[Node], index: usize) -> Result<Node, Error> {
     if index >= nodes.len() {
         return Err(Error::Syntax);
     }
@@ -177,7 +176,7 @@ fn emit_param_value(
     emit_bare(input, writer, out, bare)
 }
 
-fn emit_key(writer: &mut Writer, out: &mut [u8], key: &[u8]) -> Result<(), Error> {
+const fn emit_key(writer: &mut Writer, out: &mut [u8], key: &[u8]) -> Result<(), Error> {
     if !key_start(super::byte(key, 0)) {
         return Err(Error::Syntax);
     }
@@ -191,7 +190,7 @@ fn emit_key(writer: &mut Writer, out: &mut [u8], key: &[u8]) -> Result<(), Error
     writer.copy(out, key)
 }
 
-fn emit_token(writer: &mut Writer, out: &mut [u8], token: &[u8]) -> Result<(), Error> {
+const fn emit_token(writer: &mut Writer, out: &mut [u8], token: &[u8]) -> Result<(), Error> {
     if !token_start(super::byte(token, 0)) {
         return Err(Error::Syntax);
     }
@@ -245,7 +244,7 @@ pub fn round_decimal(coefficient: i64, scale: u32) -> Result<Bare, Error> {
     Ok(Bare::Decimal(thousandths as i64))
 }
 
-fn decimal_thousandths(absolute: u64, scale: u32) -> Result<u64, Error> {
+const fn decimal_thousandths(absolute: u64, scale: u32) -> Result<u64, Error> {
     let limit = MAX_INTEGER as u64;
     if scale <= 3 {
         let factor = decimal_place(3 - scale);
@@ -269,7 +268,7 @@ fn decimal_thousandths(absolute: u64, scale: u32) -> Result<u64, Error> {
     Ok(rounded)
 }
 
-fn decimal_place(exponent: u32) -> u64 {
+const fn decimal_place(exponent: u32) -> u64 {
     let mut place = 1;
     let mut digits = 0;
     while digits < exponent {
