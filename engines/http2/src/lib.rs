@@ -422,14 +422,6 @@ impl Fragments {
     }
 }
 
-/// One SETTINGS frame of ours waiting for its acknowledgment: its values
-/// and when it was sent (`unacked`, `settingsSentAt`).
-#[derive(Clone, Copy)]
-struct Unacked {
-    values: Settings,
-    sent_at: u64,
-}
-
 /// One PING of ours outstanding (`pings`, `pingClosed`): its opaque data
 /// as a number, and how many identifiers its closed list holds.
 #[derive(Clone, Copy)]
@@ -507,7 +499,13 @@ pub struct Http2<B> {
     first_goaway_at: Option<u64>,
     peer: Settings,
     local: Settings,
-    unacked: Ring<Unacked>,
+    /// Our SETTINGS frames waiting for their acknowledgment, oldest first
+    /// (`unacked`).
+    unacked: Ring<Settings>,
+    /// RFC 9113 section 6.5.3: when each of the oldest `stamps.len()`
+    /// frames of `unacked` was written to the transport (`settingsSentAt`).
+    /// The rest are still queued; their timers have not started.
+    stamps: Ring<u64>,
     waiting: Option<Settings>,
     settings_acked: u64,
     rtt: u64,
@@ -571,10 +569,7 @@ impl<B> Http2<B> {
         let queues = queue_capacity(config.queued_output_limit, streams);
         let output_bytes = config.queued_output_byte_limit as usize;
         let mut unacked = Ring::with_capacity(config.outstanding_settings_limit);
-        let _ = unacked.push(Unacked {
-            values: config.ours,
-            sent_at: 0,
-        });
+        let _ = unacked.push(config.ours);
         let mut wire = Ring::with_capacity(queues);
         let _ = wire.push(Transmission::Settings(config.ours));
         let queued_bytes = 6 * entry_count(config.role, &config.ours);
@@ -605,6 +600,7 @@ impl<B> Http2<B> {
             peer: Settings::initial(),
             local: Settings::initial(),
             unacked,
+            stamps: Ring::with_capacity(config.outstanding_settings_limit),
             waiting: None,
             settings_acked: 0,
             rtt: config.rtt_milliseconds,
@@ -774,12 +770,13 @@ impl<B> Http2<B> {
         }
     }
 
-    /// RFC 9113 section 6.5.3: the oldest SETTINGS of ours is overdue:
-    /// sent at least the round trip plus the processing allowance ago.
+    /// RFC 9113 section 6.5.3: the oldest SETTINGS of ours written to the
+    /// transport is overdue: sent at least the round trip plus the
+    /// processing allowance ago.
     fn settings_overdue(&self) -> bool {
-        match self.unacked.front() {
+        match self.stamps.front() {
             Some(oldest) => {
-                let sent = oldest.sent_at;
+                let sent = *oldest;
                 if self.now < sent {
                     false
                 } else {
@@ -821,10 +818,25 @@ impl<B> Http2<B> {
         match self.wire.pop() {
             Some(transmission) => {
                 self.queued_bytes -= transmission.bytes(self.role);
+                self.stamp_written(&transmission);
             }
             None => {}
         }
         self.preface_drained = true;
+    }
+
+    /// RFC 9113 section 6.5.3 (`stampWritten`): the transport took
+    /// `transmission`. A SETTINGS frame of ours is the oldest one not yet
+    /// written; its acknowledgment timer starts now.
+    fn stamp_written(&mut self, transmission: &Transmission<B>) {
+        match transmission {
+            Transmission::Settings(_) => {
+                if self.stamps.len() < self.unacked.len() {
+                    let _ = self.stamps.push(self.now);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn drain_event(&mut self) {
@@ -1078,33 +1090,25 @@ impl<B> Http2<B> {
     }
 
     /// RFC 9113 section 6.5.3 (`settingsTimer`): milliseconds until the
-    /// oldest SETTINGS of ours is overdue, 0 once it is; `None` when none
-    /// waits or the connection is closed.
-    pub fn timer(&self) -> Option<u64> {
+    /// oldest SETTINGS of ours written to the transport is overdue, 0 once
+    /// it is; `None` when none written waits or the connection is closed.
+    /// The round trip and the allowance may each be any `u64`, so the wait
+    /// is a `u128`: it is exact, never wrapped or capped.
+    pub fn timer(&self) -> Option<u128> {
         if self.transport_closed | self.failure.is_some() {
             return None;
         }
-        match self.unacked.front() {
-            Some(oldest) => Some(self.until_overdue(oldest.sent_at)),
+        match self.stamps.front() {
+            Some(oldest) => Some(self.until_overdue(*oldest)),
             None => None,
         }
     }
 
-    /// `sent + rtt + settingsDelay - now`, truncated at 0. The sum is a
-    /// moment on the clock, below 2^64 like every moment the engine keeps.
-    fn until_overdue(&self, sent: u64) -> u64 {
-        if self.now < sent {
-            (sent - self.now) + self.rtt + self.settings_delay
-        } else {
-            let since = self.now - sent;
-            if since < self.rtt {
-                (self.rtt - since) + self.settings_delay
-            } else if since - self.rtt < self.settings_delay {
-                self.settings_delay - (since - self.rtt)
-            } else {
-                0
-            }
-        }
+    /// `sent + rtt + settingsDelay - now`, truncated at 0.
+    fn until_overdue(&self, sent: u64) -> u128 {
+        let due = sent as u128 + self.rtt as u128 + self.settings_delay as u128;
+        let now = self.now as u128;
+        if due <= now { 0 } else { due - now }
     }
 
     /// The record of stream `id` (`Lookup`).
@@ -1156,10 +1160,17 @@ impl<B> Http2<B> {
     }
 
     /// Our SETTINGS still waiting for an acknowledgment, oldest first:
-    /// the `index`th one's values and when it was sent.
-    pub fn unacknowledged(&self, index: usize) -> Option<(Settings, u64)> {
+    /// the `index`th one's values, and when it was written to the
+    /// transport (`None` while it is still queued).
+    pub fn unacknowledged(&self, index: usize) -> Option<(Settings, Option<u64>)> {
         match self.unacked.get(index) {
-            Some(pending) => Some((pending.values, pending.sent_at)),
+            Some(values) => {
+                let sent = match self.stamps.get(index) {
+                    Some(at) => Some(*at),
+                    None => None,
+                };
+                Some((*values, sent))
+            }
             None => None,
         }
     }

@@ -324,8 +324,13 @@ impl Table {
     /// RFC 7541 section 4.2 and RFC 9113 section 4.3.1 (`Ctx.setLimit`):
     /// the protocol's limit changed. A limit below the maximum size obliges
     /// the next block to start with a size update no larger than the
-    /// smallest limit since.
-    pub fn set_limit(&mut self, limit: usize) {
+    /// smallest limit since. A limit above the room the table was made
+    /// with is refused and changes nothing: every maximum size the peer may
+    /// then choose must fit the storage `new` allocated (section 4.2).
+    pub fn set_limit(&mut self, limit: usize) -> bool {
+        if limit > self.octets.len() {
+            return false;
+        }
         if limit < self.max_size {
             self.pending_min = match self.pending_min {
                 Some(least) => {
@@ -339,6 +344,7 @@ impl Table {
             };
         }
         self.limit = limit;
+        true
     }
 
     /// Copies `length` octets of the octet ring from `start` into `out`.

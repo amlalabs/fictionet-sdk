@@ -423,10 +423,12 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
   peerSettings : a.engine.peerSettings = settings x.peer
   localSettings : a.engine.localSettings = settings x.local
   unacked : ∃ us, RingHolds x.unacked us ∧
-    a.engine.unacked = us.map (fun u => settings u.values) ∧
-    a.engine.settingsSentAt = us.map (fun u => u.sent_at.val) ∧
+    a.engine.unacked = us.map settings ∧
     a.engine.unackedEntries =
-      us.map (fun u => Entries (Http2EngineView.role x.role) (settings u.values))
+      us.map (fun u => Entries (Http2EngineView.role x.role) (settings u))
+  /- RFC 9113 section 6.5.3: when the written frames were written. -/
+  stamps : ∃ ts, RingHolds x.stamps ts ∧ a.engine.settingsSentAt = ts.map (·.val)
+  stampRoom : x.stamps.slots.val.length = x.unacked.slots.val.length
   waiting : a.engine.waiting = x.waiting.map settings
   sendWindow : a.engine.sendWindow = x.send_window.val
   recvWindow : a.engine.recvWindow = x.recv_window.val

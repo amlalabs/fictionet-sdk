@@ -229,8 +229,8 @@ fn a_lowered_limit_must_be_signalled_first() {
         table.decode(&literals(&batch, Indexing::Incremental), &mut out),
         Ok(())
     );
-    table.set_limit(1000);
-    table.set_limit(2000);
+    assert!(table.set_limit(1000));
+    assert!(table.set_limit(2000));
     assert_eq!(table.pending_min(), Some(1000));
     // Without the update the block is an error.
     let Some(mut copy) = Table::new(4096, 4096) else {
@@ -240,7 +240,7 @@ fn a_lowered_limit_must_be_signalled_first() {
         copy.decode(&literals(&batch, Indexing::Incremental), &mut out),
         Ok(())
     );
-    copy.set_limit(1000);
+    assert!(copy.set_limit(1000));
     assert_eq!(
         copy.decode(&literals(&batch, Indexing::Without), &mut out),
         Err(DecodeError::Compression)
@@ -256,7 +256,7 @@ fn a_lowered_limit_must_be_signalled_first() {
         table.decode(&literals(&batch, Indexing::Incremental), &mut out),
         Ok(())
     );
-    table.set_limit(1000);
+    assert!(table.set_limit(1000));
     let mut wire = block(&[Representation::SizeUpdate(900)], &[]);
     wire.extend(literals(&batch, Indexing::Without));
     assert_eq!(table.decode(&wire, &mut out), Ok(()));
@@ -324,5 +324,51 @@ fn huffman_text_decodes_like_plain_text() {
         let mut out = Fields::with_budget(1 << 16);
         assert_eq!(table.decode(&wire, &mut out), Ok(()));
         assert_eq!(decoded(&out), vec![(name, value)]);
+    }
+}
+
+/// RFC 7541 section 4.2: a limit above the table's storage is refused and
+/// changes nothing; a raise within it lets the peer grow the table, which
+/// then decodes and evicts as the model does.
+#[test]
+fn a_limit_past_the_storage_is_refused() {
+    let Some(mut table) = Table::new(2048, 1024) else {
+        panic!("valid")
+    };
+    assert!(!table.set_limit(2049));
+    assert_eq!(table.limit(), 1024);
+    assert_eq!(table.max_size(), 1024);
+    assert_eq!(table.pending_min(), None);
+    // The peer cannot use a size the refused limit would have allowed.
+    let mut out = Fields::with_budget(1 << 16);
+    let too_big = block(&[Representation::SizeUpdate(2049)], &[]);
+    assert_eq!(
+        table.decode(&too_big, &mut out),
+        Err(DecodeError::Compression)
+    );
+    let Some(mut table) = Table::new(2048, 1024) else {
+        panic!("valid")
+    };
+    assert!(table.set_limit(2048));
+    let batch = fields(21, 40);
+    let mut wire = block(&[Representation::SizeUpdate(2048)], &[]);
+    wire.extend(literals(&batch, Indexing::Incremental));
+    assert_eq!(table.decode(&wire, &mut out), Ok(()));
+    assert_eq!(decoded(&out), batch);
+    let mut model = Model {
+        table: Vec::new(),
+        max: 2048,
+    };
+    for field in &batch {
+        model.insert(field.clone());
+    }
+    assert_eq!(table.max_size(), 2048);
+    assert_eq!(table.len(), model.table.len());
+    assert_eq!(table.size(), model.table.iter().map(size).sum::<usize>());
+    // Each kept entry reads back as the model's, newest first.
+    for (index, field) in model.table.iter().enumerate() {
+        let indexed = block(&[Representation::Indexed(62 + index as u64)], &[]);
+        assert_eq!(table.decode(&indexed, &mut out), Ok(()));
+        assert_eq!(decoded(&out), vec![field.clone()]);
     }
 }

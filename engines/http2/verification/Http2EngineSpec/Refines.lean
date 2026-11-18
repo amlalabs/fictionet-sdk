@@ -1756,6 +1756,7 @@ theorem baseAdvance_inv (ch : Choice) (s : State) (input : Input) (hc : Inv s.en
   case tunnelFailed id => exact (good_advance {} s.engine (.tunnelFailed id) hc trivial).1
   case frameSizeError id fault => exact (good_advance ch s.engine (.sizeError id fault) hc trivial).1
   case compressionFailure => exact (good_advance {} s.engine (.connectionError .compressionError) hc rfl).1
+  case drainWire => exact hc.same rfl rfl rfl rfl rfl
   all_goals exact hc
 
 theorem sweep_inv (s : State) (hc : Inv s.engine) : Inv (sweep s).engine := by

@@ -32,7 +32,8 @@ def settled (s : State) : State :=
 theorem drainWire_step (o : Options) (s : State) :
     admitted o s .drainWire = true ∧
     advance o s .drainWire =
-      sweep { settled s with wire := s.wire.drop 1, prefaceDrained := true } := by
+      sweep { settled s with
+        engine := stampWritten s s.engine, wire := s.wire.drop 1, prefaceDrained := true } := by
   refine ⟨by simp [admitted, Input.localSubmission], ?_⟩
   simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
     baseAdvance, contentAfter, enqueue, settled]
@@ -40,6 +41,7 @@ theorem drainWire_step (o : Options) (s : State) :
     rintro ⟨failed, unfailed⟩
     simp [unfailed] at failed
   simp [live]
+  rfl
 
 theorem drainEvent_step (o : Options) (s : State) :
     admitted o s .drainEvent = true ∧

@@ -35,8 +35,8 @@ def Http2.tunnel_connected
   := do
   let p ← streams.Streams.find self.streams id
   let (i, i1, i2, i3, i4, i5, r, o, b, b1, b2, o1, i6, i7, o2, o3, o4, s, s1,
-    r1, o5, i8, i9, i10, i11, i12, a, v, i13, v1, s2, a1, r2, r3, n, r4, f, l,
-    v2) ←
+    r1, r2, o5, i8, i9, i10, i11, i12, a, v, i13, v1, s2, a1, r3, r4, n, r5, f,
+    l, v2) ←
     match p with
     | streams.Place.At «at» =>
       do
@@ -57,33 +57,35 @@ def Http2.tunnel_connected
           self1.preface_drained, self1.block, self1.local_high,
           self1.remote_high, self1.goaway_sent, self1.goaway_received,
           self1.first_goaway_at, self1.peer, self1.local, self1.unacked,
-          self1.waiting, self1.settings_acked, self1.rtt, self1.settings_delay,
-          self1.reserved_limit, self1.settings_limit, self1.pings,
-          self1.ping_order, self1.ping_count, self1.ping_closed, s6,
-          self1.arena, self1.wire, self1.events, self1.notices, self1.blocks,
-          self1.fragments, self1.limits, self1.authorities)
+          self1.stamps, self1.waiting, self1.settings_acked, self1.rtt,
+          self1.settings_delay, self1.reserved_limit, self1.settings_limit,
+          self1.pings, self1.ping_order, self1.ping_count, self1.ping_closed,
+          s6, self1.arena, self1.wire, self1.events, self1.notices,
+          self1.blocks, self1.fragments, self1.limits, self1.authorities)
       else
         ok (self.now, self.send_window, self.recv_window, self.owed,
           self.queued_bytes, self.content_bytes, self.role, self.failure,
           self.transport_closed, self.preface_received, self.preface_drained,
           self.block, self.local_high, self.remote_high, self.goaway_sent,
           self.goaway_received, self.first_goaway_at, self.peer, self.local,
-          self.unacked, self.waiting, self.settings_acked, self.rtt,
-          self.settings_delay, self.reserved_limit, self.settings_limit,
-          self.pings, self.ping_order, self.ping_count, self.ping_closed,
-          self.streams, self.arena, self.wire, self.events, self.notices,
-          self.blocks, self.fragments, self.limits, self.authorities)
+          self.unacked, self.stamps, self.waiting, self.settings_acked,
+          self.rtt, self.settings_delay, self.reserved_limit,
+          self.settings_limit, self.pings, self.ping_order, self.ping_count,
+          self.ping_closed, self.streams, self.arena, self.wire, self.events,
+          self.notices, self.blocks, self.fragments, self.limits,
+          self.authorities)
     | streams.Place.Before _ =>
       ok (self.now, self.send_window, self.recv_window, self.owed,
         self.queued_bytes, self.content_bytes, self.role, self.failure,
         self.transport_closed, self.preface_received, self.preface_drained,
         self.block, self.local_high, self.remote_high, self.goaway_sent,
         self.goaway_received, self.first_goaway_at, self.peer, self.local,
-        self.unacked, self.waiting, self.settings_acked, self.rtt,
-        self.settings_delay, self.reserved_limit, self.settings_limit,
-        self.pings, self.ping_order, self.ping_count, self.ping_closed,
-        self.streams, self.arena, self.wire, self.events, self.notices,
-        self.blocks, self.fragments, self.limits, self.authorities)
+        self.unacked, self.stamps, self.waiting, self.settings_acked, 
+        self.rtt, self.settings_delay, self.reserved_limit,
+        self.settings_limit, self.pings, self.ping_order, self.ping_count,
+        self.ping_closed, self.streams, self.arena, self.wire, self.events,
+        self.notices, self.blocks, self.fragments, self.limits,
+        self.authorities)
   let i14 ←
     Http2.output_work
       {
@@ -107,6 +109,7 @@ def Http2.tunnel_connected
         peer := s,
         «local» := s1,
         unacked := r1,
+        stamps := r2,
         waiting := o5,
         settings_acked := i8,
         rtt := i9,
@@ -119,10 +122,10 @@ def Http2.tunnel_connected
         ping_closed := v1,
         streams := s2,
         arena := a1,
-        wire := r2,
-        events := r3,
+        wire := r3,
+        events := r4,
         notices := n,
-        blocks := r4,
+        blocks := r5,
         fragments := f,
         limits := l,
         authorities := v2
@@ -150,6 +153,7 @@ def Http2.tunnel_connected
         peer := s,
         «local» := s1,
         unacked := r1,
+        stamps := r2,
         waiting := o5,
         settings_acked := i8,
         rtt := i9,
@@ -162,10 +166,10 @@ def Http2.tunnel_connected
         ping_closed := v1,
         streams := s2,
         arena := a1,
-        wire := r2,
-        events := r3,
+        wire := r3,
+        events := r4,
         notices := n,
-        blocks := r4,
+        blocks := r5,
         fragments := f,
         limits := l,
         authorities := v2
@@ -192,6 +196,7 @@ def Http2.tunnel_connected
       peer := s,
       «local» := s1,
       unacked := r1,
+      stamps := r2,
       waiting := o5,
       settings_acked := i8,
       rtt := i9,
@@ -204,10 +209,10 @@ def Http2.tunnel_connected
       ping_closed := v1,
       streams := s2,
       arena := a1,
-      wire := r2,
-      events := r3,
+      wire := r3,
+      events := r4,
       notices := n,
-      blocks := r4,
+      blocks := r5,
       fragments := f,
       limits := l,
       authorities := v2

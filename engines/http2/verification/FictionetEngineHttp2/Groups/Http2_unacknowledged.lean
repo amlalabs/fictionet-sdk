@@ -26,11 +26,15 @@ namespace fictionet_engine_http2
     Visibility: public -/
 def Http2.unacknowledged
   {B : Type _} (self : Http2 B) (index : Std.Usize) :
-  Result (Option (Settings × Std.U64))
+  Result (Option (Settings × (Option Std.U64)))
   := do
   let o ← ring.Ring.get self.unacked index
   match o with
   | none => ok none
-  | some pending => ok (some (pending.values, pending.sent_at))
+  | some values =>
+    let o1 ← ring.Ring.get self.stamps index
+    match o1 with
+    | none => ok (some (values, none))
+    | some _ => ok (some (values, o1))
 
 end fictionet_engine_http2

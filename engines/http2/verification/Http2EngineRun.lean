@@ -21,9 +21,6 @@ namespace Http2EngineRun
 /-- The application's bytes: the run carries no authorities. -/
 def bytes0 : Unit → List UInt8 := fun _ => []
 
-/-- HPACK decoder limits (the decoder's, not the engine's). -/
-def limits0 : Hpack.Limits := ⟨fun _ => 1 <<< 20, fun _ => 8⟩
-
 def ours0 : fictionet_engine_http2.Settings :=
   { header_table_size := 4096#u32, enable_push := false,
     max_concurrent_streams := some 100#u32, initial_window_size := 1048576#u32,
@@ -49,7 +46,7 @@ draining the (empty) completed-field-block queue, writing the queued SETTINGS,
 then draining the (empty) notice queue. Every state is related to
 the spec state the spec's own steps reach. -/
 theorem run0 : ∃ x0 a0, fictionet_engine_http2.Http2.new config0 = ok (some x0) ∧
-    (config bytes0 limits0 config0).start = some a0 ∧ Represents bytes0 x0 a0 ∧
+    (config bytes0 config0).start = some a0 ∧ Represents bytes0 x0 a0 ∧
     ∃ x1 a1, fictionet_engine_http2.Http2.step x0 (.Tick 250#u64) = ok (true, x1) ∧
       Submission a0 (.tick 250) true a1 ∧ Represents bytes0 x1 a1 ∧
     ∃ x2 a2, fictionet_engine_http2.Http2.step x1 (.RttEstimate 40#u64) = ok (true, x2) ∧
@@ -60,8 +57,8 @@ theorem run0 : ∃ x0 a0, fictionet_engine_http2.Http2.new config0 = ok (some x0
       Submission a3 .drainWire true a4 ∧ Represents bytes0 x4 a4 ∧
     ∃ x5 a5, fictionet_engine_http2.Http2.step x4 .DrainEvent = ok (true, x5) ∧
       Submission a4 .drainEvent true a5 ∧ Represents bytes0 x5 a5 := by
-  obtain ⟨r, hr, hiff, hrep⟩ := starts bytes0 limits0 config0
-  have hstart := start_eq bytes0 limits0 config0
+  obtain ⟨r, hr, hiff, hrep⟩ := starts bytes0 config0
+  have hstart := start_eq bytes0 config0
   rw [ite_eq_left_of_eq_true _ _ (eq_true usable0)] at hstart
   have hsome : r.isSome := hiff.mpr ⟨by rw [hstart]; rfl, addressable0⟩
   obtain ⟨x0, rfl⟩ := Option.isSome_iff_exists.mp hsome

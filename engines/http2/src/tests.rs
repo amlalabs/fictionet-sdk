@@ -101,38 +101,90 @@ fn the_first_transmission_is_our_settings() {
     }
 }
 
+/// RFC 9113 section 6.5.3: the acknowledgment timer runs from the write.
+/// A connection that cannot write its SETTINGS for a long time does not
+/// blame the peer; once written, the peer has the whole round trip plus
+/// the allowance.
 #[test]
-fn the_settings_timer_fails_the_connection_when_it_runs_out() {
+fn the_settings_timer_starts_when_the_frame_is_written() {
     let mut engine = engine(Role::Client);
+    assert_eq!(engine.timer(), None);
+    assert!(engine.step(Input::Tick(1_000_000)));
+    assert!(engine.step(Input::SettingsTimeout));
+    assert!(engine.failure().is_none());
+    assert_eq!(engine.unacknowledged(0).map(|(_, sent)| sent), Some(None));
+    let _ = drain(&mut engine);
+    assert_eq!(
+        engine.unacknowledged(0).map(|(_, sent)| sent),
+        Some(Some(1_000_000))
+    );
     let Some(due) = engine.timer() else {
-        panic!("our SETTINGS wait for an ACK")
+        panic!("the written SETTINGS wait for an ACK")
     };
-    assert!(due > 0);
-    assert!(engine.step(Input::Tick(due - 1)));
+    assert_eq!(due, 100 + 5000);
+    assert!(engine.step(Input::Tick(due as u64 - 1)));
     assert!(engine.step(Input::SettingsTimeout));
     assert!(engine.failure().is_none());
     assert!(engine.step(Input::Tick(1)));
     assert_eq!(engine.timer(), Some(0));
     assert!(engine.step(Input::SettingsTimeout));
     assert!(matches!(engine.failure(), Some(ErrorCode::SettingsTimeout)));
-    // The SETTINGS frame was never started, so it stays first; then GOAWAY
-    // and the close.
+    let sent = drain(&mut engine);
+    assert_eq!(sent.len(), 2);
+    assert!(matches!(
+        sent[0],
+        Transmission::Goaway {
+            code: ErrorCode::SettingsTimeout,
+            ..
+        }
+    ));
+    assert!(matches!(sent[1], Transmission::CloseTransport));
+    assert!(matches!(
+        engine.event(),
+        Some(Event::Error(ErrorCode::SettingsTimeout))
+    ));
+    assert_eq!(engine.timer(), None);
+}
+
+/// RFC 9113 section 5.4.1: a connection error before the preface is
+/// written keeps the SETTINGS frame first, then GOAWAY and the close.
+#[test]
+fn an_error_before_the_first_write_keeps_the_settings_first() {
+    let mut engine = engine(Role::Client);
+    assert!(engine.step(Input::DecoderError(ErrorCode::ProtocolError)));
     let sent = drain(&mut engine);
     assert_eq!(sent.len(), 3);
     assert!(matches!(sent[0], Transmission::Settings(_)));
     assert!(matches!(
         sent[1],
         Transmission::Goaway {
-            code: ErrorCode::SettingsTimeout,
+            code: ErrorCode::ProtocolError,
             ..
         }
     ));
     assert!(matches!(sent[2], Transmission::CloseTransport));
-    assert!(matches!(
-        engine.event(),
-        Some(Event::Error(ErrorCode::SettingsTimeout))
-    ));
-    assert_eq!(engine.timer(), None);
+}
+
+/// The wait is exact at the largest round trip and allowance: no
+/// overflow, and 0 exactly when the timeout would fail the connection.
+#[test]
+fn the_settings_timer_is_exact_at_the_largest_values() {
+    let mut big = config(Role::Server);
+    big.rtt_milliseconds = u64::MAX;
+    big.settings_processing_milliseconds = u64::MAX;
+    let Some(mut engine) = Http2::new(big) else {
+        panic!("a valid configuration starts")
+    };
+    let _ = drain(&mut engine);
+    assert_eq!(engine.timer(), Some(2 * u64::MAX as u128));
+    assert!(engine.step(Input::Tick(u64::MAX)));
+    assert_eq!(engine.timer(), Some(u64::MAX as u128));
+    assert!(engine.step(Input::SettingsTimeout));
+    assert!(engine.failure().is_none());
+    assert!(engine.step(Input::RttEstimate(0)));
+    assert_eq!(engine.timer(), Some(0));
+    assert!(engine.step(Input::SettingsTimeout));
+    assert!(matches!(engine.failure(), Some(ErrorCode::SettingsTimeout)));
 }
 
 #[test]

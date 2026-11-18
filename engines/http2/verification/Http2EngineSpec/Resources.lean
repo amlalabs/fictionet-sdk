@@ -579,14 +579,18 @@ theorem step_payload_bound (o : Options) (s : State) (i : Input)
   case drainWire =>
     rw [(drainWire_step o s).2]
     apply payload_sweep
-    apply payload_drained s _ bound
-    · have smaller := weight_drop_le transmissionBytes s.wire 1
-      simpa only [queuedBytes, settled] using Nat.add_le_add_right
-        (Nat.add_le_add_right smaller (s.events.map noticeBytes).sum)
-        ((s.processFields.map fun fs => (fs.map fun f => f.payload.length).sum).sum)
-    · rfl
-    · rfl
-    · rfl
+    -- The SETTINGS stamps are not part of the bound.
+    have drained : PayloadBounded
+        { settled s with wire := s.wire.drop 1, prefaceDrained := true } := by
+      apply payload_drained s _ bound
+      · have smaller := weight_drop_le transmissionBytes s.wire 1
+        simpa only [queuedBytes, settled] using Nat.add_le_add_right
+          (Nat.add_le_add_right smaller (s.events.map noticeBytes).sum)
+          ((s.processFields.map fun fs => (fs.map fun f => f.payload.length).sum).sum)
+      · rfl
+      · rfl
+      · rfl
+    exact drained
   case drainEvent =>
     rw [(drainEvent_step o s).2]
     apply payload_sweep

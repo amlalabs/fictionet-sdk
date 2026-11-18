@@ -38,14 +38,14 @@ def ring.Ring.front {T : Type _} (self : ring.Ring T) : Result (Option T) := do
 /-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::settings_overdue]:
     Source: 'engines/http2/src/lib.rs' -/
 def Http2.settings_overdue {B : Type _} (self : Http2 B) : Result Bool := do
-  let o ← ring.Ring.front self.unacked
+  let o ← ring.Ring.front self.stamps
   match o with
   | none => ok false
   | some oldest =>
-    if self.now < oldest.sent_at
+    if self.now < oldest
     then ok false
     else
-      let since ← self.now - oldest.sent_at
+      let since ← self.now - oldest
       if since < self.rtt
       then ok false
       else let i ← since - self.rtt

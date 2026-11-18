@@ -560,6 +560,10 @@ structure Connection where
   now : Nat := 0
   rtt : Nat := 100
   settingsDelay : Nat := 5000
+  /- RFC 9113 section 6.5.3: when each unacknowledged SETTINGS frame of ours
+     was written to the transport, oldest first. A frame still queued has no
+     stamp yet: the peer cannot acknowledge what it has not been sent, so its
+     acknowledgment timer starts when the transport takes it (`stampWritten`). -/
   settingsSentAt : List Nat := []
   firstGoawayAt : Option Nat := none
   unackedEntries : List (List Setting) := []
@@ -1214,8 +1218,7 @@ def ReceiveAck (c : Connection) : Output × Connection :=
          events := [.settings v c.peerSettings,
                     .decoderSettings (c.unackedEntries.headD [])] },
        { c' with unacked := rest ++ [w], waiting := none,
-                 unackedEntries := c'.unackedEntries ++ [Entries c.role w],
-                 settingsSentAt := c'.settingsSentAt ++ [c.now] })
+                 unackedEntries := c'.unackedEntries ++ [Entries c.role w] })
 
 /- RFC 9113 sections 5.1, 6.1, 6.2, 6.4, 6.6, 6.9 and 8.1. Successful frames
    emit exactly their wire obligation or application indication. Content is
@@ -1943,8 +1946,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
         if c.unacked.length < SettingsLimit then
           ({ wire := [.frame 0 (.settings (Entries c.role v))] },
            { c with unacked := c.unacked ++ [v], waiting := none,
-                    unackedEntries := c.unackedEntries ++ [Entries c.role v],
-                    settingsSentAt := c.settingsSentAt ++ [c.now] })
+                    unackedEntries := c.unackedEntries ++ [Entries c.role v] })
         else ({}, { c with waiting := some v })
       else ({}, c)
     | .deliver id bytes =>
@@ -2004,7 +2006,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
    SETTINGS frame". Every connection starts here: our SETTINGS are the
    first output, and they wait for the peer's ACK (6.5.3). -/
 def Initial (r : Role) (ours : Settings) : Connection :=
-  { role := r, unacked := [ours], unackedEntries := [Entries r ours], settingsSentAt := [0] }
+  { role := r, unacked := [ours], unackedEntries := [Entries r ours] }
 
 def Start (r : Role) (ours : Settings) : Output :=
   { wire := [.frame 0 (.settings (Entries r ours))] }
@@ -4154,8 +4156,7 @@ noncomputable def sendSettings (c : Connection) (entries : List Setting) : Outpu
         ({ wire := [.frame 0 (.settings xs)] },
          { c with
            unacked := c.unacked ++ [v]
-           unackedEntries := c.unackedEntries ++ [xs]
-           settingsSentAt := c.settingsSentAt ++ [c.now] })
+           unackedEntries := c.unackedEntries ++ [xs] })
 
 /-- RFC 9113 sections 8.4 and 10.5: valid promised requests are safe,
     cacheable, content-free, and for an authority validated for this peer.
@@ -4312,6 +4313,39 @@ noncomputable def receiveChecked (ch : Choice) (s : State) (f : Frame)
       | _, _ => Advance ch s.engine (.connectionError v.code)
     | none => Advance ch s.engine (.connectionError .protocolError)
 
+/-- RFC 9113 section 6.5.3: the transport has taken the head of the wire
+    queue. When it is a SETTINGS frame of ours, its acknowledgment timer
+    starts now: the frames are written in the order they were queued, so the
+    stamped frames are the oldest unacknowledged ones. -/
+def writtenStamps (s : State) (c : Connection) : List Nat :=
+  match s.wire.head? with
+  | some (.frame (.settings false _)) =>
+    if c.settingsSentAt.length < c.unacked.length then c.settingsSentAt ++ [c.now]
+    else c.settingsSentAt
+  | _ => c.settingsSentAt
+
+def stampWritten (s : State) (c : Connection) : Connection :=
+  { c with settingsSentAt := writtenStamps s c }
+
+/-- Only the stamps change. -/
+@[simp] theorem stampWritten_def (s : State) (c : Connection) :
+    stampWritten s c = { c with settingsSentAt := writtenStamps s c } := rfl
+
+/-- The stamps are not part of any stream's record. -/
+@[simp] theorem Lookup_stamps (c : Connection) (l : List Nat) (k : Nat) :
+    Lookup { c with settingsSentAt := l } k = Lookup c k := rfl
+
+/-- The stamps stay at most one per unacknowledged frame. -/
+theorem writtenStamps_length (s : State) (c : Connection)
+    (h : c.settingsSentAt.length ≤ c.unacked.length) :
+    (writtenStamps s c).length ≤ c.unacked.length := by
+  unfold writtenStamps
+  split
+  · split
+    · simp only [List.length_append, List.length_singleton]; omega
+    · exact h
+  · exact h
+
 /-- RFC 9113 sections 4 through 8: append obligations to queues; a read of
     application data cannot suppress SETTINGS/PING processing or field decoding. -/
 noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State :=
@@ -4353,7 +4387,8 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     | .decoderError e =>
       Advance {} c (.connectionError (if codeValid e then e else .internalError))
     | .compressionFailure => Advance {} c (.connectionError .compressionError)
-    | .drainWire | .drainEvent | .drainFields => ({}, c)
+    | .drainWire => ({}, stampWritten s c)
+    | .drainEvent | .drainFields => ({}, c)
   let (o, c') := result
   let extension := match input with
     | .extension t flags id payload =>

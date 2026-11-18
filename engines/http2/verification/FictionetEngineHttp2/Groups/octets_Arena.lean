@@ -8,7 +8,6 @@ public import FictionetEngineHttp2.Groups.Rejection
 public import FictionetEngineHttp2.Groups.ring_Ring
 public import FictionetEngineHttp2.Groups.octets_ByteRing
 public import FictionetEngineHttp2.Groups.Fragments
-public import FictionetEngineHttp2.Groups.Unacked
 public import FictionetEngineHttp2.Groups.Ping
 public import FictionetEngineHttp2.Groups.Block
 public import FictionetEngineHttp2.Groups.Limits
@@ -61,7 +60,8 @@ structure Http2 (B : Type _) where
   first_goaway_at : Option Std.U64
   peer : Settings
   «local» : Settings
-  unacked : ring.Ring Unacked
+  unacked : ring.Ring Settings
+  stamps : ring.Ring Std.U64
   waiting : Option Settings
   settings_acked : Std.U64
   rtt : Std.U64
