@@ -71,3 +71,8 @@ package dhcpEngineSpec where
 
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
+
+-- The recommended retransmission delay as it was before it used the shared
+-- TimersSpec.Dhcp.retransmitDelay, its equivalence with it, and the bridge to
+-- the shared randomized exponential backoff. Nothing imports it.
+@[default_target] lean_lib DhcpTimerEquivalence

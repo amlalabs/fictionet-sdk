@@ -415,12 +415,13 @@ theorem SentHello.secondClientHelloOk {w : Codec} {k : Crypto} {cfg : Config} {c
     intro same
     have eq := Tls.clientHelloG_inj syn2 syn1 same
     subst eq
-    rcases change with h44 | h51
+    rcases change with h51 | ⟨e, he, e44, _⟩
+    swap
     · apply noCookie1
       rw [← has_iff]
       show (findExt _ 44).isSome = true
       rw [cookie]
-      exact h44
+      exact (has_iff _ _).mpr ⟨e, he, e44⟩
     · obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp h51
       obtain ⟨val, ev, pv⟩ := decoded ext decHrr rfl (t := 51) (by rw [← findExt_eq]; exact hd)
       cases val <;> simp [ExtValue.Parses] at pv

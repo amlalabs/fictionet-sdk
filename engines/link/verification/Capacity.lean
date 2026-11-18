@@ -539,40 +539,18 @@ example : (expireHistory { Examples.start with
 
 theorem find_filter_kept {α : Type} (xs : List α) (select keep : α → Bool) (entry : α)
     (found : xs.find? select = some entry) (retained : keep entry = true) :
-    (xs.filter keep).find? select = some entry := by
-  induction xs with
-  | nil => cases found
-  | cons head tail ih =>
-    by_cases selected : select head = true
-    · have same : head = entry := by simpa [selected] using found
-      subst head
-      simp [retained, selected]
-    · have rest : tail.find? select = some entry := by simpa [selected] using found
-      have after := ih rest
-      cases kept : keep head <;> simp [kept, selected, after]
+    (xs.filter keep).find? select = some entry :=
+  Admission.find?_filter_of_find? found retained
 
 /-- RFC 4861 sections 4.2 and 7.3.3: pruning history cannot permit an NS
-which a future wire-valid RetransTimer still forbids. -/
+which a future wire-valid RetransTimer still forbids. The shared
+`Admission.Cooldown.allowed_expire_of_blocked`: the horizon is at least
+every wire-valid timer. -/
 theorem ns_cooldown_preserved (s : State) (address : Ip6) (timer : Nat)
     (wire : timer ≤ 4294967295)
     (blocked : nsAllowed { s with retransTimer := timer } address = false) :
-    nsAllowed { expireHistory s with retransTimer := timer } address = false := by
-  cases found : s.lastNs.find? (fun old => old.1 == address) with
-  | none => simp [nsAllowed, found] at blocked
-  | some entry =>
-    obtain ⟨key, time⟩ := entry
-    have waiting : s.now < time + timer := by
-      have notReady : ¬ time + timer ≤ s.now := by simpa [nsAllowed, found] using blocked
-      omega
-    have horizon : timer ≤ max 4294967295 s.retransTimer :=
-      wire.trans (Nat.le_max_left _ _)
-    have kept : (expireHistory s).lastNs.find? (fun old => old.1 == address) = some (key, time) := by
-      apply find_filter_kept _ _ _ _ found
-      change decide (s.now < time + max 4294967295 s.retransTimer) = true
-      simp only [decide_eq_true_eq]
-      omega
-    have sameNow : (expireHistory s).now = s.now := rfl
-    simpa only [nsAllowed, kept, found, sameNow] using blocked
+    nsAllowed { expireHistory s with retransTimer := timer } address = false :=
+  Admission.Cooldown.allowed_expire_of_blocked (wire.trans (Nat.le_max_left _ _)) blocked
 
 /-- RFC 4861 section 7.2.6: a still-live unsolicited-NA cooldown keeps
 the same first matching timestamp after history collection. -/
@@ -581,29 +559,16 @@ theorem na_cooldown_preserved (s : State) (address key : Ip6) (time timer : Nat)
     (found : s.lastNa.find? (fun old => old.1 == address) = some (key, time))
     (waiting : s.now < time + 1000 * timer) :
     (expireHistory s).lastNa.find? (fun old => old.1 == address) = some (key, time) := by
-  apply find_filter_kept _ _ _ _ found
-  change decide (s.now < time + 1000 * max 4294967295 s.retransTimer) = true
-  simp only [decide_eq_true_eq]
+  apply Admission.Cooldown.find?_expire_of_live found
   have horizon := wire.trans (Nat.le_max_left 4294967295 s.retransTimer)
+  show s.now < time + 1000 * max 4294967295 s.retransTimer
   omega
 
 /-- RFC 1122 section 2.3.2.1: expiration preserves the one-second ARP
 flood limit independently of cache deletion. -/
 theorem arp_cooldown_preserved (s : State) (address : Bytes)
-    (blocked : arpAllowed s address = false) : arpAllowed (expireHistory s) address = false := by
-  cases found : s.lastArp.find? (fun old => old.1 == address) with
-  | none => simp [arpAllowed, found] at blocked
-  | some entry =>
-    obtain ⟨key, time⟩ := entry
-    have waiting : s.now < time + s.config.arpRequestInterval := by
-      have notReady : ¬ time + s.config.arpRequestInterval ≤ s.now := by simpa [arpAllowed, found] using blocked
-      omega
-    have kept : (expireHistory s).lastArp.find? (fun old => old.1 == address) = some (key, time) := by
-      apply find_filter_kept _ _ _ _ found
-      simpa only [decide_eq_true_eq] using waiting
-    have sameNow : (expireHistory s).now = s.now := rfl
-    have sameConfig : (expireHistory s).config = s.config := rfl
-    simpa only [arpAllowed, kept, found, sameNow, sameConfig] using blocked
+    (blocked : arpAllowed s address = false) : arpAllowed (expireHistory s) address = false :=
+  Admission.Cooldown.allowed_expire_of_blocked (Nat.le_refl _) blocked
 
 #print axioms ns_cooldown_preserved
 #print axioms na_cooldown_preserved
@@ -884,7 +849,7 @@ theorem learn_adds (s : State) (address : Ip6) (mac : Mac) (router : Option Bool
   unfold learn at member
   dsimp only at member
   rw [(released_kept _ _ _).1] at member
-  simp only [putNeighbor, List.mem_append, List.mem_filter, List.mem_singleton] at member
+  simp only [putNeighbor_eq, List.mem_append, List.mem_filter, List.mem_singleton] at member
   rcases member with ⟨old, _⟩ | rfl
   · exact Or.inl ⟨n, old, rfl⟩
   · cases found : neighbor s address with
@@ -902,7 +867,7 @@ theorem learn_unused (s : State) (address : Ip6) (mac : Mac) (router : Option Bo
   unfold learn at member
   dsimp only at member
   rw [(released_kept _ _ _).1] at member
-  simp only [putNeighbor, List.mem_append, List.mem_filter, List.mem_singleton] at member
+  simp only [putNeighbor_eq, List.mem_append, List.mem_filter, List.mem_singleton] at member
   rcases member with ⟨_, other⟩ | rfl
   · simp [absent, same] at other
   · simp [absent]
@@ -1022,7 +987,7 @@ theorem receiveRa_creates (s : State) (ip : IpFields) (m : NdMessage) (hop : Opt
       intro n member
       have priorMember : prior ∈ t.neighbors := List.mem_of_find?_eq_some found
       rw [same] at priorMember
-      simp only [putNeighbor, List.mem_append, List.mem_filter, List.mem_singleton] at member
+      simp only [putNeighbor_eq, List.mem_append, List.mem_filter, List.mem_singleton] at member
       rcases member with ⟨old, _⟩ | rfl
       · rw [same] at old
         exact Or.inl ⟨n, old, rfl⟩
