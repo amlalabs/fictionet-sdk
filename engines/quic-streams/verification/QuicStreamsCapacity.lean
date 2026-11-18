@@ -998,6 +998,23 @@ theorem room_admits {f : Footprint} (free : room s.sendLimits (sendFootprints s)
     (fits : f.Fits s.sendLimits) : WriteRoom s f :=
   ⟨fits, free.1, by have := free.2; have := fits.2.1; omega⟩
 
+/-- RFC 9000 section 19.8: a maximum segment of offset space is left below
+2^62. -/
+def OffsetRoom (s : Stream) : Prop := s.sendBytes.length + s.sendLimits.segment < bound
+
+/-- Review S11: ownership room, offset room and a fitting range give a write
+step of the machine on an open, sendable stream. -/
+theorem room_admits_step {span : ByteStream.Service.Range} (r : Reachable m)
+    (flow : FlowControl m) (open_ : m.closed = false) (member : m.streams id = some s)
+    (live : s.send = .ready ∨ s.send = .send) (notFinished : s.sendFinal = none)
+    (free : room s.sendLimits (sendFootprints s)) (offsets : OffsetRoom s)
+    (fits : span.footprint.Fits s.sendLimits) :
+    ∃ e m', MachineStep m (.write id span) e m' := by
+  have size := fits.2.1
+  simp only [ByteStream.Transfer.Range.footprint] at size
+  exact (write_enabled_iff r flow).mpr ⟨open_, s, member, live, notFinished,
+    by unfold OffsetRoom at offsets; omega, room_admits free fits⟩
+
 /-- RFC 9000 section 21.7: once the peer acknowledges every written byte, the
 stream owns nothing and has room again. -/
 theorem acknowledged_restores_write_room (r : Reachable m) (member : m.streams id = some s)
