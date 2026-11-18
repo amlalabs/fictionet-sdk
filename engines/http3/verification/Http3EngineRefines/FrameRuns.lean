@@ -399,7 +399,7 @@ theorem server_push_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.C
   simp only [ok.injEq] at ho
   subst ho
   obtain ⟨_, _, _, scalar⟩ := hs
-  obtain ⟨_, s4, _, _, _, t4, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 3#u64
+  obtain ⟨_, s4, _, _, _, t4, _, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 3#u64
     (by simp [server]) (by simp [Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max])
   have q4 := quiet_sent c n 3
   have q5 : Quiet (serverPeer c n) := quiet_put q4 2 prefixRow
@@ -506,7 +506,7 @@ theorem server_unknown_run {cfg : fictionet_engine_http3.Config} {c : Http3Engin
   simp only [ok.injEq] at ho
   subst ho
   obtain ⟨_, _, _, scalar⟩ := hs
-  obtain ⟨_, s4, _, _, _, t4, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 3#u64
+  obtain ⟨_, s4, _, _, _, t4, _, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 3#u64
     (by simp [server]) (by simp [Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max])
   have q4 := quiet_sent c n 3
   have qo : Quiet (serverOpened c n) := quiet_put q4 0 requestRow

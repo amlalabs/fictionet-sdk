@@ -127,7 +127,7 @@ theorem taken_of_step {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER} {a 
   obtain ⟨res, s'⟩ := out
   cases res with
   | Ok u =>
-    obtain ⟨a', st, rel⟩ := hd
+    obtain ⟨-, a', st, rel⟩ := hd
     rw [unique a' st] at rel
     exact ⟨s', ho, rel⟩
   | Err r =>
@@ -173,7 +173,7 @@ theorem witness_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
     (remembered : n.remembered.getD {} = settings setup.remembered)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
     ∃ s1 s2, Http3.handle s .SendOpportunity = ok (.Ok (), s1) ∧
-      Http3.handle s1 (.Drain 1#u64 0#u64) = ok (.Ok (), s2) ∧
+      Http3.handle s1 (.Drain 1#u64 0#u64) = ok (.Ok (), s2) ∧ s2.config = cfg ∧
       Rel c s2 (afterDrain c n) ∧
       Http3Engine.Run c (Http3Engine.initial c n) [.sendOpportunity, .drain 1 0] (afterDrain c n) := by
   obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted remembered
@@ -187,7 +187,10 @@ theorem witness_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
     (startup_step c n) (fun _ st => Http3Engine.Interface.startup_successor st) b1
   obtain ⟨s2, h2, rel2⟩ := taken_of_step rel1 (ev := .Drain 1#u64 0#u64) rfl
     (drain_step c n) (fun _ st => drain_successor c n st) (afterDrain_bounded n rel1.bounded)
-  exact ⟨s1, s2, h1, h2, rel2,
+  have c2 : s2.config = cfg :=
+    (handle_config rel1 (ev := .Drain 1#u64 0#u64) rfl h2).trans
+      ((handle_config rel (ev := .SendOpportunity) rfl h1).trans hcfg)
+  exact ⟨s1, s2, h1, h2, c2, rel2,
     .cons _ _ _ _ _ (startup_step c n) (.cons _ _ _ _ _ (drain_step c n) (.nil _))⟩
 
 
@@ -196,15 +199,18 @@ theorem witness_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
 The spec's example client (`Examples.config`: two local settings, a field
 section limit of 16384, three unidirectional streams), with mandatory
 capacity 11 (the floor: eight startup items, two settings, one decoder
-instruction) and upper capacity 16386 in 16 notification slots (one advertised field delivery and a
-tunnel notice). `new` returns an engine, and the witness run goes through. -/
+instruction), upper capacity 16386 in 16 notification slots (one advertised
+field delivery and a tunnel notice), and an application budget of two units
+in one command slot (the floor's request open, with a unit to spare, so an
+allocation refused for its slot is not refused for its charge). `new`
+returns an engine, and the witness run goes through. -/
 
 def exampleConfig : fictionet_engine_http3.Config where
   role := .Client
   decoder_required := false
   settings_count := 2#u64
   field_max := 16384#u64
-  capacity := { lower := 1#u64, upper := 16386#u64, outstanding := 0#u64, mandatory := 11#u64, lower_items := 1#u64, upper_items := 16#u64 }
+  capacity := { lower := 2#u64, upper := 16386#u64, outstanding := 0#u64, mandatory := 11#u64, lower_items := 1#u64, upper_items := 16#u64 }
   max_bidirectional := 0#u64
   bidirectional_credit := 0#u64
   max_unidirectional := 3#u64
@@ -262,7 +268,7 @@ theorem example_run : ∃ (s s1 s2 : Engine 1030#usize 12#usize 16#usize),
       (Http3Engine.initial Http3Engine.Examples.config Http3Engine.Examples.negotiated)
       [.sendOpportunity, .drain 1 0] (afterDrain Http3Engine.Examples.config Http3Engine.Examples.negotiated) := by
   obtain ⟨s, hs⟩ := example_new
-  obtain ⟨s1, s2, h1, h2, _, run⟩ := witness_run exampleConfig_rel Http3Engine.Examples.negotiated
+  obtain ⟨s1, s2, h1, h2, _, _, run⟩ := witness_run exampleConfig_rel Http3Engine.Examples.negotiated
     noSetup rfl rfl examples_remembered s hs
   exact ⟨s, s1, s2, hs, h1, h2, run⟩
 
