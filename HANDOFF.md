@@ -700,8 +700,13 @@ Round 12 (the chain's round 10; Fable check of round 11's statements):
    in setSynTimeout (no meaning changes, by retryBelow_eq); then
    WorkStep.lean's retrySteps charges retryBelowWork with the compared
    threshold and eventBound carries it (retryBelowWork_le). The Rust half
-   (`retry_below_spec`: the translated loop returns retryBelow) is the RTT
-   fork's, now against retryBelow instead of retryDuration.
+   is done too (d78f41dcbb, `TcpEngineRefines/RetryBelow.lean`):
+   `bound_rto_wide_spec` (control::bound_rto_wide is boundRto),
+   `retry_below_loop_spec` (the translated loop is retryBelowFrom term for
+   term, no overflow) and `retry_below_spec` (control::retry_below rto
+   ceiling count bound = ok (decide (retryDuration r count < bound))).
+   So the engine's comparison is the spec's, and its loop count is
+   retryBelowWork, bounded by the compared threshold.
 66. Fable finding 1 (Rel and World have no inhabitant): partly fixed. The
    World half is item 67; the two Rel witnesses are open ("What remains"
    item 1). Findings 2 and 3 came first in the order given.
@@ -717,7 +722,13 @@ Round 12 (the chain's round 10; Fable check of round 11's statements):
 69. Checks at the end of round 12: `lake build --wfail` of the whole
    package (5168 jobs) passes; `cargo xtask aeneas engine-tcp --check`:
    unchanged (no Rust change this round, so the cargo checks are as in
-   round 8). Local gate: see the report of this round.
+   round 8). Local gate (engine-tcp-target/xtask.sh verify
+   engines/tcp/verification on 3c96f98bb2, record
+   verify-runs/1795042753039248828.json naming this worktree and commit):
+   failed at Lake startup ("Lake did not complete its protocol", during
+   mathlib's post-update hooks), the kernel OOM killer in the build slice
+   at 15:00:06: the same infrastructure failure as rounds 5 to 11, before
+   any TCP file was checked. The coordinator needs to gate this tip.
 
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
@@ -899,10 +910,8 @@ written. Starts (with `Sized`, the storage conditions of `valid`, stated to matc
 next_deadline_spec, the time loop against Clock: TCP-S2), Domain.lean
 (default_sized, horizon_years); then the three forks (Receive, Send,
 Board and RTT), each against the views of round 2. The RTT fork's three
-RttRel cases are already proved (item 60); it keeps retry_below_spec,
-now against `retryBelow` (item 65): the translated loop
-`control.retry_below_loop` is retryBelowFrom term for term (same early
-exit, same fixed-point answer (bound - sum - 1) / current >= left).
+RttRel cases are already proved (item 60), and retry_below_spec is done
+(item 65).
 After that: the trunk (one finalize/enqueue lifting theorem over `Mid`:
 TCP-S3), the handshake, the shell loops and refines_of_cores, the cores,
 the top theorem and the witness runs.
