@@ -2524,14 +2524,19 @@ structure Client (σ : Type) where
   /-- The actions the implementation takes from a state. -/
   admits : ClientState → ClientAction → Prop := fun _ _ => True
 
-/-- The client states reached from `start` by enabled actions in the
-implementation's domain. -/
+/-- The client states reached from `start` by actions in the
+implementation's domain: enabled actions, and refused ones (no allowed
+transition), so a run goes on after a refusal. -/
 inductive Client.Reachable {σ : Type} (impl : Client σ) (c : ClientConfig) (r : Entropy) :
     σ → Prop where
   | start : Client.Reachable impl c r impl.start
   | step {st : σ} {a : ClientAction} : Client.Reachable impl c r st →
       impl.admits (impl.view st) a →
       (∃ o t, ClientTransition c r (impl.view st) a o t) →
+      Client.Reachable impl c r (impl.step r st a).2
+  | refused {st : σ} {a : ClientAction} : Client.Reachable impl c r st →
+      impl.admits (impl.view st) a →
+      (¬ ∃ o t, ClientTransition c r (impl.view st) a o t) →
       Client.Reachable impl c r (impl.step r st a).2
 
 /-- A server implementation over its own state `σ`. `start` restarts from
@@ -2553,31 +2558,53 @@ inductive Server.Reachable {σ : Type} (impl : Server σ) (c : ServerConfig) (r 
       (∃ o t, ServerTransition c r (impl.view st) a o t) →
       Server.Reachable impl c r now committed unavailable (impl.step r st a).2
 
-/-- An implementation over the spec state that meets `ClientCorrect`, and
-reports each of its steps, meets the `start` and `step` obligations. -/
+/-- An implementation over the spec state that meets `ClientCorrect`,
+reports each of its enabled steps and refuses the rest with the state
+unchanged, meets the `start`, `step` and `refuse` obligations. -/
 theorem ClientObligations.of_correct {c : ClientConfig}
     {step : Entropy → ClientState → ClientAction → ClientObservation × ClientState}
     (receive : Bytes → Option Message) (send : Send → Option Dhcp.Interface.Outgoing)
     (h : ClientCorrect c step) :
     let impl : Client ClientState :=
-      { start := {}, step := fun r s a => (some (step r s a).1, (step r s a).2), view := id,
-        receive, send }
+      { start := {}
+        step := fun r s a => open Classical in
+          if ∃ o t, ClientTransition c r s a o t then (some (step r s a).1, (step r s a).2)
+          else (none, s)
+        view := id, receive, send }
     impl.view impl.start = {} ∧
-    ∀ r st a, impl.Reachable c r st →
+    (∀ r st a, impl.Reachable c r st →
       (∃ o t, ClientTransition c r (impl.view st) a o t) →
       ∃ o, (impl.step r st a).1 = some o ∧
-        ClientTransition c r (impl.view st) a o (impl.view (impl.step r st a).2) := by
+        ClientTransition c r (impl.view st) a o (impl.view (impl.step r st a).2)) ∧
+    ∀ r st a, impl.Reachable c r st →
+      (¬ ∃ o t, ClientTransition c r (impl.view st) a o t) →
+      (impl.step r st a).1 = none ∧ impl.view (impl.step r st a).2 = impl.view st := by
   intro impl
+  have taken : ∀ r st a, (∃ o t, ClientTransition c r st a o t) →
+      impl.step r st a = (some (step r st a).1, (step r st a).2) := by
+    intro r st a en
+    simp only [impl, en, ↓reduceIte]
+  have refused : ∀ r st a, (¬ ∃ o t, ClientTransition c r st a o t) →
+      impl.step r st a = (none, st) := by
+    intro r st a dis
+    simp only [impl, dis, ↓reduceIte]
   have run : ∀ r st, impl.Reachable c r st → ∃ acts obs, ClientRun c r acts obs st := by
     intro r st hr
     induction hr with
     | start => exact ⟨[], [], .nil h.1⟩
-    | step _ _ en ih =>
+    | @step st a _ _ en ih =>
       obtain ⟨acts, obs, hrun⟩ := ih
+      rw [taken r st a en]
       exact ⟨_, _, .append hrun (h.2 r acts obs _ hrun _ en)⟩
-  refine ⟨rfl, fun r st a hr en => ?_⟩
-  obtain ⟨acts, obs, hrun⟩ := run r st hr
-  exact ⟨_, rfl, h.2 r acts obs st hrun a en⟩
+    | @refused st a _ _ dis ih =>
+      rw [refused r st a dis]
+      exact ih
+  refine ⟨rfl, fun r st a hr en => ?_, fun r st a _ dis => ?_⟩
+  · obtain ⟨acts, obs, hrun⟩ := run r st hr
+    rw [taken r st a en]
+    exact ⟨_, rfl, h.2 r acts obs st hrun a en⟩
+  · rw [refused r st a dis]
+    exact ⟨rfl, rfl⟩
 
 /-- An implementation over the spec state that meets `ServerCorrect`
 meets the `start` and `step` obligations for that restart. -/
@@ -2775,6 +2802,24 @@ structure ClientObligations {σ : Type} (c : ClientConfig) (impl : Client σ) : 
   representation limits: every sound configuration a machine holds is
   supported. -/
   supportsRealistic : c.Sound → c.Fits → impl.supports c
+
+/-- Under the laws, with a sound configuration the implementation
+supports, every reachable state stands for the end state of a spec run:
+an enabled step appends its transition, a refusal leaves the state it
+stands for unchanged. -/
+theorem ClientLaws.reachable_run {σ : Type} {c : ClientConfig} {impl : Client σ}
+    (laws : ClientLaws c impl) (sound : c.Sound) (supported : impl.supports c) {r : Entropy}
+    {st : σ} (reachable : impl.Reachable c r st) :
+    ∃ acts os, ClientRun c r acts os (impl.view st) := by
+  induction reachable with
+  | start => rw [laws.start]; exact ⟨[], [], .nil sound⟩
+  | @step st a hr admitted enabled ih =>
+    obtain ⟨acts, os, run⟩ := ih
+    obtain ⟨o, -, step⟩ := laws.step sound supported r st a hr admitted enabled
+    exact ⟨_, _, .append run step⟩
+  | @refused st a hr admitted disabled ih =>
+    rw [(laws.refuse sound supported r st a hr admitted disabled).2]
+    exact ih
 
 /-- What a server implementation proves for the configuration `c`. -/
 structure ServerObligations {σ : Type} (c : ServerConfig) (impl : Server σ) : Prop where

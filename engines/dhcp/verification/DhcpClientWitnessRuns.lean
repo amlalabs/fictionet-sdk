@@ -729,6 +729,47 @@ theorem renew_then_expire (enc : Dhcp.Interface.Encoder) :
     he1, hv1, wr1_phase, he2, hdk1, hdc1, hv2, he3, hv3, h31, h32, h33, he4, hv4, he5, hv5, he6,
     hdk5, hv6, he7, hv7, he8, hreach8, hv8, h81, h82, h83⟩
 
+/-! ## A run through a refusal (brief witness run 8, continued)
+
+The refused `command renewEarly` of `renew_refused` leaves the client
+reachable through the `refused` constructor of `Reachable`, and the run
+goes on from that state: `command (inform 192.0.2.10)` is then taken as
+in run 5. -/
+
+/-- From the released, STOPPED client: `command renewEarly` is refused
+(no observation, the same client), the state after the refusal is
+reachable (by `Reachable.refused`), and from that state `command (inform
+192.0.2.10)` is consumed, INFORMING with the DHCPINFORM queued, reachable. -/
+theorem refused_then_inform (enc : Dhcp.Interface.Encoder) :
+    ∃ s13 s1,
+      (impl enc).Reachable exampleClient exampleEntropy (some s13) ∧
+      (impl enc).view (some s13) = w13 ∧
+      (impl enc).step exampleEntropy (some s13) (.command .renewEarly) = (none, some s13) ∧
+      (impl enc).Reachable exampleClient exampleEntropy
+        ((impl enc).step exampleEntropy (some s13) (.command .renewEarly)).2 ∧
+      (impl enc).step exampleEntropy
+          ((impl enc).step exampleEntropy (some s13) (.command .renewEarly)).2
+          (.command (.inform offered)) = (some .consumed, some s1) ∧
+      (impl enc).Reachable exampleClient exampleEntropy (some s1) ∧
+      (impl enc).view (some s1) = wi1 ∧ wi1.phase = .informing := by
+  have hs := (Examples.example_supported enc).2
+  obtain ⟨s13, hreach13, hv13, hadm, hdis, -, -, hstep⟩ := renew_refused enc
+  have hrefused : (impl enc).Reachable exampleClient exampleEntropy
+      ((impl enc).step exampleEntropy (some s13) (.command .renewEarly)).2 :=
+    .refused hreach13 hadm (fun ⟨o, t, ht⟩ => hdis o t (hv13 ▸ ht))
+  have hafter : ((impl enc).step exampleEntropy (some s13) (.command .renewEarly)).2 =
+      some s13 := by rw [hstep]
+  have hreachR : (impl enc).Reachable exampleClient exampleEntropy (some s13) :=
+    hafter ▸ hrefused
+  obtain ⟨s, acts, os, hss, hr⟩ := reached_of enc hreachR hv13
+  cases hss
+  obtain ⟨o1, s1, he1, ht1, -, hreach1⟩ := advance hs hr hreachR
+    (x := .command (.inform offered)) (within_of (by decide)) trivial ⟨_, _, inform_enabled⟩
+  obtain ⟨rfl, hv1⟩ := inform_only ht1
+  refine ⟨s13, s1, hreach13, hv13, hstep, hrefused, ?_, hreach1, hv1, wi1_phase⟩
+  rw [hafter]
+  exact he1
+
 end Witness
 
 end DhcpClient
@@ -739,3 +780,4 @@ end DhcpClient
 #print axioms DhcpClient.Witness.stale_probe
 #print axioms DhcpClient.Witness.inform_run
 #print axioms DhcpClient.Witness.renew_then_expire
+#print axioms DhcpClient.Witness.refused_then_inform

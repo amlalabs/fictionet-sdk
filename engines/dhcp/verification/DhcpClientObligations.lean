@@ -459,6 +459,14 @@ theorem reachable_reached (enc : Dhcp.Interface.Encoder) (hs : Supports OFFERS O
     refine ⟨s', _, _, ?_, hr'⟩
     change (rustStep OFFERS OUT _ (some s) _).2 = _
     rw [he]
+  | refused _ _ hdis ih =>
+    obtain ⟨s, acts, os, rfl, hr⟩ := ih
+    have hn : ∀ o t, ¬ ClientTransition c r (viewOf OFFERS OUT c (some s)) _ o t :=
+      fun o t ht => hdis ⟨o, t, ht⟩
+    obtain ⟨he, -⟩ := step_refused hs.1 hr (Or.inr (Or.inr hn))
+    refine ⟨s, acts, os, ?_, hr⟩
+    change (rustStep OFFERS OUT _ (some s) _).2 = _
+    rw [he]
 
 theorem rust_start (enc : Dhcp.Interface.Encoder) :
     (rustClient OFFERS OUT enc c).view (rustClient OFFERS OUT enc c).start = {} := by
