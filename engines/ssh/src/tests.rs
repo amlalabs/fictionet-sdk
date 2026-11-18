@@ -1257,17 +1257,91 @@ fn a_request_during_an_exchange_disconnects_even_with_a_full_queue() {
     assert_eq!(e.global_in.len(), limit);
 }
 
-/// RFC 4254 section 5.2: data past the window is a peer error even while a
-/// full buffer makes `process` wait (`EngineStep.excessError`).
+/// Fills every segment of channel `id` and spends its whole window, each
+/// packet within the advertised maximum.
+fn fill_window(e: &mut Engine, id: u32) {
+    let limit = settings().buffer_limit;
+    let window = settings().receive_window as usize;
+    let sizes = [32, window - 34, 1, 1];
+    assert_eq!(sizes.len(), limit);
+    for size in sizes {
+        receive(
+            e,
+            Msg::ChannelData {
+                recipient: id,
+                data: b(&vec![b'x'; size]),
+            },
+        );
+        step(e, Input::Process);
+    }
+    assert_eq!(buffered(e, id), window);
+}
+
+/// RFC 4254 sections 5.2, 6.6 (`SshSpec.bufferFull`): a full buffer makes
+/// `process` wait only for data it would append. Data past a spent window
+/// adds no segment, so `process` takes it and ignores the excess.
 #[test]
-fn data_past_the_window_disconnects_while_the_buffer_is_full() {
+fn data_past_the_window_is_processed_while_the_buffer_is_full() {
+    let mut e = engine();
+    let id = session(&mut e);
+    fill_window(&mut e, id);
+    receive(
+        &mut e,
+        Msg::ChannelData {
+            recipient: id,
+            data: b(b"y"),
+        },
+    );
+    assert!(!e.buffer_full());
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(!e.closed);
+    assert!(e.inbox.is_empty());
+    assert_eq!(buffered(&e, id), settings().receive_window as usize);
+}
+
+/// RFC 4254 section 5.3: data after EOF is a protocol error, and a full
+/// buffer does not make `process` wait for it.
+#[test]
+fn data_after_eof_disconnects_while_the_buffer_is_full() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let limit = settings().buffer_limit;
+    for _ in 0..limit {
+        receive(
+            &mut e,
+            Msg::ChannelData {
+                recipient: id,
+                data: b(b"x"),
+            },
+        );
+        step(&mut e, Input::Process);
+    }
+    receive(&mut e, Msg::ChannelEof { recipient: id });
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(!e.closed);
+    receive(
+        &mut e,
+        Msg::ChannelData {
+            recipient: id,
+            data: b(b"y"),
+        },
+    );
+    assert!(!e.buffer_full());
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.closed);
+}
+
+/// RFC 4254 section 5.2: data longer than the window left is a peer error
+/// even while a full buffer makes `process` wait (`EngineStep.excessError`).
+#[test]
+fn data_past_the_window_disconnects_while_process_waits() {
     let mut e = engine();
     let id = session(&mut e);
     let limit = settings().buffer_limit;
     let window = settings().receive_window as usize;
-    // Fill every segment and spend the whole window, each packet within
+    // Fill every segment and leave 6 octets of window, each packet within
     // the advertised maximum.
-    let sizes = [32, window - 34, 1, 1];
+    let sizes = [32, window - 40, 1, 1];
     assert_eq!(sizes.len(), limit);
     for size in sizes {
         receive(
@@ -1279,14 +1353,15 @@ fn data_past_the_window_disconnects_while_the_buffer_is_full() {
         );
         step(&mut e, Input::Process);
     }
-    assert_eq!(buffered(&e, id), window);
+    assert_eq!(buffered(&e, id), window - 6);
     receive(
         &mut e,
         Msg::ChannelData {
             recipient: id,
-            data: b(b"y"),
+            data: b(b"seven.."),
         },
     );
+    assert!(e.buffer_full());
     assert!(matches!(step(&mut e, Input::Process), Observation::None));
     assert!(e.closed);
     assert!(e.inbox.is_empty());

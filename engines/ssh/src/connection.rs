@@ -103,23 +103,47 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// RFC 4254 sections 5.2, 6.6 (`SshSpec.bufferFull`): the oldest packet
-    /// is data for a channel already holding `buffer_limit` segments.
+    /// is data `process` would append to a channel already holding
+    /// `buffer_limit` segments: admitted for the connection service while
+    /// it is active, for a confirmed channel that has received neither EOF
+    /// nor CLOSE, within the channel's maximum packet, with window left.
+    /// Data `process` would refuse as a protocol error never waits.
     pub(crate) fn buffer_full(&self) -> bool {
         let Some(p) = self.inbox.front() else {
             return false;
         };
-        let id = match &p.message {
-            Msg::ChannelData { recipient, .. } => *recipient,
-            Msg::ChannelExtendedData { recipient, .. } => *recipient,
-            _ => return false,
-        };
-        let Some(pos) = self.find_channel(id) else {
+        if !p.service_allowed {
+            return false;
+        }
+        if !self.connection_active() {
+            return false;
+        }
+        match &p.message {
+            Msg::ChannelData { recipient, data } => self.buffer_full_for(*recipient, data),
+            Msg::ChannelExtendedData {
+                recipient, data, ..
+            } => self.buffer_full_for(*recipient, data),
+            _ => false,
+        }
+    }
+
+    /// Whether `data` for channel `id` would be appended to its buffer
+    /// (`SshSpec.receiveData`) and the buffer holds `buffer_limit` segments.
+    fn buffer_full_for(&self, id: u32, data: &B) -> bool {
+        let Some(key) = self.find_channel(id) else {
             return false;
         };
-        match self.channels.get(pos) {
-            Some(ch) => ch.buffered.len() >= self.settings.buffer_limit,
-            None => false,
-        }
+        let Some(ch) = self.channels.get(key) else {
+            return false;
+        };
+        let length = data.as_ref().len();
+        ch.confirmed
+            & !ch.received_eof
+            & !ch.received_close
+            & (length <= ch.own_max as usize)
+            & (0 < length)
+            & (0 < ch.receive_window)
+            & (self.settings.buffer_limit <= ch.buffered.len())
     }
 
     /// RFC 4254 sections 4, 5.4 (`SshSpec.requestFull`): the oldest packet

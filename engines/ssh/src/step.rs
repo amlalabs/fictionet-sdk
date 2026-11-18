@@ -126,54 +126,76 @@ pub fn open_reason_sendable(reason: u32) -> bool {
     (1 <= reason && reason <= 4) || reason >= 0xFE00_0000
 }
 
+/// RFC 3629 section 4 (`Ssh.validUtf8`): the sequence `byte` leads has
+/// `more` continuation bytes, the first in `low..=high` and the others
+/// `UTF8-tail` (0x80 to 0xBF). `more` is 4 for a byte that leads no
+/// sequence: a continuation byte, the overlong leads 0xC0 and 0xC1, and
+/// 0xF5 to 0xFF.
+fn utf8_lead(byte: u8) -> (usize, u8, u8) {
+    if byte <= 0x7f {
+        (0, 0, 0)
+    } else if byte >= 0xc2 && byte <= 0xdf {
+        (1, 0x80, 0xbf)
+    } else if byte == 0xe0 {
+        (2, 0xa0, 0xbf)
+    } else if (byte >= 0xe1 && byte <= 0xec) || (byte >= 0xee && byte <= 0xef) {
+        (2, 0x80, 0xbf)
+    } else if byte == 0xed {
+        (2, 0x80, 0x9f)
+    } else if byte == 0xf0 {
+        (3, 0x90, 0xbf)
+    } else if byte >= 0xf1 && byte <= 0xf3 {
+        (3, 0x80, 0xbf)
+    } else if byte == 0xf4 {
+        (3, 0x80, 0x8f)
+    } else {
+        (4, 0, 0)
+    }
+}
+
+/// RFC 3629 section 4 (`Ssh.utf8Tail`): 0x80 to 0xBF.
+fn utf8_tail(byte: u8) -> bool {
+    byte >= 0x80 && byte <= 0xbf
+}
+
 /// RFC 4253 section 4.2: a line before the identification is UTF-8, has
 /// no CR or LF, and does not start with "SSH-". The UTF-8 rules are
-/// RFC 3629's: no overlong forms, no surrogates, nothing past U+10FFFF.
+/// RFC 3629's table (`Ssh.validUtf8`): no overlong forms, no surrogates,
+/// nothing past U+10FFFF. Each sequence is checked at its lead byte; CR
+/// and LF are single bytes, so checking lead bytes finds every one.
 pub fn preamble_ok(text: &[u8]) -> bool {
     if names::starts_ssh(text) {
         return false;
     }
+    let len = text.len();
     let mut pos = 0;
-    let mut left: u8 = 0;
-    let mut low: u8 = 0x80;
-    let mut high: u8 = 0xbf;
-    while pos < text.len() {
+    while pos < len {
         let byte = text[pos];
         if byte == 10 || byte == 13 {
             return false;
         }
-        if left > 0 {
-            if byte < low || byte > high {
-                return false;
-            }
-            left -= 1;
-            low = 0x80;
-            high = 0xbf;
-        } else if byte <= 0x7f {
-        } else if byte >= 0xc2 && byte <= 0xdf {
-            left = 1;
-        } else if byte == 0xe0 {
-            left = 2;
-            low = 0xa0;
-        } else if byte == 0xed {
-            left = 2;
-            high = 0x9f;
-        } else if byte >= 0xe1 && byte <= 0xef {
-            left = 2;
-        } else if byte == 0xf0 {
-            left = 3;
-            low = 0x90;
-        } else if byte >= 0xf1 && byte <= 0xf3 {
-            left = 3;
-        } else if byte == 0xf4 {
-            left = 3;
-            high = 0x8f;
-        } else {
+        let (more, low, high) = utf8_lead(byte);
+        if more > 3 {
             return false;
         }
-        pos += 1;
+        if len - pos <= more {
+            return false;
+        }
+        if more > 0 {
+            let second = text[pos + 1];
+            if second < low || second > high {
+                return false;
+            }
+            if more > 1 && !utf8_tail(text[pos + 2]) {
+                return false;
+            }
+            if more > 2 && !utf8_tail(text[pos + 3]) {
+                return false;
+            }
+        }
+        pos += 1 + more;
     }
-    left == 0
+    true
 }
 
 /// Whether a message is USERAUTH_SUCCESS.
