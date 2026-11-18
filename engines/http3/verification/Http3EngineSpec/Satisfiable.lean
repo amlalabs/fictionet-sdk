@@ -768,6 +768,12 @@ the entry makes it ready, and the driver's resume hands it to frame
 processing at an offered resume turn. The server allows a dynamic
 table of 220 octets and one blocked stream. -/
 
+/-- The server's own resource, `GET https://[::1]:443/p?q=%20`: the target
+its sending policy supplies for a request it promises (RFC 9110 section 7.1). -/
+def serverTarget : HttpSemantics.TargetControl :=
+  ⟨HttpSemantics.ascii "GET", HttpSemantics.ascii "https", some (HttpSemantics.ascii "[::1]:443"),
+    HttpSemantics.ascii "/p?q=%20", .direct⟩
+
 def serverConfig : Config :=
   { Examples.config with
     role := .server
@@ -775,7 +781,8 @@ def serverConfig : Config :=
       authoritative := fun fields => values fields ":authority" = [ascii "[::1]:443"]
       safe := fun fields => values fields ":method" = [ascii "GET"]
       cacheableRequest := fun fields => fields = normalize grammarGet
-      idempotent := fun fields => values fields ":method" = [ascii "GET"] }
+      idempotent := fun fields => values fields ":method" = [ascii "GET"]
+      sending := fun _ => { Http3Spec.Message.Examples.context "GET" with target := serverTarget } }
     localSettings := [⟨0x21, 0⟩, ⟨1, 220⟩, ⟨7, 1⟩, ⟨6, 16384⟩]
     maxBidirectional := 100
     bidirectionalCredit := 1 }
