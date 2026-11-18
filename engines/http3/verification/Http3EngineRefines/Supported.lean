@@ -81,6 +81,41 @@ theorem example_server_start : ∃ (st : State 110#usize 27#usize 16386#usize) (
     (by simp [ScalarValid, serverConfig, Http3Engine.Examples.config])
   exact ⟨st, cfg, hs, hc, hn⟩
 
+/-- A larger build supports every configuration a smaller one does. -/
+theorem supported_mono {ROWS LOWER UPPER ROWS' LOWER' UPPER' : Usize} {c : Http3Engine.Config}
+    (hr : ROWS.val ≤ ROWS'.val) (hl : LOWER.val ≤ LOWER'.val) (hu : UPPER.val ≤ UPPER'.val)
+    (sup : Supported ROWS LOWER UPPER c) : Supported ROWS' LOWER' UPPER' c := by
+  obtain ⟨cfg, hc, sm, fl, f⟩ := sup
+  exact ⟨cfg, hc, sm, fl, ⟨by have := f.rows; omega, by have := f.lower; omega, by have := f.upper; omega,
+    f.capacityLower, f.capacityMandatory, f.capacityUpper, f.settings⟩⟩
+
+/-- `Obligations.supported` for every build at or above 1030 rows, 11 lower
+and 16386 upper slots: the spec's default configuration is valid and
+supported. -/
+theorem rust_supported {ROWS LOWER UPPER : Usize} (hr : 1030 ≤ ROWS.val) (hl : 11 ≤ LOWER.val)
+    (hu : 16386 ≤ UPPER.val) :
+    ∃ config n, Http3Engine.ConfigValid config ∧ Http3Engine.NegotiatedValid config n ∧
+      (rustEngine ROWS LOWER UPPER).supports config :=
+  ⟨_, _, Http3Engine.Satisfiable.config_valid, Http3Engine.Satisfiable.negotiated_valid,
+    supported_mono (by simpa using hr) (by simpa using hl) (by simpa using hu) example_supported⟩
+
+theorem serverConfig_valid : Http3Engine.ConfigValid serverConfig := by
+  obtain ⟨a, b, c, d, _, f, g, h, i, j, k, l⟩ := Http3Engine.Satisfiable.config_valid
+  exact ⟨a, b, c, d, fun _ => by simp [serverConfig], f, g, h, i, j, k, l⟩
+
+theorem serverNegotiated_valid : Http3Engine.NegotiatedValid serverConfig Http3Engine.Examples.negotiated := by
+  simp [Http3Engine.NegotiatedValid, serverConfig, Http3Engine.Examples.config, Http3Engine.Examples.negotiated,
+    Http3Stream.counterBound]
+
+/-- The example server build supports a valid configuration too. -/
+theorem rust_server_supported :
+    ∃ config n, Http3Engine.ConfigValid config ∧ Http3Engine.NegotiatedValid config n ∧
+      (rustEngine 110#usize 27#usize 16386#usize).supports config :=
+  ⟨serverConfig, _, serverConfig_valid, serverNegotiated_valid, example_server_supported⟩
+
+#print axioms rust_supported
+#print axioms rust_server_supported
+
 #print axioms start_supported
 #print axioms example_supported
 #print axioms example_server_supported

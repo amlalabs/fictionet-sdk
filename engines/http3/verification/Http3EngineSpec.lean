@@ -5406,9 +5406,10 @@ structure Engine (σ : Type) where
   view : σ → Connection
   /-- The configurations this implementation starts (owner decision 1,
   2026-11-18). Only real machine limits belong here: a build of fixed size
-  holds so many rows and queue items. The obligations are stated for the
-  configurations it supports; each implementation shows that its default
-  configuration is one of them. -/
+  holds so many rows and queue items. Reachable states start from a
+  supported configuration; `Obligations.supported` requires a valid one to
+  exist, and `start`, `startBounded` and `startFloor` hold for every
+  configuration, supported or not. -/
   supports : Config → Prop
 
 /-- The input domain (owner decision 1, 2026-11-18): only real machine
@@ -5632,11 +5633,17 @@ example : ((admissionExample ⟨0, 0, 0, 0⟩).run Examples.tableSized
 /-- Transition obligations. StreamingObligations adds the actual incremental
 frame, payload, QPACK and DATA calls to this semantic kernel. -/
 structure Obligations {σ : Type} (trust : SetupTrust) (impl : Engine σ) : Prop where
-  /-- With a valid, supported configuration and valid negotiated facts it
-  starts in `initial`. -/
+  /-- The supported domain is not empty: some valid configuration with
+  valid negotiated facts is supported (owner decision 1). Without this an
+  engine supporting nothing would have no reachable state and meet every
+  other field. The setup evidence is left out because it belongs to the
+  trust, not to the engine: these obligations are stated for every trust. -/
+  supported : ∃ config n, ConfigValid config ∧ NegotiatedValid config n ∧ impl.supports config
+  /-- With a valid configuration and valid negotiated facts it starts in
+  `initial`, whether or not the configuration is supported: an unsupported
+  start is a state that refuses every input. -/
   start : ∀ config n, ConfigValid config → NegotiatedValid config n →
-    SetupEvidence trust config n → impl.supports config →
-    impl.view (impl.start config n) = initial config n
+    SetupEvidence trust config n → impl.view (impl.start config n) = initial config n
   /-- Preview accounts for the actual complete effects, including closure
   fanout. This is an implementation proof about commit, not a caller-supplied
   post-state bound. Storage capacity cannot silently grow at commit. -/
@@ -5651,7 +5658,7 @@ structure Obligations {σ : Type} (trust : SetupTrust) (impl : Engine σ) : Prop
   domain (`InDomain`). -/
   prepareComplete : ∀ config st event after, ConfigValid config → impl.Reachable trust config st →
     InDomain event → Step config (impl.view st) event after → (impl.prepare st event).isSome = true
-  startBounded : ∀ config n, impl.supports config → Output.Bounded (impl.capacity (impl.start config n))
+  startBounded : ∀ config n, Output.Bounded (impl.capacity (impl.start config n))
     (impl.view (impl.start config n))
   /-- The capacity holds the startup duties, an owed decoder instruction,
   and the field delivery size we advertised
@@ -5659,7 +5666,7 @@ structure Obligations {σ : Type} (trust : SetupTrust) (impl : Engine σ) : Prop
   `Output.drained_feedback_fits` show the consequence: the engine does open
   its control stream, and owed QPACK feedback always fits once the mandatory
   queue has drained. -/
-  startFloor : ∀ config n, ConfigValid config → impl.supports config →
+  startFloor : ∀ config n, ConfigValid config →
     Output.Floor config (impl.capacity (impl.start config n))
   /-- Every writer input either has an allowed encoding, is a no-byte
   transport operation, or is refused because no encoding exists. Field sections
@@ -5742,7 +5749,7 @@ theorem Obligations.reachableBounded {σ : Type} {trust : SetupTrust} {impl : En
     (ob : Obligations trust impl) (config : Config) (st : σ) (valid : ConfigValid config)
     (reachable : impl.Reachable trust config st) : Output.Bounded (impl.capacity st) (impl.view st) := by
   cases reachable with
-  | start n _ _ _ sup => exact ob.startBounded config n sup
+  | start n _ _ _ _ => exact ob.startBounded config n
   | step event reachable taken => exact ob.stepBounded config _ event _ valid reachable taken
 
 /-- Driver refinement and the reservation gate discharge a real offered turn.
@@ -5775,7 +5782,7 @@ theorem start_run {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     Run config (initial config n) events (impl.view final) := by
   have hr := run_refines (fun st event next hst hs => ob.stepSound config st event next hc hst hs)
     (Engine.Reachable.start n hc hn source sup) h
-  rwa [ob.start config n hc hn source sup] at hr
+  rwa [ob.start config n hc hn source] at hr
 
 /-- The first startup step from `initial` has exactly one result: the
 control-stream open request. No error alternative or wire choice applies. -/
@@ -5977,7 +5984,7 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     (sup : impl.supports config) :
     impl.ready (impl.start config n) .sendOpportunity = true := by
   have reach : impl.Reachable trust config (impl.start config n) := .start n hc hn source sup
-  have startView := ob.start config n hc hn source sup
+  have startView := ob.start config n hc hn source
   have legal : Step config (impl.view (impl.start config n)) .sendOpportunity
       (flushFeedback (requestStartup (initial config n))) := by
     rw [startView]
@@ -5993,9 +6000,9 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     rw [startView]
     apply (Output.reserve_iff_bounded realizes).2
     rw [startup_successor step]
-    have floor := (ob.startFloor config n hc sup).1
+    have floor := (ob.startFloor config n hc).1
     unfold Output.startupCharge at floor
-    have bounded := ob.startBounded config n sup
+    have bounded := ob.startBounded config n
     rw [startView] at bounded
     rcases bounded with ⟨app, _, up, sections⟩
     refine ⟨?_, ?_, ?_, ?_⟩ <;>
