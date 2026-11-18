@@ -2,8 +2,8 @@ import TcpEngineRefines.Drain
 
 /-! # `retain`: the only operation that sets held bits
 
-`receive::Window::retain` (RFC 9293 section 3.10.7.4, `TcpSpec.retainText`
-over one segment) keeps the octets of a segment at the positions
+`receive::Window::retain` (RFC 9293 section 3.10.7.4, the bitmap step behind
+`TcpSpec.retainText`; the statement against it comes with the receive path) keeps the octets of a segment at the positions
 `[low, high)`, each unless that position is already held (the first copy
 stays), the first `budget` new positions in order. `retain_spec` says it
 returns normally, keeps `Shape` and `RunsExact`, sets exactly those bits and
@@ -953,7 +953,7 @@ theorem affected_spec (N WORDS : Usize) (low high : U64) (h1 : high.val + 1 ≤ 
   refine ⟨r, by simp only [ha, lift, hb, bind_ok, hr], ?_⟩
   rw [hrv, hav, hbv, hNv]; rfl
 
-/-- RFC 9293 section 3.10.7.4 (`TcpSpec.retainText` over one segment):
+/-- RFC 9293 section 3.10.7.4, the bitmap step behind `TcpSpec.retainText`:
 `retain` returns normally on every window with its shape, for positions
 `[low, high)` inside the window above the ready text and data that covers
 them. It sets exactly the bits of the positions `NewPos` names (free, in

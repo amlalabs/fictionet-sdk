@@ -154,9 +154,11 @@ theorem next_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shape w) 
   have := sh.room; have := sh.ready_le
   exact TableProofs.ok_of_spec (U64.add_spec (x := w.start) (y := w.ready) (by omega))
 
-/-- RFC 2018 section 4 (`TcpSpec.reportBlocks`' count): with SACK on, a
-segment carries as many blocks as the budget allows, at most the number
-of held runs; without SACK none. -/
+/-- RFC 2018 section 4: with SACK on, the Rust's block count is the least of
+the budget and the window's held runs; without SACK it is 0. The statement
+is about the bitmap only. Its agreement with the length of
+`TcpSpec.reportBlocks` needs `heldBlocks_runs` and the budget's agreement
+with the spec's count, both open (HANDOFF.md). -/
 theorem report_count_spec {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (asMut : core.convert.AsMut B (Slice U8))
     (clone : core.clone.Clone B) (services : types.Services S B)

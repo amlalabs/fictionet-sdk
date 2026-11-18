@@ -471,7 +471,7 @@ theorem runs_same {N WORDS : Usize} (w w' : receive.Window N WORDS) (sh : Shape 
 /-- `drain` returns normally on every window with its shape, takes the
 octets of the run at the next position, at most `fuel`, and stops only at
 `fuel` or at a position that is not held. It keeps the shape and the count
-of runs. `drain_refines` (View.lean) states it against `TcpSpec.drain`. -/
+of runs. `drain_refines` (View/Window.lean) states it against `TcpSpec.drain`. -/
 theorem drain_spec {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shape w)
     (re : RunsExact w) (fuel : U64) :
     ∃ (t : U64) (w1 : receive.Window N WORDS) (r : U64),

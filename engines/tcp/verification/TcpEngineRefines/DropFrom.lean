@@ -2,7 +2,7 @@ import TcpEngineRefines.WindowOps
 
 /-! # `drop_from`: the held octets at and after a FIN
 
-`drop_from` (`TcpSpec.receiveData`'s filter below the FIN) returns
+`drop_from` (the bitmap side of `drop_from_refines`, View/Window.lean) returns
 normally on every window with its shape, clears the held bits from the
 given position to the end of the window, and keeps `Shape` and
 `RunsExact`.
