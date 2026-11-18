@@ -308,7 +308,6 @@ theorem SentHello.secondClientHelloOk {w : Codec} {k : Crypto} {cfg : Config} {c
     (supported : Supported w k cfg) (shares : SharesGenerated k cfg c)
     (first : c.firstHello = some ch1) (retry : c.retry = some hrr)
     (facts : RetryFacts w k ch1 hrr) (offer1 : EarlyOffer w k cfg ch1)
-    (dec1 : ∀ e ∈ ch1.exts, interpreted e.etype = true → (w.extension .ch e.etype e.data).isSome)
     (ok1 : Tls.ClientHelloOk (senderPolicy w k cfg supported.records t (some ch1)) ch1)
     (later : t ≤ c.nowMs)
     (checked : Good (handshakeChecks w k cfg c cfg.side (.clientHello ch2)))
@@ -336,7 +335,7 @@ theorem SentHello.secondClientHelloOk {w : Codec} {k : Crypto} {cfg : Config} {c
     exact List.mem_append_right _ (List.mem_append_right _ List.mem_cons_self))
   have ok1' := ok1
   obtain ⟨_, syn1, _, _, _, _, nodup1, _, _, _, _, _, _, _, _, noCookie1, _⟩ := ok1'
-  obtain ⟨random, extsOk, change, groupsNew, _, suiteSome⟩ := facts
+  obtain ⟨random, extsOk, change, groupsNew, _, suiteSome, dec1⟩ := facts
   have decHrr : ∀ e ∈ hrr.exts, interpreted e.etype = true →
       (w.extension .hrr e.etype e.data).isSome :=
     extsOk _ (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
