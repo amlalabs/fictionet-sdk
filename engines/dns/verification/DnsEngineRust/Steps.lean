@@ -49,13 +49,17 @@ theorem entropy_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
   · simp [Dns.step, Dns.entropy, hnone]
   · simp [below, drawView]
 
+/-- A drain pops the queue's head; the lookups stay, so a drained query
+still names a live lookup's slot. -/
 theorem drain_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     ∃ o st' s', Dns.step st .Drain = ok (o, st') ∧
-      DnsEngine.Transition cfg s .drain (o.map (outView st'.lookups.rows)) s' ∧ Rel cfg st' s' := by
+      DnsEngine.Transition cfg s .drain (o.map (outView st'.lookups.rows)) s' ∧ Rel cfg st' s' ∧
+      st'.lookups = st.lookups ∧ ∀ x, o = some x → QueryLive st'.lookups x := by
   obtain ⟨xs, hx, hs, hlive⟩ := h.output
   obtain ⟨q', hpop, hq'⟩ := QueueProofs.pop_spec st.output xs hx
   let v := outView st.lookups.rows
-  refine ⟨xs.head?, { st with output := q' }, { s with output := xs.tail.map v }, ?_, ?_, ?_⟩
+  refine ⟨xs.head?, { st with output := q' }, { s with output := xs.tail.map v }, ?_, ?_, ?_, rfl,
+    fun x hx' => hlive x (List.mem_of_mem_head? hx')⟩
   · simp [Dns.step, hpop]
   · cases xs with
     | nil =>
