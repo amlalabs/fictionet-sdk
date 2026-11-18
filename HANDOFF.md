@@ -2,6 +2,7 @@
 
 ## Done
 
+- Merged TLS history `14dc55531a` with a passing private `lake build --wfail` of all 4,831 engine-package jobs. The spec keys `serverFor` by retry position and uses the checked QUIC event walk. A ClientHello missing extension 57 is refused with 109 when all earlier checks pass. Earlier faults retain their alerts. RFC 8446 sections 4.1.4, 4.2.1 and 6.2, and RFC 9001 section 8.2.
 - The current checks passed 28 TLS engine tests, 37 codec tests, engine Clippy with `--all-targets --all-features --no-deps -D warnings`, formatting, docs, release benchmark compilation, and Aeneas generation and freshness. Private `lake build --wfail` passed 4,831 jobs for the Rust engine proofs and 3,822 jobs for the upstream TLS spec package, including the checked QUIC walk. Dependency-inclusive Clippy still reports 34 existing `fictionet-core` diagnostics.
 - The coordinator reserved the Mac for a main candidate and the `e1b2c24734` gate returned exit 75. Earlier queued gates for `02746eee5f` and `f5e3109cd0` terminated with exit 143 while waiting, with empty gate logs. The latest worktree has a local build, with the Mac gate still required when the reservation clears.
 - `receive_record_before_open` consumes pre-ServerHello rejected early ciphertext within the configured byte budget, even with full output. Exceeding the budget aborts with alert 10 and replaces the queue. Post-ServerHello rejected early data remains available for the handshake-key trial stage. The Rust regression spends the budget exactly, then exceeds it by one byte. The engine proof package builds in 4,831 Lake jobs on merged TLS spec `3ce2061eb7`.
@@ -196,7 +197,7 @@ With the early skip budget in state, the same workload measured 76 instructions,
 - The merged spec checks that a pending fragment was buffered under the current read epoch. `Receiver` carries the epoch and checks it before advancing a continuation. The record path must supply the selected read epoch. RFC 8446 section 5.1.
 - The upstream `Step.invalidSelectedBinderFlight` now allows the same fatal alert for an invalid PSK binder on a singleton ServerHello flight as `Step.invalidSelectedBinder` does for a single send. The completed upstream revision is `1d875f6bbc`. Rust send dispatch still needs both cases. RFC 8446 sections 4.2.11 and 4.2.11.2.
 - TLS history `ab8df8a53a` resolves the spec's all-records-must-fit issue with `Emit` and `.flush`. `TlsEngine.send_any_limit` checks the order and final state across flushes and drains. The Rust cursor agrees with `.flush`; producing and sealing a flight still needs the send implementation. RFC 8446 sections 4.4.2 and 5.1.
-- TLS history `ab8df8a53a` still keys `serverFor` by `ClientHello`. The approved retry-position policy remains pending in the spec lane. RFC 8446 section 4.1.4.
+- TLS history `9d243acc75` keys the server policy by `historyRetry history` and reads the first policy for early traffic. Rust still needs to apply that policy when selecting local ServerHello and EncryptedExtensions. RFC 8446 sections 4.1.4 and 4.2.10.
 
 ## Review verdicts
 

@@ -228,9 +228,12 @@ structure QuicTlsService (w : Codec) where
   noPostHandshakeAuth : ∀ level bytes cr, (level, bytes) ∈ eventsSent w events →
     bytes = w.encode (.certificateRequest cr) → level ≠ .oneRtt
   /-- Section 8.2: every ClientHello and EncryptedExtensions sent carries
-  quic_transport_parameters, and one received without it is rejected with
-  missing_extension (109; "MUST close the connection with an error of type
-  0x016d (equivalent to a fatal TLS missing_extension alert"). -/
+  quic_transport_parameters, and one received without it is rejected. A
+  ClientHello is refused with the alert of the first check it fails
+  (`EventStep.refused`): missing_extension (109) when the missing extension
+  is its only fault (`missingTransport_fault`; "MUST close the connection
+  with an error of type 0x016d (equivalent to a fatal TLS missing_extension
+  alert"). -/
   transportParameters :
     (∀ l bytes ch, (l, bytes) ∈ eventsSent w events → bytes = w.encode (.clientHello ch) →
       Tls.clientHelloG.syn ch → Has ch.exts transportParametersType) ∧
@@ -238,7 +241,7 @@ structure QuicTlsService (w : Codec) where
       Tls.encryptedExtensionsG.syn ee → Has ee transportParametersType) ∧
     (∀ l ch, (l, w.encode (.clientHello ch)) ∈ eventsReceived w events → Tls.clientHelloG.syn ch →
       ¬ Has ch.exts transportParametersType →
-      eventsRejects events l (w.encode (.clientHello ch)) = some 109) ∧
+      ∃ a, eventsRejects events l (w.encode (.clientHello ch)) = some a) ∧
     (∀ l ee, (l, w.encode (.encryptedExtensions ee)) ∈ eventsReceived w events →
       Tls.encryptedExtensionsG.syn ee → ¬ Has ee transportParametersType →
       eventsRejects events l (w.encode (.encryptedExtensions ee)) = some 109)
@@ -638,6 +641,31 @@ theorem RefusedWith.keyUpdate {w : Codec} {k : Crypto} {cfg : Config} {c : State
     have ty := encode_type_eq same
     cases m <;> simp only [Tls.Body.msgType] at ty <;>
       first | exact absurd ty (by decide) | simp [stateLevel, messageLevel] at lvl
+
+/-- RFC 9001 section 8.2 with RFC 8446 section 6.2: over QUIC, a ClientHello
+without quic_transport_parameters that passes every check before the
+transport check is refused with missing_extension (109). When it fails an
+earlier check too (for example supported_versions, RFC 8446 section 4.2.1),
+the alert is that check's: both are MUSTs, and the engine checks the hello
+first. -/
+theorem missingTransport_fault {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s : Side}
+    {ch : ClientHello} (quic : cfg.transport = .quic) (missing : ¬ Has ch.exts 57)
+    (others : Good ([(((nextPhase w c s (.clientHello ch)).isSome : Prop), (10 : UInt8))] ++
+      helloChecks w ch ++
+      (match c.firstHello, c.retry with
+       | some first, some retry => [(RetryHello w k cfg first retry ch ∧ RetryOrder first ch, 47)]
+       | _, _ => []))) :
+    fault (handshakeChecks w k cfg c s (.clientHello ch)) = some 109 := by
+  have split : handshakeChecks w k cfg c s (.clientHello ch) =
+      ([(((nextPhase w c s (.clientHello ch)).isSome : Prop), (10 : UInt8))] ++
+        helloChecks w ch ++
+        (match c.firstHello, c.retry with
+         | some first, some retry => [(RetryHello w k cfg first retry ch ∧ RetryOrder first ch, 47)]
+         | _, _ => [])) ++ quicChecks cfg ch.exts := by
+    simp only [handshakeChecks, messageChecks, List.append_assoc]
+    rfl
+  rw [split, fault_append_good others]
+  simp [quicChecks, fault, quic, missing]
 
 /-- A message TLS takes or sends over QUIC is identified by its encoding,
 among the messages that are well formed or are a Finished. -/

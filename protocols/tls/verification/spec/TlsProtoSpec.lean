@@ -5818,12 +5818,15 @@ def ClientPolicy.Bound (env : HandshakeEnvironment) (client : ClientPolicy) : Pr
     ∀ info, origin.info = some info → env.clientPskHash origin.identity = info.1
 
 /-- §4.1–§4.6: sender checks dispatched on the actual outgoing body.
-`serverFor` describes the server's fixed policy and PSK knowledge for each
-ClientHello; its transcript and identity-indexed keys are checked against
+`serverFor` describes the server's fixed policy and PSK knowledge for its
+answer to the first ClientHello (`false`) and, after a HelloRetryRequest,
+to the second (`true`), keyed by whether the history holds a retry (§4.1.4:
+the two hellos may share their bytes, so the hello cannot be the key); its
+transcript and identity-indexed keys are checked against
 the connection. The actual EncryptedExtensions, when sent, must agree with
 the actual ServerHello through `ServerReplyOk`. -/
 def SentHandshakeEventOk (env : HandshakeEnvironment) (client : ClientPolicy)
-    (serverFor : ClientHello → ServerPolicy) (ages : Nat → Nat)
+    (serverFor : Bool → ServerPolicy) (ages : Nat → Nat)
     (history : List HandshakeEvent) (e : HandshakeEvent) : Prop :=
   (∃ s next, HandshakeHistory history s ∧ s.Next e next) ∧
   match e.body with
@@ -5835,15 +5838,17 @@ def SentHandshakeEventOk (env : HandshakeEnvironment) (client : ClientPolicy)
          SecondClientHelloOk client ages first hrr ch)
   | .serverHello sh =>
     ∃ ch, (historyClientHellos history).getLast? = some ch ∧
-      (serverFor ch).Bound env history ch ∧
-      ((sh.IsRetry ∧ ServerReplyOk (serverFor ch) (historyRetry history) ch (.retry sh)) ∨
+      (serverFor (historyRetry history).isSome).Bound env history ch ∧
+      ((sh.IsRetry ∧
+          ServerReplyOk (serverFor (historyRetry history).isSome) (historyRetry history) ch
+            (.retry sh)) ∨
        (¬ sh.IsRetry ∧ ∃ ee,
-         ServerReplyOk (serverFor ch) (historyRetry history) ch (.hello sh ee)))
+         ServerReplyOk (serverFor (historyRetry history).isSome) (historyRetry history) ch (.hello sh ee)))
   | .encryptedExtensions ee =>
     ∃ ch sh, (historyClientHellos history).getLast? = some ch ∧
       (historyServerHellos history).getLast? = some sh ∧ ¬ sh.IsRetry ∧
-      (serverFor ch).Bound env history ch ∧
-      ServerReplyOk (serverFor ch) (historyRetry history) ch (.hello sh ee)
+      (serverFor (historyRetry history).isSome).Bound env history ch ∧
+      ServerReplyOk (serverFor (historyRetry history).isSome) (historyRetry history) ch (.hello sh ee)
   | .certificateRequest cr =>
     ∃ ctx, (HandshakeReceiver.certificateRequest ctx).Bound env history true ∧
       CertificateRequestOk ctx.sent ctx.phase ctx.pskAuth ctx.earlierContexts cr
@@ -5876,7 +5881,7 @@ def SentHandshakeEventOk (env : HandshakeEnvironment) (client : ClientPolicy)
 and stored cipher suite. The §7 derivation is external, but selecting its
 input identity and suite is a TLS handshake requirement. -/
 def EarlyTrafficBound (env : HandshakeEnvironment) (client : ClientPolicy)
-    (serverFor : ClientHello → ServerPolicy) (fromServer : Bool) (rc : ReadCrypto)
+    (serverFor : Bool → ServerPolicy) (fromServer : Bool) (rc : ReadCrypto)
     (encrypt : TrafficKey → Bytes → Bytes → Bytes → Bytes) (iv : TrafficKey → Bytes)
     (run : List ReceiveFrame) : Prop :=
   ((∃ content wire, SendEv.record .early content wire ∈ sentRecordsThrough run run.length) →
@@ -5889,7 +5894,7 @@ def EarlyTrafficBound (env : HandshakeEnvironment) (client : ClientPolicy)
     fromServer = false ∧ ∃ ch o first suite alpn limit p,
       (historyClientHellos (receiveRunHistory run)).head? = some ch ∧
       OfferedPsksOf ch o ∧ o.identities.head? = some first ∧
-      (serverFor ch).earlyDataOrigin = some p ∧ p.identity = first.identity ∧
+      (serverFor false).earlyDataOrigin = some p ∧ p.identity = first.identity ∧
       p.EarlyParameters suite alpn limit ∧ env.earlyParameters first.identity = some (suite, alpn) ∧
       rc.decrypt .early = env.earlyDecrypt first.identity suite ∧
       rc.iv .early = env.earlyIv first.identity suite)
@@ -5899,7 +5904,7 @@ with every local outgoing message's sender requirements. API effects,
 closure and failed executions additionally follow the runtime and alert
 relations; this predicate does not replace those obligations. -/
 def ConnectionRunOk (env : HandshakeEnvironment) (client : ClientPolicy)
-    (serverFor : ClientHello → ServerPolicy) (ages : Nat → Nat)
+    (serverFor : Bool → ServerPolicy) (ages : Nat → Nat)
     (policy : ReceivePolicy) (fromServer : Bool) (rc : ReadCrypto)
     (encrypt : TrafficKey → Bytes → Bytes → Bytes → Bytes) (iv : TrafficKey → Bytes)
     (run : List ReceiveFrame) : Prop :=

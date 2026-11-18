@@ -858,6 +858,135 @@ theorem ticketServices_send :
 #print axioms sentinelService
 #print axioms ticketServices_send
 
+
+/-! ## A ClientHello without quic_transport_parameters (RFC 9001 section 8.2)
+
+The QUIC PSK server refuses, from its fresh state, a ClientHello that
+carries no quic_transport_parameters. When that is the hello's only fault
+the alert is missing_extension (109); when the hello also lacks
+supported_versions, the engine's first failing check is supported_versions
+and the alert is protocol_version (70) (RFC 8446 section 4.2.1). Both are
+services. -/
+
+/-- A server walk that refuses one ClientHello's bytes at Initial. -/
+def refusalService (ch : ClientHello) (a : UInt8)
+    (refused : RefusedWith ticketCodec crypto quicPskConfig serverState0 .initial
+      (ticketCodec.encode (.clientHello ch)) a) : QuicTlsService ticketCodec where
+  k := crypto
+  cfg := quicPskConfig
+  states := [serverState0, erase serverState0]
+  events := [.refused .initial (ticketCodec.encode (.clientHello ch)) a]
+  walk := by
+    refine ⟨rfl, fun i e h => ?_⟩
+    match i, h with
+    | 0, h =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+      subst h
+      exact ⟨_, _, rfl, rfl, EventStep.refused rfl refused⟩
+    | i + 1, h => simp at h
+  fresh := ⟨serverState0, rfl, _, [], 0, rfl⟩
+  completed := false
+  keysFirst := by
+    intro i level m _
+    constructor <;> intro h <;> rcases i with _ | i <;> simp at h
+  handshakeFirst := by
+    intro j _ _ h
+    rcases j with _ | j <;> simp at h
+  secretOnce := by
+    intro i j _ _ _ _ hi
+    rcases i with _ | i <;> simp at hi
+  zeroRtt := false
+  ticketEarlyData := by
+    intro l b t mem
+    simp [eventsSent] at mem
+  noEarlyKeys := by
+    intro _ c mem
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl <;> simp [serverState0, erase]
+  noCompatibility := by
+    intro l b ch' mem
+    simp [eventsSent] at mem
+  noPostHandshakeAuth := by
+    intro _ _ _ mem
+    simp [eventsSent] at mem
+  transportParameters := by
+    refine ⟨fun _ _ _ mem => by simp [eventsSent] at mem,
+      fun _ _ _ mem => by simp [eventsSent] at mem, ?_, ?_⟩
+    · intro l ch' mem _ _
+      simp only [eventsReceived, List.filterMap_cons, List.filterMap_nil, List.mem_singleton,
+        Prod.mk.injEq] at mem
+      obtain ⟨rfl, same⟩ := mem
+      exact ⟨a, by simp [eventsRejects, same]⟩
+    · intro l ee mem _ _
+      simp only [eventsReceived, List.filterMap_cons, List.filterMap_nil, List.mem_singleton,
+        Prod.mk.injEq] at mem
+      have ty := encode_type_eq mem.2
+      simp [Tls.Body.msgType, Tls.HsType.encryptedExtensions, Tls.HsType.clientHello] at ty
+  complete := by
+    simp [serverState0, erase]
+
+/-- `pskQuicHello` without quic_transport_parameters: missing only 57. -/
+def bareHello : ClientHello :=
+  ⟨0x0303, List.replicate 32 0, [], [0x1301], [0], some [
+    ⟨43, [2, 3, 4]⟩, ⟨45, [1, 0]⟩, ⟨41, offeredBytes⟩]⟩
+
+/-- `bareHello` without supported_versions too: missing 43 and 57. -/
+def versionlessHello : ClientHello :=
+  ⟨0x0303, List.replicate 32 0, [], [0x1301], [0], some [⟨45, [1, 0]⟩, ⟨41, offeredBytes⟩]⟩
+
+section BareChecks
+
+attribute [local simp] pskCodec pskExtension pskConfig externalPsk offered offeredBytes
+  ticketCodec ticketExtension quicPskConfig bareHello versionlessHello
+attribute [local simp] crypto info Tls.ClientHello.exts retryCodec
+  retryExtension extension findExt Has ExtIs grouped modes helloOf Tls.HashAlg.length
+  Tls.suiteHash Side.peer
+attribute [local simp] placeVersions placeGroups placeSchemes placeShares placeCertificateTypes
+  placeVersion placeShare placeCertificateType placeOffered placeModes
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt
+  helloChecks extChecks extTypes placements interpreted Responses nextPhase
+
+/-- Missing only quic_transport_parameters: missing_extension (109), by
+`missingTransport_fault`. -/
+theorem bareHello_refused :
+    RefusedWith ticketCodec crypto quicPskConfig serverState0 .initial
+      (ticketCodec.encode (.clientHello bareHello)) 109 := by
+  refine Or.inr ⟨.clientHello bareHello, rfl, Or.inr ⟨by simp [stateLevel, messageLevel], ?_⟩⟩
+  apply missingTransport_fault rfl (by simp)
+  simp +decide [serverState0, serverConfig, config]
+
+/-- Missing supported_versions as well: the engine checks the hello first,
+so the alert is protocol_version (70). -/
+theorem versionlessHello_refused :
+    RefusedWith ticketCodec crypto quicPskConfig serverState0 .initial
+      (ticketCodec.encode (.clientHello versionlessHello)) 70 := by
+  refine Or.inr ⟨.clientHello versionlessHello, rfl,
+    Or.inr ⟨by simp [stateLevel, messageLevel], ?_⟩⟩
+  simp +decide [fault, serverState0, serverConfig, config]
+
+end BareChecks
+
+/-- Witness 1: the ClientHello missing only quic_transport_parameters is
+refused with missing_extension (109). -/
+def bareService : QuicTlsService ticketCodec :=
+  refusalService bareHello 109 bareHello_refused
+
+/-- Witness 2: the ClientHello missing supported_versions too is refused,
+with protocol_version (70). -/
+def versionlessService : QuicTlsService ticketCodec :=
+  refusalService versionlessHello 70 versionlessHello_refused
+
+theorem bareServices_reject :
+    eventsRejects bareService.events .initial (ticketCodec.encode (.clientHello bareHello)) =
+        some 109 ∧
+      eventsRejects versionlessService.events .initial
+        (ticketCodec.encode (.clientHello versionlessHello)) = some 70 := by
+  simp [bareService, versionlessService, refusalService, eventsRejects]
+
+#print axioms bareService
+#print axioms versionlessService
+#print axioms bareServices_reject
+
 /-! ## The client walk through both Finished messages (RFC 9001 sections 4.1.1 to 4.1.4)
 
 The client walk above, continued: it takes the server's EncryptedExtensions
