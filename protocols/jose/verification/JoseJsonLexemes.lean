@@ -4,14 +4,14 @@ public import JoseJsonNames
 public import FictionetProtoJson.Groups.parse_literal_loop
 public import FictionetProtoJson.Groups.parse_NO_NAME
 public import FictionetProtoJson.Groups.lex_Mantissa_observe
-public import JsonProtoSpec.ParserBounds
-import all Init.Internal.Order.Basic
+public import JsonProtoSpec.ParserProgress
 
 @[expose] public section
 
 namespace JoseJsonLexemes
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
+open JsonProtoSpec.Runtime
 
 /-- The scalar lexer read exactly the span stored in the node. Containers
 have no scalar token, and their end offset changes as they are closed. -/
@@ -22,8 +22,8 @@ def ValueRead (input : Slice U8) (limits : Limits) (node : Node) : Prop :=
     number.end = node.span.end)
 
 private theorem bound_ok {α β : Type} (call : Result α) (rest : α → Result β) (value : β) :
-    Std.bind call rest = ok value ↔ ∃ arg, call = ok arg ∧ rest arg = ok value := by
-  cases call <;> simp [bind_ok]
+    Std.bind call rest = ok value ↔ ∃ arg, call = ok arg ∧ rest arg = ok value :=
+  bind_returns call rest value
 
 private theorem successful_value_end {input : Slice U8} {limits : Limits} {start depth ending : Usize}
     {kind : Kind} (read : parse.value_end input start kind depth limits .Alternate = ok (.Ok ending)) :
@@ -86,13 +86,12 @@ theorem value_read {input : Slice U8} {limits : Limits} {start depth : Usize} {n
     · simp at read
   · simp at read
 
-/-- Reading an object member prefix consumes a quoted name. Other
-containers assign the sentinel for an unnamed array element. -/
-theorem child_name_read {input : Slice U8} {limits : Limits} {parent : Node}
+private theorem child_name_prefix {input : Slice U8} {limits : Limits} {parent : Node}
     {position start : Usize} {memberName : Span}
     (read : parse.child_prefix input parent position limits .Alternate = ok (.Ok (start, memberName))) :
     (parent.kind = .Object →
-      parse.string input memberName.start limits .Alternate = ok (.Ok memberName.end)) ∧
+      parse.string input memberName.start limits .Alternate = ok (.Ok memberName.end) ∧
+        memberName.start = position ∧ memberName.end.val ≤ start.val) ∧
     (parent.kind ≠ .Object → memberName = parse.NO_NAME) := by
   constructor
   · intro isObject
@@ -106,17 +105,19 @@ theorem child_name_read {input : Slice U8} {limits : Limits} {parent : Node}
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
       | Ok ending =>
         simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at rest
-        obtain ⟨skipped, _, rest⟩ := (bound_ok _ _ _).mp rest
+        obtain ⟨skipped, beforeColon, rest⟩ := (bound_ok _ _ _).mp rest
         cases skipped with
         | Err error =>
           simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
         | Ok separator =>
           simp only [bind_ok] at rest
-          obtain ⟨_, _, rest⟩ := (bound_ok _ _ _).mp rest
+          obtain ⟨token, byte, rest⟩ := (bound_ok _ _ _).mp rest
           split at rest
           · simp at rest
-          · obtain ⟨_, _, rest⟩ := (bound_ok _ _ _).mp rest
-            obtain ⟨skipped, _, rest⟩ := (bound_ok _ _ _).mp rest
+          · rename_i colon
+            have colonByte : token = 58#u8 := UScalar.eq_of_val_eq (by simpa using colon)
+            obtain ⟨_, advances, rest⟩ := (bound_ok _ _ _).mp rest
+            obtain ⟨skipped, afterColon, rest⟩ := (bound_ok _ _ _).mp rest
             cases skipped with
             | Err error => simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
                 at rest
@@ -124,10 +125,28 @@ theorem child_name_read {input : Slice U8} {limits : Limits} {parent : Node}
               have pair : (valueStart, (⟨position, ending⟩ : Span)) = (start, memberName) := by
                 simpa [core.result.Result.Insts.CoreOpsTry.branch] using rest
               have same : (⟨position, ending⟩ : Span) = memberName := congrArg Prod.snd pair
+              have sameStart : valueStart = start := congrArg Prod.fst pair
               subst memberName
-              exact lexical
+              subst valueStart
+              have inSource := byte_in_bounds byte (by rw [colonByte]; decide)
+              have before := (skip_progress (string_progress lexical).2.1 beforeColon).1
+              have after := (skip_progress (by have := advance_value advances; omega) afterColon).1
+              refine ⟨lexical, rfl, ?_⟩
+              change ending.val ≤ start.val
+              have := advance_value advances
+              omega
   · intro isOther
     cases kind : parent.kind <;> simp_all [parse.child_prefix]
+
+/-- Reading an object member prefix consumes a quoted name. Other
+containers assign the sentinel for an unnamed array element. -/
+theorem child_name_read {input : Slice U8} {limits : Limits} {parent : Node}
+    {position start : Usize} {memberName : Span}
+    (read : parse.child_prefix input parent position limits .Alternate = ok (.Ok (start, memberName))) :
+    (parent.kind = .Object →
+      parse.string input memberName.start limits .Alternate = ok (.Ok memberName.end)) ∧
+    (parent.kind ≠ .Object → memberName = parse.NO_NAME) :=
+  ⟨fun kind => ((child_name_prefix read).1 kind).1, (child_name_prefix read).2⟩
 
 /-- The fields that retain the interpretation of a parsed node as the
 index inserts siblings and closes open containers. -/
@@ -292,6 +311,26 @@ structure ValidOrigins {capacity : Usize} (input : Slice U8) (limits : Limits)
   parent : ∀ i node, i < index.len.val → i ≠ 0 → index.nodes.val[i]? = some node →
     node.parent.val < i ∧ ∃ parent, index.nodes.val[node.parent.val]? = some parent ∧
       Container parent.kind ∧ NameRead input limits parent.kind node.name
+  ordered : ∀ i j earlier later, i < j → j < index.len.val →
+    index.nodes.val[i]? = some earlier → index.nodes.val[j]? = some later →
+    later.name.start.val < later.name.end.val → earlier.name.end.val ≤ later.name.start.val
+
+private def NamesConsumed {capacity : Usize} (index : parse.Index capacity) (position : Usize) : Prop :=
+  ∀ i node, i < index.len.val → index.nodes.val[i]? = some node → node.name.end.val ≤ position.val
+
+private theorem NamesConsumed.advance {capacity : Usize} {index : parse.Index capacity}
+    {start ending : Usize} (consumed : NamesConsumed index start) (advances : start.val ≤ ending.val) :
+    NamesConsumed index ending :=
+  fun i node occupied stored => (consumed i node occupied stored).trans advances
+
+private theorem NamesConsumed.transfer {capacity : Usize} {index after : parse.Index capacity}
+    {position : Usize} (consumed : NamesConsumed index position)
+    (shape : after.nodes.val.map origin = index.nodes.val.map origin) (count : after.len = index.len) :
+    NamesConsumed after position := by
+  intro i node occupied stored
+  obtain ⟨before, found, same⟩ := unchanged_lookup shape.symm stored
+  have nameEq : before.name = node.name := congrArg NodeOrigin.name same
+  simpa [nameEq] using consumed i before (by simpa [count] using occupied) found
 
 private theorem ValidOrigins.transfer {capacity : Usize} {input : Slice U8} {limits : Limits}
     {index after : parse.Index capacity} (valid : ValidOrigins input limits index)
@@ -318,6 +357,13 @@ private theorem ValidOrigins.transfer {capacity : Usize} {input : Slice U8} {lim
     rw [parentEq] at earlier readParent
     rw [nameEq] at lexical
     exact ⟨earlier, next, readParent, by simpa [kindEq] using kind, by simpa [kindEq] using lexical⟩
+  · intro i j a b before within foundA foundB named
+    obtain ⟨oldA, storedA, sameA⟩ := unchanged_lookup shape.symm foundA
+    obtain ⟨oldB, storedB, sameB⟩ := unchanged_lookup shape.symm foundB
+    have nameA : oldA.name = a.name := congrArg NodeOrigin.name sameA
+    have nameB : oldB.name = b.name := congrArg NodeOrigin.name sameB
+    simpa [nameA, nameB] using valid.ordered i j oldA oldB before (by simpa [count] using within)
+      storedA storedB (by simpa [nameB] using named)
 
 private theorem append_result {capacity : Usize} {index after : parse.Index capacity} {node : Node}
     {slot : Usize} (pushed : parse.Index.push index node = ok (.Ok slot, after)) :
@@ -346,6 +392,8 @@ private theorem ValidOrigins.append {capacity : Usize} {input : Slice U8} {limit
     (child : 0 < index.len.val → inserted.parent.val < index.len.val ∧
       ∃ parent, index.nodes.val[inserted.parent.val]? = some parent ∧
         Container parent.kind ∧ NameRead input limits parent.kind inserted.name)
+    (newNameAfterOld : inserted.name.start.val < inserted.name.end.val →
+      ∀ i node, i < index.len.val → index.nodes.val[i]? = some node → node.name.end.val ≤ inserted.name.start.val)
     (pushed : parse.Index.push index inserted = ok (.Ok slot, after)) :
     ValidOrigins input limits after := by
   obtain ⟨_, updated, count, fits⟩ := append_result pushed
@@ -379,6 +427,34 @@ private theorem ValidOrigins.append {capacity : Usize} {input : Slice U8} {limit
       subst node
       obtain ⟨earlier, parent, stored, container, nameRead⟩ := child (Nat.pos_of_ne_zero nonroot)
       exact ⟨earlier, parent, (lookup_append updated _ earlier).trans stored, container, nameRead⟩
+  · intro i j earlier later before within foundA foundB named
+    have oldA : i < index.len.val := by omega
+    have original := (lookup_append updated i oldA).symm.trans foundA
+    by_cases oldB : j < index.len.val
+    · exact valid.ordered i j earlier later before oldB original
+        ((lookup_append updated j oldB).symm.trans foundB) named
+    · have eq : j = index.len.val := by omega
+      subst j
+      have equal := Option.some.inj (fresh.symm.trans foundB)
+      subst later
+      exact newNameAfterOld named i earlier oldA original
+
+private theorem append_consumed {capacity : Usize} {index after : parse.Index capacity}
+    {inserted : Node} {slot start ending : Usize} (pushed : parse.Index.push index inserted = ok (.Ok slot, after))
+    (consumed : NamesConsumed index start) (advances : start.val ≤ ending.val)
+    (newName : inserted.name.end.val ≤ ending.val) : NamesConsumed after ending := by
+  obtain ⟨_, updated, count, fits⟩ := append_result pushed
+  intro i node occupied stored
+  by_cases old : i < index.len.val
+  · exact (consumed i node old ((lookup_append updated i old).symm.trans stored)).trans advances
+  · have eq : i = index.len.val := by omega
+    subst i
+    have fresh : after.nodes.val[index.len.val]? = some inserted := by
+      rw [updated, Array.set_val_eq, List.getElem?_set_self]
+      have size : index.nodes.val.length = capacity.val := by simp
+      omega
+    have equal := Option.some.inj (fresh.symm.trans stored)
+    exact equal ▸ newName
 
 private def Active {capacity : Usize} (index : parse.Index capacity) (pointer : Usize) : Prop :=
   pointer = NO_NODE ∨ pointer.val < index.len.val ∧
@@ -422,10 +498,11 @@ private theorem close_preserves {capacity : Usize} {input : Slice U8} {limits : 
     {index after : parse.Index capacity} {cursor following : parse.Cursor} {position : Usize}
     (valid : ValidOrigins input limits index) (occupied : cursor.parent.val < index.len.val)
     {node : Node} (stored : index.nodes.val[cursor.parent.val]? = some node) (container : Container node.kind)
+    (consumed : NamesConsumed index cursor.position) (advances : cursor.position.val ≤ following.position.val)
     (closed : parse.Index.close index cursor position = ok (.Ok following, after)) :
-    ValidOrigins input limits after ∧ Active after following.parent := by
+    ValidOrigins input limits after ∧ Active after following.parent ∧ NamesConsumed after following.position := by
   obtain ⟨shape, count, parent⟩ := close_origins stored container closed
-  refine ⟨valid.transfer shape count, ?_⟩
+  refine ⟨valid.transfer shape count, ?_, (consumed.transfer shape count).advance advances⟩
   rw [parent]
   apply Active.transfer (index := index) _ shape count
   by_cases root : cursor.parent.val = 0
@@ -437,77 +514,74 @@ private theorem child_preserves {capacity : Usize} {input : Slice U8} {limits : 
     {index after : parse.Index capacity} {cursor following : parse.Cursor} {position : Usize}
     (valid : ValidOrigins input limits index) (occupied : cursor.parent.val < index.len.val)
     {parent : Node} (stored : index.nodes.val[cursor.parent.val]? = some parent) (container : Container parent.kind)
+    (consumed : NamesConsumed index cursor.position) (skipped : cursor.position.val ≤ position.val)
+    (advances : cursor.position.val ≤ following.position.val)
     (read : parse.Index.child index input cursor position limits .Alternate = ok (.Ok following, after)) :
-    ValidOrigins input limits after ∧ Active after following.parent := by
-  unfold parse.Index.child at read
-  obtain ⟨loaded, readParent, read⟩ := (bound_ok _ _ _).mp read
+    ValidOrigins input limits after ∧ Active after following.parent ∧ NamesConsumed after following.position := by
+  obtain ⟨loaded, start, memberName, node, slot, intermediate, previous, readParent,
+    readName, parseValue, append, _, link, enter⟩ := child_stages read
   have same : loaded = parent := Option.some.inj ((slot_read readParent).symm.trans stored)
   subst loaded
-  obtain ⟨prefixed, readName, read⟩ := (bound_ok _ _ _).mp read
-  cases prefixed with
-  | Err error =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at read
-  | Ok pair =>
-    obtain ⟨start, memberName⟩ := pair
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at read
-    obtain ⟨parsed, parseValue, read⟩ := (bound_ok _ _ _).mp read
-    cases parsed with
-    | Err error =>
-      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at read
-    | Ok node =>
-      simp only [bind_ok] at read
-      obtain ⟨⟨pushed, inserted⟩, append, read⟩ := (bound_ok _ _ _).mp read
-      dsimp only [uncurry] at read
-      cases pushed with
-      | Err error =>
-        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at read
-      | Ok slot =>
-        simp only [bind_ok] at read
-        obtain ⟨predecessor, _, read⟩ := (bound_ok _ _ _).mp read
-        cases predecessor with
-        | Err error =>
-          simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at read
-        | Ok previous =>
-          simp only [bind_ok] at read
-          obtain ⟨linked, link, read⟩ := (bound_ok _ _ _).mp read
-          obtain ⟨entered, enter, read⟩ := (bound_ok _ _ _).mp read
-          have pair := ok_injective read
-          have indexEq : linked = after := congrArg Prod.snd pair
-          have cursorEq : entered = following := core.result.Result.Ok.inj (congrArg Prod.fst pair)
-          subst linked entered
-          have lexical : NameRead input limits parent.kind memberName := child_name_read readName
-          let child : Node := { node with «name» := memberName, parent := cursor.parent }
-          have appended := valid.append (inserted := child) (value_read parseValue).1 (by intro impossible; omega)
-            (fun _ => ⟨occupied, parent, stored, container, lexical⟩) append
-          have nowActive := entered_active (node := child) append (.inr ⟨occupied, parent, stored, container⟩) enter
-          have changes := link_origins link
-          have count := JsonProtoSpec.Runtime.link_preserves_length link
-          exact ⟨appended.transfer changes count, nowActive.transfer changes count⟩
+  have lexical : NameRead input limits parent.kind memberName := child_name_read readName
+  have prefixFacts := child_name_prefix readName
+  have afterNames : memberName.start.val < memberName.end.val →
+      ∀ i node, i < index.len.val → index.nodes.val[i]? = some node → node.name.end.val ≤ memberName.start.val := by
+    intro hasName i existing inUse found
+    by_cases object : parent.kind = .Object
+    · rw [(prefixFacts.1 object).2.1]
+      exact (consumed i existing inUse found).trans skipped
+    · rw [prefixFacts.2 object, parse.NO_NAME] at hasName
+      exact (Nat.lt_irrefl 0 hasName).elim
+  have nameConsumed : memberName.end.val ≤ following.position.val := by
+    by_cases object : parent.kind = .Object
+    · have beforeValue := (prefixFacts.1 object).2.2
+      have finish := enter_position enter
+      have valueEnds := (value_progress parseValue).2.1
+      change following.position = node.span.end at finish
+      rw [finish]
+      omega
+    · rw [prefixFacts.2 object, parse.NO_NAME]
+      exact Nat.zero_le _
+  let child : Node := { node with «name» := memberName, parent := cursor.parent }
+  have appended := valid.append (inserted := child) (value_read parseValue).1 (by intro impossible; omega)
+    (fun _ => ⟨occupied, parent, stored, container, lexical⟩) afterNames append
+  have nowActive := entered_active (node := child) append (.inr ⟨occupied, parent, stored, container⟩) enter
+  have namesEnded := append_consumed (inserted := child) append consumed advances nameConsumed
+  have changes := link_origins link
+  have count := link_preserves_length link
+  exact ⟨appended.transfer changes count, nowActive.transfer changes count, namesEnded.transfer changes count⟩
 
 private theorem step_preserves {capacity : Usize} {input : Slice U8} {limits : Limits}
     {index after : parse.Index capacity} {cursor following : parse.Cursor}
     (valid : ValidOrigins input limits index) (active : Active index cursor.parent)
+    (within : cursor.position.val ≤ input.length) (consumed : NamesConsumed index cursor.position)
     (unfinished : cursor.parent ≠ NO_NODE)
     (stepped : parse.Index.step index input cursor limits .Alternate = ok (.Ok following, after)) :
-    ValidOrigins input limits after ∧ Active after following.parent := by
+    ValidOrigins input limits after ∧ Active after following.parent ∧
+      following.position.val ≤ input.length ∧ NamesConsumed after following.position := by
   obtain ⟨occupied, node, stored, kind⟩ := active.resolve_left unfinished
+  obtain ⟨progress, bounded⟩ := step_position_progress within stepped
+  have proves (next : ValidOrigins input limits after ∧ Active after following.parent ∧
+      NamesConsumed after following.position) : ValidOrigins input limits after ∧ Active after following.parent ∧
+      following.position.val ≤ input.length ∧ NamesConsumed after following.position :=
+    ⟨next.1, next.2.1, bounded, next.2.2⟩
   unfold parse.Index.step at stepped
-  obtain ⟨skipped, _, stepped⟩ := (bound_ok _ _ _).mp stepped
+  obtain ⟨skipped, skip, stepped⟩ := (bound_ok _ _ _).mp stepped
   cases skipped with
   | Err error =>
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at stepped
   | Ok position =>
+    have fromCursor := (skip_progress within skip).1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at stepped
     obtain ⟨_, _, stepped⟩ := (bound_ok _ _ _).mp stepped
     obtain ⟨_, _, stepped⟩ := (bound_ok _ _ _).mp stepped
     obtain ⟨_, _, stepped⟩ := (bound_ok _ _ _).mp stepped
     split at stepped
-    · exact close_preserves valid occupied stored kind stepped
+    · exact proves (close_preserves valid occupied stored kind consumed progress.le stepped)
     · cases phase : cursor.phase <;> rw [phase] at stepped
-      · exact child_preserves valid occupied stored kind stepped
-      · exact child_preserves valid occupied stored kind stepped
+      · exact proves (child_preserves valid occupied stored kind consumed fromCursor progress.le stepped)
+      · exact proves (child_preserves valid occupied stored kind consumed fromCursor progress.le stepped)
       · dsimp only at stepped
         split at stepped
         · simp at stepped
@@ -518,123 +592,74 @@ private theorem step_preserves {capacity : Usize} {input : Slice U8} {limits : L
           have parent := congrArg parse.Cursor.parent cursorEq
           change cursor.parent = following.parent at parent
           rw [← indexEq, ← parent]
-          exact ⟨valid, active⟩
+          exact ⟨valid, active, bounded, consumed.advance progress.le⟩
 
-section
-
-unseal Result
-
-private theorem success_admissible {α : Type} (value : α) (property : Prop) :
-    Lean.Order.admissible (fun call : Result α => call = ok value → property) := by
-  intro chain ordered holds returns
-  exact holds _ (Aeneas.Data.Coinductive.ITree.csup_ret_mem
-    (c := chain) (value := value) ordered returns) rfl
-
-end
-
-private theorem loop_origins {capacity : Usize} (input : Slice U8) (limits : Limits)
-    (index : parse.Index capacity) (cursor : parse.Cursor) (final : parse.Index capacity)
+private theorem trace_origins {capacity : Usize} {input : Slice U8} {limits : Limits}
+    {index final : parse.Index capacity} {cursor last : parse.Cursor} {steps : Nat}
+    (path : ParserSteps input limits .Alternate index cursor steps final last)
     (valid : ValidOrigins input limits index) (active : Active index cursor.parent)
-    (decoded : parse.decode_loop input limits.input_bytes_max limits.depth_max limits.object_members_max
-      limits.string_bytes_max .Alternate index cursor = ok (.Ok final)) : ValidOrigins input limits final := by
-  revert index cursor final valid active decoded
-  apply parse.decode_loop.fixpoint_induct
-    (motive := fun run => ∀ index cursor final, ValidOrigins input limits index → Active index cursor.parent →
-      run index cursor = ok (.Ok final) → ValidOrigins input limits final)
-  · repeat' (apply Lean.Order.admissible_pi; intro)
-    rename_i index cursor final valid active
-    apply Lean.Order.admissible_apply (x := index)
-      (P := fun _ (loop : parse.Cursor → Result (core.result.Result (parse.Index capacity)
-        fictionet_proto_json.Error)) => loop cursor = ok (.Ok final) → ValidOrigins input limits final)
-    apply Lean.Order.admissible_apply (x := cursor)
-      (P := fun _ (call : Result (core.result.Result (parse.Index capacity)
-        fictionet_proto_json.Error)) => call = ok (.Ok final) → ValidOrigins input limits final)
-    apply success_admissible
-  · intro recur ih index cursor final valid active returned
-    dsimp only at returned
-    split at returned
-    · unfold parse.finish at returned
-      obtain ⟨skipped, _, returned⟩ := (bound_ok _ _ _).mp returned
-      cases skipped with
-      | Err error =>
-        simp [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at returned
-      | Ok finish =>
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at returned
-        split at returned
-        · have same : index = final := core.result.Result.Ok.inj (ok_injective returned)
-          exact same ▸ valid
-        · simp at returned
-    · rename_i unfinished
-      obtain ⟨⟨stepped, after⟩, step, returned⟩ := (bound_ok _ _ _).mp returned
-      dsimp only [uncurry] at returned
-      cases stepped with
-      | Err error =>
-        simp [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at returned
-      | Ok following =>
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at returned
-        obtain ⟨retained, nextActive⟩ := step_preserves valid active unfinished step
-        exact ih after following final retained nextActive returned
+    (within : cursor.position.val ≤ input.length) (consumed : NamesConsumed index cursor.position) :
+    ValidOrigins input limits final := by
+  induction path with
+  | stopped => exact valid
+  | continued openContainer step _ ih =>
+    obtain ⟨next, active, within, consumed⟩ := step_preserves valid active within consumed openContainer step
+    exact ih next active within consumed
+
+private theorem finish_index {capacity : Usize} {input : Slice U8} {position : Usize}
+    {index final : parse.Index capacity}
+    (finished : parse.finish input index position .Alternate = ok (.Ok final)) : index = final := by
+  unfold parse.finish at finished
+  obtain ⟨skipped, _, finished⟩ := (bound_ok _ _ _).mp finished
+  cases skipped with
+  | Err error =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at finished
+  | Ok ending =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at finished
+    split at finished
+    · exact core.result.Result.Ok.inj (ok_injective finished)
+    · simp at finished
 
 private theorem index_origins {capacity : Usize} {input : Slice U8} {limits : Limits}
     {index : parse.Index capacity}
     (decoded : parse.decode capacity input limits .Alternate = ok (.Ok index)) : ValidOrigins input limits index := by
-  unfold parse.decode at decoded
-  dsimp only at decoded
-  split at decoded
-  · simp at decoded
-  · obtain ⟨skipped, _, decoded⟩ := (bound_ok _ _ _).mp decoded
-    cases skipped with
-    | Err error =>
-      simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at decoded
-    | Ok start =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at decoded
-      obtain ⟨parsed, readRoot, decoded⟩ := (bound_ok _ _ _).mp decoded
-      cases parsed with
-      | Err error =>
-        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at decoded
-      | Ok root =>
-        simp only [bind_ok] at decoded
-        obtain ⟨⟨pushed, after⟩, push, decoded⟩ := (bound_ok _ _ _).mp decoded
-        dsimp only [uncurry] at decoded
-        cases pushed with
-        | Err error =>
-          simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at decoded
-        | Ok slot =>
-          simp only [bind_ok] at decoded
-          obtain ⟨cursor, enter, loop⟩ := (bound_ok _ _ _).mp decoded
-          let empty : parse.Index capacity := ⟨Array.repeat capacity Node.EMPTY, 0#usize⟩
-          have validEmpty : ValidOrigins input limits empty := by
-            constructor
-            · exact Nat.zero_le _
-            all_goals simp [empty]
-          obtain ⟨rootRead, unnamed, noParent⟩ := value_read readRoot
-          have initialized := validEmpty.append rootRead (fun _ => ⟨noParent, unnamed⟩)
-            (by intro impossible; change 0 < 0 at impossible; omega) push
-          have slotZero : slot = 0#usize := (append_result push).1
-          have entered : parse.enter slot root 0#usize = ok cursor := by simpa [slotZero] using enter
-          have active := entered_active push (.inl noParent) entered
-          exact loop_origins input limits after cursor index initialized active loop
+  obtain ⟨start, root, slot, initial, cursor, _, readRoot, push, enter, loop⟩ := decode_initial_stages decoded
+  let empty : parse.Index capacity := ⟨Array.repeat capacity Node.EMPTY, 0#usize⟩
+  have validEmpty : ValidOrigins input limits empty := by
+    constructor
+    · exact Nat.zero_le _
+    all_goals simp [empty]
+  obtain ⟨rootRead, unnamed, noParent⟩ := value_read readRoot
+  have initialized := validEmpty.append rootRead (fun _ => ⟨noParent, unnamed⟩)
+    (by intro impossible; change 0 < 0 at impossible; omega)
+    (by intro _ i node impossible; change i < 0 at impossible; omega) push
+  have slotZero : slot = 0#usize := (append_result push).1
+  have entered : parse.enter slot root 0#usize = ok cursor := by simpa [slotZero] using enter
+  have active := entered_active push (.inl noParent) entered
+  have noNames : NamesConsumed empty 0#usize := by simp [NamesConsumed, empty]
+  have nameEnd : root.name.end.val ≤ cursor.position.val := by
+    rw [unnamed, parse.NO_NAME]
+    exact Nat.zero_le _
+  have consumed := append_consumed push noNames (Nat.zero_le _) nameEnd
+  have ends := enter_position enter
+  have inside : cursor.position.val ≤ input.length := ends ▸ (value_progress readRoot).2.2
+  obtain ⟨steps, final, last, path, stopped⟩ := decode_loop_trace input limits .Alternate
+    initial cursor (.Ok index) inside loop
+  rcases stopped with ⟨_, finished⟩ | ⟨_, _, _, _, refused⟩
+  · have retained := trace_origins path initialized active inside consumed
+    exact finish_index finished ▸ retained
+  · cases refused
 
 /-- Every successful translated general JSON decoder run records the
 actual lexer reads for its scalar values and member names. Every nonroot
-node has a valid, strictly earlier container parent. -/
+node has a valid, strictly earlier container parent, and the names of
+occupied nodes occur in disjoint source spans in insertion order. -/
 theorem decoded_origins {capacity : Usize} {input : Slice U8} {limits : Limits}
     {document : Document capacity}
     (decoded : fictionet_proto_json.decode capacity input limits = ok (.Ok document)) :
-    ValidOrigins input limits document.index := by
-  unfold fictionet_proto_json.decode decode_with at decoded
-  obtain ⟨parsed, read, decoded⟩ := (bound_ok _ _ _).mp decoded
-  cases parsed with
-  | Err error =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at decoded
-  | Ok index =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at decoded
-    have result := core.result.Result.Ok.inj (ok_injective decoded)
-    rw [← result]
-    exact index_origins read
+    ValidOrigins input limits document.index :=
+  index_origins (document_parse_result
+    (show decode_with capacity input limits .Alternate = ok (.Ok document) from decoded)).2.2
 
 end JoseJsonLexemes

@@ -13,6 +13,23 @@ namespace JoseJsonNames
 /-- UTF-8 of decoded JSON characters, in the JOSE byte representation. -/
 def nameBytes (chars : List Char) : Bytes := JoseProtoSpec.utf8 (String.ofList chars)
 
+theorem nameBytes_injective : Function.Injective nameBytes := by
+  have octets : ∀ (a b : UInt8), byte a.toNat = byte b.toNat → a = b := by
+    intro a b same
+    apply UInt8.toNat_inj.mp
+    have values := congrArg UScalar.val same
+    have aFits : a.toNat < 256 := a.toNat_lt
+    have bFits : b.toNat < 256 := b.toNat_lt
+    simpa [byte, UScalar.val, Nat.mod_eq_of_lt aFits, Nat.mod_eq_of_lt bFits] using values
+  intro left right same
+  have encoded := (List.map_inj_right octets).mp
+    (show (String.ofList left).toUTF8.data.toList.map (fun b => byte b.toNat) =
+      (String.ofList right).toUTF8.data.toList.map (fun b => byte b.toNat) from same)
+  apply String.ofList_injective
+  apply String.toByteArray_inj.mp
+  rw [String.toUTF8_eq_toByteArray, String.toUTF8_eq_toByteArray] at encoded
+  exact ByteArray.ext (Array.toList_inj.mp encoded)
+
 private def scalarBytes (c : Char) : Bytes :=
   (String.utf8EncodeChar c).map (fun b => byte b.toNat)
 

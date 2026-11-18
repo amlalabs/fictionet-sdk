@@ -3,14 +3,18 @@ module
 public import JoseJsonLexemes
 public import JoseSnapshotCodec
 public import JoseIndexedHeader
+public import JoseIndexedWork
+public import JoseJwkDecodeCodec
+public import JoseSharedBase64Decode
 public import JsonProtoSpec.StringScan
+public import JsonProtoSpec.Interface
 
 @[expose] public section
 
 open Aeneas Aeneas.Std Result fictionet_proto_json fictionet_proto_jose
 open Wire (Bytes)
 open JoseAsciiAgreement (DecodedSpelling IsAscii)
-open JoseIndexedAgreement (nodeAt quotedInterior SiblingChain)
+open JoseIndexedAgreement (nodeAt quotedInterior SiblingChain MemberChecks MemberSpellings DisjointNames)
 open JoseJsonNames (nameBytes)
 
 namespace JoseCodec
@@ -61,23 +65,46 @@ theorem ScalarText.unique {source : Slice U8} {span : Span} {left right : Bytes}
   obtain ⟨b, ys, starts, second, rfl⟩ := second
   have eq := ok_injective (opens.symm.trans starts)
   subst b
-  have comparison := (JsonProtoSpec.translated_names_equal first first).mpr rfl
-  rw [(JsonProtoSpec.translated_names_equal first second).mp comparison]
+  rw [first.unique second]
 
 noncomputable def spanText (source : Slice U8) (span : Span) : Bytes := by
   classical
   exact if h : ∃ text, ScalarText source span text then Classical.choose h else []
 
+theorem span_text_of_scalars {source : Slice U8} {span : Span} {text : Bytes}
+    (meaning : ScalarText source span text) : spanText source span = text := by
+  classical
+  have h : ∃ value, ScalarText source span value := ⟨text, meaning⟩
+  simp only [spanText, dite_eq_left h]
+  exact (Classical.choose_spec h).unique meaning
+
 theorem parsed_span_text {source : Slice U8} {span : Span} {limits : Limits}
     (read : parse.string source span.start limits .Alternate = ok (.Ok span.end)) :
     ScalarText source span (spanText source span) ∧ QuotedSpan source span (spanText source span) := by
-  classical
   obtain ⟨first, chars, opens, scalars, quoted⟩ := parsed_quoted_span read
   have meaning : ScalarText source span (nameBytes chars) := ⟨first, chars, opens, scalars, rfl⟩
-  have h : ∃ text, ScalarText source span text := ⟨_, meaning⟩
-  simp only [spanText, dite_eq_left h]
-  have chosen := Classical.choose_spec h
-  exact ⟨chosen, (meaning.unique chosen) ▸ quoted⟩
+  rw [span_text_of_scalars meaning]
+  exact ⟨meaning, quoted⟩
+
+/-- The shared index orders decoded Unicode scalar sequences. Mapping an
+ordered chain to the JOSE UTF-8 representation preserves distinctness. -/
+theorem snapshot_ordered_names {source : Slice U8} {children : List (Usize × Node)}
+    {members : List (Usize × List Char)}
+    (aligned : List.Forall₂ (fun child member => child.1 = member.1 ∧
+      ∃ start, child.2.name.start + 1#usize = ok start ∧ JsonProtoSpec.NameScalars source start member.2)
+      children members)
+    (ordered : (members.map Prod.snd).Pairwise JsonProtoSpec.NameBefore) :
+    (children.map fun entry => spanText source entry.2.name).Nodup := by
+  have same : children.map (fun entry => spanText source entry.2.name) = (members.map Prod.snd).map nameBytes := by
+    clear ordered
+    induction aligned with
+    | nil => rfl
+    | cons semantic _ ih =>
+      obtain ⟨_, start, opens, scalars⟩ := semantic
+      have read := span_text_of_scalars ⟨start, _, opens, scalars, rfl⟩
+      simp only [List.map_cons, read, ih]
+  rw [same]
+  exact (JsonProtoSpec.ordered_names_distinct ordered).map JoseJsonNames.nameBytes_injective
 
 /-- Each successful JOSE snapshot gives the translated parser's lexical
 and parent witnesses for its own occupied handles. -/
@@ -88,7 +115,9 @@ theorem snapshot_lexemes {capacity : Usize} {source : Slice U8} {limits : Limits
     (∀ i node, nodeAt doc i = some node → JoseJsonLexemes.ValueRead source limits node) ∧
     (∀ i node, nodeAt doc i = some node → i.val ≠ 0 → node.parent.val < i.val ∧
       ∃ parent, nodeAt doc node.parent = some parent ∧ JoseJsonLexemes.Container parent.kind ∧
-        JoseJsonLexemes.NameRead source limits parent.kind node.name) := by
+        JoseJsonLexemes.NameRead source limits parent.kind node.name) ∧
+    (∀ i j earlier later, nodeAt doc i = some earlier → nodeAt doc j = some later → i.val < j.val →
+      later.name.start.val < later.name.end.val → earlier.name.end.val ≤ later.name.start.val) := by
   obtain ⟨document, root, decoded, rootRead, kind⟩ := (translated_object_acceptance capacity source limits).mp
     ⟨doc, read⟩
   obtain ⟨_, _, found, accessor, stored⟩ := translated_json_root decoded
@@ -104,13 +133,17 @@ theorem snapshot_lexemes {capacity : Usize} {source : Slice U8} {limits : Limits
     split at found
     · exact ⟨by assumption, found⟩
     · simp at found
-  refine ⟨fits, ?_, ?_⟩
+  refine ⟨fits, ?_, ?_, ?_⟩
   · intro i node found
     exact valid.value i.val node (occupied i node found).1 (occupied i node found).2
   · intro i node found nonroot
     obtain ⟨inUse, stored⟩ := occupied i node found
     obtain ⟨earlier, parent, saved, container, lexical⟩ := valid.parent i.val node inUse nonroot stored
     exact ⟨earlier, parent, by rw [copied, ite_eq_left (earlier.trans inUse), saved], container, lexical⟩
+  · intro i j earlier later a b insertionOrder named
+    obtain ⟨_, provisionedEarlier⟩ := occupied i earlier a
+    obtain ⟨bounded, provisionedLater⟩ := occupied j later b
+    exact valid.ordered i.val j.val earlier later insertionOrder bounded provisionedEarlier provisionedLater named
 
 noncomputable def headerValue {capacity : Usize} (doc : indexed.IndexedObject capacity)
     (source : Slice U8) (i : Usize) : JoseProtoSpec.Value :=
@@ -146,11 +179,23 @@ theorem snapshot_member_name {capacity : Usize} {source : Slice U8} {limits : Li
     (parentFound : nodeAt doc node.parent = some parent) (object : parent.kind = .Object) :
     ScalarText source node.name (spanText source node.name) ∧
       QuotedSpan source node.name (spanText source node.name) := by
-  obtain ⟨_, _, parents⟩ := snapshot_lexemes parsed
+  obtain ⟨_, _, parents, _⟩ := snapshot_lexemes parsed
   obtain ⟨_, stored, saved, _, lexical⟩ := parents i node found nonroot
   have same := Option.some.inj (saved.symm.trans parentFound)
   subst stored
   exact parsed_span_text (lexical.1 object)
+
+theorem snapshot_member_spans {capacity : Usize} {source : Slice U8} {limits : Limits}
+    {doc : indexed.IndexedObject capacity} {parentIndex : Usize} {parent : Node}
+    {children : List (Usize × Node)}
+    (parsed : indexed.object capacity source limits = ok (.Ok doc))
+    (parentFound : nodeAt doc parentIndex = some parent) (object : parent.kind = .Object)
+    (childrenAtParent : ∀ entry ∈ children, entry.1.val ≠ 0 ∧ nodeAt doc entry.1 = some entry.2 ∧
+      entry.2.parent = parentIndex) :
+    ∀ entry ∈ children, QuotedSpan source entry.2.name (spanText source entry.2.name) := by
+  intro entry present
+  obtain ⟨nonroot, found, atParent⟩ := childrenAtParent entry present
+  exact (snapshot_member_name parsed found nonroot (by rw [atParent]; exact parentFound) object).2
 
 /-- From a successful object snapshot, the protected-header proof needs
 only the root's complete child chain and distinct decoded names. -/
@@ -166,13 +211,86 @@ theorem snapshot_header {capacity : Usize} {source expected : Slice U8} {limits 
     jwt.check_header (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity)
       doc source expected = ok (.Ok ()) ↔ JoseProtoSpec.HeaderGrammar expected.val
         (children.map fun entry => (spanText source entry.2.name, headerValue doc source entry.1)) := by
-  have names : ∀ entry ∈ children, QuotedSpan source entry.2.name (spanText source entry.2.name) := by
-    intro entry present
-    obtain ⟨nonroot, found, parent⟩ := childrenAtRoot entry present
-    exact (snapshot_member_name parsed found nonroot (by rw [parent]; exact rootFound) object).2
+  have names := snapshot_member_spans parsed rootFound object childrenAtRoot
   exact translated_indexed_header doc (snapshot_lexemes parsed).1 source expected
     (fun node => spanText source node.name) (headerValue doc source) rootFound first chain
     (fun entry present => ⟨(names entry present).1, (names entry present).2.1⟩)
     (fun entry present => (names entry present).2.2) unique (snapshot_string_values parsed) expectedAscii
+
+/-- For a complete sibling chain from a successful object snapshot,
+member lookup costs at most one check per source byte plus a final check. -/
+theorem snapshot_member_loop_work {capacity : Usize} {source query : Slice U8} {limits : Limits}
+    {doc : indexed.IndexedObject capacity} {parentIndex : Usize} {parent : Node} {cursor children}
+    (parsed : indexed.object capacity source limits = ok (.Ok doc))
+    (parentFound : nodeAt doc parentIndex = some parent) (object : parent.kind = .Object)
+    (chain : SiblingChain doc cursor children)
+    (childrenAtParent : ∀ entry ∈ children, entry.1.val ≠ 0 ∧ nodeAt doc entry.1 = some entry.2 ∧
+      entry.2.parent = parentIndex) :
+    ∃ result checks,
+      indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member_loop cursor doc source query = ok result ∧
+      MemberChecks doc source query cursor result checks ∧ checks ≤ source.val.length + 1 := by
+  have names := snapshot_member_spans parsed parentFound object childrenAtParent
+  have spellings : MemberSpellings source children := by
+    apply MemberSpellings.of_source (fun entry present => ⟨(names entry present).1, (names entry present).2.1⟩)
+    intro entry present
+    cases (names entry present).2.2 with
+    | ascii spelling => exact .inl ⟨_, spelling⟩
+    | nonAscii spelling _ => exact .inr ⟨_, spelling⟩
+  obtain ⟨fits, _, _, inSourceOrder⟩ := snapshot_lexemes parsed
+  have distinct : children.Pairwise (fun a b => a.1.val ≠ b.1.val) :=
+    List.pairwise_map.mp (List.nodup_iff_pairwise_ne.mp chain.nodup_indices)
+  have disjoint : DisjointNames children := by
+    apply distinct.imp_of_mem
+    intro a b here there unequal
+    have foundA := (childrenAtParent a here).2.1
+    have foundB := (childrenAtParent b there).2.1
+    have namedA := (names a here).1
+    have namedB := (names b there).1
+    rcases lt_or_gt_of_ne unequal with earlier | later
+    · exact .inl (inSourceOrder _ _ _ _ foundA foundB earlier (by omega))
+    · exact .inr (inSourceOrder _ _ _ _ foundB foundA later (by omega))
+  exact JoseIndexedAgreement.translated_member_loop_work doc fits source query chain spellings disjoint
+
+/-- Given the occupied root chain, the translated decoder recovers the
+public key and optional private seed from the original JWK bytes. -/
+theorem snapshot_jwk_complete {capacity : Usize} {source : Slice U8} {limits : Limits}
+    {doc : indexed.IndexedObject capacity} {root cursor children}
+    (parsed : indexed.object capacity source limits = ok (.Ok doc))
+    (rootFound : nodeAt doc 0#usize = some root) (object : root.kind = .Object)
+    (first : Node.first_child root = ok cursor) (chain : SiblingChain doc cursor children)
+    (childrenAtRoot : ∀ entry ∈ children, entry.1.val ≠ 0 ∧ nodeAt doc entry.1 = some entry.2 ∧
+      entry.2.parent = 0#usize)
+    (unique : (children.map fun entry => spanText source entry.2.name).Nodup)
+    (raw : Bytes) (seed : Option Bytes)
+    (grammar : JoseProtoSpec.JwkGrammar JoseProtoSpec.base64url
+      (children.map fun entry => (spanText source entry.2.name, headerValue doc source entry.1)) raw seed) :
+    ∃ key, jwk.decode_jwk capacity source limits = ok (.Ok key) ∧ key.public.x.val = raw ∧
+      key.d.map Array.val = seed := by
+  have names := snapshot_member_spans parsed rootFound object childrenAtRoot
+  have fits := (snapshot_lexemes parsed).1
+  have strings := snapshot_string_values parsed
+  have agreement := indexed_ascii_agreement doc fits source
+    (fun node => spanText source node.name) (headerValue doc source) rootFound first chain
+    (fun entry present => ⟨(names entry present).1, (names entry present).2.1⟩)
+    (fun entry present => (names entry present).2.2) unique strings
+  have copies := translated_indexed_jwk_copies doc fits source _ strings
+  exact translated_decode_jwk_of_ascii_agreement capacity source limits _
+    ⟨doc, headerValue doc source, parsed, agreement, copies⟩ shared_decodes64 raw seed grammar
+
+/-- Each successful object snapshot has a shared JSON trace with fewer
+outer parser continuations than source bytes. -/
+theorem snapshot_parse_step_bound {capacity : Usize} {source : Slice U8} {limits : Limits}
+    {doc : indexed.IndexedObject capacity}
+    (parsed : indexed.object capacity source limits = ok (.Ok doc)) :
+    ∃ document : Document capacity, ∃ steps initial cursor final last,
+      fictionet_proto_json.decode capacity source limits = ok (.Ok document) ∧
+      JsonProtoSpec.Runtime.ParserSteps source limits .Alternate initial cursor steps final last ∧
+      steps < source.val.length ∧ last.parent = NO_NODE ∧
+      parse.finish source final last.position .Alternate = ok (.Ok document.index) := by
+  obtain ⟨document, _, decoded, _, _⟩ := (translated_object_acceptance capacity source limits).mp ⟨doc, parsed⟩
+  obtain ⟨steps, initial, cursor, final, last, trace, bounded, stopped, finish⟩ :=
+    JsonProtoSpec.Runtime.document_step_bound
+      (show decode_with capacity source limits .Alternate = ok (.Ok document) from decoded)
+  exact ⟨document, steps, initial, cursor, final, last, decoded, trace, bounded, stopped, finish⟩
 
 end JoseCodec

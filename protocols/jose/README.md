@@ -48,5 +48,11 @@ lexer read. Each nonroot node has an earlier container parent, and each
 object member name retains its quoted span and exact decoded UTF-8. The
 protected-header theorem derives these lexical facts from a successful
 snapshot. It uses a complete root sibling chain and distinct decoded names
-as premises. The registered-claim proof also uses complete array chains
-and a semantic projection for numeric values.
+as premises. The registered-claim proof uses the same root premises and
+complete array chains. Its NumericDate projection combines the original
+decimal digits and exponent into an exact rational value.
+
+Member names occupy disjoint source spans. Given a complete sibling chain,
+its translated lookup visits and ASCII comparator entries together use at
+most one check per source byte plus the final check. Each successful JSON
+parse also has fewer outer structural steps than source bytes.
