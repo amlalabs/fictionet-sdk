@@ -15,7 +15,7 @@ public import FictionetEngineHttp2.Groups.Http2_drain_fields
 public import FictionetEngineHttp2.Groups.Http2_forget_oldest_ping_loop
 public import FictionetEngineHttp2.Groups.streams_Phase_ended
 public import FictionetEngineHttp2.Groups.streams_State_same_as_closed
-public import FictionetEngineHttp2.Groups.Http2_tunnel_connected
+public import FictionetEngineHttp2.Groups.Http2_mark_connected
 public import FictionetEngineHttp2.Groups.octets_Octets_impl_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
