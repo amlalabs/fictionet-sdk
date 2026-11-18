@@ -12,8 +12,9 @@ import IpErrorTrace6
 # The IP engine spec: the four "spec done" checks
 
 1. Memory bound (`run_storage_bound`, `storage_pieces`, `run_state_bound`,
-   `Interface.capacity_of_steps`): every list the engine keeps stays within
-   `Config.stateBudget` for every sequence of inputs.
+   `run_fits`, `Interface.capacity_of_steps`): every list the engine keeps
+   stays within `Config.stateBudget` and within its table's rows for every
+   sequence of inputs.
 2. The engine spec refines the protocol spec. This is proved contract by
    contract, not as one theorem. Proved: host acceptance in both directions
    (`Interface.addressed4_iff`, `addressed6_iff`, `routeOpen4_iff`,
@@ -65,6 +66,15 @@ theorem run_storage_bound {cfg : Config} {s after : Machine} (initial : Initial 
   apply run_storage run
   rw [Interface.initial_eq_start initial, Interface.start_storage]
   exact Nat.zero_le _
+
+/-- Every table stays within its rows and the budget over every run, for
+every input sequence (`Machine.Fits`). -/
+theorem run_fits {cfg : Config} {s after : Machine} (initial : Initial cfg s)
+    (run : AdmittedRun cfg s after) : after.Fits cfg := by
+  apply Admission.Steps.invariant (fun m : Machine => m.Fits cfg)
+    (fun _ _ _ before next => next.fits before) run
+  rw [Interface.initial_eq_start initial]
+  exact Interface.start_fits cfg _
 
 theorem storageList_length {α : Type} (size : α → Nat) (xs : List α) :
     xs.length ≤ storageList size xs :=
@@ -158,52 +168,49 @@ namespace Interface
 
 /-- The bound for implementations follows from their steps alone: one that
 starts in `Initial` and whose every step is `Admitted` stays within the
-budget in every reachable state. So `Obligations.capacity` asks nothing
-beyond `Obligations.initial` and `Obligations.step_sound`. -/
+budget and the table rows in every reachable state. So
+`Obligations.capacity` asks nothing beyond `Obligations.initial` and
+`Obligations.step_sound`. -/
 theorem capacity_of_steps {State : Type} (e : Engine State)
     (initial : ∀ cfg now s, cfg.Valid → e.new cfg now = some s → Initial cfg (e.view s))
     (sound : ∀ cfg s message after, e.Reachable cfg s → e.step s message = some after →
       Admitted cfg (e.view s) message (e.view after))
     (cfg : Config) (s : State) (reachable : e.Reachable cfg s) :
-    (e.view s).storage ≤ cfg.stateBudget := by
+    (e.view s).Fits cfg := by
   induction reachable with
   | initial now s valid created =>
-      rw [initial_eq_start (initial cfg now s valid created), start_storage]
-      exact Nat.zero_le _
+      rw [initial_eq_start (initial cfg now s valid created)]
+      exact start_fits cfg now
   | step s after message before stepped ih =>
-      exact (sound cfg s message after before stepped).storage ih
+      exact (sound cfg s message after before stepped).fits ih
 
 end Interface
 
 /-! ## 4. No deadlock -/
 
-/-- Time is never refused. In any state within the budget, a tick to any
-later time is admitted: the ordinary tick when one of its results fits, and
-otherwise the tick that moves the clock and releases what is due with no
-output. Nothing is assumed about what the engine holds. -/
+/-- Time is never refused. In any state within the budget and the tables, a
+tick to any later time is admitted: the ordinary tick when one of its results
+fits, and otherwise the tick that moves the clock and releases what is due
+with no output. Nothing is assumed about what the engine holds. -/
 theorem tick_admitted (cfg : Config) (s : Machine) (now : Nat) (later : s.now ≤ now)
-    (bounded : s.storage ≤ cfg.stateBudget) : ∃ after, Admitted cfg s (.tick now) after := by
+    (bounded : s.Fits cfg) : ∃ after, Admitted cfg s (.tick now) after := by
   classical
-  by_cases fits : ∃ after, IcmpDrain cfg (s.tick cfg now) after ∧
-      after.storage ≤ cfg.stateBudget
+  by_cases fits : ∃ after, IcmpDrain cfg (s.tick cfg now) after ∧ after.Fits cfg
   · obtain ⟨after, drain, room⟩ := fits
     exact ⟨after, .accept (.tick s after now later drain) room⟩
-  · exact ⟨_, .accept (.tickFull s now later fits)
-      (Nat.le_trans (expire_storage cfg s now) bounded)⟩
+  · exact ⟨_, .accept (.tickFull s now later fits) (expire_fits cfg s now bounded)⟩
 
 /-- A queued output can always be handed to the layer above. -/
 theorem takeReceived_admitted (cfg : Config) (s : Machine) (o : Output) (rest : List Output)
-    (head : s.received = o :: rest) (bounded : s.storage ≤ cfg.stateBudget) :
+    (head : s.received = o :: rest) (bounded : s.Fits cfg) :
     Admitted cfg s .takeReceived { s with received := rest } :=
-  .accept (.receive s o rest head)
-    (Nat.le_trans (Interface.storage_receive s o rest head) bounded)
+  .accept (.receive s o rest head) (Interface.fits_receive s o rest head bounded)
 
 /-- A queued frame can always be handed to the link. -/
 theorem takeTransmitted_admitted (cfg : Config) (s : Machine) (f : Frame) (rest : List Frame)
-    (head : s.transmitted = f :: rest) (bounded : s.storage ≤ cfg.stateBudget) :
+    (head : s.transmitted = f :: rest) (bounded : s.Fits cfg) :
     Admitted cfg s .takeTransmitted { s with transmitted := rest } :=
-  .accept (.transmitted s f rest head)
-    (Nat.le_trans (Interface.storage_transmit s f rest head) bounded)
+  .accept (.transmitted s f rest head) (Interface.fits_transmit s f rest head bounded)
 
 namespace Interface
 
@@ -241,6 +248,7 @@ theorem Obligations.no_deadlock {State : Type} {e : Engine State} (o : Obligatio
 
 end Interface
 
+#print axioms run_fits
 #print axioms run_state_bound
 #print axioms Interface.capacity_of_steps
 #print axioms tick_admitted

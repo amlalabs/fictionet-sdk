@@ -4,16 +4,18 @@ import Queue
 
 /-! # What the translated engine's state means in the spec
 
-`conf c S` is the spec's `IpSpec.Config` that the Rust configuration `c`
-describes, for an engine with `S` reassembly rows. The address sets are the
-listed rows; IPv6 groups add all-nodes and every own address's
+`conf c Q S F H` is the spec's `IpSpec.Config` that the Rust configuration `c`
+describes, for an engine of `Q` queue rows, `S` reassembly rows, `F` fragment
+rows per reassembly and `H` history rows; the table capacities are those rows.
+The address sets are the listed rows; IPv6 groups add all-nodes and every own address's
 solicited-node group (RFC 4291 2.8), which every host joins.
 
 `Rel bytes s m` relates a translated state `s` to a spec `Machine` `m`: the
 clock, settings and error credits are the same numbers, each queue and table
 holds exactly the spec list's items in order (each item read through its
 view), nothing is left in the spec's internal ICMP work lists, and the
-storage count is the spec's `Machine.storage`, within the budget.
+storage count is the spec's `Machine.storage`, and the spec state fits the
+budget and the tables (`Machine.Fits`).
 
 `bytes : B → List U8` reads the caller's buffers; nothing here assumes how
 they are stored. -/
@@ -69,7 +71,7 @@ def inPrefix (a : List UInt8) (p : config.Prefix6) : Bool :=
         FictionetSpec.Ip.beNat a 0 16 / 2 ^ (128 - p.bits.val) ==
           p.«prefix».val / 2 ^ (128 - p.bits.val)))
 
-def conf (c : config.Config) (S : Usize) : IpSpec.Config where
+def conf (c : config.Config) (Q S F H : Usize) : IpSpec.Config where
   local4 a := (listed c.local4).any (fun l => a == a4 l.address)
   broadcast4 a := (listed c.broadcast4).any (fun x => a == a4 x)
   groups4 a := (listed c.groups4).any (fun x => a == a4 x)
@@ -106,6 +108,16 @@ def conf (c : config.Config) (S : Usize) : IpSpec.Config where
   discover6 := c.discover6
   pmtuAge := c.pmtu_age.map (fun x => x.val)
   stateBudget := c.state_budget.val
+  receivedRows := Q.val
+  transmittedRows := Q.val
+  outgoingRows := Q.val
+  deliveredRows := Q.val
+  fragmentRows := S.val * F.val
+  recentRows := H.val
+  pathRows := H.val
+  routeRows := H.val
+  failedRows := H.val
+  historyRows := H.val
 
 /-! ## Values -/
 
@@ -244,7 +256,13 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   controls : m.controls = []
   errors : m.errors = []
   storage : m.storage = s.storage.val
-  room : s.storage.val ≤ s.config.state_budget.val
+  fits : m.Fits (conf s.config Q S F H)
+
+theorem Rel.room {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
+    (rel : Rel bytes s m) : s.storage.val ≤ s.config.state_budget.val := by
+  have h := rel.fits.1
+  rw [rel.storage] at h
+  exact h
 
 end State
 

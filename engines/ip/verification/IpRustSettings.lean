@@ -24,6 +24,14 @@ theorem storage_emit (m : IpSpec.Machine) (o : IpSpec.Output) :
     List.sum_cons, List.sum_nil]
   omega
 
+/-- One more output fits when the storage does and the upper queue has a row. -/
+theorem fits_emit {cfg : IpSpec.Config} {m : IpSpec.Machine} {o : IpSpec.Output}
+    (fits : m.Fits cfg) (storage : (m.emit o).storage ≤ cfg.stateBudget)
+    (row : m.received.length + 1 ≤ cfg.receivedRows) : (m.emit o).Fits cfg := by
+  unfold IpSpec.Machine.Fits at fits ⊢
+  simp only [IpSpec.Machine.emit, List.length_append, List.length_singleton] at fits storage ⊢
+  omega
+
 /-- Queueing the refusal of a setting: on success the spec emits the refusal
 from the related state; otherwise nothing changed. -/
 theorem emit_refused {B : Type} {Q S F H : Usize} (bytes : B → List U8)
@@ -31,7 +39,7 @@ theorem emit_refused {B : Type} {Q S F H : Usize} (bytes : B → List U8)
     (rel : Rel bytes s m) (v : U32) :
     ∃ r s', engine.Ip.emit inst s (.RefusedSetting v) = ok (r, s') ∧ s'.config = s.config ∧
       if r = true then
-        (m.emit (.refusedSetting v.val)).storage ≤ s.config.state_budget.val ∧
+        (m.emit (.refusedSetting v.val)).Fits (conf s.config Q S F H) ∧
           Rel bytes s' (m.emit (.refusedSetting v.val))
       else s' = s := by
   obtain ⟨xs, held, hm⟩ := rel.received
@@ -64,7 +72,14 @@ theorem emit_refused {B : Type} {Q S F H : Usize} (bytes : B → List U8)
         rw [storage_emit, rel.storage, htv, hcv']
         simp [IpSpec.Output.storage]
       simp only [↓reduceIte]
-      refine ⟨by rw [storage, htv]; omega, ?_⟩
+      have row : m.received.length + 1 ≤ (conf s.config Q S F H).receivedRows := by
+        have := held'.2.1
+        simp only [List.length_append, List.length_singleton] at this
+        simp only [hm, List.length_map, conf]
+        omega
+      have fit : (m.emit (.refusedSetting v.val)).Fits (conf s.config Q S F H) :=
+        fits_emit rel.fits (by rw [storage, htv]; simp only [conf]; omega) row
+      refine ⟨fit, ?_⟩
       exact
         { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
           errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
@@ -72,8 +87,7 @@ theorem emit_refused {B : Type} {Q S F H : Usize} (bytes : B → List U8)
           transmitted := rel.transmitted, icmp := rel.icmp, delivered := rel.delivered
           slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
           routes := rel.routes, failed := rel.failed, controls := rel.controls
-          errors := rel.errors, storage := storage
-          room := by simp only; omega }
+          errors := rel.errors, storage := storage, fits := fit }
     · refine ⟨false, _, rfl, rfl, ?_⟩
       simp
   · simp only [fits, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -84,7 +98,7 @@ theorem set_ttl_refines {B : Type} {Q S F H : Usize} (bytes : B → List U8)
     (inst : reassembly.Buffer B) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (rel : Rel bytes s m) (v : U32) :
     ∃ r s', engine.Ip.set_ttl inst s v = ok (r, s') ∧ s'.config = s.config ∧
-      if r = true then ∃ m', IpSpec.Admitted (conf s.config S) m (.setTtl v.val) m' ∧
+      if r = true then ∃ m', IpSpec.Admitted (conf s.config Q S F H) m (.setTtl v.val) m' ∧
         Rel bytes s' m'
       else s' = s := by
   unfold engine.Ip.set_ttl
@@ -96,11 +110,7 @@ theorem set_ttl_refines {B : Type} {Q S F H : Usize} (bytes : B → List U8)
     refine ⟨true, _, rfl, rfl, ?_⟩
     simp only [↓reduceIte]
     refine ⟨{ m with ttl := v.val }, .accept (.setTtl m v.val inRange) ?_, ?_⟩
-    · have := rel.room
-      rw [show (conf s.config S).stateBudget = s.config.state_budget.val from rfl]
-      have hs := rel.storage
-      simp only [IpSpec.Machine.storage] at hs ⊢
-      omega
+    · exact rel.fits
     · exact
         { now := rel.now, ttl := by simp [hcv], hopLimit := rel.hopLimit
           errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
@@ -108,14 +118,14 @@ theorem set_ttl_refines {B : Type} {Q S F H : Usize} (bytes : B → List U8)
           delivered := rel.delivered, slots := rel.slots, recent := rel.recent
           sent := rel.sent, paths := rel.paths, routes := rel.routes, failed := rel.failed
           controls := rel.controls, errors := rel.errors, storage := rel.storage
-          room := rel.room }
+          fits := rel.fits }
   · have refused : ¬ (v > 0#u32 ∧ v ≤ 255#u32) := by
       intro h
       exact inRange ⟨(UScalar.lt_equiv _ _).mp h.1, (UScalar.le_equiv _ _).mp h.2⟩
     obtain ⟨r, s', e, cfg, out⟩ := emit_refused bytes inst s m rel v
     have conclude : ∃ r s', engine.Ip.emit inst s (.RefusedSetting v) = ok (r, s') ∧
         s'.config = s.config ∧
-        if r = true then ∃ m', IpSpec.Admitted (conf s.config S) m (.setTtl v.val) m' ∧
+        if r = true then ∃ m', IpSpec.Admitted (conf s.config Q S F H) m (.setTtl v.val) m' ∧
           Rel bytes s' m'
         else s' = s := by
       refine ⟨r, s', e, cfg, ?_⟩
@@ -137,7 +147,7 @@ theorem set_hop_limit_refines {B : Type} {Q S F H : Usize} (bytes : B → List U
     (inst : reassembly.Buffer B) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (rel : Rel bytes s m) (v : U32) :
     ∃ r s', engine.Ip.set_hop_limit inst s v = ok (r, s') ∧ s'.config = s.config ∧
-      if r = true then ∃ m', IpSpec.Admitted (conf s.config S) m (.setHopLimit v.val) m' ∧
+      if r = true then ∃ m', IpSpec.Admitted (conf s.config Q S F H) m (.setHopLimit v.val) m' ∧
         Rel bytes s' m'
       else s' = s := by
   unfold engine.Ip.set_hop_limit
@@ -148,11 +158,7 @@ theorem set_hop_limit_refines {B : Type} {Q S F H : Usize} (bytes : B → List U
     refine ⟨true, _, rfl, rfl, ?_⟩
     simp only [↓reduceIte]
     refine ⟨{ m with hopLimit := v.val }, .accept (.setHopLimit m v.val inRange) ?_, ?_⟩
-    · have := rel.room
-      rw [show (conf s.config S).stateBudget = s.config.state_budget.val from rfl]
-      have hs := rel.storage
-      simp only [IpSpec.Machine.storage] at hs ⊢
-      omega
+    · exact rel.fits
     · exact
         { now := rel.now, ttl := rel.ttl, hopLimit := by simp [hcv]
           errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
@@ -160,7 +166,7 @@ theorem set_hop_limit_refines {B : Type} {Q S F H : Usize} (bytes : B → List U
           delivered := rel.delivered, slots := rel.slots, recent := rel.recent
           sent := rel.sent, paths := rel.paths, routes := rel.routes, failed := rel.failed
           controls := rel.controls, errors := rel.errors, storage := rel.storage
-          room := rel.room }
+          fits := rel.fits }
   · have big : ¬ v ≤ 255#u32 := fun h => inRange ((UScalar.le_equiv _ _).mp h)
     simp only [big, ↓reduceIte]
     obtain ⟨r, s', e, cfg, out⟩ := emit_refused bytes inst s m rel v

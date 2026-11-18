@@ -3,7 +3,7 @@ import IpRustSettings
 /-! # The constructor starts in the spec's start state
 
 `valid_spec`: the translated `config.valid c S` returns normally, and returns
-`true` exactly when the configuration it describes, `conf c S`, meets the
+`true` exactly when the configuration it describes, `conf c Q S F H`, meets the
 RFC limits `IpSpec.Config.Valid`.
 
 `new_starts`: the translated `Ip::new c now` returns normally. When it gives
@@ -230,7 +230,7 @@ theorem new_related {B : Type} (bytes : B → List U8) (inst : reassembly.Buffer
     (Q S F H : Usize) (c : config.Config) (now : U64)
     (checked : config.valid c S = ok true) (early : now.val < 2 ^ 62) :
     ∃ s, engine.Ip.new Q S F H inst c now = ok (some s) ∧ s.config = c ∧
-      Rel bytes s (IpSpec.Interface.start (conf c S) now.val) := by
+      Rel bytes s (IpSpec.Interface.start (conf c Q S F H) now.val) := by
   unfold engine.Ip.new
   rw [checked, bind_ok]
   simp only [↓reduceIte, time_limit]
@@ -267,6 +267,6 @@ theorem new_related {B : Type} (bytes : B → List U8) (inst : reassembly.Buffer
       sent := ⟨[], f2h, rfl⟩, paths := ⟨[], r2h, rfl⟩, routes := ⟨[], r3h, rfl⟩
       failed := ⟨[], r4h, rfl⟩, controls := rfl, errors := rfl
       storage := IpSpec.Interface.start_storage _ _
-      room := by simp }
+      fits := IpSpec.Interface.start_fits _ _ }
 
 end IpRust
