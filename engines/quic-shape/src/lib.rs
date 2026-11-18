@@ -40,6 +40,7 @@
 extern crate alloc;
 
 use fictionet_core::rtt::quic::{Config as RttConfig, Quic as Rtt};
+use fictionet_core::rtt::{TimerOutcome, quic::Space as RttSpace};
 use fictionet_core::{Time, TimerTable, serial};
 
 mod recovery;
@@ -389,6 +390,7 @@ pub struct PacketSpace {
     pub sent_fin: [bool; SENT_SLOTS],
     pub sent_acknowledged: [bool; SENT_SLOTS],
     fin_packets: usize,
+    loss_time_ms: Option<u64>,
 }
 
 impl PacketSpace {
@@ -419,6 +421,7 @@ impl PacketSpace {
             sent_fin: [false; SENT_SLOTS],
             sent_acknowledged: [false; SENT_SLOTS],
             fin_packets: 0,
+            loss_time_ms: None,
         }
     }
 
@@ -698,6 +701,7 @@ impl PacketSpace {
         loss_delay: u64,
         summary: &mut Summary,
     ) {
+        self.loss_time_ms = None;
         if !self.acked_any {
             return;
         }
@@ -712,6 +716,8 @@ impl PacketSpace {
                 if self.lost_by(row, number, now, loss_delay) {
                     self.lose(row, streams);
                     summary.lost += 1;
+                } else {
+                    self.remember_loss_time(row, loss_delay);
                 }
             } else if self.settled_loss_group(i, number, row) {
                 summary.visited += RECOVERY_GROUP as u64;
@@ -721,6 +727,33 @@ impl PacketSpace {
             summary.visited += 1;
             i += 1;
         }
+    }
+
+    /// RFC 9002 Appendix A.9: remember the earliest time threshold among
+    /// outstanding packets preceding the greatest ACK.
+    fn remember_loss_time(&mut self, row: usize, loss_delay_ms: u64) {
+        let sent_ms = self.sent_time[row];
+        if loss_delay_ms > u64::MAX - sent_ms {
+            return;
+        }
+        let deadline_ms = sent_ms + loss_delay_ms;
+        if let Some(previous_ms) = self.loss_time_ms {
+            if previous_ms <= deadline_ms {
+                return;
+            }
+        }
+        self.loss_time_ms = Some(deadline_ms);
+    }
+
+    /// The most recent send in this spike elicited an ACK. When bytes are
+    /// in flight, prefix retirement necessarily leaves its ring row intact,
+    /// even if that particular packet has already been acknowledged.
+    fn last_eliciting_sent_ms(&self) -> Option<u64> {
+        if self.len == 0 {
+            return None;
+        }
+        let row = (self.head + self.len - 1) % SENT_SLOTS;
+        Some(self.sent_time[row])
     }
 
     /// The current row is settled. Skip a contiguous group only if every
@@ -1974,15 +2007,30 @@ impl<A: Aead> Connection<A> {
             }
             None => smoothed,
         };
-        let delay = larger / 8 * 9 + larger % 8 * 9 / 8;
+        let delay = larger.saturating_add(larger / 8);
         if delay == 0 { 1 } else { delay }
     }
 
     /// RFC 9002 section 6.2.1: the PTO period without backoff.
     pub fn pto(&self) -> u64 {
-        let variation = 4 * self.rtt.rtt_variation();
-        let spread = if variation == 0 { 1 } else { variation };
-        self.rtt.smoothed_rtt() + spread + self.max_ack_delay
+        let confirmed = self.confirmed();
+        let period_ms = self.rtt.base_pto(
+            &RttConfig::default(),
+            RttSpace::Application,
+            confirmed,
+            self.max_ack_delay,
+        );
+        if period_ms > u64::MAX as u128 {
+            return u64::MAX;
+        }
+        period_ms as u64
+    }
+
+    fn confirmed(&self) -> bool {
+        match self.phase {
+            State::Confirmed => true,
+            _ => false,
+        }
     }
 
     /// Receives one 1-RTT packet, in place. Use
@@ -2105,8 +2153,8 @@ impl<A: Aead> Connection<A> {
         }
         self.idle_armed_by_send = false;
         self.restart_idle(now);
-        if summary.acked > 0 {
-            self.rearm_loss(now);
+        if (summary.acked > 0) | (summary.lost > 0) {
+            self.rearm_loss();
         }
     }
 
@@ -2133,12 +2181,45 @@ impl<A: Aead> Connection<A> {
             .arm(IDLE_TIMER, Time(now.0.saturating_add(period)));
     }
 
-    fn rearm_loss(&mut self, now: Time) {
-        if self.application.in_flight > 0 {
-            let deadline = Time(now.0.saturating_add(self.pto()));
-            let _ = self.timers.arm(LOSS_TIMER, deadline);
-        } else {
-            self.timers.cancel(LOSS_TIMER);
+    /// RFC 9002 Appendix A.8: time threshold loss takes priority, then
+    /// PTO is anchored to the space's last ack-eliciting send.
+    fn recovery_deadline(&self) -> Option<Time> {
+        if let Some(deadline_ms) = self.application.loss_time_ms {
+            return Some(Time(deadline_ms));
+        }
+        if self.application.in_flight == 0 {
+            return None;
+        }
+        if !self.confirmed() {
+            return None;
+        }
+        let sent_ms = match self.application.last_eliciting_sent_ms() {
+            Some(sent_ms) => sent_ms,
+            None => return None,
+        };
+        let idle_ms = match self.timers.deadline(IDLE_TIMER) {
+            Some(deadline) => deadline.0,
+            None => u64::MAX,
+        };
+        match self.rtt.pto(
+            &RttConfig::default(),
+            RttSpace::Application,
+            true,
+            self.max_ack_delay,
+            idle_ms,
+            sent_ms,
+        ) {
+            TimerOutcome::Deadline(deadline_ms) => Some(Time(deadline_ms)),
+            TimerOutcome::Lifetime(_) => None,
+        }
+    }
+
+    fn rearm_loss(&mut self) {
+        match self.recovery_deadline() {
+            Some(deadline) => {
+                let _ = self.timers.arm(LOSS_TIMER, deadline);
+            }
+            None => self.timers.cancel(LOSS_TIMER),
         }
     }
 
@@ -2337,12 +2418,11 @@ impl<A: Aead> Connection<A> {
         if stream.fin {
             self.streams.sent_fin(row);
         }
-        let deadline = Time(now.0.saturating_add(self.pto()));
-        let _ = self.timers.arm(LOSS_TIMER, deadline);
         if !self.idle_armed_by_send {
             self.restart_idle(now);
             self.idle_armed_by_send = true;
         }
+        self.rearm_loss();
         total
     }
 }

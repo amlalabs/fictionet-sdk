@@ -2,15 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.timers_TimerTable
-public import FictionetEngineQuicShape.Groups.LOSS_TIMER
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.SentStream
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.PacketSpace_reclaim_for_send
 public import FictionetEngineQuicShape.Groups.Streams_sent_fin
 public import FictionetEngineQuicShape.Groups.Connection
-public import FictionetEngineQuicShape.Groups.Connection_pto
+public import FictionetEngineQuicShape.Groups.Connection_confirmed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,17 +41,57 @@ def Connection.after_send
     if stream.fin
     then Streams.sent_fin self.streams row
     else ok self.streams
-  let i1 ←
-    Connection.pto AeadInst { self with application := ps1, streams := s }
-  let i2 ← lift (core.num.U64.saturating_add now i1)
-  let (_, tt) ←
-    fictionet_core.timers.TimerTable.arm self.timers LOSS_TIMER i2
-  if self.idle_armed_by_send
-  then ok (total, { self with application := ps1, streams := s, timers := tt })
-  else
-    let self1 ←
-      Connection.restart_idle AeadInst
-        { self with application := ps1, streams := s, timers := tt } now
-    ok (total, { self1 with idle_armed_by_send := true })
+  let (r, s1, ps2, ps3, ps4, o, o1, o2, o3, o4, o5, b, a, i1, pi, s2, tt, q,
+    i2, i3, o6, i4, i5, b1) ←
+    if self.idle_armed_by_send
+    then
+      ok (self.role, self.phase, self.initial, self.handshake, ps1,
+        self.initial_read, self.initial_write, self.handshake_read,
+        self.handshake_write, self.application_read, self.application_write,
+        self.key_phase, self.local_cid, self.local_cid_len, self.peer_ids, s,
+        self.timers, self.rtt, self.auth_failures, self.integrity_limit,
+        self.close_error, self.max_ack_delay, self.idle_timeout,
+        self.idle_armed_by_send)
+    else
+      do
+      let self1 ←
+        Connection.restart_idle AeadInst
+          { self with application := ps1, streams := s } now
+      ok (self1.role, self1.phase, self1.initial, self1.handshake,
+        self1.application, self1.initial_read, self1.initial_write,
+        self1.handshake_read, self1.handshake_write, self1.application_read,
+        self1.application_write, self1.key_phase, self1.local_cid,
+        self1.local_cid_len, self1.peer_ids, self1.streams, self1.timers,
+        self1.rtt, self1.auth_failures, self1.integrity_limit,
+        self1.close_error, self1.max_ack_delay, self1.idle_timeout, true)
+  let self1 ←
+    Connection.rearm_loss AeadInst
+      {
+        role := r,
+        phase := s1,
+        initial := ps2,
+        handshake := ps3,
+        application := ps4,
+        initial_read := o,
+        initial_write := o1,
+        handshake_read := o2,
+        handshake_write := o3,
+        application_read := o4,
+        application_write := o5,
+        key_phase := b,
+        local_cid := a,
+        local_cid_len := i1,
+        peer_ids := pi,
+        streams := s2,
+        timers := tt,
+        rtt := q,
+        auth_failures := i2,
+        integrity_limit := i3,
+        close_error := o6,
+        max_ack_delay := i4,
+        idle_timeout := i5,
+        idle_armed_by_send := b1
+      }
+  ok (total, self1)
 
 end fictionet_engine_quic_shape

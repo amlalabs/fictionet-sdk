@@ -100,6 +100,63 @@ fn protected_frames(sender: &mut Conn, number: u8, frames: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn partial_ack_keeps_pto_anchored_to_the_last_send() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut output = [0u8; 1452];
+    for time in [10, 20] {
+        assert!(
+            client
+                .send_stream(&mut output, row, &[7], false, Time(time))
+                .is_ok()
+        );
+    }
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(1046)));
+    let mut packet = protected_frames(&mut server, 0, &ack_frame(0, 0, &[]));
+    let receipt = client.receive(&mut packet, Time(100)).ok().unwrap();
+    assert_eq!(receipt.summary.acked, 1);
+    assert_eq!(receipt.summary.lost, 0);
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(1046)));
+    assert_eq!(client.timers.deadline(IDLE_TIMER), Some(Time(30_100)));
+
+    let mut packet = protected_frames(&mut server, 1, &ack_frame(1, 0, &[]));
+    assert!(client.receive(&mut packet, Time(101)).is_ok());
+    assert_eq!(client.timers.deadline(LOSS_TIMER), None);
+}
+
+#[test]
+fn time_threshold_takes_priority_over_pto_even_after_another_send() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut output = [0u8; 1452];
+    for time in [10, 20, 30] {
+        assert!(
+            client
+                .send_stream(&mut output, row, &[7], false, Time(time))
+                .is_ok()
+        );
+    }
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(1056)));
+    let mut packet = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));
+    let receipt = client.receive(&mut packet, Time(100)).ok().unwrap();
+    assert_eq!(receipt.summary.lost, 0);
+    assert!(client.application.sent_outstanding[client.application.slot(0)]);
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(384)));
+
+    assert!(
+        client
+            .send_stream(&mut output, row, &[7], false, Time(120))
+            .is_ok()
+    );
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(384)));
+    let mut packet = protected_frames(&mut server, 1, &ack_frame(2, 0, &[]));
+    let receipt = client.receive(&mut packet, Time(384)).ok().unwrap();
+    assert_eq!(receipt.summary.lost, 1);
+    assert!(!client.application.sent_outstanding[client.application.slot(0)]);
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(1146)));
+}
+
+#[test]
 fn recording_refuses_full_exhausted_and_overflowing_sends() {
     let mut space = PacketSpace::new();
     for number in 0..SENT_SLOTS as u64 {

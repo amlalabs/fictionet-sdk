@@ -36,11 +36,7 @@ def Connection.loss_delay
                      then ok latest
                      else ok smoothed
   let i ← larger / 8#u64
-  let i1 ← i * 9#u64
-  let i2 ← larger % 8#u64
-  let i3 ← i2 * 9#u64
-  let i4 ← i3 / 8#u64
-  let delay ← i1 + i4
+  let delay ← lift (core.num.U64.saturating_add larger i)
   if delay = 0#u64
   then ok 1#u64
   else ok delay

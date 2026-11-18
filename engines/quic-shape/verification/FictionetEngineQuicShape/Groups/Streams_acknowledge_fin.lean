@@ -11,7 +11,7 @@ public import FictionetEngineQuicShape.Groups.Error
 public import FictionetEngineQuicShape.Groups.PacketSpace_remove_head
 public import FictionetEngineQuicShape.Groups.skip_ecn
 public import FictionetEngineQuicShape.Groups.validate_ack_ranges_loop
-public import FictionetEngineQuicShape.Groups.PacketSpace_settled_loss_group
+public import FictionetEngineQuicShape.Groups.PacketSpace_remember_loss_time
 public import FictionetEngineQuicShape.Groups.PacketSpace_note_largest_acked
 public import FictionetEngineQuicShape.Groups.PacketSpace_read_ranges_loop
 @[expose] public section
