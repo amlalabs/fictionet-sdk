@@ -229,6 +229,73 @@ theorem unknown_status_rejected :
   simp [checkCertificate, syntactic, issuer, signed, leafBasic.2.2.2.1, revocationOk,
     revocationFailure, unknown]
 
+/-- The example policy with a status source that reports the example leaf
+revoked, and every other certificate's status unknown. -/
+def revokedConfig : Config :=
+  { config with revocation := .requireGood fun _ _ _ cert =>
+      if cert.der.encode == leaf.encode then .revoked else .unknown }
+
+private theorem candidateInputs : InputsOk anchor (day 2) candidate :=
+  ⟨timeValid 2 (by decide) (by decide), by decide,
+    by simp [Candidate.certificates, candidate, anchor, TrustAnchor.encoding]⟩
+
+/-- Section 6.1.3(a)(3) on a whole path: the leaf, sent alone, is a path a
+TLS service could select from the example store, and path validation fails
+it with `revoked` once the status source reports it revoked. -/
+theorem revoked_path_rejected :
+    ∃ path, TlsCertificate.SelectedPath ⟨[anchor], []⟩ [leaf.encode] anchor path ∧
+      validate revokedConfig anchor (day 2) path = .error .revoked := by
+  refine ⟨candidate, ⟨List.mem_singleton_self _, [], rfl, rfl, by simp [candidate]⟩, ?_⟩
+  have recognition : revokedConfig.recognition = config.recognition := rfl
+  have names : revokedConfig.nameMatching = config.nameMatching := rfl
+  have signatures : revokedConfig.signature = config.signature := rfl
+  have explicitPolicy : revokedConfig.requireExplicitPolicy = config.requireExplicitPolicy := rfl
+  have mapping : revokedConfig.inhibitMapping = config.inhibitMapping := rfl
+  have anyPolicy : revokedConfig.inhibitAnyPolicy = config.inhibitAnyPolicy := rfl
+  have state : initialState revokedConfig anchor candidate = initialState config anchor candidate := by
+    unfold initialState; rw [explicitPolicy, mapping, anyPolicy]
+  have syntactic : certificateOk revokedConfig leaf := by
+    unfold certificateOk; rw [recognition]; exact leafBasic.1
+  have issuer : issuedBy revokedConfig (initialState revokedConfig anchor candidate) leaf := by
+    unfold issuedBy; rw [names, state]; exact leafBasic.2.1
+  have signed : signatureValid revokedConfig (initialState revokedConfig anchor candidate) leaf := by
+    unfold signatureValid; rw [signatures, state]; exact leafBasic.2.2.1
+  have valid : validAt (day 2) leaf := leafBasic.2.2.2.1
+  have notGood : ¬ revocationOk revokedConfig.revocation (day 2)
+      (initialState revokedConfig anchor candidate) leaf := by
+    simp [revocationOk, revokedConfig, Parsed.encode]
+  have failure : revocationFailure revokedConfig.revocation (day 2)
+      (initialState revokedConfig anchor candidate) leaf = .revoked := by
+    simp [revocationFailure, revokedConfig, Parsed.encode]
+  unfold validate
+  rw [ite_eq_left candidateInputs]
+  change (do
+    checkCertificate revokedConfig (day 2) (initialState revokedConfig anchor candidate) leaf true
+      (certificatePolicies revokedConfig (initialState revokedConfig anchor candidate) leaf true)
+    _) = _
+  simp [checkCertificate, syntactic, issuer, signed, valid, notGood, failure, bind,
+    Except.bind]
+
+/-- No path built from the leaf alone authenticates under `revokedConfig`,
+for any peer and at any time: every such path ends at a target whose
+encoding is the leaf's, and the status source reports that target revoked. -/
+theorem revoked_leaf_unauthenticated (time : DateTime) (peer : TlsCertificate.Peer) :
+    ¬ ∃ result, TlsCertificate.Authenticated revokedConfig ⟨[anchor], []⟩ time peer
+      [leaf.encode] result := by
+  rintro ⟨result, _, path, ⟨_, rest, entries, _, inStore⟩, ⟨_, processed⟩, _, _⟩
+  obtain ⟨same, restNil⟩ := List.cons.inj entries
+  subst restNil
+  obtain ⟨intermediates, target⟩ := path
+  cases intermediates with
+  | cons ca _ =>
+    rcases inStore ca (List.mem_cons_self ..) with absent | absent <;> simp at absent
+  | nil =>
+    cases processed with
+    | target basic _ =>
+      have status := basic.2.2.2.2.1
+      simp only [Parsed.encode] at same
+      simp [revocationOk, revokedConfig, Parsed.encode, ← same] at status
+
 private def withExtensions (parsed : Parsed) (values : List ExtValue) : Parsed :=
   ⟨{ parsed.cert with tbsCertificate := { parsed.tbs with
       extensions := some (values.map fun value => ⟨value.oid, false, value.der.encode⟩) } },
