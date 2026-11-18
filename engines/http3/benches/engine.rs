@@ -1,41 +1,42 @@
-//! What the HTTP/3 engine costs per event: `engine <workload> <iterations>`.
-//! It prints wall time; the instruction count comes from running it under
-//! `perf stat -e instructions:u` at two iteration counts and taking the
-//! difference, which leaves out start-up.
+//! What the HTTP/3 engine costs per event, on divan and bench-support.
 //!
-//! Workloads, each iteration one operation:
-//! - `data`: one chunk of unknown-stream octets on a live stream (the
-//!   per-packet path this engine takes now).
+//! - `data`: chunks of unknown-stream octets on live peer streams (the
+//!   per-packet path this engine takes now), 64 per call, with 1, 8 or 16
+//!   peer rows live beside the three critical rows.
 //! - `stream`: the whole life of one peer unidirectional stream of unknown
-//!   type: open, type, two data chunks, FIN, retirement (six events).
+//!   type: open, type, two data chunks, FIN, retirement (six events), with
+//!   eight other peer rows live.
 //! - `startup`: a new connection through control, encoder and decoder
 //!   stream startup, with every command and notification taken.
 //! - `allocate`: one local unidirectional stream allocated and returned:
 //!   the request, the provider's answer and the abandonment (three
 //!   events), with the request, the notification and the reset taken.
 //!
-//! A lookup scans the live rows once per event, so the `stream` and `data`
-//! costs are measured with the critical rows and eight peer rows live.
+//! The counts include the driver: building each event and taking each
+//! queued item. `main` prints the size of the engine and of each item.
 
 use std::hint::black_box;
-use std::time::Instant;
+use std::mem::size_of;
 
+use divan::Bencher;
+use fictionet_bench_support::Bench;
 use fictionet_engine_http3::{
-    Capacity, Config, Critical, Direction, Event, Http3, Lower, Role, Setup,
+    Capacity, Config, Critical, Direction, Event, Http3, Lower, Role, Row, Setup, Upper,
 };
 
 const ROWS: usize = 128;
 type Engine = Http3<ROWS, 64, 128>;
 
-/// `handle`, as whether the event was taken.
-trait Take {
-    fn take(&mut self, event: Event) -> bool;
-}
-
-impl Take for Engine {
-    fn take(&mut self, event: Event) -> bool {
-        self.handle(event).is_ok()
-    }
+fn main() {
+    println!(
+        "size_of: Http3<{ROWS}, 64, 128> {} bytes, Row {}, Lower {}, Upper {}, Event {}",
+        size_of::<Engine>(),
+        size_of::<Row>(),
+        size_of::<Lower>(),
+        size_of::<Upper>(),
+        size_of::<Event>()
+    );
+    fictionet_bench_support::main();
 }
 
 fn config() -> Config {
@@ -67,6 +68,10 @@ const SETUP: Setup = Setup {
     early_accepted: false,
 };
 
+fn take(engine: &mut Engine, event: Event) -> bool {
+    engine.handle(event).is_ok()
+}
+
 fn take_all(engine: &mut Engine) -> u64 {
     let mut taken = 0;
     while let Some(command) = engine.pop_lower() {
@@ -80,138 +85,165 @@ fn take_all(engine: &mut Engine) -> u64 {
     taken
 }
 
-fn open_critical(engine: &mut Engine, kind: Critical, stream: u64) {
+/// Takes commands up to the open request for `kind` and answers it; gives
+/// how many commands it took.
+fn open_critical(engine: &mut Engine, kind: Critical, stream: u64) -> u64 {
+    let mut taken = 1;
     let request = loop {
         match engine.pop_lower() {
             Some(Lower::RequestOpen(r)) => break r,
             Some(other) => {
                 black_box(other);
+                taken += 1;
             }
             None => panic!("no stream request"),
         }
     };
     assert_eq!(request.ticket, kind.ticket());
-    assert!(engine.take(Event::Opened { request, stream }));
+    assert!(take(engine, Event::Opened { request, stream }));
+    taken
 }
 
 /// A server with its three critical streams open and `peers` peer
-/// unidirectional streams of unknown type alive.
-fn running(peers: u64) -> Engine {
-    let mut engine = Engine::new(config(), SETUP).expect("valid configuration");
-    assert!(engine.take(Event::SendOpportunity));
-    open_critical(&mut engine, Critical::Control, 3);
-    assert!(engine.take(Event::OpenQpack(Critical::Encoder)));
-    open_critical(&mut engine, Critical::Encoder, 7);
-    assert!(engine.take(Event::OpenQpack(Critical::Decoder)));
-    open_critical(&mut engine, Critical::Decoder, 11);
+/// unidirectional streams of unknown type alive. Returns the commands and
+/// notifications it took.
+fn start(engine: &mut Engine, peers: u64) -> u64 {
+    assert!(take(engine, Event::SendOpportunity));
+    let mut taken = open_critical(engine, Critical::Control, 3);
+    assert!(take(engine, Event::OpenQpack(Critical::Encoder)));
+    taken += open_critical(engine, Critical::Encoder, 7);
+    assert!(take(engine, Event::OpenQpack(Critical::Decoder)));
+    taken += open_critical(engine, Critical::Decoder, 11);
     for k in 0..peers {
         let stream = 2 + 4 * k;
-        assert!(engine.take(Event::PeerOpen(stream)));
-        assert!(engine.take(Event::Prefix {
-            stream,
-            kind: 0x21,
-            stop_unknown: false,
-        }));
-    }
-    take_all(&mut engine);
-    engine
-}
-
-fn data(iterations: u64) -> u64 {
-    let mut engine = running(8);
-    let mut accepted = 0;
-    for k in 0..iterations {
-        let stream = 2 + 4 * (k % 8);
-        accepted += engine.take(black_box(Event::UnknownData {
-            stream,
-            length: 1200,
-        })) as u64;
-    }
-    accepted
-}
-
-fn stream(iterations: u64) -> u64 {
-    let mut engine = running(8);
-    let mut accepted = 0;
-    let mut next = 2 + 4 * 8;
-    for _ in 0..iterations {
-        let stream = next;
-        next += 4;
-        for event in [
-            Event::PeerOpen(stream),
+        assert!(take(engine, Event::PeerOpen(stream)));
+        assert!(take(
+            engine,
             Event::Prefix {
                 stream,
                 kind: 0x21,
                 stop_unknown: false,
-            },
-            Event::UnknownData {
+            }
+        ));
+    }
+    taken + take_all(engine)
+}
+
+fn running(peers: u64) -> Engine {
+    let mut engine = Engine::new(config(), SETUP).expect("valid configuration");
+    start(&mut engine, peers);
+    engine
+}
+
+/// 64 data chunks over the live peer streams; gives how many were taken.
+fn chunks(engine: &mut Engine, peers: u64, next: &mut u64) -> u64 {
+    let mut accepted = 0;
+    for _ in 0..64 {
+        let stream = 2 + 4 * (*next % peers);
+        *next += 1;
+        accepted += take(
+            engine,
+            black_box(Event::UnknownData {
                 stream,
                 length: 1200,
-            },
-            Event::UnknownData {
-                stream,
-                length: 300,
-            },
-            Event::Finish(stream),
-            Event::RetireStream(stream),
-        ] {
-            accepted += engine.take(black_box(event)) as u64;
-        }
+            }),
+        ) as u64;
     }
     accepted
 }
 
-fn startup(iterations: u64) -> u64 {
-    let mut taken = 0;
-    for _ in 0..iterations {
-        let mut engine = running(0);
-        taken += take_all(black_box(&mut engine));
-    }
-    taken
+#[divan::bench(args = [1, 8, 16])]
+fn data(bencher: Bencher, peers: u64) {
+    let mut engine = running(peers);
+    let mut next = 0;
+    let mut accepted = 0;
+    let calls = Bench::new(bencher)
+        .case(peers)
+        .items(64)
+        .run(|| accepted += chunks(&mut engine, peers, &mut next));
+    assert_eq!(accepted, 64 * calls, "every chunk was taken");
 }
 
-fn allocate(iterations: u64) -> u64 {
-    let mut engine = running(0);
+/// One peer stream's life; gives how many of its six events were taken.
+fn lifetime(engine: &mut Engine, next: &mut u64) -> u64 {
+    let stream = *next;
+    *next += 4;
     let mut accepted = 0;
-    let mut next = 15;
-    for _ in 0..iterations {
-        let stream = next;
-        next += 4;
-        accepted += engine.take(black_box(Event::Allocate(Direction::Uni))) as u64;
-        let request = match engine.pop_lower() {
-            Some(Lower::RequestOpen(request)) => request,
-            _ => panic!("no stream request"),
-        };
-        accepted += engine.take(black_box(Event::Opened { request, stream })) as u64;
-        black_box(engine.pop_upper());
-        accepted += engine.take(black_box(Event::AbandonAllocation {
+    for event in [
+        Event::PeerOpen(stream),
+        Event::Prefix {
+            stream,
+            kind: 0x21,
+            stop_unknown: false,
+        },
+        Event::UnknownData {
+            stream,
+            length: 1200,
+        },
+        Event::UnknownData {
+            stream,
+            length: 300,
+        },
+        Event::Finish(stream),
+        Event::RetireStream(stream),
+    ] {
+        accepted += take(engine, black_box(event)) as u64;
+    }
+    accepted
+}
+
+#[divan::bench]
+fn stream(bencher: Bencher) {
+    let mut engine = running(8);
+    let mut next = 2 + 4 * 8;
+    let mut accepted = 0;
+    let calls = Bench::new(bencher)
+        .items(6)
+        .run(|| accepted += lifetime(&mut engine, &mut next));
+    assert_eq!(accepted, 6 * calls, "every event was taken");
+}
+
+#[divan::bench]
+fn startup(bencher: Bencher) {
+    let mut taken = 0;
+    let calls = Bench::new(bencher).run(|| {
+        let mut engine = Engine::new(config(), SETUP).expect("valid configuration");
+        taken += start(black_box(&mut engine), 0);
+    });
+    // Three open requests, three stream types and SETTINGS.
+    assert_eq!(taken, 7 * calls, "every startup item was taken");
+}
+
+/// One allocation, its answer and its abandonment; gives how many of the
+/// three events were taken.
+fn allocation(engine: &mut Engine, next: &mut u64) -> u64 {
+    let stream = *next;
+    *next += 4;
+    let mut accepted = take(engine, black_box(Event::Allocate(Direction::Uni))) as u64;
+    let request = match engine.pop_lower() {
+        Some(Lower::RequestOpen(request)) => request,
+        _ => panic!("no stream request"),
+    };
+    accepted += take(engine, black_box(Event::Opened { request, stream })) as u64;
+    black_box(engine.pop_upper());
+    accepted += take(
+        engine,
+        black_box(Event::AbandonAllocation {
             direction: Direction::Uni,
             stream,
-        })) as u64;
-        black_box(engine.pop_lower());
-    }
+        }),
+    ) as u64;
+    black_box(engine.pop_lower());
     accepted
 }
 
-fn main() {
-    let mut args = std::env::args().skip(1);
-    let workload = args.next().unwrap_or_else(|| "data".into());
-    let iterations: u64 = args
-        .next()
-        .map(|n| n.parse().expect("iteration count"))
-        .unwrap_or(1_000_000);
-    let start = Instant::now();
-    let result = match workload.as_str() {
-        "data" => data(iterations),
-        "stream" => stream(iterations),
-        "startup" => startup(iterations),
-        "allocate" => allocate(iterations),
-        other => panic!("unknown workload {other}"),
-    };
-    let elapsed = start.elapsed();
-    println!(
-        "{workload} {iterations}: {:?} ({:.1} ns per iteration), result {result}",
-        elapsed,
-        elapsed.as_nanos() as f64 / iterations as f64
-    );
+#[divan::bench]
+fn allocate(bencher: Bencher) {
+    let mut engine = running(0);
+    let mut next = 15;
+    let mut accepted = 0;
+    let calls = Bench::new(bencher)
+        .items(3)
+        .run(|| accepted += allocation(&mut engine, &mut next));
+    assert_eq!(accepted, 3 * calls, "every event was taken");
 }
