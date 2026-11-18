@@ -367,8 +367,35 @@ def view (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ssh B W A N M) : S
   output := (ringList s.output).map (output m)
   notices := (ringList s.notices).map (notice m c)
 
+/-- The queues' storage, fixed when the engine is built: for each, the
+spec's bound in every reachable state (`SshSpec.Memory`). A push into one
+of these queues succeeds exactly when the spec state keeps that bound. -/
+structure Caps (s : engine.Ssh B W A N M) : Prop where
+  output : s.output.slots.val.length = s.settings.output_limit.val + 2
+  notices : s.notices.slots.val.length = s.settings.notice_limit.val + 2
+  transportReady : s.transport_ready.slots.val.length = s.settings.transport_limit.val + 3
+  ready : s.ready.slots.val.length = s.settings.ready_limit.val
+  inbox : s.inbox.slots.val.length = s.settings.inbox_limit.val
+  globalIn : s.global_in.slots.val.length = s.settings.global_limit.val
+  globalOut : s.global_out.slots.val.length = s.settings.global_limit.val
+
+/-- A step that keeps the settings and every queue's storage size keeps
+`Caps`. -/
+theorem Caps.keep {s s' : engine.Ssh B W A N M} (c : Caps s) (settings : s'.settings = s.settings)
+    (output : s'.output.slots.val.length = s.output.slots.val.length)
+    (notices : s'.notices.slots.val.length = s.notices.slots.val.length)
+    (transportReady : s'.transport_ready.slots.val.length = s.transport_ready.slots.val.length)
+    (ready : s'.ready.slots.val.length = s.ready.slots.val.length)
+    (inbox : s'.inbox.slots.val.length = s.inbox.slots.val.length)
+    (globalIn : s'.global_in.slots.val.length = s.global_in.slots.val.length)
+    (globalOut : s'.global_out.slots.val.length = s.global_out.slots.val.length) : Caps s' :=
+  ⟨by rw [output, settings, c.output], by rw [notices, settings, c.notices],
+    by rw [transportReady, settings, c.transportReady], by rw [ready, settings, c.ready],
+    by rw [inbox, settings, c.inbox], by rw [globalIn, settings, c.globalIn],
+    by rw [globalOut, settings, c.globalOut]⟩
+
 /-- Every ring and ordered list of the state, the channels' own included,
-holds the list it is read as. -/
+holds the list it is read as, in storage of its setup size. -/
 structure Wf (s : engine.Ssh B W A N M) : Prop where
   output : RingWf s.output
   ready : RingWf s.ready
@@ -382,7 +409,10 @@ structure Wf (s : engine.Ssh B W A N M) : Prop where
   localForwards : OrdWf s.local_forwards
   remoteForwards : OrdWf s.remote_forwards
   channelRings : ∀ ch ∈ orderedList s.channels,
-    RingWf ch.buffered ∧ RingWf ch.requests_in ∧ RingWf ch.requests_out
+    RingWf ch.buffered ∧ RingWf ch.requests_in ∧ RingWf ch.requests_out ∧
+      ch.buffered.slots.val.length = s.settings.buffer_limit.val ∧
+      ch.requests_in.slots.val.length = s.settings.request_limit.val
+  caps : Caps s
 
 /-- The engine's numeric settings are the configuration's numbers. -/
 structure Agrees (st : engine.Settings) (c : SshSpec.Config) : Prop where

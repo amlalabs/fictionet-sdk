@@ -122,10 +122,10 @@ def engine.Ssh.answer_dh
       match self.exchange with
       | none => ok none
       | some x => ok (some { x with material := (some reply.material) })
-    let r1 ←
+    let (_, r1) ←
       ring.Ring.push self.transport_ready (types.Msg.KexdhReply reply.host_key
         reply.f reply.signature)
-    let r2 ← ring.Ring.push r1 types.Msg.Newkeys
+    let (_, r2) ← ring.Ring.push r1 types.Msg.Newkeys
     ok
       {
         self

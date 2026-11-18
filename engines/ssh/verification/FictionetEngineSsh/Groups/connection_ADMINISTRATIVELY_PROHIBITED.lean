@@ -103,7 +103,7 @@ def connection.Ssh.receive_open
               let ct ←
                 types.ChanType.Insts.CoreCloneClone.clone
                   worldBytesInst.corecloneCloneInst kind
-              let r ←
+              let (_, r) ←
                 ring.Ring.push self1.notices (types.Notice.OpenRequested id ct)
               let o1 ←
                 ring.Ordered.push self1.openings
@@ -333,7 +333,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -359,7 +359,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -385,7 +385,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -411,7 +411,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -440,7 +440,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -466,7 +466,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -492,7 +492,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -518,7 +518,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -544,7 +544,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -571,27 +571,27 @@ def auth.Ssh.process_message
       engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
         self engine.PROTOCOL_ERROR
   | types.Msg.UserauthFailure _ _ =>
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.transport_ready (types.Msg.Unimplemented p.sequence)
     ok { self with transport_ready := r }
   | types.Msg.UserauthFailureMethods _ _ =>
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.transport_ready (types.Msg.Unimplemented p.sequence)
     ok { self with transport_ready := r }
   | types.Msg.UserauthSuccess =>
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.transport_ready (types.Msg.Unimplemented p.sequence)
     ok { self with transport_ready := r }
   | types.Msg.UserauthBanner _ _ =>
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.transport_ready (types.Msg.Unimplemented p.sequence)
     ok { self with transport_ready := r }
   | types.Msg.UserauthPkOk _ _ =>
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.transport_ready (types.Msg.Unimplemented p.sequence)
     ok { self with transport_ready := r }
   | types.Msg.UserauthPasswdChangereq _ _ =>
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.transport_ready (types.Msg.Unimplemented p.sequence)
     ok { self with transport_ready := r }
   | types.Msg.GlobalRequest _ _ =>
@@ -610,7 +610,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -636,7 +636,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -662,7 +662,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -688,7 +688,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -714,7 +714,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -740,7 +740,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -766,7 +766,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -792,7 +792,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -818,7 +818,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -844,7 +844,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -870,7 +870,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -896,7 +896,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -922,7 +922,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -948,7 +948,7 @@ def auth.Ssh.process_message
           let service ←
             engine.Ssh.active_service worldBytesInst worldWorldInst
               worldAccountsInst self
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.notices (types.Notice.ServiceMessage service
               p.payload)
           ok { self with notices := r }
@@ -966,7 +966,7 @@ def auth.Ssh.process_message
           worldAccountsInst self
       if b
       then
-        let r ←
+        let (_, r) ←
           ring.Ring.push self.transport_ready (types.Msg.Unimplemented
             p.sequence)
         ok { self with transport_ready := r }
@@ -974,12 +974,12 @@ def auth.Ssh.process_message
         let service ←
           engine.Ssh.active_service worldBytesInst worldWorldInst
             worldAccountsInst self
-        let r ←
+        let (_, r) ←
           ring.Ring.push self.notices (types.Notice.ServiceMessage service
             p.payload)
         ok { self with notices := r }
     else
-      let r ←
+      let (_, r) ←
         ring.Ring.push self.transport_ready (types.Msg.Unimplemented
           p.sequence)
       ok { self with transport_ready := r }

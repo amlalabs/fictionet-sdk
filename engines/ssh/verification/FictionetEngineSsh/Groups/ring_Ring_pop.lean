@@ -91,8 +91,9 @@ def engine.Ssh.stop
   let r ← ring.Ring.clear self.inbox
   let r1 ← ring.Ring.clear self.ready
   let r2 ← ring.Ring.clear self.transport_ready
-  let r3 ← ring.Ring.push self.output types.TransportOutput.Close
-  let r4 ← ring.Ring.push self.notices (types.Notice.Disconnected reason)
+  let (_, r3) ← ring.Ring.push self.output types.TransportOutput.Close
+  let (_, r4) ←
+    ring.Ring.push self.notices (types.Notice.Disconnected reason)
   ok
     {
       self

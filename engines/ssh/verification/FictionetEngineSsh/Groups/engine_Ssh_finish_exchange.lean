@@ -110,14 +110,14 @@ def engine.Ssh.receive_message
   | types.Msg.Debug always text _ =>
     if always
     then
-      let r ← ring.Ring.push self.notices (types.Notice.Display text)
+      let (_, r) ← ring.Ring.push self.notices (types.Notice.Display text)
       ok { self with notices := r }
     else ok self
   | types.Msg.ServiceRequest _ =>
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -126,7 +126,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -144,7 +144,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -153,7 +153,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -162,7 +162,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -171,7 +171,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -180,7 +180,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({
            message := types.Msg.UserauthSuccess,
@@ -193,7 +193,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -202,7 +202,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -211,7 +211,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -220,7 +220,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -229,7 +229,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -238,7 +238,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({
            message := types.Msg.RequestFailure,
@@ -251,7 +251,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -260,7 +260,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -269,7 +269,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -278,7 +278,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -287,7 +287,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -296,7 +296,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -305,7 +305,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -314,7 +314,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -323,7 +323,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -332,7 +332,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -341,7 +341,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)
@@ -350,7 +350,7 @@ def engine.Ssh.receive_message
     let service_allowed ←
       engine.Ssh.may_receive_service worldBytesInst worldWorldInst
         worldAccountsInst self
-    let r ←
+    let (_, r) ←
       ring.Ring.push self.inbox
         ({ message, payload, sequence, service_allowed } : engine.Inbound B
         Clause1_Num)

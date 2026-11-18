@@ -40,7 +40,7 @@ def step.Ssh.on_transport_lost
   let r ← ring.Ring.clear self.output
   if self.closed
   then
-    let r1 ← ring.Ring.push r types.TransportOutput.Close
+    let (_, r1) ← ring.Ring.push r types.TransportOutput.Close
     ok (step.Observation.None, { self with unaccounted := none, output := r1 })
   else
     let self1 ←

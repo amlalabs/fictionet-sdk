@@ -55,15 +55,14 @@ theorem invalidIdentification_refines (bi : world.Bytes B) (wi : world.World W B
     StepRefines bi wi ai m c .InvalidIdentification .invalidIdentification s a := by
   have hv := r.view
   subst hv
-  have fits := r.fits
   by_cases hc : s.closed
   · refine not_taken (by simp [step.Ssh.step, step.Ssh.on_invalid_identification, hc]) ?_
     rintro ⟨t, st⟩
     cases st
     simp_all [view]
   obtain ⟨s', hd, wf', k, v⟩ := disconnect_spec bi wi ai m c s r.wf laws
-    (by have := fits.output; simp [view] at this; omega)
-    (by have := fits.notices; simp [view] at this; omega) engine.VERSION_NOT_SUPPORTED
+    (by have := (r.room (by simpa using hc)).output; omega)
+    (r.room (by simpa using hc)).notices engine.VERSION_NOT_SUPPORTED
   refine taken (s' := s') (obs := .None) r
     (by simp [step.Ssh.step, step.Ssh.on_invalid_identification, hc, hd]) wf' k.settings k.world ?_
   rw [v, show u32 engine.VERSION_NOT_SUPPORTED = 8 by simp only [engine.VERSION_NOT_SUPPORTED]; rfl]
@@ -77,7 +76,6 @@ theorem transportError_refines (bi : world.Bytes B) (wi : world.World W B N M)
     StepRefines bi wi ai m c (.TransportError reason) (.transportError (u32 reason)) s a := by
   have hv := r.view
   subst hv
-  have fits := r.fits
   have sendable := reason_sendable_spec reason
   by_cases hc : s.closed
   · refine not_taken (by simp [step.Ssh.step, step.Ssh.on_transport_error, hc]) ?_
@@ -91,8 +89,8 @@ theorem transportError_refines (bi : world.Bytes B) (wi : world.World W B N M)
     cases st
     simp_all [view]
   obtain ⟨s', hd, wf', k, v⟩ := disconnect_spec bi wi ai m c s r.wf laws
-    (by have := fits.output; simp [view] at this; omega)
-    (by have := fits.notices; simp [view] at this; omega) reason
+    (by have := (r.room (by simpa using hc)).output; omega)
+    (r.room (by simpa using hc)).notices reason
   have valid' := reason_valid (m := m) (c := c) bad
   refine taken (s' := s') (obs := .None) r ?_ wf' k.settings k.world ?_
   · by_cases hi : s.identification_sent
@@ -112,7 +110,6 @@ theorem disconnect_refines (bi : world.Bytes B) (wi : world.World W B N M)
     StepRefines bi wi ai m c (.Disconnect reason) (.disconnect (u32 reason)) s a := by
   have hv := r.view
   subst hv
-  have fits := r.fits
   have sendable := reason_sendable_spec reason
   by_cases hc : s.closed
   · refine refused valid r (by simp [step.Ssh.step, step.Ssh.on_disconnect, hc]) rfl ?_
@@ -126,8 +123,8 @@ theorem disconnect_refines (bi : world.Bytes B) (wi : world.World W B N M)
     cases st
     simp_all [view]
   obtain ⟨s', hd, wf', k, v⟩ := disconnect_spec bi wi ai m c s r.wf laws
-    (by have := fits.output; simp [view] at this; omega)
-    (by have := fits.notices; simp [view] at this; omega) reason
+    (by have := (r.room (by simpa using hc)).output; omega)
+    (r.room (by simpa using hc)).notices reason
   have valid' := reason_valid (m := m) (c := c) bad
   refine taken (s' := s') (obs := .None) r ?_ wf' k.settings k.world ?_
   · by_cases hi : s.identification_sent
@@ -148,14 +145,15 @@ theorem transportLost_refines (bi : world.Bytes B) (wi : world.World W B N M)
   have hv := r.view
   subst hv
   have wf := r.wf
-  have fits := r.fits
-  obtain ⟨r0, hclear, held0⟩ := clear_spec s.output _ wf.output
+  obtain ⟨r0, hclear, held0, len0⟩ := clear_spec s.output _ wf.output
+  have cap0 : 0 < r0.slots.val.length := by have := wf.caps.output; omega
   by_cases hc : s.closed
-  · obtain ⟨r1, hpush, held1⟩ := push_spec r0 [] held0 types.TransportOutput.Close
-      (by simp; scalar_tac)
+  · obtain ⟨r1, hpush, held1, len1⟩ := push_spec r0 [] held0 types.TransportOutput.Close
+      (by simpa using cap0)
     refine taken (s' := { s with unaccounted := none, output := r1 }) (obs := .None) r
       (by simp [step.Ssh.step, step.Ssh.on_transport_lost, hclear, hc, hpush])
-      { wf with output := ringWf_of_holds held1 } rfl rfl ?_
+      { wf with output := ringWf_of_holds held1,
+                caps := wf.caps.keep rfl (len1.trans len0) rfl rfl rfl rfl rfl rfl } rfl rfl ?_
     have after : view m c { s with unaccounted := none, output := r1 } =
         { view m c s with output := [.close], unaccounted := none } := by
       simp [view, ringList_of_holds held1, output]
@@ -163,10 +161,11 @@ theorem transportLost_refines (bi : world.Bytes B) (wi : world.World W B N M)
     simpa [observation, SshSpec.observe] using SshSpec.Transition.step _ .transportLost _ valid
       (SshSpec.EngineStep.transportLostClosed _ (by simpa [view] using hc))
   · let s1 := { s with unaccounted := none, output := r0 }
-    have wf1 : Wf s1 := { wf with output := ringWf_of_holds held0 }
+    have wf1 : Wf s1 := { wf with output := ringWf_of_holds held0,
+                                  caps := wf.caps.keep rfl len0 rfl rfl rfl rfl rfl rfl }
     obtain ⟨s', hstop, wf', k, v⟩ := stop_spec bi wi ai m c s1 wf1
-      (by simp [s1, ringList_of_holds held0]; scalar_tac)
-      (by have := fits.notices; simp [view] at this; simp [s1]; omega) engine.CONNECTION_LOST
+      (by simpa [s1, ringList_of_holds held0] using cap0)
+      (r.room (by simpa using hc)).notices engine.CONNECTION_LOST
     refine taken (s' := s') (obs := .None) r
       (by simp [step.Ssh.step, step.Ssh.on_transport_lost, hclear, hc, s1] at hstop ⊢; simp [hstop])
       wf' k.settings k.world ?_

@@ -35,7 +35,7 @@ def connection.Ssh.open_failure
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
   let t ← worldBytesInst.empty
-  let r ←
+  let (_, r) ←
     ring.Ring.push self.ready (types.Msg.ChannelOpenFailure peer reason t t)
   ok { self with ready := r }
 

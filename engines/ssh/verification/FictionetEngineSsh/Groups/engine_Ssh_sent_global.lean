@@ -49,7 +49,7 @@ def engine.Ssh.sent_global
     if want_reply
     then
       do
-      let r ←
+      let (_, r) ←
         ring.Ring.push self.global_out ({ want_reply, request } :
           engine.PendingGlobal B)
       ok { self with global_out := r }

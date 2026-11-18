@@ -29,8 +29,6 @@ theorem tick_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (laws : Laws bi wi m c s.world) (draw : DrawFits a)
     (elapsed : Std.U64) (time : TickFits a elapsed.val) :
     StepRefines bi wi ai m c (.Tick elapsed) (.tick elapsed.val) s a := by
-  have fits := r.fits
-  have kf := r.kexFits draw
   have hv := r.view
   subst hv
   have wf := r.wf
@@ -44,12 +42,10 @@ theorem tick_refines (bi : world.Bytes B) (wi : world.World W B N M)
   let s1 := { s with now := i }
   have v1 : view m c s1 = { view m c s with now := (view m c s).now + elapsed.val } := by
     simp [s1, view, hiv]
-  have wf1 : Wf s1 := { wf with }
+  have wf1 : Wf s1 := { wf with caps := wf.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl }
   have an := active_is_none_spec bi wi ai m c s1 laws
   have due := rekey_due_spec bi wi ai m c s1
-  have kf1 : KexFits (view m c s1) :=
-    ⟨by have := kf.transport; simpa [s1, view] using this,
-     by have := kf.draw; simpa [s1, view] using this⟩
+  have draw1 : DrawFits (view m c s1) := by simpa [DrawFits, s1, view] using draw
   have teq : SshSpec.tick c (view m c s) elapsed.val =
       (if (SshSpec.activeService (view m c s1)).isNone &&
           decide (c.authTimeout ≤ (view m c s1).now) then
@@ -81,7 +77,8 @@ theorem tick_refines (bi : world.Bytes B) (wi : world.World W B N M)
         SshSpec.beginExchange c (view m c s1) else view m c s1) := by
     rw [due]
     by_cases hd : SshSpec.rekeyDue (view m c s1) = true ∧ s.exchange = none
-    · obtain ⟨s', hb, w', k, v⟩ := begin_exchange_spec bi wi ai m c s1 wf1 laws kf1
+    · obtain ⟨s', hb, w', k, v⟩ := begin_exchange_spec bi wi ai m c s1 wf1 laws draw1
+        (by have := r.kexRoom (by simp [view]; exact hd.2); simpa [s1] using this)
       refine ⟨s', by simp [hd.1, hd.2, core.option.Option.is_none, hb], w',
         ⟨k.settings, k.world⟩, ?_⟩
       rw [v, ite_eq_left (by simp only [hd.1, Bool.true_and]; simp [s1, view, hd.2])]
@@ -103,8 +100,8 @@ theorem tick_refines (bi : world.Bytes B) (wi : world.World W B N M)
   by_cases ha : (SshSpec.activeService (view m c s1)).isNone = true
   · by_cases ht : c.authTimeout ≤ i.val
     · obtain ⟨s', hd, w', k, v⟩ := disconnect_spec bi wi ai m c s1 wf1 laws
-        (by have := fits.output; simp [view] at this; simp [s1]; omega)
-        (by have := fits.notices; simp [view] at this; simp [s1]; omega)
+        (by have := (r.room (by simpa using hc)).output; simp [s1]; omega)
+        (by have := (r.room (by simpa using hc)).notices; simpa [s1] using this)
         engine.NO_MORE_AUTH_METHODS
       apply finish s' ?_ w' ⟨k.settings, k.world⟩
       · rw [v, teq, no_more_auth_methods]; simp [ha, hnow, ht]

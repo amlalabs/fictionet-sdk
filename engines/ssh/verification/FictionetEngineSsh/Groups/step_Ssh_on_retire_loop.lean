@@ -162,7 +162,8 @@ def step.Ssh.on_retire
                   self.service self.auth self.openings self.local_forwards
                   self.remote_forwards self.global_in self.global_out
                   self.settings self.world self.accounts
-              let r ← ring.Ring.push self.notices (types.Notice.Closed id)
+              let (_, r) ←
+                ring.Ring.push self.notices (types.Notice.Closed id)
               ok (some step.Observation.None,
                 { self with notices := r, channels := o2 })
             else ok (none, self)

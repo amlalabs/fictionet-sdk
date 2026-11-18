@@ -100,7 +100,7 @@ def step.Ssh.on_send_data
                 let i ← lift (UScalar.cast .U32 length)
                 let i1 ← ch.send_window - i
                 ok (get_mut_back (some { ch with send_window := i1 }))
-            let r ← ring.Ring.push self.ready m
+            let (_, r) ← ring.Ring.push self.ready m
             ok (step.Observation.None,
               { self with ready := r, channels := o3 })
           else ok (step.Observation.Refused, self)

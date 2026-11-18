@@ -141,7 +141,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     pub(crate) fn auth_reply(&mut self, m: Msg<B, W::Num>, continuation: bool) {
         self.auth.busy = true;
         self.auth.continuation = continuation;
-        self.ready.push(m);
+        let _ = self.ready.push(m);
     }
 
     /// RFC 4252 sections 5.1, 7-9 (`SshSpec.authResult`). `method` is the
@@ -382,11 +382,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         } else if self.world.transport_service_permitted(&label) {
             let userauth = names::is_userauth(label.as_ref());
             self.service = Some(label.clone());
-            self.ready.push(Msg::ServiceAccept {
+            let _ = self.ready.push(Msg::ServiceAccept {
                 label: label.clone(),
             });
             if !userauth {
-                self.notices.push(Notice::ServiceStarted { service: label });
+                let _ = self.notices.push(Notice::ServiceStarted { service: label });
             }
         } else {
             self.disconnect(SERVICE_NOT_AVAILABLE);
@@ -429,10 +429,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::Unrecognized { .. } => {
                 if number >= 80 && !self.connection_active() {
                     let service = self.active_service();
-                    self.notices
+                    let _ = self
+                        .notices
                         .push(Notice::ServiceMessage { service, payload });
                 } else {
-                    self.transport_ready.push(Msg::Unimplemented { sequence });
+                    let _ = self.transport_ready.push(Msg::Unimplemented { sequence });
                 }
             }
             Msg::ServiceRequest { label } => self.service_request(label, service_allowed),
@@ -449,7 +450,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             | Msg::UserauthBanner { .. }
             | Msg::UserauthPkOk { .. }
             | Msg::UserauthPasswdChangereq { .. } => {
-                self.transport_ready.push(Msg::Unimplemented { sequence });
+                let _ = self.transport_ready.push(Msg::Unimplemented { sequence });
             }
             message => {
                 if !service_allowed {
@@ -458,7 +459,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                     self.connection_message(message);
                 } else if number >= 80 {
                     let service = self.active_service();
-                    self.notices
+                    let _ = self
+                        .notices
                         .push(Notice::ServiceMessage { service, payload });
                 } else {
                     self.disconnect(PROTOCOL_ERROR);

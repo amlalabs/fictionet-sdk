@@ -156,7 +156,7 @@ def step.Ssh.on_program_exit
                       | some ch1 =>
                         ok (get_mut_back (some
                           { ch1 with exit_reported := true }))
-                    let r ←
+                    let (_, r) ←
                       ring.Ring.push self.ready (types.Msg.ChannelRequest
                         ch.peer false exit)
                     ok (step.Observation.None,

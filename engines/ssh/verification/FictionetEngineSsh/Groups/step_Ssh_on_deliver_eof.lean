@@ -66,7 +66,7 @@ def step.Ssh.on_deliver_eof
             let b1 ← ring.Ring.is_empty ch.buffered
             if b1
             then
-              let r ← ring.Ring.push self.notices (types.Notice.Eof id)
+              let (_, r) ← ring.Ring.push self.notices (types.Notice.Eof id)
               let o2 := get_mut_back (some { ch with eof_delivered := true })
               ok (some step.Observation.None,
                 { self with notices := r, channels := o2 })

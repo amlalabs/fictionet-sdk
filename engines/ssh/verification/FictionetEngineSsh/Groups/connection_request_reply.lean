@@ -61,7 +61,7 @@ def connection.Ssh.queue_channel_request
       if reply
       then
         let m ← connection.request_reply B Clause1_Num ch.peer false
-        let r ← ring.Ring.push self.ready m
+        let (_, r) ← ring.Ring.push self.ready m
         let o1 := get_mut_back o
         ok { self with ready := r, channels := o1 }
       else let o1 := get_mut_back o
@@ -81,17 +81,19 @@ def connection.Ssh.queue_channel_request
               then
                 do
                 let m ← connection.request_reply B Clause1_Num ch.peer false
-                ring.Ring.push self.ready m
+                let (_, r4) ← ring.Ring.push self.ready m
+                ok r4
               else ok self.ready
             ok (r3, r2)
         else ok (self.ready, ch.requests_in)
       let shown ←
         types.ChanReq.Insts.CoreCloneClone.clone
           worldBytesInst.corecloneCloneInst request
-      let r2 ←
+      let (_, r2) ←
         ring.Ring.push r1 ({ want_reply := reply, request } :
           engine.PendingRequest B)
-      let r3 ← ring.Ring.push self.notices (types.Notice.Request ch.id shown)
+      let (_, r3) ←
+        ring.Ring.push self.notices (types.Notice.Request ch.id shown)
       let o1 := get_mut_back (some { ch with requests_in := r2 })
       ok { self with ready := r, notices := r3, channels := o1 }
 

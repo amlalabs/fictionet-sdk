@@ -79,7 +79,7 @@ def step.Ssh.on_identify
       if b
       then
         let v ← worldWorldInst.identification self.world
-        let r ←
+        let (_, r) ←
           ring.Ring.push self.output (types.TransportOutput.Identification v)
         ok (some step.Observation.None,
           { self with identification_sent := true, output := r })

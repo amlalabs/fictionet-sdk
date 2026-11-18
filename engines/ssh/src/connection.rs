@@ -264,7 +264,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 None => self.open_failure(peer, RESOURCE_SHORTAGE),
                 Some(id) => {
                     self.spend_x11(&kind, true);
-                    self.notices.push(Notice::OpenRequested {
+                    let _ = self.notices.push(Notice::OpenRequested {
                         id,
                         kind: kind.clone(),
                     });
@@ -282,7 +282,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     fn open_failure(&mut self, peer: u32, reason: u32) {
-        self.ready.push(Msg::ChannelOpenFailure {
+        let _ = self.ready.push(Msg::ChannelOpenFailure {
             recipient: peer,
             reason,
             description: B::empty(),
@@ -382,7 +382,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 modes,
                 ..
             } => {
-                self.notices.push(Notice::Terminal {
+                let _ = self.notices.push(Notice::Terminal {
                     id,
                     width: dimension(*cols, *width),
                     height: dimension(*rows, *height),
@@ -395,7 +395,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 width,
                 height,
             } => {
-                self.notices.push(Notice::Terminal {
+                let _ = self.notices.push(Notice::Terminal {
                     id,
                     width: dimension(*cols, *width),
                     height: dimension(*rows, *height),
@@ -427,7 +427,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             } else {
                 data
             };
-            ch.buffered.push(Segment { code, bytes });
+            let _ = ch.buffered.push(Segment { code, bytes });
         }
     }
 
@@ -450,14 +450,14 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             match pending {
                 Some(q) => {
                     if q.want_reply {
-                        self.ready.push(request_reply(peer, false));
+                        let _ = self.ready.push(request_reply(peer, false));
                     }
                 }
                 None => more = false,
             }
         }
         if !was_closing {
-            self.ready.push(Msg::ChannelClose { recipient: peer });
+            let _ = self.ready.push(Msg::ChannelClose { recipient: peer });
         }
     }
 
@@ -474,7 +474,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         while left > 0 {
             if let Some(m) = self.ready.pop() {
                 if !owed_to(&m, peer) {
-                    self.ready.push(m);
+                    let _ = self.ready.push(m);
                 }
             }
             left -= 1;
@@ -621,7 +621,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             GlobalReq::Other { .. } => None,
         };
         let parsed = self.world.parse_bound_port(&data);
-        self.notices.push(Notice::GlobalResult {
+        let _ = self.notices.push(Notice::GlobalResult {
             request,
             accepted: success,
             data,
@@ -674,7 +674,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.drop_openings(id);
         let ch = self.new_channel(o, peer, window, max_packet);
         self.channels.push(ch);
-        self.notices.push(Notice::Opened { id });
+        let _ = self.notices.push(Notice::Opened { id });
     }
 
     /// The place of our sent, unanswered open numbered `local`.
@@ -703,7 +703,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     fn receive_open_failure(&mut self, id: u32, reason: u32) {
         if self.sent_local_open(id).is_some() {
             self.drop_openings(id);
-            self.notices.push(Notice::OpenFailed { id, reason });
+            let _ = self.notices.push(Notice::OpenFailed { id, reason });
         } else {
             self.disconnect(PROTOCOL_ERROR);
         }
@@ -733,7 +733,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let Some((id, request)) = taken else {
             return;
         };
-        self.notices.push(Notice::RequestResult {
+        let _ = self.notices.push(Notice::RequestResult {
             id,
             request: request.clone(),
             accepted,
@@ -765,23 +765,23 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let id = ch.id;
         if limit == 0 {
             if reply {
-                self.ready.push(request_reply(peer, false));
+                let _ = self.ready.push(request_reply(peer, false));
             }
             return;
         }
         if ch.requests_in.len() >= limit {
             if let Some(oldest) = ch.requests_in.pop() {
                 if oldest.want_reply {
-                    self.ready.push(request_reply(peer, false));
+                    let _ = self.ready.push(request_reply(peer, false));
                 }
             }
         }
         let shown = request.clone();
-        ch.requests_in.push(PendingRequest {
+        let _ = ch.requests_in.push(PendingRequest {
             want_reply: reply,
             request,
         });
-        self.notices.push(Notice::Request { id, request: shown });
+        let _ = self.notices.push(Notice::Request { id, request: shown });
     }
 
     /// RFC 4254 sections 5-8 (`SshSpec.receiveChannel`).
@@ -852,7 +852,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             _ => false,
         };
         let skip = signal && !self.world.signals_supported();
-        self.notices.push(Notice::Request {
+        let _ = self.notices.push(Notice::Request {
             id,
             request: request.clone(),
         });
@@ -867,23 +867,23 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let limit = self.settings.global_limit;
         if limit == 0 {
             if reply {
-                self.ready.push(Msg::RequestFailure);
+                let _ = self.ready.push(Msg::RequestFailure);
             }
             return;
         }
         if self.global_in.len() >= limit {
             if let Some(oldest) = self.global_in.pop() {
                 if oldest.want_reply {
-                    self.ready.push(Msg::RequestFailure);
+                    let _ = self.ready.push(Msg::RequestFailure);
                 }
             }
         }
         let shown = request.clone();
-        self.global_in.push(PendingGlobal {
+        let _ = self.global_in.push(PendingGlobal {
             want_reply: reply,
             request,
         });
-        self.notices.push(Notice::Global(shown));
+        let _ = self.notices.push(Notice::Global(shown));
     }
 
     /// RFC 4254 sections 4-7 (`SshSpec.connectionMessage`).

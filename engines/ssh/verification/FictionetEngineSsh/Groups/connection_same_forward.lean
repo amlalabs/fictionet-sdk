@@ -203,7 +203,7 @@ def connection.Ssh.receive_global_reply
         ok (q.request, some (t, port, false))
       | types.GlobalReq.Other _ _ => ok (q.request, none)
     let parsed ← worldWorldInst.parse_bound_port self.world data
-    let r1 ←
+    let (_, r1) ←
       ring.Ring.push self.notices (types.Notice.GlobalResult request success
         data)
     match target with

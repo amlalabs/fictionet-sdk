@@ -184,7 +184,7 @@ def step.Ssh.on_open_local
                          kind := ct,
                          sent := false
                        } : engine.Opening B)
-                  let r ←
+                  let (_, r) ←
                     ring.Ring.push self1.ready (types.Msg.ChannelOpen id
                       self.settings.receive_window
                       self.settings.receive_max_packet kind)

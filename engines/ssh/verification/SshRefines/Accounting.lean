@@ -60,7 +60,6 @@ theorem transmitted_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (laws : Laws bi wi m c s.world) (draw : DrawFits a) (epoch bytes : Std.U64)
     (report : ReportFits a bytes.val) :
     StepRefines bi wi ai m c (.Transmitted epoch bytes) (.transmitted epoch.val bytes.val) s a := by
-  have fits := r.kexFits draw
   have hv := r.view
   subst hv
   have wf := r.wf
@@ -101,7 +100,7 @@ theorem transmitted_refines (bi : world.Bytes B) (wi : world.World W B N M)
     by_cases he : epoch.val = s.send_epoch.val
     · simp [s1, view, he, hiv]
     · simp [s1, view, he, hiv]
-  have wf1 : Wf s1 := { wf with }
+  have wf1 : Wf s1 := { wf with caps := wf.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl }
   have due := rekey_due_spec bi wi ai m c s1
   have step_eq : ∀ s', engine.Ssh.impl.transmitted bi wi ai s epoch bytes = ok s' →
       step.Ssh.step bi wi ai s (.Transmitted epoch bytes) = ok (some .None, s') := by
@@ -123,10 +122,9 @@ theorem transmitted_refines (bi : world.Bytes B) (wi : world.World W B N M)
         SshSpec.beginExchange c (view m c s1) else view m c s1) := by
     rw [v1]; rfl
   by_cases hd : SshSpec.rekeyDue (view m c s1) = true ∧ s.exchange = none
-  · have kf : KexFits (view m c s1) :=
-      ⟨by have := fits.transport; simpa [s1, view] using this,
-       by have := fits.draw; simpa [s1, view] using this⟩
-    obtain ⟨s', hb, w', k, v⟩ := begin_exchange_spec bi wi ai m c s1 wf1 laws kf
+  · have draw1 : DrawFits (view m c s1) := by simpa [DrawFits, s1, view] using draw
+    obtain ⟨s', hb, w', k, v⟩ := begin_exchange_spec bi wi ai m c s1 wf1 laws draw1
+      (by have := r.kexRoom (by simp [view]; exact hd.2); simpa [s1] using this)
     have hx : (view m c s1).exchange = none := by simp [s1, view, hd.2]
     apply finish s' ?_ w' ⟨k.settings, k.world⟩
     · rw [v, teq]; simp [hd.1, hx]

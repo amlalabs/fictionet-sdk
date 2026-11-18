@@ -57,11 +57,11 @@ def step.Ssh.on_answer_global
         then
           if ok1
           then
-            let r1 ←
+            let (_, r1) ←
               ring.Ring.push self1.ready (types.Msg.RequestSuccess data)
             ok (step.Observation.None, { self1 with ready := r1 })
           else
-            let r1 ← ring.Ring.push self1.ready types.Msg.RequestFailure
+            let (_, r1) ← ring.Ring.push self1.ready types.Msg.RequestFailure
             ok (step.Observation.None, { self1 with ready := r1 })
         else ok (step.Observation.None, self1)
     else ok (step.Observation.Refused, self)

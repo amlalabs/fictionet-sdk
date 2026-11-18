@@ -493,14 +493,19 @@ fn ring_matches_a_queue() {
             seed = seed
                 .wrapping_mul(6364136223846793005)
                 .wrapping_add(1442695040888963407);
+            let full = model.len() >= capacity;
             match (seed >> 33) % 6 {
                 0 | 1 => {
-                    ring.push(n);
-                    model.push_back(n);
+                    assert_eq!(ring.push(n), !full);
+                    if !full {
+                        model.push_back(n);
+                    }
                 }
                 2 => {
-                    ring.push_front(n);
-                    model.push_front(n);
+                    assert_eq!(ring.push_front(n), !full);
+                    if !full {
+                        model.push_front(n);
+                    }
                 }
                 3 | 4 => assert_eq!(ring.pop(), model.pop_front()),
                 _ => {
@@ -512,6 +517,30 @@ fn ring_matches_a_queue() {
             }
             assert_eq!(ring.len(), model.len());
             assert_eq!(ring.front(), model.front());
+            for k in 0..model.len() + 1 {
+                assert_eq!(ring.get(k), model.get(k));
+            }
+        }
+    }
+}
+
+#[test]
+fn growing_ring_matches_a_queue() {
+    let mut seed = 5u64;
+    for capacity in 0..4 {
+        let mut ring = Ring::new(capacity);
+        let mut model = VecDeque::new();
+        for n in 0..400u32 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            if (seed >> 33).is_multiple_of(3) {
+                assert_eq!(ring.pop(), model.pop_front());
+            } else {
+                ring.push_growing(n);
+                model.push_back(n);
+            }
+            assert_eq!(ring.len(), model.len());
             for k in 0..model.len() + 1 {
                 assert_eq!(ring.get(k), model.get(k));
             }

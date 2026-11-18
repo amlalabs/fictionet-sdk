@@ -75,7 +75,7 @@ def connection.Ssh.receive_data
               if taken < length
               then worldBytesInst.part data 0#usize taken
               else ok data
-            let r ←
+            let (_, r) ←
               ring.Ring.push ch.buffered ({ code, bytes } : engine.Segment B)
             let o1 :=
               get_mut_back (some

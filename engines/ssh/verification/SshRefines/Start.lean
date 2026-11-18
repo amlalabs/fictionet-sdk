@@ -157,7 +157,17 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
       openings := ordWf_of_holds o1held, localForwards := ordWf_of_holds o2held,
       remoteForwards := ordWf_of_holds o2held,
       channelRings := fun ch hch => by
-        simp [s, orderedList_of_holds oheld] at hch }
+        simp [s, orderedList_of_holds oheld] at hch
+      caps := by
+        have sat : ∀ (x y : Usize), x.val + y.val ≤ Usize.max →
+            (core.num.Usize.saturating_add x y).val = x.val + y.val := by
+          intro x y h
+          rw [core.num.Usize.saturating_add_val_eq]
+          exact Nat.min_eq_right (by scalar_tac)
+        refine ⟨?_, ?_, ?_, held1.2, held3.2, held5.2, held5.2⟩
+        · rw [held.2]; exact sat _ _ (by have := limits.output; simp; omega)
+        · rw [held4.2]; exact sat _ _ (by have := limits.notices; simp; omega)
+        · rw [held2.2]; exact sat _ _ (by have := limits.transport; simp; omega) }
   refine ⟨wf, ag, limits, Relation.ReflTransGen.refl, ?_⟩
   have rin : requestsIn m (orderedList s.channels) = fun _ => [] := by
     funext id; simp [requestsIn, s, orderedList_of_holds oheld]

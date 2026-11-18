@@ -169,7 +169,8 @@ theorem identify_enabled {B N M A W : Type} (bi : world.Bytes B) (wi : world.Wor
     ∃ s', step.Ssh.step bi wi ai s .Identify = ok (some .None, s') := by
   obtain ⟨v, hv, _⟩ := laws.identification
   obtain ⟨r', hpush, _⟩ := push_spec s.output (ringList s.output) wf.output
-    (types.TransportOutput.Identification v) (below_setting (by rw [← ag.outputLimit]; exact room))
+    (types.TransportOutput.Identification v)
+    (by have := wf.caps.output; rw [ag.outputLimit] at room; omega)
   exact ⟨{ s with identification_sent := true, output := r' }, by simp [step.Ssh.step, step.Ssh.on_identify, live, once,
     output_room_spec bi wi ai c s wf ag, room, hv, hpush]⟩
 

@@ -199,7 +199,7 @@ def step.Ssh.on_banner
                 { self with service := o } (types.Msg.UserauthBanner text lang)
             if b2
             then
-              let r ←
+              let (_, r) ←
                 ring.Ring.push self.ready (types.Msg.UserauthBanner text lang)
               ok (step.Observation.None,
                 { self with ready := r, service := o })
