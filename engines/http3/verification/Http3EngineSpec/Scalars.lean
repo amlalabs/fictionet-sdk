@@ -594,18 +594,18 @@ theorem goaway_step : (receiver 1).step connection (.frame 2 (.goaway 64) false 
     some (emit { connection with peerGoaway := some 64 } [] [.goaway 64]) := by
   simp only [Engine.step, Engine.submit, receiver, next, goaway_result, Option.map_some,
     Option.getD_some, id_eq]
-  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Output.deferred,
+  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.deferred,
     Output.upper, outstandingStorage, connection, putStream, initial, emit]
 
 theorem goaway_pending : (receiver 0).step connection (.frame 2 (.goaway 64) false false false) = none := by
   simp only [Engine.step, Engine.submit, receiver, next, goaway_result, Option.map_some, id_eq]
-  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Output.deferred,
+  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.deferred,
     Output.upper, outstandingStorage, connection, putStream, initial, emit]
 
 theorem frame_error_step : (receiver 1).step connection (error 2) =
     some (connectionError connection .frame) := by
   simp [Engine.step, Engine.submit, receiver, next, error, faultResult,
-    Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Output.deferred,
+    Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.deferred,
     Output.upper, Output.lower, Output.Mandatory, List.filter_cons, outstandingStorage, connection, putStream, initial, connectionError, emit]
 
 def truncated := { cursor with framed := (1, Http3Spec.Streaming.FrameReader.payloadState 7 1) }

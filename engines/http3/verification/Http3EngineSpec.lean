@@ -1,4 +1,5 @@
 import Std
+import Admission
 import Http3ProtoSpec
 import Http3Writing
 import Http3Fields
@@ -5119,18 +5120,18 @@ def Mandatory : Lower → Bool
   | .discardEarly _ _ => true
   | _ => false
 
-def mandatoryCharge (outs : List Lower) : Nat := ((outs.filter Mandatory).map lower).sum
+def mandatoryCharge (outs : List Lower) : Nat := Admission.charge lower (outs.filter Mandatory)
 
 def applicationCharge (outs : List Lower) : Nat :=
-  ((outs.filter fun out => !Mandatory out).map lower).sum
+  Admission.charge lower (outs.filter fun out => !Mandatory out)
 
 theorem mandatoryCharge_append (left right : List Lower) :
-    mandatoryCharge (left ++ right) = mandatoryCharge left + mandatoryCharge right := by
-  simp [mandatoryCharge, List.filter_append]
+    mandatoryCharge (left ++ right) = mandatoryCharge left + mandatoryCharge right :=
+  Admission.charge_filter_append lower Mandatory left right
 
 theorem applicationCharge_append (left right : List Lower) :
-    applicationCharge (left ++ right) = applicationCharge left + applicationCharge right := by
-  simp [applicationCharge, List.filter_append]
+    applicationCharge (left ++ right) = applicationCharge left + applicationCharge right :=
+  Admission.charge_filter_append lower _ left right
 
 /-- Two lower budgets. World DATA held back by the peer's flow control fills
 only `lower`; it can never take the room that mandatory control frames and
@@ -5270,7 +5271,7 @@ theorem advertised_delivery_fits {c : Config} {capacity : Capacity} {state : Con
   have room := floor.2
   simp only [receiveCharge, advertised, Option.getD_some] at room
   have delivered : 1 + fieldSize fields + 1 ≤ capacity.upper := by omega
-  simp only [reserve, List.drop_zero, applicationCharge, mandatoryCharge,
+  simp only [reserve, List.drop_zero, applicationCharge, mandatoryCharge, Admission.charge,
     List.filter_nil, List.map_nil, List.sum_nil, Nat.add_zero, Nat.sub_zero,
     empty, List.map_cons, List.sum_cons, upper, decide_eq_true_eq]
   exact ⟨bounded.1, bounded.2.1, by omega, bounded.2.2.2⟩
@@ -5300,7 +5301,7 @@ theorem feedbackTransfer_fits (capacity : Capacity) (state : Connection) (id : N
     | nil => exact ⟨rfl, rfl⟩
     | cons item rest ih =>
       have keep : Mandatory (Lower.decoder id item.1) = true := rfl
-      simp only [mandatoryCharge, applicationCharge, List.map_cons, List.filter_cons, keep,
+      simp only [mandatoryCharge, applicationCharge, Admission.charge, List.map_cons, List.filter_cons, keep,
         ite_true, Bool.not_true, Bool.false_eq_true, ite_false, List.sum_cons,
         List.length_cons] at ih ⊢
       simp only [lower]
@@ -5405,7 +5406,7 @@ theorem drained_feedback_fits {c : Config} {capacity : Capacity} {state : Connec
   unfold startupCharge at floor
   rcases bounded with ⟨app, _, up, sections⟩
   simp only [reserve, List.drop_zero, decide_eq_true_eq, Nat.sub_zero]
-  refine ⟨by simpa [applicationCharge] using app, by simp [mandatoryCharge] at drained ⊢; omega,
+  refine ⟨by simpa [applicationCharge, Admission.charge] using app, by simp [mandatoryCharge, Admission.charge] at drained ⊢; omega,
     by simpa using up, by simpa using sections⟩
 
 /-- The example client needs eleven mandatory units and sixteen kilobytes
@@ -5619,7 +5620,7 @@ example : ((admissionExample ⟨3, 0, 0, 0⟩).step dataExample (.data 0 [1])).m
   simp [Engine.step, Engine.submit, admissionExample, dataExample, sendData,
     Examples.fresh, initial, putStream, MaySendContent, SendingResponse,
     Examples.config, dataStream, shared, VarInt, Http3Spec.varintMax, emit, Output.reserve, Output.lower, Output.frame,
-    Output.applicationCharge, Output.mandatoryCharge, Output.Mandatory,
+    Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory,
     Output.deferred, outstandingStorage]
 
 example : (admissionExample ⟨2, 0, 0, 0⟩).step dataExample (.data 0 [1]) = none := by
@@ -6002,7 +6003,7 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     rw [startView] at bounded
     rcases bounded with ⟨app, _, up, sections⟩
     refine ⟨?_, ?_, ?_, ?_⟩ <;>
-      simp_all [Output.applicationCharge, Output.mandatoryCharge, Output.Mandatory, Output.lower,
+      simp_all [Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.lower,
         Output.deferred, flushFeedback, requestStartup, requestCritical, nextCritical, initial,
         criticalRequest, Critical.ticket, Lower.epochBarrier]
     omega
