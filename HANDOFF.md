@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 3)
+# TCP engine lane: handoff (2026-11-18, round 5)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -10,8 +10,8 @@ second table of the engines' own instructions (counter only inside engine
 calls). Workloads: segment, stream, small_writes (200 one-octet writes,
 Nagle off), held_runs (61 segments, B holds 30 runs, then the gaps fill).
 The old perf-stat script bench.sh is obsolete.
-The brief is crm/ideas/rust-engines-review-fable-20261118.md ("## TCP" plus the
-addendum, which overrides it), with its header rules and cross-engine findings.
+The brief is crm/ideas/lane-briefs-fable-20261118/tcp.md (Fable, 2026-11-18); the
+header rules of crm/ideas/rust-engines-review-fable-20261118.md still apply.
 `cargo clippy -p fictionet-engine-tcp -- -D warnings` lints fictionet-core too
 (not ours); use `--no-deps`.
 
@@ -83,61 +83,190 @@ Round 3:
      Item bytes: engine 106688 (bench parameters, IPQ 128), segment 232,
      arrival 280, ip output 288, notice 80.
 
-## What remains, in order
+Round 4 (Fable's check of round 3, finding 1: the held-run counter had no
+theorem). Window-level proofs over the translation, no spec imported:
+7. Popcount.lean: `ones_spec`, send::ones returns the number of set bits
+   of every word (each SWAR stage read as fields of fixed width, no
+   carries).
+8. Runs.lean: the bitmap view (bitOf, runStart, startsIn, heldRuns,
+   heldBits); `RunsExact w` (w.runs = number of positions p of the
+   window with bit p set and bit p - 1 clear, wrapping); `Shape w` (N =
+   64 WORDS, vector sizes, held_count = held bits, ready slots clear,
+   start + 2N < 2^64); `starts_loop_spec` (starts counts the run starts of
+   [from, to), to - from <= N).
+9. Drain.lean: `runs_local` (bits changed at [low, high) change run status
+   only in [low, min (high + 1) (low + N))), `take_run_loop_spec`
+   (returns normally; Taken: one run from the next position cleared and
+   moved to ready), `drain_spec` (returns normally, keeps Shape and
+   RunsExact).
+10. WindowOps.lean: `new_spec` (establishes Shape and RunsExact; needs
+   2N < 2^64), `clear_held_spec`, `reset_spec`, `next_spec`,
+   `report_count_spec` (block count = min budget heldRuns with SACK on,
+   else 0), `two_runs` (a 64-slot window holding slots 1, 2, 5, 6:
+   Shape, RunsExact, heldRuns = 2).
+11. DropFrom.lean: `clear_from_loop_spec` and `drop_from_spec` (returns
+   normally for from <= start + N, clears [max from next, start + N),
+   keeps Shape and RunsExact). See the commit log for whether it landed.
 
-1. Rust first, still open (do before any proof over rules.rs; they change
-   the translation):
-   - sampled and echoed still scan the bitmap; small_writes still costs
-     about 6350 engine instructions per one-octet write (profile it: sent
-     ring lookups, the gather copy-out through Services::buffer).
-   - item 5 plus decision 4, second half: Effect.data's backing any value
-     within limits (spec: `deliver` emits `.data ⟨bytes, bytes.length⟩`;
-     ByteStream.Service.Range), then pass in-order text through with no copy
-     when nothing is ready. Needs a spec choice for the backing (or the
-     relation comparing effects up to backing within a stated bound) and a
-     Window that can hold one shared arrival range as its ready text.
-     Design notes for it: the spec's `deliver` is its own event (`.deliver`),
-     not part of the receive step, so pass-through means the Window holds
-     the arrival's shared range as ready text until the user takes it. The
-     spec's ready text is a byte list and ReceiveMemory charges the
-     delivered payload by length; a shared range's backing is the whole
-     arrival buffer. So the spec change touches Effect.data's backing
-     (deliver, OwnedReceive.readyRange and delivered_range_bound, which now
-     states backing = length) and the receive memory charge. Settle the
-     backing choice (a Choice field or a backing kept with the ready text)
-     before writing Rust.
-2. (Done: see Done item 4.)
-3. Rust floor: retain, append and drain return normally under WindowFits
-   and HeldWf (no index out of range, no overwrite of ready text). Positions
-   are p + 2^32 on the receive side (RECEIVE_BASE).
-4. The relation R in one file (top-down, addendum item 3): Tcb scalars
-   (receive positions = spec + 2^32, send side identity, deadlines =
-   TimerTable rows saturated at 2^63), unsent/outstanding (Ranges + SentRing,
-   with sentCapacity = SENT), ready/held (Window: bit w p and bytes[p % N]
-   as a finite map), peerSacks (Scoreboard as the union), tsHistory
-   (Sent.ts), deferred segments, queues (done: Outlets), Segment/Options/
-   Payload meaning. Then Starts (Tcp::new vs TcpSpec.initial), then one
-   whole event end to end (the handshake segments) before more lemmas.
-   After R is committed, split the receive path, the send path and timers,
-   and events across forks.
-5. Lemmas in dependency order (brief list): Window against the map view;
-   Ranges, SentRing (now with the text count: text = number of entries with
-   len > 0, and find_start's oldest/newest shortcut needs distinct starts),
-   Scoreboard; Tcb helpers and deadlines; receive path; send path; finalize,
-   finish_effects, command_core; one theorem per event as an EngineStep;
-   Spec.ofTransitions, StepRefines, RoomRefines, WakeRefines, Starts, and a
-   Rust-level no-deadlock theorem. Each step theorem two-sided (taken gives a
-   spec step; not taken gives no enabled spec step, state unchanged).
-6. Liveness (addendum item 4): timer polls and wake_at stop while the
-   output queues are full; prove the stack re-steps after a drain.
-7. Spec counts: effects (24 = FX), IP outputs, user outputs, sent entries;
-   batch_clear; engine_progress restated with sentCapacity. Every
-   `let _ = push(..)` paired with a count lemma (push_fx, deferred).
-8. Witness runs through the step theorems and the real codec: both
-   handshakes, 3000 octets with a drop and timeout retransmit, out-of-order
-   plus SACK plus three duplicate ACKs, zero window probe and reopen, close
-   both ways through TIME-WAIT, in-window RST and challenge ACK, a full sent
-   ring then an ACK.
+Shape.room is start + 2N < 2^64 because `affected(low, high)` computes
+low + N with low up to start + N: a real overflow in the Rust for
+positions within 2N of 2^64. R must bound receive positions (they are
+spec + 2^32) so this holds; record it as a relation invariant.
+
+Review findings (GPT-6.2-Astra, reviews-62b/findings/rebuild-engine-tcp.md):
+TCP-1 and TCP-2 verdicts recorded in item 5 above (both confirmed and
+fixed, c4a72d27be). The file now also carries "Performance notes for the
+receive window" (from core's receive-buffer fix): not findings, to do
+after correctness: retain copies per word with a per-bit loop and
+`lowest` one bit at a time; drain and run_end step through
+trailing_ones; run_at walks left; clear_held could be one fill(0);
+trailing_zeros uses wrapping_sub (it translates to a definition here,
+proved in Bits.lean, so no axiom).
+
+   DropFrom.lean (item 11) did not build at the end of round 4. Round 5
+   committed it outside the build (nothing imports it; three steps fail:
+   the loop invariant arithmetic in clear_from_loop_spec at line ~100 and
+   two closing steps of drop_from_spec). It is not on the brief's path
+   (the brief stops window bitmap work beyond retain, append, readable and
+   skip); finish it only when View/Window.lean needs drop_from.
+
+Round 5 (this round; brief crm/ideas/lane-briefs-fable-20261118/tcp.md,
+corrections first). New file TcpEngineSpec/Machine.lean, spec only:
+12. Correction 1. `full_queue_takes_ack` now exists. The brief's statement
+   (result queue shorter than sentCapacity for every ACK covering an
+   entry) is false in fast recovery: receiveAck then calls dispatch, which
+   may take the freed place for new data (RFC 5681 section 3.2). Proved:
+   - `full_queue_ack_frees`: ackAdvance sets SND.UNA to the ACK and leaves
+     a free place;
+   - `receiveAck_sndUna`: for SND.UNA < ACK <= SND.NXT, receiveAck's result
+     has SND.UNA = ACK whatever the queue holds (the ACK is taken);
+   - `full_queue_takes_ack`: the brief's statement plus SND.UNA = ACK,
+     under t.congestion.fastRecovery = false;
+   - an example: four entries, sentCapacity 4, an ACK covering the first.
+13. Correction 4. `enqueue_noReopen`: no saved TIME-WAIT TCB before and
+   reopenTimeWait = false give none after any event. Built on
+   `step_timeWait_ns` (from TIME-WAIT without the reuse choice no event
+   reaches SYN-RECEIVED) and per-function lemmas (`*_ns`, `*_state`).
+14. Correction 3, part: `deferred_fits` (Fits bounds the deferred segments
+   by ipCapacity). With valid()'s IPQ <= DEFER and output_room counting
+   deferred_len, the Rust's drop at deferred_len = DEFER cannot happen.
+   The other silent drops still need their count lemmas (below).
+15. Step 1, `sent_push_fits` per function: `sendFin_push`,
+   `dispatch_push` (text then FIN, each into a free place),
+   `retransmitHead_push` (a split adds one entry only with a free place),
+   `zeroWindowProbe_place` (a probe is added only with an empty queue).
+   startSyn replaces the queue with its one entry (sentCapacity > 0 by
+   Wf). These are the spec halves of the Rust `let _ = self.sent.push_*`
+   calls; the Rust halves come with R (SentView).
+16. Merged main (350cad1176), clean: main does not touch engines/tcp.
+17. The ignored engines/tcp/verification/lake-manifest.json had been left
+   pointing at the lane copy (engine-tcp-target/aeneas-lean) by an
+   interrupted lake.sh, which made the gate fail at startup ("expected the
+   pinned Aeneas Lean library"). engine-tcp-target/unswap-manifest.sh puts
+   it back; engine-tcp-target/lean-one.sh checks one file with lake env
+   lean and restores the manifest itself. Run lake.sh and lean-one.sh one
+   at a time, never together (each swaps the manifest).
+18. Checks at the end of round 5: cargo fmt, clippy -D warnings (--no-deps)
+   and cargo test pass (Rust unchanged); `cargo xtask aeneas engine-tcp
+   --check` up to date; `lake build --wfail` of the whole package passed
+   before the push lemmas (item 15), and Machine.lean with them passes
+   `lake env lean` with no warning (lean-one.sh). The gate did not
+   complete: the first run failed on the stale manifest (item 17), the
+   second was OOM-killed in the shared fictionet-lean.slice (journal:
+   several oom-kill scopes 09:26 to 09:50), the third exited 137, and
+   after that the user systemd manager stopped answering ("Failed to
+   connect to user scope bus"), so no systemd-run scope could start. Run
+   the gate first thing next round.
+
+Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
+- TCP-1, TCP-2: confirmed and fixed in round 3 (c4a72d27be), item 5.
+- Byte-stream audit, "Timers: each tick services at most one timer and can
+  skip a due one when output is full": rejected as stated. A blocked
+  deadline is not consumed: TimerAdvance.blocked advances the clock and
+  keeps the deadline armed, and timerWake asks for the next service, so the
+  delayed ACK and TIME-WAIT deadlines are serviced once output drains
+  (RFC 9293 3.8.6.3, 3.6 allow output backpressure). One related Rust/spec
+  difference found while checking it: Tcp::time (src/lib.rs:666) returns
+  without advancing the clock when a deadline is due and output has no
+  room, while TimerAdvance.blocked advances it. Settle it in step 6 (the
+  machine's Own relation, or the Rust advancing the clock), not by
+  reordering the Rust to fit.
+- Byte-stream audit, "Output capacity: nothing requires the capacity to
+  hold one step's output": confirmed for the spec (Engine.ipCapacity and
+  userCapacity have no lower bound; Run.initial does not constrain them),
+  not for the Rust (valid() requires IPQ - batch_reserve >= IP_RESERVE and
+  USERQ >= USER_RESERVE). Open: the fix is Engine.Room and TcpSpec.machine
+  with Progress.blocked, which wait on owner decision 3 (below).
+- Byte-stream audit, "Challenge ACKs may be dropped with no rate limit
+  (RFC 5961 section 7)": rejected. The spec models the rate limit
+  (`challenge`, TcpEngineSpec.lean:1308: challengeLimit per
+  challengeInterval) and the Rust matches it (rules.rs:920). An arrival
+  whose result does not fit is not taken, so no challenge ACK is dropped.
+
+## Waiting on the owner
+
+- Decision 3 (TCP room rule; lane-review-fable-20261118.md "Decisions for
+  the owner"): Engine.Room, room_fits, TcpSpec.machine, Laws, Progress,
+  machine_step_sound and the refusal side of every step theorem. Not
+  started. Fable's pick is option A (the reserve rule in the spec).
+- Decision 4 (receive with no copy): after the top theorem, per the brief.
+
+## Waiting on the coordinator
+
+The brief's landing order: this branch's spec commits (sentCapacity,
+Window.lean, Invariant.lean, now Machine.lean) land on main first; the
+check 5 lane (rebuild/check5, gated tip 1cae7ea8b3) merges main and
+resolves TcpEngineSpec.lean; then this branch merges main, and only then is
+Rel.lean written. After that, TcpEngineSpec.lean is frozen and new facts go
+in new files under TcpEngineSpec/. As of round 5 neither side's TCP spec is
+on main.
+
+## What remains, in the brief's order
+
+Corrections:
+1. Correction 3, rest: the true per-event maxima (step 1 `effects_bound`):
+   ipCount and userCount of `step` per event, and the raw effect list
+   before finishEffects at most 24 (FX). Use check 5's `Out` and `Side`
+   (step_side: at most 14 + D effects) once landed. Then compare with
+   IP_RESERVE = 8 and USER_RESERVE = 8; a constant that is too small is a
+   Rust bug (fix it and add the test). Count lemmas still owed for:
+   push_fx past FX (rules.rs:208); the Rust side of `let _ =
+   self.sent.push_back` (590, 1697, 1737, 1840) and push_front (1785,
+   1789), from the spec lemmas of item 15 through SentView; and the
+   ip/user pushes in queue_segment and finish_effects (2774, 2837-2846)
+   via room_fits.
+2. Correction 2 waits on decision 3.
+3. Correction 5: write R against the merged spec (see the coordinator
+   section).
+
+Step 1, spec side (Machine.lean), not blocked: `effects_bound`,
+`heldBlocks_runs` (heldBlocks is the increasing list of maximal runs of
+the held positions). Blocked on decision 3: Engine.Room, room_fits,
+TcpSpec.machine (Spec.ofTransitions, or a hand-built Spec if the clock
+order cannot match; see the Tcp::time note above), Laws, Progress.
+
+Step 2: Rel.lean and the component views (View/Segment, View/Window,
+View/Send, View/Timers, View/Tcb), committed before any event proof
+(blocked on the landing order). Record in Rel that receive positions keep
+Shape.room (start + 2N < 2^64; positions are spec + 2^32).
+Step 3: Starts (Tcp::new against TcpSpec.initial; WindowOps.new_spec).
+Step 4: the trunk (before_spec, finish_segment_spec, queue_segment_spec,
+finish_effects_spec, finalize_spec) and command_event_spec, exercised with
+passiveOpen.
+Step 5: one handshake end to end and its witness run.
+Step 6: the machine shell (room, wake, next_deadline, time, settle, the
+step loops).
+Step 7: the remaining cores, split across three forks (receive; send and
+timers; ACK and commands) once steps 2 to 5 are committed.
+Step 8: the witness runs and #print axioms on starts and refines.
+
+Do not spend time on (brief): more window bitmap lemmas beyond retain,
+append, readable and skip; benchmarks; pass-through receive; sampled,
+echoed and small-write tuning; TcpHeldEquivalence and
+TcpEngineSerialEquivalence; liveness under fairness; host-level theorems.
+
+The strict lints (reviews-62b README) apply once main contains
+rebuild/lints; at round 5 it does not.
 
 ## Not changed (report only)
 

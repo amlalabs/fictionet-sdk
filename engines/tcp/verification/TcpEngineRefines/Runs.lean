@@ -49,7 +49,8 @@ def RunsExact {N WORDS : Usize} (w : receive.Window N WORDS) : Prop :=
 
 /-- The window's layout: one bit per slot, `N = 64 WORDS`; the octet and
 word vectors have their sizes; `held_count` counts the held bits; the
-slots of the ready text hold no bit; the positions fit in a word. -/
+slots of the ready text hold no bit; the positions, and one window past
+them, fit in a word. -/
 structure Shape {N WORDS : Usize} (w : receive.Window N WORDS) : Prop where
   words : N.val = 64 * WORDS.val
   some_words : 0 < WORDS.val
@@ -58,7 +59,7 @@ structure Shape {N WORDS : Usize} (w : receive.Window N WORDS) : Prop where
   count : w.held_count.val = heldBits w
   ready_le : w.ready.val ≤ N.val
   ready_clear : ∀ p, w.start.val ≤ p → p < w.start.val + w.ready.val → bitOf w.held.val (p % N.val) = false
-  room : w.start.val + N.val < U64.max
+  room : w.start.val + 2 * N.val < U64.max
 
 /-! ## Sums over a window of positions -/
 
