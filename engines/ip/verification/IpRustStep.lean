@@ -3,12 +3,13 @@ import IpRustLinks
 
 /-! # Step theorems for the messages that read no packet
 
-Five of the spec's 19 messages have a two-sided step theorem so far:
+Six of the spec's 19 messages have a two-sided step theorem so far:
 `setTtl` and `setHopLimit` (`IpRustSettings.lean`), `takeReceived`,
-`takeTransmitted` and `releaseDelivery` (here).
+`takeTransmitted` and `releaseDelivery` (here), and `sourceFor`
+(`IpRustQueries.lean`).
 Every other message (`packet4`, `packet6`, `linkFailure`, `tick`, `send`,
 `emitIcmp`, `probe`, `portUnreachable4/6`, `maxSizes`, `probeSucceeded`,
-`sourceFor`, `redirect`, `advise`) has none yet; each is to be stated with
+`redirect`, `advise`) has none yet; each is to be stated with
 one of the two shapes of `IpRustView.lean`, which are two-sided by
 construction. Both take only `Rel` (and, where a buffer is read,
 `BufferLaws`):
@@ -133,7 +134,7 @@ theorem take_received_refines {Draft : Type} {Q S F H : Usize} {draft : Draft �
           slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
           routes := rel.routes, failed := rel.failed, controls := rel.controls
           errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
-          oneRoute := rel.oneRoute, onePath := rel.onePath, clock := rel.clock }
+          oneRoute := rel.oneRoute, onePath := rel.onePath, clock := rel.clock, valid := rel.valid }
     · rintro o ⟨⟩
       exact ⟨by simp [hm], hfresh x (by simp)⟩
 
@@ -198,7 +199,7 @@ theorem take_transmitted_refines {Draft : Type} {Q S F H : Usize}
           slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
           routes := rel.routes, failed := rel.failed, controls := rel.controls
           errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
-          oneRoute := rel.oneRoute, onePath := rel.onePath, clock := rel.clock }
+          oneRoute := rel.oneRoute, onePath := rel.onePath, clock := rel.clock, valid := rel.valid }
     · rintro f ⟨⟩
       simp [hm]
 
@@ -522,7 +523,7 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
         slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
         routes := rel.routes, failed := rel.failed, controls := rel.controls
         errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
-        oneRoute := rel.oneRoute, onePath := rel.onePath, clock := rel.clock }
+        oneRoute := rel.oneRoute, onePath := rel.onePath, clock := rel.clock, valid := rel.valid }
   · intro row' n
     obtain ⟨ne, -, -⟩ := after handle row' n
     exact ne (n.2.1.trans rowe.symm)

@@ -267,7 +267,8 @@ at most `END` rows, the translated constructor gives an engine related to the
 spec's start state. -/
 theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buffer B Draft)
     (Q S F H : Usize) (c : config.Config) (now : U64)
-    (checked : config.valid c S Q F H = ok true) (early : now.val < 2 ^ 62)
+    (checked : config.valid c S Q F H = ok true) (valid : (conf c Q S F H).Valid)
+    (early : now.val < 2 ^ 62)
     (small : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow) :
     ∃ s, engine.Ip.new Q S F H inst c now = ok (some s) ∧ s.config = c ∧
       Rel bytes s (IpSpec.Interface.start (conf c Q S F H) now.val) := by
@@ -320,6 +321,6 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       distinct := by simp [IpSpec.SlotsDistinct, IpSpec.Interface.start]
       oneRoute := by simp [IpSpec.Interface.start]
       onePath := by simp [IpSpec.Interface.start]
-      clock := by simpa [IpSpec.Interface.start] using early }
+      clock := by simpa [IpSpec.Interface.start] using early, valid := valid }
 
 end IpRust
