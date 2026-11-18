@@ -11,13 +11,14 @@ namespace SignatureBase
 abbrev FieldLines := List (String × List UInt8)
 
 /-- Request context from HTTP, including the reconstructed target URI and the
-    separately available components. Query pairs have undergone form decoding
+    separately available components. The port contains its original digits,
+    including any leading zeros. Query pairs have undergone form decoding
     and re-encoding as specified by RFC 9421 §2.2.8. -/
 structure Request where
   method : String
   targetUri : Option String := none
   host : Option String := none
-  port : Option Nat := none
+  port : Option String := none
   scheme : Option String := none
   requestTarget : Option String := none
   path : Option String := none
@@ -199,14 +200,18 @@ def fieldValue (sf : StructuredFields) (message : Message) (c : Component) : Opt
       else if c.params.contains .bs then some (joinWith ", " (values.map byteSequence))
       else (values.mapM asciiOctets).map (joinWith ", ")
 
+/-- RFC 9421 §2.2.3 lowercases the host and omits the default port. The
+    significant digits determine whether a port is the scheme's default. -/
 def authority (request : Request) : Option String := do
   let host ← request.host
   let scheme := request.scheme.map lowercase
   let suffix := match request.port with
     | none => ""
     | some port =>
-        if (scheme == some "http" && port == 80) || (scheme == some "https" && port == 443)
-        then "" else ":" ++ toString port
+        let significant := String.ofList (port.toList.dropWhile (· == '0'))
+        if port = "" ∨ (scheme = some "http" ∧ significant = "80") ∨
+            (scheme = some "https" ∧ significant = "443")
+        then "" else ":" ++ port
   return lowercase host ++ suffix
 
 def queryValue (request : Request) (c : Component) : Option String := do

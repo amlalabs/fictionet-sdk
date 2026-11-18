@@ -37,7 +37,7 @@ def demoRequest : Context :=
     control := .request {
       method := "POST"
       host := some "Resource.Example"
-      port := some 443
+      port := some "0443"
       scheme := some "HTTPS"
       path := some "/api/documents"
       query := some "tag=x&tag=y&empty="
@@ -74,6 +74,12 @@ def digestWire (digest : String) : String :=
   "\"content-digest\");created=1730217600"
 
 example : signatureBase noStructuredFields demoRequest digestInput = .ok (digestWire "sha-256=:AA==:") := by cbv
+
+example : signatureBase noStructuredFields
+    { target := { control := .request {
+        method := "GET", host := some "Example.COM", port := some "08443", scheme := some "https" } } }
+    { components := plainComponents ["@authority"], metadata := [] } =
+    .ok "\"@authority\": example.com:08443\n\"@signature-params\": (\"@authority\")" := by cbv
 
 /-- RFC 9421 §2.1 canonicalizes leading and trailing whitespace in a covered field. -/
 theorem coveredWhitespace_preservesBase : signatureBase noStructuredFields
