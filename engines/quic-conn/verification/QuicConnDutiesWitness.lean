@@ -1,5 +1,6 @@
 import QuicConnDuties
 import QuicConnTrackedWitness
+import QuicConnProtocol
 
 /-!
 # Duties: witnesses (RFC 9000 sections 12.2 and 13.2.1)
@@ -14,7 +15,7 @@ import QuicConnTrackedWitness
   and `ack_by_deadline` applies to the first acknowledgment; the step that
   meets it is step 1 (`ack_step_named`).
 * `small_initial_stuck`: the failure case of the old send rule. A client with
-  only Initial keys built an Initial datagram of 100 bytes, which `Step.flush`
+  only Initial keys built an Initial datagram of 49 bytes, which `Step.flush`
   refuses (RFC 9000 section 14.1) and no packet can complete. Every premise of
   that send but `padded` holds (`send_small_if_padded`); `padded` refuses it
   now (`send_small_refused`).
@@ -82,7 +83,7 @@ theorem stalled_not_urgent : ¬ Urgent stalledRun := by
     exact ⟨s1_live, 0, s1_owed, by rw [s1_now]⟩
   apply urgent 1 adv (.ack .initial 0) trivial due
   show Enabled s1 (.ack .initial 0)
-  exact ⟨_, _, _, sendA0, 0, 100, shdr 0, ackTo 0, rfl, by simp [sendOut],
+  exact ⟨_, _, _, sendA0, 0, 39, shdr 0, ackTo 0, rfl, by simp [sendOut],
     .ack 0 0 0 [] none, by simp [ackTo],
     by simp [Frame.ackCovers, Frame.ackRanges, AckIntervals, AckTail]⟩
 
@@ -93,18 +94,18 @@ noncomputable def ackState : Nat → Machine
   | 8 => s8 | 9 => s9 | _ => ticked s9 1
 
 def ackEvent : Nat → Event
-  | 0 => .packet p0 | 1 => .send .initial 0 100 (shdr 0) (ackTo 0) | 2 => .flush 100
-  | 3 => .packet p1 | 4 => .send .initial 1 100 (shdr 1) (ackTo 1) | 5 => .flush 100
-  | 6 => .packet p2 | 7 => .send .initial 2 100 (shdr 2) (ackTo 2) | 8 => .flush 100
+  | 0 => .packet p0 | 1 => .send .initial 0 39 (shdr 0) (ackTo 0) | 2 => .flush 39
+  | 3 => .packet p1 | 4 => .send .initial 1 39 (shdr 1) (ackTo 1) | 5 => .flush 39
+  | 6 => .packet p2 | 7 => .send .initial 2 39 (shdr 2) (ackTo 2) | 8 => .flush 39
   | _ => .clock 1
 
 noncomputable def ackOutput : Nat → List Effect
-  | 0 => Classical.choose recv0 | 1 => sendOut s1 .initial 0 100 (shdr 0) (ackTo 0)
-  | 2 => [.datagram 100 addr]
-  | 3 => Classical.choose recv1 | 4 => sendOut s4 .initial 1 100 (shdr 1) (ackTo 1)
-  | 5 => [.datagram 100 addr]
-  | 6 => Classical.choose recv2 | 7 => sendOut s7 .initial 2 100 (shdr 2) (ackTo 2)
-  | 8 => [.datagram 100 addr]
+  | 0 => Classical.choose recv0 | 1 => sendOut s1 .initial 0 39 (shdr 0) (ackTo 0)
+  | 2 => [.datagram 39 addr]
+  | 3 => Classical.choose recv1 | 4 => sendOut s4 .initial 1 39 (shdr 1) (ackTo 1)
+  | 5 => [.datagram 39 addr]
+  | 6 => Classical.choose recv2 | 7 => sendOut s7 .initial 2 39 (shdr 2) (ackTo 2)
+  | 8 => [.datagram 39 addr]
   | _ => clockOut s9 1
 
 theorem clock9 : Step s9 (.clock 1) (clockOut s9 1) (ticked s9 1) :=
@@ -212,13 +213,13 @@ theorem ack_applied : ∃ k, 1 ≤ k ∧ k < 10 ∧ (ackTrace.state k).now ≤ 0
 /-- The step that meets it: step 1 sends `ACK 0`. -/
 theorem ack_step_named :
     Meets (ackTrace.state 1) (.ack .initial 0) (ackTrace.event 1) (ackTrace.output 1) :=
-  ⟨0, 100, shdr 0, ackTo 0, rfl, by simp [ackTrace, ackOutput, sendOut], .ack 0 0 0 [] none, by simp [ackTo],
+  ⟨0, 39, shdr 0, ackTo 0, rfl, by simp [ackTrace, ackOutput, sendOut], .ack 0 0 0 [] none, by simp [ackTo],
     by simp [Frame.ackCovers, Frame.ackRanges, AckIntervals, AckTail]⟩
 
 /-! ## The old send rule built a client Initial datagram it could never flush
 
 Before `Step.send` had `padded`, the client of `QuicConnTrackedWitness` (it
-holds only Initial keys) could send its ClientHello in a 100-byte Initial
+holds only Initial keys) could send its ClientHello in a 49-byte Initial
 packet. `small` is that state. `Step.flush` refuses it (RFC 9000 section
 14.1), and no packet can join it: `onePerLevel` stops a second Initial packet
 and the client has no other keys. Every premise of that send except `padded`
@@ -226,11 +227,11 @@ holds (`send_small_if_padded`), so the old rule took it; `padded` now refuses
 it (`send_small_refused`). -/
 
 /-- The client of `QuicConnTrackedWitness` sends its ClientHello in a
-100-byte Initial packet. -/
-def small : Machine := recordSend c1 .initial 0 100 (hdr 0) chFrames
+49-byte Initial packet. -/
+def small : Machine := recordSend c1 .initial 0 49 (hdr 0) chCore
 
 theorem small_datagram : small.datagram =
-    [{ space := .initial, bytes := 100, eliciting := true, pathResponse := false, challenges := [],
+    [{ space := .initial, bytes := 49, eliciting := true, pathResponse := false, challenges := [],
        destinationId := cid, address := addr }] := by
   simp only [small]; wsimp
 
@@ -255,18 +256,18 @@ theorem small_not_coalescable : ¬ Coalescable small := by
   | handshake => simp only [small] at keys; wsimp at keys
   | application => simp only [small] at keys; wsimp at keys
 
-/-- Every other premise of the 100-byte send holds: `padded` is the only one
+/-- Every other premise of the 49-byte send holds: `padded` is the only one
 that refuses it. -/
 theorem send_small_if_padded (padded : FlushOk small ∨ Coalescable small) :
-    Step c1 (.send .initial 0 100 (hdr 0) chFrames) (sendOut c1 .initial 0 100 (hdr 0) chFrames)
+    Step c1 (.send .initial 0 49 (hdr 0) chCore) (sendOut c1 .initial 0 49 (hdr 0) chCore)
       small := by
   refine .send (after := 1) ?_ ?_ (.next (by wsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by wsimp))
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ padded
   all_goals wsimp
 
-/-- RFC 9000 section 14.1: the current rule refuses the 100-byte send. -/
-theorem send_small_refused : ¬ ∃ out t, Step c1 (.send .initial 0 100 (hdr 0) chFrames) out t := by
+/-- RFC 9000 section 14.1: the current rule refuses the 49-byte send. -/
+theorem send_small_refused : ¬ ∃ out t, Step c1 (.send .initial 0 49 (hdr 0) chCore) out t := by
   rintro ⟨out, t, h⟩
   cases h with
   | send =>
@@ -503,4 +504,120 @@ theorem retry_long_id_ignored (h : Step c0 (.retry longPeer shortToken) out t) :
 #print axioms pending_top_due
 #print axioms pending_top_process
 #print axioms retry_long_id_ignored
+
+/-! ## S5: the charge is the encoded size (QUIC-H1, QUIC-H2)
+
+`Step.send` charges a packet exactly `PacketBytes` (QuicConnProtocol
+`send_image`: the protocol image has that length).
+
+* QUIC-H2, at the step: `sendA0`'s ACK-only packet (`ackTo 0`, one-byte packet
+  number) is 39 bytes, and the amplification limit is checked against those
+  39 bytes. Hand-built from `s1` with the client address not validated:
+  `ampExact` has exactly 39 bytes of room and the send is a step; `ampShort`
+  has 38 and no step sends that packet, whatever size is named.
+* QUIC-H1, from the grammar: the first Initial with its duty frames is a
+  protocol image of exactly 1200 bytes with the 1071-byte token
+  (`edge_initial_image`) and 1201 bytes with the 1072-byte one
+  (`over_initial_image`). -/
+
+/-- `s1` with the client address not validated and 13 bytes received from it:
+room for 39 bytes. Hand-built, not proved reachable. -/
+noncomputable def ampExact : Machine :=
+  { s1 with validated := fun _ => false, receivedBytes := fun _ => 13, sentBytes := fun _ => 0 }
+
+/-- The same with one byte already sent: room for 38 bytes. -/
+noncomputable def ampShort : Machine := { ampExact with sentBytes := fun _ => 1 }
+
+/-- The ACK-only packet is charged 39 bytes. -/
+theorem ack_to_zero_bytes :
+    PacketBytes .initial (shdr 0).destinationId (shdr 0).sourceId (shdr 0).token ((shdr 0).bits / 8)
+      (FramesBytes (ackTo 0)) = 39 := by
+  simp [PacketBytes, shdr, ackTo, own, FramesBytes, FrameBytes, VarintBytes, TagBytes]
+
+set_option maxHeartbeats 2000000 in
+/-- Exactly 39 bytes of room: the packet is sent. -/
+theorem amp_exact_taken : Step ampExact (.send .initial 0 39 (shdr 0) (ackTo 0))
+    (sendOut ampExact .initial 0 39 (shdr 0) (ackTo 0))
+    (recordSend ampExact .initial 0 39 (shdr 0) (ackTo 0)) := by
+  apply Step.send (after := 1)
+    (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> (try simp only [ampExact]) <;> ssimp))
+    (reserve := .next (by (try simp only [ampExact]); ssimp) (by decide) (fun _ => rfl))
+    (room := fun _ inFlight => absurd inFlight (by ssimp))
+  all_goals first | ((try simp only [ampExact]); ssimp; done) |
+    ((try simp only [ampExact]); ssimp; intro higher; (cases higher <;> simp); done) |
+    ((try simp only [ampExact]); ssimp; omega) | ((try simp only [ampExact]); ssimp; exact ⟨1, by simp⟩) |
+    ((try simp only [ampExact]); ssimp; exact ⟨2, by simp⟩)
+
+/-- One byte less of room: no step sends the packet. `Step.send` charges it its
+39 bytes (`packetSize`), which the limit refuses; no other `.send` step applies. -/
+theorem amp_short_refused (h : Step ampShort (.send .initial 0 bytes (shdr 0) (ackTo 0)) out t) :
+    False := by
+  cases h with
+  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize permit _ =>
+    have charged : bytes = 39 := packetSize.2.2.1.1.trans ack_to_zero_bytes
+    have amp := permit.1 (by simp [ampShort, ampExact])
+    simp only [ampShort, ampExact, charged] at amp
+    omega
+  | exhaust _ exhausted => simp only [ampShort, ampExact] at exhausted; ssimp at exhausted
+  | keysExhausted _ spent =>
+    obtain ⟨sp, keys, spentKeys, _⟩ := spent
+    cases sp <;> simp only [ampShort, ampExact] at keys spentKeys <;> ssimp at keys spentKeys
+
+theorem initial_duty_frames_valid : ∀ f ∈ InitialDutyFrames, WellFormedFrame f := by
+  intro f m
+  simp only [InitialDutyFrames, List.mem_cons, List.not_mem_nil, or_false] at m
+  rcases m with rfl | rfl
+  · refine ⟨by decide, by simp [AckTailValid], by simp [AckRanges, AckIntervals, AckTail], by decide,
+      fun counts e => ?_, by decide, by decide, fun r m => ?_⟩
+    · simp only [Option.some.injEq] at e
+      subst e
+      decide
+    · simp only [List.mem_singleton] at m
+      subst m
+      decide
+  · simp [WellFormedFrame]
+
+/-- QUIC-H1 from the grammar: with the 1071-byte token and a 20-byte server
+ID, the first Initial with its duty frames and a four-byte packet number has a
+protocol image (QuicSpec `PacketImage`, `FramesEnc`) of exactly 1200 bytes. -/
+theorem edge_initial_image :
+    ∃ wires plain, List.Forall₂ (fun f w => protocolFrame f = some w) InitialDutyFrames wires ∧
+      QuicSpec.FramesEnc wires plain ∧ plain.length = 70 ∧
+      ∀ sealed : QuicSpec.Bytes, sealed.length = plain.length + TagBytes →
+        ∃ packet image pnOff, QuicSpec.PacketImage 20 packet image pnOff ∧
+          packet.payload = sealed ∧ image.length = 1200 := by
+  obtain ⟨wires, plain, all, encs, plen, image⟩ := packet_bytes_image .initial .v1 wideId own
+    edgeToken 4 0 InitialDutyFrames ⟨by simp [wideId], by simp [own]⟩ ⟨by decide, by decide, by decide⟩
+    initial_duty_frames_valid (fun _ => by simp [-List.reduceReplicate, edgeToken])
+    (by rw [initial_duty_frames_bytes]; decide)
+  refine ⟨wires, plain, all, encs, plen.trans initial_duty_frames_bytes, fun sealed len => ?_⟩
+  obtain ⟨packet, img, pnOff, ok, payload, -, imgLen⟩ := image sealed len
+  have width : wideId.length = 20 := by simp [wideId]
+  rw [width] at ok
+  exact ⟨packet, img, pnOff, ok, payload, imgLen.trans edge_sizes.1⟩
+
+/-- The first rejection: with the 1072-byte token the same packet's image is
+1201 bytes, which no 1200-byte path carries. -/
+theorem over_initial_image :
+    ∃ wires plain, List.Forall₂ (fun f w => protocolFrame f = some w) InitialDutyFrames wires ∧
+      QuicSpec.FramesEnc wires plain ∧
+      ∀ sealed : QuicSpec.Bytes, sealed.length = plain.length + TagBytes →
+        ∃ packet image pnOff, QuicSpec.PacketImage 20 packet image pnOff ∧
+          packet.payload = sealed ∧ image.length = 1201 := by
+  obtain ⟨wires, plain, all, encs, -, image⟩ := packet_bytes_image .initial .v1 wideId own
+    overToken 4 0 InitialDutyFrames ⟨by simp [wideId], by simp [own]⟩ ⟨by decide, by decide, by decide⟩
+    initial_duty_frames_valid (fun _ => by simp [-List.reduceReplicate, overToken])
+    (by rw [initial_duty_frames_bytes]; decide)
+  refine ⟨wires, plain, all, encs, fun sealed len => ?_⟩
+  obtain ⟨packet, img, pnOff, ok, payload, -, imgLen⟩ := image sealed len
+  have width : wideId.length = 20 := by simp [wideId]
+  rw [width] at ok
+  exact ⟨packet, img, pnOff, ok, payload, imgLen.trans edge_sizes.2⟩
+
+#print axioms ack_to_zero_bytes
+#print axioms amp_exact_taken
+#print axioms amp_short_refused
+#print axioms initial_duty_frames_valid
+#print axioms edge_initial_image
+#print axioms over_initial_image
 end QuicConnSpec.DutiesWitness
