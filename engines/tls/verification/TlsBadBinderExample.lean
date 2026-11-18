@@ -215,7 +215,10 @@ theorem badHelloChecks :
     rw [offeredDecodes] at dec
     cases dec
     rfl
-  · simp [badStart, goodNil]
+  · refine ⟨by simp [badHello], ?_, by simp [badStart, goodNil]⟩
+    intro ns h
+    obtain ⟨d, f, _⟩ := h
+    simp [badHello] at f
 
 theorem badReceiveStep :
     Step badCodec crypto pskConfig badStart (badInputs 0) badHeard (badEffects 0) := by
@@ -229,7 +232,7 @@ theorem badReceiveStep :
     badWhole badDecoded accept (Consume.empty _)
   have deliver := Deliver.handshake (w := badCodec) (k := crypto) (cfg := pskConfig)
     badStart _ (encode (.clientHello badHello)) _ _ (by rfl)
-    (by simp [contentChecks, encode, Tls.handshakeG, Tls.u8, goodCons, goodNil]) consume
+    (by simp [contentChecks, encode, Tls.handshakeG, Tls.u8, goodCons, goodNil, badStart]) consume
   have record := ReceiveRecord.plain (w := badCodec) (k := crypto) (cfg := pskConfig)
     badStart _ badRecord _ (by decide +kernel)
     (by simp +decide [recordChecks, goodCons, goodNil])
@@ -264,10 +267,11 @@ theorem badServerChecks : Good (commonHelloChecks badCodec crypto badHeard pskRe
   obtain ⟨_, _, _, _, _, _, retry, shares, _⟩ := badHeard_fields
   simp only [commonHelloChecks, ServerChecks, extChecks, badHelloOf, retry, shares,
     List.cons_append, List.nil_append, goodCons, goodNil, and_true]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rfl
   · simp [pskReply, badHello]
   · rfl
+  · simp [pskReply]
   · simp [pskReply]
   · simp [pskReply]
   · exact ⟨[3, 4], by simp [pskReply], rfl⟩

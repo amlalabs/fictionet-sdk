@@ -20,6 +20,9 @@ package quicStreamProofs where
 
 @[default_target] lean_lib QuicStreamsOwned
 
+-- RFC 9000 sections 4.1 and 21.7: send owners and receive capacity.
+@[default_target] lean_lib QuicStreamsCapacity
+
 @[default_target] lean_lib QuicStreamsStorage
 
 @[default_target] lean_lib QuicStreamsStorageRefinement
