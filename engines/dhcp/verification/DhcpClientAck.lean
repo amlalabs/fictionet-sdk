@@ -312,9 +312,104 @@ theorem accept_ack_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes
       · rw [hLr] at hr'
         simpa [view, hph] using hr'
 
+/-- `notice`: the notice is pushed. -/
+theorem notice_spec {msg : Received B → DhcpEngineSpec.Message} {s : Client B OFFERS OUT}
+    {a : DhcpEngineSpec.ClientState} (h : Related msg c s a)
+    (hroom : a.outputs.length < c.outputCapacity) (n : Notice B) :
+    ∃ q, Client.notice inst cl s n = ok { s with outputs := q } ∧
+      Related msg c { s with outputs := q }
+        { a with outputs := a.outputs ++ [.notice (notice msg c.fallback n)] } := by
+  obtain ⟨xs, hq, rfl⟩ := h.queue
+  have hlen : xs.length < OUT.val := by
+    simpa [view, h.fixed.config.outputCapacity] using hroom
+  obtain ⟨q, hpush, hq'⟩ := push_spec (inst := inst) (cl := cl) s xs hq hlen (Output.Notice n)
+  refine ⟨q, by unfold Client.notice; exact hpush, ⟨h.fixed, h.rows, _, hq', ?_⟩⟩
+  simp [view, offers, output, h.fixed.fallback]
+
+/-- `inform_ack` is `informAck`: INFORMED, the vendor notice, and the
+configuration of the ACK for the address the INFORM was for (RFC 2131
+section 4.4.3). -/
+theorem inform_ack_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    (h : Related (msgOf bytes) c s a) (hroom : a.outputs.length + 2 ≤ c.outputCapacity)
+    (m : Received B) (hd : Decoded bytes m) (hr : Reads s bytes m) :
+    ∃ s', Client.inform_ack inst cl s m = ok s' ∧
+      Related (msgOf bytes) c s' (DhcpEngineSpec.informAck c a (msgOf bytes m)) ∧
+      Frame (msgOf bytes) c s s' := by
+  obtain ⟨xs, hq, rfl⟩ := h.queue
+  have h0 : Related (msgOf bytes) c { s with next_at := none, phase := Phase.Informed }
+      { view (msgOf bytes) s xs with phase := .informed, nextAt := none } :=
+    ⟨h.fixed, h.rows, xs, hq, by simp [view, offers, phase]⟩
+  have hvl := vendorNotices_length c (msgOf bytes m)
+  obtain ⟨sc, q, hvn, hl, h1⟩ := vendor_notices_spec (cl := cl) hb h0 m hd ⟨hr.long, hr.room, hr.index⟩
+    (by simp only [view, List.length_map] at hroom ⊢; omega)
+  have hroom1 : ((view (msgOf bytes) s xs).outputs ++
+      DhcpEngineSpec.vendorNotices c (msgOf bytes m)).length < c.outputCapacity := by
+    simp only [List.length_append]
+    omega
+  have hfx1 := h.fixed.withScratch sc hl
+  cases hia : s.inform_address with
+  | none =>
+    obtain ⟨k, sc', hcf, hl', hk⟩ := configure_spec hb hf
+      { s with next_at := none, phase := Phase.Informed, scratch := sc, outputs := q,
+               inform_address := none } hfx1 m hd ⟨hr.long, by simpa [hl] using hr.room, hr.index⟩
+      0#u32
+    have h2 : Related (msgOf bytes) c
+        { s with next_at := none, phase := Phase.Informed, scratch := sc', outputs := q,
+                 inform_address := none }
+        { view (msgOf bytes) s xs with
+          phase := .informed
+          nextAt := none
+          outputs := (view (msgOf bytes) s xs).outputs ++
+            DhcpEngineSpec.vendorNotices c (msgOf bytes m) } := by
+      obtain ⟨ys, hys, hv⟩ := h1.queue
+      refine ⟨h.fixed.withScratch sc' (by rw [hl', hl]), h.rows, ys, hys, ?_⟩
+      rw [hv]
+      simp [view, offers, hia]
+    obtain ⟨q', hn, h3⟩ := notice_spec (inst := inst) (cl := cl) h2 hroom1 (Notice.Initialized k)
+    refine ⟨{ s with next_at := none, phase := Phase.Informed, scratch := sc', outputs := q',
+                     inform_address := none }, ?_, ?_, Frame.of_eq rfl rfl (Or.inl rfl)⟩
+    · unfold Client.inform_ack
+      rw [hvn, bind_ok]
+      simp [hia, hcf, hn]
+    · have hview : (view (msgOf bytes) s xs).informAddress = none := by simp [view, hia]
+      unfold DhcpEngineSpec.informAck
+      rw [hview]
+      simp only [notice, hk, w32_zero] at h3
+      simpa [hview] using h3
+  | some A =>
+    obtain ⟨k, sc', hcf, hl', hk⟩ := configure_spec hb hf
+      { s with next_at := none, phase := Phase.Informed, scratch := sc, outputs := q,
+               inform_address := some A } hfx1 m hd
+      ⟨hr.long, by simpa [hl] using hr.room, hr.index⟩ A
+    have h2 : Related (msgOf bytes) c
+        { s with next_at := none, phase := Phase.Informed, scratch := sc', outputs := q,
+                 inform_address := some A }
+        { view (msgOf bytes) s xs with
+          phase := .informed
+          nextAt := none
+          outputs := (view (msgOf bytes) s xs).outputs ++
+            DhcpEngineSpec.vendorNotices c (msgOf bytes m) } := by
+      obtain ⟨ys, hys, hv⟩ := h1.queue
+      refine ⟨h.fixed.withScratch sc' (by rw [hl', hl]), h.rows, ys, hys, ?_⟩
+      rw [hv]
+      simp [view, offers, hia]
+    obtain ⟨q', hn, h3⟩ := notice_spec (inst := inst) (cl := cl) h2 hroom1 (Notice.Initialized k)
+    refine ⟨{ s with next_at := none, phase := Phase.Informed, scratch := sc', outputs := q',
+                     inform_address := some A }, ?_, ?_, Frame.of_eq rfl rfl (Or.inl rfl)⟩
+    · unfold Client.inform_ack
+      rw [hvn, bind_ok]
+      simp [hia, hcf, hn]
+    · have hview : (view (msgOf bytes) s xs).informAddress = some (w32 A) := by simp [view, hia]
+      unfold DhcpEngineSpec.informAck
+      rw [hview]
+      simp only [notice, hk] at h3
+      simpa [hview] using h3
+
 end Client
 
 end DhcpClient
 
 #print axioms DhcpClient.vendor_notices_spec
 #print axioms DhcpClient.accept_ack_spec
+#print axioms DhcpClient.inform_ack_spec
