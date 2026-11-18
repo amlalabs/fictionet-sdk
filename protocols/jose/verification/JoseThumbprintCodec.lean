@@ -55,7 +55,7 @@ theorem translated_thumbprint {B H : Type} (encoder : compact.Base64Url B)
   · simp [jwk.thumbprint, lift, Array.to_slice_mut, canonicalizes, hashesInput, writes, nEq,
       core.result.Result.Insts.CoreOpsTry.branch]
   · rw [Array.from_slice_val output encoded encodedSize, encodedExact, digestExact]
-    simpa [JoseProtoSpec.thumbprint] using
+    simpa [JoseProtoSpec.thumbprint, JoseProtoSpec.thumbprintDigest] using
       congrArg (fun bytes => JoseProtoSpec.base64url (CryptoSpec.sha256Digest bytes)) inputMeaning
 
 /-- The translated public JWK encoder writes the four AAuth members,

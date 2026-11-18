@@ -60,7 +60,8 @@ private theorem value_case {input : Slice U8} {limits : Limits} {start depth : U
       | .Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Node (core.convert.FromSame fictionet_proto_json.Error) residual) = ok (.Ok node)) :
-    ValueRead input limits node ∧ node.name = parse.NO_NAME ∧ node.parent = NO_NODE := by
+    ValueRead input limits node ∧ node.name = parse.NO_NAME ∧ node.parent = NO_NODE ∧
+      node.first = NO_NODE ∧ node.last = NO_NODE ∧ node.next = NO_NODE ∧ node.members = 0#usize := by
   obtain ⟨result, ended, read⟩ := (bound_ok _ _ _).mp read
   cases result with
   | Err error =>
@@ -70,13 +71,13 @@ private theorem value_case {input : Slice U8} {limits : Limits} {start depth : U
     have same : { Node.EMPTY with kind, span := ⟨start, ending⟩ } = node := by
       simpa [core.result.Result.Insts.CoreOpsTry.branch] using read
     subst node
-    exact ⟨successful_value_end ended, by rw [Node.EMPTY, parse.NO_NAME], by rw [Node.EMPTY]⟩
+    refine ⟨successful_value_end ended, by rw [Node.EMPTY, parse.NO_NAME], ?_⟩
+    simp [Node.EMPTY]
 
-/-- A node first produced by the translated value reader has exact
-string and number spans and has no assigned member name. -/
-theorem value_read {input : Slice U8} {limits : Limits} {start depth : Usize} {node : Node}
+theorem value_initial {input : Slice U8} {limits : Limits} {start depth : Usize} {node : Node}
     (read : parse.value input start depth limits .Alternate = ok (.Ok node)) :
-    ValueRead input limits node ∧ node.name = parse.NO_NAME ∧ node.parent = NO_NODE := by
+    ValueRead input limits node ∧ node.name = parse.NO_NAME ∧ node.parent = NO_NODE ∧
+      node.first = NO_NODE ∧ node.last = NO_NODE ∧ node.next = NO_NODE ∧ node.members = 0#usize := by
   unfold parse.value at read
   obtain ⟨head, _, read⟩ := (bound_ok _ _ _).mp read
   split at read <;> try exact value_case read
@@ -85,6 +86,14 @@ theorem value_read {input : Slice U8} {limits : Limits} {start depth : Usize} {n
     · exact value_case read
     · simp at read
   · simp at read
+
+/-- A node first produced by the translated value reader has exact
+string and number spans and has no assigned member name. -/
+theorem value_read {input : Slice U8} {limits : Limits} {start depth : Usize} {node : Node}
+    (read : parse.value input start depth limits .Alternate = ok (.Ok node)) :
+    ValueRead input limits node ∧ node.name = parse.NO_NAME ∧ node.parent = NO_NODE := by
+  obtain ⟨lexical, unnamed, parent, _⟩ := value_initial read
+  exact ⟨lexical, unnamed, parent⟩
 
 private theorem child_name_prefix {input : Slice U8} {limits : Limits} {parent : Node}
     {position start : Usize} {memberName : Span}
@@ -237,7 +246,7 @@ theorem link_origins {capacity : Usize} {index after : parse.Index capacity}
   rw [← ok_injective linked]
   exact (update_origin found (after := { before with members }) rfl).trans (bodyOrigin.trans headOrigin)
 
-private theorem unchanged_lookup {capacity : Usize} {index after : parse.Index capacity}
+theorem unchanged_lookup {capacity : Usize} {index after : parse.Index capacity}
     (same : after.nodes.val.map origin = index.nodes.val.map origin)
     {i : Nat} {node : Node} (found : index.nodes.val[i]? = some node) :
     ∃ next, after.nodes.val[i]? = some next ∧ origin next = origin node := by
@@ -245,14 +254,13 @@ private theorem unchanged_lookup {capacity : Usize} {index after : parse.Index c
   simp [found] at reading
   cases slot : after.nodes.val[i]? <;> simp_all
 
-/-- Closing the active container updates its closing offset and resumes
-parsing at its parent. All node origins and the occupied count are retained. -/
-theorem close_origins {capacity : Usize} {index after : parse.Index capacity}
+/-- Closing a container changes only its end offset. -/
+theorem close_updates {capacity : Usize} {index after : parse.Index capacity}
     {cursor following : parse.Cursor} {position : Usize} {node : Node}
-    (current : index.nodes.val[cursor.parent.val]? = some node) (container : Container node.kind)
+    (current : index.nodes.val[cursor.parent.val]? = some node)
     (closed : parse.Index.close index cursor position = ok (.Ok following, after)) :
-    after.nodes.val.map origin = index.nodes.val.map origin ∧ after.len = index.len ∧
-      following.parent = node.parent := by
+    ∃ ending, let updated := { node with span := { node.span with «end» := ending } }
+      after = { index with nodes := index.nodes.set cursor.parent updated } ∧ following.parent = node.parent := by
   unfold parse.Index.close at closed
   cases phase : cursor.phase <;> simp only [phase, bind_ok, Bool.false_eq_true, ↓reduceIte] at closed
   case Next => simp at closed
@@ -274,10 +282,19 @@ theorem close_origins {capacity : Usize} {index after : parse.Index capacity}
     have indexEq := congrArg Prod.snd result
     have cursorEq := core.result.Result.Ok.inj (congrArg Prod.fst result)
     dsimp only at indexEq cursorEq
-    rw [← indexEq, ← cursorEq]
-    have original : origin updated = origin node := by
-      rcases container with kind | kind <;> simp [updated, origin, kind]
-    exact ⟨update_origin current original, rfl, rfl⟩
+    exact ⟨ending, indexEq.symm, congrArg parse.Cursor.parent cursorEq.symm⟩
+
+/-- Closing a container retains the node origins and the occupied count. -/
+theorem close_origins {capacity : Usize} {index after : parse.Index capacity}
+    {cursor following : parse.Cursor} {position : Usize} {node : Node}
+    (current : index.nodes.val[cursor.parent.val]? = some node) (container : Container node.kind)
+    (closed : parse.Index.close index cursor position = ok (.Ok following, after)) :
+    after.nodes.val.map origin = index.nodes.val.map origin ∧ after.len = index.len ∧
+      following.parent = node.parent := by
+  obtain ⟨ending, rfl, resumes⟩ := close_updates current closed
+  have original : origin { node with span := { node.span with «end» := ending } } = origin node := by
+    rcases container with kind | kind <;> simp [origin, kind]
+  exact ⟨update_origin current original, rfl, resumes⟩
 
 private theorem ValueRead.of_origin {input : Slice U8} {limits : Limits} {node next : Node}
     (read : ValueRead input limits node) (same : origin next = origin node) : ValueRead input limits next := by
@@ -365,7 +382,7 @@ private theorem ValidOrigins.transfer {capacity : Usize} {input : Slice U8} {lim
     simpa [nameA, nameB] using valid.ordered i j oldA oldB before (by simpa [count] using within)
       storedA storedB (by simpa [nameB] using named)
 
-private theorem append_result {capacity : Usize} {index after : parse.Index capacity} {node : Node}
+theorem append_result {capacity : Usize} {index after : parse.Index capacity} {node : Node}
     {slot : Usize} (pushed : parse.Index.push index node = ok (.Ok slot, after)) :
     slot = index.len ∧ after.nodes = index.nodes.set index.len node ∧
       after.len.val = index.len.val + 1 ∧ after.len.val ≤ capacity.val := by
@@ -494,6 +511,28 @@ private theorem entered_active {capacity : Usize} {index after : parse.Index cap
     rw [← ok_injective entered]
     exact kept
 
+/-- The successful index writes in a general-mode parse. A comma advances
+the parser without changing the index. -/
+inductive IndexWrites {capacity : Usize} (input : Slice U8) (limits : Limits) :
+    parse.Index capacity → Prop where
+  | root {start root slot initial}
+      (read : parse.value input start 0#usize limits .Alternate = ok (.Ok root))
+      (push : parse.Index.push ⟨Array.repeat capacity Node.EMPTY, 0#usize⟩ root =
+        ok (.Ok slot, initial)) :
+      IndexWrites input limits initial
+  | close {index after cursor position following node}
+      (history : IndexWrites input limits index)
+      (occupied : cursor.parent.val < index.len.val)
+      (stored : index.nodes.val[cursor.parent.val]? = some node)
+      (closed : parse.Index.close index cursor position = ok (.Ok following, after)) :
+      IndexWrites input limits after
+  | child {index after cursor position following}
+      (history : IndexWrites input limits index)
+      (valid : ValidOrigins input limits index)
+      (occupied : cursor.parent.val < index.len.val)
+      (added : parse.Index.child index input cursor position limits .Alternate = ok (.Ok following, after)) :
+      IndexWrites input limits after
+
 private theorem close_preserves {capacity : Usize} {input : Slice U8} {limits : Limits}
     {index after : parse.Index capacity} {cursor following : parse.Cursor} {position : Usize}
     (valid : ValidOrigins input limits index) (occupied : cursor.parent.val < index.len.val)
@@ -555,16 +594,20 @@ private theorem step_preserves {capacity : Usize} {input : Slice U8} {limits : L
     {index after : parse.Index capacity} {cursor following : parse.Cursor}
     (valid : ValidOrigins input limits index) (active : Active index cursor.parent)
     (within : cursor.position.val ≤ input.length) (consumed : NamesConsumed index cursor.position)
+    (history : IndexWrites input limits index)
     (unfinished : cursor.parent ≠ NO_NODE)
     (stepped : parse.Index.step index input cursor limits .Alternate = ok (.Ok following, after)) :
     ValidOrigins input limits after ∧ Active after following.parent ∧
-      following.position.val ≤ input.length ∧ NamesConsumed after following.position := by
+      following.position.val ≤ input.length ∧ NamesConsumed after following.position ∧
+      IndexWrites input limits after := by
   obtain ⟨occupied, node, stored, kind⟩ := active.resolve_left unfinished
   obtain ⟨progress, bounded⟩ := step_position_progress within stepped
   have proves (next : ValidOrigins input limits after ∧ Active after following.parent ∧
-      NamesConsumed after following.position) : ValidOrigins input limits after ∧ Active after following.parent ∧
-      following.position.val ≤ input.length ∧ NamesConsumed after following.position :=
-    ⟨next.1, next.2.1, bounded, next.2.2⟩
+      NamesConsumed after following.position) (writes : IndexWrites input limits after) :
+      ValidOrigins input limits after ∧ Active after following.parent ∧
+      following.position.val ≤ input.length ∧ NamesConsumed after following.position ∧
+      IndexWrites input limits after :=
+    ⟨next.1, next.2.1, bounded, next.2.2, writes⟩
   unfold parse.Index.step at stepped
   obtain ⟨skipped, skip, stepped⟩ := (bound_ok _ _ _).mp stepped
   cases skipped with
@@ -579,9 +622,12 @@ private theorem step_preserves {capacity : Usize} {input : Slice U8} {limits : L
     obtain ⟨_, _, stepped⟩ := (bound_ok _ _ _).mp stepped
     split at stepped
     · exact proves (close_preserves valid occupied stored kind consumed progress.le stepped)
+        (.close history occupied stored stepped)
     · cases phase : cursor.phase <;> rw [phase] at stepped
       · exact proves (child_preserves valid occupied stored kind consumed fromCursor progress.le stepped)
+          (.child history valid occupied stepped)
       · exact proves (child_preserves valid occupied stored kind consumed fromCursor progress.le stepped)
+          (.child history valid occupied stepped)
       · dsimp only at stepped
         split at stepped
         · simp at stepped
@@ -592,39 +638,35 @@ private theorem step_preserves {capacity : Usize} {input : Slice U8} {limits : L
           have parent := congrArg parse.Cursor.parent cursorEq
           change cursor.parent = following.parent at parent
           rw [← indexEq, ← parent]
-          exact ⟨valid, active, bounded, consumed.advance progress.le⟩
+          exact ⟨valid, active, bounded, consumed.advance progress.le, history⟩
 
 private theorem trace_origins {capacity : Usize} {input : Slice U8} {limits : Limits}
     {index final : parse.Index capacity} {cursor last : parse.Cursor} {steps : Nat}
     (path : ParserSteps input limits .Alternate index cursor steps final last)
     (valid : ValidOrigins input limits index) (active : Active index cursor.parent)
-    (within : cursor.position.val ≤ input.length) (consumed : NamesConsumed index cursor.position) :
-    ValidOrigins input limits final := by
+    (within : cursor.position.val ≤ input.length) (consumed : NamesConsumed index cursor.position)
+    (history : IndexWrites input limits index) :
+    ValidOrigins input limits final ∧ IndexWrites input limits final ∧
+      last.position.val ≤ input.length := by
   induction path with
-  | stopped => exact valid
+  | stopped => exact ⟨valid, history, within⟩
   | continued openContainer step _ ih =>
-    obtain ⟨next, active, within, consumed⟩ := step_preserves valid active within consumed openContainer step
-    exact ih next active within consumed
+    obtain ⟨next, active, within, consumed, writes⟩ :=
+      step_preserves valid active within consumed history openContainer step
+    exact ih next active within consumed writes
 
-private theorem finish_index {capacity : Usize} {input : Slice U8} {position : Usize}
-    {index final : parse.Index capacity}
-    (finished : parse.finish input index position .Alternate = ok (.Ok final)) : index = final := by
-  unfold parse.finish at finished
-  obtain ⟨skipped, _, finished⟩ := (bound_ok _ _ _).mp finished
-  cases skipped with
-  | Err error =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at finished
-  | Ok ending =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at finished
-    split at finished
-    · exact core.result.Result.Ok.inj (ok_injective finished)
-    · simp at finished
-
-private theorem index_origins {capacity : Usize} {input : Slice U8} {limits : Limits}
-    {index : parse.Index capacity}
-    (decoded : parse.decode capacity input limits .Alternate = ok (.Ok index)) : ValidOrigins input limits index := by
-  obtain ⟨start, root, slot, initial, cursor, _, readRoot, push, enter, loop⟩ := decode_initial_stages decoded
+/-- Every successful prefix of a parse retains the lexer witnesses and
+index writes even if the input is later refused. -/
+theorem reachable_index_state {capacity : Usize} {input : Slice U8} {limits : Limits}
+    {start slot : Usize} {root : Node} {initial index : parse.Index capacity}
+    {cursor last : parse.Cursor} {steps : Nat}
+    (readRoot : parse.value input start 0#usize limits .Alternate = ok (.Ok root))
+    (push : parse.Index.push ⟨Array.repeat capacity Node.EMPTY, 0#usize⟩ root =
+      ok (.Ok slot, initial))
+    (enter : parse.enter 0#usize root 0#usize = ok cursor)
+    (path : ParserSteps input limits .Alternate initial cursor steps index last) :
+    ValidOrigins input limits index ∧ IndexWrites input limits index ∧
+      last.position.val ≤ input.length := by
   let empty : parse.Index capacity := ⟨Array.repeat capacity Node.EMPTY, 0#usize⟩
   have validEmpty : ValidOrigins input limits empty := by
     constructor
@@ -644,11 +686,19 @@ private theorem index_origins {capacity : Usize} {input : Slice U8} {limits : Li
   have consumed := append_consumed push noNames (Nat.zero_le _) nameEnd
   have ends := enter_position enter
   have inside : cursor.position.val ≤ input.length := ends ▸ (value_progress readRoot).2.2
+  exact trace_origins path initialized active inside consumed (.root readRoot push)
+
+private theorem index_origins {capacity : Usize} {input : Slice U8} {limits : Limits}
+    {index : parse.Index capacity}
+    (decoded : parse.decode capacity input limits .Alternate = ok (.Ok index)) :
+    ValidOrigins input limits index ∧ IndexWrites input limits index := by
+  obtain ⟨_, _, _, initial, cursor, _, readRoot, push, enter, loop⟩ := decode_initial_stages decoded
+  have inside : cursor.position.val ≤ input.length := (enter_position enter) ▸ (value_progress readRoot).2.2
   obtain ⟨steps, final, last, path, stopped⟩ := decode_loop_trace input limits .Alternate
     initial cursor (.Ok index) inside loop
   rcases stopped with ⟨_, finished⟩ | ⟨_, _, _, _, refused⟩
-  · have retained := trace_origins path initialized active inside consumed
-    exact finish_index finished ▸ retained
+  · obtain ⟨origins, writes, _⟩ := reachable_index_state readRoot push enter path
+    exact (finish_preserves_index finished).symm ▸ ⟨origins, writes⟩
   · cases refused
 
 /-- Every successful translated general JSON decoder run records the
@@ -659,7 +709,14 @@ theorem decoded_origins {capacity : Usize} {input : Slice U8} {limits : Limits}
     {document : Document capacity}
     (decoded : fictionet_proto_json.decode capacity input limits = ok (.Ok document)) :
     ValidOrigins input limits document.index :=
-  index_origins (document_parse_result
-    (show decode_with capacity input limits .Alternate = ok (.Ok document) from decoded)).2.2
+  (index_origins (document_parse_result
+    (show decode_with capacity input limits .Alternate = ok (.Ok document) from decoded)).2.2).1
+
+theorem decoded_index_writes {capacity : Usize} {input : Slice U8} {limits : Limits}
+    {document : Document capacity}
+    (decoded : fictionet_proto_json.decode capacity input limits = ok (.Ok document)) :
+    IndexWrites input limits document.index :=
+  (index_origins (document_parse_result
+    (show decode_with capacity input limits .Alternate = ok (.Ok document) from decoded)).2.2).2
 
 end JoseJsonLexemes

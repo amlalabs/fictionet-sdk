@@ -75,4 +75,11 @@ theorem jwk_refines (admitted : JwkGrammar encode64 members key seed) :
   obtain ⟨unique, keyType, curve, algorithm, fields⟩ := admitted
   exact ⟨unique, keyType, curve, Or.inr ⟨_, algorithm⟩, fields⟩
 
+/-- The RFC 7638 §3.4 SHA-256 choice, encoded for use as a JOSE identifier. -/
+def thumbprint (encode64 : Bytes → Bytes) (key : Bytes) : Bytes :=
+  encode64 (thumbprintDigest CryptoSpec.sha256Digest encode64 key)
+
+def thumbprintFromMembers (encode64 : Bytes → Bytes) (members : Object) : Option Bytes :=
+  (thumbprintInputFromMembers members).map (encode64 ∘ CryptoSpec.sha256Digest)
+
 end JoseProtoSpec
