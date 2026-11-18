@@ -144,6 +144,18 @@ def PacketSpace.can_send (self : PacketSpace) : Result Bool := do
   else let i ← self.next + 1#u64
        ok (i < PN_LIMIT)
 
+/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::can_track]:
+    Source: 'engines/quic-shape/src/lib.rs' -/
+def PacketSpace.can_track (self : PacketSpace) : Result Bool := do
+  if self.len < SENT_SLOTS
+  then PacketSpace.can_send self
+  else
+    let b ← Array.index_usize self.sent_outstanding self.head
+    if b
+    then ok false
+    else let i ← self.next + 1#u64
+         ok (i < PN_LIMIT)
+
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::record_packet]:
     Source: 'engines/quic-shape/src/lib.rs' -/
 def PacketSpace.record_packet

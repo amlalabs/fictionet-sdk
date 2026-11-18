@@ -20,9 +20,9 @@
 //! - `ack-16-32`: 32 tracked packets; one ACK frame of sixteen ranges
 //!   acknowledges the odd ones, the packet threshold declares 15 even ones
 //!   lost, and a second ACK frame of one range acknowledges the last.
-//! - `ack-loss-32`: 32 tracked packets; one ACK frame of one range
-//!   acknowledges the last four and the other 28 are declared lost by the
-//!   packet threshold.
+//! - `ack-loss-32`: 32 tracked packets; one ACK frame acknowledges the
+//!   last four and the other 28 are declared lost by the packet threshold.
+//!   A subsequent ACK settles all 28 retained losses.
 //! - `recovery-owned` and `recovery-driver`: send four 1,200-byte packets and
 //!   process their protected ACK. The owned mode keeps and settles four
 //!   backing ranges. The driver measures the packet work alone.
@@ -221,6 +221,15 @@ fn acks(shape: &str, r: u64) {
                     .is_err()
                 {
                     panic!("ack");
+                }
+                assert_eq!(summary.lost, 28);
+                assert_eq!(space.len, 32);
+                let end = ack_frame(&mut frame, top - 4, 27, &[]);
+                if space
+                    .read_ack(&mut streams, &frame[..end], 1, false, 1, 1000, &mut summary)
+                    .is_err()
+                {
+                    panic!("late ack");
                 }
             }
             _ => panic!("workload"),

@@ -9,6 +9,7 @@ public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.SentStream
 public import FictionetEngineQuicShape.Groups.ShortPacket
 public import FictionetEngineQuicShape.Groups.PacketSpace
+public import FictionetEngineQuicShape.Groups.PacketSpace_reclaim_for_send
 public import FictionetEngineQuicShape.Groups.Streams_sent_fin
 public import FictionetEngineQuicShape.Groups.seal_packet
 public import FictionetEngineQuicShape.Groups.SendRefusal
@@ -41,24 +42,25 @@ def Connection.after_send
   (total : Std.Usize) (now : fictionet_core.Time) :
   Result (Std.Usize × (Connection A))
   := do
+  let ps ← PacketSpace.reclaim_for_send self.application
   let i ← lift (UScalar.cast .U64 total)
-  let (_, ps) ← PacketSpace.record_packet self.application now i stream
+  let (_, ps1) ← PacketSpace.record_packet ps now i stream
   let row ← lift (UScalar.cast .Usize stream.row)
   let s ←
     if stream.fin
     then Streams.sent_fin self.streams row
     else ok self.streams
   let i1 ←
-    Connection.pto AeadInst { self with application := ps, streams := s }
+    Connection.pto AeadInst { self with application := ps1, streams := s }
   let i2 ← lift (core.num.U64.saturating_add now i1)
   let (_, tt) ←
     fictionet_core.timers.TimerTable.arm self.timers LOSS_TIMER i2
   if self.idle_armed_by_send
-  then ok (total, { self with application := ps, streams := s, timers := tt })
+  then ok (total, { self with application := ps1, streams := s, timers := tt })
   else
     let self1 ←
       Connection.restart_idle AeadInst
-        { self with application := ps, streams := s, timers := tt } now
+        { self with application := ps1, streams := s, timers := tt } now
     ok (total, { self1 with idle_armed_by_send := true })
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::transmit_stream]:
