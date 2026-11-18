@@ -147,14 +147,17 @@ theorem child_predecessor_split {capacity : Usize} {input : Slice U8}
         obtain ⟨front, back, split, selected, low, high⟩ := memberSearch_split ordered (ok_injective found)
         exact ⟨front, back, split, selected, low, high, fun impossible => by cases impossible⟩
 
-/-- A successful object prefix supplies the name derivation used by member
-comparison. Its span records the opening and closing quote boundaries. -/
-theorem child_prefix_read {input : Slice U8} {parent : Node} {position start : Usize}
+/-- A successful object prefix records the quoted name, colon and both
+whitespace intervals at the positions read by the translated parser. -/
+theorem child_prefix_stages {input : Slice U8} {parent : Node} {position start : Usize}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {span : Span}
     (object : parent.kind = .Object)
     (accepted : parse.child_prefix input parent position limits mode = ok (.Ok (start, span))) :
     span.start = position ∧ parse.string input position limits mode = ok (.Ok span.end) ∧
-      parent.members ≠ limits.object_members_max ∧ span.end.val < start.val := by
+      parent.members ≠ limits.object_members_max ∧
+      ∃ separator afterColon, parse.skip input span.end mode = ok (.Ok separator) ∧
+        parse.byte input separator = ok 58#u8 ∧ afterColon.val = separator.val + 1 ∧
+        parse.skip input afterColon mode = ok (.Ok start) := by
   simp only [parse.child_prefix, object, bind_ok, ↓reduceIte] at accepted
   split at accepted
   · simp at accepted
@@ -166,27 +169,42 @@ theorem child_prefix_read {input : Slice U8} {parent : Node} {position start : U
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at tail
   | Ok ending =>
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at tail
-    have consumed := (colon_prefix_progress (span := ⟨position, ending⟩) (string_progress read).2.1 tail).1
-    obtain ⟨skipped, _, tail⟩ := (bind_returns _ _ _).mp tail
+    obtain ⟨skipped, beforeColon, tail⟩ := (bind_returns _ _ _).mp tail
     cases skipped with
     | Err _ =>
       simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at tail
     | Ok separator =>
       simp only [bind_ok] at tail
-      obtain ⟨token, _, tail⟩ := (bind_returns _ _ _).mp tail
+      obtain ⟨token, byte, tail⟩ := (bind_returns _ _ _).mp tail
       split at tail
       · simp at tail
-      obtain ⟨after, _, tail⟩ := (bind_returns _ _ _).mp tail
-      obtain ⟨skipped, _, tail⟩ := (bind_returns _ _ _).mp tail
+      rename_i valid
+      have colon : token = 58#u8 := UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using valid)
+      obtain ⟨after, advanced, tail⟩ := (bind_returns _ _ _).mp tail
+      obtain ⟨skipped, afterColon, tail⟩ := (bind_returns _ _ _).mp tail
       cases skipped with
       | Err _ =>
         simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at tail
       | Ok following =>
         simp only [bind_ok] at tail
-        have same : ({ start := position, «end» := ending } : Span) = span :=
-          congrArg Prod.snd (core.result.Result.Ok.inj (ok_injective tail))
-        subst span
-        exact ⟨rfl, read, notFull, consumed⟩
+        have same := core.result.Result.Ok.inj (ok_injective tail)
+        cases same
+        exact ⟨rfl, read, notFull, separator, after, beforeColon, colon ▸ byte, advance_value advanced, afterColon⟩
+
+/-- A successful object prefix supplies the name derivation used by member
+comparison. Its span records the opening and closing quote boundaries. -/
+theorem child_prefix_read {input : Slice U8} {parent : Node} {position start : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {span : Span}
+    (object : parent.kind = .Object)
+    (accepted : parse.child_prefix input parent position limits mode = ok (.Ok (start, span))) :
+    span.start = position ∧ parse.string input position limits mode = ok (.Ok span.end) ∧
+      parent.members ≠ limits.object_members_max ∧ span.end.val < start.val := by
+  obtain ⟨whereAt, nameRead, room, separator, after, beforeColon, colon, advance, afterColon⟩ :=
+    child_prefix_stages object accepted
+  have before := skip_progress (string_progress nameRead).2.1 beforeColon
+  have inside := byte_in_bounds colon (by decide)
+  have later := skip_progress (by omega : after.val ≤ input.length) afterColon
+  exact ⟨whereAt, nameRead, room, by omega⟩
 
 theorem child_prefix_name {input : Slice U8} {parent : Node} {position start : Usize}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {span : Span}

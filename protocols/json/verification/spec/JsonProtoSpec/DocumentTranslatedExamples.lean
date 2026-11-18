@@ -4,6 +4,9 @@ import all JsonProtoSpec.ParserTotal
 import all JsonProtoSpec.ParserWhitespace
 import all JsonProtoSpec.EncoderValue
 import all JsonProtoSpec.Render
+import JsonProtoSpec.CanonicalWireTrace
+import all JsonProtoSpec.InterfaceLexical
+import all JsonProtoSpec.Lexical
 
 namespace JsonProtoSpec.Runtime
 
@@ -123,6 +126,18 @@ private theorem accepts_empty_array : ∃ document : fictionet_proto_json.Docume
   have one : closedIndex.len.val = 1 := by simpa [closedIndex, initial] using size
   refine ⟨⟨emptyArray, closedIndex, limits⟩, ?_, one, readable⟩
   simp [decode_canonical, decode_with, completed, core.result.Result.Insts.CoreOpsTry.branch]
+
+example : ∃ document : fictionet_proto_json.Document 1#usize,
+    decode_canonical 1#usize emptyArray limits = ok (.Ok document) ∧
+    DocumentTokens emptyArray limits .Canonical document.index [.leftBracket, .rightBracket] := by
+  obtain ⟨document, decoded, _, _⟩ := accepts_empty_array
+  obtain ⟨text, tokens, _, utf8, lexed, _, trace⟩ := canonical_decode_wire_grammar decoded
+  have source : sourceSuffix emptyArray 0#usize = wireBytes "[]".toList := rfl
+  have sameText := Option.some.inj (utf8.symm.trans (source_utf8 source))
+  subst text
+  have independent : canonicalTokens (String.ofList "[]".toList).toList = some [.leftBracket, .rightBracket] := rfl
+  have sameTokens := Option.some.inj (lexed.symm.trans independent)
+  exact ⟨document, decoded, sameTokens ▸ trace⟩
 
 /-- The same two-byte array is the exact payload of the translated encoder
 for its decoded semantic tree. -/
