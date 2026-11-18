@@ -729,6 +729,13 @@ def AfterServer (p : Phase) : Prop :=
 /-- A local Finished is somewhere in the wire history. -/
 def FinishedIn (ws : List Tls.Ev) : Prop := ∃ r, Tls.Ev.sendHandshake 20 r ∈ ws
 
+/-- The nonces of the server's NewSessionTickets in a history, in order:
+the `earlierNonces` that `Tls.SentHandshakeEventOk` reads. -/
+def ticketNoncesOf (history : List Tls.HandshakeEvent) : List Bytes :=
+  history.filterMap fun prior => match prior.fromServer, prior.body with
+    | true, .newSessionTicket t => some t.ticketNonce
+    | _, _ => none
+
 /-- Facts of a running connection: the engine's flags against its history. -/
 structure Running (w : Codec) (k : Crypto) (cfg : Config) (c : State)
     (tr : List Tls.RuntimeStep) : Prop where
@@ -771,6 +778,11 @@ structure Running (w : Codec) (k : Crypto) (cfg : Config) (c : State)
   the retry may change (`RetryHello`). -/
   retriedHello : ∀ hrr ch1 ch2, c.retry = some hrr → c.firstHello = some ch1 →
     c.phase ≠ .retryHello → c.hello = some ch2 → RetryHello w k cfg ch1 hrr ch2
+  /-- RFC 8446 section 4.6.1: a server's nonces are those of the tickets
+  it has sent, in order, each "unique across all tickets issued on this
+  connection". -/
+  serverNonces : cfg.side = .server →
+    ticketNoncesOf (hist tr) = c.ticketNonces ∧ c.ticketNonces.Nodup
 
 /-- The invariant of a labeled run: the protocol facts of its trace, and
 what the engine state says about that trace. -/
@@ -803,6 +815,7 @@ theorem Agree.start (w : Codec) (k : Crypto) (cfg : Config) (now : Nat) :
       noRetry := fun _ _ h => by simp [hist, Tls.runtimeHistory] at h
       retryOk := fun _ h => by cases h
       retriedHello := fun _ _ _ h => by cases h
+      serverNonces := fun _ => ⟨rfl, List.nodup_nil⟩
       helloDecodes := fun _ h => by cases h
       firstOffer := fun _ h => by cases h
       earlyOffered := fun h => by cases h
@@ -978,6 +991,7 @@ structure SameView (c d : State) : Prop where
   earlyEnded : d.earlyEnded = c.earlyEnded
   earlySent : d.earlySent = c.earlySent
   updatePending : d.updatePending = c.updatePending
+  ticketNonces : d.ticketNonces = c.ticketNonces
 
 /-- The engine fields `Running` reads. -/
 structure RunView (c d : State) : Prop where
@@ -992,10 +1006,11 @@ structure RunView (c d : State) : Prop where
   initialRequest : d.initialRequest = c.initialRequest
   earlyEnded : d.earlyEnded = c.earlyEnded
   updatePending : d.updatePending = c.updatePending
+  ticketNonces : d.ticketNonces = c.ticketNonces
 
 theorem SameView.run {c d : State} (v : SameView c d) : RunView c d :=
   ⟨v.firstHello, v.hello, v.retry, v.phase, v.earlyOffered, v.serverFinished, v.clientFinished,
-    v.earlyAccepted, v.initialRequest, v.earlyEnded, v.updatePending⟩
+    v.earlyAccepted, v.initialRequest, v.earlyEnded, v.updatePending, v.ticketNonces⟩
 
 theorem Running.runView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {tr : List Tls.RuntimeStep} (run : Running w k cfg c tr) (v : RunView c d)
@@ -1012,6 +1027,7 @@ theorem Running.runView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     noRetry := by rw [v.retry]; exact run.noRetry
     retryOk := by rw [v.retry, v.firstHello]; exact run.retryOk
     retriedHello := by rw [v.retry, v.firstHello, v.phase, v.hello]; exact run.retriedHello
+    serverNonces := by rw [v.ticketNonces]; exact run.serverNonces
     helloDecodes := by rw [v.hello]; exact run.helloDecodes
     firstOffer := by rw [v.firstHello]; exact run.firstOffer
     earlyOffered := by rw [v.earlyOffered, v.hello]; exact run.earlyOffered
@@ -1071,6 +1087,7 @@ theorem Running.extend {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     noRetry := same ▸ run.noRetry
     retryOk := same ▸ run.retryOk
     retriedHello := run.retriedHello
+    serverNonces := same ▸ run.serverNonces
     helloDecodes := run.helloDecodes
     firstOffer := run.firstOffer
     earlyOffered := run.earlyOffered
@@ -1407,6 +1424,12 @@ theorem commit_hello : (commitMessage w k cfg c s m phase).hello =
     match m with | .clientHello ch => some ch | _ => c.hello := by field (State.hello)
 theorem commit_earlyOffered : (commitMessage w k cfg c s m phase).earlyOffered =
     match m with | .clientHello ch => decide (Has ch.exts 42) | _ => c.earlyOffered := by field (State.earlyOffered)
+theorem commit_ticketNonces : (commitMessage w k cfg c s m phase).ticketNonces =
+    match m with
+    | .newSessionTicket t =>
+      if c.ticketNonces.length < cfg.ticketLimit then c.ticketNonces ++ [t.ticketNonce]
+      else c.ticketNonces
+    | _ => c.ticketNonces := by field (State.ticketNonces)
 theorem commit_retry : (commitMessage w k cfg c s m phase).retry =
     match m with
     | .serverHello sh => if sh.random = w.retryRandom then some sh else c.retry
@@ -1679,7 +1702,7 @@ theorem Running.commit (run : Running w k cfg c tr)
     ownFinished := ?_, clientFinished := ?_, serverFinished := ?_, clientAfterServer := ?_,
     afterServer := ?_, helloPhase := ?_, connected := ?_, earlyAccepted := ?_, requests := ?_,
     earlyEnded := ?_, earlyBytes := ?_, earlyNone := ?_, keyUpdate := ?_, noFinished := ?_, retryOk := ?_,
-    retriedHello := ?_ }
+    retriedHello := ?_, serverNonces := ?_ }
   case refine_1 =>
     rw [head, ← run.firstHello, commit_firstHello]
     cases m <;> simp [bodyHello]
@@ -2202,6 +2225,24 @@ theorem Running.commit (run : Running w k cfg c tr)
       refine run.retriedHello hrr ch1 ch2 hRetry hFirst (fun retryP => ?_) hHello
       simp only [nextPhase, retryP] at order
       (repeat' split at order) <;> simp_all
+  case refine_26 =>
+    intro server
+    obtain ⟨eq, nd⟩ := run.serverNonces server
+    rw [commit_ticketNonces, histEq]
+    unfold ticketNoncesOf at eq ⊢
+    rw [List.filterMap_append, eq]
+    cases m with
+    | newSessionTicket t =>
+      have sServer := (nextPhase_newSessionTicket order).1
+      subst sServer
+      obtain ⟨_, fresh, under, _⟩ := sends server.symm
+      simp only [messageEvent, decide_true, List.filterMap_cons, List.filterMap_nil, under,
+        ite_true]
+      refine ⟨trivial, List.nodup_append.mpr ⟨nd, List.nodup_singleton _, ?_⟩⟩
+      intro a ha b hb same
+      rw [List.mem_singleton] at hb
+      exact fresh (hb ▸ same ▸ ha)
+    | _ => simpa [messageEvent] using nd
 
 end Commit
 
@@ -2592,7 +2633,7 @@ theorem Agree.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State}
 /-! ## Receiving a record -/
 
 theorem sameView_refl (c : State) : SameView c c :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Fields outside the view may change freely. -/
 theorem Agree.otherFields {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
@@ -2809,7 +2850,7 @@ theorem Agree.peerClosure {w : Codec} {k : Crypto} {cfg : Config} {c : State}
   have closure : Tls.Alert.IsClosure a.description := Or.inl zero
   have agree1 := agree.peerClosureAlert (d := { c with readClosed := true, incomingFragment := [] })
     running a closure snap running rfl (Or.inl rfl) (fun _ => Or.inl rfl)
-    (fun run => run.runView ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl)
+    (fun run => run.runView ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl)
   have noFail := no_fails_of_running agree running
   have shape := push_single snap tr (.receiveAlert a) (by intro h; cases h)
   rw [pushAll_cons, pushAll_cons, pushAll_nil]
@@ -2832,7 +2873,7 @@ theorem Agree.peerCanceled {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     Agree w k cfg { c with readCanceled := true } (pushAll snap tr [.receiveAlert a]) :=
   agree.peerClosureAlert running a (Or.inr ninety) snap running rfl (Or.inr rfl)
     (fun h => by rcases h with h | h <;> simp [h])
-    (fun run => run.runView ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl)
+    (fun run => run.runView ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl)
 
 /-- RFC 8446 section 6: a received error alert ends the connection. -/
 theorem Agree.peerFatal {w : Codec} {k : Crypto} {cfg : Config} {c : State}
@@ -2873,8 +2914,8 @@ theorem ConsumeL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {by
     (hsnap : d.failed = true → snap = []) :
     Agree w k cfg d (pushAll snap tr obs) := by
   induction consumed generalizing tr with
-  | empty c => exact agree.otherFields ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
-  | «prefix» c bytes _ _ => exact agree.otherFields ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
+  | empty c => exact agree.otherFields ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
+  | «prefix» c bytes _ _ => exact agree.otherFields ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
   | message c d e bytes frame rest m first tail obs _ _ _ received _ ih =>
     cases received with
     | accept phase order checked _ =>
@@ -2938,7 +2979,7 @@ theorem DeliverL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {ki
       (by simp [contentChecks]) rfl
     apply agree.receiveData running reading uncanceled
       (agree.dataAllowed running reads allowed)
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | canceledData => exact agree
   | closure _ a _ _ zero => exact agree.peerClosure running a zero snap
   | canceled _ a _ _ ninety => exact agree.peerCanceled running a ninety snap
@@ -2963,7 +3004,7 @@ theorem ReceiveRecordL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : Stat
   | encrypted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
     have v : SameView c (bumpRead cfg { c with earlySkipEnded := true }) := by
       unfold bumpRead; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl⟩
     refine delivered.agree (bumped _ v) (by rw [v.failed]; exact running)
       (by rw [v.readClosed]; exact reading) ?_ ext hsnap
     unfold ReadsRecords at *
@@ -2971,7 +3012,7 @@ theorem ReceiveRecordL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : Stat
     exact reads
   | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
     have v : SameView c { c with read := bump c.read } :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     exact delivered.agree (bumped _ v) running reading reads ext hsnap
   | badHeader _ _ a _ _ faulted _ abort =>
     exact abort.agreeAt agree running (fault_errorCode (recordChecks_codes _ _ _) faulted) hsnap
@@ -2988,7 +3029,7 @@ theorem ReceiveRecordL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : Stat
     · rw [which.2]; decide
   | skip =>
     exact agree.otherFields
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ running
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
   | exhausted _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
 
@@ -3026,7 +3067,7 @@ theorem SendRecord.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State
   have same := sent.same
   unfold SameButWrite at same
   rw [same]
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem SendChunks.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {bytes : Bytes} {effects : List Effect} (sent : SendChunks w k cfg c bytes d effects) :
@@ -3034,7 +3075,7 @@ theorem SendChunks.sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State
   have same := sent.same
   unfold SameButWrite at same
   rw [same]
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem commit_sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State} (s : Side) (m : Body)
     (phase : Phase) (same : SameButWrite c d) :
@@ -3045,7 +3086,7 @@ theorem commit_sameView {w : Codec} {k : Crypto} {cfg : Config} {c d : State} (s
     simp only [commit_failed, commit_readClosed, commit_readCanceled, commit_writeClosed,
       commit_firstHello, commit_hello, commit_retry, commitMessage_phase, commit_earlyOffered,
       commit_serverFinished, commit_clientFinished, commit_earlyAccepted, commit_initialRequest,
-      commit_earlyEnded, commit_earlySent, commit_updatePending]
+      commit_earlyEnded, commit_earlySent, commit_updatePending, commit_ticketNonces]
 
 /-- One application record this endpoint sends: the handshake history is
 unchanged and the early bytes grow by its length until the local Finished. -/
@@ -3069,6 +3110,7 @@ theorem Running.extendData {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     noRetry := by rw [v.retry, same]; exact run.noRetry
     retryOk := by rw [v.retry, v.firstHello, same]; exact run.retryOk
     retriedHello := by rw [v.retry, v.firstHello, v.phase, v.hello]; exact run.retriedHello
+    serverNonces := by rw [v.ticketNonces, same]; exact run.serverNonces
     helloDecodes := by rw [v.hello]; exact run.helloDecodes
     firstOffer := by rw [v.firstHello]; exact run.firstOffer
     earlyOffered := by rw [v.earlyOffered, v.hello]; exact run.earlyOffered
@@ -3556,7 +3598,7 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
   | sendFlight planned sent messages wireEffects semanticEffects obs running open_ _ flight _ =>
     have a := flight.agree (snap := secretsOf (sentFlight c planned sent)) agree running open_ ext
     have v : SameView planned (sentFlight c planned sent) :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     refine a.sameView v (fun f => ?_)
     rw [v.failed, flight.notFailed, running] at f
     cases f
@@ -3566,7 +3608,7 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
     exact abort.agreeAt agree running (by decide) (failed_secrets_of_abort abort)
   | share group running _ _ =>
     exact agree.otherFields ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl⟩ running
+      rfl, rfl, rfl⟩ running
   | application d bytes wire running open_ _ allowed sent =>
     have v := sent.sameView
     refine agree.sendData running bytes (secretsOf d) v.run (by rw [v.failed]; exact running)
@@ -3589,7 +3631,7 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
     obtain ⟨client, offered, _, _, _, _⟩ := allowed'
     refine agree.sendData running bytes _ ⟨v.firstHello, v.hello, v.retry, v.phase, v.earlyOffered,
       v.serverFinished, v.clientFinished, v.earlyAccepted, v.initialRequest, v.earlyEnded,
-      v.updatePending⟩ (by rw [v.failed]; exact running) v.writeClosed
+      v.updatePending, v.ticketNonces⟩ (by rw [v.failed]; exact running) v.writeClosed
       (fun h => by rw [v.readClosed, v.readCanceled]; exact h)
       (fun early limit compat old =>
         agree.earlyWire running supported pskLimits open_ allowed bytes budget _ early limit compat old)
@@ -3611,7 +3653,7 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
       ⟨by decide, Or.inl rfl⟩ (secretsOf { d with writeClosed := true, outgoingFragment := [] })
       (d := { d with writeClosed := true, outgoingFragment := [] })
       ⟨v.firstHello, v.hello, v.retry, v.phase, v.earlyOffered, v.serverFinished, v.clientFinished,
-        v.earlyAccepted, v.initialRequest, v.earlyEnded, v.updatePending⟩ v.earlySent
+        v.earlyAccepted, v.initialRequest, v.earlyEnded, v.updatePending, v.ticketNonces⟩ v.earlySent
       (by simp only; rw [v.failed]; exact running) v.readClosed v.readCanceled
       (fun _ => rfl) (fun _ => rfl)
     rw [pushAll_cons, pushAll_cons, pushAll_nil]
@@ -3630,7 +3672,7 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
     exact agree.sendClosure running open_ ⟨1, 90⟩ (Or.inr rfl) ⟨by decide, Or.inl rfl⟩ _
       (d := { d with writeCanceled := true })
       ⟨v.firstHello, v.hello, v.retry, v.phase, v.earlyOffered, v.serverFinished, v.clientFinished,
-        v.earlyAccepted, v.initialRequest, v.earlyEnded, v.updatePending⟩ v.earlySent
+        v.earlyAccepted, v.initialRequest, v.earlyEnded, v.updatePending, v.ticketNonces⟩ v.earlySent
       (by simp only; rw [v.failed]; exact running) v.readClosed v.readCanceled
       (fun h => absurd h (by decide)) (fun h => by simp only; rw [v.writeClosed]; exact h)
   | cleanEnd => exact agree
@@ -3648,7 +3690,7 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
     exact abort.agreeAt agree running (by decide) (failed_secrets_of_abort abort)
   | tick elapsed =>
     exact agree.tick _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl⟩ rfl (fun p mem => by
+      rfl, rfl⟩ rfl (fun p mem => by
         obtain ⟨old, within⟩ := List.mem_filter.mp mem
         simp only [decide_eq_true_eq] at within
         refine ⟨old, ?_⟩
