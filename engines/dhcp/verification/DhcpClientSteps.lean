@@ -25,9 +25,13 @@ structure EntropyRel {E : Type} (inst : Entropy E) (e : E) (r : DhcpEngineSpec.E
 /-- The clock bound, `LIMIT`. -/
 abbrev limit : Nat := 4611686018427387904
 
-/-- Every counter of the spec state within the clock bound. -/
+/-- Every counter of the spec state within its machine-integer bound: the
+clock within `LIMIT`, and the entropy index and try count within twice
+`LIMIT`. A public call starts with all three within `LIMIT` (`within`) and
+makes a bounded number of draws and tries, so every step inside it keeps
+this bound, under which no sum overflows. -/
 def Within (a : DhcpEngineSpec.ClientState) : Prop :=
-  a.now ≤ limit ∧ a.entropyIndex ≤ limit ∧ a.tries ≤ limit
+  a.now ≤ limit ∧ a.entropyIndex ≤ 2 * limit ∧ a.tries ≤ 2 * limit
 
 theorem draw_spec {E : Type} {inst : Entropy E} {e : E} {r : DhcpEngineSpec.Entropy}
     (h : EntropyRel inst e r) (i u : U64) :

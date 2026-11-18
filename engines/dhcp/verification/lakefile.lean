@@ -66,5 +66,8 @@ package dhcpEngineSpec where
 /-- Sends: the message, its destination, and the timers they set. -/
 @[default_target] lean_lib DhcpClientSend
 
+/-- The ordinary timers. -/
+@[default_target] lean_lib DhcpClientTimers
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
