@@ -109,6 +109,9 @@ DHCPRELEASE. -/
 /-- The pump and the tick. -/
 @[default_target] lean_lib DhcpClientPump
 
+/-- Settled states and the drain. -/
+@[default_target] lean_lib DhcpClientDrain
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
 
