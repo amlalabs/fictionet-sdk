@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Message
+public import FictionetProtoDhcp.Groups.dhcp_kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,5 +46,38 @@ def Received.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (Received B) := {
   clone := Received.Insts.CoreCloneClone.clone corecloneCloneInst
 }
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Received<B>}::new]:
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+def Received.new
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (payload : B) :
+  Result (Option (Received B))
+  := do
+  let s ← coreconvertAsRefBSliceU8Inst.as_ref payload
+  let r ← fictionet_proto_dhcp.dhcp.decode s
+  match r with
+  | core.result.Result.Ok m =>
+    let b ← fictionet_proto_dhcp.dhcp.Message.direction_ok m
+    if b
+    then ok (some { payload, reading := m })
+    else ok none
+  | core.result.Result.Err _ => ok none
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Received<B>}::payload]:
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+def Received.impl.payload {B : Type _} (self : Received B) : Result B := do
+  ok self.payload
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Received<B>}::reading]:
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+def Received.impl.reading
+  {B : Type _} (self : Received B) :
+  Result fictionet_proto_dhcp.dhcp.Message
+  := do
+  ok self.reading
 
 end fictionet_engine_dhcp

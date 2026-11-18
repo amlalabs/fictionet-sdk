@@ -83,8 +83,17 @@ fn client() -> C {
 
 /// A server message: header fields, then options as (code, value).
 fn server_message(kind: u8, xid: u32, yiaddr: u32, options: &[(u8, &[u8])]) -> Received<Buf> {
+    let bytes = message_bytes(2, kind, xid, yiaddr, options);
+    match Received::new(Buf(Rc::from(bytes))) {
+        Some(m) => m,
+        None => panic!("the test message is not deliverable"),
+    }
+}
+
+/// The octets of a message with 'op' `op`, then options as (code, value).
+fn message_bytes(op: u8, kind: u8, xid: u32, yiaddr: u32, options: &[(u8, &[u8])]) -> Vec<u8> {
     let mut bytes = std::vec![0u8; dhcp::MIN_MESSAGE];
-    bytes[0] = 2;
+    bytes[0] = op;
     bytes[1] = 1;
     bytes[2] = 6;
     bytes[4..8].copy_from_slice(&xid.to_be_bytes());
@@ -98,14 +107,7 @@ fn server_message(kind: u8, xid: u32, yiaddr: u32, options: &[(u8, &[u8])]) -> R
         bytes.extend_from_slice(value);
     }
     bytes.push(255);
-    let reading = match dhcp::decode(&bytes) {
-        Ok(m) => m,
-        Err(e) => panic!("the test message does not decode: {e:?}"),
-    };
-    Received {
-        payload: Buf(Rc::from(bytes)),
-        reading,
-    }
+    bytes
 }
 
 fn lease_options(lease: u32) -> Vec<(u8, Vec<u8>)> {
@@ -234,6 +236,90 @@ fn renewal_rebinding_and_expiry_follow_the_lease() {
     assert_eq!(c.address(), None);
     assert_eq!(c.phase(), Phase::Init);
     assert!(pump_final(&c));
+}
+
+/// A scheduler that only advances to the advertised wake moment, draining
+/// every output, takes a bound client through RENEWING, REBINDING and
+/// expiry: each advertised moment is after the clock (RFC 2131 section
+/// 4.4.5), and a timer acts at each one.
+#[test]
+fn wake_alone_drives_renewal_rebinding_and_expiry() {
+    let e = Mix(13);
+    let mut c = client();
+    bind(&mut c, &e, 1000);
+    let mut phases = std::vec![c.phase()];
+    let mut stopped = false;
+    let mut steps = 0;
+    while !stopped {
+        steps += 1;
+        assert!(steps < 100, "the lease never ended: {phases:?}");
+        let Some(w) = c.wake() else {
+            panic!("a client with a lease has a deadline")
+        };
+        assert!(w > c.now(), "the wake moment {w} is not after {}", c.now());
+        let queued = c.queued();
+        assert!(c.tick(&e, w - c.now()));
+        assert!(c.queued() > queued, "no timer acted at the wake moment {w}");
+        for o in drain_all(&mut c, &e) {
+            if matches!(o, Output::Notice(Notice::StopAddress(a)) if a == ADDRESS) {
+                stopped = true;
+            }
+        }
+        phases.push(c.phase());
+    }
+    assert!(phases.contains(&Phase::Renewing));
+    assert!(phases.contains(&Phase::Rebinding));
+    assert_eq!(c.phase(), Phase::Init);
+    assert_eq!(pair(c.addresses()), (None, None));
+}
+
+/// RFC 2131 section 4.4.6: the released address stays usable while its
+/// DHCPRELEASE is queued, and not after it is drained or the lease ends.
+/// The bound and the releasing address.
+fn pair(a: Addresses) -> (Option<u32>, Option<u32>) {
+    (a.bound, a.releasing)
+}
+
+#[test]
+fn a_released_address_stays_until_its_release_is_drained() {
+    let e = Mix(17);
+    let mut c = client();
+    bind(&mut c, &e, 3600);
+    assert_eq!(pair(c.addresses()), (Some(ADDRESS), None));
+    assert_eq!(c.command(&e, Command::Release), Answer::Consumed);
+    let releasing = (None, Some(ADDRESS));
+    assert_eq!(pair(c.addresses()), releasing);
+    let Some(Output::Send(s)) = c.drain(&e) else {
+        panic!("the release is the oldest output")
+    };
+    assert_eq!((s.kind, s.ciaddr), (SendType::Release, ADDRESS));
+    assert_eq!(pair(c.addresses()), (None, None));
+
+    let mut c = client();
+    bind(&mut c, &e, 1000);
+    let Some(ends) = c.lease.as_ref().and_then(|l| l.expires) else {
+        panic!("bound without an expiry")
+    };
+    assert_eq!(c.command(&e, Command::Release), Answer::Consumed);
+    assert!(c.tick(&e, ends - 1 - c.now()));
+    assert_eq!(pair(c.addresses()), releasing);
+    assert!(c.tick(&e, 1));
+    assert_eq!(pair(c.addresses()), (None, None));
+}
+
+/// RFC 2131 section 3.1: a payload whose 'op' disagrees with its message
+/// type decodes, but is not a message the engine takes.
+#[test]
+fn a_reply_type_with_a_request_op_is_not_received() {
+    let offer = lease_options(60);
+    let borrowed: Vec<(u8, &[u8])> = offer.iter().map(|(c, v)| (*c, v.as_slice())).collect();
+    let request_op = message_bytes(1, 2, 7, ADDRESS, &borrowed);
+    assert!(dhcp::decode(&request_op).is_ok());
+    assert!(Received::new(Buf(Rc::from(request_op))).is_none());
+    let reply_op = message_bytes(2, 2, 7, ADDRESS, &borrowed);
+    assert!(Received::new(Buf(Rc::from(reply_op))).is_some());
+    let discover_reply = message_bytes(2, 1, 7, ADDRESS, &borrowed);
+    assert!(Received::new(Buf(Rc::from(discover_reply))).is_none());
 }
 
 #[test]

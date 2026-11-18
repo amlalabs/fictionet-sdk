@@ -170,6 +170,21 @@ impl MessageType {
             _ => None,
         }
     }
+
+    /// Whether a client sends this type (RFC 2131 §3), so its 'op' is
+    /// BOOTREQUEST.
+    pub const fn from_client(self) -> bool {
+        match self {
+            Self::Discover => true,
+            Self::Request => true,
+            Self::Decline => true,
+            Self::Release => true,
+            Self::Inform => true,
+            Self::Offer => false,
+            Self::Ack => false,
+            Self::Nak => false,
+        }
+    }
 }
 
 /// One option code's value joined over its instances (RFC 3396 §7): whether
@@ -501,6 +516,15 @@ pub struct Message {
     pub header: Header,
     pub overload: Overload,
     pub kind: MessageType,
+}
+
+impl Message {
+    /// Whether 'op' agrees with the message type: BOOTREQUEST from
+    /// clients, BOOTREPLY from servers (RFC 2131 §3). A reading where it
+    /// does not has the deviation `opMismatch`.
+    pub const fn direction_ok(&self) -> bool {
+        (self.header.op == 1) == self.kind.from_client()
+    }
 }
 
 /// 'op' is BOOTREQUEST (1) or BOOTREPLY (2) (RFC 2131 Table 1).

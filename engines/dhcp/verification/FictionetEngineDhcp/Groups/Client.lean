@@ -52,6 +52,7 @@ structure Client (B : Type _) (OFFERS : Std.Usize) (OUT : Std.Usize) where
   chosen : Option (Offer B)
   remembered : Option (Lease B)
   releasing : Option (Lease B)
+  release_ahead : Std.Usize
   offers : Array (Option (Offer B)) OFFERS
   outputs : fictionet_core.queue.Queue (Output B) OUT
   config : ClientConfig

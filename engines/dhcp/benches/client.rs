@@ -113,11 +113,7 @@ fn server_message(kind: u8, xid: u32) -> Received<Buf> {
     bytes.extend_from_slice(&[15, 11]);
     bytes.extend_from_slice(b"example.org");
     bytes.push(255);
-    let reading = dhcp::decode(&bytes).expect("the bench message decodes");
-    Received {
-        payload: Buf(Rc::from(bytes)),
-        reading,
-    }
+    Received::new(Buf(Rc::from(bytes))).expect("the bench message is deliverable")
 }
 
 type C = Client<Buf, 8, 32>;
@@ -164,7 +160,7 @@ fn config_with(rows: usize) -> ClientConfig {
 /// opaque site-specific options (RFC 2132 section 2) up to the length.
 fn large_ack(xid: u32, length: usize) -> Received<Buf> {
     let typical = server_message(5, xid);
-    let mut bytes = typical.payload.0.to_vec();
+    let mut bytes = typical.payload().0.to_vec();
     bytes.pop();
     for code in 64u8..89 {
         bytes.extend_from_slice(&[code, 1, 1]);
@@ -178,11 +174,7 @@ fn large_ack(xid: u32, length: usize) -> Received<Buf> {
         code += 1;
     }
     bytes.push(255);
-    let reading = dhcp::decode(&bytes).expect("the large ACK decodes");
-    Received {
-        payload: Buf(Rc::from(bytes)),
-        reading,
-    }
+    Received::new(Buf(Rc::from(bytes))).expect("the large ACK is deliverable")
 }
 
 /// One renewal of a bound client; gives back the outputs drained.
@@ -229,7 +221,7 @@ fn renew_large(bencher: Bencher) {
     let e = Fixed;
     let offer = server_message(2, XID);
     let ack = large_ack(XID, 1400);
-    assert_eq!(ack.payload.0.len(), 1400);
+    assert_eq!(ack.payload().0.len(), 1400);
     let mut c = C::new(config_with(30)).expect("the bench configuration is sound");
     exchange(&mut c, &e, &offer, &ack);
     let calls = Bench::new(bencher)

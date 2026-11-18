@@ -99,4 +99,11 @@ def dhcp.Message.Insts.CoreCmpEq : core.cmp.Eq dhcp.Message := {
   assert_fields_are_eq := dhcp.Message.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Message}::direction_ok]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Message.direction_ok (self : dhcp.Message) : Result Bool := do
+  let b ← dhcp.MessageType.from_client self.kind
+  ok ((self.header.op = 1#u8) = b)
+
 end fictionet_proto_dhcp

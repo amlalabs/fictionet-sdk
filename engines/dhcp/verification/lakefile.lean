@@ -84,6 +84,12 @@ package dhcpEngineSpec where
 /-- Which option values are configuration parameters (`values::valid`). -/
 @[default_target] lean_lib DhcpClientValid
 
+/-- `Received::new`: the engine takes exactly the deliverable payloads. -/
+@[default_target] lean_lib DhcpClientReceived
+
+/-- The wake moment: the earliest clock reading with a due timer. -/
+@[default_target] lean_lib DhcpClientWake
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
 
