@@ -933,4 +933,297 @@ theorem finalize_wf (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb)
   dsimp only
   exact finishEffects_wf before _ _ wf
 
+/-! ## Every event, every step and every run -/
+
+/-- The invariant across a change of state, given the phase facts for the
+    new state. -/
+theorem Tcb.Wf.restate {x y : Tcb} (wf : x.Wf) (phase : y.PhaseWf)
+    (outstanding : y.outstanding = x.outstanding)
+    (sent : y.sentCapacity = x.sentCapacity) (una : y.sndUna = x.sndUna)
+    (nxt : y.sndNext = x.sndNext) (ready : y.ready = x.ready) (held : y.held = x.held)
+    (heldFin : y.heldFin = x.heldFin) (rcvNext : y.rcvNext = x.rcvNext)
+    (cap : y.receiveCapacity = x.receiveCapacity) (scale : y.receiveScale = x.receiveScale)
+    (honored : honoredWindow y = honoredWindow x) : y.Wf := by
+  obtain ⟨sf, sq, ww, _⟩ := wf
+  refine ⟨?_, ?_, ?_, phase⟩
+  · unfold Tcb.SentFits at *
+    rw [outstanding, sent]
+    exact sf
+  · unfold Tcb.SequenceWf at *
+    rw [outstanding, una, nxt]
+    exact sq
+  · unfold Tcb.WindowWf Tcb.WindowFits Tcb.HeldWf at *
+    rw [ready, held, heldFin, rcvNext, cap, scale, honored]
+    exact ww
+
+/-- RFC 9293 section 3.3.2: moving between states before ESTABLISHED,
+    other than into SYN-SENT, keeps the phase facts. -/
+theorem Tcb.Wf.early_phase {x y : Tcb} (wf : x.Wf) (before : beforeEstablished x.state = true)
+    (after : y.state ≠ .synSent) (ready : y.ready = x.ready) (held : y.held = x.held) :
+    y.PhaseWf := by
+  have empty := wf.2.2.2.1 before
+  refine ⟨fun _ => ⟨?_, ?_⟩, fun h => absurd h after⟩
+  · rw [ready]; exact empty.1
+  · rw [held]; exact empty.2
+
+/-- The phase facts of a state after ESTABLISHED. -/
+theorem late_phase {y : Tcb} (late : beforeEstablished y.state = false)
+    (after : y.state ≠ .synSent) : y.PhaseWf :=
+  ⟨fun h => absurd h (by rw [late]; decide), fun h => absurd h after⟩
+
+/-- The receive window is inside the buffer and the largest window. -/
+theorem Tcb.Wf.rcvWindow_le {t : Tcb} (wf : t.Wf) :
+    t.rcvWindow ≤ t.receiveCapacity ∧ t.rcvWindow ≤ largestWindow := by
+  obtain ⟨_, _, ⟨_, largest, fits, _⟩, _⟩ := wf
+  unfold Tcb.WindowFits honoredWindow at *
+  omega
+
+/-- RFC 8899 and RFC 9293 section 3.7.2: marking queue entries as path
+    probes moves no entry and changes no length. -/
+theorem Tcb.Wf.mark {x y : Tcb} (wf : x.Wf) (f : Sent → Sent)
+    (keeps : ∀ s, (f s).start = s.start ∧ (f s).length = s.length)
+    (state : y.state = x.state) (outstanding : y.outstanding = x.outstanding.map f)
+    (sent : y.sentCapacity = x.sentCapacity) (una : y.sndUna = x.sndUna)
+    (nxt : y.sndNext = x.sndNext) (ready : y.ready = x.ready) (held : y.held = x.held)
+    (heldFin : y.heldFin = x.heldFin) (rcvNext : y.rcvNext = x.rcvNext)
+    (cap : y.receiveCapacity = x.receiveCapacity) (scale : y.receiveScale = x.receiveScale)
+    (honored : honoredWindow y = honoredWindow x) : y.Wf := by
+  obtain ⟨⟨positive, len⟩, ⟨le, ends, live⟩, ww, phase⟩ := wf
+  refine ⟨⟨?_, ?_⟩, ⟨?_, ?_, ?_⟩, ?_, ?_⟩
+  · rw [sent]; exact positive
+  · rw [outstanding, sent, List.length_map]; exact len
+  · rw [una, nxt]; exact le
+  · intro s mem
+    rw [outstanding] at mem
+    obtain ⟨s0, mem0, rfl⟩ := List.mem_map.mp mem
+    rw [(keeps s0).1, (keeps s0).2, nxt]
+    exact ends s0 mem0
+  · intro nonempty
+    rw [una, nxt]
+    rw [outstanding] at nonempty
+    exact live (fun h => nonempty (by rw [h]; rfl))
+  · unfold Tcb.WindowWf Tcb.WindowFits Tcb.HeldWf at *
+    rw [ready, held, heldFin, rcvNext, cap, scale, honored]
+    exact ww
+  · unfold Tcb.PhaseWf at *
+    rw [state, ready, held, rcvNext]
+    exact phase
+
+/-- RFC 9293 sections 3.10.1 to 3.10.8: every event keeps the invariant. -/
+theorem stepCore_wf (t : Tcb) (c : Choice) (e : Event) (wf : t.Wf) :
+    (stepCore t c e).1.Wf := by
+  cases e with
+  | activeOpen iss broadcastRemote =>
+    dsimp only [stepCore]
+    split
+    · exact wf
+    split
+    · rename_i open_
+      have before : beforeEstablished t.state = true := by
+        rcases open_ with h | h <;> simp [h, beforeEstablished]
+      have empty := wf.2.2.2.1 before
+      exact startSyn_wf t iss false empty.1 empty.2 wf.2.2.1.1 wf.rcvWindow_le.1
+        wf.rcvWindow_le.2 wf.1.1
+    · exact wf
+  | passiveOpen =>
+    dsimp only [stepCore]
+    split
+    · rename_i closed
+      exact wf.restate (wf.early_phase (by simp [closed, beforeEstablished]) (by simp) rfl rfl)
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    · exact wf
+  | request syn wait =>
+    dsimp only [stepCore]
+    split
+    · rename_i go
+      exact wf.restate (wf.early_phase (by simp [go.1, beforeEstablished]) (by simp) rfl rfl)
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    · exact wf
+  | accept iss =>
+    dsimp only [stepCore]
+    split
+    · rename_i pending
+      split
+      · apply receiveSegment_wf
+        exact wf.restate (wf.early_phase (by simp [pending, beforeEstablished]) (by simp) rfl rfl)
+          rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      · exact flush_wf t .closed wf (by simp)
+    · exact wf
+  | reject =>
+    dsimp only [stepCore]
+    split
+    · exact reject_wf t wf
+    · exact wf
+  | write span urgent =>
+    dsimp only [stepCore]
+    repeat' (first
+      | exact wf
+      | split)
+  | deliver => exact deliver_wf t wf
+  | close =>
+    dsimp only [stepCore]
+    split
+    · exact wf
+    · exact reject_wf t wf
+    · exact flush_wf t .closed wf (by simp)
+    · exact flush_wf t .closed wf (by simp)
+    · exact sendFin_wf _ (wf.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
+    · exact sendFin_wf _ (wf.restate (late_phase rfl (by simp))
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
+    · split
+      · exact wf
+      · exact sendFin_wf _ (wf.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
+    · exact wf
+    · exact wf
+    · exact wf
+  | reset => exact abort_wf t wf
+  | segment a iss =>
+    dsimp only [stepCore]
+    split
+    · apply holdAcks_wf
+      have key : ∀ r : Tcb, r.Wf →
+          ({ (receiveSegment (updatePath r r.pathMtu) c a.segment iss a.ce).1 with
+            lastReceived := t.now, keepProbes := 0, keepAt := none } : Tcb).Wf :=
+        fun r hr => (receiveSegment_wf _ c _ iss _ (updatePath_wf r _ hr)).congr
+          rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      apply key
+      split
+      · exact wf.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      · exact wf
+    · exact holdAcks_wf _ _ wf
+  | finishBatch => exact holdAcks_wf _ _ wf
+  | dispatch count => exact dispatch_wf t c count wf
+  | poll => exact poll_wf t c wf
+  | holdWindow on =>
+    have hw := holdWindow_windowWf t c on wf.2.2.1
+    obtain ⟨sf, sq, _, ph⟩ := wf
+    exact ⟨sf, sq, hw.1, ph⟩
+  | icmp e => exact receiveIcmp_wf t e wf
+  | pathMtu mtu =>
+    dsimp only [stepCore]
+    repeat' (first | exact updatePath_wf t mtu wf | split)
+  | probePath mtu =>
+    have sent := dispatch_wf _ c (payloadLimit (updatePath t mtu)) (updatePath_wf t mtu wf)
+    dsimp only [stepCore]
+    repeat' (first
+      | exact wf
+      | refine sent.mark _ ?_ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      | split)
+    all_goals
+      intro s
+      split <;> exact ⟨rfl, rfl⟩
+  | illegalOptions =>
+    dsimp only [stepCore]
+    split
+    · exact abort_wf t wf
+    · exact wf
+  | recover =>
+    exact (flush_wf t .closed wf (by simp)).congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  | _ =>
+    dsimp only [stepCore]
+    repeat' (first
+      | exact wf.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      | split)
+
+/-- RFC 9293 sections 3.10.1 to 3.10.8: one public step keeps the invariant. -/
+theorem step_wf (t : Tcb) (c : Choice) (time : Tick) (e : Event) (wf : t.Wf) :
+    (step t c time e).1.Wf := by
+  have w0 : (advance t time).Wf := wf.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  unfold step
+  dsimp only
+  apply finalize_wf
+  split
+  · exact w0
+  · exact stepCore_wf _ c e w0
+
+/-- A fresh TCB with a valid configuration satisfies the invariant. -/
+theorem initial_wf (config : Tcb) (recovery : Bool) (valid : ValidConfig (initial config recovery)) :
+    (initial config recovery).Wf := by
+  have positive : 0 < (initial config recovery).sentCapacity :=
+    valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have honored : honoredWindow (initial config recovery) = (initial config recovery).rcvWindow := by
+    simp [honoredWindow, initial]
+  have window : (initial config recovery).rcvWindow ≤ 65535 ∧
+      (initial config recovery).rcvWindow ≤ (initial config recovery).receiveCapacity := by
+    simp only [initial]
+    split <;> omega
+  have ready : (initial config recovery).ready = [] := rfl
+  refine ⟨⟨positive, by simp [initial]⟩, ⟨by simp [initial], by simp [initial], by simp [initial]⟩,
+    ⟨by simp [initial], ?_, ?_, ⟨by simp [initial], by simp [initial], by simp [initial]⟩⟩,
+    ⟨fun _ => ⟨rfl, rfl⟩, fun h => absurd h (by simp [initial])⟩⟩
+  · rw [honored, largestWindow_value]
+    omega
+  · unfold Tcb.WindowFits
+    rw [honored, ready, List.length_nil]
+    omega
+
+/-- The engine's invariant: its TCB, and any TIME-WAIT incarnation it holds
+    for reuse (RFC 9293 section 3.6), satisfy `Tcb.Wf`. -/
+def Engine.Wf (s : Engine) : Prop :=
+  s.tcb.Wf ∧ ∀ old, s.previousTimeWait = some old → old.Wf
+
+theorem enqueue_wf (before : Engine) (result : Tcb × List Effect) (wfb : before.Wf)
+    (wfr : result.1.Wf) : (enqueue before result).Wf := by
+  unfold enqueue
+  dsimp only
+  apply foldl_keeps (fun out : Engine => out.Wf)
+  · intro out effect kept
+    cases effect <;> exact kept
+  · have saved : ∀ old, (if before.tcb.state = .timeWait ∧ result.1.state = .synReceived then
+        some before.tcb else before.previousTimeWait) = some old → old.Wf := by
+      intro old h
+      split at h
+      · cases h
+        exact wfb.1
+      · exact wfb.2 old h
+    refine ⟨?_, ?_⟩
+    · dsimp only
+      split
+      · split
+        · rename_i old h
+          exact enterTimeWait_wf _ ((saved old h).congr
+            rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
+        · exact wfr
+      · exact wfr
+    · intro old h
+      have kept : ∀ (p : Prop) [Decidable p] (a : Option Tcb),
+          (if p then a else none) = some old → a = some old := by
+        intro p _ a h
+        split at h
+        · exact h
+        · cases h
+      exact saved old (kept _ _ h)
+
+theorem timerAdvance_wf {s last : Engine} {target : Tick} (wf : s.Wf)
+    (timers : TimerAdvance s target last) : last.Wf := by
+  cases timers with
+  | done _ _ _ => exact ⟨wf.1.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl, wf.2⟩
+  | service s next _ c _ _ _ result _ =>
+    rw [result]
+    exact enqueue_wf s _ wf (step_wf _ c _ _ wf.1)
+  | blocked _ _ _ _ _ => exact ⟨wf.1.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl, wf.2⟩
+
+/-- Every public transition keeps the invariant, whatever the peer sends. -/
+theorem engineStep_wf {src : IssSource} {s next : Engine} {input : Input}
+    {observation : Observation} (wf : s.Wf) (step : EngineStep src s input observation next) :
+    next.Wf := by
+  cases step with
+  | event e c _ _ _ _ => exact enqueue_wf s _ wf (step_wf _ c _ e wf.1)
+  | tick _ _ _ timers => exact timerAdvance_wf wf timers
+  | drainIp => exact wf
+  | drainUser => exact wf
+
+/-- The invariant holds at every point of every run. -/
+theorem run_wf {src : IssSource} (r : Run src) (n : Nat) : (r.state n).Wf := by
+  induction n with
+  | zero =>
+    obtain ⟨⟨config, recovery, fresh⟩, valid, _, _, none⟩ := r.initial
+    rw [fresh] at valid
+    refine ⟨?_, fun old h => by rw [none] at h; cases h⟩
+    rw [fresh]
+    exact initial_wf config recovery valid
+  | succ n ih => exact engineStep_wf ih (r.follows n)
+
+#print axioms run_wf
+
 end TcpSpec
