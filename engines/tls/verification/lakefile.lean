@@ -139,3 +139,9 @@ package tlsSpec where
 
 -- RFC 8446 section 4.4.1: the engine transcript is the protocol transcript of its log.
 @[default_target] lean_lib TlsTranscriptHistory
+
+-- Spec done check 2: the Finished case of Tls.SentHandshakeEventOk.
+@[default_target] lean_lib TlsFinished
+
+-- A PSK-only server run whose Finished meets LabeledRun.finishedEventOk.
+@[default_target] lean_lib TlsFinishedExample
