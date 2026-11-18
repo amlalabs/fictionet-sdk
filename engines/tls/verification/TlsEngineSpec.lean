@@ -1415,11 +1415,13 @@ def x509Validation (k : Crypto) (cfg : Config) (c : State) (sender : Side) (cert
 
 /-- RFC 8446 section 6.2: the most specific alert for a failed X.509 path.
 An expired certificate is certificate_expired, a path to no configured
-anchor is unknown_ca, a certificate whose status is not established is
-certificate_unknown, and any other defect is bad_certificate. -/
+anchor is unknown_ca, a revoked certificate is certificate_revoked, a
+certificate whose status is not established is certificate_unknown, and any
+other defect is bad_certificate. -/
 def x509Alert : X509Spec.Path.Failure → UInt8
   | .validity => 45
   | .pathInput | .issuer => 48
+  | .revoked => 44
   | .revocation => 46
   | _ => 42
 
