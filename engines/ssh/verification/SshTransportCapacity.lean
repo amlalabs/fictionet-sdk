@@ -312,7 +312,7 @@ theorem admitted_prefix (c : Config) (valid : c.Valid) (n : Nat)
     have before := ih (by omega)
     have received := before.tail ⟨_, _, Transition.step _ _ _ valid (receive_enabled c valid n)⟩
     have h := flood_fields c n
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, notices, _, _, batch⟩ := id valid
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, notices, _, _, batch, _⟩ := id valid
     exact received.tail ⟨_, _, Transition.step _ _ _ valid (.process _ (pending_live c n)
       (pending_enabled c n) (by unfold transportRoom; rw [pending_length]; omega)
       (by simpa [readyBatchRoom, SshSpec.receive, unknown, h.idle, h.ready] using batch)

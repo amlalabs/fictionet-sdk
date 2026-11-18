@@ -357,6 +357,40 @@ fn engine() -> Engine {
     .expect("valid settings")
 }
 
+fn builds(s: Settings) -> bool {
+    Ssh::<Buf, TestWorld, Store>::new(s, TestWorld { plans: vec![] }, Store::default()).is_some()
+}
+
+#[test]
+fn new_refuses_a_zero_channel_or_buffer_limit() {
+    assert!(builds(settings()));
+    assert!(!builds(Settings {
+        channel_limit: 0,
+        ..settings()
+    }));
+    assert!(!builds(Settings {
+        buffer_limit: 0,
+        ..settings()
+    }));
+}
+
+#[test]
+fn new_refuses_queue_limits_without_room_for_reserved_entries() {
+    let near = usize::MAX - 4;
+    assert!(!builds(Settings {
+        output_limit: near,
+        ..settings()
+    }));
+    assert!(!builds(Settings {
+        notice_limit: near,
+        ..settings()
+    }));
+    assert!(!builds(Settings {
+        transport_limit: near,
+        ..settings()
+    }));
+}
+
 fn step(e: &mut Engine, i: Input<Buf, u64>) -> Obs {
     e.step(i).expect("the spec allows this step")
 }

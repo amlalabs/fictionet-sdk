@@ -170,6 +170,10 @@ noncomputable def config : Config where
   portAvailable _ _ _ := true
   receiveWindow := 65536
   receiveMaxPacket := 32755
+  -- One channel and one held segment, so the session reaches both limits
+  -- (`Limits`).
+  channelLimit := 1
+  bufferLimit := 1
 
 /-! ## Services -/
 

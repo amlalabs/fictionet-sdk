@@ -2,11 +2,12 @@ import SshRefines.Steps
 
 /-! # The constructor starts in the spec's start state
 
-`new_starts`: `engine.Ssh.new` returns normally for every setting. A built
-engine stands for `SshSpec.initial c`; it refuses only settings the spec's
-`Config.Valid` rules out (`SettingsValid`), so under a valid configuration
-it always builds (`new_builds`). The settings are trusted; `Limits` is their
-named machine bound (queue limits small enough to index). -/
+`new_starts`: `engine.Ssh.new` returns normally for every setting, and
+builds exactly when `SettingsValid` holds: the numeric part of the spec's
+`Config.Valid` plus `Limits`, the machine bound that the output, notice and
+transport limits leave room below `usize::MAX` for their reserved entries.
+A built engine stands for `SshSpec.initial c`. Under a valid configuration
+whose settings meet `Limits` it always builds (`new_builds`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ssh
@@ -17,22 +18,32 @@ open RingProofs View
 
 variable {B N M A W : Type}
 
-/-- The numeric part of `SshSpec.Config.Valid`: positive limits, and room
-for every reply a close can owe. -/
+/-- The settings `new` accepts: the numeric part of `SshSpec.Config.Valid`
+(positive limits, and room for every reply a close can owe) and the
+machine bound `Limits`. -/
 def SettingsValid (st : engine.Settings) : Prop :=
   0 < st.inbox_limit.val ∧ 0 < st.notice_limit.val ∧ 0 < st.transport_limit.val ∧
-    0 < st.output_limit.val ∧ st.request_limit.val < st.ready_limit.val
+    0 < st.output_limit.val ∧ st.request_limit.val < st.ready_limit.val ∧
+    0 < st.channel_limit.val ∧ 0 < st.buffer_limit.val ∧ Limits st
 
 theorem settingsValid_of_valid {st : engine.Settings} {c : SshSpec.Config} (ag : Agrees st c)
-    (valid : c.Valid) : SettingsValid st := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, inbox, notice, transport, output, ready⟩ :=
-    valid
+    (valid : c.Valid) (limits : Limits st) : SettingsValid st := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, inbox, notice, transport, output, ready,
+    channel, buffer⟩ := valid
   rw [ag.inboxLimit] at inbox
   rw [ag.noticeLimit] at notice
   rw [ag.transportLimit] at transport
   rw [ag.outputLimit] at output
   rw [ag.requestLimit, ag.readyLimit] at ready
-  exact ⟨inbox, notice, transport, output, by omega⟩
+  rw [ag.channelLimit] at channel
+  rw [ag.bufferLimit] at buffer
+  exact ⟨inbox, notice, transport, output, by omega, channel, buffer, limits⟩
+
+theorem usize_max_sub_four : ∃ i, core.num.Usize.MAX - 4#usize = ok i ∧ i.val = Usize.max - 4 := by
+  have hm : core.num.Usize.MAX.val = Usize.max := by simp [core.num.Usize.MAX]
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.sub_spec (x := core.num.Usize.MAX) (y := 4#usize)
+    (by rw [hm]; scalar_tac))
+  exact ⟨i, hi, by rw [hiv.1, hm]; rfl⟩
 
 theorem ordered_new_spec (T : Type) (count : Usize) :
     ∃ o, ring.Ordered.new T count = ok o ∧ OrdHolds o [] := by
@@ -49,15 +60,15 @@ theorem ordWf_of_holds {T : Type} {o : ring.Ordered T} {xs : List T} (h : OrdHol
   rw [orderedList_of_holds h]
   exact h
 
-/-- `new` returns normally. A built engine stands for `SshSpec.initial c`;
-`new` refuses exactly the settings that are not valid. -/
+/-- `new` returns normally for every setting. It builds exactly when the
+settings are valid, and a built engine stands for `SshSpec.initial c`. -/
 theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accounts A B)
     (m : Model B N M A) (c : SshSpec.Config) (st : engine.Settings) (w : W) (store : A)
-    (laws : Laws bi wi m c w) (ag : Agrees st c) (limits : Limits st)
+    (laws : Laws bi wi m c w) (ag : Agrees st c)
     (accounts : m.accounts store = c.accounts) :
     ∃ r, engine.Ssh.new bi wi ai st w store = ok r ∧
       match r with
-      | some s => Rel m c s (SshSpec.initial c) ∧ s.world = w
+      | some s => SettingsValid st ∧ Rel m c s (SshSpec.initial c) ∧ s.world = w
       | none => ¬ SettingsValid st := by
   by_cases a1 : st.inbox_limit = 0#usize
   · refine ⟨none, by simp [engine.Ssh.new, a1], fun v => ?_⟩
@@ -76,6 +87,39 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
     have := v.2.2.2.2
     have : st.ready_limit.val ≤ st.request_limit.val := by scalar_tac
     omega
+  by_cases a6 : st.channel_limit = 0#usize
+  · refine ⟨none, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6], fun v => ?_⟩
+    have := v.2.2.2.2.2.1; rw [a6] at this; exact absurd this (by decide)
+  by_cases a7 : st.buffer_limit = 0#usize
+  · refine ⟨none, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7], fun v => ?_⟩
+    have := v.2.2.2.2.2.2.1; rw [a7] at this; exact absurd this (by decide)
+  obtain ⟨i, hi, hiv⟩ := usize_max_sub_four
+  by_cases a8 : st.output_limit.val < i.val
+  case neg =>
+    refine ⟨none, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7, hi, a8], fun v => ?_⟩
+    have := v.2.2.2.2.2.2.2.output
+    omega
+  by_cases a9 : st.notice_limit.val < i.val
+  case neg =>
+    refine ⟨none, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7, hi, a8, a9],
+      fun v => ?_⟩
+    have := v.2.2.2.2.2.2.2.notices
+    omega
+  by_cases a10 : st.transport_limit.val < i.val
+  case neg =>
+    refine ⟨none, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7, hi, a8, a9, a10],
+      fun v => ?_⟩
+    have := v.2.2.2.2.2.2.2.transport
+    omega
+  have limits : Limits st := { output := by omega, notices := by omega, transport := by omega }
+  have b8 : ¬ i.val ≤ st.output_limit.val := by omega
+  have b9 : ¬ i.val ≤ st.notice_limit.val := by omega
+  have b10 : ¬ i.val ≤ st.transport_limit.val := by omega
+  have sv : SettingsValid st := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, limits⟩
+    all_goals first
+      | (have : st.request_limit.val < st.ready_limit.val := by scalar_tac); exact this
+      | scalar_tac
   obtain ⟨r, hr, held⟩ := new_spec (types.TransportOutput B N M)
     (core.num.Usize.saturating_add st.output_limit 2#usize)
   obtain ⟨r1, hr1, held1⟩ := new_spec (types.Msg B N) st.ready_limit
@@ -102,8 +146,9 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
       auth := au,
       openings := o1, local_forwards := o2, remote_forwards := o2, global_in := r5,
       global_out := r5, settings := st, world := w, accounts := store }
-  refine ⟨some s, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, lift, hr, hr1, hr2, hr3, hr4,
-    ho, ho1, ho2, hr5, ht, s, au], ?_, rfl⟩
+  refine ⟨some s, by simp [engine.Ssh.new, a1, a2, a3, a4, a5, a6, a7, hi, b8, b9, b10, lift,
+    hr, hr1, hr2, hr3, hr4,
+    ho, ho1, ho2, hr5, ht, s, au], sv, ?_, rfl⟩
   have wf : Wf s :=
     { output := ringWf_of_holds held.1, ready := ringWf_of_holds held1.1,
       transportReady := ringWf_of_holds held2.1, inbox := ringWf_of_holds held3.1,
@@ -131,9 +176,9 @@ theorem new_builds (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
     (accounts : m.accounts store = c.accounts) :
     ∃ s, engine.Ssh.new bi wi ai st w store = ok (some s) ∧
       Rel m c s (SshSpec.initial c) ∧ s.world = w := by
-  obtain ⟨r, hr, hm⟩ := new_starts bi wi ai m c st w store laws ag limits accounts
+  obtain ⟨r, hr, hm⟩ := new_starts bi wi ai m c st w store laws ag accounts
   cases r with
-  | none => exact absurd (settingsValid_of_valid ag valid) hm
-  | some s => exact ⟨s, hr, hm⟩
+  | none => exact absurd (settingsValid_of_valid ag valid limits) hm
+  | some s => exact ⟨s, hr, hm.2⟩
 
 end SshRefines

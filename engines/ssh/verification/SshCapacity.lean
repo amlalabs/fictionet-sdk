@@ -203,7 +203,7 @@ theorem process_resume (c : Config) (valid : c.Valid) :
     EngineStep c s .process (process c s) ∧
     EngineStep c (process c s) (.receive unknown) (SshSpec.receive c (process c s) unknown) ∧
     (process c s).receiveSequence = s.receiveSequence := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positiveInbox, positive, transport, _, batch⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positiveInbox, positive, transport, _, batch, _⟩ := valid
   dsimp only
   constructor
   · exact .process _ rfl (by simp [processEnabled, flood, identified, initial,
