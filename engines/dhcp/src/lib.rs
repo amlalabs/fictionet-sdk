@@ -487,6 +487,15 @@ enum Kind {
     Release(u32, u32),
 }
 
+/// What a retransmission sends, and how the next one is timed: by the
+/// backoff (RFC 2131 section 4.1), or halfway to a target (section 4.4.5).
+#[derive(Clone, Copy)]
+enum Resend {
+    Backoff(Kind),
+    Renewal(Kind, Option<u64>),
+    Nothing,
+}
+
 /// The option values of a server message the client acts on.
 #[derive(Clone, Copy)]
 struct Facts {
@@ -1164,90 +1173,79 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         self.last_xid = Some(xid);
         self.tries += 1;
         self.known_tried = true;
-        match self.config.retransmission_identifiers {
-            XidPolicy::Reuse => {}
-            XidPolicy::Random => self.request_at = self.now,
-            XidPolicy::Sequential => self.request_at = self.now,
-        }
+        self.request_at = self.retry_request_at();
         self.entropy_index += used;
         self.retry_send(entropy, old_xid);
+    }
+
+    /// When a retransmission's request counts from: the original request
+    /// when the identifier is reused, else now.
+    fn retry_request_at(&self) -> u64 {
+        match self.config.retransmission_identifiers {
+            XidPolicy::Reuse => self.request_at,
+            XidPolicy::Random => self.now,
+            XidPolicy::Sequential => self.now,
+        }
+    }
+
+    /// What a retransmission sends in this phase, and how the next one is
+    /// timed.
+    fn resend(&self) -> Resend {
+        match self.phase {
+            Phase::Selecting => Resend::Backoff(Kind::Discover),
+            Phase::Requesting => match &self.chosen {
+                Some(o) => Resend::Backoff(Kind::Select(
+                    o.message.reading.header.xid,
+                    o.server,
+                    o.message.reading.header.yiaddr,
+                )),
+                None => Resend::Nothing,
+            },
+            Phase::Rebooting => match &self.remembered {
+                Some(l) => Resend::Backoff(Kind::Reboot(l.configuration.address)),
+                None => Resend::Nothing,
+            },
+            Phase::Renewing => match &self.lease {
+                Some(l) => Resend::Renewal(Kind::Renew(l.configuration.address, l.server), l.t2),
+                None => Resend::Nothing,
+            },
+            Phase::Rebinding => match &self.lease {
+                Some(l) => Resend::Renewal(Kind::Rebind(l.configuration.address), l.expires),
+                None => Resend::Nothing,
+            },
+            Phase::Informing => match self.inform_address {
+                Some(a) => Resend::Backoff(Kind::Inform(a)),
+                None => Resend::Nothing,
+            },
+            _ => Resend::Nothing,
+        }
+    }
+
+    /// A DISCOVER retransmission with a new identifier carries the seconds
+    /// since the start; every one goes to the limited broadcast address.
+    fn prepare_discover(&mut self, old_xid: u32) {
+        if self.xid != old_xid {
+            self.discover_secs = self.elapsed();
+        }
+        self.discover_destination = BROADCAST;
     }
 
     /// The send of `retryClient`, by phase.
     fn retry_send<E: Entropy>(&mut self, entropy: &E, old_xid: u32) {
         match self.phase {
-            Phase::Selecting => {
-                if self.xid != old_xid {
-                    self.discover_secs = self.elapsed();
-                }
-                self.discover_destination = BROADCAST;
-                self.emit(Kind::Discover);
+            Phase::Selecting => self.prepare_discover(old_xid),
+            _ => {}
+        }
+        match self.resend() {
+            Resend::Backoff(kind) => {
+                self.emit(kind);
                 self.schedule_retry(entropy);
             }
-            Phase::Requesting => {
-                let chosen = match &self.chosen {
-                    Some(o) => Some((
-                        o.message.reading.header.xid,
-                        o.server,
-                        o.message.reading.header.yiaddr,
-                    )),
-                    None => None,
-                };
-                match chosen {
-                    Some((xid, server, address)) => {
-                        self.emit(Kind::Select(xid, server, address));
-                        self.schedule_retry(entropy);
-                    }
-                    None => self.next_at = None,
-                }
+            Resend::Renewal(kind, target) => {
+                self.emit(kind);
+                self.schedule_renewal(target);
             }
-            Phase::Rebooting => {
-                let address = match &self.remembered {
-                    Some(l) => Some(l.configuration.address),
-                    None => None,
-                };
-                match address {
-                    Some(a) => {
-                        self.emit(Kind::Reboot(a));
-                        self.schedule_retry(entropy);
-                    }
-                    None => self.next_at = None,
-                }
-            }
-            Phase::Renewing => {
-                let lease = match &self.lease {
-                    Some(l) => Some((l.configuration.address, l.server, l.t2)),
-                    None => None,
-                };
-                match lease {
-                    Some((address, server, t2)) => {
-                        self.emit(Kind::Renew(address, server));
-                        self.schedule_renewal(t2);
-                    }
-                    None => self.next_at = None,
-                }
-            }
-            Phase::Rebinding => {
-                let lease = match &self.lease {
-                    Some(l) => Some((l.configuration.address, l.expires)),
-                    None => None,
-                };
-                match lease {
-                    Some((address, expires)) => {
-                        self.emit(Kind::Rebind(address));
-                        self.schedule_renewal(expires);
-                    }
-                    None => self.next_at = None,
-                }
-            }
-            Phase::Informing => match self.inform_address {
-                Some(a) => {
-                    self.emit(Kind::Inform(a));
-                    self.schedule_retry(entropy);
-                }
-                None => self.next_at = None,
-            },
-            _ => self.next_at = None,
+            Resend::Nothing => self.next_at = None,
         }
     }
 
