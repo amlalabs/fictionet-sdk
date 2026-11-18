@@ -38,8 +38,10 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineEdit
 -- The local calls on one stream (`endStream`, `closed`, `tunnelConnected`), both sides.
 @[default_target] lean_lib Http2EngineLocal
--- PINGs of ours: the pieces the `ping` step needs.
+-- PINGs of ours, both sides, and `step_refines` over every Rust input.
 @[default_target] lean_lib Http2EnginePing
+-- The relation determines the spec state: `Represents.unique`, `view`.
+@[default_target] lean_lib Http2EngineUnique
 -- The HPACK integer limits of the translated prefix-integer reader.
 @[default_target] lean_lib Http2EngineCodec
 @[default_target] lean_lib Http2Capacity where

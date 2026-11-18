@@ -652,11 +652,11 @@ theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
       slots := hts
       counted := htc
       server := htsv
-      records := ⟨⟨∅, rfl⟩, fun k => by simp [slotOf, hto, Initial, Records.get]⟩
+      records := ⟨FiniteNormal.empty, fun k => by simp [slotOf, hto, Initial, Records.get]⟩
       nondefault := by simp [hto]
       named := by simp [hto]
       tableRoom := htl
-      content := ⟨⟨∅, rfl⟩, fun k => by simp [slotOf, hto, Records.get]; rfl⟩
+      content := ⟨FiniteNormal.empty, fun k => by simp [slotOf, hto, Records.get]; rfl⟩
       arena := by rw [hto]; exact hAh
       contentBytes := by simp [hto]
       localHigh := rfl
