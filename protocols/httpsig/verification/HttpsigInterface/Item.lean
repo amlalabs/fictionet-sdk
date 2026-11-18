@@ -2,6 +2,7 @@ module
 
 public import HttpsigInterface.Bare
 public import HttpsigInterface.ParameterArena
+public import HttpsigInterface.ReaderWork
 
 @[expose] public section
 
@@ -52,6 +53,7 @@ def ItemRefines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node) 
     reader.used.val ≤ next.used.val ∧ next.used.val ≤ out.val.length ∧
     out.val.length = nodes.val.length ∧
     next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
+    HasParameterWork input nodes.val.length reader.at.val next.at.val ∧
     (result = .Err .Capacity ∧ next.used.val = nodes.val.length ∨
       match StructuredFields.item ((input.val.drop reader.at.val).map charOf) with
       | none => result = .Err .Syntax
@@ -93,7 +95,8 @@ theorem item_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.N
   cases bare : StructuredFields.bare ((input.val.drop reader.at.val).map charOf) with
   | none =>
     rw [bare] at matchesBare
-    refine ⟨.Err .Syntax, afterBare, nodes, ?_, low, high, by simp [kept], keptSlots, rfl, by rw [kept]; omega, .inr ?_⟩
+    refine ⟨.Err .Syntax, afterBare, nodes, ?_, low, high, by simp [kept], keptSlots, rfl, by rw [kept]; omega,
+      .skipped low, .inr ?_⟩
     · simp [sf.Reader.item, read, matchesBare, bind_ok, branch_error, residual_error]
     · rw [StructuredFields.item, bare]
       rfl
@@ -117,7 +120,8 @@ theorem item_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.N
       have floorEq : floor = afterPush.used.val := by rw [grew, kept]
       have empty : model afterPush.used pushed ⟨sf.NONE, sf.NONE⟩ [] :=
         concrete_parameter_empty _ _ _ _ _ floorEq.le
-      obtain ⟨paramsResult, next, beforeLink, paramsRun, paramsLow, paramsHigh, used, bounded, size, parameterCredit, outcome⟩ :=
+      obtain ⟨paramsResult, next, beforeLink, _, paramsRun, paramsLow, paramsHigh, used, bounded, size,
+        parameterCredit, trace, outcome⟩ :=
         params_refines _ model input (bare_refines input) trivial
           (concrete_parameter_insertion _ _ _ _) afterPush pushed startParams paramsRoom empty
       have rootIndex : afterBare.used = reader.used := kept
@@ -129,6 +133,9 @@ theorem item_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.N
         exact progressed.trans_le paramsLow
       have arenaLow : reader.used.val ≤ next.used.val := by rw [← floorEq] at used; omega
       have sameSize := size.trans pushedSize
+      have work : HasParameterWork input nodes.val.length reader.at.val next.at.val :=
+        (HasParameterWork.skipped (show reader.at.val ≤ afterPush.at.val by rwa [pushAt])).append
+          (HasParameterWork.parameters trace pushedSize)
       have credit : next.used.val + reader.at.val ≤ reader.used.val + next.at.val := by
         rw [pushAt, ← floorEq] at parameterCredit
         dsimp [floor] at parameterCredit
@@ -142,13 +149,14 @@ theorem item_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.N
       rw [pushAt, suffix] at outcome
       rcases outcome with ⟨cap, full⟩ | modelOutcome
       · refine ⟨.Err .Capacity, next, beforeLink, ?_, nextLow, paramsHigh, arenaLow, bounded, sameSize, credit,
-          .inl ⟨rfl, full.trans pushedSize⟩⟩
+          work, .inl ⟨rfl, full.trans pushedSize⟩⟩
         simp [sf.Reader.item, read, create, stored, paramsRun, cap, bind_ok, branch_ok,
           branch_error, residual_error]
       · cases params : StructuredFields.parameters (tail.length + 1) [] tail with
         | none =>
           rw [params] at modelOutcome
-          refine ⟨.Err .Syntax, next, beforeLink, ?_, nextLow, paramsHigh, arenaLow, bounded, sameSize, credit, .inr ?_⟩
+          refine ⟨.Err .Syntax, next, beforeLink, ?_, nextLow, paramsHigh, arenaLow, bounded, sameSize,
+            credit, work, .inr ?_⟩
           · simp [sf.Reader.item, read, create, stored, paramsRun, modelOutcome, bind_ok, branch_ok,
               branch_error, residual_error]
           · rw [sameRFC, params]
@@ -171,7 +179,7 @@ theorem item_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.N
           let out := beforeLink.set reader.used linked
           have sizeOut : out.val.length = beforeLink.val.length := by simp [out]
           refine ⟨.Ok reader.used, next, out, ?_, nextLow, paramsHigh, arenaLow,
-            by simpa only [sizeOut] using bounded, sizeOut.trans sameSize, credit, .inr ?_⟩
+            by simpa only [sizeOut] using bounded, sizeOut.trans sameSize, credit, work, .inr ?_⟩
           · simp [sf.Reader.item, read, create, stored, paramsRun, ok, readSlot, sameNode, backEq,
               linked, out, kept, bind_ok, branch_ok]
           · rw [sameRFC, params]
@@ -186,7 +194,7 @@ theorem item_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.N
     · rw [ite_eq_right room] at push
       have full : afterBare.used.val = nodes.val.length := by omega
       refine ⟨.Err .Capacity, afterBare, nodes, ?_, low, high, by simp [kept], keptSlots, rfl, by rw [kept]; omega,
-        .inl ⟨rfl, full⟩⟩
+        .skipped low, .inl ⟨rfl, full⟩⟩
       simp [sf.Reader.item, read, create, push, bind_ok, branch_ok, branch_error, residual_error]
 
 end HttpsigInterface

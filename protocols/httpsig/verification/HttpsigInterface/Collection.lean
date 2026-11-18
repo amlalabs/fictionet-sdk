@@ -61,6 +61,7 @@ def CollectionMemberRefines (input : Slice U8) (kind : sf.FieldKind) (duplicates
       reader.used.val ≤ next.used.val ∧ next.used.val ≤ out.val.length ∧
       out.val.length = nodes.val.length ∧
       next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
+      HasReaderSearchWork input nodes.val.length reader.at.val next.at.val ∧
       (result = .Err .Capacity ∧ next.used.val = nodes.val.length ∨
         match read ((input.val.drop reader.at.val).map charOf) with
         | none => result = .Err .Syntax
@@ -222,6 +223,7 @@ private theorem collection_loop_refines
       reader.used.val ≤ next.used.val ∧ next.used.val ≤ out.val.length ∧
       out.val.length = nodes.val.length ∧
       next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
+      HasReaderSearchWork input nodes.val.length reader.at.val next.at.val ∧
       CollectionOutcome input result next out nodes root rootNode model
         (collectionValues read insert fuel values ((input.val.drop reader.at.val).map charOf)) := by
   induction fuel generalizing reader nodes chain values with
@@ -232,21 +234,22 @@ private theorem collection_loop_refines
         finish_collection loop input kind duplicates root rootNode model unroll close reader nodes
           chain values ended rootRead represented
       have inputEmpty := (at_end input reader.at cursor).mp ended
-      refine ⟨.Ok (), reader, out, run, by rfl, cursor, by rfl, by omega, size, by rfl, ?_⟩
+      refine ⟨.Ok (), reader, out, run, by rfl, cursor, by rfl, by omega, size, by rfl,
+        HasReaderSearchWork.skipped (by rfl), ?_⟩
       simpa only [collectionValues, List.isEmpty_map, inputEmpty, ite_true] using outcome
     · have inputNonempty := not_at_end input reader.at cursor ended
       rw [collection_nonempty read insert fuel values _ inputNonempty]
-      obtain ⟨result, next, out, linked, run, forward, bounded, grows, usage, size, credit, outcome⟩ :=
+      obtain ⟨result, next, out, linked, run, forward, bounded, grows, usage, size, credit, work, outcome⟩ :=
         memberStep reader nodes chain values cursor arena live rootRead represented
       rcases outcome with ⟨rfl, full⟩ | outcome
-      · refine ⟨.Err .Capacity, next, out, ?_, forward, bounded, grows, usage, size, credit, .inl ⟨rfl, full⟩⟩
+      · refine ⟨.Err .Capacity, next, out, ?_, forward, bounded, grows, usage, size, credit, work, .inl ⟨rfl, full⟩⟩
         rw [unroll reader]
         simp [collectionStep, ended, run, branch_error, residual_error]
       · cases parsed : read ((input.val.drop reader.at.val).map charOf) with
         | none =>
           rw [parsed] at outcome
           subst result
-          refine ⟨.Err .Syntax, next, out, ?_, forward, bounded, grows, usage, size, credit, .inr rfl⟩
+          refine ⟨.Err .Syntax, next, out, ?_, forward, bounded, grows, usage, size, credit, work, .inr rfl⟩
           rw [unroll reader]
           simp [collectionStep, ended, run, branch_error, residual_error]
         | some pair =>
@@ -260,6 +263,7 @@ private theorem collection_loop_refines
           have spaceUsed : reader.used.val ≤ spaced.used.val := by rw [sameUsed]; exact grows
           have spent : spaced.used.val ≤ out.val.length := by rwa [sameUsed]
           have spacedModel : model spaced.used out linked (insert values entry) := by rwa [sameUsed]
+          have throughSpace := work.append (HasReaderSearchWork.skipped spaceLow)
           generalize wireEq : input.val.drop spaced.at.val = bytes
           rw [wireEq] at spaceTail
           cases bytes with
@@ -271,7 +275,7 @@ private theorem collection_loop_refines
               finish_collection loop input kind duplicates root rootNode model unroll close spaced
                 out linked (insert values entry) endSpace nextRoot spacedModel
             refine ⟨.Ok (), spaced, final, ?_, by omega, spaceHigh, spaceUsed, by omega,
-              finalSize.trans size, by rw [sameUsed]; omega, ?_⟩
+              finalSize.trans size, by rw [sameUsed]; omega, throughSpace, ?_⟩
             · rw [unroll reader]
               simp [collectionStep, ended, run, branch_ok, afterCollectionMember, spaces, noMore, done]
             · rw [← spaceTail]
@@ -309,19 +313,24 @@ private theorem collection_loop_refines
                   simp [List.isEmpty_iff.mp dropEmpty]
                 rw [empty, collection_empty_after_comma read insert fuel _ emptyRead]
                 refine ⟨.Err .Syntax, start, out, ?_, by omega, afterBound, by rwa [kept],
-                  by rwa [kept], size, by rw [kept, sameUsed]; omega, .inr rfl⟩
+                  by rwa [kept], size, by rw [kept, sameUsed]; omega,
+                  throughSpace.append (HasReaderSearchWork.skipped (by omega)), .inr rfl⟩
                 rw [unroll reader]
                 simp [collectionStep, ended, run, branch_ok, afterCollectionMember, spaces, below,
                   commaRun, ← show afterComma = { spaced with «at» := pos } by rfl, afterSpaces, atEnd]
               · have restNonempty := not_at_end input start.at afterBound atEnd
                 have remaining : input.val.length - start.at.val < fuel := by omega
-                obtain ⟨res, final, finalNodes, exec, finalLow, finalHigh, finalGrow, finalUsage, finalSize, finalCredit, agrees⟩ :=
+                obtain ⟨res, final, finalNodes, exec, finalLow, finalHigh, finalGrow, finalUsage,
+                  finalSize, finalCredit, restWork, agrees⟩ :=
                   ih start out linked (insert values entry) afterBound (by rwa [kept])
                     (by rw [kept]; omega) nextRoot (by rwa [kept]) remaining
                 rw [kept] at finalGrow finalCredit
                 rw [sameUsed] at finalCredit
+                rw [size] at restWork
+                have throughComma := throughSpace.append
+                  (HasReaderSearchWork.skipped (show spaced.at.val ≤ start.at.val by omega))
                 refine ⟨res, final, finalNodes, ?_, by omega, finalHigh, by omega, finalUsage,
-                  finalSize.trans size, by omega, ?_⟩
+                  finalSize.trans size, by omega, throughComma.append restWork, ?_⟩
                 · rw [unroll reader]
                   simp [collectionStep, ended, run, branch_ok, afterCollectionMember, spaces, below,
                     commaRun, ← show afterComma = { spaced with «at» := pos } by rfl, afterSpaces, atEnd, exec]
@@ -330,7 +339,8 @@ private theorem collection_loop_refines
             · simp only [ite_eq_right comma] at take
               have unrelated : charOf first ≠ ',' := fun eq =>
                 comma (byte_char_injective (show charOf first = charOf 44#u8 from eq))
-              refine ⟨.Err .Syntax, spaced, out, ?_, by omega, spaceHigh, spaceUsed, spent, size, by rw [sameUsed]; omega, .inr ?_⟩
+              refine ⟨.Err .Syntax, spaced, out, ?_, by omega, spaceHigh, spaceUsed, spent, size,
+                by rw [sameUsed]; omega, throughSpace, .inr ?_⟩
               · rw [unroll reader]
                 simp [collectionStep, ended, run, branch_ok, afterCollectionMember, spaces, below,
                   take, branch_error, residual_error]
@@ -370,6 +380,7 @@ private theorem collection_launch_refines (input : Slice U8) (reader : sf.Reader
       out.val.length = nodes.val.length ∧
       next.used.val + reader.at.val ≤ reader.used.val + next.at.val + 1 ∧
       (result = .Ok () → reader.used.val < next.used.val) ∧
+      HasReaderSearchWork input nodes.val.length reader.at.val next.at.val ∧
       CollectionOutcome input result next out nodes reader.used rootNode model
         (collectionValues read insert (chars.length + 1) empty chars) := by
   let chars := (input.val.drop reader.at.val).map charOf
@@ -381,22 +392,23 @@ private theorem collection_launch_refines (input : Slice U8) (reader : sf.Reader
     have newChain : sf.Chain.new = .ok chain := rfl
     have stored : initial.val[reader.used.val]? = some rootNode := by
       rw [update, List.getElem?_set_self room]
-    obtain ⟨result, next, out, exec, forward, bounded, grows, usage, size, credit, outcome⟩ :=
+    obtain ⟨result, next, out, exec, forward, bounded, grows, usage, size, credit, work, outcome⟩ :=
       collection_loop_refines (loop reader.used) input kind duplicates reader.used rootNode model
         read insert emptyRead unroll memberStep close (chars.length + 1) start initial chain empty
         (by rwa [startAt]) (by rwa [initialSize]) (by omega) stored (emptyChain _ _)
         (by rw [startAt, input_length]; omega)
     rw [startAt] at forward credit
     rw [startUsed] at credit grows
+    rw [startAt, initialSize] at work
     refine ⟨result, next, out, ?_, forward, bounded, by omega, usage, size.trans initialSize, by omega,
-      fun _ => by omega, ?_⟩
+      fun _ => by omega, work, ?_⟩
     · simp [collectionLaunch, pushRun, branch_ok, newChain, exec]
     · rw [startAt] at outcome
       unfold CollectionOutcome at outcome ⊢
       simpa only [initialSize] using outcome
   · rw [ite_eq_right room] at push
     refine ⟨.Err .Capacity, reader, nodes, ?_, by rfl, cursor, by rfl, arena, rfl, by omega,
-      fun invalid => by contradiction, .inl ⟨rfl, by omega⟩⟩
+      fun invalid => by contradiction, HasReaderSearchWork.skipped (by rfl), .inl ⟨rfl, by omega⟩⟩
     simp [collectionLaunch, push, branch_error, residual_error]
 
 private def listRoot : sf.Node :=
@@ -410,17 +422,18 @@ private theorem list_member_refines (input : Slice U8) (duplicates : sf.Duplicat
     CollectionMemberRefines input .List duplicates root listRoot StructuredFields.member
       (fun entries member => member :: entries) (listModel input root) := by
   intro reader nodes chain entries cursor arena live rootRead represented
-  obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, credit, outcome⟩ :=
+  obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, credit, paramWork, outcome⟩ :=
     member_refines input reader nodes cursor arena
+  have work := paramWork.asReaderSearchWork
   rcases outcome with ⟨rfl, full⟩ | outcome
   · refine ⟨.Err .Capacity, next, out, chain, ?_, forward, bounded, grows, usage, size, credit,
-      .inl ⟨rfl, full⟩⟩
+      work, .inl ⟨rfl, full⟩⟩
     simp [sf.Reader.collection_member, run, branch_error, residual_error]
   · cases parsed : StructuredFields.member ((input.val.drop reader.at.val).map charOf) with
     | none =>
       rw [parsed] at outcome
       subst result
-      refine ⟨.Err .Syntax, next, out, chain, ?_, forward, bounded, grows, usage, size, credit, .inr rfl⟩
+      refine ⟨.Err .Syntax, next, out, chain, ?_, forward, bounded, grows, usage, size, credit, work, .inr rfl⟩
       simp [sf.Reader.collection_member, run, branch_error, residual_error]
     | some pair =>
       obtain ⟨entry, tail⟩ := pair
@@ -434,7 +447,7 @@ private theorem list_member_refines (input : Slice U8) (duplicates : sf.Duplicat
       have finalRoot : final.val[root.val]? = some listRoot := by
         rw [preserved _ (by omega), take_reads _ _ _ frame _ live, rootRead]
       refine ⟨.Ok (), next, final, linked, ?_, forward, bounded, grows, by rwa [finalSize],
-        finalSize.trans size, credit, .inr ⟨rfl, progress, tailEq, finalRoot, ?_⟩⟩
+        finalSize.trans size, credit, work, .inr ⟨rfl, progress, tailEq, finalRoot, ?_⟩⟩
       · simp [sf.Reader.collection_member, run, branch_ok, appended]
       · simpa only [listModel, List.reverse_cons] using chainModel
 
@@ -466,6 +479,7 @@ private theorem list_collection_refines (input : Slice U8) (reader : sf.Reader)
       out.val.length = nodes.val.length ∧
       next.used.val + reader.at.val ≤ reader.used.val + next.at.val + 1 ∧
       (result = .Ok () → reader.used.val < next.used.val) ∧
+      HasReaderSearchWork input nodes.val.length reader.at.val next.at.val ∧
       CollectionOutcome input result next out nodes reader.used listRoot (listModel input reader.used)
         (collectionValues StructuredFields.member (fun entries member => member :: entries)
           (chars.length + 1) [] chars) := by
@@ -492,6 +506,7 @@ private theorem spaces_at_end (input : Slice U8) (reader : sf.Reader)
 theorem parse_list_refines (input : Slice U8) (nodes : Slice sf.Node) :
     ∃ result out, sf.parse input .List nodes = .ok (result, out) ∧
       out.val.length = nodes.val.length ∧
+      HasReaderSearchWork input nodes.val.length 0 input.val.length ∧
       (result = .Err .Capacity ∧ nodes.val.length ≤ input.val.length + 1 ∨
         match StructuredFields.parse .list (input.val.map charOf) with
         | some (.list values) =>
@@ -514,8 +529,9 @@ theorem parse_list_refines (input : Slice U8) (nodes : Slice sf.Node) :
     generalize chars = wire
     cases wire <;> simp [collectionValues, Functor.map, Option.map_map, Function.comp_def]
   rw [rfc]
-  obtain ⟨result, next, out, readerRun, _, bounds, _, usage, size, credit, allocated, outcome⟩ :=
+  obtain ⟨result, next, out, readerRun, _, bounds, _, usage, size, credit, allocated, measured, outcome⟩ :=
     list_collection_refines input start nodes .Overwrite cursor (by simp [startUsed])
+  have work := measured.full_input bounds
   change CollectionOutcome input result next out nodes start.used listRoot (listModel input start.used) parsed at outcome
   have budget : next.used.val ≤ input.val.length + 1 := by
     rw [startUsed] at credit
@@ -523,18 +539,18 @@ theorem parse_list_refines (input : Slice U8) (nodes : Slice sf.Node) :
     omega
   rcases outcome with ⟨rfl, full⟩ | outcome
   · exact ⟨.Err .Capacity, out, by simp [sf.parse, sf.parse_field, spaces, readerRun, branch_error, residual_error],
-      size, .inl ⟨rfl, full ▸ budget⟩⟩
+      size, work, .inl ⟨rfl, full ▸ budget⟩⟩
   · cases answer : parsed with
     | none =>
       rw [answer] at outcome
       subst result
       exact ⟨.Err .Syntax, out, by simp [sf.parse, sf.parse_field, spaces, readerRun, branch_error, residual_error],
-        size, .inr rfl⟩
+        size, work, .inr rfl⟩
     | some entries =>
       rw [answer] at outcome
       obtain ⟨rfl, ended, chain, root, model⟩ := outcome
       have rootLive : (0#usize).val < next.used.val := by simpa only [startUsed] using allocated rfl
-      refine ⟨.Ok next.used, out, ?_, size, .inr ⟨next.used, rfl, usage, budget, rootLive, chain, ?_, ?_⟩⟩
+      refine ⟨.Ok next.used, out, ?_, size, work, .inr ⟨next.used, rfl, usage, budget, rootLive, chain, ?_, ?_⟩⟩
       · simp [sf.parse, sf.parse_field, spaces, readerRun, branch_ok, spaces_at_end input next ended, ended]
       · simpa only [startUsed, listRoot] using root
       · simpa only [listModel, startUsed] using model
@@ -550,29 +566,36 @@ private theorem dictionary_member_put_refines (input : Slice U8) (root : Usize) 
     CollectionMemberRefines input .Dictionary .Overwrite root dictionaryRoot StructuredFields.entry
       dictionaryPut (DictionaryArena input (root.val + 1)) := by
   intro reader nodes chain entries cursor arena live rootRead represented
-  obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, credit, progress, outcome⟩ :=
+  obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, credit, progress,
+    paramWork, keySpan, outcome⟩ :=
     dictionary_member_refines input reader nodes cursor arena
   rcases outcome with ⟨rfl, full⟩ | outcome
   · refine ⟨.Err .Capacity, next, out, chain, ?_, forward, bounded, grows, usage, size, credit,
-      .inl ⟨rfl, full⟩⟩
+      paramWork.asReaderSearchWork, .inl ⟨rfl, full⟩⟩
     simp [sf.Reader.collection_member, run, branch_error, residual_error]
   · cases parsed : StructuredFields.entry ((input.val.drop reader.at.val).map charOf) with
     | none =>
       rw [parsed] at outcome
       subst result
-      refine ⟨.Err .Syntax, next, out, chain, ?_, forward, bounded, grows, usage, size, credit, .inr rfl⟩
+      refine ⟨.Err .Syntax, next, out, chain, ?_, forward, bounded, grows, usage, size, credit,
+        paramWork.asReaderSearchWork, .inr rfl⟩
       simp [sf.Reader.collection_member, run, branch_error, residual_error]
     | some pair =>
       obtain ⟨⟨key, member⟩, tail⟩ := pair
       rw [parsed] at outcome
       obtain ⟨rfl, value, tailEq, frame⟩ := outcome
-      obtain ⟨linked, final, inserted, finalSize, model, unchanged⟩ :=
-        dictionary_arena_insert input (root.val + 1) nodes out reader.used next.used
+      obtain ⟨linked, final, inserted, finalSize, model, unchanged, node, indices, read, walk, valid, keys, _⟩ :=
+        dictionary_arena_insert_with_work input (root.val + 1) nodes out reader.used next.used
           chain entries key member (by omega) usage represented value frame
       have finalRoot : final.val[root.val]? = some dictionaryRoot := by
         rw [take_reads _ _ _ unchanged _ (by omega), take_reads _ _ _ frame _ live, rootRead]
+      obtain ⟨tests, nested⟩ := paramWork
+      obtain ⟨start, keyNonempty, keyEnd⟩ := keySpan reader.used node rfl read
+      have lookup : Slice.index_usize out reader.used = .ok node := by simp [Slice.index_usize, read]
+      have work : HasReaderSearchWork input nodes.val.length reader.at.val next.at.val :=
+        ⟨tests, _, .dictionary nested lookup walk valid keys ⟨start.le, keyNonempty, keyEnd⟩ size inserted⟩
       refine ⟨.Ok (), next, final, linked, ?_, forward, bounded, grows, by rwa [finalSize],
-        finalSize.trans size, credit, .inr ⟨rfl, progress _ rfl, tailEq, finalRoot, model⟩⟩
+        finalSize.trans size, credit, work, .inr ⟨rfl, progress _ rfl, tailEq, finalRoot, model⟩⟩
       simp [sf.Reader.collection_member, run, branch_ok, inserted]
 
 private theorem dictionary_collection_refines (input : Slice U8) (reader : sf.Reader)
@@ -586,6 +609,7 @@ private theorem dictionary_collection_refines (input : Slice U8) (reader : sf.Re
       out.val.length = nodes.val.length ∧
       next.used.val + reader.at.val ≤ reader.used.val + next.at.val + 1 ∧
       (result = .Ok () → reader.used.val < next.used.val) ∧
+      HasReaderSearchWork input nodes.val.length reader.at.val next.at.val ∧
       CollectionOutcome input result next out nodes reader.used dictionaryRoot
         (DictionaryArena input (reader.used.val + 1))
         (collectionValues StructuredFields.entry dictionaryPut (chars.length + 1) [] chars) := by
@@ -617,6 +641,7 @@ def DictionaryRepresents (input : Slice U8) (used : Usize) (nodes : Slice sf.Nod
 theorem parse_dictionary_refines (input : Slice U8) (nodes : Slice sf.Node) :
     ∃ result out, sf.parse input .Dictionary nodes = .ok (result, out) ∧
       out.val.length = nodes.val.length ∧
+      HasReaderSearchWork input nodes.val.length 0 input.val.length ∧
       (result = .Err .Capacity ∧ nodes.val.length ≤ input.val.length + 1 ∨
         match StructuredFields.parse .dictionary (input.val.map charOf) with
         | some (.dictionary values) =>
@@ -640,8 +665,9 @@ theorem parse_dictionary_refines (input : Slice U8) (nodes : Slice sf.Node) :
     · simp [collectionValues, Functor.map]
       rfl
   rw [rfc]
-  obtain ⟨result, next, out, readerRun, _, bounds, _, usage, size, credit, allocated, outcome⟩ :=
+  obtain ⟨result, next, out, readerRun, _, bounds, _, usage, size, credit, allocated, measured, outcome⟩ :=
     dictionary_collection_refines input start nodes cursor (by simp [startUsed])
+  have work := measured.full_input bounds
   change CollectionOutcome input result next out nodes start.used dictionaryRoot
     (DictionaryArena input (start.used.val + 1)) parsed at outcome
   have budget : next.used.val ≤ input.val.length + 1 := by
@@ -650,18 +676,18 @@ theorem parse_dictionary_refines (input : Slice U8) (nodes : Slice sf.Node) :
     omega
   rcases outcome with ⟨rfl, full⟩ | outcome
   · exact ⟨.Err .Capacity, out, by simp [sf.parse, sf.parse_field, spaces, readerRun, branch_error, residual_error],
-      size, .inl ⟨rfl, full ▸ budget⟩⟩
+      size, work, .inl ⟨rfl, full ▸ budget⟩⟩
   · cases answer : parsed with
     | none =>
       rw [answer] at outcome
       subst result
       exact ⟨.Err .Syntax, out, by simp [sf.parse, sf.parse_field, spaces, readerRun, branch_error, residual_error],
-        size, .inr rfl⟩
+        size, work, .inr rfl⟩
     | some values =>
       rw [answer] at outcome
       obtain ⟨rfl, ended, chain, root, model⟩ := outcome
       have rootLive : (0#usize).val < next.used.val := by simpa only [startUsed] using allocated rfl
-      refine ⟨.Ok next.used, out, ?_, size, .inr ⟨next.used, rfl, usage, budget, rootLive, chain, ?_, ?_⟩⟩
+      refine ⟨.Ok next.used, out, ?_, size, work, .inr ⟨next.used, rfl, usage, budget, rootLive, chain, ?_, ?_⟩⟩
       · simp [sf.parse, sf.parse_field, spaces, readerRun, branch_ok, spaces_at_end input next ended, ended]
       · simpa only [startUsed, dictionaryRoot] using root
       · simpa only [startUsed] using model
