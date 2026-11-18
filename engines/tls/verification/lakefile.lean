@@ -53,6 +53,9 @@ package tlsSpec where
 
 @[default_target] lean_lib TlsAlertCodes
 
+-- The protocol client policy an engine client stands for.
+@[default_target] lean_lib TlsSenderPolicy
+
 -- Spec done check 2: every engine run satisfies Tls.RuntimeTraceOk.
 @[default_target] lean_lib TlsRuntimeRun
 
@@ -82,3 +85,33 @@ package tlsSpec where
 
 -- Spec done check 2: the engine's first ClientHello meets Tls.ClientHelloOk.
 @[default_target] lean_lib TlsClientHello
+
+-- Spec done check 2: every ClientHello a run sends meets the protocol sender rules.
+@[default_target] lean_lib TlsSentHellos
+
+-- Spec done check 2: the engine's second ClientHello meets Tls.SecondClientHelloOk.
+@[default_target] lean_lib TlsSecondHello
+
+-- Spec done check 2: a run's second ClientHello meets Tls.SecondClientHelloOk.
+@[default_target] lean_lib TlsHelloRun
+
+-- Spec done check 2: the server policy an engine server stands for.
+@[default_target] lean_lib TlsServerPolicy
+
+-- Spec done check 2: the engine's HelloRetryRequest meets Tls.ServerReplyOk.
+@[default_target] lean_lib TlsServerRetry
+
+-- Spec done check 2: the engine's ServerHello answers meet Tls.ServerReplyOk.
+@[default_target] lean_lib TlsServerHello
+
+-- A retried handshake meets the hypotheses of the second-hello bridge.
+@[default_target] lean_lib TlsRetryExample
+
+-- A PSK-only ClientHello answered with a HelloRetryRequest meets Tls.ServerReplyOk.
+@[default_target] lean_lib TlsPskRetryExample
+
+-- A server run that answers with a ServerHello meets Tls.ServerReplyOk.
+@[default_target] lean_lib TlsServerHelloExample
+
+-- A server run whose selected binder fails meets Tls.ServerReplyOk .abort.
+@[default_target] lean_lib TlsBadBinderExample

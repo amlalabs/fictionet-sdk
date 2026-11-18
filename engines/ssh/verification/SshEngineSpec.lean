@@ -1,6 +1,7 @@
 import SshEngineSpec.Connection
 import ByteStream.Credit
 import Admission.Erase
+import Admission.Ids
 
 
 /-!
@@ -912,13 +913,49 @@ def authenticate (c : Config) (s : State) (user service : Bytes) (m : AuthMethod
         authResult c s («name» "hostbased") ok
     | .other .. => authResult c s (methodName m) false
 
+/-- RFC 4254 section 5.1: a local channel number is taken when a channel or an opening
+holds it, or when it does not fit in a uint32. -/
+def channelTaken (s : State) (n : Nat) : Bool :=
+  !decide (n < 2 ^ 32) || s.channels.any (fun c => c.localId.toNat == n) ||
+    s.openings.any (fun o => o.localId.toNat == n)
+
 /-- RFC 4254 sections 5.1, 5.3: allocate any free number; this deterministic choice searches
-a prefix with one more entry than the number of reservations. It permits reuse after
-retirement and never wraps a live identifier. -/
+a prefix with one more entry than the number of reservations (core's
+`Admission.firstFree`). It permits reuse after retirement and never wraps a live
+identifier. -/
 def allocate (s : State) : Option UInt32 :=
-  ((List.range (s.channels.length + s.openings.length + 1)).find? (fun n =>
-    n < 2 ^ 32 && !s.channels.any (fun c => c.localId.toNat == n) &&
-      !s.openings.any (fun o => o.localId.toNat == n))).map UInt32.ofNat
+  (Admission.firstFree (s.channels.length + s.openings.length) (channelTaken s)).map
+    UInt32.ofNat
+
+/-- RFC 4254 section 5.1: an allocated number names no channel and no opening, so a
+retired channel's number is reused only once nothing holds it. -/
+theorem allocate_free {s : State} {id : UInt32} (found : allocate s = some id) :
+    (∀ c ∈ s.channels, c.localId ≠ id) ∧ ∀ o ∈ s.openings, o.localId ≠ id := by
+  obtain ⟨n, hn, rfl⟩ := Option.map_eq_some_iff.mp found
+  have free := (Admission.firstFree_free hn).1
+  simp only [channelTaken, Bool.or_eq_false_iff, Bool.not_eq_false', decide_eq_true_eq,
+    List.any_eq_false, beq_iff_eq] at free
+  obtain ⟨⟨fits, chans⟩, opens⟩ := free
+  have back : (UInt32.ofNat n).toNat = n := UInt32.toNat_ofNat_of_lt' fits
+  exact ⟨fun c mem same => chans c mem (by rw [same, back]),
+    fun o mem same => opens o mem (by rw [same, back])⟩
+
+/-- RFC 4254 sections 5.1 and 5.3: while fewer than 2^32 numbers are held, a free one
+exists, so an incoming open fails for want of a number (reason 4,
+SSH_OPEN_RESOURCE_SHORTAGE) only when every uint32 is held. -/
+theorem allocate_some (s : State) (room : s.channels.length + s.openings.length < 2 ^ 32) :
+    (allocate s).isSome := by
+  obtain ⟨n, hn⟩ := Admission.firstFree_some (n := s.channels.length + s.openings.length)
+    (taken := channelTaken s)
+    (held := s.channels.map (fun c => c.localId.toNat) ++ s.openings.map (fun o => o.localId.toNat))
+    (by simp) (fun k le taken => by
+      simp only [channelTaken, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
+        List.any_eq_true, beq_iff_eq] at taken
+      rcases taken with (wide | ⟨c, mem, same⟩) | ⟨o, mem, same⟩
+      · omega
+      · exact List.mem_append_left _ (List.mem_map.mpr ⟨c, mem, same⟩)
+      · exact List.mem_append_right _ (List.mem_map.mpr ⟨o, mem, same⟩))
+  simp [allocate, hn]
 
 /-- RFC 4254 sections 5.1, 5.3: a peer number cannot name two live channels. -/
 def peerFree (s : State) (peer : UInt32) : Bool :=
