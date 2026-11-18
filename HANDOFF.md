@@ -67,6 +67,18 @@ again by Fable on 2026-11-18, correction 8). Nothing new this round.
   `source_for`; tests for both source orders and exhaustion.
 - DNS-3, confirmed, fixed: `Output::Query` carries its `Question`.
 
+Checks at the end of round 7: cargo test (20 pass), clippy `-D warnings`
+(`--no-deps`), fmt, `cargo xtask aeneas engine-dns` (translation
+unchanged, no `axiom` lines) and `--check`, `lake build --wfail` of the
+package and of `layers`, both against this worktree's private Aeneas
+library. The gate (`gate.sh`, records in `engine-dns-target/verify-runs/`,
+naming this worktree at 4a2871841a) failed before building anything:
+its combined Lake workspace resolved Aeneas at
+`deepfix/gate-aeneas/backends/lean` while `cand6j-env.sh` (changed twice
+during the round) now pins the private copy at
+`aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`.
+Rerun it once the env settles.
+
 ## Open, in the brief's order
 
 Step 1 (Tick), the rest:
