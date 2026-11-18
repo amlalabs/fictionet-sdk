@@ -217,6 +217,8 @@ package httpThreeSpec where
     `Http3EngineSpec.EncoderPermission,
     `Http3EngineSpec.EncoderOrderRun,
     `Http3EngineSpec.EncoderSending,
+    `Http3EngineSpec.FeedbackSending,
+    `Http3EngineSpec.LocalControlRefinement,
     `Http3EngineSpec.PendingProtocolContext, `Http3EngineSpec.ParsedFieldProtocolRefinement,
     `Http3EngineSpec.RetainedFieldProtocolRefinement, `Http3EngineSpec.CompletedProtocolRefinement,
     `Http3EngineSpec.ResumeProtocolRefinement,

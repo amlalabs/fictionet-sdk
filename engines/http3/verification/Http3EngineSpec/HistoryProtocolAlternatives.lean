@@ -12,6 +12,7 @@ structure ProtocolDispatchAt (c : Config) (before : Connection) (history : List 
   sender : LocalMessageRefines c before event after
   fields : LocalFieldOutputRefines before event
   encoder : LocalEncoderRefines before event after
+  control : LocalControlRefines c before event after
 
 theorem run_protocol_dispatch_with_history {c : Config} (configuration : ConfigValid c)
     {negotiated : Negotiated} (negotiation : NegotiatedValid c negotiated)
@@ -21,7 +22,7 @@ theorem run_protocol_dispatch_with_history {c : Config} (configuration : ConfigV
     (step : CoreStep c before event after) : ProtocolDispatchAt c before history event after :=
   ⟨run_core_peer_dispatch_with_history configuration negotiation execution historyValid step,
     core_local_message_refines step, core_field_output_refines configuration step,
-    core_local_encoder_refines configuration execution step⟩
+    core_local_encoder_refines configuration execution step, core_local_control_refines step⟩
 
 /-- Composition rules for the optional responses in RFC 9114 4.1.2,
 4.2.2 and 8, and RFC 9110 10.1.1. Their source is independently interpreted
