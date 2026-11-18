@@ -20,13 +20,15 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 19): 12 with Rust and a
+Input count against the spec's 15 (end of round 20, unchanged since round
+19): 12 with Rust and a
 two-sided step theorem (`lookup`, `partialRead`, `established`,
 `closed`, `connectFailed`, `abortConnection`, `serverIdlePolicy`,
 `entropy`, `drain`, `tick`, `reduceUdp`, `malformed`). Missing (no Rust,
 no theorem): `message`, `answer`, `replaceZones`. The closing theorems
 (`rust_start`, `rust_refines`) cover exactly the 12, named by `Covered`:
-the query-sending side and malformed messages, no run with a reply.
+the query-sending side and malformed messages (FORMERR run from
+`Dns.new` since round 20), no run with a reply to a query.
 Since round 15 every lookup name is in the closing domain (`normName`,
 Astra DNS-H1).
 
@@ -50,6 +52,31 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 20 (main had not moved, `64c137f81d`):
+
+- `57dfb16806`, Fable round-19 check finding 2 (verdict below): `Dns::new`
+  checks every part of `Config.Valid` and `ReplySources` on its tables
+  (`Config::tables_valid`: no source on port 0, every source address a
+  unicast address, no listener on port 0, a listener on port 53 and a
+  unicast address when anything listens), through one generic
+  `table::any` with the new `OnPort` and `Foreign` tests;
+  `portless_source` and `reply_sources` are gone. Lean: `TablesValid`,
+  `tables_valid_spec`, `any_onPort`, `any_foreign`; `Accepts` ends with
+  `TablesValid`, `new_starts` stays an iff; `accepts_admitted`,
+  `new_initial_of_accepts` and `accepts_admitted_exists` take only
+  `Accepts` and `Agrees` (`addressOf_test` moved from `Server.lean` to
+  `Refines.lean`). Rust test `new_refuses_tables_outside_config_valid`.
+- `09794396c1`, Fable round-19 check finding 1 (verdict below):
+  `DnsEngineRust/MalformedRun.lean` (own module: it imports `DnsJoint`):
+  `badOctets` (`duplicateOptBytes` as a slice), `badOctets_view`
+  (`failView badOctets true = duplicateOptFailure`, from the `Recovers`
+  fact of the model host's delivery), `serverRoute_forced`,
+  `malformed_inv` (the spec's one transition there), `malformed_run`
+  (`Dns.new`, `Malformed` on the listener's UDP route, `Drain` returns
+  `Output::Respond` on that route with the FORMERR view, `Rel` to `{}`
+  after). `ClosingRun.engine_malformed_run`: the same input through `E`
+  (`Covered`, `InputFits`), then `drain`, both states in `Runs`.
 
 Round 19 (main had not moved, `64c137f81d`):
 
@@ -323,6 +350,27 @@ Round 11 (main had not moved, `64c137f81d`):
   `rel_iff : Rel cfg st s ↔ Inv cfg st ∧ s = viewOf st`.
 
 ## Verdicts
+
+Fable round-19 check (`64c137f81d..63526c9507`), both fixed in round 20:
+1. `malformed_step`'s FORMERR branch had no Lean run: confirmed (every run
+   used `Malformed` only as a ruled-out `Respond` case). Fixed in
+   `09794396c1`: `malformed_run` from `Dns.new` through `step_refines`
+   (`InputBelow` with `UdpBelow`, `ServerRoom`, `MalformedBelow`;
+   `OctetsOk`), ending in `Output::Respond` whose `emitView` is the
+   FORMERR and whose route is the listener's; `engine_malformed_run`
+   through `E` exercises `Covered (.malformed ..)`, the `InputFits`
+   clause and `failView_encode` (inside `rust_step`). Kernel evaluation
+   was not needed: the failure view comes from the `Recovers` fact.
+2. `accepts_admitted_exists` gained three premises (`hsrc`, `h53`,
+   `hlv`), so engines `Dns.new` starts with a foreign source or no port-53
+   listener had no admitted spec configuration: confirmed. Fixed in
+   `57dfb16806` as proposed: `Dns::new` refuses those cases, `Accepts`
+   carries them (`TablesValid`), `new_starts` is still an iff, and the
+   statement is again `Accepts L S A C Q c → ∃ cfg, Agrees c cfg ∧
+   Admitted cfg`, with the real listener and unicast tables.
+
+Astra (`reviews-62b/findings/rebuild-engine-dns.md`): rechecked in round
+20, no finding without a verdict (unchanged since round 19).
 
 Fable round-18 check: no findings.
 
@@ -607,22 +655,22 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    `reachable_attemptsCurrent` is ready for the reply side. Step 5: zones
    and Answer (DNS-S2, correction 6). Step 6: full `Obligations` over 15
    inputs (`Covered` removed), `wake`, Holds/Room.
-3. Round-19 follow-ups, small:
-   - A Lean run from `Dns.new` through `Input::Malformed` and `Drain`
-     (the FORMERR branch of `malformed_step`; Rust test only today). It
-     needs a concrete octet string the decoder rejects with a 12-octet
-     header and QR clear, and a lemma for its `MalformedBelow`: e.g. a
-     header claiming one question and no question octets, with
-     `decodeWith` failing, `optScan` incomplete (so `optPresent` may be
-     true) and `Recovers` met. Kernel `decide`/`rfl` does not evaluate
-     `decodeWith`/`optScan` here (tried); unfold `decodeQuestions` by
-     `simp` with the readLabels lemmas, or reuse the `DnsLiteral*`
-     machinery. Then the drain is `Respond` to `.udp listener peer` (the
-     listener's address is unicast, so `ServerRoute` forces the route).
-   - `Dns::new` could also check the parts of `Config.Valid` that the
-     Rust now holds (a listener on port 53 when any listens, no listener
-     on port 0, every source address a unicast address); then
-     `accepts_admitted` and `accepts_admitted_exists` need no premises.
+3. Round-19 follow-ups: both done in round 20 (`malformed_run`,
+   `engine_malformed_run`; `tables_valid` in `Dns::new`).
+4. Next concrete pieces of step 4 that need no design-commit state, in
+   order: the reply-side row mutators for the header-decided outcomes,
+   each a Rust function with a `Rel … (spec s …)` theorem like
+   `reduce_row_spec` and `finish_spec`: `retryClassic` (`ednsFallback`),
+   `retryTcp` (`truncated`), `removeServer` and `consumeAttempt`
+   (`serverFault`); `finish` after `recordRtt` already exists
+   (`ednsFail`, `finish_spec`, `record_rtt_spec`). With
+   `classify_header_spec` and `reply_lookup_spec` these give the
+   `qr = true` constructors other than `finish` and `canonical`, which
+   need `chase` and the alias area (design commit).
+5. Witness runs that need `Input::Message` (brief Checks 3): Fable
+   round-13 finding 2 (replace the hand-built `witness`) and Astra 14:41
+   DNS-H1's two runs (two sends on one route give no RTT sample; two
+   lookups on different local ports with one key give the mean).
 
 ## Step 4 design (round 13), with its translation spike
 
@@ -708,6 +756,25 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 20
+
+cargo test (33 pass), clippy `-D warnings` (`--no-deps`, all targets),
+fmt, `cargo xtask aeneas engine-dns` then `--check` (unchanged), no
+`^axiom` in the translation, full `lake build --wfail` of the package
+(4860 jobs), `#print axioms` on `new_starts`, `accepts_admitted`,
+`new_initial_of_accepts`, `accepts_admitted_exists`, `badOctets_view`,
+`malformed_run`, `engine_malformed_run`, `rust_refines`: at most
+`propext`, `Classical.choice`, `Quot.sound`. Gate (`gate.sh`, once,
+record `verify-runs/1795045897829304424.json`, path of this worktree,
+commit `09794396c1`): the same pin-check refusal as rounds 12 to 19
+(`expected the pinned Aeneas Lean library at
+aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`),
+no Lean error. For infrastructure.
+
+Process note: one command this round used an empty heredoc by mistake; it
+created an empty file under the target's `tmp/`, deleted at once. Nothing
+in the repository was affected.
 
 ## Checks at the end of round 19
 
