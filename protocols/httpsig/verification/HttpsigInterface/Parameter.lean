@@ -71,19 +71,6 @@ private theorem advance (reader : sf.Reader) (input : Slice U8) (delimiter : U8)
   rw [atEq]
   exact (List.cons.inj ((List.drop_eq_getElem_cons inside).symm.trans marker)).2
 
-private theorem key_parts {chars key suffix : List Char}
-    (read : StructuredFields.key chars = some (key, suffix)) : chars = key ++ suffix := by
-  cases chars with
-  | nil => simp [StructuredFields.key, StructuredFields.word] at read
-  | cons c rest =>
-    cases valid : StructuredFields.keyStart c
-    · simp [StructuredFields.key, StructuredFields.word, valid] at read
-    · have parts := StructuredFields.scan_reconstruct
-        (StructuredFields.takeWhile_sound StructuredFields.keyChar rest)
-      simp [StructuredFields.key, StructuredFields.word, valid] at read
-      rw [← read.1, ← read.2]
-      exact congrArg (c :: ·) parts
-
 private theorem eq_marker (c : U8) : charOf c = '=' ↔ c = 61#u8 := by
   let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
   have checked : ∀ i : Fin 256, charOf (octet i) = '=' ↔ octet i = 61#u8 := by decide +kernel
@@ -161,7 +148,8 @@ theorem parameter_refines (represents : sf.Bare → StructuredFields.Bare → Pr
     obtain ⟨rfl, rfl⟩ := parsedKey
     have keyTail : (input.val.drop keyed.at.val).map charOf = suffix := by
       change (input.val.drop keyEnd.val).map charOf = suffix
-      rw [keyEndEq, ← List.drop_drop, List.map_drop, key_parts keyParse, List.drop_left]
+      rw [keyEndEq, ← List.drop_drop, List.map_drop,
+        word_parts StructuredFields.keyStart StructuredFields.keyChar keyParse, List.drop_left]
     have keyProgress : reader.at.val < keyed.at.val := by
       change reader.at.val < keyEnd.val
       change spaced.at.val < keyEnd.val at keyNonempty
