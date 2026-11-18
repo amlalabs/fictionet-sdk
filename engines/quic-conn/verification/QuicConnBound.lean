@@ -22,12 +22,14 @@ The limits sit at the protocol's own refusal points:
   conversion, packets awaiting the stream engine's verdict and queued
   PATH_RESPONSE data each stay within their configured limits; a packet that
   would exceed one is dropped before processing (`ReceiveFull`).
-* RFC 9000 sections 8, 9 and 21.9: the connection holds state for at most
+* RFC 9000 sections 8, 8.1, 9 and 9.6: the connection holds state for at most
   `pathLimit` peer addresses (`Known`), plus the one a client probes as the
-  server's preferred address. A datagram from an address it holds nothing for
-  credits nothing (its first processed packet does, `creditNew`), a packet
-  from a further new address is dropped before processing, and ICMP reports
-  and route failures about such an address are ignored. Only the latest
+  server's preferred address. A server counts a datagram from a new address
+  while it has room for one (`Step.datagramNew`, section 8.1's "MUST count");
+  with no room the datagram, and a packet from a further new address, is
+  dropped before processing, and ICMP reports and route failures about such
+  an address are ignored. A client holds at most two addresses, the server's
+  original and preferred ones (`reachable_client_addresses`). Only the latest
   connection ID that arrived from each address is kept (`recordReceive`).
 
 Not yet covered: the history of the peer's retired connection IDs
@@ -923,15 +925,20 @@ private theorem send_known {s : Machine} {space : Space} {number bytes : Nat} {h
     (fun a e => .inl (e ▸ held))
 
 /-- Every step keeps the addresses held, apart from the source of a received
-packet and the address a client probes as the server's preferred address. -/
+routable packet, the source of a datagram a server counts, and the address a
+client probes as the server's preferred address. -/
 theorem step_known {s t : Machine} {event : Event} {out : List Effect}
     (step : Step s event out t) :
-    KnownWithin s t (fun a => (∃ p, event = .packet p ∧ a = p.source ∧
-      (Known s a ∨ AtMost (Known s) (s.config.pathLimit - 1))) ∨ event = .preferred a) := by
+    KnownWithin s t (fun a => (∃ p, event = .packet p ∧ a = p.source ∧ Routable s p ∧
+      (Known s a ∨ AtMost (Known s) (s.config.pathLimit - 1))) ∨
+      (∃ bytes, event = .datagram bytes a ∧ s.role = .server ∧
+        AtMost (Known s) (s.config.pathLimit - 1)) ∨
+      event = .preferred a) := by
   cases step
   case receive =>
     rename_i _ _ _ _ _ _ _ _ _ _ _ _ capacity _ _ _
-    exact (receive_known (by assumption)).weaken (fun a e => .inr (.inl ⟨_, rfl, e, by
+    exact (receive_known (by assumption)).weaken (fun a e => .inr (.inl ⟨_, rfl, e,
+      (by assumption : Routable s _), by
       by_cases known : Known s a
       · exact .inl known
       · exact .inr (Classical.byContradiction fun full =>
@@ -944,6 +951,14 @@ theorem step_known {s t : Machine} {event : Event} {out : List Effect}
     · intro a ne
       simp [AV, setAt, ne]
     · rfl
+  case datagramNew =>
+    rename_i source bytes retained server unknown room
+    apply known_within
+    · intro a _ other
+      have ne : a ≠ source := fun e => other (.inr (.inl ⟨bytes, by rw [e], server, room⟩))
+      simp [AV, setAt, ne]
+    · intro b hb
+      exact .inl (scalar_known hb)
   case flush =>
     rename_i sending built singleResponse size to clientInitial serverInitial pathFrames
     obtain ⟨q, member⟩ := List.exists_mem_of_ne_nil s.datagram built
@@ -1008,7 +1023,7 @@ theorem step_known {s t : Machine} {event : Event} {out : List Effect}
   case preferred =>
     apply known_within
     · intro a _ hy
-      have ne : a ≠ _ := fun e => hy (.inr (by rw [e]))
+      have ne : a ≠ _ := fun e => hy (.inr (.inr (by rw [e])))
       simp [AV, setAt, ne]
     · intro b hb
       rcases hb with h | h | h | h | h
@@ -1016,7 +1031,7 @@ theorem step_known {s t : Machine} {event : Event} {out : List Effect}
       · exact .inl (scalar_known (.inr (.inl h)))
       · exact .inl (scalar_known (.inr (.inr (.inl h))))
       · simp only [Option.some.injEq] at h
-        exact .inr (.inr (by rw [h]))
+        exact .inr (.inr (.inr (by rw [h])))
       · exact .inl (scalar_known (.inr (.inr (.inr (.inr h)))))
   case routeMtu =>
     rename_i live bound initial known
@@ -1245,8 +1260,9 @@ theorem step_bounded {s t : Machine} {event : Event} {out : List Effect}
     refine AtMost.le (n := s.config.pathLimit + 1) (by simp) ?_
     refine AtMost.add_one (x := a) (fun b known => ?_) (.inr (by simpa using before))
       (AtMost.le (by omega) before) (by omega)
-    rcases within b known with old | ⟨_, e, _⟩ | e
+    rcases within b known with old | ⟨_, e, _⟩ | ⟨_, e, _⟩ | e
     · exact .inl old
+    · cases e
     · cases e
     · cases e; exact .inr rfl
   · have same := (step_attempted step).resolve_right preferred
@@ -1256,7 +1272,7 @@ theorem step_bounded {s t : Machine} {event : Event} {out : List Effect}
     by_cases packet : ∃ p, event = .packet p
     · obtain ⟨p, rfl⟩ := packet
       refine AtMost.extend (x := p.source) (fun b known => ?_) bounded.addresses room
-      rcases within b known with old | ⟨p', e, source, fits⟩ | e
+      rcases within b known with old | ⟨p', e, source, _, fits⟩ | ⟨_, e, _⟩ | e
       · exact .inl old
       · cases e
         refine .inr ⟨source, ?_⟩
@@ -1264,10 +1280,21 @@ theorem step_bounded {s t : Machine} {event : Event} {out : List Effect}
         · exact .inl (source ▸ k)
         · exact .inr (AtMost.le (by split <;> omega) k)
       · cases e
+      · cases e
+    by_cases datagram : ∃ bytes a, event = .datagram bytes a
+    · obtain ⟨bytes, a, rfl⟩ := datagram
+      refine AtMost.extend (x := a) (fun b known => ?_) bounded.addresses room
+      rcases within b known with old | ⟨_, e, _⟩ | ⟨_, e, _, fits⟩ | e
+      · exact .inl old
+      · cases e
+      · cases e
+        exact .inr ⟨rfl, .inr (AtMost.le (by split <;> omega) fits)⟩
+      · cases e
     · refine AtMost.mono (fun b known => ?_) bounded.addresses
-      rcases within b known with old | ⟨p, e, _⟩ | e
+      rcases within b known with old | ⟨p, e, _⟩ | ⟨bytes, e, _⟩ | e
       · exact old
       · exact absurd ⟨p, e⟩ packet
+      · exact absurd ⟨bytes, b, e⟩ datagram
       · exact absurd ⟨b, e⟩ preferred
 
 /-- Spec done check 1: every reachable state keeps its peer-driven storage
@@ -1305,5 +1332,138 @@ theorem reachable_bounded {s : Machine} (reachable : Reachable s) : Bounded s :=
 
 #print axioms step_bounded
 #print axioms reachable_bounded
+
+/-! ## A client's addresses
+
+The address bound allows one address over `pathLimit` once a client probes
+the server's preferred address (`Step.preferred`). RFC 9000 section 9.6.1:
+"Once the handshake is confirmed, the client SHOULD select one of the two
+addresses provided by the server and initiate path validation", and section
+9.6.3 has a client validate "both the original and preferred server
+address" concurrently. The RFC gives no refusal point there, so the step does
+not refuse for room. The extra address is the only way a client's address
+state grows: a client counts no datagram from an unknown address (section
+8.1, `Step.datagramUnknown`), and it processes packets only from the server
+address it uses or the preferred one (`Routable`, section 9.6: it "SHOULD
+discard" packets from other server addresses). So a client holds state for
+at most two addresses, the server's original one and its preferred one,
+whatever the server and the network send (`reachable_client_addresses`). -/
+
+theorem frame_role (h : FrameStep s p f out t) : t.role = s.role := by
+  cases h <;> rfl
+
+theorem frames_role (h : Frames s p fs (.ok out t)) : t.role = s.role := by
+  generalize result : Outcome.ok out t = outcome at h
+  induction h generalizing out t with
+  | nil => cases result; rfl
+  | stop => cases result; rfl
+  | cons _ frame _ ih => cases result; exact (ih rfl).trans (frame_role frame)
+  | later => cases result
+  | fail => cases result
+
+theorem acknowledge_role (s : Machine) (space : Space) (frames : List Frame) :
+    (acknowledge s space frames).role = s.role := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons frame frames ih =>
+      have h := ih (acknowledgeFrame s space frame)
+      cases frame <;> simpa [acknowledge, List.foldl_cons, acknowledgeFrame] using h
+
+theorem lose_role (s : Machine) (record : Sent) : (lose s record).role = s.role := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => rfl
+  | cons frame frames ih =>
+      have h := ih (loseFrame s frame)
+      cases frame <;> simpa [List.foldl_cons, loseFrame] using h
+
+theorem send_frames_role (address : Address) (s : Machine) (frames : List Frame) :
+    (frames.foldl (sendFrameState address) s).role = s.role := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons frame frames ih =>
+      have h := ih (sendFrameState address s frame)
+      cases frame <;> simpa [List.foldl_cons, sendFrameState] using h
+
+theorem record_send_role :
+    (recordSend s space number bytes header frames).role = s.role := by
+  have base := send_frames_role header.address s frames
+  simp only [recordSend]
+  split <;> exact base
+
+/-- RFC 9000 section 7.2: an endpoint's role never changes. -/
+theorem step_role (h : Step s event out t) : t.role = s.role := by
+  cases h <;> try rfl
+  case receive frames _ _ =>
+    have same := frames_role frames
+    simp only [applyGeneration] at same
+    simp only [creditNew, observePath]
+    split <;> split at same <;> (try split at same) <;> simp [discard, recordReceive, same]
+  case send => exact record_send_role
+  case acked => exact acknowledge_role _ _ _
+  case lost => exact lose_role _ _
+
+/-- On a client, a step adds no address except the preferred one it probes. -/
+theorem client_step_known (step : Step s event out t) (client : s.role = .client) :
+    KnownWithin s t (fun a => event = .preferred a) := by
+  refine (step_known step).weaken (fun a new => ?_)
+  rcases new with ⟨p, _, rfl, routable, _⟩ | ⟨_, _, server, _⟩ | preferred
+  · rcases routable.1 client with current | target
+    · exact .inl (.inl current)
+    · exact .inl (.inr (.inr (.inr (.inl target))))
+  · rw [client] at server; cases server
+  · exact .inr preferred
+
+/-- A client holds state for at most two addresses: the server's original
+one and, once it probes it, the server's preferred one (RFC 9000 sections
+9.6.1 and 9.6.3), whatever the server and the network send. -/
+theorem reachable_client_addresses (reachable : Reachable s) (client : s.role = .client) :
+    AtMost (Known s) (1 + if s.preferredAttempted then 1 else 0) := by
+  induction reachable with
+  | start valid choice =>
+    rename_i role aead config localId original peer token address validatedToken
+    have single : AtMost (fun a : Address => a = address) 1 := by
+      intro items distinct members
+      match items, distinct, members with
+      | [], _, _ => simp
+      | [_], _, _ => simp
+      | x :: y :: _, distinct, members =>
+        have hx := members x (by simp)
+        have hy := members y (by simp)
+        exact absurd (by rw [hx, hy]; simp) (List.nodup_cons.mp distinct).1
+    refine AtMost.le (by simp) (AtMost.mono (fun a h => ?_) single)
+    simp only [Known, initial] at h
+    rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+    all_goals first
+      | exact h
+      | (simp at h; exact h.2)
+      | simp at h
+  | step reached step ih =>
+    rename_i s' t' event out
+    have role := step_role step
+    have before := ih (role ▸ client)
+    have within := client_step_known step (role ▸ client)
+    by_cases preferred : ∃ a, event = .preferred a
+    · obtain ⟨a, rfl⟩ := preferred
+      cases step
+      have once : s'.preferredAttempted = false := by assumption
+      rw [once] at before
+      simp only [Bool.false_eq_true, ite_false, Nat.add_zero] at before
+      simp only [ite_true]
+      refine AtMost.add_one (x := a) (fun b known => ?_) (.inr (by simpa using before))
+        (AtMost.le (by omega) before) (by omega)
+      rcases within b known with old | e
+      · exact .inl old
+      · cases e; exact .inr rfl
+    · have same := (step_attempted step).resolve_right preferred
+      rw [same]
+      refine AtMost.mono (fun b known => ?_) before
+      rcases within b known with old | e
+      · exact old
+      · exact absurd ⟨b, e⟩ preferred
+
+#print axioms step_role
+#print axioms reachable_client_addresses
 
 end QuicConnSpec

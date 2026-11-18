@@ -475,7 +475,12 @@ theorem reachable_progress {s : Machine} (r : Reachable s) (retained : s.phase �
     fun _ source => by
       by_cases known : Known s source
       · exact ⟨_, _, .datagram retained known⟩
-      · exact ⟨_, _, .datagramUnknown retained known⟩,
+      · by_cases admit : s.role = .server ∧ AtMost (Known s) (s.config.pathLimit - 1)
+        · exact ⟨_, _, .datagramNew retained admit.1 known admit.2⟩
+        · refine ⟨_, _, .datagramUnknown retained known ?_⟩
+          cases role : s.role with
+          | client => exact .inl rfl
+          | server => exact .inr fun room => admit ⟨role, room⟩,
     fun p => packet_total s p retained (reachable_discarding r),
     fun tail source => reset_total s tail source retained,
     fun versions => version_negotiation_total s versions retained,
