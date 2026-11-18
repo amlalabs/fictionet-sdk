@@ -104,7 +104,7 @@ private theorem content_range (reader : core.convert.AsRef B (Slice U8)) (p : Pi
     exact ⟨advance, advance, skip, by simp [Piece.truncate, Piece.len, advance, notLess],
       rfl, firstVal, equal⟩
 
-private structure RangeBorrow (reader : core.convert.AsRef B (Slice U8))
+structure RangeBorrow (reader : core.convert.AsRef B (Slice U8))
     (writer : core.convert.AsMut B (Slice U8)) (p : Piece B) where
   wire : Slice U8
   commit : Slice U8 → Piece B
@@ -120,7 +120,7 @@ private structure RangeBorrow (reader : core.convert.AsRef B (Slice U8))
       { commit edited with start := lo, «end» := hi } = ok v ∧
       v.val = edited.val.slice (lo.val - p.start.val) (hi.val - p.start.val)
 
-private theorem borrow_range (reader : core.convert.AsRef B (Slice U8))
+theorem borrow_range (reader : core.convert.AsRef B (Slice U8))
     (writer : core.convert.AsMut B (Slice U8)) (p : Piece B)
     (borrow : BufferBorrow reader writer p.bytes) (ordered : p.start.val ≤ p.end.val)
     (inside : p.end.val ≤ borrow.backing.length) : Nonempty (RangeBorrow reader writer p) := by
@@ -180,6 +180,42 @@ private theorem read_all {reader : core.convert.AsRef B (Slice U8)}
     exact List.take_length
   rw [Slice.ext _ _ val] at read
   exact read
+
+/-- Bind the in-place inspection to the exact full input range, then hand
+delivery the content as a narrowed owner over the same edited backing. -/
+theorem ready_record_content {reader : core.convert.AsRef B (Slice U8)}
+    {writer : core.convert.AsMut B (Slice U8)} {original : Piece B}
+    (held : RangeBorrow reader writer original) (edited : Slice U8)
+    (width : edited.length = held.wire.length) (content : read.RecordContent)
+    (fits : 5 + content.content_bytes.val ≤ held.wire.length) :
+    ∃ payload part,
+      read.ReadyRecord.into_content reader ⟨content, held.commit edited⟩ = ok (content, payload) ∧
+      payload.bytes = (held.commit edited).bytes ∧
+      payload.start.val = original.start.val + 5 ∧
+      payload.end.val = payload.start.val + content.content_bytes.val ∧
+      Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader payload = ok part ∧
+      bytes part = Open.segment edited 5 (5 + content.content_bytes.val) := by
+  have wholeSize := held.extent
+  have contentFits : (held.commit edited).start.val + 5 + content.content_bytes.val ≤
+      (held.commit edited).end.val := by rw [held.start_same, held.end_same]; omega
+  obtain ⟨front, payload, skip, truncate, backing, startAt, endAt⟩ :=
+    content_range reader (held.commit edited) content.content_bytes contentFits
+  rw [held.start_same] at startAt endAt
+  obtain ⟨part, view, range⟩ := held.view_subrange edited payload.start payload.end width
+    (by omega) (by omega) (by omega)
+  have same : { held.commit edited with start := payload.start, «end» := payload.end } = payload := by
+    cases payload
+    simp only at backing ⊢
+    rw [backing]
+  rw [same] at view
+  have octets : bytes part = Open.segment edited 5 (5 + content.content_bytes.val) := by
+    rw [bytes, range, startAt, endAt, Open.segment, bytes]
+    rw [show original.start.val + 5 - original.start.val = 5 by omega,
+      show original.start.val + 5 + content.content_bytes.val - original.start.val =
+        5 + content.content_bytes.val by omega]
+    simp [List.slice]
+  refine ⟨payload, part, ?_, backing, startAt, by simpa only [startAt] using endAt, view, octets⟩
+  simp [read.ReadyRecord.into_content, record.HEADER, skip, truncate]
 
 /-- The translated owned entry point delivers the exact inner content of a
 framed ciphertext without narrowing or changing the owner on authentication
@@ -296,3 +332,4 @@ theorem open_owned_ciphertext {A : Type} (inst : Aead A) (traffic : Traffic A)
 end TlsRust.Owned
 
 #print axioms TlsRust.Owned.open_owned_ciphertext
+#print axioms TlsRust.Owned.ready_record_content

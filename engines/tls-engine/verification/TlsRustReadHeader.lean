@@ -35,6 +35,20 @@ structure ReadProjection (cfg : TlsEngine.Config) (r : Read A S) (c : TlsEngine.
   before : r.early = .SkipBeforeServerHello ↔ rejectedWindow cfg c ∧ c.serverHello = none
   after : r.early = .TrialAfterServerHello ↔ rejectedWindow cfg c ∧ c.serverHello.isSome
 
+theorem trial_iff_skippable {cfg : TlsEngine.Config} {r : Read A S} {c : TlsEngine.State}
+    (rep : ReadProjection cfg r c) (raw : Tls.TLSPlaintext) (outer : raw.ctype = 23)
+    (notBefore : ¬ (TlsEngine.Skippable cfg c raw ∧ c.serverHello = none)) :
+    r.early = .TrialAfterServerHello ↔ TlsEngine.Skippable cfg c raw := by
+  rw [rep.after]
+  have hasHello : TlsEngine.Skippable cfg c raw → c.serverHello.isSome := by
+    intro skip
+    cases found : c.serverHello
+    · exact (notBefore ⟨skip, found⟩).elim
+    · rfl
+  unfold rejectedWindow TlsEngine.Skippable at *
+  rw [outer]
+  tauto
+
 private theorem protection_agrees (cfg : TlsEngine.Config) (r : Read A S) (c : TlsEngine.State)
     (rep : ReadProjection cfg r c) :
     Read.protection r = ok (protection (TlsEngine.readTraffic cfg c).epoch) := by
