@@ -31,10 +31,10 @@ private theorem step_has_child_or_preserves_count {capacity : Usize} {input : Sl
     {index next : parse.Index capacity} {cursor following : parse.Cursor}
     {limits : fictionet_proto_json.Limits} {mode : Spelling}
     (step : parse.Index.step index input cursor limits mode = ok (.Ok following, next)) :
-    next.len = index.len ∨ ∃ position, parse.Index.child index input cursor position limits mode =
-      ok (.Ok following, next) := by
+    next.len = index.len ∨ ∃ position, parse.skip input cursor.position mode = ok (.Ok position) ∧
+      parse.Index.child index input cursor position limits mode = ok (.Ok following, next) := by
   unfold parse.Index.step at step
-  obtain ⟨skipped, _, step⟩ := (bind_returns _ _ _).mp step
+  obtain ⟨skipped, skippedRead, step⟩ := (bind_returns _ _ _).mp step
   cases skipped with
   | Err error =>
     simp [core.result.Result.Insts.CoreOpsTry.branch,
@@ -47,8 +47,8 @@ private theorem step_has_child_or_preserves_count {capacity : Usize} {input : Sl
     split at step
     · exact .inl (close_progress step).1
     · cases phase : cursor.phase <;> rw [phase] at step
-      · exact .inr ⟨position, step⟩
-      · exact .inr ⟨position, step⟩
+      · exact .inr ⟨position, skippedRead, step⟩
+      · exact .inr ⟨position, skippedRead, step⟩
       · dsimp only at step
         split at step
         · cases congrArg Prod.fst (ok_injective step)
@@ -58,49 +58,53 @@ private theorem step_has_child_or_preserves_count {capacity : Usize} {input : Sl
 /-- Logical work charged for the member-name comparisons of a successful
 step. Array items, delimiters and commas require no name comparisons. -/
 inductive StepNameWork {capacity : Usize} (input : Slice U8) (index next : parse.Index capacity)
-    (cursor : parse.Cursor) (limits : fictionet_proto_json.Limits) (mode : Spelling) : Nat → Prop where
-  | noChild (unchanged : next.len = index.len) : StepNameWork input index next cursor limits mode 0
-  | array (read : readNode index cursor.parent = ok parent) (nonobject : parent.kind ≠ .Object) :
-      StepNameWork input index next cursor limits mode 0
+    (cursor following : parse.Cursor) (limits : fictionet_proto_json.Limits) (mode : Spelling) : Nat → Prop where
+  | noChild (unchanged : next.len = index.len) : StepNameWork input index next cursor following limits mode 0
+  | array (read : readNode index cursor.parent = ok parent) (nonobject : parent.kind ≠ .Object)
+      (skipped : parse.skip input cursor.position mode = ok (.Ok position))
+      (added : parse.Index.child index input cursor position limits mode = ok (.Ok following, next)) :
+      StepNameWork input index next cursor following limits mode 0
   | object {node : Node} (read : readNode index cursor.parent = ok parent) (kind : parent.kind = .Object)
+      (skipped : parse.skip input cursor.position mode = ok (.Ok position))
+      (added : parse.Index.child index input cursor position limits mode = ok (.Ok following, next))
       (model : ObjectMembers input intermediate cursor.parent parent members)
       (pushed : parse.Index.push index {node with «name» := nameSpan, parent := cursor.parent} =
         ok (.Ok slot, intermediate))
       (prefixRead : parse.child_prefix input parent position limits mode = ok (.Ok (start, nameSpan)))
       (advance : nameSpan.start + 1#usize = ok bodyStart) (decoded : NameScalars input bodyStart key)
       (chosen : parse.child_predecessor input intermediate parent nameSpan mode = ok (.Ok previous)) :
-      StepNameWork input index next cursor limits mode (predecessorRounds key mode members)
+      StepNameWork input index next cursor following limits mode (predecessorRounds key mode members)
 
 private theorem step_name_work {capacity : Usize} {input : Slice U8} {index next : parse.Index capacity}
     {cursor following : parse.Cursor} {limits : fictionet_proto_json.Limits} {mode : Spelling}
     (before : IndexMembers input index limits.object_members_max.val)
     (valid : CursorValid index limits.depth_max cursor) (openContainer : cursor.parent ≠ NO_NODE)
     (step : parse.Index.step index input cursor limits mode = ok (.Ok following, next)) :
-    ∃ work, StepNameWork input index next cursor limits mode work ∧
+    ∃ work, StepNameWork input index next cursor following limits mode work ∧
       work ≤ (min capacity.val limits.object_members_max.val + 1) * (limits.string_bytes_max.val + 1) := by
-  rcases step_has_child_or_preserves_count step with fixed | ⟨position, adds⟩
+  rcases step_has_child_or_preserves_count step with fixed | ⟨position, skipped, adds⟩
   · exact ⟨0, .noChild fixed, Nat.zero_le _⟩
   obtain ⟨parent, start, nameSpan, node, slot, intermediate, previous,
     parentRead, prefixRead, nodeRead, pushed, chosen, _, _⟩ := child_stages adds
   by_cases isObject : parent.kind = .Object
   · have parentUsed := valid.1.occupied openContainer
-    obtain ⟨first, last, count, _⟩ := value_empty_member_links nodeRead
-    have staged := before.after_push pushed first last count (.inr parentUsed)
+    obtain ⟨first, last, count, sibling, _⟩ := value_empty_member_links nodeRead
+    have staged := before.after_push pushed first last count sibling (.inr parentUsed)
     obtain ⟨_, advanced, _, _, oldRead⟩ := push_reads pushed
     have used : cursor.parent.val < intermediate.len.val := by omega
     have found := oldRead cursor.parent parent parentUsed parentRead
-    have object := (staged.2 cursor.parent parent used found).2
+    have object := (staged.2 cursor.parent parent used found).2.2
     simp only [ContainerMembers, isObject] at object
     obtain ⟨members, model, countBound⟩ := object
     obtain ⟨atName, nameRead, _⟩ := child_prefix_name isObject prefixRead
     obtain ⟨actual, quoted, _⟩ := (string_progress nameRead).2.2
     obtain ⟨bodyStart, key, advance, decoded, size⟩ := quoted.name_budget
     rw [← atName] at advance
-    refine ⟨_, .object parentRead isObject model pushed prefixRead advance decoded chosen,
+    refine ⟨_, .object parentRead isObject skipped adds model pushed prefixRead advance decoded chosen,
       (predecessorRounds_bound key mode members).trans ?_⟩
     exact Nat.mul_le_mul (Nat.add_le_add_right (Nat.le_min.mpr ⟨model.chain.capacity_bound, countBound⟩) 1)
       (Nat.add_le_add_right size 1)
-  · exact ⟨0, .array parentRead isObject, Nat.zero_le _⟩
+  · exact ⟨0, .array parentRead isObject skipped adds, Nat.zero_le _⟩
 
 /-- Assign a comparison count to each continuation in a bounded parser trace. -/
 inductive ParserNameWork {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
@@ -108,7 +112,7 @@ inductive ParserNameWork {capacity : Usize} (input : Slice U8) (limits : fiction
   | stopped : ParserNameWork input limits mode index cursor 0 index cursor
   | continued (openContainer : cursor.parent ≠ NO_NODE)
       (step : parse.Index.step index input cursor limits mode = ok (.Ok following, next))
-      (work : StepNameWork input index next cursor limits mode current)
+      (work : StepNameWork input index next cursor following limits mode current)
       (rest : ParserNameWork input limits mode next following later ending finalCursor) :
       ParserNameWork input limits mode index cursor (current + later) ending finalCursor
 
