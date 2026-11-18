@@ -1141,7 +1141,10 @@ extension order. Only incompatible PSKs may be removed; ages and binders are
 recomputed by SentHello on the sending side and by selected-binder validation
 on the receiving side. Unknown PSK hashes cannot justify removal at a server,
 which therefore allows removal there as the section 4.1.2 SHOULD comparison
-requires only checking what the server can know.
+requires only checking what the server can know. Removal is by position
+(`keep`): each removed identity, not only each identity name that no longer
+appears, must be incompatible, so a compatible PSK listed twice cannot lose
+one of its entries.
 RFC 8446 sections 4.1.2. -/
 def RetryHello (w : Codec) (k : Crypto) (cfg : Config)
     (first : ClientHello) (retry : ServerHello) (ch : ClientHello) : Prop :=
@@ -1157,13 +1160,14 @@ def RetryHello (w : Codec) (k : Crypto) (cfg : Config)
     ∃ share, ExtIs w ch.exts 51 (.shares [share]) ∧ share.group = g) ∧
   (¬ Has retry.exts 51 → findExt ch.exts 51 = findExt first.exts 51) ∧
   (∀ old, ExtIs w first.exts 41 (.offeredPsks old) →
-    ∃ kept : List PskIdentity,
-      (kept.map Tls.PskIdentity.identity).Sublist (old.identities.map Tls.PskIdentity.identity) ∧
-      (∀ identity ∈ old.identities, identity.identity ∉ kept.map Tls.PskIdentity.identity →
-        ∀ p, pskByIdentity cfg identity.identity = some p →
+    ∃ keep : List Bool, keep.length = old.identities.length ∧
+      (∀ (i : Nat) (identity : PskIdentity), old.identities[i]? = some identity →
+        keep[i]? = some false → ∀ p, pskByIdentity cfg identity.identity = some p →
           (k.suite retry.cipherSuite).map SuiteInfo.hash ≠ some p.hash) ∧
-      (if kept = [] then ¬ Has ch.exts 41 else
-        ∃ fresh, ExtIs w ch.exts 41 (.offeredPsks fresh) ∧ fresh.identities = kept)) ∧
+      (if ((old.identities.zip keep).filter (·.2)) = [] then ¬ Has ch.exts 41 else
+        ∃ fresh, ExtIs w ch.exts 41 (.offeredPsks fresh) ∧
+          fresh.identities.map Tls.PskIdentity.identity =
+            ((old.identities.zip keep).filter (·.2)).map (·.1.identity))) ∧
   (¬ Has first.exts 41 → ¬ Has ch.exts 41) ∧
   (∀ e ∈ ch.exts, e.etype = 21 → ∀ b ∈ e.data, b = 0)
 
