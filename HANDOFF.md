@@ -252,6 +252,17 @@ string-root witness.
   when it encounters non-ASCII input or fills its buffer. Both JWK readers
   return ordinary Rust results on every input and JSON configuration.
   Each JWK key-string copy takes at most 44 loop checks.
+- Commit `545a461abd` passed the full private JOSE and JSON
+  `lake build --wfail` runs. All six JOSE and nine JSON Rust tests passed,
+  along with strict JOSE Clippy, rustfmt, Cargo docs, benchmark smoke tests,
+  forced Aeneas generation and the forced generated-file check.
+  Gate record `proto-jose-target/verify-runs/1795040058765423183.json`
+  passed for the JOSE translation and proofs. Record
+  `proto-jose-target/verify-runs/1795040102828594606.json` also checks
+  the JOSE and JSON RFC specification packages. Both records identify
+  the assigned worktree, commit `545a461abd`, and its private Aeneas
+  checkout. All selected packages report empty theorem and translation
+  axiom lists. Cargo's generated workspace lockfile delta was restored.
 
 ## Theorems
 
