@@ -101,32 +101,38 @@ structure Buffers where
   closing : Bool := false
   deriving DecidableEq
 
-/-- RFC 9113 §3.4, §4.1, §5.4.1, §6.8: a socket's received octets reach its
-reader in order and the reader consumes exactly the prefix it used; written
-octets reach the stream in order; the write side finishes only after the
+/-- The socket a stream or HTTP/2 call acts on. -/
+def socketCalled : Call → Option (Side × Nat)
+  | .stream p n _ _ | .h2 p n _ => some (p, n)
+  | _ => none
+
+/-- RFC 9113 §3.4, §4.1, §5.4.1, §6.8: one call on a socket's buffers.
+Received octets reach the reader in order, and a read consumes exactly the
+prefix it used; written octets reach the stream in order, and a write the
+stream takes is a prefix of them; the write side finishes only after the
 engine closes the transport with nothing left unwritten. The agent may also
-write octets of its own choosing straight into its socket. -/
+write octets of its own choosing straight into its socket, and finish its
+write side, when its engine has nothing unwritten. A result of none is a call these
+laws forbid. -/
+def codecNext (ep : Side) (b : Buffers) : Call → Option Buffers
+  | .stream _ _ .pull (.event (some (.data r))) => some { b with inbox := b.inbox ++ r.bytes }
+  | .h2 _ _ (.read bs r) =>
+    if bs = b.inbox then
+      some { b with inbox := match r with | some (_, used) => b.inbox.drop used | none => b.inbox }
+    else none
+  | .h2 _ _ (.write (.octets bs) _) => some { b with outbox := b.outbox ++ bs }
+  | .h2 _ _ (.write .close _) => some { b with closing := true }
+  | .stream _ _ (.submit (.write range)) (.submitted accepted) =>
+    if range.bytes.isPrefixOf b.outbox then
+      some { b with outbox := if accepted then b.outbox.drop range.bytes.length else b.outbox }
+    else if ep = .agent ∧ b.outbox = [] then some b else none
+  | .stream _ _ (.submit .finishWrite) _ =>
+    if (b.closing = true ∨ ep = .agent) ∧ b.outbox = [] then some b else none
+  | _ => some b
+
+/-- A call on another socket, or on none, leaves these buffers alone. -/
 def codecStep (ep : Side) (id : Nat) (b : Buffers) (c : Call) (z : Buffers) : Prop :=
-  match c with
-  | .stream p n .pull (.event (some (.data r))) =>
-    if p = ep ∧ n = id then z = { b with inbox := b.inbox ++ r.bytes } else z = b
-  | .h2 p n (.read bs r) =>
-    if p = ep ∧ n = id then bs = b.inbox ∧
-      z = { b with inbox := match r with | some (_, used) => b.inbox.drop used | none => b.inbox }
-    else z = b
-  | .h2 p n (.write (.octets bs) _) =>
-    if p = ep ∧ n = id then z = { b with outbox := b.outbox ++ bs } else z = b
-  | .h2 p n (.write .close _) =>
-    if p = ep ∧ n = id then z = { b with closing := true } else z = b
-  | .stream p n (.submit (.write range)) (.submitted accepted) =>
-    if p = ep ∧ n = id then
-      (range.bytes <+: b.outbox ∧
-        z = { b with outbox := if accepted then b.outbox.drop range.bytes.length else b.outbox }) ∨
-      (ep = .agent ∧ b.outbox = [] ∧ z = b)
-    else z = b
-  | .stream p n (.submit .finishWrite) _ =>
-    if p = ep ∧ n = id then (b.closing = true ∨ ep = .agent) ∧ b.outbox = [] ∧ z = b else z = b
-  | _ => z = b
+  if socketCalled c = some (ep, id) then codecNext ep b c = some z else z = b
 
 /-- The HTTP/1 history's FIFO transfers, on the lower-layer calls. -/
 def transfers (iss : Side → TcpSpec.IssSource) (before after : Side → TcpSpec.Host) (c : Call) :

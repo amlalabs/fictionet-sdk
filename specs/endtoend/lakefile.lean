@@ -54,3 +54,8 @@ package endToEnd where
 @[default_target] lean_lib H2Control
 @[default_target] lean_lib H2Translated
 @[default_target] lean_lib H2Release
+@[default_target] lean_lib H2Controls
+@[default_target] lean_lib H2Witness
+@[default_target] lean_lib H2Coupled
+@[default_target] lean_lib H2Codec
+@[default_target] lean_lib H2EndToEnd
