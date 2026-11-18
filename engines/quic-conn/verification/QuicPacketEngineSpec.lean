@@ -1427,11 +1427,24 @@ def ResponsesToDatagramOk (responses : List Packet) : Prop :=
 
 /-- 17.2.2: "The first packet sent by a client always includes a CRYPTO
 frame that contains the start or all of the first cryptographic handshake
-message. The first CRYPTO frame sent always begins at an offset of 0." -/
+message. The first CRYPTO frame sent always begins at an offset of 0." The
+frames of one packet are sent together, and 12.4 puts no order on the frames
+of a payload; 7.5 has receivers buffer out-of-order CRYPTO data. So the rule
+is that the first packet carries a nonempty CRYPTO frame at offset 0, at any
+position among its frames: a client may send CRYPTO frames at later offsets
+before it in the same packet. -/
 def ClientFirstInitialOk (frames : List Frame) : Prop :=
-  (∃ d, d ≠ [] ∧ Frame.crypto 0 d ∈ frames) ∧
-  ∃ before d after, frames = before ++ [.crypto 0 d] ++ after ∧
-    ∀ f ∈ before, ¬ f.IsCrypto
+  ∃ d, d ≠ [] ∧ Frame.crypto 0 d ∈ frames
+
+/-- 12.4 and 17.2.2: a first Initial whose CRYPTO frame at offset 17 comes
+before the one at offset 0 (as curl with ngtcp2 sends it) is allowed; one
+with no CRYPTO data at offset 0 is not. -/
+example : ClientFirstInitialOk [.crypto 17 [1], .padding, .crypto 0 [2]] ∧
+    ¬ ClientFirstInitialOk [.crypto 17 [1], .crypto 0 []] := by
+  refine ⟨⟨[2], by simp, by simp⟩, ?_⟩
+  rintro ⟨d, nonempty, mem⟩
+  simp at mem
+  exact nonempty mem
 
 /-- A packet as sent, with the frames its payload carries. -/
 structure SentPacket where
