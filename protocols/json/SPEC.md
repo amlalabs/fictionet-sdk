@@ -145,27 +145,36 @@ and a member count within the configured limit.
 `Runtime.document_array_children_ordered` establishes finite occupied array
 chains in allocation order. `Runtime.document_name_work_bound` charges the
 last-name check and the fallback comparisons along successful traces.
+`Runtime.document_refusal_name_work_bound` covers those comparisons up to and
+including a terminal refusal. Initialization refusals require no member-name
+comparisons.
 
 `scan_canonical_number_span` and `scan_general_number_span` connect exact
 translated number spans to the independent lexical functions.
-`scan_canonical_number_ready` proves the converse for any complete canonical
-number lexeme followed by a delimiter. The translated scanner consumes the
-lexeme and records the same exact decimal.
+`scan_canonical_number_ready` and `scan_general_number_ready` prove the
+converse for complete number lexemes at a number boundary. The translated
+scanner consumes the lexeme and records the same exact decimal.
 `parse_string_source_tokens` proves that a translated string scan consumes
 the same UTF-8 prefix and gives the same scalar sequence as the independent
 string reader. `parse_string_ready` proves the converse under the configured
 decoded-byte budget and the I-JSON scalar rules. The proofs cover arbitrary
 mixtures of literal UTF-8, short escapes, BMP escapes and surrogate pairs.
-`Runtime.decode_canonical_number_root` and
-`Runtime.decode_canonical_string_root` lift the independent lexical
-reads to the public canonical decoder for complete, bounded scalar inputs.
-Each returns a one-slot document with the same semantic value.
+`Runtime.decode_canonical_number_root`, `Runtime.decode_canonical_string_root`,
+`Runtime.decode_canonical_literal_root` and `Runtime.decode_general_number_root`
+lift the independent lexical reads to public decoders for complete, bounded
+scalar inputs. Each returns a one-slot document with the same semantic value.
 
 `Runtime.decoded_value_unique` interprets each returned index as exactly
 one semantic tree. `Runtime.canonical_decoder_unambiguous` gives equality
 of semantic interpretations of the same accepted canonical wire and
-configuration. Agreement of whole translated decodes with the independent
-bounded wire grammar remains open.
+configuration. `Runtime.document_token_grammar` derives the structural grammar
+from a complete translated parse trace. `Runtime.canonical_decode_wire_grammar`
+and `Runtime.general_decode_wire_grammar` also prove that the independent UTF-8
+decoder and lexer read those exact source-order tokens from the input bytes.
+`Runtime.canonical_decode_wire_unambiguous` gives a unique independent wire
+value for a successful canonical input. Nested agreement between the wire
+value and returned index, and completeness for the full bounded grammar,
+remain open.
 
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members
@@ -177,6 +186,8 @@ source reads for its local opening contracts. `Runtime.encode_decoded_value`
 proves the encoder writes the exact recursive `renderValue` bytes of the
 indexed tree when the payload fits the configured limit and caller buffer.
 It also proves the returned length and preservation of the caller's suffix.
+`Runtime.encode_decode_scalar_roundtrip` proves that the public canonical
+decoder recovers the same one-slot scalar value from the actual encoder prefix.
 
 `Base64.decode_alphabet_refines` proves each entry of the translated reverse
 alphabet. `Base64.decode_buffer_refines` gives the exact status and caller

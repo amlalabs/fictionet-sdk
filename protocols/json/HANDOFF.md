@@ -75,6 +75,11 @@
   `6a57732d7c974a91de600b952cc8747c474fccc0`. It reports zero translation
   axioms and zero theorem axioms. Cargo's generated root lockfile change in
   the gate record was cleaned after the run.
+- The wire-grammar continuation passed all nine Rust tests and benchmark
+  smoke cases, strict Clippy, formatting, Cargo doc, and pinned forced Aeneas
+  regeneration and check. The translated package passed the private
+  `lake build --wfail` with the existing packages-directory manifest warning.
+  The Rust check log is `proto-json-target/checks-canonical-trace.log`.
 
 ## Theorems
 
@@ -142,6 +147,12 @@
 | `Runtime.document_opening_origins`, `Runtime.NamePlacement`, `Runtime.encode_decoded_document_openings` | Every returned row retains its original input read. Scalar spans and their childless shape are preserved. Exactly object children have name spans. The encoder's local openings are derived from those reads on every accepted document. |
 | `Runtime.decoded_value_unique`, `Runtime.canonical_decoder_unambiguous` | Each returned index has precisely one finite semantic tree of exact decimals, decoded strings, and ordered descendants. Two interpretations of one successful canonical input under the same configuration give the same tree. |
 | `render_object_ordered`, `Runtime.NodeOpening.scalar_agrees`, `Runtime.encode_decoded_value` | The independent renderer retains the already sorted order of object members. The translated encoder writes its exact full recursive rendering for the unique indexed value when the output fits both limits, and preserves the caller-buffer suffix. |
+| `scan_general_number_ready`, `Runtime.decode_general_number_root` | A complete general lexeme at a number boundary yields the same exact decimal in the translated scanner. A whole-input lexeme within the configured budgets decodes to that decimal in one occupied slot. |
+| `Runtime.decode_canonical_literal_root`, `render_string_readable`, `render_scanned_number_readable`, `Runtime.encode_decode_scalar_roundtrip` | Null and both Boolean literals reach the public decoder. The canonical string and number readers accept rendered scalar payloads. For either source mode, canonical decoding of the actual encoder prefix recovers the same scalar, and encoding preserves the output suffix. |
+| `Runtime.child_prefix_stages`, `Runtime.document_token_grammar`, `Runtime.DocumentTokens.canonical_words`, `Runtime.DocumentTokens.general_words` | The translated read positions account for each punctuation byte, name, value opener and whitespace interval. The complete execution produces a structural derivation and an exact partition of the source into independent lexeme spellings in both modes. |
+| `canonical_tokens_of_words`, `general_tokens_of_words`, `Runtime.canonical_decode_wire_grammar`, `Runtime.general_decode_wire_grammar` | Independent lexers recover the observed source-order tokens. Every successful translated document has valid UTF-8 and a complete independent lexical and structural derivation on the original bytes. |
+| `Runtime.canonical_decode_wire_unambiguous`, `Runtime.canonical_decode_rfc_text`, `Runtime.general_decode_rfc_text` | All independent canonical derivations for a successfully decoded canonical wire have one source-order value. Both successful modes refine RFC 8259 JSON text on the same bytes. |
+| `Runtime.child_refusal_name_work`, `Runtime.step_refusal_name_work`, `Runtime.document_refusal_name_work_bound` | Terminal comparison work follows the actual predecessor lookup. Including continuations, a refused input requires at most `(input bytes + 1) * (min(node slots, member limit) + 1) * (string-byte limit + 1)` scalar comparison rounds. |
 
 The independent spec examples cover a nested canonical object, escaped and
 literal Unicode, disallowed scalar values, duplicate names, exponent
@@ -174,6 +185,8 @@ consumes `-1.25e-3` as `-125 × 10⁻⁵` before a closing bracket.
 decoder accepts `[]` with exactly one occupied row and full root span,
 that its indexed value is the empty array and the exact encoder payload is
 `[]`, and that the same decoder refuses `[` with `Syntax`.
+`GeneralNumberRootExamples.lean` proves that the public general decoder reads
+`-12.50E+01` as exact −125 and `-0.000E+999` as zero, each in one occupied slot.
 
 ## Profile decisions
 
@@ -297,6 +310,36 @@ Divan reported zero allocations for the Fictionet cases. The raw log is
 | 82 B | 37.37 ns | 24.38 ns | 40.80 ns | 30.33 ns |
 | 1,024 B | 393.0 ns | 212.6 ns | 423.0 ns | 262.8 ns |
 
+The wire-grammar continuation repeated the head-to-head comparison on the
+same machine. The following JSON medians are from the repeat because the
+first 1 KiB canonical result was noisy. Canonical encoding of the 70-byte
+document took 59.3 ns. Divan showed zero Fictionet allocations in both runs.
+
+| JSON input | Fictionet general | Fictionet canonical | serde_json | simd-json |
+| ---: | ---: | ---: | ---: | ---: |
+| 70 B | 198.9 ns | 201.4 ns | 178.1 ns | 150.4 ns |
+| 82 B | 208.9 ns | — | 187.5 ns | 155.5 ns |
+| 1,024 B | 2.414 µs | 2.423 µs | 2.729 µs | 1.868 µs |
+
+The Base64url table uses first-run medians. The repeat's 1 KiB decode
+medians were 726.3 ns and 435.5 ns, with fastest samples of 430.3 ns and
+265.3 ns. The first-run fastest samples were 420.5 ns and 262.8 ns. The
+instruction counts were 17,851 and 9,890 in both runs.
+
+| Raw bytes | Fictionet encode | Base64 encode | Fictionet decode | Base64 decode |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 B | 25.47 ns | 15.44 ns | 20.94 ns | 18.43 ns |
+| 70 B | 47.71 ns | 23.13 ns | 37.05 ns | 28.77 ns |
+| 82 B | 38.61 ns | 24.85 ns | 41.77 ns | 30.65 ns |
+| 1,024 B | 398.0 ns | 217.8 ns | 428.3 ns | 267.8 ns |
+
+The four-symbol kernel uses four scalar reverse-table loads per group in
+both x86-64 and cross-compiled AArch64 assembly. A native x86-64 LLVM remark
+attributes the missed vectorization to early exit and output stores. The
+existing scalar kernel retains its verified partial-output behavior. The
+repeat logs, both Linux assembly targets and LLVM remarks are under
+`proto-json-target/codegen-review`.
+
 ## Continuation commits
 
 | Commit | Change |
@@ -327,26 +370,22 @@ Divan reported zero allocations for the Fictionet cases. The raw log is
 | `adfbccd496`, `d72badfdcb`, `6eb947f797` | Prove string-source agreement and completeness for both modes. Check a mixed string that contains all supported escape families. |
 | `b4cbdfddb9` | Prove completeness of the translated canonical number scanner against the independent grammar. |
 | `004086219a` | Verify one-slot public decoding of canonical number and string roots. |
+| `d12777c1b4` | Verify scalar round trips, general number completeness and refusal comparison bounds. |
+| `7464074d26` | Verify that canonical execution supplies the independent wire grammar. |
 
 ## Open
 
-1. Prove that translated decode succeeds exactly on the independent bounded
-   grammar and that its indexed value agrees with the grammar's meaning.
-   The string scanner and canonical number scanner now agree in both
-   directions. General number span soundness is proved. General-mode number
-   completeness and the recursive bridge from parser transitions to the
-   structural grammar remain open. Canonical number and string roots already
-   reach the public decoder with the exact value and a one-slot index.
-   General parsing sorts object members in
-   the index. Its source-order grammar bridge uses `Equivalent` for object
-   permutations per RFC 7493 §2.3. Canonical parsing uses the same member order
-   on the wire and in the index.
-2. Prove that canonical redecoding of the recursive encoder payload succeeds
-   and recovers the same semantic value for every successful input when the
-   bytes fit. The recursive encoder payload and the concrete empty-array
-   example are proved.
-3. Finish the work accounting for all scanner operations and terminal refusals.
-   Outer attempt counts and name comparison work on successful traces are proved.
+1. Connect the canonical wire-derived value to the same value in the returned
+   index. For general mode, prove recursive agreement up to `Equivalent`
+   object permutations per RFC 7493 §2.3. The original-wire lexer and
+   structural grammar soundness in both modes, decoded-name distinctness on
+   the index, and bounded scalar completeness are proved.
+2. Prove public decoder completeness for all accepted inputs in the
+   independent bounded grammar. Then compose with exact recursive encoder
+   emission to prove nested canonical redecoding when the bytes fit. The
+   scalar round trip and concrete empty-array round trip are proved.
+3. Complete end-to-end scanner operation accounting. Outer attempt counts and
+   member-name comparison work, including terminal refusals, are proved.
 4. The workspace glob includes the crate without a members edit. Cargo
    generates a lockfile entry for the new member. The root lockfile is outside
    this lane's permitted change scope.

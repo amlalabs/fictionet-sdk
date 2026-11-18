@@ -390,29 +390,38 @@ private theorem decimal_octets_roundtrip (lexeme : List Char) (ascii : ∀ c ∈
     simp only [List.map_cons, Function.comp_apply]
     rw [Runtime.octet_value (ascii c (by simp)), Char.ofNat_toNat, ih (fun d member => ascii d (List.mem_cons_of_mem _ member))]
 
-private theorem number_syntax_ascii {lexeme : List Char} (parsed : generalNumber lexeme = some value) :
-    ∀ c ∈ lexeme, c.toNat < 256 := by
+private theorem general_number_char_properties {lexeme : List Char} (parsed : generalNumber lexeme = some value) :
+    ∀ c ∈ lexeme, c.toNat < 128 ∧ numberChar c = true := by
   obtain ⟨negative, whole, digits, exponent, _, rfl, _, wholeDecimal, _, fractionDecimal, expSyntax⟩ :=
     general_number_syntax parsed
+  have digitChar {c : Char} (digit : '0' ≤ c ∧ c ≤ '9') :
+      c.toNat < 128 ∧ numberChar c = true := by
+    refine ⟨(decimal_ascii digit).trans_lt (by decide), ?_⟩
+    simp [numberChar, decimalDigit, digit.1, digit.2]
   intro c member
   simp only [List.mem_append] at member
   rcases member with ((inSign | inWhole) | inFraction) | inExponent
-  · cases negative <;> simp_all
-  · exact (decimal_ascii (wholeDecimal c inWhole)).trans_lt (by decide)
+  · cases negative <;> simp_all [numberChar]
+  · exact digitChar (wholeDecimal c inWhole)
   · cases digits with
     | nil => contradiction
     | cons d ds =>
       rcases List.mem_cons.mp inFraction with rfl | mem
       · decide
-      · exact (decimal_ascii (fractionDecimal c mem)).trans_lt (by decide)
+      · exact digitChar (fractionDecimal c mem)
   · cases expSyntax with
     | omitted => contradiction
     | present allowed signSyntax _ decimal =>
       rcases List.mem_cons.mp inExponent with rfl | rest
       · rcases allowed with rfl | rfl <;> decide
       rcases List.mem_append.mp rest with sign | digit
-      · cases signSyntax <;> simp_all
-      · exact (decimal_ascii (decimal c digit)).trans_lt (by decide)
+      · cases signSyntax <;> simp_all [numberChar]
+      · exact digitChar (decimal c digit)
+
+/-- Every character in an accepted general number lexeme is ASCII. -/
+theorem general_lexeme_ascii {lexeme : List Char} (read : generalNumber lexeme = some value) :
+    ∀ c ∈ lexeme, c.toNat < 128 :=
+  fun c member => (general_number_char_properties read c member).1
 
 private theorem number_span_read {source : Slice U8} {start ending : Nat} {lexeme : List Char} {tail : List U8}
     (parsed : generalNumber lexeme = some value)
@@ -421,7 +430,7 @@ private theorem number_span_read {source : Slice U8} {start ending : Nat} {lexem
     numberSpanChars source start ending = lexeme := by
   rw [numberSpanChars, numberSpanOctets, endEq, Nat.add_sub_cancel_left, wire,
     ← show (charOctets lexeme).length = lexeme.length from List.length_map _, List.take_left]
-  exact decimal_octets_roundtrip lexeme (number_syntax_ascii parsed)
+  exact decimal_octets_roundtrip lexeme (fun c member => (general_lexeme_ascii parsed c member).trans (by decide))
 
 private theorem general_finish_ready {source : Slice U8} {start integer : Usize} {mantissa : lex.Mantissa}
     {exp : lex.Exp} (negative : Bool) (lexeme : List Char) {value : Decimal}
@@ -481,7 +490,7 @@ theorem scan_general_number_ready (source : Slice U8) (start : Usize) (lexeme : 
             SignificandDigits source number.point number.last number.first digits ∧
             value = .nonzero (numberNegative number.sign) (decimalDigits digits)
               (number.exponent.val - (digits.length - 1 : Nat))) := by
-  have ascii := number_syntax_ascii read
+  have ascii := general_lexeme_ascii read
   obtain ⟨negative, whole, fractionChars, expText, _, shape, live, wholeDecimal, noLeading, fractionDecimal, expSyntax⟩ :=
     general_number_syntax read
   let fractionText := if fractionChars.isEmpty then [] else '.' :: fractionChars
@@ -552,7 +561,7 @@ theorem scan_general_number_ready (source : Slice U8) (start : Usize) (lexeme : 
           unsignedFull, ← show (charOctets unsignedText).length = unsignedText.length from List.length_map _, List.take_left]
         apply decimal_octets_roundtrip
         intro c mem
-        apply ascii c
+        refine (ascii c ?_).trans (by decide)
         rw [shape']
         exact List.mem_append_right _ mem
       have beforeLimit : start.val < Usize.max := by
