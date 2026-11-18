@@ -102,6 +102,9 @@ package ipSpec where
 @[default_target] lean_lib IpRustOptions
 @[default_target] lean_lib IpRustStamp
 @[default_target] lean_lib IpRustRun
+@[default_target] lean_lib IpRustCharge
+@[default_target] lean_lib IpRustLinks
+@[default_target] lean_lib IpRustStep
 
 -- Reassembly slot update and history release as they were before they used
 -- the shared Admission keyed rows, and their equivalence with them. Nothing

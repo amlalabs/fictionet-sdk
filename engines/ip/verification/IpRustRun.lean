@@ -2,7 +2,9 @@ import IpRustValid
 
 /-! # The refinement's hypotheses are met by a run of the translated engine
 
-A concrete host (192.0.2.1/24 and 2001:db8::1), buffers that are slices,
+A concrete host (192.0.2.1/24 with default gateway 192.0.2.254, and
+2001:db8::1; UDP has a transport in both families; Path MTU discovery on for
+IPv4), buffers that are slices (`slice_laws`: they meet `BufferLaws`),
 and the translated constructor at time 0 give an engine (`started`) related
 to the spec's start state; the configuration meets every RFC limit
 (`host_valid`). From that engine a translated `set_ttl 7` returns normally,
@@ -25,6 +27,22 @@ def sliceBuffer : buffer.Buffer (Slice U8) (Slice U8) where
   write := fun d pos bytes => ok (Slice.setSlice! d pos.val bytes.val)
   «seal» := fun d => ok d
 
+/-- Slices meet the buffer law, so the hypothesis every step theorem takes
+is met by a real buffer type. -/
+theorem slice_laws : BufferLaws Slice.val sliceBuffer Slice.val where
+  read b := ⟨b, rfl, rfl⟩
+  clone b := ⟨b, rfl, rfl⟩
+  fresh n := ⟨_, rfl, by simp [Slice.from_val]⟩
+  write d at_ xs h := by
+    refine ⟨_, rfl, ?_⟩
+    have hx : xs.val.length = xs.length := rfl
+    have hd : d.val.length = d.length := rfl
+    simp only [Slice.setSlice!, Slice.from_val, List.setSlice!]
+    rw [show min xs.val.length (d.val.length - at_.val) = xs.length by
+      simp only [hx, hd] at h ⊢; omega]
+    rw [List.take_of_length_le (show xs.val.length ≤ xs.length by rw [hx])]
+  finish d := ⟨d, rfl, rfl⟩
+
 def list32 (xs : List U32) (h : xs.length = 8) (n : Usize) : config.List U32 :=
   { items := Array.make 8#usize xs (by simp [h]), len := n }
 
@@ -44,10 +62,10 @@ def host : config.Config where
   anycast6 := none128
   groups6 := none128
   on_link6 := { items := Array.make 8#usize (List.replicate 8 ⟨0#u128, 0#u8⟩), len := 0#usize }
-  gateways4 := none32
+  gateways4 := list32 (3221226238#u32 :: List.replicate 7 0#u32) (by simp) 1#usize
   gateways6 := none128
-  upper4 := { words := Array.make 4#usize (List.replicate 4 0#u64) }
-  upper6 := { words := Array.make 4#usize (List.replicate 4 0#u64) }
+  upper4 := { words := Array.make 4#usize (131072#u64 :: List.replicate 3 0#u64) }
+  upper6 := { words := Array.make 4#usize (131072#u64 :: List.replicate 3 0#u64) }
   known_option6 := { words := Array.make 4#usize (List.replicate 4 0#u64) }
   mtu4 := 1500#u32
   mtu6 := 1500#u32
@@ -62,7 +80,7 @@ def host : config.Config where
   error_burst := 4#u32
   probe_interval := 600000#u32
   unreachable6 := true
-  discover4 := false
+  discover4 := true
   discover6 := false
   pmtu_age := none
   state_budget := 1000000#u64
