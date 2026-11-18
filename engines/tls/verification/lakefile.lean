@@ -184,3 +184,9 @@ package tlsSpec where
 
 -- A server run that sends a CertificateRequest meets LabeledRun.certificateRequestEventOk.
 @[default_target] lean_lib TlsCertificateRequestExample
+
+-- Spec done check 2: the server Certificate case of Tls.SentHandshakeEventOk.
+@[default_target] lean_lib TlsCertificateEvent
+
+-- certRun meets LabeledRun.serverCertificateEventOk.
+@[default_target] lean_lib TlsCertificateEventExample
