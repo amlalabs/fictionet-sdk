@@ -1,5 +1,6 @@
 import DnsEngineRust.Run
 import DnsSpecTrace
+import DnsEngineRust.Reply
 
 /-! # Runs from `Dns::new` that send a query and close an idle connection
 
@@ -236,6 +237,37 @@ theorem send_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (d : Nat) (r : Route) (id
       simp [emitView, DnsEngine.Satisfiable.queryOut] at ho4
     | Failed h w =>
       simp [emitView, DnsEngine.Satisfiable.queryOut] at ho4
+
+/-- The server's reply of the spec trace (`replyMsg`), held in a Rust
+message with the engine's table size (`replyMsg_fits`), received on the
+route `send_run` drained its query from: `reply_lookup` picks position 0,
+the one lookup, which is the matching branch of `reply_lookup_spec`. The
+count is ruled out because the spec's `queryMatches` gives a lookup the
+reply matches. -/
+theorem send_run_reply : ∃ (st0 st1 st2 st3 st4 : WEngine) (r : Route) (id : U16) (q : Question)
+    (opt : Option U16) (m : message.Message (Slice U8) message.RECORDS),
+    Dns.new 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
+    Dns.step st0 (.Lookup request) = ok (none, st1) ∧
+    Dns.step st1 (.Entropy 4660#u16 50001#u16) = ok (none, st2) ∧
+    Dns.step st2 (.Tick 0#u64) = ok (none, st3) ∧
+    Dns.step st3 .Drain = ok (some (.Query r id q opt), st4) ∧
+    MessageFits sliceOctets m DnsEngine.Satisfiable.replyMsg
+      DnsEngine.Satisfiable.replyBytes.length ∧
+    reply.Dns.reply_lookup sliceOctets st4 r m = ok 0#usize := by
+  obtain ⟨st0, st1, st2, st3, st4, d, r, id, q, opt, hnew, run1, -, run2, -, run3, -, -, -,
+    run4, h4, r4, hr, -⟩ := send_run
+  obtain ⟨m, hf⟩ := replyMsg_fits
+  obtain ⟨x, hx, hle, -, hcount⟩ := reply_lookup_spec h4 r4 sliceOctets m hf r
+  have hlen : (afterDrain d).lookups.length = 1 := by
+    show (afterSend d).lookups.length = 1
+    rw [DnsEngine.Satisfiable.afterSend_lookups]
+    rfl
+  rw [hlen] at hle hcount
+  rw [hr] at hcount
+  have hne : x.val ≠ 1 := fun h1 => hcount h1 ⟨_, DnsEngine.Satisfiable.queryMatches d⟩
+  have hx0 : x = 0#usize := UScalar.eq_of_val_eq (by show x.val = 0; omega)
+  subst hx0
+  exact ⟨st0, st1, st2, st3, st4, r, id, q, opt, m, hnew, run1, run2, run3, run4, hf, hx⟩
 
 /-! ## The run that closes an idle server connection -/
 
@@ -556,6 +588,7 @@ theorem witness_steps : ∃ (st st1 st2 : WEngine) (d : Nat) (r : Route) (id : U
 end DnsEngineRust.Witness
 
 #print axioms DnsEngineRust.Witness.send_run
+#print axioms DnsEngineRust.Witness.send_run_reply
 #print axioms DnsEngineRust.Witness.idle_run
 #print axioms DnsEngineRust.Witness.witness
 #print axioms DnsEngineRust.Witness.witness_steps
