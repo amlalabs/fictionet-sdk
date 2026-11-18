@@ -5,11 +5,14 @@ public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Lower
+public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.mandatory
 public import FictionetEngineHttp3.Groups.lower_charge
 public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_set
+public import FictionetEngineHttp3.Groups.Http3_owe_cancellation
+public import FictionetEngineHttp3.Groups.Http3_notify
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,6 +57,31 @@ def Http3.command
   let self1 ← Http3.charge_command self out
   let (_, d) ← fictionet_core.deque.Deque.push_back self1.lower out
   ok { self1 with lower := d }
+
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::cancel]:
+    Source: 'engines/http3/src/lib.rs' -/
+def Http3.cancel
+  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
+  (self : Http3 ROWS LOWER UPPER) («at» : Std.Usize) (stream : Std.U64)
+  (row : Row) (reset : Bool) (notify : Bool) (abandon : Bool) :
+  Result (Http3 ROWS LOWER UPPER)
+  := do
+  let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
+  let self1 ←
+    if reset
+    then
+      Http3.command { self with rows := r } (Lower.Reset stream
+        Error.RequestIncomplete)
+    else ok { self with rows := r }
+  let self2 ←
+    if abandon
+    then Http3.owe_cancellation self1 stream
+    else ok self1
+  if notify
+  then
+    Http3.notify self2 (Upper.Cancelled stream Error.RequestIncomplete
+      self2.config.idempotent_empty)
+  else ok self2
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::request_stop]:
     Source: 'engines/http3/src/lib.rs' -/

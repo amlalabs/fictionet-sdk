@@ -36,6 +36,7 @@ inductive Lower where
 | Shutdown : CloseCause → Lower
 | Keepalive : Lower
 | DiscardEarly : Std.U64 → Std.U64 → Lower
+| StreamCancel : Std.U64 → Std.U64 → Lower
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Lower}::clone]:
     Source: 'engines/http3/src/lib.rs'

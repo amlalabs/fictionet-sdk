@@ -12,6 +12,7 @@ public import FictionetEngineHttp3.Groups.least
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_id
 public import FictionetEngineHttp3.Groups.Http3_is_server
+public import FictionetEngineHttp3.Groups.Http3_next_critical
 public import FictionetEngineHttp3.Groups.Http3_reserve
 public import FictionetEngineHttp3.Groups.Http3_lower_allowance
 @[expose] public section
@@ -31,6 +32,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http3
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::startup_due]:
+    Source: 'engines/http3/src/lib.rs' -/
+def Http3.startup_due
+  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
+  (self : Http3 ROWS LOWER UPPER) :
+  Result Bool
+  := do
+  let o ← Http3.next_critical self
+  let (self1, start) ←
+    match o with
+    | none => ok (self, false)
+    | some _ => do
+                let b ← holds_any_request self.opening
+                ok (self, ¬ b)
+  let b ← holds_some self1.local_decoder
+  let i ← fictionet_core.deque.Deque.impl.len self1.feedback
+  ok (start || (b && (i > 0#usize)))
+
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::service]:
     Source: 'engines/http3/src/lib.rs' -/
 def Http3.service
@@ -38,20 +57,16 @@ def Http3.service
   (self : Http3 ROWS LOWER UPPER) :
   Result (Option Event)
   := do
-  let (o, settled) ←
-    match self.restart_pending with
-    | none => ok (none, true)
-    | some _ => ok (self.restart_pending, false)
-  let b ← holds_any_request self.opening
-  let b1 ← holds_some self.local_control
-  if ((¬ self.closed) && settled) && (¬ (b || b1))
+  let restarting ← holds_some self.restart_pending
+  let b ← Http3.startup_due self
+  if ((¬ self.closed) && (¬ restarting)) && b
   then ok (some Event.SendOpportunity)
   else
-    if (¬ self.closed) && settled
+    if (¬ self.closed) && (¬ restarting)
     then
-      let b2 ← Http3.is_server { self with restart_pending := o }
-      let o1 ← first_retirable self.rows b2
-      match o1 with
+      let b1 ← Http3.is_server self
+      let o ← first_retirable self.rows b1
+      match o with
       | none => ok none
       | some «at» =>
         let i ← rows.Rows.id Row.Insts.CoreMarkerCopy self.rows «at»

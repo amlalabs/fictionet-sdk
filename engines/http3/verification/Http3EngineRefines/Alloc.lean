@@ -92,7 +92,7 @@ theorem live_allocate_bidi (h : Rel c s a) (closed : a.closed = false)
     refine ⟨some (.Allocate r, ch), rfl,
       some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_⟩
     · simp only [mid, Http3Engine.emit, app_snoc, hman1, hA, h.application]; simp [Output.lower, lower]
-    · simp only [mid, Http3Engine.emit, man_snoc, hman1, hM, h.mandatory]; simp
+    · simp only [mid, Http3Engine.emit, man_snoc, hman1, hM, h.mandatory]; simp [Output.deferred]
     · simp only [mid, Http3Engine.emit, List.append_nil, hU]; exact h.upperCharge
     · obtain ⟨i, bb, hst, hibv⟩ := spend_ticket_spec { s with application_bidi := some r } h2
       have h0 : Core c (ticketed { s with application_bidi := some r } i bb) mid :=
@@ -111,7 +111,7 @@ theorem live_allocate_bidi (h : Rel c s a) (closed : a.closed = false)
               simp only [request, r]; rw [← htick]; exact h.ticketFloor
             · exact h.pendingTicket r' (Or.inr hr') }
       obtain ⟨s', hs', hc, hr'⟩ := command_core h0 (.RequestOpen r) ⟨bnd.1,
-        Nat.le_trans (Nat.le_add_right _ _) bnd.2.1⟩ (fun _ => rfl)
+        bnd.2.1⟩ (fun _ => rfl)
       refine ⟨s', ?_, hc, hr'⟩
       simp only [Http3.commit, Http3.set_pending, r, bind_ok]
       rw [hst, bind_ok]
@@ -164,7 +164,7 @@ theorem live_allocate_uni (h : Rel c s a) (closed : a.closed = false)
     refine ⟨some (.Allocate r, ch), rfl,
       some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_⟩
     · simp only [mid, Http3Engine.emit, app_snoc, hman1, hA, h.application]; simp [Output.lower, lower]
-    · simp only [mid, Http3Engine.emit, man_snoc, hman1, hM, h.mandatory]; simp
+    · simp only [mid, Http3Engine.emit, man_snoc, hman1, hM, h.mandatory]; simp [Output.deferred]
     · simp only [mid, Http3Engine.emit, List.append_nil, hU]; exact h.upperCharge
     · obtain ⟨i, bb, hst, hibv⟩ := spend_ticket_spec { s with application_uni := some r } h2
       have h0 : Core c (ticketed { s with application_uni := some r } i bb) mid :=
@@ -183,7 +183,7 @@ theorem live_allocate_uni (h : Rel c s a) (closed : a.closed = false)
               subst hr'
               simp only [request, r]; rw [← htick]; exact h.ticketFloor }
       obtain ⟨s', hs', hc, hr'⟩ := command_core h0 (.RequestOpen r) ⟨bnd.1,
-        Nat.le_trans (Nat.le_add_right _ _) bnd.2.1⟩ (fun _ => rfl)
+        bnd.2.1⟩ (fun _ => rfl)
       refine ⟨s', ?_, hc, hr'⟩
       simp only [Http3.commit, Http3.set_pending, r, bind_ok]
       rw [hst, bind_ok]
@@ -220,7 +220,8 @@ theorem live_abandon_dir (h : Rel c s a) (closed : a.closed = false) (d : fictio
     (hclear : Http3.clear_available s d = ok s0)
     (hab : Http3Engine.abandonAllocation a (direction d) w.val =
       Http3Engine.emit mid [lower c (.Reset w .NoError)] [])
-    (hmid : mid.lower = a.lower ∧ mid.upper = a.upper ∧ mid.closed = a.closed)
+    (hmid : mid.lower = a.lower ∧ mid.upper = a.upper ∧ mid.closed = a.closed ∧
+      Output.deferred mid = Output.deferred a)
     (h0 : Core c s0 mid) (hs0 : s0.config = s.config) :
     ∃ o, Http3.prepare_live s (.AbandonAllocation d w) = ok o ∧
       Prepared c s a (.abandonAllocation (direction d) w.val) o := by
@@ -236,15 +237,16 @@ theorem live_abandon_dir (h : Rel c s a) (closed : a.closed = false) (d : fictio
     refine ⟨some (.Abandon d w, ch), rfl, ?_⟩
     have core := Http3Engine.CoreStep.abandonAllocation (c := c) a (direction d) w.val go
     rw [hab] at core
-    refine some_of h closed ready core (Or.inl (by simp [Http3Engine.emit, hmid.2.2, closed]))
+    refine some_of h closed ready core (Or.inl (by simp [Http3Engine.emit, hmid.2.2.1, closed]))
       ⟨?_, ?_, ?_, quiet_of h0 rfl rfl⟩ fun bnd => ?_
     · simp only [Http3Engine.emit, hmid.1, app_snoc, hA, h.application]; simp [Output.Mandatory, lower]
-    · simp only [Http3Engine.emit, hmid.1, man_snoc, hM, h.mandatory]
-      simp [Output.Mandatory, Output.lower, lower]
+    · have hdm := hmid.2.2.2
+      simp only [Http3Engine.emit, hmid.1, man_snoc, hM, h.mandatory]
+      simp [Output.Mandatory, Output.lower, lower, Output.deferred] at hdm ⊢; omega
     · simp only [Http3Engine.emit, hmid.2.1, List.append_nil, hU]; exact h.upperCharge
     · rw [← hs0] at bnd
       obtain ⟨s', hs', hc, hr'⟩ := command_core h0 (.Reset w .NoError) ⟨bnd.1,
-        Nat.le_trans (Nat.le_add_right _ _) bnd.2.1⟩ (fun _ => rfl)
+        bnd.2.1⟩ (fun _ => rfl)
       exact ⟨s', by simp only [Http3.commit]; rw [hclear, bind_ok]; exact hs', by rw [hc, hs0], hr'⟩
   · have hgo : (decide (slot.map (·.val) = some w.val) && decide (a.streams w.val = none)) = false := by
       rw [Bool.eq_false_iff]
@@ -264,12 +266,12 @@ theorem live_abandon (h : Rel c s a) (closed : a.closed = false) (d : fictionet_
   | Bidi =>
     exact live_abandon_dir h closed .Bidi w ready s.available_bidi rfl h.availableBidi
       { a with availableBidi := none } { s with available_bidi := none } rfl
-      (by simp [Http3Engine.abandonAllocation, direction, lower, error]) ⟨rfl, rfl, rfl⟩
+      (by simp [Http3Engine.abandonAllocation, direction, lower, error]) ⟨rfl, rfl, rfl, rfl⟩
       { h.toCore with availableBidi := rfl, unfilled := by unfilled_of h.unfilled } rfl
   | Uni =>
     exact live_abandon_dir h closed .Uni w ready s.available_uni rfl h.availableUni
       { a with availableUni := none } { s with available_uni := none } rfl
-      (by simp [Http3Engine.abandonAllocation, direction, lower, error]) ⟨rfl, rfl, rfl⟩
+      (by simp [Http3Engine.abandonAllocation, direction, lower, error]) ⟨rfl, rfl, rfl, rfl⟩
       { h.toCore with availableUni := rfl, unfilled := by unfilled_of h.unfilled } rfl
 
 end Http3EngineRefines

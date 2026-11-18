@@ -81,11 +81,10 @@ theorem local_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).No
       a'.streamIds = rs.map (·.1.val) ∧ ∀ id, a'.streams id = lookup rs id) ∧
     s.peer_bidi.val = Http3Engine.peerRowCount c a' true ∧
     s.peer_uni.val = Http3Engine.peerRowCount c a' false ∧
-    s.messages.val = a'.streamIds.countP (isRequest a') ∧
     a'.streamIds.countP (Http3Engine.localStreamId c) + slots.countP Option.isNone = 3 ∧
     (∀ id r, a'.streams id = some r → r.kind = .request → c.role = .server) ∧
     (∀ id r, a'.streams id = some r → r.kind = .request →
-      r.receivingOpen = true ∧ id % 4 < 2 ∧ Http3Engine.localStreamId c id = false) ∧
+      id % 4 < 2 ∧ Http3Engine.localStreamId c id = false ∧ (r.receivingOpen = true → r.receiving = {})) ∧
     (Http3Engine.peerRowCount c a' true ≤ c.maxBidirectional ∧
       Http3Engine.peerRowCount c a' false ≤ c.maxUnidirectional) ∧
     (∀ id r, a'.streams id = some r → Http3Engine.localStreamId c id = true →
@@ -100,10 +99,6 @@ theorem local_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).No
   have hpeer : ∀ bid : Bool, (a.streamIds ++ [w.val]).countP (peerPred c bid) =
       a.streamIds.countP (peerPred c bid) := by
     intro bid; rw [List.countP_append]; simp [peerPred, hloc]
-  have hreq : ∀ x ∈ a.streamIds, isRequest a' x = isRequest a x := by
-    intro x hx
-    have hxw : x ≠ w.val := fun e => hwa (e ▸ hx)
-    simp [isRequest, hput, hxw]
   have hloc0 := h.localRows
   unfold Http3Engine.localRowSlots at hloc0
   have hb := h.peerBound
@@ -118,11 +113,9 @@ theorem local_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).No
         rw [lookup_append rs w v hw id, hput]
         by_cases hx : id = w.val
         · simp [hx]
-        · simp [hx, hst]⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · simp [hx, hst]⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [peerRowCount_eq, hidsP, hpeer]; exact hpb0
   · rw [peerRowCount_eq, hidsP, hpeer]; exact hpu0
-  · rw [hidsP, List.countP_append, count_congr _ hreq, h.messages]
-    simp [isRequest, hput, hnotreq]
   · rw [hidsP, List.countP_append]; simp [hloc]; omega
   · intro id r hs hkr
     rw [hput] at hs
@@ -143,22 +136,23 @@ theorem local_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).No
 
 /-- The row of a local critical stream. -/
 def criticalRow : fictionet_engine_http3.Critical → fictionet_engine_http3.Row
-  | .Control => ⟨.Control, true, false, true, true, false⟩
-  | .Encoder => ⟨.Encoder, true, false, true, false, false⟩
-  | .Decoder => ⟨.Decoder, true, false, true, false, false⟩
+  | .Control => ⟨.Control, true, false, true, true, false, false, false, false⟩
+  | .Encoder => ⟨.Encoder, true, false, true, false, false, false, false, false⟩
+  | .Decoder => ⟨.Decoder, true, false, true, false, false, false, false, false⟩
 
 /-- `startup` of the control stream: its row, then its type and SETTINGS
 ahead of everything queued. -/
 theorem control_commit (h : Core c s a) (hn : a.restartPending = none) (w : U64)
     (fresh : Http3Engine.FreshUni c a w.val) (miss : a.localControl = none)
     (fit : Output.applicationCharge (Http3Engine.startup c a .control w.val).lower ≤ (capacity s.config).lower ∧
-      Output.mandatoryCharge (Http3Engine.startup c a .control w.val).lower ≤ (capacity s.config).mandatory) :
+      Output.mandatoryCharge (Http3Engine.startup c a .control w.val).lower + Output.deferred a ≤
+        (capacity s.config).mandatory) :
     ∃ s', Http3.startup s .Control w = ok s' ∧ s'.config = s.config ∧
       Core c s' (Http3Engine.startup c a .control w.val) := by
   obtain ⟨rs, hrs, hnd, hids, hst⟩ := h.rowsHeld
   have room := local_room h rs hids (by simp [miss])
   obtain ⟨r', hr', hh⟩ := Http3Rows.push_spec fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows rs hrs w (criticalRow .Control) room
-  obtain ⟨hrows, hpb, hpu, hm, hlr, hcr, hro, hpbd, hlc⟩ := local_core h rs hnd hids hst w
+  obtain ⟨hrows, hpb, hpu, hlr, hcr, hro, hpbd, hlc⟩ := local_core h rs hnd hids hst w
     (criticalRow .Control) fresh (Or.inl rfl) r' hh [some w.val, a.localEncoder, a.localDecoder]
     (by simp [miss])
   have h1 : Core c { s with opening := none, local_control := some w, rows := r' }
@@ -170,7 +164,6 @@ theorem control_commit (h : Core c s a) (hn : a.restartPending = none) (w : U64)
       rowsHeld := hrows
       peerBidi := hpb
       peerUni := hpu
-      messages := hm
       localRows := hlr
       clientRequests := hcr
       requestsOpen := hro
@@ -184,7 +177,7 @@ theorem control_commit (h : Core c s a) (hn : a.restartPending = none) (w : U64)
     simp [Http3Engine.startup, hb, hnb, h.unfilled.deferred, lower, critical, Http3Engine.Critical.type]
   rw [hlo] at fit
   have fit1 : Output.applicationCharge (lower c (.Settings w) :: a.lower) ≤ (capacity s.config).lower ∧
-      Output.mandatoryCharge (lower c (.Settings w) :: a.lower) ≤ (capacity s.config).mandatory := by
+      Output.mandatoryCharge (lower c (.Settings w) :: a.lower) + Output.deferred a ≤ (capacity s.config).mandatory := by
     have hp : Output.Mandatory (lower c (.Prefix w .Control)) = true := rfl
     have f := fit
     rw [app_cons, man_cons, hp] at f
@@ -209,7 +202,8 @@ queued. -/
 theorem qpack_commit (h : Core c s a) (k : fictionet_engine_http3.Critical) (hk : k ≠ .Control) (w : U64)
     (fresh : Http3Engine.FreshUni c a w.val) (miss : Http3Engine.missingCritical a (critical k) = true)
     (fit : Output.applicationCharge (Http3Engine.startup c a (critical k) w.val).lower ≤ (capacity s.config).lower ∧
-      Output.mandatoryCharge (Http3Engine.startup c a (critical k) w.val).lower ≤ (capacity s.config).mandatory) :
+      Output.mandatoryCharge (Http3Engine.startup c a (critical k) w.val).lower + Output.deferred a ≤
+        (capacity s.config).mandatory) :
     ∃ s', Http3.startup s k w = ok s' ∧ s'.config = s.config ∧
       Core c s' (Http3Engine.startup c a (critical k) w.val) := by
   obtain ⟨rs, hrs, hnd, hids, hst⟩ := h.rowsHeld
@@ -220,7 +214,7 @@ theorem qpack_commit (h : Core c s a) (k : fictionet_engine_http3.Critical) (hk 
       simpa [Http3Engine.missingCritical, critical] using miss
     have room := local_room h rs hids (by simp [miss'])
     obtain ⟨r', hr', hh⟩ := Http3Rows.push_spec fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows rs hrs w (criticalRow .Encoder) room
-    obtain ⟨hrows, hpb, hpu, hm, hlr, hcr, hro, hpbd, hlc⟩ := local_core h rs hnd hids hst w
+    obtain ⟨hrows, hpb, hpu, hlr, hcr, hro, hpbd, hlc⟩ := local_core h rs hnd hids hst w
       (criticalRow .Encoder) fresh (Or.inr (Or.inl rfl)) r' hh [a.localControl, some w.val, a.localDecoder]
       (by rcases hA : a.localControl <;> rcases hB : a.localEncoder <;> rcases hC : a.localDecoder <;> simp_all)
     have h1 : Core c { s with opening := none, local_encoder := some w, rows := r' }
@@ -232,7 +226,6 @@ theorem qpack_commit (h : Core c s a) (k : fictionet_engine_http3.Critical) (hk 
         rowsHeld := hrows
         peerBidi := hpb
         peerUni := hpu
-        messages := hm
         localRows := hlr
         clientRequests := hcr
         requestsOpen := hro
@@ -260,7 +253,7 @@ theorem qpack_commit (h : Core c s a) (k : fictionet_engine_http3.Critical) (hk 
       simpa [Http3Engine.missingCritical, critical] using miss
     have room := local_room h rs hids (by simp [miss'])
     obtain ⟨r', hr', hh⟩ := Http3Rows.push_spec fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows rs hrs w (criticalRow .Decoder) room
-    obtain ⟨hrows, hpb, hpu, hm, hlr, hcr, hro, hpbd, hlc⟩ := local_core h rs hnd hids hst w
+    obtain ⟨hrows, hpb, hpu, hlr, hcr, hro, hpbd, hlc⟩ := local_core h rs hnd hids hst w
       (criticalRow .Decoder) fresh (Or.inr (Or.inr rfl)) r' hh [a.localControl, a.localEncoder, some w.val]
       (by rcases hA : a.localControl <;> rcases hB : a.localEncoder <;> rcases hC : a.localDecoder <;> simp_all)
     have h1 : Core c { s with opening := none, local_decoder := some w, rows := r' }
@@ -272,7 +265,6 @@ theorem qpack_commit (h : Core c s a) (k : fictionet_engine_http3.Critical) (hk 
         rowsHeld := hrows
         peerBidi := hpb
         peerUni := hpu
-        messages := hm
         localRows := hlr
         clientRequests := hcr
         requestsOpen := hro
@@ -419,27 +411,40 @@ theorem critical_opened (h : Rel c s a) (closed : a.closed = false) (k : fiction
         rw [haddedv]; cases k <;> simp; omega)
       have cstep := Http3Engine.CoreStep.opened (c := c) a (request r) (critical k) w.val hop correlated disp
         hmiss hfresh
-      have hflush : Http3Engine.flushFeedback (Http3Engine.startup c a (critical k) w.val) =
-          Http3Engine.startup c a (critical k) w.val := flush_of _ (by rw [parts_q]; exact h.unfilled.qpack)
+      -- the owed decoder feedback goes out once the decoder stream exists
+      obtain ⟨fA, fM, fU, fO, fC, _⟩ := flush_charges (Http3Engine.startup c a (critical k) w.val)
+        a.qpack.feedback (by rw [parts_q]; exact h.unfilled.qpack)
+      have hdef : Output.deferred (Http3Engine.startup c a (critical k) w.val) = Output.deferred a :=
+        deferred_eq parts_d parts_q
       refine ⟨some (.Startup k w, ch), by rw [hch, bind_ok]; rfl,
-        some_of h closed ready cstep (Or.inl (by rw [hflush, parts_c]; exact closed))
+        some_of h closed ready cstep (Or.inl (by rw [fC, parts_c]; exact closed))
           ⟨?_, ?_, ?_, ?_⟩ fun bnd => ?_⟩
-      · rw [hflush, parts_a, hA, h.application]
-      · rw [hflush, parts_m, hM, haddedv, h.mandatory]
-      · rw [hflush, parts_u, hU, h.upperCharge]
-      · rw [hflush]; exact quiet_of h.toCore parts_d parts_q
-      · rw [hflush] at bnd ⊢
-        have fit : Output.applicationCharge (Http3Engine.startup c a (critical k) w.val).lower ≤
+      · rw [fA, parts_a, hA, h.application]
+      · rw [fM, parts_m, hdef, hM, haddedv, h.mandatory]; omega
+      · rw [fU, parts_u, hU, h.upperCharge]
+      · rw [fO]; rfl
+      · have fit : Output.applicationCharge (Http3Engine.startup c a (critical k) w.val).lower ≤
             (capacity s.config).lower ∧
-            Output.mandatoryCharge (Http3Engine.startup c a (critical k) w.val).lower ≤
-            (capacity s.config).mandatory :=
-          ⟨bnd.1, Nat.le_trans (Nat.le_add_right _ _) bnd.2.1⟩
+            Output.mandatoryCharge (Http3Engine.startup c a (critical k) w.val).lower + Output.deferred a ≤
+            (capacity s.config).mandatory := by
+          have b1 := bnd.1
+          have b2 := bnd.2.1
+          rw [fA] at b1
+          rw [fM, hdef] at b2
+          exact ⟨b1, b2⟩
+        have started : ∃ s1, Http3.startup s k w = ok s1 ∧ s1.config = s.config ∧
+            Core c s1 (Http3Engine.startup c a (critical k) w.val) := by
+          cases k with
+          | Control =>
+            exact control_commit h.toCore hn w hfresh (by simpa [Http3Engine.missingCritical, critical] using hmiss) fit
+          | Encoder => exact qpack_commit h.toCore .Encoder (by intro e; cases e) w hfresh hmiss fit
+          | Decoder => exact qpack_commit h.toCore .Decoder (by intro e; cases e) w hfresh hmiss fit
+        obtain ⟨s1, hs1, hc1, h1⟩ := started
+        obtain ⟨s2, hs2, hc2, _, h2⟩ := flush_core h1
+          (by rw [hc1]; exact ⟨fit.1, by rw [hdef]; exact fit.2⟩)
+        refine ⟨s2, ?_, by rw [hc2, hc1], h2⟩
         simp only [Http3.commit]
-        cases k with
-        | Control =>
-          exact control_commit h.toCore hn w hfresh (by simpa [Http3Engine.missingCritical, critical] using hmiss) fit
-        | Encoder => exact qpack_commit h.toCore .Encoder (by intro e; cases e) w hfresh hmiss fit
-        | Decoder => exact qpack_commit h.toCore .Decoder (by intro e; cases e) w hfresh hmiss fit
+        rw [hs1, bind_ok]; exact hs2
   · have hcond : (decide (s.opening.map request = some (request r)) && decide (r.epoch = s.epoch) &&
         decide (direction r.direction = .uni) && Http3Engine.missingCritical a (critical k) &&
         decide (Http3Engine.FreshUni c a w.val)) = false := by

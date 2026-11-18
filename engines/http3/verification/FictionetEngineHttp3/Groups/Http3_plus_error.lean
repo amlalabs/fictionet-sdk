@@ -11,7 +11,6 @@ public import FictionetEngineHttp3.Groups.critical_kind
 public import FictionetEngineHttp3.Groups.quiet_kind
 public import FictionetEngineHttp3.Groups.is_rejected
 public import FictionetEngineHttp3.Groups.peer_code
-public import FictionetEngineHttp3.Groups.receive_direction
 public import FictionetEngineHttp3.Groups.send_direction
 public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3
@@ -99,62 +98,6 @@ def Http3.prepare_stop
                   with
                   peer_asked_rejected := (found.peer_asked_rejected || b3)
               } found.sending_open code, self.charge))
-  else ok none
-
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_reset]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.prepare_reset
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) (stream : Std.U64) (error : Error) :
-  Result (Option (Transition × Charge))
-  := do
-  let i ← Error.code error
-  let b ← receive_direction self.config.role stream
-  if ((stream <= VARINT_MAX) && (i <= VARINT_MAX)) && b
-  then
-    let o ← rows.Rows.find Row.Insts.CoreMarkerCopy self.rows stream
-    match o with
-    | none => ok (some (Transition.Nothing, self.charge))
-    | some «at» =>
-      let found ← rows.Rows.get Row.Insts.CoreMarkerCopy self.rows «at»
-      let b1 ← critical_kind found.kind
-      if b1
-      then let p ← Http3.error self Error.ClosedCritical
-           ok (some p)
-      else
-        let b2 ← quiet_kind found.kind
-        if b2
-        then ok (some (Transition.StopReceiving «at», self.charge))
-        else ok none
-  else ok none
-
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_finish]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.prepare_finish
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) (stream : Std.U64) :
-  Result (Option (Transition × Charge))
-  := do
-  let b ← receive_direction self.config.role stream
-  if (stream <= VARINT_MAX) && b
-  then
-    let o ← rows.Rows.find Row.Insts.CoreMarkerCopy self.rows stream
-    match o with
-    | none => ok (some (Transition.Nothing, self.charge))
-    | some «at» =>
-      let found ← rows.Rows.get Row.Insts.CoreMarkerCopy self.rows «at»
-      if found.receiving_open
-      then
-        let b1 ← critical_kind found.kind
-        if b1
-        then let p ← Http3.error self Error.ClosedCritical
-             ok (some p)
-        else
-          let b2 ← quiet_kind found.kind
-          if b2
-          then ok (some (Transition.StopReceiving «at», self.charge))
-          else ok none
-      else ok (some (Transition.Nothing, self.charge))
   else ok none
 
 end fictionet_engine_http3

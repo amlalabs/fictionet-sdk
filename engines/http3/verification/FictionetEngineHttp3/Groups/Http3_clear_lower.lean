@@ -31,12 +31,14 @@ def Http3.clear_lower
   Result (Http3 ROWS LOWER UPPER)
   := do
   let d ← fictionet_core.deque.Deque.clear self.lower
+  let i ← fictionet_core.deque.Deque.impl.len self.feedback
+  let i1 ← lift (UScalar.cast .U64 i)
   ok
     {
       self
         with
         lower := d,
-        charge := { self.charge with application := 0#u64, mandatory := 0#u64 }
+        charge := { self.charge with application := 0#u64, mandatory := i1 }
     }
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::restart]:
@@ -47,6 +49,7 @@ def Http3.restart
   Result (Http3 ROWS LOWER UPPER)
   := do
   let r ← rows.Rows.clear Row.Insts.CoreMarkerCopy self.rows
+  let d ← fictionet_core.deque.Deque.clear self.feedback
   let self1 ←
     Http3.clear_lower
       {
@@ -55,6 +58,7 @@ def Http3.restart
           restart_pending := none,
           early_pending := false,
           rows := r,
+          feedback := d,
           epoch := new,
           early_attempted := false,
           early_accepted := false
@@ -65,7 +69,6 @@ def Http3.restart
         with
         peer_bidi := 0#u64,
         peer_uni := 0#u64,
-        messages := 0#u64,
         unknown_bytes := 0#u64,
         opening := none,
         application_bidi := none,

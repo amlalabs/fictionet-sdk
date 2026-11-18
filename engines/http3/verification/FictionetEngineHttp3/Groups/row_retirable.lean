@@ -26,7 +26,7 @@ namespace fictionet_engine_http3
 def row_retirable (row : Row) (server : Bool) : Result Bool := do
   let b ← critical_kind row.kind
   let b1 ← is_ignored row.kind
-  ok ((((¬ row.receiving_open) && (¬ row.sending_open)) && (¬ b)) && (server
-    || b1))
+  ok ((((¬ row.receiving_open) && (¬ row.sending_open)) && (¬ b)) &&
+    ((server || row.cancellation_notified) || b1))
 
 end fictionet_engine_http3

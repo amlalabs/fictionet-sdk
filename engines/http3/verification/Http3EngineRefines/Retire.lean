@@ -51,18 +51,18 @@ theorem is_server_spec (h : Core c s a) : Http3.is_server s = ok (decide (c.role
 theorem retirable_spec (v : fictionet_engine_http3.Row) (server : Prop) [Decidable server] :
     fictionet_engine_http3.row_retirable v (decide server) = ok (decide (v.receiving_open = false ∧
       v.sending_open = false ∧ ¬ (kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder) ∧
-      (server ∨ kind v.kind = .ignored))) := by
+      (server ∨ v.cancellation_notified = true ∨ kind v.kind = .ignored))) := by
   unfold fictionet_engine_http3.row_retirable
   rw [critical_kind_spec, is_ignored_spec]
   by_cases hsv : server <;> cases hr : v.receiving_open <;> cases hs : v.sending_open <;>
-    cases hk : v.kind <;> simp [kind, hsv]
+    cases hk : v.kind <;> cases hn : v.cancellation_notified <;> simp [kind, hsv]
 
 /-- `Retirable`, for a row of the engine. -/
 theorem retirable_iff (h : Core c s a) (w : Nat) (v : fictionet_engine_http3.Row)
     (hs : a.streams w = some (row v)) :
     Http3Engine.Retirable c a w ↔ (v.receiving_open = false ∧ v.sending_open = false ∧
       ¬ (kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder) ∧
-      (c.role = .server ∨ kind v.kind = .ignored)) := by
+      (c.role = .server ∨ v.cancellation_notified = true ∨ kind v.kind = .ignored)) := by
   constructor
   · rintro ⟨r, hr, hro, hso, _, hc, he, hd, hsv, _⟩
     rw [hs] at hr; cases hr
@@ -73,14 +73,15 @@ theorem retirable_iff (h : Core c s a) (w : Nat) (v : fictionet_engine_http3.Row
       · exact hd e
     · rcases hsv with e | e | e | e
       · exact Or.inl e
-      · simp [row] at e
-      · simp [row] at e
-      · exact Or.inr e
+      · cases hb : v.receiving_abandoned <;> simp [row, hb] at e
+      · exact Or.inr (Or.inl (by simpa [row] using e))
+      · exact Or.inr (Or.inr e)
   · rintro ⟨hro, hso, hnc, hsv⟩
     refine ⟨row v, hs, hro, hso, rfl, fun e => hnc (Or.inl e), fun e => hnc (Or.inr (Or.inl e)),
       fun e => hnc (Or.inr (Or.inr e)), ?_, streams_mem h hs⟩
-    rcases hsv with e | e
+    rcases hsv with e | e | e
     · exact Or.inl e
+    · exact Or.inr (Or.inr (Or.inl (by simpa [row] using e)))
     · exact Or.inr (Or.inr (Or.inr e))
 
 theorem eraseKey_filter (w : Nat) (l : List Nat) :
@@ -117,7 +118,6 @@ theorem retire_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.row
   have cb := countP_filter_ne (peerPred c true) _ a.streamIds (by rw [hids]; exact hnd) hwa
   have cu := countP_filter_ne (peerPred c false) _ a.streamIds (by rw [hids]; exact hnd) hwa
   have cl := countP_filter_ne (Http3Engine.localStreamId c) _ a.streamIds (by rw [hids]; exact hnd) hwa
-  have cm := countP_filter_ne (isRequest a) _ a.streamIds (by rw [hids]; exact hnd) hwa
   simp only [hnl, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at cl
   obtain ⟨pb, hpbE, hpbv⟩ : ∃ pb : U64, (if decide (m2 = p) && decide (m4 < 2#u64) then
       s.peer_bidi - 1#u64 else ok s.peer_bidi) = ok pb ∧
@@ -139,26 +139,15 @@ theorem retire_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.row
       simp only [hpr, ↓reduceIte] at cu ⊢
       obtain ⟨z, hz, hzv⟩ := u64_sub s.peer_uni 1#u64 (by have h1 : (1#u64 : U64).val = 1 := rfl; rw [h1, hpu0]; omega)
       exact ⟨z, by simp [hpeer.mpr trivial, hlt2, hd, hz], by rw [hzv]; simp; rw [hpu0]; omega⟩
-  have hreq : ∀ x ∈ a.streamIds.filter (· != rs[k.val].1.val),
-      isRequest (Http3Engine.retireStream a rs[k.val].1.val) x = isRequest a x := by
-    intro x hx
-    have hxw : x ≠ rs[k.val].1.val := by simp at hx; exact hx.2
-    simp [isRequest, Http3Engine.retireStream, Admission.clearAt, hxw]
-  have hidsR : (Http3Engine.retireStream a rs[k.val].1.val).streamIds =
-      a.streamIds.filter (· != rs[k.val].1.val) := rfl
-  have hstR : ∀ id, (Http3Engine.retireStream a rs[k.val].1.val).streams id =
-      if id = rs[k.val].1.val then none else a.streams id := fun id => rfl
-  have hcore : ∀ m : U64, m.val + (if isRequest a rs[k.val].1.val then 1 else 0) = s.messages.val →
-      Core c { s with rows := r', peer_bidi := pb, peer_uni := pu, messages := m }
+  have hcore : Core c { s with rows := r', peer_bidi := pb, peer_uni := pu }
         (Http3Engine.retireStream a rs[k.val].1.val) := by
-    intro m hmv
     have hpbF : (a.streamIds.filter (· != rs[k.val].1.val)).countP (peerPred c true) ≤
         a.streamIds.countP (peerPred c true) := by omega
     have hpuF : (a.streamIds.filter (· != rs[k.val].1.val)).countP (peerPred c false) ≤
         a.streamIds.countP (peerPred c false) := by omega
     have hb := h.peerBound
     rw [peerRowCount_eq, peerRowCount_eq] at hb
-    exact core_rows h r' pb pu m _ _ (rs.eraseIdx k.val) hh
+    exact core_rows h r' pb pu _ _ (rs.eraseIdx k.val) hh
       (by rw [ids_erase rs k.val hk hnd]; exact hnd.filter _)
       (by
         show Admission.eraseKey id rs[k.val].1.val a.streamIds = _
@@ -174,11 +163,6 @@ theorem retire_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.row
           rw [eraseKey_filter]; omega)
       (by show pu.val = (Admission.eraseKey id rs[k.val].1.val a.streamIds).countP (peerPred c false)
           rw [eraseKey_filter]; omega)
-      (by
-        show m.val = (Admission.eraseKey id rs[k.val].1.val a.streamIds).countP
-          (isRequest (Http3Engine.retireStream a rs[k.val].1.val))
-        rw [eraseKey_filter, count_congr _ hreq, ← h.messages] at *
-        omega)
       (by
         show (Admission.eraseKey id rs[k.val].1.val a.streamIds).countP (Http3Engine.localStreamId c) +
           [a.localControl, a.localEncoder, a.localDecoder].countP Option.isNone = 3
@@ -204,26 +188,18 @@ theorem retire_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.row
           (Admission.eraseKey id rs[k.val].1.val a.streamIds).countP (peerPred c false) ≤ _
         rw [eraseKey_filter]
         exact ⟨by omega, by omega⟩)
-  have hmsg := h.messages
-  by_cases hq : kind rs[k.val].2.kind = .request
-  · have hir : isRequest a rs[k.val].1.val = true := by simp [isRequest, hold, row, hq]
-    simp only [hir, ↓reduceIte] at cm
-    obtain ⟨m, hm, hmv⟩ := u64_sub s.messages 1#u64 (by have h1 : (1#u64 : U64).val = 1 := rfl; rw [h1, hmsg]; omega)
-    refine ⟨{ s with rows := r', peer_bidi := pb, peer_uni := pu, messages := m }, ?_, rfl, rfl,
-      hcore m (by rw [hmv, hir]; simp; rw [hmsg]; omega)⟩
-    unfold Http3.retire
-    rw [Http3Rows.id_spec _ s.rows rs hrs k hk, bind_ok, Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok,
-      hr', bind_ok, hm2, bind_ok, hp', bind_ok, hm4, bind_ok, hpbE, bind_ok, hpuE, bind_ok,
-      is_request_spec, bind_ok]
-    simp [hq, hm]
-  · have hir : isRequest a rs[k.val].1.val = false := by simp [isRequest, hold, row, hq]
-    refine ⟨{ s with rows := r', peer_bidi := pb, peer_uni := pu, messages := s.messages }, ?_, rfl, rfl,
-      hcore s.messages (by simp [hir])⟩
-    unfold Http3.retire
-    rw [Http3Rows.id_spec _ s.rows rs hrs k hk, bind_ok, Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok,
-      hr', bind_ok, hm2, bind_ok, hp', bind_ok, hm4, bind_ok, hpbE, bind_ok, hpuE, bind_ok,
-      is_request_spec, bind_ok]
-    simp [hq]
+  refine ⟨{ s with rows := r', peer_bidi := pb, peer_uni := pu }, ?_, rfl, rfl, hcore⟩
+  unfold Http3.retire
+  rw [Http3Rows.id_spec _ s.rows rs hrs k hk, bind_ok, hr', bind_ok, hm2, bind_ok, hp', bind_ok, hm4,
+    bind_ok, hpbE, bind_ok]
+  split
+  · rename_i hc
+    simp only [hc, ↓reduceIte] at hpuE
+    rw [hpuE, bind_ok]
+  · rename_i hc
+    simp only [hc, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hpuE
+    subst hpuE
+    rfl
 
 theorem live_retire (h : Rel c s a) (closed : a.closed = false) (w : U64)
     (ready : Http3Engine.InputReady c a (.retireStream w.val)) :
@@ -244,7 +220,8 @@ theorem live_retire (h : Rel c s a) (closed : a.closed = false) (w : U64)
     have hiff := retirable_iff h.toCore w.val rs[k.val].2 hs
     by_cases hgo : rs[k.val].2.receiving_open = false ∧ rs[k.val].2.sending_open = false ∧
         ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
-          kind rs[k.val].2.kind = .decoder) ∧ (c.role = .server ∨ kind rs[k.val].2.kind = .ignored)
+          kind rs[k.val].2.kind = .decoder) ∧
+        (c.role = .server ∨ rs[k.val].2.cancellation_notified = true ∨ kind rs[k.val].2.kind = .ignored)
     · simp only [hgo, not_false_eq_true, and_self, decide_true, ↓reduceIte]
       have cstep := Http3Engine.CoreStep.retireStream (c := c) a w.val (hiff.mpr hgo)
       obtain ⟨s', hs', hc, hch, hr⟩ := retire_core h.toCore rs hrs hnd hids hst k hk hgo.2.2.1
@@ -253,7 +230,8 @@ theorem live_retire (h : Rel c s a) (closed : a.closed = false) (w : U64)
         (charge_same h.toCore rfl rfl rfl rfl) fun _ => ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩⟩
     · have hd : decide (rs[k.val].2.receiving_open = false ∧ rs[k.val].2.sending_open = false ∧
           ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
-            kind rs[k.val].2.kind = .decoder) ∧ (c.role = .server ∨ kind rs[k.val].2.kind = .ignored)) = false :=
+            kind rs[k.val].2.kind = .decoder) ∧
+          (c.role = .server ∨ rs[k.val].2.cancellation_notified = true ∨ kind rs[k.val].2.kind = .ignored)) = false :=
         decide_eq_false hgo
       rw [hd]
       refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp)⟩

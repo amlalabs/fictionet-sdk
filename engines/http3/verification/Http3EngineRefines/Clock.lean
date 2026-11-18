@@ -1,4 +1,4 @@
-import Http3EngineRefines.Steps
+import Http3EngineRefines.Feedback
 
 /-! # The clock, closure and the connection-wide events
 
@@ -41,51 +41,126 @@ theorem row_kind_not_push (h : Core c s a) {id : Nat} {r : Http3Engine.Stream}
   obtain ⟨v, rfl⟩ := row_of h hs
   cases hk : v.kind <;> simp [row, kind, hk]
 
-/-- No request row is in the spec state exactly when the engine counts none. -/
-theorem no_request_iff (h : Core c s a) :
-    s.messages.val = 0 ↔ ∀ id r, a.streams id = some r → r.kind ≠ .request := by
-  rw [h.messages, List.countP_eq_zero]
-  constructor
-  · intro hz id r hs hk
-    have := hz id (streams_mem h hs)
-    simp [isRequest, hs, hk] at this
-  · intro hn id _ hreq
-    simp only [isRequest] at hreq
-    cases hs : a.streams id with
-    | none => simp [hs] at hreq
-    | some r =>
-      simp [hs] at hreq
-      exact hn id r hs hreq
+/-- An engine row of a request still receiving, or, unless `recv`, still
+sending. -/
+abbrev RowOpen (recv : Bool) (v : fictionet_engine_http3.Row) : Prop :=
+  kind v.kind = .request ∧ (v.receiving_open = true ∨ (recv = false ∧ v.sending_open = true))
 
-theorem drained_iff (h : Core c s a) : Http3Engine.Drained a ↔ s.messages.val = 0 := by
+theorem open_request_loop_spec (rs : Entries) (r : fictionet_engine_http3.rows.Rows fictionet_engine_http3.Row ROWS)
+    (hr : Http3Rows.Holds r rs) (recv : Bool) (count : Usize) (hc : count.val = rs.length) :
+    ∀ n (k : Usize), k.val + n = count.val →
+      fictionet_engine_http3.open_request_loop r recv k count =
+        ok (decide (∃ p ∈ rs.drop k.val, RowOpen recv p.2)) := by
+  intro n
+  induction n with
+  | zero =>
+    intro k hk
+    unfold fictionet_engine_http3.open_request_loop
+    have : ¬ k < count := by intro h'; have := (UScalar.lt_equiv _ _).mp h'; omega
+    simp only [this, ↓reduceIte]
+    rw [List.drop_eq_nil_of_le (by omega)]
+    simp
+  | succ n ih =>
+    intro k hk
+    unfold fictionet_engine_http3.open_request_loop
+    have hlt : k < count := (UScalar.lt_equiv _ _).mpr (by omega)
+    have hkl : k.val < rs.length := by omega
+    simp only [hlt, ↓reduceIte, Http3Rows.get_spec _ r rs hr k hkl, bind_ok, is_request_spec]
+    rw [List.drop_eq_getElem_cons hkl]
+    by_cases hb : RowOpen recv rs[k.val].2
+    · have hd : (decide (kind rs[k.val].2.kind = .request) && (rs[k.val].2.receiving_open ||
+          (decide ¬ recv = true) && rs[k.val].2.sending_open)) = true := by
+        obtain ⟨h1, h2⟩ := hb
+        rcases h2 with h2 | ⟨h2, h3⟩
+        · simp [h1, h2]
+        · simp [h1, h2, h3]
+      rw [hd]
+      simp only [↓reduceIte]
+      exact congrArg ok (decide_eq_true ⟨rs[k.val], List.mem_cons_self, hb⟩).symm
+    · have hd : (decide (kind rs[k.val].2.kind = .request) && (rs[k.val].2.receiving_open ||
+          (decide ¬ recv = true) && rs[k.val].2.sending_open)) = false := by
+        rw [Bool.eq_false_iff]; intro e
+        apply hb
+        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true] at e
+        obtain ⟨h1, h2⟩ := e
+        refine ⟨h1, ?_⟩
+        rcases h2 with h2 | ⟨h2, h3⟩
+        · exact Or.inl h2
+        · exact Or.inr ⟨by simpa using h2, h3⟩
+      rw [hd]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨k1, hk1, hk1v⟩ := ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
+      have hk1v' : k1.val = k.val + 1 := by rw [hk1v]; rfl
+      rw [hk1, bind_ok, ih k1 (by omega), hk1v']
+      congr 1
+      apply decide_eq_decide.mpr
+      constructor
+      · rintro ⟨p, hp, hpo⟩
+        exact ⟨p, List.mem_cons_of_mem _ (by simpa [List.drop_drop, Nat.add_comm] using hp), hpo⟩
+      · rintro ⟨p, hp, hpo⟩
+        rcases List.mem_cons.mp hp with rfl | hp
+        · exact absurd hpo hb
+        · exact ⟨p, by simpa [List.drop_drop, Nat.add_comm] using hp, hpo⟩
+
+/-- The scan finds a request row open as `recv` asks exactly when the spec
+state has one. -/
+theorem open_request_spec (h : Core c s a) (recv : Bool) :
+    ∃ b, fictionet_engine_http3.open_request s.rows recv = ok b ∧ (b = true ↔
+      ∃ id r, a.streams id = some r ∧ r.kind = .request ∧
+        (r.receivingOpen = true ∨ (recv = false ∧ r.sendingOpen = true))) := by
+  obtain ⟨rs, hrs, hnd, hids, hst⟩ := h.rowsHeld
+  unfold fictionet_engine_http3.open_request
+  rw [Http3Rows.len_spec, bind_ok]
+  refine ⟨_, open_request_loop_spec rs s.rows hrs recv s.rows.live hrs.1 rs.length 0#usize (by simp [hrs.1]), ?_⟩
+  rw [decide_eq_true_iff, show (0#usize : Usize).val = 0 from rfl, List.drop_zero]
   constructor
-  · intro ⟨hd, _⟩
-    rw [no_request_iff h]
-    intro id r hs hk
-    have := (hd id r hs (Or.inl hk)).2
-    rw [(h.requestsOpen id r hs hk).1] at this
-    cases this
-  · intro hz
+  · rintro ⟨p, hp, hk, ho⟩
+    obtain ⟨k, hk', rfl⟩ := List.getElem_of_mem hp
+    refine ⟨rs[k].1.val, row rs[k].2, by rw [hst]; exact lookup_at rs hnd k hk', by simpa [row] using hk, ?_⟩
+    simpa [row] using ho
+  · rintro ⟨id, r, hs, hk, ho⟩
+    rw [hst] at hs
+    obtain ⟨v, rfl, p, hp, _, hpv⟩ := lookup_some hs
+    exact ⟨p, hp, by rw [hpv]; simpa [row] using hk, by rw [hpv]; simpa [row] using ho⟩
+
+theorem drained_iff (h : Core c s a) :
+    Http3Engine.Drained a ↔ ¬ ∃ id r, a.streams id = some r ∧ r.kind = .request ∧
+      (r.receivingOpen = true ∨ (false = false ∧ r.sendingOpen = true)) := by
+  constructor
+  · rintro ⟨hd, _⟩ ⟨id, r, hs, hk, ho⟩
+    have := hd id r hs (Or.inl hk)
+    rcases ho with ho | ⟨_, ho⟩
+    · rw [this.2] at ho; cases ho
+    · rw [this.1] at ho; cases ho
+  · intro hn
     refine ⟨fun id r hs hk => ?_, fun push p hp => by rw [h.unfilled.pushes push] at hp; cases hp⟩
     rcases hk with hk | ⟨p, hk⟩
-    · exact absurd hk ((no_request_iff h).mp hz id r hs)
+    · constructor
+      · cases hso : r.sendingOpen
+        · rfl
+        · exact absurd ⟨id, r, hs, hk, Or.inr ⟨rfl, hso⟩⟩ hn
+      · cases hro : r.receivingOpen
+        · rfl
+        · exact absurd ⟨id, r, hs, hk, Or.inl hro⟩ hn
     · exact absurd hk (row_kind_not_push h hs p)
 
+/-- No row this engine keeps has completed receiving a message. -/
 theorem awaiting_iff (h : Core c s a) :
     (∃ id r, a.streams id = some r ∧ (r.kind = .request ∨ ∃ push, r.kind = .push push) ∧
-      r.receiving.complete = false ∧ r.receivingOpen = true) ↔ s.messages.val ≠ 0 := by
+      r.receiving.complete = false ∧ r.receivingOpen = true) ↔
+    ∃ id r, a.streams id = some r ∧ r.kind = .request ∧
+      (r.receivingOpen = true ∨ (true = false ∧ r.sendingOpen = true)) := by
   constructor
-  · rintro ⟨id, r, hs, hk, _, _⟩ hz
+  · rintro ⟨id, r, hs, hk, _, ho⟩
     rcases hk with hk | ⟨p, hk⟩
-    · exact (no_request_iff h).mp hz id r hs hk
-    · exact row_kind_not_push h hs p hk
-  · intro hz
-    by_contra hne
-    apply hz
-    rw [no_request_iff h]
-    intro id r hs hk
-    obtain ⟨v, rfl⟩ := row_of h hs
-    exact hne ⟨id, row v, hs, Or.inl hk, rfl, (h.requestsOpen id (row v) hs hk).1⟩
+    · exact ⟨id, r, hs, hk, Or.inl ho⟩
+    · exact absurd hk (row_kind_not_push h hs p)
+  · rintro ⟨id, r, hs, hk, ho⟩
+    rcases ho with ho | ⟨e, _⟩
+    · obtain ⟨v, rfl⟩ := row_of h hs
+      refine ⟨id, row v, hs, Or.inl hk, ?_, ho⟩
+      cases hab : v.receiving_abandoned <;> simp [row, hab]
+    · cases e
 
 /-! ## Scalars -/
 
@@ -171,7 +246,7 @@ theorem some_of {e : Http3Engine.Event} {t : fictionet_engine_http3.Transition}
   refine ⟨a', step_core h.toCore closed ready core quiet, charge, fun w => ?_⟩
   have b := (within_iff charge).mp w
   obtain ⟨s', hs', hc, hr⟩ := commit b
-  exact ⟨s', hs', ⟨hr, by rw [hc]; exact b⟩⟩
+  exact ⟨s', hs', hc, ⟨hr, by rw [hc]; exact b⟩⟩
 
 theorem none_of {e : Http3Engine.Event} (none_ : ∀ a', ¬ Http3Engine.CoreStep c a e a')
     (notDrain : ∀ l u, e ≠ .drain l u)
@@ -179,7 +254,7 @@ theorem none_of {e : Http3Engine.Event} (none_ : ∀ a', ¬ Http3Engine.CoreStep
       c.role = .server → r.receivingOpen = true → Http3Engine.ProviderStreamId id →
       Http3Engine.ProviderApplicationError err → Http3Engine.ProviderReceiveDirection c.role id → False) :
     Prepared c s a e none :=
-  Or.inl (no_step none_ notDrain notReset)
+  no_step none_ notDrain notReset
 
 theorem live_tick (h : Rel c s a) (closed : a.closed = false) (now : U64)
     (ready : Http3Engine.InputReady c a (.tick now.val)) :
@@ -330,110 +405,122 @@ theorem live_closed (h : Rel c s a) (closed : a.closed = false) (k : fictionet_e
 theorem live_keepalive (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a .keepalive) :
     ∃ o, Http3.prepare_live s .Keepalive = ok o ∧ Prepared c s a .keepalive o := by
-  simp only [Http3.prepare_live, Http3.prepare_keepalive]
+  simp only [Http3.prepare_live, Http3.prepare_keepalive, client_spec, bind_ok]
+  have none_step : (¬ (c.role = .client ∧ (∃ id r, a.streams id = some r ∧
+      (r.kind = .request ∨ ∃ push, r.kind = .push push) ∧ r.receiving.complete = false ∧
+        r.receivingOpen = true) ∧ a.lastActivity + c.idleTimeoutMilliseconds / 2 ≤ a.now)) →
+      Prepared c s a .keepalive none := fun hno =>
+    none_of (fun a' hc => by cases hc with | keepalive needed near => exact hno ⟨needed.1, needed.2, near⟩)
+      (by simp) (by simp)
+  by_cases hcl : role s.config.role = Http3Spec.Role.client
+  swap
+  · simp only [hcl, decide_false, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨none, rfl, none_step fun hg => hcl (by rw [← h.config.role]; exact hg.1)⟩
+  have hc : c.role = .client := by rw [h.config.role]; exact hcl
+  simp only [hcl, decide_true, ↓reduceIte]
   obtain ⟨half, hhalf, hhv⟩ := u64_div2 s.config.idle_timeout
-  simp only [client_spec, hhalf, elapsed_spec, bind_ok]
-  have iff_cond : (role s.config.role = Http3Spec.Role.client ∧ s.messages.val ≠ 0 ∧
-      s.last_activity.val + half.val ≤ s.now.val) ↔
-      (c.role = .client ∧ (∃ id r, a.streams id = some r ∧ (r.kind = .request ∨ ∃ push, r.kind = .push push) ∧
-        r.receiving.complete = false ∧ r.receivingOpen = true) ∧
-        a.lastActivity + c.idleTimeoutMilliseconds / 2 ≤ a.now) := by
-    rw [awaiting_iff h.toCore, h.config.role, h.lastActivity, h.config.idleTimeout, h.now, hhv]
-  by_cases hgo : role s.config.role = Http3Spec.Role.client ∧ s.messages.val ≠ 0 ∧
-      s.last_activity.val + half.val ≤ s.now.val
-  · obtain ⟨hcl, hm, hdue⟩ := hgo
-    have hm' : s.messages > 0#u64 := (u64_lt 0#u64 s.messages).mpr (by simp; omega)
-    obtain ⟨hc, hneed, hnear⟩ := iff_cond.mp ⟨hcl, hm, hdue⟩
+  rw [hhalf, bind_ok, elapsed_spec, bind_ok]
+  have near_iff : s.last_activity.val + half.val ≤ s.now.val ↔
+      a.lastActivity + c.idleTimeoutMilliseconds / 2 ≤ a.now := by
+    rw [h.lastActivity, h.config.idleTimeout, h.now, hhv]
+  by_cases hnear : s.last_activity.val + half.val ≤ s.now.val
+  swap
+  · simp only [hnear, decide_false, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨none, rfl, none_step fun hg => hnear (near_iff.mpr hg.2.2)⟩
+  simp only [hnear, decide_true, ↓reduceIte]
+  obtain ⟨b, hb, hbi⟩ := open_request_spec h.toCore true
+  rw [hb, bind_ok]
+  cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    exact ⟨none, rfl, none_step fun hg => by
+      have := hbi.mpr ((awaiting_iff h.toCore).mp hg.2.1); cases this⟩
+  · simp only [↓reduceIte]
+    have hneed := (awaiting_iff h.toCore).mpr (hbi.mp rfl)
     obtain ⟨ch, hch, hA, hM, hU⟩ := plus_mandatory_spec h 1#u64 (by simp)
-    refine ⟨some (.Keepalive, ch), by simp [hcl, hm', hdue, hch],
-      some_of h closed ready (.keepalive a ⟨hc, hneed⟩ hnear) (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
+    refine ⟨some (.Keepalive, ch), by simp [hch],
+      some_of h closed ready (.keepalive a ⟨hc, hneed⟩ (near_iff.mp hnear)) (Or.inl closed)
+        ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
     · simp only [Http3Engine.emit, app_snoc, hA, h.application]; simp [Output.Mandatory]
-    · simp only [Http3Engine.emit, man_snoc, hM, h.mandatory]; simp [Output.Mandatory, Output.lower]
+    · have hd : Output.deferred (Http3Engine.emit a [.keepalive] []) = Output.deferred a := deferred_eq rfl rfl
+      rw [hd]
+      simp only [Http3Engine.emit, man_snoc, hM, h.mandatory]; simp [Output.Mandatory, Output.lower]; omega
     · simp only [Http3Engine.emit, List.append_nil, hU]; exact h.upperCharge
-    · obtain ⟨s', hs', hc', hr⟩ := command_core h.toCore .Keepalive
-        ⟨b.1,
-         Nat.le_trans (Nat.le_add_right _ _) b.2.1⟩ (fun _ => rfl)
+    · obtain ⟨s', hs', hc', hr⟩ := command_core h.toCore .Keepalive ⟨b.1, b.2.1⟩ (fun _ => rfl)
       exact ⟨s', by simp only [Http3.commit]; exact hs', hc', hr⟩
-  · have hno : ¬ ((decide (role s.config.role = Http3Spec.Role.client) && decide (s.messages > 0#u64)) &&
-        decide (s.last_activity.val + half.val ≤ s.now.val)) = true := by
-      intro hc
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      obtain ⟨⟨hcl, hm⟩, hdue⟩ := hc
-      have := (u64_lt _ _).mp hm
-      exact hgo ⟨hcl, by simp at this; omega, hdue⟩
-    refine ⟨none, by simp only [hno, Bool.false_eq_true, ↓reduceIte],
-      none_of (fun a' hc => ?_) (by simp) (by simp)⟩
-    cases hc with
-    | keepalive needed near => exact hgo (iff_cond.mpr ⟨needed.1, needed.2, near⟩)
 
 theorem live_idle (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a .idleClose) :
     ∃ o, Http3.prepare_live s .IdleClose = ok o ∧ Prepared c s a .idleClose o := by
   simp only [Http3.prepare_live, Http3.prepare_idle]
   rw [elapsed_spec, bind_ok]
-  have iff_cond : (s.messages.val = 0 ∧ s.last_activity.val + s.config.idle_timeout.val ≤ s.now.val) ↔
-      (a.lastActivity + c.idleTimeoutMilliseconds ≤ a.now ∧ Http3Engine.Drained a) := by
-    rw [drained_iff h.toCore, h.lastActivity, h.config.idleTimeout, h.now]
-    tauto
-  by_cases hgo : s.messages.val = 0 ∧ s.last_activity.val + s.config.idle_timeout.val ≤ s.now.val
-  · obtain ⟨due, drained⟩ := iff_cond.mp hgo
-    have hz : s.messages = 0#u64 := by rw [u64_eq]; exact hgo.1
-    have h1 : Core c { s with closed := true } { a with closed := true } :=
-      { h.toCore with closed := rfl, unfilled := by unfilled_of h.unfilled }
-    have core := Http3Engine.CoreStep.idleClose (c := c) a due drained
-    simp only [hz, hgo.2, decide_true, Bool.and_self, ↓reduceIte, client_spec, bind_ok]
-    by_cases hcl : role s.config.role = Http3Spec.Role.client
-    · have hc : c.role = .client := by rw [h.config.role]; exact hcl
-      obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 2#u64 (by simp)
-      have e := emit_emit { a with closed := true } [] [] [.Closed .IdleTimeout] [.NewConnection]
-      simp only [List.append_nil, List.map_cons, List.map_nil, List.cons_append, List.nil_append] at e
-      have ae : Http3Engine.emit { a with closed := true } []
-          ([.closed .idleTimeout] ++ if c.role = .client then [.newConnection] else []) =
-          Http3Engine.emit { a with closed := true } [] [upper (.Closed .IdleTimeout), upper .NewConnection] := by
-        simp [hc, upper, cause]
-      rw [ae] at core
-      refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
-      · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
-      · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
-      · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
-        simp [upper_charge]
-      · have b2 := b.2.2.1
-        simp only [Http3Engine.emit, List.map_append, List.sum_append] at b2
-        obtain ⟨s1, hs1, hc1, hr1⟩ := notify_core h1 (.Closed .IdleTimeout)
-          (by simp [Http3Engine.emit, upper] at b2 ⊢; omega)
-        obtain ⟨s2, hs2, hc2, hr2⟩ := notify_core hr1 .NewConnection
-          (by rw [hc1]; simp [Http3Engine.emit, upper] at b2 ⊢; omega)
-        refine ⟨s2, ?_, by rw [hc2, hc1], by rw [e] at hr2; exact hr2⟩
-        simp only [Http3.commit]
-        simp only [hs1, bind_ok, hc1]
-        simp only [client_spec, hcl, decide_true, bind_ok, ↓reduceIte]
-        exact hs2
-    · have hc : c.role ≠ .client := by rw [h.config.role]; exact hcl
-      obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 1#u64 (by simp)
-      have ae : Http3Engine.emit { a with closed := true } []
-          ([.closed .idleTimeout] ++ if c.role = .client then [.newConnection] else []) =
-          Http3Engine.emit { a with closed := true } [] [upper (.Closed .IdleTimeout)] := by
-        simp [hc, upper, cause]
-      rw [ae] at core
-      refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
-      · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
-      · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
-      · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
-        simp [upper_charge]
-      · obtain ⟨s1, hs1, hc1, hr1⟩ := notify_core h1 (.Closed .IdleTimeout)
-          (by simpa [Http3Engine.emit, upper] using b.2.2.1)
-        refine ⟨s1, ?_, hc1, hr1⟩
-        simp only [Http3.commit]
-        simp only [hs1, bind_ok, hc1]
-        simp only [client_spec, hcl, decide_false, bind_ok, Bool.false_eq_true, ↓reduceIte]
-  · have hno : ¬ (decide (s.messages = 0#u64) &&
-        decide (s.last_activity.val + s.config.idle_timeout.val ≤ s.now.val)) = true := by
-      intro hc
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      exact hgo ⟨by rw [hc.1]; rfl, hc.2⟩
-    refine ⟨none, by simp only [hno, Bool.false_eq_true, ↓reduceIte],
-      none_of (fun a' hc => ?_) (by simp) (by simp)⟩
+  have due_iff : s.last_activity.val + s.config.idle_timeout.val ≤ s.now.val ↔
+      a.lastActivity + c.idleTimeoutMilliseconds ≤ a.now := by
+    rw [h.lastActivity, h.config.idleTimeout, h.now]
+  by_cases hdue : s.last_activity.val + s.config.idle_timeout.val ≤ s.now.val
+  swap
+  · simp only [hdue, decide_false, Bool.false_eq_true, ↓reduceIte]
+    refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp)⟩
     cases hc with
-    | idleClose due drained => exact hgo (iff_cond.mpr ⟨due, drained⟩)
-
+    | idleClose due drained => exact hdue (due_iff.mpr due)
+  simp only [hdue, decide_true, ↓reduceIte]
+  obtain ⟨b, hb, hbi⟩ := open_request_spec h.toCore false
+  rw [hb, bind_ok]
+  cases b
+  swap
+  · simp only [↓reduceIte]
+    refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp)⟩
+    cases hc with
+    | idleClose due drained => exact (drained_iff h.toCore).mp drained (hbi.mp rfl)
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  have due := due_iff.mp hdue
+  have drained : Http3Engine.Drained a :=
+    (drained_iff h.toCore).mpr fun hx => by have := hbi.mpr hx; cases this
+  have h1 : Core c { s with closed := true } { a with closed := true } :=
+    { h.toCore with closed := rfl, unfilled := by unfilled_of h.unfilled }
+  have core := Http3Engine.CoreStep.idleClose (c := c) a due drained
+  simp only [client_spec, bind_ok]
+  by_cases hcl : role s.config.role = Http3Spec.Role.client
+  · have hc : c.role = .client := by rw [h.config.role]; exact hcl
+    obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 2#u64 (by simp)
+    have e := emit_emit { a with closed := true } [] [] [.Closed .IdleTimeout] [.NewConnection]
+    simp only [List.append_nil, List.map_cons, List.map_nil, List.cons_append, List.nil_append] at e
+    have ae : Http3Engine.emit { a with closed := true } []
+        ([.closed .idleTimeout] ++ if c.role = .client then [.newConnection] else []) =
+        Http3Engine.emit { a with closed := true } [] [upper (.Closed .IdleTimeout), upper .NewConnection] := by
+      simp [hc, upper, cause]
+    rw [ae] at core
+    refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
+    · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
+    · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
+    · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
+      simp [upper_charge]
+    · have b2 := b.2.2.1
+      simp only [Http3Engine.emit, List.map_append, List.sum_append] at b2
+      obtain ⟨s1, hs1, hc1, hr1⟩ := notify_core h1 (.Closed .IdleTimeout)
+        (by simp [Http3Engine.emit, upper] at b2 ⊢; omega)
+      obtain ⟨s2, hs2, hc2, hr2⟩ := notify_core hr1 .NewConnection
+        (by rw [hc1]; simp [Http3Engine.emit, upper] at b2 ⊢; omega)
+      refine ⟨s2, ?_, by rw [hc2, hc1], by rw [e] at hr2; exact hr2⟩
+      simp only [Http3.commit]
+      simp only [hs1, bind_ok, hc1]
+      simp only [client_spec, hcl, decide_true, bind_ok, ↓reduceIte]
+      exact hs2
+  · have hc : c.role ≠ .client := by rw [h.config.role]; exact hcl
+    obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 1#u64 (by simp)
+    have ae : Http3Engine.emit { a with closed := true } []
+        ([.closed .idleTimeout] ++ if c.role = .client then [.newConnection] else []) =
+        Http3Engine.emit { a with closed := true } [] [upper (.Closed .IdleTimeout)] := by
+      simp [hc, upper, cause]
+    rw [ae] at core
+    refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
+    · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
+    · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
+    · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
+      simp [upper_charge]
+    · obtain ⟨s1, hs1, hc1, hr1⟩ := notify_core h1 (.Closed .IdleTimeout)
+        (by simpa [Http3Engine.emit, upper] using b.2.2.1)
+      refine ⟨s1, ?_, hc1, hr1⟩
+      simp only [Http3.commit]
+      simp only [hs1, bind_ok, hc1]
+      simp only [client_spec, hcl, decide_false, bind_ok, Bool.false_eq_true, ↓reduceIte]
 end Http3EngineRefines

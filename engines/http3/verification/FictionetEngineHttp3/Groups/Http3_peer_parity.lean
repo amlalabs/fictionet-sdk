@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.client
-public import FictionetEngineHttp3.Groups.is_request
-public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_shift_down_loop
 public import FictionetEngineHttp3.Groups.rows_Rows_id
@@ -45,7 +43,6 @@ def Http3.retire
   Result (Http3 ROWS LOWER UPPER)
   := do
   let stream ← rows.Rows.id Row.Insts.CoreMarkerCopy self.rows «at»
-  let found ← rows.Rows.get Row.Insts.CoreMarkerCopy self.rows «at»
   let r ← rows.Rows.remove Row.Insts.CoreMarkerCopy self.rows «at»
   let i ← stream % 2#u64
   let i1 ← Http3.peer_parity { self with rows := r }
@@ -54,15 +51,10 @@ def Http3.retire
     if (i = i1) && (i2 < 2#u64)
     then self.peer_bidi - 1#u64
     else ok self.peer_bidi
-  let i4 ←
-    if (i = i1) && (¬ (i2 < 2#u64))
-    then self.peer_uni - 1#u64
-    else ok self.peer_uni
-  let b ← is_request found.kind
-  if b
+  if (i = i1) && (¬ (i2 < 2#u64))
   then
-    let i5 ← self.messages - 1#u64
-    ok { self with rows := r, peer_bidi := i3, peer_uni := i4, messages := i5 }
-  else ok { self with rows := r, peer_bidi := i3, peer_uni := i4 }
+    let i4 ← self.peer_uni - 1#u64
+    ok { self with rows := r, peer_bidi := i3, peer_uni := i4 }
+  else ok { self with rows := r, peer_bidi := i3 }
 
 end fictionet_engine_http3

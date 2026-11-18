@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.OpenFailure
 public import FictionetEngineHttp3.Groups.CloseCause
+public import FictionetEngineHttp3.Groups.Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,6 +32,8 @@ inductive Upper where
 | Closed : CloseCause → Upper
 | Fallback : Upper
 | NewConnection : Upper
+| Cancelled : Std.U64 → Error → Bool → Upper
+| RequestAborted : Std.U64 → Upper
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Upper}::clone]:
     Source: 'engines/http3/src/lib.rs'

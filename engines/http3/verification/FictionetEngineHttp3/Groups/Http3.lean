@@ -40,10 +40,10 @@ structure Http3 (ROWS : Std.Usize) (LOWER : Std.Usize) (UPPER : Std.Usize)
   rows : rows.Rows Row ROWS
   lower : fictionet_core.deque.Deque Lower LOWER
   upper : fictionet_core.deque.Deque Upper UPPER
+  feedback : fictionet_core.deque.Deque Std.U64 LOWER
   charge : Charge
   peer_bidi : Std.U64
   peer_uni : Std.U64
-  messages : Std.U64
   unknown_bytes : Std.U64
   epoch : Std.U64
   opening : Option OpenRequest

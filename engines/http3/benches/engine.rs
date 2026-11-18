@@ -60,6 +60,7 @@ fn config() -> Config {
         maximum_remembered_pushes: 16,
         maximum_unknown_bytes: u64::MAX / 2,
         maximum_local_streams: 8,
+        idempotent_empty: false,
     }
 }
 

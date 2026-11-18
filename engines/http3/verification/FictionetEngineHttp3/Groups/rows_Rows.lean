@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.is_request
 public import FictionetEngineHttp3.Groups.row_retirable
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -78,5 +79,34 @@ def first_retirable
   := do
   let count ← rows.Rows.len Row.Insts.CoreMarkerCopy table
   first_retirable_loop table server 0#usize count
+
+/-- [fictionet_engine_http3::open_request]: loop 0:
+    Source: 'engines/http3/src/lib.rs' -/
+@[rust_loop]
+def open_request_loop
+  {ROWS : Std.Usize} (table : rows.Rows Row ROWS) (receiving_only : Bool)
+  («at» : Std.Usize) (count : Std.Usize) :
+  Result Bool
+  := do
+  if «at» < count
+  then
+    let row ← rows.Rows.get Row.Insts.CoreMarkerCopy table «at»
+    let b ← is_request row.kind
+    if b && (row.receiving_open || ((¬ receiving_only) && row.sending_open))
+    then ok true
+    else
+      let at1 ← «at» + 1#usize
+      open_request_loop table receiving_only at1 count
+  else ok false
+partial_fixpoint
+
+/-- [fictionet_engine_http3::open_request]:
+    Source: 'engines/http3/src/lib.rs' -/
+def open_request
+  {ROWS : Std.Usize} (table : rows.Rows Row ROWS) (receiving_only : Bool) :
+  Result Bool
+  := do
+  let count ← rows.Rows.len Row.Insts.CoreMarkerCopy table
+  open_request_loop table receiving_only 0#usize count
 
 end fictionet_engine_http3

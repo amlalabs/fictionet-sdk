@@ -129,19 +129,18 @@ theorem unready_no_step {e : Http3Engine.Event} (unready : ¬ Http3Engine.InputR
 
 /-! ## Charges -/
 
-/-- The terms of `Output.Bounded` the engine keeps no counter for are zero
-in a state with the deferred frames and QPACK state of a related one. -/
+/-- No section is retained in a state with the QPACK state of a related
+one. -/
 theorem quiet_of (h : Core c s a) {a' : Http3Engine.Connection}
-    (hd : a'.deferredControl = a.deferredControl) (hq : a'.qpack = a.qpack) :
-    Output.deferred a' = 0 ∧ Http3Engine.outstandingStorage a'.qpack.outstanding = 0 := by
-  unfold Output.deferred
-  rw [hd, hq, h.unfilled.deferred, h.unfilled.qpack]
+    (_hd : a'.deferredControl = a.deferredControl) (hq : a'.qpack = a.qpack) :
+    Http3Engine.outstandingStorage a'.qpack.outstanding = 0 := by
+  rw [hq, h.unfilled.qpack]
   simp [Http3Engine.outstandingStorage]
 
 theorem charge_same (h : Core c s a) {a' : Http3Engine.Connection} (hl : a'.lower = a.lower)
     (hu : a'.upper = a.upper) (hd : a'.deferredControl = a.deferredControl) (hq : a'.qpack = a.qpack) :
     ChargeOf s.charge a' := by
-  rw [ChargeOf, hl, hu]
+  rw [ChargeOf, hl, hu, deferred_eq hd hq]
   exact ⟨h.application, h.mandatory, h.upperCharge, quiet_of h hd hq⟩
 
 theorem bounded_lt (h : Rel c s a) :
@@ -151,7 +150,19 @@ theorem bounded_lt (h : Rel c s a) :
   unfold Output.Bounded capacity at b
   simp only at b
   rw [h.application, h.mandatory, h.upperCharge]
+  have := Nat.le_add_right (Output.mandatoryCharge a.lower) (Output.deferred a)
   omega
+
+/-- One command with the owed feedback: the mandatory charge of a queue
+replaced by a single mandatory command. -/
+theorem one_plus_feedback (h : Rel c s a) :
+    ∃ n m, fictionet_core.deque.Deque.impl.len s.feedback = ok n ∧
+      1#u64 + UScalar.cast .U64 n = ok m ∧ m.val = 1 + Output.deferred a := by
+  obtain ⟨n, hn, hnv⟩ := feedback_len_spec h.toCore
+  have := (bounded_lt h).2.1
+  have hm := h.mandatory
+  obtain ⟨m, hm', hmv⟩ := u64_add 1#u64 (UScalar.cast .U64 n) (by simp only [hnv]; simp; omega)
+  exact ⟨n, m, hn, hm', by rw [hmv, hnv]; rfl⟩
 
 theorem plus_upper_spec (h : Rel c s a) (k : U64) (hk : k.val ≤ 2) :
     ∃ ch, Http3.plus_upper s k = ok ch ∧ ch.application = s.charge.application ∧
@@ -199,8 +210,12 @@ theorem error_charge (h : Core c s a) (e : fictionet_engine_http3.Error) (ch : f
   refine ⟨?_, ?_, ?_, quiet_of h rfl rfl⟩
   · simp only [Http3Engine.connectionError, Http3Engine.emit, app_snoc, hA, h.application]
     simp [Output.Mandatory]
-  · simp only [Http3Engine.connectionError, Http3Engine.emit, man_snoc, hM, h.mandatory]
+  · have hd : Output.deferred (Http3Engine.connectionError a (error e)) = Output.deferred a :=
+      deferred_eq rfl rfl
+    rw [hd]
+    simp only [Http3Engine.connectionError, Http3Engine.emit, man_snoc, hM, h.mandatory]
     simp [Output.Mandatory, Output.lower]
+    omega
   · simp only [Http3Engine.connectionError, Http3Engine.emit, hU, h.upperCharge, List.map_append,
       List.sum_append]
     simp [Output.upper]
@@ -213,8 +228,8 @@ theorem connection_error_core (h : Core c s a) (e : fictionet_engine_http3.Error
     { h with closed := rfl, unfilled := by unfilled_of h.unfilled }
   obtain ⟨fA, fM, fU, _⟩ := fit
   have fA' : Output.applicationCharge (a.lower ++ [lower c (.Close e)]) ≤ (capacity s.config).lower := fA
-  have fM' : Output.mandatoryCharge (a.lower ++ [lower c (.Close e)]) ≤ (capacity s.config).mandatory :=
-    Nat.le_trans (Nat.le_add_right _ _) fM
+  have fM' : Output.mandatoryCharge (a.lower ++ [lower c (.Close e)]) + Output.deferred a ≤ (capacity s.config).mandatory :=
+    fM
   obtain ⟨s1, hs1, hc1, hr1⟩ := command_core h1 (.Close e) ⟨fA', fM'⟩ (fun _ => rfl)
   obtain ⟨n, hn, hnv⟩ := error_code_spec e
   have fU' : (((Http3Engine.emit { a with closed := true } [lower c (.Close e)] []).upper ++

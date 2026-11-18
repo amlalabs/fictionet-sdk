@@ -5,6 +5,7 @@ public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Transition
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.mandatory
+public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_elapsed
 @[expose] public section
@@ -42,12 +43,19 @@ def Http3.prepare_keepalive
   Result (Option (Transition × Charge))
   := do
   let b ← client self.config.role
-  let i ← self.config.idle_timeout / 2#u64
-  let b1 ← Http3.elapsed self i
-  if (b && (self.messages > 0#u64)) && b1
+  if b
   then
-    let c ← Http3.plus_mandatory self 1#u64
-    ok (some (Transition.Keepalive, c))
+    let i ← self.config.idle_timeout / 2#u64
+    let b1 ← Http3.elapsed self i
+    if b1
+    then
+      let b2 ← open_request self.rows true
+      if b2
+      then
+        let c ← Http3.plus_mandatory self 1#u64
+        ok (some (Transition.Keepalive, c))
+      else ok none
+    else ok none
   else ok none
 
 end fictionet_engine_http3

@@ -137,14 +137,14 @@ theorem gated (h : Rel c s a) {ev : fictionet_engine_http3.Event} {e : Http3Engi
   have nd := live_not_drain he lv
   by_cases hc : s.closed = true
   · simp only [hc, ↓reduceIte]
-    exact ⟨none, rfl, Or.inl (closed_no_step (by rw [h.closed]; exact hc) nd)⟩
+    exact ⟨none, rfl, closed_no_step (by rw [h.closed]; exact hc) nd⟩
   · simp only [hc, Bool.false_eq_true, ↓reduceIte]
     have closed : a.closed = false := by rw [h.closed]; simpa using hc
     obtain ⟨b, hb, hbi⟩ := input_ready_spec h.toCore he
     rw [hb, bind_ok]
     cases b
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      exact ⟨none, rfl, Or.inl (unready_no_step (fun r => by simpa using hbi.mpr r) nd)⟩
+      exact ⟨none, rfl, unready_no_step (fun r => by simpa using hbi.mpr r) nd⟩
     · simp only [↓reduceIte]
       exact live_prepared h closed he lv (hbi.mp rfl)
 
