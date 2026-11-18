@@ -10,8 +10,8 @@ description = "Fictionet: every Fictionet crate behind one name."
 license = "MIT OR Apache-2.0"
 publish = false
 
-[lints.rust]
-unsafe_code = "forbid"
+[lints]
+workspace = true
 
 [dependencies]
 fictionet-core = { path = "../core" }
