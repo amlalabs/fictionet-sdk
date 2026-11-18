@@ -61,7 +61,7 @@ theorem local_global_reply_received : impl.step (config, localGlobalAccounted)
 theorem local_global_reply_processed : impl.step (config, localGlobalReceived) .process =
     some (.none, (config, localGlobalAnswered)) :=
   process_plain_step localGlobalReceived ⟨incoming .requestFailure, 5, true⟩ []
-    (by decide +kernel) (by decide +kernel) rfl
+    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) rfl
     (by decide +kernel) (by decide +kernel)
 
 theorem local_global_result_delivered :
