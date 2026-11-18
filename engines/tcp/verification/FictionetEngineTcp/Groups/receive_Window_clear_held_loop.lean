@@ -24,15 +24,18 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 @[rust_loop]
 def receive.Window.clear_held_loop
-  {WORDS : Std.Usize} (a : Array Std.U64 WORDS) (i : Std.Usize) :
-  Result (Array Std.U64 WORDS)
+  (WORDS : Std.Usize) (v : alloc.vec.Vec Std.U64) (i : Std.Usize) :
+  Result (alloc.vec.Vec Std.U64)
   := do
   if i < WORDS
   then
-    let a1 ← Array.update a i 0#u64
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64) v
+        i
     let i1 ← i + 1#usize
-    receive.Window.clear_held_loop a1 i1
-  else ok a
+    let v1 := index_mut_back 0#u64
+    receive.Window.clear_held_loop WORDS v1 i1
+  else ok v
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::clear_held]:
@@ -44,8 +47,8 @@ def receive.Window.clear_held
   := do
   if self.held_count > 0#u64
   then
-    let a ← receive.Window.clear_held_loop self.held 0#usize
-    ok { self with held := a, held_count := 0#u64 }
+    let v ← receive.Window.clear_held_loop WORDS self.held 0#usize
+    ok { self with held := v, held_count := 0#u64 }
   else ok self
 
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::reset]:

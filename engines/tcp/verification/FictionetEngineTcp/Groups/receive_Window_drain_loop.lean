@@ -56,7 +56,9 @@ def receive.Window.drain_loop
     let i2 ← 64#u64 - offset
     let i3 ← fuel - taken
     let n ← control.min64 i2 i3
-    let i4 ← Array.index_usize self.held word
+    let i4 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
+        self.held word
     let bits ← i4 >>> offset
     let i5 ← receive.trailing_ones bits
     let run ← control.min64 i5 n
@@ -65,19 +67,21 @@ def receive.Window.drain_loop
     else
       let i6 ← send.mask offset run
       let i7 ← lift (~~~ i6)
-      let i8 ← lift (i4 &&& i7)
-      let (_, index_mut_back) ← Array.index_mut_usize self.held word
-      let i9 ← self.held_count - run
-      let i10 ← self.ready + run
+      let (i8, index_mut_back) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64)
+          self.held word
+      let i9 ← lift (i8 &&& i7)
+      let i10 ← self.held_count - run
+      let i11 ← self.ready + run
       let taken1 ← taken + run
       if run < n
       then
-        let a := index_mut_back i8
-        ok (taken1, { self with held := a, held_count := i9, ready := i10 })
+        let v := index_mut_back i9
+        ok (taken1, { self with held := v, held_count := i10, ready := i11 })
       else
-        let a := index_mut_back i8
+        let v := index_mut_back i9
         receive.Window.drain_loop
-          { self with held := a, held_count := i9, ready := i10 } fuel taken1
+          { self with held := v, held_count := i10, ready := i11 } fuel taken1
   else ok (taken, self)
 partial_fixpoint
 

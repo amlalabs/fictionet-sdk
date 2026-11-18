@@ -37,17 +37,17 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 @[rust_loop]
 def receive.Window.retain_loop0_loop0
-  {N : Std.Usize} (a : Array Std.U8 N) (data : Slice Std.U8) (slot : Std.U64)
+  (v : alloc.vec.Vec Std.U8) (data : Slice Std.U8) (slot : Std.U64)
   (offset : Std.U64) (n : Std.U64) (new : Std.U64) («from» : Std.Usize)
   (b : Std.U64) :
-  Result (Array Std.U8 N)
+  Result (alloc.vec.Vec Std.U8)
   := do
   if b < n
   then
     let i ← offset + b
     let i1 ← new >>> i
     let i2 ← lift (i1 &&& 1#u64)
-    let a1 ←
+    let v1 ←
       if i2 = 1#u64
       then
         do
@@ -56,11 +56,14 @@ def receive.Window.retain_loop0_loop0
         let i5 ← Slice.index_usize data i4
         let i6 ← slot + b
         let i7 ← lift (UScalar.cast .Usize i6)
-        Array.update a i7 i5
-      else ok a
+        let (_, index_mut_back) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+            Std.U8) v i7
+        ok (index_mut_back i5)
+      else ok v
     let b1 ← b + 1#u64
-    receive.Window.retain_loop0_loop0 a1 data slot offset n new «from» b1
-  else ok a
+    receive.Window.retain_loop0_loop0 v1 data slot offset n new «from» b1
+  else ok v
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::retain]: loop 0:
@@ -84,7 +87,9 @@ def receive.Window.retain_loop0
     let i3 ← high - «at»
     let n ← control.min64 i2 i3
     let i4 ← send.mask offset n
-    let i5 ← Array.index_usize self.held word
+    let i5 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
+        self.held word
     let i6 ← lift (~~~ i5)
     let free ← lift (i4 &&& i6)
     let count ← send.ones free
@@ -102,36 +107,40 @@ def receive.Window.retain_loop0
       let k ← lift (UScalar.cast .Usize n)
       let i8 ← s + k
       let (s1, index_mut_back) ←
-        core.array.Array.index_mut (core.ops.index.IndexMutSlice
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
-          { start := s, «end» := i8 }
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice
+          Std.U8) self.bytes { start := s, «end» := i8 }
       let i9 ← «from» + k
       let s2 ←
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) data
           { start := «from», «end» := i9 }
       let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
-      let i10 ← lift (i5 ||| new)
-      let a ← Array.update self.held word i10
-      let i11 ← self.held_count + count1
+      let (i10, index_mut_back1) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64)
+          self.held word
+      let i11 ← lift (i10 ||| new)
+      let i12 ← self.held_count + count1
       let left1 ← left - count1
       let at1 ← «at» + n
-      let a1 := index_mut_back s3
+      let v := index_mut_back1 i11
+      let v1 := index_mut_back s3
       receive.Window.retain_loop0
-        { self with bytes := a1, held := a, held_count := i11 } data data_at
+        { self with bytes := v1, held := v, held_count := i12 } data data_at
         high at1 left1
     else
-      let a ←
+      let v ←
         receive.Window.retain_loop0_loop0 self.bytes data slot offset n new
           «from» 0#u64
-      let i8 ← Array.index_usize self.held word
+      let (i8, index_mut_back) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64)
+          self.held word
       let i9 ← lift (i8 ||| new)
-      let a1 ← Array.update self.held word i9
       let i10 ← self.held_count + count1
       let left1 ← left - count1
       let at1 ← «at» + n
+      let v1 := index_mut_back i9
       receive.Window.retain_loop0
-        { self with bytes := a, held := a1, held_count := i10 } data data_at
+        { self with bytes := v, held := v1, held_count := i10 } data data_at
         high at1 left1
   else ok self
 partial_fixpoint

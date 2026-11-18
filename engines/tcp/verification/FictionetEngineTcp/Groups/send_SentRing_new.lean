@@ -25,6 +25,6 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 def send.SentRing.new (SENT : Std.Usize) : Result (send.SentRing SENT) := do
   let a := Array.repeat SENT send.Sent.EMPTY
-  ok { entries := a, head := 0#usize, len := 0#usize }
+  ok { entries := a, head := 0#usize, len := 0#usize, text := 0#usize }
 
 end fictionet_engine_tcp

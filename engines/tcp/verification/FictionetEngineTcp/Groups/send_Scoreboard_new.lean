@@ -23,7 +23,7 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.Scoreboard.new (W : Std.Usize) : Result (send.Scoreboard W) := do
-  let a := Array.repeat W 0#u64
-  ok { words := a, count := 0#u64 }
+  let v ← alloc.vec.from_elem core.clone.CloneU64 0#u64 W
+  ok { words := v, count := 0#u64 }
 
 end fictionet_engine_tcp

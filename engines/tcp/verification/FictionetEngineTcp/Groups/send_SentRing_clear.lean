@@ -26,6 +26,6 @@ def send.SentRing.clear
   {SENT : Std.Usize} (self : send.SentRing SENT) :
   Result (send.SentRing SENT)
   := do
-  ok { self with head := 0#usize, len := 0#usize }
+  ok { self with head := 0#usize, len := 0#usize, text := 0#usize }
 
 end fictionet_engine_tcp

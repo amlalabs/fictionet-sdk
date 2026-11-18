@@ -16,7 +16,7 @@ public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 public import FictionetEngineTcp.Groups.send_Sent_length
-public import FictionetEngineTcp.Groups.send_SentRing_set
+public import FictionetEngineTcp.Groups.send_texts
 public import FictionetEngineTcp.Groups.rules_Tcp_decorate_loop
 public import FictionetEngineTcp.Groups.rules_segment_length
 @[expose] public section

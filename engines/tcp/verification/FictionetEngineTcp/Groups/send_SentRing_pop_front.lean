@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_texts
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,11 +31,13 @@ def send.SentRing.pop_front
   then ok (none, self)
   else
     let entry ← Array.index_usize self.entries self.head
-    let i ← self.head + 1#usize
-    let i1 ← if i < SENT
-               then ok i
+    let i ← send.texts entry
+    let i1 ← self.text - i
+    let i2 ← self.head + 1#usize
+    let i3 ← if i2 < SENT
+               then ok i2
                else ok 0#usize
-    let i2 ← self.len - 1#usize
-    ok (some entry, { self with head := i1, len := i2 })
+    let i4 ← self.len - 1#usize
+    ok (some entry, { self with head := i3, len := i4, text := i1 })
 
 end fictionet_engine_tcp

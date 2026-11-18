@@ -48,24 +48,20 @@ def receive.Window.readable
   then
     let i3 ← head + n
     let s ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
-        { start := head, «end» := i3 }
+      alloc.vec.Vec.index (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+        self.bytes { start := head, «end» := i3 }
     let s1 ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
-        { start := 0#usize, «end» := 0#usize }
+      alloc.vec.Vec.index (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+        self.bytes { start := 0#usize, «end» := 0#usize }
     ok (s, s1)
   else
     let s ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
-        { start := head, «end» := N }
+      alloc.vec.Vec.index (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+        self.bytes { start := head, «end» := N }
     let i3 ← n - room
     let s1 ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
-        { start := 0#usize, «end» := i3 }
+      alloc.vec.Vec.index (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+        self.bytes { start := 0#usize, «end» := i3 }
     ok (s, s1)
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::deliver]:

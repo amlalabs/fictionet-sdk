@@ -9,6 +9,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.rules_Tcp_report_count_loop
 public import FictionetEngineTcp.Groups.send_Sent_length
+public import FictionetEngineTcp.Groups.send_texts
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_Tcp_emit
@@ -45,9 +46,11 @@ def send.SentRing.push_front
       if self.head = 0#usize
       then SENT - 1#usize
       else self.head - 1#usize
+    let i1 ← send.texts entry
+    let i2 ← self.text + i1
     let a ← Array.update self.entries i entry
-    let i1 ← self.len + 1#usize
-    ok (true, { entries := a, head := i, len := i1 })
+    let i3 ← self.len + 1#usize
+    ok (true, { entries := a, head := i, len := i3, text := i2 })
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::retransmit_head]:
     Source: 'engines/tcp/src/rules.rs' -/

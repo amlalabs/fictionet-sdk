@@ -46,18 +46,19 @@ def send.Sent.end (self : send.Sent) : Result Std.U64 := do
 @[rust_loop]
 def send.SentRing.find_end_loop
   {SENT : Std.Usize} (a : Array send.Sent SENT) (i : Std.Usize) (j : Std.Usize)
-  («end» : Std.U64) (j1 : Std.Usize) :
+  (i1 : Std.Usize) («end» : Std.U64) (j1 : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if j1 > 0#usize
   then
     let j2 ← j1 - 1#usize
-    let i1 ← send.SentRing.slot { entries := a, head := i, len := j } j2
-    let entry ← Array.index_usize a i1
-    let i2 ← send.Sent.end entry
-    if i2 = «end»
+    let i2 ←
+      send.SentRing.slot { entries := a, head := i, len := j, text := i1 } j2
+    let entry ← Array.index_usize a i2
+    let i3 ← send.Sent.end entry
+    if i3 = «end»
     then ok (some j2)
-    else send.SentRing.find_end_loop a i j «end» j2
+    else send.SentRing.find_end_loop a i j i1 «end» j2
   else ok none
 partial_fixpoint
 
@@ -69,6 +70,7 @@ def send.SentRing.find_end
   {SENT : Std.Usize} (self : send.SentRing SENT) («end» : Std.U64) :
   Result (Option Std.Usize)
   := do
-  send.SentRing.find_end_loop self.entries self.head self.len «end» self.len
+  send.SentRing.find_end_loop self.entries self.head self.len self.text «end»
+    self.len
 
 end fictionet_engine_tcp

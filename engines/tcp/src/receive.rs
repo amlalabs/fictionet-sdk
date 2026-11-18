@@ -6,12 +6,15 @@
 //! ready` on. Each position is held once: the first copy stays, as the
 //! spec's shared `retain` keeps it.
 
+use alloc::vec;
+use alloc::vec::Vec;
+
 use crate::control::min64;
 use crate::send::{mask, ones};
 
 pub struct Window<const N: usize, const WORDS: usize> {
-    bytes: [u8; N],
-    held: [u64; WORDS],
+    bytes: Vec<u8>,
+    held: Vec<u64>,
     held_count: u64,
     start: u64,
     ready: u64,
@@ -20,8 +23,8 @@ pub struct Window<const N: usize, const WORDS: usize> {
 impl<const N: usize, const WORDS: usize> Window<N, WORDS> {
     pub fn new() -> Self {
         Self {
-            bytes: [0; N],
-            held: [0; WORDS],
+            bytes: vec![0; N],
+            held: vec![0; WORDS],
             held_count: 0,
             start: 0,
             ready: 0,
@@ -272,35 +275,10 @@ pub fn trailing_ones(x: u64) -> u64 {
     trailing_zeros(!x)
 }
 
-/// How many low bits of `x` are clear before the first set one.
+/// How many low bits of `x` are clear before the first set one (64 for
+/// zero). `!x & (x - 1)` sets exactly the bits below the lowest set bit,
+/// so the count is 64 minus that word's leading zeros, with no branch.
 pub fn trailing_zeros(x: u64) -> u64 {
-    if x == 0 {
-        return 64;
-    }
-    let mut n = 0u64;
-    let mut y = x;
-    if y & 0xffff_ffff == 0 {
-        n += 32;
-        y >>= 32;
-    }
-    if y & 0xffff == 0 {
-        n += 16;
-        y >>= 16;
-    }
-    if y & 0xff == 0 {
-        n += 8;
-        y >>= 8;
-    }
-    if y & 0xf == 0 {
-        n += 4;
-        y >>= 4;
-    }
-    if y & 0x3 == 0 {
-        n += 2;
-        y >>= 2;
-    }
-    if y & 0x1 == 0 {
-        n += 1;
-    }
-    n
+    let below = !x & x.wrapping_sub(1);
+    64 - below.leading_zeros() as u64
 }

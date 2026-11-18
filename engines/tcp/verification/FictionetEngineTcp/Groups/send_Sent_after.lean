@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.send_Sent_length
+public import FictionetEngineTcp.Groups.send_texts
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,25 +52,30 @@ def send.Sent.after (self : send.Sent) (ack : Std.U64) : Result send.Sent := do
 @[rust_loop]
 def send.SentRing.acknowledge_loop
   {SENT : Std.Usize} (self : send.SentRing SENT) (ack : Std.U64) :
-  Result ((Array send.Sent SENT) × Std.Usize × Std.Usize)
+  Result ((Array send.Sent SENT) × Std.Usize × Std.Usize × Std.Usize)
   := do
   if self.len > 0#usize
   then
     let first ← Array.index_usize self.entries self.head
-    let i ← send.Sent.end first
-    if ack < i
+    let i ← send.texts first
+    let i1 ← self.text - i
+    let i2 ← send.Sent.end first
+    if ack < i2
     then
-      let s ← send.Sent.after first ack
-      let a ← Array.update self.entries self.head s
-      ok (a, self.head, self.len)
+      let rest ← send.Sent.after first ack
+      let i3 ← send.texts rest
+      let i4 ← i1 + i3
+      let a ← Array.update self.entries self.head rest
+      ok (a, self.head, self.len, i4)
     else
-      let i1 ← self.head + 1#usize
-      let i2 ← if i1 < SENT
-                 then ok i1
+      let i3 ← self.head + 1#usize
+      let i4 ← if i3 < SENT
+                 then ok i3
                  else ok 0#usize
-      let i3 ← self.len - 1#usize
-      send.SentRing.acknowledge_loop { self with head := i2, len := i3 } ack
-  else ok (self.entries, self.head, self.len)
+      let i5 ← self.len - 1#usize
+      send.SentRing.acknowledge_loop
+        { self with head := i4, len := i5, text := i1 } ack
+  else ok (self.entries, self.head, self.len, self.text)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::acknowledge]:
@@ -79,7 +85,7 @@ def send.SentRing.acknowledge
   {SENT : Std.Usize} (self : send.SentRing SENT) (ack : Std.U64) :
   Result (send.SentRing SENT)
   := do
-  let (a, i, i1) ← send.SentRing.acknowledge_loop self ack
-  ok { entries := a, head := i, len := i1 }
+  let (a, i, i1, i2) ← send.SentRing.acknowledge_loop self ack
+  ok { entries := a, head := i, len := i1, text := i2 }
 
 end fictionet_engine_tcp

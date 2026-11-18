@@ -44,24 +44,22 @@ def receive.Window.append
                 else ok room
   let i3 ← slot + first
   let (s, index_mut_back) ←
-    core.array.Array.index_mut (core.ops.index.IndexMutSlice
-      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
-      { start := slot, «end» := i3 }
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+      self.bytes { start := slot, «end» := i3 }
   let i4 ← «from» + first
   let s1 ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) data { start := «from», «end» := i4 }
   let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-  let a ←
+  let v ←
     if first < total
     then
       do
       let rest ← total - first
-      let a1 := index_mut_back s2
+      let v1 := index_mut_back s2
       let (s3, index_mut_back1) ←
-        core.array.Array.index_mut (core.ops.index.IndexMutSlice
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) a1
-          { start := 0#usize, «end» := rest }
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice
+          Std.U8) v1 { start := 0#usize, «end» := rest }
       let i5 ← «from» + total
       let s4 ←
         core.slice.index.Slice.index
@@ -71,7 +69,7 @@ def receive.Window.append
       ok (index_mut_back1 s5)
     else ok (index_mut_back s2)
   let i5 ← self.ready + count
-  ok { self with bytes := a, ready := i5 }
+  ok { self with bytes := v, ready := i5 }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::append_text]:
     Source: 'engines/tcp/src/rules.rs' -/

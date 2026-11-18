@@ -11,7 +11,7 @@ public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_SentRing_front
-public import FictionetEngineTcp.Groups.send_SentRing_set
+public import FictionetEngineTcp.Groups.send_texts
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.send_SentRing_push_front
 @[expose] public section

@@ -818,6 +818,7 @@ fn a_full_retransmission_queue_recovers_from_loss() {
         let now = run.now;
         run.a.write_some(now, 700);
         assert!(run.a.tcp.sent.len() <= 4);
+        check_ring(&run.a.tcp.sent);
         if run.b.read.len() == 5_000 {
             break;
         }
@@ -825,4 +826,55 @@ fn a_full_retransmission_queue_recovers_from_loss() {
     }
     assert_eq!(run.b.read, run.a.written);
     assert_eq!(run.b.read.len(), 5_000);
+}
+
+/// The retransmission queue's text count is the number of entries with
+/// text, and each entry's start finds that entry.
+fn check_ring<const N: usize>(ring: &send::SentRing<N>) {
+    let scanned = (0..ring.len()).any(|j| ring.get(j).len > 0);
+    assert_eq!(ring.any_text(), scanned);
+    for j in 0..ring.len() {
+        let start = control::wire(ring.get(j).start);
+        assert_eq!(ring.find_start(start), Some(j));
+    }
+}
+
+/// The branch-free count agrees with the processor's on every single bit,
+/// every run of low ones, and a spread of other words.
+#[test]
+fn trailing_zeros_counts_low_clear_bits() {
+    let mut words = vec![0u64, u64::MAX];
+    for k in 0..64 {
+        words.push(1u64 << k);
+        words.push(u64::MAX << k);
+        words.push((1u64 << k) - 1);
+    }
+    let mut rng = Rng(77);
+    for _ in 0..10_000 {
+        let x = rng.next();
+        words.push(x);
+        words.push(x << (x % 64));
+    }
+    for x in words {
+        assert_eq!(receive::trailing_zeros(x), x.trailing_zeros() as u64);
+        assert_eq!(receive::trailing_ones(x), x.trailing_ones() as u64);
+    }
+}
+
+/// The receive window and the SACK scoreboard live on the heap, so the
+/// engine's own size does not grow with them; the items that move through
+/// the queues stay small.
+#[test]
+fn engine_and_items_are_small() {
+    use core::mem::size_of;
+    type Small = Tcp<Buf, World, 8, 160, 1, 64, 1, 64, 64, 64>;
+    let engine = size_of::<Engine>();
+    let segment = size_of::<Segment<Buf>>();
+    let output = size_of::<IpOutput<Buf>>();
+    let fx = size_of::<rules::Fx<Buf>>();
+    std::println!("Tcp {engine}, Segment {segment}, IpOutput {output}, Fx {fx}");
+    assert_eq!(engine, size_of::<Small>());
+    assert!(segment <= 256);
+    assert!(output <= segment + 64);
+    assert!(fx <= segment + 64);
 }
