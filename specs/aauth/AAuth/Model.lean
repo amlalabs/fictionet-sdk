@@ -398,14 +398,8 @@ theorem list_fits_exact (n : Nat) (xs : List α) :
     | zero => simp [listFits]
     | succ n => simp [listFits, ih, Nat.succ_le_succ_iff]
 
-def validateHttp (p : Profile) (api : Interface f) (now : Time) (r : Request f)
-    (key : Key) (extra : List Component) (bodyCoverage : BodyCoverage) : Except Error Unit := do
-  let some s := r.signature | throw .invalidSignature
-  if !listFits p.limits.components s.covered then throw .invalidInput
-  if !listFits p.limits.components extra then throw .invalidInput
-  let required := requiredComponents ++ extra ++
-    (if bodyCoverage = .mandatory then [.contentDigest, .contentType] else [])
-  if ¬ covers s.covered required then throw .invalidInput
+def validateHttpProof (p : Profile) (api : Interface f) (now : Time) (r : Request f)
+    (key : Key) (s : SignatureInput f) : Except Error Unit := do
   if s.created.toNat + p.limits.window < now.toNat then throw .invalidSignature
   if now.toNat + p.limits.window < s.created.toNat then throw .clockSkew
   if let some expiry := s.expires then
@@ -416,9 +410,26 @@ def validateHttp (p : Profile) (api : Interface f) (now : Time) (r : Request f)
     throw .unsupportedAlgorithm
   if !(api.keyOK key).decide then throw .invalidKey
   if !(api.httpOK key r).decide then throw .invalidSignature
-  if bodyCoverage == .mandatory || s.covered.contains .contentDigest then
-    if !(api.bodyOK r).decide then throw .invalidSignature
   return ()
+
+def validateHttpBody (api : Interface f) (r : Request f) : Except Error Unit :=
+  if (api.bodyOK r).decide then .ok () else .error .invalidSignature
+
+def httpRequiredComponents (extra : List Component) (bodyCoverage : BodyCoverage) :
+    List Component :=
+  requiredComponents ++ extra ++
+    (if bodyCoverage = .mandatory then [.contentDigest, .contentType] else [])
+
+def validateHttp (p : Profile) (api : Interface f) (now : Time) (r : Request f)
+    (key : Key) (extra : List Component) (bodyCoverage : BodyCoverage) : Except Error Unit := do
+  let some s := r.signature | throw .invalidSignature
+  if !listFits p.limits.components s.covered then throw .invalidInput
+  if !listFits p.limits.components extra then throw .invalidInput
+  if ¬ covers s.covered (httpRequiredComponents extra bodyCoverage) then throw .invalidInput
+  validateHttpProof p api now r key s
+  if bodyCoverage == .mandatory || s.covered.contains .contentDigest then
+    validateHttpBody api r
+  else return ()
 
 def jwtKey (req : Request f) : Except Error (Jwt f) := do
   let some s := req.signature | throw .invalidSignature

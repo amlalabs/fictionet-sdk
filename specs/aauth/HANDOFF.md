@@ -42,6 +42,8 @@ The modeled execution path leaves response-release approval (R3 §10.4), authori
 | `fit_visits_bound`, `all_work_refines`, `contains_work_refines` | Bounded list admission visits at most the cap plus one nodes. Metered membership and nested `all` scans agree with the list predicates and bound the visited nodes. |
 | `coverage_work_bound`, `narrowing_work_bound` | The metered HTTP covered-component and R3 operation-set checks agree with the actual predicates. Given admitted lists, they inspect at most `(components + 6) * (components + 1)` and `operations * (operations + 1)` nodes respectively. |
 | `filter_work_refines`, `tick_visits_bounded` | A metered expiry filter produces the same rows as the transition's filter and visits one node per stored row. A scheduled tick visits at most `4 * entries` rows across all its expiry filters. |
+| `http_validation_work` | The metered HTTP validator gives the same success or error and counts capped-list admission, covered-component checks, and the optional digest-component lookup. The total is at most `2 * (components + 1) + (components + 6) * (components + 1) + components` inspected list nodes, including on malformed or oversized requests. |
+| `decision_work_bound`, `scheduled_decision_work_bound` | The metered PS consent step makes the same state transition, including first-decision-wins. Its expiry, lookup and update scans visit at most `4 * entries` rows. Including the scheduler's expiry scans gives at most `8 * entries`. |
 
 ## Finite witnesses
 
@@ -60,5 +62,5 @@ The synthetic test adapter binds snapshot fields using ordinary equality. Its pr
 ## Remaining verification boundaries
 
 1. The finite-trace origin theorems require two wire links. `GrantOrigin` matches the presented per-call JWT to an earlier PS poll reply carrying the same parsed claims and envelope. `ProposalFetchOrigin` matches the PS's document load to a signed fetch of the stored invocation's proposal. The machine preserves the exact document once loaded. Establishing those links from actual JOSE and HTTP adapters remains outside this package.
-2. The work proofs meter the list primitives and all scheduled tick scans. `charged_step_bound` bounds the scheduler's budget annotation. A theorem summing the scans taken by each request transition is open, as are byte and callback costs. The memory proof likewise counts table rows and abstract retained handles.
+2. The work proofs meter list admission, HTTP validation, PS consent and scheduled tick scans. `charged_step_bound` bounds the scheduler's budget annotation. A theorem summing all scans of a routed resource or PS request is open. List construction, parsing, byte hashing and other adapter calls also have separate costs. The memory proof counts table rows and abstract retained handles.
 3. Parsed-value adapters must establish valid envelope and request bindings, authenticated consent, correctly matched signed fetch responses, and fresh unguessable pending URLs. The abstract stamp does not enforce historic pending URL non-reuse or issuer-wide `jti` allocation.
