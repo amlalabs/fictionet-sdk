@@ -120,6 +120,43 @@ theorem request_rejected_bounded {c : Http3Engine.Config} (n : Http3Engine.Negot
   · rw [hu, up]; omega
   · rw [ho]; simp [Http3Engine.outstandingStorage]
 
+/-- The server run up to the client's request stream `0`: `new`, the control
+stream, and the request stream. Every event is taken by `handle`, the engine
+is related to `serverOpened`, and the run is the spec's `Run`. -/
+theorem server_open_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} (hc : ConfigRel cfg c)
+    (n : Http3Engine.Negotiated) (setup : fictionet_engine_http3.Setup)
+    (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
+    (remembered : n.remembered.getD {} = settings setup.remembered)
+    (server : c.role = .server)
+    (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
+    ∃ s1, Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
+        .Drain 2#u64 0#u64, .PeerOpen 0#u64] s1 ∧ Rel c s1 (serverOpened c n) ∧
+      Http3Engine.Run c (Http3Engine.initial c n)
+        [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 3, .drain 2 0, .peerOpen 0] (serverOpened c n) := by
+  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted remembered
+  rw [started] at ho
+  simp only [ok.injEq] at ho
+  subst ho
+  obtain ⟨_, _, _, scalar⟩ := hs
+  obtain ⟨_, s4, _, _, _, t4, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 3#u64
+    (by simp [server]) (by simp [Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max])
+  have q4 := quiet_sent c n 3
+  have qo : Quiet (serverOpened c n) := quiet_put q4 0 requestRow
+  have credit0 : Http3Engine.PeerOpenCredit c (controlSent c n 3) 0 := by
+    simp [Http3Engine.PeerOpenCredit, Http3Engine.peerRowCount, Http3Engine.localStreamId, controlSent,
+      controlOpened, server]
+    exact Nat.lt_of_lt_of_le (by decide) (scalar.2.2.1 server).1
+  have sto : Http3Engine.Step c (controlSent c n 3) (.peerOpen 0) (serverOpened c n) := by
+    rw [← server_request_eq n server]
+    exact peer_step q4 (by rw [server_request_eq n server]; exact qo.closed) (Or.inl server)
+      (by simp [Http3Engine.ProviderPeerStream, Http3Engine.ProviderStreamId, Http3Engine.VarInt,
+        Http3Spec.varintMax, Wire.Varint.max, server])
+      (by simp [controlSent, controlOpened]) credit0
+  have uno : ∀ a', Http3Engine.Step c (controlSent c n 3) (.peerOpen 0) a' → a' = serverOpened c n := by
+    rw [← server_request_eq n server]; exact peer_unique q4 (by rw [server_request_eq n server]; exact qo)
+  obtain ⟨so, hso, relo⟩ := take rel4 (ev := .PeerOpen 0#u64) rfl sto uno (fun _ => quiet_bounded qo _)
+  exact ⟨so, takes_append t4 (.cons _ _ _ _ _ hso (.nil _)), relo, run_append run4 (.cons _ _ _ _ _ sto (.nil _))⟩
+
 /-- The server stops reading request `0`, then rejects it. Every event is
 taken by `handle`; each engine state is related to the named spec state; and
 the whole run is the spec's `Run` from `initial`. -/
@@ -138,29 +175,8 @@ theorem cancel_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
       Http3Engine.Run c (Http3Engine.initial c n)
         [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 3, .drain 2 0, .peerOpen 0, .stopReading 0,
           .cancelRequest 0 .requestRejected] (requestRejected c n (decide (Http3Engine.DecoderRequired c))) := by
-  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted remembered
-  rw [started] at ho
-  simp only [ok.injEq] at ho
-  subst ho
-  obtain ⟨_, _, _, scalar⟩ := hs
-  obtain ⟨_, s4, _, _, _, t4, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 3#u64
-    (by simp [server]) (by simp [Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max])
-  have q4 := quiet_sent c n 3
-  have qo : Quiet (serverOpened c n) := quiet_put q4 0 requestRow
-  -- the request stream
-  have credit0 : Http3Engine.PeerOpenCredit c (controlSent c n 3) 0 := by
-    simp [Http3Engine.PeerOpenCredit, Http3Engine.peerRowCount, Http3Engine.localStreamId, controlSent,
-      controlOpened, server]
-    exact Nat.lt_of_lt_of_le (by decide) (scalar.2.2.1 server).1
-  have sto : Http3Engine.Step c (controlSent c n 3) (.peerOpen 0) (serverOpened c n) := by
-    rw [← server_request_eq n server]
-    exact peer_step q4 (by rw [server_request_eq n server]; exact qo.closed) (Or.inl server)
-      (by simp [Http3Engine.ProviderPeerStream, Http3Engine.ProviderStreamId, Http3Engine.VarInt,
-        Http3Spec.varintMax, Wire.Varint.max, server])
-      (by simp [controlSent, controlOpened]) credit0
-  have uno : ∀ a', Http3Engine.Step c (controlSent c n 3) (.peerOpen 0) a' → a' = serverOpened c n := by
-    rw [← server_request_eq n server]; exact peer_unique q4 (by rw [server_request_eq n server]; exact qo)
-  obtain ⟨so, hso, relo⟩ := take rel4 (ev := .PeerOpen 0#u64) rfl sto uno (fun _ => quiet_bounded qo _)
+  obtain ⟨so, t5, relo, run5⟩ := server_open_run hc n setup attempted accepted remembered server s started
+  have qo : Quiet (serverOpened c n) := quiet_put (quiet_sent c n 3) 0 requestRow
   -- the server stops reading it
   have hs0 : (serverOpened c n).streams (0#u64).val = some (row engineRequestRow) := by
     rw [engine_request_row]; simp [serverOpened, Http3Engine.putStream]
@@ -190,8 +206,8 @@ theorem cancel_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
   obtain ⟨s3, h3, rel3⟩ := handle_taken (ev := .CancelRequest 0#u64 .RequestRejected)
     (e := .cancelRequest (0#u64).val (error .RequestRejected)) rel2 closed2 rfl trivial ready2 hp2 chg2 cm2
     (request_rejected_bounded n _ rel2.floor)
-  refine ⟨so, s2, s3, takes_append t4 (.cons _ _ _ _ _ hso (.nil _)), relo, h2, rel2, h3, rel3, ?_⟩
-  exact run_append run4 (.cons _ _ _ _ _ sto (.cons _ _ _ _ _ st1 (.cons _ _ _ _ _ st2 (.nil _))))
+  refine ⟨so, s2, s3, t5, relo, h2, rel2, h3, rel3, ?_⟩
+  exact run_append run5 (.cons _ _ _ _ _ st1 (.cons _ _ _ _ _ st2 (.nil _)))
 
 /-! ## Concrete engines -/
 

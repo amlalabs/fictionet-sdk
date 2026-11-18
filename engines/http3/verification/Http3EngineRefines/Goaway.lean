@@ -468,11 +468,12 @@ theorem goaway_charges (a : Http3Engine.Connection) (ctl bound : Nat) (hl : a.lo
 
 theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U64)
     (ready : Http3Engine.InputReady c a (.sendGoaway bound.val)) :
-    ∃ o, Http3.prepare_live s (.SendGoaway bound) = ok o ∧ Prepared c s a (.sendGoaway bound.val) o := by
+    ∃ o, Http3.prepare_live s (.SendGoaway bound) = ok o ∧ Prepared c s a (.sendGoaway bound.val) o ∧
+      ∀ p, o = some p → PreparedTo c s a (.sendGoaway bound.val) p (Http3Engine.sendGoaway c a bound.val) := by
   simp only [Http3.prepare_live, Http3.prepare_send_goaway]
   cases hctl : s.local_control with
   | none =>
-    refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp)⟩
+    refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp), fun _ e => by cases e⟩
     cases hc with
     | goaway _ valid => exact valid.1 (by rw [h.localControl, hctl]; rfl)
   | some ctl =>
@@ -493,7 +494,8 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
           else do
             let c ← Http3.plus_mandatory s 2#u64
             ok (some (fictionet_engine_http3.Transition.Goaway ctl bound, c))) = ok o ∧
-        Prepared c s a (.sendGoaway bound.val) o := by
+        Prepared c s a (.sendGoaway bound.val) o ∧
+        ∀ p, o = some p → PreparedTo c s a (.sendGoaway bound.val) p (Http3Engine.sendGoaway c a bound.val) := by
     intro grows hg
     by_cases valid : Http3Engine.CanGoaway c a bound.val
     · obtain ⟨hv, hm, ho⟩ := iff.mp valid
@@ -547,16 +549,21 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
         obtain ⟨f1, f2, f3, f4, f5⟩ := fold_charges server bound.val rs _ hnd rowsN
         rw [← h.config.decoder] at f2 f3
         rw [← e] at f1 f2 f3 f4 f5
-        refine ⟨some (.Goaway ctl bound, { s.charge with mandatory := i1, upper := i2 }),
-          by
-            simp only [hcost, bind_ok, hi]
-            show (do
-              let i1 ← i + m'
-              let i2 ← s.charge.upper + u'
-              ok (some (fictionet_engine_http3.Transition.Goaway ctl bound,
-                { s.charge with mandatory := i1, upper := i2 }))) = _
-            simp only [hi1, hi2, bind_ok, bind_tc_ok], some_of h closed ready cstep
-          (Or.inl (by rw [f5, g6]; exact closed)) ⟨?_, ?_, ?_, ?_⟩ fun b => ?_⟩
+        suffices pt : PreparedTo c s a (.sendGoaway bound.val)
+            (.Goaway ctl bound, { s.charge with mandatory := i1, upper := i2 })
+            (a.streamIds.foldl (goawayStep c bound.val) next) from
+          ⟨some (.Goaway ctl bound, { s.charge with mandatory := i1, upper := i2 }),
+            by
+              simp only [hcost, bind_ok, hi]
+              show (do
+                let i1 ← i + m'
+                let i2 ← s.charge.upper + u'
+                ok (some (fictionet_engine_http3.Transition.Goaway ctl bound,
+                  { s.charge with mandatory := i1, upper := i2 }))) = _
+              simp only [hi1, hi2, bind_ok, bind_tc_ok],
+            pt.prepared, fun q hq => by cases hq; rw [sendGoaway_server server]; exact pt⟩
+        refine some_to h closed ready cstep
+          (Or.inl (by rw [f5, g6]; exact closed)) ⟨?_, ?_, ?_, ?_⟩ fun b => ?_
         · rw [f1, g1]; exact h.application
         · simp only
           rw [f2, g2, hi1v, hiv, hm', h.mandatory]; simp
@@ -583,15 +590,19 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
         simp only [hsv, Bool.false_eq_true, ↓reduceIte]
         obtain ⟨ch, hch, hA, hM, hU⟩ := plus_mandatory_spec h 2#u64 (by simp)
         rw [sendGoaway_client client a bound.val h.unfilled.pushIds] at cstep
-        refine ⟨_, by rw [hch, bind_ok], some_of h closed ready cstep
-          (Or.inl (by rw [g6]; exact closed)) ⟨?_, ?_, ?_, quiet_of h.toCore g5 g4⟩ fun b => ?_⟩
+        suffices pt : PreparedTo c s a (.sendGoaway bound.val) (.Goaway ctl bound, ch)
+            (Http3Engine.emitControl { a with sentGoaway := some bound.val } (.goaway bound.val)) from
+          ⟨some (.Goaway ctl bound, ch), by rw [hch, bind_ok], pt.prepared, fun q hq => by
+            cases hq; rw [sendGoaway_client client a bound.val h.unfilled.pushIds]; exact pt⟩
+        refine some_to h closed ready cstep
+          (Or.inl (by rw [g6]; exact closed)) ⟨?_, ?_, ?_, quiet_of h.toCore g5 g4⟩ fun b => ?_
         · rw [g1, hA]; exact h.application
         · rw [g2, hM, h.mandatory]; simp
         · rw [g3, hU]; exact h.upperCharge
         · obtain ⟨s1, hs1, hc1, h1⟩ := goaway_command h.toCore ctl bound hctl b
           refine ⟨s1, ?_, hc1, h1⟩
           simp only [Http3.commit, hs1, bind_ok, is_server_spec h1, hsv, Bool.false_eq_true, ↓reduceIte]
-    · refine ⟨none, ?_, none_of (fun a' hc => ?_) (by simp) (by simp)⟩
+    · refine ⟨none, ?_, none_of (fun a' hc => ?_) (by simp) (by simp), fun _ e => by cases e⟩
       · have hbad : ((decide (bound > fictionet_engine_http3.VARINT_MAX) ||
             (decide (c.role = .server) && decide ¬(bound.val % 4 == 0) = true)) || grows) = true := by
           by_contra hn
@@ -817,14 +828,15 @@ theorem live_peer_open (h : Rel c s a) (closed : a.closed = false) (w : U64)
 
 theorem live_graceful (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a .gracefulClose) :
-    ∃ o, Http3.prepare_live s .GracefulClose = ok o ∧ Prepared c s a .gracefulClose o := by
+    ∃ o, Http3.prepare_live s .GracefulClose = ok o ∧ Prepared c s a .gracefulClose o ∧
+      ∀ p, o = some p → PreparedTo c s a .gracefulClose p (Http3Engine.connectionError a .noError) := by
   simp only [Http3.prepare_live, Http3.prepare_graceful, holds_some_spec, bind_ok]
   have hsent : (s.sent_goaway.isSome = true) ↔ a.sentGoaway ≠ none := by
     rw [h.sentGoaway]; cases s.sent_goaway <;> simp
   by_cases hg : s.sent_goaway.isSome = true
   swap
   · simp only [hg, Bool.not_false, ↓reduceIte]
-    refine ⟨none, by simp [hg], none_of (fun a' hc => ?_) (by simp) (by simp)⟩
+    refine ⟨none, by simp [hg], none_of (fun a' hc => ?_) (by simp) (by simp), fun _ e => by cases e⟩
     cases hc with
     | gracefulClose sent _ => exact hg (hsent.mpr sent)
   simp only [hg, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
@@ -833,15 +845,15 @@ theorem live_graceful (h : Rel c s a) (closed : a.closed = false)
   cases b
   swap
   · simp only [↓reduceIte]
-    refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp)⟩
+    refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp), fun _ e => by cases e⟩
     cases hc with
     | gracefulClose _ drained => exact (drained_iff h.toCore).mp drained (hbi.mp rfl)
   simp only [Bool.false_eq_true, ↓reduceIte]
   have drained : Http3Engine.Drained a :=
     (drained_iff h.toCore).mpr fun hx => by have := hbi.mpr hx; cases this
-  obtain ⟨p, hp, hpre⟩ := error_prepared h closed ready .NoError
+  obtain ⟨p, hp, hpre⟩ := error_to h closed ready .NoError
     (.gracefulClose a (hsent.mp hg) drained)
-  exact ⟨some p, by simp only [hp, bind_ok], hpre⟩
+  exact ⟨some p, by simp only [hp, bind_ok], hpre.prepared, fun q hq => by cases hq; exact hpre⟩
 
 #print axioms live_send_goaway
 #print axioms live_peer_open
