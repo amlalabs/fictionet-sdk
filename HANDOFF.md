@@ -194,7 +194,10 @@ axioms only:
   (= `vendorKnown c (msg m)`, the 43 test of `configured`); `has_add`
   (`Codes::add`); `covered_codes_spec` (exactly the codes of fallback
   rows with `coveredBy`: carried as a configuration parameter, 43 only
-  when the vendor is known).
+  when the vendor is known); `value_addr`; `parametersOfWire_find_mask`
+  (the code-1 row of `parametersOfWire` is `addrOpt 1`); `mask_spec`
+  (`mask` = the message's code-1 parameter when it has one, its address
+  or none, else `fallbackMask c.fallback`).
 
 Rust changes: round 5 `fallback_sound` machine limit, `renewable`,
 partial move in `Client::new`; round 6 `drain_step` (Drain past `LIMIT`
@@ -210,20 +213,14 @@ clippy -D warnings, tests (13 pass), `xtask aeneas` and `--check`
 (engine-dhcp unchanged), and the gate (`engines/dhcp/verification` and
 `udp-verification` build; record
 `engine-dhcp-target/verify-runs/1795030934448944588.json` names this
-worktree and its private Aeneas library). The later commits add Lean
-only; see the round report for the gate at the final tip.
+worktree and its private Aeneas library). The gate passes again at
+9dac1da7a0 with `DhcpClientConfigure` in the build (record
+`1795031247524311886.json`); the last commit adds `mask_spec` (Lean
+only, `lake build --wfail` passes).
 
 ## Remaining, in the brief's order
 
 1. Step 2, Receive, what is left:
-   - `mask_spec`: `mask` = the first code-1 parameter of `ps ++ defaults`
-     when it is an address. Needs a lemma that
-     `(parametersOfWire w).find? (·.code == 1)` is
-     `(w.addrOpt 1).map (⟨1, .addr ·⟩)` (`List.head?_filter`; the codes
-     of `parametersOfWire` are distinct, one per `range 256` entry), then
-     `word_spec`, `addrOpt_wordOf`. With no message mask, `find?` on
-     `ps ++ defaults` is `find?` on the fallback (no default row with
-     code 1 is dropped when `ps` has none): `fallbackMask`.
    - `configure_spec`: `configuration msg fb k` = `configured c {msg m
      with yiaddr := w32 address}` for the returned `k`. Pieces:
      `vendor_recognized_spec` (k.vendor = `vendorKnown`, which is the 43
@@ -233,7 +230,10 @@ only; see the round report for the gate at the final tip.
      `parametersOfWire` having only configuration codes; distinct rows
      with the same code agree since the test depends on the code only),
      `client_parameter_spec` for 28, `fallback_broadcast` from `Fixed`,
-     `mask_spec`, the `x ||| ~~~m` lemma in `DhcpClientGiveUp` for
+     `mask_spec` (done; for `broadcastDefault`, `find?` of code 1 on
+     `ps ++ defaults` is the message's row when `ps` has one, else the
+     fallback's, since no fallback row with code 1 is dropped when `ps`
+     has none), the `x ||| ~~~m` lemma in `DhcpClientGiveUp` for
      `broadcastAddress`, and `Received` clone through `Faithful`
      (`configuration_clone` shows the pattern). The view's list is
      `kept ++ uncovered fallback ++ broadcast`; `configured` is

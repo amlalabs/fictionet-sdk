@@ -319,6 +319,85 @@ theorem vendor_recognized_spec {c : DhcpEngineSpec.ClientConfig} (hb : AsBytes i
     rw [hsl'] at this
     simp [alloc.vec.Vec.index, hsl, this]
 
+/-! ## The subnet mask -/
+
+/-- An address option's value is its address. -/
+theorem value_addr (w : Dhcp.Message) (c : UInt8) (hk : Dhcp.kindOf c = some .addr) :
+    w.value c = (w.addrOpt c).map Dhcp.Value.addr := by
+  unfold Dhcp.Message.addrOpt Dhcp.Message.value
+  cases ho : w.opts c with
+  | none => simp
+  | some v =>
+    simp only [hk, Dhcp.Kind.decode, Dhcp.Kind.lengthOk]
+    by_cases h4 : v.length = 4 <;> simp [h4]
+
+/-- The subnet mask parameter of a message: the one row with code 1. -/
+theorem parametersOfWire_find_mask (w : Dhcp.Message) :
+    (DhcpEngineSpec.Interface.parametersOfWire w).find? (fun p => p.code == 1) =
+      (w.addrOpt 1).map (fun x => ⟨1, .addr x⟩) := by
+  unfold DhcpEngineSpec.Interface.parametersOfWire
+  rw [List.range_eq_range', List.range'_succ, List.range'_succ]
+  have h0 : DhcpEngineSpec.configurationCode (UInt8.ofNat 0) = false := by decide
+  have h1 : DhcpEngineSpec.configurationCode (UInt8.ofNat 1) = true := by decide
+  have hrest : ∀ x ∈ (List.range' 2 254).filterMap (fun n =>
+      let c := UInt8.ofNat n
+      if DhcpEngineSpec.configurationCode c = true then
+        ((w.value c).bind DhcpEngineSpec.Interface.valueOfWire).map (DhcpEngineSpec.Parameter.mk c)
+      else none), ¬ (x.code == 1) = true := by
+    intro x hx
+    obtain ⟨n, hn, hf⟩ := List.mem_filterMap.mp hx
+    rw [List.mem_range'_1] at hn
+    simp only at hf
+    split at hf
+    · obtain ⟨v, -, rfl⟩ := Option.map_eq_some_iff.mp hf
+      simp only [beq_iff_eq]
+      intro e
+      have := congrArg UInt8.toNat e
+      simp [UInt8.toNat_ofNat] at this
+      omega
+    · cases hf
+  simp only [List.filterMap_cons, Nat.reduceAdd, h0, Bool.false_eq_true, ↓reduceIte, h1]
+  have hv1 : w.value (UInt8.ofNat 1) = (w.addrOpt 1).map Dhcp.Value.addr := value_addr w 1 (by decide)
+  rw [hv1]
+  cases hm : w.addrOpt 1 with
+  | none =>
+    simp only [Option.map_none, Option.bind_none]
+    exact List.find?_eq_none.mpr hrest
+  | some x =>
+    simp [DhcpEngineSpec.Interface.valueOfWire]
+
+/-- `mask`: the message's subnet mask parameter when it has one (its
+address, or none for a value that is not one), else the first fallback
+row with code 1 when it is an address (`broadcastDefault`'s mask). -/
+theorem mask_spec {c : DhcpEngineSpec.ClientConfig} (hb : AsBytes inst bytes)
+    (s : Client B OFFERS OUT) (hf : Fixed c s) (m : Received B) (hd : Decoded bytes m)
+    (hr : Reads s bytes m) :
+    ∃ o sc, Client.mask inst cl s m = ok (o, { s with scratch := sc }) ∧
+      sc.val.length = s.scratch.val.length ∧
+      o.map w32 = match (msgOf bytes m).parameters.find? (fun p => p.code == 1) with
+        | some ⟨_, .addr x⟩ => some x
+        | some _ => none
+        | none => fallbackMask c.fallback := by
+  rw [msgOf_parameters hd, parametersOfWire_find_mask]
+  obtain ⟨sc1, hp, hl1⟩ := client_parameter_spec (cl := cl) hb s hf.scratch m 1#u8 hr
+  have hany : (DhcpEngineSpec.Interface.parametersOfWire (wireOf bytes m)).any
+      (fun p => p.code == w8 1#u8) = ((wireOf bytes m).addrOpt 1).isSome := by
+    have := congrArg Option.isSome (parametersOfWire_find_mask (wireOf bytes m))
+    rw [Option.isSome_map] at this
+    rw [← this, show w8 1#u8 = 1 from rfl, Bool.eq_iff_iff, List.find?_isSome, List.any_eq_true]
+  unfold Client.mask
+  rw [hp, hany, bind_ok]
+  cases ha : (wireOf bytes m).addrOpt 1 with
+  | none =>
+    refine ⟨s.fallback_mask, sc1, by simp, hl1, ?_⟩
+    simpa using hf.fallbackMask
+  | some x =>
+    obtain ⟨w, sc2, hw, hl2, hwv⟩ := word_spec (cl := cl) hb { s with scratch := sc1 } m 1#u8
+      (hr.scratch sc1 hl1)
+    refine ⟨w, sc2, by simpa using hw, by rw [hl2, hl1], ?_⟩
+    rw [hwv, ← wireOf_opts, ← addrOpt_wordOf _ _ (by decide), show DhcpRead.ofW 1#u8 = 1 from rfl, ha]
+    rfl
+
 end Client
 
 end DhcpClient
@@ -327,3 +406,4 @@ end DhcpClient
 #print axioms DhcpClient.has_add
 #print axioms DhcpClient.covered_codes_spec
 #print axioms DhcpClient.vendor_recognized_spec
+#print axioms DhcpClient.mask_spec
