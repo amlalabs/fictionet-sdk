@@ -308,6 +308,8 @@ structure Address where
 def Live (s : State) : Prop :=
   s = .handshaking ∨ s = .active ∨ s = .confirmed
 
+instance : DecidablePred Live := fun s => by unfold Live; infer_instance
+
 /-- RFC 9000 section 10.2: closing and draining retain state until a deadline. -/
 def Retiring (s : State) : Prop := s = .closing ∨ s = .draining
 
@@ -530,6 +532,11 @@ structure Local where
   for (`Known`). A packet from a further new address is dropped before
   processing. -/
   pathLimit : Nat := 8
+  /-- RFC 9002 section 2: sent packets the connection tracks as outstanding
+  (`SentHeld`: neither acknowledged nor declared lost). The sender's own
+  refusal: with this many outstanding, a live connection sends nothing more
+  until an acknowledgment or a loss frees one (`Step.send`'s `room`). -/
+  sentLimit : Nat := 128
   /-- RFC 9368 sections 2.1 and 4: actual preference order, retained across
   attempts and used again for the authenticated downgrade check. -/
   versions : List Nat := [1]
@@ -571,6 +578,7 @@ def LocalValid (config : Local) : Prop :=
   (∀ v ∈ config.fullyDeployed, v ∈ config.versions) ∧
   4096 ≤ config.cryptoBuffer ∧ 1 ≤ config.receiveWindow ∧ 1 ≤ config.firstFlightLimit ∧
   1 ≤ config.pendingLimit ∧ 1 ≤ config.responseLimit ∧ 1 ≤ config.pathLimit ∧
+  2 ≤ config.sentLimit ∧
   (match config.actedOnVn with
    | none => config.startVersion = config.originalVersion
    | some offered => config.originalVersion ∉ offered ∧
@@ -961,8 +969,17 @@ structure Machine where
   localIssued : Nat
   localSentBound : Nat
   localQueue : Nat → Bool
-  localRetired : Nat → Bool
+  /-- RFC 9000 section 13.3: a NEW_CONNECTION_ID frame for this sequence
+  number was sent and not yet acknowledged, so a loss requeues it. -/
+  localInFlight : Nat → Bool := fun _ => false
+  /-- RFC 9000 section 19.16: the peer retired the handshake connection ID
+  (sequence 0). Other retired local IDs are forgotten (`Machine.localRetired`). -/
+  localZeroRetired : Bool := false
   tokenQueue : List (List UInt8)
+  /-- RFC 9000 sections 8.1.3 and 13.3: NEW_TOKEN tokens sent and not yet
+  acknowledged, so a loss requeues them. -/
+  tokensInFlight : List (List UInt8) := []
+  /-- Acknowledged HANDSHAKE_DONE (RFC 9000 section 13.3): its only member. -/
   controlAcked : List Frame := []
   pathResponses : List (Address × List UInt8)
   peerAddress : Address
@@ -1141,9 +1158,21 @@ only `peerId`, which a client sets from the first Initial or Retry. -/
 def UsableDestination (s : Machine) (cid : List UInt8) : Prop :=
   ∃ seq, ActivePeer s seq = true ∧ PeerCid s seq = some cid
 
+/-- `UsableDestination` as a Bool, over the sequence numbers below
+`peerSeqBound`. -/
+def usableCid (s : Machine) (cid : List UInt8) : Bool :=
+  (List.range s.peerSeqBound).any (fun seq => ActivePeer s seq && PeerCid s seq == some cid)
+
 /-- RFC 9000 section 5.1.1: a local connection ID with a sequence number. -/
 def LocalCid (s : Machine) (seq : Nat) : Option (List UInt8) :=
   if seq = 0 then some s.localId else (s.localIds seq).map Prod.fst
+
+/-- RFC 9000 sections 5.1.2 and 19.16: the peer retired local sequence number
+`n`. A retired ID other than the handshake ID (sequence 0) is forgotten
+(`FrameStep.retireConnectionId`), as at the endpoint (`LocalId`): it is
+issued (below `localIssued`) and no longer stored. -/
+def Machine.localRetired (s : Machine) (n : Nat) : Bool :=
+  if n = 0 then s.localZeroRetired else decide (n < s.localIssued) && (s.localIds n).isNone
 
 /-- RFC 9000 section 5.1.1: issued and not retired by the peer. -/
 def ActiveLocal (s : Machine) (seq : Nat) : Bool :=
@@ -1159,6 +1188,12 @@ Destination Connection ID during the handshake (section 7.2). -/
 def AcceptsDestination (s : Machine) (cid : List UInt8) : Prop :=
   (∃ seq, ActiveLocal s seq = true ∧ LocalCid s seq = some cid) ∨
   (s.role = .server ∧ s.phase = .handshaking ∧ cid = s.initialId)
+
+/-- RFC 9002 section 2: a sent packet the connection tracks as outstanding:
+neither acknowledged nor declared lost. At most `config.sentLimit` of them
+(`Step.send`'s `room`). -/
+def SentHeld (s : Machine) (k : Space × Nat) : Prop :=
+  ∃ r, s.sent k.1 k.2 = some r ∧ r.acknowledged = false ∧ r.lost = false
 
 /-- RFC 9002 sections 2, 7 and 6.4: only outstanding ack-eliciting or padded
 packets contribute to bytes in flight; loss and ACK remove a packet once. -/
@@ -1595,12 +1630,12 @@ def acknowledgeFrame (s : Machine) (space : Space) : Frame → Machine
   | .retireConnectionId sequence =>
       { s with retireQueue := setAt s.retireQueue sequence false,
                retireInFlight := setAt s.retireInFlight sequence false }
-  | .newConnectionId sequence retire cid token =>
+  | .newConnectionId sequence .. =>
       { s with localQueue := setAt s.localQueue sequence false,
-               controlAcked := s.controlAcked.insert (.newConnectionId sequence retire cid token) }
+               localInFlight := setAt s.localInFlight sequence false }
   | .newToken token =>
       { s with tokenQueue := s.tokenQueue.filter (· != token),
-               controlAcked := s.controlAcked.insert (.newToken token) }
+               tokensInFlight := s.tokensInFlight.filter (· != token) }
   | _ => s
 
 /-- RFC 9000 section 13.3: each frame in an acknowledged packet contributes its
@@ -1610,21 +1645,21 @@ def acknowledge (s : Machine) (space : Space) (frames : List Frame) : Machine :=
 
 /-- RFC 9000 section 13.3: lost information is queued again: HANDSHAKE_DONE
 "MUST be retransmitted until it is acknowledged"; NEW_CONNECTION_ID,
-RETIRE_CONNECTION_ID and NEW_TOKEN are retransmitted when lost (a retirement
-while it is unacknowledged, `retireInFlight`); PATH_RESPONSE
+RETIRE_CONNECTION_ID and NEW_TOKEN are retransmitted when lost while they
+are unacknowledged (`retireInFlight`, `localInFlight`, `tokensInFlight`), and a
+NEW_CONNECTION_ID for an ID the peer already retired is not; PATH_RESPONSE
 is "sent just once"; CRYPTO bytes stay at their offsets and level. -/
 def loseFrame (s : Machine) : Frame → Machine
   | .handshakeDone => { s with donePending := decide (.handshakeDone ∉ s.controlAcked) }
   | .retireConnectionId sequence =>
       { s with retireQueue := setAt s.retireQueue sequence
                  (s.retireQueue sequence || s.retireInFlight sequence) }
-  | .newConnectionId sequence retire cid token =>
+  | .newConnectionId sequence .. =>
       { s with localQueue := setAt s.localQueue sequence
-                 (!s.localRetired sequence &&
-                   decide (.newConnectionId sequence retire cid token ∉ s.controlAcked)) }
+                 (s.localInFlight sequence && !s.localRetired sequence) }
   | .newToken token =>
-      { s with tokenQueue :=
-                 if .newToken token ∈ s.controlAcked then s.tokenQueue else s.tokenQueue ++ [token] }
+      { s with tokenQueue := if token ∈ s.tokensInFlight then s.tokenQueue ++ [token] else s.tokenQueue,
+               tokensInFlight := s.tokensInFlight.erase token }
   | _ => s
 
 /-- RFC 9000 section 13.3: requeue the information of a lost packet. -/
@@ -1767,8 +1802,12 @@ def sendFrameState (address : Address) (s : Machine) (frame : Frame) : Machine :
                retireInFlight := setAt s.retireInFlight sequence true }
   | .newConnectionId sequence .. =>
       { s with localQueue := setAt s.localQueue sequence false,
+               localInFlight := setAt s.localInFlight sequence true,
                localSentBound := max s.localSentBound (sequence + 1) }
-  | .newToken token => { s with tokenQueue := s.tokenQueue.erase token }
+  | .newToken token =>
+      { s with tokenQueue := s.tokenQueue.erase token,
+               tokensInFlight :=
+                 if token ∈ s.tokenQueue then s.tokensInFlight.insert token else s.tokensInFlight }
   | .handshakeDone => { s with donePending := false }
   | .stream .. | .resetStream .. | .stopSending .. | .maxData .. | .maxStreamData ..
   | .maxStreams .. | .dataBlocked .. | .streamDataBlocked .. | .streamsBlocked .. =>
@@ -1780,7 +1819,14 @@ and 6.2: recording a sent packet. The client's first Handshake packet discards
 Initial keys. An owed acknowledgment is met only for the packet numbers an ACK
 frame in this packet covers (section 13.2.1: each ack-eliciting packet "MUST be
 acknowledged"); numbers it leaves out stay owed with their deadlines.
-The first ack-eliciting packet since the last receipt restarts the idle timer. -/
+The first ack-eliciting packet since the last receipt restarts the idle timer.
+RFC 9000 section 10.2.1: a closing or draining endpoint "retains only enough
+information to generate a packet containing a CONNECTION_CLOSE frame", and
+loss recovery is "not expected to be relevant for a closed connection", so
+its close packets are not tracked as sent packets.
+RFC 9000 section 9.5: the connection ID and address pairs kept are this one
+and those whose connection ID is still usable (`usableCid`); a retired ID can
+never be sent again, so its pairings no longer constrain anything. -/
 def recordSend (s : Machine) (space : Space) (number bytes : Nat) (header : Header)
     (frames : List Frame) : Machine :=
   let eliciting := frames.any Eliciting
@@ -1795,9 +1841,11 @@ def recordSend (s : Machine) (space : Space) (number bytes : Nat) (header : Head
     initialSealed := if space = .initial then
       setAt s.initialSealed header.version (s.initialSealed header.version + 1) else s.initialSealed,
     sentBytes := setAt s.sentBytes header.address (s.sentBytes header.address + bytes),
-    sentPaths := (header.destinationId, header.address) :: s.sentPaths,
-    sent := setAt s.sent space (setAt (s.sent space) number
-      (some ⟨bytes, s.now, s.generation, s.pathEpoch, frames, false, false, header.address⟩)),
+    sentPaths := (header.destinationId, header.address) ::
+      s.sentPaths.filter (fun e => usableCid s e.1 && e != (header.destinationId, header.address)),
+    sent := if Live s.phase then setAt s.sent space (setAt (s.sent space) number
+      (some ⟨bytes, s.now, s.generation, s.pathEpoch, frames, false, false, header.address⟩))
+      else s.sent,
     inFlight := if CountsInFlight frames then s.inFlight + bytes else s.inFlight,
     ackOwed := setAt s.ackOwed space (fun n => if covered n then none else s.ackOwed space n),
     closePending := if s.phase = .draining then false else s.closePending,
@@ -1973,7 +2021,7 @@ def initial (role : Role) (aead : Aead) (config : Local) (localId original peer 
     retireQueue := fun _ => false,
     retireInFlight := fun _ => false,
     localIds := fun _ => none, localIssued := 1, localSentBound := 1,
-    localQueue := fun _ => false, localRetired := fun _ => false,
+    localQueue := fun _ => false,
     tokenQueue := [], pathResponses := [],
     peerAddress := address, lastValidated := address, validating := fun _ => false,
     challenges := [], smallChallenges := [], sentPaths := [], receivedPaths := [],
@@ -2008,6 +2056,20 @@ def ResetChoice (s : Machine) (address : Address) (reset : Bool) : Prop :=
   (reset = true → (address = s.peerAddress ∨ s.preferredTarget = some address) ∧
     address ≠ s.lastValidated)
 
+/-- RFC 9000 section 8.2.1: the small-datagram challenge data that is still a
+remembered challenge. A challenge the connection forgot can no longer be
+matched by a PATH_RESPONSE (`FrameStep.pathValidated`), so neither can its
+small-datagram mark. -/
+def keepSmall (challenges : List (Address × List UInt8)) (small : List (List UInt8)) :
+    List (List UInt8) :=
+  small.filter (fun d => challenges.any (·.2 == d))
+
+/-- RFC 9000 section 8.2.1: remember challenge data sent in a datagram under
+1200 bytes, once, if it is still a remembered challenge. -/
+def addSmall (challenges : List (Address × List UInt8)) (small new : List (List UInt8)) :
+    List (List UInt8) :=
+  new.foldl (fun acc d => if challenges.any (·.2 == d) then acc.insert d else acc) small
+
 /-- RFC 9000 sections 8.2.1, 8.2.3, 9.3.2 and 9.4: a PATH_RESPONSE with the
 data of an earlier PATH_CHALLENGE "validates the path on which the
 PATH_CHALLENGE was sent". A challenge sent in a datagram under 1200 bytes
@@ -2015,9 +2077,14 @@ validates the address but not the path MTU, and the endpoint "MUST initiate
 another path validation with an expanded datagram", so validation stays
 underway. The validated current address becomes the last validated one. A
 congestion reset starts a new epoch with the initial window and nothing in
-flight. -/
+flight. The address's challenges are forgotten: section 8.2.1 permits
+repeated challenges and does not require remembering old ones, and a further
+validation sends a new one. -/
 def validatePath (s : Machine) (address : Address) (data : List UInt8) (reset : Bool) : Machine :=
-  { s with validated := setAt s.validated address true,
+  { s with challenges := s.challenges.filter (fun entry => entry.1 != address),
+           smallChallenges := keepSmall (s.challenges.filter (fun entry => entry.1 != address))
+             s.smallChallenges,
+           validated := setAt s.validated address true,
            mtuValidated := setAt s.mtuValidated address
              (s.mtuValidated address || decide (data ∉ s.smallChallenges)),
            validating := setAt s.validating address
@@ -2076,11 +2143,15 @@ def MigrationAllowed (s : Machine) (p : Packet) : Prop :=
 /-- RFC 9000 sections 8.2.4, 9.3.2 and 9.6.1: expire path validation after
 three times the larger PTO, revert to the retained validated address, and
 stop accepting a failed preferred address. An expired old challenge cannot
-keep a failed validation alive. -/
+keep a failed validation alive: an expired address's challenges are
+forgotten. -/
 def expirePaths (s : Machine) (now : Nat) : Machine :=
   let expired := fun a => s.validating a &&
     (s.validationDeadline a).any (fun d => decide (d ≤ now))
-  { s with validating := fun a => s.validating a && !expired a,
+  { s with challenges := s.challenges.filter (fun entry => !expired entry.1),
+           smallChallenges := keepSmall (s.challenges.filter (fun entry => !expired entry.1))
+             s.smallChallenges,
+           validating := fun a => s.validating a && !expired a,
            validationDeadline := fun a => if expired a then none else s.validationDeadline a,
            peerAddress := if expired s.peerAddress then s.lastValidated else s.peerAddress,
            preferredTarget := s.preferredTarget.filter (fun a => !expired a),
@@ -2156,7 +2227,8 @@ inductive FrameStep : Machine → Packet → Frame → List Effect → Machine �
   | retireConnectionId (nonzero : s.localId ≠ []) (issued : seq < s.localSentBound) :
       FrameStep s p (.retireConnectionId seq)
         (if s.localRetired seq then [] else [.requestConnectionId])
-        { s with localRetired := setAt s.localRetired seq true,
+        { s with localIds := if seq = 0 then s.localIds else setAt s.localIds seq none,
+                 localZeroRetired := s.localZeroRetired || seq == 0,
                  localQueue := setAt s.localQueue seq false }
   | pathChallenge : FrameStep s p (.pathChallenge data) []
       { s with pathResponses := s.pathResponses ++ [(p.source, data)] }
@@ -2337,6 +2409,8 @@ def forgetAddress (s : Machine) (a : Address) : Machine :=
            pathMtu := setAt s.pathMtu a 1200,
            pathTooSmall := setAt s.pathTooSmall a false,
            challenges := s.challenges.filter (fun entry => entry.1 != a),
+           smallChallenges := keepSmall (s.challenges.filter (fun entry => entry.1 != a))
+             s.smallChallenges,
            receivedPaths := s.receivedPaths.filter (fun entry => entry.2 != a),
            sentPaths := s.sentPaths.filter (fun entry => entry.2 != a) }
 
@@ -2753,6 +2827,14 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       (challengeRate : (∃ data, Frame.pathChallenge data ∈ frames) →
         ∀ time, s.challengeAt header.address = some time →
           time + s.pto * 2^(s.challengeCount header.address - 1) ≤ s.now)
+      -- RFC 9000 section 8.2.1: repeated challenges are permitted and old
+      -- ones need not be remembered; at most `responseLimit` are.
+      (challengeRoom : (∃ data, Frame.pathChallenge data ∈ frames) →
+        s.challenges.length < s.config.responseLimit)
+      -- RFC 9002 section 2: a live connection tracks at most `sentLimit`
+      -- outstanding packets and sends no further one without room. Close
+      -- packets are not tracked (`recordSend`).
+      (room : Live s.phase → AtMost (SentHeld s) (s.config.sentLimit - 1))
       (responseCount : ∀ data, (frames.filter (· == .pathResponse data)).length ≤
         (s.pathResponses.filter (· == (header.address, data))).length)
       -- RFC 9001 section 4.1.2: HANDSHAKE_DONE is sent "as soon as the
@@ -2799,7 +2881,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
                  closeDatagram := if s.phase = .closing then some (bytes, address) else s.closeDatagram,
                  closeResponseAt := if s.phase = .closing then some s.now else s.closeResponseAt,
                  smallChallenges := if bytes < 1200
-                   then s.smallChallenges ++ (s.datagram.map (·.challenges)).flatten
+                   then addSmall s.challenges s.smallChallenges (s.datagram.map (·.challenges)).flatten
                    else s.smallChallenges,
                  closePending := if s.phase = .closing then false else s.closePending,
                  probeBudget := if s.datagramProbe then s.probeBudget - 1 else s.probeBudget }
@@ -2885,6 +2967,9 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
         address ≠ s.peerAddress ∧ s.preferredTarget ≠ some address) :
       Step s (.abandon address) []
         { s with validating := setAt s.validating address false,
+                 challenges := s.challenges.filter (fun entry => entry.1 != address),
+                 smallChallenges := keepSmall (s.challenges.filter (fun entry => entry.1 != address))
+                   s.smallChallenges,
                  peerAddress := if s.peerAddress = address then s.lastValidated else s.peerAddress,
                  preferredTarget := s.preferredTarget.filter (· != address) }
   -- RFC 9000 sections 8, 8.1, 8.2, 9.5 and 14.2.1: forget an address the
@@ -2938,8 +3023,11 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       (other : ∃ seq', seq < seq' ∧ ActivePeer s seq' = true)
       (room : RetireBacklog (retirePeer s seq) ≤ 2 * s.config.activeIdLimit) :
       Step s (.retire seq) [] (retirePeer s seq)
-  -- RFC 9000 sections 8.1.3 and 19.7: a server MAY give tokens for later connections.
-  | newToken (live : Live s.phase) (server : s.role = .server) (nonempty : token ≠ []) :
+  -- RFC 9000 sections 8.1.3 and 19.7: a server MAY give tokens for later
+  -- connections, one per validated address, and holds at most `pathLimit`
+  -- queued or unacknowledged.
+  | newToken (live : Live s.phase) (server : s.role = .server) (nonempty : token ≠ [])
+      (room : s.tokenQueue.length + s.tokensInFlight.length < s.config.pathLimit) :
       Step s (.newToken token) [] { s with tokenQueue := s.tokenQueue ++ [token] }
   -- RFC 9000 section 9.6.1: probe one offered preferred address after
   -- confirmation, with an unused peer connection ID. The original address
@@ -3787,12 +3875,14 @@ the endpoint can put a full-sized ack-eliciting packet in a space to an address
 now: it is live, holds usable write keys, has room under amplification for that
 address, the window or a PTO probe admits it, and it holds an active peer
 connection ID it may use toward that address. Without one, "it will not be able
-to send anything on the new path until the peer provides one" (section 9.3). -/
+to send anything on the new path until the peer provides one" (section 9.3).
+It also has room to track one more outstanding packet (`Step.send`'s `room`). -/
 def SendableTo (s : Machine) (space : Space) (address : Address) : Prop :=
   Live s.phase ∧ s.writeKeys space = true ∧ ¬ KeysSpent s space ∧ ¬ Unusable s ∧
   (s.validated address = false → s.sentBytes address + 1200 ≤ 3 * s.receivedBytes address) ∧
   (s.inFlight + 1200 ≤ s.window ∨ 0 < s.probeBudget) ∧
-  ∃ cid, UsableDestination s cid ∧ IdOnPath s cid address
+  (∃ cid, UsableDestination s cid ∧ IdOnPath s cid address) ∧
+  AtMost (SentHeld s) (s.config.sentLimit - 1)
 
 /-- The same, to the current peer address. -/
 def Sendable (s : Machine) (space : Space) : Prop := SendableTo s space s.peerAddress
@@ -3823,7 +3913,8 @@ least once within" the advertised max_ack_delay, Initial and Handshake ones
 immediately: for each owed packet number, an ACK frame whose ranges cover that
 number is sent before time passes its deadline, unless the keys are gone, the
 connection ends, or the amplification allowance for the peer address is smaller
-than the smallest packet that could carry the ACK. An ACK that covers only other
+than the smallest packet that could carry the ACK, or the connection already
+tracks `sentLimit` outstanding packets. An ACK that covers only other
 packets does not meet the duty. An ACK-only packet needs no congestion window
 (RFC 9002 section 7). -/
 def AckDuty (run : Run) : Prop :=
@@ -3838,7 +3929,8 @@ def AckDuty (run : Run) : Prop :=
           ∀ cid, UsableDestination (run.state m) cid →
             3 * (run.state m).receivedBytes (run.state m).peerAddress <
               (run.state m).sentBytes (run.state m).peerAddress +
-                MinPacketBytes space cid (run.state m).localId (run.state m).token))
+                MinPacketBytes space cid (run.state m).localId (run.state m).token) ∨
+        ¬ AtMost (SentHeld (run.state m)) ((run.state m).config.sentLimit - 1))
 
 /-- RFC 9000 section 8.2.2: "An endpoint MUST NOT delay transmission of a
 packet containing a PATH_RESPONSE frame unless constrained by congestion
@@ -3858,10 +3950,12 @@ def PathResponseDuty (run : Run) : Prop :=
 
 /-- RFC 9000 sections 8.2.1 and 9.3: an endpoint that "MUST initiate path
 validation" sends a PATH_CHALLENGE to the address while validation is underway
-and sending to it stays possible. -/
+and sending to it stays possible, while it remembers fewer than
+`responseLimit` challenges (`Step.send`'s `challengeRoom`). -/
 def ChallengeDuty (run : Run) : Prop :=
   ∀ start address, (run.state start).validating address = true →
     SendableTo (run.state start) .application address →
+    (run.state start).challenges.length < (run.state start).config.responseLimit →
     (∀ time, (run.state start).challengeAt address = some time →
       time + (run.state start).pto * 2^((run.state start).challengeCount address - 1) ≤
         (run.state start).now) →
@@ -3909,14 +4003,18 @@ def PromptDuty (run : Run) : Prop :=
 
 /-- RFC 9000 sections 5.1.1, 8.1.3, 9.3 and 9.6.1: source requests are
 fulfilled while the connection remains usable, with the configured issuance
-limit preserving the RFC's permission to cap total connection IDs. A client
-does not silently decline an offered preferred address. -/
+limit preserving the RFC's permission to cap total connection IDs. A token
+request is fulfilled unless `pathLimit` tokens are already queued or
+unacknowledged (`Step.newToken`'s `room`; NEW_TOKEN is a MAY, RFC 9000 section
+8.1.3). A client does not silently decline an offered preferred address. -/
 def EndpointDuty (run : Run) : Prop :=
   (∀ n, Effect.requestConnectionId ∈ run.output n →
     ∃ m, n < m ∧ ((∃ cid token, run.event m = .issue cid token) ∨
       (run.state m).config.maxIssuedIds ≤ (run.state m).localIssued ∨ ¬ Live (run.state m).phase)) ∧
   (∀ n address, Effect.requestToken address ∈ run.output n →
-    ∃ m, n < m ∧ ((∃ token, run.event m = .newToken token) ∨ ¬ Live (run.state m).phase)) ∧
+    ∃ m, n < m ∧ ((∃ token, run.event m = .newToken token) ∨ ¬ Live (run.state m).phase ∨
+      (run.state m).config.pathLimit ≤
+        (run.state m).tokenQueue.length + (run.state m).tokensInFlight.length)) ∧
   (∀ n p, (run.state n).role = .client → (run.state n).phase = .confirmed →
     (run.state n).parameters = some p → p.preferredAddresses ≠ [] →
     (run.state n).preferredAttempted = false →
