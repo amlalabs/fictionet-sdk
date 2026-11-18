@@ -64,18 +64,37 @@ def Admits {B : Type} (view : B → Slice U8) (s : SendBuffer B) (p : Piece B) :
     f.Fits (sendLimits s.limits) ∧ s.charged.val + f.size ≤ s.limits.bytes.val ∧
     s.next.val + f.size < QuicStreamSpec.bound
 
+private theorem usize_u64 (size : Usize) : (UScalar.cast .U64 size).val = size.val := by
+  rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt]
+  have bits : size.val < 2 ^ UScalarTy.Usize.numBits := size.bv.isLt
+  simp only [UScalarTy.Usize_numBits_eq] at bits
+  rcases System.Platform.numBits_eq with h32 | h64
+  · simp only [h32] at bits
+    change size.val < 2 ^ 64
+    have h : (2 : Nat) ^ 32 < 2 ^ 64 := by decide
+    exact Nat.lt_trans bits h
+  · simpa only [h64, UScalarTy.U64_numBits_eq] using bits
+
 theorem room_spec {B : Type} (inst : core.convert.AsRef B (Slice U8)) (s : SendBuffer B)
-    (capacity : s.charged.val ≤ s.limits.bytes.val) :
+    (capacity : s.charged.val ≤ s.limits.bytes.val) (cursor : s.next.val < QuicStreamSpec.bound) :
     SendBuffer.room inst s ⦃ b => b = true ↔
       s.sealed = false ∧ s.abandoned = false ∧ s.live.val < s.limits.slots.val ∧
-        s.charged.val + s.limits.segment.val ≤ s.limits.bytes.val ⦄ := by
+        s.charged.val + s.limits.segment.val ≤ s.limits.bytes.val ∧
+        s.next.val + s.limits.segment.val < QuicStreamSpec.bound ⦄ := by
   unfold SendBuffer.room
+  rw [ID_LIMIT]
   step as ⟨left, hleft⟩
+  simp only [lift, bind_ok]
+  step with U64.sub_spec (x := 4611686018427387904#u64) (y := s.next)
+    (by change s.next.val ≤ QuicStreamSpec.bound; omega) as ⟨remaining, hremaining⟩
   simp only [Bool.and_eq_true, Bool.not_eq_true, decide_eq_true_eq,
     UScalar.lt_equiv, UScalar.le_equiv]
   have budget : s.limits.segment.val ≤ left.val ↔
       s.charged.val + s.limits.segment.val ≤ s.limits.bytes.val := by omega
-  rw [budget]
+  have endSpace : remaining.val = QuicStreamSpec.bound - s.next.val := hremaining
+  have offset : s.limits.segment.val < remaining.val ↔
+      s.next.val + s.limits.segment.val < QuicStreamSpec.bound := by omega
+  rw [budget, usize_u64, offset]
   tauto
 
 private theorem entryAt_changed {B : Type} (slots : Vec (Slot B)) (i j : Usize)
@@ -134,16 +153,7 @@ theorem write_storage_spec {B : Type} (inst : core.convert.AsRef B (Slice U8))
     exact saturatingSize _ _
   have c := layout.charge
   have n := layout.cursor
-  have cast_size : (UScalar.cast .U64 size).val = size.val := by
-    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt]
-    have bits : size.val < 2 ^ UScalarTy.Usize.numBits := size.bv.isLt
-    simp only [UScalarTy.Usize_numBits_eq] at bits
-    rcases System.Platform.numBits_eq with h32 | h64
-    · simp only [h32] at bits
-      change size.val < 2 ^ 64
-      have h : (2 : Nat) ^ 32 < 2 ^ 64 := by decide
-      exact Nat.lt_trans bits h
-    · simpa only [h64, UScalarTy.U64_numBits_eq] using bits
+  have cast_size := usize_u64 size
   have idBound : (4611686018427387904#u64 : U64).val = QuicStreamSpec.bound := rfl
   have lengthS := layout.orderSize
   unfold SendBuffer.write
