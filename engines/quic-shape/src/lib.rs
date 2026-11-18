@@ -357,6 +357,10 @@ pub struct PacketSpace {
     pub ack_owed: bool,
     /// Highest ack-eliciting receipt, or `PN_LIMIT` before any.
     pub largest_eliciting: u64,
+    /// Packet slots containing a STREAM FIN.
+    pub sent_fin: [bool; SENT_SLOTS],
+    pub sent_acknowledged: [bool; SENT_SLOTS],
+    fin_packets: usize,
 }
 
 impl PacketSpace {
@@ -383,6 +387,9 @@ impl PacketSpace {
             ranges: 0,
             ack_owed: false,
             largest_eliciting: PN_LIMIT,
+            sent_fin: [false; SENT_SLOTS],
+            sent_acknowledged: [false; SENT_SLOTS],
+            fin_packets: 0,
         }
     }
 
@@ -418,11 +425,22 @@ impl PacketSpace {
         self.sent_eliciting[row] = true;
         self.sent_stream[row] = stream;
         self.sent_offset[row] = offset;
+        self.sent_fin[row] = false;
+        self.sent_acknowledged[row] = false;
         self.len += 1;
         let number = self.next;
         self.next = number + 1;
         self.in_flight += bytes;
         number
+    }
+
+    fn record_stream(&mut self, time: u64, bytes: u64, stream: usize, offset: u64, fin: bool) {
+        let number = self.record_sent(time, bytes, stream as u64, offset);
+        if fin {
+            let row = self.slot(number);
+            self.sent_fin[row] = true;
+            self.fin_packets += 1;
+        }
     }
 
     fn release(&mut self, bytes: u64) {
@@ -463,6 +481,7 @@ impl PacketSpace {
             self.release(bytes);
             summary.acked += 1;
         }
+        self.sent_acknowledged[row] = true;
         summary.visited += 1;
     }
 
@@ -515,9 +534,25 @@ impl PacketSpace {
             Err(e) => return Err(e),
         }
         self.note_largest_acked(largest);
+        self.acknowledge_fins(streams, summary);
         self.detect_lost(streams, now, loss_delay, summary);
         self.retire();
         Ok(frame_end)
+    }
+
+    fn acknowledge_fins(&self, streams: &mut Streams, summary: &mut Summary) {
+        if self.fin_packets == 0 {
+            return;
+        }
+        let mut i = 0;
+        while i < self.len {
+            let row = (self.head + i) % SENT_SLOTS;
+            if self.sent_fin[row] & self.sent_acknowledged[row] {
+                streams.acknowledge_fin(self.sent_stream[row] as usize);
+            }
+            summary.visited += 1;
+            i += 1;
+        }
     }
 
     /// RFC 9000 section 19.3.1: the first range, then `count` more, each
@@ -620,6 +655,9 @@ impl PacketSpace {
         let stream = self.sent_stream[row];
         if stream < STREAMS as u64 {
             streams.resend_from(stream as usize, self.sent_offset[row]);
+            if self.sent_fin[row] {
+                streams.lose_fin(stream as usize);
+            }
         }
     }
 
@@ -628,6 +666,9 @@ impl PacketSpace {
         while self.len > 0 {
             if self.sent_outstanding[self.head] {
                 return;
+            }
+            if self.sent_fin[self.head] {
+                self.fin_packets -= 1;
             }
             self.head = (self.head + 1) % SENT_SLOTS;
             self.base += 1;
@@ -894,6 +935,10 @@ pub struct Streams {
     pub local_bit: u64,
     pub initial_recv_max: u64,
     pub initial_send_max: u64,
+    /// Once a FIN is sent, `send_high` is also the immutable final size.
+    pub send_fin_known: [bool; STREAMS],
+    pub send_fin_pending: [bool; STREAMS],
+    pub send_fin_acknowledged: [bool; STREAMS],
 }
 
 impl Streams {
@@ -1058,7 +1103,35 @@ impl Streams {
         if end > high + credit {
             end = high + credit;
         }
+        if self.send_fin_known[row] {
+            end = end.min(high);
+        }
         if end > next { end - next } else { 0 }
+    }
+
+    fn carries_fin(&self, row: usize, take: u64, available: u64, finish: bool) -> bool {
+        let end = self.send_next[row] + take;
+        let high = self.send_high[row];
+        if self.send_fin_known[row] {
+            return self.send_fin_pending[row] & (end == high);
+        }
+        finish & (take == available) & (end >= high)
+    }
+
+    fn sent_fin(&mut self, row: usize) {
+        self.send_fin_known[row] = true;
+        self.send_fin_pending[row] = false;
+    }
+
+    fn acknowledge_fin(&mut self, row: usize) {
+        self.send_fin_acknowledged[row] = true;
+        self.send_fin_pending[row] = false;
+    }
+
+    fn lose_fin(&mut self, row: usize) {
+        if !self.send_fin_acknowledged[row] {
+            self.send_fin_pending[row] = true;
+        }
     }
 
     /// Records `take` octets sent from `send_next`.
@@ -1728,6 +1801,9 @@ impl<A: Aead> Connection<A> {
             local_bit,
             initial_recv_max: config.max_stream_data_local,
             initial_send_max: config.max_stream_data_peer,
+            send_fin_known: [false; STREAMS],
+            send_fin_pending: [false; STREAMS],
+            send_fin_acknowledged: [false; STREAMS],
         };
         Some(Self {
             role,
@@ -1960,6 +2036,10 @@ impl<A: Aead> Connection<A> {
         if !self.streams.open[row] {
             return Some(SendRefusal::UnknownStream);
         }
+        let id = self.streams.id[row];
+        if (id & 2 != 0) & (id & 1 != self.streams.local_bit) {
+            return Some(SendRefusal::UnknownStream);
+        }
         if !self.application.can_send() {
             return Some(SendRefusal::Tracking);
         }
@@ -2009,10 +2089,9 @@ impl<A: Aead> Connection<A> {
         at + take as usize
     }
 
-    /// Sends one 1-RTT packet carrying STREAM data of stream `row`, taken
-    /// from `data` (the octets at the stream's `send_next`), into
-    /// `packet`, whose length is the largest datagram allowed. Returns the
-    /// packet's length.
+    /// Sends a 1-RTT STREAM frame from the row's `send_next` offset. A
+    /// FIN may follow the last data or be sent on its own at the same
+    /// offset. The packet slice sets the maximum datagram size.
     pub fn send_stream(
         &mut self,
         packet: &mut [u8],
@@ -2040,11 +2119,12 @@ impl<A: Aead> Connection<A> {
             return Err(SendRefusal::NoRoom);
         }
         let room = (packet.len() - header - STREAM_OVERHEAD - TAG) as u64;
-        let take = self.streams.sendable(row, data.len() as u64, room);
-        if take == 0 {
+        let available = data.len() as u64;
+        let take = self.streams.sendable(row, available, room);
+        let ends = self.streams.carries_fin(row, take, available, fin);
+        if (take == 0) & !ends {
             return Err(SendRefusal::Blocked);
         }
-        let ends = fin & (take == data.len() as u64);
         let offset = self.streams.send_next[row];
         let at = self.write_header(packet, octets, number);
         let end = self.write_stream_frame(packet, at, row, data, take, ends);
@@ -2060,15 +2140,26 @@ impl<A: Aead> Connection<A> {
             None => Err(SendRefusal::NoKeys),
         };
         match sealed {
-            Ok(()) => Ok(self.after_send(row, offset, take, header + payload + TAG, now)),
+            Ok(()) => Ok(self.after_send(row, offset, take, header + payload + TAG, now, ends)),
             Err(r) => Err(r),
         }
     }
 
-    fn after_send(&mut self, row: usize, offset: u64, take: u64, total: usize, now: Time) -> usize {
+    fn after_send(
+        &mut self,
+        row: usize,
+        offset: u64,
+        take: u64,
+        total: usize,
+        now: Time,
+        fin: bool,
+    ) -> usize {
         self.application
-            .record_sent(now.0, total as u64, row as u64, offset);
+            .record_stream(now.0, total as u64, row, offset, fin);
         self.streams.advance(row, take);
+        if fin {
+            self.streams.sent_fin(row);
+        }
         let deadline = Time(now.0.saturating_add(self.pto()));
         let _ = self.timers.arm(LOSS_TIMER, deadline);
         if !self.idle_armed_by_send {

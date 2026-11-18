@@ -87,6 +87,22 @@ theorem frame_error_rollback (space : PacketSpace) (streams : Streams) (peer : P
       · exact rollbackDraft run
     · exact rollbackDraft run
 
+/-- Before sealing, a FIN requires the entire supplied range and cannot end
+below data already sent. Once sealed, only a pending repair can carry a FIN,
+at precisely the same final offset. Zero-length ranges use the same rule. -/
+theorem carries_fin_spec (s : Streams) (row : Usize) (take supplied : U64) (finish : Bool)
+    (inside : row.val < 16)
+    (fits : (s.send_next.val[row.val]'(by simpa using inside)).val + take.val ≤ U64.max) :
+    s.carries_fin row take supplied finish ⦃ fin =>
+      let last := (s.send_next.val[row.val]'(by simpa using inside)).val + take.val
+      let high := (s.send_high.val[row.val]'(by simpa using inside)).val
+      let known := s.send_fin_known.val[row.val]'(by simpa using inside)
+      let pending := s.send_fin_pending.val[row.val]'(by simpa using inside)
+      fin = if known then pending && decide (last = high)
+        else finish && decide (take = supplied) && decide (high ≤ last) ⦄ := by
+  unfold Streams.carries_fin
+  step*
+
 def crypto := testing.Mask.Insts.Fictionet_engine_quic_shapeAead
 def key : testing.Mask := ⟨Array.repeat 16#usize 3#u8⟩
 def iv : Array U8 12#usize := Array.repeat 12#usize 7#u8
@@ -177,4 +193,5 @@ end QuicPacketTransitions
 #print axioms QuicPacketTransitions.authentication_failure_spec
 #print axioms QuicPacketTransitions.closing_receive_spec
 #print axioms QuicPacketTransitions.frame_error_rollback
+#print axioms QuicPacketTransitions.carries_fin_spec
 #print axioms QuicPacketTransitions.authentication_failure_run

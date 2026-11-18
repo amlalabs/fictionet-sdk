@@ -29,7 +29,7 @@ def PacketSpace.remove_range_loop
     128#usize) × (Array Bool 128#usize) × (Array Std.U64 128#usize) × (Array
     Std.U64 128#usize) × Std.U64 × Std.U64 × Bool × Std.U64 × (Array
     Std.U64 32#usize) × (Array Std.U64 32#usize) × Std.Usize × Bool ×
-    Std.U64)
+    Std.U64 × (Array Bool 128#usize) × (Array Bool 128#usize) × Std.Usize)
   := do
   let i1 ← i + 1#usize
   if i1 < self.ranges
@@ -46,7 +46,8 @@ def PacketSpace.remove_range_loop
       self.sent_eliciting, self.sent_stream, self.sent_offset, self.in_flight,
       self.largest_received, self.received_any, self.receive_floor,
       self.range_low, self.range_high, self.ranges, self.ack_owed,
-      self.largest_eliciting)
+      self.largest_eliciting, self.sent_fin, self.sent_acknowledged,
+      self.fin_packets)
 partial_fixpoint
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::remove_range]:
@@ -54,9 +55,9 @@ partial_fixpoint
 def PacketSpace.remove_range
   (self : PacketSpace) («at» : Std.Usize) : Result PacketSpace := do
   let (i, i1, b, i2, i3, i4, a, a1, a2, a3, a4, a5, i5, i6, b1, i7, a6, a7, i8,
-    b2, i9) ←
+    b2, i9, a8, a9, i10) ←
     PacketSpace.remove_range_loop self «at»
-  let i10 ← i8 - 1#usize
+  let i11 ← i8 - 1#usize
   ok
     {
       next := i,
@@ -77,9 +78,12 @@ def PacketSpace.remove_range
       receive_floor := i7,
       range_low := a6,
       range_high := a7,
-      ranges := i10,
+      ranges := i11,
       ack_owed := b2,
-      largest_eliciting := i9
+      largest_eliciting := i9,
+      sent_fin := a8,
+      sent_acknowledged := a9,
+      fin_packets := i10
     }
 
 end fictionet_engine_quic_shape

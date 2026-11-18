@@ -85,6 +85,9 @@ def Connection.new
             let a6 := Array.repeat 16#usize 0#u64
             let a7 := Array.repeat 16#usize 0#u64
             let a8 := Array.repeat 16#usize false
+            let a9 := Array.repeat 16#usize false
+            let a10 := Array.repeat 16#usize false
+            let a11 := Array.repeat 16#usize false
             let ps ← PacketSpace.new
             let k ← keys read read_iv config.key_limit
             let k1 ← keys write write_iv config.key_limit
@@ -131,7 +134,10 @@ def Connection.new
                     peer_uni_limit := config.peer_uni_limit,
                     local_bit,
                     initial_recv_max := config.max_stream_data_local,
-                    initial_send_max := config.max_stream_data_peer
+                    initial_send_max := config.max_stream_data_peer,
+                    send_fin_known := a9,
+                    send_fin_pending := a10,
+                    send_fin_acknowledged := a11
                   },
                 timers := tt,
                 rtt := q,

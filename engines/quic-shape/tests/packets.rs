@@ -167,6 +167,103 @@ fn stream_data_reaches_the_peer_once() {
 }
 
 #[test]
+fn empty_fin_and_fin_after_data_use_no_flow_control_credit() {
+    for bytes in [b"".as_slice(), b"data".as_slice()] {
+        let (mut client, mut server) = pair();
+        let row = client.streams.open_local(0).unwrap();
+        let final_size = bytes.len() as u64;
+        client.streams.max_data_peer = final_size;
+        client.streams.send_max[row] = final_size;
+        if !bytes.is_empty() {
+            let mut data = send(&mut client, row, bytes);
+            assert!(server.receive(&mut data, Time(11)).is_ok());
+            assert!(!server.streams.fin_known[server.streams.find(0)]);
+        }
+        let mut packet = [0; 128];
+        let written = client.send_stream(&mut packet, row, b"", true, Time(12));
+        let total = match written {
+            Ok(total) => total,
+            Err(_) => panic!("FIN consumes no credit"),
+        };
+        let received = server.receive(&mut packet[..total], Time(13));
+        assert!(matches!(received, Ok(r) if r.summary.stream_bytes == 0));
+        let peer_row = server.streams.find(0);
+        assert!(server.streams.fin_known[peer_row]);
+        assert_eq!(server.streams.final_size[peer_row], final_size);
+        assert_eq!(client.streams.data_sent, final_size);
+        assert!(client.streams.send_fin_known[row]);
+
+        client.streams.raise_max_data(final_size + 1);
+        client.streams.raise_max_stream_data(0, final_size + 1);
+        assert!(matches!(
+            client.send_stream(&mut packet, row, b"x", false, Time(14)),
+            Err(SendRefusal::Blocked)
+        ));
+        assert!(matches!(
+            client.send_stream(&mut packet, row, b"", true, Time(14)),
+            Err(SendRefusal::Blocked)
+        ));
+    }
+}
+
+#[test]
+fn fin_carried_with_data_prevents_extension() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut packet = [0; 128];
+    let total = match client.send_stream(&mut packet, row, b"x", true, Time(1)) {
+        Ok(total) => total,
+        Err(_) => panic!("data and FIN should fit"),
+    };
+    assert!(server.receive(&mut packet[..total], Time(2)).is_ok());
+    let peer_row = server.streams.find(0);
+    assert!(server.streams.fin_known[peer_row]);
+    assert_eq!(server.streams.final_size[peer_row], 1);
+    assert_eq!(client.streams.send_high[row], 1);
+    assert!(matches!(
+        client.send_stream(&mut packet, row, b"y", false, Time(3)),
+        Err(SendRefusal::Blocked)
+    ));
+    assert_eq!(client.streams.send_high[row], 1);
+}
+
+#[test]
+fn lost_empty_fin_is_repaired_once_and_acknowledged() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let other = client.streams.open_local(4).unwrap();
+    let mut packet = [0; 128];
+    assert!(
+        client
+            .send_stream(&mut packet, row, b"", true, Time(1))
+            .is_ok()
+    );
+    for _ in 0..3 {
+        send(&mut client, other, b"data");
+    }
+    let mut ack = protected_frames(&mut server, 0, &ack_frame(3, 2, &[]));
+    assert!(client.receive(&mut ack, Time(20)).is_ok());
+    assert!(client.streams.send_fin_pending[row]);
+    assert!(!client.streams.send_fin_acknowledged[row]);
+    let total = match client.send_stream(&mut packet, row, b"", false, Time(21)) {
+        Ok(total) => total,
+        Err(_) => panic!("lost FIN should be sent again"),
+    };
+    assert!(server.receive(&mut packet[..total], Time(22)).is_ok());
+    let peer_row = server.streams.find(0);
+    assert!(server.streams.fin_known[peer_row]);
+    assert_eq!(server.streams.final_size[peer_row], 0);
+    let mut ack = protected_frames(&mut server, 1, &ack_frame(4, 0, &[]));
+    assert!(client.receive(&mut ack, Time(23)).is_ok());
+    assert!(client.streams.send_fin_acknowledged[row]);
+    assert!(!client.streams.send_fin_pending[row]);
+    assert!(matches!(
+        client.send_stream(&mut packet, row, b"", true, Time(24)),
+        Err(SendRefusal::Blocked)
+    ));
+}
+
+#[test]
 fn later_eliciting_packets_keep_or_expedite_the_ack_deadline() {
     let (mut client, mut server) = pair();
     let mut first = protected_frames(&mut client, 0, &[1]);
