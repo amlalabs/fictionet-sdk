@@ -35,6 +35,51 @@ Spec changes: `operation_charge` in `DhcpEngineSpec/ClientOutputBound.lean`
 is public (was private), as `timer_charge` before it. No statement
 changed.
 
+## Round 10 verdicts (Fable check of round 9, Astra findings)
+
+The Fable check of round 9 reported no findings.
+
+Astra file `reviews-62b/findings/rebuild-engine-dhcp.md`, re-read in
+full. DHCP-1 to DHCP-3: the fixes are in place (`wake_spec`,
+`addresses_spec`, `received_new_spec` build in every full build this
+round), so they stay fixed. DHCP-D1 to D3, updated:
+
+- D1 (c), the cumulative clock bound: closed by `run_clock` (the clock of
+  a run's end state is the sum of its ticks) and `run_within` (after a run
+  shorter than `LIMIT / 10` actions, an action is in `ClientWithin`
+  exactly when the summed ticks stay within `LIMIT`). Only the clock is
+  assumed, as decision 1 says. (a) also had a second instance, found this
+  round: `Client::step` mapped a receive past `LIMIT` to `Blocked(Some
+  m)`, the observation of a client with no room. Fixed in 200ca367b7
+  (`receive_step`, `Refused` past `LIMIT`; the message is dropped).
+- D2: the full-run witnesses are still open (witness runs 1 to 8).
+- D3: the receive domain from actual payloads is now proved
+  (`receive_sound`, `receive_conforming`). The encoder half stays with the
+  encoder lane (decision 9).
+
+New in the file since round 9, the "finishing the Rust engines faster"
+review:
+
+- DHCP-S1 (compose the ACK path with the helper theorems, pump once at
+  the receive wrapper): confirmed, and already done in round 9
+  (`input_spec` uses `accept_ack_spec`, `nak_spec`, `configure_spec`;
+  `receive_spec` calls `pump_spec` once). No change.
+- DHCP-S2 (probe in Rust guard order; stale probe consumed even with a
+  full queue, matching probe with a full queue Busy): confirmed and done,
+  cf0c9e3d64 (`probe_spec`). `staleProbe` has no room premise, and the
+  Rust tests the address before `output_room`; both cases are disjuncts
+  of `probe_spec` at any capacity.
+- DHCP-S3 (assemble the client theorem; empty drain, past-`LIMIT` refusal
+  and returned output told apart; counters preserved along runs): done
+  for the theorem (`step_spec`, `client_start`, `client_step`,
+  `run_counters`); the chained run from `new` is open (witness runs).
+- Speed review, cross-engine items: advice, no DHCP defect. The proof-kit
+  pilot (item 2) is not done; it is optional.
+
+Rule slip, round 10: one Bash call ran `python3 -` with an empty heredoc
+(the same slip as round 9). It ran nothing, wrote no file, and nothing
+was committed from it.
+
 ## Review findings (GPT-6.2-Astra, against 95dfd8c52d), verdicts
 
 All three were verdicted and fixed in round 3; rounds 4 and 5 found
@@ -314,24 +359,92 @@ round-9 Rust change touches only `accept_ack`, and `wake_spec`,
 verdicts (fixed) stand. DHCP-D1 to D3 are unchanged; the offer-facts
 part of D2 is now closed by `input_spec`.
 
+
+Round 10 (steps 3 to 7), each over the translation, standard axioms only:
+- `DhcpClientProbe` (step 3): `bind_spec` (`bind` = `bindClient`),
+  `decline_spec` (`decline` = `declineClient`), `bind_effects`,
+  `decline_effects`, `probe_some`/`probe_none` (call equations), and
+  `probe_spec`: from `Related ∧ Inv ∧ Settled`, two-sided: a result for
+  the candidate's address (`Checks`) with output room is `clear` or
+  `conflict` then the pump, with `Related ∧ Inv ∧ Settled` after; any
+  other address is `staleProbe`, state unchanged; the candidate's address
+  without room is `fullProbe` (`Busy`, state unchanged); `Refused`, state
+  unchanged, only past `LIMIT`. `Inv.effects` (`DhcpClientReceive`) is
+  `Inv.input`'s body over `TimerEffects`; `Inv.input` calls it.
+- `DhcpClientCommand` (step 4): `command_spec`, the five command
+  theorems as one over every Rust `Command`.
+- `DhcpClientStep` (step 5): `act`, `obs` (none for `Refused`),
+  `ClientWithin`, `receive_step_spec`, and `step_spec`: for every
+  `Action`, either `obs` gives a spec observation and the call is a
+  `ClientTransition` of `act` with it, ending in `Related ∧ Inv ∧
+  Settled`; or `Refused`, state unchanged, and outside `ClientWithin` or
+  no spec transition. A message that comes back (`Blocked`) is the
+  message itself. Rust change: `Client::step` on `Receive` calls
+  `receive_step` (`Refused` past `LIMIT`).
+- `DhcpClientClose` (step 6, decision 1 shape): `Reached` (a spec
+  `ClientRun` ending in the state the client stands for, with `Related`,
+  `Inv`, `Settled`), `client_start` (`new` on every Rust configuration:
+  `Reached` with the empty run for every entropy source under a
+  `Supported` spec configuration, or a refusal exactly when none is
+  `Supported`), `client_step` (from `Reached`, an action in `ClientWithin`
+  appends a spec transition and is `Reached` again, or is `Refused` with
+  the state unchanged exactly when the spec has no transition).
+- `DhcpClientCounters` (step 6, `run_counters`): `pump_moves` (at most
+  two timer steps, `no_three_timers` from `c.Sound` via `retry_pos`),
+  `operation_moves`, `transition_moves` (clock + the action's ticks, at
+  most 10 draws, 5 tries), `run_clock`, `run_counters` (entropy index ≤
+  10 n, tries ≤ 5 n), `run_within` (iff, see the verdicts).
+- `DhcpClientAdapter` (step 7): the adapter `receive` over the translated
+  `Received::new` (`B := Slice U8`, `sliceOf`, `wire_sliceOf`),
+  `receive_sound` and `receive_conforming` (a payload that fits a slice).
+
+Round 10 checks at 7d7b445fe2: fmt, clippy -D warnings, tests (13 pass),
+`xtask aeneas` (engine-dhcp retranslated for `receive_step` at
+200ca367b7, then unchanged) and `--check`, `lake build --wfail` of every
+target, and the gate (`engines/dhcp/verification` and `udp-verification`
+build; record `engine-dhcp-target/verify-runs/1795035771370869830.json`
+names this worktree and its private Aeneas library). Main had not moved
+(64c137f81d).
+
 ## Remaining, in the brief's order
 
-1. Step 2, Receive: done in round 9 (`input_spec`, `receive_spec`).
-   `input_spec` gives `Related` and `Frame`; `Inv.input` turns that into
-   `Inv` and `Budget 3` once the caller supplies the charge bound, which
-   `receive_spec` takes from `operation_charge` of the `.receive`
-   operation.
-2. Step 3, Probe: `bind` = `bindClient`, `decline` = `declineClient`,
-   `probe_spec` (clear, conflict, fullProbe, staleProbe).
-3. Step 4 rest: one `command_spec` over the Rust `Command` combining the
-   five command theorems.
-4. Step 5 `step_spec` (the Drain case is `step_drain_spec`), step 6
-   `client_step` (closing, under decision 1: `ClientWithin` domain and
-   `run_counters`), step 7 receive obligations.
-5. Witness runs 1 to 8 of the brief, each from `new`; then replace
-   `release_run` (run 7; Fable's route needs no receive: Boot with a
-   saved lease, tick to the start timer, the four request attempts, the
-   give-up timer falling back to BOUND, Release, drain).
+1. Step 6, the rest, for `ClientObligations` itself:
+   - `specEntropy`: the Rust `Entropy` built from the spec's, so
+     `EntropyRel` holds by construction (the brief's sketch, with
+     `B := Slice U8`, `sliceRef`, `sliceClone`).
+   - Uniqueness of the view: `Related msg c s a → Related msg c s a' →
+     a = a'` (needs `QueueProofs.holds_unique`), then a view function.
+   - Instantiating `Interface.ClientObligations` needs decision 1's spec
+     change (option A, approved): `supports` and the input domain in
+     `Interface.Client`, `Reachable` and `step` (the counters within
+     `LIMIT` through `run_within`, messages that are `ofWire` of a
+     deliverable payload, saved leases the Rust type holds). It changes
+     `DhcpEngineSpec.lean` (Interface) and its users
+     (`AdapterPreservation.lean`, `DhcpUdpAgreement.lean`, one premise
+     each). Until then `client_start`/`client_step` is the result
+     (option B shape).
+2. Witness runs 1 to 8 of the brief, each from `new` through
+   `client_start` and `client_step` with `B := Slice U8` and concrete
+   payload bytes; `Decoded` from `received_new_spec`; the decoder through
+   `DhcpDecode.decode_spec` and `decide +kernel`. Run 7 replaces
+   `release_run` (Fable round-5 finding 2). Also the payload with a
+   request `op` and a reply type for which `Received.new` returns `none`.
+   These close Astra D2's run part and S3's chained run.
+3. `sendSound` and `sendComplete` stay conditional on the encoder lane
+   (decision 9): any encoder with `Dhcp.Interface.CodecObligations`
+   through `clientDatagram_of_codec`.
+
+Proof-writing notes (round 10): Aeneas `Result` here is a coinductive
+tree, so `match … with | .ok x => …` is not a pattern; name the value by
+choice (`DhcpClientAdapter.receive`). A `let (a, b) := (x, y)` left by a
+translated pair match is best removed by a call equation proved with
+`unfold; simp [h, hs]` (then `rfl`), as `probe_some`, `probe_none` and
+the `hcall` of `decline_spec` do; `{ s with f := s.f }` is `s` by `rw
+[← hf]`. Inside `⟨…⟩`, write `(by cases h)`: `by cases h, x` parses
+`x` as a second `cases` target. `if_pos`/`if_neg`/`dif_pos` are
+deprecated here: `simp only [eq_true h, ↓reduceIte]`, or `split`.
+`simp only [hroom]` with `hroom : P` also turns a conjunct `P` of the
+goal into `True`; use `rw [decide_eq_true hroom]`.
 
 Proof-writing notes (round 8): to prove a call equation whose
 translation chains pair-returning calls through a `deref_mut`
