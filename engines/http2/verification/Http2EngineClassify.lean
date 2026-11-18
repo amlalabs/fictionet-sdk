@@ -13,7 +13,10 @@ digit test of `Interface.decimal`), or is bridged to them here, so the
 local predicates cannot drift from the spec.
 
 What is proved against the spec so far: the first test of `classify`,
-`fs.all fieldValid`, as `all_valid_spec` (RFC 9113 section 8.2.1).
+`fs.all fieldValid`, as `all_valid_spec` (RFC 9113 section 8.2.1), and
+the response arm: `classify_response` unfolds the spec's `classify` on a
+response site to `responseStatus`, and `response_spec` gives the engine's
+`fields::response` that same answer.
 
 The field list the translated function reads is `fieldsOf octets lengths`:
 each field takes its name and then its value from what is left of the
@@ -871,7 +874,7 @@ theorem cast_u8_u32 (p : U8) : (UScalar.cast .U32 p).val = p.val := by
 
 /-- RFC 9110 section 15 and RFC 9113 section 8.3.2: the status code the
 spec's `classify` reads from a `:status` value, or 0 where it makes the
-response malformed. -/
+response malformed. Tied to `classify` itself by `classify_response`. -/
 def statusOf (s : Http2Spec.Interface.Bytes) : Nat :=
   match Http2Spec.Interface.decimal s with
   | some n => if s.length != 3 || n < 100 || 599 < n || n == 101 then 0 else n
@@ -1001,9 +1004,47 @@ def responseStatus (fs : List Http2Spec.Interface.Field) : Nat :=
   | some s => statusOf s
   | none => 0
 
+/-- `responseStatus` is the spec's own response arm: past the field and
+section tests, with the content-length the spec reads, `classify` on a
+response site answers malformed exactly where `responseStatus` is 0, and
+otherwise that status with the length. -/
+theorem classify_response (c : Http2Spec.Connection) (sending : Bool) (id : Nat)
+    (promise : Bool) (fs : List Http2Spec.Interface.Field) (length : Option Nat)
+    (hv : fs.all Http2Spec.Interface.fieldValid = true)
+    (hsite : Http2Spec.Interface.sectionSite c sending id promise = .response)
+    (hs : HttpSemantics.sectionValid .http2 .response (fun _ => false) (fun _ => false)
+        (fs.map Http2Spec.Interface.semanticField) = true)
+    (hl : Http2Spec.Interface.contentLength fs = some length) :
+    Http2Spec.Interface.classify c sending id promise fs =
+      if responseStatus fs = 0 then .malformed else .response (responseStatus fs) length := by
+  have ht : (HttpSemantics.Section.response == HttpSemantics.Section.trailers) = false := by
+    decide
+  have hr : (HttpSemantics.Section.response == HttpSemantics.Section.request) = false := by
+    decide
+  unfold Http2Spec.Interface.classify responseStatus
+  simp only [hv, hsite, hs, hl, ht, hr, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Id.run]
+  cases hone : Http2Spec.Interface.one fs ":status" with
+  | none => rfl
+  | some s =>
+    simp only [statusOf]
+    rcases Option.eq_none_or_eq_some (Http2Spec.Interface.decimal s) with hd | ⟨n, hd⟩
+    · simp only [hd]; rfl
+    · simp only [hd]
+      by_cases hc : ((s.length != 3 || n < 100) || 599 < n) || n == 101
+      · simp only [hc, ↓reduceIte]
+        rfl
+      · simp only [Bool.not_eq_true] at hc
+        simp only [hc, Bool.false_eq_true, ↓reduceIte]
+        simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not,
+          beq_eq_false_iff_ne] at hc
+        have hn0 : n ≠ 0 := by omega
+        simp only [hn0, ↓reduceIte]
+        rfl
+
 /-- The response arm of `fields::classify`, past the section checks: it
-answers malformed exactly where the spec's arm does, and otherwise the
-spec's status with the content-length it was given. -/
+answers malformed exactly where the spec's arm does (`responseStatus` is
+that arm by `classify_response`), and otherwise the spec's status with the
+content-length it was given. -/
 theorem response_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
     (len : fictionet_engine_http2.fields.Declared) :
     ∃ r, fictionet_engine_http2.fields.response o l len = ok r ∧
@@ -1043,5 +1084,6 @@ theorem response_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLeng
 #print axioms one_some
 #print axioms status_spec
 #print axioms response_spec
+#print axioms classify_response
 
 end Http2EngineClassify
