@@ -1,0 +1,306 @@
+//! Properties of the engine's steps, each against the rule it implements.
+
+use super::*;
+use alloc::vec;
+
+fn config(role: Role) -> Config<()> {
+    Config {
+        role,
+        ours: Settings::initial(),
+        authorities: vec![],
+        rtt_milliseconds: 100,
+        settings_processing_milliseconds: 5000,
+        reserved_stream_limit: 100,
+        queued_output_limit: 16,
+        outstanding_settings_limit: 4,
+        field_block_limit: 1 << 24,
+        stored_stream_limit: 32,
+        receive_buffer_limit: 1 << 24,
+        queued_output_byte_limit: 1 << 24,
+    }
+}
+
+fn engine(role: Role) -> Http2<()> {
+    match Http2::new(config(role)) {
+        Some(engine) => engine,
+        None => panic!("a valid configuration starts"),
+    }
+}
+
+/// The transmissions queued, oldest first, emptying the queue.
+fn drain(engine: &mut Http2<()>) -> std::vec::Vec<Transmission> {
+    let mut out = std::vec::Vec::new();
+    while let Some(transmission) = engine.transmission() {
+        out.push(match transmission {
+            Transmission::Settings(values) => Transmission::Settings(*values),
+            Transmission::SettingsAck => Transmission::SettingsAck,
+            Transmission::Ping { ack, data } => Transmission::Ping {
+                ack: *ack,
+                data: *data,
+            },
+            Transmission::Goaway { last, code } => Transmission::Goaway {
+                last: *last,
+                code: *code,
+            },
+            Transmission::CloseTransport => Transmission::CloseTransport,
+        });
+        assert!(engine.step(Input::DrainWire));
+    }
+    out
+}
+
+#[test]
+fn invalid_settings_and_budgets_are_refused() {
+    let mut bad = config(Role::Client);
+    bad.ours.max_frame_size = 16383;
+    assert!(Http2::new(bad).is_none());
+    let mut bad = config(Role::Client);
+    bad.ours.initial_window_size = MAX_WINDOW + 1;
+    assert!(Http2::new(bad).is_none());
+    let mut huge = config(Role::Client);
+    huge.stored_stream_limit = MAX_RECORDS + 1;
+    assert!(Http2::new(huge).is_none());
+    let mut huge = config(Role::Client);
+    huge.receive_buffer_limit = MAX_OCTETS + 1;
+    assert!(Http2::new(huge).is_none());
+    for zeroed in 0..4 {
+        let mut bad = config(Role::Server);
+        match zeroed {
+            0 => bad.queued_output_limit = 0,
+            1 => bad.outstanding_settings_limit = 0,
+            2 => bad.receive_buffer_limit = 65534,
+            _ => bad.queued_output_byte_limit = 35,
+        }
+        assert!(Http2::new(bad).is_none());
+    }
+}
+
+#[test]
+fn the_first_transmission_is_our_settings() {
+    for role in [Role::Client, Role::Server] {
+        let mut engine = engine(role);
+        let sent = drain(&mut engine);
+        assert_eq!(sent.len(), 1);
+        assert!(matches!(sent[0], Transmission::Settings(_)));
+        assert_eq!(engine.queued_bytes, 0);
+        // The SETTINGS frame waits for its acknowledgment.
+        assert!(engine.timer().is_some());
+    }
+}
+
+#[test]
+fn the_settings_timer_fails_the_connection_when_it_runs_out() {
+    let mut engine = engine(Role::Client);
+    let Some(due) = engine.timer() else {
+        panic!("our SETTINGS wait for an ACK")
+    };
+    assert!(due > 0);
+    assert!(engine.step(Input::Tick(due - 1)));
+    assert!(engine.step(Input::SettingsTimeout));
+    assert!(engine.failure().is_none());
+    assert!(engine.step(Input::Tick(1)));
+    assert_eq!(engine.timer(), Some(0));
+    assert!(engine.step(Input::SettingsTimeout));
+    assert!(matches!(engine.failure(), Some(ErrorCode::SettingsTimeout)));
+    // The SETTINGS frame was never started, so it stays first; then GOAWAY
+    // and the close.
+    let sent = drain(&mut engine);
+    assert_eq!(sent.len(), 3);
+    assert!(matches!(sent[0], Transmission::Settings(_)));
+    assert!(matches!(
+        sent[1],
+        Transmission::Goaway {
+            code: ErrorCode::SettingsTimeout,
+            ..
+        }
+    ));
+    assert!(matches!(sent[2], Transmission::CloseTransport));
+    assert!(matches!(
+        engine.event(),
+        Some(Event::Error(ErrorCode::SettingsTimeout))
+    ));
+    assert_eq!(engine.timer(), None);
+}
+
+#[test]
+fn a_failed_connection_keeps_only_the_new_goaway_after_a_drained_preface() {
+    let mut engine = engine(Role::Server);
+    let _ = drain(&mut engine);
+    assert!(engine.step(Input::Ping([1; 8])));
+    assert!(engine.step(Input::DecoderError(ErrorCode::Unknown(5))));
+    // A code that cannot be sent becomes INTERNAL_ERROR, and the queued
+    // PING is dropped.
+    let sent = drain(&mut engine);
+    assert_eq!(sent.len(), 2);
+    assert!(matches!(
+        sent[0],
+        Transmission::Goaway {
+            code: ErrorCode::InternalError,
+            ..
+        }
+    ));
+    // Later errors change nothing.
+    assert!(engine.step(Input::CompressionFailure));
+    assert!(matches!(engine.failure(), Some(ErrorCode::InternalError)));
+    assert_eq!(drain(&mut engine).len(), 0);
+    // Time stops for a failed connection.
+    let before = engine.now;
+    assert!(engine.step(Input::Tick(10)));
+    assert_eq!(engine.now, before);
+}
+
+#[test]
+fn pings_are_refused_when_their_octets_do_not_fit() {
+    let mut small = config(Role::Client);
+    small.queued_output_byte_limit = 36;
+    let Some(mut engine) = Http2::new(small) else {
+        panic!("valid")
+    };
+    // A client's first SETTINGS carry four entries, 24 octets; one PING
+    // fits beside them, a second does not.
+    assert_eq!(engine.queued_bytes, 24);
+    assert!(engine.step(Input::Ping([0; 8])));
+    let queued = engine.queued_bytes;
+    let work = engine.output_work();
+    assert!(!engine.step(Input::Ping([1; 8])));
+    assert_eq!(engine.queued_bytes, queued);
+    assert_eq!(engine.output_work(), work);
+    assert_eq!(engine.ping_count, 1);
+}
+
+#[test]
+fn only_the_newest_pings_are_remembered() {
+    let mut engine = engine(Role::Client);
+    for round in 0..(PING_LIMIT as u8 + 3) {
+        let _ = drain(&mut engine);
+        assert!(engine.step(Input::Ping([round; 8])));
+    }
+    assert_eq!(engine.ping_count, PING_LIMIT);
+    let mut keys = std::vec::Vec::new();
+    for at in 0..engine.ping_count {
+        keys.push(engine.pings[engine.ping_order[at]].key);
+    }
+    let expected: std::vec::Vec<u64> = (3..(PING_LIMIT as u8 + 3))
+        .map(|round| u64::from_be_bytes([round; 8]))
+        .collect();
+    assert_eq!(keys, expected);
+}
+
+#[test]
+fn a_closed_connection_takes_no_ping() {
+    let mut engine = engine(Role::Client);
+    assert!(engine.step(Input::DecoderError(ErrorCode::ProtocolError)));
+    assert!(!engine.step(Input::Ping([0; 8])));
+}
+
+#[test]
+fn unknown_streams_have_no_notices_to_give() {
+    let mut engine = engine(Role::Server);
+    for id in [0, 1, 2, 7, MAX_WINDOW] {
+        assert!(engine.step(Input::EndStream(id)));
+        assert!(engine.step(Input::Closed(id)));
+        assert!(engine.step(Input::TunnelConnected(id)));
+    }
+    assert!(engine.event().is_none());
+    assert_eq!(engine.stored(), 0);
+}
+
+#[test]
+fn stream_table_keeps_ascending_identifiers_and_erases_defaults() {
+    let mut table = Streams::with_capacity(4);
+    let mut open = Stream::new();
+    open.state = State::Opened;
+    for id in [5u32, 1, 3] {
+        assert!(table.put(id, open));
+    }
+    assert_eq!(table.count(), 3);
+    for at in 1..table.count() {
+        assert!(table.row(at - 1).id < table.row(at).id);
+    }
+    assert!(table.put(3, Stream::new()));
+    assert_eq!(table.count(), 2);
+    assert!(table.get(3).is_default());
+    assert!(!table.get(5).is_default());
+    assert!(table.put(7, open));
+    assert!(table.put(9, open));
+    assert!(!table.put(11, open));
+    assert_eq!(table.count(), 4);
+}
+
+#[test]
+fn stream_notices_follow_their_conditions() {
+    let mut engine = engine(Role::Server);
+    let mut stream = Stream::new();
+    stream.state = State::Closed;
+    stream.recv_phase = Phase::Ended;
+    stream.received = 4;
+    stream.delivered = 3;
+    engine.remote_high = 1;
+    assert!(engine.streams.put(1, stream));
+    // Undelivered content holds back the end of the stream.
+    assert!(engine.step(Input::EndStream(1)));
+    assert!(engine.event().is_none());
+    stream.delivered = 4;
+    assert!(engine.streams.put(1, stream));
+    // The close waits for the end.
+    assert!(engine.step(Input::Closed(1)));
+    assert!(engine.event().is_none());
+    assert!(engine.step(Input::EndStream(1)));
+    assert!(matches!(engine.event(), Some(Event::EndStream(1))));
+    assert!(engine.stream(1).end_delivered);
+    assert!(engine.step(Input::EndStream(1)));
+    assert!(engine.step(Input::Closed(1)));
+    assert!(engine.step(Input::DrainEvent));
+    assert!(matches!(engine.event(), Some(Event::Closed(1))));
+    // Once the notices drain and the peer has seen the close, the record
+    // is retired.
+    let _ = drain(&mut engine);
+    assert!(engine.step(Input::DrainEvent));
+    assert!(engine.holds_record(1));
+    engine.settings_acked = 1;
+    assert!(engine.step(Input::Tick(0)));
+    assert!(!engine.holds_record(1));
+    // The identifier stays below the high-water mark: it reads as closed.
+    assert!(engine.stream(1).state.same_as_closed());
+}
+
+#[test]
+fn a_reset_record_waits_a_round_trip_before_retiring() {
+    let mut engine = engine(Role::Server);
+    let _ = drain(&mut engine);
+    let mut stream = Stream::new();
+    stream.state = State::Closed;
+    stream.failed = true;
+    stream.peer_saw = true;
+    stream.reset_at = Some(0);
+    engine.remote_high = 1;
+    assert!(engine.streams.put(1, stream));
+    assert!(engine.step(Input::Tick(100)));
+    assert!(engine.holds_record(1));
+    assert!(engine.step(Input::Tick(1)));
+    assert!(!engine.holds_record(1));
+}
+
+#[test]
+fn a_failed_server_resets_its_tunnels() {
+    let mut engine = engine(Role::Server);
+    let mut tunnel = Stream::new();
+    tunnel.state = State::Opened;
+    tunnel.tunnel = true;
+    let mut plain = Stream::new();
+    plain.state = State::Opened;
+    engine.remote_high = 5;
+    assert!(engine.streams.put(5, tunnel));
+    assert!(engine.streams.put(3, plain));
+    assert!(engine.streams.put(1, tunnel));
+    assert!(engine.step(Input::DecoderError(ErrorCode::ProtocolError)));
+    let mut events = std::vec::Vec::new();
+    while let Some(event) = engine.event() {
+        events.push(event);
+        assert!(engine.step(Input::DrainEvent));
+    }
+    assert_eq!(events.len(), 3);
+    assert!(matches!(events[0], Event::Error(ErrorCode::ProtocolError)));
+    assert!(matches!(events[1], Event::TunnelReset(1)));
+    assert!(matches!(events[2], Event::TunnelReset(5)));
+}

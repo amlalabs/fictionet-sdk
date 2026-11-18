@@ -1,6 +1,7 @@
 import Lake
 open Lake DSL
 
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require protoHttp2Spec from "../../../protocols/http2/verification/spec"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
@@ -11,6 +12,8 @@ package http2Spec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Http2EngineSpec
+-- The Aeneas translation of engines/http2/src.
+@[default_target] lean_lib FictionetEngineHttp2
 @[default_target] lean_lib Http2Capacity where
   roots := #[`Http2EngineSpec.Capacity]
 @[default_target] lean_lib Http2Reading where
