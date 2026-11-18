@@ -1,7 +1,7 @@
 module
 
-public import FictionetProtoJson.Groups.parse_finish
-public import FictionetProtoJson.Groups.encode_Writer
+public import JsonProtoSpec.ParserBounds
+public import JsonProtoSpec.EncodeRefinement
 public import FictionetProtoJson.Groups.Error
 public import JsonProtoSpec.NameComparison
 
@@ -12,69 +12,10 @@ namespace JsonProtoSpec.Runtime
 open Aeneas Aeneas.Std Result
 open fictionet_proto_json
 
-private theorem ok_value {α : Type} {call : Result α} {p : α → Prop}
-    (spec : WP.spec call p) : ∃ value, call = ok value ∧ p value := by
-  cases call <;> simp_all
-
 private theorem exact_value {α : Type} {call : Result α} {value : α}
     (spec : WP.spec call (· = value)) : call = ok value := by
   obtain ⟨actual, result, equals⟩ := ok_value spec
   exact equals ▸ result
-
-/-- Opening a value with no available node leaves the index exactly as it was. -/
-theorem push_full
-    {capacity : Usize} (index : parse.Index capacity) (node : Node)
-    (full : capacity.val ≤ index.len.val) :
-    parse.Index.push index node = ok (.Err .ValueLimit, index) := by
-  have h : capacity ≤ index.len := by scalar_tac
-  simp [parse.Index.push, h]
-
-/-- A successful append occupies exactly one previously unused node slot. -/
-theorem push_room
-    {capacity : Usize} (index : parse.Index capacity) (node : Node)
-    (room : index.len.val < capacity.val) :
-    ∃ next, parse.Index.push index node = ok (.Ok index.len, next) ∧
-      next.nodes = Aeneas.Std.Array.set index.nodes index.len node ∧
-      next.len.val = index.len.val + 1 ∧ next.len.val ≤ capacity.val := by
-  have notFull : ¬ capacity ≤ index.len := by scalar_tac
-  have arrayRoom : index.len.val < index.nodes.length := by simpa using room
-  have nextFits : index.len.val + 1 ≤ Usize.max := by scalar_tac
-  obtain ⟨nodes, update, nodesEq⟩ :=
-    ok_value (Aeneas.Std.Array.update_spec index.nodes index.len node arrayRoom)
-  obtain ⟨len, increment, lenEq⟩ := ok_value
-    (Usize.add_spec (x := index.len) (y := 1#usize) (by simpa using nextFits))
-  refine ⟨{nodes, len}, ?_, nodesEq, ?_, ?_⟩
-  · simp [parse.Index.push, notFull, update, increment]
-  · simpa using lenEq
-  · have : len.val = index.len.val + 1 := by simpa using lenEq
-    change len.val ≤ capacity.val
-    omega
-
-/-- The translated writer enforces both the protocol size and output capacity
-before updating a byte. A successful write advances exactly one position. -/
-theorem put_room
-    (writer : encode.Writer) (byte : U8)
-    (limit : writer.position.val < writer.bytes_max.val)
-    (room : writer.position.val < writer.output.val.length) :
-    ∃ next back, encode.Writer.put writer byte = ok (.Ok (), next, back) ∧
-      next.output = Slice.set writer.output writer.position byte ∧
-      next.output.val.length = writer.output.val.length ∧
-      next.position.val = writer.position.val + 1 ∧ next.position.val ≤ writer.bytes_max.val := by
-  have within : ¬ writer.bytes_max ≤ writer.position := by scalar_tac
-  have outputRoom : ¬ Slice.len writer.output ≤ writer.position := by scalar_tac
-  have nextFits : writer.position.val + 1 ≤ Usize.max := by scalar_tac
-  obtain ⟨output, update, outputEq⟩ :=
-    ok_value (Slice.update_spec writer.output writer.position byte room)
-  obtain ⟨position, increment, positionEq⟩ := ok_value
-    (Usize.add_spec (x := writer.position) (y := 1#usize) (by simpa using nextFits))
-  refine ⟨{writer with output, position}, fun next => {writer with output := next.output},
-    ?_, outputEq, ?_, ?_, ?_⟩
-  · simp [encode.Writer.put, within, outputRoom, update, increment]
-  · simp [outputEq, Slice.set, Slice.setAtNat]
-  · simpa using positionEq
-  · have : position.val = writer.position.val + 1 := by simpa using positionEq
-    change position.val ≤ writer.bytes_max.val
-    omega
 
 /-- An oversize input is refused before the decoder constructs an index. -/
 theorem decode_input_limit
