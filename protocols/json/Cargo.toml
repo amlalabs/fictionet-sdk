@@ -1,0 +1,31 @@
+[package]
+name = "fictionet-proto-json"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Bounded I-JSON and unpadded base64url codecs."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "deny"
+unused_qualifications = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fuzzing)"] }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+
+[dev-dependencies]
+base64 = "0.23"
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+serde_json = "1"
+simd-json = { version = "0.19", default-features = false, features = ["runtime-detection"] }
+
+[[bench]]
+name = "codec"
+harness = false
