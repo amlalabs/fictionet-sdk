@@ -304,8 +304,50 @@ theorem _root_.Tls.MainComplete.first {history : List Tls.HandshakeEvent}
   subst client body
   exact Nat.find_min ex jlt ⟨w, atj⟩
 
+/-- The outstanding contexts a post-handshake Finished leaves behind. -/
+theorem post_outstanding {p : Tls.PostAuth} {o1 o2 : List Bytes}
+    (h1 : p = .gotCertificate o1 false ∨ p = .gotVerify o1)
+    (h2 : p = .gotCertificate o2 false ∨ p = .gotVerify o2) : o1 = o2 := by
+  rcases h1 with rfl | rfl <;> rcases h2 with h | h <;> cases h <;> rfl
+
+/-- RFC 8446 section 4: each message has one successor progress. -/
+theorem _root_.Tls.HandshakeProgress.Next.unique {s a b : Tls.HandshakeProgress}
+    {e : Tls.HandshakeEvent} (h1 : s.Next e a) (h2 : s.Next e b) : a = b := by
+  cases h1 <;> cases h2 <;> simp_all <;>
+    first
+    | (apply Bool.eq_iff_iff.mpr; simp_all)
+    | exact post_outstanding (by assumption) (by assumption)
+
+/-- A history replays to one progress. -/
+theorem _root_.Tls.HandshakeHistory.inv {history : List Tls.HandshakeEvent}
+    {s : Tls.HandshakeProgress} (replay : Tls.HandshakeHistory history s) :
+    (history = [] ∧ s = {}) ∨ ∃ before b e, history = before ++ [e] ∧
+      Tls.HandshakeHistory before b ∧ b.Next e s := by
+  cases replay with
+  | start => exact Or.inl ⟨rfl, rfl⟩
+  | step history b _ e replay next => exact Or.inr ⟨history, b, e, rfl, replay, next⟩
+
+/-- RFC 8446 section 4: the progress a history replays to is unique. -/
+theorem _root_.Tls.HandshakeHistory.unique {history : List Tls.HandshakeEvent}
+    {s t : Tls.HandshakeProgress} (h1 : Tls.HandshakeHistory history s)
+    (h2 : Tls.HandshakeHistory history t) : s = t := by
+  induction h1 generalizing t with
+  | start =>
+    rcases h2.inv with ⟨_, rfl⟩ | ⟨before, b, e, eq, _, _⟩
+    · rfl
+    · simp at eq
+  | step history s next e _ step ih =>
+    rcases h2.inv with ⟨eq, _⟩ | ⟨before, b, e', eq, replay, step'⟩
+    · simp at eq
+    · obtain ⟨rfl, same⟩ := List.append_inj' eq rfl
+      simp only [List.cons.injEq, and_true] at same
+      subst same
+      obtain rfl := ih replay
+      exact step.unique step'
+
 #print axioms LabeledRun.receiveAt
 #print axioms LabeledRun.peerFinishedAt
+#print axioms Tls.HandshakeHistory.unique
 #print axioms LabeledRun.clientFinishedStep
 #print axioms Tls.MainComplete.first
 

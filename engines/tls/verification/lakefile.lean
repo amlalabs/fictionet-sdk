@@ -219,3 +219,5 @@ package tlsSpec where
 @[default_target] lean_lib TlsReceivePointExample
 
 @[default_target] lean_lib TlsServerFinishedExample
+
+@[default_target] lean_lib TlsServerPostAuthExample
