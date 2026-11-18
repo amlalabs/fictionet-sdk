@@ -700,7 +700,14 @@ theorem goawayPushW_work (c : Config) (bound : Nat) (t : Connection) (push : Nat
   · simp
 
 /-- RFC 9114 section 7.2.6: a received GOAWAY visits each live row and, on a
-server, each retained push once. -/
+server, each retained push once. Section 5.2 lets the peer repeat GOAWAY
+with the same identifier, and each repetition repeats this walk. The peer
+cannot grow what it walks: live rows stay within `rowLimit c`, and a
+server's push rows exist only for its own local promises (a client's
+PUSH_PROMISE or push stream is a connection error at a server, and a
+server's CANCEL_PUSH handling creates no row). So every GOAWAY
+frame, at least three octets on the wire, costs at most this bound; there is
+no unbounded work per octet to refuse. -/
 def peerGoawayW (c : Config) (s : Connection) (n : Nat) : Connection × Nat :=
   let a := foldW (fun t sid => goawayStreamW c t n sid) s.streamIds { s with peerGoaway := some n }
   let b : Connection × Nat := if c.role = .server then foldW (goawayPushW c n) s.pushIds a.1 else (a.1, 0)

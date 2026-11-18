@@ -1,4 +1,5 @@
 import Http3EngineSpec.StepWorkInput
+import Http3EngineSpec.PushPermissionRun
 import QpackWork
 
 set_option autoImplicit false
@@ -16,9 +17,12 @@ bytes of that event, on every state reachable by `Run` from `initial`.
 
 Configuration terms: `rowLimit c` (peer MAX_STREAMS credit and local API
 budget, `RowCount.run_rows_bound`), the advertised field-section maximum
-`c.fieldMax`, the advertised table capacity, and the QPACK codec limits.
-State terms that configuration does not bound: `pushIds` (live push rows),
-`pushPermissions` (client grants) and `outstandingStorage` (local sender
+`c.fieldMax`, the advertised table capacity, the QPACK codec limits, and
+`c.maximumRememberedPushes`, which bounds the client's push grants on every
+run (`Refinement.run_push_permissions`).
+State terms that configuration does not bound: `pushIds` (live push rows; on
+a server only local promises create them, so they count the trusted
+application's retained promises) and `outstandingStorage` (local sender
 sections, bounded by the engine's provisioned capacity, `Output.Bounded`).
 -/
 
@@ -39,6 +43,7 @@ structure Reach (c : Config) (s : Connection) : Prop where
   encode : ∀ i, (applyEncoder c.staticTable (settingsValues c.localSettings).table s.qpack.decoding i).2 ≤
     (settingsValues c.localSettings).table / 5 + 113
   decode : ∀ sec, (decodeWithMaximum c.staticTable s.qpack.decoding sec c.fieldMax).2 ≤ decodeBound c
+  permissions : s.pushPermissions.length ≤ c.maximumRememberedPushes
 
 theorem advertised_fieldMax {c : Config} (valid : ConfigValid c) :
     (settingsValues c.localSettings).fields = some c.fieldMax := by
@@ -55,6 +60,7 @@ theorem reach_of_run {c : Config} {n : Negotiated} {events : List Event} {s : Co
   catalog := EncodingState.catalog ((initial_encoding_state c n).run valid run)
   shape := Http3Engine.Refinement.run_pending_state run
   encode := run_encoder_work valid run
+  permissions := Http3Engine.Refinement.run_push_permissions run
   decode := by
     intro sec
     have := run_decode_work valid run sec c.fieldMax
@@ -132,7 +138,7 @@ theorem frameReadWork_bound (limits : Qpack.Limits) (raw : Http3Spec.RawFrame) :
 /-- The work every peer-input class is bounded by, apart from its own wire
 octets: rows, live pushes, client grants, decode and the field maximum. -/
 def stateBound (c : Config) (s : Connection) : Nat :=
-  27 * rowLimit c + 30 * s.pushIds.length + s.pushPermissions.length + decodeBound c +
+  27 * rowLimit c + 30 * s.pushIds.length + c.maximumRememberedPushes + decodeBound c +
     2 * c.fieldMax + 100
 
 theorem frame_work {c : Config} {s t : Connection} {id : Nat} {f : Frame}
@@ -147,6 +153,7 @@ theorem frame_work {c : Config} {s t : Connection} {id : Nat} {f : Frame}
       c.fieldMax (advertised_fieldMax reach.valid) reach.catalog reach.shape
     have decode := reach.sectionDecode (decodedPeerFrame limits c s row raw)
     have rows := reach.rows
+    have permissions := reach.permissions
     unfold stateBound
     omega
 
@@ -159,6 +166,7 @@ theorem dataChunk_work {c : Config} {s t : Connection} {id : Nat} {bytes : Bytes
   have work := receiveFrameW_work c s id (.data bytes) false false false c.fieldMax
     (advertised_fieldMax reach.valid) reach.catalog reach.shape
   have rows := reach.rows
+  have permissions := reach.permissions
   simp only [frameEntries, sectionDecodeWork] at work
   unfold stateBound
   omega
@@ -171,6 +179,7 @@ theorem sectionRequired_work {c : Config} {s t : Connection} {id : Nat} {push : 
   refine ⟨receiveSectionRequiredW_value _ _ _ _ _, ?_⟩
   have work := receiveSectionRequiredW_work c s id push encoded reach.catalog reach.shape
   have rows := reach.rows
+  have permissions := reach.permissions
   omega
 
 theorem sectionPrefix_work {c : Config} {s t : Connection} {id : Nat} {push : Option Nat}
@@ -192,6 +201,7 @@ theorem sectionComplete_work {c : Config} {s t : Connection} {id : Nat} {sec : S
       duplicates excess repair c.fieldMax (advertised_fieldMax reach.valid) reach.catalog reach.shape
     have decode := reach.decode (completedPeerSection head limits bytes)
     have rows := reach.rows
+    have permissions := reach.permissions
     unfold stateBound
     omega
 
@@ -212,11 +222,13 @@ theorem prefix_work {c : Config} {s t : Connection} {id kind : Nat} {stop : Bool
   cases step
   exact ⟨peerPrefixW_value _ _ _ _ _, peerPrefixW_work _ _ _ _ _⟩
 
-theorem pushId_work {c : Config} {s t : Connection} {id push : Nat}
+theorem pushId_work {c : Config} {s t : Connection} {id push : Nat} (reach : Reach c s)
     (step : CoreStep c s (.pushId id push) t) :
-    (peerPushIdW c s id push).1 = t ∧ (peerPushIdW c s id push).2 ≤ s.pushPermissions.length + 36 := by
+    (peerPushIdW c s id push).1 = t ∧ (peerPushIdW c s id push).2 ≤ c.maximumRememberedPushes + 36 := by
   cases step
-  exact ⟨peerPushIdW_value _ _ _ _, peerPushIdW_work _ _ _ _⟩
+  have := peerPushIdW_work c s id push
+  have := reach.permissions
+  exact ⟨peerPushIdW_value _ _ _ _, by omega⟩
 
 /-- RFC 9204 sections 3.2.2 and 4.3: Insert With Name Reference, Insert With
 Literal Name, Duplicate and Set Dynamic Table Capacity, including the
@@ -289,6 +301,7 @@ theorem resume_work {c : Config} {s t : Connection} {id : Nat} {duplicates exces
     · exact reach.sectionDecode _
     · omega
   have := reach.rows
+  have := reach.permissions
   unfold stateBound
   omega
 
