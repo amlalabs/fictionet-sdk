@@ -99,10 +99,20 @@ def slotQuestion (rows : Array (Pending S A) L) (slot : U16) : Dns.Question :=
 /-- A queued query is the spec's `queryMessage` of its transmission, whose
 question is the current question of the lookup in its slot; the message
 does not depend on the send time. -/
-def outView (rows : Array (Pending S A) L) : Output → DnsEngine.Output
+def outView (rows : Array (Pending S A) L) : Queued → DnsEngine.Output
   | .Query r id slot opt =>
     .query (routeView r)
       (DnsEngine.queryMessage ⟨routeView r, fin16 id, slotQuestion rows slot, optView opt, 0⟩)
+  | .Connect l r => .connect (epView l) (epView r)
+  | .Close k => .close k.val
+  | .Failed h w => .result h.val (.failed (failureView w))
+
+/-- An output `Dns::step` returns, read on its own: a query carries its
+question, so nothing is read from the engine. -/
+def emitView : Output → DnsEngine.Output
+  | .Query r id q opt =>
+    .query (routeView r)
+      (DnsEngine.queryMessage ⟨routeView r, fin16 id, questionView q, optView opt, 0⟩)
   | .Connect l r => .connect (epView l) (epView r)
   | .Close k => .close k.val
   | .Failed h w => .result h.val (.failed (failureView w))
@@ -117,7 +127,7 @@ def attemptKeys (ps : List DnsEngine.Pending) : List (DnsEngine.Route × Fin (2^
 /-- A queued query names a live lookup's slot, and that lookup holds a
 transmission with the query's route and ID: the query is the message of
 one of its in-flight transmissions. -/
-def QueryLive (sl : slots.Slots (Pending S A) L) : Output → Prop
+def QueryLive (sl : slots.Slots (Pending S A) L) : Queued → Prop
   | .Query r id slot _ => slot ∈ liveSlots sl ∧ ∃ p, sl.rows.val[slot.val]? = some p ∧
       (routeView r, fin16 id) ∈ (pendView p).attempts.map attemptKey
   | _ => True
@@ -128,6 +138,7 @@ def drawView (d : U16 × U16) : Fin (2^16) × Fin (2^16) := (fin16 d.1, fin16 d.
 structure Agrees (c : Config P X) (cfg : DnsEngine.Config) : Prop where
   work : c.work_limit.val = cfg.workLimit
   retained : c.max_retained.val = cfg.maxRetained
+  lookups : c.max_lookups.val = cfg.maxLookups
   udp : c.udp_receive.val = cfg.udpReceive.val
   udpMinimum : c.udp_minimum.val = cfg.udpMinimum
   noHistory : c.no_history.val = cfg.noHistory
@@ -166,12 +177,12 @@ abbrev clockLimit : Nat := 2^62
 
 structure Rel (cfg : DnsEngine.Config) (st : Dns L S A C Q P X) (s : DnsEngine.State) : Prop where
   agrees : Agrees st.config cfg
-  capL : cfg.maxRetained ≤ L.val + 2 * cfg.workLimit
+  capL : cfg.maxLookups ≤ L.val
   capC : cfg.maxRetained ≤ C.val
   capQ : cfg.maxRetained ≤ Q.val
   capA : cfg.workLimit ≤ A.val
   capS : S.val ≤ 64
-  ports : L.val * A.val + cfg.excludedPorts.length < 64512
+  ports : cfg.maxLookups * cfg.workLimit + cfg.excludedPorts.length < 64512
   clock : st.now.val < clockLimit
   now : s.now = st.now.val
   zones : s.zones = []
@@ -234,7 +245,7 @@ slot. -/
 theorem outView_congr {sl : slots.Slots (Pending S A) L} {rows : Array (Pending S A) L}
     (same : ∀ i ∈ liveSlots sl, (rows.val[i.val]?).map currentView =
       (sl.rows.val[i.val]?).map currentView)
-    (xs : List Output) (live : ∀ o ∈ xs, QueryLive sl o) :
+    (xs : List Queued) (live : ∀ o ∈ xs, QueryLive sl o) :
     xs.map (outView rows) = xs.map (outView sl.rows) := by
   apply List.map_congr_left
   intro o ho
@@ -250,7 +261,7 @@ theorem outView_congr {sl : slots.Slots (Pending S A) L} {rows : Array (Pending 
 
 /-- The retained credit the engine counts is the spec's `retainedCredits`. -/
 theorem retained_eq {cfg : DnsEngine.Config} {st : Dns L S A C Q P X} {s : DnsEngine.State}
-    (h : Rel cfg st s) (xs : List Output) (hx : QueueProofs.Holds st.output xs) :
+    (h : Rel cfg st s) (xs : List Queued) (hx : QueueProofs.Holds st.output xs) :
     DnsEngine.retainedCredits s =
       xs.length + st.connection_count.val + st.opening_count.val + st.client_credits.val := by
   obtain ⟨ys, hy, hs, _⟩ := h.output

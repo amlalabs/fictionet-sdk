@@ -10,6 +10,7 @@ public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Config_udp_delay
 public import FictionetEngineDns.Groups.Input
 public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
@@ -38,6 +39,7 @@ public import FictionetEngineDns.Groups.table_OnTcp
 public import FictionetEngineDns.Groups.Dns_has_connection
 public import FictionetEngineDns.Groups.Dns_established
 public import FictionetEngineDns.Groups.Dns_entropy
+public import FictionetEngineDns.Groups.Dns_emit
 public import FictionetEngineDns.Groups.Dns_impl_now
 public import FictionetEngineDns.Groups.Dns_queued
 public import FictionetEngineDns.Groups.Dns_holds
@@ -65,11 +67,14 @@ public import FictionetEngineDns.Groups.table_PortTaken
 public import FictionetEngineDns.Groups.table_OnTcp_Insts_Fictionet_engine_dnsTableTestPending_test
 public import FictionetEngineDns.Groups.table_QueryFor
 public import FictionetEngineDns.Groups.table_queued_any_loop
+public import FictionetEngineDns.Groups.tick_OpenChoice
 public import FictionetEngineDns.Groups.tick_Dns_touch_loop
 public import FictionetEngineDns.Groups.tick_Dns_start_open
 public import FictionetEngineDns.Groups.tick_Dns_fresh
 public import FictionetEngineDns.Groups.tick_Dns_tcp_server_loop
+public import FictionetEngineDns.Groups.tick_Dns_source_for_loop
 public import FictionetEngineDns.Groups.tick_Dns_finish
 public import FictionetEngineDns.Groups.tick_Dns_udp_source_loop
 public import FictionetEngineDns.Groups.tick_RttFor
+public import FictionetEngineDns.Groups.tick_Dns_has_route_loop
 public import FictionetEngineDns.Groups.tick_Dns_expire

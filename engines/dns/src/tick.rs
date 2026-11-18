@@ -7,7 +7,7 @@
 //! `self.lookups.slot(at)`.
 
 use crate::table::{self, ClientTo, Expired, KeyIs, OnTcp, OpeningTo, PortTaken};
-use crate::{Attempt, Dns, Endpoint, Failure, Open, Output, Route, Rtt, lookup};
+use crate::{Attempt, Dns, Endpoint, Failure, Open, Queued, Route, Rtt, lookup};
 
 impl<
     const L: usize,
@@ -73,7 +73,7 @@ impl<
             table::drop_outputs(&mut self.output, &table::QueryFor(slot as u16));
             self.lookups.remove_at(at);
             self.client_credits -= credits;
-            self.enqueue(Output::Failed { handle, why });
+            self.enqueue(Queued::Failed { handle, why });
         }
     }
 
@@ -106,18 +106,54 @@ impl<
             return true;
         }
         if self.lookups.rows[slot].tcp {
-            self.service_tcp(at, slot, first, all_in)
+            self.service_tcp(at, slot, all_in)
         } else {
             self.service_udp(at, slot, all_in)
         }
     }
 
-    /// A UDP lookup with a next server. With a source address a send is
-    /// possible: it takes the draw when the draw gives a fresh
-    /// transmission, uses the draw up when it cannot, and waits for one
-    /// when there is none. Without a source address nothing can be sent.
+    /// The first source address of `remote`'s family (`SameFamily`), or
+    /// the source count when there is none.
+    fn source_for(&self, remote: &Endpoint) -> usize {
+        let mut source = 0;
+        while source < self.config.source_count {
+            if source < P {
+                if self.config.sources[source].wide == remote.wide {
+                    return source;
+                }
+            }
+            source += 1;
+        }
+        self.config.source_count
+    }
+
+    /// Whether a next server has a source address of its family.
+    fn has_route(&self, slot: usize, all_in: bool) -> bool {
+        let retry = self.config.retry_limit;
+        let count = lookup::server_count(&self.lookups.rows[slot].request);
+        let mut server = 0;
+        while server < count {
+            if server < S {
+                if lookup::is_next(&self.lookups.rows[slot], server, retry, all_in) {
+                    let remote = self.lookups.rows[slot].request.servers[server];
+                    if self.source_for(&remote) < self.config.source_count {
+                        return true;
+                    }
+                }
+            }
+            server += 1;
+        }
+        false
+    }
+
+    /// A UDP lookup with a next server. With a source address of a next
+    /// server's family a send is possible (a usable port is free: `new`
+    /// sizes the in-flight transmissions below the port range): it takes
+    /// the draw when the draw gives a fresh transmission, uses the draw up
+    /// when it cannot, and waits for one when there is none. Without such
+    /// an address nothing can be sent.
     fn service_udp(&mut self, at: usize, slot: usize, all_in: bool) -> bool {
-        if self.config.source_count == 0 {
+        if !self.has_route(slot, all_in) {
             self.finish(at, Failure::Exhausted);
             return true;
         }
@@ -190,8 +226,8 @@ impl<
         None
     }
 
-    /// A source address from which `(id, port)` to server `server` is a
-    /// fresh transmission.
+    /// A source address of server `server`'s family from which
+    /// `(id, port)` to it is a fresh transmission.
     fn udp_source(&self, slot: usize, server: usize, id: u16, port: u16) -> Option<Route> {
         if server >= S {
             return None;
@@ -201,16 +237,18 @@ impl<
         while source < self.config.source_count {
             if source < P {
                 let from = self.config.sources[source];
-                let route = Route::Udp {
-                    local: Endpoint {
-                        addr: from.addr,
-                        wide: from.wide,
-                        port,
-                    },
-                    remote,
-                };
-                if self.fresh(&route, id) {
-                    return Some(route);
+                if from.wide == remote.wide {
+                    let route = Route::Udp {
+                        local: Endpoint {
+                            addr: from.addr,
+                            wide: from.wide,
+                            port,
+                        },
+                        remote,
+                    };
+                    if self.fresh(&route, id) {
+                        return Some(route);
+                    }
                 }
             }
             source += 1;
@@ -229,8 +267,10 @@ impl<
     /// makes a send possible: it takes the draw when the draw's ID is
     /// fresh on such a connection, uses the draw up when it is not, and
     /// waits for one when there is none. Otherwise the first next server
-    /// gets one shared open, from the first source address.
-    fn service_tcp(&mut self, at: usize, slot: usize, first: usize, all_in: bool) -> bool {
+    /// with an open waits for it, or with a source address of its family
+    /// gets one shared open from the first such address. With neither,
+    /// nothing can be sent.
+    fn service_tcp(&mut self, at: usize, slot: usize, all_in: bool) -> bool {
         if self.tcp_server(slot, all_in) {
             match self.draw {
                 None => {}
@@ -244,18 +284,44 @@ impl<
             }
             return false;
         }
-        if self.config.source_count == 0 {
-            self.finish(at, Failure::Exhausted);
-            return true;
+        match self.open_choice(slot, all_in) {
+            OpenChoice::Wait => false,
+            OpenChoice::Open { local, remote } => {
+                self.start_open(slot, local, remote);
+                false
+            }
+            OpenChoice::Nothing => {
+                self.finish(at, Failure::Exhausted);
+                true
+            }
         }
-        if first >= S {
-            return false;
+    }
+
+    /// The first next server that has an open (`waitingOpen`) or a source
+    /// address of its family (`open`).
+    fn open_choice(&self, slot: usize, all_in: bool) -> OpenChoice {
+        let retry = self.config.retry_limit;
+        let count = lookup::server_count(&self.lookups.rows[slot].request);
+        let mut server = 0;
+        while server < count {
+            if server < S {
+                if lookup::is_next(&self.lookups.rows[slot], server, retry, all_in) {
+                    let remote = self.lookups.rows[slot].request.servers[server];
+                    if table::any(&self.opening, self.opening_count, &OpeningTo(remote)) {
+                        return OpenChoice::Wait;
+                    }
+                    let source = self.source_for(&remote);
+                    if source < P {
+                        if source < self.config.source_count {
+                            let local = self.config.sources[source];
+                            return OpenChoice::Open { local, remote };
+                        }
+                    }
+                }
+            }
+            server += 1;
         }
-        let remote = self.lookups.rows[slot].request.servers[first];
-        if !table::any(&self.opening, self.opening_count, &OpeningTo(remote)) {
-            self.start_open(slot, remote);
-        }
-        false
+        OpenChoice::Nothing
     }
 
     /// Whether a next server has a connection this endpoint opened.
@@ -320,10 +386,9 @@ impl<
         None
     }
 
-    /// `startOpen`: one open to `remote` from the first source, waited
-    /// for `tcp_wait`, charged one unit of the lookup's work.
-    fn start_open(&mut self, slot: usize, remote: Endpoint) {
-        let local = self.config.sources[0];
+    /// `startOpen`: one open from `local` to `remote`, waited for
+    /// `tcp_wait`, charged one unit of the lookup's work.
+    fn start_open(&mut self, slot: usize, local: Endpoint, remote: Endpoint) {
         let count = self.opening_count;
         if count < C {
             self.opening[count] = Open {
@@ -335,7 +400,7 @@ impl<
         }
         self.lookups.rows[slot].remaining -= 1;
         self.client_credits -= 2;
-        self.enqueue(Output::Connect { local, remote });
+        self.enqueue(Queued::Connect { local, remote });
     }
 
     /// `sentState`: keep the transmission in the lookup in slot `slot`,
@@ -374,7 +439,7 @@ impl<
             self.client_credits -= 2;
             self.touch(route);
             self.draw = None;
-            self.enqueue(Output::Query {
+            self.enqueue(Queued::Query {
                 route,
                 id,
                 slot: slot as u16,
@@ -445,11 +510,20 @@ impl<
             self.connection_count,
             &KeyIs(connection.key),
         );
-        self.enqueue(Output::Close {
+        self.enqueue(Queued::Close {
             key: connection.key,
         });
         true
     }
+}
+
+/// What a TCP lookup with no connection to a next server does: wait for
+/// an open, start one, or nothing (no next server has a source address of
+/// its family).
+enum OpenChoice {
+    Wait,
+    Open { local: Endpoint, remote: Endpoint },
+    Nothing,
 }
 
 /// The RTT row for a query from `local`'s address to `remote` (`rttKey`).

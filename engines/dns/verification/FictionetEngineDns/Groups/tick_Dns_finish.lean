@@ -3,20 +3,20 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Failure
-public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_enqueue
 public import FictionetEngineDns.Groups.table_drop_outputs_loop
 public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.slots_Slots_remove_at
-public import FictionetEngineDns.Groups.table_OpeningTo
 public import FictionetEngineDns.Groups.table_QueryFor
+public import FictionetEngineDns.Groups.tick_OpenChoice
 public import FictionetEngineDns.Groups.tick_Dns_touch_loop
 public import FictionetEngineDns.Groups.tick_Dns_start_open
 public import FictionetEngineDns.Groups.tick_Dns_fresh
 public import FictionetEngineDns.Groups.tick_Dns_tcp_server_loop
+public import FictionetEngineDns.Groups.tick_Dns_source_for_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,13 +53,13 @@ def tick.Dns.finish
     let i2 ← lift (UScalar.cast .U16 slot)
     let q ←
       table.drop_outputs
-        table.QueryFor.Insts.Fictionet_engine_dnsTableTestOutput self.output i2
+        table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued self.output i2
     let s ←
       slots.Slots.remove_at (Pending.Insts.CoreMarkerCopy S A) self.lookups
         «at»
     let i3 ← self.client_credits - credits
     Dns.enqueue { self with client_credits := i3, output := q, lookups := s }
-      (Output.Failed p.request.handle why)
+      (Queued.Failed p.request.handle why)
   else ok self
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::service_tcp]:
@@ -67,7 +67,7 @@ def tick.Dns.finish
 def tick.Dns.service_tcp
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  («at» : Std.Usize) (slot : Std.Usize) (first : Std.Usize) (all_in : Bool) :
+  («at» : Std.Usize) (slot : Std.Usize) (all_in : Bool) :
   Result (Bool × (Dns L S A C Q P X))
   := do
   let b ← tick.Dns.tcp_server self slot all_in
@@ -87,23 +87,14 @@ def tick.Dns.service_tcp
             self.config.tcp_wait all_in
         ok (false, self1)
   else
-    if self.config.source_count = 0#usize
-    then
+    let oc ← tick.Dns.open_choice self slot all_in
+    match oc with
+    | tick.OpenChoice.Wait => ok (false, self)
+    | tick.OpenChoice.Open «local» remote =>
+      let self1 ← tick.Dns.start_open self slot «local» remote
+      ok (false, self1)
+    | tick.OpenChoice.Nothing =>
       let self1 ← tick.Dns.finish self «at» Failure.Exhausted
       ok (true, self1)
-    else
-      if first >= S
-      then ok (false, self)
-      else
-        let p ← Array.index_usize self.lookups.rows slot
-        let remote ← Array.index_usize p.request.servers first
-        let b1 ←
-          table.any table.OpeningTo.Insts.Fictionet_engine_dnsTableTestOpen
-            self.opening self.opening_count remote
-        if b1
-        then ok (false, self)
-        else
-          let self1 ← tick.Dns.start_open self slot remote
-          ok (false, self1)
 
 end fictionet_engine_dns

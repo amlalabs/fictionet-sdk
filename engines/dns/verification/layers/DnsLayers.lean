@@ -251,7 +251,7 @@ theorem destination_some {o : Output} (h : OutputValid o) (out : Bytes) :
   | query r m =>
     cases r with
     | udp l r =>
-      obtain ⟨c, hc, _⟩ := udpSend_some h.1 h.2 out
+      obtain ⟨c, hc, _⟩ := udpSend_some h.1.1 h.1.2 out
       exact ⟨.udp c, by simp only [destination, hc, Option.map_some]⟩
     | tcp key => exact ⟨_, rfl⟩
   | respond r origin m budget held =>
@@ -262,7 +262,7 @@ theorem destination_some {o : Output} (h : OutputValid o) (out : Bytes) :
     | tcp key => exact ⟨_, rfl⟩
   | connect l r =>
     obtain ⟨la, hla⟩ := tcpAddress_some h.1.1
-    obtain ⟨ra, hra⟩ := tcpAddress_some h.2.1
+    obtain ⟨ra, hra⟩ := tcpAddress_some h.2.1.1
     exact ⟨.tcp (.connect ⟨some la, UInt16.ofNat l.port.val,
         some ⟨ra, UInt16.ofNat r.port.val⟩⟩),
       by simp only [destination, tcpSocket, hla, hra, Option.map_some]⟩
@@ -275,6 +275,38 @@ theorem reachable_output_routed {cfg : Config} (hc : cfg.Valid) (hu : UnicastVal
     {s t : State} (hs : Reachable cfg s) {i : Input} {o : Output}
     (h : Transition cfg s i (some o) t) (out : Bytes) : ∃ d, destination o out = some d :=
   destination_some (reachable_emitted_valid hc hu hs h) out
+
+/-- A UDP send between endpoints of one family binds a source address of
+the destination's family, so UDP's `chooseSource` does not refuse it with
+`familyMismatch` (RFC 1122 section 4.1.3.6). -/
+theorem udpSend_sameFamily {l r : Endpoint} (hl : Endpoint.Valid l) (hfam : SameFamily l r)
+    (out : Bytes) {c : UdpSpec.Send} (hc : udpSend l r out = some c) :
+    ∃ a, c.binding.address = some a ∧ UdpSpec.sameFamily a c.destination = true := by
+  unfold SameFamily at hfam
+  unfold udpSend at hc
+  rcases hl.1 with h4 | h16
+  · have hr4 : r.addr.length = 4 := hfam ▸ h4
+    simp only [udpAddress, h4, hr4, ↓reduceDIte, Option.some.injEq] at hc
+    subst hc
+    exact ⟨_, rfl, rfl⟩
+  · have hr16 : r.addr.length = 16 := hfam ▸ h16
+    simp only [udpAddress, h16, hr16, ↓reduceDIte, Option.some.injEq,
+      show ¬ (16 = 4) by decide] at hc
+    subst hc
+    exact ⟨_, rfl, rfl⟩
+
+/-- Every UDP query the engine emits from a reachable state is a send UDP
+can make: it has a UDP command whose bound source address is of the
+destination's family. -/
+theorem reachable_query_sendable {cfg : Config} (hc : cfg.Valid) (hu : UnicastValid cfg)
+    {s t : State} (hs : Reachable cfg s) {i : Input} {l r : Endpoint} {m : Dns.Message}
+    (h : Transition cfg s i (some (.query (.udp l r) m)) t) (out : Bytes) :
+    ∃ c a, udpSend l r out = some c ∧ c.binding.address = some a ∧
+      UdpSpec.sameFamily a c.destination = true := by
+  obtain ⟨⟨hl, hr⟩, hfam⟩ := reachable_emitted_valid hc hu hs h
+  obtain ⟨c, hcs, _⟩ := udpSend_some hl hr out
+  obtain ⟨a, ha, hsame⟩ := udpSend_sameFamily hl hfam out hcs
+  exact ⟨c, a, hcs, ha, hsame⟩
 
 /-- UDP takes every send: with room for a command it consumes it and
 answers; without, it holds the command off and the host offers it again. -/

@@ -24,12 +24,18 @@ def RouteValid : Route → Prop
   | .udp l r => Endpoint.Valid l ∧ Endpoint.Valid r
   | .tcp _ => True
 
+/-- A UDP query goes between endpoints of one family (`SameFamily`). -/
+def QueryFamily : Route → Prop
+  | .udp l r => SameFamily l r
+  | .tcp _ => True
+
 /-- What a queued output asks of the layers below: a write on a valid
-route, or a connect between two valid endpoints. -/
+route, or a connect between two valid endpoints; a query and a connect go
+between endpoints of one family, which UDP and TCP require of a send. -/
 def OutputValid : Output → Prop
-  | .query r _ => RouteValid r
+  | .query r _ => RouteValid r ∧ QueryFamily r
   | .respond r _ _ _ _ => RouteValid r
-  | .connect l r => Endpoint.Valid l ∧ Endpoint.Valid r
+  | .connect l r => Endpoint.Valid l ∧ Endpoint.Valid r ∧ SameFamily l r
   | _ => True
 
 /-- IP's unicast addresses have four or sixteen octets. -/
@@ -192,23 +198,23 @@ theorem serviceOne_routesValid {cfg : Config} (hc : cfg.Valid) {p : Pending} {s 
     apply RoutesValid.enqueue
     · apply RoutesValid.touch
       exact hs.replace hp _ _ (fun _ h => h) rfl rfl rfl
-    · show RouteValid a.route
+    · show RouteValid a.route ∧ QueryFamily a.route
       cases hk : a.route with
-      | tcp _ => exact True.intro
+      | tcp _ => exact ⟨True.intro, True.intro⟩
       | udp l r =>
         rw [hk] at hroute
-        obtain ⟨_, hre, ⟨src, hsrc, haddr⟩, hport, _⟩ := hroute
-        refine ⟨⟨haddr ▸ (hc.2.1 src hsrc).1.1, ?_⟩, hre ▸ nextServer_valid hs hp hnext⟩
+        obtain ⟨_, hre, ⟨src, hsrc, haddr⟩, hfam, hport, _⟩ := hroute
+        refine ⟨⟨⟨haddr ▸ (hc.2.1 src hsrc).1.1, ?_⟩, hre ▸ nextServer_valid hs hp hnext⟩, hfam⟩
         rcases hport.1 with h53 | h1024 <;> omega
   | discardDraw => exact ⟨hs.outputs, hs.asked, hs.servers⟩
-  | «open» l e hp _ _ hnext hl =>
+  | «open» l e hp _ _ hnext hl hfam =>
     show RoutesValid (DnsEngine.enqueue _ _)
     apply RoutesValid.enqueue
     · refine ⟨hs.outputs, hs.asked, hs.servers.map _ ?_⟩
       intro x hx
       refine ⟨x, hx, ?_⟩
       split <;> rfl
-    · exact ⟨(hc.2.1 l hl).1, nextServer_valid hs hp hnext⟩
+    · exact ⟨(hc.2.1 l hl).1, nextServer_valid hs hp hnext, hfam⟩
   | exhaustedServers => exact hs.finish p _
   | resourceFailure => exact hs.finish p _
   | busyConnection => exact hs.finish p _

@@ -49,15 +49,20 @@ def Dns.lookup_room
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X) :
   Result Bool
   := do
-  let i ← lift (UScalar.cast .U64 self.config.work_limit)
-  let i1 ← 2#u64 * i
-  let reserve ← i1 + 1#u64
-  if reserve > self.config.max_retained
+  let i ← lift (UScalar.cast .U64 self.lookups.count)
+  let i1 ← lift (UScalar.cast .U64 self.config.max_lookups)
+  if i >= i1
   then ok false
   else
-    let i2 ← Dns.retained self
-    let i3 ← self.config.max_retained - reserve
-    ok (i2 <= i3)
+    let i2 ← lift (UScalar.cast .U64 self.config.work_limit)
+    let i3 ← 2#u64 * i2
+    let reserve ← i3 + 1#u64
+    if reserve > self.config.max_retained
+    then ok false
+    else
+      let i4 ← Dns.retained self
+      let i5 ← self.config.max_retained - reserve
+      ok (i4 <= i5)
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::lookup]:
     Source: 'engines/dns/src/lib.rs' -/

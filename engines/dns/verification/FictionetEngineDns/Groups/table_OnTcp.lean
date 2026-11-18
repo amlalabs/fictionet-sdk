@@ -121,7 +121,7 @@ def Dns.lose_connection
       table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection
       self.connections self.connection_count key
   let q ←
-    table.drop_outputs table.Uses.Insts.Fictionet_engine_dnsTableTestOutput
+    table.drop_outputs table.Uses.Insts.Fictionet_engine_dnsTableTestQueued
       self.output key
   let s ← lookup.lose_all self.lookups key self.now
   ok

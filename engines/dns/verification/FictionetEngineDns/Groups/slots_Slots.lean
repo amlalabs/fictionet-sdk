@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 @[expose] public section
@@ -43,7 +43,7 @@ structure Dns (L : Std.Usize) (S : Std.Usize) (A : Std.Usize) (C : Std.Usize)
   client_credits : Std.U64
   draw : Option (Std.U16 × Std.U16)
   server_idle : Option Std.U64
-  output : fictionet_core.queue.Queue Output Q
+  output : fictionet_core.queue.Queue Queued Q
   config : Config P X
   lookups : slots.Slots (Pending S A) L
   rtts : slots.Slots Rtt 1024#usize

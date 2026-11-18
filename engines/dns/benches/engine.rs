@@ -70,6 +70,7 @@ fn engine(work_limit: u32) -> Box<Engine> {
     let config = Config {
         work_limit,
         max_retained: 64,
+        max_lookups: 64,
         udp_receive: 1232,
         udp_minimum: 2000,
         no_history: 5000,

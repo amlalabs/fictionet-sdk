@@ -49,26 +49,74 @@ theorem entropy_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
   · simp [Dns.step, Dns.entropy, hnone]
   · simp [below, drawView]
 
-/-- A drain pops the queue's head; the lookups stay, so a drained query
-still names a live lookup's slot. -/
+/-- The root name the engine answers for a slot past its table reads as
+the spec's root, the empty label list. -/
+theorem nameView_root : nameView names.Name.ROOT = [] := by
+  unfold nameView names.Name.ROOT
+  have h : (Array.repeat 255#usize 0#u8).val.take (1#u8).val = [0#u8] := by
+    rw [Array.repeat_val, List.take_replicate]; rfl
+  rw [h, show (256 : Nat) = 255 + 1 from rfl, labels]
+  simp
+
+/-- `Dns::question` reads the current question of the lookup in a slot:
+the question a queued query with that slot asks (`outView`). For every
+slot: past the table both sides give the root with type and class 0. -/
+theorem question_spec (st : Dns L S A C Q P X) (slot : U16) :
+    ∃ q, Dns.question st slot = ok q ∧ questionView q = slotQuestion st.lookups.rows slot := by
+  have hcast := cast_u16_usize slot
+  by_cases hs : slot.val < L.val
+  · have hlt : ¬ UScalar.cast .Usize slot >= L := by scalar_tac
+    have hlv : (UScalar.cast .Usize slot).val < L.val := by rw [hcast]; exact hs
+    refine ⟨_, by simp only [Dns.question, lift, bind_ok, hlt, ↓reduceIte, index_ok _ _ hlv]; rfl, ?_⟩
+    simp only [slotQuestion,
+      List.getElem?_eq_getElem (l := st.lookups.rows.val) (by rw [array_length]; exact hs)]
+    simp only [currentView, questionView, hcast]
+  · have hge : UScalar.cast .Usize slot >= L := by scalar_tac
+    refine ⟨_, by simp only [Dns.question, lift, bind_ok, hge, ↓reduceIte]; rfl, ?_⟩
+    have hnone : st.lookups.rows.val[slot.val]? = none := by
+      rw [List.getElem?_eq_none_iff, array_length]; omega
+    simp only [slotQuestion, hnone, questionView, nameView_root]
+    rfl
+
+/-- `Dns::emit` copies the question of a queued query's slot into the
+output: the output read on its own is the queued output's view. -/
+theorem emit_spec (st : Dns L S A C Q P X) (q : Queued) :
+    ∃ o, Dns.emit st q = ok o ∧ emitView o = outView st.lookups.rows q := by
+  cases q with
+  | Query r id slot opt =>
+    obtain ⟨qn, hq, hqv⟩ := question_spec st slot
+    refine ⟨Output.Query r id qn opt, by simp only [Dns.emit, hq, bind_ok], ?_⟩
+    simp only [emitView, outView, hqv]
+  | Connect l r => exact ⟨_, rfl, rfl⟩
+  | Close k => exact ⟨_, rfl, rfl⟩
+  | Failed hd w => exact ⟨_, rfl, rfl⟩
+
+/-- A drain pops the queue's head and hands it over complete: the output,
+read on its own (`emitView`), is the spec's drained output. A query's
+question is copied out of its lookup's slot at the drain, so it does not
+change when the slot is later reused. -/
 theorem drain_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     ∃ o st' s', Dns.step st .Drain = ok (o, st') ∧
-      DnsEngine.Transition cfg s .drain (o.map (outView st'.lookups.rows)) s' ∧ Rel cfg st' s' ∧
-      st'.lookups = st.lookups ∧ ∀ x, o = some x → QueryLive st'.lookups x := by
+      DnsEngine.Transition cfg s .drain (o.map emitView) s' ∧ Rel cfg st' s' ∧
+      st'.lookups = st.lookups := by
   obtain ⟨xs, hx, hs, hlive⟩ := h.output
   obtain ⟨q', hpop, hq'⟩ := QueueProofs.pop_spec st.output xs hx
-  let v := outView st.lookups.rows
-  refine ⟨xs.head?, { st with output := q' }, { s with output := xs.tail.map v }, ?_, ?_, ?_, rfl,
-    fun x hx' => hlive x (List.mem_of_mem_head? hx')⟩
-  · simp [Dns.step, hpop]
-  · cases xs with
-    | nil =>
-      have : { s with output := ([] : List Output).tail.map v } = s := by
-        cases s; simp_all
-      rw [this]
-      exact .drainEmpty s (by simpa using hs)
-    | cons x rest => exact .drain s (v x) (rest.map v) (by simpa using hs)
-  · exact { h with output := ⟨xs.tail, hq', rfl, fun o ho => hlive o (List.mem_of_mem_tail ho)⟩ }
+  have hrel : Rel cfg { st with output := q' }
+      { s with output := xs.tail.map (outView st.lookups.rows) } :=
+    { h with output := ⟨xs.tail, hq', rfl, fun o ho => hlive o (List.mem_of_mem_tail ho)⟩ }
+  cases xs with
+  | nil =>
+    have hsame : { s with output := ([] : List Queued).tail.map (outView st.lookups.rows) } = s := by
+      cases s; simp_all
+    rw [hsame] at hrel
+    refine ⟨none, { st with output := q' }, s, ?_, .drainEmpty s (by simpa using hs), hrel, rfl⟩
+    simp [Dns.step, hpop]
+  | cons x rest =>
+    obtain ⟨o, he, hv⟩ := emit_spec { st with output := q' } x
+    refine ⟨some o, { st with output := q' }, _, ?_, ?_, hrel, rfl⟩
+    · simp [Dns.step, hpop, he]
+    · rw [Option.map_some, hv]
+      exact .drain s _ (rest.map _) (by simpa using hs)
 
 /-! ## Pending opens -/
 

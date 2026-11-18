@@ -113,12 +113,12 @@ theorem attemptKeys_filter (q : DnsEngine.Pending → Bool) (ps : List DnsEngine
 /-! ## The finished lookup's queries -/
 
 /-- The engine's test for a lookup's queued query (`QueryFor`). -/
-def queryFor (slot : U16) : Output → Bool
+def queryFor (slot : U16) : Queued → Bool
   | .Query _ _ x _ => decide (x = slot)
   | _ => false
 
-theorem queryFor_test (slot : U16) (o : Output) :
-    table.QueryFor.Insts.Fictionet_engine_dnsTableTestOutput.test slot o = ok (queryFor slot o) := by
+theorem queryFor_test (slot : U16) (o : Queued) :
+    table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued.test slot o = ok (queryFor slot o) := by
   cases o <;> rfl
 
 /-- What `clearQueries` keeps. -/
@@ -147,7 +147,7 @@ the lookup at list position `at`. -/
 theorem keep_iff {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (at' : Nat) (hat : at' < st.lookups.count.val) {slot : U16}
     (hslot : (liveSlots st.lookups)[at']? = some slot) {p : Pending S A}
-    (hp : st.lookups.rows.val[slot.val]? = some p) (o : Output) (ho : QueryLive st.lookups o) :
+    (hp : st.lookups.rows.val[slot.val]? = some p) (o : Queued) (ho : QueryLive st.lookups o) :
     keepQuery (pendView p) (outView st.lookups.rows o) = !queryFor slot o := by
   cases o with
   | Query r id x opt =>
@@ -283,7 +283,7 @@ theorem finish_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
     apply Nat.mod_eq_of_lt
     have : o.val < 2 ^ 16 := by scalar_tac
     simpa using this
-  obtain ⟨q', hdrop, hq'⟩ := drop_outputs_spec table.QueryFor.Insts.Fictionet_engine_dnsTableTestOutput
+  obtain ⟨q', hdrop, hq'⟩ := drop_outputs_spec table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued
     o st.output (queryFor o) (queryFor_test o) xs hx
   obtain ⟨sl', hrem, hok', hrows', _, hls', hlive'⟩ :=
     remove_at_spec (Pending.Insts.CoreMarkerCopy S A) st.lookups hl at' hat

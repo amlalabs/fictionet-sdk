@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
-public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.lookup_server_count
 public import FictionetEngineDns.Groups.lookup_begin
@@ -30,7 +30,7 @@ namespace fictionet_engine_dns
 def Dns.enqueue
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (output : Output) :
+  (output : Queued) :
   Result (Dns L S A C Q P X)
   := do
   let (_, q) ← fictionet_core.queue.Queue.push self.output output
@@ -48,8 +48,8 @@ def Dns.admit
   if b
   then
     if request.deadline <= self.now
-    then Dns.enqueue self (Output.Failed request.handle Failure.Timeout)
+    then Dns.enqueue self (Queued.Failed request.handle Failure.Timeout)
     else Dns.begin self request
-  else Dns.enqueue self (Output.Failed request.handle Failure.BadRequest)
+  else Dns.enqueue self (Queued.Failed request.handle Failure.BadRequest)
 
 end fictionet_engine_dns

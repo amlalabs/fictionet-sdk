@@ -17,17 +17,19 @@ open fictionet_engine_dns
 namespace DnsEngineRust
 
 def demoConfig : Config 1#usize 1#usize :=
-  { work_limit := 1#u32, max_retained := 3#u64, udp_receive := 512#u16, udp_minimum := 2000#u32,
+  { work_limit := 1#u32, max_retained := 3#u64, max_lookups := 3#u32, udp_receive := 512#u16,
+    udp_minimum := 2000#u32,
     no_history := 5000#u32, retry_limit := 1#u32, tcp_wait := 10000#u64, server_idle := 5000#u64,
     sources := Array.repeat 1#usize Endpoint.ZERO, source_count := 0#usize,
     excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize }
 
 def demoCfg : DnsEngine.Config :=
-  { workLimit := 1, maxRetained := 3, udpReceive := 512, retryLimit := 1, listeners := [], sources := [],
+  { workLimit := 1, maxRetained := 3, maxLookups := 3, udpReceive := 512, retryLimit := 1,
+    listeners := [], sources := [],
     unicastAddresses := [] }
 
 theorem demo_agrees : Agrees demoConfig demoCfg :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [demoConfig], by simp [demoConfig, demoCfg],
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [demoConfig], by simp [demoConfig, demoCfg],
     by simp [demoConfig], by simp [demoConfig, demoCfg]⟩
 
 abbrev DemoEngine := Dns 3#usize 1#usize 1#usize 3#usize 3#usize 1#usize 1#usize
@@ -63,7 +65,7 @@ theorem demo_run : ∃ (st0 st1 st2 : DemoEngine) (o : Output),
     Dns.new 3#usize 1#usize 1#usize 3#usize 3#usize demoConfig = ok (some st0) ∧
     Dns.step st0 (.Lookup noServers) = ok (none, st1) ∧
     Dns.step st1 .Drain = ok (some o, st2) ∧
-    outView st2.lookups.rows o = .result 7 (.failed .badRequest) := by
+    emitView o = .result 7 (.failed .badRequest) := by
   obtain ⟨st0, hnew, _, h0⟩ := demo_start
   obtain ⟨o1, st1, s1, run1, t1, h1, r1⟩ :=
     step_refines h0 DnsEngine.Interface.Reachable.start (.Lookup noServers) trivial
