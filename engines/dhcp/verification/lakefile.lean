@@ -151,6 +151,9 @@ DHCPRELEASE. -/
 /-- A received message in a state with room: `ClientInputStep`. -/
 @[default_target] lean_lib DhcpClientInput
 
+/-- Receiving a message: `receive` and `fullReceive`, then the pump. -/
+@[default_target] lean_lib DhcpClientReceive
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
