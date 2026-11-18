@@ -8,3 +8,5 @@ public import HpackRefines.Fields
 public import HpackRefines.Static
 public import HpackRefines.Strings
 public import HpackRefines.Progress
+public import HpackRefines.Context
+public import HpackRefines.Rep
