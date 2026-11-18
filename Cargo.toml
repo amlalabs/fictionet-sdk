@@ -2,6 +2,7 @@
 members = [
     "xtask",
     "bench-support",
+    "stack-bench",
     "core",
     "codec",
     "protocols/*",
