@@ -103,7 +103,7 @@ def connection.Ssh.receive_request_reply
         let cr ←
           types.ChanReq.Insts.CoreCloneClone.clone
             worldBytesInst.corecloneCloneInst request
-        let r ←
+        let (_, r) ←
           ring.Ring.push self.notices (types.Notice.RequestResult id cr
             accepted)
         if accepted

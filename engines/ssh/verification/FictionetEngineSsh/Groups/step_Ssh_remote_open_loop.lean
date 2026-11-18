@@ -125,7 +125,7 @@ def step.Ssh.on_answer_open
                       worldAccountsInst self1 o3 peer o3.window o3.max_packet
                   let o4 ← ring.Ordered.push self1.channels ch
                   let t ← worldBytesInst.empty
-                  let r ←
+                  let (_, r) ←
                     ring.Ring.push self1.ready
                       (types.Msg.ChannelOpenConfirmation peer id
                       self1.settings.receive_window
@@ -134,13 +134,13 @@ def step.Ssh.on_answer_open
                     { self1 with ready := r, channels := o4 })
                 else
                   let t ← worldBytesInst.empty
-                  let r ←
+                  let (_, r) ←
                     ring.Ring.push self1.ready (types.Msg.ChannelOpenFailure
                       peer reason t t)
                   ok (step.Observation.None, { self1 with ready := r })
               else
                 let t ← worldBytesInst.empty
-                let r ←
+                let (_, r) ←
                   ring.Ring.push self1.ready (types.Msg.ChannelOpenFailure peer
                     reason t t)
                 ok (step.Observation.None, { self1 with ready := r })

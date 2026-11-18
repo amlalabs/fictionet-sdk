@@ -106,11 +106,11 @@ def step.Ssh.on_answer_request
             then
               if ok1
               then
-                let r ←
+                let (_, r) ←
                   ring.Ring.push self1.ready (types.Msg.ChannelSuccess peer)
                 ok (step.Observation.None, { self1 with ready := r })
               else
-                let r ←
+                let (_, r) ←
                   ring.Ring.push self1.ready (types.Msg.ChannelFailure peer)
                 ok (step.Observation.None, { self1 with ready := r })
             else ok (step.Observation.None, self1)

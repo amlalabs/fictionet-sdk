@@ -5,9 +5,9 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_ChanReq
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
+public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_PendingRequest
 public import FictionetEngineSsh.Groups.engine_Settings
-public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.engine_Ssh_live_by_peer_loop
 public import FictionetEngineSsh.Groups.engine_Ssh_channel_at
 @[expose] public section
@@ -27,6 +27,40 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ssh
+/-- [fictionet_engine_ssh::ring::{fictionet_engine_ssh::ring::Ring<T>}::push_growing]:
+    Source: 'engines/ssh/src/ring.rs'
+    Visibility: public -/
+def ring.Ring.push_growing
+  {T : Type _} (self : ring.Ring T) (item : T) : Result (ring.Ring T) := do
+  let capacity := alloc.vec.Vec.len self.slots
+  let (v, i) ←
+    if self.len < capacity
+    then
+      do
+      let room ← capacity - self.head
+      let pos ←
+        if self.len < room
+        then self.head + self.len
+        else self.len - room
+      let (_, index_mut_back) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
+          T)) self.slots pos
+      let v1 := index_mut_back (some item)
+      ok (v1, self.head)
+    else
+      if self.head = 0#usize
+      then
+        do
+        let v1 ← alloc.vec.Vec.push self.slots (some item)
+        ok (v1, self.head)
+      else
+        do
+        let v1 ← alloc.vec.Vec.insert self.slots self.head (some item)
+        let i1 ← self.head + 1#usize
+        ok (v1, i1)
+  let i1 ← self.len + 1#usize
+  ok { slots := v, head := i, len := i1 }
+
 /-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::sent_channel_request]:
     Source: 'engines/ssh/src/engine.rs' -/
 def engine.Ssh.sent_channel_request
@@ -65,7 +99,7 @@ def engine.Ssh.sent_channel_request
       then
         do
         let r ←
-          ring.Ring.push ch.requests_out ({ want_reply, request } :
+          ring.Ring.push_growing ch.requests_out ({ want_reply, request } :
             engine.PendingRequest B)
         ok { ch with requests_out := r }
       else ok ch

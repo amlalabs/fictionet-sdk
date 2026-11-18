@@ -53,7 +53,7 @@ def step.Ssh.on_preamble
         let b1 ← step.preamble_ok s
         if b1
         then
-          let r ←
+          let (_, r) ←
             ring.Ring.push self.output (types.TransportOutput.Preamble text)
           ok (step.Observation.None, { self with output := r })
         else ok (step.Observation.Refused, self)

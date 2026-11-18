@@ -132,7 +132,7 @@ def step.Ssh.on_channel_request
                         want_reply value)
                     if b4
                     then
-                      let r ←
+                      let (_, r) ←
                         ring.Ring.push self.ready (types.Msg.ChannelRequest
                           peer want_reply value)
                       match real with
@@ -144,7 +144,7 @@ def step.Ssh.on_channel_request
                           worldWorldInst.fake_x11_cookie self.world
                             self.random_index
                         let i ← self.random_index + 1#u64
-                        let r1 ←
+                        let (_, r1) ←
                           ring.Ring.push self.notices (types.Notice.X11Cookie
                             id protocol fake real1)
                         ok (step.Observation.None,
@@ -184,7 +184,7 @@ def step.Ssh.on_channel_request
                       want_reply value)
                   if b4
                   then
-                    let r ←
+                    let (_, r) ←
                       ring.Ring.push self.ready (types.Msg.ChannelRequest peer
                         want_reply value)
                     match real with
@@ -196,7 +196,7 @@ def step.Ssh.on_channel_request
                         worldWorldInst.fake_x11_cookie self.world
                           self.random_index
                       let i ← self.random_index + 1#u64
-                      let r1 ←
+                      let (_, r1) ←
                         ring.Ring.push self.notices (types.Notice.X11Cookie id
                           protocol fake real1)
                       ok (step.Observation.None,
@@ -240,7 +240,7 @@ def step.Ssh.on_channel_request
                       want_reply value)
                   if b4
                   then
-                    let r ←
+                    let (_, r) ←
                       ring.Ring.push self.ready (types.Msg.ChannelRequest peer
                         want_reply value)
                     match real with
@@ -252,7 +252,7 @@ def step.Ssh.on_channel_request
                         worldWorldInst.fake_x11_cookie self.world
                           self.random_index
                       let i ← self.random_index + 1#u64
-                      let r1 ←
+                      let (_, r1) ←
                         ring.Ring.push self.notices (types.Notice.X11Cookie id
                           protocol fake real1)
                       ok (step.Observation.None,
@@ -291,7 +291,7 @@ def step.Ssh.on_channel_request
                     want_reply value)
                 if b4
                 then
-                  let r ←
+                  let (_, r) ←
                     ring.Ring.push self.ready (types.Msg.ChannelRequest peer
                       want_reply value)
                   match real with
@@ -303,7 +303,7 @@ def step.Ssh.on_channel_request
                       worldWorldInst.fake_x11_cookie self.world
                         self.random_index
                     let i ← self.random_index + 1#u64
-                    let r1 ←
+                    let (_, r1) ←
                       ring.Ring.push self.notices (types.Notice.X11Cookie id
                         protocol fake real1)
                     ok (step.Observation.None,

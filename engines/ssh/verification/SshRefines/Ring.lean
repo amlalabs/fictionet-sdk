@@ -133,12 +133,76 @@ theorem vacant_slot (r : ring.Ring T) (xs : List T) (held : Holds r xs)
   rw [← address]
   exact held.2.2.2.1 k lower offset
 
-/-- `push` puts the item after the newest, growing the slots when full. -/
+/-- `push` with a free slot puts the item after the newest and keeps the storage. -/
 theorem push_spec (r : ring.Ring T) (xs : List T) (h : Holds r xs) (item : T)
-    (room : xs.length < Usize.max) :
-    ∃ r', ring.Ring.push r item = ok r' ∧ Holds r' (xs ++ [item]) := by
+    (free : xs.length < r.slots.val.length) :
+    ∃ r', ring.Ring.push r item = ok (true, r') ∧ Holds r' (xs ++ [item]) ∧
+      r'.slots.val.length = r.slots.val.length := by
   obtain ⟨hl, hle, hhead, vacant, hslots⟩ := h
   unfold ring.Ring.push
+  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := r.len) (y := 1#usize) (by scalar_tac))
+  have one : (1#usize).val = 1 := rfl
+  rw [one] at hi1v
+  have hcap : (alloc.vec.Vec.len r.slots).val = r.slots.val.length := by simp
+  have hc : ¬ r.len >= alloc.vec.Vec.len r.slots := by
+    have : r.len.val < (alloc.vec.Vec.len r.slots).val := by rw [hcap, hl]; exact free
+    scalar_tac
+  have hh : r.head.val < r.slots.val.length := by
+    rcases hhead with h | ⟨h, _⟩
+    · exact h
+    · omega
+  obtain ⟨room1, hroom, hroomv⟩ := ok_of_spec
+    (Usize.sub_spec (x := alloc.vec.Vec.len r.slots) (y := r.head) (by rw [hcap]; omega))
+  rw [hcap] at hroomv
+  have hat : ∃ slot : Usize, (if r.len < room1 then r.head + r.len else r.len - room1) = ok slot ∧
+      slot.val = pos r.slots.val.length r.head.val xs.length := by
+    by_cases hr : r.len < room1
+    · have hrv : r.len.val < room1.val := by scalar_tac
+      obtain ⟨s, hs, hsv⟩ := ok_of_spec (Usize.add_spec (x := r.head) (y := r.len) (by scalar_tac))
+      refine ⟨s, by simp [hr, hs], ?_⟩
+      rw [hsv]; unfold pos; split <;> omega
+    · have hrv : ¬ r.len.val < room1.val := by scalar_tac
+      obtain ⟨s, hs, hsv⟩ := ok_of_spec (Usize.sub_spec (x := r.len) (y := room1) (by omega))
+      refine ⟨s, by simp [hr, hs], ?_⟩
+      rw [hsv.1]; unfold pos; split <;> omega
+  obtain ⟨slot, hat, hatv⟩ := hat
+  have hatl : slot.val < r.slots.val.length := by rw [hatv, pos]; split <;> omega
+  have hidx : alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option T)) r.slots
+      slot = ok (r.slots.val[slot.val], alloc.vec.Vec.set r.slots slot) := by
+    rw [alloc.vec.Vec.index_mut_slice_index]
+    obtain ⟨⟨x, back⟩, hx, hxv⟩ := ok_of_spec (alloc.vec.Vec.index_mut_usize_spec r.slots slot hatl)
+    rw [hx]
+    rw [hxv.1, hxv.2]
+  refine ⟨{ r with slots := alloc.vec.Vec.set r.slots slot (some item), len := i1 }, ?_, ?_,
+    by simp⟩
+  · simp only [hc, ↓reduceIte, hroom, bind_ok, hat, hidx, hi1]
+    rfl
+  refine ⟨by simp [hi1v, hl], ?_, Or.inl ?_, ?_, fun k hk => ?_⟩
+  · simp; omega
+  · simpa using hh
+  · intro k lower upper
+    simp only [List.length_append, List.length_singleton] at lower
+    simp only [alloc.vec.Vec.set_val_eq, List.length_set] at upper ⊢
+    have different : slot.val ≠ pos r.slots.val.length r.head.val k := by
+      rw [hatv]; unfold pos; split <;> split <;> omega
+    rw [List.getElem?_set_ne different, vacant k (by omega) upper]
+  · simp only [List.length_append, List.length_singleton] at hk
+    simp only [alloc.vec.Vec.set_val_eq, List.length_set]
+    by_cases hkl : k = xs.length
+    · subst hkl
+      rw [← hatv, List.getElem?_set_self hatl]
+      simp
+    · have hk' : k < xs.length := by omega
+      have hne : slot.val ≠ pos r.slots.val.length r.head.val k := by
+        rw [hatv]; unfold pos; split <;> split <;> omega
+      rw [List.getElem?_set_ne hne, hslots k hk', List.getElem_append_left hk']
+
+/-- `push_growing` puts the item after the newest, growing the slots when full. -/
+theorem push_growing_spec (r : ring.Ring T) (xs : List T) (h : Holds r xs) (item : T)
+    (room : xs.length < Usize.max) :
+    ∃ r', ring.Ring.push_growing r item = ok r' ∧ Holds r' (xs ++ [item]) := by
+  obtain ⟨hl, hle, hhead, vacant, hslots⟩ := h
+  unfold ring.Ring.push_growing
   obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := r.len) (y := 1#usize) (by scalar_tac))
   have one : (1#usize).val = 1 := rfl
   rw [one] at hi1v
@@ -368,7 +432,8 @@ theorem pop_spec (r : ring.Ring T) (xs : List T) (h : Holds r xs) :
 
 /-- `clear` empties the ring and starts it again at slot 0. -/
 theorem clear_spec (r : ring.Ring T) (xs : List T) (h : Holds r xs) :
-    ∃ r', ring.Ring.clear r = ok r' ∧ Holds r' [] := by
+    ∃ r', ring.Ring.clear r = ok r' ∧ Holds r' [] ∧
+      r'.slots.val.length = r.slots.val.length := by
   have loop : ∀ (ys : List T) (q : ring.Ring T), Holds q ys →
       ∃ q', ring.Ring.clear_loop q = ok (q'.slots, q'.len) ∧ Holds q' [] ∧
         q'.slots.val.length = q.slots.val.length := by
@@ -389,8 +454,8 @@ theorem clear_spec (r : ring.Ring T) (xs : List T) (h : Holds r xs) :
       rw [ring.Ring.clear_loop]
       simp only [hpos, ↓reduceIte, hpop, bind_ok]
       exact hloop
-  obtain ⟨q', hloop, hq', _⟩ := loop xs r h
-  refine ⟨{ slots := q'.slots, head := 0#usize, len := q'.len }, ?_, ?_⟩
+  obtain ⟨q', hloop, hq', hq'l⟩ := loop xs r h
+  refine ⟨{ slots := q'.slots, head := 0#usize, len := q'.len }, ?_, ?_, hq'l⟩
   · simp [ring.Ring.clear, hloop]
   · refine ⟨hq'.1, by simp, ?_, ?_, fun k hk => by simp at hk⟩
     · by_cases hc : 0 < q'.slots.val.length

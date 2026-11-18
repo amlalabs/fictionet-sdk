@@ -88,7 +88,7 @@ def connection.Ssh.apply_request
       let o2 ← types.dimension cols width
       let o3 ← types.dimension rows height
       let t ← worldBytesInst.corecloneCloneInst.clone modes
-      let r1 ←
+      let (_, r1) ←
         ring.Ring.push self.notices (types.Notice.Terminal ch.id o2 o3 (some
           t))
       let o4 :=
@@ -147,7 +147,7 @@ def connection.Ssh.apply_request
     | types.ChanReq.WindowChange cols rows width height =>
       let o2 ← types.dimension cols width
       let o3 ← types.dimension rows height
-      let r1 ←
+      let (_, r1) ←
         ring.Ring.push self.notices (types.Notice.Terminal ch.id o2 o3 none)
       let o4 :=
         get_mut_back (some

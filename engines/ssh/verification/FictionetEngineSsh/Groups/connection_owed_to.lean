@@ -88,7 +88,8 @@ def connection.Ssh.receive_close_loop
         let b ← connection.owed_to m peer
         if b
         then ok r1
-        else ring.Ring.push r1 m
+        else let (_, r3) ← ring.Ring.push r1 m
+             ok r3
     let left1 ← left - 1#usize
     connection.Ssh.receive_close_loop r2 peer left1
   else ok r

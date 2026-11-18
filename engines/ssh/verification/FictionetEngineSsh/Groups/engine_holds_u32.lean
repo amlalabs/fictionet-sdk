@@ -127,7 +127,7 @@ def connection.Ssh.receive_confirmation
             connection.Ssh.new_channel worldBytesInst worldWorldInst
               worldAccountsInst self1 o3 peer window max_packet
           let o4 ← ring.Ordered.push self1.channels ch
-          let r ← ring.Ring.push self1.notices (types.Notice.Opened id)
+          let (_, r) ← ring.Ring.push self1.notices (types.Notice.Opened id)
           ok { self1 with notices := r, channels := o4 }
       else
         engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst

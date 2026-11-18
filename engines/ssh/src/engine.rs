@@ -521,8 +521,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.inbox.clear();
         self.ready.clear();
         self.transport_ready.clear();
-        self.output.push(TransportOutput::Close);
-        self.notices.push(Notice::Disconnected { reason });
+        let _ = self.output.push(TransportOutput::Close);
+        let _ = self.notices.push(Notice::Disconnected { reason });
     }
 
     /// RFC 4253 sections 6.4, 7.3 (`SshSpec.emit`): stamp a packet with the
@@ -537,7 +537,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         };
         self.send_sequence = self.send_sequence.wrapping_add(1);
         self.unaccounted = Some(self.send_epoch);
-        self.output.push(TransportOutput::Packet(packet));
+        let _ = self.output.push(TransportOutput::Packet(packet));
     }
 
     /// RFC 4253 sections 10, 11.1 (`SshSpec.disconnect`).
@@ -581,7 +581,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             received_newkeys: false,
         }));
         self.random_index += 1;
-        self.transport_ready.push(Msg::Kexinit(Box::new(sent)));
+        let _ = self.transport_ready.push(Msg::Kexinit(Box::new(sent)));
     }
 
     /// RFC 4253 section 9 (`SshSpec.rekeyDue`).
@@ -696,12 +696,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 if let Some(x) = &mut self.exchange {
                     x.material = Some(reply.material);
                 }
-                self.transport_ready.push(Msg::KexdhReply {
+                let _ = self.transport_ready.push(Msg::KexdhReply {
                     host_key: reply.host_key,
                     f: reply.f,
                     signature: reply.signature,
                 });
-                self.transport_ready.push(Msg::Newkeys);
+                let _ = self.transport_ready.push(Msg::Newkeys);
             }
         }
     }
@@ -831,7 +831,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::Unimplemented { .. } => {}
             Msg::Debug { always, text, .. } => {
                 if always {
-                    self.notices.push(Notice::Display { text });
+                    let _ = self.notices.push(Notice::Display { text });
                 }
             }
             Msg::Kexinit(k) => self.receive_kexinit(k, payload),
@@ -839,7 +839,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::Newkeys => self.receive_newkeys(),
             message => {
                 let service_allowed = self.may_receive_service();
-                self.inbox.push(crate::engine::Inbound {
+                let _ = self.inbox.push(crate::engine::Inbound {
                     message,
                     payload,
                     sequence,
@@ -876,7 +876,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 self.auth.busy = false;
                 self.auth.accepted = true;
                 self.auth.continuation = false;
-                self.notices.push(Notice::Authenticated {
+                let _ = self.notices.push(Notice::Authenticated {
                     user: self.auth.user.clone(),
                     service: self.auth.service.clone(),
                 });
@@ -919,7 +919,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                     }
                 }
                 if confirmed {
-                    self.notices.push(Notice::Opened { id });
+                    let _ = self.notices.push(Notice::Opened { id });
                 }
             }
         }
@@ -949,7 +949,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             _ => None,
         };
         if want_reply {
-            self.global_out.push(crate::engine::PendingGlobal {
+            let _ = self.global_out.push(crate::engine::PendingGlobal {
                 want_reply,
                 request,
             });
@@ -968,7 +968,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         };
         if let Some(ch) = self.channel_at(pos) {
             if want_reply {
-                ch.requests_out.push(PendingRequest {
+                ch.requests_out.push_growing(PendingRequest {
                     want_reply,
                     request,
                 });

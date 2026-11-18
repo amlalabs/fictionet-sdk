@@ -58,7 +58,7 @@ def connection.Ssh.close_channel_loop
       if q.want_reply
       then
         let m ← connection.request_reply B Clause1_Num peer false
-        let r1 ← ring.Ring.push r m
+        let (_, r1) ← ring.Ring.push r m
         connection.Ssh.close_channel_loop r1 o2 pos peer more
       else connection.Ssh.close_channel_loop r o2 pos peer more
   else ok (r, o)
@@ -85,7 +85,7 @@ def connection.Ssh.close_channel
     if ch.closing
     then ok { self with ready := r, channels := o2 }
     else
-      let r1 ← ring.Ring.push r (types.Msg.ChannelClose ch.peer)
+      let (_, r1) ← ring.Ring.push r (types.Msg.ChannelClose ch.peer)
       ok { self with ready := r1, channels := o2 }
 
 end fictionet_engine_ssh

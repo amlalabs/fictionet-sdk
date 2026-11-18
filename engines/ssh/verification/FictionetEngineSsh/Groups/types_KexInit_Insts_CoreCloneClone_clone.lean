@@ -79,7 +79,7 @@ def engine.Ssh.begin_exchange
       offer
   let t ← worldBytesInst.empty
   let i ← self.random_index + 1#u64
-  let r ← ring.Ring.push self.transport_ready (types.Msg.Kexinit sent)
+  let (_, r) ← ring.Ring.push self.transport_ready (types.Msg.Kexinit sent)
   ok
     {
       self

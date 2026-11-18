@@ -187,7 +187,7 @@ def step.Ssh.on_global_request
               self (types.Msg.GlobalRequest want_reply request)
           if b2
           then
-            let r ←
+            let (_, r) ←
               ring.Ring.push self.ready (types.Msg.GlobalRequest want_reply
                 request)
             ok (step.Observation.None, { self with ready := r })

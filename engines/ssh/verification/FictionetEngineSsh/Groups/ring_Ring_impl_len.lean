@@ -51,7 +51,7 @@ def connection.Ssh.queue_global
   then
     if reply
     then
-      let r ← ring.Ring.push self.ready types.Msg.RequestFailure
+      let (_, r) ← ring.Ring.push self.ready types.Msg.RequestFailure
       ok { self with ready := r }
     else ok self
   else
@@ -66,17 +66,21 @@ def connection.Ssh.queue_global
         | some oldest =>
           let r3 ←
             if oldest.want_reply
-            then ring.Ring.push self.ready types.Msg.RequestFailure
+            then
+              do
+              let (_, r4) ←
+                ring.Ring.push self.ready types.Msg.RequestFailure
+              ok r4
             else ok self.ready
           ok (r3, r2)
       else ok (self.ready, self.global_in)
     let shown ←
       types.GlobalReq.Insts.CoreCloneClone.clone
         worldBytesInst.corecloneCloneInst request
-    let r2 ←
+    let (_, r2) ←
       ring.Ring.push r1 ({ want_reply := reply, request } :
         engine.PendingGlobal B)
-    let r3 ← ring.Ring.push self.notices (types.Notice.Global shown)
+    let (_, r3) ← ring.Ring.push self.notices (types.Notice.Global shown)
     ok { self with ready := r, notices := r3, global_in := r2 }
 
 end fictionet_engine_ssh

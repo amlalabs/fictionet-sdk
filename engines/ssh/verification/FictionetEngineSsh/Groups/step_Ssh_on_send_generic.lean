@@ -89,7 +89,7 @@ def step.Ssh.on_send_generic
               self m
           if b1
           then
-            let r ← ring.Ring.push self.transport_ready m
+            let (_, r) ← ring.Ring.push self.transport_ready m
             ok (step.Observation.None, { self with transport_ready := r })
           else ok (step.Observation.Refused, self)
         else ok (step.Observation.Refused, self)

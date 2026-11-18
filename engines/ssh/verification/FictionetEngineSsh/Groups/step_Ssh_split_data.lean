@@ -144,9 +144,9 @@ def step.Ssh.split_data
                 let length1 := Slice.len s1
                 let i1 ← length1 / 2#usize
                 let t1 ← worldBytesInst.part data1 i1 length1
-                let r1 ←
+                let (_, r1) ←
                   ring.Ring.push_front r (types.Msg.ChannelData recipient1 t1)
-                let r2 ←
+                let (_, r2) ←
                   ring.Ring.push_front r1 (types.Msg.ChannelData recipient t)
                 ok (true, { self with ready := r2 })
               | types.Msg.ChannelExtendedData recipient1 code data1 =>
@@ -155,10 +155,10 @@ def step.Ssh.split_data
                 let length1 := Slice.len s1
                 let i1 ← length1 / 2#usize
                 let t1 ← worldBytesInst.part data1 i1 length1
-                let r1 ←
+                let (_, r1) ←
                   ring.Ring.push_front r (types.Msg.ChannelExtendedData
                     recipient1 code t1)
-                let r2 ←
+                let (_, r2) ←
                   ring.Ring.push_front r1 (types.Msg.ChannelData recipient t)
                 ok (true, { self with ready := r2 })
               | types.Msg.ChannelEof _ => ok (false, { self with ready := r })
@@ -240,9 +240,9 @@ def step.Ssh.split_data
                 let length1 := Slice.len s1
                 let i1 ← length1 / 2#usize
                 let t1 ← worldBytesInst.part data1 i1 length1
-                let r1 ←
+                let (_, r1) ←
                   ring.Ring.push_front r (types.Msg.ChannelData recipient1 t1)
-                let r2 ←
+                let (_, r2) ←
                   ring.Ring.push_front r1 (types.Msg.ChannelExtendedData
                     recipient code t)
                 ok (true, { self with ready := r2 })
@@ -252,10 +252,10 @@ def step.Ssh.split_data
                 let length1 := Slice.len s1
                 let i1 ← length1 / 2#usize
                 let t1 ← worldBytesInst.part data1 i1 length1
-                let r1 ←
+                let (_, r1) ←
                   ring.Ring.push_front r (types.Msg.ChannelExtendedData
                     recipient1 code1 t1)
-                let r2 ←
+                let (_, r2) ←
                   ring.Ring.push_front r1 (types.Msg.ChannelExtendedData
                     recipient code t)
                 ok (true, { self with ready := r2 })

@@ -32,35 +32,24 @@ namespace fictionet_engine_ssh
     Source: 'engines/ssh/src/ring.rs'
     Visibility: public -/
 def ring.Ring.push
-  {T : Type _} (self : ring.Ring T) (item : T) : Result (ring.Ring T) := do
+  {T : Type _} (self : ring.Ring T) (item : T) :
+  Result (Bool × (ring.Ring T))
+  := do
   let capacity := alloc.vec.Vec.len self.slots
-  let (v, i) ←
-    if self.len < capacity
-    then
-      do
-      let room ← capacity - self.head
-      let pos ←
-        if self.len < room
-        then self.head + self.len
-        else self.len - room
-      let (_, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-          T)) self.slots pos
-      let v1 := index_mut_back (some item)
-      ok (v1, self.head)
-    else
-      if self.head = 0#usize
-      then
-        do
-        let v1 ← alloc.vec.Vec.push self.slots (some item)
-        ok (v1, self.head)
-      else
-        do
-        let v1 ← alloc.vec.Vec.insert self.slots self.head (some item)
-        let i1 ← self.head + 1#usize
-        ok (v1, i1)
-  let i1 ← self.len + 1#usize
-  ok { slots := v, head := i, len := i1 }
+  if self.len >= capacity
+  then ok (false, self)
+  else
+    let room ← capacity - self.head
+    let pos ←
+      if self.len < room
+      then self.head + self.len
+      else self.len - room
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
+        T)) self.slots pos
+    let i ← self.len + 1#usize
+    let v := index_mut_back (some item)
+    ok (true, { self with slots := v, len := i })
 
 /-- [fictionet_engine_ssh::auth::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::auth_reply]:
     Source: 'engines/ssh/src/auth.rs' -/
@@ -72,7 +61,7 @@ def auth.Ssh.auth_reply
   (m : types.Msg B Clause1_Num) (continuation : Bool) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let r ← ring.Ring.push self.ready m
+  let (_, r) ← ring.Ring.push self.ready m
   ok
     {
       self

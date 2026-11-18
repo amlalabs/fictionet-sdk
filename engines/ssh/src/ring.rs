@@ -3,12 +3,13 @@
 //! `Ring` is a first-in, first-out queue and `Ordered` a list kept in
 //! insertion order. Both hold their items in a `Vec<Option<T>>` made with
 //! the configured size when the engine is built. Within that size no
-//! operation allocates. The spec bounds most of these queues in every
-//! reachable state (`SshSpec.Memory`), and the engine is built with those
-//! bounds, so they never grow. A few lists only trusted world code or the
-//! application can lengthen, and the spec gives them no limit; a push past
-//! the setup size grows the storage there instead of refusing a step the
-//! spec allows.
+//! operation allocates. The spec bounds the queues in every reachable state
+//! (`SshSpec.Memory`, `SshChannelCapacity`), and the engine is built with
+//! those bounds, so a `Ring` refuses a push only when the bound is broken.
+//! A few lists only the application can lengthen have no spec limit: a
+//! channel's requests awaiting the peer's reply (`Ring::push_growing`) and
+//! the forwardings (`Ordered`). Those grow past their setup size instead of
+//! refusing a step the spec allows.
 
 use alloc::vec::Vec;
 
@@ -51,8 +52,32 @@ impl<T> Ring<T> {
         self.len == 0
     }
 
-    /// Puts `item` after the newest.
-    pub fn push(&mut self, item: T) {
+    /// Puts `item` after the newest. When every slot is held the queue
+    /// refuses: it returns false and is left as it was. The engine's queues
+    /// are built with the spec's reachable bounds, so every push the engine
+    /// makes fits (`SshRefines`: each step's push is proved to succeed).
+    pub fn push(&mut self, item: T) -> bool {
+        let capacity = self.slots.len();
+        if self.len >= capacity {
+            return false;
+        }
+        // The slot after the newest, past the end counted from the start.
+        let room = capacity - self.head;
+        let pos = if self.len < room {
+            self.head + self.len
+        } else {
+            self.len - room
+        };
+        self.slots[pos] = Some(item);
+        self.len += 1;
+        true
+    }
+
+    /// Puts `item` after the newest, growing the storage when every slot is
+    /// held. Only for a list the spec does not bound (a channel's requests
+    /// awaiting the peer's reply), where refusing would refuse a step the
+    /// spec allows.
+    pub fn push_growing(&mut self, item: T) {
         let capacity = self.slots.len();
         if self.len < capacity {
             // The slot after the newest, past the end counted from the start.
@@ -96,22 +121,21 @@ impl<T> Ring<T> {
         }
     }
 
-    /// Puts `item` before the oldest.
-    pub fn push_front(&mut self, item: T) {
+    /// Puts `item` before the oldest. Refuses like `push` when every slot
+    /// is held.
+    pub fn push_front(&mut self, item: T) -> bool {
         let capacity = self.slots.len();
-        if self.len < capacity {
-            self.head = if self.head == 0 {
-                capacity - 1
-            } else {
-                self.head - 1
-            };
-            self.slots[self.head] = Some(item);
-        } else {
-            // Full: the slot at `head` becomes the new oldest, and every
-            // later slot moves one place on.
-            self.slots.insert(self.head, Some(item));
+        if self.len >= capacity {
+            return false;
         }
+        self.head = if self.head == 0 {
+            capacity - 1
+        } else {
+            self.head - 1
+        };
+        self.slots[self.head] = Some(item);
         self.len += 1;
+        true
     }
 
     /// Takes the oldest item out.

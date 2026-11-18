@@ -99,7 +99,8 @@ def connection.Ssh.receive_open_failure
     let self1 ←
       connection.Ssh.drop_openings worldBytesInst worldWorldInst
         worldAccountsInst self id
-    let r ← ring.Ring.push self1.notices (types.Notice.OpenFailed id reason)
+    let (_, r) ←
+      ring.Ring.push self1.notices (types.Notice.OpenFailed id reason)
     ok { self1 with notices := r }
   else
     engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst self

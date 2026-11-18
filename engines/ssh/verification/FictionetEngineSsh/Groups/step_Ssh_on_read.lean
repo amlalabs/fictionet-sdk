@@ -106,7 +106,7 @@ def step.Ssh.on_read
                 ok (step.Observation.Refused, { self with channels := o3 })
               | some p =>
                 let (code, bytes) := p
-                let r1 ←
+                let (_, r1) ←
                   ring.Ring.push self.notices (types.Notice.Data id code bytes)
                 let o3 := get_mut_back (some { ch with buffered := r })
                 ok (step.Observation.None,

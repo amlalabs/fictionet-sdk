@@ -88,7 +88,8 @@ def step.Ssh.on_end_output
           let o2 := get_mut_back none
           ok (step.Observation.Refused, { self with channels := o2 })
         | some ch =>
-          let r ← ring.Ring.push self.ready (types.Msg.ChannelEof ch.peer)
+          let (_, r) ←
+            ring.Ring.push self.ready (types.Msg.ChannelEof ch.peer)
           let o2 := get_mut_back (some { ch with sent_eof := true })
           ok (step.Observation.None, { self with ready := r, channels := o2 })
     else ok (step.Observation.Refused, self)

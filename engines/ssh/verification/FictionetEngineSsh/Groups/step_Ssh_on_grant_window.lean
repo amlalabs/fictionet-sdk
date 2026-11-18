@@ -73,7 +73,7 @@ def step.Ssh.on_grant_window
               ok (step.Observation.Refused, { self with channels := o2 })
             else
               let i2 ← lift (UScalar.cast .U32 grown)
-              let r ←
+              let (_, r) ←
                 ring.Ring.push self.ready (types.Msg.ChannelWindowAdjust
                   ch.peer bytes)
               let o2 := get_mut_back (some { ch with receive_window := i2 })

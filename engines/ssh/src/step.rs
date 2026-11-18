@@ -306,7 +306,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
         self.identification_sent = true;
         let v = self.world.identification();
-        self.output.push(TransportOutput::Identification(v));
+        let _ = self.output.push(TransportOutput::Identification(v));
         Some(Observation::None)
     }
 
@@ -319,7 +319,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !preamble_ok(text.as_ref()) {
             return Observation::Refused;
         }
-        self.output.push(TransportOutput::Preamble(text));
+        let _ = self.output.push(TransportOutput::Preamble(text));
         Observation::None
     }
 
@@ -385,7 +385,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.output.clear();
         self.unaccounted = None;
         if self.closed {
-            self.output.push(TransportOutput::Close);
+            let _ = self.output.push(TransportOutput::Close);
         } else {
             self.stop(crate::engine::CONNECTION_LOST);
         }
@@ -533,8 +533,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             }
             _ => return false,
         };
-        self.ready.push_front(second);
-        self.ready.push_front(first);
+        let _ = self.ready.push_front(second);
+        let _ = self.ready.push_front(first);
         true
     }
 
@@ -590,7 +590,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.sendable(&m) {
             return Observation::Refused;
         }
-        self.ready.push(m);
+        let _ = self.ready.push(m);
         Observation::None
     }
 
@@ -608,7 +608,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !generic || !self.sendable(&m) {
             return Observation::Refused;
         }
-        self.transport_ready.push(m);
+        let _ = self.transport_ready.push(m);
         Observation::None
     }
 
@@ -655,7 +655,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             let max_packet = o.max_packet;
             let ch = self.new_channel(o, peer, window, max_packet);
             self.channels.push(ch);
-            self.ready.push(Msg::ChannelOpenConfirmation {
+            let _ = self.ready.push(Msg::ChannelOpenConfirmation {
                 recipient: peer,
                 sender: id,
                 window: self.settings.receive_window,
@@ -663,7 +663,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 data: B::empty(),
             });
         } else {
-            self.ready.push(Msg::ChannelOpenFailure {
+            let _ = self.ready.push(Msg::ChannelOpenFailure {
                 recipient: peer,
                 reason,
                 description: B::empty(),
@@ -689,9 +689,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let (ok, data) = self.forward_result(&q, accepted, allocated);
         if q.want_reply {
             if ok {
-                self.ready.push(Msg::RequestSuccess { data });
+                let _ = self.ready.push(Msg::RequestSuccess { data });
             } else {
-                self.ready.push(Msg::RequestFailure);
+                let _ = self.ready.push(Msg::RequestFailure);
             }
         }
         Observation::None
@@ -744,9 +744,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
         if q.want_reply {
             if ok {
-                self.ready.push(Msg::ChannelSuccess { recipient: peer });
+                let _ = self.ready.push(Msg::ChannelSuccess { recipient: peer });
             } else {
-                self.ready.push(Msg::ChannelFailure { recipient: peer });
+                let _ = self.ready.push(Msg::ChannelFailure { recipient: peer });
             }
         }
         Observation::None
@@ -828,7 +828,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             kind: kind.clone(),
             sent: false,
         });
-        self.ready.push(Msg::ChannelOpen {
+        let _ = self.ready.push(Msg::ChannelOpen {
             sender: id,
             window,
             max_packet,
@@ -877,7 +877,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.sendable(&m) {
             return Observation::Refused;
         }
-        self.ready.push(m);
+        let _ = self.ready.push(m);
         Observation::None
     }
 
@@ -962,11 +962,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.sendable(&m) {
             return Observation::Refused;
         }
-        self.ready.push(m);
+        let _ = self.ready.push(m);
         if let Some((protocol, real)) = real {
             let fake = self.world.fake_x11_cookie(self.random_index);
             self.random_index += 1;
-            self.notices.push(Notice::X11Cookie {
+            let _ = self.notices.push(Notice::X11Cookie {
                 session: id,
                 protocol,
                 fake,
@@ -1029,7 +1029,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             // `length <= send_window`, checked above.
             ch.send_window -= length as u32;
         }
-        self.ready.push(m);
+        let _ = self.ready.push(m);
         Observation::None
     }
 
@@ -1049,7 +1049,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             }
             None => return Observation::Refused,
         };
-        self.ready.push(Msg::ChannelEof { recipient: peer });
+        let _ = self.ready.push(Msg::ChannelEof { recipient: peer });
         Observation::None
     }
 
@@ -1089,7 +1089,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             }
             None => return Observation::Refused,
         };
-        self.ready.push(Msg::ChannelWindowAdjust {
+        let _ = self.ready.push(Msg::ChannelWindowAdjust {
             recipient: peer,
             bytes,
         });
@@ -1135,7 +1135,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let Some((code, bytes)) = taken else {
             return Observation::Refused;
         };
-        self.notices.push(Notice::Data { id, code, bytes });
+        let _ = self.notices.push(Notice::Data { id, code, bytes });
         Observation::None
     }
 
@@ -1155,7 +1155,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return None;
         }
         ch.eof_delivered = true;
-        self.notices.push(Notice::Eof { id });
+        let _ = self.notices.push(Notice::Eof { id });
         Some(Observation::None)
     }
 
@@ -1196,7 +1196,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if let Some(ch) = self.channels.get_mut(pos) {
             ch.exit_reported = true;
         }
-        self.ready.push(m);
+        let _ = self.ready.push(m);
         Observation::None
     }
 
@@ -1236,7 +1236,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         while let Some(pos) = self.find_channel(id) {
             let _ = self.channels.remove(pos);
         }
-        self.notices.push(Notice::Closed { id });
+        let _ = self.notices.push(Notice::Closed { id });
         Some(Observation::None)
     }
 

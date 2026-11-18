@@ -19,7 +19,7 @@ public import FictionetEngineSsh.Groups.engine_Ssh_session_or
 public import FictionetEngineSsh.Groups.engine_Ssh_exchange_material
 public import FictionetEngineSsh.Groups.engine_Ssh_finish_exchange
 public import FictionetEngineSsh.Groups.engine_Ssh_mark_open_sent_loop
-public import FictionetEngineSsh.Groups.engine_Ssh_sent_channel_request
+public import FictionetEngineSsh.Groups.ring_Ring_push_growing
 public import FictionetEngineSsh.Groups.engine_Ssh_sent_global
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -101,7 +101,8 @@ def engine.Ssh.sent_effects
   | engine.Sent.UserauthSuccess =>
     let t ← worldBytesInst.corecloneCloneInst.clone self.auth.user
     let t1 ← worldBytesInst.corecloneCloneInst.clone self.auth.service
-    let r ← ring.Ring.push self.notices (types.Notice.Authenticated t t1)
+    let (_, r) ←
+      ring.Ring.push self.notices (types.Notice.Authenticated t t1)
     ok
       {
         self
@@ -187,7 +188,7 @@ def engine.Ssh.sent_effects
              ok (self2, false)
     if confirmed
     then
-      let r ← ring.Ring.push self1.notices (types.Notice.Opened id)
+      let (_, r) ← ring.Ring.push self1.notices (types.Notice.Opened id)
       ok { self1 with notices := r }
     else ok self1
 

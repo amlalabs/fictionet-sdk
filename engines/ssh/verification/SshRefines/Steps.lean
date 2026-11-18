@@ -169,9 +169,11 @@ theorem drainTransport_refines (bi : world.Bytes B) (wi : world.World W B N M)
   have hv := r.view
   subst hv
   have wf := r.wf
-  obtain ⟨r', hpop, hheld, _⟩ := pop_spec s.output (ringList s.output) wf.output
+  obtain ⟨r', hpop, hheld, hlen⟩ := pop_spec s.output (ringList s.output) wf.output
   refine taken (s' := { s with output := r' }) (obs := .Transport (ringList s.output).head?) r
-    (by simp [step.Ssh.step, hpop]) { wf with output := ringWf_of_holds hheld } rfl rfl ?_
+    (by simp [step.Ssh.step, hpop])
+    { wf with output := ringWf_of_holds hheld, caps := wf.caps.keep rfl hlen rfl rfl rfl rfl rfl rfl }
+    rfl rfl ?_
   have tail : view m c { s with output := r' } =
       { view m c s with output := (view m c s).output.tail } := by
     simp [view, ringList_of_holds hheld, List.map_tail]
@@ -197,9 +199,11 @@ theorem drainNotice_refines (bi : world.Bytes B) (wi : world.World W B N M)
   have hv := r.view
   subst hv
   have wf := r.wf
-  obtain ⟨r', hpop, hheld, _⟩ := pop_spec s.notices (ringList s.notices) wf.notices
+  obtain ⟨r', hpop, hheld, hlen⟩ := pop_spec s.notices (ringList s.notices) wf.notices
   refine taken (s' := { s with notices := r' }) (obs := .Notice (ringList s.notices).head?) r
-    (by simp [step.Ssh.step, hpop]) { wf with notices := ringWf_of_holds hheld } rfl rfl ?_
+    (by simp [step.Ssh.step, hpop])
+    { wf with notices := ringWf_of_holds hheld, caps := wf.caps.keep rfl rfl hlen rfl rfl rfl rfl rfl }
+    rfl rfl ?_
   have tail : view m c { s with notices := r' } =
       { view m c s with notices := (view m c s).notices.tail } := by
     simp [view, ringList_of_holds hheld, List.map_tail]
@@ -263,13 +267,14 @@ theorem identify_refines (bi : world.Bytes B) (wi : world.World W B N M)
   have room_eq := output_room_spec bi wi ai c s wf ag
   by_cases room : (ringList s.output).length < c.outputLimit
   · obtain ⟨v, hv, hvv⟩ := laws.identification
-    have fits : (ringList s.output).length < Usize.max :=
-      below_setting (by rw [← ag.outputLimit]; exact room)
-    obtain ⟨r', hpush, hheld⟩ := push_spec s.output (ringList s.output) wf.output
+    have fits : (ringList s.output).length < s.output.slots.val.length := by
+      have := wf.caps.output; rw [← ag.outputLimit] at this; omega
+    obtain ⟨r', hpush, hheld, hlen⟩ := push_spec s.output (ringList s.output) wf.output
       (types.TransportOutput.Identification v) fits
     refine taken (s' := { s with identification_sent := true, output := r' }) (obs := .None) r
       (by simp [step.Ssh.step, step.Ssh.on_identify, hc, hi, room_eq, room, hv, hpush])
-      { wf with output := ringWf_of_holds hheld } rfl rfl ?_
+      { wf with output := ringWf_of_holds hheld,
+                caps := wf.caps.keep rfl hlen rfl rfl rfl rfl rfl rfl } rfl rfl ?_
     have live : (view m c s).closed = false := by simpa [view] using hc
     have once : (view m c s).identificationSent = false := by simpa [view] using hi
     have room' : SshSpec.outputRoom c (view m c s) := by

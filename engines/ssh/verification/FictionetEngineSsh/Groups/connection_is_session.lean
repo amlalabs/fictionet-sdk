@@ -139,7 +139,8 @@ def connection.Ssh.channel_notice
         let cr ←
           types.ChanReq.Insts.CoreCloneClone.clone
             worldBytesInst.corecloneCloneInst request
-        let r ← ring.Ring.push self.notices (types.Notice.Request ch.id cr)
+        let (_, r) ←
+          ring.Ring.push self.notices (types.Notice.Request ch.id cr)
         if skip
         then ok { self with notices := r }
         else
