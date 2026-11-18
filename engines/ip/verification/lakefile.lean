@@ -18,6 +18,7 @@ package ipSpec where
 @[default_target] lean_lib IpAdapterPreservation
 
 @[default_target] lean_lib IpSatisfiable
+@[default_target] lean_lib IpProbeRuns
 
 @[default_target] lean_lib IpRateLimit
 
