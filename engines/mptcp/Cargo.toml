@@ -1,0 +1,19 @@
+[package]
+name = "fictionet-engine-mptcp"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Multipath TCP data sequence arithmetic and mapping checks for Fictionet."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+fictionet-codec = { path = "../../codec" }
+fictionet-proto-mptcp = { path = "../../protocols/mptcp" }
+
+[[bench]]
+name = "dss"
+harness = false
