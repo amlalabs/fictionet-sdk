@@ -23,7 +23,7 @@ private theorem ordinary_charge {s t : ClientState}
   unfold charge
   omega
 
-private theorem timer_charge {c : ClientConfig} {r : Entropy} {s t : ClientState}
+theorem timer_charge {c : ClientConfig} {r : Entropy} {s t : ClientState}
     (h : ClientTimer c r s t) (hs : charge s ≤ c.outputCapacity) :
     charge t ≤ c.outputCapacity := by
   cases h

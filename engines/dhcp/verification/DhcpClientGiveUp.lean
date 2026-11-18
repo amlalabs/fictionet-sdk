@@ -99,7 +99,8 @@ theorem fail_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     (hroom : a.outputs.length < c.outputCapacity) :
     ∃ s', Client.fail inst cl einst s e = ok s' ∧
       Related msg c s' (DhcpEngineSpec.restartClient r
-        { a with outputs := a.outputs ++ [.notice .failedAndRestarting] }) := by
+        { a with outputs := a.outputs ++ [.notice .failedAndRestarting] }) ∧
+      Frame msg c s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   have hlen : xs.length < OUT.val := by
     simpa [view, h.fixed.config.outputCapacity] using hroom
@@ -113,8 +114,9 @@ theorem fail_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
   have hw1 : Within
       { view msg s xs with
         outputs := (view msg s xs).outputs ++ [.notice .failedAndRestarting] } := hw
-  obtain ⟨s', hs', hr', -⟩ := restart_spec (inst := inst) (cl := cl) he h1 hw1 0#u64 (by simp)
-  refine ⟨s', ?_, by simpa using hr'⟩
+  obtain ⟨s', hs', hr', -, hfr⟩ := restart_spec (inst := inst) (cl := cl) he h1 hw1 0#u64 (by simp)
+  refine ⟨s', ?_, by simpa using hr',
+    (Frame.of_eq rfl rfl (Or.inl rfl) : Frame msg c s { s with outputs := q }).trans hfr⟩
   unfold Client.fail Client.notice
   simp only [hpush, bind_ok]
   exact hs'
@@ -127,7 +129,8 @@ theorem give_up_inform_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.Client
         phase := .informed
         nextAt := none
         outputs := a.outputs ++ [.notice (.defaultsForInform
-          (DhcpEngineSpec.informDefaults c (a.informAddress.getD 0)))] } := by
+          (DhcpEngineSpec.informDefaults c (a.informAddress.getD 0)))] } ∧
+      Frame msg c s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   have hlen : xs.length < OUT.val := by
     simpa [view, h.fixed.config.outputCapacity] using hroom
@@ -143,8 +146,9 @@ theorem give_up_inform_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.Client
     h.fixed x
   obtain ⟨q, hpush, hq'⟩ := push_spec (inst := inst) (cl := cl) s0 xs hq hlen
     (Output.Notice (Notice.DefaultsForInform d))
-  refine ⟨{ s0 with outputs := q }, ?_, h.fixed, h.rows,
-    xs ++ [Output.Notice (Notice.DefaultsForInform d)], hq', ?_⟩
+  refine ⟨{ s0 with outputs := q }, ?_, ⟨h.fixed, h.rows,
+    xs ++ [Output.Notice (Notice.DefaultsForInform d)], hq', ?_⟩,
+    Frame.of_eq rfl rfl (Or.inl rfl)⟩
   · unfold Client.give_up_inform Client.notice
     simp only [hx, hd, hpush, bind_ok, s0]
   · rw [← hxv, ← hdv]
@@ -197,7 +201,8 @@ theorem fall_back_spec (hf : Faithful cl msg) {s : Client B OFFERS OUT}
         phase := .bound
         lease := some l
         nextAt := none
-        outputs := a.outputs ++ [.notice (.initialized l.configuration)] } := by
+        outputs := a.outputs ++ [.notice (.initialized l.configuration)] } ∧
+      Frame msg c s s' := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   have hlen : xs.length < OUT.val := by
     simpa [view, h.fixed.config.outputCapacity] using hroom
@@ -212,8 +217,9 @@ theorem fall_back_spec (hf : Faithful cl msg) {s : Client B OFFERS OUT}
   let s0 : Client B OFFERS OUT := { s with next_at := none, phase := Phase.Bound }
   obtain ⟨q, hpush, hq'⟩ := push_spec (inst := inst) (cl := cl) s0 xs hq hlen
     (Output.Notice (Notice.Initialized x))
-  refine ⟨{ s0 with outputs := q, lease := some L' }, ?_, h.fixed, h.rows,
-    xs ++ [Output.Notice (Notice.Initialized x)], hq', ?_⟩
+  refine ⟨{ s0 with outputs := q, lease := some L' }, ?_, ⟨h.fixed, h.rows,
+    xs ++ [Output.Notice (Notice.Initialized x)], hq', ?_⟩,
+    Frame.of_eq rfl rfl (Or.inl rfl)⟩
   · unfold Client.fall_back Client.notice
     have hcopy : Client.remembered_copy inst cl s = ok (some L') := by
       unfold Client.remembered_copy
@@ -234,7 +240,7 @@ theorem give_up_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState} (h : Related msg c s a)
     (hw : Within a) (hroom : a.outputs.length < c.outputCapacity) :
     ∃ s', Client.give_up inst cl einst s e = ok s' ∧
-      Related msg c s' (DhcpEngineSpec.giveUpClient c r a) := by
+      Related msg c s' (DhcpEngineSpec.giveUpClient c r a) ∧ Frame msg c s s' := by
   have hfail := fail_spec (inst := inst) (cl := cl) (einst := einst) (e := e) he h hw hroom
   have hm := may_fall_back_spec (inst := inst) (cl := cl) h
   obtain ⟨xs, hq, rfl⟩ := h.queue
@@ -243,8 +249,8 @@ theorem give_up_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
   all_goals try
     (simp (config := {decide := true}) only [↓reduceIte]; exact hfail)
   case Informing =>
-    obtain ⟨s', hs', hr'⟩ := give_up_inform_spec (inst := inst) (cl := cl) h hroom
-    refine ⟨s', hs', ?_⟩
+    obtain ⟨s', hs', hr', hfr⟩ := give_up_inform_spec (inst := inst) (cl := cl) h hroom
+    refine ⟨s', hs', ?_, hfr⟩
     simpa [view, phase, hp] using hr'
   case Rebooting =>
     rw [hm]
@@ -260,16 +266,16 @@ theorem give_up_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
           !DhcpEngineSpec.reached (view msg s xs).now
             (lease msg (s.config.fallback.val.map parameter) L).expires &&
           !(view msg s xs).rebootRejected) = true
-      · obtain ⟨s', hs', hr'⟩ := fall_back_spec (inst := inst) hf h hroom hl
-        refine ⟨s', ?_, ?_⟩
+      · obtain ⟨s', hs', hr', hfr⟩ := fall_back_spec (inst := inst) hf h hroom hl
+        refine ⟨s', ?_, ?_, hfr⟩
         · simp only [hl, hc, bind_ok, ↓reduceIte]
           exact hs'
         · simp only [view, hrem, Option.map_some] at hc ⊢
           simp only [hc, ↓reduceIte]
           simpa [view, hp, phase, hrem] using hr'
       · simp only [Bool.not_eq_true] at hc
-        obtain ⟨s', hs', hr'⟩ := hfail
-        refine ⟨s', ?_, ?_⟩
+        obtain ⟨s', hs', hr', hfr⟩ := hfail
+        refine ⟨s', ?_, ?_, hfr⟩
         · simp only [hl, hc, bind_ok, Bool.false_eq_true, ↓reduceIte]
           exact hs'
         · simp only [view, hrem, Option.map_some] at hc ⊢

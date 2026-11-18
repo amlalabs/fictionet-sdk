@@ -33,6 +33,80 @@ this bound, under which no sum overflows. -/
 def Within (a : DhcpEngineSpec.ClientState) : Prop :=
   a.now ≤ limit ∧ a.entropyIndex ≤ 2 * limit ∧ a.tries ≤ 2 * limit
 
+/-- What a collected offer's own fields say about its message. -/
+structure OfferFact {B : Type} (msg : Received B → DhcpEngineSpec.Message)
+    (c : DhcpEngineSpec.ClientConfig) (o : Offer B) : Prop where
+  server : (msg o.message).serverId = some (w32 o.server)
+  acceptable : o.acceptable = DhcpEngineSpec.acceptableOffer c (msg o.message)
+  xid : (msg o.message).xid = w32 o.message.reading.header.xid
+  yiaddr : (msg o.message).yiaddr = w32 o.message.reading.header.yiaddr
+
+/-- Every collected offer's fields agree with its message. -/
+def OfferFacts {B : Type} {OFFERS OUT : Usize} (msg : Received B → DhcpEngineSpec.Message)
+    (c : DhcpEngineSpec.ClientConfig) (s : Client B OFFERS OUT) : Prop :=
+  ∀ i (hi : i < OFFERS.val) o,
+    s.offers.val[i]'(by simp [s.offers.property, hi]) = some o → OfferFact msg c o
+
+/-- The chosen offer's fields agree with its message. -/
+def ChosenFact {B : Type} {OFFERS OUT : Usize} (msg : Received B → DhcpEngineSpec.Message)
+    (c : DhcpEngineSpec.ClientConfig) (s : Client B OFFERS OUT) : Prop :=
+  ∀ o, s.chosen = some o → OfferFact msg c o
+
+/-- What a call keeps of the Rust-only bookkeeping, which the spec state
+does not show: the count `release_ahead`, and the facts about the
+collected and the chosen offers. -/
+structure Frame {B : Type} {OFFERS OUT : Usize} (msg : Received B → DhcpEngineSpec.Message)
+    (c : DhcpEngineSpec.ClientConfig) (s s' : Client B OFFERS OUT) : Prop where
+  ahead : s'.release_ahead = s.release_ahead
+  facts : OfferFacts msg c s → OfferFacts msg c s'
+  chosen : ChosenFact msg c s → ChosenFact msg c s'
+
+theorem Frame.refl {B : Type} {OFFERS OUT : Usize} {msg : Received B → DhcpEngineSpec.Message}
+    {c : DhcpEngineSpec.ClientConfig} (s : Client B OFFERS OUT) : Frame msg c s s :=
+  ⟨rfl, id, id⟩
+
+theorem Frame.trans {B : Type} {OFFERS OUT : Usize} {msg : Received B → DhcpEngineSpec.Message}
+    {c : DhcpEngineSpec.ClientConfig} {s1 s2 s3 : Client B OFFERS OUT}
+    (h1 : Frame msg c s1 s2) (h2 : Frame msg c s2 s3) : Frame msg c s1 s3 :=
+  ⟨h2.ahead.trans h1.ahead, h2.facts ∘ h1.facts, h2.chosen ∘ h1.chosen⟩
+
+/-- A state that keeps the count and the offers, and has no chosen offer
+or the same one. -/
+theorem Frame.of_eq {B : Type} {OFFERS OUT : Usize} {msg : Received B → DhcpEngineSpec.Message}
+    {c : DhcpEngineSpec.ClientConfig} {s s' : Client B OFFERS OUT}
+    (ha : s'.release_ahead = s.release_ahead) (ho : s'.offers = s.offers)
+    (hc : s'.chosen = s.chosen ∨ s'.chosen = none) : Frame msg c s s' where
+  ahead := ha
+  facts := fun h i hi o ho' => h i hi o (by simpa [ho] using ho')
+  chosen := fun h o ho' => by
+    rcases hc with hc | hc
+    · exact h o (hc ▸ ho')
+    · rw [hc] at ho'; cases ho'
+
+/-- A state that keeps the count and the offers, with a chosen offer
+whose fields agree with its message. -/
+theorem Frame.of_offers {B : Type} {OFFERS OUT : Usize} {msg : Received B → DhcpEngineSpec.Message}
+    {c : DhcpEngineSpec.ClientConfig} {s s' : Client B OFFERS OUT}
+    (ha : s'.release_ahead = s.release_ahead) (ho : s'.offers = s.offers)
+    (hc : ChosenFact msg c s') : Frame msg c s s' where
+  ahead := ha
+  facts := fun h i hi o ho' => h i hi o (by simpa [ho] using ho')
+  chosen := fun _ => hc
+
+/-- A state whose offer rows are all empty and has no chosen offer or the
+same one. -/
+theorem Frame.of_empty {B : Type} {OFFERS OUT : Usize} {msg : Received B → DhcpEngineSpec.Message}
+    {c : DhcpEngineSpec.ClientConfig} {s s' : Client B OFFERS OUT}
+    (ha : s'.release_ahead = s.release_ahead)
+    (ho : ∀ j (hj : j < OFFERS.val), s'.offers.val[j]'(by simp [s'.offers.property, hj]) = none)
+    (hc : s'.chosen = s.chosen ∨ s'.chosen = none) : Frame msg c s s' where
+  ahead := ha
+  facts := fun _ i hi o ho' => by rw [ho i hi] at ho'; cases ho'
+  chosen := fun h o ho' => by
+    rcases hc with hc | hc
+    · exact h o (hc ▸ ho')
+    · rw [hc] at ho'; cases ho'
+
 theorem draw_spec {E : Type} {inst : Entropy E} {e : E} {r : DhcpEngineSpec.Entropy}
     (h : EntropyRel inst e r) (i u : U64) :
     ∃ x, draw inst e i u = ok x ∧ x.val = (r.bounded i.val u.val).val := by

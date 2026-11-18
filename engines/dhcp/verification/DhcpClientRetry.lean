@@ -105,7 +105,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       · have hb : (s.xid != old) = false := by rw [e]; exact bne_self_eq_false old
         have hw' : (w32 s.xid == w32 old) = true := by rw [e]; exact beq_self_eq_true _
         refine ⟨{ s with discover_destination := BROADCAST }, by simp only [hb]; rfl,
-          ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl, ⟨rfl, rfl, rfl⟩⟩
+          ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
         simp only [hw', ↓reduceIte]
         simp only [view, w32_broadcast]
         rfl
@@ -114,7 +114,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
         have hw' : (w32 s.xid == w32 old) = false := by simp [hne]
         refine ⟨{ s with discover_secs := t, discover_destination := BROADCAST },
           by simp only [hb, ↓reduceIte, ht, bind_ok], ⟨h.fixed, h.rows, xs, hq, ?_⟩, rfl,
-          ⟨rfl, rfl, rfl⟩⟩
+          ⟨rfl, rfl, rfl, rfl⟩⟩
         simp only [hw', Bool.false_eq_true, ↓reduceIte, hel]
         simp only [view, w32_broadcast]
         rfl
@@ -137,7 +137,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase] using h3, ks2.trans ks3⟩
       simp only [bind_ok, Client.resend, hp, hc, hs2, hs3]
     | none =>
-      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
+      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
       · simp only [bind_ok, Client.resend, hp, hc]
       · simp [retryTail, view, hp, hc, phase, offers]
   case Rebooting =>
@@ -151,7 +151,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase] using h3, ks2.trans ks3⟩
       simp only [bind_ok, Client.resend, hp, hc, hs2, hs3]
     | none =>
-      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
+      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
       · simp only [bind_ok, Client.resend, hp, hc]
       · simp [retryTail, view, hp, hc, phase, offers]
   case Renewing =>
@@ -165,7 +165,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase, lease] using h3, ks2.trans ks3⟩
       simp only [bind_ok, Client.resend, hp, hc, hs2, hs3]
     | none =>
-      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
+      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
       · simp only [bind_ok, Client.resend, hp, hc]
       · simp [retryTail, view, hp, hc, phase, offers]
   case Rebinding =>
@@ -179,7 +179,7 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase, lease] using h3, ks2.trans ks3⟩
       simp only [bind_ok, Client.resend, hp, hc, hs2, hs3]
     | none =>
-      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
+      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
       · simp only [bind_ok, Client.resend, hp, hc]
       · simp [retryTail, view, hp, hc, phase, offers]
   case Informing =>
@@ -191,11 +191,11 @@ theorem retry_send_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
       refine ⟨s3, ?_, by simpa [retryTail, view, hp, hc, phase] using h3, ks2.trans ks3⟩
       simp only [bind_ok, Client.resend, hp, hc, hs2, hs3]
     | none =>
-      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
+      refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
       · simp only [bind_ok, Client.resend, hp, hc]
       · simp [retryTail, view, hp, hc, phase, offers]
   all_goals
-    refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl⟩⟩
+    refine ⟨{ s with next_at := none }, ?_, ⟨h.fixed, h.rows, xs, hq, ?_⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
     · simp only [bind_ok, Client.resend, hp]
     · simp [retryTail, view, hp, phase, offers]
 
@@ -256,7 +256,7 @@ theorem retry_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     · simp only [retryHead]; simp only [view] at hidx ⊢; omega
     · simp only [retryHead]; simp only [view] at htries ⊢; omega
   obtain ⟨s', hs', h', ks'⟩ := retry_send_spec (inst := inst) (cl := cl) he h1 hw1 hroom hch s.xid
-  refine ⟨s', ?_, ?_, ⟨ks'.chosen, ks'.offers, ks'.count⟩⟩
+  refine ⟨s', ?_, ?_, ⟨ks'.chosen, ks'.offers, ks'.count, ks'.ahead⟩⟩
   · unfold Client.retry
     simp only [hrx, hru, bind_ok, hi, hra, hi2]
     exact hs'

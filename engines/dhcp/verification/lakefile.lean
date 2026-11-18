@@ -94,6 +94,9 @@ package dhcpEngineSpec where
 DHCPRELEASE. -/
 @[default_target] lean_lib DhcpClientAddresses
 
+/-- The client invariant, and what a timer step does to it. -/
+@[default_target] lean_lib DhcpClientInv
+
 /-- Giving up: INFORM defaults, the remembered-lease fallback, restart. -/
 @[default_target] lean_lib DhcpClientGiveUp
 
