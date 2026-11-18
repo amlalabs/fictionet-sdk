@@ -61,3 +61,6 @@ package tlsSpec where
 
 -- The interface TLS provides to QUIC (RFC 9001).
 @[default_target] lean_lib TlsQuicInterface
+
+-- Spec done check 2: the message log replays through the protocol message order.
+@[default_target] lean_lib TlsHistory
