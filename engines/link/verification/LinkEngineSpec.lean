@@ -715,16 +715,17 @@ def putNeighbor (s : State) (n : Neighbor) : State :=
   { s with neighbors := s.neighbors.filter (fun x => x.address != n.address) ++ [n] }
 
 /-- RFC 4861 sections 5.3, 6.3.5 and 6.3.6 invalidate every destination
-using a removed router and retain selection order only for live routers. -/
+using a removed router and retain selection order only for live routers.
+Rows are erased by key with core's `Admission.eraseKey`. -/
 def removeRouter (s : State) (a : Ip6) : State :=
-  { s with routers := s.routers.filter (fun r => r.address != a)
-           routerTried := s.routerTried.filter (fun r => r != a)
-           destinations := s.destinations.filter (fun d => d.nextHop != a) }
+  { s with routers := Admission.eraseKey Router.address a s.routers
+           routerTried := Admission.eraseKey id a s.routerTried
+           destinations := Admission.eraseKey Destination.nextHop a s.destinations }
 
 /-- RFC 4861 section 7.3.3 failed neighbors force next-hop determination again. -/
 def removeNeighbor (s : State) (a : Ip6) : State :=
-  { s with neighbors := s.neighbors.filter (fun n => n.address != a)
-           destinations := s.destinations.filter (fun d => d.nextHop != a) }
+  { s with neighbors := Admission.eraseKey Neighbor.address a s.neighbors
+           destinations := Admission.eraseKey Destination.nextHop a s.destinations }
 
 /-- RFC 4861 sections 7.2.2 and 7.3.3 failed resolution returns an
 Address Unreachable indication for every retained packet before deletion. -/
@@ -746,7 +747,7 @@ def collectNeighbor (s : State) (a : Ip6) : State :=
   | some n =>
     if n.queue.isEmpty && (n.nud == .stale || n.nud == .reachable) &&
         neighborIdle s n then
-      { s with neighbors := s.neighbors.filter (fun old => old.address != a) } else s
+      { s with neighbors := Admission.eraseKey Neighbor.address a s.neighbors } else s
   | none => s
 
 /-- RFC 4861 section 5.3 optional destination collection preserves entries
@@ -776,21 +777,22 @@ def collectibleNeighbors (s : State) : List Neighbor :=
 precede used rows, then the least last-use time wins. ARP collection is
 permitted by RFC 826's Related Issue and RFC 1122 section 2.3.2.1; pending
 validation polls are considered after other ARP rows. Destination rows
-with retained traffic are protected. No cooldown timestamp is removed. -/
+with retained traffic are protected. No cooldown timestamp is removed. The
+chosen row is erased with core's `Admission.eraseKey`. -/
 def collectOne (s : State) : State :=
   match oldestBy (fun n : Neighbor => n.lastUsed.map (· + 1) |>.getD 0)
       (collectibleNeighbors s) with
-  | some n => { s with neighbors := s.neighbors.filter (fun old => old != n) }
+  | some n => { s with neighbors := Admission.eraseKey id n s.neighbors }
   | none =>
     let quiet := s.arp.filter fun e => e.polls == 0
     let candidates := if quiet.isEmpty then s.arp else quiet
     match oldestBy (fun e : ArpEntry => e.expires) candidates with
-    | some e => { s with arp := s.arp.filter (fun old => old.spa != e.spa) }
+    | some e => { s with arp := Admission.eraseKey ArpEntry.spa e.spa s.arp }
     | none =>
       let candidates := s.destinations.filter fun d =>
         !(s.neighbors.any fun n => n.queue.any fun p => p.destination == d.address)
       match oldestBy (fun d : Destination => d.lastUsed) candidates with
-      | some d => { s with destinations := s.destinations.filter (fun old => old.address != d.address) }
+      | some d => { s with destinations := Admission.eraseKey Destination.address d.address s.destinations }
       | none => s
 
 /-- RFC 4862 sections 5.4 and 5.5.4 only assigned, still-valid addresses can

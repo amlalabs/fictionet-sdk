@@ -6,30 +6,16 @@ theorem EncodingState.retireStream {state : Connection} (valid : EncodingState s
     (id : Nat) : EncodingState (retireStream state id) := by
   refine { valid with streams := ?_, streamCatalog := ?_, streamDistinct := ?_ }
   · intro other row found
-    simp only [Http3Engine.retireStream] at found
-    split at found
-    · cases found
-    · exact valid.streams other row found
-  · intro other
-    by_cases same : other = id
-    · subst other
-      simp [Http3Engine.retireStream]
-    · simp [Http3Engine.retireStream, same, valid.streamCatalog]
-  · exact valid.streamDistinct.filter _
+    exact valid.streams other row (Admission.of_clearAt_eq_some found).2
+  · exact Admission.Enumerates.clearAt valid.streamCatalog id
+  · exact Admission.nodup_eraseKey _root_.id id valid.streamDistinct
 
 theorem EncodingState.retirePush {state : Connection} (valid : EncodingState state)
     (id : Nat) : EncodingState (retirePush state id) := by
   refine { valid with pushes := ?_, pushCatalog := ?_ }
   · intro other row found
-    simp only [Http3Engine.retirePush] at found
-    split at found
-    · cases found
-    · exact valid.pushes other row found
-  · intro other
-    by_cases same : other = id
-    · subst other
-      simp [Http3Engine.retirePush]
-    · simp [Http3Engine.retirePush, same, valid.pushCatalog]
+    exact valid.pushes other row (Admission.of_clearAt_eq_some found).2
+  · exact Admission.Enumerates.clearAt valid.pushCatalog id
 
 theorem EncodingState.allocate {state : Connection} (valid : EncodingState state)
     (c : Config) (direction : Http3Stream.Direction) (allowed : CanAllocate c state direction) :

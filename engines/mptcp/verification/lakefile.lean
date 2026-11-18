@@ -3,6 +3,7 @@ open Lake DSL
 
 require protoMptcpSpec from "../../../protocols/mptcp/verification/spec"
 require tcpSpec from "../../tcp/verification"
+require admissionSpec from "../../../core/verification/admission-spec"
 
 package mptcpProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -17,3 +18,7 @@ package mptcpProofs where
 -- The earlier local retain and DATA_ACK scan, proved equal to the shared ones
 -- they now use. Nothing imports it.
 @[default_target] lean_lib MptcpHeldEquivalence
+
+-- Path retirement as it was before it used the shared erasure, and its
+-- equivalence with it. Nothing imports it.
+@[default_target] lean_lib MptcpRetirementEquivalence

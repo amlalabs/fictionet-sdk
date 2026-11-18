@@ -1198,17 +1198,20 @@ def Retirable (c : Config) (s : Connection) (id : Nat) : Prop :=
     (c.role = .server ∨ r.receiving.complete = true ∨ r.cancellationNotified = true ∨ r.kind = .ignored) ∧
     id ∈ s.streamIds
 
+/-- Erase the row and its live index entry (core's `Admission.clearAt` and
+`Admission.eraseKey`). Everything else, the output queues included, stays. -/
 def retireStream (s : Connection) (id : Nat) : Connection :=
   { s with
-    streams := fun other => if other = id then none else s.streams other
-    streamIds := s.streamIds.filter fun other => other != id }
+    streams := Admission.clearAt none s.streams id
+    streamIds := Admission.eraseKey _root_.id id s.streamIds }
 
 theorem retireStream_absent (s : Connection) (id : Nat) :
-    (retireStream s id).streams id = none ∧ id ∉ (retireStream s id).streamIds := by
-  simp [retireStream]
+    (retireStream s id).streams id = none ∧ id ∉ (retireStream s id).streamIds :=
+  ⟨Admission.clearAt_self none s.streams id, Admission.not_mem_eraseKey_self id s.streamIds⟩
 
 theorem retireStream_other (s : Connection) (id other : Nat) (different : other ≠ id) :
-    (retireStream s id).streams other = s.streams other := by simp [retireStream, different]
+    (retireStream s id).streams other = s.streams other :=
+  Admission.clearAt_of_ne none s.streams different
 
 theorem retireStream_outputs (s : Connection) (id : Nat) :
     (retireStream s id).lower = s.lower ∧ (retireStream s id).upper = s.upper := ⟨rfl, rfl⟩
@@ -1240,19 +1243,24 @@ def PushRetirable (c : Config) (s : Connection) (push : Nat) : Prop :=
     else (p.delivered = true ∨ p.cancelled = true) ∧
       ∀ id, p.stream = some id → s.streams id = none) ∧ push ∈ s.pushIds
 
+/-- Erase the push row, its live index entry and its permission (core's
+`Admission.clearAt` and `Admission.eraseKey`). The grant bound stays, so the
+identity still reads as consumed (`DiscardedPush`). -/
 def retirePush (s : Connection) (push : Nat) : Connection :=
   { s with
-    pushes := fun other => if other = push then none else s.pushes other
-    pushIds := s.pushIds.filter fun other => other != push
-    pushPermissions := s.pushPermissions.filter fun other => other != push }
+    pushes := Admission.clearAt none s.pushes push
+    pushIds := Admission.eraseKey id push s.pushIds
+    pushPermissions := Admission.eraseKey id push s.pushPermissions }
 
 theorem retirePush_absent (s : Connection) (push : Nat) :
     (retirePush s push).pushes push = none ∧ push ∉ (retirePush s push).pushIds ∧
-    push ∉ (retirePush s push).pushPermissions := by simp [retirePush]
+    push ∉ (retirePush s push).pushPermissions :=
+  ⟨Admission.clearAt_self none s.pushes push, Admission.not_mem_eraseKey_self push s.pushIds,
+    Admission.not_mem_eraseKey_self push s.pushPermissions⟩
 
 theorem retirePush_permission_bound (s : Connection) (push : Nat) :
     (retirePush s push).pushPermissions.length ≤ s.pushPermissions.length :=
-  List.length_filter_le _ _
+  Admission.length_eraseKey_le id push s.pushPermissions
 
 theorem retirePush_outputs (s : Connection) (push : Nat) :
     (retirePush s push).lower = s.lower ∧ (retirePush s push).upper = s.upper := ⟨rfl, rfl⟩
@@ -3549,8 +3557,7 @@ theorem retireCandidate_decreases {c : Config} {s : Connection} {id : Nat}
     (chosen : retireCandidate c s = some id) : liveRows (retireStream s id) < liveRows s := by
   classical
   have member : id ∈ s.streamIds := List.mem_of_find?_eq_some chosen
-  have decrease : (s.streamIds.filter fun other => other != id).length < s.streamIds.length :=
-    List.length_filter_lt_length_iff_exists.mpr ⟨id, member, by simp⟩
+  have decrease := Admission.length_eraseKey_lt (key := _root_.id) (k := id) member rfl
   simp only [liveRows, retireStream]
   omega
 
@@ -3558,8 +3565,7 @@ theorem retirePushCandidate_decreases {c : Config} {s : Connection} {push : Nat}
     (chosen : retirePushCandidate c s = some push) : liveRows (retirePush s push) < liveRows s := by
   classical
   have member : push ∈ s.pushIds := List.mem_of_find?_eq_some chosen
-  have decrease : (s.pushIds.filter fun other => other != push).length < s.pushIds.length :=
-    List.length_filter_lt_length_iff_exists.mpr ⟨push, member, by simp⟩
+  have decrease := Admission.length_eraseKey_lt (key := id) (k := push) member rfl
   simp only [liveRows, retirePush]
   omega
 

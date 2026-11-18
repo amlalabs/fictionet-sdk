@@ -62,3 +62,7 @@ package linkEngineSpec where
 -- The definitions the shared admission algebra replaced, kept as they were,
 -- and their equivalence with the shared ones.
 @[default_target] lean_lib LinkAdmissionEquivalence
+
+-- Row removal as it was before it used the shared erasure, and its
+-- equivalence with it. Nothing imports it.
+@[default_target] lean_lib LinkRetirementEquivalence

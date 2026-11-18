@@ -1,6 +1,7 @@
 module
 
 public import Admission.Charge
+public import Admission.Erase
 public import Admission.Fifo
 public import Admission.Gate
 public import Admission.Run
@@ -15,7 +16,9 @@ no-deadlock arguments: what retained items are charged (`Admission.charge`),
 trimming a charged queue to a budget oldest first (`Admission.keepNewest`,
 `Admission.trimOldest`), reserving a successor's charge before a step commits
 (`Admission.reserved`),
-admission that keeps a refused input's state (`Admission.admit`), and finite
+admission that keeps a refused input's state (`Admission.admit`), erasing
+retired records from maps and row lists (`Admission.clearAt`,
+`Admission.eraseKey`, `Admission.eraseWhere`, `Admission.Enumerates`), and finite
 runs with invariant lifting and draining (`Admission.Run`,
 `Admission.Steps`).
 

@@ -8,10 +8,7 @@ theorem ControlSent.retireStream {c : Config} {state : Connection} (valid : Cont
   obtain ⟨row, found, _, _, _, notControl, _⟩ := ready
   refine ⟨?_, ?_, valid.2.2⟩
   · intro other present located
-    simp only [Http3Engine.retireStream] at located
-    split at located
-    · cases located
-    · exact valid.row located
+    exact valid.row (Admission.of_clearAt_eq_some located).2
   · intro chosen opened
     obtain ⟨current, located, control, settings⟩ := valid.local opened
     by_cases same : chosen = id

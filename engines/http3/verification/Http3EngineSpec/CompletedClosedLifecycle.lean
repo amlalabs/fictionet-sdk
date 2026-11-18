@@ -8,18 +8,12 @@ theorem CompletedClosed.retireStream {c : Config} {state : Connection} (valid : 
   obtain ⟨sid, linked, quiet⟩ := valid client push previous found delivered
   refine ⟨sid, linked, ?_⟩
   intro row present
-  simp only [Http3Engine.retireStream] at present
-  split at present
-  · cases present
-  · exact quiet row present
+  exact quiet row (Admission.of_clearAt_eq_some present).2
 
 theorem CompletedClosed.retirePush {c : Config} {state : Connection} (valid : CompletedClosed c state)
     (push : Nat) : CompletedClosed c (Http3Engine.retirePush state push) := by
   intro client other previous found delivered
-  simp only [Http3Engine.retirePush] at found
-  split at found
-  · cases found
-  · exact valid client other previous found delivered
+  exact valid client other previous (Admission.of_clearAt_eq_some found).2 delivered
 
 theorem CompletedClosed.afterSendSection {c : Config} {state : Connection} (valid : CompletedClosed c state)
     (id : Nat) (sec : Section) : CompletedClosed c (Http3Engine.afterSendSection c state id sec) := by

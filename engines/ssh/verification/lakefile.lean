@@ -3,6 +3,7 @@ open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
+require admissionSpec from "../../../core/verification/admission-spec"
 require protoSshSpec from "../../../protocols/ssh/verification/spec"
 
 package sshProofs where
@@ -50,3 +51,7 @@ package sshProofs where
 -- The earlier local WINDOW_ADJUST check, proved equal to the shared grant it
 -- now uses. Nothing imports it.
 @[default_target] lean_lib SshCreditEquivalence
+
+-- The successor of the retire step as it was before it used the shared
+-- erasure, and its equivalence with it. Nothing imports it.
+@[default_target] lean_lib SshRetirementEquivalence

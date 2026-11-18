@@ -51,11 +51,8 @@ theorem LinkedPermission.putPushCompatible {state : Connection} (valid : LinkedP
 theorem LinkedPermission.retirePush {state : Connection} (valid : LinkedPermission state) (push : Nat) :
     LinkedPermission (Http3Engine.retirePush state push) := by
   intro other previous found linked
-  simp only [Http3Engine.retirePush] at found
-  split at found
-  · cases found
-  · rename_i different
-    exact List.mem_filter.mpr ⟨valid other previous found linked, by simpa using different⟩
+  obtain ⟨different, found⟩ := Admission.of_clearAt_eq_some found
+  exact Admission.mem_eraseKey_of_ne (valid other previous found linked) different
 
 theorem LinkedPermission.increasePush {state : Connection} (valid : LinkedPermission state) (maximum : Nat) :
     LinkedPermission (Http3Engine.increasePush state maximum) := by
