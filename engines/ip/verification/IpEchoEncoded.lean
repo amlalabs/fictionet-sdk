@@ -585,12 +585,13 @@ theorem zero_return_gateway_received :
 send refusal, releasing the pending response instead of sending an illegal
 destination or leaving the queue stuck. -/
 theorem invalid_icmp4_route_refused (cfg : Config) (s : Machine) (o : IcmpOutgoing)
-    (rest : List IcmpOutgoing)
+    (rest : List IcmpOutgoing) (payload : List UInt8)
     (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
+    (encoded : IcmpEncoded o payload)
     (invalid : thisNetwork4 o.destination = true ∨ loopback4 o.destination = true) :
     Transition cfg s .emitIcmp
-      ({ s with icmpTransmitted := rest }.emit (.refused (o.request o.message.body))) := by
-  apply Transition.emitIcmpNoRoute s o rest head
+      ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload))) := by
+  apply Transition.emitIcmpNoRoute s o rest payload head encoded
   rintro ⟨hop, routes, route⟩
   obtain ⟨specified, notLoopback⟩ := route.2.2 family
   rcases invalid with invalid | invalid

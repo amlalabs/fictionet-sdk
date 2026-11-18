@@ -203,47 +203,6 @@ theorem take_transmitted_refines {Draft : Type} {Q S F H : Usize}
     · rintro f ⟨⟩
       simp [hm]
 
-/-! ## The request a refused ICMP message stands for -/
-
-theorem held_clone {Draft : Type} {inst : buffer.Buffer B Draft} {draft : Draft → List U8}
-    (laws : BufferLaws bytes inst draft) (h : types.Held B) :
-    ∃ h', types.Held.Insts.CoreCloneClone.clone inst.corecloneCloneInst h = ok h' ∧
-      held bytes h' = held bytes h ∧ (HeldIn bytes h → HeldIn bytes h') := by
-  obtain ⟨b', hb, hbv⟩ := laws.clone h.buf
-  unfold types.Held.Insts.CoreCloneClone.clone
-  refine ⟨{ buf := b', span := h.span }, ?_, ?_, ?_⟩
-  · simp [hb, fictionet_codec.parse.Span.Insts.CoreCloneClone.clone]
-  · simp [held, hbv]
-  · intro hin; unfold HeldIn at hin ⊢; simp only [hbv]; exact hin
-
-/-- `request_of` is the spec's refused request: the message's request with
-its body as the payload (`Transition.emitIcmpNoRoute`). -/
-theorem request_of_spec {Draft : Type} {inst : buffer.Buffer B Draft} {draft : Draft → List U8}
-    (laws : BufferLaws bytes inst draft) (o : engine.IcmpOutgoing B)
-    (inside : OutgoingIn bytes o) :
-    ∃ r, send.request_of inst.corecloneCloneInst o = ok r ∧
-      send bytes r = (outgoing bytes o).request (outgoing bytes o).message.body ∧
-      SendIn bytes r := by
-  have body := (OutgoingIn.body bytes inside).symm
-  obtain ⟨hopt, hdata, -⟩ := inside
-  obtain ⟨a, ha, hav, hai⟩ := held_clone bytes laws o.options
-  obtain ⟨b, hb, hbv, hbi⟩ := held_clone bytes laws o.message.data
-  have v6 : types.Address.is_v6 o.destination = ok (isV6 o.destination) := by
-    cases o.destination <;> rfl
-  let r : engine.Send B :=
-    { source := o.source, destination := o.destination,
-      protocol := if isV6 o.destination then 58#u8 else 1#u8, tos := o.tos,
-      hop_limit := some o.hop_limit, dont_fragment := false, options := a, payload := b,
-      receiver_limit := some 65535#u32, initializing := false }
-  refine ⟨r, ?_, ?_, hai hopt, hbi hdata⟩
-  · unfold send.request_of
-    simp only [v6, ha, hb, bind_ok, r]
-    split <;> simp only [bind_ok]
-  · rw [← body]
-    cases hd : o.destination <;>
-      simp [r, send, outgoing, IpSpec.IcmpOutgoing.request, IpSpec.IcmpOutgoing.ipv6, message,
-        isV6, hav, hbv, hd]
-
 /-! ## Releasing a delivery -/
 
 theorem storageList_eraseIdx {α : Type} (f : α → Nat) (l : List α) (k : Nat)

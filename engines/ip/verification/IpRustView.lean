@@ -347,6 +347,13 @@ def OutputIn : engine.Output B → Prop
 
 def FrameIn (f : engine.Frame B) : Prop := f.head_len.val ≤ 72 ∧ HeldIn bytes f.body
 
+/-- The largest draft the engine asks for: a reassembled IPv6 packet, its
+40-octet header and at most 65535 octets after it (RFC 8200 4.5). Every
+other draft is at most this: a reassembled IPv4 datagram (at most 65535), a
+refused ICMP message (its 8-octet header and its data, `OutgoingIn`), a
+kept sent prefix (at most 1232), a stamped header (at most 60). -/
+def maxDraft : Nat := 40 + 65535
+
 /-- The ICMP types the engine queues: for IPv4 Echo Reply (0), Destination
 Unreachable (3), Time Exceeded (11) and Parameter Problem (12) (RFC 792,
 RFC 1122 3.2.2); for IPv6 Destination Unreachable (1), Time Exceeded (3),
@@ -355,39 +362,29 @@ def QueuedKind (ipv6 : Bool) (kind : Nat) : Prop :=
   if ipv6 then kind = 1 ∨ kind = 3 ∨ kind = 4 ∨ kind = 129
   else kind = 0 ∨ kind = 3 ∨ kind = 11 ∨ kind = 12
 
-/-- A waiting ICMP message's ranges lie in their buffers, and its type is one
-the engine queues (`QueuedKind`). Every step that queues a message proves
-its type. -/
+/-- The second word of a waiting message keeps the octets RFC 792 and
+RFC 4443 reserve at zero (`IpSpec.IcmpEncoded`): all four for an IPv4
+Destination Unreachable other than Fragmentation Needed (code 4, whose
+low 16 bits are the next-hop MTU, RFC 1191 4), a Time Exceeded, and an
+ICMPv6 Destination Unreachable or Time Exceeded; the last three of an IPv4
+Parameter Problem (its first is the pointer). -/
+def RestOk (ipv6 : Bool) (kind code rest : Nat) : Prop :=
+  if ipv6 then (kind = 1 ∨ kind = 3 → rest = 0)
+  else (kind = 3 → if code = 4 then rest < 65536 else rest = 0) ∧ (kind = 11 → rest = 0) ∧
+    (kind = 12 → rest % 16777216 = 0)
+
+/-- A waiting ICMP message's ranges lie in their buffers; its type is one
+the engine queues (`QueuedKind`) and its second word keeps the reserved
+octets zero (`RestOk`); its source and destination are of one family; and
+its header and data fit a draft (`maxDraft`, the most the engine asks the
+buffer type for), so a refusal can hand the encoded message up. Every step
+that queues a message proves these. -/
 def OutgoingIn (o : engine.IcmpOutgoing B) : Prop :=
   HeldIn bytes o.options ∧ HeldIn bytes o.message.data ∧
-    QueuedKind (isV6 o.destination) o.message.kind.val
-
-/-- For every type the engine queues, the spec message's body
-(`IpSpec.IcmpMessage.body`, the octets after the 8-octet header) is the data
-the engine holds. -/
-theorem OutgoingIn.body {o : engine.IcmpOutgoing B} (inside : OutgoingIn bytes o) :
-    (outgoing bytes o).message.body = held bytes o.message.data := by
-  obtain ⟨-, -, k⟩ := inside
-  have len : (FictionetSpec.Ip.natBytes 4 o.message.rest.val).length = 4 := by
-    simp [FictionetSpec.Ip.natBytes]
-  have b0 : FictionetSpec.Ip.byteAt ([octet o.message.kind, octet o.message.code, 0, 0] ++
-      FictionetSpec.Ip.natBytes 4 o.message.rest.val ++ held bytes o.message.data) 0 =
-      o.message.kind.val := by
-    simp [FictionetSpec.Ip.byteAt, octet]
-  have d8 : List.drop 8 ([octet o.message.kind, octet o.message.code, 0, 0] ++
-      FictionetSpec.Ip.natBytes 4 o.message.rest.val ++ held bytes o.message.data) =
-      held bytes o.message.data := by
-    rw [List.append_assoc]
-    simp [len]
-  unfold QueuedKind at k
-  simp only [outgoing, message]
-  split at k <;> rename_i v6 <;> simp only [v6, Bool.false_eq_true, ↓reduceIte]
-  · unfold IpSpec.icmp6Message
-    rw [b0]
-    rcases k with e | e | e | e <;> rw [e] <;> simp only [IpSpec.IcmpMessage.body, d8]
-  · unfold IpSpec.icmp4Message
-    rw [b0]
-    rcases k with e | e | e | e <;> rw [e] <;> simp only [IpSpec.IcmpMessage.body, d8]
+    QueuedKind (isV6 o.destination) o.message.kind.val ∧
+    RestOk (isV6 o.destination) o.message.kind.val o.message.code.val o.message.rest.val ∧
+    isV6 o.source = isV6 o.destination ∧
+    8 + (held bytes o.message.data).length ≤ maxDraft
 
 def FragmentIn (f : engine.Fragment B) : Prop := HeldIn bytes f.data
 
@@ -552,12 +549,6 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- The configuration is valid: the constructor checks it
   (`config::valid`, `checks_valid`) and no step changes it. -/
   valid : (conf s.config Q S F H).Valid
-
-/-- The largest draft the engine asks for: a reassembled IPv6 packet, its
-40-octet header and at most 65535 octets after it (RFC 8200 4.5). Every
-other draft is smaller: a reassembled IPv4 datagram (at most 65535), a kept
-sent prefix (at most 1232), a stamped header (at most 60). -/
-def maxDraft : Nat := 40 + 65535
 
 /-- The one hypothesis on the trusted world: the caller's buffer type
 (`src/buffer.rs`). `bytes` reads a buffer and `draft` a buffer being

@@ -2900,24 +2900,6 @@ def IcmpRoute (cfg : Config) (s : Machine) (o : IcmpOutgoing)
     connected4 cfg o.source o.destination = true) ∧
   (o.ipv6 = false → thisNetwork4 o.destination = false ∧ loopback4 o.destination = false)
 
-/-- The octets after the message's 8-octet header (type, code, checksum and
-the 32-bit second word; RFC 792, RFC 4443 2.1), as the message carries them:
-an Echo's data, an error's invoking packet. A Timestamp gives its three
-timestamps; an Information message nothing; a message of another type
-carries its second word with its body, which this drops. -/
-def IcmpMessage.body : IcmpMessage → List UInt8
-  | .v4 (.echoReply _ _ _ d) | .v4 (.echo _ _ _ d) => d
-  | .v4 (.destinationUnreachable _ _ q) | .v4 (.sourceQuench _ q) | .v4 (.redirect _ _ q)
-  | .v4 (.timeExceeded _ q) | .v4 (.parameterProblem _ _ q) => q
-  | .v4 (.timestamp _ _ _ a b c) | .v4 (.timestampReply _ _ _ a b c) =>
-      natBytes 4 a.toNat ++ natBytes 4 b.toNat ++ natBytes 4 c.toNat
-  | .v4 (.informationRequest ..) | .v4 (.informationReply ..) => []
-  | .v4 (.unknown _ _ rest) => rest.drop 4
-  | .v6 (.destinationUnreachable _ q) | .v6 (.packetTooBig _ q) | .v6 (.timeExceeded _ q)
-  | .v6 (.parameterProblem _ _ q) => q
-  | .v6 (.echoRequest _ _ _ d) | .v6 (.echoReply _ _ _ d) => d
-  | .v6 (.otherError _ _ rest) | .v6 (.otherInformational _ _ rest) => rest.drop 4
-
 def IcmpOutgoing.request (o : IcmpOutgoing) (payload : List UInt8) : Send :=
   { ipv6 := o.ipv6, source := o.source, destination := o.destination
     protocol := if o.ipv6 then 58 else 1
@@ -3182,12 +3164,15 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           recent := s.recent ++ [(Key.v6 o.source o.destination id, s.now + max cfg.mdl 60000)]
           sent := s.record cfg true packets }
   /-- No next hop: the message goes back up refused, as the request it
-  stands for with the message's body (`IcmpMessage.body`) as its payload. -/
-  | emitIcmpNoRoute (s o rest)
+  stands for, whose payload is the encoded message (`IcmpEncoded`), the
+  octets the sending transitions would have sent (RFC 1122 3.4: SEND may
+  return an error indication to the layer above). -/
+  | emitIcmpNoRoute (s o rest payload)
       (head : s.icmpTransmitted = o :: rest)
+      (encoded : IcmpEncoded o payload)
       (missing : ¬ ∃ hop routes, IcmpRoute cfg s o hop routes) :
       Transition cfg s .emitIcmp
-        ({ s with icmpTransmitted := rest }.emit (.refused (o.request o.message.body)))
+        ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload)))
   | probe4 (s req mtu bytes hop routes) (family : req.ipv6 = false)
       (allowed : ProbeSendable cfg s req mtu) (emits : Emits4 s req bytes)
       (fresh : FreshId s req bytes)

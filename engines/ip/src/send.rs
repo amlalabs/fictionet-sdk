@@ -651,27 +651,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
             _ => return None,
         };
-        let mut header = [0u8; 8];
-        header[0] = o.message.kind;
-        header[1] = o.message.code;
-        header[4] = (o.message.rest >> 24) as u8;
-        header[5] = (o.message.rest >> 16) as u8;
-        header[6] = (o.message.rest >> 8) as u8;
-        header[7] = o.message.rest as u8;
-        let mut sum = checksum::Internet::new();
-        if let (Address::V6(s), Address::V6(d)) = (o.source, o.destination) {
-            let mut pseudo = [0u8; 72];
-            put128(&mut pseudo, 0, s);
-            put128(&mut pseudo, 16, d);
-            put32(&mut pseudo, 32, size as u32);
-            pseudo[39] = 58;
-            sum.run(&pseudo[..40]);
-        }
-        sum.run(&header);
-        sum.run(o.message.data.bytes());
-        let value = sum.value();
-        header[2] = (value >> 8) as u8;
-        header[3] = value as u8;
+        let header = icmp_header(o);
         let wanted = options_of(o.options.bytes());
         let head = Head {
             source: o.source,
@@ -786,10 +766,53 @@ fn redirected(r: &Route, sender: &Address, destination: &Address, tos: Option<u8
     }
 }
 
+/// The 8-octet ICMP header of `o` (`IpSpec.IcmpEncoded`): its type and code,
+/// the Internet checksum of the whole message (behind the IPv6
+/// pseudo-header, RFC 4443 2.3), and its second word.
+fn icmp_header<B: AsRef<[u8]>>(o: &IcmpOutgoing<B>) -> [u8; 8] {
+    let size = 8 + o.message.data.len();
+    let mut header = [0u8; 8];
+    header[0] = o.message.kind;
+    header[1] = o.message.code;
+    header[4] = (o.message.rest >> 24) as u8;
+    header[5] = (o.message.rest >> 16) as u8;
+    header[6] = (o.message.rest >> 8) as u8;
+    header[7] = o.message.rest as u8;
+    let mut sum = checksum::Internet::new();
+    if let (Address::V6(s), Address::V6(d)) = (o.source, o.destination) {
+        let mut pseudo = [0u8; 72];
+        put128(&mut pseudo, 0, s);
+        put128(&mut pseudo, 16, d);
+        put32(&mut pseudo, 32, size as u32);
+        pseudo[39] = 58;
+        sum.run(&pseudo[..40]);
+    }
+    sum.run(&header);
+    sum.run(o.message.data.bytes());
+    let value = sum.value();
+    header[2] = (value >> 8) as u8;
+    header[3] = value as u8;
+    header
+}
+
 /// The send an outgoing ICMP message is (`IpSpec.IcmpOutgoing.request`), with
-/// the message's data as its payload.
-fn request_of<B: Clone>(o: &IcmpOutgoing<B>) -> Send<B> {
+/// the encoded message, its header and its data, as the payload: the octets
+/// the engine would have sent (`Transition.emitIcmpNoRoute`).
+fn request_of<B: Buffer>(o: &IcmpOutgoing<B>) -> Send<B> {
     let ipv6 = o.destination.is_v6();
+    let header = icmp_header(o);
+    let data = o.message.data.bytes();
+    let size = 8 + data.len();
+    let mut draft = B::draft(size);
+    B::write(&mut draft, 0, &header);
+    B::write(&mut draft, 8, data);
+    let payload = Held {
+        buf: B::seal(draft),
+        span: Span {
+            start: 0,
+            end: size,
+        },
+    };
     Send {
         source: o.source,
         destination: o.destination,
@@ -798,7 +821,7 @@ fn request_of<B: Clone>(o: &IcmpOutgoing<B>) -> Send<B> {
         hop_limit: Some(o.hop_limit),
         dont_fragment: false,
         options: o.options.clone(),
-        payload: o.message.data.clone(),
+        payload,
         receiver_limit: Some(65535),
         initializing: false,
     }
