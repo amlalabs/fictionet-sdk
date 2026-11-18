@@ -35,17 +35,17 @@ private def rootName : DName :=
 private def leafName : DName :=
   [[⟨oidDomainComponent, Str.der ⟨.ia5, [108]⟩⟩]]
 
-private def day (date : Nat) : DateTime := ⟨2026, 1, date, 0, 0, 0, []⟩
+def day (date : Nat) : DateTime := ⟨2026, 1, date, 0, 0, 0, []⟩
 
 private def algorithm : AlgorithmIdentifier := ⟨[1, 3, 101, 112], none⟩
 private def issuerKey : SubjectPublicKeyInfo := ⟨algorithm, [false]⟩
 private def leafKey : SubjectPublicKeyInfo := ⟨algorithm, [true]⟩
 
-private def leaf : Parsed :=
+def leaf : Parsed :=
   ⟨⟨⟨2, 1, algorithm, rootName, ⟨.utc (day 1), .utc (day 2)⟩, leafName,
     leafKey, none, none, none⟩, algorithm, [true, false]⟩, []⟩
 
-private def anchor : TrustAnchor := .key rootName issuerKey
+def anchor : TrustAnchor := .key rootName issuerKey
 private def candidate : Candidate := ⟨[], leaf⟩
 
 private def matching : NameMatching where
@@ -59,10 +59,11 @@ private def matching : NameMatching where
 
 /-- A signature and a status fixture bound to this one leaf, issuer key,
 and instant. The example checks the path relation's inputs and outputs. -/
-private def config : Config where
+def config : Config where
   recognition := Recognition.full
   nameMatching := matching
   signature alg key tbs signature :=
+    alg.algorithm = algorithm.algorithm ∧
     alg.der.encode = algorithm.der.encode ∧ key.der.encode = issuerKey.der.encode ∧
     tbs = leaf.tbs.der.encode ∧ signature = leaf.cert.signatureValue
   revocation := .requireGood fun time _ key cert =>
@@ -146,7 +147,7 @@ private theorem leafSyntax : leaf.cert.Syntax := by
 
 private theorem leafBasic :
     BasicOk config (day 2) (initialState config anchor candidate) leaf true [] := by
-  refine ⟨⟨⟨leafSyntax, trivial⟩, List.nodup_nil, ?_⟩, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩,
+  refine ⟨⟨⟨leafSyntax, trivial⟩, List.nodup_nil, ?_⟩, ?_, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
     ?_, ?_, ?_, Or.inl (by decide)⟩
   · intro rule
     cases rule <;> simp [Parsed.Must, Parsed.Has, Parsed.NameAt,
@@ -268,5 +269,26 @@ theorem path_length_zero_rejects_non_self_issued_ca :
       exact mismatch equal
     · exact Nat.not_lt_zero _ remaining
   simp [checkIntermediate, mapping, authorized, cannotContinue]
+
+/-- The example's signature policy accepts only the Ed25519 identifier. -/
+theorem config_signature_oid {alg key tbs signature}
+    (accepted : config.signature alg key tbs signature) : alg.algorithm = [1, 3, 101, 112] :=
+  accepted.1
+
+/-- RFC 8446 section 4.4.2.4 with RFC 5280 section 6: the path of
+`accepts_at_notAfter` authenticates the leaf, sent alone, as a TLS client
+certificate when the example anchor is in the trust store. -/
+theorem tls_client_authenticated :
+    ∃ result, TlsCertificate.Authenticated config ⟨[anchor], []⟩ (day 2) .client
+      [leaf.encode] result := by
+  obtain ⟨result, validated, _⟩ := accepts_at_notAfter
+  refine ⟨result, anchor, candidate, ⟨List.mem_singleton_self _, [], rfl, rfl, ?_⟩,
+    validate_ok_iff.mp validated, trivial, ?_, ?_⟩
+  · intro ca member
+    simp [candidate] at member
+  · intro bs has
+    simp [candidate, leaf, Parsed.HasV, Parsed.Has, Parsed.pairs, Parsed.extensions, Parsed.tbs] at has
+  · intro purposes has
+    simp [candidate, leaf, Parsed.HasV, Parsed.Has, Parsed.pairs, Parsed.extensions, Parsed.tbs] at has
 
 end X509Spec.Path.Examples
