@@ -151,12 +151,38 @@ theorem fold_charges (server : c.role = .server) (bound : Nat) :
 
 /-! ## The Rust helpers -/
 
+theorem rejection_plan_spec (v : fictionet_engine_http3.Row) (dr : Bool) :
+    fictionet_engine_http3.rejection_plan v dr =
+      ok ⟨v.sending_open, v.receiving_open, dr && !v.decoding_abandoned, !v.cancellation_notified⟩ := by
+  obtain ⟨k, l, ro, so, ss, par, ra, cn, da⟩ := v
+  unfold fictionet_engine_http3.rejection_plan
+  cases da <;> cases cn <;> cases dr <;> rfl
+
 theorem rejection_spec (v : fictionet_engine_http3.Row) (dr : Bool) :
     fictionet_engine_http3.rejection v dr = ok (rejectRow v (dr && !v.decoding_abandoned),
       ⟨v.sending_open, v.receiving_open, dr && !v.decoding_abandoned, !v.cancellation_notified⟩) := by
-  obtain ⟨k, l, ro, so, ss, par, ra, cn, da⟩ := v
-  unfold fictionet_engine_http3.rejection rejectRow
-  cases da <;> cases cn <;> cases dr <;> rfl
+  unfold fictionet_engine_http3.rejection
+  rw [rejection_plan_spec, bind_ok]
+  rfl
+
+/-- The mandatory charge of a rejection plan. -/
+theorem plan_mandatory_spec (p : fictionet_engine_http3.Rejection) :
+    ∃ z : U64, fictionet_engine_http3.plan_mandatory p = ok z ∧
+      z.val = (if p.reset then 1 else 0) + (if p.stop then 1 else 0) + (if p.abandon then 1 else 0) := by
+  have b1 : ∀ x : Bool, (if x then (1#u64 : U64) else 0#u64).val = if x then 1 else 0 := by
+    intro x; cases x <;> rfl
+  have le1 : ∀ x : Bool, (if x then 1 else 0 : Nat) ≤ 1 := by intro x; cases x <;> simp
+  have l1 := le1 p.reset
+  have l2 := le1 p.stop
+  have l3 := le1 p.abandon
+  obtain ⟨i3, hi3, hi3v⟩ := u64_add (if p.reset then 1#u64 else 0#u64) (if p.stop then 1#u64 else 0#u64)
+    (by simp only [b1]; omega)
+  simp only [b1] at hi3v
+  obtain ⟨i5, hi5, hi5v⟩ := u64_add i3 (if p.abandon then 1#u64 else 0#u64) (by simp only [b1]; omega)
+  simp only [b1] at hi5v
+  refine ⟨i5, ?_, by rw [hi5v, hi3v]⟩
+  unfold fictionet_engine_http3.plan_mandatory
+  simp only [one_if_spec, bind_ok, hi3, hi5]
 
 theorem goaway_excludes_spec (h : Core c s a) (w : U64) :
     Http3.goaway_excludes s w = ok (decide (∃ n, a.sentGoaway = some n ∧ n ≤ w.val)) := by
@@ -225,7 +251,6 @@ theorem rejection_cost_loop_spec (table : fictionet_engine_http3.rows.Rows ficti
         simp [hc.1, u64_le, hc.2]
       have hreq : isReq p = true := by simp [isReq, hc.1]
       rw [hreq] at hcnt
-      simp only [hb, ↓reduceIte, one_if_spec, bind_ok]
       have b1 : ∀ x : Bool, (if x then (1#u64 : U64) else 0#u64).val = if x then 1 else 0 := by
         intro x; cases x <;> rfl
       have le1 : ∀ x : Bool, (if x then 1 else 0 : Nat) ≤ 1 := by intro x; cases x <;> simp
@@ -233,28 +258,20 @@ theorem rejection_cost_loop_spec (table : fictionet_engine_http3.rows.Rows ficti
       have l2 := le1 p.2.receiving_open
       have l3 := le1 (dr && !p.2.decoding_abandoned)
       have l4 := le1 (!p.2.cancellation_notified)
-      obtain ⟨i3, hi3, hi3v⟩ := u64_add (if p.2.sending_open then 1#u64 else 0#u64)
-        (if p.2.receiving_open then 1#u64 else 0#u64) (by simp only [b1]; omega)
-      simp only [b1] at hi3v
-      have e4 : (dr && decide ¬p.2.decoding_abandoned = true) = (dr && !p.2.decoding_abandoned) := by
-        cases p.2.decoding_abandoned <;> simp
-      rw [e4]
-      obtain ⟨i5, hi5, hi5v⟩ := u64_add i3 (if dr && !p.2.decoding_abandoned then 1#u64 else 0#u64)
-        (by simp only [b1]; omega)
-      simp only [b1] at hi5v
+      obtain ⟨i5, hi5, hi5v⟩ := plan_mandatory_spec
+        ⟨p.2.sending_open, p.2.receiving_open, dr && !p.2.decoding_abandoned, !p.2.cancellation_notified⟩
+      simp only at hi5v
+      simp only [hb, ↓reduceIte, rejection_plan_spec, bind_ok, hi5, one_if_spec]
       rw [hcnt] at hm hu
       simp only [↓reduceIte] at hm hu
       obtain ⟨m3, hm3, hm3v⟩ := u64_add m i5 (by omega)
-      have e6 : (decide ¬p.2.cancellation_notified = true) = !p.2.cancellation_notified := by
-        cases p.2.cancellation_notified <;> simp
-      rw [e6]
       obtain ⟨u2, hu2, hu2v⟩ := u64_add u (if !p.2.cancellation_notified then 1#u64 else 0#u64) (by
         simp only [b1]; omega)
       simp only [b1] at hu2v
-      rw [hi3, bind_ok, hi5, bind_ok, hm3, bind_ok, hu2, bind_ok]
+      rw [hm3, bind_ok, hu2, bind_ok]
       simp only [bind_ok, hk1, hdrop]
       have hm3' : m3.val = m.val + (rowCost dr bound.val p).1 := by
-        rw [hm3v, hi5v, hi3v]; unfold rowCost; simp only [hc, and_self, ↓reduceIte]
+        rw [hm3v, hi5v]; unfold rowCost; simp only [hc, and_self, ↓reduceIte]
       have hu2' : u2.val = u.val + (rowCost dr bound.val p).2 := by
         rw [hu2v]; unfold rowCost; simp only [hc, and_self, ↓reduceIte]
         cases p.2.cancellation_notified <;> simp

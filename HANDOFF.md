@@ -124,6 +124,35 @@ a verdict from rounds 3 to 6 (below). New this round:
 - **Cross-engine 5** (`decide +kernel` in `SatisfiableRuns.lean`): not
   measured, not touched; the gate takes about 25 s locally.
 
+Hourly review 20261118-1318 (added to the findings file during this round):
+- **HTTP3-H1** (GOAWAY: cost recomputes the rejection flags; prove the
+  queues, not only the sums): partly confirmed. The flag duplication was
+  real and is fixed: `rejection_plan` is the one source of a rejection's
+  flags, `rejection` builds the row from it, and `rejection_cost` sums
+  `plan_mandatory` and the notice of that plan. The order concern does not
+  apply: `reject_from_loop_spec` relates the commit to the fold by `Core` at
+  every step (`reject_commit`), and `Core` holds the exact command, notice
+  and owed-feedback queues (`lowerHeld`, `upperHeld`, `feedbackHeld`), so a
+  reversed order would fail it. Only `prepare`'s charge is a sum, which is
+  all `ChargeOf` states. Unvisited rows are unchanged
+  (`rejected_streams_other`), the ids are kept (`rejected_streamIds`).
+- **HTTP3-H2** (must-fix: processed requests and the GOAWAY floor that
+  survives retirement): confirmed as the obligation of 3b, not a defect of
+  today's engine. No transition processes a request or emits an
+  accepted-work notice, so `acceptedFloor` never moves (`unfilled_emit`)
+  and `Unfilled.goawayFloor = 0` is an invariant of every reachable state;
+  `processed_false` holds because rows carry no processed flag. When 3b
+  delivers request fields: store the floor in Rust, relate it to
+  `acceptedFloor`, prove the delivering notice raises it and retirement
+  keeps it, make `processed` a row field, and re-prove `canGoaway_iff`;
+  witness: process a request, retire it, then a GOAWAY whose bound would
+  exclude it is refused. Recorded in "Next" item 2.
+- **CROSS-H1** (coverage premises must not reach the exported statement):
+  confirmed as a guard. `Covered` appears only in `step_representable` and
+  `rust_prepareComplete_covered`; `Reachable` and the instance do not take
+  it. It goes when `Representable` holds for every constructor (step 4).
+- **CROSS-H2** (TCP and DHCP observations): not this lane.
+
 ### Gates
 
 At 0a3e7e4b15: `lake build --wfail` of the whole package, main's gate

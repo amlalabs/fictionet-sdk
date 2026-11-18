@@ -1205,24 +1205,29 @@ fn open_request<const ROWS: usize>(table: &Rows<Row, ROWS>, receiving_only: bool
     false
 }
 
-/// The row and the plan of a server's rejection of the request row `found`
+/// The plan of a server's rejection of the request row `found`
 /// (`cancelStream` with H3_REQUEST_REJECTED): RESET_STREAM and STOP_SENDING
 /// for the open halves, a Stream Cancellation owed when the dynamic table
 /// is in use and none is owed yet, and the notice unless one was given.
-fn rejection(found: Row, decoder_required: bool) -> (Row, Rejection) {
-    let abandon = decoder_required & !found.decoding_abandoned;
-    let plan = Rejection {
+fn rejection_plan(found: Row, decoder_required: bool) -> Rejection {
+    Rejection {
         reset: found.sending_open,
         stop: found.receiving_open,
-        abandon,
+        abandon: decoder_required & !found.decoding_abandoned,
         notify: !found.cancellation_notified,
-    };
+    }
+}
+
+/// The row after a server's rejection of the request row `found`, and the
+/// plan (`rejection_plan`).
+fn rejection(found: Row, decoder_required: bool) -> (Row, Rejection) {
+    let plan = rejection_plan(found, decoder_required);
     let row = Row {
         receiving_open: false,
         sending_open: false,
         peer_asked_rejected: true,
         cancellation_notified: true,
-        decoding_abandoned: found.decoding_abandoned | abandon,
+        decoding_abandoned: found.decoding_abandoned | plan.abandon,
         ..found
     };
     (row, plan)
@@ -1245,14 +1250,19 @@ fn rejection_cost<const ROWS: usize>(
     while at < count {
         let found = table.get(at);
         if is_request(&found.kind) & (bound <= table.id(at)) {
-            let abandon = decoder_required & !found.decoding_abandoned;
-            mandatory +=
-                one_if(found.sending_open) + one_if(found.receiving_open) + one_if(abandon);
-            upper += one_if(!found.cancellation_notified);
+            let plan = rejection_plan(found, decoder_required);
+            mandatory += plan_mandatory(&plan);
+            upper += one_if(plan.notify);
         }
         at += 1;
     }
     (mandatory, upper)
+}
+
+/// The mandatory charge a rejection plan adds: its RESET_STREAM, its
+/// STOP_SENDING and its owed Stream Cancellation.
+fn plan_mandatory(plan: &Rejection) -> u64 {
+    one_if(plan.reset) + one_if(plan.stop) + one_if(plan.abandon)
 }
 
 /// Queues a Stream Cancellation on `decoder` for every owed stream, oldest
