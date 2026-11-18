@@ -5,3 +5,5 @@ public import HpackRefines.Ring
 public import HpackRefines.Interleave
 public import HpackRefines.Fields
 public import HpackRefines.Static
+public import HpackRefines.Strings
+public import HpackRefines.Progress
