@@ -2,7 +2,7 @@
 
 Branch `rebuild/engine-http2`, worktree
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2`. Main
-`64c137f81d` is merged (main has not moved since). Cargo target dir:
+`64c137f81d` is merged (main has not moved since; checked in round 11). Cargo target dir:
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2-target`.
 
 The brief is `crm/ideas/lane-briefs-fable-20261118/http2.md` (Fable,
@@ -69,7 +69,9 @@ host, IPv4, IPv6, IPvFuture, CONNECT authority), content-length, and the
   first, as `localReady`'s `fieldBytes ≤ outputByteLimit`).
 - Content-length is `Declared::{Absent, Exactly(u64), Beyond}`; equal
   values compare digit strings without leading zeros, so values past
-  2^64 compare exactly. What `sendHeaders` does with `Beyond` (the spec
+  2^64 compare exactly. Since round 11 the first value is kept past its
+  leading zeros once (`content_length` stores `significant` of it), so
+  each later value is scanned once (Astra 1441 HTTP2-H2). What `sendHeaders` does with `Beyond` (the spec
   stores the unbounded number in `sendDeclared`) is open: either a
   representation that keeps "at least 2^64" exact for counters below
   2^64, or a fail-closed refusal under decision 1 (an `Input.supported`
@@ -148,6 +150,72 @@ Classical.choice, Quot.sound). The classify law, bottom up:
   (`run0`, `run_refused`, `run_room` with `pingClosed`), `Unique`
   (`Represents.unique`, `view`, `view_eq`), `Steps`/`Drains`/`Fail`/
   `Fits`/`Find`/`Sweep`/`Table`/`Arena`/`Starts`/`Codec`.
+
+## Round 11
+
+Fable check of round 10: no findings.
+
+New Lean file `Http2EngineUri.lean` (lakefile target added): the request
+site of the classify law up to `section_valid`, all against the shared
+`HttpSemantics` definitions on engine octets (`seg o a b`):
+- octet classes `alpha_sem`, `digit_sem`, `hexdig_sem`, `unreserved_sem`,
+  `subdelim_sem`, `pchar_sem`, `tchar_sem`, `allowed_spec` (`classOf`:
+  each `Class` is the lambda the shared definitions use at that call site);
+- `uri_chars_spec` (`uriChars`, with its own cons equations
+  `uriChars_pct`/`uriChars_short`/`uriChars_other`), `all_in_spec`;
+- `decimal_below_spec` (some exactly when `num < limit`), `dec_octet_spec`
+  (`decOctet`, via `decOctet_eq`), `split_seg` (`splitOn` of a range at
+  its first separator), `splitFirst_seg`, `ipv4_spec`, `h16_spec`,
+  `ipv6_pieces_spec` (`piecesOf`, `h16_not_ipv4`), `ipv6_spec`
+  (`ipv6Of`, `doubleColon_at`, `doubleColon_short`), `ipv_future_spec`,
+  `host_spec`, `host_port_spec` (`HostPortIs`), `authority_spec`
+  (`authority_tail`), `connect_authority_spec`, `scheme_spec`,
+  `request_path_spec` (`requestPath .http2`), `http_authority_spec`;
+- `token_spec` (`fieldName`, the shared `method`), `absent_spec`,
+  `all_evaluated`, `authorities_connect_spec`, `authorities_valid_spec`
+  (`authorityOk`, `all_authorityOk`), `request_pseudo_spec`
+  (`requestPseudo .http2 (fun _ => false)`), and
+  `section_valid_request_spec`: `section_valid o l .Request = ok
+  (sectionValid .http2 .request (fun _ => false) (fun _ => false) (sems o
+  l))`.
+- Hypotheses: `hroom : 2 * o.val.length + 2 ≤ Usize.max` (the IPv6 piece
+  sum `n + m` in `ipv6_loop`; the field octets of one `sendHeaders` are at
+  most the output budget, 2^28) and `hv` (all fields `fieldValid`, as on
+  the other sites). No machine hypothesis beyond these.
+- Techniques worth reusing: the Aeneas `Result` is coinductive here, so
+  octet tests are proved by `split` on the literal match plus
+  `simp_all [UScalar.eq_equiv]`, `u8_mk_val`, `omega` (not by deciding 256
+  cases). A pattern `let (a, b) := (x, y)` from the translation is not
+  reducible by `simp`/`dsimp` from this module (the matcher is not
+  exposed): state the reduced body with `show` (see `request_path_spec`
+  and the two `authorities_*` steps); `rfl`/`exact` see through it.
+  Spec equations with nested patterns (`uriChars`) are split by list
+  shape in Lean's equation lemmas; prove your own cons lemmas with
+  `rcases` and `simp [f]`.
+
+Astra review findings without a verdict before this round (the 1441
+hourly review section of `rebuild-engine-http2.md`):
+- 1441 HTTP2-H1 (must-fix, `Beyond` loses the exact declared length that
+  the spec keeps in `declared`/`sendDeclared`, so the represented state is
+  not unique): confirmed against `Http2EngineSpec.lean:501,509,1559,1599,
+  1618` and `fields.rs` `Declared`. Open, and it blocks step 3.2's step
+  theorem (and received HEADERS with a content-length). Two fixes, a
+  design choice for the spec owner/Fable, not implemented: (a) the
+  reviewer's: keep the significant digits of an oversized value in
+  stream-owned storage (the content arena is the natural home), released
+  with the record, bounded by the header bytes already admitted; (b) under
+  decision 1 ("counters may move to machine integers ... HTTP/2"): the
+  engine spec stores `min n 2^64` in `declared`/`sendDeclared`, with a
+  bridge lemma that `Length` agrees with the exact value whenever the
+  content counters stay below 2^64 (the run hypothesis). (b) changes the
+  RFC-model part of `Http2EngineSpec.lean`, which the owner rule ("specs as
+  close to RFCs as possible") sends to the spec owner first. A local-only
+  fail-closed refusal does not suffice: a received HEADERS cannot be
+  refused.
+- 1441 HTTP2-H2 (classifier rescans the first content-length's leading
+  zeros for every later value, order z*k): confirmed and fixed in
+  `895fe6fdbd` (Rust and `Http2EngineLength`; `content_length_spec`
+  unchanged; new cases in `fields_tests.rs`).
 
 ## Fable check of round 9 (handled in round 10)
 
@@ -303,24 +371,10 @@ Corrections:
   coordinate with that lane.
 
 Step 3 (`sendHeaders`, client side first), in this order:
-1. The classify law. Done: everything up to the response and trailers
-   sites (`classify_response_spec`, `classify_trailers_spec`). What is
-   left is the request site, bottom up:
-   - URI grammar against `HttpSemantics` (`Control.lean`), in
-     `Http2EngineSection` style (`sems`, `seg`, `semFrom`): `unreserved`,
-     `subdelim`, `pchar`, `allowed`, `uri_chars` (`uriChars`, with
-     pct-encoding), `all_in`, `decimal_below`, `dec_octet`/`ipv4`
-     (`decOctet`, `splitOn` at "."), `h16`, `ipv6_pieces`/`ipv6`
-     (`doubleColon`, `ipv6Pieces`), `ipv_future`, `host`, `host_port`
-     (`splitFirst`), `authority`, `connect_authority`, `scheme`,
-     `request_path`, `http_authority`, `authorities_connect`,
-     `authorities_valid`, then `request_pseudo_spec` (`requestPseudo
-     .http2 (fun _ => false)`). With it `section_valid_request` gives
-     `section_valid o l .Request = ok (sectionValid .http2 .request …)`.
-     `te_members_loop_spec` and `members_split` show how a
-     `find`-driven loop meets `List.splitOn`
-     (`List.splitOnP_append_cons_of_forall_mem`,
-     `List.splitOnP_eq_singleton`).
+1. The classify law. Done: the response and trailers sites
+   (`classify_response_spec`, `classify_trailers_spec`) and, round 11,
+   the request site's section test (`section_valid_request_spec`, the
+   whole RFC 3986 grammar, `Http2EngineUri`). What is left:
    - `origin_key` against the spec's `originKey` (the hard part:
      `uriString`/`String.splitOn "]:"`/`"::"`/`":"`/`"."` on Latin-1
      strings, `toNat?`, `toString`; prove `String.splitOn` on such strings
@@ -340,14 +394,13 @@ Step 3 (`sendHeaders`, client side first), in this order:
    `Put`s), the server's response and interim paths, trailers, and
    `localReady`'s `fieldBytes ≤ outputByteLimit`. `hmax` of the
    classify theorems follows from the field bytes being at most the
-   output budget (2^28). Waits on a decision: what `sendHeaders` does
-   with content-length `Beyond` (the spec stores the unbounded number in
-   `sendDeclared`): a representation that keeps "at least 2^64" exact
-   for counters below 2^64, or a fail-closed refusal under decision 1.
-   `lane-decisions-20261118.md` decision 1 lets counters move to machine
-   integers where a spec lane finds that cheaper (HTTP/2 named), which
-   the refusal fits; settle it with the spec owner before the step
-   theorem.
+   output budget (2^28); so does `hroom` of `section_valid_request_spec`.
+   Waits on a decision: the `Beyond` content-length representation (Astra
+   1441 HTTP2-H1, confirmed; see "Round 11"): digits in stream-owned
+   storage, or a saturating `declared`/`sendDeclared` in the engine spec
+   under decision 1. A send-only refusal does not cover received HEADERS.
+   Settle it with the spec owner (or Fable) before the step theorem; the
+   Rust `Input::SendHeaders` plumbing and wire storage do not depend on it.
 3. `Represents.wire` over the new storage; re-prove `drain_wire`, `fail`,
    `ping`, `starts`, `unique` for it.
 4. `send_headers_steps`, two-sided through `of_local`.
@@ -357,7 +410,7 @@ Step 3 (`sendHeaders`, client side first), in this order:
    and not swept (HTTP2-H2's repeated key there too).
 
 The client's first `sendHeaders` is a request site, so 3.2 to 3.5 need
-the request arm of 3.1 first. A server's response `sendHeaders` (and a
+the rest of 3.1 first (`origin_key`, `authority_differs`, the request arm). A server's response `sendHeaders` (and a
 received response HEADERS, step 4) can use `classify_response_spec`
 now.
 
@@ -368,14 +421,15 @@ decoded fields with the same `fields::classify`, so
 responses and trailers), local sends, controls, reader/writer/HPACK
 (decoder law, HTTP2-D1/D3), the top theorem.
 
-Coverage now (spec input constructors; unchanged in round 10, which spent
-the round on the classify law that `sendHeaders` and every HEADERS
-receive need first):
+Coverage now (spec input constructors; unchanged in rounds 10 and 11, which
+spent the rounds on the classify law that `sendHeaders` and every HEADERS
+receive need first; round 11 finished its section test on requests):
 - Rust and a two-sided `StepRefines`: tick, rttEstimate, drainFields,
   drainWire, drainEvent, decoderError, compressionFailure,
   settingsTimeout, endStream, closed, tunnelConnected, ping.
 - Rust only: none as an input. `fields::classify` is in Rust and proved
-  for response and trailers sites; `step` does not reach it yet.
+  for response and trailers sites and for the request section test
+  (`section_valid_request_spec`); `step` does not reach it yet.
 - Neither: receive (all frame types), sendHeaders, sendData, pushPromise,
   priority, windowUpdate, reset, extension, settings, deliver, shutdown,
   finish, terminate, transportLost, tunnelFailed, frameSizeError.
