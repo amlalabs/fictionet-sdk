@@ -68,7 +68,7 @@ theorem identified_reachable (c : Config) (valid : c.Valid) :
       { initial c with
         identificationSent := true
         output := [.identification c.identification] } :=
-    .identify _ rfl rfl
+    .identify _ rfl rfl (initial_output_room c valid)
   have second := EngineStep.peerIdentification
     { initial c with
       identificationSent := true
@@ -82,7 +82,7 @@ theorem admitted_flood_step (c : Config) (valid : c.Valid) (n : Nat)
     (room : n < c.inboxLimit) :
     Transition c (flood c n) (.receive unknown) .none (flood c (n + 1)) := by
   have h := flood_fields c n
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, positive⟩ := id valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, positive, _⟩ := id valid
   exact .step _ _ _ valid (.receive _ unknown h.1 (by simp [h.2.1]) h.2.2.1
     ⟨by rw [h.2.2.2.2]; exact room, by rw [flood_notices]; exact positive⟩)
 
@@ -203,11 +203,14 @@ theorem process_resume (c : Config) (valid : c.Valid) :
     EngineStep c s .process (process c s) ∧
     EngineStep c (process c s) (.receive unknown) (SshSpec.receive c (process c s) unknown) ∧
     (process c s).receiveSequence = s.receiveSequence := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positive⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positiveInbox, positive, transport, _, batch⟩ := valid
   dsimp only
   constructor
   · exact .process _ rfl (by simp [processEnabled, flood, identified, initial,
-      SshSpec.receive, unknown])
+      SshSpec.receive, unknown]) (by
+        simpa [transportRoom, flood, identified, initial, SshSpec.receive, unknown] using transport)
+      (by simpa [readyBatchRoom, flood, identified, initial, SshSpec.receive, unknown] using batch)
+      (by simpa [noticeRoom, flood, identified, initial, SshSpec.receive, unknown] using positive)
   constructor
   · apply EngineStep.receive
     · rfl
@@ -216,7 +219,7 @@ theorem process_resume (c : Config) (valid : c.Valid) :
     · rfl
     · simpa [receiveRoom, process, flood, identified, initial, SshSpec.receive, unknown,
         Message.number, Ssh.msgNum, Ssh.encodeMsg]
-        using positive
+        using And.intro positiveInbox positive
   · rfl
 
 /-! RFC 4254 section 4 supplies an ordered failure response for global
@@ -535,7 +538,7 @@ theorem drain_resume (c : Config) (valid : c.Valid) :
     EngineStep c s .drainNotice d ∧
     EngineStep c d (.receive debugPacket) (SshSpec.receive c d debugPacket) ∧
     d.receiveSequence = s.receiveSequence := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positiveInbox, positive⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positiveInbox, positive, _⟩ := valid
   have h := debugFlood_fields c c.noticeLimit
   dsimp only
   obtain ⟨first, rest, split⟩ : ∃ first rest,

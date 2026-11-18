@@ -31,7 +31,7 @@ theorem local_global_valid : config.codec.messageSendValid (.globalRequest true 
 theorem local_global_enqueued : impl.step (config, s20) (.globalRequest true global) =
     some (.none, (config, localGlobalQueued)) := by
   have step := EngineStep.globalRequest (c := config) s20 true global
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by unfold readyRoom; decide +kernel) (by decide +kernel) (by decide +kernel)
     local_global_valid (by decide +kernel)
   apply chosen_transition (Transition.step _ _ _ config_valid step)
   intro o t transition
@@ -43,7 +43,7 @@ theorem local_global_enqueued : impl.step (config, s20) (.globalRequest true glo
 theorem local_global_sent : impl.step (config, localGlobalQueued) .flushService =
     some (.none, (config, localGlobalSent)) :=
   flush_service_step localGlobalQueued (.globalRequest true global) []
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) (by decide +kernel)
     (by decide +kernel) local_global_valid (by decide +kernel)
     (by decide +kernel) (by decide +kernel)
 
@@ -61,7 +61,7 @@ theorem local_global_reply_received : impl.step (config, localGlobalAccounted)
 theorem local_global_reply_processed : impl.step (config, localGlobalReceived) .process =
     some (.none, (config, localGlobalAnswered)) :=
   process_plain_step localGlobalReceived ⟨incoming .requestFailure, 5, true⟩ []
-    (by decide +kernel) (by decide +kernel) rfl
+    (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl
     (by decide +kernel) (by decide +kernel)
 
 theorem local_global_result_delivered :
@@ -100,7 +100,7 @@ theorem local_no_reply_valid : config.codec.messageSendValid (.globalRequest fal
 theorem local_no_reply_enqueued : impl.step (config, s20) (.globalRequest false global) =
     some (.none, (config, localNoReplyQueued)) := by
   have step := EngineStep.globalRequest (c := config) s20 false global
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by unfold readyRoom; decide +kernel) (by decide +kernel) (by decide +kernel)
     local_no_reply_valid (by decide +kernel)
   apply chosen_transition (Transition.step _ _ _ config_valid step)
   intro o t transition
@@ -112,7 +112,7 @@ theorem local_no_reply_enqueued : impl.step (config, s20) (.globalRequest false 
 theorem local_no_reply_sent : impl.step (config, localNoReplyQueued) .flushService =
     some (.none, (config, localNoReplySent)) :=
   flush_service_step localNoReplyQueued (.globalRequest false global) []
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) (by decide +kernel)
     (by decide +kernel) local_no_reply_valid (by decide +kernel)
     (by decide +kernel) (by decide +kernel)
 
