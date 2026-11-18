@@ -387,13 +387,33 @@ theorem reduceUdp_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel c
   obtain ⟨st', s', hrun, ht, hrel⟩ := (reduce_udp_spec h handle size).1 hb
   exact ⟨st', s', by simp [Dns.step, hrun], ht, hrel⟩
 
-/-- Where `ReduceAllowed` fails the engine refuses the fallback: no output,
-no change. -/
+/-- The spec has a size-fallback transition exactly where `ReduceAllowed`
+holds: the premises of `Transition.reduceUdp` are its conjuncts, and no
+other constructor takes a `.reduceUdp` input. -/
+theorem reduceUdp_enabled_iff {s : DnsEngine.State} {handle : Nat} {size : Fin (2^16)} :
+    (∃ o t, DnsEngine.Transition cfg s (.reduceUdp handle size) o t) ↔
+      DnsEngine.Interface.ReduceAllowed cfg s handle size := by
+  constructor
+  · rintro ⟨o, t, ht⟩
+    have key : ∀ {i o t}, DnsEngine.Transition cfg s i o t → i = .reduceUdp handle size →
+        DnsEngine.Interface.ReduceAllowed cfg s handle size := by
+      intro i o t ht hi
+      cases ht <;> simp only [DnsEngine.Input.reduceUdp.injEq, reduceCtorEq] at hi
+      rename_i p size' hp he ha hn h1 h2 h3
+      obtain ⟨rfl, rfl⟩ := hi
+      exact ⟨p, hp, rfl, he, ha, hn, h1, h2, h3⟩
+    exact key ht rfl
+  · rintro ⟨p, hp, rfl, he, ha, hn, h1, h2, h3⟩
+    exact ⟨_, _, .reduceUdp s p size hp he ha hn h1 h2 h3⟩
+
+/-- Where `ReduceAllowed` fails the engine refuses the fallback (no output,
+no change), and the spec has no transition on that input. -/
 theorem reduceUdp_refused {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (handle : U64) (size : U16) (hb : ¬ DnsEngine.Interface.ReduceAllowed cfg s handle.val (fin16 size)) :
-    Dns.step st (.ReduceUdp handle size) = ok (none, st) := by
+    Dns.step st (.ReduceUdp handle size) = ok (none, st) ∧
+      ¬ ∃ o t, DnsEngine.Transition cfg s (.reduceUdp handle.val (fin16 size)) o t := by
   have hrun := (reduce_udp_spec h handle size).2 hb
-  simp [Dns.step, hrun]
+  exact ⟨by simp [Dns.step, hrun], fun he => hb (reduceUdp_enabled_iff.mp he)⟩
 
 end DnsEngineRust
 
@@ -401,5 +421,6 @@ end DnsEngineRust
 #print axioms DnsEngineRust.reduce_row_spec
 #print axioms DnsEngineRust.reduce_udp_spec
 #print axioms DnsEngineRust.reduceUdp_step
+#print axioms DnsEngineRust.reduceUdp_enabled_iff
 #print axioms DnsEngineRust.reduceUdp_refused
 #print axioms DnsEngineRust.reduceUdp_inv
