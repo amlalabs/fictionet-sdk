@@ -11,8 +11,10 @@ GOAWAY, MAX_PUSH_ID and unknown frames are `FrameStep.lean`'s; CANCEL_PUSH
 names no push this engine allows (H3_ID_ERROR, RFC 9114 section 7.2.3). On a
 request stream only an unknown frame type is allowed (sections 4.1 and 7.2).
 
-Together with `frame_unfit_none` (a Rust frame no spec frame is, refused
-with the state unchanged) this covers every Rust `Frame` event. -/
+For a Rust frame no spec frame is, `prepare_live` gives no transition
+(`frame_unfit_none`) and `handle` refuses it with the state unchanged
+(`handle_unfit`); `handle_frame` in `Handle.lean` is the case split over
+every Rust `Frame` event. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_http3 (Http3)
