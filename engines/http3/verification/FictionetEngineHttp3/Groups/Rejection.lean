@@ -7,6 +7,7 @@ public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.PeerSettings
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -84,6 +85,9 @@ inductive Transition where
   Transition
 | Abort : Std.Usize → Std.U64 → Row → Bool → Transition
 | Reject : Std.Usize → Std.U64 → Row → Rejection → Transition
+| Settings : Std.Usize → Row → PeerSettings → Transition
+| PeerGoaway : Std.U64 → Transition
+| PeerMaxPush : Std.U64 → Transition
 | StopReading : Std.Usize → Std.U64 → Row → Bool → Transition
 | Tick : Std.U64 → Transition
 | Activity : Transition

@@ -169,12 +169,13 @@ step is taken, and the engine's run is the spec's `Run` from `initial`. -/
 theorem witness_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} (hc : ConfigRel cfg c)
     (n : Http3Engine.Negotiated) (setup : fictionet_engine_http3.Setup)
     (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
+    (remembered : n.remembered.getD {} = settings setup.remembered)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
     ∃ s1 s2, Http3.handle s .SendOpportunity = ok (.Ok (), s1) ∧
       Http3.handle s1 (.Drain 1#u64 0#u64) = ok (.Ok (), s2) ∧
       Rel c s2 (afterDrain c n) ∧
       Http3Engine.Run c (Http3Engine.initial c n) [.sendOpportunity, .drain 1 0] (afterDrain c n) := by
-  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted
+  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted remembered
   rw [started] at ho
   simp only [ok.injEq] at ho
   subst ho
@@ -232,9 +233,9 @@ theorem exampleConfig_rel : ConfigRel exampleConfig Http3Engine.Examples.config 
 
 /-- `new` returns the example engine at the sizes the configuration needs. -/
 theorem example_new : ∃ s : Engine 1030#usize 11#usize 16386#usize,
-    Http3.new 1030#usize 11#usize 16386#usize exampleConfig ⟨false, false⟩ = ok (some s) := by
+    Http3.new 1030#usize 11#usize 16386#usize exampleConfig noSetup = ok (some s) := by
   obtain ⟨o, ho, hs⟩ := new_starts (ROWS := 1030#usize) (LOWER := 11#usize) (UPPER := 16386#usize)
-    exampleConfig_rel Http3Engine.Examples.negotiated ⟨false, false⟩ rfl rfl
+    exampleConfig_rel Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered
   cases o with
   | some s => exact ⟨s, ho⟩
   | none =>
@@ -251,7 +252,7 @@ theorem example_new : ∃ s : Engine 1030#usize 11#usize 16386#usize,
 
 /-- The witness run on the example engine. -/
 theorem example_run : ∃ (s s1 s2 : Engine 1030#usize 11#usize 16386#usize),
-    Http3.new 1030#usize 11#usize 16386#usize exampleConfig ⟨false, false⟩ = ok (some s) ∧
+    Http3.new 1030#usize 11#usize 16386#usize exampleConfig noSetup = ok (some s) ∧
     Http3.handle s .SendOpportunity = ok (.Ok (), s1) ∧
     Http3.handle s1 (.Drain 1#u64 0#u64) = ok (.Ok (), s2) ∧
     Http3Engine.Run Http3Engine.Examples.config
@@ -259,7 +260,7 @@ theorem example_run : ∃ (s s1 s2 : Engine 1030#usize 11#usize 16386#usize),
       [.sendOpportunity, .drain 1 0] (afterDrain Http3Engine.Examples.config Http3Engine.Examples.negotiated) := by
   obtain ⟨s, hs⟩ := example_new
   obtain ⟨s1, s2, h1, h2, _, run⟩ := witness_run exampleConfig_rel Http3Engine.Examples.negotiated
-    ⟨false, false⟩ rfl rfl s hs
+    noSetup rfl rfl examples_remembered s hs
   exact ⟨s, s1, s2, hs, h1, h2, run⟩
 
 #print axioms example_run

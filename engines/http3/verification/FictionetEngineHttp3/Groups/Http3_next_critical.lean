@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Critical
-public import FictionetEngineHttp3.Groups.Event
+public import FictionetEngineHttp3.Groups.PeerSettings
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.holds_some
@@ -19,8 +19,9 @@ public import FictionetEngineHttp3.Groups.Http3_is_server
 public import FictionetEngineHttp3.Groups.Http3_plus_error
 public import FictionetEngineHttp3.Groups.Http3_prepare_abort
 public import FictionetEngineHttp3.Groups.Http3_prepare_cancel
+public import FictionetEngineHttp3.Groups.Http3_first_settings
 public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
-public import FictionetEngineHttp3.Groups.Http3_unknown_fits
+public import FictionetEngineHttp3.Groups.Http3_prepare_unknown
 public import FictionetEngineHttp3.Groups.Http3_typed
 public import FictionetEngineHttp3.Groups.Http3_peer_credit
 public import FictionetEngineHttp3.Groups.Http3_dispatched
@@ -104,6 +105,8 @@ def Http3.prepare_live
     Http3.prepare_prefix self stream kind stop_unknown
   | Event.UnknownData stream length => Http3.prepare_unknown self stream length
   | Event.Malformed stream fault => Http3.prepare_malformed self stream fault
+  | Event.Frame stream frame reject_duplicates =>
+    Http3.prepare_frame self stream frame reject_duplicates
   | Event.Finish stream => Http3.prepare_finish self stream
   | Event.Reset stream error => Http3.prepare_reset self stream error
   | Event.Stop stream error => Http3.prepare_stop self stream error

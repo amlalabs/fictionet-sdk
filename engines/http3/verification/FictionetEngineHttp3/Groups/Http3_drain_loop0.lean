@@ -4,15 +4,17 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.Error
+public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.is_fallback_code
 public import FictionetEngineHttp3.Groups.Http3
+public import FictionetEngineHttp3.Groups.rows_Rows_set
 public import FictionetEngineHttp3.Groups.Http3_clear_lower
 public import FictionetEngineHttp3.Groups.Http3_peer_parity
-public import FictionetEngineHttp3.Groups.rows_Rows_set
+public import FictionetEngineHttp3.Groups.Http3_stop_receiving
 public import FictionetEngineHttp3.Groups.Http3_charge_command
 public import FictionetEngineHttp3.Groups.Http3_notify
 public import FictionetEngineHttp3.Groups.Http3_flush_feedback
@@ -138,6 +140,15 @@ def Http3.commit
     Http3.abort self «at» stream row abandon
   | Transition.Reject «at» stream row plan =>
     Http3.reject self «at» stream row plan
+  | Transition.Settings «at» row values =>
+    let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
+    ok
+      { self with rows := r, peer_settings := values, settings_received := true
+      }
+  | Transition.PeerGoaway bound =>
+    Http3.notify { self with peer_goaway := (some bound) } (Upper.Goaway bound)
+  | Transition.PeerMaxPush push =>
+    ok { self with peer_maximum_push := (some push) }
   | Transition.StopReading «at» stream row abandon =>
     Http3.stop_reading self «at» stream row abandon
   | Transition.Tick now => ok { self with now }

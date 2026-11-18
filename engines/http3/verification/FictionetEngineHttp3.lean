@@ -13,7 +13,7 @@ public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
-public import FictionetEngineHttp3.Groups.Event
+public import FictionetEngineHttp3.Groups.PeerSettings
 public import FictionetEngineHttp3.Groups.Opportunity
 public import FictionetEngineHttp3.Groups.Refusal
 public import FictionetEngineHttp3.Groups.Capacity
@@ -52,6 +52,9 @@ public import FictionetEngineHttp3.Groups.receive_direction
 public import FictionetEngineHttp3.Groups.send_direction
 public import FictionetEngineHttp3.Groups.world
 public import FictionetEngineHttp3.Groups.peer_input
+public import FictionetEngineHttp3.Groups.defined_frame
+public import FictionetEngineHttp3.Groups.reserved_frame
+public import FictionetEngineHttp3.Groups.early_compatible
 public import FictionetEngineHttp3.Groups.restart_input
 public import FictionetEngineHttp3.Groups.row_retirable
 public import FictionetEngineHttp3.Groups.rows_Rows
@@ -61,12 +64,13 @@ public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_new_loop
 public import FictionetEngineHttp3.Groups.Http3_fits
 public import FictionetEngineHttp3.Groups.Http3_server_ok
+public import FictionetEngineHttp3.Groups.rows_Rows_set
 public import FictionetEngineHttp3.Groups.rows_Rows_clear
 public import FictionetEngineHttp3.Groups.Http3_clear_lower
 public import FictionetEngineHttp3.Groups.rows_shift_down_loop
 public import FictionetEngineHttp3.Groups.rows_Rows_id
 public import FictionetEngineHttp3.Groups.Http3_peer_parity
-public import FictionetEngineHttp3.Groups.rows_Rows_set
+public import FictionetEngineHttp3.Groups.Http3_stop_receiving
 public import FictionetEngineHttp3.Groups.Http3_owe_cancellation
 public import FictionetEngineHttp3.Groups.Http3_charge_command
 public import FictionetEngineHttp3.Groups.Http3_notify
@@ -97,8 +101,12 @@ public import FictionetEngineHttp3.Groups.Http3_is_server
 public import FictionetEngineHttp3.Groups.Http3_plus_error
 public import FictionetEngineHttp3.Groups.Http3_prepare_abort
 public import FictionetEngineHttp3.Groups.Http3_prepare_cancel
-public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
 public import FictionetEngineHttp3.Groups.Http3_unknown_fits
+public import FictionetEngineHttp3.Groups.Http3_max_push_id
+public import FictionetEngineHttp3.Groups.Http3_goaway
+public import FictionetEngineHttp3.Groups.Http3_first_settings
+public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
+public import FictionetEngineHttp3.Groups.Http3_prepare_unknown
 public import FictionetEngineHttp3.Groups.Http3_typed
 public import FictionetEngineHttp3.Groups.Http3_absent
 public import FictionetEngineHttp3.Groups.Http3_peer_credit

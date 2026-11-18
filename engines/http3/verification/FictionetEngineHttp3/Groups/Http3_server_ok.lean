@@ -5,6 +5,7 @@ public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
+public import FictionetEngineHttp3.Groups.PeerSettings
 public import FictionetEngineHttp3.Groups.Capacity
 public import FictionetEngineHttp3.Groups.Setup
 public import FictionetEngineHttp3.Groups.client
@@ -72,6 +73,12 @@ def Http3.new
     if b1
     then
       let b2 ← client config.role
+      let peer_settings ←
+        if b2 && setup.early_attempted
+        then ok setup.remembered
+        else
+          ok ({ fields := none, table := 0#u64, blocked := 0#u64 } :
+            PeerSettings)
       let r ←
         rows.Rows.new ROWS Row.Insts.CoreMarkerCopy
           {
@@ -122,7 +129,12 @@ def Http3.new
           peer_decoder := none,
           origin_usable := true,
           early_attempted := setup.early_attempted,
-          early_accepted := setup.early_accepted
+          early_accepted := setup.early_accepted,
+          remembered := setup.remembered,
+          peer_settings,
+          settings_received := false,
+          peer_goaway := none,
+          peer_maximum_push := none
         })
     else ok none
   else ok none

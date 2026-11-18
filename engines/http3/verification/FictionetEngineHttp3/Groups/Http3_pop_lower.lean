@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Lower
-public import FictionetEngineHttp3.Groups.Event
+public import FictionetEngineHttp3.Groups.PeerSettings
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.Http3_reserve
 public import FictionetEngineHttp3.Groups.Http3_lower_at

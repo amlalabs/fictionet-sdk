@@ -308,6 +308,53 @@ pub enum Upper {
     },
     /// The peer reset the request it was sending (RFC 9114 section 4.1.2).
     RequestAborted(u64),
+    /// The peer's GOAWAY with this bound (RFC 9114 section 5.2).
+    Goaway(u64),
+}
+
+/// The peer SETTINGS this engine keeps (`Settings` in the spec): the
+/// field section size limit, and the QPACK table capacity and blocked
+/// streams (RFC 9114 section 7.2.4.1, RFC 9204 section 5).
+#[derive(Clone, Copy, Debug)]
+pub struct PeerSettings {
+    /// SETTINGS_MAX_FIELD_SECTION_SIZE, when the peer sent it.
+    pub fields: Option<u64>,
+    /// SETTINGS_QPACK_MAX_TABLE_CAPACITY.
+    pub table: u64,
+    /// SETTINGS_QPACK_BLOCKED_STREAMS.
+    pub blocked: u64,
+}
+
+/// A peer SETTINGS frame as the frame reader reports its entries: what
+/// the engine keeps of them, and the two facts the checks of RFC 9114
+/// sections 7.2.4 and 7.2.4.1 need.
+#[derive(Clone, Copy, Debug)]
+pub struct SettingsFrame {
+    /// The first value of each setting the engine keeps (`settingsValues`).
+    pub values: PeerSettings,
+    /// Some identifier is one HTTP/2 reserved (RFC 9114 section 7.2.4.1).
+    /// The reader decoded every identifier and value as a variable-length
+    /// integer.
+    pub reserved: bool,
+    /// No identifier repeats.
+    pub distinct: bool,
+}
+
+/// A frame the peer sent that carries no field section and no content
+/// (RFC 9114 section 7.2). Field sections, DATA and PUSH_PROMISE come with
+/// the request receive path.
+#[derive(Clone, Copy, Debug)]
+pub enum PeerFrame {
+    Settings(SettingsFrame),
+    Goaway(u64),
+    MaxPushId(u64),
+    CancelPush(u64),
+    /// A frame of type `kind` whose `length` payload octets the engine
+    /// does not keep: an unknown type, or one HTTP/2 reserved.
+    Unknown {
+        kind: u64,
+        length: u64,
+    },
 }
 
 /// An input from the provider, the application or the clock (`Event` in
@@ -345,6 +392,14 @@ pub enum Event {
     Malformed {
         stream: u64,
         fault: Fault,
+    },
+    /// The frame reader read a whole `frame` on `stream` (`frame`);
+    /// `reject_duplicates` is the reader's choice to reject a SETTINGS
+    /// frame that repeats an identifier (RFC 9114 section 7.2.4).
+    Frame {
+        stream: u64,
+        frame: PeerFrame,
+        reject_duplicates: bool,
     },
     Finish(u64),
     Reset {
@@ -456,6 +511,9 @@ pub struct Config {
 pub struct Setup {
     pub early_attempted: bool,
     pub early_accepted: bool,
+    /// The SETTINGS remembered from an earlier connection, or the defaults
+    /// when none were (`Negotiated.remembered`, RFC 9114 section 7.2.4.2).
+    pub remembered: PeerSettings,
 }
 
 /// The charge of both queues after a transition (`Output.reserve` checks
@@ -561,8 +619,6 @@ enum Transition {
         row: Row,
         abandon: bool,
     },
-    /// A server stops reading the request at `at` (`stopReading`): the row
-    /// becomes `row`, and a Stream Cancellation is owed when `abandon`.
     /// A server rejects the request at `at` (`cancelRequest`): the row
     /// becomes `row`, and `plan` says what goes out.
     Reject {
@@ -571,6 +627,21 @@ enum Transition {
         row: Row,
         plan: Rejection,
     },
+    /// The peer's first SETTINGS, on its control stream at `at`: the row
+    /// becomes `row` (`settingsSeen`) and the peer's settings `values`.
+    Settings {
+        at: usize,
+        row: Row,
+        values: PeerSettings,
+    },
+    /// The peer's GOAWAY with this bound. No row this engine keeps is one
+    /// GOAWAY cancels: a client keeps no request rows and nobody keeps push
+    /// rows yet (`goawayStream`).
+    PeerGoaway(u64),
+    /// The peer's MAX_PUSH_ID.
+    PeerMaxPush(u64),
+    /// A server stops reading the request at `at` (`stopReading`): the row
+    /// becomes `row`, and a Stream Cancellation is owed when `abandon`.
     StopReading {
         at: usize,
         stream: u64,
@@ -979,11 +1050,70 @@ fn peer_input(event: &Event) -> bool {
         Event::PeerOpen(_) => true,
         Event::Prefix { .. } => true,
         Event::Malformed { .. } => true,
+        Event::Frame { .. } => true,
         Event::Finish(_) => true,
         Event::Reset { .. } => true,
         Event::Stop { .. } => true,
         _ => false,
     }
+}
+
+/// The frame types RFC 9114 section 7.2 defines.
+fn defined_frame(kind: u64) -> bool {
+    (kind == 0x0)
+        | (kind == 0x1)
+        | (kind == 0x3)
+        | (kind == 0x4)
+        | (kind == 0x5)
+        | (kind == 0x7)
+        | (kind == 0xd)
+}
+
+/// The frame types HTTP/2 used, reserved in HTTP/3 (RFC 9114 section
+/// 7.2.8).
+fn reserved_frame(kind: u64) -> bool {
+    (kind == 0x2) | (kind == 0x6) | (kind == 0x8) | (kind == 0x9)
+}
+
+/// A frame type with no meaning (`UnknownFrame`): neither defined nor
+/// reserved.
+fn unknown_type(kind: u64) -> bool {
+    !defined_frame(kind) & !reserved_frame(kind)
+}
+
+/// Whether some peer frame decodes to `frame` (`decodePeerFrame`): its
+/// integers are variable-length integers, and a frame with an unread
+/// payload is of a type with no defined payload.
+fn frame_fits(frame: &PeerFrame) -> bool {
+    match frame {
+        PeerFrame::Settings(_) => true,
+        PeerFrame::Goaway(bound) => *bound <= VARINT_MAX,
+        PeerFrame::MaxPushId(push) => *push <= VARINT_MAX,
+        PeerFrame::CancelPush(push) => *push <= VARINT_MAX,
+        PeerFrame::Unknown { kind, length } => {
+            let kind = *kind;
+            (kind <= VARINT_MAX)
+                & (*length <= VARINT_MAX)
+                & (reserved_frame(kind) | !defined_frame(kind))
+        }
+    }
+}
+
+/// `EarlyCompatible` (RFC 9114 section 7.2.4.2, RFC 9204 section 3.2.3):
+/// with early data accepted, the new SETTINGS may not lower a remembered
+/// limit or change a remembered table capacity.
+fn early_compatible(old: PeerSettings, fresh: PeerSettings) -> bool {
+    let fields = match old.fields {
+        None => match fresh.fields {
+            None => true,
+            Some(_) => false,
+        },
+        Some(n) => match fresh.fields {
+            None => false,
+            Some(m) => n <= m,
+        },
+    };
+    fields & (old.blocked <= fresh.blocked) & ((old.table == 0) | (fresh.table == old.table))
 }
 
 /// Events taken while a rejected attempt waits to restart (`InputReady`).
@@ -1110,6 +1240,13 @@ pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
     /// The setup's early-data facts (`Negotiated`).
     early_attempted: bool,
     early_accepted: bool,
+    /// The remembered SETTINGS (`Negotiated.remembered`, or the defaults).
+    remembered: PeerSettings,
+    // The peer's control stream.
+    peer_settings: PeerSettings,
+    settings_received: bool,
+    peer_goaway: Option<u64>,
+    peer_maximum_push: Option<u64>,
 }
 
 impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWER, UPPER> {
@@ -1123,6 +1260,17 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             return None;
         }
         let early_pending = client(&config.role) & setup.early_attempted & !setup.early_accepted;
+        // A client that attempted early data starts from the remembered
+        // SETTINGS (RFC 9114 section 7.2.4.2).
+        let peer_settings = if client(&config.role) & setup.early_attempted {
+            setup.remembered
+        } else {
+            PeerSettings {
+                fields: None,
+                table: 0,
+                blocked: 0,
+            }
+        };
         Some(Self {
             closed: false,
             restart_pending: None,
@@ -1169,6 +1317,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             origin_usable: true,
             early_attempted: setup.early_attempted,
             early_accepted: setup.early_accepted,
+            remembered: setup.remembered,
+            peer_settings,
+            settings_received: false,
+            peer_goaway: None,
+            peer_maximum_push: None,
         })
     }
 
@@ -1502,6 +1655,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             } => self.prepare_prefix(*stream, *kind, *stop_unknown),
             Event::UnknownData { stream, length } => self.prepare_unknown(*stream, *length),
             Event::Malformed { stream, fault } => self.prepare_malformed(*stream, *fault),
+            Event::Frame {
+                stream,
+                frame,
+                reject_duplicates,
+            } => self.prepare_frame(*stream, *frame, *reject_duplicates),
             Event::Finish(stream) => self.prepare_finish(*stream),
             Event::Reset { stream, error } => self.prepare_reset(*stream, *error),
             Event::Stop { stream, error } => self.prepare_stop(*stream, *error),
@@ -1658,7 +1816,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 !holds_any_request(&self.opening)
                     & (!self.config.decoder_required | holds_some(&self.local_decoder))
             }
-            Direction::Bidi => client(&self.config.role) & self.origin_usable,
+            Direction::Bidi => {
+                client(&self.config.role) & !holds_some(&self.peer_goaway) & self.origin_usable
+            }
         };
         if !(common & by_direction) {
             return None;
@@ -1924,6 +2084,170 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             return None;
         }
         Some(self.error(fault.error))
+    }
+
+    /// `CoreStep.frame` for a frame with no field section or content
+    /// (`receiveFrame`): only a row the frame reader reads, a control or a
+    /// request stream that still receives (`FramedSource`).
+    fn prepare_frame(
+        &self,
+        stream: u64,
+        frame: PeerFrame,
+        reject_duplicates: bool,
+    ) -> Option<(Transition, Charge)> {
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        let found = self.rows.get(at);
+        if !(found.receiving_open & frame_fits(&frame)) {
+            return None;
+        }
+        if is_control(&found.kind) {
+            return Some(self.control_frame(at, found, frame, reject_duplicates));
+        }
+        if is_request(&found.kind) {
+            return Some(self.request_frame(frame));
+        }
+        None
+    }
+
+    /// A frame on the peer's control stream (`placementError`, then
+    /// `controlFrame`, RFC 9114 sections 6.2.1 and 7.2). SETTINGS must come
+    /// first and only once.
+    fn control_frame(
+        &self,
+        at: usize,
+        found: Row,
+        frame: PeerFrame,
+        reject_duplicates: bool,
+    ) -> (Transition, Charge) {
+        let seen = found.settings_seen;
+        match frame {
+            PeerFrame::Settings(settings) => {
+                if seen {
+                    return self.error(Error::FrameUnexpected);
+                }
+                self.first_settings(at, found, settings, reject_duplicates)
+            }
+            PeerFrame::Goaway(bound) => {
+                if !seen {
+                    return self.error(Error::MissingSettings);
+                }
+                self.goaway(bound)
+            }
+            PeerFrame::MaxPushId(push) => {
+                if !seen {
+                    return self.error(Error::MissingSettings);
+                }
+                self.max_push_id(push)
+            }
+            // CANCEL_PUSH names a push ID no MAX_PUSH_ID this engine sent
+            // allows, or, on a server, one it never promised: H3_ID_ERROR
+            // (RFC 9114 section 7.2.3). This engine promises no push and
+            // sends no MAX_PUSH_ID yet.
+            PeerFrame::CancelPush(_) => {
+                if !seen {
+                    return self.error(Error::MissingSettings);
+                }
+                self.error(Error::Id)
+            }
+            PeerFrame::Unknown { kind, length } => {
+                if !seen {
+                    return self.error(Error::MissingSettings);
+                }
+                self.unknown_frame(kind, length)
+            }
+        }
+    }
+
+    /// The peer's first SETTINGS (RFC 9114 sections 7.2.4 and 7.2.4.1,
+    /// RFC 9204 section 3.2.3). A table capacity the peer remembered for
+    /// early data cannot change, and a client whose early data was accepted
+    /// needs settings no smaller than the remembered ones.
+    fn first_settings(
+        &self,
+        at: usize,
+        found: Row,
+        settings: SettingsFrame,
+        reject_duplicates: bool,
+    ) -> (Transition, Charge) {
+        if settings.reserved | (reject_duplicates & !settings.distinct) {
+            return self.error(Error::Settings);
+        }
+        let fresh = settings.values;
+        let old_table = self.peer_settings.table;
+        if (old_table != 0) & (fresh.table != old_table) {
+            return self.error(Error::DecoderStream);
+        }
+        let check_early = client(&self.config.role) & self.early_accepted;
+        if check_early & !early_compatible(self.remembered, fresh) {
+            return self.error(Error::Settings);
+        }
+        (
+            Transition::Settings {
+                at,
+                row: Row {
+                    settings_seen: true,
+                    ..found
+                },
+                values: fresh,
+            },
+            self.charge,
+        )
+    }
+
+    /// GOAWAY (RFC 9114 sections 5.2 and 7.2.6): a client's bound is a
+    /// request stream, and a bound never grows.
+    fn goaway(&self, bound: u64) -> (Transition, Charge) {
+        let client_bad = client(&self.config.role) & !bound.is_multiple_of(4);
+        let grows = match self.peer_goaway {
+            Some(old) => old < bound,
+            None => false,
+        };
+        if client_bad | grows {
+            return self.error(Error::Id);
+        }
+        (Transition::PeerGoaway(bound), self.plus_upper(1))
+    }
+
+    /// MAX_PUSH_ID (RFC 9114 section 7.2.7): only a client sends it, and
+    /// the maximum never shrinks.
+    fn max_push_id(&self, push: u64) -> (Transition, Charge) {
+        if client(&self.config.role) {
+            return self.error(Error::FrameUnexpected);
+        }
+        let shrinks = match self.peer_maximum_push {
+            Some(old) => push < old,
+            None => false,
+        };
+        if shrinks {
+            return self.error(Error::Id);
+        }
+        (Transition::PeerMaxPush(push), self.charge)
+    }
+
+    /// A frame of an unknown type has no meaning and counts toward
+    /// H3_EXCESSIVE_LOAD (RFC 9114 sections 7.2.8 and 10.5); a type HTTP/2
+    /// reserved is H3_FRAME_UNEXPECTED (section 7.2.8).
+    fn unknown_frame(&self, kind: u64, length: u64) -> (Transition, Charge) {
+        if !unknown_type(kind) {
+            return self.error(Error::FrameUnexpected);
+        }
+        if self.unknown_fits(length) {
+            return (Transition::CountUnknown(length), self.charge);
+        }
+        self.error(Error::ExcessiveLoad)
+    }
+
+    /// A frame with no field section or content on a request stream:
+    /// only a frame of an unknown type is allowed there (RFC 9114 section
+    /// 4.1 and 7.2).
+    fn request_frame(&self, frame: PeerFrame) -> (Transition, Charge) {
+        match frame {
+            PeerFrame::Unknown { kind, length } => self.unknown_frame(kind, length),
+            _ => self.error(Error::FrameUnexpected),
+        }
     }
 
     /// Whether `unknown_bytes + length <= maximum_unknown_bytes`.
@@ -2389,6 +2713,16 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 row,
                 plan,
             } => self.reject(at, stream, row, plan),
+            Transition::Settings { at, row, values } => {
+                self.rows.set(at, row);
+                self.settings_received = true;
+                self.peer_settings = values;
+            }
+            Transition::PeerGoaway(bound) => {
+                self.peer_goaway = Some(bound);
+                self.notify(Upper::Goaway(bound));
+            }
+            Transition::PeerMaxPush(push) => self.peer_maximum_push = Some(push),
             Transition::Tick(now) => self.now = now,
             Transition::Activity => self.last_activity = self.now,
             Transition::EarlyAccepted => {
@@ -2839,5 +3173,13 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         self.peer_control = None;
         self.peer_encoder = None;
         self.peer_decoder = None;
+        self.peer_settings = PeerSettings {
+            fields: None,
+            table: 0,
+            blocked: 0,
+        };
+        self.settings_received = false;
+        self.peer_goaway = None;
+        self.peer_maximum_push = None;
     }
 }

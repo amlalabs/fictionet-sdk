@@ -122,11 +122,55 @@ def Started {ROWS LOWER UPPER : Usize} (cfg : fictionet_engine_http3.Config) (c 
       ScalarValid c
   | none => ¬ (ScalarValid c ∧ Small cfg ∧ Output.Floor c (capacity cfg) ∧ Fits ROWS LOWER UPPER cfg)
 
-/-- `new` against the spec's `initial`. The setup's early-data facts are
-the negotiated ones. -/
+/-- The Rust setup is the negotiated facts. -/
+def SetupRel (setup : fictionet_engine_http3.Setup) (n : Http3Engine.Negotiated) : Prop :=
+  n.earlyAttempted = setup.early_attempted ∧ n.earlyAccepted = setup.early_accepted ∧
+    n.remembered.getD {} = settings setup.remembered
+
+/-- The remembered SETTINGS are variable-length integers (`NegotiatedValid`). -/
+def RememberedValid (n : Http3Engine.Negotiated) : Prop :=
+  ∀ old, n.remembered = some old → Http3Engine.VarInt old.table ∧ Http3Engine.VarInt old.blocked ∧
+    ∀ limit, old.fields = some limit → Http3Engine.VarInt limit
+
+theorem varint_u64 {x : Nat} (h : Http3Engine.VarInt x) : x < 2 ^ 64 := by
+  unfold Http3Engine.VarInt at h
+  have : Http3Spec.varintMax < 2 ^ 64 := by simp [Http3Spec.varintMax, Wire.Varint.max]
+  omega
+
+/-- Every valid negotiation has a Rust setup. -/
+theorem setup_exists (n : Http3Engine.Negotiated) (hn : RememberedValid n) :
+    ∃ setup, SetupRel setup n := by
+  cases hr : n.remembered with
+  | none =>
+    exact ⟨⟨n.earlyAttempted, n.earlyAccepted, ⟨none, 0#u64, 0#u64⟩⟩, rfl, rfl, by simp [hr, settings]⟩
+  | some old =>
+    obtain ⟨ht, hb, hf⟩ := hn old hr
+    have fields : ∃ f : Option U64, f.map (·.val) = old.fields := by
+      cases hfo : old.fields with
+      | none => exact ⟨none, rfl⟩
+      | some l => exact ⟨some (UScalar.ofNatCore l (varint_u64 (hf l hfo))), by simp⟩
+    obtain ⟨f, hfv⟩ := fields
+    refine ⟨⟨n.earlyAttempted, n.earlyAccepted,
+      ⟨f, UScalar.ofNatCore old.table (varint_u64 ht), UScalar.ofNatCore old.blocked (varint_u64 hb)⟩⟩,
+      rfl, rfl, ?_⟩
+    simp [hr, settings, hfv]
+
+/-- No SETTINGS remembered: the defaults. -/
+def noRemembered : fictionet_engine_http3.PeerSettings := ⟨none, 0#u64, 0#u64⟩
+
+/-- A setup with no early data and nothing remembered. -/
+def noSetup : fictionet_engine_http3.Setup := ⟨false, false, noRemembered⟩
+
+theorem examples_remembered :
+    Http3Engine.Examples.negotiated.remembered.getD {} = settings noSetup.remembered := by
+  simp [settings, noSetup, noRemembered, Http3Engine.Examples.negotiated]
+
+/-- `new` against the spec's `initial`. The setup's early-data facts and
+remembered SETTINGS are the negotiated ones. -/
 theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config}
     (hc : ConfigRel cfg c) (n : Http3Engine.Negotiated) (setup : fictionet_engine_http3.Setup)
-    (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted) :
+    (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
+    (remembered : n.remembered.getD {} = settings setup.remembered) :
     ∃ o, Http3.new ROWS LOWER UPPER cfg setup = ok o ∧ Started cfg c n o := by
   unfold Http3.new
   obtain ⟨b, hb, hbi⟩ := config_ok_spec hc ROWS LOWER UPPER
@@ -177,6 +221,14 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
     peerDecoder := rfl
     originUsable := rfl
     unknownBytes := rfl
+    peerSettings := by
+      simp only [Http3Engine.initial, hrole, attempted]
+      cases cfg.role <;> cases setup.early_attempted <;>
+        simp [Http3EngineRefines.role, settings, remembered]
+    remembered := remembered
+    settingsReceived := rfl
+    peerGoaway := rfl
+    peerMaximumPush := rfl
     lowerHeld := ⟨[], hdh, rfl⟩
     application := by simp [Http3Engine.initial, Output.applicationCharge, Admission.charge]
     mandatory := by
@@ -192,14 +244,10 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
       pushIds := rfl
       pushPermissions := rfl
       pushes := fun _ => rfl
-      peerSettings := rfl
-      settingsReceived := rfl
       sentGoaway := rfl
       goawayFloor := rfl
-      peerGoaway := rfl
       deferred := rfl
       sentMaximumPush := rfl
-      peerMaximumPush := rfl
       qpack := rfl
       pushCount := rfl }
     barriers := fun _ out hout => by simp [Http3Engine.initial] at hout

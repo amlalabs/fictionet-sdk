@@ -142,6 +142,37 @@ def upper : fictionet_engine_http3.Upper → Http3Engine.Upper
   | .NewConnection => .newConnection
   | .Cancelled stream e retry => .cancelled stream.val (error e) retry
   | .RequestAborted stream => .requestAborted stream.val
+  | .Goaway bound => .goaway bound.val
+
+/-- The peer settings the engine keeps, as the spec's `Settings`. -/
+def settings (p : fictionet_engine_http3.PeerSettings) : Http3Engine.Settings :=
+  { fields := p.fields.map (·.val), table := p.table.val, blocked := p.blocked.val }
+
+/-- The shortest encoding of a SETTINGS payload (RFC 9114 section 7.2.4,
+RFC 9000 section 16). -/
+def settingsWire (ss : List Http3Spec.Setting) : Http3Engine.Bytes :=
+  ss.flatMap fun x => Wire.Varint.write x.id ++ Wire.Varint.write x.value
+
+/-- A Rust peer frame is a spec frame. A SETTINGS frame is named by what
+the engine keeps of its entries; the entries are variable-length integers
+and have an encoding whose length is one. An unknown frame is named by its
+length. Only frames some raw frame decodes to are named: their integers are
+variable-length integers, and an unknown frame has a type with no defined
+payload (`decodePeerFrame`). -/
+def FrameRel : fictionet_engine_http3.PeerFrame → Http3Engine.Frame → Prop
+  | .Settings sf, v => ∃ ss, v = .settings ss ∧
+      (∀ x ∈ ss, Http3Engine.VarInt x.id ∧ Http3Engine.VarInt x.value) ∧
+      Http3Engine.VarInt (settingsWire ss).length ∧
+      settings sf.values = Http3Engine.settingsValues ss ∧
+      sf.reserved = ss.any (fun x => Http3Spec.isReservedH2Setting x.id) ∧
+      sf.distinct = decide (ss.map Http3Spec.Setting.id).Nodup
+  | .Goaway bound, v => v = .goaway bound.val ∧ Http3Engine.VarInt bound.val
+  | .MaxPushId push, v => v = .maxPushId push.val ∧ Http3Engine.VarInt push.val
+  | .CancelPush push, v => v = .cancelPush push.val ∧ Http3Engine.VarInt push.val
+  | .Unknown kind length, v =>
+      ∃ bytes : Http3Engine.Bytes, bytes.length = length.val ∧ v = .unknown kind.val bytes ∧
+        Http3Engine.VarInt kind.val ∧ Http3Engine.VarInt length.val ∧
+        (Http3Spec.isReservedH2FrameType kind.val = true ∨ Http3Spec.isDefinedFrameType kind.val = false)
 
 /-- An owed Stream Cancellation, as the spec's feedback list holds it. -/
 def owed (stream : U64) : Http3Engine.DecoderInstr × Nat := (.streamCancel stream.val, 0)
@@ -161,6 +192,8 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .UnknownData stream length, e =>
       ∃ bytes : Http3Engine.Bytes, bytes.length = length.val ∧ e = .unknownData stream.val bytes
   | .Malformed stream f, e => e = .malformed stream.val (fault f)
+  | .Frame stream f duplicates, e =>
+      ∃ v excess repair, FrameRel f v ∧ e = .frame stream.val v duplicates excess repair
   | .Finish stream, e => e = .finish stream.val
   | .Reset stream err, e => e = .reset stream.val (error err)
   | .Stop stream err, e => e = .stop stream.val (error err)
@@ -243,14 +276,10 @@ structure Unfilled (c : Http3Engine.Config) (a : Http3Engine.Connection) : Prop 
   pushIds : a.pushIds = []
   pushPermissions : a.pushPermissions = []
   pushes : ∀ push, a.pushes push = none
-  peerSettings : a.peerSettings = (Http3Engine.initial c a.negotiated).peerSettings
-  settingsReceived : a.settingsReceived = false
   sentGoaway : a.sentGoaway = none
   goawayFloor : a.goawayFloor = 0
-  peerGoaway : a.peerGoaway = none
   deferred : a.deferredControl = []
   sentMaximumPush : a.sentMaximumPush = none
-  peerMaximumPush : a.peerMaximumPush = none
   /-- Every QPACK field but the owed feedback (`Core.feedbackHeld`). -/
   qpack : a.qpack = { feedback := a.qpack.feedback }
   pushCount : a.pushCount = 0
@@ -287,6 +316,12 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   peerDecoder : a.peerDecoder = s.peer_decoder.map (·.val)
   originUsable : a.originUsable = s.origin_usable
   unknownBytes : a.unknownBytes = s.unknown_bytes.val
+  /-- The peer's control stream: its SETTINGS, GOAWAY and MAX_PUSH_ID. -/
+  peerSettings : a.peerSettings = settings s.peer_settings
+  remembered : a.negotiated.remembered.getD {} = settings s.remembered
+  settingsReceived : a.settingsReceived = s.settings_received
+  peerGoaway : a.peerGoaway = s.peer_goaway.map (·.val)
+  peerMaximumPush : a.peerMaximumPush = s.peer_maximum_push.map (·.val)
   /-- The provider commands, front first, and their charges. -/
   lowerHeld : ∃ xs, DequeProofs.Holds s.lower xs ∧ a.lower = xs.map (lower c)
   application : s.charge.application.val = Http3Engine.Interface.Output.applicationCharge a.lower

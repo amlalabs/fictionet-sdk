@@ -44,9 +44,17 @@ fn config(role: Role) -> Config {
     }
 }
 
+/// The SETTINGS defaults: nothing remembered.
+const DEFAULTS: PeerSettings = PeerSettings {
+    fields: None,
+    table: 0,
+    blocked: 0,
+};
+
 const ESTABLISHED: Setup = Setup {
     early_attempted: false,
     early_accepted: false,
+    remembered: DEFAULTS,
 };
 
 fn lower_all(engine: &mut Engine) -> Vec<Lower> {
@@ -349,6 +357,7 @@ fn rejected_early_data_restarts_in_the_next_epoch() {
     let setup = Setup {
         early_attempted: true,
         early_accepted: false,
+        remembered: DEFAULTS,
     };
     let mut engine = Engine::new(config(Role::Client), setup).unwrap();
     assert!(engine.take(Event::SendOpportunity));
@@ -502,6 +511,7 @@ fn refusal_changes_nothing_and_closure_is_final() {
             let setup = Setup {
                 early_attempted: seed % 3 == 0,
                 early_accepted: seed % 6 == 0,
+                remembered: DEFAULTS,
             };
             let mut engine = Engine::new(config(role), setup).unwrap();
             let mut twin = Engine::new(config(role), setup).unwrap();
@@ -798,4 +808,155 @@ fn capacity_must_fit_and_meet_the_floor() {
     let mut rows = config(Role::Server);
     rows.max_bidirectional = 200;
     assert!(Engine::new(rows, ESTABLISHED).is_none());
+}
+
+/// A client whose control stream is open on 2 and whose peer control
+/// stream 3 is typed.
+fn peer_control() -> Engine {
+    let mut engine = started(Role::Client, 2);
+    lower_all(&mut engine);
+    assert!(engine.take(Event::PeerOpen(3)));
+    assert!(engine.take(Event::Prefix {
+        stream: 3,
+        kind: 0,
+        stop_unknown: false,
+    }));
+    engine
+}
+
+fn settings(table: u64) -> PeerFrame {
+    PeerFrame::Settings(SettingsFrame {
+        values: PeerSettings {
+            fields: Some(16384),
+            table,
+            blocked: 0,
+        },
+        reserved: false,
+        distinct: true,
+    })
+}
+
+fn frame(stream: u64, frame: PeerFrame) -> Event {
+    Event::Frame {
+        stream,
+        frame,
+        reject_duplicates: true,
+    }
+}
+
+/// RFC 9114 sections 6.2.1 and 7.2.4: SETTINGS comes first on the control
+/// stream, and only once.
+#[test]
+fn settings_come_first_and_once() {
+    let mut engine = peer_control();
+    assert!(engine.take(frame(3, PeerFrame::Goaway(0))));
+    assert!(closed_with(&mut engine, Error::MissingSettings));
+
+    let mut engine = peer_control();
+    assert!(engine.take(frame(3, settings(0))));
+    assert!(!engine.is_closed());
+    assert!(engine.take(frame(3, settings(0))));
+    assert!(closed_with(&mut engine, Error::FrameUnexpected));
+}
+
+/// RFC 9114 section 7.2.4.1: a setting HTTP/2 reserved closes with
+/// H3_SETTINGS_ERROR, and so does a repeated one when the reader rejects
+/// duplicates.
+#[test]
+fn reserved_or_repeated_settings_close() {
+    for (reserved, distinct) in [(true, true), (false, false)] {
+        let mut engine = peer_control();
+        let values = PeerSettings {
+            fields: None,
+            table: 0,
+            blocked: 0,
+        };
+        let entries = SettingsFrame {
+            values,
+            reserved,
+            distinct,
+        };
+        assert!(engine.take(frame(3, PeerFrame::Settings(entries))));
+        assert!(closed_with(&mut engine, Error::Settings));
+    }
+}
+
+/// RFC 9114 sections 5.2 and 7.2.6: a GOAWAY is reported, its bound never
+/// grows, a client's bound is a request stream, and no request opens after
+/// it.
+#[test]
+fn goaway_bounds_shrink_and_stop_requests() {
+    let mut engine = peer_control();
+    assert!(engine.take(frame(3, settings(0))));
+    assert!(engine.take(Event::Allocate(Direction::Bidi)));
+    assert!(engine.take(frame(3, PeerFrame::Goaway(8))));
+    assert!(
+        upper_all(&mut engine)
+            .iter()
+            .any(|u| matches!(u, Upper::Goaway(8)))
+    );
+    assert!(engine.take(frame(3, PeerFrame::Goaway(4))));
+    assert!(!engine.is_closed());
+    assert!(engine.take(frame(3, PeerFrame::Goaway(8))));
+    assert!(closed_with(&mut engine, Error::Id));
+
+    let mut engine = peer_control();
+    assert!(engine.take(frame(3, settings(0))));
+    assert!(engine.take(frame(3, PeerFrame::Goaway(5))));
+    assert!(closed_with(&mut engine, Error::Id));
+}
+
+/// A peer GOAWAY stops new requests (RFC 9114 section 5.2).
+#[test]
+fn no_request_after_goaway() {
+    let mut engine = peer_control();
+    assert!(engine.take(frame(3, settings(0))));
+    assert!(engine.take(frame(3, PeerFrame::Goaway(0))));
+    assert!(!engine.take(Event::Allocate(Direction::Bidi)));
+}
+
+/// RFC 9114 section 7.2.7: MAX_PUSH_ID from a server is unexpected.
+/// Section 7.2.8: an unknown frame type is ignored and counted, a reserved
+/// one closes.
+#[test]
+fn push_limits_and_unknown_frames() {
+    let mut engine = peer_control();
+    assert!(engine.take(frame(3, settings(0))));
+    assert!(engine.take(frame(
+        3,
+        PeerFrame::Unknown {
+            kind: 0x21,
+            length: 10
+        }
+    )));
+    assert!(!engine.is_closed());
+    assert!(engine.take(frame(3, PeerFrame::MaxPushId(4))));
+    assert!(closed_with(&mut engine, Error::FrameUnexpected));
+
+    let mut engine = peer_control();
+    assert!(engine.take(frame(3, settings(0))));
+    assert!(engine.take(frame(
+        3,
+        PeerFrame::Unknown {
+            kind: 0x2,
+            length: 0
+        }
+    )));
+    assert!(closed_with(&mut engine, Error::FrameUnexpected));
+}
+
+/// No frame is read on a stream that is not framed, and a defined frame
+/// type cannot arrive as an unknown one.
+#[test]
+fn frames_need_a_framed_stream() {
+    let mut engine = peer_control();
+    assert!(!engine.take(frame(7, settings(0))));
+    assert!(!engine.take(frame(
+        3,
+        PeerFrame::Unknown {
+            kind: 0x7,
+            length: 1
+        }
+    )));
+    assert!(!engine.is_closed());
 }

@@ -248,6 +248,7 @@ whose queue holds the type and SETTINGS; the drain then takes both. -/
 theorem control_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} (hc : ConfigRel cfg c)
     (n : Http3Engine.Negotiated) (setup : fictionet_engine_http3.Setup)
     (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
+    (remembered : n.remembered.getD {} = settings setup.remembered)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s))
     (id : U64) (local_ : id.val % 4 = if c.role = .client then 2 else 3) (wire : Http3Engine.VarInt id.val) :
     ∃ s3 s', Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ id] s3 ∧
@@ -256,7 +257,7 @@ theorem control_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
         .Drain 2#u64 0#u64] s' ∧ Rel c s' (controlSent c n id.val) ∧
       Http3Engine.Run c (Http3Engine.initial c n)
         [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ id.val, .drain 2 0] (controlSent c n id.val) := by
-  obtain ⟨s1, s2, h1, h2, rel2, run2⟩ := witness_run hc n setup attempted accepted s started
+  obtain ⟨s1, s2, h1, h2, rel2, run2⟩ := witness_run hc n setup attempted accepted remembered s started
   obtain ⟨s3, h3, rel3⟩ := take rel2 (ev := .Opened ⟨0#u64, 0#u64, .Uni⟩ id) rfl
     (opened_step n wire local_) (opened_unique c n id.val) (opened_bounded n id.val)
   obtain ⟨s4, h4, rel4⟩ := take rel3 (ev := .Drain 2#u64 0#u64) rfl
@@ -388,6 +389,7 @@ for both, and nothing queued. -/
 theorem client_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} (hc : ConfigRel cfg c)
     (n : Http3Engine.Negotiated) (setup : fictionet_engine_http3.Setup)
     (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
+    (remembered : n.remembered.getD {} = settings setup.remembered)
     (client : c.role = .client) (early : n.earlyAttempted = false)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
     ∃ s3 s', Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64] s3 ∧
@@ -402,12 +404,12 @@ theorem client_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
       Rel c s' (clientTyped c n) ∧
       (clientTyped c n).localControl = some 2 ∧ (clientTyped c n).peerControl = some 3 ∧
       (clientTyped c n).streamIds = [2, 3] ∧ (clientTyped c n).lower = [] := by
-  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted
+  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted remembered
   rw [started] at ho
   simp only [ok.injEq] at ho
   subst ho
   obtain ⟨_, _, _, scalar⟩ := hs
-  obtain ⟨s3, s4, t3, rel3, t34, t4, rel4, run4⟩ := control_run hc n setup attempted accepted s started 2#u64
+  obtain ⟨s3, s4, t3, rel3, t34, t4, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 2#u64
     (by simp [client]) (by simp [Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max])
   have q4 := quiet_sent c n 2
   have pending : (controlSent c n 2).earlyPending = false := by
@@ -595,6 +597,7 @@ row, and counts one message. -/
 theorem server_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} (hc : ConfigRel cfg c)
     (n : Http3Engine.Negotiated) (setup : fictionet_engine_http3.Setup)
     (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
+    (remembered : n.remembered.getD {} = settings setup.remembered)
     (server : c.role = .server)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
     ∃ s5 s7 s', Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
@@ -611,12 +614,12 @@ theorem server_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
       Rel c s' (serverRetired c n) ∧
       Http3Engine.Retirable c (serverEnded c n) 2 ∧
       (serverRetired c n).streamIds = [3, 0] ∧ (serverRetired c n).streams 0 = some stoppedRow := by
-  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted
+  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted remembered
   rw [started] at ho
   simp only [ok.injEq] at ho
   subst ho
   obtain ⟨_, _, _, scalar⟩ := hs
-  obtain ⟨_, s4, _, _, _, t4, rel4, run4⟩ := control_run hc n setup attempted accepted s started 3#u64
+  obtain ⟨_, s4, _, _, _, t4, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 3#u64
     (by simp [server]) (by simp [Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max])
   have q4 := quiet_sent c n 3
   have qo : Quiet (serverOpened c n) := quiet_put q4 0 requestRow
@@ -760,14 +763,14 @@ theorem server_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
 
 /-- The client run on the example client engine of `Witness`. -/
 theorem example_client_run : ∃ (s s' : Engine 1030#usize 11#usize 16386#usize),
-    Http3.new 1030#usize 11#usize 16386#usize exampleConfig ⟨false, false⟩ = ok (some s) ∧
+    Http3.new 1030#usize 11#usize 16386#usize exampleConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
       .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s' ∧
     Rel Http3Engine.Examples.config s' (clientTyped Http3Engine.Examples.config Http3Engine.Examples.negotiated) ∧
     (clientTyped Http3Engine.Examples.config Http3Engine.Examples.negotiated).peerControl = some 3 := by
   obtain ⟨s, hs⟩ := example_new
   obtain ⟨_, s', _, _, _, _, t, _, rel, _, peer, _⟩ := client_run exampleConfig_rel
-    Http3Engine.Examples.negotiated ⟨false, false⟩ rfl rfl rfl rfl s hs
+    Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered rfl rfl s hs
   exact ⟨s, s', hs, t, rel, peer⟩
 
 /-- An example server: the spec's example settings, room for 100 peer
@@ -814,9 +817,9 @@ theorem exampleServerConfig_rel : ConfigRel exampleServerConfig serverConfig whe
 streams and the 3 critical streams), 27 commands and 16386 notification
 units. -/
 theorem example_server_new : ∃ s : Engine 110#usize 27#usize 16386#usize,
-    Http3.new 110#usize 27#usize 16386#usize exampleServerConfig ⟨false, false⟩ = ok (some s) := by
+    Http3.new 110#usize 27#usize 16386#usize exampleServerConfig noSetup = ok (some s) := by
   obtain ⟨o, ho, hs⟩ := new_starts (ROWS := 110#usize) (LOWER := 27#usize) (UPPER := 16386#usize)
-    exampleServerConfig_rel Http3Engine.Examples.negotiated ⟨false, false⟩ rfl rfl
+    exampleServerConfig_rel Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered
   cases o with
   | some s => exact ⟨s, ho⟩
   | none =>
@@ -833,7 +836,7 @@ theorem example_server_new : ∃ s : Engine 110#usize 27#usize 16386#usize,
 
 /-- The server run on the example server engine. -/
 theorem example_server_run : ∃ (s s7 s' : Engine 110#usize 27#usize 16386#usize),
-    Http3.new 110#usize 27#usize 16386#usize exampleServerConfig ⟨false, false⟩ = ok (some s) ∧
+    Http3.new 110#usize 27#usize 16386#usize exampleServerConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
       .Drain 2#u64 0#u64, .PeerOpen 0#u64, .Stop 0#u64 .RequestCancelled, .Drain 1#u64 0#u64,
       .PeerOpen 2#u64, .Finish 2#u64] s7 ∧
@@ -842,7 +845,7 @@ theorem example_server_run : ∃ (s s7 s' : Engine 110#usize 27#usize 16386#usiz
     Rel serverConfig s' (serverRetired serverConfig Http3Engine.Examples.negotiated) := by
   obtain ⟨s, hs⟩ := example_server_new
   obtain ⟨_, s7, s', t5, _, _, _, _, t7, d, h, _, rel, _, _, _⟩ := server_run exampleServerConfig_rel
-    Http3Engine.Examples.negotiated ⟨false, false⟩ rfl rfl rfl s hs
+    Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered rfl s hs
   exact ⟨s, s7, s', hs, takes_append t5 t7, d, h, rel⟩
 
 #print axioms client_run

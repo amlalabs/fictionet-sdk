@@ -183,16 +183,32 @@ theorem capacity_running (st : State ROWS LOWER UPPER) :
     (Inst.running st).capacity = capacity st.s.config := rfl
 /-- `new` started `s` on a Rust configuration related to `c`. -/
 def StartedBy (c : Http3Engine.Config) (n : Http3Engine.Negotiated) (s : Engine ROWS LOWER UPPER) : Prop :=
-  ∃ cfg, ConfigRel cfg c ∧
-    Http3.new ROWS LOWER UPPER cfg ⟨n.earlyAttempted, n.earlyAccepted⟩ = ok (some s) ∧
-    Rel c s (Http3Engine.initial c n)
+  ∃ cfg setup, ConfigRel cfg c ∧ SetupRel setup n ∧
+    Http3.new ROWS LOWER UPPER cfg setup = ok (some s) ∧ Rel c s (Http3Engine.initial c n)
+
+theorem StartedBy.rel {c : Http3Engine.Config} {n : Http3Engine.Negotiated} {s : Engine ROWS LOWER UPPER}
+    (h : StartedBy c n s) : Rel c s (Http3Engine.initial c n) := by
+  obtain ⟨_, _, _, _, _, r⟩ := h
+  exact r
+
+/-- A supported configuration with valid remembered SETTINGS starts. -/
+theorem started_of {c : Http3Engine.Config} {n : Http3Engine.Negotiated} {cfg : fictionet_engine_http3.Config}
+    (hc : ConfigRel cfg c) (valid : ScalarValid c) (sm : Small cfg) (fl : Output.Floor c (capacity cfg))
+    (f : Fits ROWS LOWER UPPER cfg) (hn : RememberedValid n) :
+    ∃ s : Engine ROWS LOWER UPPER, ∃ setup, SetupRel setup n ∧
+      Http3.new ROWS LOWER UPPER cfg setup = ok (some s) ∧ StartedBy c n s := by
+  obtain ⟨setup, hsr⟩ := setup_exists n hn
+  obtain ⟨o, ho, hst⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup
+    hsr.1 hsr.2.1 hsr.2.2
+  cases o with
+  | none => exact absurd ⟨valid, sm, fl, f⟩ hst
+  | some s => exact ⟨s, setup, hsr, ho, cfg, setup, hc, hsr, ho, hst.2.1⟩
 
 noncomputable def startInst (c : Http3Engine.Config) (n : Http3Engine.Negotiated) :
     Inst ROWS LOWER UPPER := by
   classical
   exact if h : ∃ s : Engine ROWS LOWER UPPER, StartedBy c n s then
-    .running ⟨c, Classical.choose h, Http3Engine.initial c n,
-      (Classical.choose_spec (Classical.choose_spec h)).2.2⟩
+    .running ⟨c, Classical.choose h, Http3Engine.initial c n, (Classical.choose_spec h).rel⟩
   else .refused c n
 
 /-- The spec opportunity as a Rust one. A room is capped at the largest
@@ -218,6 +234,7 @@ def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
   | .Prefix stream k stop => some (.prefix stream.val k.val stop)
   | .UnknownData _ _ => none
   | .Malformed stream f => some (.malformed stream.val (fault f))
+  | .Frame _ _ _ => none
   | .Finish stream => some (.finish stream.val)
   | .Reset stream err => some (.reset stream.val (error err))
   | .Stop stream err => some (.stop stream.val (error err))
@@ -239,14 +256,25 @@ def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
 /-- Every Rust event but `UnknownData` is exactly the spec input `fromRust`
 gives. -/
 theorem fromRust_of {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event} (h : EventRel ev e)
-    (known : ∀ stream length, ev ≠ .UnknownData stream length) : fromRust ev = some e := by
+    (known : ∀ stream length, ev ≠ .UnknownData stream length)
+    (notFrame : ∀ stream f d, ev ≠ .Frame stream f d) : fromRust ev = some e := by
   cases ev <;> simp only [EventRel] at h <;> (try subst h) <;> (try rfl)
-  rename_i stream length
-  exact absurd rfl (known stream length)
+  · rename_i stream length
+    exact absurd rfl (known stream length)
+  · rename_i stream f d
+    exact absurd rfl (notFrame stream f d)
 
 /-- The spec's scheduler never chooses unknown stream octets. -/
 theorem dispatch_known (c : Http3Engine.Config) (a : Http3Engine.Connection) (o : Http3Engine.Opportunity)
     (stream : Nat) (bytes : Http3Engine.Bytes) : Http3Engine.dispatch c a o ≠ some (.unknownData stream bytes) := by
+  classical
+  intro h
+  cases o <;> simp only [Http3Engine.dispatch] at h <;> (repeat' split at h) <;> simp_all
+
+/-- The spec's scheduler never chooses a frame. -/
+theorem dispatch_no_frame (c : Http3Engine.Config) (a : Http3Engine.Connection) (o : Http3Engine.Opportunity)
+    (stream : Nat) (v : Http3Engine.Frame) (d x r : Bool) :
+    Http3Engine.dispatch c a o ≠ some (.frame stream v d x r) := by
   classical
   intro h
   cases o <;> simp only [Http3Engine.dispatch] at h <;> (repeat' split at h) <;> simp_all
@@ -387,14 +415,11 @@ theorem reachable_running {trust : Http3Engine.SetupTrust} {config : Http3Engine
     ∃ st, x = .running st ∧ st.c = config := by
   classical
   induction h with
-  | start n valid _ _ sup =>
+  | start n valid hn _ sup =>
     obtain ⟨cfg, hc, sm, fl, f⟩ := sup
-    obtain ⟨o, ho, hst⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n
-      ⟨n.earlyAttempted, n.earlyAccepted⟩ rfl rfl
-    have hx : ∃ s : Engine ROWS LOWER UPPER, StartedBy config n s := by
-      cases o with
-      | none => exact absurd ⟨scalar_of_valid valid, sm, fl, f⟩ hst
-      | some s => exact ⟨s, cfg, hc, ho, hst.2.1⟩
+    obtain ⟨s, _, _, _, hs⟩ := started_of (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc
+      (scalar_of_valid valid) sm fl f hn.2.1
+    have hx : ∃ s : Engine ROWS LOWER UPPER, StartedBy config n s := ⟨s, hs⟩
     show ∃ st, startInst config n = .running st ∧ st.c = config
     unfold startInst
     simp only [hx, ↓reduceDIte]
@@ -449,7 +474,7 @@ theorem rust_startBounded (config : Http3Engine.Config) (n : Http3Engine.Negotia
   unfold startInst
   split
   · rename_i h
-    exact (Classical.choose_spec (Classical.choose_spec h)).2.2.bounded
+    exact (Classical.choose_spec h).rel.bounded
   · exact Http3Engine.Satisfiable.initial_bounded _ config n
 
 /-- `Obligations.startFloor`. -/
@@ -460,7 +485,7 @@ theorem rust_startFloor (config : Http3Engine.Config) (n : Http3Engine.Negotiate
   unfold startInst
   split
   · rename_i h
-    exact (Classical.choose_spec (Classical.choose_spec h)).2.2.floor
+    exact (Classical.choose_spec h).rel.floor
   · exact Output.Capacity.withFloor_floor _ config
 
 /-- `Obligations.prepareSound`. -/
@@ -616,7 +641,11 @@ theorem rust_drive {trust : Http3Engine.SetupTrust} (config : Http3Engine.Config
             rintro stream length rfl
             obtain ⟨bytes, _, he⟩ := hsr
             exact dispatch_known st.c st.a o' _ _ (he ▸ hdo)
-          have hfr := fromRust_of hsr known
+          have notFrame : ∀ stream f d, ev ≠ .Frame stream f d := by
+            rintro stream f d rfl
+            obtain ⟨v, x, r, _, he⟩ := hsr
+            exact dispatch_no_frame st.c st.a o' _ _ _ _ _ (he ▸ hdo)
+          have hfr := fromRust_of hsr known notFrame
           obtain ⟨o2, ho2, hready⟩ := inst_ready st hsr
           have key : ∃ b, Http3.ready st.s ev = ok b ∧
               (b = true ↔ (rustEngine ROWS LOWER UPPER).ready (.running st) e = true) := by

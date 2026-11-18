@@ -68,11 +68,12 @@ theorem live_allocate_bidi (h : Rel c s a) (closed : a.closed = false)
   split
   · rename_i hc
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true] at hc
-    obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5, h6⟩ := hc
+    obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, ⟨h5, hg⟩, h6⟩ := hc
     have valid : Http3Engine.CanAllocate c a .bidi :=
       ⟨slot_some _ _ h.localControl h1, (tickets_iff h.toCore).mp h2,
         (req_isNone _ _ h.applicationBidi).mp h3, (slot_isNone _ _ h.availableBidi).mp h4,
-        (fun e => by cases e), fun _ => ⟨by rw [h.config.role]; exact h5, h.unfilled.peerGoaway,
+        (fun e => by cases e), fun _ => ⟨by rw [h.config.role]; exact h5,
+          by rw [h.peerGoaway]; cases hp : s.peer_goaway <;> simp_all,
           by rw [h.originUsable]; exact h6⟩⟩
     have htick : a.nextOpenTicket = s.next_ticket.val := by rw [h.ticket, h2]; rfl
     obtain ⟨ch, hch, hA, hM, hU⟩ := plus_application_spec h 1#u64 (by simp)
@@ -122,11 +123,12 @@ theorem live_allocate_bidi (h : Rel c s a) (closed : a.closed = false)
     | allocate _ valid =>
       apply hc
       obtain ⟨v1, v2, v3, v4, _, v6⟩ := valid
-      obtain ⟨v5, _, v7⟩ := v6 rfl
+      obtain ⟨v5, vg, v7⟩ := v6 rfl
       simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true]
       exact ⟨⟨⟨⟨(slot_iff _ _ h.localControl).mpr v1, (tickets_iff h.toCore).mpr v2⟩,
         (req_isNone _ _ h.applicationBidi).mpr v3⟩, (slot_isNone _ _ h.availableBidi).mpr v4⟩,
-        by rw [← h.config.role]; exact v5, by rw [← h.originUsable]; exact v7⟩
+        ⟨by rw [← h.config.role]; exact v5,
+          by rw [h.peerGoaway] at vg; cases hp : s.peer_goaway <;> simp_all⟩, by rw [← h.originUsable]; exact v7⟩
 
 theorem live_allocate_uni (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a (.allocate .uni)) :
