@@ -5,8 +5,10 @@ import Http3EngineRefines.New
 `schedule` is the spec's scheduler `dispatch` for the lower and upper
 drains within the allowance and, on a service turn, the control-stream
 start and the first retirable row in the spec's order (`retireCandidate`).
-The service turns that owe QPACK decoder feedback or retire a push are not
-covered (`Covered`): the engine holds no QPACK or push state yet. `drive`
+The service branches that flush QPACK decoder feedback or retire a push
+never fire in a related state (`serviceCovered_of_rel`): the engine holds no
+QPACK or push state yet. The Rust `Opportunity` has no `Resume` or
+`Expire` until the retained-section and push state exist. `drive`
 offers the scheduled event only when `handle` takes it, as
 `Engine.dispatch` filters by `Engine.ready`, and then `handle` steps as
 the spec does. -/
@@ -192,28 +194,27 @@ theorem first_retirable_spec (h : Core c s a) :
 
 /-! ## The scheduler -/
 
-/-- The service turns `schedule_spec` covers: no QPACK decoder feedback is
-owed (no instruction queued and every insert reported) and no push awaits
-retirement. There the spec's service turn is the control-stream start or
-the first retirable row. The feedback and push-retirement branches wait
-for the QPACK and push state, which the engine does not hold yet. -/
+/-- In a related state no QPACK decoder feedback is owed (no instruction
+queued and every insert reported) and no push awaits retirement. The engine
+holds no QPACK or push state yet, so `Unfilled` gives this; the feedback
+deque (HANDOFF item 1) and pushes will replace it with a real case split. -/
 def ServiceCovered (c : Http3Engine.Config) (a : Http3Engine.Connection) : Prop :=
   a.qpack.feedback = [] ∧ a.qpack.decoding.insertCount ≤ a.qpack.reportedReceived ∧
     Http3Engine.retirePushCandidate c a = none
 
-/-- The opportunities `schedule_spec` and `drive_dispatch` cover: every
-lower and upper drain, and the service turns of `ServiceCovered`. -/
-def Covered (c : Http3Engine.Config) (a : Http3Engine.Connection) : Http3Engine.Opportunity → Prop
-  | .lower _ | .upper _ => True
-  | .service => ServiceCovered c a
-  | .resume _ _ _ _ | .expire _ => False
+theorem serviceCovered_of_rel (h : Rel c s a) : ServiceCovered c a := by
+  have hq := h.unfilled.qpack
+  have hp := h.unfilled.pushIds
+  refine ⟨by rw [hq], by rw [hq], ?_⟩
+  unfold Http3Engine.retirePushCandidate
+  simp [hp]
 
-/-- A covered service turn: start the control stream, else retire the
-first retirable row. -/
-theorem service_spec (h : Rel c s a) (cov : ServiceCovered c a) :
+/-- A service turn: start the control stream, else retire the first
+retirable row. -/
+theorem service_spec (h : Rel c s a) :
     ∃ r, Http3.service s = ok r ∧ ScheduleRel r (Http3Engine.dispatch c a .service) := by
   classical
-  obtain ⟨hfe, hins, hpush⟩ := cov
+  obtain ⟨hfe, hins, hpush⟩ := serviceCovered_of_rel h
   have hfb : ¬ (a.localDecoder ≠ none ∧ (a.qpack.feedback ≠ [] ∨
       a.qpack.reportedReceived < a.qpack.decoding.insertCount)) := by
     rintro ⟨_, hf | hr⟩
@@ -285,9 +286,10 @@ theorem service_spec (h : Rel c s a) (cov : ServiceCovered c a) :
       refine ⟨none, by simp [holds_any_request_spec, holds_some_spec], ?_⟩
       simp [hca, ScheduleRel]
 
-/-- `schedule` is the spec's `dispatch`, for every covered opportunity. -/
+/-- `schedule` is the spec's `dispatch`, for every opportunity the engine
+offers. -/
 theorem schedule_spec (h : Rel c s a) {op : fictionet_engine_http3.Opportunity} {o : Http3Engine.Opportunity}
-    (ho : OpportunityRel op o) (cov : Covered c a o) :
+    (ho : OpportunityRel op o) :
     ∃ r, Http3.schedule s op = ok r ∧ ScheduleRel r (Http3Engine.dispatch c a o) := by
   classical
   cases op with
@@ -328,7 +330,7 @@ theorem schedule_spec (h : Rel c s a) {op : fictionet_engine_http3.Opportunity} 
   | Service =>
     subst ho
     unfold Http3.schedule
-    exact service_spec h cov
+    exact service_spec h
 
 /-! ## `ready` and `handle` -/
 
@@ -390,11 +392,12 @@ def Driven {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS 
           ((¬ ∃ a', Http3Engine.Step c a e a') ∨
             ∃ a', Http3Engine.Step c a e a' ∧ ¬ Output.Bounded (capacity s.config) a')
 
-/-- `drive` against `Engine.dispatch`, for every covered opportunity. -/
+/-- `drive` against `Engine.dispatch`, for every opportunity the engine
+offers. -/
 theorem drive_dispatch (h : Rel c s a) {op : fictionet_engine_http3.Opportunity} {o : Http3Engine.Opportunity}
-    (ho : OpportunityRel op o) (cov : Covered c a o) :
+    (ho : OpportunityRel op o) :
     ∃ r, Http3.drive s op = ok r ∧ Driven c s a o r := by
-  obtain ⟨r, hr, hrel⟩ := schedule_spec h ho cov
+  obtain ⟨r, hr, hrel⟩ := schedule_spec h ho
   unfold Http3.drive
   rw [hr, bind_ok]
   cases r with

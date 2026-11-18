@@ -8,8 +8,9 @@ the engine's run the spec's `Run` from `initial`:
 * a client opens its control stream, queues the stream type and SETTINGS,
   the provider takes both, and the server's control stream arrives and
   is typed (`client_run`);
-* a server opens its control stream, takes a peer request stream and a
-  peer unidirectional stream, the unidirectional stream ends before its
+* a server opens its control stream, takes a peer request stream, the
+  peer's STOP_SENDING on it (a RESET_STREAM is queued and drained), and a
+  peer unidirectional stream; the unidirectional stream ends before its
   type arrives, and the engine's own service turn retires it
   (`server_run`).
 
@@ -29,11 +30,25 @@ variable {ROWS LOWER UPPER : Usize}
 
 /-! ## One successor -/
 
+/-- An error code with no wire alternative (RFC 9114 section 8.1) that no
+error alternative of `Result` escalates. -/
+def Rigid (e : Http3Engine.Error) : Prop :=
+  e ∉ [.message, .requestIncomplete, .decompression, .connect, .internal] ∧
+    ∀ chosen, Http3Engine.ErrorChoice e chosen → chosen = e
+
+/-- H3_REQUEST_CANCELLED has no alternative. -/
+theorem rigid_cancelled : Rigid .requestCancelled := by
+  refine ⟨by simp, fun chosen h => ?_⟩
+  rcases h with h | ⟨h, _⟩ | ⟨h, _⟩
+  · exact h
+  · cases h
+  · simp at h
+
 /-- A command no error alternative of `Result` and no wire choice can come
-from: anything but RESET_STREAM, STOP_SENDING, CONNECTION_CLOSE and a
-HEADERS frame. -/
+from: anything but a HEADERS frame and a RESET_STREAM, STOP_SENDING or
+CONNECTION_CLOSE whose code is not `Rigid`. -/
 def Plain : Http3Engine.Lower → Prop
-  | .reset _ _ | .stop _ _ | .close _ => False
+  | .reset _ e | .stop _ e | .close e => Rigid e
   | .frame _ (.headers _) => False
   | _ => True
 
@@ -51,9 +66,9 @@ theorem choices_plain : ∀ (old fresh : List Http3Engine.Lower), old.length = f
     have h1 := hp (o, f) (by simp [List.zip_cons_cons])
     cases h1 with
     | same => rw [rest]
-    | reset => simp [Plain] at ho
-    | stop => simp [Plain] at ho
-    | close => simp [Plain] at ho
+    | reset _ _ _ v => rw [rest, ho.2 _ v]
+    | stop _ _ _ v => rw [rest, ho.2 _ v]
+    | close _ _ v => rw [rest, ho.2 _ v]
 
 /-- A step whose core transition has one result `n`, which adds only plain
 commands and stays open, has `n` as its only successor. -/
@@ -74,15 +89,15 @@ theorem step_unique {c : Http3Engine.Config} {a n : Http3Engine.Connection} {e :
         rw [core _ valid] at detected
         obtain ⟨added, produced, member⟩ := detected
         rcases member with m | m
-        · exact plain added produced _ m
-        · exact plain added produced _ m
+        · exact (plain added produced _ m).1 kind
+        · exact (plain added produced _ m).1 kind
       | errorResponse next _ r status fields sec clean valid live detected =>
         exfalso
         rw [core _ valid] at detected
         obtain ⟨added, produced, member⟩ := detected
         rcases member with m | m
-        · exact plain added produced _ m
-        · exact plain added produced _ m
+        · exact (plain added produced _ m).1 (by simp)
+        · exact (plain added produced _ m).1 (by simp)
       | finalInsteadOfContinue next base response _ fields sec body valid continued =>
         exfalso
         rw [core _ valid] at continued
@@ -228,13 +243,16 @@ theorem sent_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiated) (id :
 
 /-- The run both roles share: `new`, the startup turn, the drain of the
 open request, the control stream opening as `id`, and the drain of its type
-and SETTINGS. -/
+and SETTINGS. The engine after the opening is related to `controlOpened`,
+whose queue holds the type and SETTINGS; the drain then takes both. -/
 theorem control_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} (hc : ConfigRel cfg c)
     (n : Http3Engine.Negotiated) (setup : fictionet_engine_http3.Setup)
     (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s))
     (id : U64) (local_ : id.val % 4 = if c.role = .client then 2 else 3) (wire : Http3Engine.VarInt id.val) :
-    ∃ s', Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ id,
+    ∃ s3 s', Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ id] s3 ∧
+      Rel c s3 (controlOpened c n id.val) ∧ Takes s3 [.Drain 2#u64 0#u64] s' ∧
+      Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ id,
         .Drain 2#u64 0#u64] s' ∧ Rel c s' (controlSent c n id.val) ∧
       Http3Engine.Run c (Http3Engine.initial c n)
         [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ id.val, .drain 2 0] (controlSent c n id.val) := by
@@ -243,8 +261,9 @@ theorem control_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
     (opened_step n wire local_) (opened_unique c n id.val) (opened_bounded n id.val)
   obtain ⟨s4, h4, rel4⟩ := take rel3 (ev := .Drain 2#u64 0#u64) rfl (by simp [RequestEnding])
     (sent_step c n id.val) (sent_unique c n id.val) (fun _ => sent_bounded n id.val)
-  refine ⟨s4, .cons _ _ _ _ _ h1 (.cons _ _ _ _ _ h2 (.cons _ _ _ _ _ h3 (.cons _ _ _ _ _ h4 (.nil _)))),
-    rel4, ?_⟩
+  refine ⟨s3, s4, .cons _ _ _ _ _ h1 (.cons _ _ _ _ _ h2 (.cons _ _ _ _ _ h3 (.nil _))), rel3,
+    .cons _ _ _ _ _ h4 (.nil _),
+    .cons _ _ _ _ _ h1 (.cons _ _ _ _ _ h2 (.cons _ _ _ _ _ h3 (.cons _ _ _ _ _ h4 (.nil _)))), rel4, ?_⟩
   have run4 : Http3Engine.Run c (afterDrain c n) [.opened ⟨0, 0, .uni⟩ id.val, .drain 2 0]
       (controlSent c n id.val) :=
     .cons _ _ _ _ _ (opened_step n wire local_) (.cons _ _ _ _ _ (sent_step c n id.val) (.nil _))
@@ -371,13 +390,16 @@ theorem client_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
     (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
     (client : c.role = .client) (early : n.earlyAttempted = false)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
-    ∃ s', Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
+    ∃ s3 s', Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64] s3 ∧
+      Rel c s3 (controlOpened c n 2) ∧
+      (controlOpened c n 2).lower = [.prefix 2 0, .frame 2 (.settings c.localSettings)] ∧
+      Takes s3 [.Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s' ∧
+      Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
         .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s' ∧
       Http3Engine.Run c (Http3Engine.initial c n)
         [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 2, .drain 2 0, .peerOpen 3, .prefix 3 0 false]
         (clientTyped c n) ∧
       Rel c s' (clientTyped c n) ∧
-      (controlOpened c n 2).lower = [.prefix 2 0, .frame 2 (.settings c.localSettings)] ∧
       (clientTyped c n).localControl = some 2 ∧ (clientTyped c n).peerControl = some 3 ∧
       (clientTyped c n).streamIds = [2, 3] ∧ (clientTyped c n).lower = [] := by
   obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted
@@ -385,7 +407,7 @@ theorem client_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
   simp only [ok.injEq] at ho
   subst ho
   obtain ⟨_, _, _, scalar⟩ := hs
-  obtain ⟨s4, t4, rel4, run4⟩ := control_run hc n setup attempted accepted s started 2#u64
+  obtain ⟨s3, s4, t3, rel3, t34, t4, rel4, run4⟩ := control_run hc n setup attempted accepted s started 2#u64
     (by simp [client]) (by simp [Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max])
   have q4 := quiet_sent c n 2
   have pending : (controlSent c n 2).earlyPending = false := by
@@ -419,16 +441,80 @@ theorem client_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
       (fun _ _ h => by cases h)
   obtain ⟨s6, h6, rel6⟩ := take rel5 (ev := .Prefix 3#u64 0#u64 false) rfl (by simp [RequestEnding]) st6 un6
     (fun _ => quiet_bounded q6 _)
-  refine ⟨s6, takes_append t4 (.cons _ _ _ _ _ h5 (.cons _ _ _ _ _ h6 (.nil _))),
-    run_append run4 (.cons _ _ _ _ _ st5 (.cons _ _ _ _ _ st6 (.nil _))), rel6, rfl, rfl, rfl, ?_, rfl⟩
+  refine ⟨s3, s6, t3, rel3, rfl, takes_append t34 (.cons _ _ _ _ _ h5 (.cons _ _ _ _ _ h6 (.nil _))),
+    takes_append t4 (.cons _ _ _ _ _ h5 (.cons _ _ _ _ _ h6 (.nil _))),
+    run_append run4 (.cons _ _ _ _ _ st5 (.cons _ _ _ _ _ st6 (.nil _))), rel6, rfl, rfl, ?_, rfl⟩
   simp [clientTyped, clientPeer, Http3Engine.putStream, controlSent, controlOpened]
 
 
 /-! ## The server run -/
 
 /-- The server after the client's request stream `0` opened. -/
-def serverRequest (c : Http3Engine.Config) (n : Http3Engine.Negotiated) : Http3Engine.Connection :=
+def serverOpened (c : Http3Engine.Config) (n : Http3Engine.Negotiated) : Http3Engine.Connection :=
   Http3Engine.putStream (controlSent c n 3) 0 requestRow
+
+/-- The request row after the client's STOP_SENDING: its sending half is
+over. -/
+def stoppedRow : Http3Engine.Stream := { requestRow with sendingOpen := false }
+
+/-- After the client's STOP_SENDING on stream `0` with H3_REQUEST_CANCELLED:
+the row stops sending and a RESET_STREAM with that code is queued (RFC 9114
+section 4.1.1). -/
+def serverStopped (c : Http3Engine.Config) (n : Http3Engine.Negotiated) : Http3Engine.Connection :=
+  { Http3Engine.putStream (serverOpened c n) 0 stoppedRow with lower := [.reset 0 .requestCancelled] }
+
+/-- After the provider took the RESET_STREAM. -/
+def serverRequest (c : Http3Engine.Config) (n : Http3Engine.Negotiated) : Http3Engine.Connection :=
+  Http3Engine.putStream (serverOpened c n) 0 stoppedRow
+
+/-- The engine's row of a fresh peer request stream. -/
+def engineRequestRow : fictionet_engine_http3.Row :=
+  { kind := .Request, «local» := false, receiving_open := true, sending_open := true,
+    settings_seen := false, peer_asked_rejected := false }
+
+theorem peer_cancelled {c : Http3Engine.Config} (server : c.role = .server) :
+    Http3Engine.peerCode c requestRow .requestCancelled = .requestCancelled := by
+  obtain ⟨e, he, hpc⟩ := peer_code_spec (c := c) server engineRequestRow rfl .RequestCancelled 268#u64 rfl
+  have hrow : row engineRequestRow = requestRow := by
+    simp [row, kind, requestRow, engineRequestRow]
+  rw [hrow] at hpc
+  unfold fictionet_engine_http3.peer_code at he
+  simp at he
+  subst he
+  exact hpc
+
+theorem server_stopped_eq {c : Http3Engine.Config} (n : Http3Engine.Negotiated) (server : c.role = .server) :
+    Http3Engine.receiveStop c (serverOpened c n) 0 .requestCancelled = serverStopped c n := by
+  have hpc := peer_cancelled (c := c) server
+  have hb : (Http3Engine.Error.requestCancelled == Http3Engine.Error.requestRejected) = false := by decide
+  simp [Http3Engine.receiveStop, serverOpened, Http3Engine.putStream, requestRow] at hpc ⊢
+  simp [hpc, hb, Http3Engine.emit, server, serverStopped, serverOpened, Http3Engine.putStream, stoppedRow,
+    requestRow, controlSent, controlOpened, Http3Engine.initial, Http3Engine.acceptedFloor]
+
+theorem server_request_drained (c : Http3Engine.Config) (n : Http3Engine.Negotiated) :
+    { serverStopped c n with
+      lower := (serverStopped c n).lower.drop 1, upper := (serverStopped c n).upper.drop 0 } =
+      serverRequest c n := by
+  simp [serverStopped, serverRequest, serverOpened, Http3Engine.putStream, controlSent, controlOpened,
+    Http3Engine.initial]
+
+theorem stopped_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiated) {cap : Output.Capacity}
+    (floor : Output.Floor c cap) : Output.Bounded cap (serverStopped c n) := by
+  have fl := floor.1
+  unfold Output.startupCharge at fl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp [serverStopped, Output.applicationCharge, Output.Mandatory, Admission.charge]
+  · have hd : Output.deferred (serverStopped c n) = 0 := by
+      simp [Output.deferred, serverStopped, serverOpened, Http3Engine.putStream, controlSent, controlOpened,
+        Http3Engine.initial]
+    rw [hd]
+    have hm : Output.mandatoryCharge [.reset 0 .requestCancelled] = 1 := rfl
+    show Output.mandatoryCharge [.reset 0 .requestCancelled] + 0 ≤ _
+    rw [hm]
+    omega
+  · simp [serverStopped, serverOpened, Http3Engine.putStream, controlSent, controlOpened, Http3Engine.initial]
+  · simp [serverStopped, serverOpened, Http3Engine.putStream, controlSent, controlOpened, Http3Engine.initial,
+      Http3Engine.outstandingStorage]
 
 /-- After the client's unidirectional stream `2` opened. -/
 def serverUni (c : Http3Engine.Config) (n : Http3Engine.Negotiated) : Http3Engine.Connection :=
@@ -443,13 +529,13 @@ def serverRetired (c : Http3Engine.Config) (n : Http3Engine.Negotiated) : Http3E
   Http3Engine.retireStream (serverEnded c n) 2
 
 theorem server_request_eq {c : Http3Engine.Config} (n : Http3Engine.Negotiated) (server : c.role = .server) :
-    Http3Engine.peerOpen c (controlSent c n 3) 0 = serverRequest c n := by
-  simp [Http3Engine.peerOpen, server, controlSent, controlOpened, Http3Engine.initial, serverRequest, requestRow,
+    Http3Engine.peerOpen c (controlSent c n 3) 0 = serverOpened c n := by
+  simp [Http3Engine.peerOpen, server, controlSent, controlOpened, Http3Engine.initial, serverOpened, requestRow,
     Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max]
 
 theorem server_uni_eq {c : Http3Engine.Config} (n : Http3Engine.Negotiated) (server : c.role = .server) :
     Http3Engine.peerOpen c (serverRequest c n) 2 = serverUni c n := by
-  simp [Http3Engine.peerOpen, server, serverRequest, Http3Engine.putStream, controlSent, controlOpened,
+  simp [Http3Engine.peerOpen, server, serverRequest, serverOpened, stoppedRow, Http3Engine.putStream, controlSent, controlOpened,
     Http3Engine.initial, serverUni, Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max, prefixRow]
 
 theorem server_ended_eq (c : Http3Engine.Config) (n : Http3Engine.Negotiated) :
@@ -461,7 +547,7 @@ theorem server_retirable {c : Http3Engine.Config} (n : Http3Engine.Negotiated) (
     Http3Engine.Retirable c (serverEnded c n) 2 :=
   ⟨{ prefixRow with receivingOpen := false }, by simp [serverEnded, Http3Engine.putStream], rfl, rfl, rfl,
     by simp [prefixRow], by simp [prefixRow], by simp [prefixRow], Or.inl server,
-    by simp [serverEnded, serverUni, serverRequest, Http3Engine.putStream, controlSent, controlOpened]⟩
+    by simp [serverEnded, serverUni, serverRequest, serverOpened, stoppedRow, Http3Engine.putStream, controlSent, controlOpened]⟩
 
 /-- The engine's own choice on a service turn after stream `2` ended: retire
 it. The control stream is open, no QPACK feedback is owed, and stream `2` is
@@ -471,32 +557,32 @@ theorem server_dispatch {c : Http3Engine.Config} (n : Http3Engine.Negotiated) (s
   classical
   have cand : Http3Engine.retireCandidate c (serverEnded c n) = some 2 := by
     have ids : (serverEnded c n).streamIds = [3, 0, 2] := by
-      simp [serverEnded, serverUni, serverRequest, Http3Engine.putStream, controlSent, controlOpened]
+      simp [serverEnded, serverUni, serverRequest, serverOpened, stoppedRow, Http3Engine.putStream, controlSent, controlOpened]
     unfold Http3Engine.retireCandidate
     rw [ids]
     have r3 : ¬ Http3Engine.Retirable c (serverEnded c n) 3 := by
       rintro ⟨r, hr, _, _, _, hk, _⟩
-      simp [serverEnded, serverUni, serverRequest, Http3Engine.putStream, controlSent, controlOpened] at hr
+      simp [serverEnded, serverUni, serverRequest, serverOpened, stoppedRow, Http3Engine.putStream, controlSent, controlOpened] at hr
       subst hr
       exact hk rfl
     have r0 : ¬ Http3Engine.Retirable c (serverEnded c n) 0 := by
       rintro ⟨r, hr, hro, _⟩
-      simp [serverEnded, serverUni, serverRequest, Http3Engine.putStream, controlSent, controlOpened] at hr
+      simp [serverEnded, serverUni, serverRequest, serverOpened, stoppedRow, Http3Engine.putStream, controlSent, controlOpened] at hr
       subst hr
       simp [requestRow] at hro
     simp [List.find?, r3, r0, server_retirable n server]
   have push : Http3Engine.retirePushCandidate c (serverEnded c n) = none := by
     unfold Http3Engine.retirePushCandidate
-    simp [serverEnded, serverUni, serverRequest, Http3Engine.putStream, controlSent, controlOpened,
+    simp [serverEnded, serverUni, serverRequest, serverOpened, stoppedRow, Http3Engine.putStream, controlSent, controlOpened,
       Http3Engine.initial]
   have gate : ¬ ((serverEnded c n).closed = false ∧ Http3Engine.InputReady c (serverEnded c n) .sendOpportunity ∧
       (((serverEnded c n).opening = none ∧ Http3Engine.nextCritical (serverEnded c n) ≠ none) ∨
         ((serverEnded c n).localDecoder ≠ none ∧ ((serverEnded c n).qpack.feedback ≠ [] ∨
           (serverEnded c n).qpack.reportedReceived < (serverEnded c n).qpack.decoding.insertCount)))) := by
-    simp [serverEnded, serverUni, serverRequest, Http3Engine.putStream, controlSent, controlOpened,
+    simp [serverEnded, serverUni, serverRequest, serverOpened, stoppedRow, Http3Engine.putStream, controlSent, controlOpened,
       Http3Engine.initial, Http3Engine.nextCritical]
   simp only [Http3Engine.dispatch, gate, ↓reduceIte, cand, push]
-  simp [serverEnded, serverUni, serverRequest, Http3Engine.putStream, controlSent, controlOpened,
+  simp [serverEnded, serverUni, serverRequest, serverOpened, stoppedRow, Http3Engine.putStream, controlSent, controlOpened,
     Http3Engine.initial]
 
 /-- The server run: after the control stream is open and its type and
@@ -510,26 +596,31 @@ theorem server_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
     (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
     (server : c.role = .server)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
-    ∃ s7 s', Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
-        .Drain 2#u64 0#u64, .PeerOpen 0#u64, .PeerOpen 2#u64, .Finish 2#u64] s7 ∧
+    ∃ s5 s7 s', Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
+        .Drain 2#u64 0#u64, .PeerOpen 0#u64, .Stop 0#u64 .RequestCancelled] s5 ∧
+      Rel c s5 (serverStopped c n) ∧
+      (serverStopped c n).lower = [.reset 0 .requestCancelled] ∧
+      (serverStopped c n).streams 0 = some stoppedRow ∧ stoppedRow.sendingOpen = false ∧
+      Takes s5 [.Drain 1#u64 0#u64, .PeerOpen 2#u64, .Finish 2#u64] s7 ∧
       Http3.drive s7 .Service = ok (some (.RetireStream 2#u64)) ∧
       Http3.handle s7 (.RetireStream 2#u64) = ok (.Ok (), s') ∧
       Http3Engine.Run c (Http3Engine.initial c n)
-        [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 3, .drain 2 0, .peerOpen 0, .peerOpen 2,
-          .finish 2, .retireStream 2] (serverRetired c n) ∧
+        [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 3, .drain 2 0, .peerOpen 0,
+          .stop 0 .requestCancelled, .drain 1 0, .peerOpen 2, .finish 2, .retireStream 2] (serverRetired c n) ∧
       Rel c s' (serverRetired c n) ∧
       Http3Engine.Retirable c (serverEnded c n) 2 ∧
-      (serverRetired c n).streamIds = [3, 0] ∧ (serverRetired c n).streams 0 = some requestRow ∧
+      (serverRetired c n).streamIds = [3, 0] ∧ (serverRetired c n).streams 0 = some stoppedRow ∧
       s'.messages.val = 1 := by
   obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted
   rw [started] at ho
   simp only [ok.injEq] at ho
   subst ho
   obtain ⟨_, _, _, scalar⟩ := hs
-  obtain ⟨s4, t4, rel4, run4⟩ := control_run hc n setup attempted accepted s started 3#u64
+  obtain ⟨_, s4, _, _, _, t4, rel4, run4⟩ := control_run hc n setup attempted accepted s started 3#u64
     (by simp [server]) (by simp [Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max])
   have q4 := quiet_sent c n 3
-  have q5 : Quiet (serverRequest c n) := quiet_put q4 0 requestRow
+  have qo : Quiet (serverOpened c n) := quiet_put q4 0 requestRow
+  have q5 : Quiet (serverRequest c n) := quiet_put qo 0 stoppedRow
   have q6 : Quiet (serverUni c n) := quiet_put q5 2 prefixRow
   have q7 : Quiet (serverEnded c n) := quiet_put q6 2 _
   have q8 : Quiet (serverRetired c n) :=
@@ -540,19 +631,63 @@ theorem server_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
     simp [Http3Engine.PeerOpenCredit, Http3Engine.peerRowCount, Http3Engine.localStreamId, controlSent,
       controlOpened, server]
     exact Nat.lt_of_lt_of_le (by decide) (scalar.2.2.1 server).1
-  have st5 : Http3Engine.Step c (controlSent c n 3) (.peerOpen 0) (serverRequest c n) := by
+  have sto : Http3Engine.Step c (controlSent c n 3) (.peerOpen 0) (serverOpened c n) := by
     rw [← server_request_eq n server]
-    exact peer_step q4 (by rw [server_request_eq n server]; exact q5.closed) (Or.inl server)
+    exact peer_step q4 (by rw [server_request_eq n server]; exact qo.closed) (Or.inl server)
       (by simp [Http3Engine.ProviderPeerStream, Http3Engine.ProviderStreamId, Http3Engine.VarInt,
         Http3Spec.varintMax, Wire.Varint.max, server])
       (by simp [controlSent, controlOpened]) credit0
-  have un5 : ∀ a', Http3Engine.Step c (controlSent c n 3) (.peerOpen 0) a' → a' = serverRequest c n := by
-    rw [← server_request_eq n server]; exact peer_unique q4 (by rw [server_request_eq n server]; exact q5)
-  obtain ⟨s5, h5, rel5⟩ := take rel4 (ev := .PeerOpen 0#u64) rfl (by simp [RequestEnding]) st5 un5
+  have uno : ∀ a', Http3Engine.Step c (controlSent c n 3) (.peerOpen 0) a' → a' = serverOpened c n := by
+    rw [← server_request_eq n server]; exact peer_unique q4 (by rw [server_request_eq n server]; exact qo)
+  obtain ⟨so, ho, relo⟩ := take rel4 (ev := .PeerOpen 0#u64) rfl (by simp [RequestEnding]) sto uno
+    (fun _ => quiet_bounded qo _)
+  -- the client's STOP_SENDING on the request stream
+  have stS : Http3Engine.Step c (serverOpened c n) (.stop 0 .requestCancelled) (serverStopped c n) := by
+    rw [← server_stopped_eq n server]
+    refine Or.inl ⟨qo.closed, ?_, _, _, .core _ (.stop _ 0 .requestCancelled ?_ ?_ ?_), Or.inl rfl, ?_⟩
+    · simp only [Http3Engine.InputReady, qo.restart]; exact Or.inl server
+    · simp [Http3Engine.ProviderStreamId, Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max]
+    · unfold Http3Engine.ProviderApplicationError Http3Engine.VarInt
+      decide
+    · simp [Http3Engine.ProviderSendDirection, server]
+    · rw [server_stopped_eq n server]
+      exact (close_quiet (n := serverStopped c n) qo.closed).symm
+  have unS : ∀ a', Http3Engine.Step c (serverOpened c n) (.stop 0 .requestCancelled) a' →
+      a' = serverStopped c n := by
+    apply step_unique
+    · intro m hm; cases hm; exact server_stopped_eq n server
+    · intro added produced
+      simp only [serverStopped, qo.lower, List.nil_append] at produced
+      subst produced
+      intro out hout
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hout
+      subst hout
+      exact rigid_cancelled
+    · intro _ _ h; cases h
+    · intro _ _ h; cases h
+    · exact qo.closed
+  obtain ⟨sS, hS, relS⟩ := take relo (ev := .Stop 0#u64 .RequestCancelled) rfl (by simp [RequestEnding]) stS
+    unS (fun fl => stopped_bounded n fl)
+  -- the provider takes the RESET_STREAM
+  have st5 : Http3Engine.Step c (serverStopped c n) (.drain 1 0) (serverRequest c n) :=
+    Or.inr ⟨1, 0, rfl, by simp [serverStopped], by simp, fun _ hl => by
+      simp [serverStopped, serverOpened, Http3Engine.putStream, controlSent, controlOpened] at hl,
+      (server_request_drained c n).symm⟩
+  have un5 : ∀ a', Http3Engine.Step c (serverStopped c n) (.drain 1 0) a' → a' = serverRequest c n := by
+    apply step_unique
+    · intro m hm; cases hm; exact server_request_drained c n
+    · intro added produced
+      have := congrArg List.length produced
+      rw [q5.lower] at this
+      simp [serverStopped] at this
+    · intro _ _ h; cases h
+    · intro l u h; cases h; exact server_request_drained c n
+    · exact q5.closed
+  obtain ⟨s5, h5, rel5⟩ := take relS (ev := .Drain 1#u64 0#u64) rfl (by simp [RequestEnding]) st5 un5
     (fun _ => quiet_bounded q5 _)
   -- the unidirectional stream
   have credit2 : Http3Engine.PeerOpenCredit c (serverRequest c n) 2 := by
-    simp [Http3Engine.PeerOpenCredit, Http3Engine.peerRowCount, Http3Engine.localStreamId, serverRequest,
+    simp [Http3Engine.PeerOpenCredit, Http3Engine.peerRowCount, Http3Engine.localStreamId, serverRequest, serverOpened, stoppedRow,
       Http3Engine.putStream, controlSent, controlOpened, server]
     exact Nat.lt_of_lt_of_le (by decide) scalar.1
   have st6 : Http3Engine.Step c (serverRequest c n) (.peerOpen 2) (serverUni c n) := by
@@ -560,7 +695,7 @@ theorem server_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
     exact peer_step q5 (by rw [server_uni_eq n server]; exact q6.closed) (Or.inl server)
       (by simp [Http3Engine.ProviderPeerStream, Http3Engine.ProviderStreamId, Http3Engine.VarInt,
         Http3Spec.varintMax, Wire.Varint.max, server])
-      (by simp [serverRequest, Http3Engine.putStream, controlSent, controlOpened]) credit2
+      (by simp [serverRequest, serverOpened, stoppedRow, Http3Engine.putStream, controlSent, controlOpened]) credit2
   have un6 : ∀ a', Http3Engine.Step c (serverRequest c n) (.peerOpen 2) a' → a' = serverUni c n := by
     rw [← server_uni_eq n server]; exact peer_unique q5 (by rw [server_uni_eq n server]; exact q6)
   obtain ⟨s6, h6, rel6⟩ := take rel5 (ev := .PeerOpen 2#u64) rfl (by simp [RequestEnding]) st6 un6
@@ -586,13 +721,7 @@ theorem server_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
   have st8 : Http3Engine.Step c (serverEnded c n) (.retireStream 2) (serverRetired c n) :=
     Or.inl ⟨q7.closed, by simp [Http3Engine.InputReady, q7.restart], _, _,
       .core _ (.retireStream _ 2 (server_retirable n server)), Or.inl rfl, (close_quiet q8.closed).symm⟩
-  have cov : Covered c (serverEnded c n) .service :=
-    ⟨q7.feedback, by simp [serverEnded, serverUni, serverRequest, Http3Engine.putStream, controlSent,
-      controlOpened, Http3Engine.initial],
-      by unfold Http3Engine.retirePushCandidate
-         simp [serverEnded, serverUni, serverRequest, Http3Engine.putStream, controlSent, controlOpened,
-           Http3Engine.initial]⟩
-  obtain ⟨r, hr, hd⟩ := drive_dispatch rel7 (op := .Service) rfl cov
+  obtain ⟨r, hr, hd⟩ := drive_dispatch rel7 (op := .Service) rfl
   cases r with
   | none =>
     exfalso
@@ -620,16 +749,19 @@ theorem server_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
     obtain ⟨x, rfl, hxv⟩ := isRetire
     have hx : x = 2#u64 := UScalar.eq_of_val_eq (by simpa using hxv)
     subst hx
-    refine ⟨s7, s', takes_append t4 (.cons _ _ _ _ _ h5 (.cons _ _ _ _ _ h6 (.cons _ _ _ _ _ h7 (.nil _)))),
-      hr, hh, run_append run4 (.cons _ _ _ _ _ st5 (.cons _ _ _ _ _ st6 (.cons _ _ _ _ _ st7
-        (.cons _ _ _ _ _ st8 (.nil _))))), rel', server_retirable n server, ?_, ?_, ?_⟩
+    refine ⟨sS, s7, s', takes_append t4 (.cons _ _ _ _ _ ho (.cons _ _ _ _ _ hS (.nil _))), relS, rfl,
+      by simp [serverStopped, Http3Engine.putStream],
+      rfl, .cons _ _ _ _ _ h5 (.cons _ _ _ _ _ h6 (.cons _ _ _ _ _ h7 (.nil _))),
+      hr, hh, run_append run4 (.cons _ _ _ _ _ sto (.cons _ _ _ _ _ stS (.cons _ _ _ _ _ st5
+        (.cons _ _ _ _ _ st6 (.cons _ _ _ _ _ st7 (.cons _ _ _ _ _ st8 (.nil _))))))), rel',
+      server_retirable n server, ?_, ?_, ?_⟩
     · simp [serverRetired, Http3Engine.retireStream, Admission.eraseKey, serverEnded, serverUni, serverRequest,
-        Http3Engine.putStream, controlSent, controlOpened]
+        serverOpened, Http3Engine.putStream, controlSent, controlOpened]
     · simp [serverRetired, Http3Engine.retireStream, Admission.clearAt, serverEnded, serverUni, serverRequest,
-        Http3Engine.putStream]
+        serverOpened, Http3Engine.putStream]
     · rw [rel'.messages]
       simp [serverRetired, Http3Engine.retireStream, Admission.eraseKey, Admission.clearAt, isRequest,
-        serverEnded, serverUni, serverRequest, Http3Engine.putStream, controlSent, controlOpened, requestRow,
+        serverEnded, serverUni, serverRequest, serverOpened, stoppedRow, Http3Engine.putStream, controlSent, controlOpened, requestRow,
         controlRow]
 
 
@@ -643,8 +775,8 @@ theorem example_client_run : ∃ (s s' : Engine 1030#usize 11#usize 16386#usize)
     Rel Http3Engine.Examples.config s' (clientTyped Http3Engine.Examples.config Http3Engine.Examples.negotiated) ∧
     (clientTyped Http3Engine.Examples.config Http3Engine.Examples.negotiated).peerControl = some 3 := by
   obtain ⟨s, hs⟩ := example_new
-  obtain ⟨s', t, _, rel, _, _, peer, _⟩ := client_run exampleConfig_rel Http3Engine.Examples.negotiated
-    ⟨false, false⟩ rfl rfl rfl rfl s hs
+  obtain ⟨_, s', _, _, _, _, t, _, rel, _, peer, _⟩ := client_run exampleConfig_rel
+    Http3Engine.Examples.negotiated ⟨false, false⟩ rfl rfl rfl rfl s hs
   exact ⟨s, s', hs, t, rel, peer⟩
 
 /-- An example server: the spec's example settings, room for 100 peer
@@ -710,15 +842,16 @@ theorem example_server_new : ∃ s : Engine 110#usize 27#usize 16386#usize,
 theorem example_server_run : ∃ (s s7 s' : Engine 110#usize 27#usize 16386#usize),
     Http3.new 110#usize 27#usize 16386#usize exampleServerConfig ⟨false, false⟩ = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
-      .Drain 2#u64 0#u64, .PeerOpen 0#u64, .PeerOpen 2#u64, .Finish 2#u64] s7 ∧
+      .Drain 2#u64 0#u64, .PeerOpen 0#u64, .Stop 0#u64 .RequestCancelled, .Drain 1#u64 0#u64,
+      .PeerOpen 2#u64, .Finish 2#u64] s7 ∧
     Http3.drive s7 .Service = ok (some (.RetireStream 2#u64)) ∧
     Http3.handle s7 (.RetireStream 2#u64) = ok (.Ok (), s') ∧
     Rel serverConfig s' (serverRetired serverConfig Http3Engine.Examples.negotiated) ∧
     s'.messages.val = 1 := by
   obtain ⟨s, hs⟩ := example_server_new
-  obtain ⟨s7, s', t, d, h, _, rel, _, _, _, m⟩ := server_run exampleServerConfig_rel
+  obtain ⟨_, s7, s', t5, _, _, _, _, t7, d, h, _, rel, _, _, _, m⟩ := server_run exampleServerConfig_rel
     Http3Engine.Examples.negotiated ⟨false, false⟩ rfl rfl rfl s hs
-  exact ⟨s, s7, s', hs, t, d, h, rel, m⟩
+  exact ⟨s, s7, s', hs, takes_append t5 t7, d, h, rel, m⟩
 
 #print axioms client_run
 #print axioms server_run
