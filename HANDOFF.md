@@ -1,19 +1,204 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(64c137f81d) is merged in. The brief is
-`crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable, 2026-11-18), with
-the header rules of `crm/ideas/rust-engines-review-fable-20261118.md` and the
-owner decisions in `crm/ideas/lane-decisions-20261118.md`. Round 5 ended at
-the commit that adds this file.
+(64c137f81d) is merged in; main had not moved at the start of round 6. The
+brief is `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable,
+2026-11-18), with the header rules of
+`crm/ideas/rust-engines-review-fable-20261118.md` and the owner decisions in
+`crm/ideas/lane-decisions-20261118.md`. Round 6 ended at the commit that
+adds this text.
 
-## Round 5
+## Round 6
+
+Commits:
+- e798ad1ad2: the 3a frame step left WIP at 8918ae6a1b, finished; the
+  package builds again. Fable findings 1, 3 and 4 (below).
+- e825f1a18c: `step_representable` covers the control frames
+  (`FrameNamed.lean`); every frame lemma names its spec successor
+  (`PreparedTo`).
+- f484308eca: the 3a witness runs (`FrameRuns.lean`); Fable finding 2.
+
+### Inputs (spec `Event`: 56 constructors)
+
+Rust and a two-sided step theorem over `Rel` (29): sendOpportunity,
+openQpack, allocate, abandonAllocation, retireStream, opened, openFailed,
+peerOpen, prefix, frame, unknownData, malformed, finish, reset, stop,
+stopReading, cancelRequest, tick, transportActivity, earlyOutcome,
+earlyRestarted, excessive, keepalive, idleClose, abortConnection,
+transportClosed, originInvalid, serviceUnavailable, drain.
+
+`frame` is covered for every frame that carries no content and no field
+section: SETTINGS, GOAWAY, MAX_PUSH_ID, CANCEL_PUSH, and unknown or
+HTTP/2-reserved types, on every row (`live_frame`, `Covered`). DATA,
+HEADERS and PUSH_PROMISE frames have no Rust event yet (3b, 3e).
+
+Rust only: none.
+
+Neither (27): retirePush, dataChunk, pushId, sectionPrefix,
+sectionRequired, sectionComplete, sectionTooLarge, encoder, decoder,
+resume, request, headers, data, finishSending, promise, openPush,
+increasePush, cancelPush, cancelReceivedPush, sendGoaway, encode, feedback,
+sendUnknown, openUnknown, expirePush, gracefulClose, tunnelFailure.
+
+`step_representable` (Representable coverage, the constructors its proved
+cases name): the 29 above, `frame` restricted as stated.
+
+### What 3a's frame step is now
+
+- Rust: `frame_fits` checks every kept SETTINGS value against `VARINT_MAX`
+  (`settings_fit`), so a SETTINGS summary no reader could produce is refused
+  before it reaches `first_settings`.
+- `frame_fits_iff`: `frame_fits f = ok true ↔ ∃ v, FrameRel f v`;
+  `frame_unfit_none`: otherwise `prepare_live` gives `none` (state
+  unchanged). With `live_frame`, every Rust `Frame` event is covered.
+- `FrameRel` SETTINGS: entries are varints and some SETTINGS payload of a
+  varint length parses to them (was: their shortest encoding fits).
+- `settings_prepared`, `live_frame` (no row, not receiving, not control or
+  request: no step; control: SETTINGS twice H3_FRAME_UNEXPECTED, anything
+  before SETTINGS H3_MISSING_SETTINGS, GOAWAY, MAX_PUSH_ID, CANCEL_PUSH
+  H3_ID_ERROR, unknown; request: unknown, else H3_FRAME_UNEXPECTED).
+  Every prepared plan steps to the spec's `receiveFrame` (`PreparedTo`).
+- `FrameNamed.lean`: what the spec's reader (`checkPayload`,
+  `decodePeerFrame`) gives for an admitted raw frame; `frame_named`.
+- `settings_inj`, `frameRel_unique`, `eventRel_unique` for frames.
+- `new_starts` now handles the remembered peer SETTINGS of an early-data
+  client (the Rust `new` sets `peer_settings` from the setup).
+
+### Witness runs (`FrameRuns.lean`)
+
+Each from `new` through `handle`, ending in `Rel` with a named state, and
+each the spec's `Run` from `initial`; concrete on the example client
+(1030/11/16386) and server (110/27/16386):
+- `client_frames_run`: SETTINGS on control stream 3 (`peerSettings` from
+  `{}` to `{fields := some 16384}`), then GOAWAY 0 (`upper = [.goaway 0]`,
+  `peerGoaway = some 0`).
+- `client_missing_run`: GOAWAY before SETTINGS, H3_MISSING_SETTINGS
+  (`lower = [.close .missingSettings]`, closed).
+- `server_push_run`: the client's control stream 2 typed, its SETTINGS, then
+  MAX_PUSH_ID 5 (`peerMaximumPush` none to `some 5`).
+- `server_unknown_run`: unknown type 0x21 with 7 octets on request stream 0
+  (`unknownBytes` 0 to 7, the `CountUnknown` branch).
+
+The brief's "DATA as the first control frame" run waits for 3b (DATA has
+no Rust event); GOAWAY before SETTINGS stands in for it. "A server sends
+GOAWAY, drains, and takes gracefulClose" waits for `sendGoaway`.
+
+### Fable findings on 50ef4db6a9 and 8918ae6a1b: how each was handled
+
+1. SETTINGS step with no spec step (`frame_fits` accepted any SETTINGS):
+   confirmed and fixed in e798ad1ad2. `settings_fit` in Rust;
+   `frame_fits_iff` and `frame_unfit_none` as asked. A test checks that a
+   value of 2^62 is refused and 2^62-1 taken.
+2. `seen : r.settingsSeen = true` unwitnessed: confirmed and fixed in
+   f484308eca. The three runs Fable listed exist as `server_push_run`
+   (MAX_PUSH_ID accepted after SETTINGS), `client_frames_run` (GOAWAY with
+   `upper = [.goaway 0]`) and `server_unknown_run` (`CountUnknown`).
+3. One-sided frame step at 8918ae6a1b: confirmed and fixed in e798ad1ad2
+   (`live_frame` with every refusal case, the `Frame` arm of
+   `live_prepared`) and e825f1a18c (`.frame` in `Covered` with its
+   `step_representable` case). The statements changed in 8918ae6a1b
+   downstream of `Live.lean` (`StartedBy`, `started_of`, `fromRust_of`,
+   `dispatch_no_frame`, `rust_drive`, `reachable_running`,
+   `start_supported`, `example_start`, the `remembered` parameter of the
+   runs) are now checked by `lake build --wfail`.
+4. `example_start`/`example_server_start` no longer named the setup:
+   confirmed and fixed in e798ad1ad2. Both state `Http3.new … cfg noSetup`
+   (`setupRel_examples`, from `settings_inj`).
+
+### Astra speed review (2026-11-18), HTTP/3 items
+
+- **HTTP3-S1** (frame lemma per component before more `Rel` fields):
+  confirmed as a design direction; it belongs to step 2, where `Rel`
+  changes once. Open.
+- **HTTP3-S2** (finish the control-frame integration): confirmed and done
+  this round (above). The inverse facts from the decoder are
+  `FrameNamed.lean`; `eventRel_unique` is one spec event to one Rust event.
+  The local server GOAWAY fold is the next item.
+- **HTTP3-S3** (descriptor accounting before forks): confirmed; it is
+  decision 6, step 2. Open.
+
+### Gates
+
+The Mac gate is paused and the brief says never use the Mac. Checks this
+round at f484308eca: `lake build --wfail` of the whole package
+(`engine-http3-target/lakep.sh`), cargo test, clippy -D warnings, fmt,
+`cargo xtask aeneas core engine-http3` and `--check`, and main's gate
+`cargo xtask verify engines/http3/verification` run locally
+(`engine-http3-target/gate.sh`, 23 s): passed, record
+`engine-http3-target/verify-runs/1795036047947612616.json` names this
+worktree and f484308eca. Only the axioms propext, Classical.choice and
+Quot.sound.
+
+### Rule slips
+
+I used an empty heredoc twice this round (a no-op `python3 /dev/stdin`
+and a no-op `cat > file`, both removed at once). Nothing was run or written
+by them.
+
+## Next, in the brief's order
+
+1. **`sendGoaway` and `gracefulClose`** (3a's last part).
+   - Rust: `Lower::Goaway { stream, bound }` (spec `.frame stream (.goaway
+     bound)`, charge 2, mandatory, not startup output); `sent_goaway:
+     Option<u64>` (reset by `restart`); `Event::SendGoaway(u64)` and
+     `Event::GracefulClose`.
+   - `prepare_send_goaway` checks `CanGoaway`: control open, bound a
+     varint, a server's bound a multiple of 4, no larger than a GOAWAY
+     already sent. The processed-request and `goawayFloor` conditions are
+     vacuous today (no row is processed; the floor stays 0, `Unfilled`).
+   - A client cancels nothing (`clientRequests`, no push IDs). A server
+     cancels every request row at or above the bound exactly as `Reject`
+     does (`cancelStream … .requestRejected true` is the reject plan;
+     `reject_commit` is the per-row step). Prepare sums the plans' charges
+     in a loop over the rows; commit runs the same loop. Prove both against
+     the spec's fold over `streamIds` (= the rows in order) with a prefix
+     invariant. Overflow: mandatory adds at most 3 per request row, and
+     request rows are at most `maxBidirectional ≤ 2^62 - 1` (`Small`,
+     `peerBound`), so base (< 2^62) + 2 + 3·(2^62 - 1) < 2^64.
+   - `gracefulClose`: `sent_goaway` set and every request row closed both
+     ways (a loop over the rows; `Drained`'s push half is `Unfilled`), then
+     `error(NoError)`.
+   - `Core.sentGoaway : a.sentGoaway = s.sent_goaway.map (·.val)`, out of
+     `Unfilled` (the `unfilled_of` macro then takes 8 fields).
+   - Witness: a server with request 0 open sends GOAWAY 0 (request 0
+     rejected), the provider drains, the halves close, `gracefulClose`.
+2. **Step 2, storage and layout** (decision 6: item counts in
+   `Output.Capacity`, `lowerItems`/`upperItems`, in `Bounded` and
+   `reserve`; deques of descriptors; octets in provider ranges and one
+   fields arena; read `engines/http2/src/octets.rs` first and ask for it to
+   move to core). Split `src/lib.rs` into `control.rs`, `receive.rs`,
+   `send.rs`, `qpack.rs`, `push.rs`, `close.rs` with `Transition`
+   sub-enums; constant-time row lookup; every field the missing
+   constructors need in `Row`, `Http3`, `Rel`, shrinking `Unfilled`
+   (HTTP3-S1: one frame lemma per component). `rel_unique` from here on.
+   The split renames every translated function, so do it in one commit
+   with the proof renames.
+3. 3b request receive (DATA, HEADERS, sections; FIN with an incomplete
+   message; the DATA-first control run), the rest of 3c, 3d QPACK dynamic
+   table, 3e push.
+4. Step 4: `write` against `WriteAllowed`; delete `Unfilled`; drop
+   `Representable`; progress from reachable pre-control states (H3-1);
+   then `rust_obligations`.
+5. Step 5: `StreamingObligations`, with the SETTINGS size cap (below).
+
+Open, unchanged: brief correction 6 (`idempotent_empty`) until 3b stores
+request fields; open item 3 of round 5 (`clientRequests`, `processed`)
+until 3b/3c; the stronger `supports` (declared machine limits) with step
+2's item counts.
+
+SETTINGS size cap (coordinator decision), re-confirmed: the Rust engine
+takes a SETTINGS summary and does constant work per frame
+(`first_settings`); the quadratic duplicate check over the entries is the
+frame reader's. The cap is an engine-spec MAY step (RFC 9114 section 10.5,
+H3_EXCESSIVE_LOAD above a configured entry count) that goes in with the
+step 5 byte adapter, where the entries are read.
+
+## Round 5 (record)
 
 Commits:
 - 50ef4db6a9: Fable findings 1 and 2 (below). Builds clean.
-- The 3a commit (control-stream frames, see "3a state"). If its message
-  says WIP, the Lean does not build yet: finish the steps listed there
-  first.
+- 8918ae6a1b: the 3a WIP commit (control-stream frames), finished in
+  round 6 (e798ad1ad2).
 
 ### Fable findings on 3a56b23e1d: how each was handled
 
@@ -60,62 +245,6 @@ coordinator says not to run it. Checks this round: `lake build --wfail` of
 the whole package (`engine-http3-target/lakep.sh`), cargo test, clippy -D
 warnings, fmt, `cargo xtask aeneas core engine-http3` and `--check`.
 
-### 3a state (control-stream frames)
-
-Rust (`src/lib.rs`, tests pass, clippy clean, translated with no axioms):
-`Event::Frame { stream, frame: PeerFrame, reject_duplicates }`,
-`PeerFrame` = SETTINGS (a `SettingsFrame` summary: the kept values,
-`reserved`, `distinct`), GOAWAY, MAX_PUSH_ID, CANCEL_PUSH, unknown/reserved
-type with a length. `prepare_frame`, `control_frame`, `first_settings`,
-`goaway`, `max_push_id`, `unknown_frame`, `request_frame`. New fields
-`peer_settings`, `settings_received`, `peer_goaway`, `peer_maximum_push`,
-`remembered` (and `Setup.remembered`); `Upper::Goaway`; bidirectional
-allocation refuses after a peer GOAWAY (`CanAllocate`); `restart` resets the
-peer fields.
-
-Lean:
-- `Core` holds the five fields for real; they left `Unfilled`
-  (`peerSettings`, `settingsReceived`, `peerGoaway`, `peerMaximumPush`).
-  `new_starts` takes the remembered SETTINGS (`SetupRel`, `setup_exists`
-  from `NegotiatedValid`); `StartedBy` quantifies the setup.
-- `EventRel (.Frame ..)` via `FrameRel`. FrameRel currently also requires
-  the frame to be decodable (varint integers, unknown type not a defined
-  one): those Rust events with no spec input are unrelated, not refused by
-  proof. Next: a `decode_facts` lemma (from `decodePeerFrame`/
-  `checkPayload`: decoded GOAWAY/MAX_PUSH_ID/CANCEL_PUSH values are below
-  2^62, an unknown frame keeps the raw type and payload and its type is
-  reserved or undefined), then move those conditions out of `FrameRel`
-  and prove the `frame_fits` refusal as "no spec step". The same lemma
-  gives `step_representable` its `frame` case.
-- FrameDecode.lean: the raw frame for each named frame (shortest
-  encodings; `params_wire` reads SETTINGS back), `frame_core`.
-- Frame.lean: helper specs, `receive_eq`, `receive_control` (on the control
-  stream `receiveFrame` is `controlFrame`), `receive_request`,
-  `goaway_fold` (GOAWAY cancels no kept row), `frame_none`, `frame_step`.
-- FrameStep.lean: `frame_error`, `unknown_prepared`, `max_push_prepared`,
-  `goaway_prepared` built.
-- Still to write: `settings_prepared` (first SETTINGS: reserved/duplicate →
-  H3_SETTINGS_ERROR; remembered table changed → decoder stream error;
-  early-accepted incompatibility → H3_SETTINGS_ERROR; else
-  `{putStream a w {r with settingsSeen := true} with settingsReceived :=
-  true, peerSettings := settingsValues ss}` with `set_core`), then
-  `live_frame` (find_row; no row / not receiving / not control-or-request:
-  `frame_none`; control: seen? × frame kind; request: `receive_request`),
-  the `Frame` arm of `live_prepared`, the `Frame` cases of
-  `live_not_drain` and `input_ready_spec` (`obtain ⟨_, _, _, _, rfl⟩`),
-  `eventRel_unique` for frames (needs `settings` injective), and the 3a
-  witness runs (client takes SETTINGS and `peerSettings` changes; GOAWAY
-  before SETTINGS closes with H3_MISSING_SETTINGS: DATA cannot be named
-  until 3b; a server takes GOAWAY).
-- Still to do in 3a after that: `sendGoaway` and `gracefulClose`.
-- SETTINGS size cap (coordinator decision): with the summary event the
-  engine does constant work per SETTINGS; the quadratic duplicate check
-  is the frame reader's (step 5 adapter). The cap goes in with the adapter:
-  an engine-spec MAY step (RFC 9114 section 10.5) closing with
-  H3_EXCESSIVE_LOAD above a configured entry count. Changing
-  `controlFrame` touches about 50 spec files; a separate alternative is
-  cheaper.
-
 ## Round 4 record (kept for reference)
 
 The spec's `Event` has 56 constructors (`Http3EngineSpec.lean:2887`; the
@@ -158,7 +287,7 @@ of the whole package (`engine-http3-target/lakep.sh`); main's gate
 record `verify-runs/1795031192319625514.json` names this worktree and
 14bda188b5).
 
-## Spec changes this round (engine spec `Interface` only; protocol spec untouched)
+## Spec changes in round 4 (engine spec `Interface` only; protocol spec untouched)
 
 Owner decision 1 (supported domain, machine limits only):
 - `Interface.Engine.supports : Config → Prop`. `Engine.Reachable.start`
@@ -204,15 +333,16 @@ Owner decision 1 (supported domain, machine limits only):
    configuration with `decoder_required := true`.
 4. `StartupOutput` admits `.reset`/`.stop` (H3-1): no fix, owner informed by
    this note: the startup barrier is weaker than on main.
-5. `CoreStep.ignored` length bound: no fix.
+5. `CoreStep.ignored` length bound: since added (0e03e855cb,
+   `lengthBound : VarInt bytes.length`; brief correction 4 closed).
 
-## Astra review findings (`reviews-62b/findings/rebuild-engine-http3.md`)
+## Astra review findings (`reviews-62b/findings/rebuild-engine-http3.md`), verdicts from rounds 3 to 5
 
 - **H3-1** (must-fix): confirmed and fixed in 11af93222b (round 3). Its open
   part, progress from every reachable pre-control state, is brief step 4.
 - **Decision: SETTINGS size**: confirmed (RFC 9114 sections 7.2.4.1 and
-  10.5); not implemented because the engine takes no frame yet. It is part
-  of 3a's SETTINGS receive.
+  10.5). Round 6: the engine now takes SETTINGS as a summary with constant
+  work; the cap goes with the step 5 byte adapter (see "Next").
 - **Strict lints**: not due; main does not contain `rebuild/lints`.
 - **HTTP3-D1** (descriptor and byte counters): partly confirmed. The
   separation of descriptors from octets is owner decision 6 (item counts in
@@ -243,42 +373,6 @@ Owner decision 1 (supported domain, machine limits only):
   functionality. It is brief 3b, 3d and step 5, with their witness runs.
   Open.
 
-## Next, in the brief's order
-
-1. **3a control stream** (next round's first work, so that sendGoaway and
-   gracefulClose come back): `frame` on a control row (`receiveFrame`,
-   `processFrame`, `controlFrame`) with the SETTINGS size cap; `sendGoaway`
-   and `gracefulClose` together. `sendGoaway` on a server walks the rows and
-   cancels unprocessed requests at or above the bound (`cancelStream` with
-   H3_REQUEST_REJECTED, the same plan as `Reject`): a loop with an
-   invariant over `Http3Rows.Holds`. Witness runs: a client takes the peer's
-   SETTINGS; DATA as the first control frame closes with
-   H3_MISSING_SETTINGS; a server sends GOAWAY, drains, takes
-   `gracefulClose`; plus the Fable 3 witness above. A server run that takes
-   `StopReading` and `CancelRequest` belongs with the 3c witnesses.
-2. **Step 2, storage and layout** (decision 6 is now made: item counts in
-   `Output.Capacity`, `lowerItems`/`upperItems`, in `Bounded` and
-   `reserve`; deques of descriptors; octets in provider ranges and one
-   fields arena; read `engines/http2/src/octets.rs` first and ask for it to
-   move to core). Split `src/lib.rs` (about 2,800 lines) into `control.rs`,
-   `receive.rs`, `send.rs`, `qpack.rs`, `push.rs`, `close.rs` with
-   `Transition` sub-enums; constant-time row lookup; every field the missing
-   constructors need in `Row`, `Http3`, `Rel`, shrinking `Unfilled`. The
-   FIN `Cancel` and the application `Reject` transitions are both
-   `cancelStream`; merge them into one transition with an error and plan
-   when `send.rs`/`close.rs` exist. `rel_unique` from here on. The split
-   renames every translated function (module paths), so do it in one
-   commit with the proof renames.
-3. 3b request receive, the rest of 3c, 3d QPACK dynamic table, 3e push.
-4. Step 4: `write` against `WriteAllowed`; delete `Unfilled`; drop
-   `Representable`; progress from reachable pre-control states (H3-1);
-   then `rust_obligations` (`Obligations trust (rustEngine …)`, now stated
-   under `supports` and `InDomain`).
-5. Step 5: `StreamingObligations`.
-
-Brief correction 6 (`idempotent_empty`) stays open until 3b stores request
-fields.
-
 ## For the QUIC adapter lane (brief, unchanged)
 
 QUIC `opened` has no request ticket (pair in order); `reset`/`peerStopped`
@@ -307,3 +401,15 @@ Not rerun. The brief's DATA, HEADERS and `size_of` benchmarks at
   `e`; `rw [← hx]` first.
 - `simp` unfolds `putStream`/`emit` before `deferred_putStream`/`deferred_emit`
   can fire: rewrite with those first.
+- `(do let p ← ok x; ok (some p)) = ok (some x)` is not `rfl` (coinductive
+  `Result`): `simp only [bind_ok]`.
+- `if_pos`/`if_neg`/`ite_cond_eq_*` are deprecated (warnings fail
+  `--wfail`): `ite_eq_left_of_eq_true`/`ite_eq_right_of_eq_false`, or
+  `split` on the translated `if` and read the condition from the
+  hypothesis (a Rust `!b` inside `&&` is `decide ¬ b = true`).
+- `split` on a spec `if` whose condition contains a `match` splits the
+  match first; use `split_ifs`, or `cases v` before unfolding.
+- `(3#u64).val` and `3` are not syntactically equal: rewrite with a
+  `u3 : (3#u64 : U64).val = 3` lemma before an equation about `3`.
+- A `first | (obtain …; cases h) | …` alternative that destructures an `∃`
+  succeeds with a goal left over; end each alternative with `done`.
