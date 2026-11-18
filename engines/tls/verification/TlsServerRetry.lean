@@ -149,11 +149,11 @@ theorem LabeledRun.helloRetryRequestOk {w : Codec} {k : Crypto} {cfg : Config}
 
 /-! ## No MUST-abort applies to a HelloRetryRequest -/
 
-/-- RFC 8446 sections 4.1.1, 4.2.9, 4.2.11 and 4.2.11.2: before any retry,
+/-- RFC 8446 sections 4.1.1, 4.2.9, 4.2.11 and 4.2.11.2: in any state,
 a PSK with a valid binder (`BinderPsk`) is a PSK key exchange choice under
 the engine's server policy, for a suite both sides support. -/
 theorem BinderPsk.keyChoice {w : Codec} {k : Crypto} {cfg : Config} {c : State} {i : Nat}
-    (supported : Supported w k cfg) (sel : Option Nat) (noRetry : c.retry = none)
+    (supported : Supported w k cfg) (sel : Option Nat)
     (bp : BinderPsk w k cfg c i) :
     ∃ s kc, s ∈ (helloOf c).cipherSuites ∧ s ∈ cfg.suites ∧
       Tls.KeyChoiceOk (answerPolicy w k cfg supported.records c sel) (helloOf c) s kc ∧
@@ -171,17 +171,10 @@ theorem BinderPsk.keyChoice {w : Codec} {k : Crypto} {cfg : Config} {c : State} 
     simp [answerPolicy, known]
   have valid : (answerPolicy w k cfg supported.records c sel).binderValid (helloOf c) i := by
     refine ⟨o, p.hash, offered, by simp [answerPolicy, known], ?_⟩
-    rw [hb]
-    have prior : (answerPolicy w k cfg supported.records c sel).prior = none := by
-      simp only [answerPolicy, noRetry]
-      split <;> simp_all
-    have transcript : binderTranscript w k p.hash c (helloOf c) = w.truncateHello (helloOf c) := by
-      simp only [binderTranscript, noRetry]
-      split <;> simp_all
     have key : (answerPolicy w k cfg supported.records c sel).binderKey i = binderKeyOf w k p := by
       simp [answerPolicy, known]
-    simp only [binder, transcript, truncateHello_of eo, prior, key]
-    rfl
+    rw [hb, key]
+    exact congrArg some (answerPolicy_binder p eo)
   rcases mode with ⟨ms, ems, m0⟩ | ⟨⟨ms, ems, m1⟩, g, gcfg, gs, egs, inGs⟩
   · exact ⟨suite, .psk i, suiteCh, suiteCfg,
       ⟨⟨o, offered, lt⟩, hashIs, hashSome, valid,
@@ -235,7 +228,7 @@ theorem SentServerHello.retryReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c 
     rcases opened with ⟨⟨g, gcfg, gs, egs, inGs⟩, _⟩ | ⟨i, bp⟩
     · exact noChoice hrr.cipherSuite (.dhe g) suiteIn suitePol
         ⟨⟨gs, ExtIs.proto ext egs rfl (fun _ pv => pv.2.2), inGs⟩, gcfg⟩
-    · obtain ⟨s, kc, sCh, sCfg, choice, _⟩ := bp.keyChoice supported none noRetry
+    · obtain ⟨s, kc, sCh, sCfg, choice, _⟩ := bp.keyChoice supported none
       exact noChoice s kc sCh sCfg choice
   | noProtocol configured has disjoint =>
     obtain ⟨d, found⟩ := Option.isSome_iff_exists.mp ((has_iff _ _).mpr has)
@@ -248,7 +241,7 @@ theorem SentServerHello.retryReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c 
   | noSigAlgsNoPsk noSigAlgs onlyCert =>
     rcases opened with ⟨_, sigAlgs⟩ | ⟨i, bp⟩
     · exact noSigAlgs ((has_iff _ _).mp sigAlgs)
-    · obtain ⟨s, kc, sCh, sCfg, choice, isPsk⟩ := bp.keyChoice supported none noRetry
+    · obtain ⟨s, kc, sCh, sCfg, choice, isPsk⟩ := bp.keyChoice supported none
       have := onlyCert s kc sCh sCfg choice
       rw [isPsk] at this
       cases this
