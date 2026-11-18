@@ -59,3 +59,6 @@ package dhcpEngineSpec where
 
 /-- Room, held outputs and the due timer. -/
 @[default_target] lean_lib DhcpClientTimer
+
+/-- The restart and the expiry timers. -/
+@[default_target] lean_lib DhcpClientExpiry
