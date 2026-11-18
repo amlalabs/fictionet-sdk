@@ -499,4 +499,54 @@ theorem DecodedSpelling.compares {input expected : Slice U8} {decoded : List U8}
       exact nonAscii (by simpa only [equal] using query)
     simpa [different] using (translated_non_ascii_spelling (expected := expected) spelling).1
 
+private theorem copy_room_of_success {input : Slice U8} {cursor : Usize} {text : Option (List U8)} {checks : Nat}
+    (spelling : Spelling input cursor text checks) (output : Slice U8) (pos : Usize)
+    (posFits : pos.val ≤ output.val.length) {ending : Usize} {final : Slice U8}
+    (copied : indexed.copy_ascii_loop input output cursor pos = ok (.Ok ending, final)) :
+    ∃ decoded, text = some decoded ∧ pos.val + decoded.length ≤ output.val.length := by
+  induction spelling generalizing output pos with
+  | endOfInput => exact ⟨[], rfl, by simpa using posFits⟩
+  | @rejected atByte within read =>
+    have more : atByte < input.len := by scalar_tac
+    rw [indexed.copy_ascii_loop] at copied
+    by_cases full : pos = output.len
+    · simp [more, full] at copied
+    · simp [more, full, read, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at copied
+  | @byte cursor next octet tail checks forward fits read rest ih =>
+    have more : cursor < input.len := by scalar_tac
+    by_cases full : pos = output.len
+    · simp [indexed.copy_ascii_loop, more, full] at copied
+    · have slot : pos.val < output.val.length := by scalar_tac
+      obtain ⟨updated, write, same⟩ := ok_of_spec (Slice.update_spec output pos octet slot)
+      obtain ⟨nextPos, moved, movedVal⟩ := advance output pos 1#usize (by simp; omega)
+      have size : updated.val.length = output.val.length := by rw [same, Slice.set_val_eq, List.length_set]
+      have nextFits : nextPos.val ≤ updated.val.length := by scalar_tac
+      rw [indexed.copy_ascii_loop] at copied
+      simp [more, full, read, core.result.Result.Insts.CoreOpsTry.branch, write, moved] at copied
+      obtain ⟨decoded, rfl, room⟩ := ih updated nextPos nextFits copied
+      exact ⟨octet :: decoded, rfl, by simp only [List.length_cons]; scalar_tac⟩
+
+/-- A successful copy of a decoded JSON string writes its exact ASCII
+bytes through the reported count and retains the unused output suffix. -/
+theorem DecodedSpelling.copy_sound {input output final : Slice U8} {decoded : List U8} {ending : Usize}
+    (spelling : DecodedSpelling input.val decoded)
+    (copied : indexed.copy_ascii input output = ok (.Ok ending, final)) :
+    ending.val = decoded.length ∧ final.val = decoded ++ output.val.drop ending.val := by
+  cases spelling with
+  | ascii source =>
+    obtain ⟨text, equal, room⟩ := copy_room_of_success
+      (source.realizes (cursor := 0#usize)) output 0#usize (by simp) copied
+    have same : decoded = text := Option.some.inj equal
+    subst text
+    obtain ⟨count, buffer, expected, length, bytes⟩ := translated_copy_ascii source output (by simpa using room)
+    have pair := ok_injective (expected.symm.trans copied)
+    have countEq : count = ending := core.result.Result.Ok.inj (congrArg Prod.fst pair)
+    have bufferEq : buffer = final := congrArg Prod.snd pair
+    simpa [countEq, bufferEq] using And.intro length bytes
+  | nonAscii source _ =>
+    obtain ⟨_, impossible, _⟩ := copy_room_of_success
+      (source.realizes (cursor := 0#usize)) output 0#usize (by simp) copied
+    cases impossible
+
 end JoseAsciiAgreement

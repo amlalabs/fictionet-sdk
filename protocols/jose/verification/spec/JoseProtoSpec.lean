@@ -200,14 +200,17 @@ in Unicode code point order, with no whitespace. -/
 def thumbprintInput (encode64 : Bytes → Bytes) (key : Bytes) : Bytes :=
   utf8 "{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"" ++ encode64 key ++ utf8 "\"}"
 
-def thumbprint (encode64 : Bytes → Bytes) (key : Bytes) : Bytes :=
-  encode64 (CryptoSpec.sha256Digest (thumbprintInput encode64 key))
+/-- RFC 7638 §§3 and 3.4 leave the hash function to the application.
+The thumbprint with that function is the resulting digest. -/
+def thumbprintDigest (hash encode64 : Bytes → Bytes) (key : Bytes) : Bytes :=
+  hash (thumbprintInput encode64 key)
 
-def thumbprintFromMembers (encode64 : Bytes → Bytes) (members : Object) : Option Bytes :=
+/-- Canonical hash input from the decoded required Ed25519 members. Their
+values have the spellings specified by the OKP grammar. -/
+def thumbprintInputFromMembers (members : Object) : Option Bytes :=
   match lookup (utf8 "crv") members, lookup (utf8 "kty") members, lookup (utf8 "x") members with
   | some (.text crv), some (.text kty), some (.text x) =>
-    some (encode64 (CryptoSpec.sha256Digest
-      (utf8 "{\"crv\":\"" ++ crv ++ utf8 "\",\"kty\":\"" ++ kty ++ utf8 "\",\"x\":\"" ++ x ++ utf8 "\"}")))
+    some (utf8 "{\"crv\":\"" ++ crv ++ utf8 "\",\"kty\":\"" ++ kty ++ utf8 "\",\"x\":\"" ++ x ++ utf8 "\"}")
   | _, _, _ => none
 
 end JoseProtoSpec
