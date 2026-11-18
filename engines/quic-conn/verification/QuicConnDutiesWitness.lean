@@ -33,7 +33,7 @@ set_option linter.unreachableTactic false
 theorem server_start : ∃ role aead config localId original peer token address validatedToken,
     (InitialChoice role localId original peer ∧ LocalValid config ∧
       (role = .client → config.originalVersion ∈ config.versions ∧
-        config.compatibleVersions.Sublist config.versions)) ∧
+        config.compatibleVersions.Sublist config.versions ∧ InitialTokenFits localId token)) ∧
     s0 = initial role aead config localId original peer token address validatedToken :=
   ⟨.server, .aes128Gcm, cfg, own, cid, [], [], addr, true,
     ⟨by simp [InitialChoice, cid, own], cfg_valid, fun h => by cases h⟩, rfl⟩
@@ -178,6 +178,7 @@ theorem s9_settled : SettledOn Duty.Timed s9 := by
   | retire => exact absurd ‹Duty.Timed (.retire _)› id
   | announce => exact absurd ‹Duty.Timed (.announce _)› id
   | token => exact absurd ‹Duty.Timed (.token _)› id
+  | process sp n => obtain ⟨_, mem⟩ := due; ssimp at mem
   | stream => exact absurd ‹Duty.Timed (.stream _)› id
 
 theorem ack_event_clock {k now : Nat} (lt : k < 10) (ev : ackEvent k = .clock now) : k = 9 := by
