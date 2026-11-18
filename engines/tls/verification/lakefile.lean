@@ -55,3 +55,9 @@ package tlsSpec where
 
 -- Spec done check 2: every engine run satisfies Tls.RuntimeTraceOk.
 @[default_target] lean_lib TlsRuntimeRun
+
+-- Parser completeness for the record and alert decoders.
+@[default_target] lean_lib TlsCompleteness
+
+-- The interface TLS provides to QUIC (RFC 9001).
+@[default_target] lean_lib TlsQuicInterface
