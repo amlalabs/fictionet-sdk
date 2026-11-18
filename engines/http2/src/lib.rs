@@ -54,6 +54,12 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+// Local HEADERS (`sendHeaders`) and received field blocks are the callers
+// of `classify`.
+#[allow(dead_code)]
+mod fields;
+#[cfg(test)]
+mod fields_tests;
 pub mod hpack;
 #[cfg(test)]
 mod hpack_tests;

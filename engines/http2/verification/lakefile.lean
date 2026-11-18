@@ -42,6 +42,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EnginePing
 -- The relation determines the spec state: `Represents.unique`, `view`.
 @[default_target] lean_lib Http2EngineUnique
+-- What a field list says: the translated `fields::classify`, part by part.
+@[default_target] lean_lib Http2EngineClassify
 -- The HPACK integer limits of the translated prefix-integer reader.
 @[default_target] lean_lib Http2EngineCodec
 @[default_target] lean_lib Http2Capacity where

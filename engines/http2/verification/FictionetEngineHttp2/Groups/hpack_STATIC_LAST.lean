@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http2
-
 /-- [fictionet_engine_http2::hpack::STATIC_LAST]
     Source: 'engines/http2/src/hpack.rs' -/
 @[global_simps, irreducible] def hpack.STATIC_LAST : Std.U64 := 61#u64
