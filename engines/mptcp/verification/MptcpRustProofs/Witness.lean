@@ -9,6 +9,8 @@ import all Aeneas.Std.Scalar.Ops.Sub
 import all Aeneas.Std.Scalar.SaturatingOps
 import FictionetProtoMptcp.Groups.mptcp_Parser_Insts_Fictionet_coreSourceResultFedMptcpOptionError_next
 import FictionetEngineMptcp.Groups.dss_check_mapping
+import FictionetEngineMptcp.Groups.dss_Declaration_compatible
+public import FictionetEngineMptcp.Groups.dss_Declaration
 public import MptcpRustProofs.Checksum
 public import MptcpRustProofs.Dsn
 
@@ -84,7 +86,45 @@ theorem corrupt_mapping_rejected : receiveMapping (payload 0x13#u8) = ok (some (
   simp only [bind_ok]
   rfl
 
+noncomputable def compareMapping (previous : dss.Declaration) : Result (Option Bool) := do
+  let out ← decode
+  match out with
+  | some (.Ok (.Last (.Dss ⟨_, some mapping, fin⟩))) =>
+    let dsn ← dss.resolve 81985531201716208#u64 15#u64 mapping.data_sequence_number
+    let wide := match mapping.data_sequence_number with
+      | .Short _ => false
+      | .Long _ => true
+    let incoming : dss.Declaration := ⟨dsn, UScalar.cast .U128 mapping.subflow_sequence_number,
+      0#u64, mapping.data_level_length, mapping.checksum, fin, wide⟩
+    let compatible ← incoming.compatible previous
+    ok (some compatible)
+  | _ => ok none
+
+def previousMapping (dsn : U128) : dss.Declaration :=
+  ⟨dsn, 2#u128, 0#u64, 2#u16, none, false, true⟩
+
+private theorem compare_decoded_mapping (previous : dss.Declaration) :
+    compareMapping previous = (do
+      let compatible ← dss.Declaration.compatible
+        ⟨19#u128, 1#u128, 0#u64, 4#u16, some 55676#u16, true, false⟩ previous
+      ok (some compatible)) := by
+  rw [compareMapping, decode_dss]
+  obtain ⟨offset, resolved, position⟩ := TableProofs.ok_of_spec
+    (Dsn.resolve_words 81985531201716208#u64 15#u64 (.Short 3#u32))
+  have exactOffset : offset = 19#u128 := UScalar.eq_of_val_eq (by rw [position]; decide +kernel)
+  simp only [bind_ok, resolved, exactOffset]
+  rfl
+
+/-- The parsed short mapping agrees with an overlapping long declaration
+on both shared subflow bytes. Moving the older DSN by one breaks the binding. -/
+theorem decoded_mapping_immutable :
+    compareMapping (previousMapping 20#u128) = ok (some true) ∧
+    compareMapping (previousMapping 21#u128) = ok (some false) := by
+  simp only [compare_decoded_mapping]
+  constructor <;> cbv
+
 #print axioms short_mapping_received
 #print axioms corrupt_mapping_rejected
+#print axioms decoded_mapping_immutable
 
 end MptcpRustProofs.Witness

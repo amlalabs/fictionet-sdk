@@ -1,7 +1,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use fictionet_engine_mptcp::dss::{check_mapping, checksum, resolve};
+use fictionet_engine_mptcp::dss::{Declaration, check_mapping, checksum, resolve};
 use fictionet_proto_mptcp::mptcp::{Mapping, Sequence};
 
 fn measure(name: &str, iterations: u32, mut operation: impl FnMut(u32)) {
@@ -19,7 +19,7 @@ fn main() {
     let iterations = args.next().map_or(1_000_000, |n| n.parse().unwrap());
     assert!(matches!(
         workload.as_str(),
-        "all" | "driver" | "resolve" | "checksum" | "mapping"
+        "all" | "driver" | "resolve" | "checksum" | "mapping" | "compatible"
     ));
     assert!(iterations > 0);
     let mut payload = [0; 1460];
@@ -60,6 +60,38 @@ fn main() {
             black_box(check_mapping(idsn, reference, mapping, payload));
         });
     }
+    if matches!(workload.as_str(), "all" | "compatible") {
+        let declared: [Declaration; 32] = std::array::from_fn(|index| {
+            let ssn = 1 + 1460 * index as u128;
+            Declaration {
+                dsn: 8192 + ssn,
+                ssn,
+                path: 0,
+                data_level_length: 1460,
+                checksum: None,
+                data_fin: false,
+                wide: true,
+            }
+        });
+        let arrivals: [Declaration; 32] = std::array::from_fn(|index| {
+            let base = declared[index];
+            Declaration {
+                ssn: base.ssn + 730,
+                dsn: base.dsn + 730 + (index % 16 == 15) as u128,
+                ..base
+            }
+        });
+        measure(
+            "DSS compare overlapping declarations",
+            iterations,
+            |index| {
+                let row = (index as usize) % declared.len();
+                let (left, right) = black_box((&declared[row], &arrivals[row]));
+                black_box(left.compatible(right));
+            },
+        );
+    }
     println!("wire sequence: {} bytes", size_of::<Sequence>());
     println!("wire mapping: {} bytes", size_of::<Mapping>());
+    println!("DSS declaration: {} bytes", size_of::<Declaration>());
 }

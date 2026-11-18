@@ -106,6 +106,62 @@ pub fn check_mapping(
     (offset, Some(valid))
 }
 
+/// A finite DSS declaration with lifted, connection-relative coordinates.
+#[derive(Clone, Copy)]
+pub struct Declaration {
+    pub dsn: u128,
+    pub ssn: u128,
+    pub path: u64,
+    pub data_level_length: u16,
+    pub checksum: Option<u16>,
+    pub data_fin: bool,
+    pub wide: bool,
+}
+
+impl Declaration {
+    #[inline]
+    fn data_length(&self) -> u128 {
+        if self.data_fin {
+            return self.data_level_length.saturating_sub(1) as u128;
+        }
+        self.data_level_length as u128
+    }
+
+    /// Checks immutable subflow bindings as specified by RFC 8684 §3.3.1.
+    ///
+    /// For intersecting ranges on the same subflow, the DSNs need only
+    /// agree at the first shared byte. The DATA_FIN octet occupies no
+    /// subflow sequence space.
+    #[inline]
+    pub fn compatible(&self, other: &Self) -> bool {
+        if self.path != other.path {
+            return true;
+        }
+        if self.data_length() == 0 {
+            return true;
+        }
+        if other.data_length() == 0 {
+            return true;
+        }
+        if self.ssn <= other.ssn {
+            return self.compatible_later(other);
+        }
+        other.compatible_later(self)
+    }
+
+    #[inline]
+    fn compatible_later(&self, later: &Self) -> bool {
+        let distance = later.ssn - self.ssn;
+        if distance >= self.data_length() {
+            return true;
+        }
+        if later.dsn < self.dsn {
+            return false;
+        }
+        later.dsn - self.dsn == distance
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,5 +227,44 @@ mod tests {
         );
         mapping.checksum = None;
         assert_eq!(check_mapping(u64::MAX, 3, &mapping, &payload), (4, None));
+    }
+
+    #[test]
+    fn mapping_overlap_checks_immutable_bytes_without_forming_endpoints() {
+        let first = Declaration {
+            dsn: u128::MAX - 1,
+            ssn: u128::MAX - 1,
+            path: 5,
+            data_level_length: 1460,
+            checksum: None,
+            data_fin: false,
+            wide: true,
+        };
+        let mut later = Declaration {
+            ssn: u128::MAX,
+            dsn: u128::MAX,
+            data_level_length: 2,
+            data_fin: true,
+            ..first
+        };
+        assert!(first.compatible(&later));
+        assert!(later.compatible(&first));
+        later.dsn -= 1;
+        assert!(!first.compatible(&later));
+        assert!(!later.compatible(&first));
+
+        later.path += 1;
+        assert!(first.compatible(&later));
+        later.path = first.path;
+        later.data_level_length = 1;
+        assert!(first.compatible(&later));
+
+        later.data_level_length = 2;
+        let one_byte = Declaration {
+            data_level_length: 2,
+            data_fin: true,
+            ..first
+        };
+        assert!(one_byte.compatible(&later));
     }
 }
