@@ -219,6 +219,71 @@ theorem receiveText_window (t : Tcb) (p : Segment) (fits : t.WindowFits) (wf : t
     · omega
   · omega
 
+/-! ## Delivering and reopening the window -/
+
+/-- RFC 9293 section 3.8.6.2.2: the receiver's SWS rule never shrinks
+    RCV.WND, and what it opens fits the free buffer. -/
+theorem receiveWindow_bounds (t : Tcb) (room : t.ready.length ≤ t.receiveCapacity) :
+    t.rcvWindow ≤ receiveWindow t ∧
+      (receiveWindow t = t.rcvWindow ∨ t.ready.length + receiveWindow t ≤ t.receiveCapacity) := by
+  unfold receiveWindow
+  dsimp only
+  split
+  · rename_i grow
+    simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_true_eq] at grow
+    have more : (t.rcvWindow : Rat) ≤ (min (t.receiveCapacity - t.ready.length - t.held.length)
+        (windowCap t) : Nat) := by
+      have : (0 : Rat) ≤ max 1 (min (t.receiveFraction * t.receiveCapacity) (payloadLimit t)) :=
+        le_trans zero_le_one (le_max_left _ _)
+      linarith [grow.2]
+    refine ⟨by exact_mod_cast more, Or.inr ?_⟩
+    omega
+  · exact ⟨le_refl _, Or.inl rfl⟩
+
+/-- Delivery keeps the window inside the buffer: the ready text shrinks,
+    RCV.NXT stays, and RCV.WND only grows into the space freed. -/
+theorem deliver_window (t : Tcb) (fits : t.WindowFits) (wf : t.HeldWf) :
+    (deliver t).1.WindowFits ∧ (deliver t).1.HeldWf ∧ edge t ≤ edge (deliver t).1 := by
+  unfold deliver
+  dsimp only
+  split
+  · split <;> exact ⟨fits, wf, le_refl _⟩
+  · have room0 := ((windowFits_iff t).mp fits).1
+    have bounds := receiveWindow_bounds { t with ready := t.ready.drop (min t.deliveryLimit.toNat t.ready.length) }
+      (by simp only [List.length_drop]; omega)
+    generalize receiveWindow { t with ready := t.ready.drop (min t.deliveryLimit.toNat t.ready.length) } = w at bounds
+    dsimp only at bounds
+    unfold Tcb.WindowFits Tcb.HeldWf honoredWindow edge at *
+    dsimp only at *
+    simp only [List.length_drop] at *
+    refine ⟨?_, ⟨wf.1, fun e member => ?_⟩, ?_⟩
+    · rcases bounds.2 with same | room
+      · subst same; omega
+      · omega
+    · have := wf.2 e member
+      omega
+    · omega
+
+/-- Holding or releasing the window (`holdWindow`) recomputes RCV.WND by the
+    same rule, so it keeps the window inside the buffer. -/
+theorem reopen_window (t : Tcb) (fits : t.WindowFits) (wf : t.HeldWf) :
+    let u := { t with rcvWindow := receiveWindow t }
+    u.WindowFits ∧ u.HeldWf ∧ edge t ≤ edge u := by
+  have bounds := receiveWindow_bounds t ((windowFits_iff t).mp fits).1
+  generalize receiveWindow t = w at bounds
+  dsimp only
+  unfold Tcb.WindowFits Tcb.HeldWf honoredWindow edge at *
+  dsimp only at *
+  refine ⟨?_, ⟨wf.1, fun e member => ?_⟩, ?_⟩
+  · rcases bounds.2 with same | room
+    · subst same; omega
+    · omega
+  · have := wf.2 e member
+    omega
+  · omega
+
 #print axioms receiveText_window
+#print axioms deliver_window
+#print axioms reopen_window
 
 end TcpSpec
