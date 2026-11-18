@@ -45,7 +45,8 @@ package httpThreeSpec where
 -- bound it uses.
 @[default_target] lean_lib Http3EngineWork where
   roots := #[`Http3EngineSpec.TableWork, `Http3EngineSpec.RowBudget, `Http3EngineSpec.RowBudgetRun,
-    `Http3EngineSpec.StepWork, `Http3EngineSpec.StepWorkFrames, `Http3EngineSpec.StepWorkInput]
+    `Http3EngineSpec.StepWork, `Http3EngineSpec.StepWorkFrames, `Http3EngineSpec.StepWorkInput,
+    `Http3EngineSpec.StepWorkEvents, `Http3EngineSpec.StepWorkWhole]
 
 @[default_target] lean_lib Http3EngineRefinement where
   roots := #[`Http3EngineSpec.WireParsing, `Http3EngineSpec.QpackRefinement,
