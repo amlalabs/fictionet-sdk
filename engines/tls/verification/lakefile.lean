@@ -44,3 +44,9 @@ package tlsSpec where
 @[default_target] lean_lib TlsEgress
 
 @[default_target] lean_lib TlsHandshakeFraming
+
+-- Spec done check 2: the protocol connection rules one event at a time.
+@[default_target] lean_lib TlsTraceSnoc
+
+-- Spec done check 2: every run satisfies the protocol connection rules.
+@[default_target] lean_lib TlsRuntime
