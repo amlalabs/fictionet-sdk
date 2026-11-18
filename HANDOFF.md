@@ -327,6 +327,11 @@ successful container decodes to the independent source-order grammar.
   claim. The private JOSE and JSON `lake build --wfail` runs passed. Eight
   JOSE and nine JSON Rust tests, strict JOSE Clippy, rustfmt, Cargo docs,
   benchmark smoke tests, and forced Aeneas generation and check passed.
+- Main gate record `proto-jose-target/verify-runs/1795044417674243392.json`
+  verifies `5c9301d61c` in the assigned SDK worktree with its private
+  Aeneas library. The JOSE codec and both RFC specification packages
+  passed with empty theorem and translation axiom lists. Cargo's generated
+  workspace lockfile delta was restored after the gate.
 
 ## Continuation commits
 
@@ -338,6 +343,7 @@ successful container decodes to the independent source-order grammar.
 | `89aaa148b4` | Verify the exact canonical hash input and thumbprint of a successfully decoded JWK. |
 | `c46588a206` | Benchmark signed JWT verification with the SDK Ed25519 implementation. |
 | `0dbe5c283d` | Merge the shared recursive JSON wire and index agreement. |
+| `5c9301d61c` | Derive JWS, JWT and JWK refinement from the independent JSON wire grammar. |
 
 ## Theorems
 
