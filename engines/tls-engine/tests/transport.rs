@@ -2,7 +2,8 @@ use fictionet_core::{Holds, Piece, Source, byte_stream::octets::Octets};
 use fictionet_engine_tls::control::{
     Connection, FramedRecord, Output, Progress, RecordAdmission, Side,
 };
-use fictionet_engine_tls::handshake::Epoch;
+use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
+use fictionet_engine_tls::handshake::{Epoch, Receiver};
 use fictionet_engine_tls::read::{
     EarlyReception, OpenedWith, PreviewResult, Read, ReadKey, RecordDelivery, RecordScratch,
 };
@@ -299,6 +300,184 @@ fn protected_endpoint(early: EarlyReception, early_key: Option<u8>) -> Protected
         0,
     )
     .unwrap()
+}
+
+type ContentEndpoint = Transport<
+    Session<Connection<Vec<u8>, Write<KeyTag, Read<KeyTag, Receive<()>>>>, (), 0>,
+    Output<Received<Vec<u8>>>,
+    6,
+>;
+
+fn content_endpoint(early: EarlyReception, early_key: Option<u8>, epoch: Epoch) -> ContentEndpoint {
+    let key = |tag| Traffic::new(KeyTag(tag), [0; NONCE], UsageLimit::SequenceSpace).unwrap();
+    let mut progress = Progress::new(Side::Server);
+    if matches!(epoch, Epoch::Application(_)) {
+        progress.server_finished = true;
+        progress.client_finished = true;
+    }
+    Transport::new(
+        Session {
+            state: Connection {
+                progress,
+                exporters: Default::default(),
+                state: Write {
+                    key: WriteKey::Plaintext,
+                    canceled: false,
+                    state: Read {
+                        key: ReadKey::Protected {
+                            epoch,
+                            traffic: key(81),
+                        },
+                        early_key: early_key.map(key),
+                        early,
+                        early_skipped_bytes: 0,
+                        early_skip_limit_bytes: 3,
+                        state: Receive {
+                            receiver: Receiver::new(Vec::new()),
+                            read_canceled: false,
+                            auth_response_pending: false,
+                            early_skip_ended: false,
+                            early_received_bytes: 0,
+                            early_limit_bytes: 3,
+                            handshake: (),
+                        },
+                    },
+                },
+            },
+            tickets: Tickets::new(),
+        },
+        0,
+    )
+    .unwrap()
+}
+
+fn fill_content_queue(tls: &mut ContentEndpoint) {
+    for code in 0..6 {
+        assert!(tls.emit(Output::Log(code)).is_ok());
+    }
+}
+
+fn read_sequences(tls: &ContentEndpoint) -> (Option<u64>, Option<u64>) {
+    let session = match tls.read_state() {
+        ReadState::Open(session) | ReadState::Closed(session) => session,
+        ReadState::Failed => panic!("the live traffic was erased"),
+    };
+    let read = &session.state.state.state;
+    let ReadKey::Protected { traffic, .. } = &read.key else {
+        panic!("a regular key is installed")
+    };
+    (
+        traffic.next_sequence(),
+        read.early_key.as_ref().and_then(Traffic::next_sequence),
+    )
+}
+
+#[test]
+fn application_delivery_retries_on_full_queue_and_commits_once() {
+    let mut tls = content_endpoint(EarlyReception::Regular, None, Epoch::Application(false));
+    fill_content_queue(&mut tls);
+    let mut bytes = vec![0xfa];
+    let record = KeyTag(81).record(&[42, 0], 23, 2);
+    bytes.extend_from_slice(&record);
+    bytes.push(0xfb);
+    let mut original = Piece::new(bytes);
+    Source::<u8>::skip(&mut original, 1);
+    original.truncate(record.len());
+    let owner = original.buffer().as_ptr();
+    let ContentStep::Blocked(wire, scratch) = tls.receive_content(original, RecordScratch::new())
+    else {
+        panic!("the application effect requires one slot");
+    };
+    assert_eq!(wire.as_ref(), record);
+    assert_eq!(wire.buffer().as_ptr(), owner);
+    assert_eq!(read_sequences(&tls), (Some(0), None));
+    assert!(matches!(tls.next(), Some(Effect::Protocol(Output::Log(0)))));
+    assert!(matches!(
+        tls.receive_content(wire, scratch),
+        ContentStep::Taken(_)
+    ));
+    assert_eq!(read_sequences(&tls), (Some(1), None));
+    for expected in 1..6 {
+        assert!(
+            matches!(tls.next(), Some(Effect::Protocol(Output::Log(code))) if code == expected)
+        );
+    }
+    let Some(Effect::Protocol(Output::Protocol(Received::Application(payload)))) = tls.next()
+    else {
+        panic!("exactly one application payload followed the queued effects");
+    };
+    assert_eq!(payload.start(), 6);
+    assert_eq!(payload.as_ref(), &[42, 0]);
+    assert_eq!(payload.buffer().as_ptr(), owner);
+    assert_eq!(payload.buffer()[0], 0xfa);
+    assert_eq!(payload.buffer()[record.len() + 1], 0xfb);
+    assert!(tls.next().is_none());
+}
+
+#[test]
+fn fallback_close_waits_for_both_slots_and_commits_the_handshake_key() {
+    let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
+    fill_content_queue(&mut tls);
+    let record = KeyTag(81).record(&[1, 0], 21, 2);
+    let mut wire = Piece::new(record.clone());
+    let mut scratch = RecordScratch::new();
+    for expected in 0..2 {
+        let ContentStep::Blocked(original, reuse) = tls.receive_content(wire, scratch) else {
+            panic!("a close notification requires two slots");
+        };
+        assert_eq!(original.as_ref(), record);
+        assert_eq!(read_sequences(&tls), (Some(0), Some(0)));
+        assert!(matches!(tls.read_state(), ReadState::Open(_)));
+        assert!(
+            matches!(tls.next(), Some(Effect::Protocol(Output::Log(code))) if code == expected)
+        );
+        wire = original;
+        scratch = reuse;
+    }
+    assert!(matches!(
+        tls.receive_content(wire, scratch),
+        ContentStep::Taken(_)
+    ));
+    assert!(matches!(tls.read_state(), ReadState::Closed(_)));
+    assert_eq!(read_sequences(&tls), (Some(1), Some(0)));
+    for expected in 2..6 {
+        assert!(
+            matches!(tls.next(), Some(Effect::Protocol(Output::Log(code))) if code == expected)
+        );
+    }
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Protocol(Received::PeerAlert(0))))
+    ));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Protocol(Received::CleanEnd)))
+    ));
+    assert!(tls.next().is_none());
+}
+
+#[test]
+fn fallback_fatal_alert_replaces_a_full_queue() {
+    let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
+    fill_content_queue(&mut tls);
+    let wire = Piece::new(KeyTag(81).record(&[1, 40], 21, 2));
+
+    assert!(matches!(
+        tls.receive_content(wire, RecordScratch::new()),
+        ContentStep::Taken(_)
+    ));
+    assert!(matches!(tls.read_state(), ReadState::Failed));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Protocol(Received::PeerAlert(40))))
+    ));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Log(40)))
+    ));
+    assert!(matches!(tls.next(), Some(Effect::Failed(40))));
+    assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
+    assert!(tls.next().is_none());
 }
 
 #[test]

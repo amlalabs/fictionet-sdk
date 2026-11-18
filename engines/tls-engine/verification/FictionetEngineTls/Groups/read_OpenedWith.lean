@@ -2,10 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_skip
-public import FictionetCore.Groups.piece_Piece_truncate
-public import FictionetEngineTls.Groups.record_HEADER
 public import FictionetEngineTls.Groups.handshake_Epoch
+public import FictionetEngineTls.Groups.read_RecordScratch
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,52 +40,24 @@ structure read.RecordContent where
   epoch : handshake.Epoch
   opened_with : read.OpenedWith
 
-/-- [fictionet_engine_tls::read::ReadyRecord]
+/-- [fictionet_engine_tls::read::RecordPreview]
     Source: 'engines/tls-engine/src/read.rs'
     Visibility: public -/
-structure read.ReadyRecord (B : Type _) where
+structure read.RecordPreview (B : Type _) where
+  original : fictionet_core.piece.Piece B
+  scratch : read.RecordScratch
   content : read.RecordContent
-  wire : fictionet_core.piece.Piece B
 
-/-- [fictionet_engine_tls::read::{fictionet_engine_tls::read::ReadyRecord<B>}::content]:
-    Source: 'engines/tls-engine/src/read.rs'
-    Visibility: public -/
-def read.ReadyRecord.impl.content
-  {B : Type _} (self : read.ReadyRecord B) : Result read.RecordContent := do
-  ok self.content
-
-/-- [fictionet_engine_tls::read::{fictionet_engine_tls::read::ReadyRecord<B>}::into_opened_buffer]:
-    Source: 'engines/tls-engine/src/read.rs'
-    Visibility: public -/
-def read.ReadyRecord.into_opened_buffer
-  {B : Type _} (self : read.ReadyRecord B) :
-  Result (fictionet_core.piece.Piece B)
-  := do
-  ok self.wire
-
-/-- [fictionet_engine_tls::read::{fictionet_engine_tls::read::ReadyRecord<B>}::into_content]:
-    Source: 'engines/tls-engine/src/read.rs'
-    Visibility: public -/
-def read.ReadyRecord.into_content
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : read.ReadyRecord B) :
-  Result (read.RecordContent × (fictionet_core.piece.Piece B))
-  := do
-  let wire ←
-    fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.skip
-      coreconvertAsRefBSliceU8Inst self.wire record.HEADER
-  let wire1 ←
-    fictionet_core.piece.Piece.truncate coreconvertAsRefBSliceU8Inst wire
-      self.content.content_bytes
-  ok (self.content, wire1)
-
-/-- [fictionet_engine_tls::read::RecordDelivery]
-    Source: 'engines/tls-engine/src/read.rs'
+/-- [fictionet_engine_tls::delivery::ContentStep]
+    Source: 'engines/tls-engine/src/delivery.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive read.RecordDelivery (B : Type _) where
-| Taken : read.RecordDelivery B
-| Blocked : fictionet_core.piece.Piece B → read.RecordDelivery B
-| Ready : read.ReadyRecord B → read.RecordDelivery B
+inductive delivery.ContentStep (B : Type _) where
+| Taken : read.RecordScratch → delivery.ContentStep B
+| Blocked :
+  fictionet_core.piece.Piece B →
+  read.RecordScratch →
+  delivery.ContentStep B
+| Handshake : read.RecordPreview B → delivery.ContentStep B
 
 end fictionet_engine_tls

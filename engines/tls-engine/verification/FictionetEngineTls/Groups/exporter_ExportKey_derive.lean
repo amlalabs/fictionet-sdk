@@ -2,6 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.record_AlertRecord
+public import FictionetEngineTls.Groups.tickets_Tickets
+public import FictionetEngineTls.Groups.transport_ReadState
+public import FictionetEngineTls.Groups.transport_Transport_output_room
 public import FictionetEngineTls.Groups.exporter_Hash_output_len
 public import FictionetEngineTls.Groups.exporter_Digest_bytes
 public import FictionetEngineTls.Groups.exporter_Hkdf
@@ -106,5 +110,52 @@ def exporter.Connection.export
       exporter.ExportKey.checked HkdfInst self.exporters.normal crypto label
         context len
     else ok none
+
+/-- [fictionet_engine_tls::exporter::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, S>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::export_value]:
+    Source: 'engines/tls-engine/src/exporter.rs' -/
+def exporter.TransportSessionConnectionPTOutputN.export_value
+  {B : Type _} {S : Type _} {P : Type _} {E : Type _} {C : Type _} {T :
+  Std.Usize} {N : Std.Usize} (HkdfInst : exporter.Hkdf C)
+  (self : transport.Transport (transport.Session (control.Connection B S) P T)
+  (control.Output E) N) (crypto : C) (early : Bool) (label : Slice Std.U8)
+  (context : Option (Slice Std.U8)) (len : Std.Usize) :
+  Result (Option (alloc.vec.Vec Std.U8))
+  := do
+  let b ← transport.Transport.output_room self 1#usize
+  if b
+  then
+    let rs ← transport.Transport.read_state self
+    match rs with
+    | transport.ReadState.Open session =>
+      exporter.Connection.export HkdfInst session.state crypto early label
+        context len
+    | transport.ReadState.Closed session =>
+      exporter.Connection.export HkdfInst session.state crypto early label
+        context len
+    | transport.ReadState.Failed => ok none
+  else ok none
+
+/-- [fictionet_engine_tls::exporter::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, S>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::export_keying_material]:
+    Source: 'engines/tls-engine/src/exporter.rs'
+    Visibility: public -/
+def exporter.TransportSessionConnectionPTOutputN.export_keying_material
+  {B : Type _} {S : Type _} {P : Type _} {E : Type _} {C : Type _} {T :
+  Std.Usize} {N : Std.Usize} (HkdfInst : exporter.Hkdf C)
+  (self : transport.Transport (transport.Session (control.Connection B S) P T)
+  (control.Output E) N) (crypto : C) (early : Bool) (label : Slice Std.U8)
+  (context : Option (Slice Std.U8)) (len : Std.Usize) :
+  Result (Bool × (transport.Transport (transport.Session (control.Connection B
+    S) P T) (control.Output E) N))
+  := do
+  let o ←
+    exporter.TransportSessionConnectionPTOutputN.export_value HkdfInst self
+      crypto early label context len
+  match o with
+  | none => ok (false, self)
+  | some bytes =>
+    let (r, self1) ←
+      transport.Transport.emit self (control.Output.Exported bytes early)
+    let b ← core.result.Result.is_ok r
+    ok (b, self1)
 
 end fictionet_engine_tls
