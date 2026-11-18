@@ -111,6 +111,12 @@ private theorem digit_arithmetic (value : I64) (c : U8) (bound : 48 ≤ c.val �
   rw [nextVal, tensVal, castVal, digitVal.1]
   rfl
 
+/-- A digit test is charged even when the limit or a non-digit stops the loop. -/
+def digitScanWork : Nat → List U8 → Nat
+  | _, [] | 0, _ => 1
+  | room + 1, c :: rest =>
+    if StructuredFields.digits (charOf c) then 1 + digitScanWork room rest else 1
+
 private theorem digits_loop_refines (input : Slice U8) (used start limit : Usize) (limitSmall : limit.val ≤ 15)
     (remaining : List U8) (pos : Usize) (scanned : List Char) (value : I64)
     (cursor : pos.val = start.val + scanned.length)
@@ -123,21 +129,22 @@ private theorem digits_loop_refines (input : Slice U8) (used start limit : Usize
       sf.Reader.digits_loop pos used input limit start value (remaining.head?.getD 0#u8) =
         .ok (result, stop) ∧
       pos.val ≤ stop.val ∧ stop.val ≤ input.val.length ∧ stop.val ≤ start.val + limit.val ∧
-      DigitResult input start stop limit.val (scanned ++ read.1) read.2 result := by
+      DigitResult input start stop limit.val (scanned ++ read.1) read.2 result ∧
+      digitScanWork (limit.val - scanned.length) remaining = stop.val - pos.val + 1 := by
   induction remaining generalizing pos scanned value with
   | nil =>
     obtain ⟨result, run, correct⟩ := digits_stop input start pos value limit.val scanned []
       cursor inside (by simp [drop]) limitBound mag magBound
     exact ⟨result, pos, by rw [sf.Reader.digits_loop]; simp [sf.digit, bind_ok, run],
-      Nat.le_refl _, inside, by omega, by
-      simpa [StructuredFields.takeWhile] using correct⟩
+      Nat.le_refl _, inside, by omega, by simpa [StructuredFields.takeWhile] using correct, by simp [digitScanWork]⟩
   | cons c rest ih =>
     cases digit : StructuredFields.digits (charOf c) with
     | false =>
       obtain ⟨result, run, correct⟩ := digits_stop input start pos value limit.val scanned
         ((c :: rest).map charOf) cursor inside (by rw [drop]) limitBound mag magBound
-      exact ⟨result, pos, by rw [sf.Reader.digits_loop]; simp [digit_classifier, digit, bind_ok, run],
-        Nat.le_refl _, inside, by omega, by simpa [StructuredFields.takeWhile, digit] using correct⟩
+      refine ⟨result, pos, by rw [sf.Reader.digits_loop]; simp [digit_classifier, digit, bind_ok, run],
+        Nat.le_refl _, inside, by omega, by simpa [StructuredFields.takeWhile, digit] using correct, ?_⟩
+      cases limit.val - scanned.length <;> simp [digitScanWork, digit]
     | true =>
       obtain ⟨count, sub, diff⟩ := returns (Usize.sub_spec (x := pos) (y := start) (by scalar_tac))
       have countVal : count.val = scanned.length := by
@@ -145,7 +152,7 @@ private theorem digits_loop_refines (input : Slice U8) (used start limit : Usize
         omega
       by_cases full : count = limit
       · have filled : scanned.length = limit.val := countVal.symm.trans (congrArg UScalar.val full)
-        refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, inside, by omega, ?_⟩
+        refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, inside, by omega, ?_, by simp [digitScanWork, filled]⟩
         · rw [sf.Reader.digits_loop]
           simp [digit_classifier, digit, bind_ok, sub, full]
         · rw [List.map_cons, StructuredFields.takeWhile]
@@ -174,9 +181,9 @@ private theorem digits_loop_refines (input : Slice U8) (used start limit : Usize
           clear acc
           have digitSmall : Int.ofNat (c.val - 48) ≤ 9 := by change ((c.val - 48 : Nat) : Int) ≤ 9; omega
           omega
-        obtain ⟨result, stop, run, progressed, bounded, scannedBounded, correct⟩ := ih nextPos (scanned ++ [charOf c]) nextValue
+        obtain ⟨result, stop, run, progressed, bounded, scannedBounded, correct, work⟩ := ih nextPos (scanned ++ [charOf c]) nextValue
           (by simp; omega) nextInside nextDrop (by simp; omega) acc accBound
-        refine ⟨result, stop, ?_, by omega, bounded, scannedBounded, ?_⟩
+        refine ⟨result, stop, ?_, by omega, bounded, scannedBounded, ?_, ?_⟩
         · rw [sf.Reader.digits_loop]
           simp only [List.head?_cons, Option.getD_some, digit_classifier, digit, bind_ok, ite_true,
             sub, full, ite_false]
@@ -186,10 +193,31 @@ private theorem digits_loop_refines (input : Slice U8) (used start limit : Usize
           | mk matched suffix =>
             simpa [List.map_cons, StructuredFields.takeWhile, digit, scanned, List.append_assoc]
               using correct
+        · have room : limit.val - scanned.length =
+              (limit.val - (scanned ++ [charOf c]).length) + 1 := by simp; omega
+          rw [room, digitScanWork, ite_eq_left digit, work]
+          omega
 
 /-- The translated decimal-digit scanner checks the exact RFC digit prefix and
     preserves the unconsumed octets. The accumulator and consumed length are
     bounded by the configured digit limit, which is at most 15. -/
+theorem digits_refines_with_work (reader : sf.Reader) (input : Slice U8) (limit : Usize)
+    (inside : reader.at.val ≤ input.val.length) (limitSmall : limit.val ≤ 15) :
+    let read := StructuredFields.takeWhile StructuredFields.digits ((input.val.drop reader.at.val).map charOf)
+    ∃ result next, sf.Reader.digits reader input limit = .ok (result, next) ∧
+      next.used = reader.used ∧ reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      next.at.val ≤ reader.at.val + limit.val ∧
+      DigitResult input reader.at next.at limit.val read.1 read.2 result ∧
+      digitScanWork limit.val (input.val.drop reader.at.val) = next.at.val - reader.at.val + 1 ∧
+      digitScanWork limit.val (input.val.drop reader.at.val) ≤ limit.val + 1 := by
+  obtain ⟨result, stop, run, forward, bounded, scannedBounded, correct, work⟩ := digits_loop_refines input reader.used reader.at limit limitSmall
+    (input.val.drop reader.at.val) reader.at [] 0#i64 (by simp) inside rfl (by simp)
+    (by simp [StructuredFields.numberValue]) (by decide)
+  simp only [List.length_nil, Nat.sub_zero] at work
+  exact ⟨result, { reader with «at» := stop },
+    by simp only [sf.Reader.digits, sf.Reader.peek, byte_from_drop, run, bind_ok]; rfl, rfl,
+    forward, bounded, scannedBounded, by simpa using correct, work, by omega⟩
+
 theorem digits_refines (reader : sf.Reader) (input : Slice U8) (limit : Usize)
     (inside : reader.at.val ≤ input.val.length) (limitSmall : limit.val ≤ 15) :
     let read := StructuredFields.takeWhile StructuredFields.digits ((input.val.drop reader.at.val).map charOf)
@@ -197,12 +225,9 @@ theorem digits_refines (reader : sf.Reader) (input : Slice U8) (limit : Usize)
       next.used = reader.used ∧ reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
       next.at.val ≤ reader.at.val + limit.val ∧
       DigitResult input reader.at next.at limit.val read.1 read.2 result := by
-  obtain ⟨result, stop, run, forward, bounded, scannedBounded, correct⟩ := digits_loop_refines input reader.used reader.at limit limitSmall
-    (input.val.drop reader.at.val) reader.at [] 0#i64 (by simp) inside rfl (by simp)
-    (by simp [StructuredFields.numberValue]) (by decide)
-  exact ⟨result, { reader with «at» := stop },
-    by simp only [sf.Reader.digits, sf.Reader.peek, byte_from_drop, run, bind_ok]; rfl, rfl,
-    forward, bounded, scannedBounded, by simpa using correct⟩
+  obtain ⟨result, next, run, used, forward, bound, limited, correct, _, _⟩ :=
+    digits_refines_with_work reader input limit inside limitSmall
+  exact ⟨result, next, run, used, forward, bound, limited, correct⟩
 
 private theorem branch_success {α : Type} (x : α) :
     core.result.Result.Insts.CoreOpsTry.branch (E := sf.Error) (.Ok x) =
