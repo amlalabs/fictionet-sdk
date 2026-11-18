@@ -476,6 +476,11 @@ theorem translated_non_ascii_spelling {input expected : Slice U8} {checks}
 
 def IsAscii (bytes : List U8) : Prop := ∀ octet ∈ bytes, octet ≤ 127#u8
 
+theorem IsAscii.of_all {bytes : List U8}
+    (all : bytes.all (fun octet => decide (octet ≤ 127#u8)) = true) : IsAscii bytes := by
+  intro octet member
+  simpa only [decide_eq_true_eq] using List.all_eq_true.mp all octet member
+
 /-- What the ASCII comparator needs from a UTF-8 string decoder. A string
 containing a non-ASCII scalar has a non-ASCII octet in its decoded UTF-8. -/
 inductive DecodedSpelling (bytes : List U8) : List U8 → Prop where

@@ -1,7 +1,8 @@
 # Ed25519 JOSE
 
 This crate implements the Ed25519 compact JWS profile with a caller-selected
-protected JWT type. Header and payload bytes are decoded into caller-provided
+protected JWT type. Supply the exact nonempty ASCII registration spelling of
+the expected `typ`. Header and payload bytes are decoded into caller-provided
 buffers. The JSON node capacity is a const generic and `JsonLimits` bounds
 bytes, nesting, members per object, and string bytes. An application supplies a
 trusted public key and an Ed25519 verifier. After verifying a JWT the codec
@@ -40,3 +41,10 @@ the supported algorithm and explicit token type from AAuth, and refusal of
 critical extensions the codec cannot process. Its header and key refinements
 connect those choices to the RFC grammar. A successful claim parse preserves
 a NumericDate's spelling for the application's exact comparison.
+
+The translated JOSE object reader preserves the shared JSON source and
+occupied nodes. The protected-header and registered-claim proofs consume the
+index's decoded name and value witnesses. Their remaining parser obligation
+is to derive those witnesses, including sibling links and name distinctness,
+from an arbitrary successful shared document decode. The shared string scans
+already agree with JOSE's ASCII comparisons, including escaped Unicode.
