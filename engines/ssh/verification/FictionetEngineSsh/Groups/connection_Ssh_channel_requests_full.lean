@@ -7,6 +7,7 @@ public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.names_SSH_CONNECTION
 public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.ring_Ring_impl_len
 public import FictionetEngineSsh.Groups.ring_Ring_front
@@ -50,8 +51,9 @@ def connection.Ssh.channel_requests_full
     | some ch =>
       let b ← connection.is_notice r
       let i ← ring.Ring.impl.len ch.requests_in
-      ok ((((¬ ch.closing) && (¬ b)) && (0#usize <
-        self.settings.request_limit)) && (self.settings.request_limit <= i))
+      ok ((((((¬ ch.received_close) && ch.confirmed) && (¬ ch.closing)) &&
+        (¬ b)) && (0#usize < self.settings.request_limit)) &&
+        (self.settings.request_limit <= i))
 
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::request_full]:
     Source: 'engines/ssh/src/connection.rs' -/
@@ -66,43 +68,52 @@ def connection.Ssh.request_full
   match o with
   | none => ok false
   | some p =>
-    match p.message with
-    | types.Msg.Disconnect _ _ _ => ok false
-    | types.Msg.Ignore _ => ok false
-    | types.Msg.Unimplemented _ => ok false
-    | types.Msg.Debug _ _ _ => ok false
-    | types.Msg.ServiceRequest _ => ok false
-    | types.Msg.ServiceAccept _ => ok false
-    | types.Msg.Kexinit _ => ok false
-    | types.Msg.Newkeys => ok false
-    | types.Msg.KexdhInit _ => ok false
-    | types.Msg.KexdhReply _ _ _ => ok false
-    | types.Msg.UserauthRequest _ => ok false
-    | types.Msg.UserauthFailure _ _ => ok false
-    | types.Msg.UserauthFailureMethods _ _ => ok false
-    | types.Msg.UserauthSuccess => ok false
-    | types.Msg.UserauthBanner _ _ => ok false
-    | types.Msg.UserauthPkOk _ _ => ok false
-    | types.Msg.UserauthPasswdChangereq _ _ => ok false
-    | types.Msg.GlobalRequest _ _ =>
-      let i ← ring.Ring.impl.len self.global_in
-      ok ((0#usize < self.settings.global_limit) && (self.settings.global_limit
-        <= i))
-    | types.Msg.RequestSuccess _ => ok false
-    | types.Msg.RequestFailure => ok false
-    | types.Msg.ChannelOpen _ _ _ _ => ok false
-    | types.Msg.ChannelOpenConfirmation _ _ _ _ _ => ok false
-    | types.Msg.ChannelOpenFailure _ _ _ _ => ok false
-    | types.Msg.ChannelWindowAdjust _ _ => ok false
-    | types.Msg.ChannelData _ _ => ok false
-    | types.Msg.ChannelExtendedData _ _ _ => ok false
-    | types.Msg.ChannelEof _ => ok false
-    | types.Msg.ChannelClose _ => ok false
-    | types.Msg.ChannelRequest recipient _ request =>
-      connection.Ssh.channel_requests_full worldBytesInst worldWorldInst
-        worldAccountsInst self recipient request
-    | types.Msg.ChannelSuccess _ => ok false
-    | types.Msg.ChannelFailure _ => ok false
-    | types.Msg.Unrecognized _ _ => ok false
+    if p.service_allowed
+    then
+      let b ←
+        engine.Ssh.connection_active worldBytesInst worldWorldInst
+          worldAccountsInst self
+      if b
+      then
+        match p.message with
+        | types.Msg.Disconnect _ _ _ => ok false
+        | types.Msg.Ignore _ => ok false
+        | types.Msg.Unimplemented _ => ok false
+        | types.Msg.Debug _ _ _ => ok false
+        | types.Msg.ServiceRequest _ => ok false
+        | types.Msg.ServiceAccept _ => ok false
+        | types.Msg.Kexinit _ => ok false
+        | types.Msg.Newkeys => ok false
+        | types.Msg.KexdhInit _ => ok false
+        | types.Msg.KexdhReply _ _ _ => ok false
+        | types.Msg.UserauthRequest _ => ok false
+        | types.Msg.UserauthFailure _ _ => ok false
+        | types.Msg.UserauthFailureMethods _ _ => ok false
+        | types.Msg.UserauthSuccess => ok false
+        | types.Msg.UserauthBanner _ _ => ok false
+        | types.Msg.UserauthPkOk _ _ => ok false
+        | types.Msg.UserauthPasswdChangereq _ _ => ok false
+        | types.Msg.GlobalRequest _ _ =>
+          let i ← ring.Ring.impl.len self.global_in
+          ok ((0#usize < self.settings.global_limit) &&
+            (self.settings.global_limit <= i))
+        | types.Msg.RequestSuccess _ => ok false
+        | types.Msg.RequestFailure => ok false
+        | types.Msg.ChannelOpen _ _ _ _ => ok false
+        | types.Msg.ChannelOpenConfirmation _ _ _ _ _ => ok false
+        | types.Msg.ChannelOpenFailure _ _ _ _ => ok false
+        | types.Msg.ChannelWindowAdjust _ _ => ok false
+        | types.Msg.ChannelData _ _ => ok false
+        | types.Msg.ChannelExtendedData _ _ _ => ok false
+        | types.Msg.ChannelEof _ => ok false
+        | types.Msg.ChannelClose _ => ok false
+        | types.Msg.ChannelRequest recipient _ request =>
+          connection.Ssh.channel_requests_full worldBytesInst worldWorldInst
+            worldAccountsInst self recipient request
+        | types.Msg.ChannelSuccess _ => ok false
+        | types.Msg.ChannelFailure _ => ok false
+        | types.Msg.Unrecognized _ _ => ok false
+      else ok false
+    else ok false
 
 end fictionet_engine_ssh

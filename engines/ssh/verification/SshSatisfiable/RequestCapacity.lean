@@ -41,19 +41,7 @@ theorem queue_bound (c : Config) (s : State) (ch : Channel) (reply : Bool) (r : 
         simp only [List.length_append, List.length_cons, List.length_nil]
         omega
       · exact bounded id
-    · split
-      · exact bounded id
-      · rename_i oldest tail head
-        simp only
-        split
-        · rename_i same
-          subst id
-          have old := bounded ch.localId
-          rw [head] at old
-          simp only [List.length_cons] at old
-          simp only [List.length_append, List.length_cons, List.length_nil]
-          omega
-        · exact bounded id
+    · exact bounded id
 
 theorem former_request_flood_rejected (c : Config) (s : State) (ch : Channel)
     (bounded : Bounded c s) (full : (s.requestsIn ch.localId).length = c.requestLimit) :
@@ -64,18 +52,93 @@ theorem former_request_flood_rejected (c : Config) (s : State) (ch : Channel)
   simp [legacyRequest] at bound
   omega
 
-theorem full_refuses_oldest (c : Config) (s : State) (ch : Channel) (reply : Bool) (r : ChanReq)
-    (oldest : PendingRequest) (tail : List PendingRequest)
-    (head : s.requestsIn ch.localId = oldest :: tail)
-    (full : c.requestLimit ≤ (s.requestsIn ch.localId).length)
-    (positive : c.requestLimit ≠ 0) :
-    (queueChannelRequest c s ch reply r).requestsIn ch.localId = tail ++ [⟨reply, r⟩] ∧
-    (queueChannelRequest c s ch reply r).ready = s.ready ++ requestReply ch.peer oldest.wantReply false ∧
-    (queueChannelRequest c s ch reply r).channels = s.channels := by
-  have noRoom : ¬tail.length + 1 < c.requestLimit := by
-    simp only [head, List.length_cons] at full
-    omega
-  simp [queueChannelRequest, positive, noRoom, head]
+/-! ## `process` never meets a full request queue
+
+RFC 4254 sections 4 and 5.4. When the oldest packet is a request `process`
+would queue for the application, `EngineStep.process` requires
+`requestFull c s = false`. The two theorems below show that `process` then
+takes the zero-limit branch or the branch with room: no request the
+application was shown is ever replaced. The hypotheses are exactly the
+conditions under which `process` reaches `queueGlobal` or
+`queueChannelRequest`. -/
+
+/-- A GLOBAL_REQUEST that `process` queues finds the zero limit or room. -/
+theorem process_never_evicts_global (c : Config) (s : State) (p : Inbound) (tail : List Inbound)
+    (reply : Bool) (r : GlobalReq)
+    (head : s.inbox = p :: tail) (message : p.packet.message = .globalRequest reply r)
+    (admitted : p.serviceAllowed = true) (active : connectionActive s = true)
+    (notFull : requestFull c s = false) :
+    (c.globalLimit = 0 ∨ s.globalIn.length < c.globalLimit) ∧
+    process c s =
+      if c.globalLimit = 0 then
+        { s with inbox := tail, ready := s.ready ++ (if reply then [.requestFailure] else []) }
+      else
+        { s with
+          inbox := tail
+          globalIn := s.globalIn ++ [⟨reply, r⟩]
+          notices := s.notices ++ [.global r] } := by
+  have room : c.globalLimit = 0 ∨ s.globalIn.length < c.globalLimit := by
+    simp only [requestFull, head, message, admitted, active, Bool.true_and,
+      decide_eq_false_iff_not, not_and, Nat.not_le] at notFull
+    by_cases zero : c.globalLimit = 0
+    · exact Or.inl zero
+    · exact Or.inr (notFull (Nat.pos_of_ne_zero zero))
+  have active0 : activeService s = some («name» "ssh-connection") := by
+    simpa [connectionActive] using active
+  have active' : activeService { s with inbox := tail } = some («name» "ssh-connection") := active0
+  refine ⟨room, ?_⟩
+  unfold process
+  simp only [head, message, Message.number, Ssh.msgNum, Ssh.encodeMsg, active', admitted, connectionActive,
+    connectionMessage, queueGlobal]
+  rcases room with zero | less
+  · simp [zero]
+  · have nz : c.globalLimit ≠ 0 := by omega
+    simp [nz, less]
+
+/-- A CHANNEL_REQUEST that `process` queues (one that is not a notice, for a
+confirmed channel that has neither received nor sent CLOSE) finds the zero
+limit or room. -/
+theorem process_never_evicts_channel (c : Config) (s : State) (p : Inbound) (tail : List Inbound)
+    (id : UInt32) (reply : Bool) (r : ChanReq) (ch : Channel)
+    (head : s.inbox = p :: tail) (message : p.packet.message = .channelRequest id reply r)
+    (admitted : p.serviceAllowed = true) (active : connectionActive s = true)
+    (known : channel s id = some ch) (open_ : ch.receivedClose = false)
+    (confirmed : ch.confirmed = true) (notClosing : ch.closing = false)
+    (decided : isNotice r = false)
+    (notFull : requestFull c s = false) :
+    (c.requestLimit = 0 ∨ (s.requestsIn ch.localId).length < c.requestLimit) ∧
+    process c s =
+      if c.requestLimit = 0 then
+        { s with inbox := tail, ready := s.ready ++ requestReply ch.peer reply false }
+      else
+        { s with
+          inbox := tail
+          requestsIn := fun other => if other = ch.localId then
+            s.requestsIn other ++ [⟨reply, r⟩] else s.requestsIn other
+          notices := s.notices ++ [.request ch.localId r] } := by
+  have hid : ch.localId = id := by
+    simpa using List.find?_some known
+  have room : c.requestLimit = 0 ∨ (s.requestsIn ch.localId).length < c.requestLimit := by
+    simp only [requestFull, head, message, admitted, active, known, open_, confirmed, notClosing,
+      decided, Bool.true_and, Bool.not_false, decide_eq_false_iff_not, not_and, Nat.not_le]
+      at notFull
+    rw [hid]
+    by_cases zero : c.requestLimit = 0
+    · exact Or.inl zero
+    · exact Or.inr (notFull (Nat.pos_of_ne_zero zero))
+  have active0 : activeService s = some («name» "ssh-connection") := by
+    simpa [connectionActive] using active
+  have active' : activeService { s with inbox := tail } = some («name» "ssh-connection") := active0
+  refine ⟨room, ?_⟩
+  have known' : channel { s with inbox := tail } id = some ch := known
+  unfold process
+  simp only [head, message, Message.number, Ssh.msgNum, Ssh.encodeMsg, active', admitted, connectionActive,
+    connectionMessage, Message.recipient, Ssh.chanRecipient, known', receiveChannel, open_,
+    confirmed, notClosing, decided, queueChannelRequest]
+  rcases room with zero | less
+  · simp [zero]
+  · have nz : c.requestLimit ≠ 0 := by omega
+    simp [nz, less]
 
 @[simp] private theorem disconnect_requests (s : State) (r : UInt32) :
     (disconnect s r).requestsIn = s.requestsIn := by
@@ -233,7 +296,8 @@ theorem reachable_bound (c : Config) (s : State) (reachable : Capacity.Steps c (
 
 #print axioms legacy_request_unbounded
 #print axioms former_request_flood_rejected
-#print axioms full_refuses_oldest
+#print axioms process_never_evicts_global
+#print axioms process_never_evicts_channel
 #print axioms queue_bound
 #print axioms step_bound
 #print axioms transition_bound

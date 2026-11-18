@@ -123,13 +123,20 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// RFC 4254 sections 4, 5.4 (`SshSpec.requestFull`): the oldest packet
-    /// is a request the application would decide while its queue is full.
-    /// Processing waits for the application's answer, so no request it was
-    /// shown is replaced before it answers.
+    /// is a request `process` would queue for the application while its
+    /// queue is full. Processing waits for the application's answer, so no
+    /// request it was shown is replaced before it answers. A request that
+    /// is a protocol error never waits: `process` disconnects.
     pub(crate) fn request_full(&self) -> bool {
         let Some(p) = self.inbox.front() else {
             return false;
         };
+        if !p.service_allowed {
+            return false;
+        }
+        if !self.connection_active() {
+            return false;
+        }
         match &p.message {
             Msg::GlobalRequest { .. } => {
                 let limit = self.settings.global_limit;
@@ -142,8 +149,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
     }
 
-    /// Whether channel `id` is open, not closing, and holds `request_limit`
-    /// undecided requests, with `r` a request that waits for a decision.
+    /// Whether channel `id` is confirmed, has neither received nor sent
+    /// CLOSE, and holds `request_limit` undecided requests, with `r` a
+    /// request that waits for a decision.
     fn channel_requests_full(&self, id: u32, r: &ChanReq<B>) -> bool {
         let Some(key) = self.find_channel(id) else {
             return false;
@@ -152,7 +160,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return false;
         };
         let limit = self.settings.request_limit;
-        !ch.closing & !is_notice(r) & (0 < limit) & (limit <= ch.requests_in.len())
+        !ch.received_close
+            & ch.confirmed
+            & !ch.closing
+            & !is_notice(r)
+            & (0 < limit)
+            & (limit <= ch.requests_in.len())
     }
 
     /// `EngineStep.excessError`: the oldest packet is data, admitted for the
@@ -852,7 +865,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// RFC 4254 sections 4, 5.4 (`SshSpec.queueChannelRequest`): keep an
-    /// undecided request; at the limit refuse the oldest first.
+    /// undecided request. `process` waits while the queue is full
+    /// (`request_full`), so a processed request always finds room.
     #[inline(never)]
     fn queue_channel_request(&mut self, pos: usize, reply: bool, request: Box<ChanReq<B>>) {
         let limit = self.settings.request_limit;
@@ -868,11 +882,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return;
         }
         if ch.requests_in.len() >= limit {
-            if let Some(oldest) = ch.requests_in.pop() {
-                if oldest.want_reply {
-                    let _ = self.ready.push(request_reply(peer, false));
-                }
-            }
+            return;
         }
         let shown = request.clone();
         let _ = ch.requests_in.push(PendingRequest {
@@ -970,11 +980,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return;
         }
         if self.global_in.len() >= limit {
-            if let Some(oldest) = self.global_in.pop() {
-                if oldest.want_reply {
-                    let _ = self.ready.push(Msg::RequestFailure);
-                }
-            }
+            return;
         }
         let shown = request.clone();
         let _ = self.global_in.push(PendingGlobal {

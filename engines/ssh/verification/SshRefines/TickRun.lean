@@ -33,7 +33,7 @@ theorem tick_example :
       SshSpec.Transition config (view model config s₀) (.tick 1000)
         (SshRefines.observation model config o) (view model config s₁) := by
   obtain ⟨s₀, hnew, r₀, _⟩ := new_builds bytesInst worldInst accountsInst model config config_valid
-    settings () () laws agrees limits rfl
+    settings () () laws agrees rfl
   have init := r₀.view
   have live : s₀.closed = false := by
     have := congrArg SshSpec.State.closed init; simpa [view, SshSpec.initial] using this

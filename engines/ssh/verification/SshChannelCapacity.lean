@@ -1209,7 +1209,7 @@ theorem full_releases {c : Config} {s : State} (valid : c.Valid)
             { readData s ch bytes.length with
               notices := (readData s ch bytes.length).notices.tail })) := by
   have inv := reachable_inv reachable
-  have positive : 0 < c.bufferLimit := valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have positive : 0 < c.bufferLimit := valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨id, ch, known, fullLen, release⟩ := bufferFull_cases full
   have seg := seg_of_channel inv known
   have hid : ch.localId = id := by simpa using List.find?_some known

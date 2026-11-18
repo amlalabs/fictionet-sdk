@@ -170,8 +170,11 @@ noncomputable def config : Config where
   portAvailable _ _ _ := true
   receiveWindow := 65536
   receiveMaxPacket := 32755
-  -- One channel and one held segment, so the session reaches both limits
-  -- (`Limits`).
+  -- One channel, one held segment, one undecided channel request and one
+  -- undecided global request, so the session reaches every one of these
+  -- limits (`Limits`, `RequestLimits`).
+  globalLimit := 1
+  requestLimit := 1
   channelLimit := 1
   bufferLimit := 1
 
@@ -288,6 +291,6 @@ theorem config_valid : config.Valid := by
   · intro u s plan hplan
     simp only [config, List.mem_cons, List.not_mem_nil, or_false] at hplan
     rcases hplan with rfl | rfl <;> decide
-  · decide
+  · unfold Config.TableBounds; decide
 
 end SshSpec.Satisfiable

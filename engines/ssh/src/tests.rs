@@ -1224,6 +1224,39 @@ fn a_full_global_queue_waits_for_the_applications_answer() {
     assert!(e.inbox.is_empty());
 }
 
+/// RFC 4253 section 7.1: a GLOBAL_REQUEST after the peer's KEXINIT is a
+/// protocol error. It never waits on a full global queue: `process` takes
+/// the disconnect without the application's answer.
+#[test]
+fn a_request_during_an_exchange_disconnects_even_with_a_full_queue() {
+    let mut e = engine();
+    session(&mut e);
+    let limit = settings().global_limit;
+    let global = |e: &mut Engine| {
+        receive(
+            e,
+            Msg::GlobalRequest {
+                want_reply: true,
+                request: Box::new(GlobalReq::Other {
+                    label: b(b"x@example"),
+                    data: b(b""),
+                }),
+            },
+        );
+    };
+    for _ in 0..limit {
+        global(&mut e);
+        step(&mut e, Input::Process);
+    }
+    assert_eq!(e.global_in.len(), limit);
+    receive(&mut e, Msg::Kexinit(Box::new(offer())));
+    global(&mut e);
+    assert!(!e.request_full());
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.closed);
+    assert_eq!(e.global_in.len(), limit);
+}
+
 /// RFC 4254 section 5.2: data past the window is a peer error even while a
 /// full buffer makes `process` wait (`EngineStep.excessError`).
 #[test]
