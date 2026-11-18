@@ -50,18 +50,27 @@ def dhcp.decode
   Result (core.result.Result dhcp.Message dhcp.Reject)
   := do
   let r ← dhcp.fixed bytes
-  match r with
-  | core.result.Result.Ok found =>
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
     let r1 ← dhcp.areas bytes
-    match r1 with
-    | core.result.Result.Ok found1 =>
-      let (overload, joined) := found1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let (overload, joined) := val1
       let r2 ← dhcp.kind joined
-      match r2 with
-      | core.result.Result.Ok kind =>
-        ok (core.result.Result.Ok { header := found, overload, kind })
-      | core.result.Result.Err reason => ok (core.result.Result.Err reason)
-    | core.result.Result.Err reason => ok (core.result.Result.Err reason)
-  | core.result.Result.Err reason => ok (core.result.Result.Err reason)
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        ok (core.result.Result.Ok { header := val, overload, kind := val2 })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          dhcp.Message (core.convert.FromSame dhcp.Reject) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        dhcp.Message (core.convert.FromSame dhcp.Reject) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      dhcp.Message (core.convert.FromSame dhcp.Reject) residual
 
 end fictionet_proto_dhcp
