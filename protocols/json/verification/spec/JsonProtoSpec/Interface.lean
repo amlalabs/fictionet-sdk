@@ -1,6 +1,7 @@
 module
 
-public import JsonProtoSpec.Lexical
+public import JsonProtoSpec.Rfc
+public import JsonProtoSpec.InterfaceLexical
 
 public section
 
@@ -32,12 +33,24 @@ theorem ordered_names_unique {left right : List (List Char)}
         (fun h opposite => Nat.lt_asymm h opposite) forward reverse).elim)
     leftOrdered rightOrdered
 
+/-- With a strictly ordered prefix, comparing the last existing name suffices
+to preserve the whole object's order when appending another name. -/
+theorem append_ordered_name (ordered : (earlierNames ++ [last]).Pairwise NameBefore)
+    (nextName : NameBefore last name) : (earlierNames ++ [last, name]).Pairwise NameBefore := by
+  obtain ⟨prefixOrdered, _, precedesLast⟩ := List.pairwise_append.mp ordered
+  apply List.pairwise_append.mpr
+  refine ⟨prefixOrdered, by simpa using nextName, ?_⟩
+  intro earlier inPrefix later inTail
+  have toLast := precedesLast earlier inPrefix last (by simp)
+  simp at inTail
+  rcases inTail with rfl | rfl
+  · exact toLast
+  · exact List.lex_trans Nat.lt_trans toLast nextName
+
 def stringBytes (value : List Char) : Nat :=
   (String.ofList value).utf8ByteSize
 
-def interoperableScalar (scalar : Char) : Prop :=
-  let code := scalar.toNat
-  ¬(0xfdd0 ≤ code ∧ code ≤ 0xfdef) ∧ code % 0x10000 < 0xfffe
+abbrev interoperableScalar := Rfc.InteroperableScalar
 
 def FitsString (limits : Limits) (value : List Char) : Prop :=
   stringBytes value ≤ limits.stringBytesMax ∧ ∀ scalar ∈ value, interoperableScalar scalar

@@ -1,5 +1,12 @@
 # Bounded canonical JSON and unpadded base64url
 
+`JsonProtoSpec.Rfc.JsonText` gives the RFC 8259 grammar for UTF-8 interchange.
+It admits any top-level JSON value, arbitrary JSON number lexemes, and the
+code unit escapes and duplicate names the grammar permits. `IJsonText` adds
+the mandatory RFC 7493 rules, including equality after unescaping for object
+member names. `Interface` and `InterfaceLexical` state the codec's bounded
+domain and canonical spelling.
+
 ## JSON profile
 
 The general decoder accepts a complete RFC 8259 JSON value within the profile. A
@@ -36,6 +43,11 @@ The canonical decoder additionally requires this wire spelling.
 These canonical rules borrow the JCS string spelling and whitespace choices.
 They use scalar-value order and exact decimal normalization, so the format is
 distinct from JCS's UTF-16 order and ECMAScript number serialization.
+Every consumer that interprets a canonical number must apply the profile's
+exact decimal semantics for the uniqueness theorem to apply. For example,
+`9.007199254740993e15` denotes the integer `9007199254740993` in this profile.
+An IEEE binary64 consumer rounds it to `9007199254740992`. RFC 7493 §2.2
+specifically cautions about integers outside the safe exact range.
 
 ## Limits and results
 
@@ -52,18 +64,21 @@ decoded name order. Array traversal follows source order. Canonical encoding
 writes to the caller's buffer and is subject to the same byte limit. If the
 canonical result exceeds the byte limit or the caller's buffer, encoding
 returns an error and may have written a prefix of the output.
+RFC 8259 §9 permits size, nesting, number and string limits. The value and
+member limits further bound the size of the indexed container structure.
 
 ## Requirement mapping
 
 | Requirement | Profile rule or proof | Source |
 | --- | --- | --- |
-| Literal names are lowercase and numbers use JSON syntax. Invalid number spellings, including NaN and infinity, are forbidden. | `Reads`, `generalTokens`, `generalNumber` | [RFC 8259 §3](https://www.rfc-editor.org/rfc/rfc8259.html#section-3), [§6](https://www.rfc-editor.org/rfc/rfc8259.html#section-6) |
-| Quotes, backslash and code points U+0000 through U+001F must be escaped in strings. | String lexing and canonical escape rules in `Lexical.lean`. | [RFC 8259 §7](https://www.rfc-editor.org/rfc/rfc8259.html#section-7) |
-| Interoperable JSON uses UTF-8. Senders must omit a BOM. | `Accepts` decodes UTF-8 before lexing. The lexical grammar admits no leading BOM. | [RFC 8259 §8.1](https://www.rfc-editor.org/rfc/rfc8259.html#section-8.1) |
-| Parsers must accept the grammar subject to the permitted implementation limits. Generators must conform to the grammar. | `General` specifies the narrower I-JSON profile using `Document` and `Within`. `Canonicalizes` requires the encoded result to be a complete canonical document with equivalent meaning. | [RFC 8259 §9](https://www.rfc-editor.org/rfc/rfc8259.html#section-9), [§10](https://www.rfc-editor.org/rfc/rfc8259.html#section-10) |
-| I-JSON requires UTF-8 and forbids surrogates and noncharacters in object names and strings inside arrays and objects. | `Accepts`, surrogate pairing in `Lexical.lean` and `FitsString`. The profile applies the same rule to scalar root strings. | [RFC 7493 §2.1](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.1) |
-| I-JSON forbids duplicate decoded object names. Object member order has no effect on meaning. | `Fits.object`, `canonical_object_names_distinct` and `Equivalent`. | [RFC 7493 §2.3](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.3) |
-| I-JSON advises against numbers exceeding binary64 magnitude or precision. | `Decimal.interoperable` bounds magnitude exactly. The profile retains exact decimal precision. | [RFC 7493 §2.2](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.2) |
+| Literal names are lowercase and numbers use JSON syntax. Invalid number spellings, including NaN and infinity, are forbidden. | `ReadsOf`, `rfcTokens`, `rfcNumber` | [RFC 8259 §3](https://www.rfc-editor.org/rfc/rfc8259.html#section-3), [§6](https://www.rfc-editor.org/rfc/rfc8259.html#section-6) |
+| Quotes, backslash and code points U+0000 through U+001F must be escaped in strings. | `rfcQuoted` in `Lexical.lean`. | [RFC 8259 §7](https://www.rfc-editor.org/rfc/rfc8259.html#section-7) |
+| Open-system interchange uses UTF-8. Senders must omit a BOM. Receivers may disregard an initial BOM. | `Rfc.JsonText` gives the UTF-8 grammar and generator rule. `Rfc.AfterIgnoringBom` gives the optional receiver case. This codec refuses a BOM. | [RFC 8259 §8.1](https://www.rfc-editor.org/rfc/rfc8259.html#section-8.1) |
+| Parsers must accept the grammar subject to the permitted implementation limits. Generators must conform to the grammar. | `Rfc.JsonText` gives the unbounded grammar. `General` defines the bounded profile using `Document` and `Within`. `Canonicalizes` requires a complete canonical document with equivalent meaning. | [RFC 8259 §9](https://www.rfc-editor.org/rfc/rfc8259.html#section-9), [§10](https://www.rfc-editor.org/rfc/rfc8259.html#section-10) |
+| I-JSON requires UTF-8 and forbids surrogates and noncharacters in object names and strings inside arrays and objects. | `Rfc.IJsonText`, `Rfc.decodeAtoms` and `Rfc.InteroperableText`. The interface's `FitsString` applies the same rule to scalar root strings. | [RFC 7493 §2.1](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.1) |
+| I-JSON forbids duplicate decoded object names. Object member order has no effect on meaning. | `Rfc.IJsonValue.object`, `Rfc.ijson_names_distinct` and `Equivalent`. | [RFC 7493 §2.3](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.3) |
+| I-JSON senders should avoid numbers exceeding binary64 magnitude or precision. | The interface's `Decimal.interoperable` bounds magnitude exactly and retains exact decimal precision. | [RFC 7493 §2.2](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.2) |
+| Designers should prefer top-level objects and arrays for legacy peers. | `Rfc.RecommendedRoot`. The interface accepts all root kinds. | [RFC 7493 §4.1](https://www.rfc-editor.org/rfc/rfc7493.html#section-4.1) |
 | Canonical strings preserve their Unicode content and use preferred escapes. Canonical output omits insignificant whitespace and preserves array order. | `canonicalTokens`, `Fits.object` and `equivalent_ordered_arrays`. | [RFC 8785 §3.1](https://www.rfc-editor.org/rfc/rfc8785.html#section-3.1), [§3.2](https://www.rfc-editor.org/rfc/rfc8785.html#section-3.2) |
 | JWS base64url uses the URL-safe alphabet without padding, line breaks or whitespace. | `Base64.symbol` defines `A–Z a–z 0–9 - _`. `Base64.unpack` rejects lengths congruent to one modulo four. | [RFC 7515 §2](https://www.rfc-editor.org/rfc/rfc7515.html#section-2), [Appendix C](https://www.rfc-editor.org/rfc/rfc7515.html#appendix-C), [RFC 4648 §5](https://www.rfc-editor.org/rfc/rfc4648.html#section-5) |
 | Decoders must refuse bytes outside the alphabet unless the referring specification allows them. | `Base64.digit` and `Base64.sextet_refines`. | [RFC 4648 §3.3](https://www.rfc-editor.org/rfc/rfc4648.html#section-3.3) |
@@ -82,6 +97,18 @@ semantically equivalent canonical objects have identical decoded name order.
 `Examples.lean` checks a bounded nested document and cases for number
 normalization, exponent bounds, control escapes, surrogates, noncharacters,
 ordering and duplicate names.
+
+`RfcExamples.lean` exhibits an RFC 8259 text containing a wide exponent and
+an unpaired escape. It also shows that the mandatory RFC 7493 rules reject
+the unpaired escape inside a container and reject duplicate names with
+different escape spellings.
+
+`Runtime.literal_spec` characterizes the translated literal reader's success
+and error results. `translated_quoted_names` connects translated comparison to
+scalar equality and order for names with scalar decoder derivations.
+`Runtime.canonical_predecessor_iff` connects that order to the translated
+insertion check. `append_ordered_name` lifts the last-name comparison to the
+ordered prefix of the object.
 
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members
