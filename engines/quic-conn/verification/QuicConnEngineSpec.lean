@@ -30,7 +30,7 @@ assumed, not proved.
 | 9000 7.3 | Authenticate matching Initial, original and Retry connection IDs; reject missing or inconsistent values | `IdsMatch`, `ParameterValues`, `Step.badParameters` |
 | 9000 7.4 | Never send a parameter more than once in one transport parameters extension; duplicates received SHOULD be TRANSPORT_PARAMETER_ERROR | `ParameterValues` (`identifiers.Nodup`), a premise of `Step.configure`; `Step.badParameters` |
 | 9000 7.4.2 | Ignore unsupported transport parameters | `Parameters.identifiers`, `ParameterValues` (no condition on unknown identifiers) |
-| 9000 7.5 | Buffer at least four kilobytes of out-of-order CRYPTO; handshake overflow closes unless expanded | `initial`, `BeyondWindow`, `FrameFail.crypto` |
+| 9000 7.5 | Buffer at least four kilobytes of out-of-order CRYPTO; handshake overflow closes unless expanded | `initial`, `BeyondWindow`, `CryptoFull` (the configured buffer, at least 4096 bytes by `LocalValid`), `FrameFail.crypto` |
 | 9000 7.5 | Acknowledge packets even when CRYPTO is discarded after completion | `FrameStep.cryptoDiscard`, `Step.receive`, `AckDuty` |
 | 9000 8, 8.1 | Three-times anti-amplification bound; count all uniquely attributed datagram bytes before processing | `Step.datagram`, `SendPermit`, `Step.flush` |
 | 9000 8.1 | Client PTO sends Handshake if keys exist, otherwise a padded Initial | `RecoveryContract.antiDeadlock`, `ProbeDuty`, `Step.probe`, `Step.flush` |
@@ -65,7 +65,8 @@ assumed, not proved.
 | 9000 13.1 | Acknowledge only authenticated, completely processed packets, including synchronous stream validation | `recordReceive`, `TruthfulAck`, `Step.streamProcessed`, `BoundaryContract.streams` |
 | 9000 13.2.1 | ACK Initial and Handshake promptly; application packets within advertised delay | `ImmediateAck`, `ackDue`, `AckDuty` |
 | 9000 13.2.1 | No ACK-only response to non-eliciting traffic or more than one per eliciting packet; no unconditional eliciting ACK loop | `SendPermit`, `recordSend` |
-| 9000 13.2.3 | Retain ACK ranges until covered numbers cannot be accepted; always retain largest processed number | `Step.forget`, `recordReceive`, `Expected` |
+| 9000 13.2.3 | Retain ACK ranges until covered numbers cannot be accepted; always retain largest processed number | `Step.forget` (never past a number owed an ACK), `recordReceive` (`WindowFloor`), `WindowBlocked`, `Expected` |
+| 9000 12.3, 13.1, 13.2.4, 21.9; 9368 2.3; 9001 4.3 | Bound peer-driven receive state; drop, unprocessed and unacknowledged, a packet that would exceed it | `ReceiveFull`, `MayDiscard`, `Step.receive`; the bound is `Bounded` and `reachable_bounded` (QuicConnBound.lean) |
 | 9000 13.2.5 | Exclude uncontrolled host delay from ACK Delay | `AckDelay`, `SendFrame` |
 | 9000 13.3 | Retransmit HANDSHAKE_DONE until ACK; retransmit outstanding CRYPTO, ID and token information | `DoneDuty`, `CryptoDuty`, `QueueDuty`, `lose`, `acknowledge` |
 | 9000 13.3 | Accept stale control frames; stream reset retransmission is immutable at stream boundary | `FrameStep`, `StreamFrame`, `BoundaryContract.streams` |
@@ -91,7 +92,7 @@ assumed, not proved.
 | 9001 4, 4.1.3 | CRYPTO retransmits at original encryption level with the same keys; reject extension of an old receive level and unconsumed old data on level change | `OldLevelFrame`, `FrameFail.oldLevel`, `Step.unreadRead`, `Step.unreadWrite` |
 | 9001 4.8 | Every TLS alert is fatal | `Step.alert` |
 | 9001 4.9 | New CRYPTO at highest available level; old level only ACK, PADDING and CRYPTO retransmission | `OldLevelFrame`, `Step.write`, `Step.send` |
-| 9001 4.9.1 | Client discards Initial keys on first Handshake send; server on Handshake success; no later Initial sends | `recordSend`, `recordReceive`, `discard` |
+| 9001 4.9.1 | Client discards Initial keys on first Handshake send; server on Handshake success; no later Initial sends; a later Retry cannot restore them | `recordSend`, `recordReceive`, `discard`, `Step.retry` (`initialKept`); proved: `TlsFit.run_discarded_keys` (QuicTlsFit.lean) |
 | 9001 4.9.2 | Discard Handshake keys on confirmation | `Step.completeServer`, `FrameStep.handshakeDone`, `FrameStep.ackConfirms` |
 | 9001 5.6, 5.7 | Never decrypt zero-RTT or decrypt one-RTT before completion | `Routable` |
 | 9001 4.6.2, 4.9.3, 9.2 | No 0-RTT is offered, accepted or processed, so no 0-RTT keys are held and its replay and stream-reset duties never arise | `Space` (no 0-RTT space), `Routable`, `Step.send` |
@@ -505,6 +506,30 @@ structure Local where
   maxIssuedIds : Nat := 2^62
   maxUdpPayload : Nat := 65527
   idEntropy : Nat := 0
+  /-- RFC 9000 section 7.5: the CRYPTO bytes held per encryption level and
+  not yet delivered to TLS. At least the 4096 bytes the RFC requires
+  (`LocalValid`); exceeding it is CRYPTO_BUFFER_EXCEEDED or, after the
+  handshake, discarding CRYPTO frames. -/
+  cryptoBuffer : Nat := 65536
+  /-- RFC 9000 sections 12.3 and 13.2.3: how many packet numbers below the
+  next expected one each number space tracks for duplicate detection and
+  acknowledgment. The receive floor follows the largest received number. -/
+  receiveWindow : Nat := 65536
+  /-- RFC 9368 section 2.3; RFC 9001 section 4.3: Initial packets a server
+  retains for conversion before it knows the version. Further ones are dropped
+  (RFC 9000 section 21.9). -/
+  firstFlightLimit : Nat := 64
+  /-- RFC 9000 sections 13.1 and 21.9: received packets whose stream frames the
+  stream engine has not yet accepted or rejected. A packet that would exceed it
+  is dropped before processing and is not acknowledged. -/
+  pendingLimit : Nat := 64
+  /-- RFC 9000 sections 8.2.2 and 21.9: queued PATH_RESPONSE data. A packet
+  whose PATH_CHALLENGE frames would exceed it is dropped before processing. -/
+  responseLimit : Nat := 64
+  /-- RFC 9000 sections 8, 9 and 21.9: peer addresses the connection holds state
+  for (`Known`). A packet from a further new address is dropped before
+  processing. -/
+  pathLimit : Nat := 8
   /-- RFC 9368 sections 2.1 and 4: actual preference order, retained across
   attempts and used again for the authenticated downgrade check. -/
   versions : List Nat := [1]
@@ -544,6 +569,8 @@ def LocalValid (config : Local) : Prop :=
   config.startVersion ∈ config.compatibleVersions ∧
   (∀ v ∈ config.compatibleVersions, v ∈ config.parseVersions) ∧
   (∀ v ∈ config.fullyDeployed, v ∈ config.versions) ∧
+  4096 ≤ config.cryptoBuffer ∧ 1 ≤ config.receiveWindow ∧ 1 ≤ config.firstFlightLimit ∧
+  1 ≤ config.pendingLimit ∧ 1 ≤ config.responseLimit ∧ 1 ≤ config.pathLimit ∧
   (match config.actedOnVn with
    | none => config.startVersion = config.originalVersion
    | some offered => config.originalVersion ∉ offered ∧
@@ -586,11 +613,27 @@ def Frontier (c : Crypto) (k : Nat) : Prop :=
 /-- RFC 9000 section 7.5: count distinct received bytes beyond every
 gap-free prefix, not absent bytes in offset gaps. TLS owns in-order buffering.
 Only more than 4096 actual out-of-order bytes can exceed the minimum capacity;
-expansion is still always permitted by FrameStep.crypto. -/
+FrameStep.crypto accepts more, up to the configured buffer (`CryptoFull`). -/
 def BeyondWindow (c : Crypto) (offset : Nat) (data : List UInt8) : Prop :=
   ∀ t k, Insert c offset data t → Frontier t k →
     ∃ buffered : List Nat, buffered.Nodup ∧ 4096 < buffered.length ∧
       ∀ i ∈ buffered, k ≤ i ∧ t.bytes i ≠ none
+
+/-- Memory accounting: at most `n` things satisfy `P`. Every list of distinct
+things satisfying `P` has at most `n` entries, so the set is finite with at
+most `n` elements. -/
+def AtMost (P : α → Prop) (n : Nat) : Prop :=
+  ∀ items : List α, items.Nodup → (∀ x ∈ items, P x) → items.length ≤ n
+
+/-- RFC 9000 section 7.5: the CRYPTO bytes the connection holds for TLS: received
+and not yet delivered, in order or not. Delivered bytes are TLS's. -/
+def CryptoHeld (c : Crypto) (i : Nat) : Prop := c.delivered ≤ i ∧ c.bytes i ≠ none
+
+/-- RFC 9000 section 7.5: inserting the frame would make the connection hold
+more than `limit` CRYPTO bytes at this level ("If an endpoint's buffer is
+exceeded"). -/
+def CryptoFull (limit : Nat) (c : Crypto) (offset : Nat) (data : List UInt8) : Prop :=
+  ∀ t, Insert c offset data t → ¬ AtMost (CryptoHeld t) limit
 
 /-- RFC 9001 sections 4.1.3 and 4.1.4: only contiguous bytes at the current
 cursor can reach TLS, once, in order, under their original encryption level. -/
@@ -1333,6 +1376,27 @@ def silence (s : Machine) : Machine :=
   { s with phase := .closed, closePending := false,
            readKeys := fun _ => false, writeKeys := fun _ => false }
 
+/-- RFC 9000 sections 12.4, 16 and 19: a lower bound on the bytes a frame
+occupies on the wire: its type byte, at least one byte for each variable-length
+integer, and its data, connection ID, token and reason bytes. An ACK frame has
+at least two integers per additional range (section 19.3.1). -/
+def FrameCost : Frame → Nat
+  | .padding | .ping | .handshakeDone => 1
+  | .ack _ _ _ ranges ecn => 5 + 2 * ranges.length + if ecn.isSome then 3 else 0
+  | .crypto _ data => 3 + data.length
+  | .newToken token => 2 + token.length
+  | .newConnectionId _ _ cid token => 4 + cid.length + token.length
+  | .retireConnectionId _ => 2
+  | .pathChallenge data | .pathResponse data => 1 + data.length
+  | .connectionCloseQuic _ _ reason => 4 + reason.length
+  | .connectionCloseApp _ reason => 3 + reason.length
+  | .resetStream .. => 4
+  | .stopSending .. => 3
+  | .stream _ _ data _ => 2 + data.length
+  | .maxData _ | .dataBlocked _ | .maxStreams .. | .streamsBlocked .. => 2
+  | .maxStreamData .. | .streamDataBlocked .. => 3
+  | .unknown _ => 1
+
 /-- RFC 9000 sections 12.3, 17.2 and 17.2.2: header checks before packet
 processing. Failure means the decoded input is dropped. Buffering protected
 packets awaiting keys belongs to the required lower-layer contract in INTERFACE
@@ -1345,7 +1409,9 @@ and only previous, current or next keys are tried (RFC 9001 section 6.3).
 discard these packets" (RFC 9000 section 9); this client never migrates, so its
 only known server address is `peerAddress`. An endpoint that chose
 `smallPackets` does not attempt to remove protection from packets larger than
-2^11 bytes (RFC 9001 Appendix B.1.2). -/
+2^11 bytes (RFC 9001 Appendix B.1.2). The decoded frames fit in the packet
+(`FrameCost`, RFC 9000 sections 12.4 and 19): the protocol decoder produces
+them from bytes that are there. -/
 def Routable (s : Machine) (p : Packet) : Prop :=
   (s.role = .client → p.source = s.peerAddress ∨ s.preferredTarget = some p.source) ∧
   (s.config.smallPackets = true → p.bytes ≤ 2^11) ∧
@@ -1362,7 +1428,8 @@ def Routable (s : Machine) (p : Packet) : Prop :=
   p.controlledReceiveTime ≤ s.now ∧
   (p.space = .application → s.phase ≠ .handshaking) ∧
   (p.space = .application → s.generation ≤ p.generation + 1 ∧ p.generation ≤ s.generation + 1 ∧
-    (p.generation + 1 = s.generation → s.previousKeys = true))
+    (p.generation + 1 = s.generation → s.previousKeys = true)) ∧
+  (p.frames.map FrameCost).sum ≤ p.bytes
 
 /-- RFC 9000 sections 12.3 and 13.1: duplicate suppression follows AEAD and
 includes all packet numbers forgotten below the receive floor. -/
@@ -1560,7 +1627,8 @@ def ImmediateAck (s : Machine) (p : Packet) : Bool :=
   p.space != .application || p.ecn == some .ce ||
   (s.largestEliciting p.space).any (fun highest => decide (p.number < highest) ||
     (List.range (p.number - (highest + 1))).any (fun delta =>
-      !s.received p.space (highest + 1 + delta))) ||
+      decide (s.receiveFloor p.space ≤ highest + 1 + delta) &&
+        !s.received p.space (highest + 1 + delta))) ||
   (List.range (Expected s p.space)).any (fun n => (s.ackOwed p.space n).isSome)
 
 /-- RFC 9000 section 8.1: "an endpoint MAY consider the peer address validated
@@ -1585,11 +1653,42 @@ def MayValidate (s : Machine) (p : Packet) : Prop :=
   p.source = s.peerAddress ∧ s.phase = .handshaking ∧
     (p.space = .handshake ∨ ChosenId s p.destinationId)
 
+/-- RFC 9000 sections 2 to 4 and 13.1: the packet carries a frame whose state
+belongs to the stream engine, which must accept or reject it before the packet
+is acknowledged. -/
+def CarriesStreamFrame (frames : List Frame) : Bool :=
+  frames.any (fun f => match f with
+    | .resetStream .. | .stopSending .. | .stream .. | .maxData .. | .maxStreamData ..
+    | .maxStreams .. | .dataBlocked .. | .streamDataBlocked .. | .streamsBlocked .. => true
+    | _ => false)
+
+/-- RFC 9000 sections 12.3 and 13.2.3: the receive floor after processing
+packet `p`. The space tracks at most `config.receiveWindow` packet numbers
+below the next expected one: "The data required for detecting duplicates can
+be limited by maintaining a minimum packet number below which all packets are
+immediately dropped" (section 12.3), and "A receiver limits the number of ACK
+Ranges (Section 19.3.1) it remembers" (section 13.2.4). -/
+def WindowFloor (s : Machine) (p : Packet) : Nat :=
+  max (s.receiveFloor p.space)
+    (max (Expected s p.space) (p.number + 1) - s.config.receiveWindow)
+
+/-- RFC 9000 sections 13.2.1 and 21.9: processing `p` would move the receive
+floor past a packet still owed an acknowledgment. Every ack-eliciting packet
+"MUST be acknowledged at least once", so the floor cannot pass it; the packet
+is instead dropped before processing and not acknowledged, which RFC 9000
+section 21.9 allows ("Endpoints MAY respond to this condition with a
+connection error or by dropping packets"). -/
+def WindowBlocked (s : Machine) (p : Packet) : Prop :=
+  ∃ n, n < WindowFloor s p ∧ s.ackOwed p.space n ≠ none
+
 /-- RFC 9000 sections 7.2, 8.1, 9.5, 10.1, 13.2 and 17.1: record successful
 processing, restart the idle timer, owe an acknowledgment of an ack-eliciting
 packet by its deadline, take the server's Source Connection ID at a client, track the largest number,
-remember which connection ID arrived from which address, and validate the
-source address when the step chooses to (`validates`, see `MayValidate`). -/
+remember which connection ID last arrived from each address (section 9.5 lets
+an endpoint keep using a connection ID on a new address only on that
+evidence; forgetting an older pairing only narrows that permission), and
+validate the source address when the step chooses to (`validates`, see
+`MayValidate`). -/
 def recordReceive (s : Machine) (p : Packet) (validates : Bool) : Machine :=
   let eliciting := p.frames.any Eliciting
   { s with authenticated := true,
@@ -1605,10 +1704,8 @@ def recordReceive (s : Machine) (p : Packet) (validates : Bool) : Machine :=
            ecnCounts := setAt s.ecnCounts p.space (countEcn (s.ecnCounts p.space) p.ecn),
            ecnSeen := setAt s.ecnSeen p.space
              (s.ecnSeen p.space || p.ecn.any (· != .notEct)),
-           pendingStreamPackets := if p.frames.any (fun f => match f with
-             | .resetStream .. | .stopSending .. | .stream .. | .maxData .. | .maxStreamData ..
-             | .maxStreams .. | .dataBlocked .. | .streamDataBlocked .. | .streamsBlocked .. => true
-             | _ => false) then (p.space, p.number) :: s.pendingStreamPackets else s.pendingStreamPackets,
+           pendingStreamPackets := if CarriesStreamFrame p.frames
+             then (p.space, p.number) :: s.pendingStreamPackets else s.pendingStreamPackets,
            receivedAt := setAt s.receivedAt p.space
              (setAt (s.receivedAt p.space) p.number p.controlledReceiveTime),
            largestEliciting := if eliciting then setAt s.largestEliciting p.space
@@ -1616,6 +1713,7 @@ def recordReceive (s : Machine) (p : Packet) (validates : Bool) : Machine :=
              else s.largestEliciting,
            largestReceived := setAt s.largestReceived p.space
              (some (((s.largestReceived p.space).map (max p.number)).getD p.number)),
+           receiveFloor := setAt s.receiveFloor p.space (WindowFloor s p),
            largestNonProbing := if p.space = .application ∧ p.frames.all ProbingFrame = false
              then some ((s.largestNonProbing.map (max p.number)).getD p.number)
              else s.largestNonProbing,
@@ -1626,7 +1724,8 @@ def recordReceive (s : Machine) (p : Packet) (validates : Bool) : Machine :=
                (some (if ImmediateAck s p then s.now else ackDue s p.space))
               else s.ackOwed p.space),
            idleStart := s.now, idleArmed := false,
-           receivedPaths := (p.destinationId, p.source) :: s.receivedPaths,
+           receivedPaths := (p.destinationId, p.source) ::
+             s.receivedPaths.filter (fun entry => entry.2 != p.source),
            validated := if validates then setAt s.validated p.source true else s.validated }
 
 /-- RFC 9000 section 5.3: report the first successfully unprotected packet
@@ -1955,13 +2054,15 @@ inductive FrameStep : Machine → Packet → Frame → List Effect → Machine �
   | ping : FrameStep s p .ping [] s
   | crypto (keep : s.cryptoDiscarding = false)
       (insert : Insert (s.crypto p.space) offset data target)
+      (room : AtMost (CryptoHeld target) s.config.cryptoBuffer)
       (oldLevel : p.space.rank < s.tlsReadLevel.rank → offset + data.length ≤ s.receiveHigh p.space) :
       FrameStep s p (.crypto offset data) []
         { s with
           crypto := setAt s.crypto p.space target,
           receiveHigh := setAt s.receiveHigh p.space (max (s.receiveHigh p.space) (offset + data.length)) }
   | cryptoDiscard (complete : s.phase ≠ .handshaking)
-      (unable : s.cryptoDiscarding = true ∨ BeyondWindow (s.crypto p.space) offset data)
+      (unable : s.cryptoDiscarding = true ∨ BeyondWindow (s.crypto p.space) offset data ∨
+        CryptoFull s.config.cryptoBuffer (s.crypto p.space) offset data)
       (oldLevel : p.space.rank < s.tlsReadLevel.rank → offset + data.length ≤ s.receiveHigh p.space) :
       FrameStep s p (.crypto offset data) [] { s with cryptoDiscarding := true }
   | ack (expanded : ranges = AckIntervals largest first encodedRanges) (valid : AckRanges ranges)
@@ -2038,7 +2139,9 @@ inductive FrameFail : Machine → Packet → Frame → Error → Prop where
       FrameFail s p (.ack largest delay first encodedRanges ecn) .keyUpdate
   /- RFC 9000 section 7.5: during the handshake an exceeded buffer that is not
   expanded MUST close; afterwards closing is one permitted choice. -/
-  | crypto (beyond : BeyondWindow (s.crypto p.space) offset data) (keep : s.cryptoDiscarding = false) :
+  | crypto (beyond : BeyondWindow (s.crypto p.space) offset data ∨
+        CryptoFull s.config.cryptoBuffer (s.crypto p.space) offset data)
+      (keep : s.cryptoDiscarding = false) :
       FrameFail s p (.crypto offset data) .cryptoBuffer
   /- RFC 9000 section 19.6: beyond 2^62-1, FRAME_ENCODING_ERROR (a malformed
   frame) or CRYPTO_BUFFER_EXCEEDED. -/
@@ -2120,8 +2223,70 @@ inductive PacketError : Machine → Packet → Error → Prop where
   | oldKeys (bad : OldKeysAfterNew s p) : PacketError s p .keyUpdate
   | consecutive (bad : ConsecutiveUpdate s p) : PacketError s p .keyUpdate
 
+/-- RFC 9000 sections 8, 9 and 14.2: the connection holds state for peer
+address `a`: it is the current, last validated or handshake address, the
+preferred address being probed or the address of a cached close, it carries a
+datagram under construction, a queued response or a sent challenge, connection
+IDs were used with it, or one of the per-address values differs from its
+initial value (no bytes counted, not validated, no validation, the minimum path
+MTU). Only `Step.receive` (a packet from `a`) and `Step.preferred` (the
+client's single probe of an offered address) add an address. -/
+def Known (s : Machine) (a : Address) : Prop :=
+  a = s.peerAddress ∨ a = s.lastValidated ∨ a = s.handshakePeer ∨ s.preferredTarget = some a ∨
+  (∃ bytes, s.closeDatagram = some (bytes, a)) ∨ (∃ q ∈ s.datagram, q.address = a) ∨
+  (∃ data, (a, data) ∈ s.pathResponses) ∨ (∃ data, (a, data) ∈ s.challenges) ∨
+  (∃ cid, (cid, a) ∈ s.receivedPaths) ∨ (∃ cid, (cid, a) ∈ s.sentPaths) ∨
+  s.receivedBytes a ≠ 0 ∨ s.sentBytes a ≠ 0 ∨ s.validated a = true ∨ s.mtuValidated a = true ∨
+  s.validating a = true ∨ s.challengeAt a ≠ none ∨ s.challengeCount a ≠ 0 ∨
+  s.validationDeadline a ≠ none ∨ s.routeMtuKnown a = true ∨ s.pathMtu a ≠ 1200 ∨
+  s.pathTooSmall a = true
+
+/-- RFC 9000 sections 8.1 and 21.9: count the bytes of a datagram whose first
+packet is the first processed from a new address (its datagram event credited
+nothing), so the amplification limit for that address counts them once. -/
+noncomputable def creditBytes (s : Machine) (p : Packet) (t : Machine) : Address → Nat :=
+  haveI := Classical.propDecidable (Known s p.source)
+  if Known s p.source then t.receivedBytes
+  else setAt t.receivedBytes p.source (t.receivedBytes p.source + p.datagramBytes)
+
+/-- The state after receiving `p`, with that count. -/
+noncomputable def creditNew (s : Machine) (p : Packet) (t : Machine) : Machine :=
+  { t with receivedBytes := creditBytes s p t }
+
+/-- RFC 9000 section 8.2.2: the PATH_CHALLENGE frames of a packet, each owing
+one PATH_RESPONSE. -/
+def ChallengeFrames (frames : List Frame) : Nat :=
+  (frames.filter (fun f => match f with | .pathChallenge _ => true | _ => false)).length
+
+/-- RFC 9000 sections 12.3, 13.1, 13.2.1 and 21.9; RFC 9368 section 2.3;
+RFC 9001 section 4.3: processing the packet would take peer-driven state past a
+configured limit, so the packet is dropped before processing. Dropping is
+allowed ("Endpoints MAY respond to this condition with a connection error or by
+dropping packets", RFC 9000 section 21.9), and a dropped packet is neither
+processed nor acknowledged (section 13.1). The limits:
+* the receive floor would pass a packet still owed an acknowledgment
+  (`WindowBlocked`);
+* a server that has not yet chosen the version already retains
+  `firstFlightLimit` Initial packets for conversion (RFC 9001 section 4.3:
+  buffering for an unvalidated client "could consume excessive resources");
+* `pendingLimit` packets already wait for the stream engine's verdict on their
+  stream frames, and this packet carries stream frames;
+* the packet's PATH_CHALLENGE frames would queue more than `responseLimit`
+  PATH_RESPONSE frames;
+* the packet comes from an address the connection holds no state for
+  (`Known`), and it already holds state for `pathLimit` addresses (RFC 9000
+  sections 8.2 and 9: each new address needs path validation and its own
+  amplification count). -/
+def ReceiveFull (s : Machine) (p : Packet) : Prop :=
+  WindowBlocked s p ∨
+  (s.role = .server ∧ s.versionKnown = false ∧ s.config.firstFlightLimit ≤ s.firstFlight.length) ∨
+  (CarriesStreamFrame p.frames = true ∧ s.config.pendingLimit ≤ s.pendingStreamPackets.length) ∨
+  s.config.responseLimit < s.pathResponses.length + ChallengeFrames p.frames ∨
+  (¬ Known s p.source ∧ ¬ AtMost (Known s) (s.config.pathLimit - 1))
+
 /-- RFC 9000 sections 10.2.3, 12.2, 14.1 and 17.2.2: packets the endpoint may
-discard after authentication: a small server Initial (MUST discard), a client
+discard after authentication: a packet that would exceed a configured limit
+(`ReceiveFull`, sections 12.3 and 21.9), a small server Initial (MUST discard), a client
 Initial carrying a token, a packet whose Destination Connection ID differs from
 the first in its datagram ("SHOULD ignore"), Initial packets with errors,
 since Initial packets lack authentication, and packets from a new peer address
@@ -2130,7 +2295,7 @@ endpoints retaining a stable address for the duration of the handshake", and a
 peer "MUST NOT initiate connection migration before the handshake is
 confirmed"). -/
 def MayDiscard (s : Machine) (p : Packet) : Prop :=
-  SmallInitial s p ∨ ClientToken s p ∨ p.destinationId ≠ p.leadId ∨
+  ReceiveFull s p ∨ SmallInitial s p ∨ ClientToken s p ∨ p.destinationId ≠ p.leadId ∨
   (p.source ≠ s.peerAddress ∧ s.phase ≠ .confirmed) ∨
   (p.source ≠ s.peerAddress ∧ (s.localParameters.map (·.disableActiveMigration)).getD false = true) ∨
   (p.space = .initial ∧
@@ -2176,9 +2341,17 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- RFC 9000 sections 8.1 and 9.3.1: count each attributed UDP datagram once,
   -- against the address it came from, before its packet events, including
   -- datagrams that cannot be decrypted.
-  | datagram (retained : s.phase ≠ .closed) :
+  -- A datagram from an address the connection holds no state for (`Known`)
+  -- counts only once one of its packets is processed (`creditNew` in
+  -- `Step.receive`). If none is, the datagram is dropped as a whole, as RFC
+  -- 9000 section 21.9 allows for non-productive packets, so an unauthenticated
+  -- source never makes the connection keep state for its address. Datagrams
+  -- from known addresses count even when nothing in them decrypts.
+  | datagram (retained : s.phase ≠ .closed) (known : Known s source) :
       Step s (.datagram bytes source) []
         { s with receivedBytes := setAt s.receivedBytes source (s.receivedBytes source + bytes) }
+  | datagramUnknown (retained : s.phase ≠ .closed) (unknown : ¬ Known s source) :
+      Step s (.datagram bytes source) [] s
   | clock (retained : s.phase ≠ .closed)
       (notDue : ¬ (Retiring s.phase ∧ ∃ d, s.closeDeadline = some d ∧ d ≤ max s.now now))
       (notIdle : ¬ IdleDue s (max s.now now)) :
@@ -2364,6 +2537,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       (noToken : ¬ ClientToken s p) (notSmall : ¬ SmallInitial s p)
       (keysInOrder : ¬ OldKeysAfterNew s p)
       (lead : p.destinationId = p.leadId)
+      (capacity : ¬ ReceiveFull s p)
       (frames : Frames (applyGeneration s p) p p.frames (.ok out target))
       (validation : validates = true → MayValidate s p)
       (migration : migrate = true ↔ MigrationAllowed s p) :
@@ -2372,10 +2546,10 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
           (if migrate && target.validated p.source && decide (p.source.host ≠ target.lastValidated.host)
             then [.recoveryReset] else []) ++
           (if s.role = .server ∧ p.space = .handshake then [.recoveryDiscard .initial] else []))
-        (observePath
+        (creditNew s p (observePath
           (if s.role = .server ∧ p.space = .handshake
            then discard (recordReceive target p validates) .initial
-           else recordReceive target p validates) p migrate)
+           else recordReceive target p validates) p migrate))
   | badPacket (live : Live s.phase) (routable : Routable s p) (authentic : p.authenticated = true)
       (fresh : Fresh s p ∨ p.reservedZero = false ∨ OldKeysAfterNew s p)
       (bad : PacketError s p error ∨ Frames (applyGeneration s p) p p.frames (.error error))
@@ -2568,10 +2742,14 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- token, keeps its packet numbers and derives new Initial keys. The token
   -- alone must fit the locally supported UDP payload (section 14.1); the
   -- endpoint additionally checks the complete Retry packet and integrity tag.
+  -- RFC 9001 section 4.9.1: once a client has sent a Handshake packet it has
+  -- discarded its Initial keys and ignores outstanding Initial packets, so a
+  -- Retry can no longer bring Initial keys back (`initialKept`).
   | retry (client : s.role = .client) (phase : s.phase = .handshaking)
       (first : s.retryId = none) (beforeServer : s.authenticated = false)
       (nonemptyToken : token ≠ []) (cid : peer.length ≤ 20) (distinct : peer ≠ s.originalId)
-      (tokenFits : token.length ≤ s.config.maxUdpPayload) :
+      (tokenFits : token.length ≤ s.config.maxUdpPayload)
+      (initialKept : s.discarded .initial = false) :
       Step s (.retry peer token) [.recoveryDiscard .initial]
         { s with
           peerId := peer, initialId := peer, retryId := some peer, token := token,
@@ -2585,7 +2763,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   | noRetry (retained : s.phase ≠ .closed)
       (ignored : ¬ (s.role = .client ∧ s.phase = .handshaking ∧ s.retryId = none ∧
         s.authenticated = false ∧ token ≠ [] ∧ peer.length ≤ 20 ∧ peer ≠ s.originalId ∧
-        token.length ≤ s.config.maxUdpPayload)) :
+        token.length ≤ s.config.maxUdpPayload ∧ s.discarded .initial = false)) :
       Step s (.retry peer token) [] s
   -- RFC 9000 sections 8.2.4 and 9.3.2: path validation for an address may be
   -- abandoned (a timer of three PTOs is RECOMMENDED); the endpoint "MUST revert
@@ -2601,7 +2779,10 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- RFC 9000 section 12.3: "maintaining a minimum packet number below which
   -- all packets are immediately dropped", never above the next expected number.
   | forget (live : Live s.phase) (raise : s.receiveFloor space ≤ floor)
-      (seen : floor ≤ Expected s space) :
+      (seen : floor ≤ Expected s space)
+      -- RFC 9000 section 13.2.1: an ack-eliciting packet "MUST be
+      -- acknowledged at least once", so its number stays tracked until then.
+      (owed : ∀ n, n < floor → s.ackOwed space n = none) :
       Step s (.forget space floor) [] { s with receiveFloor := setAt s.receiveFloor space floor }
   -- RFC 9001 section 6.1: initiating a key update toggles the key phase and
   -- updates both send and receive keys; old receive keys are retained.
@@ -2678,14 +2859,18 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
                    (2 * min payload ((s.parameters.map (·.maxUdpPayload)).getD 65527)) else s.window }
   | mtu (live : Live s.phase) (sent : s.sent space number = some record)
       (path : record.address = address) (minimum : 1200 ≤ payload)
-      (decrease : payload < s.pathMtu address) :
+      (decrease : payload < s.pathMtu address) (known : Known s address) :
       Step s (.mtu address payload number space) []
         { s with pathMtu := setAt s.pathMtu address payload,
                  maxDatagram := if address = s.peerAddress then
                    min payload ((s.parameters.map (·.maxUdpPayload)).getD 65527) else s.maxDatagram }
+  -- RFC 9000 section 14.2.1: "The endpoint SHOULD ignore all ICMP messages that
+  -- fail validation"; a report about an address the connection holds no state
+  -- for is ignored too.
   | ignoreMtu (live : Live s.phase)
       (bad : payload < 1200 ∨ s.pathMtu address ≤ payload ∨
-        ¬ ∃ record, s.sent space number = some record ∧ record.address = address) :
+        (¬ ∃ record, s.sent space number = some record ∧ record.address = address) ∨
+        ¬ Known s address) :
       Step s (.mtu address payload number space) [] s
   -- RFC 9000 sections 10.2 and 14.2.1: an ICMP report can arrive after the
   -- connection started closing. A closing or draining connection sends only
@@ -2694,7 +2879,7 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       Step s (.mtu address payload number space) [] s
   -- RFC 9000 section 14.2: positive path failure from PMTUD, not an ICMP
   -- claim below 1200, which ignoreMtu always ignores.
-  | minimumMtuFailed (live : Live s.phase) :
+  | minimumMtuFailed (live : Live s.phase) (known : Known s address) :
       Step s (.minimumMtuFailed address) []
         { s with pathTooSmall := setAt s.pathTooSmall address true }
   -- RFC 9000 sections 7.3 and 8.1.2: restore the original and Retry IDs
@@ -2938,7 +3123,7 @@ theorem step_numbers (h : Step s event out t) (space : Space) : s.next space ≤
   case receive frames _ _ =>
     have same := frames_next frames
     rw [(apply_generation_stable _ _).1] at same
-    simp only [observePath]
+    simp only [creditNew, observePath]
     split <;> simp [same]
   case send =>
     have bound := reserve_strict ‹Reserve _ _ _›
@@ -4108,7 +4293,7 @@ theorem step_config (h : Step s event out t) : t.config = s.config := by
   case receive frames _ _ =>
     have same := frames_config frames
     rw [apply_generation_config] at same
-    simp only [observePath]
+    simp only [creditNew, observePath]
     split <;> simp [discard, recordReceive, same]
   case send => exact record_send_config
   case acked => exact acknowledge_config _ _ _
@@ -4228,9 +4413,10 @@ write keys while its receiving level is still Handshake accepts the client's
 Finished at the Handshake level. Only reads move the receiving level. -/
 theorem server_reads_finished (level : s.tlsReadLevel = .handshake)
     (space : p.space = .handshake) (keep : s.cryptoDiscarding = false)
-    (insert : Insert (s.crypto .handshake) offset data target) :
+    (insert : Insert (s.crypto .handshake) offset data target)
+    (room : AtMost (CryptoHeld target) s.config.cryptoBuffer) :
     ∃ t, FrameStep s p (.crypto offset data) [] t := by
-  refine ⟨_, .crypto keep (by rw [space]; exact insert) ?_⟩
+  refine ⟨_, .crypto keep (by rw [space]; exact insert) room ?_⟩
   intro old
   rw [space, level] at old
   exact absurd old (Nat.lt_irrefl _)
@@ -4921,7 +5107,7 @@ theorem step_pto (h : Step s event out t) :
     left
     have same := frames_pto frames
     rw [apply_generation_pto] at same
-    simp only [observePath]
+    simp only [creditNew, observePath]
     split <;> simp [discard, recordReceive, same]
   case send => left; exact record_send_pto
   case acked => left; exact acknowledge_pto _ _ _
