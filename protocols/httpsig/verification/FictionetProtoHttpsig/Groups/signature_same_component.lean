@@ -7,6 +7,8 @@ public import FictionetProtoHttpsig.Groups.signature_Error
 public import FictionetProtoHttpsig.Groups.signature_equal_loop
 public import FictionetProtoHttpsig.Groups.signature_span
 public import FictionetProtoHttpsig.Groups.signature_Component
+public import FictionetProtoHttpsig.Groups.signature_KEY
+public import FictionetProtoHttpsig.Groups.signature_SF
 public import FictionetProtoHttpsig.Groups.signature_component_flag
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,8 +34,25 @@ def signature.same_component
   (right : signature.Component) :
   Result Bool
   := do
-  if left.flags != right.flags
-  then ok false
+  let flag_difference ← lift (left.flags ^^^ right.flags)
+  if flag_difference != 0#u8
+  then
+    if flag_difference != signature.SF
+    then ok false
+    else
+      let i ← lift (left.flags &&& signature.KEY)
+      if i = 0#u8
+      then ok false
+      else
+        let s ← signature.span input left.name
+        let s1 ← signature.span input right.name
+        let b ← signature.equal s s1
+        if b
+        then
+          let s2 ← signature.span input left.argument
+          let s3 ← signature.span input right.argument
+          signature.equal s2 s3
+        else ok false
   else
     let s ← signature.span input left.name
     let s1 ← signature.span input right.name

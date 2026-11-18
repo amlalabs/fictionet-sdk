@@ -226,6 +226,13 @@ fn profile_and_malformed_components() {
     assert!(parse_signature_input(b"a=(\"date\";bs;req \"date\";req;bs)", &mut nodes).is_err());
     assert!(parse_signature_input(b"a=(\"@signature-params\")", &mut nodes).is_err());
     assert!(parse_signature_input(b"a=(\"example-dict\";bs;key=\"x\")", &mut nodes).is_err());
+    assert!(matches!(
+        parse_signature_input(
+            b"a=(\"example-dict\";key=\"x\" \"example-dict\";sf;key=\"x\")",
+            &mut nodes,
+        ),
+        Err(Error::Duplicate)
+    ));
     assert!(parse_signature_input(b"a=(\"@query-param\")", &mut nodes).is_err());
     assert!(parse_signature_input(b"a=();created=\"yesterday\"", &mut nodes).is_err());
     let mut fixture = Fixture::default();
