@@ -8,69 +8,112 @@ use crate::tls::{CertificateVerify, Extension};
 /// Extension entries in wire order, including any repeated type.
 #[derive(Clone, Copy, Debug)]
 pub struct ExtensionBlock {
+    /// The extensions inside the two-byte length prefix: their span and count.
     pub entries: List<Extension>,
 }
 
+/// A ClientHello body (RFC 8446 section 4.1.2).
 #[derive(Clone, Copy, Debug)]
 pub struct ClientHello {
+    /// The `legacy_version` field, as sent.
     pub legacy_version: u16,
+    /// The 32 random bytes.
     pub random: Span,
+    /// The legacy session ID, at most 32 bytes.
     pub session: Span,
+    /// The cipher suite list: two bytes per suite, at least one suite.
     pub suites: Span,
+    /// The legacy compression methods, at least one byte.
     pub compression: Span,
+    /// The extensions, or `None` when the body ends after the compression
+    /// methods.
     pub extensions: Option<ExtensionBlock>,
 }
 
+/// A ServerHello body, including a HelloRetryRequest (RFC 8446 section 4.1.3).
 #[derive(Clone, Copy, Debug)]
 pub struct ServerHello {
+    /// The `legacy_version` field, as sent.
     pub legacy_version: u16,
+    /// The 32 random bytes.
     pub random: Span,
+    /// The echoed legacy session ID, at most 32 bytes.
     pub session: Span,
+    /// The selected cipher suite.
     pub suite: u16,
+    /// The legacy compression method.
     pub compression: u8,
+    /// The extensions, or `None` when the body ends after the compression
+    /// method.
     pub extensions: Option<ExtensionBlock>,
 }
 
+/// A CertificateRequest body (RFC 8446 section 4.3.2).
 #[derive(Clone, Copy, Debug)]
 pub struct CertificateRequest {
+    /// The certificate request context.
     pub context: Span,
+    /// The extensions, at least two bytes long.
     pub extensions: ExtensionBlock,
 }
 
+/// A Certificate body (RFC 8446 section 4.4.2).
 #[derive(Clone, Copy, Debug)]
 pub struct Certificate {
+    /// The certificate request context.
     pub context: Span,
+    /// The certificate list inside its three-byte length prefix.
     pub entries: Span,
+    /// The number of certificate entries in `entries`.
     pub count: usize,
 }
 
+/// A NewSessionTicket body (RFC 8446 section 4.6.1).
 #[derive(Clone, Copy, Debug)]
 pub struct NewSessionTicket {
+    /// The ticket lifetime in seconds.
     pub lifetime: u32,
+    /// The value added to the ticket age that the client reports.
     pub age_add: u32,
+    /// The ticket nonce.
     pub nonce: Span,
+    /// The ticket, at least one byte.
     pub ticket: Span,
+    /// The extensions.
     pub extensions: ExtensionBlock,
 }
 
 /// Decoded fields and spans relative to the start of the supplied body.
 #[derive(Clone, Copy, Debug)]
 pub enum Body {
+    /// Handshake type 1.
     ClientHello(ClientHello),
+    /// Handshake type 2.
     ServerHello(ServerHello),
+    /// Handshake type 4.
     NewSessionTicket(NewSessionTicket),
+    /// Handshake type 5, whose body is empty.
     EndOfEarlyData,
+    /// Handshake type 8: the extensions.
     EncryptedExtensions(ExtensionBlock),
+    /// Handshake type 11.
     Certificate(Certificate),
+    /// Handshake type 13.
     CertificateRequest(CertificateRequest),
+    /// Handshake type 15.
     CertificateVerify(CertificateVerify),
+    /// Handshake type 20: the whole body is the verify data.
     Finished(Span),
+    /// Handshake type 24: the `request_update` byte, not yet checked.
     KeyUpdate(u8),
 }
 
+/// Why a handshake body did not decode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorKind {
+    /// The body does not follow the syntax of its handshake type.
     Malformed,
+    /// The handshake type has no body syntax here.
     Unknown,
 }
 
