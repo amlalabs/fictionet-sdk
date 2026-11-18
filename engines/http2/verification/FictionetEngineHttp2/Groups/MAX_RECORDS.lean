@@ -21,6 +21,6 @@ namespace fictionet_engine_http2
 /-- [fictionet_engine_http2::MAX_RECORDS]
     Source: 'engines/http2/src/lib.rs'
     Visibility: public -/
-@[global_simps, irreducible] def MAX_RECORDS : Std.Usize := 16777216#usize
+@[global_simps, irreducible] def MAX_RECORDS : Std.Usize := 1048576#usize
 
 end fictionet_engine_http2

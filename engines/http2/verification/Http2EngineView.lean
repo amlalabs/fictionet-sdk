@@ -484,5 +484,6 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
   wireRoom : x.wire.slots.val.length = queueCapacity x
   eventRoom : x.events.slots.val.length = queueCapacity x
   blockRoom : x.blocks.slots.val.length = queueCapacity x
+  noticeRoom : x.notices.octets.bytes.val.length ≤ 2 ^ 28
 
 end Http2EngineView

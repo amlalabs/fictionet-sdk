@@ -12,7 +12,7 @@ shape, with `Valid` the spec's acceptance and those maxima.
 -/
 
 open Aeneas Aeneas.Std Result
-open Http2EngineView Http2EngineTable Http2EngineSweep Http2EngineSteps
+open Http2EngineView Http2EngineArena Http2EngineTable Http2EngineSweep Http2EngineSteps
 open Http2Spec Http2Spec.Interface
 
 namespace Http2EngineStarts
@@ -50,106 +50,157 @@ theorem with_capacity_loop_spec {T : Type} (cap : Usize) :
 theorem ping_limit_eq : fictionet_engine_http2.PING_LIMIT = 8#usize := by
   unfold fictionet_engine_http2.PING_LIMIT; rfl
 
-theorem new_loop0_spec :
-    ∀ (n : Nat) (v : alloc.vec.Vec Usize), 8 - v.val.length = n → v.val.length ≤ 8 →
-      ∃ w, fictionet_engine_http2.Http2.new_loop0 v = ok w ∧
-        w.val = v.val ++ List.replicate (8 - v.val.length) 0#usize := by
+/-- `ping_order` starts as every slot in order. -/
+theorem new_loop_spec :
+    ∀ (n : Nat) (v : alloc.vec.Vec Usize) (slot : Usize), 8 - slot.val = n → slot.val ≤ 8 →
+      v.val.length ≤ slot.val →
+      ∃ w, fictionet_engine_http2.Http2.new_loop v slot = ok w ∧
+        w.val.map (·.val) = v.val.map (·.val) ++ List.range' slot.val (8 - slot.val) := by
   intro n
   induction n with
   | zero =>
-    intro v hn hle
-    rw [fictionet_engine_http2.Http2.new_loop0]
-    have hlt : ¬ alloc.vec.Vec.len v < fictionet_engine_http2.PING_LIMIT := by
+    intro v slot hn hle hlen
+    rw [fictionet_engine_http2.Http2.new_loop]
+    have hlt : ¬ slot < fictionet_engine_http2.PING_LIMIT := by
       rw [ping_limit_eq]; intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
     simp only [hlt, ↓reduceIte]
-    exact ⟨v, rfl, by simp [show 8 - v.val.length = 0 by omega]⟩
+    exact ⟨v, rfl, by simp [show 8 - slot.val = 0 by omega]⟩
   | succ n ih =>
-    intro v hn hle
-    rw [fictionet_engine_http2.Http2.new_loop0]
-    have hlt : alloc.vec.Vec.len v < fictionet_engine_http2.PING_LIMIT := by
+    intro v slot hn hle hlen
+    rw [fictionet_engine_http2.Http2.new_loop]
+    have hlt : slot < fictionet_engine_http2.PING_LIMIT := by
       rw [ping_limit_eq]; apply (UScalar.lt_equiv _ _).mpr; simp; omega
-    obtain ⟨v1, hv1, hv1v⟩ := ok_of_spec (alloc.vec.Vec.push_spec v 0#usize (by scalar_tac))
-    simp only [hlt, ↓reduceIte, hv1, bind_ok]
-    obtain ⟨w, hw, hwv⟩ := ih v1 (by rw [hv1v]; simp; omega) (by rw [hv1v]; simp; omega)
+    have hmax := usize_max_ge
+    obtain ⟨v1, hv1, hv1v⟩ := ok_of_spec (alloc.vec.Vec.push_spec v slot (by scalar_tac))
+    obtain ⟨s1, hs1, hs1v⟩ := usize_add slot 1#usize (by simp; omega)
+    replace hs1v : s1.val = slot.val + 1 := by simpa using hs1v
+    simp only [hlt, ↓reduceIte, hv1, hs1, bind_ok]
+    obtain ⟨w, hw, hwv⟩ := ih v1 s1 (by omega) (by omega) (by rw [hv1v]; simp; omega)
     refine ⟨w, hw, ?_⟩
-    rw [hwv, hv1v, List.append_assoc]
+    rw [hwv, hv1v, hs1v]
+    simp only [List.map_append, List.map_cons, List.map_nil, List.append_assoc, List.cons_append,
+      List.nil_append]
     congr 1
-    simp only [List.length_append, List.length_singleton]
-    rw [show 8 - v.val.length = (8 - (v.val.length + 1)) + 1 by omega, List.replicate_succ]
-    rfl
+    rw [show 8 - slot.val = (8 - (slot.val + 1)) + 1 by omega, List.range'_succ]
 
-theorem new_loop1_spec (i : Usize) (h8 : 8 * i.val ≤ UScalar.max UScalarTy.Usize) :
-    ∀ (n : Nat) (v : alloc.vec.Vec U32) (pos : Usize), 8 * i.val - pos.val = n →
-      pos.val ≤ 8 * i.val → v.val.length + (8 * i.val - pos.val) ≤ Usize.max →
-      ∃ w, fictionet_engine_http2.Http2.new_loop1 i v pos = ok w ∧
-        w.val = v.val ++ List.replicate (8 * i.val - pos.val) 0#u32 := by
-  have hm : ∃ m : Usize, fictionet_engine_http2.PING_LIMIT * i = ok m ∧ m.val = 8 * i.val := by
-    rw [ping_limit_eq]
-    obtain ⟨m, hm, hmv⟩ := ok_of_spec (UScalar.mul_spec (x := 8#usize) (y := i) h8)
-    exact ⟨m, hm, by rw [hmv]; rfl⟩
-  obtain ⟨m, hmul, hmv⟩ := hm
+/-- The table's storage: every vector `capacity` long, and the free list
+every slot, highest first. -/
+theorem streams_loop_spec (cap : Usize) :
+    ∀ (n : Nat) (ids : alloc.vec.Vec U32) (records : alloc.vec.Vec RecordOf)
+      (content : alloc.vec.Vec Held) (order : alloc.vec.Vec Usize) (free : alloc.vec.Vec Usize)
+      (pos : Usize), cap.val - pos.val = n → pos.val ≤ cap.val → ids.val.length = pos.val →
+      records.val.length = pos.val → content.val.length = pos.val → order.val.length = pos.val →
+      free.val.length = pos.val →
+      ∃ ids' records' content' order' free',
+        fictionet_engine_http2.streams.Streams.with_capacity_loop cap ids records content order free
+          pos = ok (ids', records', content', order', free') ∧
+        ids'.val.length = cap.val ∧ records'.val.length = cap.val ∧
+        content'.val.length = cap.val ∧ order'.val.length = cap.val ∧
+        free'.val.map (·.val) = free.val.map (·.val) ++ (List.range (cap.val - pos.val)).reverse := by
   intro n
   induction n with
   | zero =>
-    intro v pos hn hle hroom
-    rw [fictionet_engine_http2.Http2.new_loop1]
-    have hlt : ¬ pos < m := by intro h; have := (UScalar.lt_equiv _ _).mp h; omega
-    simp only [hmul, bind_ok, hlt, ↓reduceIte]
-    exact ⟨v, rfl, by simp [show 8 * i.val - pos.val = 0 by omega]⟩
-  | succ n ih =>
-    intro v pos hn hle hroom
-    rw [fictionet_engine_http2.Http2.new_loop1]
-    have hlt : pos < m := (UScalar.lt_equiv _ _).mpr (by omega)
-    obtain ⟨v1, hv1, hv1v⟩ := ok_of_spec (alloc.vec.Vec.push_spec v 0#u32 (by omega))
-    obtain ⟨p1, hp1, hp1v⟩ := usize_add pos 1#usize (by scalar_tac)
-    replace hp1v : p1.val = pos.val + 1 := by rw [hp1v]; rfl
-    simp only [hmul, bind_ok, hlt, ↓reduceIte, hv1, hp1]
-    obtain ⟨w, hw, hwv⟩ := ih v1 p1 (by omega) (by omega) (by rw [hv1v]; simp; omega)
-    refine ⟨w, hw, ?_⟩
-    rw [hwv, hv1v, hp1v, List.append_assoc]
-    congr 1
-    rw [show 8 * i.val - pos.val = (8 * i.val - (pos.val + 1)) + 1 by omega, List.replicate_succ]
-    rfl
-
-/-- The record the table's storage is filled with. -/
-abbrev blank : Row := { id := 0#u32, stream := {
-  send_window := fictionet_engine_http2.streams.INITIAL_WINDOW,
-  recv_window := fictionet_engine_http2.streams.INITIAL_WINDOW, received := 0#u64, delivered := 0#u64,
-  owed := 0#u64, sent_content := 0#u64, closed_at := 0#u64, declared := none,
-  send_declared := none, reset_at := none, state := .Idle, send_phase := .Initial,
-  recv_phase := .Initial, send_awaits_positive := false, requested := false,
-  responded := false, failed := false, end_delivered := false, closed_delivered := false,
-  racing := false, passed := false, connect_requested := false, head_requested := false,
-  tunnel := false, no_content := false, send_no_content := false, connect_ready := false,
-  peer_saw := false } }
-
-theorem rows_loop_spec (cap : Usize) :
-    ∀ (n : Nat) (rows : alloc.vec.Vec Row) (pos : Usize), cap.val - pos.val = n →
-      pos.val ≤ cap.val → rows.val.length + (cap.val - pos.val) ≤ Usize.max →
-      ∃ v, fictionet_engine_http2.streams.Streams.with_capacity_loop cap rows pos = ok v ∧
-        v.val = rows.val ++ List.replicate (cap.val - pos.val) blank := by
-  intro n
-  induction n with
-  | zero =>
-    intro rows pos hn hle hroom
+    intro ids records content order free pos hn hle h1 h2 h3 h4 h5
     rw [fictionet_engine_http2.streams.Streams.with_capacity_loop]
     have hlt : ¬ pos < cap := by intro h; have := (UScalar.lt_equiv _ _).mp h; omega
     simp only [hlt, ↓reduceIte]
-    exact ⟨rows, rfl, by simp [show cap.val - pos.val = 0 by omega]⟩
+    exact ⟨_, _, _, _, _, rfl, by omega, by omega, by omega, by omega,
+      by simp [show cap.val - pos.val = 0 by omega]⟩
   | succ n ih =>
-    intro rows pos hn hle hroom
+    intro ids records content order free pos hn hle h1 h2 h3 h4 h5
     rw [fictionet_engine_http2.streams.Streams.with_capacity_loop]
     have hlt : pos < cap := (UScalar.lt_equiv _ _).mpr (by omega)
-    obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (alloc.vec.Vec.push_spec rows blank (by omega))
-    obtain ⟨p1, hp1, hp1v⟩ := usize_add pos 1#usize (by scalar_tac)
-    replace hp1v : p1.val = pos.val + 1 := by rw [hp1v]; rfl
-    simp only [hlt, ↓reduceIte, fictionet_engine_http2.streams.Stream.new, bind_ok, hr1, hp1]
-    obtain ⟨v, hv, hvv⟩ := ih r1 p1 (by omega) (by omega) (by rw [hr1v]; simp; omega)
-    refine ⟨v, hv, ?_⟩
-    rw [hvv, hr1v, hp1v, List.append_assoc]
+    have hcap := cap.hBounds
+    obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (alloc.vec.Vec.push_spec ids 0#u32 (by scalar_tac))
+    obtain ⟨sn, hsn⟩ : ∃ s, fictionet_engine_http2.streams.Stream.new = ok s := ⟨_, rfl⟩
+    obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (alloc.vec.Vec.push_spec records
+      sn (by scalar_tac))
+    obtain ⟨c1, hc1, hc1v⟩ := ok_of_spec (alloc.vec.Vec.push_spec content
+      ⟨fictionet_engine_http2.octets.NONE, fictionet_engine_http2.octets.NONE, 0#usize, 0#usize⟩
+      (by scalar_tac))
+    obtain ⟨o1, ho1, ho1v⟩ := ok_of_spec (alloc.vec.Vec.push_spec order 0#usize (by scalar_tac))
+    obtain ⟨m1, hm1, hm1v⟩ := usize_sub cap 1#usize (by simp; omega)
+    replace hm1v : m1.val = cap.val - 1 := by simpa using hm1v
+    obtain ⟨d1, hd1, hd1v⟩ := usize_sub m1 pos (by omega)
+    obtain ⟨f1, hf1, hf1v⟩ := ok_of_spec (alloc.vec.Vec.push_spec free d1 (by scalar_tac))
+    obtain ⟨p1, hp1, hp1v⟩ := usize_add pos 1#usize (by simp; scalar_tac)
+    replace hp1v : p1.val = pos.val + 1 := by simpa using hp1v
+    simp only [hlt, ↓reduceIte, hi1, hsn, hr1, hc1, ho1, hm1, hd1, hf1, hp1, bind_ok,
+      fictionet_engine_http2.octets.Octets.empty]
+    obtain ⟨a1, a2, a3, a4, a5, hrun, e1, e2, e3, e4, e5⟩ := ih i1 r1 c1 o1 f1 p1 (by omega)
+      (by omega) (by rw [hi1v]; simp; omega) (by rw [hr1v]; simp; omega)
+      (by rw [hc1v]; simp; omega) (by rw [ho1v]; simp; omega) (by rw [hf1v]; simp; omega)
+    refine ⟨a1, a2, a3, a4, a5, hrun, e1, e2, e3, e4, ?_⟩
+    rw [e5, hf1v, hp1v]
+    simp only [List.map_append, List.map_cons, List.map_nil, List.append_assoc, List.cons_append,
+      List.nil_append, hd1v, hm1v]
     congr 1
-    rw [show cap.val - pos.val = (cap.val - (pos.val + 1)) + 1 by omega, List.replicate_succ]
-    rfl
+    rw [show cap.val - pos.val = (cap.val - (pos.val + 1)) + 1 by omega, List.range_succ,
+      List.reverse_append]
+    simp; omega
+
+/-- The free chunk chain links each chunk to the next. -/
+theorem arena_loop_spec (chunks : Usize) :
+    ∀ (n : Nat) (next : alloc.vec.Vec Usize) (pos : Usize), chunks.val - pos.val = n →
+      pos.val ≤ chunks.val → next.val.length = pos.val →
+      ∃ next', fictionet_engine_http2.octets.Arena.with_chunks_loop chunks next pos = ok next' ∧
+        next'.val.length = chunks.val ∧ (∀ i < chunks.val, i < pos.val → next'.val[i]? = next.val[i]?) ∧
+        ∀ i, pos.val ≤ i → i + 1 < chunks.val → (next'.val[i]?).map (·.val) = some (i + 1) := by
+  intro n
+  induction n with
+  | zero =>
+    intro next pos hn hle hl
+    rw [fictionet_engine_http2.octets.Arena.with_chunks_loop]
+    have hlt : ¬ pos < chunks := by intro h; have := (UScalar.lt_equiv _ _).mp h; omega
+    simp only [hlt, ↓reduceIte]
+    exact ⟨next, rfl, by omega, fun _ _ _ => rfl, fun i h1 h2 => by omega⟩
+  | succ n ih =>
+    intro next pos hn hle hl
+    rw [fictionet_engine_http2.octets.Arena.with_chunks_loop]
+    have hlt : pos < chunks := (UScalar.lt_equiv _ _).mpr (by omega)
+    have hcap := chunks.hBounds
+    obtain ⟨p1, hp1, hp1v⟩ := usize_add pos 1#usize (by simp; scalar_tac)
+    replace hp1v : p1.val = pos.val + 1 := by simpa using hp1v
+    have hpush : ∃ v, (if p1 < chunks then alloc.vec.Vec.push next p1
+        else alloc.vec.Vec.push next fictionet_engine_http2.octets.NONE) = ok v ∧
+        v.val.length = pos.val + 1 ∧ (∀ i < pos.val, v.val[i]? = next.val[i]?) ∧
+        (pos.val + 1 < chunks.val → (v.val[pos.val]?).map (·.val) = some (pos.val + 1)) := by
+      split
+      · rename_i hc
+        obtain ⟨v, hv, hvv⟩ := ok_of_spec (alloc.vec.Vec.push_spec next p1 (by scalar_tac))
+        refine ⟨v, hv, by rw [hvv]; simp [hl], fun i hi => by
+          rw [hvv]; simp [List.getElem?_append_left (by omega : i < next.val.length)], fun _ => ?_⟩
+        rw [hvv]; simp [hl, hp1v]
+      · rename_i hc
+        obtain ⟨v, hv, hvv⟩ := ok_of_spec (alloc.vec.Vec.push_spec next
+          fictionet_engine_http2.octets.NONE (by scalar_tac))
+        refine ⟨v, hv, by rw [hvv]; simp [hl], fun i hi => by
+          rw [hvv]; simp [List.getElem?_append_left (by omega : i < next.val.length)], fun h => ?_⟩
+        exact absurd ((UScalar.lt_equiv _ _).mpr (by omega)) hc
+    obtain ⟨v, hv, hvl, hvold, hvnew⟩ := hpush
+    simp only [hlt, ↓reduceIte, hp1, hv, bind_ok]
+    obtain ⟨w, hw, hwl, hwold, hwnew⟩ := ih v p1 (by omega) (by omega) (by omega)
+    refine ⟨w, hw, hwl, fun i hi hip => by rw [hwold i hi (by omega), hvold i hip], fun i h1 h2 => ?_⟩
+    by_cases he : i = pos.val
+    · subst he; rw [hwold _ (by omega) (by omega)]; exact hvnew h2
+    · exact hwnew i (by omega) h2
+
+/-- A chain through chunks each linked to the next is a run of numbers. -/
+theorem chain_run (next : List Usize) (k c : Nat)
+    (h : ∀ i, c ≤ i → i + 1 < c + k → (next[i]?).map (·.val) = some (i + 1)) :
+    chain next k c = List.range' c k := by
+  induction k generalizing c with
+  | zero => rfl
+  | succ k ih =>
+    rw [chain_succ, List.range'_succ]
+    congr 1
+    cases k with
+    | zero => rfl
+    | succ k =>
+      have hn : nxt next c = c + 1 := by
+        unfold nxt; rw [h c (le_refl _) (by omega)]; rfl
+      rw [hn]
+      exact ih (c + 1) (fun i h1 h2 => h i (by omega) (by omega))
 
 /-! ## The ring: an empty one, and appending -/
 
@@ -172,6 +223,12 @@ theorem with_capacity_spec {T : Type} (cap : Usize) :
 theorem vec_len_val {α : Type} (v : alloc.vec.Vec α) : (alloc.vec.Vec.len v).val = v.val.length := by
   simp
 
+theorem ring_place (n h i : Nat) (hh : h < n) (hi : i < n) :
+    (if i < n - h then h + i else i - (n - h)) = (h + i) % n := by
+  split
+  · rw [Nat.mod_eq_of_lt (by omega)]
+  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]; omega
+
 theorem place_spec {T : Type} (r : Fifo T) (i : Usize) (hh : r.head.val < r.slots.val.length)
     (hi : i.val < r.slots.val.length) :
     ∃ p : Usize, fictionet_engine_http2.ring.Ring.place r i = ok p ∧
@@ -185,7 +242,7 @@ theorem place_spec {T : Type} (r : Fifo T) (i : Usize) (hh : r.head.val < r.slot
   have hmax := r.slots.property
   by_cases hlt : i.val < r.slots.val.length - r.head.val
   · have hc : i < room := (UScalar.lt_equiv _ _).mpr (by omega)
-    obtain ⟨s, hs, hsv⟩ := usize_add r.head i (by rw [UScalar.max_USize_eq]; omega)
+    obtain ⟨s, hs, hsv⟩ := usize_add r.head i (by have := r.slots.property; omega)
     simp only [hlt, ↓reduceIte] at hplace
     exact ⟨s, by simp only [hc, ↓reduceIte, hs], by rw [hsv, ← hplace]⟩
   · have hc : ¬ i < room := by intro e; have := (UScalar.lt_equiv _ _).mp e; omega
@@ -209,9 +266,9 @@ theorem push_spec {T : Type} (r : Fifo T) (xs : List T) (y : T) (h : RingHolds r
   obtain ⟨p, hplace, hpv⟩ := place_spec r r.len hh hlen
   have hat : p.val < r.slots.val.length := by rw [hpv]; exact Nat.mod_lt _ (by omega)
   have hmax := r.slots.property
-  obtain ⟨l, hl, hlv⟩ := usize_add r.len 1#usize (by rw [UScalar.max_USize_eq]; simp; omega)
+  obtain ⟨l, hl, hlv⟩ := usize_add r.len 1#usize (by simp; omega)
   replace hlv : l.val = r.len.val + 1 := by rw [hlv]; rfl
-  have hidx := Http2EngineTable.index_mut_ok r.slots p hat
+  have hidx := index_mut_ok r.slots p hat
   have hset : (alloc.vec.Vec.set r.slots p (some y)).val = r.slots.val.set p.val (some y) := by
     simp [alloc.vec.Vec.set_val_eq]
   refine ⟨{ r with slots := alloc.vec.Vec.set r.slots p (some y), len := l }, ?_, ?_, ?_, rfl⟩
@@ -245,13 +302,104 @@ theorem push_spec {T : Type} (r : Fifo T) (xs : List T) (y : T) (h : RingHolds r
 
 /-! ## The constructor's parts -/
 
-theorem streams_with_capacity_spec (cap : Usize) :
-    ∃ t, fictionet_engine_http2.streams.Streams.with_capacity cap = ok t ∧ TableHolds t ∅ := by
-  obtain ⟨v, hv, -⟩ := rows_loop_spec cap cap.val (alloc.vec.Vec.with_capacity Row cap) 0#usize
-    (by simp) (by simp) (by simp [alloc.vec.Vec.with_capacity]; scalar_tac)
-  refine ⟨⟨v, 0#usize⟩, by simp [fictionet_engine_http2.streams.Streams.with_capacity, hv], ?_⟩
-  refine ⟨by simp, by simp [Http2EngineView.stored], by simp [Http2EngineView.stored],
-    fun k => by simp [Http2EngineView.stored]⟩
+/-- An empty table: every slot free, no counts. -/
+theorem streams_with_capacity_spec (cap : Usize) (server : Bool) :
+    ∃ t, fictionet_engine_http2.streams.Streams.with_capacity cap server = ok t ∧
+      Slots t ∧ CountedOver t (order t) ∧ order t = [] ∧ t.server = server ∧
+      t.order.val.length = cap.val := by
+  obtain ⟨a1, a2, a3, a4, a5, hrun, e1, e2, e3, e4, e5⟩ := streams_loop_spec cap cap.val
+    (alloc.vec.Vec.with_capacity U32 cap) (alloc.vec.Vec.with_capacity RecordOf cap)
+    (alloc.vec.Vec.with_capacity Held cap) (alloc.vec.Vec.with_capacity Usize cap)
+    (alloc.vec.Vec.with_capacity Usize cap) 0#usize (by simp) (by simp)
+    (by simp [alloc.vec.Vec.with_capacity]) (by simp [alloc.vec.Vec.with_capacity])
+    (by simp [alloc.vec.Vec.with_capacity]) (by simp [alloc.vec.Vec.with_capacity])
+    (by simp [alloc.vec.Vec.with_capacity])
+  simp [alloc.vec.Vec.with_capacity] at e5
+  have hfl : a5.val.length = cap.val := by
+    have := congrArg List.length e5; simp at this; omega
+  have hord : order ⟨a1, a2, a3, a4, 0#usize, a5, cap, server, 0#usize, 0#usize, 0#usize, 0#usize,
+      0#usize⟩ = [] := by simp [order]
+  refine ⟨⟨a1, a2, a3, a4, 0#usize, a5, cap, server, 0#usize, 0#usize, 0#usize, 0#usize, 0#usize⟩,
+    by simp [fictionet_engine_http2.streams.Streams.with_capacity, hrun], ?_, ?_, hord, rfl, e4⟩
+  · refine ⟨by simp [e1, e4], by simp [e2, e4], by simp [e3, e4], by simp [hfl, e4], by simp [e4],
+      ?_, by simp [hord]⟩
+    rw [hord, List.nil_append]
+    simp only [freeSlots]
+    rw [List.take_of_length_le (by simp [hfl]), e5, e4]
+    exact List.reverse_perm _
+  · rw [hord]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+theorem arena_chunks_spec (receive streams : Usize) (hr : receive.val ≤ 2 ^ 28)
+    (hs : streams.val ≤ 2 ^ 20) :
+    ∃ c : Usize, fictionet_engine_http2.arena_chunks receive streams = ok c ∧
+      c.val = (receive.val + chunk - 1) / chunk + 2 * streams.val := by
+  unfold fictionet_engine_http2.arena_chunks
+  rw [chunk_eq]
+  have := usize_max_ge
+  obtain ⟨i1, hi1, hi1v⟩ := usize_add receive 256#usize (by simp; omega)
+  simp at hi1v
+  obtain ⟨i2, hi2, hi2v⟩ := usize_sub i1 1#usize (by simp; omega)
+  simp at hi2v
+  obtain ⟨i3, hi3, hi3v⟩ := UScalar.div_spec i2 (y := 256#usize) (by simp)
+  simp at hi3v
+  obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#usize) (y := streams) (by scalar_tac))
+  simp at hi4v
+  obtain ⟨i5, hi5, hi5v⟩ := usize_add i3 i4 (by rw [hi3v, hi4v]; omega)
+  refine ⟨i5, by simp [hi1, hi2, hi3, hi4, hi5], ?_⟩
+
+  rw [hi5v, hi3v, hi4v, hi2v, hi1v]; simp [chunk]
+
+/-- A fresh arena: every chunk free, one chain in order. -/
+theorem with_chunks_spec (chunks : Usize) (hc : chunks.val ≤ 2 ^ 23) :
+    ∃ A, fictionet_engine_http2.octets.Arena.with_chunks chunks = ok A ∧ ArenaHolds A [] ∧
+      A.next.val.length = chunks.val := by
+  obtain ⟨nx, hnx, hnxl, -, hnxlink⟩ := arena_loop_spec chunks chunks.val
+    (alloc.vec.Vec.with_capacity Usize chunks) 0#usize (by simp) (by simp)
+    (by simp [alloc.vec.Vec.with_capacity])
+  have := usize_max_ge
+  obtain ⟨m, hm, hmv⟩ := ok_of_spec (UScalar.mul_spec (x := chunks)
+    (y := fictionet_engine_http2.octets.CHUNK) (by rw [chunk_eq]; simp; scalar_tac))
+  rw [chunk_eq] at hmv
+  obtain ⟨bs, hbs, hbsv, -⟩ := ok_of_spec (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8 m rfl)
+  have hchain : chain nx.val chunks.val 0 = List.range chunks.val := by
+    rw [chain_run nx.val chunks.val 0 (fun i _ h2 => hnxlink i (by simp) (by omega)),
+      List.range_eq_range']
+  have hbytes : bs.val.length = chunk * nx.val.length := by
+    rw [hbsv, hnxl]; simp [hmv, chunk]; ring
+  by_cases hz : chunks = 0#usize
+  · have hz' : chunks.val = 0 := by rw [hz]; rfl
+    refine ⟨⟨bs, nx, fictionet_engine_http2.octets.NONE, chunks⟩, ?_, ⟨hbytes, ?_, fun _ h => by
+      simp at h, by rw [hnxl]; exact hc⟩, hnxl⟩
+    · unfold fictionet_engine_http2.octets.Arena.with_chunks
+      dsimp only
+      rw [hnx, bind_ok, hm, bind_ok, hbs, bind_ok]
+      simp only [hz, ↓reduceIte]
+    · simp [freeChain, hz', hnxl]
+  · refine ⟨⟨bs, nx, 0#usize, chunks⟩, ?_, ⟨hbytes, ?_, fun _ h => by simp at h,
+      by rw [hnxl]; exact hc⟩, hnxl⟩
+    · unfold fictionet_engine_http2.octets.Arena.with_chunks
+      dsimp only
+      rw [hnx, bind_ok, hm, bind_ok, hbs, bind_ok]
+      simp only [hz, ↓reduceIte]
+    · simp only [List.flatMap_nil, List.nil_append, freeChain, hnxl]
+      rw [show (0#usize).val = 0 from rfl, hchain]
+
+/-- An empty octet ring of `capacity` octets. -/
+theorem byte_ring_spec (cap : Usize) :
+    ∃ r, fictionet_engine_http2.octets.ByteRing.with_capacity cap = ok r ∧ OctetsHold r [] ∧
+      r.bytes.val.length = cap.val := by
+  obtain ⟨v, hv, hvv, -⟩ := ok_of_spec (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8 cap rfl)
+  refine ⟨⟨v, 0#usize, 0#usize⟩, by simp [fictionet_engine_http2.octets.ByteRing.with_capacity, hv],
+    ⟨rfl, by simp, ?_, fun i h => by simp at h⟩, by simp [hvv]⟩
+  by_cases hc : cap.val = 0
+  · right; simp [hvv, hc]
+  · left; simp [hvv]; omega
+
+theorem cast_usize (v : U64) (h : v.val ≤ 2 ^ 28) : (UScalar.cast .Usize v).val = v.val := by
+  apply UScalar.cast_val_mod_pow_of_inBounds_eq
+  have : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits := by
+    rcases System.Platform.numBits_eq with e | e <;> simp [UScalarTy.numBits, e]
+  omega
 
 theorem settings_valid_spec (v : fictionet_engine_http2.Settings) :
     fictionet_engine_http2.Settings.valid v = ok ((settings v).Valid) := by
@@ -341,11 +489,11 @@ def config (bytes : B → List UInt8) (hpack : Hpack.Limits) (c : fictionet_engi
   hpack := hpack
 
 /-- The documented maxima the engine allocates within: record budgets up to
-`MAX_RECORDS` (2^24) and octet budgets up to `MAX_OCTETS` (2^60). -/
+`MAX_RECORDS` (2^20) and octet budgets up to `MAX_OCTETS` (2^28). -/
 def Addressable (c : fictionet_engine_http2.Config B) : Prop :=
-  c.queued_output_limit.val ≤ 2 ^ 24 ∧ c.stored_stream_limit.val ≤ 2 ^ 24 ∧
-    c.outstanding_settings_limit.val ≤ 2 ^ 24 ∧ c.queued_output_byte_limit.val ≤ 2 ^ 60 ∧
-    c.receive_buffer_limit.val ≤ 2 ^ 60 ∧ c.field_block_limit.val ≤ 2 ^ 60
+  c.queued_output_limit.val ≤ 2 ^ 20 ∧ c.stored_stream_limit.val ≤ 2 ^ 20 ∧
+    c.outstanding_settings_limit.val ≤ 2 ^ 20 ∧ c.queued_output_byte_limit.val ≤ 2 ^ 28 ∧
+    c.receive_buffer_limit.val ≤ 2 ^ 28 ∧ c.field_block_limit.val ≤ 2 ^ 28
 
 /-- What the spec's `initial` accepts. -/
 def Usable (c : fictionet_engine_http2.Config B) : Prop :=
@@ -369,9 +517,9 @@ theorem guard_iff (c : fictionet_engine_http2.Config B) :
           decide (c.receive_buffer_limit ≤ fictionet_engine_http2.MAX_OCTETS)) &&
           decide (c.field_block_limit ≤ fictionet_engine_http2.MAX_OCTETS))) = true ↔
       Usable c ∧ Addressable c := by
-  have hrec : fictionet_engine_http2.MAX_RECORDS = 16777216#usize := by
+  have hrec : fictionet_engine_http2.MAX_RECORDS = 1048576#usize := by
     unfold fictionet_engine_http2.MAX_RECORDS; rfl
-  have hoct : fictionet_engine_http2.MAX_OCTETS = 1152921504606846976#u64 := by
+  have hoct : fictionet_engine_http2.MAX_OCTETS = 268435456#u64 := by
     unfold fictionet_engine_http2.MAX_OCTETS; rfl
   simp [hrec, hoct, Usable, Addressable, UScalar.lt_equiv, UScalar.le_equiv, and_assoc]
 
@@ -410,6 +558,14 @@ theorem start_eq (bytes : B → List UInt8) (hpack : Hpack.Limits)
 exactly when the spec starts (`Config.start`) and the budgets are within the
 documented maxima; that engine is the spec's start state, which meets the
 spec's memory bound. -/
+theorem role_server_spec (r : fictionet_engine_http2.Role) :
+    fictionet_engine_http2.Role.server r = ok (Http2EngineView.role r == .server) := by
+  cases r <;> rfl
+
+/-- The constructor returns for every configuration. It gives an engine
+exactly when the spec starts (`Config.start`) and the budgets are within the
+documented maxima; that engine is the spec's start state, which meets the
+spec's memory bound. -/
 theorem starts (bytes : B → List UInt8) (hpack : Hpack.Limits)
     (c : fictionet_engine_http2.Config B) :
     ∃ r, fictionet_engine_http2.Http2.new c = ok r ∧
@@ -423,27 +579,28 @@ theorem starts (bytes : B → List UInt8) (hpack : Hpack.Limits)
     have hu' := hu
     obtain ⟨hv, hq0, hr0, hb0, hs0⟩ := hu'
     simp only [hu, ↓reduceIte] at hstart
-    have hmax := usize_big
+    have hmax := usize_max_ge
     obtain ⟨q, hqc, hqv⟩ : ∃ q : Usize, fictionet_engine_http2.queue_capacity
         c.queued_output_limit c.stored_stream_limit = ok q ∧
         q.val = c.queued_output_limit.val + 2 * (c.stored_stream_limit.val + 4) := by
       unfold fictionet_engine_http2.queue_capacity
-      obtain ⟨i, hi, hiv⟩ := usize_add c.stored_stream_limit 4#usize
-        (by rw [UScalar.max_USize_eq]; simp; omega)
+      obtain ⟨i, hi, hiv⟩ := usize_add c.stored_stream_limit 4#usize (by simp; omega)
       replace hiv : i.val = c.stored_stream_limit.val + 4 := by rw [hiv]; rfl
       obtain ⟨j, hj, hjv⟩ := ok_of_spec (UScalar.mul_spec (x := 2#usize) (y := i)
         (by rw [UScalar.max_USize_eq]; simp; omega))
       replace hjv : j.val = 2 * i.val := by rw [hjv]; rfl
-      obtain ⟨k, hk, hkv⟩ := usize_add c.queued_output_limit j
-        (by rw [UScalar.max_USize_eq, hjv]; omega)
+      obtain ⟨k, hk, hkv⟩ := usize_add c.queued_output_limit j (by rw [hjv]; omega)
       refine ⟨k, by simp [hi, hj, hk], ?_⟩
       rw [hkv, hjv, hiv]
+    have hobc := cast_usize c.queued_output_byte_limit hob
+    have hrbc := cast_usize c.receive_buffer_limit hrb
+    have hfbc := cast_usize c.field_block_limit hfb
     obtain ⟨u, hu0, huh, hul⟩ := with_capacity_spec (T := fictionet_engine_http2.Unacked)
       c.outstanding_settings_limit
     obtain ⟨u1, hu1, hu1h, hu1l, -⟩ :=
       push_spec u [] ({ values := c.ours, sent_at := 0#u64 } : fictionet_engine_http2.Unacked)
         huh (by simp [hul]; omega)
-    obtain ⟨w, hw, hwh, hwl⟩ := with_capacity_spec (T := fictionet_engine_http2.Transmission) q
+    obtain ⟨w, hw, hwh, hwl⟩ := with_capacity_spec (T := fictionet_engine_http2.Transmission B) q
     obtain ⟨w1, hw1, hw1h, hw1l, -⟩ :=
       push_spec w [] (fictionet_engine_http2.Transmission.Settings c.ours) hwh
         (by simp [hwl, hqv])
@@ -453,17 +610,26 @@ theorem starts (bytes : B → List UInt8) (hpack : Hpack.Limits)
         cases hl : c.ours.max_header_list_size <;> simp [Entries, role, settings, hm, hl]
     obtain ⟨qb, hqb, hqbv⟩ := ok_of_spec (UScalar.mul_spec (x := 6#u64) (y := k)
       (by rw [hkv]; scalar_tac))
-    obtain ⟨po, hpo, -⟩ := new_loop0_spec 8 (alloc.vec.Vec.with_capacity Usize
-      fictionet_engine_http2.PING_LIMIT) (by simp [alloc.vec.Vec.with_capacity])
+    obtain ⟨po, hpo, hpov⟩ := new_loop_spec 8 (alloc.vec.Vec.with_capacity Usize
+      fictionet_engine_http2.PING_LIMIT) 0#usize (by simp) (by simp)
       (by simp [alloc.vec.Vec.with_capacity])
-    obtain ⟨i1, hi1, -⟩ := ok_of_spec (UScalar.mul_spec (x := fictionet_engine_http2.PING_LIMIT)
+    obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.mul_spec (x := fictionet_engine_http2.PING_LIMIT)
       (y := c.stored_stream_limit) (by rw [ping_limit_eq, UScalar.max_USize_eq]; simp; omega))
-    obtain ⟨pc, hpc, -⟩ := new_loop1_spec c.stored_stream_limit
-      (by rw [UScalar.max_USize_eq]; omega)
-      (8 * c.stored_stream_limit.val) (alloc.vec.Vec.with_capacity U32 i1) 0#usize (by simp)
-      (by simp) (by simp [alloc.vec.Vec.with_capacity]; omega)
-    obtain ⟨t, ht, hth⟩ := streams_with_capacity_spec c.stored_stream_limit
+    obtain ⟨pc, hpc, hpcv, -⟩ := ok_of_spec (alloc.vec.from_elem_spec core.clone.CloneU32 0#u32 i1 rfl)
+    obtain ⟨t, ht, hts, htc, hto, htsv, htl⟩ := streams_with_capacity_spec c.stored_stream_limit
+      (Http2EngineView.role c.role == .server)
+    obtain ⟨ch, hch, hchv⟩ := arena_chunks_spec (UScalar.cast .Usize c.receive_buffer_limit)
+      c.stored_stream_limit (by rw [hrbc]; exact hrb) hst
+    obtain ⟨A, hA, hAh, -⟩ := with_chunks_spec ch (by rw [hchv, hrbc]; simp [chunk]; omega)
     obtain ⟨ev, hev, hevh, hevl⟩ := with_capacity_spec (T := fictionet_engine_http2.Event) q
+    obtain ⟨br, hbr, hbrh, hbrl⟩ := byte_ring_spec (UScalar.cast .Usize c.queued_output_byte_limit)
+    obtain ⟨d32, hd32, -⟩ := UScalar.div_spec (UScalar.cast .Usize c.queued_output_byte_limit)
+      (y := 32#usize) (by simp)
+    obtain ⟨fl, hfl, hflh, -⟩ := with_capacity_spec (T := fictionet_engine_http2.FieldLengths) d32
+    obtain ⟨ids, hids, hidsh, -⟩ := with_capacity_spec (T := U32) c.stored_stream_limit
+    obtain ⟨bl, hbl, hblh, hbll⟩ := with_capacity_spec (T := U64) q
+    obtain ⟨fb, hfbv, -, -⟩ := ok_of_spec (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8
+      (UScalar.cast .Usize c.field_block_limit) rfl)
     obtain ⟨s0, hs0i, hs0v⟩ := initial_spec
     unfold fictionet_engine_http2.Http2.new
     simp only [settings_valid_spec, bind_ok]
@@ -471,7 +637,8 @@ theorem starts (bytes : B → List UInt8) (hpack : Hpack.Limits)
     rotate_left
     · rename_i hc
       exact absurd (hguard.mpr ⟨hu, hq, hst, hos, hob, hrb, hfb⟩) hc
-    simp only [hqc, hu0, hu1, hw, hw1, hk, hqb, hpo, hi1, hpc, ht, hev, hs0i, bind_ok]
+    simp only [hqc, lift, hu0, hu1, hw, hw1, hk, hqb, hpo, hs0i, hi1, hpc, role_server_spec, ht,
+      hch, hA, hev, hbr, hd32, hfl, hids, hbl, hfbv, bind_ok]
     refine ⟨_, rfl, ?_, fun x' hx' => ?_⟩
     · rw [hstart]
       exact ⟨fun _ => ⟨rfl, hq, hst, hos, hob, hrb, hfb⟩, fun _ => rfl⟩
@@ -479,7 +646,16 @@ theorem starts (bytes : B → List UInt8) (hpack : Hpack.Limits)
     refine ⟨_, hstart, ?_, (Memory.start_bounded _ _ hstart).1⟩
     exact {
       role := rfl
-      table := ⟨∅, rfl, hth⟩
+      slots := hts
+      counted := htc
+      server := htsv
+      records := ⟨⟨∅, rfl⟩, fun k => by simp [slotOf, hto, Initial, Records.get]⟩
+      nondefault := by simp [hto]
+      named := by simp [hto]
+      tableRoom := htl
+      content := ⟨⟨∅, rfl⟩, fun k => by simp [slotOf, hto, Records.get]; rfl⟩
+      arena := by rw [hto]; exact hAh
+      contentBytes := by simp [hto]
       localHigh := rfl
       remoteHigh := rfl
       peerSettings := hs0v.symm
@@ -502,14 +678,26 @@ theorem starts (bytes : B → List UInt8) (hpack : Hpack.Limits)
       firstGoawayAt := rfl
       reservedLimit := rfl
       settingsLimit := rfl
+      pingSlots := by
+        rw [hpov]; simp [alloc.vec.Vec.with_capacity, PingLimit, List.range_eq_range']
+      pingCount := by simp [PingLimit]
+      pingRoom := ⟨by rw [hpcv, hi1v, ping_limit_eq]; simp [PingLimit],
+        fun slot hs => by
+          have hall : ∀ p ∈ (Array.repeat 8#usize
+              (⟨0#u64, 0#usize⟩ : fictionet_engine_http2.Ping)).val, p.closed.val = 0 := by
+            intro p hp; simp [Array.repeat] at hp; rw [hp]; rfl
+          cases e : (Array.repeat 8#usize (⟨0#u64, 0#usize⟩ : fictionet_engine_http2.Ping)).val[slot]? with
+          | none => simp
+          | some p => simp [hall p (List.mem_of_getElem? e)]⟩
       pings := by simp [Initial]
       pingClosed := by simp [Initial]
       authorities := rfl
-      wire := ⟨_, hw1h, rfl⟩
-      events := ⟨[], hevh, rfl⟩
-      processFields := rfl
-      fragments := rfl
-      content := ⟨∅, rfl, fun k => by simp⟩
+      wire := ⟨_, hw1h, rfl, by simp [lengthsAgree]⟩
+      events := ⟨[], [], [], [], hevh, hbrh, hflh, hidsh, rfl, rfl⟩
+      processFields := ⟨[], hblh, rfl⟩
+      fragments := ⟨rfl, rfl, by simp, by simp⟩
+      failedEmpty := fun k _ => by simp [Records.get]; rfl
+      fragmentsClear := fun _ => rfl
       prefaceDrained := rfl
       outputLimit := rfl
       blockLimit := rfl
@@ -518,9 +706,10 @@ theorem starts (bytes : B → List UInt8) (hpack : Hpack.Limits)
       outputByteLimit := rfl
       queuedBytes := by
         simp [queuedBytes, transmissionBytes, settings_payload_length, hqbv, hkv]
-      contentBytes := rfl
       wireRoom := by simp [hw1l, hwl, hqv, queueCapacity]
-      eventRoom := by simp [hevl, hqv, queueCapacity] }
+      eventRoom := by simp [hevl, hqv, queueCapacity]
+      blockRoom := by simp [hbll, hqv, queueCapacity]
+      noticeRoom := by rw [hbrl, hobc]; exact hob }
   · refine ⟨none, ?_, ?_, fun x hx => by cases hx⟩
     · unfold fictionet_engine_http2.Http2.new
       simp only [settings_valid_spec, bind_ok]
