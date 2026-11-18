@@ -37,8 +37,8 @@ theorem mergeW_value {α : Type} (le : α → α → Bool) (xs ys : List α) :
   fun_induction mergeW le xs ys with
   | case1 ys => simp
   | case2 x xs => simp
-  | case3 x xs y ys h r ih => simp [List.merge, h, r, ih]
-  | case4 x xs y ys h r ih => simp [List.merge, h, r, ih]
+  | case3 x xs y ys h r ih => simp [h, r, ih]
+  | case4 x xs y ys h r ih => simp [h, r, ih]
 
 theorem mergeW_work {α : Type} (le : α → α → Bool) (xs ys : List α) :
     1 ≤ (mergeW le xs ys).2 ∧ (mergeW le xs ys).2 ≤ xs.length + ys.length + 1 := by
@@ -100,57 +100,69 @@ theorem mergeSortW_work {α : Type} (le : α → α → Bool) (l : List α) :
     have mw := mergeW_work le (mergeSortW le ((a :: b :: xs).take ((xs.length + 2 + 1) / 2))).1
       (mergeSortW le ((a :: b :: xs).drop ((xs.length + 2 + 1) / 2))).1
     rw [mergeSortW_length, mergeSortW_length] at mw
+    have hx : ((a :: b :: xs).take ((xs.length + 2 + 1) / 2)).length = (xs.length + 3) / 2 := by
+      simp only [List.length_take, List.length_cons]; omega
+    have hy : ((a :: b :: xs).drop ((xs.length + 2 + 1) / 2)).length = (xs.length + 2) / 2 := by
+      simp only [List.length_drop, List.length_cons]; omega
+    rw [hx] at ihl mw
+    rw [hy] at ihr mw
     rw [mergeSortW]
-    simp only [List.length_take, List.length_drop, List.length_cons] at ihl ihr mw ⊢
-    generalize xs.length = n at *
-    have ea : min ((n + 2 + 1) / 2) (n + 1 + 1) = (n + 3) / 2 := by omega
-    have eb : n + 1 + 1 - (n + 2 + 1) / 2 = (n + 2) / 2 := by omega
-    rw [ea] at ihl mw
-    rw [eb] at ihr mw
-    generalize ha : (n + 3) / 2 = x at *
-    generalize hb : (n + 2) / 2 = y at *
-    have sum : x + y = n + 2 := by omega
-    have x1 : 1 ≤ x := by omega
-    have y1 : 1 ≤ y := by omega
-    have sq : (n + 2) * (n + 2) = x * x + 2 * (x * y) + y * y := by rw [← sum]; ring
-    have xy1 : x ≤ x * y := Nat.le_mul_of_pos_right x y1
-    have xy2 : y ≤ x * y := Nat.le_mul_of_pos_left y x1
+    simp only [List.length_cons]
+    generalize (mergeSortW le ((a :: b :: xs).take ((xs.length + 2 + 1) / 2))).2 = L at *
+    generalize (mergeSortW le ((a :: b :: xs).drop ((xs.length + 2 + 1) / 2))).2 = R at *
+    generalize (mergeW le (mergeSortW le ((a :: b :: xs).take ((xs.length + 2 + 1) / 2))).1
+      (mergeSortW le ((a :: b :: xs).drop ((xs.length + 2 + 1) / 2))).1).2 = M at *
+    have e : xs.length + 1 + 1 = (xs.length + 3) / 2 + (xs.length + 2) / 2 := by omega
+    have x1 : 1 ≤ (xs.length + 3) / 2 := by omega
+    have y1 : 1 ≤ (xs.length + 2) / 2 := by omega
+    have sq : (xs.length + 1 + 1) * (xs.length + 1 + 1) =
+        (xs.length + 3) / 2 * ((xs.length + 3) / 2) +
+          2 * ((xs.length + 3) / 2 * ((xs.length + 2) / 2)) +
+          (xs.length + 2) / 2 * ((xs.length + 2) / 2) := by
+      generalize (xs.length + 3) / 2 = X at e ⊢
+      generalize (xs.length + 2) / 2 = Y at e ⊢
+      rw [e]; ring
+    have xy1 : (xs.length + 3) / 2 ≤ (xs.length + 3) / 2 * ((xs.length + 2) / 2) :=
+      Nat.le_mul_of_pos_right _ y1
+    have xy2 : (xs.length + 2) / 2 ≤ (xs.length + 3) / 2 * ((xs.length + 2) / 2) :=
+      Nat.le_mul_of_pos_left _ x1
     omega
 termination_by l.length
+
 
 /-- The duplicate removal of `List.eraseDupsBy` with its work: each cell is
     compared with the cells kept so far. -/
 def eraseLoopW {α : Type} (r : α → α → Bool) : List α → List α → List α × Nat
   | [], bs => (bs.reverse, bs.length + 1)
-  | a :: as, bs =>
-    let w := eraseLoopW r as (if bs.any (r a) then bs else a :: bs)
+  | a :: rest, bs =>
+    let w := eraseLoopW r rest (if bs.any (r a) then bs else a :: bs)
     (w.1, w.2 + bs.length + 1)
 
-theorem eraseLoopW_value {α : Type} (r : α → α → Bool) (as bs : List α) :
-    (eraseLoopW r as bs).1 = List.eraseDupsBy.loop r as bs := by
-  induction as generalizing bs with
+theorem eraseLoopW_value {α : Type} (r : α → α → Bool) (rest bs : List α) :
+    (eraseLoopW r rest bs).1 = List.eraseDupsBy.loop r rest bs := by
+  induction rest generalizing bs with
   | nil => simp [eraseLoopW, List.eraseDupsBy.loop]
-  | cons a as ih =>
+  | cons a rest ih =>
     simp only [eraseLoopW, List.eraseDupsBy.loop]
     cases h : bs.any (r a) <;> simp [ih]
 
-theorem eraseLoopW_work {α : Type} (r : α → α → Bool) (as bs : List α) :
-    bs.length + 1 ≤ (eraseLoopW r as bs).2 ∧
-      (eraseLoopW r as bs).2 ≤ (as.length + 1) * (as.length + bs.length + 1) := by
-  induction as generalizing bs with
+theorem eraseLoopW_work {α : Type} (r : α → α → Bool) (rest bs : List α) :
+    bs.length + 1 ≤ (eraseLoopW r rest bs).2 ∧
+      (eraseLoopW r rest bs).2 ≤ (rest.length + 1) * (rest.length + bs.length + 1) := by
+  induction rest generalizing bs with
   | nil => simp [eraseLoopW]
-  | cons a as ih =>
+  | cons a rest ih =>
     simp only [eraseLoopW, List.length_cons]
     have step : (if bs.any (r a) = true then bs else a :: bs).length ≤ bs.length + 1 := by
       split <;> simp
     obtain ⟨lo, hi⟩ := ih (if bs.any (r a) = true then bs else a :: bs)
     generalize (if bs.any (r a) = true then bs else a :: bs).length = m at *
-    have mono : (as.length + 1) * (as.length + m + 1) ≤ (as.length + 1) * (as.length + bs.length + 2) :=
+    have mono : (rest.length + 1) * (rest.length + m + 1) ≤ (rest.length + 1) * (rest.length + bs.length + 2) :=
       Nat.mul_le_mul_left _ (by omega)
-    have grow : (as.length + 1) * (as.length + bs.length + 2) + bs.length + 1 ≤
-        (as.length + 1 + 1) * (as.length + 1 + bs.length + 1) := by
-      have e : (as.length + 1 + 1) * (as.length + 1 + bs.length + 1) =
-          (as.length + 1) * (as.length + bs.length + 2) + (as.length + bs.length + 2) := by ring
+    have grow : (rest.length + 1) * (rest.length + bs.length + 2) + bs.length + 1 ≤
+        (rest.length + 1 + 1) * (rest.length + 1 + bs.length + 1) := by
+      have e : (rest.length + 1 + 1) * (rest.length + 1 + bs.length + 1) =
+          (rest.length + 1) * (rest.length + bs.length + 2) + (rest.length + bs.length + 2) := by ring
       omega
     constructor <;> omega
 
