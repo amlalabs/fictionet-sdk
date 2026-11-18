@@ -19,4 +19,6 @@ name = "engine"
 harness = false
 
 [dev-dependencies]
+divan = "0.1"
 etherparse = "0.21"
+fictionet-bench-support = { path = "../../bench-support" }
