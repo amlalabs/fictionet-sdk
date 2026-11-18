@@ -20,11 +20,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::find]: loop 0:
+/-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::find_from]: loop 0:
     Source: 'engines/dns/src/slots.rs'
     Visibility: public -/
 @[rust_loop]
-def slots.Slots.find_loop
+def slots.Slots.find_from_loop
   {T : Type _} {K : Type _} {N : Std.Usize} (tableTestInst : table.Test K T)
   (self : slots.Slots T N) (test : K) («at» : Std.Usize) :
   Result Std.Usize
@@ -43,27 +43,38 @@ def slots.Slots.find_loop
         then ok «at»
         else
           let at1 ← «at» + 1#usize
-          slots.Slots.find_loop tableTestInst self test at1
+          slots.Slots.find_from_loop tableTestInst self test at1
       else
         let at1 ← «at» + 1#usize
-        slots.Slots.find_loop tableTestInst self test at1
+        slots.Slots.find_from_loop tableTestInst self test at1
     else
       let at1 ← «at» + 1#usize
-      slots.Slots.find_loop tableTestInst self test at1
+      slots.Slots.find_from_loop tableTestInst self test at1
   else ok self.count
 partial_fixpoint
+
+/-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::find_from]:
+    Source: 'engines/dns/src/slots.rs'
+    Visibility: public -/
+@[reducible]
+def slots.Slots.find_from
+  {T : Type _} {K : Type _} {N : Std.Usize} (coremarkerCopyInst :
+  core.marker.Copy T) (tableTestInst : table.Test K T) (self : slots.Slots T N)
+  (test : K) («from» : Std.Usize) :
+  Result Std.Usize
+  := do
+  slots.Slots.find_from_loop tableTestInst self test «from»
 
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::find]:
     Source: 'engines/dns/src/slots.rs'
     Visibility: public -/
-@[reducible]
 def slots.Slots.find
   {T : Type _} {K : Type _} {N : Std.Usize} (coremarkerCopyInst :
   core.marker.Copy T) (tableTestInst : table.Test K T) (self : slots.Slots T N)
   (test : K) :
   Result Std.Usize
   := do
-  slots.Slots.find_loop tableTestInst self test 0#usize
+  slots.Slots.find_from coremarkerCopyInst tableTestInst self test 0#usize
 
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::any]:
     Source: 'engines/dns/src/slots.rs'

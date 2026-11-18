@@ -14,7 +14,7 @@ public import FictionetEngineDns.Groups.table_OnTcp
 public import FictionetEngineDns.Groups.table_Uses
 public import FictionetEngineDns.Groups.table_KeyIs
 public import FictionetEngineDns.Groups.table_remove_loop
-public import FictionetEngineDns.Groups.slots_Slots_find_loop
+public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

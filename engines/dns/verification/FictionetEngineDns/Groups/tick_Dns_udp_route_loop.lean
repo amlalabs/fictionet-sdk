@@ -8,7 +8,7 @@ public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.slots_Slots_find_loop
+public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
 public import FictionetEngineDns.Groups.lookup_sends
 public import FictionetEngineDns.Groups.lookup_server_count
 public import FictionetEngineDns.Groups.tick_Dns_udp_source_loop

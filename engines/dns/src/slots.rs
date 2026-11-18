@@ -20,6 +20,19 @@ fn shift_up<const N: usize>(order: &mut [u16; N], from: usize, count: usize) {
     }
 }
 
+/// Move the entries at positions `..count` down one position, from the
+/// last one, so that position 0 can take a new entry.
+fn shift_down<const N: usize>(order: &mut [u16; N], count: usize) {
+    let mut k = count;
+    while k > 0 {
+        if k < N {
+            let entry = order[k - 1];
+            order[k] = entry;
+        }
+        k -= 1;
+    }
+}
+
 pub struct Slots<T, const N: usize> {
     pub rows: [T; N],
     pub order: [u16; N],
@@ -75,9 +88,38 @@ impl<T: Copy, const N: usize> Slots<T, N> {
         self.count = count - 1;
     }
 
+    /// Put `entry` first, in the first free slot; the other entries move
+    /// down one position. Nothing changes when every slot is live.
+    pub fn push_front(&mut self, entry: T) {
+        let count = self.count;
+        if count >= N {
+            return;
+        }
+        let slot = self.order[count];
+        self.rows[slot as usize] = entry;
+        shift_down(&mut self.order, count);
+        self.order[0] = slot;
+        self.count = count + 1;
+    }
+
+    /// Remove every entry `test` picks; the others keep their order.
+    pub fn remove_all<K: Test<T>>(&mut self, test: &K) {
+        let mut at = self.find_from(test, 0);
+        while at < self.count {
+            self.remove_at(at);
+            at = self.find_from(test, at);
+        }
+    }
+
     /// The position of the first entry `test` picks, or the count.
     pub fn find<K: Test<T>>(&self, test: &K) -> usize {
-        let mut at = 0;
+        self.find_from(test, 0)
+    }
+
+    /// The position of the first entry from position `from` on that
+    /// `test` picks, or the count.
+    pub fn find_from<K: Test<T>>(&self, test: &K, from: usize) -> usize {
+        let mut at = from;
         while at < self.count {
             if at < N {
                 let slot = self.order[at] as usize;

@@ -15,7 +15,7 @@ public import FictionetEngineDns.Groups.lookup_sends
 public import FictionetEngineDns.Groups.lookup_server_count
 public import FictionetEngineDns.Groups.lookup_all_in_round_loop
 public import FictionetEngineDns.Groups.slots_Slots_slot
-public import FictionetEngineDns.Groups.tick_RttFor
+public import FictionetEngineDns.Groups.rtt_RttFor
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

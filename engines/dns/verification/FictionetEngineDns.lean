@@ -25,7 +25,7 @@ public import FictionetEngineDns.Groups.table_OnTcp
 public import FictionetEngineDns.Groups.table_Uses
 public import FictionetEngineDns.Groups.table_KeyIs
 public import FictionetEngineDns.Groups.table_remove_loop
-public import FictionetEngineDns.Groups.slots_Slots_find_loop
+public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
 public import FictionetEngineDns.Groups.Dns_enqueue
 public import FictionetEngineDns.Groups.tick_OpenChoice
 public import FictionetEngineDns.Groups.tick_Config_source_for_loop
@@ -51,7 +51,7 @@ public import FictionetEngineDns.Groups.tick_Dns_udp_source_loop
 public import FictionetEngineDns.Groups.table_PortTaken
 public import FictionetEngineDns.Groups.table_FromPort
 public import FictionetEngineDns.Groups.tick_Dns_udp_route_loop
-public import FictionetEngineDns.Groups.tick_RttFor
+public import FictionetEngineDns.Groups.rtt_RttFor
 public import FictionetEngineDns.Groups.lookup_first_next_loop
 public import FictionetEngineDns.Groups.tick_Dns_expire
 public import FictionetEngineDns.Groups.table_Expired
@@ -101,3 +101,6 @@ public import FictionetEngineDns.Groups.names_Name_bytes
 public import FictionetEngineDns.Groups.reply_offered
 public import FictionetEngineDns.Groups.reply_Answers
 public import FictionetEngineDns.Groups.reply_question_fits
+public import FictionetEngineDns.Groups.rtt_tally
+public import FictionetEngineDns.Groups.slots_Slots_remove_all_loop
+public import FictionetEngineDns.Groups.slots_shift_down_loop

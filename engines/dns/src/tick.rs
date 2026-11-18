@@ -7,7 +7,7 @@
 //! `self.lookups.slot(at)`.
 
 use crate::table::{self, ClientTo, Expired, KeyIs, OnTcp, OpeningTo, PortTaken};
-use crate::{Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, Rtt, lookup};
+use crate::{Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, lookup};
 
 impl<
     const L: usize,
@@ -145,22 +145,6 @@ impl<
             }
             Route::Tcp { .. } => self.config.tcp_wait,
         }
-    }
-
-    /// The RTT cache's prediction for `local`'s address and `remote`: the
-    /// newest row for the pair, or `no_history`.
-    fn predicted(&self, local: &Endpoint, remote: &Endpoint) -> u64 {
-        let at = self.rtts.find(&RttFor {
-            local: *local,
-            remote: *remote,
-        });
-        if at < self.rtts.count {
-            let slot = self.rtts.slot(at);
-            if slot < crate::RTT_ROWS {
-                return self.rtts.rows[slot].value;
-            }
-        }
-        self.config.no_history as u64
     }
 
     /// A next server and source address for which the draw `(id, port)`
@@ -542,16 +526,4 @@ enum OpenChoice {
     Wait,
     Open { local: Endpoint, remote: Endpoint },
     Nothing,
-}
-
-/// The RTT row for a query from `local`'s address to `remote` (`rttKey`).
-struct RttFor {
-    local: Endpoint,
-    remote: Endpoint,
-}
-
-impl table::Test<Rtt> for RttFor {
-    fn test(&self, row: &Rtt) -> bool {
-        row.is_for(&self.local, &self.remote)
-    }
 }
