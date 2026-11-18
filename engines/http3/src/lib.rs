@@ -1788,6 +1788,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// `CoreStep.ignored`: octets of an unknown stream type count toward
     /// H3_EXCESSIVE_LOAD at once (`receiveUnknown`, section 10.5).
     fn prepare_unknown(&self, stream: u64, length: u64) -> Option<(Transition, Charge)> {
+        // A chunk of one stream is shorter than any stream offset, a
+        // variable-length integer (RFC 9000 section 16).
+        if length > VARINT_MAX {
+            return None;
+        }
         let at = match self.rows.find(stream) {
             Some(at) => at,
             None => return None,

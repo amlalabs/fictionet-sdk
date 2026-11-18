@@ -265,6 +265,12 @@ fn unknown_octets_are_bounded() {
         stop_unknown: false,
     }));
     let allowance = config(Role::Server).maximum_unknown_bytes;
+    // No chunk of one stream reaches 2^62 octets (RFC 9000 section 16).
+    assert!(!engine.take(Event::UnknownData {
+        stream: 2,
+        length: 1 << 62,
+    }));
+    assert!(!engine.is_closed());
     assert!(engine.take(Event::UnknownData {
         stream: 2,
         length: allowance,

@@ -114,7 +114,7 @@ theorem run_core_peer_dispatch_with_history {c : Config} (configuration : Config
   case finish id provider direction => exact run_finish_input_with_history configuration execution historyValid id false
   case reset id error provider wire direction => exact receive_reset_with_history c state history id error
   case stop id error provider wire direction => exact run_stop_protocol_with_history execution history id error direction
-  case ignored id bytes valid =>
+  case ignored id bytes valid _ =>
     obtain ⟨row, found, ignored⟩ := valid
     exact ⟨row, found, ignored, receiveUnknown_outcome c state bytes.length⟩
   case resume id duplicates excess recover => exact run_resume_protocol_with_history configuration execution historyValid id duplicates excess recover false

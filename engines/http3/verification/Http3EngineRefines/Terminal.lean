@@ -451,6 +451,17 @@ theorem live_unknown (h : Rel c s a) (closed : a.closed = false) (w n : U64) (by
     (ready : Http3Engine.InputReady c a (.unknownData w.val bytes)) :
     ∃ o, Http3.prepare_live s (.UnknownData w n) = ok o ∧ Prepared c s a (.unknownData w.val bytes) o := by
   simp only [Http3.prepare_live, Http3.prepare_unknown]
+  by_cases hbig : n > fictionet_engine_http3.VARINT_MAX
+  · refine ⟨none, by simp [hbig], none_of (fun a' hc => ?_) (by simp) (by simp)⟩
+    cases hc with
+    | ignored _ _ _ lb =>
+      rw [hlen] at lb
+      have h1 := (u64_le _ _).mp ((varint_le n).mpr lb)
+      have h2 := (u64_lt _ _).mp hbig
+      omega
+  have hvar : Http3Engine.VarInt bytes.length := by
+    rw [hlen]; exact (varint_le n).mp (by rw [u64_le]; have := (u64_lt _ _).not.mp hbig; omega)
+  simp only [hbig, ↓reduceIte]
   obtain ⟨rs, o, hrs, hids, hnd, hst, ho, hm⟩ := find_row h.toCore w
   rw [ho, bind_ok]
   cases o with
@@ -465,7 +476,7 @@ theorem live_unknown (h : Rel c s a) (closed : a.closed = false) (w n : U64) (by
     simp only [Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok, is_ignored_spec]
     by_cases hig : kind rs[k.val].2.kind = .ignored
     · simp only [hig, decide_true, ↓reduceIte, unknown_fits_spec, bind_ok]
-      have cstep := Http3Engine.CoreStep.ignored (c := c) a w.val bytes ⟨_, hs, by simpa [row] using hig⟩
+      have cstep := Http3Engine.CoreStep.ignored (c := c) a w.val bytes ⟨_, hs, by simpa [row] using hig⟩ hvar
       rw [hlen] at cstep
       by_cases hfit : s.unknown_bytes.val + n.val ≤ s.config.maximum_unknown_bytes.val
       · have hfit' : a.unknownBytes + n.val ≤ c.maximumUnknownBytes := by

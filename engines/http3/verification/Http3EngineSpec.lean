@@ -3171,8 +3171,11 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (provider : ProviderStreamId id) (wire : ProviderApplicationError error)
       (direction : ProviderSendDirection c.role id) :
       CoreStep c s (.stop id error) (receiveStop c s id error)
+  /-- A chunk of one stream is shorter than any stream offset, a
+  variable-length integer (RFC 9000 section 16). -/
   | ignored (s : Connection) (id : Nat) (bytes : Bytes)
-      (valid : ∃ r, s.streams id = some r ∧ r.kind = .ignored) :
+      (valid : ∃ r, s.streams id = some r ∧ r.kind = .ignored)
+      (lengthBound : VarInt bytes.length) :
       CoreStep c s (.unknownData id bytes) (receiveUnknown c s bytes.length)
   | resume (s : Connection) (id : Nat) (duplicates excess repair : Bool) :
       CoreStep c s (.resume id duplicates excess repair) (resume c s id duplicates excess repair)
