@@ -14,14 +14,14 @@ body. The Aeneas translation sees the plain operations.
 | `mask` | `x86_64` | `sse2` | `mask_matches_plain` | PMOVMSKB | [Intel SDM Vol. 2B p. 4-338][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
 | `shl32` | `x86_64` | `sse2` | `shl32_matches_plain` | PSLLD | [Intel SDM Vol. 2B pp. 4-436–4-443][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
 | `shr32` | `x86_64` | `sse2` | `shr32_matches_plain` | PSRLD | [Intel SDM Vol. 2B pp. 4-460–4-466][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
-| `shuffle` | `aarch64` | `neon` | `shuffle_matches_plain` | AND, TBL | [Arm ISA Guide D6.225][arm] | Pending Apple M4 run |
-| `mask` | `aarch64` | `neon` | `mask_matches_plain` | USHR, USHL, ADDV on each half | [Arm ISA Guide D6.273, D6.271, D6.6][arm] | Pending Apple M4 run |
+| `shuffle` | `aarch64` | `neon` | `shuffle_matches_plain` | AND, TBL | [Arm ISA Guide D6.225][arm] | 2026-11-18, Apple M2 Max, Rust 1.99.0, baseline Arm |
+| `mask` | `aarch64` | `neon` | `mask_matches_plain` | USHR, USHL, ADDV on each half | [Arm ISA Guide D6.273, D6.271, D6.6][arm] | 2026-11-18, Apple M2 Max, Rust 1.99.0, baseline Arm |
 
 The tests run the public operation compiled for the target and compare it
 with the plain operation. For the SDK release level, run
 `RUSTFLAGS="-C target-cpu=x86-64-v3" cargo test --release -p fictionet-simd --test instructions`.
 Use `-C target-cpu=native` for a second Ryzen run and the default target
-flags for the Apple M4.
+flags on Apple silicon. Arm selects the plain word shifts.
 
 ## Path choices
 
