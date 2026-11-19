@@ -16,6 +16,7 @@ public import FictionetEngineIp.Groups.options_option_end
 public import FictionetEngineIp.Groups.send_Ip_transmit_loop
 public import FictionetEngineIp.Groups.send_options_of_loop
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
+public import FictionetEngineIp.Groups.send_Fragmented
 public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
 public import FictionetEngineIp.Groups.send_Ip_goes_whole
 public import FictionetEngineIp.Groups.send_request_of
@@ -152,10 +153,15 @@ def send.Ip.emit_icmp
               ok (self2, sent1)
             else
               do
-              let (sent1, self2) ←
+              let (f, self2) ←
                 send.Ip.transmit_fragments bufferBufferInst self head data
                   (some header) charge
-              ok (self2, sent1)
+              let b1 ←
+                match f with
+                | send.Fragmented.Sent => ok true
+                | send.Fragmented.Busy => ok false
+                | send.Fragmented.Unplanned => ok false
+              ok (self2, b1)
         if sent
         then
           let (_, d) ← fictionet_core.deque.Deque.pop_front self1.icmp

@@ -15,6 +15,7 @@ public import FictionetEngineIp.Groups.send_Ip_transmit_loop
 public import FictionetEngineIp.Groups.send_options_of_loop
 public import FictionetEngineIp.Groups.send6_jumbo_inserted
 public import FictionetEngineIp.Groups.send_redraw_loop
+public import FictionetEngineIp.Groups.send_Fragmented
 public import FictionetEngineIp.Groups.engine_Ip_emtu_s4
 public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
 @[expose] public section
@@ -94,12 +95,13 @@ def send.Ip.send
             let h ←
               types.Held.Insts.CoreCloneClone.clone
                 bufferBufferInst.corecloneCloneInst r.payload
-            let (b3, self1) ←
+            let (f, self1) ←
               send.Ip.transmit_fragments bufferBufferInst self head h none
                 0#u64
-            if b3
-            then ok (true, self1)
-            else
+            match f with
+            | send.Fragmented.Sent => ok (true, self1)
+            | send.Fragmented.Busy => ok (false, self1)
+            | send.Fragmented.Unplanned =>
               engine.Ip.emit bufferBufferInst self1 (engine.Output.Refused r)
           else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
       | types.Address.V6 _ =>

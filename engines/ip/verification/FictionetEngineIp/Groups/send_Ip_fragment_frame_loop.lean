@@ -58,15 +58,14 @@ def send.Ip.fragment_frame
   let start ← send.Plan.start plan k
   let «end» ← send.Plan.end plan k
   let i ← k + 1#u64
-  let i1 ← send.Plan.count plan
   let head ← if k = 0#u64
                then ok first
                else ok later
   let header ← if k = 0#u64
                  then ok first_end
                  else ok later_end
-  let i2 ← «end» - start
-  let head1 ← send.place_fragment head header i2 (i < i1) start
+  let i1 ← «end» - start
+  let head1 ← send.place_fragment head header i1 (i < plan.count) start
   let lead ← match icmp with
                | none => ok 0#u64
                | some _ => ok 8#u64
@@ -78,18 +77,18 @@ def send.Ip.fragment_frame
     let «to» ← if «end» > lead
                    then «end» - lead
                    else ok 0#u64
-    let i3 ← lift (UScalar.cast .U8 header)
+    let i2 ← lift (UScalar.cast .U8 header)
     let t ← bufferBufferInst.corecloneCloneInst.clone body.buf
-    let i4 ← lift (UScalar.cast .Usize «from»)
-    let i5 ← body.span.start + i4
-    let i6 ← lift (UScalar.cast .Usize «to»)
-    let i7 ← body.span.start + i6
+    let i3 ← lift (UScalar.cast .Usize «from»)
+    let i4 ← body.span.start + i3
+    let i5 ← lift (UScalar.cast .Usize «to»)
+    let i6 ← body.span.start + i5
     ok
       {
         next_hop := next,
         head := head1,
-        head_len := i3,
-        body := { buf := t, span := { start := i5, «end» := i7 } }
+        head_len := i2,
+        body := { buf := t, span := { start := i4, «end» := i6 } }
       }
   | some bytes =>
     if k = 0#u64
@@ -102,18 +101,18 @@ def send.Ip.fragment_frame
       let «to» ← if «end» > lead
                      then «end» - lead
                      else ok 0#u64
-      let i3 ← lift (UScalar.cast .U8 head_len)
+      let i2 ← lift (UScalar.cast .U8 head_len)
       let t ← bufferBufferInst.corecloneCloneInst.clone body.buf
-      let i4 ← lift (UScalar.cast .Usize «from»)
-      let i5 ← body.span.start + i4
-      let i6 ← lift (UScalar.cast .Usize «to»)
-      let i7 ← body.span.start + i6
+      let i3 ← lift (UScalar.cast .Usize «from»)
+      let i4 ← body.span.start + i3
+      let i5 ← lift (UScalar.cast .Usize «to»)
+      let i6 ← body.span.start + i5
       ok
         {
           next_hop := next,
           head := head2,
-          head_len := i3,
-          body := { buf := t, span := { start := i5, «end» := i7 } }
+          head_len := i2,
+          body := { buf := t, span := { start := i4, «end» := i6 } }
         }
     else
       let «from» ← if start > lead
@@ -122,18 +121,18 @@ def send.Ip.fragment_frame
       let «to» ← if «end» > lead
                      then «end» - lead
                      else ok 0#u64
-      let i3 ← lift (UScalar.cast .U8 header)
+      let i2 ← lift (UScalar.cast .U8 header)
       let t ← bufferBufferInst.corecloneCloneInst.clone body.buf
-      let i4 ← lift (UScalar.cast .Usize «from»)
-      let i5 ← body.span.start + i4
-      let i6 ← lift (UScalar.cast .Usize «to»)
-      let i7 ← body.span.start + i6
+      let i3 ← lift (UScalar.cast .Usize «from»)
+      let i4 ← body.span.start + i3
+      let i5 ← lift (UScalar.cast .Usize «to»)
+      let i6 ← body.span.start + i5
       ok
         {
           next_hop := next,
           head := head1,
-          head_len := i3,
-          body := { buf := t, span := { start := i5, «end» := i7 } }
+          head_len := i2,
+          body := { buf := t, span := { start := i4, «end» := i6 } }
         }
 
 end fictionet_engine_ip

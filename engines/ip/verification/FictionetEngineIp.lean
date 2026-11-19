@@ -144,6 +144,7 @@ public import FictionetEngineIp.Groups.send6_jumbo_inserted
 public import FictionetEngineIp.Groups.send_Plan
 public import FictionetEngineIp.Groups.send_place_fragment
 public import FictionetEngineIp.Groups.send_Ip_fragment_frame_loop
+public import FictionetEngineIp.Groups.send_Plan_new
 public import FictionetEngineIp.Groups.send_room_after
 public import FictionetEngineIp.Groups.send_copied_options_loop0_loop0
 public import FictionetEngineIp.Groups.send_Ip_taken_ids_loop
@@ -151,6 +152,7 @@ public import FictionetEngineIp.Groups.send_Ip_id_taken_loop
 public import FictionetEngineIp.Groups.send_bit
 public import FictionetEngineIp.Groups.send_Drawn
 public import FictionetEngineIp.Groups.send_redraw_loop
+public import FictionetEngineIp.Groups.send_Fragmented
 public import FictionetEngineIp.Groups.engine_Ip_emtu_s4
 public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
 public import FictionetEngineIp.Groups.send_uncountable
@@ -273,6 +275,7 @@ public import FictionetEngineIp.Groups.reassembly6_Collision_Insts_CoreCloneClon
 public import FictionetEngineIp.Groups.receive6_Walking_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.receive6_Released_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.send_Ext6_Insts_CoreCloneClone_clone
+public import FictionetEngineIp.Groups.send_Fragmented_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.send6_Ip_goes_whole6
 public import FictionetEngineIp.Groups.send_icmp_header
 public import FictionetEngineIp.Groups.send_Ip_goes_whole
