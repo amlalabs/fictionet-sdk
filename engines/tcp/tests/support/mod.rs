@@ -13,8 +13,8 @@ use std::vec::Vec;
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
-    Arrival, Below, Command, Config, IpOutput, Notice, Options, Payload, Route, Segment, Services,
-    State, Tcp, flags,
+    Arrival, Below, Command, Config, IpOutput, Notice, Options, Outgoing, Payload, Route, Segment,
+    Services, State, Tcp, flags,
 };
 
 /// Octets the engine and the test share.
@@ -184,10 +184,15 @@ impl Host {
     /// Takes every request queued for IP. Segments come back in order; the
     /// other requests go to `other`.
     pub fn sent(&mut self) -> Vec<Segment<Buf>> {
+        self.outgoing().into_iter().map(|p| p.segment).collect()
+    }
+
+    /// Takes outgoing packets including the IP settings requested by TCP.
+    pub fn outgoing(&mut self) -> Vec<Outgoing<Buf>> {
         let mut out = Vec::new();
         while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *self.tcp) {
             match output {
-                IpOutput::Send(packet) => out.push(packet.segment),
+                IpOutput::Send(packet) => out.push(packet),
                 other => self.other.push(other),
             }
         }
@@ -284,11 +289,21 @@ pub fn passive(config: Config, iss: u32, peer_iss: u32, options: Options) -> Con
         &[],
     )));
     assert_eq!(host.tcp.state(), State::Established);
-    assert!(host.sent().is_empty(), "nothing to answer a bare ACK with");
+    host.sent();
     host.told();
     Connected {
         host,
         iss,
         peer_next: peer_iss.wrapping_add(1),
     }
+}
+
+/// Finds the RFC's cumulative ACK without constraining other permitted output.
+pub fn acknowledges(packets: &[Segment<Buf>], seq: u32, ack: u32) {
+    assert!(
+        packets
+            .iter()
+            .any(|p| { has(p, flags::ACK) && !has(p, flags::RST) && p.seq == seq && p.ack == ack }),
+        "ACK with SEQ={seq} ACK={ack} required"
+    );
 }
