@@ -212,7 +212,9 @@ fn h2spec_5_2_huffman_padding_and_eos() {
     let mut expected = common_fields();
     expected.push(field("x-test", "test"));
     assert_eq!(
-        both.decode(&after_common(b"\x00\x85\xf2\xb2\x4a\x84\xff\x83\x49\x50\x9f")),
+        both.decode(&after_common(
+            b"\x00\x85\xf2\xb2\x4a\x84\xff\x83\x49\x50\x9f"
+        )),
         Outcome::Fields(expected)
     );
 }
@@ -379,7 +381,11 @@ fn h2spec_generic_5_literals() {
 // 7541 C.2.2 shape): :path with a new value.
 #[test]
 fn literals_on_static_names() {
-    for (prefix, never_mark, indexed) in [(0x44, false, true), (0x04, false, false), (0x14, true, false)] {
+    for (prefix, never_mark, indexed) in [
+        (0x44, false, true),
+        (0x04, false, false),
+        (0x14, true, false),
+    ] {
         let mut both = Both::new(4096, 4096);
         let mut block = vec![prefix, 12];
         block.extend_from_slice(b"/sample/path");

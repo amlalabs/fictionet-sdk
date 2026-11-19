@@ -37,7 +37,7 @@ struct Case {
 }
 
 fn hex(text: &str) -> Vec<u8> {
-    assert!(text.len() % 2 == 0, "odd hex length");
+    assert!(text.len().is_multiple_of(2), "odd hex length");
     (0..text.len())
         .step_by(2)
         .map(|at| u8::from_str_radix(&text[at..at + 2], 16).expect("hex digits"))
@@ -66,9 +66,7 @@ fn story(path: &Path) -> Vec<Case> {
                 })
                 .collect();
             Case {
-                table_size: case["header_table_size"]
-                    .as_u64()
-                    .map(|size| size as usize),
+                table_size: case["header_table_size"].as_u64().map(|size| size as usize),
                 wire: hex(case["wire"].as_str().expect("wire hex")),
                 headers,
             }
@@ -181,7 +179,9 @@ fn run_story(label: &str, cases: &[Case], failures: &mut Vec<String>) -> usize {
             Err(error) => failures.push(format!("{label} case {seq}: protocol {error:?}")),
         }
         if engine.size() > engine.max_size() {
-            failures.push(format!("{label} case {seq}: engine table above its maximum"));
+            failures.push(format!(
+                "{label} case {seq}: engine table above its maximum"
+            ));
         }
         if proto.table().size() > proto.max_size() {
             failures.push(format!(
@@ -201,7 +201,10 @@ fn corpus() -> PathBuf {
         panic!("set HPACK_TEST_CASE to an hpack-test-case checkout");
     };
     let dir = PathBuf::from(dir);
-    assert!(dir.join("raw-data").is_dir(), "not an hpack-test-case checkout");
+    assert!(
+        dir.join("raw-data").is_dir(),
+        "not an hpack-test-case checkout"
+    );
     dir
 }
 
