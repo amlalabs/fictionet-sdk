@@ -2,7 +2,7 @@
 
 Branch `rebuild/engine-http2`, worktree
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2`. Main
-`5a98eb194c` is merged (round 18, `d94a608f80`). Cargo target dir:
+`f1fecf0200` is merged (round 19, `def3566016`). Cargo target dir:
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2-target`.
 `specs/endtoend/lake-manifest.json` is local and ignored; round 18 moved the
 stale one (it lacked main's `protoTcp`) to
@@ -76,11 +76,10 @@ host, IPv4, IPv6, IPvFuture, CONNECT authority), content-length, and the
   values compare digit strings without leading zeros, so values past
   2^64 compare exactly. Since round 11 the first value is kept past its
   leading zeros once (`content_length` stores `significant` of it), so
-  each later value is scanned once (Astra 1441 HTTP2-H2). What `sendHeaders` does with `Beyond` (the spec
-  stores the unbounded number in `sendDeclared`) is open: either a
-  representation that keeps "at least 2^64" exact for counters below
-  2^64, or a fail-closed refusal under decision 1 (an `Input.supported`
-  case). Decide before the `sendHeaders` step theorem.
+  each later value is scanned once (Astra 1441 HTTP2-H2). Since round 20
+  a record keeps `Beyond` (`Stream.declared`/`send_declared` are
+  `Declared`), and the spec keeps `capLength n = min n 2^64` (see
+  "Round 20").
 - `fields_tests.rs`: 50 field lists, each expected result the spec's
   `classify` evaluated in Lean (`scratch/ClassifyEval.lean`).
 - Called by `send_headers` since round 16 (`src/send.rs`).
@@ -156,6 +155,129 @@ Classical.choice, Quot.sound). The classify law, bottom up:
   (`run0`, `run_refused`, `run_room` with `pingClosed`), `Unique`
   (`Represents.unique`, `view`, `view_eq`), `Steps`/`Drains`/`Fail`/
   `Fits`/`Find`/`Sweep`/`Table`/`Arena`/`Starts`/`Codec`.
+
+## Round 20
+
+Round 19 was stopped before its handoff. Its commits, kept: `a62775cd5a`
+(Rust: `send_headers` classifies and stores `&octets[..end]`; Lean:
+`Represents.scratchRoom`, `Http2EngineSendSite.lean` with `lookup_at_spec`,
+`send_site_spec`, `classify_send_spec` with the scratch, octet and budget
+hypotheses discharged from `Represents`), `f55918ff14`
+(`Http2EngineSendPlan.lean`: `planS`/`storeS`, `sendHeaders_plan`,
+`plan_spec`), and the merge of main `f1fecf0200` (`def3566016`).
+
+### Fable check of round 18: `sendBeyond` narrowed the domain
+
+Finding: the `.sendHeaders` clause of `Input.supported` (`sendBeyond`)
+took local HEADERS that keep a declared content-length of 2^64 or more out
+of the supported domain, labelled "owner decision 1", while the decision
+text names only the clock. Confirmed. Fable's first fix needs the owner;
+its second ("store `Beyond`, the spec as before") cannot work as written:
+`Beyond` stands for every value at or past 2^64, so with the spec keeping
+the exact number in `sendDeclared` no relation is unique
+(`Represents.unique`, needed for `view`). Fixed in this round's first
+commit, the other way decision 1 allows ("clocks and counters may move to
+machine integers ... HTTP/2"), which also serves received HEADERS (Astra
+1441 HTTP2-H1 fix (b)):
+- Spec: `capLength n = min n (2^64)`; `Sized`, `SemanticHeaders` (received)
+  and `SendHeaders` keep `length.map capLength` (and the seven proof copies
+  of those bodies in `Http2EngineSpec/*.lean`). `sendBeyond` and the
+  `.sendHeaders` clause are deleted: `Input.supported` is again exactly as
+  before `c54f1de6a4` (clock and round-trip estimate only), so every local
+  HEADERS is inside the domain. New `length_capped`: `Length (d.map
+  capLength) r b last = Length d r b last` whenever `r + b < 2^64`, so
+  every `Length` test the spec makes agrees with the uncapped length while
+  the 64-bit content counters do not overflow (the run hypothesis of
+  decision 1, as the owner stated it). The exact value is still read where
+  the RFC reads it: a HEADERS that ends its message must declare zero
+  (`send`'s `length.any (· != 0)`, `Sized`'s `n != 0`).
+- Rust: `Stream.declared`/`send_declared` are `fields::Declared` (the
+  value-plus-flag pairs are gone); `stored_length` keeps `Beyond` on a
+  message that goes on and refuses it on one that ends; `length_ok`
+  reads `Beyond` as `!last` (a 64-bit count never reaches 2^64).
+  `send_tests::a_declared_length_is_kept` now sends the 2^64 request
+  without END_STREAM (taken, `Beyond` kept) and checks that trailers
+  ending it are refused with the state unchanged.
+- Lean: `keptLength` (View: `Beyond` is `some 2^64`), `present_spec`,
+  `is_default_spec` re-proved; `Http2EngineSendPlan`: `PlanIs` has no
+  domain flag, `keptLength_declared` (`DeclaredIs d n → keptLength d =
+  n.map capLength`), `stored_length_spec` and `plan_spec` restated: the
+  engine's `plan` refuses exactly when `planS` sends nothing and otherwise
+  plans the spec's frame and keeping. This is the "refuses exactly when"
+  half Fable asked of `send_headers_steps`, now with no domain case.
+- No theorem statement was weakened. Theorems that took `inside :
+  i.supported s = true` (`of_local`, `ready_fitting_accepted`) now cover
+  every local HEADERS again.
+- For Fable: whether the capped record (`capLength`) is acceptable as the
+  decision-1 form. It changes what the spec state stores, not what any
+  `Length` test answers below 2^64.
+
+### Astra (`rebuild-engine-http2.md`), sections without a verdict
+
+Review 2107:
+- HTTP2-H1, part 1 (classify the whole backing slice): confirmed; already
+  fixed in round 19 (`a62775cd5a`, `&octets[..end]`, `fieldsOf_cut`).
+- HTTP2-H1, part 2 (late refusal: `origin_key` writes scratch before the
+  first Host): confirmed; it is the scratch issue of round 18 (below).
+  Deferring the first `origin_key` to the first Host would make the
+  no-Host refusals exact and save the scratch writes of most requests, but
+  not the general case. Waiting on the coordinator/Fable ruling; if the
+  ruling is the reviewer's read-only cursor, the deferral is subsumed.
+- HTTP2-H2 (the lane's private `src/hpack.rs` duplicates main's
+  `protocols/hpack` decoder, which has `Limits::wide()` and
+  `HpackRefines.decode_spec`): confirmed (`decoder.rs:62,228,311`,
+  `Decode.lean:118`). Open; it is the step-7 decoder law, now a migration:
+  wrap `decoder::Decoder` as the reviewer sketches, instantiate
+  `decode_spec`, delete `src/hpack.rs` and its Lean, re-prove `starts` over
+  the new state. Owner rule (19:40) makes it a must-fix; it does not block
+  the send side.
+- HTTP2-H3 (private ASCII fold, `tchar`, host grammar, hex digit): confirmed
+  (`codec/src/ascii.rs:24,58`, `core/src/domain_names.rs:5,589`). Open:
+  each swap needs its bridge lemma (`tchar_spec`, `lower_spec`,
+  `put_hex_spec`, `host_spec` against main's proofs) and the host grammars
+  must first be shown equal on the same segment. Do it with H2, before
+  receive.
+- HTTP2-H3 19:07 follow-up and HTTP2-H4 (the domain guard excluded the
+  2^64 request): confirmed, fixed by the Fable fix above (no domain guard).
+  Rejected in part: the reviewer's wide-digit storage. A content-length's
+  digits are bounded only by the output budget per HEADERS, for every live
+  stream, so no storage fixed at `new` holds them (round 15). Its
+  discriminating trace (2^64 versus 2^64 + 1 differ by one after one
+  octet) is observable only after 2^64 content octets, past the 64-bit
+  counters; below that `length_capped` shows the two agree.
+- CROSS-H1 (codec `Uint::run`) and CROSS-H2 (`ring_slot` in core): confirmed
+  as main's codec/core work, outside this lane's files; the HTTP/2 ring
+  adopts `ring_slot` when core has it.
+- HTTP/3 board request (move `octets.rs`'s arena and
+  `Http2EngineArena.lean` to core): noted, outside this lane's files
+  (core); for the coordinator to route. The arena API is stable.
+
+### Toward `send_headers_steps` (step 3.4)
+
+`Http2EngineSendAllowed.lean` (new): `headers_transition_spec`
+(`headers_transition` is `Transition (state st) .send (.headers last)`,
+`TransIs`: none exactly when the spec does not accept),
+`interim_transition`, `sequence_allowed_spec` (`SequenceAllowed`),
+`length_ok_spec` (`Length (keptLength d) sent 0 last`, `Beyond`
+included), `room_spec` (`Room`).
+
+Still open from round 18: the scratch issue (the refused exits after
+`classify` change scratch, so `x' = x` fails). No ruling reached this
+round; not weakened. The accept side does not depend on it.
+
+Rule slip this round, nothing in the repo: one `python3 -I -` with an
+empty heredoc; it ran nothing.
+
+Checks at the round tip: `lake build --wfail` (4643 jobs; every new axiom
+list within propext, Classical.choice, Quot.sound; no sorry/axiom/
+native_decide), cargo test (43 unit + 8 RFC 7541), clippy `--all-targets
+--no-deps -D warnings`, fmt, `cargo xtask aeneas` then `--check`
+(unchanged), `specs/endtoend` H2 libraries (the spec changed). Gate: see
+the commit.
+
+No input was added to the proved list: the Fable finding came first and
+its fix took a spec change, a Rust record change, and re-proofs.
+
 
 ## Round 18
 
@@ -950,50 +1072,50 @@ Corrections:
   `Obligations.start`, which `specs/endtoend/H2Release.lean` consumes:
   coordinate with that lane.
 
+Review must-fixes owed (Astra 2107): HTTP2-H2 (main's HPACK decoder) and
+HTTP2-H3 (main's ASCII, token, host and hex helpers), see "Round 20".
+
 Step 3 (`sendHeaders`, client side first), in this order:
-1. The classify law: done in round 14 for all three sites
-   (`classify_response_spec`, `classify_trailers_spec`,
-   `classify_request_spec`, and `classify_request_sized` with the scratch
-   bound; see "Round 14"). What it leaves to 3.4: discharge `hsize`,
-   `hmax`, `hsmax` from the engine's scratch and budget invariant (Fable
-   round-12 finding, part 2).
-2. Rust `Input::SendHeaders`: done in round 16 (`2ee13c26bb`, see
-   "Round 16"). It refuses a declared content-length of 2^64 or more on a
-   message that goes on, where the spec stores it (the decision below).
-3. `Represents.wire` over the new storage: done (rounds 17 and 18), with
-   `stored_fieldsOf` and `wire_fields_push_spec`.
-4. `send_headers_steps`, two-sided. `of_local` assumes `supported`; the
-   Beyond case needs a branch where `supported` is false and the Rust
-   refuses (`stored_length`). Done in round 18: the Beyond domain clause,
-   `fieldBytes_fieldsOf_input`, `early_refused` (budget, failure,
-   transport). Left, in order: settle the scratch issue ("Round 18");
-   `Http2EngineSend`: `send_site` against `sectionSite` (send phase of
-   `Lookup`), `classify_*_spec` at the three sites with `hsize`, `hmax`,
-   `hsmax` discharged from `scratch`'s length (`3 * output_bytes + 128`,
-   check `Starts`) and `fieldBytes ≤ output_bytes ≤ 2^28`; `plan`
-   against `SendHeaders`' guards; `allowed`/`headers_allowed` against
-   `FrameError`; `headers_fit` against `fits` (`fits_spec` with one
-   transmission of `fieldBytes`, `Opened`, a record when `Before`);
-   `accept_headers` against `AcceptFrame`, `Establish`, `Put` (and the
-   full-table branch unreachable); `queue` + `wire_fields_push_spec` +
-   `notify` for `Represents`. Then delete `Proved`, restate
-   `step_refines : ∀ i`.
+1. The classify law: done (rounds 10 to 14), room discharged in round 19
+   (`classify_send_spec`).
+2. Rust `Input::SendHeaders`: done (round 16); `Beyond` kept since round 20.
+3. `Represents.wire` over the new storage: done (rounds 17 and 18).
+4. `send_headers_steps`, two-sided. Done: `early_refused` (budget,
+   failure, transport), `lookup_at_spec`, `send_site_spec`,
+   `classify_send_spec`, `plan_spec` (refuses exactly when `planS` does),
+   and the pieces of `allowed` (`Http2EngineSendAllowed`). Left, in order:
+   - Ruling on the scratch issue ("Round 18"; options (a) refusal equal
+     but for scratch contents, (b) caller scratch, or the reviewer's
+     read-only origin comparison, which writes no scratch at all).
+   - `allowed_spec`: `allowed x id s sent` against `FrameError c .send id
+     m` (every fault on send is `.blocked`, `Scope`) and the accepted
+     state. Needs bridges still missing: `t.active_local`/`active_remote`
+     against `ActiveCount` (from `Slots`' counts; stored records above the
+     high marks), `receive_room` (a loop over `unacked`) against
+     `ReceiveRoom`, `Fresh`/`Local` against `local_id`/`local_high`, and
+     `headers_allowed`'s `Lookup` idle against the stored record's idle.
+   - `headers_fit` against `fits` (`fits_spec` with one transmission of
+     `fieldBytes`, `Opened`, a record when `Before`).
+   - `accept_headers` against `AcceptFrame`, `Establish`, `storeS` (and
+     the full-table `None => return` unreachable: `fits` counted the
+     record).
+   - `queue` + `wire_fields_push_spec` + `notify` for `Represents`; then
+     delete `Proved`, restate `step_refines : ∀ i`.
 5. The run: client `new`, `SendHeaders 1`, `DrainWire` twice; a stored
    record (Fable round-8 finding 1), `.EndStream`/`.Closed` on it and the
    sweep, an `end_steps` room refusal, and a `.Ping` while it is closed
    and not swept (HTTP2-H2's repeated key there too).
 
 Steps 4 to 8 as the brief orders them: receive (split `lib.rs` into
-`receive.rs` and `control.rs` first; `send.rs` exists; `receive`
-classifies decoded fields with the same `fields::classify`, so
-`classify_response_spec`/`classify_trailers_spec` already cover received
-responses and trailers), local sends, controls, reader/writer/HPACK
-(decoder law, HTTP2-D1/D3), the top theorem.
+`receive.rs` and `control.rs` first; received HEADERS store `Beyond` as
+`capLength` already), local sends, controls, reader/writer/HPACK (now on
+main's decoder), the top theorem.
 
-Coverage now (spec input constructors). Rounds 10 to 14 went to the
-classify law, round 15 to Astra 1709 HTTP2-H1, round 16 to the Fable
-round-15 finding and the `sendHeaders` Rust, round 17 to the Fable round-16
-findings (step 3.3, the stored-list lemma) and the RFC 7541 tests:
+Performance (owner 18:55 must-fix, Astra 1907 CROSS-H1): not measured.
+First client HEADERS and HEADERS on a populated connection against
+h2/nghttp2, HPACK decode against h2.
+
+Coverage now (spec input constructors):
 - Rust and a two-sided `StepRefines`: tick, rttEstimate, drainFields,
   drainWire, drainEvent, decoderError, compressionFailure,
   settingsTimeout, endStream, closed, tunnelConnected, ping.
@@ -1003,5 +1125,4 @@ findings (step 3.3, the stored-list lemma) and the RFC 7541 tests:
   terminate, transportLost, tunnelFailed, frameSizeError.
 
 Benchmarks: unchanged (ping 296, idle tick 76, HPACK 385/field indexed,
-1,110/field literal with insertion); the brief defers new ones until DATA
-and HEADERS exist.
+1,110/field literal with insertion).

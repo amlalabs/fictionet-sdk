@@ -40,8 +40,10 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineSend
 -- Local HEADERS: the octets cut at the list's end, the stream read, the site and the classification.
 @[default_target] lean_lib Http2EngineSendSite
--- Local HEADERS: `plan` against `SendHeaders` and the supported domain, both sides.
+-- Local HEADERS: `plan` against `SendHeaders`, both sides.
 @[default_target] lean_lib Http2EngineSendPlan
+-- Local HEADERS: the pieces of `allowed` against `FrameError` (transition, sequence, length, room).
+@[default_target] lean_lib Http2EngineSendAllowed
 -- The stream table's binary search (`find`).
 @[default_target] lean_lib Http2EngineFind
 -- Changing one stored record in place (`edit`, `finish`) as the spec's `Put`.
