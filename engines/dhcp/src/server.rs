@@ -940,4 +940,55 @@ mod tests {
         assert!(!s.may_acknowledge(&key, None, 0));
         assert!(!s.should_nak(&key, Some(Selecting(me, ADDRESS)), 1));
     }
+
+    #[test]
+    fn an_ack_keeps_to_the_offer_it_accepts() {
+        // RFC 2131 section 3.1: a DHCPREQUEST with another vendor class
+        // than its DISCOVER selects another option 43; the ACK drops it.
+        let p = |code, value| Parameter { code, value };
+        let key = binding(None).key;
+        let me = 0xc000_0201;
+        let q = request(dhcp::MessageType::Request, 0, 0);
+        let mut message = reply::reply_base(&config(), &q, ReplyType::Offer, me);
+        message.parameters = vec![
+            p(43, Value::Opaque(vec![1])),
+            p(6, Value::Addrs(vec![1, 2])),
+            p(46, Value::NodeType(3)),
+            p(21, Value::AddrPairs(vec![(1, 2)])),
+        ];
+        let offer = HeldOffer {
+            key: key.clone(),
+            address: ADDRESS,
+            pool: 0,
+            held_until: 1,
+            message,
+            hold: Hold::Reserves,
+        };
+        let selection = || {
+            vec![
+                p(43, Value::Opaque(vec![2])),
+                p(6, Value::Addrs(vec![1, 2])),
+                p(15, Value::Text(b"example".to_vec())),
+                p(46, Value::NodeType(1)),
+                p(21, Value::AddrPairs(vec![(1, 3)])),
+            ]
+        };
+        let codes = |ps: Vec<Parameter>| ps.iter().map(|x| x.code).collect::<Vec<u8>>();
+        let offers = [offer];
+        let kept = reply::agreeing(&offers, &key, Some(me), Some(ADDRESS), selection());
+        // 43 and 21 conflict; 6 agrees; 15 is not offered; node types 3 and
+        // 1 are both B node (RFC 2132 section 8.7).
+        assert!(codes(kept) == vec![6, 15, 46]);
+        // Another server, address or client: the offer is not accepted.
+        let other = ClientKey::ClientId(vec![9]);
+        for (k, server, address) in [
+            (&key, Some(me + 1), Some(ADDRESS)),
+            (&key, None, Some(ADDRESS)),
+            (&key, Some(me), Some(ADDRESS + 1)),
+            (&other, Some(me), Some(ADDRESS)),
+        ] {
+            let all = reply::agreeing(&offers, k, server, address, selection());
+            assert!(codes(all) == vec![43, 6, 15, 46, 21]);
+        }
+    }
 }

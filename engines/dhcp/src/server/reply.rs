@@ -2,10 +2,12 @@
 //! `selectParameters` in `engines/dhcp/verification/DhcpEngineSpec.lean`:
 //! the Host Requirements defaults the server recognizes
 //! (`ServerConfig.hostDefaults`), by code, the administrative tables
-//! (`lookupParameters`), the selection itself, and `optionOrder`; and the
-//! frame of a reply (`replyBase`) and its route (`serverDestination` with
-//! `ReplyRoute`'s broadcast fallback). `Server::receive` calls them; until
-//! it exists they are used only by the tests and the proofs.
+//! (`lookupParameters`), the selection itself, `optionOrder`, and the
+//! selection less what contradicts the offer a request accepts
+//! (`offerAgrees`); and the frame of a reply (`replyBase`) and its route
+//! (`serverDestination` with `ReplyRoute`'s broadcast fallback).
+//! `Server::receive` calls them; until it exists they are used only by
+//! the tests and the proofs.
 #![allow(dead_code)]
 
 use alloc::vec::Vec;
@@ -13,8 +15,8 @@ use alloc::vec::Vec;
 use fictionet_proto_dhcp::dhcp;
 
 use super::receive::same_key;
-use super::{ClientKey, Dest, Reply, ReplyType, ServerConfig, Unicast};
-use crate::{Codes, Parameter, Value, configuration_code};
+use super::{ClientKey, Dest, HeldOffer, Reply, ReplyType, ServerConfig, Unicast};
+use crate::{Codes, Parameter, Value, configuration_code, same_value};
 
 /// What a reply copies from the request it answers (RFC 2131 Table 3,
 /// RFC 6842 section 3) and what its route depends on (section 4.1): the
@@ -498,4 +500,70 @@ fn to_front(ps: &mut [Parameter], i: usize) {
         ps.swap(j - 1, j);
         j -= 1;
     }
+}
+
+/// Whether a request selects the held offer `o` (`offerAgrees`): the
+/// offer is for its client key, from the server it names, of the address
+/// it requests.
+fn selects(o: &HeldOffer, key: &ClientKey, server_id: Option<u32>, requested: Option<u32>) -> bool {
+    let server_named = match server_id {
+        Some(a) => a == o.message.server_id,
+        None => false,
+    };
+    let address = match requested {
+        Some(a) => a == o.address,
+        None => false,
+    };
+    server_named & address && same_key(&o.key, key)
+}
+
+/// Whether the offered parameter `q` has `p`'s code and another value.
+fn conflict(q: &Parameter, p: &Parameter) -> bool {
+    (q.code == p.code) && !same_value(&q.value, &p.value)
+}
+
+/// Whether an offered parameter of `prior` conflicts with `p`, stopping at
+/// the first.
+fn conflicts(prior: &[Parameter], p: &Parameter) -> bool {
+    let mut i = 0;
+    while i < prior.len() {
+        if conflict(&prior[i], p) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// The parameters of `selection` that no parameter of `prior` conflicts
+/// with, in order.
+fn agreeing_with(prior: &[Parameter], selection: Vec<Parameter>) -> Vec<Parameter> {
+    let mut kept = Vec::new();
+    for p in selection {
+        if !conflicts(prior, &p) {
+            kept.push(p);
+        }
+    }
+    kept
+}
+
+/// `filter (offerAgrees s request)` (RFC 2131 section 3.1): the selection
+/// less every parameter that conflicts with a held offer the request
+/// selects, so a DHCPACK never contradicts the DHCPOFFER it accepts.
+pub(super) fn agreeing(
+    offers: &[HeldOffer],
+    key: &ClientKey,
+    server_id: Option<u32>,
+    requested: Option<u32>,
+    selection: Vec<Parameter>,
+) -> Vec<Parameter> {
+    let mut kept = selection;
+    let mut i = 0;
+    while i < offers.len() {
+        if selects(&offers[i], key, server_id, requested) {
+            kept = agreeing_with(&offers[i].message.parameters, kept);
+        }
+        i += 1;
+    }
+    kept
 }

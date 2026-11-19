@@ -261,6 +261,9 @@ client, under the supported domain of decision 1. -/
 /-- Whether a DHCPREQUEST gets an ACK (`mayAcknowledge`) or a NAK (`shouldNak`). -/
 @[default_target] lean_lib DhcpServerNak
 
+/-- An ACK keeps to the offer it accepts (`offerAgrees`, `same_value`). -/
+@[default_target] lean_lib DhcpServerAgree
+
 -- The recommended retransmission delay as it was before it used the shared
 -- TimersSpec.Dhcp.retransmitDelay, its equivalence with it, and the bridge to
 -- the shared randomized exponential backoff. Nothing imports it.
