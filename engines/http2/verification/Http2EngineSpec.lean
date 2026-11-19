@@ -9,6 +9,9 @@ import HttpSemantics
 import Http2EngineSpec.Framing
 import Http2EngineSpec.Hpack
 import Http2EngineSpec.HpackSender
+import ByteStream.Credit
+import Admission.Ids
+import Admission.Keyed
 
 namespace Http2Spec
 
@@ -444,8 +447,9 @@ def PingLimit : Nat := 8
 def SettingsLimit : Nat := 4
 
 /- RFC 9113 sections 6.7 and 10.5. The newest PingLimit outstanding PINGs;
-   an older one is forgotten, and its late ACK matches nothing. -/
-def Recent (pings : List Nat) : List Nat := pings.drop (pings.length - PingLimit)
+   an older one is forgotten, and its late ACK matches nothing. This is
+   core's bounded recent suffix, `Admission.keepRecent`. -/
+def Recent (pings : List Nat) : List Nat := Admission.keepRecent PingLimit pings
 
 /- RFC 9113 section 5.1.1. Zero is reserved for connection control. -/
 def ValidId (id : Nat) : Prop := 0 < id ∧ id ≤ MaxWindow
@@ -556,6 +560,10 @@ structure Connection where
   now : Nat := 0
   rtt : Nat := 100
   settingsDelay : Nat := 5000
+  /- RFC 9113 section 6.5.3: when each unacknowledged SETTINGS frame of ours
+     was written to the transport, oldest first. A frame still queued has no
+     stamp yet: the peer cannot acknowledge what it has not been sent, so its
+     acknowledgment timer starts when the transport takes it (`stampWritten`). -/
   settingsSentAt : List Nat := []
   firstGoawayAt : Option Nat := none
   unackedEntries : List (List Setting) := []
@@ -595,47 +603,99 @@ def ActiveCount (c : Connection) (localSide : Bool) : Nat :=
 def Room (count : Nat) (limit : Option Nat) : Bool :=
   match limit with | none => true | some n => count < n
 
-/- RFC 9113 section 5.1.1. There is no reuse and no wrap at exhaustion. -/
+/- RFC 9113 section 5.1.1. There is no reuse and no wrap at exhaustion. Each
+   initiator's high-water mark is the largest identifier it used, so core's
+   identifier mark (`Admission.Unused`, the first identifier never used) is
+   that plus one. -/
 def Fresh (c : Connection) (d : Direction) (id : Nat) : Bool :=
   0 < id && id ≤ MaxWindow &&
     (match d with
-    | .send => Local c id && c.localHigh < id
-    | .receive => !Local c id && c.remoteHigh < id)
+    | .send => Local c id && decide (Admission.Unused (c.localHigh + 1) id)
+    | .receive => !Local c id && decide (Admission.Unused (c.remoteHigh + 1) id))
 
-/- RFC 9113 sections 5.2.1, 6.1 and 6.9.1. The full DATA payload consumes
-   both windows. A zero-length END_STREAM is allowed even with negative credit. -/
+/- Flow-control windows (RFC 9113 section 6.9) are the shared credit
+   account `ByteStream.Credit` (core/verification/byte-stream-spec), with an
+   HTTP/2 window read as `Credit.ofWindow`: the window is what is available.
+   `Http2CreditEquivalence` keeps the earlier local arithmetic and proves it
+   equal to these definitions. -/
+
+/- RFC 9113 sections 5.2.1, 6.1 and 6.9.1. The full DATA payload, padding
+   included, consumes both windows (`Credit.MaySend` on each). A zero-length
+   END_STREAM is allowed even with negative credit
+   (`Credit.EmptyEndStream.allowed`). -/
 def DataAllowed (stream connection : Int) (bytes padding : Nat) (last : Bool) : Bool :=
-  let size := bytes + padding
-  (size == 0 && last) ||
-    (0 ≤ stream && 0 ≤ connection && (size : Int) ≤ stream && (size : Int) ≤ connection)
+  decide ((ByteStream.Credit.ofWindow stream).MaySend .allowed false (bytes + padding) last ∧
+    (ByteStream.Credit.ofWindow connection).MaySend .allowed false (bytes + padding) last)
 
 /-- RFC 9113 sections 6.9.1 and 6.9.2: a held-back positive window is
-    still blocked until WINDOW_UPDATE. The empty END_STREAM exception
+    still blocked until WINDOW_UPDATE (`sendAwaitsPositive`, the shared
+    `Credit.awaitsPositive` state). The empty END_STREAM exception
     applies when no stream-window space is available. -/
 def SendDataAllowed (s : Stream) (connection : Int) (bytes padding : Nat) (last : Bool) : Bool :=
-  DataAllowed s.sendWindow connection bytes padding last &&
-    (!s.sendAwaitsPositive ||
-      (bytes + padding == 0 && last && decide (s.sendWindow ≤ 0)))
+  decide ((ByteStream.Credit.ofWindow s.sendWindow).MaySend .allowed s.sendAwaitsPositive
+      (bytes + padding) last ∧
+    (ByteStream.Credit.ofWindow connection).MaySend .allowed false (bytes + padding) last)
 
-/- RFC 9113 sections 6.1 and 6.9.1. Frame headers consume no flow credit. -/
+/- RFC 9113 sections 6.1 and 6.9.1. Frame headers consume no flow credit;
+   content and padding are charged (`Credit.charge`). -/
 def ReceiveDebit (before after : Int) (bytes padding : Nat) : Prop :=
-  after = before - (bytes + padding : Nat)
+  after = ((ByteStream.Credit.ofWindow before).charge (bytes + padding)).available
 
 /- RFC 9113 sections 6.9 and 6.9.1. A zero increment is PROTOCOL_ERROR;
-   overflowing the upper bound is FLOW_CONTROL_ERROR. Negative windows are valid. -/
+   overflowing the upper bound (`Credit.grant` refused) is FLOW_CONTROL_ERROR.
+   Negative windows are valid. -/
 def WindowError (before : Int) (more : Nat) : Option ErrorCode :=
   if more = 0 || more > MaxWindow then some .protocolError
-  else if before + (more : Int) > (MaxWindow : Int) then some .flowControlError
+  else if ((ByteStream.Credit.ofWindow before).grant more MaxWindow).isNone then
+    some .flowControlError
   else none
 
-/- RFC 9113 sections 6.9 and 6.9.1. -/
+/- RFC 9113 sections 6.9 and 6.9.1: the window after an accepted
+   WINDOW_UPDATE is the granted one. -/
 def WindowIncrease (before after : Int) (more : Nat) : Prop :=
-  0 < more ∧ more ≤ MaxWindow ∧ after = before + more ∧ after ≤ (MaxWindow : Int)
+  0 < more ∧ more ≤ MaxWindow ∧
+    ((ByteStream.Credit.ofWindow before).grant more MaxWindow).map (·.available) = some after
 
 /- RFC 9113 section 6.9.2. A SETTINGS delta applies to every maintained
-   stream window. There is deliberately no lower-bound clamp. -/
+   stream window (`Credit.shift`). There is deliberately no lower-bound
+   clamp. -/
 def InitialWindowChange (before after : Int) (old new : Nat) : Prop :=
-  new ≤ MaxWindow ∧ after = before + (new : Int) - old ∧ after ≤ (MaxWindow : Int)
+  new ≤ MaxWindow ∧
+    ((ByteStream.Credit.ofWindow before).shift old new MaxWindow).map (·.available) = some after
+
+/- The shared account's rules read on a bare window, as window arithmetic. -/
+
+theorem windowGrant_isNone (before : Int) (more : Nat) :
+    ((ByteStream.Credit.ofWindow before).grant more MaxWindow).isNone =
+      decide (before + (more : Int) > (MaxWindow : Int)) := by
+  unfold ByteStream.Credit.grant; split <;> simp_all
+
+theorem windowShift_isSome (before : Int) (old new : Nat) :
+    ((ByteStream.Credit.ofWindow before).shift old new MaxWindow).isSome =
+      decide (before + (new : Int) - old ≤ (MaxWindow : Int)) := by
+  unfold ByteStream.Credit.shift; split <;> simp_all
+  omega
+
+theorem dataAllowed_arith (sw cw : Int) (bytes padding : Nat) (last : Bool) :
+    DataAllowed sw cw bytes padding last = true ↔
+      (bytes + padding = 0 ∧ last = true) ∨
+      (0 ≤ sw ∧ 0 ≤ cw ∧ ((bytes + padding : Nat) : Int) ≤ sw ∧ ((bytes + padding : Nat) : Int) ≤ cw) := by
+  cases last <;>
+    simp [DataAllowed, ByteStream.Credit.MaySend, ByteStream.Credit.Allows,
+      ByteStream.Credit.ofWindow, ByteStream.Credit.available] <;> omega
+
+theorem windowIncrease_arith (before after : Int) (more : Nat) :
+    WindowIncrease before after more ↔
+      0 < more ∧ more ≤ MaxWindow ∧ after = before + more ∧ after ≤ (MaxWindow : Int) := by
+  unfold WindowIncrease ByteStream.Credit.grant
+  split <;> simp_all [ByteStream.Credit.available, ByteStream.Credit.ofWindow]
+  omega
+
+theorem initialWindowChange_arith (before after : Int) (old new : Nat) :
+    InitialWindowChange before after old new ↔
+      new ≤ MaxWindow ∧ after = before + (new : Int) - old ∧ after ≤ (MaxWindow : Int) := by
+  unfold InitialWindowChange ByteStream.Credit.shift
+  split <;> simp_all [ByteStream.Credit.available, ByteStream.Credit.ofWindow] <;> omega
 
 /- RFC 9113 sections 5.2 and 6.9.1. Writable reservations must fit the
    stream buffer, its unconsumed window and the unreserved connection credit.
@@ -1041,11 +1101,13 @@ def SettingsWindow (c : Connection) (new : Nat) : Connection :=
    no maintained window. -/
 def SettingsAllowed (c : Connection) (new : Nat) : Prop :=
   new ≤ MaxWindow ∧ ∀ id, SendMaintained (c.streams id).state = true →
-    (c.streams id).sendWindow + (new : Int) - c.peerSettings.initialWindowSize ≤ (MaxWindow : Int)
+    ((ByteStream.Credit.ofWindow (c.streams id).sendWindow).shift
+      c.peerSettings.initialWindowSize new MaxWindow).isSome = true
 
 noncomputable def settingsAllowedCheck (c : Connection) (new : Nat) : Bool :=
   decide (new ≤ MaxWindow) && c.streams.every (fun _ stream => !SendMaintained stream.state ||
-    decide (stream.sendWindow + (new : Int) - c.peerSettings.initialWindowSize ≤ (MaxWindow : Int)))
+    ((ByteStream.Credit.ofWindow stream.sendWindow).shift
+      c.peerSettings.initialWindowSize new MaxWindow).isSome)
 
 @[simp] theorem settingsAllowedCheck_true (c : Connection) (new : Nat) :
     settingsAllowedCheck c new = true ↔ SettingsAllowed c new := by
@@ -1156,8 +1218,7 @@ def ReceiveAck (c : Connection) : Output × Connection :=
          events := [.settings v c.peerSettings,
                     .decoderSettings (c.unackedEntries.headD [])] },
        { c' with unacked := rest ++ [w], waiting := none,
-                 unackedEntries := c'.unackedEntries ++ [Entries c.role w],
-                 settingsSentAt := c'.settingsSentAt ++ [c.now] })
+                 unackedEntries := c'.unackedEntries ++ [Entries c.role w] })
 
 /- RFC 9113 sections 5.1, 6.1, 6.2, 6.4, 6.6, 6.9 and 8.1. Successful frames
    emit exactly their wire obligation or application indication. Content is
@@ -1885,8 +1946,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
         if c.unacked.length < SettingsLimit then
           ({ wire := [.frame 0 (.settings (Entries c.role v))] },
            { c with unacked := c.unacked ++ [v], waiting := none,
-                    unackedEntries := c.unackedEntries ++ [Entries c.role v],
-                    settingsSentAt := c.settingsSentAt ++ [c.now] })
+                    unackedEntries := c.unackedEntries ++ [Entries c.role v] })
         else ({}, { c with waiting := some v })
       else ({}, c)
     | .deliver id bytes =>
@@ -1946,7 +2006,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
    SETTINGS frame". Every connection starts here: our SETTINGS are the
    first output, and they wait for the peer's ACK (6.5.3). -/
 def Initial (r : Role) (ours : Settings) : Connection :=
-  { role := r, unacked := [ours], unackedEntries := [Entries r ours], settingsSentAt := [0] }
+  { role := r, unacked := [ours], unackedEntries := [Entries r ours] }
 
 def Start (r : Role) (ours : Settings) : Output :=
   { wire := [.frame 0 (.settings (Entries r ours))] }
@@ -2053,7 +2113,7 @@ theorem limit_blocks (count limit : Nat) (h : limit ≤ count) :
 theorem fresh_bounds (c : Connection) (d : Direction) (id : Nat)
     (h : Fresh c d id = true) : ValidId id ∧
       (if d = .send then c.localHigh else c.remoteHigh) < id := by
-  cases d <;> simp_all [Fresh, ValidId, Bool.and_eq_true]
+  cases d <;> simp_all [Fresh, ValidId, Bool.and_eq_true, Admission.Unused]
 
 /- RFC 9113 section 5.1.1. Neither opening nor reservation can decrease
    either initiator's largest used identifier, including after reset. -/
@@ -2084,7 +2144,7 @@ theorem skipped_closed (c : Connection) (id : Nat) (idle : (c.streams id).state 
 /- RFC 9113 section 6.9.1. Valid increments preserve the maximum window. -/
 theorem window_increase_bound (h : WindowIncrease before after more) :
     before < after ∧ after ≤ (MaxWindow : Int) := by
-  rcases h with ⟨positive, _, equation, bound⟩
+  rcases (windowIncrease_arith _ _ _).mp h with ⟨positive, _, equation, bound⟩
   constructor
   · omega
   · exact bound
@@ -2101,20 +2161,22 @@ theorem window_check_sound (before : Int) (more : Nat) (h : WindowError before m
     · contradiction
     · rename_i bound
       simp only [Bool.or_eq_true, decide_eq_true_eq] at legal
-      exact ⟨by omega, by omega, rfl, by omega⟩
+      simp only [windowGrant_isNone, decide_eq_true_eq] at bound
+      exact (windowIncrease_arith _ _ _).mpr ⟨by omega, by omega, rfl, by omega⟩
 
 /- RFC 9113 section 6.9.1. Accepted DATA fits both windows, except the
    explicitly permitted empty END_STREAM, which consumes no credit. -/
 theorem data_respects_windows (h : DataAllowed sw cw bytes padding last = true) :
     (bytes + padding = 0 ∧ last = true) ∨
     (0 ≤ sw ∧ 0 ≤ cw ∧ (bytes + padding : Nat) ≤ sw ∧ (bytes + padding : Nat) ≤ cw) := by
-  simpa [DataAllowed, Bool.or_eq_true, Bool.and_eq_true, and_assoc] using h
+  exact (dataAllowed_arith _ _ _ _ _).mp h
 
 /- RFC 9113 section 6.9.1. Sending positive content cannot make a window negative. -/
 theorem debit_nonnegative (before after : Int) (bytes padding : Nat)
     (fits : (bytes + padding : Nat) ≤ before)
     (h : ReceiveDebit before after bytes padding) : 0 ≤ after := by
-  simp only [ReceiveDebit] at h
+  simp only [ReceiveDebit, ByteStream.Credit.available_charge,
+    ByteStream.Credit.available_ofWindow] at h
   omega
 
 /- RFC 9113 section 6.9.2. SETTINGS never changes connection-level credit. -/
@@ -2129,7 +2191,8 @@ theorem settings_delta (c : Connection) (n id : Nat) (allowed : SettingsAllowed 
     InitialWindowChange (c.streams id).sendWindow
       ((SettingsWindow c n).streams id).sendWindow c.peerSettings.initialWindowSize n := by
   have bound := allowed.2 id live
-  refine ⟨allowed.1, ?_, ?_⟩
+  simp only [windowShift_isSome, decide_eq_true_eq] at bound
+  refine (initialWindowChange_arith _ _ _ _).mpr ⟨allowed.1, ?_, ?_⟩
   · simp only [settingsWindow_stream, live, ↓reduceIte]
   · simpa only [settingsWindow_stream, live, ↓reduceIte] using bound
 
@@ -2150,13 +2213,14 @@ theorem settings_can_be_negative (before old new : Nat) (h : before + new < old)
 theorem negative_window_blocks (sw cw : Int) (bytes padding : Nat) (last : Bool)
     (negative : sw < 0) (positive : 0 < bytes + padding) :
     DataAllowed sw cw bytes padding last = false := by
-  simp [DataAllowed, show ¬ 0 ≤ sw by omega]
-  intro hb hp
-  omega
+  cases h : DataAllowed sw cw bytes padding last
+  · rfl
+  · have := (dataAllowed_arith _ _ _ _ _).mp h
+    omega
 
 /- RFC 9113 section 6.9.1. Empty DATA with END_STREAM needs no flow credit. -/
-theorem empty_end_allowed (sw cw : Int) : DataAllowed sw cw 0 0 true = true := by
-  simp [DataAllowed]
+theorem empty_end_allowed (sw cw : Int) : DataAllowed sw cw 0 0 true = true :=
+  (dataAllowed_arith _ _ _ _ _).mpr (Or.inl ⟨rfl, rfl⟩)
 
 /- RFC 9113 sections 5.2 and 6.9.1. A granted reservation cannot overcommit
    any of the three resource constraints it reserves. -/
@@ -2490,17 +2554,15 @@ theorem ping_sent_outstanding (c : Connection) (x : Nat) :
 
 /- RFC 9113 section 10.5. At most PingLimit PINGs are outstanding; below
    the limit nothing is forgotten, and the newest PING is always kept. -/
-theorem recent_bounded (pings : List Nat) : (Recent pings).length ≤ PingLimit := by
-  simp [Recent]; omega
+theorem recent_bounded (pings : List Nat) : (Recent pings).length ≤ PingLimit :=
+  Admission.length_keepRecent_le PingLimit pings
 
 theorem recent_keeps_all (pings : List Nat) (room : pings.length ≤ PingLimit) :
-    Recent pings = pings := by
-  simp [Recent, Nat.sub_eq_zero_of_le room]
+    Recent pings = pings :=
+  Admission.keepRecent_of_length_le room
 
-theorem recent_keeps_newest (pings : List Nat) (x : Nat) : x ∈ Recent (pings ++ [x]) := by
-  unfold Recent
-  rw [List.drop_append_of_le_length (by simp [PingLimit])]
-  simp
+theorem recent_keeps_newest (pings : List Nat) (x : Nat) : x ∈ Recent (pings ++ [x]) :=
+  Admission.mem_keepRecent_append (by decide) pings x
 
 /- RFC 9113 section 6.7. An ACK matching an outstanding PING answers it
    once; an ACK that matches none changes nothing. -/
@@ -2822,7 +2884,7 @@ theorem out_of_order_open_fails (c : Connection) (id : Nat) (e : Bool) (valid : 
   have nz : id ≠ 0 := by omega
   have below : ¬ c.remoteHigh < id := by omega
   simp [FrameError, big, nz, Lookup, peer, never, skipped, Transition, HeadersTransition, RfcState,
-    Fresh, below, Scope]
+    Fresh, Admission.Unused, below, Scope]
 
 /- RFC 9113 section 5.1. Trailers on a stream that really was closed are
    still minimally processed and discarded. -/
@@ -3244,7 +3306,7 @@ theorem return_connection_step (c : Connection) (h : Returnable c 0) :
     rw [same]
     omega
   · have ok : WindowError c.recvWindow (ReturnAmount c 0) = none := by
-      simp only [WindowError]
+      simp only [WindowError, windowGrant_isNone]
       have h1 : ¬ (ReturnAmount c 0 = 0 ∨ ReturnAmount c 0 > MaxWindow) := by omega
       have h2 : ¬ (c.recvWindow + (ReturnAmount c 0 : Int) > (MaxWindow : Int)) := by omega
       simp [h1, h2]
@@ -3298,7 +3360,7 @@ theorem return_stream_step (c : Connection) (id : Nat) (nz : id ≠ 0) (h : Retu
     rw [same]
     omega
   · have ok : WindowError (Projected c (Lookup c id)) (ReturnAmount c id) = none := by
-      simp only [WindowError]
+      simp only [WindowError, windowGrant_isNone]
       have h1 : ¬ (ReturnAmount c id = 0 ∨ ReturnAmount c id > MaxWindow) := by omega
       have h2 : ¬ (Projected c (Lookup c id) + (ReturnAmount c id : Int) > (MaxWindow : Int)) := by
         omega
@@ -3631,7 +3693,7 @@ TCP RST for `tunnelReset`; its successful connection and failure are inputs.
 Outputs are queues: an admitted `advance` appends each batch, and drain inputs
 remove only its head. A busy local submission keeps its complete input with
 the caller and leaves all state unchanged (section 10.5). `processFields`
-reports complete blocks already processed by
+reports the payload octets of complete blocks already processed by
 HPACK; it cannot defer the required decompression until an application read.
 The codec also retains `Hpack.Decoded.neverIndexed` for the forwarding layer;
 the engine receives that decoded list's `field` projection. DATA positions in the kernel refer to the retained original
@@ -3908,6 +3970,29 @@ def received (c : Connection) (f : Frame) (decoded : Option (List Field)) : Http
   | .windowUpdate id more => .frame .receive id (.windowUpdate more)
   | .unknown t _ id _ => .frame .receive id (.unknown t)
 
+/-- RFC 9113 sections 6.2, 6.6 and 6.10: the field block fragment a frame
+    carries; no other frame carries one. -/
+def fragmentBytes : Frame → Bytes
+  | .headers _ _ _ _ _ bytes | .pushPromise _ _ _ _ bytes | .continuation _ _ bytes => bytes
+  | _ => []
+
+/-- RFC 9113 sections 4.3 and 10.5: the open field block, as the engine
+    keeps it until END_HEADERS. Section 4.3 has the receiver concatenate the
+    fragments and decompress the result, so their order is kept and their
+    frame boundaries are not; section 10.5 lets the engine charge the frames
+    and their whole payloads (padding and priority fields included) to its
+    budgets, so the frame count and the payload octets are kept. -/
+structure Fragments where
+  frames : Nat := 0
+  payload : Nat := 0
+  bytes : Bytes := []
+  deriving DecidableEq
+
+/-- The open block with one more frame of it received. -/
+def Fragments.push (b : Fragments) (f : Frame) : Fragments :=
+  { frames := b.frames + 1, payload := b.payload + f.payload.length,
+    bytes := b.bytes ++ fragmentBytes f }
+
 /-- RFC 9113 sections 4.3, 6.5, 8.4 and 10.1: a single connection, its
     verified authority set, and FIFO output queues. -/
 structure State where
@@ -3915,8 +4000,12 @@ structure State where
   authorities : List (Bytes × Bytes) := []
   wire : List Transmission := []
   events : List Notice := []
-  processFields : List (List Frame) := []
-  fragments : List Frame := []
+  /- RFC 9113 sections 4.3 and 10.5: one entry per complete field block
+     HPACK has already processed, its frames' payload octets. The receive
+     that completed the block decompressed it (`decoderReceive`); the entry
+     is what the block still charges to the output budgets until it drains. -/
+  processFields : List Nat := []
+  fragments : Fragments := {}
   content : Records Bytes := .finite ∅
   prefaceDrained : Bool := false
   /- RFC 9113 section 10.5: pending output work is measured and bounded;
@@ -3989,7 +4078,7 @@ def retirable (s : State) (id : Nat) : Bool :=
       (stream.failed || stream.closedDelivered) &&
       stream.resetAt.all (fun sent => sent + c.rtt < c.now))) &&
     s.wire.isEmpty && s.events.isEmpty && s.processFields.isEmpty &&
-    s.fragments.isEmpty && c.block.isNone &&
+    s.fragments.frames == 0 && c.block.isNone &&
     ((c.transportClosed && (c.failure.isSome || stream.failed)) || (s.content id).isEmpty)
 
 /-- Local reclamation creates no output, keeps connection credit and identifier
@@ -4094,8 +4183,7 @@ noncomputable def sendSettings (c : Connection) (entries : List Setting) : Outpu
         ({ wire := [.frame 0 (.settings xs)] },
          { c with
            unacked := c.unacked ++ [v]
-           unackedEntries := c.unackedEntries ++ [xs]
-           settingsSentAt := c.settingsSentAt ++ [c.now] })
+           unackedEntries := c.unackedEntries ++ [xs] })
 
 /-- RFC 9113 sections 8.4 and 10.5: valid promised requests are safe,
     cacheable, content-free, and for an authority validated for this peer.
@@ -4229,6 +4317,9 @@ def fragmentSize : Frame → Nat
   | .headers _ _ _ _ _ bytes | .pushPromise _ _ _ _ bytes | .continuation _ _ bytes => bytes.length
   | _ => 0
 
+theorem fragmentSize_eq (f : Frame) : fragmentSize f = (fragmentBytes f).length := by
+  cases f <;> rfl
+
 /-- RFC 9113 sections 4.1, 4.2 and 6: a direct typed input obeys the same
     frame layout and receive size rules as the codec. Prefer a mandatory
     connection violation over a stream violation, as DecodeAllowed requires.
@@ -4251,6 +4342,39 @@ noncomputable def receiveChecked (ch : Choice) (s : State) (f : Frame)
       | .stream id, .priority => Advance ch s.engine (.sizeError id .priority)
       | _, _ => Advance ch s.engine (.connectionError v.code)
     | none => Advance ch s.engine (.connectionError .protocolError)
+
+/-- RFC 9113 section 6.5.3: the transport has taken the head of the wire
+    queue. When it is a SETTINGS frame of ours, its acknowledgment timer
+    starts now: the frames are written in the order they were queued, so the
+    stamped frames are the oldest unacknowledged ones. -/
+def writtenStamps (s : State) (c : Connection) : List Nat :=
+  match s.wire.head? with
+  | some (.frame (.settings false _)) =>
+    if c.settingsSentAt.length < c.unacked.length then c.settingsSentAt ++ [c.now]
+    else c.settingsSentAt
+  | _ => c.settingsSentAt
+
+def stampWritten (s : State) (c : Connection) : Connection :=
+  { c with settingsSentAt := writtenStamps s c }
+
+/-- Only the stamps change. -/
+@[simp] theorem stampWritten_def (s : State) (c : Connection) :
+    stampWritten s c = { c with settingsSentAt := writtenStamps s c } := rfl
+
+/-- The stamps are not part of any stream's record. -/
+@[simp] theorem Lookup_stamps (c : Connection) (l : List Nat) (k : Nat) :
+    Lookup { c with settingsSentAt := l } k = Lookup c k := rfl
+
+/-- The stamps stay at most one per unacknowledged frame. -/
+theorem writtenStamps_length (s : State) (c : Connection)
+    (h : c.settingsSentAt.length ≤ c.unacked.length) :
+    (writtenStamps s c).length ≤ c.unacked.length := by
+  unfold writtenStamps
+  split
+  · split
+    · simp only [List.length_append, List.length_singleton]; omega
+    · exact h
+  · exact h
 
 /-- RFC 9113 sections 4 through 8: append obligations to queues; a read of
     application data cannot suppress SETTINGS/PING processing or field decoding. -/
@@ -4293,7 +4417,8 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     | .decoderError e =>
       Advance {} c (.connectionError (if codeValid e then e else .internalError))
     | .compressionFailure => Advance {} c (.connectionError .compressionError)
-    | .drainWire | .drainEvent | .drainFields => ({}, c)
+    | .drainWire => ({}, stampWritten s c)
+    | .drainEvent | .drainFields => ({}, c)
   let (o, c') := result
   let extension := match input with
     | .extension t flags id payload =>
@@ -4312,9 +4437,9 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     | _ => []
   let fragments := match input with
     | .receive (.headers ..) _ | .receive (.pushPromise ..) _ =>
-      match input with | .receive f _ => [f] | _ => []
+      match input with | .receive f _ => ({} : Fragments).push f | _ => {}
     | .receive (.continuation ..) _ =>
-      match input with | .receive f _ => s.fragments ++ [f] | _ => s.fragments
+      match input with | .receive f _ => s.fragments.push f | _ => s.fragments
     | _ => s.fragments
   { s with
     engine := c'
@@ -4322,8 +4447,8 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     events := (if input == .drainEvent then s.events.drop 1 else s.events) ++
       o.events.map (notice s input) ++ trailers
     processFields := (if input == .drainFields then s.processFields.drop 1 else s.processFields) ++
-      (if o.processFields then [fragments] else [])
-    fragments := if c'.block.isNone || c'.failure.isSome || c'.transportClosed then [] else fragments
+      (if o.processFields then [fragments.payload] else [])
+    fragments := if c'.block.isNone || c'.failure.isSome || c'.transportClosed then {} else fragments
     content := contentAfter s input c'
     prefaceDrained := s.prefaceDrained || input == .drainWire }
 
@@ -4413,7 +4538,8 @@ def headerRange (s : State) (input : Input) : Option (Nat × Bool × Bool × Nat
   | .receive (f@(.continuation id complete _)) _ =>
     match s.engine.block with
     | some (.headers parent last) =>
-      if id == parent then some (id, last, complete, (s.fragments.map wireSize).sum + wireSize f)
+      if id == parent then
+        some (id, last, complete, 9 * s.fragments.frames + s.fragments.payload + wireSize f)
       else none
     | _ => none
   | _ => none
@@ -4464,8 +4590,8 @@ noncomputable def attempted (options : Options) (s : State) (input : Input) : St
         | _ => false)
       let overloaded := match input with
         | .receive f decoded =>
-          s.wire.length + s.events.length + s.processFields.length + s.fragments.length ≥ s.outputLimit ||
-          (s.fragments.map fragmentSize).sum + fragmentSize f > s.blockLimit ||
+          s.wire.length + s.events.length + s.processFields.length + s.fragments.frames ≥ s.outputLimit ||
+          s.fragments.bytes.length + fragmentSize f > s.blockLimit ||
           decoded.any (fun fs => (fs.map (fun field => field.name.length + field.value.length + 32)).sum > s.blockLimit)
         | _ => false
       let base := if (paddingError || overloaded) && c.failure.isNone && !c.transportClosed then
@@ -4523,7 +4649,7 @@ noncomputable def attempted (options : Options) (s : State) (input : Input) : St
         events := s.events ++ base.events.map (replaceNoticeError selected) ++
           (rejectedHead s base input).toList
         processFields := s.processFields ++ base.processFields
-        fragments := if engine.failure.isSome || engine.transportClosed then [] else base.fragments }
+        fragments := if engine.failure.isSome || engine.transportClosed then {} else base.fragments }
 
 /-- RFC 9113 sections 5.2.2 and 10.5: ordinary local submissions may wait
     for the application or transport to drain pending work. This is local
@@ -4573,8 +4699,7 @@ def noticeBytes (n : Notice) : Nat :=
 /-- Every variable-size object in the three output queues, including
     padding in completed blocks and original SETTINGS entries. -/
 def queuedBytes (s : State) : Nat :=
-  (s.wire.map transmissionBytes).sum + (s.events.map noticeBytes).sum +
-    (s.processFields.map fun fs => (fs.map fun f => f.payload.length).sum).sum
+  (s.wire.map transmissionBytes).sum + (s.events.map noticeBytes).sum + s.processFields.sum
 
 /-- Content stored on identifiers established by this connection. The
     corresponding support theorem accounts for all other identifiers. -/
@@ -4645,8 +4770,8 @@ def resourceFits (s t : State) : Bool :=
     their existing proofs do not depend on the additional reservations. -/
 def descriptorsFit (s t : State) : Bool :=
   decide (outputWork t ≤ s.outputLimit) && decide (stored t.engine ≤ s.streamLimit) &&
-    decide (t.fragments.length ≤ s.outputLimit) &&
-    decide ((t.fragments.map fragmentSize).sum ≤ s.blockLimit)
+    decide (t.fragments.frames ≤ s.outputLimit) &&
+    decide (t.fragments.bytes.length ≤ s.blockLimit)
 
 /-- Inputs whose content the peer chose: a received frame, and a frame the
     reader rejected for its size (RFC 9113 section 4.2). -/
@@ -4691,7 +4816,7 @@ def overflowed (s : State) (rejected : Option (Nat × Nat) := none) : State :=
       match e, rejected with
       | .error _, some (id, octets) => ⟨.malformed id octets .resourceLimit, none, []⟩
       | _, _ => ⟨e, none, []⟩)
-    fragments := [] }
+    fragments := {} }
 
 /-- RFC 9113 section 10.5: `attempted` with the budgets applied to what the
     peer sends. `attempted` alone let rejected-size frames queue a RST_STREAM
@@ -4853,10 +4978,10 @@ theorem goaway_blocks_informational_push_open :
 theorem unfinished_field_block_obeys_output_limit :
     let s : State := {
       engine := { role := .server, prefaceReceived := true, block := some (.headers 1 false) }
-      fragments := [.headers 1 false false none none [1]]
+      fragments := ({} : Fragments).push (.headers 1 false false none none [1])
       outputLimit := 1 }
     let next := advance {} s (.receive (.continuation 1 false [2]) none)
-    next.engine.failure = some .enhanceYourCalm ∧ next.fragments = [] := by
+    next.engine.failure = some .enhanceYourCalm ∧ next.fragments = {} := by
   exact ⟨rfl, rfl⟩
 
 /- RFC 9113 sections 4.3 and 5.4.1: failed connections discard retained
@@ -4864,9 +4989,9 @@ theorem unfinished_field_block_obeys_output_limit :
 theorem failed_connection_retains_no_field_fragments :
     let s : State := {
       engine := { role := .server, failure := some .compressionError, transportClosed := true }
-      fragments := [.headers 1 false false none none [1]] }
+      fragments := ({} : Fragments).push (.headers 1 false false none none [1]) }
     let next := advance {} s (.receive (.continuation 1 false [2]) none)
-    next.engine.failure = some .compressionError ∧ next.fragments = [] := by
+    next.engine.failure = some .compressionError ∧ next.fragments = {} := by
   exact ⟨rfl, rfl⟩
 
 /-! ## RFC 9113 sections 8.2.3 and 8.8 examples
@@ -5539,10 +5664,6 @@ def DebugDataProtected (authorized : Nat → Bool) (readers : List Nat) : Prop :
 
 /-! ### The HPACK coder (sections 4.3, 4.3.1, 10.5.1) -/
 
-def fragmentBytes : Frame → Bytes
-  | .headers _ _ _ _ _ bytes | .pushPromise _ _ _ _ bytes | .continuation _ _ bytes => bytes
-  | _ => []
-
 def completesBlock : Frame → Bool
   | .headers _ _ complete _ _ _ | .pushPromise _ complete _ _ _ | .continuation _ complete _ => complete
   | _ => false
@@ -5551,14 +5672,14 @@ def completesBlock : Frame → Bool
     the fragments the engine saved. -/
 def blockBytes (s : State) (f : Frame) : Bytes :=
   match f with
-  | .continuation .. => (s.fragments ++ [f]).flatMap fragmentBytes
+  | .continuation .. => s.fragments.bytes ++ fragmentBytes f
   | _ => fragmentBytes f
 
 /-- RFC 9113 section 10.5.1. The receiver can close on compressed growth
     or at the first decoded representation that spends the remaining budget. -/
 def ReceiveOverBudget (L : Hpack.Limits) (ctx : Hpack.Ctx) (s : State) (f : Frame) : Prop :=
   s.engine.failure = none ∧ s.engine.transportClosed = false ∧
-    ((s.fragments.map fragmentSize).sum + fragmentSize f > s.blockLimit ∨
+    (s.fragments.bytes.length + fragmentSize f > s.blockLimit ∨
       completesBlock f = true ∧ Hpack.Exceeds L s.blockLimit ctx (blockBytes s f))
 
 /-- §4.3, §10.5.1: the decoder decompresses every completed block in its
@@ -6149,8 +6270,8 @@ def Pending (s : State) (ctx : Hpack.Ctx) (o : Outgoing) (ctx' : Hpack.Ctx) : Pr
   close the transport (`close`).
 * `event s`: the next notice for the application (the event with its fields
   or content octets, §8.1, §8.2.3), `none` when there is none.
-* `fields s`: the frames of the next completed field block the engine has
-  processed (§4.3), `none` when there is none.
+* `fields s`: the payload octets of the next completed field block the
+  engine has processed (§4.3), `none` when there is none.
 * `timer s`: the milliseconds until `settingsTimeout` is due (§6.5.3), `none`
   when no timer runs. -/
 structure Engine (σ : Type) where
@@ -6162,7 +6283,7 @@ structure Engine (σ : Type) where
   read : σ → Bytes → Option (Input × Nat)
   poll : σ → Outgoing
   event : σ → Option Notice
-  fields : σ → Option (List Frame)
+  fields : σ → Option Nat
   timer : σ → Option Nat
 
 /-- The states an engine reaches from a configuration. -/

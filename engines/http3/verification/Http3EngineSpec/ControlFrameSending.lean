@@ -214,10 +214,10 @@ theorem unknown_message_sendable {c : Config} {row : Stream} {kind : Nat} {bytes
   have types := undefined
   simp only [Http3Spec.isDefinedFrameType, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at types
   have lengthFits : bytes.length < 2 ^ 62 := by
-    unfold VarInt Http3Spec.varintMax at length
+    unfold VarInt Http3Spec.varintMax Wire.Varint.max at length
     omega
   have typeFits : kind < 2 ^ 62 := by
-    unfold VarInt Http3Spec.varintMax at typeBound
+    unfold VarInt Http3Spec.varintMax Wire.Varint.max at typeBound
     omega
   have encodes : ∃ wire, Http3Spec.EncodesFrame (.unknown kind bytes) wire :=
     ⟨_, Http3Spec.Writing.integer kind, Http3Spec.Writing.integer bytes.length, bytes,

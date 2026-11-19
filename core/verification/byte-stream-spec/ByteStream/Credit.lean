@@ -46,6 +46,16 @@ window to become negative"); RFC 9293 section 3.8.6 (MUST-34: the "usable
 window" may become negative). -/
 def available (w : Credit) : Int := w.limit - w.used
 
+/-- An account known only by its window: nothing counted, and the limit is
+the window. HTTP/2 (RFC 9113 section 6.9.1) and SSH (RFC 4254 section 5.2)
+keep only the window, not the two totals; `available` reads it back
+(`available_ofWindow`), and every operation here acts on it as on any
+account. -/
+def ofWindow (w : Int) : Credit := ⟨w, 0⟩
+
+@[simp] theorem available_ofWindow (w : Int) : (ofWindow w).available = w := by
+  simp [ofWindow, available]
+
 /-- What the sender may still send now: nothing while `available` is zero or
 negative. RFC 9293 section 3.8.6: if the usable window is negative "the
 sender SHOULD NOT send new data" (SHLD-15). RFC 9113 section 6.9.2: a sender

@@ -30,19 +30,18 @@ theorem owned_write_taken {m : Machine} {s : Stream} (span : ByteStream.Service.
     (connection : m.closed = false) (member : m.streams s.id = some s)
     (live : s.send = .ready ∨ s.send = .send) (notFinished : s.sendFinal = none)
     (range : s.sendBytes.length + span.bytes.length < bound)
+    (room : WriteRoom s span.footprint)
     (sent : emitted m ≤ m.peerMaxData) (charged : claimed m ≤ m.peerMaxData) :
-    let t := { s with sendBytes := s.sendBytes ++ span.bytes, writeBlockedNotified := false }
+    let t := { s with sendBytes := s.sendBytes ++ span.bytes, writes := s.writes ++ [span.footprint], writeBlockedNotified := false }
     MachineStep m (.write s.id span) [] (replace m s.id t) ∧
       emitted (replace m s.id t) = emitted m ∧
       claimed (replace m s.id t) = claimed m := by
   dsimp only
-  have emittedSame : emitted
-      (replace m s.id { s with sendBytes := s.sendBytes ++ span.bytes, writeBlockedNotified := false }) = emitted m :=
+  have emittedSame : emitted (replace m s.id { s with sendBytes := s.sendBytes ++ span.bytes, writes := s.writes ++ [span.footprint], writeBlockedNotified := false }) = emitted m :=
     total_replace_same member rfl
-  have chargeSame : claimed
-      (replace m s.id { s with sendBytes := s.sendBytes ++ span.bytes, writeBlockedNotified := false }) = claimed m :=
+  have chargeSame : claimed (replace m s.id { s with sendBytes := s.sendBytes ++ span.bytes, writes := s.writes ++ [span.footprint], writeBlockedNotified := false }) = claimed m :=
     total_replace_same member rfl
-  refine ⟨.stream connection member (.write live notFinished range) ?_ ?_ ?_,
+  refine ⟨.stream connection member (.write live notFinished range room) ?_ ?_ ?_,
     emittedSame, chargeSame⟩
   · intro offset bytes fin impossible
     cases impossible

@@ -161,7 +161,7 @@ theorem deliveries4_dispatch {cfg : Config} {s after : Machine} {header payload 
     · exact old d prior family
     · subst same
       exact accepted known
-  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put, report_delivered] using old
+  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put_eq, report_delivered] using old
 
 theorem deliveries4_receive {cfg : Config} (valid : cfg.Valid) {s after : Machine}
     {p : Bytes} {b : LinkCast} (step : Receive4 cfg s p b after)
@@ -189,7 +189,7 @@ theorem deliveries4_receive {cfg : Config} (valid : cfg.Valid) {s after : Machin
     rw [proto] at known
     exact ⟨tp.2, .unicast, invoking, wf0, addressed_same_key4 cfg p tp.2 b addressed key0,
       clean0, initial, known⟩
-  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put, report_delivered] using old
+  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put_eq, report_delivered] using old
 
 theorem reports4_receive6 {cfg : Config} {s after : Machine} {p : Bytes}
     {limit nh position field : Nat} {first lm fragmented : Bool}
@@ -218,9 +218,9 @@ theorem deliveries4_receive6 {cfg : Config} {s after : Machine} {p : Bytes}
       rcases member with prior | same
       · exact old d prior family
       · subst same; cases family
-    | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put, report_delivered] using old
+    | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put_eq, report_delivered] using old
   | atomic | finish => rename_i ih; exact ih old
-  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put, report_delivered] using old
+  | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put_eq, report_delivered] using old
 
 def ErrorMessage4 : Icmp4Message → Prop
   | .destinationUnreachable .. | .sourceQuench .. | .redirect .. | .timeExceeded .. |
@@ -348,8 +348,8 @@ theorem receive4_outgoing {cfg : Config} {s after : Machine} {p : Bytes} {b : Li
     rename_i middle wf clean whole flush addressed dispatch
     rw [dispatch4_outgoing dispatch]
     rcases flush with same | ⟨_, same⟩ <;> subst same <;> rfl
-  | finish => rename_i dispatch; simpa only [Machine.put] using dispatch4_outgoing dispatch
-  | _ => simp only [Machine.drop, Machine.put, report_icmpTransmitted]
+  | finish => rename_i dispatch; simpa only [Machine.put_eq] using dispatch4_outgoing dispatch
+  | _ => simp only [Machine.drop, Machine.put_eq, report_icmpTransmitted]
 
 theorem receive6_outgoing {cfg : Config} {s after : Machine} {p : Bytes}
     {limit nh position field : Nat} {first lm fragmented : Bool}
@@ -358,13 +358,13 @@ theorem receive6_outgoing {cfg : Config} {s after : Machine} {p : Bytes}
   induction step with
   | upper => rename_i dispatch; exact dispatch6_outgoing dispatch
   | atomic | finish => rename_i ih; exact ih
-  | _ => simp only [Machine.drop, Machine.put, report_icmpTransmitted]
+  | _ => simp only [Machine.drop, Machine.put_eq, report_icmpTransmitted]
 
 theorem reports4_tick {cfg : Config} {s : Machine} (hist : Key → List (Nat × Bytes))
     (held : Reassembly4.Inv s hist) (old : Reports4 cfg s) (now : Nat) :
     Reports4 cfg (s.tick cfg now) := by
   intro report member family
-  simp only [Machine.tick, List.mem_append] at member
+  simp only [Machine.tick_eq, List.mem_append] at member
   rcases member with prior | new
   · exact old report prior family
   · obtain ⟨e, among, made⟩ := List.mem_filterMap.mp new
@@ -409,10 +409,10 @@ theorem reports4_empty {cfg : Config} {s : Machine} (empty : s.errors = []) : Re
   rw [empty] at member
   cases member
 
-theorem deliveries4_forget {cfg : Config} {s : Machine} (old : Deliveries4 cfg s) (d : Delivery) :
-    Deliveries4 cfg (s.forgetDelivery d) := by
+theorem deliveries4_forget {cfg : Config} {s : Machine} (old : Deliveries4 cfg s) (i : Nat) :
+    Deliveries4 cfg (s.forgetDelivery i) := by
   intro x member family
-  exact old x (List.mem_of_mem_erase member) family
+  exact old x (List.mem_of_mem_eraseIdx member) family
 
 theorem drain_causes4 {cfg : Config} {s after : Machine} (step : IcmpDrain cfg s after)
     (reports : Reports4 cfg s) (delivered : Deliveries4 cfg s) (outgoing : OutgoingCauses4 cfg s) :
@@ -447,25 +447,25 @@ theorem transition_causes4 {cfg : Config} (valid : cfg.Valid) {s after : Machine
     exact outgoing o member
   | tick after now later handled =>
     exact drain_causes4 handled (reports4_tick hist held reports now) delivered outgoing
-  | portUnreachable4 after p b d wf context handled =>
+  | portUnreachable4 after p b d i wf context handled =>
     obtain ⟨original, arrivalBroadcast, invoking, ok, addressed, clean, initial, known⟩ :=
-      delivered d context.1 context.2.1
+      delivered d (List.mem_of_getElem? context.1) context.2.1
     have cause : ReportCause4 cfg ⟨false, 3, 3, 0, d.invoking⟩ := by
       rw [invoking]
       exact reportCause4_port cfg original arrivalBroadcast ok addressed clean initial known
     apply drain_causes4 handled
-      (reports4_report (s := s.forgetDelivery d) reports d.reportable
+      (reports4_report (s := s.forgetDelivery i) reports d.reportable
         ⟨false, 3, 3, 0, d.invoking⟩ (fun _ => cause))
-    · simpa only [Deliveries4, report_delivered] using deliveries4_forget delivered d
+    · simpa only [Deliveries4, report_delivered] using deliveries4_forget delivered i
     · simpa only [OutgoingCauses4, Machine.forgetDelivery, report_icmpTransmitted] using outgoing
-  | portUnreachable6 after p lm d wf context handled =>
+  | portUnreachable6 after p lm d i wf context handled =>
     apply drain_causes4 handled
-      (reports4_report (s := s.forgetDelivery d) reports d.reportable
+      (reports4_report (s := s.forgetDelivery i) reports d.reportable
         ⟨true, 1, 4, 0, d.invoking⟩ (fun impossible => by cases impossible))
-    · simpa only [Deliveries4, report_delivered] using deliveries4_forget delivered d
+    · simpa only [Deliveries4, report_delivered] using deliveries4_forget delivered i
     · simpa only [OutgoingCauses4, Machine.forgetDelivery, report_icmpTransmitted] using outgoing
-  | releaseDelivery d context =>
-    exact ⟨deliveries4_forget delivered d, outgoing, clear⟩
+  | releaseDelivery d i context =>
+    exact ⟨deliveries4_forget delivered i, outgoing, clear⟩
   | _ =>
     refine ⟨delivered, ?_, clear⟩
     intro o member

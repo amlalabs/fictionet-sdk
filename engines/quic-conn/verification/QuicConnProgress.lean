@@ -139,7 +139,7 @@ theorem step_discarding {s t : Machine} {ev : Event} {out : List Effect}
       split
       · exact inv
       · split <;> exact inv)
-    simp only [observePath]
+    simp only [creditNew, observePath]
     split <;> exact target
   case send =>
     intro on
@@ -203,16 +203,12 @@ theorem frame_total (s : Machine) (p : Packet) (f : Frame) (live : Live s.phase)
   | ping => exact .inl ⟨_, _, .ping⟩
   | ack largest delay first ranges ecn =>
     obtain ⟨-, -, valid, -⟩ := encoded
-    by_cases sent : ∀ n, Covers (AckIntervals largest first ranges) n →
-        (s.sent p.space n).isSome = true
+    by_cases sent : ∀ n, Covers (AckIntervals largest first ranges) n → n < s.next p.space
     · exact .inl ⟨_, _, .ack rfl valid sent⟩
     · refine .inr ⟨_, .ackUnsent rfl valid ?_⟩
       obtain ⟨n, missing⟩ := Classical.not_forall.mp sent
       obtain ⟨covered, absent⟩ := Classical.not_imp.mp missing
-      refine ⟨n, covered, ?_⟩
-      cases record : s.sent p.space n with
-      | none => rfl
-      | some _ => simp [record] at absent
+      exact ⟨n, covered, Nat.le_of_not_lt absent⟩
   | crypto offset data =>
     by_cases old : p.space.rank < s.tlsReadLevel.rank ∧ s.receiveHigh p.space < offset + data.length
     · exact .inr ⟨_, .oldLevel old.1 old.2⟩
@@ -221,8 +217,17 @@ theorem frame_total (s : Machine) (p : Packet) (f : Frame) (live : Live s.phase)
         intro lower
         exact Nat.le_of_not_lt (fun beyond => old ⟨lower, beyond⟩)
       by_cases keep : s.cryptoDiscarding = false
-      · obtain ⟨target, insert⟩ := insert_exists (s.crypto p.space) offset data encoded
-        exact .inl ⟨_, _, .crypto keep insert oldLevel⟩
+      · by_cases full : BeyondWindow (s.crypto p.space) offset data ∨
+            CryptoFull s.config.cryptoBuffer (s.crypto p.space) offset data
+        · exact .inr ⟨_, .crypto full keep⟩
+        · have room : ¬ CryptoFull s.config.cryptoBuffer (s.crypto p.space) offset data :=
+            fun h => full (.inr h)
+          obtain ⟨target, insert, fits⟩ : ∃ t, Insert (s.crypto p.space) offset data t ∧
+              CryptoRoom s.config.cryptoBuffer t := by
+            apply Classical.byContradiction
+            intro none
+            exact room (fun t insert fits => none ⟨t, insert, fits⟩)
+          exact .inl ⟨_, _, .crypto keep insert fits oldLevel⟩
       · have on : s.cryptoDiscarding = true := by
           cases value : s.cryptoDiscarding with
           | false => exact absurd value keep
@@ -363,10 +368,12 @@ theorem packet_total (s : Machine) (p : Packet) (retained : s.phase ≠ .closed)
                   encoded (fun f member => by rw [generation.2.1]; exact allowed f member)
                 cases outcome with
                 | ok out target =>
-                  exact ⟨_, _, .receive (validates := false)
-                    (migrate := decide (MigrationAllowed s p)) live routable authentic fresh
-                    reserved nonempty allowed encoded noToken notSmall ordered lead frames
-                    (fun h => by cases h) decide_eq_true_iff⟩
+                  by_cases full : ReceiveFull s p
+                  · exact ⟨_, _, .discardPacket live routable authentic fresh (.inl full)⟩
+                  · exact ⟨_, _, .receive (validates := false)
+                      (migrate := decide (MigrationAllowed s p)) live routable authentic fresh
+                      reserved nonempty allowed encoded noToken notSmall ordered lead full frames
+                      (fun h => by cases h) decide_eq_true_iff⟩
                 | error error =>
                   exact ⟨_, _, .badPacket (period := 3 * s.pto) live routable authentic
                     (.inl fresh) (.inr frames) (Nat.le_refl _)⟩
@@ -419,9 +426,9 @@ theorem retry_total (s : Machine) (peer token : List UInt8) (retained : s.phase 
   classical
   by_cases taken : s.role = .client ∧ s.phase = .handshaking ∧ s.retryId = none ∧
       s.authenticated = false ∧ token ≠ [] ∧ peer.length ≤ 20 ∧ peer ≠ s.originalId ∧
-      token.length ≤ s.config.maxUdpPayload
-  · obtain ⟨client, phase, first, before, nonempty, cid, distinct, fits⟩ := taken
-    exact ⟨_, _, .retry client phase first before nonempty cid distinct fits⟩
+      token.length ≤ s.config.maxUdpPayload ∧ s.discarded .initial = false
+  · obtain ⟨client, phase, first, before, nonempty, cid, distinct, fits, kept⟩ := taken
+    exact ⟨_, _, .retry client phase first before nonempty cid distinct fits kept⟩
   · exact ⟨_, _, .noRetry retained taken⟩
 
 /-- An ICMP report about any address, payload size and quoted packet is taken
@@ -433,13 +440,17 @@ theorem mtu_total (s : Machine) (address : Address) (payload number : Nat) (spac
   classical
   by_cases live : Live s.phase
   · by_cases bad : payload < 1200 ∨ s.pathMtu address ≤ payload ∨
-        ¬ ∃ record, s.sent space number = some record ∧ record.address = address
+        (¬ ∃ record, s.sent space number = some record ∧ record.address = address) ∨
+        ¬ Known s address
     · exact ⟨_, _, .ignoreMtu live bad⟩
-    · obtain ⟨large, smaller, quoted⟩ := not_or.mp bad |> fun h => (⟨h.1, not_or.mp h.2⟩ :
-        ¬ payload < 1200 ∧ ¬ s.pathMtu address ≤ payload ∧
-          ¬ ¬ ∃ record, s.sent space number = some record ∧ record.address = address)
-      obtain ⟨record, sent, path⟩ := Classical.not_not.mp quoted
-      exact ⟨_, _, .mtu live sent path (Nat.le_of_not_lt large) (Nat.lt_of_not_le smaller)⟩
+    · have large : ¬ payload < 1200 := fun h => bad (.inl h)
+      have smaller : ¬ s.pathMtu address ≤ payload := fun h => bad (.inr (.inl h))
+      have quoted : ∃ record, s.sent space number = some record ∧ record.address = address :=
+        Classical.byContradiction fun h => bad (.inr (.inr (.inl h)))
+      have known : Known s address :=
+        Classical.byContradiction fun h => bad (.inr (.inr (.inr h)))
+      obtain ⟨record, sent, path⟩ := quoted
+      exact ⟨_, _, .mtu live sent path (Nat.le_of_not_lt large) (Nat.lt_of_not_le smaller) known⟩
   · have retiring : Retiring s.phase := by
       cases phase : s.phase <;> simp_all [Live, Retiring]
     exact ⟨_, _, .retiredMtu retiring⟩
@@ -457,7 +468,15 @@ theorem reachable_progress {s : Machine} (r : Reachable s) (retained : s.phase �
     (∀ address payload number space, ∃ out t, Step s (.mtu address payload number space) out t) :=
   ⟨.buffer retained,
     fun now => clock_total s now retained,
-    fun _ _ => ⟨_, _, .datagram retained⟩,
+    fun _ source => by
+      by_cases known : Known s source
+      · exact ⟨_, _, .datagram retained known⟩
+      · by_cases admit : s.role = .server ∧ AtMost (Known s) (s.config.pathLimit - 1)
+        · exact ⟨_, _, .datagramNew retained admit.1 known admit.2⟩
+        · refine ⟨_, _, .datagramUnknown retained known ?_⟩
+          cases role : s.role with
+          | client => exact .inl rfl
+          | server => exact .inr fun room => admit ⟨role, room⟩,
     fun p => packet_total s p retained (reachable_discarding r),
     fun tail source => reset_total s tail source retained,
     fun versions => version_negotiation_total s versions retained,

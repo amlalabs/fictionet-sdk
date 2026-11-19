@@ -6,6 +6,8 @@ require networkProofs from "../../core/verification/network"
 
 require httpEngineProofs from "../../engines/http1/verification"
 require linkEngineSpec from "../../engines/link/verification"
+require http2Spec from "../../engines/http2/verification"
+require protoHttp2 from "../../protocols/http2/verification"
 
 package endToEnd where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -46,3 +48,32 @@ package endToEnd where
 @[default_target] lean_lib HttpInterleaving
 @[default_target] lean_lib HttpControlCodec
 @[default_target] lean_lib HttpJoined
+@[default_target] lean_lib H2Hpack
+@[default_target] lean_lib H2Model
+@[default_target] lean_lib H2History
+@[default_target] lean_lib H2Control
+@[default_target] lean_lib H2Translated
+@[default_target] lean_lib H2Release
+@[default_target] lean_lib H2Controls
+@[default_target] lean_lib H2Witness
+@[default_target] lean_lib H2Coupled
+@[default_target] lean_lib H2Codec
+@[default_target] lean_lib H2EndToEnd
+@[default_target] lean_lib H2Recorder
+@[default_target] lean_lib EndToEndAll
+
+require sshProofs from "../../engines/ssh/verification"
+require protoSsh from "../../protocols/ssh/verification"
+
+@[default_target] lean_lib SshEndEngine
+@[default_target] lean_lib SshEndHistory
+@[default_target] lean_lib SshEndRelease
+@[default_target] lean_lib SshEndAdapter
+@[default_target] lean_lib SshEndControl
+@[default_target] lean_lib SshEndWitness
+@[default_target] lean_lib SshEndCoupled
+@[default_target] lean_lib SshEndControls
+@[default_target] lean_lib SshEndChecks
+@[default_target] lean_lib SshEndCodec
+@[default_target] lean_lib SshEndToEnd
+@[default_target] lean_lib SshEndAll

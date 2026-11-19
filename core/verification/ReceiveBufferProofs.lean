@@ -170,6 +170,14 @@ theorem zero_val : (0#usize).val = 0 := rfl
 
 theorem word_bits_val : byte_stream.WORD_BITS.val = 64 := by simp [byte_stream.WORD_BITS]
 
+/-- A product that did not overflow is also what `wrapping_mul` returns. -/
+theorem wrapping_mul_of_mul {x y z : Usize} (h : x * y = ok z) : Usize.wrapping_mul x y = z := by
+  have hm := UScalar.mul_equiv x y
+  rw [show UScalar.mul x y = x * y from rfl, h] at hm
+  simp only [Result.match.ok] at hm
+  apply UScalar.eq_of_val_eq
+  simp only [UScalar.val, Usize.wrapping_mul_bv_eq, hm.2.2]
+
 theorem lt_of_val_lt {M : Usize} {k : Usize} (h : k.val < M.val) : k < M := (UScalar.lt_equiv _ _).mpr h
 
 theorem not_lt_of_val_le {M : Usize} {k : Usize} (h : M.val ≤ k.val) : ¬ k < M := by
@@ -294,42 +302,66 @@ theorem chunk_spec (a left : Usize) :
     have : ¬ left.val < room.val := fun h2 => h ((UScalar.lt_equiv _ _).mpr h2)
     exact ⟨_, rfl, by omega⟩
 
-theorem low_ones_loop_spec (x : U64) (n : Usize) (hn : n.val ≤ 64) :
-    ∀ (m : Nat) (i : Usize), n.val - i.val = m → i.val ≤ n.val → (∀ j, j < i.val → (UScalar.bv x).getLsbD j = true) →
-      ∃ c : Usize, byte_stream.low_ones_loop x n i = ok c ∧ c.val ≤ n.val ∧
-        (∀ j, j < c.val → (UScalar.bv x).getLsbD j = true) ∧ (c.val < n.val → (UScalar.bv x).getLsbD c.val = false) := by
-  intro m
-  induction m with
-  | zero =>
-    intro i hm hle hones
-    unfold byte_stream.low_ones_loop
-    rw [loop]
-    simp only [byte_stream.low_ones_loop.body, not_lt_of_val_le (show n.val ≤ i.val by omega), ↓reduceIte, bind_ok]
-    exact ⟨n, rfl, le_refl _, fun j hj => hones j (by omega), fun h => absurd h (lt_irrefl _)⟩
-  | succ m ih =>
-    intro i hm hle hones
-    have hlt : i.val < n.val := by omega
-    obtain ⟨s, hs, _, hsb⟩ := ok_of_spec (U64.ShiftRight_spec x i (by omega))
-    have hbit : (s &&& 1#u64 = 0#u64) ↔ (UScalar.bv x).getLsbD i.val = false := by
-      rw [and_one_eq_zero, hsb, BitVec.getLsbD_ushiftRight, Nat.add_zero]
-    unfold byte_stream.low_ones_loop at ih ⊢
-    rw [loop]
-    by_cases hz : (UScalar.bv x).getLsbD i.val = false
-    · have hbody : byte_stream.low_ones_loop.body x n i = ok (ControlFlow.done i) := by
-        simp only [byte_stream.low_ones_loop.body, lt_of_val_lt hlt, ↓reduceIte, hs, lift, bind_ok,
-          hbit.mpr hz]
-      simp only [hbody, bind_ok]
-      exact ⟨i, rfl, hle, hones, fun _ => hz⟩
-    · obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      rw [one_val] at hi1v
-      have hne : ¬ (s &&& 1#u64 = 0#u64) := fun h => hz (hbit.mp h)
-      have hbody : byte_stream.low_ones_loop.body x n i = ok (ControlFlow.cont i1) := by
-        simp only [byte_stream.low_ones_loop.body, lt_of_val_lt hlt, ↓reduceIte, hs, lift, bind_ok, hne, hi1]
-      simp only [hbody, bind_ok]
-      exact ih i1 (by omega) (by omega) (fun j hj => by
-        by_cases hji : j = i.val
-        · subst hji; simpa using hz
-        · exact hones j (by omega))
+/-- A word that differs from another has a bit where they differ. -/
+theorem exists_bit_ne {x y : U64} (h : ¬ x = y) :
+    ∃ j, j < 64 ∧ (UScalar.bv x).getLsbD j ≠ (UScalar.bv y).getLsbD j := by
+  by_contra hc
+  apply h
+  apply (eq_iff_bits _ _).mpr
+  intro j hj
+  by_contra hne
+  exact hc ⟨j, hj, hne⟩
+
+/-- One halving step of `low_ones`. Before it, every bit of `x` below `c` is
+set, `r` is `x` from bit `c` on, and `r` has a clear bit below `2 * w`; after
+it, the same holds of the new count and rest, with a clear bit below `w`. -/
+theorem skip_ones_spec (x : U64) (c : Usize) (r : U64) (w : Usize) (hw0 : 0 < w.val) (hw : w.val ≤ 32)
+    (hx : ∃ j, j < 64 ∧ (UScalar.bv x).getLsbD j = false)
+    (hlow : ∀ j, j < c.val → (UScalar.bv x).getLsbD j = true)
+    (hrest : ∀ j, (UScalar.bv r).getLsbD j = (UScalar.bv x).getLsbD (c.val + j))
+    (hgap : ∃ j, j < 2 * w.val ∧ (UScalar.bv r).getLsbD j = false) :
+    ∃ c' r', byte_stream.skip_ones c r w = ok (c', r') ∧
+      (∀ j, j < c'.val → (UScalar.bv x).getLsbD j = true) ∧
+      (∀ j, (UScalar.bv r').getLsbD j = (UScalar.bv x).getLsbD (c'.val + j)) ∧
+      (∃ j, j < w.val ∧ (UScalar.bv r').getLsbD j = false) := by
+  unfold byte_stream.skip_ones
+  obtain ⟨ones, hones, honesb⟩ := bits_spec 0#usize w (by simp) (by simp only [zero_val]; omega)
+  have hc64 : c.val < 64 := by
+    obtain ⟨j1, hj1, hj1f⟩ := hx
+    by_contra h
+    have := hlow j1 (by omega)
+    rw [hj1f] at this; cases this
+  by_cases hall : r &&& ones = ones
+  · obtain ⟨c1, hc1, hc1v⟩ := ok_of_spec (Usize.add_spec (x := c) (y := w) (by scalar_tac))
+    obtain ⟨r1, hr1, _, hr1b⟩ := ok_of_spec (U64.ShiftRight_spec r w (by omega))
+    have hset : ∀ j, j < w.val → (UScalar.bv r).getLsbD j = true := by
+      intro j hj
+      have := (eq_iff_bits _ _).mp hall j (by omega)
+      rw [bv_and, BitVec.getLsbD_and, honesb] at this
+      simpa [zero_val, hj] using this
+    refine ⟨c1, r1, by simp only [hones, lift, bind_ok, hall, ↓reduceIte, hc1, hr1], ?_, ?_, ?_⟩
+    · intro j hj
+      by_cases hjc : j < c.val
+      · exact hlow j hjc
+      · have := hset (j - c.val) (by omega)
+        rw [hrest, show c.val + (j - c.val) = j by omega] at this
+        exact this
+    · intro j
+      rw [hr1b, BitVec.getLsbD_ushiftRight, hrest, hc1v, Nat.add_assoc]
+    · obtain ⟨j0, hj0, hj0f⟩ := hgap
+      have hj0w : w.val ≤ j0 := by
+        by_contra h
+        rw [hset j0 (by omega)] at hj0f; cases hj0f
+      refine ⟨j0 - w.val, by omega, ?_⟩
+      rw [hr1b, BitVec.getLsbD_ushiftRight, show w.val + (j0 - w.val) = j0 by omega]
+      exact hj0f
+  · refine ⟨c, r, by simp only [hones, lift, bind_ok, hall, ↓reduceIte], hlow, hrest, ?_⟩
+    obtain ⟨j, _, hne⟩ := exists_bit_ne hall
+    rw [bv_and, BitVec.getLsbD_and, honesb] at hne
+    have hjw : j < w.val := by
+      by_contra h
+      simp [h] at hne
+    exact ⟨j, hjw, by simpa [zero_val, hjw] using hne⟩
 
 theorem low_ones_spec (x : U64) (n : Usize) (hn : n.val ≤ 64) :
     ∃ c : Usize, byte_stream.low_ones x n = ok c ∧ c.val ≤ n.val ∧
@@ -344,8 +376,43 @@ theorem low_ones_spec (x : U64) (n : Usize) (hn : n.val ≤ 64) :
     rw [bv_and, BitVec.getLsbD_and, hlb] at this
     simp only [zero_val] at this
     simpa [hj] using this
-  · exact low_ones_loop_spec x n hn _ 0#usize rfl (by simp) (fun j hj => by simp at hj)
-
+  · rename_i hne
+    /- A bit below `n` is clear. -/
+    obtain ⟨j1, hj1, hj1f⟩ : ∃ j1, j1 < n.val ∧ (UScalar.bv x).getLsbD j1 = false := by
+      obtain ⟨j, _, hne'⟩ := exists_bit_ne hne
+      rw [bv_and, BitVec.getLsbD_and, hlb] at hne'
+      have hjn : j < n.val := by
+        by_contra h
+        simp [h] at hne'
+      exact ⟨j, hjn, by simpa [zero_val, hjn] using hne'⟩
+    split
+    · rename_i h0
+      refine ⟨0#usize, rfl, by simp, fun j hj => by simp at hj, fun _ => ?_⟩
+      rw [zero_val]
+      exact (and_one_eq_zero x).mp h0
+    · have hx : ∃ j, j < 64 ∧ (UScalar.bv x).getLsbD j = false := ⟨j1, by omega, hj1f⟩
+      obtain ⟨c1, r1, h1, hl1, hr1, hg1⟩ := skip_ones_spec x 0#usize x 32#usize (by simp) (by simp) hx
+        (fun j hj => by simp at hj) (fun j => by simp) ⟨j1, by simp; omega, hj1f⟩
+      obtain ⟨c2, r2, h2, hl2, hr2, hg2⟩ := skip_ones_spec x c1 r1 16#usize (by simp) (by simp) hx hl1 hr1
+        (by simpa using hg1)
+      obtain ⟨c3, r3, h3, hl3, hr3, hg3⟩ := skip_ones_spec x c2 r2 8#usize (by simp) (by simp) hx hl2 hr2
+        (by simpa using hg2)
+      obtain ⟨c4, r4, h4, hl4, hr4, hg4⟩ := skip_ones_spec x c3 r3 4#usize (by simp) (by simp) hx hl3 hr3
+        (by simpa using hg3)
+      obtain ⟨c5, r5, h5, hl5, hr5, hg5⟩ := skip_ones_spec x c4 r4 2#usize (by simp) (by simp) hx hl4 hr4
+        (by simpa using hg4)
+      obtain ⟨c6, r6, h6, hl6, hr6, hg6⟩ := skip_ones_spec x c5 r5 1#usize (by simp) (by simp) hx hl5 hr5
+        (by simpa using hg5)
+      /- The count stops at the first clear bit, which is below `n`. -/
+      have hc6 : c6.val ≤ j1 := by
+        by_contra h
+        have := hl6 j1 (by omega)
+        rw [hj1f] at this; cases this
+      refine ⟨c6, by simp [h1, h2, h3, h4, h5, h6], by omega, hl6, fun _ => ?_⟩
+      obtain ⟨j, hj, hjf⟩ := hg6
+      have hj0 : j = 0 := by simp at hj; omega
+      rw [hj0, hr6, Nat.add_zero] at hjf
+      exact hjf
 theorem slot_spec (b : byte_stream.ReceiveBuffer N W) (hh : b.head.val ≤ N.val) (j : Usize) :
     ∃ p, byte_stream.ReceiveBuffer.slot b j = ok p ∧ p.val = pos N.val b.head.val j.val := by
   unfold byte_stream.ReceiveBuffer.slot
@@ -423,7 +490,7 @@ theorem new_spec (N W : Usize) (base : U64) :
     have hNm : N = m := UScalar.eq_of_val_eq (by rw [hmv]; omega)
     have hma : massert (N = m) = ok () := by simp [massert, hNm]
     obtain ⟨e, he, hev⟩ := ok_of_spec (U64.add_spec (x := base) (y := UScalar.cast .U64 N) (by rw [wide]; exact h))
-    simp only [hm, bind_ok, hma, lift, he]
+    simp only [hm, bind_ok, lift, wrapping_mul_of_mul hm, hma, he]
     refine ⟨_, rfl, ?_⟩
     exact empty_valid _ hw (by simp) rfl (by rw [hev, wide]) rfl
   have bounds : ∀ b, byte_stream.ReceiveBuffer.new N W base = ok b →
@@ -431,6 +498,7 @@ theorem new_spec (N W : Usize) (base : U64) :
     intro b h
     unfold byte_stream.ReceiveBuffer.new at h
     obtain ⟨i, hi, h1⟩ := bind_ok_inv h
+    simp only [lift, bind_ok, wrapping_mul_of_mul hi] at h1
     obtain ⟨u, hu, h2⟩ := bind_ok_inv h1
     have hNi : N = i := by
       unfold massert at hu
@@ -440,7 +508,6 @@ theorem new_spec (N W : Usize) (base : U64) :
     have hm := UScalar.mul_equiv W byte_stream.WORD_BITS
     rw [show UScalar.mul W byte_stream.WORD_BITS = W * byte_stream.WORD_BITS from rfl, hi] at hm
     simp only [Result.match.ok] at hm
-    simp only [lift, bind_ok] at h2
     obtain ⟨e, he, _⟩ := bind_ok_inv h2
     have hb := add_ok_bound he
     rw [wide] at hb
@@ -714,6 +781,386 @@ theorem chunk_steps (start len k : Usize) (hk : k.val < len.val) (hs : start.val
   obtain ⟨wi, hw, hwv⟩ := ok_of_spec (Usize.div_spec a (y := byte_stream.WORD_BITS) (by rw [word_bits_val]; omega))
   rw [word_bits_val] at hbv hwv
   exact ⟨a, ha, i, hi, n, hn, bit, hb, wi, hw, ⟨hav, by rw [hnv, hiv], hbv, hwv⟩⟩
+
+/-! ## Runs of whole words
+
+A run of slots `[start, start + len)` covers the words from `start / 64` to
+`(start + len - 1) / 64`: the code treats the partial words at its ends
+through masks and the words between whole. -/
+
+theorem max_bits (i : Nat) : (UScalar.bv core.num.U64.MAX).getLsbD i = decide (i < 64) := by
+  have hv : core.num.U64.MAX.val = 2 ^ 64 - 1 := by simp [core.num.U64.MAX, U64.rMax]
+  rw [getLsbD_val, hv, Nat.testBit_two_pow_sub_one]
+
+theorem zero_bits (i : Nat) : (UScalar.bv (0#u64)).getLsbD i = false := by
+  rw [getLsbD_val]; simp
+
+theorem or_eq_zero (x y : U64) : x ||| y = 0#u64 ↔ x = 0#u64 ∧ y = 0#u64 := by
+  rw [eq_zero_iff_bits, eq_zero_iff_bits, eq_zero_iff_bits]
+  simp only [bv_or, BitVec.getLsbD_or, Bool.or_eq_false_iff]
+  constructor
+  · intro h; exact ⟨fun i hi => (h i hi).1, fun i hi => (h i hi).2⟩
+  · intro h i hi; exact ⟨h.1 i hi, h.2 i hi⟩
+
+theorem slice_index_ok {α : Type} [Inhabited α] (s : Slice α) (i : Usize) (h : i.val < s.length) (d : α) :
+    Slice.index_usize s i = ok (s.val.getD i.val d) := by
+  rw [getD_eq _ _ _ h]
+  simp [Slice.index_usize, List.getElem?_eq_getElem h]
+
+/-- A word under a mask is zero exactly when none of the masked slots is held. -/
+theorem masked_zero (h : Array U64 W) (w : Nat) (mask : U64) {lo n : Nat} (hn : lo + n ≤ 64)
+    (hm : ∀ i, (UScalar.bv mask).getLsbD i = decide (lo ≤ i ∧ i < lo + n)) :
+    (h.val.getD w 0#u64 &&& mask = 0#u64) ↔
+      ∀ p, 64 * w + lo ≤ p → p < 64 * w + lo + n → heldAt h p = false := by
+  rw [eq_zero_iff_bits]
+  constructor
+  · intro H p h1 h2
+    have := H (p - 64 * w) (by omega)
+    rw [bv_and, BitVec.getLsbD_and, hm] at this
+    unfold heldAt
+    rw [show p / 64 = w by omega, show p % 64 = p - 64 * w by omega]
+    simpa [show lo ≤ p - 64 * w ∧ p - 64 * w < lo + n by omega] using this
+  · intro H i hi
+    rw [bv_and, BitVec.getLsbD_and, hm]
+    by_cases hin : lo ≤ i ∧ i < lo + n
+    · have := H (64 * w + i) (by omega) (by omega)
+      unfold heldAt at this
+      rw [show (64 * w + i) / 64 = w by omega, show (64 * w + i) % 64 = i by omega] at this
+      rw [this, Bool.false_and]
+    · simp [hin]
+
+/-- A word is zero exactly when none of its slots is held. -/
+theorem word_zero (h : Array U64 W) (w : Nat) :
+    h.val.getD w 0#u64 = 0#u64 ↔ ∀ p, 64 * w ≤ p → p < 64 * w + 64 → heldAt h p = false := by
+  rw [eq_zero_iff_bits]
+  constructor
+  · intro H p h1 h2
+    unfold heldAt
+    rw [show p / 64 = w by omega]
+    exact H _ (Nat.mod_lt _ (by omega))
+  · intro H i hi
+    have := H (64 * w + i) (by omega) (by omega)
+    unfold heldAt at this
+    rwa [show (64 * w + i) / 64 = w by omega, show (64 * w + i) % 64 = i by omega] at this
+
+/-- Every slot of a word with every bit set is held. -/
+theorem word_full (h : Array U64 W) (w : Nat) (hw : h.val.getD w 0#u64 = core.num.U64.MAX) (p : Nat)
+    (h1 : 64 * w ≤ p) (h2 : p < 64 * w + 64) : heldAt h p = true := by
+  unfold heldAt
+  rw [show p / 64 = w by omega, hw, max_bits]
+  exact decide_eq_true (Nat.mod_lt _ (by omega))
+
+/-- Words `[i, i + k)` all set to `v`. -/
+theorem heldAt_fill (h a : Array U64 W) (i k : Nat) (v : U64) (hik : i + k ≤ W.val)
+    (ha : a.val = h.val.setSlice! i (List.replicate k v)) (p : Nat) :
+    heldAt a p = if i ≤ p / 64 ∧ p / 64 < i + k then (UScalar.bv v).getLsbD (p % 64) else heldAt h p := by
+  have hl : h.val.length = W.val := h.property
+  unfold heldAt
+  rw [ha, List.getD_eq_getElem?_getD]
+  split
+  · rename_i hin
+    rw [List.setSlice!_getElem?_middle _ _ _ _ ⟨hin.1, by simp; omega, by omega⟩]
+    simp [show p / 64 - i < k by omega]
+  · rename_i hout
+    rw [List.setSlice!_getElem?_same _ _ _ _ (by simp; omega), ← List.getD_eq_getElem?_getD]
+
+/-- The first steps of a function over a run: its end, its first and last
+words, and its first bit. -/
+structure Span (start len e first last lo : Usize) : Prop where
+  e_eq : e.val = start.val + len.val
+  first_eq : first.val = start.val / 64
+  last_eq : last.val = (start.val + len.val - 1) / 64
+  lo_eq : lo.val = start.val % 64
+
+theorem span_steps (start len : Usize) (hl : 0 < len.val) (hb : start.val + len.val ≤ N.val) :
+    ∃ e, start + len = ok e ∧ ∃ first, start / byte_stream.WORD_BITS = ok first ∧
+      ∃ i, e - 1#usize = ok i ∧ ∃ last, i / byte_stream.WORD_BITS = ok last ∧
+        ∃ lo, start % byte_stream.WORD_BITS = ok lo ∧ Span start len e first last lo := by
+  obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.add_spec (x := start) (y := len) (by scalar_tac))
+  obtain ⟨first, hf, hfv⟩ := ok_of_spec (Usize.div_spec start (y := byte_stream.WORD_BITS)
+    (by rw [word_bits_val]; omega))
+  obtain ⟨i, hi, hiv, _⟩ := ok_of_spec (Usize.sub_spec (x := e) (y := 1#usize) (by rw [one_val]; omega))
+  obtain ⟨last, hla, hlav⟩ := ok_of_spec (Usize.div_spec i (y := byte_stream.WORD_BITS)
+    (by rw [word_bits_val]; omega))
+  obtain ⟨lo, hlo, hlov⟩ := ok_of_spec (Usize.rem_spec start (y := byte_stream.WORD_BITS)
+    (by rw [word_bits_val]; omega))
+  rw [word_bits_val] at hfv hlav hlov
+  rw [one_val] at hiv
+  exact ⟨e, he, first, hf, i, hi, last, hla, lo, hlo, ⟨hev, hfv, by rw [hlav, hiv, hev], hlov⟩⟩
+
+theorem or_words_loop_spec (s : Slice U64) :
+    ∀ (m : Nat) (seen : U64) (i : Usize), s.length - i.val = m → i.val ≤ s.length →
+      ∃ r, byte_stream.or_words_loop s seen i = ok r ∧
+        (r = 0#u64 ↔ seen = 0#u64 ∧ ∀ j, i.val ≤ j → j < s.length → s.val.getD j 0#u64 = 0#u64) := by
+  intro m
+  induction m with
+  | zero =>
+    intro seen i hm hle
+    unfold byte_stream.or_words_loop
+    rw [loop]
+    simp only [byte_stream.or_words_loop.body, not_lt_of_val_le (show (Slice.len s).val ≤ i.val by
+      rw [Slice.len_val]; omega), ↓reduceIte, bind_ok]
+    exact ⟨seen, rfl, fun h => ⟨h, fun j h1 h2 => absurd h2 (by omega)⟩, fun h => h.1⟩
+  | succ m ih =>
+    intro seen i hm hle
+    have hlt : i.val < s.length := by omega
+    obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+    rw [one_val] at hi1v
+    unfold byte_stream.or_words_loop at ih ⊢
+    rw [loop]
+    have hbody : byte_stream.or_words_loop.body s seen i =
+        ok (ControlFlow.cont (seen ||| s.val.getD i.val 0#u64, i1)) := by
+      simp only [byte_stream.or_words_loop.body, lt_of_val_lt (show i.val < (Slice.len s).val by
+        rw [Slice.len_val]; exact hlt), ↓reduceIte, slice_index_ok s i hlt 0#u64, lift, bind_ok, hi1]
+    simp only [hbody, bind_ok]
+    obtain ⟨r, hr, hrz⟩ := ih (seen ||| s.val.getD i.val 0#u64) i1 (by omega) (by omega)
+    refine ⟨r, hr, ?_⟩
+    rw [hrz, or_eq_zero]
+    constructor
+    · rintro ⟨⟨h1, h2⟩, h3⟩
+      refine ⟨h1, fun j hj1 hj2 => ?_⟩
+      by_cases hji : j = i.val
+      · rw [hji]; exact h2
+      · exact h3 j (by omega) hj2
+    · rintro ⟨h1, h2⟩
+      exact ⟨⟨h1, h2 i.val (le_refl _) hlt⟩, fun j hj1 hj2 => h2 j (by omega) hj2⟩
+
+theorem or_words_spec (s : Slice U64) :
+    ∃ r, byte_stream.or_words s = ok r ∧
+      (r = 0#u64 ↔ ∀ j, j < s.length → s.val.getD j 0#u64 = 0#u64) := by
+  obtain ⟨r, hr, hrz⟩ := or_words_loop_spec s _ 0#u64 0#usize rfl (by simp)
+  refine ⟨r, hr, ?_⟩
+  rw [hrz]
+  simp only [zero_val, Nat.zero_le, true_implies, true_and]
+
+theorem full_words_loop_spec (s : Slice U64) :
+    ∀ (m : Nat) (i : Usize), s.length - i.val = m → i.val ≤ s.length →
+      (∀ j, j < i.val → s.val.getD j 0#u64 = core.num.U64.MAX) →
+      ∃ c : Usize, byte_stream.full_words_loop s i = ok c ∧ c.val ≤ s.length ∧
+        ∀ j, j < c.val → s.val.getD j 0#u64 = core.num.U64.MAX := by
+  intro m
+  induction m with
+  | zero =>
+    intro i hm hle hfull
+    unfold byte_stream.full_words_loop
+    rw [loop]
+    simp only [byte_stream.full_words_loop.body, not_lt_of_val_le (show (Slice.len s).val ≤ i.val by
+      rw [Slice.len_val]; omega), ↓reduceIte, bind_ok]
+    exact ⟨i, rfl, hle, hfull⟩
+  | succ m ih =>
+    intro i hm hle hfull
+    have hlt : i.val < s.length := by omega
+    have hlt' : i < Slice.len s := lt_of_val_lt (by rw [Slice.len_val]; exact hlt)
+    unfold byte_stream.full_words_loop at ih ⊢
+    rw [loop]
+    by_cases hx : s.val.getD i.val 0#u64 = core.num.U64.MAX
+    · obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+      rw [one_val] at hi1v
+      have hbody : byte_stream.full_words_loop.body s i = ok (ControlFlow.cont i1) := by
+        simp only [byte_stream.full_words_loop.body, hlt', ↓reduceIte, slice_index_ok s i hlt 0#u64, hx,
+          bne_self_eq_false, Bool.false_eq_true, bind_ok, hi1]
+      simp only [hbody, bind_ok]
+      exact ih i1 (by omega) (by omega) (fun j hj => by
+        by_cases hji : j = i.val
+        · rw [hji]; exact hx
+        · exact hfull j (by omega))
+    · have hbody : byte_stream.full_words_loop.body s i = ok (ControlFlow.done i) := by
+        simp only [byte_stream.full_words_loop.body, hlt', ↓reduceIte, slice_index_ok s i hlt 0#u64,
+          bne_iff_ne.mpr hx, bind_ok]
+      simp only [hbody, bind_ok]
+      exact ⟨i, rfl, hle, hfull⟩
+
+theorem full_words_spec (s : Slice U64) :
+    ∃ c : Usize, byte_stream.full_words s = ok c ∧ c.val ≤ s.length ∧
+      ∀ j, j < c.val → s.val.getD j 0#u64 = core.num.U64.MAX :=
+  full_words_loop_spec s _ 0#usize rfl (by simp) (fun j hj => by simp at hj)
+
+/-- `held_bits` is zero exactly when no slot of the run is held. -/
+theorem held_bits_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (start len : Usize)
+    (hl : 0 < len.val) (hb : start.val + len.val ≤ N.val) :
+    ∃ x, byte_stream.ReceiveBuffer.held_bits b start len = ok x ∧
+      (x = 0#u64 ↔ ∀ p, start.val ≤ p → p < start.val + len.val → heldAt b.held p = false) := by
+  obtain ⟨e, he, first, hf, i, hi, last, hla, lo, hlo, ⟨hsE, hsF, hsL, hsO⟩⟩ := span_steps start len hl hb
+  have hfl : first.val ≤ last.val := by omega
+  have hlW : last.val < W.val := by omega
+  have hfW : first.val < W.val := by omega
+  have hlo64 : lo.val < 64 := by omega
+  unfold byte_stream.ReceiveBuffer.held_bits
+  simp only [he, hf, hi, hla, hlo, bind_ok]
+  split
+  · rename_i heq
+    have hsame : first.val = last.val := by rw [heq]
+    obtain ⟨m, hm, hmb⟩ := bits_spec lo len hlo64 (by omega)
+    refine ⟨b.held.val.getD first.val 0#u64 &&& m, by simp only [index_ok b.held first hfW 0#u64, hm, bind_ok], ?_⟩
+    rw [masked_zero b.held first.val m (lo := lo.val) (n := len.val)
+      (by omega) hmb]
+    have h64 : 64 * first.val + lo.val = start.val := by omega
+    rw [h64]
+  · rename_i hne
+    have hlt : first.val < last.val := by
+      have : first.val ≠ last.val := fun h => hne (UScalar.eq_of_val_eq h)
+      omega
+    obtain ⟨r1, hr1, hr1v, _⟩ := ok_of_spec (Usize.sub_spec (x := byte_stream.WORD_BITS) (y := lo)
+      (by rw [word_bits_val]; omega))
+    rw [word_bits_val] at hr1v
+    obtain ⟨m1, hm1, hm1b⟩ := bits_spec lo r1 hlo64 (by omega)
+    obtain ⟨t, ht, htv⟩ := ok_of_spec (Usize.mul_spec (x := last) (y := byte_stream.WORD_BITS)
+      (by rw [word_bits_val]; have : N.val ≤ Usize.max := by scalar_tac
+          omega))
+    rw [word_bits_val] at htv
+    obtain ⟨u, hu, huv, _⟩ := ok_of_spec (Usize.sub_spec (x := e) (y := t)
+      (by omega))
+    obtain ⟨m3, hm3, hm3b⟩ := bits_spec 0#usize u (by simp)
+      (by simp only [zero_val]; omega)
+    obtain ⟨f1, hf1, hf1v⟩ := ok_of_spec (Usize.add_spec (x := first) (y := 1#usize) (by scalar_tac))
+    rw [one_val] at hf1v
+    obtain ⟨sl, hsl, hslv, hsll⟩ := ok_of_spec (Array.index_SliceIndexRangeUsizeSlice.step
+      b.held { start := f1, «end» := last } ((UScalar.le_equiv _ _).mpr (by simp only; omega))
+      ((UScalar.le_equiv _ _).mpr (by simp only; omega)))
+    simp only at hslv hsll
+    obtain ⟨o, ho, hoz⟩ := or_words_spec sl
+    refine ⟨((b.held.val.getD first.val 0#u64 &&& m1) ||| (b.held.val.getD last.val 0#u64 &&& m3)) ||| o,
+      by simp only [index_ok b.held first hfW 0#u64, hr1, hm1, lift, bind_ok,
+      index_ok b.held last hlW 0#u64, ht, hu, hm3, hf1, hsl, ho], ?_⟩
+    rw [or_eq_zero, or_eq_zero, hoz,
+      masked_zero b.held first.val m1 (lo := lo.val) (n := r1.val) (by omega) hm1b,
+      masked_zero b.held last.val m3 (lo := 0) (n := u.val) (by omega) (by intro i; rw [hm3b, zero_val])]
+    have hl : b.held.val.length = W.val := b.held.property
+    have hmid : ∀ j, j < sl.length → sl.val.getD j 0#u64 = b.held.val.getD (f1.val + j) 0#u64 := by
+      intro j hj
+      rw [List.getD_eq_getElem?_getD, hslv, List.getElem?_slice _ _ _ _ ⟨by omega, by omega⟩,
+        ← List.getD_eq_getElem?_getD]
+    constructor
+    · rintro ⟨⟨hA, hB⟩, hC⟩ p h1 h2
+      by_cases hp1 : p < 64 * first.val + 64
+      · exact hA p (by omega) (by omega)
+      · by_cases hp3 : 64 * last.val ≤ p
+        · exact hB p (by omega) (by omega)
+        · have hj : p / 64 - f1.val < sl.length := by rw [hsll]; omega
+          have := hC _ hj
+          rw [hmid _ hj, word_zero] at this
+          exact this p (by omega) (by omega)
+    · intro H
+      refine ⟨⟨fun p h1 h2 => H p (by omega) (by omega),
+        fun p h1 h2 => H p (by omega) (by omega)⟩,
+        fun j hj => ?_⟩
+      rw [hmid _ hj, word_zero]
+      intro p h1 h2
+      exact H p (by omega) (by rw [hsll] at hj; omega)
+
+/-- `mark` sets the run's bits and keeps the others. -/
+theorem mark_spec (s : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (start len : Usize)
+    (hl : 0 < len.val) (hb : start.val + len.val ≤ N.val) :
+    ∃ h', byte_stream.ReceiveBuffer.mark s start len = ok { s with held := h' } ∧
+      ∀ p, heldAt h' p = (heldAt s.held p || decide (start.val ≤ p ∧ p < start.val + len.val)) := by
+  obtain ⟨e, he, first, hf, i, hi, last, hla, lo, hlo, ⟨hsE, hsF, hsL, hsO⟩⟩ := span_steps start len hl hb
+  have hfl : first.val ≤ last.val := by omega
+  have hlW : last.val < W.val := by omega
+  have hfW : first.val < W.val := by omega
+  have hlo64 : lo.val < 64 := by omega
+  unfold byte_stream.ReceiveBuffer.mark
+  simp only [he, hf, hi, hla, hlo, bind_ok]
+  split
+  · rename_i heq
+    have hsame : first.val = last.val := by rw [heq]
+    obtain ⟨m, hm, hmb⟩ := bits_spec lo len hlo64 (by omega)
+    refine ⟨s.held.set first (s.held.val.getD first.val 0#u64 ||| m),
+      by simp only [hm, index_ok s.held first hfW 0#u64, lift, bind_ok, update_ok s.held first hfW],
+      fun p => ?_⟩
+    exact heldAt_or s.held first hfW (a := start.val) (n := len.val) hsF
+      (by omega) m (by intro i; rw [hmb, hsO]) p
+  · rename_i hne
+    have hlt : first.val < last.val := by
+      have : first.val ≠ last.val := fun h => hne (UScalar.eq_of_val_eq h)
+      omega
+    obtain ⟨r1, hr1, hr1v, _⟩ := ok_of_spec (Usize.sub_spec (x := byte_stream.WORD_BITS) (y := lo)
+      (by rw [word_bits_val]; omega))
+    rw [word_bits_val] at hr1v
+    obtain ⟨m1, hm1, hm1b⟩ := bits_spec lo r1 hlo64 (by omega)
+    obtain ⟨f1, hf1, hf1v⟩ := ok_of_spec (Usize.add_spec (x := first) (y := 1#usize) (by scalar_tac))
+    rw [one_val] at hf1v
+    obtain ⟨h1, hh1⟩ : ∃ h1, h1 = s.held.set first (s.held.val.getD first.val 0#u64 ||| m1) := ⟨_, rfl⟩
+    obtain ⟨⟨sl, back⟩, hsl, hslv, hsll, hback⟩ := ok_of_spec (Array.index_mut_SliceIndexRangeUsizeSlice.step
+      h1 { start := f1, «end» := last } ((UScalar.le_equiv _ _).mpr (by simp only; omega))
+      ((UScalar.le_equiv _ _).mpr (by simp only; omega)))
+    simp only at hslv hsll hback
+    obtain ⟨sl2, hsl2, hsl2l, hsl2v⟩ := ok_of_spec (core.slice.Slice.fill.spec core.clone.CloneU64 sl
+      core.num.U64.MAX (by simp))
+    obtain ⟨t, ht, htv⟩ := ok_of_spec (Usize.mul_spec (x := last) (y := byte_stream.WORD_BITS)
+      (by rw [word_bits_val]; have : N.val ≤ Usize.max := by scalar_tac
+          omega))
+    rw [word_bits_val] at htv
+    obtain ⟨u, hu, huv, _⟩ := ok_of_spec (Usize.sub_spec (x := e) (y := t)
+      (by omega))
+    obtain ⟨m3, hm3, hm3b⟩ := bits_spec 0#usize u (by simp)
+      (by simp only [zero_val]; omega)
+    refine ⟨(back sl2).set last ((back sl2).val.getD last.val 0#u64 ||| m3), ?_, fun p => ?_⟩
+    · simp only [hr1, hm1, index_ok s.held first hfW 0#u64, lift, bind_ok, update_ok s.held first hfW, ← hh1, hf1,
+        hsl, uncurry_apply_pair, hsl2, ht, hu, hm3, index_ok (back sl2) last hlW 0#u64,
+        update_ok (back sl2) last hlW]
+    · have hl1 : sl.length = last.val - f1.val := hsll
+      rw [heldAt_or (back sl2) last hlW (a := t.val) (n := u.val) (by rw [htv]; omega)
+        (by omega) m3
+        (by intro i; rw [hm3b, zero_val, show t.val % 64 = 0 by rw [htv]; omega]) p]
+      rw [heldAt_fill h1 (back sl2) f1.val sl.length core.num.U64.MAX (by omega)
+        (by rw [hback, hsl2v]) p]
+      rw [hh1, heldAt_or s.held first hfW (a := start.val) (n := r1.val) hsF
+        (by omega) m1 (by intro i; rw [hm1b, hsO]) p]
+      rw [max_bits]
+      by_cases hmid : f1.val ≤ p / 64 ∧ p / 64 < f1.val + sl.length
+      · rw [ite_eq_left hmid]
+        have hin : start.val ≤ p ∧ p < start.val + len.val := by
+          omega
+        simp [hin, Nat.mod_lt p (show 0 < 64 by omega)]
+      · rw [ite_eq_right hmid, Bool.or_assoc]
+        congr 1
+        rw [Bool.eq_iff_iff]
+        simp only [Bool.or_eq_true, decide_eq_true_eq]
+        rw [hl1] at hmid
+        constructor
+        · intro h; omega
+        · intro h; omega
+
+/-- `full_run` from a slot at the start of a word: a number of slots no more
+than `left` and the room left in the ring, all held. -/
+theorem full_run_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (at' left : Usize)
+    (hat : at'.val < N.val) (hal : at'.val % 64 = 0) :
+    ∃ c : Usize, byte_stream.ReceiveBuffer.full_run b at' left = ok c ∧ c.val ≤ left.val ∧
+      c.val ≤ N.val - at'.val ∧ ∀ p, at'.val ≤ p → p < at'.val + c.val → heldAt b.held p = true := by
+  unfold byte_stream.ReceiveBuffer.full_run
+  obtain ⟨room, hr, hrv, _⟩ := ok_of_spec (Usize.sub_spec (x := N) (y := at') (by omega))
+  obtain ⟨span, hspan, hsv⟩ : ∃ span : Usize, (if left < room then ok left else ok room) = ok span ∧
+      span.val = min left.val room.val := by
+    split
+    · rename_i h; have := (UScalar.lt_equiv _ _).mp h; exact ⟨left, rfl, by omega⟩
+    · rename_i h
+      have : ¬ left.val < room.val := fun h2 => h ((UScalar.lt_equiv _ _).mpr h2)
+      exact ⟨room, rfl, by omega⟩
+  obtain ⟨first, hf, hfv⟩ := ok_of_spec (Usize.div_spec at' (y := byte_stream.WORD_BITS)
+    (by rw [word_bits_val]; omega))
+  obtain ⟨k, hk, hkv⟩ := ok_of_spec (Usize.div_spec span (y := byte_stream.WORD_BITS)
+    (by rw [word_bits_val]; omega))
+  rw [word_bits_val] at hfv hkv
+  obtain ⟨f2, hf2, hf2v⟩ := ok_of_spec (Usize.add_spec (x := first) (y := k) (by scalar_tac))
+  have hfk : f2.val ≤ W.val := by rw [hf2v, hfv, hkv]; omega
+  obtain ⟨sl, hsl, hslv, hsll⟩ := ok_of_spec (Array.index_SliceIndexRangeUsizeSlice.step
+    b.held { start := first, «end» := f2 } ((UScalar.le_equiv _ _).mpr (by simp only; omega))
+    ((UScalar.le_equiv _ _).mpr (by simp only; omega)))
+  simp only at hslv hsll
+  obtain ⟨c, hc, hcl, hcf⟩ := full_words_spec sl
+  have hckl : c.val ≤ k.val := by rw [hsll] at hcl; omega
+  obtain ⟨c64, hc64, hc64v⟩ := ok_of_spec (Usize.mul_spec (x := c) (y := byte_stream.WORD_BITS)
+    (by rw [word_bits_val]; have : N.val ≤ Usize.max := by scalar_tac
+        omega))
+  rw [word_bits_val] at hc64v
+  refine ⟨c64, by simp only [hr, hspan, hf, hk, hf2, hsl, hc, hc64, bind_ok], by omega, by omega,
+    fun p h1 h2 => ?_⟩
+  have hl : b.held.val.length = W.val := b.held.property
+  have hj : p / 64 - first.val < c.val := by omega
+  have := hcf _ hj
+  rw [List.getD_eq_getElem?_getD, hslv, List.getElem?_slice _ _ _ _ ⟨by omega, by omega⟩,
+    ← List.getD_eq_getElem?_getD, show first.val + (p / 64 - first.val) = p / 64 by omega] at this
+  exact word_full b.held (p / 64) this p (by omega) (by omega)
 
 /-! ## Conflicts -/
 
@@ -1225,59 +1672,26 @@ def storedAt (b : byte_stream.ReceiveBuffer N W) (data : List U8) (fr start k p 
     | none => some (data.getD (fr + (p - start)) 0#u8)
   else slotAt b p
 
-/-- One chunk of `store_run`: whatever wrote the bytes, the chunk's empty
-slots took the segment's bytes and its held slots kept theirs; then the
-chunk's bits are set. -/
-theorem store_chunk (b s : byte_stream.ReceiveBuffer N W) (data : List U8) (fr start k a n : Nat) (wi : Usize)
-    (hwi : wi.val < W.val) (hwa : wi.val = a / 64) (ha : a = start + k) (hnw : a % 64 + n ≤ 64) (mask : U64)
-    (hm : ∀ i, (UScalar.bv mask).getLsbD i = decide (a % 64 ≤ i ∧ i < a % 64 + n))
-    (hs : ∀ p, p < N.val → slotAt s p = storedAt b data fr start k p) (bytes : Array U8 N)
-    (hin : ∀ p, a ≤ p → p < a + n → heldAt s.held p = false →
-      bytes.val.getD p 0#u8 = data.getD (fr + k + (p - a)) 0#u8)
-    (hkeep : ∀ p, (¬ (a ≤ p ∧ p < a + n) ∨ heldAt s.held p = true) → bytes.val.getD p 0#u8 = s.bytes.val.getD p 0#u8) :
-    ∀ p, p < N.val →
-      slotAt { s with bytes := bytes, held := s.held.set wi (s.held.val.getD wi.val 0#u64 ||| mask) } p =
-        storedAt b data fr start (k + n) p := by
-  intro p hp
-  have hs' := hs p hp
-  unfold slotAt
-  simp only
-  rw [heldAt_or s.held wi hwi hwa hnw mask hm p]
-  by_cases hc : a ≤ p ∧ p < a + n
-  · simp only [decide_eq_true hc, Bool.or_true, ↓reduceIte]
-    unfold storedAt at hs' ⊢
-    rw [ite_eq_right (by omega)] at hs'
-    rw [ite_eq_left (by omega)]
-    rw [← hs']
-    unfold slotAt
-    by_cases hh : heldAt s.held p = true
-    · rw [ite_eq_left hh, hkeep p (Or.inr hh)]
-    · rw [ite_eq_right hh, hin p hc.1 hc.2 (by simpa using hh), show fr + k + (p - a) = fr + (p - start) by omega]
-  · simp only [decide_eq_false hc, Bool.or_false]
-    have hst : storedAt b data fr start (k + n) p = storedAt b data fr start k p := by
-      unfold storedAt
-      by_cases h1 : start ≤ p ∧ p < start + k
-      · rw [ite_eq_left h1, ite_eq_left (by omega)]
-      · rw [ite_eq_right h1, ite_eq_right (by omega)]
-    rw [hst, ← hs']
-    unfold slotAt
-    by_cases hh : heldAt s.held p = true
-    · rw [ite_eq_left hh, ite_eq_left hh, hkeep p (Or.inl hc)]
-    · rw [ite_eq_right hh, ite_eq_right hh]
+/-- The bytes a store leaves for the run `[start, start + len)`: an empty
+slot of the run took the segment's byte, and every other byte stayed. -/
+def Stored (b : byte_stream.ReceiveBuffer N W) (data : List U8) (fr start len : Nat) (bytes : Array U8 N) : Prop :=
+  (∀ p, start ≤ p → p < start + len → heldAt b.held p = false →
+    bytes.val.getD p 0#u8 = data.getD (fr + (p - start)) 0#u8) ∧
+  (∀ p, (¬ (start ≤ p ∧ p < start + len) ∨ heldAt b.held p = true) →
+    bytes.val.getD p 0#u8 = b.bytes.val.getD p 0#u8)
 
-theorem store_run_loop_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (data : Slice U8)
+theorem store_words_loop_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (data : Slice U8)
     (fr start len : Usize) (hb : start.val + len.val ≤ N.val) (hd : fr.val + len.val ≤ data.length) :
     ∀ (m : Nat) (s : byte_stream.ReceiveBuffer N W) (k : Usize), len.val - k.val = m → k.val ≤ len.val →
-      s.head = b.head → s.base = b.base → s.right_edge = b.right_edge → s.readable_len = b.readable_len →
-      (∀ p, p < N.val → slotAt s p = storedAt b data.val fr.val start.val k.val p) →
-      ∃ r, byte_stream.ReceiveBuffer.store_run_loop s data fr start len k = ok r ∧
-        r.head = b.head ∧ r.base = b.base ∧ r.right_edge = b.right_edge ∧ r.readable_len = b.readable_len ∧
-        ∀ p, p < N.val → slotAt r p = storedAt b data.val fr.val start.val len.val p := by
+      s.held = b.held → Stored b data.val fr.val start.val k.val s.bytes →
+      ∃ bytes, byte_stream.ReceiveBuffer.store_words_loop s data fr start len k =
+        ok { s with bytes := bytes } ∧ Stored b data.val fr.val start.val len.val bytes := by
   intro m
   induction m using Nat.strong_induction_on with
   | _ m ih =>
-  intro s k hm hle hhead hbase hedge hready hs
-  unfold byte_stream.ReceiveBuffer.store_run_loop
+  intro s k hm hle hsh hst
+  have hsh' : ∀ p, heldAt s.held p = heldAt b.held p := by intro p; rw [hsh]
+  unfold byte_stream.ReceiveBuffer.store_words_loop
   rw [loop]
   by_cases hk : k.val < len.val
   · obtain ⟨a, ha, i, hi, n, hn, bit, hbit, wi, hwi, c⟩ := chunk_steps start len k hk hb
@@ -1286,8 +1700,6 @@ theorem store_run_loop_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64
     have hdl : data.val.length = data.length := rfl
     have hwl : wi.val < W.val := by rw [c.word_eq]; exact word_lt (by rw [c.at_eq]; omega) hw
     obtain ⟨mask, hmask, hmb⟩ := bits_spec bit n (by rw [c.bit_eq]; omega) (by rw [c.bit_eq]; omega)
-    have hmb' : ∀ i, (UScalar.bv mask).getLsbD i = decide (a.val % 64 ≤ i ∧ i < a.val % 64 + n.val) := by
-      intro i; rw [hmb, c.bit_eq]
     obtain ⟨k1, hk1, hk1v⟩ := ok_of_spec (Usize.add_spec (x := k) (y := n) (by scalar_tac))
     have hheld : ∀ j, j < n.val → heldAt s.held (a.val + j) =
         (UScalar.bv (s.held.val.getD wi.val 0#u64)).getLsbD (bit.val + j) := by
@@ -1369,7 +1781,6 @@ theorem store_run_loop_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64
         simp only [lift, bind_ok]
         split
         · rename_i hne
-          have hne' : s.held.val.getD wi.val 0#u64 &&& mask ≠ mask := bne_iff_ne.mp hne
           obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.add_spec (x := fr) (y := k) (by scalar_tac))
           obtain ⟨t, ht, _, htb⟩ := ok_of_spec (U64.ShiftRight_spec (s.held.val.getD wi.val 0#u64) bit
             (by rw [c.bit_eq]; omega))
@@ -1392,7 +1803,8 @@ theorem store_run_loop_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64
                 cases this
               · rw [ite_eq_right (fun h => hc ⟨h.1, h.2.1⟩)]
         · rename_i heq
-          have heq' : s.held.val.getD wi.val 0#u64 &&& mask = mask := Classical.byContradiction fun h => heq (bne_iff_ne.mpr h)
+          have heq' : s.held.val.getD wi.val 0#u64 &&& mask = mask :=
+            Classical.byContradiction fun h => heq (bne_iff_ne.mpr h)
           have hall : ∀ p, a.val ≤ p → p < a.val + n.val → heldAt s.held p = true := by
             intro p h1 h2
             have := (eq_iff_bits _ _).mp heq' (bit.val + (p - a.val)) (by rw [c.bit_eq]; omega)
@@ -1401,30 +1813,66 @@ theorem store_run_loop_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64
           refine ⟨s, rfl, s.bytes, rfl, ?_, fun p _ => rfl⟩
           intro p h1 h2 hh
           rw [hall p h1 h2] at hh; cases hh
-    have hs1held : s1.held = s.held := by rw [hs1eq]
-    obtain ⟨hold, hupd, hholdv⟩ : ∃ h', Array.update s1.held wi (s.held.val.getD wi.val 0#u64 ||| mask) = ok h' ∧
-        h' = s.held.set wi (s.held.val.getD wi.val 0#u64 ||| mask) := by
-      rw [hs1held]; exact ⟨_, update_ok s.held wi hwl _, rfl⟩
-    have hstep := store_chunk b s data.val fr.val start.val k.val a.val n.val wi hwl c.word_eq c.at_eq hnw mask hmb'
-      hs bytes (fun p h1 h2 hh => hin p h1 h2 hh) hkeep
     simp only [lift, bind_ok] at hs1
-    have hbody : byte_stream.ReceiveBuffer.store_run_loop.body data fr start len s k =
-        ok (ControlFlow.cont ({ s1 with held := hold }, k1)) := by
-      simp only [byte_stream.ReceiveBuffer.store_run_loop.body, lt_of_val_lt hk, ↓reduceIte, ha, hi, hn, hbit, hmask,
-        hwi, index_ok s.held wi hwl 0#u64, lift, bind_ok, hs1, hupd, hk1]
+    have hbody : byte_stream.ReceiveBuffer.store_words_loop.body data fr start len s k =
+        ok (ControlFlow.cont (s1, k1)) := by
+      simp only [byte_stream.ReceiveBuffer.store_words_loop.body, lt_of_val_lt hk, ↓reduceIte, ha, hi, hn, hbit,
+        hmask, hwi, index_ok s.held wi hwl 0#u64, lift, bind_ok, hs1, hk1]
     simp only [hbody, bind_ok]
-    obtain ⟨r, hr, rest⟩ := ih (len.val - k1.val) (by omega) { s1 with held := hold } k1 rfl (by omega)
-      (by rw [hs1eq]; exact hhead) (by rw [hs1eq]; exact hbase) (by rw [hs1eq]; exact hedge)
-      (by rw [hs1eq]; exact hready) (by
-        intro p hp
-        rw [hk1v, hholdv, hs1eq]
-        exact hstep p hp)
-    unfold byte_stream.ReceiveBuffer.store_run_loop at hr
+    have hst1 : Stored b data.val fr.val start.val k1.val bytes := by
+      refine ⟨fun p h1 h2 hh => ?_, fun p hp => ?_⟩
+      · by_cases hpa : p < a.val
+        · rw [hkeep p (Or.inl (by omega))]
+          exact hst.1 p h1 (by omega) hh
+        · rw [hin p (by omega) (by rw [hk1v] at h2; omega) (by rw [hsh' p]; exact hh)]
+          congr 1
+          omega
+      · rcases hp with hp | hp
+        · rw [hkeep p (Or.inl (by rw [hk1v] at hp; omega))]
+          exact hst.2 p (Or.inl (by omega))
+        · rw [hkeep p (Or.inr (by rw [hsh' p]; exact hp))]
+          exact hst.2 p (Or.inr hp)
+    obtain ⟨r, hr, rest⟩ := ih (len.val - k1.val) (by omega) s1 k1 rfl (by omega)
+      (by rw [hs1eq]; exact hsh) (by rw [hs1eq]; exact hst1)
+    unfold byte_stream.ReceiveBuffer.store_words_loop at hr
+    rw [hs1eq] at hr ⊢
     exact ⟨r, hr, rest⟩
-  · simp only [byte_stream.ReceiveBuffer.store_run_loop.body, not_lt_of_val_le (show len.val ≤ k.val by omega), ↓reduceIte,
-      bind_ok]
+  · simp only [byte_stream.ReceiveBuffer.store_words_loop.body, not_lt_of_val_le (show len.val ≤ k.val by omega),
+      ↓reduceIte, bind_ok]
     have hkl : k.val = len.val := by omega
-    exact ⟨s, rfl, hhead, hbase, hedge, hready, fun p hp => by rw [hs p hp, hkl]⟩
+    rw [hkl] at hst
+    exact ⟨s.bytes, rfl, hst⟩
+
+theorem store_words_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (data : Slice U8)
+    (fr start len : Usize) (hb : start.val + len.val ≤ N.val) (hd : fr.val + len.val ≤ data.length) :
+    ∃ bytes, byte_stream.ReceiveBuffer.store_words b data fr start len = ok { b with bytes := bytes } ∧
+      Stored b data.val fr.val start.val len.val bytes := by
+  unfold byte_stream.ReceiveBuffer.store_words
+  exact store_words_loop_spec b hw data fr start len hb hd _ b 0#usize rfl (by simp) rfl
+    ⟨fun p _ h2 _ => by rw [zero_val] at h2; omega, fun p _ => rfl⟩
+
+/-- The run's bytes as a store leaves them, then the run's bits set: each
+slot of the run holds its old byte if it had one, else the segment's. -/
+theorem store_mark (b : byte_stream.ReceiveBuffer N W) (data : List U8) (fr start len : Nat) (bytes : Array U8 N)
+    (hst : Stored b data fr start len bytes) (h' : Array U64 W)
+    (hh : ∀ p, heldAt h' p = (heldAt b.held p || decide (start ≤ p ∧ p < start + len))) (p : Nat) :
+    slotAt { b with bytes := bytes, held := h' } p = storedAt b data fr start len p := by
+  unfold slotAt storedAt
+  simp only
+  rw [hh p]
+  by_cases hc : start ≤ p ∧ p < start + len
+  · rw [ite_eq_left hc]
+    simp only [decide_eq_true hc, Bool.or_true, ↓reduceIte]
+    unfold slotAt
+    by_cases hb : heldAt b.held p = true
+    · rw [ite_eq_left hb, hst.2 p (Or.inr hb)]
+    · rw [ite_eq_right hb, hst.1 p hc.1 hc.2 (by simpa using hb)]
+  · rw [ite_eq_right hc]
+    simp only [decide_eq_false hc, Bool.or_false]
+    unfold slotAt
+    by_cases hb : heldAt b.held p = true
+    · rw [ite_eq_left hb, ite_eq_left hb, hst.2 p (Or.inl hc)]
+    · rw [ite_eq_right hb, ite_eq_right hb]
 
 theorem store_run_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (data : Slice U8)
     (fr start len : Usize) (hb : start.val + len.val ≤ N.val) (hd : fr.val + len.val ≤ data.length) :
@@ -1432,8 +1880,55 @@ theorem store_run_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.
       r.head = b.head ∧ r.base = b.base ∧ r.right_edge = b.right_edge ∧ r.readable_len = b.readable_len ∧
       ∀ p, p < N.val → slotAt r p = storedAt b data.val fr.val start.val len.val p := by
   unfold byte_stream.ReceiveBuffer.store_run
-  exact store_run_loop_spec b hw data fr start len hb hd _ b 0#usize rfl (by simp) rfl rfl rfl rfl (by
-    intro p _; unfold storedAt; rw [ite_eq_right (by simp)])
+  split
+  · rename_i hpos
+    have hl : 0 < len.val := by have := (UScalar.lt_equiv _ _).mp hpos; rw [zero_val] at this; exact this
+    obtain ⟨x, hx, hxz⟩ := held_bits_spec b hw start len hl hb
+    by_cases hz : x = 0#u64
+    · have hfree := hxz.mp hz
+      have hdl : data.val.length = data.length := rfl
+      obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.add_spec (x := start) (y := len) (by scalar_tac))
+      obtain ⟨⟨s0, back⟩, hs0, hs0v, hs0l, hback⟩ := ok_of_spec (Array.index_mut_SliceIndexRangeUsizeSlice.step
+        b.bytes { start := start, «end» := e } ((UScalar.le_equiv _ _).mpr (by simp only; omega))
+        ((UScalar.le_equiv _ _).mpr (by simp only; omega)))
+      obtain ⟨q2, hq2, hq2v⟩ := ok_of_spec (Usize.add_spec (x := fr) (y := len) (by scalar_tac))
+      obtain ⟨s1', hs1', hs1v', hs1l'⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+        { start := fr, «end» := q2 } data ((UScalar.le_equiv _ _).mpr (show fr.val ≤ q2.val by omega))
+        (show q2.val ≤ data.length by omega))
+      simp only at hs0v hs0l hback hs1v' hs1l'
+      obtain ⟨s2, hs2, hs2v⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s0 s1'
+        (by rw [hs0l, hs1l']; omega))
+      have hs1l'' : s1'.val.length = q2.val - fr.val := hs1l'
+      have hst : Stored b data.val fr.val start.val len.val (back s2) := by
+        refine ⟨fun p h1 h2 _ => ?_, fun p hp => ?_⟩
+        · rw [hback, hs2v, List.getD_eq_getElem?_getD, List.setSlice!_getElem?_middle _ _ _ _
+            ⟨h1, by rw [hs1l'']; omega, by rw [b.bytes.property]; omega⟩, hs1v', List.getElem?_slice _ _ _ _
+            ⟨by omega, by omega⟩, ← List.getD_eq_getElem?_getD]
+        · rcases hp with hp | hp
+          · rw [hback, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
+            rw [List.setSlice!_getElem?_same _ _ _ _ (by rw [hs2v, hs1l'']; omega)]
+          · by_cases hc : start.val ≤ p ∧ p < start.val + len.val
+            · rw [hfree p hc.1 hc.2] at hp; cases hp
+            · rw [hback, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
+              rw [List.setSlice!_getElem?_same _ _ _ _ (by rw [hs2v, hs1l'']; omega)]
+      obtain ⟨h', hmark, hh'⟩ := mark_spec { b with bytes := back s2 } hw start len hl hb
+      refine ⟨{ b with bytes := back s2, held := h' }, ?_, rfl, rfl, rfl, rfl,
+        fun p _ => store_mark b data.val fr.val start.val len.val (back s2) hst h' hh' p⟩
+      simp only [hx, bind_ok, hz, ↓reduceIte, he, hs0, uncurry_apply_pair, hq2]
+      rw [show core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) data
+        { start := fr, «end» := q2 } = core.slice.index.SliceIndexRangeUsizeSlice.index { start := fr, «end» := q2 } data
+        from rfl, hs1']
+      simp only [bind_ok, hs2, hmark]
+    · obtain ⟨bytes, hsw, hst⟩ := store_words_spec b hw data fr start len hb hd
+      obtain ⟨h', hmark, hh'⟩ := mark_spec { b with bytes := bytes } hw start len hl hb
+      refine ⟨{ b with bytes := bytes, held := h' }, ?_, rfl, rfl, rfl, rfl,
+        fun p _ => store_mark b data.val fr.val start.val len.val bytes hst h' hh' p⟩
+      simp only [hx, bind_ok, hz, ↓reduceIte, hsw, hmark]
+  · rename_i h0
+    have hl : len.val = 0 := by
+      have : ¬ (0#usize).val < len.val := fun h => h0 (lt_of_val_lt h)
+      rw [zero_val] at this; omega
+    exact ⟨b, rfl, rfl, rfl, rfl, rfl, fun p _ => by unfold storedAt; rw [ite_eq_right (by omega)]⟩
 
 /-- Slot `j` after `count` bytes of `data` from `skip` were put in the slots
 from `first` on: held bytes stay, empty slots in range take the segment's. -/
@@ -1566,51 +2061,93 @@ theorem advance_loop_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 *
     have hnN : n.val ≤ N.val - r.val := by omega
     have hatn : at'.val + n.val ≤ N.val := by omega
     obtain ⟨x4, hx4, _, hx4b⟩ := ok_of_spec (U64.ShiftRight_spec (b.held.val.getD wi.val 0#u64) bit (by omega))
-    obtain ⟨ones, hones, hle', hset, hclear⟩ := low_ones_spec x4 n (by omega)
-    obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (Usize.add_spec (x := r) (y := ones) (by scalar_tac))
-    /- The run's slots are the chunk's. -/
-    have hcell : ∀ j, j < n.val → cell b (r.val + j) =
-        if (UScalar.bv x4).getLsbD j then
-          some (conv (b.bytes.val.getD (at'.val + j) 0#u8)) else none := by
+    /- Slots after the frontier, from `at'` on, before the end of the ring. -/
+    have hposj : ∀ j, at'.val + j < N.val → pos N.val b.head.val (r.val + j) = at'.val + j := by
       intro j hj
-      have hp : pos N.val b.head.val (r.val + j) = at'.val + j := by
-        rw [ReceiveBufferFacts.pos_add (by rw [← hatv]; omega)]; rw [← hatv]
-      unfold cell
-      rw [hp, hx4b, BitVec.getLsbD_ushiftRight, heldAt_chunk b.held hnw j hj, hwv, hbv]
-    have hsome' : ∀ j, j < r1.val → ∃ x, cell b j = some x := by
-      intro j hj
-      by_cases hjr : j < r.val
-      · exact hsome j hjr
-      · have := hcell (j - r.val) (by omega)
-        rw [show r.val + (j - r.val) = j by omega, ite_eq_left (hset _ (by omega))] at this
-        exact ⟨_, this⟩
-    by_cases hon : ones.val < n.val
-    · have hbody : byte_stream.ReceiveBuffer.advance_loop.body { b with readable_len := r } =
-          ok (ControlFlow.done (b.bytes, b.held, b.head, b.base, b.right_edge, r1)) := by
-        simp only [byte_stream.ReceiveBuffer.advance_loop.body, lt_of_val_lt hlt, ↓reduceIte, hat, hi, hn, hwi,
-          index_ok b.held wi hwl 0#u64, hbit, hx4, hones, hr1, bind_ok, lt_of_val_lt hon]
-      simp only [hbody, bind_ok]
-      refine ⟨r1, rfl, ?_⟩
-      symm
-      apply ReceiveBufferFacts.leadingRun_length_eq
-      · rw [hlen]; omega
-      · intro j hj
-        obtain ⟨x, hx⟩ := hsome' j hj
-        exact ⟨x, by rw [view_slot, ite_eq_left (by omega), hx]⟩
-      · intro _
-        have := hcell ones.val hon
-        rw [ite_eq_right (by simp [hclear hon])] at this
-        rw [view_slot, ite_eq_left (by omega), hr1v, this]
-    · have hon' : ones.val = n.val := by omega
+      rw [ReceiveBufferFacts.pos_add (by rw [← hatv]; exact hj)]; rw [← hatv]
+    /- Whole held words from `at'` on, when its word is held from `at'` to its end. -/
+    obtain ⟨whole, hwhole, hwle, hwcell⟩ : ∃ whole : Usize,
+        (if x4 = core.num.U64.MAX then
+          (if n = byte_stream.WORD_BITS then
+            byte_stream.ReceiveBuffer.full_run { b with readable_len := r } at' i
+          else ok 0#usize)
+        else ok 0#usize) = ok whole ∧
+        whole.val ≤ N.val - r.val ∧ ∀ j, j < whole.val → ∃ x, cell b (r.val + j) = some x := by
+      split
+      · split
+        · rename_i hn64
+          have hn64' : n.val = 64 := by rw [hn64, word_bits_val]
+          have hal : at'.val % 64 = 0 := by omega
+          obtain ⟨c, hc, hcl, hcN, hcf⟩ := full_run_spec { b with readable_len := r } hw at' i hatl hal
+          refine ⟨c, hc, by omega, fun j hj => ?_⟩
+          have hheld : heldAt b.held (at'.val + j) = true := hcf _ (by omega) (by omega)
+          unfold cell
+          rw [hposj j (by omega), ite_eq_left hheld]
+          exact ⟨_, rfl⟩
+        · exact ⟨0#usize, rfl, by simp, fun j hj => by simp at hj⟩
+      · exact ⟨0#usize, rfl, by simp, fun j hj => by simp at hj⟩
+    by_cases hwp : 0 < whole.val
+    · obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (Usize.add_spec (x := r) (y := whole) (by scalar_tac))
       have hbody : byte_stream.ReceiveBuffer.advance_loop.body { b with readable_len := r } =
           ok (ControlFlow.cont { b with readable_len := r1 }) := by
         simp only [byte_stream.ReceiveBuffer.advance_loop.body, lt_of_val_lt hlt, ↓reduceIte, hat, hi, hn, hwi,
-          index_ok b.held wi hwl 0#u64, hbit, hx4, hones, hr1, bind_ok,
-          show ¬ ones < n from not_lt_of_val_le (by omega)]
+          index_ok b.held wi hwl 0#u64, hbit, hx4, hwhole, bind_ok,
+          show whole > 0#usize from lt_of_val_lt (by rw [zero_val]; exact hwp), hr1]
       simp only [hbody, bind_ok]
-      obtain ⟨e, he, hev⟩ := ih (N.val - r1.val) (by omega) r1 rfl (by omega) hsome'
+      obtain ⟨e, he, hev⟩ := ih (N.val - r1.val) (by omega) r1 rfl (by omega) (fun j hj => by
+        by_cases hjr : j < r.val
+        · exact hsome j hjr
+        · have := hwcell (j - r.val) (by omega)
+          rwa [show r.val + (j - r.val) = j by omega] at this)
       unfold byte_stream.ReceiveBuffer.advance_loop at he
       exact ⟨e, he, hev⟩
+    · have hw0 : ¬ whole > 0#usize := fun h => hwp (by
+        have := (UScalar.lt_equiv _ _).mp h; rw [zero_val] at this; exact this)
+      obtain ⟨ones, hones, hle', hset, hclear⟩ := low_ones_spec x4 n (by omega)
+      obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (Usize.add_spec (x := r) (y := ones) (by scalar_tac))
+      /- The run's slots are the chunk's. -/
+      have hcell : ∀ j, j < n.val → cell b (r.val + j) =
+          if (UScalar.bv x4).getLsbD j then
+            some (conv (b.bytes.val.getD (at'.val + j) 0#u8)) else none := by
+        intro j hj
+        have hp : pos N.val b.head.val (r.val + j) = at'.val + j := by
+          rw [ReceiveBufferFacts.pos_add (by rw [← hatv]; omega)]; rw [← hatv]
+        unfold cell
+        rw [hp, hx4b, BitVec.getLsbD_ushiftRight, heldAt_chunk b.held hnw j hj, hwv, hbv]
+      have hsome' : ∀ j, j < r1.val → ∃ x, cell b j = some x := by
+        intro j hj
+        by_cases hjr : j < r.val
+        · exact hsome j hjr
+        · have := hcell (j - r.val) (by omega)
+          rw [show r.val + (j - r.val) = j by omega, ite_eq_left (hset _ (by omega))] at this
+          exact ⟨_, this⟩
+      by_cases hon : ones.val < n.val
+      · have hbody : byte_stream.ReceiveBuffer.advance_loop.body { b with readable_len := r } =
+            ok (ControlFlow.done (b.bytes, b.held, b.head, b.base, b.right_edge, r1)) := by
+          simp only [byte_stream.ReceiveBuffer.advance_loop.body, lt_of_val_lt hlt, ↓reduceIte, hat, hi, hn, hwi,
+            index_ok b.held wi hwl 0#u64, hbit, hx4, hwhole, hw0, hones, hr1, bind_ok, lt_of_val_lt hon]
+        simp only [hbody, bind_ok]
+        refine ⟨r1, rfl, ?_⟩
+        symm
+        apply ReceiveBufferFacts.leadingRun_length_eq
+        · rw [hlen]; omega
+        · intro j hj
+          obtain ⟨x, hx⟩ := hsome' j hj
+          exact ⟨x, by rw [view_slot, ite_eq_left (by omega), hx]⟩
+        · intro _
+          have := hcell ones.val hon
+          rw [ite_eq_right (by simp [hclear hon])] at this
+          rw [view_slot, ite_eq_left (by omega), hr1v, this]
+      · have hon' : ones.val = n.val := by omega
+        have hbody : byte_stream.ReceiveBuffer.advance_loop.body { b with readable_len := r } =
+            ok (ControlFlow.cont { b with readable_len := r1 }) := by
+          simp only [byte_stream.ReceiveBuffer.advance_loop.body, lt_of_val_lt hlt, ↓reduceIte, hat, hi, hn, hwi,
+            index_ok b.held wi hwl 0#u64, hbit, hx4, hwhole, hw0, hones, hr1, bind_ok,
+            show ¬ ones < n from not_lt_of_val_le (by omega)]
+        simp only [hbody, bind_ok]
+        obtain ⟨e, he, hev⟩ := ih (N.val - r1.val) (by omega) r1 rfl (by omega) hsome'
+        unfold byte_stream.ReceiveBuffer.advance_loop at he
+        exact ⟨e, he, hev⟩
   · have hrN : r.val = N.val := by omega
     simp only [byte_stream.ReceiveBuffer.advance_loop.body, not_lt_of_val_le (show N.val ≤ r.val by omega), ↓reduceIte,
       bind_ok]
@@ -1637,57 +2174,85 @@ theorem advance_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.va
 
 /-! ## Freeing slots -/
 
-theorem release_run_loop_spec (s : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (start len : Usize)
-    (hb : start.val + len.val ≤ N.val) :
-    ∀ (m : Nat) (h0 : Array U64 W) (k : Usize), len.val - k.val = m → k.val ≤ len.val →
-      (∀ p, heldAt h0 p = (heldAt s.held p && !decide (start.val ≤ p ∧ p < start.val + k.val))) →
-      ∃ h', byte_stream.ReceiveBuffer.release_run_loop { s with held := h0 } start len k = ok { s with held := h' } ∧
-        ∀ p, heldAt h' p = (heldAt s.held p && !decide (start.val ≤ p ∧ p < start.val + len.val)) := by
-  intro m
-  induction m using Nat.strong_induction_on with
-  | _ m ih =>
-  intro h0 k hm hle hinv
-  unfold byte_stream.ReceiveBuffer.release_run_loop
-  rw [loop]
-  by_cases hk : k.val < len.val
-  · obtain ⟨a, ha, i, hi, n, hn, bit, hbit, wi, hwi, c⟩ := chunk_steps start len k hk hb
-    obtain ⟨hn0, hnk, hnw⟩ := chunk_bounds c hk
-    have hwl : wi.val < W.val := by rw [c.word_eq]; exact word_lt (by rw [c.at_eq]; omega) hw
-    obtain ⟨mask, hmask, hmb⟩ := bits_spec bit n (by rw [c.bit_eq]; omega) (by rw [c.bit_eq]; omega)
-    have hmb' : ∀ i, (UScalar.bv mask).getLsbD i = decide (a.val % 64 ≤ i ∧ i < a.val % 64 + n.val) := by
-      intro i; rw [hmb, c.bit_eq]
-    obtain ⟨k1, hk1, hk1v⟩ := ok_of_spec (Usize.add_spec (x := k) (y := n) (by scalar_tac))
-    have hbody : byte_stream.ReceiveBuffer.release_run_loop.body start len { s with held := h0 } k =
-        ok (ControlFlow.cont ({ s with held := h0.set wi (h0.val.getD wi.val 0#u64 &&& ~~~mask) }, k1)) := by
-      simp only [byte_stream.ReceiveBuffer.release_run_loop.body, lt_of_val_lt hk, ↓reduceIte, ha, hi, hn, hbit, hmask,
-        hwi, index_ok h0 wi hwl 0#u64, lift, bind_ok, update_ok h0 wi hwl, hk1]
-    simp only [hbody, bind_ok]
-    obtain ⟨h', he, hev⟩ := ih (len.val - k1.val) (by omega) (h0.set wi (h0.val.getD wi.val 0#u64 &&& ~~~mask)) k1
-      rfl (by omega) (by
-        intro p
-        rw [heldAt_andnot h0 wi hwl c.word_eq hnw mask hmb' p, hinv p, Bool.and_assoc]
-        congr 1
-        rw [c.at_eq, hk1v, Bool.eq_iff_iff]
-        simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not]
-        constructor
-        · intro h; omega
-        · intro h; omega)
-    unfold byte_stream.ReceiveBuffer.release_run_loop at he
-    exact ⟨h', he, hev⟩
-  · simp only [byte_stream.ReceiveBuffer.release_run_loop.body, not_lt_of_val_le (show len.val ≤ k.val by omega), ↓reduceIte,
-      bind_ok]
-    have hkl : k.val = len.val := by omega
-    exact ⟨h0, rfl, fun p => by rw [hinv p, hkl]⟩
-
 theorem release_run_spec (s : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (start len : Usize)
     (hb : start.val + len.val ≤ N.val) :
     ∃ h', byte_stream.ReceiveBuffer.release_run s start len = ok { s with held := h' } ∧
       ∀ p, heldAt h' p = (heldAt s.held p && !decide (start.val ≤ p ∧ p < start.val + len.val)) := by
   unfold byte_stream.ReceiveBuffer.release_run
-  exact release_run_loop_spec s hw start len hb _ s.held 0#usize rfl (by simp)
-    (fun p => by
-      rw [zero_val, Nat.add_zero]
-      simp only [show ¬ (start.val ≤ p ∧ p < start.val) by omega, decide_false, Bool.not_false, Bool.and_true])
+  split
+  · rename_i hpos
+    have hl : 0 < len.val := by have := (UScalar.lt_equiv _ _).mp hpos; rw [zero_val] at this; exact this
+    obtain ⟨e, he, first, hf, i, hi, last, hla, lo, hlo, ⟨hsE, hsF, hsL, hsO⟩⟩ := span_steps start len hl hb
+    have hfl : first.val ≤ last.val := by omega
+    have hlW : last.val < W.val := by omega
+    have hfW : first.val < W.val := by omega
+    have hlo64 : lo.val < 64 := by omega
+    simp only [he, hf, hi, hla, hlo, bind_ok]
+    split
+    · rename_i heq
+      have hsame : first.val = last.val := by rw [heq]
+      obtain ⟨m, hm, hmb⟩ := bits_spec lo len hlo64
+        (by omega)
+      refine ⟨s.held.set first (s.held.val.getD first.val 0#u64 &&& ~~~m),
+        by simp only [hm, index_ok s.held first hfW 0#u64, lift, bind_ok, update_ok s.held first hfW],
+        fun p => ?_⟩
+      exact heldAt_andnot s.held first hfW (a := start.val) (n := len.val) hsF
+        (by omega) m (by intro i; rw [hmb, hsO]) p
+    · rename_i hne
+      have hlt : first.val < last.val := by
+        have : first.val ≠ last.val := fun h => hne (UScalar.eq_of_val_eq h)
+        omega
+      obtain ⟨r1, hr1, hr1v, _⟩ := ok_of_spec (Usize.sub_spec (x := byte_stream.WORD_BITS) (y := lo)
+        (by rw [word_bits_val]; omega))
+      rw [word_bits_val] at hr1v
+      obtain ⟨m1, hm1, hm1b⟩ := bits_spec lo r1 hlo64 (by omega)
+      obtain ⟨f1, hf1, hf1v⟩ := ok_of_spec (Usize.add_spec (x := first) (y := 1#usize) (by scalar_tac))
+      rw [one_val] at hf1v
+      obtain ⟨h1, hh1⟩ : ∃ h1, h1 = s.held.set first (s.held.val.getD first.val 0#u64 &&& ~~~m1) := ⟨_, rfl⟩
+      obtain ⟨⟨sl, back⟩, hsl, hslv, hsll, hback⟩ := ok_of_spec (Array.index_mut_SliceIndexRangeUsizeSlice.step
+        h1 { start := f1, «end» := last } ((UScalar.le_equiv _ _).mpr (by simp only; omega))
+        ((UScalar.le_equiv _ _).mpr (by simp only; omega)))
+      simp only at hslv hsll hback
+      obtain ⟨sl2, hsl2, hsl2l, hsl2v⟩ := ok_of_spec (core.slice.Slice.fill.spec core.clone.CloneU64 sl
+        0#u64 (by simp))
+      obtain ⟨t, ht, htv⟩ := ok_of_spec (Usize.mul_spec (x := last) (y := byte_stream.WORD_BITS)
+        (by rw [word_bits_val]; have : N.val ≤ Usize.max := by scalar_tac
+            omega))
+      rw [word_bits_val] at htv
+      obtain ⟨u, hu, huv, _⟩ := ok_of_spec (Usize.sub_spec (x := e) (y := t)
+        (by omega))
+      obtain ⟨m3, hm3, hm3b⟩ := bits_spec 0#usize u (by simp)
+        (by simp only [zero_val]; omega)
+      refine ⟨(back sl2).set last ((back sl2).val.getD last.val 0#u64 &&& ~~~m3), ?_, fun p => ?_⟩
+      · simp only [hr1, hm1, index_ok s.held first hfW 0#u64, lift, bind_ok, update_ok s.held first hfW, ← hh1, hf1,
+          hsl, uncurry_apply_pair, hsl2, ht, hu, hm3, index_ok (back sl2) last hlW 0#u64,
+          update_ok (back sl2) last hlW]
+      · have hl1 : sl.length = last.val - f1.val := hsll
+        rw [heldAt_andnot (back sl2) last hlW (a := t.val) (n := u.val) (by rw [htv]; omega)
+          (by omega) m3
+          (by intro i; rw [hm3b, zero_val, show t.val % 64 = 0 by rw [htv]; omega]) p]
+        rw [heldAt_fill h1 (back sl2) f1.val sl.length 0#u64 (by omega) (by rw [hback, hsl2v]) p]
+        rw [hh1, heldAt_andnot s.held first hfW (a := start.val) (n := r1.val) hsF
+          (by omega) m1 (by intro i; rw [hm1b, hsO]) p]
+        by_cases hmid : f1.val ≤ p / 64 ∧ p / 64 < f1.val + sl.length
+        · rw [ite_eq_left hmid, zero_bits]
+          have hin : start.val ≤ p ∧ p < start.val + len.val := by
+            omega
+          simp [hin]
+        · rw [ite_eq_right hmid, Bool.and_assoc]
+          congr 1
+          rw [Bool.eq_iff_iff]
+          simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not]
+          rw [hl1] at hmid
+          constructor
+          · intro h; omega
+          · intro h; omega
+  · rename_i h0
+    have hl : len.val = 0 := by
+      have : ¬ (0#usize).val < len.val := fun h => h0 (lt_of_val_lt h)
+      rw [zero_val] at this; omega
+    refine ⟨s.held, rfl, fun p => ?_⟩
+    simp [show ¬ (start.val ≤ p ∧ p < start.val + len.val) by omega]
 /-! ## Inserting a segment -/
 
 /-- The code's segment argument, the offset and the bytes, as the spec's. -/

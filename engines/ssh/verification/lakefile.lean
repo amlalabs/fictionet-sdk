@@ -3,6 +3,7 @@ open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
+require admissionSpec from "../../../core/verification/admission-spec"
 require protoSshSpec from "../../../protocols/ssh/verification/spec"
 
 package sshProofs where
@@ -10,6 +11,13 @@ package sshProofs where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib SshEngineSpec
+
+-- The Aeneas translation of engines/ssh/src (cargo xtask aeneas engine-ssh).
+@[default_target] lean_lib FictionetEngineSsh
+
+-- The translated engine against SshEngineSpec: containers, the relation,
+-- the constructor (Starts) and whole steps (Refines), and a concrete run.
+@[default_target] lean_lib SshRefines
 
 @[default_target] lean_lib SshCapacity
 
@@ -46,3 +54,22 @@ package sshProofs where
 @[default_target] lean_lib SshReadyCapacity
 
 @[default_target] lean_lib SshNoticeCapacity
+
+-- channelLimit and bufferLimit hold in every reachable state; a full buffer
+-- is released by reading.
+@[default_target] lean_lib SshChannelCapacity
+
+-- Check 5: counted engine functions and the whole-step work bound.
+@[default_target] lean_lib SshWork
+
+-- The earlier local WINDOW_ADJUST check, proved equal to the shared grant it
+-- now uses. Nothing imports it.
+@[default_target] lean_lib SshCreditEquivalence
+
+-- The successor of the retire step as it was before it used the shared
+-- erasure, and its equivalence with it. Nothing imports it.
+@[default_target] lean_lib SshRetirementEquivalence
+
+-- Channel-number allocation as it was before it used the shared free-identifier
+-- search, and its equivalence with it. Nothing imports it.
+@[default_target] lean_lib SshIdsEquivalence

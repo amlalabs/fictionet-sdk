@@ -1,3 +1,7 @@
+//! The codec's building blocks: fixed and variable numbers, arrays, lines,
+//! prefixed bytes, BER, base64, ASCII helpers and checksums, each read and
+//! written at every cut of the input.
+
 mod drive;
 
 use drive::{Varied, emit_in, run, same_however_cut, same_in_any_room};
@@ -54,7 +58,7 @@ numbers!(1, 2, 3, 4, 5, 6, 7, 8);
 fn numeric_limits_and_partial_numbers_report_errors() {
     for width in [0usize, 1] {
         let mut bad = Uint::<0, Be>::new();
-        let mut source = Piece::new([width as u8]);
+        let mut source = Piece::new([u8::try_from(width).unwrap()]);
         bad.step(Time(0), &mut source);
         assert!(matches!(bad.next(), Some(Err(UintError::Large))));
         assert!(!source.is_empty());
@@ -122,7 +126,7 @@ fn lines_are_positions_in_the_message_at_every_cut() -> Result<(), LineError> {
         let found = run(Until::<b'\n'>::new(), &[&wire])?;
         assert!(matches!(found.as_slice(), [Fed::Last(span)] if span.of(&wire) == Some(&line[..])));
     } else {
-        assert!(false, "the source line contains no delimiter");
+        panic!("the source line contains no delimiter");
     }
     Ok(())
 }
@@ -186,7 +190,7 @@ fn prefixed_bytes_report_the_same_message_span_at_every_cut() -> Result<(), fict
     let mut wire = Vec::new();
     let mut expected = Vec::new();
     for data in [&b"body"[..], &b""[..], &b"another body"[..]] {
-        wire.extend((data.len() as u16).to_be_bytes());
+        wire.extend(u16::try_from(data.len()).unwrap().to_be_bytes());
         wire.extend(data);
         expected.push(Fed::Last(Span {
             start: 2,
@@ -242,11 +246,11 @@ fn ber_lengths_respect_canonical_form_limits_and_input_end() -> Result<(), Lengt
     let mut wire = Vec::new();
     for value in values {
         if value < 128 {
-            wire.push(value as u8);
+            wire.push(u8::try_from(value).unwrap());
         } else {
             let bytes = value.to_be_bytes();
             let body: Vec<_> = bytes.into_iter().skip_while(|b| *b == 0).collect();
-            wire.push(0x80 | body.len() as u8);
+            wire.push(0x80 | u8::try_from(body.len()).unwrap());
             wire.extend(body);
         }
     }
@@ -350,14 +354,14 @@ fn checksums_follow_their_definitions_and_are_independent_of_chunks() {
         while sum > 65535 {
             sum = (sum & 65535) + (sum >> 16);
         }
-        assert_eq!(checksum::internet(&data), !(sum as u16));
+        assert_eq!(checksum::internet(&data), !u16::try_from(sum).unwrap());
         for cut in 0..=data.len() {
             let (before, after) = data.split_at(cut);
             let mut internet = Internet::new();
             internet.step(Time(0), &mut Piece::new(before));
             internet.step(Time(0), &mut Piece::new(after));
             assert_eq!(internet.value(), checksum::internet(&data));
-            for polynomial in [0xedb88320, 0x82f63b78] {
+            for polynomial in [0xedb8_8320, 0x82f6_3b78] {
                 let mut model = !0u32;
                 for b in &data {
                     model ^= u32::from(*b);
@@ -365,18 +369,56 @@ fn checksums_follow_their_definitions_and_are_independent_of_chunks() {
                         model = (model >> 1) ^ if model & 1 != 0 { polynomial } else { 0 };
                     }
                 }
-                let actual = if polynomial == 0xedb88320 {
+                let actual = if polynomial == 0xedb8_8320 {
                     checksum::crc32(&data)
                 } else {
                     checksum::crc32c(&data)
                 };
                 assert_eq!(actual, !model);
             }
-            let mut crc = Crc::<0xedb88320>::new();
+            let mut crc = Crc::<0xedb8_8320>::new();
             crc.step(Time(0), &mut Piece::new(before));
             crc.step(Time(0), &mut Piece::new(after));
             assert_eq!(crc.value(), checksum::crc32(&data));
         }
+    }
+}
+
+#[test]
+fn checksum_of_all_ones_folds_every_carry() {
+    // Every word 0xffff: the largest high halves and the most carries.
+    for length in [7, 8, 9, 31, 32, 33, 65535, 65536, 65537] {
+        let bytes = vec![0xffu8; length];
+        let mut byte = Internet::new();
+        byte.step(Time(0), &mut FromIter(bytes.iter().copied()));
+        assert_eq!(checksum::internet(&bytes), byte.value());
+        let mut split = Internet::new();
+        split.step(Time(0), &mut Piece::new(&bytes[..3]));
+        split.step(Time(0), &mut Piece::new(&bytes[3..]));
+        assert_eq!(split.value(), byte.value());
+    }
+}
+
+#[test]
+fn checksum_of_every_short_length_matches_bytes_one_at_a_time() {
+    // Across the short-run threshold and every tail of 8-, 4- and 2-byte
+    // words, from a start with nothing pending and with a byte pending.
+    let mut varied = Varied(53);
+    let bytes = varied.bytes(73);
+    for length in 0..=72 {
+        let data = &bytes[1..=length];
+        let mut byte = Internet::new();
+        byte.step(Time(0), &mut FromIter(data.iter().copied()));
+        assert_eq!(checksum::internet(data), byte.value());
+        let mut run = Internet::new();
+        run.step(Time(0), &mut Piece::new(data));
+        assert_eq!(run.value(), byte.value());
+        let mut odd = Internet::new();
+        odd.step(Time(0), &mut Piece::new(&bytes[..1]));
+        odd.step(Time(0), &mut Piece::new(data));
+        let mut odd_bytes = Internet::new();
+        odd_bytes.step(Time(0), &mut FromIter(bytes[..=length].iter().copied()));
+        assert_eq!(odd.value(), odd_bytes.value());
     }
 }
 
@@ -389,7 +431,7 @@ fn checksum_runs_and_byte_sources_agree_across_words_and_fold_boundaries() {
         run.step(Time(0), &mut piece);
         byte.step(Time(0), &mut FromIter(bytes.iter().copied()));
         assert!(piece.is_empty());
-        assert!(run.value() == byte.value());
+        assert_eq!(run.value(), byte.value());
         assert!(run.step(Time(0), &mut piece).is_none());
     }
 
@@ -400,14 +442,14 @@ fn checksum_runs_and_byte_sources_agree_across_words_and_fold_boundaries() {
         let mut byte = Internet::new();
         run.step(Time(0), &mut Piece::new(bytes.as_slice()));
         byte.step(Time(0), &mut FromIter(bytes.iter().copied()));
-        assert!(run.value() == byte.value());
+        assert_eq!(run.value(), byte.value());
         for cut in [0, 1, 3, 4, 7, 8, length / 2, length] {
             if let Some((first, last)) = bytes.split_at_checked(cut) {
                 let mut split = Internet::new();
                 split.step(Time(0), &mut Piece::new(first));
                 let _ = split.value();
                 split.step(Time(0), &mut Piece::new(last));
-                assert!(split.value() == run.value());
+                assert_eq!(split.value(), run.value());
             }
         }
         crc::<0xedb8_8320>(&bytes);

@@ -46,7 +46,8 @@ theorem frame_permitted {sender : QuicSpec.Role} {space : Space} {frame : Frame}
 
 theorem decode_number_refines (expected pnLen truncated : Nat) :
     QuicSpec.PnDecode expected pnLen truncated (DecodeNumber truncated (8 * pnLen) expected) := by
-  rfl
+  unfold QuicSpec.PnDecode DecodeNumber
+  rw [Nat.mul_div_cancel_left pnLen (by decide)]
 
 namespace WireEncoding
 
@@ -63,12 +64,8 @@ theorem bytes_value (width value : Nat) :
   rw [identity, List.map_id, Wire.beNat_beBytes]
 
 theorem varint_exists (value : Nat) (bound : value < 2 ^ 62) :
-    ∃ bytes, QuicSpec.VarintEnc value bytes := by
-  refine ⟨QuicSpec.beBytes 8 (3 * 2 ^ 62 + value), ⟨3, ?_⟩⟩
-  refine ⟨bytes_length _ _, bound, ?_⟩
-  rw [bytes_value]
-  change (3 * 2 ^ 62 + value) % 256 ^ 8 = 3 * 2 ^ 62 + value
-  exact Nat.mod_eq_of_lt (by omega)
+    ∃ bytes, QuicSpec.VarintEnc value bytes :=
+  ⟨Wire.Varint.write value, Wire.Varint.write_encodes value bound⟩
 
 theorem varints_exists (values : List Nat) (bounds : ∀ v ∈ values, v < 2 ^ 62) :
     ∃ bytes, QuicSpec.VarintsEnc values bytes := by
@@ -85,9 +82,10 @@ theorem frame_from_body {frame : QuicSpec.Frame} {kind : Nat} {body : QuicSpec.B
   refine ⟨QuicSpec.beBytes 1 kind ++ body, kind, QuicSpec.beBytes 1 kind, body,
     rfl, ?_, ?_, encoded⟩
   · refine ⟨0, bytes_length _ _, small, ?_⟩
+    change QuicSpec.beNat (QuicSpec.beBytes 1 kind) = _
     rw [bytes_value]
     simpa using (Nat.mod_eq_of_lt (show kind < 256 by omega))
-  · simp [bytes_length, QuicSpec.varintMinLen, small]
+  · simp [bytes_length, QuicSpec.varintMinLen, Wire.Varint.minWidth, Wire.Varint.minTag, small]
 
 def ecnValues : Option QuicSpec.EcnCounts → List Nat
   | some e => [e.ect0, e.ect1, e.ce]

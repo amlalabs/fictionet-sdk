@@ -1,9 +1,11 @@
 import TcpProtoSpec
+import SerialArithmetic
 import StackBoundary
 import EntropySpec
 import Std
 import RttSpec
 import ByteStream.Service
+import ByteStream.Held
 
 /-!
 TCP endpoint behavior from RFC 9293 section 3.
@@ -29,6 +31,7 @@ The IP discovery services still require separate implementations.
 | 9293 §3.7.1 | Advertise only the actual receive capability | `ValidConfig`, `render`, `Host.configured` |
 | 9293 §3.7.4 | Allow applications to disable Nagle per connection | `Tcb.nagle`, `stepCore`, `mayDispatch` |
 | 9293 §3.8.1 | Compute retransmission timeouts and use Karn sampling | `sampleRtt`, `takeSample`, `takeTimestampSample` |
+| 9293 §§3.8.1, 3.10.7.4 | Keep sent segments in a bounded retransmission queue; acknowledgments are always taken | `Tcb.sentCapacity`, `mayDispatch`, `finReady`, `retransmitHead`, `run_wf`, `full_queue_takes_ack` |
 | 9293 §3.8.2 | Implement congestion control | `Congestion`, `newAck`, `duplicateAck`, `congestionTimeout`, `dispatch` |
 | 9293 §3.8.3 | Advise IP after repeated losses and close at the later threshold | `poll`, `failureReady`, `finalize` |
 | 9293 §3.8.3 | Allow the application to set the failure threshold | `stepCore`, `Tcb.r2` |
@@ -98,7 +101,7 @@ The IP discovery services still require separate implementations.
 | 5681 §3.1 | Timeout threshold is bounded by half flight, with a two-MSS floor | `lossThreshold`, `chosenThreshold`, `congestionTimeout` |
 | 5681 §3.1 | Timeout window is at most one MSS | `congestionTimeout` |
 | 5681 §3.2 | Limited transmit leaves congestion window unchanged | `limitedTransmit`, `dispatch`, `duplicateAck` |
-| 5681 §3.2 | With SACK, limited transmit requires new information | `receiveAck`, `Tcb.sackHistory` |
+| 5681 §3.2 | With SACK, limited transmit requires new information | `receiveAck`, `ackAdvance`, `newSackInfo`, `Tcb.peerSacks` |
 | 5681 §3.2 | Third duplicate ACK reduces threshold excluding limited transmissions | `duplicateAck`, `Congestion.limitedSent` |
 | 5681 §3.2 | Retransmit the missing head and inflate by three MSS | `duplicateAck`, `receiveAck`, `retransmitHead` |
 | 5681 §3.2 | Further duplicate ACKs inflate by one MSS | `duplicateAck` |
@@ -239,11 +242,13 @@ inductive State
   | finWaitOne | finWaitTwo | closeWait | closing | lastAck | timeWait
   deriving DecidableEq, Repr
 
-/-- RFC 9293 section 3.4: all wire sequence arithmetic is modulo this size. -/
-def modulus : Nat := 2 ^ 32
+/-- RFC 9293 section 3.4: all wire sequence arithmetic is modulo this size,
+    the shared serial modulus at the TCP width. -/
+def modulus : Nat := SerialArithmetic.modulus SerialArithmetic.tcpBits
 
-/-- RFC 9293 section 3.4 and appendix A.2: serial comparisons use half a cycle. -/
-def halfSpace : Nat := 2 ^ 31
+/-- RFC 9293 section 3.4 and appendix A.2: serial comparisons use half a cycle,
+    the shared serial half cycle at the TCP width. -/
+def halfSpace : Nat := SerialArithmetic.half SerialArithmetic.tcpBits
 
 /-- RFC 9293 section 3.1: sequence fields have exactly thirty two bits. -/
 abbrev Seq := UInt32
@@ -251,11 +256,17 @@ abbrev Seq := UInt32
 /-- RFC 9293 section 3.4: projection of a lifted position to the wire. -/
 def wireSeq (n : Int) : Seq := UInt32.ofNat (n % (modulus : Int)).toNat
 
-/-- RFC 9293 section 3.4: lift the residue nearest a known position.
-    Values exactly half a cycle away are ambiguous and cannot be accepted. -/
+/-- RFC 9293 section 3.4: lift the residue nearest a known position, by the
+    shared unambiguous displacement from the base's own residue.
+    Values exactly half a cycle away are ambiguous (RFC 1982 section 3.2) and
+    the shared displacement is undefined there. The engine lifts every field
+    it receives, so this total wrapper keeps the engine's existing choice at
+    that point, the residue half a cycle below the base: an ordering RFC 1982
+    section 3.2 permits for antipodal values (`TcpSpec.SerialEquivalence.liftSeq_allowed`).
+    It is below the base, so never inside a window that starts at the base. -/
 def liftSeq (base : Int) (s : Seq) : Int :=
-  let d := ((s.toNat : Int) - base) % (modulus : Int)
-  base + if d < (halfSpace : Int) then d else d - (modulus : Int)
+  base + (SerialArithmetic.signedDistance SerialArithmetic.tcpBits
+    (wireSeq base).toNat s.toNat).getD (-(halfSpace : Int))
 
 /-- RFC 9293 section 3.1. Corresponds to the protocol spec's Flags. -/
 structure Flags where
@@ -432,11 +443,168 @@ def sampleRtt (r : Rtt) (sample : Tick) : Rtt :=
   let estimate := RttSpec.Precision.update r.estimate sample
   { r with estimate := some estimate, rto := RttSpec.Precision.timeout r.settings estimate }
 
+/-- `omega` over `Tick` terms: unfold the abbreviation first. -/
+local macro "tomega" : tactic => `(tactic| ((try simp only [Tick] at *) <;> omega))
+
+/-- The earlier definition of `retryDuration`: one call per retry, each
+adding the RTO and doubling it within `boundRto`. `retryDuration_eq_old`
+proves `retryDuration` equal to it for every input. -/
+private def retryDurationRecursive (r : Rtt) : Nat → Tick
+  | 0 => 0
+  | n + 1 => r.rto + retryDurationRecursive { r with rto := boundRto r (2 * r.rto) } n
+
 /-- RFC 9293 section 3.8.3 and RFC 6298 section 5.5: elapsed milliseconds
-for a retry count under the successive timeout backoffs. -/
+for a retry count under the successive timeout backoffs. The value is the
+sum of one RTO per retry, each double the last within `boundRto`, as in
+`retryDurationRecursive` (equal by `retryDuration_eq_old`). The recursion
+stops once the backoff no longer changes the RTO (the ceiling is reached),
+or, with no ceiling, once every later RTO is exactly double the last, where
+the sum is geometric. Then the work does not grow with the retry count
+(`retryDurationWork_le`). This is a change to the engine spec for the work
+bound, not to the protocol: the R1 and R2 thresholds of RFC 1122 section
+4.2.3.5 (RFC 9293 section 3.8.3) mean what they meant before. -/
 def retryDuration (r : Rtt) : Nat → Tick
   | 0 => 0
-  | n + 1 => r.rto + retryDuration { r with rto := boundRto r (2 * r.rto) } n
+  | n + 1 =>
+    if boundRto r (2 * r.rto) = r.rto then (n + 1) * r.rto
+    else if r.ceiling = none ∧ 500 ≤ r.rto then r.rto * (2 ^ (n + 1) - 1)
+    else r.rto + retryDuration { r with rto := boundRto r (2 * r.rto) } n
+
+/-- The calls `retryDuration` makes, one unit each. Arithmetic on `Nat`
+counts as one unit, as everywhere in the work model. -/
+def retryDurationWork (r : Rtt) : Nat → Nat
+  | 0 => 1
+  | n + 1 =>
+    if boundRto r (2 * r.rto) = r.rto then 1
+    else if r.ceiling = none ∧ 500 ≤ r.rto then 1
+    else 1 + retryDurationWork { r with rto := boundRto r (2 * r.rto) } n
+
+theorem boundRto_rto (r : Rtt) (y x : Tick) : boundRto { r with rto := y } x = boundRto r x := rfl
+
+theorem boundRto_none {r : Rtt} (h : r.ceiling = none) (x : Tick) : boundRto r x = max 1000 x := by
+  simp [boundRto, h]
+
+theorem boundRto_some {r : Rtt} {cap : Tick} (h : r.ceiling = some cap) (x : Tick) :
+    boundRto r x = min (max 60000 cap) (max 1000 x) := by
+  simp [boundRto, h]
+
+theorem retryDurationRecursive_fixed (r : Rtt) (fixed : boundRto r (2 * r.rto) = r.rto) (n : Nat) :
+    retryDurationRecursive r n = n * r.rto := by
+  induction n with
+  | zero => simp [retryDurationRecursive]
+  | succ n ih =>
+    have e : ({ r with rto := boundRto r (2 * r.rto) } : Rtt) = r := by rw [fixed]
+    show r.rto + retryDurationRecursive { r with rto := boundRto r (2 * r.rto) } n = (n + 1) * r.rto
+    rw [e, ih, Nat.succ_mul, Nat.add_comm]
+
+theorem retryDurationRecursive_doubling (n : Nat) : ∀ (r : Rtt), r.ceiling = none → 500 ≤ r.rto →
+    retryDurationRecursive r n = r.rto * (2 ^ n - 1) := by
+  induction n with
+  | zero => intro r _ _; simp [retryDurationRecursive]
+  | succ n ih =>
+    intro r none half
+    have b : boundRto r (2 * r.rto) = 2 * r.rto := by
+      rw [boundRto_none none]; tomega
+    show r.rto + retryDurationRecursive { r with rto := boundRto r (2 * r.rto) } n = r.rto * (2 ^ (n + 1) - 1)
+    rw [b, ih { r with rto := 2 * r.rto } none (by show 500 ≤ 2 * r.rto; tomega)]
+    show r.rto + 2 * r.rto * (2 ^ n - 1) = r.rto * (2 ^ (n + 1) - 1)
+    obtain ⟨q, hq⟩ : ∃ q, 2 ^ n = q + 1 := ⟨2 ^ n - 1, by have := Nat.one_le_two_pow (n := n); tomega⟩
+    have h2 : 2 ^ (n + 1) - 1 = 2 * q + 1 := by rw [Nat.pow_succ, hq]; tomega
+    rw [h2, hq, Nat.add_sub_cancel, Nat.mul_add, Nat.mul_one, Nat.mul_assoc, Nat.mul_left_comm]
+    tomega
+
+theorem retryDuration_eq_old (n : Nat) : ∀ (r : Rtt), retryDuration r n = retryDurationRecursive r n := by
+  induction n with
+  | zero => intro r; rfl
+  | succ n ih =>
+    intro r
+    unfold retryDuration
+    split
+    · rename_i fixed; rw [retryDurationRecursive_fixed r fixed]
+    · split
+      · rename_i h; rw [retryDurationRecursive_doubling _ r h.1 h.2]
+      · rw [ih]; rfl
+
+/-- With a ceiling: from an RTO of at least 1000 and a ceiling within
+    `2 ^ j` times it, at most `j + 2` calls. -/
+theorem retryDurationWork_capped (cap : Tick) (n : Nat) : ∀ (r : Rtt) (j : Nat), r.ceiling = some cap →
+    1000 ≤ r.rto → max 60000 cap ≤ 2 ^ j * r.rto → retryDurationWork r n ≤ j + 2 := by
+  induction n with
+  | zero => intro r j _ _ _; simp [retryDurationWork]
+  | succ n ih =>
+    intro r j hc low within
+    unfold retryDurationWork
+    split
+    · tomega
+    · rename_i moving
+      split
+      · tomega
+      · rw [boundRto_some hc] at moving ⊢
+        by_cases over : max 60000 cap ≤ 2 * r.rto
+        · -- the next RTO is the ceiling, which is fixed
+          have e : min (max 60000 cap) (max 1000 (2 * r.rto)) = max 60000 cap := by tomega
+          rw [e]
+          cases n with
+          | zero => simp [retryDurationWork]
+          | succ m =>
+            have fix : boundRto { r with rto := max 60000 cap } (2 * max 60000 cap) =
+                max 60000 cap := by
+              rw [boundRto_rto, boundRto_some hc]; tomega
+            unfold retryDurationWork
+            simp only [fix, ↓reduceIte]
+            tomega
+        · have e : min (max 60000 cap) (max 1000 (2 * r.rto)) = 2 * r.rto := by tomega
+          rw [e]
+          cases j with
+          | zero => rw [Nat.pow_zero, Nat.one_mul] at within; tomega
+          | succ j =>
+            have := ih { r with rto := 2 * r.rto } j hc (by show 1000 ≤ 2 * r.rto; tomega)
+              (by show max 60000 cap ≤ 2 ^ j * (2 * r.rto)
+                  rw [Nat.pow_succ, Nat.mul_assoc] at within
+                  exact within)
+            tomega
+
+/-- The work bound. With a ceiling `cap`, at most
+    `log2 (max 60000 cap / 1000) + 4` calls: 1000 is the least RTO and
+    `max 60000 cap` the largest (`boundRto`), so the RTO reaches the ceiling
+    after at most `log2 (max 60000 cap / 1000) + 1` doublings, plus a first
+    call that may raise it to 1000, one that may lower it to the ceiling, and
+    the call that stops. Without a ceiling, at most 2. -/
+theorem retryDurationWork_le (r : Rtt) (n : Nat) :
+    retryDurationWork r n ≤ (match r.ceiling with
+      | none => 2
+      | some cap => Nat.log2 (max 60000 cap / 1000) + 4) := by
+  cases n with
+  | zero => cases r.ceiling <;> simp [retryDurationWork]
+  | succ n =>
+    unfold retryDurationWork
+    split
+    · split <;> tomega
+    · split
+      · split <;> tomega
+      · rename_i _ notDoubling
+        cases hc : r.ceiling with
+        | none =>
+          have b : boundRto r (2 * r.rto) = 1000 := by
+            rw [boundRto_none hc]; rw [hc] at notDoubling; simp at notDoubling; tomega
+          rw [b]
+          cases n with
+          | zero => simp [retryDurationWork]
+          | succ m =>
+            simp [retryDurationWork, boundRto]
+        | some cap =>
+          simp only
+          have low : 1000 ≤ boundRto r (2 * r.rto) := by rw [boundRto_some hc]; tomega
+          have lt := Nat.lt_pow_succ_log_self (b := 2) (by decide) (max 60000 cap / 1000)
+          rw [← Nat.log2_eq_log_two] at lt
+          have within : max 60000 cap ≤ 2 ^ (Nat.log2 (max 60000 cap / 1000) + 1) *
+              boundRto r (2 * r.rto) := by
+            have m2 := Nat.mul_le_mul_left (2 ^ (Nat.log2 (max 60000 cap / 1000) + 1)) low
+            rw [Nat.pow_succ] at lt m2 ⊢
+            tomega
+          have := retryDurationWork_capped cap n { r with rto := boundRto r (2 * r.rto) } _ hc low within
+          rw [hc] at this
+          tomega
 
 /-- RFC 7323 section 2.3: the largest window a peer can advertise, 65535 shifted by 14. -/
 def largestWindow : Nat := 65535 * 2 ^ 14
@@ -611,8 +779,17 @@ structure Timed where
     MMS_R from the IP layer (section 3.7.1), `sendFraction` is Fs (section
     3.8.6.2.1), `receiveFraction` is Fr (section 3.8.6.2.2), `byteCounting`
     picks the RECOMMENDED byte counting over equation (3) (RFC 5681 section
-    3.1), and `timerSlack` is how late after its deadline the engine services
-    a timer (`TimersOnTime`). -/
+    3.1), `timerSlack` is how late after its deadline the engine services
+    a timer (`TimersOnTime`), and `sentCapacity` is how many entries the
+    retransmission queue holds (section 3.8.1 retransmits from it, and
+    section 3.10.7.4 keeps each segment there until it is acknowledged). A
+    send that needs a new entry waits while the queue is full (`mayDispatch`,
+    `finReady`); a zero-window probe always has a place, since the persist
+    timer runs only with nothing outstanding (`persisting_empty`); and a
+    retransmission that cannot split its entry resends part of it and keeps
+    the entry whole (`retransmitHead`). So the queue never holds more than
+    `sentCapacity` entries (`run_wf`), and a full queue still takes an
+    acknowledgment (`full_queue_takes_ack`). -/
 structure Tcb where
   state : State := .closed
   passive : Bool := false
@@ -673,6 +850,7 @@ structure Tcb where
   challengeInterval : Tick := 5000
   offeredScale : Nat := 7
   sendCapacity : Nat := 65535
+  sentCapacity : Nat := 1024
   receiveCapacity : Nat := 65535
   deliveryLimit : UInt64 := 16384
   localMss : Nat := 1460
@@ -706,7 +884,7 @@ structure Tcb where
   sackPeer : Bool := false
   sackHistory : List (Int × Int) := []
   sackTrigger : Option Int := none
-  peerSacks : List SackBlock := []
+  peerSacks : List (Int × Int) := []
   diffserv : UInt8 := 0
   ttl : UInt8 := 64
   sourceRoute : Option (List Nat) := none
@@ -839,6 +1017,7 @@ def ValidConfig (t : Tcb) : Prop :=
   t.rtt.granularity > 0 ∧ t.initialRto ≥ 1000 ∧ t.rtt.rto ≥ 1000 ∧
   t.rtt.ceiling.all (fun cap => decide (60000 ≤ cap))
   ∧ 0 < t.keepIdle ∧ 0 < t.keepInterval ∧ 2 ≤ t.keepLimit ∧ 0 < t.deliveryLimit.toNat
+  ∧ 0 < t.sentCapacity
 
 /-- RFC 9293 sections 3.3.2 and 3.10.7.4: states with sequence validation. -/
 def synchronized : State → Bool
@@ -917,9 +1096,9 @@ def timestamp (t : Tcb) : UInt32 := wireSeq ((t.now : Int) + t.tsOffset.toNat)
 def recentValid (t : Tcb) : Bool :=
   t.tsRecent.any (fun r => decide (t.now - r.2 ≤ seconds (24 * 24 * 60 * 60)))
 
-/-- RFC 7323 section 5.2: timestamp serial comparison. -/
-def olderTimestamp (a b : UInt32) : Bool :=
-  decide (0 < (b - a).toNat ∧ (b - a).toNat < halfSpace)
+/-- RFC 7323 section 5.2: timestamp serial comparison, the protocol spec's
+    modular order (the shared serial classification). -/
+def olderTimestamp (a b : UInt32) : Bool := TcpProtoSpec.lt32 a b
 
 /-- RFC 7323 sections 3.2 and 5.3: RST bypasses PAWS; missing expected
     timestamps are discarded without aborting. PAWS precedes sequence tests. -/
@@ -1137,11 +1316,15 @@ def negotiate (t : Tcb) (c : Choice) (p : Segment) : Tcb :=
     rcvWindow := if t.holdWindow then 0 else min t.receiveCapacity (65535 * 2 ^ receiveScale),
     congestion := { t.congestion with mss, cwnd := iw, initial := iw } }
 
-/-- RFC 9293 section 3.10.7.4: discard duplicate overlap and retain old bytes on conflict. -/
+/-- RFC 9293 section 3.10.7.4: discard duplicate overlap and retain old bytes on conflict.
+    Admission (inside the window, within reassembly capacity) is TCP's own;
+    keeping the first copy at a sequence position is the shared
+    `ByteStream.Held.retain`. -/
 def retainByte (next : Int) (window capacity : Nat) (held : List (Int × UInt8))
     (position : Int) (byte : UInt8) : List (Int × UInt8) :=
-  if inWindow next window position ∧ held.length < capacity ∧
-      ¬held.any (fun e => e.1 == position) then held ++ [(position, byte)] else held
+  if inWindow next window position ∧ held.length < capacity then
+    ByteStream.Held.retain Prod.fst held (position, byte)
+  else held
 
 /-- RFC 9293 sections 3.8 and 3.10.7.4 (SHLD-31): bounded reassembly holds
     in-window text, including text above a gap, for later processing. -/
@@ -1340,7 +1523,10 @@ def Sent.after (s : Sent) (ack : Int) : Sent :=
 
 /-- RFC 9293 section 3.8.6 and RFC 7323 section 2.4: respect retraction on
     later retransmissions, except for sub-scale rounding. A zero window
-    always permits a one-octet probe. New path limits also bound retransmits. -/
+    always permits a one-octet probe. New path limits also bound retransmits.
+    A part shorter than its entry splits the entry in two when the queue has
+    room for one more (`sentCapacity`); otherwise the entry stays whole and
+    counts as retransmitted, so RFC 6298 section 3 takes no sample from it. -/
 def retransmitHead (t : Tcb) : Tcb × List Effect :=
   match t.outstanding with
   | [] => (t, [])
@@ -1357,9 +1543,12 @@ def retransmitHead (t : Tcb) : Tcb × List Effect :=
       fin := s.fin && decide (s.length ≤ budget),
       psh := s.psh && decide (s.data.length ≤ budget) }
     if part.length = 0 then (t, []) else
-    let tail := if part.length < s.length then [s.after (s.start + part.length)] else []
+    let short := decide (part.length < s.length)
+    let spare := decide (t.outstanding.length < t.sentCapacity)
+    let kept := if short && !spare then { s with probeMtu := none } else part
+    let tail := if short && spare then [s.after (s.start + part.length)] else []
     let u := { t with
-      outstanding := { part with transmissions := s.transmissions + 1, sentAt := t.now } :: tail ++ rest,
+      outstanding := { kept with transmissions := s.transmissions + 1, sentAt := t.now } :: tail ++ rest,
       timing := t.timing.filter (fun m => decide
         (part.start + part.length ≤ m.start ∨ m.stop ≤ part.start)),
       lastSentAt := t.now }
@@ -1369,22 +1558,56 @@ def retransmitHead (t : Tcb) : Tcb × List Effect :=
 def ackedText (t : Tcb) (ack : Int) : Nat :=
   (min ack (t.finSeq.getD ack) - max t.sndUna (t.iss + 1)).toNat
 
+/-- RFC 2018 section 5 and RFC 6675 section 3 (the scoreboard): record one
+    reported block `[left, right)` in the ranges of octets the peer has
+    selectively acknowledged. The ranges are maximal, in increasing order,
+    with at least one octet not selectively acknowledged between
+    neighbours. A block that touches or overlaps ranges joins them; any
+    other is inserted in order. One pass over the ranges. -/
+def addBlock (b : Int × Int) : List (Int × Int) → List (Int × Int)
+  | [] => [b]
+  | r :: rest =>
+    if b.2 < r.1 then b :: r :: rest
+    else if r.2 < b.1 then r :: addBlock b rest
+    else addBlock (min b.1 r.1, max b.2 r.2) rest
+
+/-- RFC 2018 sections 3 and 4: the blocks of an arrival's SACK options, in
+    lifted sequence space, that report data in flight. A block outside
+    SND.UNA to SND.NXT, or an empty one, says nothing about data in flight. -/
+def peerSackBlocks (t : Tcb) (p : Segment) : List (Int × Int) :=
+  if t.sackEnabled then p.options.flatMap (fun
+    | .sack bs => (bs.map (fun b => (liftSeq t.sndUna b.left, liftSeq t.sndUna b.right))).filter
+        (fun b => decide (t.sndUna ≤ b.1 ∧ b.1 < b.2 ∧ b.2 ≤ t.sndNext))
+    | _ => []) else []
+
+/-- RFC 6675 section 3: the scoreboard ranges about data still in flight. -/
+def currentBoard (t : Tcb) : List (Int × Int) :=
+  t.peerSacks.filter (fun b => decide (t.sndUna < b.2 ∧ b.2 ≤ t.sndNext))
+
+/-- RFC 5681 section 3.2 (RFC 3042 section 2): an arrival reports new SACK
+    information when no scoreboard range covers one of its blocks. The
+    ranges are maximal, so this is: some octet of a block was not yet
+    selectively acknowledged. -/
+def newSackInfo (board sacks : List (Int × Int)) : Bool :=
+  sacks.any (fun b => !board.any (fun old => decide (old.1 ≤ b.1 ∧ b.2 ≤ old.2)))
+
+/-- RFC 6675 section 3: record each reported block in the scoreboard. -/
+def recordSacks (board sacks : List (Int × Int)) : List (Int × Int) :=
+  sacks.foldl (fun acc b => addBlock b acc) board
+
 /-- RFC 9293 section 3.10.7.4, fifth step, and RFC 5681 section 3: if SND.UNA <
     SEG.ACK =< SND.NXT, set SND.UNA to SEG.ACK and remove entries entirely
-    acknowledged; new ACKs grow cwnd and duplicate ACKs are counted. -/
+    acknowledged; new ACKs grow cwnd and duplicate ACKs are counted. The
+    reported SACK blocks are recorded in the scoreboard (RFC 6675 section 3),
+    which then holds at most one range per octet in flight; ranges at or
+    below the new SND.UNA are acknowledged and leave it. -/
 def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
   let advanced := t.sndUna < ack ∧ ack ≤ t.sndNext
-  let sacks := if t.sackEnabled then p.options.flatMap (fun
-    | .sack bs => bs.filter (fun b => decide
-        (t.sndUna ≤ liftSeq t.sndUna b.left ∧
-         liftSeq t.sndUna b.left < liftSeq t.sndUna b.right ∧
-         liftSeq t.sndUna b.right ≤ t.sndNext))
-    | _ => []) else []
-  let covered := mergeBlocks (t.peerSacks.map (fun b =>
-    (liftSeq t.sndUna b.left, liftSeq t.sndUna b.right)))
-  let freshSack := sacks.any (fun b => !covered.any (fun old => decide
-    (old.1 ≤ liftSeq t.sndUna b.left ∧ liftSeq t.sndUna b.right ≤ old.2)))
-  let usingSack := !t.peerSacks.isEmpty || !sacks.isEmpty
+  let sacks := peerSackBlocks t p
+  let board := currentBoard t
+  let freshSack := newSackInfo board sacks
+  let usingSack := !board.isEmpty || !sacks.isEmpty
+  let recorded := recordSacks board sacks
   let c := if advanced then newAck t.congestion choice t.byteCounting (ackedText t ack)
     else if isDuplicateAck t p ack then
       duplicateAck t.congestion choice (t.sndNext - t.sndUna).toNat (!usingSack || freshSack)
@@ -1393,12 +1616,12 @@ def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
     let sampled := takeTimestampSample t p ack
     { sampled with
       sndUna := ack, congestion := c,
-      peerSacks := (sacks ++ t.peerSacks).filter (fun b => decide (ack < liftSeq t.sndUna b.right)),
+      peerSacks := recorded.filter (fun b => decide (ack < b.2)),
       outstanding := (t.outstanding.filter (fun s => decide (ack < s.start + s.length))).map
         (fun s => s.after ack),
       sndUp := t.sndUp.filter (fun up => decide (ack < up)),
       tsHistory := t.tsHistory.filter (fun h => decide (ack < h.2.2)) }
-  else { t with congestion := c, peerSacks := (sacks ++ t.peerSacks).eraseDups }
+  else { t with congestion := c, peerSacks := recorded }
 
 /-- RFC 9293 section 3.10.7.4, fifth step: if SND.UNA =< SEG.ACK =< SND.NXT and
     the segment is not stale, update the send window. The persist timer of
@@ -1445,7 +1668,8 @@ def due (now : Tick) (deadline : Option Tick) : Bool := deadline.any (fun time =
     (1) a full segment, (2) all queued data, (3) at least a fraction Fs of the
     largest window seen, or (4) the override timeout. The Nagle algorithm, when
     on, adds SND.NXT = SND.UNA to rules (2) and (3); MUST-17 lets the
-    application turn it off. -/
+    application turn it off. The segment also needs a place in the
+    retransmission queue (sections 3.8.1 and 3.10.7.4, `sentCapacity`). -/
 abbrev mayDispatch (t : Tcb) (count : Nat) : Prop :=
   count > 0 ∧ count ≤ t.unsent.length ∧ count ≤ payloadLimit t ∧
   t.ecnBlockedUntil.all (fun d => decide (d ≤ t.now)) = true ∧
@@ -1460,7 +1684,8 @@ abbrev mayDispatch (t : Tcb) (count : Nat) : Prop :=
   (count = payloadLimit t ∨
     ((t.nagle = false ∨ t.sndNext = t.sndUna) ∧
       (count = t.unsent.length ∨ (count : Rat) ≥ t.sendFraction * t.maxWindow)) ∨
-    due t.now t.overrideAt = true)
+    due t.now t.overrideAt = true) ∧
+  t.outstanding.length < t.sentCapacity
 
 /-- RFC 9293 sections 3.10.2 and 3.10.4: states that send queued text before the FIN. -/
 def sending (t : Tcb) : Bool :=
@@ -1469,12 +1694,14 @@ def sending (t : Tcb) : Bool :=
 
 /-- RFC 9293 section 3.10.4: a CLOSE is queued, every preceding SEND has been
     segmentized, and the FIN has not been sent. In SYN-RECEIVED this is "no
-    SENDs have been issued and there is no pending data to send". -/
+    SENDs have been issued and there is no pending data to send". The FIN
+    also needs a place in the retransmission queue (`sentCapacity`). -/
 def finReady (t : Tcb) : Bool :=
   t.closeQueued && t.unsent.isEmpty && t.finSeq.isNone &&
     decide (t.sndNext < t.sndUna + (t.sndWindow : Int)) &&
     (t.state == .established || t.state == .closeWait || t.state == .synReceived ||
-      t.state == .finWaitOne || t.state == .lastAck || t.state == .closing)
+      t.state == .finWaitOne || t.state == .lastAck || t.state == .closing) &&
+    decide (t.outstanding.length < t.sentCapacity)
 
 /-- RFC 9293 sections 3.6 and 3.10.4: FIN follows all queued text and is emitted once. -/
 def sendFin (t : Tcb) : Tcb × List Effect :=
@@ -1802,7 +2029,9 @@ def deliver (t : Tcb) : Tcb × List Effect :=
     (u, [.data ⟨bytes, bytes.length⟩] ++ urgent ++ if window > t.rcvWindow then [acknowledgment u] else [])
 
 /-- RFC 9293 section 3.8.6.1: a probe carries one new octet even when the
-    window is zero (MUST-36). It is then outstanding, so RFC 6298 backoff
+    window is zero (MUST-36). The persist timer runs only while nothing is
+    outstanding (`persisting`), so the queue has a place for it (`sentCapacity`,
+    `persisting_empty`). It is then outstanding, so RFC 6298 backoff
     retransmits it at doubling intervals (SHLD-30). -/
 def zeroWindowProbe (t : Tcb) : Tcb × List Effect :=
   if t.unsent.isEmpty || payloadLimit t = 0 then
@@ -2148,6 +2377,15 @@ def decorate (before t : Tcb) (p : Segment) : Segment :=
     urgent := UInt16.ofNat (up.getD 0),
     flags := { p.header.flags with ece, cwr, urg := up.isSome } } }
 
+/-- RFC 7323 section 4 and RFC 6298 section 3: the end of the
+    retransmission-queue entry a segment ending at `e` was sent from. The
+    timestamp of a transmission is kept under its entry and forgotten once
+    the entry is acknowledged in full; a retransmission the queue had no
+    place to split shares its entry's record (RFC 9293 section 3.10.7.4). -/
+def entryEnd (t : Tcb) (e : Int) : Option Int :=
+  (t.outstanding.find? (fun s => decide (s.start < e ∧ e ≤ s.start + s.length))).map
+    (fun s => s.start + s.length)
+
 /-- RFC 7323 sections 2.4, 4.3 and 5.4: outgoing ACKs record the maximum
     right edge actually announced and Last.ACK.sent. Timestamp send history
     belongs to the engine, not an unconstrained RTT-sample input. RFC 2018
@@ -2172,10 +2410,11 @@ def finishEffects (before t : Tcb) (effects : List Effect) : Tcb × List Effect 
         maxRcvRight := if p.rst then acc.1.maxRcvRight else
           max acc.1.maxRcvRight (right.getD acc.1.maxRcvRight),
         tsHistory := if p.rst || segmentLength p = 0 then acc.1.tsHistory else
-          (ts.toList.map (fun v => (v.1, acc.1.now,
-            liftSeq acc.1.sndNext p.seq + segmentLength p)) ++
-              acc.1.tsHistory.filter (fun h =>
-                h.2.2 != liftSeq acc.1.sndNext p.seq + segmentLength p)).filter
+          match entryEnd acc.1 (liftSeq acc.1.sndNext p.seq + segmentLength p) with
+          | none => acc.1.tsHistory
+          | some key =>
+            (ts.toList.map (fun v => (v.1, acc.1.now, key)) ++
+              acc.1.tsHistory.filter (fun h => h.2.2 != key)).filter
               (fun h => decide (acc.1.sndUna < h.2.2)),
         tsLastSent := if ts.isSome then timestamp acc.1 else acc.1.tsLastSent,
         tsClockStart := if ts.isSome && timestamp acc.1 != acc.1.tsLastSent then
@@ -2288,8 +2527,8 @@ def initial (c : Tcb) (recovery : Bool := false) : Tcb :=
   { nagle := c.nagle, overrideTimeout := c.overrideTimeout, r1 := c.r1, r2 := c.r2,
     r2Syn := c.r2Syn, reportDelivery := c.reportDelivery, challengeLimit := c.challengeLimit,
     challengeInterval := c.challengeInterval, offeredScale := c.offeredScale,
-    sendCapacity := c.sendCapacity, receiveCapacity := c.receiveCapacity,
-    deliveryLimit := c.deliveryLimit,
+    sendCapacity := c.sendCapacity, sentCapacity := c.sentCapacity,
+    receiveCapacity := c.receiveCapacity, deliveryLimit := c.deliveryLimit,
     rcvWindow := if c.holdWindow then 0 else min 65535 c.receiveCapacity,
     localMss := c.localMss, mmsR := c.mmsR, byteCounting := c.byteCounting,
     sendFraction := c.sendFraction, receiveFraction := c.receiveFraction, timerSlack := c.timerSlack,
@@ -2594,15 +2833,18 @@ inductive EngineStep (src : IssSource) : Engine → Input → Observation → En
       EngineStep src s .drainUser (.user s.userQueue.head?) { s with userQueue := s.userQueue.drop 1 }
 
 /-- RFC 9293 section 3.10: a public execution begins with fresh protocol
-    state and empty output queues. Every later state is produced by the
-    public transition relation, including all intermediate timer work. -/
+    state, empty output queues and no TIME-WAIT incarnation held for reuse
+    (section 3.6 restores one only from an actual earlier connection). Every
+    later state is produced by the public transition relation, including all
+    intermediate timer work. -/
 structure Run (src : IssSource) where
   pathService : PathMtuService
   state : Nat → Engine
   input : Nat → Input
   observation : Nat → Observation
   initial : (∃ config recovery, (state 0).tcb = TcpSpec.initial config recovery) ∧
-    ValidConfig (state 0).tcb ∧ (state 0).ipQueue = [] ∧ (state 0).userQueue = []
+    ValidConfig (state 0).tcb ∧ (state 0).ipQueue = [] ∧ (state 0).userQueue = [] ∧
+    (state 0).previousTimeWait = none
   follows : ∀ n, EngineStep src (state n) (input n) (observation n) (state (n + 1))
 
 /-- RFC 7323 section 5.7: TCP applies every actual discovery result before
@@ -3021,7 +3263,7 @@ theorem retain_bounded (next position : Int) (window capacity : Nat)
     (retainByte next window capacity held position byte).length ≤ capacity := by
   unfold retainByte
   split
-  · simp only [List.length_append, List.length_singleton]
+  · have := ByteStream.Held.length_retain_le Prod.fst held (position, byte)
     omega
   · exact bound
 
@@ -3031,7 +3273,10 @@ theorem retain_existing (next position : Int) (window capacity : Nat)
     (held : List (Int × UInt8)) (byte : UInt8)
     (existsAlready : held.any (fun e => e.1 == position) = true) :
     retainByte next window capacity held position byte = held := by
-  simp [retainByte, existsAlready]
+  unfold retainByte
+  split
+  · exact ByteStream.Held.retain_of_has existsAlready
+  · rfl
 
 
 /-- RFC 9293 section 3.10.7.4: advance once per contiguous byte. -/
@@ -3749,11 +3994,10 @@ private theorem rfcRetain_next (next : Int) (window capacity count : Nat)
   have inside : inWindow next window (next + count) := ⟨by omega, by omega⟩
   have room : (rfcRun next count).length < capacity := by rw [rfcRun_length]; exact hc
   unfold retainByte
-  rw [rfcRun_succ]
-  split
-  · rfl
-  · rename_i outside
-    exact absurd ⟨inside, room, fresh⟩ outside
+  have notHeld : ByteStream.Held.Has Prod.fst (rfcRun next count) (next + (count : Int), (0 : UInt8)).1 = false :=
+    Bool.eq_false_iff.mpr fresh
+  rw [ite_eq_left ⟨inside, room⟩, ByteStream.Held.retain_of_not_has notHeld,
+    rfcRun_succ]
 
 /-- Retaining a run of zero bytes from position `next + start` extends the run. -/
 private theorem rfcRetain_run (next : Int) (window capacity : Nat) :

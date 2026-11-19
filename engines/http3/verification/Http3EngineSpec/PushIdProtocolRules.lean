@@ -23,7 +23,7 @@ theorem push_id_cancel_allowed (connection : ConnState) (push : Nat)
   cases method : promisedMethod connection.promised push <;>
     simp [refreshStream, checkedStreamStep, checkPushResult, streamStep, within, unused,
       deferredPushCheck, method, Allowed, errIf, H3Error.code, knownErrorCode,
-      H3Error.all, CanSendCode, varintMax]
+      H3Error.all, CanSendCode, varintMax, Wire.Varint.max]
 
 #print axioms push_id_allowed
 #print axioms push_id_cancel_allowed

@@ -1,6 +1,8 @@
 import Lake
 open Lake DSL
 
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
 require protoDhcpSpec from "../../../protocols/dhcp/verification/spec"
 require protoDhcp from "../../../protocols/dhcp/verification"
 require dhcpProofs from "../../../protocols/dhcp/verification/proofs"
@@ -42,3 +44,120 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.ClientReacquire, `DhcpEngineSpec.ClientProgress,
     `DhcpEngineSpec.ClientInvalidAck, `DhcpEngineSpec.DurationRange,
     `DhcpEngineSpec.AddressWithdrawal]
+
+/-- The Aeneas translation of the client engine in `engines/dhcp/src`. -/
+@[default_target] lean_lib FictionetEngineDhcp
+
+/-- A candidate lease exists only while requesting or rebooting (spec only). -/
+@[default_target] lean_lib DhcpClientCandidate
+
+/-- The translated client as the spec client: views and the relation. -/
+@[default_target] lean_lib DhcpClientView
+
+/-- The fallback parameters a client builds, and configuration codes. -/
+@[default_target] lean_lib DhcpClientFallback
+
+/-- The constructor starts in the spec start state. -/
+@[default_target] lean_lib DhcpClientStart
+
+/-- The client functions against the spec functions. -/
+@[default_target] lean_lib DhcpClientSteps
+
+/-- Room, held outputs and the due timer. -/
+@[default_target] lean_lib DhcpClientTimer
+
+/-- The restart and the expiry timers. -/
+@[default_target] lean_lib DhcpClientExpiry
+
+/-- Sends: the message, its destination, and the timers they set. -/
+@[default_target] lean_lib DhcpClientSend
+
+/-- The ordinary timers. -/
+@[default_target] lean_lib DhcpClientTimers
+
+/-- The start timer. -/
+@[default_target] lean_lib DhcpClientStartTimer
+
+/-- Choosing an offer. -/
+@[default_target] lean_lib DhcpClientChoose
+
+/-- The retry timer. -/
+@[default_target] lean_lib DhcpClientRetry
+
+/-- Reading a received message: its spec message, and options through the index. -/
+@[default_target] lean_lib DhcpClientRead
+
+/-- Which option values are configuration parameters (`values::valid`). -/
+@[default_target] lean_lib DhcpClientValid
+
+/-- A received message's configuration parameters (`parameter_in`). -/
+@[default_target] lean_lib DhcpClientParameter
+
+/-- `Received::new`: the engine takes exactly the deliverable payloads. -/
+@[default_target] lean_lib DhcpClientReceived
+
+/-- The wake moment: the earliest clock reading with a due timer. -/
+@[default_target] lean_lib DhcpClientWake
+
+/-- The addresses the host may use, and the count that finds a queued
+DHCPRELEASE. -/
+@[default_target] lean_lib DhcpClientAddresses
+
+/-- The client invariant, and what a timer step does to it. -/
+@[default_target] lean_lib DhcpClientInv
+
+/-- Giving up: INFORM defaults, the remembered-lease fallback, restart. -/
+@[default_target] lean_lib DhcpClientGiveUp
+
+/-- One firing of any due timer, or the pump's stop (`done`, `full`). -/
+@[default_target] lean_lib DhcpClientFire
+
+/-- At most two timer steps in a row (spec). -/
+@[default_target] lean_lib DhcpClientChain
+
+/-- The pump and the tick. -/
+@[default_target] lean_lib DhcpClientPump
+
+/-- Settled states and the drain. -/
+@[default_target] lean_lib DhcpClientDrain
+
+/-- Releasing the lease, and the Release command. -/
+@[default_target] lean_lib DhcpClientRelease
+
+/-- Collecting an offer, with the facts its row holds. -/
+@[default_target] lean_lib DhcpClientCollect
+
+/-- Whether an offer is acceptable (`acceptableOffer`). -/
+@[default_target] lean_lib DhcpClientAccept
+
+/-- Whose reply it is (`replyMatches`). -/
+@[default_target] lean_lib DhcpClientIdentified
+
+/-- A lease's server and timers (`leaseFrom`), and `ackFor`. -/
+@[default_target] lean_lib DhcpClientTimes
+
+/-- The parts of `configure`: the vendor in effect, the covered fallback codes. -/
+@[default_target] lean_lib DhcpClientConfigure
+
+/-- Booting, and the Boot command. -/
+@[default_target] lean_lib DhcpClientBoot
+
+/-- Renewing early, and the RenewEarly command. -/
+@[default_target] lean_lib DhcpClientEarly
+
+/-- Informing, and the Inform command. -/
+@[default_target] lean_lib DhcpClientInform
+
+/-- A network change, and the NetworkChanged command. -/
+@[default_target] lean_lib DhcpClientChanged
+
+/-- The message view, and a concrete run that meets the hypotheses. -/
+@[default_target] lean_lib DhcpClientExamples
+
+/-- Concrete runs through the step theorems. -/
+@[default_target] lean_lib DhcpClientRuns
+
+-- The recommended retransmission delay as it was before it used the shared
+-- TimersSpec.Dhcp.retransmitDelay, its equivalence with it, and the bridge to
+-- the shared randomized exponential backoff. Nothing imports it.
+@[default_target] lean_lib DhcpTimerEquivalence

@@ -1,5 +1,6 @@
 import LinkProtoSpec
 import StackBoundary
+import Admission
 
 namespace LinkEngineSpec
 
@@ -709,21 +710,27 @@ def emit (s : State) (o : Output) (front : Bool := false) : State :=
 def neighbor (s : State) (a : Ip6) : Option Neighbor :=
   s.neighbors.find? (fun n => n.address == a)
 
-/-- RFC 4861 section 5.1 replace a shared entry without duplicate keys. -/
+/-- RFC 4861 section 5.1 replace a shared entry without duplicate keys,
+with core's `Admission.replaceKey`. -/
 def putNeighbor (s : State) (n : Neighbor) : State :=
-  { s with neighbors := s.neighbors.filter (fun x => x.address != n.address) ++ [n] }
+  { s with neighbors := Admission.replaceKey Neighbor.address n s.neighbors }
+
+theorem putNeighbor_eq (s : State) (n : Neighbor) :
+    putNeighbor s n =
+      { s with neighbors := s.neighbors.filter (fun x => x.address != n.address) ++ [n] } := rfl
 
 /-- RFC 4861 sections 5.3, 6.3.5 and 6.3.6 invalidate every destination
-using a removed router and retain selection order only for live routers. -/
+using a removed router and retain selection order only for live routers.
+Rows are erased by key with core's `Admission.eraseKey`. -/
 def removeRouter (s : State) (a : Ip6) : State :=
-  { s with routers := s.routers.filter (fun r => r.address != a)
-           routerTried := s.routerTried.filter (fun r => r != a)
-           destinations := s.destinations.filter (fun d => d.nextHop != a) }
+  { s with routers := Admission.eraseKey Router.address a s.routers
+           routerTried := Admission.eraseKey id a s.routerTried
+           destinations := Admission.eraseKey Destination.nextHop a s.destinations }
 
 /-- RFC 4861 section 7.3.3 failed neighbors force next-hop determination again. -/
 def removeNeighbor (s : State) (a : Ip6) : State :=
-  { s with neighbors := s.neighbors.filter (fun n => n.address != a)
-           destinations := s.destinations.filter (fun d => d.nextHop != a) }
+  { s with neighbors := Admission.eraseKey Neighbor.address a s.neighbors
+           destinations := Admission.eraseKey Destination.nextHop a s.destinations }
 
 /-- RFC 4861 sections 7.2.2 and 7.3.3 failed resolution returns an
 Address Unreachable indication for every retained packet before deletion. -/
@@ -745,7 +752,7 @@ def collectNeighbor (s : State) (a : Ip6) : State :=
   | some n =>
     if n.queue.isEmpty && (n.nud == .stale || n.nud == .reachable) &&
         neighborIdle s n then
-      { s with neighbors := s.neighbors.filter (fun old => old.address != a) } else s
+      { s with neighbors := Admission.eraseKey Neighbor.address a s.neighbors } else s
   | none => s
 
 /-- RFC 4861 section 5.3 optional destination collection preserves entries
@@ -775,21 +782,22 @@ def collectibleNeighbors (s : State) : List Neighbor :=
 precede used rows, then the least last-use time wins. ARP collection is
 permitted by RFC 826's Related Issue and RFC 1122 section 2.3.2.1; pending
 validation polls are considered after other ARP rows. Destination rows
-with retained traffic are protected. No cooldown timestamp is removed. -/
+with retained traffic are protected. No cooldown timestamp is removed. The
+chosen row is erased with core's `Admission.eraseKey`. -/
 def collectOne (s : State) : State :=
   match oldestBy (fun n : Neighbor => n.lastUsed.map (· + 1) |>.getD 0)
       (collectibleNeighbors s) with
-  | some n => { s with neighbors := s.neighbors.filter (fun old => old != n) }
+  | some n => { s with neighbors := Admission.eraseKey id n s.neighbors }
   | none =>
     let quiet := s.arp.filter fun e => e.polls == 0
     let candidates := if quiet.isEmpty then s.arp else quiet
     match oldestBy (fun e : ArpEntry => e.expires) candidates with
-    | some e => { s with arp := s.arp.filter (fun old => old.spa != e.spa) }
+    | some e => { s with arp := Admission.eraseKey ArpEntry.spa e.spa s.arp }
     | none =>
       let candidates := s.destinations.filter fun d =>
         !(s.neighbors.any fun n => n.queue.any fun p => p.destination == d.address)
       match oldestBy (fun d : Destination => d.lastUsed) candidates with
-      | some d => { s with destinations := s.destinations.filter (fun old => old.address != d.address) }
+      | some d => { s with destinations := Admission.eraseKey Destination.address d.address s.destinations }
       | none => s
 
 /-- RFC 4862 sections 5.4 and 5.5.4 only assigned, still-valid addresses can
@@ -809,20 +817,33 @@ def solicitationSource (s : State) (prompt : Ip6) : Option Ip6 :=
   if assigned s prompt then some prompt
   else (s.addresses.find? fun a => a.status != .tentative && alive s.now a.validUntil).map (·.address)
 
-/-- RFC 4861 section 7.2.2 retain a small queue and replace the oldest. -/
+/-- RFC 4861 section 7.2.2 retain a small queue and replace the oldest:
+core's `Admission.keepRecent` (drop-oldest, unlike core `Queue::push`,
+which refuses when full). -/
 def enqueue (capacity : Nat) (q : List Packet6) (p : Packet6) : List Packet6 :=
-  let next := q ++ [p]
-  next.drop (next.length - capacity)
+  Admission.keepRecent capacity (q ++ [p])
 
-/-- RFC 4861 sections 7.2.2 and 7.3.3 all NS transmissions share this cooldown. -/
+theorem enqueue_eq (capacity : Nat) (q : List Packet6) (p : Packet6) :
+    enqueue capacity q p = (q ++ [p]).drop ((q ++ [p]).length - capacity) := rfl
+
+/-- RFC 4861 sections 7.2.2 and 7.3.3 all NS transmissions share this
+cooldown, core's `Admission.Cooldown.allowed`. -/
 def nsAllowed (s : State) (a : Ip6) : Bool :=
-  match s.lastNs.find? (fun x => x.1 == a) with
-  | none => true
-  | some (_, time) => time + s.retransTimer ≤ s.now
+  Admission.Cooldown.allowed s.lastNs s.retransTimer s.now a
+
+theorem nsAllowed_eq (s : State) (a : Ip6) :
+    nsAllowed s a = match s.lastNs.find? (fun x => x.1 == a) with
+      | none => true
+      | some (_, time) => time + s.retransTimer ≤ s.now := by
+  unfold nsAllowed Admission.Cooldown.allowed
+  cases s.lastNs.find? (fun x => x.1 == a) <;> rfl
 
 /-- RFC 4861 section 7.3.3 timestamp survives Neighbor Cache deletion. -/
 def markNs (s : State) (a : Ip6) : State :=
-  { s with lastNs := s.lastNs.filter (fun x => x.1 != a) ++ [(a, s.now)] }
+  { s with lastNs := Admission.Cooldown.mark s.lastNs a s.now }
+
+theorem markNs_eq (s : State) (a : Ip6) :
+    markNs s a = { s with lastNs := s.lastNs.filter (fun x => x.1 != a) ++ [(a, s.now)] } := rfl
 
 /-- RFC 4861 sections 4.3 and 7.2.2 multicast and unicast NS fields,
 including the required source link-layer option. -/
@@ -1406,9 +1427,7 @@ def serviceAnnouncement (s : State) (target : Ip6) : State :=
   match s.announcements.find? (fun a => a.target == target) with
   | none => s
   | some a =>
-    let ready := match s.lastNa.find? (fun old => old.1 == target) with
-      | none => true
-      | some (_, last) => last + 1000 * s.retransTimer ≤ s.now
+    let ready := Admission.Cooldown.allowed s.lastNa (1000 * s.retransTimer) s.now target
     if a.due > s.now || a.sent ≥ a.limit || !assigned s target || !ready then s else
     let p : Packet6 := {
       source := target, destination := allNodes,
@@ -1417,20 +1436,51 @@ def serviceAnnouncement (s : State) (target : Ip6) : State :=
     let a' := { a with sent := a.sent + 1, due := s.now + 1000 * s.retransTimer }
     emit { s with
       announcements := s.announcements.map (fun x => if x.target == target then a' else x),
-      lastNa := s.lastNa.filter (fun old => old.1 != target) ++ [(target, s.now)] }
+      lastNa := Admission.Cooldown.mark s.lastNa target s.now }
       (.ipv6 (multicastMac allNodes) p)
+
+theorem serviceAnnouncement_eq (s : State) (target : Ip6) :
+    serviceAnnouncement s target =
+      match s.announcements.find? (fun a => a.target == target) with
+      | none => s
+      | some a =>
+        let ready := match s.lastNa.find? (fun old => old.1 == target) with
+          | none => true
+          | some (_, last) => last + 1000 * s.retransTimer ≤ s.now
+        if a.due > s.now || a.sent ≥ a.limit || !assigned s target || !ready then s else
+        let p : Packet6 := {
+          source := target, destination := allNodes,
+          content := .nd { body := .na false false a.override target,
+                           options := [.targetLinkAddr s.config.mac.toList] } }
+        let a' := { a with sent := a.sent + 1, due := s.now + 1000 * s.retransTimer }
+        emit { s with
+          announcements := s.announcements.map (fun x => if x.target == target then a' else x),
+          lastNa := s.lastNa.filter (fun old => old.1 != target) ++ [(target, s.now)] }
+          (.ipv6 (multicastMac allNodes) p) := by
+  unfold serviceAnnouncement Admission.Cooldown.allowed
+  cases s.announcements.find? (fun a => a.target == target) with
+  | none => rfl
+  | some a => cases s.lastNa.find? (fun old => old.1 == target) <;> rfl
 
 /-- RFC 1122 section 2.3.2.1 per-destination ARP flood prevention at one
 request per second, independent of cache invalidation. -/
 def arpAllowed (s : State) (a : Bytes) : Bool :=
-  match s.lastArp.find? (fun x => x.1 == a) with
-  | none => true
-  | some (_, time) => time + s.config.arpRequestInterval ≤ s.now
+  Admission.Cooldown.allowed s.lastArp s.config.arpRequestInterval s.now a
+
+theorem arpAllowed_eq (s : State) (a : Bytes) :
+    arpAllowed s a = match s.lastArp.find? (fun x => x.1 == a) with
+      | none => true
+      | some (_, time) => time + s.config.arpRequestInterval ≤ s.now := by
+  unfold arpAllowed Admission.Cooldown.allowed
+  cases s.lastArp.find? (fun x => x.1 == a) <;> rfl
 
 /-- RFC 1122 section 2.3.2.1 the flood limit covers broadcasts and unicast
 polls together, and its history survives translation-table invalidation. -/
 def markArp (s : State) (a : Bytes) : State :=
-  { s with lastArp := s.lastArp.filter (fun x => x.1 != a) ++ [(a, s.now)] }
+  { s with lastArp := Admission.Cooldown.mark s.lastArp a s.now }
+
+theorem markArp_eq (s : State) (a : Bytes) :
+    markArp s a = { s with lastArp := s.lastArp.filter (fun x => x.1 != a) ++ [(a, s.now)] } := rfl
 
 /-- RFC 1122 section 2.3.2.1 timeout expires an entry even when it is in
 use. Polling retains it until the configured unanswered polls fail;
@@ -1703,7 +1753,7 @@ theorem serviceArp_request (s : State) (p : Packet4) (valid : s.config.Valid)
     simpa using (List.all_eq_true.mp lengths) p.source source
   refine ⟨{ hrd := 1, pro := 0x0800, op := 1, sha := s.config.mac.toList, spa := p.source,
             tha := s.config.arpRequestHardware.toList, tpa := p.destination }, ?_, ?_, ?_⟩
-  · simp [serviceArp, allowed, emit, markArp]
+  · simp [serviceArp, allowed, emit, markArp_eq]
   · refine ⟨p.source, ?_, ?_, rfl, rfl, rfl, rfl, rfl, ?_, rfl⟩
     · simpa [arpStation] using source
     · rw [target, sourceLength]
@@ -1740,7 +1790,7 @@ theorem validateArpEntry_request (s : State) (address : Bytes) (valid : s.config
       have member : source ∈ s.config.ipv4 := List.mem_of_mem_head? first
       have sourceLength : source.length = 4 := by
         simpa using (List.all_eq_true.mp lengths) source member
-      simp only [emit, markArp, List.mem_append, List.mem_singleton, Output.arp.injEq] at sent
+      simp only [emit, markArp_eq, List.mem_append, List.mem_singleton, Output.arp.injEq] at sent
       rcases sent with old | ⟨rfl, rfl⟩
       · exact Or.inl old
       · refine Or.inr ⟨⟨source, ?_, ?_, rfl, rfl, rfl, rfl, rfl, ?_, rfl⟩, ?_,
@@ -1798,9 +1848,17 @@ actions remain representable without a wire-validity precondition. -/
 def expireHistory (s : State) : State :=
   let horizon := max 4294967295 s.retransTimer
   { s with
-    lastArp := s.lastArp.filter (fun entry => s.now < entry.2 + s.config.arpRequestInterval)
-    lastNs := s.lastNs.filter (fun entry => s.now < entry.2 + horizon)
-    lastNa := s.lastNa.filter (fun entry => s.now < entry.2 + 1000 * horizon) }
+    lastArp := Admission.Cooldown.expire s.lastArp s.config.arpRequestInterval s.now
+    lastNs := Admission.Cooldown.expire s.lastNs horizon s.now
+    lastNa := Admission.Cooldown.expire s.lastNa (1000 * horizon) s.now }
+
+theorem expireHistory_eq (s : State) :
+    expireHistory s =
+      let horizon := max 4294967295 s.retransTimer
+      { s with
+        lastArp := s.lastArp.filter (fun entry => s.now < entry.2 + s.config.arpRequestInterval)
+        lastNs := s.lastNs.filter (fun entry => s.now < entry.2 + horizon)
+        lastNa := s.lastNa.filter (fun entry => s.now < entry.2 + 1000 * horizon) } := rfl
 
 /-- RFC 4861 sections 6.3.2, 6.3.7, 7.2 and 7.3 and RFC 4862 section 5.4
 one elapsed millisecond runs every due timer, with no fairness escape hatch. -/
@@ -2008,11 +2066,8 @@ def Initial (s : State) : Prop :=
 /-- RFC 4861 sections 5 through 8 finite executions over attempted actions.
 A blocked, full or busy observation leaves its action with the caller; it is not
 a consumed packet, clock event or trusted request. -/
-inductive Run : State → List Action → List (Option Output) → State → Prop where
-  | nil (s : State) : Run s [] [] s
-  | cons {s s' s'' : State} {a : Action} {«as» : List Action}
-      {o : Option Output} {os : List (Option Output)} :
-      Transition s a o s' → Run s' «as» os s'' → Run s (a :: «as») (o :: os) s''
+abbrev Run : State → List Action → List (Option Output) → State → Prop :=
+  Admission.Run Transition
 
 /-! ## Standard examples and rejected runs -/
 
@@ -2059,11 +2114,11 @@ example : send4 resolved data4 =
 /-- One named execution starts from a valid initial state, requests a
 translation, learns the reply and releases the saved data packet. -/
 example : Run start [.send4 data4, .arp reply] [none, none] resolved := by
-  apply Run.cons (s' := requested)
+  apply Admission.Run.cons (s' := requested)
   · exact ⟨choices, by decide⟩
-  · apply Run.cons (s' := resolved)
+  · apply Admission.Run.cons (s' := resolved)
     · exact ⟨choices, by decide⟩
-    · exact Run.nil resolved
+    · exact Admission.Run.nil resolved
 
 /-- The same inputs cannot end in the unresolved state; ARP has no
 nondeterministic choice permitting the receiver to forget the reply. -/

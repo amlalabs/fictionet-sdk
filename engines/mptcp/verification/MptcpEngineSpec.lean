@@ -1,4 +1,7 @@
 import MptcpProtoSpec.EngineWire
+import ByteStream.Held
+import Admission.Erase
+import Admission.Ids
 import TcpEngineSpec.Refinement
 import MptcpEngineSpec.ProtocolRules
 
@@ -475,7 +478,7 @@ def flags (s : State) : FlagsV1 :=
 def putPath (s : State) (p : Path) : State :=
   { s with paths := if s.paths.any (·.id == p.id)
       then s.paths.map (fun old => if old.id == p.id then p else old)
-      else s.paths ++ [p], nextPath := max s.nextPath (p.id + 1) }
+      else s.paths ++ [p], nextPath := Admission.advance s.nextPath p.id }
 
 /-- RFC 8684 sections 3.3.3 and 3.6, RFC 9293 section 3.6: a subflow whose
 TCP connection ended, by reset or after its FIN exchange. -/
@@ -564,15 +567,15 @@ def usable (s : State) (f : FlagsV1) : Bool :=
   f.crypto % 2 == 1 &&
     (!f.checksumRequired || s.config.acceptsChecksums)
 
-/-- RFC 8684 section 3.3.2: contiguous cumulative ACK computed only from held data. -/
+/-- RFC 8684 section 3.3.2: contiguous cumulative ACK computed only from held data:
+the shared run scan `ByteStream.Held.advance` over held DSNs. -/
 def advance (fuel : Nat) (held : List Octet) (start : Nat) : Nat :=
-  match fuel with
-  | 0 => start
-  | n + 1 => if held.any (·.offset == start) then advance n held (start + 1) else start
+  ByteStream.Held.advance (·.offset) (· + 1) fuel held start
 
-/-- RFC 8684 section 3.3.1: retain the first accepted byte at every DSN. -/
+/-- RFC 8684 section 3.3.1: retain the first accepted byte at every DSN: the
+shared first-copy-wins `ByteStream.Held.retain`, keyed by DSN. -/
 def retain (held : List Octet) (o : Octet) : List Octet :=
-  if held.any (·.offset == o.offset) then held else held ++ [o]
+  ByteStream.Held.retain (·.offset) held o
 
 /-- RFC 8684 section 3.3.2: Data ACK needs 64 bits if any newly ACKed DSN had 64 bits. -/
 def ackValue (s : State) : SeqField := .long (wire s.peerKey s.rcvNxt)
@@ -1295,7 +1298,7 @@ without refresh and no retry of a path the peer reset with T = 0; no
 application accept. -/
 def JoinPermitted (_random : RandomSource) (s : State) (j : Join) : Prop :=
   (s.phase = .established ∨ s.phase = .closing) ∧ s.dssSeen = true ∧
-  getPath s j.path = none ∧ s.nextPath ≤ j.path ∧ s.pendingLocalJoin = none ∧
+  getPath s j.path = none ∧ Admission.Unused s.nextPath j.path ∧ s.pendingLocalJoin = none ∧
   j.tuple.remoteEnd ∉ s.failedEndpoints ∧
   j.tuple ∉ s.noRetry ∧
   (s.peerNoJoin = true → ∀ t, s.original = some t → j.tuple.remoteEnd ≠ t.remoteEnd) ∧
@@ -1315,7 +1318,7 @@ def startJoin (random : RandomSource) (s : State) (j : Join) : State :=
     { s with
       nonceDraw := s.nonceDraw + 1
       pendingLocalJoin := some j
-      nextPath := max s.nextPath (j.path + 1) }
+      nextPath := Admission.advance s.nextPath j.path }
   else
   let p : Path := { id := j.path, tuple := j.tuple, phase := .joinSent, nonce := nonce, localId := j.localId, remoteId := j.remoteId, ownBackup := j.backup, due := some (s.now + 1000), opened := true }
   let s := putPath { s with nonceDraw := s.nonceDraw + 1, usedNonces := s.usedNonces ++ [nonce], pendingLocalJoin := none, joinRequired := s.joinRequired.filter (·.1 != j.tuple.remoteEnd) } p
@@ -1336,7 +1339,7 @@ theorem startJoin_collision_reserves (random : RandomSource) (s : State) (j : Jo
     (startJoin random s j).pendingLocalJoin = some j ∧
     (startJoin random s j).paths = s.paths := by
   simp only [startJoin, ite_eq_right (Nat.not_le_of_lt room), collision, ↓reduceIte]
-  exact ⟨by omega, trivial, trivial⟩
+  exact ⟨Admission.lt_advance _ _, trivial, trivial⟩
 
 /-- RFC 8684 section 3.1: a colliding key or token is discarded and another
 draw is consumed before any key is exposed on the wire. -/
@@ -1751,11 +1754,12 @@ the RFC keeps for the connection's lifetime stays: the endpoint of a failed
 JOIN this host sent (`failedEndpoints`, set when the path failed) and a path
 the peer reset with T = 0 (`noRetry`). Path ids are never reused
 (`State.nextPath`), so transmissions and mappings recorded for a retired path
-name no later one. -/
+name no later one. The ended paths and the rows they alone own are erased
+with core's `Admission.eraseWhere`. -/
 def retire (s : State) : State :=
   let gone := s.paths.filter (·.ended)
   if gone.isEmpty then s else
-  let kept := s.paths.filter (fun p => !p.ended)
+  let kept := Admission.eraseWhere Path.ended s.paths
   let left := fun (id : Nat) => gone.any (·.id == id)
   { s with
     paths := kept
@@ -1764,10 +1768,10 @@ def retire (s : State) : State :=
     remoteAddresses := s.remoteAddresses.map (fun a =>
       { a with observed := a.observed.filter (fun e =>
           kept.any (fun p => p.remoteId == a.id && p.tuple.remoteEnd == e)) })
-    subHeld := s.subHeld.filter (fun o => !left o.path)
-    fallbackHeld := s.fallbackHeld.filter (fun o => !left o.path)
-    pendingSignals := s.pendingSignals.filter (fun r => !left r.path)
-    signalCounts := s.signalCounts.filter (fun c => !left c.1) }
+    subHeld := Admission.eraseWhere (fun o => left o.path) s.subHeld
+    fallbackHeld := Admission.eraseWhere (fun o => left o.path) s.fallbackHeld
+    pendingSignals := Admission.eraseWhere (fun r => left r.path) s.pendingSignals
+    signalCounts := Admission.eraseWhere (fun c => left c.1) s.signalCounts }
 
 /-- The paths left after retirement are the ones that have not ended. -/
 theorem retire_paths (s : State) : (retire s).paths = s.paths.filter (fun p => !p.ended) := by
@@ -1776,16 +1780,29 @@ theorem retire_paths (s : State) : (retire s).paths = s.paths.filter (fun p => !
   split
   · next h =>
     have h' : s.paths.filter (·.ended) = [] := by simpa using h
-    exact (List.filter_eq_self.mpr fun p hp => by
-      have := List.filter_eq_nil_iff.mp h' p hp
-      simpa using this).symm
+    exact (Admission.eraseWhere_of_none fun p hp => by
+      simpa using List.filter_eq_nil_iff.mp h' p hp).symm
   · rfl
 
 /-- RFC 8684 section 3.2: no ended path survives retirement. -/
 theorem retire_live (s : State) : ∀ p ∈ (retire s).paths, p.ended = false := by
   intro p hp
   rw [retire_paths] at hp
-  simpa using (List.mem_filter.mp hp).2
+  exact Admission.gone_eraseWhere hp
+
+/-- RFC 8684 sections 3.2 and 3.6: retirement leaves the path-id mark, so the id of
+a retired path stays used and no later JOIN can take it (core's
+`Admission.not_unused_of_le`). -/
+theorem retire_nextPath (s : State) : (retire s).nextPath = s.nextPath := by
+  unfold retire
+  dsimp only
+  split <;> rfl
+
+/-- A path id used before retirement is not new after it. -/
+theorem retire_used {s : State} {id : Nat} (used : ¬ Admission.Unused s.nextPath id) :
+    ¬ Admission.Unused (retire s).nextPath id := by
+  rw [retire_nextPath]
+  exact used
 
 /-- A state with no ended path is unchanged. -/
 theorem retire_of_live {s : State} (h : ∀ p ∈ s.paths, p.ended = false) : retire s = s := by
@@ -2220,7 +2237,7 @@ private def joinReceived : State :=
 example : receive addressRandom addressBefore incomingJoin true = joinReceived := by
   simp [receive, joinOption?, receiveJoinSyn, addressRandom, addressBefore, incomingJoin,
     localAddressId, observe, putPath, emit, getPath, joinReceived,
-    incomingPath, initialPath, liveCount, Path.ended]
+    incomingPath, initialPath, liveCount, Path.ended, Admission.advance]
 
 private def incomingAck : Segment :=
   { path := 1, tuple := ⟨b1, a2⟩,
@@ -2234,7 +2251,7 @@ private def joinEstablished : State :=
 example : receive addressRandom joinReceived incomingAck true = joinEstablished := by
   simp [receive, receivePath, tcpAcceptable, fastCloseKey?, receiveJoin, capable?, joinOption?,
     incomingAck, incomingPath, joinReceived, joinEstablished, addressBefore,
-    initialPath, putPath, emit, getPath]
+    initialPath, putPath, emit, getPath, Admission.advance]
 
 -- RFC 8684 section 3.2: at the subflow limit the JOIN SYN is refused with a
 -- RST whose MP_TCPRST says "MPTCP specific error". After the step the
@@ -2339,7 +2356,7 @@ example : defaultJoin addressWithoutSyn 1 b1.address a2.address 0 2
     (addressWithoutSyn.remoteAddresses.find? (·.id == 2)).map (·.observed) = some [] ∧
     addressWithoutSyn.paths = [initialPath] := by
   simp [defaultJoin, JoinAllowed, JoinPermitted, addressWithoutSyn, addressBefore,
-    outgoingJoin, initialPath, getPath, a1, a2, b1, liveCount, Path.ended]
+    outgoingJoin, initialPath, getPath, a1, a2, b1, liveCount, Path.ended, Admission.Unused]
 
 example : (startJoin addressRandom addressWithoutSyn outgoingJoin).output =
     [advertisementEcho, .transmit {
@@ -3170,13 +3187,13 @@ the incarnation has used (`State.nextPath`), retired paths included. -/
 def pathFor (s : State) (t : Tuple) : Nat :=
   match s.paths.find? (fun p => decide (p.tuple = t)) with
   | some p => p.id
-  | none => max s.nextPath ((s.paths.map (·.id)).foldr max 0 + 1)
+  | none => Admission.advance s.nextPath ((s.paths.map (·.id)).foldr max 0)
 
 theorem pathFor_fresh_ge_next (s : State) (t : Tuple)
     (fresh : s.paths.find? (fun p => decide (p.tuple = t)) = none) :
     s.nextPath ≤ pathFor s t := by
   rw [pathFor, fresh]
-  exact Nat.le_max_left ..
+  exact Admission.le_advance ..
 
 /-- The index of the first element that `p` accepts. -/
 def firstIdx {α : Type} (p : α → Bool) : List α → Option Nat

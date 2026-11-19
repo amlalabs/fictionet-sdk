@@ -504,12 +504,8 @@ theorem initialized_execution_memory {probes : Nat} {config : Config} {c : Choic
 
 /-- A trace of world deliveries retains the observation correspondence at
 each event. State-only projection cannot express this property. -/
-inductive LossyWorldRun : State → List Action → List (Option AdapterOutput) → State → Prop where
-  | nil (s) : LossyWorldRun s [] [] s
-  | cons {s t u a actions output outputs}
-      (first : LossyWorldTransition s a output t)
-      (tail : LossyWorldRun t actions outputs u) :
-      LossyWorldRun s (a :: actions) (output :: outputs) u
+abbrev LossyWorldRun : State → List Action → List (Option AdapterOutput) → State → Prop :=
+  Admission.Run LossyWorldTransition
 
 def runStacked (probes : Nat) : DropWhenFull → List (Action × Choices) →
     List (Option AdapterOutput) × DropWhenFull

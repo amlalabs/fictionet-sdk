@@ -130,7 +130,7 @@ theorem step_frame_dispatch_refines {c : Config} (configuration : ConfigValid c)
   apply run_frame_protocol_refines configuration negotiation execution id row raw limits frame
     duplicates excess recover interim found source _ parsed (step_frame_ready step)
   have bound := (Http3Spec.split_frame_bounds framed).1
-  unfold VarInt Http3Spec.varintMax
+  unfold VarInt Http3Spec.varintMax Wire.Varint.max
   omega
 
 #print axioms run_frame_protocol_refines

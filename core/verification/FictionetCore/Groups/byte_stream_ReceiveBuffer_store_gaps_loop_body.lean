@@ -5,7 +5,6 @@ public import FictionetCore.Groups.byte_stream_WORD_BITS
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer
 public import FictionetCore.Groups.byte_stream_bits
 public import FictionetCore.Groups.byte_stream_chunk
-public import FictionetCore.Groups.byte_stream_ReceiveBuffer_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -82,10 +81,10 @@ def byte_stream.ReceiveBuffer.store_gaps
   byte_stream.ReceiveBuffer.store_gaps_loop self data «from» «at» n held
     0#usize
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_run]: loop body 0:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_words]: loop body 0:
     Source: 'core/src/byte_stream.rs' -/
 @[rust_loop_body]
-def byte_stream.ReceiveBuffer.store_run_loop.body
+def byte_stream.ReceiveBuffer.store_words_loop.body
   {N : Std.Usize} {WORDS : Std.Usize} (data : Slice Std.U8)
   («from» : Std.Usize) (start : Std.Usize) (len : Std.Usize)
   (self : byte_stream.ReceiveBuffer N WORDS) (k : Std.Usize) :
@@ -129,16 +128,14 @@ def byte_stream.ReceiveBuffer.store_run_loop.body
           let i5 ← word >>> bit
           byte_stream.ReceiveBuffer.store_gaps self data i4 «at» n i5
         else ok self
-    let i3 ← lift (word ||| mask)
-    let a ← Array.update self1.held i1 i3
     let k1 ← k + n
-    ok (cont ({ self1 with held := a }, k1))
+    ok (cont (self1, k1))
   else ok (done self)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_run]: loop 0:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_words]: loop 0:
     Source: 'core/src/byte_stream.rs' -/
 @[rust_loop]
-def byte_stream.ReceiveBuffer.store_run_loop
+def byte_stream.ReceiveBuffer.store_words_loop
   {N : Std.Usize} {WORDS : Std.Usize}
   (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
   («from» : Std.Usize) (start : Std.Usize) (len : Std.Usize) (k : Std.Usize)
@@ -146,37 +143,20 @@ def byte_stream.ReceiveBuffer.store_run_loop
   Result (byte_stream.ReceiveBuffer N WORDS)
   := do
   loop
-    (fun (self1, k1) => byte_stream.ReceiveBuffer.store_run_loop.body data
+    (fun (self1, k1) => byte_stream.ReceiveBuffer.store_words_loop.body data
       «from» start len self1 k1)
     (self, k)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_run]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_words]:
     Source: 'core/src/byte_stream.rs' -/
 @[reducible]
-def byte_stream.ReceiveBuffer.store_run
+def byte_stream.ReceiveBuffer.store_words
   {N : Std.Usize} {WORDS : Std.Usize}
   (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
   («from» : Std.Usize) (start : Std.Usize) (len : Std.Usize) :
   Result (byte_stream.ReceiveBuffer N WORDS)
   := do
-  byte_stream.ReceiveBuffer.store_run_loop self data «from» start len 0#usize
-
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store]:
-    Source: 'core/src/byte_stream.rs' -/
-def byte_stream.ReceiveBuffer.store
-  {N : Std.Usize} {WORDS : Std.Usize}
-  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
-  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) :
-  Result (byte_stream.ReceiveBuffer N WORDS)
-  := do
-  let start ← byte_stream.ReceiveBuffer.slot self first
-  let room ← N - start
-  if count <= room
-  then byte_stream.ReceiveBuffer.store_run self data skip start count
-  else
-    let self1 ← byte_stream.ReceiveBuffer.store_run self data skip start room
-    let i ← skip + room
-    let i1 ← count - room
-    byte_stream.ReceiveBuffer.store_run self1 data i 0#usize i1
+  byte_stream.ReceiveBuffer.store_words_loop self data «from» start len
+    0#usize
 
 end fictionet_core

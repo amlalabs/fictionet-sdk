@@ -87,19 +87,16 @@ theorem drain_successor {c : Config} {s after : Connection} {lowerCount upperCou
 namespace Interface
 
 theorem Output.mandatoryCharge_drop (outs : List Lower) (count : Nat) :
-    Output.mandatoryCharge (outs.drop count) ≤ Output.mandatoryCharge outs := by
-  conv => rhs; rw [← List.take_append_drop count outs, Output.mandatoryCharge_append]
-  omega
+    Output.mandatoryCharge (outs.drop count) ≤ Output.mandatoryCharge outs :=
+  Admission.charge_sublist_le _ ((List.drop_sublist count outs).filter _)
 
 theorem Output.applicationCharge_drop (outs : List Lower) (count : Nat) :
-    Output.applicationCharge (outs.drop count) ≤ Output.applicationCharge outs := by
-  conv => rhs; rw [← List.take_append_drop count outs, Output.applicationCharge_append]
-  omega
+    Output.applicationCharge (outs.drop count) ≤ Output.applicationCharge outs :=
+  Admission.charge_sublist_le _ ((List.drop_sublist count outs).filter _)
 
 theorem Output.upper_drop (outs : List Upper) (count : Nat) :
-    ((outs.drop count).map Output.upper).sum ≤ (outs.map Output.upper).sum := by
-  conv => rhs; rw [← List.take_append_drop count outs, List.map_append, List.sum_append]
-  omega
+    ((outs.drop count).map Output.upper).sum ≤ (outs.map Output.upper).sum :=
+  Admission.charge_drop_le Output.upper count outs
 
 /-- Draining never needs room. -/
 theorem Output.drained_bounded {capacity : Output.Capacity} {state : Connection}
@@ -126,7 +123,7 @@ theorem Obligations.reachable_drains {σ : Type} {trust : SetupTrust} {impl : En
   have permitted : Step config (impl.view st) (.drain lowerCount upperCount)
       (drained (impl.view st) lowerCount upperCount) :=
     Or.inr ⟨lowerCount, upperCount, rfl, lowerBound, upperBound, started, rfl⟩
-  have prepared := ob.prepareComplete config st _ _ valid reachable permitted
+  have prepared := ob.prepareComplete config st (.drain lowerCount upperCount) _ valid reachable trivial permitted
   cases plan : impl.prepare st (.drain lowerCount upperCount) with
   | none => simp [plan] at prepared
   | some plan' =>
@@ -179,7 +176,7 @@ theorem Obligations.reachable_capacity {σ : Type} {trust : SetupTrust} {impl : 
     (reachable : impl.Reachable trust config st) :
     ∃ n, impl.capacity st = impl.capacity (impl.start config n) := by
   induction reachable with
-  | start n _ _ _ => exact ⟨n, rfl⟩
+  | start n _ _ _ _ => exact ⟨n, rfl⟩
   | @step before next event reached taken ih =>
     obtain ⟨n, same⟩ := ih
     refine ⟨n, ?_⟩

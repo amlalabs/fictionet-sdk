@@ -121,8 +121,7 @@ theorem collectOne_frame (s : State) :
 theorem collectOne_neighbors (s : State) : (collectOne s).neighbors ⊆ s.neighbors := by
   unfold collectOne
   split
-  · intro n member
-    exact (List.mem_filter.mp member).1
+  · exact Admission.eraseKey_subset _ _ _
   · dsimp only
     split
     · exact fun _ h => h
@@ -137,17 +136,15 @@ theorem collectOne_protected (s : State) (n : Neighbor) (member : n ∈ s.neighb
   split
   · rename_i victim chosen
     have safe := collectible_member s victim (oldestBy_member _ _ victim chosen)
-    apply List.mem_filter.mpr
-    refine ⟨member, ?_⟩
-    have different : n ≠ victim := by
-      intro same
-      subst victim
-      rcases active with queue | nud | idle
-      · exact queue safe.2.1
-      · exact safe.2.2.1.elim nud.1 nud.2
-      · rw [idle] at safe
-        cases safe.2.2.2
-    simpa only [bne_iff_ne] using different
+    apply Admission.mem_eraseKey_of_ne member
+    intro same
+    change n = victim at same
+    subst victim
+    rcases active with queue | nud | idle
+    · exact queue safe.2.1
+    · exact safe.2.2.1.elim nud.1 nud.2
+    · rw [idle] at safe
+      cases safe.2.2.2
   · dsimp only
     split
     · exact member
@@ -228,8 +225,8 @@ theorem router_churn :
 theorem router_churn_run : Run routerStart
     [.nd (routerIp 2) routerMessage false, .nd (routerIp 3) routerMessage false,
       .nd (routerIp 4) routerMessage false] [none, none, none] thirdRouter := by
-  apply Run.cons (s' := firstRouter) ⟨routerChoices, by decide⟩
-  apply Run.cons (s' := twoRouters) ⟨routerChoices, by decide⟩
+  apply Admission.Run.cons (s' := firstRouter) ⟨routerChoices, by decide⟩
+  apply Admission.Run.cons (s' := twoRouters) ⟨routerChoices, by decide⟩
   exact .cons ⟨routerChoices, by decide⟩ (.nil _)
 
 #print axioms pressure_run

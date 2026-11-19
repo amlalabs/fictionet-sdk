@@ -1,5 +1,7 @@
-//! Identification and banner lines, DISCONNECT, IGNORE,
-//! UNIMPLEMENTED, DEBUG, SERVICE_REQUEST, SERVICE_ACCEPT, KEXINIT and NEWKEYS.
+//! SSH identification, banners, and transport messages.
+//!
+//! Includes DISCONNECT, IGNORE,
+//! UNIMPLEMENTED, DEBUG, `SERVICE_REQUEST`, `SERVICE_ACCEPT`, KEXINIT and NEWKEYS.
 //! RFC 4253 sections 4 through 7, 10 and 11; its field encodings are the
 //! SSH architecture data types referenced by that specification.
 //!
@@ -20,45 +22,78 @@ use fictionet_core::{SM, Source, Time};
 pub mod authentication;
 pub mod exchange;
 
+/// Default TCP port for SSH.
 pub const PORT: u16 = 22;
+/// Maximum identification line length in bytes, including its terminator.
 pub const MAX_VERSION_LINE: usize = 255;
+/// Maximum banner line length in bytes.
 pub const MAX_BANNER_LINE: usize = 1024;
+/// Maximum number of banner lines accepted during version exchange.
 pub const MAX_BANNER_LINES: usize = 1024;
+/// Minimum packet alignment in bytes.
 pub const BLOCK: usize = 8;
+/// Minimum number of padding bytes in a binary packet.
 pub const MIN_PADDING: u8 = 4;
+/// Maximum supported unencrypted packet length in bytes.
 pub const MAX_PACKET: usize = 35000;
+/// Maximum packet length field value, excluding that field itself.
 pub const MAX_PACKET_LENGTH: u32 = (MAX_PACKET - 4) as u32;
+/// Maximum supported payload length in bytes.
 pub const MAX_PAYLOAD: usize = 32768;
+/// Minimum unencrypted packet length in bytes.
 pub const MIN_PACKET: usize = 16;
+/// Maximum byte length of one protocol name.
 pub const MAX_NAME: usize = 64;
+/// Maximum byte length of a name list in key exchange.
 pub const MAX_NAME_LIST: usize = MAX_PAYLOAD - KEXINIT_FIXED;
+/// Maximum byte length of diagnostic text in a packet.
 pub const MAX_TEXT: usize = MAX_PAYLOAD - DEBUG_FIXED;
 const KEXINIT_FIXED: usize = 1 + 16 + 10 * 4 + 1 + 4;
 const DEBUG_FIXED: usize = 1 + 1 + 4 + 4;
 const DISCONNECT_FIXED: usize = 1 + 4 + 4 + 4;
+/// Maximum byte length of an ignore message's data field.
 pub const MAX_DATA: usize = MAX_PAYLOAD - 5;
 
+/// SSH transport message numbers.
 pub mod msg {
+    /// Ends the connection with a reason.
     pub const DISCONNECT: u8 = 1;
+    /// Carries bytes the receiver discards.
     pub const IGNORE: u8 = 2;
+    /// Rejects an unrecognized message by sequence number.
     pub const UNIMPLEMENTED: u8 = 3;
+    /// Carries diagnostic text.
     pub const DEBUG: u8 = 4;
+    /// Requests a named service.
     pub const SERVICE_REQUEST: u8 = 5;
+    /// Accepts the requested service.
     pub const SERVICE_ACCEPT: u8 = 6;
+    /// Starts algorithm negotiation.
     pub const KEXINIT: u8 = 20;
+    /// Signals that subsequent packets use the new keys.
     pub const NEWKEYS: u8 = 21;
 }
 
+/// Failures reading or writing SSH wire structures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
+    /// A field could not be parsed or emitted.
     Shape(Flaw),
+    /// A packet or field has an invalid length.
     Length,
+    /// The packet padding is invalid.
     Padding,
+    /// An identification line has an invalid version or software string.
     Version,
+    /// A line contains an invalid character or line ending.
     Line,
+    /// A string contains invalid UTF-8.
     Utf8,
+    /// A protocol name, name list, or language tag is invalid.
     Name,
+    /// A multiple-precision integer has an invalid encoding or value.
     Mpint,
+    /// A reserved field has a forbidden value.
     Reserved,
 }
 
@@ -116,7 +151,7 @@ struct ContentState {
 }
 
 impl ContentState {
-    fn new(kind: Content) -> Self {
+    const fn new(kind: Content) -> Self {
         Self {
             result: Ok(()),
             kind,
@@ -133,7 +168,7 @@ impl ContentState {
         }
     }
 
-    fn finish_name(&self) -> Result<(), Error> {
+    const fn finish_name(&self) -> Result<(), Error> {
         if self.name_len == 0
             || (matches!(self.kind, Content::Language | Content::Languages) && self.part_len == 0)
             || (matches!(self.kind, Content::Name | Content::Names) && self.last == b'@')
@@ -144,7 +179,7 @@ impl ContentState {
         }
     }
 
-    fn finish(&self) -> Result<(), Error> {
+    const fn finish(&self) -> Result<(), Error> {
         match self.kind {
             Content::Utf8 if self.continuation != 0 => Err(Error::Utf8),
             Content::Name => self.finish_name(),
@@ -169,7 +204,7 @@ pub struct ReadOctets {
 }
 
 impl ReadOctets {
-    fn new(kind: Content, limit: usize) -> Self {
+    const fn new(kind: Content, limit: usize) -> Self {
         Self {
             state: ContentState::new(kind),
             length: 0,
@@ -302,7 +337,8 @@ impl Emit for PutOctets<'_> {
 // Each field type is a codec layout, so the message declarations below use
 // the same content rules on input and output.
 macro_rules! string_type {
-    ($name:ident, $kind:ident, $limit:expr) => {
+    ($description:literal, $name:ident, $kind:ident, $limit:expr) => {
+        #[doc = $description]
         pub struct $name;
         impl<'a> Layout<'a> for $name {
             type Value = Span;
@@ -362,50 +398,125 @@ macro_rules! string_type {
     };
 }
 
-string_type!(Octets, Binary, MAX_PAYLOAD);
-string_type!(Utf8, Utf8, MAX_TEXT);
-string_type!(ServiceName, Name, MAX_NAME);
-string_type!(NameList, Names, MAX_NAME_LIST);
-string_type!(Language, Language, MAX_NAME_LIST);
-string_type!(Languages, Languages, MAX_NAME_LIST);
-string_type!(Mpint, Mpint, MAX_PAYLOAD);
-
-layout! { pub struct Byte { value: u8, } }
-// SSH booleans accept every nonzero byte as true. Retaining the byte also
-// allows a packet view to show its original representation.
-layout! { pub struct Boolean { value: u8, } }
-layout! { pub struct Uint32 { value: u32 be, } }
-layout! { pub struct Uint64 { value: u64 be, } }
+string_type!(
+    "Length-prefixed binary string.",
+    Octets,
+    Binary,
+    MAX_PAYLOAD
+);
+string_type!("Length-prefixed UTF-8 string.", Utf8, Utf8, MAX_TEXT);
+string_type!(
+    "Length-prefixed protocol name.",
+    ServiceName,
+    Name,
+    MAX_NAME
+);
+string_type!(
+    "Length-prefixed list of comma-separated protocol names.",
+    NameList,
+    Names,
+    MAX_NAME_LIST
+);
+string_type!(
+    "Length-prefixed language tag.",
+    Language,
+    Language,
+    MAX_NAME_LIST
+);
+string_type!(
+    "Length-prefixed list of comma-separated language tags.",
+    Languages,
+    Languages,
+    MAX_NAME_LIST
+);
+string_type!(
+    "Length-prefixed signed multiple-precision integer.",
+    Mpint,
+    Mpint,
+    MAX_PAYLOAD
+);
 
 layout! {
+    /// One SSH byte.
+    pub struct Byte {
+        /// Unsigned octet.
+        value: u8,
+    }
+}
+// SSH booleans accept every nonzero byte as true. Retaining the byte also
+// allows a packet view to show its original representation.
+layout! {
+    /// Wire boolean retaining its original byte.
+    pub struct Boolean {
+        /// Zero is false and any nonzero value is true.
+        value: u8,
+    }
+}
+layout! {
+    /// Four-byte unsigned SSH integer.
+    pub struct Uint32 {
+        /// Decoded integer value.
+        value: u32 be,
+    }
+}
+layout! {
+    /// Eight-byte unsigned SSH integer.
+    pub struct Uint64 {
+        /// Decoded integer value.
+        value: u64 be,
+    }
+}
+
+layout! {
+    /// Reason code carried by a disconnect message.
     pub enum DisconnectReason: u32 be {
+        /// The remote host is denied access.
         HostNotAllowedToConnect([u8; 0]) = 1,
+        /// The peer violated the protocol.
         ProtocolError([u8; 0]) = 2,
+        /// Key exchange failed.
         KeyExchangeFailed([u8; 0]) = 3,
+        /// Message authentication failed.
         MacError([u8; 0]) = 5,
+        /// Decompression failed.
         CompressionError([u8; 0]) = 6,
+        /// The requested service is unavailable.
         ServiceNotAvailable([u8; 0]) = 7,
+        /// The protocol version is unsupported.
         ProtocolVersionNotSupported([u8; 0]) = 8,
+        /// The server host key could not be verified.
         HostKeyNotVerifiable([u8; 0]) = 9,
+        /// The connection was lost.
         ConnectionLost([u8; 0]) = 10,
+        /// The application closed the connection.
         ByApplication([u8; 0]) = 11,
+        /// The server cannot accept another connection.
         TooManyConnections([u8; 0]) = 12,
+        /// The user canceled authentication.
         AuthCancelledByUser([u8; 0]) = 13,
+        /// No authentication method remains available.
         NoMoreAuthMethodsAvailable([u8; 0]) = 14,
+        /// The server rejects the supplied user name.
         IllegalUserName([u8; 0]) = 15,
         _ => Other([u8; 0]),
     }
 }
 
 layout! {
+    /// Opaque body of an unrecognized message.
     pub struct Unknown else Error {
+        /// Remaining bytes after the message tag.
         data: bytes where { data.len() < MAX_PAYLOAD, else Error::Length },
     }
 }
 layout! {
+    /// Ends the connection with a reason and diagnostic text.
     pub struct Disconnect else Error {
+        /// Protocol disconnect reason code.
         reason: DisconnectReason,
+        /// Human-readable diagnostic text.
         description: Utf8,
+        /// Language tag for the description.
         language: Language where {
             DISCONNECT_FIXED.saturating_add(description.len()).saturating_add(language.len()) <= MAX_PAYLOAD,
             else Error::Length
@@ -413,37 +524,75 @@ layout! {
     }
 }
 layout! {
+    /// Message carrying bytes that the receiver discards.
     pub struct Ignore else Error {
+        /// Opaque bytes to ignore.
         data: Octets where { data.len() <= MAX_DATA, else Error::Length },
     }
 }
-layout! { pub struct Unimplemented { sequence: u32 be, } }
 layout! {
+    /// Response to an unrecognized SSH message.
+    pub struct Unimplemented {
+        /// Sequence number of the unrecognized packet.
+        sequence: u32 be,
+    }
+}
+layout! {
+    /// Diagnostic message from the peer.
     pub struct Debug else Error {
+        /// Whether the recipient should display the message.
         always_display: Boolean,
+        /// Diagnostic text.
         message: Utf8,
+        /// Language tag for the message.
         language: Language where {
             DEBUG_FIXED.saturating_add(message.len()).saturating_add(language.len()) <= MAX_PAYLOAD,
             else Error::Length
         },
     }
 }
-layout! { pub struct ServiceRequest else Error { name: ServiceName, } }
-layout! { pub struct ServiceAccept else Error { name: ServiceName, } }
 layout! {
+    /// Requests that the peer start a named service.
+    pub struct ServiceRequest else Error {
+        /// SSH service to start.
+        name: ServiceName,
+    }
+}
+layout! {
+    /// Confirms that the requested service can start.
+    pub struct ServiceAccept else Error {
+        /// Name of the accepted service.
+        name: ServiceName,
+    }
+}
+layout! {
+    /// Preferences used to negotiate algorithms for a key exchange.
     pub struct KexInit else Error {
+        /// Random cookie.
         cookie: [u8; 16],
+        /// Key exchange algorithms in preference order.
         kex_algorithms: NameList where { !kex_algorithms.is_empty(), else Error::Name },
+        /// Server host-key algorithms in preference order.
         server_host_key_algorithms: NameList where { !server_host_key_algorithms.is_empty(), else Error::Name },
+        /// Client-to-server ciphers.
         encryption_client_to_server: NameList where { !encryption_client_to_server.is_empty(), else Error::Name },
+        /// Server-to-client ciphers.
         encryption_server_to_client: NameList where { !encryption_server_to_client.is_empty(), else Error::Name },
+        /// Client-to-server MAC algorithms.
         mac_client_to_server: NameList where { !mac_client_to_server.is_empty(), else Error::Name },
+        /// Server-to-client MAC algorithms.
         mac_server_to_client: NameList where { !mac_server_to_client.is_empty(), else Error::Name },
+        /// Client-to-server compression algorithms.
         compression_client_to_server: NameList where { !compression_client_to_server.is_empty(), else Error::Name },
+        /// Server-to-client compression algorithms.
         compression_server_to_client: NameList where { !compression_server_to_client.is_empty(), else Error::Name },
+        /// Client-to-server language preferences.
         languages_client_to_server: Languages,
+        /// Server-to-client language preferences.
         languages_server_to_client: Languages,
+        /// Whether the sender followed with a guessed first key exchange packet.
         first_kex_packet_follows: Boolean,
+        /// Zero-valued reserved field.
         reserved: u32 be where (0, else Error::Reserved) where {
             KEXINIT_FIXED
                 .saturating_add(kex_algorithms.len())
@@ -461,29 +610,45 @@ layout! {
     }
 }
 layout! {
+    /// Transport messages identified by their first octet.
     pub enum Message: u8 else Error {
+        /// Ends the connection with a reason.
         Disconnect(Disconnect) = 1,
+        /// Carries opaque bytes for the receiver to ignore.
         Ignore(Ignore) = 2,
+        /// Indicates that the receiver did not implement a message.
         Unimplemented(Unimplemented) = 3,
+        /// Carries diagnostic text.
         Debug(Debug) = 4,
+        /// Requests a named service.
         ServiceRequest(ServiceRequest) = 5,
+        /// Accepts a named service.
         ServiceAccept(ServiceAccept) = 6,
+        /// Starts algorithm negotiation.
         KexInit(KexInit) = 20,
+        /// Signals the switch to the negotiated keys.
         NewKeys([u8; 0]) = 21,
         _ => Other(Unknown),
     }
 }
 
+/// The spans making up the identification line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Identification {
+    /// Version of the SSH protocol.
     pub protocol: Span,
+    /// The peer's software version string.
     pub software: Span,
+    /// Optional trailing text, excluding its leading space.
     pub comments: Option<Span>,
 }
 
+/// One line preceding the SSH binary packet stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Line {
+    /// Server banner bytes excluding the line terminator.
     Banner(Span),
+    /// Protocol identification with its field spans.
     Version(Identification),
 }
 
@@ -530,6 +695,8 @@ impl Default for Lines {
 }
 
 impl Lines {
+    /// Starts an incremental reader for one line.
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             used: 0,
@@ -544,6 +711,12 @@ impl Lines {
         }
     }
 
+    /// Creates an emitter for a banner or identification line.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a span falls outside `input`, a field is invalid,
+    /// or the line exceeds its length limit.
     pub fn emitter<'a>(value: &Line, input: &'a [u8]) -> Result<PutLine<'a>, Error> {
         let (protocol, software, comments, prefix_len, separator_len, space_len, skip) = match value
         {
@@ -599,14 +772,14 @@ impl Lines {
 }
 
 impl Lines {
-    fn comment_span(comments: Option<Span>) -> (Span, usize) {
+    const fn comment_span(comments: Option<Span>) -> (Span, usize) {
         match comments {
             Some(span) => (span, 1usize),
             None => (Span::EMPTY, 0usize),
         }
     }
 
-    fn check_length(&self, at: usize) -> Result<(), Error> {
+    const fn check_length(&self, at: usize) -> Result<(), Error> {
         if self.used > MAX_BANNER_LINE
             || (at >= 4 && self.identification && self.used > MAX_VERSION_LINE)
         {
@@ -615,41 +788,45 @@ impl Lines {
         Ok(())
     }
 
+    fn finish_line(&mut self, at: usize) -> Result<(), Error> {
+        let end = at
+            .checked_sub(usize::from(self.carriage))
+            .ok_or(Error::Line)?;
+        let value = if self.identification && at >= 4 {
+            if self.protocol.is_empty() || self.software.start >= end {
+                return Err(Error::Version);
+            }
+            let software_end = self
+                .comments
+                .map_or(end, |span| span.start.saturating_sub(1));
+            if software_end <= self.software.start {
+                return Err(Error::Version);
+            }
+            Line::Version(Identification {
+                protocol: self.protocol,
+                software: Span {
+                    start: self.software.start,
+                    end: software_end,
+                },
+                comments: self.comments.map(|span| Span {
+                    start: span.start,
+                    end,
+                }),
+            })
+        } else {
+            Line::Banner(Span { start: 0, end })
+        };
+        self.done = true;
+        self.out = Some(Ok(Fed::Last(value)));
+        Ok(())
+    }
+
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         let at = self.used;
         self.used = self.used.checked_add(1).ok_or(Error::Length)?;
         self.check_length(at)?;
         if byte == b'\n' {
-            let end = at
-                .checked_sub(usize::from(self.carriage))
-                .ok_or(Error::Line)?;
-            let value = if self.identification && at >= 4 {
-                if self.protocol.is_empty() || self.software.start >= end {
-                    return Err(Error::Version);
-                }
-                let software_end = self
-                    .comments
-                    .map_or(end, |span| span.start.saturating_sub(1));
-                if software_end <= self.software.start {
-                    return Err(Error::Version);
-                }
-                Line::Version(Identification {
-                    protocol: self.protocol,
-                    software: Span {
-                        start: self.software.start,
-                        end: software_end,
-                    },
-                    comments: self.comments.map(|span| Span {
-                        start: span.start,
-                        end,
-                    }),
-                })
-            } else {
-                Line::Banner(Span { start: 0, end })
-            };
-            self.done = true;
-            self.out = Some(Ok(Fed::Last(value)));
-            return Ok(());
+            return self.finish_line(at);
         }
         if self.carriage || byte == 0 {
             return Err(Error::Line);
@@ -692,7 +869,7 @@ impl Lines {
                         start: self.used,
                         end: self.used,
                     });
-                } else if byte < 0x21 || byte > 0x7e || byte == b'-' {
+                } else if !crate::ident::version_character(byte) {
                     return Err(Error::Version);
                 }
             }
@@ -755,26 +932,23 @@ impl Parse for Lines {
                     place.at.start.saturating_add(id.software.start),
                     id.software.len(),
                 );
-                match id.comments {
-                    Some(span) => {
-                        let comments =
-                            span_at(place.at.start.saturating_add(span.start), span.len());
-                        view.field(Name::Is("protocol"), protocol, place.bytes(protocol));
-                        view.field(Name::Is("software"), software, place.bytes(software));
-                        view.field(Name::Is("comments"), comments, place.bytes(comments));
-                        view.close();
-                    }
-                    None => {
-                        view.field(Name::Is("protocol"), protocol, place.bytes(protocol));
-                        view.field(Name::Is("software"), software, place.bytes(software));
-                        view.close();
-                    }
-                }
+                view.field(Name::Is("protocol"), protocol, place.bytes(protocol));
+                view.field(Name::Is("software"), software, place.bytes(software));
+                show_line_comments(id.comments, place, view);
+                view.close();
             }
         }
     }
 }
 
+fn show_line_comments<V: View>(comments: Option<Span>, place: Place<'_>, view: &mut V) {
+    if let Some(span) = comments {
+        let at = span_at(place.at.start.saturating_add(span.start), span.len());
+        view.field(Name::Is("comments"), at, place.bytes(at));
+    }
+}
+
+/// Incremental emitter for a banner or identification line.
 pub struct PutLine<'a> {
     input: &'a [u8],
     protocol: Span,
@@ -855,34 +1029,37 @@ impl Emit for PutLine<'_> {
 }
 
 impl ContentState {
+    fn utf8_byte(&mut self, byte: u8) -> Result<(), Error> {
+        if self.continuation > 0 {
+            if !(self.low..=self.high).contains(&byte) {
+                return Err(Error::Utf8);
+            }
+            self.continuation = self.continuation.saturating_sub(1);
+            self.low = 0x80;
+            self.high = 0xbf;
+        } else {
+            let (left, low, high) = match byte {
+                0..=0x7f => (0, 0x80, 0xbf),
+                0xc2..=0xdf => (1, 0x80, 0xbf),
+                0xe0 => (2, 0xa0, 0xbf),
+                0xe1..=0xec | 0xee..=0xef => (2, 0x80, 0xbf),
+                0xed => (2, 0x80, 0x9f),
+                0xf0 => (3, 0x90, 0xbf),
+                0xf1..=0xf3 => (3, 0x80, 0xbf),
+                0xf4 => (3, 0x80, 0x8f),
+                _ => return Err(Error::Utf8),
+            };
+            self.continuation = left;
+            self.low = low;
+            self.high = high;
+        }
+        Ok(())
+    }
+
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.kind {
             Content::Binary => {}
-            Content::Utf8 => {
-                if self.continuation > 0 {
-                    if !(self.low..=self.high).contains(&byte) {
-                        return Err(Error::Utf8);
-                    }
-                    self.continuation = self.continuation.saturating_sub(1);
-                    self.low = 0x80;
-                    self.high = 0xbf;
-                } else {
-                    let (left, low, high) = match byte {
-                        0..=0x7f => (0, 0x80, 0xbf),
-                        0xc2..=0xdf => (1, 0x80, 0xbf),
-                        0xe0 => (2, 0xa0, 0xbf),
-                        0xe1..=0xec | 0xee..=0xef => (2, 0x80, 0xbf),
-                        0xed => (2, 0x80, 0x9f),
-                        0xf0 => (3, 0x90, 0xbf),
-                        0xf1..=0xf3 => (3, 0x80, 0xbf),
-                        0xf4 => (3, 0x80, 0x8f),
-                        _ => return Err(Error::Utf8),
-                    };
-                    self.continuation = left;
-                    self.low = low;
-                    self.high = high;
-                }
-            }
+            Content::Utf8 => self.utf8_byte(byte)?,
             Content::Name | Content::Names | Content::Language | Content::Languages => {
                 if byte == b',' && matches!(self.kind, Content::Names | Content::Languages) {
                     self.finish_name()?;
@@ -977,7 +1154,7 @@ pub(crate) mod tests {
                 let mut input = Cursor::new(&$wire);
                 let other = <$ty>::read_be(&mut input).map_err(|_| Flaw::Tag)?;
                 assert_eq!(
-                    input.position() as usize,
+                    usize::try_from(input.position()).expect("test offset fits usize"),
                     $wire.len(),
                     "independent decoding consumes the message"
                 );
@@ -1007,10 +1184,12 @@ pub(crate) mod tests {
         Ok(())
     }
 
-    pub(crate) use crate::drive::{property, read};
+    pub use crate::drive::{property, read};
 
-    pub(crate) fn string(bytes: &[u8]) -> Vec<u8> {
-        let mut wire = (bytes.len() as u32).to_be_bytes().to_vec();
+    pub fn string(bytes: &[u8]) -> Vec<u8> {
+        let mut wire = (u32::try_from(bytes.len()).expect("test string length fits u32"))
+            .to_be_bytes()
+            .to_vec();
         wire.extend_from_slice(bytes);
         wire
     }
@@ -1072,6 +1251,17 @@ pub(crate) mod tests {
             ));
             all.push((Message::ServiceAccept(ServiceAccept { name }), source));
         }
+        add_kex_messages(&mut all);
+        all.push((Message::NewKeys([]), Vec::new()));
+        for number in [0, 30, 255] {
+            let mut source = Vec::new();
+            let data = field(&mut source, 1, b"opaque");
+            all.push((Message::Other(number, Unknown { data }), source));
+        }
+        all
+    }
+
+    fn add_kex_messages(all: &mut Vec<(Message, Vec<u8>)>) {
         for (cookie, names, languages, follows) in [
             ([0; 16], "none", "", 0),
             ([0xa5; 16], "first,second@example.com", "en-US,fr", 1),
@@ -1107,13 +1297,6 @@ pub(crate) mod tests {
                 source,
             ));
         }
-        all.push((Message::NewKeys([]), Vec::new()));
-        for number in [0, 30, 255] {
-            let mut source = Vec::new();
-            let data = field(&mut source, 1, b"opaque");
-            all.push((Message::Other(number, Unknown { data }), source));
-        }
-        all
     }
 
     fn invalid_field<'wire, L: Layout<'wire, Error = Error>>(data: &[u8], error: Error)
@@ -1122,9 +1305,9 @@ pub(crate) mod tests {
     {
         let wire = string(data);
         for cut in 0..=wire.len() {
-            let (first, second) = wire.split_at(cut);
+            let chunks: [&[u8]; 2] = wire.split_at(cut).into();
             assert_eq!(
-                drive::run(L::parser(), &[first, second]).map_err(|error| Into::into(error)),
+                drive::run(L::parser(), &chunks).map_err(Into::into),
                 Err::<Vec<Fed<L::Value>>, Error>(error),
                 "invalid content is rejected however it is cut"
             );
@@ -1263,7 +1446,9 @@ pub(crate) mod tests {
             assert_eq!(Message::emitter(&value, &source).is_ok(), extra == 0);
             let mut wire = vec![msg::DEBUG, 0];
             wire.extend_from_slice(&string(&source));
-            wire.extend_from_slice(&(extra as u32).to_be_bytes());
+            wire.extend_from_slice(
+                &(u32::try_from(extra).expect("test case length fits u32")).to_be_bytes(),
+            );
             wire.extend(source.iter().take(extra));
             assert_eq!(read(Message::parser(), &wire).is_ok(), extra == 0);
         }
@@ -1280,7 +1465,7 @@ pub(crate) mod tests {
             b"SSH\n",
         ] {
             let whole = drive::same_however_cut(Lines::new, wire)?;
-            let value = whole.first().ok_or(Flaw::Cut)?.clone().found();
+            let value = (*whole.first().ok_or(Flaw::Cut)?).found();
             let emitted = drive::emit_in(Lines::emitter(&value, wire)?, 1);
             let round = read(Lines::new(), &emitted)?;
             match (value, round) {
@@ -1293,7 +1478,7 @@ pub(crate) mod tests {
                         b.comments.and_then(|span| span.of(&emitted))
                     );
                 }
-                _ => assert!(false, "emission preserves the line kind"),
+                _ => panic!("emission preserves the line kind"),
             }
             for cut in 0..wire.len() {
                 let (first, second) = wire.split_at(cut);

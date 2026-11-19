@@ -7,10 +7,7 @@ variable {c : Config}
 theorem PendingState.retireStream {state : Connection} (valid : PendingState state)
     (id : Nat) : PendingState (Http3Engine.retireStream state id) := by
   intro other row found
-  simp only [Http3Engine.retireStream] at found
-  split at found
-  · cases found
-  · exact valid other row found
+  exact valid other row (Admission.of_clearAt_eq_some found).2
 
 theorem PendingState.retirePush {state : Connection} (valid : PendingState state)
     (push : Nat) : PendingState (Http3Engine.retirePush state push) := valid

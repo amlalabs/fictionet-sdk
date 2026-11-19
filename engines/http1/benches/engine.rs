@@ -1,7 +1,6 @@
 //! What an exchange costs through a client engine, the memory pipe and a
-//! server engine: `engine <workload> <iterations>`. It prints wall time; the
-//! instruction count comes from running it under `perf stat` at two
-//! iteration counts and taking the difference, which leaves out start-up.
+//! server engine. One call is one exchange, or eight pipelined ones; the
+//! engines, the pipe and their buffers last across calls.
 //!
 //! The counts include this driver: the two applications (a request built
 //! per exchange, an answer per request, one allocated room per head) and
@@ -9,8 +8,9 @@
 
 use std::collections::VecDeque;
 use std::rc::Rc;
-use std::time::Instant;
 
+use divan::Bencher;
+use fictionet_bench_support::Bench;
 use fictionet_codec::parse::Span;
 use fictionet_core::byte_stream::pipe::Pipe;
 use fictionet_core::{Down, SM, Source, Time, Up};
@@ -267,85 +267,90 @@ impl World {
             self.round();
         }
     }
+
+    /// Neither engine overran and the pipe saw only valid commands.
+    fn check(&self) {
+        assert!(!self.client.overrun() & !self.server.overrun());
+        assert!(!self.pipe.invalid_input());
+    }
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let workload = args.get(1).map(String::as_str).unwrap_or("get");
-    let iterations: u64 = args.get(2).and_then(|n| n.parse().ok()).unwrap_or(1000);
-    let get = Shared::new(
+    fictionet_bench_support::main();
+}
+
+fn get() -> Shared {
+    Shared::new(
         &[b"GET", b"/index.html", b"http://example.test/index.html"],
         &[
             ("Host", "example.test"),
             ("User-Agent", "bench"),
             ("Accept", "*/*"),
         ],
+    )
+}
+
+/// One GET and its five-octet response at a time: with the pipe passing
+/// whole segments (`whole`), or one octet per segment (`octet`).
+#[divan::bench(args = ["whole", "octet"])]
+fn exchange(bencher: Bencher, segments: &str) {
+    let get = get();
+    let mut world = World::new(if segments == "octet" { 1 } else { usize::MAX });
+    let calls = Bench::new(bencher).case(segments).run(|| {
+        world.ask(&get, BodyKind::None);
+        world.until(world.done + 1);
+    });
+    assert_eq!(world.done, calls, "every request had its response");
+    assert_eq!(world.octets, 5 * calls, "every response carried its body");
+    world.check();
+}
+
+/// Eight GETs sent before the first response is read.
+#[divan::bench]
+fn pipeline(bencher: Bencher) {
+    let get = get();
+    let mut world = World::new(usize::MAX);
+    let calls = Bench::new(bencher).items(8).run(|| {
+        for _ in 0..8 {
+            world.ask(&get, BodyKind::None);
+        }
+        world.until(world.done + 8);
+    });
+    assert_eq!(world.done, 8 * calls, "every request had its response");
+    assert_eq!(world.octets, 5 * 8 * calls);
+    world.check();
+}
+
+/// A PUT whose body is `pieces` pieces of 16 KiB: 64 is 1 MiB, 640 is
+/// 10 MiB. The cost per piece should be the same.
+#[divan::bench(args = [64, 640])]
+fn body(bencher: Bencher, pieces: u64) {
+    let length = pieces * PIECE as u64;
+    let text = length.to_string();
+    let put = Shared::new(
+        &[b"PUT", b"/upload", b"http://example.test/upload"],
+        &[("Host", "example.test"), ("Content-Length", &text)],
     );
-    let start = Instant::now();
-    let world = match workload {
-        // One GET and its small response at a time.
-        "get" => {
-            let mut world = World::new(usize::MAX);
-            for i in 0..iterations {
-                world.ask(&get, BodyKind::None);
-                world.until(i + 1);
+    let piece = Buf(Rc::from(vec![b'x'; PIECE]));
+    let mut world = World::new(usize::MAX);
+    let calls = Bench::new(bencher)
+        .case(pieces)
+        .bytes(length as usize)
+        .run(|| {
+            world.ask(&put, BodyKind::Length(length));
+            for _ in 0..pieces {
+                world
+                    .to_client
+                    .0
+                    .push_back(Command::Content(Octets::new(piece.clone())));
             }
-            world
-        }
-        // The same, with the pipe delivering one octet per segment.
-        "octet" => {
-            let mut world = World::new(1);
-            for i in 0..iterations {
-                world.ask(&get, BodyKind::None);
-                world.until(i + 1);
-            }
-            world
-        }
-        // Eight GETs sent before the first response is read.
-        "pipeline" => {
-            let mut world = World::new(usize::MAX);
-            for i in 0..iterations {
-                for _ in 0..8 {
-                    world.ask(&get, BodyKind::None);
-                }
-                world.until((i + 1) * 8);
-            }
-            world
-        }
-        // A PUT whose body is `pieces` pieces of 16 KiB: "body64" is 1 MiB,
-        // "body640" 10 MiB. The cost per piece should be the same.
-        "body64" | "body640" => {
-            let pieces: u64 = if workload == "body64" { 64 } else { 640 };
-            let length = pieces * PIECE as u64;
-            let text = length.to_string();
-            let put = Shared::new(
-                &[b"PUT", b"/upload", b"http://example.test/upload"],
-                &[("Host", "example.test"), ("Content-Length", &text)],
-            );
-            let piece = Buf(Rc::from(vec![b'x'; PIECE]));
-            let mut world = World::new(usize::MAX);
-            for i in 0..iterations {
-                world.ask(&put, BodyKind::Length(length));
-                for _ in 0..pieces {
-                    world
-                        .to_client
-                        .0
-                        .push_back(Command::Content(Octets::new(piece.clone())));
-                }
-                world.until(i + 1);
-            }
-            world
-        }
-        other => panic!("no workload {other}"),
-    };
-    let elapsed = start.elapsed();
-    assert!(!world.client.overrun() & !world.server.overrun());
-    assert!(!world.pipe.invalid_input());
-    println!(
-        "{workload}: {iterations} iterations, {} responses, {} content octets, {:?} wall, {:.0} ns per iteration",
-        world.done,
+            world.until(world.done + 1);
+        });
+    assert_eq!(world.done, calls, "every upload had its response");
+    assert_eq!(
         world.octets,
-        elapsed,
-        elapsed.as_nanos() as f64 / iterations as f64
+        (length + 5) * calls,
+        "the server read every body octet"
     );
+    world.check();
 }

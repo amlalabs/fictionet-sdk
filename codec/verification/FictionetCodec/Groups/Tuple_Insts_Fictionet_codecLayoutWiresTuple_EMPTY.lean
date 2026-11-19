@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.layout_Wires
-public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_show
+public import FictionetCodec.Groups.layout_FieldPlace
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_shifted
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_length
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_covered

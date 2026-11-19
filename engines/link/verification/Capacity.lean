@@ -58,10 +58,8 @@ theorem requests_shape (n : Nat) :
 
 theorem run_append {s t u : State} {xs ys : List Action} {os ps : List (Option Output)}
     (first : Run s xs os t) (second : Run t ys ps u) :
-    Run s (xs ++ ys) (os ++ ps) u := by
-  induction first with
-  | nil => exact second
-  | cons head tail ih => exact .cons head (ih second)
+    Run s (xs ++ ys) (os ++ ps) u :=
+  Admission.Run.append first second
 
 /-- Pending output stays within the configured bound on every attempt;
 busy and backpressure do not enqueue their own indications. -/
@@ -78,15 +76,12 @@ theorem step_output_bound (s : State) (a : Action) (c : Choices)
 
 theorem run_output_bound {s t : State} {actions : List Action} {observations : List (Option Output)}
     (run : Run s actions observations t) (before : s.out.length ≤ s.config.outputCapacity) :
-    t.out.length ≤ t.config.outputCapacity := by
-  induction run with
-  | nil => exact before
-  | @cons s0 s1 s2 a acts o outs head tail ih =>
-    obtain ⟨c, h⟩ := head
-    apply ih
-    have bounded := step_output_bound s0 a c before
-    rw [h] at bounded
-    exact bounded
+    t.out.length ≤ t.config.outputCapacity :=
+  Admission.Run.invariant (fun s : State => s.out.length ≤ s.config.outputCapacity)
+    (fun s a _ _ bounded ⟨c, h⟩ => by
+      have next := step_output_bound s a c bounded
+      rw [h] at next
+      exact next) run before
 
 theorem step_work_bound (s : State) (a : Action) (c : Choices)
     (before : workReserve s ≤ s.config.workCapacity) :
@@ -101,15 +96,12 @@ theorem step_work_bound (s : State) (a : Action) (c : Choices)
 
 theorem run_work_bound {s t : State} {actions : List Action} {observations : List (Option Output)}
     (run : Run s actions observations t) (before : workReserve s ≤ s.config.workCapacity) :
-    workReserve t ≤ t.config.workCapacity := by
-  induction run with
-  | nil => exact before
-  | @cons s0 s1 s2 a acts o outs head tail ih =>
-    obtain ⟨c, h⟩ := head
-    apply ih
-    have bounded := step_work_bound s0 a c before
-    rw [h] at bounded
-    exact bounded
+    workReserve t ≤ t.config.workCapacity :=
+  Admission.Run.invariant (fun s : State => workReserve s ≤ s.config.workCapacity)
+    (fun s a _ _ bounded ⟨c, h⟩ => by
+      have next := step_work_bound s a c bounded
+      rw [h] at next
+      exact next) run before
 
 /-- The arbitrary trusted configuration does not consume runtime work;
 initialization reserves only its single link-local address and cooldown keys. -/
@@ -151,11 +143,9 @@ theorem initial_bounds (config : Config) (c : Choices) (valid : config.Valid) :
 finishes. The busy and blocked admission results never consume queue space. -/
 theorem drain_all (s : State) (outputs : List Output) (c : Choices) :
     Run { s with out := outputs } (List.replicate outputs.length .drain)
-      (outputs.map some) { s with out := [] } := by
-  induction outputs with
-  | nil => exact .nil _
-  | cons output rest ih =>
-    exact .cons ⟨c, rfl⟩ ih
+      (outputs.map some) { s with out := [] } :=
+  Admission.Run.drain (step := Transition) (fun out => { s with out }) Action.drain some
+    (fun _ _ => ⟨c, rfl⟩) outputs
 
 /-- A drained admitted state can run every due timer completely. The
 premises describe current storage and queues, not the tick's future result. -/
@@ -391,13 +381,13 @@ example : Run Examples.start
     [some (.listen Link.Nd.allNodes), some (.join Link.Nd.allNodes),
      some (.listen (Link.Nd.solicitedNode Examples.localAddress)), none, some response]
     (queueState 0) := by
-  apply Run.cons (s' := { Examples.start with out := Examples.start.out.drop 1 })
+  apply Admission.Run.cons (s' := { Examples.start with out := Examples.start.out.drop 1 })
   · exact ⟨Examples.choices, by decide⟩
-  apply Run.cons (s' := { Examples.start with out := Examples.start.out.drop 2 })
+  apply Admission.Run.cons (s' := { Examples.start with out := Examples.start.out.drop 2 })
   · exact ⟨Examples.choices, by decide⟩
-  apply Run.cons (s' := drainedStart)
+  apply Admission.Run.cons (s' := drainedStart)
   · exact ⟨Examples.choices, by decide⟩
-  apply Run.cons (s' := queueState 1)
+  apply Admission.Run.cons (s' := queueState 1)
   · exact ⟨Examples.choices, by decide⟩
   exact .cons ⟨Examples.choices, by decide⟩ (.nil _)
 
@@ -414,9 +404,9 @@ theorem queue_prefix (n : Nat) (room : n ≤ Examples.config.outputCapacity) :
 the retained request's complete mandatory reply. -/
 example : Run (queueState Examples.config.outputCapacity) [.arp incoming, .drain, .arp incoming]
     [some .blocked, some response, none] (queueState Examples.config.outputCapacity) := by
-  apply Run.cons (s' := queueState Examples.config.outputCapacity)
+  apply Admission.Run.cons (s' := queueState Examples.config.outputCapacity)
   · exact ⟨Examples.choices, queue_blocked _⟩
-  apply Run.cons (s' := queueState (Examples.config.outputCapacity - 1))
+  apply Admission.Run.cons (s' := queueState (Examples.config.outputCapacity - 1))
   · exact ⟨Examples.choices, queue_drain (Examples.config.outputCapacity - 1) _⟩
   exact .cons ⟨Examples.choices, queue_admitted (Examples.config.outputCapacity - 1) (by decide) _⟩ (.nil _)
 
@@ -549,40 +539,18 @@ example : (expireHistory { Examples.start with
 
 theorem find_filter_kept {α : Type} (xs : List α) (select keep : α → Bool) (entry : α)
     (found : xs.find? select = some entry) (retained : keep entry = true) :
-    (xs.filter keep).find? select = some entry := by
-  induction xs with
-  | nil => cases found
-  | cons head tail ih =>
-    by_cases selected : select head = true
-    · have same : head = entry := by simpa [selected] using found
-      subst head
-      simp [retained, selected]
-    · have rest : tail.find? select = some entry := by simpa [selected] using found
-      have after := ih rest
-      cases kept : keep head <;> simp [kept, selected, after]
+    (xs.filter keep).find? select = some entry :=
+  Admission.find?_filter_of_find? found retained
 
 /-- RFC 4861 sections 4.2 and 7.3.3: pruning history cannot permit an NS
-which a future wire-valid RetransTimer still forbids. -/
+which a future wire-valid RetransTimer still forbids. The shared
+`Admission.Cooldown.allowed_expire_of_blocked`: the horizon is at least
+every wire-valid timer. -/
 theorem ns_cooldown_preserved (s : State) (address : Ip6) (timer : Nat)
     (wire : timer ≤ 4294967295)
     (blocked : nsAllowed { s with retransTimer := timer } address = false) :
-    nsAllowed { expireHistory s with retransTimer := timer } address = false := by
-  cases found : s.lastNs.find? (fun old => old.1 == address) with
-  | none => simp [nsAllowed, found] at blocked
-  | some entry =>
-    obtain ⟨key, time⟩ := entry
-    have waiting : s.now < time + timer := by
-      have notReady : ¬ time + timer ≤ s.now := by simpa [nsAllowed, found] using blocked
-      omega
-    have horizon : timer ≤ max 4294967295 s.retransTimer :=
-      wire.trans (Nat.le_max_left _ _)
-    have kept : (expireHistory s).lastNs.find? (fun old => old.1 == address) = some (key, time) := by
-      apply find_filter_kept _ _ _ _ found
-      change decide (s.now < time + max 4294967295 s.retransTimer) = true
-      simp only [decide_eq_true_eq]
-      omega
-    have sameNow : (expireHistory s).now = s.now := rfl
-    simpa only [nsAllowed, kept, found, sameNow] using blocked
+    nsAllowed { expireHistory s with retransTimer := timer } address = false :=
+  Admission.Cooldown.allowed_expire_of_blocked (wire.trans (Nat.le_max_left _ _)) blocked
 
 /-- RFC 4861 section 7.2.6: a still-live unsolicited-NA cooldown keeps
 the same first matching timestamp after history collection. -/
@@ -591,29 +559,16 @@ theorem na_cooldown_preserved (s : State) (address key : Ip6) (time timer : Nat)
     (found : s.lastNa.find? (fun old => old.1 == address) = some (key, time))
     (waiting : s.now < time + 1000 * timer) :
     (expireHistory s).lastNa.find? (fun old => old.1 == address) = some (key, time) := by
-  apply find_filter_kept _ _ _ _ found
-  change decide (s.now < time + 1000 * max 4294967295 s.retransTimer) = true
-  simp only [decide_eq_true_eq]
+  apply Admission.Cooldown.find?_expire_of_live found
   have horizon := wire.trans (Nat.le_max_left 4294967295 s.retransTimer)
+  show s.now < time + 1000 * max 4294967295 s.retransTimer
   omega
 
 /-- RFC 1122 section 2.3.2.1: expiration preserves the one-second ARP
 flood limit independently of cache deletion. -/
 theorem arp_cooldown_preserved (s : State) (address : Bytes)
-    (blocked : arpAllowed s address = false) : arpAllowed (expireHistory s) address = false := by
-  cases found : s.lastArp.find? (fun old => old.1 == address) with
-  | none => simp [arpAllowed, found] at blocked
-  | some entry =>
-    obtain ⟨key, time⟩ := entry
-    have waiting : s.now < time + s.config.arpRequestInterval := by
-      have notReady : ¬ time + s.config.arpRequestInterval ≤ s.now := by simpa [arpAllowed, found] using blocked
-      omega
-    have kept : (expireHistory s).lastArp.find? (fun old => old.1 == address) = some (key, time) := by
-      apply find_filter_kept _ _ _ _ found
-      simpa only [decide_eq_true_eq] using waiting
-    have sameNow : (expireHistory s).now = s.now := rfl
-    have sameConfig : (expireHistory s).config = s.config := rfl
-    simpa only [arpAllowed, kept, found, sameNow, sameConfig] using blocked
+    (blocked : arpAllowed s address = false) : arpAllowed (expireHistory s) address = false :=
+  Admission.Cooldown.allowed_expire_of_blocked (Nat.le_refl _) blocked
 
 #print axioms ns_cooldown_preserved
 #print axioms na_cooldown_preserved
@@ -768,9 +723,9 @@ example : Run start
     [.nd (routerIp Examples.peer) firstRa false, .nd (routerIp routerTwo) secondRa false,
      .nd (routerIp routerThree) advertisement false]
     [none, none, none] afterThird := by
-  apply Run.cons (s' := afterFirst)
+  apply Admission.Run.cons (s' := afterFirst)
   · exact ⟨Examples.choices, by decide⟩
-  apply Run.cons (s' := afterSecond)
+  apply Admission.Run.cons (s' := afterSecond)
   · exact ⟨Examples.choices, by decide⟩
   exact .cons ⟨Examples.choices, by decide⟩ (.nil _)
 
@@ -894,7 +849,7 @@ theorem learn_adds (s : State) (address : Ip6) (mac : Mac) (router : Option Bool
   unfold learn at member
   dsimp only at member
   rw [(released_kept _ _ _).1] at member
-  simp only [putNeighbor, List.mem_append, List.mem_filter, List.mem_singleton] at member
+  simp only [putNeighbor_eq, List.mem_append, List.mem_filter, List.mem_singleton] at member
   rcases member with ⟨old, _⟩ | rfl
   · exact Or.inl ⟨n, old, rfl⟩
   · cases found : neighbor s address with
@@ -912,7 +867,7 @@ theorem learn_unused (s : State) (address : Ip6) (mac : Mac) (router : Option Bo
   unfold learn at member
   dsimp only at member
   rw [(released_kept _ _ _).1] at member
-  simp only [putNeighbor, List.mem_append, List.mem_filter, List.mem_singleton] at member
+  simp only [putNeighbor_eq, List.mem_append, List.mem_filter, List.mem_singleton] at member
   rcases member with ⟨_, other⟩ | rfl
   · simp [absent, same] at other
   · simp [absent]
@@ -1032,7 +987,7 @@ theorem receiveRa_creates (s : State) (ip : IpFields) (m : NdMessage) (hop : Opt
       intro n member
       have priorMember : prior ∈ t.neighbors := List.mem_of_find?_eq_some found
       rw [same] at priorMember
-      simp only [putNeighbor, List.mem_append, List.mem_filter, List.mem_singleton] at member
+      simp only [putNeighbor_eq, List.mem_append, List.mem_filter, List.mem_singleton] at member
       rcases member with ⟨old, _⟩ | rfl
       · rw [same] at old
         exact Or.inl ⟨n, old, rfl⟩

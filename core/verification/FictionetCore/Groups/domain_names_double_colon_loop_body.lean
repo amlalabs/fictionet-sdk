@@ -78,7 +78,7 @@ def domain_names.ipv6 (bytes : Slice Std.U8) : Result Bool := do
     let o ← domain_names.ipv6_pieces s false
     match o with
     | none => ok false
-    | some pieces =>
+    | some left =>
       let i1 ← split + 2#usize
       let s1 ←
         core.slice.index.Slice.index
@@ -87,10 +87,10 @@ def domain_names.ipv6 (bytes : Slice Std.U8) : Result Bool := do
       let o1 ← domain_names.ipv6_pieces s1 true
       match o1 with
       | none => ok false
-      | some pieces1 =>
-        if pieces > 7#usize
+      | some right =>
+        if left > 7#usize
         then ok false
-        else let i2 ← 7#usize - pieces
-             ok (pieces1 <= i2)
+        else let i2 ← 7#usize - left
+             ok (right <= i2)
 
 end fictionet_core

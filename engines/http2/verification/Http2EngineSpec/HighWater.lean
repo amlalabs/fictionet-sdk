@@ -28,6 +28,22 @@ theorem Mono.establish {a b : Connection} (mono : Mono a b) (id : Nat) (stream :
   split <;> exact ⟨by have := mono.1; simp only [Put]; omega,
     by have := mono.2; simp only [Put]; omega⟩
 
+/-- RFC 9113 section 5.1.1: an identifier at or below an initiator's mark is never
+fresh again, since the marks only rise (core's `Admission.not_unused_of_le`). A
+stream record erased at retirement therefore cannot be reopened. -/
+theorem Mono.not_fresh {before after : Connection} (mono : Mono before after) (d : Direction)
+    {id : Nat} (used : id ≤ (if d = .send then before.localHigh else before.remoteHigh)) :
+    Fresh after d id = false := by
+  cases d
+  · have stale : ¬ Admission.Unused (after.localHigh + 1) id :=
+      Admission.not_unused_of_le (Nat.succ_le_succ mono.1)
+        (by simp only [Admission.unused_iff, ↓reduceIte] at used ⊢; omega)
+    simp [Fresh, stale]
+  · have stale : ¬ Admission.Unused (after.remoteHigh + 1) id :=
+      Admission.not_unused_of_le (Nat.succ_le_succ mono.2)
+        (by simp only [Admission.unused_iff, reduceCtorEq, ↓reduceIte] at used ⊢; omega)
+    simp [Fresh, stale]
+
 theorem Mono.fail {a b : Connection} (mono : Mono a b) (code : ErrorCode) :
     Mono a (Fail b code).2 := mono.same rfl rfl
 

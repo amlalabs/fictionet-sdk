@@ -10,10 +10,11 @@ open Interface
 /-- The corrected contract rejects the old zero-storage, never-starting
 counterexample for every engine, independently of its transition choices. -/
 theorem zero_capacity_rejected {σ : Type} (impl : Engine σ) (trust : SetupTrust)
+    (sup : impl.supports config)
     (zero : (impl.capacity (impl.start config negotiated)).mandatory = 0) :
     ¬ Obligations trust impl := by
   intro meets
-  have floor := meets.startFloor config negotiated config_valid
+  have floor := meets.startFloor config negotiated config_valid sup
   unfold Output.Floor Output.startupCharge at floor
   rw [zero] at floor
   omega
@@ -385,7 +386,7 @@ theorem sendPromise_promised :
 
 theorem promise_peer_open : peerOpen serverConfig promiseDrained 2 = promisePeer := by
   have unused : promiseDrained.streams 2 = none := by decide +kernel
-  simp [peerOpen, unused, serverConfig, VarInt, Http3Spec.varintMax, promisePeer, encoderPrefix]
+  simp [peerOpen, unused, serverConfig, VarInt, Http3Spec.varintMax, Wire.Varint.max, promisePeer, encoderPrefix]
 
 theorem promise_peer_prefix : peerPrefix serverConfig promisePeer 2 0 false = promisePeerControl := by
   have found : promisePeer.streams 2 = some encoderPrefix := by decide +kernel

@@ -13,48 +13,25 @@ theorem eviction_work (limit : Nat) (table : List Field) :
     simp only [evictPrefix]
     split
     · have bound := ih (limit - entrySize field)
-      simp only [tableSize, List.map_cons, List.sum_cons] at bound ⊢
+      simp only [tableSize, Admission.charge_cons] at bound ⊢
       omega
-    · simp only [tableSize, List.map_cons, List.sum_cons]
+    · simp only [tableSize, Admission.charge_cons]
       omega
 
 /-- Eviction preserves field order and removes an oldest suffix. -/
 theorem eviction_prefix (limit : Nat) (table : List Field) :
     ∃ removed, table = evictTo limit table ++ removed := by
-  induction table generalizing limit with
-  | nil => exact ⟨[], rfl⟩
-  | cons field rest ih =>
-    simp only [evictTo, evictPrefix]
-    split
-    · obtain ⟨removed, same⟩ := ih (limit - entrySize field)
-      exact ⟨removed, congrArg (List.cons field) same⟩
-    · exact ⟨field :: rest, rfl⟩
+  obtain ⟨removed, same⟩ := Admission.keepNewest_prefix entrySize limit table
+  exact ⟨removed, by rw [evictTo_eq_keepNewest]; exact same.symm⟩
 
 /-- If any field is removed, the next oldest candidate would exceed the
     capacity. This and `eviction_prefix` characterize RFC 7541 eviction. -/
 theorem eviction_maximal (limit : Nat) (table : List Field) :
     ∀ field rest, table = evictTo limit table ++ field :: rest →
       limit < tableSize (evictTo limit table) + entrySize field := by
-  induction table generalizing limit with
-  | nil => simp [evictTo, evictPrefix]
-  | cons head tail ih =>
-    unfold evictTo
-    simp only [evictPrefix]
-    split
-    · rename_i fits
-      intro field rest same
-      have eq : tail = evictTo (limit - entrySize head) tail ++ field :: rest :=
-        List.cons.inj same |>.2
-      have bound := ih (limit - entrySize head) field rest eq
-      simp only [tableSize, List.map_cons, List.sum_cons]
-      change limit < entrySize head + tableSize (evictTo (limit - entrySize head) tail) +
-        entrySize field
-      omega
-    · intro field rest same
-      have eq : head = field := List.cons.inj same |>.1
-      subst field
-      simp only [tableSize, List.map_nil, List.sum_nil, Nat.zero_add]
-      omega
+  intro field rest same
+  rw [evictTo_eq_keepNewest] at same ⊢
+  exact Admission.keepNewest_maximal entrySize same
 
 /-- Octets provided directly by an instruction, before table references are
     resolved. Indexed expansion is charged separately against the table. -/
@@ -117,26 +94,12 @@ theorem runWork_result (ctx : Ctx) (reps : List Rep) :
       cases runWork next reps with
       | mk result work => cases result <;> rfl
 
-theorem table_length (table : List Field) : table.length ≤ tableSize table := by
-  induction table with
-  | nil => exact Nat.le_refl 0
-  | cons field rest ih =>
-    simp only [tableSize, List.map_cons, List.sum_cons, List.length_cons] at ih ⊢
-    unfold entrySize at *
-    omega
+theorem table_length (table : List Field) : table.length ≤ tableSize table :=
+  Admission.length_le_charge entrySize fun field _ => by unfold entrySize; omega
 
 theorem member_size (table : List Field) (field : Field) (member : field ∈ table) :
-    entrySize field ≤ tableSize table := by
-  induction table with
-  | nil => cases member
-  | cons head tail ih =>
-    simp only [List.mem_cons] at member
-    simp only [tableSize, List.map_cons, List.sum_cons]
-    rcases member with rfl | member
-    · omega
-    · have := ih member
-      change entrySize field ≤ entrySize head + tableSize tail
-      omega
+    entrySize field ≤ tableSize table :=
+  Admission.le_charge_of_mem entrySize member
 
 theorem lookup_size (table : List Field) (index : Nat) (field : Field)
     (found : lookup table index = some field) :
@@ -145,7 +108,7 @@ theorem lookup_size (table : List Field) (index : Nat) (field : Field)
   split at found
   · cases found
   · have := member_size _ _ (List.mem_of_getElem? found)
-    simpa [tableSize, List.map_append, List.sum_append] using this
+    simpa [tableSize, Admission.charge_append] using this
 
 /-- Table-dependent constant; no dependence on stream history or instruction
     count is hidden in it. The static table is fixed by RFC 7541 Appendix A. -/
@@ -258,7 +221,7 @@ theorem huffman_expansion {encoded decoded : Bytes} (wire : HuffDecodes encoded 
 theorem int_nonempty {n hi value : Nat} {bytes : Bytes}
     (wire : IntWire n hi value bytes) : 1 ≤ bytes.length := by
   cases bytes with
-  | nil => cases wire
+  | nil => exact absurd wire Hpack.intWire_nil
   | cons => simp
 
 theorem string_expansion {policy : IntPolicy} {decoded encoded : Bytes}

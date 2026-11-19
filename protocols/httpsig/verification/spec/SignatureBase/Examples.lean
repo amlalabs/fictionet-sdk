@@ -1,0 +1,150 @@
+module
+
+import all SignatureBase
+import all StructuredFields
+
+namespace SignatureBase.Examples
+
+deriving instance DecidableEq for Except
+
+def octets (s : String) : List UInt8 := s.toList.map (fun c => UInt8.ofNat c.toNat)
+
+def rfcDigest : String :=
+  "sha-512=:WZDPaVn/7XgHaAy8pmojAkGWoRx2UFChF41A2svX+TaPm+AbwAgBWnrIiYllu7BNNyealdVLvRwEmTHWXvJwew==:"
+
+def rfcRequest : Context :=
+  { target := {
+    control := .request { method := "POST", host := some "example.com", path := some "/foo" }
+    headers := [("Content-Digest", octets rfcDigest), ("Content-Length", octets "18"),
+      ("Content-Type", octets "application/json")] } }
+
+def rfcInput : Input :=
+  { components := plainComponents
+      ["@method", "@authority", "@path", "content-digest", "content-length", "content-type"]
+    metadata := [("created", .integer 1618884473), ("keyid", .string "test-key-rsa-pss".toList)] }
+
+def rfcWire : String :=
+  "\"@method\": POST\n\"@authority\": example.com\n\"@path\": /foo\n" ++
+  "\"content-digest\": " ++ rfcDigest ++ "\n" ++
+  "\"content-length\": 18\n\"content-type\": application/json\n" ++
+  "\"@signature-params\": (\"@method\" \"@authority\" \"@path\" \"content-digest\" " ++
+  "\"content-length\" \"content-type\");created=1618884473;keyid=\"test-key-rsa-pss\""
+
+example : signatureBase noStructuredFields rfcRequest rfcInput = .ok rfcWire := by cbv
+
+def demoRequest : Context :=
+  { target := {
+    control := .request {
+      method := "POST"
+      host := some "Resource.Example"
+      port := some 443
+      scheme := some "HTTPS"
+      path := some "/api/documents"
+      query := some "tag=x&tag=y&empty="
+      queryParameters := some [("tag", "x"), ("tag", "y"), ("empty", "")] }
+    headers := [("Signature-Key", octets " sig=jwt;jwt=\"placeholder\"\t"),
+      ("Content-Digest", octets "sha-256=:AA==:"), ("Content-Type", octets "application/json")]
+    trailers := [("Content-Digest", octets "sha-256=:BA==:")] } }
+
+def digestInput : Input :=
+  { components := aauthResourceWithDigest
+    metadata := [("created", .integer 1730217600)] }
+
+example : covers digestInput (aauthRequired .resource .present) = true := by cbv
+example : covers digestInput (aauthRequired .permissionServer .present) = false := by cbv
+
+example : aauthAgentInput .resource .present (plainComponents ["content-digest"])
+    1730217600 digestInput = true := by cbv
+
+example : aauthAgentInput .resource .present (plainComponents ["content-digest"])
+    1730217600 { digestInput with metadata := digestInput.metadata ++ [("alg", .string "ed25519".toList)] } =
+    false := by cbv
+
+example : aauthRequired .authorizationServer .present = plainComponents
+    ["@method", "@authority", "@path", "signature-key", "content-digest", "content-type"] := by
+  cbv
+
+example : aauthRequired .revocation .absent = aauthRequired .authorizationServer .present := by
+  cbv
+
+def digestWire (digest : String) : String :=
+  "\"@method\": POST\n\"@authority\": resource.example\n\"@path\": /api/documents\n" ++
+  "\"signature-key\": sig=jwt;jwt=\"placeholder\"\n\"content-digest\": " ++ digest ++ "\n" ++
+  "\"@signature-params\": (\"@method\" \"@authority\" \"@path\" \"signature-key\" " ++
+  "\"content-digest\");created=1730217600"
+
+example : signatureBase noStructuredFields demoRequest digestInput = .ok (digestWire "sha-256=:AA==:") := by cbv
+
+/-- RFC 9421 §2.1 canonicalizes leading and trailing whitespace in a covered field. -/
+theorem coveredWhitespace_preservesBase : signatureBase noStructuredFields
+    { demoRequest with target := { demoRequest.target with
+        headers := demoRequest.target.headers.map fun (name, value) =>
+          (name, if name == "Content-Digest" then octets "\tsha-256=:AA==: " else value) } }
+    digestInput = signatureBase noStructuredFields demoRequest digestInput := by cbv
+
+example : signatureBase noStructuredFields
+    { demoRequest with target := { demoRequest.target with
+        headers := demoRequest.target.headers ++ [("Authorization", octets "AAuth session")] } }
+    digestInput = .ok (digestWire "sha-256=:AA==:") := by cbv
+
+example : signatureBase noStructuredFields
+    { demoRequest with target := { demoRequest.target with
+        headers := demoRequest.target.headers.map fun (name, value) =>
+          (name, if name == "Content-Digest" then octets "sha-256=:AQ==:" else value) } }
+    digestInput = .ok (digestWire "sha-256=:AQ==:") := by cbv
+
+def response : Context :=
+  { target := { control := .response 200 }, relatedRequest := some demoRequest.target }
+
+example : project noStructuredFields response
+    ⟨[⟨"@status", []⟩, ⟨"@method", [.req]⟩, ⟨"content-digest", [.tr, .req]⟩], []⟩ =
+    .ok ["200", "POST", "sha-256=:BA==:"] := by cbv
+
+example : signatureBase noStructuredFields demoRequest
+    ⟨[⟨"content-digest", [.tr, .bs]⟩, ⟨"content-digest", [.bs, .tr]⟩], []⟩ =
+    .error .duplicateComponent := by cbv
+
+example : project noStructuredFields demoRequest ⟨[⟨"@query-param", [.name "empty"]⟩], []⟩ =
+    .ok [""] := by cbv
+
+example : signatureBase noStructuredFields demoRequest ⟨[⟨"@query-param", [.name "tag"]⟩], []⟩ =
+    .error .unavailable := by cbv
+
+def dictionaryContext : Context :=
+  { target := {
+    control := .response 200
+    headers := [("Example-Dict", octets " a=1,    b=2;x=1;y=2 "),
+      ("example-dict", octets " c=(a   b    c), d")] } }
+
+def knownDictionary : StructuredFields :=
+  structuredFields (fun name => if name == "example-dict" then some .dictionary else none)
+
+example : project knownDictionary dictionaryContext
+    ⟨[⟨"example-dict", [.sf]⟩, ⟨"example-dict", [.key "c"]⟩,
+      ⟨"example-dict", [.key "d"]⟩], []⟩ =
+    .ok ["a=1, b=2;x=1;y=2, c=(a b c), d", "(a b c)", "?1"] := by cbv
+
+def binaryContext : Context :=
+  { target := {
+    control := .response 200
+    headers := [("X", [32, 128, 32]), ("x", octets "b, c")] } }
+
+example : project noStructuredFields binaryContext ⟨[⟨"x", [.bs]⟩], []⟩ =
+    .ok [":gA==:, :YiwgYw==:"] := by cbv
+
+example : parseSignatureFields [octets "a=(\"@method\");created=42, b=()"]
+    [octets "b=:AA==:", octets "a=:AQ==:"] =
+    .ok [("a", ⟨plainComponents ["@method"], [("created", .integer 42)]⟩, [1]),
+      ("b", ⟨[], []⟩, [0])] := by cbv
+
+example : parseSignatureFields [octets "a=(), a=()"] [octets "a=:AQ==:"] =
+    .error .duplicateLabel := by cbv
+
+example : parseSignatureFields [octets "a=()"] [octets "b=:AQ==:"] =
+    .error .mismatchedLabels := by cbv
+
+example : parseSignatureFields [octets (renderSignatureInput [("sig", digestInput)])]
+    [octets (renderSignature [("sig", [0, 1, 2])])] =
+    .ok [("sig", digestInput, [0, 1, 2])] := by cbv
+
+end SignatureBase.Examples

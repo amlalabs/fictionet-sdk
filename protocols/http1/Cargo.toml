@@ -16,6 +16,8 @@ fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
 
 [dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
 fictionet-proto-modbus = { path = "../modbus" }
 fictionet-proto-prefix-int = { path = "../prefix-int" }
 fictionet-proto-qpack = { path = "../qpack" }

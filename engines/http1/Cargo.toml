@@ -16,6 +16,10 @@ fictionet-core = { path = "../../core" }
 fictionet-proto-http1 = { path = "../../protocols/http1" }
 
 
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+
 [[bench]]
 name = "engine"
 harness = false

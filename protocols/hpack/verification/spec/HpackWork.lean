@@ -14,7 +14,7 @@ namespace Hpack.Interface.Work
 theorem integer_nonempty {width high value : Nat} {bytes : Bytes}
     (wire : IntWire width high value bytes) : 0 < bytes.length := by
   cases bytes with
-  | nil => exact False.elim wire
+  | nil => exact absurd wire intWire_nil
   | cons byte rest => simp
 
 theorem representation_nonempty {policy : IntPolicy} {rep : Rep} {bytes : Bytes}

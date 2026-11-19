@@ -79,7 +79,7 @@ theorem opens_steps (c : Config) (data : DataModel) (n : Nat)
   | succ n ih =>
     apply (ih (by omega)).tail
     refine ⟨_, _, Transition.opened (opens data n) n 0 502 1025 .server
-      (by rw [opens_next]) c.transport.listens.1 ?_⟩
+      (by rw [opens_next]; exact Nat.le_refl n) c.transport.listens.1 ?_⟩
     unfold ConnectionRoom
     rw [opens_length]
     omega

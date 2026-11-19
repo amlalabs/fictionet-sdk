@@ -59,12 +59,12 @@ def dns_message.DataRule.new
   (start : Std.Usize) :
   Result (core.result.Result dns_message.DataRule dns_message.Error)
   := do
-  let strings ←
+  let b ←
     match kind with
     | 13#uscalar => ok true
     | 16#uscalar => ok true
     | _ => ok false
-  if strings
+  if b
   then
     ok (core.result.Result.Ok (dns_message.DataRule.Characters 0#u8 0#usize
       (kind = 13#u16)))
@@ -83,8 +83,8 @@ def dns_message.DataRule.new
         let o ← dns_message.rdata_layout kind
         match o with
         | none => ok (core.result.Result.Ok dns_message.DataRule.Opaque)
-        | some layout =>
-          let (skip, left, tail) := layout
+        | some t =>
+          let (skip, left, tail) := t
           let i ← lift (core.convert.num.FromUsizeU8.from skip)
           let o1 ← lift (Usize.checked_add start i)
           let r ← core.option.Option.ok_or o1 dns_message.Error.Length
@@ -102,8 +102,8 @@ def dns_message.DataRule.new
       let o ← dns_message.rdata_layout kind
       match o with
       | none => ok (core.result.Result.Ok dns_message.DataRule.Opaque)
-      | some layout =>
-        let (skip, left, tail) := layout
+      | some t =>
+        let (skip, left, tail) := t
         let i ← lift (core.convert.num.FromUsizeU8.from skip)
         let o1 ← lift (Usize.checked_add start i)
         let r ← core.option.Option.ok_or o1 dns_message.Error.Length
@@ -117,6 +117,260 @@ def dns_message.DataRule.new
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             dns_message.DataRule (core.convert.FromSame dns_message.Error)
             residual
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::ReadMessage}::fixed_byte]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.ReadMessage.fixed_byte
+  (self : dns_message.ReadMessage) (byte : Std.U8) :
+  Result ((core.result.Result Unit dns_message.Error) ×
+    dns_message.ReadMessage)
+  := do
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.fixed)
+  let i ← self.have / 2#usize
+  let (o, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U16) s
+      i
+  match o with
+  | none =>
+    let s1 := get_mut_back none
+    let a := to_slice_mut_back s1
+    ok (core.result.Result.Err dns_message.Error.Length,
+      { self with fixed := a })
+  | some word =>
+    let i1 ← word <<< 8#i32
+    let i2 ← lift (core.convert.num.FromU16U8.from byte)
+    let word1 ← lift (i1 ||| i2)
+    let o1 ← lift (Usize.checked_add self.have 1#usize)
+    let r ← core.option.Option.ok_or o1 dns_message.Error.Length
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let s1 := get_mut_back (some word1)
+      let a := to_slice_mut_back s1
+      let kind ← Array.index_usize a 0#usize
+      let «class» ← Array.index_usize a 1#usize
+      let high ← Array.index_usize a 2#usize
+      let low ← Array.index_usize a 3#usize
+      let length ← Array.index_usize a 4#usize
+      let (s2, b) ←
+        match self.stage with
+        | dns_message.Stage.Header => ok (dns_message.Stage.Header, false)
+        | dns_message.Stage.Name => ok (dns_message.Stage.Name, false)
+        | dns_message.Stage.Question => ok (dns_message.Stage.Question, true)
+        | dns_message.Stage.Record => ok (dns_message.Stage.Record, false)
+        | dns_message.Stage.Data => ok (dns_message.Stage.Data, false)
+        | dns_message.Stage.Done => ok (dns_message.Stage.Done, false)
+      if b
+      then
+        if val = 4#usize
+        then
+          let (r1, self1) ←
+            dns_message.ReadMessage.complete
+              { self with stage := s2, fixed := a, «have» := val }
+              (dns_message.Event.Question
+              { «name» := self.name, kind, «class» })
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            ok (core.result.Result.Ok (), self1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit (core.convert.FromSame dns_message.Error) residual
+            ok (r2, self1)
+        else
+          if val = 10#usize
+          then
+            let i3 ← lift (core.convert.num.FromU32U16.from high)
+            let i4 ← i3 <<< 16#i32
+            let i5 ← lift (core.convert.num.FromU32U16.from low)
+            let i6 ← lift (i4 ||| i5)
+            let i7 ← lift (core.convert.num.FromUsizeU16.from length)
+            let o2 ← lift (Usize.checked_add self.offset i7)
+            let r1 ← core.option.Option.ok_or o2 dns_message.Error.Length
+            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+            match cf1 with
+            | core.ops.control_flow.ControlFlow.Continue val1 =>
+              let i8 ← lift (core.convert.num.FromUsizeU16.from length)
+              let r2 ← dns_message.DataRule.new kind «class» i8 self.offset
+              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+              match cf2 with
+              | core.ops.control_flow.ControlFlow.Continue val2 =>
+                if length = 0#u16
+                then
+                  let (r3, self1) ←
+                    dns_message.ReadMessage.record_done
+                      {
+                        self
+                          with
+                          stage := dns_message.Stage.Data,
+                          fixed := a,
+                          «have» := val,
+                          record :=
+                            {
+                              «name» := self.name,
+                              kind,
+                              «class»,
+                              ttl := i6,
+                              data := { start := self.offset, «end» := val1 }
+                            },
+                          data := val2
+                      }
+                  let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+                  match cf3 with
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    ok (core.result.Result.Ok (), self1)
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r4 ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        Unit (core.convert.FromSame dns_message.Error) residual
+                    ok (r4, self1)
+                else
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        stage := dns_message.Stage.Data,
+                        fixed := a,
+                        «have» := val,
+                        record :=
+                          {
+                            «name» := self.name,
+                            kind,
+                            «class»,
+                            ttl := i6,
+                            data := { start := self.offset, «end» := val1 }
+                          },
+                        data := val2
+                    })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r3 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame dns_message.Error) residual
+                ok (r3,
+                  {
+                    self
+                      with
+                      stage := s2,
+                      fixed := a,
+                      «have» := val,
+                      record :=
+                        {
+                          «name» := self.name,
+                          kind,
+                          «class»,
+                          ttl := i6,
+                          data := { start := self.offset, «end» := val1 }
+                        }
+                  })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r2 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame dns_message.Error) residual
+              ok (r2, { self with stage := s2, fixed := a, «have» := val })
+          else
+            ok (core.result.Result.Ok (),
+              { self with stage := s2, fixed := a, «have» := val })
+      else
+        if val = 10#usize
+        then
+          let i3 ← lift (core.convert.num.FromU32U16.from high)
+          let i4 ← i3 <<< 16#i32
+          let i5 ← lift (core.convert.num.FromU32U16.from low)
+          let i6 ← lift (i4 ||| i5)
+          let i7 ← lift (core.convert.num.FromUsizeU16.from length)
+          let o2 ← lift (Usize.checked_add self.offset i7)
+          let r1 ← core.option.Option.ok_or o2 dns_message.Error.Length
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue val1 =>
+            let i8 ← lift (core.convert.num.FromUsizeU16.from length)
+            let r2 ← dns_message.DataRule.new kind «class» i8 self.offset
+            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+            match cf2 with
+            | core.ops.control_flow.ControlFlow.Continue val2 =>
+              if length = 0#u16
+              then
+                let (r3, self1) ←
+                  dns_message.ReadMessage.record_done
+                    {
+                      self
+                        with
+                        stage := dns_message.Stage.Data,
+                        fixed := a,
+                        «have» := val,
+                        record :=
+                          {
+                            «name» := self.name,
+                            kind,
+                            «class»,
+                            ttl := i6,
+                            data := { start := self.offset, «end» := val1 }
+                          },
+                        data := val2
+                    }
+                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+                match cf3 with
+                | core.ops.control_flow.ControlFlow.Continue _ =>
+                  ok (core.result.Result.Ok (), self1)
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let r4 ←
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      Unit (core.convert.FromSame dns_message.Error) residual
+                  ok (r4, self1)
+              else
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      stage := dns_message.Stage.Data,
+                      fixed := a,
+                      «have» := val,
+                      record :=
+                        {
+                          «name» := self.name,
+                          kind,
+                          «class»,
+                          ttl := i6,
+                          data := { start := self.offset, «end» := val1 }
+                        },
+                      data := val2
+                  })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r3 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame dns_message.Error) residual
+              ok (r3,
+                {
+                  self
+                    with
+                    stage := s2,
+                    fixed := a,
+                    «have» := val,
+                    record :=
+                      {
+                        «name» := self.name,
+                        kind,
+                        «class»,
+                        ttl := i6,
+                        data := { start := self.offset, «end» := val1 }
+                      }
+                })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Unit (core.convert.FromSame dns_message.Error) residual
+            ok (r2, { self with stage := s2, fixed := a, «have» := val })
+        else
+          ok (core.result.Result.Ok (),
+            { self with stage := s2, fixed := a, «have» := val })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame dns_message.Error) residual
+      let s1 := get_mut_back (some word1)
+      let a := to_slice_mut_back s1
+      ok (r1, { self with fixed := a })
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::ReadMessage}::advance_byte]:
     Source: 'protocols/dns/src/dns/message.rs' -/
@@ -203,8 +457,9 @@ def dns_message.ReadMessage.advance_byte
               Unit (core.convert.FromSame dns_message.Error) residual
           ok (r3, { self with header := r2, offset := val })
     | dns_message.Stage.Name =>
-      let (ns, a) ←
+      let (ns, a, a1) ←
         dns_message.NameScan.byte self.scan byte self.offset self.lengths
+          self.labels
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch ns.result
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -214,7 +469,7 @@ def dns_message.ReadMessage.advance_byte
           let s1 ← core.slice.Slice.fill core.clone.CloneU16 s 0#u16
           if self.section = 0#usize
           then
-            let a1 := to_slice_mut_back s1
+            let a2 := to_slice_mut_back s1
             ok (core.result.Result.Ok (),
               {
                 self
@@ -224,11 +479,12 @@ def dns_message.ReadMessage.advance_byte
                   stage := dns_message.Stage.Question,
                   «name» := { wire := { start := ns.start, «end» := val } },
                   scan := ns,
-                  fixed := a1,
+                  labels := a1,
+                  fixed := a2,
                   «have» := 0#usize
               })
           else
-            let a1 := to_slice_mut_back s1
+            let a2 := to_slice_mut_back s1
             ok (core.result.Result.Ok (),
               {
                 self
@@ -238,302 +494,51 @@ def dns_message.ReadMessage.advance_byte
                   stage := dns_message.Stage.Record,
                   «name» := { wire := { start := ns.start, «end» := val } },
                   scan := ns,
-                  fixed := a1,
+                  labels := a1,
+                  fixed := a2,
                   «have» := 0#usize
               })
         else
           ok (core.result.Result.Ok (),
-            { self with lengths := a, offset := val, scan := ns })
+            { self with lengths := a, offset := val, scan := ns, labels := a1 })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r1 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Unit (core.convert.FromSame dns_message.Error) residual
-        ok (r1, { self with lengths := a, offset := val, scan := ns })
+        ok (r1,
+          { self with lengths := a, offset := val, scan := ns, labels := a1 })
     | dns_message.Stage.Question =>
-      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.fixed)
-      let i ← self.have / 2#usize
-      let (o1, get_mut_back) ←
-        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          Std.U16) s i
-      match o1 with
-      | none =>
-        let s1 := get_mut_back none
-        let a := to_slice_mut_back s1
-        ok (core.result.Result.Err dns_message.Error.Length,
-          { self with offset := val, fixed := a })
-      | some word =>
-        let i1 ← word <<< 8#i32
-        let i2 ← lift (core.convert.num.FromU16U8.from byte)
-        let word1 ← lift (i1 ||| i2)
-        let o2 ← lift (Usize.checked_add self.have 1#usize)
-        let r1 ← core.option.Option.ok_or o2 dns_message.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s1 := get_mut_back (some word1)
-          let a := to_slice_mut_back s1
-          let kind ← Array.index_usize a 0#usize
-          let «class» ← Array.index_usize a 1#usize
-          let high ← Array.index_usize a 2#usize
-          let low ← Array.index_usize a 3#usize
-          let length ← Array.index_usize a 4#usize
-          if val1 = 4#usize
-          then
-            let (r2, self1) ←
-              dns_message.ReadMessage.complete
-                { self with offset := val, fixed := a, «have» := val1 }
-                (dns_message.Event.Question
-                { «name» := self.name, kind, «class» })
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              ok (core.result.Result.Ok (), self1)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame dns_message.Error) residual
-              ok (r3, self1)
-          else
-            if val1 = 10#usize
-            then
-              let i3 ← lift (core.convert.num.FromU32U16.from high)
-              let i4 ← i3 <<< 16#i32
-              let i5 ← lift (core.convert.num.FromU32U16.from low)
-              let i6 ← lift (i4 ||| i5)
-              let i7 ← lift (core.convert.num.FromUsizeU16.from length)
-              let o3 ← lift (Usize.checked_add val i7)
-              let r2 ← core.option.Option.ok_or o3 dns_message.Error.Length
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val2 =>
-                let i8 ← lift (core.convert.num.FromUsizeU16.from length)
-                let r3 ← dns_message.DataRule.new kind «class» i8 val
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  if length = 0#u16
-                  then
-                    let (r4, self1) ←
-                      dns_message.ReadMessage.record_done
-                        {
-                          self
-                            with
-                            offset := val,
-                            stage := dns_message.Stage.Data,
-                            fixed := a,
-                            «have» := val1,
-                            record :=
-                              {
-                                «name» := self.name,
-                                kind,
-                                «class»,
-                                ttl := i6,
-                                data := { start := val, «end» := val2 }
-                              },
-                            data := val3
-                        }
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      ok (core.result.Result.Ok (), self1)
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r5 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          Unit (core.convert.FromSame dns_message.Error)
-                          residual
-                      ok (r5, self1)
-                  else
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          offset := val,
-                          stage := dns_message.Stage.Data,
-                          fixed := a,
-                          «have» := val1,
-                          record :=
-                            {
-                              «name» := self.name,
-                              kind,
-                              «class»,
-                              ttl := i6,
-                              data := { start := val, «end» := val2 }
-                            },
-                          data := val3
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r4 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame dns_message.Error) residual
-                  ok (r4,
-                    {
-                      self
-                        with
-                        offset := val,
-                        fixed := a,
-                        «have» := val1,
-                        record :=
-                          {
-                            «name» := self.name,
-                            kind,
-                            «class»,
-                            ttl := i6,
-                            data := { start := val, «end» := val2 }
-                          }
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r3 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame dns_message.Error) residual
-                ok (r3,
-                  { self with offset := val, fixed := a, «have» := val1 })
-            else
-              ok (core.result.Result.Ok (),
-                { self with offset := val, fixed := a, «have» := val1 })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame dns_message.Error) residual
-          let s1 := get_mut_back (some word1)
-          let a := to_slice_mut_back s1
-          ok (r2, { self with offset := val, fixed := a })
+      let (r1, self1) ←
+        dns_message.ReadMessage.fixed_byte { self with offset := val } byte
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok (), self1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame dns_message.Error) residual
+        ok (r2, self1)
     | dns_message.Stage.Record =>
-      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.fixed)
-      let i ← self.have / 2#usize
-      let (o1, get_mut_back) ←
-        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-          Std.U16) s i
-      match o1 with
-      | none =>
-        let s1 := get_mut_back none
-        let a := to_slice_mut_back s1
-        ok (core.result.Result.Err dns_message.Error.Length,
-          { self with offset := val, fixed := a })
-      | some word =>
-        let i1 ← word <<< 8#i32
-        let i2 ← lift (core.convert.num.FromU16U8.from byte)
-        let word1 ← lift (i1 ||| i2)
-        let o2 ← lift (Usize.checked_add self.have 1#usize)
-        let r1 ← core.option.Option.ok_or o2 dns_message.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s1 := get_mut_back (some word1)
-          let a := to_slice_mut_back s1
-          let kind ← Array.index_usize a 0#usize
-          let «class» ← Array.index_usize a 1#usize
-          let high ← Array.index_usize a 2#usize
-          let low ← Array.index_usize a 3#usize
-          let length ← Array.index_usize a 4#usize
-          if val1 = 10#usize
-          then
-            let i3 ← lift (core.convert.num.FromU32U16.from high)
-            let i4 ← i3 <<< 16#i32
-            let i5 ← lift (core.convert.num.FromU32U16.from low)
-            let i6 ← lift (i4 ||| i5)
-            let i7 ← lift (core.convert.num.FromUsizeU16.from length)
-            let o3 ← lift (Usize.checked_add val i7)
-            let r2 ← core.option.Option.ok_or o3 dns_message.Error.Length
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let i8 ← lift (core.convert.num.FromUsizeU16.from length)
-              let r3 ← dns_message.DataRule.new kind «class» i8 val
-              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue val3 =>
-                if length = 0#u16
-                then
-                  let (r4, self1) ←
-                    dns_message.ReadMessage.record_done
-                      {
-                        self
-                          with
-                          offset := val,
-                          stage := dns_message.Stage.Data,
-                          fixed := a,
-                          «have» := val1,
-                          record :=
-                            {
-                              «name» := self.name,
-                              kind,
-                              «class»,
-                              ttl := i6,
-                              data := { start := val, «end» := val2 }
-                            },
-                          data := val3
-                      }
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    ok (core.result.Result.Ok (), self1)
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r5 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame dns_message.Error) residual
-                    ok (r5, self1)
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        offset := val,
-                        stage := dns_message.Stage.Data,
-                        fixed := a,
-                        «have» := val1,
-                        record :=
-                          {
-                            «name» := self.name,
-                            kind,
-                            «class»,
-                            ttl := i6,
-                            data := { start := val, «end» := val2 }
-                          },
-                        data := val3
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame dns_message.Error) residual
-                ok (r4,
-                  {
-                    self
-                      with
-                      offset := val,
-                      fixed := a,
-                      «have» := val1,
-                      record :=
-                        {
-                          «name» := self.name,
-                          kind,
-                          «class»,
-                          ttl := i6,
-                          data := { start := val, «end» := val2 }
-                        }
-                  })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame dns_message.Error) residual
-              ok (r3,
-                { self with offset := val, fixed := a, «have» := val1 })
-          else
-            ok (core.result.Result.Ok (),
-              { self with offset := val, fixed := a, «have» := val1 })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame dns_message.Error) residual
-          let s1 := get_mut_back (some word1)
-          let a := to_slice_mut_back s1
-          ok (r2, { self with offset := val, fixed := a })
+      let (r1, self1) ←
+        dns_message.ReadMessage.fixed_byte { self with offset := val } byte
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok (), self1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame dns_message.Error) residual
+        ok (r2, self1)
     | dns_message.Stage.Data =>
-      let (dr, a) ←
+      let (dr, a, a1) ←
         dns_message.DataRule.byte self.data byte self.offset self.lengths
+          self.labels
       match dr with
       | dns_message.DataRule.Failed error =>
         ok (core.result.Result.Err error,
-          { self with lengths := a, offset := val, data := dr })
+          { self with lengths := a, offset := val, labels := a1, data := dr })
       | dns_message.DataRule.Opaque =>
         if val = self.record.data.end
         then
@@ -544,6 +549,7 @@ def dns_message.ReadMessage.advance_byte
                   with
                   lengths := a,
                   offset := val,
+                  labels := a1,
                   data := dns_message.DataRule.Opaque
               }
           let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
@@ -562,6 +568,7 @@ def dns_message.ReadMessage.advance_byte
                 with
                 lengths := a,
                 offset := val,
+                labels := a1,
                 data := dns_message.DataRule.Opaque
             })
       | dns_message.DataRule.Names _ _ _ _ =>
@@ -569,7 +576,8 @@ def dns_message.ReadMessage.advance_byte
         then
           let (r1, self1) ←
             dns_message.ReadMessage.record_done
-              { self with lengths := a, offset := val, data := dr }
+              { self with lengths := a, offset := val, labels := a1, data := dr
+              }
           let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf1 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -581,13 +589,14 @@ def dns_message.ReadMessage.advance_byte
             ok (r2, self1)
         else
           ok (core.result.Result.Ok (),
-            { self with lengths := a, offset := val, data := dr })
+            { self with lengths := a, offset := val, labels := a1, data := dr })
       | dns_message.DataRule.Characters _ _ _ =>
         if val = self.record.data.end
         then
           let (r1, self1) ←
             dns_message.ReadMessage.record_done
-              { self with lengths := a, offset := val, data := dr }
+              { self with lengths := a, offset := val, labels := a1, data := dr
+              }
           let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf1 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -599,7 +608,7 @@ def dns_message.ReadMessage.advance_byte
             ok (r2, self1)
         else
           ok (core.result.Result.Ok (),
-            { self with lengths := a, offset := val, data := dr })
+            { self with lengths := a, offset := val, labels := a1, data := dr })
     | dns_message.Stage.Done =>
       ok (core.result.Result.Err dns_message.Error.Length,
         { self with offset := val })

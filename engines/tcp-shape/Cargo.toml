@@ -10,3 +10,12 @@ unsafe_code = "forbid"
 
 [dependencies]
 fictionet-core = { path = "../../core" }
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
+
+[[bench]]
+name = "against"
+harness = false
