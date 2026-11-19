@@ -20,7 +20,7 @@ Premises beyond `Mid`: the spec's send-side invariant `SendReach.Side`
 (no FIN is outstanding before ours, the flight and the reported ranges are
 bounded), SND.UNA + SND.WND below 2^64 and the window shift at most 14
 (`Positions`), and the scoreboard's size covering the largest flight
-(`sackFits`, Astra 21:07 must-fix 4, which `Tcp::new` checks).
+(`Body.sackFits`, which `Tcp::new` checks).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -68,10 +68,11 @@ theorem send_fin_mid (W : World B S)
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     {SS Y D : Nat} (side : TcpSpec.SendReach.Side SS Y D t)
     (fits : t.sndUna + (t.sndWindow : Int) < 2 ^ 64) (scale : t.receiveScale ≤ 14)
-    (sackFits : t.sendCapacity + 2 ≤ 64 * SACK_WORDS.val) (room : fx.length < 24) :
+    (room : fx.length < 24) :
     ∃ s', rules.Tcp.send_fin W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.sendFin t).1 rel (fx ++ (TcpSpec.sendFin t).2) := by
   have b := mid.body
+  have sackFits := b.sackFits
   have r := b.tcb
   have hready := fin_ready_spec W s t b fits
   cases hf : TcpSpec.finReady t
@@ -208,9 +209,12 @@ theorem send_fin_mid (W : World B S)
           retained := b.retained
           options := b.options
           sentCapacity := b.sentCapacity
-          clock := b.clock }
+          clock := b.clock
+          recvFits := b.recvFits
+          sackFits := b.sackFits }
       outlets := ⟨ob.ip, ob.user⟩
-      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv,
+        f.deferFits⟩
       staged := mid.staged
       releasing := mid.releasing
       released := mid.released
