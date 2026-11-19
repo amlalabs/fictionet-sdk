@@ -1,4 +1,5 @@
 import TlsServerRetry
+import X509PathExamples
 
 /-! # A retried handshake meets the hypotheses of the second-hello bridge
 
@@ -429,10 +430,69 @@ theorem retryRun_secondClientHelloOk :
 
 /-! ## The server's side: the HelloRetryRequest it sends -/
 
-/-- The example's configuration, as a server. -/
-def serverConfig : Config := { config with side := .server }
+/-- The X.509 example's leaf certificate, DER encoded. -/
+def certLeaf : Bytes := X509Spec.Path.Examples.leaf.encode
 
-theorem serverSupported : Supported retryCodec crypto serverConfig := retrySupported
+/-- RFC 8446 sections 4.4.2 and 4.4.3: one X.509 credential, the leaf alone,
+signing with ed25519. -/
+def certCredential : Credential where
+  chain := [certLeaf]
+  signingKey := []
+  schemes := [0x0807]
+
+/-- The example's configuration, as a server. It holds one credential: a
+ServerHello that selects no PSK commits the server to a Certificate and a
+CertificateVerify (RFC 8446 sections 4.1.1 and 4.4.3, `SentServerHello`). -/
+def serverConfig : Config := { config with side := .server, credentials := [certCredential] }
+
+theorem serverSupported : Supported retryCodec crypto serverConfig := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
+    a20, a21, a22, ⟨groups, _, alpn⟩, _⟩ := retrySupported
+  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
+    a20, a21, a22, ⟨groups, fun cred hc s hs => ?_, alpn⟩,
+    credentialsOk_crypto _ (fun cred hc s hs => ?_), freshOk_crypto⟩
+  all_goals
+    simp only [serverConfig, List.mem_singleton] at hc
+    subst hc
+    simp only [certCredential, List.mem_singleton] at hs
+    subst hs
+    decide
+
+/-- RFC 8446 sections 4.4.2.2 and 4.4.3: under the example crypto, a
+configuration whose one credential is an X.509 chain signing with ed25519,
+and which allows ed25519, has a usable credential for every ClientHello that
+offers ed25519 in signature_algorithms. -/
+theorem single_usable {w : Codec} {cfg : Config} {c : State} {cred : Credential}
+    (creds : cfg.credentials = [cred]) {leaf : Bytes} {rest : List Bytes}
+    (chain : cred.chain = leaf :: rest) (signs : (0x0807 : UInt16) ∈ cred.schemes)
+    (x509 : cred.certificateType = 0) (allowed : (0x0807 : UInt16) ∈ cfg.signatureAlgorithms)
+    {schemes : List UInt16} (offered : sigs w (helloOf c).exts schemes) (mem : (0x0807 : UInt16) ∈ schemes) :
+    UsableCredential w crypto cfg c := by
+  rw [UsableCredential, creds]
+  refine ⟨cred, List.mem_singleton_self _, leaf, rest, 0x0807, chain,
+    signs, allowed, by decide, by decide, rfl, fun _ => rfl, Or.inl x509, ?_, ?_,
+    ?_, ?_, ?_, schemes, offered, mem⟩
+  · rintro ⟨available, hmem, _, fits⟩
+    rw [List.mem_singleton.mp hmem] at fits
+    exact fits
+  · intro _ certificate _ begins
+    simp [crypto] at begins
+  · rintro ⟨available, hmem, _, none_⟩
+    rw [List.mem_singleton.mp hmem] at none_
+    exact none_
+  · rintro _ ⟨available, hmem, signed⟩
+    rw [List.mem_singleton.mp hmem] at signed
+    exact signed
+  · rintro _ ⟨available, hmem, _, _, _, none_⟩
+    rw [List.mem_singleton.mp hmem] at none_
+    exact none_
+
+/-- `single_usable` for `certCredential`. -/
+theorem certCredential_usable {w : Codec} {cfg : Config} {c : State}
+    (creds : cfg.credentials = [certCredential]) (allowed : (0x0807 : UInt16) ∈ cfg.signatureAlgorithms)
+    {schemes : List UInt16} (offered : sigs w (helloOf c).exts schemes) (mem : (0x0807 : UInt16) ∈ schemes) :
+    UsableCredential w crypto cfg c :=
+  single_usable creds rfl (List.mem_singleton_self _) rfl allowed offered mem
 
 /-- A server that accepted the example's first ClientHello. -/
 def serverAnswering : State :=

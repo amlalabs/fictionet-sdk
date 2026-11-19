@@ -307,7 +307,7 @@ theorem badServerChecks : Good (commonHelloChecks badCodec crypto badHeard pskRe
 theorem badSenderChecks : SenderChecks badCodec crypto pskConfig badHeard.nowMs badHeard .server
     (.serverHello pskReply) := by
   simp only [SenderChecks, SentServerHello, badHelloOf, pskReplyNotRetry, ↓reduceIte]
-  refine ⟨⟨rfl, by simp [pskReply, serverConfig, config], ⟨by simp [pskReply], ?_, ?_⟩, ?_⟩,
+  refine ⟨⟨rfl, by simp [pskReply, serverConfig, config], ⟨by simp [pskReply], ?_, ?_, ?_⟩, ?_⟩,
     fun h => absurd (by simp [serverConfig, config]) h⟩
   · intro entry h
     simp [selectedShare, pskReply] at h
@@ -316,6 +316,9 @@ theorem badSenderChecks : SenderChecks badCodec crypto pskConfig badHeard.nowMs 
       badOffered] at h
     subst h
     exact Or.inl rfl
+  · intro h
+    simp [selectedPsk, selectedIndex, selectedIdentity, pskReply, badHello, pskByIdentity,
+      badOffered] at h
   · intro e he
     simp [pskReply] at he
     rcases he with rfl | rfl
