@@ -30,75 +30,84 @@ namespace fictionet_engine_ip
     Source: 'engines/ip/src/receive.rs' -/
 @[rust_loop]
 def receive.quoted_upper_loop
-  (p : Slice Std.U8) (nh : Std.U8) (position : Std.Usize) (fuel : Std.Usize) :
+  (p : Slice Std.U8) (nh : Std.U8) (position : Std.Usize) (left : Std.Usize) :
   Result (Option (Std.U8 × Std.Usize))
   := do
-  if fuel > 0#usize
+  let i := Slice.len p
+  let room ←
+    if position > i
+    then ok 0#usize
+    else let i1 := Slice.len p
+         i1 - position
+  if (((nh = 0#u8) || (nh = 43#u8)) || (nh = 60#u8)) || (nh = 51#u8)
   then
-    let fuel1 ← fuel - 1#usize
-    if (((nh = 0#u8) || (nh = 43#u8)) || (nh = 60#u8)) || (nh = 51#u8)
-    then
-      let i ← position + 2#usize
-      let i1 := Slice.len p
-      if i > i1
-      then ok none
-      else
-        let i2 ← position + 1#usize
-        let i3 ← Slice.index_usize p i2
-        let units ← lift (UScalar.cast .Usize i3)
-        let size ←
-          if nh = 51#u8
-          then do
-               let i4 ← units + 2#usize
-               4#usize * i4
-          else do
-               let i4 ← units + 1#usize
-               8#usize * i4
+    if room < 2#usize
+    then ok none
+    else
+      let i1 ← position + 1#usize
+      let i2 ← Slice.index_usize p i1
+      let units ← lift (UScalar.cast .Usize i2)
+      let size ←
         if nh = 51#u8
-        then
-          if size < 12#usize
+        then do
+             let i3 ← units + 2#usize
+             4#usize * i3
+        else do
+             let i3 ← units + 1#usize
+             8#usize * i3
+      if nh = 51#u8
+      then
+        if size < 12#usize
+        then ok none
+        else
+          let i3 ← size % 8#usize
+          if i3 != 0#usize
           then ok none
           else
-            let i4 ← size % 8#usize
-            if i4 != 0#usize
+            if size > room
             then ok none
             else
-              let i5 ← position + size
-              let i6 := Slice.len p
-              if i5 > i6
+              let nh1 ← Slice.index_usize p position
+              let position1 ← position + size
+              if left = 0#usize
               then ok none
               else
-                let nh1 ← Slice.index_usize p position
-                receive.quoted_upper_loop p nh1 i5 fuel1
-        else
-          let i4 ← position + size
-          let i5 := Slice.len p
-          if i4 > i5
-          then ok none
-          else
-            let nh1 ← Slice.index_usize p position
-            receive.quoted_upper_loop p nh1 i4 fuel1
-    else
-      if nh = 44#u8
-      then
-        let i ← position + 8#usize
-        let i1 := Slice.len p
-        if i > i1
-        then ok none
-        else
-          let i2 ← position + 2#usize
-          let i3 ← wire.be16 p i2
-          let i4 ← i3 / 8#u16
-          if i4 != 0#u16
-          then ok none
-          else
-            let nh1 ← Slice.index_usize p position
-            receive.quoted_upper_loop p nh1 i fuel1
+                let left1 ← left - 1#usize
+                receive.quoted_upper_loop p nh1 position1 left1
       else
-        if (nh = 50#u8) || (nh = 59#u8)
+        if size > room
         then ok none
-        else ok (some (nh, position))
-  else ok none
+        else
+          let nh1 ← Slice.index_usize p position
+          let position1 ← position + size
+          if left = 0#usize
+          then ok none
+          else
+            let left1 ← left - 1#usize
+            receive.quoted_upper_loop p nh1 position1 left1
+  else
+    if nh = 44#u8
+    then
+      if room < 8#usize
+      then ok none
+      else
+        let i1 ← position + 2#usize
+        let i2 ← wire.be16 p i1
+        let i3 ← i2 / 8#u16
+        if i3 != 0#u16
+        then ok none
+        else
+          let nh1 ← Slice.index_usize p position
+          let position1 ← position + 8#usize
+          if left = 0#usize
+          then ok none
+          else
+            let left1 ← left - 1#usize
+            receive.quoted_upper_loop p nh1 position1 left1
+    else
+      if (nh = 50#u8) || (nh = 59#u8)
+      then ok none
+      else ok (some (nh, position))
 partial_fixpoint
 
 /-- [fictionet_engine_ip::receive::quoted_upper]:
@@ -107,9 +116,8 @@ def receive.quoted_upper
   (p : Slice Std.U8) (first : Std.U8) (start : Std.Usize) :
   Result (Option (Std.U8 × Std.Usize))
   := do
-  let i := Slice.len p
-  let fuel ← i + 1#usize
-  receive.quoted_upper_loop p first start fuel
+  let left := Slice.len p
+  receive.quoted_upper_loop p first start left
 
 /-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::transport_error_of]:
     Source: 'engines/ip/src/receive.rs' -/

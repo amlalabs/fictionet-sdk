@@ -1,9 +1,11 @@
 import IpKeptDelivered6
+import IpKeptIcmpOptions4
+import IpKeptSent
 
 namespace IpSpec
 
 open Interface
-open FictionetSpec.Ip (v4Protocol)
+open FictionetSpec.Ip (v4Protocol v4Ihl)
 
 /-- What every reachable spec machine satisfies, apart from the Rust state. -/
 structure Good (cfg : Config) (m : Machine) : Prop where
@@ -42,31 +44,60 @@ structure Kept (cfg : Config) (m : Machine) : Prop where
   /-- Every held IPv6 delivery is its whole packet (RFC 8200 3, RFC 2675 2). -/
   delivered6 : ∀ d ∈ m.delivered, d.ipv6 = true →
     40 + payloadLength6 d.invoking = d.invoking.length
+  /-- Every Path MTU row's TOS is normalized for its family: an IPv4 path is
+  keyed by TOS (RFC 1191 3, RFC 1122 3.3.1.2) and an IPv6 path has none
+  (RFC 8201). `setPathMtu` and `pathEntry` store `routeTos`. -/
+  pathNormal : ∀ e ∈ m.pathMtu, routeTos e.ipv6 e.tos = e.tos
+  /-- Every stored IPv4 offset-zero header is as long as its IHL says, its
+  options passed the receive checks, and the quoted datagram fits its 16-bit
+  Total Length (RFC 791 3.1, 3.2 step 11; RFC 1122 3.2.1.8). -/
+  zero4 : ∀ e ∈ m.slots, ∀ z, e.2.zero = some z → ∀ a b c d, e.1 = .v4 a b c d →
+    z.header.length = v4Ihl z.header * 4 ∧ optionsFault4 z.header = none ∧
+      z.invoking.length ≤ 65535
+  /-- Every kept fragment ends at or before the known end of its datagram
+  (RFC 791 3.2, RFC 1122 3.3.2, RFC 8200 4.5). -/
+  ends : ∀ e ∈ m.slots, ∀ n, e.2.last = some n → ∀ f ∈ e.2.fragments, f.finish ≤ n
+  /-- Every kept fragment ends within 65,535 octets (RFC 791 3.1 Total Length;
+  RFC 8200 4.5). -/
+  fragmentEnd : ∀ e ∈ m.slots, ∀ f ∈ e.2.fragments, f.finish ≤ 65535
+  /-- Every queued ICMP message has at most 40 octets of options; an IPv4 one
+  has an option area a sender may send (no option error, no Security option)
+  and fits a 65,535-octet datagram with any encoding (RFC 791 3.1; RFC 1122
+  3.2.2.6 for the reflected Echo options). -/
+  icmpOptions4 : ∀ o ∈ m.icmpTransmitted, o.options.length ≤ 40 ∧ (o.ipv6 = false →
+    (∀ e, ¬ FictionetSpec.Ip.Ipv4OptionsError (optionArea4 o.options) e true) ∧
+    SecurityOk (optionArea4 o.options) ∧
+    ∀ payload, IcmpEncoded o payload →
+      20 + 4 * ((o.options.length + 3) / 4) + payload.length ≤ 65535)
+  /-- Every kept sent packet is no longer than its family's quote room: the
+  history keeps only the octets an ICMP error can quote (`Machine.record`;
+  RFC 1812 4.3.2.3, RFC 4443 2.4(c)). -/
+  sentLength : ∀ p ∈ m.sent, p.bytes.length ≤ quoteRoom p.ipv6
 
 theorem Kept.start (cfg : Config) (now : Nat) : Kept cfg (start cfg now) :=
-  ⟨by simp [Interface.start], by simp [Interface.start], by simp [Interface.start]⟩
+  ⟨by simp [Interface.start], by simp [Interface.start], by simp [Interface.start],
+    by simp [Interface.start], by simp [Interface.start], by simp [Interface.start],
+    by simp [Interface.start], icmpOptions4_start cfg now, sentLength_start cfg now⟩
 
 theorem slotsOk_of {cfg : Config} {m : Machine} (headers : ∀ e ∈ m.slots, ZeroHasHeader e)
     (k : Kept cfg m) : SlotsOk m := by
   intro e mem
-  refine ⟨?_, k.ecn e mem⟩
+  refine ⟨?_, k.ecn e mem, k.fragmentEnd e mem, k.ends e mem⟩
   intro z stored
   obtain ⟨header, named, v4⟩ := k.zeroStored e mem z stored
-  exact ⟨header, named, v4, headers e mem z stored⟩
+  exact ⟨header, named, v4, headers e mem z stored, k.zero4 e mem z stored⟩
 
 theorem slotsOk_kept {cfg : Config} {m : Machine} (ok : SlotsOk m)
-    (delivered : DeliveredWhole6 m) :
+    (delivered : DeliveredWhole6 m) (normal : ∀ e ∈ m.pathMtu, routeTos e.ipv6 e.tos = e.tos)
+    (icmp : IcmpOptions4 m) (sentLength : SentLength m) :
     (∀ e ∈ m.slots, ZeroHasHeader e) ∧ Kept cfg m := by
-  refine ⟨fun e mem z stored => ((ok e mem).1 z stored).2.2.2,
-    ⟨?_, fun e mem => (ok e mem).2, delivered⟩⟩
+  refine ⟨fun e mem z stored => ((ok e mem).1 z stored).2.2.2.1,
+    ⟨?_, fun e mem => (ok e mem).2.1, delivered, normal,
+      fun e mem z stored => ((ok e mem).1 z stored).2.2.2.2,
+      fun e mem => (ok e mem).2.2.2, fun e mem => (ok e mem).2.2.1, icmp, sentLength⟩⟩
   intro e mem z stored
   obtain ⟨header, named, v4, _⟩ := (ok e mem).1 z stored
   exact ⟨header, named, v4⟩
-
-theorem Kept.admitted {cfg : Config} {m m' : Machine} {msg : Message}
-    (g : Good cfg m) (k : Kept cfg m) (a : Admitted cfg m msg m') : Kept cfg m' :=
-  have ok := slotsOk_of g.zeroHeaders k
-  (slotsOk_kept (admitted_slotsOk a ok) (admitted_whole a ok k.delivered6)).2
 
 theorem icmpDrain_idle {cfg : Config} {s after : Machine} (h : IcmpDrain cfg s after) :
     after.controls = [] ∧ after.errors = [] := by
@@ -976,6 +1007,130 @@ theorem admitted_routeFamily {cfg : Config} (valid : cfg.Valid) {s after : Machi
   | accept action => exact transition_routeFamily valid action fam
   | congested => exact fam
 
+/-! ## Path MTU rows keep a normalized TOS
+
+Every row is stored by `putPath` of a `pathEntry` (`receivedPmtu`, the
+probes), whose TOS is `routeTos` (`pathEntry_normalized`); the other steps
+change only a row's estimate or probe, never its key. -/
+
+theorem putPath_pathNormal (s : Machine) (e : PathMtu)
+    (normal : ∀ p ∈ s.pathMtu, routeTos p.ipv6 p.tos = p.tos)
+    (new : routeTos e.ipv6 e.tos = e.tos) :
+    ∀ p ∈ s.putPath e, routeTos p.ipv6 p.tos = p.tos := by
+  intro p mem
+  rcases List.mem_append.mp mem with mem | mem
+  · exact normal p (List.mem_of_mem_filter mem)
+  · exact (List.mem_singleton.mp mem) ▸ new
+
+theorem pathsAfterRoutes_pathNormal {ps : List PathMtu} (before after : List Route)
+    (normal : ∀ e ∈ ps, routeTos e.ipv6 e.tos = e.tos) :
+    ∀ e ∈ pathsAfterRoutes ps before after, routeTos e.ipv6 e.tos = e.tos := by
+  intro e mem
+  change e ∈ ps.map _ at mem
+  obtain ⟨old, oldMem, eq⟩ := List.mem_map.mp mem
+  rw [← eq]
+  split <;> exact normal old oldMem
+
+theorem receivedPmtu_pathNormal {cfg : Config} {s : Machine} (c : Control)
+    (normal : ∀ e ∈ s.pathMtu, routeTos e.ipv6 e.tos = e.tos) :
+    ∀ e ∈ receivedPmtu cfg s c, routeTos e.ipv6 e.tos = e.tos := by
+  unfold receivedPmtu
+  cases c.ipv6 <;>
+    simp only [Bool.false_eq_true, ↓reduceIte,
+      Bool.false_and, Bool.true_and]
+  · split
+    · exact putPath_pathNormal _ _ normal (pathEntry_normalized _ _ _ _ _ _)
+    · exact normal
+  · split
+    · split
+      · exact normal
+      · exact putPath_pathNormal _ _ normal (pathEntry_normalized _ _ _ _ _ _)
+    · exact normal
+
+theorem icmpAction_pathNormal {cfg : Config} {s : Machine} {c : Control} {effect : IcmpEffect}
+    (h : IcmpAction cfg s c effect)
+    (normal : ∀ e ∈ s.pathMtu, routeTos e.ipv6 e.tos = e.tos) :
+    ∀ e ∈ (effect.apply s).pathMtu, routeTos e.ipv6 e.tos = e.tos := by
+  cases h <;> first
+  | exact normal
+  | exact pathsAfterRoutes_pathNormal _ _ normal
+  | (unfold reportReceived; dsimp only; split
+     · exact normal
+     · exact receivedPmtu_pathNormal _ normal)
+
+theorem icmpDrain_pathNormal {cfg : Config} {s after : Machine} (h : IcmpDrain cfg s after)
+    (normal : ∀ e ∈ s.pathMtu, routeTos e.ipv6 e.tos = e.tos) :
+    ∀ e ∈ after.pathMtu, routeTos e.ipv6 e.tos = e.tos := by
+  induction h with
+  | done => exact normal
+  | control s after c rest effect head action drain ih =>
+      have kept := icmpAction_pathNormal action normal
+      exact ih kept
+  | error s after r rest effect head action drain ih =>
+      apply ih
+      have tables := errorAction_tables action
+      rw [← tables.2.1] at normal
+      exact normal
+
+theorem probeSucceeded_pathNormal (s : Machine) (v : Bool) (src dst : List UInt8) (tos mtu : Nat)
+    (normal : ∀ e ∈ s.pathMtu, routeTos e.ipv6 e.tos = e.tos) :
+    ∀ e ∈ (s.probeSucceeded v src dst tos mtu).pathMtu, routeTos e.ipv6 e.tos = e.tos := by
+  intro e mem
+  obtain ⟨old, oldMem, eq⟩ := List.mem_map.mp mem
+  split at eq <;> subst eq <;> exact normal old oldMem
+
+theorem transition_pathNormal {cfg : Config} {s after : Machine} {msg : Message}
+    (h : Transition cfg s msg after)
+    (normal : ∀ e ∈ s.pathMtu, routeTos e.ipv6 e.tos = e.tos) :
+    ∀ e ∈ after.pathMtu, routeTos e.ipv6 e.tos = e.tos := by
+  cases h with
+  | packet4 =>
+      rename_i middle p b receive handled
+      apply icmpDrain_pathNormal handled
+      rw [(receive4_tables receive).2.1]
+      exact normal
+  | packet6 =>
+      rename_i middle p lm ok addressed receive handled
+      apply icmpDrain_pathNormal handled
+      rw [(receive6_tables receive).2.1]
+      exact normal
+  | tick => apply icmpDrain_pathNormal (by assumption); exact normal
+  | portUnreachable4 | portUnreachable6 =>
+      apply icmpDrain_pathNormal (by assumption)
+      simp only [Machine.report]; split <;> exact normal
+  | probe4 | probe6 =>
+      exact putPath_pathNormal _ _ normal (pathEntry_normalized _ _ _ _ _ _)
+  | redirect | adviseNegative | linkFailureCurrent =>
+      exact pathsAfterRoutes_pathNormal _ _ normal
+  | probeSucceeded => exact probeSucceeded_pathNormal _ _ _ _ _ _ normal
+  | _ => exact normal
+
+theorem admitted_pathNormal {cfg : Config} {s after : Machine} {msg : Message}
+    (h : Admitted cfg s msg after)
+    (normal : ∀ e ∈ s.pathMtu, routeTos e.ipv6 e.tos = e.tos) :
+    ∀ e ∈ after.pathMtu, routeTos e.ipv6 e.tos = e.tos := by
+  cases h with
+  | accept action => exact transition_pathNormal action normal
+  | congested => exact normal
+
+/-- The stored IPv4 header facts `admitted_icmpOptions4` reads. -/
+theorem Kept.storedHeaders4 {cfg : Config} {m : Machine} (k : Kept cfg m) : StoredHeaders4 m := by
+  intro e mem z stored a b c d key
+  obtain ⟨long, -, v4⟩ := k.zeroStored e mem z stored
+  obtain ⟨exact, accepted, -⟩ := k.zero4 e mem z stored a b c d key
+  refine ⟨?_, (v4 a b c d key).1, exact, accepted⟩
+  rw [key] at long
+  exact long
+
+/-- Every admitted step from a `Good` state keeps the `Kept` facts. -/
+theorem Kept.admitted {cfg : Config} (valid : cfg.Valid) {m m' : Machine} {msg : Message}
+    (g : Good cfg m) (k : Kept cfg m) (a : Admitted cfg m msg m') : Kept cfg m' :=
+  have ok := slotsOk_of g.zeroHeaders k
+  (slotsOk_kept (admitted_slotsOk a ok) (admitted_whole a ok k.delivered6)
+    (admitted_pathNormal a k.pathNormal)
+    (admitted_icmpOptions4 valid g.idle k.storedHeaders4 a k.icmpOptions4)
+    (admitted_sentLength a k.sentLength)).2
+
 /-- Every admitted step from a `Good` state with its `Kept` facts is `Good`.
 `zeroHeaders` alone is not kept (`ShortRebuiltHeader` below): the IPv6 finish
 rebuilds from the stored header, and `Kept.zeroStored` is what bounds it. -/
@@ -986,7 +1141,10 @@ theorem Good.admitted {cfg : Config} (valid : cfg.Valid) {m m' : Machine} {msg :
   exact ⟨fits, distinct, oneRoute, onePath, pathFamily,
     admitted_routeFamily valid a g.routeFamily, oneFailed, fresh,
     (slotsOk_kept (cfg := cfg) (admitted_slotsOk a (slotsOk_of g.zeroHeaders k))
-      (admitted_whole a (slotsOk_of g.zeroHeaders k) k.delivered6)).1, idle⟩
+      (admitted_whole a (slotsOk_of g.zeroHeaders k) k.delivered6)
+      (admitted_pathNormal a k.pathNormal)
+      (admitted_icmpOptions4 valid g.idle k.storedHeaders4 a k.icmpOptions4)
+      (admitted_sentLength a k.sentLength)).1, idle⟩
 
 namespace ShortRebuiltHeader
 
@@ -1122,3 +1280,4 @@ end IpSpec
 #print axioms IpSpec.Kept.admitted
 #print axioms IpSpec.Kept.start
 #print axioms IpSpec.Good.admitted
+#print axioms IpSpec.admitted_pathNormal

@@ -17,6 +17,7 @@ public import FictionetEngineIp.Groups.send_options_of_loop
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.send_Fragmented
 public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
+public import FictionetEngineIp.Groups.layer_IpLayer
 public import FictionetEngineIp.Groups.send_Ip_goes_whole
 public import FictionetEngineIp.Groups.send_request_of
 @[expose] public section
@@ -179,5 +180,33 @@ def send.Ip.emit_icmp
             | send.Fragmented.Unplanned =>
               send.Ip.refuse_first bufferBufferInst self1
     else send.Ip.refuse_first bufferBufferInst self
+
+/-- [fictionet_engine_ip::layer::{fictionet_engine_ip::layer::IpLayer<B, Q, S, F, H>}::encode_waiting]: loop 0:
+    Source: 'engines/ip/src/layer.rs' -/
+@[rust_loop]
+def layer.IpLayer.encode_waiting_loop
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : layer.IpLayer B Q S F H) (going : Bool) :
+  Result (layer.IpLayer B Q S F H)
+  := do
+  if going
+  then
+    let (going1, i) ← send.Ip.emit_icmp bufferBufferInst self.ip
+    layer.IpLayer.encode_waiting_loop bufferBufferInst { self with ip := i }
+      going1
+  else ok self
+partial_fixpoint
+
+/-- [fictionet_engine_ip::layer::{fictionet_engine_ip::layer::IpLayer<B, Q, S, F, H>}::encode_waiting]:
+    Source: 'engines/ip/src/layer.rs' -/
+@[reducible]
+def layer.IpLayer.encode_waiting
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : layer.IpLayer B Q S F H) :
+  Result (layer.IpLayer B Q S F H)
+  := do
+  layer.IpLayer.encode_waiting_loop bufferBufferInst self true
 
 end fictionet_engine_ip
