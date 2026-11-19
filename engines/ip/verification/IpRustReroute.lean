@@ -796,6 +796,215 @@ theorem gateway_failed_taken {Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
       rw [show engine.Ip.reroute inst { s with failed := r, storage := i8 } g x = ok s2 from hre,
         bind_ok]
 
+/-! ## Negative advice and link failures -/
+
+/-- The gateway the route cache names for a destination of family `v` is an
+address of family `v` (`Rel.routeFamily`). -/
+theorem route_gateway_family {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
+    (rel : Rel bytes s m) {v : Bool} {d : List UInt8} {t : Nat} {g : types.Address}
+    (found : m.route v d t = some (addr g)) : isV6 g = v := by
+  unfold IpSpec.Machine.route at found
+  obtain ⟨r, hr, hg⟩ := Option.map_eq_some_iff.mp found
+  have mem := List.mem_of_find?_eq_some hr
+  have on := List.find?_some hr
+  have v' := IpSpec.route_on_ipv6 on
+  have fam := rel.routeFamily r mem
+  rw [hg, length_addr, v'] at fam
+  cases h1 : isV6 g <;> cases v <;> simp_all
+
+/-- The failure of `g` either way: when the state some choice leaves fits,
+`gateway_failed` takes it; otherwise it refuses with the engine as it was
+and no choice fits. -/
+theorem gateway_failed_cases {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : types.Address) :
+    (∃ s' routes', engine.Ip.gateway_failed inst s g = ok (true, s') ∧
+      IpSpec.Moved (conf s.config Q S F H) m (isV6 g) (addr g) routes' ∧
+      (m.failedOver (isV6 g) (addr g) routes').Fits (conf s.config Q S F H) ∧
+      Rel bytes s' (m.failedOver (isV6 g) (addr g) routes') ∧
+      s'.config = s.config ∧ HandlesStep s s') ∨
+    (engine.Ip.gateway_failed inst s g = ok (false, s) ∧
+      ∀ routes, IpSpec.Moved (conf s.config Q S F H) m (isV6 g) (addr g) routes →
+        ¬ (m.failedOver (isV6 g) (addr g) routes).Fits (conf s.config Q S F H)) := by
+  obtain ⟨r0, moved0⟩ := IpSpec.moved_exists (conf s.config Q S F H) m (isV6 g) (addr g)
+  by_cases fit : (m.failedOver (isV6 g) (addr g) r0).Fits (conf s.config Q S F H)
+  · exact .inl (gateway_failed_taken bytes inst s m rel g r0 moved0 fit)
+  · refine .inr ⟨gateway_failed_refused bytes inst s m rel g r0 moved0 fit, fun routes moved f => ?_⟩
+    exact fit ((IpSpec.failedOver_fits_iff _ m (isV6 g) (addr g) (gateways_length s.config g)
+      r0 routes moved0 moved).mpr f)
+
+/-- RFC 1122 3.4 ADVISE_DELIVPROB, two-sided (`UpperStep`). With no route
+cache entry for the destination nothing changes (`adviseDirect`).
+Positive advice drops the gateway's failed mark (`advisePositive`).
+Negative advice is the failure of the entry's gateway: taken exactly when
+the state some route choice leaves fits (`adviseNegative`); otherwise the
+engine is as it was and the spec admits no step. -/
+theorem advise_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (positive : Bool)
+    (loc remote : types.Address) (tos : U8) :
+    ∃ r s', engine.Ip.advise inst s positive loc remote tos = ok (r, s') ∧
+      UpperStep bytes s m (.advise (isV6 remote) positive (addr loc) (addr remote) tos.val) r s' := by
+  obtain ⟨o, ho, hov⟩ := route_spec inst bytes s m rel remote tos
+  unfold engine.Ip.advise
+  rw [ho, bind_ok]
+  cases o with
+  | none =>
+    have absent : m.route (isV6 remote) (addr remote) tos.val = none := by rw [← hov]; rfl
+    refine ⟨true, s, rfl, rfl, HandlesStep.refl s, ?_⟩
+    simp only [↓reduceIte]
+    exact ⟨m, (IpSpec.advise_direct_admitted _ m _ _ _ _ _ absent rel.fits m).mpr rfl, rel⟩
+  | some g =>
+    have found : m.route (isV6 remote) (addr remote) tos.val = some (addr g) := by
+      rw [← hov]; rfl
+    have fam := route_gateway_family bytes rel found
+    cases positive with
+    | true =>
+      obtain ⟨r', st, run, rel'⟩ := unfail_rel bytes inst s m rel g
+      refine ⟨true, { s with failed := r', storage := st }, by simp [run], rfl,
+        HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
+      simp only [↓reduceIte]
+      rw [fam] at rel'
+      exact ⟨_, .accept (.advisePositive m _ _ _ _ _ found) rel'.fits, rel'⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rcases gateway_failed_cases bytes inst s m rel g with
+        ⟨s', routes', run, moved', fit', rel', cfg', hs'⟩ | ⟨run, none_⟩
+      · refine ⟨true, s', run, cfg', hs', ?_⟩
+        simp only [↓reduceIte]
+        rw [fam] at moved' fit' rel'
+        exact ⟨_, (IpSpec.adviseNegative_admitted _ m _ _ _ _ _ found _).mpr
+          ⟨routes', moved', rfl, fit'⟩, rel'⟩
+      · refine ⟨false, s, run, rfl, HandlesStep.refl s, ?_⟩
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        refine ⟨by trivial, ?_⟩
+        rintro ⟨m', adm⟩
+        obtain ⟨routes, moved, rfl, fit⟩ :=
+          (IpSpec.adviseNegative_admitted _ m _ _ _ _ _ found m').mp adm
+        rw [← fam] at moved fit
+        exact none_ routes moved fit
+
+/-- `step` runs `advise` for its message. -/
+theorem step_advise {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (positive : Bool) (loc remote : types.Address) (tos : U8) :
+    engine.Ip.step inst s (.Advise positive loc remote tos) =
+      engine.Ip.advise inst s positive loc remote tos := rfl
+
+/-- Advice the engine took is a call of a run. -/
+theorem CallStep.of_advise {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine} (rel : Rel bytes s m) {positive : Bool}
+    {loc remote : types.Address} {tos : U8}
+    (runs : engine.Ip.advise inst s positive loc remote tos = ok (true, s')) :
+    ∃ m', CallStep bytes inst (.step (.Advise positive loc remote tos))
+      (.advise (isV6 remote) positive (addr loc) (addr remote) tos.val) s m s' m' := by
+  obtain ⟨r, s2, go, up⟩ := advise_refines bytes inst s m rel positive loc remote tos
+  rw [runs] at go
+  simp only [ok.injEq, Prod.mk.injEq] at go
+  obtain ⟨hr, hs⟩ := go
+  subst hr hs
+  exact CallStep.of_upper bytes rel (Call.next_step (by rw [step_advise]; exact runs)) up
+
+/-- The spec's view of a link failure report. -/
+def linkFailure (f : engine.LinkFailure) : StackBoundary.LinkFailure :=
+  ⟨isV6 f.destination, addr f.source, addr f.destination, f.tos.val, addr f.next_hop⟩
+
+/-- A link transmission failure (RFC 1122 3.3.1.4, 3.3.1.5), a lower input
+(`LowerStep`). When the failed hop is not the current next hop of the
+destination nothing changes (`linkFailureStale`). When it is, the engine
+fails the gateway: it takes the failure when the state some route choice
+leaves fits (`linkFailureCurrent`), and otherwise refuses with the engine
+as it was, which is the spec's congestion drop, then the only step the spec
+admits. -/
+theorem link_failure_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (f : engine.LinkFailure) :
+    ∃ r s', engine.Ip.link_failure inst s f = ok (r, s') ∧
+      LowerStep bytes s m (.linkFailure (linkFailure f)) s' ∧
+      (r = false → s' = s ∧
+        ∀ m', IpSpec.Admitted (conf s.config Q S F H) m (.linkFailure (linkFailure f)) m' ↔
+          m' = m) := by
+  obtain ⟨o, ho, hov⟩ := route_spec inst bytes s m rel f.destination f.tos
+  unfold engine.Ip.link_failure
+  rw [ho, bind_ok]
+  cases o with
+  | none =>
+    have stale : m.route (linkFailure f).ipv6 (linkFailure f).destination (linkFailure f).tos ≠
+        some (linkFailure f).nextHop := by
+      simp only [linkFailure, ← hov]; simp
+    refine ⟨true, s, rfl, ⟨rfl, HandlesStep.refl s, m,
+      (IpSpec.linkFailureStale_admitted _ m _ stale rel.fits m).mpr rfl, rel⟩, by simp⟩
+  | some g =>
+    have found : m.route (isV6 f.destination) (addr f.destination) f.tos.val = some (addr g) := by
+      rw [← hov]; rfl
+    have fam := route_gateway_family bytes rel found
+    simp only [same_spec, bind_ok]
+    by_cases hit : (isV6 g == isV6 f.next_hop && addr g == addr f.next_hop) = true
+    · have pair : isV6 g = isV6 f.next_hop ∧ addr g = addr f.next_hop := by simpa using hit
+      have current : m.route (linkFailure f).ipv6 (linkFailure f).destination (linkFailure f).tos =
+          some (linkFailure f).nextHop := by
+        simp only [linkFailure]; rw [found, pair.2]
+      have v : (linkFailure f).ipv6 = isV6 g := fam.symm
+      have a : (linkFailure f).nextHop = addr g := pair.2.symm
+      simp only [hit, ↓reduceIte]
+      rcases gateway_failed_cases bytes inst s m rel g with
+        ⟨s', routes', run, moved', fit', rel', cfg', hs'⟩ | ⟨run, none_⟩
+      · refine ⟨true, s', run, ⟨cfg', hs', _, ?_, rel'⟩, by simp⟩
+        refine (IpSpec.linkFailureCurrent_admitted _ m _ current _).mpr (.inl ⟨routes', ?_, ?_, fit'⟩)
+        · rw [v, a]; exact moved'
+        · rw [v, a]
+      · have none' : ∀ routes, IpSpec.Moved (conf s.config Q S F H) m (linkFailure f).ipv6
+            (linkFailure f).nextHop routes →
+            ¬ (m.failedOver (linkFailure f).ipv6 (linkFailure f).nextHop routes).Fits
+              (conf s.config Q S F H) := by
+          rw [v, a]; exact none_
+        have onlyStep : ∀ m', IpSpec.Admitted (conf s.config Q S F H) m
+            (.linkFailure (linkFailure f)) m' ↔ m' = m := by
+          intro m'
+          rw [IpSpec.linkFailureCurrent_admitted _ m _ current m']
+          constructor
+          · rintro (⟨routes, moved, rfl, fit⟩ | ⟨same, -⟩)
+            · exact absurd fit (none' routes moved)
+            · exact same
+          · rintro rfl
+            exact .inr ⟨rfl, none'⟩
+        exact ⟨false, s, run, ⟨rfl, HandlesStep.refl s, m, (onlyStep m).mpr rfl, rel⟩,
+          fun _ => ⟨rfl, onlyStep⟩⟩
+    · have stale : m.route (linkFailure f).ipv6 (linkFailure f).destination (linkFailure f).tos ≠
+          some (linkFailure f).nextHop := by
+        simp only [linkFailure]
+        rw [found]
+        intro e
+        simp only [Option.some.injEq] at e
+        exact hit (by simp [isV6_of_addr e, e])
+      have hf : (isV6 g == isV6 f.next_hop && addr g == addr f.next_hop) = false := by
+        simpa using hit
+      simp only [hf, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨true, s, rfl, ⟨rfl, HandlesStep.refl s, m,
+        (IpSpec.linkFailureStale_admitted _ m _ stale rel.fits m).mpr rfl, rel⟩, by simp⟩
+
+/-- `step` runs `link_failure` for its message. -/
+theorem step_link_failure {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (f : engine.LinkFailure) :
+    engine.Ip.step inst s (.LinkFailure f) = engine.Ip.link_failure inst s f := rfl
+
+/-- A lower step is a call of a run. -/
+theorem CallStep.of_lower {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine} {call : Call B} {message : IpSpec.Message}
+    (rel : Rel bytes s m) (runs : call.next inst s = ok s')
+    (low : LowerStep bytes s m message s') :
+    ∃ m', CallStep bytes inst call message s m s' m' := by
+  obtain ⟨cfg, hs, m', adm, rel'⟩ := low
+  exact ⟨m', runs, cfg, rel, rel', adm, hs⟩
+
+/-- A link failure is a call of a run, taken or refused. -/
+theorem CallStep.of_link_failure {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine} (rel : Rel bytes s m) {f : engine.LinkFailure}
+    {r : Bool} (runs : engine.Ip.link_failure inst s f = ok (r, s')) :
+    ∃ m', CallStep bytes inst (.step (.LinkFailure f)) (.linkFailure (linkFailure f)) s m s' m' := by
+  obtain ⟨r2, s2, go, low, -⟩ := link_failure_refines bytes inst s m rel f
+  rw [runs] at go
+  simp only [ok.injEq, Prod.mk.injEq] at go
+  obtain ⟨-, hs⟩ := go
+  subst hs
+  exact CallStep.of_lower bytes rel (Call.next_step (by rw [step_link_failure]; exact runs)) low
+
 end Reroute
 
 end IpRust
@@ -806,3 +1015,8 @@ end IpRust
 #print axioms IpRust.mark_rel
 #print axioms IpRust.reroute_rel
 #print axioms IpRust.gateway_failed_taken
+#print axioms IpRust.gateway_failed_cases
+#print axioms IpRust.advise_refines
+#print axioms IpRust.CallStep.of_advise
+#print axioms IpRust.link_failure_refines
+#print axioms IpRust.CallStep.of_link_failure
