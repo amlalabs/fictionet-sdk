@@ -246,6 +246,9 @@ package tlsSpec where
 -- The client window: write flags, records per message, the window invariants.
 @[default_target] lean_lib TlsClientWindow
 
+-- Witnesses of the client window on mainAuthRun.
+@[default_target] lean_lib TlsClientFlightRun
+
 -- A server reading accepted early data holds the early key.
 @[default_target] lean_lib TlsEarlyRead
 
