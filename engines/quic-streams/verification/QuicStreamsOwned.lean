@@ -17,7 +17,7 @@ noncomputable section
 theorem total_replace_same {m : Machine} {s t : Stream} {f : Stream → Nat}
     (member : m.streams s.id = some s) (same : f t = f s) :
     total (replace m s.id t) f = total m f := by
-  apply total_congr
+  refine total_congr (m := m) (m' := replace m s.id t) (f := f) ?_ rfl
   intro id
   by_cases equal : id = s.id
   · subst id

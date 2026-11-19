@@ -47,6 +47,7 @@ theorem MessagesKept.eventStep {c d : State} {ev : QuicEvent} (h : MessagesKept 
   | took _ order checked =>
     exact h.commit order (messageFacts_of_checks checked fun own => absurd own (Side.peer_ne _))
   | refused => exact MessagesKept.erase w k cfg _
+  | aborted => exact MessagesKept.erase w k cfg _
   | secret => exact h
 
 theorem WindowShape.eventStep {c d : State} {ev : QuicEvent} (h : WindowShape c)
@@ -55,6 +56,7 @@ theorem WindowShape.eventStep {c d : State} {ev : QuicEvent} (h : WindowShape c)
   | sent _ order => exact h.commit order
   | took _ order => exact h.commit order
   | refused => exact WindowShape.erase _
+  | aborted => exact WindowShape.erase _
   | secret => exact h
 
 theorem NoEarlyRequest.eventStep {c d : State} {ev : QuicEvent} (h : NoEarlyRequest c)
@@ -65,6 +67,7 @@ theorem NoEarlyRequest.eventStep {c d : State} {ev : QuicEvent} (h : NoEarlyRequ
   | took _ order checked =>
     exact h.commit order (earlyFacts_of_checks checked) (eoed_of_checks checked)
   | refused => exact NoEarlyRequest.erase _
+  | aborted => exact NoEarlyRequest.erase _
   | secret => exact h
 
 theorem EarlyWriteKept.eventStep {c d : State} {ev : QuicEvent} (h : EarlyWriteKept w cfg c)
@@ -73,6 +76,7 @@ theorem EarlyWriteKept.eventStep {c d : State} {ev : QuicEvent} (h : EarlyWriteK
   | sent _ order checked => exact h.commit order (earlyFacts_of_checks checked)
   | took _ order checked => exact h.commit order (earlyFacts_of_checks checked)
   | refused => exact EarlyWriteKept.erase w cfg _
+  | aborted => exact EarlyWriteKept.erase w cfg _
   | secret => exact h
 
 theorem SecretsHeld.eventStep (services : RecordServicesOk w k) {c d : State} {ev : QuicEvent}
@@ -82,6 +86,7 @@ theorem SecretsHeld.eventStep (services : RecordServicesOk w k) {c d : State} {e
   | sent _ order checked => exact h.commit services shape order (commitFacts_of_checks checked)
   | took _ order checked => exact h.commit services shape order (commitFacts_of_checks checked)
   | refused => exact SecretsHeld.erase _
+  | aborted => exact SecretsHeld.erase _
   | secret => exact h
 
 /-! ## Every position of a walk -/
@@ -207,6 +212,7 @@ theorem EventStep.deterministic {c d d' : State} {ev : QuicEvent}
     cases two with
     | took _ order' => rw [order] at order'; cases order'; rfl
   | refused => cases two; rfl
+  | aborted => cases two; rfl
   | secret => cases two; rfl
 
 theorem EventPath.deterministic {c d d' : State} {events : List QuicEvent}

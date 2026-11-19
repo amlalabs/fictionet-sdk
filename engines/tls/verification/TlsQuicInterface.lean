@@ -96,6 +96,9 @@ inductive QuicEvent where
   | refused (level : Level) (bytes : Bytes) (alert : UInt8)
   /-- TLS hands QUIC a secret for a level and direction. -/
   | secret (level : Level) (fromClient : Bool) (secret : Bytes)
+  /-- TLS aborts the handshake on its own, with an alert (RFC 9001 section
+  4.8; RFC 8446 section 4.1.1). -/
+  | aborted (alert : UInt8)
 
 /-- RFC 9001 section 4.1.3: the level of message `m` in state `c`. -/
 def stateLevel (c : State) (m : Body) : Option Level :=
@@ -139,6 +142,13 @@ inductive EventStep (w : Codec) (k : Crypto) (cfg : Config) : State → QuicEven
   | secret {c : State} {level : Level} {fromClient : Bool} {s : Bytes} :
       levelSecret c level fromClient = some s →
       EventStep w k cfg c (.secret level fromClient s) c
+  /-- RFC 9001 section 4.8, RFC 8446 section 4.1.1: TLS aborts a negotiation
+  it cannot complete, with the alert `LocalAbortAllowed` allows; QUIC sends
+  it as CONNECTION_CLOSE 0x0100 + alert. The state is erased, as `Abort`
+  erases it (`Step.abortNegotiation`). -/
+  | aborted {c : State} {alert : UInt8} :
+      c.failed = false → LocalAbortAllowed w k cfg c alert →
+      EventStep w k cfg c (.aborted alert) (erase c)
 
 /-- A walk: each event steps from the state before it to the state after. -/
 def Walk (w : Codec) (k : Crypto) (cfg : Config) (states : List State)
@@ -170,6 +180,12 @@ def eventsSecrets (events : List QuicEvent) : List (Level × Bool × Bytes) :=
 def eventsRejects (events : List QuicEvent) (level : Level) (bytes : Bytes) : Option UInt8 :=
   events.findSome? fun
     | .refused l b a => if l = level ∧ b = bytes then some a else none
+    | _ => none
+
+/-- The alert TLS aborted the handshake with, if it did. -/
+def eventsAborted (events : List QuicEvent) : Option UInt8 :=
+  events.findSome? fun
+    | .aborted a => some a
     | _ => none
 
 /-- A state a QUIC mode starts from: the engine's initial state after key
@@ -539,6 +555,37 @@ theorem levelSecret_erase (c : State) (level : Level) (fromClient : Bool) :
     levelSecret (erase c) level fromClient = none := by
   cases level <;> cases fromClient <;> rfl
 
+/-- An erased state takes no event of any kind: it sends, takes, refuses and
+aborts nothing, and holds no secret. -/
+theorem EventStep.not_erase {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {e : QuicEvent} : ¬ EventStep w k cfg (erase c) e d := by
+  intro step
+  cases step with
+  | sent failed => cases failed
+  | took failed => cases failed
+  | refused failed => cases failed
+  | secret held => rw [levelSecret_erase] at held; cases held
+  | aborted failed => cases failed
+
+/-- No event follows an event that erases the state. -/
+theorem Walk.erased_last {w : Codec} {k : Crypto} {cfg : Config} {states : List State}
+    {events : List QuicEvent} (walk : Walk w k cfg states events) {i : Nat} {c : State}
+    (hd : states[i + 1]? = some (erase c)) : ∀ j, i < j → events[j]? = none := by
+  have next : events[i + 1]? = none := by
+    cases h : events[i + 1]? with
+    | none => rfl
+    | some e =>
+      obtain ⟨c', d', hc', _, step'⟩ := walk.2 (i + 1) e h
+      rw [hd] at hc'
+      cases hc'
+      exact absurd step' EventStep.not_erase
+  intro j lt
+  have len : events.length ≤ i + 1 := by
+    rw [List.getElem?_eq_none_iff] at next
+    exact next
+  rw [List.getElem?_eq_none_iff]
+  omega
+
 /-- RFC 8446 section 6.2: a refusal is fatal. No event of any kind follows
 it: the erased state sends, takes and refuses nothing, and holds no secret. -/
 theorem Walk.refused_last {w : Codec} {k : Crypto} {cfg : Config} {states : List State}
@@ -547,24 +594,16 @@ theorem Walk.refused_last {w : Codec} {k : Crypto} {cfg : Config} {states : List
     ∀ j, i < j → events[j]? = none := by
   obtain ⟨c, d, _, hd, step⟩ := walk.2 i _ at_
   cases step
-  have next : events[i + 1]? = none := by
-    cases h : events[i + 1]? with
-    | none => rfl
-    | some e =>
-      obtain ⟨c', d', hc', _, step'⟩ := walk.2 (i + 1) e h
-      rw [hd] at hc'
-      cases hc'
-      cases step' with
-      | sent failed => cases failed
-      | took failed => cases failed
-      | refused failed => cases failed
-      | secret held => rw [levelSecret_erase] at held; cases held
-  intro j lt
-  have len : events.length ≤ i + 1 := by
-    rw [List.getElem?_eq_none_iff] at next
-    exact next
-  rw [List.getElem?_eq_none_iff]
-  omega
+  exact walk.erased_last hd
+
+/-- RFC 8446 sections 4.1.1 and 6.2: an abort is fatal. No event of any kind
+follows it. -/
+theorem Walk.aborted_last {w : Codec} {k : Crypto} {cfg : Config} {states : List State}
+    {events : List QuicEvent} (walk : Walk w k cfg states events) {i : Nat} {alert : UInt8}
+    (at_ : events[i]? = some (.aborted alert)) : ∀ j, i < j → events[j]? = none := by
+  obtain ⟨c, d, _, hd, step⟩ := walk.2 i _ at_
+  cases step
+  exact walk.erased_last hd
 
 /-- Committing its own message leaves the peer's Finished flag alone. -/
 theorem peerFinished_commit_own (w : Codec) (k : Crypto) (cfg : Config) (c : State) (m : Body)
@@ -638,6 +677,8 @@ theorem Walk.peerFinished_taken {w : Codec} {k : Crypto} {cfg : Config} {states 
           rw [peerFinished_commit_other _ _ _ _ _ _ _ other] at done
           exact absurd done before
       | refused =>
+        simp [peerFinished, TlsEngine.erase] at done
+      | aborted =>
         simp [peerFinished, TlsEngine.erase] at done
       | secret => exact absurd done before
 

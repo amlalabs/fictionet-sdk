@@ -55,6 +55,8 @@ theorem ServerAuthWindow.eventStep (server : cfg.side = .server) (none_ : cfg.cr
   cases step with
   | took => exact absurd own id
   | refused => exact absurd own id
+  | aborted _ allowed =>
+    rcases phase with ph | ph <;> simp [LocalAbortAllowed, ph] at allowed
   | secret => exact ⟨running, phase, psk, sfin, cfin⟩
   | @sent m p _ _ order _ sender =>
     have keep {α : Type} (f : State → α)
