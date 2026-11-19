@@ -20,7 +20,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::exact]: loop 0:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[rust_loop]
 def fields.exact_loop
   (a : Slice Std.U8) (b : Slice Std.U8) (i : Std.Usize) (equal : Bool) :
@@ -37,7 +38,8 @@ def fields.exact_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::exact]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 def fields.exact (a : Slice Std.U8) (b : Slice Std.U8) : Result Bool := do
   let i := Slice.len a
   let i1 := Slice.len b

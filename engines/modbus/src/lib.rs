@@ -1,4 +1,10 @@
 #![no_std]
+#![forbid(unsafe_code)]
+// Aeneas emits axioms for integer TryFrom. Transaction indices come from
+// a 16-row table and fit in the identifier field.
+#![allow(clippy::cast_possible_truncation)]
+// Aeneas leaves Option::map_or and Option::map_or_else opaque.
+#![allow(clippy::option_if_let_else)]
 //! Connection state for the Modbus TCP messaging module.
 
 use fictionet_core::{Matches, Table};
@@ -6,17 +12,24 @@ use fictionet_core::{Matches, Table};
 /// A TCP connection has one role for its entire lifetime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
+    /// Initiates Modbus transactions on this connection.
     Client,
+    /// Handles requests received on this connection.
     Server,
 }
 
 /// The address and ports assigned by TCP management.
 #[derive(Clone, Copy, Debug)]
 pub struct Connection {
+    /// Monotonically increasing handle given by TCP management.
     pub id: u64,
+    /// Remote address as represented by TCP management.
     pub remote: u64,
+    /// Port on the local host.
     pub local_port: u16,
+    /// Port on the remote host.
     pub remote_port: u16,
+    /// Modbus role assigned for this connection's lifetime.
     pub role: Role,
 }
 
@@ -28,11 +41,14 @@ impl Matches<u64> for Handle {
     }
 }
 
-/// Live TCP connections and the newest handle admitted. Closed rows are
-/// reusable, while the newest handle prevents an old one from being
+/// Live TCP connections and the newest handle admitted.
+///
+/// Closed rows are reusable. The newest handle prevents an old one from being
 /// admitted again. Every `u64` handle is usable once, `u64::MAX` included.
 pub struct Connections<const C: usize> {
+    /// Newest handle ever admitted, including after it closes.
     pub newest: Option<u64>,
+    /// Live rows keyed by their connection handles.
     pub rows: Table<u64, Connection, C>,
 }
 
@@ -44,6 +60,7 @@ impl<const C: usize> Default for Connections<C> {
 
 impl<const C: usize> Connections<C> {
     /// Start with no live connections.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             newest: None,
@@ -73,9 +90,8 @@ impl<const C: usize> Connections<C> {
 
     /// Retire one live connection and release its table row.
     pub fn closed(&mut self, id: u64) -> bool {
-        let at = match self.rows.find(&Handle(id)) {
-            Some(at) => at,
-            None => return false,
+        let Some(at) = self.rows.find(&Handle(id)) else {
+            return false;
         };
         self.rows.remove(at).is_some()
     }
@@ -85,7 +101,9 @@ impl<const C: usize> Connections<C> {
 /// records that TCP management has taken the request: only then can a
 /// response match it [TCP 4.4.1.3].
 pub struct Pending<Q> {
+    /// Request retained for matching the eventual response.
     pub request: Q,
+    /// Whether TCP management has taken the request.
     pub sent: bool,
 }
 
@@ -103,12 +121,14 @@ impl<Q> Default for ClientPending<Q> {
 }
 
 impl<Q> ClientPending<Q> {
+    /// Starts with no pending client requests.
+    #[must_use]
     pub fn new() -> Self {
         Self { rows: Table::new() }
     }
 
     /// A globally free identifier is also free on the requested connection.
-    pub fn fresh_tid(&self, _connection: u64) -> u16 {
+    pub const fn fresh_tid(&self, _connection: u64) -> u16 {
         match self.rows.vacant() {
             Some(at) => at as u16,
             None => 16,
@@ -131,7 +151,7 @@ impl<Q> ClientPending<Q> {
     }
 
     /// TCP management has taken the request with this identifier.
-    pub fn sent(&mut self, tid: u16) -> bool {
+    pub const fn sent(&mut self, tid: u16) -> bool {
         match self.rows.get_mut(tid as usize) {
             Some(pending) => {
                 pending.sent = true;
@@ -143,12 +163,12 @@ impl<Q> ClientPending<Q> {
 
     /// Whether a response on `connection` with `tid` answers a pending
     /// request: one on that same connection that has been sent [TCP 4.4.1.3].
-    fn matched(&self, connection: u64, tid: u16) -> bool {
+    const fn matched(&self, connection: u64, tid: u16) -> bool {
         self.holds(tid as usize, connection) && self.was_sent(tid as usize)
     }
 
     /// Whether row `at` holds a transaction on `connection`.
-    fn holds(&self, at: usize, connection: u64) -> bool {
+    const fn holds(&self, at: usize, connection: u64) -> bool {
         match self.rows.key(at) {
             Some(key) => *key == connection,
             None => false,
@@ -156,7 +176,7 @@ impl<Q> ClientPending<Q> {
     }
 
     /// Whether row `at` holds a transaction that has been sent.
-    fn was_sent(&self, at: usize) -> bool {
+    const fn was_sent(&self, at: usize) -> bool {
         match self.rows.get(at) {
             Some(pending) => pending.sent,
             None => false,
@@ -165,7 +185,7 @@ impl<Q> ClientPending<Q> {
 
     /// The request a response on `connection` with `tid` answers, to read
     /// the response against. Any other response is unmatched.
-    pub fn matching(&self, connection: u64, tid: u16) -> Option<&Q> {
+    pub const fn matching(&self, connection: u64, tid: u16) -> Option<&Q> {
         if !self.matched(connection, tid) {
             return None;
         }
@@ -259,10 +279,11 @@ mod tests {
     #[test]
     fn client_identifiers_stay_free_across_connections_and_reuse() {
         let mut pending = ClientPending::new();
-        for i in 0..16 {
-            let tid = pending.fresh_tid(i);
-            assert_eq!(pending.reserve(i, i), Some(tid));
-            assert_eq!(tid, i as u16);
+        for id in 0_u16..16 {
+            let connection = u64::from(id);
+            let tid = pending.fresh_tid(connection);
+            assert_eq!(pending.reserve(connection, id), Some(tid));
+            assert_eq!(tid, id);
         }
         assert_eq!(pending.fresh_tid(3), 16);
         assert_eq!(pending.reserve(3, 20), None);
