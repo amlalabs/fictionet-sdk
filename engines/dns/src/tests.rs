@@ -1635,6 +1635,63 @@ fn a_udp_query_fits_512_octets_or_the_receive_size_with_opt() {
     // With OPT, up to this host's receive size (1232 in `config`).
     assert!(engine.server_size_ok(&udp, &query(0, 1, 1, opt, 1, 1232), 1232));
     assert!(!engine.server_size_ok(&udp, &query(0, 1, 1, opt, 1, 1233), 1233));
+    // What the server does with each, given whether the held questions
+    // are full. The engine has no listener, so it drops everything.
+    let plain = query(0, 1, 1, none, 0, 40);
+    assert_eq!(
+        engine.server_action(&udp, &plain, 40, false),
+        server::ServerAction::Drop
+    );
+    let listening = Engine::new(Config {
+        listeners: [endpoint(1, 53), Endpoint::ZERO],
+        listener_count: 1,
+        ..config()
+    })
+    .expect("valid config");
+    assert_eq!(
+        listening.server_action(&udp, &plain, 40, false),
+        server::ServerAction::Keep
+    );
+    // Full: dropped over UDP; a TCP query is refused (but this TCP key is
+    // not a connection to the listener, so it is not for the server).
+    assert_eq!(
+        listening.server_action(&udp, &plain, 40, true),
+        server::ServerAction::Drop
+    );
+    assert_eq!(
+        listening.server_action(&tcp, &plain, 40, true),
+        server::ServerAction::Drop
+    );
+    // A TCP query on a connection a peer opened to the listener is kept,
+    // and refused with SERVFAIL when full.
+    let mut serving = listening;
+    serving.step(Input::Established(Connection {
+        key: 3,
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+        client: false,
+        activity: 0,
+    }));
+    assert_eq!(
+        serving.server_action(&tcp, &plain, 40, false),
+        server::ServerAction::Keep
+    );
+    assert_eq!(
+        serving.server_action(&tcp, &plain, 40, true),
+        server::ServerAction::Respond { rcode: 2 }
+    );
+    let listening = serving;
+    // An immediate error is returned whether or not the table is full.
+    let axfr = query(0, 1, 252, none, 0, 40);
+    assert_eq!(
+        listening.server_action(&udp, &axfr, 40, true),
+        server::ServerAction::Respond { rcode: 5 }
+    );
+    // Too large: dropped before the error is looked at.
+    assert_eq!(
+        listening.server_action(&udp, &axfr, 513, false),
+        server::ServerAction::Drop
+    );
     // TCP takes any framed message.
     assert!(engine.server_size_ok(&tcp, &query(0, 1, 1, none, 0, 65535), 65535));
     assert!(!engine.server_size_ok(&tcp, &query(0, 1, 1, none, 0, 0), 65536));
