@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.IP_RESERVE
-public import FictionetEngineTcp.Groups.USER_RESERVE
+public import FictionetEngineTcp.Groups.IP_WORK
+public import FictionetEngineTcp.Groups.USER_WORK
+public import FictionetEngineTcp.Groups.POLLS
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 @[expose] public section
@@ -24,6 +25,53 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::free]:
+    Source: 'engines/tcp/src/lib.rs' -/
+def Tcp.free
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (ip : Std.Usize) (user : Std.Usize) :
+  Result Bool
+  := do
+  let i ← fictionet_core.queue.Queue.impl.len self.ip
+  let i1 ← lift (UScalar.cast .U128 i)
+  let i2 ← lift (UScalar.cast .U128 self.deferred_len)
+  let i3 ← i1 + i2
+  let i4 ← lift (UScalar.cast .U128 self.batch_reserve)
+  let i5 ← i3 + i4
+  let i6 ← lift (UScalar.cast .U128 ip)
+  let ip_used ← i5 + i6
+  let i7 ← fictionet_core.queue.Queue.impl.len self.user
+  let i8 ← lift (UScalar.cast .U128 i7)
+  let i9 ← lift (UScalar.cast .U128 user)
+  let user_used ← i8 + i9
+  let i10 ← lift (UScalar.cast .U128 IPQ)
+  let i11 ← lift (UScalar.cast .U128 USERQ)
+  ok ((ip_used <= i10) && (user_used <= i11))
+
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::work_room]:
+    Source: 'engines/tcp/src/lib.rs' -/
+def Tcp.work_room
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+  Result Bool
+  := do
+  let b ← control.Tcb.spent self.tcb
+  let b1 ←
+    Tcp.free coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self IP_WORK USER_WORK
+  ok ((¬ b) && b1)
+
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::output_room]:
     Source: 'engines/tcp/src/lib.rs' -/
 def Tcp.output_room
@@ -36,13 +84,10 @@ def Tcp.output_room
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
   Result Bool
   := do
-  let i ← fictionet_core.queue.Queue.impl.len self.ip
-  let i1 ← i + self.deferred_len
-  let i2 ← i1 + self.batch_reserve
-  let i3 ← i2 + IP_RESERVE
-  let i4 ← fictionet_core.queue.Queue.impl.len self.user
-  let i5 ← i4 + USER_RESERVE
-  ok ((i3 <= IPQ) && (i5 <= USERQ))
+  let i ← IP_ROOM
+  let i1 ← USER_ROOM
+  Tcp.free coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst typesServicesInst self i i1
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::room_below]:
     Source: 'engines/tcp/src/lib.rs' -/

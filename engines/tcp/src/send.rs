@@ -563,15 +563,35 @@ impl<const SENT: usize> SentRing<SENT> {
         }
     }
 
-    /// The place of the entry that starts at wire position `seq`. Entries
-    /// are contiguous and nonempty with fewer than 2^31 positions in
-    /// flight, so at most one starts there: the oldest and the newest are
-    /// tried first, since a segment being queued is almost always one of
-    /// them, then the rest.
+    /// Whether the entries' wire starts are distinct. Entries are
+    /// contiguous and nonempty, so their starts increase from the oldest;
+    /// when the newest starts less than 2^32 after the oldest, no two of
+    /// them share a start modulo 2^32. Needs an entry.
+    fn starts_distinct(&self) -> bool {
+        let first = self.entries[self.head].start;
+        let last = self.entries[self.slot(self.len - 1)].start;
+        (first <= last) && (last - first < crate::control::CYCLE)
+    }
+
+    /// The place of the first entry, oldest first, that starts at wire
+    /// position `seq` (`TcpSpec`'s `outstanding.find?`, the path MTU
+    /// lookup). When the starts are distinct at most one entry starts
+    /// there: the oldest and the newest are tried first, since a segment
+    /// being queued is almost always one of them, then the rest.
+    /// Otherwise every entry is tried in order.
     pub fn find_start(&self, seq: u32) -> Option<usize> {
         if self.len == 0 {
             return None;
         }
+        if self.starts_distinct() {
+            self.find_distinct(seq)
+        } else {
+            self.scan_start(seq)
+        }
+    }
+
+    /// `find_start` with distinct starts and an entry.
+    fn find_distinct(&self, seq: u32) -> Option<usize> {
         if crate::control::wire(self.entries[self.head].start) == seq {
             return Some(0);
         }
@@ -588,6 +608,33 @@ impl<const SENT: usize> SentRing<SENT> {
             j += 1;
         }
         None
+    }
+
+    /// The place of the first entry, oldest first, that starts at wire
+    /// position `seq`.
+    fn scan_start(&self, seq: u32) -> Option<usize> {
+        let mut j = 0;
+        while j < self.len {
+            if crate::control::wire(self.entries[self.slot(j)].start) == seq {
+                return Some(j);
+            }
+            j += 1;
+        }
+        None
+    }
+
+    /// Whether some entry starting at wire position `seq` is a window
+    /// probe, over every entry in order.
+    fn scan_probe(&self, seq: u32) -> bool {
+        let mut j = 0;
+        while j < self.len {
+            let entry = self.entries[self.slot(j)];
+            if entry.probe & (crate::control::wire(entry.start) == seq) {
+                return true;
+            }
+            j += 1;
+        }
+        false
     }
 
     /// The place of the first entry holding position `end`, that is with
@@ -622,11 +669,19 @@ impl<const SENT: usize> SentRing<SENT> {
     }
 
     /// Whether some entry is a window probe starting at wire position `seq`
-    /// (`TcpSpec.newData`): the one entry starting there, if any.
+    /// (`TcpSpec.newData`'s `outstanding.any`). When the starts are
+    /// distinct that is the one entry starting there, if any.
     pub fn probe_at(&self, seq: u32) -> bool {
-        match self.find_start(seq) {
-            Some(j) => self.get(j).probe,
-            None => false,
+        if self.len == 0 {
+            return false;
+        }
+        if self.starts_distinct() {
+            match self.find_distinct(seq) {
+                Some(j) => self.get(j).probe,
+                None => false,
+            }
+        } else {
+            self.scan_probe(seq)
         }
     }
 
@@ -725,13 +780,14 @@ impl<const W: usize> Scoreboard<W> {
             // not covered.
             return left >= right;
         }
-        let bits = 64 * W as u64;
+        // Position `at` is bit `at mod 64 W`: word `(at / 64) mod W`, offset
+        // `at mod 64`. Taken this way, no product of `W` can overflow.
+        let words = W as u64;
         let mut all = true;
         let mut at = left;
         while at < right {
-            let bit = at % bits;
-            let word = (bit / 64) as usize;
-            let offset = bit % 64;
+            let word = ((at / 64) % words) as usize;
+            let offset = at % 64;
             let room = 64 - offset;
             let n = min64(room, right - at);
             let m = mask(offset, n);

@@ -95,32 +95,30 @@ def rules.Tcp.append_text
       fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
         p.payload.first
     let first_len ← lift (UScalar.cast .U64 i1)
-    let i2 ← first + first_len
+    let skip ← low - first
     let (self1, done1) ←
-      if low < i2
+      if skip < first_len
       then
         do
-        let i3 ← i2 - low
-        let n ← control.min64 count i3
+        let i2 ← first_len - skip
+        let n ← control.min64 count i2
         let s ←
           fictionet_core.byte_stream.octets.Octets.bytes
             coreconvertAsRefBSliceU8Inst p.payload.first
-        let i4 ← low - first
-        let i5 ← lift (UScalar.cast .Usize i4)
-        let w ← receive.Window.append self.window s i5 n
+        let i3 ← lift (UScalar.cast .Usize skip)
+        let w ← receive.Window.append self.window s i3 n
         ok ({ self with window := w }, n)
       else ok (self, 0#u64)
     if done1 < count
     then
-      let i3 ← low + done1
-      let i4 ← i3 - first
-      let i5 ← i4 - first_len
-      let «from» ← lift (UScalar.cast .Usize i5)
+      let i2 ← skip + done1
+      let i3 ← i2 - first_len
+      let «from» ← lift (UScalar.cast .Usize i3)
       let s ←
         fictionet_core.byte_stream.octets.Octets.bytes
           coreconvertAsRefBSliceU8Inst p.payload.second
-      let i6 ← count - done1
-      let w ← receive.Window.append self1.window s «from» i6
+      let i4 ← count - done1
+      let w ← receive.Window.append self1.window s «from» i4
       ok (count, { self1 with window := w })
     else ok (count, self1)
 

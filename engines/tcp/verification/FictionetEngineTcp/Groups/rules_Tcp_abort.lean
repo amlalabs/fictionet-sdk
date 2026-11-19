@@ -7,7 +7,10 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.types_Arrival
 public import FictionetEngineTcp.Groups.rules_FX
+public import FictionetEngineTcp.Groups.rules_Tcp_finish_effects_loop0
+public import FictionetEngineTcp.Groups.rules_Tcp_before
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.rules_message
@@ -15,6 +18,25 @@ public import FictionetEngineTcp.Groups.rules_Tcp_emit
 public import FictionetEngineTcp.Groups.rules_Tcp_clear_deferred_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_fail
 public import FictionetEngineTcp.Groups.rules_reset_reply
+public import FictionetEngineTcp.Groups.send_Ranges_push
+public import FictionetEngineTcp.Groups.rules_Tcp_recover
+public import FictionetEngineTcp.Groups.rules_Tcp_urgent_status
+public import FictionetEngineTcp.Groups.rules_Tcp_status
+public import FictionetEngineTcp.Groups.rules_Tcp_set_source_route
+public import FictionetEngineTcp.Groups.rules_Tcp_set_ttl
+public import FictionetEngineTcp.Groups.rules_Tcp_set_diffserv
+public import FictionetEngineTcp.Groups.rules_Tcp_set_reports
+public import FictionetEngineTcp.Groups.rules_Tcp_set_keep_alive
+public import FictionetEngineTcp.Groups.rules_Tcp_acknowledgment
+public import FictionetEngineTcp.Groups.rules_Tcp_set_user_timeout
+public import FictionetEngineTcp.Groups.rules_Tcp_set_syn_timeout
+public import FictionetEngineTcp.Groups.rules_Tcp_set_thresholds
+public import FictionetEngineTcp.Groups.rules_Tcp_set_nagle
+public import FictionetEngineTcp.Groups.rules_Tcp_reject_request
+public import FictionetEngineTcp.Groups.rules_syn_state
+public import FictionetEngineTcp.Groups.rules_valid_envelope
+public import FictionetEngineTcp.Groups.rules_Tcp_passive_open
+public import FictionetEngineTcp.Groups.rules_Tcp_active_open
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -186,5 +208,120 @@ def rules.Tcp.abort
         corecloneCloneInst typesServicesInst self1 types.Notice.Ok
     rules.Tcp.tell coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst self2 types.Notice.Closed
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::command_core]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.Tcp.command_core
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (command : types.Command B) :
+  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER))
+  := do
+  match command with
+  | types.Command.ActiveOpen broadcast_remote =>
+    rules.Tcp.active_open coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      broadcast_remote
+  | types.Command.PassiveOpen =>
+    rules.Tcp.passive_open coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+  | types.Command.Request syn wait =>
+    rules.Tcp.request coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self syn wait
+  | types.Command.Accept =>
+    rules.Tcp.accept coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self
+  | types.Command.Reject =>
+    rules.Tcp.reject_request coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+  | types.Command.Write data urgent =>
+    let self1 ←
+      rules.Tcp.write coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst typesServicesInst self data urgent
+    ok (false, self1)
+  | types.Command.Close =>
+    let self1 ←
+      rules.Tcp.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst typesServicesInst self
+    ok (false, self1)
+  | types.Command.Abort =>
+    let self1 ←
+      rules.Tcp.abort coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst typesServicesInst self
+    ok (false, self1)
+  | types.Command.SetNagle on =>
+    rules.Tcp.set_nagle coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self on
+  | types.Command.SetThresholds r1 r2 =>
+    rules.Tcp.set_thresholds coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self r1
+      r2
+  | types.Command.SetSynTimeout duration =>
+    rules.Tcp.set_syn_timeout coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      duration
+  | types.Command.SetUserTimeout duration =>
+    rules.Tcp.set_user_timeout coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      duration
+  | types.Command.HoldWindow on =>
+    rules.Tcp.hold_window coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self on
+  | types.Command.SetKeepAlive on idle interval limit =>
+    rules.Tcp.set_keep_alive coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self on
+      idle interval limit
+  | types.Command.SetReports on =>
+    rules.Tcp.set_reports coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self on
+  | types.Command.SetDiffserv value =>
+    rules.Tcp.set_diffserv coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      value
+  | types.Command.SetTtl value =>
+    rules.Tcp.set_ttl coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self value
+  | types.Command.SetSourceRoute route =>
+    rules.Tcp.set_source_route coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      route
+  | types.Command.Status =>
+    rules.Tcp.status coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self
+  | types.Command.UrgentStatus =>
+    rules.Tcp.urgent_status coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+  | types.Command.Recover =>
+    rules.Tcp.recover coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self
+
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::command_event]:
+    Source: 'engines/tcp/src/lib.rs' -/
+def Tcp.command_event
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (command : types.Command B) :
+  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  := do
+  let before ←
+    rules.Tcp.before coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self
+  let (refresh, self1) ←
+    rules.Tcp.command_core coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      command
+  rules.Tcp.finalize coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst typesServicesInst self1 before refresh
 
 end fictionet_engine_tcp

@@ -1,0 +1,147 @@
+import TcpEngineRefines.Shell
+
+/-! # The events a step runs, as hypotheses of the shell
+
+Step 7 of the TCP completion plan. A translated step (lib.rs `SM::step`)
+runs the clock (`time`, `time_spec`), then inputs (`below_event`,
+`command_event`), then a settle (`finish_batch_event`, `dispatch_event`,
+`deliver_event`), reading `dispatch_count`, `dispatch_would`, `fin_ready`
+and `deliverable` on the way. The shell's proofs (`Settle.lean`,
+`StepLoop.lean`) use each event and read only through the statements here.
+Each statement is the trunk wrapper's conclusion for that event (`poll_event`
+is `PollEvent`, Shell.lean): from the relation, the machine's between-parts
+invariant `TcpSpec.Mid`, E10 (`TcpSpec.EStamp`, which the machine's `Inv`
+carries) and the room the Rust tests before it, the translated event
+returns and is related to the spec's event, queued by `enqueue`.
+
+`Events` gathers them. The trunk discharges each from the event's core
+(`finalize_spec` and the cores in the forks); `refines_of_events`
+(`Refine.lean`) needs nothing else. The premises are what the spec machine
+gives at the point the Rust runs the event: an input from below with room
+for one input (`TakeBelow.mid`), a command with a clear batch as well
+(`TakeAbove.mid`), the engine's own work with room for it (`Mid.own`) and
+the guard the Rust tests before it (`ownWould`, `Deliverable`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_tcp fictionet_core
+
+namespace TcpEngineRefines
+
+variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
+
+/-- An input from IP (RFC 9293 section 3.10.7): `below_event` is the
+spec's `TakeBelow` (a pending batch ended first unless it is a segment,
+then the input's event at the clock with the ISS the world draws). -/
+def BelowEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
+    Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (x : types.Below B) (P : TcpSpec.SocketPair) (L : UInt64),
+    Rel W s a → TcpSpec.Mid P L a.choice a.engine → TcpSpec.EStamp a.engine →
+    a.choice.reopenTimeWait = false →
+    a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
+    ∃ s' e', Tcp.below_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
+      TcpSpec.TakeBelow W.source a.choice a.engine (below W.view x) e' ∧
+      Rel W s' { a with engine := e' }
+
+/-- A command (RFC 9293 section 3.10.1 to 3.10.6): `command_event` is the
+spec's `TakeAbove`. A command is taken only with no batch pending
+(`roomAbove`), so the batch is clear. -/
+def CommandEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
+    Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (x : types.Command B) (P : TcpSpec.SocketPair) (L : UInt64),
+    Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
+    TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
+    a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
+    ∃ s' e', Tcp.command_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
+      TcpSpec.TakeAbove W.source a.choice a.engine (command W.view x) e' ∧
+      Rel W s' { a with engine := e' }
+
+/-- The end of a reception batch (RFC 9293 section 3.10.7.4, RFC 1122
+section 4.2.3.2), as the settle runs it while a batch is pending. -/
+def FinishBatchEvent (W : World B S)
+    (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) : Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (P : TcpSpec.SocketPair) (L : UInt64),
+    Rel W s a → TcpSpec.Mid P L a.choice a.engine → TcpSpec.EStamp a.engine →
+    a.choice.reopenTimeWait = false → a.engine.tcb.batchPending = true →
+    ∃ s', Tcp.finish_batch_event W.asRef W.asMut W.clone W.services s = ok s' ∧
+      Rel W s' { a with
+        engine := TcpSpec.enqueue a.engine
+          (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now .finishBatch) }
+
+/-- A send of queued text or the FIN (RFC 9293 sections 3.8.6.2.1 and
+3.10.4) with the engine's own count, as the settle runs it: with room for
+the engine's own work and when the count would send. -/
+def DispatchEvent (W : World B S)
+    (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) : Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (count : U64) (P : TcpSpec.SocketPair) (L : UInt64),
+    Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
+    TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
+    a.engine.WorkRoom TcpSpec.engineReserve →
+    count.val = TcpSpec.ownCount a.engine.tcb a.choice → TcpSpec.ownWould a.engine.tcb a.choice →
+    ∃ s', Tcp.dispatch_event W.asRef W.asMut W.clone W.services s count = ok s' ∧
+      Rel W s' { a with
+        engine := TcpSpec.enqueue a.engine
+          (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now (.dispatch count.val)) }
+
+/-- A delivery to the application (RFC 9293 sections 3.10.3 and
+3.10.7.4), as the settle runs it: with room for the engine's own work and
+something deliverable. -/
+def DeliverEvent (W : World B S)
+    (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) : Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (P : TcpSpec.SocketPair) (L : UInt64),
+    Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
+    TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
+    a.engine.WorkRoom TcpSpec.engineReserve → TcpSpec.Deliverable a.engine.tcb →
+    ∃ s', Tcp.deliver_event W.asRef W.asMut W.clone W.services s = ok s' ∧
+      Rel W s' { a with
+        engine := TcpSpec.enqueue a.engine
+          (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now .deliver) }
+
+/-- `dispatch_count` is the spec's `ownCount` and leaves the engine as it
+was (it restores the congestion state it restarts). -/
+def CountRead (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
+    Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (P : TcpSpec.SocketPair) (L : UInt64),
+    Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
+    ∃ count, Tcp.dispatch_count W.asRef W.asMut W.clone W.services s = ok (count, s) ∧
+      count.val = TcpSpec.ownCount a.engine.tcb a.choice
+
+/-- `dispatch_would` of the engine's count is the spec's `ownWould` and
+leaves the engine as it was. -/
+def WouldRead (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
+    Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (count : U64) (P : TcpSpec.SocketPair) (L : UInt64),
+    Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
+    count.val = TcpSpec.ownCount a.engine.tcb a.choice →
+    ∃ b, Tcp.dispatch_would W.asRef W.asMut W.clone W.services s count = ok (b, s) ∧
+      (b = true ↔ TcpSpec.ownWould a.engine.tcb a.choice)
+
+/-- `fin_ready` is the spec's `finReady` (RFC 9293 section 3.10.4). -/
+def FinReadyRead (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
+    Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (P : TcpSpec.SocketPair) (L : UInt64),
+    Rel W s a → TcpSpec.Mid P L a.choice a.engine →
+    rules.Tcp.fin_ready W.asRef W.asMut W.clone W.services s = ok (TcpSpec.finReady a.engine.tcb)
+
+/-- The engine's own events and reads, each as the trunk proves it. -/
+structure Events (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
+    Prop where
+  below : BelowEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+  command : CommandEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+  poll : PollEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+  finishBatch : FinishBatchEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+  dispatch : DispatchEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+  deliver : DeliverEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+  count : CountRead W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+  would : WouldRead W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+  finReady : FinReadyRead W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+
+end TcpEngineRefines

@@ -2,20 +2,12 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_FAR
-public import FictionetEngineTcp.Groups.control_max64
-public import FictionetEngineTcp.Groups.control_RETRANSMIT
-public import FictionetEngineTcp.Groups.control_ACK_DUE
-public import FictionetEngineTcp.Groups.control_PROBE
 public import FictionetEngineTcp.Groups.control_OVERRIDE
-public import FictionetEngineTcp.Groups.control_KEEP
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.send_SentRing_front
-public import FictionetEngineTcp.Groups.rules_Tcp_keep_alive_eligible
-public import FictionetEngineTcp.Groups.rules_Tcp_persisting
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -49,9 +41,9 @@ structure rules.Before where
   timestamps_active : Bool
   ts_recent : Option (Std.U32 × Std.U64)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::timers]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::override_timer]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.timers
+def rules.Tcp.override_timer
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
@@ -59,139 +51,28 @@ def rules.Tcp.timers
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (before : rules.Before) (refresh : Bool) (resent : Bool) (acked : Bool) :
+  (before : rules.Before) :
   Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
   := do
-  let rto ← control.Tcb.rto self.tcb
-  let running ← control.Tcb.live self.tcb
-  let b ← control.holds_sequence before.state
-  let retransmit ←
-    if running
-    then
-      do
-      let current ← control.Tcb.deadline self.tcb control.RETRANSMIT
-      let b1 := core.option.Option.is_none current
-      let recommended ←
-        if (((¬ b) || (before.snd_una < self.tcb.snd_una)) || resent) || b1
-        then control.later self.tcb.now rto
-        else
-          match current with
-          | none => control.later self.tcb.now rto
-          | some «at» => ok «at»
-      let o ← send.SentRing.front self.sent
-      let floor ←
-        match o with
-        | none => control.later self.tcb.now rto
-        | some s => control.later s.sent_at rto
-      let i ← control.max64 floor recommended
-      ok (some i)
-    else ok none
-  let t ← control.Tcb.set_deadline self.tcb control.RETRANSMIT retransmit
-  let r2 ←
-    rules.Tcp.r2_for coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst { self with tcb := t }
-  let o ←
-    if running
-    then
-      if refresh
-      then
-        match r2 with
-        | none => ok none
-        | some d =>
-          do
-          let base ←
-            match retransmit with
-            | none => ok self.tcb.now
-            | some «at» => control.max64 self.tcb.now «at»
-          let i ← control.later base d
-          ok (some i)
-      else
-        let b1 := core.option.Option.is_none before.user_deadline
-        if ((¬ b) || (before.snd_una < self.tcb.snd_una)) || b1
-        then
-          match r2 with
-          | none => ok none
-          | some d =>
-            do
-            let o1 ← send.SentRing.front self.sent
-            let first ←
-              match o1 with
-              | none => ok self.tcb.now
-              | some s => ok s.first_sent_at
-            let i ← control.later first d
-            ok (some i)
-        else ok before.user_deadline
-    else ok none
-  let b1 ←
-    rules.Tcp.persisting coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      { self with tcb := { t with user_deadline := o } }
-  let probe ←
-    if b1
-    then
-      do
-      let o1 ←
-        control.Tcb.deadline { t with user_deadline := o } control.PROBE
-      let i ←
-        match o1 with
-        | none => control.later self.tcb.now rto
-        | some «at» => ok «at»
-      ok (some i)
-    else ok none
-  let t1 ←
-    control.Tcb.set_deadline { t with user_deadline := o } control.PROBE probe
-  let b2 := core.option.Option.is_none before.probe_at
-  let t2 ← if b2
-             then ok { t1 with probe_interval := rto }
-             else ok t1
-  let b3 ←
-    rules.Tcp.keep_alive_eligible coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      { self with tcb := t2 }
-  let (t3, keep) ←
-    if b3
-    then
-      do
-      let o1 ← control.Tcb.deadline t2 control.KEEP
-      let (t4, i) ←
-        match o1 with
-        | none =>
-          do
-          let i1 ← control.later t2.last_received t2.keep_idle
-          ok (t2, i1)
-        | some «at» => ok (t2, «at»)
-      ok (t4, some i)
-    else ok (t2, none)
-  let t4 ← control.Tcb.set_deadline t3 control.KEEP keep
-  let b4 ← control.Tcb.sending t4
+  let b ← control.Tcb.sending self.tcb
   let i ←
     rules.Tcp.payload_limit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      { self with tcb := t4 }
-  let i1 ← control.Tcb.usable_right t4
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+  let i1 ← control.Tcb.usable_right self.tcb
   let override_at ←
-    if (((self.unsent = 0#u64) || (¬ b4)) || (i = 0#u64)) || (i1 <=
-      t4.snd_next)
+    if (((self.unsent = 0#u64) || (¬ b)) || (i = 0#u64)) || (i1 <=
+      self.tcb.snd_next)
     then ok none
     else
       do
-      let current ← control.Tcb.deadline t4 control.OVERRIDE
-      let b5 := core.option.Option.is_none current
-      if b5 || (before.snd_next < t4.snd_next)
+      let current ← control.Tcb.deadline self.tcb control.OVERRIDE
+      let b1 := core.option.Option.is_none current
+      if b1 || (before.snd_next < self.tcb.snd_next)
       then
-        let i2 ← control.later self.tcb.now t4.override_timeout
+        let i2 ← control.later self.tcb.now self.tcb.override_timeout
         ok (some i2)
       else ok current
-  let t5 ← control.Tcb.set_deadline t4 control.OVERRIDE override_at
-  if acked
-  then
-    let t6 ← control.Tcb.set_deadline t5 control.ACK_DUE none
-    ok
-      {
-        self
-          with
-          tcb := { t6 with unacked_bytes := 0#u64, unacked_segments := 0#u64 }
-      }
-  else ok { self with tcb := t5 }
+  let t ← control.Tcb.set_deadline self.tcb control.OVERRIDE override_at
+  ok { self with tcb := t }
 
 end fictionet_engine_tcp
