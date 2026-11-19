@@ -1,3 +1,84 @@
+# QUIC complete: handoff (round 17, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r17-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
+
+## Commits
+
+- `13adb5e2fd` Merge of TLS `rebuild/tls-complete-history` `ef42213164`: `fresh` in QuicTlsFitReceive proves the new `FreshState` conjunct `now < clockLimit` (`by decide`, clock 0); QuicTlsQuiet drops its copy of `Quiet` and the position lemmas, which TLS now has in TlsQuicInterface.lean and TlsQuicServiceExample.lean (with the full `handshakeService_quiet`). HANDOFF.md kept as this lane's.
+- `89ec039854` `TimerFacts` (new QuicConnTimed.lean) and the `PtoDue`/`RttSpec.Quic.arm` equivalence (QuicConnRttEquivalence).
+- `98f58db547` `WakeAt`, `Punctual`, `pto_fires`, `loss_detected`, `packet_settles`.
+- `0e37f9600a` `punctualRun` and `lateRun` (new QuicConnTimedWitness.lean).
+
+Built with `lake build --wfail`: after the merge, all five packages whole (quic-conn, quic-endpoint, quic-streams, quic-shape, specs/tracecheck); after the later commits, quic-conn whole. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound`. No `sorry`, `admit`, `axiom` or `native_decide`.
+
+## Gates
+
+- `e993c53c04` (round 16): still running on Mac slot 2 at the end of this round; no result in `quic-r16-scratch/gate-e993c53c04.log` yet. Nothing to fix from it.
+- `13adb5e2fd` (this round, after the merge, five packages): started once; output `quic-r17-scratch/gate-13adb5e2fd.log`, full log `force-all/mac-gate-logs/13adb5e2fd….log`. Queued for Mac slot 1 at the end of the round.
+
+## Re-confirmed
+
+- The coordinator's TLS note: confirmed against the diff. `FreshState` gained `now < clockLimit`; `QuicTlsService.Quiet` is in TlsQuicInterface.lean unchanged; `clientState1_is`, `handshakeService_not_quiet_zero`, `handshakeService_quiet_one` and `handshakeService_quiet` (the full set [1, 4, 5, 6, 7, 11]) are in TlsQuicServiceExample.lean. QuicTlsQuiet builds against them unchanged.
+- Fable's `TimerFacts.armed`/`past` route (task-2 note section 2): holds as written. `step_timer` goes through every `Step` with one generic lemma (`TimerFacts.mono`) plus `discard`, `recordSend`, the ACK frame (`AckRecovery` sets the timer to now or keeps it) and the verdict flags.
+- `PtoDue` is core's `arm` "with the loss timer taking priority, plus the client anti-deadlock case" (task-2 note section 6): confirmed, with the exact boundary below.
+
+## Task 3: what is built
+
+QuicConnTimed.lean:
+
+- `TimerFacts` (`armed`, `lastPast`, `timerPast`, `rowsPast`), `step_timer`, `reachable_timer_facts`; Fable's two fields as theorems `timer_armed` (a row with an ack-eliciting packet in flight has `lastEliciting = some last` with `time ≤ last ≤ now`) and `timer_past`.
+- `WakeAt`, twelve constructors, each a time gate of `Step` or `Due` with its RFC section: `ack`, `pto`, `lossTime`, `idle`, `closed`, `burst`, `closeResponse`, `challenge`, `validation`, `oldKeys` (`Step.dropOldKeys`), `oldKeysKept` (`expirePaths`, 3 PTO), `keyUpdate` (`UpdatePermitted`). `Punctual`.
+- `punctual_ack` (`AckPunctual` is part of `Punctual`) and `ack_by_deadline_punctual` (the final form of `ack_by_deadline`).
+- `exists_least` (least witness by induction on a bound, used only inside proofs), `earliest_pto`, `pto_fires`.
+- `PeerView`, `step_peer_view` (only a packet from the peer or a Retry changes `peerAcked` and `rtt`), `step_peer_acked` (acknowledgments are kept), `step_row`, `PacketResolved`, `loss_detected`.
+- `ElicitingAt`, `AcksOneOf`, `PeriodsWithin`, `trace_now_mono`, `trace_next_mono`, `sent_at_next`, `row_tracked`, `settle_from`, `packet_settles`.
+
+`packet_settles`'s proof: the first step at which every send is `delay` in the past is preceded by a clock step, so the acknowledgment `AcksOneOf` gives is already there one state earlier, at a clock value at most `delay` after some send. From that state (`settle_from`), take the first state at the final clock value; the step into it advances the clock. There the verdict is due (the packet itself was acknowledged) or, by `Punctual` at `WakeAt.lossTime` and `LossDelay ≤ base`, the time-threshold loss is; `Urgent` with `verdict_enabled`/`loss_enabled` forbids that step. So the bound is: resolved before the first state whose clock is more than `delay + base` past each of the `k` sends.
+
+QuicConnRttEquivalence (end of file): `armStep`, `arm_fold`, `arm_fold_some`, `arm_fold_none`, `ptoCandidates` (one core `TimerCandidate` per kept space with an ack-eliciting packet in flight, at its `lastEliciting`), `EligiblePto`, `pto_at_iff`, `armOf`, and:
+
+- `arm_sound`: `armOf s = some (csp, d)` gives a space with `sp.shared = csp`, `PtoAt s sp d`, and `d` the earliest PTO time (needs `Live`, not `AmplificationBlocked`, not `LossPending`).
+- `arm_complete`: where the peer validated the address or some space is eligible, every `PtoAt` time is at or after what `arm` selects.
+- `pto_due_arm`: under those conditions, `(∃ sp, PtoDue s sp) ↔ ∃ csp d, armOf s = some (csp, d) ∧ d ≤ s.now`.
+- `arm_loss`: a pending loss time arms nothing in core and no `PtoAt`.
+- `arm_anti_deadlock`: with no eligible space core's `arm` selects nothing; the client anti-deadlock PTO (RFC 9002 6.2.2.1, from `timerSet`) is the engine's own.
+
+### Witnesses (QuicConnTimedWitness)
+
+- `punctualRun`: the client sends and flushes the ClientHello at 0, the clock stops at 1 (the burst wake) and at 1001 (the PTO). `punctual_run` (by cases on all twelve `WakeAt` constructors at 1, `d1_wakes`).
+- `lateRun`: the same client, clock from 0 to 3000. `late_not_punctual`: it passes `WakeAt.pto c3_pto` (1001).
+
+Note: `WakeAt.burst` makes the scheduler stop 1 ms after any tracked send (RFC 9002 7.7). Round 16's `ptoRun` jumps from 0 to 1001 and is therefore not `Punctual`; `punctualRun` is the punctual version of its first expiry.
+
+### Changed statements, with reasons
+
+Against Fable's design-note sketches (not built before):
+
+- `pto_fires`: the met and stuck alternatives name an expiry of any space (`∃ sp, Meets … (.pto sp)`, `∃ sp, Stuck tr k (.pto sp)`). Weaker conclusion. RFC 9002 6.2.1: "the timer MUST be set to the earlier value", so the due expiry at the clock step may be another space's (`Due (.pto sp)` is `PtoDue`, the earliest). `n_le` dropped (fewer hypotheses).
+- `loss_detected`: one more alternative, a packet from the peer or a Retry at that clock value after which the loss is no longer due. Weaker conclusion. Fable's statement is false: an ACK frame at the same clock value can take an RTT sample that raises `LossDelay` above the elapsed time, or acknowledge the packet itself (then the verdict is due, not the loss). RFC 9002 Appendix A.7 runs `DetectAndRemoveLostPackets` after the RTT update. `n_le` dropped.
+- `ElicitingAt`: also requires `tr.event i = .send space number …` (the sketch read only the transmit effect). This lets the number be read off the step (`sent_at_next`). `AcksOneOf` then quantifies over fewer send lists.
+- `packet_settles`: takes `Urgent`, `Punctual` (the design note's common hypotheses) and `start ≤ tr.steps`. `Punctual` is needed: without it the clock can jump from before the time threshold to past the bound in one step, and the loss becomes due only at the end.
+- No existing statement changed. No `Step` or `Machine` change.
+
+## Verdicts
+
+- 1441 QUIC-H2, higher-key case: still open (not built this round).
+- Others as round 16.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- None in `Step`, `Machine` or the duties. Rebase point stays `481c714448` (+ `e993c53c04`).
+- New spec-side definitions the Rust can target: `WakeAt` (what `wake` must cover, `wakeSound`: ACK deadlines, `PtoAt`, the loss time `record.time + LossDelay rtt`, idle, close deadline, burst at now + 1, close reply interval, challenge rate, validation deadlines, old-key times, key-update wait); `ptoCandidates` (the engine's PTO is core's `arm` over these when no loss time is pending and the peer validated the address or a space is eligible, and the anti-deadlock PTO otherwise).
+
+## Not done (order for round 18)
+
+1. Task 3, rest: `packet_settles_by` (count the expiries: each gives a probe, or a PTO loss and the next expiry's probe; from `packet_settles` with `k` probes and `pto_fires`), `quiet_sends_bounded`, `idle_closes_by`, `handshake_ends_by`, `retirement_by`, then delete `TimeFair`, `idle_ends`, `retirement_progress`; witnesses `lossyRun`, `silentRun`, `sleepyRun` (and `Urgent` on `punctualRun`); the spec header's check 6 line.
+2. Task 4 (`outstanding_has_wake`, `due_at_wake`, `settle_exists`, the interface fields).
+3. 1441 QUIC-H2's higher-key case as a timed theorem (route in Fable's task-2 note, "What this unblocks").
+4. `handshakeRun` with `handshake_tls_quiet`, `heldFinishedTrace`; S6/S4 witnesses 3 and 4.
+5. The S8 brief; the seal at the protection boundary (1441 QUIC-H1).
+6. Open for the owner: `LocalValid`'s `2 ≤ sentLimit` → `3 ≤ sentLimit`.
+
 # QUIC complete: handoff (round 16, 2026-11-18)
 
 Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r16-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
