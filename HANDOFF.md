@@ -1,3 +1,48 @@
+# Split status (supervisor, iteration 1, 2026-11-18)
+
+The lane runs as a split workflow: forks A (timer liveness), B (handshake), C (higher keys and seal), and a supervisor that merges, reviews, decides and relays. Board: `.fictionet-comp-work/quic-split/board.md` (read "Supervisor decision, iteration 1" first). Decisions on file: `fictionet/crm/ideas/quic-split-decisions.md`. Nothing pushed.
+
+## Merged
+
+Proof tip `796ec23a53` = round 19's `7d074379ab` + fork A `ad6d1264a6` + fork B `d436b3bd4b` (with TLS `rebuild/tls-complete-history` `ba9b3a9eae`) + fork C `07c8019f8e`. No conflicts; the quic-conn lakefile keeps every fork's `lean_lib`. No statement and no engine definition changed in the merge. quic-conn (with engines/tls) builds whole with `lake build --wfail`. quic-endpoint, quic-streams, quic-shape and specs/tracecheck are untouched since `7d074379ab`. Main (5a98eb194c) is not merged yet: fork B does it first in iteration 2.
+
+## Gate
+
+Mac gate started 2026-11-18 20:33 on `796ec23a539f992ddb85c77fad49cc1180ccf939` with engines/quic-conn/verification, engines/quic-endpoint/verification, engines/quic-streams/verification, engines/quic-shape/verification and specs/tracecheck (pid 771955). Not waited for. Result: `force-all/mac-gate-logs/796ec23a539f992ddb85c77fad49cc1180ccf939.log`; the next iteration reads it. Local: quic-conn built whole with `lake build --wfail` (exit 0, 20:33); quic-streams and specs/tracecheck building locally at the time of writing (`quic-split/sup/build2.log`).
+The earlier gate on `13adb5e2fd` (round 17) left an empty log and no process: it has no result.
+
+## Proved this iteration
+
+- **A.** `quiet_sends_bounded`, `quiet_numbers_bounded`, `quiet_sends_inventory` (QuicConnQuiet.lean): with no peer packet and no Retry, sends ≤ owed acknowledgments + verdicts + one `sentLimit`. `urgent_no_stuck_pto`, `packet_settles_by_urgent` (QuicConnSettle.lean).
+- **B.** QuicHandshakeRun.lean: `flightTrace` (13 engine steps on TLS's `handshakeService` walk), `flight_tls_quiet`, `flight_advances`; `heldFinishedTrace`, `held_finished_not_quiet`; the blockers `handshake_alpn_none`, `handshake_completion_none`, `complete_none_ends`, `server_parameters_refused`, `handshake_parameters_refused`.
+- **C.** `initial_ack_by` for the largest processed number (QuicConnInitialAck.lean); `ack_fill_send`, `later_owed_enabled` (a 1200-byte Initial of ACK frames, no PADDING); `beforeRun`/`afterRun` with `before_not_shown`, `after_shown`, `after_sample_first` (QuicConnCongestionWitness.lean); `image_split`, `image_protected`, `send_protected` (QuicConnSeal.lean); `CidInventory`, `BacklogInventory`, `reachable_inventory` and the inspection bounds (QuicConnCidInventory.lean).
+
+## Decisions (exact definitions on the board)
+
+1. A failed seal closes the connection with INTERNAL_ERROR, once. Owner C, then A drops the seal-failure term.
+2. Every ACK frame the engine builds covers the oldest ready owed number (`AckOldest`, `Step.send`'s `ackOldest`). Owner C. `initial_ack_by` then loses `top`.
+3. At most one ACK frame per packet built (`oneAck`). Owner C.
+4. A second TLS walk with `h3` and the two connection ID parameters; `handshakeService` stays as the negative fixture. Requested on the TLS board. B consumes it.
+5. An accepted Retry resets recovery and drops the datagram being built. Owner B.
+6. The path premise is counted at the UDP output (`Outgoing.number`, `WireElicitingAt`). Owner A.
+7. Check 6 stays open; the header line is not written.
+8. Witnesses are reached states: the sparse CID example becomes a run. Owner C.
+
+## Open must-fix
+
+- A: A1 (verdicts in the quiet bound), A2 (`others`, mixed spaces), A3 (window ending closed); review 1834 items 1 to 5; `silentRun`, `lossyRun`; the driver obligations; the timer check after Retry.
+- B: B1 (padded server Initial), B2 (no clock step at `h9` with the ACK enabled before any `Urgent` use); Decision 5; 1709 QUIC-H1; the positive handshake and the CID suffix (wait on Decision 4); S13.
+- C: Decisions 1, 2, 3; C1 (`initial_ack_by` escapes), C2 (installed-key seal corollary, stated plaintexts), C3 (ACK-triggered congestion interval and the window reduction before the next send), C4 (sparse CID run).
+- All: differential tests and paired benchmarks against quinn/quiche (owner requests of 18:50 and 18:55). No table yet.
+
+## Findings file
+
+`reviews-62b/findings/rebuild-quic-complete.md`. Closed by this merge: S8 (but C4), 1441 QUIC-H1 at the image level (but C2), 1709 QUIC-H2's paired intervals (but C3), 1834 item 5's first step, the negative half of 1834 item 7, 1907 item 7's fixture error. Open: 1441 QUIC-H2 general case, 1709 QUIC-H1, 1834 items 1 to 6 and the positive half of 7, 1907 items 1 to 6, S13.
+
+## Engine definitions changed this iteration
+
+None merged. Decisions 1, 2, 3, 5 and 6 will change `Step.sealFailure`, `Step.send`, `Coalescable`, `Step.retry` and `Outgoing`; the plan is relayed in `codex-wave2/header.md` ("QUIC spec split, iteration 1").
+
 # QUIC complete: handoff (round 19, 2026-11-18)
 
 Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r19-scratch/` (`lean.sh <pkg> <abs log> [targets]`). Stopped at the coordinator's request (QUIC moves to its own workflow); the workflow continues from this tip.
