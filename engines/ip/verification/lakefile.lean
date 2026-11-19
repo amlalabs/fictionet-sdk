@@ -20,6 +20,7 @@ package ipSpec where
 @[default_target] lean_lib IpKeptIcmpOptions4
 @[default_target] lean_lib IpKeptSent
 @[default_target] lean_lib IpGood
+@[default_target] lean_lib IpDeadline
 
 @[default_target] lean_lib IpAdapterPreservation
 

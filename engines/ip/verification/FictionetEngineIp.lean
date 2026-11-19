@@ -323,6 +323,7 @@ public import FictionetEngineIp.Groups.wake_Ip_recent_due
 public import FictionetEngineIp.Groups.wake_Ip_sent_due
 public import FictionetEngineIp.Groups.wake_Ip_slot_ends
 public import FictionetEngineIp.Groups.wake_Ip_slot_after
+public import FictionetEngineIp.Groups.wake_Ip_slot_head
 public import FictionetEngineIp.Groups.wake_Ip_slot_count
 public import FictionetEngineIp.Groups.wake_Ip_ages_at
 public import FictionetEngineIp.Groups.wake_Ip_credit_due_of

@@ -96,6 +96,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         self.slots.next(row)
     }
 
+    /// The row of the first reassembly in the chain.
+    fn slot_head(&self) -> usize {
+        self.slot_chain.head
+    }
+
     /// How many reassemblies are held.
     fn slot_count(&self) -> usize {
         self.slot_chain.len
@@ -104,7 +109,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// When the first reassembly times out.
     fn slots_due(&self) -> Option<u64> {
         let mut first = None;
-        let mut row = self.slot_chain.head;
+        let mut row = self.slot_head();
         let mut k = 0;
         while k < self.slot_count() {
             first = sooner(first, self.slot_ends_at(row));
