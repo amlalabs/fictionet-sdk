@@ -20,7 +20,7 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 26, unchanged since
+Input count against the spec's 15 (end of round 27, unchanged since
 round 23): 13 with Rust and a
 two-sided step theorem (`lookup`, `partialRead`, `established`,
 `closed`, `connectFailed`, `abortConnection`, `serverIdlePolicy`,
@@ -56,6 +56,28 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 27 (main had not moved, `5a98eb194c`; Fable round-26 check: one
+finding, fixed first; Astra file: nothing new since round 26. The
+brief's step 4 still waits on open items 1 and 4, so the round started
+step 5, which waits on nothing):
+
+- `deec984d90`, Fable round-26 finding 1: `wake_opening` states
+  `tcpOpenPending.next < 10000` (verdict below).
+- `a98abf9019`, `8dc262d38e`: `DnsZoneLoad.lean` (spec only, no
+  translation), the step 5 obligation that is not Rust. `decodeRData_reloads`:
+  RDATA the standard decoder returns from `[s, e)` inside the message
+  decodes back to itself from its literal form, for every format (names
+  through the existing forward lemmas; character strings, WKS and the
+  extension formats through new window lemmas: `typeBitmaps_unappend`,
+  `svcParams_unappend`, `extensionLayout_reload`, `decodeCharString_move`).
+  `decode_records_from`: every record of a message `Dns.decode` returns
+  is such RDATA. `reloads_of_canon`: changing the letter case of the
+  names keeps it. `wireValid_reloads`, `wireValid_onLoad_iff`,
+  `provisioned_onLoad_iff`: for every record of a provisioned zone set,
+  `RDataOnLoad r ↔ (flatRData r.rdata).length < 2^16`.
+  `caa_window_past_end` shows why `RDataValid` alone would not do.
+- The step 5 design, below ("Step 5 design").
 
 Round 26 (main had not moved, `5a98eb194c`; Fable round-25 check: one
 finding, fixed first; Astra file: the 19:40 and 19:50 owner notes had no
@@ -1221,10 +1243,16 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
 6. Step 5: `replaceZones`, the zone snapshot handle in `Asked` and
    `Origin::Query` with `availableAddresses` travelling with it (Astra
    17:09 DNS-H2), `ZonesValid` decided in Rust, `primaryAuthorityPlan`
-   with fuel `workLimit`; the two-zone witness. Not started: once zones
-   can be non-empty, `answer_step`, `answer_all_spec` and expiry need the
-   real plan (`answerQuestion_no_zone` stops applying), so the whole
-   authority path comes in one piece.
+   with fuel `workLimit`; the two-zone witness. Once zones can be
+   non-empty, `answer_step`, `answer_all_spec` and expiry need the real
+   plan (`answerQuestion_no_zone` stops applying), so the whole authority
+   path lands as one input. Started in round 27: the design is under
+   "Step 5 design" below, and its one spec obligation that is not Rust
+   (deciding `RDataOnLoad` from literal octets) is proved
+   (`DnsZoneLoad.provisioned_onLoad_iff`). Next, in this order: the
+   Rust flat-name reads (`zones.rs`), the `Zone.Valid` checks, the
+   authority functions, `availableAddresses`, then `Input::ReplaceZones`
+   with `Rel.zones` as a view and the answer path on the real plan.
 7. Step 6: `wake` is done (round 25, `wake_spec`, `WakeRun.lean`). Left:
    remove `Covered` (needs `message` and `replaceZones`), Holds and Room,
    and the Machines lift (`core/verification/Machine.lean` takes `wake :
@@ -1303,6 +1331,61 @@ octets).
   proofs gains them, mechanically. Do it in the design commit with
   `Output::Respond`, the Rust `Asked` row, and `Rel.asked`,
   `Rel.nextHandle` (and `zones`, step 5) as real views (correction 6).
+
+## Step 5 design (round 27)
+
+The brief: zones are trusted configuration, held through an owned handle
+the world supplies and cloned into each held question; `ZonesValid`
+decided in Rust; `answerQuestion` runs `primaryAuthorityPlan` with fuel
+`workLimit`. The layout below is this lane's; the handle-ownership point
+at the end is open.
+
+- The zone set is literal octets behind the handle (the `message::Octets`
+  trait the engine already has). Per zone: the origin name (labels with
+  their length octets, then the root octet), CLASS (2 octets), the
+  primary name, the record count (4), then the records. Per record: the
+  owner name, TYPE (2), CLASS (2), TTL (4), RDATA length (4, not 2:
+  literal RDATA can pass 2^16 octets, and that record then fails
+  `RDataOnLoad`), and the RDATA in literal form (`flatRData`: names in
+  full, no pointers). The engine reads names and fields in place, as it
+  reads a received message.
+- The view decodes those octets. For an accepted set it is exactly the
+  spec's zones: `ZonesValid` contains `RDataOnLoad`, which says the
+  literal RDATA decodes back to the record's RDATA.
+- `RDataOnLoad` from the octets. The engine sees `flatRData r.rdata`,
+  not `r.rdata`, and two RDATA values can share a literal form, so it
+  cannot compare. Round 27 proved that it never needs to:
+  `DnsZoneLoad.provisioned_onLoad_iff` says that for every record of a
+  set the host provisions (`Provisioned`, the `InputBelow` clause of
+  `replaceZones`), `RDataOnLoad r ↔ (flatRData r.rdata).length < 2^16`.
+  The engine checks the length. The proof goes through `Encodes`
+  (`Dns.decode` reads every RDATA inside its message,
+  `decode_records_from`); `RDataValid` alone is not enough
+  (`caa_window_past_end`: a decode window past the octets' end).
+- Names the wire cannot hold (an empty label, a label longer than 255
+  octets) are invalid, so a set holding one is rejected whatever else it
+  holds. `encode` writes such a name as one reserved invalid form and the
+  proof shows the outcome (`rejectZones`) is the same, as `normName` does
+  for lookup names (round 15).
+- Order: flat-name reads in Rust (`same_name` and `below` on two names in
+  the octets, with core's `fold_case`), each with its spec; the
+  `Zone.Valid` checks (`A6PadsOnLoad`, `ZoneNxtUnique`, the SOA and NS
+  rules, TTL and duplicate rules), `localTargetsOK`; `bestZone`,
+  `Zone.cuts`/`cutFor`/`authoritative`/`eligible`/`exists`/`source`,
+  `answerIn`, `dnameFor`, `primaryAnswerIn` and `primaryAuthorityPlan`;
+  `availableAddresses`; then `Input::ReplaceZones`, `Rel.zones` as a view,
+  `askedView` reading the row's snapshot, and `answer_step`,
+  `answer_all_spec` and expiry on the real plan, with the two-zone
+  witness (Astra 17:09 DNS-H2).
+- Open: how a held question keeps its snapshot. The brief says clone the
+  handle into the row, which puts a `Clone` bound on the handle type
+  (Aeneas translates it as a trait method; for the slice handle of the
+  runs it copies the slice). The other choice is a small snapshot table
+  with a count of the rows that use each entry. The brief's choice is the
+  default unless Fable says otherwise.
+- Cost: an answer walks the zone octets (the spec does the same over its
+  lists). An index over owner names is a later performance step that
+  keeps the same view.
 
 ## For the layers owner
 
