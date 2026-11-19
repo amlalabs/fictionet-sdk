@@ -1197,7 +1197,8 @@ theorem listen_syn_preallocation_losses (view : B → Slice U8) (h : HostView)
       host.TcpHost.iss_offset ip asRef asMut clone world s pair = ok offset ∧
       host.TcpHost.open ip asRef asMut clone world s path offset = ok (some engine) ∧
       fictionet_core.table.Table.insert s.connections pair
-        { engine, origin := some b, sending := false, retired := false, wake := none } =
+        { engine, origin := some b, counted := true, sending := false, retired := false,
+          wake := none } =
           ok (.Ok made, table) ∧
       host.index.Hashed.insert s.index pair made = ok (true, index) := by
   have admission := listen_syn_admission ip asRef asMut clone world s now i r b listener
