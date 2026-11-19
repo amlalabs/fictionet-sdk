@@ -51,6 +51,7 @@ def connection(name, capture):
         raise ValueError("addresses change within a connection")
     lines = [f"def {name} : Capture :=", f"  {{ net := .ipv{version} {src} {dst}",
              f"    clientPort := {ports[0]}", f"    serverPort := {ports[1]}",
+             "    tap := .both",
              "    packets := ["]
     for _, _, _, tcp, partial in packets:
         lines.append("      { bytes := [")
@@ -158,6 +159,7 @@ def tcp_internet_capture(name, capture):
         raise ValueError(f"{name}: the first packet is not the host's")
     return [f"def {name} : Capture :=", f"  {{ net := .ipv4 {src} {dst}",
             f"    clientPort := {ports[0]}", f"    serverPort := {ports[1]}",
+            "    tap := .client",
             f"    packets := ofIpv4 {name}Packets }}", ""]
 
 

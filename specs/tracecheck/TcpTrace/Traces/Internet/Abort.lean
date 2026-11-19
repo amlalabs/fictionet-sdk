@@ -12,6 +12,7 @@ def abortDebianOrg : Capture :=
   { net := .ipv4 172818434 2149515326
     clientPort := 55358
     serverPort := 80
+    tap := .client
     packets := ofIpv4 abortDebianOrgPackets }
 
 theorem abortDebianOrg_verdict : ¬ Conforms abortDebianOrg := by decide +kernel

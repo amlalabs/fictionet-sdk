@@ -11,6 +11,7 @@ def ipv4Empty : Capture :=
   { net := .ipv4 2130706433 2130706433
     clientPort := 53218
     serverPort := 35955
+    tap := .both
     packets := [
       { bytes := [
         0xcf, 0xe2, 0x8c, 0x73, 0x0c, 0xe9, 0x72, 0xf6, 0x00, 0x00, 0x00, 0x00,
@@ -52,6 +53,7 @@ def ipv4Echo : Capture :=
   { net := .ipv4 2130706433 2130706433
     clientPort := 46352
     serverPort := 35733
+    tap := .both
     packets := [
       { bytes := [
         0xb5, 0x10, 0x8b, 0x95, 0x43, 0x9f, 0x51, 0xd6, 0x00, 0x00, 0x00, 0x00,
@@ -115,6 +117,7 @@ def ipv6ServerClose : Capture :=
   { net := .ipv6 1 1
     clientPort := 55640
     serverPort := 34829
+    tap := .both
     packets := [
       { bytes := [
         0xd9, 0x58, 0x88, 0x0d, 0xf9, 0x8c, 0x82, 0xed, 0x00, 0x00, 0x00, 0x00,

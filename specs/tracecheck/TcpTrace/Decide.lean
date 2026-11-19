@@ -1,4 +1,5 @@
 import TcpEngineSpec.Agreement
+import TcpEngineSpec.Interfaces
 import TcpTrace.Decode
 
 namespace TcpTrace
@@ -17,7 +18,7 @@ theorem beforeFin_iff (p : List Event) (y : UInt32) :
     (∀ f, ourFinSeq p = some f → lt32 y f = true) ↔ beforeFin p y := by
   cases eq : ourFinSeq p <;> simp [beforeFin, eq]
 
-private instance (p : List Event) (y : UInt32) : Decidable (beforeFin p y) := by
+instance (p : List Event) (y : UInt32) : Decidable (beforeFin p y) := by
   unfold beforeFin
   split <;> infer_instance
 
@@ -27,7 +28,7 @@ def octetOk (a : Agreed) (p : List Event) (s : Segment) (i : Nat) : Prop :=
   | some h => s.data.getD i 0 = h.value
   | none => (sndState a p).iss = none ∨ inRange32 (sndState a p).nxt s.data.length seq = true
 
-private instance (a : Agreed) (p : List Event) (s : Segment) (i : Nat) :
+instance (a : Agreed) (p : List Event) (s : Segment) (i : Nat) :
     Decidable (octetOk a p s i) := by
   unfold octetOk
   dsimp only
@@ -38,7 +39,7 @@ def finPositionOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
   | some f => finSeqOf s = f
   | none => le32 (sndState a p).nxt (finSeqOf s) = true
 
-private instance (a : Agreed) (p : List Event) (s : Segment) :
+instance (a : Agreed) (p : List Event) (s : Segment) :
     Decidable (finPositionOk a p s) := by
   unfold finPositionOk
   split <;> infer_instance
@@ -50,7 +51,7 @@ def SequenceClauses (a : Agreed) (p : List Event) (s : Segment) : Prop :=
       octetOk a p s i ∧ beforeFin p (s.firstDataSeq + UInt32.ofNat i)) ∧
     (s.header.flags.fin = true → finPositionOk a p s)
 
-private instance (a : Agreed) (p : List Event) (s : Segment) :
+instance (a : Agreed) (p : List Event) (s : Segment) :
     Decidable (SequenceClauses a p s) := by
   unfold SequenceClauses
   infer_instance
