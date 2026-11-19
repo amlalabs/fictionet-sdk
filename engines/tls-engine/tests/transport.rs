@@ -181,6 +181,16 @@ fn endpoint(key: WriteKey<NoCipher>) -> Endpoint {
     endpoint_with_progress(key, Progress::new(Side::Server))
 }
 
+fn open_alert<A: Aead, E>(
+    peer: &mut Traffic<A>,
+    effect: Option<Effect<Output<E>>>,
+) -> (u8, Piece<Vec<u8>>) {
+    let Some(Effect::Protocol(Output::Alert(AlertRecord::Protected(wire)))) = effect else {
+        panic!("the next effect is a protected alert");
+    };
+    peer.open_owned(Piece::new(wire)).unwrap()
+}
+
 fn endpoint_with_progress(key: WriteKey<NoCipher>, progress: Progress<&'static [u8]>) -> Endpoint {
     Transport::new(
         Session {
@@ -919,6 +929,7 @@ fn cancel_and_close_preserve_fifo_and_close_only_the_write_half() {
     }
     assert!(!t.close());
     assert!(t.cancel());
+    assert!(!t.cancel());
     assert!(!t.close());
     for n in 0..5 {
         assert!(matches!(t.next(), Some(Effect::Protocol(Output::Protocol(i))) if i == n));
@@ -945,6 +956,63 @@ fn cancel_and_close_preserve_fifo_and_close_only_the_write_half() {
     assert!(matches!(t.next(), Some(Effect::Protocol(Output::Log(80)))));
     assert!(matches!(t.next(), Some(Effect::Failed(80))));
     assert!(t.next().is_none());
+}
+
+#[test]
+fn cancellation_preserves_close_room_and_refuses_without_mutation() {
+    for records in [0, 1, 2] {
+        let key = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(records)).unwrap();
+        let mut tls = endpoint(WriteKey::Protected(key));
+        for value in 0..6 {
+            assert!(tls.emit(Output::Protocol(value)).is_ok());
+        }
+        assert!(!tls.cancel());
+        assert!(matches!(tls.read_state(), ReadState::Open(session)
+            if !session.state.progress.write_closed && !session.state.state.canceled
+            && matches!(&session.state.state.key, WriteKey::Protected(key) if key.next_sequence() == Some(0))));
+        assert!(matches!(
+            tls.next(),
+            Some(Effect::Protocol(Output::Protocol(0)))
+        ));
+        assert_eq!(tls.cancel(), records == 2);
+        if records < 2 {
+            assert!(matches!(tls.read_state(), ReadState::Open(session)
+                if !session.state.progress.write_closed && !session.state.state.canceled
+                && matches!(&session.state.state.key, WriteKey::Protected(key) if key.next_sequence() == Some(0))));
+        }
+        for expected in 1..6 {
+            assert!(
+                matches!(tls.next(), Some(Effect::Protocol(Output::Protocol(value))) if value == expected)
+            );
+        }
+        if records == 0 {
+            assert!(!tls.cancel());
+            assert!(tls.next().is_none());
+            continue;
+        }
+        if records == 1 {
+            assert!(tls.cancel());
+        }
+        assert!(!tls.cancel());
+        assert!(matches!(tls.read_state(), ReadState::Open(session)
+            if session.state.progress.write_closed == (records == 1) && session.state.state.canceled
+            && matches!(&session.state.state.key, WriteKey::Protected(key) if key.next_sequence() == Some(1))));
+        let mut peer = Traffic::new(NoCipher, [0; NONCE], UsageLimit::SequenceSpace).unwrap();
+        let description = if records == 1 { 0 } else { 90 };
+        let (kind, content) = open_alert(&mut peer, tls.next());
+        assert_eq!(kind, 21);
+        assert_eq!(content.as_ref(), [1, description]);
+        if records == 2 {
+            assert!(tls.close());
+            let (kind, content) = open_alert(&mut peer, tls.next());
+            assert_eq!(kind, 21);
+            assert_eq!(content.as_ref(), [1, 0]);
+        }
+        assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
+        assert!(!tls.cancel());
+        assert!(!tls.close());
+        assert!(tls.next().is_none());
+    }
 }
 
 #[test]
@@ -975,39 +1043,43 @@ fn client_alerts_switch_to_the_accepted_early_write_key() {
         )
         .unwrap();
         let selected = if accepted { KeyTag(42) } else { KeyTag(81) };
+        let mut peer = Traffic::new(selected, [0; NONCE], UsageLimit::SequenceSpace).unwrap();
         assert!(tls.cancel());
-        assert!(
-            matches!(tls.next(), Some(Effect::Protocol(Output::Alert(AlertRecord::Protected(wire))))
-            if wire == selected.record(&[1, 90], 21, 0))
-        );
+        let (kind, content) = open_alert(&mut peer, tls.next());
+        assert_eq!(kind, 21);
+        assert_eq!(content.as_ref(), [1, if accepted { 0 } else { 90 }]);
         let ReadState::Open(session) = tls.read_state() else {
-            panic!("user_canceled leaves the read half open");
+            panic!("the warning leaves the read half open");
         };
         let WriteKey::Protected(regular) = &session.state.state.key else {
             panic!("the regular key is retained");
         };
         assert_eq!(regular.next_sequence(), Some(u64::from(!accepted)));
+        assert_eq!(session.state.progress.write_closed, accepted);
+        assert!(session.state.state.canceled);
         match &session.state.state.early {
             EarlyWrite::Accepted(key) | EarlyWrite::Offered(key) => {
                 assert_eq!(key.next_sequence(), Some(u64::from(accepted)));
             }
             EarlyWrite::Unavailable => panic!("the early key is retained"),
         }
+        assert!(!tls.cancel());
         assert_eq!(tls.close(), !accepted);
         if accepted {
+            assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
             assert!(tls.internal_failure());
             assert!(matches!(
                 tls.next(),
                 Some(Effect::Protocol(Output::Log(80)))
             ));
             assert!(matches!(tls.next(), Some(Effect::Failed(80))));
+            assert!(tls.next().is_none());
         } else {
-            assert!(
-                matches!(tls.next(), Some(Effect::Protocol(Output::Alert(AlertRecord::Protected(wire))))
-                if wire == selected.record(&[1, 0], 21, 0))
-            );
+            let (kind, content) = open_alert(&mut peer, tls.next());
+            assert_eq!(kind, 21);
+            assert_eq!(content.as_ref(), [1, 0]);
+            assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
         }
-        assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
         assert!(tls.next().is_none());
     }
 }
@@ -1028,14 +1100,26 @@ fn internal_failure_replaces_a_full_queue_and_uses_the_regular_key() {
     assert!(matches!(t.next(), Some(Effect::CloseWrite)));
     assert!(t.next().is_none());
 
-    let key = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(1)).unwrap();
+    let key = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(0)).unwrap();
     let mut t = endpoint(WriteKey::Protected(key));
-    assert!(t.cancel());
-    assert!(!t.close());
     assert!(t.internal_failure());
     assert!(matches!(t.next(), Some(Effect::Protocol(Output::Log(80)))));
     assert!(matches!(t.next(), Some(Effect::Failed(80))));
     assert!(matches!(t.next(), Some(Effect::CloseWrite)));
+    assert!(t.next().is_none());
+
+    let key = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(1)).unwrap();
+    let mut t = endpoint(WriteKey::Protected(key));
+    assert!(t.cancel());
+    assert!(!t.close());
+    let mut peer = Traffic::new(NoCipher, [0; NONCE], UsageLimit::SequenceSpace).unwrap();
+    let (kind, content) = open_alert(&mut peer, t.next());
+    assert_eq!(kind, 21);
+    assert_eq!(content.as_ref(), [1, 0]);
+    assert!(matches!(t.next(), Some(Effect::CloseWrite)));
+    assert!(t.internal_failure());
+    assert!(matches!(t.next(), Some(Effect::Protocol(Output::Log(80)))));
+    assert!(matches!(t.next(), Some(Effect::Failed(80))));
     assert!(t.next().is_none());
 }
 

@@ -42,8 +42,8 @@ private theorem abort_after_read (w : Codec) (k : Crypto) (cfg : Config)
       cases sent with
       | plain version epoch app bound versionOk content =>
         exact ⟨_, .plain _ _ _ version epoch app bound versionOk content⟩
-      | encrypted padding info ciphertext suite epoch ccs seq usage reserve inner nonempty sealed limit content =>
-        exact ⟨_, .encrypted _ _ _ padding info ciphertext suite epoch ccs seq usage reserve inner nonempty sealed limit content⟩
+      | encrypted padding info ciphertext suite epoch ccs seq reserve inner nonempty sealed limit content =>
+        exact ⟨_, .encrypted _ _ _ padding info ciphertext suite epoch ccs seq reserve inner nonempty sealed limit content⟩
     obtain ⟨d, send⟩ := sending
     exact .alert after d description wire open_ send
 

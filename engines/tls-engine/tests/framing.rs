@@ -47,8 +47,8 @@ impl Aead for Tag {
 }
 
 fn roundtrip(expansion: usize) {
-    let mut write = Traffic::new(Tag(expansion), [0; NONCE], UsageLimit::Records(2)).unwrap();
-    let mut read = Traffic::new(Tag(expansion), [0; NONCE], UsageLimit::Records(2)).unwrap();
+    let mut write = Traffic::new(Tag(expansion), [0; NONCE], UsageLimit::Records(3)).unwrap();
+    let mut read = Traffic::new(Tag(expansion), [0; NONCE], UsageLimit::Records(3)).unwrap();
     let mut wire = [0xFF; 512];
     wire[HEADER..HEADER + 3].copy_from_slice(&[1, 2, 0]);
     let total = write.seal(23, &mut wire, 3, 7).unwrap();
@@ -74,10 +74,20 @@ fn roundtrip(expansion: usize) {
     );
     assert_eq!(wire, before);
     assert_eq!(write.next_sequence(), Some(1));
+    let total = write.seal(22, &mut wire, 3, 0).unwrap();
+    assert_eq!(read.open(&mut wire[..total]).unwrap().kind, 22);
+    let before = wire;
+    assert_eq!(
+        write.seal(22, &mut wire, 3, 0),
+        Err(ProtectError::SequenceLimit)
+    );
+    assert_eq!(wire, before);
+    assert_eq!(write.next_sequence(), Some(2));
     wire[HEADER..HEADER + 2].copy_from_slice(&[2, 80]);
     let total = write.seal(21, &mut wire, 2, 0).unwrap();
     assert_eq!(read.open(&mut wire[..total]).unwrap().kind, 21);
-    assert_eq!(read.next_sequence(), Some(2));
+    assert_eq!(read.next_sequence(), Some(3));
+    assert!(!write.write_available(21));
 }
 
 #[test]

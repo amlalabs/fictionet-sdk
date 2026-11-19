@@ -5,7 +5,7 @@ public import FictionetEngineTls.Groups.record_SendBuffer
 public import FictionetEngineTls.Groups.record_HEADER
 public import FictionetEngineTls.Groups.record_UsageLimit
 public import FictionetEngineTls.Groups.record_Aead
-public import FictionetEngineTls.Groups.record_Traffic_write_available
+public import FictionetEngineTls.Groups.record_write_reserve
 public import FictionetEngineTls.Groups.record_PLAINTEXT_LIMIT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

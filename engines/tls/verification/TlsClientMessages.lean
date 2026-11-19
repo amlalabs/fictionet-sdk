@@ -409,6 +409,9 @@ theorem MessagesKept.step {w : Codec} {k : Crypto} {cfg : Config}
   case close =>
     have after := h.same (‹SendRecord _ _ _ _ _ _ _ _›).same
     exact after
+  case cancelClose =>
+    have after := h.same (‹SendRecord _ _ _ _ _ _ _ _›).same
+    exact after
   case cancel =>
     have after := h.same (‹SendRecord _ _ _ _ _ _ _ _›).same
     exact after
