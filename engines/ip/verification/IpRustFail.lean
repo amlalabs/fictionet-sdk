@@ -520,6 +520,42 @@ theorem unfail_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
   rw [hm, List.filter_map]
   congr 1
 
+/-- Under `Rel`, `unfail` is `Transition.advisePositive`'s change: the spec
+drops `g`'s pair from the failed list, and the states stay related. -/
+theorem unfail_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : types.Address) :
+    ∃ r' st, engine.Ip.unfail inst s g = ok { s with failed := r', storage := st } ∧
+      Rel bytes { s with failed := r', storage := st }
+        { m with failed := m.failed.filter (· != (isV6 g, addr g)) } := by
+  obtain ⟨r', st, run, ⟨ys, holds, hys⟩, stv⟩ := unfail_spec bytes inst s m rel g
+  refine ⟨r', st, run, ?_⟩
+  have split := storage_failed_split (isV6 g, addr g) m.failed
+  have storage : ({ m with failed := m.failed.filter (· != (isV6 g, addr g)) } :
+      IpSpec.Machine).storage + IpSpec.storageList (fun e => e.2.length)
+        (m.failed.filter (· == (isV6 g, addr g))) = m.storage := by
+    simp only [IpSpec.Machine.storage]
+    omega
+  have st0 := rel.storage
+  have fits := rel.fits
+  have len : (m.failed.filter (· != (isV6 g, addr g))).length ≤ m.failed.length :=
+    List.length_filter_le _ _
+  exact
+    { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
+      errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
+      sizes := rel.sizes, received := rel.received, transmitted := rel.transmitted
+      icmp := rel.icmp, delivered := rel.delivered, slots := rel.slots, recent := rel.recent
+      sent := rel.sent, paths := rel.paths, routes := rel.routes
+      failed := ⟨ys, holds, hys⟩, controls := rel.controls, errors := rel.errors
+      storage := by show _ = st.val; omega
+      fits := ⟨le_trans (by omega) fits.1,
+        fits.2.1, fits.2.2.1, fits.2.2.2.1, fits.2.2.2.2.1, fits.2.2.2.2.2.1,
+        fits.2.2.2.2.2.2.1, fits.2.2.2.2.2.2.2.1, fits.2.2.2.2.2.2.2.2.1,
+        le_trans len fits.2.2.2.2.2.2.2.2.2⟩
+      distinct := rel.distinct, oneRoute := rel.oneRoute, onePath := rel.onePath
+      pathFamily := rel.pathFamily, pathTimes := rel.pathTimes
+      routeFamily := rel.routeFamily, oneFailed := rel.oneFailed.filter _
+      clock := rel.clock, valid := rel.valid, ids := rel.ids, issued := rel.issued }
+
 /-! ## Refusing a gateway failure -/
 
 /-- The defaults of `g`'s family are as long as `g`: the hypothesis of the
@@ -756,3 +792,4 @@ end IpRust
 #print axioms IpRust.routes_through_spec
 #print axioms IpRust.unfail_spec
 #print axioms IpRust.gateway_failed_refused
+#print axioms IpRust.unfail_rel
