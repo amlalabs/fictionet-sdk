@@ -124,7 +124,7 @@ theorem own_early_eoed (shape : RecordsShape cfg c) (client : cfg.side = .client
     · rfl
     · exact absurd (Or.inr (Or.inr (by simp [LaterPhase, s2 hf]))) notLate
   cases m <;> cases hph : c.phase <;> simp [nextPhase, hph] at order <;>
-    simp_all [LaterPhase, AfterEE]
+    simp_all [LaterPhase, AfterEE, EarlyWindow]
 
 end Owed
 
