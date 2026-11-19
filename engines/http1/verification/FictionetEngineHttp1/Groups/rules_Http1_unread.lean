@@ -5,9 +5,9 @@ public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Receiving
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.Below
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_room
 public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 public import FictionetEngineHttp1.Groups.rules_Http1_transport_failed_loop
@@ -135,7 +135,7 @@ def rules.Http1.advance
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
-  if self.live
+  if self.connection.live
   then
     let (b, b1) ←
       match self.below with
