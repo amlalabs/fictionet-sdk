@@ -12,7 +12,8 @@ namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
-/-- An invocation of the translated string scanner includes its terminal probe. -/
+/-- A translated string scanner result has a scalar trace that includes
+the terminal probe. -/
 def StringInvocation (input : Slice U8) (limit start : Usize) (visits : Nat) : Prop :=
   ∃ result, lex.scan_string input start limit = ok result ∧ StringScanTrace input limit start result visits
 
@@ -277,9 +278,9 @@ def RefusedDocumentStringWork (capacity : Usize) (input : Slice U8)
       TerminalStringWork input limits mode ending last error terminal ∧
       visits = rootVisits + continued + terminal
 
-/-- A refused public decode charges all string scanner attempts, including
-the root, successful child steps, and the final refused child step. The
-successful spans telescope and the terminal attempt scans at most two strings. -/
+/-- A refused public decode charges scalar reference visits for the root,
+successful child steps, and the final refused child step. The successful
+spans telescope and the terminal attempt reaches at most two strings. -/
 theorem document_refusal_string_work {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {error : fictionet_proto_json.Error}
     (decoded : decode_with capacity input limits mode = ok (.Err error)) :
