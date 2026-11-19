@@ -1,6 +1,7 @@
 import TcpEngineRefines.FinishPlain
 import TcpEngineRefines.Events
 import TcpEngineRefines.Reads
+import TcpEngineRefines.Timers.Finalize
 
 /-! # `finalize`, stage 1: no segment among the effects, nothing released
 
@@ -11,9 +12,11 @@ segment and stages no segment: from the relation in the middle of the
 event it gives `Rel` with the machine state that `enqueue` makes of the
 spec's step.
 
-`timers` is fork D's (`timers_spec`); it enters as the hypothesis
-`TimersSpec`, the statement fork D proves (posted on the board), and
-leaves when that theorem lands.
+`timers` is fork D's `timers_spec`. Its premises come from the frame
+(`Frame.serves`) and from the TCB after the step: `finalizeRest` keeps
+the held text, RCV.NXT, SND.UNA and SND.WND, so `Tcb.HeldWf` and
+`Positions.sendWindow` of the step's TCB are those of the TCB `timers`
+reads.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -22,19 +25,6 @@ open fictionet_engine_tcp fictionet_core
 namespace TcpEngineRefines
 
 variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
-
-/-- `timers` is `finalizeRest`'s TCB, every deadline as stored, and changes
-nothing of the engine but its TCB (RFC 6298 section 5, RFC 9293 sections
-3.8.3, 3.8.4 and 3.8.6). Fork D's `timers_spec`. -/
-def TimersSpec (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
-    Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t t0 : TcpSpec.Tcb)
-    (base : Int) (text : List UInt8) (b : rules.Before) (c : TcpSpec.Choice),
-    choice s.choice = c → Body W s t → BeforeRel base text b t0 →
-    ∀ (refresh : Bool) (effects : List TcpSpec.Effect),
-    ∃ tc, rules.Tcp.timers W.asRef W.asMut W.clone W.services s b refresh (TcpSpec.resent t0 t)
-        (effects.any (TcpSpec.carriesAck t.rcvNext)) = ok { s with tcb := tc } ∧
-      Body W { s with tcb := tc } (finalizeRest t0 c refresh (t, effects)).1
 
 /-- Nothing released: the engine's `releasing` is 0. -/
 theorem Mid.quiet {W : World B S}
@@ -92,7 +82,6 @@ staged no segment is the spec's step queued by `enqueue`. `after` and
 (`TcpSpec.Mid`, `TcpSpec.EStamp`), which each input's `take.mid` and
 `take.stamp` give. -/
 theorem finalize_plain_spec (W : World B S)
-    (timers : TimersSpec W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     {s0 s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {P : TcpSpec.SocketPair} {L : UInt64} (ev : TcpSpec.Event) {fx : List TcpSpec.Effect}
     {b : rules.Before} {base : Int} {text : List UInt8}
@@ -174,8 +163,24 @@ theorem finalize_plain_spec (W : World B S)
   have b3 : Body W s3 (advised t0 r.1) :=
     ⟨b2.tcb, b2.window, b2.send, b2.gather, b2.board, b2.deferredLen, b2.deferredFull, b2.deferred,
       b2.retained, b2.retainedExact, b2.options, b2.sentCapacity, b2.clock, b2.recvFits, b2.sackFits⟩
-  obtain ⟨tc, htim, b4⟩ := timers s3 (advised t0 r.1) t0 base text b a.choice m2.frame.choice b3
-    before r.2.2 (fx ++ adviceFx t0 r.1)
+  -- The step's TCB: `finalizeRest` over the advised one, which it keeps
+  -- the held text, RCV.NXT, SND.UNA and SND.WND of.
+  have rest : e'.tcb =
+      (finalizeRest t0 a.choice r.2.2 (advised t0 r.1, fx ++ adviceFx t0 r.1)).1 := by
+    rw [tcbEq, hstep]
+  have moves := TcpSpec.step_moves a.choice t0.now inv.wf.1 rel.positions iss
+  rw [← tcbEq] at moves
+  have pos' := TcpSpec.positions_step near (by omega) rel.positions after.wf.1 moves
+  have above : ∀ e ∈ (advised t0 r.1).held, (advised t0 r.1).rcvNext < e.1 := by
+    have h := after.wf.1.2.2.1.2.2.2.2.1
+    rw [rest] at h
+    exact fun e he => (h e he).1
+  have fitsW : (advised t0 r.1).sndUna + ((advised t0 r.1).sndWindow : Int) < 2 ^ 64 := by
+    have h := pos'.1.sendWindow
+    rw [rest] at h
+    exact h
+  obtain ⟨tc, htim, b4⟩ := timers_spec W (s := s3) (t := advised t0 r.1) a.choice m2.frame.choice b3
+    m2.frame.serves before r.2.2 (fx ++ adviceFx t0 r.1) above fitsW
   have resentEq : TcpSpec.resent t0 (advised t0 r.1) = TcpSpec.resent t0 r.1 := rfl
   rw [resentEq, carriesAck_plain _ _ plainAll] at htim
   refine ⟨{ s3 with tcb := tc }, ?_, ?_⟩
@@ -194,10 +199,7 @@ theorem finalize_plain_spec (W : World B S)
         idle := ⟨rfl, quiet2⟩
         owed := m2.owed
         stale := TcpSpec.Stamps.Stamped.stale stamped.1.1
-        positions := by
-          have m := TcpSpec.step_moves a.choice t0.now inv.wf.1 rel.positions iss
-          rw [← tcbEq] at m
-          exact (TcpSpec.positions_step near (by omega) rel.positions after.wf.1 m).1 }
+        positions := pos'.1 }
 
 #print axioms finalize_plain_spec
 
