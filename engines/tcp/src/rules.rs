@@ -1232,6 +1232,8 @@ impl<
             let old = core::mem::replace(&mut t.rtt, Estimator::new(&t.rtt_config));
             t.rtt = Estimator::begin_data(old);
             t.congestion.cwnd = pick(self.choice.one_segment, 1, t.congestion.mss);
+            // Rule 5.7 applies once, when data transmission begins.
+            t.syn_retransmitted = false;
         }
     }
 
@@ -2210,10 +2212,14 @@ impl<
         match command {
             Command::ActiveOpen { broadcast_remote } => self.active_open(broadcast_remote),
             Command::PassiveOpen => self.passive_open(),
-            Command::Request { syn, wait } => self.request(syn, wait),
+            Command::Request { mut syn, wait } => {
+                syn.segment.payload.normalize_bounds();
+                self.request(syn, wait)
+            }
             Command::Accept => self.accept(),
             Command::Reject => self.reject_request(),
-            Command::Write { data, urgent } => {
+            Command::Write { mut data, urgent } => {
+                data.normalize_bounds();
                 self.write(data, urgent);
                 false
             }
@@ -2564,15 +2570,18 @@ impl<
     }
 
     /// `stepCore` for what IP gives. Returns the R2 refresh flag.
-    pub(crate) fn below_core(&mut self, below: &Below<B>) -> bool {
+    pub(crate) fn below_core(&mut self, below: Below<B>) -> bool {
         match below {
-            Below::Segment(arrival) => self.segment(arrival),
+            Below::Segment(mut arrival) => {
+                arrival.segment.payload.normalize_bounds();
+                self.segment(&arrival)
+            }
             Below::Icmp(e) => {
-                self.receive_icmp(*e);
+                self.receive_icmp(e);
                 false
             }
             Below::PathMtu(mtu) => {
-                let mtu = *mtu as u64;
+                let mtu = mtu as u64;
                 if self.mtu_valid(mtu) {
                     self.update_path(mtu);
                 } else {
@@ -2581,7 +2590,7 @@ impl<
                 false
             }
             Below::ProbePath(mtu) => {
-                self.probe_path(*mtu as u64);
+                self.probe_path(mtu as u64);
                 false
             }
             Below::IllegalOptions => false,

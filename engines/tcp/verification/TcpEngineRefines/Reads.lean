@@ -162,7 +162,7 @@ theorem free_spec (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_W
     Tcp.free W.asRef W.asMut W.clone W.services s n m ⦃ r => (r = true ↔ a.engine.Free n.val m.val) ⦄ := by
   obtain ⟨xs, hx, qx⟩ := rel.outlets.ip
   obtain ⟨ys, hy, qy⟩ := rel.outlets.user
-  have dl := taken_length s.deferred s.deferred_len rel.body.deferredLen rel.body.deferredFull
+  have dl := taken_length s.deferred s.deferred_len rel.body.deferredLen (rel.body.deferredFull rel.idle.2)
   have hd := congrArg List.length rel.deferred
   rw [List.length_map, dl] at hd
   have hb := rel.frame.batchReserve
