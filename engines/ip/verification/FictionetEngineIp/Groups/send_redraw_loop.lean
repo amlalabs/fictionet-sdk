@@ -4,12 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.entropy_Stream
-public import FictionetCore.Groups.entropy_Stream_Insts_CoreCloneClone_clone
-public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.send_ID_DRAWS
-public import FictionetEngineIp.Groups.send_Ip_taken_ids_loop
-public import FictionetEngineIp.Groups.send_Ip_id_taken_loop
 public import FictionetEngineIp.Groups.send_bit
 public import FictionetEngineIp.Groups.send_Drawn
 @[expose] public section
@@ -63,38 +58,5 @@ def send.redraw
   := do
   let (i, i1, b, ids1) ← send.redraw_loop ids taken 1#u32 first
   ok ({ id := i, draws := i1, free := b }, ids1)
-
-/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::fresh_id]:
-    Source: 'engines/ip/src/send.rs' -/
-def send.Ip.fresh_id
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (source : Std.U32) (destination : Std.U32)
-  (protocol : Std.U8) :
-  Result (Option (Std.U16 × Std.U32))
-  := do
-  let ids ←
-    fictionet_core.entropy.Stream.Insts.CoreCloneClone.clone
-      fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-      self.ids
-  let (i, ids1) ←
-    fictionet_core.entropy.Stream.random_u32
-      fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator ids
-  let first ← lift (UScalar.cast .U16 i)
-  let b ←
-    send.Ip.id_taken bufferBufferInst self source destination protocol first
-  if b
-  then
-    let taken ←
-      send.Ip.taken_ids bufferBufferInst self source destination protocol
-    let (drawn, _) ← send.redraw ids1 taken first
-    if drawn.free
-    then ok (some (drawn.id, drawn.draws))
-    else
-      let o ← send.first_free_after taken drawn.id
-      match o with
-      | none => ok none
-      | some id => ok (some (id, drawn.draws))
-  else ok (some (first, 1#u32))
 
 end fictionet_engine_ip

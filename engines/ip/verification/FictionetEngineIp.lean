@@ -168,6 +168,7 @@ public import FictionetEngineIp.Groups.send_Ip_id_taken_loop
 public import FictionetEngineIp.Groups.send_bit
 public import FictionetEngineIp.Groups.send_Drawn
 public import FictionetEngineIp.Groups.send_redraw_loop
+public import FictionetEngineIp.Groups.send_ID_OCTETS
 public import FictionetEngineIp.Groups.send_Fragmented
 public import FictionetEngineIp.Groups.engine_Ip_emtu_s4
 public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
