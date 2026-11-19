@@ -31,7 +31,7 @@ def SettingsValid (st : engine.Settings) : Prop :=
 are the engine's `Limits`. -/
 theorem limits_of_valid {st : engine.Settings} {c : SshSpec.Config} (ag : Agrees st c)
     (valid : c.Valid) : Limits st := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds, _⟩ := valid
   obtain ⟨inbox, notice, transport, output, ready, global, request, channel, buffer⟩ := bounds
   exact ⟨by rw [← ag.inboxLimit]; exact inbox, by rw [← ag.noticeLimit]; exact notice,
     by rw [← ag.transportLimit]; exact transport, by rw [← ag.outputLimit]; exact output,
@@ -143,7 +143,7 @@ theorem ordWf_of_holds {T : Type} {o : ring.Ordered T} {xs : List T} (h : OrdHol
 settings are valid, and a built engine stands for `SshSpec.initial c`. -/
 theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accounts A B)
     (m : Model B N M A) (c : SshSpec.Config) (st : engine.Settings) (w : W) (store : A)
-    (laws : Laws bi wi m c w) (ag : Agrees st c)
+    (laws : Laws bi wi ai m c w) (ag : Agrees st c)
     (accounts : m.accounts store = c.accounts) :
     ∃ r, engine.Ssh.new bi wi ai st w store = ok r ∧
       match r with
@@ -228,6 +228,8 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
       spares := fun x hx => by simp [s, ringList_of_holds held6.1] at hx,
       channelRings := fun ch hch => by
         simp [s, slabList_of_holds oheld] at hch
+      disjoint := fun ch hch => by
+        simp [s, slabList_of_holds oheld] at hch
       caps := by
         have sat : ∀ (x y : Usize), x.val + y.val ≤ Usize.max →
             (core.num.Usize.saturating_add x y).val = x.val + y.val := by
@@ -252,7 +254,7 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
 /-- Under a valid configuration the constructor always builds. -/
 theorem new_builds (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accounts A B)
     (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid) (st : engine.Settings) (w : W)
-    (store : A) (laws : Laws bi wi m c w) (ag : Agrees st c)
+    (store : A) (laws : Laws bi wi ai m c w) (ag : Agrees st c)
     (accounts : m.accounts store = c.accounts) :
     ∃ s, engine.Ssh.new bi wi ai st w store = ok (some s) ∧
       Rel m c s (SshSpec.initial c) ∧ s.world = w := by

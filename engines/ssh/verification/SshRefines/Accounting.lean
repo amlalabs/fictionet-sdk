@@ -54,11 +54,22 @@ theorem rekey_due_spec (bi : world.Bytes B) (wi : world.World W B N M)
 /-- The machine-integer bridge of a report: the byte count stays below 2^64. -/
 def ReportFits (a : SshSpec.State) (bytes : Nat) : Prop := a.transmitted + bytes < 2 ^ 64
 
+/-- The step that takes a report: the connection is live and the report names the pending
+stamp. Only then does the Rust add to the counter or begin a rekey. -/
+def ReportTaken (a : SshSpec.State) (epoch : Nat) : Prop :=
+  a.closed = false ∧ a.unaccounted = some epoch
+
+/-- The machine limits of owner decision 1 are asked only on the branch that does the
+arithmetic: `report` only for a taken report of the current send epoch (a report of an older
+epoch, after NEWKEYS, adds nothing), `draw` only for a taken report (it may begin a rekey). A
+closed connection or a report that does not match the pending stamp is refused for every
+representable byte count. -/
 theorem transmitted_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (draw : DrawFits a) (epoch bytes : Std.U64)
-    (report : ReportFits a bytes.val) :
+    (laws : Laws bi wi ai m c s.world) (epoch bytes : Std.U64)
+    (draw : ReportTaken a epoch.val → DrawFits a)
+    (report : ReportTaken a epoch.val → epoch.val = a.sendEpoch → ReportFits a bytes.val) :
     StepRefines bi wi ai m c (.Transmitted epoch bytes) (.transmitted epoch.val bytes.val) s a := by
   have hv := r.view
   subst hv
@@ -82,13 +93,16 @@ theorem transmitted_refines (bi : world.Bytes B) (wi : world.World W B N M)
     | some x =>
       have : x ≠ epoch := fun e => hu (by rw [h, e])
       simp [step.Ssh.step, step.Ssh.on_transmitted, hc, h, engine.holds_u64, this]
+  have tk : ReportTaken (view m c s) epoch.val := by simp [ReportTaken, view, hc, hu]
+  have draw := draw tk
   -- The new count.
   have count : ∃ i : Std.U64,
       (if epoch = s.send_epoch then s.transmitted + bytes else ok s.transmitted) = ok i ∧
       i.val = if epoch.val = s.send_epoch.val then s.transmitted.val + bytes.val
         else s.transmitted.val := by
     by_cases he : epoch = s.send_epoch
-    · obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.transmitted) (y := bytes)
+    · have report := report tk (by simp [view, he])
+      obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.transmitted) (y := bytes)
         (by unfold ReportFits at report; simp [view] at report; scalar_tac))
       exact ⟨i, by simp [he, hi], by simp [he, hiv]⟩
     · have : epoch.val ≠ s.send_epoch.val := fun e => he (UScalar.eq_of_val_eq e)
@@ -145,5 +159,16 @@ theorem transmitted_refines (bi : world.Bytes B) (wi : world.World W B N M)
         | none => exact absurd hxs hx
         | some x => simp [hr, core.option.Option.is_none]
       · simp [hr]
+
+/-- A report on a closed connection, or one that does not name the pending stamp, refines
+for every representable byte count and draw counter, with no machine limit. -/
+theorem transmitted_refines_unmatched (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
+    (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
+    (laws : Laws bi wi ai m c s.world) (epoch bytes : Std.U64)
+    (h : ¬ ReportTaken a epoch.val) :
+    StepRefines bi wi ai m c (.Transmitted epoch bytes) (.transmitted epoch.val bytes.val) s a :=
+  transmitted_refines bi wi ai m c valid s a r laws epoch bytes (fun t => absurd t h)
+    (fun t _ => absurd t h)
 
 end SshRefines
