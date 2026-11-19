@@ -1,5 +1,16 @@
+//! The TLS 1.2 key schedule for AEAD cipher suites (RFC 5246, with the
+//! extended master secret of RFC 7627).
+
 use crate::{Error, Hash};
 
+/// Fills `out` with the TLS 1.2 PRF (RFC 5246 section 5) over hash `H`:
+/// `P_H(secret, label + seed[0] + seed[1])`.
+///
+/// # Errors
+///
+/// [`Error::Length`] when `H` reports a digest length of zero or one that
+/// does not match its output type. It does not happen for the hashes in
+/// this crate.
 pub fn prf<H: Hash>(
     secret: &[u8],
     label: &[u8],
@@ -24,6 +35,11 @@ pub fn prf<H: Hash>(
     Ok(())
 }
 
+/// Returns the 48-byte master secret (RFC 5246 section 8.1).
+///
+/// # Errors
+///
+/// [`Error::Length`] when either random is not 32 bytes.
 pub fn master_secret<H: Hash>(
     premaster: &[u8],
     client_random: &[u8],
@@ -42,6 +58,12 @@ pub fn master_secret<H: Hash>(
     Ok(out)
 }
 
+/// Returns the 48-byte extended master secret, bound to the handshake's
+/// session hash (RFC 7627 section 4).
+///
+/// # Errors
+///
+/// [`Error::Length`] when `session_hash` is not one digest long.
 pub fn extended_master_secret<H: Hash>(
     premaster: &[u8],
     session_hash: &[u8],
@@ -59,13 +81,29 @@ pub fn extended_master_secret<H: Hash>(
     Ok(out)
 }
 
+/// The keys and IVs cut from the key block (RFC 5246 section 6.3) for an
+/// AEAD suite, which has no MAC keys.
 pub struct KeyBlock<const KEY: usize, const IV: usize> {
+    /// The key the client encrypts with.
     pub client_write_key: [u8; KEY],
+    /// The key the server encrypts with.
     pub server_write_key: [u8; KEY],
+    /// The client's fixed IV.
     pub client_write_iv: [u8; IV],
+    /// The server's fixed IV.
     pub server_write_iv: [u8; IV],
 }
 
+/// Expands the master secret into the key block (RFC 5246 section 6.3).
+///
+/// The block is cut into keys and IVs. `KEY` is 16 or 32, and `IV` is 4
+/// for the AES-GCM suites (RFC 5288) or 12 for ChaCha20-Poly1305
+/// (RFC 7905).
+///
+/// # Errors
+///
+/// [`Error::Length`] when `master` is not 48 bytes, either random is not
+/// 32 bytes, or `KEY` or `IV` is not one of the sizes above.
 pub fn key_block<H: Hash, const KEY: usize, const IV: usize>(
     master: &[u8],
     server_random: &[u8],
@@ -107,6 +145,14 @@ pub fn key_block<H: Hash, const KEY: usize, const IV: usize>(
     Ok(block)
 }
 
+/// Returns the 12-byte `verify_data` of a Finished message
+/// (RFC 5246 section 7.4.9).
+///
+/// # Errors
+///
+/// [`Error::Length`] when `master` is not 48 bytes, `handshake_hash` is not
+/// one digest long, or `label` is neither `client finished` nor
+/// `server finished`.
 pub fn verify_data<H: Hash>(
     master: &[u8],
     label: &[u8],

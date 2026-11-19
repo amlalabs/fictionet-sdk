@@ -52,7 +52,7 @@ theorem keyUpdateStep :
   exact Step.send connected keyUpdateBumped (.keyUpdate 0) .connected [.wire keyUpdateWire]
     (by rfl) (by rfl) (by rfl) (by rfl)
     (by simp +decide [handshakeChecks, messageChecks, Good])
-    (by trivial) (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.keyUpdateG]) chunk
+    (by trivial) (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.keyUpdateG]) chunk (by rfl) _ _ (Emit.all _ _)
 
 theorem keyUpdatedTickets : keyUpdated.tickets = [] := by
   rw [keyUpdated,

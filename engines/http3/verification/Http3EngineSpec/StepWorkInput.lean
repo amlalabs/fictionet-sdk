@@ -62,7 +62,8 @@ theorem processFrameW_work (c : Config) (s : Connection) (id : Nat) (r : Stream)
     (advertised : (settingsValues c.localSettings).fields = some limit) :
     (processFrameW c s id r f duplicates excess repair).2 ≤
       23 * s.streamIds.length + 30 * s.pushIds.length + s.pushPermissions.length +
-        (if r.kind = .control then 6 * frameEntries f else 0) + sectionDecodeWork c s f limit +
+        (if r.kind = .control then 6 * frameEntries f + settingsEntries f * settingsEntries f else 0) +
+        sectionDecodeWork c s f limit +
         2 * limit + 60 := by
   classical
   unfold processFrameW
@@ -138,7 +139,8 @@ theorem receiveFrameW_work (c : Config) (s : Connection) (id : Nat) (f : Frame)
     (catalog : Catalog s) (shape : PendingState s) :
     (receiveFrameW c s id f duplicates excess repair).2 ≤
       27 * s.streamIds.length + 30 * s.pushIds.length + s.pushPermissions.length +
-        7 * frameEntries f + sectionDecodeWork c s f limit + 2 * limit + 90 := by
+        7 * frameEntries f + settingsEntries f * settingsEntries f + sectionDecodeWork c s f limit +
+        2 * limit + 90 := by
   classical
   unfold receiveFrameW
   split
@@ -150,7 +152,8 @@ theorem receiveFrameW_work (c : Config) (s : Connection) (id : Nat) (f : Frame)
     simp only [List.length_append, List.length_cons, List.length_nil] at scan
     have processed := processFrameW_work c s id r f duplicates excess repair limit advertised
     have oversized := oversizedHeadersW_work c s id r
-    have entries : (if r.kind = .control then 6 * frameEntries f else 0) ≤ 6 * frameEntries f := by
+    have entries : (if r.kind = .control then 6 * frameEntries f + settingsEntries f * settingsEntries f else 0) ≤
+        6 * frameEntries f + settingsEntries f * settingsEntries f := by
       split <;> omega
     simp only [putStreamW]
     split_ifs <;> simp only [connectionErrorW_work] <;> omega
@@ -350,7 +353,8 @@ theorem receiveSectionCompleteW_work (c : Config) (s : Connection) (id : Nat) (s
         unfold StartedSection.frame
         split <;> rfl
       have entries : (if ({ row with pending := [] } : Stream).kind = .control then
-          6 * frameEntries (head.frame sec) else 0) = 0 := by
+          6 * frameEntries (head.frame sec) + settingsEntries (head.frame sec) * settingsEntries (head.frame sec)
+          else 0) = 0 := by
         rcases message with request | ⟨p, pushed⟩
         · simp [request]
         · simp [pushed]
@@ -561,7 +565,7 @@ theorem resumeW_work (c : Config) (s : Connection) (id : Nat) (duplicates excess
           have processed := processFrameW_work c (putStream s id { r with pending := rest }) id
             { r with pending := rest } f duplicates excess repair limit advertised
           have entries : (if ({ r with pending := rest } : Stream).kind = .control then
-              6 * frameEntries f else 0) = 0 := by
+              6 * frameEntries f + settingsEntries f * settingsEntries f else 0) = 0 := by
             rcases message with request | ⟨p, pushed⟩
             · simp [request]
             · simp [pushed]

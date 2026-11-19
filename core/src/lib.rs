@@ -1,5 +1,29 @@
 #![no_std]
 //! Machines pull only what they can take. A world connects them by calls.
+// The lints whose fix Aeneas cannot translate (CONTRIBUTING.md, "Lints").
+#![allow(
+    clippy::question_mark,
+    reason = "`?` on an Option translates to the Try axioms of Aeneas's library"
+)]
+#![allow(
+    clippy::option_if_let_else,
+    reason = "Option::map_or and map_or_else are axioms in Aeneas's library"
+)]
+#![allow(
+    clippy::manual_abs_diff,
+    reason = "abs_diff is an axiom in Aeneas's library"
+)]
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "the checked conversion, TryFrom between integers, is an axiom in Aeneas's library"
+)]
+#![allow(
+    clippy::needless_bitwise_bool,
+    reason = "with `&&` or `||` before an early return, Aeneas copies the rest of the \
+              function once per operand; `&` and `|` keep one copy"
+)]
 
 extern crate alloc;
 
@@ -34,6 +58,7 @@ pub struct Time(pub u64);
 
 /// Something a `T` can be pulled from. `None` means nothing now.
 pub trait Source<T> {
+    /// Takes the next item, or `None` when there is none now.
     fn next(&mut self) -> Option<T>;
 
     /// The next items in order, when held contiguously: the items that
