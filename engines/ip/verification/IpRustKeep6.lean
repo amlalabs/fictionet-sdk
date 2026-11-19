@@ -9,10 +9,8 @@ import IpRustFragment6Problems
   Not-ECT and completing nothing, `keep` is the only result.
 * `fragment6_keep_alone`: with no completed reassembly on the way, the
   engine keeps the fragment (`keep`), or, with no room, is left as it was
-  while no result fits (`Admitted.congested`). Two premises are open
-  items: `alone` (the released case is `keep6`'s second path) and
-  `zeroFits` (I5's `keep_spec` bounds an offset-zero record by 131072
-  octets, an IPv6 one can be 131142).
+  while no result fits (`Admitted.congested`). One premise is an open
+  item: `alone` (the released case is `keep6`'s second path).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -114,9 +112,8 @@ theorem receive6_keep_inv {cfg : IpSpec.Config} {s mid : IpSpec.Machine} {p : Li
 no held fragment, agrees with the known end, mixes no CE with Not-ECT and
 completes nothing joins its reassembly; when the engine has no fragment
 row, no reassembly row or not the storage, it is left as it was while no
-result fits (`Admitted.congested`). Open premises: `alone` (no completed
-reassembly on the way; the other case is `keep6`'s second path) and
-`zeroFits` (`keep_spec` bounds an offset-zero record by 131072 octets). -/
+result fits (`Admitted.congested`). Open premise: `alone` (no completed
+reassembly on the way; the other case is `keep6`'s second path). -/
 theorem fragment6_keep_alone {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
@@ -138,10 +135,12 @@ theorem fragment6_keep_alone {Draft : Type} {draft : Draft → List U8} {Q S F H
       (octets (bytes packet)) at_.limit.val fp.val field.val at_.group).fragments code)
     (incomplete : ∀ n z, ¬ IpSpec.Finished (accumulated6 (conf s.config Q S F H) m1
       (octets (bytes packet)) at_.limit.val fp.val field.val at_.group) n z)
-    (alone : released.count.val = 0)
-    (zeroFits : fp.val + at_.limit.val ≤ 131072) :
+    (alone : released.count.val = 0) :
     Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
   obtain ⟨room', inside, small, f40⟩ := call.sizes
+  -- An offset-zero record is the headers before the Fragment header and the
+  -- packet: at most 65,575 octets each.
+  have zeroFits : fp.val + at_.limit.val ≤ 262144 := by omega
   have rel := call.rel
   have m1m : m1 = m := by
     obtain ⟨-, -, ks, rows, m1eq⟩ := call.released
@@ -361,7 +360,7 @@ theorem fragment6_keep_alone {Draft : Type} {draft : Draft → List U8} {Q S F H
     · simp [hzero, z0] at hz
   have zeroSize : ∀ zr, zero = some zr →
       0 < (held bytes zr.header).length + (held bytes zr.invoking).length ∧
-      (held bytes zr.header).length + (held bytes zr.invoking).length ≤ 131072 := by
+      (held bytes zr.header).length + (held bytes zr.invoking).length ≤ 262144 := by
     intro zr hz
     by_cases z0 : start = 0#u32
     · simp only [hzero, z0, ↓reduceIte, Option.some.injEq] at hz

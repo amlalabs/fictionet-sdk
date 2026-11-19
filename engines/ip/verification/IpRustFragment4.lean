@@ -2030,7 +2030,7 @@ theorem fragment4_keep {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
     · rw [noZ z0] at hz; cases hz
   have zeroSize : ∀ zr, zero = some zr →
       0 < (held bytes zr.header).length + (held bytes zr.invoking).length ∧
-      (held bytes zr.header).length + (held bytes zr.invoking).length ≤ 131072 := by
+      (held bytes zr.header).length + (held bytes zr.invoking).length ≤ 262144 := by
     intro zr hz
     by_cases z0 : start.val = 0
     · obtain ⟨tc, htcv, hzr⟩ := newZ z0
