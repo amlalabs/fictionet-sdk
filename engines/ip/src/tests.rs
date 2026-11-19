@@ -1020,6 +1020,23 @@ fn sends_with_options_go_out_stamped_or_are_refused() {
         assert_eq!(ip.payload().payload, &[9u8; 100][..]);
         assert_eq!(recount(&mut e), e.storage());
     }
+    // A Timestamp whose length reaches into the IHL padding: on the wire it is
+    // the option its length octet says (RFC 791 3.1), and it goes out stamped.
+    for asked in [
+        std::vec![68u8, 8, 5, 0, 0, 0, 0],
+        std::vec![68u8, 12, 5, 0, 0, 0, 0, 0, 0, 0],
+    ] {
+        assert!(e.step(Message::Send(send(&asked, [192, 0, 2, 9]))));
+        let frame = e.take_transmitted().unwrap();
+        let bytes = frame_bytes(&frame);
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        let stamp = (0x8000_0000 | (now % 0x8000_0000) as u32).to_be_bytes();
+        let mut expected = asked.clone();
+        expected.resize(expected.len().div_ceil(4) * 4, 0);
+        expected[2] = 9;
+        expected[4..8].copy_from_slice(&stamp);
+        assert_eq!(ip.header().options(), &expected[..]);
+    }
 }
 
 /// A Fragmentation Needed and DF Set from `router` about `quote`, reporting

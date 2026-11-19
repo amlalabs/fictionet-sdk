@@ -128,6 +128,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustNextHop
 @[default_target] lean_lib IpRustPutOptions
 @[default_target] lean_lib IpRustReceive4
+@[default_target] lean_lib IpSendOptions4
 
 -- Reassembly slot update and history release as they were before they used
 -- the shared Admission keyed rows, and their equivalence with them. Nothing

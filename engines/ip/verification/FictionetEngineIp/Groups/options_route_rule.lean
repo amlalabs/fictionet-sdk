@@ -12,8 +12,8 @@ public import FictionetEngineIp.Groups.engine_Config_local4_loop
 public import FictionetEngineIp.Groups.engine_Config_valid_source4
 public import FictionetEngineIp.Groups.engine_Config_same_net4
 public import FictionetEngineIp.Groups.engine_Ip_route_loop
+public import FictionetEngineIp.Groups.options_pad_options4_loop
 public import FictionetEngineIp.Groups.options_option_end
-public import FictionetEngineIp.Groups.options_put_options4_loop0
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.options_strict_route4_loop
 public import FictionetEngineIp.Groups.options_nonzero_loop
@@ -146,11 +146,11 @@ def send.Ip.header_end4
   if i > 40#usize
   then ok none
   else
-    let wire := Array.repeat 72#usize 0#u8
-    let («end», wire1) ← options.put_options4 wire asked self.now source
+    let padded := Array.repeat 72#usize 0#u8
+    let («end», padded1) ← options.pad_options4 padded asked
     let s ←
       core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeFullSlice Std.U8)) wire1 ()
+        (core.slice.index.SliceIndexRangeFullSlice Std.U8)) padded1 ()
     let b ← options.sendable_options4 s «end»
     if b
     then
