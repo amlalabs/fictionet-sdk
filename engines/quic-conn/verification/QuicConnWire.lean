@@ -60,15 +60,62 @@ def AckArrives (tr : Trace) (space : Space) (k number : Nat) : Prop :=
   k < tr.steps ∧ ∃ p : Packet, tr.event k = .packet p ∧ p.space = space ∧
     Accepted (tr.state k) p ∧ ∃ f ∈ p.frames, f.ackCovers number = true
 
+/-- The input alone (Decision 12): an authenticated packet of `space` whose ACK
+frame covers `n` arrives at step `i`. Nothing of the engine's state is read:
+whether the engine has room for it, keys for it or a floor below it is the
+engine's side (`Refused`). -/
+def AckInputAt (tr : Trace) (space : Space) (i n : Nat) : Prop :=
+  i < tr.steps ∧ ∃ p : Packet, tr.event i = .packet p ∧ p.space = space ∧
+    p.authenticated = true ∧ ∃ f ∈ p.frames, f.ackCovers n = true
+
+/-- Why the engine did not process an arriving packet: it cannot route it
+(`Routable`: its form, the installed read keys, the key generation), it is not
+fresh (`Fresh`: a duplicate or below the receive floor), the peer's or the
+path's side (`PeerFault`), or a configured limit (`ReceiveFull`). -/
+def Refused (s : Machine) (p : Packet) : Prop :=
+  ¬ Routable s p ∨ ¬ Fresh s p ∨ PeerFault s p ∨ ReceiveFull s p
+
+/-- An arriving ACK of `n` in `space` at step `i` that the engine refused. -/
+def RefusedAt (tr : Trace) (space : Space) (i n : Nat) : Prop :=
+  i < tr.steps ∧ ∃ p : Packet, tr.event i = .packet p ∧ p.space = space ∧
+    p.authenticated = true ∧ (∃ f ∈ p.frames, f.ackCovers n = true) ∧ Refused (tr.state i) p
+
+/-- Step `i` drops the batch being built, and it held the ack-eliciting packet
+`n` of `space`. -/
+def DroppedEliciting (tr : Trace) (space : Space) (i n : Nat) : Prop :=
+  i < tr.steps ∧ tr.event i = .dropDatagram ∧
+    ∃ q ∈ (tr.state i).datagram, q.space = space ∧ q.number = n ∧ q.eliciting = true
+
 /-- The path and the peer, counted at the wire: of any `k` distinct
 ack-eliciting packets of `space` emitted from step `start` on, an
 acknowledgment of one arrives from the peer within `delay` of the last
-emission. -/
+emission. An input: the engine's state is not read. -/
 def WireAcksOneOf (tr : Trace) (space : Space) (start k delay : Nat) : Prop :=
   ∀ sends : List (Nat × Nat), sends.length = k → sends.Pairwise (fun a b => a.2 < b.2) →
     (∀ p ∈ sends, start ≤ p.1 ∧ WireElicitingAt tr space p.1 p.2) →
     ∀ m, m ≤ tr.steps → (∀ p ∈ sends, (tr.state p.1).now + delay < (tr.state m).now) →
-      ∃ p ∈ sends, ∃ a, p.1 < a ∧ a < m ∧ AckArrives tr space a p.2
+      ∃ p ∈ sends, ∃ a, p.1 < a ∧ a < m ∧ AckInputAt tr space a p.2
+
+/-- A packet the engine must process is one it did not refuse. -/
+theorem accepted_iff {s : Machine} {p : Packet} (auth : p.authenticated = true) :
+    Accepted s p ↔ ¬ Refused s p := by
+  constructor
+  · rintro ⟨ro, -, fr, nd⟩ (r | r | r | r)
+    · exact r ro
+    · exact r fr
+    · exact nd (.inr r)
+    · exact nd (.inl r)
+  · intro nr
+    refine ⟨Classical.byContradiction fun r => nr (.inl r), auth,
+      Classical.byContradiction fun r => nr (.inr (.inl r)), ?_⟩
+    rintro (r | r)
+    · exact nr (.inr (.inr (.inr r)))
+    · exact nr (.inr (.inr (.inl r)))
+
+theorem arrives_input {tr : Trace} {space : Space} {a n : Nat} (arr : AckArrives tr space a n) :
+    AckInputAt tr space a n :=
+  let ⟨lt, p, ev, sp, acc, cov⟩ := arr
+  ⟨lt, p, ev, sp, acc.2.1, cov⟩
 
 #print axioms drop_is_no_wire_send
 
@@ -161,6 +208,24 @@ theorem wire_acked {tr : Trace} {space : Space} {a n : Nat} (arr : AckArrives tr
     exact arrival_acks h live acc mem cov
   · exact .inr (step_not_live h live)
 
+/-- Decision 12: an arriving ACK of `n` leaves `n` acknowledged, or the
+connection is no longer live, or the engine refused the packet (`Refused`,
+each reason named). -/
+theorem input_acks {tr : Trace} {space : Space} {i n : Nat} (inp : AckInputAt tr space i n) :
+    (tr.state (i + 1)).peerAcked space n = true ∨ ¬ Live (tr.state (i + 1)).phase ∨
+      RefusedAt tr space i n := by
+  obtain ⟨lt, p, ev, sp, auth, f, mem, cov⟩ := inp
+  by_cases r : Refused (tr.state i) p
+  · exact .inr (.inr ⟨lt, p, ev, sp, auth, ⟨f, mem, cov⟩, r⟩)
+  have h := tr.step lt
+  rw [ev] at h
+  by_cases live : Live (tr.state i).phase
+  · subst sp
+    rcases arrival_acks h live ((accepted_iff auth).mpr r) mem cov with a | d
+    · exact .inl a
+    · exact .inr (.inl d)
+  · exact .inr (.inl (step_not_live h live))
+
 /-- RFC 9002 Appendix A.7: what the peer acknowledged stays acknowledged along
 a trace. -/
 theorem trace_peer_acked {tr : Trace} {space : Space} {n i j : Nat} (ij : i ≤ j)
@@ -181,9 +246,10 @@ theorem trace_peer_acked {tr : Trace} {space : Space} {n i j : Nat} (ij : i ≤ 
 packet does not outlive `k` later ack-eliciting packets of its space that
 reach the wire. Under `Urgent` and `Punctual`, with `WireAcksOneOf` and the
 periods bounded by `base`, once the clock is past `delay + base` after each of
-the `k` emissions, some step has resolved the packet. The emitted packets are
-numbered at or above the space's next number at `start`, so each is sent after
-the outstanding one. -/
+the `k` emissions, some step has resolved the packet, or the engine refused an
+arriving ACK (`RefusedAt`, Decision 12). The emitted packets are numbered at
+or above the space's next number at `start`, so each is sent after the
+outstanding one. -/
 theorem packet_settles_wire (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
     {start k delay base number : Nat} {space : Space} {record : Sent}
     (path : WireAcksOneOf tr space start k delay) (periods : PeriodsWithin tr space start base)
@@ -194,7 +260,8 @@ theorem packet_settles_wire (tr : Trace) (urgent : Urgent tr) (punctual : Punctu
     (later : ∀ p ∈ sends, start ≤ p.1 ∧ WireElicitingAt tr space p.1 p.2 ∧
       (tr.state start).next space ≤ p.2) :
     ∀ m, m ≤ tr.steps → (∀ p ∈ sends, (tr.state p.1).now + delay + base < (tr.state m).now) →
-      ∃ j, start ≤ j ∧ j < m ∧ PacketResolved tr j space number := by
+      (∃ j, start ≤ j ∧ j < m ∧ PacketResolved tr j space number) ∨
+      ∃ a n, start ≤ a ∧ a < m ∧ RefusedAt tr space a n := by
   classical
   intro m m_le past
   obtain ⟨row, ua, ul, el⟩ := outstanding
@@ -209,7 +276,7 @@ theorem packet_settles_wire (tr : Trace) (urgent : Urgent tr) (punctual : Punctu
   have startM : start < m := by omega
   by_cases live : Live (tr.state start).phase
   case neg =>
-    exact ⟨start, Nat.le_refl _, startM,
+    exact .inl ⟨start, Nat.le_refl _, startM,
       .inr (.inr (.inr (step_not_live (tr.step (by omega)) live)))⟩
   -- The first step from `start` at which every emission is `delay` in the past.
   have ex : ∃ x, start ≤ x ∧ ∀ p ∈ sends, (tr.state p.1).now + delay < (tr.state x).now :=
@@ -255,7 +322,7 @@ theorem packet_settles_wire (tr : Trace) (urgent : Urgent tr) (punctual : Punctu
     obtain ⟨_, q, evq, -⟩ := arr
     rw [e, ev] at evq
     cases evq
-  rcases wire_acked arr with ackA | dead
+  rcases input_acks arr with ackA | dead | refused
   · have ackI : (tr.state (x - 1)).peerAcked space p2.2 = true :=
       trace_peer_acked (show a + 1 ≤ x - 1 by omega) (by omega) ackA
     -- The acknowledged packet is numbered above the outstanding one.
@@ -269,15 +336,16 @@ theorem packet_settles_wire (tr : Trace) (urgent : Urgent tr) (punctual : Punctu
       omega
     rcases row_tracked tr (show start ≤ x - 1 by omega) (by omega) row live with
       ⟨j, sj, jx, res⟩ | ⟨rowI, liveI⟩
-    · exact ⟨j, sj, by omega, res⟩
+    · exact .inl ⟨j, sj, by omega, res⟩
     have timeStart := (timer_past (tr.reachable start_le)).2 space number record row
     have p1lt := (later p1 hp1).2.1.1
     have nowP1 := trace_now_mono tr (later p1 hp1).1 (Nat.le_of_lt p1lt)
     have late1 := past p1 hp1
     obtain ⟨j, ij, jm, res⟩ := settle_from tr urgent punctual periods (show start ≤ x - 1 by omega)
       (show x - 1 ≤ m by omega) m_le rowI liveI ua ul flight above ackI (by omega) (by omega)
-    exact ⟨j, by omega, jm, res⟩
-  · exact ⟨a, by omega, by omega, .inr (.inr (.inr dead))⟩
+    exact .inl ⟨j, by omega, jm, res⟩
+  · exact .inl ⟨a, by omega, by omega, .inr (.inr (.inr dead))⟩
+  · exact .inr ⟨a, p2.2, by omega, by omega, refused⟩
 
 #print axioms packet_settles_wire
 
@@ -398,6 +466,19 @@ theorem qb_accepted : Accepted l9 qb := by
 theorem lossy_arrives : AckArrives lossyRun .initial 10 1 :=
   ⟨by decide, qb, rfl, rfl, qb_accepted, ackOne, by simp [qb], by decide⟩
 
+/-- The one packet `lossyRun` receives is processed: no ACK is refused. -/
+theorem lossy_no_refused {a n : Nat} : ¬ RefusedAt lossyRun .initial a n := by
+  rintro ⟨lt, p, ev, -, auth, -, r⟩
+  have lt' : a < 18 := lt
+  match a, lt' with
+  | 10, _ =>
+    have ev : Event.packet qb = Event.packet p := ev
+    cases ev
+    exact (accepted_iff auth).mp qb_accepted r
+  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ | 11, _ | 12, _ | 13, _
+  | 14, _ | 15, _ | 16, _ | 17, _ => simp [lossyRun, lossyEvent] at ev
+  | _ + 18, h => exact absurd h (by omega)
+
 /-- RFC 9002 section 6.1, the path's count at the wire: of any one
 ack-eliciting Initial packet emitted from step 3, an acknowledgment arrives
 before the first state more than 40 ms after its emission. -/
@@ -408,7 +489,7 @@ theorem lossy_wire_acks : WireAcksOneOf lossyRun .initial 3 1 40 := by
     have hp := later p (by simp)
     rcases lossy_wire hp.2 with ⟨k2, -⟩ | ⟨k7, n1⟩
     · omega
-    refine ⟨p, by simp, 10, by omega, ?_, by rw [n1]; exact lossy_arrives⟩
+    refine ⟨p, by simp, 10, by omega, ?_, by rw [n1]; exact arrives_input lossy_arrives⟩
     have sendNow : (lossyRun.state p.1).now = 1001 := by rw [k7]; show c6.now = 1001; wsimp
     have late := past p (by simp)
     rw [sendNow] at late
@@ -429,7 +510,7 @@ theorem lossy_wire_next : WireElicitingAt lossyRun .initial 7 1 ∧ (lossyRun.st
 resolved before the last state (6100000 ms, past 1001 + 40 + 1001). The
 resolution is its loss at step 12 (`lossy_resolved`). -/
 theorem lossy_settles_wire : ∃ j, 3 ≤ j ∧ j < 18 ∧ PacketResolved lossyRun j .initial 0 :=
-  packet_settles_wire lossyRun lossy_urgent lossy_punctual lossy_wire_acks lossy_periods
+  (packet_settles_wire lossyRun lossy_urgent lossy_punctual lossy_wire_acks lossy_periods
     (by decide) c3_outstanding [(7, 1)] rfl (List.pairwise_singleton _ _)
     (fun p hp => by
       simp only [List.mem_singleton] at hp; subst hp
@@ -438,7 +519,7 @@ theorem lossy_settles_wire : ∃ j, 3 ≤ j ∧ j < 18 ∧ PacketResolved lossyR
       simp only [List.mem_singleton] at hp; subst hp
       rw [lossy_now_18]
       show c6.now + 40 + 1001 < 6100000
-      wsimp)
+      wsimp)).resolve_right fun ⟨_, _, _, _, r⟩ => lossy_no_refused r
 
 #print axioms lossy_wire
 #print axioms qb_accepted

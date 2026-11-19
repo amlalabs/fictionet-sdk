@@ -124,7 +124,7 @@ theorem urgent_empty {tr : Trace} (urgent : Urgent tr) {k : Nat} (adv : Advances
 
 /-- How a queued packet of `space`, numbered `n`, leaves the engine at step `j`. -/
 def LeavesAt (tr : Trace) (space : Space) (j n : Nat) : Prop :=
-  WireElicitingAt tr space j n ∨ tr.event j = .dropDatagram ∨
+  WireElicitingAt tr space j n ∨ DroppedEliciting tr space j n ∨
     (∃ peer token, tr.event j = .retry peer token ∧ tr.output j ≠ [] ∧
       ∃ q ∈ (tr.state j).datagram, q.space = space) ∨
     ¬ Live (tr.state (j + 1)).phase
@@ -166,7 +166,7 @@ theorem built_leaves (tr : Trace) (urgent : Urgent tr) {space : Space} {i n m : 
           · obtain ⟨address, emitted⟩ := flush_emits (fl ▸ hx)
             exact .inr ⟨x, by omega, by omega, .inl ⟨by omega, b, address, q, fl, emitted, held,
               qs, qn, qe⟩⟩
-          · exact .inr ⟨x, by omega, by omega, .inr (.inl dr)⟩
+          · exact .inr ⟨x, by omega, by omega, .inr (.inl ⟨by omega, dr, q, held, qs, qn, qe⟩)⟩
           · exact .inr ⟨x, by omega, by omega, .inr (.inr (.inl ⟨peer, token, re, acc, q, held, qs⟩))⟩
           · exact .inr ⟨x, by omega, by omega, .inr (.inr (.inr dead))⟩
         · exact .inr ⟨j, ij, by omega, leaves⟩
@@ -182,9 +182,11 @@ theorem built_leaves (tr : Trace) (urgent : Urgent tr) {space : Space} {i n m : 
 
 /-- RFC 9002 sections 6.1, 6.2.1 and 6.2.4, with the path counted at the wire:
 the bound of `packet_settles_by` with `WireAcksOneOf` in place of
-`AcksOneOf`. Besides `packet_settles_by`'s outcomes, a step may have dropped a
-built datagram (`Step.dropDatagram`, which RFC 9002 section 6 then treats as a
-loss on the path). -/
+`AcksOneOf`. Besides `packet_settles_by`'s outcomes, the engine may have
+refused an arriving ACK (`RefusedAt`, Decision 12), or a step may have dropped
+a built datagram that held one of the later ack-eliciting packets
+(`DroppedEliciting`; `Step.dropDatagram`, which RFC 9002 section 6 then treats
+as a loss on the path). -/
 theorem packet_settles_by_wire (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
     {start k delay base c number : Nat} {space : Space} {record : Sent}
     (path : WireAcksOneOf tr space start k delay) (periods : PeriodsWithin tr space start base)
@@ -199,7 +201,9 @@ theorem packet_settles_by_wire (tr : Trace) (urgent : Urgent tr) (punctual : Pun
       (∃ j, start ≤ j ∧ j < m ∧ PacketResolved tr j space number) ∨
       (∃ j sp, start ≤ j ∧ j < m ∧ (Stuck tr j (.pto sp) ∨ Stuck tr j (.probe sp))) ∨
       (∃ j, start ≤ j ∧ j < m ∧ AmplificationBlocked (tr.state j)) ∨
-      (∃ j, start ≤ j ∧ j < m ∧ tr.event j = .dropDatagram) := by
+      (∃ a n, start ≤ a ∧ a < m ∧ RefusedAt tr space a n) ∨
+      (∃ i j n, start ≤ i ∧ i < j ∧ j < m ∧ ElicitingAt tr space i n ∧
+        (tr.state start).next space ≤ n ∧ DroppedEliciting tr space j n) := by
   classical
   intro m sm m_le others late
   obtain ⟨row, ua, ul, el⟩ := outstanding
@@ -306,7 +310,7 @@ theorem packet_settles_by_wire (tr : Trace) (urgent : Urgent tr) (punctual : Pun
         have := trace_next_mono tr space (show a.1 + 1 ≤ b.1 by omega) (Nat.le_of_lt blt)
         have := (numbered a ha).2
         omega
-      obtain ⟨j, sj, jm, res⟩ := packet_settles_wire tr urgent punctual path periods (by omega)
+      rcases packet_settles_wire tr urgent punctual path periods (by omega)
         ⟨row, ua, ul, el⟩ (sends.map fun p => (g p, p.2)) (by simp [count])
         (List.pairwise_map.mpr ordered')
         (fun w hw => by
@@ -319,8 +323,9 @@ theorem packet_settles_by_wire (tr : Trace) (urgent : Urgent tr) (punctual : Pun
           obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hw
           have := pastP p hp
           rw [(gSpec p hp).2.2.1]
-          exact this)
-      exact .inl ⟨j, sj, jm, res⟩
+          exact this) with ⟨j, sj, jm, res⟩ | ⟨a, n, sa, am, refused⟩
+      · exact .inl ⟨j, sj, jm, res⟩
+      · exact .inr (.inr (.inr (.inl ⟨a, n, sa, am, refused⟩)))
     · obtain ⟨p, hp, notWired⟩ : ∃ p ∈ sends, ¬ ∃ j, p.1 < j ∧ j < m ∧
           (tr.state j).now = (tr.state p.1).now ∧ WireElicitingAt tr space j p.2 := by
         refine Classical.byContradiction fun none_ => wired fun p hp => ?_
@@ -330,7 +335,12 @@ theorem packet_settles_by_wire (tr : Trace) (urgent : Urgent tr) (punctual : Pun
         built_leaves tr urgent (all p hp).2.1 m_le (by have := pastP p hp; omega)
       rcases leaves with wire | dr | ⟨peer, token, re, acc, q, held, qs⟩ | dead
       · exact absurd ⟨j, pj, jm, nowJ, wire⟩ notWired
-      · exact .inr (.inr (.inr ⟨j, by omega, jm, dr⟩))
+      · have next : (tr.state start).next space ≤ p.2 := by
+          obtain ⟨plt, bytes, header, frames, ev, tx, -⟩ := (all p hp).2.1
+          have st := tr.step plt
+          rw [ev] at st
+          exact Nat.le_trans (trace_next_mono tr space sp1 (Nat.le_of_lt plt)) (sent_at_next st tx)
+        exact .inr (.inr (.inr (.inr ⟨p.1, j, p.2, sp1, pj, jm, (all p hp).2.1, next, dr⟩)))
       · -- An accepted Retry: the datagram held only Initial packets, and every
         -- Initial row is forgotten, the outstanding one included.
         have hj := tr.step (show j < tr.steps by omega)
@@ -357,7 +367,9 @@ theorem lossy_settles_by_wire :
     (∃ j, 3 ≤ j ∧ j < 18 ∧ PacketResolved lossyRun j .initial 0) ∨
     (∃ j sp, 3 ≤ j ∧ j < 18 ∧ (Stuck lossyRun j (.pto sp) ∨ Stuck lossyRun j (.probe sp))) ∨
     (∃ j, 3 ≤ j ∧ j < 18 ∧ AmplificationBlocked (lossyRun.state j)) ∨
-    (∃ j, 3 ≤ j ∧ j < 18 ∧ lossyRun.event j = .dropDatagram) :=
+    (∃ a n, 3 ≤ a ∧ a < 18 ∧ RefusedAt lossyRun .initial a n) ∨
+    (∃ i j n, 3 ≤ i ∧ i < j ∧ j < 18 ∧ ElicitingAt lossyRun .initial i n ∧
+      (lossyRun.state 3).next .initial ≤ n ∧ DroppedEliciting lossyRun .initial j n) :=
   packet_settles_by_wire lossyRun lossy_urgent lossy_punctual (start := 3) (k := 1) (delay := 40)
     (base := 1001) (c := 0) (number := 0) (space := .initial) (record := rec0) lossy_wire_acks
     lossy_periods
