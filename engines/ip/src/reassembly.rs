@@ -435,8 +435,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 self.add_fragment(row, piece, None, last, END);
             }
         }
-        self.storage += added;
+        // The replaced record is released first: `fits_after` bounds the
+        // storage after the release plus `added` by the budget, so the sum
+        // cannot overflow.
         self.release_storage(replaced);
+        self.storage += added;
         true
     }
 
