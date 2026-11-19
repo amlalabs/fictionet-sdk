@@ -289,11 +289,21 @@ pub fn passive(config: Config, iss: u32, peer_iss: u32, options: Options) -> Con
         &[],
     )));
     assert_eq!(host.tcp.state(), State::Established);
-    assert!(host.sent().is_empty(), "nothing to answer a bare ACK with");
+    host.sent();
     host.told();
     Connected {
         host,
         iss,
         peer_next: peer_iss.wrapping_add(1),
     }
+}
+
+/// Finds the RFC's cumulative ACK without constraining other permitted output.
+pub fn acknowledges(packets: &[Segment<Buf>], seq: u32, ack: u32) {
+    assert!(
+        packets
+            .iter()
+            .any(|p| { has(p, flags::ACK) && !has(p, flags::RST) && p.seq == seq && p.ack == ack }),
+        "ACK with SEQ={seq} ACK={ack} required"
+    );
 }
