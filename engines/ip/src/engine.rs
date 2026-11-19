@@ -1379,16 +1379,17 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if self.received.push(notice).is_ok() {
             self.storage += charge;
         }
-        self.clear_probes(&r.destination, r.tos);
+        self.clear_probes(&r);
     }
 
     /// The paths of a route whose gateway changed lose their pending probe
-    /// (`IpSpec.pathsAfterRoutes`).
-    pub(crate) fn clear_probes(&mut self, destination: &Address, tos: u8) {
+    /// (`IpSpec.pathsAfterRoutes`): those the route is for (`Route.on`, so
+    /// an IPv6 path matches its route whatever its TOS, RFC 8201 5.2).
+    pub(crate) fn clear_probes(&mut self, r: &Route) {
         let mut i = 0;
         while i < self.paths.len() {
             let (present, e) = self.path_at(i);
-            if present & e.destination.same(destination) & (e.tos == tos) {
+            if present & route_on(r, &e.destination, e.tos) {
                 let cleared = PathMtu {
                     probe_mtu: None,
                     ..e

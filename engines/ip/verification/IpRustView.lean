@@ -605,6 +605,10 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   engine marks a failed gateway with the gateway's own family, the spec
   (`Machine.markFailed`) with the entry's. -/
   routeFamily : ∀ r ∈ m.routes, r.gateway.length = if r.ipv6 then 16 else 4
+  /-- A gateway is marked failed at most once (`Machine.markFailed` drops
+  the old mark before adding the new one): the engine's room check for a
+  new mark counts one old mark at most. -/
+  oneFailed : m.failed.Nodup
   /-- The clock stays below `engine.TIME_LIMIT`, 2^62. -/
   clock : m.now < 2 ^ 62
   /-- The configuration is valid: the constructor checks it
