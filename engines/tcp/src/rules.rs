@@ -101,11 +101,11 @@ pub const LONG: u64 = 1 << 33;
 /// length, SEG.SEQ + SEG.LEN keeps its wire value, and no sum with a
 /// position overflows.
 pub fn text_length<B: AsRef<[u8]>>(p: &Segment<B>) -> u64 {
-    let n = p.payload.len() as u64;
-    if n < LONG {
-        n
+    let n = p.payload.wide_len();
+    if n < LONG as u128 {
+        n as u64
     } else {
-        LONG + (n & 0xffff_ffff)
+        LONG + ((n & 0xffff_ffff) as u64)
     }
 }
 
@@ -719,7 +719,7 @@ impl<
         t.unacked_bytes += drained;
         // RFC 9293 section 3.8.6.3 asks only whether two full-sized segments
         // arrived since the last ACK, so the count stops at 2.
-        if (t.local_mss <= p.payload.len() as u64) & (t.unacked_segments < 2) {
+        if (t.local_mss as u128 <= p.payload.wide_len()) & (t.unacked_segments < 2) {
             t.unacked_segments += 1;
         }
         t.sack_trigger = if drained == 0 { Some(first) } else { None };

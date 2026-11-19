@@ -1141,7 +1141,7 @@ theorem step_wf (t : Tcb) (c : Choice) (time : Tick) (e : Event) (wf : t.Wf) :
 theorem initial_wf (config : Tcb) (recovery : Bool) (valid : ValidConfig (initial config recovery)) :
     (initial config recovery).Wf := by
   have positive : 0 < (initial config recovery).sentCapacity :=
-    valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have honored : honoredWindow (initial config recovery) = (initial config recovery).rcvWindow := by
     simp [honoredWindow, initial]
   have window : (initial config recovery).rcvWindow ≤ 65535 ∧
