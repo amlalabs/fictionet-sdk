@@ -26,12 +26,17 @@ The spec state is `tcbOf` of the engine TCB (`View/TcbOf.lean`), so
 the state is ESTABLISHED with ready text, held text, one outstanding entry,
 a live timestamp record and a current SACK range.
 
-Fable's round-12 findings 1 and 2. The engine has sizes `valid` accepts
-(two write ranges, 32 deferred segments for 32 IP places), and the
-conclusion says so: `StorageOk` holds for its sizes with its send buffer,
-receive buffer and batch reserve. The spec state meets the machine's
-invariant `Inv` (`Wf`, `Fits`, `Sized engineReserve`, `Allowed`, the clock
-below the horizon). The state is still built by hand, not reached by a run:
+Fable's round-12 findings 1 and 2 and round-13 findings 2 and 3. The engine
+has sizes and settings `new` accepts: `config` is the default configuration
+with the witness TCB's buffers, batch reserve, no RTO ceiling, and neither
+ECN nor window scaling offered, and `Accepts` holds for it at the engine's
+sizes (two write ranges, 32 deferred segments for 32 IP places). The
+machine's start for `config` (`startOf`) meets `init`, by `starts`. The spec
+state has exactly `config`'s settings (`SameSettings`), meets `ValidConfig`,
+and meets the invariant `Inv` of the machine that begins at that start
+(`Wf`, `Fits`, `Sized engineReserve`, `Allowed`, the clock below the
+horizon, the start's pair and delivery limit). The state is still built by
+hand, not reached by a run:
 the timer table is empty while an entry is outstanding, and the window's
 positions start at 0, not at `2^32`. The reachable witness is `start_rel`
 (`StartWitness.lean`); a live connection reached by a run comes with the
@@ -230,15 +235,46 @@ theorem heldFrom_hit {n : Nat} {l : List U64} {bytes : List U8} {base k : Nat}
     (h : bitOf l (base % n) = true) : heldFrom n l bytes base (k + 1) ≠ [] := by
   simp [heldFrom, h]
 
-/-- The default settings with the witness's eight-octet send buffer and
-64-octet receive buffer. -/
-def config0 : Config :=
-  { defaultConfig with send_capacity := 8#u64, receive_capacity := 64#u64 }
-
-/-- Settings with the witness's send buffer, receive buffer and batch
-reserve (what `valid_storage` reads). -/
+/-- The settings of the witness TCB: the default settings with an eight-octet
+send buffer, a 64-octet receive buffer, no batch reserve, no RTO ceiling, and
+neither ECN nor window scaling offered. -/
 def config : Config :=
-  { config0 with batch_reserve := 0#usize }
+  { defaultConfig with
+      send_capacity := 8#u64
+      receive_capacity := 64#u64
+      batch_reserve := 0#usize
+      ceiling := none
+      ecn_enabled := false
+      scale_enabled := false
+      offered_scale := 0#u8 }
+
+/-- The engine sizes of `Witness.Engine`. -/
+abbrev witnessSizes : Storage :=
+  sizes 0#u64 2#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize 32#usize
+
+/-- `valid` accepts `config` at the witness's sizes. -/
+theorem config_accepted : RetriesOk config ∧ SettingsOk config ∧
+    SegmentsOk config witnessSizes.option_octets.val ∧ StorageOk config witnessSizes := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp only [RetriesOk, config, defaultConfig, rttOfConfig]
+    decide
+  · simp only [SettingsOk, config, defaultConfig]
+    decide
+  · simp only [SegmentsOk, config, defaultConfig, witnessSizes, sizes]
+    decide
+  · simp only [StorageOk, config, defaultConfig, witnessSizes, sizes]
+    refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_, by decide,
+      by decide, by decide, by decide, by decide, by decide, by decide⟩
+    show (8 : Nat) ≤ Usize.max
+    scalar_tac
+
+/-- `new` accepts `config` at the witness's sizes, in the world of any ISS
+source and pair. -/
+theorem config_accepts (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
+    Accepts (plainWorld src pair) 2#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize
+      32#usize config :=
+  (config_iff (plainWorld src pair) 32#usize 32#usize 1#usize config witnessSizes rfl rfl rfl
+    rfl).mp config_accepted
 
 /-- The held positions do not depend on the octets. -/
 theorem heldFrom_fst (n : Nat) (l : List U64) (bytes : List U8) :
@@ -255,22 +291,89 @@ theorem held_keys : (heldFrom 64 [48#u64] [] 2 62).map Prod.fst = [4 - 2 ^ 32, 5
 
 end Witness
 
+/-- `t` has the settings of `u`: every field `TcpSpec.initial` copies from
+the configuration (RFC 9293 section 3.9.1.1's OPEN parameters and the
+others the spec names), and the RTO's granularity and ceiling. -/
+structure SameSettings (t u : TcpSpec.Tcb) : Prop where
+  nagle : t.nagle = u.nagle
+  overrideTimeout : t.overrideTimeout = u.overrideTimeout
+  r1 : t.r1 = u.r1
+  r2 : t.r2 = u.r2
+  r2Syn : t.r2Syn = u.r2Syn
+  reportDelivery : t.reportDelivery = u.reportDelivery
+  challengeLimit : t.challengeLimit = u.challengeLimit
+  challengeInterval : t.challengeInterval = u.challengeInterval
+  offeredScale : t.offeredScale = u.offeredScale
+  sendCapacity : t.sendCapacity = u.sendCapacity
+  sentCapacity : t.sentCapacity = u.sentCapacity
+  receiveCapacity : t.receiveCapacity = u.receiveCapacity
+  deliveryLimit : t.deliveryLimit = u.deliveryLimit
+  localMss : t.localMss = u.localMss
+  mmsR : t.mmsR = u.mmsR
+  byteCounting : t.byteCounting = u.byteCounting
+  sendFraction : t.sendFraction = u.sendFraction
+  receiveFraction : t.receiveFraction = u.receiveFraction
+  timerSlack : t.timerSlack = u.timerSlack
+  ipv6 : t.ipv6 = u.ipv6
+  pathMtu : t.pathMtu = u.pathMtu
+  ipOptionOctets : t.ipOptionOctets = u.ipOptionOctets
+  timestampsEnabled : t.timestampsEnabled = u.timestampsEnabled
+  scaleEnabled : t.scaleEnabled = u.scaleEnabled
+  tsOffset : t.tsOffset = u.tsOffset
+  initialRto : t.initialRto = u.initialRto
+  granularity : t.rtt.granularity = u.rtt.granularity
+  ceiling : t.rtt.ceiling = u.rtt.ceiling
+  ecnEnabled : t.ecnEnabled = u.ecnEnabled
+  ackMitigation : t.ackMitigation = u.ackMitigation
+  sackEnabled : t.sackEnabled = u.sackEnabled
+  diffserv : t.diffserv = u.diffserv
+  ttl : t.ttl = u.ttl
+  sourceRoute : t.sourceRoute = u.sourceRoute
+  routeFromUser : t.routeFromUser = u.routeFromUser
+  reportErrors : t.reportErrors = u.reportErrors
+  holdWindow : t.holdWindow = u.holdWindow
+  keepAlive : t.keepAlive = u.keepAlive
+  keepIdle : t.keepIdle = u.keepIdle
+  keepInterval : t.keepInterval = u.keepInterval
+  keepLimit : t.keepLimit = u.keepLimit
+
+/-- `ValidConfig` reads only the settings and the RTT state. -/
+theorem SameSettings.validConfig {t u : TcpSpec.Tcb} (h : SameSettings t u) (rtt : t.rtt = u.rtt)
+    (v : TcpSpec.ValidConfig u) : TcpSpec.ValidConfig t := by
+  unfold TcpSpec.ValidConfig TcpSpec.Tcb.ipOptionBytes
+  rw [rtt, h.r1, h.r2, h.r2Syn, h.overrideTimeout, h.challengeLimit, h.challengeInterval,
+    h.offeredScale, h.localMss, h.mmsR, h.sendFraction, h.receiveFraction, h.timerSlack,
+    h.ipOptionOctets, h.sourceRoute, h.pathMtu, h.initialRto, h.keepIdle, h.keepInterval,
+    h.keepLimit, h.deliveryLimit, h.sentCapacity]
+  exact v
+
 open Witness
 
 /-- `Rel` holds between a translated engine and a machine state: an
 ESTABLISHED connection with ready and held text, one outstanding entry with
 a live timestamp record, and a current SACK range, in the world of any ISS
-source and any connection. -/
+source and any connection. The engine's sizes and settings are a
+configuration `c` that `new` accepts (`Accepts`), the machine's start for
+`c` meets `init`, the state has exactly `c`'s settings and meets
+`ValidConfig`, and it meets the invariant of the machine that begins at
+that start. -/
 theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
-    ∃ (s : Witness.Engine) (a : TcpSpec.Shell),
+    ∃ (c : Config) (s : Witness.Engine) (a : TcpSpec.Shell),
+      Accepts (plainWorld src pair) 2#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize
+        32#usize c ∧
+      (TcpSpec.shell src TcpSpec.engineReserve
+        (startOf (plainWorld src pair) 32#usize 32#usize 1#usize c)).init
+        (startOf (plainWorld src pair) 32#usize 32#usize 1#usize c) ∧
       Rel (plainWorld src pair) s a ∧ a.engine.tcb.state = .established ∧
       a.engine.tcb.ready ≠ [] ∧ a.engine.tcb.held ≠ [] ∧ a.engine.tcb.outstanding.length = 1 ∧
       liveStamps a.engine.tcb ≠ [] ∧ TcpSpec.currentBoard a.engine.tcb ≠ [] ∧
-      (∃ c : Config, c.send_capacity = s.tcb.send_capacity ∧
-        c.receive_capacity = s.tcb.receive_capacity ∧ c.batch_reserve = s.batch_reserve ∧
-        StorageOk c (sizes 0#u64 2#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize
-          32#usize)) ∧
-      ∃ start, (TcpSpec.shell src TcpSpec.engineReserve start).Inv a := by
+      c.send_capacity = s.tcb.send_capacity ∧ c.receive_capacity = s.tcb.receive_capacity ∧
+      c.batch_reserve = s.batch_reserve ∧
+      SameSettings a.engine.tcb
+        (startOf (plainWorld src pair) 32#usize 32#usize 1#usize c).engine.tcb ∧
+      TcpSpec.ValidConfig a.engine.tcb ∧
+      (TcpSpec.shell src TcpSpec.engineReserve
+        (startOf (plainWorld src pair) 32#usize 32#usize 1#usize c)).Inv a := by
   obtain ⟨tab, -, len0, slots⟩ := TimersProofs.new_spec 8#usize 8#usize
   have table := (TimersProofs.inv_of_empty len0 slots).1
   have rows : ∀ r, TimersProofs.specDeadline tab r = none := by
@@ -341,14 +444,22 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
     rw [heldFrom_fst]
     exact held_keys
   have readyLen : (readyList w3).length = 2 := by simp [readyList, ready3]
-  have storage : StorageOk Witness.config
-      (sizes 0#u64 2#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize 32#usize) := by
-    simp only [StorageOk, sizes, Witness.config, Witness.config0, defaultConfig]
-    refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_, by decide,
-      by decide, by decide, by decide, by decide, by decide, by decide⟩
-    show (8 : Nat) ≤ Usize.max
-    scalar_tac
-  have inv : (TcpSpec.shell src TcpSpec.engineReserve (shell W tab w3)).Inv (shell W tab w3) := by
+  let start := startOf W 32#usize 32#usize 1#usize Witness.config
+  have acc := config_accepts src pair
+  have init : (TcpSpec.shell src TcpSpec.engineReserve start).init start := by
+    obtain ⟨_, -, -, h⟩ :=
+      (starts W 2#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize 32#usize Witness.config
+        () trivial).1 acc
+    exact h
+  have same : SameSettings (shell W tab w3).engine.tcb start.engine.tcb :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl⟩
+  have rttEq : (shell W tab w3).engine.tcb.rtt = start.engine.tcb.rtt := by
+    simp [shell, tcbOf, rttOf, tcb, start, startOf, TcpSpec.initial, specConfig, Witness.config,
+      defaultConfig]
+  have valid : TcpSpec.ValidConfig (shell W tab w3).engine.tcb := same.validConfig rttEq acc.1
+  have inv : (TcpSpec.shell src TcpSpec.engineReserve start).Inv (shell W tab w3) := by
     have tcbEq : (shell W tab w3).engine.tcb = tcbOf (base W w3) (tcb tab) := rfl
     refine ⟨⟨?wf, (fun old h => by cases h)⟩, ?fits, ?sized, ?allowed, rfl, rfl, rfl, rfl, ?now,
       rfl, rfl, (by simp [shell]), (by simp [shell])⟩
@@ -386,8 +497,8 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           simp only [TcpSpec.honoredWindow, tcbOf, base, tcb, rposOf]
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
           rcases hk with h | h <;> rw [h] <;> simp
-  refine ⟨engine tab w3 ipq userq, shell W tab w3, rel, rfl, ?_, ?_, rfl, ?_, ?_,
-    ⟨_, rfl, rfl, rfl, storage⟩, ⟨_, inv⟩⟩
+  refine ⟨Witness.config, engine tab w3 ipq userq, shell W tab w3, acc, init, rel, rfl, ?_, ?_,
+    rfl, ?_, ?_, rfl, rfl, rfl, same, valid, inv⟩
   · show readyList w3 ≠ []
     simp [readyList, ready3]
   · show heldList w3 ≠ []
