@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
@@ -91,7 +92,7 @@ def receive.Ip.port_unreachable
       let o1 ←
         engine.Ip.error_goes bufferBufferInst self
           { ipv6, kind := i, code := i1, pointer := 0#u32, invoking := h }
-          self.error_credit false
+          self.error_credit engine.Quote.Longest
       match o1 with
       | none =>
         let self1 ← engine.Ip.forget bufferBufferInst self row
@@ -109,13 +110,13 @@ def receive.Ip.port_unreachable
             let self2 ←
               engine.Ip.error_action bufferBufferInst self1
                 { ipv6, kind := i, code := i1, pointer := 0#u32, invoking := h
-                } false
+                } engine.Quote.Longest
             ok (true, self2)
           else
             let o2 ←
               engine.Ip.error_goes bufferBufferInst self
                 { ipv6, kind := i, code := i1, pointer := 0#u32, invoking := h
-                } self.error_credit true
+                } self.error_credit engine.Quote.Shortest
             match o2 with
             | none => ok (false, self)
             | some octets1 =>
@@ -132,7 +133,7 @@ def receive.Ip.port_unreachable
                       code := i1,
                       pointer := 0#u32,
                       invoking := h
-                    } true
+                    } engine.Quote.Shortest
                 ok (true, self2)
               else ok (false, self)
     else

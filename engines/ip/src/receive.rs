@@ -6,8 +6,8 @@ use fictionet_codec::parse::{Bytewise, Span};
 
 use crate::buffer::Buffer;
 use crate::engine::{
-    Control, Delivery, Handle, IcmpOut, IcmpOutgoing, Ip, Key, Output, Report, TransportError,
-    delivery_storage, multicast4, multicast6, outgoing_storage,
+    Control, Delivery, Handle, IcmpOut, IcmpOutgoing, Ip, Key, Output, Quote, Report,
+    TransportError, delivery_storage, multicast4, multicast6, outgoing_storage,
 };
 use crate::options::{echo_options4, options_fault4, route_open4, stamp4, stamps4};
 use crate::types::{Address, END, Held, LinkCast};
@@ -529,7 +529,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     pub(crate) fn report(&mut self, r: Report<B>, release: usize) -> bool {
         let credit = self.error_credit;
         let freed = self.slot_charge(release);
-        let long = match self.error_goes(&r, credit, false) {
+        let long = match self.error_goes(&r, credit, Quote::Longest) {
             Some(octets) => octets,
             None => {
                 // `ErrorAction.limited`, `disabled` or `noSource`.
@@ -542,16 +542,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         if self.fits_after(long, freed) {
             self.free_slot(release);
-            self.error_action(r, false);
+            self.error_action(r, Quote::Longest);
             return true;
         }
-        let short = match self.error_goes(&r, credit, true) {
+        let short = match self.error_goes(&r, credit, Quote::Shortest) {
             Some(octets) => octets,
             None => return false,
         };
         if self.fits_after(short, freed) {
             self.free_slot(release);
-            self.error_action(r, true);
+            self.error_action(r, Quote::Shortest);
             return true;
         }
         false
@@ -1090,7 +1090,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             return true;
         }
         let credit = self.error_credit;
-        let long = match self.error_goes(&r, credit, false) {
+        let long = match self.error_goes(&r, credit, Quote::Longest) {
             Some(octets) => octets,
             None => {
                 self.forget(row);
@@ -1104,16 +1104,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let freed = self.delivered_charge(row);
         if self.fits_after(long, freed) {
             self.forget(row);
-            self.error_action(r, false);
+            self.error_action(r, Quote::Longest);
             return true;
         }
-        let short = match self.error_goes(&r, credit, true) {
+        let short = match self.error_goes(&r, credit, Quote::Shortest) {
             Some(octets) => octets,
             None => return false,
         };
         if self.fits_after(short, freed) {
             self.forget(row);
-            self.error_action(r, true);
+            self.error_action(r, Quote::Shortest);
             return true;
         }
         false
