@@ -41,7 +41,7 @@ theorem fragment_one_length {cfg : Config} {s : Machine} {req : Send} {id : Nat}
     (opts : (originOptions4 s req).length = 4 * ((req.options.length + 3) / 4)) :
     p.length = 20 + 4 * ((req.options.length + 3) / 4) + req.payload.length := by
   obtain ⟨_, _, _, each, _⟩ := frag
-  obtain ⟨_, total, _, _, _, _, _, _, _, _, _, _, _, _, _, _, pos⟩ := each p (by simp)
+  obtain ⟨_, total, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, pos⟩ := each p (by simp)
   have fin := whole.2
   simp only [Fragment.finish, piece4] at fin pos
   have pl : (payload4 p).length = req.payload.length := by
