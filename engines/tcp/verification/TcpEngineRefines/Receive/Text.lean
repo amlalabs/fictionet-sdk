@@ -89,7 +89,7 @@ TCB, on the receive side (positions plus `2^32`). -/
 theorem text_bounds_spec (W : World B S)
     (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (b : Body W s t) (bd : RecvBounds t) (p : types.Segment B)
-    (exact : PayloadExact W.view p.payload) (small : (payload W.view p.payload).length < 2 ^ 32) :
+    (exact : PayloadExact W.view p.payload) :
     ∃ first low high budget,
       rules.Tcp.text_bounds W.asRef W.asMut W.clone W.services s p = ok (first, low, high, budget) ∧
       (first.val : Int) = segStart t (segment W.view p) + 2 ^ 32 ∧
@@ -102,16 +102,15 @@ theorem text_bounds_spec (W : World B S)
   have b1 := bd.base
   have b2 := bd.high
   have b3 := bd.window
-  obtain ⟨pos, hpos, hposv⟩ := rcv_lift_spec W s r bd p.seq
+  obtain ⟨pos, hpos, hposv⟩ := rcv_lift_rpos_spec W s r ⟨bd.base, bd.high⟩ p.seq
+  unfold rpos at hposv
   have range := TcpSpec.liftSeq_range t.rcvNext (seq p.seq)
-  obtain ⟨n, hn, hnv⟩ := payload_len_spec W p.payload exact
-  have hc : (UScalar.cast .U64 n).val = n.val := by
-    rw [UScalar.cast_val_eq]
-    simp only [UScalarTy.numBits]
-    rw [Nat.mod_eq_of_lt (by omega)]
+  obtain ⟨n, hn, hnv⟩ := text_length_spec W p exact
+  have hcase := longText_cases (payload W.view p.payload).length
+  have hnlt := longText_lt (payload W.view p.payload).length
   obtain ⟨first, hf, hfv⟩ := add_ok pos (if p.flags.val.testBit 1 then 1#u64 else 0#u64)
     (by rw [bit_val]; split <;> omega)
-  obtain ⟨i2, hi2, hi2v⟩ := add_ok first (UScalar.cast .U64 n) (by rw [hfv, hc, bit_val]; split <;> omega)
+  obtain ⟨i2, hi2, hi2v⟩ := add_ok first n (by rw [hfv, hnv, bit_val]; split <;> omega)
   obtain ⟨w, hw, hwv⟩ := honored_window_spec r
   obtain ⟨i4, hi4, hi4v⟩ := add_ok s.tcb.rcv_next w (by omega)
   obtain ⟨high, hh, hhv⟩ := TableProofs.ok_of_spec (min64_spec i2 i4)
@@ -129,8 +128,9 @@ theorem text_bounds_spec (W : World B S)
     unfold segStart
     rw [hsyn, hseq]
     cases p.flags.val.testBit 1 <;> simp <;> omega
-  have hlen : (n.val : Int) = ((segment W.view p).data.length : Int) := by
-    rw [hnv]; rfl
+  have hlen : (segment W.view p).data.length = (payload W.view p.payload).length := rfl
+  have hsr : t.rcvNext - 2147483648 ≤ segStart t (segment W.view p) := by
+    unfold segStart; rw [hseq]; split <;> omega
   have hfin := r.heldFin
   cases hhf : s.tcb.held_fin with
   | none =>
@@ -140,12 +140,12 @@ theorem text_bounds_spec (W : World B S)
       | some f => obtain ⟨x, hx, -⟩ := (hfin f).mp e; rw [hhf] at hx; cases hx
     refine ⟨first, low, high, bud, ?_, hstart, ?_, ?_, ?_⟩
     · unfold rules.Tcp.text_bounds
-      simp only [has_syn, bind_ok, bit_ok, hpos, hf, hn, lift, hi2, hw, hi4, hh, hhf, hl,
+      simp only [has_syn, bind_ok, bit_ok, hpos, hf, hn, hi2, hw, hi4, hh, hhf, hl,
         receive.Window.impl.ready, receive.Window.impl.held, hcap, hbud]
     · rw [hlv]; push_cast; omega
-    · rw [hhv, hi2v, hi4v, hc, hwv]
+    · rw [hhv, hi2v, hi4v, hnv, hwv]
       unfold textHigh
-      rw [tf]
+      rw [tf, hlen]
       push_cast
       omega
     · rw [hbudv, hcapv, r.receiveCapacity, hready, hheld]
@@ -163,12 +163,12 @@ theorem text_bounds_spec (W : World B S)
         congr 1; omega
     refine ⟨first, low, hi, bud, ?_, hstart, ?_, ?_, ?_⟩
     · unfold rules.Tcp.text_bounds
-      simp only [has_syn, bind_ok, bit_ok, hpos, hf, hn, lift, hi2, hw, hi4, hh, hhf, hhi, hl,
+      simp only [has_syn, bind_ok, bit_ok, hpos, hf, hn, hi2, hw, hi4, hh, hhf, hhi, hl,
         receive.Window.impl.ready, receive.Window.impl.held, hcap, hbud]
     · rw [hlv]; push_cast; omega
-    · rw [hhiv, hhv, hi2v, hi4v, hc, hwv]
+    · rw [hhiv, hhv, hi2v, hi4v, hnv, hwv]
       unfold textHigh
-      rw [tf]
+      rw [tf, hlen]
       push_cast
       omega
     · rw [hbudv, hcapv, r.receiveCapacity, hready, hheld]

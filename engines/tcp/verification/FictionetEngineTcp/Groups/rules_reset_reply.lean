@@ -11,7 +11,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_segment_length
+public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.rules_message
