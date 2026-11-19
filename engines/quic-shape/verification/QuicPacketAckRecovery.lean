@@ -95,8 +95,8 @@ def recoveryTable (space : PacketSpace) (read : AckRead) (before after : Summary
 def recoveryAck (space : PacketSpace) (read : AckRead) (before after : Summary)
     (timing : AckContext) (delay : U128) : fictionet_core.rtt.quic.Ack 1#usize :=
   ⟨.Application, 0#u64, read.largest, recoveryTable space read before after,
-    timing.now_ms, timing.now_ms, false, timing.confirmed, delay,
-    timing.max_ack_delay, timing.client, timing.peer_validated⟩
+    timing.now_ms, timing.now_ms, .Available, timing.confirmation, delay,
+    timing.max_ack_delay, timing.role, timing.peer_validation⟩
 
 private theorem singleton_insert (number : U64) (packet : fictionet_core.rtt.quic.Packet) :
     ∃ empty : fictionet_core.table.Table U64 fictionet_core.rtt.quic.Packet 1#usize,
