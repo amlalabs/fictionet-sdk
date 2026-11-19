@@ -3,7 +3,7 @@ module
 public import HttpsigInterface.Coverage
 public import FictionetProtoHttpsig.Groups.signature_value_Combined
 public import FictionetProtoHttpsig.Groups.signature_value_ByteMode
-public import FictionetProtoHttpsig.Groups.signature_value_selected_fields
+public import FictionetProtoHttpsig.Groups.signature_value_Combined
 
 @[expose] public section
 
