@@ -249,6 +249,9 @@ package tlsSpec where
 -- Witnesses of the client window on mainAuthRun.
 @[default_target] lean_lib TlsClientFlightRun
 
+-- Accepted early data and a main-handshake CertificateRequest exclude each other.
+@[default_target] lean_lib TlsNoEarlyRequest
+
 -- A server reading accepted early data holds the early key.
 @[default_target] lean_lib TlsEarlyRead
 
