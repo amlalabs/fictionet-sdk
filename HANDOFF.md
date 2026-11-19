@@ -1,5 +1,25 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 24 in one paragraph: the Fable finding on `binding_for_spec` is
+fixed by strengthening (8fd1a923c4, see the verdicts below). Receive
+step (b) goes on in `src/server/receive.rs` and the new
+`DhcpServerOffer.lean` (standard axioms only): `offer_address` returns
+the head of `offerAddresses` (`offer_address_spec`; `offer_address_mem`,
+a returned address is listed; `offer_address_none`, `None` exactly when
+the list is empty), through `usable`, `overridden`, `override_address`,
+`remembered_address`, `requested_address` and `pool_address`, each with
+its own theorem. `remaining_spec` (`remaining`, when the seconds left fit
+32 bits) and `offer_duration_spec` (`offerDuration`, under
+`RemainingFits a`: every live binding's seconds left fit 32 bits) are
+proved too. `RemainingFits` is a premise for now; discharging it is the
+first item of "Remaining" 1(b) (an `Inv` field plus a bound in
+`DatabaseFits`). The owner's differential-test request on the board is
+done for the client by a Sol job (3db6357f22): 17 RFC scenarios in
+`engines/dhcp/tests/differential_client.rs`, all passing, none ignored,
+and `benches/differential.rs` against dhcproto 0.15 (table below). Rule
+slip, round 24: one Bash call ran `python3 -I - < /dev/null` (empty
+input); nothing ran and no file changed.
+
 Round 23 in one paragraph: receive step (b) begun. The first decisions
 of a received message are in `engines/dhcp/src/server/receive.rs`, one
 Rust function per spec function, and proved in
@@ -246,6 +266,45 @@ theorems take `supports`, `restores`, `admits`; new `server_refused`;
 `server_send_preserves` has no enabled premise), `ServerRefinement`
 (`remoteInform_admitted`: the domain premises come from the
 obligations' own realistic fields), `ServerAdmission`, `InformCapacity`.
+
+## Round 24 verdicts (Fable check of round 23, board items)
+
+Fable check of round 23, one finding: `binding_for_spec` and
+`binding_for_loop_spec` concluded `bindingFor … = match res with | none
+=> none | some j => (bindings[j]?).map binding`, which a row `j` past the
+end also met when there is no binding. Re-confirmed: `[j]?` is `none` out
+of range, so the statement did not give `j < length` or "`None` exactly
+when there is no binding". Fixed by strengthening, as Fable said
+(8fd1a923c4): the loop lemma adds `∀ j, res = some j → i ≤ j ∧ j <
+length`, `binding_for_spec` adds `∀ j, res = some j → j < bindings
+length`, and the new `binding_for_none` states `res = none ↔ bindingFor
+… = none`. `remembered_address_spec` and `offer_duration_spec` use the
+range conjunct to index the row.
+
+Board (`reviews-62b/findings/rebuild-engine-dhcp.md`), sections after
+the 18:25 note, none a finding against the code:
+- 18:50 differential tests: done for the client (3db6357f22, a Sol job,
+  checked here: its asserts are RFC-required fields, phases and output
+  kinds, no exact bytes; `cargo test` passes). 17 scenarios against
+  `Client::step`: DISCOVER to Bound, several OFFERs, wrong xid or chaddr
+  dropped, NAK in REQUESTING, T1 unicast renewal, T2 broadcast
+  rebinding, expiry, DECLINE after InUse, INIT-REBOOT with ACK and NAK,
+  INFORM, RELEASE, option 52 overload, option 61 echo, a BOOTREQUEST-op
+  reply refused by `Received::new`, an infinite lease. No failure, so no
+  (a)/(b) verdicts. The OFFER payload is dhcproto's captured one; the ACK
+  and NAK are built from RFC 2131 (dhcproto's tests capture none). The
+  server's scenarios wait for `Server::receive` (Remaining 1(b)).
+- 18:55 perf: release, Ryzen 9 9900X, CPU 2, median of 10 [range]:
+  `Received::new` 46 ns [31-47], 859 instr, 0 alloc; client receive of
+  an OFFER 113 ns [82-160], 3345 instr, 0 alloc; of an ACK 179 ns
+  [121-244], 4577 instr, 0 alloc; dhcproto `Message::decode` alone 254-269
+  ns [175-288], 4203 instr, 3 alloc. Our whole receive (decode plus the
+  state machine step) is faster in time than dhcproto's decode alone and
+  allocates nothing; the ACK step counts 8.9% more instructions than
+  dhcproto's decode, which does no state machine work. Not a must-fix
+  row; the server's numbers come with `Server::receive`.
+- 19:00 Sol for bulk: followed (the differential job above).
+- 19:05 coordinator note: nothing to act on.
 
 ## Round 23 verdicts (Fable check of round 22, Astra findings)
 
@@ -1330,20 +1389,25 @@ several. What remains is outside the client:
       scratch buffer (`DhcpIndex.locate_spec` is generic over both).
       Also done in round 23 (`DhcpServerPolicy.lean`): `bindingFor`
       (`binding_for` returns the row) and `policyDuration`.
-      Next: `offerAddresses` (the Rust needs only its head, the address
-      offered, and whether it is empty: return `Option<u32>` and prove it
-      is `(offerAddresses …).head?`; the rules use membership, so also
-      prove the head is a member; use `binding_for_spec` for the
-      remembered address and `available_spec` for `usable`). Then
-      `remaining` and `offerDuration`. Open point found in round 23:
-      `remaining now (some t)` is `.seconds ((t - now) / 1000)`, and
-      `Binding.Fits` only bounds a restored `t` by 2^64, so the seconds
-      can pass 2^32 and do not fit `Duration::Seconds(u32)`. Decide
-      before writing it: either bound restored expiries in
-      `DatabaseFits` (decision 1 allows machine limits in the domain),
-      or have the Rust carry such a remaining lease another way; a
-      reply's lease time on the wire is 32 bits (RFC 2132 section 9.2)
-      in any case. Then the rest, in order:
+      Done in round 24 (`DhcpServerOffer.lean`): `offerAddresses`
+      (`offer_address` returns its head; `offer_address_mem`,
+      `offer_address_none`), `remaining` and `offerDuration`
+      (`offer_duration_spec`, under `RemainingFits a`).
+      Next, first: discharge `RemainingFits`. `remaining now (some t)`
+      is `.seconds ((t - now) / 1000)`, and `Binding.Fits` bounds a
+      restored `t` only by 2^64, so without a bound the seconds pass
+      2^32 and do not fit `Duration::Seconds(u32)` (a lease time on the
+      wire is 32 bits, RFC 2132 section 9.2). Round 24's choice, within
+      approved decision 1 (machine limits in the domain): add to
+      `DatabaseFits` that every restored binding's expiry is less than
+      `now + 2^32 * 1000` ms, add `RemainingFits` as a field of `Inv`,
+      prove it at `new_spec` from that bound, keep it through `tick`
+      (the clock only grows) and through the receive rules that write a
+      binding (`commitBinding` sets an expiry from a duration that fits
+      32 bits, from `ServerConfig.Fits` and the message), and pass
+      `hi.remaining` to `offer_duration_spec`. If a spec-side proof of
+      the receive rules is too long for one round, prove it per rule as
+      each rule's Rust lands. Then the rest, in order:
       `selectParameters`
       (`firstParameters`, `lookupParameters`, `hostDefaults` from the
       client's catalog code), `optionOrder`, `serverTimers` (one entropy

@@ -2,13 +2,19 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
+public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Diagnostic
 public import FictionetEngineDhcp.Groups.contains_loop
 public import FictionetEngineDhcp.Groups.server_ClientKey
+public import FictionetEngineDhcp.Groups.server_Pool
 public import FictionetEngineDhcp.Groups.server_Hold
 public import FictionetEngineDhcp.Groups.server_Activity
 public import FictionetEngineDhcp.Groups.server_ReplyType
 public import FictionetEngineDhcp.Groups.server_Unicast
+public import FictionetEngineDhcp.Groups.server_receive_binding_for_loop
+public import FictionetEngineDhcp.Groups.server_receive_zero_seconds
+public import FictionetEngineDhcp.Groups.server_receive_overridden_loop
+public import FictionetEngineDhcp.Groups.server_receive_remaining
 public import FictionetEngineDhcp.Groups.server_Storage
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -99,5 +105,216 @@ def server.receive.Server.available
         let s3 := alloc.vec.Vec.deref self.checks
         let b3 ← server.receive.checked_elsewhere s3 key address
         ok (¬ b3)
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::usable]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.usable
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (pool : server.Pool) (key : server.ClientKey) (address : Std.U32) :
+  Result Bool
+  := do
+  let s := alloc.vec.Vec.deref pool.addresses
+  let b ← contains s address
+  if b
+  then server.receive.Server.available self key address
+  else ok false
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::override_at]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.override_at
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT) (i : Std.Usize)
+  (key : server.ClientKey) :
+  Result (Bool × Std.U32)
+  := do
+  let (ck, i1) ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+      (server.ClientKey × Std.U32)) self.config.address_overrides i
+  let b ← server.receive.same_key ck key
+  ok (b, i1)
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::override_address]: loop 0:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[rust_loop]
+def server.receive.Server.override_address_loop
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (pool : server.Pool) (key : server.ClientKey) (i : Std.Usize) :
+  Result (Option Std.U32)
+  := do
+  let i1 := alloc.vec.Vec.len self.config.address_overrides
+  if i < i1
+  then
+    let (named, address) ← server.receive.Server.override_at self i key
+    if named
+    then
+      let b ← server.receive.Server.usable self pool key address
+      if b
+      then ok (some address)
+      else
+        let i2 ← i + 1#usize
+        server.receive.Server.override_address_loop self pool key i2
+    else
+      let i2 ← i + 1#usize
+      server.receive.Server.override_address_loop self pool key i2
+  else ok none
+partial_fixpoint
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::override_address]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[reducible]
+def server.receive.Server.override_address
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (pool : server.Pool) (key : server.ClientKey) :
+  Result (Option Std.U32)
+  := do
+  server.receive.Server.override_address_loop self pool key 0#usize
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::binding_at]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.binding_at
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT) (j : Std.Usize)
+  (index : Std.Usize) :
+  Result (Bool × Std.U32)
+  := do
+  let b ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Binding)
+      self.bindings j
+  ok (b.pool = index, b.address)
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::remembered_address]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.remembered_address
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (index : Std.Usize) (pool : server.Pool) (key : server.ClientKey) :
+  Result (Option Std.U32)
+  := do
+  let s := alloc.vec.Vec.deref self.bindings
+  let o ← server.receive.binding_for s key
+  match o with
+  | none => ok none
+  | some j =>
+    let (in_pool, address) ← server.receive.Server.binding_at self j index
+    if in_pool
+    then
+      let b ← server.receive.Server.usable self pool key address
+      if b
+      then ok (some address)
+      else ok none
+    else ok none
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::binding_life]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.binding_life
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT) (j : Std.Usize) :
+  Result (server.Activity × (Option Std.U64))
+  := do
+  let b ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Binding)
+      self.bindings j
+  ok (b.activity, b.expires)
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::offer_duration]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.offer_duration
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (index : Std.Usize) (key : server.ClientKey) (lease_time : Option Duration) :
+  Result Duration
+  := do
+  let i := alloc.vec.Vec.len self.config.pools
+  if index >= i
+  then ok (Duration.Seconds 0#u32)
+  else
+    let pool ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Pool)
+        self.config.pools index
+    match lease_time with
+    | none =>
+      let s := alloc.vec.Vec.deref self.bindings
+      let o ← server.receive.binding_for s key
+      match o with
+      | none => server.receive.policy_duration self.config key none pool
+      | some j =>
+        let (activity, expires) ← server.receive.Server.binding_life self j
+        match activity with
+        | server.Activity.Active => server.receive.remaining self.now expires
+        | server.Activity.Inactive =>
+          server.receive.policy_duration self.config key none pool
+    | some _ => server.receive.policy_duration self.config key lease_time pool
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::pool_address]: loop 0:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[rust_loop]
+def server.receive.Server.pool_address_loop
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (pool : server.Pool) (key : server.ClientKey) (i : Std.Usize) :
+  Result (Option Std.U32)
+  := do
+  let i1 := alloc.vec.Vec.len pool.addresses
+  if i < i1
+  then
+    let address ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32)
+        pool.addresses i
+    let b ← server.receive.Server.usable self pool key address
+    if b
+    then ok (some address)
+    else
+      let i2 ← i + 1#usize
+      server.receive.Server.pool_address_loop self pool key i2
+  else ok none
+partial_fixpoint
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::pool_address]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[reducible]
+def server.receive.Server.pool_address
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (pool : server.Pool) (key : server.ClientKey) :
+  Result (Option Std.U32)
+  := do
+  server.receive.Server.pool_address_loop self pool key 0#usize
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::requested_address]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.requested_address
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (pool : server.Pool) (key : server.ClientKey) (requested : Option Std.U32) :
+  Result (Option Std.U32)
+  := do
+  match requested with
+  | none => ok none
+  | some a =>
+    let b ← server.receive.Server.usable self pool key a
+    if b
+    then ok requested
+    else ok none
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::offer_address]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.offer_address
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (index : Std.Usize) (key : server.ClientKey) (requested : Option Std.U32) :
+  Result (Option Std.U32)
+  := do
+  let i := alloc.vec.Vec.len self.config.pools
+  if index >= i
+  then ok none
+  else
+    let pool ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Pool)
+        self.config.pools index
+    let s := alloc.vec.Vec.deref self.config.address_overrides
+    let b ← server.receive.overridden s key
+    if b
+    then server.receive.Server.override_address self pool key
+    else
+      let o ← server.receive.Server.remembered_address self index pool key
+      match o with
+      | none =>
+        let o1 ←
+          server.receive.Server.requested_address self pool key requested
+        match o1 with
+        | none => server.receive.Server.pool_address self pool key
+        | some _ => ok o1
+      | some _ => ok o
 
 end fictionet_engine_dhcp
