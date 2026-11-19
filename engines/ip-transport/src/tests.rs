@@ -436,75 +436,62 @@ fn illegal_option_lengths_and_padding_do_not_decode() {
     );
 }
 
-#[test]
-fn a_path_mtu_goes_to_every_connection_that_sent_on_the_path() {
-    let mut rng = Rng(0x5eed_0003);
+/// The Path MTU notice IP gives up and what the seam passes to the host.
+fn path_up(notice: ip::PathNotice) -> Vec<IpInput<Buf>> {
     let mut seam = Seam::new(Net(A4)).expect("a seam");
-    let on_path = [
-        pair(A4, 40000, B4, 80),
-        pair(A4, 40001, B4, 443),
-        pair(A4, 40002, B4, 80),
-    ];
-    let elsewhere = pair(A4, 40003, B4 + 1, 80);
-    for p in on_path.iter().chain([&elsewhere]) {
-        let mut s = segment(&mut rng);
-        s.options = Options::absent();
-        let _ = through(&mut seam, *p, s);
-        // Sending twice adds no second entry.
-        let mut s = segment(&mut rng);
-        s.options = Options::absent();
-        let _ = through(&mut seam, *p, s);
-    }
-    let notice = ip::PathNotice {
-        source: ip::Address::V4(A4),
-        destination: ip::Address::V4(B4),
-        tos: 0,
-        mtu: 1280,
-    };
     let mut feed = Feed(VecDeque::from([Up(ip::Output::PathMtuChanged(notice))]));
     let _ = SM::<Up<ip::Output<Buf>>>::step(&mut seam, Time(0), &mut feed);
     assert!(feed.0.is_empty());
-    let mut told = Vec::new();
-    while let Some(Up(input)) = Source::<Up<IpInput<Buf>>>::next(&mut seam) {
-        match input {
-            IpInput::PathMtu { pair, mtu } => {
-                assert_eq!(mtu, 1280);
-                told.push(pair);
-            }
-            _ => panic!("only path notices go up"),
-        }
-    }
-    assert_eq!(
-        told, on_path,
-        "each connection on the path once, oldest first"
-    );
     assert!(Source::<Down<ip::Message<Buf>>>::next(&mut seam).is_none());
+    let mut up = Vec::new();
+    while let Some(Up(input)) = Source::<Up<IpInput<Buf>>>::next(&mut seam) {
+        up.push(input);
+    }
+    up
 }
 
 #[test]
-fn only_the_last_connections_are_kept() {
-    let mut rng = Rng(0x5eed_0004);
-    let mut seam = Seam::new(Net(A4)).expect("a seam");
-    let pairs: Vec<SocketPair> = (0..12).map(|i| pair(A4, 40000 + i, B4, 80)).collect();
-    for p in &pairs {
-        let mut s = segment(&mut rng);
-        s.options = Options::absent();
-        let _ = through(&mut seam, *p, s);
+fn a_path_mtu_goes_up_once_for_its_path() {
+    // IPv4 keys the path on the DSCP too (RFC 1191 5, RFC 2474 3): the
+    // high six bits of the TOS octet, whatever the ECN bits are.
+    for tos in 0..=255u8 {
+        let up = path_up(ip::PathNotice {
+            source: ip::Address::V4(A4),
+            destination: ip::Address::V4(B4),
+            tos,
+            mtu: 1280,
+        });
+        match up.as_slice() {
+            [
+                IpInput::PathMtu {
+                    source,
+                    destination,
+                    dscp,
+                    mtu,
+                },
+            ] => {
+                assert_eq!(*source, Address::V4(A4));
+                assert_eq!(*destination, Address::V4(B4));
+                assert_eq!(*dscp, Some(tos >> 2));
+                assert_eq!(*mtu, 1280);
+            }
+            _ => panic!("one path notice goes up"),
+        }
     }
-    let notice = ip::PathNotice {
-        source: ip::Address::V4(A4),
-        destination: ip::Address::V4(B4),
-        tos: 0,
+    // IPv6 keys it on the addresses alone (RFC 8201 5.2).
+    let up = path_up(ip::PathNotice {
+        source: ip::Address::V6(1),
+        destination: ip::Address::V6(2),
+        tos: 0xb8,
         mtu: 1400,
-    };
-    let mut feed = Feed(VecDeque::from([Up(ip::Output::PathMtuChanged(notice))]));
-    let _ = SM::<Up<ip::Output<Buf>>>::step(&mut seam, Time(0), &mut feed);
-    let mut told = Vec::new();
-    while let Some(Up(IpInput::PathMtu { pair, .. })) = Source::<Up<IpInput<Buf>>>::next(&mut seam)
-    {
-        told.push(pair);
+    });
+    match up.as_slice() {
+        [IpInput::PathMtu { source, dscp, .. }] => {
+            assert_eq!(*source, Address::V6(1));
+            assert_eq!(*dscp, None);
+        }
+        _ => panic!("one path notice goes up"),
     }
-    assert_eq!(told, pairs[4..], "the last eight, oldest first");
 }
 
 #[test]

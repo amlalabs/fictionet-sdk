@@ -54,17 +54,18 @@
 //! MUST-2 and MUST-3) and go up as the host's segment, or are dropped. A
 //! delivery to UDP goes up as UDP's datagram and is held until UDP's
 //! verdict, one per datagram: a release or a Port Unreachable request
-//! (RFC 1122 4.1.3.1). Any other delivery is released. An ICMP error goes to the transport it quotes
-//! (RFC 9293 3.9.2.2, RFC 1122 4.1.3.3). A new Path MTU goes to every TCP
-//! connection that has sent on that path (RFC 1191 6.2, RFC 8201 5.2).
-//! IP's other outputs are no transport's.
+//! (RFC 1122 4.1.3.1). Any other delivery is released. An ICMP error goes
+//! to the transport it quotes (RFC 9293 3.9.2.2, RFC 1122 4.1.3.3). A new
+//! Path MTU goes up to the TCP host once, for its path; the host tells
+//! every connection on the path (RFC 1191 6.2, RFC 8201 5.2). IP's other
+//! outputs are no transport's.
 //!
 //! From above: a segment or a datagram goes down as IP's send of its
 //! octets, advice as IP's advice (RFC 1122 3.4 `ADVISE_DELIVPROB`).
 //!
-//! State is fixed by the types: up to `P` items for the TCP host and the
-//! last `P` connections that sent, one item for UDP, `H` deliveries waiting
-//! on UDP's verdict, and one message for IP.
+//! State is fixed by the types: up to `P` items for the TCP host, one item
+//! for UDP, `H` deliveries waiting on UDP's verdict, and one message for
+//! IP.
 
 #[cfg(test)]
 extern crate std;
@@ -115,9 +116,9 @@ struct Waiting {
     ipv6: bool,
 }
 
-/// The seam: up to `P` inputs for the TCP host and the last `P`
-/// connections that sent, one input for UDP, at most `H` deliveries
-/// waiting on UDP's verdict, and IP's view `V` (the one the hosts take).
+/// The seam: up to `P` inputs for the TCP host, one input for UDP, at most
+/// `H` deliveries waiting on UDP's verdict, and IP's view `V` (the one the
+/// hosts take).
 pub struct IpTransport<B, V, const P: usize, const H: usize> {
     view: V,
     /// What goes up to the TCP host, oldest first.
@@ -128,7 +129,6 @@ pub struct IpTransport<B, V, const P: usize, const H: usize> {
     down: Option<ip::Message<B>>,
     /// Deliveries to UDP waiting on its verdict, oldest first.
     held: Queue<Waiting, H>,
-    pairs: tcp::Pairs<P>,
     drops: [u64; 3],
 }
 
@@ -190,7 +190,6 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
             udp_up: None,
             down: None,
             held: Queue::new(),
-            pairs: tcp::Pairs::new(),
             drops: [0; 3],
         })
     }
