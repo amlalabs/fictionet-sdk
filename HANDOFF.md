@@ -20,7 +20,7 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 27, unchanged since
+Input count against the spec's 15 (end of round 28, unchanged since
 round 23): 13 with Rust and a
 two-sided step theorem (`lookup`, `partialRead`, `established`,
 `closed`, `connectFailed`, `abortConnection`, `serverIdlePolicy`,
@@ -56,6 +56,45 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 28 (main moved to `f1fecf0200`, candidate 8s, merged in
+`ae88f1ae51` with no conflict; Fable round-27 check: no findings; Astra
+21:07 review: five findings, verdicts below; an earlier round 28 had been
+stopped with the flat-name reads uncommitted, finished and committed
+first):
+
+- `d83463b9a9`, step 5's first Rust piece: `src/zones.rs` reads names in
+  uncompressed wire form in place, in any octets (`same_name`, `below`,
+  with core's `fold_case`); `DnsEngineRust/FlatNames.lean`: `FlatAt`,
+  `same_name_spec` (the spec's `sameName`), `below_spec` (the spec's
+  `below`), for labels of 1 to 255 octets. No caller until
+  `Input::ReplaceZones`.
+- `d68c5cee9b`, Astra 21:07 DNS-H3: `Message.fold_spec` takes core's
+  `DomainNameProofs.fold_case_spec` and keeps only the bridge to
+  `foldNat` (same statement).
+- `723325e65e`, Astra 21:07 DNS-H2 (open item 4, option (a), no spec
+  change): `Queued::Query` holds its `Question` (copied at send);
+  `Queued::emit` hands it over; finish and restart drop the queued
+  queries of the row's transmissions (`Test<Queued>` for `Pending`, by
+  route and ID: the spec's `clearQueries`), so a query a reply has
+  orphaned stays queued with its question after its lookup finishes or
+  its slot is reused, as in the spec. `outView` no longer reads the rows,
+  `QueryLive` is gone from `Rel.output`, and `keep_iff` holds for every
+  row and output with no hypothesis. Cost: `size_of::<Queued<&[u8]>>()`
+  64 -> 312 octets (the same as `Output`); the clear compares each queued
+  query with the row's attempts (Q x attempt_count, was Q).
+- `consumeAttempt` (the second half of `serverFault`, open item 4), next
+  commit: Rust `retry::Dns::consume_attempt` (the row keeps its other
+  transmissions in order, `table::remove` with `Transmission`), and
+  `Remove.consume_attempt_spec`: on the live lookup at `at`, for a reply
+  on `r` whose header ID is `id`, the result is related to the spec's
+  `consumeAttempt s (pendView p) (routeView r) m`; the output queue does
+  not change. `rel_set_row` now takes a row whose transmissions are a
+  sublist of the old ones (`attemptKeys_set_sublist`). Test
+  `an_answered_transmission_leaves_the_lookup_and_its_queued_query_stays`
+  (consume, then the lookup fails: the orphaned query drains with the
+  lookup's question, then `NoServers`; the slot version would have
+  dropped it).
 
 Round 27 (main had not moved, `5a98eb194c`; Fable round-26 check: one
 finding, fixed first; Astra file: nothing new since round 26. The
@@ -641,6 +680,41 @@ Round 11 (main had not moved, `64c137f81d`):
 
 ## Verdicts
 
+Fable round-27 check: no findings.
+
+Astra 21:07 hourly review, handled in round 28 (each re-checked against
+the code, spec and RFC):
+1. DNS-H1 (must-fix, encode/decode cost; forward the header stage of
+   `ReadMessage::run` to the header reader in bulk): confirmed that the
+   DNS reader feeds the header one octet at a time. Open: the forwarding
+   gains nothing until the shared `Uint::run` consumes octets (CROSS-H1,
+   main's `codec/src/parse.rs`); round 26 tried the forwarding and
+   measured no change for that reason. The shared fix is outside this
+   lane's files (`rebuild/codec-perf` from main, coordinator); once it is
+   in main, add `header_output` and the bulk header case here, with the
+   split-header checks the finding lists.
+2. DNS-H2 (must-fix, queued query and slot reuse): confirmed (the
+   conflict this file recorded as open item 4). Fixed in `723325e65e` as
+   the finding proposes (option (a)), then `consumeAttempt` on top of it
+   (next commit). The queue relation is now exact for every queued item
+   with no invariant: `outView` reads only the item. The public-path run
+   the finding asks for (send, reply before the drain, the lookup
+   removed, its slot reused, the original query drained) needs
+   `Input::Message`; it is open with the other message witness runs
+   (open item 5). Measured: `Queued` 64 -> 312 octets; the clear is Q x
+   attempt_count compares. Timing of enqueue, drain and clear against the
+   slot version: open with the benchmark work (open item 8).
+3. DNS-H3 (must-fix, reuse core's `fold_case_spec`): confirmed, fixed in
+   `d68c5cee9b`.
+4. CROSS-H1 (shared `Uint::run` and the DNS header bench loop):
+   confirmed as the shared cause (the DNS lane posted it on every board
+   at 19:50). Open: main's codec, not this lane's files; the bench
+   fixture's sibling loop goes in with DNS-H1 once `Uint::run` exists.
+5. CROSS-H2 (HTTP/2 and SSH ring arithmetic against core's deque):
+   rejected for this lane: the DNS engine has no ring buffer (no ring
+   type or wrap arithmetic in `engines/dns/src`; its queues are core's
+   `Queue`).
+
 Fable round-26 check (`WakeRun.lean`), handled in round 27:
 1. `wake_opening`'s conjunct `0 < 10000` compares two literals and never
    names the lookup's `next`: confirmed. Fixed in round 27: the conjunct
@@ -1158,8 +1232,8 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    round-24 finding 1: replies never take a handle, and a drop or an
    immediate reply at the limit is a step; use `serve_query_cases`);
    remove the `dead_code` allowance on `serve_query`. The
-   `qr = true` side (classify with `chase`, the alias area,
-   `consumeAttempt`) is what holds `message` back (open item 4).
+   `qr = true` side (classify with `chase` and the alias area;
+   `consumeAttempt` is done since round 28) is what holds `message` back.
    - Step 5 (Astra 17:09 DNS-H2, verdict below): the zone snapshot is
      not only the plan. `answerQuestion` passes `a.zones` to
      `serverOutput`, whose `availableAddresses` does not depend on the
@@ -1183,9 +1257,9 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    `retryTcp` (`truncated`, `retry_tcp_spec`), `removeServer`
    (`serverFault`, `remove_server_spec`). `finish` with a failure
    (`ednsFail`, `.finish (.failed .truncated)`, and the header-decided
-   failures) is `finish_spec`. Left: `consumeAttempt`, the second half of
-   `serverFault`, which waits on a design point (Fable or the owner; it is
-   an engine-spec question, not a protocol one):
+   failures) is `finish_spec`. `consumeAttempt`, the second half of
+   `serverFault`, done in round 28 (`consume_attempt_spec`); it had waited
+   on the design point below, settled by option (a):
    - The spec's `consumeAttempt` removes the answered transmission from
      the lookup and leaves the output queue alone. A reply can arrive
      while that transmission's query is still queued (the spec takes a
@@ -1199,6 +1273,8 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
      So after `consumeAttempt` the engine cannot keep the spec's queue:
      after a later `finish` the spec still sends the orphaned query, and
      its slot may by then hold another lookup with another question.
+   - Done in round 28 with option (a) (Astra 21:07 DNS-H2): see Done.
+     The rest of this item is the history of the choice.
    - Options: (a) `Queued::Query` keeps its own question (as
      `Output::Query` has since Astra DNS-3), and `finish` drops by route
      and ID: about 260 more octets per queue entry, `Q` entries.
@@ -1217,7 +1293,8 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    With `classify_header_spec` and `reply_lookup_spec` the done mutators
    give the `qr = true` constructors other than `finish` with data,
    `canonical` (both need `chase` and the alias area, design commit) and
-   `serverFault` (the point above). The server index `retryTcp` and
+   `serverFault` (both halves done since round 28: `remove_server_spec`
+   and `consume_attempt_spec`). The server index `retryTcp` and
    `removeServer` need is done since round 24:
    `reachable_remoteServed` (`ServedRemotes.lean`) puts `remoteFor s
    route` among `p.request.servers`, and `Remove.server_index` turns that
@@ -1240,6 +1317,10 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    scenarios the differential report lists as waiting for
    `Input::Message` (hickory resolver `name_server_pool.rs`,
    `caching_client.rs`, dnspython `test_query.py`, `test_message.py`).
+   Astra 21:07 DNS-H2's run: send,
+   a reply before the drain, the lookup removed, its slot reused for
+   another name, and the original query drained with its own question, all
+   through `Dns.step`.
 6. Step 5: `replaceZones`, the zone snapshot handle in `Asked` and
    `Origin::Query` with `availableAddresses` travelling with it (Astra
    17:09 DNS-H2), `ZonesValid` decided in Rust, `primaryAuthorityPlan`
@@ -1249,10 +1330,11 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    path lands as one input. Started in round 27: the design is under
    "Step 5 design" below, and its one spec obligation that is not Rust
    (deciding `RDataOnLoad` from literal octets) is proved
-   (`DnsZoneLoad.provisioned_onLoad_iff`). Next, in this order: the
-   Rust flat-name reads (`zones.rs`), the `Zone.Valid` checks, the
-   authority functions, `availableAddresses`, then `Input::ReplaceZones`
-   with `Rel.zones` as a view and the answer path on the real plan.
+   (`DnsZoneLoad.provisioned_onLoad_iff`). Round 28: the Rust flat-name
+   reads are done (`zones.rs`, `FlatNames.lean`). Next, in this order:
+   the `Zone.Valid` checks, the authority functions, `availableAddresses`,
+   then `Input::ReplaceZones` with `Rel.zones` as a view and the answer
+   path on the real plan.
 7. Step 6: `wake` is done (round 25, `wake_spec`, `WakeRun.lean`). Left:
    remove `Covered` (needs `message` and `replaceZones`), Holds and Room,
    and the Machines lift (`core/verification/Machine.lean` takes `wake :
@@ -1418,6 +1500,25 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 28
+
+Engine: cargo test (47 unit, `difftest` 31 pass and 1 ignored), clippy
+`-D warnings` (`--no-deps`, all targets), fmt; `cargo xtask aeneas
+engine-dns` regenerated, `--check` unchanged, no `axiom` in the
+translation. Full package `lake build --wfail` on the merge, after the
+queue change and after `consume_attempt` (no `sorryAx`); `#print axioms`
+on `same_name_spec`, `below_spec`, `finish_spec`, `send_spec`,
+`restart_spec`, `rel_clear_row`, `rel_set_row`, `consume_attempt_spec`,
+`step_refines`, `rust_start`, `rust_refines`: `propext`,
+`Classical.choice`, `Quot.sound`. Gate (`gate.sh`, once,
+record `verify-runs/1795071461815164509.json`, this worktree, commit
+`a1b3b9d48f`): translations passed, then the same infrastructure refusal
+as rounds 26 and 27 ("Lake did not complete its protocol" at Mathlib's
+post-update hooks during workspace startup,
+`lake-workspaces/c46cf623fa420f5e/startup.log`). No Lean error from this
+package; the package's own `lake build --wfail` passes. For
+infrastructure.
 
 ## Checks at the end of round 27
 
