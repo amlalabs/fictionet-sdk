@@ -102,7 +102,9 @@ theorem advance_rel (W : World B S)
         rel.frame.batchReserve, rel.frame.choice, rel.frame.serves⟩
       idle := rel.idle
       owed := rel.owed
-      stale := rel.stale }
+      stale := rel.stale
+      positions := have p := rel.positions
+        ⟨p.rcvHigh, p.window, p.scale, p.sendCapacity, p.sendEnd, p.sendWindow⟩ }
 
 /-! ## The loop -/
 

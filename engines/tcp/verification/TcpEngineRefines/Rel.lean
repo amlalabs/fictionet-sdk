@@ -52,7 +52,10 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 structure WindowView {N WORDS : Usize} (w : receive.Window N WORDS) (t : TcpSpec.Tcb) : Prop where
   shape : Shape w
   runs : RunsExact w
-  next : nextPos w = t.rcvNext
+  /-- RFC 9293 sections 3.4 and 3.10.7.4: the peer's FIN takes the
+  sequence number after its last data octet. RCV.NXT moves past it
+  (`take_fin`, `TcpSpec.takeFin`) and the window's byte cursor does not. -/
+  next : nextPos w + (if t.peerFin then 1 else 0) = t.rcvNext
   ready : readyList w = t.ready
   held : t.held.Perm (heldList w)
 
@@ -60,17 +63,69 @@ structure WindowView {N WORDS : Usize} (w : receive.Window N WORDS) (t : TcpSpec
 def liveStamps (t : TcpSpec.Tcb) : List (UInt32 × TcpSpec.Tick × Int) :=
   t.tsHistory.filter fun h => decide (t.sndUna < h.2.2)
 
+/-- The send cursor: where the retained text from `base` ends in sequence
+space. While the connection holds sequence space (RFC 9293 section 3.3.1)
+the text, then our FIN once it is sent (`sendFin`, RFC 9293 section
+3.10.4), ends where the unsent octets end. With no FIN sent the unsent
+text starts at SND.NXT; once it is sent (no unsent text is left) the FIN
+is the one position after the text. A SEND grows both sides by its
+length, so the equation needs no fact about which states have sent a FIN. -/
+def SendCursor (base : Int) (text : List UInt8) (t : TcpSpec.Tcb) : Prop :=
+  TcpSpec.holdsSequence t.state = true →
+    base + (text.length : Int) + (if t.finSeq.isSome then 1 else 0) =
+      t.sndNext + (t.unsent.length : Int)
+
+/-- With no FIN sent, the unsent text starts at SND.NXT. -/
+theorem SendCursor.unsent_at {base : Int} {text : List UInt8} {t : TcpSpec.Tcb}
+    (c : SendCursor base text t) (holds : TcpSpec.holdsSequence t.state = true)
+    (fin : t.finSeq = none) : base + (text.length : Int) = t.sndNext + (t.unsent.length : Int) := by
+  have h := c holds
+  simp only [fin, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, add_zero] at h
+  exact h
+
+/-- With the FIN sent and no unsent text, it is the position after the text. -/
+theorem SendCursor.fin_at {base : Int} {text : List UInt8} {t : TcpSpec.Tcb}
+    (c : SendCursor base text t) (holds : TcpSpec.holdsSequence t.state = true) {f : Int}
+    (fin : t.finSeq = some f) (empty : t.unsent = []) :
+    base + (text.length : Int) + 1 = t.sndNext := by
+  have h := c holds
+  simp only [fin, Option.isSome_some, ↓reduceIte, empty, List.length_nil, Nat.cast_zero,
+    add_zero] at h
+  exact h
+
+/-- Decision 1 (machine limits): the positions and sizes the event cores
+compute with in 64-bit words, all inside them. RCV.NXT is stored plus
+`2^32` (`RECEIVE_BASE`) and stays below the receive clause of
+`Engine.Spent`'s margin; the honored window is below `2^32`
+(`Tcb.WindowWf`'s `largestWindow`, and `receive_capacity < 2^32`); the
+window shift is at most 14 (RFC 7323 section 2.3); the send buffer is below
+`2^40` (`valid`); SND.NXT plus the send buffer and SND.UNA plus SND.WND fit
+a word. The cores read these as one premise (`Rel.positions` at the
+event's start); a step keeps them by the machine's margin.
+
+RCV.NXT at or above the spec's 0 (the engine's `RECEIVE_BASE`) is true of
+every reached TCB but not yet here: the hand-built `established_rel` and
+`batch_rel` sit at engine position 2, below `RECEIVE_BASE`. It joins this
+structure when the step-8 runs from `start_rel` replace them. -/
+structure Positions (t : TcpSpec.Tcb) : Prop where
+  rcvHigh : t.rcvNext + 2 ^ 32 < 2 ^ 63
+  window : TcpSpec.honoredWindow t < 2 ^ 32
+  scale : t.receiveScale ≤ 14
+  sendCapacity : t.sendCapacity < 2 ^ 40
+  sendEnd : t.sndNext + (t.sendCapacity : Int) < 2 ^ 64
+  sendWindow : t.sndUna + (t.sndWindow : Int) < 2 ^ 64
+
 /-- The engine's connection state, less its outputs, is the spec TCB `t`. -/
 structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (t : TcpSpec.Tcb) : Prop where
   tcb : TcbRel s.tcb t
   window : WindowView s.window t
   /-- The retained text from `base`: the outstanding entries' text, then
-  the `unsent` octets at its end. -/
+  the `unsent` octets at its end, placed in sequence space by `SendCursor`. -/
   send : ∃ (base : Int) (text : List UInt8), RangesView W s.ranges base text ∧
     SentView s.sent base text t.outstanding (liveStamps t) ∧
     s.unsent.val = t.unsent.length ∧ t.unsent = text.drop (text.length - s.unsent.val) ∧
-    text = t.outstanding.flatMap (·.data) ++ t.unsent
+    text = t.outstanding.flatMap (·.data) ++ t.unsent ∧ SendCursor base text t
   /-- The gather ring is the send buffer, allocated once at setup
   (`Ranges::new(send_capacity)`) and never resized: a write the spec takes
   fits it even once every range slot is taken (Astra TCP-H1, 14:41). -/
@@ -127,6 +182,8 @@ structure Rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
   is the mid-event form), so `Mid` does not carry it. -/
   stale : ∀ h ∈ a.engine.tcb.tsHistory, h.2.2 ≤ a.engine.tcb.sndUna →
     a.engine.tcb.sndUna = a.engine.tcb.sndNext
+  /-- Between steps the positions are inside the engine's 64-bit words. -/
+  positions : Positions a.engine.tcb
 
 /-- The deferred segments `hold_acks(false)` has released, as spec effects
 (their ACK and window already rewritten). -/
