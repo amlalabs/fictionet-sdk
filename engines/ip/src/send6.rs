@@ -75,18 +75,100 @@ fn supplied_jumbo(payload: &[u8]) -> Option<u32> {
     jumbo_field_from(payload, payload.len() as u64, 2, finish)
 }
 
-/// RFC 2675 3 (`Sendable6`): a payload over 65,535 octets that brings its
-/// own Hop-by-Hop header (protocol 0) carries a Jumbo option naming its
-/// length.
+/// RFC 2675 2-3 (`IpSpec.jumboOk6`, in `Sendable6`), for a request that
+/// brings its own Hop-by-Hop header (protocol 0). With a payload past
+/// 65,535 octets, that header lies whole in the payload with every option
+/// inside it and one Jumbo option, Opt Data Len 4, at 4n+2 from the
+/// header's start, naming the payload's length. With a shorter payload the
+/// header has no Jumbo option a receiver would find: the packet's Payload
+/// Length is not zero. A payload past 65,535 octets, whoever brings its
+/// Jumbo option, has no Fragment header in its chain.
 pub(crate) fn supplied_jumbo_ok<B: AsRef<[u8]>>(r: &Send<B>) -> bool {
-    let length = r.payload.len();
-    if (length <= 65535) | (r.protocol != 0) {
+    let p = r.payload.bytes();
+    let large = p.len() > 65535;
+    if large & chain_has_fragment(r.protocol, p) {
+        return false;
+    }
+    if r.protocol != 0 {
         return true;
     }
-    match supplied_jumbo(r.payload.bytes()) {
-        Some(value) => value as u64 == length,
+    if !large {
+        return supplied_jumbo(p).is_none();
+    }
+    let end = 8 + 8 * p[1] as usize;
+    if end > p.len() {
+        return false;
+    }
+    match supplied_options6(p, 2, end) {
+        Some(jumbo) => jumbo,
         None => false,
     }
+}
+
+/// `IpSpec.suppliedOptions6`: the options of a request's Hop-by-Hop header
+/// from `start` to `end`, which `p` holds: whether a Jumbo option is among
+/// them, or none when an option runs past `end` or a Jumbo option is not
+/// one a sender may write (RFC 2675 2: four octets at 4n+2, naming a
+/// payload length above 65,535; at most one).
+fn supplied_options6(p: &[u8], start: usize, end: usize) -> Option<bool> {
+    let mut at = start;
+    let mut jumbo = false;
+    while at < end {
+        let kind = p[at];
+        if kind == 0 {
+            at += 1;
+        } else {
+            if end - at < 2 {
+                return None;
+            }
+            let length = p[at + 1] as usize;
+            if length > end - at - 2 {
+                return None;
+            }
+            if kind == 194 {
+                if jumbo | (length != 4) | (at % 4 != 2) | (p.len() <= 65535) {
+                    return None;
+                }
+                if crate::wire::be32(p, at + 2) as usize != p.len() {
+                    return None;
+                }
+                jumbo = true;
+            }
+            at += 2 + length;
+        }
+    }
+    Some(jumbo)
+}
+
+/// `FictionetSpec.Ip.chainHasFragment nh p`: a Fragment header in the
+/// extension chain that `p` starts with, Next Header `nh`, through
+/// Hop-by-Hop, Routing, Destination Options and Authentication headers
+/// that lie whole in `p`.
+fn chain_has_fragment(nh: u8, p: &[u8]) -> bool {
+    let mut next = nh;
+    let mut at = 0;
+    while at <= p.len() {
+        if next == 44 {
+            return true;
+        }
+        if !((next == 0) | (next == 43) | (next == 60) | (next == 51)) {
+            return false;
+        }
+        if p.len() - at < 2 {
+            return false;
+        }
+        let size = if next == 51 {
+            (p[at + 1] as usize + 2) * 4
+        } else {
+            8 + 8 * p[at + 1] as usize
+        };
+        if size > p.len() - at {
+            return false;
+        }
+        next = p[at];
+        at += size;
+    }
+    false
 }
 
 /// Writes the IPv6 header for `body` octets after it, with the extension
@@ -218,20 +300,21 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
             return self.transmit(head, r.payload, None, 0);
         }
+        // A send the host can fragment (`IpSpec.Fragmentable6`) is never
+        // refused: when its fragments do not fit now, it waits.
         if plain & self.fragmentable6(&r, source, destination) {
             let head = self.head_of(&r, 0, 0);
-            if self.transmit_fragments6(head, r.payload.clone(), None, 0) {
-                return true;
-            }
+            return self.transmit_fragments6(head, r.payload, None, 0);
         }
         self.emit(Output::Refused(r))
     }
 
-    /// `Transition.sendFragments6`'s conditions before the fragments:
-    /// `Sendable6` with the path taken as 65,575 octets, no Neighbor
-    /// Discovery message (RFC 6980 5), a packet over 1,500 octets only when
-    /// the receiver said it takes it (RFC 8200 5), and a request that brings
-    /// no Jumbo option (`Fragments6`).
+    /// `IpSpec.Fragmentable6`: `Transition.sendFragments6`'s conditions
+    /// before the fragments (`Sendable6` with the path taken as 65,575
+    /// octets, no Neighbor Discovery message (RFC 6980 5), a packet over
+    /// 1,500 octets only when the receiver said it takes it (RFC 8200 5), a
+    /// request that brings no Jumbo option (`Fragments6`)), and a plan of
+    /// fragments that the transmit queue can ever hold (`plan6`).
     fn fragmentable6(&self, r: &Send<B>, source: u128, destination: u128) -> bool {
         if !self.sendable6(r, source, destination, 65575) {
             return false;
@@ -253,7 +336,21 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 return false;
             }
         }
-        r.payload.len() <= 65535
+        if r.payload.len() > 65535 {
+            return false;
+        }
+        // RFC 8200 4.5: only a packet too large for EMTU_S, in a plan of
+        // fragments within it, with no more fragments than the transmit
+        // queue has rows.
+        let emtu = self.emtu_s6(source, destination);
+        if 40 + r.payload.len() <= emtu {
+            return false;
+        }
+        let needs = Self::first_needs6(r.protocol, r.payload.bytes());
+        match plan6(emtu, r.payload.len(), needs) {
+            Some(plan) => plan.count <= Q as u64,
+            None => false,
+        }
     }
 
     /// Whether the waiting IPv6 message `o` of `size` ICMP octets fits
@@ -315,25 +412,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let length = lead + body.len();
         let emtu = self.emtu_s6(source, destination);
-        let chunk = if emtu > FRAGMENT_HEADERS {
-            (emtu - FRAGMENT_HEADERS) / 8 * 8
-        } else {
-            0
-        };
-        let first_len = if length < chunk { length } else { chunk };
         let needs = Self::first_needs6(head.protocol, body.bytes());
-        if (chunk < 8) | (length == 0) | (first_len < needs) {
-            return false;
-        }
-        let count = length.div_ceil(chunk);
-        if count > (Q - self.transmitted.len()) as u64 {
-            return false;
-        }
-        let plan = Plan6 {
-            length,
-            chunk,
-            count,
+        let plan = match plan6(emtu, length, needs) {
+            Some(plan) => plan,
+            None => return false,
         };
+        if plan.count > (Q - self.transmitted.len()) as u64 {
+            return false;
+        }
         self.commit_fragments6(head, drawn, hop, body, icmp, plan, freed)
     }
 
@@ -440,8 +526,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 }
 
-/// The fragments of `length` octets: each `chunk` octets (a multiple of
-/// eight), the last the rest.
+/// The fragments of `length` octets: `count` of them, each but the last
+/// `chunk` octets (a multiple of eight), the last the rest.
 #[derive(Clone, Copy)]
 struct Plan6 {
     length: u64,
@@ -455,9 +541,45 @@ impl Plan6 {
     }
 
     fn end(&self, k: u64) -> u64 {
-        let end = (k + 1) * self.chunk;
-        if end < self.length { end } else { self.length }
+        if k + 1 == self.count {
+            self.length
+        } else {
+            (k + 1) * self.chunk
+        }
     }
+}
+
+/// RFC 8200 4.5 (`IpSpec.plan6`): the fragments of `length` octets at
+/// EMTU_S `emtu`, as few as there can be. Each but the last carries
+/// `chunk`, the largest multiple of eight that fits after the IPv6 and
+/// Fragment headers; the last carries the rest, up to all that fits, so
+/// `count` is 1 when `length` fits one fragment and otherwise 1 + the
+/// chunks the rest needs. None when no fragment carries eight octets,
+/// there is nothing to send, or the first fragment cannot hold the
+/// upper-layer header's `needs` octets.
+fn plan6(emtu: u64, length: u64, needs: u64) -> Option<Plan6> {
+    if emtu <= FRAGMENT_HEADERS {
+        return None;
+    }
+    let last_room = emtu - FRAGMENT_HEADERS;
+    let chunk = last_room / 8 * 8;
+    if (chunk < 8) | (length == 0) {
+        return None;
+    }
+    let count = if length <= last_room {
+        1
+    } else {
+        1 + (length - last_room).div_ceil(chunk)
+    };
+    let first_len = if count == 1 { length } else { chunk };
+    if first_len < needs {
+        return None;
+    }
+    Some(Plan6 {
+        length,
+        chunk,
+        count,
+    })
 }
 
 /// Fragment `k` of `plan`: the IPv6 and Fragment headers of `first` with

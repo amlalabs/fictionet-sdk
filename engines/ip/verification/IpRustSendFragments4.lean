@@ -300,7 +300,8 @@ theorem send4_fragments_refines_of (tf : TransmitFragments4 bytes) {Draft : Type
       by_cases taken : t = true
       · rw [ite_yes taken] at out ⊢
         obtain ⟨fits, rel'⟩ := out
-        exact ⟨_, IpSpec.Admitted.accept (IpSpec.Transition.refuse m _ ⟨nsb, not6⟩ notF) fits,
+        exact ⟨_, IpSpec.Admitted.accept (IpSpec.Transition.refuse m _ ⟨nsb, not6⟩ notF
+          (fun f => absurd f.1 (by rw [v4]; simp))) fits,
           rel'⟩
       · rw [ite_no taken] at out ⊢
         obtain ⟨same, nofit⟩ := out
