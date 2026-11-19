@@ -124,22 +124,25 @@ theorem render_of_span (W : World B S)
       half_mask, hmv, r.rcvWindow, ← hsyn, ← hfin, ← hpsh, hs, hf, hp, hst, z, flags_urg, hwv,
       hurg, h0, hse, hsc]
 
-/-- RFC 9293 sections 3.8 and 3.10.7.4: a SYN entry carries no text
-(`start_syn` makes it with `len = 0`), so `span` reads nothing and the
-engine is unchanged; the segment is the spec's `render t sp`, with MSS
-(MUST-14) and Window Scale when offered (RFC 7323 sections 2.2 and 2.3). -/
-theorem render_syn_spec (W : World B S)
+/-- RFC 9293 sections 3.8 and 3.10.7.4: an entry with no text (a SYN, or
+a FIN sent after the text) reads nothing from `span`, so the engine is
+unchanged; the segment is the spec's `render t sp`. -/
+theorem render_empty_spec (W : World B S)
     (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (scale : t.receiveScale ≤ 14)
     {base : Int} {text : List UInt8} {e : send.Sent} {sp : TcpSpec.Sent}
-    (rel : SentRel base text e sp) (syn : e.syn = true) (empty : e.len.val = 0)
-    (fits : e.start.val + 1 < 2 ^ 64) :
+    (rel : SentRel base text e sp) (empty : e.len.val = 0)
+    (fits : e.syn = true → e.start.val + 1 < 2 ^ 64) :
     ∃ seg, rules.Tcp.render W.asRef W.asMut W.clone W.services s e = ok (seg, s) ∧
       segment W.view seg = TcpSpec.render t sp := by
-  obtain ⟨i, hi, -⟩ := TableProofs.ok_of_spec (U64.add_spec (x := e.start) (y := 1#u64)
-    (by scalar_tac))
-  have ts : send.Sent.text_start e = ok i := by
-    unfold send.Sent.text_start; rw [syn]; exact hi
+  have hts : ∃ i, send.Sent.text_start e = ok i := by
+    unfold send.Sent.text_start
+    cases hs : e.syn
+    · exact ⟨_, rfl⟩
+    · obtain ⟨i, hi, -⟩ := TableProofs.ok_of_spec (U64.add_spec (x := e.start) (y := 1#u64)
+        (by have := fits hs; scalar_tac))
+      exact ⟨i, by simp only [↓reduceIte]; exact hi⟩
+  obtain ⟨i, ts⟩ := hts
   have zero : e.len = 0#u64 := by scalar_tac
   have hpl : ∃ pl, types.Payload.empty W.asRef = ok pl ∧ payload W.view pl = [] := by
     unfold types.Payload.empty byte_stream.octets.Short.new
@@ -153,7 +156,22 @@ theorem render_syn_spec (W : World B S)
     rw [hplv, eq_comm, ← List.length_eq_zero_iff, ← rel.len, empty]
   exact render_of_span W s r scale rel ts span data
 
+/-- RFC 9293 sections 3.8 and 3.10.7.4: a SYN entry carries no text
+(`start_syn` makes it with `len = 0`): the segment is the spec's
+`render t sp`, with MSS (MUST-14) and Window Scale when offered (RFC 7323
+sections 2.2 and 2.3), and the engine is unchanged. -/
+theorem render_syn_spec (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (r : TcbRel s.tcb t) (scale : t.receiveScale ≤ 14)
+    {base : Int} {text : List UInt8} {e : send.Sent} {sp : TcpSpec.Sent}
+    (rel : SentRel base text e sp) (empty : e.len.val = 0)
+    (fits : e.start.val + 1 < 2 ^ 64) :
+    ∃ seg, rules.Tcp.render W.asRef W.asMut W.clone W.services s e = ok (seg, s) ∧
+      segment W.view seg = TcpSpec.render t sp :=
+  render_empty_spec W s r scale rel empty fun _ => fits
+
 #print axioms render_of_span
+#print axioms render_empty_spec
 #print axioms render_syn_spec
 
 end TcpEngineRefines
