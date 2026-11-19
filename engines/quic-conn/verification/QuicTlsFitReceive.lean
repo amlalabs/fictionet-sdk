@@ -66,7 +66,8 @@ def rxOut0 (bytes : List UInt8) : List Effect :=
     (if false && (rxFramed bytes).validated (rxPacket bytes).source &&
         decide ((rxPacket bytes).source.host ≠ (rxFramed bytes).lastValidated.host)
       then [.recoveryReset] else []) ++
-    (if rxServer.role = .server ∧ (rxPacket bytes).space = .handshake
+    (if rxServer.role = .server ∧ (rxPacket bytes).space = .handshake ∧
+        rxServer.discarded .initial = false
       then [.recoveryDiscard .initial] else [])
 
 /-- The state after the receive step. -/

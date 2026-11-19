@@ -1510,7 +1510,11 @@ section 6.2.2: "When Initial or Handshake keys are discarded, the PTO and loss
 detection timers MUST be reset": the discarded space's last ack-eliciting send time is cleared and the timer is
 set again from the spaces that remain (`PtoAt`). Engine choice (RFC 9002
 Appendix A.11, OnPacketNumberSpaceDiscarded): the PTO backoff returns to zero;
-section 6.2.2 itself only requires the reset of the timers. -/
+section 6.2.2 itself only requires the reset of the timers. Appendix A.11
+runs once, when the keys are discarded: a space already discarded keeps the
+backoff and the timer as they are (RFC 9002 section 6.2.1, "When a PTO timer
+expires, the PTO backoff MUST be increased"; only an acknowledgment or a key
+discard resets it). -/
 def discard (s : Machine) (space : Space) : Machine :=
   { s with readKeys := setAt s.readKeys space false,
            writeKeys := setAt s.writeKeys space false,
@@ -1520,7 +1524,8 @@ def discard (s : Machine) (space : Space) : Machine :=
            ackOwed := setAt s.ackOwed space (fun _ => none),
            probeOwed := if s.probeOwed = some space then none else s.probeOwed,
            lastEliciting := setAt s.lastEliciting space none,
-           ptoCount := 0, timerSet := s.now }
+           ptoCount := if s.discarded space = true then s.ptoCount else 0,
+           timerSet := if s.discarded space = true then s.timerSet else s.now }
 
 /-- RFC 9000 section 10.2: entering closing records the close to send and a
 deadline. "These states SHOULD persist for at least three times the current
@@ -2547,7 +2552,8 @@ inductive FrameStep : Machine → Packet → Frame → List Effect → Machine �
         [.closed (.application code), .streamClosed] (draining s response period)
   | handshakeDone (client : s.role = .client)
       (complete : s.phase = .active ∨ s.phase = .confirmed) :
-      FrameStep s p .handshakeDone [.recoveryConfirmed, .recoveryDiscard .handshake]
+      FrameStep s p .handshakeDone
+        (.recoveryConfirmed :: if s.discarded .handshake = true then [] else [.recoveryDiscard .handshake])
         (discard { s with phase := .confirmed } .handshake)
   | stream (kind : StreamFrame frame) (complete : s.phase = .active ∨ s.phase = .confirmed) :
       FrameStep s p frame [.stream frame] s
@@ -3291,7 +3297,8 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
         (authenticationEffect s ++ out ++
           (if migrate && target.validated p.source && decide (p.source.host ≠ target.lastValidated.host)
             then [.recoveryReset] else []) ++
-          (if s.role = .server ∧ p.space = .handshake then [.recoveryDiscard .initial] else []))
+          (if s.role = .server ∧ p.space = .handshake ∧ s.discarded .initial = false
+            then [.recoveryDiscard .initial] else []))
         (creditNew s p (observePath
           (if s.role = .server ∧ p.space = .handshake
            then discard (recordReceive target p validates) .initial
@@ -3451,7 +3458,8 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       Step s (.send space number bytes header frames)
         ([.transmit space number bytes header frames,
           .recoverySent space number bytes (frames.any Eliciting) (CountsInFlight frames)] ++
-          (if s.role = .client ∧ space = .handshake then [.recoveryDiscard .initial] else []))
+          (if s.role = .client ∧ space = .handshake ∧ s.discarded .initial = false
+            then [.recoveryDiscard .initial] else []))
         (recordSend s space number bytes header frames)
   -- RFC 9000 sections 8.2.2, 10.2.3, 12.2 and 14.1: a closing endpoint answers
   -- with one datagram, which may coalesce CONNECTION_CLOSE at several levels
@@ -3858,6 +3866,12 @@ theorem retiring_not_live (h : Retiring phase) : ¬ Live phase := by
 
 @[simp] theorem discard_deadline : (discard s space).closeDeadline = s.closeDeadline := rfl
 
+/-- RFC 9002 section 6.2.1 and Appendix A.11: discarding a space that is
+already discarded keeps the PTO backoff and the timer. -/
+theorem discard_again_recovery (gone : s.discarded space = true) :
+    (discard s space).ptoCount = s.ptoCount ∧ (discard s space).timerSet = s.timerSet := by
+  simp [discard, gone]
+
 /-- RFC 9000 section 13.3: ACK processing does not change connection phase,
 packet number counters or the termination deadline. -/
 theorem acknowledge_stable (s : Machine) (space : Space) (frames : List Frame) :
@@ -3893,6 +3907,32 @@ theorem send_frames_stable (address : Address) (s : Machine) (frames : List Fram
   | cons frame frames ih =>
       have h := ih (sendFrameState address s frame)
       cases frame <;> simpa [List.foldl_cons, sendFrameState] using h
+
+theorem send_frames_backoff (address : Address) (s : Machine) (frames : List Frame) :
+    (frames.foldl (sendFrameState address) s).ptoCount = s.ptoCount ∧
+    (frames.foldl (sendFrameState address) s).discarded = s.discarded := by
+  induction frames generalizing s with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons frame frames ih =>
+      have h := ih (sendFrameState address s frame)
+      cases frame <;> simpa [List.foldl_cons, sendFrameState] using h
+
+/-- RFC 9002 section 6.2.1: a send never resets the PTO backoff once the
+client's Initial space is gone (the first Handshake send, which discards it,
+is Appendix A.11's one reset). -/
+theorem send_keeps_backoff (h : Step s (.send space number bytes header frames) out t)
+    (once : s.role = .client → space = .handshake → s.discarded .initial = true) :
+    t.ptoCount = s.ptoCount := by
+  have fb := send_frames_backoff header.address s frames
+  cases h with
+  | send =>
+      simp only [recordSend]
+      split
+      · rename_i c
+        simp [discard, fb.1, fb.2, once c.1 c.2]
+      · exact fb.1
+  | exhaust => rfl
+  | keysExhausted => rfl
 
 /-- RFC 9000 section 12.3: sending consumes exactly the selected nonce. -/
 theorem record_send_next :
@@ -4274,13 +4314,6 @@ example : PeerVersionInformation (versionExampleStart .server)
     { versionExampleParameters with versionInformation := some (.parsed 0 [1]) } = none := by
   simp [PeerVersionInformation]
 
-/-- RFC 9000 section 10.2: time fairness means that on a suffix which never
-discards the connection, clock events with arbitrarily large times are supplied.
-This is a scheduler and clock assumption; it assumes no closing result. -/
-def TimeFair (run : Run) : Prop :=
-  ∀ start, (∀ n, start ≤ n → (run.state n).phase ≠ .closed) →
-    ∀ deadline, ∃ n now, start ≤ n ∧ run.event n = .clock now ∧ deadline ≤ now
-
 /-- RFC 9000 section 12.2: individual coalesced packets are processed
 independently. A failed AEAD check for one does not skip the remainder.
 Draining and discarded connections can stop because they discard all input. -/
@@ -4340,38 +4373,6 @@ theorem run_numbers (run : Run) (before after : Nat) (order : before ≤ after) 
         · rw [same]
           exact Nat.le_refl _
       exact Nat.le_trans ih bound
-
-/-- RFC 9000 section 10.2: with fair time, closing or draining eventually
-discards the connection. Packet loss and an unresponsive peer do not prevent it. -/
-theorem retirement_progress (run : Run) (fair : TimeFair run)
-    (retiring : Retiring (run.state start).phase)
-    (deadline : (run.state start).closeDeadline = some d) :
-    ∃ n, start ≤ n ∧ (run.state n).phase = .closed := by
-  classical
-  apply Classical.byContradiction
-  intro absent
-  have retained : ∀ n, start ≤ n → (run.state n).phase ≠ .closed := by
-    intro n order closed
-    exact absent ⟨n, order, closed⟩
-  have keep : ∀ distance, Retiring (run.state (start + distance)).phase ∧
-      (run.state (start + distance)).closeDeadline = some d := by
-    intro distance
-    induction distance with
-    | zero => exact ⟨retiring, deadline⟩
-    | succ distance ih =>
-        rcases run.valid (start + distance) with step | ⟨closed, _, _⟩
-        · rcases retiring_step step ih.1 ih.2 with closed | stays
-          · exact False.elim (retained _ (by omega) closed)
-          · exact stays
-        · exact False.elim (retained _ (by omega) closed)
-  obtain ⟨n, now, order, event, due⟩ := fair start retained d
-  obtain ⟨distance, atIndex⟩ := Nat.exists_eq_add_of_le order
-  have invariant := keep distance
-  rw [← atIndex] at invariant
-  rcases run.valid n with step | ⟨closed, _, _⟩
-  · rw [event] at step
-    exact retained (n + 1) (by omega) (expired_clock step invariant.1 invariant.2 due)
-  · exact retained n order closed
 
 /-- RFC 9000 section 12.3: an emitted packet uses an unused number at or above
 the counter, and the post-step counter is strictly greater in that space. -/
@@ -4972,57 +4973,6 @@ theorem run_config (run : Run) (n : Nat) : (run.state n).config = (run.state 0).
       rcases run.valid n with step | ⟨_, same, _⟩
       · exact (step_config step).trans ih
       · rw [same]; exact ih
-
-/-- RFC 9000 section 10.1: a connection whose idle timer stops being restarted
-is "silently closed" once it "remains idle for longer than" its timeout raised
-to three PTOs, given fair time, this endpoint's max_idle_timeout and a bound on
-the current PTO. `recovery_pto_bounded` derives that bound from the recovery
-contract, which reports the unbacked-off PTO, and bounded RTT estimates. -/
-theorem idle_ends (run : Run) (fair : TimeFair run)
-    (limit : (run.state 0).config.maxIdleTimeout ≠ 0)
-    (bounded : ∃ bound, ∀ n, (run.state n).pto ≤ bound)
-    (stable : ∀ n, start ≤ n → (run.state (n + 1)).idleStart = (run.state n).idleStart) :
-    ∃ n, start ≤ n ∧ ¬ Live (run.state n).phase := by
-  classical
-  apply Classical.byContradiction
-  intro absent
-  have live : ∀ n, start ≤ n → Live (run.state n).phase := by
-    intro n order
-    apply Classical.byContradiction
-    intro dead
-    exact absent ⟨n, order, dead⟩
-  have retained : ∀ n, start ≤ n → (run.state n).phase ≠ .closed := by
-    intro n order closed
-    have := live n order
-    simp [Live, closed] at this
-  have constant : ∀ distance, (run.state (start + distance)).idleStart = (run.state start).idleStart := by
-    intro distance
-    induction distance with
-    | zero => rfl
-    | succ distance ih =>
-        rw [← Nat.add_assoc, stable (start + distance) (by omega), ih]
-  obtain ⟨bound, ptoBound⟩ := bounded
-  obtain ⟨n, now, order, event, late⟩ := fair start retained
-    ((run.state start).idleStart +
-      max ((run.state 0).config.maxIdleTimeout ) (3 * bound) + 1)
-  obtain ⟨distance, atIndex⟩ := Nat.exists_eq_add_of_le order
-  have startAt : (run.state n).idleStart = (run.state start).idleStart := by
-    rw [atIndex]; exact constant distance
-  have sameConfig := run_config run n
-  obtain ⟨timeout, effective, small⟩ := effective_idle_le (run.state n) (by rw [sameConfig]; exact limit)
-  rw [sameConfig] at small
-  have due : IdleDue (run.state n) (max (run.state n).now now) := by
-    refine ⟨live n order, timeout, effective, ?_⟩
-    have ptoSmall := ptoBound n
-    have lower : now ≤ max (run.state n).now now := Nat.le_max_right _ _
-    have scaled : timeout ≤ (run.state 0).config.maxIdleTimeout :=
-      small
-    rw [startAt]
-    omega
-  rcases run.valid n with step | ⟨closed, _, _⟩
-  · rw [event] at step
-    exact retained (n + 1) (by omega) (idle_silent step due).1
-  · exact retained n order closed
 
 /-- RFC 9001 sections 4.1.3 and 4.1.4 (Figure 5): a server that installed 1-RTT
 write keys while its receiving level is still Handshake accepts the client's
