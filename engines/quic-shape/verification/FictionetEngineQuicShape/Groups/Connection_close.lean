@@ -9,13 +9,13 @@ public import FictionetEngineQuicShape.Groups.Error
 public import FictionetEngineQuicShape.Groups.PacketSpace_is_duplicate_loop
 public import FictionetEngineQuicShape.Groups.PacketSpace_make_room
 public import FictionetEngineQuicShape.Groups.Discard
-public import FictionetEngineQuicShape.Groups.read_max_stream_data
+public import FictionetEngineQuicShape.Groups.Walk
 public import FictionetEngineQuicShape.Groups.Opened
 public import FictionetEngineQuicShape.Groups.check_short_header_loop
 public import FictionetEngineQuicShape.Groups.Received
 public import FictionetEngineQuicShape.Groups.Connection
 public import FictionetEngineQuicShape.Groups.Connection_live
-public import FictionetEngineQuicShape.Groups.Connection_loss_delay
+public import FictionetEngineQuicShape.Groups.Connection_confirmed
 public import FictionetEngineQuicShape.Groups.Connection_arm_ack_before
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -68,21 +68,27 @@ def Connection.accept
         ok (core.result.Result.Err (ReceiveError.Discard Discard.Duplicate),
           self)
       else
-        let loss_delay ← Connection.loss_delay AeadInst self
+        let context ← Connection.ack_context AeadInst self now
         let i ← opened.start + opened.payload
         let payload ←
           core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) packet
             { start := opened.start, «end» := i }
-        let (r, ps, s, pi) ←
-          read_frames self.application self.streams self.peer_ids payload now
-            loss_delay
+        let (r, ps, s, pi, r1) ←
+          read_frames self.application self.streams self.peer_ids self.recovery
+            payload context
         match r with
         | core.result.Result.Ok s1 =>
           let self1 ←
             Connection.after_receive AeadInst
-              { self with application := ps, peer_ids := pi, streams := s } s1
-              now opened.number congestion_experienced
+              {
+                self
+                  with
+                  application := ps,
+                  peer_ids := pi,
+                  streams := s,
+                  recovery := r1
+              } s1 now opened.number congestion_experienced
           let ps1 ←
             PacketSpace.record_received self1.application opened.number
           ok (core.result.Result.Ok { number := opened.number, summary := s1 },
@@ -90,7 +96,14 @@ def Connection.accept
         | core.result.Result.Err e =>
           let (re, self1) ←
             Connection.close AeadInst
-              { self with application := ps, peer_ids := pi, streams := s } e
+              {
+                self
+                  with
+                  application := ps,
+                  peer_ids := pi,
+                  streams := s,
+                  recovery := r1
+              } e
           ok (core.result.Result.Err re, self1)
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::discard]:

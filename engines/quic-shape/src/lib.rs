@@ -35,17 +35,21 @@
 //! advertised stream limits are STREAM_LIMIT_ERROR (section 4.6), and stream
 //! bytes past the advertised flow control limits are FLOW_CONTROL_ERROR
 //! (section 4.1). Sent-packet tracking is local: a send is refused while
-//! `SENT_SLOTS` packets are outstanding.
+//! the sent ring is full and its oldest record is still outstanding.
 
 extern crate alloc;
 
-use fictionet_core::rtt::quic::{Config as RttConfig, Quic as Rtt};
-use fictionet_core::{Time, TimerTable, serial};
+use fictionet_core::rtt::quic::{
+    Ack as RttAck, Choice as RttChoice, Config as RttConfig, Packet as RttPacket, Quic as Rtt,
+    decode_ack_delay,
+};
+use fictionet_core::rtt::{TimerOutcome, quic::Space as RttSpace};
+use fictionet_core::{Table, Time, TimerTable, serial};
 
 mod recovery;
 pub mod stream;
 
-pub use recovery::{StreamRecovery, StreamRecoverySink, StreamVerdict};
+pub use recovery::{RepairSent, StreamRecovery, StreamRecoverySink, StreamVerdict};
 
 /// RFC 9001 section 5.3: the tag of AES-GCM and ChaCha20-Poly1305.
 pub const TAG: usize = 16;
@@ -61,6 +65,8 @@ pub const CID: usize = 20;
 pub const RESET_TOKEN: usize = 16;
 /// Packets one space tracks between sending and acknowledgment or loss.
 pub const SENT_SLOTS: usize = 128;
+/// Status entries tested together by the recovery walks.
+const RECOVERY_GROUP: usize = 8;
 /// ACK ranges one space remembers about received packets.
 pub const ACK_RANGES: usize = 32;
 /// Rows of the stream table.
@@ -295,11 +301,17 @@ fn fits_window(acked: bool, largest_acked: u64, number: u64, window: u64) -> boo
 }
 
 /// What processing a packet's frames found.
+#[derive(Clone, Copy)]
 pub struct Summary {
     pub eliciting: bool,
     pub stream_bytes: u64,
     /// Sent packets newly acknowledged.
     pub acked: u64,
+    /// Sent ack-eliciting packets newly acknowledged.
+    pub acked_eliciting: u64,
+    /// The packet number most recently acknowledged for the first time,
+    /// meaningful once `acked` is nonzero.
+    pub newly: u64,
     /// Sent packets declared lost.
     pub lost: u64,
     /// Sent-packet rows the ACK and loss walks looked at (RFC 9000 section
@@ -315,6 +327,8 @@ impl Summary {
             eliciting: false,
             stream_bytes: 0,
             acked: 0,
+            acked_eliciting: 0,
+            newly: 0,
             lost: 0,
             visited: 0,
             ranges: 0,
@@ -334,6 +348,132 @@ struct SentStream {
     offset: u64,
     length_bytes: u64,
     fin: bool,
+}
+
+struct ShortPacket {
+    number: u64,
+    pn_offset: usize,
+    pn_bytes: usize,
+    header_bytes: usize,
+    stream_budget_bytes: usize,
+}
+
+/// What one well-formed ACK frame decoded to, after its ranges were marked.
+struct AckRead {
+    /// The position after the frame.
+    end: usize,
+    /// The Largest Acknowledged field.
+    largest: u64,
+    /// The ACK Delay field, before scaling.
+    delay: u64,
+    /// The send time of the largest acknowledged packet when this frame
+    /// acknowledged it for the first time (RFC 9002 section 5.1).
+    fresh_largest: Option<u64>,
+}
+
+/// The facts an ACK frame's recovery update reads (RFC 9002 sections 5.3
+/// and 6.2.1, Appendix A.7): the clock, and the peer's ACK delay encoding.
+pub struct AckContext {
+    pub now_ms: u64,
+    /// The peer's ack_delay_exponent (RFC 9000 section 18.2).
+    pub ack_delay_exponent: u8,
+    /// The peer's max_ack_delay in milliseconds.
+    pub max_ack_delay: u64,
+    pub confirmed: bool,
+    pub client: bool,
+    /// A client knows the server validated its address (RFC 9002 Appendix
+    /// A.8, PeerCompletedAddressValidation).
+    pub peer_validated: bool,
+}
+
+/// RFC 9002 sections 5 and 6.2: the RTT estimates with the PTO backoff
+/// (core's `Quic`), and when the PTO timer was last set. A packet's frame
+/// walk updates a copy, kept only if every frame is accepted.
+#[derive(Clone, Copy)]
+pub struct Recovery {
+    pub rtt: Rtt,
+    /// The `timerSet` of the connection spec: when the loss detection timer
+    /// was last set by a send, an ACK that newly acknowledged a packet, or a
+    /// loss.
+    pub timer_set: u64,
+}
+
+/// RFC 9002 sections 6.1.1 and 6.1.2: nine eighths of the larger of the
+/// latest and smoothed RTT, at least one millisecond (`LossDelay`).
+pub fn rtt_loss_delay(rtt: &Rtt) -> u64 {
+    let smoothed = rtt.smoothed_rtt();
+    let larger = match rtt.latest_rtt() {
+        Some(latest) => {
+            if latest > smoothed {
+                latest
+            } else {
+                smoothed
+            }
+        }
+        None => smoothed,
+    };
+    let delay = larger.saturating_add(larger / 8);
+    if delay == 0 { 1 } else { delay }
+}
+
+/// RFC 9002 sections 5.1 to 5.3 and 6.2.1, Appendix A.7 (OnAckReceived),
+/// the connection spec's `AckRecovery`: after an ACK frame whose ranges are
+/// marked, take an RTT sample if the frame newly acknowledged its largest
+/// packet and an ack-eliciting one, and if it newly acknowledged anything,
+/// set the timer again and reset the backoff unless the client is unsure
+/// that the server validated its address. `before` is the walk's summary
+/// before the frame.
+fn ack_recovery(
+    recovery: &mut Recovery,
+    space: &PacketSpace,
+    read: &AckRead,
+    before: &Summary,
+    after: &Summary,
+    timing: &AckContext,
+) {
+    if after.acked == before.acked {
+        return;
+    }
+    let (number, sent_at) = match read.fresh_largest {
+        Some(sent_at) => (read.largest, sent_at),
+        None => (after.newly, space.sent_time[space.slot(after.newly)]),
+    };
+    let mut newly: Table<u64, RttPacket, 1> = Table::new();
+    // A one-row table always has room.
+    let _ = newly.insert(
+        number,
+        RttPacket {
+            path: 0,
+            sent_at,
+            eliciting: after.acked_eliciting != before.acked_eliciting,
+        },
+    );
+    // `Connection::new` refuses an exponent above 20 and a varint is below
+    // 2^62, so the decode always succeeds.
+    let delay = match decode_ack_delay(timing.ack_delay_exponent, read.delay) {
+        Some(delay) => delay,
+        None => return,
+    };
+    let ack = RttAck {
+        space: RttSpace::Application,
+        path: 0,
+        largest: read.largest,
+        newly: &newly,
+        received_at: timing.now_ms,
+        processed_at: timing.now_ms,
+        delayed_for_keys: false,
+        confirmed: timing.confirmed,
+        delay,
+        max_ack_delay: timing.max_ack_delay,
+        client: timing.client,
+        peer_validated: timing.peer_validated,
+    };
+    let choice = RttChoice {
+        ignore_initial_delay: false,
+        skip_undercut: false,
+    };
+    recovery.rtt = Rtt::receive(recovery.rtt, &choice, &ack);
+    recovery.timer_set = timing.now_ms;
 }
 
 /// RFC 9000 section 12.3 and RFC 9002 section 2: one packet number space.
@@ -374,6 +514,7 @@ pub struct PacketSpace {
     pub sent_fin: [bool; SENT_SLOTS],
     pub sent_acknowledged: [bool; SENT_SLOTS],
     fin_packets: usize,
+    loss_time_ms: Option<u64>,
 }
 
 impl PacketSpace {
@@ -404,6 +545,7 @@ impl PacketSpace {
             sent_fin: [false; SENT_SLOTS],
             sent_acknowledged: [false; SENT_SLOTS],
             fin_packets: 0,
+            loss_time_ms: None,
         }
     }
 
@@ -426,14 +568,36 @@ impl PacketSpace {
         if self.len >= SENT_SLOTS {
             return false;
         }
-        self.next + 1 < PN_LIMIT
+        self.next < PN_LIMIT - 1
+    }
+
+    /// Whether a protected send can record its packet, reclaiming the
+    /// oldest settled record on success if all slots are in use.
+    fn can_track(&self) -> bool {
+        if self.len < SENT_SLOTS {
+            return self.can_send();
+        }
+        if self.sent_outstanding[self.head] {
+            return false;
+        }
+        self.next < PN_LIMIT - 1
+    }
+
+    fn fits_flight(&self, bytes: u64) -> bool {
+        bytes <= u64::MAX - self.in_flight
     }
 
     /// RFC 9000 section 12.3: takes the next packet number and tracks the
-    /// packet. The caller has checked `can_send`. The raw record has no
-    /// STREAM payload or FIN. `send_stream` records both when present.
-    pub fn record_sent(&mut self, time: u64, bytes: u64, stream: u64, offset: u64) -> u64 {
-        self.record_packet(
+    /// packet when its number, slot and flight charge fit. Refusal leaves
+    /// all records unchanged. The raw record has no STREAM payload or FIN.
+    pub fn record_sent(&mut self, time: u64, bytes: u64, stream: u64, offset: u64) -> Option<u64> {
+        if !self.can_send() {
+            return None;
+        }
+        if !self.fits_flight(bytes) {
+            return None;
+        }
+        let number = self.record_packet(
             time,
             bytes,
             &SentStream {
@@ -442,7 +606,8 @@ impl PacketSpace {
                 length_bytes: 0,
                 fin: false,
             },
-        )
+        );
+        Some(number)
     }
 
     fn record_packet(&mut self, time: u64, packet_bytes: u64, stream: &SentStream) -> u64 {
@@ -498,19 +663,26 @@ impl PacketSpace {
 
     fn acknowledge(&mut self, number: u64, summary: &mut Summary) {
         let row = self.slot(number);
+        summary.visited += 1;
+        if self.sent_acknowledged[row] {
+            return;
+        }
+        self.sent_acknowledged[row] = true;
+        summary.acked += 1;
+        summary.newly = number;
+        if self.sent_eliciting[row] {
+            summary.acked_eliciting += 1;
+        }
         if self.sent_outstanding[row] {
             self.sent_outstanding[row] = false;
             let bytes = self.sent_bytes[row];
             self.release(bytes);
-            summary.acked += 1;
         }
-        self.sent_acknowledged[row] = true;
-        summary.visited += 1;
     }
 
     /// RFC 9000 section 19.3 and RFC 9002 section 6.1: reads an ACK frame
     /// from `at` (after its type), acknowledges what it covers, declares
-    /// losses and retires settled packets. Returns the position after it.
+    /// losses and retires the acknowledged prefix. Returns the position after it.
     pub fn read_ack(
         &mut self,
         streams: &mut Streams,
@@ -521,11 +693,46 @@ impl PacketSpace {
         loss_delay: u64,
         summary: &mut Summary,
     ) -> Result<usize, Error> {
+        let read = match self.read_ack_frame(streams, payload, at, ecn, summary) {
+            Ok(read) => read,
+            Err(error) => return Err(error),
+        };
+        self.detect_lost(streams, now, loss_delay, summary);
+        self.retire();
+        Ok(read.end)
+    }
+
+    /// The send time of `number` if it is tracked and not yet acknowledged.
+    fn unacknowledged_sent_at(&self, number: u64) -> Option<u64> {
+        if number < self.base {
+            return None;
+        }
+        if number - self.base >= self.len as u64 {
+            return None;
+        }
+        let row = self.slot(number);
+        if self.sent_acknowledged[row] {
+            return None;
+        }
+        Some(self.sent_time[row])
+    }
+
+    /// Decodes and validates one ACK frame, marks what it covers and
+    /// settles acknowledged FINs. Loss detection is the caller's, after
+    /// the recovery update (RFC 9002 Appendix A.7).
+    fn read_ack_frame(
+        &mut self,
+        streams: &mut Streams,
+        payload: &[u8],
+        at: usize,
+        ecn: bool,
+        summary: &mut Summary,
+    ) -> Result<AckRead, Error> {
         let (largest, at) = match read_varint(payload, at) {
             Some(v) => v,
             None => return Err(Error::FrameEncoding),
         };
-        let (_delay, at) = match read_varint(payload, at) {
+        let (delay, at) = match read_varint(payload, at) {
             Some(v) => v,
             None => return Err(Error::FrameEncoding),
         };
@@ -540,10 +747,6 @@ impl PacketSpace {
         if first > largest {
             return Err(Error::FrameEncoding);
         }
-        // RFC 9000 section 13.1: an acknowledgment of a packet never sent.
-        if largest >= self.next {
-            return Err(Error::ProtocolViolation);
-        }
         let ranges_end = match validate_ack_ranges(payload, at, largest - first, count) {
             Some(end) => end,
             None => return Err(Error::FrameEncoding),
@@ -552,15 +755,24 @@ impl PacketSpace {
             Some(end) => end,
             None => return Err(Error::FrameEncoding),
         };
+        // RFC 9000 sections 13.1 and 19.3.1: check for an unsent packet
+        // once the ACK is well formed.
+        if largest >= self.next {
+            return Err(Error::ProtocolViolation);
+        }
+        let fresh_largest = self.unacknowledged_sent_at(largest);
         match self.read_ranges(payload, at, largest - first, largest, count, summary) {
             Ok(_) => {}
             Err(e) => return Err(e),
         }
         self.note_largest_acked(largest);
         self.acknowledge_fins(streams, summary);
-        self.detect_lost(streams, now, loss_delay, summary);
-        self.retire();
-        Ok(frame_end)
+        Ok(AckRead {
+            end: frame_end,
+            largest,
+            delay,
+            fresh_largest,
+        })
     }
 
     fn acknowledge_fins(&self, streams: &mut Streams, summary: &mut Summary) {
@@ -640,6 +852,7 @@ impl PacketSpace {
         loss_delay: u64,
         summary: &mut Summary,
     ) {
+        self.loss_time_ms = None;
         if !self.acked_any {
             return;
         }
@@ -654,11 +867,69 @@ impl PacketSpace {
                 if self.lost_by(row, number, now, loss_delay) {
                     self.lose(row, streams);
                     summary.lost += 1;
+                } else {
+                    self.remember_loss_time(row, loss_delay);
                 }
+            } else if self.settled_loss_group(i, number, row) {
+                summary.visited += RECOVERY_GROUP as u64;
+                i += RECOVERY_GROUP;
+                continue;
             }
             summary.visited += 1;
             i += 1;
         }
+    }
+
+    /// RFC 9002 Appendix A.9: remember the earliest time threshold among
+    /// outstanding packets preceding the greatest ACK.
+    fn remember_loss_time(&mut self, row: usize, loss_delay_ms: u64) {
+        let sent_ms = self.sent_time[row];
+        if loss_delay_ms > u64::MAX - sent_ms {
+            return;
+        }
+        let deadline_ms = sent_ms + loss_delay_ms;
+        if let Some(previous_ms) = self.loss_time_ms {
+            if previous_ms <= deadline_ms {
+                return;
+            }
+        }
+        self.loss_time_ms = Some(deadline_ms);
+    }
+
+    /// The most recent send in this spike elicited an ACK. When bytes are
+    /// in flight, prefix retirement necessarily leaves its ring row intact,
+    /// even if that particular packet has already been acknowledged.
+    fn last_eliciting_sent_ms(&self) -> Option<u64> {
+        if self.len == 0 {
+            return None;
+        }
+        let row = (self.head + self.len - 1) % SENT_SLOTS;
+        Some(self.sent_time[row])
+    }
+
+    /// The current row is settled. Skip a contiguous group only if every
+    /// other row is settled and its number precedes the largest ACK.
+    fn settled_loss_group(&self, position: usize, number: u64, row: usize) -> bool {
+        if number + RECOVERY_GROUP as u64 > self.largest_acked {
+            return false;
+        }
+        if self.len - position < RECOVERY_GROUP {
+            return false;
+        }
+        if row > SENT_SLOTS - RECOVERY_GROUP {
+            return false;
+        }
+        let active = self.sent_outstanding[row + 1]
+            | self.sent_outstanding[row + 2]
+            | self.sent_outstanding[row + 3]
+            | self.sent_outstanding[row + 4]
+            | self.sent_outstanding[row + 5]
+            | self.sent_outstanding[row + 6]
+            | self.sent_outstanding[row + 7];
+        if active {
+            return false;
+        }
+        true
     }
 
     fn lost_by(&self, row: usize, number: u64, now: u64, loss_delay: u64) -> bool {
@@ -677,27 +948,38 @@ impl PacketSpace {
         self.release(bytes);
         let stream = self.sent_stream[row];
         if stream < STREAMS as u64 {
-            if self.sent_stream_bytes[row] != 0 {
-                streams.resend_from(stream as usize, self.sent_offset[row]);
-            }
             if self.sent_fin[row] {
                 streams.lose_fin(stream as usize);
             }
         }
     }
 
-    /// Drops settled packets from the front of the ring.
+    /// Drops the acknowledged prefix. A lost record remains eligible for
+    /// late ACKs until its slot is needed by a successful protected send.
     pub fn retire(&mut self) {
         while self.len > 0 {
-            if self.sent_outstanding[self.head] {
+            if !self.sent_acknowledged[self.head] {
                 return;
             }
-            if self.sent_fin[self.head] {
-                self.fin_packets -= 1;
-            }
-            self.head = (self.head + 1) % SENT_SLOTS;
-            self.base += 1;
-            self.len -= 1;
+            self.remove_head();
+        }
+    }
+
+    fn remove_head(&mut self) {
+        if self.sent_fin[self.head] {
+            self.fin_packets -= 1;
+        }
+        self.head = (self.head + 1) % SENT_SLOTS;
+        self.base += 1;
+        self.len -= 1;
+    }
+
+    /// Called after successful sealing and before writing the new record.
+    /// The send guard established that a full ring's head is settled.
+    /// A loss verdict has already been delivered by the owned receive path.
+    fn reclaim_for_send(&mut self) {
+        if self.len == SENT_SLOTS {
+            self.remove_head();
         }
     }
 
@@ -935,7 +1217,7 @@ pub enum ReceiveError {
 pub struct Streams {
     pub id: [u64; STREAMS],
     pub open: [bool; STREAMS],
-    /// The next offset to send, lowered when sent data is lost.
+    /// The next fresh byte offset. Recovery leaves it in place.
     pub send_next: [u64; STREAMS],
     /// The highest offset ever sent; data below it is a retransmission.
     pub send_high: [u64; STREAMS],
@@ -1102,13 +1384,6 @@ impl Streams {
             self.final_size[row] = end;
         }
         Ok(fresh)
-    }
-
-    /// RFC 9000 section 13.3: lost stream data is sent again.
-    pub fn resend_from(&mut self, row: usize, offset: u64) {
-        if offset < self.send_next[row] {
-            self.send_next[row] = offset;
-        }
     }
 
     /// RFC 9000 section 4.1: how many of `available` octets at `send_next`
@@ -1495,16 +1770,49 @@ fn read_max_stream_data(streams: &mut Streams, payload: &[u8], at: usize) -> Res
     }
 }
 
+/// The state a packet's frame walk carries besides the tables: the staged
+/// recovery estimates and what the frames found so far.
+struct Walk {
+    recovery: Recovery,
+    summary: Summary,
+}
+
+/// One ACK frame at `at` (after its type): mark what it covers, then apply
+/// its recovery update (`AckRecovery`). Returns the position after it.
+fn read_ack_step(
+    space: &mut PacketSpace,
+    streams: &mut Streams,
+    walk: &mut Walk,
+    payload: &[u8],
+    at: usize,
+    ecn: bool,
+    context: &AckContext,
+) -> Result<usize, Error> {
+    let before = walk.summary;
+    let read = match space.read_ack_frame(streams, payload, at, ecn, &mut walk.summary) {
+        Ok(read) => read,
+        Err(error) => return Err(error),
+    };
+    ack_recovery(
+        &mut walk.recovery,
+        space,
+        &read,
+        &before,
+        &walk.summary,
+        context,
+    );
+    Ok(read.end)
+}
+
 /// One frame at `at`. Returns the position after it.
 fn read_frame(
     space: &mut PacketSpace,
     streams: &mut Streams,
     peer: &mut PeerIds,
+    walk: &mut Walk,
     payload: &[u8],
     at: usize,
-    now: u64,
-    loss_delay: u64,
-    summary: &mut Summary,
+    context: &AckContext,
 ) -> Result<usize, Error> {
     let kind = payload[at];
     let after = at + 1;
@@ -1512,18 +1820,18 @@ fn read_frame(
         return Ok(after);
     }
     if kind == 0x02 {
-        return space.read_ack(streams, payload, after, false, now, loss_delay, summary);
+        return read_ack_step(space, streams, walk, payload, after, false, context);
     }
     if kind == 0x03 {
-        return space.read_ack(streams, payload, after, true, now, loss_delay, summary);
+        return read_ack_step(space, streams, walk, payload, after, true, context);
     }
-    summary.eliciting = true;
+    walk.summary.eliciting = true;
     if kind == 0x01 {
         return Ok(after);
     }
     if kind >= 0x08 {
         if kind <= 0x0f {
-            return read_stream(streams, payload, after, kind, summary);
+            return read_stream(streams, payload, after, kind, &mut walk.summary);
         }
     }
     if kind == 0x10 {
@@ -1538,14 +1846,15 @@ fn read_frame(
     Err(Error::Unsupported)
 }
 
-/// RFC 9000 section 12.4: the frames of a payload, in order.
+/// RFC 9000 section 12.4: the frames of a payload, in order. The tables
+/// and `recovery` change only if every frame is accepted.
 pub fn read_frames(
     space: &mut PacketSpace,
     streams: &mut Streams,
     peer: &mut PeerIds,
+    recovery: &mut Recovery,
     payload: &[u8],
-    now: u64,
-    loss_delay: u64,
+    context: &AckContext,
 ) -> Result<Summary, Error> {
     if !payload.is_empty() {
         let kind = payload[0];
@@ -1566,19 +1875,24 @@ pub fn read_frames(
     let mut space_draft = *space;
     let mut stream_draft = *streams;
     let mut peer_draft = *peer;
+    let mut walk = Walk {
+        recovery: *recovery,
+        summary: Summary::new(),
+    };
     match read_frames_in_order(
         &mut space_draft,
         &mut stream_draft,
         &mut peer_draft,
+        &mut walk,
         payload,
-        now,
-        loss_delay,
+        context,
     ) {
-        Ok(summary) => {
+        Ok(()) => {
             *space = space_draft;
             *streams = stream_draft;
             *peer = peer_draft;
-            Ok(summary)
+            *recovery = walk.recovery;
+            Ok(walk.summary)
         }
         Err(error) => Err(error),
     }
@@ -1588,28 +1902,33 @@ fn read_frames_in_order(
     space: &mut PacketSpace,
     streams: &mut Streams,
     peer: &mut PeerIds,
+    walk: &mut Walk,
     payload: &[u8],
-    now: u64,
-    loss_delay: u64,
-) -> Result<Summary, Error> {
-    let mut summary = Summary::new();
+    context: &AckContext,
+) -> Result<(), Error> {
     let mut at = 0;
     while at < payload.len() {
-        at = match read_frame(
-            space,
-            streams,
-            peer,
-            payload,
-            at,
-            now,
-            loss_delay,
-            &mut summary,
-        ) {
+        at = match read_frame(space, streams, peer, walk, payload, at, context) {
             Ok(next) => next,
             Err(e) => return Err(e),
         };
     }
-    Ok(summary)
+    if walk.summary.ranges != 0 {
+        // RFC 9002 Appendix A.7: losses are detected after every ACK frame's
+        // RTT update, with the threshold of the updated estimates
+        // (`LossAllowed` reads the RTT after the packet). A later ACK frame
+        // in this packet can still settle a packet an earlier frame left
+        // outstanding, so detection and retirement wait for the sequence.
+        let lost = walk.summary.lost;
+        let delay = rtt_loss_delay(&walk.recovery.rtt);
+        space.detect_lost(streams, context.now_ms, delay, &mut walk.summary);
+        if walk.summary.lost != lost {
+            // `Step.lost` sets the timer again (Appendix A.9).
+            walk.recovery.timer_set = context.now_ms;
+        }
+        space.retire();
+    }
+    Ok(())
 }
 
 /// What a received packet's protection removal yields.
@@ -1719,7 +2038,10 @@ pub struct Config {
     pub local_cid_len: usize,
     pub peer_cid: [u8; CID],
     pub peer_cid_len: usize,
+    /// The peer's max_ack_delay in milliseconds; also this endpoint's ACK delay.
     pub max_ack_delay: u64,
+    /// The peer's ack_delay_exponent (RFC 9000 section 18.2), at most 20.
+    pub ack_delay_exponent: u8,
     /// Negotiated idle timeout in milliseconds, or zero if disabled.
     pub idle_timeout: u64,
     pub active_cid_limit: usize,
@@ -1756,11 +2078,13 @@ pub struct Connection<A> {
     pub peer_ids: PeerIds,
     pub streams: Streams,
     pub timers: TimerTable<TIMER_ROWS>,
-    pub rtt: Rtt,
+    pub recovery: Recovery,
     pub auth_failures: u64,
     pub integrity_limit: u64,
     pub close_error: Option<Error>,
     pub max_ack_delay: u64,
+    /// The peer's ack_delay_exponent.
+    pub peer_ack_delay_exponent: u8,
     pub idle_timeout: u64,
     pub idle_armed_by_send: bool,
 }
@@ -1794,6 +2118,9 @@ impl<A: Aead> Connection<A> {
             return None;
         }
         if config.active_cid_limit < 2 {
+            return None;
+        }
+        if config.ack_delay_exponent > 20 {
             return None;
         }
         if config.peer_bidi_limit.saturating_add(config.peer_uni_limit) > STREAMS as u64 {
@@ -1852,11 +2179,15 @@ impl<A: Aead> Connection<A> {
             ),
             streams,
             timers: TimerTable::new(),
-            rtt: Rtt::new(&RttConfig::default()),
+            recovery: Recovery {
+                rtt: Rtt::new(&RttConfig::default()),
+                timer_set: 0,
+            },
             auth_failures: 0,
             integrity_limit: config.integrity_limit,
             close_error: None,
             max_ack_delay: config.max_ack_delay,
+            peer_ack_delay_exponent: config.ack_delay_exponent,
             idle_timeout: config.idle_timeout,
             idle_armed_by_send: false,
         })
@@ -1873,29 +2204,51 @@ impl<A: Aead> Connection<A> {
     /// RFC 9002 section 6.1.2: nine eighths of the larger of the latest
     /// and smoothed RTT, at least one millisecond.
     pub fn loss_delay(&self) -> u64 {
-        let smoothed = self.rtt.smoothed_rtt();
-        let larger = match self.rtt.latest_rtt() {
-            Some(latest) => {
-                if latest > smoothed {
-                    latest
-                } else {
-                    smoothed
-                }
-            }
-            None => smoothed,
+        rtt_loss_delay(&self.recovery.rtt)
+    }
+
+    /// What an ACK frame of this connection's 1-RTT space is processed
+    /// against at `now`. This connection is confirmed, so the client knows
+    /// the server validated its address (RFC 9002 Appendix A.8).
+    fn ack_context(&self, now: Time) -> AckContext {
+        let client = match self.role {
+            Role::Client => true,
+            Role::Server => false,
         };
-        let delay = larger / 8 * 9 + larger % 8 * 9 / 8;
-        if delay == 0 { 1 } else { delay }
+        AckContext {
+            now_ms: now.0,
+            ack_delay_exponent: self.peer_ack_delay_exponent,
+            max_ack_delay: self.max_ack_delay,
+            confirmed: self.confirmed(),
+            client,
+            peer_validated: self.confirmed(),
+        }
     }
 
     /// RFC 9002 section 6.2.1: the PTO period without backoff.
     pub fn pto(&self) -> u64 {
-        let variation = 4 * self.rtt.rtt_variation();
-        let spread = if variation == 0 { 1 } else { variation };
-        self.rtt.smoothed_rtt() + spread + self.max_ack_delay
+        let confirmed = self.confirmed();
+        let period_ms = self.recovery.rtt.base_pto(
+            &RttConfig::default(),
+            RttSpace::Application,
+            confirmed,
+            self.max_ack_delay,
+        );
+        if period_ms > u64::MAX as u128 {
+            return u64::MAX;
+        }
+        period_ms as u64
     }
 
-    /// Receives one 1-RTT packet, in place.
+    fn confirmed(&self) -> bool {
+        match self.phase {
+            State::Confirmed => true,
+            _ => false,
+        }
+    }
+
+    /// Receives one 1-RTT packet, in place. Use
+    /// `Self::receive_with_recovery` to deliver STREAM verdicts to send owners.
     pub fn receive(&mut self, packet: &mut [u8], now: Time) -> Result<Received, ReceiveError> {
         self.receive_with_ecn(packet, now, false)
     }
@@ -1964,15 +2317,15 @@ impl<A: Aead> Connection<A> {
         if self.application.is_duplicate(opened.number) {
             return Err(ReceiveError::Discard(Discard::Duplicate));
         }
-        let loss_delay = self.loss_delay();
+        let context = self.ack_context(now);
         let payload = &packet[opened.start..opened.start + opened.payload];
         let summary = match read_frames(
             &mut self.application,
             &mut self.streams,
             &mut self.peer_ids,
+            &mut self.recovery,
             payload,
-            now.0,
-            loss_delay,
+            &context,
         ) {
             Ok(s) => s,
             Err(e) => return Err(self.close(e)),
@@ -2014,8 +2367,8 @@ impl<A: Aead> Connection<A> {
         }
         self.idle_armed_by_send = false;
         self.restart_idle(now);
-        if summary.acked > 0 {
-            self.rearm_loss(now);
+        if (summary.acked > 0) | (summary.lost > 0) {
+            self.rearm_loss();
         }
     }
 
@@ -2042,12 +2395,45 @@ impl<A: Aead> Connection<A> {
             .arm(IDLE_TIMER, Time(now.0.saturating_add(period)));
     }
 
-    fn rearm_loss(&mut self, now: Time) {
-        if self.application.in_flight > 0 {
-            let deadline = Time(now.0.saturating_add(self.pto()));
-            let _ = self.timers.arm(LOSS_TIMER, deadline);
-        } else {
-            self.timers.cancel(LOSS_TIMER);
+    /// RFC 9002 Appendix A.8: time threshold loss takes priority, then
+    /// PTO is anchored to the space's last ack-eliciting send.
+    fn recovery_deadline(&self) -> Option<Time> {
+        if let Some(deadline_ms) = self.application.loss_time_ms {
+            return Some(Time(deadline_ms));
+        }
+        if self.application.in_flight == 0 {
+            return None;
+        }
+        if !self.confirmed() {
+            return None;
+        }
+        let sent_ms = match self.application.last_eliciting_sent_ms() {
+            Some(sent_ms) => sent_ms,
+            None => return None,
+        };
+        let idle_ms = match self.timers.deadline(IDLE_TIMER) {
+            Some(deadline) => deadline.0,
+            None => u64::MAX,
+        };
+        match self.recovery.rtt.pto(
+            &RttConfig::default(),
+            RttSpace::Application,
+            true,
+            self.max_ack_delay,
+            idle_ms,
+            sent_ms,
+        ) {
+            TimerOutcome::Deadline(deadline_ms) => Some(Time(deadline_ms)),
+            TimerOutcome::Lifetime(_) => None,
+        }
+    }
+
+    fn rearm_loss(&mut self) {
+        match self.recovery_deadline() {
+            Some(deadline) => {
+                let _ = self.timers.arm(LOSS_TIMER, deadline);
+            }
+            None => self.timers.cancel(LOSS_TIMER),
         }
     }
 
@@ -2065,7 +2451,7 @@ impl<A: Aead> Connection<A> {
         if (id & 2 != 0) & (id & 1 != self.streams.local_bit) {
             return Some(SendRefusal::UnknownStream);
         }
-        if !self.application.can_send() {
+        if !self.application.can_track() {
             return Some(SendRefusal::Tracking);
         }
         None
@@ -2092,31 +2478,28 @@ impl<A: Aead> Connection<A> {
         pn_offset + octets
     }
 
-    /// RFC 9000 section 19.8: one STREAM frame with offset and length.
+    /// RFC 9000 section 19.8: include Length and omit Offset at zero.
     fn write_stream_frame(
         &self,
         packet: &mut [u8],
         at: usize,
-        row: usize,
+        stream: &SentStream,
         data: &[u8],
-        take: u64,
-        fin: bool,
     ) -> usize {
-        packet[at] = if fin { 0x0f } else { 0x0e };
-        let at = write_varint(packet, at + 1, self.streams.id[row]);
-        let at = write_varint(packet, at, self.streams.send_next[row]);
-        let at = write_varint(packet, at, take);
-        let mut i = 0;
-        while i < take as usize {
-            packet[at + i] = data[i];
-            i += 1;
-        }
-        at + take as usize
+        let kind = stream_frame_type(stream.offset, stream.fin);
+        packet[at] = kind;
+        let at = write_varint(packet, at + 1, self.streams.id[stream.row as usize]);
+        let at = write_stream_offset(packet, at, stream.offset);
+        let at = write_varint(packet, at, stream.length_bytes);
+        let take = stream.length_bytes as usize;
+        let end = at + take;
+        packet[at..end].copy_from_slice(&data[..take]);
+        end
     }
 
-    /// Sends a 1-RTT STREAM frame from the row's `send_next` offset. A
-    /// FIN may follow the last data or be sent on its own at the same
-    /// offset. The packet slice sets the maximum datagram size.
+    /// Sends fresh 1-RTT STREAM bytes or a standalone FIN at the next
+    /// unsent offset. Send lost bytes with `Self::send_stream_repair`.
+    /// The packet slice sets the maximum datagram size.
     pub fn send_stream(
         &mut self,
         packet: &mut [u8],
@@ -2125,38 +2508,115 @@ impl<A: Aead> Connection<A> {
         fin: bool,
         now: Time,
     ) -> Result<usize, SendRefusal> {
-        match self.send_check(row) {
-            Some(r) => return Err(r),
-            None => {}
+        let layout = match self.short_packet(row, packet.len()) {
+            Ok(layout) => layout,
+            Err(reason) => return Err(reason),
+        };
+        let offset = self.streams.send_next[row];
+        if offset != self.streams.send_high[row] {
+            return Err(SendRefusal::Blocked);
         }
-        let number = self.application.next;
-        let octets = packet_number_octets(
-            self.application.acked_any,
-            self.application.largest_acked,
-            number,
-        );
-        if octets == 0 {
-            return Err(SendRefusal::Unencodable);
-        }
-        let pn_offset = 1 + self.peer_ids.length[self.peer_ids.selected] as usize;
-        let header = pn_offset + octets;
-        if packet.len() < header + STREAM_OVERHEAD + TAG + 4 {
-            return Err(SendRefusal::NoRoom);
-        }
-        let room = (packet.len() - header - STREAM_OVERHEAD - TAG) as u64;
         let available = data.len() as u64;
-        let take = self.streams.sendable(row, available, room);
+        let take = self
+            .streams
+            .sendable(row, available, layout.stream_budget_bytes as u64);
         let ends = self.streams.carries_fin(row, take, available, fin);
         if (take == 0) & !ends {
             return Err(SendRefusal::Blocked);
         }
-        let offset = self.streams.send_next[row];
-        let at = self.write_header(packet, octets, number);
-        let end = self.write_stream_frame(packet, at, row, data, take, ends);
-        let payload = padded_payload(packet, header, end, octets);
+        let stream = SentStream {
+            row: row as u64,
+            offset,
+            length_bytes: take,
+            fin: ends,
+        };
+        match self.transmit_stream(packet, &layout, &stream, data, now) {
+            Ok(total) => {
+                self.streams.advance(row, take);
+                Ok(total)
+            }
+            Err(reason) => Err(reason),
+        }
+    }
+
+    fn short_packet(&self, row: usize, capacity_bytes: usize) -> Result<ShortPacket, SendRefusal> {
+        if let Some(reason) = self.send_check(row) {
+            return Err(reason);
+        }
+        let number = self.application.next;
+        let pn_bytes = packet_number_octets(
+            self.application.acked_any,
+            self.application.largest_acked,
+            number,
+        );
+        if pn_bytes == 0 {
+            return Err(SendRefusal::Unencodable);
+        }
+        let pn_offset = 1 + self.peer_ids.length[self.peer_ids.selected] as usize;
+        let header_bytes = pn_offset + pn_bytes;
+        if capacity_bytes < header_bytes + STREAM_OVERHEAD + TAG + 4 {
+            return Err(SendRefusal::NoRoom);
+        }
+        Ok(ShortPacket {
+            number,
+            pn_offset,
+            pn_bytes,
+            header_bytes,
+            stream_budget_bytes: capacity_bytes - header_bytes - STREAM_OVERHEAD - TAG,
+        })
+    }
+
+    fn transmit_stream(
+        &mut self,
+        packet: &mut [u8],
+        layout: &ShortPacket,
+        stream: &SentStream,
+        data: &[u8],
+        now: Time,
+    ) -> Result<usize, SendRefusal> {
+        if !self.stream_fits_flight(layout, stream, packet.len()) {
+            return Err(SendRefusal::Tracking);
+        }
+        if let Some(reason) = self.write_key_refusal() {
+            return Err(reason);
+        }
+        self.seal_stream(packet, layout, stream, data, now)
+    }
+
+    fn write_key_refusal(&self) -> Option<SendRefusal> {
+        match &self.application_write {
+            Some(keys) => {
+                if keys.packets >= keys.limit {
+                    Some(SendRefusal::KeysSpent)
+                } else {
+                    None
+                }
+            }
+            None => Some(SendRefusal::NoKeys),
+        }
+    }
+
+    fn seal_stream(
+        &mut self,
+        packet: &mut [u8],
+        layout: &ShortPacket,
+        stream: &SentStream,
+        data: &[u8],
+        now: Time,
+    ) -> Result<usize, SendRefusal> {
+        let at = self.write_header(packet, layout.pn_bytes, layout.number);
+        let end = self.write_stream_frame(packet, at, stream, data);
+        let payload = padded_payload(packet, layout.header_bytes, end, layout.pn_bytes);
         let sealed = match &mut self.application_write {
             Some(k) => {
-                if seal_packet(k, packet, pn_offset, octets, payload, number) {
+                if seal_packet(
+                    k,
+                    packet,
+                    layout.pn_offset,
+                    layout.pn_bytes,
+                    payload,
+                    layout.number,
+                ) {
                     Ok(())
                 } else {
                     Err(SendRefusal::KeysSpent)
@@ -2165,34 +2625,62 @@ impl<A: Aead> Connection<A> {
             None => Err(SendRefusal::NoKeys),
         };
         match sealed {
-            Ok(()) => {
-                let stream = SentStream {
-                    row: row as u64,
-                    offset,
-                    length_bytes: take,
-                    fin: ends,
-                };
-                Ok(self.after_send(&stream, header + payload + TAG, now))
-            }
+            Ok(()) => Ok(self.after_send(stream, layout.header_bytes + payload + TAG, now)),
             Err(r) => Err(r),
         }
     }
 
+    fn stream_fits_flight(
+        &self,
+        layout: &ShortPacket,
+        stream: &SentStream,
+        capacity_bytes: usize,
+    ) -> bool {
+        if self.application.fits_flight(capacity_bytes as u64) {
+            return true;
+        }
+        let id = self.streams.id[stream.row as usize];
+        let payload_bytes =
+            stream_payload_bytes(id, stream.offset, stream.length_bytes, layout.pn_bytes);
+        self.application
+            .fits_flight((layout.header_bytes + payload_bytes + TAG) as u64)
+    }
+
     fn after_send(&mut self, stream: &SentStream, total: usize, now: Time) -> usize {
+        self.application.reclaim_for_send();
         self.application.record_packet(now.0, total as u64, stream);
+        // `recordSend`: a tracked send sets the timer again.
+        self.recovery.timer_set = now.0;
         let row = stream.row as usize;
-        self.streams.advance(row, stream.length_bytes);
         if stream.fin {
             self.streams.sent_fin(row);
         }
-        let deadline = Time(now.0.saturating_add(self.pto()));
-        let _ = self.timers.arm(LOSS_TIMER, deadline);
         if !self.idle_armed_by_send {
             self.restart_idle(now);
             self.idle_armed_by_send = true;
         }
+        self.rearm_loss();
         total
     }
+}
+
+fn stream_frame_type(offset: u64, fin: bool) -> u8 {
+    let flags = if fin { 0x0b } else { 0x0a };
+    if offset == 0 { flags } else { flags | 0x04 }
+}
+
+fn write_stream_offset(packet: &mut [u8], at: usize, offset: u64) -> usize {
+    if offset == 0 {
+        return at;
+    }
+    write_varint(packet, at, offset)
+}
+
+fn stream_payload_bytes(id: u64, offset: u64, length_bytes: u64, pn_bytes: usize) -> usize {
+    let offset_bytes = if offset == 0 { 0 } else { varint_len(offset) };
+    let frame_bytes =
+        1 + varint_len(id) + offset_bytes + varint_len(length_bytes) + length_bytes as usize;
+    frame_bytes.max(4 - pn_bytes)
 }
 
 /// RFC 9001 section 5.4.2: PADDING until the packet number and payload

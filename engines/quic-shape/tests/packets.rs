@@ -13,6 +13,7 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
         peer_cid: [peer; CID],
         peer_cid_len: 8,
         max_ack_delay: 25,
+        ack_delay_exponent: 3,
         idle_timeout: 30_000,
         active_cid_limit: 4,
         peer_bidi_limit: 4,
@@ -52,8 +53,12 @@ fn data(len: usize) -> Vec<u8> {
 }
 
 fn send(conn: &mut Conn, row: usize, bytes: &[u8]) -> Vec<u8> {
+    send_at(conn, row, bytes, Time(10))
+}
+
+fn send_at(conn: &mut Conn, row: usize, bytes: &[u8], now: Time) -> Vec<u8> {
     let mut packet = vec![0u8; 1452];
-    match conn.send_stream(&mut packet, row, bytes, false, Time(10)) {
+    match conn.send_stream(&mut packet, row, bytes, false, now) {
         Ok(total) => {
             packet.truncate(total);
             packet
@@ -99,6 +104,189 @@ fn protected_frames(sender: &mut Conn, number: u8, frames: &[u8]) -> Vec<u8> {
     packet
 }
 
+#[test]
+fn partial_ack_keeps_pto_anchored_to_the_last_send() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut output = [0u8; 1452];
+    for time in [10, 20] {
+        assert!(
+            client
+                .send_stream(&mut output, row, &[7], false, Time(time))
+                .is_ok()
+        );
+    }
+    // RFC 9002 sections 5.3 and 6.2.1 before any sample: smoothed_rtt 333,
+    // rttvar 167, PTO 333 + 4 * 167 + max_ack_delay 25 = 1026 after the last
+    // send at 20.
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(1046)));
+    let mut packet = protected_frames(&mut server, 0, &ack_frame(0, 0, &[]));
+    let receipt = client.receive(&mut packet, Time(100)).ok().unwrap();
+    assert_eq!(receipt.summary.acked, 1);
+    assert_eq!(receipt.summary.lost, 0);
+    // The ACK newly acknowledges its largest packet, sent at 10: the first
+    // sample is 90, so smoothed_rtt 90 and rttvar 45 (section 5.3), and the
+    // PTO is 90 + 4 * 45 + 25 = 295, still from the last send at 20.
+    assert_eq!(client.recovery.rtt.latest_rtt(), Some(90));
+    assert_eq!(client.recovery.timer_set, 100);
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(315)));
+    assert_eq!(client.timers.deadline(IDLE_TIMER), Some(Time(30_100)));
+
+    let mut packet = protected_frames(&mut server, 1, &ack_frame(1, 0, &[]));
+    assert!(client.receive(&mut packet, Time(101)).is_ok());
+    assert_eq!(client.timers.deadline(LOSS_TIMER), None);
+}
+
+#[test]
+fn time_threshold_takes_priority_over_pto_even_after_another_send() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut output = [0u8; 1452];
+    for time in [10, 20, 30] {
+        assert!(
+            client
+                .send_stream(&mut output, row, &[7], false, Time(time))
+                .is_ok()
+        );
+    }
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(1056)));
+    let mut packet = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));
+    let receipt = client.receive(&mut packet, Time(200)).ok().unwrap();
+    // Packet 1, sent at 20, gives the first sample, 180: the time threshold
+    // is 180 + 180 / 8 = 202 (RFC 9002 section 6.1.2). Packet 0, sent at 10,
+    // is not yet that old, so its loss time 212 is the timer (Appendix A.8).
+    assert_eq!(receipt.summary.lost, 0);
+    assert!(client.application.sent_outstanding[client.application.slot(0)]);
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(212)));
+
+    assert!(
+        client
+            .send_stream(&mut output, row, &[7], false, Time(205))
+            .is_ok()
+    );
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(212)));
+    // A repeated ACK of packet 1 acknowledges nothing new, so the estimates
+    // stay (Appendix A.7), and at 212 packet 0 meets the time threshold.
+    let mut packet = protected_frames(&mut server, 1, &ack_frame(1, 0, &[]));
+    let receipt = client.receive(&mut packet, Time(212)).ok().unwrap();
+    assert_eq!(receipt.summary.acked, 0);
+    assert_eq!(receipt.summary.lost, 1);
+    assert_eq!(client.recovery.timer_set, 212);
+    assert!(!client.application.sent_outstanding[client.application.slot(0)]);
+    // The PTO, from the last send at 205: 180 + 4 * 90 + 25 = 565.
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(770)));
+}
+
+#[test]
+fn recording_refuses_full_exhausted_and_overflowing_sends() {
+    let mut space = PacketSpace::new();
+    for number in 0..SENT_SLOTS as u64 {
+        assert_eq!(
+            space.record_sent(number, number + 1, NO_STREAM, number),
+            Some(number)
+        );
+    }
+    let flight = space.in_flight;
+    assert_eq!(space.record_sent(999, 15, 0, 0), None);
+    assert_eq!(space.in_flight, flight);
+    assert_eq!(
+        (space.base, space.head, space.len, space.next),
+        (0, 0, SENT_SLOTS, SENT_SLOTS as u64)
+    );
+    for (row, _) in space.sent_time.iter().enumerate() {
+        assert_eq!(space.sent_time[row], row as u64);
+        assert_eq!(space.sent_bytes[row], row as u64 + 1);
+        assert_eq!(space.sent_stream[row], NO_STREAM);
+        assert_eq!(space.sent_offset[row], row as u64);
+        assert!(space.sent_outstanding[row]);
+        assert!(!space.sent_acknowledged[row]);
+    }
+
+    let mut space = PacketSpace::new();
+    space.next = PN_LIMIT - 2;
+    space.base = space.next;
+    assert_eq!(space.record_sent(10, 1, NO_STREAM, 0), Some(PN_LIMIT - 2));
+    assert_eq!(space.record_sent(11, 1, NO_STREAM, 0), None);
+    assert_eq!(
+        (space.next, space.len, space.in_flight),
+        (PN_LIMIT - 1, 1, 1)
+    );
+    assert_eq!(space.sent_time[space.head], 10);
+
+    let mut space = PacketSpace::new();
+    assert_eq!(space.record_sent(10, u64::MAX - 1, NO_STREAM, 0), Some(0));
+    assert_eq!(space.record_sent(11, 2, NO_STREAM, 0), None);
+    assert_eq!(
+        (space.next, space.len, space.in_flight),
+        (1, 1, u64::MAX - 1)
+    );
+    assert_eq!(space.record_sent(12, 1, NO_STREAM, 0), Some(1));
+    assert_eq!(space.in_flight, u64::MAX);
+}
+
+#[test]
+fn protected_send_checks_actual_flight_charge_before_writing() {
+    let (mut client, _) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut packet = [0xabu8; 1452];
+    let packet_bytes = 1 + 8 + 1 + 3 + 1 + TAG;
+    let flight = u64::MAX - packet_bytes as u64 + 1;
+    assert_eq!(
+        client.application.record_sent(1, flight, NO_STREAM, 0),
+        Some(0)
+    );
+    assert!(matches!(
+        client.send_stream(&mut packet, row, &[9], false, Time(2)),
+        Err(SendRefusal::Tracking)
+    ));
+    assert_eq!(packet, [0xab; 1452]);
+    assert_eq!(client.application.in_flight, flight);
+    assert_eq!(client.application.next, 1);
+    assert_eq!(client.application.len, 1);
+    assert_eq!(client.streams.send_next[row], 0);
+    assert_eq!(client.application_write.as_ref().unwrap().packets, 0);
+
+    client.application.sent_bytes[0] -= 1;
+    client.application.in_flight -= 1;
+    assert_eq!(
+        client
+            .send_stream(&mut packet, row, &[9], false, Time(2))
+            .ok(),
+        Some(packet_bytes)
+    );
+    assert_eq!(client.application.in_flight, u64::MAX);
+}
+
+#[test]
+fn protected_stream_uses_the_shortest_frame_header() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut packet = [0u8; 128];
+    let header_bytes = 1 + 8 + 1;
+    let bytes = [0x31; 64];
+
+    let first = client
+        .send_stream(&mut packet, row, &bytes, false, Time(10))
+        .ok()
+        .unwrap();
+    assert_eq!(first, header_bytes + 4 + bytes.len() + TAG);
+    assert!(server.receive(&mut packet[..first], Time(10)).is_ok());
+    assert_eq!(
+        &packet[header_bytes..header_bytes + 4],
+        &[0x0a, 0, 0x40, 64]
+    );
+    assert_eq!(&packet[header_bytes + 4..first - TAG], &bytes);
+
+    let last = client
+        .send_stream(&mut packet, row, &[], true, Time(11))
+        .ok()
+        .unwrap();
+    assert_eq!(last, header_bytes + 5 + TAG);
+    assert!(server.receive(&mut packet[..last], Time(11)).is_ok());
+    assert_eq!(&packet[header_bytes..last - TAG], &[0x0f, 0, 0x40, 64, 0]);
+    assert_eq!(client.application.in_flight, (first + last) as u64);
+}
+
 struct OwnedRecovery<'a> {
     sends: SendBuffer<&'a [u8]>,
     row: usize,
@@ -141,7 +329,9 @@ fn protected_ack_settles_owned_bytes_before_repair_selection() {
     let bytes = &[17_u8, 34, 51, 68];
     let mut recovery = OwnedRecovery::new(row, bytes);
     let _ = send(&mut client, row, &bytes[..2]);
-    let _ = send(&mut client, row, &bytes[2..]);
+    // Sent late enough that the RTT sample of its ACK (100 ms, RFC 9002
+    // section 5.1) puts the first packet past the time threshold.
+    let _ = send_at(&mut client, row, &bytes[2..], Time(900));
 
     let mut packet = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));
     let Ok(received) = client.receive_with_recovery(&mut packet, Time(1000), &mut recovery) else {
@@ -149,8 +339,11 @@ fn protected_ack_settles_owned_bytes_before_repair_selection() {
     };
     assert_eq!(received.summary.acked, 1);
     assert_eq!(received.summary.lost, 1);
-    // Both original records were retired during reception.
-    assert_eq!(client.application.len, 0);
+    // The lost head and the acknowledged record preserve their ring slots.
+    assert_eq!(client.application.len, 2);
+    assert_eq!(client.application.base, 0);
+    assert!(!client.application.sent_outstanding[client.application.slot(0)]);
+    assert!(client.application.sent_acknowledged[client.application.slot(1)]);
     assert_eq!(
         recovery.verdicts,
         [
@@ -178,16 +371,39 @@ fn protected_ack_settles_owned_bytes_before_repair_selection() {
     assert_eq!(repair.as_ptr(), bytes.as_ptr());
 
     let mut packet = [0_u8; 1452];
-    let Ok(written) = client.send_stream(&mut packet, row, repair, false, Time(1000)) else {
+    let loss = recovery.verdicts[0];
+    let Ok(sent) = client.send_stream_repair(&mut packet, &recovery.sends, &loss, 0, Time(1000))
+    else {
         panic!("repair send refused");
     };
-    let Ok(repaired) = server.receive(&mut packet[..written], Time(1001)) else {
+    assert_eq!(sent.next_offset_bytes, 2);
+    assert_eq!(client.streams.send_next[row], 4);
+    assert_eq!(client.streams.send_high[row], 4);
+    assert_eq!(client.streams.data_sent, 4);
+    let Ok(repaired) = server.receive(&mut packet[..sent.packet_bytes], Time(1001)) else {
         panic!("protected repair refused");
     };
     assert_eq!(repaired.summary.stream_bytes, 2);
     let slot = client.application.slot(2);
     assert_eq!(client.application.sent_offset[slot], 0);
     assert_eq!(client.application.sent_stream_bytes[slot], 2);
+
+    let mut ack = protected_frames(&mut server, 1, &ack_frame(2, 0, &[]));
+    assert!(
+        client
+            .receive_with_recovery(&mut ack, Time(1002), &mut recovery)
+            .is_ok()
+    );
+    let mut packet = [0_u8; 128];
+    assert!(matches!(
+        client.send_stream_repair(&mut packet, &recovery.sends, &loss, 0, Time(1003)),
+        Err(SendRefusal::Blocked)
+    ));
+    assert_eq!(packet, [0; 128]);
+
+    let _ = send(&mut client, row, b"new");
+    let slot = client.application.slot(3);
+    assert_eq!(client.application.sent_offset[slot], 4);
 }
 
 #[test]
@@ -206,8 +422,205 @@ fn protected_ack_in_rejected_packet_does_not_reach_send_owners() {
         Err(ReceiveError::Close(Error::Unsupported))
     ));
     assert!(recovery.verdicts.is_empty());
+    // The ACK frame's RTT sample and timer reset are not kept either.
+    assert_eq!(client.recovery.rtt.latest_rtt(), None);
+    assert_eq!(client.recovery.timer_set, 10);
     assert_eq!(recovery.sends.repair(0, 4, 4), bytes);
     assert!(client.application.sent_outstanding[0]);
+}
+
+#[test]
+fn protected_repair_resumes_after_the_packet_budget_and_keeps_the_final_offset() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let bytes = b"abcdefghijkl";
+    let mut recovery = OwnedRecovery::new(row, bytes);
+    let mut packet = [0_u8; 1452];
+    assert!(
+        client
+            .send_stream(&mut packet, row, bytes, true, Time(1))
+            .is_ok()
+    );
+    assert_eq!(
+        client.application.record_sent(900, 30, NO_STREAM, 0),
+        Some(1)
+    );
+    client.streams.max_data_peer = client.streams.data_sent;
+
+    let mut ack = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));
+    assert!(
+        client
+            .receive_with_recovery(&mut ack, Time(1000), &mut recovery)
+            .is_ok()
+    );
+    let loss = recovery.verdicts[0];
+    assert_eq!(loss.verdict, StreamVerdict::Lost);
+    let mut small = [0_u8; 1 + 8 + 1 + STREAM_OVERHEAD + TAG + 4];
+    let Ok(first) = client.send_stream_repair(&mut small, &recovery.sends, &loss, 0, Time(1000))
+    else {
+        panic!("first repair refused");
+    };
+    assert_eq!(first.next_offset_bytes, 4);
+    let slot = client.application.slot(2);
+    assert!(!client.application.sent_fin[slot]);
+    assert!(client.streams.send_fin_pending[row]);
+    assert!(
+        server
+            .receive(&mut small[..first.packet_bytes], Time(1001))
+            .is_ok()
+    );
+
+    let Ok(last) = client.send_stream_repair(
+        &mut packet,
+        &recovery.sends,
+        &loss,
+        first.next_offset_bytes,
+        Time(1000),
+    ) else {
+        panic!("remaining repair refused");
+    };
+    assert_eq!(last.next_offset_bytes, 12);
+    let slot = client.application.slot(3);
+    assert!(client.application.sent_fin[slot]);
+    assert!(!client.streams.send_fin_pending[row]);
+    assert!(
+        server
+            .receive(&mut packet[..last.packet_bytes], Time(1001))
+            .is_ok()
+    );
+    let peer_row = server.streams.find(0);
+    assert_eq!(server.streams.final_size[peer_row], 12);
+    assert_eq!(client.streams.data_sent, 12);
+}
+
+#[test]
+fn later_ack_in_same_packet_comes_before_loss_detection() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let bytes = &[17_u8, 34, 51, 68];
+    let mut recovery = OwnedRecovery::new(row, bytes);
+    let _ = send(&mut client, row, &bytes[..2]);
+    let _ = send_at(&mut client, row, &bytes[2..], Time(900));
+
+    let mut frames = ack_frame(1, 0, &[]);
+    frames.extend(ack_frame(0, 0, &[]));
+    let mut packet = protected_frames(&mut server, 0, &frames);
+    let Ok(received) = client.receive_with_recovery(&mut packet, Time(1000), &mut recovery) else {
+        panic!("protected ACKs refused");
+    };
+    assert_eq!(received.summary.ranges, 2);
+    // The first frame alone would leave packet 0 past the time threshold
+    // (sample 100, threshold 112). Losses are detected after every frame of
+    // the packet (RFC 9002 Appendix A.7), and by then the second frame has
+    // acknowledged packet 0, so nothing is lost (`LossAllowed`).
+    assert_eq!(received.summary.lost, 0);
+    assert_eq!(recovery.verdicts.len(), 2);
+    for (packet_number, event) in recovery.verdicts.iter().enumerate() {
+        assert_eq!(event.packet_number, packet_number as u64);
+        assert_eq!(event.verdict, StreamVerdict::Acknowledged);
+    }
+    assert!(recovery.sends.room());
+    assert!(recovery.sends.repair_next(0, 4, 4).is_none());
+    assert_eq!(client.application.len, 0);
+    assert_eq!(client.application.in_flight, 0);
+}
+
+#[test]
+fn late_ack_in_a_separate_packet_settles_owned_bytes_once() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut recovery = OwnedRecovery::new(row, b"abcd");
+    let _ = send(&mut client, row, b"ab");
+    let mut packet = [0; 128];
+    assert!(
+        client
+            .send_stream(&mut packet, row, b"cd", true, Time(900))
+            .is_ok()
+    );
+    let mut packets = [
+        protected_frames(&mut server, 0, &ack_frame(1, 0, &[])),
+        protected_frames(&mut server, 1, &ack_frame(0, 0, &[])),
+        protected_frames(&mut server, 2, &ack_frame(0, 0, &[])),
+    ];
+    let Ok(first) = client.receive_with_recovery(&mut packets[0], Time(1000), &mut recovery) else {
+        panic!("ACK refused");
+    };
+    assert_eq!(first.summary.lost, 1);
+    assert!(client.streams.send_fin_acknowledged[row]);
+    assert_eq!(recovery.verdicts[0].verdict, StreamVerdict::Lost);
+    assert_eq!(recovery.sends.repair(0, 4, 4), b"ab");
+    assert_eq!(client.application.in_flight, 0);
+    for (index, packet) in packets[1..].iter_mut().enumerate() {
+        let Ok(ack) =
+            client.receive_with_recovery(packet, Time(1001 + index as u64), &mut recovery)
+        else {
+            panic!("late ACK refused");
+        };
+        assert_eq!(ack.summary.acked, u64::from(index == 0));
+        assert_eq!(ack.summary.lost, 0);
+        assert_eq!(client.application.in_flight, 0);
+        assert_eq!(client.application.base, 2);
+        assert_eq!(client.application.len, 0);
+        assert_eq!(recovery.verdicts.len(), 3);
+        assert_eq!(recovery.verdicts[2].packet_number, 0);
+        assert_eq!(recovery.verdicts[2].verdict, StreamVerdict::Acknowledged);
+        assert!(recovery.sends.repair_next(0, 4, 4).is_none());
+    }
+}
+
+#[test]
+fn only_a_successful_send_under_pressure_reclaims_a_lost_slot() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let bytes = [b'x'; SENT_SLOTS];
+    let mut recovery = OwnedRecovery::new(row, &bytes);
+    // The last packet goes out late, so its ACK's RTT sample (100 ms) puts
+    // the two packets below the packet threshold past the time threshold.
+    for (index, byte) in bytes.iter().enumerate() {
+        let now = if index + 1 == SENT_SLOTS { 900 } else { 10 };
+        let _ = send_at(&mut client, row, std::slice::from_ref(byte), Time(now));
+    }
+    let mut packet = [0; 128];
+    assert!(matches!(
+        client.send_stream(&mut packet, row, b"y", false, Time(901)),
+        Err(SendRefusal::Tracking)
+    ));
+    assert_eq!(packet, [0; 128]);
+    let top = SENT_SLOTS as u64 - 1;
+    let mut ack = protected_frames(&mut server, 0, &ack_frame(top, 0, &[]));
+    assert!(
+        client
+            .receive_with_recovery(&mut ack, Time(1000), &mut recovery)
+            .is_ok()
+    );
+    let loss = recovery.verdicts[0];
+    assert_eq!(loss.packet_number, 0);
+    assert_eq!(loss.verdict, StreamVerdict::Lost);
+    assert!(matches!(
+        client.send_stream(&mut [], row, b"x", false, Time(1001)),
+        Err(SendRefusal::NoRoom)
+    ));
+    assert_eq!(client.application.base, 0);
+    assert_eq!(client.application.len, SENT_SLOTS);
+    let Ok(repaired) =
+        client.send_stream_repair(&mut packet, &recovery.sends, &loss, 0, Time(1002))
+    else {
+        panic!("repair could not reclaim tracking room");
+    };
+    assert_eq!(repaired.next_offset_bytes, 1);
+    assert_eq!(client.application.base, 1);
+    assert_eq!(client.application.slot(top + 1), 0);
+    let flight = client.application.in_flight;
+    let mut late = protected_frames(&mut server, 1, &ack_frame(0, 0, &[]));
+    assert!(
+        client
+            .receive_with_recovery(&mut late, Time(1003), &mut recovery)
+            .is_ok()
+    );
+    assert_eq!(client.application.in_flight, flight);
+    assert!(client.application.sent_outstanding[0]);
+    assert_eq!(recovery.verdicts.len(), SENT_SLOTS);
+    assert_eq!(recovery.sends.repair(0, 1, 1), b"x");
 }
 
 #[test]
@@ -494,11 +907,14 @@ fn frame_error_rolls_back_the_packet_and_enters_closing() {
     incomplete_ecn[0] = 0x03;
     incomplete_ecn.extend_from_slice(&[0, 0]);
 
+    // Largest names an unsent packet, but the additional range falls below zero.
+    let unsent_with_negative_range = ack_frame(2, 0, &[(1, 0)]);
+
     let mut later_error = ack_frame(0, 0, &[]);
     // Valid MAX_DATA and STREAM, followed by a MAX_DATA missing its value.
     later_error.extend_from_slice(&[0x10, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
     later_error.extend_from_slice(&[0x0a, 1, 1, b'x', 0x10]);
-    for frames in [incomplete_ecn, later_error] {
+    for frames in [incomplete_ecn, unsent_with_negative_range, later_error] {
         let (mut client, mut server) = pair();
         let row = client.streams.open_local(0).unwrap();
         let sent_bytes = send(&mut client, row, b"data").len() as u64;
@@ -522,6 +938,28 @@ fn frame_error_rolls_back_the_packet_and_enters_closing() {
             Err(SendRefusal::Closed)
         ));
     }
+}
+
+#[test]
+fn ack_ecn_consumes_exactly_three_counts_before_ping() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    send(&mut client, row, b"data");
+
+    let mut frames = ack_frame(0, 0, &[]);
+    frames[0] = 0x03;
+    // ECT(0) and ECT(1) use a longer legal encoding. The final 0x01 is PING.
+    frames.extend_from_slice(&[0x40, 0x01, 0x80, 0x00, 0x00, 0x02, 0x03, 0x01]);
+    let mut wire = protected_frames(&mut server, 0, &frames);
+    let Ok(received) = client.receive(&mut wire, Time(20)) else {
+        panic!("valid ACK_ECN followed by PING was refused");
+    };
+
+    assert_eq!(received.summary.acked, 1);
+    assert_eq!(received.summary.ranges, 1);
+    assert!(received.summary.eliciting);
+    assert_eq!(client.application.in_flight, 0);
+    assert_eq!(client.application.len, 0);
 }
 
 #[test]
@@ -573,7 +1011,7 @@ fn reordered_packets_decode_and_merge_ranges() {
 }
 
 #[test]
-fn an_ack_marks_ranges_declares_losses_and_retires() {
+fn an_ack_marks_ranges_and_remembers_declared_losses() {
     let (mut client, _) = pair();
     let row = client.streams.open_local(0).unwrap();
     for _ in 0..10 {
@@ -597,11 +1035,13 @@ fn an_ack_marks_ranges_declares_losses_and_retires() {
     assert_eq!(summary.ranges, 2);
     // 0, 1, 2, 5 and 6 are three or more below 9.
     assert_eq!(summary.lost, 5);
-    assert_eq!(client.application.len, 0);
-    assert_eq!(client.application.base, 10);
+    assert_eq!(client.application.len, 10);
+    assert_eq!(client.application.base, 0);
+    assert!(client.application.sent_acknowledged[client.application.slot(9)]);
+    assert!(!client.application.sent_acknowledged[client.application.slot(0)]);
     assert_eq!(client.application.in_flight, 0);
-    // Packet 0 carried offset 0: the stream sends from there again.
-    assert_eq!(client.streams.send_next[row], 0);
+    // Recovery reports old ranges without moving the fresh send position.
+    assert_eq!(client.streams.send_next[row], 1000);
     assert_eq!(client.streams.send_high[row], 1000);
 }
 
@@ -913,11 +1353,27 @@ fn spent_keys_refuse_to_send() {
             .send_stream(&mut packet, row, &data(5), false, Time(1))
             .is_ok()
     );
+    packet.fill(0xab);
+    let flight = client.application.in_flight;
     assert!(matches!(
         client.send_stream(&mut packet, row, &data(5), false, Time(1)),
         Err(SendRefusal::KeysSpent)
     ));
+    assert!(packet.iter().all(|&byte| byte == 0xab));
     assert_eq!(client.application.len, 2);
+    assert_eq!(client.application.in_flight, flight);
+    assert_eq!(client.streams.send_next[row], 10);
+    assert_eq!(client.application_write.as_ref().unwrap().packets, 2);
+
+    client.application_write = None;
+    assert!(matches!(
+        client.send_stream(&mut packet, row, &data(5), false, Time(1)),
+        Err(SendRefusal::NoKeys)
+    ));
+    assert!(packet.iter().all(|&byte| byte == 0xab));
+    assert_eq!(client.application.len, 2);
+    assert_eq!(client.application.in_flight, flight);
+    assert_eq!(client.streams.send_next[row], 10);
 }
 
 #[test]
@@ -946,4 +1402,36 @@ fn chosen_packet_number_lengths_are_minimal_and_sufficient() {
         }
     }
     assert_eq!(packet_number_octets(false, 0, 1 << 32), 0);
+}
+
+#[test]
+fn ack_frames_update_the_estimates_in_order_with_their_ack_delay() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let _ = send_at(&mut client, row, &[1], Time(10));
+    let _ = send_at(&mut client, row, &[2], Time(20));
+    // One packet with two ACK frames, each newly acknowledging its largest.
+    // The second carries ACK Delay 10,000, which the peer's exponent 3
+    // scales to 80,000 microseconds, 80 ms (RFC 9000 section 19.3).
+    let mut frames = ack_frame(0, 0, &[]);
+    let mut second = vec![0u8; 16];
+    second[0] = 0x02;
+    let mut at = write_varint(&mut second, 1, 1);
+    at = write_varint(&mut second, at, 10_000);
+    at = write_varint(&mut second, at, 0);
+    at = write_varint(&mut second, at, 0);
+    second.truncate(at);
+    frames.extend(second);
+    let mut packet = protected_frames(&mut server, 0, &frames);
+    let receipt = client.receive(&mut packet, Time(100)).ok().unwrap();
+    assert_eq!(receipt.summary.acked, 2);
+    // RFC 9002 section 5.3. The first frame's sample, 90, initializes the
+    // estimates. The second's, 80, lowers min_rtt to 80; on a confirmed
+    // connection its delay is capped at max_ack_delay 25, and 80 + 25 > 80,
+    // so the sample is used unadjusted: smoothed (7 * 90 + 80) / 8 = 88,
+    // rttvar (3 * 45 + 10) / 4 = 36.
+    assert_eq!(client.recovery.rtt.latest_rtt(), Some(80));
+    assert_eq!(client.recovery.rtt.minimum_rtt(), Some(80));
+    assert_eq!(client.recovery.rtt.smoothed_rtt(), 88);
+    assert_eq!(client.recovery.rtt.rtt_variation(), 36);
 }

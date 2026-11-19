@@ -32,4 +32,25 @@ structure rtt.quic.Quic where
   variation : Std.U64
   count : Std.U8
 
+/-- [fictionet_core::rtt::quic::{impl core::clone::Clone for fictionet_core::rtt::quic::Quic}::clone]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Quic.Insts.CoreCloneClone.clone
+  (self : rtt.quic.Quic) : Result rtt.quic.Quic := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::rtt::quic::{impl core::clone::Clone for fictionet_core::rtt::quic::Quic}]
+    Source: 'core/src/rtt/quic.rs' -/
+@[reducible]
+def rtt.quic.Quic.Insts.CoreCloneClone : core.clone.Clone rtt.quic.Quic := {
+  clone := rtt.quic.Quic.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::rtt::quic::{impl core::marker::Copy for fictionet_core::rtt::quic::Quic}]
+    Source: 'core/src/rtt/quic.rs' -/
+@[reducible]
+def rtt.quic.Quic.Insts.CoreMarkerCopy : core.marker.Copy rtt.quic.Quic := {
+  cloneInst := rtt.quic.Quic.Insts.CoreCloneClone
+}
+
 end fictionet_core
