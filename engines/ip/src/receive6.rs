@@ -149,7 +149,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let mut here = at;
         let mut done = released;
         loop {
-            match self.step6(current, here, done) {
+            match self.step6(current, here, &done) {
                 Next6::Done => return true,
                 Next6::Again {
                     packet,
@@ -165,7 +165,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// One header of the walk and what it leads to.
-    fn step6(&mut self, packet: B, at: Walking, released: Released<S>) -> Next6<B, S> {
+    fn step6(&mut self, packet: B, at: Walking, released: &Released<S>) -> Next6<B, S> {
         let walked = self.config.walk6(
             packet.as_ref(),
             at.limit,
@@ -191,15 +191,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 Next6::Done
             }
             Walk::NoNext => {
-                self.free_released(&released);
+                self.free_released(released);
                 Next6::Done
             }
             Walk::Discard => {
-                self.free_released(&released);
+                self.free_released(released);
                 Next6::Done
             }
             Walk::Truncated => {
-                self.free_released(&released);
+                self.free_released(released);
                 Next6::Done
             }
         }
@@ -215,12 +215,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         code: u8,
         pointer: usize,
         exempt: bool,
-        released: Released<S>,
+        released: &Released<S>,
     ) -> bool {
         let p = packet.as_ref();
         let limit = error_limit6(p, at.limit);
         if !self.may_report6(p, limit, at.group, exempt) {
-            self.free_released(&released);
+            self.free_released(released);
             return true;
         }
         let r = Report {
@@ -236,9 +236,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 },
             },
         };
-        let lent = self.lend(&released);
+        let lent = self.lend(released);
         let taken = self.report(r, released.innermost());
-        self.settle(taken, lent, &released);
+        self.settle(taken, lent, released);
         taken
     }
 
@@ -250,7 +250,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         at: Walking,
         protocol: u8,
         position: usize,
-        released: Released<S>,
+        released: &Released<S>,
     ) -> bool {
         let p = packet.as_ref();
         let source = be128(p, 8);
@@ -302,9 +302,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if (protocol == 50) | (protocol == 51) {
             return self.emit_released(Output::Ipsec(d), released);
         }
-        let lent = self.lend(&released);
+        let lent = self.lend(released);
         let taken = self.deliver(d, released.innermost());
-        self.settle(taken, lent, &released);
+        self.settle(taken, lent, released);
         taken
     }
 
@@ -316,30 +316,30 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         c: Control<B>,
         source: u128,
         destination: u128,
-        released: Released<S>,
+        released: &Released<S>,
     ) -> bool {
         let kind = byte_at(c.bytes.bytes(), 0);
         if (kind >= 133) & (kind <= 137) {
             if c.fragment_header {
-                self.free_released(&released);
+                self.free_released(released);
                 return true;
             }
             return self.emit_released(Output::Neighbor(c), released);
         }
         let valid = (c.bytes.len() >= 8) & known_icmp6(kind);
         if !valid {
-            self.free_released(&released);
+            self.free_released(released);
             return true;
         }
         if !icmp_checksum_ok(c.bytes.bytes(), Some((source, destination))) {
-            self.free_released(&released);
+            self.free_released(released);
             return true;
         }
         self.icmp6(c, kind, released)
     }
 
     /// A checked ICMPv6 message (`IpSpec.IcmpAction`, IPv6).
-    fn icmp6(&mut self, c: Control<B>, kind: u8, released: Released<S>) -> bool {
+    fn icmp6(&mut self, c: Control<B>, kind: u8, released: &Released<S>) -> bool {
         if kind == 128 {
             return self.echo6(c, released);
         }
@@ -347,7 +347,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             return self.emit_released(Output::IcmpUser(c), released);
         }
         if kind < 128 {
-            let lent = self.lend(&released);
+            let lent = self.lend(released);
             // RFC 8201 4: a Packet Too Big with discovery on, after the
             // checks above (`reportReceived`).
             let taken = if (kind == 2) & self.config.discover6 {
@@ -355,7 +355,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             } else {
                 self.transport_error(c, true, released.innermost())
             };
-            self.settle(taken, lent, &released);
+            self.settle(taken, lent, released);
             return taken;
         }
         // Multicast Listener messages go to their service.
@@ -367,7 +367,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// multicast or anycast request from a unicast address of this node
     /// (`IcmpAction.echo6`, `EchoSource6`). None to an unspecified or
     /// loopback source (`echo6NoDestination`).
-    fn echo6(&mut self, c: Control<B>, released: Released<S>) -> bool {
+    fn echo6(&mut self, c: Control<B>, released: &Released<S>) -> bool {
         let sender = match c.source {
             Address::V6(a) => a,
             Address::V4(_) => 0,
@@ -377,14 +377,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Address::V4(_) => 0,
         };
         if (sender == 0) | (sender == crate::config::LOOPBACK6) {
-            self.free_released(&released);
+            self.free_released(released);
             return true;
         }
         let source = if multicast6(to) | self.config.anycast6(to) {
             match crate::config::first_source6(&self.config) {
                 Some(a) => a,
                 None => {
-                    self.free_released(&released);
+                    self.free_released(released);
                     return true;
                 }
             }
@@ -416,18 +416,18 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             },
             fragment: true,
         };
-        let lent = self.lend(&released);
+        let lent = self.lend(released);
         let taken = self.outgoing(o, released.innermost());
-        self.settle(taken, lent, &released);
+        self.settle(taken, lent, released);
         taken
     }
 
     /// Queues `o` for the upper layer with every completed reassembly
     /// removed, when that fits.
-    fn emit_released(&mut self, o: Output<B>, released: Released<S>) -> bool {
-        let lent = self.lend(&released);
+    fn emit_released(&mut self, o: Output<B>, released: &Released<S>) -> bool {
+        let lent = self.lend(released);
         let taken = self.emit_freeing(o, released.innermost());
-        self.settle(taken, lent, &released);
+        self.settle(taken, lent, released);
         taken
     }
 
