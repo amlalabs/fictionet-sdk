@@ -884,16 +884,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let Msg::ChannelOpen { kind, .. } = m else {
             return Observation::Refused;
         };
-        let x11 = match &*kind {
-            ChanType::X11 { .. } => true,
-            _ => false,
-        };
-        if x11 {
-            let pos = self.x11_grant(false);
-            if let Some(ch) = self.channel_at(pos) {
-                ch.x11_used = true;
-            }
-        }
+        self.spend_x11(&kind, false);
         let _ = self.openings.insert(
             id as usize,
             crate::engine::Opening {
