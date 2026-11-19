@@ -5,6 +5,7 @@ import TcpEngineRefines.Timers.SetDeadline
 import TcpEngineRefines.Decorate
 import TcpEngineRefines.Batch
 import TcpEngineSpec.Guarded
+import TcpEngineRefines.Clip
 
 /-! # A connection request (RFC 9293 section 3.9.1.1; the PENDING state)
 
@@ -175,22 +176,22 @@ theorem request_taken_mid (W : World B S)
   · simpa [pendingTcb, t1, notice] using m3
 
 /-- RFC 9293 section 3.9.1.1 with the PENDING state, and section 3.4.3's
-quiet time: the `.request` command, Mid -> Mid against the guarded core. -/
-theorem request_core (W : World B S)
+quiet time: `request` on the SYN as the engine holds it after the clip,
+Mid -> Mid against the guarded core. -/
+theorem request_arm (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (syn : types.Arrival B) (wait : U64)
     (exact : PayloadExact W.view syn.segment.payload)
     (formed : Formed W.view syn.segment.payload.first ∧ Formed W.view syn.segment.payload.second) :
     let e := TcpSpec.Event.request (arrival W.view syn) wait.val
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Request syn wait) =
+    ∃ s', rules.Tcp.request W.asRef W.asMut W.clone W.services s syn wait =
         ok ((TcpSpec.guardedCore t c e).2.2, s') ∧
       Mid W s' a (TcpSpec.guardedCore t c e).1 (TcpSpec.guardedRelease t c e)
         (TcpSpec.guardedCore t c e).2.1 := by
   intro e
   have r := mid.body.tcb
   have clock := mid.body.clock
-  simp only [rules.Tcp.command_core]
   unfold rules.Tcp.request
   rw [quiet_spec W s r clock, bind_ok]
   simp only [e, TcpSpec.guardedCore, TcpSpec.guardedRelease, TcpSpec.quietBlocked]
@@ -234,10 +235,35 @@ theorem request_core (W : World B S)
           hack.mpr (by simpa using h5)⟩
       · simp only [h, bind_ok]
 
+/-- RFC 9293 section 3.9.1.1 with the PENDING state, and section 3.4.3's
+quiet time: the `.request` command, Mid -> Mid against the guarded core.
+`command_core` clips the SYN's payload first (`payload_normalize_exact`),
+which keeps its octets, so the arrival means the same. -/
+theorem request_core (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
+    (syn : types.Arrival B) (wait : U64)
+    (exact : PayloadExact W.view syn.segment.payload) :
+    let e := TcpSpec.Event.request (arrival W.view syn) wait.val
+    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Request syn wait) =
+        ok ((TcpSpec.guardedCore t c e).2.2, s') ∧
+      Mid W s' a (TcpSpec.guardedCore t c e).1 (TcpSpec.guardedRelease t c e)
+        (TcpSpec.guardedCore t c e).2.1 := by
+  intro e
+  obtain ⟨p, hp, he, hx⟩ := payload_normalize_exact W syn.segment.payload exact.2.2
+  have ha : arrival W.view { syn with segment := { syn.segment with payload := p } } =
+      arrival W.view syn := by
+    simp only [arrival, segment, he]
+  have h0 := request_arm W c mid { syn with segment := { syn.segment with payload := p } } wait hx
+  simp only [ha] at h0
+  simp only [e, rules.Tcp.command_core, hp, bind_ok]
+  exact h0
+
 #print axioms quiet_spec
 #print axioms valid_envelope_spec
 #print axioms retain_mid
 #print axioms request_taken_mid
+#print axioms request_arm
 #print axioms request_core
 
 end TcpEngineRefines
