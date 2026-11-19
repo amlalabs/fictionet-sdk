@@ -32,11 +32,12 @@ theorem Mid.quiet {W : World B S}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx) : s.releasing.val = 0 := by
   rcases mid.releasing with h | h
   · exact h
-  · have r := mid.released
+  · obtain ⟨h, full⟩ := h
+    have r := mid.released
     unfold releasedFx at r
     have len := congrArg List.length r
     have hu : s.releasing = s.deferred_len := UScalar.eq_of_val_eq h
-    rw [List.length_map, hu, taken_length _ _ mid.body.deferredLen mid.body.deferredFull] at len
+    rw [List.length_map, hu, taken_length _ _ mid.body.deferredLen full] at len
     simp at len
     omega
 
@@ -162,7 +163,7 @@ theorem finalize_plain_spec (W : World B S)
   have b2 := m2.body
   have b3 : Body W s3 (advised t0 r.1) :=
     ⟨b2.tcb, b2.window, b2.send, b2.gather, b2.board, b2.deferredLen, b2.deferredFull, b2.deferred, b2.deferredExact,
-      b2.retained, b2.retainedExact, b2.options, b2.sentCapacity, b2.clock, b2.recvFits, b2.sackFits⟩
+      b2.retained, b2.retainedExact, b2.retainedFormed, b2.options, b2.sentCapacity, b2.clock, b2.recvFits, b2.sackFits⟩
   -- The step's TCB: `finalizeRest` over the advised one, which it keeps
   -- the held text, RCV.NXT, SND.UNA and SND.WND of.
   have rest : e'.tcb =

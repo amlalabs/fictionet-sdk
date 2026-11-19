@@ -449,11 +449,12 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           gather := by show (alloc.vec.Vec.val ring8).length = (8#u64 : U64).val; decide
           board := board_view _ rfl rfl rfl
           deferredLen := by show (0#usize : Usize).val ≤ (32#usize : Usize).val; decide
-          deferredFull := by intro o ho; simp [engine] at ho
+          deferredFull := by intro _ o ho; simp [engine] at ho
           deferred := rfl
           deferredExact := fun _ h => by cases h
           retained := rfl
           retainedExact := fun _ h => by cases h
+          retainedFormed := fun _ h => by cases h
           options := rfl
           sentCapacity := rfl
           recvFits := by simp [shell, tcbOf, tcb]

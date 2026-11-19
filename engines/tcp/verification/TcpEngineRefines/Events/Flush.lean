@@ -72,8 +72,9 @@ theorem Mid.releasing_zero {W : World B S}
     s.releasing.val = 0 := by
   rcases mid.releasing with h | h
   · exact h
-  · have hl := taken_length s.deferred s.releasing
-      (by rw [h]; exact mid.body.deferredLen) (by rw [h]; exact mid.body.deferredFull)
+  · obtain ⟨h, full⟩ := h
+    have hl := taken_length s.deferred s.releasing
+      (by rw [h]; exact mid.body.deferredLen) (by rw [h]; exact full)
     have hr := mid.released
     unfold releasedFx at hr
     have := congrArg List.length hr
@@ -247,6 +248,7 @@ theorem flush_mid (W : World B S)
           deferredExact := by simp [taken]
           retained := rfl
           retainedExact := fun _ h => by cases h
+          retainedFormed := fun _ h => by cases h
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits

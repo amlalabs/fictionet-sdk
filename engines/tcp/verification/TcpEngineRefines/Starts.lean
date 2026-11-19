@@ -347,7 +347,7 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
           by simp [startOf, TcpSpec.initial], fun _ => by simp [startOf, TcpSpec.initial]⟩⟩,
         ?_, bview, by simp,
       by simp, by simp [taken, startOf, TcpSpec.initial], by simp [taken],
-      rfl, (fun _ h => by cases h), rfl, rfl,
+      rfl, (fun _ h => by cases h), (fun _ h => by cases h), rfl, rfl,
       by simp [startOf, TcpSpec.initial, TcpSpec.horizon],
       by simpa [startOf, TcpSpec.initial, specConfig] using rcap,
       by simpa [startOf, TcpSpec.initial, specConfig] using sack⟩,
