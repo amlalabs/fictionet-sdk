@@ -1167,13 +1167,13 @@ theorem request_transmits (after : IpSpec.Machine)
   cases h
   case send4 => simp
   case send6 => simp
-  case sendFragments4 fragments _ =>
+  case sendFragments4 fragments _ _ =>
     simp only [ne_eq, List.append_eq_nil_iff, List.map_eq_nil_iff, not_and]
     exact fun _ => fragments.2.1
   case sendFragments6 fragments _ =>
     simp only [ne_eq, List.append_eq_nil_iff, List.map_eq_nil_iff, not_and]
     exact fun _ => fragments.2.2.2.1
-  case refuse bad => exact absurd request_sendable bad.1
+  case refuse bad _ => exact absurd request_sendable bad.1
 
 /-- The engine sends the datagram, and the link queue hands over a frame. -/
 theorem run_send :
