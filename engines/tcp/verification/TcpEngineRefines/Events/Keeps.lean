@@ -122,6 +122,7 @@ theorem mid_body {W : World B S}
           by rw [k.sndUna, k.sndNext, hb]; exact bd.marked,
           by rw [k.sndUna, k.sndNext]; exact bd.clear, bd.count⟩,
         b.deferredLen, b.deferredFull, by rw [k.deferredSegments]; exact b.deferred,
+        b.deferredExact,
         by rw [k.retainedSyn]; exact b.retained, b.retainedExact,
         by rw [k.ipOptionOctets]; exact b.options,
         by rw [k.sentCapacity]; exact b.sentCapacity, by rw [k.now]; exact b.clock,

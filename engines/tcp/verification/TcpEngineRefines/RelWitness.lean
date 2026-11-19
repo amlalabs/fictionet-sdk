@@ -451,6 +451,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           deferredLen := by show (0#usize : Usize).val ≤ (32#usize : Usize).val; decide
           deferredFull := by intro o ho; simp [engine] at ho
           deferred := rfl
+          deferredExact := fun _ h => by cases h
           retained := rfl
           retainedExact := fun _ h => by cases h
           options := rfl
