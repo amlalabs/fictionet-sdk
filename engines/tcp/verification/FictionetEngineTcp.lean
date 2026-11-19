@@ -11,6 +11,8 @@ public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_lift_seq
+public import FictionetEngineTcp.Groups.control_lift_signed
+public import FictionetEngineTcp.Groups.control_at_or_after
 public import FictionetEngineTcp.Groups.control_in_window
 public import FictionetEngineTcp.Groups.control_PENDING
 public import FictionetEngineTcp.Groups.control_APPLICATION

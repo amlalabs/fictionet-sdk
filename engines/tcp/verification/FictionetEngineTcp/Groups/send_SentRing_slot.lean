@@ -6,7 +6,7 @@ public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.control_CYCLE
 public import FictionetEngineTcp.Groups.control_wire
-public import FictionetEngineTcp.Groups.control_lift_seq
+public import FictionetEngineTcp.Groups.control_at_or_after
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
@@ -244,10 +244,10 @@ def rules.Tcp.new_data
   let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
   let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
   let b2 ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst p.payload
-  let i ← control.lift_seq before.snd_next p.seq
-  let b3 ← send.SentRing.probe_at self.sent p.seq
-  ok ((((((¬ b) && (¬ b1)) && (¬ b2)) && (before.snd_window > 0#u64)) &&
-    (before.snd_next <= i)) && (¬ b3))
+  let b3 ← control.at_or_after before.snd_next p.seq
+  let b4 ← send.SentRing.probe_at self.sent p.seq
+  ok ((((((¬ b) && (¬ b1)) && (¬ b2)) && (before.snd_window > 0#u64)) && b3)
+    && (¬ b4))
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::queue_segment]:
     Source: 'engines/tcp/src/rules.rs' -/

@@ -11,6 +11,7 @@ public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_wire
+public import FictionetEngineTcp.Groups.control_lift_signed
 public import FictionetEngineTcp.Groups.control_Congestion
 public import FictionetEngineTcp.Groups.control_Timed
 public import FictionetEngineTcp.Groups.control_limited_transmit
@@ -265,6 +266,25 @@ def control.Tcb.urgent_field
     then let i ← up - start
          let i1 ← control.min64 65535#u64 i
          ok (some i1)
+    else ok none
+
+/-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::urgent_at]:
+    Source: 'engines/tcp/src/control.rs'
+    Visibility: public -/
+def control.Tcb.urgent_at
+  (self : control.Tcb) (s : Std.U32) : Result (Option Std.U64) := do
+  match self.snd_up with
+  | none => ok none
+  | some up =>
+    let start ← control.lift_signed self.snd_next s
+    let up1 ← lift (UScalar.hcast .I128 up)
+    if start < up1
+    then
+      let gap ← up1 - start
+      if gap < 65535#i128
+      then let i ← lift (IScalar.hcast .U64 gap)
+           ok (some i)
+      else ok (some 65535#u64)
     else ok none
 
 /-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::sending]:

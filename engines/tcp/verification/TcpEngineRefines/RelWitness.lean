@@ -451,9 +451,11 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           retained := rfl
           options := rfl
           sentCapacity := rfl
+          recvFits := by simp [shell, tcbOf, tcb]
+          sackFits := by simp [shell, tcbOf, tcb]
           clock := by simp [shell, tcbOf, tcb, TcpSpec.horizon] }
       outlets := ⟨⟨[], hip, rfl⟩, ⟨[], huser, rfl⟩⟩
-      frame := ⟨rfl, rfl, rfl, rfl, rfl, trivial, by decide⟩
+      frame := ⟨rfl, rfl, rfl, rfl, rfl, trivial, by decide, by decide⟩
       idle := ⟨rfl, rfl⟩
       owed := rfl
       stale := by
