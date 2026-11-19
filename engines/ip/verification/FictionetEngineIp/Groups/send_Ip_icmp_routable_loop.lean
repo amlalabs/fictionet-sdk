@@ -7,6 +7,7 @@ public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_bytes
+public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_loopback4
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.engine_copy_route
@@ -14,6 +15,7 @@ public import FictionetEngineIp.Groups.send_Ip_reachable4
 public import FictionetEngineIp.Groups.options_option_end
 public import FictionetEngineIp.Groups.send_Ip_transmit_loop
 public import FictionetEngineIp.Groups.send_options_of_loop
+public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
 public import FictionetEngineIp.Groups.send_Ip_goes_whole
 public import FictionetEngineIp.Groups.send_request_of
@@ -131,6 +133,7 @@ def send.Ip.emit_icmp
       | none => ok (false, self)
       | some encoded =>
         let (head, data, header, charge, error6, whole) := encoded
+        let ipv6 ← types.Address.is_v6 head.destination
         let (self1, sent) ←
           if whole
           then
@@ -140,11 +143,19 @@ def send.Ip.emit_icmp
                 charge
             ok (self2, sent1)
           else
-            do
-            let (sent1, self2) ←
-              send.Ip.transmit_fragments bufferBufferInst self head data (some
-                header) charge
-            ok (self2, sent1)
+            if ipv6
+            then
+              do
+              let (sent1, self2) ←
+                send6.Ip.transmit_fragments6 bufferBufferInst self head data
+                  (some header) charge
+              ok (self2, sent1)
+            else
+              do
+              let (sent1, self2) ←
+                send.Ip.transmit_fragments bufferBufferInst self head data
+                  (some header) charge
+              ok (self2, sent1)
         if sent
         then
           let (_, d) ← fictionet_core.deque.Deque.pop_front self1.icmp
