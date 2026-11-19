@@ -155,6 +155,19 @@ end Run
 
 /-! ## The records a step reads -/
 
+/-- RFC 8446 sections 4.2.2 and 4.2.10: the engine's receive policy, its
+configured bound on skipped early data and no stateless retry mode
+(`EngineEnvironment.statelessServer`). -/
+def receivePolicy (cfg : Config) : Tls.ReceivePolicy :=
+  { maxSkippedEarlyBytes := cfg.earlySkipLimit, statelessServer := false }
+
+/-- The first conjunct of `Tls.AcceptedReceiveRunOk` in every environment
+that agrees with the engine. -/
+theorem EngineEnvironment.receivePolicy {env : Tls.HandshakeEnvironment}
+    (agrees : EngineEnvironment w k cfg env) :
+    (receivePolicy cfg).statelessServer = env.statelessServer :=
+  agrees.statelessServer.symm
+
 /-- Section 4.2.10: the engine skips undecryptable early data at this state,
 for a record of `bytes` ciphertext octets, within its configured bound. -/
 def SkipsEarly (cfg : Config) (c : State) (bytes : Nat) : Prop :=
