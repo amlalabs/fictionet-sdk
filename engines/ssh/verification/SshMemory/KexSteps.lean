@@ -322,11 +322,11 @@ theorem step_kex {c : Config} {s t : State} {i : Input} (step : EngineStep c s i
   case closeAfterExit => exact (svc_closeChannel _ _).kex h
   case read => exact (svc_readData _ _ _).kex h
   case programExit => exact (svc_reportExit _ _ _).kex h
-  case splitData bytes n tail kind _ _ _ head _ =>
+  case splitData peer bytes tail kind _ _ _ _ head _ _ _ _ _ =>
     obtain ⟨hk, hr, hw, hf, hs⟩ := h
     rw [head] at hs
     refine ⟨hk, hr, hw, hf, ?_⟩
-    cases kind <;> simpa [nonKex, isKex, isKexinit, isReply, isNewkeys] using hs
+    cases kind <;> simpa [emit, dataMsg, nonKex, isKex, isKexinit, isReply, isNewkeys] using hs
   all_goals first
     | exact kex_disconnect h _
     | exact Svc.kex (s := s) (by svc_fields) h

@@ -224,6 +224,66 @@ fn is_data<B, N>(m: &Msg<B, N>) -> bool {
     }
 }
 
+/// RFC 4254 section 5.2: the octets of CHANNEL_EXTENDED_DATA besides its data
+/// (message number, recipient, code and the data's length); ordinary data
+/// has fewer (`SshSpec.Config.DataBounds`).
+const DATA_OVERHEAD_BYTES: u64 = 13;
+
+/// `SshSpec.splitCut`: the payload limit less `DATA_OVERHEAD_BYTES`, or 0.
+fn split_cut(payload_limit_bytes: u64) -> u64 {
+    if payload_limit_bytes > DATA_OVERHEAD_BYTES {
+        payload_limit_bytes - DATA_OVERHEAD_BYTES
+    } else {
+        0
+    }
+}
+
+/// The first `cut` octets of a data message whose data is longer than `cut`,
+/// as the same kind of message; `None` for shorter data or any other message.
+fn data_prefix<B: Bytes, N>(m: &Msg<B, N>, cut: u64) -> Option<Msg<B, N>> {
+    match m {
+        Msg::ChannelData { recipient, data } => {
+            if data.as_ref().len() as u64 <= cut {
+                return None;
+            }
+            Some(Msg::ChannelData {
+                recipient: *recipient,
+                data: data.part(0, cut as usize),
+            })
+        }
+        Msg::ChannelExtendedData {
+            recipient,
+            code,
+            data,
+        } => {
+            if data.as_ref().len() as u64 <= cut {
+                return None;
+            }
+            Some(Msg::ChannelExtendedData {
+                recipient: *recipient,
+                code: *code,
+                data: data.part(0, cut as usize),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The octets of `data` after its first `cut`. Callers keep `cut` within the
+/// data.
+fn data_after<B: Bytes>(data: &B, cut: u64) -> B {
+    data.part(cut as usize, data.as_ref().len())
+}
+
+/// Keeps the data of a data message after its first `cut` octets.
+fn drop_data_prefix<B: Bytes, N>(m: &mut Msg<B, N>, cut: u64) {
+    match m {
+        Msg::ChannelData { data, .. } => *data = data_after(data, cut),
+        Msg::ChannelExtendedData { data, .. } => *data = data_after(data, cut),
+        _ => {}
+    }
+}
+
 /// RFC 4254 sections 6.2-6.10 (`SshSpec.outgoingRequestAllowed`), for a
 /// session channel that is open.
 fn outgoing_request_allowed<B>(local_session: bool, r: &ChanReq<B>) -> bool {
@@ -523,89 +583,54 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             None => return None,
             Some(m) => (is_data(m), self.sendable(m)),
         };
-        if ok {
-            if !self.output_room() || !self.notice_room() {
-                return None;
-            }
-            if self.unaccounted.is_some() || !self.may_send_service() {
-                return None;
-            }
-            self.flush_service();
-            return Some(Observation::None);
-        }
-        if !data {
+        if !ok && !data {
             self.disconnect(crate::engine::PROTOCOL_ERROR);
             return Some(Observation::None);
         }
-        if self.split_data() {
+        self.send_service(ok)
+    }
+
+    /// `EngineStep.flushService` when the head is sendable, else
+    /// `EngineStep.splitData` (the head is data): both send under the same
+    /// conditions.
+    fn send_service(&mut self, head_sendable: bool) -> Option<Observation<B, W::Num, W::Material>> {
+        if !self.output_room() || !self.notice_room() {
+            return None;
+        }
+        if self.unaccounted.is_some() || !self.may_send_service() {
+            return None;
+        }
+        if head_sendable {
+            self.flush_service();
+            return Some(Observation::None);
+        }
+        if self.send_prefix() {
             Some(Observation::None)
         } else {
             None
         }
     }
 
-    /// `EngineStep.splitData`: re-cut the oldest data message in two halves
-    /// when the first half fits the current framing.
+    /// `EngineStep.splitData` (RFC 4254 section 5.2, owner decision 7): the
+    /// oldest data message no longer fits, so its `splitCut` prefix is sent and
+    /// the rest stays at the head, in the same slot (no spare slot needed).
     #[inline(never)]
-    fn split_data(&mut self) -> bool {
-        if !self.ready_room() {
-            return false;
-        }
+    fn send_prefix(&mut self) -> bool {
+        let cut = split_cut(self.world.send_payload_limit(&self.send_material));
         let first = match self.ready.front() {
-            Some(Msg::ChannelData { recipient, data }) => {
-                let length = data.as_ref().len();
-                if length < 2 {
-                    return false;
-                }
-                Msg::ChannelData {
-                    recipient: *recipient,
-                    data: data.part(0, length / 2),
-                }
-            }
-            Some(Msg::ChannelExtendedData {
-                recipient,
-                code,
-                data,
-            }) => {
-                let length = data.as_ref().len();
-                if length < 2 {
-                    return false;
-                }
-                Msg::ChannelExtendedData {
-                    recipient: *recipient,
-                    code: *code,
-                    data: data.part(0, length / 2),
-                }
-            }
-            _ => return false,
+            Some(m) => match data_prefix(m, cut) {
+                Some(first) => first,
+                None => return false,
+            },
+            None => return false,
         };
-        if !self.fits(&first) {
+        if !self.sendable(&first) {
             return false;
         }
-        let second = match self.ready.pop() {
-            Some(Msg::ChannelData { recipient, data }) => {
-                let length = data.as_ref().len();
-                Msg::ChannelData {
-                    recipient,
-                    data: data.part(length / 2, length),
-                }
-            }
-            Some(Msg::ChannelExtendedData {
-                recipient,
-                code,
-                data,
-            }) => {
-                let length = data.as_ref().len();
-                Msg::ChannelExtendedData {
-                    recipient,
-                    code,
-                    data: data.part(length / 2, length),
-                }
-            }
-            _ => return false,
-        };
-        let _ = self.ready.push_front(second);
-        let _ = self.ready.push_front(first);
+        if let Some(m) = self.ready.front_mut() {
+            drop_data_prefix(m, cut);
+        }
+        self.emit(first);
         true
     }
 

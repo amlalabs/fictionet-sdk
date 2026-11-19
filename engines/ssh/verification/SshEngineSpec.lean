@@ -71,7 +71,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4254 5.1 | Resource shortage fails with reason four | `channelRoom`, `Config.channelLimit`, `receiveOpen` |
 | 4254 5.2, 6.6 | Received data waits for the application at a held-segment bound | `bufferFull`, `Config.bufferLimit`, `EngineStep.process` |
 | 4254 5.2 | Support windows through 2^32-1, never increase above it | `windowLimit`, `receiveChannel`, `EngineStep.grantWindow`, `ByteStream.Credit.grant` |
-| 4254 5.2 | Advertised maximum fits receive transport; generated data fits send transport | `Config.Valid`, `Codec.channelAdvertisementFits`, `EngineStep.sendData`, `EngineStep.splitData` |
+| 4254 5.2 | Advertised maximum fits receive transport; generated data fits send transport | `Config.Valid`, `Codec.channelAdvertisementFits`, `EngineStep.sendData`, `EngineStep.splitData`, `Config.DataBounds`, `splitCut` |
 | 4254 5.3 | Return CLOSE on receiving CLOSE unless already sent | `receiveClose`, `closeChannel`, `flushService`, `ConformingRun` |
 | 4254 6.2 | Ignore zero terminal dimensions | `Ssh.terminalDimension`, `applyRequest`, `Notice.terminal` |
 | 4254 6.3.1 | X11 cookie is hexadecimal | `Codec.messageSendValid`, `Ssh.ChanReq.SendValid` |
@@ -478,12 +478,32 @@ def Config.TableBounds (c : Config) : Prop :=
   c.outputLimit ≤ 1048576 ∧ c.readyLimit ≤ 1048576 ∧ c.globalLimit ≤ 1048576 ∧
   c.requestLimit ≤ 1048576 ∧ c.channelLimit ≤ 1048576 ∧ c.bufferLimit ≤ 1048576
 
+/-- RFC 4254 section 5.2: a data message, ordinary (`none`) or extended with its code. -/
+def dataMsg (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) : Message :=
+  match kind with
+  | none => .channelData peer bytes
+  | some code => .channelExtendedData peer code bytes
+
+/-- RFC 4254 section 5.2: CHANNEL_DATA is a byte, the recipient and the data string
+(9 octets besides the data); CHANNEL_EXTENDED_DATA adds the code (13). So a data
+message encodes in at most its data length plus 13 octets. -/
+def Config.DataBounds (c : Config) : Prop :=
+  ∀ peer kind bytes, c.codec.encodedSize (dataMsg peer kind bytes) ≤ bytes.length + 13
+
+/-- RFC 4254 section 5.2, RFC 4253 section 6.1 (owner decision 7): where data that no
+longer fits the payload limit is cut, the largest data field the limit carries for any
+data message by `Config.DataBounds`. -/
+def splitCut (c : Config) (material : Option Material) : Nat :=
+  c.codec.sendPayloadLimit material - 13
+
 /-- RFC 4253 sections 4.2, 6-9, RFC 4252 sections 4-9, RFC 4254 section 5.2: every epoch has
 a valid allowed offer; algorithms and host keys may change at rekey, while receive
 advertisements remain valid for live channels. The normalization functions implement RFC
 4252 section 8's conversion to the local password encoding and RFC 4013 normalization at
 the storage boundary. RFC 4254 sections 5.1, 5.2 and 6.6: room for at least one channel and
-one received segment, so a local open and a data packet can each be taken. -/
+one received segment, so a local open and a data packet can each be taken. RFC 4254 section
+5.2: data encodes in at most its length plus 13 octets (`Config.DataBounds`), so the
+`splitCut` prefix of data fits every payload limit. -/
 def Config.Valid (c : Config) : Prop :=
   c.algorithms.Valid ∧ c.codec.identificationValid c.identification = true ∧
   c.identification.proto = «name» "2.0" ∧ (∀ epoch, offerValid c epoch) ∧
@@ -503,7 +523,22 @@ def Config.Valid (c : Config) : Prop :=
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
   0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit ∧ 0 < c.outputLimit ∧
   c.requestLimit + 1 ≤ c.readyLimit ∧
-  0 < c.channelLimit ∧ 0 < c.bufferLimit ∧ c.TableBounds
+  0 < c.channelLimit ∧ 0 < c.bufferLimit ∧ c.TableBounds ∧ c.DataBounds
+
+/-- Owner decision 7: under a valid configuration the `splitCut` prefix of any data fits
+every payload limit, so a cut always sends something (at least 32755 octets). -/
+theorem Config.Valid.split_fits {c : Config} (valid : c.Valid) (material : Option Material)
+    (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) :
+    c.codec.sendFits material (dataMsg peer kind (bytes.take (splitCut c material))) = true ∧
+      32755 ≤ splitCut c material := by
+  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  have l := limit material
+  have e := size peer kind (bytes.take (splitCut c material))
+  have t : (bytes.take (splitCut c material)).length ≤ splitCut c material := by simp
+  unfold Codec.sendFits splitCut at *
+  constructor
+  · simp only [decide_eq_true_eq]; omega
+  · omega
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -1912,23 +1947,25 @@ error. This cannot be used for valid within-window data. -/
       (excess : ch.receiveWindow < bytes.length) :
       EngineStep c s .process (disconnect { s with inbox := tail } 2)
 
-  /-- RFC 4254 section 5.2: re-segment data reserved before a rekey if the   new framing
-cannot carry that whole data packet. Window reservations and   byte order are preserved;
-this is not a second reservation. -/
-  | splitData (s peer) (bytes : Bytes) (n : Nat) (tail : List Message) (kind : Option UInt32)
-      (live : s.closed = false) (serviceRoom : readyRoom c s) (positive : 0 < n ∧ n < bytes.length)
-      (head : s.ready = (match kind with
-        | none => .channelData peer bytes | some code => .channelExtendedData peer code bytes) :: tail)
-      (fits : c.codec.sendFits s.sendMaterial (match kind with
-        | none => .channelData peer (bytes.take n)
-        | some code => .channelExtendedData peer code (bytes.take n)) = true) :
-      EngineStep c s .flushService { s with ready :=
-        (match kind with
-         | none => .channelData peer (bytes.take n)
-         | some code => .channelExtendedData peer code (bytes.take n)) ::
-        (match kind with
-         | none => .channelData peer (bytes.drop n)
-         | some code => .channelExtendedData peer code (bytes.drop n)) :: tail }
+  /-- RFC 4254 section 5.2, RFC 4253 section 6.1 (owner decision 7): data reserved
+  before a rekey that the new framing cannot carry whole is sent in pieces. The step
+  sends the `splitCut` prefix, under the same conditions as `flushService`, and keeps
+  the rest at the head of `ready` in the same place, so it needs no spare entry. Window
+  reservations and byte order are preserved; this is not a second reservation. -/
+  | splitData (s peer) (bytes : Bytes) (tail : List Message) (kind : Option UInt32)
+      (live : s.closed = false) (room : outputRoom c s) (notices : noticeRoom c s)
+      (accounted : s.unaccounted = none)
+      (head : s.ready = dataMsg peer kind bytes :: tail) (allowed : maySendService s = true)
+      (whole : c.codec.messageSendValid (dataMsg peer kind bytes) = false ∨
+        c.codec.sendFits s.sendMaterial (dataMsg peer kind bytes) = false)
+      (cut : splitCut c s.sendMaterial < bytes.length)
+      (valid : c.codec.messageSendValid
+        (dataMsg peer kind (bytes.take (splitCut c s.sendMaterial))) = true)
+      (fits : c.codec.sendFits s.sendMaterial
+        (dataMsg peer kind (bytes.take (splitCut c s.sendMaterial))) = true) :
+      EngineStep c s .flushService
+        (emit { s with ready := dataMsg peer kind (bytes.drop (splitCut c s.sendMaterial)) :: tail }
+          (dataMsg peer kind (bytes.take (splitCut c s.sendMaterial))))
 
   /-- RFC 4253 sections 6.1, 11.1: an impossible non-data output is a local   transport
 failure, not permission to drop an owed reply and continue.   Locally supplied oversized

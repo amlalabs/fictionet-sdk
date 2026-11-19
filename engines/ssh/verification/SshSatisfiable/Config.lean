@@ -291,6 +291,13 @@ theorem offer_kexinit_valid (cookie : Bytes) (hc : cookie.length = 16) :
     rintro l (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;> decide
   · simp [offer]
 
+/-- RFC 4254 section 5.2: CHANNEL_DATA encodes in its data plus 9 octets,
+CHANNEL_EXTENDED_DATA in its data plus 13. -/
+theorem config_data_bounds : config.DataBounds := by
+  intro peer kind bytes
+  cases kind <;> simp [config, codec, dataMsg, encodeMsg, encStr, encU32, beNat,
+    Wire.length_beBytes] <;> omega
+
 theorem config_valid : config.Valid := by
   refine ⟨?_, cdecide_iff.mpr config_ident_valid, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold Algorithms.Valid; simp only [config, algorithms]
@@ -323,6 +330,7 @@ theorem config_valid : config.Valid := by
   · intro u s plan hplan
     simp only [config, List.mem_cons, List.not_mem_nil, or_false] at hplan
     rcases hplan with rfl | rfl <;> decide
-  · unfold Config.TableBounds; decide
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, config_data_bounds⟩ <;>
+      (try unfold Config.TableBounds) <;> decide
 
 end SshSpec.Satisfiable

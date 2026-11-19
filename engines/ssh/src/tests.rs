@@ -105,6 +105,9 @@ fn digest(fields: &[Field<Buf, u64>]) -> Buf {
 #[derive(Clone)]
 struct TestWorld {
     plans: Vec<Vec<Method>>,
+    /// `Codec.sendPayloadLimit`; a test lowers it to stand for new framing
+    /// after a rekey.
+    payload_limit_bytes: u64,
 }
 
 type Material = Rc<Negotiated<Buf>>;
@@ -303,7 +306,7 @@ impl World<Buf> for TestWorld {
         }
     }
     fn send_payload_limit(&self, _: &Option<Material>) -> u64 {
-        32768
+        self.payload_limit_bytes
     }
     fn bound_port_data(&self, port: u32) -> Buf {
         b(&port.to_be_bytes())
@@ -372,6 +375,7 @@ fn engine() -> Engine {
         settings(),
         TestWorld {
             plans: vec![vec![Method::Password]],
+            payload_limit_bytes: 32768,
         },
         Store::default(),
     )
@@ -379,7 +383,11 @@ fn engine() -> Engine {
 }
 
 fn builds(s: Settings) -> bool {
-    Ssh::<Buf, TestWorld, Store>::new(s, TestWorld { plans: vec![] }, Store::default()).is_some()
+    let world = TestWorld {
+        plans: vec![],
+        payload_limit_bytes: 32768,
+    };
+    Ssh::<Buf, TestWorld, Store>::new(s, world, Store::default()).is_some()
 }
 
 #[test]
@@ -1080,6 +1088,105 @@ fn sent_data_spends_the_peers_window() {
         },
     );
     assert!(matches!(r, Observation::Refused));
+}
+
+/// The data of every CHANNEL_DATA and CHANNEL_EXTENDED_DATA packet sent, in order.
+fn sent_data(out: &[Out]) -> Vec<(Option<u32>, Vec<u8>)> {
+    out.iter()
+        .filter_map(|o| match o {
+            TransportOutput::Packet(p) => match &p.message {
+                Msg::ChannelData { data, .. } => Some((None, data.as_ref().to_vec())),
+                Msg::ChannelExtendedData { code, data, .. } => {
+                    Some((Some(*code), data.as_ref().to_vec()))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn data_that_no_longer_fits_is_sent_in_pieces() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let ordinary: Vec<u8> = (0..400u32).map(|i| i as u8).collect();
+    let extended: Vec<u8> = (0..300u32).map(|i| (i * 7) as u8).collect();
+    for (code, bytes) in [(None, &ordinary), (Some(1), &extended)] {
+        let r = step(
+            &mut e,
+            Input::SendData {
+                id,
+                code,
+                bytes: b(bytes),
+            },
+        );
+        assert!(matches!(r, Observation::None));
+    }
+    // The new framing carries 213 payload octets: the cut is 200, and the
+    // ready queue has no spare entry for a second piece.
+    e.world.payload_limit_bytes = 213;
+    let sent = sent_data(&flush(&mut e));
+    assert_eq!(e.ready.len(), 0);
+    let ordinary_pieces: Vec<Vec<u8>> = sent
+        .iter()
+        .filter(|(c, _)| c.is_none())
+        .map(|(_, d)| d.clone())
+        .collect();
+    let extended_pieces: Vec<Vec<u8>> = sent
+        .iter()
+        .filter(|(c, _)| *c == Some(1))
+        .map(|(_, d)| d.clone())
+        .collect();
+    assert_eq!(ordinary_pieces.len(), 2);
+    assert_eq!(ordinary_pieces[0].len() as u64, 213 - 13);
+    assert_eq!(extended_pieces.len(), 2);
+    assert_eq!(extended_pieces[0].len() as u64, 213 - 13);
+    assert_eq!(ordinary_pieces.concat(), ordinary);
+    assert_eq!(extended_pieces.concat(), extended);
+}
+
+#[test]
+fn split_needs_no_spare_ready_entry() {
+    let mut e = Ssh::new(
+        Settings {
+            ready_limit: 5,
+            ..settings()
+        },
+        TestWorld {
+            plans: vec![vec![Method::Password]],
+            payload_limit_bytes: 32768,
+        },
+        Store::default(),
+    )
+    .expect("valid settings");
+    let id = session(&mut e);
+    let mut expected: Vec<u8> = (0..450u32).map(|i| (i * 3) as u8).collect();
+    let mut queued = vec![b(&expected)];
+    for i in 0..4u8 {
+        queued.push(b(&[i]));
+        expected.push(i);
+    }
+    for bytes in queued {
+        let r = step(
+            &mut e,
+            Input::SendData {
+                id,
+                code: None,
+                bytes,
+            },
+        );
+        assert!(matches!(r, Observation::None));
+    }
+    assert_eq!(e.ready.len(), e.settings.ready_limit);
+    e.world.payload_limit_bytes = 113;
+    let pieces: Vec<Vec<u8>> = sent_data(&flush(&mut e))
+        .into_iter()
+        .map(|(_, d)| d)
+        .collect();
+    assert!(pieces.len() > 5);
+    assert!(pieces.iter().all(|p| 9 + p.len() <= 113));
+    assert_eq!(pieces.concat(), expected);
 }
 
 #[test]
