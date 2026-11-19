@@ -49,7 +49,7 @@ described below. A contract names what must be proved, not a completed proof.
 | 1122 3.2.2.8 | If Timestamp service is enabled, obey Timestamp reply duties | `IcmpAction` fixes this optional service off; the wire-side conditional duties are `FictionetSpec.Ip.TimestampReplyFor` |
 | 1122 3.2.2.9 | Support configurable address-mask acquisition; only configured mask agents reply | `Config.mask4`, `IcmpAction` uses configured masks and sends no Address Mask Reply |
 | 1122 3.3.1.1 | Use configured subnet masks and work with no gateway | `sameNet4`, `connected4`, `NextHop`, `Config.gateways4` |
-| 1122 3.3.1.2, 3.3.1.3 | Cache destination next hops, support multiple defaults, choose a default for off-link destinations | `Route`, `Machine.route`, `NextHop` |
+| 1122 3.3.1.2, 3.3.1.3 | Cache destination next hops, support multiple defaults, choose a default for off-link destinations | `Route`, `Machine.route`, `NextHop`, `Config.Valid.gateways` |
 | 1122 3.3.1.4 | Detect next-hop failure using delivery advice; do not continuously probe gateways or use unsolicited pings | `Transition.adviseNegative`, `Machine.markFailed`, `Transition.advisePositive` (no automatic probing) |
 | 1122 3.3.1.5 | Select a different default after failure when one is usable | `Usable`, `Rerouted`, `NextHop` |
 | 1122 3.3.1.6 | Configure masks and preferred default gateways, with manual configuration possible | `Config.mask4`, `Config.gateways4` (configuration supplied by the owner) |
@@ -430,6 +430,11 @@ structure Config.Valid (cfg : Config) : Prop where
   failure of a 'next-hop' gateway ... and to choose an alternate gateway",
   which needs a row to mark the failed one. -/
   routes : 0 < cfg.routeRows ∧ 0 < cfg.failedRows
+  /-- A default gateway is used as the next hop's IP address (RFC 1122
+  3.3.1.2; RFC 4861 5.2: "determine the IP address of the appropriate next
+  hop"), and an address has the length of its family: 32 bits for IPv4
+  (RFC 791 3.1), 128 bits for IPv6 (RFC 4291 2, RFC 8200 3). -/
+  gateways : (∀ g ∈ cfg.gateways4, g.length = 4) ∧ ∀ g ∈ cfg.gateways6, g.length = 16
   /-- RFC 6864 1: the MDL "is typically interpreted as two minutes", and RFC
   6864 3.2: "120 seconds is only an estimate on the MDL. It is related to the
   reassembly timeout as a lower bound". The configured positive MDL is at
@@ -4534,6 +4539,7 @@ theorem config_valid : config.Valid := by
       timeout4 := by decide, slots := by decide, mdl := by decide
       rows := by decide, history := fun _ => by decide, paths := fun _ => by decide
       fragments := by decide, budget := by decide, recent := by decide, routes := by decide
+      gateways := ⟨by decide, by decide⟩
       ttl := by decide, hopLimit := by decide
       errorRate := by decide, errorBurst := by decide
       probeInterval := by decide, pmtuAge := ?_
