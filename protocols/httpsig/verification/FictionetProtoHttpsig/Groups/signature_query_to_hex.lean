@@ -50,16 +50,13 @@ def signature.query.write_unit_loop
     let b ← signature.query.unchanged byte
     if b
     then
-      let i1 ← index + 1#usize
-      let s ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
-          { start := index, «end» := i1 }
+      let s ← lift (Array.to_slice (Array.make 1#usize [ byte ]))
       let (r, out1, pos1) ← signature.append out pos s
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        signature.query.write_unit_loop bytes out1 pos1 i1
+        let index1 ← index + 1#usize
+        signature.query.write_unit_loop bytes out1 pos1 index1
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r1 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

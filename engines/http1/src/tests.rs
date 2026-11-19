@@ -27,11 +27,11 @@ struct Buf(Rc<[u8]>);
 
 impl Buf {
     fn of(bytes: &[u8]) -> Self {
-        Buf(Rc::from(bytes))
+        Self(Rc::from(bytes))
     }
 
     fn room(length: usize) -> Self {
-        Buf(Rc::from(vec![0u8; length]))
+        Self(Rc::from(vec![0u8; length]))
     }
 }
 
@@ -67,7 +67,7 @@ fn pairs(fields: &[(&str, &str)]) -> Pairs {
 
 impl Parts {
     /// `words` first, each with its span, then the field lines.
-    fn new(words: &[&[u8]], fields: &Pairs) -> (Parts, Vec<Span>) {
+    fn new(words: &[&[u8]], fields: &Pairs) -> (Self, Vec<Span>) {
         let mut octets = Vec::new();
         let mut spans = Vec::new();
         for word in words {
@@ -93,7 +93,7 @@ impl Parts {
             });
         }
         (
-            Parts {
+            Self {
                 octets,
                 fields: lines,
             },
@@ -290,11 +290,10 @@ fn see(engine: &Engine, event: Event<Buf>, seen: &mut Vec<Seen>) {
                 number: last,
                 bytes: joined,
             }) = seen.last_mut()
+                && *last == number
             {
-                if *last == number {
-                    joined.extend_from_slice(bytes.bytes());
-                    return;
-                }
+                joined.extend_from_slice(bytes.bytes());
+                return;
             }
             Seen::Content {
                 number,
@@ -351,8 +350,8 @@ enum Body {
 impl Body {
     fn content(&self) -> Vec<u8> {
         match self {
-            Body::None => Vec::new(),
-            Body::Fixed(pieces) | Body::Chunked(pieces, _) | Body::ToClose(pieces) => {
+            Self::None => Vec::new(),
+            Self::Fixed(pieces) | Self::Chunked(pieces, _) | Self::ToClose(pieces) => {
                 pieces.concat()
             }
         }
@@ -360,10 +359,10 @@ impl Body {
 
     fn kind(&self) -> BodyKind {
         match self {
-            Body::None => BodyKind::None,
-            Body::Fixed(pieces) => BodyKind::Length(pieces.concat().len() as u64),
-            Body::Chunked(..) => BodyKind::Chunked,
-            Body::ToClose(_) => BodyKind::UntilClose,
+            Self::None => BodyKind::None,
+            Self::Fixed(pieces) => BodyKind::Length(pieces.concat().len() as u64),
+            Self::Chunked(..) => BodyKind::Chunked,
+            Self::ToClose(_) => BodyKind::UntilClose,
         }
     }
 
@@ -371,12 +370,12 @@ impl Body {
     fn framed(&self, fields: &Pairs) -> Pairs {
         let mut all = fields.clone();
         match self {
-            Body::Fixed(pieces) => all.push((
+            Self::Fixed(pieces) => all.push((
                 b"Content-Length".to_vec(),
                 std::format!("{}", pieces.concat().len()).into_bytes(),
             )),
-            Body::Chunked(..) => all.push((b"Transfer-Encoding".to_vec(), b"chunked".to_vec())),
-            Body::None | Body::ToClose(_) => {}
+            Self::Chunked(..) => all.push((b"Transfer-Encoding".to_vec(), b"chunked".to_vec())),
+            Self::None | Self::ToClose(_) => {}
         }
         all
     }
@@ -384,13 +383,13 @@ impl Body {
     /// The commands that send the content and end the body.
     fn commands(&self, queue: &mut VecDeque<Cmd>) {
         match self {
-            Body::None => {}
-            Body::Fixed(pieces) => {
+            Self::None => {}
+            Self::Fixed(pieces) => {
                 for piece in pieces {
                     queue.push_back(Command::Content(Octets::new(Buf::of(piece))));
                 }
             }
-            Body::Chunked(pieces, trailers) => {
+            Self::Chunked(pieces, trailers) => {
                 for piece in pieces {
                     queue.push_back(Command::Content(Octets::new(Buf::of(piece))));
                 }
@@ -404,7 +403,7 @@ impl Body {
                     });
                 }
             }
-            Body::ToClose(pieces) => {
+            Self::ToClose(pieces) => {
                 for piece in pieces {
                     queue.push_back(Command::Content(Octets::new(Buf::of(piece))));
                 }
@@ -418,8 +417,7 @@ fn request(method: &str, target: &str, fields: &Pairs, body: &Body, wait: bool) 
     let authority = fields
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(b"host"))
-        .map(|(_, value)| value.as_slice())
-        .unwrap_or(b"");
+        .map_or(b"".as_slice(), |(_, value)| value.as_slice());
     let uri = if target.contains("://") {
         target.as_bytes().to_vec()
     } else if method == "CONNECT" {
@@ -500,7 +498,7 @@ struct End {
 
 impl End {
     fn new(config: Config, server: bool) -> Self {
-        End {
+        Self {
             engine: engine(config, server),
             commands: Commands(VecDeque::new()),
             seen: Vec::new(),
@@ -632,7 +630,7 @@ impl Pair {
     fn new(limit: usize) -> Self {
         let mut config = config();
         config.stream_segment = limit.min(CAPACITY);
-        Pair {
+        Self {
             client: End::new(config, false),
             server: End::new(config, true),
             pipe: Pipe::new(CAPACITY, config.stream_segment, 4096).expect("a pipe"),
@@ -701,9 +699,19 @@ fn pieces(bytes: &[u8], size: usize) -> Vec<Vec<u8>> {
     bytes.chunks(size).map(<[u8]>::to_vec).collect()
 }
 
+#[test]
+fn connection_options_skip_quoted_commas_and_escaped_quotes() {
+    use crate::fields::has_member;
+
+    let options = br#"keep-alive, "opaque\", close, upgrade", Upgrade"#;
+    assert!(has_member(options, b"keep-alive"));
+    assert!(!has_member(options, b"close"));
+    assert!(has_member(options, b"upgrade"));
+}
+
 fn text(length: usize, salt: u8) -> Vec<u8> {
     (0..length)
-        .map(|index| b'a' + ((index as u8).wrapping_mul(7).wrapping_add(salt) % 26))
+        .map(|index| b'a' + (index.to_le_bytes()[0].wrapping_mul(7).wrapping_add(salt) % 26))
         .collect()
 }
 
@@ -711,10 +719,10 @@ fn text(length: usize, salt: u8) -> Vec<u8> {
 fn content_of(seen: &[Seen], number: u64) -> Vec<u8> {
     let mut all = Vec::new();
     for event in seen {
-        if let Seen::Content { number: n, bytes } = event {
-            if *n == number {
-                all.extend_from_slice(bytes);
-            }
+        if let Seen::Content { number: n, bytes } = event
+            && *n == number
+        {
+            all.extend_from_slice(bytes);
         }
     }
     all
@@ -783,20 +791,7 @@ fn what_is_sent_is_what_arrives_for_every_segment_size() {
                 number,
                 trailers: trailer
             }));
-            assert!(
-                pair.client.seen.iter().any(
-                    |seen| matches!(seen, Seen::Response { number: n, status: 200, fields }
-                    if *n == number && fields.starts_with(&reply_fields))
-                ),
-                "response {number} at limit {limit}: {:?}",
-                pair.client.seen
-            );
-            assert!(
-                pair.client
-                    .seen
-                    .iter()
-                    .any(|seen| matches!(seen, Seen::End { number: n, .. } if *n == number))
-            );
+            assert_response_echo(&pair.client.seen, number, &reply_fields, limit);
         }
         // Responses come in the order of the requests (RFC 9112 9.3.2).
         let order: Vec<u64> = pair
@@ -813,6 +808,20 @@ fn what_is_sent_is_what_arrives_for_every_segment_size() {
     }
 }
 
+fn assert_response_echo(seen: &[Seen], number: u64, reply_fields: &Pairs, limit: usize) {
+    assert!(
+        seen.iter().any(
+            |seen| matches!(seen, Seen::Response { number: n, status: 200, fields }
+            if *n == number && fields.starts_with(reply_fields))
+        ),
+        "response {number} at limit {limit}: {seen:?}"
+    );
+    assert!(
+        seen.iter()
+            .any(|seen| matches!(seen, Seen::End { number: n, .. } if *n == number))
+    );
+}
+
 /// Writes raw octets into end `false` of a pipe, as far as it has room.
 struct Raw {
     left: VecDeque<Vec<u8>>,
@@ -823,7 +832,7 @@ struct Raw {
 
 impl Raw {
     fn new(writes: Vec<Vec<u8>>, finish: bool) -> Self {
-        Raw {
+        Self {
             left: writes.into(),
             finish,
             got: Vec::new(),
@@ -864,8 +873,7 @@ impl Raw {
                 StreamEvent::Data { span } => {
                     self.got.extend_from_slice(span.bytes());
                 }
-                StreamEvent::Ended(_) => self.ended = true,
-                StreamEvent::Failed(_) => self.ended = true,
+                StreamEvent::Ended(_) | StreamEvent::Failed(_) => self.ended = true,
                 _ => {}
             }
         }
@@ -942,7 +950,7 @@ fn a_full_application_queue_stops_reading_and_loses_nothing() {
     assert!(!pair.client.commands.0.is_empty());
     assert!(matches!(pair.client.engine.admits(), Admission::Busy));
     assert!(pair.pipe.charged(false) > 0);
-    assert!(content_of(&pair.server.seen, 0).is_empty());
+    assert_eq!(content_of(&pair.server.seen, 0), [] as [u8; 0]);
     pair.server.pulls = true;
     pair.settle();
     assert_eq!(content_of(&pair.server.seen, 0), body.content());
@@ -972,7 +980,7 @@ fn a_blocked_stream_leaves_commands_with_the_application() {
     pair.settle();
     assert!(matches!(pair.client.engine.admits(), Admission::Busy));
     assert!(pair.client.commands.0.len() >= 2);
-    assert!(pair.server.seen.is_empty());
+    assert_eq!(pair.server.seen, [] as [Seen; 0]);
     pair.client.wired = true;
     pair.settle();
     assert_eq!(content_of(&pair.server.seen, 0), body.content());
@@ -1056,7 +1064,7 @@ fn an_application_close_ends_an_idle_connection() {
 }
 
 fn status_of(octets: &[u8]) -> &[u8] {
-    assert!(octets.starts_with(b"HTTP/1.1 "), "{:?}", octets);
+    assert!(octets.starts_with(b"HTTP/1.1 "), "{octets:?}");
     &octets[9..12]
 }
 
@@ -1404,7 +1412,7 @@ fn a_205_refuses_nonzero_fixed_length_before_starting_the_response() {
         number: 0,
         trailers: Vec::new()
     }));
-    assert!(content_of(&pair.client.seen, 0).is_empty());
+    assert_eq!(content_of(&pair.client.seen, 0), [] as [u8; 0]);
 }
 
 /// Absolute-form authority replaces Host at delivery (RFC 9112 3.2.2).
@@ -1514,7 +1522,7 @@ fn a_response_to_head_has_no_content() {
         .push_back(response(200, &Vec::new(), &body, kind));
     body.commands(&mut pair.server.commands.0);
     pair.settle();
-    assert!(content_of(&pair.client.seen, 0).is_empty());
+    assert_eq!(content_of(&pair.client.seen, 0), [] as [u8; 0]);
     assert_eq!(content_of(&pair.client.seen, 1), b"second");
     assert!(pair.client.engine.live());
 }
@@ -1533,7 +1541,7 @@ fn target_context_must_agree_with_the_wire_target() {
     pair.client.commands.0.push_back(wrong);
     pair.settle();
     assert_eq!(pair.client.seen, [Seen::Refused("invalid")]);
-    assert!(pair.server.seen.is_empty());
+    assert_eq!(pair.server.seen, [] as [Seen; 0]);
     pair.ask("GET", "/", &host, &Body::None);
     pair.settle();
     assert!(
@@ -1542,6 +1550,24 @@ fn target_context_must_agree_with_the_wire_target() {
             .iter()
             .any(|e| matches!(e, Seen::Request { number: 0, .. }))
     );
+}
+
+fn response_date_commands(date: &[u8; 29]) -> Commands {
+    let body = Body::Fixed(Vec::new());
+    Commands(VecDeque::from([
+        response(
+            200,
+            &pairs(&[("Date", "Mon, 27 Jul 2009 12:28:52 GMT")]),
+            &body,
+            body.kind(),
+        ),
+        response(
+            200,
+            &pairs(&[("Date", core::str::from_utf8(date).unwrap())]),
+            &body,
+            body.kind(),
+        ),
+    ]))
 }
 
 #[test]
@@ -1576,21 +1602,7 @@ fn utc_clock_controls_application_and_generated_response_dates() {
             while Source::<Up<Event<Buf>>>::next(&mut server).is_some() {}
         }
         if !malformed {
-            let body = Body::Fixed(Vec::new());
-            let mut commands = Commands(VecDeque::from([
-                response(
-                    200,
-                    &pairs(&[("Date", "Mon, 27 Jul 2009 12:28:52 GMT")]),
-                    &body,
-                    body.kind(),
-                ),
-                response(
-                    200,
-                    &pairs(&[("Date", core::str::from_utf8(&DATE).unwrap())]),
-                    &body,
-                    body.kind(),
-                ),
-            ]));
+            let mut commands = response_date_commands(&DATE);
             for _ in 0..8 {
                 SM::<Down<Cmd>>::step(&mut server, Time(7), &mut commands);
                 while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut server) {
@@ -1640,7 +1652,7 @@ fn a_refused_head_response_keeps_the_original_request_context() {
     pair.server.commands.0.push_back(wrong);
     pair.settle();
     assert!(pair.server.seen.contains(&Seen::Refused("invalid")));
-    assert!(pair.client.seen.is_empty());
+    assert_eq!(pair.client.seen, [] as [Seen; 0]);
     pair.server
         .commands
         .0
@@ -1652,7 +1664,7 @@ fn a_refused_head_response_keeps_the_original_request_context() {
             .iter()
             .any(|e| matches!(e, Seen::End { number: 0, .. }))
     );
-    assert!(content_of(&pair.client.seen, 0).is_empty());
+    assert_eq!(content_of(&pair.client.seen, 0), [] as [u8; 0]);
 }
 
 /// Commands no rule allows are refused with no effect: the next valid
@@ -1672,7 +1684,7 @@ fn commands_no_rule_allows_are_refused() {
         pair.client.seen,
         [Seen::Refused("invalid"), Seen::Refused("invalid")]
     );
-    assert!(pair.server.seen.is_empty());
+    assert_eq!(pair.server.seen, [] as [Seen; 0]);
     // A response with no request to answer.
     pair.server
         .commands
@@ -1712,6 +1724,12 @@ fn nothing_is_pipelined_behind_a_request_that_cannot_be_repeated() {
 /// incomplete.
 #[test]
 fn a_truncated_response_is_incomplete() {
+    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
+    impl Source<Up<StreamEvent<Buf>>> for Events {
+        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+            self.0.pop_front()
+        }
+    }
     for terminal in [
         StreamEvent::Ended(ReceiveEnd::Truncated),
         StreamEvent::ReadFailed(Failure { code: 11 }),
@@ -1734,12 +1752,6 @@ fn a_truncated_response_is_incomplete() {
             }),
             Up(terminal),
         ]);
-        struct Events(VecDeque<Up<StreamEvent<Buf>>>);
-        impl Source<Up<StreamEvent<Buf>>> for Events {
-            fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
-                self.0.pop_front()
-            }
-        }
         let mut source = Events(std::mem::take(&mut events));
         for _ in 0..10 {
             let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *client.engine, Time(0), &mut source);
@@ -1901,12 +1913,12 @@ fn answer_raw(octets: &[u8], size: usize) -> Vec<Seen> {
     let mut segments: VecDeque<&[u8]> = octets.chunks(size).collect();
     let mut source = Events(VecDeque::new());
     for _ in 0..(4 * octets.len() + 20) {
-        if source.0.is_empty() {
-            if let Some(segment) = segments.pop_front() {
-                source.0.push_back(Up(StreamEvent::Data {
-                    span: Octets::new(Buf::of(segment)),
-                }));
-            }
+        if source.0.is_empty()
+            && let Some(segment) = segments.pop_front()
+        {
+            source.0.push_back(Up(StreamEvent::Data {
+                span: Octets::new(Buf::of(segment)),
+            }));
         }
         let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *client.engine, Time(0), &mut source);
         while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {

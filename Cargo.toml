@@ -2,6 +2,7 @@
 members = [
     "xtask",
     "bench-support",
+    "checksum-bench",
     "stack-bench",
     "core",
     "codec",

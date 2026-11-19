@@ -19,7 +19,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::READ_WRITES]
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'engines/http1/src/rules.rs'
+    Visibility: public -/
 @[global_simps, irreducible] def rules.READ_WRITES : Std.Usize := 2#usize
 
 end fictionet_engine_http1
