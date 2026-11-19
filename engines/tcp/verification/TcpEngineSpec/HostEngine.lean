@@ -383,6 +383,88 @@ theorem Settle.flushed_engine {k : Reserve} {s last : Shell} {t : Tcb} {state : 
   subst middle
   rw [engine, delivers.empty (by simp [flushed, flush]) (by simp [flushed, flush])]
 
+/-- A routed segment uses the shell's chosen ISS and the connection's clock. -/
+theorem row_input_receive {src : IssSource} {e : HostEngine} {c : Connection}
+    {i : Incoming} {a : Arrival} {choice : Choice} {last : Engine}
+    (allowed : HostChoice e.host choice) (found : e.host.connectionFor i = some c)
+    (locality : i.destination ∈ e.host.addresses) (valid : validEnvelope a = true)
+    (loud : e.host.quietUntil.any (fun d => decide (e.host.now < d)) = false)
+    (normalized : { i.arrival with broadcastDestination :=
+      i.arrival.broadcastDestination || i.destination.group } = a)
+    (take : TakeBelow src choice c.engine (.segment a) last) :
+    HostEngineStep src e { e with host := e.host.collect { c with engine := last } } := by
+  obtain ⟨iss, fresh, cycle, after⟩ := take
+  simp only [Below.event, Below.isSegment, Bool.not_true, Bool.and_false,
+    Bool.false_eq_true, ↓reduceIte] at fresh cycle after
+  have pair : c.engine.pair = i.pair := by
+    simpa using List.find?_some found
+  have drawn : e.host.ReceiveFresh src i iss := by
+    simpa only [Host.ReceiveFresh, found, ← pair, Event.freshIss] using fresh
+  have step := HostEngineStep.receive e i iss choice allowed drawn
+    (by simpa only [Event.IssInCycle] using cycle) (by
+      intro l absent _
+      rw [found] at absent
+      cases absent)
+  have received : e.host.receive i iss choice =
+      e.host.collect { c with engine := last } := by
+    simp [Host.receive, normalized, locality, valid, loud, found, after]
+  simpa only [received] using step
+
+/-- Once collected after a flush, the remaining settle needs no host step. -/
+theorem row_settle_collected_run {src : IssSource} {k : Reserve} {e : HostEngine}
+    {c : Connection} {s last : Shell} {t : Tcb} {state : State}
+    (engine : c.engine = s.engine) (settle : Settle k s last)
+    (flushed : s.engine.tcb = flush t state)
+    (inactive : state = .closed ∨ state = .listen) :
+    HostEngineRun src { e with host := e.host.collect c }
+      { e with host := e.host.collect { c with engine := last.engine } } := by
+  have same := (settle.flushed_engine flushed inactive).trans engine.symm
+  have update : { c with engine := last.engine } = c := by rw [same]
+  rw [update]
+  exact .refl _
+
+/-- A named command always uses the first matching record. -/
+theorem Host.command_first (h : Host) (c : Connection) (rest : List Connection)
+    (event : Event) (iss : Int) (choice : Choice) :
+    ({ h with connections := c :: rest } : Host).command c.name event iss choice =
+      ({ h with connections := c :: rest } : Host).collect
+        { c with engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now event) } := by
+  simp [Host.command]
+
+/-- Membership alone does not identify the row a named command updates. -/
+theorem Host.command_duplicate_names (h : Host) (c d : Connection)
+    (event : Event) (iss : Int) (choice : Choice) (names : d.name = c.name)
+    (cClosed : (enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now event)).tcb.state ≠ .closed)
+    (cListen : (enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now event)).tcb.state ≠ .listen)
+    (dClosed : (enqueue d.engine (step d.engine.tcb choice d.engine.tcb.now event)).tcb.state ≠ .closed)
+    (dListen : (enqueue d.engine (step d.engine.tcb choice d.engine.tcb.now event)).tcb.state ≠ .listen)
+    (pairs : (enqueue d.engine (step d.engine.tcb choice d.engine.tcb.now event)).pair ≠
+      (enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now event)).pair) :
+    ({ h with connections := [d, c] } : Host).command c.name event iss choice ≠
+      ({ h with connections := [d, c] } : Host).collect
+        { c with engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now event) } := by
+  intro same
+  have equal := congrArg (fun h : Host => h.connections.map (·.engine.pair)) same
+  simp only [Host.command, names, beq_self_eq_true, List.find?_cons_of_pos]
+    at equal
+  simp [Host.collect, names, cClosed, cListen, dClosed, dListen] at equal
+  exact pairs equal
+
+/-- Even an unchanged live row can move when collected. -/
+theorem Host.collect_reorders (h : Host) (c d : Connection) (names : c.name ≠ d.name)
+    (closed : c.engine.tcb.state ≠ .closed) (listening : c.engine.tcb.state ≠ .listen) :
+    ({ h with connections := [c, d] } : Host).collect c ≠
+      { h with connections := [c, d] } := by
+  intro same
+  have equal := congrArg (fun h : Host => h.connections.map (·.name)) same
+  simp [Host.collect, closed, listening, names, Ne.symm names] at equal
+
+#print axioms row_input_receive
+#print axioms row_settle_collected_run
+#print axioms Host.command_first
+#print axioms Host.command_duplicate_names
+#print axioms Host.collect_reorders
+
 #print axioms shell_target_reached
 #print axioms startSyn_wire_collision
 #print axioms segment_wire_collision
