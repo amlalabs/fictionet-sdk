@@ -16,4 +16,12 @@ fictionet-core = { path = "../../core" }
 fictionet-proto-udp = { path = "../../protocols/udp" }
 
 [dev-dependencies]
+divan = "0.1"
 etherparse = "0.21"
+fictionet-bench-support = { path = "../../bench-support" }
+fictionet-proto-ip = { path = "../../protocols/ip" }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-udp"] }
+
+[[bench]]
+name = "against"
+harness = false
