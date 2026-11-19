@@ -202,6 +202,49 @@ theorem emitIcmp4_sentOptions {s : Machine} {o : IcmpOutgoing} {payload bytes : 
   exact emits4_sentOptions emits small
     ((sendOptions4_iff s (o.request payload) source small).mpr ⟨valid, security⟩)
 
+/-- An option area that frames and whose options (as `optionList` reads them)
+are among those of an area with only assigned Security levels has only
+assigned Security levels: framing keeps each option's octets, and an option's
+meaning is read from its octets (RFC 791 3.1). For a fragment, whose options
+are the original ones or the copied ones (RFC 791 3.2). -/
+theorem securityOk_of_options {A B : List UInt8} {fuelA fuelB : Nat}
+    (enoughA : A.length ≤ fuelA) (enoughB : B.length ≤ fuelB)
+    (framedA : (FictionetSpec.Ip.frameIpv4Options 20 A).error = none)
+    (framedB : (FictionetSpec.Ip.frameIpv4Options 20 B).error = none)
+    (among : ∀ o ∈ optionList fuelB B, o ∈ optionList fuelA A) (security : SecurityOk A) :
+    SecurityOk B := by
+  intro option member
+  obtain ⟨item, itemMember, decoded⟩ := List.mem_map.mp member
+  subst decoded
+  cases found : Interface.substantiveOption item with
+  | none =>
+    obtain ⟨position, raw⟩ := item
+    cases raw with
+    | single kind =>
+      have padding : FictionetSpec.Ip.decodeIpv4Option (.single kind) = .endOfList ∨
+          FictionetSpec.Ip.decodeIpv4Option (.single kind) = .noOperation := by
+        cases kind with
+        | zero => exact Or.inl rfl
+        | succ k => exact Or.inr rfl
+      dsimp only
+      rcases padding with eq | eq <;> rw [eq] <;> trivial
+    | tlv => cases found
+  | some bytes =>
+    have inB : bytes ∈ optionList fuelB B := by
+      rw [Interface.optionList_frame B 20 fuelB enoughB framedB]
+      exact List.mem_filterMap.mpr ⟨item, itemMember, found⟩
+    have inA := among bytes inB
+    rw [Interface.optionList_frame A 20 fuelA enoughA framedA] at inA
+    obtain ⟨other, otherMember, otherFound⟩ := List.mem_filterMap.mp inA
+    have same : FictionetSpec.Ip.decodeIpv4Option item.2 =
+        FictionetSpec.Ip.decodeIpv4Option other.2 := by
+      rw [← Interface.substantive_decodes item
+          (Interface.frame_raw_shape 20 B item itemMember) bytes found,
+        Interface.substantive_decodes other
+          (Interface.frame_raw_shape 20 A other otherMember) bytes otherFound]
+    rw [same]
+    exact security _ (List.mem_map.mpr ⟨other, otherMember, rfl⟩)
+
 /-- `Fragments4` fixes a fragment's options as `optionList` reads them, which
 stops at a type octet with no length octet after it. A first fragment of a
 request with one Record Route option, whose wire area is `[7, 7, 4, 0, 0, 0,
@@ -224,3 +267,4 @@ end IpSpec
 #print axioms IpSpec.send4_sentOptions
 #print axioms IpSpec.probe4_sentOptions
 #print axioms IpSpec.emitIcmp4_sentOptions
+#print axioms IpSpec.securityOk_of_options
