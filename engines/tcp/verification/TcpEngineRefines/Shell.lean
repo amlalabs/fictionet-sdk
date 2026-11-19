@@ -89,7 +89,6 @@ theorem advance_rel (W : World B S)
           window := ⟨w.shape, w.runs, w.next, w.ready, w.held⟩
           send := b.send
           gather := b.gather
-          stale := b.stale
           board := ⟨q.words, q.span, q.una, q.marked, q.clear, q.count⟩
           deferredLen := b.deferredLen
           deferredFull := b.deferredFull
@@ -102,13 +101,14 @@ theorem advance_rel (W : World B S)
       frame := ⟨rel.frame.pair, rel.frame.ipCapacity, rel.frame.userCapacity,
         rel.frame.batchReserve, rel.frame.choice, rel.frame.serves⟩
       idle := rel.idle
-      owed := rel.owed }
+      owed := rel.owed
+      stale := rel.stale }
 
 /-! ## The loop -/
 
 /-- The poll event, as the trunk's `poll_event` wrapper states it: from the
 relation, the between-parts invariant, a clear batch, E10 (`EStamp`, which
-`Rel.Body.stale` after the poll needs: `stale` alone is not inductive) and room for the
+`Rel.stale` after the poll needs: `stale` alone is not inductive) and room for the
 engine's own work, `poll_event` at a target from the clock to inside the
 domain returns, related to the spec's `poll` at that target. -/
 def PollEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :

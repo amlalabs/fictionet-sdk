@@ -337,11 +337,11 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
       (fun i g _ _ => by
         simp [Tcp.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment.call_mut]))
     simp only [bind_ok, ↓reduceIte, hrc, ht, hw, hrb, hw', hq, hr, hbd, hipq, huserq, hfx, hdf]
-    refine ⟨_, rfl, ⟨⟨trel, wview, ⟨0, [], rview, qview, rfl, rfl⟩, ?_, ?_, bview, by simp,
+    refine ⟨_, rfl, ⟨⟨trel, wview, ⟨0, [], rview, qview, rfl, rfl⟩, ?_, bview, by simp,
       by simp, by simp [taken, startOf, TcpSpec.initial], rfl, rfl, rfl,
       by simp [startOf, TcpSpec.initial, TcpSpec.horizon]⟩,
       ⟨⟨[], ipv, rfl⟩, ⟨[], userv, rfl⟩⟩,
-      ⟨rfl, rfl, rfl, rfl, choice_new c, serves⟩, ⟨rfl, rfl⟩, rfl⟩, ?_⟩
+      ⟨rfl, rfl, rfl, rfl, choice_new c, serves⟩, ⟨rfl, rfl⟩, rfl, ?_⟩, ?_⟩
     · rw [rlen, hcast]
       rfl
     · intro h hh

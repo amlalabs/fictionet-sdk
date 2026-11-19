@@ -323,7 +323,7 @@ here yet; see HANDOFF.md.
 holds no record at or below SND.UNA while data is in flight, and each
 record above it is an entry end. It is kept by every step
 (`StepWith.stamp`, `ShellStamps.lean`), and the engine's poll, which
-moves `Rel.Body.stale` forward, needs it. -/
+moves `Rel.stale` forward, needs it. -/
 noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     Machines.Spec Shell Below Effect Command IpOutput where
   init s := s = start ∧ (∃ cfg recovery, s.engine.tcb = initial cfg recovery) ∧

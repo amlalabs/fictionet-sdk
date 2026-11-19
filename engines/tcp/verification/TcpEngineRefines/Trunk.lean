@@ -1,4 +1,5 @@
 import TcpEngineRefines.Wake
+import TcpEngineSpec.CoreRoom
 
 /-! # The trunk: what every event shares
 
@@ -244,10 +245,10 @@ theorem taken_set {α : Type} {N : Usize} (a : Array (Option α) N) (len l : Usi
 /-- The relation in the middle of an event keeps across a push with room. -/
 theorem push_fx_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
-    {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t fx) (x : rules.Fx B)
+    {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) (x : rules.Fx B)
     (room : fx.length < 24) :
     ∃ s', rules.Tcp.push_fx W.asRef W.asMut W.clone W.services s x = ok s' ∧
-      s'.tcb = s.tcb ∧ Mid W s' a t (fx ++ [effect W.view x]) := by
+      s'.tcb = s.tcb ∧ Mid W s' a t rel (fx ++ [effect W.view x]) := by
   obtain ⟨le, full, hfx⟩ := mid.staged
   have flen : fx.length = s.fx_len.val := by
     rw [hfx, List.length_map]; exact taken_length _ _ (by simpa using le) full
@@ -258,11 +259,13 @@ theorem push_fx_mid (W : World B S)
   have o := mid.outlets
   have f := mid.frame
   exact
-    { body := ⟨b.tcb, b.window, b.send, b.gather, b.stale, b.board, b.deferredLen, b.deferredFull,
+    { body := ⟨b.tcb, b.window, b.send, b.gather, b.board, b.deferredLen, b.deferredFull,
         b.deferred, b.retained, b.options, b.sentCapacity, b.clock⟩
       outlets := ⟨o.ip, o.user⟩
       frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩
       staged := ⟨by simp only; omega, hfull full, by rw [ht, hfx, List.map_append]; rfl⟩
+      releasing := mid.releasing
+      released := mid.released
       owed := mid.owed }
 
 
@@ -282,8 +285,8 @@ def countOf (t : TcpSpec.Tcb) : Nat :=
 and the head's retransmission counts after and before the event. -/
 theorem head_counts_spec (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
-    {t t0 : TcpSpec.Tcb} {fx : List TcpSpec.Effect} {base : Int} {text : List UInt8}
-    {b : rules.Before} (mid : Mid W s a t fx) (before : BeforeRel base text b t0) :
+    {t t0 : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {base : Int} {text : List UInt8}
+    {b : rules.Before} (mid : Mid W s a t rel fx) (before : BeforeRel base text b t0) :
     ∃ c oc : U64, rules.Tcp.head_counts W.asRef W.asMut W.clone W.services s b =
         ok ⟨TcpSpec.resent t0 t, c, oc⟩ ∧ c.val = countOf t ∧ oc.val = countOf t0 := by
   obtain ⟨base1, text1, -, view, -⟩ := mid.body.send
@@ -326,7 +329,7 @@ theorem head_counts_spec (W : World B S)
 is `adviceFx`, and the TCB is unchanged. -/
 theorem advice_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
-    {t t0 : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t fx) (c oc : U64)
+    {t t0 : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) (c oc : U64)
     (hc : c.val = countOf t) (hoc : oc.val = countOf t0) (room : fx.length + 2 ≤ 24) :
     ∃ s1, (if TcpSpec.resent t0 t && decide (s.tcb.r1 ≤ c) then
         do
@@ -334,7 +337,7 @@ theorem advice_mid (W : World B S)
         if decide (oc < s2.tcb.r1) && s2.tcb.report_delivery then
           rules.Tcp.tell W.asRef W.asMut W.clone W.services s2 types.Notice.DeliveryProblem
         else ok s2
-      else ok s) = ok s1 ∧ s1.tcb = s.tcb ∧ Mid W s1 a t (fx ++ adviceFx t0 t) := by
+      else ok s) = ok s1 ∧ s1.tcb = s.tcb ∧ Mid W s1 a t rel (fx ++ adviceFx t0 t) := by
   have r1 := mid.body.tcb.r1
   have rd := mid.body.tcb.reportDelivery
   have advice : (TcpSpec.resent t0 t && decide (s.tcb.r1 ≤ c)) = adviceOf t0 t := by
@@ -387,15 +390,19 @@ theorem advice_mid (W : World B S)
 /-- RFC 9293 section 3.8.3 and RFC 3168 section 6.1.2: the translated
 `advise` is the first part of `TcpSpec.finalize` (`finalize_split`): it
 stages `adviceFx` after the event's effects, marks CWR after a window
-reduction (`advised`), and answers `TcpSpec.resent`. With room for two
-effects (the event's effects are bounded by `effects_bound`). -/
+reduction (`advised`), and answers `TcpSpec.resent`. The released
+deferred segments `rel` stay where they are, ahead of the staged effects.
+The room premise is over the staged effects only (`fx` is the `fx` array,
+24 places, besides the released segments): the core's own effects
+number at most 14 (`TcpSpec.core_room`), so two more always fit. It is
+not `effects_bound`, which counts the deferred segments in. -/
 theorem advise_spec (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
-    {t t0 : TcpSpec.Tcb} {fx : List TcpSpec.Effect} {base : Int} {text : List UInt8}
-    {b : rules.Before} (mid : Mid W s a t fx) (before : BeforeRel base text b t0)
+    {t t0 : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {base : Int} {text : List UInt8}
+    {b : rules.Before} (mid : Mid W s a t rel fx) (before : BeforeRel base text b t0)
     (room : fx.length + 2 ≤ 24) :
     ∃ s', rules.Tcp.advise W.asRef W.asMut W.clone W.services s b =
-        ok (TcpSpec.resent t0 t, s') ∧ Mid W s' a (advised t0 t) (fx ++ adviceFx t0 t) := by
+        ok (TcpSpec.resent t0 t, s') ∧ Mid W s' a (advised t0 t) rel (fx ++ adviceFx t0 t) := by
   obtain ⟨c, oc, hh, hc, hoc⟩ := head_counts_spec W mid before
   obtain ⟨s1, h1, t1, m1⟩ := advice_mid W mid c oc hc hoc room
   have b1 := m1.body
@@ -440,7 +447,6 @@ theorem advise_spec (W : World B S)
             window := ⟨w.shape, w.runs, w.next, w.ready, w.held⟩
             send := b1.send
             gather := b1.gather
-            stale := b1.stale
             board := ⟨q.words, q.span, q.una, q.marked, q.clear, q.count⟩
             deferredLen := b1.deferredLen
             deferredFull := b1.deferredFull
@@ -453,6 +459,8 @@ theorem advise_spec (W : World B S)
         frame := ⟨m1.frame.pair, m1.frame.ipCapacity, m1.frame.userCapacity, m1.frame.batchReserve,
           m1.frame.choice, m1.frame.serves⟩
         staged := m1.staged
+        releasing := m1.releasing
+        released := m1.released
         owed := m1.owed }
   · refine ⟨s1, run _ (by rw [reduced]; simp only [hr, Bool.false_eq_true, ↓reduceIte]), ?_⟩
     have e : advised t0 t = t := by

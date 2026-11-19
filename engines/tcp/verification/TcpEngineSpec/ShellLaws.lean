@@ -507,7 +507,7 @@ theorem shell_stamped (init : (shell src engineReserve start).init start) {s : S
 /-- Spec issue E10 in every state the machine reaches from its start: a
 timestamp record at or below SND.UNA exists only while SND.UNA = SND.NXT,
 and every record above SND.UNA is the end of a retransmission-queue entry
-(RFC 7323 section 4, RFC 6298 section 3). These are `Rel.Body.stale` and
+(RFC 7323 section 4, RFC 6298 section 3). These are `Rel.stale` and
 the left-to-right half of `SentView.stamps`. -/
 theorem shell_stamps (init : (shell src engineReserve start).init start) {s : Shell}
     (run : (shell src engineReserve start).Run start s) :
