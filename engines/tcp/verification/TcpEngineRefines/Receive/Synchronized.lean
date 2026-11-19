@@ -73,6 +73,60 @@ theorem syn_awaited_of (W : World B S) :
   cases h : s.tcb.state <;> rw [h] at hst <;> simp only [state] at hst <;>
     simp [← hst, TcpSpec.synAwaited, eq]
 
+/-! ## `finish_handshake` -/
+
+/-- RFC 6298 rule 5.7 and RFC 5681 section 3.1 (`TcpSpec.finishHandshake`):
+after a lost SYN, data transmission begins with an RTO of at least three
+seconds and a congestion window of one segment, and the lost-SYN flag is
+cleared; otherwise nothing changes. The engine rebuilds the estimator's
+slot with `Tcp::new` only to move the old estimator out, then runs
+`begin_data` on it (`handshake_rel`). -/
+theorem finish_handshake_of (W : World B S) :
+    FinishHandshakeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx mid _
+  have r := mid.body.tcb
+  have hc : choice s.choice = a.choice := mid.frame.choice
+  unfold rules.Tcp.finish_handshake TcpSpec.finishHandshake
+  rw [r.synRetransmitted]
+  cases hs : t.synRetransmitted with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact ⟨s, rfl, mid⟩
+  | true =>
+    simp only [↓reduceIte]
+    have rel := r.rtt
+    rw [hs] at rel
+    have hh := handshake_rel (st' := t.state) rel
+    simp only [↓reduceIte] at hh
+    obtain ⟨r', hr, rel'⟩ := hh
+    obtain ⟨tn, htn, -⟩ := TableProofs.ok_of_spec (RttProofs.tcp_new_spec s.tcb.rtt_config rel.valid)
+    obtain ⟨i, hi, hiv, -⟩ := TableProofs.ok_of_spec
+      (pick_spec s.choice.one_segment 1#u64 s.tcb.congestion.mss)
+    let t' : TcpSpec.Tcb :=
+      { t with
+        rtt := { t.rtt with rto := max 3000 t.rtt.rto },
+        congestion := { t.congestion with
+          cwnd := TcpSpec.pick a.choice.oneSegment 1 t.congestion.mss },
+        synRetransmitted := false }
+    let tc : control.Tcb :=
+      { s.tcb with
+        congestion := { s.tcb.congestion with cwnd := i }
+        syn_retransmitted := false
+        rtt := r' }
+    have r'' : TcbRel tc t' :=
+      { r with
+        congestion := by
+          have hcg := r.congestion
+          show cong { s.tcb.congestion with cwnd := i } =
+            { t.congestion with cwnd := TcpSpec.pick a.choice.oneSegment 1 t.congestion.mss }
+          rw [← hcg, ← hc]
+          simp [cong, choice, hiv]
+        synRetransmitted := rfl
+        rtt := rel' }
+    have k : Keeps t t' := by constructor <;> rfl
+    refine ⟨_, ?_, mid_tcb mid r'' k (SendShape.keep k rfl)⟩
+    simp [htn, hr, hi, core.mem.replace, tc]
+
 /-! ## `return_to_listen` -/
 
 /-- RFC 9293 section 3.10.7.4 (`TcpSpec.returnToListen`): a passive
@@ -234,8 +288,10 @@ theorem return_to_listen_mid (W : World B S)
           deferredLen := by simp
           deferredFull := by simp
           deferred := by simp [taken, TcpSpec.returnToListen]
+          deferredExact := fun _ h => by simp [taken] at h
           retained := rfl
           retainedExact := fun _ h => by cases h
+          retainedFormed := fun _ h => by cases h
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits
@@ -564,7 +620,7 @@ against SND.UNA. -/
 theorem receive_accepted_of (W : World B S)
     (hCA : CompleteAckContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     ReceiveAcceptedContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx p mid hin room4 holds notSent clip room
+  intro s a n t fx p mid hin room4 holds notSent clip fresh room
   have r := mid.body.tcb
   have pos := hin.1.positions
   have hAck : (segment W.view p).ack =
@@ -605,6 +661,7 @@ theorem receive_accepted_of (W : World B S)
     | none => exact ⟨s, by simp only [ho, bind_ok], by simpa using mid⟩
     | some g =>
       obtain ⟨s1, h1, -, m1⟩ := emit_mid W mid g (by simp at room; omega)
+        (reset_reply_built W p g ho)
       exact ⟨s1, by simp only [ho, h1, bind_ok], by simpa [effect] using m1⟩
   · -- An acceptable ACK.
     simp only [action] at room ⊢
@@ -615,12 +672,25 @@ theorem receive_accepted_of (W : World B S)
       (by omega) (by omega))
     have hv : ((ack.val : Nat) : Int) = TcpSpec.liftSeq t.sndUna (seq p.ack) := by
       rw [hackv, hu]
-    obtain ⟨s', h', m'⟩ := hCA s a n t fx p ack mid hin room4 holds notSent clip
+    obtain ⟨s', h', m'⟩ := hCA s a n t fx p ack mid hin room4 holds notSent clip fresh
       (by rw [hv]; exact room)
     rw [← hv]
     exact ⟨s', by simp only [hack, bind_ok]; exact h', m'⟩
 
 /-! ## `receive_synchronized` -/
+
+/-- RFC 7323 section 4.3: recording the peer's timestamp touches neither
+the timestamp history nor SND.UNA and SND.NXT. -/
+theorem fresh_updateRecent {t : TcpSpec.Tcb} (p : TcpSpec.Segment) (h : Fresh t) :
+    Fresh (TcpSpec.updateRecent t p) := by
+  unfold TcpSpec.updateRecent
+  split
+  · split
+    · exact h
+    · split
+      · exact h
+      · exact h
+  · exact h
 
 /-- A branch taken. -/
 theorem if_holds {α : Sort _} {c : Prop} [Decidable c] {x y : α} (h : c) :
@@ -650,7 +720,7 @@ theorem receive_synchronized_of (W : World B S)
     (hRTL : ReturnToListenContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (hRA : ReceiveAcceptedContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     ReceiveSynchronizedContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx p ce mid hin room4 holds notSent clip room
+  intro s a n t fx p ce mid hin room4 holds notSent clip fresh room
   have r := mid.body.tcb
   have pos := hin.1.positions
   have rb : 0 ≤ t.rcvNext ∧ t.rcvNext + 2 ^ 32 < 2 ^ 63 := ⟨pos.base, pos.rcvHigh⟩
@@ -900,6 +970,10 @@ theorem receive_synchronized_of (W : World B S)
     rw [hu2]; split
     · exact hus
     · exact hus
+  have hfu : Fresh u := by
+    rw [hu2]; split
+    · exact fresh_updateRecent (segment W.view p) fresh
+    · exact fresh_updateRecent (segment W.view p) fresh
   rw [← hu2] at room ⊢
   simp only [h2, bind_ok]
   by_cases hsyn : p.flags.val.testBit 1 = true
@@ -910,17 +984,18 @@ theorem receive_synchronized_of (W : World B S)
     rw [hk]
     rw [← hg] at room ⊢
     exact hRA s2 a n u fx g m2 iu' room4 (by rw [huS]; exact holds) (by rw [huS]; exact notSent)
-      hclip room
+      hclip hfu room
   · rw [if_fails hsyn]
     have ht : TcpSpec.trimSyn t (segment W.view p) = segment W.view p := by
       unfold TcpSpec.trimSyn; rw [hY]; simp [hsyn]
     rw [ht] at room ⊢
     exact hRA s2 a n u fx p m2 iu' room4 (by rw [huS]; exact holds) (by rw [huS]; exact notSent)
-      clip room
+      clip hfu room
 
 
 
 #print axioms syn_awaited_of
+#print axioms finish_handshake_of
 #print axioms return_to_listen_mid
 #print axioms flush_fail_tell_mid
 #print axioms flush_tell_mid
@@ -929,6 +1004,7 @@ theorem receive_synchronized_of (W : World B S)
 #print axioms receive_reset_of
 #print axioms una_below
 #print axioms receive_accepted_of
+#print axioms fresh_updateRecent
 #print axioms if_holds
 #print axioms if_fails
 #print axioms syn_cond

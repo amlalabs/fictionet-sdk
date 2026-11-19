@@ -7,8 +7,8 @@ arrival from IP and of a `.request`'s SYN, and `Octets::normalize_bounds`
 on a `.write`'s data, before it reads them (`command_core`, `below_core`).
 Core's `OctetsProofs.normalize_bounds_spec` says each part keeps its octets
 and backing buffer and comes out formed. So the clipped item means what the
-item meant, and each part's `len` is the count of its octets: the first
-two conjuncts of `PayloadExact`.
+item meant, and each part's `len` is the count of its octets:
+`PayloadExact`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -59,14 +59,12 @@ theorem payload_normalize_spec (W : World B S) (p : types.Payload B) :
   · simp only [types.Payload.normalize_bounds, hf, hg, bind_ok]
   · simp only [payload, hfo, hgo]
 
-/-- The clipped payload keeps `PayloadExact`'s third conjunct, the count
-of all its octets, since it keeps the octets. -/
-theorem payload_normalize_exact (W : World B S) (p : types.Payload B)
-    (h : (payload W.view p).length ≤ Usize.max) :
+/-- The clipped payload is `PayloadExact` and shows the same octets. -/
+theorem payload_normalize_exact (W : World B S) (p : types.Payload B) :
     ∃ p', types.Payload.normalize_bounds W.asRef p = ok p' ∧
       payload W.view p' = payload W.view p ∧ PayloadExact W.view p' := by
   obtain ⟨p', hp, he, -, -, h1, h2⟩ := payload_normalize_spec W p
-  exact ⟨p', hp, he, h1, h2, he ▸ h⟩
+  exact ⟨p', hp, he, h1, h2⟩
 
 #print axioms payload_normalize_spec
 #print axioms payload_normalize_exact
