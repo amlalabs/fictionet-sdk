@@ -50,6 +50,10 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineSection
 -- The request pseudo-header fields: the URI grammar of RFC 3986, against `HttpSemantics`.
 @[default_target] lean_lib Http2EngineUri
+-- Lean's `String.splitOn` as a split of the character list.
+@[default_target] lean_lib Http2EngineSplit
+-- The spec's `originKey` on octet lists, without strings.
+@[default_target] lean_lib Http2EngineOriginSpec
 -- `fields::classify` against the spec's `classify`, by site.
 @[default_target] lean_lib Http2EngineClassifySpec
 -- The HPACK integer limits of the translated prefix-integer reader.
