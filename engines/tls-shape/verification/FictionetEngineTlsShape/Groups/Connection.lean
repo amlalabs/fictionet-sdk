@@ -7,6 +7,7 @@ public import FictionetEngineTlsShape.Groups.Phase
 public import FictionetEngineTlsShape.Groups.Schedule
 public import FictionetEngineTlsShape.Groups.Traffic
 public import FictionetEngineTlsShape.Groups.Reassembly
+public import FictionetEngineTlsShape.Groups.KeyUpdate
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,7 +39,7 @@ structure Connection (A : Type _) (T : Type _) (B : Type _) where
   schedule : Schedule
   incoming : Reassembly
   send : fictionet_core.byte_stream.buffers.Buffers B 32#usize
-  update_pending : Bool
+  key_update : KeyUpdate
   read_closed : Bool
   write_closed : Bool
   failed : Bool
