@@ -69,7 +69,7 @@ pub struct Message<B, const R: usize> {
 }
 
 /// The octet at `at`, or 0 past the end.
-fn octet(bytes: &[u8], at: usize) -> u8 {
+pub(crate) fn octet(bytes: &[u8], at: usize) -> u8 {
     if at < bytes.len() { bytes[at] } else { 0 }
 }
 
