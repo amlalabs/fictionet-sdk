@@ -51,6 +51,55 @@ round 14 (`Rel.pathFamily`), and round 15 (`Rel.pathTimes`); fork from
 the round-15 tip or later. Round 16 changed `Config.Valid` (`budget`) and
 `Checks`, not `Rel`. Round 18 changed `Rel` again (`routeFamily`,
 `oneFailed`) and `RedirectValid`: fork from the round-18 tip or later.
+Round 19 changed neither `Rel` nor the spec's transitions.
+
+## Round 19: what changed
+
+- **a985b992c7, Fable round-18 finding 2 and finding 3's spec side.**
+  `IpRustAdvise`: `other_gateway_loop_spec`, `other_gateway_spec`,
+  `others_failed_loop_spec`, `others_failed_spec`,
+  `markFailed_failedGateway`, `replacement_spec` exactly as Fable stated it:
+  `replacement inst s (isV6 g) g = ok o`, `o.isSome ↔ ∃ g' ∈ gateways cfg
+  (isV6 g), g' ≠ addr g`, and `o = some n → addr n ≠ addr g ∧ Usable cfg
+  (m.markFailed (isV6 g) (addr g)) (isV6 g) (addr n) ∧ isV6 n = isV6 g`. The
+  header now names it. `IpReroute`: `moved_exists` (every failure has a
+  `Moved` choice), `linkFailureCurrent_admitted` (Fable's iff, verbatim),
+  `linkFailureStale_admitted` (`↔ m' = s` given `s.Fits cfg`).
+- **668b0368b4, writing leaves (new `IpRustFail.lean`).** `rows_push_spec`,
+  `rows_remove_spec` (with the shift loop `remove_loop_spec`),
+  `route_at_spec`, `routes_through_spec` (count and notice storage of the
+  entries of `g`'s family through `g`, via `routeFamily`),
+  `failed_at_is_spec`, `unfail_loop_spec`, `unfail_rows`, `unfail_spec`,
+  `storage_failed_split`, `fieldsOf` (the tuple the `self`-taking loops
+  return).
+- **91b7ccf16b, Rust fix and the refusal half of finding 3.** Rust
+  `gateway_failed` tested `fits(mark + octets)`: the u64 sum could overflow
+  on a host whose budget is near `u64::MAX` (an Aeneas failure, a debug
+  panic). It now tests `fits(octets)`, then `mark` against the room left;
+  same answer, no sum. Translation regenerated. `gateways_length` (the cost
+  lemmas' `hg`, from `gatewayList_addr` and the families, no hypothesis on
+  `g`), `moves_filter`, and `gateway_failed_refused`: under `Rel`, for any
+  `Moved` choice whose `failedOver` state does not fit, `gateway_failed
+  inst s g = ok (false, s)`. Each Rust check is one part of `Fits` that
+  `failedOver_cost` leaves (upper queue rows, failed rows, budget).
+- **067e4491d1.** `unfail_rel`: `unfail` keeps `Rel` with the spec's
+  `failed.filter (· != (isV6 g, addr g))` (advisePositive's change, and the
+  first write of `gateway_failed`).
+- `IpRustFail.lean` sets `linter.unusedSimpArgs false` (development
+  setting; remove it and prune the simp sets once the file is finished).
+
+## Fable check of round 18: verdicts
+
+| # | Finding | Verdict |
+|---|---|---|
+| 1 | `failed_gateway_spec`/`marks_spec` only met with empty `routes`/`failed` | Confirmed, open (witness). Closes with item 2 below: `advise_refines` taken (needs `reroute_spec`), then the `IpRustRun` witness Fable named: a send through the default, negative advice, a `Rel` state with `m.failed = [(v, g)]` and the route moved, `failed_gateway` true and `marks` 1. The send needs `send_refines` (item 7), so the witness can start from `new` on a two-default host with negative advice for a route a Redirect installs, or wait for the send step; decide when `advise_refines` lands. |
+| 2 | Header claims `replacement` facts no theorem states | Confirmed, fixed (a985b992c7): `replacement_spec` with Fable's statement. |
+| 3 | `advise`/`link_failure` one-sided; `linkFailureCurrent_admitted` missing | Confirmed. Spec side fixed (a985b992c7): `linkFailureCurrent_admitted`, `linkFailureStale_admitted`, `moved_exists`. Engine side: refusal half done through `failedOver_cost` with `hg` from `gatewayList_addr` and the families and no hypothesis on `g` (`gateway_failed_refused`, 91b7ccf16b); found and fixed a u64 overflow in the Rust check on the way. Open: the taken half (`reroute_spec`), then `advise_refines`, `link_failure_refines`. |
+
+## Astra review findings: round 19
+
+Re-read `reviews-62b/findings/rebuild-engine-ip.md` (last changed 14:56,
+as in rounds 17 and 18): no new section. No new verdicts.
 
 ## Round 18: what changed
 
@@ -646,6 +695,16 @@ Re-read in round 13: the new section is the hourly review 20261118-1318 (verdict
   `portUnreachable4`, `portUnreachable6`, `redirect`, `advise`.
 - Neither: none.
 
+Round 19 added none to the first list: it went, in the order the round
+rules set, to the three Fable round-18 findings. Finding 2 is fixed
+(`replacement_spec`). Finding 3's spec side is fixed
+(`linkFailureCurrent_admitted`, `linkFailureStale_admitted`), and so is
+its engine refusal half (`gateway_failed_refused`, through
+`failedOver_cost`), which needed a Rust overflow fix in `gateway_failed`.
+The writing leaves are proved up to `unfail_rel`. The taken half
+(`reroute_spec`) is next, then `advise_refines` and `link_failure_refines`
+(item 2 below). Finding 1 (the witness) waits on the taken half.
+
 Round 18 added none to the first list: it went, in the order the round
 rules set, to the three Fable round-17 findings. Findings 1 and 2 are fixed.
 Finding 3 (`advise_refines` two-sided) needed the spec cost lemma and three
@@ -694,50 +753,63 @@ domain (step 8).
 
 ## Next, in order
 
-1. Done in round 18: Fable round-17 findings 1 and 2; for finding 3 the
-   cost lemma (`IpReroute.lean`), `Rel.routeFamily`, `Rel.oneFailed`,
-   `clear_probes`, and the read-only leaves (`IpRustAdvise.lean`).
-2. **`advise_refines` (Fable round-17 finding 3), in `IpRustAdvise.lean`,
-   in this order:**
-   a. `others_failed_loop_spec`, `other_gateway_loop_spec` over
-      `gatewayList` (the loops take the state's fields and rebuild it for
-      `failed_gateway`; the rebuilt structure is `s` by eta, `rfl`), then
-      `replacement_spec`: under `Rel`, `replacement inst s (isV6 g) g = ok o`
-      with `o = none ↔ ¬ ∃ g' ∈ gateways cfg v, g' ≠ addr g`, and `o = some
-      c → c ≠ g ∧ isV6 c = isV6 g ∧ Usable cfg (m.markFailed v (addr g)) v
-      (addr c)` (when `other_gateway .. true` is none every other default is
-      failed, so `others_failed` is true: the `else ok none` arm is never
-      taken; Fable's side fact).
-   b. `routes_through_spec`: `moved = (m.routes.filter (moves cfg v (addr
-      g))).length` and `octets = storageList (dest + g) (that filter)` when
-      a replacement exists (`moves` needs another default).
-   c. `Rows.remove` (shift loop) and `Rows.push` specs, then `unfail_spec`:
-      failed becomes `m.failed.filter (· != (isV6 g, addr g))`, storage
-      down by `1 + |g|` per mark. This also gives `advisePositive`.
-   d. `reroute_spec`: a `Rows.set` loop with `move_route` (one queue push
-      per moved row, in row order, and `clear_probes`, shaped like
-      `raise_paths_loop_spec`; reuse `rows_set_spec`, `path_at_spec`).
-      Conclude routes = the Rust choice (`moves` rows take `n`), received =
-      `m.received ++` the spec's notices for that choice, paths =
-      `voided`. Then `Moved` holds for that choice (`Rerouted` from
-      `replacement_spec`).
-   e. `advise_refines` as `UpperStep`: no route (`route_spec` none) is
+1. Done in round 19: Fable round-18 finding 2 (`replacement_spec`),
+   finding 3's spec side (`linkFailureCurrent_admitted`,
+   `linkFailureStale_admitted`, `moved_exists`) and its refusal half
+   (`gateway_failed_refused`), and leaves a to c of the list below
+   (`replacement_spec`, `routes_through_spec`, `rows_push_spec`,
+   `rows_remove_spec`, `unfail_spec`, `unfail_rel`), all in
+   `IpRustAdvise.lean` and `IpRustFail.lean`.
+2. **The taken half of `gateway_failed`, then `advise_refines` (Fable
+   round-18 finding 3), in `IpRustFail.lean`, in this order:**
+   d. `clear_probes_spec`: the `clear_probes_loop` returns `fieldsOf` of
+      `{ s with paths := r' }` (state the loop as `∃ r', loop inst self r i
+      = ok (fieldsOf { self with paths := r' })`, as `unfail_loop_spec`
+      does), with `r'` holding the rows with `probe_mtu := none` where
+      `route_on r e.destination e.tos` (shape of `raise_paths_loop_spec`;
+      `rows_set_spec`, `path_at_spec`). Then `move_route_spec` (`Rows.set`
+      of the route, `output_storage` of `RouteChanged` = `1 + |d| + |n|` via
+      `address_pair`, `Queue.push_spec` in `Queue.lean`, storage plus the
+      charge) and `reroute_loop_spec` (same `fieldsOf` form; invariant: rows
+      before `i` moved, notices for them appended in row order, paths voided
+      for them). Conclude, with `n` from `replacement_spec`: routes = the
+      Rust choice `xs.map (fun r => if through g r then {r with gateway :=
+      n} else r)` (no row through `g` has gateway `n`, since `n ≠ g`),
+      received `= m.received ++` the spec's `filterMap` of that choice,
+      paths `= voided` (`pathsAfterRoutes_moves`), and `Moved` for that
+      choice (`Rerouted` from `replacement_spec`'s `Usable` and
+      `moves_filter`).
+   e. `gateway_failed_taken`: when the `failedOver` state of some `Moved`
+      choice fits, `gateway_failed` returns `(true, s')` with `Rel s'
+      (m.failedOver v (addr g) routes)` for the Rust choice, and its
+      `Fits` (`failedOver_fits_iff`). The checks pass by the same three
+      facts `gateway_failed_refused` uses (copy its case split; the
+      overflow-free check order is now in the Rust). `Rel` after:
+      `unfail_rel`, then the push of `g` (`rows_push_spec`; room from the
+      failed-rows check), `routeFamily` (moved gateways are defaults of the
+      family), `oneFailed` (filter then append), `oneRoute` (keys
+      unchanged), `pathFamily`/`pathTimes` (only `probeMtu` changes),
+      `received` (`OutputIn`, `HandleFresh` of `RouteChanged`: no handle).
+   f. `advise_refines` (`UpperStep`): no route (`route_spec` none) is
       `advise_direct_admitted`; positive is `advisePositive` with
-      `unfail_spec`; negative taken gives `adviseNegative` with the Rust
-      choice and `Fits` from the checks; negative refused gives `s' = s`
-      and `¬ ∃ m'` from `adviseNegative_admitted` and
-      `failedOver_fits_iff` (the checks are exactly `¬ Fits` of the Rust
-      choice by `failedOver_cost`, `marks_spec`, `Rel.fits`). `hg` for the
-      cost lemmas: `gatewayList_addr`, `gatewayList_family`, `length_addr`,
-      `routeFamily`. `Rel` after: `routeFamily` (moved gateways are
-      defaults of the family), `oneFailed` (filter then append),
-      `oneRoute` (keys unchanged), `pathFamily`/`pathTimes` (only
-      `probeMtu` changes). `CallStep.of_advise` with a dispatch lemma.
-   f. `link_failure_refines` as `LowerStep` from the same leaves (stale is
-      `linkFailureStale`; a refused failure is `Admitted.congested`, whose
-      `full` is `failedOver_fits_iff`).
-   g. `redirect_refines` (`UpperStep`): the same `reroute`-shaped loop and
-      `unfail` of the sender, with the new `RedirectValid` family clause.
+      `unfail_rel` (the route's family is `g`'s by `routeFamily`, so the
+      engine's pair is the spec's `(v, g)`); negative is
+      `adviseNegative_admitted` with `gateway_failed_taken`; when the engine
+      returns false, no choice fits (else `gateway_failed_taken` says it
+      returns true), so `adviseNegative_admitted` gives `¬ ∃ m'`, and
+      `gateway_failed_refused` on the choice `moved_exists` gives `s' = s`.
+      Dispatch lemma and `CallStep.of_advise`.
+   g. `link_failure_refines` (`LowerStep`): `linkFailureStale_admitted`
+      when the route is not `next_hop` (Rust `same` is octet equality on
+      one family: `same_eq`), else `linkFailureCurrent_admitted`, refused
+      as `Admitted.congested` (right disjunct, `s' = s`).
+   h. Witness (Fable round-18 finding 1): a `CallRun` from `new` on a host
+      with two IPv4 defaults reaching `m.failed = [(false, g)]` with a moved
+      route, `failed_gateway` true and `marks` 1 (needs a route through `g`
+      in the cache: a Redirect, or a send once `send_refines` exists), then
+      a refusal with a full upper queue.
+   i. `redirect_refines` (`UpperStep`): the same `reroute`-shaped loop and
+      `unfail` of the sender, with the `RedirectValid` family clause.
 3. Background for item 2 (round 17 notes), each as `UpperStep` (concluding `HandlesStep`, now with
    `ChainStep`): `advise` and `redirect`. Round 17 fixed the Rust
    `gateway_failed` first (e0bd1178e2): its refusal side is now exactly
@@ -829,6 +901,20 @@ domain (step 8).
   it as a nested pattern.
 
 ## Open
+
+- Gate, round 19 (`engine-ip-scratch/gate-r19.log`, record
+  `engine-ip-target/verify-runs/1795049904142013151.json`, this worktree at
+  067e4491d1): `engines/ip/verification`, `engines/link/ip-verification`,
+  `engines/udp/verification`, `engines/dhcp/udp-verification`,
+  `engines/dns/verification/layers` build; `specs/endtoend` fails in
+  `ControlRun.lean:36`, `:55`, `:69` and `HttpPhysical.lean:68`, the same
+  four as rounds 8 to 18 (end-to-end lane's files, not edited). cargo test
+  (34 passed), clippy `-D warnings`, fmt, `cargo xtask aeneas --check` and
+  `lake build --wfail` clean. Main unchanged (64c137f81d), no merge needed.
+- Rule slips, round 19: one command held an empty heredoc (`cat > file
+  <<'X'` with no body, removed in the same command), and one ran `python3
+  - 2>/dev/null; true` with empty stdin. Neither wrote anything to the
+  repository.
 
 - Gate, round 18 (`engine-ip-scratch/gate-r18.log`, record
   `engine-ip-target/verify-runs/1795047858146291203.json`, this worktree at
