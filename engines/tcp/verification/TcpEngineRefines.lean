@@ -48,3 +48,5 @@ import TcpEngineRefines.Events.TimeWait
 import TcpEngineRefines.Timers.SetDeadline
 import TcpEngineRefines.Timers.Later
 import TcpEngineRefines.Board.Clear
+import TcpEngineRefines.Events.Challenge
+import TcpEngineRefines.Events.Paws
