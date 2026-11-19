@@ -1452,7 +1452,7 @@ fn a_large_error_goes_in_fragments() {
         assert!(sums_to_ones(&[&message]));
         assert_eq!((message[0], message[1]), (3, 2));
         assert_eq!(&message[8..], &packet[..message.len() - 8]);
-        assert!(e.icmp.is_empty());
+        assert!(e.icmp.len() == 0);
         assert_eq!(recount(&mut e), e.storage());
     }
 }
@@ -1572,13 +1572,13 @@ fn an_encoded_icmp_message_needs_room_only_for_its_successor() {
             assert_eq!(e.emit_icmp(), goes);
             if goes {
                 assert_eq!(e.storage(), after);
-                assert!(e.icmp.is_empty());
+                assert!(e.icmp.len() == 0);
                 assert_eq!(e.transmitted.len(), 1);
             } else {
                 assert_eq!(e.storage(), waiting);
                 assert_eq!(e.icmp.len(), 1);
                 assert!(e.transmitted.is_empty());
-                assert!(e.recent.is_empty());
+                assert!(e.recent.len() == 0);
             }
             assert_eq!(recount(&mut e), e.storage());
         }
@@ -2020,7 +2020,7 @@ fn aging_tick(paths: u8, due_slot: bool, below: u64) -> (Engine, u64) {
         assert_eq!(e.paths.len(), paths as usize);
         // The rows of those sends expire; no path is due yet.
         assert!(e.step(Message::Tick(300000)));
-        assert!(e.sent.is_empty());
+        assert!(e.sent.len() == 0);
         assert!(e.take_received().is_none());
         assert!(e.step(Message::Send(send([192, 0, 2, 100], 1))));
         assert!(e.take_transmitted().is_some());
@@ -2047,9 +2047,9 @@ fn aging_tick(paths: u8, due_slot: bool, below: u64) -> (Engine, u64) {
     assert_eq!(e.storage(), before);
     assert!(e.step(Message::Tick(600000)));
     assert_eq!(e.now(), 600000);
-    assert!(e.sent.is_empty());
+    assert!(e.sent.len() == 0);
     assert_eq!(e.slots.len(), 2);
-    assert!(e.icmp.is_empty());
+    assert!(e.icmp.len() == 0);
     assert_eq!(recount(&mut e), e.storage());
     (e, before)
 }
@@ -2300,7 +2300,7 @@ fn last_free_identification() {
                     },
                     at: 0,
                 };
-                assert!(e.recent.push(kept).is_ok());
+                assert!(e.recent.push_back(kept).is_ok());
             }
         }
         e

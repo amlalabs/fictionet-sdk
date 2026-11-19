@@ -409,11 +409,11 @@ theorem error_action6_run {Draft : Type} {draft : Draft → List U8} {Q S F H : 
     (source : engine.Ip.error_source inst s r = ok (some (.V6 a)))
     (enabled : ¬ (r.kind.val = 1 ∧ s.config.unreachable6 = false))
     (credit : 1000 ≤ s.error_credit.val)
-    (xs : List (engine.IcmpOutgoing B)) (ring : FifoHolds s.icmp xs) (room : xs.length < Q.val)
+    (xs : List (engine.IcmpOutgoing B)) (ring : DequeProofs.Holds s.icmp xs) (room : xs.length < Q.val)
     (budget : s.storage.val + (33 + min (held bytes r.invoking).length 1232) < 2 ^ 64) :
     ∃ o f v c, engine.Ip.error_action inst s r quote =
         ok { s with storage := v, error_credit := c, icmp := f } ∧
-      FifoHolds f (xs ++ [o]) ∧ OutgoingIn bytes o ∧
+      DequeProofs.Holds f (xs ++ [o]) ∧ OutgoingIn bytes o ∧
       outgoing bytes o = ⟨a16 a, IpSpec.source6 (held bytes r.invoking), 0, s.hop_limit.val, [],
         IpSpec.errorMessage (reportView bytes r) ((held bytes r.invoking).take 1232), false⟩ ∧
       v.val = s.storage.val + (33 + min (held bytes r.invoking).length 1232) ∧
@@ -467,7 +467,7 @@ theorem error_action6_run {Draft : Type} {draft : Draft → List U8} {Q S F H : 
     (by simp only [o, addr, length_a16, optNil, outData, qd, List.length_nil]; omega)
   simp only [o, addr, length_a16, optNil, outData, qd, List.length_nil] at hnv
   obtain ⟨charge, hc, hcv⟩ := add_ok 1#u64 n (by rw [show (1#u64).val = 1 from rfl]; omega)
-  obtain ⟨res, f, hpush, cases⟩ := fifo_push_spec s.icmp xs ring o
+  obtain ⟨res, f, hpush, cases⟩ := DequeProofs.push_back_spec s.icmp xs ring o
   rcases cases with ⟨_, rfl, ring'⟩ | ⟨full, -, -⟩
   · obtain ⟨v, hv, hvv⟩ := add_ok s.storage charge
       (by rw [show (1#u64).val = 1 from rfl] at hcv; omega)

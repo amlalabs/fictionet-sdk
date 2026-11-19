@@ -11,8 +11,6 @@ An IPv4 report (`engine.Report`, `IpSpec.Report`) goes out through
 packet path, which first checks that the result fits (`IcmpDrain` of the
 one report, `IpLeast.lean`). Under `Rel`:
 
-* `fifo_push_spec`: pushing on a ring that holds `xs` appends the item, or
-  on a full ring hands it back and leaves the ring as it was.
 * `errorSource4_iff`, `error_source4_spec`: the source `error_source` picks
   is one `ErrorSource` permits, none exactly when there is none.
 * `quote_length4_spec`: the quote is `quoteFor4`: `shortQuote4` with
@@ -46,83 +44,6 @@ def linkCast : types.LinkCast → IpSpec.LinkCast
   | .Unicast => .unicast
   | .Multicast => .multicast
   | .Broadcast => .broadcast
-
-/-! ## The ring -/
-
-/-- `push` puts the item after the newest, or, on a full ring, hands it back
-and leaves the ring as it was. -/
-theorem fifo_push_spec {T : Type} {N : Usize} (f : types.Fifo T N) (xs : List T)
-    (h : FifoHolds f xs) (item : T) :
-    ∃ r f', types.Fifo.push f item = ok (r, f') ∧
-      ((xs.length < N.val ∧ r = .Ok () ∧ FifoHolds f' (xs ++ [item])) ∨
-       (N.val ≤ xs.length ∧ r = .Err item ∧ f' = f)) := by
-  obtain ⟨hl, hle, ⟨hhead, vacant⟩, hslots⟩ := h
-  unfold types.Fifo.push
-  by_cases hfull : N.val ≤ xs.length
-  · have hge : f.len ≥ N := (UScalar.le_equiv _ _).mpr (by omega)
-    simp only [hge, ↓reduceIte]
-    exact ⟨_, _, rfl, Or.inr ⟨hfull, rfl, rfl⟩⟩
-  · have hlt : xs.length < N.val := by omega
-    have hng : ¬ f.len ≥ N := by intro hg; have := (UScalar.le_equiv _ _).mp hg; omega
-    have hN : 0 < N.val := by omega
-    have hh := hhead hN
-    have hhn : ¬ f.head ≥ N := by intro hg; have := (UScalar.le_equiv _ _).mp hg; omega
-    simp only [hng, hhn, ↓reduceIte]
-    -- The slot after the newest.
-    have hat : ∃ slot : Usize, types.Fifo.slot f f.len = ok slot ∧
-        slot.val = QueueProofs.pos N.val f.head.val xs.length := by
-      unfold types.Fifo.slot
-      obtain ⟨room, hroom, hroomv⟩ :=
-        ok_of_spec (Usize.sub_spec (x := N) (y := f.head) (by omega))
-      simp only [hroom, bind_ok]
-      by_cases hr : f.len < room
-      · have hrv : f.len.val < room.val := (UScalar.lt_equiv _ _).mp hr
-        obtain ⟨s, hs, hsv⟩ :=
-          ok_of_spec (Usize.add_spec (x := f.head) (y := f.len) (by scalar_tac))
-        refine ⟨s, by simp [hr, hs], ?_⟩
-        rw [hsv]; unfold QueueProofs.pos; split <;> omega
-      · have hrv : ¬ f.len.val < room.val := fun h' => hr ((UScalar.lt_equiv _ _).mpr h')
-        obtain ⟨s, hs, hsv⟩ := ok_of_spec (Usize.sub_spec (x := f.len) (y := room) (by omega))
-        refine ⟨s, by simp [hr, hs], ?_⟩
-        rw [hsv.1]; unfold QueueProofs.pos; split <;> omega
-    obtain ⟨slot, hat, hatv⟩ := hat
-    have hatN : slot.val < N.val := by rw [hatv, QueueProofs.pos]; split <;> omega
-    have hatN' : ¬ slot ≥ N := fun hg => by have := (UScalar.le_equiv _ _).mp hg; omega
-    have hatl : slot.val < f.slots.val.length := by rw [f.slots.property]; exact hatN
-    obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := f.len) (y := 1#usize) (by scalar_tac))
-    have hidx : Array.index_usize f.slots slot = ok f.slots.val[slot.val] := by
-      simp [Array.index_usize, List.getElem?_eq_getElem hatl]
-    have hupd0 : ∀ a : Array (Option T) N, slot.val < a.val.length →
-        Array.update a slot (some item) = ok (a.set slot (some item)) := by
-      intro a ha
-      simp [Array.update, List.getElem?_eq_getElem ha]
-      rfl
-    have hupd : Array.update (f.slots.set slot f.slots.val[slot.val]) slot (some item) =
-        ok (f.slots.set slot (some item)) := by
-      rw [hupd0 _ (by simpa using hatl)]
-      congr 1
-      simp only [Array.eq_iff, Array.set_val_eq, List.set_set]
-    have hlt' : slot < N := (UScalar.lt_equiv _ _).mpr hatN
-    simp only [hat, bind_ok, massert, hatN', hlt', decide_true, Bool.or_true, ↓reduceIte,
-      Array.index_mut_usize, hidx, bind_tc_ok]
-    refine ⟨.Ok (), { f with slots := f.slots.set slot (some item), len := i },
-      by simp [hupd, hi], Or.inl ⟨hlt, rfl, ?_⟩⟩
-    refine ⟨by simp [hiv, hl], by simp; omega, ⟨fun _ => hh, ?_⟩, fun k hk => ?_⟩
-    · intro k lower upper
-      simp only [List.length_append, List.length_singleton] at lower
-      have different : slot.val ≠ QueueProofs.pos N.val f.head.val k := by
-        rw [hatv]; unfold QueueProofs.pos; split <;> split <;> omega
-      rw [Array.set_val_eq, List.getElem?_set_ne different, vacant k (by omega) upper]
-    · simp only [List.length_append, List.length_singleton] at hk
-      simp only [Array.set_val_eq]
-      by_cases hkl : k = xs.length
-      · subst hkl
-        rw [← hatv, List.getElem?_set_self hatl]
-        simp
-      · have hk' : k < xs.length := by omega
-        have hne : slot.val ≠ QueueProofs.pos N.val f.head.val k := by
-          rw [hatv]; unfold QueueProofs.pos; split <;> split <;> omega
-        rw [List.getElem?_set_ne hne, hslots k hk', List.getElem_append_left hk']
 
 /-! ## The message -/
 
@@ -454,10 +375,10 @@ theorem error_action4_run {Draft : Type} {draft : Draft → List U8} {Q S F H : 
     (hin : HeldIn bytes r.invoking)
     (long : 16 ≤ (held bytes r.invoking).length) (quote : engine.Quote) (a : U32)
     (source : engine.Ip.error_source inst s r = ok (some (.V4 a)))
-    (xs : List (engine.IcmpOutgoing B)) (ring : FifoHolds s.icmp xs) (room : xs.length < Q.val)
+    (xs : List (engine.IcmpOutgoing B)) (ring : DequeProofs.Holds s.icmp xs) (room : xs.length < Q.val)
     (budget : s.storage.val + (9 + (quoteFor4 (held bytes r.invoking) quote).length) < 2 ^ 64) :
     ∃ o f v, engine.Ip.error_action inst s r quote = ok { s with storage := v, icmp := f } ∧
-      FifoHolds f (xs ++ [o]) ∧ OutgoingIn bytes o ∧
+      DequeProofs.Holds f (xs ++ [o]) ∧ OutgoingIn bytes o ∧
       outgoing bytes o = ⟨a4 a, IpSpec.source4 (held bytes r.invoking), 0, s.ttl.val, [],
         IpSpec.errorMessage (reportView bytes r) (quoteFor4 (held bytes r.invoking) quote), true⟩ ∧
       v.val = s.storage.val + (9 + (quoteFor4 (held bytes r.invoking) quote).length) := by
@@ -507,7 +428,7 @@ theorem error_action4_run {Draft : Type} {draft : Draft → List U8} {Q S F H : 
     (by simp only [o, addr, length_a4, optNil, outData, dataQ, List.length_nil]; omega)
   simp only [o, addr, length_a4, optNil, outData, dataQ, List.length_nil] at hnv
   obtain ⟨charge, hc, hcv⟩ := add_ok 1#u64 n (by rw [show (1#u64).val = 1 from rfl]; omega)
-  obtain ⟨res, f, hpush, cases⟩ := fifo_push_spec s.icmp xs ring o
+  obtain ⟨res, f, hpush, cases⟩ := DequeProofs.push_back_spec s.icmp xs ring o
   rcases cases with ⟨_, rfl, ring'⟩ | ⟨full, -, -⟩
   · obtain ⟨v, hv, hvv⟩ := add_ok s.storage charge (by rw [show (1#u64).val = 1 from rfl] at hcv; omega)
     refine ⟨o, f, v, ?_, ring', ?_, ?_, ?_⟩
@@ -749,7 +670,7 @@ theorem report_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
         simp only [IpSpec.sent4, List.length_append, List.length_singleton, hm,
           List.length_map, conf] at this
         omega
-    simp only [types.Fifo.impl.len, bind_ok]
+    simp only [fictionet_core.deque.Deque.impl.len, bind_ok]
     by_cases full : s.icmp.len ≥ Q
     · have fullv : Q.val ≤ xs.length := by have := (UScalar.le_equiv _ _).mp full; omega
       simp only [full, ↓reduceIte]
@@ -812,7 +733,6 @@ end Report
 
 end IpRust
 
-#print axioms IpRust.fifo_push_spec
 #print axioms IpRust.error_message_spec
 #print axioms IpRust.errorSource4_iff
 #print axioms IpRust.error_source4_spec

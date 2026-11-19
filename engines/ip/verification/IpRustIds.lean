@@ -27,42 +27,6 @@ namespace IpRust
 
 variable {B : Type}
 
-/-! ## The ring of recent Identifications -/
-
-/-- Entry `k` of a ring that holds `xs`. -/
-theorem fifo_get_spec {T : Type} {N : Usize} {f : types.Fifo T N} {xs : List T}
-    (h : FifoHolds f xs) (k : Usize) (lt : k.val < xs.length) :
-    types.Fifo.get f k = ok (some xs[k.val]) := by
-  obtain ⟨hl, hn, ⟨hh, -⟩, hk⟩ := h
-  have head := hh (by omega)
-  have at_ := hk k.val lt
-  unfold types.Fifo.get types.Fifo.slot
-  have past : ¬ k ≥ f.len := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
-  have inN : ¬ f.head ≥ N := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
-  obtain ⟨room, hroom, hrv, -⟩ := ok_of_spec (Usize.sub_spec (x := N) (y := f.head) (by omega))
-  simp only [past, inN, ↓reduceIte, hroom, bind_ok]
-  by_cases near : k < room
-  · have nv := (UScalar.lt_equiv _ _).mp near
-    obtain ⟨p, hp, hpv⟩ := ok_of_spec (Usize.add_spec (x := f.head) (y := k) (by scalar_tac))
-    have pN : ¬ p ≥ N := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
-    have pos : QueueProofs.pos N.val f.head.val k.val = p.val := by
-      unfold QueueProofs.pos; rw [ite_yes (by omega)]; omega
-    rw [pos] at at_
-    obtain ⟨x, hx, e⟩ := index_ok f.slots p (by omega)
-    rw [e] at at_
-    cases at_
-    simp only [near, ↓reduceIte, hp, bind_ok, pN, hx]
-  · have nv : ¬ k.val < room.val := fun e => near ((UScalar.lt_equiv _ _).mpr e)
-    obtain ⟨p, hp, hpv⟩ := ok_of_spec (Usize.sub_spec (x := k) (y := room) (by omega))
-    have pN : ¬ p ≥ N := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
-    have pos : QueueProofs.pos N.val f.head.val k.val = p.val := by
-      unfold QueueProofs.pos; rw [ite_no (by omega)]; omega
-    rw [pos] at at_
-    obtain ⟨x, hx, e⟩ := index_ok f.slots p (by omega)
-    rw [e] at at_
-    cases at_
-    simp only [near, ↓reduceIte, hp, bind_ok, pN, hx]
-
 /-! ## The bitmap of live Identifications -/
 
 /-- Bit `id` of a map of 65536 bits in 1024 words. -/
@@ -182,9 +146,9 @@ theorem idTaken_eq {Q S F H : Usize} {s : engine.Ip B Q S F H}
   rw [Function.comp_apply, liveHit_spec]
 
 /-- The `id_taken` loop from entry `k`. -/
-theorem id_taken_loop_spec {H : Usize} (now : U64) {r : types.Fifo engine.Recent H}
+theorem id_taken_loop_spec {H : Usize} (now : U64) {r : fictionet_core.deque.Deque engine.Recent H}
     {xs : List engine.Recent}
-    (h : FifoHolds r xs) (source destination : U32) (protocol : U8) (id : U16) (life : U64) :
+    (h : DequeProofs.Holds r xs) (source destination : U32) (protocol : U8) (id : U16) (life : U64) :
     ∀ n (k : Usize), xs.length - k.val = n → k.val ≤ xs.length →
       send.Ip.id_taken_loop now r source destination protocol id life k =
         ok ((xs.drop k.val).any (liveHit now.val life.val source destination protocol id.val))
@@ -193,14 +157,15 @@ theorem id_taken_loop_spec {H : Usize} (now : U64) {r : types.Fifo engine.Recent
     have hl := h.1
     by_cases lt : k < r.len
     · have lt' : k.val < xs.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
-      have get := fifo_get_spec h k lt'
+      have get : fictionet_core.deque.Deque.get r k = ok (some xs[k.val]) := by
+        rw [DequeProofs.get_spec _ _ h, List.getElem?_eq_getElem lt']
       have drop : xs.drop k.val = xs[k.val] :: xs.drop (k.val + 1) := List.drop_eq_getElem_cons lt'
       obtain ⟨k2, hk2, hv⟩ := ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
       simp at hv
       have rest := id_taken_loop_spec now h source destination protocol id life (n - 1) k2
         (by omega) (by omega)
       rw [hv] at rest
-      simp only [types.Fifo.impl.len, bind_ok, lt, ↓reduceIte, get, drop, List.any_cons, hk2, rest]
+      simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte, get, drop, List.any_cons, hk2, rest]
       rcases xs[k.val] with ⟨key, x⟩
       cases key with
       | V4 s' d p i =>
@@ -214,7 +179,7 @@ theorem id_taken_loop_spec {H : Usize} (now : U64) {r : types.Fifo engine.Recent
     · have ge : xs.length ≤ k.val := by
         have : ¬ r.len.val > k.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
         omega
-      simp only [types.Fifo.impl.len, bind_ok, lt, ↓reduceIte, List.drop_eq_nil_of_le ge,
+      simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte, List.drop_eq_nil_of_le ge,
         List.any_nil]
   termination_by n => n
   decreasing_by omega
@@ -240,8 +205,8 @@ theorem bitAt_zero (id : Nat) : bitAt (Std.Array.repeat 1024#usize 0#u64) id = f
 
 /-- The `taken_ids` loop from entry `k` sets the bit of every Identification
 an entry from `k` on makes live. -/
-theorem taken_ids_loop_spec {H : Usize} (now : U64) {r : types.Fifo engine.Recent H}
-    {xs : List engine.Recent} (h : FifoHolds r xs) (source destination : U32)
+theorem taken_ids_loop_spec {H : Usize} (now : U64) {r : fictionet_core.deque.Deque engine.Recent H}
+    {xs : List engine.Recent} (h : DequeProofs.Holds r xs) (source destination : U32)
     (protocol : U8) (life : U64) :
     ∀ n (k : Usize) (taken : Std.Array U64 1024#usize), xs.length - k.val = n →
       k.val ≤ xs.length →
@@ -253,7 +218,8 @@ theorem taken_ids_loop_spec {H : Usize} (now : U64) {r : types.Fifo engine.Recen
     have hl := h.1
     by_cases lt : k < r.len
     · have lt' : k.val < xs.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
-      have get := fifo_get_spec h k lt'
+      have get : fictionet_core.deque.Deque.get r k = ok (some xs[k.val]) := by
+        rw [DequeProofs.get_spec _ _ h, List.getElem?_eq_getElem lt']
       have drop : xs.drop k.val = xs[k.val] :: xs.drop (k.val + 1) := List.drop_eq_getElem_cons lt'
       obtain ⟨k2, hk2, hv⟩ := ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
       simp at hv
@@ -269,7 +235,7 @@ theorem taken_ids_loop_spec {H : Usize} (now : U64) {r : types.Fifo engine.Recen
           (by omega) (by omega)
         exact ⟨t, ht, fun id lt => by
           rw [bits id lt, bits1 id lt, hv, drop, List.any_cons, Bool.or_assoc]⟩
-      simp only [types.Fifo.impl.len, bind_ok, lt, ↓reduceIte, get, hk2]
+      simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte, get, hk2]
       clear get drop
       revert tail
       rcases xs[k.val] with ⟨key, x⟩
@@ -340,7 +306,7 @@ theorem taken_ids_loop_spec {H : Usize} (now : U64) {r : types.Fifo engine.Recen
         have : ¬ r.len.val > k.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
         omega
       refine ⟨taken, ?_, fun id _ => by simp [List.drop_eq_nil_of_le ge]⟩
-      simp only [types.Fifo.impl.len, bind_ok, lt, ↓reduceIte]
+      simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte]
   termination_by n => n
   decreasing_by omega
 
