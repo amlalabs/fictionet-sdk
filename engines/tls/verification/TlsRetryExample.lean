@@ -34,8 +34,9 @@ def secondHello : ClientHello :=
 
 /-- The example's extension decoder, extended with the cookie (in a
 ClientHello and a HelloRetryRequest), supported_versions in a
-HelloRetryRequest, and the server's supported_groups list (groups 23 and
-29, which an EncryptedExtensions carries, section 4.2.7). -/
+HelloRetryRequest, the server's supported_groups list (groups 23 and
+29, which an EncryptedExtensions carries, section 4.2.7), and
+signature_algorithms (ed25519) in a CertificateRequest (section 4.3.2). -/
 def retryExtension (place : Place) (kind : UInt16) (bytes : Bytes) : Option ExtValue :=
   match place, kind with
   | .ch, 44 => if bytes = cookieBytes then some (.cookie [7]) else none
@@ -44,6 +45,7 @@ def retryExtension (place : Place) (kind : UInt16) (bytes : Bytes) : Option ExtV
   | .ee, 10 => if bytes = [0, 4, 0, 23, 0, 29] then some (.groups [23, 29]) else none
   | .ch, 10 => if bytes = [0, 4, 0, 23, 0, 29] then some (.groups [23, 29])
       else extension place kind bytes
+  | .cr, 13 => if bytes = [0, 2, 8, 7] then some (.schemes [0x0807]) else none
   | _, _ => extension place kind bytes
 
 /-- The example's message decoder, extended with the HelloRetryRequest and,
@@ -61,6 +63,7 @@ theorem retryExtension_cases {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
     (p = .hrr ∧ t = 44 ∧ b = cookieBytes ∧ v = .cookie [7]) ∨
     (p = .hrr ∧ t = 43 ∧ b = [3, 4] ∧ v = .version 0x0304) ∨
     ((p = .ee ∨ p = .ch) ∧ t = 10 ∧ b = [0, 4, 0, 23, 0, 29] ∧ v = .groups [23, 29]) ∨
+    (p = .cr ∧ t = 13 ∧ b = [0, 2, 8, 7] ∧ v = .schemes [0x0807]) ∨
     extension p t b = some v := by
   unfold retryExtension at h
   split at h
@@ -78,8 +81,11 @@ theorem retryExtension_cases {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
     · cases h
   · split at h
     · cases h; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨Or.inr rfl, rfl, by assumption, rfl⟩)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))
+  · split at h
+    · cases h; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl, by assumption, rfl⟩))))
+    · cases h
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))
 
 theorem retryExtension_old {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
     (h : extension p t b = some v) : retryExtension p t b = some v := by
@@ -94,6 +100,7 @@ theorem retryExtension_old {p : Place} {t : UInt16} {b : Bytes} {v : ExtValue}
       subst same
       simp [extension] at h
     · exact h
+  · simp [extension] at h
   · exact h
 
 theorem cookieParses : Tls.cookieG.Parses cookieBytes [7] := by
@@ -108,7 +115,7 @@ theorem retryCodec_extensions : CodecExtensions retryCodec := by
   constructor
   · intro p t b v inter dec
     rcases retryExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ |
-      ⟨rfl, rfl, rfl, rfl⟩ | ⟨place, rfl, rfl, rfl⟩ | h
+      ⟨rfl, rfl, rfl, rfl⟩ | ⟨place, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ | h
     · refine ⟨rfl, Or.inl rfl, ?_⟩
       exact cookieParses
     · refine ⟨rfl, Or.inr rfl, ?_⟩
@@ -116,10 +123,14 @@ theorem retryCodec_extensions : CodecExtensions retryCodec := by
     · refine ⟨rfl, Or.inr rfl, ?_⟩
       simp +decide [Tls.supportedVersionsSH, Tls.Grammar.Parses, Tls.u16G]
     · exact ⟨rfl, place.symm, serverGroupsParses⟩
+    · refine ⟨Or.inl rfl, Or.inr rfl, ?_⟩
+      simp +decide [Tls.signatureSchemeListG, Tls.u16Vec, Tls.vec,
+        Tls.Grammar.Parses, Tls.Bound.Holds, Tls.u16, Tls.be]
     · exact old.sound p t b v inter h
   · intro p t b v inter dec
     rcases retryExtension_cases dec with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ |
-      ⟨rfl, rfl, rfl, rfl⟩ | ⟨_, rfl, rfl, rfl⟩ | h
+      ⟨rfl, rfl, rfl, rfl⟩ | ⟨_, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ | h
+    · rfl
     · rfl
     · rfl
     · rfl
@@ -155,9 +166,9 @@ theorem retryFraming : CodecFraming retryCodec := by
 meets `Supported`. -/
 theorem retrySupported : Supported retryCodec crypto config := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, _, a19,
-    a20, a21, _⟩ := supported
+    a20, a21, _, a23⟩ := supported
   exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-    retryFraming, a19, a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩, retryCodec_extensions⟩
+    retryFraming, a19, a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩, retryCodec_extensions, a23⟩
 
 /-! ## The retried run's states -/
 
@@ -286,7 +297,7 @@ theorem firstHelloStep :
         (SendChunks.done shared)
   have step := Step.send shared shared (.clientHello clientHello) .answerHello
     [.wire (recordBytes ⟨22, 0x0301, encode (.clientHello clientHello)⟩)]
-    (by rfl) (by rfl) (by rfl) (by simp) firstSendChecks.1 firstSendChecks.2 firstEncodable chunk (by rfl) _ _ (Emit.all _ _)
+    (by rfl) (by rfl) (by rfl) (by simp) firstSendChecks.1 firstSendChecks.2 firstEncodable chunk chunk.one_record (by rfl) _ _ (Emit.all _ _)
   simpa [retryInputs, retryEffects, commitMessage, applyMessage, append, installEarly, earlyPsk,
     selectedIdentity, selectedIndex, selectedPsk,
     compatibilityEffects, messageEffects] using step
@@ -330,7 +341,8 @@ theorem secondHelloStep :
         (SendChunks.done afterRetry)
   have step := Step.send afterRetry afterRetry (.clientHello secondHello) .answerHello
     [.wire (recordBytes ⟨22, 0x0303, encode (.clientHello secondHello)⟩)]
-    (by rfl) (by rfl) (by rfl) (by simp) secondSendChecks.1 secondSendChecks.2 secondEncodable chunk (by rfl) _ _ (Emit.all _ _)
+    (by rfl) (by rfl) (by rfl) (by simp) secondSendChecks.1 secondSendChecks.2 secondEncodable chunk
+    (by rw [encode_eq]; exact chunk.one_record) (by rfl) _ _ (Emit.all _ _)
   simpa [retryInputs, retryEffects, commitMessage, applyMessage, append,
     compatibilityEffects, messageEffects] using step
 
@@ -350,7 +362,7 @@ def retryRun : Run retryCodec crypto config where
     | 2 => exact retryStep
     | 3 => exact secondHelloStep
     | n + 4 => simpa [retryStates, retryInputs, retryEffects] using
-        Step.tick (w := retryCodec) (k := crypto) (cfg := config) afterSecond 0
+        Step.tick (w := retryCodec) (k := crypto) (cfg := config) afterSecond 0 (by set_option linter.unusedSimpArgs false in simp [afterSecond, afterRetry, afterHello, shared, start, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
 
 #print axioms retryRun
 
@@ -396,7 +408,7 @@ theorem retryRun_secondClientHelloOk :
       r.toRun = retryRun ∧
       SendsHello (r.inputs 3) secondHello ∧
       Tls.historyRetry (hist (r.trace 3)) = some retryRequest ∧
-      ∃ m ch1, m < 3 ∧ SendsHello (r.inputs m) ch1 ∧
+      ∃ m ch1, m < 3 ∧ SendsHello (r.inputs m) ch1 ∧ Tls.headHello (r.trace m) = none ∧
         (Tls.historyClientHellos (hist (r.trace 3))).head? = some ch1 ∧
         Tls.SecondClientHelloOk
           (senderPolicy retryCodec crypto config r.supported.records (r.states m).nowMs (some ch1))
@@ -580,7 +592,7 @@ theorem serverReceiveStep :
     serverStart _ helloRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [helloRecord] using deliver)
   exact Step.receive serverStart _ (recordBytes helloRecord) helloRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig, serverStart]) (by decide +kernel) record
 
 theorem serverRetryStep :
     Step retryCodec crypto serverConfig serverHeard (serverInputs 1) serverRetried
@@ -612,7 +624,7 @@ theorem serverRetryStep :
   exact Step.send serverHeard serverHeard (.serverHello retryRequest) .retryHello _
     (by simp [heard, serverStart]) (by simp [heard, serverStart]) (by simp [heard, serverStart])
     (by simp +decide)
-    checks.1 checks.2 retryRequest_encodable chunk
+    checks.1 checks.2 retryRequest_encodable chunk chunk.one_record
     (by simp only [serverHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 /-- RFC 8446 section 2, Figure 2, the server's side of its first two
@@ -630,6 +642,7 @@ def serverRun : Run retryCodec crypto serverConfig where
     | 1 => exact serverRetryStep
     | n + 2 =>
       have h := Step.tick (w := retryCodec) (k := crypto) (cfg := serverConfig) serverRetried 0
+        (by simp [serverRetried, serverHeard, commit_nowMs, clockLimit, serverStart, serverConfig, config])
       rwa [tick_idle serverRetried _ retriedTickets] at h
 
 #print axioms serverRun

@@ -132,7 +132,8 @@ theorem x509_client_certificate_accepted :
   have base := HandshakeExample.supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have services : CertificateServicesOk k cfg :=
     ⟨base.1, base.2.1, base.2.2.1, HandshakeExample.x509Service_ok policy store,
-      fun _ _ _ _ accepted => by rw [Examples.config_signature_oid accepted]; decide⟩
+      fun _ _ _ _ accepted => by rw [Examples.config_signature_oid accepted]; decide,
+      base.2.2.2.2.2⟩
   have entriesOf : cert.certificateList.map Tls.CertificateEntry.certData = entries := by
     simp [cert, Function.comp_def]
   have accepted := certificateFailure_x509_complete (c := ({} : State)) (cert := cert)
@@ -168,7 +169,8 @@ theorem x509_revoked_client_certificate_refused :
     ⟨base.1, base.2.1, base.2.2.1, HandshakeExample.x509Service_ok policy store,
       fun _ _ _ _ accepted => by
         rw [signatures] at accepted
-        rw [Examples.config_signature_oid accepted]; decide⟩
+        rw [Examples.config_signature_oid accepted]; decide,
+      base.2.2.2.2.2⟩
   have entriesOf : cert.certificateList.map Tls.CertificateEntry.certData = entries := by
     simp [cert, Function.comp_def]
   obtain ⟨path, selected, revoked⟩ := Examples.revoked_path_rejected

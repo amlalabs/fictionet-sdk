@@ -1117,11 +1117,8 @@ theorem ReceiveRecordL.replays {c d : State} {r : TLSPlaintext} {effects : List 
     have f : (bumpRead cfg { c with earlySkipEnded := true }).failed = c.failed := by
       unfold bumpRead; split <;> rfl
     exact delivered.replays ext retryRandom (rep.keep v f) (f.trans running) snap
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
-    exact delivered.replays ext retryRandom (rep.keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl) running snap
   | badHeader _ _ _ _ _ _ _ abort => exact abort.replays rep snap
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
+  | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | skip => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
@@ -1151,12 +1148,12 @@ theorem StepL.replays {c d : State} {input : Input} {effects : List Effect} {obs
     exact received.replays ext retryRandom rep running snap
   | malformedRecord _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | ignored => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | send sent m phase _ running _ _ order checked _ _ chunks _ _ _ emit =>
+  | send sent m phase _ running _ _ order checked _ _ chunks _ _ _ _ emit =>
     refine emit.preserve (fun s => Replays w cfg s _) (fun _ _ h => h.keep ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl) ?_
     have committed := rep.commit ext retryRandom running order checked snap
     exact committed.keep (commit_keeps _ _ _ chunks.same)
       (by rw [commit_failed, commit_failed, (chunks.sameView).failed])
-  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ emit =>
+  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ _ emit =>
     refine emit.preserve (fun s => Replays w cfg s _) (fun _ _ h => h.keep ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl) ?_
     exact (flight.replays ext retryRandom rep running snap).keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl
   | flush => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
@@ -1171,7 +1168,9 @@ theorem StepL.replays {c d : State} {input : Input} {effects : List Effect} {obs
   | ccs => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | close d _ _ _ sent =>
     (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | cancel d _ _ _ sent =>
+  | cancelClose d _ _ _ _ _ sent =>
+    (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | cancel d _ _ _ _ _ sent =>
     (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | cleanEnd => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | truncatedEnd => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => by simp [erase] at f))
@@ -1189,7 +1188,27 @@ end Steps
 
 theorem Supported.codecExtensions {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) : CodecExtensions w :=
-  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+theorem Supported.greaseFree {w : Codec} {k : Crypto} {cfg : Config}
+    (supported : Supported w k cfg) : GreaseFree cfg :=
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+theorem Supported.credentialsOk {w : Codec} {k : Crypto} {cfg : Config}
+    (supported : Supported w k cfg) : CredentialsOk k cfg :=
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+theorem Supported.freshOk {w : Codec} {k : Crypto} {cfg : Config}
+    (supported : Supported w k cfg) : FreshOk k :=
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+
+/-- `GreaseFree` for a configuration with the same groups and ALPN list and
+other credentials. -/
+theorem GreaseFree.withCredentials {cfg cfg' : Config} (g : GreaseFree cfg)
+    (groups : cfg'.groups = cfg.groups) (alpn : cfg'.alpn = cfg.alpn)
+    (creds : ∀ cred ∈ cfg'.credentials, ∀ s ∈ cred.schemes, ¬ Tls.IsGrease s) :
+    GreaseFree cfg' :=
+  ⟨groups ▸ g.1, creds, alpn ▸ g.2.2⟩
 
 theorem Supported.retryRandom {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) : w.retryRandom = Tls.helloRetryRequestRandom :=

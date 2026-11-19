@@ -107,9 +107,6 @@ theorem ReceiveRecord.application_bound {w : Codec} {k : Crypto} {cfg : Config}
     have length := splitInner_length (by assumption)
     rw [origin.2.1]
     omega
-  case handshakeAlert =>
-    have origin := Deliver.application_origin (by assumption) member
-    cases origin.1
   all_goals first
     | exact False.elim ((Abort.noApplication (by assumption)) bytes early member)
     | simp at member
@@ -215,10 +212,10 @@ theorem reachable_applicationBound {w : Codec} {k : Crypto} {cfg : Config}
     cases transition with
     | input c d pending effects value step fits =>
       have now := step.applicationBound ih.2
-      refine ⟨?_, now.2⟩
-      split
-      · exact now.1
-      · exact ih.1.append now.1
+      refine ⟨fun bytes early member => ?_, now.2⟩
+      rcases mem_queueAfter member with h | h
+      · exact ih.1 bytes early h
+      · exact now.1 bytes early h
     | drain c effect rest =>
       exact ⟨fun bytes early member => ih.1 bytes early (List.mem_cons_of_mem effect member), ih.2⟩
     | empty => exact ⟨by simp [ApplicationBound], ih.2⟩
@@ -234,9 +231,6 @@ theorem ReceiveRecord.ordinary_authenticated {w : Codec} {k : Crypto} {cfg : Con
     have allowed := (Deliver.application_origin (by assumption) member).2.2.2 rfl
     unfold bumpRead at allowed
     split at allowed <;> simpa only [appAllowed] using allowed
-  case handshakeAlert =>
-    have origin := Deliver.application_origin (by assumption) member
-    cases origin.1
   all_goals first
     | exact False.elim ((Abort.noApplication (by assumption)) bytes false member)
     | simp at member

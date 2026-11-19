@@ -1,5 +1,6 @@
 import TlsInvariant
 import TlsGrammarPrefix
+import TlsRuntime
 
 /-! # What TLS provides to QUIC (RFC 9001)
 
@@ -100,20 +101,41 @@ inductive QuicEvent where
 def stateLevel (c : State) (m : Body) : Option Level :=
   messageLevel (decide (c.phase = .connected)) m
 
+/-- RFC 9001 sections 4.1.3 and 6, RFC 8446 sections 4.4.4 and 6.2: why
+TLS refuses handshake bytes QUIC delivered at `level` in state `c`, and the
+alert it raises. Bytes that are no grammar message are decode_error (50). A
+message at a level other than its own in this state, or one with no level
+(EndOfEarlyData, KeyUpdate), is unexpected_message (10). A message at its
+level that fails the engine's own checks gets the alert of the first check
+that fails: a Finished with the wrong verify_data is decrypt_error (51). -/
+def RefusedWith (w : Codec) (k : Crypto) (cfg : Config) (c : State) (level : Level)
+    (bytes : Bytes) (alert : UInt8) : Prop :=
+  (¬ (∃ m, bytes = w.encode m ∧ ∃ h, Tls.Body.syn h m) ∧ alert = 50) ∨
+  ∃ m, bytes = w.encode m ∧
+    ((stateLevel c m ≠ some level ∧ alert = 10) ∨
+     (stateLevel c m = some level ∧
+        fault (handshakeChecks w k cfg c cfg.side.peer m) = some alert))
+
 /-- RFC 9001 sections 4.1.3 and 4.1.4: one event of a QUIC mode, in the
-state before it and the state after it. A message is sent or taken by the
-engine's own transition, at the level of the state it is sent or taken in;
-a secret is one the state holds. -/
+state before it and the state after it. A message is sent or taken only by
+the engine's own transition with every check the stream engine makes
+(`Step.send`, `ReceiveHandshake.accept`), at the level of the state it is
+sent or taken in. A refusal is fatal: the state is erased, as `Abort`
+erases it. A secret is one the state holds. -/
 inductive EventStep (w : Codec) (k : Crypto) (cfg : Config) : State → QuicEvent → State → Prop
   | sent {c : State} {m : Body} {p : Phase} {level : Level} :
-      nextPhase w c cfg.side m = some p → stateLevel c m = some level →
-      m.enc.length < 2 ^ 24 →
+      c.failed = false → nextPhase w c cfg.side m = some p →
+      Good (handshakeChecks w k cfg c cfg.side m) → SenderChecks w k cfg c.nowMs c cfg.side m →
+      w.encodable m → stateLevel c m = some level → m.enc.length < 2 ^ 24 →
       EventStep w k cfg c (.sent level m) (commitMessage w k cfg c cfg.side m p)
   | took {c : State} {m : Body} {p : Phase} {level : Level} :
-      nextPhase w c cfg.side.peer m = some p → stateLevel c m = some level →
+      c.failed = false → nextPhase w c cfg.side.peer m = some p →
+      Good (handshakeChecks w k cfg c cfg.side.peer m) → w.encodable m →
+      stateLevel c m = some level →
       EventStep w k cfg c (.took level m) (commitMessage w k cfg c cfg.side.peer m p)
   | refused {c : State} {level : Level} {bytes : Bytes} {alert : UInt8} :
-      EventStep w k cfg c (.refused level bytes alert) c
+      c.failed = false → RefusedWith w k cfg c level bytes alert →
+      EventStep w k cfg c (.refused level bytes alert) (erase c)
   | secret {c : State} {level : Level} {fromClient : Bool} {s : Bytes} :
       levelSecret c level fromClient = some s →
       EventStep w k cfg c (.secret level fromClient s) c
@@ -150,6 +172,41 @@ def eventsRejects (events : List QuicEvent) (level : Level) (bytes : Bytes) : Op
     | .refused l b a => if l = level ∧ b = bytes then some a else none
     | _ => none
 
+/-- A state a QUIC mode starts from: the engine's initial state after key
+shares and clock time only (`Step.share`, `Step.tick`). No message has been
+sent or taken, no traffic secret exists, and neither Finished is done. -/
+def FreshState (c : State) : Prop :=
+  ∃ now shares counter, now < clockLimit ∧
+    c = { nowMs := now, localShares := shares, randomCounter := counter }
+
+/-- Review 1907: where a QUIC mode's first state comes from. It is the
+engine's initial state after `.prepareShare` and `.tick` inputs only, each
+taken by the engine's own `Step` with no effect. So every key share is one
+the engine generated for a configured group (RFC 8446 section 4.2.8), which
+`FreshState` alone does not say. -/
+inductive Prepared (w : Codec) (k : Crypto) (cfg : Config) : State → Prop
+  | start : Prepared w k cfg (initial cfg).connection
+  | share {c d : State} {group : UInt16} : Prepared w k cfg c →
+      Step w k cfg c (.prepareShare group) d [] → Prepared w k cfg d
+  | tick {c d : State} {elapsed : Nat} : Prepared w k cfg c →
+      Step w k cfg c (.tick elapsed) d [] → Prepared w k cfg d
+
+/-- A prepared state with its clock below the limit is fresh. -/
+theorem Prepared.freshState {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    (prepared : Prepared w k cfg c) (fits : c.nowMs < clockLimit) : FreshState c := by
+  induction prepared with
+  | start => exact ⟨cfg.startTimeMs, [], 0, fits, rfl⟩
+  | share _ step ih =>
+    cases step with
+    | share _ _ _ _ =>
+      obtain ⟨now, shares, counter, _, rfl⟩ := ih fits
+      exact ⟨now, _, _, fits, rfl⟩
+  | tick _ step ih =>
+    cases step with
+    | tick _ lt =>
+      obtain ⟨now, shares, counter, _, rfl⟩ := ih (by omega)
+      exact ⟨_, shares, counter, fits, by simp⟩
+
 /-- RFC 9001: what a QUIC mode of this engine must provide: a walk of the
 engine (crypto `k`, configuration `cfg`) from a fresh state, and the
 obligations below on it. `completed` is whether it reported the handshake
@@ -160,15 +217,13 @@ structure QuicTlsService (w : Codec) where
   states : List State
   events : List QuicEvent
   walk : Walk w k cfg states events
-  /-- The walk starts in a fresh state: no message yet and no traffic
-  secret (section 4.1.4: keys become available as the handshake advances). -/
-  fresh : ∃ c, states[0]? = some c ∧ c.phase = .start ∧ c.clientHandshakeSecret = [] ∧
-    c.serverHandshakeSecret = [] ∧ c.clientApplicationSecret = [] ∧ c.serverApplicationSecret = []
+  /-- The walk starts in a prepared state: the engine's initial state after
+  its own key-share and clock steps only, so no message, no traffic secret
+  and no Finished (section 4.1.4: keys become available as the handshake
+  advances), and every share generated for a configured group. The clock
+  is below the engine's limit. -/
+  fresh : ∃ c, states[0]? = some c ∧ Prepared w k cfg c ∧ c.nowMs < clockLimit
   completed : Bool
-  /-- Section 4.1.3: TLS rejects, with an alert, a well-formed message QUIC
-  delivered that the walk did not take at that level. -/
-  receiveLevel : ∀ level b, (∃ h, Tls.Body.syn h b) → (level, w.encode b) ∈ eventsReceived w events →
-    QuicEvent.took level b ∉ events → (eventsRejects events level (w.encode b)).isSome
   /-- Section 4.1.4: a level's key is reported before a message uses it. -/
   keysFirst : ∀ (i : Nat) (level : Level) (m : Body), level ≠ .initial →
     (events[i]? = some (QuicEvent.sent level m) → ∃ (j : Nat) (s : Bytes), j < i ∧
@@ -203,9 +258,12 @@ structure QuicTlsService (w : Codec) where
   noPostHandshakeAuth : ∀ level bytes cr, (level, bytes) ∈ eventsSent w events →
     bytes = w.encode (.certificateRequest cr) → level ≠ .oneRtt
   /-- Section 8.2: every ClientHello and EncryptedExtensions sent carries
-  quic_transport_parameters, and one received without it is rejected with
-  missing_extension (109; "MUST close the connection with an error of type
-  0x016d (equivalent to a fatal TLS missing_extension alert"). -/
+  quic_transport_parameters, and one received without it is rejected. A
+  ClientHello is refused with the alert of the first check it fails
+  (`EventStep.refused`): missing_extension (109) when the missing extension
+  is its only fault (`missingTransport_fault`; "MUST close the connection
+  with an error of type 0x016d (equivalent to a fatal TLS missing_extension
+  alert"). -/
   transportParameters :
     (∀ l bytes ch, (l, bytes) ∈ eventsSent w events → bytes = w.encode (.clientHello ch) →
       Tls.clientHelloG.syn ch → Has ch.exts transportParametersType) ∧
@@ -213,7 +271,7 @@ structure QuicTlsService (w : Codec) where
       Tls.encryptedExtensionsG.syn ee → Has ee transportParametersType) ∧
     (∀ l ch, (l, w.encode (.clientHello ch)) ∈ eventsReceived w events → Tls.clientHelloG.syn ch →
       ¬ Has ch.exts transportParametersType →
-      eventsRejects events l (w.encode (.clientHello ch)) = some 109) ∧
+      ∃ a, eventsRejects events l (w.encode (.clientHello ch)) = some a) ∧
     (∀ l ee, (l, w.encode (.encryptedExtensions ee)) ∈ eventsReceived w events →
       Tls.encryptedExtensionsG.syn ee → ¬ Has ee transportParametersType →
       eventsRejects events l (w.encode (.encryptedExtensions ee)) = some 109)
@@ -300,7 +358,7 @@ theorem walk_level_took {i : Nat} {level : Level} {m : Body}
     ∃ c, svc.states[i]? = some c ∧ stateLevel c m = some level := by
   obtain ⟨c, _, hc, _, step⟩ := svc.event_step at_
   cases step with
-  | took _ lvl => exact ⟨c, hc, lvl⟩
+  | took _ _ _ _ lvl => exact ⟨c, hc, lvl⟩
 
 /-- RFC 9001 section 4.1.3: the same for a message sent. -/
 theorem walk_level_sent {i : Nat} {level : Level} {m : Body}
@@ -308,7 +366,7 @@ theorem walk_level_sent {i : Nat} {level : Level} {m : Body}
     ∃ c, svc.states[i]? = some c ∧ stateLevel c m = some level ∧ m.enc.length < 2 ^ 24 := by
   obtain ⟨c, _, hc, _, step⟩ := svc.event_step at_
   cases step with
-  | sent _ lvl short => exact ⟨c, hc, lvl, short⟩
+  | sent _ _ _ _ _ lvl short => exact ⟨c, hc, lvl, short⟩
 
 /-- RFC 9001 section 4.1.3: a Finished of the main handshake (taken in a
 state before connected) is taken at the Handshake level, never at 1-RTT. -/
@@ -415,7 +473,7 @@ theorem EventStep.no_oneRtt_finished {w : Codec} {k : Crypto} {cfg : Config} {c 
     {v : Bytes} (main : c.phase ≠ .connected) : ¬ EventStep w k cfg c (.took .oneRtt (.finished v)) d := by
   intro step
   cases step with
-  | took _ lvl => simp [stateLevel, messageLevel, main] at lvl
+  | took _ _ _ _ lvl => simp [stateLevel, messageLevel, main] at lvl
 
 theorem messageLevel_endOfEarlyData (connected : Bool) :
     messageLevel connected .endOfEarlyData = none := rfl
@@ -444,6 +502,309 @@ theorem installHandshake_secrets (w : Codec) (k : Crypto) (cfg : Config) (c : St
     d.clientHandshakeSecret = derive w k h hs "c hs traffic" transcript ∧
     d.serverHandshakeSecret = derive w k h hs "s hs traffic" transcript := by
   simp [installHandshake, suite]
+
+/-- Two handshake encodings agree only with the same type and body. -/
+theorem encode_frame {w : Codec} {b b' : Body} (short : b'.enc.length < 2 ^ 24)
+    (same : w.encode b = w.encode b') : b.msgType = b'.msgType ∧ b.enc = b'.enc := by
+  have same' : Tls.handshakeG.enc ⟨b.msgType, b.enc⟩ = Tls.handshakeG.enc ⟨b'.msgType, b'.enc⟩ :=
+    same
+  have lengths := congrArg List.length same'
+  simp only [Tls.handshakeG, Tls.u8, List.length_append, List.length_singleton,
+    Tls.length_be] at lengths
+  have short' : b.enc.length < 2 ^ 24 := by omega
+  have frame := (Tls.handshakeG_prefixFree ⟨b.msgType, b.enc⟩ ⟨b'.msgType, b'.enc⟩
+    [] [] short' short (by simpa using same')).1
+  simpa using frame
+
+/-- Two encodings of well-formed messages, the second short, agree only for
+the same message. -/
+theorem encode_inj {w : Codec} {b m : Body} (hb : ∃ h, Tls.Body.syn h b)
+    (hm : ∃ h, Tls.Body.syn h m) (short : m.enc.length < 2 ^ 24)
+    (same : w.encode b = w.encode m) : b = m := by
+  obtain ⟨h, hb⟩ := hb
+  obtain ⟨h', hm⟩ := hm
+  obtain ⟨ty, enc⟩ := encode_frame short same
+  exact Tls.body_inj hb hm ty enc
+
+/-- Two encodings agree only for messages of the same type. -/
+theorem encode_type_eq {w : Codec} {b m : Body} (same : w.encode b = w.encode m) :
+    b.msgType = m.msgType := by
+  have first := congrArg List.head? same
+  simpa [Codec.encode, Tls.handshakeG, Tls.u8] using first
+
+/-! ## What the checked walk gives (RFC 9001 sections 4.1 and 6, RFC 8446 sections 4.4.4 and 6) -/
+
+/-- An erased state holds no secret for QUIC. -/
+theorem levelSecret_erase (c : State) (level : Level) (fromClient : Bool) :
+    levelSecret (erase c) level fromClient = none := by
+  cases level <;> cases fromClient <;> rfl
+
+/-- RFC 8446 section 6.2: a refusal is fatal. No event of any kind follows
+it: the erased state sends, takes and refuses nothing, and holds no secret. -/
+theorem Walk.refused_last {w : Codec} {k : Crypto} {cfg : Config} {states : List State}
+    {events : List QuicEvent} (walk : Walk w k cfg states events) {i : Nat} {level : Level}
+    {bytes : Bytes} {alert : UInt8} (at_ : events[i]? = some (.refused level bytes alert)) :
+    ∀ j, i < j → events[j]? = none := by
+  obtain ⟨c, d, _, hd, step⟩ := walk.2 i _ at_
+  cases step
+  have next : events[i + 1]? = none := by
+    cases h : events[i + 1]? with
+    | none => rfl
+    | some e =>
+      obtain ⟨c', d', hc', _, step'⟩ := walk.2 (i + 1) e h
+      rw [hd] at hc'
+      cases hc'
+      cases step' with
+      | sent failed => cases failed
+      | took failed => cases failed
+      | refused failed => cases failed
+      | secret held => rw [levelSecret_erase] at held; cases held
+  intro j lt
+  have len : events.length ≤ i + 1 := by
+    rw [List.getElem?_eq_none_iff] at next
+    exact next
+  rw [List.getElem?_eq_none_iff]
+  omega
+
+/-- Committing its own message leaves the peer's Finished flag alone. -/
+theorem peerFinished_commit_own (w : Codec) (k : Crypto) (cfg : Config) (c : State) (m : Body)
+    (p : Phase) : peerFinished cfg (commitMessage w k cfg c cfg.side m p) = peerFinished cfg c := by
+  unfold peerFinished
+  split
+  · rename_i h
+    rw [commit_clientFinished]
+    cases m <;> simp [h]
+  · rename_i h
+    rw [commit_serverFinished]
+    cases m <;> simp [h]
+
+/-- Only a Finished taken before connected sets the peer's Finished flag. -/
+theorem peerFinished_commit_other (w : Codec) (k : Crypto) (cfg : Config) (c : State) (s : Side)
+    (m : Body) (p : Phase) (other : (∀ v, m ≠ .finished v) ∨ c.phase = .connected) :
+    peerFinished cfg (commitMessage w k cfg c s m p) = peerFinished cfg c := by
+  unfold peerFinished
+  rw [commit_serverFinished, commit_clientFinished]
+  rcases other with notFin | conn
+  · cases m <;> simp_all
+  · cases m <;> simp [conn]
+
+/-- RFC 8446 section 4.4.4 and RFC 9001 section 4.1.1: in a walk from a
+fresh state, once the peer's Finished is done some event took the peer's
+Finished, in a state before connected, and the engine's Finished check
+(the verify_data over the transcript) held there. -/
+theorem Walk.peerFinished_taken {w : Codec} {k : Crypto} {cfg : Config} {states : List State}
+    {events : List QuicEvent} (walk : Walk w k cfg states events) {c0 : State}
+    (start : states[0]? = some c0) (fresh : FreshState c0) :
+    ∀ n c, states[n]? = some c → peerFinished cfg c = true →
+      ∃ (i : Nat) (level : Level) (v : Bytes) (ci : State), i < n ∧
+        events[i]? = some (QuicEvent.took level (.finished v)) ∧
+        states[i]? = some ci ∧ ci.phase ≠ .connected ∧ level = .handshake ∧
+        Good (handshakeChecks w k cfg ci cfg.side.peer (.finished v)) := by
+  intro n
+  induction n with
+  | zero =>
+    intro c hc done
+    rw [start] at hc
+    cases hc
+    obtain ⟨_, _, _, _, rfl⟩ := fresh
+    simp [peerFinished] at done
+  | succ n ih =>
+    intro d hd done
+    have hn : n < events.length := by
+      have := walk.1
+      have : n + 1 < states.length := (List.getElem?_eq_some_iff.mp hd).1
+      omega
+    obtain ⟨e, he⟩ : ∃ e, events[n]? = some e := ⟨_, List.getElem?_eq_getElem hn⟩
+    obtain ⟨c, d', hc, hd', step⟩ := walk.2 n e he
+    rw [hd] at hd'
+    cases hd'
+    by_cases before : peerFinished cfg c = true
+    · obtain ⟨i, level, v, ci, lt, hi, hci, conn, lvl, good⟩ := ih c hc before
+      exact ⟨i, level, v, ci, Nat.lt_succ_of_lt lt, hi, hci, conn, lvl, good⟩
+    · cases step with
+      | sent =>
+        rw [peerFinished_commit_own] at done
+        exact absurd done before
+      | @took m p level running order checked enc lvl =>
+        by_cases fin : ∃ v, m = .finished v ∧ c.phase ≠ .connected
+        · obtain ⟨v, rfl, conn⟩ := fin
+          refine ⟨n, level, v, c, Nat.lt_succ_self n, he, hc, conn, ?_, checked⟩
+          simp [stateLevel, messageLevel, conn] at lvl
+          exact lvl.symm
+        · have other : (∀ v, m ≠ .finished v) ∨ c.phase = .connected := by
+            by_cases conn : c.phase = .connected
+            · exact Or.inr conn
+            · exact Or.inl fun v h => fin ⟨v, h, conn⟩
+          rw [peerFinished_commit_other _ _ _ _ _ _ _ other] at done
+          exact absurd done before
+      | refused =>
+        simp [peerFinished, TlsEngine.erase] at done
+      | secret => exact absurd done before
+
+/-- Spec done check 3 for QUIC (TLS-D1): a walk from a fresh state reports
+the handshake complete only after it took the peer's Finished at the
+Handshake level in a state where the engine's Finished check held. -/
+theorem Walk.complete_authentic {w : Codec} {k : Crypto} {cfg : Config} {states : List State}
+    {events : List QuicEvent} (walk : Walk w k cfg states events) {c0 : State}
+    (start : states[0]? = some c0) (fresh : FreshState c0) {c : State} (mem : c ∈ states)
+    (done : c.serverFinished = true ∧ c.clientFinished = true) :
+    ∃ (i : Nat) (v : Bytes) (ci : State),
+      events[i]? = some (QuicEvent.took .handshake (.finished v)) ∧ states[i]? = some ci ∧
+      ci.phase ≠ .connected ∧ Good (handshakeChecks w k cfg ci cfg.side.peer (.finished v)) := by
+  obtain ⟨n, hn⟩ := List.getElem?_of_mem mem
+  have peer : peerFinished cfg c = true := by
+    unfold peerFinished; split <;> simp [done.1, done.2]
+  obtain ⟨i, level, v, ci, _, hi, hci, conn, rfl, good⟩ :=
+    Walk.peerFinished_taken walk start fresh n c hn peer
+  exact ⟨i, v, ci, hi, hci, conn, good⟩
+
+/-- RFC 9001 section 6: "TLS KeyUpdate messages MUST NOT be sent", and a
+received one is unexpected_message (10). A well-formed KeyUpdate QUIC
+delivers is refused with 10 and nothing else. -/
+theorem RefusedWith.keyUpdate {w : Codec} {k : Crypto} {cfg : Config} {c : State} {level : Level}
+    {r : UInt8} {alert : UInt8} (syn : ∃ h, Tls.Body.syn h (.keyUpdate r))
+    (refused : RefusedWith w k cfg c level (w.encode (.keyUpdate r)) alert) : alert = 10 := by
+  rcases refused with ⟨none_, _⟩ | ⟨m, same, ⟨_, ten⟩ | ⟨lvl, _⟩⟩
+  · exact absurd ⟨_, rfl, syn⟩ none_
+  · exact ten
+  · exfalso
+    have ty := encode_type_eq same
+    cases m <;> simp only [Tls.Body.msgType] at ty <;>
+      first | exact absurd ty (by decide) | simp [stateLevel, messageLevel] at lvl
+
+/-- RFC 9001 section 8.2 with RFC 8446 section 6.2: over QUIC, a ClientHello
+without quic_transport_parameters that passes every check before the
+transport check is refused with missing_extension (109). When it fails an
+earlier check too (for example supported_versions, RFC 8446 section 4.2.1),
+the alert is that check's: both are MUSTs, and the engine checks the hello
+first. -/
+theorem missingTransport_fault {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s : Side}
+    {ch : ClientHello} (quic : cfg.transport = .quic) (missing : ¬ Has ch.exts 57)
+    (others : Good ([(((nextPhase w c s (.clientHello ch)).isSome : Prop), (10 : UInt8))] ++
+      helloChecks w ch ++
+      (match c.firstHello, c.retry with
+       | some first, some retry => [(RetryHello w k cfg first retry ch ∧ RetryOrder first ch, 47)]
+       | _, _ => []))) :
+    fault (handshakeChecks w k cfg c s (.clientHello ch)) = some 109 := by
+  have split : handshakeChecks w k cfg c s (.clientHello ch) =
+      ([(((nextPhase w c s (.clientHello ch)).isSome : Prop), (10 : UInt8))] ++
+        helloChecks w ch ++
+        (match c.firstHello, c.retry with
+         | some first, some retry => [(RetryHello w k cfg first retry ch ∧ RetryOrder first ch, 47)]
+         | _, _ => [])) ++ quicChecks cfg ch.exts := by
+    simp only [handshakeChecks, messageChecks, List.append_assoc]
+    rfl
+  rw [split, fault_append_good others]
+  simp [quicChecks, fault, quic, missing]
+
+/-- A message TLS takes or sends over QUIC is identified by its encoding,
+among the messages that are well formed or are a Finished. -/
+theorem encode_inj_encodable {w : Codec} {b m : Body} (hb : ∃ h, Tls.Body.syn h b)
+    (hm : w.encodable m) (same : w.encode b = w.encode m) : b = m := by
+  obtain ⟨ty, enc⟩ := encode_frame hm.2 same
+  cases m with
+  | finished v =>
+    cases b with
+    | finished v' =>
+      simp only [Tls.Body.enc] at enc
+      rw [enc]
+    | _ =>
+      simp only [Tls.Body.msgType] at ty
+      exact absurd ty (by decide)
+  | _ =>
+    obtain ⟨h, hb⟩ := hb
+    exact Tls.body_inj hb hm.1 ty enc
+
+theorem findSome?_isSome_of_mem {α β : Type} {f : α → Option β} {x : α} {y : β} :
+    ∀ {l : List α}, x ∈ l → f x = some y → (l.findSome? f).isSome
+  | a :: rest, mem, fx => by
+    rw [List.findSome?_cons]
+    cases fa : f a with
+    | some _ => rfl
+    | none =>
+      rcases List.mem_cons.mp mem with rfl | mem
+      · rw [fx] at fa; cases fa
+      · exact findSome?_isSome_of_mem mem fx
+
+namespace QuicTlsService
+
+variable {w : Codec} (svc : QuicTlsService w)
+
+/-- RFC 9001 section 4.1.3, formerly a field: a well-formed message QUIC
+delivered at a level that the walk did not take there was refused, with an
+alert. -/
+theorem receiveLevel : ∀ level b, (∃ h, Tls.Body.syn h b) → (level, w.encode b) ∈ svc.received →
+    QuicEvent.took level b ∉ svc.events → (svc.rejects level (w.encode b)).isSome := by
+  intro level b syn mem notTook
+  obtain ⟨i, e, hi, ge⟩ := mem_filterMap_index _ svc.events mem
+  cases e with
+  | took l m =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at ge
+    obtain ⟨rfl, same⟩ := ge
+    obtain ⟨c, d, _, _, step⟩ := svc.event_step hi
+    cases step with
+    | took _ _ _ enc =>
+      have := encode_inj_encodable syn enc same.symm
+      subst this
+      exact absurd (List.mem_of_getElem? hi) notTook
+  | refused l bytes a =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at ge
+    obtain ⟨rfl, rfl⟩ := ge
+    exact findSome?_isSome_of_mem (y := a) (List.mem_of_getElem? hi) (by simp)
+  | _ => simp at ge
+
+end QuicTlsService
+
+/-! ## The walk is the stream engine's message transition -/
+
+/-- Every `.sent` step is the message part of the stream engine's
+`Step.send` on the same state: with any record chunking of the message in
+the fewest records, from a state that can write and holds nothing, the
+stream engine takes the same send to the same committed state. -/
+theorem EventStep.sent_step {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {level : Level}
+    {m : Body} (step : EventStep w k cfg c (.sent level m) d) :
+    ∃ p, d = commitMessage w k cfg c cfg.side m p ∧
+      ∀ sent effects, c.writeClosed = false → c.writeCanceled = false → c.outgoing = [] →
+        SendChunks w k cfg c (w.encode m) sent effects →
+        effects.length ≤ ((w.encode m).length + 16383) / 16384 →
+        Step w k cfg c (.send m) (commitMessage w k cfg sent cfg.side m p)
+          (effects ++ compatibilityEffects w cfg c [m] ++ messageEffects w k cfg c cfg.side m) := by
+  cases step with
+  | sent running order checked senderOk enc _ _ =>
+    exact ⟨_, rfl, fun sent effects open_ live quiet chunks fewest =>
+      Step.send c sent m _ effects running open_ live order checked senderOk enc chunks fewest
+        quiet _ _ (Emit.all _ _)⟩
+
+/-- Every `.took` step is the stream engine's `ReceiveHandshake.accept` of
+the same message in the same state, ending a record. -/
+theorem EventStep.took_receive {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {level : Level} {m : Body} (step : EventStep w k cfg c (.took level m) d) :
+    ReceiveHandshake w k cfg c m [] d (messageEffects w k cfg c cfg.side.peer m) := by
+  cases step with
+  | took _ order checked _ _ => exact ReceiveHandshake.accept c m [] _ order checked (fun _ => rfl)
+
+/-! ## Nothing owed to QUIC (moved from the QUIC lane's QuicTlsQuiet.lean,
+unchanged, crm/ideas/quic-handshakerun-decision-fable-20261118.md) -/
+
+namespace QuicTlsService
+
+variable {w : Codec} (svc : QuicTlsService w)
+
+/-- After `p` events TLS has nothing for QUIC. RFC 8446 sections 4.1 to 4.4
+(flights, `LocalTurn`): no handshake message is due from this side; section
+4.6.1: "At any time after the server has received the client Finished
+message, it MAY send a NewSessionTicket message", so none is owed once
+connected. RFC 9001 section 4.1.4: "As keys at a given encryption level become
+available to TLS, TLS indicates to QUIC that reading or writing keys at that
+encryption level are available", so every secret the state holds is among the
+first `p` events. -/
+def Quiet (p : Nat) : Prop :=
+  ∃ c, svc.states[p]? = some c ∧
+    (c.failed = false → c.phase ≠ .connected → ¬ LocalTurn svc.cfg c) ∧
+    ∀ level fromClient s, levelSecret c level fromClient = some s →
+      QuicEvent.secret level fromClient s ∈ svc.events.take p
+
+end QuicTlsService
 
 /-! ## A service that meets every obligation -/
 
