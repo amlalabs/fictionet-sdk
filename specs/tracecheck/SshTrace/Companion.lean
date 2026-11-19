@@ -35,6 +35,15 @@ formats:
 * diffie-hellman-group14-sha256 (RFC 8268 §3): the messages and value
   checks of RFC 4253 §8 over the 2048-bit MODP group (RFC 3526 §3), with
   SHA-256 as the hash.
+* diffie-hellman-group-exchange-sha256 and -sha1 (RFC 4419 §3, §4): two
+  messages a side instead of one. The client sends
+  SSH_MSG_KEY_DH_GEX_REQUEST (34) `uint32 min, uint32 n, uint32 max`, the
+  server SSH_MSG_KEX_DH_GEX_GROUP (31) `mpint p, mpint g`, the client
+  SSH_MSG_KEX_DH_GEX_INIT (32) `mpint e`, and the server
+  SSH_MSG_KEX_DH_GEX_REPLY (33) `string K_S, mpint f, string signature`, in
+  that order. "Either side MUST NOT send or accept e or f values that are
+  not in the range [1, p-1]." The group's size and primality are SHOULDs
+  and are not checked.
 
 K_S is checked against the negotiated host key algorithm: ssh-ed25519
 (RFC 8709 §4, a 32-octet key; §6, a 64-octet signature),
@@ -62,6 +71,8 @@ inductive Method where
   | sntrup
   | mlkem
   | dh14
+  /-- RFC 4419 group exchange. -/
+  | gex
   deriving DecidableEq, Repr
 
 def methodOf (kex : Bytes) : Option Method :=
@@ -73,6 +84,8 @@ def methodOf (kex : Bytes) : Option Method :=
     some .sntrup
   else if kex = nm "mlkem768x25519-sha256" then some .mlkem
   else if kex = nm "diffie-hellman-group14-sha256" then some .dh14
+  else if kex = nm "diffie-hellman-group-exchange-sha256" ∨
+      kex = nm "diffie-hellman-group-exchange-sha1" then some .gex
   else none
 
 /-- RFC 5656 §6.1 curve identifiers and their coordinate lengths. -/
@@ -123,14 +136,14 @@ def clientShareOk : Method → Bytes → Bool
   | .ecdh c, q => ecPointOk c q
   | .sntrup, q => q.length == 1158 + 32
   | .mlkem, q => q.length == 1184 + 32
-  | .dh14, _ => false
+  | .dh14, _ | .gex, _ => false
 
 def serverShareOk : Method → Bytes → Bool
   | .x25519, q => q.length == 32
   | .ecdh c, q => ecPointOk c q
   | .sntrup, q => q.length == 1039 + 32
   | .mlkem, q => q.length == 1088 + 32
-  | .dh14, _ => false
+  | .dh14, _ | .gex, _ => false
 
 def pOneStr : Parser Bytes := do let q ← pStr; pEnd; pure q
 def pOneMpint : Parser Int := do let e ← pMpint; pEnd; pure e
@@ -217,6 +230,31 @@ def CompanionKex (c s : KexInit) (init reply : Bytes) : Prop :=
   c.firstKexFollows = false ∧ s.firstKexFollows = false ∧
   methodOk c s init reply = true
 
+/-- SSH_MSG_KEY_DH_GEX_REQUEST after the message number: min, n, max. -/
+def pGexRequest : Parser (UInt32 × UInt32 × UInt32) := do
+  let a ← pU32; let b ← pU32; let c ← pU32; pEnd; pure (a, b, c)
+
+/-- RFC 4419 §3: "Either side MUST NOT send or accept e or f values that
+are not in the range [1, p-1]." -/
+def gexValueOk (p v : Int) : Bool := 1 ≤ v && v ≤ p - 1
+
+/-- The bodies of the four group exchange messages after their numbers:
+the request, the group `p || g`, the client's `e`, and `K_S || f || s`. -/
+def gexOk (c s : KexInit) (request group init reply : Bytes) : Bool :=
+  match (negotiate companionCaps c s).toOption with
+  | none => false
+  | some n =>
+    match methodOf n.kex, pGexRequest.run' request, pMpints2.run' group, pOneMpint.run' init,
+        pDhReply.run' reply with
+    | some .gex, .ok _, .ok (p, _), .ok e, .ok (ks, f, sig) =>
+      gexValueOk p e && gexValueOk p f && hostKeyOk n.hostKey ks && signatureOk n.hostKey sig
+    | _, _, _, _, _ => false
+
+def GexKex (c s : KexInit) (request group init reply : Bytes) : Prop :=
+  MaySendIn otherContext .client (.kexinit c) ∧ MaySendIn otherContext .server (.kexinit s) ∧
+  c.firstKexFollows = false ∧ s.firstKexFollows = false ∧
+  gexOk c s request group init reply = true
+
 def isMethodMsg (side : Side) (num : UInt8) : Side × Msg → Bool
   | (s, .unrecognized n _) => s == side && n == num
   | _ => false
@@ -225,13 +263,22 @@ def sideMsgs (side : Side) (ms : List (Side × Msg)) : List Msg :=
   (ms.filter (fun p => p.1 == side)).map Prod.snd
 
 /-- Each side sends KEXINIT, its one method message and NEWKEYS; the
-server's reply follows the client's init. -/
+server's reply follows the client's init. For group exchange (RFC 4419 §3)
+each side sends two method messages, which alternate: request, group,
+init, reply. -/
 def CompanionExchange (ms : List (Side × Msg)) : Prop :=
   match sideMsgs .client ms, sideMsgs .server ms with
   | [.kexinit c, .unrecognized i init, .newkeys], [.kexinit s, .unrecognized r reply, .newkeys] =>
     i = 30 ∧ r = 31 ∧
     ms.findIdx (isMethodMsg .client 30) < ms.findIdx (isMethodMsg .server 31) ∧
     CompanionKex c s init reply
+  | [.kexinit c, .unrecognized q request, .unrecognized i init, .newkeys],
+    [.kexinit s, .unrecognized g group, .unrecognized r reply, .newkeys] =>
+    q = 34 ∧ g = 31 ∧ i = 32 ∧ r = 33 ∧
+    ms.findIdx (isMethodMsg .client 34) < ms.findIdx (isMethodMsg .server 31) ∧
+    ms.findIdx (isMethodMsg .server 31) < ms.findIdx (isMethodMsg .client 32) ∧
+    ms.findIdx (isMethodMsg .client 32) < ms.findIdx (isMethodMsg .server 33) ∧
+    GexKex c s request group init reply
   | _, _ => False
 
 def CompanionConforms (c : Capture) : Prop :=
@@ -247,6 +294,11 @@ def TraceConforms (c : Capture) : Prop := Conforms c ∨ CompanionConforms c
 
 instance (c s : KexInit) (init reply : Bytes) : Decidable (CompanionKex c s init reply) := by
   unfold CompanionKex
+  infer_instance
+
+instance (c s : KexInit) (request group init reply : Bytes) :
+    Decidable (GexKex c s request group init reply) := by
+  unfold GexKex
   infer_instance
 
 instance (ms : List (Side × Msg)) : Decidable (CompanionExchange ms) := by

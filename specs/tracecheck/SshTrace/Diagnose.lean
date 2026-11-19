@@ -65,6 +65,25 @@ def replyFaults (m : Method) (alg body : Bytes) : String :=
       s!"share {serverShareOk m q} ({q.length} octets), host key {hostKeyOk alg ks}, signature {signatureOk alg sig}"
     | .error e => s!"reply does not parse: {repr e}"
 
+/-- Why a group exchange (RFC 4419) fails `GexKex`. -/
+def gexFaults (ck sk : KexInit) (request group init reply : Bytes) : String :=
+  match kexinitDiagnosis "client" otherContext .client ck,
+      kexinitDiagnosis "server" otherContext .server sk with
+  | some d, _ | none, some d => d
+  | none, none =>
+    if ck.firstKexFollows || sk.firstKexFollows then "first_kex_packet_follows is set"
+    else match negotiate companionCaps ck sk with
+    | .error f => s!"negotiation fails: {repr f}"
+    | .ok n =>
+      match methodOf n.kex, pGexRequest.run' request, pMpints2.run' group, pOneMpint.run' init,
+          pDhReply.run' reply with
+      | some .gex, .ok _, .ok (p, _), .ok e, .ok (ks, f, sig) =>
+        s!"e in [1, p-1] {gexValueOk p e}, f in [1, p-1] {gexValueOk p f}, " ++
+        s!"host key {hostKeyOk n.hostKey ks}, signature {signatureOk n.hostKey sig}, " ++
+        "or the messages out of order"
+      | some .gex, _, _, _, _ => "a group exchange message does not parse"
+      | _, _, _, _, _ => s!"negotiated {text n.kex}, not a group exchange method"
+
 def diagnoseCompanion (c : Capture) : String :=
   match diagnoseFront c with
   | some d => d
@@ -93,6 +112,14 @@ def diagnoseCompanion (c : Capture) : String :=
                 s!"{text n.kex} reply with {text n.hostKey}: {replyFaults m n.hostKey reply}"
               else if !decide (windows ms) then "key exchange window"
               else "conforms"
+      | [.kexinit ck, .unrecognized q request, .unrecognized i init, .newkeys],
+        [.kexinit sk, .unrecognized g group, .unrecognized r reply, .newkeys] =>
+        if !(q == 34 && g == 31 && i == 32 && r == 33) then
+          s!"group exchange message numbers {q}, {g}, {i}, {r}"
+        else if !decide (CompanionExchange ms) then
+          s!"group exchange: {gexFaults ck sk request group init reply}"
+        else if !decide (windows ms) then "key exchange window"
+        else "conforms"
       | _, _ => s!"message sequence: {shape ms}"
 
 def diagnoseDh (c : Capture) : String :=
