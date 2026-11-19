@@ -2,11 +2,12 @@ import DhcpEngineSpec.DurationRange
 
 /-! RFC 2131 sections 3.3 and 4.3.2, RFC 2132 section 9.2: a server's
 own bindings expire less than 2^32 seconds after its clock
-(`Interface.ExpiriesFit`). Every expiry a server writes is a commit time
-plus a committed lease time (`commitBinding`, `deadline s.now d`), and a
-committed lease time is a configured duration, a requested one, or the
-seconds left of an existing binding (`AckDuration`), each of 32 bits; the
-clock only grows. So every step of the spec keeps the bound, every run
+(`Interface.ExpiriesFit`). Every expiry a server writes (`commitBinding`,
+`ackExpiry`) is a commit time plus a committed lease time, `deadline s.now
+d`, or an existing binding's own expiry that a renewal keeps; a committed
+lease time is a configured duration, a requested one, or the seconds left
+of an existing binding (`AckDuration`), each of 32 bits; the clock only
+grows. So every step of the spec keeps the bound, every run
 from a database within it stays within it, and every database the run
 asks storage to persist is within it at the clock it was written and at
 any later restart clock. -/
@@ -151,27 +152,43 @@ theorem ackDuration_fits {c : ServerConfig} {s : ServerState} {m : Message} {poo
       exact policyDuration_fits hc (List.mem_of_getElem? hq) hm
   · exact remaining_fits (hs b (List.mem_of_find?_eq_some hb))
 
-/-- `commitBinding` with 32-bit seconds keeps the bound. -/
+/-- The expiry an ACK commits is within the bound: a deadline from now of
+a 32-bit committed lease time, or an existing binding's own expiry. -/
+theorem ackExpiry_fits {c : ServerConfig} {s : ServerState} {m : Message} {pool : Nat}
+    {committed : Duration} (hd : DurationFits committed) (hs : ExpiriesFit s.now s.bindings) :
+    ∀ t ∈ ackExpiry c s m pool committed, t < s.now + 2 ^ 32 * 1000 := by
+  unfold ackExpiry
+  split
+  · split
+    · exact deadline_fits hd
+    · split
+      · next b hb => exact hs b (List.mem_of_find?_eq_some hb)
+      · exact deadline_fits hd
+  · exact deadline_fits hd
+
+/-- `commitBinding` with an expiry within the bound keeps the bound. -/
 theorem expiriesFit_commitBinding {s : ServerState} {request reply : Message} {pool : Nat}
-    {d : Duration} {dest : Dest} (hd : DurationFits d) (hs : ExpiriesFit s.now s.bindings) :
-    ExpiriesFit (commitBinding s request reply pool d dest).now
-      (commitBinding s request reply pool d dest).bindings := by
+    {e : Option Nat} {dest : Dest} (he : ∀ t ∈ e, t < s.now + 2 ^ 32 * 1000)
+    (hs : ExpiriesFit s.now s.bindings) :
+    ExpiriesFit (commitBinding s request reply pool e dest).now
+      (commitBinding s request reply pool e dest).bindings := by
   intro b hb t ht
   simp only [commitBinding, List.mem_cons, List.mem_filter] at hb ⊢
   rcases hb with rfl | ⟨hb, _⟩
-  · exact deadline_fits hd t ht
+  · exact he t ht
   · exact hs b hb t ht
 
 theorem persistsFit_commitBinding {s : ServerState} {request reply : Message} {pool : Nat}
-    {d : Duration} {dest : Dest} (hd : DurationFits d) (hs : ExpiriesFit s.now s.bindings)
-    (hp : PersistsFit s) : PersistsFit (commitBinding s request reply pool d dest) := by
+    {e : Option Nat} {dest : Dest} (he : ∀ t ∈ e, t < s.now + 2 ^ 32 * 1000)
+    (hs : ExpiriesFit s.now s.bindings)
+    (hp : PersistsFit s) : PersistsFit (commitBinding s request reply pool e dest) := by
   intro bs u hm
   simp only [commitBinding, List.mem_append, List.mem_singleton,
     ServerOutput.persist.injEq, reduceCtorEq, or_false] at hm
   rcases hm with hm | ⟨rfl, _⟩
   · exact hp bs u (List.mem_append.mpr (.inl hm))
   · exact expiriesFit_commitBinding (request := request) (reply := reply) (pool := pool)
-      (dest := dest) hd hs
+      (dest := dest) he hs
 
 theorem expiriesFit_quarantine {s : ServerState} {a : Dhcp.IPv4} {catalog : List Dhcp.IPv4}
     {client : Option ClientKey} (hs : ExpiriesFit s.now s.bindings) :
@@ -222,9 +239,9 @@ theorem receive_fit {c : ServerConfig} {r : Entropy} {s t : ServerState} {x : Re
     (step : ServerReceive c r s x t) (h : Fit s) : Fit t ∧ s.now = t.now := by
   obtain ⟨hs, hp⟩ := h
   cases step with
-  | acknowledge _ _ _ _ _ _ _ _ _ _ _ hd =>
-    have hd' := ackDuration_fits hc hm hs hd
-    exact ⟨⟨expiriesFit_commitBinding hd' hs, persistsFit_commitBinding hd' hs hp⟩, rfl⟩
+  | acknowledge pool _ _ _ _ _ _ _ _ _ _ hd =>
+    have he := ackExpiry_fits (c := c) (m := x.message) (pool := pool) (ackDuration_fits hc hm hs hd) hs
+    exact ⟨⟨expiriesFit_commitBinding he hs, persistsFit_commitBinding he hs hp⟩, rfl⟩
   | discoverOffer => exact ⟨⟨hs, persistsFit_recordOffer hp⟩, rfl⟩
   | decline => exact ⟨⟨expiriesFit_quarantine hs, persistsFit_quarantine hs hp⟩, rfl⟩
   | release => exact ⟨⟨expiriesFit_serverRelease hs, persistsFit_serverRelease hs hp⟩, rfl⟩

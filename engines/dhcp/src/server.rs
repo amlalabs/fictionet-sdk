@@ -657,10 +657,23 @@ mod tests {
         let selecting = request_kind(dhcp::MessageType::Request, Some(1), Some(ADDRESS), 0);
         assert!(selecting == Some(RequestKind::Selecting(1, ADDRESS)));
         assert!(s.ack_duration(0, &key, None, selecting) == Some(Duration::Seconds(3600)));
+        // The committed expiry is the binding's own, 120.5 s ahead, not
+        // the advertised 120 s from now (Astra 2307 DHCP-H1).
+        let kept = Duration::Seconds(120);
+        assert!(s.ack_expiry(0, &key, renewing, kept) == Some(now + 120_500));
+        assert!(s.ack_expiry(0, &key, selecting, kept) == Some(now + 120_000));
+        let stranger = ClientKey::ClientId(vec![9]);
+        assert!(s.ack_expiry(0, &stranger, renewing, kept) == Some(now + 120_000));
+        assert!(
+            s.ack_expiry(0, &key, selecting, Duration::Infinity)
+                .is_none()
+        );
         let mut c = config();
         c.renewal_authority = vec![0];
         let s = S::new(c, now, vec![binding(Some(now + 120_500))], vec![]).unwrap();
         assert!(s.ack_duration(0, &key, None, renewing) == Some(Duration::Seconds(3600)));
+        let policy = Duration::Seconds(3600);
+        assert!(s.ack_expiry(0, &key, renewing, policy) == Some(now + 3_600_000));
         assert!(request_kind(dhcp::MessageType::Request, Some(1), None, 0).is_none());
         assert!(request_kind(dhcp::MessageType::Request, None, None, 0).is_none());
         assert!(request_kind(dhcp::MessageType::Discover, None, None, ADDRESS).is_none());

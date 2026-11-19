@@ -121,8 +121,8 @@ theorem released_inactive (s : ServerState) (m : Message) :
 client. The new binding is the only record of its address, so history
 cannot accumulate across the clients of one address. -/
 theorem reassigned_history_retired {s : ServerState} {request reply : Message} {pool : Nat}
-    {duration : Dhcp.Duration} {dest : Dest} :
-    ∀ b ∈ (commitBinding s request reply pool duration dest).bindings,
+    {expires : Option Nat} {dest : Dest} :
+    ∀ b ∈ (commitBinding s request reply pool expires dest).bindings,
       b.address = reply.yiaddr ∨ b.key = clientKey request →
         b.key = clientKey request ∧ b.address = reply.yiaddr ∧ b.active = true := by
   intro b hb same
