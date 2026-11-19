@@ -9,14 +9,17 @@ passes it to the certificate check (`ReuseAllowed`, `AuthoritiesChecked`,
 RFC 9113 section 9.1.1), so it must name the same address to any reader of
 IPv6 text. This file proves that it does.
 
-- `canonicalHost_parses`: when `ipv6Words` reads the words `ws` from a host,
-  it reads the same `ws` back from their canonical text. Every spelling of
-  one address (compressed, expanded, with an embedded IPv4 address) has the
-  same words, so the same canonical text.
-- `ipv6B_render`: the same on octets (`ipv6B`), for any eight 16-bit words.
+- `canonicalHost_parses`: when `canonicalHost` reads the words `ws` from a
+  bracketed host, it writes "[" ++ inner ++ "]" with `ipv6Words inner =
+  some ws`. Every spelling of one address (compressed, expanded, with an
+  embedded IPv4 address) has the same words, so the same canonical text.
+- `canonicalHost_idem`: for every host, `canonicalHost` of its own output
+  is that output.
+- `render_parses` (the words' text read back) and `ipv6B_render` (the same
+  on octets, for any eight 16-bit words) are the lemmas below them.
 -/
 
-open Http2Spec.Interface (hexText hexValue ipv6Words uriString ascii)
+open Http2Spec.Interface (canonicalHost hexText hexValue ipv6Words uriString ascii)
 open Http2EngineOriginSpec Http2EngineSplit Http2EnginePort Http2EngineIpv6 Http2EngineRoom
 
 namespace Http2EngineHost
@@ -227,12 +230,10 @@ theorem render_eq (ws : List Nat) (hw : ∀ w ∈ ws, w < 65536) :
   simp only [Function.comp]
   rw [(wordText_spec w (hw w hwm)).2.2.2.2, hexText, String.toList_ofList]
 
-/-- RFC 3986 section 3.2.2, RFC 4291 section 2.2, RFC 9113 section 9.1.1:
-when `ipv6Words` reads the words `ws` from a host's octets (`uriString y`),
-it reads the same `ws` back from the text `canonicalHost` writes for them.
-So the key a host gets (`originKey`), which is also what the certificate
-check of `ReuseAllowed` receives, names the same address. -/
-theorem canonicalHost_parses (y : List UInt8) (ws : List Nat)
+/-- When `ipv6Words` reads the words `ws` from a host's octets
+(`uriString y`), it reads the same `ws` back from their text, eight
+`hexText` words with ":" between. -/
+theorem render_parses (y : List UInt8) (ws : List Nat)
     (h : ipv6Words (uriString y) = some ws) :
     ipv6Words (String.intercalate ":" (ws.map hexText)) = some ws := by
   rw [ipv6Words_eq] at h
@@ -240,7 +241,85 @@ theorem canonicalHost_parses (y : List UInt8) (ws : List Nat)
   rw [render_eq ws hw, ipv6Words_eq]
   exact ipv6B_render ws h8 hw
 
+/-! ## `canonicalHost` itself -/
+
+/-- The text between the brackets of a host's octets. -/
+theorem inner_uriString (x : List UInt8) :
+    String.ofList ((uriString x).toList.drop 1 |>.dropLast) = uriString ((x.drop 1).dropLast) := by
+  simp [uriString_eq, List.map_dropLast]
+
+theorem bracket_toList (s : String) : ("[" ++ s ++ "]").toList = '[' :: s.toList ++ [']'] := by
+  simp [String.toList_append]
+
+/-- `canonicalHost` of any bracketed text. -/
+theorem canonicalHost_bracket (s : String) :
+    canonicalHost ("[" ++ s ++ "]") = match ipv6Words s with
+      | some ws => "[" ++ String.intercalate ":" (ws.map hexText) ++ "]"
+      | none => "[" ++ s ++ "]" := by
+  have hs : ("[" ++ s ++ "]").startsWith "[" = true := by
+    rw [String.startsWith_string_iff, bracket_toList]
+    exact ⟨s.toList ++ [']'], rfl⟩
+  have he : ("[" ++ s ++ "]").endsWith "]" = true := by
+    rw [show ("[" ++ s ++ "]").endsWith "]" = ("[" ++ s ++ "]").toSlice.endsWith "]" from rfl,
+      String.Slice.endsWith_string_iff, String.copy_toSlice, bracket_toList]
+    exact ⟨'[' :: s.toList, by simp⟩
+  have hin : String.ofList (("[" ++ s ++ "]").toList.drop 1 |>.dropLast) = s := by
+    rw [bracket_toList]
+    simp
+  unfold canonicalHost
+  simp only [hs, he, Bool.and_self, ↓reduceIte]
+  rw [hin]
+  cases ipv6Words s <;> rfl
+
+/-- RFC 3986 section 3.2.2, RFC 4291 section 2.2, RFC 9113 section 9.1.1:
+when `canonicalHost` reads the words `ws` from a bracketed host, the text
+it writes between the brackets is read back by `ipv6Words` as the same
+`ws`. So the key a host gets (`originKey`), which is also what the
+certificate check of `ReuseAllowed` and `AuthoritiesChecked` receives,
+names the same address. -/
+theorem canonicalHost_parses (x : List UInt8) (ws : List Nat)
+    (hb : ((uriString x).startsWith "[" && (uriString x).endsWith "]") = true)
+    (h : ipv6Words (String.ofList ((uriString x).toList.drop 1 |>.dropLast)) = some ws) :
+    ∃ inner, canonicalHost (uriString x) = "[" ++ inner ++ "]" ∧ ipv6Words inner = some ws := by
+  refine ⟨String.intercalate ":" (ws.map hexText), ?_, ?_⟩
+  · unfold canonicalHost
+    simp only [hb, ↓reduceIte]
+    rw [h]
+  · rw [inner_uriString] at h
+    exact render_parses _ ws h
+
+/-- Every host: `canonicalHost` changes nothing it has already written. -/
+theorem canonicalHost_idem (x : List UInt8) :
+    canonicalHost (canonicalHost (uriString x)) = canonicalHost (uriString x) := by
+  by_cases hb : ((uriString x).startsWith "[" && (uriString x).endsWith "]") = true
+  · cases h : ipv6Words (String.ofList ((uriString x).toList.drop 1 |>.dropLast)) with
+    | none =>
+      have hk : canonicalHost (uriString x) = uriString x := by
+        unfold canonicalHost
+        simp only [hb, ↓reduceIte]
+        rw [h]
+      rw [hk, hk]
+    | some ws =>
+      obtain ⟨inner, hk, hi⟩ := canonicalHost_parses x ws hb h
+      have hk' : canonicalHost (uriString x) =
+          "[" ++ String.intercalate ":" (ws.map hexText) ++ "]" := by
+        unfold canonicalHost
+        simp only [hb, ↓reduceIte]
+        rw [h]
+      have hr : ipv6Words (String.intercalate ":" (ws.map hexText)) = some ws := by
+        rw [inner_uriString] at h
+        exact render_parses _ ws h
+      rw [hk', canonicalHost_bracket, hr]
+  · have hk : canonicalHost (uriString x) = uriString x := by
+      unfold canonicalHost
+      simp only [Bool.not_eq_true] at hb
+      simp only [hb, Bool.false_eq_true, ↓reduceIte]
+    rw [hk, hk]
+
 end Http2EngineHost
 
 #print axioms Http2EngineHost.ipv6B_render
+#print axioms Http2EngineHost.render_parses
+#print axioms Http2EngineHost.canonicalHost_bracket
 #print axioms Http2EngineHost.canonicalHost_parses
+#print axioms Http2EngineHost.canonicalHost_idem
