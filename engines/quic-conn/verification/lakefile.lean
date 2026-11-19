@@ -139,3 +139,4 @@ package quicConnectionProofs where
 -- The client handshake prefix at any table of at least two rows, and the owed
 -- Initial ACK sent and flushed before the clock moves.
 @[default_target] lean_lib QuicHandshakePrefix
+@[default_target] lean_lib QuicConnRetryTimer
