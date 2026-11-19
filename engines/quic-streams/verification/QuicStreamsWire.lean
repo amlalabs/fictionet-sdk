@@ -142,15 +142,27 @@ theorem wireFields_receiveFrame {c : Choice} {m n : Machine} {f : Frame}
     (h : receiveFrame c m f = .ok (n, out)) : WireFieldsHeld n := by
   cases f with
   | stream id offset bytes fin =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact w
+    by_cases invalid : offset + bytes.length ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h
     · rename_i p s events prepared
       have pw := wireFields_prepare w prepared
-      have member := (prepare_bounded b prepared).2.1
+      have member := (prepare_bounded b retired prepared).2.1
       exact wireFields_commit pw (fun t ht => wireFields_receiveData (pw id s member) ht) h
   | resetStream id error size =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact w
+    by_cases invalid : error ≥ bound ∨ size ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h
       exact w
@@ -158,10 +170,15 @@ theorem wireFields_receiveFrame {c : Choice} {m n : Machine} {f : Frame}
       · cases h
       · rename_i p s events prepared
         have pw := wireFields_prepare w prepared
-        have member := (prepare_bounded b prepared).2.1
+        have member := (prepare_bounded b retired prepared).2.1
         exact wireFields_commit pw (fun t ht => wireFields_receiveReset (pw id s member) ht) h
   | stopSending id error =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact w
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · rename_i small
@@ -172,7 +189,7 @@ theorem wireFields_receiveFrame {c : Choice} {m n : Machine} {f : Frame}
       split at h
       · cases h
       · rename_i p s events prepared
-        obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+        obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
         have pw := wireFields_prepare w prepared
         have sw := pw id s member
         have emittedBound : s.emitted < bound := by
@@ -196,20 +213,28 @@ theorem wireFields_receiveFrame {c : Choice} {m n : Machine} {f : Frame}
               (s := { s with peerStop := s.peerStop.or (some error) })
               ⟨sw.finalSize, sw.sendError, sw.receiveError, sw.resetRequested⟩
   | maxStreamData id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact w
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
       · cases h
       · rename_i p s events prepared
         have pw := wireFields_prepare w prepared
-        have member := (prepare_bounded b prepared).2.1
+        have member := (prepare_bounded b retired prepared).2.1
         have sw := pw id s member
         cases h
         exact wireFields_replace pw
           ⟨sw.finalSize, sw.sendError, sw.receiveError, sw.resetRequested⟩
   | streamDataBlocked id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact w
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -358,9 +383,11 @@ theorem wireFields_step {m n : Machine} {a : Action} {out : List Effect}
   | maxStreams => exact w
   | dataBlocked => exact w
   | streamsBlocked => exact w
-  | retire live member send receive first =>
-    have sw := w _ _ member
-    exact wireFields_replace w ⟨sw.finalSize, sw.sendError, sw.receiveError, sw.resetRequested⟩
+  | retire live member send receive =>
+    intro j u hu
+    simp only [Function.update_apply] at hu
+    split_ifs at hu
+    exact w j u hu
   | closed => exact w
   | acknowledge => exact wireFields_acknowledge w _
   | lost => exact wireFields_lose w b _
@@ -414,14 +441,26 @@ theorem receiveFrame_peerMaxData {c : Choice} {m n : Machine} {f : Frame}
     (h : receiveFrame c m f = .ok (n, out)) : n.peerMaxData < bound := by
   cases f with
   | stream id offset bytes fin =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact before
+    by_cases invalid : offset + bytes.length ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h
     · rename_i p s events prepared
       rw [commit_peerMaxData h, prepare_peerMaxData prepared]
       exact before
   | resetStream id error size =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact before
+    by_cases invalid : error ≥ bound ∨ size ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h; exact before
     · split at h
@@ -430,7 +469,12 @@ theorem receiveFrame_peerMaxData {c : Choice} {m n : Machine} {f : Frame}
         rw [commit_peerMaxData h, prepare_peerMaxData prepared]
         exact before
   | stopSending id error =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact before
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -444,7 +488,12 @@ theorem receiveFrame_peerMaxData {c : Choice} {m n : Machine} {f : Frame}
         · split at h <;> simp only [Except.ok.injEq, Prod.mk.injEq] at h <;>
             obtain ⟨rfl, -⟩ := h <;> simpa only [replace, same] using before
   | maxStreamData id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact before
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -454,7 +503,10 @@ theorem receiveFrame_peerMaxData {c : Choice} {m n : Machine} {f : Frame}
         cases h
         simpa only [replace, same] using before
   | streamDataBlocked id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact before
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -576,13 +628,25 @@ theorem receiveFrame_wire_shape {c : Choice} {m n : Machine} {f g : Frame}
     ∃ id s, n.streams id = some s ∧ g = resetFrame s := by
   cases f with
   | stream id offset bytes fin =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      simp at wire
+    by_cases invalid : offset + bytes.length ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h
     · rename_i p s events prepared
       exact False.elim (commit_noWire (prepare_noWire prepared) h g wire)
   | resetStream id error size =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> simp at wire
+    by_cases invalid : error ≥ bound ∨ size ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h; simp at wire
     · split at h
@@ -590,7 +654,12 @@ theorem receiveFrame_wire_shape {c : Choice} {m n : Machine} {f g : Frame}
       · rename_i p s events prepared
         exact False.elim (commit_noWire (prepare_noWire prepared) h g wire)
   | stopSending id error =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      simp at wire
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -613,7 +682,12 @@ theorem receiveFrame_wire_shape {c : Choice} {m n : Machine} {f g : Frame}
             rcases wire with old | impossible
           all_goals first | exact False.elim (clean g old) | simp_all
   | maxStreamData id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      simp at wire
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -622,7 +696,10 @@ theorem receiveFrame_wire_shape {c : Choice} {m n : Machine} {f g : Frame}
         cases h
         exact False.elim (prepare_noWire prepared g wire)
   | streamDataBlocked id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> simp at wire
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -759,7 +836,7 @@ theorem reachable_wire_wellFormed {m n : Machine} {a : Action} {out : List Effec
     simp only [List.mem_singleton, Effect.wire.injEq] at wire
     subst f
     exact range
-  | maxStreams live kind range =>
+  | maxStreams live kind range accepted room =>
     simp only [List.mem_singleton, Effect.wire.injEq] at wire
     subst f
     change _ < 2 ^ 62

@@ -49,3 +49,6 @@ package quicStreamProofs where
 -- Stream-name creation as it was before it used the shared Admission.Unused and
 -- Admission.advance, and its equivalence with them. Nothing imports it.
 @[default_target] lean_lib QuicStreamsIdsEquivalence
+
+@[default_target] lean_lib QuicStreamsRows
+@[default_target] lean_lib QuicStreamsRowsWitness

@@ -7,14 +7,17 @@ use crate::{
     transport::{ReadState, Session, Transport},
 };
 
+/// Hash selected by the negotiated cipher suite.
 #[derive(Clone, Copy)]
 pub enum Hash {
+    /// SHA-256 with a 32-byte output.
     Sha256,
+    /// SHA-384 with a 48-byte output.
     Sha384,
 }
 
 impl Hash {
-    fn output_len(self) -> usize {
+    const fn output_len(self) -> usize {
         match self {
             Self::Sha256 => 32,
             Self::Sha384 => 48,
@@ -22,13 +25,25 @@ impl Hash {
     }
 }
 
+/// Digest or secret with the negotiated hash's output length.
 pub enum Digest {
+    /// SHA-256 output.
     Sha256([u8; 32]),
+    /// SHA-384 output.
     Sha384([u8; 48]),
 }
 
 impl Digest {
-    fn bytes(&self) -> &[u8] {
+    /// The hash this digest is an output of.
+    #[must_use]
+    pub const fn hash(&self) -> Hash {
+        match self {
+            Self::Sha256(_) => Hash::Sha256,
+            Self::Sha384(_) => Hash::Sha384,
+        }
+    }
+
+    const fn bytes(&self) -> &[u8] {
         match self {
             Self::Sha256(digest) => digest,
             Self::Sha384(digest) => digest,
@@ -40,8 +55,11 @@ impl Digest {
 /// output; `expand` returns exactly the requested output length. Both
 /// perform HKDF-Expand-Label with the TLS 1.3 label prefix.
 pub trait Hkdf {
+    /// Hashes the supplied octets.
     fn hash(&self, hash: Hash, bytes: &[u8]) -> Digest;
+    /// Expands a TLS label to one digest.
     fn expand_digest(&self, hash: Hash, secret: &[u8], label: &[u8], context: &[u8]) -> Digest;
+    /// Expands a TLS label to the requested number of bytes.
     fn expand(
         &self,
         hash: Hash,
@@ -52,27 +70,23 @@ pub trait Hkdf {
     ) -> Vec<u8>;
 }
 
-pub struct ExportKey {
-    pub hash: Hash,
-    pub secret: Option<Digest>,
-}
-
+/// Normal and early exporter secrets for one connection, each installed by
+/// the handshake. A secret's hash is the hash of its digest, so the two
+/// cannot disagree.
 pub struct Exporters {
-    pub normal: ExportKey,
-    pub early: ExportKey,
+    /// `exporter_master_secret`, once the server's Finished is in the transcript.
+    pub normal: Option<Digest>,
+    /// `early_exporter_master_secret`, when the `ClientHello` offered a PSK.
+    pub early: Option<Digest>,
 }
 
 impl Exporters {
-    pub fn new() -> Self {
+    /// Creates exporter slots with no installed secrets.
+    #[must_use]
+    pub const fn new() -> Self {
         Self {
-            normal: ExportKey {
-                hash: Hash::Sha256,
-                secret: None,
-            },
-            early: ExportKey {
-                hash: Hash::Sha256,
-                secret: None,
-            },
+            normal: None,
+            early: None,
         }
     }
 }
@@ -83,7 +97,7 @@ impl Default for Exporters {
     }
 }
 
-fn label_ascii(label: &[u8]) -> bool {
+const fn label_ascii(label: &[u8]) -> bool {
     let mut at = 0;
     while at < label.len() {
         let byte = label[at];
@@ -95,7 +109,7 @@ fn label_ascii(label: &[u8]) -> bool {
     true
 }
 
-impl ExportKey {
+impl Digest {
     fn derive<C: Hkdf>(
         &self,
         crypto: &C,
@@ -103,19 +117,15 @@ impl ExportKey {
         context: Option<&[u8]>,
         len: usize,
     ) -> Vec<u8> {
-        let empty_hash = crypto.hash(self.hash, &[]);
-        let derived = match &self.secret {
-            Some(secret) => {
-                crypto.expand_digest(self.hash, secret.bytes(), label, empty_hash.bytes())
-            }
-            None => crypto.expand_digest(self.hash, &[], label, empty_hash.bytes()),
-        };
+        let hash = self.hash();
+        let empty_hash = crypto.hash(hash, &[]);
+        let derived = crypto.expand_digest(hash, self.bytes(), label, empty_hash.bytes());
         let context_hash = match context {
-            Some(context) => crypto.hash(self.hash, context),
+            Some(context) => crypto.hash(hash, context),
             None => empty_hash,
         };
         crypto.expand(
-            self.hash,
+            hash,
             derived.bytes(),
             b"exporter",
             context_hash.bytes(),
@@ -130,7 +140,7 @@ impl ExportKey {
         context: Option<&[u8]>,
         len: usize,
     ) -> Option<Vec<u8>> {
-        if len > 255 * self.hash.output_len() {
+        if len > 255 * self.hash().output_len() {
             return None;
         }
         if label.is_empty() | (label.len() > 249) {
@@ -152,16 +162,18 @@ impl<B, S> Connection<B, S> {
         context: Option<&[u8]>,
         len: usize,
     ) -> Option<Vec<u8>> {
-        if early {
-            if self.exporters.early.secret.is_none() {
+        let secret = if early {
+            &self.exporters.early
+        } else {
+            if !self.progress.client_finished {
                 return None;
             }
-            return self.exporters.early.checked(crypto, label, context, len);
+            &self.exporters.normal
+        };
+        match secret {
+            Some(secret) => secret.checked(crypto, label, context, len),
+            None => None,
         }
-        if !self.progress.client_finished {
-            return None;
-        }
-        self.exporters.normal.checked(crypto, label, context, len)
     }
 }
 
@@ -180,8 +192,9 @@ impl<B, S, P, E, const T: usize, const N: usize>
             return None;
         }
         match self.read_state() {
-            ReadState::Open(session) => session.state.export(crypto, early, label, context, len),
-            ReadState::Closed(session) => session.state.export(crypto, early, label, context, len),
+            ReadState::Open(session) | ReadState::Closed(session) => {
+                session.state.export(crypto, early, label, context, len)
+            }
             ReadState::Failed => None,
         }
     }
@@ -196,9 +209,8 @@ impl<B, S, P, E, const T: usize, const N: usize>
         context: Option<&[u8]>,
         len: usize,
     ) -> bool {
-        let bytes = match self.export_value(crypto, early, label, context, len) {
-            Some(bytes) => bytes,
-            None => return false,
+        let Some(bytes) = self.export_value(crypto, early, label, context, len) else {
+            return false;
         };
         self.emit(Output::Exported { bytes, early }).is_ok()
     }

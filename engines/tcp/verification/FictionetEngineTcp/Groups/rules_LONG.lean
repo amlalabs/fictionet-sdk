@@ -7,10 +7,9 @@ public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.control_lift_seq
+public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 public import FictionetEngineTcp.Groups.rules_record_sacks_loop
@@ -18,6 +17,7 @@ public import FictionetEngineTcp.Groups.rules_record_clock
 public import FictionetEngineTcp.Groups.rules_record_ack
 public import FictionetEngineTcp.Groups.send_Sent_length
 public import FictionetEngineTcp.Groups.send_texts
+public import FictionetEngineTcp.Groups.types_Payload_wide_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,13 +49,15 @@ def rules.text_length
   Std.U8)) (p : types.Segment B) :
   Result Std.U64
   := do
-  let i ← types.Payload.len coreconvertAsRefBSliceU8Inst p.payload
-  let n ← lift (UScalar.cast .U64 i)
-  let i1 ← rules.LONG
+  let n ← types.Payload.wide_len coreconvertAsRefBSliceU8Inst p.payload
+  let i ← rules.LONG
+  let i1 ← lift (UScalar.cast .U128 i)
   if n < i1
-  then ok n
-  else let i2 ← lift (n &&& 4294967295#u64)
-       i1 + i2
+  then ok (UScalar.cast .U64 n)
+  else
+    let i2 ← lift (n &&& 4294967295#u128)
+    let i3 ← lift (UScalar.cast .U64 i2)
+    i + i3
 
 /-- [fictionet_engine_tcp::rules::segment_length]:
     Source: 'engines/tcp/src/rules.rs'

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.table_Table_get_mut
+public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcpShape.Groups.Connections
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

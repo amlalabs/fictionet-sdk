@@ -25,9 +25,31 @@ structure Summary where
   eliciting : Bool
   stream_bytes : Std.U64
   acked : Std.U64
+  newly_eliciting : Bool
+  newly : Std.U64
   lost : Std.U64
   visited : Std.U64
   ranges : Std.U64
+
+/-- [fictionet_engine_quic_shape::{impl core::clone::Clone for fictionet_engine_quic_shape::Summary}::clone]:
+    Source: 'engines/quic-shape/src/lib.rs'
+    Visibility: public -/
+def Summary.Insts.CoreCloneClone.clone (self : Summary) : Result Summary := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_quic_shape::{impl core::clone::Clone for fictionet_engine_quic_shape::Summary}]
+    Source: 'engines/quic-shape/src/lib.rs' -/
+@[reducible]
+def Summary.Insts.CoreCloneClone : core.clone.Clone Summary := {
+  clone := Summary.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_quic_shape::{impl core::marker::Copy for fictionet_engine_quic_shape::Summary}]
+    Source: 'engines/quic-shape/src/lib.rs' -/
+@[reducible]
+def Summary.Insts.CoreMarkerCopy : core.marker.Copy Summary := {
+  cloneInst := Summary.Insts.CoreCloneClone
+}
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Summary}::new]:
     Source: 'engines/quic-shape/src/lib.rs'
@@ -38,6 +60,8 @@ def Summary.new : Result Summary := do
       eliciting := false,
       stream_bytes := 0#u64,
       acked := 0#u64,
+      newly_eliciting := false,
+      newly := 0#u64,
       lost := 0#u64,
       visited := 0#u64,
       ranges := 0#u64

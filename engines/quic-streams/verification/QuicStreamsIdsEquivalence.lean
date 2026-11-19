@@ -17,7 +17,7 @@ and direction bits (section 2.1), opening every lower missing name of the
 same type when a name is opened (sections 2.1 and 3.2; HTTP/2 instead treats
 skipped identifiers as closed), the 2^60 name bound, and the cumulative
 MAX_STREAMS limit `nameLimit` (section 4.6), which no retirement refunds:
-a retired stream keeps its record and its name.
+a retired stream keeps its name while its row is deleted.
 -/
 
 namespace QuicStreamSpec.Before

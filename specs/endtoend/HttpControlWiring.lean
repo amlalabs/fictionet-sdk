@@ -11,15 +11,16 @@ deriving instance DecidableEq for Item
 
 def nextHost (ep : Side) (h : TcpSpec.Host) : TcpCall → TcpSpec.Host
   | .step _ t => t
-  | .receive i ch => h.receive i (iss ep) ch
-  | .write id span ch => h.command id (.write span false) (iss ep) ch
-  | .transmit _ => { h with ipQueue := h.ipQueue.drop 1 }
-  | .read _ => { h with userQueue := h.userQueue.drop 1 }
+  | .receive i ch => h.receive i (receiveIss (iss ep) h i) ch
+  | .write id span ch => h.command id (.write span false) (commandIss (iss ep) h id) ch
+  | .transmit _ => (nextIp h).2
+  | .read _ => (nextUser h).2
 
 theorem nextHost_exact (ok : TcpCalled (iss ep) h c t) : nextHost ep h c = t := by
   cases c with
   | step _ _ => exact ok.2.1
-  | receive _ _ | transmit _ | read _ => exact ok.2.symm
+  | receive _ _ => exact ok.2.symm
+  | transmit _ | read _ => exact congrArg Prod.snd ok
   | write _ _ _ => exact ok.1.symm
 
 def nextHosts (h : Side → TcpSpec.Host) : Call → Side → TcpSpec.Host

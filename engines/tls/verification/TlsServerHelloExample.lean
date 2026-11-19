@@ -71,7 +71,7 @@ theorem sharedIs : serverShared = { serverStart with
     phase := .answerHello, firstHello := some clientHello, hello := some clientHello,
     randomCounter := 3, transcript := encode (.clientHello clientHello),
     localShares := [(29, List.replicate 64 0)] } := by
-  simp [serverShared, heardIs, serverStart, crypto]
+  simp [serverShared, heardIs, serverStart, crypto, privateKeyLimit]
 
 /-- The server after sending its ServerHello. -/
 def serverAnswered : State :=
@@ -133,22 +133,41 @@ theorem shareStep :
     simp [heardIs, serverStart]
   exact Step.share serverHeard 29 heard.1 (Or.inr (Or.inr heard.2)) (by simp [serverConfig, config])
 
-theorem replyChecks :
-    Good (handshakeChecks retryCodec crypto serverConfig serverShared .server
-      (.serverHello serverReply)) ∧
-    SenderChecks retryCodec crypto serverConfig serverShared.nowMs serverShared .server
-      (.serverHello serverReply) := by
+/-- The ServerHello passes every check under the example server configuration
+with any one X.509 credential that signs with ed25519, and any ticket and
+output limits. -/
+theorem replyChecksWith {cred : Credential} {leaf : Bytes} {rest : List Bytes}
+    (chain : cred.chain = leaf :: rest) (signs : (0x0807 : UInt16) ∈ cred.schemes)
+    (x509 : cred.certificateType = 0) (tickets outputs : Nat) :
+    Good (handshakeChecks retryCodec crypto
+      { serverConfig with credentials := [cred], ticketLimit := tickets, outputLimit := outputs }
+      serverShared .server (.serverHello serverReply)) ∧
+    SenderChecks retryCodec crypto
+      { serverConfig with credentials := [cred], ticketLimit := tickets, outputLimit := outputs }
+      serverShared.nowMs serverShared .server (.serverHello serverReply) := by
   have b43 := serverReply_bodies.1
   have b51 : Tls.ExtBodyValid .sh 51 (0 :: 29 :: 0 :: 32 :: publicValue 29) := by
     simpa only [List.cons_append, List.nil_append] using serverReply_bodies.2
-  simp +decide [serverConfig, sharedIs, serverStart, SentServerHello, serverReply]
+  have usable : UsableCredential retryCodec crypto
+      { serverConfig with credentials := [cred], ticketLimit := tickets, outputLimit := outputs }
+      serverShared :=
+    single_usable rfl chain signs x509 (by simp [serverConfig, config])
+      (schemes := [0x0807]) (by simp +decide [sharedIs, serverStart]) (by decide)
+  simp +decide [serverConfig, sharedIs, serverStart, SentServerHello, serverReply] at usable ⊢
   refine ⟨⟨[⟨29, publicValue 29⟩], rfl, ⟨29, publicValue 29⟩, List.mem_singleton_self _, rfl⟩,
-    ⟨[29], rfl, List.mem_singleton_self _⟩, publicValid, fun ks h => ?_, b43, b51⟩
+    ⟨[29], rfl, List.mem_singleton_self _⟩, publicValid, fun ks h => ?_, usable, b43, b51⟩
   change some (ExtValue.shares [⟨29, publicValue 29⟩]) = some (.shares ks) at h
   cases h
   intro e he _
   rw [List.mem_singleton.mp he]
   exact publicValid
+
+theorem replyChecks :
+    Good (handshakeChecks retryCodec crypto serverConfig serverShared .server
+      (.serverHello serverReply)) ∧
+    SenderChecks retryCodec crypto serverConfig serverShared.nowMs serverShared .server
+      (.serverHello serverReply) :=
+  replyChecksWith (cred := certCredential) rfl (List.mem_singleton_self _) rfl 4 16
 
 theorem replyStep :
     Step retryCodec crypto serverConfig serverShared (helloInputs 2) serverAnswered
@@ -170,7 +189,7 @@ theorem replyStep :
         (SendChunks.done serverShared)
   exact Step.send serverShared serverShared (.serverHello serverReply) .encryptedExtensions _
     shared.1 shared.2.1 shared.2.2 (by simp +decide)
-    replyChecks.1 replyChecks.2 serverReply_encodable chunk (by simp only [serverShared, serverHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    replyChecks.1 replyChecks.2 serverReply_encodable chunk chunk.one_record (by simp only [serverShared, serverHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 /-- What the EncryptedExtensions is checked against: the state after
 the ServerHello waits for it under the handshake key of suite 0x1301. -/
@@ -211,7 +230,7 @@ theorem extensionsStep :
         rfl)
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.encryptedExtensionsG, Tls.extsG,
       Tls.listVec, Tls.extensionG, Tls.Bound.Holds, Tls.vec, serverExtensions, Tls.u16, Tls.be])
-    chunk (by simp only [serverAnswered, serverShared, serverHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    chunk chunk.one_record (by simp only [serverAnswered, serverShared, serverHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 /-- RFC 8446 section 2, Figure 1, the server's side up to its
 EncryptedExtensions: the server accepts a ClientHello, generates an X25519
@@ -231,6 +250,7 @@ def helloRun : Run retryCodec crypto serverConfig where
     | 3 => exact extensionsStep
     | n + 4 =>
       have h := Step.tick (w := retryCodec) (k := crypto) (cfg := serverConfig) serverExtended 0
+        (by set_option linter.unusedSimpArgs false in simp [serverExtended, serverAnswered, serverShared, serverHeard, serverStart, serverConfig, config, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
       rwa [tick_idle serverExtended _ extendedTickets] at h
 
 #print axioms helloRun

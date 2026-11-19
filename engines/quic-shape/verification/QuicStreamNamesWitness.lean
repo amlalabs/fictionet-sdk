@@ -9,7 +9,8 @@ open QuicStreamAdmission
 
 namespace QuicStreamNamesWitness
 
-def params : QuicStreamSpec.Parameters := ⟨0, 0, 0, 0, 4, 0⟩
+def params : QuicStreamSpec.Parameters :=
+  { maxData := 0, bidiLocal := 0, bidiRemote := 0, uni := 0, streamsBidi := 4, streamsUni := 0 }
 def start : QuicStreamSpec.Machine := QuicStreamSpec.init false params params
 def first : Names := ⟨0#u64, 4#u64⟩
 def outgoing : Openings := ⟨1#u64, 9#u64⟩
@@ -69,7 +70,7 @@ theorem peer_open_run :
     simpa only [planned, WP.spec_ok] using h
   have advanced := commit_prepared first start 9#u64 false outgoing names rep plan
   rw [committed, WP.spec_ok] at advanced
-  have prepared := plan.2.2.2.2.2
+  have prepared := plan.2.2.2.2.2.2
   have goodChoice : choice.Valid := by simp [choice, QuicStreamSpec.Choice.Valid]
   have input : QuicStreamSpec.input choice start (.streamDataBlocked 9 0) =
       (QuicStreamSpec.openThrough start 9,
@@ -77,9 +78,10 @@ theorem peer_open_run :
     have small : ¬ (0 : Nat) ≥ QuicStreamSpec.bound := by decide
     have live : start.closed = false := rfl
     have ignore : choice.ignoreUnopened = false := rfl
+    have active : ¬ QuicStreamSpec.RetiredName start 9 false := plan.1
     change QuicStreamSpec.prepare start 9 false =
       .ok (QuicStreamSpec.openThrough start 9, QuicStreamSpec.initial start 9, _) at prepared
-    simp [QuicStreamSpec.input, QuicStreamSpec.receiveFrame, live, small, ignore, prepared]
+    simp [QuicStreamSpec.input, QuicStreamSpec.receiveFrame, live, small, ignore, prepared, active]
     rfl
   have step := QuicStreamSpec.MachineStep.receive (m := start)
     (f := .streamDataBlocked 9 0) goodChoice
@@ -110,11 +112,13 @@ theorem local_open_run :
   refine ⟨executed, ?_⟩
   simpa [executed, WP.spec_ok, localKind, direction, start, QuicStreamSpec.init] using h
 
-def moreThanRows : QuicStreamSpec.Parameters := ⟨0, 0, 0, 0, 17, 0⟩
+def moreThanRows : QuicStreamSpec.Parameters :=
+  { maxData := 0, bidiLocal := 0, bidiRemote := 0, uni := 0, streamsBidi := 17, streamsUni := 0 }
 def wideStart : QuicStreamSpec.Machine := QuicStreamSpec.init false moreThanRows params
 
-/-- A valid first frame can make all seventeen peer streams live. The
-spike reserves sixteen rows. This step uses no data-buffer capacity. -/
+/-- With no bound on live rows (the default `liveCapacity`), a valid first frame
+makes all seventeen peer streams live. This step uses no data-buffer capacity.
+`seventeen_need_rows` is the same parameters on sixteen rows. -/
 theorem seventeen_peer_rows :
     QuicStreamSpec.Initial wideStart ∧
     ∃ effects,
@@ -140,10 +144,12 @@ theorem seventeen_peer_rows :
   have live : wideStart.closed = false := rfl
   have remote : QuicStreamSpec.Local wideStart 65 = false := rfl
   have small : ¬ (0 : Nat) ≥ QuicStreamSpec.bound := by decide
+  have active : ¬ QuicStreamSpec.RetiredName wideStart 65 false := by
+    simp [QuicStreamSpec.RetiredName, wideStart, QuicStreamSpec.init]
   have outcome (c : QuicStreamSpec.Choice) :
       (QuicStreamSpec.input c wideStart (.streamDataBlocked 65 0)).1 =
       QuicStreamSpec.openThrough wideStart 65 := by
-    simp [QuicStreamSpec.input, QuicStreamSpec.receiveFrame, live, small, remote, prepared]
+    simp [QuicStreamSpec.input, QuicStreamSpec.receiveFrame, live, small, remote, prepared, active]
   refine ⟨⟨false, _, _, _, _, _, _, localValid, peerValid, by decide, configured, rfl⟩,
     (QuicStreamSpec.input choice wideStart (.streamDataBlocked 65 0)).2, ?_, ?_, ?_⟩
   · have taken := QuicStreamSpec.MachineStep.receive (m := wideStart)
@@ -157,8 +163,16 @@ theorem seventeen_peer_rows :
     exact QuicStreamSpec.open_covers (show wideStart.nextNames (65 % 4) ≤ n from Nat.zero_le _)
       through
 
+/-- RFC 9000 section 4.6: on sixteen live rows the same seventeen initial
+streams are not valid parameters, so no connection starts with them. -/
+theorem seventeen_need_rows :
+    ¬ ({ moreThanRows with liveCapacity := fun _ => 16 } : QuicStreamSpec.Parameters).Valid := by
+  intro valid
+  exact absurd (valid.live 0 (by decide)) (by decide)
+
 #print axioms peer_open_run
 #print axioms local_open_run
 #print axioms seventeen_peer_rows
+#print axioms seventeen_need_rows
 
 end QuicStreamNamesWitness

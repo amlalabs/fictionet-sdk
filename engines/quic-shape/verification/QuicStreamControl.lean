@@ -13,9 +13,35 @@ namespace QuicStreamControl
 
 abbrev Streams := Nat → Option QuicStreamSpec.Stream
 
-def parameters (p : Parameters) : QuicStreamSpec.Parameters :=
-  ⟨p.max_data.val, p.bidi_local.val, p.bidi_remote.val, p.uni.val,
-    p.streams_bidi.val, p.streams_uni.val⟩
+/-- Transport parameters as the stream spec reads them. The live-row capacity
+is local configuration and no transport parameter, so the peer's keeps the
+spec's default. -/
+def parameters (p : Parameters) : QuicStreamSpec.Parameters where
+  maxData := p.max_data.val
+  bidiLocal := p.bidi_local.val
+  bidiRemote := p.bidi_remote.val
+  uni := p.uni.val
+  streamsBidi := p.streams_bidi.val
+  streamsUni := p.streams_uni.val
+
+/-- RFC 9000 section 4.6: the configured row of live-stream capacity for
+stream type `k`. -/
+def capacityRow (c : Config) (k : Nat) : U64 :=
+  c.live_capacity.val[k % 4]'(by
+    rw [c.live_capacity.property]
+    change k % 4 < 4
+    omega)
+
+/-- RFC 9000 section 4.6: the most live rows of stream type `k`. -/
+def capacity (c : Config) (k : Nat) : Nat := (capacityRow c k).val
+
+/-- This endpoint's parameters with its configured live-row capacity. -/
+def localParameters (p : Parameters) (c : Config) : QuicStreamSpec.Parameters :=
+  { parameters p with liveCapacity := capacity c }
+
+/-- RFC 9000 section 4.6: the initial stream counts fit the live rows. -/
+def Rows (p : Parameters) (c : Config) : Prop :=
+  ∀ k, k < 4 → (if k < 2 then p.streams_bidi.val else p.streams_uni.val) ≤ capacity c k
 
 def lane (r : Control) (k : Nat) : Lane :=
   r.lanes.val[k % 4]'(by
@@ -40,23 +66,23 @@ def demand (values : Array Bool 2#usize) : QuicStreamSpec.Dir → Bool :=
     cases dir <;> decide)
 
 def initialName (r : Control) (k : Nat) : Nat :=
-  QuicStreamSpec.initialNameLimit r.server (parameters r.local) (parameters r.peer) k
+  QuicStreamSpec.initialNameLimit r.server (localParameters r.local r.config) (parameters r.peer) k
 
 def sendLimits (r : SendLimits) : QuicStreamSpec.Limits :=
   ⟨r.slots.val, r.bytes.val, r.segment.val, r.backing.val⟩
 
 def configured (p : Parameters) (c : Config) : Prop :=
-  QuicStreamSpec.Configured (parameters p) (UInt64.ofNat c.receive_window.val)
+  QuicStreamSpec.Configured (localParameters p c) (UInt64.ofNat c.receive_window.val)
     (UInt64.ofNat c.connection_window.val) (sendLimits c.send)
 
 def init (server : Bool) (lp pp : Parameters) (period : U64) (c : Config) :
     QuicStreamSpec.Machine :=
-  QuicStreamSpec.init server (parameters lp) (parameters pp) period.val
+  QuicStreamSpec.init server (localParameters lp c) (parameters pp) period.val
     (UInt64.ofNat c.receive_window.val) (UInt64.ofNat c.connection_window.val) (sendLimits c.send)
 
 def view (r : Control) (streams : Streams) : QuicStreamSpec.Machine where
   server := r.server
-  localParameters := parameters r.local
+  localParameters := localParameters r.local r.config
   peerParameters := parameters r.peer
   streams := streams
   nextNames k := if k < 4 then (lane r k).names.next.val else 0
@@ -90,9 +116,39 @@ private theorem valid_spec (p : Parameters) :
   simp only [WP.spec_ok, Bool.and_eq_true, decide_eq_true_eq]
   constructor
   · rintro ⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩
-    exact ⟨a, b, c, d, e, f⟩
-  · rintro ⟨a, b, c, d, e, f⟩
+    refine ⟨a, b, c, d, e, f, fun k _ => ?_⟩
+    change (if k < 2 then p.streams_bidi.val else p.streams_uni.val) ≤ QuicStreamSpec.streamBound
+    split
+    · exact e
+    · exact f
+  · rintro ⟨a, b, c, d, e, f, _⟩
     exact ⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩
+
+/-- This endpoint's parameters are valid when its transport parameters are
+and its initial stream counts fit the configured live rows. -/
+theorem local_valid (p : Parameters) (c : Config) :
+    (localParameters p c).Valid ↔ (parameters p).Valid ∧ Rows p c := by
+  constructor
+  · rintro ⟨a, b, c', d, e, f, live⟩
+    refine ⟨⟨a, b, c', d, e, f, fun k _ => ?_⟩, live⟩
+    change (if k < 2 then p.streams_bidi.val else p.streams_uni.val) ≤ QuicStreamSpec.streamBound
+    split
+    · exact e
+    · exact f
+  · rintro ⟨⟨a, b, c', d, e, f, _⟩, live⟩
+    exact ⟨a, b, c', d, e, f, live⟩
+
+private theorem read_capacity (c : Config) (i : Usize) (inside : i.val < 4) :
+    Array.index_usize c.live_capacity i = ok (capacityRow c i.val) := by
+  have h : i.val < c.live_capacity.val.length := by rwa [c.live_capacity.property]
+  simp [capacityRow, Array.index_usize, List.getElem?_eq_getElem h, Nat.mod_eq_of_lt inside]
+
+private theorem saturating_sub_val (a b : U64) :
+    (core.num.U64.saturating_sub a b).val = a.val - b.val := by
+  unfold core.num.U64.saturating_sub
+  simp only [UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat, Nat.zero_max]
+  apply Nat.mod_eq_of_lt
+  exact Nat.lt_of_le_of_lt (Nat.sub_le ..) a.bv.isLt
 
 theorem send_valid (limits : SendLimits) :
     SendLimits.valid limits ⦃ b => b = true ↔ (sendLimits limits).Valid ⦄ := by
@@ -101,16 +157,34 @@ theorem send_valid (limits : SendLimits) :
   scalar_tac
 
 private theorem fits_spec (p : Parameters) (c : Config) :
-    Parameters.fits p c ⦃ b => b = true ↔ configured p c ⦄ := by
+    Parameters.fits p c ⦃ b => b = true ↔ configured p c ∧ Rows p c ⦄ := by
   unfold Parameters.fits
   obtain ⟨valid, run, hv⟩ := TableProofs.ok_of_spec (send_valid c.send)
-  simp only [run, bind_ok, WP.spec_ok, Bool.and_eq_true, decide_eq_true_eq,
-    UScalar.le_equiv, hv, configured, QuicStreamSpec.Configured, parameters]
+  simp only [run, bind_ok, read_capacity c _ (by decide : (0#usize : Usize).val < 4),
+    read_capacity c _ (by decide : (1#usize : Usize).val < 4),
+    read_capacity c _ (by decide : (2#usize : Usize).val < 4),
+    read_capacity c _ (by decide : (3#usize : Usize).val < 4),
+    WP.spec_ok, Bool.and_eq_true, decide_eq_true_eq,
+    UScalar.le_equiv, hv, configured, QuicStreamSpec.Configured, localParameters, parameters]
   have w : (UInt64.ofNat c.receive_window.val).toNat = c.receive_window.val := by
     rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt]; scalar_tac
   have cw : (UInt64.ofNat c.connection_window.val).toNat = c.connection_window.val := by
     rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt]; scalar_tac
   rw [w, cw]
+  have rows : Rows p c ↔
+      (p.streams_bidi.val ≤ capacity c 0 ∧ p.streams_bidi.val ≤ capacity c 1) ∧
+        p.streams_uni.val ≤ capacity c 2 ∧ p.streams_uni.val ≤ capacity c 3 := by
+    constructor
+    · intro all
+      exact ⟨⟨all 0 (by decide), all 1 (by decide)⟩, all 2 (by decide), all 3 (by decide)⟩
+    · rintro ⟨⟨a, b⟩, c', d⟩ k inside
+      interval_cases k
+      · exact a
+      · exact b
+      · exact c'
+      · exact d
+  rw [rows]
+  simp only [capacity]
   tauto
 
 private theorem raise_spec (old maximum : U64) : raise old maximum = ok (max old maximum) := by
@@ -159,9 +233,9 @@ private theorem name_selector (server own : Bool) (dir : Direction) (k : Nat) :
   generalize k % 4 = m at inside ⊢
   interval_cases m <;> cases server <;> cases own <;> cases dir <;> decide
 
-private theorem initial_name_mod (server : Bool) (lp pp : Parameters) (k : Nat) :
-    QuicStreamSpec.initialNameLimit server (parameters lp) (parameters pp) (k % 4) =
-      QuicStreamSpec.initialNameLimit server (parameters lp) (parameters pp) k := by
+private theorem initial_name_mod (server : Bool) (lp pp : QuicStreamSpec.Parameters) (k : Nat) :
+    QuicStreamSpec.initialNameLimit server lp pp (k % 4) =
+      QuicStreamSpec.initialNameLimit server lp pp k := by
   simp only [QuicStreamSpec.initialNameLimit, Nat.mod_mod,
     Nat.mod_mod_of_dvd k (by decide : 2 ∣ 4)]
 
@@ -178,11 +252,11 @@ private theorem starts_view (r : Control)
     (send : r.peer_max_data = r.peer.max_data) (recv : r.receive_max_data = r.local.max_data)
     (known : r.max_data_known = r.local.max_data) :
     view r (fun _ => none) = init r.server r.local r.peer r.blocked_period_ms r.config := by
-  simp [view, init, QuicStreamSpec.init, demandEmpty, closed, now, flight, send, recv, known, parameters,
+  simp [view, init, QuicStreamSpec.init, demandEmpty, closed, now, flight, send, recv, known, parameters, localParameters,
     initial, initialName]
 
 private theorem starts_at (r : Control) (server : Bool) (lp pp : Parameters) (period : U64)
-    (c : Config) (lv : (parameters lp).Valid) (pv : (parameters pp).Valid)
+    (c : Config) (lv : (localParameters lp c).Valid) (pv : (parameters pp).Valid)
     (positive : 0 < period.val) (fits : configured lp c)
     (agrees : view r (fun _ => none) = init server lp pp period c) :
     view r (fun _ => none) = init server lp pp period c ∧
@@ -191,7 +265,8 @@ private theorem starts_at (r : Control) (server : Bool) (lp pp : Parameters) (pe
 
 theorem starts (server : Bool) (lp pp : Parameters) (period : U64) (c : Config) :
     Control.new server lp pp period c ⦃ result => match result with
-      | none => ¬ (parameters lp).Valid ∨ ¬ (parameters pp).Valid ∨ period.val = 0 ∨ ¬ configured lp c
+      | none => ¬ (localParameters lp c).Valid ∨ ¬ (parameters pp).Valid ∨ period.val = 0 ∨
+          ¬ configured lp c
       | some start =>
           view start (fun _ => none) = init server lp pp period c ∧
           QuicStreamSpec.Initial (view start (fun _ => none)) ⦄ := by
@@ -216,7 +291,8 @@ theorem starts (server : Bool) (lp pp : Parameters) (period : U64) (c : Config) 
         · rename_i fits
           cases server <;>
             simp only [↓reduceIte, Bool.false_eq_true, Lane.initial, bind_ok, WP.spec_ok] <;>
-            apply starts_at _ _ _ _ _ _ (vl.mp localValid) (vp.mp peerValid) positive (hf.mp fits) <;>
+            apply starts_at _ _ _ _ _ _ ((local_valid lp c).mpr ⟨vl.mp localValid, (hf.mp fits).2⟩)
+              (vp.mp peerValid) positive (hf.mp fits).1 <;>
             apply starts_view <;> try rfl
           all_goals first
             | case initial =>
@@ -231,13 +307,15 @@ theorem starts (server : Bool) (lp pp : Parameters) (period : U64) (c : Config) 
               cases dir <;> rfl
         · rename_i refused
           rw [WP.spec_ok]
-          exact Or.inr (Or.inr (Or.inr (fun hv => refused (hf.mpr hv))))
+          by_cases rows : Rows lp c
+          · exact Or.inr (Or.inr (Or.inr (fun hv => refused (hf.mpr ⟨hv, rows⟩))))
+          · exact Or.inl (fun hv => rows ((local_valid lp c).mp hv).2)
     · rename_i refused
       rw [WP.spec_ok]
       exact Or.inr (Or.inl (fun hv => refused (vp.mpr hv)))
   · rename_i refused
     rw [WP.spec_ok]
-    exact Or.inl (fun hv => refused (vl.mpr hv))
+    exact Or.inl (fun hv => refused (vl.mpr ((local_valid lp c).mp hv).1))
 
 private theorem idx_lt {T : Type} {n : Usize} (a : Array T n) (i : Usize)
     (h : i.val < n.val) : i.val < a.val.length := by rwa [a.property]
@@ -386,12 +464,7 @@ theorem transmit_max_data_step (r : Control) (streams : Streams) (maximum releas
   · rename_i h
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true,
       UScalar.le_equiv, idBound] at h
-    have hr : (core.num.U64.saturating_sub maximum r.config.connection_window).val =
-        maximum.val - r.config.connection_window.val := by
-      unfold core.num.U64.saturating_sub
-      simp only [UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat, Nat.zero_max]
-      apply Nat.mod_eq_of_lt
-      exact Nat.lt_of_le_of_lt (Nat.sub_le ..) maximum.bv.isLt
+    have hr := saturating_sub_val maximum r.config.connection_window
     simp only [lift, bind_ok, gt_iff_lt, UScalar.lt_equiv, hr]
     split
     · rename_i insufficient
@@ -530,73 +603,139 @@ private theorem name_limit_view (r : Control) (streams : Streams) (i : Usize) (l
       simp (config := {contextual := true}) [same]
     | simp_all [set_lane]
 
-private theorem no_max_streams (m : QuicStreamSpec.Machine) (dir : Direction) (maximum : Nat)
-    (disabled : m.closed = true ∨ QuicStreamSpec.streamBound < maximum) :
+/-- RFC 9000 sections 4.6 and 19.11: what refuses a MAX_STREAMS of type `k`. -/
+private theorem no_max_streams (m : QuicStreamSpec.Machine) (dir : Direction) (maximum k : Nat)
+    (peerKind : k = (if m.server then 0 else 1) + (if direction dir = .uni then 2 else 0))
+    (disabled : m.closed = true ∨ QuicStreamSpec.streamBound < maximum ∨
+      m.acceptLimit k < maximum ∨
+      m.localParameters.liveCapacity k < QuicStreamSpec.LiveRows m k + (maximum - m.nextNames k)) :
     ¬ Enabled m (.transmit (.maxStreams (direction dir) maximum)) := by
   rintro ⟨_, _, h⟩
   cases h with
-  | maxStreams live _ range => exact disabled.elim (by simp [live]) (Nat.not_lt_of_ge range)
+  | maxStreams live kind range accepted room =>
+    have same := kind.trans peerKind.symm
+    subst same
+    rcases disabled with closed | large | refused | full
+    · simp [live] at closed
+    · exact Nat.not_lt_of_ge range large
+    · exact Nat.not_lt_of_ge accepted refused
+    · exact Nat.not_lt_of_ge room full
   | stream live member step priority credit reserved =>
     generalize hframe : QuicStreamSpec.Frame.maxStreams (direction dir) maximum = frame at step
     cases step <;> simp [QuicStreamSpec.resetFrame] at hframe
 
+/-- RFC 9000 sections 4.6 and 19.11: MAX_STREAMS is authorized exactly when
+the spec's step is enabled. `live` is the row owner's count of live rows of
+the type the frame is for. -/
 theorem transmit_max_streams_step (r : Control) (streams : Streams) (dir : Direction)
-    (maximum : U64) (names : QuicStreamSpec.Names (view r streams)) :
-    Control.transmit_max_streams r dir maximum ⦃
+    (maximum live : U64) (names : QuicStreamSpec.Names (view r streams))
+    (rows : live.val = QuicStreamSpec.LiveRows (view r streams) (kind r.server false dir)) :
+    Control.transmit_max_streams r dir maximum live ⦃
       ControlStep r streams (.transmit (.maxStreams (direction dir) maximum.val))
         [.wire (.maxStreams (direction dir) maximum.val)] ⦄ := by
+  have peerKind := peer_kind r dir
   unfold Control.transmit_max_streams
   split
   · rename_i closed
     rw [WP.spec_ok]
-    exact ⟨rfl, no_max_streams _ dir _ (.inl closed)⟩
-  · rename_i live
+    exact ⟨rfl, no_max_streams (view r streams) dir _ _ peerKind (.inl closed)⟩
+  · rename_i live'
     obtain ⟨i, search, index⟩ := TableProofs.ok_of_spec (kind_spec r dir false)
     have inside : i.val < 4 := index ▸ kind_lt r.server false dir
-    have legal : QuicStreamAdmission.Legal (lane r i.val).names := by
-      simpa [view, inside, QuicStreamAdmission.Legal] using names.limits i.val inside
-    simp only [search, bind_ok, edit_lane r i inside]
-    change (do
-      let (taken, updated) ← Names.extend (lane r i.val).names maximum
-      ok (taken, { r with lanes := r.lanes.set i { lane r i.val with names := updated } })) ⦃ _ ⦄
-    apply WP.spec_bind (QuicStreamAdmission.extend_spec _ _ legal)
-    rintro ⟨taken, updated⟩ ⟨permitted, unchanged, mark, limit, _⟩
-    change ok (taken, { r with lanes := r.lanes.set i { lane r i.val with names := updated } }) ⦃ _ ⦄
-    rw [WP.spec_ok]
-    cases taken
-    · have equal := unchanged rfl
-      have same : r.lanes.set i (lane r i.val) = r.lanes := by
-        simpa [lane, Nat.mod_eq_of_lt inside] using
-          Array.set_getElem_eq r.lanes i (by simpa using inside)
-      have tooLarge : QuicStreamSpec.streamBound < maximum.val := by
-        by_contra! range
-        exact Bool.noConfusion (permitted.mpr range)
-      have laneSame : { lane r i.val with names := updated } = lane r i.val := by rw [equal]
-      simp only [ControlStep, Bool.false_eq_true, ↓reduceIte, laneSame, same]
-      exact ⟨trivial, no_max_streams _ dir _ (.inr tooLarge)⟩
-    · have range := permitted.mp rfl
-      have eqNames : updated = { (lane r i.val).names with limit := updated.limit } := by
-        cases updated
-        simp_all
-      simp only [ControlStep, ↓reduceIte]
-      rw [eqNames, name_limit_view]
-      have hl : (view r streams).closed = false := Bool.not_eq_true _ |>.mp live
-      have step := QuicStreamSpec.MachineStep.maxStreams (m := view r streams)
-        (dir := direction dir) (maximum := maximum.val) hl (index.trans (peer_kind r dir)) range
-      have updatedLimit :
-          updated.limit.val = max ((view r streams).nameLimit i.val) maximum.val := by
-        simpa [view, inside] using limit rfl
-      have select : ∀ k, ((k < 4 ∨ (k % 2 == 1) = r.server) ∧ k % 4 = i.val) ↔ k = i.val := by
-        intro k
-        constructor
-        · rintro ⟨h | own, hit⟩
-          · omega
-          · have selected := (name_selector r.server false dir k).mp (hit.trans index)
-            simp [own] at selected
-        · intro h
-          subst k
-          simp [inside, Nat.mod_eq_of_lt inside]
-      simpa only [select, updatedLimit] using step
+    rw [← index] at rows peerKind
+    have acceptView : (view r streams).acceptLimit i.val = (lane r i.val).accept.val := by
+      simp [view, inside]
+    have nextView : (view r streams).nextNames i.val = (lane r i.val).names.next.val := by
+      simp [view, inside]
+    have capacityView :
+        (view r streams).localParameters.liveCapacity i.val = (capacityRow r.config i.val).val := rfl
+    simp only [search, bind_ok, read_lane r i inside]
+    split
+    · rename_i above
+      rw [WP.spec_ok]
+      refine ⟨rfl, no_max_streams (view r streams) dir _ _ peerKind (.inr (.inr (.inl ?_)))⟩
+      rw [acceptView]
+      scalar_tac
+    · rename_i within
+      have accepted : maximum.val ≤ (view r streams).acceptLimit i.val := by
+        rw [acceptView]
+        scalar_tac
+      simp only [read_capacity r.config i inside, bind_ok]
+      split
+      · rename_i full
+        rw [WP.spec_ok]
+        refine ⟨rfl, no_max_streams (view r streams) dir _ _ peerKind (.inr (.inr (.inr ?_)))⟩
+        rw [capacityView, ← rows]
+        have : (capacityRow r.config i.val).val < live.val := by scalar_tac
+        omega
+      · rename_i fitsRows
+        have fitsRows' : live.val ≤ (capacityRow r.config i.val).val := by scalar_tac
+        have wanted := saturating_sub_val maximum (lane r i.val).names.next
+        obtain ⟨free, freeRun, freeVal⟩ := TableProofs.ok_of_spec
+          (U64.sub_spec (x := capacityRow r.config i.val) (y := live) (by scalar_tac))
+        simp only [lift, bind_ok, freeRun]
+        split
+        · rename_i short
+          rw [WP.spec_ok]
+          refine ⟨rfl, no_max_streams (view r streams) dir _ _ peerKind (.inr (.inr (.inr ?_)))⟩
+          rw [capacityView, ← rows, nextView]
+          have : free.val < maximum.val - (lane r i.val).names.next.val := by
+            rw [← wanted]
+            scalar_tac
+          omega
+        · rename_i enough
+          have room : QuicStreamSpec.LiveRows (view r streams) i.val +
+              (maximum.val - (view r streams).nextNames i.val) ≤
+                (view r streams).localParameters.liveCapacity i.val := by
+            rw [capacityView, ← rows, nextView]
+            have : maximum.val - (lane r i.val).names.next.val ≤ free.val := by
+              rw [← wanted]
+              scalar_tac
+            omega
+          have legal : QuicStreamAdmission.Legal (lane r i.val).names := by
+            simpa [view, inside, QuicStreamAdmission.Legal] using names.limits i.val inside
+          simp only [edit_lane r i inside, bind_ok]
+          change (do
+            let (taken, updated) ← Names.extend (lane r i.val).names maximum
+            ok (taken, { r with lanes := r.lanes.set i { lane r i.val with names := updated } })) ⦃ _ ⦄
+          apply WP.spec_bind (QuicStreamAdmission.extend_spec _ _ legal)
+          rintro ⟨taken, updated⟩ ⟨permitted, unchanged, mark, limit, _⟩
+          change ok (taken, { r with lanes := r.lanes.set i { lane r i.val with names := updated } }) ⦃ _ ⦄
+          rw [WP.spec_ok]
+          cases taken
+          · have equal := unchanged rfl
+            have same : r.lanes.set i (lane r i.val) = r.lanes := by
+              simpa [lane, Nat.mod_eq_of_lt inside] using
+                Array.set_getElem_eq r.lanes i (by simpa using inside)
+            have tooLarge : QuicStreamSpec.streamBound < maximum.val := by
+              by_contra! range
+              exact Bool.noConfusion (permitted.mpr range)
+            have laneSame : { lane r i.val with names := updated } = lane r i.val := by rw [equal]
+            simp only [ControlStep, Bool.false_eq_true, ↓reduceIte, laneSame, same]
+            exact ⟨trivial, no_max_streams (view r streams) dir _ _ peerKind (.inr (.inl tooLarge))⟩
+          · have range := permitted.mp rfl
+            have eqNames : updated = { (lane r i.val).names with limit := updated.limit } := by
+              cases updated
+              simp_all
+            simp only [ControlStep, ↓reduceIte]
+            rw [eqNames, name_limit_view]
+            have hl : (view r streams).closed = false := Bool.not_eq_true _ |>.mp live'
+            have step := QuicStreamSpec.MachineStep.maxStreams (m := view r streams)
+              (dir := direction dir) (maximum := maximum.val) hl peerKind range accepted room
+            have updatedLimit :
+                updated.limit.val = max ((view r streams).nameLimit i.val) maximum.val := by
+              simpa [view, inside] using limit rfl
+            have select : ∀ k, ((k < 4 ∨ (k % 2 == 1) = r.server) ∧ k % 4 = i.val) ↔ k = i.val := by
+              intro k
+              constructor
+              · rintro ⟨h | own, hit⟩
+                · omega
+                · have selected := (name_selector r.server false dir k).mp (hit.trans index)
+                  simp [own] at selected
+              · intro h
+                subst k
+                simp [inside, Nat.mod_eq_of_lt inside]
+            simpa only [select, updatedLimit] using step
 
 theorem receive_max_data_step (r : Control) (streams : Streams) (maximum : U64) :
     Control.impl.receive_max_data r maximum ⦃ (out, next) =>
@@ -914,14 +1053,20 @@ theorem open_step (r : Control) (streams : Streams) (dir : Direction)
     rw [eqNames, advance_directory r streams i inside id _ kindEq advanced', set_demand]
     exact took
 
+/-- RFC 9000 sections 4.5 and 19.13 with this engine's choices: a
+STREAM_DATA_BLOCKED frame on a retired name is ignored; on any other name the
+outcome is `prepare`'s. -/
 private theorem receive_stream_data_blocked_frame (m : QuicStreamSpec.Machine) (id limit : Nat)
     (code : QuicStreamSpec.Error) (inRange : ¬ QuicStreamSpec.bound ≤ limit) :
     QuicStreamSpec.receiveFrame (choice code) m (.streamDataBlocked id limit) =
+      if QuicStreamSpec.RetiredName m id false then .ok (m, []) else
       match QuicStreamSpec.prepare m id false with
       | .error err => .error err
       | .ok (next, _, events) => .ok (next, events) := by
-  simp [QuicStreamSpec.receiveFrame, choice, inRange]
-  cases h : QuicStreamSpec.prepare m id false <;> rfl
+  by_cases retired : QuicStreamSpec.RetiredName m id false
+  · simp [QuicStreamSpec.receiveFrame, choice, inRange, retired]
+  · simp [QuicStreamSpec.receiveFrame, choice, inRange, retired]
+    cases h : QuicStreamSpec.prepare m id false <;> rfl
 
 theorem receive_stream_data_blocked_step (r : Control) (streams : Streams) (id maximum : U64)
     (names : QuicStreamSpec.Names (view r streams)) :
@@ -964,11 +1109,16 @@ theorem receive_stream_data_blocked_step (r : Control) (streams : Streams) (id m
       intro p prepared
       cases p with
       | Existing =>
-        obtain ⟨_, _, planned⟩ := prepared
         rw [WP.spec_ok]
-        exact receive_ok m f hl m [] (by rw [frame, receive_stream_data_blocked_frame _ _ _ _ h, planned])
+        rcases prepared.2 with ⟨_, row, planned⟩ | retired
+        · have active : ¬ QuicStreamSpec.RetiredName m id.val false := fun retired => by
+            simp [retired.2.2.2] at row
+          exact receive_ok m f hl m []
+            (by rw [frame, receive_stream_data_blocked_frame _ _ _ _ h, ite_eq_right active, planned])
+        · exact receive_ok m f hl m []
+            (by rw [frame, receive_stream_data_blocked_frame _ _ _ _ h, ite_eq_left retired])
       | New batch =>
-        obtain ⟨last, within, _, lower, _, planned⟩ := prepared
+        obtain ⟨active, last, within, _, lower, _, planned⟩ := prepared
         have validId : id.val < QuicStreamSpec.bound := last ▸ within
         obtain ⟨ord, divided, hov⟩ := TableProofs.ok_of_spec (U64.div_spec id (y := 4#u64) (by decide))
         have small : ord.val < 2 ^ 60 := by
@@ -990,18 +1140,18 @@ theorem receive_stream_data_blocked_step (r : Control) (streams : Streams) (id m
           scalar_tac
         rw [advance_directory r streams i inside id mark index.symm markEq]
         exact receive_ok m f hl next (received f (.Opened batch))
-          (by rw [frame, receive_stream_data_blocked_frame _ _ _ _ h, planned]; rfl)
+          (by rw [frame, receive_stream_data_blocked_frame _ _ _ _ h, ite_eq_right active, planned]; rfl)
       | Encoding =>
         have step := receive_error m f .encoding hl
-          (by rw [frame, receive_stream_data_blocked_frame _ _ _ _ h, prepared])
+          (by rw [frame, receive_stream_data_blocked_frame _ _ _ _ h, ite_eq_right prepared.1, prepared.2])
         simpa [Control.encoding_error, WP.spec_ok, received, f, m, view, lane, initialName, demand] using step
       | StreamState =>
         have step := receive_error m f .streamState hl
-          (by rw [frame, receive_stream_data_blocked_frame _ _ _ _ h, prepared])
+          (by rw [frame, receive_stream_data_blocked_frame _ _ _ _ h, ite_eq_right prepared.1, prepared.2])
         simpa [WP.spec_ok, received, f, m, view, lane, initialName, demand] using step
       | StreamLimit =>
         have step := receive_error m f .streamLimit hl
-          (by rw [frame, receive_stream_data_blocked_frame _ _ _ _ h, prepared])
+          (by rw [frame, receive_stream_data_blocked_frame _ _ _ _ h, ite_eq_right prepared.1, prepared.2])
         simpa [WP.spec_ok, received, f, m, view, lane, initialName, demand] using step
 
 theorem initial_limits_spec (r : Control) (streams : Streams) (id : U64) :
@@ -1029,7 +1179,7 @@ theorem initial_limits_spec (r : Control) (streams : Streams) (id : U64) :
   by_cases direction : id.val % 4 ≥ 2 <;>
     by_cases own : (id.val % 2 == 1) = r.server <;>
     simp [direction, own, WP.spec_ok, QuicStreamSpec.initial, QuicStreamSpec.initialSendLimit,
-      QuicStreamSpec.initialReceiveLimit, QuicStreamSpec.Local, view, parameters]
+      QuicStreamSpec.initialReceiveLimit, QuicStreamSpec.Local, view, parameters, localParameters]
 
 #print axioms starts
 #print axioms open_step

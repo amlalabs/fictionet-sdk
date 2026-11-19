@@ -1,3 +1,5 @@
+//! TLS record framing and handshake reassembly boundaries.
+
 use fictionet_core::{Piece, Source};
 use fictionet_engine_tls::handshake::{
     Epoch, Error, Fragment, MessageFragment, Reassembly, Receiver, ends_record,
@@ -45,8 +47,8 @@ impl Aead for Tag {
 }
 
 fn roundtrip(expansion: usize) {
-    let mut write = Traffic::new(Tag(expansion), [0; NONCE], UsageLimit::Records(2)).unwrap();
-    let mut read = Traffic::new(Tag(expansion), [0; NONCE], UsageLimit::Records(2)).unwrap();
+    let mut write = Traffic::new(Tag(expansion), [0; NONCE], UsageLimit::Records(3)).unwrap();
+    let mut read = Traffic::new(Tag(expansion), [0; NONCE], UsageLimit::Records(3)).unwrap();
     let mut wire = [0xFF; 512];
     wire[HEADER..HEADER + 3].copy_from_slice(&[1, 2, 0]);
     let total = write.seal(23, &mut wire, 3, 7).unwrap();
@@ -72,10 +74,20 @@ fn roundtrip(expansion: usize) {
     );
     assert_eq!(wire, before);
     assert_eq!(write.next_sequence(), Some(1));
+    let total = write.seal(22, &mut wire, 3, 0).unwrap();
+    assert_eq!(read.open(&mut wire[..total]).unwrap().kind, 22);
+    let before = wire;
+    assert_eq!(
+        write.seal(22, &mut wire, 3, 0),
+        Err(ProtectError::SequenceLimit)
+    );
+    assert_eq!(wire, before);
+    assert_eq!(write.next_sequence(), Some(2));
     wire[HEADER..HEADER + 2].copy_from_slice(&[2, 80]);
     let total = write.seal(21, &mut wire, 2, 0).unwrap();
     assert_eq!(read.open(&mut wire[..total]).unwrap().kind, 21);
-    assert_eq!(read.next_sequence(), Some(2));
+    assert_eq!(read.next_sequence(), Some(3));
+    assert!(!write.write_available(21));
 }
 
 #[test]
@@ -136,9 +148,9 @@ fn whole_and_fragmented_messages_have_the_same_bytes() {
         assert_eq!(input.pending(), data);
         assert_eq!(input.next(&[], 0), Err(Error::Undrained));
         input.clear();
-        assert!(input.pending().is_empty());
+        assert_eq!(input.pending(), []);
         assert_eq!(input.next(&data, 0), Ok(Fragment::Direct { end: 8 }));
-        assert!(input.pending().is_empty());
+        assert_eq!(input.pending(), []);
     }
 }
 
@@ -165,7 +177,7 @@ fn header_precedes_body_storage_and_boundary_follows_decoding() {
         input.next(&[20, 0, 0, 1, 7, 8], 0),
         Ok(Fragment::Direct { end: 5 })
     );
-    assert!(input.pending().is_empty());
+    assert_eq!(input.pending(), []);
     assert_eq!(input.next(&[20, 0], 0), Ok(Fragment::Pending));
     assert_eq!(
         input.next(&[0, 1, 7, 8], 0),

@@ -1,4 +1,5 @@
 import TcpEngineSpec.Positions
+import TcpEngineSpec.IssRange
 
 /-!
 M1, the spec half (the Fable audit of 2026-11-18, decision D2): every event
@@ -18,22 +19,6 @@ namespace TcpSpec
 
 set_option pp.structureInstances false
 
-/-- The ISS an event carries is the engine's representative, in the cycle
-`[2^32, 2^33)` (`draw_iss` is `CYCLE` plus the world's 32-bit ISS).
-`Event.freshIss` fixes only the ISS's wire value (RFC 9293 section 3.4.1),
-so the representative is the refinement's choice. This one keeps the ISS,
-and so SND.UNA and SND.NXT, at least `2^32` while the connection holds
-sequence space (`Tcb.IssBelow`, IssRange.lean), as the engine's sending
-positions are. -/
-def Event.IssInCycle : Event → Prop
-  | .activeOpen iss _ | .accept iss | .segment _ iss => 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33
-  | _ => True
-
-/-- The events whose core moves no position. -/
-def Event.Still : Event → Bool
-  | .activeOpen .. | .accept _ | .segment .. | .dispatch _ | .poll | .probePath _ | .close => false
-  | _ => true
-
 /-- `u` has the positions of `t`: RCV.NXT, SND.NXT, SND.WND and the send
 buffer. -/
 def Kept (t u : Tcb) : Prop :=
@@ -45,7 +30,7 @@ theorem Kept.refl (t : Tcb) : Kept t t := ⟨rfl, rfl, rfl, rfl⟩
 theorem Kept.trans {t u v : Tcb} (a : Kept t u) (b : Kept u v) : Kept t v :=
   ⟨b.1.trans a.1, b.2.1.trans a.2.1, b.2.2.1.trans a.2.2.1, b.2.2.2.trans a.2.2.2⟩
 
-theorem Kept.moves {t u : Tcb} (p : Positions t) (k : Kept t u) : Moves t u :=
+theorem Kept.moves {t u : Tcb} (p : PositionLimits t) (k : Kept t u) : Moves t u :=
   Moves.same p k.1 k.2.1 k.2.2.1 k.2.2.2
 
 /-- A move followed by an edit that keeps the positions. -/
@@ -93,11 +78,11 @@ theorem stepCore_kept (t : Tcb) (c : Choice) (ev : Event) (still : ev.Still = tr
 /-- From the core to the step: `advance` moves only the clock, and the
 finalizer and the quiet time move no position. -/
 theorem step_moves_of {t : Tcb} {c : Choice} {time : Tick} {ev : Event} (wf : t.Wf)
-    (p : Positions t)
-    (core : ∀ t0 : Tcb, t0.Wf → Positions t0 → Moves t0 (stepCore t0 c ev).1) :
+    (p : PositionLimits t)
+    (core : ∀ t0 : Tcb, t0.Wf → PositionLimits t0 → Moves t0 (stepCore t0 c ev).1) :
     Moves t (step t c time ev).1 := by
   have wf0 : (advance t time).Wf := wf.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  have p0 : Positions (advance t time) := p.congr wf0 rfl rfl rfl rfl rfl
+  have p0 : PositionLimits (advance t time) := p.congr wf0 rfl rfl rfl rfl rfl
   unfold step
   dsimp only
   have fin := fun (r : Tcb × List Effect × Bool) =>
@@ -112,7 +97,7 @@ theorem step_moves_of {t : Tcb} {c : Choice} {time : Tick} {ev : Event} (wf : t.
 
 /-- M1 for the events that move no position. -/
 theorem step_moves_still {t : Tcb} (c : Choice) (time : Tick) {ev : Event} (wf : t.Wf)
-    (p : Positions t) (still : ev.Still = true) : Moves t (step t c time ev).1 :=
+    (p : PositionLimits t) (still : ev.Still = true) : Moves t (step t c time ev).1 :=
   step_moves_of wf p fun t0 _ p0 => (stepCore_kept t0 c ev still).moves p0
 
 /-! ## Advances -/
@@ -128,7 +113,7 @@ def Advances (t u : Tcb) : Prop :=
 theorem Kept.adv {t u : Tcb} (k : Kept t u) (una : u.sndUna = t.sndUna) : Advances t u :=
   ⟨k.1, una, k.2.2.1, k.2.2.2, by rw [k.2.1]; omega⟩
 
-theorem Advances.moves {t u : Tcb} (wf : t.Wf) (p : Positions t) (s : Advances t u) : Moves t u := by
+theorem Advances.moves {t u : Tcb} (wf : t.Wf) (p : PositionLimits t) (s : Advances t u) : Moves t u := by
   obtain ⟨rcv, -, wnd, cap, snd⟩ := s
   have una := wf.2.1.1
   have lw : (t.sndWindow : Int) ≤ 65535 * 2 ^ 14 := by
@@ -269,7 +254,7 @@ theorem poll_adv (t : Tcb) (c : Choice) : Advances t (poll t c).1 := by
 /-! ## The arms that move a position, other than a segment -/
 
 theorem activeOpen_moves (t : Tcb) (c : Choice) (iss : Int) (broadcast : Bool)
-    (p : Positions t) (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
+    (p : PositionLimits t) (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
     Moves t (stepCore t c (.activeOpen iss broadcast)).1 := by
   simp only [stepCore, quiet]
   split
@@ -288,7 +273,7 @@ theorem activeOpen_moves (t : Tcb) (c : Choice) (iss : Int) (broadcast : Bool)
       exact Nat.zero_le _
   · exact (Kept.refl t).moves p
 
-theorem close_moves (t : Tcb) (c : Choice) (wf : t.Wf) (p : Positions t) :
+theorem close_moves (t : Tcb) (c : Choice) (wf : t.Wf) (p : PositionLimits t) :
     Moves t (stepCore t c .close).1 := by
   simp only [stepCore, quiet]
   split
@@ -306,15 +291,15 @@ theorem close_moves (t : Tcb) (c : Choice) (wf : t.Wf) (p : Positions t) :
   · exact (Kept.refl t).moves p
   · exact (Kept.refl t).moves p
 
-theorem dispatch_moves (t : Tcb) (c : Choice) (count : Nat) (wf : t.Wf) (p : Positions t) :
+theorem dispatch_moves (t : Tcb) (c : Choice) (count : Nat) (wf : t.Wf) (p : PositionLimits t) :
     Moves t (stepCore t c (.dispatch count)).1 :=
   (dispatch_adv t c count).moves wf p
 
-theorem poll_moves (t : Tcb) (c : Choice) (wf : t.Wf) (p : Positions t) :
+theorem poll_moves (t : Tcb) (c : Choice) (wf : t.Wf) (p : PositionLimits t) :
     Moves t (stepCore t c .poll).1 :=
   (poll_adv t c).moves wf p
 
-theorem probePath_moves (t : Tcb) (c : Choice) (mtu : Nat) (wf : t.Wf) (p : Positions t) :
+theorem probePath_moves (t : Tcb) (c : Choice) (mtu : Nat) (wf : t.Wf) (p : PositionLimits t) :
     Moves t (stepCore t c (.probePath mtu)).1 := by
   have sent : Moves t { (dispatch (updatePath t mtu) c (payloadLimit (updatePath t mtu))).1 with
       pathMtu := t.pathMtu } :=
@@ -523,7 +508,7 @@ theorem receiveAck_positions (t : Tcb) (c : Choice) (p : Segment) (ack : Int)
   · exact ⟨rframe.1, by have := rframe.2.1; omega, rframe.2.2.2.1, rframe.2.2.2.2⟩
 
 theorem completeAck_moves (t : Tcb) (c : Choice) (p : Segment) (ack : Int)
-    (wf : t.Wf) (pos : Positions t) : Moves t (completeAck t c p ack).1 := by
+    (wf : t.Wf) (pos : PositionLimits t) : Moves t (completeAck t c p ack).1 := by
   obtain ⟨start, suna⟩ := ackStart_positions t c ack
   have swf := ackStart_wf t c ack wf
   unfold completeAck
@@ -572,7 +557,7 @@ theorem completeAck_moves (t : Tcb) (c : Choice) (p : Segment) (ack : Int)
   exact result.kept (acknowledge_kept _ c _)
 
 theorem receiveAccepted_moves (t : Tcb) (c : Choice) (p : Segment)
-    (wf : t.Wf) (pos : Positions t) : Moves t (receiveAccepted t c p).1 := by
+    (wf : t.Wf) (pos : PositionLimits t) : Moves t (receiveAccepted t c p).1 := by
   unfold receiveAccepted
   split
   · exact (Kept.refl t).moves pos
@@ -595,7 +580,7 @@ theorem updateRecent_kept (t : Tcb) (p : Segment) : Kept t (updateRecent t p) :=
   repeat' (first | exact Kept.refl t | split)
 
 theorem receiveSynchronized_moves (t : Tcb) (c : Choice) (p : Segment) (ce : Bool)
-    (wf : t.Wf) (pos : Positions t) : Moves t (receiveSynchronized t c p ce).1 := by
+    (wf : t.Wf) (pos : PositionLimits t) : Moves t (receiveSynchronized t c p ce).1 := by
   have recent := updateRecent_kept t p
   have rwf := updateRecent_wf t p wf
   have runa : (updateRecent t p).sndUna = t.sndUna := by
@@ -646,7 +631,7 @@ theorem Receives.fresh_moves {t u v : Tcb} (h : Receives u v)
     omega
 
 theorem receiveSegment_moves (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool)
-    (wf : t.Wf) (pos : Positions t) (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
+    (wf : t.Wf) (pos : PositionLimits t) (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
     Moves t (receiveSegment t c p iss ce).1 := by
   have seqBound : p.seq.toNat < 2 ^ 32 := p.header.seq.toNat_lt
   have wndBound : p.window ≤ largestWindow := by
@@ -699,7 +684,7 @@ theorem receiveSegment_moves (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (c
         split
         · obtain ⟨rtt, timing, hs⟩ := takeTimestampSample_shape _ p a
           rw [hs]
-          obtain ⟨rtt', cong, hf⟩ := finishHandshake_shape _ c
+          obtain ⟨rtt', cong, _, hf⟩ := finishHandshake_shape _ c
           rw [hf]
           apply Receives.fresh_moves
           · apply receiveData_positions
@@ -720,7 +705,7 @@ theorem receiveSegment_moves (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (c
   · exact receiveSynchronized_moves t c p ce wf pos
 
 theorem segment_moves (t : Tcb) (c : Choice) (a : Arrival) (iss : Int) (wf : t.Wf)
-    (pos : Positions t) (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
+    (pos : PositionLimits t) (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
     Moves t (stepCore t c (.segment a iss)).1 := by
   simp only [stepCore]
   split
@@ -747,7 +732,7 @@ theorem segment_moves (t : Tcb) (c : Choice) (a : Arrival) (iss : Int) (wf : t.W
   · have h := holdAcks_positions a.more (t, [], false)
     exact Moves.same pos h.1 h.2.1 h.2.2.2.1 h.2.2.2.2
 
-theorem accept_moves (t : Tcb) (c : Choice) (iss : Int) (wf : t.Wf) (pos : Positions t)
+theorem accept_moves (t : Tcb) (c : Choice) (iss : Int) (wf : t.Wf) (pos : PositionLimits t)
     (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
     Moves t (stepCore t c (.accept iss)).1 := by
   simp only [stepCore]
@@ -766,7 +751,7 @@ theorem accept_moves (t : Tcb) (c : Choice) (iss : Int) (wf : t.Wf) (pos : Posit
   · exact (Kept.refl t).moves pos
 
 /-- Every event moves the positions by `Moves`. -/
-theorem stepCore_moves (t : Tcb) (c : Choice) (ev : Event) (wf : t.Wf) (p : Positions t)
+theorem stepCore_moves (t : Tcb) (c : Choice) (ev : Event) (wf : t.Wf) (p : PositionLimits t)
     (iss : ev.IssInCycle) : Moves t (stepCore t c ev).1 := by
   cases ev
   all_goals first
@@ -780,7 +765,7 @@ theorem stepCore_moves (t : Tcb) (c : Choice) (ev : Event) (wf : t.Wf) (p : Posi
     | exact (stepCore_kept t c _ rfl).moves p
 
 theorem step_moves {t : Tcb} (c : Choice) (time : Tick) {ev : Event}
-    (wf : t.Wf) (p : Positions t) (iss : ev.IssInCycle) :
+    (wf : t.Wf) (p : PositionLimits t) (iss : ev.IssInCycle) :
     Moves t (step t c time ev).1 :=
   step_moves_of wf p (fun t0 wf0 p0 => stepCore_moves t0 c ev wf0 p0 iss)
 

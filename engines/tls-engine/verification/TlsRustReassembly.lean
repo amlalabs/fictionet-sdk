@@ -6,6 +6,16 @@ open TableProofs (ok_of_spec)
 
 namespace TlsRust.Reassembly
 
+private theorem append_octets (v : alloc.vec.Vec U8) (s : Slice U8)
+    (room : v.length + s.length ≤ Usize.max) :
+    alloc.vec.Vec.extend_from_slice core.clone.CloneU8 v s ⦃ next =>
+      next.val = v.val ++ s.val ⦄ := by
+  unfold alloc.vec.Vec.extend_from_slice
+  simp only [room, ↓reduceDIte]
+  apply WP.spec_bind (List.clone_spec (l := s.val) (fun x _ => rfl))
+  intro l hl
+  simp [hl.1]
+
 /-- Before another record is processed, the staging bytes are exactly one
 proper prefix. The target is computed at the first complete header. -/
 def Held (rust : handshake.Reassembly) (staged : Tls.Bytes) : Prop :=
@@ -13,11 +23,34 @@ def Held (rust : handshake.Reassembly) (staged : Tls.Bytes) : Prop :=
   if staged.length < 4 then rust.target.val = 0 else
     TlsEngine.frameLength staged = some rust.target.val ∧ staged.length < rust.target.val
 
+theorem start_fragment (rust : handshake.Reassembly) (fragment : Slice U8) (target : Usize) :
+    handshake.Reassembly.start_fragment rust fragment target ⦃ next =>
+      next.buffer.val = fragment.val ∧ next.target = target ⦄ := by
+  unfold handshake.Reassembly.start_fragment
+  simp only [alloc.vec.Vec.is_empty, bind_ok]
+  by_cases empty : rust.buffer.length = 0
+  · have vacant : rust.buffer.val = [] := by
+      exact List.length_eq_zero_iff.mp empty
+    have room : rust.buffer.length + fragment.length ≤ Usize.max := by simp [empty]
+    obtain ⟨buffer, ran, appended⟩ := ok_of_spec (append_octets rust.buffer fragment room)
+    simp [ran, appended, vacant]
+  · simp only [empty, decide_false, Bool.false_eq_true, ↓reduceIte]
+    step as ⟨buffer, resized⟩
+    simp only [alloc.vec.Vec.deref_mut, lift, bind_ok]
+    have sameLength : buffer.slice.length = fragment.length := by
+      change buffer.val.length = fragment.val.length
+      simp [resized]
+    step with core.slice.Slice.copy_from_slice.step_spec
+      core.marker.CopyU8 buffer.slice fragment sameLength as ⟨copied, copiedEq⟩
+    simp [copiedEq, alloc.vec.Vec.val]
+
 theorem clear (rust : handshake.Reassembly) :
     handshake.Reassembly.clear rust ⦃ reset => Held reset [] ⦄ := by
   unfold handshake.Reassembly.clear
-  step*
-  simp [Held, Control.vecBytes, List.resize, *]
+  simp only [Array.to_slice, lift, bind_ok]
+  apply WP.spec_mono (start_fragment rust (Slice.from [] (by simp)) 0#usize)
+  intro reset replaced
+  simp [Held, Control.vecBytes, replaced.1, replaced.2]
 
 theorem starts (buffer : alloc.vec.Vec U8) :
     handshake.Reassembly.new buffer ⦃ rust => Held rust [] ⦄ := by
@@ -106,16 +139,6 @@ theorem direct (rust : handshake.Reassembly) (record : Slice U8) (start : Usize)
   · have frame := TlsEngine.Frame.split head complete
     simpa [List.drop_drop, endVal, countEq, Nat.add_comm] using frame
 
-private theorem append_octets (v : alloc.vec.Vec U8) (s : Slice U8)
-    (room : v.length + s.length ≤ Usize.max) :
-    alloc.vec.Vec.extend_from_slice core.clone.CloneU8 v s ⦃ next =>
-      next.val = v.val ++ s.val ⦄ := by
-  unfold alloc.vec.Vec.extend_from_slice
-  simp only [room, ↓reduceDIte]
-  apply WP.spec_bind (List.clone_spec (l := s.val) (fun x _ => rfl))
-  intro l hl
-  simp [hl.1]
-
 /-- A first fragment with a complete header measures that header once and
 keeps only bytes present in this record. The retained bytes are a proper
 prefix regardless of the original scratch capacity. -/
@@ -141,17 +164,15 @@ theorem first_partial (rust : handshake.Reassembly) (record : Slice U8) (start :
     scalar_tac
   obtain ⟨slice, read, selected, len⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec ⟨start⟩ record (by scalar_tac))
-  have space : rust.buffer.length + slice.length ≤ Usize.max := by
-    simp [alloc.vec.Vec.length, vacant]
-  obtain ⟨new, appended, stored⟩ := ok_of_spec (append_octets rust.buffer slice space)
-  refine ⟨⟨new, target⟩, ?_, ?_⟩
+  obtain ⟨next, replaced, stored, targetEq⟩ := ok_of_spec (start_fragment rust slice target)
+  refine ⟨next, ?_, ?_⟩
   · simp [handshake.Reassembly.next, off, sub, emptyLength, headerRoom, measured,
-      Nat.not_le.mpr incomplete, Slice.index_SliceIndexRangeFromUsizeSliceInst, read, appended]
-  · refine ⟨by simp [Control.vecBytes, stored, vacant, selected, bytes], ?_⟩
+      Nat.not_le.mpr incomplete, Slice.index_SliceIndexRangeFromUsizeSliceInst, read, replaced]
+  · refine ⟨by simp [Control.vecBytes, stored, selected, bytes], ?_⟩
     have completeHeader : ¬ ((bytes record).drop start.val).length < 4 := by omega
     rw [ite_eq_right completeHeader]
+    rw [targetEq]
     refine ⟨exactSize, ?_⟩
-    change ((bytes record).drop start.val).length < target.val
     rwa [countEq]
 
 private theorem keep_header (staged suffix : Tls.Bytes) (header : 4 ≤ staged.length) :
@@ -180,9 +201,12 @@ theorem collect_body (rust : handshake.Reassembly) (record : Slice U8) (start : 
       | _ => False ⦄ := by
   dsimp only
   unfold handshake.Reassembly.collect_body
+  obtain ⟨available, sub, availableLength⟩ :=
+    ok_of_spec (Usize.sub_spec (x := Slice.len record) (y := start) (by scalar_tac))
+  have checked : Usize.checked_sub (Slice.len record) start = some available := by
+    simp [Usize.checked_sub, core.num.checked_sub_UScalar, sub, Option.ofResult]
+  simp only [checked, lift, bind_ok]
   step as ⟨wanted, wantedLength⟩
-  step as ⟨available, availableLength⟩
-  simp only [lift, bind_ok]
   let count := core.cmp.impls.OrdUsize.min wanted available
   have countVal : count.val = min wanted.val available.val := by simp [count]
   change (do
@@ -289,6 +313,82 @@ private theorem short_incomplete (staged : Tls.Bytes) (short : staged.length < 4
   intro n found
   match staged, short with
   | [], _ | [_], _ | [_, _], _ | [_, _, _], _ => simp [TlsEngine.frameLength] at found
+
+private theorem prefix_byte (rust : handshake.Reassembly) (record : Slice U8) (offset : Usize)
+    (inside : offset.val < (Control.vecBytes rust.buffer ++ bytes record).length) :
+    handshake.Reassembly.prefix_byte rust record offset ⦃ value =>
+      value.val = (Control.vecBytes rust.buffer ++ bytes record)[offset.val].toNat ∧ value.val < 256 ⦄ := by
+  have held : (Control.vecBytes rust.buffer).length = rust.buffer.length := by simp [Control.vecBytes]
+  have incoming : (bytes record).length = record.length := by simp [bytes, Slice.length]
+  unfold handshake.Reassembly.prefix_byte
+  dsimp only
+  split
+  · next before =>
+    have bound : offset.val < rust.buffer.length := before
+    simp only [alloc.vec.Vec.index_slice_index]
+    step with alloc.vec.Vec.index_usize_spec as ⟨value, exactByte⟩
+    have cast := UScalar.cast_inBounds_spec .Usize value (by scalar_tac)
+    obtain ⟨wide, ran, val⟩ := ok_of_spec cast
+    have width : UScalar.cast .Usize value = wide := by simpa only [lift, Result.ok.injEq] using ran
+    simp only [width]
+    have stored : offset.val < (Control.vecBytes rust.buffer).length := by omega
+    rw [List.getElem_append_left stored]
+    simp [Control.vecBytes, byte_toNat, exactByte, val]
+    scalar_tac
+  · next past =>
+    have fromRecord : rust.buffer.length ≤ offset.val := Nat.le_of_not_gt past
+    step as ⟨start, position⟩
+    step as ⟨value, exactByte⟩
+    have cast := UScalar.cast_inBounds_spec .Usize value (by scalar_tac)
+    obtain ⟨wide, ran, val⟩ := ok_of_spec cast
+    have width : UScalar.cast .Usize value = wide := by simpa only [lift, Result.ok.injEq] using ran
+    simp only [width]
+    have beyond : (Control.vecBytes rust.buffer).length ≤ offset.val := by omega
+    rw [List.getElem_append_right beyond]
+    simp [bytes, byte_toNat, exactByte, val, held, position]
+    scalar_tac
+
+/-- Header lookahead classifies a proper prefix using the bytes already
+held and at most three octets of the incoming record. -/
+theorem incomplete (rust : handshake.Reassembly) (staged : Tls.Bytes) (record : Slice U8)
+    (held : Held rust staged) :
+    handshake.Reassembly.incomplete rust record ⦃ result =>
+      result = true ↔ TlsEngine.Incomplete (staged ++ bytes record) ⦄ := by
+  have heldBytes := held.1
+  have heldSize : staged.length = rust.buffer.length := by rw [← heldBytes]; simp [Control.vecBytes]
+  have received : (bytes record).length = record.length := by simp [bytes, Slice.length]
+  have frameSize : (staged ++ bytes record).length = rust.buffer.length + record.length := by
+    simp [heldSize, received]
+  unfold handshake.Reassembly.incomplete
+  simp only [handshake.HEADER]
+  split
+  · next header =>
+    have headerSize : 4 ≤ staged.length := by scalar_tac
+    obtain ⟨width, shorter⟩ := (ite_eq_right (Nat.not_lt.mpr headerSize)) ▸ held.2
+    have measured := (keep_header staged (bytes record) headerSize).trans width
+    step as ⟨remaining, length⟩
+    simp only [decide_eq_true_eq, UScalar.lt_equiv, TlsEngine.Incomplete, measured,
+      Option.some.injEq, forall_eq', frameSize]
+    scalar_tac
+  · next header =>
+    have shortHeld : rust.buffer.length < 4 := by scalar_tac
+    step as ⟨need, count⟩
+    split
+    · next short =>
+      exact (WP.spec_ok _).mpr (by simp [short_incomplete _ (by scalar_tac : (staged ++ bytes record).length < 4)])
+    · next enough =>
+      have whole : 4 ≤ (staged ++ bytes record).length := by scalar_tac
+      have whole' : 4 ≤ (Control.vecBytes rust.buffer ++ bytes record).length := by rwa [heldBytes]
+      step with prefix_byte as ⟨high, exactHigh, boundedHigh⟩
+      step with prefix_byte as ⟨middle, exactMiddle, boundedMiddle⟩
+      step with prefix_byte as ⟨low, exactLow, boundedLow⟩
+      step*
+      have measured := frame_length_header (staged ++ bytes record) whole
+      have demand : TlsEngine.Incomplete (staged ++ bytes record) ↔
+          (staged ++ bytes record).length < 4 + high.val * 65536 + middle.val * 256 + low.val := by
+        simp [TlsEngine.Incomplete, measured, exactHigh, exactMiddle, exactLow, heldBytes]
+      simp only [decide_eq_true_eq, UScalar.lt_equiv, demand, frameSize]
+      scalar_tac
 
 private theorem collect (rust : handshake.Reassembly) (record : Slice U8) (start : Usize)
     (inside : start.val ≤ record.val.length) (held : Held rust staged) :
@@ -538,6 +638,71 @@ theorem epoch_agrees (a b : handshake.Epoch) :
     handshake.Epoch.same a b = ok (decide (Epoch.spec a = Epoch.spec b)) := by
   cases a <;> cases b <;> simp [handshake.Epoch.same, Epoch.spec]
 
+theorem accepts_epoch_spec (rx : handshake.Receiver) (epoch : handshake.Epoch) :
+    handshake.Receiver.accepts_epoch rx epoch =
+      ok (decide (Control.vecBytes rx.fragments.buffer = [] ∨
+        Epoch.spec rx.epoch = Epoch.spec epoch)) := by
+  by_cases empty : rx.fragments.buffer.val = [] <;>
+    simp [handshake.Receiver.accepts_epoch, handshake.Receiver.pending,
+      handshake.Reassembly.pending, core.slice.Slice.is_empty, alloc.vec.Vec.deref,
+      Slice.length, Control.vecBytes, List.length_eq_zero_iff, List.map_eq_nil_iff,
+      empty, epoch_agrees]
+
+/-- A continuation may use the current epoch exactly when the receiver has
+no pending prefix or that prefix was buffered under the same epoch. -/
+theorem accepts_epoch (rx : handshake.Receiver) (staged : Tls.Bytes)
+    (held : Held rx.fragments staged) (epoch : handshake.Epoch) :
+    handshake.Receiver.accepts_epoch rx epoch =
+      ok (decide (staged = [] ∨ Epoch.spec rx.epoch = Epoch.spec epoch)) := by
+  simpa only [held.1] using accepts_epoch_spec rx epoch
+
+private theorem incomplete_excludes_frame {whole frame rest : Tls.Bytes}
+    (incomplete : TlsEngine.Incomplete whole) (split : TlsEngine.Frame whole frame rest) : False := by
+  have header : 4 ≤ frame.length := by
+    by_contra! short
+    exact (Nat.lt_irrefl _ (short_incomplete frame short _ split.2))
+  have measure : TlsEngine.frameLength whole = some frame.length :=
+    split.1 ▸ (keep_header frame rest header).trans split.2
+  have impossible := incomplete _ measure
+  rw [split.1, List.length_append] at impossible
+  omega
+
+/-- The translated receiver retains a prefix exactly when no complete
+message is available and the key epoch permits continuation. A declined
+prefix leaves both the epoch and the buffer unchanged. -/
+theorem retain_pending (rx : handshake.Receiver) (staged : Tls.Bytes) (record : Slice U8)
+    (epoch : handshake.Epoch) (held : Held rx.fragments staged) :
+    handshake.Receiver.retain_pending rx record epoch ⦃ out =>
+      (out.1 = true ↔ (staged = [] ∨ Epoch.spec rx.epoch = Epoch.spec epoch) ∧
+        TlsEngine.Incomplete (staged ++ bytes record)) ∧
+      if out.1 then Held out.2.fragments (staged ++ bytes record) ∧ out.2.epoch = epoch
+      else out.2 = rx ⦄ := by
+  obtain ⟨checked, ran, classification⟩ := ok_of_spec (incomplete rx.fragments staged record held)
+  have accepts : checked = true → ∃ after,
+      handshake.Reassembly.next rx.fragments record 0#usize = ok (.Ok .Pending, after) ∧
+      Held after (staged ++ bytes record) := by
+    intro ready
+    obtain ⟨⟨out, next⟩, ranNext, frames⟩ := ok_of_spec (next rx.fragments record 0#usize (by scalar_tac) held)
+    cases out with
+    | Err _ => exact frames.elim
+    | Ok frame =>
+      cases frame with
+      | Pending => exact ⟨next, ranNext, by simpa [Frames] using frames.1⟩
+      | Assembled _ => exact (incomplete_excludes_frame (classification.mp ready) (by simpa using frames.2.2)).elim
+      | Direct _ => exact (incomplete_excludes_frame (classification.mp ready) (by simpa using frames.2.2.2.2)).elim
+  simp only [handshake.Receiver.retain_pending, accepts_epoch_spec, held.1,
+    bind_ok, decide_eq_true_eq, ran]
+  by_cases allowed : staged = [] ∨ Epoch.spec rx.epoch = Epoch.spec epoch
+  · cases checked with
+    | false =>
+      have complete : ¬ TlsEngine.Incomplete (staged ++ bytes record) := fun h => Bool.noConfusion (classification.mpr h)
+      simp [allowed, complete]
+    | true =>
+      obtain ⟨after, buffered, preserved⟩ := accepts rfl
+      have proper := classification.mp rfl
+      simp [allowed, buffered, preserved, proper]
+  · simp [allowed]
+
 /-- A nonempty continuation under a different read key is rejected before
 the framer sees or copies any of the new record's octets. -/
 theorem epoch_rejects (rx : handshake.Receiver) (record : Slice U8) (start : Usize)
@@ -545,14 +710,115 @@ theorem epoch_rejects (rx : handshake.Receiver) (record : Slice U8) (start : Usi
     (epoch : handshake.Epoch) (different : Epoch.spec rx.epoch ≠ Epoch.spec epoch) :
     handshake.Receiver.next_message rx record start epoch =
       ok (.Ok (.Alert 10#u8), rx) := by
-  obtain ⟨visible, value⟩ := pending rx.fragments held
-  have notEmpty : (alloc.vec.Vec.deref rx.fragments.buffer).val ≠ [] := by
-    intro empty
-    apply nonempty
-    rw [← value]
-    simp [bytes, empty]
-  simp [handshake.Receiver.next_message, handshake.Receiver.pending, visible,
-    core.slice.Slice.is_empty, notEmpty, epoch_agrees, different]
+  simp [handshake.Receiver.next_message, accepts_epoch_spec, held.1, nonempty, different]
+
+/-- A complete frame takes exactly the staged prefix and this record's
+octets through the stopping position. -/
+def splitMessage (record : Slice U8) (start stop : Usize) (staged : Tls.Bytes)
+    (frame : Slice U8) : Prop :=
+  start.val ≤ stop.val ∧ stop.val ≤ record.length ∧
+    TlsEngine.Frame (staged ++ (bytes record).drop start.val) (bytes frame) ((bytes record).drop stop.val)
+
+/-- The receiver's same-epoch result and the exact slice used for decoding. -/
+def Checked (rx : handshake.Receiver) (staged : Tls.Bytes) (record : Slice U8)
+    (start : Usize) (epoch : handshake.Epoch)
+    (out : core.result.Result MessageFragment handshake.Error × handshake.Receiver) : Prop :=
+  match out.1 with
+  | .Ok .Pending =>
+    let whole := staged ++ (bytes record).drop start.val
+    Held out.2.fragments whole ∧ TlsEngine.Incomplete whole ∧ out.2.epoch = epoch
+  | .Ok (.Direct stop body) =>
+    out.2 = rx ∧ staged = [] ∧ ∃ frame,
+      frame.val = record.val.slice start.val stop.val ∧ splitMessage record start stop staged frame ∧
+      decode_aligned frame (decide (stop = record.len)) = ok (.Ok body)
+  | .Ok (.Assembled stop body) =>
+    out.2.epoch = rx.epoch ∧ ∃ frame,
+      frame = alloc.vec.Vec.deref out.2.fragments.buffer ∧ splitMessage record start stop staged frame ∧
+      decode_aligned frame (decide (stop = record.len)) = ok (.Ok body)
+  | .Ok (.Alert code) =>
+    out.2.epoch = rx.epoch ∧ ∃ frame stop,
+      splitMessage record start stop staged frame ∧
+      decode_aligned frame (decide (stop = record.len)) = ok (.Err code)
+  | .Err _ => False
+
+/-- The public receiver gives the exact prefix or complete frame to the
+handshake transition. Direct bodies refer to the original record; assembled
+bodies refer to retained storage. Any alert on this same-epoch path is the
+actual decoder's verdict on the complete frame. Decoder totality on those
+frames is a separate premise. -/
+theorem next_message (rx : handshake.Receiver) (staged : Tls.Bytes)
+    (record : Slice U8) (start : Usize) (epoch : handshake.Epoch)
+    (inside : start.val ≤ record.val.length) (held : Held rx.fragments staged)
+    (same : staged = [] ∨ Epoch.spec rx.epoch = Epoch.spec epoch)
+    (total : ∀ frame stop, splitMessage record start stop staged frame →
+      ∃ verdict, decode_aligned frame (decide (stop = record.len)) = ok verdict) :
+    handshake.Receiver.next_message rx record start epoch
+      ⦃ out => Checked rx staged record start epoch out ⦄ := by
+  have ready : handshake.Receiver.next_message rx record start epoch =
+      handshake.Receiver.frame_message rx record start epoch := by
+    simp [handshake.Receiver.next_message, accepts_epoch_spec, held.1, same]
+  rw [ready]
+  obtain ⟨⟨out, saved⟩, framed, spec⟩ := ok_of_spec (next rx.fragments record start inside held)
+  cases out with
+  | Err e => exact spec.elim
+  | Ok fragment =>
+    cases fragment with
+    | Pending =>
+      have ran : handshake.Receiver.frame_message rx record start epoch =
+          ok (.Ok .Pending, ⟨saved, epoch⟩) := by
+        simp [handshake.Receiver.frame_message, framed]
+      rw [ran]
+      exact (WP.spec_ok _).mpr ⟨spec.1, spec.2, rfl⟩
+    | Direct stop =>
+      obtain ⟨unchanged, none, lower, upper, chosen⟩ := spec
+      let frame := Slice.from (record.val.slice start.val stop.val) (by scalar_tac)
+      have index : core.slice.index.SliceIndexRangeUsizeSlice.index ⟨start, stop⟩ record = ok frame := by
+        have fits : start ≤ stop ∧ stop.val ≤ record.length := ⟨by scalar_tac, upper⟩
+        simp [core.slice.index.SliceIndexRangeUsizeSlice.index, fits, frame]
+      have divided : splitMessage record start stop staged frame := by
+        refine ⟨lower, upper, ?_⟩
+        simpa [frame, bytes, List.slice, List.map_take, List.map_drop] using chosen
+      obtain ⟨verdict, verified⟩ := total frame stop divided
+      cases verdict with
+      | Ok body =>
+        have ran : handshake.Receiver.frame_message rx record start epoch =
+            ok (.Ok (.Direct stop body), { rx with fragments := saved }) := by
+          simp [handshake.Receiver.frame_message, framed, Slice.index_SliceIndexRangeUsizeSliceInst,
+            index, verified]
+        rw [ran]
+        exact (WP.spec_ok _).mpr ⟨by cases rx; simp_all, none, frame, by simp [frame], divided, verified⟩
+      | Err code =>
+        have ran : handshake.Receiver.frame_message rx record start epoch =
+            ok (.Ok (.Alert code), { rx with fragments := saved }) := by
+          simp [handshake.Receiver.frame_message, framed, Slice.index_SliceIndexRangeUsizeSliceInst,
+            index, verified]
+        rw [ran]
+        exact (WP.spec_ok _).mpr ⟨rfl, frame, stop, divided, verified⟩
+    | Assembled stop =>
+      obtain ⟨lower, upper, chosen⟩ := spec
+      let frame := alloc.vec.Vec.deref saved.buffer
+      have divided : splitMessage record start stop staged frame := by
+        exact ⟨lower, upper, by simpa [frame, bytes, alloc.vec.Vec.deref, Control.vecBytes] using chosen⟩
+      obtain ⟨verdict, verified⟩ := total frame stop divided
+      cases verdict with
+      | Ok body =>
+        have ran : handshake.Receiver.frame_message rx record start epoch =
+            ok (.Ok (.Assembled stop body), { rx with fragments := saved }) := by
+          simp [handshake.Receiver.frame_message, framed, handshake.Receiver.pending,
+            handshake.Reassembly.pending, show alloc.vec.Vec.deref saved.buffer = frame from rfl, verified]
+        rw [ran]
+        exact (WP.spec_ok _).mpr ⟨rfl, frame, rfl, divided, verified⟩
+      | Err code =>
+        have ran : handshake.Receiver.frame_message rx record start epoch =
+            ok (.Ok (.Alert code), { rx with fragments := saved }) := by
+          simp [handshake.Receiver.frame_message, framed, handshake.Receiver.pending,
+            handshake.Reassembly.pending, show alloc.vec.Vec.deref saved.buffer = frame from rfl, verified]
+        rw [ran]
+        exact (WP.spec_ok _).mpr ⟨rfl, frame, stop, divided, verified⟩
+
+#print axioms start_fragment
+#print axioms next_message
+#print axioms accepts_epoch_spec
 
 private def receiveSlice (l : List U8) (fits : l.length ≤ Usize.max) : Slice U8 := Slice.from l fits
 
@@ -562,6 +828,46 @@ private def recv : Result handshake.Receiver :=
 private theorem recv_starts : ∃ rx, recv = ok rx ∧ Held rx.fragments [] := by
   obtain ⟨fragments, ran, held⟩ := ok_of_spec (starts (alloc.vec.Vec.new U8))
   exact ⟨⟨fragments, .Plaintext⟩, by simp [recv, handshake.Receiver.new, ran], held⟩
+
+/-- A split Certificate header and its declared body length are retained
+under one epoch. Presenting the final body octet preserves that prefix
+for the complete-message path. -/
+theorem retain_pending_witness :
+    let width := receiveSlice [0#u8, 1#u8] (by scalar_tac)
+    let body := receiveSlice [7#u8] (by scalar_tac)
+    ∃ first second third : handshake.Receiver, recv = ok first ∧
+      handshake.Receiver.retain_pending first headerPrefix .Handshake = ok (true, second) ∧
+      handshake.Receiver.retain_pending second width .Handshake = ok (true, third) ∧
+      Held third.fragments [11, 0, 0, 1] ∧
+      handshake.Receiver.retain_pending third body .Handshake = ok (false, third) := by
+  dsimp only
+  let width := receiveSlice [0#u8, 1#u8] (by scalar_tac)
+  let body := receiveSlice [7#u8] (by scalar_tac)
+  have firstPrefix : TlsEngine.Incomplete ([] ++ bytes headerPrefix) := short_incomplete _ (by decide)
+  have bodyPrefix : TlsEngine.Incomplete (bytes headerPrefix ++ bytes width) := by
+    intro size measured
+    change some 5 = some size at measured
+    cases measured
+    decide
+  obtain ⟨first, built, starts⟩ := recv_starts
+  obtain ⟨⟨taken, second⟩, firstCall, takes, secondHeld⟩ :=
+    ok_of_spec (retain_pending first [] headerPrefix .Handshake starts)
+  have takenEq : taken = true := takes.mpr ⟨.inl rfl, firstPrefix⟩
+  subst taken
+  obtain ⟨⟨taken, third⟩, secondCall, takes, thirdHeld⟩ :=
+    ok_of_spec (retain_pending second (bytes headerPrefix) width .Handshake secondHeld.1)
+  have takenEq : taken = true := takes.mpr ⟨.inr (congrArg Epoch.spec secondHeld.2), bodyPrefix⟩
+  subst taken
+  obtain ⟨⟨taken, last⟩, thirdCall, takes, stays⟩ :=
+    ok_of_spec (retain_pending third (bytes headerPrefix ++ bytes width) body .Handshake thirdHeld.1)
+  cases taken with
+  | false => exact ⟨first, second, third, built, firstCall, secondCall, thirdHeld.1, by simpa using stays ▸ thirdCall⟩
+  | true =>
+    have wrong := (takes.mp rfl).2 5 (by decide)
+    exact (Nat.lt_irrefl 5 wrong).elim
+
+#print axioms retain_pending
+#print axioms retain_pending_witness
 
 /-- For any complete frame, report syntax errors before making the
 record-boundary decision for a decoded body. -/
@@ -609,9 +915,7 @@ private noncomputable def alertCode (out : core.result.Result MessageFragment ha
 private theorem receiver_on_empty (rx : handshake.Receiver) (held : Held rx.fragments [])
     (record : Slice U8) : handshake.Receiver.next_message rx record 0#usize .Early =
       handshake.Receiver.frame_message rx record 0#usize .Early := by
-  have empty := List.map_eq_nil_iff.mp held.1
-  simp [handshake.Receiver.next_message, handshake.Receiver.pending, handshake.Reassembly.pending,
-    alloc.vec.Vec.deref, empty]
+  simp [handshake.Receiver.next_message, accepts_epoch_spec, held.1]
 
 private noncomputable def run_direct_alert (record : Slice U8) : Result U8 := do
   let rx ← recv
@@ -684,8 +988,7 @@ private theorem run_split_eoed (tail : Slice U8) (length : U8) (content : List U
     simp [receiver_on_empty _ held, handshake.Receiver.frame_message, first, waiting]
   have ready : handshake.Receiver.next_message waiting tail 0#usize .Early =
       handshake.Receiver.frame_message waiting tail 0#usize .Early := by
-    simp [handshake.Receiver.next_message, handshake.Receiver.pending, handshake.Reassembly.pending,
-      alloc.vec.Vec.deref, waiting, List.length_eq_zero_iff, handshake.Epoch.same]
+    simp [handshake.Receiver.next_message, accepts_epoch_spec, waiting]
   have visible : handshake.Receiver.pending { waiting with fragments := done_ } =
       ok (alloc.vec.Vec.deref done_.buffer) := rfl
   rw [run_split, built, bind_ok, firstStep, bind_ok]
