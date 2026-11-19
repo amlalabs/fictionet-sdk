@@ -66,9 +66,10 @@ pub(crate) enum Fragmented {
     /// no room in the transmit queue, the storage budget or a table): the
     /// engine is unchanged and the datagram waits.
     Busy,
-    /// The datagram has no next hop, or RFC 791 3.2's procedure has no
-    /// room for eight data octets after a header (`IpSpec.Fragmentable4`
-    /// fails): the engine is unchanged and the datagram cannot go.
+    /// The datagram has no next hop, RFC 791 3.2's procedure has no room
+    /// for eight data octets after a header, or its plan has more fragments
+    /// than the transmit queue has rows (`IpSpec.Plannable4` fails): the
+    /// engine is unchanged and the datagram cannot go.
     Unplanned,
 }
 
@@ -715,10 +716,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             // `Transition.emitIcmp6Fragments`.
             self.transmit_fragments6(head, data, Some(header), charge)
         } else {
-            // `Transition.emitIcmp4Fragments`.
+            // `Transition.emitIcmp4Fragments`. A message RFC 791 3.2's plan
+            // cannot cut within the transmit queue never goes, so it goes
+            // back up refused (`Transition.emitIcmpTooMany`); the route was
+            // checked above.
             match self.transmit_fragments(head, data, Some(header), charge) {
                 Fragmented::Sent => true,
-                Fragmented::Busy | Fragmented::Unplanned => false,
+                Fragmented::Busy => false,
+                Fragmented::Unplanned => return self.refuse_first(),
             }
         };
         if !sent {
@@ -848,9 +853,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 if !whole & !o.fragment {
                     return None;
                 }
-                match self.fresh_id(s, d, 1) {
-                    Some(drawn) => drawn,
-                    None => return None,
+                // Fragments draw their own Identification
+                // (`transmit_fragments`).
+                if !whole {
+                    (0, 0)
+                } else {
+                    match self.fresh_id(s, d, 1) {
+                        Some(drawn) => drawn,
+                        None => return None,
+                    }
                 }
             }
             (Address::V6(_), Address::V6(_)) => {
@@ -1404,7 +1415,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// fresh Identification held for one MDL. Every fragment is kept in the
     /// sent history as one packet. `freed` is the storage the caller
     /// releases in the same step. Changes nothing when it does not send them:
-    /// `Unplanned` when there is no next hop or no plan within EMTU_S, else
+    /// `Unplanned` when there is no next hop, no plan within EMTU_S or more
+    /// fragments than the transmit queue has rows, else
     /// `Busy` (no Identification free, no room).
     fn transmit_fragments(
         &mut self,
@@ -1473,93 +1485,105 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             later_room,
             room_after(emtu, later_end),
         );
+        // A plan with more fragments than the transmit queue has rows never
+        // fits, however the queue drains (`IpSpec.Plannable4`; RFC 1122
+        // 3.4: SEND may return an error).
+        if plan.count > Q as u64 {
+            return Fragmented::Unplanned;
+        }
         let drawn = match self.fresh_id(source, destination, head.protocol) {
             Some(drawn) => drawn,
             None => return Fragmented::Busy,
         };
-        let id = drawn.0;
-        let draws = drawn.1;
-        put16(&mut first, 4, id);
-        put16(&mut later, 4, id);
-        let count = plan.count;
-        if count > (Q - self.transmitted.len()) as u64 {
+        let key = Some(Key::V4 {
+            source,
+            destination,
+            protocol: head.protocol,
+            id: drawn.0,
+        });
+        put16(&mut first, 4, drawn.0);
+        put16(&mut later, 4, drawn.0);
+        let history = self.config.discover4;
+        let dropped = self.dropped(history, plan.count);
+        let mut charge = key_charge(&key) + route_charge(&hop.added);
+        let mut k = 0;
+        while k < plan.count {
+            let header = if k == 0 { first_end } else { later_end };
+            let wire = header as u64 + (plan.end(k) - plan.start(k));
+            charge += fragment_charge(&hop.next, wire, history & (k >= dropped.new), false);
+            k += 1;
+        }
+        let released = self.oldest_sent_charges(dropped.old) + freed;
+        if !self.room_for(charge, released, plan.count, true, hop.added.is_some()) {
             return Fragmented::Busy;
         }
-        // `IpSpec.Machine.record`: with discovery on, the history keeps the
-        // newest H of its packets and the fragments. Old rows pushed out are
-        // released; fragments pushed out by later ones are never charged.
-        let history = self.config.discover4;
+        self.add_route(hop.added);
+        self.take_id(key, drawn.1);
+        let mut k = 0;
+        while k < plan.count {
+            let frame = self.fragment_frame(
+                hop.next, &first, first_end, &later, later_end, icmp, &body, plan, k,
+            );
+            if history & (k >= dropped.new) {
+                self.keep_sent(&frame, false);
+            }
+            let _ = self.transmitted.push(frame);
+            k += 1;
+        }
+        self.account(released, charge);
+        Fragmented::Sent
+    }
+
+    /// What the sent history drops when a send of `count` packets is kept
+    /// with the history on (`IpSpec.Machine.record` keeps the newest H).
+    pub(crate) fn dropped(&self, history: bool, count: u64) -> Dropped {
         let held = self.sent.len() as u64;
         let removed = if history & (held + count > H as u64) {
             held + count - H as u64
         } else {
             0
         };
-        let old_removed = if removed < held { removed } else { held };
-        let new_removed = removed - old_removed;
-        let mut evicted = 0;
+        let old = if removed < held { removed } else { held };
+        Dropped {
+            old,
+            new: removed - old,
+        }
+    }
+
+    /// The storage of the oldest `n` kept sent packets.
+    pub(crate) fn oldest_sent_charges(&self, n: u64) -> u64 {
+        let mut total = 0;
         let mut i = 0;
-        while (i as u64) < old_removed {
+        while (i as u64) < n {
             if let Some(p) = self.sent.get(i) {
-                evicted += sent_storage(p);
+                total += sent_storage(p);
             }
             i += 1;
         }
-        let mut charge = 1 + 8;
-        // Each fragment's charge from its lengths (`frame_storage`,
-        // `kept_charge`): its header and data octets, the ICMP header
-        // counted in the data of the first; the head is at most 68 octets,
-        // under the 548 the history keeps.
-        let mut k = 0;
-        while k < count {
-            let header = if k == 0 { first_end } else { later_end };
-            let wire = header as u64 + (plan.end(k) - plan.start(k));
-            charge += 1 + hop.next.octets() + wire;
-            if history & (k >= new_removed) {
-                charge += 1 + if wire < 548 { wire } else { 548 };
-            }
-            k += 1;
-        }
-        if let Some(r) = hop.added {
-            charge += 1 + r.destination.octets() + r.gateway.octets();
-        }
-        if !self.fits_after(charge, evicted + freed) {
-            return Fragmented::Busy;
-        }
-        if self.recent_full() {
-            return Fragmented::Busy;
-        }
-        if let Some(r) = hop.added {
-            if self.routes.is_full() {
-                return Fragmented::Busy;
-            }
-            let _ = self.routes.push(r);
-        }
-        let _ = self.recent.push_back(Recent {
-            key: Key::V4 {
-                source,
-                destination,
-                protocol: head.protocol,
-                id,
-            },
-            at: self.now,
-        });
-        self.skip_ids(draws);
-        let mut k = 0;
-        while k < count {
-            let frame = self.fragment_frame(
-                hop.next, &first, first_end, &later, later_end, icmp, &body, plan, k,
-            );
-            if history & (k >= new_removed) {
-                let kept = sent_prefix(&frame, false, self.now);
-                let _ = push_over(&mut self.sent, kept);
-            }
-            let _ = self.transmitted.push(frame);
-            k += 1;
-        }
-        self.account(evicted + freed, charge);
-        Fragmented::Sent
+        total
     }
+}
+
+/// The rows of the sent history a send of several packets pushes out
+/// (`Ip::dropped`): `old` held rows, released, then the first `new` of the
+/// send's own packets, which are never kept and never charged.
+#[derive(Clone, Copy)]
+pub(crate) struct Dropped {
+    pub(crate) old: u64,
+    pub(crate) new: u64,
+}
+
+/// The charge of one fragment of `wire` octets (headers and data) for next
+/// hop `next`: its transmit queue row (`frame_storage`) and, when the
+/// history keeps it, the prefix a quote can cover (`kept_charge`,
+/// `IpSpec.quoteRoom`; a fragment's headers are shorter than that prefix).
+pub(crate) fn fragment_charge(next: &Address, wire: u64, kept: bool, ipv6: bool) -> u64 {
+    let row = 1 + next.octets() + wire;
+    if !kept {
+        return row;
+    }
+    let room = if ipv6 { 1232 } else { 548 };
+    row + 1 + if wire < room { wire } else { room }
 }
 
 /// `sent_storage` of what the history keeps of `frame` (`sent_prefix`),

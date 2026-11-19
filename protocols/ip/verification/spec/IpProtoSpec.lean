@@ -2387,6 +2387,12 @@ def v6JumboField (b : Bytes) : Option (Nat × Nat) :=
     findJumboPayload 42 (slice b 42 (6 + 8 * byteAt b 41))
   else none
 
+/-- The Jumbo Payload field when it is a valid length. RFC 2675 3: "the Jumbo
+Payload Length is less than or equal to 65,535" is an error, so such a field
+declares no length for the packet. -/
+def v6ValidJumboField (b : Bytes) : Option (Nat × Nat) :=
+  (v6JumboField b).filter (fun j => 65535 < j.2)
+
 def v6PacketPayloadLength (b : Bytes) : Nat :=
   if v6PayloadLength b = 0 then ((v6JumboField b).map Prod.snd).getD 0 else v6PayloadLength b
 
@@ -3092,8 +3098,14 @@ decreasing_by
 Octets beyond that declared IP length are link padding, not packet data. -/
 def v6Payload (b : Bytes) : Bytes := slice b 40 (v6PacketPayloadLength b)
 
+/-- With a zero Payload Length and a Hop-by-Hop header, the packet's length is
+the Jumbo Payload Length (RFC 2675 2). When there is no Jumbo option, or its
+length is at most 65,535, the packet declares no length: the Hop-by-Hop header
+is read from what arrived, so that its options are processed in order and the
+error points at the Payload Length or at the invalid Jumbo Payload Length
+(RFC 2675 3). -/
 def ipv6Walk (cfg : Ipv6Config) (b : Bytes) : ChainWalk :=
-  if v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ v6JumboField b = none then
+  if v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ v6ValidJumboField b = none then
     if b.length ≥ 48 + 8 * byteAt b 41 then
       let w := walkOptions cfg true 40 0 42 (slice b 42 (6 + 8 * byteAt b 41))
       match w.stop with
