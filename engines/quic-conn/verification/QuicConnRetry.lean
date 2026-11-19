@@ -349,7 +349,7 @@ macro "rrsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-L
   IdOnPath, Probing, ProbingFrame, SendPermit, InFlight, CountsInFlight,
   Eliciting, CloseFrame, ExceedsConfidentiality, SpaceAead, InitialWindow, Error.code,
   Error.Transport, SentHeld, setAt, usableCid, IdleDue, EffectiveIdle, sendFrameState, Tracked, Space.rank,
-  List.range_succ, List.range_zero] $[$loc]?)
+  Frame.isAck, List.filter_cons, List.range_succ, List.range_zero] $[$loc]?)
 
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
