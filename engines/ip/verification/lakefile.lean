@@ -122,6 +122,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustFail
 @[default_target] lean_lib IpRustReroute
 @[default_target] lean_lib IpRustRedirect
+@[default_target] lean_lib IpRustRedirectStep
 
 -- Reassembly slot update and history release as they were before they used
 -- the shared Admission keyed rows, and their equivalence with them. Nothing
