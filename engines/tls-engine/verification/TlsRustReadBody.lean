@@ -208,6 +208,33 @@ theorem inspect_body (inst : Aead A) (r : Read A S) (early regular : Decrypt)
       simpa only [Read.inspect_body, inspectResult, mode, key] using
         inspect_early S inst key' early (earlyCrypto _ key) wire header.length extent
 
+theorem inspect_early_length (inst : Aead A) (traffic : Traffic A) (decrypt : Decrypt)
+    (crypto : Open.Opens inst traffic.aead traffic.expansion.val decrypt)
+    (wire : Slice U8) (width : Usize) (extent : width.val + 5 = wire.length)
+    (verdict : BodyCheck) (edited : Slice U8)
+    (inspected : Read.inspect_early S inst traffic width wire = ok (verdict, edited)) :
+    edited.length = wire.length := by
+  obtain ⟨⟨result, opened⟩, ran, meaning⟩ := ok_of_spec
+    (Open.inspect_ciphertext inst traffic decrypt crypto wire width extent)
+  have same : edited = opened := by
+    cases result with
+    | Ok content =>
+      simp [Read.inspect_early, ran] at inspected
+      exact inspected.2.symm
+    | Err error =>
+      cases error <;> simp [Read.inspect_early, ran, read.inner_alert] at inspected <;>
+        exact inspected.2.symm
+  rw [same]
+  dsimp only at meaning
+  cases exhausted : traffic.exhausted
+  · simp only [exhausted, Bool.false_eq_true, ↓reduceIte] at meaning
+    cases decrypted : decrypt (Tls.recordNonce (traffic.iv.val.map byte) traffic.sequence.val)
+        ((bytes wire).take 5) ((bytes wire).drop 5) with
+    | none => rw [decrypted] at meaning; exact meaning.2
+    | some clear => rw [decrypted] at meaning; exact meaning.1
+  · simp only [exhausted, ↓reduceIte, Prod.mk.injEq] at meaning
+    exact congrArg Slice.length meaning.2
+
 /-- The two AEAD inputs of the translated record path are precisely the
 received header and ciphertext in the engine specification. -/
 theorem record_crypto_inputs (w : TlsEngine.Codec) (k : TlsEngine.Crypto)

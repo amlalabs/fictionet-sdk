@@ -1,5 +1,6 @@
 import TlsRustReadHeader
 import TlsRustOwned
+import TlsInvariant
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_tls control record read transport write
@@ -120,10 +121,11 @@ private theorem accounted
 budget, without touching the output queue or attempting authentication. An
 exceeded budget takes the spec's fatal step. Other bodies stay owned and
 unchanged for the remaining receive stages. -/
-theorem receive_before_open_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+theorem receive_before_open_known_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (rep : Related (octets := octets) (rest := rest) (other := other)
       (cfg := cfg) (rust := rust) (spec := spec))
+    (notifies : Control.Notifies other) (known : TlsEngine.KeysKnown k spec.connection)
     (keep : ∀ prev cache c value, rest prev cache c →
       rest (countWrite prev value) cache { c with earlySkipped := value.val })
     (keys : match rust.read with
@@ -146,7 +148,7 @@ theorem receive_before_open_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
           (TlsEngine.Good (TlsEngine.recordChecks cfg spec.connection (Receive.framedPlaintext header visible)) ∨
            TlsEngine.Skippable cfg spec.connection (Receive.framedPlaintext header visible)) ∧
           ¬ BeforeHello cfg spec.connection (Receive.framedPlaintext header visible) := by
-  obtain ⟨result, next, ran, checkedHeader⟩ := receive_record_header_step w k services aead inst rep
+  obtain ⟨result, next, ran, checkedHeader⟩ := receive_record_header_step w k services aead inst rep notifies
     (by cases h : rust.read <;> simp only [h] at keys ⊢ <;> exact keys) buffer wire visible view
   cases result with
   | Taken => exact ⟨.Taken, next,
@@ -160,7 +162,7 @@ theorem receive_before_open_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     obtain ⟨s, openState, projection⟩ := open_projection rep active opened
     have held := rep.2.2.1.2
     simp only [openState] at held
-    obtain ⟨_, _, _, _, _, _, _, _, _, count, limit, _⟩ := held
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, count, limit, _⟩ := held
     let raw := Receive.framedPlaintext header visible
     have size : raw.fragment.length = header.length.val := by simpa [raw, Receive.framedPlaintext] using measured.symm
     have max : header.length.val ≤ 16640 := size ▸ (TlsEngine.decodeRecord_sound decoded).2
@@ -183,26 +185,59 @@ theorem receive_before_open_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
           by simp [after, total]]
         exact .skip _ _ skip (size.symm ▸ max) (.inl before) fits
       have move := Receive.received active opened reading decoded discarded
-        (by simpa [after, active] using Control.pending_bound rep)
+        (by simpa [TlsEngine.queueAfter, after, active] using Control.pending_bound rep)
       refine ⟨.Taken, _, ?_, ⟨after, spec.output⟩, ?_, accounted rep openState value (fun _ _ _ => keep _ _ _ value)⟩
       · simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open, ran,
           TransportSessionConnectionBWriteAReadPTOutputN.receive_before_server_hello, Transport.live_mut,
           openState, inspected, countWrite]
-      · simpa [after, active] using move
+      · simpa [TlsEngine.queueAfter, after, active] using move
     | LimitExceeded =>
       obtain ⟨rfl, ⟨skip, before⟩, exceeds⟩ := meaning
-      obtain ⟨erased, effects, abort, aborted, related⟩ :=
-        Alerts.abort_agrees w k services aead inst 10#u8 rep active
-          (by simpa only [openState] using keys)
-      have rejected : TlsEngine.ReceiveRecord w k cfg spec.connection raw (TlsEngine.erase spec.connection) effects :=
-        .skipExceeded _ _ _ _ skip (size.symm ▸ max) (.inl before) exceeds (by simpa [byte] using aborted)
-      have move := Receive.received active opened reading decoded rejected
-        (by simpa [TlsEngine.erase] using Control.pending_bound related)
-      refine ⟨.Taken, erased, ?_, ⟨TlsEngine.erase spec.connection, effects⟩, ?_, related⟩
-      · simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open, ran,
+      rcases Alerts.abort_agrees w k services aead inst 10#u8 rep notifies active
+          (by simpa only [openState] using keys) with
+        ⟨erased, effects, abort, aborted, fits, related⟩ | ⟨abort, _⟩
+      · have rejected : TlsEngine.ReceiveRecord w k cfg spec.connection raw (TlsEngine.erase spec.connection) effects :=
+          .skipExceeded _ _ _ _ skip (size.symm ▸ max) (.inl before) exceeds (by simpa [byte] using aborted)
+        refine ⟨.Taken, erased, ?_, _, Receive.received active opened reading decoded rejected fits, related⟩
+        simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open, ran,
           TransportSessionConnectionBWriteAReadPTOutputN.receive_before_server_hello, Transport.live_mut,
           openState, inspected, unchanged, abort]
-      · simpa [TlsEngine.erase] using move
+      · refine ⟨.Blocked wire, rust, ?_, rfl, rfl, ?_⟩
+        · simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open, ran,
+            TransportSessionConnectionBWriteAReadPTOutputN.receive_before_server_hello, Transport.live_mut,
+            openState, inspected, unchanged, abort]
+        · have excluded := Alerts.abort_refusal_excludes w k services aead inst 10#u8 rep notifies active
+            (by simpa only [openState] using keys) abort
+          have plaintext : (TlsEngine.readTraffic cfg spec.connection).epoch = .plaintext := by
+            rcases known with prior | later
+            · simp [TlsEngine.readTraffic, prior.2.2.1, prior.2.1]
+            · have retry : spec.connection.phase = .retryHello :=
+                skip.2.2.2.2.2.2.resolve_right (by simp [before])
+              exact (later.2.1 (Or.inr (Or.inr retry))).elim
+          have bad : ¬ TlsEngine.Good (TlsEngine.recordChecks cfg spec.connection raw) := by
+            simp [TlsEngine.Good, TlsEngine.recordChecks, plaintext, skip.2.2.2.2.2.1]
+          rcases spec with ⟨c, pending⟩
+          change c.failed = false at active
+          change c.readClosed = false at opened
+          intro target transition
+          cases transition with
+          | input _ _ _ _ _ step capacity =>
+            cases step with
+            | ignored _ stopped => simp [active, opened] at stopped
+            | malformedRecord _ _ _ _ _ _ _ error _ => simp [decoded] at error
+            | receive _ _ record _ _ _ _ decode received =>
+              have same : record = raw := by simpa [decoded] using decode.symm
+              subst record
+              cases received with
+              | ccs _ _ good => exact bad good
+              | plain _ _ _ _ good => exact bad good
+              | encrypted _ _ _ _ _ _ _ good => exact bad good
+              | badHeader _ _ _ _ _ _ aborted => exact Nat.not_le_of_lt (excluded _ _ _ aborted) capacity
+              | badMac _ _ _ _ good => exact bad good
+              | badInner _ _ _ _ _ _ good => exact bad good
+              | skip _ _ _ _ fits => exact Nat.not_le_of_lt exceeds fits
+              | skipExceeded _ _ _ _ _ _ _ aborted => exact Nat.not_le_of_lt (excluded _ _ _ aborted) capacity
+              | exhausted _ _ _ _ aborted => exact Nat.not_le_of_lt (excluded _ _ _ aborted) capacity
 
 /-- After a failed handshake-key trial, charge the ciphertext to the skip
 budget. A refused fatal alert restores the exact received record. -/
@@ -267,7 +302,7 @@ theorem skip_after_server_hello_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto
     · simpa [TlsEngine.queueAfter, after, active] using moved
   | LimitExceeded =>
     obtain ⟨rfl, exceeds⟩ := meaning
-    rcases Alerts.abort_agrees w k services aead inst 10#u8 rep notifies active keys with
+    rcases Alerts.abort_agrees w k services aead inst 10#u8 rep notifies active (by cases h : rust.read <;> simp only [h] at keys ⊢ <;> exact keys) with
       ⟨erased, effects, abort, aborted, fits, related⟩ | ⟨abort, _⟩
     · have rejected : TlsEngine.ReceiveRecord w k cfg spec.connection raw (TlsEngine.erase spec.connection) effects :=
         .skipExceeded _ _ _ _ skip max (.inr trial) exceeds (by simpa [byte] using aborted)
@@ -278,9 +313,10 @@ theorem skip_after_server_hello_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto
     · cases saved with
       | none =>
         obtain ⟨erased, effects, taken, _, _, _⟩ :=
-          Alerts.abort_with_room w k services aead inst 10#u8 rep notifies active keys snapshot
+          Alerts.abort_with_room w k services aead inst 10#u8 rep notifies active (by cases h : rust.read <;> simp only [h] at keys ⊢ <;> exact keys) snapshot
         rw [abort] at taken
-        contradiction
+        simp only [Result.ok.injEq, Prod.mk.injEq] at taken
+        cases taken.1
       | some saved =>
         have restored := Owned.restore_saved (S := S) (P := P) (E := E) (T := T) (N := N)
           inst held edited editedWidth saved snapshot
@@ -289,12 +325,13 @@ theorem skip_after_server_hello_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto
             TransportSessionConnectionBWriteAReadPTOutputN.reject_checked_body, Transport.live_mut,
             openState, ran, unchanged, abort, restored]
         · have excluded := Alerts.abort_refusal_excludes w k services aead inst 10#u8
-            rep notifies active keys abort
+            rep notifies active (by cases h : rust.read <;> simp only [h] at keys ⊢ <;> exact keys) abort
           rcases spec with ⟨c, pending⟩
           change c.failed = false at active
           change c.readClosed = false at opened
           have traffic : TlsEngine.readTraffic cfg c = c.read := by
-            simp [TlsEngine.readTraffic, skip.2.2.1]
+            have rejected : c.earlyAccepted = false := skip.2.2.1
+            simp [TlsEngine.readTraffic, rejected]
           intro target transition
           cases transition with
           | input _ _ _ _ _ step capacity =>
@@ -327,5 +364,5 @@ theorem skip_after_server_hello_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto
 
 end TlsRust.EarlySkip
 
-#print axioms TlsRust.EarlySkip.receive_before_open_step
+#print axioms TlsRust.EarlySkip.receive_before_open_known_step
 #print axioms TlsRust.EarlySkip.skip_after_server_hello_step

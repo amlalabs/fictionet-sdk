@@ -22,7 +22,7 @@ private def earlyActive (cfg : TlsEngine.Config) (c : TlsEngine.State) : Prop :=
 private def rejectedWindow (cfg : TlsEngine.Config) (c : TlsEngine.State) : Prop :=
   cfg.side = .server ∧ c.earlyOffered = true ∧ c.earlyAccepted = false ∧
     c.clientFinished = false ∧ c.earlySkipEnded = false ∧
-    (c.phase = .answerHello ∨ c.phase = .retryHello ∨ c.serverHello.isSome)
+    (c.phase = .retryHello ∨ c.serverHello.isSome)
 
 /-- Fields used to select the inbound epoch and distinguish a rejected early
 record from an invalid plaintext application record. -/
