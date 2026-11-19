@@ -40,7 +40,8 @@ def tcbOf (base : TcpSpec.Tcb) (t : control.Tcb) : TcpSpec.Tcb :=
     maxRcvRight := rposOf t.max_rcv_right, lastAckSent := rposOf t.last_ack_sent,
     sndWl1 := rposOf t.snd_wl1, sndWl2 := t.snd_wl2.val, congestion := cong t.congestion,
     state := state t.state, passive := t.passive, scaling := t.scaling,
-    timestampsActive := t.timestamps_active, sackPeer := t.sack_peer, ecnActive := t.ecn_active,
+    timestampsActive := t.timestamps_active, sackPeer := t.sack_peer,
+    sackReported := t.sack_reported, ecnActive := t.ecn_active,
     batchPending := t.batch_pending, peerFin := t.peer_fin, endSent := t.end_sent,
     closeQueued := t.close_queued, synRetransmitted := t.syn_retransmitted,
     sendScale := t.send_scale.val, receiveScale := t.receive_scale.val, iss := t.iss.val,
@@ -150,6 +151,7 @@ theorem tcbRel_tcbOf (base : TcpSpec.Tcb) {t : control.Tcb} (ok : TcbOk t) :
   scaling := rfl
   timestampsActive := rfl
   sackPeer := rfl
+  sackReported := rfl
   ecnActive := rfl
   batchPending := rfl
   peerFin := rfl
