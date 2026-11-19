@@ -57,6 +57,7 @@ public import FictionetProtoQpack.Groups.decoder_base_of
 public import FictionetProtoQpack.Groups.decoder_Excess
 public import FictionetProtoQpack.Groups.decoder_Held
 public import FictionetProtoQpack.Groups.decoder_Outcome
+public import FictionetProtoQpack.Groups.decoder_ParsedInstruction
 public import FictionetProtoQpack.Groups.decoder_EncoderStreamError
 public import FictionetProtoQpack.Groups.decoder_Decoder
 public import FictionetProtoQpack.Groups.qpack_ENTRY_OVERHEAD
