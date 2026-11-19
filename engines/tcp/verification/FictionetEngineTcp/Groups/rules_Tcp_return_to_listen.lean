@@ -81,6 +81,7 @@ def rules.Tcp.return_to_listen
               scaling := false,
               timestamps_active := false,
               sack_peer := false,
+              sack_reported := false,
               ecn_active := false,
               send_scale := 0#u8,
               receive_scale := 0#u8,

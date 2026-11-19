@@ -15,6 +15,7 @@ public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 public import FictionetEngineTcp.Groups.rules_Tcp_clear_deferred_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_fail
+public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
 public import FictionetEngineTcp.Groups.rules_Tcp_update_path
 public import FictionetEngineTcp.Groups.rules_valid_envelope
 public import FictionetEngineTcp.Groups.rules_Tcp_mtu_valid
@@ -133,8 +134,12 @@ def rules.Tcp.below_core
   := do
   match below with
   | types.Below.Segment arrival =>
+    let p ←
+      types.Payload.normalize_bounds coreconvertAsRefBSliceU8Inst
+        arrival.segment.payload
     rules.Tcp.segment coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self arrival
+      corecloneCloneInst typesServicesInst self
+      { arrival with segment := { arrival.segment with payload := p } }
   | types.Below.Icmp e =>
     let self1 ←
       rules.Tcp.receive_icmp coreconvertAsRefBSliceU8Inst

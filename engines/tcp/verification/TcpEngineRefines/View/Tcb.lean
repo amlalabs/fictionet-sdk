@@ -251,6 +251,7 @@ structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
   scaling : t.scaling = a.scaling
   timestampsActive : t.timestamps_active = a.timestampsActive
   sackPeer : t.sack_peer = a.sackPeer
+  sackReported : t.sack_reported = a.sackReported
   ecnActive : t.ecn_active = a.ecnActive
   batchPending : t.batch_pending = a.batchPending
   peerFin : t.peer_fin = a.peerFin
