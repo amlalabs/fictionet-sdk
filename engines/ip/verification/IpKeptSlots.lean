@@ -3,7 +3,7 @@ import IpReassembly6
 /-!
 # What every held reassembly keeps
 
-The facts `Kept.zeroStored`, `Kept.ecn`, `Kept.zero4`, `Kept.ends`,
+The facts `Kept.zeroStored`, `Kept.ecn`, `Kept.zero4`, `Kept.zero6`, `Kept.ends`,
 `Kept.fragmentEnd` and `Good.zeroHeaders` (`IpGood.lean`) state about each
 reassembly slot, proved together: the IPv6 finish rebuilds the
 packet from the stored header, so the walk of the rebuilt packet needs the
@@ -19,6 +19,9 @@ stored header's facts, and the slot that walk may start needs them again.
 * An IPv4 stored header is exactly as long as its IHL says and its options
   pass the receive checks, and the quoted datagram fits its 16-bit Total
   Length (RFC 791 3.1, RFC 1122 3.2.1.8).
+* An IPv6 stored header leaves a Payload Length of at most 65,535 after the
+  fixed header: a first fragment is kept only when its reassembled packet
+  can fit one (RFC 8200 4.5, `Queueable`).
 * Every kept fragment's ECN is a two-bit field (RFC 3168 5).
 * Every kept fragment ends within 65,535 octets (RFC 791 3.1 Total Length;
   RFC 8200 4.5), and at or before the known end of its datagram (RFC 791
@@ -36,7 +39,8 @@ def ZeroOk (k : Key) (z : Zero) : Prop :=
     z.header.length ≤ 60 ∧ z.nextHeaderField = 9 ∧ z.nextHeader = v4Protocol z.invoking) ∧
   headerOf k ≤ z.invoking.length ∧
   (∀ a b c d, k = .v4 a b c d → z.header.length = v4Ihl z.header * 4 ∧
-    optionsFault4 z.header = none ∧ z.invoking.length ≤ 65535)
+    optionsFault4 z.header = none ∧ z.invoking.length ≤ 65535) ∧
+  (∀ a b c, k = .v6 a b c → z.header.length ≤ 40 + 65535)
 
 /-- The facts about one reassembly slot. -/
 def SlotOk (e : Key × Reassembly) : Prop :=
@@ -185,7 +189,7 @@ theorem zero4_ok (cfg : Config) {p : List UInt8} (b : LinkCast) (wf : WellFormed
     have := Reassembly6.byteAt_lt p 2
     have := Reassembly6.byteAt_lt p (2 + 1)
     omega
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · change 20 ≤ (header4 p).length
     omega
   · change 9 < (header4 p).length
@@ -219,6 +223,8 @@ theorem zero4_ok (cfg : Config) {p : List UInt8} (b : LinkCast) (wf : WellFormed
     · change (datagram4 p).length ≤ 65535
       simp only [datagram4, List.length_take]
       omega
+  · intro a b c key
+    cases key
 
 theorem zeroIf4_ok (cfg : Config) {p : List UInt8} (b : LinkCast) (g : Fragment)
     (wf : WellFormed4 p) (clean : Clean4 p) :
@@ -231,12 +237,13 @@ theorem zeroIf4_ok (cfg : Config) {p : List UInt8} (b : LinkCast) (g : Fragment)
   · cases stored
 
 theorem zero6_ok (cfg : Config) {p : List UInt8} {limit fp f : Nat} (lm : Bool)
-    (start : 40 ≤ fp) (named : f < fp) (inside : fp + 8 ≤ limit) (lim : limit ≤ p.length) :
+    (start : 40 ≤ fp) (named : f < fp) (inside : fp + 8 ≤ limit) (lim : limit ≤ p.length)
+    (small : fp ≤ 40 + 65535) :
     ZeroOk (key6 p fp) (zero6of cfg p limit fp f lm) := by
   have headerLength : (zero6of cfg p limit fp f lm).header.length = fp := by
     simp only [zero6of, List.length_set, List.length_take]
     omega
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [headerLength]
     exact start
   · rw [headerLength]
@@ -248,16 +255,32 @@ theorem zero6_ok (cfg : Config) {p : List UInt8} {limit fp f : Nat} (lm : Bool)
     omega
   · intro a b c d key
     cases key
+  · intro a b c _
+    rw [headerLength]
+    exact small
+
+/-- A first fragment is queued only when the headers before its Fragment
+header leave room for its data in a Payload Length of 65,535
+(`Queueable`, RFC 8200 4.5). -/
+theorem queueable_zero_small {cfg : Config} {p : List UInt8} {limit fp : Nat}
+    (queueable : Queueable cfg p limit fp) (first : (piece6 p limit fp).start = 0) :
+    fp ≤ 40 + 65535 := by
+  have offset : fragOffset p fp = 0 := by
+    simp only [piece6] at first
+    omega
+  have short := queueable.2.1
+  simp only [offset, ↓reduceIte] at short
+  omega
 
 theorem zeroIf6_ok (cfg : Config) {p : List UInt8} {limit fp f : Nat} (lm : Bool)
     (g : Fragment) (start : 40 ≤ fp) (named : f < fp) (inside : fp + 8 ≤ limit)
-    (lim : limit ≤ p.length) :
+    (lim : limit ≤ p.length) (small : g.start = 0 → fp ≤ 40 + 65535) :
     ∀ zz, zeroIf6 cfg p limit fp f lm g = some zz → ZeroOk (key6 p fp) zz := by
   intro zz stored
   unfold zeroIf6 at stored
   split at stored
   · cases stored
-    exact zero6_ok cfg lm start named inside lim
+    exact zero6_ok cfg lm start named inside lim (small ‹_›)
   · cases stored
 
 theorem piece4_ecn (p : List UInt8) {g : Fragment} (shape : Shaped4 (piece4 p) g) : g.ecn < 4 := by
@@ -336,7 +359,8 @@ theorem receive6_slotsOk {cfg : Config} {s s' : Machine} {p : List UInt8}
       intro r eq
       cases eq
       exact slotOk_accumulate ok _ _ _ (piece6_ecn p limit fp)
-        (zeroIf6_ok cfg lm (piece6 p limit fp) (by omega) before inside lim)
+        (zeroIf6_ok cfg lm (piece6 p limit fp) (by omega) before inside lim
+          (queueable_zero_small queueable))
         (queueable_finish queueable) (fun r found => (clean r found).2.2)
   | finish s s' p limit nh position field first lm fragmented fp f n z out code walked queueable
       fits room clean done sized reassembled ecn rest ih =>
@@ -344,7 +368,8 @@ theorem receive6_slotsOk {cfg : Config} {s s' : Machine} {p : List UInt8}
         Reassembly6.walk_fragment cfg p limit _ _ _ _ _ _ fld walked
       have whole := zeroOk_accumulate ok (key6 p fp) (piece6 p limit fp)
         (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))
-        (zeroIf6_ok cfg lm (piece6 p limit fp) (by omega) before inside lim)
+        (zeroIf6_ok cfg lm (piece6 p limit fp) (by omega) before inside lim
+          (queueable_zero_small queueable))
       obtain ⟨start, named, _, _⟩ := whole z done.2.2
       change 40 ≤ z.header.length at start
       refine ih (slotsOk_put_none _ ok) start named ?_
@@ -389,6 +414,7 @@ theorem admitted_slotsOk {cfg : Config} {s s' : Machine} {m : Message}
 end IpSpec
 
 #print axioms IpSpec.receive4_slotsOk
+#print axioms IpSpec.queueable_zero_small
 #print axioms IpSpec.receive6_slotsOk
 #print axioms IpSpec.transition_slotsOk
 #print axioms IpSpec.admitted_slotsOk

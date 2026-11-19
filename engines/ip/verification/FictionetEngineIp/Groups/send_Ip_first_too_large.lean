@@ -4,6 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.types_Held_len
+public import FictionetEngineIp.Groups.send_Ip_goes_whole
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,28 +23,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::send6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::history_removed]:
-    Source: 'engines/ip/src/send6.rs' -/
-def send6.Ip.history_removed
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::first_too_large]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.first_too_large
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (history : Bool) (count : Std.U64) :
-  Result (Std.U64 × Std.U64)
+  (self : engine.Ip B Q S F H) :
+  Result Bool
   := do
-  let i ← fictionet_core.deque.Deque.impl.len self.sent
-  let held ← lift (UScalar.cast .U64 i)
-  let i1 ← held + count
-  let i2 ← lift (UScalar.cast .U64 H)
-  let removed ←
-    if history && (i1 > i2)
-    then do
-         let i3 ← lift (UScalar.cast .U64 H)
-         i1 - i3
-    else ok 0#u64
-  let old ← if removed < held
-              then ok removed
-              else ok held
-  let i3 ← removed - old
-  ok (old, i3)
+  let o ← fictionet_core.deque.Deque.get self.icmp 0#usize
+  match o with
+  | none => ok false
+  | some o1 =>
+    if o1.fragment
+    then ok false
+    else
+      let i ←
+        types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+          o1.message.data
+      let i1 ← 8#u64 + i
+      let b ← send.Ip.goes_whole bufferBufferInst self o1 i1
+      ok (¬ b)
 
 end fictionet_engine_ip

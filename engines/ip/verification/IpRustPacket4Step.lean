@@ -52,6 +52,7 @@ theorem kept_put_none {cfg : IpSpec.Config} {m : IpSpec.Machine} (k : IpSpec.Key
       delivered6 := kept.delivered6
       pathNormal := kept.pathNormal
       zero4 := fun e he => kept.zero4 e (mem e he)
+      zero6 := fun e he => kept.zero6 e (mem e he)
       ends := fun e he => kept.ends e (mem e he)
       fragmentEnd := fun e he => kept.fragmentEnd e (mem e he)
       icmpOptions4 := kept.icmpOptions4

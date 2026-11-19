@@ -6,6 +6,7 @@ public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.entropy_Stream_Insts_CoreCloneClone_clone
+public import FictionetCore.Groups.entropy_Stream_position
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
@@ -41,6 +42,13 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::send::ID_DRAWS]
     Source: 'engines/ip/src/send.rs' -/
 @[global_simps, irreducible] def send.ID_DRAWS : Std.U32 := 8#u32
+
+/-- [fictionet_engine_ip::send::ID_OCTETS]
+    Source: 'engines/ip/src/send.rs' -/
+@[global_simps, irreducible]
+def send.ID_OCTETS : Result Std.U64 := do
+  let i ← lift (UScalar.cast .U64 send.ID_DRAWS)
+  4#u64 * i
 
 /-- [fictionet_engine_ip::send6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::fresh_id6]: loop 0:
     Source: 'engines/ip/src/send6.rs' -/
@@ -145,15 +153,23 @@ def send6.Ip.fresh_id6
   (self : engine.Ip B Q S F H) (source : Std.U128) (destination : Std.U128) :
   Result (Option (Std.U32 × Std.U32))
   := do
-  let ids ←
-    fictionet_core.entropy.Stream.Insts.CoreCloneClone.clone
+  let i ← send.ID_OCTETS
+  let b ←
+    fictionet_core.entropy.Stream.can_draw
       fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-      self.ids
-  send6.Ip.fresh_id6_loop self.now self.storage self.ttl self.hop_limit
-    self.ids self.error_credit self.error_send_credit self.received
-    self.transmitted self.icmp self.delivered self.delivered_chain self.serials
-    self.next_serial self.slots self.slot_chain self.fragments self.recent
-    self.sent self.paths self.routes self.failed self.config source destination
-    ids 0#u32 0#u32
+      self.ids i
+  if b
+  then
+    let ids ←
+      fictionet_core.entropy.Stream.Insts.CoreCloneClone.clone
+        fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+        self.ids
+    send6.Ip.fresh_id6_loop self.now self.storage self.ttl self.hop_limit
+      self.ids self.error_credit self.error_send_credit self.received
+      self.transmitted self.icmp self.delivered self.delivered_chain
+      self.serials self.next_serial self.slots self.slot_chain self.fragments
+      self.recent self.sent self.paths self.routes self.failed self.config
+      source destination ids 0#u32 0#u32
+  else ok none
 
 end fictionet_engine_ip

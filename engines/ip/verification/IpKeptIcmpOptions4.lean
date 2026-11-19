@@ -351,6 +351,7 @@ theorem transition_keeps {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {ms
   | emitIcmp6Fragments _ rest _ _ _ _ _ head => exact queue_tail head rfl h
   | emitIcmpNoRoute _ rest _ head => exact queue_tail head rfl h
   | emitIcmpTooMany _ rest _ _ _ head => exact queue_tail head rfl h
+  | emitIcmpTooLarge _ rest _ _ _ head => exact queue_tail head rfl h
   | _ => exact queue_same rfl h
 
 end IcmpOptionsProof

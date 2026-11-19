@@ -76,7 +76,7 @@ its reassembly (`Finished` with the end `n` and the offset-zero record `z`):
 `finish6` on the reassembly's row, which is held and not released, with the
 end `n`, the new offset-zero record if the fragment has offset zero, and a
 record `zr` (the new one, else the one the row holds) that the spec reads as
-`z`, at least a fixed header long. -/
+`z`, at least a fixed header long and at most 65,575 octets (`Kept.zero6`). -/
 theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
@@ -105,7 +105,8 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
       nn.val = n ∧ n ≤ 65535 ∧
       RowKey s found (IpSpec.key6 (octets (bytes packet)) fp.val) ∧
       found ∉ releasedRows released ∧
-      IpRust.zero bytes zr = z ∧ HeldIn bytes zr.header ∧ 40 ≤ z.header.length ∧
+      IpRust.zero bytes zr = z ∧ HeldIn bytes zr.header ∧
+      (40 ≤ z.header.length ∧ z.header.length ≤ 40 + 65535) ∧
       (zero = some zr ∨ (zero = none ∧ ∃ r, types.Links.get s.slots found = ok (some r) ∧
         r.zero = some zr)) := by
   set p := octets (bytes packet) with hp
@@ -236,7 +237,7 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
   have rk : RowKey s found (IpSpec.key6 p fp.val) := ⟨rowMem, r', item, by rw [hkey, hk]⟩
   -- The record `zr` and where it comes from.
   obtain ⟨zr, hzr, zin, z40, which⟩ : ∃ zr : engine.Zero B, IpRust.zero bytes zr = z ∧
-      HeldIn bytes zr.header ∧ 40 ≤ z.header.length ∧
+      HeldIn bytes zr.header ∧ (40 ≤ z.header.length ∧ z.header.length ≤ 40 + 65535) ∧
       ((if start = 0#u32 then
           some (newZero6 t fp at_.limit (UScalar.cast .U32 field) nh
             (IpSpec.mayReport6 cfg p at_.limit.val at_.group false) at_.group)
@@ -257,10 +258,13 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
       · refine ⟨by simp [newZero6], ?_⟩
         simp only [newZero6, htv]
         omega
-      · rw [accZ]
+      · have first : (IpSpec.piece6 p at_.limit.val fp.val).start = 0 := by
+          rw [← startV, z0]; rfl
+        have small6 := IpSpec.queueable_zero_small queueable first
+        rw [accZ]
         simp only [IpSpec.zero6of, List.length_set, List.length_take]
         rw [hp, octets_length]
-        omega
+        constructor <;> omega
     · rw [zIf] at accZ
       obtain rfl : e = r0 := by rw [look0] at look1; exact (Option.some.inj look1).symm
       simp only [z0, ↓reduceIte, look0, Option.bind_some] at accZ
@@ -276,8 +280,9 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
         simp only [Option.map_some, Option.some.injEq] at ez
         refine ⟨zr, ez.symm, (rin zr rz).1, ?_, .inr ⟨by simp [z0], r',
           links_get_some s.slots found rowS r' item, rz⟩⟩
-        have := (kept.zeroStored _ mem z accZ.symm).1
-        simpa [IpSpec.key6, IpSpec.headerOf] using this
+        have low := (kept.zeroStored _ mem z accZ.symm).1
+        exact ⟨by simpa [IpSpec.key6, IpSpec.headerOf] using low,
+          kept.zero6 _ mem z accZ.symm _ _ _ rfl⟩
   refine ⟨found, newPiece6 packet eight at_.limit start (decide (word &&& 1#u16 = 1#u16))
       (i13 &&& 3#u8) (UScalar.cast .U32 hd.chain.len),
     (if start = 0#u32 then
@@ -315,9 +320,9 @@ theorem first6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
 /-- RFC 8200 4.5 (`Receive6.finishTooLong`): a fragment that completes its
 packet, whose offset-zero headers push the Payload Length past 65,535
 octets or the packet past EMTU_R, gives the reassembly up; the walk ends
-with the released rows and the reassembly freed. `headerSmall` bounds the
-stored offset-zero headers (an IPv6 one is at most the 65,575 octets of a
-packet with a Fragment header). -/
+with the released rows and the reassembly freed. The offset-zero headers
+are at most 65,575 octets (`Kept.zero6`, or `Queueable` for a new first
+fragment). -/
 theorem fragment6_finishTooLong {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
@@ -340,8 +345,7 @@ theorem fragment6_finishTooLong {Draft : Type} {draft : Draft → List U8} {Q S 
     (n : Nat) (z : IpSpec.Zero)
     (done : IpSpec.Finished (accumulated6 (conf s.config Q S F H) m1 (octets (bytes packet))
       at_.limit.val fp.val field.val at_.group) n z)
-    (long : 65535 < z.header.length - 40 + n ∨ (conf s.config Q S F H).emtu6 < z.header.length + n)
-    (headerSmall : z.header.length ≤ 40 + 65535) :
+    (long : 65535 < z.header.length - 40 + n ∨ (conf s.config Q S F H).emtu6 < z.header.length + n) :
     Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
   obtain ⟨found, piece, zero, nn, ecn, zr, eq, nnv, nSmall, rk, notRel, hzr, zin, z40, which⟩ :=
     queue6_finish_front bytes laws call kept queueable room clean compatible n z done
@@ -356,7 +360,8 @@ theorem fragment6_finishTooLong {Draft : Type} {draft : Draft → List U8} {Q S 
   have cn : (UScalar.cast .Usize nn).val = nn.val := U32.cast_Usize_val_eq nn
   have hlen : (Slice.len head).val = z.header.length := by rw [← hlv]; simp [Slice.len]
   have long0 := long
-  simp only [conf] at long headerSmall
+  have headerSmall : z.header.length ≤ 40 + 65535 := z40.2
+  simp only [conf] at long
   obtain ⟨outLen, hout, houtv⟩ := ok_of_spec
     (Usize.add_spec (x := Slice.len head) (y := UScalar.cast .Usize nn)
       (by rw [hlen, cn, nnv]; omega))

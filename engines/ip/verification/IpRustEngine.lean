@@ -145,9 +145,10 @@ up, has not reached its last value. At a million deliveries a second that
 is about 584,000 years. Past it `Ip::step` refuses a packet with the engine
 as it was. `ids`: the Identification stream has the 32 octets one call can
 draw (`ID_DRAWS` draws of 4) before the end of its keystream, 2^70 octets,
-so 2^65 calls. Past it `fresh_id` returns `None` (`fresh_id_past_end`,
-`Stream::can_draw`) and the send waits with the engine as it was. RFC 6864
-and RFC 7739 put no bound on a host's lifetime; both are machine limits.
+so 2^65 calls. Past it `fresh_id` and `fresh_id6` return `None`
+(`fresh_id_past_end`, `fresh_id6_past_end`, `Stream::can_draw`) and the send
+waits with the engine as it was. RFC 6864 and RFC 7739 put no bound on a
+host's lifetime; both are machine limits.
 `RunLimits.limits_of_run` shows every run of fewer than 2^64 - 1 calls from
 `Ip::new` stays inside both. -/
 structure Limits {Q S F H : Usize} (s : engine.Ip B Q S F H) : Prop where
@@ -186,6 +187,18 @@ theorem LowerStep.within {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {m : IpS
     Within bytes lim s m msg true s' := by
   obtain ⟨cfg, hs, out⟩ := low
   exact ⟨cfg, hs, by simp only [↓reduceIte]; exact out⟩
+
+/-- `Within` under a limit holds under any stronger one. -/
+theorem Within.mono {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine}
+    {msg : IpSpec.Message} {r : Bool} {lim lim' : Prop} (w : Within bytes lim s m msg r s')
+    (le : lim' → lim) : Within bytes lim' s m msg r s' := by
+  obtain ⟨cfg, hs, out⟩ := w
+  refine ⟨cfg, hs, ?_⟩
+  cases r
+  · simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+    exact ⟨out.1, fun l => out.2 (le l)⟩
+  · simp only [↓reduceIte] at out ⊢
+    exact out
 
 variable (bytes)
 
