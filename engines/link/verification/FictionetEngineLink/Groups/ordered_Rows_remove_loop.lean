@@ -32,12 +32,12 @@ def ordered.Rows.remove_loop
   if i2 < i
   then
     let (o, index_mut_back) ← Array.index_mut_usize a i2
-    let (o1, o2) := core.option.Option.take o
+    let (next, o1) := core.option.Option.take o
     massert (i1 < N)
-    let a1 := index_mut_back o2
-    let (o3, index_mut_back1) ← Array.index_mut_usize a1 i1
-    let a2 := index_mut_back1 o3
-    let a3 ← Array.update a2 i1 o1
+    let a1 := index_mut_back o1
+    let (o2, index_mut_back1) ← Array.index_mut_usize a1 i1
+    let a2 := index_mut_back1 o2
+    let a3 ← Array.update a2 i1 next
     ordered.Rows.remove_loop a3 i i2
   else ok a
 partial_fixpoint
@@ -52,11 +52,14 @@ def ordered.Rows.remove
   if «at» >= self.len
   then ok (none, self)
   else
-    let (o, index_mut_back) ← Array.index_mut_usize self.rows «at»
-    let (result, o1) := core.option.Option.take o
-    let a := index_mut_back o1
-    let a1 ← ordered.Rows.remove_loop a self.len «at»
-    let i ← self.len - 1#usize
-    ok (result, { rows := a1, len := i })
+    if self.len > N
+    then ok (none, self)
+    else
+      let (o, index_mut_back) ← Array.index_mut_usize self.rows «at»
+      let (item, o1) := core.option.Option.take o
+      let a := index_mut_back o1
+      let a1 ← ordered.Rows.remove_loop a self.len «at»
+      let i ← self.len - 1#usize
+      ok (item, { rows := a1, len := i })
 
 end fictionet_engine_link

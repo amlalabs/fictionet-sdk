@@ -73,3 +73,6 @@ package linkEngineSpec where
 @[default_target] lean_lib LinkTimerEquivalence
 
 @[default_target] lean_lib LinkMachine
+
+-- The ordered tables of the Rust engine.
+@[default_target] lean_lib LinkRows
