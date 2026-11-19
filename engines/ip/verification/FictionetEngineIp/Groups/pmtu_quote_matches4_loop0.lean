@@ -8,8 +8,9 @@ public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.wire_be32
-public import FictionetEngineIp.Groups.pmtu_sent_at
 public import FictionetEngineIp.Groups.pmtu_sent_len
+public import FictionetEngineIp.Groups.pmtu_sent_at
+public import FictionetEngineIp.Groups.pmtu_sent_be32
 public import FictionetEngineIp.Groups.pmtu_QUOTE_ROOM4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -103,42 +104,92 @@ def pmtu.quote_matches4
     if ((i4 < 20#usize) || (ihl < 20#usize)) || (ihl > i5)
     then ok false
     else
-      let i6 ← wire.be32 q 12#usize
-      let i7 ← pmtu.sent_be32 coreconvertAsRefBSliceU8Inst p 12#usize
-      if i6 != i7
+      let i6 ← i1 >>> 4#i32
+      if i6 != 4#u8
       then ok false
       else
-        let destination ← wire.be32 q 16#usize
-        let i8 ← pmtu.sent_be32 coreconvertAsRefBSliceU8Inst p 16#usize
-        if destination != i8
-        then
-          let b ← pmtu.routed_via coreconvertAsRefBSliceU8Inst p destination
-          if b
+        let i7 ← wire.be32 q 12#usize
+        let i8 ← pmtu.sent_be32 coreconvertAsRefBSliceU8Inst p 12#usize
+        if i7 != i8
+        then ok false
+        else
+          let destination ← wire.be32 q 16#usize
+          let i9 ← pmtu.sent_be32 coreconvertAsRefBSliceU8Inst p 16#usize
+          if destination != i9
           then
-            let i9 ← wire.byte_at q 9#usize
-            let i10 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 9#usize
-            if i9 != i10
-            then ok false
-            else
-              let i11 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 6#usize
-              let i12 ← lift (i11 &&& 64#u8)
-              let i13 ← wire.byte_at q 4#usize
-              let i14 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 4#usize
-              let i15 ← wire.byte_at q 5#usize
-              let i16 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 5#usize
-              if (¬ (i12 != 0#u8)) && ((i13 != i14) || (i15 != i16))
+            let b ←
+              pmtu.routed_via coreconvertAsRefBSliceU8Inst p destination
+            if b
+            then
+              let i10 ← wire.byte_at q 9#usize
+              let i11 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 9#usize
+              if i10 != i11
               then ok false
               else
-                let i17 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 0#usize
-                let i18 ← lift (i17 &&& 15#u8)
-                let i19 ← lift (UScalar.cast .Usize i18)
-                let sent_ihl ← i19 * 4#usize
-                let i20 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 2#usize
-                let i21 ← lift (UScalar.cast .Usize i20)
-                let i22 ← i21 <<< 8#i32
-                let i23 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 3#usize
-                let i24 ← lift (UScalar.cast .Usize i23)
-                let total ← lift (i22 ||| i24)
+                let i12 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 6#usize
+                let i13 ← lift (i12 &&& 64#u8)
+                let i14 ← wire.byte_at q 4#usize
+                let i15 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 4#usize
+                let i16 ← wire.byte_at q 5#usize
+                let i17 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 5#usize
+                if (¬ (i13 != 0#u8)) && ((i14 != i15) || (i16 != i17))
+                then ok false
+                else
+                  let i18 ←
+                    pmtu.sent_at coreconvertAsRefBSliceU8Inst p 0#usize
+                  let i19 ← lift (i18 &&& 15#u8)
+                  let i20 ← lift (UScalar.cast .Usize i19)
+                  let sent_ihl ← i20 * 4#usize
+                  let i21 ←
+                    pmtu.sent_at coreconvertAsRefBSliceU8Inst p 2#usize
+                  let i22 ← lift (UScalar.cast .Usize i21)
+                  let i23 ← i22 <<< 8#i32
+                  let i24 ←
+                    pmtu.sent_at coreconvertAsRefBSliceU8Inst p 3#usize
+                  let i25 ← lift (UScalar.cast .Usize i24)
+                  let total ← lift (i23 ||| i25)
+                  let held ← pmtu.sent_len coreconvertAsRefBSliceU8Inst p
+                  let «end» ← if total < held
+                                  then ok total
+                                  else ok held
+                  let available ←
+                    if «end» > sent_ihl
+                    then «end» - sent_ihl
+                    else ok 0#usize
+                  let i26 := Slice.len q
+                  let quoted ← i26 - ihl
+                  if quoted > available
+                  then ok false
+                  else
+                    pmtu.quote_matches4_loop0 coreconvertAsRefBSliceU8Inst
+                      p.ipv6 p.head p.head_len p.body p.at q ihl sent_ihl
+                      quoted 0#usize true
+            else ok false
+          else
+            let i10 ← wire.byte_at q 9#usize
+            let i11 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 9#usize
+            if i10 != i11
+            then ok false
+            else
+              let i12 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 6#usize
+              let i13 ← lift (i12 &&& 64#u8)
+              let i14 ← wire.byte_at q 4#usize
+              let i15 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 4#usize
+              let i16 ← wire.byte_at q 5#usize
+              let i17 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 5#usize
+              if (¬ (i13 != 0#u8)) && ((i14 != i15) || (i16 != i17))
+              then ok false
+              else
+                let i18 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 0#usize
+                let i19 ← lift (i18 &&& 15#u8)
+                let i20 ← lift (UScalar.cast .Usize i19)
+                let sent_ihl ← i20 * 4#usize
+                let i21 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 2#usize
+                let i22 ← lift (UScalar.cast .Usize i21)
+                let i23 ← i22 <<< 8#i32
+                let i24 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 3#usize
+                let i25 ← lift (UScalar.cast .Usize i24)
+                let total ← lift (i23 ||| i25)
                 let held ← pmtu.sent_len coreconvertAsRefBSliceU8Inst p
                 let «end» ← if total < held
                                 then ok total
@@ -147,56 +198,14 @@ def pmtu.quote_matches4
                   if «end» > sent_ihl
                   then «end» - sent_ihl
                   else ok 0#usize
-                let i25 := Slice.len q
-                let quoted ← i25 - ihl
+                let i26 := Slice.len q
+                let quoted ← i26 - ihl
                 if quoted > available
                 then ok false
                 else
-                  pmtu.quote_matches4_loop0 coreconvertAsRefBSliceU8Inst 
+                  pmtu.quote_matches4_loop1 coreconvertAsRefBSliceU8Inst 
                     p.ipv6 p.head p.head_len p.body p.at q ihl sent_ihl quoted
                     0#usize true
-          else ok false
-        else
-          let i9 ← wire.byte_at q 9#usize
-          let i10 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 9#usize
-          if i9 != i10
-          then ok false
-          else
-            let i11 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 6#usize
-            let i12 ← lift (i11 &&& 64#u8)
-            let i13 ← wire.byte_at q 4#usize
-            let i14 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 4#usize
-            let i15 ← wire.byte_at q 5#usize
-            let i16 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 5#usize
-            if (¬ (i12 != 0#u8)) && ((i13 != i14) || (i15 != i16))
-            then ok false
-            else
-              let i17 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 0#usize
-              let i18 ← lift (i17 &&& 15#u8)
-              let i19 ← lift (UScalar.cast .Usize i18)
-              let sent_ihl ← i19 * 4#usize
-              let i20 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 2#usize
-              let i21 ← lift (UScalar.cast .Usize i20)
-              let i22 ← i21 <<< 8#i32
-              let i23 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 3#usize
-              let i24 ← lift (UScalar.cast .Usize i23)
-              let total ← lift (i22 ||| i24)
-              let held ← pmtu.sent_len coreconvertAsRefBSliceU8Inst p
-              let «end» ← if total < held
-                              then ok total
-                              else ok held
-              let available ←
-                if «end» > sent_ihl
-                then «end» - sent_ihl
-                else ok 0#usize
-              let i25 := Slice.len q
-              let quoted ← i25 - ihl
-              if quoted > available
-              then ok false
-              else
-                pmtu.quote_matches4_loop1 coreconvertAsRefBSliceU8Inst 
-                  p.ipv6 p.head p.head_len p.body p.at q ihl sent_ihl quoted
-                  0#usize true
 
 /-- [fictionet_engine_ip::pmtu::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::sent_named4]: loop 0:
     Source: 'engines/ip/src/pmtu.rs' -/

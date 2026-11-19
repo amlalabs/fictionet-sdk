@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_new_closure
-public import FictionetCore.Groups.table_Table_new_closure
+public import FictionetCore.Groups.table_Table
 public import FictionetEngineLink.Groups.neighbor_Neighbor
 public import FictionetEngineLink.Groups.neighbor_Neighbors
 public import FictionetEngineLink.Groups.neighbor_Neighbors_new_closure_Insts_CoreOpsFunctionFnMutTupleUsizeQueue

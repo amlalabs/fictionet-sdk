@@ -129,11 +129,12 @@ theorem takeTimestampSample_shape (t : Tcb) (p : Segment) (ack : Int) :
     exact ⟨_, _, rfl⟩ | split)
 
 theorem finishHandshake_shape (t : Tcb) (c : Choice) :
-    ∃ rtt congestion, finishHandshake t c = { t with rtt, congestion } := by
+    ∃ rtt congestion synRetransmitted,
+      finishHandshake t c = { t with rtt, congestion, synRetransmitted } := by
   unfold finishHandshake
   split
-  · exact ⟨_, _, rfl⟩
-  · exact ⟨t.rtt, t.congestion, rfl⟩
+  · exact ⟨_, _, _, rfl⟩
+  · exact ⟨t.rtt, t.congestion, t.synRetransmitted, rfl⟩
 
 theorem updateRecent_wf (t : Tcb) (p : Segment) (wf : t.Wf) : (updateRecent t p).Wf := by
   unfold updateRecent

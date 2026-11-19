@@ -45,6 +45,8 @@ package coreProofs where
 
 @[default_target] lean_lib Table
 
+@[default_target] lean_lib Endpoints
+
 @[default_target] lean_lib QueueFacts
 
 @[default_target] lean_lib Queue
@@ -54,6 +56,8 @@ package coreProofs where
 @[default_target] lean_lib Machine
 
 @[default_target] lean_lib Stack
+
+@[default_target] lean_lib Fork
 
 @[default_target] lean_lib ExampleSpec
 
@@ -118,3 +122,9 @@ package coreProofs where
 @[default_target] lean_lib PipeStep
 
 @[default_target] lean_lib PipeDrain
+
+@[default_target] lean_lib Answers
+
+@[default_target] lean_lib AnswersWorked
+
+@[default_target] lean_lib AnswersFork

@@ -7,10 +7,8 @@ public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.wire_be16
-public import FictionetEngineIp.Groups.receive_Ip_outgoing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -187,26 +185,5 @@ def receive.Ip.transport_error
     let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
     ok (true, self1)
   | some e => engine.Ip.emit_freeing bufferBufferInst self e release
-
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::icmp6]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.icmp6
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (c : engine.Control B) :
-  Result (Bool × (engine.Ip B Q S F H))
-  := do
-  let s ←
-    types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst c.bytes
-  let kind ← wire.byte_at s 0#usize
-  if kind = 128#u8
-  then receive.Ip.echo6 bufferBufferInst self c
-  else
-    if kind = 129#u8
-    then engine.Ip.emit bufferBufferInst self (engine.Output.IcmpUser c)
-    else
-      if kind < 128#u8
-      then receive.Ip.transport_error bufferBufferInst self c true types.END
-      else engine.Ip.emit bufferBufferInst self (engine.Output.Icmp c)
 
 end fictionet_engine_ip

@@ -246,7 +246,7 @@ theorem credit_step {cfg : Config} {s s' : Machine} {m : Message}
       have less := errors6_rest head
       exact still (by dsimp only [originated, errors6]; omega)
   | emitIcmp4Fragments =>
-      rename_i head _ _ _ _ _
+      rename_i head _ _ _ _ _ _
       have less := errors6_rest head
       exact still (by dsimp only [originated, errors6]; omega)
   | emitIcmp6 =>
@@ -259,6 +259,10 @@ theorem credit_step {cfg : Config} {s s' : Machine} {m : Message}
       exact still (by dsimp only [originated, errors6]; omega)
   | emitIcmpNoRoute =>
       rename_i head _ _
+      have less := errors6_rest head
+      exact still (by dsimp only [originated, errors6, Machine.emit]; omega)
+  | emitIcmpTooMany =>
+      rename_i head _ _ _ _ _ _
       have less := errors6_rest head
       exact still (by dsimp only [originated, errors6, Machine.emit]; omega)
   | _ =>

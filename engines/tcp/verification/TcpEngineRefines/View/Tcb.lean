@@ -28,8 +28,8 @@ exactly: the same estimate, and the RTO equal up to core's clock limit
 `2^64` (beyond the clock, so never reached as a deadline). The spec raises
 the RTO to three seconds when data starts after a lost SYN
 (`finishHandshake`, RFC 6298 rule 5.7); the engine does it with core's
-`begin_data` on `short_syn_timeout`, which `RttRel` ties to
-`synRetransmitted` while the handshake is still open. The three cases the
+`begin_data` on `short_syn_timeout`, which `RttRel` makes
+`synRetransmitted` in every state. The three cases the
 plan's risk 4 names are proved, each exact on both sides:
 `sample_rtt_rel` (one observation is the spec's `sampleRtt`),
 `backoff_rel` (core's `expire` is `poll`'s `boundRto` of twice the RTO,
@@ -82,7 +82,8 @@ theorem stored_due (now : TcpSpec.Tick) (inside : now < TcpSpec.horizon) (d : Op
 def timed (x : control.Timed) : TcpSpec.Timed := ⟨x.start.val, x.stop.val, x.sent_at.val⟩
 
 /-- RFC 6298: core's estimator holds the spec's `Rtt`. `synRetransmitted`
-and `st` are the spec TCB's, for the lost-SYN rule. -/
+is the spec TCB's, for the lost-SYN rule. `st` is the spec TCB's state;
+no field reads it since the lost-SYN flag became exact in every state. -/
 structure RttRel (r : rtt.Tcp) (cfg : rtt.TcpConfig) (ceiling : Option U64) (a : TcpSpec.Rtt)
     (synRetransmitted : Bool) (st : TcpSpec.State) : Prop where
   valid : (RttProofs.config cfg).Valid
@@ -96,11 +97,9 @@ structure RttRel (r : rtt.Tcp) (cfg : rtt.TcpConfig) (ceiling : Option U64) (a :
   /-- RFC 6298 section 2.5: `Rtt.settings`'s ceiling. -/
   maximum : cfg.maximum.map (·.val) = a.ceiling.map (max 60000)
   ceiling : ceiling.map (·.val) = a.ceiling
-  /-- RFC 6298 rule 5.7: the engine's lost-SYN flag implies the spec's. -/
-  shortSyn : r.short_syn_timeout = true → synRetransmitted = true
-  /-- While the handshake is open, a lost SYN is in the engine's flag. -/
-  synPending : synRetransmitted = true → (st = .synSent ∨ st = .synReceived) →
-    r.short_syn_timeout = true
+  /-- RFC 6298 rule 5.7: the engine's lost-SYN flag is the spec's, in every
+  state (both are set by a SYN's timeout and cleared when data begins). -/
+  shortSyn : r.short_syn_timeout = synRetransmitted
 
 /-- The timeout `Rtt.settings` computes depends only on the granularity,
 the floor and the ceiling. -/
@@ -143,11 +142,10 @@ theorem sample_rtt_rel {r : rtt.Tcp} {cfg : rtt.TcpConfig} {ceiling : Option U64
     (by simpa [RttProofs.config] using rel.granularity) (by simpa [RttProofs.config] using rel.minimum)
     (by simpa [RttProofs.config] using rel.maximum)
   refine ⟨r', hr, ⟨rel.valid, bounded', ?_, ?_, rel.granularity, rel.minimum, rel.maximum,
-    rel.ceiling, ?_, ?_⟩⟩
+    rel.ceiling, ?_⟩⟩
   · rw [hest, rel.estimate]; rfl
   · rw [hrto, settings, rel.estimate]; rfl
   · rw [hshort]; exact rel.shortSyn
-  · rw [hshort]; exact rel.synPending
 
 
 /-- RFC 6298 section 5.5: a retransmission timeout keeps `RttRel`, with the
@@ -171,7 +169,7 @@ theorem backoff_rel {r : rtt.Tcp} {cfg : rtt.TcpConfig} {ceiling : Option U64}
     congrArg RttSpec.FiniteTcp.State.shortSynTimeout hv
   simp only [RttProofs.tcp, RttProofs.config] at hrto
   refine ⟨r', hr, ⟨rel.valid, bounded', ?_, ?_, rel.granularity, rel.minimum, rel.maximum,
-    rel.ceiling, ?_, ?_⟩⟩
+    rel.ceiling, ?_⟩⟩
   · rw [hest, rel.estimate]
   · rw [hrto]
     have hr := rel.rto
@@ -183,37 +181,28 @@ theorem backoff_rel {r : rtt.Tcp} {cfg : rtt.TcpConfig} {ceiling : Option U64}
         Option.some.injEq] at hmax ⊢
     · rw [hr, hmin]; omega
     · rw [hr, hmin, hmax]; omega
-  · rw [hshort]
-    intro h
-    cases headSyn with
-    | true => simp
-    | false => simp only [Bool.or_false] at h ⊢; exact rel.shortSyn h
-  · rw [hshort]
-    intro h hst
-    cases headSyn with
-    | true => simp
-    | false => simp only [Bool.or_false] at h ⊢; exact rel.synPending h hst
+  · rw [hshort, rel.shortSyn]
 
 /-- RFC 6298 rule 5.7: the end of the handshake keeps `RttRel` with the
 spec's `finishHandshake`. After a lost SYN the engine's `finish_handshake`
 calls `begin_data`, which raises the RTO to three seconds as the spec does;
-otherwise it leaves the estimator alone. `st'` is the state after the
-handshake. -/
+otherwise it leaves the estimator alone. Both clear the lost-SYN flag
+(the spec's `finishHandshake` and the engine's `begin_data`). `st'` is the
+state after the handshake. -/
 theorem handshake_rel {r : rtt.Tcp} {cfg : rtt.TcpConfig} {ceiling : Option U64}
     {a : TcpSpec.Rtt} {syn : Bool} {st st' : TcpSpec.State}
-    (rel : RttRel r cfg ceiling a syn st) (opening : st = .synSent ∨ st = .synReceived)
-    (opened : ¬ (st' = .synSent ∨ st' = .synReceived)) :
+    (rel : RttRel r cfg ceiling a syn st) :
     if syn then ∃ r', rtt.Tcp.begin_data r = ok r' ∧
-        RttRel r' cfg ceiling { a with rto := max 3000 a.rto } syn st'
+        RttRel r' cfg ceiling { a with rto := max 3000 a.rto } false st'
       else RttRel r cfg ceiling a syn st' := by
   cases syn with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
     exact ⟨rel.valid, rel.bounded, rel.estimate, rel.rto, rel.granularity, rel.minimum,
-      rel.maximum, rel.ceiling, rel.shortSyn, fun h => absurd h (by simp)⟩
+      rel.maximum, rel.ceiling, rel.shortSyn⟩
   | true =>
     simp only [↓reduceIte]
-    have short : r.short_syn_timeout = true := rel.synPending rfl opening
+    have short : r.short_syn_timeout = true := rel.shortSyn
     obtain ⟨r', hr, hv⟩ := TableProofs.ok_of_spec (RttProofs.tcp_begin_data_spec r)
     have bounded' : (RttProofs.tcp r').Bounded := by
       rw [hv]; exact RttSpec.FiniteTcp.beginData_bounded _ rel.bounded
@@ -224,13 +213,11 @@ theorem handshake_rel {r : rtt.Tcp} {cfg : rtt.TcpConfig} {ceiling : Option U64}
       congrArg RttSpec.FiniteTcp.State.shortSynTimeout hv
     simp only [RttProofs.tcp, RttSpec.FiniteTcp.beginData, short, ↓reduceIte] at hrto
     refine ⟨r', hr, ⟨rel.valid, bounded', ?_, ?_, rel.granularity, rel.minimum, rel.maximum,
-      rel.ceiling, ?_, ?_⟩⟩
+      rel.ceiling, hshort⟩⟩
     · rw [hest, rel.estimate]
     · rw [hrto, rel.rto]
       simp only [RttSpec.clockLimit]
       omega
-    · intro _; rfl
-    · intro _ h; exact absurd h opened
 
 /-- Every number and flag of `control.Tcb`, one line per field, against the
 spec's `Tcb`. -/
@@ -251,6 +238,7 @@ structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
   scaling : t.scaling = a.scaling
   timestampsActive : t.timestamps_active = a.timestampsActive
   sackPeer : t.sack_peer = a.sackPeer
+  sackReported : t.sack_reported = a.sackReported
   ecnActive : t.ecn_active = a.ecnActive
   batchPending : t.batch_pending = a.batchPending
   peerFin : t.peer_fin = a.peerFin
@@ -279,7 +267,9 @@ structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
   probe : storedRow (row t control.PROBE.val) a.probeAt
   override : storedRow (row t control.OVERRIDE.val) a.overrideAt
   keep : storedRow (row t control.KEEP.val) a.keepAt
-  probeInterval : t.probe_interval.val = a.probeInterval
+  /-- RFC 9293 section 3.8.6.1: the persist interval, stopped at `far` as
+  `Tcb::rto` stops the RTO it starts from (audit D8). -/
+  probeInterval : t.probe_interval.val = min a.probeInterval far
   unackedBytes : t.unacked_bytes.val = a.unackedBytes
   unackedSegments : t.unacked_segments.val = a.unackedSegments
   timing : t.timing.map timed = a.timing
@@ -291,7 +281,10 @@ structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
   tsRecent : t.ts_recent.map (fun x => (seq x.1, x.2.val)) = a.tsRecent
   lastPeerTimestamp : t.last_peer_timestamp.map seq = a.lastPeerTimestamp
   tsLastSent : seq t.ts_last_sent = a.tsLastSent
-  tsClockStart : spos t.ts_clock_start a.tsClockStart
+  /-- The timestamp clock start, signed (`lift_signed` of SND.NXT; Astra
+  19:07 must-fix 1). It is within half a cycle of a position below `2^64`. -/
+  tsClockStart : t.ts_clock_start.val = a.tsClockStart
+  tsClockRange : -(2 ^ 31 : Int) ≤ t.ts_clock_start.val ∧ t.ts_clock_start.val < 2 ^ 64 + 2 ^ 31
   echoCe : t.echo_ce = a.echoCe
   cwrPending : t.cwr_pending = a.cwrPending
   congestionEnd : spos t.congestion_end a.congestionEnd

@@ -24,24 +24,4 @@ structure Counts where
   used : Std.Usize
   reports : Std.Usize
 
-/-- [fictionet_engine_udp::{impl core::clone::Clone for fictionet_engine_udp::Counts}::clone]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Counts.Insts.CoreCloneClone.clone (self : Counts) : Result Counts := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::clone::Clone for fictionet_engine_udp::Counts}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Counts.Insts.CoreCloneClone : core.clone.Clone Counts := {
-  clone := Counts.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::marker::Copy for fictionet_engine_udp::Counts}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Counts.Insts.CoreMarkerCopy : core.marker.Copy Counts := {
-  cloneInst := Counts.Insts.CoreCloneClone
-}
-
 end fictionet_engine_udp

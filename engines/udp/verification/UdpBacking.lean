@@ -29,6 +29,7 @@ differ. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine
+open fictionet_core.net.header fictionet_core.endpoints
 
 namespace UdpBacking
 

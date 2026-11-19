@@ -13,6 +13,7 @@ datagram: drop, delivery within the receive buffer, `full`, or `unreachable`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine Wire
+open fictionet_core.net.header fictionet_core.endpoints
 
 namespace UdpValidate
 
@@ -217,22 +218,22 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     | none => exact UdpOutputs.unreachable_refines bytes ipI asRef s a h p
     | some i =>
       obtain ⟨hi, k, hk⟩ := hoo i rfl
-      cases hrow : s.bindings.rows.val[i.val] with
+      cases hrow : s.bindings.table.rows.val[i.val] with
       | none => rw [hrow] at hk; cases hk
       | some kv =>
         rcases kv with ⟨k', w⟩
         rw [hrow] at hk
         simp only [TableProofs.keyOf, Option.some.injEq] at hk
         subst hk
-        have hrb' : rowBinding s.bindings (some i) = some (binding k') := by
+        have hrb' : rowBinding s.bindings.table (some i) = some (binding k') := by
           simp [rowBinding, List.getElem?_eq_getElem hi, hrow, TableProofs.keyOf]
         rw [hrb']
         simp only
         have hii : i.val < s.inboxes.val.length := by rw [inboxes_length]; exact hi
-        have hgetv : fictionet_core.table.Table.get s.bindings i = ok (some w) := by
-          rw [TableProofs.get_spec, List.getElem?_eq_getElem hi, hrow]; rfl
-        obtain ⟨gback, hget, hgb⟩ := TableProofs.get_mut_spec s.bindings i
-        have hgv : (s.bindings.rows.val[i.val]?).bind TableProofs.valueOf = some w := by
+        have hgetv : Endpoints.get s.bindings i = ok (some w) := by
+          rw [EndpointsProofs.get_spec, List.getElem?_eq_getElem hi, hrow]; rfl
+        obtain ⟨gback, hget, hgb⟩ := EndpointsProofs.get_mut_spec s.bindings i
+        have hgv : (s.bindings.table.rows.val[i.val]?).bind TableProofs.valueOf = some w := by
           rw [List.getElem?_eq_getElem hi, hrow]; rfl
         rw [hgv] at hget
         obtain ⟨⟨sel, ibk⟩, hacc, hsel, hibk⟩ :=

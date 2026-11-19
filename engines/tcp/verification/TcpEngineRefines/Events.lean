@@ -1,4 +1,7 @@
 import TcpEngineRefines.Shell
+import TcpEngineSpec.Ready
+import TcpEngineSpec.Guarded
+import TcpEngineSpec.Inner
 
 /-! # The events a step runs, as hypotheses of the shell
 
@@ -37,26 +40,91 @@ def BelowEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
     Prop :=
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (x : types.Below B) (P : TcpSpec.SocketPair) (L : UInt64),
-    Rel W s a → TcpSpec.Mid P L a.choice a.engine → TcpSpec.EStamp a.engine →
-    a.choice.reopenTimeWait = false →
+    Rel W s a → a.engine.tcb.Within 1 → TcpSpec.Mid P L a.choice a.engine →
+    TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
     ∃ s' e', Tcp.below_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
       TcpSpec.TakeBelow W.source a.choice a.engine (below W.view x) e' ∧
       Rel W s' { a with engine := e' }
 
-/-- A command (RFC 9293 section 3.10.1 to 3.10.6): `command_event` is the
-spec's `TakeAbove`. A command is taken only with no batch pending
-(`roomAbove`), so the batch is clear. -/
-def CommandEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
-    Prop :=
+/-! ## The contract of an event core (audit D3)
+
+Every event is `before`, its core, then `finalize`. A core is proved from
+the start of the event (`Rel.mid`: `Mid W s a t [] []` with nothing
+released) and whatever `TcpSpec.Ready` says of the spec TCB, and ends in
+the middle of the event with the guarded core's TCB, its released segments
+and its own effects staged. The trunk's wrappers (`command_event_of_core`,
+`below_event_of_core`) turn a core into the event's public step theorem;
+no core takes any other premise. -/
+
+/-- The core of the command `x` (`command_core`), against the guarded core
+of the spec's event for `x` with an ISS the world draws. -/
+def CommandCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
+    (x : types.Command B) : Prop :=
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
-    (x : types.Command B) (P : TcpSpec.SocketPair) (L : UInt64),
-    Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
-    TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
+    (t : TcpSpec.Tcb),
+    Mid W s a t [] [] → s.releasing.val = 0 → TcpSpec.Ready a.choice t →
+    ∃ iss, ((command W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
+      ((command W.view x).event iss).IssInCycle ∧
+      ∃ s' fx, rules.Tcp.command_core W.asRef W.asMut W.clone W.services s x =
+          ok ((TcpSpec.guardedCore t a.choice ((command W.view x).event iss)).2.2, s') ∧
+        (TcpSpec.guardedCore t a.choice ((command W.view x).event iss)).2.1 =
+          TcpSpec.guardedRelease t a.choice ((command W.view x).event iss) ++ fx ∧
+        Mid W s' a (TcpSpec.guardedCore t a.choice ((command W.view x).event iss)).1
+          (TcpSpec.guardedRelease t a.choice ((command W.view x).event iss)) fx
+
+/-- A segment that arrived, as the input points leave it (the core clip):
+both pieces of its payload lie inside their buffers and its lengths are
+exact. -/
+def Clipped (view : B → Slice U8) (p : types.Segment B) : Prop :=
+  Formed view p.payload.first ∧ Formed view p.payload.second ∧ PayloadExact view p.payload
+
+/-- An input from IP whose segment, if it is one, is clipped. -/
+def BelowClipped (view : B → Slice U8) : types.Below B → Prop
+  | .Segment a => Clipped view a.segment
+  | _ => True
+
+/-- The core of the input `x` from IP (`below_core`), the same way. Two
+more premises, each from the wrapper: the input is clipped (the clip runs
+at the input point, before the core), and the segments the core defers fit
+the IP capacity (the machine takes an input only with `Engine.Free` room,
+which counts the deferred segments; `Frame.deferFits` then gives each a
+slot, where the Rust would drop one that has none). -/
+def BelowCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
+    (x : types.Below B) : Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (t : TcpSpec.Tcb),
+    Mid W s a t [] [] → s.releasing.val = 0 → TcpSpec.Ready a.choice t →
+    TcpSpec.Inner a.choice 2 t → BelowClipped W.view x →
+    (∀ iss, (TcpSpec.guardedCore t a.choice
+      ((below W.view x).event iss)).1.deferredSegments.length ≤ a.engine.ipCapacity) →
+    ∃ iss, ((below W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
+      ((below W.view x).event iss).IssInCycle ∧
+      ∃ s' fx, rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
+          ok ((TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).2.2, s') ∧
+        (TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).2.1 =
+          TcpSpec.guardedRelease t a.choice ((below W.view x).event iss) ++ fx ∧
+        Mid W s' a (TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).1
+          (TcpSpec.guardedRelease t a.choice ((below W.view x).event iss)) fx
+
+/-- The public step theorem of one command, using the invariants carried
+by the machine between events. -/
+def CommandEventAt (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
+    (x : types.Command B) : Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (P : TcpSpec.SocketPair) (L : UInt64),
+    Rel W s a → a.engine.tcb.Within 1 → TcpSpec.Mid P L a.choice a.engine →
+    a.engine.tcb.Clear → TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
     ∃ s' e', Tcp.command_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
       TcpSpec.TakeAbove W.source a.choice a.engine (command W.view x) e' ∧
       Rel W s' { a with engine := e' }
+
+/-- Every command has its public step theorem. A command is taken only
+with no batch pending, so the batch is clear. -/
+def CommandEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
+    Prop :=
+  ∀ x, CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x
 
 /-- The end of a reception batch (RFC 9293 section 3.10.7.4, RFC 1122
 section 4.2.3.2), as the settle runs it while a batch is pending. -/

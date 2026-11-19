@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.engine_Config_same_net4
+public import FictionetEngineIp.Groups.send_Ip_reachable4
 public import FictionetEngineIp.Groups.options_pad_options4_loop
 public import FictionetEngineIp.Groups.options_option_end
 public import FictionetEngineIp.Groups.options_nonzero_loop
@@ -146,7 +146,7 @@ def send.Ip.header_end4
     if b
     then
       let b1 ← options.strict_route4 s «end»
-      let b2 ← engine.Config.connected4 self.config source destination
+      let b2 ← send.Ip.reachable4 bufferBufferInst self source destination
       if b1 && (¬ b2)
       then ok none
       else ok (some «end»)
