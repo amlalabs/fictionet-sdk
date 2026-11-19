@@ -228,7 +228,8 @@ def decoder.Decoder.set_capacity
     ok (core.result.Result.Ok (), { self with table := t, capacity := i1 })
 
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder}::apply]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'protocols/qpack/src/decoder.rs'
+    Visibility: public -/
 def decoder.Decoder.apply
   (self : decoder.Decoder) (bytes : Slice Std.U8)
   (instruction : decoder.Instruction) :

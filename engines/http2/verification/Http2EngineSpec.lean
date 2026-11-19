@@ -812,6 +812,32 @@ def Length (declared : Option Nat) (received bytes : Nat) (last : Bool) : Bool :
   | none => true
   | some n => received + bytes ≤ n && (!last || received + bytes == n)
 
+/-- Owner decision 1 (2026-11-18: "clocks and counters may move to machine
+    integers ... HTTP/2"), the content-length a stream record keeps: the
+    declared value, or 2^64 for any value at or past it. The engine counts
+    content (`received`, `sentContent`) in 64 bits, so a count stays below
+    2^64, and below that every declared value at or past 2^64 compares the
+    same way (`length_capped`); RFC 9110 section 8.6 has recipients of a
+    large Content-Length guard the same overflow. The value itself is
+    still checked exactly where it is read from the fields (a message that
+    ends at its HEADERS must declare zero, RFC 9113 section 8.1.1). -/
+def capLength (n : Nat) : Nat := min n (2 ^ 64)
+
+/-- `Length` on a kept (capped) content-length agrees with `Length` on the
+    declared value whenever the content counted stays below 2^64. -/
+theorem length_capped (d : Option Nat) (received bytes : Nat) (last : Bool)
+    (below : received + bytes < 2 ^ 64) :
+    Length (d.map capLength) received bytes last = Length d received bytes last := by
+  cases d with
+  | none => rfl
+  | some n =>
+    simp only [Option.map_some, Length, capLength]
+    by_cases h : n ≤ 2 ^ 64
+    · rw [Nat.min_eq_left h]
+    · rw [Nat.min_eq_right (by omega)]
+      rw [Bool.eq_iff_iff]
+      cases last <;> simp <;> omega
+
 /- RFC 9113 sections 5.4 and 7. -/
 inductive Fault where
   | blocked | stream (error : ErrorCode) | connection (error : ErrorCode)
@@ -1556,7 +1582,7 @@ noncomputable def Sized (ch : Choice) (c : Connection) (id : Nat) (e : Bool) (n 
     let (o, c') := HandleFrame ch c .receive id (.headers e)
     let s' := Lookup c' id
     if c'.failure.isNone && s'.state != .idle && RfcState s'.state != .closed then
-      (o, Put c' id { s' with declared := some n })
+      (o, Put c' id { s' with declared := some (capLength n) })
     else (o, c')
 
 /- RFC 9113 sections 8.1, 8.1.1, 8.3, 8.4 and 8.5: these are semantic
@@ -1596,7 +1622,7 @@ noncomputable def SemanticHeaders (ch : Choice) (c : Connection) (id : Nat)
       else (o, Put c' id { (Lookup c' id) with
         noContent := empty
         tunnel := tunnel
-        declared := if empty || tunnel then none else length })
+        declared := if empty || tunnel then none else length.map capLength })
   | .trailers pseudo =>
     if pseudo || s.recvPhase != .body || !last then MalformedHeaders ch c id last
     else HandleFrame ch c .receive id (.headers last)
@@ -1615,7 +1641,7 @@ noncomputable def SendHeaders (c : Connection) (id : Nat) (last : Bool)
     let (o, c') := HandleFrame {} c .send id (.headers last)
     if o.wire.isEmpty then (o, c') else
       (o, Put c' id { (Lookup c' id) with
-        sendDeclared := if empty || tunnel then none else length
+        sendDeclared := if empty || tunnel then none else length.map capLength
         sendNoContent := empty
         tunnel := tunnel })
   match f with
@@ -3807,13 +3833,29 @@ def ipv6Words (s : String) : Option (List Nat) := do
     else none
   | _ => none
 
+/-- RFC 4291 section 2.2, form 1, as RFC 3986 section 3.2.2 reads it: one
+    16-bit piece of an IPv6 address in lowercase hexadecimal, no leading
+    zero. The piece is read back as hexadecimal (`hexWord`), so the rendered
+    host is the same address to any later reader, such as the certificate
+    check of `ReuseAllowed`. -/
+def hexText (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
+
+/-- An IPv6 literal is written as its eight pieces (`hexText`), so every
+    spelling of one address, compressed, expanded, or with an embedded IPv4
+    address, has one canonical form, which parses back to the same pieces. -/
 def canonicalHost (host : String) : String :=
   if host.startsWith "[" && host.endsWith "]" then
     let inner := String.ofList (host.toList.drop 1 |>.dropLast)
     match ipv6Words inner with
-    | some words => "[" ++ String.intercalate ":" (words.map toString) ++ "]"
+    | some words => "[" ++ String.intercalate ":" (words.map hexText) ++ "]"
     | none => host
   else host
+
+/-- RFC 3986 section 3.2.3: port = *DIGIT, read as a decimal number. Only
+    digits: `String.toNat?` alone also reads `_` as a digit separator, which
+    would make "4_43" the port 443. -/
+def portNumber (port : String) : Option Nat :=
+  if port.toList.all Char.isDigit then port.toNat? else none
 
 /-- RFC 3986 sections 3.2 and 6.2.3: only the host is folded. Default
     HTTP/HTTPS ports disappear; an explicit nondefault port is retained.
@@ -3825,12 +3867,12 @@ def originKey (scheme authority : Bytes) : Bytes × Bytes :=
   let parts := if text.startsWith "[" then text.splitOn "]:" else text.splitOn ":"
   let normalized := match parts with
     | [host, port] =>
-      let defaultPort := port.isEmpty || (scheme == ascii "http" && port.toNat? == some 80) ||
-        (scheme == ascii "https" && port.toNat? == some 443)
+      let defaultPort := port.isEmpty || (scheme == ascii "http" && portNumber port == some 80) ||
+        (scheme == ascii "https" && portNumber port == some 443)
       let host := if text.startsWith "[" then host ++ "]" else host
       let host := canonicalHost host
       if defaultPort then ascii host else
-        match port.toNat? with
+        match portNumber port with
         | some n => ascii (host ++ ":" ++ toString n)
         | none => normalized
     | _ => ascii (canonicalHost text)
@@ -3862,7 +3904,7 @@ def connectAuthorityValid (authority : Bytes) : Bool :=
   let parts := if text.startsWith "[" then text.splitOn "]:" else text.splitOn ":"
   match parts with
   | [host, port] => !host.isEmpty && !(authority.any (fun b => (ascii "@/?#").contains b)) &&
-      !port.isEmpty && port.toNat?.any (· < 65536)
+      !port.isEmpty && (portNumber port).any (· < 65536)
   | _ => false
 
 /-- RFC 9113 section 8.3.1; RFC 3986 section 3.1: a scheme starts with
@@ -4662,6 +4704,24 @@ def Input.localSubmission : Input → Bool
   | .terminate | .tunnelConnected .. | .tunnelFailed .. => true
   | _ => false
 
+/-- Owner decision 1 (2026-11-18), the supported domain: the engine's clock
+    and its round-trip estimate are 64-bit counts of milliseconds, a real
+    machine limit (2^64 milliseconds is about 584 million years). RFC 9113
+    sets no clock; its timers (sections 5.4.2 and 6.5.3) compare durations
+    only. -/
+def clockMax : Nat := 2 ^ 64 - 1
+
+/-- Owner decision 1: whether an input stays inside the machine limits. A
+    tick that would carry the running clock past `clockMax`, or a round-trip
+    estimate above it, is outside the domain; the engine refuses it and
+    changes nothing (`admitted`: fail closed). A failed connection's clock
+    has stopped (`attempted`), so every tick is inside there. Every other
+    input is inside. -/
+@[simp] def Input.supported (s : State) : Input → Bool
+  | .tick ms => s.engine.failure.isSome || decide (s.engine.now + ms ≤ clockMax)
+  | .rttEstimate ms => decide (ms ≤ clockMax)
+  | _ => true
+
 /-- RFC 9113 sections 4.3 and 10.5: pending output descriptors, including
     notices and completed field blocks. This counts descriptors, not payload
     bytes; an empty frame still costs one descriptor. -/
@@ -4856,19 +4916,33 @@ noncomputable def localReady (options : Options) (s : State) (input : Input) : B
     Flow, stream and frame constraints also return busy when a frame cannot
     be queued. The refusal leaves input ownership unchanged. -/
 noncomputable def admitted (options : Options) (s : State) (input : Input) : Bool :=
-  !input.localSubmission || (localReady options s input && fits s (proposed options s input))
+  input.supported s &&
+    (!input.localSubmission || (localReady options s input && fits s (proposed options s input)))
 
 theorem admitted_fits (options : Options) (s : State) (input : Input)
     (isLocal : input.localSubmission = true) (accepted : admitted options s input = true) :
     fits s (proposed options s input) = true := by
   simp only [admitted, isLocal, Bool.not_true, Bool.false_or, Bool.and_eq_true] at accepted
-  exact accepted.2
+  exact accepted.2.2
 
 theorem admitted_ready (options : Options) (s : State) (input : Input)
     (isLocal : input.localSubmission = true) (accepted : admitted options s input = true) :
     localReady options s input = true := by
   simp only [admitted, isLocal, Bool.not_true, Bool.false_or, Bool.and_eq_true] at accepted
+  exact accepted.2.1
+
+/-- An admitted input is inside the supported domain. -/
+theorem admitted_supported (options : Options) (s : State) (input : Input)
+    (accepted : admitted options s input = true) : input.supported s = true := by
+  simp only [admitted, Bool.and_eq_true] at accepted
   exact accepted.1
+
+/-- Inside the supported domain, an input that is not a local submission is
+    admitted under every option set: only local calls wait for room. -/
+theorem admitted_of_not_local (options : Options) (s : State) (input : Input)
+    (inside : input.supported s = true) (notLocal : input.localSubmission = false) :
+    admitted options s input = true := by
+  simp only [admitted, inside, notLocal, Bool.not_false, Bool.true_or, Bool.and_self]
 
 /-- RFC 9113 sections 5.2.2 and 10.5: a busy local call changes no state.
     All admitted calls retain the protocol transition and all its effects,

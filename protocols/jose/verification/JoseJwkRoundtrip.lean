@@ -5,6 +5,7 @@ public import JoseJwkSound
 public import JoseSharedBase64Encode
 public import JsonProtoSpec.StringScan
 public import JsonProtoSpec.ParserBounds
+import all JsonProtoSpec.ParserBounds
 import all JsonProtoSpec.Base64
 
 @[expose] public section
@@ -322,7 +323,7 @@ private theorem parse_value_string {source : Slice U8} {limits : fictionet_proto
     {start ending depth : Usize} (quote : parse.byte source start = ok 34#u8)
     (scanned : parse.string source start limits .Alternate = ok (.Ok ending)) :
     parse.value source start depth limits .Alternate = ok (.Ok (stringNode ⟨start, ending⟩)) := by
-  rw [parse.value, quote, bind_ok]
+  rw [parse.value, parse.value_parts, quote, bind_ok]
   split <;> try contradiction
   simp [parse.value_end, scanned, stringNode, core.result.Result.Insts.CoreOpsTry.branch]
 
@@ -368,13 +369,33 @@ private theorem step_child {capacity : Usize} {index pushed final : parse.Index 
   have skipName := skip_nonwhite nameRead (by decide)
   have skipColon := skip_nonwhite colon (by decide)
   have skipValue := skip_nonwhite quote (by decide)
+  -- The translated child reads the value's parts, writes them into the slot
+  -- and searches with a copy of the parent's kind, first and last fields.
+  have parts : ∃ kind span, parse.value_parts source valueStart cursor.depth limits .Alternate =
+      ok (.Ok (kind, span)) ∧ value = { Node.EMPTY with kind, span } := by
+    unfold parse.value at valueRead
+    obtain ⟨parts, partsRead, rest⟩ := (Runtime.bind_returns _ _ _).mp valueRead
+    cases parts with
+    | Err e =>
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
+    | Ok parts =>
+      obtain ⟨kind, span⟩ := parts
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at rest
+      exact ⟨kind, span, partsRead, (core.result.Result.Ok.inj (ok_injective rest)).symm⟩
+  obtain ⟨kind, span, partsRead, rfl⟩ := parts
+  have reserveParts : parse.Index.push_parts index kind span ⟨nameStart, nameEnd⟩ cursor.parent =
+      ok (.Ok index.len, pushed) := by
+    rw [Runtime.push_parts_matches]
+    exact reserve
+  have kindString : kind = .String := string
   have child : parse.Index.child index source cursor nameStart limits .Alternate =
-      ok (.Ok ⟨cursor.parent, value.span.end, cursor.depth, .After⟩, final) := by
+      ok (.Ok ⟨cursor.parent, span.end, cursor.depth, .After⟩, final) := by
     simp only [parse.Index.child, parentRead, bind_ok, parse.child_prefix, object,
       ↓reduceIte, available, nameToken, core.result.Result.Insts.CoreOpsTry.branch, skipColon,
-      colon, bne_self_eq_false, Bool.false_eq_true, advance, skipValue, valueRead, reserve,
-      uncurry_apply_pair, select, link]
-    simp [parse.enter, string]
+      colon, bne_self_eq_false, Bool.false_eq_true, advance, skipValue, partsRead, reserveParts,
+      uncurry_apply_pair, Runtime.predecessor_snapshot, select, link]
+    simp [parse.enter_parts, kindString]
   rcases phase with first | next
   · simp [parse.Index.step, atName, skipName, nameRead, parentRead, object, first, child,
       core.result.Result.Insts.CoreOpsTry.branch]
@@ -556,7 +577,7 @@ private theorem emitted_jwk_index {source : Slice U8} {key : fictionet_proto_jos
     have zero : limits.depth_max.val = 0 := by rw [← same]; rfl
     omega
   have rootValue : parse.value source 0#usize 0#usize limits .Alternate = ok (.Ok objectRoot) := by
-    rw [parse.value, openBrace, bind_ok]
+    rw [parse.value, parse.value_parts, openBrace, bind_ok]
     split <;> try contradiction
     simp [parse.value_end, depthAvailable, add_one_eq (i := 0#usize) (j := 1#usize) rfl,
       objectRoot, core.result.Result.Insts.CoreOpsTry.branch]
@@ -740,7 +761,7 @@ private theorem emitted_jwk_index {source : Slice U8} {key : fictionet_proto_jos
     simp only [inLimit, ↓reduceIte, openSkip, rootValue, rootPush,
       core.result.Result.Insts.CoreOpsTry.branch, bind_ok, uncurry_apply_pair]
     have entered : parse.enter 0#usize objectRoot 0#usize = ok ⟨0#usize, 1#usize, 1#usize, .First⟩ := by
-      simp [parse.enter, objectRoot, add_one_eq (i := 0#usize) (j := 1#usize) rfl]
+      simp [parse.enter, parse.enter_parts, objectRoot, add_one_eq (i := 0#usize) (j := 1#usize) rfl]
     rw [entered, bind_ok,
       decode_continues notSentinel0 curveStep, decode_continues notSentinel0 commaCurve,
       decode_continues notSentinel0 typeStep, decode_continues notSentinel0 commaType,

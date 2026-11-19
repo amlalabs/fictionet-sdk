@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

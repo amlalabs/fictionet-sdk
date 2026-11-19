@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.base64_ALPHABET
+public import FictionetProtoJson.Groups.base64_repeated_word
 public import FictionetProtoJson.Groups.base64_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -94,9 +95,10 @@ def base64.encode
     if tail_bytes > i5
     then ok (core.result.Result.Err base64.Error.OutputTooSmall, output)
     else
-      let output1 ← base64.encode_loop input output groups 0#usize
+      let (group, output1) ← base64.encode_start input output groups
+      let output2 ← base64.encode_loop input output1 groups group
       let read ← groups * 3#usize
-      let output2 ←
+      let output3 ←
         if remainder = 1#usize
         then
           do
@@ -104,15 +106,15 @@ def base64.encode
           let i6 ← first / 4#u8
           let i7 ← lift (UScalar.cast .Usize i6)
           let i8 ← Array.index_usize base64.ALPHABET i7
-          let output3 ← Slice.update output1 full_bytes i8
+          let output4 ← Slice.update output2 full_bytes i8
           let i9 ← first % 4#u8
           let i10 ← i9 * 16#u8
           let i11 ← lift (UScalar.cast .Usize i10)
           let i12 ← Array.index_usize base64.ALPHABET i11
           let i13 ← full_bytes + 1#usize
-          Slice.update output3 i13 i12
-        else ok output1
-      let output3 ←
+          Slice.update output4 i13 i12
+        else ok output2
+      let output4 ←
         if remainder = 2#usize
         then
           do
@@ -122,7 +124,7 @@ def base64.encode
           let i7 ← first / 4#u8
           let i8 ← lift (UScalar.cast .Usize i7)
           let i9 ← Array.index_usize base64.ALPHABET i8
-          let output4 ← Slice.update output2 full_bytes i9
+          let output5 ← Slice.update output3 full_bytes i9
           let i10 ← first % 4#u8
           let i11 ← i10 * 16#u8
           let i12 ← second / 16#u8
@@ -130,15 +132,15 @@ def base64.encode
           let i14 ← lift (UScalar.cast .Usize i13)
           let i15 ← Array.index_usize base64.ALPHABET i14
           let i16 ← full_bytes + 1#usize
-          let output5 ← Slice.update output4 i16 i15
+          let output6 ← Slice.update output5 i16 i15
           let i17 ← second % 16#u8
           let i18 ← i17 * 4#u8
           let i19 ← lift (UScalar.cast .Usize i18)
           let i20 ← Array.index_usize base64.ALPHABET i19
           let i21 ← full_bytes + 2#usize
-          Slice.update output5 i21 i20
-        else ok output2
+          Slice.update output6 i21 i20
+        else ok output3
       let i6 ← full_bytes + tail_bytes
-      ok (core.result.Result.Ok i6, output3)
+      ok (core.result.Result.Ok i6, output4)
 
 end fictionet_proto_json

@@ -993,8 +993,22 @@ impl Decoder {
         Ok(at)
     }
 
-    /// Sections 3.2.2, 3.2.3 and 4.3 (`Qpack.applyEncoderInstr`).
-    fn apply(&mut self, bytes: &[u8], instruction: Instruction) -> Result<(), EncoderStreamError> {
+    /// Sections 3.2.2, 3.2.3 and 4.3 (`Qpack.applyEncoderInstr`): one
+    /// instruction that `read_instruction` read from `bytes`. An error
+    /// leaves the table as it was, so a caller that takes one instruction
+    /// per event can refuse it whole; `encoder_stream` applies a run of
+    /// them.
+    ///
+    /// # Errors
+    ///
+    /// QPACK_ENCODER_STREAM_ERROR when the instruction names no entry, sets
+    /// a capacity above the maximum, or inserts an entry larger than the
+    /// capacity, or when no dynamic table was allowed.
+    pub fn apply(
+        &mut self,
+        bytes: &[u8],
+        instruction: Instruction,
+    ) -> Result<(), EncoderStreamError> {
         if self.max_capacity == 0 {
             return Err(EncoderStreamError);
         }

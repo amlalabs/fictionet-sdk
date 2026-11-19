@@ -34,6 +34,7 @@ inductive Upper where
 | NewConnection : Upper
 | Cancelled : Std.U64 → Error → Bool → Upper
 | RequestAborted : Std.U64 → Upper
+| Goaway : Std.U64 → Upper
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Upper}::clone]:
     Source: 'engines/http3/src/lib.rs'

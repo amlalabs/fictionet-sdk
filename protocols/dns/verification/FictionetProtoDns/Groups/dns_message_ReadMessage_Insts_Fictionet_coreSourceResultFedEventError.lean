@@ -6,8 +6,7 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoDns.Groups.dns_message_Error
-public import FictionetProtoDns.Groups.dns_message_Section
-public import FictionetProtoDns.Groups.dns_message_Stage
+public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_coreSourceResultFedEventError_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

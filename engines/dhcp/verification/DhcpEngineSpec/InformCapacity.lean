@@ -121,7 +121,8 @@ private theorem unrepresentable_unchanged {c : ServerConfig} {entropy : Entropy}
   | _ => all_goals first | rfl | simp_all [selectedOther, requestKind]
 
 theorem actual_model_consumes :
-    (server exampleServer).step exampleEntropy sv0 (.receive received) = (.consumed, sv0) := by
+    (server exampleServer).step exampleEntropy sv0 (.receive received) = (some .consumed, sv0) := by
+  apply serverReport_of_step ⟨_, _, fixed_receive⟩
   apply serverStep_eq fixed_receive
   intro observation next step
   cases step with
@@ -142,7 +143,7 @@ theorem same_request_refines (database : Dhcp.ServerDb) :
     Dhcp.ServerRequestOk SemanticSatisfiable.longInform ∧
     (server exampleServer).receive ⟨SemanticSatisfiable.longPayload, 0xc0000201, true⟩ =
       some received ∧
-    (server exampleServer).step exampleEntropy sv0 (.receive received) = (.consumed, sv0) ∧
+    (server exampleServer).step exampleEntropy sv0 (.receive received) = (some .consumed, sv0) ∧
     Dhcp.ServerStepOk ServerRunSemantics.self ServerRunSemantics.config 0 0xc0000201
       database SemanticSatisfiable.longInform none database ∧
     (∀ next, ¬ FormerInformReceive next) :=

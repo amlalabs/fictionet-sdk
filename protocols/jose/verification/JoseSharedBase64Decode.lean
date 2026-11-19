@@ -573,10 +573,18 @@ theorem shared_decode (input output : Slice U8) :
           have notFits : ¬raw.length ≤ output.val.length := by omega
           simp [notFits]
       have enough : ¬written > Slice.len output := by scalar_tac
-      simp only [ite_eq_right enough, base64.decode_groups]
+      simp only [ite_eq_right enough]
       have readRoom : groups.val * 4 ≤ input.val.length := by omega
       have writeRoom : groups.val * 3 ≤ output.val.length := by omega
-      apply WP.spec_bind (shared_decode_groups input output groups 0#usize (by scalar_tac) readRoom writeRoom)
+      -- The vector blocks leave the buffer of the scalar loop on the same groups,
+      -- so the remaining loop returns what the scalar loop returns from group 0.
+      apply WP.spec_bind (JsonProtoSpec.Base64.decode_start_continues input output groups
+        groupCount writeRoom)
+      rintro ⟨group, initial⟩ ⟨_, _, continues⟩
+      have resumed := shared_decode_groups input output groups 0#usize (by scalar_tac) readRoom writeRoom
+      rw [base64.decode_groups, base64.decode_groups] at continues
+      rw [← continues] at resumed
+      apply WP.spec_bind resumed
       intro grouped hGrouped
       rcases grouped with ⟨status, updated⟩
       have prefixEq : ∀ (h : (0#usize).val * 4 + (groups.val - (0#usize).val) * 4 ≤ input.val.length),
@@ -669,7 +677,9 @@ theorem shared_decode (input output : Slice U8) :
             rw [Nat.add_sub_cancel_left, List.drop_drop, writtenLength, List.append_assoc]
 
 /-- Work in the shared decoder, counted as complete-group loop checks plus
-one unit for an executed tail. The length and capacity checks precede both. -/
+one unit for an executed tail. The length and capacity checks precede both.
+A completed vector block of sixteen symbols counts as the four group checks
+whose writes it reproduces. -/
 inductive DecodeWork (input output : Slice U8) : Nat → Prop where
   | invalidLength (invalid : input.val.length % 4 = 1) : DecodeWork input output 0
   | smallOutput (tooSmall : output.val.length < input.val.length * 3 / 4) :
@@ -685,7 +695,8 @@ inductive DecodeWork (input output : Slice U8) : Nat → Prop where
       DecodeWork input output (checks + 1)
 
 /-- The translated shared decoder executes at most one group check per
-complete quartet, one loop stop check and at most one tail. -/
+complete quartet, one loop stop check and at most one tail. A vector block
+covers four quartets and counts as their four checks. -/
 theorem shared_decode_work (input output : Slice U8) :
     base64.decode input output ⦃ result =>
       result.2.val.length = output.val.length ∧ ∃ checks, DecodeWork input output checks ∧ checks ≤ input.val.length / 4 + 2 ⦄ := by
@@ -722,10 +733,19 @@ theorem shared_decode_work (input output : Slice U8) :
         simp only [ite_eq_left tooSmall, WP.spec_ok]
         exact ⟨True.intro, 0, .smallOutput (by omega), by omega⟩
       have enough : ¬written > Slice.len output := by scalar_tac
-      simp only [ite_eq_right enough, base64.decode_groups]
+      simp only [ite_eq_right enough]
       have readRoom : groups.val * 4 ≤ input.val.length := by omega
       have writeRoom : groups.val * 3 ≤ output.val.length := by omega
-      apply WP.spec_bind (shared_decode_groups_work input output groups 0#usize readRoom writeRoom)
+      -- Each completed vector block stands for the four scalar group checks
+      -- whose writes it reproduces. The trace below is the scalar run that the
+      -- vector prefix and the remaining loop return together.
+      apply WP.spec_bind (JsonProtoSpec.Base64.decode_start_continues input output groups
+        groupCount writeRoom)
+      rintro ⟨group, initial⟩ ⟨_, _, continues⟩
+      have resumed := shared_decode_groups_work input output groups 0#usize readRoom writeRoom
+      rw [base64.decode_groups, base64.decode_groups] at continues
+      rw [← continues] at resumed
+      apply WP.spec_bind resumed
       rintro ⟨status, updated⟩ ⟨updatedLength, checks, run, bound⟩
       cases status with
       | Err error =>

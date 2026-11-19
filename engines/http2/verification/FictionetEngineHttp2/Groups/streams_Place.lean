@@ -64,12 +64,13 @@ def streams.Streams.find
   (self : streams.Streams) (id : Std.U32) : Result streams.Place := do
   streams.Streams.find_loop self.ids self.order id 0#usize self.count
 
-/-- [fictionet_engine_http2::streams::{fictionet_engine_http2::streams::Streams}::get]:
+/-- [fictionet_engine_http2::streams::{fictionet_engine_http2::streams::Streams}::stored]:
     Source: 'engines/http2/src/streams.rs' -/
-def streams.Streams.get
-  (self : streams.Streams) (id : Std.U32) : Result streams.Stream := do
-  let p ← streams.Streams.find self id
-  match p with
+def streams.Streams.stored
+  (self : streams.Streams) (place : streams.Place) :
+  Result streams.Stream
+  := do
+  match place with
   | streams.Place.At «at» =>
     let i ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)

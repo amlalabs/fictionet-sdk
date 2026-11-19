@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.VARINT_MAX
 public import FictionetEngineHttp3.Groups.Error
-public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.mandatory
@@ -13,7 +14,7 @@ public import FictionetEngineHttp3.Groups.quiet_kind
 public import FictionetEngineHttp3.Groups.receive_direction
 public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.rows_Rows_find_loop
+public import FictionetEngineHttp3.Groups.rows_Rows_find
 public import FictionetEngineHttp3.Groups.Http3_plus_error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,6 +45,7 @@ def Http3.prepare_abort
     one_if (self.config.decoder_required && (¬ found.decoding_abandoned))
   let i1 ← self.charge.mandatory + i
   let i2 ← self.charge.upper + 1#u64
+  let i3 ← self.charge.upper_items + 1#u64
   ok (Transition.Abort «at» stream
     {
       found
@@ -56,9 +58,10 @@ def Http3.prepare_abort
             (self.config.decoder_required
             &&
             (¬
-            found.decoding_abandoned)))
+            found.decoding_abandoned))),
+        pending := Pending.Empty
     } (self.config.decoder_required && (¬ found.decoding_abandoned)),
-    { self.charge with mandatory := i1, upper := i2 })
+    { self.charge with mandatory := i1, upper := i2, upper_items := i3 })
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_reset]:
     Source: 'engines/http3/src/lib.rs' -/

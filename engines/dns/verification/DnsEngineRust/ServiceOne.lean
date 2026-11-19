@@ -12,10 +12,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 theorem u64_lt_val {x y : U64} (h : x < y) : x.val < y.val := by scalar_tac
 
@@ -30,7 +31,7 @@ its deadline and with work left: one `ServiceOne` step of the spec, from
 `s` to a state related to the engine's, at the same time, within the
 credit budget. Only that lookup's row changes, or it leaves the list
 (`gone`). -/
-theorem service_one_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem service_one_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
     (at' : Usize) (hat : at'.val < st.lookups.count.val)
     {p : Pending S A} (hp : (live st.lookups)[at'.val]? = some p)
@@ -54,7 +55,7 @@ theorem service_one_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel
   have hsame : s.lookups = s.lookups.set at'.val (pendView p) := by
     rw [← hsp, List.set_getElem_self]
   have hnext : (pendView p).next = p.next.val := rfl
-  have hpre : ∀ (k : Result (Bool × Dns L S A C Q P X)),
+  have hpre : ∀ (k : Result (Bool × Dns B L S A C Q P X)),
       (do
         let all_in ← lookup.all_in_round p st.config.retry_limit
         let first ← lookup.first_next p st.config.retry_limit all_in
@@ -160,9 +161,10 @@ theorem usize_lt_of_val {x y : Usize} (h : x.val < y.val) : x < y := by scalar_t
 theorem usize_not_lt_of_val {x y : Usize} (h : y.val ≤ x.val) : ¬ x < y := by scalar_tac
 
 /-- The engine fields `service`'s loop hands back. -/
-def loopOut (st : Dns L S A C Q P X) :=
+def loopOut (st : Dns B L S A C Q P X) :=
   (st.now, st.connection_count, st.opening_count, st.client_credits, st.draw, st.server_idle,
-    st.output, st.config, st.lookups.rows, st.lookups.order, st.lookups.count, st.rtts,
+    st.output, st.asked, st.next_handle, st.config, st.lookups.rows, st.lookups.order,
+    st.lookups.count, st.rtts,
     st.connections, st.opening)
 
 /-- `service`'s loop from list position `at`: the spec services the rows
@@ -170,7 +172,7 @@ from `at` on, in order (`Service`). A row that finishes leaves the list,
 so the loop stays at `at`; any other row is rewritten in place, so the
 loop moves on. Rows not yet reached are never changed, so the rows still
 to do are the tail of the list. -/
-theorem service_loop_spec : ∀ (n : Nat) (st : Dns L S A C Q P X) (s : DnsEngine.State)
+theorem service_loop_spec : ∀ (n : Nat) (st : Dns B L S A C Q P X) (s : DnsEngine.State)
     (at' : Usize), st.lookups.count.val - at'.val = n → Rel cfg st s →
     DnsEngine.retainedCredits s ≤ cfg.maxRetained → at'.val ≤ st.lookups.count.val →
     (∀ q ∈ s.lookups.drop at'.val, s.now < q.request.deadline ∧ 0 < q.remaining) →
@@ -244,7 +246,7 @@ theorem service_loop_spec : ∀ (n : Nat) (st : Dns L S A C Q P X) (s : DnsEngin
 
 /-- `Dns::service`: the pass over every lookup, from a state where every
 lookup is before its deadline and has work left (what `advance` leaves). -/
-theorem service_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem service_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
     (hlive : ∀ q ∈ s.lookups, s.now < q.request.deadline ∧ 0 < q.remaining) :
     ∃ st' s', tick.Dns.service st = ok st' ∧ DnsEngine.Service cfg s.lookups s s' ∧
@@ -261,7 +263,7 @@ theorem service_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
 `Service cfg (advance cfg s elapsed).lookups (advance cfg s elapsed) mid`,
 the first premise of the spec's tick. The clock bound is the machine
 limit of owner decision 1. -/
-theorem advance_service_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem advance_service_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) (elapsed : U64)
     (hclock : st.now.val + elapsed.val < clockLimit) :
     ∃ st1 st2 mid, tick.Dns.advance st elapsed = ok st1 ∧ tick.Dns.service st1 = ok st2 ∧

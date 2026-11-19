@@ -43,11 +43,22 @@ def Http3.prepare_early
       if self.epoch = core.num.U64.MAX
       then
         let i3 ← self.charge.upper + 1#u64
+        let i4 ← self.charge.upper_items + 1#u64
         ok (some (Transition.EarlyExhausted,
-          { application := 0#u64, mandatory := i2, upper := i3 }))
+          {
+            application := 0#u64,
+            application_items := 0#u64,
+            mandatory := i2,
+            upper := i3,
+            upper_items := i4
+          }))
       else
         ok (some (Transition.EarlyRejected,
-          { self.charge with application := 0#u64, mandatory := i2 }))
+          {
+            self.charge
+              with
+              application := 0#u64, application_items := 0#u64, mandatory := i2
+          }))
   else ok none
 
 end fictionet_engine_http3

@@ -25,7 +25,7 @@ namespace fictionet_engine_ip
     Source: 'engines/ip/src/send.rs' -/
 def send.sent_prefix
   {B : Type _} {Clause0_Draft : Type _} (bufferBufferInst : buffer.Buffer B
-  Clause0_Draft) (frame : engine.Frame B) (ipv6 : Bool) (expires : Std.U64) :
+  Clause0_Draft) (frame : engine.Frame B) (ipv6 : Bool) («at» : Std.U64) :
   Result (engine.Sent B)
   := do
   let room ← if ipv6
@@ -55,7 +55,7 @@ def send.sent_prefix
         head := frame.head,
         head_len := frame.head_len,
         body := { buf := t, span := { frame.body.span with «end» := i1 } },
-        expires
+        «at»
       }
   else
     let draft ← bufferBufferInst.draft kept
@@ -71,7 +71,7 @@ def send.sent_prefix
         head := frame.head,
         head_len := frame.head_len,
         body := { buf := t, span := { start := 0#usize, «end» := kept } },
-        expires
+        «at»
       }
 
 end fictionet_engine_ip

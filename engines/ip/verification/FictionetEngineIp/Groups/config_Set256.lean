@@ -156,6 +156,7 @@ structure config.Config where
   discover6 : Bool
   pmtu_age : Option Std.U32
   state_budget : Std.U64
+  id_seed : Array Std.U8 32#usize
 
 /-- [fictionet_engine_ip::config::{impl core::clone::Clone for fictionet_engine_ip::config::Config}::clone]:
     Source: 'engines/ip/src/config.rs'
@@ -184,5 +185,12 @@ def config.Config.Insts.CoreMarkerCopy : core.marker.Copy config.Config := {
 def config.Config.mdl (self : config.Config) : Result Std.U64 := do
   let i ← lift (UScalar.cast .U64 self.mdl_beyond_minute)
   60000#u64 + i
+
+/-- [fictionet_engine_ip::config::{fictionet_engine_ip::config::Config}::sent_life]:
+    Source: 'engines/ip/src/config.rs'
+    Visibility: public -/
+def config.Config.sent_life (self : config.Config) : Result Std.U64 := do
+  let i ← config.Config.mdl self
+  2#u64 * i
 
 end fictionet_engine_ip

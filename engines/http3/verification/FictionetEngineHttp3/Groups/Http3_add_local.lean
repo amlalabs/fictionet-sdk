@@ -2,8 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.rows_Rows_push
+public import FictionetEngineHttp3.Groups.rows_shift_up_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,7 +42,9 @@ def Http3.add_local
         peer_asked_rejected := false,
         receiving_abandoned := false,
         cancellation_notified := false,
-        decoding_abandoned := false
+        decoding_abandoned := false,
+        pending := Pending.Empty,
+        sending := Sending.Initial
       }
   ok { self with rows := r }
 

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoDns.Groups.dns_message_Error
 public import FictionetProtoDns.Groups.dns_message_Stage
+public import FictionetProtoDns.Groups.dns_message_Question
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

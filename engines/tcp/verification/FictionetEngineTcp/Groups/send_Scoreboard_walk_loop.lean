@@ -27,91 +27,91 @@ namespace fictionet_engine_tcp
 @[rust_loop]
 def send.Scoreboard.walk_loop
   (v : alloc.vec.Vec Std.U64) (i : Std.U64) (right : Std.U64) (op : Std.U8)
-  (bits : Std.U64) (all : Bool) («at» : Std.U64) :
+  (words : Std.U64) (all : Bool) («at» : Std.U64) :
   Result (Bool × (alloc.vec.Vec Std.U64) × Std.U64)
   := do
   if «at» < right
   then
-    let bit ← «at» % bits
-    let i1 ← bit / 64#u64
-    let word ← lift (UScalar.cast .Usize i1)
-    let offset ← bit % 64#u64
+    let i1 ← «at» / 64#u64
+    let i2 ← i1 % words
+    let word ← lift (UScalar.cast .Usize i2)
+    let offset ← «at» % 64#u64
     let room ← 64#u64 - offset
-    let i2 ← right - «at»
-    let n ← control.min64 room i2
+    let i3 ← right - «at»
+    let n ← control.min64 room i3
     let m ← send.mask offset n
     let old ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64) v
         word
-    let i3 ← lift (old &&& m)
-    if i3 != m
+    let i4 ← lift (old &&& m)
+    if i4 != m
     then
       if op = 0#u8
       then ok (false, v, i)
       else
-        let (v1, i4) ←
+        let (v1, i5) ←
           if op = 1#u8
           then
             do
-            let i5 ← lift (old &&& m)
-            let i6 ← send.ones i5
-            let i7 ← n - i6
-            let i8 ← i + i7
+            let i6 ← lift (old &&& m)
+            let i7 ← send.ones i6
+            let i8 ← n - i7
+            let i9 ← i + i8
             let (_, index_mut_back) ←
               alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
                 Std.U64) v word
-            let i9 ← lift (old ||| m)
-            let v2 := index_mut_back i9
-            ok (v2, i8)
+            let i10 ← lift (old ||| m)
+            let v2 := index_mut_back i10
+            ok (v2, i9)
           else
             if op = 2#u8
             then
               do
-              let i5 ← lift (old &&& m)
-              let i6 ← send.ones i5
-              let i7 ← i - i6
-              let i8 ← lift (~~~ m)
+              let i6 ← lift (old &&& m)
+              let i7 ← send.ones i6
+              let i8 ← i - i7
+              let i9 ← lift (~~~ m)
               let (_, index_mut_back) ←
                 alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
                   Std.U64) v word
-              let i9 ← lift (old &&& i8)
-              let v2 := index_mut_back i9
-              ok (v2, i7)
+              let i10 ← lift (old &&& i9)
+              let v2 := index_mut_back i10
+              ok (v2, i8)
             else ok (v, i)
         let at1 ← «at» + n
-        send.Scoreboard.walk_loop v1 i4 right op bits false at1
+        send.Scoreboard.walk_loop v1 i5 right op words false at1
     else
-      let (v1, i4) ←
+      let (v1, i5) ←
         if op = 1#u8
         then
           do
-          let i5 ← lift (old &&& m)
-          let i6 ← send.ones i5
-          let i7 ← n - i6
-          let i8 ← i + i7
+          let i6 ← lift (old &&& m)
+          let i7 ← send.ones i6
+          let i8 ← n - i7
+          let i9 ← i + i8
           let (_, index_mut_back) ←
             alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
               Std.U64) v word
-          let i9 ← lift (old ||| m)
-          let v2 := index_mut_back i9
-          ok (v2, i8)
+          let i10 ← lift (old ||| m)
+          let v2 := index_mut_back i10
+          ok (v2, i9)
         else
           if op = 2#u8
           then
             do
-            let i5 ← lift (old &&& m)
-            let i6 ← send.ones i5
-            let i7 ← i - i6
-            let i8 ← lift (~~~ m)
+            let i6 ← lift (old &&& m)
+            let i7 ← send.ones i6
+            let i8 ← i - i7
+            let i9 ← lift (~~~ m)
             let (_, index_mut_back) ←
               alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
                 Std.U64) v word
-            let i9 ← lift (old &&& i8)
-            let v2 := index_mut_back i9
-            ok (v2, i7)
+            let i10 ← lift (old &&& i9)
+            let v2 := index_mut_back i10
+            ok (v2, i8)
           else ok (v, i)
       let at1 ← «at» + n
-      send.Scoreboard.walk_loop v1 i4 right op bits all at1
+      send.Scoreboard.walk_loop v1 i5 right op words all at1
   else ok (all, v, i)
 partial_fixpoint
 
@@ -125,22 +125,10 @@ def send.Scoreboard.walk
   if (self.count = 0#u64) && (op != 1#u8)
   then ok (left >= right, self)
   else
-    let i ← lift (UScalar.cast .U64 W)
-    let bits ← 64#u64 * i
-    let (b, v, i1) ←
-      send.Scoreboard.walk_loop self.words self.count right op bits true left
-    ok (b, { words := v, count := i1 })
-
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::remove]:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-def send.Scoreboard.remove
-  {W : Std.Usize} (self : send.Scoreboard W) (left : Std.U64) (right : Std.U64)
-  :
-  Result (send.Scoreboard W)
-  := do
-  let (_, self1) ← send.Scoreboard.walk self left right 2#u8
-  ok self1
+    let words ← lift (UScalar.cast .U64 W)
+    let (b, v, i) ←
+      send.Scoreboard.walk_loop self.words self.count right op words true left
+    ok (b, { words := v, count := i })
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::add]:
     Source: 'engines/tcp/src/send.rs'
@@ -153,14 +141,15 @@ def send.Scoreboard.add
   let (_, self1) ← send.Scoreboard.walk self left right 1#u8
   ok self1
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::covers]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::remove]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
-def send.Scoreboard.covers
+def send.Scoreboard.remove
   {W : Std.Usize} (self : send.Scoreboard W) (left : Std.U64) (right : Std.U64)
   :
-  Result (Bool × (send.Scoreboard W))
+  Result (send.Scoreboard W)
   := do
-  send.Scoreboard.walk self left right 0#u8
+  let (_, self1) ← send.Scoreboard.walk self left right 2#u8
+  ok self1
 
 end fictionet_engine_tcp

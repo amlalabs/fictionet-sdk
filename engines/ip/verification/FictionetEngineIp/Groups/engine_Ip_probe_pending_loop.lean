@@ -6,8 +6,8 @@ public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Address_same
-public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.types_Rows_get
+public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.engine_Ip_blocks_probe
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

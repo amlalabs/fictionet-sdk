@@ -17,7 +17,14 @@ fictionet-proto-tcp = { path = "../../protocols/tcp" }
 [dev-dependencies]
 divan = "0.1"
 fictionet-bench-support = { path = "../../bench-support" }
+fictionet-codec = { path = "../../codec" }
+fictionet-proto-ip = { path = "../../protocols/ip" }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
 
 [[bench]]
 name = "engine"
+harness = false
+
+[[bench]]
+name = "against"
 harness = false

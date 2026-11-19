@@ -95,7 +95,7 @@ private theorem fixed_value_ready {input : Slice U8} {start depth : Usize}
       rw [same] at fits
       exact (Nat.lt_irrefl _ fits)
     refine ⟨{Node.EMPTY with kind := _, span := ⟨start, ending⟩}, ?_, rfl, suffix_from_octets remaining⟩
-    rw [parse.value, lead, bind_ok]
+    rw [parse.value, parse.value_parts, lead, bind_ok]
     split <;> first | contradiction | simp [parse.value_end, room, advanced, core.result.Result.Insts.CoreOpsTry.branch]
   | null | false | true =>
     have matchText : input.val.drop start.val = (literalText kind).val ++ stringSourceOctets tail := by
@@ -112,7 +112,7 @@ private theorem fixed_value_ready {input : Slice U8} {start depth : Usize}
       cases isValue
       simpa [parse.value_end, literalText, lift] using consumed
     cases isValue
-    rw [parse.value, lead, bind_ok]
+    rw [parse.value, parse.value_parts, lead, bind_ok]
     split <;> first | contradiction | simp [valueEnd, core.result.Result.Insts.CoreOpsTry.branch]
   | arrayClose | objectClose | comma | colon => cases isValue
 
@@ -270,7 +270,7 @@ theorem parse_value_prefix_ready {input : Slice U8} {start depth : Usize}
     change input.val.drop start.val = 34#u8 :: _ at bytes
     obtain ⟨lead, _, _, _⟩ := punctuation_ready bytes
     refine ⟨{Node.EMPTY with kind := .String, span := ⟨start, ending⟩}, ?_, rfl, later⟩
-    rw [parse.value, lead, bind_ok]
+    rw [parse.value, parse.value_parts, lead, bind_ok]
     split <;> first | contradiction | simp [parse.value_end, parsed, core.result.Result.Insts.CoreOpsTry.branch]
 
 private theorem token_prefix_lead {canonical : Bool} {source tail : List Char} {token : Token}

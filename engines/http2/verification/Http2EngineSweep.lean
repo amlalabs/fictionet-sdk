@@ -1,4 +1,5 @@
 import Http2EngineTable
+import Http2EngineWire
 
 /-! # The translated sweep is the spec's `sweep`
 
@@ -77,8 +78,8 @@ theorem reorder (p w e b f n z : Bool) :
 work has drained; an identifier with no stored record never retires. -/
 theorem retirable_eq (bytes : B → List UInt8) (h : Represents bytes x a) (k : Nat) :
     retirable a k = (drained x && (slotOf x.streams k).any (retirableS x.streams (sweepOf x))) := by
-  obtain ⟨⟨m, hm⟩, hrec⟩ := h.records
-  obtain ⟨⟨cm, hcm⟩, hcon⟩ := h.content
+  obtain ⟨⟨m, hm, -⟩, hrec⟩ := h.records
+  obtain ⟨⟨cm, hcm, -⟩, hcon⟩ := h.content
   have hk := hrec k
   cases hs : slotOf x.streams k with
   | none =>
@@ -103,11 +104,11 @@ theorem retirable_eq (bytes : B → List UInt8) (h : Represents bytes x a) (k : 
       cases e : octetsOf x.arena (heldOf x.streams s) with
       | nil => rw [e] at hlen; simp at hlen ⊢; omega
       | cons b bs => rw [e] at hlen; simp at hlen ⊢; omega
-    obtain ⟨ws, hw, haw, -⟩ := h.wire
+    obtain ⟨ws, wos, wfs, hw, -, -, haw, -⟩ := h.wire
     obtain ⟨es, os, fs, is, he, -, -, -, hae, -⟩ := h.events
     obtain ⟨bs, hb, hab⟩ := h.processFields
     have hwire : a.wire.isEmpty = decide (x.wire.len.val = 0) := by
-      rw [haw, hw.len]; cases ws <;> simp
+      rw [haw, Http2EngineWire.isEmpty_transmissionsOf, hw.len]; cases ws <;> simp
     have hev : a.events.isEmpty = decide (x.events.len.val = 0) := by
       rw [hae, isEmpty_noticesOf, he.len]; cases es <;> simp
     have hpf : a.processFields.isEmpty = decide (x.blocks.len.val = 0) := by
@@ -208,12 +209,12 @@ theorem represents_sweep (bytes : B → List UInt8) (x : Conn B) (a : Interface.
     (h : Represents bytes x a) :
     ∃ x', fictionet_engine_http2.Http2.sweep x = ok x' ∧ Represents bytes x' (sweep a) := by
   have hret := retirable_eq bytes h
-  obtain ⟨⟨m, hm⟩, hrec⟩ := h.records
-  obtain ⟨⟨cm, hcm⟩, hcon⟩ := h.content
-  have hfin1 : ∃ m', (sweep a).engine.streams = .finite m' := by
-    simp only [sweep, hm, Records.change]; exact ⟨_, rfl⟩
-  have hfin2 : ∃ m', (sweep a).content = .finite m' := by
-    simp only [sweep, hcm, Records.change]; exact ⟨_, rfl⟩
+  obtain ⟨⟨m, hm, -⟩, hrec⟩ := h.records
+  obtain ⟨⟨cm, hcm, -⟩, hcon⟩ := h.content
+  have hfin1 : FiniteNormal (sweep a).engine.streams := by
+    simp only [sweep, hm]; exact FiniteNormal.change ⟨m, rfl⟩ _
+  have hfin2 : FiniteNormal (sweep a).content := by
+    simp only [sweep, hcm]; exact FiniteNormal.change ⟨cm, rfl⟩ _
   unfold fictionet_engine_http2.Http2.sweep
   simp only [fictionet_engine_http2.ring.Ring.impl.len, bind_ok, core.option.Option.is_none,
     usize_zero]

@@ -114,6 +114,13 @@ package dnsEngineSpec where
 -- A spec run from the start that sends, answers and sends again.
 @[default_target] lean_lib DnsSpecTrace
 
+-- A spec run where a draw's source port is held by another lookup.
+@[default_target] lean_lib DnsPortTrace
+
+-- Every decoded name is what the octets read at its position, pointers
+-- followed through the octets. Imports no translation.
+@[default_target] lean_lib DnsNameReads
+
 -- The definitions the shared admission algebra replaced, kept as they were,
 -- and their equivalence with the shared ones.
 @[default_target] lean_lib DnsAdmissionEquivalence
@@ -129,3 +136,11 @@ package dnsEngineSpec where
 -- The translated engine refines DnsEngineSpec.
 @[default_target] lean_lib DnsEngineRust where
   globs := #[.andSubmodules `DnsEngineRust]
+
+-- Decoded RDATA reads back from its literal form (the decoding half of
+-- RDataOnLoad), for replaceZones. Imports no translation.
+@[default_target] lean_lib DnsZoneLoad
+
+-- Every transmission of a reachable lookup asks its current question
+-- (brief correction 7). Imports no translation.
+@[default_target] lean_lib DnsAttemptsCurrent

@@ -318,7 +318,8 @@ theorem echo_wire_context (s : Machine) (c : Control) (source header : List UInt
     (context : c.header = stampHeader4 receivedAt (some source) header) :
     let area := echoOptions4 s c source
     let padding := 4 * ((area.length + 3) / 4) - area.length
-    let wire := stampArea sendingAt (some source) true area.length area ++ List.replicate padding 0
+    let wire := stampArea sendingAt (some source) true (area ++ List.replicate padding 0).length
+      (area ++ List.replicate padding 0)
     (∀ error, ¬ Ipv4OptionsError wire error true) ∧
       (∀ option ∈ (frameIpv4Options 20 wire).items.map (fun item => decodeIpv4Option item.2),
         EchoNoSecurity4 option) ∧
@@ -329,6 +330,10 @@ theorem echo_wire_context (s : Machine) (c : Control) (source header : List UInt
   have validArea : ∀ error, ¬ Ipv4OptionsError area error true := by
     simpa using echo_options_sender_valid s c source header receivedAt sourceLength peerLength long
       exactHeader accepted context 0
+  -- The echoed area frames by itself, so stamping it with its padding is stamping it, then padding.
+  rw [List.length_append, List.length_replicate,
+    stampArea_append_zeros sendingAt (some source) true area.length area 20 padding (Nat.le_refl _)
+      (sender_options_facts area validArea).1]
   have validPadded := echo_options_sender_valid s c source header receivedAt sourceLength peerLength
     long exactHeader accepted context padding
   have short := echoOptions4_received_budget s c source header receivedAt sourceLength long exactHeader
