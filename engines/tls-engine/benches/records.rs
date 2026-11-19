@@ -14,8 +14,9 @@ use fictionet_engine_tls::read::{
     EarlyReception, PreviewResult, Read, ReadKey, RecordDelivery, RecordScratch,
 };
 use fictionet_engine_tls::record::{
-    Aead, CIPHERTEXT_LIMIT, HEADER, NONCE, Traffic, UsageLimit, WriteKey,
+    Aead, CIPHERTEXT_LIMIT, HEADER, NONCE, SendBuffer, Traffic, UsageLimit, WriteKey,
 };
+use fictionet_engine_tls::send::SendState;
 use fictionet_engine_tls::tickets::{Lifetime, Tickets};
 use fictionet_engine_tls::transport::{Effect, Session, Transport};
 use fictionet_engine_tls::write::{EarlyWrite, RecordIntake, Write};
@@ -458,13 +459,17 @@ impl Drop for PooledRecord<'_> {
     }
 }
 
-type ContentReceiver<B> = Transport<
-    Session<Connection<B, Write<Aes, Read<Aes, Receive<()>>>>, [u8; 64], 4>,
-    Output<Received<B>>,
+type ApplicationEndpoint<B, S, E> = Transport<
+    Session<Connection<B, Write<Aes, Read<Aes, Receive<S>>>>, [u8; 64], 4>,
+    Output<E>,
     16,
 >;
 
-fn application_receiver<B>(traffic: Traffic<Aes>) -> ContentReceiver<B> {
+fn application_endpoint<B, S, E>(
+    write_key: WriteKey<Aes>,
+    read_key: ReadKey<Aes>,
+    handshake: S,
+) -> ApplicationEndpoint<B, S, E> {
     let mut progress = Progress::new(Side::Server);
     progress.client_finished = true;
     progress.server_finished = true;
@@ -475,13 +480,10 @@ fn application_receiver<B>(traffic: Traffic<Aes>) -> ContentReceiver<B> {
                 exporters: Exporters::new(),
                 state: Write {
                     early: EarlyWrite::Unavailable,
-                    key: WriteKey::Plaintext,
+                    key: write_key,
                     canceled: false,
                     state: Read {
-                        key: ReadKey::Protected {
-                            epoch: Epoch::Application(false),
-                            traffic,
-                        },
+                        key: read_key,
                         early_key: None,
                         early: EarlyReception::Regular,
                         early_skipped_bytes: 0,
@@ -493,7 +495,7 @@ fn application_receiver<B>(traffic: Traffic<Aes>) -> ContentReceiver<B> {
                             early_skip_ended: true,
                             early_received_bytes: 0,
                             early_limit_bytes: 0,
-                            handshake: (),
+                            handshake,
                         },
                     },
                 },
@@ -505,23 +507,31 @@ fn application_receiver<B>(traffic: Traffic<Aes>) -> ContentReceiver<B> {
     .unwrap()
 }
 
+fn aes_key() -> Traffic<Aes> {
+    Traffic::new(
+        Aes(Aes128Gcm::new(&[7; 16]).unwrap()),
+        [9; NONCE],
+        UsageLimit::SequenceSpace,
+    )
+    .unwrap()
+}
+
 fn receive_application(content_bytes: usize, iterations: u64) {
-    let key = || {
-        Traffic::new(
-            Aes(Aes128Gcm::new(&[7; 16]).unwrap()),
-            [9; NONCE],
-            UsageLimit::SequenceSpace,
-        )
-        .unwrap()
-    };
-    let mut sender = key();
+    let mut sender = aes_key();
     let wire_bytes = HEADER + content_bytes + 1 + 16;
     let pool = RefCell::new((0..16).map(|_| vec![121; wire_bytes]).collect::<Vec<_>>());
     let borrow_record = || PooledRecord {
         pool: &pool,
         bytes: pool.borrow_mut().pop().unwrap(),
     };
-    let mut tls = application_receiver(key());
+    let mut tls = application_endpoint(
+        WriteKey::Plaintext,
+        ReadKey::Protected {
+            epoch: Epoch::Application(false),
+            traffic: aes_key(),
+        },
+        (),
+    );
     for _ in 0..15 {
         let mut queued = Piece::new(borrow_record());
         Source::<u8>::skip(&mut queued, HEADER);
@@ -555,6 +565,45 @@ fn receive_application(content_bytes: usize, iterations: u64) {
     println!(
         "{} bytes per queued effect",
         size_of::<Effect<Output<Received<PooledRecord<'_>>>>>()
+    );
+    println!("{} bytes per traffic direction", size_of::<Traffic<Aes>>());
+}
+
+fn send_application(content_bytes: usize, iterations: u64) {
+    let mut tls: ApplicationEndpoint<&[u8], SendState<()>, ()> = application_endpoint(
+        WriteKey::Protected(aes_key()),
+        ReadKey::Plaintext,
+        SendState {
+            key_update_pending: false,
+            early_sent_bytes: 0,
+            handshake: (),
+        },
+    );
+    let payload = vec![121; content_bytes];
+    for _ in 0..15 {
+        assert!(
+            tls.application(Piece::new(&payload[..]), SendBuffer::new())
+                .is_ok()
+        );
+    }
+    let mut buffer = SendBuffer::new();
+    let started = Instant::now();
+    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    for _ in 0..iterations {
+        let data = Piece::new(black_box(&payload[..]));
+        assert!(black_box(&mut tls).application(data, buffer).is_ok());
+        let Some(Effect::Protocol(Output::Record(record))) = tls.next() else {
+            panic!("the next effect is a sealed application record");
+        };
+        black_box(record.wire());
+        buffer = record.recycle();
+    }
+    assert_eq!(ALLOCATIONS.load(Ordering::Relaxed), before);
+    print_measurement(started, before, iterations);
+    println!("{} bytes for the sending endpoint", size_of_val(&tls));
+    println!(
+        "{} bytes per queued effect",
+        size_of::<Effect<Output<()>>>()
     );
     println!("{} bytes per traffic direction", size_of::<Traffic<Aes>>());
 }
@@ -642,6 +691,7 @@ fn main() {
         "receive-body" => receive_body::<false>(size, iterations),
         "receive-preview" => receive_body::<true>(size, iterations),
         "receive-application" => receive_application(size, iterations),
+        "send-application" => send_application(size, iterations),
         "exporter" => exporter(iterations),
         "driver" => {
             let started = Instant::now();
