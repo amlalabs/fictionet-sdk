@@ -118,21 +118,21 @@ theorem mainReceiveSteps : ∀ n ∈ [4, 5, 6, 7],
   rcases member with rfl | rfl | rfl | rfl
   · exact postReceiveStep pAfterExtensions (.certificateRequest mainRequest)
       (peerRecord (.certificateRequest mainRequest)) .serverCertificate
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp) (by simp +decide)
   · exact postReceiveStep mRequested (.certificate certificate)
       (peerRecord (.certificate certificate)) .serverVerify
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by
         simp +decide [peerRecord]
         decide +kernel)
       (by simp) (by simp +decide)
   · exact postReceiveStep mCertified (.certificateVerify verify)
       (peerRecord (.certificateVerify verify)) .serverFinished
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp) (by simp +decide)
   · exact postReceiveStep mVerified (.finished finishedBytes)
       (peerRecord (.finished finishedBytes)) .clientStart
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp) (by simp +decide)
 
 /-- RFC 8446 sections 4.4.2 and 4.4.4: the client answers the request with

@@ -239,7 +239,7 @@ theorem cShStep :
     cData _ cShRecord _ (by decide) (by simp +decide [epoch])
     (by simp [epoch, config]) (by simpa [cShRecord] using deliver)
   exact Step.receive cData _ (recordBytes cShRecord) cShRecord _ failed closed
-    (by simp [ReadsRecords, server, config, cData_outgoing]) (by decide +kernel) record
+    (by simp [ReadsRecords, OwesFlight, server, config, cData_outgoing]) (by decide +kernel) record
 
 theorem cShIs : cSh.failed = false ∧ cSh.readClosed = false ∧ cSh.readCanceled = false ∧
     cSh.incomingFragment = [] ∧ cSh.phase = .encryptedExtensions ∧ cSh.suite = 0x1301 ∧
@@ -312,7 +312,7 @@ theorem cEeStep :
     have valid := (earlyFraming.1 _ _ [] acceptingDecoded).2
     exact ⟨by simp, by simpa using frameLength_encode earlyCodec _ valid.2 []⟩
   apply Step.receive _ _ _ cEeRecord _ failed closed
-    (by simp [ReadsRecords, server, config, cSh_outgoing]) (decodeRecord_complete _ short)
+    (by simp [ReadsRecords, OwesFlight, server, config, cSh_outgoing]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo)
     (clear := inner 22 (encode (.encryptedExtensions acceptingExtensions)) 0)
     (content := encode (.encryptedExtensions acceptingExtensions)) (kind := 22)
@@ -449,7 +449,7 @@ theorem cFinishedStep :
       cFinRead = { cCanceled with earlySkipEnded := true, read := ⟨.handshake, serverHandshakeValue, 2⟩ } := by
     unfold cFinRead bumpRead; simp [earlyClientConfig, config, read, bump]
   apply Step.receive _ _ _ serverFinRecord _ failed closed
-    (by simp [ReadsRecords, server, config, cCanceled_outgoing]) (decodeRecord_complete _ short)
+    (by simp [ReadsRecords, OwesFlight, server, config, cCanceled_outgoing]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo)
     (clear := inner 22 (encode (.finished finishedBytes)) 0)
     (content := encode (.finished finishedBytes)) (kind := 22)
@@ -560,7 +560,7 @@ theorem earlyClientRun_cancel :
     simpa [cancelRecord, sealedUnder, keyedSeal_length] using fits
   refine ⟨key, rfl, traffic, ?_⟩
   apply Step.receive _ _ _ cancelRecord _ (by rw [fields]; exact failed) (by rw [fields]; exact closed)
-    (by simp [ReadsRecords, serverConfig, fields, eFinishedIs.2.2.2.2.2.2.2.1,
+    (by simp [ReadsRecords, OwesFlight, serverConfig, fields, eFinishedIs.2.2.2.2.2.2.2.1,
       eFinished_outgoing]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo) (clear := inner 21 (Tls.alertG.enc ⟨1, 90⟩) 0)
     (content := Tls.alertG.enc ⟨1, 90⟩) (kind := 21)

@@ -383,3 +383,9 @@ package tlsSpec where
 
 -- Fork B: decision 10, data after the peer user_canceled.
 @[default_target] lean_lib TlsCanceledData
+
+-- Decisions 19 and 22: a closed write side reads; aborts are functional.
+@[default_target] lean_lib TlsReadAfterClose
+
+-- Decision 19 witnesses: a client and a server close, then read.
+@[default_target] lean_lib TlsCloseReadExample

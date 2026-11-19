@@ -102,7 +102,7 @@ theorem eClientFinishedStep :
     have valid := (earlyFraming.1 _ _ [] decoded).2
     exact ⟨by simp, by simpa using frameLength_encode earlyCodec _ valid.2 []⟩
   apply Step.receive _ _ _ eServerFinRecord _ failed closed
-    (by simp [ReadsRecords, server, config, phase, cEeIs.2.2.2.1]) (decodeRecord_complete _ short)
+    (by simp [ReadsRecords, OwesFlight, server, config, phase, cEeIs.2.2.2.1]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo)
     (clear := inner 22 (encode (.finished finishedBytes)) 0)
     (content := encode (.finished finishedBytes)) (kind := 22)
