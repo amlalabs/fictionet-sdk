@@ -84,7 +84,8 @@ theorem truncated_prepared (h : Rel c s a) (closed : a.closed = false) (w : U64)
     (k : Usize) (hk : k.val < rs.length) (hw : rs[k.val].1 = w)
     (core : Http3Engine.CoreStep c a (.finish w.val)
       (Http3Engine.connectionError (Http3Engine.putStream a w.val (row (truncRow rs[k.val].2))) (error .Frame))) :
-    ∃ p, Http3.truncated s k rs[k.val].2 = ok p ∧ Prepared c s a (.finish w.val) (some p) := by
+    ∃ p, Http3.truncated s k rs[k.val].2 = ok p ∧ PreparedTo c s a (.finish w.val) p
+      (Http3Engine.connectionError (Http3Engine.putStream a w.val (row (truncRow rs[k.val].2))) (error .Frame)) := by
   obtain ⟨ch, hch, hA, hM, hU⟩ := plus_error_spec h
   obtain ⟨r', hr', hc1⟩ := set_core h.toCore rs hrs hnd hids hst k hk (truncRow rs[k.val].2) rfl
     (fun _ ho => by simp [truncRow] at ho)
@@ -95,7 +96,7 @@ theorem truncated_prepared (h : Rel c s a) (closed : a.closed = false) (w : U64)
   rw [hw] at hc1
   have charge := error_charge hc1 .Frame ch hA hM hU
   refine ⟨(.Truncated k (truncRow rs[k.val].2), ch), by unfold Http3.truncated; rw [hch, bind_ok]; rfl,
-    _, Or.inl ⟨closed, ready, _, _, .core _ core, Or.inl rfl, (closeNotifications_quiet c a _ ?_ ?_).symm⟩,
+    Or.inl ⟨closed, ready, _, _, .core _ core, Or.inl rfl, (closeNotifications_quiet c a _ ?_ ?_).symm⟩,
     charge, fun wi => ?_⟩
   · intro id r hs
     exact rows_quiet hc1 id r (by simpa [Http3Engine.connectionError, Http3Engine.emit] using hs)
@@ -142,7 +143,7 @@ theorem live_finish (h : Rel c s a) (closed : a.closed = false) (w : U64)
           simp only [hpe, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
           rw [finish_truncated_eq hs hro hpe] at cstep
           obtain ⟨p, hp, hpre⟩ := truncated_prepared h closed w ready rs hrs hnd hids hst k hk hw cstep
-          exact ⟨some p, by rw [hp, bind_ok], hpre⟩
+          exact ⟨some p, by rw [hp, bind_ok], hpre.prepared⟩
         simp only [hpe, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte,
           critical_kind_spec, bind_ok]
         have hfin : Http3Engine.receiveFinish c a w.val =
@@ -196,6 +197,39 @@ theorem live_finish (h : Rel c s a) (closed : a.closed = false) (w : U64)
     refine ⟨none, rfl, none_of (fun a' hc => ?_) (by simp) (by simp)⟩
     cases hc with
     | finish _ provider direction => exact hgo ⟨provider, direction⟩
+
+/-- FIN inside a field section through `prepare_live`, with the successor
+named: `prepare_live` returns the truncation plan, and it is the spec's
+step to H3_FRAME_ERROR after the row stops receiving (RFC 9114 section
+7.1). `live_finish` is the same branch with the successor left open; runs
+use this one. -/
+theorem finish_truncated_live (h : Rel c s a) (closed : a.closed = false) (w : U64)
+    (ready : Http3Engine.InputReady c a (.finish w.val))
+    (hgo : Http3Engine.VarInt w.val ∧ Http3Engine.ProviderReceiveDirection c.role w.val)
+    {v : fictionet_engine_http3.Row} (hv : a.streams w.val = some (row v)) (hro : v.receiving_open = true)
+    (hpe : pendingOf v.pending ≠ []) :
+    ∃ p, Http3.prepare_live s (.Finish w) = ok (some p) ∧ PreparedTo c s a (.finish w.val) p
+      (Http3Engine.connectionError (Http3Engine.putStream a w.val (row (truncRow v))) (error .Frame)) := by
+  simp only [Http3.prepare_live, Http3.prepare_finish, receive_direction_spec h.toCore, bind_ok]
+  have hcond : (decide (w ≤ fictionet_engine_http3.VARINT_MAX) &&
+      decide (Http3Engine.ProviderReceiveDirection c.role w.val)) = true := by
+    simp [(varint_le w).mpr hgo.1, hgo.2]
+  rw [hcond]
+  simp only [↓reduceIte]
+  have cstep := Http3Engine.CoreStep.finish (c := c) a w.val hgo.1 hgo.2
+  obtain ⟨rs, o, hrs, hids, hnd, hst, ho, hm⟩ := find_row h.toCore w
+  rw [ho, bind_ok]
+  cases o with
+  | none => rw [hm.1] at hv; cases hv
+  | some k =>
+    obtain ⟨hk, hw, hs⟩ := hm
+    have hvk : rs[k.val].2 = v := row_inj (Option.some.inj (hs.symm.trans hv))
+    simp only [Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok, hvk, hro, ↓reduceIte, has_pending_spec]
+    simp only [hpe, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
+    rw [finish_truncated_eq hv hro hpe] at cstep
+    rw [← hvk] at cstep ⊢
+    obtain ⟨p, hp, hpre⟩ := truncated_prepared h closed w ready rs hrs hnd hids hst k hk hw cstep
+    exact ⟨p, by rw [hp, bind_ok], hpre⟩
 
 theorem code_le (e : fictionet_engine_http3.Error) :
     ∃ n : U64, fictionet_engine_http3.Error.code e = ok n ∧
