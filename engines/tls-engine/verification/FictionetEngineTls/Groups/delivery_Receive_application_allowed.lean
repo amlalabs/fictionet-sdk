@@ -6,8 +6,6 @@ public import FictionetEngineTls.Groups.control_HelloReply
 public import FictionetEngineTls.Groups.handshake_Reassembly
 public import FictionetEngineTls.Groups.read_OpenedWith
 public import FictionetEngineTls.Groups.delivery_Delivery
-public import FictionetEngineTls.Groups.handshake_Reassembly_pending
-public import FictionetEngineTls.Groups.delivery_classify_alert
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -68,35 +66,5 @@ def delivery.Receive.classify_application
     if b1
     then ok delivery.Delivery.Application
     else ok (delivery.Delivery.Reject 10#u8)
-
-/-- [fictionet_engine_tls::delivery::{fictionet_engine_tls::delivery::Receive<S>}::classify]:
-    Source: 'engines/tls-engine/src/delivery.rs' -/
-def delivery.Receive.classify
-  {S : Type _} {B : Type _} (self : delivery.Receive S)
-  (progress : control.Progress B) (opened_with : read.OpenedWith)
-  (kind : Std.U8) (payload : Slice Std.U8) :
-  Result delivery.Delivery
-  := do
-  if self.read_canceled && (kind != 21#u8)
-  then ok delivery.Delivery.Discard
-  else
-    if kind = 22#u8
-    then
-      let b ← core.slice.Slice.is_empty payload
-      if b
-      then ok (delivery.Delivery.Reject 10#u8)
-      else ok delivery.Delivery.Handshake
-    else
-      let s ← handshake.Receiver.pending self.receiver
-      let b ← core.slice.Slice.is_empty s
-      if b
-      then
-        match kind with
-        | 21#uscalar => delivery.classify_alert payload
-        | 23#uscalar =>
-          let i := Slice.len payload
-          delivery.Receive.classify_application self progress opened_with i
-        | _ => ok (delivery.Delivery.Reject 10#u8)
-      else ok (delivery.Delivery.Reject 10#u8)
 
 end fictionet_engine_tls

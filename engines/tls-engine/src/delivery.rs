@@ -80,7 +80,7 @@ impl<S> Receive<S> {
         payload: &[u8],
     ) -> Delivery {
         if self.read_canceled & (kind != 21) {
-            return Delivery::Discard;
+            return self.classify_canceled(kind, payload);
         }
         if kind == 22 {
             if payload.is_empty() {
@@ -96,6 +96,23 @@ impl<S> Receive<S> {
             23 => self.classify_application(progress, opened_with, payload.len()),
             _ => Delivery::Reject(10),
         }
+    }
+
+    /// Data after the peer's `user_canceled` is ignored (RFC 8446 section
+    /// 6.1), once its record passes the record-layer rules: a defined content
+    /// type, no empty Handshake content, and no other content inside a partly
+    /// received handshake message (sections 5.1 and 5.4).
+    fn classify_canceled(&self, kind: u8, payload: &[u8]) -> Delivery {
+        if kind == 22 {
+            if payload.is_empty() {
+                return Delivery::Reject(10);
+            }
+            return Delivery::Discard;
+        }
+        if (kind != 23) | !self.receiver.pending().is_empty() {
+            return Delivery::Reject(10);
+        }
+        Delivery::Discard
     }
 
     const fn classify_application<B>(

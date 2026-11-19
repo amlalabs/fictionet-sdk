@@ -671,6 +671,47 @@ fn authenticated_all_zero_inner_plaintext_fails_before_canceled_data_delivery() 
 }
 
 #[test]
+fn data_after_user_canceled_keeps_the_record_layer_rules() {
+    let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
+    let canceled = Piece::new(KeyTag(42).record(&[1, 90], 21, 0));
+    assert!(matches!(tls.receive_content(canceled), ContentStep::Taken));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Protocol(Received::PeerAlert(90))))
+    ));
+
+    // A handshake record with content is ignored and takes its sequence number.
+    let ignored = Piece::new(KeyTag(42).record(&[11, 0], 22, 0));
+    assert!(matches!(tls.receive_content(ignored), ContentStep::Taken));
+    assert_eq!(read_sequences(&tls), (Some(0), Some(2)));
+    assert!(matches!(tls.read_state(), ReadState::Open(_)));
+    assert!(tls.next().is_none());
+
+    // An empty handshake record is still an unexpected_message (section 5.4).
+    let mut empty = KeyTag(42).record(&[], 23, 0);
+    empty[HEADER] = 0x16 ^ 0x2a; // The inner content type Handshake (22), under tag 42.
+    let empty = Piece::new(empty);
+    assert!(matches!(tls.receive_content(empty), ContentStep::Taken));
+    assert_unexpected_message(&mut tls);
+}
+
+#[test]
+fn an_undefined_content_type_after_user_canceled_fails() {
+    let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
+    let canceled = Piece::new(KeyTag(42).record(&[1, 90], 21, 0));
+    assert!(matches!(tls.receive_content(canceled), ContentStep::Taken));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Protocol(Received::PeerAlert(90))))
+    ));
+    let mut undefined = KeyTag(42).record(&[1], 23, 0);
+    undefined[HEADER + 1] = 0x18 ^ 0x2a; // The undefined inner content type 24, under tag 42.
+    let undefined = Piece::new(undefined);
+    assert!(matches!(tls.receive_content(undefined), ContentStep::Taken));
+    assert_unexpected_message(&mut tls);
+}
+
+#[test]
 fn handshake_continuation_under_a_new_epoch_fails_with_a_full_queue() {
     let mut receiver = Receiver::new(Vec::new());
     assert!(matches!(
