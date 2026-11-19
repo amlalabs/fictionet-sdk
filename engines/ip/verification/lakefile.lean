@@ -194,3 +194,4 @@ package ipSpec where
 -- imports it.
 @[default_target] lean_lib IpHistoryEquivalence
 @[default_target] lean_lib IpRustProbe4
+@[default_target] lean_lib IpRustWalk6
