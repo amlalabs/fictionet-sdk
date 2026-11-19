@@ -1,5 +1,6 @@
 import TcpEngineSpec.StepMoves
 import TcpEngineSpec.ShellInv
+import TcpEngineSpec.Opened
 
 /-!
 Everything a core may read of the spec state at an event's start, as one
@@ -17,29 +18,22 @@ namespace TcpSpec
 
 set_option pp.structureInstances false
 
-/-- RFC 9293 section 3.10.7.4, eighth step: the states a connection is in
-once it has taken the peer's FIN. -/
-def finTaken : State → Bool
-  | .closeWait | .closing | .lastAck | .timeWait => true
-  | _ => false
-
-/-- The peer's FIN, once taken, leaves the connection in a state that reads
-no more text, until a flush clears it. -/
-def Tcb.Opened (t : Tcb) : Prop := t.peerFin = true → finTaken t.state = true
-
-/-- A readable state has not taken the peer's FIN. -/
-theorem Tcb.Opened.readable {t : Tcb} (h : t.Opened) : readable t.state = true → t.peerFin = false := by
-  intro rd
-  cases fin : t.peerFin
-  · rfl
-  · have taken := h fin
-    generalize t.state = s at rd taken
-    cases s <;> simp [TcpSpec.readable, finTaken] at rd taken
-
 /-- The counters the receive path adds to, and the local MSS it compares
 them with, inside the words the engine computes them in. -/
 def Tcb.Counts (t : Tcb) : Prop :=
   t.unackedBytes < 2 ^ 62 ∧ t.unackedSegments < 2 ^ 62 ∧ t.localMss < 2 ^ 62
+
+/-- The octets received since the last ACK fit a word: they are at most
+RCV.NXT (`Tcb.Unacked`), which is below `2^62` up to three events past the
+machine's margin. -/
+theorem Tcb.Unacked.bytes_lt {t : Tcb} {n : Nat} (u : t.Unacked) (w : t.Within n) (few : n ≤ 3) :
+    t.unackedBytes < 2 ^ 62 := by
+  have rcv := w.2
+  rw [horizon_margin] at rcv
+  have spread : (n : Int) * 2 ^ 32 ≤ 3 * 2 ^ 32 :=
+    Int.mul_le_mul_of_nonneg_right (by exact_mod_cast few) (by norm_num)
+  have := u.1
+  omega
 
 /-- Everything a core may read of the spec state at an event's start. -/
 structure Ready (c : Choice) (t : Tcb) : Prop where
@@ -136,7 +130,7 @@ theorem finishEffects_plain (before t : Tcb) (es : List Effect)
     | segment q => exact absurd rfl (h q)
     | _ => rfl
 
-#print axioms Tcb.Opened.readable
+#print axioms Tcb.Unacked.bytes_lt
 #print axioms Ready.of_mid
 #print axioms Clock.positions
 #print axioms finishEffects_plain
