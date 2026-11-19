@@ -85,7 +85,7 @@ theorem take_received_refines {Draft : Type} {Q S F H : Usize} {draft : Draft �
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) :
     ∃ r s', engine.Ip.take_received inst s = ok (r, s') ∧
       UpperStep bytes s m .takeReceived r.isSome s' ∧
-      ∀ o, r = some o → m.received.head? = some (output bytes o) ∧ HandleFresh s o := by
+      ∀ o, r = some o → m.received.head? = some (output bytes o) ∧ HandleFresh bytes s o := by
   obtain ⟨xs, held, hm, hin, hfresh⟩ := rel.received
   cases xs with
   | nil =>
@@ -487,7 +487,7 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
     have len : m'.delivered.length ≤ m.delivered.length := by
       simp only [m', IpSpec.Machine.forgetDelivery, List.length_eraseIdx_of_lt mk']; omega
     exact ⟨le_trans st f1, f2, f3, f4, le_trans len f5, f6, f7, f8, f9, f10⟩
-  have fresh' : ∀ o ∈ xr, HandleFresh s' o := by
+  have fresh' : ∀ o ∈ xr, HandleFresh bytes s' o := by
     intro o ho
     have f := hfresh o ho
     cases o with
@@ -495,7 +495,7 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
       obtain ⟨lt, holdsd⟩ := f
       refine ⟨lt, fun row n => ?_⟩
       obtain ⟨-, n0, e⟩ := after h row n
-      rw [e]
+      unfold HoldsAs; rw [e]
       exact holdsd row n0
     | _ => trivial
   refine ⟨k, row.val, xs[k], hrow', names, item, mk,
@@ -612,7 +612,7 @@ theorem CallStep.of_take_received {Draft : Type} {Q S F H : Usize} {draft : Draf
     {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine} (rel : Rel bytes s m)
     {o : engine.Output B} (runs : engine.Ip.take_received inst s = ok (some o, s')) :
     ∃ m', CallStep bytes inst .takeReceived .takeReceived s m s' m' ∧
-      m.received.head? = some (output bytes o) ∧ HandleFresh s o := by
+      m.received.head? = some (output bytes o) ∧ HandleFresh bytes s o := by
   obtain ⟨r, s2, go, up, head⟩ := take_received_refines bytes laws s m rel
   rw [runs] at go
   simp only [ok.injEq, Prod.mk.injEq] at go
@@ -715,21 +715,22 @@ theorem CallStep.forgets {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer 
 /-- `releaseDelivery` with a handle issued with delivery `d` (`HandleIssued`
 at `s0`, the state after the step that queued it), after any run of calls
 the engine took (`CallRun`, each call related to an admitted spec step).
-Taken, the engine released exactly `d`, from the handle's row, and the spec
-forgets `d`'s view. Refused, the engine is as it was, the handle names no
-row, and one call of the run emptied the handle's row while the handle named
-it and it held `d`; that call's spec step forgot an outstanding delivery
-equal to `d`'s view, by its release or by its Port Unreachable
-(`IpSpec.ForgetsDelivery`): `d` had already left. -/
+Taken, the engine released the handle's row, which held a delivery reading
+as `d` (`HoldsAs`: the engine keeps a clone of what it hands up), and the
+spec forgets `d`'s view. Refused, the engine is as it was, the handle names
+no row, and one call of the run emptied the handle's row while the handle
+named it and it held a delivery reading as `d`; that call's spec step forgot
+an outstanding delivery equal to `d`'s view, by its release or by its Port
+Unreachable (`IpSpec.ForgetsDelivery`): `d` had already left. -/
 theorem release_issued {Draft : Type} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (s0 : engine.Ip B Q S F H) (m0 : IpSpec.Machine)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (d : engine.Delivery B) (handle : engine.Handle)
-    (issued : HandleIssued s0 (.Deliver d handle)) (run : CallRun bytes inst s0 m0 s m) :
+    (issued : HandleIssued bytes s0 (.Deliver d handle)) (run : CallRun bytes inst s0 m0 s m) :
     ∃ r s', engine.Ip.release inst s handle = ok (r, s') ∧ s'.config = s.config ∧
       HandlesStep s s' ∧
       if r = true then
         ∃ k, (rowsOf s.delivered s.delivered_chain)[k]? = some handle.row.val ∧
-          s.delivered.items.val[handle.row.val]? = some (some d) ∧
+          HoldsAs bytes s handle.row.val d ∧
           m.delivered[k]? = some (delivery bytes d) ∧
           IpSpec.Admitted (conf s.config Q S F H) m (.releaseDelivery (delivery bytes d))
             (m.forgetDelivery k) ∧
@@ -738,7 +739,7 @@ theorem release_issued {Draft : Type} {Q S F H : Usize}
         ∃ a ma b mb call message, CallRun bytes inst s0 m0 a ma ∧
           CallStep bytes inst call message a ma b mb ∧ CallRun bytes inst b mb s m ∧
           Names a handle handle.row.val ∧
-          a.delivered.items.val[handle.row.val]? = some (some d) ∧
+          HoldsAs bytes a handle.row.val d ∧
           b.delivered.items.val[handle.row.val]? = some none ∧
           ∃ j, IpSpec.ForgetsDelivery (conf a.config Q S F H) ma message mb j (delivery bytes d) := by
   obtain ⟨r, s', go, cfg, step, out⟩ := release_refines bytes (inst := inst) s m run.rel handle
@@ -748,17 +749,20 @@ theorem release_issued {Draft : Type} {Q S F H : Usize}
     obtain ⟨k, row, e, hk, n, item, mk, adm, rel', gone⟩ := out
     have rowe : row = handle.row.val := n.2.1
     subst rowe
-    rcases HandlesKept.issued issued run.kept with ⟨-, itemd⟩ | none
+    rcases HandlesKept.issued bytes issued run.kept with ⟨-, ⟨d', itemd, same⟩⟩ | none
     · rw [item] at itemd
       cases itemd
-      exact ⟨k, hk, item, mk, adm, rel', gone⟩
+      rw [same] at mk adm
+      exact ⟨k, hk, ⟨_, item, same⟩, mk, adm, rel', gone⟩
     · exact absurd n (none _)
   · rw [ite_no taken] at out ⊢
     obtain ⟨⟨lt, holds⟩, n0⟩ := issued
+    obtain ⟨d0, item0, same⟩ := holds _ n0
     obtain ⟨a, ma, b, mb, call, message, ra, sab, rb, na, ia, ib⟩ :=
-      run.emptied bytes lt n0 (holds _ n0) out.2
-    exact ⟨out.1, out.2, a, ma, b, mb, call, message, ra, sab, rb, na, ia, ib,
-      sab.forgets bytes na.1 ia ib⟩
+      run.emptied bytes lt n0 item0 out.2
+    obtain ⟨j, f⟩ := sab.forgets bytes na.1 ia ib
+    rw [same] at f
+    exact ⟨out.1, out.2, a, ma, b, mb, call, message, ra, sab, rb, na, ⟨d0, ia, same⟩, ib, j, f⟩
 
 end Step
 
