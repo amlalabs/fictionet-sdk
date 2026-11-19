@@ -340,7 +340,8 @@ theorem read_ack_rejects_unsent (space : PacketSpace) (streams : Streams)
 
 /-- Once the frame syntax and packet numbers are valid, the range mutation
 pass returns the same cursor as validation. The subsequent FIN and loss
-steps use the marked ring and return the cursor after the ECN tail. -/
+steps use exactly the wire ACK coverage on the retained ring and return
+the cursor after the ECN tail. -/
 theorem read_ack_frame_after_validation (space : PacketSpace) (streams : Streams)
     (payload : Slice U8) (start : Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary)
     (fields : Prefix payload start) (rangeEnd frameEnd : Usize)
@@ -354,6 +355,10 @@ theorem read_ack_frame_after_validation (space : PacketSpace) (streams : Streams
     ∃ marked ackSummary,
       QuicShapeProofs.SameShape marked space ∧
       ackSummary.ranges.val = summary.ranges.val + 1 + fields.count.val ∧
+      (QuicShapeProofs.AckConsistent space → QuicShapeProofs.Marks marked space (fun n =>
+        (fields.largest.val - fields.first.val ≤ n ∧ n ≤ fields.largest.val) ∨
+          RangesCover payload fields.afterFirst (fields.largest.val - fields.first.val) n
+            fields.count.val)) ∧
       space.read_ack_frame streams payload start ecn timing summary = (do
         let marked ← marked.note_largest_acked fields.largest
         let (streams, ackSummary) ← marked.acknowledge_fins streams ackSummary
@@ -365,16 +370,17 @@ theorem read_ack_frame_after_validation (space : PacketSpace) (streams : Streams
     by simpa only [value] using ranges
   obtain ⟨parsedRanges, parsedEcn⟩ := preflight_valid payload fields.afterFirst rangeEnd frameEnd
     low fields.count ecn fields.first_inside rangeSyntax ecnTail
-  obtain ⟨⟨result, marked, ackSummary⟩, applied, shape, _, _, _, _, _, _, exactEnd, counted⟩ :=
-    TableProofs.ok_of_spec (QuicShapeProofs.read_ranges_spec space ring payload fields.afterFirst
+  obtain ⟨⟨result, marked, ackSummary⟩, applied, shape, _, _, _, _, _, _, exactEnd, counted, marks⟩ :=
+    TableProofs.ok_of_spec (QuicShapeProofs.read_ranges_refines space ring payload fields.afterFirst
       low fields.largest fields.count summary fields.first_inside (by omega)
       visitedFits ackedFits rangesFit)
   have appliedEnd := (exactEnd rangeEnd).mpr rangeSyntax
-  refine ⟨marked, ackSummary, shape, counted rangeEnd appliedEnd, ?_⟩
-  change result = .Ok rangeEnd at appliedEnd
-  simp (config := { autoUnfold := true }) only [read_ack_frame_after_prefix space streams payload start ecn timing summary
-    fields low sub firstFits, parsedRanges, bind_ok, parsedEcn,
-    ite_eq_right (show ¬ space.next ≤ fields.largest by scalar_tac), applied, appliedEnd]
+  refine ⟨marked, ackSummary, shape, counted rangeEnd appliedEnd, ?_, ?_⟩
+  · simpa only [value] using marks rangeEnd appliedEnd
+  · change result = .Ok rangeEnd at appliedEnd
+    simp (config := { autoUnfold := true }) only [read_ack_frame_after_prefix space streams payload start ecn timing summary
+      fields low sub firstFits, parsedRanges, bind_ok, parsedEcn,
+      ite_eq_right (show ¬ space.next ≤ fields.largest by scalar_tac), applied, appliedEnd]
 
 /-- The translated frame dispatcher consumes the ACK tag and passes its
 ECN flag to the reader. The peer CID state is carried through intact. -/
