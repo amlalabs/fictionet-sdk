@@ -1,6 +1,23 @@
 import QuicConnInitialAckWitness
 import QuicConnInitialAck
 
+/-!
+# The 4-and-7 run: an owed Initial ACK starved by `AckCurrent` alone
+
+RFC 9000 section 13.2.1: "an endpoint MUST acknowledge all ack-eliciting
+Initial and Handshake packets immediately". Today `Step.send` asks only that an
+ACK frame cover the largest processed number (`AckCurrent`). The client of
+`TrackedWitness` (`sentLimit 2`) sends its ClientHello in Initial 0, then
+receives server Initial PINGs numbered 4 and 7 at 0 ms (state 5 of `tr`).
+At the PTO (1001 ms) its probe carries an ACK of 7 alone; at the next expiry
+(3003 ms) the full table loses Initial 0 and the probe's row stays held, so no
+packet can carry an ACK of 4. At 3004 ms, past `InitialAckBound` of state 5,
+4 is still owed (`starve_owed`), although the run is `Urgent` and `Punctual`
+(`starve_urgent`, `starve_punctual`) and no `AckEscape` fires
+(`starve_no_escape`). So `initial_ack_by` needs its `top` hypothesis under
+today's rules; this run is the reason for Decision 2's `ackOldest`.
+-/
+
 namespace QuicConnSpec.AckStarve
 
 open QuicSpec QuicConnSpec QuicConnSpec.TrackedWitness
