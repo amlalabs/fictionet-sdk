@@ -901,14 +901,6 @@ theorem sendFin_sending_upQueued_counterexample :
     change (1 : Int) ≤ 0 ∧ _ at bad
     omega
 
-/-- The configuration predicate supplies a lower path bound but no upper bound. -/
-theorem initial_pathMtu_counterexample :
-    let config : Tcb := { pathMtu := 2 ^ 32 }
-    ValidConfig (initial config false) ∧ ¬(initial config false).pathMtu < 2 ^ 32 := by
-  dsimp only
-  constructor
-  · norm_num [ValidConfig, initial, retryDuration, boundRto, Tcb.ipOptionBytes]
-  · decide
 
 #print axioms step_more
 #print axioms initial_more
@@ -918,6 +910,5 @@ theorem initial_pathMtu_counterexample :
 #print axioms receiveSegment_upQueued_counterexample
 #print axioms zeroWindowProbe_upQueued_counterexample
 #print axioms sendFin_sending_upQueued_counterexample
-#print axioms initial_pathMtu_counterexample
 
 end TcpSpec

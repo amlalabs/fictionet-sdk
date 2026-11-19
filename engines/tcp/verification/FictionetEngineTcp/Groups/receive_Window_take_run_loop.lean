@@ -8,7 +8,8 @@ public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Payload_len
+public import FictionetEngineTcp.Groups.types_Payload_is_empty
+public import FictionetEngineTcp.Groups.types_Payload_wide_len
 public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.receive_trailing_zeros
 public import FictionetEngineTcp.Groups.receive_Window_next
@@ -180,10 +181,10 @@ def rules.Tcp.receive_text
       let i2 ← self.tcb.rcv_next + drained
       let i3 ← control.sub0 self1.tcb.rcv_window drained
       let i4 ← self1.tcb.unacked_bytes + drained
-      let i5 ← types.Payload.len coreconvertAsRefBSliceU8Inst p.payload
-      let i6 ← lift (UScalar.cast .U64 i5)
+      let i5 ← lift (UScalar.cast .U128 self1.tcb.local_mss)
+      let i6 ← types.Payload.wide_len coreconvertAsRefBSliceU8Inst p.payload
       let i7 ←
-        if (self1.tcb.local_mss <= i6) && (self1.tcb.unacked_segments < 2#u64)
+        if (i5 <= i6) && (self1.tcb.unacked_segments < 2#u64)
         then self1.tcb.unacked_segments + 1#u64
         else ok self1.tcb.unacked_segments
       let o ← if drained = 0#u64
