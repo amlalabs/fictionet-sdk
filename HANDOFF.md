@@ -1273,6 +1273,15 @@ still 64c137f81d, no merge needed):
    Quot.sound. `lake build --wfail` of the whole package passes at
    8a3feecf13 (5220 jobs). Rust: fmt, clippy --no-deps -D warnings, 24
    tests pass; `cargo xtask aeneas engine-tcp --check` unchanged.
+121. SACK reporting, first piece (new TcpEngineRefines/Report.lean):
+   `addBlock` and `addBlock_fold` (adding blocks one at a time, each
+   unless the list holds `count` or four or the block, is `eraseDups` then
+   `take count`, for `count ≤ 4`: the shape of `TcpSpec.reportBlocks`), and
+   `add_block_loop_spec`/`add_block_spec` (the translated `add_block` is
+   `addBlock` on the first `len` places). Pair matches of the translation
+   (`let (i1, i2) := (a1, a2)`) do not reduce under `simp`/`dsimp`; a
+   `show` of the reduced goal does (defeq). `lake build --wfail` passes
+   (5222 jobs); axioms propext, Classical.choice, Quot.sound.
 120. Local gate on 8a3feecf13 (engine-tcp-target/xtask.sh verify
    engines/tcp/verification, record verify-runs/1795054904015823232.json
    naming this commit and worktree): translations passed; Lake startup
@@ -1456,8 +1465,9 @@ files). Round 20 added the ring lookups (Send/Lookup.lean),
    - `decorate_sack_spec` against `TcpSpec.decorateSack`. It needs
      `report_blocks` = `reportBlocks` over the window: `report_budget` =
      `count` (fix its `let t = &self.tcb` first, item 116), `held_limit`,
-     `add_block` (= `eraseDups` then `take count`, one block at a time),
-     `history_block`, and the window loops `run_from`, `run_end`,
+     `add_block` (done, item 121: `add_block_spec` with `addBlock_fold`;
+     the engine's blocks are receive positions, spec + 2^32, so map them
+     through the injective shift before `eraseDups`), `history_block`, and the window loops `run_from`, `run_end`,
      `run_at`, `run_start` against the held runs, with the spec's
      `heldBlocks_runs` (HeldBlocks.lean: `heldBlocks` is the increasing
      list of maximal runs). The loops are word-at-a-time like
