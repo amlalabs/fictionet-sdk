@@ -4,6 +4,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_tls control delivery read record transport write
 open fictionet_core.piece (Piece)
 open TlsRust.Delivery (Endpoint classify_close deliver_close receive_content_defers)
+open TlsRust.RecordIntake (deliveryState)
 open TlsEngine (Config Codec Crypto State Deliver ReceiveRecord Good recordChecks contentChecks
   Step Transition ReadsRecords)
 
@@ -73,11 +74,11 @@ private theorem record_unique (w : Codec) (k : Crypto) (cfg : Config) (c d : Sta
     exact ((by decide : (21 : UInt8) ≠ 23) (by assumption)).elim
 
 private theorem no_room (w : Codec) (k : Crypto) (cfg : Config) (spec : TlsEngine.Endpoint)
-    (wire : Tls.Bytes) (version : UInt16) (level : UInt8)
-    (decoded : TlsEngine.decodeRecord wire = .ok ⟨21, version, [level, 0]⟩)
-    (unprotected : (TlsEngine.readTraffic cfg spec.connection).epoch = .plaintext)
-    (sequence : (TlsEngine.readTraffic cfg spec.connection).sequence < 2 ^ 64)
-    (noFragment : spec.connection.incomingFragment = [])
+    (wire : Tls.Bytes) (raw : Tls.TLSPlaintext) (level : UInt8) (prepared : State)
+    (decoded : TlsEngine.decodeRecord wire = .ok raw)
+    (noFragment : prepared.incomingFragment = []) (stillActive : prepared.failed = false)
+    (receive : ∀ d out, ReceiveRecord w k cfg spec.connection raw d out →
+      Deliver w k cfg prepared 21 [level, 0] d out)
     (active : spec.connection.failed = false) (opened : spec.connection.readClosed = false)
     (full : ¬ spec.output.length + 2 ≤ cfg.outputLimit) :
     ∀ target, ¬ Transition w k cfg spec (.input (.record wire)) .silent target := by
@@ -87,17 +88,103 @@ private theorem no_room (w : Codec) (k : Crypto) (cfg : Config) (spec : TlsEngin
     cases moved with
     | ignored _ inactive => simp_all
     | malformedRecord _ _ _ _ _ _ _ failed _ => rw [decoded] at failed; contradiction
-    | receive _ _ raw _ _ _ _ parsed taken =>
+    | receive _ _ parsedRaw _ _ _ _ parsed taken =>
       have same := Except.ok.inj (parsed.symm.trans decoded)
-      subst raw
-      obtain ⟨rfl, rfl⟩ := record_unique w k cfg _ _ version level _ unprotected noFragment sequence taken
-      exact full (by simpa [closed, active, effects] using capacity)
+      subst parsedRaw
+      obtain ⟨rfl, rfl⟩ := deliver_unique w k cfg prepared _ level _ noFragment (receive _ _ taken)
+      exact full (by simpa [closed, stillActive, effects] using capacity)
+
+private theorem prepared_read_state (cfg : Config) (c : State) (key : OpenedWith) :
+    ∃ read early ended, deliveryState cfg c key = { c with read := read, earlyRead := early, earlySkipEnded := ended } := by
+  cases key with
+  | Plaintext | HandshakeAlert => exact ⟨_, _, _, rfl⟩
+  | Regular | Early =>
+    simp only [deliveryState, TlsEngine.bumpRead]
+    split <;> exact ⟨_, _, _, rfl⟩
 
 variable {A B S P : Type} {T N : Usize}
   {octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes}
   {rest : Write A (Read A (Receive S)) → tickets.Tickets P T → State → Prop}
   {view : Piece B → Tls.Bytes} {cfg : Config}
   {rust : Endpoint B A S P T N} {spec : TlsEngine.Endpoint}
+
+/-- Public receive closes the read half only when both notification
+effects fit. The decoded, authenticated record determines the delivery
+prestate and its consumed nonce. Without room the original input and
+endpoint are returned and there is no spec transition. -/
+theorem close_step_after_open (w : Codec) (k : Crypto) (inst : Aead A)
+    (reader : core.convert.AsRef B (Slice U8)) (writer : core.convert.AsMut B (Slice U8))
+    (rep : Control.Related octets rest (effect view) cfg rust spec)
+    (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
+    (opened : rust.read = .Open session) (reading : ReadsRecords cfg spec.connection)
+    (wire : Piece B) (visible : Slice U8) (scratch : RecordScratch) (ready : RecordPreview B)
+    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
+      ok (.Ready ready, rust)) (owner : ready.original = wire)
+    (raw : Tls.TLSPlaintext) (level : U8) (payload : Slice U8)
+    (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
+    (peeked : ready.payload = ok payload) (shape : payload.val = [level, 0#u8])
+    (kind : ready.content.kind = 21#u8)
+    (receive : ∀ d out, ReceiveRecord w k cfg spec.connection raw d out ↔
+      Deliver w k cfg (deliveryState cfg spec.connection ready.content.opened_with) 21 [byte level, 0] d out)
+    (advanced : Read A (Receive S))
+    (committed : ReadAReceive.commit inst session.state.state.state ready.content.opened_with = ok advanced)
+    (noFragment : spec.connection.incomingFragment = [])
+    (fragment : (alloc.vec.Vec.deref session.state.state.state.state.receiver.fragments.buffer).val = [])
+    (retained : rest session.state.state session.tickets spec.connection →
+      rest { session.state.state with state := advanced } session.tickets
+        (closed (deliveryState cfg spec.connection ready.content.opened_with))) :
+    ∃ result next,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content
+        reader writer inst rust wire scratch = ok (result, next) ∧
+      match result with
+      | .Taken _ => ∃ target, Transition w k cfg spec (.input (.record (bytes visible))) .silent target ∧
+          Control.Related octets rest (effect view) cfg next target
+      | .Blocked returned _ => returned = wire ∧ next = rust ∧
+          ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes visible))) .silent target
+      | .Handshake _ => False := by
+  have live := rep.2.2.1.2
+  simp only [opened] at live
+  let prepared := deliveryState cfg spec.connection ready.content.opened_with
+  obtain ⟨_, _, _, specRead⟩ := prepared_read_state cfg spec.connection ready.content.opened_with
+  change prepared = _ at specRead
+  have stillActive : prepared.failed = false := by simpa only [specRead] using live.1
+  have emptyFragment : prepared.incomingFragment = [] := by simpa only [specRead] using noFragment
+  have classified := classify_close session.state.state.state.state session.state.progress
+    ready.content.opened_with payload level shape fragment
+  rw [← kind] at classified
+  have outputRoom := Control.output_room rep 2#usize
+  by_cases fits : spec.output.length + 2 ≤ cfg.outputLimit
+  · obtain ⟨capacity, enough, ⟨clock, _⟩, items, pending, listed, cursor⟩ := rep
+    have room : items.length + 2 ≤ N.val := by
+      rw [capacity, listed, List.length_map] at fits
+      exact fits
+    obtain ⟨next, ran, shut, now, cursorSame, queued⟩ := deliver_close (reader := reader) (writer := writer)
+      ready session opened payload peeked classified _ committed items pending room (by simpa [fits] using outputRoom)
+    refine ⟨.Taken ready.scratch, next, ?_, ⟨closed prepared, spec.output ++ effects⟩, ?_, ?_⟩
+    · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed, ran]
+    · have delivery : Deliver w k cfg prepared 21 [byte level, 0] (closed prepared) effects :=
+        .closure _ _ ⟨byte level, 0⟩ (good_content w cfg _ _ emptyFragment) rfl rfl
+      have taken := Step.receive (w := w) (k := k) (cfg := cfg) spec.connection (closed prepared)
+        (bytes visible) _ effects live.1 live.2.1 reading decoded ((receive _ _).mpr delivery)
+      simpa [closed, stillActive] using
+        (Transition.input _ _ spec.output _ _ taken (by simpa [closed, stillActive, effects] using fits))
+    · refine ⟨capacity, enough, ⟨by simpa only [closed, now, specRead] using clock, ?_⟩, _, queued, ?_, ?_⟩
+      · rw [shut]
+        obtain ⟨side, first, client, server, closedWrite, exp, restHolds⟩ := live.2.2
+        refine ⟨stillActive, rfl, side, ?_, ?_, ?_, ?_, ?_, retained restHolds⟩
+        · simpa only [closed, specRead] using first
+        · simpa only [closed, specRead] using client
+        · simpa only [closed, specRead] using server
+        · simpa only [closed, specRead] using closedWrite
+        · simpa only [closed, specRead, Control.ExportKeys] using exp
+      · simp [listed, TransportProofs.effect, Control.output, effect, effects, byte]
+      · simpa only [closed, specRead, cursorSame] using cursor
+  · have ran := receive_content_defers (writer := writer) wire scratch ready previewed owner
+      session opened payload peeked .Close classified (by intro h; cases h)
+      2#usize rfl (by simpa [fits] using outputRoom)
+    exact ⟨.Blocked wire ready.scratch, rust, ran, rfl, rfl,
+      no_room w k cfg spec _ raw (byte level) prepared decoded emptyFragment stillActive
+        (fun d out => (receive d out).mp) live.1 live.2.1 fits⟩
 
 /-- From a staged cleartext close_notify, public receive takes exactly the
 spec closure when both effects fit. Without room no spec record step is
@@ -130,45 +217,21 @@ theorem plaintext_close_step (w : Codec) (k : Crypto) (inst : Aead A)
       | .Blocked returned _ => returned = wire ∧ next = rust ∧
           ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes visible))) .silent target
       | .Handshake _ => False := by
-  have live := rep.2.2.1.2
-  simp only [opened] at live
-  have classified := classify_close session.state.state.state.state session.state.progress
-    ready.content.opened_with payload level shape fragment
-  rw [← kind] at classified
-  have outputRoom := Control.output_room rep 2#usize
-  by_cases fits : spec.output.length + 2 ≤ cfg.outputLimit
-  · obtain ⟨capacity, enough, ⟨clock, _⟩, items, pending, listed, cursor⟩ := rep
-    have room : items.length + 2 ≤ N.val := by
-      rw [capacity, listed, List.length_map] at fits
-      exact fits
-    have committed : ReadAReceive.commit inst session.state.state.state ready.content.opened_with =
-        ok session.state.state.state := by rw [key]; rfl
-    obtain ⟨next, ran, shut, now, cursorSame, queued⟩ := deliver_close (reader := reader) (writer := writer)
-      ready session opened payload peeked classified _ committed items pending room (by simpa [fits] using outputRoom)
-    refine ⟨.Taken ready.scratch, next, ?_, ⟨closed spec.connection, spec.output ++ effects⟩, ?_, ?_⟩
-    · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed, ran]
-    · have delivery : Deliver w k cfg spec.connection 21 [byte level, 0] (closed spec.connection) effects :=
-        .closure _ _ ⟨byte level, 0⟩ (good_content w cfg _ _ noFragment) rfl rfl
-      have receive : ReceiveRecord w k cfg spec.connection ⟨21, version, [byte level, 0]⟩
-          (closed spec.connection) effects :=
-        .plain _ _ _ _ (by change (21 : UInt8) ≠ 20; decide)
-          (record_checks cfg _ _ _ unprotected) unprotected delivery
-      have taken := Step.receive (w := w) (k := k) (cfg := cfg) spec.connection (closed spec.connection)
-        (bytes visible) _ effects live.1 live.2.1 reading decoded receive
-      simpa [closed, live.1] using
-        (Transition.input _ _ spec.output _ _ taken (by simpa [closed, live.1, effects] using fits))
-    · refine ⟨capacity, enough, ⟨by simpa [closed, now] using clock, ?_⟩, _, queued, ?_, ?_⟩
-      · rw [shut]
-        obtain ⟨side, first, client, server, closedWrite, exp, restHolds⟩ := live.2.2
-        exact ⟨live.1, rfl, side, first, client, server, closedWrite, exp, retained restHolds⟩
-      · simp [listed, TransportProofs.effect, Control.output, effect, effects, byte]
-      · simpa [closed, cursorSame] using cursor
-  · have ran := receive_content_defers (writer := writer) wire scratch ready previewed owner
-      session opened payload peeked .Close classified (by intro h; cases h)
-      2#usize rfl (by simpa [fits] using outputRoom)
-    exact ⟨.Blocked wire ready.scratch, rust, ran, rfl, rfl,
-      no_room w k cfg spec _ version (byte level) decoded unprotected sequence noFragment live.1 live.2.1 fits⟩
+  refine close_step_after_open w k inst reader writer rep session opened reading wire visible scratch ready previewed
+    owner _ level payload decoded peeked shape kind ?_ session.state.state.state ?_ noFragment fragment ?_
+  · intro d out
+    simp only [key, deliveryState]
+    constructor
+    · intro taken
+      obtain ⟨rfl, rfl⟩ := record_unique w k cfg _ _ version (byte level) _ unprotected noFragment sequence taken
+      exact .closure _ _ ⟨byte level, 0⟩ (good_content w cfg _ _ noFragment) rfl rfl
+    · exact fun delivered => .plain _ _ _ _ (by change (21 : UInt8) ≠ 20; decide)
+        (record_checks cfg _ _ _ unprotected) unprotected delivered
+  · rw [key]
+    rfl
+  · simpa only [key, deliveryState] using retained
 
 #print axioms plaintext_close_step
+#print axioms close_step_after_open
 
 end TlsRust.CloseReceive
