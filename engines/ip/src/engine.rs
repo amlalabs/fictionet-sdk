@@ -1662,6 +1662,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if now >= TIME_LIMIT {
             return false;
         }
+        // The histories go first: what fits is decided with the storage
+        // they free (`Machine.tick` releases them before anything is queued).
+        self.expire_recent(now);
+        self.expire_sent(now);
         let aging = self.aging_due(now);
         let long = self.due_reports(now, false);
         let shortest = self.due_reports(now, true);
@@ -1676,14 +1680,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         self.error_send_credit = self.refill(self.error_send_credit, elapsed);
         let old = self.now;
         self.now = now;
-        self.expire_recent(now);
-        self.expire_sent(now);
+        // The due reassemblies go first: each report is no larger than the
+        // reassembly it replaces (its quote is a prefix of the kept
+        // datagram), so the storage never rises above where it was until the
+        // notices, which the preflight fits in what is left.
         if fits_long {
-            self.announce_aging(old, now);
             self.expire_slots(now, true, false);
-        } else if fits_short {
             self.announce_aging(old, now);
+        } else if fits_short {
             self.expire_slots(now, true, true);
+            self.announce_aging(old, now);
         } else {
             self.expire_slots(now, false, false);
         }
@@ -1841,11 +1847,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// For a reassembly: whether it is due, its storage, whether its report
+    /// For a reassembly due at `now`: its storage, whether its report
     /// goes out with error credit `credit`, the octets that report takes,
-    /// and whether it is IPv6.
+    /// and whether it is IPv6. A reassembly not due gives `NO_EXPIRY`.
     fn expiry(&self, r: &Reassembly<B>, now: u64, credit: u64, short: bool) -> Expiry {
         let due = self.slot_due(r, now);
+        if !due {
+            return NO_EXPIRY;
+        }
         let size = slot_storage(r);
         let ipv6 = match r.key {
             Key::V4 { .. } => false,
@@ -1907,12 +1916,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// Removes the reassembly in row `row`; with `reports`, sends its Time
     /// Exceeded report.
     fn expire_slot(&mut self, row: usize, reports: bool, short: bool) {
+        if !reports {
+            self.free_slot(row);
+            return;
+        }
         let report = self.slot_report(row);
         self.free_slot(row);
-        if reports {
-            if let Some(report) = report {
-                self.error_action(report, short);
-            }
+        if let Some(report) = report {
+            self.error_action(report, short);
         }
     }
 
