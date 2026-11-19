@@ -369,9 +369,9 @@ theorem finalize_facts_spec (W : World B S)
       · show TcpSpec.SendReach.Chain _ _ r.1.outstanding
         rw [side.idle hh]
         rfl
-      · have := pos.sendWindow; omega
+      · have := pos.sendWindow; show r.1.sndUna < 2 ^ 64; omega
     · refine ⟨st.sndUna, st.sndNext, side.chain hh, le_rfl, ?_⟩
-      have := pos.sendEnd; omega
+      have := pos.sendEnd; show r.1.sndNext < 2 ^ 64; omega
   have start : Start st := by
     obtain ⟨lo, hi, ch, hlo, hhi⟩ := chain
     exact ⟨posSt, fun e he => wf.2.2.1.heldNear e he, ⟨lo, hi, ch, hlo, hhi⟩, facts.high,
@@ -427,6 +427,7 @@ theorem finalize_facts_spec (W : World B S)
     rw [List.length_append, qxs, List.length_map,
       flatMap_ipOf_length a.engine.pair W.pair a.engine.tcb t0
         (TcpSpec.step a.engine.tcb a.choice time ev).1 st, counts.1] at h
+    rw [← he'] at h
     have c1 : e'.ipCapacity = IPQ.val := by rw [caps.1]; exact m2.frame.ipCapacity
     have f1 := fits.1
     omega
@@ -434,6 +435,7 @@ theorem finalize_facts_spec (W : World B S)
       ((TcpSpec.finishInput (finishFx W s2)).flatMap TcpSpec.plainUser).length ≤ USERQ.val := by
     have h := congrArg List.length qUser
     rw [List.length_append, qys, List.length_map, counts.2] at h
+    rw [← he'] at h
     have c2 : e'.userCapacity = USERQ.val := by rw [caps.2.1]; exact m2.frame.userCapacity
     have f2 := fits.2
     omega
@@ -448,15 +450,18 @@ theorem finalize_facts_spec (W : World B S)
     intro e he; rw [k'.held] at he; rw [k'.rcvNext]; exact (start.near e he).1
   have fitsW : fe.1.sndUna + (fe.1.sndWindow : Int) < 2 ^ 64 := by
     rw [k'.sndUna, k'.sndWindow]; exact posSt.sendWindow
-  obtain ⟨tc2, htim, b4⟩ := timers_spec W a.choice m2.frame.choice g'.body g'.serves before r.2.2
+  obtain ⟨tc2, htim, b4⟩ := timers_spec W a.choice (by exact m2.frame.choice) g'.body g'.serves before r.2.2
     fe.2 above fitsW
   have resentEq : TcpSpec.resent t0 fe.1 = TcpSpec.resent t0 r.1 := by
     unfold TcpSpec.resent
     rw [k'.outstanding]
+    rfl
   have ackedEq : fe.2.any (TcpSpec.carriesAck fe.1.rcvNext) =
       fe.2.any (TcpSpec.carriesAck st.rcvNext) := by rw [k'.rcvNext]
   rw [resentEq, ackedEq] at htim
-  refine ⟨_, ?_, ?_⟩
+  refine ⟨{ { s2 with
+      tcb := tc, sent := sr, ip := ip', user := user', fx := fx', fx_len := 0#usize,
+      deferred := dfr, deferred_len := dlen, releasing := 0#usize } with tcb := tc2 }, ?_, ?_⟩
   · unfold rules.Tcp.finalize
     simp only [hadv, bind_ok, uncurry, hfin]
     exact htim
