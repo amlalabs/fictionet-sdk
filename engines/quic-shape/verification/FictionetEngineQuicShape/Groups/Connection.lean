@@ -33,8 +33,8 @@ namespace fictionet_engine_quic_shape
 structure Connection (A : Type _) where
   role : fictionet_core.rtt.quic.Role
   phase : State
-  initial : PacketSpace
-  handshake : PacketSpace
+  initial : Option PacketSpace
+  handshake : Option PacketSpace
   application : PacketSpace
   initial_read : Option (Keys A)
   initial_write : Option (Keys A)

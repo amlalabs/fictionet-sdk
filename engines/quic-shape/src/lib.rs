@@ -39,6 +39,8 @@
 
 extern crate alloc;
 
+use alloc::boxed::Box;
+
 use fictionet_core::rtt::quic::{
     Ack as RttAck, Choice as RttChoice, Config as RttConfig, Confirmation, Keys as KeyWait,
     Packet as RttPacket, PeerValidation, Quic as Rtt, decode_ack_delay,
@@ -130,17 +132,10 @@ pub struct Keys<A> {
 }
 
 /// RFC 9001 section 5.3: the nonce is the IV with the packet number,
-/// left-padded to the IV length, XORed into its end.
+/// left-padded to the IV length, XORed into its end (core's `xor_nonce`).
 pub fn nonce(iv: &[u8; NONCE], number: u64) -> [u8; NONCE] {
-    let mut out = *iv;
-    out[4] ^= (number >> 56) as u8;
-    out[5] ^= (number >> 48) as u8;
-    out[6] ^= (number >> 40) as u8;
-    out[7] ^= (number >> 32) as u8;
-    out[8] ^= (number >> 24) as u8;
-    out[9] ^= (number >> 16) as u8;
-    out[10] ^= (number >> 8) as u8;
-    out[11] ^= number as u8;
+    let mut out = [0; NONCE];
+    fictionet_core::crypto::xor_nonce(iv, number, &mut out);
     out
 }
 
@@ -2090,8 +2085,11 @@ pub struct Config {
 pub struct Connection<A> {
     pub role: Role,
     pub phase: State,
-    pub initial: PacketSpace,
-    pub handshake: PacketSpace,
+    /// The Initial and Handshake spaces, on the heap while their keys are
+    /// in use and dropped at discard (RFC 9001 section 4.9), so a confirmed
+    /// connection carries only the Application ring.
+    pub initial: Option<Box<PacketSpace>>,
+    pub handshake: Option<Box<PacketSpace>>,
     pub application: PacketSpace,
     pub initial_read: Option<Keys<A>>,
     pub initial_write: Option<Keys<A>>,
@@ -2187,8 +2185,9 @@ impl<A: Aead> Connection<A> {
         Some(Self {
             role,
             phase: State::Confirmed,
-            initial: PacketSpace::new(),
-            handshake: PacketSpace::new(),
+            // A confirmed connection has discarded both early spaces.
+            initial: None,
+            handshake: None,
             application: PacketSpace::new(),
             initial_read: None,
             initial_write: None,

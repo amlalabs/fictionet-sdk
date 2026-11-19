@@ -41,8 +41,8 @@ def Connection.after_send
     if stream.fin
     then Streams.sent_fin self.streams row
     else ok self.streams
-  let (r, s1, ps2, ps3, ps4, o, o1, o2, o3, o4, o5, b, a, i1, pi, s2, tt, r1,
-    i2, i3, o6, i4, i5, i6, i7, b1) ←
+  let (r, s1, o, o1, ps2, o2, o3, o4, o5, o6, o7, b, a, i1, pi, s2, tt, r1, i2,
+    i3, o8, i4, i5, i6, i7, b1) ←
     if self.idle_armed_by_send
     then
       ok (self.role, self.phase, self.initial, self.handshake, ps1,
@@ -78,15 +78,15 @@ def Connection.after_send
       {
         role := r,
         phase := s1,
-        initial := ps2,
-        handshake := ps3,
-        application := ps4,
-        initial_read := o,
-        initial_write := o1,
-        handshake_read := o2,
-        handshake_write := o3,
-        application_read := o4,
-        application_write := o5,
+        initial := o,
+        handshake := o1,
+        application := ps2,
+        initial_read := o2,
+        initial_write := o3,
+        handshake_read := o4,
+        handshake_write := o5,
+        application_read := o6,
+        application_write := o7,
         key_phase := b,
         local_cid := a,
         local_cid_len := i1,
@@ -96,7 +96,7 @@ def Connection.after_send
         recovery := r1,
         auth_failures := i2,
         integrity_limit := i3,
-        close_error := o6,
+        close_error := o8,
         local_max_ack_delay := i4,
         peer_max_ack_delay := i5,
         peer_ack_delay_exponent := i6,

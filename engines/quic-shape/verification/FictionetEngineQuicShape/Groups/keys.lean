@@ -103,8 +103,8 @@ def Connection.new
                 {
                   role,
                   phase := State.Confirmed,
-                  initial := ps,
-                  handshake := ps,
+                  initial := none,
+                  handshake := none,
                   application := ps,
                   initial_read := none,
                   initial_write := none,
