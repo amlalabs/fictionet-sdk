@@ -539,14 +539,17 @@ impl PacketSpace {
 
     fn acknowledge(&mut self, number: u64, summary: &mut Summary) {
         let row = self.slot(number);
+        summary.visited += 1;
+        if self.sent_acknowledged[row] {
+            return;
+        }
+        self.sent_acknowledged[row] = true;
+        summary.acked += 1;
         if self.sent_outstanding[row] {
             self.sent_outstanding[row] = false;
             let bytes = self.sent_bytes[row];
             self.release(bytes);
-            summary.acked += 1;
         }
-        self.sent_acknowledged[row] = true;
-        summary.visited += 1;
     }
 
     /// RFC 9000 section 19.3 and RFC 9002 section 6.1: reads an ACK frame

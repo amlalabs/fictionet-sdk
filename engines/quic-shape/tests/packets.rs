@@ -526,7 +526,7 @@ fn late_ack_in_a_separate_packet_settles_owned_bytes_once() {
         else {
             panic!("late ACK refused");
         };
-        assert_eq!(ack.summary.acked, 0);
+        assert_eq!(ack.summary.acked, u64::from(index == 0));
         assert_eq!(ack.summary.lost, 0);
         assert_eq!(client.application.in_flight, 0);
         assert_eq!(client.application.base, 2);

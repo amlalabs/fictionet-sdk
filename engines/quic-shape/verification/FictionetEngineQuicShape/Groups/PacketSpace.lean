@@ -246,21 +246,28 @@ def PacketSpace.acknowledge
   Result (PacketSpace × Summary)
   := do
   let row ← PacketSpace.slot self number
-  let b ← Array.index_usize self.sent_outstanding row
-  let (self1, summary1) ←
-    if b
+  let i ← summary.visited + 1#u64
+  let b ← Array.index_usize self.sent_acknowledged row
+  if b
+  then ok (self, { summary with visited := i })
+  else
+    let (_, index_mut_back) ←
+      Array.index_mut_usize self.sent_acknowledged row
+    let i1 ← summary.acked + 1#u64
+    let b1 ← Array.index_usize self.sent_outstanding row
+    if b1
     then
-      do
       let a ← Array.update self.sent_outstanding row false
       let bytes ← Array.index_usize self.sent_bytes row
-      let self2 ←
-        PacketSpace.release { self with sent_outstanding := a } bytes
-      let i ← summary.acked + 1#u64
-      ok (self2, { summary with acked := i })
-    else ok (self, summary)
-  let a ← Array.update self1.sent_acknowledged row true
-  let i ← summary1.visited + 1#u64
-  ok ({ self1 with sent_acknowledged := a }, { summary1 with visited := i })
+      let a1 := index_mut_back true
+      let self1 ←
+        PacketSpace.release
+          { self with sent_outstanding := a, sent_acknowledged := a1 } bytes
+      ok (self1, { summary with acked := i1, visited := i })
+    else
+      let a := index_mut_back true
+      ok ({ self with sent_acknowledged := a },
+        { summary with acked := i1, visited := i })
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::mark_range]: loop 0:
     Source: 'engines/quic-shape/src/lib.rs'

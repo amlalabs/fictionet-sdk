@@ -346,7 +346,8 @@ private theorem ackZero (s : PacketSpace) :
       let space ← space.note_largest_acked 0#u64
       ok (space, stats)) = ok (afterAck s 0#u64 0#usize, ackStats) := by
   simp (config := { decide := true }) [PacketSpace.acknowledge, PacketSpace.slot, SENT_SLOTS,
-    PacketSpace.release, PacketSpace.note_largest_acked, beforeAck, afterAck, stats, ackStats, lift, bind_ok]
+    Array.index_mut_usize, PacketSpace.release, PacketSpace.note_largest_acked,
+    beforeAck, afterAck, stats, ackStats, lift, bind_ok]
 
 private theorem ackOne (s : PacketSpace) :
     (do
@@ -354,7 +355,8 @@ private theorem ackOne (s : PacketSpace) :
       let space ← space.note_largest_acked 1#u64
       ok (space, stats)) = ok (afterAck s 1#u64 1#usize, ackStats) := by
   simp (config := { decide := true }) [PacketSpace.acknowledge, PacketSpace.slot, SENT_SLOTS,
-    PacketSpace.release, PacketSpace.note_largest_acked, beforeAck, afterAck, stats, ackStats, lift, bind_ok]
+    Array.index_mut_usize, PacketSpace.release, PacketSpace.note_largest_acked,
+    beforeAck, afterAck, stats, ackStats, lift, bind_ok]
 
 private theorem noEarlierLoss (s : PacketSpace) (streams : Streams) :
     (afterAck s 0#u64 0#usize).detect_lost streams 100#u64 374#u64 ackStats =

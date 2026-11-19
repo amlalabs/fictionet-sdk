@@ -437,21 +437,31 @@ private theorem settled_events (s : PacketSpace) :
 delivers its precise range and FIN. Re-observing the settled row delivers
 nothing. The other packet remains outstanding. -/
 theorem late_ack_run (s : PacketSpace) :
-    ∃ stats,
+    ∃ stats repeatedStats,
       (retained s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
         ok (settled s, stats) ∧
-      stats.acked = 0#u64 ∧
+      stats.acked = 1#u64 ∧
+      (settled s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
+        ok (settled s, repeatedStats) ∧ repeatedStats.acked = 0#u64 ∧
       (snapshot (retained s)).deliver sink (settled s) [] =
         ok [⟨41, 0, 6#u64, 2#u64, true, .Acknowledged⟩] ∧
       (snapshot (settled s)).deliver sink (settled s) [] = ok [] := by
-  obtain ⟨⟨after, stats⟩, ran, row, atSlot, updated, flight, _⟩ := TableProofs.ok_of_spec
+  obtain ⟨⟨after, stats⟩, ran, row, atSlot, updated, counted, _⟩ := TableProofs.ok_of_spec
     (QuicShapeProofs.acknowledge_after_loss_spec (retained s)
       ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ 41#u64 (retained_ring s)
       (by change (41 : Nat) ≤ 41; decide) (by change (41 : Nat) < 41 + 2; decide)
-      (by simp [retained, Array.repeat]) (by change (0 : Nat) < U64.max; scalar_tac))
+      (by simp [retained, Array.repeat]) (by simp [retained, Array.repeat])
+      (by change (0 : Nat) < U64.max; scalar_tac) (by change (0 : Nat) < U64.max; scalar_tac))
   have slot : row = 127#usize := UScalar.eq_of_val_eq (by simpa [retained] using atSlot)
   subst row
   change after = settled s at updated
+  subst after
+  obtain ⟨⟨after, repeatedStats⟩, duplicate, unchanged, duplicateCount, _⟩ :=
+    TableProofs.ok_of_spec (QuicShapeProofs.acknowledge_duplicate_spec (settled s)
+      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ 41#u64 (settled_ring s)
+      (by change (41 : Nat) ≤ 41; decide) (by change (41 : Nat) < 41 + 2; decide)
+      (by simp [settled, retained, Array.repeat]) (by change (0 : Nat) < U64.max; scalar_tac))
+  change after = settled s at unchanged
   subst after
   obtain ⟨first, delivered, firstEvents⟩ := TableProofs.ok_of_spec
     (deliver_spec sink id record collector (snapshot (retained s)) (settled s)
@@ -462,7 +472,8 @@ theorem late_ack_run (s : PacketSpace) :
   have firstExact : first = [⟨41, 0, 6#u64, 2#u64, true, .Acknowledged⟩] := by
     simpa [late_events, record] using firstEvents
   have secondExact : second = [] := by simpa [settled_events] using secondEvents
-  exact ⟨stats, ran, flight, firstExact ▸ delivered, secondExact ▸ repeated⟩
+  exact ⟨stats, repeatedStats, ran, UScalar.eq_of_val_eq counted, duplicate, duplicateCount,
+    firstExact ▸ delivered, secondExact ▸ repeated⟩
 
 #print axioms late_ack_run
 
